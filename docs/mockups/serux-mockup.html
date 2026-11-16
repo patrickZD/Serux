@@ -327,6 +327,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--accent);cursor:pointer;font-size:11.5px}
 .nf .g{display:grid;grid-template-columns:96px 1fr 96px 1fr;gap:10px 16px;align-items:center}
 .nf .lb{color:var(--muted)}
+.nf .opt{color:color-mix(in srgb,var(--muted) 70%,transparent);font-size:10.5px;margin-left:4px}
 .nf select,.nf input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;width:100%;font:inherit}
 .nf .seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
 .nf .seg span{padding:3px 12px;background:var(--panel2);color:var(--text);cursor:pointer;border-right:1px solid var(--line)}
@@ -441,7 +442,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
       <div class="qcard">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
         <div class="t"><span class="zh">恢复上次会话</span></div>
-        <div class="d"><span class="zh">Thor-A · COM5 · 2026-11-15 18:32</span></div>
+        <div class="d"><span class="zh">N60-01 · COM5 · 2026-11-15 18:32</span></div>
       </div>
     </div>
     <div class="cols">
@@ -452,7 +453,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
           <span class="more"><span class="zh">全部会话</span> →</span>
         </h3>
         <div class="recent">
-          <div class="ritem"><span class="tag com">COM</span><span class="n">排查 Orin NX 无线网卡异常</span><span class="meta">2026-11-15 18:32</span></div>
+          <div class="ritem"><span class="tag com">COM</span><span class="n">排查 N1100 无线网卡异常</span><span class="meta">2026-11-15 18:32</span></div>
           <div class="ritem"><span class="tag ssh">SSH</span><span class="n">解释 RealSense 多相机有源与无源方案</span><span class="meta">2026-11-15 14:08</span></div>
           <div class="ritem"><span class="tag com">COM</span><span class="n">制定 Jetson Thor 存储扩容方案</span><span class="meta">2026-11-14 16:10</span></div>
           <div class="ritem"><span class="tag ssh">SSH</span><span class="n">排查 eth3 雷达 ping 高丢包</span><span class="meta">2026-11-13 11:04</span></div>
@@ -523,7 +524,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     <div class="tbtn" title="Skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg><span class="lbl">Skills</span></div>
     <div class="tbtn" title="AI 面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="lbl">AI</span></div>
     <div class="grow"></div>
-    <div class="tsearch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">当前：Thor-A · COM5</span></div>
+    <div class="tsearch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">当前：N60-01 · COM5</span></div>
     <div class="ts-pmode" title="权限模式 · 当前为 单次确认（ask），点击切换"><span class="dot"></span><span class="zh">权限</span><span class="en" style="display:none">Mode</span><b><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></div>
   </div>
 
@@ -533,9 +534,9 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
         <div class="act"><div class="iconbtn" title="折叠"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></div></div>
       </div>
       <div class="devlist">
-        <div class="dev active"><div class="name">Thor-A <span class="tagpill">客户A</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
-        <div class="dev"><div class="name">Orin-<span class="zh">实验室</span><span class="en" style="display:none">Lab</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot ok"></span>SSH</div></div>
-        <div class="dev"><div class="name">RB5-<span class="zh">客户B</span><span class="en" style="display:none">Customer B</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
+        <div class="dev active"><div class="name">N60-01 <span class="tagpill">帕西尼</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+        <div class="dev"><div class="name">N1100-02 <span class="tagpill">天机</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot ok"></span>SSH</div></div>
+        <div class="dev"><div class="name">T80-01 <span class="tagpill">星海图</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
       </div>
     </div>
 
@@ -807,11 +808,11 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="st"><span class="zh">设备</span><span class="en" style="display:none">Device</span></div>
         <div class="g">
           <div class="lb"><span class="zh">所属设备</span><span class="en" style="display:none">Device</span></div>
-          <div><select><option>Thor-A</option><option>Orin-实验室</option><option>+ 新建设备…</option></select></div>
+          <div><select><option>N60-01</option><option>N1100-02</option><option>T80-01</option><option>+ 新建设备…</option></select></div>
           <div class="lb"><span class="zh">连接名称</span><span class="en" style="display:none">Name</span></div>
-          <div><input type="text" value="thor-a-debug"/></div>
+          <div><input type="text" value="n60-01-debug"/></div>
           <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span></div>
-          <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill">客户A <span class="x">×</span></span><span class="tagpill">现场调试 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
+          <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
         </div>
       </div>
       <div>
@@ -871,22 +872,38 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 5  客户标签 — 胶囊与选择器</span><span class="en" style="display:none">Figure 5  Tags — capsules and picker</span></h1>
-<p class="caption"><span class="zh">设备条目和工作区顶部用胶囊显示标签,一行最多 3 个,其余折叠为 +N。点 + 打开选择器:搜索已有标签,无匹配时出现"新建"。新建后写入标签库,下次直接选。胶囊用中性色,不与风险色混用。</span><span class="en" style="display:none">Capsules show up to 3 tags, the rest fold into +N. The picker searches existing tags and offers "Create" when nothing matches.</span></p>
-<div class="window" style="padding:24px 28px;display:flex;gap:48px;align-items:flex-start;flex-wrap:wrap">
+<h1><span class="zh">图 5  设备档案与客户标签</span><span class="en" style="display:none">Figure 5  Device profile and tags</span></h1>
+<p class="caption"><span class="zh">新建或编辑设备时填写名称、型号、平台和客户标签，后三项选填。设备条目和工作区顶部用胶囊显示标签，一行最多 3 个，其余折叠为 +N。点 + 打开选择器，搜索已有标签，无匹配时出现"新建"，新建后写入标签库。胶囊用中性色，不与风险色混用。</span><span class="en" style="display:none">Name is required; model, platform and tags are optional. Capsules show up to 3 tags, the rest fold into +N. The picker offers "Create" when nothing matches.</span></p>
+<div class="window" style="padding:24px 28px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
+  <div class="nf" style="margin:0;width:400px">
+    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01"/><path d="M6 17h.01"/></svg><span class="zh">新建设备</span><span class="en" style="display:none">New device</span><span class="x">✕</span></div>
+    <div class="bd">
+      <div class="g" style="grid-template-columns:96px 1fr">
+        <div class="lb"><span class="zh">设备名称</span><span class="en" style="display:none">Name</span></div>
+        <div><input type="text" value="N60-01"/></div>
+        <div class="lb"><span class="zh">设备型号</span><span class="en" style="display:none">Model</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
+        <div><select><option>N60</option><option>N1100</option><option>T80</option><option>+ 新增型号…</option></select></div>
+        <div class="lb"><span class="zh">平台</span><span class="en" style="display:none">Platform</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
+        <div><select><option>jetson-thor</option><option>rk3588</option><option>自定义…</option></select></div>
+        <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
+      </div>
+    </div>
+    <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary"><span class="zh">保存</span><span class="en" style="display:none">Save</span></button></div>
+  </div>
   <div style="display:flex;flex-direction:column;gap:14px;min-width:300px">
     <div style="color:var(--muted);font-size:11px"><span class="zh">设备条目</span><span class="en" style="display:none">Device row</span></div>
-    <div class="dev active" style="width:280px"><div class="name">Thor-A <span class="tagpill">客户A</span><span class="tagpill">现场调试</span><span class="tagpill more">+2</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+    <div class="dev active" style="width:300px"><div class="name">T80-借测 <span class="tagpill">帕西尼</span><span class="tagpill">天机</span><span class="tagpill">星海图</span><span class="tagpill more">+1</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
     <div style="color:var(--muted);font-size:11px;margin-top:8px"><span class="zh">工作区顶部</span><span class="en" style="display:none">Workspace header</span></div>
-    <div style="display:flex;gap:6px;align-items:center;font-size:12.5px"><b>Thor-A</b><span class="tagpill">客户A <span class="x">×</span></span><span class="tagpill">现场调试 <span class="x">×</span></span><span class="tagpill add">+</span></div>
+    <div style="display:flex;gap:6px;align-items:center;font-size:12.5px"><b>N60-01</b><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill">天机 <span class="x">×</span></span><span class="tagpill add">+</span></div>
   </div>
   <div>
-    <div style="color:var(--muted);font-size:11px;margin-bottom:8px"><span class="zh">选择器(输入"客户B")</span><span class="en" style="display:none">Picker (typing "Customer B")</span></div>
+    <div style="color:var(--muted);font-size:11px;margin-bottom:8px"><span class="zh">选择器（输入"星海"）</span><span class="en" style="display:none">Picker (typing "星海")</span></div>
     <div class="tagpick">
-      <div class="q"><input value="客户B"/></div>
-      <div class="it on"><span class="tagpill">客户B</span><span class="n"><span class="zh">已有 · 3 台设备</span><span class="en" style="display:none">existing · 3 devices</span></span></div>
-      <div class="it"><span class="tagpill">客户B-北京</span><span class="n">1</span></div>
-      <div class="it new"><span class="zh">+ 新建标签 "客户B-上海"</span><span class="en" style="display:none">+ Create "客户B-上海"</span></div>
+      <div class="q"><input value="星海"/></div>
+      <div class="it on"><span class="tagpill">星海图</span><span class="n"><span class="zh">已有 · 3 台设备</span><span class="en" style="display:none">existing · 3 devices</span></span></div>
+      <div class="it"><span class="tagpill">星海图-苏州</span><span class="n">1</span></div>
+      <div class="it new"><span class="zh">+ 新建标签 "星海"</span><span class="en" style="display:none">+ Create "星海"</span></div>
     </div>
   </div>
 </div>

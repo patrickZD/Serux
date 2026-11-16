@@ -30,10 +30,10 @@ FAE 能用 Serux 代替现有串口和 SSH 工具，完成一次 Thor 排查（R
 
 | 能力 | 需求编号 | 本版边界 |
 |---|---|---|
-| 设备档案 | F-DEV-01、02、03、04、05 | 字段为 `id`、`name`、`platform`（兼作设备型号）、标签。权限模式、模型端点、外发策略字段不出现，读取时忽略未知字段 |
+| 设备档案 | F-DEV-01、02、03、04、05 | 字段为 `id`、`name`（必填）、`model`、`platform`、标签（均选填）。权限模式、模型端点、外发策略字段不出现，读取时忽略未知字段 |
 | 客户标签 | F-DEV-06、ADR-0041 | 标签库、胶囊显示、选择器、新建后保存。统计和看板不做 |
 | 串口 | F-SER-01 到 06、08、09 | F-SER-03 只做 DTR、RTS 的配置和显示。F-SER-07 输出归属属于 AI 执行，不做 |
-| SSH | F-SSH-01、02、03、05、06 | 只做 PTY 终端。F-SSH-04 exec channel 属于 AI 执行，排在 v0.3。keepalive 失败只更新连接状态。不启用 agent forwarding 和端口转发，ProxyJump 不投入测试 |
+| SSH | F-SSH-01、02、03、05、06 | 只做 PTY 终端。F-SSH-04 exec channel 属于 AI 执行，排在 v0.3。keepalive 失败后连接转 `disconnected`，显示断线提示，由 FAE 手动重连，不自动重连，重连时重新校验主机密钥。不启用 agent forwarding 和端口转发，ProxyJump 不投入测试 |
 | 终端 | F-TERM-01、02、03、04 | 无头终端模型在 v0.1 建立并测试，v0.2 起供 AI 读屏使用 |
 | 凭据 | F-CRED-01、03 | 只存 SSH 密码和私钥口令。认证失败如实显示，不重试其他凭据。登录提示代填（F-CRED-02）属于 v0.4 |
 | 会话记录 | §4.13、F-AUD-04 | 创建 `meta.json`、`conn-<id>.jsonl`、`events.jsonl`。`chat.jsonl` 不创建。支持保留天数清理和手动清除 |
@@ -41,6 +41,7 @@ FAE 能用 Serux 代替现有串口和 SSH 工具，完成一次 Thor 排查（R
 | 主题与 i18n | §4.16、ADR-0019 | 深色、浅色、跟随系统。中英文 key 完全对齐 |
 | 欢迎页与标题栏 | ADR-0035、ADR-0028、ADR-0036 | 不含 AI 相关入口：搜索框中的 AI 项、AI 侧栏折叠按钮、权限模式、模型端点 |
 | 快捷键 | ADR-0032 | 只做终端相关子集，见 §2.3 |
+| 命令面板 | ADR-0027 | `Ctrl+K` 全局搜索，范围为设备、连接、最近会话、应用命令。Skill、记忆、`/` 和 `@` 的 AI 命令不做 |
 | 技术验证 | ADR-0001、ADR-0009 | xterm.js 吞吐测试，终端仿真库二选一 |
 
 ### 2.2 不纳入
@@ -65,8 +66,9 @@ v0.1 实现 `keymap.toml` 的加载、冲突检测、损坏时回落默认（RL-
 | `terminal.close_tab` | `Ctrl+W` | terminal |
 | `device.toggle_sidebar` | `Ctrl+[` | app |
 | `settings.open` | `Ctrl+,` | app |
+| `palette.open` | `Ctrl+K` | app |
 
-`ai.*` 和 `checkpoint.*` 命令随各自功能加入。命令面板（`palette.open`）是否在 v0.1 做，见开放问题 Q3。
+`ai.*` 和 `checkpoint.*` 命令随各自功能加入。
 
 ## 3. 验收（DoD）
 
@@ -104,6 +106,9 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 | V1-07 | 导出的文本日志每行带时间戳和 `<` `>` 方向，不可显示字节写成 `\xNN`，不修改原始记录 | M |
 | V1-08 | xterm.js 吞吐测试：在 Windows 11 和 Ubuntu 22.04 上以 `<UI_THROUGHPUT_TARGET>` 持续推送，记录帧率和按键延迟，结果写入 ADR-0001 | H |
 | V1-09 | 终端仿真库选型：用录制的 vim、htop、进度条输出比较 `alacritty_terminal` 与 `vt100` 的屏幕快照，选定后写入 ADR-0009 | M |
+| V1-10 | `Ctrl+K` 打开命令面板，输入设备名、连接名或客户标签能找到并跳转。不出现 Skill、记忆、AI 命令条目 | M |
+| V1-11 | SSH 断线（杀掉测试服务器）后连接转 `disconnected`，界面出现断线提示和重连按钮，不自动重连。手动重连时重新校验主机密钥，密钥变化则阻止（AC-11） | M |
+| V1-12 | 只填名称即可保存设备。型号、平台、标签留空不报错，设备列表和会话目录名正常显示 | M |
 
 ## 4. 边界增量
 
@@ -129,7 +134,7 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 | `<LOG_QUEUE_BYTES>` | 8 MiB | V1-03 |
 | `<UI_THROUGHPUT_TARGET>` | 2 MB/s | V1-08，P-10 待确认 |
 | `<INPUT_LATENCY_MS>` | 50 | V1-08 |
-| `<SSH_RECONNECT_POLICY>` | 见 Q4 | |
+| `<SSH_RECONNECT_POLICY>` | `manual`，不自动重连 | V1-11 |
 
 `<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<MAX_AGENT_STEPS>` 等 AI 相关占位符不在本版。
 
@@ -137,13 +142,13 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 
 | 编号 | 问题 | 影响 |
 |---|---|---|
-| Q1 | V1-01 到 V1-09 要追加为 DESIGN.md §7 的 AC-48 起。同时，AC-46 在 DESIGN.md 是"空跑无外发"，ADR-0038 又把 AC-46 定义为"自研协议被拒绝"，编号冲突。按"编号只追加，不复用"，ADR-0038 的那条需要改号 | 评审前要定编号 |
+| Q1 | V1-01 到 V1-12 要追加为 DESIGN.md §7 的 AC-48 起。同时，AC-46 在 DESIGN.md 是"空跑无外发"，ADR-0038 又把 AC-46 定义为"自研协议被拒绝"，编号冲突。按"编号只追加，不复用"，ADR-0038 的那条需要改号 | 评审前要定编号 |
 | Q2 | AC-29 和 ADR-0026 仍写"保存到团队"并推 PR。原型已改为"保存"。v0.1 没有记忆功能，不阻塞本版 | v0.2 之后 |
-| Q3 | 命令面板（`palette.open`，`Ctrl+K`）是否纳入 v0.1。欢迎页和标题栏的搜索框依赖它 | 影响 §2.3 和标题栏 |
-| Q4 | SSH 断线后是自动重连（按退避策略）还是只显示断开、由 FAE 手动重连。`F-SSH-05` 只要求检测断线 | 影响 `<SSH_RECONNECT_POLICY>` |
+| Q3 | 已决：命令面板纳入 v0.1，范围见 §2.1 | 已写入 V1-10 |
+| Q4 | 已决：SSH 断线手动重连，给出断线提示 | 已写入 V1-11、F-SSH-05 |
 | Q5 | 文本日志导出的格式细节：时间戳格式、是否包含收发方向前缀、默认文件名模板 `{device}_{connection}_{date}.log` | 影响 V1-07 |
-| Q6 | 设备型号和平台是否拆成两个字段。本 spec 按并为 `platform` 处理 | 影响设备档案 schema |
+| Q6 | 已拆分：`model`（如 N60、N1100、T80）和 `platform`（如 `jetson-thor`，匹配知识包和 Skill）。`model` 的候选值来源待定：自由输入加历史值，还是内置清单 | 影响设备档案 schema 和图 5 |
 | Q7 | 保留天数 `<RETENTION_DAYS>`（P-02）默认值待产品负责人确认。设置页原型里是 30、90、永不清理 | 影响清理逻辑默认值 |
 | Q8 | P-01 Thor 串口事实未确认，"完成一次 Thor 排查"的实机验收（AC-14）依赖它 | 影响 H 层验收 |
-| Q9 | CI 平台（P-08）未定，`cargo deny`、前端许可证检查、i18n 扫描要跑在哪里 | 影响 plan 的第一批任务 |
+| Q9 | CI 平台已定为 GitLab CI。runner 的操作系统、是否有串口权限、能否跑 `tauri build`（P-08）待确认 | 影响 plan 的第一批任务和 H 层验收 |
 

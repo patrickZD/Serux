@@ -54,7 +54,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 术语 | 定义 |
 |---|---|
-| 设备 (Device) | FAE 在 Serux 中建立的目标设备档案，聚合一个或多个连接，带平台标签、客户标签、默认权限模式和数据外发策略 |
+| 设备 (Device) | FAE 在 Serux 中建立的目标设备档案，聚合一个或多个连接，带设备型号、平台标签、客户标签、默认权限模式和数据外发策略 |
 | 连接 (Connection) | 到目标的一条通道：一个串口，或一个 SSH 端点 |
 | 会话 (Session) | 从打开设备工作区到关闭的一次工作过程，包含该设备所有连接的收发记录、AI 对话和审计事件 |
 | 控制台 (Console) | 连接另一端正在接收输入的程序，例如 bash、U-Boot、UEFI Shell、NuttX nsh。同一条串口连接上的控制台会随启动过程变化 |
@@ -92,7 +92,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 编号 | 需求 |
 |---|---|
-| F-DEV-01 | FAE 可创建设备档案：名称、平台标签（如 `jetson-thor`，兼作设备型号）、客户标签（0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
+| F-DEV-01 | FAE 可创建设备档案：名称（必填）、设备型号（选填，如 `N60`、`N1100`、`T80`）、平台标签（选填，如 `jetson-thor`，用于匹配知识包和 Skill）、客户标签（选填，0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
 | F-DEV-02 | 一个设备可关联 0..n 个串口连接和 0..n 个 SSH 连接。绑定关系由 FAE 显式建立，Serux 不自动推断 |
 | F-DEV-03 | 每个连接独立显示状态 `disconnected`、`connecting`、`connected`、`reconnecting`、`error`，支持手动连接、断开、重连 |
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为 |
@@ -121,7 +121,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-SSH-02 | 主机密钥校验：首次连接显示指纹，由 FAE 确认后记录。指纹变化时阻止连接，显示新旧指纹，FAE 显式选择后才继续（RL-07） |
 | F-SSH-03 | 用户交互终端使用 PTY channel，随窗口尺寸变化发送 window-change |
 | F-SSH-04 | AI 命令默认走独立 exec channel，每条命令一个 channel，取得 stdout、stderr、退出码、耗时（ADR-0008） |
-| F-SSH-05 | 用 keepalive 检测断线。执行中的 AI 动作在断线时置为 `unknown` |
+| F-SSH-05 | 用 keepalive 检测断线。断线后连接转 `disconnected`，界面显示断线提示，由 FAE 手动重连，不自动重连。执行中的 AI 动作在断线时置为 `unknown` |
 | F-SSH-06 | 不启用 agent forwarding 和端口转发。跳板机 (ProxyJump) 和 ssh-agent 支持待确认（P-06） |
 
 ### 2.4 终端
@@ -211,8 +211,8 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 ```text
 左栏：设备列表
-  - Thor-客户A：串口（已连接）、SSH（未连接）
-  - Orin-实验室
+  - N60-01 [帕西尼]：串口（已连接）、SSH（未连接）
+  - N1100-02 [天机]
 中栏：设备工作区
   - 标签页：串口 COM5 | SSH <HOST> | 时间线
   - 终端区域（xterm.js）
@@ -984,7 +984,7 @@ pub trait ModelAdapter: Send + Sync {
 | 提示符无法识别 | 无特征匹配 | 状态 `unknown`，`run_command` 被拒绝 | 拒绝原因和屏幕快照 | 提示选择或锁定配置文件 |
 | 内核消息交错 | 执行窗口内匹配内核时间戳 | 保留并标注 | 输出和标注 | 同左 |
 | 乱码、编码错误 | 解码失败 | 有损解码显示，原始字节不变 | 有损文本 | 可切换编码 |
-| SSH 断线 | keepalive 失败 | exec 动作 `unknown`，按 `<SSH_RECONNECT_POLICY>` 重连，重连时重新校验主机密钥 | `unknown` | 连接状态 |
+| SSH 断线 | keepalive 失败 | exec 动作 `unknown`，连接转 `disconnected`，不自动重连。FAE 手动重连时重新校验主机密钥 | `unknown` | 断线提示和重连按钮 |
 | 主机密钥变化（如设备重刷后） | 指纹不符 | 阻止连接 | 连接不可用 | 新旧指纹和选项 |
 | sudo 认证失败 | 再次出现口令提示或错误输出 | 不重试，结束动作 | `failed`，`auth_failed` | 动作卡片 |
 | 模型端点错误、限流、超时 | HTTP 状态、超时 | 按 §4.10 重试，失败后停止本轮 | 无 | AI 面板错误，终端正常 |
@@ -1047,7 +1047,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-42 | 标题栏从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭；关闭按钮距窗口右边缘 0 px（ADR-0036） | S |
 | AC-43 | `ask` 模式下执行 `eth-no-connectivity` Skill，审计里 R0 工具调用 ≥ 3 条且无 R0 审批记录，R1 动作各有一条审批，全程无复制粘贴（ADR-0037） | M |
 | AC-44 | `observe` 模式下执行同一 Skill，审计里发送字节数为 0，侧栏消息带模拟标记（ADR-0037） | M |
-| AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · Thor-A` 和 `COM5 · Orin`；连接 ID 分别为 `com:thor-a-debug` 和 `com:orin-lab`，不随 USB 重枚举变化（ADR-0038） | M |
+| AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · N60-01` 和 `COM5 · T80-01`；连接 ID 分别为 `com:n60-01-debug` 和 `com:t80-01-debug`，不随 USB 重枚举变化（ADR-0038） | M |
 | AC-46 | 全新装的 Serux 空跑 1 小时，`serux-network::check` 拒绝日志为 0；网络抓包里只有 SSH 目标和用户配置端点（ADR-0039） | M |
 | AC-47 | 将同一会话从 Anthropic 端点切换到 OpenAI 兼容端点后，重跑 `eth-no-connectivity`，审计条目数、R2 审批次数、脱敏命中数差异 ≤ 1（ADR-0040） | M |"按此执行"按钮（ADR-0037） | M |
 
@@ -1067,7 +1067,7 @@ pub trait ModelAdapter: Send + Sync {
 - CI 不调用真实模型 API，不连接真实设备。
 - 虚拟串口工具（Linux `socat`、Windows com0com）只在开发和测试环境使用，不随产品分发。
 - 覆盖率目标：`serux-policy`、`serux-console` 行覆盖率不低于 90%，其他 crate 不低于 70%。数值为团队约定，待确认（P-10）。
-- CI 平台待确认（P-08）。
+- CI 平台为 GitLab CI。runner 的操作系统和权限待确认（P-08）。
 
 ## 9. 待确认与待验证
 
@@ -1080,7 +1080,7 @@ pub trait ModelAdapter: Send + Sync {
 | P-05 | `<ORG_POLICY_PATH>` | 组织策略文件的位置和下发方式 | FAE 负责人 | §4.8.3 |
 | P-06 | 跳板机与 ssh-agent | 客户现场是否需要 ProxyJump、ssh-agent、Pageant | FAE 团队 | F-SSH-06 |
 | P-07 | 首批 MCU 控制台 | 客户实际使用的 RTOS shell 及提示符 | FAE 团队 | §4.6.1 |
-| P-08 | `<CI_PLATFORM>` | 代码托管与 CI 平台、runner 权限 | devex-owner | §8 |
+| P-08 | GitLab runner | 已决：CI 平台为 GitLab CI。剩余事项：runner 的操作系统（Windows、Ubuntu）、是否有串口和 USB 设备权限、能否跑 `tauri build` | devex-owner | §8 |
 | P-09 | 安装包签名 | Windows 代码签名证书、Linux 包签名 | release-manager | AC-15 |
 | P-10 | 性能与覆盖率目标 | §4.15 初值和 §8 覆盖率是否采纳 | engineering-lead | §4.15、§8 |
 | P-11 | 文档 owner | `fae-tooling` 是否为正式团队 slug | docs-governance | frontmatter |
