@@ -6,10 +6,10 @@
 <title>Serux 界面原型</title>
 <style>
 :root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
-  --text:#d6d9e0;--muted:#7a8191;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;
+  --text:#d6d9e0;--muted:#7a8191;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;
   --term-bg:#05070a;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
 :root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
-  --text:#1a1d24;--muted:#6a7280;--accent:#1e6fe8;--r0:#167d3c;--r1:#1e6fe8;--r2:#c15a1a;--r3:#c83030;--warn:#a66a00;
+  --text:#1a1d24;--muted:#6a7280;--accent:#1e6fe8;--r0:#167d3c;--r1:#1e6fe8;--r2:#c15a1a;--r3:#c83030;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;
   --term-bg:#f8f9fb;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -90,8 +90,8 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .sel-popover.sel-popover-ibox{top:auto;bottom:calc(100% + 6px);left:0;transform:none;padding:3px;gap:3px;z-index:10}
 .sel-popover.sel-popover-ibox button{height:22px;padding:0 10px;font-size:11.5px;line-height:22px}
 .sel-popover.sel-popover-ibox::before{top:auto;bottom:-5px;left:16px;margin-left:0;margin-top:0;border-left:none;border-bottom:none;border-right:1px solid var(--line);border-top:1px solid var(--line)}
-.pwsh-pane{background:var(--term-bg);border-top:2px solid var(--line);min-height:260px;display:flex;flex-direction:column;font:12px/1.55 "Cascadia Mono","Consolas",monospace}
-.pwsh-pane .ph{display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--panel2);color:var(--muted);font-size:11px;border-bottom:1px solid var(--line)}
+.pwsh-pane{background:var(--pwsh-bg);border-top:2px solid var(--line);min-height:260px;display:flex;flex-direction:column;font:12px/1.55 "Cascadia Mono","Consolas",monospace}
+.pwsh-pane .ph{display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--pwsh-bg);color:var(--muted);font-size:11px;border-bottom:1px solid var(--line)}
 .pwsh-pane .ph .sep{color:var(--line)}
 .pwsh-pane .pbody{flex:1;margin:0;padding:8px 10px;overflow:auto;color:var(--text)}
 /* PowerShell uses native ConPTY — type directly into pbody, no separate input bar */
@@ -137,11 +137,11 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .r{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .approval .r button{padding:4px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .approval .r button.primary{background:var(--warn);color:#000;border-color:transparent;font-weight:500}
-.mem{margin:6px 12px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:6px;padding:8px 10px}
-.mem .h{font-weight:600;font-size:12.5px;color:var(--accent);margin-bottom:4px}
+.mem{margin:6px 12px;background:var(--panel2);border:1px solid color-mix(in srgb,var(--mem) 30%,var(--line));border-radius:6px;padding:8px 10px}
+.mem .h{font-weight:600;font-size:12.5px;color:var(--mem);margin-bottom:4px}
 .mem .r{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .mem .r button{padding:4px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
-.mem .r button.primary{background:var(--accent);color:#fff;border-color:transparent}
+.mem .r button.primary{background:var(--mem);color:var(--on-mem);border-color:transparent}
 .timeline-title{padding:8px 12px;color:var(--muted);font-size:11px;letter-spacing:.5px;text-transform:uppercase;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel2)}
 .events{padding:6px 10px;max-height:200px;overflow:auto}
 .ev{padding:6px 8px;border-radius:6px;position:relative}
@@ -171,12 +171,12 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .ibox .bar{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
 .ibox .bar .sp{flex:1}
 .ibox .send{width:28px;height:28px;border-radius:6px;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center}
-.memory-toast{margin:6px 12px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:6px;padding:8px 10px}
-.memory-toast .h{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--accent);font-weight:500;margin-bottom:4px}
+.memory-toast{margin:6px 12px;background:var(--panel2);border:1px solid color-mix(in srgb,var(--mem) 30%,var(--line));border-radius:6px;padding:8px 10px}
+.memory-toast .h{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mem);font-weight:500;margin-bottom:4px}
 .memory-toast .body{font-size:12px;color:var(--text);margin-bottom:6px}
 .memory-toast .r{display:flex;gap:6px;flex-wrap:wrap}
 .memory-toast .r button{padding:4px 10px;border-radius:4px;font-size:11.5px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
-.memory-toast .r button.primary{background:var(--accent);color:#fff;border-color:transparent}
+.memory-toast .r button.primary{background:var(--mem);color:var(--on-mem);border-color:transparent}
 /* checkpoint marker next to user message */
 .msg{position:relative;padding-left:14px}
 .msg.user::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;background:var(--r0);border-radius:3px;opacity:.8}
@@ -200,8 +200,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .codeblock pre{margin:0;padding:8px 10px;font:12px/1.5 "Cascadia Mono","Consolas",monospace;color:var(--text);white-space:pre-wrap}
 .codeblock pre .k{color:var(--accent)} .codeblock pre .n{color:var(--num)} .codeblock pre .p{color:var(--path)} .codeblock pre .c{color:var(--muted)}
 /* question bubble (AI asking the user) */
-.ask-card{margin:6px 12px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel));border-radius:0 6px 6px 0;padding:10px 12px}
-.ask-card .h{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--accent);font-size:12.5px;margin-bottom:4px}
+.ask-card{margin:6px 12px;border-left:3px solid var(--warn);background:var(--panel2);border-radius:0 6px 6px 0;padding:10px 12px}
+.ask-card .h{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--warn);font-size:12.5px;margin-bottom:4px}
 .ask-card .h svg{width:14px;height:14px}
 .ask-card .h .model{font-weight:400;color:var(--muted);font-size:11px}
 .ask-card .h .skip{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px;cursor:pointer}
@@ -212,14 +212,13 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .ask-card .q .label{color:var(--text);margin-bottom:4px}
 .ask-card .q .opts{display:flex;flex-wrap:wrap;gap:4px}
 .ask-card .q .opts button{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:3px 10px;border-radius:999px;font-size:11.5px;cursor:pointer}
-.ask-card .q .opts button.on{background:var(--accent);color:#fff;border-color:transparent}
+.ask-card .q .opts button.on{background:var(--warn);color:#000;border-color:transparent}
 .ask-card .q input{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:5px 8px;border-radius:5px;font-size:12px;width:100%;margin-top:2px}
 .ask-card .actions{display:flex;gap:8px;margin-top:10px}
 .ask-card .actions button{padding:5px 14px;border-radius:4px;font-size:12px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--text)}
-.ask-card .actions button.primary{background:var(--accent);color:#fff;border-color:transparent}
+.ask-card .actions button.primary{background:var(--warn);color:#000;border-color:transparent;font-weight:500}
 /* inline AI pop under a terminal line */
 .inline-ai{display:block;margin:10px 14px;background:color-mix(in srgb,var(--accent) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 36%,transparent);border-left:3px solid var(--accent);border-radius:6px;padding:12px 14px;font:12px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;max-height:300px;overflow:auto;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-.inline-ai .h svg{width:20px;height:20px}
 .inline-ai .askbox{margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .inline-ai .askbox textarea{width:100%;box-sizing:border-box;background:transparent;border:0;color:var(--text);font:12px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;resize:vertical;min-height:38px;outline:none}
 .inline-ai .askfoot{display:flex;align-items:center;gap:10px}
@@ -283,7 +282,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .welcome .footline a{color:var(--accent);text-decoration:none;cursor:pointer}
 .inline-ai .label{color:var(--accent);font-weight:600;margin-right:8px}
 .termwrap .term + .term{border-top:0}
-.inline-ai .h{color:var(--accent);font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.inline-ai .h{color:var(--accent);font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .inline-ai .h .model{color:var(--muted);font-weight:400;font-size:11px}
 .inline-ai .h svg{width:12px;height:12px}
 .inline-ai .q{color:var(--muted);font-size:11.5px;margin-bottom:2px}
@@ -309,6 +308,40 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .refblock .rfoot button{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:10.5px;padding:1px 8px;border-radius:3px;cursor:pointer}
 .refblock .rfoot button:hover{color:var(--text);border-color:var(--accent)}
 .ibox .hint{color:color-mix(in srgb,var(--muted) 60%,transparent);font-size:11px}
+.tagpill{display:inline-flex;align-items:center;gap:4px;padding:0 8px;height:18px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:10.5px;font-weight:400;white-space:nowrap;vertical-align:middle}
+.tagpill.more{color:var(--muted)}
+.tagpill.add{color:var(--muted);border-style:dashed;cursor:pointer}
+.tagpill .x{color:var(--muted);font-size:11px;cursor:pointer}
+.tagpick{width:260px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.4);overflow:hidden;font-size:12px}
+.tagpick .q{padding:6px 8px;border-bottom:1px solid var(--line)}
+.tagpick .q input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font:inherit}
+.tagpick .it{display:flex;align-items:center;gap:8px;padding:5px 10px;cursor:pointer}
+.tagpick .it:hover,.tagpick .it.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.tagpick .it .n{margin-left:auto;color:var(--muted);font-size:10.5px}
+.tagpick .new{color:var(--accent);border-top:1px solid var(--line)}
+.nf{position:relative;max-width:780px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden;font-size:12.5px}
+.nf .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
+.nf .hd .x{margin-left:auto;color:var(--muted);font-weight:400;cursor:pointer}
+.nf .bd{padding:16px 18px;display:flex;flex-direction:column;gap:18px}
+.nf .st{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;display:flex;align-items:center}
+.nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--accent);cursor:pointer;font-size:11.5px}
+.nf .g{display:grid;grid-template-columns:96px 1fr 96px 1fr;gap:10px 16px;align-items:center}
+.nf .lb{color:var(--muted)}
+.nf select,.nf input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;width:100%;font:inherit}
+.nf .seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.nf .seg span{padding:3px 12px;background:var(--panel2);color:var(--text);cursor:pointer;border-right:1px solid var(--line)}
+.nf .seg span:last-child{border-right:0}
+.nf .seg span.on{background:var(--accent);color:#fff}
+.nf .chk{display:inline-flex;align-items:center;gap:6px}
+.nf .ports{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.nf .ports .r{display:grid;grid-template-columns:90px 1fr 110px 120px;padding:6px 10px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+.nf .ports .r:last-child{border-bottom:0}
+.nf .ports .r.h{background:var(--panel2);color:var(--muted);font-size:11px;cursor:default}
+.nf .ports .r.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.nf .mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
+.nf .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
+.nf .ft button{padding:5px 16px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+.nf .ft button.primary{background:var(--accent);color:#fff;border-color:transparent}
 </style>
 <script>
 function setTheme(t){const el=document.documentElement;
@@ -383,7 +416,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     <div class="tbtn" title="日志录制"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span class="lbl"><span class="zh">录制</span></span></div>
     <div class="tbtn" title="导入 / 导出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span class="lbl"><span class="zh">导入 / 导出</span></span></div>
     <div class="tbtn" title="Skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg><span class="lbl">Skills</span></div>
-    <div class="tbtn" title="AI 面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="lbl">AI</span></div>
+    <div class="tbtn" title="AI 面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="lbl">AI</span></div>
     <div class="grow"></div>
     <div class="tsearch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">搜索会话…</span></div>
   </div>
@@ -392,29 +425,23 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
       <div class="logo"><img src="icons/serux-app-icon.svg" alt=""/></div>
       <div>
         <h2>Serux <span style="color:var(--muted);font-size:14px;font-weight:400;margin-left:8px">v0.2.0-alpha</span></h2>
-        <div class="sub"><span class="zh">灵境 FAE AI 应用工作台，适配 NVIDIA、RK 等嵌入式平台</span></div>
+        <div class="sub"><span class="zh">灵境 FAE AI 应用工作台</span></div>
       </div>
     </div>
     <div class="quick">
       <div class="qcard">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg></div>
-        <div class="t"><span class="zh">新建串口会话</span></div>
-        <div class="d"><span class="zh">自动识别已插入的 USB 串口转接头</span></div>
-      </div>
+        <div class="t"><span class="zh">新建串口会话</span></div>      </div>
       <div class="qcard">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-        <div class="t"><span class="zh">新建 SSH 会话</span></div>
-        <div class="d"><span class="zh">密钥或密码，按设备档案保存</span></div>
-      </div>
+        <div class="t"><span class="zh">新建 SSH 会话</span></div>      </div>
       <div class="qcard">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
-        <div class="t"><span class="zh">打开本机终端</span></div>
-        <div class="d"><span class="zh">PowerShell / bash / WSL，联调本机那一侧</span></div>
-      </div>
+        <div class="t"><span class="zh">打开本机终端</span></div>      </div>
       <div class="qcard">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
         <div class="t"><span class="zh">恢复上次会话</span></div>
-        <div class="d"><span class="zh">Thor-客户A · COM5 · 2026-11-15 18:32</span></div>
+        <div class="d"><span class="zh">Thor-A · COM5 · 2026-11-15 18:32</span></div>
       </div>
     </div>
     <div class="cols">
@@ -494,9 +521,9 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     <div class="tbtn" title="日志录制"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span class="lbl"><span class="zh">录制</span></span></div>
     <div class="tbtn" title="导入 / 导出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span class="lbl"><span class="zh">导入 / 导出</span></span></div>
     <div class="tbtn" title="Skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg><span class="lbl">Skills</span></div>
-    <div class="tbtn" title="AI 面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="lbl">AI</span></div>
+    <div class="tbtn" title="AI 面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="lbl">AI</span></div>
     <div class="grow"></div>
-    <div class="tsearch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">当前：Thor-客户A · COM5</span></div>
+    <div class="tsearch"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">当前：Thor-A · COM5</span></div>
     <div class="ts-pmode" title="权限模式 · 当前为 单次确认（ask），点击切换"><span class="dot"></span><span class="zh">权限</span><span class="en" style="display:none">Mode</span><b><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></div>
   </div>
 
@@ -506,7 +533,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
         <div class="act"><div class="iconbtn" title="折叠"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></div></div>
       </div>
       <div class="devlist">
-        <div class="dev active"><div class="name">Thor-<span class="zh">客户A</span><span class="en" style="display:none">Customer A</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+        <div class="dev active"><div class="name">Thor-A <span class="tagpill">客户A</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
         <div class="dev"><div class="name">Orin-<span class="zh">实验室</span><span class="en" style="display:none">Lab</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot ok"></span>SSH</div></div>
         <div class="dev"><div class="name">RB5-<span class="zh">客户B</span><span class="en" style="display:none">Customer B</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
       </div>
@@ -524,10 +551,10 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
 <pre class="term"><span class="dim">[  12.345]</span> <span class="ok">systemd[1]: Reached target multi-user.target</span>
 <span class="dim">[  12.510]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="cmd">ip addr show eth0</span>
 <span class="dim">[  12.522]</span>     inet <span class="num">10.0.12.84</span>/<span class="num">24</span> brd <span class="num">10.0.12.255</span> scope global <span class="path">eth0</span>
-<span class="dim">[  14.020]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="cmd">ping -c3 </span><span class="sel-anchor"><span class="sel-highlight">10.0.12.1</span><span class="sel-popover"><button title="在这一行下插入对话"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="发送到右侧对话"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button class="ghost" title="复制到剪贴板"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span></button></span></span>
+<span class="dim">[  14.020]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="cmd">ping -c3 </span><span class="sel-anchor"><span class="sel-highlight">10.0.12.1</span><span class="sel-popover"><button title="在这一行下插入对话"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="发送到右侧对话"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button class="ghost" title="复制到剪贴板"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span></button></span></span>
 </pre>
 <div class="inline-ai">
-  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="label">AI</span><select class="model-switch" title="切换模型"><option>qwen2.5-32b</option><option>claude-opus-5-5</option><option>gpt-4o-mini (local)</option></select></div>
+  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="label">AI</span><select class="model-switch" title="切换模型"><option>qwen2.5-32b</option><option>claude-opus-5-5</option><option>gpt-4o-mini (local)</option></select></div>
   <div class="refchip" tabindex="0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg><b>COM5</b><span class="rmeta">14.02-17.05 · 3 行</span><span class="rpreview">ping -c3 10.0.12.1 → 100% loss</span><button class="rclose" title="取消引用">×</button><div class="rpop"><div class="rpop-head">COM5 · 14.02-17.05 · 3 行</div><pre class="rpop-body">[  14.020] root@thor-dev:~# ping -c3 10.0.12.1
 PING 10.0.12.1 (10.0.12.1): 56 data bytes
 --- 10.0.12.1 ping statistics ---
@@ -551,7 +578,7 @@ PS C:\Users\55460&gt; <span class="cmd">ipconfig | Select-String eth</span>
 
 PS C:\Users\55460&gt; <span class="cmd">Test-NetConnection 10.0.12.84 -Port 22</span>
 <span class="dim">ComputerName     : 10.0.12.84</span>
-<span class="dim">TcpTestSucceeded : </span><span class="sel-anchor"><span class="sel-highlight"><span class="bad">False</span></span><span class="sel-popover"><button title="就此片段问 AI"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="作为引用发送到对话"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button class="ghost" title="复制"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span></button></span></span>
+<span class="dim">TcpTestSucceeded : </span><span class="sel-anchor"><span class="sel-highlight"><span class="bad">False</span></span><span class="sel-popover"><button title="就此片段问 AI"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="作为引用发送到对话"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button class="ghost" title="复制"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span></button></span></span>
 
 PS C:\Users\55460&gt; <span class="cmd">Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } |</span>
 <span class="cmd">&gt;&gt;   Select-Object Name, InterfaceDescription, LinkSpeed | Format-Table</span>
@@ -637,7 +664,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="memory-toast">
         <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/></svg> <span class="zh">写入记忆</span><span class="en" style="display:none">Write to memory</span></div>
         <div class="body"><span class="zh">Thor Rev B1 的 eth0 使用 Realtek RTL8111，重启后链路偶发 3-5 秒不通。</span><span class="en" style="display:none">Thor Rev B1 eth0 (RTL8111): link flaps 3-5s after reboot.</span></div>
-        <div class="r"><button class="primary"><span class="zh">保存到团队</span><span class="en" style="display:none">Save to team</span></button><button><span class="zh">忽略</span><span class="en" style="display:none">Ignore</span></button></div>
+        <div class="r"><button class="primary"><span class="zh">保存</span><span class="en" style="display:none">Save</span></button><button><span class="zh">忽略</span><span class="en" style="display:none">Ignore</span></button></div>
       </div>
       <div class="timeline-title"><span class="zh">任务时间线</span><span class="en" style="display:none">Timeline</span> · eth-no-connectivity</div>
       <div class="events">
@@ -720,7 +747,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div style="font-size:15px;font-weight:600;margin:24px 0 14px"><span class="zh">日志与存储</span><span class="en" style="display:none">Logs & storage</span></div>
       <div style="display:grid;grid-template-columns:140px 1fr;gap:12px 20px;max-width:600px;font-size:12.5px;align-items:center">
         <div style="color:var(--muted)"><span class="zh">保存路径</span><span class="en" style="display:none">Save path</span></div>
-        <div><input value="%APPDATA%\Serux\sessions" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:12px/1.5 monospace;width:360px"/> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer"><span class="zh">浏览…</span><span class="en" style="display:none">Browse…</span></button></div>
+        <div><input value="%USERPROFILE%\.serux\sessions" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:12px/1.5 monospace;width:360px"/> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer"><span class="zh">浏览…</span><span class="en" style="display:none">Browse…</span></button></div>
         <div style="color:var(--muted)"><span class="zh">保留时长</span><span class="en" style="display:none">Keep for</span></div>
         <div><select style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:160px"><option>30 <span class="zh">天</span><span class="en" style="display:none">days</span></option><option>90 <span class="zh">天</span><span class="en" style="display:none">days</span></option><option><span class="zh">永不清理</span><span class="en" style="display:none">Never</span></option></select></div>
         <div style="color:var(--muted)"><span class="zh">当前占用</span><span class="en" style="display:none">Current size</span></div>
@@ -769,7 +796,102 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 4  应用图标 — 终端提示符 + 智源扇形</span><span class="en" style="display:none">Figure 4  App icon — prompt + source arcs</span></h1>
+<h1><span class="zh">图 4  新建串口会话（模态窗口）</span><span class="en" style="display:none">Figure 4  New serial session (modal)</span></h1>
+<p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，参数、DTR/RTS、收发和日志都在这里配置，创建后可在连接设置里修改。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, line settings, DTR/RTS, display and logging are configured here.</span></p>
+<div class="window" style="padding:0;position:relative;min-height:640px">
+  <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px)"></div>
+  <div class="nf">
+    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x">✕</span></div>
+    <div class="bd">
+      <div>
+        <div class="st"><span class="zh">设备</span><span class="en" style="display:none">Device</span></div>
+        <div class="g">
+          <div class="lb"><span class="zh">所属设备</span><span class="en" style="display:none">Device</span></div>
+          <div><select><option>Thor-A</option><option>Orin-实验室</option><option>+ 新建设备…</option></select></div>
+          <div class="lb"><span class="zh">连接名称</span><span class="en" style="display:none">Name</span></div>
+          <div><input type="text" value="thor-a-debug"/></div>
+          <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span></div>
+          <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill">客户A <span class="x">×</span></span><span class="tagpill">现场调试 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
+        </div>
+      </div>
+      <div>
+        <div class="st"><span class="zh">串口</span><span class="en" style="display:none">Serial port</span><span class="act"><span class="zh">刷新</span><span class="en" style="display:none">Refresh</span></span></div>
+        <div class="ports">
+          <div class="r h"><div><span class="zh">端口</span><span class="en" style="display:none">Port</span></div><div><span class="zh">描述</span><span class="en" style="display:none">Description</span></div><div>VID:PID</div><div><span class="zh">序列号</span><span class="en" style="display:none">Serial No.</span></div></div>
+          <div class="r on"><div class="mono">COM5</div><div>USB-SERIAL CH340</div><div class="mono">1A86:7523</div><div class="mono">A50285BI</div></div>
+          <div class="r"><div class="mono">COM7</div><div>Silicon Labs CP210x</div><div class="mono">10C4:EA60</div><div class="mono">0001</div></div>
+          <div class="r"><div class="mono">COM3</div><div>Communications Port</div><div class="mono">-</div><div class="mono">-</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="st"><span class="zh">线路参数</span><span class="en" style="display:none">Line settings</span></div>
+        <div class="g">
+          <div class="lb"><span class="zh">波特率</span><span class="en" style="display:none">Baud rate</span></div>
+          <div><select><option>115200</option><option>9600</option><option>921600</option><option>自定义…</option></select></div>
+          <div class="lb"><span class="zh">数据位</span><span class="en" style="display:none">Data bits</span></div>
+          <div><select><option>8</option><option>7</option><option>6</option><option>5</option></select></div>
+          <div class="lb"><span class="zh">校验位</span><span class="en" style="display:none">Parity</span></div>
+          <div><select><option>None</option><option>Even</option><option>Odd</option></select></div>
+          <div class="lb"><span class="zh">停止位</span><span class="en" style="display:none">Stop bits</span></div>
+          <div><select><option>1</option><option>2</option></select></div>
+          <div class="lb"><span class="zh">流控</span><span class="en" style="display:none">Flow control</span></div>
+          <div><select><option>None</option><option>RTS/CTS</option><option>XON/XOFF</option></select></div>
+          <div class="lb">DTR / RTS</div>
+          <div style="display:flex;gap:14px"><label class="chk"><input type="checkbox"/> DTR <span style="color:var(--muted)"><span class="zh">打开时拉高</span><span class="en" style="display:none">high on open</span></span></label><label class="chk"><input type="checkbox"/> RTS</label></div>
+        </div>
+      </div>
+      <div>
+        <div class="st"><span class="zh">显示与发送</span><span class="en" style="display:none">Display & send</span></div>
+        <div class="g">
+          <div class="lb"><span class="zh">视图</span><span class="en" style="display:none">View</span></div>
+          <div><span class="seg"><span class="on"><span class="zh">文本</span><span class="en" style="display:none">Text</span></span><span>HEX</span></span></div>
+          <div class="lb"><span class="zh">显示编码</span><span class="en" style="display:none">Encoding</span></div>
+          <div><select><option>UTF-8</option><option>GBK</option></select></div>
+          <div class="lb"><span class="zh">发送换行</span><span class="en" style="display:none">Line ending</span></div>
+          <div><span class="seg"><span>CR</span><span>LF</span><span class="on">CRLF</span></span></div>
+          <div class="lb"><span class="zh">本地回显</span><span class="en" style="display:none">Local echo</span></div>
+          <div><label class="chk"><input type="checkbox"/></label></div>
+          <div class="lb"><span class="zh">字符间延时</span><span class="en" style="display:none">Char delay</span></div>
+          <div><input type="text" value="0 ms"/></div>
+          <div class="lb"><span class="zh">行间延时</span><span class="en" style="display:none">Line delay</span></div>
+          <div><input type="text" value="0 ms"/></div>
+        </div>
+      </div>
+      <div>
+        <div class="st"><span class="zh">日志</span><span class="en" style="display:none">Logging</span></div>
+        <div class="g">
+          <div class="lb"><span class="zh">记录会话</span><span class="en" style="display:none">Record</span></div>
+          <div><label class="chk"><input type="checkbox" checked/> <span class="zh">保存原始收发字节</span><span class="en" style="display:none">Save raw bytes</span></label></div>
+          <div class="lb"><span class="zh">时间戳</span><span class="en" style="display:none">Timestamp</span></div>
+          <div><label class="chk"><input type="checkbox" checked/> <span class="zh">每行显示</span><span class="en" style="display:none">Show per line</span></label></div>
+        </div>
+      </div>
+    </div>
+    <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary"><span class="zh">打开串口</span><span class="en" style="display:none">Open</span></button></div>
+  </div>
+</div>
+
+<h1><span class="zh">图 5  客户标签 — 胶囊与选择器</span><span class="en" style="display:none">Figure 5  Tags — capsules and picker</span></h1>
+<p class="caption"><span class="zh">设备条目和工作区顶部用胶囊显示标签,一行最多 3 个,其余折叠为 +N。点 + 打开选择器:搜索已有标签,无匹配时出现"新建"。新建后写入标签库,下次直接选。胶囊用中性色,不与风险色混用。</span><span class="en" style="display:none">Capsules show up to 3 tags, the rest fold into +N. The picker searches existing tags and offers "Create" when nothing matches.</span></p>
+<div class="window" style="padding:24px 28px;display:flex;gap:48px;align-items:flex-start;flex-wrap:wrap">
+  <div style="display:flex;flex-direction:column;gap:14px;min-width:300px">
+    <div style="color:var(--muted);font-size:11px"><span class="zh">设备条目</span><span class="en" style="display:none">Device row</span></div>
+    <div class="dev active" style="width:280px"><div class="name">Thor-A <span class="tagpill">客户A</span><span class="tagpill">现场调试</span><span class="tagpill more">+2</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+    <div style="color:var(--muted);font-size:11px;margin-top:8px"><span class="zh">工作区顶部</span><span class="en" style="display:none">Workspace header</span></div>
+    <div style="display:flex;gap:6px;align-items:center;font-size:12.5px"><b>Thor-A</b><span class="tagpill">客户A <span class="x">×</span></span><span class="tagpill">现场调试 <span class="x">×</span></span><span class="tagpill add">+</span></div>
+  </div>
+  <div>
+    <div style="color:var(--muted);font-size:11px;margin-bottom:8px"><span class="zh">选择器(输入"客户B")</span><span class="en" style="display:none">Picker (typing "Customer B")</span></div>
+    <div class="tagpick">
+      <div class="q"><input value="客户B"/></div>
+      <div class="it on"><span class="tagpill">客户B</span><span class="n"><span class="zh">已有 · 3 台设备</span><span class="en" style="display:none">existing · 3 devices</span></span></div>
+      <div class="it"><span class="tagpill">客户B-北京</span><span class="n">1</span></div>
+      <div class="it new"><span class="zh">+ 新建标签 "客户B-上海"</span><span class="en" style="display:none">+ Create "客户B-上海"</span></div>
+    </div>
+  </div>
+</div>
+
+<h1><span class="zh">图 6  应用图标 — 终端提示符 + 智源扇形</span><span class="en" style="display:none">Figure 6  App icon — prompt + source arcs</span></h1>
 <p class="caption"><span class="zh">保留原有终端提示符与光标，右上角加一颗"源点"和三道向外扩散的扇形弧线，光粒从源点流入终端。</span><span class="en" style="display:none">Prompt and cursor kept; a source point with three fan arcs added at top-right, particles flowing into the terminal.</span></p>
 <div class="window" style="padding:24px;display:flex;gap:32px;align-items:flex-end;justify-content:center;background:var(--panel)">
   <figure style="margin:0;text-align:center"><img src="icons/serux-app-icon.svg" width="128" height="128" alt="128"/><figcaption style="color:var(--muted);font-size:11px;margin-top:6px">128</figcaption></figure>

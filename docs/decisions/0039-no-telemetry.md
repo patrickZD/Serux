@@ -37,6 +37,7 @@ Serux 不做遥测，所有版本、所有 build 一致：
 - 唯一的网络连接是 FAE 在模型端点配置里显式写下的 URL，以及 SSH 目标。这两类流量由 `serux-network::check` 拦截（ADR-0029），白名单外拒绝。
 - 自动检查更新也不做。Serux 版本页面提供"手动检查"按钮，点击时才请求 release manifest（受 `serux-network::check` 控制，默认禁用）。
 - 指标 M1-M5 落 `<CONFIG_DIR>/metrics/*.jsonl`：本地 JSONL、按天切片、不含凭据和客户名。FAE 想分享就自己 `--export metrics`。
+- 含客户标签的本地月度统计是独立文件，只在本机展示，不外发，见 ADR-0041。M1-M5 仍不含客户名。
 
 ## 后果
 

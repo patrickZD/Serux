@@ -59,3 +59,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0038](0038-connection-naming.md) | 连接与串口命名规则 | proposed | 2026-11-16 |
 | [ADR-0039](0039-no-telemetry.md) | 遥测立场：零外发 | proposed | 2026-11-16 |
 | [ADR-0040](0040-sandbox-independent-of-model-provider.md) | 使用第三方 API 不等于把沙盒也外包 | proposed | 2026-11-16 |
+| [ADR-0041](0041-customer-tags-and-local-stats.md) | 客户标签与本地月度统计 | proposed | 2026-11-17 |

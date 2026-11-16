@@ -30,7 +30,8 @@ superseded_by: null
 
 - 每个会话一个目录。审计事件写入 `events.jsonl`，每行一个 JSON，只追加。
 - 每行带 `prev_hash`（前一行的 SHA-256），用于发现意外损坏或简单篡改。
-- 原始收发字节写入二进制帧文件 `conn-<id>.rec`，模型往来写入 `chat.jsonl`。
+- 原始收发字节写入 `conn-<id>.jsonl`，每行一帧，带 `enc` 字段区分 `utf8` 和 `b64`，保证字节无损（RL-16）。模型往来写入 `chat.jsonl`。
+- 会话根目录为 `~/.serux/`（Windows `%USERPROFILE%\.serux\`），可用 `SERUX_HOME` 覆盖。`<CONFIG_DIR>` 和 `<DATA_DIR>` 都指向它。
 - 打开会话时在内存中建立检索索引，不另建数据库。
 
 ## 考虑过的选项

@@ -92,11 +92,12 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 编号 | 需求 |
 |---|---|
-| F-DEV-01 | FAE 可创建设备档案：名称、平台标签（如 `jetson-thor`）、客户标签、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
+| F-DEV-01 | FAE 可创建设备档案：名称、平台标签（如 `jetson-thor`，兼作设备型号）、客户标签（0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
 | F-DEV-02 | 一个设备可关联 0..n 个串口连接和 0..n 个 SSH 连接。绑定关系由 FAE 显式建立，Serux 不自动推断 |
 | F-DEV-03 | 每个连接独立显示状态 `disconnected`、`connecting`、`connected`、`reconnecting`、`error`，支持手动连接、断开、重连 |
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为 |
 | F-DEV-05 | AI 工具调用必须指明连接 ID。AI 只能访问当前设备工作区内的连接 |
+| F-DEV-06 | 客户标签库：FAE 可在设备上选择已有标签或新建标签，新建后保存到标签库供下次使用。标签以胶囊显示，一行最多 3 个，其余折叠为 `+N`。可在设备工作区顶部随时增删。统计和看板不在 v0.1（ADR-0041） |
 
 ### 2.2 串口
 
@@ -442,7 +443,7 @@ pub enum WriteBytes {
 SSH：
 
 - 使用 `russh`（ADR-0008）。每个 SSH 连接一条 TCP 连接，FAE 终端用 PTY channel，AI 命令用 exec channel。
-- 主机密钥记录在 `<DATA_DIR>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。
+- 主机密钥记录在 `<SERUX_HOME>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。
 - 私钥从文件读取（OpenSSH 格式），口令存系统凭据存储。
 
 ### 4.5 终端模型
@@ -738,7 +739,7 @@ decide(action, ctx):
 
 格式：一个 Skill 是一个目录，入口 `SKILL.md`，frontmatter 必需 `name`、`description`，可选 `platforms`（设备平台标签清单）、`console_states`（适用控制台状态清单）、`required_tools`、`risk_hint`。正文为 Markdown，可引用同目录下的 references、scripts、模板。
 
-来源目录按内置适配器清单 `profiles/tool-adapters.yaml` 展开。首批适配器：Serux 内置 `knowledge/skills/`、组织目录 `<ORG_SKILLS_DIR>`、用户目录（Windows `%APPDATA%\Serux\skills\`，Ubuntu `~/.config/serux/skills/`）、Claude Code（`~/.claude/skills/`、`.claude/skills/`）、Codex 新版（`~/.agents/skills/`、`.agents/skills/`）、Codex 旧版（`~/.codex/skills/`）、Cursor（`~/.cursor/agents/skills/`、`.cursor/skills/`）。实际启用的子集由当前 Skill Set 决定（§4.9.6），不自动全量加入。重名时按 Skill Set 内的顺序取前者，被覆盖的同名 Skill 在设置页标出。Cursor 的 `.mdc` Rules 首批不导入（ADR-0017）。
+来源目录按内置适配器清单 `profiles/tool-adapters.yaml` 展开。首批适配器：Serux 内置 `knowledge/skills/`、组织目录 `<ORG_SKILLS_DIR>`、用户目录（`<SERUX_HOME>/skills/`）、Claude Code（`~/.claude/skills/`、`.claude/skills/`）、Codex 新版（`~/.agents/skills/`、`.agents/skills/`）、Codex 旧版（`~/.codex/skills/`）、Cursor（`~/.cursor/agents/skills/`、`.cursor/skills/`）。实际启用的子集由当前 Skill Set 决定（§4.9.6），不自动全量加入。重名时按 Skill Set 内的顺序取前者，被覆盖的同名 Skill 在设置页标出。Cursor 的 `.mdc` Rules 首批不导入（ADR-0017）。
 
 渐进加载：
 
@@ -880,15 +881,21 @@ pub trait ModelAdapter: Send + Sync {
 
 | 用途 | Windows | Ubuntu |
 |---|---|---|
-| `<CONFIG_DIR>` 配置、规则、自定义配置文件 | `%APPDATA%\Serux\` | `~/.config/serux/` |
-| `<DATA_DIR>` 会话记录、known_hosts | `%LOCALAPPDATA%\Serux\` | `~/.local/share/serux/` |
+`<CONFIG_DIR>` 和 `<DATA_DIR>` 指向同一个根目录 `<SERUX_HOME>`：
 
-会话目录 `<DATA_DIR>/sessions/<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>/`：
+| 平台 | `<SERUX_HOME>` 默认值 |
+|---|---|
+| Windows | `%USERPROFILE%\.serux\` |
+| Ubuntu | `~/.serux/` |
+
+环境变量 `SERUX_HOME` 可覆盖根目录。根目录下：`sessions/` 会话记录，`known_hosts` 主机密钥，`tags.json` 客户标签库，`stats/YYYY-MM.json` 本地月度统计（v0.2 之后，ADR-0041），其余为配置、规则、自定义配置文件和各 ADR 约定的子目录。
+
+会话目录 `<SERUX_HOME>/sessions/<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>/`：
 
 | 文件 | 内容 |
 |---|---|
-| `meta.json` | 设备档案快照、连接配置（不含凭据）、Serux 版本 |
-| `conn-<id>.rec` | 原始收发字节，二进制帧：时间戳（ns）、方向、类型、长度、字节。凭据帧只有类型 `secret_redacted`，无内容和长度 |
+| `meta.json` | 设备档案快照（含标签 `id` 和 `name` 快照）、连接配置（不含凭据）、Serux 版本、`schema_version` |
+| `conn-<id>.jsonl` | 原始收发字节，每行一帧：`v`、`ts`（RFC 3339 UTC，纳秒精度）、`dir`（`rx`、`tx`）、`kind`（`data`、`secret_redacted`）、`enc`（`utf8`、`b64`）、`data`。字节解码为 UTF-8 后再编码能得到原字节时用 `utf8`，否则用 `b64`（RL-16）。凭据帧只有 `kind`，无 `data` 和长度 |
 | `events.jsonl` | 审计事件，每行一个 JSON，`seq` 单调递增，含前一行的 SHA-256（ADR-0012） |
 | `chat.jsonl` | 发往模型的内容（脱敏后）和模型返回内容 |
 

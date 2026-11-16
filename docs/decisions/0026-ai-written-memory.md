@@ -29,7 +29,7 @@ superseded_by: null
 
 ### 存储结构
 
-- **本机用户级**：`<CONFIG_DIR>/memory/`（Windows `%APPDATA%\Serux\memory\`，Ubuntu `~/.config/serux/memory/`）。对应 Claude Code 的 `~/.claude/memory/`。
+- **本机用户级**：`<CONFIG_DIR>/memory/`（`<SERUX_HOME>/memory/`）。对应 Claude Code 的 `~/.claude/memory/`。
 - **设备级（项目级）**：`<CONFIG_DIR>/devices/<device-id>/memory/`。
 - **团队级**：`<ORG_SKILLS_DIR>/memory/`，走 Git 同步（ADR-0025）。
 - 每个文件一条记忆，文件名是 kebab-case slug。目录下有索引 `MEMORY.md`，每行 格式 `- Title : file.md — description`，LLM 加载时读这个入口。
