@@ -6,10 +6,10 @@
 <title>Serux 界面原型</title>
 <style>
 :root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
-  --text:#d6d9e0;--muted:#7a8191;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;
+  --text:#d6d9e0;--muted:#7a8191;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;
   --term-bg:#05070a;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
 :root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
-  --text:#1a1d24;--muted:#6a7280;--accent:#1e6fe8;--r0:#167d3c;--r1:#1e6fe8;--r2:#c15a1a;--r3:#c83030;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;
+  --text:#1a1d24;--muted:#6a7280;--accent:#1e6fe8;--r0:#167d3c;--r1:#1e6fe8;--r2:#c15a1a;--r3:#c83030;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;
   --term-bg:#f8f9fb;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -91,7 +91,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .sel-popover.sel-popover-ibox button{height:22px;padding:0 10px;font-size:11.5px;line-height:22px}
 .sel-popover.sel-popover-ibox::before{top:auto;bottom:-5px;left:16px;margin-left:0;margin-top:0;border-left:none;border-bottom:none;border-right:1px solid var(--line);border-top:1px solid var(--line)}
 .pwsh-pane{background:var(--pwsh-bg);border-top:2px solid var(--line);min-height:260px;display:flex;flex-direction:column;font:12px/1.55 "Cascadia Mono","Consolas",monospace}
-.pwsh-pane .ph{display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--pwsh-bg);color:var(--muted);font-size:11px;border-bottom:1px solid var(--line)}
+.pwsh-pane .ph{display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--pwsh-head);color:var(--muted);font-size:11px;border-bottom:1px solid color-mix(in srgb,var(--text) 22%,var(--line));box-shadow:0 1px 0 rgba(0,0,0,.35)}
 .pwsh-pane .ph .sep{color:var(--line)}
 .pwsh-pane .pbody{flex:1;margin:0;padding:8px 10px;overflow:auto;color:var(--text)}
 /* PowerShell uses native ConPTY — type directly into pbody, no separate input bar */
@@ -308,10 +308,11 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .refblock .rfoot button{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:10.5px;padding:1px 8px;border-radius:3px;cursor:pointer}
 .refblock .rfoot button:hover{color:var(--text);border-color:var(--accent)}
 .ibox .hint{color:color-mix(in srgb,var(--muted) 60%,transparent);font-size:11px}
-.tagpill{display:inline-flex;align-items:center;gap:4px;padding:0 8px;height:18px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:10.5px;font-weight:400;white-space:nowrap;vertical-align:middle}
-.tagpill.more{color:var(--muted)}
-.tagpill.add{color:var(--muted);border-style:dashed;cursor:pointer}
-.tagpill .x{color:var(--muted);font-size:11px;cursor:pointer}
+.tagpill{--tc:var(--tag-steel);display:inline-flex;align-items:center;gap:4px;padding:0 8px;height:18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--tc) 40%,transparent);background:color-mix(in srgb,var(--tc) 12%,var(--panel2));color:var(--tc);font-size:10.5px;font-weight:400;white-space:nowrap;vertical-align:middle}
+.tagpill.t-violet{--tc:var(--tag-violet)}.tagpill.t-pink{--tc:var(--tag-pink)}.tagpill.t-teal{--tc:var(--tag-teal)}.tagpill.t-indigo{--tc:var(--tag-indigo)}.tagpill.t-sand{--tc:var(--tag-sand)}.tagpill.t-steel{--tc:var(--tag-steel)}
+.tagpill.more{--tc:var(--muted);background:transparent}
+.tagpill.add{--tc:var(--muted);background:transparent;border-style:dashed;cursor:pointer}
+.tagpill .x{opacity:.7;font-size:11px;cursor:pointer}
 .tagpick{width:260px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.4);overflow:hidden;font-size:12px}
 .tagpick .q{padding:6px 8px;border-bottom:1px solid var(--line)}
 .tagpick .q input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font:inherit}
@@ -534,9 +535,9 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
         <div class="act"><div class="iconbtn" title="折叠"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></div></div>
       </div>
       <div class="devlist">
-        <div class="dev active"><div class="name">N60-01 <span class="tagpill">帕西尼</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
-        <div class="dev"><div class="name">N1100-02 <span class="tagpill">天机</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot ok"></span>SSH</div></div>
-        <div class="dev"><div class="name">T80-01 <span class="tagpill">星海图</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
+        <div class="dev active"><div class="name">N60-01 <span class="tagpill t-violet">帕西尼</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+        <div class="dev"><div class="name">N1100-02 <span class="tagpill t-teal">天机</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot ok"></span>SSH</div></div>
+        <div class="dev"><div class="name">T80-01 <span class="tagpill t-sand">星海图</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
       </div>
     </div>
 
@@ -590,14 +591,14 @@ PS C:\Users\55460&gt; <span class="cmd">Get-NetAdapter | Where-Object { $_.Statu
 PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       </div>
       <div class="statusbar">
-        <span class="sb-pmode" title="点击切换：只看 / 单次确认 / 全自动"><span class="zh">权限</span><span class="en" style="display:none">Mode</span> <b style="color:var(--warn)"><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="sep">|</span>
+        <span class="sb-pmode" title="点击切换：只读 / 单次确认 / 全自动"><span class="zh">权限</span><span class="en" style="display:none">Mode</span> <b style="color:var(--warn)"><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="sep">|</span>
         <span><span class="zh">端点</span><span class="en" style="display:none">Endpoint</span> <b style="color:var(--accent)">private</b></span>
       </div>
     </div>
 
     <div class="col sidebar">
       <div class="pane-title">AI<span class="pmode" title="权限模式 · 决定 AI 是否可以直接向设备发字节">
-          <span class="pm pm-observe"><span class="dot"></span><span class="zh">只看</span><span class="en" style="display:none">observe</span></span><span class="pm pm-ask on"><span class="dot"></span><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span><span class="pm pm-auto"><span class="dot"></span><span class="zh">自动</span><span class="en" style="display:none">auto</span></span></span>
+          <span class="pm pm-observe"><span class="dot"></span><span class="zh">只读</span><span class="en" style="display:none">observe</span></span><span class="pm pm-ask on"><span class="dot"></span><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span><span class="pm pm-auto"><span class="dot"></span><span class="zh">自动</span><span class="en" style="display:none">auto</span></span></span>
         <div class="act">
           <div class="iconbtn" title="历史会话 (Ctrl+Shift+H)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
           <div class="iconbtn" title="新建会话 (Ctrl+N)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
@@ -812,7 +813,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <div class="lb"><span class="zh">连接名称</span><span class="en" style="display:none">Name</span></div>
           <div><input type="text" value="n60-01-debug"/></div>
           <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span></div>
-          <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
+          <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill t-violet">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
         </div>
       </div>
       <div>
@@ -882,27 +883,27 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="lb"><span class="zh">设备名称</span><span class="en" style="display:none">Name</span></div>
         <div><input type="text" value="N60-01"/></div>
         <div class="lb"><span class="zh">设备型号</span><span class="en" style="display:none">Model</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
-        <div><select><option>N60</option><option>N1100</option><option>T80</option><option>+ 新增型号…</option></select></div>
+        <div><input type="text" value="N60" list="model-history"/><datalist id="model-history"><option value="N60"><option value="N1100"><option value="T80"></datalist></div>
         <div class="lb"><span class="zh">平台</span><span class="en" style="display:none">Platform</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
         <div><select><option>jetson-thor</option><option>rk3588</option><option>自定义…</option></select></div>
         <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="tagpill t-violet">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
       </div>
     </div>
     <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary"><span class="zh">保存</span><span class="en" style="display:none">Save</span></button></div>
   </div>
   <div style="display:flex;flex-direction:column;gap:14px;min-width:300px">
     <div style="color:var(--muted);font-size:11px"><span class="zh">设备条目</span><span class="en" style="display:none">Device row</span></div>
-    <div class="dev active" style="width:300px"><div class="name">T80-借测 <span class="tagpill">帕西尼</span><span class="tagpill">天机</span><span class="tagpill">星海图</span><span class="tagpill more">+1</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
+    <div class="dev active" style="width:300px"><div class="name">T80-借测 <span class="tagpill t-violet">帕西尼</span><span class="tagpill t-teal">天机</span><span class="tagpill t-sand">星海图</span><span class="tagpill more">+1</span></div><div class="meta"><span class="dot ok"></span>COM · <span class="dot warn"></span>SSH</div></div>
     <div style="color:var(--muted);font-size:11px;margin-top:8px"><span class="zh">工作区顶部</span><span class="en" style="display:none">Workspace header</span></div>
-    <div style="display:flex;gap:6px;align-items:center;font-size:12.5px"><b>N60-01</b><span class="tagpill">帕西尼 <span class="x">×</span></span><span class="tagpill">天机 <span class="x">×</span></span><span class="tagpill add">+</span></div>
+    <div style="display:flex;gap:6px;align-items:center;font-size:12.5px"><b>N60-01</b><span class="tagpill t-violet">帕西尼 <span class="x">×</span></span><span class="tagpill t-teal">天机 <span class="x">×</span></span><span class="tagpill add">+</span></div>
   </div>
   <div>
     <div style="color:var(--muted);font-size:11px;margin-bottom:8px"><span class="zh">选择器（输入"星海"）</span><span class="en" style="display:none">Picker (typing "星海")</span></div>
     <div class="tagpick">
       <div class="q"><input value="星海"/></div>
-      <div class="it on"><span class="tagpill">星海图</span><span class="n"><span class="zh">已有 · 3 台设备</span><span class="en" style="display:none">existing · 3 devices</span></span></div>
-      <div class="it"><span class="tagpill">星海图-苏州</span><span class="n">1</span></div>
+      <div class="it on"><span class="tagpill t-sand">星海图</span><span class="n"><span class="zh">已有 · 3 台设备</span><span class="en" style="display:none">existing · 3 devices</span></span></div>
+      <div class="it"><span class="tagpill t-indigo">星海图-苏州</span><span class="n">1</span></div>
       <div class="it new"><span class="zh">+ 新建标签 "星海"</span><span class="en" style="display:none">+ Create "星海"</span></div>
     </div>
   </div>

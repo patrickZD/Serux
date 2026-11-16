@@ -81,7 +81,7 @@ superseded_by: null
 - 控制台配置文件新增 `protocol` 字段，默认 `text-console`，其他值在 v0.1 加载时报"不支持的协议"。
 - 审计、会话记录写连接 ID，同时写一份当时的显示名，方便事后阅读。
 - 新增 AC-45：同一块 USB 转串口从 `COM5` 拔插后变成 `COM7`，连接 ID 不变，AI 后续 `run_command(connection="com:thor-a-debug")` 仍然成功，审计里显示名记录为 `COM7`。
-- 新增 AC-46：控制台配置文件写 `protocol = "lingjing-diag-v1"` 时 v0.1 拒绝加载并给出明确提示，不回退成文本控制台。
+- 新增 AC-48（原写作 AC-46，与 ADR-0039 编号冲突，2026-11-17 改号）：控制台配置文件写 `protocol = "lingjing-diag-v1"` 时 v0.1 拒绝加载并给出明确提示，不回退成文本控制台。
 
 ## 可逆性
 

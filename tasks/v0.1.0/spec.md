@@ -93,22 +93,22 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 
 ### 3.2 v0.1 增加的条目
 
-下列条目 DESIGN.md §7 没有对应编号。评审通过后追加为 AC-48 起，编号只追加（见开放问题 Q1）。
+下列条目已追加到 DESIGN.md §7，编号为 AC-49 到 AC-60。
 
-| 暂用编号 | 验收条件 | 层级 |
+| 编号 | 验收条件 | 层级 |
 |---|---|---|
-| V1-01 | 字节往返无损：非法 UTF-8、GBK、半个多字节字符、NUL 字节写入会话记录后，读回的字节序列与输入逐字节相同（RL-16） | M |
-| V1-02 | 凭据字节在 `conn-<id>.jsonl` 中只有 `kind=secret_redacted` 帧，无 `data` 字段。金丝雀口令在会话目录、导出文件、前端状态快照中命中数为 0（RL-03） | M |
-| V1-03 | 会话记录写入队列溢出时写入 `log.gap` 事件，读循环不阻塞，终端输入仍可用（§4.15） | M |
-| V1-04 | 应用异常退出后重新打开，该会话标记为 `interrupted` | M |
-| V1-05 | 串口拔出后连接转 `reconnecting`，重新插入后按 VID、PID、序列号、接口号重新打开 | M、H |
-| V1-06 | 新建标签后立即出现在选择器，重启后仍在。删除被设备引用的标签前提示。改名后旧会话的 `meta.json` 仍显示快照名 | M |
-| V1-07 | 导出的文本日志每行带时间戳和 `<` `>` 方向，不可显示字节写成 `\xNN`，不修改原始记录 | M |
-| V1-08 | xterm.js 吞吐测试：在 Windows 11 和 Ubuntu 22.04 上以 `<UI_THROUGHPUT_TARGET>` 持续推送，记录帧率和按键延迟，结果写入 ADR-0001 | H |
-| V1-09 | 终端仿真库选型：用录制的 vim、htop、进度条输出比较 `alacritty_terminal` 与 `vt100` 的屏幕快照，选定后写入 ADR-0009 | M |
-| V1-10 | `Ctrl+K` 打开命令面板，输入设备名、连接名或客户标签能找到并跳转。不出现 Skill、记忆、AI 命令条目 | M |
-| V1-11 | SSH 断线（杀掉测试服务器）后连接转 `disconnected`，界面出现断线提示和重连按钮，不自动重连。手动重连时重新校验主机密钥，密钥变化则阻止（AC-11） | M |
-| V1-12 | 只填名称即可保存设备。型号、平台、标签留空不报错，设备列表和会话目录名正常显示 | M |
+| AC-49 | 字节往返无损：非法 UTF-8、GBK、半个多字节字符、NUL 字节写入会话记录后，读回的字节序列与输入逐字节相同（RL-16） | M |
+| AC-50 | 凭据字节在 `conn-<id>.jsonl` 中只有 `kind=secret_redacted` 帧，无 `data` 字段。金丝雀口令在会话目录、导出文件、前端状态快照中命中数为 0（RL-03） | M |
+| AC-51 | 会话记录写入队列溢出时写入 `log.gap` 事件，读循环不阻塞，终端输入仍可用（§4.15） | M |
+| AC-52 | 应用异常退出后重新打开，该会话标记为 `interrupted` | M |
+| AC-53 | 串口拔出后连接转 `reconnecting`，重新插入后按 VID、PID、序列号、接口号重新打开 | M、H |
+| AC-54 | 新建标签后立即出现在选择器，重启后仍在。删除被设备引用的标签前提示。改名后旧会话的 `meta.json` 仍显示快照名。标签颜色重启后保持，深浅主题下胶囊文字对比度不低于 4.5:1 | M |
+| AC-55 | 导出的文本日志每行带时间戳和 `<` `>` 方向，不可显示字节写成 `\xNN`，不修改原始记录 | M |
+| AC-56 | xterm.js 吞吐测试：在 Windows 11 和 Ubuntu 22.04 上以 `<UI_THROUGHPUT_TARGET>` 持续推送，记录帧率和按键延迟，结果写入 ADR-0001 | H |
+| AC-57 | 终端仿真库选型：用录制的 vim、htop、进度条输出比较 `alacritty_terminal` 与 `vt100` 的屏幕快照，选定后写入 ADR-0009 | M |
+| AC-58 | `Ctrl+K` 打开命令面板，输入设备名、连接名或客户标签能找到并跳转。不出现 Skill、记忆、AI 命令条目 | M |
+| AC-59 | SSH 断线（杀掉测试服务器）后连接转 `disconnected`，界面出现断线提示和重连按钮，不自动重连。手动重连时重新校验主机密钥，密钥变化则阻止（AC-11） | M |
+| AC-60 | 只填名称即可保存设备。型号、平台、标签留空不报错，设备列表和会话目录名正常显示 | M |
 
 ## 4. 边界增量
 
@@ -116,7 +116,7 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 
 - Always：会话记录写入不得阻塞连接读循环。显示层的编码转换不得回写存储（RL-16）。新增界面字符串先加中英两份 key（RL-19）。
 - Ask first，本版预计触发的依赖（逐项征得同意，并过 `cargo deny`）：
-  - Rust：`tauri`、`tokio`、`serde`、`serde_json`、`serialport`、`russh`、`keyring`、`zeroize`、`encoding_rs`、`thiserror`，以及终端仿真库（`alacritty_terminal` 或 `vt100`，V1-09 选定）。
+  - Rust：`tauri`、`tokio`、`serde`、`serde_json`、`serialport`、`russh`、`keyring`、`zeroize`、`encoding_rs`、`thiserror`，以及终端仿真库（`alacritty_terminal` 或 `vt100`，AC-57 选定）。
   - npm：`react`、`vite`、`typescript`、`@xterm/xterm` 及其 fit 插件、`react-i18next`、测试框架。
   - 清单只是候选。每个依赖在 plan 阶段单独列出许可证和用途，评审通过后才引入。
 - Ask first，磁盘格式：`conn-<id>.jsonl` 帧格式、`meta.json`、`tags.json` 一经发布就不再改，改动要升 `schema_version`。
@@ -128,13 +128,13 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 
 | 占位符 | 初值 | 校准方式 |
 |---|---|---|
-| `<SCROLLBACK_LINES>` | 10000 | 以 V1-08 的内存和帧率为准 |
-| `<HOTPLUG_POLL_MS>` | 1000 | V1-05 实机测试 |
-| `<UI_FLUSH_MS>` | 16 | V1-08 |
-| `<LOG_QUEUE_BYTES>` | 8 MiB | V1-03 |
-| `<UI_THROUGHPUT_TARGET>` | 2 MB/s | V1-08，P-10 待确认 |
-| `<INPUT_LATENCY_MS>` | 50 | V1-08 |
-| `<SSH_RECONNECT_POLICY>` | `manual`，不自动重连 | V1-11 |
+| `<SCROLLBACK_LINES>` | 10000 | 以 AC-56 的内存和帧率为准 |
+| `<HOTPLUG_POLL_MS>` | 1000 | AC-53 实机测试 |
+| `<UI_FLUSH_MS>` | 16 | AC-56 |
+| `<LOG_QUEUE_BYTES>` | 8 MiB | AC-51 |
+| `<UI_THROUGHPUT_TARGET>` | 2 MB/s | AC-56，P-10 待确认 |
+| `<INPUT_LATENCY_MS>` | 50 | AC-56 |
+| `<SSH_RECONNECT_POLICY>` | `manual`，不自动重连 | AC-59 |
 
 `<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<MAX_AGENT_STEPS>` 等 AI 相关占位符不在本版。
 
@@ -142,13 +142,13 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 
 | 编号 | 问题 | 影响 |
 |---|---|---|
-| Q1 | V1-01 到 V1-12 要追加为 DESIGN.md §7 的 AC-48 起。同时，AC-46 在 DESIGN.md 是"空跑无外发"，ADR-0038 又把 AC-46 定义为"自研协议被拒绝"，编号冲突。按"编号只追加，不复用"，ADR-0038 的那条需要改号 | 评审前要定编号 |
+| Q1 | 已决：ADR-0038 的 AC-46 改号为 AC-48，本版新增条目追加为 AC-49 到 AC-60，已写入 DESIGN.md §7 | 已处理 |
 | Q2 | AC-29 和 ADR-0026 仍写"保存到团队"并推 PR。原型已改为"保存"。v0.1 没有记忆功能，不阻塞本版 | v0.2 之后 |
-| Q3 | 已决：命令面板纳入 v0.1，范围见 §2.1 | 已写入 V1-10 |
-| Q4 | 已决：SSH 断线手动重连，给出断线提示 | 已写入 V1-11、F-SSH-05 |
-| Q5 | 文本日志导出的格式细节：时间戳格式、是否包含收发方向前缀、默认文件名模板 `{device}_{connection}_{date}.log` | 影响 V1-07 |
-| Q6 | 已拆分：`model`（如 N60、N1100、T80）和 `platform`（如 `jetson-thor`，匹配知识包和 Skill）。`model` 的候选值来源待定：自由输入加历史值，还是内置清单 | 影响设备档案 schema 和图 5 |
+| Q3 | 已决：命令面板纳入 v0.1，范围见 §2.1 | 已写入 AC-58 |
+| Q4 | 已决：SSH 断线手动重连，给出断线提示 | 已写入 AC-59、F-SSH-05 |
+| Q5 | 文本日志导出的格式细节：时间戳格式、是否包含收发方向前缀、默认文件名模板 `{device}_{connection}_{date}.log` | 影响 AC-55 |
+| Q6 | 已决：拆为 `model` 和 `platform`。`model` 自由输入，输入框提供历史值作候选，不设内置清单 | 已写入 F-DEV-01 |
 | Q7 | 保留天数 `<RETENTION_DAYS>`（P-02）默认值待产品负责人确认。设置页原型里是 30、90、永不清理 | 影响清理逻辑默认值 |
 | Q8 | P-01 Thor 串口事实未确认，"完成一次 Thor 排查"的实机验收（AC-14）依赖它 | 影响 H 层验收 |
-| Q9 | CI 平台已定为 GitLab CI。runner 的操作系统、是否有串口权限、能否跑 `tauri build`（P-08）待确认 | 影响 plan 的第一批任务和 H 层验收 |
+| Q9 | 已决：GitLab CI。S 层和 M 层进 CI，H 层不进 CI，按检查单人工执行（DESIGN.md §8）。runner 的操作系统和能否跑 `tauri build` 仍待确认（P-08），plan 的第一批任务按此分层，确认后再调整 | 影响 plan 的第一批任务 |
 
