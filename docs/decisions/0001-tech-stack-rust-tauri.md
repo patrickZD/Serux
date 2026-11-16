@@ -1,0 +1,60 @@
+---
+id: ARC-ADR-001
+title: ADR-0001 技术栈采用 Rust + Tauri 2 + TypeScript
+diataxis: explanation
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/DESIGN.md
+adr_status: accepted
+supersedes: null
+superseded_by: null
+---
+
+# ADR-0001 技术栈采用 Rust + Tauri 2 + TypeScript
+
+## 状态
+
+`accepted`，2026-11-09，维护者在需求确认中选定。复审触发：终端性能验证在任一目标平台不达标。
+
+## 上下文与驱动因素
+
+- 开发量集中在终端仿真（vim、htop、中文宽字符、输入法、选区、回滚）和 AI 对话界面（Markdown、代码块、流式输出、卡片）。
+- 核心要解析大量不可信字节流（设备输出、模型输出），内存安全有直接价值。
+- 运行环境为 Windows 10/11 和 Ubuntu 22.04/24.04（ADR-0002）。
+- 依赖许可证要允许闭源分发（ADR-0003）。
+- 维护者最初倾向 C++。
+
+## 决策
+
+核心逻辑（连接、控制台、权限、Agent、存储）用 Rust 实现，桌面外壳用 Tauri 2，界面用 TypeScript，终端显示用 xterm.js。串口使用 `serialport` crate。
+
+## 考虑过的选项
+
+| 选项 | 优点 | 代价与风险 | 结论 |
+|---|---|---|---|
+| Rust + Tauri 2 + TypeScript | 终端直接用 xterm.js。核心内存安全。安装包比 Electron 小。Windows 使用系统 WebView2 | 两种语言。团队需学习 Rust。Ubuntu 上 WebKitGTK 承载 xterm.js 的性能待验证 | 采用 |
+| C++20 + Qt 6 | 符合最初倾向。QSerialPort 成熟。原生性能 | 没有许可证合适的跨平台终端控件，需基于 libvterm 自绘渲染、选区和输入法。对话区富文本能力有限。Qt 的 LGPL 合规要求动态链接 | 未采用，UI 工作量和风险最大 |
+| Electron + TypeScript | 单一语言。xterm.js、ssh2、serialport、官方 LLM SDK 齐全 | 安装包和内存占用大。serialport 原生模块需随 Electron 版本重编译。核心逻辑缺少内存安全保障 | 未采用 |
+
+## 后果
+
+- 正面：终端仿真复用 xterm.js。核心 crate 可脱离 UI 用 `cargo test` 测试。
+- 负面：cargo 和 npm 两套工具链，IPC 边界两侧的类型需要同步。
+- 风险：WebKitGTK 上 xterm.js 吞吐不足。触发信号：DESIGN.md §4.15 初值在 Ubuntu 上不达标。缓解：切换 xterm.js 渲染器，加大批量推送间隔。
+- 风险：部分 Windows 10 机器缺少 WebView2 运行时。缓解：安装包内置 WebView2 引导安装。
+
+## 可逆性
+
+只有 `serux-app` 依赖 Tauri。更换桌面外壳只影响 `serux-app` 和 `ui/`，核心 crate 不变。
+
+## 验证
+
+脚手架建立后先做技术验证：在 Windows 11 和 Ubuntu 22.04 上用合成数据向 xterm.js 持续推送 `<UI_THROUGHPUT_TARGET>`，测量帧率和按键延迟。检查状态：待验证。
+
+## 关联
+
+DESIGN.md §4.2、§4.14、§4.15。ADR-0002、ADR-0003、ADR-0013。

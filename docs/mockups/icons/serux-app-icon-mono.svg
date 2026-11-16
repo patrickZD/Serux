@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- single-color variant for taskbar / favicon -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#0f1522" stroke="currentColor" stroke-width="2" opacity=".92"/>
+  <!-- chevron -->
+  <path d="M72,96 L120,128 L72,160" fill="none" stroke="currentColor" stroke-width="16"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- cursor -->
+  <rect x="136" y="150" width="56" height="14" rx="3" fill="currentColor"/>
+  <!-- signal arc -->
+  <path d="M216,46 Q180,96 150,118" fill="none" stroke="currentColor"
+        stroke-width="3" stroke-linecap="round" opacity=".6"/>
+  <circle cx="212" cy="50" r="4" fill="currentColor"/>
+</svg>

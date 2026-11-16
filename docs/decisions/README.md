@@ -1,0 +1,61 @@
+---
+id: ARC-ADRINDEX-001
+title: Serux 决策记录索引
+diataxis: reference
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/DESIGN.md
+---
+
+# Serux 决策记录索引
+
+一个文件记录一个决策，文件名为 `NNNN-slug.md`。已有 ADR 的理由不改写，范围变化时新增 ADR 替代旧 ADR，并在双方的 `supersedes`、`superseded_by` 中互相引用。
+
+状态含义：`accepted` 已由维护者确认，`proposed` 待评审。
+
+| 编号 | 决策 | 状态 | 日期 |
+|---|---|---|---|
+| [ADR-0001](0001-tech-stack-rust-tauri.md) | 技术栈采用 Rust + Tauri 2 + TypeScript | accepted | 2026-11-09 |
+| [ADR-0002](0002-host-platforms.md) | FAE 电脑平台为 Windows 与 Ubuntu x64 | accepted | 2026-11-09 |
+| [ADR-0003](0003-dependency-license-policy.md) | 依赖许可证准入清单 | accepted | 2026-11-09 |
+| [ADR-0004](0004-llm-provider-adapters.md) | 模型接入采用 Anthropic 与 OpenAI 兼容双适配器 | accepted | 2026-11-09 |
+| [ADR-0005](0005-layered-permission-model.md) | 权限模型采用模式、风险等级、分层规则三层结构 | proposed | 2026-11-09 |
+| [ADR-0006](0006-console-profiles.md) | 多控制台支持由控制台配置文件数据驱动 | proposed | 2026-11-09 |
+| [ADR-0007](0007-serial-sentinel-completion.md) | 串口 Linux shell 用起止哨兵界定命令输出 | proposed | 2026-11-09 |
+| [ADR-0008](0008-ssh-russh-exec-channel.md) | SSH 使用 russh，AI 命令走独立 exec channel | proposed | 2026-11-09 |
+| [ADR-0009](0009-headless-terminal-model.md) | 后端维护无头终端模型供 AI 读屏 | proposed | 2026-11-09 |
+| [ADR-0010](0010-credential-fill-by-reference.md) | 凭据由 Serux 代填，AI 只持有凭据引用 | proposed | 2026-11-09 |
+| [ADR-0011](0011-writer-lease-and-takeover.md) | 每条连接单一写入者，FAE 可随时接管 | proposed | 2026-11-09 |
+| [ADR-0012](0012-append-only-audit-log.md) | 审计记录采用本地追加写 JSONL 与哈希链 | proposed | 2026-11-09 |
+| [ADR-0013](0013-frontend-react-vite.md) | 前端采用 React + Vite | proposed | 2026-11-09 |
+| [ADR-0014](0014-redaction-scope-secrets-only.md) | 脱敏只覆盖凭据与密钥，网络标识和设备标识原样发送 | accepted | 2026-11-10 |
+| [ADR-0015](0015-local-skills-and-sidebar.md) | 本地排查 Skill 作为 AI 可加载过程，Serux 面板实时展示执行过程 | proposed | 2026-11-11 |
+| [ADR-0016](0016-save-as-skill-flow.md) | 从对话生成 Skill 采用"用户先点生成"的两阶段流程 | proposed | 2026-11-15 |
+| [ADR-0017](0017-skill-sources-follow-model.md) | Skill 和 Agent 来源跟随选中模型自动检索 | proposed | 2026-11-15 |
+| [ADR-0018](0018-host-probe-tool.md) | 本机环境读取用 host_probe 工具统一入口 | proposed | 2026-11-15 |
+| [ADR-0019](0019-theme-and-i18n.md) | 主题与 i18n：默认深色，支持浅色和自适应，中英双语 | proposed | 2026-11-15 |
+| [ADR-0020](0020-agent-sdk-parity.md) | 不内嵌 Agent SDK，但功能对标 Claude Agent SDK | proposed | 2026-11-15 |
+| [ADR-0021](0021-host-terminal-tab.md) | 内嵌本机原生终端作为设备工作区的一类标签 | proposed | 2026-11-15 |
+| [ADR-0022](0022-host-shell-exec.md) | 本机执行通道 host_shell 与 host_write | proposed | 2026-11-15 |
+| [ADR-0023](0023-hooks.md) | Hook 扩展点（五个事件，可阻止或升级） | proposed | 2026-11-15 |
+| [ADR-0024](0024-mcp-client.md) | MCP 客户端支持 | proposed | 2026-11-15 |
+| [ADR-0025](0025-skill-git-sync.md) | Skill 的 Git 同步（默认 PR） | proposed | 2026-11-15 |
+| [ADR-0026](0026-ai-written-memory.md) | AI 自写记忆系统（参考 Claude Code memdir） | proposed | 2026-11-15 |
+| [ADR-0027](0027-risk-ui-and-command-palette.md) | 风险等级 UI 内部化 + 命令面板 | proposed | 2026-11-15 |
+| [ADR-0028](0028-title-bar-and-window-chrome.md) | 自绘标题栏与窗口外壳 | proposed | 2026-11-15 |
+| [ADR-0029](0029-network-capability.md) | 联网能力分层与未来扩展口子 | proposed | 2026-11-15 |
+| [ADR-0030](0030-checkpoint-rollback.md) | 对话 Checkpoint 与回退（三级作用域） | proposed | 2026-11-16 |
+| [ADR-0031](0031-concurrent-sidebar-chats.md) | 侧栏多并发 AI 会话（chat-tabs） | proposed | 2026-11-16 |
+| [ADR-0032](0032-keyboard-shortcuts.md) | 快捷键机制（命令注册表 + 作用域分派） | proposed | 2026-11-16 |
+| [ADR-0033](0033-pwsh-native-embed.md) | PowerShell 本机终端走原生 PTY，不自制输入 | proposed | 2026-11-16 |
+| [ADR-0034](0034-selection-ask-ai-scope.md) | 选中即问 AI 的作用范围（终端输出类区域，非输入框） | proposed | 2026-11-16 |
+| [ADR-0035](0035-welcome-and-session-hub.md) | 首次启动欢迎屏与会话工具条 | proposed | 2026-11-16 |
+| [ADR-0036](0036-titlebar-button-order.md) | 标题栏按钮顺序与设置入口位置（修订 ADR-0028） | proposed | 2026-11-16 |
+| [ADR-0037](0037-ai-end-to-end-automation.md) | AI 端到端自动化操作串口和 SSH（否决建议级） | proposed | 2026-11-16 |
+| [ADR-0038](0038-connection-naming.md) | 连接与串口命名规则 | proposed | 2026-11-16 |
+| [ADR-0039](0039-no-telemetry.md) | 遥测立场：零外发 | proposed | 2026-11-16 |
+| [ADR-0040](0040-sandbox-independent-of-model-provider.md) | 使用第三方 API 不等于把沙盒也外包 | proposed | 2026-11-16 |

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d2a4a"/>
+      <stop offset="100%" stop-color="#0a0f1c"/>
+    </linearGradient>
+    <linearGradient id="stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"  stop-color="#7FB7FF"/>
+      <stop offset="100%" stop-color="#B088FF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- rounded-square base, no blur -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="none" stroke="url(#stroke)" stroke-width="2" opacity=".45"/>
+
+  <!-- top-right source dot (solid, no radial halo) -->
+  <circle cx="202" cy="54" r="10" fill="#C9B4FF"/>
+
+  <!-- two clean fan arcs (crisp strokes, no blur) -->
+  <path d="M154,102 A68,68 0 0 1 202,54"  fill="none" stroke="#B088FF" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+  <path d="M130,122 A96,96 0 0 1 202,50"  fill="none" stroke="#B088FF" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+
+  <!-- terminal chevron prompt, pixel-crisp -->
+  <path d="M72,96 L120,128 L72,160"
+        fill="none" stroke="url(#stroke)" stroke-width="18"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- cursor bar -->
+  <rect x="140" y="148" width="54" height="16" rx="3" fill="url(#stroke)"/>
+</svg>

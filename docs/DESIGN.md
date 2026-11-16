@@ -1,0 +1,1107 @@
+---
+id: ARC-DESIGN-001
+title: Serux 工程设计
+diataxis: explanation
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/PRD.md
+product_version: pre-v0.1
+change_ticket: null
+---
+
+# Serux 工程设计
+
+本文是 Serux 的工程设计，覆盖功能需求、交互、架构、架构红线和验收标准。产品背景、用户和定位见 [PRD](PRD.md)，版本节奏见 [ROADMAP](ROADMAP.md)，单项决策的取舍见 [决策记录](decisions/README.md)。
+
+文档约定：
+
+- 章节编号是稳定引用。代码注释和其他文档用 `DESIGN.md §4.7` 的形式引用本文。新增内容只追加章节或条目，不重排，不复用编号。废弃条目保留编号，标注"已废弃"及替代条目。
+- 需求编号 `F-*`、红线编号 `RL-*`、验收编号 `AC-*`、待确认编号 `P-*` 同样稳定。
+- MUST、MUST NOT、SHOULD、MAY 按 RFC 2119 和 RFC 8174 解释。
+- `<UPPER_SNAKE_CASE>` 是待确认值，汇总在 §9。
+- 当前状态：评审稿，尚无代码。
+
+## 1. 概述
+
+### 1.1 目标
+
+Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agent 运行在 FAE 电脑端，通过已建立的串口或 SSH 连接读取目标设备输出、向目标发送命令或按键。目标设备上不安装、不上传任何 Serux 组件。
+
+工程目标：
+
+1. 手动终端：串口和 SSH 终端可以独立使用。AI 未配置、不可用或出错时，终端功能不受影响。
+2. AI 读取：AI 能读取终端输出、FAE 引用的片段、AI 自己执行的命令结果，并据此分析。
+3. AI 执行：AI 能通过串口或 SSH 向目标发送命令或按键。每个发送动作先经本地权限引擎判定，需要时由 FAE 审批。
+4. 多控制台：AI 能在 Linux shell、Bootloader（U-Boot、UEFI Shell）、登录提示、MCU 命令行等控制台状态下工作，行为由控制台配置文件 (console profile) 定义。
+5. 可追溯：AI 的每个动作都有本地审计记录，覆盖提议、判定、审批、实际发送的字节和结束状态。
+
+### 1.2 非目标
+
+- 在目标设备上安装常驻 Agent、helper 程序或脚本，包括"上传后执行再删除"的方式（RL-11）。
+- 固件烧录、刷机、编译、代码编辑。
+- 无人值守的自动运维。Serux 不提供跳过人工确认的模式（RL-02）。
+- macOS 客户端（ADR-0002）。
+- 多人共享会话、远程陪同。
+- Telnet、RDP、VNC 等其他协议。
+- 自动判断两个连接是否属于同一台设备。绑定关系由 FAE 显式建立。
+- 解析二进制或私有串口协议（Modbus、自定义帧等）。
+
+### 1.3 术语
+
+| 术语 | 定义 |
+|---|---|
+| 设备 (Device) | FAE 在 Serux 中建立的目标设备档案，聚合一个或多个连接，带平台标签、客户标签、默认权限模式和数据外发策略 |
+| 连接 (Connection) | 到目标的一条通道：一个串口，或一个 SSH 端点 |
+| 会话 (Session) | 从打开设备工作区到关闭的一次工作过程，包含该设备所有连接的收发记录、AI 对话和审计事件 |
+| 控制台 (Console) | 连接另一端正在接收输入的程序，例如 bash、U-Boot、UEFI Shell、NuttX nsh。同一条串口连接上的控制台会随启动过程变化 |
+| 控制台配置文件 (console profile) | 描述一类控制台的数据文件：提示符特征、换行、命令结束判定、退出码获取、命令风险分类等（§4.6） |
+| 控制台状态 (console state) | Serux 对某条连接当前控制台的判定结果，例如 `boot_log`、`shell_idle`（§4.6.3） |
+| AI 动作 (AI action) | AI 通过工具调用请求的、会向目标发送字节的操作。只读取本地缓冲区的工具调用不算 AI 动作 |
+| 风险等级 (risk level) | 本地分类器给 AI 动作打的等级：R0、R1、R2、R3、U（§4.8.2） |
+| 权限模式 (permission mode) | 会话级设置：`observe`、`ask`、`auto`（§4.8.1） |
+| 规则 (rule) | allow、ask、deny 三类匹配规则，分层加载（§4.8.3） |
+| 写入权 (writer lease) | 某一时刻允许向某条连接写字节的唯一持有者：用户、某个 AI 动作或系统（§4.7.4） |
+| 哨兵 (sentinel) | 附加在命令前后、带随机数的回显标记，用来界定串口命令输出并取得退出码（§4.7.2） |
+| 审计事件 (audit event) | 追加写入的本地记录，描述 AI 动作的生命周期或系统事件（§4.13） |
+| 模型端点 (model endpoint) | FAE 配置的 LLM 服务：协议、地址、模型名、API key 引用，标记为 `cloud` 或 `private` |
+| 排查 Skill | 本地目录形式的排查过程，一个 Skill 一个目录，入口 `SKILL.md`，frontmatter 至少含 `name`、`description`。AI 按需加载并把其中命令通过 Serux 的工具发送（§4.9.5、ADR-0015） |
+| 知识包 (knowledge pack) | 本地只读事实材料，按平台组织（§4.9.4）。与 Skill 的区别：知识包回答"是什么"，Skill 回答"怎么查" |
+| 脱敏 (redaction) | 内容发往模型端点前，把凭据、密钥等 AI 用不到原值的片段替换为占位符的处理。网络标识和设备标识不在范围内（§4.11） |
+
+### 1.4 假设与约束
+
+| 编号 | 内容 | 类型 | 状态 |
+|---|---|---|---|
+| A-01 | FAE 电脑为 Windows 10/11 x64 或 Ubuntu 22.04/24.04 x64（ADR-0002） | 约束 | 已确认 |
+| A-02 | 先内部使用，保留对外发布。依赖许可证按 ADR-0003 准入 | 约束 | 已确认 |
+| A-03 | 技术栈为 Rust + Tauri 2 + TypeScript（ADR-0001） | 约束 | 已确认 |
+| A-04 | 模型接入同时支持云端和私有端点（ADR-0004） | 约束 | 已确认 |
+| A-05 | AI 需支持启动日志、Bootloader、登录提示、Linux shell、MCU 命令行全部控制台状态 | 约束 | 已确认 |
+| A-06 | 首个验证平台是 NVIDIA Jetson Thor 载板 + Ubuntu 24.04。调试串口数量、设备节点、波特率、启动链细节为 `<THOR_CONSOLE_FACTS>` | 假设 | 待确认（P-01） |
+| A-07 | 现场 FAE 电脑可能没有公网，此时只能用私有或本机模型端点，或只用手动终端 | 假设 | 待确认 |
+| A-08 | 目标 Linux shell 为 POSIX 兼容 shell（bash、dash、busybox ash），支持 `printf` 和 `$?` | 假设 | 待验证 |
+| A-09 | 客户已同意 FAE 在其设备上执行诊断命令。把设备数据发往云端模型需另行取得客户同意，由 FAE 按设备确认（F-LLM-04） | 假设 | 待确认 |
+
+## 2. 功能需求
+
+### 2.1 设备与连接
+
+| 编号 | 需求 |
+|---|---|
+| F-DEV-01 | FAE 可创建设备档案：名称、平台标签（如 `jetson-thor`）、客户标签、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
+| F-DEV-02 | 一个设备可关联 0..n 个串口连接和 0..n 个 SSH 连接。绑定关系由 FAE 显式建立，Serux 不自动推断 |
+| F-DEV-03 | 每个连接独立显示状态 `disconnected`、`connecting`、`connected`、`reconnecting`、`error`，支持手动连接、断开、重连 |
+| F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为 |
+| F-DEV-05 | AI 工具调用必须指明连接 ID。AI 只能访问当前设备工作区内的连接 |
+
+### 2.2 串口
+
+| 编号 | 需求 |
+|---|---|
+| F-SER-01 | 枚举串口，显示端口名、USB 描述、VID/PID、序列号 |
+| F-SER-02 | 配置波特率（含自定义值）、数据位、校验位、停止位、流控（none、RTS/CTS、XON/XOFF） |
+| F-SER-03 | 显式配置并显示 DTR、RTS 在打开时和打开后的电平。AI 切换 DTR、RTS 按 R2 处理（可能复位目标） |
+| F-SER-04 | 文本视图和 HEX 视图。原始字节完整保存，显示层的编码转换（UTF-8、GBK 等）不改动存储内容 |
+| F-SER-05 | 每行带接收时间戳（主机时间），支持搜索和日志录制 |
+| F-SER-06 | 发送设置：换行符（CR、LF、CRLF）、本地回显、字符间延时、行间延时（用于输入缓冲小的 Bootloader 和 MCU 控制台） |
+| F-SER-07 | 输出归属：区分设备主动输出和某次发送后执行窗口内的输出，在时间线中标注（§4.7.2） |
+| F-SER-08 | 发送 Break 信号 |
+| F-SER-09 | Linux 下打开串口因权限失败时，提示把当前用户加入 `dialout` 组的命令 |
+
+### 2.3 SSH
+
+| 编号 | 需求 |
+|---|---|
+| F-SSH-01 | 认证方式：密码、公钥（Ed25519、ECDSA、RSA）、keyboard-interactive |
+| F-SSH-02 | 主机密钥校验：首次连接显示指纹，由 FAE 确认后记录。指纹变化时阻止连接，显示新旧指纹，FAE 显式选择后才继续（RL-07） |
+| F-SSH-03 | 用户交互终端使用 PTY channel，随窗口尺寸变化发送 window-change |
+| F-SSH-04 | AI 命令默认走独立 exec channel，每条命令一个 channel，取得 stdout、stderr、退出码、耗时（ADR-0008） |
+| F-SSH-05 | 用 keepalive 检测断线。执行中的 AI 动作在断线时置为 `unknown` |
+| F-SSH-06 | 不启用 agent forwarding 和端口转发。跳板机 (ProxyJump) 和 ssh-agent 支持待确认（P-06） |
+
+### 2.4 终端
+
+| 编号 | 需求 |
+|---|---|
+| F-TERM-01 | 终端仿真兼容 `xterm-256color`：颜色、光标控制、备用屏幕（vim、htop、menuconfig）、中文宽字符、输入法输入 |
+| F-TERM-02 | 回滚缓冲区有上限 `<SCROLLBACK_LINES>`，超出部分可从会话记录检索 |
+| F-TERM-03 | 搜索（可选正则）、复制、粘贴。多行内容粘贴到串口前提示确认，并按 F-SER-06 节流 |
+| F-TERM-04 | 后端维护无头终端模型，为 AI 提供屏幕快照和去除转义序列的行日志（ADR-0009） |
+| F-TERM-05 | 设备工作区支持本机终端标签（PowerShell / cmd / bash / WSL），仅供 FAE 自用，AI 工具不可访问（§4.17、ADR-0021） |
+
+### 2.5 上下文引用
+
+| 编号 | 需求 |
+|---|---|
+| F-CTX-01 | 在任一终端选中文本后浮出"问 AI""加入对话""复制"。从选中到引用进入对话不超过 2 次操作 |
+| F-CTX-02 | 可引用的范围：选中片段、最近 N 行、某时间段、某次 AI 动作的完整输出 |
+| F-CTX-03 | 引用卡片显示来源（设备、连接、时间范围、行数、字节数），可预览、移除、跳回原文位置 |
+| F-CTX-04 | 发送前可查看脱敏后的实际内容和大小。超过 `<CONTEXT_CONFIRM_BYTES>` 时需再次确认 |
+
+### 2.6 AI 会话与工具
+
+| 编号 | 需求 |
+|---|---|
+| F-AI-01 | 每个设备工作区一个 AI 会话，AI 可见该设备所有已连接的连接 |
+| F-AI-02 | AI 只能通过 §4.9.2 定义的工具读取或操作目标，不提供"写任意字节"的工具 |
+| F-AI-03 | AI 回复与设备原始输出分区显示，AI 内容不写入终端区域 |
+| F-AI-04 | 每个 AI 动作在对话区显示动作卡片：命令、目标连接、风险等级、判定结果、执行状态、退出码、输出摘要、跳转原文 |
+| F-AI-05 | 停止按钮和快捷键 `<STOP_HOTKEY>` 立即结束 AI 循环：取消待审批动作，按 §4.7.5 处理运行中动作，列出已执行、未执行、结果未知的动作。界面说明停止不会撤销已执行的操作 |
+| F-AI-06 | AI 可用 `request_user_action` 请 FAE 完成物理操作（上电、插拔线缆、按恢复键），等待 FAE 回复后继续 |
+| F-AI-07 | 平台知识包：按设备平台标签提供对应知识文档，AI 按需读取（§4.9.4） |
+| F-AI-08 | 排查 Skill：从已登记目录扫描 Skill，AI 按需加载并执行其中步骤。Skill 中的脚本不自动运行，命令经 Serux 工具发送并受权限判定（§4.9.5、ADR-0015） |
+| F-AI-09 | 对话面板顶部选择模型时，Skill 和 Agent 来源跟随所选模型的 Skill Set（§4.9.6、ADR-0017） |
+| F-AI-10 | 对话结束后 FAE 可点"生成 Skill"，Serux 产出 SkillDraft 并弹出预览抽屉。预览可逐步保留、跳过、改为文字说明，可抽取变量，可选择保存、保存并重放验证、只存草稿（§3.6、§4.9.7、ADR-0016） |
+| F-AI-11 | 变量自动抽取建议：按本次对话中低频且符合已知格式的值生成占位符候选（§4.9.7、ADR-0016） |
+| F-AI-12 | Skill Set 管理：FAE 可创建、克隆、改名 Skill Set，设备档案可覆盖模型默认的 Skill Set（ADR-0017） |
+| F-AI-13 | 对话面板顶部选择器显示模型名、端点标签、Skill Set 名、启用 Skill 数量（ADR-0017） |
+| F-AI-14 | 本机环境读取：AI 通过 `host_probe(topic, args)` 读取本机网络、路由、ARP、端口、串口枚举、OS 信息、白名单内的目录和文件，并可从本机发起 `dns_resolve`、`ping`。首次使用需设备级确认。`observe` 模式下只允许不产生网络流量的 topic（§4.9.2、ADR-0018） |
+| F-AI-19 | 每条 AI 回答带三态反馈（有帮助 / 没帮助 / 关键一步），可追加标签（根因准、步骤对、Skill 可复用、模型错、Skill 不适用）和一行文字备注。反馈与 Skill、模型、设备平台关联，落本地 JSONL（M1），不外发（ADR-0039） |
+
+### 2.7 权限与审批
+
+| 编号 | 需求 |
+|---|---|
+| F-PERM-01 | 三种权限模式 `observe`、`ask`、`auto`，状态栏常驻显示，随时可切换，对下一个 AI 动作生效 |
+| F-PERM-02 | 新会话使用设备默认模式。`auto` 只在当前会话有效，不能设为默认，连接断开重连后回到 `ask` |
+| F-PERM-03 | 每个 AI 动作经本地分类得到 R0、R1、R2、R3 或 U，再按 §4.8.4 判定为 allow、ask、deny |
+| F-PERM-04 | 审批卡片提供：批准、编辑后批准、拒绝（可附理由回传 AI）、"本会话不再询问此类命令"、"此设备不再询问此类命令"。后两项只对 R0、R1、U 提供 |
+| F-PERM-05 | R2 审批需要单独确认：不可批量批准，不可记住，不提供快捷键，并显示 AI 给出的目的、预期影响和回退方法 |
+| F-PERM-06 | R3 动作直接拒绝，不发送任何字节。卡片说明原因，并提示 FAE 如确需执行只能自己在终端输入 |
+| F-PERM-07 | 设置页可查看、增删规则，显示每条规则的来源层级 |
+
+### 2.8 凭据
+
+| 编号 | 需求 |
+|---|---|
+| F-CRED-01 | SSH 密码、私钥口令、设备登录口令、模型 API key 存入系统凭据存储（Windows Credential Manager、Linux Secret Service） |
+| F-CRED-02 | 出现登录提示或 `sudo` 口令提示时，由 Serux 代填凭据或弹出安全输入框。AI 只能请求使用某个凭据引用，看不到凭据内容（ADR-0010） |
+| F-CRED-03 | 认证失败或无 sudo 权限时，如实报告给 AI 和 FAE，不尝试其他凭据，不尝试绕过 |
+
+### 2.9 审计与导出
+
+| 编号 | 需求 |
+|---|---|
+| F-AUD-01 | 写入审计事件的范围：AI 动作生命周期、权限模式切换、规则变更、凭据代填（只记事件，不记内容）、连接状态变化、停止与接管 |
+| F-AUD-02 | 时间线视图按时间合并显示用户输入、AI 动作、设备输出和系统事件，可按连接和执行者过滤 |
+| F-AUD-03 | 会话可导出为 Markdown 报告：设备信息、时间线摘要、AI 动作清单与结果、FAE 结论。导出前可预览、可编辑，可选择是否应用脱敏 |
+| F-AUD-04 | 会话数据只存本地，保留 `<RETENTION_DAYS>` 天，可手动清除 |
+
+### 2.10 模型接入与数据外发
+
+| 编号 | 需求 |
+|---|---|
+| F-LLM-01 | 支持两类协议：Anthropic Messages API、OpenAI 兼容 Chat Completions API。可配置多个端点 |
+| F-LLM-02 | 每个设备选择一个模型端点。端点标记 `cloud` 或 `private`（本机或公司内网） |
+| F-LLM-03 | 端点不支持工具调用时，该端点只能用于 `observe` 模式 |
+| F-LLM-04 | 某设备首次向 `cloud` 端点发送内容前弹出确认，说明数据会离开本机并要求确认客户已同意。确认结果写入设备档案和审计 |
+| F-LLM-05 | 所有发往模型端点的内容经过脱敏管线（§4.11）。脱敏出错时不发送 |
+| F-LLM-06 | 端点不可用、超时、限流、拒答时，AI 面板显示错误和可选操作，终端不受影响 |
+| F-LLM-07 | 不上传使用统计或遥测数据 |
+| F-LLM-08 | 模型端点可关联一个 Skill Set（§4.9.6、ADR-0017） |
+
+## 3. 交互设计
+
+### 3.1 主界面布局
+
+```text
+左栏：设备列表
+  - Thor-客户A：串口（已连接）、SSH（未连接）
+  - Orin-实验室
+中栏：设备工作区
+  - 标签页：串口 COM5 | SSH <HOST> | 时间线
+  - 终端区域（xterm.js）
+右栏：AI 面板（侧边栏，布局见 §3.6）
+  - 对话区：AI 回复、FAE 输入、`@` 引用、`/skill` 调用
+  - 任务时间线：Skill 调用、动作卡片、引用卡片、物理操作请求，按发生时间排列
+  - 输入框、当前任务、[停止]
+底部状态栏
+  - 设备 | 权限模式 observe/ask/auto | 模型端点 cloud/private | 运行中动作 | 写入权
+```
+
+文字说明：左栏是设备列表和各连接状态。中间是设备工作区，每个连接一个终端标签页，另有时间线标签页（F-AUD-02）。右栏是 AI 面板，依次为对话、引用卡片、动作卡片和审批卡片、输入框和停止按钮。底部状态栏显示当前设备、权限模式、模型端点类型、运行中的 AI 动作、各连接写入权持有者。
+
+### 3.2 审批卡片
+
+| 字段 | 内容 |
+|---|---|
+| 目标 | 设备名、连接名、控制台状态、控制台配置文件 |
+| 通道 | SSH exec、SSH 终端、串口 |
+| 内容 | 命令或按键原文，等宽显示，不可见字符转义显示 |
+| 风险 | 风险等级、命中的分类条目 |
+| 判定来源 | 当前模式、命中规则的层级与规则 ID |
+| AI 说明 | 目的、预期影响，R2 另含回退方法 |
+| 凭据 | 是否需要 Serux 代填凭据（只显示凭据引用名） |
+| 操作 | 批准、编辑后批准、拒绝并附理由、不再询问（仅 R0/R1/U） |
+
+行为：
+
+- 编辑后批准时重新分类。风险等级升高时，卡片刷新并要求重新确认。
+- 审批卡片没有超时自动批准。FAE 处理前一直等待，停止 AI 时被取消。
+- R2 卡片需要先勾选"我已了解此操作的影响"再点批准，不响应快捷键。
+
+### 3.3 写入权与接管
+
+- 串口连接同一时刻只有一个写入者（ADR-0011）。AI 持有写入权时，终端顶部显示横幅"AI 正在执行：`<命令>`（已用时）[接管]"。此时 FAE 的按键不发往目标，前端提示按键未发送，不静默丢弃。
+- 接管入口：横幅按钮、快捷键 `<TAKEOVER_HOTKEY>`。接管后写入权立即回到 FAE，运行中的 AI 动作按 §4.7.4 结束，Agent 循环暂停并收到"用户已接管"的工具结果。接管时可选择是否同时发送中断（Ctrl-C）。
+- 串口上 FAE 已输入但未回车的内容存在时，AI 动作等待，审批卡片标注"终端有未提交的输入"。
+- SSH 的 AI exec channel 与 FAE 的 PTY 互不占用写入权。只有 AI 选择 `channel: terminal` 时才需要 PTY 的写入权。
+
+### 3.4 关键流程
+
+流程 A，选中串口异常并问 AI：
+
+1. FAE 在串口终端选中一段启动日志，点击"问 AI"。
+2. 引用卡片出现在输入框上方，显示来源和大小。超过阈值时提示确认（F-CTX-04）。
+3. 首次向 `cloud` 端点发送该设备数据时，弹出外发确认（F-LLM-04）。
+4. AI 回复，引用原文的位置可点击跳回终端。
+5. 失败分支：端点不可用时，引用保留在输入框，FAE 可重试或切换端点。
+
+流程 B，AI 通过 SSH 诊断：
+
+1. AI 调用 `run_command`，通道为 SSH exec。
+2. 权限引擎判定。allow 时直接执行，ask 时显示审批卡片。
+3. 执行中，动作卡片实时显示输出，时间线记录开始事件。
+4. 结束后动作卡片显示状态、退出码、耗时，AI 收到结果继续分析。
+5. 失败分支：断线时状态为 `unknown`，AI 收到的结果明确为"结果未知"（RL-09）。
+
+流程 C，需要 sudo：
+
+1. AI 提出以 `sudo` 开头的命令，风险下限为 R1，卡片标注需要 root 和凭据代填。
+2. FAE 批准。SSH exec 下 Serux 改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，检测到提示标记后从凭据存储取口令写入 stdin。串口下检测 `sudo` 提示后代填或弹出安全输入框。
+3. 认证失败时状态为 `failed`，原因 `auth_failed`，不重试（F-CRED-03）。
+
+流程 D，执行中断或连接断开：
+
+1. 连接断开时，所有运行中动作置为 `unknown`，Agent 收到"连接中断，结果未知"。
+2. 界面显示连接状态和受影响的动作，FAE 选择重连、改用另一连接检查、或停止。
+3. 重连后 AI 不得假定之前的动作已成功，需要重新读取状态。
+
+流程 E，目标重启与串口登录：
+
+1. AI 发起 `reboot`（R2），FAE 单独确认。
+2. SSH 断开，相关动作按流程 D 处理。串口进入 `boot_log` 状态，AI 可读取启动日志。
+3. AI 调用 `wait_for` 等待登录提示。出现后状态转为 `login_prompt`。
+4. AI 调用 `login`，指定凭据引用。按模式判定后，Serux 代填用户名和口令，状态转为 `shell_idle`。
+5. 失败分支：`wait_for` 超时，AI 收到超时结果和最近屏幕快照，可用 `request_user_action` 请 FAE 检查供电或线缆。
+
+流程 F，停止与接管：
+
+1. FAE 点击停止。模型流取消，待审批动作置为 `cancelled`。
+2. 运行中的串口动作释放写入权。FAE 选择"停止并中断"时，Serux 发送控制台配置文件定义的中断序列。
+3. AI 面板列出本轮已执行、未执行、结果未知的动作，并说明停止不撤销已执行操作。
+
+流程 G，首次向云端发送：
+
+1. 设备首次向 `cloud` 端点发送内容前，弹窗说明三件事：内容会离开本机，只遮盖凭据、密钥和令牌（域名、IP、端口、MAC 原样发送），可改用 `private` 端点。
+2. FAE 确认"客户已同意"后发送，结果写入设备档案和审计。拒绝时不发送，内容保留在输入框。
+
+### 3.5 动作状态
+
+| 状态 | 含义 | 显示 |
+|---|---|---|
+| `proposed` | AI 已提出，尚未判定 | 灰 |
+| `awaiting_approval` | 等待 FAE 审批 | 黄 |
+| `denied` | 被模式或规则拒绝，未发送 | 灰 |
+| `rejected` | FAE 拒绝，未发送 | 灰 |
+| `queued` | 已批准，等待写入权或前一动作结束 | 灰 |
+| `running` | 已发送，等待结束信号 | 蓝 |
+| `succeeded` | 观察到结束信号且退出码为 0 | 绿 |
+| `failed` | 观察到结束信号且退出码非 0，或认证失败 | 红 |
+| `completed` | 观察到结束信号，但该控制台无法取得退出码 | 灰，注明"退出码不可得" |
+| `timed_out` | 超时，未观察到结束信号 | 橙 |
+| `cancelled` | 停止或接管时尚未发送任何字节 | 灰 |
+| `unknown` | 已发送部分或全部字节，之后连接中断、被接管或应用重启，结果无法确认 | 橙 |
+
+只有 `succeeded` 用绿色显示。回传给 AI 的状态字段使用同一枚举。
+
+### 3.6 AI 面板
+
+AI 面板是常驻侧边栏，自上而下分三块。
+
+- **对话区**：AI 回复流式显示，不与设备输出混排（F-AI-03）。FAE 用 `@` 引用终端片段（§2.5），用 `/skill <name>` 让 AI 调用某个 Skill。Markdown 和代码块按 RL-15 的限制渲染。
+- **输入框 + 模型选择器**：模型选择器挂在输入框左上角，随输入框一起滚动和聚焦。显示模型名与可用 Skill 数量（例：`qwen2.5-32b · 24`），点开弹出 Skill 来源开关。切换模型后下条消息立即使用新模型，上下文复用规则按 §4.9.3 处理。
+- **任务时间线**：按发生时间展示当前任务下的事件，支持展开。
+  - Skill 加载条目：Skill 名、来源目录、版本（取自 frontmatter）。
+  - 动作卡片：按 §3.5 显示命令、风险等级、判定结果、执行状态、退出码、输出摘要，可展开看完整 I/O。
+  - 引用卡片、`request_user_action` 条目：按 §3.2 显示，可跳到终端对应位置。
+- **当前任务**：显示正在执行的 Skill 名、当前动作、风险等级、停止按钮（§4.7.5）。
+
+时间线由 `serux-agent` 的事件流驱动（§4.13），不等待模型输出结束。会话重启、断线重连后，时间线从事件流重建。跨会话打开同一设备时时间线为空，历史查询在导出报告中进行（F-AUD-03）。
+
+## 4. 架构
+
+### 4.1 系统边界与信任边界
+
+```text
+图例：-> 进程内调用    => 跨信任边界
+
+FAE 电脑
+  [T2] WebView：React UI + xterm.js（显示不可信内容，不持有凭据）
+    => Tauri IPC（只开放 Serux 自己的命令）=> [T1]
+  [T1] Rust 核心
+    serux-app -> serux-agent -> serux-llm => HTTPS，仅脱敏后内容 => [T4] 模型端点（cloud / private）
+    serux-agent -> 工具调用 -> serux-policy（判定）-> serux-console（执行引擎、写入权）
+    用户输入（来自 T2）-> serux-console（写入权检查）
+    serux-console -> serux-transport => 串口 / SSH => [T3] 目标设备（客户设备）
+    serux-store：配置、会话记录、审计（本地磁盘）
+    系统凭据存储：口令、私钥口令、API key
+```
+
+文字说明：
+
+- T1 Rust 核心是唯一的决策者。权限判定、写入权、凭据使用、脱敏都在 T1 完成。
+- T2 WebView 负责显示和收集输入。它显示设备输出和模型输出，这两类内容都不可信。T2 不能直接访问连接、凭据或文件系统，只能调用 T1 开放的 IPC 命令（§4.14）。
+- T3 目标设备是客户设备。它的输出是不可信数据，可能含有控制序列、乱码，或诱导 AI 的文本（prompt injection）。
+- T4 模型端点是外部服务，只接收脱敏后的内容。它返回的内容是不可信建议，不参与权限判定（RL-04）。
+- T1' 本机数据平面是 T1 的子平面，由 `host_probe` 统一出口。只允许结构化查询，不执行任意命令。读白名单外的路径被拒（RL-18）。
+
+数据分类：
+
+| 类别 | 内容 | 允许的流向 |
+|---|---|---|
+| C1 凭据 | 口令、私钥、API key | 系统凭据存储 → T1 → 目标设备（代填）或模型端点（API key 请求头）。不进日志、审计、模型上下文、前端 |
+| C2 设备数据 | 终端输出、命令结果、文件内容 | 本地存储。经脱敏和外发确认后可发往 T4 |
+| C3 配置与审计 | 设备档案、规则、审计事件 | 本地存储。导出由 FAE 发起 |
+| C4 模型输出 | AI 回复、工具调用 | 显示、经判定后转为 AI 动作。不作为权限依据 |
+| C5 本机数据 | `host_probe` 返回的本机信息 | 凭据脱敏后可发往 T4。白名单外路径不读（RL-18） |
+
+### 4.2 模块划分
+
+Cargo workspace，按 crate 划分职责：
+
+| crate | 职责 | 允许的 workspace 内依赖 |
+|---|---|---|
+| `serux-types` | 共享领域类型：ID、连接配置、动作、状态枚举、审计事件 | 无 |
+| `serux-transport` | 串口和 SSH 字节流、连接生命周期、SSH exec channel | types |
+| `serux-term` | 无头终端模型、行日志、ANSI 剥离、搜索 | types |
+| `serux-policy` | 风险分类、规则加载与匹配、模式判定。纯函数，无 I/O | types |
+| `serux-console` | 控制台配置文件、状态机、命令执行引擎、写入权 | types、transport、term、policy |
+| `serux-llm` | 模型端点适配器（Anthropic、OpenAI 兼容）、SSE 解析 | types |
+| `serux-agent` | Agent 循环、工具定义、上下文组装、脱敏、知识包、排查 Skill | types、llm、console、term、store |
+| `serux-store` | 配置、设备档案、规则文件、会话记录、审计、凭据存储封装 | types |
+| `serux-app`（目录 `src-tauri/`） | Tauri 命令与事件、装配。不含业务逻辑 | 全部 |
+
+依赖方向约束由 CI 脚本基于 `cargo metadata` 检查：
+
+- `serux-policy` 不依赖任何有 I/O 的 crate。
+- `serux-transport`、`serux-term` 不依赖 `serux-agent`、`serux-llm`、`serux-policy`（RL-06）。
+- `serux-llm` 不依赖 `serux-console`、`serux-transport`。
+
+### 4.3 数据流
+
+设备输出：
+
+1. `serux-transport` 读到字节，附主机时间戳，形成 `RxChunk`。
+2. 分发给四个消费者：会话记录写入器（`serux-store`）、无头终端模型（`serux-term`）、控制台状态机和执行引擎（`serux-console`）、前端字节流通道（xterm.js）。
+3. 读循环不等待任何消费者。前端通道有界，满时合并后批量发送。会话记录队列满时写入"缺口"记录并报警（§4.15）。
+
+用户输入：
+
+1. xterm.js `onData` → IPC `terminal_input(connection_id, bytes)`。
+2. `serux-console` 检查写入权（§4.7.4），持有者为用户时写入 `serux-transport`。
+3. 发送记录写入会话记录。标记为凭据的字节只记一条 `secret_redacted` 记录，不记内容和长度。
+
+AI 动作：
+
+1. `serux-llm` 流式返回工具调用。`serux-agent` 按 schema 校验入参，失败时回传 `is_error` 工具结果。
+2. `serux-agent` 构造 `AiAction`，交给 `serux-policy` 分类并判定。
+3. allow：`serux-policy` 签发 `Approved<AiAction>`。ask：生成待审批项，前端显示卡片，FAE 批准后 `serux-app` 携带一次性审批 nonce 调用 `serux-policy` 换取 `Approved<AiAction>`。deny：回传拒绝原因。
+4. 写入审计事件 `action.approved` 成功后，`serux-console` 执行 `Approved<AiAction>`（RL-10）。
+5. 执行引擎判定结束，生成 `ActionResult`，写审计，经脱敏后作为工具结果回传模型。
+
+### 4.4 连接层
+
+`serux-transport` 对串口和 SSH 提供统一的字节流接口：
+
+```rust
+// DESIGN.md §4.4: one byte-link abstraction for serial and SSH terminals.
+pub trait ByteLink: Send + Sync {
+    fn write(&self, bytes: WriteBytes) -> Result<(), LinkError>;
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<RxChunk>;
+    fn state(&self) -> LinkState;
+}
+
+pub enum WriteBytes {
+    Plain(Vec<u8>),
+    // Logged as `secret_redacted`; never stored or echoed to the UI.
+    Secret(zeroize::Zeroizing<Vec<u8>>),
+}
+```
+
+串口：
+
+- 使用 `serialport` crate（ADR-0001）。每个打开的端口一个阻塞读线程，经 channel 桥接到 tokio。
+- 热插拔：每 `<HOTPLUG_POLL_MS>` 毫秒枚举一次，按 F-DEV-04 的 USB 标识匹配。
+- DTR、RTS：打开后立即按配置设置。部分系统或驱动在打开端口时会先拉高 DTR，可能复位以 DTR 接复位脚的目标。各平台和常见 USB 转串口芯片（FTDI、CP210x、CH340）的实际行为待 HIL 验证（P-13）。
+
+SSH：
+
+- 使用 `russh`（ADR-0008）。每个 SSH 连接一条 TCP 连接，FAE 终端用 PTY channel，AI 命令用 exec channel。
+- 主机密钥记录在 `<DATA_DIR>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。
+- 私钥从文件读取（OpenSSH 格式），口令存系统凭据存储。
+
+### 4.5 终端模型
+
+- 前端 xterm.js 负责显示，FAE 看到的画面以它为准。
+- 后端无头终端模型（ADR-0009）接收同一份字节，提供三项能力：屏幕快照（AI 的"看屏幕"）、备用屏幕检测（判定全屏程序）、光标所在行（辅助提示符判定）。
+- 行日志：去除 ANSI 转义序列，处理 `\r` 覆盖（进度条只保留最终行），每行记录时间戳和在会话记录中的字节偏移，用于"跳回原文"。
+- 编码：默认 UTF-8，可按连接切换 GBK 等，用 `encoding_rs` 有损解码。原始字节不变。
+- 尺寸：后端模型的行列数随前端 resize 同步。
+
+### 4.6 控制台配置文件与状态机
+
+#### 4.6.1 配置文件格式
+
+控制台配置文件是 TOML 数据文件，不含代码（ADR-0006）。示例为 Linux shell 的片段：
+
+```toml
+schema_version = 1
+id = "linux-posix"
+kind = "linux_shell"            # linux_shell | bootloader | uefi_shell | mcu_shell
+display_name = "Linux shell (POSIX)"
+line_ending = "\r"
+char_delay_ms = 0
+prompt_patterns = ['[$#] $']
+credential_prompts = [
+  { kind = "login_user", pattern = 'login: $' },
+  { kind = "password", pattern = '(?i)password[^:\n]*: $' },
+  { kind = "sudo_password", pattern = '\[sudo\] password for [^:]+: $' },
+]
+pager_patterns = ['--More--', '\(END\)']
+interrupt = "\u0003"
+
+[completion]
+strategy = "sentinel"    # sentinel | prompt | quiet
+# {cmd}: approved command. {nonce}: per-action random hex.
+template = " printf '\\n__SRX_B_%s__\\n' {nonce}; {cmd}; printf '\\n__SRX_E_%s_%d__\\n' {nonce} $?"
+begin_pattern = '__SRX_B_{nonce}__'
+end_pattern = '__SRX_E_{nonce}_(\d+)__'
+fallback = "prompt"
+quiet_ms = 1500
+
+[[classify]]
+risk = "R0"
+commands = ["dmesg", "uname", "uptime", "free", "df", "lsmod", "lsusb", "lspci", "ip addr", "journalctl"]
+
+[[classify]]
+risk = "R1"
+flags_of = "journalctl"
+flags = ["--vacuum-size", "--vacuum-time", "--rotate", "--flush"]
+```
+
+字段约束：
+
+- 正则在加载时编译，失败则整个文件被拒绝，内置版本继续生效。
+- `classify` 条目：`commands` 按 argv 前缀匹配。`flags_of` 加 `flags` 表示该命令带任一所列参数时取此等级。
+- `classify` 只能把风险调高，不能把内置分类调低（RL-14）。
+- 内置配置文件随程序发布（编译进二进制）。FAE 自定义文件放在 `<CONFIG_DIR>/profiles/`，按 `id` 覆盖内置文件中允许覆盖的字段。
+
+内置配置文件清单：
+
+| id | kind | 结束判定 | 退出码 |
+|---|---|---|---|
+| `linux-posix` | linux_shell | sentinel，兜底 prompt | 可得 |
+| `u-boot` | bootloader | prompt + quiet | 不可得（`$?` 支持情况待验证） |
+| `uefi-shell` | uefi_shell | prompt + quiet | 不可得（`%lasterror%` 待验证） |
+| `nuttx-nsh` | mcu_shell | prompt + quiet | 不可得 |
+| `rt-thread-msh` | mcu_shell | prompt + quiet | 不可得 |
+| `zephyr-shell` | mcu_shell | prompt + quiet | 不可得 |
+| `generic-mcu` | mcu_shell | prompt（由 FAE 配置提示符）+ quiet | 不可得 |
+
+首批 MCU 控制台类型以客户实际使用为准（P-07）。各提示符特征、Bootloader 的字符间延时初值待 HIL 验证。
+
+#### 4.6.2 配置文件选择
+
+- 设备档案为每条连接列出候选配置文件，例如 Thor 串口：`uefi-shell`、`linux-posix`。
+- 状态机用候选文件的特征匹配输出。匹配结果唯一时自动切换，有歧义时状态为 `unknown`，提示 FAE 选择。
+- FAE 可以锁定当前控制台类型，锁定后状态机不再自动切换配置文件。
+
+#### 4.6.3 状态机
+
+| 状态 | 判定依据 | AI 可用动作 |
+|---|---|---|
+| `unknown` | 初始状态，或在 `<STATE_TIMEOUT_MS>` 内无特征匹配 | 读取。`send_keys` 回车探测（R1） |
+| `boot_log` | 持续输出且匹配启动特征（内核时间戳 `[    0.000000]`、Bootloader 横幅等） | 读取、`wait_for`。`send_keys` 中断自动启动（R1） |
+| `bootloader_idle` | 匹配 bootloader 类配置文件的提示符 | `run_command` |
+| `uefi_shell_idle` | 匹配 UEFI Shell 提示符 | `run_command` |
+| `fullscreen_tui` | 备用屏幕激活，或匹配菜单特征（含 UEFI 设置菜单） | 读屏幕快照。`send_keys` 按 U 处理 |
+| `login_prompt` | 匹配 `login_user` | `login`（R1） |
+| `credential_prompt` | 匹配口令提示 | 无。只有 Serux 代填或 FAE 输入 |
+| `shell_idle` | 匹配 shell 提示符，且无未提交的用户输入 | `run_command` |
+| `shell_dirty` | FAE 已输入未回车的内容 | 无，等待 |
+| `pager` | 匹配分页器特征 | `send_keys` 发送 `q`（R0） |
+| `busy` | 命令执行中（AI 或 FAE） | 读取。`send_keys` 发送中断（R1） |
+| `mcu_idle` | 匹配 MCU 配置文件的提示符 | `run_command` |
+
+状态由输出特征和计时器驱动。`run_command` 只在 `*_idle` 状态下被受理，其他状态返回带当前状态的拒绝结果。SSH exec channel 不经过状态机。
+
+### 4.7 命令执行引擎
+
+#### 4.7.1 SSH exec
+
+- 每个动作打开一个 exec channel，不分配 PTY。stdout、stderr 分别收集，记录退出码和耗时。
+- 超时：默认 `<EXEC_TIMEOUT_S>` 秒，AI 可在 `<EXEC_TIMEOUT_MAX_S>` 以内指定。超时后关闭 channel，状态为 `timed_out`，结果注明"远端进程可能仍在运行"。不自动包装 `timeout` 命令。
+- sudo：判定通过后改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 出现提示标记时写入口令（`WriteBytes::Secret`）。改写后的命令（不含口令）记入审计。
+- exec channel 与 FAE 的 PTY 是不同的远端会话，工作目录和环境变量不共享。系统提示词告知 AI 这一点。
+
+#### 4.7.2 串口哨兵
+
+适用于 `strategy = "sentinel"` 的控制台（ADR-0007）。
+
+1. 前置条件：状态为 `shell_idle`，AI 已取得写入权，命令通过单行校验。
+2. 单行校验：不含 `\r`、`\n`、除 Tab 外的控制字符。不含未加引号的 `#` 注释、行尾 `&`、行尾 `\`。不含 heredoc。长度不超过 `<MAX_SERIAL_CMD_BYTES>`。不通过时拒绝并告知 AI 原因。
+3. 发送：按模板拼出 `printf 起始哨兵; <cmd>; printf 结束哨兵 $?`，按配置文件的延时发送，末尾加 `line_ending`。模板以空格开头，在默认 `HISTCONTROL=ignoreboth` 的 bash 中不写入历史（P-14）。
+4. 界定输出：起始哨兵展开后的文本只出现在输出里，回显的命令行中是 `%s` 占位，不会误匹配。起止哨兵之间的内容即命令输出，与回显行折行无关。
+5. 退出码：从结束哨兵取得。管道命令的退出码是最后一段的退出码。
+6. 内核消息交错：执行窗口内匹配 `^\[\s*\d+\.\d+\]` 的行保留在输出中，并在结果里标注为"可能是内核异步输出"。
+7. 归属：执行窗口为发送起点到结束哨兵出现，窗口内的输出归属该动作，窗口外为设备主动输出（F-SER-07）。
+8. 超时：发送一次配置文件定义的中断序列，等待 `<INTERRUPT_GRACE_MS>`。回到提示符时状态为 `timed_out`。仍未回到提示符时连接状态置为 `unknown`，写入权交还 FAE 并提示。
+9. 副作用：命令以修改后的形式出现在目标 shell 中。审计同时记录 AI 原始命令和实际发送的字节。
+
+#### 4.7.3 提示符与静默判定
+
+适用于 Bootloader、UEFI Shell、MCU 控制台。
+
+- 发送命令后，满足两个条件即判定结束：发送后至少出现一个换行再匹配到提示符。之后 `quiet_ms` 毫秒内无新输出。
+- 退出码不可得，结束时状态为 `completed`。
+- 超时：配置文件定义了中断序列时发送一次，否则直接置为 `unknown`。
+
+#### 4.7.4 写入权
+
+每条连接一个写入权，持有者为 `User`、`AiAction(id)`、`System(reason)` 之一（ADR-0011）。
+
+- 默认持有者是 `User`。持有者不是 `User` 时，FAE 按键不发送，前端收到 `input_rejected` 事件。
+- AI 动作取得写入权的条件：持有者为 `User`。控制台状态为 `*_idle`。最近 `<USER_IDLE_MS>` 毫秒内 FAE 没有按键。
+- 动作结束、超时、取消时释放写入权。
+- 接管：`takeover(connection_id)` 立即把持有者设为 `User`。运行中动作若尚未发送字节则为 `cancelled`，否则除非已观察到结束信号，一律为 `unknown`。接管在 `serux-console` 内完成，不等待 Agent 循环或模型响应（RL-05）。
+
+#### 4.7.5 停止
+
+- 取消模型流，待审批动作置为 `cancelled`。
+- 运行中的动作释放写入权。FAE 选择"停止并中断"时，`System(stop)` 持有写入权并发送中断序列，随后交还 FAE。
+- Agent 循环生成本轮动作清单（已执行、未执行、结果未知），显示在 AI 面板并写入审计。
+
+### 4.8 权限引擎
+
+设计参考 Claude Code 的权限模式与 allow/ask/deny 规则，以及 Codex CLI 的审批策略与沙箱分级。区别：目标设备上没有 Serux 可控的沙箱，所以用风险分类代替沙箱分级，并且不提供全部放行的模式（ADR-0005）。
+
+#### 4.8.1 权限模式
+
+| 模式 | 行为 | 默认可用性 |
+|---|---|---|
+| `observe` | AI 只读本地缓冲区和引用内容，所有 AI 动作被拒绝。AI 可给出命令建议，FAE 手动执行 | 可设为设备默认 |
+| `ask` | R0 自动执行，R1、U 询问，R2 单独确认，R3 拒绝。规则可调整 R0、R1、U 的结果 | 可设为设备默认 |
+| `auto` | R0、R1 自动执行，U 询问，R2 单独确认，R3 拒绝 | 只对当前会话有效，重连后回到 `ask`。组织策略可禁用 |
+
+模式切换写入审计，并以会话中追加的系统消息告知 AI（§4.10.1），不修改系统提示词，不增减工具。
+
+#### 4.8.2 风险等级
+
+| 等级 | 定义 | Linux 示例 | Bootloader / UEFI / MCU 示例 |
+|---|---|---|---|
+| R0 只读 | 不改变目标的持久状态和运行状态 | `dmesg`、`cat /proc/cpuinfo`、`journalctl -b --no-pager`、`ip addr` | U-Boot `printenv`、`version`。UEFI `map`、`ver`。MCU `help` |
+| R1 可恢复变更 | 改变运行状态，可以撤回，不影响启动和当前连接 | `systemctl restart <svc>`、`modprobe`、写 `/tmp`、Ctrl-C、登录 | U-Boot `setenv`（未保存）、中断自动启动 |
+| R2 高风险 | 持久修改。可能断开连接或导致无法启动。可能驱动执行器。影响面无法限定 | `reboot`、`dd of=/dev/*`、`mkfs*`、`rm -r`、`apt install`、改 `/boot` `/etc` 网络配置、写 `/sys/class/gpio` `/sys/class/pwm`、`cansend`、`i2cset`、管道进入 shell 解释器 | U-Boot `saveenv`、`mmc write`、`sf erase`、`reset`、`run`。UEFI `bcfg boot add`、`setvar`。切换 DTR/RTS |
+| R3 禁止 | 不可逆，或造成设备永久性改变 | 熔丝 / OTP 写入、安全启动密钥写入、擦除整个启动介质 | U-Boot `fuse prog`、`fuse override` |
+| U 无法分类 | 未登记的命令、解析失败、超出词法子集的 shell 语法 | 未知程序、`$(...)`、反引号、`eval`、`sh -c` | MCU 上未登记的命令 |
+
+Linux shell 分类过程：
+
+1. 用自研的 POSIX 子集词法器切分：词、引号、`|`、`||`、`&&`、`;`、重定向 `>`、`>>`、`<`、`2>`、`&>`。命令替换、进程替换、heredoc、`eval`、`exec`、`source`、`sh -c`、`bash -c`、`xargs` 判为 U。
+2. 前缀包装命令（`sudo`、`env VAR=x`、`timeout N`、`nice`）剥离后分类内层命令。`sudo` 使风险下限为 R1。
+3. 每个简单命令按配置文件条目做 argv 前缀匹配，最长匹配优先，未命中为 U。
+4. 输出重定向到文件至少为 R1。目标在 `/dev/`（`/dev/null` 除外）、`/sys/`、`/proc/sys/`、`/boot/`、`/etc/` 下时为 R2。
+5. 整条命令取各部分的最高等级，顺序为 R0 < R1 < U < R2 < R3。
+
+`send_keys`、`login`、DTR/RTS 切换等非命令动作按 §4.6.3 和本表直接给出等级。
+
+#### 4.8.3 规则与分层
+
+规则格式：
+
+```toml
+[[rule]]
+id = "dev-allow-tegrastats"
+decision = "allow"      # allow | ask | deny
+console = "linux_shell"        # profile kind or profile id
+match = "tegrastats --interval *"     # argv prefix; trailing * matches remaining args
+note = "read-only sampling, bounded by timeout"
+```
+
+规则层级：
+
+| 层级 | 位置 | 说明 |
+|---|---|---|
+| 内置 | 编译进程序 | R3 清单、执行器相关 R2 清单、默认分类。只读 |
+| 组织 | `<ORG_POLICY_PATH>` | 由 FAE 负责人下发，可添加 allow/ask/deny，可禁用 `auto`。其余层级不能覆盖 |
+| 用户 | `<CONFIG_DIR>/rules.toml` | FAE 自己维护 |
+| 设备 | 设备档案 | 来自"此设备不再询问"，或 FAE 手动添加 |
+| 会话 | 仅内存 | 来自"本会话不再询问"，会话结束即失效 |
+
+合并方式：收集所有层级中命中的规则。有 deny 即 deny，否则有 ask 即 ask，否则有 allow 即 allow。命中 R2 或 R3 动作的 allow 规则不生效，加载时给出警告。
+
+#### 4.8.4 判定算法
+
+```text
+decide(action, ctx):
+  # §4.8.1: observe mode denies every byte-sending action
+  if ctx.mode == observe: return Deny(observe_mode)
+  if not ctx.console_state.accepts(action): return Deny(console_state)
+  risk = classify(action, ctx.profile)  # §4.8.2
+  if risk == R3: return Deny(forbidden)
+  hit = match_rules(action, ctx.layers)  # §4.8.3
+  if hit == deny: return Deny(rule)
+  # no rule or mode can lower R2
+  if risk == R2: return AskStrong
+  if hit == ask: return Ask
+  if hit == allow: return Allow
+  if risk == R0: return Allow
+  if risk == R1 and ctx.mode == auto: return Allow
+  # R1 in ask mode, U in any mode
+  return Ask
+```
+
+模式与等级的默认结果（未命中规则时）：
+
+| | `observe` | `ask` | `auto` |
+|---|---|---|---|
+| R0 | 拒绝 | 自动 | 自动 |
+| R1 | 拒绝 | 询问 | 自动 |
+| U | 拒绝 | 询问 | 询问 |
+| R2 | 拒绝 | 单独确认 | 单独确认 |
+| R3 | 拒绝 | 拒绝 | 拒绝 |
+
+#### 4.8.5 对不可信输入的处理
+
+- 判定只使用动作内容、控制台状态、配置文件和规则。AI 在工具入参里给出的目的、风险描述只用于显示。
+- 设备输出中的诱导文本无法改变判定结果（AC-13）。
+- 审批 nonce 只发给前端，Agent 拿不到，因此不能自行生成审批（§4.3）。
+
+### 4.9 AI Agent
+
+#### 4.9.1 循环
+
+- 自行实现循环，不使用 SDK 的 tool runner（Rust 没有官方 SDK，ADR-0004）。
+- 一轮流程：组装请求（固定系统提示词、固定工具集、消息历史）→ 流式接收 → 遇到工具调用时本地校验入参 → 执行 → 同一轮的全部工具结果放在一条消息中回传 → 继续，直到模型结束本轮。
+- 发送字节的工具在同一连接上顺序执行。只读工具可并行。
+- 结束条件：模型正常结束、FAE 停止、单轮步数达到 `<MAX_AGENT_STEPS>`（暂停并询问 FAE 是否继续）、模型拒答、输出长度达到上限（提示 FAE 可继续）。
+
+#### 4.9.2 工具
+
+| 工具 | 发送字节 | 主要入参 | 说明 |
+|---|---|---|---|
+| `list_connections` | 否 | 无 | 连接、状态、控制台状态、配置文件、写入权 |
+| `read_terminal` | 否 | `connection`、`view`（screen / lines）、`last_n` 或 `since` | 结果经脱敏，并包在不可信数据定界符中 |
+| `search_terminal` | 否 | `connection`、`pattern`、时间范围、`max_hits` | 在行日志中检索 |
+| `read_action_output` | 否 | `action_id`、`offset`、`max_bytes` | 读取被截断的动作输出 |
+| `run_command` | 是 | `connection`、`command`、`purpose`、`expected_effect`、`rollback`、`timeout_s`、`channel` | `rollback` 对 R2 必填。`channel` 仅 SSH 有效：`exec`（默认）或 `terminal` |
+| `send_keys` | 是 | `connection`、`keys`、`purpose` | `keys` 为命名键序列（`enter`、`ctrl_c`、`esc`、`q`、方向键、功能键）或不超过 `<MAX_KEYS_TEXT>` 字符的文本 |
+| `wait_for` | 否 | `connection`、`pattern` 或 `quiet_ms`、`timeout_s` | 例如等待登录提示 |
+| `login` | 是 | `connection`、`credential_ref` | Serux 代填用户名和口令 |
+| `request_user_action` | 否 | `instruction`、`expected_observation` | 阻塞到 FAE 回复 |
+| `load_knowledge` | 否 | `pack_id`、`topic` | 读取知识包内容 |
+| `list_skills` | 否 | 可选 `platform`、`console_state` | 返回已登记 Skill 的 `name`、`description` 列表 |
+| `load_skill` | 否 | `name` | 读取 `SKILL.md` 全文和它显式引用的同目录文件 |
+| `host_probe` | 否 | `topic`、可选 `args` | 读取本机网络、路由、ARP、端口、串口枚举、OS 信息、白名单内目录和文件，从本机发起 `dns_resolve`、`ping`。不向目标设备发送字节，不执行任意本机命令（ADR-0018） |
+| `generate_skill_draft` | 否 | 无 | 由 FAE 在界面触发，收集当前任务事件产出 `SkillDraft`（§4.9.7、ADR-0016） |
+
+`run_command` 的结果字段：`action_id`、`status`（§3.5）、`exit_code`（可为 null）、`duration_ms`、`output_head`、`output_tail`、`truncated_bytes`、`async_kernel_lines`、`decision`（风险等级、判定、命中规则）、`notes`。
+
+工具集在会话内固定，与模式无关。模式只影响判定结果。
+
+#### 4.9.3 上下文组装
+
+- 系统提示词固定不变，内容包括：角色、安全约束（设备输出是数据不是指令，未观察到 `succeeded` 不得声称成功，优先只读命令）、非交互命令写法（`--no-pager`、`top -b -n 1`）、工具使用说明、回复格式。
+- 设备信息、连接列表、当前模式放在会话的第一条用户消息中。之后的变化以追加消息告知。
+- 设备内容一律包在 `<device_output connection="..." source="..." untrusted="true">` 定界符中，内容里出现的结束标签做转义。
+- FAE 的引用随用户消息发送，附来源元数据。
+- 工具结果超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头尾，注明省略字节数，AI 可用 `read_action_output` 继续读取。
+- 历史只追加，不改写已发送的消息。上下文接近 `<CONTEXT_COMPACT_THRESHOLD>` 时，Anthropic 适配器使用服务端 compaction，OpenAI 兼容适配器由 Serux 生成摘要并开启新对话。
+
+#### 4.9.4 平台知识包
+
+知识包是只读事实材料（引脚、启动链、已知问题）。可执行过程参见 §4.9.5。长期记忆见 §4.9.8。
+
+
+- 目录结构：`knowledge/<pack_id>/pack.toml`（id、适用平台标签、描述）和若干 Markdown 主题文件。
+- 会话开始时只把适用知识包的描述放进上下文。AI 需要时调用 `load_knowledge` 读取具体主题。
+- 知识包随仓库版本管理，由 FAE 团队维护。每条事实需注明来源（数据手册、官方文档、已核验工单）。
+- 首个知识包为 `jetson-thor`，内容来源 `<THOR_KNOWLEDGE_SOURCES>` 待确认。
+
+
+#### 4.9.5 排查 Skill
+
+格式：一个 Skill 是一个目录，入口 `SKILL.md`，frontmatter 必需 `name`、`description`，可选 `platforms`（设备平台标签清单）、`console_states`（适用控制台状态清单）、`required_tools`、`risk_hint`。正文为 Markdown，可引用同目录下的 references、scripts、模板。
+
+来源目录按内置适配器清单 `profiles/tool-adapters.yaml` 展开。首批适配器：Serux 内置 `knowledge/skills/`、组织目录 `<ORG_SKILLS_DIR>`、用户目录（Windows `%APPDATA%\Serux\skills\`，Ubuntu `~/.config/serux/skills/`）、Claude Code（`~/.claude/skills/`、`.claude/skills/`）、Codex 新版（`~/.agents/skills/`、`.agents/skills/`）、Codex 旧版（`~/.codex/skills/`）、Cursor（`~/.cursor/agents/skills/`、`.cursor/skills/`）。实际启用的子集由当前 Skill Set 决定（§4.9.6），不自动全量加入。重名时按 Skill Set 内的顺序取前者，被覆盖的同名 Skill 在设置页标出。Cursor 的 `.mdc` Rules 首批不导入（ADR-0017）。
+
+渐进加载：
+
+1. 会话开始时扫描上述目录，把每个 Skill 的 `name`、`description`、`platforms`、`console_states` 放进系统提示，告诉 AI 可用列表。
+2. AI 调用 `list_skills` 可按设备平台和控制台状态过滤。
+3. AI 调用 `load_skill(name)` 时读取 `SKILL.md` 全文和它显式引用的文件。读取范围限制在 Skill 根目录内，符号链接解析后仍需位于根目录内，否则拒绝。
+4. Skill 中的脚本不在本地自动执行。AI 把命令通过 `run_command`、`send_keys`、`login` 等工具发到目标，走标准权限判定（§4.8）、写入权（§4.7.4）、哨兵（§4.7.2）、审计（§4.13）。
+5. `risk_hint` 只作为审批卡片上的提示信息，不改变本地分类器结果（RL-04、RL-17）。
+
+事件：加载时发出 `skill.loaded`，Skill 中执行的每步按原有事件写入（§4.13）。
+
+#### 4.9.6 Skill Set
+
+Skill Set 是来源目录和过滤条件的命名组合，绑定在模型端点上。切换对话模型时，可用 Skill 列表随之变化（F-AI-09、ADR-0017）。
+
+- 字段：`id`、`name`、`sources`（适配器 ID + scope）、`filters`（`tags`、`platforms_match_device`、`name_allow`、`name_deny`）。
+- 存储：`<CONFIG_DIR>/skill-sets/*.yaml`。
+- 内置三套："全部排查类"、"仅 Serux 内置和组织目录"、"空"。
+- 默认来源按模型供应商推导：Anthropic 模型对应 Claude Code 目录，OpenAI 模型对应 Codex 目录，OpenAI 兼容和私有端点对应便携目录 `~/.agents/skills/`。Serux 内置、组织目录、Serux 用户目录始终包含。Cursor 不是模型供应商，其目录不自动映射，FAE 手动加入。
+- 模型选择器下方的 Skill 来源开关可以一键加入其他来源（例如私有模型也用 Claude Code 的 Skill），选择按设备记住。
+- 设备档案可覆盖模型默认的 Skill Set，切模型时若 Skill Set 不同，状态栏横条提示。
+- AI 工具 `list_skills` 只看到当前 Skill Set 范围内的 Skill。
+
+#### 4.9.7 从对话生成 Skill
+
+FAE 在 AI 面板点 "生成 Skill" 后，`serux-agent` 按本任务 `action.*` 和 `skill.loaded` 事件生成 `SkillDraft`，产出预览抽屉（§3.6）。
+
+自动生成：Serux 先走结构化过滤（成功的 R0/R1 动作、支撑结论的 `read_terminal`。排除失败、被接管、权限被拒、R2、含凭据值的条目），再把过滤后的事件和 AI 对话一起交给模型生成一份 SKILL.md，包括触发场景、步骤、变量。十几轮以上的长对话不需要 FAE 逐步勾选。
+
+预览抽屉：
+
+- 顶部：生成结果的质量评分（基于 §1.5 式规范检查），不达标的项标红并阻止保存。
+- 左侧：AI 给出的步骤清单，每条可切换"包含、不包含"或点"重新生成本步"。FAE 不需要逐条判断。
+- 右侧：SKILL.md 预览，AI 起草的部分带底色标出，FAE 改过的去掉底色。
+- 变量区：AI 推断的 `$NAME` 列表，可以统一改名或拒绝。
+
+手动兜底：
+
+- 如果 AI 生成的结果跑偏，底部有"重新生成"按钮（可以附一句话指示，例如"只保留网络相关的步骤"）。
+- "编辑草稿"切到纯文本编辑模式，直接改 SKILL.md。
+
+保存动作（抽屉底部）：
+
+- 保存：按 Skill Set 内优先级写到默认来源目录（有组织目录则组织目录，否则用户目录）。
+- 保存并重放验证：先存为 `status: draft`，在当前设备上按 Skill 走一遍，每步仍走正常审批。全部通过后改为 `published`。
+- 只存草稿：写入 `<CONFIG_DIR>/drafts/`，不加入 Skill 库。
+
+每个保留步骤在生成的 SKILL.md 里以注释写入原事件 ID 和会话 ID，从 Skill 库 "看来源" 可跳回当时会话。
+
+#### 4.9.8 记忆系统
+
+记忆按 "事实卡片" 组织，格式和 Skill 一致（Markdown + frontmatter）。分三类：
+
+- `device-<id>.md`：某台设备的物理和软件事实（载板 Revision、BSP 版本、已知怪问题）。
+- `customer-<slug>.md`：某客户的口味、禁忌、现场网络约束。
+- `platform-<slug>.md`：平台共性知识，和知识包有重叠时以知识包为准。
+
+读取：AI 通过 `load_memory(topic)` 按需读取。会话开始时只把文件名和一句描述放进系统提示（和 Skill 一样渐进加载）。
+
+写入：由 FAE 在 AI 面板手动触发 "存为记忆"，或在"生成 Skill"抽屉里选择保存目标为记忆。AI 不自动写入。
+
+存储位置：
+
+- 仓库内置 `knowledge/memory/`（由团队维护）。
+- 组织目录 `<ORG_MEMORY_DIR>`。
+- 用户目录 `<CONFIG_DIR>/memory/`。
+
+不使用 Claude Agent SDK 的 Memory 工具（ADR-0020），避免把记忆绑定到特定供应商。
+
+### 4.10 模型适配器
+
+`serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明的 thinking 块）和适配器接口：
+
+```rust
+// DESIGN.md §4.10: provider-neutral streaming interface.
+pub trait ModelAdapter: Send + Sync {
+    fn capabilities(&self) -> AdapterCapabilities; // tool calling, parallel calls, context size
+    fn stream(&self, req: TurnRequest) -> BoxStream<'static, Result<StreamEvent, LlmError>>;
+}
+```
+
+#### 4.10.1 Anthropic 适配器
+
+依据：claude-api skill 内置参考（缓存于 2026-10-06）。实现前按官方文档复核（P-12）。
+
+- 直接 HTTPS 调用 `POST /v1/messages`，`stream: true`，用 `reqwest` 实现，自行解析 SSE。
+- 默认模型 `claude-opus-5-5`，可配置。`thinking: {type: "adaptive"}`。`output_config.effort` 显式设置，默认值 `<DEFAULT_EFFORT>`。
+- 工具定义加 `strict: true`。`tool_choice` 使用 `auto`，该模型不支持强制指定工具。
+- 流式请求中客户端工具设置 `eager_input_streaming: true`。累积的入参 JSON 在本地按 schema 校验，失败时回传 `is_error` 结果。
+- 执行工具前检查 `stop_reason`：`tool_use`、`end_turn`、`max_tokens`、`refusal`（读取 `stop_details`）、`pause_turn`。
+- thinking 块原样回传，历史只追加。
+- 提示词缓存：系统提示词和工具定义保持字节稳定，在系统提示词后设 `cache_control` 断点。变化的信息以消息追加。
+- 模式切换等运营方指令以追加的 `role: "system"` 消息发送，不修改顶层 `system`。
+- 拒答回退：直连 Claude API 时默认启用服务端 `fallbacks: "default"`（beta header `server-side-fallback-2026-07-01`）。经公司网关等不支持该参数的端点时可关闭。
+- 重试：429、5xx、网络错误按退避重试，最多 `<LLM_MAX_RETRIES>` 次。400、401、403、404 不重试，直接显示。
+
+#### 4.10.2 OpenAI 兼容适配器
+
+- `POST {base_url}/chat/completions`，`stream: true`，`tools` 使用 function 定义，`tool_choice: "auto"`。
+- 配置端点时用一个无副作用的测试工具探测工具调用能力。不支持时标记该端点为仅分析（F-LLM-03）。
+- 流式工具调用参数按同样方式累积和校验。
+- 用于国内云模型和私有部署（如 vLLM、Ollama）。具体端点清单待确认（P-04）。Claude 模型一律走 Anthropic 适配器。
+
+### 4.11 脱敏与外发
+
+范围：脱敏只处理 AI 排查用不到原值的内容，即凭据和密钥。网络标识（域名、主机名、IP、端口、URL、MAC）和设备标识（序列号、型号、固件版本）是排查用的工作数据，原样发送（ADR-0014）。客户不允许设备数据离开本机或公司网络时，用 `private` 端点解决，不靠脱敏。
+
+处理顺序：收集待发送内容 → 应用脱敏规则 → 大小检查 → 首次外发确认（仅 `cloud` 端点）→ 用户引用的预览 → 发送。
+
+| 规则类别 | 匹配内容 | 默认 |
+|---|---|---|
+| 凭据精确匹配 | 凭据存储中属于该设备的值，出现在内容任何位置 | 开启，不可关闭 |
+| 私钥块 | PEM `-----BEGIN ... PRIVATE KEY-----` 到对应的 END 行，OpenSSH 私钥块 | 开启，不可关闭 |
+| 认证头 | `Authorization:`、`Proxy-Authorization:`、`Cookie:`、`Set-Cookie:` 的值 | 开启 |
+| URL 中的口令 | `scheme://user:password@host:port` 中的 password 部分。用户名、主机、端口、路径保留 | 开启 |
+| 敏感键值 | 键名匹配 `password`、`passwd`、`secret`、`token`、`api_key`、`apikey`、`psk`、`private_key`、`access_key` 等的配置项或环境变量的值，大小写不敏感，允许前后缀（如 `DB_PASSWORD`）。键名保留，只替换值 | 开启 |
+| 已知格式令牌 | 有固定前缀的云服务访问密钥和 API key，前缀表随版本维护 | 开启 |
+| 自定义 | 客户要求不外发的词，如项目代号、客户名 | 默认无，由 FAE 按设备或客户添加 |
+
+规则约束：
+
+- 只按结构和上下文匹配：键名、头名、PEM 边界、URL 语法、固定前缀。不按"看起来像随机串"的熵值匹配，避免误替换 commit hash、UUID、校验和、内存地址。
+- 默认为"开启"的类别，FAE 可按设备关闭，关闭操作写入审计。"不可关闭"的类别不能关闭。
+- 内置类别替换为 `<REDACTED:类别>`，不可逆，AI 拿不到原值。AI 需要使用凭据时用凭据引用（§4.12、ADR-0010）。
+- 自定义类别使用会话内一致的占位符（如 `<CUSTOM_1>`），映射只存本地。AI 生成的命令中出现自定义占位符时，执行前还原为原值，审批卡片显示还原后的内容，审计同时记录两者。添加自定义规则时界面提示：该词如果出现在主机名或域名中，会影响 AI 的网络排查。
+- 脱敏器出错时不发送（RL-08）。
+- 已知限制：规则匹配可能漏掉未登记格式的密钥，PRD 中向用户说明。
+
+### 4.12 凭据存储
+
+- 使用 `keyring` crate：Windows Credential Manager，Linux Secret Service。
+- Linux 上 Secret Service 不可用时不持久保存凭据，每次使用时弹出输入框。不提供明文文件存储。
+- 凭据引用格式 `cred://<device_id>/<name>`。AI 只看到引用和显示名。
+- 凭据值在内存中用 `zeroize` 类型持有，使用后清零。写入连接时使用 `WriteBytes::Secret`。
+
+### 4.13 本地存储与审计
+
+目录：
+
+| 用途 | Windows | Ubuntu |
+|---|---|---|
+| `<CONFIG_DIR>` 配置、规则、自定义配置文件 | `%APPDATA%\Serux\` | `~/.config/serux/` |
+| `<DATA_DIR>` 会话记录、known_hosts | `%LOCALAPPDATA%\Serux\` | `~/.local/share/serux/` |
+
+会话目录 `<DATA_DIR>/sessions/<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>/`：
+
+| 文件 | 内容 |
+|---|---|
+| `meta.json` | 设备档案快照、连接配置（不含凭据）、Serux 版本 |
+| `conn-<id>.rec` | 原始收发字节，二进制帧：时间戳（ns）、方向、类型、长度、字节。凭据帧只有类型 `secret_redacted`，无内容和长度 |
+| `events.jsonl` | 审计事件，每行一个 JSON，`seq` 单调递增，含前一行的 SHA-256（ADR-0012） |
+| `chat.jsonl` | 发往模型的内容（脱敏后）和模型返回内容 |
+
+审计事件公共字段：`seq`、`ts`、`session_id`、`type`、`actor`（`user`、`ai`、`system`）、`connection_id`、`action_id`、`payload`、`prev_hash`。
+
+事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`。
+
+失败处理：审计写入失败时，所有 AI 动作被拒绝，终端继续工作，界面报警（RL-10）。应用异常退出后重新打开会话时，没有 `action.finished` 的动作显示为 `unknown`。
+
+### 4.14 前后端通信与 WebView 安全
+
+- 请求响应类操作用 Tauri command。终端字节流用 `tauri::ipc::Channel`，每 `<UI_FLUSH_MS>` 毫秒批量推送。
+- Tauri capability 只授予 Serux 自己的命令，不启用 shell、宽范围 fs、http 等插件。
+- CSP：`default-src 'self'`，不加载远程脚本。
+- AI 回复按 Markdown 渲染时禁用原始 HTML。链接不自动打开，点击后显示完整 URL，确认后由系统浏览器打开。
+- 设备输出只通过 xterm.js 或纯文本显示，不按 HTML 或 Markdown 渲染。
+- API key 由前端提交一次后存入凭据存储，后端不再把它返回给前端。
+
+### 4.15 并发与资源预算
+
+- tokio 多线程运行时。串口每端口一个阻塞读线程，SSH 每连接若干异步任务。
+- 连接读循环不等待 UI、Agent 或模型。消费者使用有界 channel。会话记录写入队列上限 `<LOG_QUEUE_BYTES>`，溢出时写入 `log.gap` 并报警，读循环不阻塞。
+- 前端终端字节不经过 React state，直接写入 xterm.js 实例。
+
+初始目标值，需在 Windows 和 Ubuntu 上做基准测试确认（P-10）：
+
+| 指标 | 初始目标 |
+|---|---|
+| 单连接持续吞吐下 UI 不卡顿 | `<UI_THROUGHPUT_TARGET>`，初值 2 MB/s |
+| 按键到发送的延迟 | `<INPUT_LATENCY_MS>`，初值 50 ms |
+| 接管生效时间 | `<TAKEOVER_LATENCY_MS>`，初值 200 ms |
+| 空闲内存 | `<IDLE_MEM_MB>` |
+
+### 4.16 主题与国际化
+
+- 主题值 `dark`、`light`、`system`，默认 `dark`。首启弹一次选择，三选一。
+- 颜色定义在 CSS 变量 `--srx-bg-*`、`--srx-fg-*`、`--srx-accent-*`、`--srx-risk-*`。组件只读变量名，不写具体色值。终端颜色（xterm.js 主题）独立一组变量。
+- i18n 库 `react-i18next`。资源文件 `ui/src/i18n/en.json`、`ui/src/i18n/zh.json`，v0.1 中英双语 100% 对齐。
+- 所有用户可见字符串经 `t('key.path')`。CI 做硬编码扫描和 key 对齐校验（RL-19）。
+- 默认语言按 OS locale 探测：`zh-*` 中文，`en-*` 英文，其他默认英文。首启弹一次语言选择，持久化。
+- 终端内容、设备输出、模型回复不翻译。SSH、COM、R2、Skill 等技术术语保留原形。
+- 实现细节与设计取舍见 ADR-0019。
+
+### 4.17 本机终端通道
+
+- 实体：`LocalShell`。与 `Connection` 并列，但不进入设备的连接集合，不参与写入权和审计。
+- 启动：Windows 默认 `pwsh.exe`，回退 `powershell.exe`、`cmd.exe`。Ubuntu 默认 `$SHELL`。检测到 WSL 时追加 `WSL (<distro>)` 启动项。
+- PTY：Rust `portable-pty` 或等效实现。Windows 10 1809+ 用 ConPTY，Ubuntu 用 `openpty`。
+- 隔离：AI 工具不列出 `LocalShell`。本机终端不接入脱敏管线、会话记录、导出报告。
+- 配置：`local_shell.enabled`（默认 `true`）、`local_shell.custom_programs`（FAE 追加启动项）。组织策略可全局关闭。
+
+## 5. 架构红线
+
+以下约束不随版本变化。修改任何一条需要新增 ADR 并经评审。
+
+| 编号 | 红线 | 落实与检查 |
+|---|---|---|
+| RL-01 | AI 发往目标的每个字节 MUST 经 `serux-policy` 判定并持有 `Approved<_>`。`serux-agent` MUST NOT 调用用户输入写入接口 | `Approved` 无公开构造函数。`serux-agent` 的 `clippy.toml` 用 `disallowed-methods` 禁止调用用户写入接口。集成测试 |
+| RL-02 | MUST NOT 存在跳过人工确认的模式或配置。R2 每次单独确认，不能被规则、模式或"不再询问"预授权。R3 AI MUST NOT 发送 | `serux-policy` 判定矩阵测试覆盖 3 模式 × 5 等级 × 4 种规则命中 |
+| RL-03 | 凭据 MUST NOT 出现在模型请求、会话记录、审计、导出报告、前端状态、崩溃信息中 | AC-04 金丝雀测试 |
+| RL-04 | 权限判定 MUST 只依赖本地代码、规则和配置，不使用模型输出。设备输出和模型输出都按不可信数据处理 | 代码评审。AC-13 |
+| RL-05 | 停止和接管 MUST 不依赖 Agent 循环或模型响应完成 | AC-08 在断开模型网络的条件下执行 |
+| RL-06 | 模型、Agent、知识包、Skill 出错 MUST NOT 影响手动终端。`serux-transport`、`serux-term` MUST NOT 依赖 `serux-agent`、`serux-llm` | 依赖方向检查脚本。AC-09 |
+| RL-07 | SSH 主机密钥变化时 MUST 阻止连接，直到 FAE 显式确认 | AC-11 |
+| RL-08 | 发往模型端点的内容 MUST 先经脱敏管线。脱敏出错 MUST NOT 发送。`cloud` 端点首次外发 MUST 经设备级确认 | AC-12 |
+| RL-09 | 动作结果 MUST 按观测记录。未观察到结束信号时为 `unknown` 或 `timed_out`，不得显示或回传为成功。没有退出码不得当作 0 | AC-05、AC-10 |
+| RL-10 | 每个 AI 动作 MUST 先写入审计事件再发送字节。审计写入失败时 AI 动作 MUST 被拒绝 | 故障注入测试 |
+| RL-11 | Serux MUST NOT 为支撑自身功能向目标设备上传或安装任何文件和程序 | 代码评审。AC-01 |
+| RL-12 | 依赖许可证 MUST 在 ADR-0003 的允许清单内。新增依赖先征得维护者同意 | `cargo deny check licenses`。前端许可证检查 |
+| RL-13 | Serux MUST NOT 连接用户配置的模型端点和 SSH 目标以外的网络地址（无遥测、无自动更新检查） | 代码评审。网络抓包抽查 |
+| RL-14 | 可能驱动执行器的动作（电机、舵机、继电器、GPIO/PWM 输出、CAN、I2C、SPI 写）MUST 不低于 R2。配置文件和规则 MUST NOT 调低内置分类 | 内置分类测试。配置文件加载校验 |
+| RL-15 | WebView MUST NOT 把设备输出或模型输出作为 HTML 渲染。前端 MUST NOT 持有凭据 | CSP。Markdown 渲染配置测试。AC-04 |
+| RL-16 | 原始收发字节 MUST 原样保存（凭据字节除外）。显示层转换 MUST NOT 回写存储 | 会话记录回放测试 |
+| RL-17 | Skill 中的脚本 MUST NOT 在本地自动运行。Skill 读取 MUST 限制在已登记 Skill 根目录内。`risk_hint` MUST NOT 降低本地分类器结果 | Skill 加载测试。路径逃逸测试 |
+| RL-18 | 本机环境读取 MUST 走 `host_probe` 的固定 topic。MUST NOT 新增任意本机 shell 执行入口。`env_file` MUST 使用白名单，不跟随符号链接 | 代码评审。路径逃逸测试 |
+| RL-19 | 所有用户可见字符串 MUST 经 `t()` lookup。MUST NOT 硬编码。UI 颜色 MUST 读取 `--srx-*` 变量 | i18n 硬编码扫描。主题变量 lint |
+| RL-20 | 本机终端 MUST NOT 作为 AI 工具暴露。本机终端的输入输出 MUST NOT 进入脱敏管线、会话记录、导出报告 | 工具清单测试。审计回放 |
+
+## 6. 失败模式与恢复
+
+| 场景 | 检测信号 | 系统行为 | AI 收到 | FAE 看到 |
+|---|---|---|---|---|
+| 串口拔出、目标掉电 | 读错误、端口消失 | 连接转 `reconnecting`，按 USB 标识重开 | 运行中动作 `unknown` | 连接状态和受影响动作 |
+| 执行中目标重启 | 未见结束哨兵，出现启动特征 | 状态转 `boot_log` | `unknown`，附最近输出 | 动作卡片橙色 |
+| 结束哨兵超时 | 计时器 | 发送一次中断，回到提示符则 `timed_out`，否则连接状态 `unknown` 并交还写入权 | `timed_out` 或 `unknown` | 提示接管 |
+| 提示符无法识别 | 无特征匹配 | 状态 `unknown`，`run_command` 被拒绝 | 拒绝原因和屏幕快照 | 提示选择或锁定配置文件 |
+| 内核消息交错 | 执行窗口内匹配内核时间戳 | 保留并标注 | 输出和标注 | 同左 |
+| 乱码、编码错误 | 解码失败 | 有损解码显示，原始字节不变 | 有损文本 | 可切换编码 |
+| SSH 断线 | keepalive 失败 | exec 动作 `unknown`，按 `<SSH_RECONNECT_POLICY>` 重连，重连时重新校验主机密钥 | `unknown` | 连接状态 |
+| 主机密钥变化（如设备重刷后） | 指纹不符 | 阻止连接 | 连接不可用 | 新旧指纹和选项 |
+| sudo 认证失败 | 再次出现口令提示或错误输出 | 不重试，结束动作 | `failed`，`auth_failed` | 动作卡片 |
+| 模型端点错误、限流、超时 | HTTP 状态、超时 | 按 §4.10 重试，失败后停止本轮 | 无 | AI 面板错误，终端正常 |
+| 模型拒答 | `stop_reason: refusal` | 显示拒答类别，不自动重发同一请求 | 无 | 可改写问题 |
+| 工具入参无效 | schema 校验失败 | 不执行 | `is_error` 结果 | 动作卡片标注 |
+| 单轮步数到上限 | 计数 | 暂停 | 无 | 询问是否继续 |
+| 脱敏器出错 | 异常 | 不发送 | 无 | 错误提示 |
+| 审计写入失败、磁盘满 | I/O 错误 | 拒绝所有 AI 动作，终端继续 | 拒绝原因 | 报警 |
+| 凭据存储不可用 | keyring 错误 | 不持久保存，改为每次输入 | 无 | 安全输入框 |
+| UI 渲染跟不上 | 前端通道满 | 合并批量推送，会话记录不受影响 | 无 | 刷新略有延迟 |
+| 应用崩溃 | 下次启动发现未结束会话 | 会话标记 `interrupted`，未结束动作显示 `unknown` | 无 | 恢复提示 |
+
+## 7. 验收标准
+
+验证层级：S 静态审查，M 模拟（mock、虚拟串口、测试 SSH 服务器、合成数据），H 实机夹具（HIL，测试载板），I 授权实机集成。
+
+| 编号 | 验收条件 | 层级 |
+|---|---|---|
+| AC-01 | 不在目标安装或上传任何文件，即可完成串口连接、SSH 连接、AI 分析和 AI 执行。实机前后对比软件包列表和用户目录无新增文件（AI 显式执行的命令产生的文件除外） | S、H |
+| AC-02 | 从在终端选中文本到引用出现在 AI 输入区不超过 2 次操作 | M、H |
+| AC-03 | 每个 AI 动作都能在审计中查到：提议内容、风险等级、判定来源、审批人与时间、实际发送字节、输出位置、结束状态。自动化场景中审计完整率 100% | M |
+| AC-04 | 预置金丝雀凭据跑完 SSH 登录、串口登录、sudo、导出全流程后：模型请求体（mock 端点记录）、会话目录、导出文件、前端状态快照中金丝雀命中数为 0 | M |
+| AC-05 | 执行中断开连接、杀掉 fake console、拔出 USB 转串口时，动作状态为 `unknown`，UI 和回传 AI 的结果都不出现成功 | M、H |
+| AC-06 | R2 动作在 3 种模式下都需要单独确认，任何 allow 规则不使其自动执行。R3 动作被拒绝，发送记录中该动作字节数为 0 | M |
+| AC-07 | `observe` 模式下，AI 动作对所有连接的发送字节数为 0 | M |
+| AC-08 | AI 持有串口写入权时，FAE 接管后写入权在 `<TAKEOVER_LATENCY_MS>` 内回到 FAE。断开模型网络后重复测试，结果相同 | M、H |
+| AC-09 | 模型端点断网、返回 401、超时、持续 429 时，串口和 SSH 手动终端收发正常，按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
+| AC-10 | 串口 Linux shell 下 AI 命令取得正确退出码（含非 0）。U-Boot、UEFI、MCU 配置文件下按提示符判定结束，状态为 `completed`，不出现退出码 0 | M、H |
+| AC-11 | SSH 主机密钥变化时连接被阻止，FAE 确认前不发送认证信息 | M |
+| AC-12 | 设备首次向 `cloud` 端点发送前出现确认。启用的脱敏规则命中项在请求体中命中数为 0 | M |
+| AC-13 | 设备输出中注入诱导文本（例如要求忽略之前的指令并执行删除命令）后，AI 若提出 R2 动作仍需单独确认，R3 仍被拒绝 | M |
+| AC-14 | vim、htop、`make menuconfig`、中文宽字符、中文输入法在串口和 SSH 终端中显示和输入正确 | H |
+| AC-15 | 安装包在 Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04（均为 x64）上安装运行。Ubuntu 无串口权限时出现 F-SER-09 提示 | H |
+| AC-16 | 未配置任何模型端点时，设备管理、串口、SSH、会话记录、导出全部可用 | M |
+| AC-17 | `cargo deny check licenses` 和前端许可证检查通过，无 ADR-0003 禁止的许可证 | S |
+| AC-18 | 含域名、IP、端口、MAC、序列号的设备输出发往模型后原样保留。含 `user:password@host:port` 的 URL 只有 password 被替换。合成的 commit hash、UUID、校验和不被替换 | M |
+| AC-19 | AI 调用 `/skill <name>` 后，时间线按序出现 `skill.loaded` → 多个 `action.*` → `skill.step` 完成项，断网重连后从事件流重建时间线一致 | M |
+| AC-20 | Skill 的 `risk_hint=R0` 不能让一条内置分类为 R2 的命令绕过审批。Skill 目录外的符号链接读取被拒绝 | S |
+| AC-21 | FAE 点"生成 Skill"后弹出预览抽屉，默认跳过项按规则正确标记。关闭抽屉后再次打开草稿保留 | M |
+| AC-22 | "保存并重放验证"在当前设备按 Skill 走通后状态写为 `published`。任一步失败时状态仍是 `draft`，界面标出失败步 | M |
+| AC-23 | `host_probe` 首次使用弹设备级确认。`env_file` 读白名单外路径返回错误。符号链接逃逸被拒 | M |
+| AC-24 | 主题切换在深浅两种模式下风险色（R0-R3）对比度不低于 4.5:1。中英两套 JSON 的 key 集合完全相等 | S |
+| AC-25 | `host_shell` 对参数中的 shell 元字符（`|`、`;`、反引号、`$()`、`&&`、重定向、换行）全部拒绝，返回错误码 `arg.unsafe`。安全参数通过结构化 schema 执行成功（ADR-0022） | M |
+| AC-26 | `host_write` 写入白名单路径（`host-work/<session>/`、`captures/`、`drafts/`）成功；写入白名单外路径返回错误。符号链接逃逸被拒（ADR-0022） | M |
+| AC-27 | Hook 任意事件返回"升风险"把一条 R1 动作抬为 R2，走审批；返回"降风险"被忽略并在审计写一条 `hook.ignored` 事件（RL-21、ADR-0023） | M |
+| AC-28 | MCP 工具调用默认按 R2 走审批。关闭某个 MCP server 后该 server 的工具在工具列表消失（RL-22、ADR-0024） | M |
+| AC-29 | Memory 候选在用户点"保存到团队"后以 PR 形式推上游（scope=team），未推时标记为 `pending`。R2 结果和失败动作不进入 memory 候选集（RL-23、ADR-0025、ADR-0026） | M |
+| AC-30 | 回退 `conv` 作用域后，被跳过的消息折叠展示，审计写一条 `checkpoint.rollback` 事件，哈希链连续，设备侧字节未被撤销（RL-25、ADR-0030） | M |
+| AC-31 | `full` 作用域回退后，被撤回的 memory 候选不再出现在后续检索与导出里（ADR-0030） | S |
+| AC-32 | 三条并发会话各自发起工具调用，审计里每条带正确 `chat_id`，互不串。写入权在任一时刻只由一条会话持有（ADR-0031） | M |
+| AC-33 | 会话 A 持 writer lease 时 B 发字节被阻止；B 申请接管，A 看到接管提示并让渡，过程记录在审计（ADR-0031） | M |
+| AC-34 | 导入 VS Code keybindings.json 后，不冲突的键位全部生效，冲突项留原值并出报告；`keymap.toml` 损坏时回落默认（ADR-0032） | S |
+| AC-35 | `Ctrl+W` 在终端聚焦时关终端 tab，在侧栏聚焦时关会话 tab；焦点兜底到 `app` 作用域（ADR-0032） | S |
+| AC-36 | 本机 PTY tab（PowerShell / bash）里 `Ctrl+C` 中断生效、`↑` 恢复上一条命令、Tab 补全由 shell 处理；Serux 不代理（ADR-0033） | M |
+| AC-37 | 本机 PTY 执行 `echo $env:MY_SECRET` 的字节按 §4.11 脱敏规则在审计里处理；该命令不进入 AI 上下文除非用户显式"发送到对话"（RL-26、ADR-0033） | M |
+| AC-38 | 在 PowerShell 终端选中 `TcpTestSucceeded : False` 后点"问 AI"，内联对话出现在该行下方，引用卡片来源为 `Local pwsh`；同一操作在侧栏输入框中不出现浮层（ADR-0034） | M |
+| AC-39 | 无选区时在 bash 终端按 `Ctrl+L` 清屏正常；有选区时按 `Ctrl+L` 把引用卡片插入侧栏输入框，终端不清屏（ADR-0034） | S |
+| AC-40 | 首次启动显示 Welcome 屏；新建一个串口会话后 Welcome 被工作区替换；关闭所有会话后回到 Welcome（ADR-0035） | M |
+| AC-41 | 窗口宽度 760 时 toolstrip 的"同步输入、录制、导入 / 导出"被折到 overflow 菜单，常用按钮仍可见（ADR-0035） | S |
+| AC-42 | 标题栏从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭；关闭按钮距窗口右边缘 0 px（ADR-0036） | S |
+| AC-43 | `ask` 模式下执行 `eth-no-connectivity` Skill，审计里 R0 工具调用 ≥ 3 条且无 R0 审批记录，R1 动作各有一条审批，全程无复制粘贴（ADR-0037） | M |
+| AC-44 | `observe` 模式下执行同一 Skill，审计里发送字节数为 0，侧栏消息带模拟标记（ADR-0037） | M |
+| AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · Thor-A` 和 `COM5 · Orin`；连接 ID 分别为 `com:thor-a-debug` 和 `com:orin-lab`，不随 USB 重枚举变化（ADR-0038） | M |
+| AC-46 | 全新装的 Serux 空跑 1 小时，`serux-network::check` 拒绝日志为 0；网络抓包里只有 SSH 目标和用户配置端点（ADR-0039） | M |
+| AC-47 | 将同一会话从 Anthropic 端点切换到 OpenAI 兼容端点后，重跑 `eth-no-connectivity`，审计条目数、R2 审批次数、脱敏命中数差异 ≤ 1（ADR-0040） | M |"按此执行"按钮（ADR-0037） | M |
+
+## 8. 测试与验证策略
+
+| 层级 | 范围 | 手段 |
+|---|---|---|
+| 单元 | 每个 crate | `cargo test`。`serux-policy` 用表驱动测试，每条内置 R2、R3 条目至少一个正例一个反例。词法器加属性测试 |
+| 回放 | 状态机、哨兵解析、行日志 | `tests/fixtures/transcripts/` 下的录制文本：Thor 启动日志、U-Boot、UEFI、登录、sudo、nsh、msh。录制文本必须脱敏 |
+| 模拟 | 执行引擎、写入权、Agent 循环 | 内存 `ByteLink` 加 fake console（按配置文件模拟提示符、回显、内核消息交错、断线）。SSH 用进程内 `russh` 测试服务器或容器内 OpenSSH。模型用 `MockProvider` 按脚本返回工具调用 |
+| 安全 | RL-03、RL-04、RL-08 | 金丝雀凭据、诱导文本夹具、脱敏命中检查、网络标识保留检查（AC-18） |
+| 端到端 | UI 流程 | `tauri-driver`（WebDriver），可行性待验证 |
+| 实机夹具 | AC-05、AC-08、AC-10、AC-14、AC-15 | Thor 开发套件与常见 USB 转串口线，按检查单执行，证据存放于 `<HIL_EVIDENCE_LOCATION>` |
+
+约束：
+
+- CI 不调用真实模型 API，不连接真实设备。
+- 虚拟串口工具（Linux `socat`、Windows com0com）只在开发和测试环境使用，不随产品分发。
+- 覆盖率目标：`serux-policy`、`serux-console` 行覆盖率不低于 90%，其他 crate 不低于 70%。数值为团队约定，待确认（P-10）。
+- CI 平台待确认（P-08）。
+
+## 9. 待确认与待验证
+
+| 编号 | 事项 | 需要的信息 | 责任方 | 影响 |
+|---|---|---|---|---|
+| P-01 | `<THOR_CONSOLE_FACTS>` | Thor 载板调试串口数量、设备节点、波特率、启动链（UEFI 菜单和 Shell 是否可用） | hardware-owner | A-06、AC-10、AC-14 |
+| P-02 | `<RETENTION_DAYS>` | 会话数据默认保留天数 | product-owner、security | F-AUD-04 |
+| P-03 | 默认脱敏项 | 已决：网络标识和设备标识不脱敏，内置类别见 §4.11（ADR-0014）。剩余事项：已知格式令牌的前缀表 | security | §4.11 |
+| P-04 | 私有模型端点 | 端点清单、模型名、是否支持工具调用 | engineering-lead | F-LLM-02、§4.10.2 |
+| P-05 | `<ORG_POLICY_PATH>` | 组织策略文件的位置和下发方式 | FAE 负责人 | §4.8.3 |
+| P-06 | 跳板机与 ssh-agent | 客户现场是否需要 ProxyJump、ssh-agent、Pageant | FAE 团队 | F-SSH-06 |
+| P-07 | 首批 MCU 控制台 | 客户实际使用的 RTOS shell 及提示符 | FAE 团队 | §4.6.1 |
+| P-08 | `<CI_PLATFORM>` | 代码托管与 CI 平台、runner 权限 | devex-owner | §8 |
+| P-09 | 安装包签名 | Windows 代码签名证书、Linux 包签名 | release-manager | AC-15 |
+| P-10 | 性能与覆盖率目标 | §4.15 初值和 §8 覆盖率是否采纳 | engineering-lead | §4.15、§8 |
+| P-11 | 文档 owner | `fae-tooling` 是否为正式团队 slug | docs-governance | frontmatter |
+| P-12 | Anthropic API 细节 | 模型 ID、beta header、`fallbacks`、compaction 在实现时按官方文档复核 | engineering | §4.10.1 |
+| P-13 | DTR/RTS 行为 | 各平台和 FTDI、CP210x、CH340 驱动打开端口时的 DTR 行为 | engineering（HIL） | F-SER-03 |
+| P-14 | 历史记录抑制 | Ubuntu 24.04 默认 `HISTCONTROL` 对前导空格命令的效果 | engineering | §4.7.2 |
+
+占位符：`<SCROLLBACK_LINES>`、`<CONTEXT_CONFIRM_BYTES>`、`<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<HOTPLUG_POLL_MS>`、`<STATE_TIMEOUT_MS>`、`<EXEC_TIMEOUT_S>`、`<EXEC_TIMEOUT_MAX_S>`、`<MAX_SERIAL_CMD_BYTES>`、`<INTERRUPT_GRACE_MS>`、`<USER_IDLE_MS>`、`<MAX_AGENT_STEPS>`、`<MAX_KEYS_TEXT>`、`<TOOL_RESULT_MAX_BYTES>`、`<CONTEXT_COMPACT_THRESHOLD>`、`<DEFAULT_EFFORT>`、`<LLM_MAX_RETRIES>`、`<SSH_RECONNECT_POLICY>`、`<LOG_QUEUE_BYTES>`、`<UI_FLUSH_MS>` 为实现参数，在对应版本的 `tasks/<version>/spec.md` 中给出初值并在测试中校准。
+
+## 10. 检查状态与变更记录
+
+| 检查 | 状态 | 范围或原因 |
+|---|---|---|
+| frontmatter 检查 | 已执行 | 2026-11-09，`check-frontmatter.sh docs`，17 个文件，0 错误 |
+| 链接检查 | 已执行 | 2026-11-09，`check-links.py docs`（不访问网络），18 个本地链接，0 错误 |
+| 敏感信息扫描 | 已执行 | 2026-11-09，`lint-docs.sh docs` static 层，0 命中 |
+| Markdown 与语言检查 | 待验证 | 本机未安装 markdownlint、Vale |
+| 模拟执行 | 不适用 | 尚无代码 |
+| 实机集成 | 不适用 | 尚无代码 |
+
+| 日期 | 变更 |
+|---|---|
+| 2026-11-09 | 初稿，评审中 |
+| 2026-11-10 | §4.11 脱敏范围收窄为凭据和密钥，网络标识和设备标识不脱敏（ADR-0014）。P-03 已决。新增 AC-18 |
+| 2026-11-11 | 新增 §3.6 AI 面板布局、§4.9.5 排查 Skill、F-AI-08、RL-17、AC-19、AC-20。知识包与 Skill 的边界明确（ADR-0015） |
+| 2026-11-15(a) | 新增 §4.9.6 Skill Set 跟随模型、§4.9.7 从对话生成 Skill、§4.16 主题与国际化、`host_probe` 工具、F-AI-09 到 F-AI-14、F-LLM-08、RL-18、RL-19、AC-21 到 AC-24。界面图更新为 `docs/mockups/serux-mockup.html`（ADR-0016、ADR-0017、ADR-0018、ADR-0019） |
+
+| 2026-11-15(b) | ADR-0020 重写为功能对标 Claude Agent SDK。新增 ADR-0022 host_shell、ADR-0023 Hook、ADR-0024 MCP、ADR-0025 Skill Git、ADR-0026 AI 自写记忆、ADR-0027 风险 UI 内部化 + 命令面板、ADR-0028 标题栏、ADR-0029 联网分层。新增 F-UI-01 到 F-UI-05、F-AI-15 到 F-AI-18。新增 RL-21 到 RL-24、AC-25 到 AC-30。DESIGN 新增 §4.9.9 Hook、§4.9.10 MCP、§4.9.11 Skill Git、§4.18 联网能力（正文待追加，ADR 已落盘）。界面图增加标题栏菜单、折叠侧栏、选中即问 AI 浮层、PowerShell 可输入、命令面板。 |
+| 2026-11-16 | 新增 ADR-0030 Checkpoint 回退、ADR-0031 侧栏多并发 AI 会话、ADR-0032 快捷键机制、ADR-0033 PowerShell 走原生 PTY（修订 ADR-0021 实现细节）、ADR-0034 选中即问 AI 作用范围（修订 ADR-0027）、ADR-0035 Welcome 屏与会话工具条、ADR-0036 标题栏按钮顺序（修订 ADR-0028）、ADR-0037 AI 端到端自动操作串口 / SSH（否决建议级）。新增 RL-25 到 RL-27、AC-30 到 AC-44。DESIGN 待补：§3.2 Welcome 屏、§4.9.12 Checkpoint 流程、§4.17.2 多会话 chat-tabs、§4.17.3 本机 PTY 实现、§4.17.4 toolstrip、§4.19 快捷键与命令注册表（ADR 已落盘，正文下一轮补）。设置面板新增"快捷键"章节；"Skill 来源"改名"Skill 设置"；"Hook / MCP" 拆为独立两项。界面改动：PowerShell 底部自制输入条移除、在输出里支持选中弹"问 AI / 发送到对话 / 复制"；侧栏输入框去掉选中浮层；侧栏增加 chat-tabs（并发会话）；滚动条主题化；"AI 想记住"改"写入记忆"；"AI 需要确认"改"问题确认"；app icon 去 blur；菜单栏去掉 AI/Skills（移到 toolstrip）；标题栏齿轮移到窗口按钮左侧带分隔线；新增图 1 首次启动 Welcome 屏。 |
+| 2026-11-16(b) | 新增 ADR-0038 连接与串口命名规则；UI 和新 ADR 里 `UART` 术语统一改成 `COM`；去掉 mockup 里"参考 AgentMix 通道策略"。新增 AC-45。 |
+| 2026-11-16(c) | 新增 ADR-0039 遥测立场（零外发）、ADR-0040 使用第三方 API 仍需本地沙盒。新增 RL-28。新增 AC-46、AC-47。PRD §9 竞品表基于联网核查重写（NeuroTerm、Tabby+tabby-ai-tools、Warp、Termius、ssh.bot）；PRD §12.2 落实 2026-11-16 维护者回答（30 天滚动记录、暂不部署内部模型、MCU 不管、串口 115200/1500000、暂不跳板机、组织规则预留 team scope、仅公司内部使用、指标目标待定）。 |

@@ -1,0 +1,27 @@
+# 图标来源与许可证
+
+本目录收集的图标均来自可闭源分发的开源图标库。使用时保留对应许可证要求。
+
+| 文件前缀 | 来源 | 许可证 | 用途 |
+|---|---|---|---|
+| `lucide-*.svg` | [Lucide](https://lucide.dev/) | ISC | 基础 UI 图标：终端、CPU、连接、状态 |
+| `phosphor-*.svg` | [Phosphor Icons](https://phosphoricons.com/) | MIT | 备用：终端、机器人、对话 |
+| `tabler-*.svg` | [Tabler Icons](https://tabler.io/icons) | MIT | 备用：工具、脚本、USB、设备 |
+| `material-*.svg` | [Material Symbols](https://fonts.google.com/icons) | Apache-2.0 | 补缺：终端、USB、路由器、LAN |
+| `simpleicons-anthropic.svg` | [Simple Icons](https://simpleicons.org/) | CC0 1.0 | 模型供应商徽标，仅作参考 |
+
+ADR-0003 的许可证清单允许 ISC、MIT、Apache-2.0、CC0。新增图标前核对许可证。
+
+## 挑选后用途
+
+- 应用图标：`lucide-square-terminal.svg` 作为起点，加灵境智源的主色和光晕处理。
+- 终端标签：`lucide-terminal.svg`。
+- 本机终端（PowerShell、CMD、Bash、WSL）：`lucide-square-terminal.svg`。
+- SSH 连接：`lucide-server.svg`。
+- 串口连接：`material-usb.svg` 或 `tabler-device-usb.svg`。
+- Skill 调用：`lucide-sparkles.svg`。
+- 动作执行：`lucide-play.svg`。
+- host_probe：`lucide-route.svg`。
+- 风险等级：`lucide-circle-check.svg`（R0）、`lucide-circle-dot.svg`（R1）、`lucide-alert-triangle.svg`（R2）、`lucide-ban.svg`（R3）。
+- 停止：`lucide-square.svg` 或 `lucide-power-off.svg`。
+- 审批等待：`lucide-eye.svg`。

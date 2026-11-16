@@ -1,0 +1,149 @@
+# Serux
+
+运行在 FAE 电脑上的串口 / SSH 终端，内置 AI Agent。Agent 跑在 FAE 电脑端，经串口或 SSH 间接操作目标设备，目标设备上不部署任何东西。
+
+## 文档地图
+
+- 产品：`docs/PRD.md`。工程：`docs/DESIGN.md`。路线：`docs/ROADMAP.md`。决策：`docs/decisions/`（一文件一条，索引在 `README.md`）。
+- `DESIGN.md` 章节号、`F-*`、`RL-*`、`AC-*` 编号是稳定引用：只追加，不重排，不复用。代码注释引用写 `// DESIGN.md §4.8.4`。
+- 版本工作放在 `tasks/<version>/`：`spec.md` → `plan.md` → `todo.md`，每步评审通过再进下一步。任务编号跨版本连续。
+- 版本 spec 不复制本文件已有的命令、结构、风格、测试策略，引用即可。
+
+## 当前状态
+
+只有文档，脚手架未建。下面的命令是脚手架任务要兑现的约定。
+
+## 命令
+
+```bash
+# frontend deps (root package.json, UI source in ui/)
+npm install
+# run the app in dev mode / build installers
+npm run tauri dev
+npm run tauri build
+# Rust checks
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+# license gate, ADR-0003
+cargo deny check licenses
+# frontend checks
+npm run lint
+npm run typecheck
+npm test
+```
+
+文档检查（规范目录 `F:\灵境智源\技术支持\技术文档撰写\tech-doc-writing-standard`）：
+
+```bash
+DOC_OWNER_ALLOWLIST=fae-tooling bash <standard>/scripts/check-frontmatter.sh docs
+PYTHON_BIN=python LINK_CHECK_NETWORK=false bash <standard>/scripts/check-links.sh docs
+bash <standard>/scripts/lint-docs.sh docs
+```
+
+## 目录结构
+
+```text
+Cargo.toml : workspace
+crates/
+    serux-types/ : shared domain types, no deps
+    serux-transport/ : serial + SSH byte links
+    serux-term/ : headless terminal model, line log
+    serux-policy/ : risk classification, rules, modes; pure, no I/O
+    serux-console/ : console profiles, state machine, executor, writer lease
+    serux-llm/ : Anthropic + OpenAI-compatible adapters
+    serux-agent/ : agent loop, tools, context, redaction, knowledge packs
+    serux-store/ : config, device profiles, sessions, audit, keyring wrapper
+src-tauri/ : serux-app, Tauri wiring only, no business logic
+ui/ : React + TypeScript + Vite frontend
+profiles/ : built-in console profiles (TOML)
+knowledge/ : platform knowledge packs (read-only facts) and skills/ (troubleshooting procedures)
+tests/fixtures/ : sanitized transcripts, SSE recordings
+tools/ : dev-only helpers (fake console, virtual serial scripts)
+docs/ : PRD, DESIGN, ROADMAP, decisions/
+tasks/<version>/ : spec.md, plan.md, todo.md
+```
+
+crate 依赖方向见 `DESIGN.md §4.2`，由 CI 脚本检查。
+
+## 代码风格
+
+- Rust：rustfmt 默认配置。clippy `-D warnings`。函数、变量、模块 `snake_case`，类型、trait、枚举 `PascalCase`，常量 `SCREAMING_SNAKE_CASE`。
+- 错误：库 crate 定义自己的错误枚举。只有 `serux-app` 可以用通用错误类型。非测试代码不用 `unwrap()` / `expect()`，确实不会失败时加注释说明。
+- 不写 `unsafe`，除非有 ADR。
+- 函数不超过 50 行，超过就拆。
+- 注释用英文，写意图和约束，不复述代码。
+- TypeScript：strict 模式。变量、函数 `camelCase`，组件、类型 `PascalCase`。不用 `any`。终端字节直接写 xterm.js，不进 React state。
+
+```rust
+// DESIGN.md §4.8.4: no rule or mode can lower R2; R3 is never sent.
+pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
+    if ctx.mode == Mode::Observe {
+        return Verdict::Deny(DenyReason::ObserveMode);
+    }
+    let risk = classify(action, ctx.profile);
+    if risk == Risk::R3 {
+        return Verdict::Deny(DenyReason::Forbidden);
+    }
+    match ctx.rules.matching(action) {
+        RuleHit::Deny(id) => Verdict::Deny(DenyReason::Rule(id)),
+        _ if risk == Risk::R2 => Verdict::AskStrong,
+        RuleHit::Ask(_) => Verdict::Ask,
+        RuleHit::Allow(_) => Verdict::Allow,
+        RuleHit::None => default_for(risk, ctx.mode),
+    }
+}
+```
+
+## 测试策略
+
+- TDD：先写失败的测试再实现。修 bug 先写复现测试。
+- 层级：单元 → 回放（录制的控制台文本）→ 模拟（内存 `ByteLink` + fake console、测试 SSH 服务器、`MockProvider`）→ 实机（Thor，按检查单，人工执行）。细节见 `DESIGN.md §8`。
+- CI 不调用真实模型 API，不连真实设备。
+- 改 `serux-policy`：每条受影响的分类条目或规则补表驱动用例。内置 R2、R3 条目各至少一个正例一个反例。
+- 测试夹具必须脱敏：不含真实 IP、主机名、序列号、凭据、客户名。这是仓库数据要求，和产品运行时的脱敏范围（`DESIGN.md §4.11`）是两回事。
+- 声称完成前跑 `cargo test --workspace`、`cargo clippy`、相关前端测试，并贴出结果。
+
+## 架构红线
+
+完整表见 `DESIGN.md §5`。改动其中任何一条都要先新增 ADR 并经评审。
+
+- RL-01 AI 发往目标的字节只走 `serux-policy` 判定 + `Approved<_>`。`serux-agent` 不能调用用户输入写入接口。
+- RL-02 没有跳过人工确认的模式。R2 每次单独确认，不能被规则预授权。R3 AI 不发送。
+- RL-03 凭据不进模型请求、日志、审计、导出、前端状态、崩溃信息。
+- RL-04 权限判定不使用模型输出。设备输出和模型输出都是不可信数据。
+- RL-05 停止和接管不等待 Agent 循环或模型。
+- RL-06 AI 侧出错不影响手动终端。`serux-transport`、`serux-term` 不依赖 `serux-agent`、`serux-llm`。
+- RL-07 SSH 主机密钥变化时阻止连接，等 FAE 确认。
+- RL-08 发往模型的内容先脱敏，脱敏出错不发。`cloud` 端点首次外发要设备级确认。
+- RL-09 结果按观测记录：没看到结束信号就是 `unknown` / `timed_out`，没有退出码不当作 0。
+- RL-10 先写审计再发字节。审计写不进去就拒绝 AI 动作。
+- RL-11 不向目标上传或安装任何东西。
+- RL-12 依赖许可证按 ADR-0003。
+- RL-13 只连用户配置的模型端点和 SSH 目标，无遥测。
+- RL-14 可能驱动执行器的动作不低于 R2。配置文件和规则不能调低内置分类。
+- RL-15 WebView 不把设备输出或模型输出当 HTML 渲染。前端不持有凭据。
+- RL-16 原始收发字节原样保存（凭据字节除外）。
+- RL-17 Skill 里的脚本不在本地自动运行。Skill 只能读已登记根目录内的文件。`risk_hint` 不能降低本地分类结果。
+- RL-18 本机环境读取只走 `host_probe` 的固定 topic，不新增任意本机 shell。目录和文件读取走白名单，不跟符号链接。
+- RL-19 用户可见字符串必须走 `t()`。颜色读 `--srx-*` 变量，不写死色值。
+
+## 边界
+
+- Always：改行为前先改 `DESIGN.md`（保留编号）。重要决策新增 ADR。跑测试和 clippy 后再说完成。
+- Ask first：新增任何 Rust 或 npm 依赖。修改内置风险分类、默认判定矩阵、默认权限模式。修改会话记录、审计、配置文件、控制台配置文件的磁盘格式。涉及凭据处理的改动。调整 `DESIGN.md` 章节结构。
+- Never：提交凭据或真实客户日志。削弱任何 RL。增加用户配置端点以外的网络请求。未经确认 `git push`。用 `git checkout` / `git restore` 撤回改动。
+
+## 实现提示
+
+- 改 `serux-llm` 的 Anthropic 适配器前，先加载 `claude-api` skill，按其中 raw HTTP 的约定实现（Rust 无官方 SDK），并对照官方文档复核模型 ID 和 beta header（`DESIGN.md P-12`）。
+- Git：commit message 用英文，格式 `type(scope): description`。
+
+- RL-21 Hook 只能升风险不能降。
+- RL-22 MCP 工具默认 R2，不绕过权限引擎。
+- RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。team scope 走 PR。
+- RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。
+- RL-25 Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。
+- RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户显式"发送到对话"后入上下文。审计 `source=human-pty`。
+- RL-27 快捷键按作用域分派。同作用域内键位唯一；跨作用域可复用。`keymap.toml` 损坏时回落默认。
+- RL-28 模型适配器只做协议转换，禁止直接触碰执行器、审计、脱敏。供应商托管执行能力一律不启用。
