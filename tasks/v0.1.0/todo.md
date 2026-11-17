@@ -136,7 +136,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-term line_log`，用 T8 的进度条夹具。
   - 依赖：T10、T16。文件：`crates/serux-term/src/{lib,line_log,ansi}.rs`、测试。规模：S。
 
-- [ ] **T18 无头终端模型**
+- [x] **T18 无头终端模型**
   - 验收：封装在 `serux-term` 的 trait 之后（D5）。提供屏幕快照、备用屏幕检测、光标行。resize 同步。用 T8 选定的库。
   - Verify：`cargo test -p serux-term screen`，vim 夹具检测到备用屏幕，htop 夹具快照与期望一致。
   - 依赖：T8、T17。文件：`crates/serux-term/src/{screen,emulator}.rs`、测试。规模：M。
