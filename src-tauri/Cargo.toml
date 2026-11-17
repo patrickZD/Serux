@@ -17,3 +17,7 @@ tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
 tauri = { version = "=2.12.5", features = [] }
+serux-transport = { path = "../crates/serux-transport" }
+serux-types = { path = "../crates/serux-types" }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
+serde = { version = "=1.0.229", features = ["derive"] }

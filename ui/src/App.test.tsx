@@ -6,8 +6,8 @@ import { initI18n } from "./i18n";
 
 // The xterm-backed view needs a real canvas; this test only checks which
 // screen App shows, so the terminal is replaced by a marker.
-vi.mock("./terminal/Terminal", () => ({
-  TerminalView: () => <div data-testid="terminal-view" />,
+vi.mock("./terminal/TerminalPanel", () => ({
+  TerminalPanel: () => <div data-testid="terminal-view" />,
 }));
 
 describe("App", () => {

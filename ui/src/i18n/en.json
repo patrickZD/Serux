@@ -11,6 +11,9 @@
     "subtitle": "You can change this later in Settings.",
     "title": "Choose UI language"
   },
+  "terminal": {
+    "unavailable": "The terminal could not be opened"
+  },
   "theme": {
     "dark": "Dark",
     "light": "Light",

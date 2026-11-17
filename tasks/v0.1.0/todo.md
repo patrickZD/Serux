@@ -141,7 +141,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-term screen`，vim 夹具检测到备用屏幕，htop 夹具快照与期望一致。
   - 依赖：T8、T17。文件：`crates/serux-term/src/{screen,emulator}.rs`、测试。规模：M。
 
-- [ ] **T19 前端终端面板**
+- [x] **T19 前端终端面板**
   - 验收：终端字节经 `tauri::ipc::Channel` 每 `<UI_FLUSH_MS>` 批量推送，直接写入 xterm.js 实例，不进 React state（ADR-0013、§4.15）。用户输入 `onData` 经 `terminal_input(connection_id, bytes)` 回到后端写入 `ByteLink`。resize 同步到后端。演示连接（`MemLink` 加 fake console）可见、可输入。
   - Verify：`npm test`（面板挂载、销毁时释放监听）、`npm run tauri dev` 手动输入和回显。
   - 依赖：T4、T9、T16。文件：`ui/src/terminal/{TerminalPanel.tsx,channel.ts}`、`src-tauri/src/terminal.rs`、`src-tauri/src/main.rs`（改）。规模：M。

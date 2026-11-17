@@ -11,6 +11,9 @@
     "subtitle": "之后可以在设置里修改。",
     "title": "选择界面语言"
   },
+  "terminal": {
+    "unavailable": "无法打开终端"
+  },
   "theme": {
     "dark": "深色",
     "light": "浅色",

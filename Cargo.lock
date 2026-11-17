@@ -3179,8 +3179,12 @@ version = "0.1.0"
 name = "serux-app"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serux-transport",
+ "serux-types",
  "tauri",
  "tauri-build",
+ "tokio",
 ]
 
 [[package]]
