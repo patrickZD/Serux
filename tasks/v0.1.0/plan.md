@@ -62,6 +62,7 @@ v0.1.0 拆为 46 个任务（T1 到 T46），分 9 个阶段，每个阶段结�
 | 欢迎页去掉"打开本机终端"卡片 | ADR-0035、原型 | v0.1 不含本机终端 |
 | `<RETENTION_DAYS>` 默认值 | PRD.md §12.2 已写"30 天滚动，可改 7/30/90/永久"，DESIGN.md §9 的 P-02 还列为待定 | 关 Q7：把 P-02 从"待确认"改为"已决"，默认 30，可改 |
 | 文本日志格式 | DESIGN.md §2.9 F-AUD-03 或新增 F-AUD-05 | 关 Q5：时间戳用 RFC 3339 本地时区，`<`/`>` 作为方向前缀，不可显示字节写 `\xNN`，默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log` |
+| DESIGN.md 缺失的章节正文 | 新增欢迎页与工具条、快捷键与命令注册表、联网能力三节 | ADR-0035、ADR-0032、ADR-0029 已落盘，DESIGN.md 正文缺失，T36、T39、T44 依赖它。章节号只追加，§3.2 已是审批卡片，不能占用 |
 
 T1 完成后 plan 的其余任务才能启动。
 
@@ -101,7 +102,7 @@ T1 完成后 plan 的其余任务才能启动。
 
 ### 阶段 4 设备与标签（T21 到 T22）
 
-- T21 设备档案：`id`、`name`（必填）、`model`、`tags`，写入 `<SERUX_HOME>/devices.json`，新建设备 UI（F-DEV-01、AC-60）。
+- T21 设备档案：`id`、`name`（必填）、`modelNo`、`softwareVersion`、`tags`，写入 `<SERUX_HOME>/devices.json`，新建设备 UI（F-DEV-01、AC-60）。
 - T22 标签库和胶囊选择器（F-DEV-06、ADR-0041、AC-54）。
 
 ### 阶段 5 串口（T23 到 T28）

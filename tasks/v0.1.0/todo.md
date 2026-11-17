@@ -28,6 +28,7 @@ product_version: v0.1.0
     - DESIGN.md §9 的 P-02 改为已决：默认 30 天，可改 7/30/90/永久。
     - DESIGN.md 新增文本日志格式条目（F-AUD-05）：时间戳 RFC 3339 本地时区，`<`/`>` 方向前缀，不可显示字节写 `\xNN`，默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`。
     - spec 的 Q5、Q7 标为已决。
+    - DESIGN.md 补上 v0.1 要实现但正文缺失的三节：欢迎页与工具条（T36）、快捷键与命令注册表（T39）、联网能力 `serux-network`（T44）。章节号只追加，不占用已有编号。Hook、MCP、Skill Git、Checkpoint、多会话、本机 PTY 六节随对应版本补。
   - Verify：`DOC_OWNER_ALLOWLIST=fae-tooling bash <standard>/scripts/check-frontmatter.sh docs`、`bash <standard>/scripts/lint-docs.sh docs`、人工评审。
   - 依赖：无。文件：`docs/DESIGN.md`、`CLAUDE.md`、`docs/decisions/0028-*.md`、`docs/decisions/0035-*.md`、`tasks/v0.1.0/spec.md`。规模：M。
 
@@ -116,7 +117,7 @@ product_version: v0.1.0
   - 依赖：T10、T11。文件：`crates/serux-store/src/{events,hash_chain}.rs`、测试。规模：S。
 
 - [ ] **T14 `meta.json`**
-  - 验收：写入 `schema_version`（1）、`serux_version`、设备快照（`id`、`name`、`model`、标签的 `id` 与 `name` 快照）、连接配置（不含凭据，只存 `credential_ref`）。读取时忽略未知字段（向前兼容）。
+  - 验收：写入 `schema_version`（1）、`serux_version`、设备快照（`id`、`name`、`model_no`、`software_version`、标签的 `id` 与 `name` 快照）、连接配置（不含凭据，只存 `credential_ref`）。读取时忽略未知字段（向前兼容）。
   - Verify：`cargo test -p serux-store meta`，含"含未知字段的 JSON 能读"和"凭据字段不出现"的测试。
   - 依赖：T10、T11。文件：`crates/serux-store/src/meta.rs`、测试。规模：S。
 
@@ -158,7 +159,7 @@ product_version: v0.1.0
 ## 阶段 4 设备与标签
 
 - [ ] **T21 设备档案**
-  - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`model`（选填，自由输入，历史值作候选）、`tags`（选填）。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 5。
+  - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`modelNo`（选填，自由输入，历史值作候选）、`softwareVersion`（选填，自由输入，历史值作候选）、`tags`（选填）。存盘键与其他字段一致用 snake_case（`model_no`、`software_version`），前端 TypeScript 字段为 `modelNo`、`softwareVersion`。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号、软件版本和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 5。
   - Verify：`cargo test -p serux-store device`（只填名称、重名 slug 自动加后缀、改名保持 id）。`npm test`（表单只填名称能提交）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/device.rs`、`src-tauri/src/device.rs`、`ui/src/device/DeviceForm.tsx`、`ui/src/i18n/{en,zh}.json`（改）。规模：M。
 

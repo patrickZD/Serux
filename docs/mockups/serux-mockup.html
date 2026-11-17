@@ -874,7 +874,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 </div>
 
 <h1><span class="zh">图 5  设备档案与客户标签</span><span class="en" style="display:none">Figure 5  Device profile and tags</span></h1>
-<p class="caption"><span class="zh">新建或编辑设备时填写名称、型号、平台和客户标签，后三项选填。设备条目和工作区顶部用胶囊显示标签，一行最多 3 个，其余折叠为 +N。点 + 打开选择器，搜索已有标签，无匹配时出现"新建"，新建后写入标签库。胶囊用中性色，不与风险色混用。</span><span class="en" style="display:none">Name is required; model, platform and tags are optional. Capsules show up to 3 tags, the rest fold into +N. The picker offers "Create" when nothing matches.</span></p>
+<p class="caption"><span class="zh">新建或编辑设备时填写名称、型号、软件版本和客户标签，后三项选填。设备条目和工作区顶部用胶囊显示标签，一行最多 3 个，其余折叠为 +N。点 + 打开选择器，搜索已有标签，无匹配时出现"新建"，新建后写入标签库。胶囊用中性色，不与风险色混用。</span><span class="en" style="display:none">Name is required; model, software version and tags are optional. Capsules show up to 3 tags, the rest fold into +N. The picker offers "Create" when nothing matches.</span></p>
 <div class="window" style="padding:24px 28px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
   <div class="nf" style="margin:0;width:400px">
     <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01"/><path d="M6 17h.01"/></svg><span class="zh">新建设备</span><span class="en" style="display:none">New device</span><span class="x">✕</span></div>
@@ -884,6 +884,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div><input type="text" value="N60 A1D1"/></div>
         <div class="lb"><span class="zh">设备型号</span><span class="en" style="display:none">Model</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
         <div><input type="text" value="N60" list="model-history"/><datalist id="model-history"><option value="N60"><option value="N1100"><option value="T80"></datalist></div>
+        <div class="lb"><span class="zh">软件版本</span><span class="en" style="display:none">Software</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
+        <div><input type="text" value="JetPack 7.1 / L4T 38.4.0" list="sw-history"/><datalist id="sw-history"><option value="JetPack 7.1 / L4T 38.4.0"><option value="JetPack 7.2.1 / L4T 39.2.1"></datalist></div>
         <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">Optional</span></span></div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="tagpill t-violet">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
       </div>

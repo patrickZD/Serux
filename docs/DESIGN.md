@@ -54,7 +54,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 术语 | 定义 |
 |---|---|
-| 设备 (Device) | FAE 在 Serux 中建立的目标设备档案，聚合一个或多个连接，带设备型号、平台标签、客户标签、默认权限模式和数据外发策略 |
+| 设备 (Device) | FAE 在 Serux 中建立的目标设备档案，聚合一个或多个连接，带设备型号、软件版本、平台标签、客户标签、默认权限模式和数据外发策略 |
 | 连接 (Connection) | 到目标的一条通道：一个串口，或一个 SSH 端点 |
 | 会话 (Session) | 从打开设备工作区到关闭的一次工作过程，包含该设备所有连接的收发记录、AI 对话和审计事件 |
 | 控制台 (Console) | 连接另一端正在接收输入的程序，例如 bash、U-Boot、UEFI Shell、NuttX nsh。同一条串口连接上的控制台会随启动过程变化 |
@@ -92,7 +92,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 编号 | 需求 |
 |---|---|
-| F-DEV-01 | FAE 可创建设备档案：名称（必填）、设备型号（选填，自由输入，历史值作候选，如 `N60`、`N1100`、`T80`）、平台标签（v0.2 起，如 `jetson-thor`，用于匹配知识包和 Skill，v0.1 不出现）、客户标签（选填，0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
+| F-DEV-01 | FAE 可创建设备档案：名称（必填）、设备型号 `modelNo`（选填，自由输入，历史值作候选，如 `N60`、`N1100`、`T80`）、软件版本 `softwareVersion`（选填，自由输入，历史值作候选，如 `JetPack 7.1 / L4T 38.4.0`）、平台标签（v0.2 起，如 `jetson-thor`，用于匹配知识包和 Skill，v0.1 不出现）、客户标签（选填，0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
 | F-DEV-02 | 一个设备可关联 0..n 个串口连接和 0..n 个 SSH 连接。绑定关系由 FAE 显式建立，Serux 不自动推断 |
 | F-DEV-03 | 每个连接独立显示状态 `disconnected`、`connecting`、`connected`、`reconnecting`、`error`，支持手动连接、断开、重连 |
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为 |
@@ -1057,7 +1057,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-57 | 终端仿真库选型：用录制的 vim、htop、进度条输出比较 `alacritty_terminal` 与 `vt100` 的屏幕快照，选定后写入 ADR-0009 | M |
 | AC-58 | `Ctrl+K` 打开命令面板，输入设备名、连接名或客户标签能找到并跳转。不出现 Skill、记忆、AI 命令条目 | M |
 | AC-59 | SSH 断线（杀掉测试服务器）后连接转 `disconnected`，界面出现断线提示和重连按钮，不自动重连。手动重连时重新校验主机密钥，密钥变化则阻止（AC-11） | M |
-| AC-60 | 只填名称即可保存设备。型号、标签留空不报错，设备列表和会话目录名正常显示 | M |
+| AC-60 | 只填名称即可保存设备。型号、软件版本、标签留空不报错，设备列表和会话目录名正常显示 | M |
 
 ## 8. 测试与验证策略
 
@@ -1115,10 +1115,10 @@ pub trait ModelAdapter: Send + Sync {
 | 2026-11-10 | §4.11 脱敏范围收窄为凭据和密钥，网络标识和设备标识不脱敏（ADR-0014）。P-03 已决。新增 AC-18 |
 | 2026-11-11 | 新增 §3.6 AI 面板布局、§4.9.5 排查 Skill、F-AI-08、RL-17、AC-19、AC-20。知识包与 Skill 的边界明确（ADR-0015） |
 | 2026-11-15(a) | 新增 §4.9.6 Skill Set 跟随模型、§4.9.7 从对话生成 Skill、§4.16 主题与国际化、`host_probe` 工具、F-AI-09 到 F-AI-14、F-LLM-08、RL-18、RL-19、AC-21 到 AC-24。界面图更新为 `docs/mockups/serux-mockup.html`（ADR-0016、ADR-0017、ADR-0018、ADR-0019） |
-
 | 2026-11-15(b) | ADR-0020 重写为功能对标 Claude Agent SDK。新增 ADR-0022 host_shell、ADR-0023 Hook、ADR-0024 MCP、ADR-0025 Skill Git、ADR-0026 AI 自写记忆、ADR-0027 风险 UI 内部化 + 命令面板、ADR-0028 标题栏、ADR-0029 联网分层。新增 F-UI-01 到 F-UI-05、F-AI-15 到 F-AI-18。新增 RL-21 到 RL-24、AC-25 到 AC-30。DESIGN 新增 §4.9.9 Hook、§4.9.10 MCP、§4.9.11 Skill Git、§4.18 联网能力（正文待追加，ADR 已落盘）。界面图增加标题栏菜单、折叠侧栏、选中即问 AI 浮层、PowerShell 可输入、命令面板。 |
 | 2026-11-16 | 新增 ADR-0030 Checkpoint 回退、ADR-0031 侧栏多并发 AI 会话、ADR-0032 快捷键机制、ADR-0033 PowerShell 走原生 PTY（修订 ADR-0021 实现细节）、ADR-0034 选中即问 AI 作用范围（修订 ADR-0027）、ADR-0035 Welcome 屏与会话工具条、ADR-0036 标题栏按钮顺序（修订 ADR-0028）、ADR-0037 AI 端到端自动操作串口 / SSH（否决建议级）。新增 RL-25 到 RL-27、AC-30 到 AC-44。DESIGN 待补：§3.2 Welcome 屏、§4.9.12 Checkpoint 流程、§4.17.2 多会话 chat-tabs、§4.17.3 本机 PTY 实现、§4.17.4 toolstrip、§4.19 快捷键与命令注册表（ADR 已落盘，正文下一轮补）。设置面板新增"快捷键"章节；"Skill 来源"改名"Skill 设置"；"Hook / MCP" 拆为独立两项。界面改动：PowerShell 底部自制输入条移除、在输出里支持选中弹"问 AI / 发送到对话 / 复制"；侧栏输入框去掉选中浮层；侧栏增加 chat-tabs（并发会话）；滚动条主题化；"AI 想记住"改"写入记忆"；"AI 需要确认"改"问题确认"；app icon 去 blur；菜单栏去掉 AI/Skills（移到 toolstrip）；标题栏齿轮移到窗口按钮左侧带分隔线；新增图 1 首次启动 Welcome 屏。 |
 | 2026-11-16(b) | 新增 ADR-0038 连接与串口命名规则；UI 和新 ADR 里 `UART` 术语统一改成 `COM`；去掉 mockup 里"参考 AgentMix 通道策略"。新增 AC-45。 |
 | 2026-11-16(c) | 新增 ADR-0039 遥测立场（零外发）、ADR-0040 使用第三方 API 仍需本地沙盒。新增 RL-28。新增 AC-46、AC-47。PRD §9 竞品表基于联网核查重写（NeuroTerm、Tabby+tabby-ai-tools、Warp、Termius、ssh.bot）；PRD §12.2 落实 2026-11-16 维护者回答（30 天滚动记录、暂不部署内部模型、MCU 不管、串口 115200/1500000、暂不跳板机、组织规则预留 team scope、仅公司内部使用、指标目标待定）。 |
-| 2026-11-17(b) | ADR-0037 的"按此执行"确定为"执行"按钮，按用户身份走命令执行引擎，更新 AC-07、AC-44、§4.8.1。新增 ADR-0042。记忆系统（ADR-0026、§4.9.8）去掉团队级和设备级，v1.0 只做个人记忆，AC-29 同步。 |
 | 2026-11-17 | 新增 ADR-0041 客户标签与本地月度统计、F-DEV-06。数据根目录统一为 `<SERUX_HOME>`（`~/.serux/`），会话记录改为 `conn-<id>.jsonl`。设备档案拆出 `model`（v0.1 不显示 `platform`），客户标签带颜色。SSH 断线改为手动重连（F-SSH-05）。CI 平台定为 GitLab CI（P-08）。ADR-0038 的 AC-46 改号为 AC-48，新增 AC-49 到 AC-60 对应 `tasks/v0.1.0/spec.md`。PRD 中 `observe` 的用户侧名称由"观察"改为"只读"。 |
+| 2026-11-17(b) | ADR-0037 的"按此执行"确定为"执行"按钮，按用户身份走命令执行引擎，更新 AC-07、AC-44、§4.8.1。新增 ADR-0042。记忆系统（ADR-0026、§4.9.8）去掉团队级和设备级，v1.0 只做个人记忆，AC-29 同步。 |
+| 2026-11-17(c) | 设备档案字段 `model` 改名 `modelNo`，新增 `softwareVersion`（F-DEV-01）。记忆格式去掉 `scope`、`confidence`，加 `model_no`、`tags`（ADR-0026）。修正本表中间的空行和 2026-11-17 两行的顺序。 |

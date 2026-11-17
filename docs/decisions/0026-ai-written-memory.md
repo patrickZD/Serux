@@ -27,7 +27,7 @@ superseded_by: null
 
 ## 决策
 
-> 2026-11-17 修订：v1.0 只做个人记忆。设备级和团队级记忆（含 Git 同步、PR 流程）留到后续版本，另开 ADR 再定。本 ADR 原文保留供参考，下列条目中关于 `scope=team`、设备级目录、团队 PR 的部分 v1.0 不实现。
+> 2026-11-17 修订：v1.0 只做个人记忆。团队级和设备级记忆（含 Git 同步、PR 流程）以及 `scope`、`confidence` 字段已从本 ADR 删除，将来需要时另开 ADR。
 
 ### 存储结构
 
@@ -36,26 +36,24 @@ superseded_by: null
 
 ### frontmatter
 
-借用 Claude Code 的 `user` / `feedback` / `reference`，加入 `device` / `platform`：
+借用 Claude Code 的 `user` / `feedback` / `reference`，加入 `device`：
 
 ```yaml
 ---
 name: <kebab-case-slug>
 description: <一行描述，recall 时用>
-scope: team | private
-type: user | feedback | device | platform | reference
-device_id: <optional>
-platform: <optional>
-confidence: high | medium | low
+type: user | feedback | device | reference
+model_no: <optional，取自设备档案的 modelNo>
+tags: [<客户标签 id>]    # optional
 created_at: 2026-11-15
 created_in_session: <session-id>
 ---
 ```
 
-默认 scope：
-- `device`、`platform` → `team`（整个 FAE 团队都会碰到同一批设备）
-- `user`、`feedback` → `private`
-- `reference` → AI 按内容判断，不确定时 `private`
+- 没有 `scope` 字段。v1.0 只有个人记忆，将来加团队记忆时用 `schema_version` 升级，不预留。
+- 没有 `confidence` 字段。模型自评的置信度没有消费方，也不可信。
+- 正文用两行约定：`**Evidence:**` 写支撑这条记忆的命令和输出摘要，`**Applies to:**` 写适用范围。软件版本（例如 `JetPack 7.1 / L4T 38.4.0`）写在这一行，不单列字段。
+- 匹配规则：带 `model_no` 或 `tags` 的记忆，仅当当前设备匹配（`modelNo` 相同，或客户标签有交集）时进入系统提示的索引。两者都不带的记忆始终进入。
 
 ### AI 自动识别
 
@@ -67,22 +65,21 @@ created_in_session: <session-id>
 ### 用户体验
 
 - 候选记忆以 **通知卡片** 出现在 AI 面板，不打断对话流（图 1 已示意）。按钮：
-  - **保存**：写入 `<SERUX_HOME>/memory/`。v1.0 所有记忆为 `scope=private`，不触发 PR 流程。
+  - **保存**：写入 `<SERUX_HOME>/memory/`。
   - **改写**：原地编辑文本。
   - **忽略**：记进负反馈集，相似候选不再推。
-- 自动保存模式（设置里的开关）：候选不弹卡片，静默落盘到 `scope: private`，FAE 可在"记忆库"面板批量复查。team 记忆永远需要人工确认。
+- 自动保存模式（设置里的开关）：候选不弹卡片，静默落盘，FAE 可在"记忆库"面板批量复查。
 
 ### 加载
 
 - 会话开始时只把 `MEMORY.md` 全文和各文件的 frontmatter 塞进系统提示。
 - AI 调用 `load_memory(name)` 读某条记忆的全文。
-- 设备级记忆只在该设备工作区加载。
 
 ### 技术栈
 
 - `gray_matter` 等效 Rust crate 解析 frontmatter。
 - n-gram 相似度：`strsim` crate（MIT）。
-- 自反射字段：每次 AI 回复带结构化 `reflection: { facts, confidence }`，是 prompt engineering，不依赖 SDK。
+- 自反射字段：每次 AI 回复带结构化 `reflection: { facts }`，是 prompt engineering，不依赖 SDK。
 - 不接 Anthropic Agent SDK 的 Memory 工具（ADR-0020 已定）。
 
 ## 考虑过的选项
