@@ -84,7 +84,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-term --test emulator_eval`，`cargo deny check licenses`。夹具不含真实 IP、主机名、序列号。
   - 依赖：T2。文件：`crates/serux-term/Cargo.toml`、`crates/serux-term/tests/emulator_eval.rs`、`tests/fixtures/transcripts/*`（批量）、`docs/decisions/0009-*.md`。规模：M。
 
-- [ ] **T9 xterm.js 吞吐基准（AC-56 的 Windows 部分）**
+- [x] **T9 xterm.js 吞吐基准（AC-56 的 Windows 部分）**（Ubuntu 待办）
   - 验收：合成数据按 `<UI_THROUGHPUT_TARGET>`（2 MB/s）持续推送 60 秒，记录帧率、按键到回显延迟、空闲内存、`<UI_FLUSH_MS>` 为 16 和 50 时的差别。结果和校准后的初值写入 ADR-0001。不达标则在检查点 C2 停下评审，不继续。
   - Verify：`npm run tauri dev` 加 `tools/bench/throughput.html` 或等价的基准入口，贴出数字。
   - 依赖：T3、T4。文件：`ui/src/bench/throughput.ts`、`src-tauri/src/bench.rs`、`docs/decisions/0001-*.md`。规模：S。

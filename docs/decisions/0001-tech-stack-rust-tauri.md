@@ -67,9 +67,27 @@ superseded_by: null
 
 待办：Ubuntu 22.04 上 `cargo build --release --workspace`。WSL2 的 `Ubuntu-22.04` 没有 Rust 工具链，按维护者决定先做 Windows，Ubuntu 后补。
 
-### 终端吞吐（T9）
+### 终端吞吐（T9，AC-56 的 Windows 部分，2026-11-17）
 
-在 Windows 11 和 Ubuntu 22.04 上用合成数据向 xterm.js 持续推送 `<UI_THROUGHPUT_TARGET>`，测量帧率和按键延迟。检查状态：待验证。
+方法：Rust 的 `bench_stream` 命令以 2 MB/s（`<UI_THROUGHPUT_TARGET>`）经 `tauri::ipc::Channel` 推送 79 列的可打印文本，持续 60 秒，前端写入 xterm.js（scrollback 1000）。每个 `<UI_FLUSH_MS>` 取值各跑一轮。入口是 `npm run tauri dev` 加 `#bench`，仅开发构建可用。
+
+| 指标 | `<UI_FLUSH_MS>` = 16 | `<UI_FLUSH_MS>` = 50 |
+|---|---|---|
+| 实际送达 | 120,000,000 / 120,000,000 字节 | 120,000,000 / 120,000,000 字节 |
+| 帧率 | 59.64 fps（3582 帧） | 59.76 fps（3587 帧） |
+| 帧间隔 p95 / 最大 | 16.8 / 25.2 毫秒 | 16.8 / 25.3 毫秒 |
+| 超过 50 毫秒的帧 | 0 | 0 |
+| 写入排队延迟 p50 / p95 / 最大 | 4.6 / 5.8 / 7.3 毫秒 | 4.7 / 5.6 / 6.0 毫秒 |
+| JS 堆（起始 / 结束） | 12.5 / 25.9 MB | 25.9 / 27.6 MB |
+
+结论：2 MB/s 下 16 和 50 毫秒都没有丢字节，没有卡顿帧，两者差别在测量噪声内。`<UI_THROUGHPUT_TARGET>` 的初值 2 MB/s 达标，`<UI_FLUSH_MS>` 初值保持 16，待 C2 评审确认。
+
+测量的边界：
+
+- "按键到回显延迟"没有真实按键。这里每 250 毫秒向 xterm 写入一个空序列，量它的完成回调，代表回显排在数据流后面的等待时间，不含键盘和 IPC 往返。
+- JS 堆来自 `performance.memory`。第二轮的起始值是第一轮结束后的残留，所以不是空闲基线。空闲基线只有第一轮的 12.5 MB。WebView2 进程的总内存没有测。
+- Rust 端是 debug 构建，前端是 Vite 开发模式。release 构建只会更快，结果偏保守。
+- Ubuntu 22.04 上的吞吐待办，与 T7 的 Ubuntu 构建一起补。
 
 ## 关联
 
