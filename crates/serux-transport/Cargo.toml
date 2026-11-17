@@ -5,3 +5,10 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-types = { path = "../serux-types" }
+# Only the `sync` feature: `broadcast` for fan-out of received bytes. No runtime.
+tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+time = "=0.3.55"
+
+[dev-dependencies]
+time = { version = "=0.3.55", features = ["macros"] }

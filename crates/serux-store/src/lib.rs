@@ -7,6 +7,7 @@ pub mod frame_writer;
 pub mod hash_chain;
 pub mod home;
 pub mod meta;
+pub mod recorder;
 pub mod session_dir;
 
 #[cfg(test)]

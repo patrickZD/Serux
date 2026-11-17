@@ -126,7 +126,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-store secret`，用金丝雀口令跑一遍写入，对 `conn-*.jsonl`、`events.jsonl`、`meta.json` 全文搜索命中数为 0。
   - 依赖：T12。文件：`crates/serux-types/src/secret.rs`、`crates/serux-store/src/frame_writer.rs`（改）、测试。规模：S。
 
-- [ ] **T16 `ByteLink` 契约、`MemLink`、有界通道与 `log.gap`**
+- [x] **T16 `ByteLink` 契约、`MemLink`、有界通道与 `log.gap`**
   - 验收：`ByteLink` trait（§4.4）：`write`、`subscribe`、`state`。`MemLink` 提供内存实现和 fake console（回显、延时、断线注入）。会话记录写入队列上限 `<LOG_QUEUE_BYTES>`（8 MiB），溢出写 `log.gap` 并报警，读循环不阻塞（AC-51）。
   - Verify：`cargo test -p serux-transport -p serux-store gap`。人为让写入端阻塞，确认读循环仍在推进，`log.gap` 出现一次且带丢失字节数。
   - 依赖：T10、T12、T13。文件：`crates/serux-transport/src/{lib,link,mem_link}.rs`、`crates/serux-store/src/recorder.rs`、测试。规模：M。

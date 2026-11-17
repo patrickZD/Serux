@@ -3087,6 +3087,11 @@ version = "0.1.0"
 [[package]]
 name = "serux-transport"
 version = "0.1.0"
+dependencies = [
+ "serux-types",
+ "time",
+ "tokio",
+]
 
 [[package]]
 name = "serux-types"
