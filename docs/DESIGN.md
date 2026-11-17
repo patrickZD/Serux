@@ -211,8 +211,8 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 ```text
 左栏：设备列表
-  - N60 A1D1 [帕西尼]：串口（已连接）、SSH（未连接）
-  - N1100 A2D1 [天机]
+  - N60-A1D1 [帕西尼]：串口（已连接）、SSH（未连接）
+  - N1100-A2D1 [天机]
 中栏：设备工作区
   - 标签页：串口 COM5 | SSH <HOST> | 时间线
   - 终端区域（xterm.js）
@@ -1042,7 +1042,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-42 | 标题栏从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭；关闭按钮距窗口右边缘 0 px（ADR-0036） | S |
 | AC-43 | `ask` 模式下执行 `eth-no-connectivity` Skill，审计里 R0 工具调用 ≥ 3 条且无 R0 审批记录，R1 动作各有一条审批，全程无复制粘贴（ADR-0037） | M |
 | AC-44 | `observe` 模式下执行同一 Skill，AI 动作发送字节数为 0，每条建议命令在侧栏显示"执行"按钮。点击按钮后字节经命令执行引擎发出，审计 `actor=user`，命令和结果写入时间线（ADR-0037） | M |
-| AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · N60 A1D1` 和 `COM5 · T80 A3D1`；连接 ID 分别为 `com:n60-a1d1-debug` 和 `com:t80-a3d1-debug`，不随 USB 重枚举变化（ADR-0038） | M |
+| AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · N60-A1D1` 和 `COM5 · T80-A3D1`；连接 ID 分别为 `com:n60-a1d1-debug` 和 `com:t80-a3d1-debug`，不随 USB 重枚举变化（ADR-0038） | M |
 | AC-46 | 全新装的 Serux 空跑 1 小时，`serux-network::check` 拒绝日志为 0；网络抓包里只有 SSH 目标和用户配置端点（ADR-0039） | M |
 | AC-47 | 将同一会话从 Anthropic 端点切换到 OpenAI 兼容端点后，重跑 `eth-no-connectivity`，审计条目数、R2 审批次数、脱敏命中数差异 ≤ 1（ADR-0040） | M |
 | AC-48 | 控制台配置文件写 `protocol = "lingjing-diag-v1"` 时拒绝加载并给出明确提示，不回退成文本控制台（ADR-0038，随 v0.4 的控制台配置文件实现） | M |
