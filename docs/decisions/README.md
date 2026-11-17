@@ -60,3 +60,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0039](0039-no-telemetry.md) | 遥测立场：零外发 | proposed | 2026-11-16 |
 | [ADR-0040](0040-sandbox-independent-of-model-provider.md) | 使用第三方 API 不等于把沙盒也外包 | proposed | 2026-11-16 |
 | [ADR-0041](0041-customer-tags-and-local-stats.md) | 客户标签与本地月度统计 | proposed | 2026-11-17 |
+| [ADR-0042](0042-observe-execute-button.md) | 只读模式下建议命令的"执行"按钮 | proposed | 2026-11-17 |

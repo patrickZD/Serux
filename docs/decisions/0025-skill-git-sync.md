@@ -30,7 +30,7 @@ superseded_by: null
 ### 组织目录绑定 Git
 
 - `<ORG_SKILLS_DIR>` 可以是本地目录，也可以是 Git URL + 分支（默认 `main`）。
-- 首次启动 clone 到 `<CONFIG_DIR>/org-skills/<repo-slug>/`，`skills/` 和 `memory/` 是同一仓库的两个子目录。
+- 首次启动 clone 到 `<CONFIG_DIR>/org-skills/<repo-slug>/`，`skills/` 和 `memory/` 是同一仓库的两个子目录。v1.0 只同步 `skills/`，`memory/` 的同步随团队记忆功能一起启用（ADR-0026 2026-11-17 修订）。
 - 拉取：按设置周期（默认 1 小时）或手动。本地干净时 fast-forward。有未提交改动时暂停自动拉取，状态栏标红点。
 
 ### 保存走 PR

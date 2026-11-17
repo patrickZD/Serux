@@ -27,11 +27,11 @@ superseded_by: null
 
 ## 决策
 
+> 2026-11-17 修订：v1.0 只做个人记忆。设备级和团队级记忆（含 Git 同步、PR 流程）留到后续版本，另开 ADR 再定。本 ADR 原文保留供参考，下列条目中关于 `scope=team`、设备级目录、团队 PR 的部分 v1.0 不实现。
+
 ### 存储结构
 
-- **本机用户级**：`<CONFIG_DIR>/memory/`（`<SERUX_HOME>/memory/`）。对应 Claude Code 的 `~/.claude/memory/`。
-- **设备级（项目级）**：`<CONFIG_DIR>/devices/<device-id>/memory/`。
-- **团队级**：`<ORG_SKILLS_DIR>/memory/`，走 Git 同步（ADR-0025）。
+- **本机用户级**：`<SERUX_HOME>/memory/`。对应 Claude Code 的 `~/.claude/memory/`。
 - 每个文件一条记忆，文件名是 kebab-case slug。目录下有索引 `MEMORY.md`，每行 格式 `- Title : file.md — description`，LLM 加载时读这个入口。
 
 ### frontmatter
@@ -67,7 +67,7 @@ created_in_session: <session-id>
 ### 用户体验
 
 - 候选记忆以 **通知卡片** 出现在 AI 面板，不打断对话流（图 1 已示意）。按钮：
-  - **保存**：进入对应 memory 文件。如果 `scope: team`，触发 ADR-0025 的 PR 流程。
+  - **保存**：写入 `<SERUX_HOME>/memory/`。v1.0 所有记忆为 `scope=private`，不触发 PR 流程。
   - **改写**：原地编辑文本。
   - **忽略**：记进负反馈集，相似候选不再推。
 - 自动保存模式（设置里的开关）：候选不弹卡片，静默落盘到 `scope: private`，FAE 可在"记忆库"面板批量复查。team 记忆永远需要人工确认。

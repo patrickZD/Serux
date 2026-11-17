@@ -40,7 +40,7 @@ superseded_by: null
 |---|---|---|
 | `conv` | 消息列表、工具调用记录、未提交的草稿、模型切换历史、`chat-tabs` 当前选中 | 审计、设备字节、host-work 文件、memory |
 | `local` | 以上 + host-work 下该会话的文件 + 该会话写进 `drafts/` 的 Skill 草稿 | 审计、设备字节、memory |
-| `full` | 以上 + 回滚该会话写入的 memory 候选、撤回未推 PR 的 team 记忆 | 审计、设备字节 |
+| `full` | 以上 + 回滚该会话写入的 memory 候选 | 审计、设备字节 |
 
 设备侧字节任何作用域都不回退——已发出去的 `arp -d` 不会被撤销。UI 对此直说："设备侧动作不回退，只回退对话"。审计日志永远只追加（RL-10、RL-16），回退动作本身写一条 `checkpoint.rollback` 事件。
 

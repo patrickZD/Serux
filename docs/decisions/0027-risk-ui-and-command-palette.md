@@ -42,7 +42,7 @@ superseded_by: null
 ### 命令面板
 
 - **`/`**：命令模糊搜索。内置命令：`/skill <name>`、`/model <name>`、`/connect uart|ssh`、`/stop`、`/approve`、`/memory`、`/export`、`/new chat`、`/clear`。
-- **`@`**：引用选择器。候选：当前终端选区、最近 N 行输出、某次 AI 动作、Skill 产物、`host_probe` 结果、白名单内文件、团队记忆库条目。
+- **`@`**：引用选择器。候选：当前终端选区、最近 N 行输出、某次 AI 动作、Skill 产物、`host_probe` 结果、白名单内文件、个人记忆库条目。
 - 面板出现在输入框上方，Fuzzy 匹配。
 - 快捷键：`Ctrl+K` 唤起全局搜索（跨所有设备、Skill、记忆）。`Ctrl+Shift+P` 命令面板但带调试命令。
 

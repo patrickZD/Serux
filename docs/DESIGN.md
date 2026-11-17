@@ -595,7 +595,7 @@ flags = ["--vacuum-size", "--vacuum-time", "--rotate", "--flush"]
 
 | 模式 | 行为 | 默认可用性 |
 |---|---|---|
-| `observe` | AI 只读本地缓冲区和引用内容，所有 AI 动作被拒绝。AI 可给出命令建议，FAE 手动执行 | 可设为设备默认 |
+| `observe` | AI 工具调用全部被拒绝（RL-02、AC-07）。AI 把建议命令显示在侧栏，命令旁有"执行"按钮；FAE 点击后由用户身份发送到串口或 SSH，走命令执行引擎、按正常风险等级判定、写入审计 `actor=user`。按钮不改变模式，不能被 AI 代点 | 可设为设备默认 |
 | `ask` | R0 自动执行，R1、U 询问，R2 单独确认，R3 拒绝。规则可调整 R0、R1、U 的结果 | 可设为设备默认 |
 | `auto` | R0、R1 自动执行，U 询问，R2 单独确认，R3 拒绝 | 只对当前会话有效，重连后回到 `ask`。组织策略可禁用 |
 
@@ -791,23 +791,12 @@ FAE 在 AI 面板点 "生成 Skill" 后，`serux-agent` 按本任务 `action.*` 
 
 #### 4.9.8 记忆系统
 
-记忆按 "事实卡片" 组织，格式和 Skill 一致（Markdown + frontmatter）。分三类：
+v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）。团队级和设备级记忆留到后续版本。详见 ADR-0026。
 
-- `device-<id>.md`：某台设备的物理和软件事实（载板 Revision、BSP 版本、已知怪问题）。
-- `customer-<slug>.md`：某客户的口味、禁忌、现场网络约束。
-- `platform-<slug>.md`：平台共性知识，和知识包有重叠时以知识包为准。
-
-读取：AI 通过 `load_memory(topic)` 按需读取。会话开始时只把文件名和一句描述放进系统提示（和 Skill 一样渐进加载）。
-
-写入：由 FAE 在 AI 面板手动触发 "存为记忆"，或在"生成 Skill"抽屉里选择保存目标为记忆。AI 不自动写入。
-
-存储位置：
-
-- 仓库内置 `knowledge/memory/`（由团队维护）。
-- 组织目录 `<ORG_MEMORY_DIR>`。
-- 用户目录 `<CONFIG_DIR>/memory/`。
-
-不使用 Claude Agent SDK 的 Memory 工具（ADR-0020），避免把记忆绑定到特定供应商。
+- 存储：`<SERUX_HOME>/memory/`，一文件一条，入口 `MEMORY.md`。
+- 写入触发：query 结束时 fork 当前上下文由模型抽取候选，候选以通知卡片出现在 AI 面板，FAE 点"保存"后落盘。R2 结果和失败动作不入候选（RL-23）。
+- 加载：会话开始时只把 `MEMORY.md` 和各文件 frontmatter 塞进系统提示，AI 调用 `load_memory(name)` 读全文。
+- 不接 Anthropic Agent SDK 的 Memory 工具（ADR-0020）。
 
 ### 4.10 模型适配器
 
@@ -1009,7 +998,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-04 | 预置金丝雀凭据跑完 SSH 登录、串口登录、sudo、导出全流程后：模型请求体（mock 端点记录）、会话目录、导出文件、前端状态快照中金丝雀命中数为 0 | M |
 | AC-05 | 执行中断开连接、杀掉 fake console、拔出 USB 转串口时，动作状态为 `unknown`，UI 和回传 AI 的结果都不出现成功 | M、H |
 | AC-06 | R2 动作在 3 种模式下都需要单独确认，任何 allow 规则不使其自动执行。R3 动作被拒绝，发送记录中该动作字节数为 0 | M |
-| AC-07 | `observe` 模式下，AI 动作对所有连接的发送字节数为 0 | M |
+| AC-07 | `observe` 模式下，AI 动作对所有连接的发送字节数为 0。FAE 点"执行"按钮发出的字节记为 `actor=user`，不计入"AI 动作"字节数 | M |
 | AC-08 | AI 持有串口写入权时，FAE 接管后写入权在 `<TAKEOVER_LATENCY_MS>` 内回到 FAE。断开模型网络后重复测试，结果相同 | M、H |
 | AC-09 | 模型端点断网、返回 401、超时、持续 429 时，串口和 SSH 手动终端收发正常，按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
 | AC-10 | 串口 Linux shell 下 AI 命令取得正确退出码（含非 0）。U-Boot、UEFI、MCU 配置文件下按提示符判定结束，状态为 `completed`，不出现退出码 0 | M、H |
@@ -1031,7 +1020,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-26 | `host_write` 写入白名单路径（`host-work/<session>/`、`captures/`、`drafts/`）成功；写入白名单外路径返回错误。符号链接逃逸被拒（ADR-0022） | M |
 | AC-27 | Hook 任意事件返回"升风险"把一条 R1 动作抬为 R2，走审批；返回"降风险"被忽略并在审计写一条 `hook.ignored` 事件（RL-21、ADR-0023） | M |
 | AC-28 | MCP 工具调用默认按 R2 走审批。关闭某个 MCP server 后该 server 的工具在工具列表消失（RL-22、ADR-0024） | M |
-| AC-29 | Memory 候选在用户点"保存"后，scope=team 的候选以 PR 形式推上游，未推时标记为 `pending`。R2 结果和失败动作不进入 memory 候选集（RL-23、ADR-0025、ADR-0026） | M |
+| AC-29 | Memory 候选以通知卡片出现在 AI 面板，FAE 点"保存"后写入 `<SERUX_HOME>/memory/`。R2 结果和失败动作不进入 memory 候选集（RL-23、ADR-0026） | M |
 | AC-30 | 回退 `conv` 作用域后，被跳过的消息折叠展示，审计写一条 `checkpoint.rollback` 事件，哈希链连续，设备侧字节未被撤销（RL-25、ADR-0030） | M |
 | AC-31 | `full` 作用域回退后，被撤回的 memory 候选不再出现在后续检索与导出里（ADR-0030） | S |
 | AC-32 | 三条并发会话各自发起工具调用，审计里每条带正确 `chat_id`，互不串。写入权在任一时刻只由一条会话持有（ADR-0031） | M |
@@ -1046,7 +1035,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-41 | 窗口宽度 760 时 toolstrip 的"同步输入、录制、导入 / 导出"被折到 overflow 菜单，常用按钮仍可见（ADR-0035） | S |
 | AC-42 | 标题栏从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭；关闭按钮距窗口右边缘 0 px（ADR-0036） | S |
 | AC-43 | `ask` 模式下执行 `eth-no-connectivity` Skill，审计里 R0 工具调用 ≥ 3 条且无 R0 审批记录，R1 动作各有一条审批，全程无复制粘贴（ADR-0037） | M |
-| AC-44 | `observe` 模式下执行同一 Skill，审计里发送字节数为 0，侧栏消息带模拟标记（ADR-0037） | M |
+| AC-44 | `observe` 模式下执行同一 Skill，AI 动作发送字节数为 0，每条建议命令在侧栏显示"执行"按钮。点击按钮后字节经命令执行引擎发出，审计 `actor=user`，命令和结果写入时间线（ADR-0037） | M |
 | AC-45 | 两块板子同时插入都报 `COM5`，Serux 自动显示为 `COM5 · N60-01` 和 `COM5 · T80-01`；连接 ID 分别为 `com:n60-01-debug` 和 `com:t80-01-debug`，不随 USB 重枚举变化（ADR-0038） | M |
 | AC-46 | 全新装的 Serux 空跑 1 小时，`serux-network::check` 拒绝日志为 0；网络抓包里只有 SSH 目标和用户配置端点（ADR-0039） | M |
 | AC-47 | 将同一会话从 Anthropic 端点切换到 OpenAI 兼容端点后，重跑 `eth-no-connectivity`，审计条目数、R2 审批次数、脱敏命中数差异 ≤ 1（ADR-0040） | M |
@@ -1125,4 +1114,5 @@ pub trait ModelAdapter: Send + Sync {
 | 2026-11-16 | 新增 ADR-0030 Checkpoint 回退、ADR-0031 侧栏多并发 AI 会话、ADR-0032 快捷键机制、ADR-0033 PowerShell 走原生 PTY（修订 ADR-0021 实现细节）、ADR-0034 选中即问 AI 作用范围（修订 ADR-0027）、ADR-0035 Welcome 屏与会话工具条、ADR-0036 标题栏按钮顺序（修订 ADR-0028）、ADR-0037 AI 端到端自动操作串口 / SSH（否决建议级）。新增 RL-25 到 RL-27、AC-30 到 AC-44。DESIGN 待补：§3.2 Welcome 屏、§4.9.12 Checkpoint 流程、§4.17.2 多会话 chat-tabs、§4.17.3 本机 PTY 实现、§4.17.4 toolstrip、§4.19 快捷键与命令注册表（ADR 已落盘，正文下一轮补）。设置面板新增"快捷键"章节；"Skill 来源"改名"Skill 设置"；"Hook / MCP" 拆为独立两项。界面改动：PowerShell 底部自制输入条移除、在输出里支持选中弹"问 AI / 发送到对话 / 复制"；侧栏输入框去掉选中浮层；侧栏增加 chat-tabs（并发会话）；滚动条主题化；"AI 想记住"改"写入记忆"；"AI 需要确认"改"问题确认"；app icon 去 blur；菜单栏去掉 AI/Skills（移到 toolstrip）；标题栏齿轮移到窗口按钮左侧带分隔线；新增图 1 首次启动 Welcome 屏。 |
 | 2026-11-16(b) | 新增 ADR-0038 连接与串口命名规则；UI 和新 ADR 里 `UART` 术语统一改成 `COM`；去掉 mockup 里"参考 AgentMix 通道策略"。新增 AC-45。 |
 | 2026-11-16(c) | 新增 ADR-0039 遥测立场（零外发）、ADR-0040 使用第三方 API 仍需本地沙盒。新增 RL-28。新增 AC-46、AC-47。PRD §9 竞品表基于联网核查重写（NeuroTerm、Tabby+tabby-ai-tools、Warp、Termius、ssh.bot）；PRD §12.2 落实 2026-11-16 维护者回答（30 天滚动记录、暂不部署内部模型、MCU 不管、串口 115200/1500000、暂不跳板机、组织规则预留 team scope、仅公司内部使用、指标目标待定）。 |
+| 2026-11-17(b) | ADR-0037 的"按此执行"确定为"执行"按钮，按用户身份走命令执行引擎，更新 AC-07、AC-44、§4.8.1。新增 ADR-0042。记忆系统（ADR-0026、§4.9.8）去掉团队级和设备级，v1.0 只做个人记忆，AC-29 同步。 |
 | 2026-11-17 | 新增 ADR-0041 客户标签与本地月度统计、F-DEV-06。数据根目录统一为 `<SERUX_HOME>`（`~/.serux/`），会话记录改为 `conn-<id>.jsonl`。设备档案拆出 `model`（v0.1 不显示 `platform`），客户标签带颜色。SSH 断线改为手动重连（F-SSH-05）。CI 平台定为 GitLab CI（P-08）。ADR-0038 的 AC-46 改号为 AC-48，新增 AC-49 到 AC-60 对应 `tasks/v0.1.0/spec.md`。PRD 中 `observe` 的用户侧名称由"观察"改为"只读"。 |
