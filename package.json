@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "check:contrast": "node tools/check-contrast.mjs",
     "check:i18n": "node tools/check-i18n.mjs",
-    "check:licenses": "node tools/check-licenses-frontend.mjs"
+    "check:licenses": "node tools/check-licenses-frontend.mjs",
+    "test:e2e": "node e2e/run.mjs c4-devices"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.5",
