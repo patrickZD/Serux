@@ -11,7 +11,7 @@
 
 ## 当前状态
 
-只有文档，脚手架未建。下面的命令是脚手架任务要兑现的约定。
+v0.1.0 阶段 1 已完成（T1 到 T6）：Cargo workspace、Tauri 外壳、`ui/` 骨架、i18n、主题。进度以 `tasks/v0.1.0/todo.md` 为准。
 
 ## 命令
 
@@ -31,6 +31,10 @@ cargo deny check licenses
 npm run lint
 npm run typecheck
 npm test
+# gates (also run in CI)
+npm run check:contrast
+npm run check:i18n
+npm run check:licenses
 ```
 
 文档检查（规范目录 `F:\灵境智源\技术支持\技术文档撰写\tech-doc-writing-standard`）：
@@ -142,7 +146,7 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 
 - RL-21 Hook 只能升风险不能降。
 - RL-22 MCP 工具默认 R2，不绕过权限引擎。
-- RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。team scope 走 PR。
+- RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。v1.0 只有个人记忆（ADR-0026）。
 - RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。
 - RL-25 Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。
 - RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户显式"发送到对话"后入上下文。审计 `source=human-pty`。
