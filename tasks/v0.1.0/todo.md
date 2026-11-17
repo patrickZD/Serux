@@ -79,7 +79,7 @@ product_version: v0.1.0
   - Verify：`npm run tauri build`，贴出产物大小。`wsl -d Ubuntu-22.04 -- cargo build --release --workspace`。
   - 依赖：T3。文件：`Cargo.toml`（profile）、`docs/decisions/0001-*.md`。规模：S。
 
-- [ ] **T8 终端仿真库评测（AC-57）**
+- [x] **T8 终端仿真库评测（AC-57）**
   - 验收：脱敏的录制夹具放 `tests/fixtures/transcripts/`：vim 打开退出、htop 一屏、进度条 `\r` 覆盖、中文宽字符。评测程序把同一字节流喂给 `alacritty_terminal` 和 `vt100`，输出屏幕快照与期望对比。选定其一，结论和差异写入 ADR-0009，`cargo deny` 复核其许可证。引入前先取得你对该依赖的确认。
   - Verify：`cargo test -p serux-term --test emulator_eval`，`cargo deny check licenses`。夹具不含真实 IP、主机名、序列号。
   - 依赖：T2。文件：`crates/serux-term/Cargo.toml`、`crates/serux-term/tests/emulator_eval.rs`、`tests/fixtures/transcripts/*`（批量）、`docs/decisions/0009-*.md`。规模：M。

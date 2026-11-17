@@ -5,3 +5,9 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+vt100 = "=0.18.1"
+
+# Test only, never shipped. Keeps the T8 comparison in tests/emulator_eval.rs
+# reproducible (ADR-0009).
+[dev-dependencies]
+alacritty_terminal = "=0.26.0"
