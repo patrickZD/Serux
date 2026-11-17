@@ -131,7 +131,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-transport -p serux-store gap`。人为让写入端阻塞，确认读循环仍在推进，`log.gap` 出现一次且带丢失字节数。
   - 依赖：T10、T12、T13。文件：`crates/serux-transport/src/{lib,link,mem_link}.rs`、`crates/serux-store/src/recorder.rs`、测试。规模：M。
 
-- [ ] **T17 行日志**
+- [x] **T17 行日志**
   - 验收：去除 ANSI 转义序列，`\r` 覆盖只保留最终行，每行记录时间戳和在 `conn-<id>.jsonl` 中的字节偏移，用于"跳回原文"。GBK 解码用有损模式，原始字节不变（§4.5）。
   - Verify：`cargo test -p serux-term line_log`，用 T8 的进度条夹具。
   - 依赖：T10、T16。文件：`crates/serux-term/src/{lib,line_log,ansi}.rs`、测试。规模：S。

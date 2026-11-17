@@ -5,9 +5,13 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-types = { path = "../serux-types" }
 vt100 = "=0.18.1"
+encoding_rs = "=0.8.44"
+time = "=0.3.55"
 
 # Test only, never shipped. Keeps the T8 comparison in tests/emulator_eval.rs
 # reproducible (ADR-0009).
 [dev-dependencies]
 alacritty_terminal = "=0.26.0"
+time = { version = "=0.3.55", features = ["macros"] }
