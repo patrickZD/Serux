@@ -1,0 +1,14 @@
+{
+  "app": {
+    "title": "Serux"
+  },
+  "language": {
+    "chinese": "中文",
+    "english": "English"
+  },
+  "languagePrompt": {
+    "continue": "Continue",
+    "subtitle": "You can change this later in Settings.",
+    "title": "Choose UI language"
+  }
+}

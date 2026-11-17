@@ -1,15 +1,19 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { TerminalView } from "./terminal/Terminal";
+import { App } from "./App";
+import { initI18n } from "./i18n";
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {
   throw new Error("index.html is missing the #root element");
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <TerminalView />
-  </StrictMode>,
-);
+// Resources must be ready before the first render so no key is shown raw.
+void initI18n().then(() => {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

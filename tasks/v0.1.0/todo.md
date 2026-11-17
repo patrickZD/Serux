@@ -57,7 +57,7 @@ product_version: v0.1.0
   - Verify：`npm run lint`、`npm run typecheck`、`npm test`、`npm run tauri dev` 看到终端光标。
   - 依赖：T3。文件：`package.json`、`ui/vite.config.ts`、`ui/tsconfig.json`、`ui/src/main.tsx`、`ui/src/terminal/Terminal.tsx`。规模：M。
 
-- [ ] **T5 i18n 骨架与 CI 扫描**
+- [x] **T5 i18n 骨架与 CI 扫描**
   - 验收：`react-i18next`，`ui/src/i18n/en.json` 和 `zh.json`。`tools/check-i18n.mjs` 检查：两份 key 集合相等，JSX 文本节点和属性无硬编码字符串。故意写入一个硬编码字符串，扫描失败。语言按 OS locale 探测，首启弹一次选择并持久化（§4.16）。
   - Verify：`node tools/check-i18n.mjs`、`npm test`（locale 探测的单元测试）。
   - 依赖：T4。文件：`ui/src/i18n/index.ts`、`ui/src/i18n/en.json`、`ui/src/i18n/zh.json`、`tools/check-i18n.mjs`、`ui/src/i18n/i18n.test.ts`。规模：M。
