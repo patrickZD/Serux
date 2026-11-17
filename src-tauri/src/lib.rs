@@ -2,8 +2,34 @@
 
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
+pub mod catalog;
 pub mod startup;
 pub mod terminal;
+
+/// The commands the UI may call. One list, so a release build and a debug
+/// build cannot drift apart; the debug-only benchmark commands are added to it.
+macro_rules! app_handler {
+    ($($extra:path),* $(,)?) => {
+        tauri::generate_handler![
+            terminal::terminal_open,
+            terminal::terminal_input,
+            terminal::terminal_resize,
+            terminal::terminal_close,
+            startup::take_recovery_notice,
+            catalog::catalog_get,
+            catalog::device_create,
+            catalog::device_update,
+            catalog::device_delete,
+            catalog::tag_create,
+            catalog::tag_rename,
+            catalog::tag_set_color,
+            catalog::tag_delete_impact,
+            catalog::tag_delete,
+            catalog::tag_search,
+            $($extra),*
+        ]
+    };
+}
 
 /// Start the application. Errors from the Tauri runtime are fatal at startup.
 pub fn run() {
@@ -12,27 +38,21 @@ pub fn run() {
     pending.set(startup::run_recovery_in_default_home());
     let builder = tauri::Builder::default()
         .manage(terminal::Sessions::default())
-        .manage(pending);
-    // A command can only be registered once (Tauri rejects duplicates), so the
-    // debug set includes the release commands too.
+        .manage(pending)
+        .setup(|app| {
+            use tauri::Manager;
+            // A device list that cannot be read stops the app instead of
+            // starting empty, which would overwrite the real file on the next save.
+            let home = serux_store::home::serux_home()?;
+            std::fs::create_dir_all(&home)?;
+            let state = catalog::CatalogState::open(home).map_err(|e| e.message)?;
+            app.manage(state);
+            Ok(())
+        });
     #[cfg(not(debug_assertions))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        terminal::terminal_open,
-        terminal::terminal_input,
-        terminal::terminal_resize,
-        terminal::terminal_close,
-        startup::take_recovery_notice,
-    ]);
+    let builder = builder.invoke_handler(app_handler!());
     #[cfg(debug_assertions)]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        terminal::terminal_open,
-        terminal::terminal_input,
-        terminal::terminal_resize,
-        terminal::terminal_close,
-        startup::take_recovery_notice,
-        bench::bench_stream,
-        bench::bench_report,
-    ]);
+    let builder = builder.invoke_handler(app_handler!(bench::bench_stream, bench::bench_report));
     builder
         .run(tauri::generate_context!())
         // The only place a generic failure is acceptable: the process cannot

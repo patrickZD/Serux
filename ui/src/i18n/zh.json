@@ -1,6 +1,32 @@
 {
   "app": {
+    "close": "关闭",
+    "devices": "设备",
     "title": "Serux"
+  },
+  "device": {
+    "addTag": "添加标签",
+    "cancel": "取消",
+    "confirmDelete": "删除",
+    "deleteDevice": "删除设备 {{name}}",
+    "deleteQuestion": "删除设备 {{name}}？它的历史会话仍保留在磁盘上。",
+    "editDevice": "编辑设备 {{name}}",
+    "editTitle": "编辑设备",
+    "loadFailed": "无法加载设备列表。",
+    "loading": "加载中",
+    "model": "设备型号",
+    "name": "设备名称",
+    "nameRequired": "请输入设备名称。",
+    "newDevice": "新建设备",
+    "newTitle": "新建设备",
+    "noDevices": "还没有设备",
+    "optional": "选填",
+    "panelTitle": "设备",
+    "save": "保存",
+    "software": "软件版本",
+    "tabDevices": "设备",
+    "tabTags": "标签",
+    "tagsLabel": "客户标签"
   },
   "language": {
     "chinese": "中文",
@@ -16,6 +42,28 @@
     "item": "{{device}}（{{name}}）已标记为中断。",
     "unrecoverable": "下列日志无法校验，已原样保留：",
     "dismiss": "知道了"
+  },
+  "tags": {
+    "cancel": "取消",
+    "colorOf": "{{name}} 的颜色",
+    "colors": {
+      "violet": "紫",
+      "pink": "粉",
+      "teal": "青",
+      "indigo": "靛",
+      "sand": "沙",
+      "steel": "钢"
+    },
+    "confirmDelete": "删除",
+    "create": "新建标签“{{name}}”",
+    "deleteTag": "删除标签 {{name}}",
+    "deleteWarning": "有 {{count}} 台设备使用这个标签。要从它们身上一并删除吗？",
+    "devices": "{{count}} 台设备",
+    "empty": "还没有标签",
+    "remove": "移除标签 {{name}}",
+    "renameTag": "重命名标签 {{name}}",
+    "searchLabel": "搜索标签",
+    "searchPlaceholder": "搜索或新建标签"
   },
   "terminal": {
     "unavailable": "无法打开终端"

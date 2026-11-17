@@ -1,0 +1,111 @@
+// Device and tag commands (T21, T22). Types mirror the camelCase shapes in
+// `src-tauri/src/catalog.rs`.
+import { invoke } from "@tauri-apps/api/core";
+
+export type TagColor = "violet" | "pink" | "teal" | "indigo" | "sand" | "steel";
+
+/** Palette in the order new tags receive their colours (ADR-0041). */
+export const TAG_COLORS: readonly TagColor[] = ["violet", "pink", "teal", "indigo", "sand", "steel"];
+
+export interface DeviceView {
+  id: string;
+  name: string;
+  modelNo: string | null;
+  softwareVersion: string | null;
+  tags: string[];
+}
+
+export interface TagView {
+  id: string;
+  name: string;
+  color: TagColor;
+  devicesUsing: number;
+}
+
+export interface Catalog {
+  devices: DeviceView[];
+  tags: TagView[];
+  modelSuggestions: string[];
+  softwareVersionSuggestions: string[];
+}
+
+export interface TagSearch {
+  tags: TagView[];
+  offerCreate: boolean;
+}
+
+export interface DeviceForm {
+  name: string;
+  modelNo?: string | null;
+  softwareVersion?: string | null;
+  tags?: string[];
+}
+
+/** The backend rejects with `{ message }`. Turn any rejection into an Error. */
+function asError(reason: unknown): Error {
+  if (reason instanceof Error) {
+    return reason;
+  }
+  if (typeof reason === "object" && reason !== null && "message" in reason) {
+    return new Error(String((reason as { message: unknown }).message));
+  }
+  return new Error(String(reason));
+}
+
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (reason) {
+    throw asError(reason);
+  }
+}
+
+/** Optional fields are sent as null so the backend sees them as "left empty". */
+function wire(form: DeviceForm): Record<string, unknown> {
+  return {
+    name: form.name,
+    modelNo: form.modelNo ?? null,
+    softwareVersion: form.softwareVersion ?? null,
+    tags: form.tags ?? [],
+  };
+}
+
+export function getCatalog(): Promise<Catalog> {
+  return call<Catalog>("catalog_get");
+}
+
+export function createDevice(form: DeviceForm): Promise<Catalog> {
+  return call<Catalog>("device_create", { form: wire(form) });
+}
+
+export function updateDevice(id: string, form: DeviceForm): Promise<Catalog> {
+  return call<Catalog>("device_update", { id, form: wire(form) });
+}
+
+export function deleteDevice(id: string): Promise<Catalog> {
+  return call<Catalog>("device_delete", { id });
+}
+
+export function createTag(name: string, color?: TagColor): Promise<Catalog> {
+  return call<Catalog>("tag_create", { name, color: color ?? null });
+}
+
+export function renameTag(id: string, name: string): Promise<Catalog> {
+  return call<Catalog>("tag_rename", { id, name });
+}
+
+export function setTagColor(id: string, color: TagColor): Promise<Catalog> {
+  return call<Catalog>("tag_set_color", { id, color });
+}
+
+export function tagDeleteImpact(id: string): Promise<number> {
+  return call<number>("tag_delete_impact", { id });
+}
+
+export function deleteTag(id: string): Promise<Catalog> {
+  return call<Catalog>("tag_delete", { id });
+}
+
+export function searchTags(query: string): Promise<TagSearch> {
+  return call<TagSearch>("tag_search", { query });
+}

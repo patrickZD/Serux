@@ -158,12 +158,12 @@ product_version: v0.1.0
 
 ## 阶段 4 设备与标签
 
-- [ ] **T21 设备档案**
+- [x] **T21 设备档案**
   - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`modelNo`（选填，自由输入，历史值作候选）、`softwareVersion`（选填，自由输入，历史值作候选）、`tags`（选填）。存盘键与其他字段一致用 snake_case（`model_no`、`software_version`），前端 TypeScript 字段为 `modelNo`、`softwareVersion`。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号、软件版本和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 5。
   - Verify：`cargo test -p serux-store device`（只填名称、重名 slug 自动加后缀、改名保持 id）。`npm test`（表单只填名称能提交）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/device.rs`、`src-tauri/src/device.rs`、`ui/src/device/DeviceForm.tsx`、`ui/src/i18n/{en,zh}.json`（改）。规模：M。
 
-- [ ] **T22 客户标签库与胶囊选择器**
+- [x] **T22 客户标签库与胶囊选择器**
   - 验收：标签库 `<SERUX_HOME>/tags.json`，每条 `id`、`name`、`kind`（v0.1 只有 `customer`）、`color`（6 色色板按顺序分配，可改）、`created_at`。选择器：搜索、按最近使用排序、无匹配时出现"新建"、新建后写入标签库。胶囊一行最多 3 个，其余折叠为 `+N`。删除被设备引用的标签前提示。改名后旧会话 `meta.json` 仍显示快照名。胶囊文字在两个主题下对比度不低于 4.5:1（AC-54、ADR-0041）。
   - Verify：`cargo test -p serux-store tags`、`npm test`（折叠、新建、被引用删除提示）、`node tools/check-contrast.mjs`。
   - 依赖：T6、T21。文件：`crates/serux-store/src/tags.rs`、`ui/src/tags/{TagPill,TagPicker}.tsx`、`ui/src/theme/tokens.css`（改）、`ui/src/i18n/*.json`（改）。规模：M。

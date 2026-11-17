@@ -1,6 +1,32 @@
 {
   "app": {
+    "close": "Close",
+    "devices": "Devices",
     "title": "Serux"
+  },
+  "device": {
+    "addTag": "Add tag",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete",
+    "deleteDevice": "Delete device {{name}}",
+    "deleteQuestion": "Delete device {{name}}? Its past sessions stay on disk.",
+    "editDevice": "Edit device {{name}}",
+    "editTitle": "Edit device",
+    "loadFailed": "The device list could not be loaded.",
+    "loading": "Loading",
+    "model": "Model",
+    "name": "Name",
+    "nameRequired": "Enter a device name.",
+    "newDevice": "New device",
+    "newTitle": "New device",
+    "noDevices": "No devices yet",
+    "optional": "Optional",
+    "panelTitle": "Devices",
+    "save": "Save",
+    "software": "Software",
+    "tabDevices": "Devices",
+    "tabTags": "Tags",
+    "tagsLabel": "Customer tags"
   },
   "language": {
     "chinese": "中文",
@@ -16,6 +42,28 @@
     "item": "{{device}} ({{name}}) was closed as interrupted.",
     "unrecoverable": "These logs could not be verified and were left as found:",
     "dismiss": "Dismiss"
+  },
+  "tags": {
+    "cancel": "Cancel",
+    "colorOf": "Colour of {{name}}",
+    "colors": {
+      "violet": "Violet",
+      "pink": "Pink",
+      "teal": "Teal",
+      "indigo": "Indigo",
+      "sand": "Sand",
+      "steel": "Steel"
+    },
+    "confirmDelete": "Delete",
+    "create": "Create tag \"{{name}}\"",
+    "deleteTag": "Delete tag {{name}}",
+    "deleteWarning": "{{count}} device(s) use this tag. Delete it from all of them?",
+    "devices": "{{count}} device(s)",
+    "empty": "No tags yet",
+    "remove": "Remove tag {{name}}",
+    "renameTag": "Rename tag {{name}}",
+    "searchLabel": "Search tags",
+    "searchPlaceholder": "Search or create a tag"
   },
   "terminal": {
     "unavailable": "The terminal could not be opened"

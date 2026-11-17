@@ -9,6 +9,10 @@ import { initI18n } from "./i18n";
 vi.mock("./terminal/TerminalPanel", () => ({
   TerminalPanel: () => <div data-testid="terminal-view" />,
 }));
+vi.mock("./device/DevicePanel", () => ({
+  DevicePanel: () => <div data-testid="device-panel" />,
+}));
+vi.mock("./shell/RecoveryNotice", () => ({ RecoveryNotice: () => null }));
 
 describe("App", () => {
   beforeEach(() => {
@@ -66,5 +70,46 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByText("选择界面主题")).toBeTruthy();
+  });
+
+  describe("device panel entry", () => {
+    beforeEach(async () => {
+      localStorage.setItem("serux.language", "en");
+      localStorage.setItem("serux.theme", "dark");
+      await initI18n({ navigatorLanguages: ["en-US"] });
+    });
+
+    it("is closed to start with, and the terminal is showing", () => {
+      render(<App />);
+
+      expect(screen.getByTestId("terminal-view")).toBeTruthy();
+      expect(screen.queryByTestId("device-panel")).toBeNull();
+    });
+
+    it("opens the device panel from a Devices button", () => {
+      render(<App />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+      expect(screen.getByTestId("device-panel")).toBeTruthy();
+    });
+
+    it("keeps the terminal mounted underneath, so its session is not restarted", () => {
+      render(<App />);
+      const before = screen.getByTestId("terminal-view");
+
+      fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+      expect(screen.getByTestId("terminal-view")).toBe(before);
+    });
+
+    it("closes the device panel again", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+      expect(screen.queryByTestId("device-panel")).toBeNull();
+    });
   });
 });

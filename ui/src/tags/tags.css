@@ -1,0 +1,99 @@
+/*
+ * Tag pill and picker (ADR-0041, mockup figure 5). Only --srx-* variables are
+ * used: colour values live in theme/tokens.css (RL-19). The pill colour is set
+ * per element through --tc, which the component points at --srx-tag-<name>.
+ */
+
+.srx-tagpill {
+  --tc: var(--srx-tag-steel);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tc) 40%, transparent);
+  background: color-mix(in srgb, var(--tc) 12%, var(--srx-bg-raised));
+  color: var(--tc);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.srx-tagpill--more {
+  --tc: var(--srx-fg-muted);
+  background: transparent;
+}
+
+.srx-tagpill__x {
+  all: unset;
+  cursor: pointer;
+  opacity: 0.7;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.srx-tagpill__x:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-tagrow {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.srx-tagpick {
+  width: 260px;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+}
+
+.srx-tagpick__query {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-tagpick__query input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--srx-bg-base);
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font: inherit;
+}
+
+.srx-tagpick__item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.srx-tagpick__item:hover,
+.srx-tagpick__item[aria-selected="true"],
+.srx-tagpick__item:focus-visible {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
+.srx-tagpick__count {
+  margin-left: auto;
+  color: var(--srx-fg-muted);
+  font-size: 10.5px;
+}
+
+.srx-tagpick__new {
+  color: var(--srx-accent-primary);
+  border-top: 1px solid var(--srx-line);
+}
