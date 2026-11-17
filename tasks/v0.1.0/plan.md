@@ -1,5 +1,5 @@
 ---
-id: GEN-PLAN-V010
+id: GEN-PLAN-001
 title: Serux v0.1.0 手动终端 plan
 diataxis: reference
 audience: engineer

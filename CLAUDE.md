@@ -54,6 +54,7 @@ crates/
     serux-llm/ : Anthropic + OpenAI-compatible adapters
     serux-agent/ : agent loop, tools, context, redaction, knowledge packs
     serux-store/ : config, device profiles, sessions, audit, keyring wrapper
+    serux-network/ : single egress check and whitelist for all network access
 src-tauri/ : serux-app, Tauri wiring only, no business logic
 ui/ : React + TypeScript + Vite frontend
 profiles/ : built-in console profiles (TOML)

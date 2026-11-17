@@ -191,6 +191,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-AUD-02 | 时间线视图按时间合并显示用户输入、AI 动作、设备输出和系统事件，可按连接和执行者过滤 |
 | F-AUD-03 | 会话可导出为 Markdown 报告：设备信息、时间线摘要、AI 动作清单与结果、FAE 结论。导出前可预览、可编辑，可选择是否应用脱敏 |
 | F-AUD-04 | 会话数据只存本地，保留 `<RETENTION_DAYS>` 天，可手动清除 |
+| F-AUD-05 | 文本日志导出：每行为 `<时间戳> <方向> <文本>`。时间戳为 RFC 3339 本地时区、毫秒精度。方向 `<` 表示接收，`>` 表示发送。不可显示字节写成 `\xNN`。导出不修改原始记录。默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`，导出时可改 |
 
 ### 2.10 模型接入与数据外发
 
@@ -334,6 +335,36 @@ AI 面板是常驻侧边栏，自上而下分三块。
 
 时间线由 `serux-agent` 的事件流驱动（§4.13），不等待模型输出结束。会话重启、断线重连后，时间线从事件流重建。跨会话打开同一设备时时间线为空，历史查询在导出报告中进行（F-AUD-03）。
 
+### 3.7 欢迎页与工具条
+
+欢迎页在首次启动或所有会话关闭后显示。它不是模态，也不是仪表盘，不显示设备状态、告警和统计。工具条常驻在标题栏下方，欢迎页和主界面都有。决策见 ADR-0035。
+
+| 区域 | 内容 | v0.1 |
+|---|---|---|
+| 顶部 | logo、版本、一句话定位 | 有 |
+| 快速入口 | 新建串口会话、新建 SSH 会话、打开本机终端、恢复上次会话（显示上次的设备名、连接和时间） | 三块，没有"打开本机终端" |
+| 最近会话 | 最多 5 条，带连接类型彩标（COM 蓝、SSH 绿、PWSH 紫）和最后使用时间，点击直接打开 | 只有 COM、SSH |
+| 上手指引 | 每条一个图标和一句话 | 三条：新建设备并打客户标签、串口拔出后自动重开、`Ctrl+K` 命令面板 |
+| 底栏 | 当前权限模式、模型端点、Skill 根路径、"启动时跳过本页" | 只有"启动时跳过本页" |
+
+关闭最后一个会话标签后回到欢迎页。在欢迎页新建会话后，欢迎页被三栏工作区替换。
+
+工具条按钮从左到右：
+
+| 按钮 | 作用 | 命令 | v0.1 |
+|---|---|---|---|
+| 新建会话 | 选择会话类型：串口、SSH（本机终端上线后加入） | `session.new` | 有 |
+| 会话 | 会话管理器：全部会话、收藏、分组 | `session.manager` | 无，最近会话见欢迎页和命令面板 |
+| 设备 | 设备档案列表、新建和编辑设备、管理客户标签库 | `device.manager` | 有 |
+| 分屏 | 当前终端拆成左右或上下 | `terminal.split` | 无 |
+| 同步输入 | 多个终端并行输入同一条命令 | `terminal.multi_exec` | 无 |
+| 录制 | 开始、停止日志录制 | `log.record` | 有 |
+| 导入 / 导出 | 导出会话目录和文本日志（Skill、记忆 bundle 后续加入） | `bundle.io` | 有，只有导出 |
+| Skills | Skill 管理面板 | `skills.open` | 无 |
+| AI | 打开、关闭 AI 侧栏 | `ai.toggle_sidebar` | 无 |
+
+响应式：窗口宽度小于 1200 时隐藏文字标签，只留 22×22 图标。小于 760 时，靠右的按钮折进 `⋯` 菜单，v0.1 折叠的是录制、导入 / 导出，新建会话和设备仍可见（AC-41）。窗口最小宽度 720（ADR-0028）。
+
 ## 4. 架构
 
 ### 4.1 系统边界与信任边界
@@ -378,11 +409,12 @@ Cargo workspace，按 crate 划分职责：
 | crate | 职责 | 允许的 workspace 内依赖 |
 |---|---|---|
 | `serux-types` | 共享领域类型：ID、连接配置、动作、状态枚举、审计事件 | 无 |
-| `serux-transport` | 串口和 SSH 字节流、连接生命周期、SSH exec channel | types |
+| `serux-network` | 联网出口：`check(target)`、白名单、`disabled`/`limited`/`full` 模式（§4.18） | types |
+| `serux-transport` | 串口和 SSH 字节流、连接生命周期、SSH exec channel | types、network |
 | `serux-term` | 无头终端模型、行日志、ANSI 剥离、搜索 | types |
 | `serux-policy` | 风险分类、规则加载与匹配、模式判定。纯函数，无 I/O | types |
 | `serux-console` | 控制台配置文件、状态机、命令执行引擎、写入权 | types、transport、term、policy |
-| `serux-llm` | 模型端点适配器（Anthropic、OpenAI 兼容）、SSE 解析 | types |
+| `serux-llm` | 模型端点适配器（Anthropic、OpenAI 兼容）、SSE 解析 | types、network |
 | `serux-agent` | Agent 循环、工具定义、上下文组装、脱敏、知识包、排查 Skill | types、llm、console、term、store |
 | `serux-store` | 配置、设备档案、规则文件、会话记录、审计、凭据存储封装 | types |
 | `serux-app`（目录 `src-tauri/`） | Tauri 命令与事件、装配。不含业务逻辑 | 全部 |
@@ -392,6 +424,7 @@ Cargo workspace，按 crate 划分职责：
 - `serux-policy` 不依赖任何有 I/O 的 crate。
 - `serux-transport`、`serux-term` 不依赖 `serux-agent`、`serux-llm`、`serux-policy`（RL-06）。
 - `serux-llm` 不依赖 `serux-console`、`serux-transport`。
+- `serux-network` 只依赖 `serux-types`。v0.1 中只有 `serux-transport`（SSH）持有网络连接代码，建立连接前调用 `serux-network::check`（RL-24）。其余 crate 不依赖网络库。
 
 ### 4.3 数据流
 
@@ -896,7 +929,7 @@ pub trait ModelAdapter: Send + Sync {
 
 审计事件公共字段：`seq`、`ts`、`session_id`、`type`、`actor`（`user`、`ai`、`system`）、`connection_id`、`action_id`、`payload`、`prev_hash`。
 
-事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`。
+事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`。
 
 失败处理：审计写入失败时，所有 AI 动作被拒绝，终端继续工作，界面报警（RL-10）。应用异常退出后重新打开会话时，没有 `action.finished` 的动作显示为 `unknown`。
 
@@ -941,6 +974,35 @@ pub trait ModelAdapter: Send + Sync {
 - PTY：Rust `portable-pty` 或等效实现。Windows 10 1809+ 用 ConPTY，Ubuntu 用 `openpty`。
 - 隔离：AI 工具不列出 `LocalShell`。本机终端不接入脱敏管线、会话记录、导出报告。
 - 配置：`local_shell.enabled`（默认 `true`）、`local_shell.custom_programs`（FAE 追加启动项）。组织策略可全局关闭。
+
+### 4.18 联网能力
+
+所有网络访问都经 `serux-network::check(target)`，决策见 ADR-0029。
+
+- 模式 `network.enabled`：`disabled` 只允许本机回环，`limited`（默认）按白名单检查、白名单外拒绝，`full` 不限制，只用于开发和实验。取值无法识别时按 `limited` 处理。
+- `check` 只做判定：输入目标 `host:port` 和用途，返回 `Allow` 或 `Deny(reason)`。它不建立连接，也不写审计。调用方收到 `Deny` 时拒绝访问，并写审计事件 `network.rejected`，内容只有 `host:port` 和用途。
+- 白名单来源：设备档案中已配置的 SSH 连接的 `host:port`（v0.1）。模型端点、Skill Git 远端、MCP server、WebFetch 域名随各自版本加入（ADR-0029）。
+- v0.1 中只有 `serux-transport` 的 SSH 连接调用 `check`。没有遥测，没有更新检查（RL-13、ADR-0039）。
+
+### 4.19 快捷键与命令注册表
+
+决策见 ADR-0032。命令以字符串 ID 注册，不以键位绑定代码。键位绑定在 `<SERUX_HOME>/keymap.toml`，默认值随版本发布。
+
+- 作用域 `when`：v0.1 有 `focus:terminal` 和 `focus:app`（兜底）。`focus:sidebar`、`focus:composer`、`focus:pwsh` 随对应功能加入。按从具体到兜底的顺序匹配，第一条命中执行。
+- 冲突：同作用域内键位唯一，跨作用域可复用（例如 `Ctrl+W`）。设置面板改键时实时检查，冲突时红色提示，不允许保存（RL-27）。
+- 文件损坏或无法解析：回落内置默认并提示一次，不修改原文件。"恢复默认"清空 `keymap.toml`。
+- 导入 VS Code 键位不在 v0.1。
+
+v0.1 注册的命令：
+
+| 命令 | 默认键位 | 作用域 |
+|---|---|---|
+| `terminal.next_tab` | `Ctrl+Tab` | app |
+| `terminal.new_tab` | `Ctrl+T` | app |
+| `terminal.close_tab` | `Ctrl+W` | terminal |
+| `device.toggle_sidebar` | `Ctrl+[` | app |
+| `settings.open` | `Ctrl+,` | app |
+| `palette.open` | `Ctrl+K` | app |
 
 ## 5. 架构红线
 
@@ -1038,7 +1100,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-38 | 在 PowerShell 终端选中 `TcpTestSucceeded : False` 后点"问 AI"，内联对话出现在该行下方，引用卡片来源为 `Local pwsh`；同一操作在侧栏输入框中不出现浮层（ADR-0034） | M |
 | AC-39 | 无选区时在 bash 终端按 `Ctrl+L` 清屏正常；有选区时按 `Ctrl+L` 把引用卡片插入侧栏输入框，终端不清屏（ADR-0034） | S |
 | AC-40 | 首次启动显示 Welcome 屏；新建一个串口会话后 Welcome 被工作区替换；关闭所有会话后回到 Welcome（ADR-0035） | M |
-| AC-41 | 窗口宽度 760 时 toolstrip 的"同步输入、录制、导入 / 导出"被折到 overflow 菜单，常用按钮仍可见（ADR-0035） | S |
+| AC-41 | 窗口宽度 760 时 toolstrip 的"录制、导入 / 导出"被折到 overflow 菜单，常用按钮仍可见（ADR-0035） | S |
 | AC-42 | 标题栏从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭；关闭按钮距窗口右边缘 0 px（ADR-0036） | S |
 | AC-43 | `ask` 模式下执行 `eth-no-connectivity` Skill，审计里 R0 工具调用 ≥ 3 条且无 R0 审批记录，R1 动作各有一条审批，全程无复制粘贴（ADR-0037） | M |
 | AC-44 | `observe` 模式下执行同一 Skill，AI 动作发送字节数为 0，每条建议命令在侧栏显示"执行"按钮。点击按钮后字节经命令执行引擎发出，审计 `actor=user`，命令和结果写入时间线（ADR-0037） | M |
@@ -1082,7 +1144,7 @@ pub trait ModelAdapter: Send + Sync {
 | 编号 | 事项 | 需要的信息 | 责任方 | 影响 |
 |---|---|---|---|---|
 | P-01 | `<THOR_CONSOLE_FACTS>` | Thor 载板调试串口数量、设备节点、波特率、启动链（UEFI 菜单和 Shell 是否可用） | hardware-owner | A-06、AC-10、AC-14 |
-| P-02 | `<RETENTION_DAYS>` | 会话数据默认保留天数 | product-owner、security | F-AUD-04 |
+| P-02 | `<RETENTION_DAYS>` | 已决：默认 30 天滚动，可改 7、30、90、永久（PRD §12.2）。剩余事项：无 | product-owner、security | F-AUD-04 |
 | P-03 | 默认脱敏项 | 已决：网络标识和设备标识不脱敏，内置类别见 §4.11（ADR-0014）。剩余事项：已知格式令牌的前缀表 | security | §4.11 |
 | P-04 | 私有模型端点 | 端点清单、模型名、是否支持工具调用 | engineering-lead | F-LLM-02、§4.10.2 |
 | P-05 | `<ORG_POLICY_PATH>` | 组织策略文件的位置和下发方式 | FAE 负责人 | §4.8.3 |
@@ -1122,3 +1184,4 @@ pub trait ModelAdapter: Send + Sync {
 | 2026-11-17 | 新增 ADR-0041 客户标签与本地月度统计、F-DEV-06。数据根目录统一为 `<SERUX_HOME>`（`~/.serux/`），会话记录改为 `conn-<id>.jsonl`。设备档案拆出 `model`（v0.1 不显示 `platform`），客户标签带颜色。SSH 断线改为手动重连（F-SSH-05）。CI 平台定为 GitLab CI（P-08）。ADR-0038 的 AC-46 改号为 AC-48，新增 AC-49 到 AC-60 对应 `tasks/v0.1.0/spec.md`。PRD 中 `observe` 的用户侧名称由"观察"改为"只读"。 |
 | 2026-11-17(b) | ADR-0037 的"按此执行"确定为"执行"按钮，按用户身份走命令执行引擎，更新 AC-07、AC-44、§4.8.1。新增 ADR-0042。记忆系统（ADR-0026、§4.9.8）去掉团队级和设备级，v1.0 只做个人记忆，AC-29 同步。 |
 | 2026-11-17(c) | 设备档案字段 `model` 改名 `modelNo`，新增 `softwareVersion`（F-DEV-01）。记忆格式去掉 `scope`、`confidence`，加 `model_no`、`tags`（ADR-0026）。修正本表中间的空行和 2026-11-17 两行的顺序。 |
+| 2026-11-17(d) | T1 设计闸门：crate 列表加入 `serux-network`（§4.2）。新增 §3.7 欢迎页与工具条、§4.18 联网能力、§4.19 快捷键与命令注册表、F-AUD-05 文本日志格式。P-02 已决。审计事件类型补 `session.started`、`session.ended`、`network.rejected`。v0.1 工具条不含分屏和同步输入，AC-41 折叠对象改为录制、导入 / 导出。 |

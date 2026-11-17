@@ -1,5 +1,5 @@
 ---
-id: GEN-TODO-V010
+id: GEN-TODO-001
 title: Serux v0.1.0 手动终端 todo
 diataxis: reference
 audience: engineer
@@ -20,7 +20,7 @@ product_version: v0.1.0
 
 ## 阶段 0 文档闸门
 
-- [ ] **T1 设计闸门：把 plan 引入的设计变更写进文档**
+- [x] **T1 设计闸门：把 plan 引入的设计变更写进文档**
   - 验收：
     - DESIGN.md §4.2 和 CLAUDE.md 目录结构加入 `serux-network`，并写明依赖方向（只依赖 `serux-types`）。
     - ADR-0028 最小窗口宽度与 ADR-0035 的 760 折点不再矛盾（P1）。
@@ -253,7 +253,7 @@ product_version: v0.1.0
   - 依赖：T19、T21、T22。文件：`ui/src/shell/{DeviceList,TabBar,StatusBar}.tsx`、`ui/src/shell/Shell.tsx`、`ui/src/i18n/*.json`（改）。规模：M。
 
 - [ ] **T36 欢迎页与响应式工具条（ADR-0035、AC-40、AC-41）**
-  - 验收：首次启动或所有会话关闭后显示欢迎页，有三张快速入口卡片（新建串口会话、新建 SSH 会话、恢复上次会话），不含"打开本机终端"。最近会话最多 5 条，带 COM 和 SSH 类型标签。新建会话后欢迎页被工作区替换，关闭全部会话回到欢迎页。工具条宽度小于 1200 时隐藏文字标签，小于 760 时同步输入、录制、导入/导出折进 `⋯` 菜单，常用按钮仍可见。不出现 Skills、AI 按钮。
+  - 验收：首次启动或所有会话关闭后显示欢迎页，有三张快速入口卡片（新建串口会话、新建 SSH 会话、恢复上次会话），不含"打开本机终端"。最近会话最多 5 条，带 COM 和 SSH 类型标签。新建会话后欢迎页被工作区替换，关闭全部会话回到欢迎页。工具条宽度小于 1200 时隐藏文字标签，小于 760 时录制、导入/导出折进 `⋯` 菜单（v0.1 工具条只有新建会话、设备、录制、导入/导出），常用按钮仍可见。不出现 Skills、AI 按钮。
   - Verify：`npm test`（三个宽度的组件快照，欢迎页与工作区切换）、手动缩放窗口。
   - 依赖：T35。文件：`ui/src/shell/{Welcome,Toolstrip,OverflowMenu}.tsx`、`ui/src/shell/Welcome.test.tsx`。规模：M。
 

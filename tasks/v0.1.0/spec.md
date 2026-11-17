@@ -1,5 +1,5 @@
 ---
-id: GEN-SPEC-V010
+id: GEN-SPEC-001
 title: Serux v0.1.0 手动终端 spec
 diataxis: reference
 audience: engineer
@@ -39,7 +39,7 @@ FAE 能用 Serux 代替现有串口和 SSH 工具，完成一次 Thor 排查（R
 | 会话记录 | §4.13、F-AUD-04 | 创建 `meta.json`、`conn-<id>.jsonl`、`events.jsonl`。`chat.jsonl` 不创建。支持保留天数清理和手动清除 |
 | 导出 | AC-16 | 导出原始会话目录和文本日志。Markdown 报告（F-AUD-03）排在 v0.6 |
 | 主题与 i18n | §4.16、ADR-0019 | 深色、浅色、跟随系统。中英文 key 完全对齐 |
-| 欢迎页与标题栏 | ADR-0035、ADR-0028、ADR-0036 | 不含 AI 相关入口：搜索框中的 AI 项、AI 侧栏折叠按钮、权限模式、模型端点 |
+| 欢迎页与标题栏 | ADR-0035、ADR-0028、ADR-0036 | 不含 AI 相关入口：搜索框中的 AI 项、AI 侧栏折叠按钮、权限模式、模型端点，以及上手指引和底栏中的 AI 项。工具条只有新建会话、设备、录制、导入 / 导出（DESIGN.md §3.7） |
 | 快捷键 | ADR-0032 | 只做终端相关子集，见 §2.3 |
 | 命令面板 | ADR-0027 | `Ctrl+K` 全局搜索，范围为设备、连接、最近会话、应用命令。Skill、记忆、`/` 和 `@` 的 AI 命令不做 |
 | 技术验证 | ADR-0001、ADR-0009 | xterm.js 吞吐测试，终端仿真库二选一 |
@@ -135,6 +135,7 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 | `<UI_THROUGHPUT_TARGET>` | 2 MB/s | AC-56，P-10 待确认 |
 | `<INPUT_LATENCY_MS>` | 50 | AC-56 |
 | `<SSH_RECONNECT_POLICY>` | `manual`，不自动重连 | AC-59 |
+| `<RETENTION_DAYS>` | 30 | 取自 PRD §12.2，不校准 |
 
 `<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<MAX_AGENT_STEPS>` 等 AI 相关占位符不在本版。
 
@@ -146,9 +147,9 @@ AC-09 和 AC-12 不适用，v0.1 没有模型端点。
 | Q2 | 已决：按钮文案为"保存"，DESIGN.md AC-29 已同步。scope=team 的候选仍走 PR（ADR-0026）。v0.1 没有记忆功能，不涉及 | 已处理 |
 | Q3 | 已决：命令面板纳入 v0.1，范围见 §2.1 | 已写入 AC-58 |
 | Q4 | 已决：SSH 断线手动重连，给出断线提示 | 已写入 AC-59、F-SSH-05 |
-| Q5 | 文本日志导出的格式细节：时间戳格式、是否包含收发方向前缀、默认文件名模板 `{device}_{connection}_{date}.log` | 影响 AC-55 |
+| Q5 | 已决：文本日志格式见 DESIGN.md F-AUD-05 | 已写入 AC-55 |
 | Q6 | 已决：v0.1 只有 `modelNo`（自由输入，历史值作候选），不设 `platform`。v0.2 知识包和 Skill 用什么字段匹配（`modelNo` 映射，或重新加 `platform`）届时再定 | 影响 v0.2 |
-| Q7 | 保留天数 `<RETENTION_DAYS>`（P-02）默认值待产品负责人确认。设置页原型里是 30、90、永不清理 | 影响清理逻辑默认值 |
+| Q7 | 已决：默认 30 天滚动，可改 7、30、90、永久（PRD §12.2，P-02 已关闭） | 已处理 |
 | Q8 | P-01 Thor 串口事实未确认，"完成一次 Thor 排查"的实机验收（AC-14）依赖它 | 影响 H 层验收 |
 | Q9 | 已决：GitLab CI。S 层和 M 层进 CI，H 层不进 CI，按检查单人工执行（DESIGN.md §8）。runner 的操作系统和能否跑 `tauri build` 仍待确认（P-08），plan 的第一批任务按此分层，确认后再调整 | 影响 plan 的第一批任务 |
 
