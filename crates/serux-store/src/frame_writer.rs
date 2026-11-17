@@ -4,8 +4,11 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use serux_types::frame::LogFrame;
+use serux_types::frame::{Direction, LogFrame};
+use serux_types::secret::WriteBytes;
+use time::OffsetDateTime;
 
+use crate::frame_codec::{data_frame, secret_frame};
 use crate::StoreError;
 
 /// Offset just after the last newline in the first `len` bytes, or 0 when
@@ -62,6 +65,25 @@ impl FrameWriter {
         }
         file.seek(SeekFrom::End(0))?;
         Ok(Self { file })
+    }
+
+    /// Record bytes that were written to a link. A plain write becomes a data
+    /// frame. A secret becomes a `secret_redacted` frame that holds no data and
+    /// no length, so nothing about the credential reaches the log (RL-03, AC-50).
+    pub fn write_bytes(
+        &mut self,
+        dir: Direction,
+        ts: OffsetDateTime,
+        bytes: &WriteBytes,
+    ) -> Result<(), StoreError> {
+        // Decide from the variant before touching the bytes, so a secret's
+        // content is never passed to the encoder.
+        let frame = if bytes.is_secret() {
+            secret_frame(dir, ts)
+        } else {
+            data_frame(dir, ts, bytes.as_slice())
+        };
+        self.write_frame(&frame)
     }
 
     /// Write one frame as a single line. The line goes out in one write call
@@ -193,5 +215,176 @@ mod tests {
         let path = dir.path().join("no-such-folder").join("log.jsonl");
 
         assert!(matches!(FrameWriter::open(&path), Err(StoreError::Io(_))));
+    }
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+    use crate::events::{EventDraft, EventWriter};
+    use crate::meta::{
+        write_meta, ConnectionConfig, ConnectionSnapshot, CredentialRef, DeviceSnapshot,
+        SessionMeta, SCHEMA_VERSION,
+    };
+    use crate::testutil::TempDir;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+    use serux_types::event::{Actor, EventType};
+    use serux_types::ids::{DeviceId, SessionId};
+    use time::macros::datetime;
+
+    const CANARY: &str = "CANARY-p4ssw0rd-9f3a";
+
+    fn ts() -> OffsetDateTime {
+        datetime!(2026-11-17 13:04:05 UTC)
+    }
+
+    fn read_lines(path: &Path) -> Vec<serde_json::Value> {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn secret_write_becomes_one_frame_with_only_kind_dir_ts_and_v() {
+        let dir = TempDir::new();
+        let path = dir.path().join("conn.jsonl");
+        let mut w = FrameWriter::open(&path).unwrap();
+        w.write_bytes(
+            Direction::Tx,
+            ts(),
+            &WriteBytes::secret(CANARY.as_bytes().to_vec()),
+        )
+        .unwrap();
+
+        let lines = read_lines(&path);
+
+        assert_eq!(lines.len(), 1);
+        let mut keys: Vec<_> = lines[0].as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, ["dir", "kind", "ts", "v"]);
+        assert_eq!(lines[0]["kind"], "secret_redacted");
+        assert_eq!(lines[0]["dir"], "tx");
+    }
+
+    #[test]
+    fn secret_frames_are_identical_whatever_the_secret_length() {
+        let dir = TempDir::new();
+        let a = dir.path().join("a.jsonl");
+        let b = dir.path().join("b.jsonl");
+        FrameWriter::open(&a)
+            .unwrap()
+            .write_bytes(Direction::Tx, ts(), &WriteBytes::secret(b"x".to_vec()))
+            .unwrap();
+        FrameWriter::open(&b)
+            .unwrap()
+            .write_bytes(Direction::Tx, ts(), &WriteBytes::secret(vec![b'y'; 500]))
+            .unwrap();
+
+        assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+    }
+
+    #[test]
+    fn plain_write_still_becomes_a_data_frame() {
+        let dir = TempDir::new();
+        let path = dir.path().join("conn.jsonl");
+        FrameWriter::open(&path)
+            .unwrap()
+            .write_bytes(Direction::Tx, ts(), &WriteBytes::Plain(b"ls\n".to_vec()))
+            .unwrap();
+
+        let lines = read_lines(&path);
+
+        assert_eq!(lines[0]["kind"], "data");
+        assert_eq!(lines[0]["data"], "ls\n");
+    }
+
+    /// AC-50 (storage part): run a login with a canary password through every
+    /// writer and search each file in the session directory for it.
+    #[test]
+    fn secret_canary_is_absent_from_every_file_in_the_session_directory() {
+        let dir = TempDir::new();
+        let session = SessionId::new("a1b2c3").unwrap();
+        let secret = WriteBytes::secret(CANARY.as_bytes().to_vec());
+
+        let mut frames = FrameWriter::open(&dir.path().join("conn-ssh-thor-a.jsonl")).unwrap();
+        frames
+            .write_bytes(
+                Direction::Rx,
+                ts(),
+                &WriteBytes::Plain(b"Password: ".to_vec()),
+            )
+            .unwrap();
+        frames.write_bytes(Direction::Tx, ts(), &secret).unwrap();
+        frames
+            .write_bytes(
+                Direction::Rx,
+                ts(),
+                &WriteBytes::Plain(b"\r\nLast login\r\n".to_vec()),
+            )
+            .unwrap();
+
+        let mut events =
+            EventWriter::open(&dir.path().join("events.jsonl"), session.clone()).unwrap();
+        events
+            .append(EventDraft {
+                ts: ts(),
+                event_type: EventType::CredentialFilled,
+                actor: Actor::System,
+                connection_id: Some("ssh:thor-a".parse().unwrap()),
+                action_id: None,
+                payload: serde_json::json!({ "credential_ref": "cred://thor-a/ssh-login" }),
+            })
+            .unwrap();
+
+        write_meta(
+            dir.path(),
+            &SessionMeta {
+                schema_version: SCHEMA_VERSION,
+                serux_version: "0.1.0".into(),
+                session_id: session,
+                started_at: ts(),
+                device: DeviceSnapshot {
+                    id: DeviceId::new("thor-a").unwrap(),
+                    name: "Thor A".into(),
+                    model_no: None,
+                    software_version: None,
+                    tags: vec![],
+                },
+                connections: vec![ConnectionSnapshot {
+                    id: "ssh:thor-a".parse().unwrap(),
+                    display_name: "10.0.0.5".into(),
+                    config: ConnectionConfig::Ssh {
+                        host: "10.0.0.5".into(),
+                        port: 22,
+                        user: "nvidia".into(),
+                        auth: "password".into(),
+                    },
+                    credential_ref: Some(CredentialRef::parse("cred://thor-a/ssh-login").unwrap()),
+                }],
+            },
+        )
+        .unwrap();
+
+        // Search for the secret as plain text, as base64 and as hex.
+        let hex: String = CANARY.bytes().map(|b| format!("{b:02x}")).collect();
+        let needles = [CANARY.to_owned(), STANDARD.encode(CANARY), hex];
+        let mut searched = 0;
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            searched += 1;
+            for needle in &needles {
+                assert!(
+                    !text.contains(needle.as_str()),
+                    "found {needle} in a session file"
+                );
+            }
+        }
+        assert_eq!(
+            searched, 3,
+            "conn log, events and meta must all have been searched"
+        );
     }
 }

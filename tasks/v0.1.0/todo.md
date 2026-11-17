@@ -121,7 +121,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-store meta`，含"含未知字段的 JSON 能读"和"凭据字段不出现"的测试。
   - 依赖：T10、T11。文件：`crates/serux-store/src/meta.rs`、测试。规模：S。
 
-- [ ] **T15 凭据字节：`WriteBytes::Secret`、`secret_redacted` 帧**
+- [x] **T15 凭据字节：`WriteBytes::Secret`、`secret_redacted` 帧**
   - 验收：`WriteBytes::Secret(Zeroizing<Vec<u8>>)`。写入会话记录时只出一帧 `kind=secret_redacted`，无 `data` 和长度。`Debug` 输出不含内容。使用后内存清零。前端状态快照里没有凭据（AC-50 的存储部分，RL-03）。引入 `zeroize` 前先取得你的确认。
   - Verify：`cargo test -p serux-store secret`，用金丝雀口令跑一遍写入，对 `conn-*.jsonl`、`events.jsonl`、`meta.json` 全文搜索命中数为 0。
   - 依赖：T12。文件：`crates/serux-types/src/secret.rs`、`crates/serux-store/src/frame_writer.rs`（改）、测试。规模：S。
