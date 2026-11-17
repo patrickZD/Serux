@@ -58,8 +58,9 @@ export async function openTerminal(
     }
   };
 
+  let token: number;
   try {
-    await invoke("terminal_open", { connectionId, onData: channel });
+    token = await invoke<number>("terminal_open", { connectionId, onData: channel });
   } catch (reason) {
     throw asError(reason);
   }
@@ -82,7 +83,9 @@ export async function openTerminal(
         return;
       }
       closed = true;
-      await invoke("terminal_close", { connectionId });
+      // The token ties this close to this open. A re-open of the same id gets a
+      // new token, so a late close cannot end the newer session.
+      await invoke("terminal_close", { connectionId, token });
     },
   };
 }

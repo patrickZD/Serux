@@ -7,7 +7,7 @@ import { openTerminal } from "./channel";
 const { calls, channels, FakeChannel, state } = vi.hoisted(() => {
   const callList: Array<{ cmd: string; args: Record<string, unknown> }> = [];
   const channelList: Array<{ onmessage: (data: unknown) => void }> = [];
-  const shared = { failNext: null as string | null };
+  const shared = { failNext: null as string | null, nextToken: 1 as number };
 
   class FakeChannelCtor {
     onmessage: (data: unknown) => void = () => {};
@@ -22,14 +22,14 @@ const { calls, channels, FakeChannel, state } = vi.hoisted(() => {
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: FakeChannel,
-  invoke: (cmd: string, args: Record<string, unknown>): Promise<void> => {
+  invoke: (cmd: string, args: Record<string, unknown>): Promise<unknown> => {
     calls.push({ cmd, args });
     if (state.failNext !== null) {
       const message = state.failNext;
       state.failNext = null;
       return Promise.reject({ message });
     }
-    return Promise.resolve();
+    return cmd === "terminal_open" ? Promise.resolve(state.nextToken++) : Promise.resolve();
   },
 }));
 
@@ -37,6 +37,7 @@ afterEach(() => {
   calls.length = 0;
   channels.length = 0;
   state.failNext = null;
+  state.nextToken = 1;
 });
 
 describe("openTerminal", () => {
@@ -136,5 +137,13 @@ describe("openTerminal", () => {
     await term.input(new Uint8Array([]));
 
     expect(calls).toEqual([]);
+  });
+
+  it("closes with the token returned by open, not the connection id alone", async () => {
+    const term = await openTerminal("a", () => {});
+    await term.close();
+
+    const close = calls.find((c) => c.cmd === "terminal_close");
+    expect(close?.args).toEqual({ connectionId: "a", token: 1 });
   });
 });

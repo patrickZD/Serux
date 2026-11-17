@@ -7,7 +7,7 @@
 //! changing what the UI speaks.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -26,12 +26,16 @@ const MAX_BATCH_BYTES: usize = 256 * 1024;
 struct Session {
     link: Arc<MemLink>,
     stop: Arc<AtomicBool>,
+    /// Which registration this is. A later open of the same id gets a new
+    /// token, so a close that arrives late can tell it is for an older session.
+    token: u64,
 }
 
 /// Registry of open sessions, kept in Tauri `State`.
 #[derive(Default)]
 pub struct Sessions {
     inner: Mutex<HashMap<String, Arc<Session>>>,
+    next_token: AtomicU64,
 }
 
 impl Sessions {
@@ -43,24 +47,28 @@ impl Sessions {
         self.lock().get(id).cloned()
     }
 
-    /// Register a new demo session. Returns its link and the stop flag, or an
-    /// error when the id is empty or already open.
+    /// Register a demo session. If one is already open for this id, it is
+    /// stopped and replaced: the UI effect runs twice in React StrictMode, so
+    /// a second open must not fail (Prove-It, 2026-11-18). Only the id "" is refused.
     fn register(&self, id: &str) -> Result<(Arc<MemLink>, Arc<AtomicBool>), TerminalError> {
         if id.is_empty() {
             return Err(TerminalError::new("connection_id must not be empty"));
         }
         let link = MemLink::new(ConsoleMode::Echo);
         let stop = Arc::new(AtomicBool::new(false));
-        // Check and insert under one lock, so two opens cannot both pass.
+        // Replace under one lock, so no stream of the old session can outlive
+        // the new one and overwrite its bytes.
         let mut map = self.lock();
-        if map.contains_key(id) {
-            return Err(TerminalError::new("session is already open"));
+        if let Some(previous) = map.remove(id) {
+            previous.stop.store(true, Ordering::Relaxed);
+            previous.link.disconnect();
         }
         map.insert(
             id.to_owned(),
             Arc::new(Session {
                 link: link.clone(),
                 stop: stop.clone(),
+                token: self.next_token.fetch_add(1, Ordering::Relaxed),
             }),
         );
         Ok((link, stop))
@@ -86,11 +94,31 @@ impl Sessions {
         Ok(())
     }
 
+    /// Close whatever is registered under `id`. Used by tests; the command goes
+    /// through `remove_if_current` so a late close cannot end a newer session.
+    #[cfg(test)]
     fn remove(&self, id: &str) {
         let removed = self.lock().remove(id);
         if let Some(session) = removed {
             session.stop.store(true, Ordering::Relaxed);
             session.link.disconnect();
+        }
+    }
+
+    /// The token of the session currently registered under `id`.
+    fn token_of(&self, id: &str) -> Option<u64> {
+        self.get(id).map(|s| s.token)
+    }
+
+    /// Close the session only if it is still the one `token` was issued for.
+    /// A close from an older open must not end the newer one.
+    fn remove_if_current(&self, id: &str, token: u64) {
+        let mut map = self.lock();
+        if map.get(id).is_some_and(|s| s.token == token) {
+            if let Some(session) = map.remove(id) {
+                session.stop.store(true, Ordering::Relaxed);
+                session.link.disconnect();
+            }
         }
     }
 }
@@ -115,14 +143,16 @@ impl From<LinkError> for TerminalError {
     }
 }
 
-/// Open a terminal and start streaming its bytes into `on_data`.
+/// Open a terminal and start streaming its bytes into `on_data`. Returns the
+/// token of this open, which `terminal_close` needs to close it.
 #[command]
 pub async fn terminal_open(
     connection_id: String,
     on_data: Channel<InvokeResponseBody>,
     sessions: State<'_, Sessions>,
-) -> Result<(), TerminalError> {
+) -> Result<u64, TerminalError> {
     let (link, stop) = sessions.register(&connection_id)?;
+    let token = sessions.token_of(&connection_id).unwrap_or(0);
     let mut batcher = Batcher::new(link.subscribe());
     // Greet after subscribing, so the first line is not missed.
     link.push_rx(
@@ -146,7 +176,7 @@ pub async fn terminal_open(
             }
         }
     });
-    Ok(())
+    Ok(token)
 }
 
 /// Bytes the user typed in the terminal, to be written to the device.
@@ -174,9 +204,12 @@ pub async fn terminal_resize(
 #[command]
 pub async fn terminal_close(
     connection_id: String,
+    token: u64,
     sessions: State<'_, Sessions>,
 ) -> Result<(), TerminalError> {
-    sessions.remove(&connection_id);
+    // Only closes the session this token was issued for, so a close that
+    // arrives after a re-open leaves the new session alone.
+    sessions.remove_if_current(&connection_id, token);
     Ok(())
 }
 
@@ -196,12 +229,14 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_or_duplicate_id_is_refused() {
+    fn an_empty_id_is_refused_and_a_duplicate_id_replaces_the_old_one() {
         let s = Sessions::default();
         assert!(s.register("").is_err());
         s.register("a").unwrap();
 
-        assert!(s.register("a").is_err());
+        // Re-registering the same id is fine: the old session is stopped (see
+        // `reopen_tests::registering_the_same_id_again_replaces_the_old_session`).
+        assert!(s.register("a").is_ok());
         assert!(s.register("b").is_ok());
     }
 
@@ -259,5 +294,83 @@ mod tests {
         s.remove("a");
 
         assert!(s.write_input("a", b"x".to_vec()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod reopen_tests {
+    use super::*;
+    use serux_transport::LinkState;
+
+    /// Prove-It for the "session is already open" bug: the window ran the open
+    /// effect twice (React StrictMode) and the second call failed, leaving the
+    /// panel with the error and no stream. Re-opening the same id must succeed.
+    #[test]
+    fn registering_the_same_id_again_replaces_the_old_session() {
+        let s = Sessions::default();
+        let (old_link, old_stop) = s.register("com:demo").unwrap();
+
+        let (new_link, _new_stop) = s.register("com:demo").unwrap();
+
+        // The second open is given its own link.
+        assert!(!Arc::ptr_eq(&old_link, &new_link));
+        // The first session is stopped and closed, so its spawned task ends.
+        assert!(old_stop.load(Ordering::Relaxed));
+        assert_eq!(old_link.state(), LinkState::Closed);
+        // The new session is live.
+        assert_eq!(new_link.state(), LinkState::Open);
+        // Only one session is tracked under the id.
+        assert!(s.get("com:demo").is_some());
+    }
+}
+
+#[cfg(test)]
+mod late_close_tests {
+    use super::*;
+    use serux_transport::LinkState;
+
+    /// StrictMode runs open, close, open. The first close can reach the backend
+    /// after the second open. It must close only the session it belongs to, or
+    /// the live terminal disappears right after the window shows.
+    #[test]
+    fn a_late_close_of_the_old_session_does_not_close_the_new_one() {
+        let s = Sessions::default();
+        let (old_link, _) = s.register("com:demo").unwrap();
+        let old_token = s.token_of("com:demo").unwrap();
+
+        let (new_link, new_stop) = s.register("com:demo").unwrap();
+        s.remove_if_current("com:demo", old_token);
+
+        assert_eq!(
+            new_link.state(),
+            LinkState::Open,
+            "the new session must survive"
+        );
+        assert!(!new_stop.load(Ordering::Relaxed));
+        assert!(s.get("com:demo").is_some());
+        assert_eq!(old_link.state(), LinkState::Closed);
+    }
+
+    #[test]
+    fn closing_with_the_current_token_does_close_it() {
+        let s = Sessions::default();
+        let (link, stop) = s.register("a").unwrap();
+        let token = s.token_of("a").unwrap();
+
+        s.remove_if_current("a", token);
+
+        assert!(stop.load(Ordering::Relaxed));
+        assert_eq!(link.state(), LinkState::Closed);
+        assert!(s.get("a").is_none());
+    }
+
+    #[test]
+    fn every_registration_gets_a_different_token() {
+        let s = Sessions::default();
+        s.register("a").unwrap();
+        let first = s.token_of("a").unwrap();
+        s.register("a").unwrap();
+
+        assert_ne!(first, s.token_of("a").unwrap());
     }
 }
