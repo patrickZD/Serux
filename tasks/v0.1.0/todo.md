@@ -74,7 +74,7 @@ product_version: v0.1.0
 
 ## 阶段 2 技术验证
 
-- [ ] **T7 构建基线：`tauri build` 实测**
+- [x] **T7 构建基线：`tauri build` 实测**（Windows 部分完成；Ubuntu `cargo build --release` 待办，WSL2 里还没有 Rust 工具链）
   - 验收：Windows 上 `npm run tauri build` 成功。记录 exe 大小、安装包大小、冷启动到首屏的时间。WSL2 Ubuntu 上 `cargo build --release` 成功（只验证后端 crate，不含 Tauri 窗口）。结果写入 ADR-0001 的"验证"节，作为每个版本对比的基线，不设硬性上限。release profile 加 `lto`、`strip`、`codegen-units = 1`。
   - Verify：`npm run tauri build`，贴出产物大小。`wsl -d Ubuntu-22.04 -- cargo build --release --workspace`。
   - 依赖：T3。文件：`Cargo.toml`（profile）、`docs/decisions/0001-*.md`。规模：S。

@@ -53,7 +53,23 @@ superseded_by: null
 
 ## 验证
 
-脚手架建立后先做技术验证：在 Windows 11 和 Ubuntu 22.04 上用合成数据向 xterm.js 持续推送 `<UI_THROUGHPUT_TARGET>`，测量帧率和按键延迟。检查状态：待验证。
+### 构建基线（T7，2026-11-17，Windows 11）
+
+基线用于每个版本对比，不设硬性上限。
+
+| 项目 | 结果 | 说明 |
+|---|---|---|
+| `serux.exe`（release） | 7,878,144 字节 | `lto`、`strip`、`codegen-units = 1` |
+| NSIS 安装包 `Serux_0.1.0_x64-setup.exe` | 1,971,128 字节 | 当前用户安装 |
+| 窗口句柄出现 | 402、158、137、122、139 毫秒（5 次） | 只代表窗口创建，不含 WebView 内容渲染。首屏时间待前端加渲染完成埋点后补测 |
+| 前端 JS | 611.94 kB（gzip 171.20 kB） | Vite 提示单个 chunk 超过 500 kB |
+| 构建耗时 | 3 分 10 秒（首次，含依赖编译） | |
+
+待办：Ubuntu 22.04 上 `cargo build --release --workspace`。WSL2 的 `Ubuntu-22.04` 没有 Rust 工具链，按维护者决定先做 Windows，Ubuntu 后补。
+
+### 终端吞吐（T9）
+
+在 Windows 11 和 Ubuntu 22.04 上用合成数据向 xterm.js 持续推送 `<UI_THROUGHPUT_TARGET>`，测量帧率和按键延迟。检查状态：待验证。
 
 ## 关联
 
