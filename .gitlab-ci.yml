@@ -1,0 +1,40 @@
+# GitLab CI for Serux. DESIGN.md section 8: S and M layers run here, H layer
+# (hardware-in-the-loop) is done by hand from a checklist.
+#
+# The runner operating system and permissions are not decided yet (P-08).
+# These jobs assume a Linux runner with a Docker executor. A Windows runner
+# for the Windows-only M-layer tests and the installer build is added in T45.
+
+stages:
+  - check
+
+default:
+  image: rust:latest
+
+variables:
+  CARGO_TERM_COLOR: always
+
+lint:
+  stage: check
+  script:
+    - rustup component add rustfmt clippy
+    - cargo fmt --all -- --check
+    - cargo clippy --workspace --all-targets -- -D warnings
+
+test:
+  stage: check
+  script:
+    - cargo test --workspace
+
+deny:
+  stage: check
+  script:
+    - cargo install --locked cargo-deny
+    - cargo deny check licenses
+
+deps:
+  stage: check
+  script:
+    - apt-get update -qq && apt-get install -y -qq python3
+    - python3 -I -m unittest discover -s tools -p "test_check_deps.py"
+    - python3 -I tools/check-deps.py

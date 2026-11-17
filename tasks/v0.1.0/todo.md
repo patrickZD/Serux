@@ -38,7 +38,7 @@ product_version: v0.1.0
 
 ## 阶段 1 基础
 
-- [ ] **T2 Cargo workspace 骨架、依赖方向检查、许可证闸门**
+- [x] **T2 Cargo workspace 骨架、依赖方向检查、许可证闸门**
   - 验收：
     - 根 `Cargo.toml` 为 workspace，`crates/` 下有 `serux-types`、`serux-transport`、`serux-term`、`serux-policy`、`serux-console`、`serux-llm`、`serux-agent`、`serux-store`、`serux-network` 九个空 crate，每个只有 `lib.rs` 和一条通过的冒烟测试。
     - `tools/check-deps.py` 读 `cargo metadata`，违反 §4.2 依赖方向时返回非零（`serux-transport`、`serux-term` 不依赖 agent、llm、policy）。

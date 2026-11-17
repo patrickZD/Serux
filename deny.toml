@@ -1,0 +1,31 @@
+# License gate for ADR-0003 (AC-17, RL-12). Run: cargo deny check licenses
+#
+# Only the allow list below is accepted. Anything else, including GPL, LGPL,
+# AGPL, SSPL, EUPL, non-commercial terms and unlicensed crates, fails the check.
+
+[graph]
+# DESIGN.md A-01: Windows 10/11 and Ubuntu 22.04/24.04, x64 only.
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    # ADR-0003: conditionally allowed, only as unmodified dependencies.
+    "MPL-2.0",
+]
+confidence-threshold = 0.8
+
+[licenses.private]
+# Workspace crates are `publish = false` and carry no license field yet.
+ignore = true
