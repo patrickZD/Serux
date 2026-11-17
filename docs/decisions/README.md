@@ -27,7 +27,7 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0006](0006-console-profiles.md) | 多控制台支持由控制台配置文件数据驱动 | proposed | 2026-11-09 |
 | [ADR-0007](0007-serial-sentinel-completion.md) | 串口 Linux shell 用起止哨兵界定命令输出 | proposed | 2026-11-09 |
 | [ADR-0008](0008-ssh-russh-exec-channel.md) | SSH 使用 russh，AI 命令走独立 exec channel | proposed | 2026-11-09 |
-| [ADR-0009](0009-headless-terminal-model.md) | 后端维护无头终端模型供 AI 读屏 | proposed | 2026-11-09 |
+| [ADR-0009](0009-headless-terminal-model.md) | 后端维护无头终端模型供 AI 读屏 | accepted | 2026-11-18 |
 | [ADR-0010](0010-credential-fill-by-reference.md) | 凭据由 Serux 代填，AI 只持有凭据引用 | proposed | 2026-11-09 |
 | [ADR-0011](0011-writer-lease-and-takeover.md) | 每条连接单一写入者，FAE 可随时接管 | proposed | 2026-11-09 |
 | [ADR-0012](0012-append-only-audit-log.md) | 审计记录采用本地追加写 JSONL 与哈希链 | proposed | 2026-11-09 |

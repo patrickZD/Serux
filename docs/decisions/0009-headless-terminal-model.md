@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-11-09。2026-11-17 T8 评测完成，评测结果建议采用 `vt100`，待评审。
+`accepted`，2026-11-18。提议于 2026-11-09，2026-11-17 完成 T8 评测，维护者 2026-11-18 确认采用 `vt100`，`alacritty_terminal` 保留作对照。
 
 ## 上下文与驱动因素
 
