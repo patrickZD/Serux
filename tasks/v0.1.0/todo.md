@@ -106,7 +106,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-store session_dir`。`SERUX_HOME` 指向临时目录的测试，不污染真实目录。
   - 依赖：T10。文件：`crates/serux-store/src/{lib,home,session_dir}.rs`、测试。规模：S。
 
-- [ ] **T12 `conn-<id>.jsonl` 帧编码、读回、属性测试**
+- [x] **T12 `conn-<id>.jsonl` 帧编码、读回、属性测试**
   - 验收：每行一帧，字段 `v`、`ts`（RFC 3339 UTC 纳秒）、`dir`、`kind`、`enc`、`data`。解码后再编码得到原字节时用 `utf8`，否则用 `b64`。非法 UTF-8、GBK、半个多字节字符、NUL 往返逐字节相同（AC-49、RL-16）。崩溃后最后一行不完整时，读回丢弃该行并继续。
   - Verify：`cargo test -p serux-store frame`，含 `proptest` 往返属性测试（任意字节序列）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/frame_codec.rs`、`crates/serux-store/src/frame_writer.rs`、测试。规模：M。

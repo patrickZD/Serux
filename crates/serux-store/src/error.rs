@@ -11,6 +11,13 @@ pub enum StoreError {
     InvalidSessionName(String),
     /// No session directory has that name.
     SessionNotFound(String),
+    /// A frame's `data` cannot be turned back into bytes, or a frame cannot be written.
+    InvalidFrameData(String),
+    /// A line in the middle of a log is not a valid frame. `line` counts from 1.
+    CorruptFrame {
+        line: usize,
+        reason: String,
+    },
     Io(io::Error),
 }
 
@@ -25,6 +32,10 @@ impl fmt::Display for StoreError {
             }
             StoreError::InvalidSessionName(name) => write!(f, "invalid session name {name:?}"),
             StoreError::SessionNotFound(name) => write!(f, "session {name:?} not found"),
+            StoreError::InvalidFrameData(why) => write!(f, "invalid frame data: {why}"),
+            StoreError::CorruptFrame { line, reason } => {
+                write!(f, "log line {line} is not a valid frame: {reason}")
+            }
             StoreError::Io(e) => write!(f, "storage error: {e}"),
         }
     }
