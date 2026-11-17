@@ -650,8 +650,10 @@ note = "read-only sampling, bounded by timeout"
 
 ```text
 decide(action, ctx):
-  # §4.8.1: observe mode denies every byte-sending action
-  if ctx.mode == observe: return Deny(observe_mode)
+  # §4.8.1: observe mode denies every AI-originated byte-sending action.
+  # A user click on an AI suggestion is a separate source (ADR-0042).
+  if ctx.mode == observe and action.source != UserClickedSuggestion:
+    return Deny(observe_mode)
   if not ctx.console_state.accepts(action): return Deny(console_state)
   risk = classify(action, ctx.profile)  # §4.8.2
   if risk == R3: return Deny(forbidden)
@@ -660,6 +662,8 @@ decide(action, ctx):
   # no rule or mode can lower R2
   if risk == R2: return AskStrong
   if hit == ask: return Ask
+  # the click is the confirmation for R0 and R1
+  if action.source == UserClickedSuggestion and risk in (R0, R1): return Allow
   if hit == allow: return Allow
   if risk == R0: return Allow
   if risk == R1 and ctx.mode == auto: return Allow
@@ -669,13 +673,15 @@ decide(action, ctx):
 
 模式与等级的默认结果（未命中规则时）：
 
-| | `observe` | `ask` | `auto` |
-|---|---|---|---|
-| R0 | 拒绝 | 自动 | 自动 |
-| R1 | 拒绝 | 询问 | 自动 |
-| U | 拒绝 | 询问 | 询问 |
-| R2 | 拒绝 | 单独确认 | 单独确认 |
-| R3 | 拒绝 | 拒绝 | 拒绝 |
+| | `observe`（AI 发起） | `observe`（点击建议，ADR-0042） | `ask` | `auto` |
+|---|---|---|---|---|
+| R0 | 拒绝 | 点击即发送 | 自动 | 自动 |
+| R1 | 拒绝 | 点击即发送 | 询问 | 自动 |
+| U | 拒绝 | 询问 | 询问 | 询问 |
+| R2 | 拒绝 | 单独确认 | 单独确认 | 单独确认 |
+| R3 | 拒绝 | 拒绝（按钮置灰） | 拒绝 | 拒绝 |
+
+命中 `ask` 规则时，点击建议也要询问。命中 `deny` 规则时拒绝。
 
 #### 4.8.5 对不可信输入的处理
 
