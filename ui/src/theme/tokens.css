@@ -1,0 +1,111 @@
+/*
+ * Design tokens (DESIGN.md 4.16, ADR-0019). This is the only file in ui/src
+ * that may contain color values (RL-19). Components read the variables.
+ * Contrast of risk, accent, foreground and tag colors is checked against every
+ * surface by ui/src/theme/contrast.test.ts (AC-24, at least 4.5:1).
+ */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --srx-bg-base: #0a0c10;
+  --srx-bg-panel: #161922;
+  --srx-bg-raised: #1b1f2a;
+  --srx-bg-sunken: #20252f;
+  --srx-line: #262b38;
+
+  --srx-fg-primary: #d6d9e0;
+  --srx-fg-muted: #8a91a3;
+
+  --srx-accent-primary: #5aa1ff;
+  --srx-accent-on: #04101f;
+
+  --srx-risk-r0: #56c87a;
+  --srx-risk-r1: #5aa1ff;
+  --srx-risk-r2: #ff8a4c;
+  --srx-risk-r3: #f06565;
+
+  --srx-tag-violet: #c4acff;
+  --srx-tag-pink: #ff8fc0;
+  --srx-tag-teal: #3ec9c2;
+  --srx-tag-indigo: #a3aeff;
+  --srx-tag-sand: #d9b080;
+  --srx-tag-steel: #a3b4c8;
+
+  --srx-term-bg: #05070a;
+  --srx-term-fg: #d6d9e0;
+  --srx-term-cursor: #d6d9e0;
+  --srx-term-selection: #1d3a66;
+  --srx-term-ansi-0: #1c1f26;
+  --srx-term-ansi-1: #f06565;
+  --srx-term-ansi-2: #56c87a;
+  --srx-term-ansi-3: #e8b94b;
+  --srx-term-ansi-4: #5aa1ff;
+  --srx-term-ansi-5: #b088ff;
+  --srx-term-ansi-6: #3ec9c2;
+  --srx-term-ansi-7: #c9ced8;
+  --srx-term-ansi-8: #5c6475;
+  --srx-term-ansi-9: #ff8a8a;
+  --srx-term-ansi-10: #7be39a;
+  --srx-term-ansi-11: #f5d070;
+  --srx-term-ansi-12: #8cbcff;
+  --srx-term-ansi-13: #cdb0ff;
+  --srx-term-ansi-14: #6fe0da;
+  --srx-term-ansi-15: #ffffff;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --srx-bg-base: #f6f7fb;
+  --srx-bg-panel: #ffffff;
+  --srx-bg-raised: #f0f2f8;
+  --srx-bg-sunken: #e6eaf3;
+  --srx-line: #d8dde7;
+
+  --srx-fg-primary: #1a1d24;
+  --srx-fg-muted: #5c6573;
+
+  --srx-accent-primary: #1a62cf;
+  --srx-accent-on: #ffffff;
+
+  --srx-risk-r0: #14733a;
+  --srx-risk-r1: #1a62cf;
+  --srx-risk-r2: #a84a10;
+  --srx-risk-r3: #c02a2a;
+
+  --srx-tag-violet: #5b36b8;
+  --srx-tag-pink: #9c2760;
+  --srx-tag-teal: #085c58;
+  --srx-tag-indigo: #3341b8;
+  --srx-tag-sand: #7a4f18;
+  --srx-tag-steel: #3f5269;
+
+  --srx-term-bg: #f8f9fb;
+  --srx-term-fg: #1a1d24;
+  --srx-term-cursor: #1a1d24;
+  --srx-term-selection: #c7d9f3;
+  --srx-term-ansi-0: #1a1d24;
+  --srx-term-ansi-1: #b3261e;
+  --srx-term-ansi-2: #167d3c;
+  --srx-term-ansi-3: #8a5a00;
+  --srx-term-ansi-4: #1a62cf;
+  --srx-term-ansi-5: #6940d6;
+  --srx-term-ansi-6: #0b7d78;
+  --srx-term-ansi-7: #5c6573;
+  --srx-term-ansi-8: #4a5260;
+  --srx-term-ansi-9: #d6403a;
+  --srx-term-ansi-10: #1f9a4d;
+  --srx-term-ansi-11: #a66a00;
+  --srx-term-ansi-12: #2e7be6;
+  --srx-term-ansi-13: #8560e8;
+  --srx-term-ansi-14: #0f9690;
+  --srx-term-ansi-15: #0a0c10;
+}
+
+html,
+body,
+#root {
+  background: var(--srx-bg-base);
+  color: var(--srx-fg-primary);
+}

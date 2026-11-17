@@ -10,5 +10,15 @@
     "continue": "Continue",
     "subtitle": "You can change this later in Settings.",
     "title": "Choose UI language"
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light",
+    "system": "Follow system"
+  },
+  "themePrompt": {
+    "continue": "Continue",
+    "subtitle": "You can change this later in Settings.",
+    "title": "Choose UI theme"
   }
 }

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 
@@ -14,6 +14,7 @@ const { instances, FakeTerminal, FakeFitAddon } = vi.hoisted(() => {
     disposed: boolean;
     focused: boolean;
     loaded: unknown[];
+    options: { theme?: unknown };
   }> = [];
 
   class FakeTerminalCtor {
@@ -21,8 +22,10 @@ const { instances, FakeTerminal, FakeFitAddon } = vi.hoisted(() => {
     disposed = false;
     focused = false;
     loaded: unknown[] = [];
+    options: { theme?: unknown };
 
-    constructor() {
+    constructor(options: { theme?: unknown } = {}) {
+      this.options = { ...options };
       list.push(this);
     }
 
@@ -78,6 +81,33 @@ describe("TerminalView", () => {
     render(<TerminalView />);
 
     expect(instances[0]?.focused).toBe(true);
+  });
+
+  it("starts with the colors read from the theme tokens", () => {
+    render(<TerminalView />);
+
+    expect(instances[0]?.options.theme).toBeDefined();
+  });
+
+  it("applies a fresh theme when data-theme changes", async () => {
+    // Switching between dark and light must repaint the terminal (ADR-0019).
+    render(<TerminalView />);
+    const first = instances[0]?.options.theme;
+
+    document.documentElement.setAttribute("data-theme", "light");
+
+    await waitFor(() => expect(instances[0]?.options.theme).not.toBe(first));
+  });
+
+  it("stops watching the theme after unmount", async () => {
+    const { unmount } = render(<TerminalView />);
+    unmount();
+    const afterUnmount = instances[0]?.options.theme;
+
+    document.documentElement.setAttribute("data-theme", "dark");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(instances[0]?.options.theme).toBe(afterUnmount);
   });
 
   it("disposes the xterm instance when the component unmounts", () => {

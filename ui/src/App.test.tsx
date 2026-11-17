@@ -28,21 +28,43 @@ describe("App", () => {
     expect(screen.queryByTestId("terminal-view")).toBeNull();
   });
 
-  it("shows the terminal once the language is confirmed", async () => {
+  it("asks for a theme after the language, still before the terminal", async () => {
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     render(<App />);
 
     fireEvent.click(screen.getByText("继续"));
 
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
+    expect(screen.queryByTestId("terminal-view")).toBeNull();
+  });
+
+  it("shows the terminal once language and theme are confirmed", async () => {
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    render(<App />);
+
+    fireEvent.click(screen.getByText("继续"));
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
+    fireEvent.click(screen.getByText("继续"));
+
     await waitFor(() => expect(screen.getByTestId("terminal-view")).toBeTruthy());
   });
 
-  it("goes straight to the terminal when a language was chosen before", async () => {
+  it("goes straight to the terminal when both were chosen before", async () => {
     localStorage.setItem("serux.language", "zh");
+    localStorage.setItem("serux.theme", "dark");
     await initI18n({ navigatorLanguages: ["en-US"] });
 
     render(<App />);
 
     expect(screen.getByTestId("terminal-view")).toBeTruthy();
+  });
+
+  it("asks only for the theme when the language is already known", async () => {
+    localStorage.setItem("serux.language", "zh");
+    await initI18n({ navigatorLanguages: ["en-US"] });
+
+    render(<App />);
+
+    expect(screen.getByText("选择界面主题")).toBeTruthy();
   });
 });

@@ -62,7 +62,7 @@ product_version: v0.1.0
   - Verify：`node tools/check-i18n.mjs`、`npm test`（locale 探测的单元测试）。
   - 依赖：T4。文件：`ui/src/i18n/index.ts`、`ui/src/i18n/en.json`、`ui/src/i18n/zh.json`、`tools/check-i18n.mjs`、`ui/src/i18n/i18n.test.ts`。规模：M。
 
-- [ ] **T6 主题变量与对比度测试**
+- [x] **T6 主题变量与对比度测试**
   - 验收：`--srx-bg-*`、`--srx-fg-*`、`--srx-accent-*`、`--srx-risk-*`、`--srx-tag-*`、终端 ANSI 一组。深色、浅色、跟随系统，默认深色，首启弹一次选择。组件不写死色值（RL-19）。`tools/check-contrast.mjs` 验证风险色和标签文字在两个主题的各底色上不低于 4.5:1。
   - Verify：`node tools/check-contrast.mjs`、`npm test`。切换主题，肉眼确认终端区域深浅主题下可读。
   - 依赖：T4。文件：`ui/src/theme/tokens.css`、`ui/src/theme/useTheme.ts`、`tools/check-contrast.mjs`、`ui/src/theme/theme.test.ts`。规模：M。
