@@ -8,6 +8,7 @@ pub mod hash_chain;
 pub mod home;
 pub mod meta;
 pub mod recorder;
+pub mod recover;
 pub mod session_dir;
 
 #[cfg(test)]

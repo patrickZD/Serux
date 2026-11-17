@@ -11,6 +11,12 @@
     "subtitle": "You can change this later in Settings.",
     "title": "Choose UI language"
   },
+  "recovery": {
+    "heading": "The previous session ended without closing. {{count}} item(s) to review.",
+    "item": "{{device}} ({{name}}) was closed as interrupted.",
+    "unrecoverable": "These logs could not be verified and were left as found:",
+    "dismiss": "Dismiss"
+  },
   "terminal": {
     "unavailable": "The terminal could not be opened"
   },

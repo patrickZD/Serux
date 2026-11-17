@@ -3180,10 +3180,13 @@ name = "serux-app"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "serux-store",
  "serux-transport",
  "serux-types",
  "tauri",
  "tauri-build",
+ "time",
  "tokio",
 ]
 

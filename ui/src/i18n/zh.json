@@ -11,6 +11,12 @@
     "subtitle": "之后可以在设置里修改。",
     "title": "选择界面语言"
   },
+  "recovery": {
+    "heading": "上次运行未正常关闭。有 {{count}} 条需要查看。",
+    "item": "{{device}}（{{name}}）已标记为中断。",
+    "unrecoverable": "下列日志无法校验，已原样保留：",
+    "dismiss": "知道了"
+  },
   "terminal": {
     "unavailable": "无法打开终端"
   },

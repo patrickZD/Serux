@@ -146,7 +146,7 @@ product_version: v0.1.0
   - Verify：`npm test`（面板挂载、销毁时释放监听）、`npm run tauri dev` 手动输入和回显。
   - 依赖：T4、T9、T16。文件：`ui/src/terminal/{TerminalPanel.tsx,channel.ts}`、`src-tauri/src/terminal.rs`、`src-tauri/src/main.rs`（改）。规模：M。
 
-- [ ] **T20 异常退出恢复（AC-52）**
+- [x] **T20 异常退出恢复（AC-52）**
   - 验收：应用异常退出后重新打开，会话未写 `session.ended` 的，标记为 `interrupted`，恢复提示可见。
   - Verify：`cargo test -p serux-store recover`，杀进程模拟，下次启动读到 `interrupted`。
   - 依赖：T11、T13。文件：`crates/serux-store/src/recover.rs`、`src-tauri/src/main.rs`（改）、测试。规模：S。
