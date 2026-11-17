@@ -1,0 +1,187 @@
+//! Audit event types (DESIGN.md 4.13, ADR-0012).
+//!
+//! One event is one line of `events.jsonl`. Hash chaining and writing belong
+//! to the store; this module only defines the shape.
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+
+use crate::ids::{ConnectionId, SessionId};
+
+/// Who caused the event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Actor {
+    User,
+    Ai,
+    System,
+}
+
+/// The closed list of event types in DESIGN.md 4.13. A name that is not on the
+/// list fails to parse, so a typo cannot reach the audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EventType {
+    #[serde(rename = "connection.state")]
+    ConnectionState,
+    #[serde(rename = "mode.changed")]
+    ModeChanged,
+    #[serde(rename = "rule.changed")]
+    RuleChanged,
+    #[serde(rename = "skill.loaded")]
+    SkillLoaded,
+    #[serde(rename = "skill.step")]
+    SkillStep,
+    #[serde(rename = "skill_draft.generated")]
+    SkillDraftGenerated,
+    #[serde(rename = "skill.saved")]
+    SkillSaved,
+    #[serde(rename = "host.probed")]
+    HostProbed,
+    #[serde(rename = "action.proposed")]
+    ActionProposed,
+    #[serde(rename = "action.decided")]
+    ActionDecided,
+    #[serde(rename = "action.approved")]
+    ActionApproved,
+    #[serde(rename = "action.rejected")]
+    ActionRejected,
+    #[serde(rename = "action.started")]
+    ActionStarted,
+    #[serde(rename = "action.finished")]
+    ActionFinished,
+    #[serde(rename = "credential.filled")]
+    CredentialFilled,
+    #[serde(rename = "llm.request")]
+    LlmRequest,
+    #[serde(rename = "llm.error")]
+    LlmError,
+    #[serde(rename = "takeover")]
+    Takeover,
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "log.gap")]
+    LogGap,
+    #[serde(rename = "session.started")]
+    SessionStarted,
+    #[serde(rename = "session.ended")]
+    SessionEnded,
+    #[serde(rename = "network.rejected")]
+    NetworkRejected,
+}
+
+/// One line of `events.jsonl`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AuditEvent {
+    /// Increases by one per event within a session.
+    pub seq: u64,
+    #[serde(with = "time::serde::rfc3339")]
+    pub ts: OffsetDateTime,
+    pub session_id: SessionId,
+    #[serde(rename = "type")]
+    pub event_type: EventType,
+    pub actor: Actor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_id: Option<ConnectionId>,
+    /// Links `action.*` events that belong to one AI action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_id: Option<String>,
+    /// Type-specific details. Never holds credentials (RL-03).
+    pub payload: serde_json::Value,
+    /// Lowercase hex SHA-256 of the previous line (ADR-0012).
+    pub prev_hash: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::{ConnectionId, SessionId};
+    use time::macros::datetime;
+
+    fn event() -> AuditEvent {
+        AuditEvent {
+            seq: 7,
+            ts: datetime!(2026-11-17 13:04:05.5 UTC),
+            session_id: SessionId::new("a1b2c3").unwrap(),
+            event_type: EventType::ConnectionState,
+            actor: Actor::System,
+            connection_id: Some("com:thor-a".parse::<ConnectionId>().unwrap()),
+            action_id: None,
+            payload: serde_json::json!({"state": "open"}),
+            prev_hash: "ab".repeat(32),
+        }
+    }
+
+    #[test]
+    fn serializes_type_and_actor_as_documented_strings() {
+        let json = serde_json::to_value(event()).unwrap();
+
+        assert_eq!(json["type"], "connection.state");
+        assert_eq!(json["actor"], "system");
+        assert_eq!(json["connection_id"], "com:thor-a");
+        assert_eq!(json["seq"], 7);
+        assert_eq!(json["session_id"], "a1b2c3");
+    }
+
+    #[test]
+    fn absent_optional_fields_are_left_out() {
+        let mut e = event();
+        e.connection_id = None;
+        let json = serde_json::to_value(&e).unwrap();
+
+        assert!(json.get("connection_id").is_none());
+        assert!(json.get("action_id").is_none());
+    }
+
+    #[test]
+    fn round_trips_and_stays_on_one_line() {
+        let mut e = event();
+        e.action_id = Some("act-1".into());
+        let line = serde_json::to_string(&e).unwrap();
+
+        assert!(!line.contains('\n'));
+        assert_eq!(serde_json::from_str::<AuditEvent>(&line).unwrap(), e);
+    }
+
+    #[test]
+    fn every_documented_event_type_has_a_stable_name() {
+        let names = [
+            "connection.state",
+            "mode.changed",
+            "rule.changed",
+            "skill.loaded",
+            "skill.step",
+            "skill_draft.generated",
+            "skill.saved",
+            "host.probed",
+            "action.proposed",
+            "action.decided",
+            "action.approved",
+            "action.rejected",
+            "action.started",
+            "action.finished",
+            "credential.filled",
+            "llm.request",
+            "llm.error",
+            "takeover",
+            "stop",
+            "log.gap",
+            "session.started",
+            "session.ended",
+            "network.rejected",
+        ];
+        for name in names {
+            let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
+
+            assert_eq!(serde_json::to_string(&t).unwrap(), format!("\"{name}\""));
+        }
+        assert!(serde_json::from_str::<EventType>("\"made.up\"").is_err());
+    }
+
+    #[test]
+    fn rejects_an_unknown_actor_and_a_bad_session_id() {
+        let good = serde_json::to_string(&event()).unwrap();
+
+        assert!(serde_json::from_str::<AuditEvent>(&good.replace("system", "robot")).is_err());
+        assert!(serde_json::from_str::<AuditEvent>(&good.replace("a1b2c3", "BAD ID")).is_err());
+    }
+}

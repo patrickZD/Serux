@@ -1,0 +1,307 @@
+//! Identifier types. Every ID is validated on construction and on
+//! deserialization, so an invalid value cannot exist (ADR-0038).
+
+use std::fmt;
+use std::str::FromStr;
+
+/// Longest allowed slug, in characters.
+pub const SLUG_MAX_LEN: usize = 32;
+
+/// Why an identifier was rejected. Never panics on bad input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IdError {
+    Empty,
+    TooLong { len: usize },
+    InvalidChar { ch: char, index: usize },
+    UnknownKind(String),
+    MissingSeparator,
+}
+
+impl fmt::Display for IdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            IdError::Empty => write!(f, "identifier is empty"),
+            IdError::TooLong { len } => {
+                write!(
+                    f,
+                    "identifier is {len} characters, the limit is {SLUG_MAX_LEN}"
+                )
+            }
+            IdError::InvalidChar { ch, index } => {
+                write!(f, "character {ch:?} at position {index} is not allowed")
+            }
+            IdError::UnknownKind(kind) => write!(f, "unknown connection kind {kind:?}"),
+            IdError::MissingSeparator => write!(f, "connection id must look like <kind>:<slug>"),
+        }
+    }
+}
+
+impl std::error::Error for IdError {}
+
+/// Check the slug rule: lowercase letters, digits and hyphens, 1 to 32 chars.
+pub fn validate_slug(s: &str) -> Result<(), IdError> {
+    if s.is_empty() {
+        return Err(IdError::Empty);
+    }
+    let len = s.chars().count();
+    if len > SLUG_MAX_LEN {
+        return Err(IdError::TooLong { len });
+    }
+    for (index, ch) in s.chars().enumerate() {
+        if !(ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-') {
+            return Err(IdError::InvalidChar { ch, index });
+        }
+    }
+    Ok(())
+}
+
+macro_rules! slug_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(String);
+
+        impl $name {
+            pub fn new(value: &str) -> Result<Self, IdError> {
+                validate_slug(value)?;
+                Ok(Self(value.to_owned()))
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl FromStr for $name {
+            type Err = IdError;
+
+            fn from_str(s: &str) -> Result<Self, IdError> {
+                Self::new(s)
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(&self.0)
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let raw = String::deserialize(deserializer)?;
+                Self::new(&raw).map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+slug_id!(
+    /// One recording session. Also the `<short-id>` part of the session directory name.
+    SessionId
+);
+slug_id!(
+    /// One device profile.
+    DeviceId
+);
+slug_id!(
+    /// One customer tag in `tags.json` (ADR-0041).
+    TagId
+);
+
+/// Transport of a connection. `pty` is added with the local terminal (ADR-0038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ConnectionKind {
+    Com,
+    Ssh,
+}
+
+impl ConnectionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ConnectionKind::Com => "com",
+            ConnectionKind::Ssh => "ssh",
+        }
+    }
+}
+
+/// `<kind>:<slug>`, written into audit events, tool arguments and session logs.
+/// The format is fixed once written to disk (ADR-0038).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ConnectionId {
+    kind: ConnectionKind,
+    slug: String,
+}
+
+impl ConnectionId {
+    pub fn new(kind: ConnectionKind, slug: &str) -> Result<Self, IdError> {
+        validate_slug(slug)?;
+        Ok(Self {
+            kind,
+            slug: slug.to_owned(),
+        })
+    }
+
+    pub fn kind(&self) -> ConnectionKind {
+        self.kind
+    }
+
+    pub fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+impl FromStr for ConnectionId {
+    type Err = IdError;
+
+    fn from_str(s: &str) -> Result<Self, IdError> {
+        let (kind, slug) = s.split_once(':').ok_or(IdError::MissingSeparator)?;
+        let kind = match kind {
+            "com" => ConnectionKind::Com,
+            "ssh" => ConnectionKind::Ssh,
+            other => return Err(IdError::UnknownKind(other.to_owned())),
+        };
+        Self::new(kind, slug)
+    }
+}
+
+impl fmt::Display for ConnectionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.kind.as_str(), self.slug)
+    }
+}
+
+impl serde::Serialize for ConnectionId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ConnectionId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slug_accepts_valid_values() {
+        for ok in ["a", "thor-a-debug", "0", "a-1-b", &"x".repeat(32)] {
+            assert_eq!(validate_slug(ok), Ok(()), "{ok}");
+        }
+    }
+
+    #[test]
+    fn slug_rejects_invalid_values() {
+        let long = "x".repeat(33);
+        let cases: [(&str, IdError); 7] = [
+            ("", IdError::Empty),
+            (&long, IdError::TooLong { len: 33 }),
+            ("Thor", IdError::InvalidChar { ch: 'T', index: 0 }),
+            ("a_b", IdError::InvalidChar { ch: '_', index: 1 }),
+            ("a b", IdError::InvalidChar { ch: ' ', index: 1 }),
+            ("a:b", IdError::InvalidChar { ch: ':', index: 1 }),
+            (
+                "设备",
+                IdError::InvalidChar {
+                    ch: '设', index: 0
+                },
+            ),
+        ];
+        for (input, want) in cases {
+            assert_eq!(validate_slug(input), Err(want), "{input}");
+        }
+    }
+
+    #[test]
+    fn slug_length_counts_characters_not_bytes() {
+        // 33 multibyte chars must report the character count and not panic.
+        let s = "设".repeat(33);
+
+        assert!(validate_slug(&s).is_err());
+    }
+
+    #[test]
+    fn plain_ids_validate_and_round_trip_through_strings() {
+        let session = SessionId::new("a1b2c3").unwrap();
+        let device = DeviceId::from_str("thor-a").unwrap();
+        let tag = TagId::new("acme").unwrap();
+
+        assert_eq!(session.as_str(), "a1b2c3");
+        assert_eq!(device.to_string(), "thor-a");
+        assert_eq!(tag, TagId::from_str(&tag.to_string()).unwrap());
+        assert_eq!(
+            SessionId::new("Bad"),
+            Err(IdError::InvalidChar { ch: 'B', index: 0 })
+        );
+        assert_eq!(DeviceId::new(""), Err(IdError::Empty));
+        assert!(matches!(
+            TagId::new(&"x".repeat(40)),
+            Err(IdError::TooLong { len: 40 })
+        ));
+    }
+
+    #[test]
+    fn connection_id_parses_kind_and_slug() {
+        let id: ConnectionId = "com:thor-a-debug".parse().unwrap();
+
+        assert_eq!(id.kind(), ConnectionKind::Com);
+        assert_eq!(id.slug(), "thor-a-debug");
+        assert_eq!(id.to_string(), "com:thor-a-debug");
+        assert_eq!(
+            "ssh:thor-a".parse::<ConnectionId>().unwrap().kind(),
+            ConnectionKind::Ssh
+        );
+    }
+
+    #[test]
+    fn connection_id_rejects_bad_input_without_panicking() {
+        let long = format!("com:{}", "x".repeat(33));
+        let cases: [(&str, IdError); 8] = [
+            ("", IdError::MissingSeparator),
+            ("com", IdError::MissingSeparator),
+            ("pty:local-pwsh", IdError::UnknownKind("pty".into())),
+            ("COM:thor", IdError::UnknownKind("COM".into())),
+            ("udp:thor", IdError::UnknownKind("udp".into())),
+            ("com:", IdError::Empty),
+            ("com:Thor", IdError::InvalidChar { ch: 'T', index: 0 }),
+            (&long, IdError::TooLong { len: 33 }),
+        ];
+        for (input, want) in cases {
+            assert_eq!(input.parse::<ConnectionId>(), Err(want), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn connection_id_splits_only_at_the_first_colon() {
+        // The second colon lands in the slug and is rejected there.
+        assert_eq!(
+            "com:a:b".parse::<ConnectionId>(),
+            Err(IdError::InvalidChar { ch: ':', index: 1 })
+        );
+    }
+
+    #[test]
+    fn ids_serialize_as_plain_strings_and_validate_on_read() {
+        let conn: ConnectionId = "ssh:thor-a".parse().unwrap();
+        let json = serde_json::to_string(&conn).unwrap();
+
+        assert_eq!(json, "\"ssh:thor-a\"");
+        assert_eq!(serde_json::from_str::<ConnectionId>(&json).unwrap(), conn);
+        assert!(serde_json::from_str::<ConnectionId>("\"pty:x\"").is_err());
+        assert_eq!(
+            serde_json::to_string(&SessionId::new("s1").unwrap()).unwrap(),
+            "\"s1\""
+        );
+        assert!(serde_json::from_str::<DeviceId>("\"Bad Id\"").is_err());
+    }
+}

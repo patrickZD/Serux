@@ -2938,6 +2938,11 @@ version = "0.1.0"
 [[package]]
 name = "serux-types"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "time",
+]
 
 [[package]]
 name = "servo_arc"

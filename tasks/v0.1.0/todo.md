@@ -96,7 +96,7 @@ product_version: v0.1.0
 
 ## 阶段 3 存储与字节通路
 
-- [ ] **T10 `serux-types` 领域类型**
+- [x] **T10 `serux-types` 领域类型**
   - 验收：`ConnectionId { kind, slug }`（`kind` 只取 `com`、`ssh`；`slug` 小写字母数字连字符，最长 32，ADR-0038）、`SessionId`、`DeviceId`、`LogFrame`、`AuditEvent`（公用字段 `seq`、`ts`、`session_id`、`type`、`actor`、`connection_id`、`payload`、`prev_hash`）、`TagId`。非法输入返回错误枚举，不 panic。
   - Verify：`cargo test -p serux-types`（非法 `kind`、超长 `slug`、大写字母的表驱动用例）。
   - 依赖：T2。文件：`crates/serux-types/src/{lib,ids,frame,event}.rs`。规模：M。
