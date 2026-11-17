@@ -153,8 +153,8 @@ product_version: v0.1.0
 
 ### 检查点 C3（T20 之后）：磁盘格式冻结
 
-- [ ] `GATE` 全绿。AC-49、AC-50（存储部分）、AC-51、AC-52 通过。演示连接的字节显示到终端并无损写入会话目录。
-- [ ] `meta.json`、`conn-<id>.jsonl`、`events.jsonl` 的格式冻结，`schema_version` 为 1。此后改动要升版本。你评审后进入设备与串口。
+- [x] `GATE` 全绿。AC-49、AC-50（存储部分）、AC-51、AC-52 通过。演示连接的字节显示到终端并无损写入会话目录。（2026-11-18 评审通过。AC-50 的前端快照部分留到 T32、T43。）
+- [x] `meta.json`、`conn-<id>.jsonl`、`events.jsonl` 的格式冻结，`schema_version` 为 1。此后改动要升版本。你评审后进入设备与串口。
 
 ## 阶段 4 设备与标签
 

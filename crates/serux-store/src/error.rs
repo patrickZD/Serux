@@ -25,13 +25,23 @@ pub enum StoreError {
     },
     /// A credential reference is not `cred://<device_id>/<name>`.
     InvalidCredentialRef(String),
-    /// `meta.json` was written by a newer Serux than this one can read.
+    /// A document was written by a newer Serux than this one can read.
     UnsupportedSchema {
+        file: String,
         found: u32,
         supported: u32,
     },
     /// `meta.json` is not valid JSON or is missing a required field.
     InvalidMeta(String),
+    /// A versioned JSON document (`devices.json`, `tags.json`) is not valid.
+    InvalidDocument {
+        file: String,
+        why: String,
+    },
+    /// The input for a device or tag was refused. The message names the field.
+    InvalidInput(String),
+    /// No device or tag has that id.
+    NotFound(String),
     /// An earlier write failed, so the event log refuses further events until
     /// it is reopened. Fails closed so a half-written line is never extended.
     EventLogFailed,
@@ -55,13 +65,20 @@ impl fmt::Display for StoreError {
                     "credential reference {text:?} must look like cred://<device>/<name>"
                 )
             }
-            StoreError::UnsupportedSchema { found, supported } => {
+            StoreError::UnsupportedSchema {
+                file,
+                found,
+                supported,
+            } => {
                 write!(
                     f,
-                    "meta.json has schema_version {found}, this Serux reads up to {supported}"
+                    "{file} has schema_version {found}, this Serux reads up to {supported}"
                 )
             }
             StoreError::InvalidMeta(why) => write!(f, "invalid meta.json: {why}"),
+            StoreError::InvalidDocument { file, why } => write!(f, "invalid {file}: {why}"),
+            StoreError::InvalidInput(why) => write!(f, "invalid input: {why}"),
+            StoreError::NotFound(what) => write!(f, "{what} not found"),
             StoreError::BrokenChain { line, reason } => {
                 write!(f, "event log breaks at line {line}: {reason}")
             }

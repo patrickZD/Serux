@@ -158,6 +158,7 @@ pub fn read_meta(session_dir: &Path) -> Result<SessionMeta, StoreError> {
         .ok_or_else(|| StoreError::InvalidMeta("schema_version is missing".into()))?;
     if found > u64::from(SCHEMA_VERSION) {
         return Err(StoreError::UnsupportedSchema {
+            file: META_FILE.to_owned(),
             found: u32::try_from(found).unwrap_or(u32::MAX),
             supported: SCHEMA_VERSION,
         });
@@ -330,7 +331,8 @@ mod tests {
             read_meta(dir.path()),
             Err(StoreError::UnsupportedSchema {
                 found: 2,
-                supported: 1
+                supported: 1,
+                ..
             })
         ));
     }
