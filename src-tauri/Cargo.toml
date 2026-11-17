@@ -1,0 +1,19 @@
+[package]
+name = "serux-app"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "serux_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "serux"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.5", features = [] }

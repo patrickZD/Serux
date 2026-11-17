@@ -47,7 +47,7 @@ product_version: v0.1.0
   - Verify：`cargo test --workspace`、`python -I tools/check-deps.py`、`cargo deny check licenses`。故意加一条违规依赖，确认 `check-deps.py` 报错，再撤销。
   - 依赖：T1。文件：`Cargo.toml`、`crates/*/Cargo.toml`（批量）、`tools/check-deps.py`、`deny.toml`、`.gitlab-ci.yml`。规模：M。
 
-- [ ] **T3 Tauri 2 外壳和 `serux-app`**
+- [x] **T3 Tauri 2 外壳和 `serux-app`**
   - 验收：`src-tauri/` 为 `serux-app`，只做装配。`npm run tauri dev` 打开空白窗口。CSP 为 `default-src 'self'`，capability 只授予 Serux 自己的命令，不启用 shell、宽范围 fs、http 插件（§4.14）。
   - Verify：`npm run tauri dev` 手动确认窗口。`cargo test --workspace`。检查 `tauri.conf.json` 的 CSP 和 `capabilities/*.json` 没有被禁用的插件。
   - 依赖：T2。文件：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/src/main.rs`、`src-tauri/capabilities/default.json`。规模：M。
