@@ -111,7 +111,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-store frame`，含 `proptest` 往返属性测试（任意字节序列）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/frame_codec.rs`、`crates/serux-store/src/frame_writer.rs`、测试。规模：M。
 
-- [ ] **T13 `events.jsonl` 追加写与哈希链**
+- [x] **T13 `events.jsonl` 追加写与哈希链**
   - 验收：`seq` 单调递增，每行含前一行的 SHA-256（ADR-0012）。篡改任一行后校验函数报告断点位置。v0.1 事件类型：`connection.state`、`log.gap`、`credential.filled`（不含内容）、`session.started`、`session.ended`。写入失败返回错误并向调用方暴露（RL-10 的 v0.1 部分：事件写不进时界面报警，终端继续）。
   - Verify：`cargo test -p serux-store events`，含篡改检测、磁盘满注入（只读目录）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/{events,hash_chain}.rs`、测试。规模：S。

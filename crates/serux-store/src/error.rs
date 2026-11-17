@@ -18,6 +18,14 @@ pub enum StoreError {
         line: usize,
         reason: String,
     },
+    /// `events.jsonl` fails hash chain verification at `line` (1-based).
+    BrokenChain {
+        line: usize,
+        reason: String,
+    },
+    /// An earlier write failed, so the event log refuses further events until
+    /// it is reopened. Fails closed so a half-written line is never extended.
+    EventLogFailed,
     Io(io::Error),
 }
 
@@ -32,6 +40,12 @@ impl fmt::Display for StoreError {
             }
             StoreError::InvalidSessionName(name) => write!(f, "invalid session name {name:?}"),
             StoreError::SessionNotFound(name) => write!(f, "session {name:?} not found"),
+            StoreError::BrokenChain { line, reason } => {
+                write!(f, "event log breaks at line {line}: {reason}")
+            }
+            StoreError::EventLogFailed => {
+                write!(f, "event log is closed after a write failure, reopen it")
+            }
             StoreError::InvalidFrameData(why) => write!(f, "invalid frame data: {why}"),
             StoreError::CorruptFrame { line, reason } => {
                 write!(f, "log line {line} is not a valid frame: {reason}")

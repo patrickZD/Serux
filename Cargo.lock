@@ -3075,6 +3075,7 @@ dependencies = [
  "proptest",
  "serde_json",
  "serux-types",
+ "sha2 0.10.9",
  "time",
 ]
 
