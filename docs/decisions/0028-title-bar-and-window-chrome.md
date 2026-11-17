@@ -27,12 +27,12 @@ superseded_by: null
 Tauri 2 `decorations: false`。标题栏由前端自绘，从左到右：
 
 1. App logo + 名称
-2. 菜单栏：文件、编辑、视图、设备、AI、Skills、工具、帮助
+2. 菜单栏：文件、编辑、视图、会话、设备、工具、帮助（v0.1，AI 和 Skills 随功能上线再加）
 3. 中间留白（`-webkit-app-region: drag` 可拖动）
 4. 全局搜索（`Ctrl+K`）
 5. 窗口按钮：最小化 / 最大化 / 关闭
 
-菜单结构与功能的详细清单见 DESIGN.md §3.1。
+菜单结构与功能的详细清单见 DESIGN.md §3.1.1。
 
 ### 窗口拖拽缩放
 
