@@ -92,7 +92,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 | 编号 | 需求 |
 |---|---|
-| F-DEV-01 | FAE 可创建设备档案：名称（必填）、设备型号（选填，自由输入，历史值作候选，如 `N60`、`N1100`、`T80`）、平台标签（选填，如 `jetson-thor`，用于匹配知识包和 Skill）、客户标签（选填，0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
+| F-DEV-01 | FAE 可创建设备档案：名称（必填）、设备型号（选填，自由输入，历史值作候选，如 `N60`、`N1100`、`T80`）、平台标签（v0.2 起，如 `jetson-thor`，用于匹配知识包和 Skill，v0.1 不出现）、客户标签（选填，0..n 个，取自标签库，见 F-DEV-06）、默认权限模式（只能是 `observe` 或 `ask`，新建设备为 `observe`）、模型端点、数据外发策略 |
 | F-DEV-02 | 一个设备可关联 0..n 个串口连接和 0..n 个 SSH 连接。绑定关系由 FAE 显式建立，Serux 不自动推断 |
 | F-DEV-03 | 每个连接独立显示状态 `disconnected`、`connecting`、`connected`、`reconnecting`、`error`，支持手动连接、断开、重连 |
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为 |
@@ -1031,7 +1031,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-26 | `host_write` 写入白名单路径（`host-work/<session>/`、`captures/`、`drafts/`）成功；写入白名单外路径返回错误。符号链接逃逸被拒（ADR-0022） | M |
 | AC-27 | Hook 任意事件返回"升风险"把一条 R1 动作抬为 R2，走审批；返回"降风险"被忽略并在审计写一条 `hook.ignored` 事件（RL-21、ADR-0023） | M |
 | AC-28 | MCP 工具调用默认按 R2 走审批。关闭某个 MCP server 后该 server 的工具在工具列表消失（RL-22、ADR-0024） | M |
-| AC-29 | Memory 候选在用户点"保存到团队"后以 PR 形式推上游（scope=team），未推时标记为 `pending`。R2 结果和失败动作不进入 memory 候选集（RL-23、ADR-0025、ADR-0026） | M |
+| AC-29 | Memory 候选在用户点"保存"后，scope=team 的候选以 PR 形式推上游，未推时标记为 `pending`。R2 结果和失败动作不进入 memory 候选集（RL-23、ADR-0025、ADR-0026） | M |
 | AC-30 | 回退 `conv` 作用域后，被跳过的消息折叠展示，审计写一条 `checkpoint.rollback` 事件，哈希链连续，设备侧字节未被撤销（RL-25、ADR-0030） | M |
 | AC-31 | `full` 作用域回退后，被撤回的 memory 候选不再出现在后续检索与导出里（ADR-0030） | S |
 | AC-32 | 三条并发会话各自发起工具调用，审计里每条带正确 `chat_id`，互不串。写入权在任一时刻只由一条会话持有（ADR-0031） | M |
@@ -1062,7 +1062,7 @@ pub trait ModelAdapter: Send + Sync {
 | AC-57 | 终端仿真库选型：用录制的 vim、htop、进度条输出比较 `alacritty_terminal` 与 `vt100` 的屏幕快照，选定后写入 ADR-0009 | M |
 | AC-58 | `Ctrl+K` 打开命令面板，输入设备名、连接名或客户标签能找到并跳转。不出现 Skill、记忆、AI 命令条目 | M |
 | AC-59 | SSH 断线（杀掉测试服务器）后连接转 `disconnected`，界面出现断线提示和重连按钮，不自动重连。手动重连时重新校验主机密钥，密钥变化则阻止（AC-11） | M |
-| AC-60 | 只填名称即可保存设备。型号、平台、标签留空不报错，设备列表和会话目录名正常显示 | M |
+| AC-60 | 只填名称即可保存设备。型号、标签留空不报错，设备列表和会话目录名正常显示 | M |
 
 ## 8. 测试与验证策略
 
@@ -1125,4 +1125,4 @@ pub trait ModelAdapter: Send + Sync {
 | 2026-11-16 | 新增 ADR-0030 Checkpoint 回退、ADR-0031 侧栏多并发 AI 会话、ADR-0032 快捷键机制、ADR-0033 PowerShell 走原生 PTY（修订 ADR-0021 实现细节）、ADR-0034 选中即问 AI 作用范围（修订 ADR-0027）、ADR-0035 Welcome 屏与会话工具条、ADR-0036 标题栏按钮顺序（修订 ADR-0028）、ADR-0037 AI 端到端自动操作串口 / SSH（否决建议级）。新增 RL-25 到 RL-27、AC-30 到 AC-44。DESIGN 待补：§3.2 Welcome 屏、§4.9.12 Checkpoint 流程、§4.17.2 多会话 chat-tabs、§4.17.3 本机 PTY 实现、§4.17.4 toolstrip、§4.19 快捷键与命令注册表（ADR 已落盘，正文下一轮补）。设置面板新增"快捷键"章节；"Skill 来源"改名"Skill 设置"；"Hook / MCP" 拆为独立两项。界面改动：PowerShell 底部自制输入条移除、在输出里支持选中弹"问 AI / 发送到对话 / 复制"；侧栏输入框去掉选中浮层；侧栏增加 chat-tabs（并发会话）；滚动条主题化；"AI 想记住"改"写入记忆"；"AI 需要确认"改"问题确认"；app icon 去 blur；菜单栏去掉 AI/Skills（移到 toolstrip）；标题栏齿轮移到窗口按钮左侧带分隔线；新增图 1 首次启动 Welcome 屏。 |
 | 2026-11-16(b) | 新增 ADR-0038 连接与串口命名规则；UI 和新 ADR 里 `UART` 术语统一改成 `COM`；去掉 mockup 里"参考 AgentMix 通道策略"。新增 AC-45。 |
 | 2026-11-16(c) | 新增 ADR-0039 遥测立场（零外发）、ADR-0040 使用第三方 API 仍需本地沙盒。新增 RL-28。新增 AC-46、AC-47。PRD §9 竞品表基于联网核查重写（NeuroTerm、Tabby+tabby-ai-tools、Warp、Termius、ssh.bot）；PRD §12.2 落实 2026-11-16 维护者回答（30 天滚动记录、暂不部署内部模型、MCU 不管、串口 115200/1500000、暂不跳板机、组织规则预留 team scope、仅公司内部使用、指标目标待定）。 |
-| 2026-11-17 | 新增 ADR-0041 客户标签与本地月度统计、F-DEV-06。数据根目录统一为 `<SERUX_HOME>`（`~/.serux/`），会话记录改为 `conn-<id>.jsonl`。设备档案拆出 `model`，客户标签带颜色。SSH 断线改为手动重连（F-SSH-05）。CI 平台定为 GitLab CI（P-08）。ADR-0038 的 AC-46 改号为 AC-48，新增 AC-49 到 AC-60 对应 `tasks/v0.1.0/spec.md`。PRD 中 `observe` 的用户侧名称由"观察"改为"只读"。 |
+| 2026-11-17 | 新增 ADR-0041 客户标签与本地月度统计、F-DEV-06。数据根目录统一为 `<SERUX_HOME>`（`~/.serux/`），会话记录改为 `conn-<id>.jsonl`。设备档案拆出 `model`（v0.1 不显示 `platform`），客户标签带颜色。SSH 断线改为手动重连（F-SSH-05）。CI 平台定为 GitLab CI（P-08）。ADR-0038 的 AC-46 改号为 AC-48，新增 AC-49 到 AC-60 对应 `tasks/v0.1.0/spec.md`。PRD 中 `observe` 的用户侧名称由"观察"改为"只读"。 |
