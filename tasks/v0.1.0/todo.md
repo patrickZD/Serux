@@ -116,7 +116,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-store events`，含篡改检测、磁盘满注入（只读目录）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/{events,hash_chain}.rs`、测试。规模：S。
 
-- [ ] **T14 `meta.json`**
+- [x] **T14 `meta.json`**
   - 验收：写入 `schema_version`（1）、`serux_version`、设备快照（`id`、`name`、`model_no`、`software_version`、标签的 `id` 与 `name` 快照）、连接配置（不含凭据，只存 `credential_ref`）。读取时忽略未知字段（向前兼容）。
   - Verify：`cargo test -p serux-store meta`，含"含未知字段的 JSON 能读"和"凭据字段不出现"的测试。
   - 依赖：T10、T11。文件：`crates/serux-store/src/meta.rs`、测试。规模：S。

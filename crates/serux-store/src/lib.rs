@@ -6,6 +6,7 @@ pub mod frame_codec;
 pub mod frame_writer;
 pub mod hash_chain;
 pub mod home;
+pub mod meta;
 pub mod session_dir;
 
 #[cfg(test)]

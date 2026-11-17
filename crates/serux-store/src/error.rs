@@ -23,6 +23,15 @@ pub enum StoreError {
         line: usize,
         reason: String,
     },
+    /// A credential reference is not `cred://<device_id>/<name>`.
+    InvalidCredentialRef(String),
+    /// `meta.json` was written by a newer Serux than this one can read.
+    UnsupportedSchema {
+        found: u32,
+        supported: u32,
+    },
+    /// `meta.json` is not valid JSON or is missing a required field.
+    InvalidMeta(String),
     /// An earlier write failed, so the event log refuses further events until
     /// it is reopened. Fails closed so a half-written line is never extended.
     EventLogFailed,
@@ -40,6 +49,19 @@ impl fmt::Display for StoreError {
             }
             StoreError::InvalidSessionName(name) => write!(f, "invalid session name {name:?}"),
             StoreError::SessionNotFound(name) => write!(f, "session {name:?} not found"),
+            StoreError::InvalidCredentialRef(text) => {
+                write!(
+                    f,
+                    "credential reference {text:?} must look like cred://<device>/<name>"
+                )
+            }
+            StoreError::UnsupportedSchema { found, supported } => {
+                write!(
+                    f,
+                    "meta.json has schema_version {found}, this Serux reads up to {supported}"
+                )
+            }
+            StoreError::InvalidMeta(why) => write!(f, "invalid meta.json: {why}"),
             StoreError::BrokenChain { line, reason } => {
                 write!(f, "event log breaks at line {line}: {reason}")
             }
