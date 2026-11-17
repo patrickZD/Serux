@@ -65,7 +65,9 @@ superseded_by: null
 | 前端 JS | 611.94 kB（gzip 171.20 kB） | Vite 提示单个 chunk 超过 500 kB |
 | 构建耗时 | 3 分 10 秒（首次，含依赖编译） | |
 
-待办：Ubuntu 22.04 上 `cargo build --release --workspace`。WSL2 的 `Ubuntu-22.04` 没有 Rust 工具链，按维护者决定先做 Windows，Ubuntu 后补。
+Ubuntu 22.04（WSL2，2026-11-18）：`cargo build --release --workspace --exclude serux-app` 成功，用时 14 秒（含依赖编译，产物放在 WSL 自己的目录，不在 `F:` 盘上）。`cargo test --workspace --exclude serux-app` 192 个测试全部通过。Rust 1.100.0，用 `rustup` 最小配置安装。
+
+Ubuntu 上没有验证的部分：`serux-app`（Tauri 窗口）没有构建。它依赖 WebKitGTK，WSL2 里没有装，需要另行准备图形环境。`serux-app` 的 20 个测试因此没有在 Linux 上跑。
 
 ### 终端吞吐（T9，AC-56 的 Windows 部分，2026-11-17）
 
@@ -87,7 +89,7 @@ superseded_by: null
 - "按键到回显延迟"没有真实按键。这里每 250 毫秒向 xterm 写入一个空序列，量它的完成回调，代表回显排在数据流后面的等待时间，不含键盘和 IPC 往返。
 - JS 堆来自 `performance.memory`。第二轮的起始值是第一轮结束后的残留，所以不是空闲基线。空闲基线只有第一轮的 12.5 MB。WebView2 进程的总内存没有测。
 - Rust 端是 debug 构建，前端是 Vite 开发模式。release 构建只会更快，结果偏保守。
-- Ubuntu 22.04 上的吞吐待办，与 T7 的 Ubuntu 构建一起补。
+- Ubuntu 22.04 上的吞吐待办。它要在有图形界面的 Ubuntu 上运行 `serux-app`，WSL2 现在没有。
 
 ## 关联
 
