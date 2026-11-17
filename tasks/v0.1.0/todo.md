@@ -52,7 +52,7 @@ product_version: v0.1.0
   - Verify：`npm run tauri dev` 手动确认窗口。`cargo test --workspace`。检查 `tauri.conf.json` 的 CSP 和 `capabilities/*.json` 没有被禁用的插件。
   - 依赖：T2。文件：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/src/main.rs`、`src-tauri/capabilities/default.json`。规模：M。
 
-- [ ] **T4 `ui/` 前端骨架**
+- [x] **T4 `ui/` 前端骨架**
   - 验收：React、TypeScript strict、Vite。xterm.js 能在页面里渲染一个空终端。`any` 被 lint 规则禁止。`npm run lint`、`typecheck`、`test` 都有至少一个通过的测试。
   - Verify：`npm run lint`、`npm run typecheck`、`npm test`、`npm run tauri dev` 看到终端光标。
   - 依赖：T3。文件：`package.json`、`ui/vite.config.ts`、`ui/tsconfig.json`、`ui/src/main.tsx`、`ui/src/terminal/Terminal.tsx`。规模：M。
