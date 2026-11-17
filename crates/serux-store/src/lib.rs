@@ -1,8 +1,10 @@
 //! Config, device profiles, sessions, audit, credential store wrapper. See DESIGN.md section 4.2.
 
+pub mod error;
+pub mod home;
+pub mod session_dir;
+
 #[cfg(test)]
-mod tests {
-    /// Smoke test: the crate compiles and the test harness runs.
-    #[test]
-    fn crate_builds_and_tests_run() {}
-}
+mod testutil;
+
+pub use error::StoreError;

@@ -2926,6 +2926,10 @@ version = "0.1.0"
 [[package]]
 name = "serux-store"
 version = "0.1.0"
+dependencies = [
+ "serux-types",
+ "time",
+]
 
 [[package]]
 name = "serux-term"

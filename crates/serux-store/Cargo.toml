@@ -5,3 +5,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-types = { path = "../serux-types" }
+time = "=0.3.55"
+
+[dev-dependencies]
+time = { version = "=0.3.55", features = ["macros"] }

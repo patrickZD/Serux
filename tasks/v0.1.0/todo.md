@@ -101,7 +101,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-types`（非法 `kind`、超长 `slug`、大写字母的表驱动用例）。
   - 依赖：T2。文件：`crates/serux-types/src/{lib,ids,frame,event}.rs`。规模：M。
 
-- [ ] **T11 会话目录与 `<SERUX_HOME>`**
+- [x] **T11 会话目录与 `<SERUX_HOME>`**
   - 验收：`SERUX_HOME` 环境变量覆盖默认 `~/.serux`（Windows `%USERPROFILE%\.serux`）。会话目录名 `<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>`。创建、列出、按名读取。目录名在 Windows 上合法（连接 ID 的 `:` 映射为 `-`）。
   - Verify：`cargo test -p serux-store session_dir`。`SERUX_HOME` 指向临时目录的测试，不污染真实目录。
   - 依赖：T10。文件：`crates/serux-store/src/{lib,home,session_dir}.rs`、测试。规模：S。
