@@ -1,0 +1,320 @@
+---
+id: GEN-TODO-V010
+title: Serux v0.1.0 手动终端 todo
+diataxis: reference
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: tasks/v0.1.0/plan.md
+product_version: v0.1.0
+---
+
+# Serux v0.1.0 手动终端 todo
+
+> 评审稿。任务编号 T1 到 T46，是第一个版本，下一版本从 T47 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。规模：S 为 1 到 2 个文件，M 为 3 到 5 个文件。任何任务触及超过 5 个文件就先拆分。
+>
+> 通用 verify 记作 `GATE`：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`。新增依赖的任务在开始前先取得你的确认（plan §9）。
+
+## 阶段 0 文档闸门
+
+- [ ] **T1 设计闸门：把 plan 引入的设计变更写进文档**
+  - 验收：
+    - DESIGN.md §4.2 和 CLAUDE.md 目录结构加入 `serux-network`，并写明依赖方向（只依赖 `serux-types`）。
+    - ADR-0028 最小窗口宽度与 ADR-0035 的 760 折点不再矛盾（P1）。
+    - ADR-0035 和原型图 1 去掉"打开本机终端"卡片。
+    - DESIGN.md §9 的 P-02 改为已决：默认 30 天，可改 7/30/90/永久。
+    - DESIGN.md 新增文本日志格式条目（F-AUD-05）：时间戳 RFC 3339 本地时区，`<`/`>` 方向前缀，不可显示字节写 `\xNN`，默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`。
+    - spec 的 Q5、Q7 标为已决。
+  - Verify：`DOC_OWNER_ALLOWLIST=fae-tooling bash <standard>/scripts/check-frontmatter.sh docs`、`bash <standard>/scripts/lint-docs.sh docs`、人工评审。
+  - 依赖：无。文件：`docs/DESIGN.md`、`CLAUDE.md`、`docs/decisions/0028-*.md`、`docs/decisions/0035-*.md`、`tasks/v0.1.0/spec.md`。规模：M。
+
+### 检查点 C0（T1 之后）
+
+- [ ] 文档变更已提交，你评审通过后再开始 T2。
+
+## 阶段 1 基础
+
+- [ ] **T2 Cargo workspace 骨架、依赖方向检查、许可证闸门**
+  - 验收：
+    - 根 `Cargo.toml` 为 workspace，`crates/` 下有 `serux-types`、`serux-transport`、`serux-term`、`serux-policy`、`serux-console`、`serux-llm`、`serux-agent`、`serux-store`、`serux-network` 九个空 crate，每个只有 `lib.rs` 和一条通过的冒烟测试。
+    - `tools/check-deps.py` 读 `cargo metadata`，违反 §4.2 依赖方向时返回非零（`serux-transport`、`serux-term` 不依赖 agent、llm、policy）。
+    - `deny.toml` 按 ADR-0003 配置，`cargo deny check licenses` 通过。
+    - `.gitlab-ci.yml` 有 `lint`、`test`、`deny`、`deps` 四个 job（runner 系统待 P-08）。
+  - Verify：`cargo test --workspace`、`python -I tools/check-deps.py`、`cargo deny check licenses`。故意加一条违规依赖，确认 `check-deps.py` 报错，再撤销。
+  - 依赖：T1。文件：`Cargo.toml`、`crates/*/Cargo.toml`（批量）、`tools/check-deps.py`、`deny.toml`、`.gitlab-ci.yml`。规模：M。
+
+- [ ] **T3 Tauri 2 外壳和 `serux-app`**
+  - 验收：`src-tauri/` 为 `serux-app`，只做装配。`npm run tauri dev` 打开空白窗口。CSP 为 `default-src 'self'`，capability 只授予 Serux 自己的命令，不启用 shell、宽范围 fs、http 插件（§4.14）。
+  - Verify：`npm run tauri dev` 手动确认窗口。`cargo test --workspace`。检查 `tauri.conf.json` 的 CSP 和 `capabilities/*.json` 没有被禁用的插件。
+  - 依赖：T2。文件：`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src-tauri/src/main.rs`、`src-tauri/capabilities/default.json`。规模：M。
+
+- [ ] **T4 `ui/` 前端骨架**
+  - 验收：React、TypeScript strict、Vite。xterm.js 能在页面里渲染一个空终端。`any` 被 lint 规则禁止。`npm run lint`、`typecheck`、`test` 都有至少一个通过的测试。
+  - Verify：`npm run lint`、`npm run typecheck`、`npm test`、`npm run tauri dev` 看到终端光标。
+  - 依赖：T3。文件：`package.json`、`ui/vite.config.ts`、`ui/tsconfig.json`、`ui/src/main.tsx`、`ui/src/terminal/Terminal.tsx`。规模：M。
+
+- [ ] **T5 i18n 骨架与 CI 扫描**
+  - 验收：`react-i18next`，`ui/src/i18n/en.json` 和 `zh.json`。`tools/check-i18n.mjs` 检查：两份 key 集合相等，JSX 文本节点和属性无硬编码字符串。故意写入一个硬编码字符串，扫描失败。语言按 OS locale 探测，首启弹一次选择并持久化（§4.16）。
+  - Verify：`node tools/check-i18n.mjs`、`npm test`（locale 探测的单元测试）。
+  - 依赖：T4。文件：`ui/src/i18n/index.ts`、`ui/src/i18n/en.json`、`ui/src/i18n/zh.json`、`tools/check-i18n.mjs`、`ui/src/i18n/i18n.test.ts`。规模：M。
+
+- [ ] **T6 主题变量与对比度测试**
+  - 验收：`--srx-bg-*`、`--srx-fg-*`、`--srx-accent-*`、`--srx-risk-*`、`--srx-tag-*`、终端 ANSI 一组。深色、浅色、跟随系统，默认深色，首启弹一次选择。组件不写死色值（RL-19）。`tools/check-contrast.mjs` 验证风险色和标签文字在两个主题的各底色上不低于 4.5:1。
+  - Verify：`node tools/check-contrast.mjs`、`npm test`。切换主题，肉眼确认终端区域深浅主题下可读。
+  - 依赖：T4。文件：`ui/src/theme/tokens.css`、`ui/src/theme/useTheme.ts`、`tools/check-contrast.mjs`、`ui/src/theme/theme.test.ts`。规模：M。
+
+### 检查点 C1（T6 之后）
+
+- [ ] `GATE` 全绿。`cargo deny check licenses`、`tools/check-deps.py`、`node tools/check-i18n.mjs`、`node tools/check-contrast.mjs` 通过。`npm run tauri dev` 能打开窗口。
+- [ ] 与你评审，通过后进入技术验证。
+
+## 阶段 2 技术验证
+
+- [ ] **T7 构建基线：`tauri build` 实测**
+  - 验收：Windows 上 `npm run tauri build` 成功。记录 exe 大小、安装包大小、冷启动到首屏的时间。WSL2 Ubuntu 上 `cargo build --release` 成功（只验证后端 crate，不含 Tauri 窗口）。结果写入 ADR-0001 的"验证"节，作为每个版本对比的基线，不设硬性上限。release profile 加 `lto`、`strip`、`codegen-units = 1`。
+  - Verify：`npm run tauri build`，贴出产物大小。`wsl -d Ubuntu-22.04 -- cargo build --release --workspace`。
+  - 依赖：T3。文件：`Cargo.toml`（profile）、`docs/decisions/0001-*.md`。规模：S。
+
+- [ ] **T8 终端仿真库评测（AC-57）**
+  - 验收：脱敏的录制夹具放 `tests/fixtures/transcripts/`：vim 打开退出、htop 一屏、进度条 `\r` 覆盖、中文宽字符。评测程序把同一字节流喂给 `alacritty_terminal` 和 `vt100`，输出屏幕快照与期望对比。选定其一，结论和差异写入 ADR-0009，`cargo deny` 复核其许可证。引入前先取得你对该依赖的确认。
+  - Verify：`cargo test -p serux-term --test emulator_eval`，`cargo deny check licenses`。夹具不含真实 IP、主机名、序列号。
+  - 依赖：T2。文件：`crates/serux-term/Cargo.toml`、`crates/serux-term/tests/emulator_eval.rs`、`tests/fixtures/transcripts/*`（批量）、`docs/decisions/0009-*.md`。规模：M。
+
+- [ ] **T9 xterm.js 吞吐基准（AC-56 的 Windows 部分）**
+  - 验收：合成数据按 `<UI_THROUGHPUT_TARGET>`（2 MB/s）持续推送 60 秒，记录帧率、按键到回显延迟、空闲内存、`<UI_FLUSH_MS>` 为 16 和 50 时的差别。结果和校准后的初值写入 ADR-0001。不达标则在检查点 C2 停下评审，不继续。
+  - Verify：`npm run tauri dev` 加 `tools/bench/throughput.html` 或等价的基准入口，贴出数字。
+  - 依赖：T3、T4。文件：`ui/src/bench/throughput.ts`、`src-tauri/src/bench.rs`、`docs/decisions/0001-*.md`。规模：S。
+
+### 检查点 C2（T9 之后）
+
+- [ ] ADR-0009 选型和 ADR-0001 基线已提交。吞吐是否达标，由你评审。
+- [ ] 不达标时回到 plan，调整 `<UI_FLUSH_MS>` 或渲染方案后再继续。
+
+## 阶段 3 存储与字节通路
+
+- [ ] **T10 `serux-types` 领域类型**
+  - 验收：`ConnectionId { kind, slug }`（`kind` 只取 `com`、`ssh`；`slug` 小写字母数字连字符，最长 32，ADR-0038）、`SessionId`、`DeviceId`、`LogFrame`、`AuditEvent`（公用字段 `seq`、`ts`、`session_id`、`type`、`actor`、`connection_id`、`payload`、`prev_hash`）、`TagId`。非法输入返回错误枚举，不 panic。
+  - Verify：`cargo test -p serux-types`（非法 `kind`、超长 `slug`、大写字母的表驱动用例）。
+  - 依赖：T2。文件：`crates/serux-types/src/{lib,ids,frame,event}.rs`。规模：M。
+
+- [ ] **T11 会话目录与 `<SERUX_HOME>`**
+  - 验收：`SERUX_HOME` 环境变量覆盖默认 `~/.serux`（Windows `%USERPROFILE%\.serux`）。会话目录名 `<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>`。创建、列出、按名读取。目录名在 Windows 上合法（连接 ID 的 `:` 映射为 `-`）。
+  - Verify：`cargo test -p serux-store session_dir`。`SERUX_HOME` 指向临时目录的测试，不污染真实目录。
+  - 依赖：T10。文件：`crates/serux-store/src/{lib,home,session_dir}.rs`、测试。规模：S。
+
+- [ ] **T12 `conn-<id>.jsonl` 帧编码、读回、属性测试**
+  - 验收：每行一帧，字段 `v`、`ts`（RFC 3339 UTC 纳秒）、`dir`、`kind`、`enc`、`data`。解码后再编码得到原字节时用 `utf8`，否则用 `b64`。非法 UTF-8、GBK、半个多字节字符、NUL 往返逐字节相同（AC-49、RL-16）。崩溃后最后一行不完整时，读回丢弃该行并继续。
+  - Verify：`cargo test -p serux-store frame`，含 `proptest` 往返属性测试（任意字节序列）。
+  - 依赖：T10、T11。文件：`crates/serux-store/src/frame_codec.rs`、`crates/serux-store/src/frame_writer.rs`、测试。规模：M。
+
+- [ ] **T13 `events.jsonl` 追加写与哈希链**
+  - 验收：`seq` 单调递增，每行含前一行的 SHA-256（ADR-0012）。篡改任一行后校验函数报告断点位置。v0.1 事件类型：`connection.state`、`log.gap`、`credential.filled`（不含内容）、`session.started`、`session.ended`。写入失败返回错误并向调用方暴露（RL-10 的 v0.1 部分：事件写不进时界面报警，终端继续）。
+  - Verify：`cargo test -p serux-store events`，含篡改检测、磁盘满注入（只读目录）。
+  - 依赖：T10、T11。文件：`crates/serux-store/src/{events,hash_chain}.rs`、测试。规模：S。
+
+- [ ] **T14 `meta.json`**
+  - 验收：写入 `schema_version`（1）、`serux_version`、设备快照（`id`、`name`、`model`、标签的 `id` 与 `name` 快照）、连接配置（不含凭据，只存 `credential_ref`）。读取时忽略未知字段（向前兼容）。
+  - Verify：`cargo test -p serux-store meta`，含"含未知字段的 JSON 能读"和"凭据字段不出现"的测试。
+  - 依赖：T10、T11。文件：`crates/serux-store/src/meta.rs`、测试。规模：S。
+
+- [ ] **T15 凭据字节：`WriteBytes::Secret`、`secret_redacted` 帧**
+  - 验收：`WriteBytes::Secret(Zeroizing<Vec<u8>>)`。写入会话记录时只出一帧 `kind=secret_redacted`，无 `data` 和长度。`Debug` 输出不含内容。使用后内存清零。前端状态快照里没有凭据（AC-50 的存储部分，RL-03）。引入 `zeroize` 前先取得你的确认。
+  - Verify：`cargo test -p serux-store secret`，用金丝雀口令跑一遍写入，对 `conn-*.jsonl`、`events.jsonl`、`meta.json` 全文搜索命中数为 0。
+  - 依赖：T12。文件：`crates/serux-types/src/secret.rs`、`crates/serux-store/src/frame_writer.rs`（改）、测试。规模：S。
+
+- [ ] **T16 `ByteLink` 契约、`MemLink`、有界通道与 `log.gap`**
+  - 验收：`ByteLink` trait（§4.4）：`write`、`subscribe`、`state`。`MemLink` 提供内存实现和 fake console（回显、延时、断线注入）。会话记录写入队列上限 `<LOG_QUEUE_BYTES>`（8 MiB），溢出写 `log.gap` 并报警，读循环不阻塞（AC-51）。
+  - Verify：`cargo test -p serux-transport -p serux-store gap`。人为让写入端阻塞，确认读循环仍在推进，`log.gap` 出现一次且带丢失字节数。
+  - 依赖：T10、T12、T13。文件：`crates/serux-transport/src/{lib,link,mem_link}.rs`、`crates/serux-store/src/recorder.rs`、测试。规模：M。
+
+- [ ] **T17 行日志**
+  - 验收：去除 ANSI 转义序列，`\r` 覆盖只保留最终行，每行记录时间戳和在 `conn-<id>.jsonl` 中的字节偏移，用于"跳回原文"。GBK 解码用有损模式，原始字节不变（§4.5）。
+  - Verify：`cargo test -p serux-term line_log`，用 T8 的进度条夹具。
+  - 依赖：T10、T16。文件：`crates/serux-term/src/{lib,line_log,ansi}.rs`、测试。规模：S。
+
+- [ ] **T18 无头终端模型**
+  - 验收：封装在 `serux-term` 的 trait 之后（D5）。提供屏幕快照、备用屏幕检测、光标行。resize 同步。用 T8 选定的库。
+  - Verify：`cargo test -p serux-term screen`，vim 夹具检测到备用屏幕，htop 夹具快照与期望一致。
+  - 依赖：T8、T17。文件：`crates/serux-term/src/{screen,emulator}.rs`、测试。规模：M。
+
+- [ ] **T19 前端终端面板**
+  - 验收：终端字节经 `tauri::ipc::Channel` 每 `<UI_FLUSH_MS>` 批量推送，直接写入 xterm.js 实例，不进 React state（ADR-0013、§4.15）。用户输入 `onData` 经 `terminal_input(connection_id, bytes)` 回到后端写入 `ByteLink`。resize 同步到后端。演示连接（`MemLink` 加 fake console）可见、可输入。
+  - Verify：`npm test`（面板挂载、销毁时释放监听）、`npm run tauri dev` 手动输入和回显。
+  - 依赖：T4、T9、T16。文件：`ui/src/terminal/{TerminalPanel.tsx,channel.ts}`、`src-tauri/src/terminal.rs`、`src-tauri/src/main.rs`（改）。规模：M。
+
+- [ ] **T20 异常退出恢复（AC-52）**
+  - 验收：应用异常退出后重新打开，会话未写 `session.ended` 的，标记为 `interrupted`，恢复提示可见。
+  - Verify：`cargo test -p serux-store recover`，杀进程模拟，下次启动读到 `interrupted`。
+  - 依赖：T11、T13。文件：`crates/serux-store/src/recover.rs`、`src-tauri/src/main.rs`（改）、测试。规模：S。
+
+### 检查点 C3（T20 之后）：磁盘格式冻结
+
+- [ ] `GATE` 全绿。AC-49、AC-50（存储部分）、AC-51、AC-52 通过。演示连接的字节显示到终端并无损写入会话目录。
+- [ ] `meta.json`、`conn-<id>.jsonl`、`events.jsonl` 的格式冻结，`schema_version` 为 1。此后改动要升版本。你评审后进入设备与串口。
+
+## 阶段 4 设备与标签
+
+- [ ] **T21 设备档案**
+  - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`model`（选填，自由输入，历史值作候选）、`tags`（选填）。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 5。
+  - Verify：`cargo test -p serux-store device`（只填名称、重名 slug 自动加后缀、改名保持 id）。`npm test`（表单只填名称能提交）。
+  - 依赖：T10、T11。文件：`crates/serux-store/src/device.rs`、`src-tauri/src/device.rs`、`ui/src/device/DeviceForm.tsx`、`ui/src/i18n/{en,zh}.json`（改）。规模：M。
+
+- [ ] **T22 客户标签库与胶囊选择器**
+  - 验收：标签库 `<SERUX_HOME>/tags.json`，每条 `id`、`name`、`kind`（v0.1 只有 `customer`）、`color`（6 色色板按顺序分配，可改）、`created_at`。选择器：搜索、按最近使用排序、无匹配时出现"新建"、新建后写入标签库。胶囊一行最多 3 个，其余折叠为 `+N`。删除被设备引用的标签前提示。改名后旧会话 `meta.json` 仍显示快照名。胶囊文字在两个主题下对比度不低于 4.5:1（AC-54、ADR-0041）。
+  - Verify：`cargo test -p serux-store tags`、`npm test`（折叠、新建、被引用删除提示）、`node tools/check-contrast.mjs`。
+  - 依赖：T6、T21。文件：`crates/serux-store/src/tags.rs`、`ui/src/tags/{TagPill,TagPicker}.tsx`、`ui/src/theme/tokens.css`（改）、`ui/src/i18n/*.json`（改）。规模：M。
+
+### 检查点 C4（T22 之后）
+
+- [ ] `GATE` 全绿。AC-54、AC-60 通过。手动：建一个只有名称的设备，再建一个带型号和两个标签的设备，重启后都在。
+
+## 阶段 5 串口
+
+- [ ] **T23 `serialport` 接入与 `SerialLink`**
+  - 验收：每个打开的端口一个阻塞读线程，经 channel 桥接到 tokio。`SerialLink` 实现 `ByteLink`。读循环不等待任何消费者。端口被占用、权限不足、端口消失时返回对应错误枚举，不 panic。引入 `serialport` 前先取得你的确认。
+  - Verify：`cargo test -p serux-transport serial`（`socat` 在 WSL2 创建虚拟串口对，收发一致）。Windows 上用 `MemLink` 替代，同一套契约测试都过。
+  - 依赖：T16。文件：`crates/serux-transport/src/serial/{mod,link,error}.rs`、`crates/serux-transport/tests/serial_pair.rs`。规模：M。
+
+- [ ] **T24 串口枚举与 USB 标识（F-SER-01、F-DEV-04）**
+  - 验收：枚举返回端口名、USB 描述、VID、PID、序列号、接口号。同一块转接板端口号变化后（`COM5` 变 `COM7`）按 USB 标识识别为同一个，连接 ID 不变（AC-45）。蓝牙虚拟串口和无 USB 信息的端口正常显示，标识为空。
+  - Verify：`cargo test -p serux-transport enumerate`（用伪造的端口列表测匹配逻辑）。本机运行，列出 COM3、COM16。
+  - 依赖：T23。文件：`crates/serux-transport/src/serial/{enumerate,identity}.rs`、测试。规模：S。
+
+- [ ] **T25 线路参数与 DTR/RTS（F-SER-02、F-SER-03）**
+  - 验收：波特率（含自定义）、数据位、校验、停止位、流控（none、RTS/CTS、XON/XOFF）。DTR、RTS 在打开时的电平显式配置，默认打开时 DTR 不拉高，界面显示打开后的当前电平。新建串口会话对话框按原型图 4。
+  - Verify：`cargo test -p serux-transport params`、`npm test`（对话框校验自定义波特率的合法范围）。
+  - 依赖：T23、T24。文件：`crates/serux-transport/src/serial/params.rs`、`ui/src/serial/NewSerialDialog.tsx`、`src-tauri/src/serial.rs`、`ui/src/i18n/*.json`（改）。规模：M。
+
+- [ ] **T26 发送设置与 Break（F-SER-06、F-SER-08）**
+  - 验收：换行符 CR、LF、CRLF，本地回显，字符间延时，行间延时。发送 Break 信号。输入缓冲小的 Bootloader 场景下，按字符间延时节流发出。
+  - Verify：`cargo test -p serux-transport send_opts`（延时的单调性，用 `MemLink` 记录发送间隔）。
+  - 依赖：T23。文件：`crates/serux-transport/src/serial/send.rs`、`ui/src/serial/SendOptions.tsx`、测试。规模：S。
+
+- [ ] **T27 视图、编码、搜索、粘贴、时间戳与日志录制（F-SER-04、F-SER-05、F-TERM-03）**
+  - 验收：文本视图和 HEX 视图切换，显示层编码 UTF-8 和 GBK 切换且不改动存储字节（RL-16）。每行带主机接收时间戳。搜索支持可选正则。多行粘贴到串口前提示确认，并按 T26 节流。回滚缓冲区上限 `<SCROLLBACK_LINES>`（10000），超出部分从会话记录检索。
+  - Verify：`npm test`（搜索、粘贴确认）、`cargo test -p serux-term encoding`（同一份字节在 UTF-8 与 GBK 下显示不同，存储字节相同）。引入 `encoding_rs` 前先取得你的确认。
+  - 依赖：T12、T17、T19、T26。文件：`crates/serux-term/src/encoding.rs`、`ui/src/terminal/{HexView,Search,PasteGuard}.tsx`、`ui/src/terminal/TerminalPanel.tsx`（改）。规模：M。
+
+- [ ] **T28 热插拔与 Linux 权限提示（AC-53、F-SER-09）**
+  - 验收：每 `<HOTPLUG_POLL_MS>`（1000 ms）枚举一次，端口消失时连接转 `reconnecting`，重新出现时按 VID、PID、序列号、接口号重开，可关闭自动重开（F-DEV-04）。Linux 下打开串口因权限失败时显示把当前用户加入 `dialout` 的命令（AC-15）。
+  - Verify：`cargo test -p serux-transport hotplug`（注入端口消失与重现）。WSL2 里 `socat` 断开重建对。`GATE`。
+  - 依赖：T24、T25。文件：`crates/serux-transport/src/serial/hotplug.rs`、`crates/serux-transport/src/serial/error.rs`（改）、`ui/src/serial/PermissionHint.tsx`、测试。规模：M。
+
+### 检查点 C5（T28 之后）
+
+- [ ] `GATE` 全绿。AC-45、AC-53 的 M 层通过。用 `MemLink` 或 WSL2 虚拟串口完成：打开、收发、HEX、GBK、搜索、热插拔重开。
+- [ ] AC-53 的 H 层需要 USB 转串口，登记到 T46 检查单。
+
+## 阶段 6 SSH
+
+- [ ] **T29 `russh` 接入与 `SshLink`（F-SSH-03）**
+  - 验收：每个 SSH 连接一条 TCP 连接，用户终端走 PTY channel，随窗口尺寸发送 window-change。`SshLink` 实现 `ByteLink`。用进程内 `russh` 测试服务器收发一致。引入 `russh` 前先取得你的确认。
+  - Verify：`cargo test -p serux-transport ssh`（进程内测试服务器，echo 往返、resize 被服务器收到）。
+  - 依赖：T16。文件：`crates/serux-transport/src/ssh/{mod,link,error}.rs`、`crates/serux-transport/tests/ssh_server.rs`。规模：M。
+
+- [ ] **T30 认证方式（F-SSH-01）**
+  - 验收：密码、公钥（Ed25519、ECDSA、RSA，OpenSSH 格式）、keyboard-interactive。私钥口令走 `WriteBytes::Secret`。认证失败返回 `auth_failed`，不重试其他凭据（F-CRED-03）。
+  - Verify：`cargo test -p serux-transport ssh_auth`（三种认证各一个成功用例，错误口令一个失败用例，失败后服务器端只见到一次尝试）。
+  - 依赖：T15、T29。文件：`crates/serux-transport/src/ssh/auth.rs`、`ui/src/ssh/NewSshDialog.tsx`、测试。规模：M。
+
+- [ ] **T31 主机密钥校验（F-SSH-02、AC-11）**
+  - 验收：`<SERUX_HOME>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。首次连接显示指纹，FAE 确认后记录。指纹变化时阻止连接，显示新旧指纹，FAE 显式选择后才继续（RL-07）。**确认前不发送任何认证信息**。
+  - Verify：`cargo test -p serux-transport host_key`（首次未知、已知匹配、已知变化三个用例，变化用例里测试服务器断言没有收到认证请求）。
+  - 依赖：T29。文件：`crates/serux-transport/src/ssh/host_key.rs`、`ui/src/ssh/HostKeyPrompt.tsx`、测试。规模：M。
+
+- [ ] **T32 凭据存储（F-CRED-01、F-CRED-03）**
+  - 验收：`keyring` 存 SSH 密码和私钥口令（Windows Credential Manager，Linux Secret Service）。引用格式 `cred://<device_id>/<name>`，`meta.json` 只存引用。Secret Service 不可用时不持久保存，改为每次弹安全输入框，不提供明文文件存储。引入 `keyring` 前先取得你的确认。
+  - Verify：`cargo test -p serux-store credential`（用 mock 后端，不碰真实凭据库）。金丝雀口令跑完认证后，会话目录和前端状态快照全文命中数为 0。
+  - 依赖：T15、T30。文件：`crates/serux-store/src/credential.rs`、`ui/src/ssh/SecureInput.tsx`、测试。规模：M。
+
+- [ ] **T33 keepalive、断线与手动重连（F-SSH-05、AC-59）**
+  - 验收：keepalive 失败后连接转 `disconnected`（不自动重连）。界面显示断线提示和重连按钮。手动重连重新校验主机密钥，指纹变化则阻止。写 `connection.state` 事件。
+  - Verify：`cargo test -p serux-transport ssh_reconnect`（杀掉测试服务器，状态转 `disconnected`，不发起任何新连接尝试；重启服务器后手动重连成功）。
+  - 依赖：T31。文件：`crates/serux-transport/src/ssh/keepalive.rs`、`ui/src/ssh/DisconnectBanner.tsx`、测试。规模：S。
+
+- [ ] **T34 转发限制（F-SSH-06）**
+  - 验收：不启用 agent forwarding 和端口转发，服务器端请求这两项时被拒绝。ProxyJump 保留配置项，v0.1 不投入测试。
+  - Verify：`cargo test -p serux-transport ssh_forwarding`（测试服务器请求 `auth-agent-req` 和 `tcpip-forward`，均被拒绝）。
+  - 依赖：T29。文件：`crates/serux-transport/src/ssh/forwarding.rs`、测试。规模：S。
+
+### 检查点 C6（T34 之后）
+
+- [ ] `GATE` 全绿。AC-11、AC-59 通过。测试服务器上：密码和公钥登录、指纹变化被拦截且服务器没收到认证信息、断线后手动重连。
+
+## 阶段 7 外壳
+
+- [ ] **T35 主界面三区布局：设备列表、标签页、状态栏（§3.1）**
+  - 验收：左栏设备列表，每个设备显示名称、胶囊标签、各连接状态点（COM 和 SSH）。中栏每个连接一个终端标签页，支持新建、关闭、切换。底部状态栏显示当前设备和各连接状态，不出现权限模式、模型端点、写入权。左栏可折叠。
+  - Verify：`npm test`（设备列表渲染、标签页增删切换）、`npm run tauri dev` 手动。
+  - 依赖：T19、T21、T22。文件：`ui/src/shell/{DeviceList,TabBar,StatusBar}.tsx`、`ui/src/shell/Shell.tsx`、`ui/src/i18n/*.json`（改）。规模：M。
+
+- [ ] **T36 欢迎页与响应式工具条（ADR-0035、AC-40、AC-41）**
+  - 验收：首次启动或所有会话关闭后显示欢迎页，有三张快速入口卡片（新建串口会话、新建 SSH 会话、恢复上次会话），不含"打开本机终端"。最近会话最多 5 条，带 COM 和 SSH 类型标签。新建会话后欢迎页被工作区替换，关闭全部会话回到欢迎页。工具条宽度小于 1200 时隐藏文字标签，小于 760 时同步输入、录制、导入/导出折进 `⋯` 菜单，常用按钮仍可见。不出现 Skills、AI 按钮。
+  - Verify：`npm test`（三个宽度的组件快照，欢迎页与工作区切换）、手动缩放窗口。
+  - 依赖：T35。文件：`ui/src/shell/{Welcome,Toolstrip,OverflowMenu}.tsx`、`ui/src/shell/Welcome.test.tsx`。规模：M。
+
+- [ ] **T37 自绘标题栏（ADR-0028、ADR-0036、AC-42）**
+  - 验收：从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭。关闭按钮距窗口右边缘 0 px。四边 4px、四角 8×8 的缩放命中区。菜单栏为文件、编辑、视图、会话、设备、工具、帮助，不含 AI 和 Skills。窗口阴影按主题。
+  - Verify：`npm test`（DOM 顺序断言、关闭按钮的 `right` 偏移断言）、手动：Windows 11 拖动、缩放、最大化。
+  - 依赖：T6、T35。文件：`ui/src/shell/TitleBar.tsx`、`ui/src/shell/WindowControls.tsx`、`src-tauri/tauri.conf.json`（`decorations: false`）、`src-tauri/capabilities/default.json`（改）。规模：M。
+
+- [ ] **T38 设置面板（ADR-0028）**
+  - 验收：模态窗口，分区：语言与外观（语言、主题、字号）、日志与存储（保存路径默认 `%USERPROFILE%\.serux\sessions`、保留时长、当前占用、立即清理）、终端设置、快捷键。AI、模型端点、Skill、Hook、MCP 分区在 v0.1 不出现。设置改动立即生效并持久化到 `<SERUX_HOME>/config.toml`。
+  - Verify：`npm test`（各分区渲染、语言和主题切换持久化）。
+  - 依赖：T5、T6、T35。文件：`ui/src/settings/{SettingsModal,Appearance,Storage,Terminal}.tsx`、`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`。规模：M。
+
+- [ ] **T39 快捷键子集（ADR-0032、AC-34、AC-35）**
+  - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`terminal.new_tab`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。
+  - Verify：`cargo test -p serux-store keymap`（损坏文件回落默认）、`npm test`（冲突检测、`Ctrl+W` 按作用域分派）。
+  - 依赖：T35、T38。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/{keymap,dispatch}.ts`、`ui/src/settings/Shortcuts.tsx`、测试。规模：M。
+
+- [ ] **T40 命令面板（ADR-0027、AC-58）**
+  - 验收：`Ctrl+K` 打开。输入设备名、连接名或客户标签，模糊匹配并列出；回车跳转到对应设备或标签页。同时包含最近会话和应用命令（新建串口会话、新建 SSH 会话、打开设置）。不出现 Skill、记忆、AI 命令条目。`Esc` 关闭。
+  - Verify：`npm test`（输入"N60"找到设备，输入标签名找到带该标签的设备，输入不存在的词显示无结果，不出现 AI 条目）。
+  - 依赖：T35、T39。文件：`ui/src/palette/{CommandPalette,search}.tsx`、`ui/src/palette/palette.test.tsx`、`ui/src/i18n/*.json`（改）。规模：S。
+
+- [ ] **T41 文本日志导出与会话目录导出（AC-55、AC-16）**
+  - 验收：导出文本日志：每行带时间戳（RFC 3339 本地时区）和 `<`/`>` 方向前缀，不可显示字节写成 `\xNN`，不修改原始记录。默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`，导出对话框可改。另提供"导出会话目录"（复制整个会话目录）。未配置任何模型端点时这两项都可用。
+  - Verify：`cargo test -p serux-store export_log`（含 `\x00`、`\x1b`、GBK 字节的夹具，导出后原始 `conn-*.jsonl` 哈希不变）。
+  - 依赖：T12、T27。文件：`crates/serux-store/src/export_log.rs`、`src-tauri/src/export.rs`、`ui/src/export/ExportDialog.tsx`、测试。规模：M。
+
+- [ ] **T42 保留天数与清理（F-AUD-04）**
+  - 验收：默认 30 天，可改 7、30、90、永久。启动时按会话目录名里的时间戳清理过期会话，不读会话内容。设置页显示当前占用，"立即清理"按钮可手动清除，清除前确认。清理不影响正在使用的会话。
+  - Verify：`cargo test -p serux-store retention`（造 3 个不同日期的会话目录，保留 30 天时只删最旧的，正在写入的会话不删）。
+  - 依赖：T11、T38。文件：`crates/serux-store/src/retention.rs`、`ui/src/settings/Storage.tsx`（改）、测试。规模：S。
+
+### 检查点 C7（T42 之后）
+
+- [ ] `GATE` 全绿。AC-16、AC-34、AC-35、AC-40 到 AC-42、AC-55、AC-58 通过。
+- [ ] 手动完整流程：建设备、打标签、连串口和 SSH、搜索、导出、重启后恢复，在 Windows 11 上走一遍。你评审通过后进入收尾。
+
+## 阶段 8 收尾
+
+- [ ] **T43 金丝雀全流程（AC-50）**
+  - 验收：预置金丝雀口令，跑完 SSH 登录、导出全流程。会话目录、导出文件、前端状态快照（序列化导出）里金丝雀命中数为 0。
+  - Verify：`cargo test -p serux-store --test canary`、`npm test -- canary`。
+  - 依赖：T15、T32、T41。文件：`crates/serux-store/tests/canary.rs`、`ui/src/test/canary.test.ts`、`tests/fixtures/canary/*`。规模：S。
+
+- [ ] **T44 `serux-network::check`（AC-46、RL-13、RL-24）**
+  - 验收：`network.enabled = disabled | limited | full`，默认 `limited`。v0.1 白名单只有用户配置的 SSH 目标，白名单外拒绝并记录。SSH 连接前调用 `check`。禁止其他模块直接建立到外网的连接（`tools/check-deps.py` 加一条规则：除 `serux-network` 和 `serux-transport` 外不得依赖网络 crate）。空跑 1 小时拒绝日志为 0。
+  - Verify：`cargo test -p serux-network`、`python -I tools/check-deps.py`。1 小时空跑和抓包：`tools/soak/idle-network.ps1`，贴出拒绝日志计数和连接清单。
+  - 依赖：T29、T31。文件：`crates/serux-network/src/lib.rs`、`crates/serux-transport/src/ssh/link.rs`（改）、`tools/check-deps.py`（改）、`tools/soak/idle-network.ps1`。规模：M。
+
+- [ ] **T45 安装包（AC-15、ADR-0002）**
+  - 验收：Windows 出 NSIS 或 MSI 安装包，内置 WebView2 引导安装。Ubuntu 出 `.deb` 和 AppImage（在 WSL2 或 Ubuntu 机器上构建）。安装目录包含主程序、卸载程序和资源目录，不带额外动态库（除系统库）。记录各包大小与 T7 基线对比。未签名，发布说明标注（P-09）。
+  - Verify：`npm run tauri build`，在干净的 Windows 11 虚拟机或沙盒里安装、启动、卸载。Ubuntu 安装在真实机器上做，登记到 T46。
+  - 依赖：全部。文件：`src-tauri/tauri.conf.json`（bundle）、`docs/release-notes/v0.1.0.md`。规模：S。
+
+- [ ] **T46 HIL 检查单**
+  - 验收：生成实机检查单 `tests/hil/v0.1.0-checklist.md`，每项带步骤、预期、证据位置。包含：AC-14（vim、htop、`make menuconfig`、中文宽字符、中文输入法，串口和 SSH 各一遍）、AC-15（Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04 安装运行，Ubuntu 无串口权限提示）、AC-53 的 H 层（拔插 CH340、CP210x、FTDI）、AC-56 的 Ubuntu 侧吞吐、P-13 的 DTR 行为（三种芯片）。你按检查单执行，证据存 `<HIL_EVIDENCE_LOCATION>`。
+  - Verify：检查单本身评审。逐项执行由你完成，不由我声称通过。
+  - 依赖：T28、T33、T45。文件：`tests/hil/v0.1.0-checklist.md`。规模：S。
+
+### 检查点 C8（T46 之后）
+
+- [ ] spec §3.1 和 §3.2 全部条目已验证，或登记为 H 层人工项并附检查单。
+- [ ] `GATE` 全绿。进入 `/agent-skills:review`。
+-PART-4-->
