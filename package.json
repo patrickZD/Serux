@@ -8,7 +8,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p ui/tsconfig.json",
     "test": "vitest run --config ui/vite.config.mts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:contrast": "node tools/check-contrast.mjs",
+    "check:i18n": "node tools/check-i18n.mjs",
+    "check:licenses": "node tools/check-licenses-frontend.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.5",

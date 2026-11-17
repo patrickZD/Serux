@@ -90,4 +90,16 @@ describe.each(["dark", "light"] as const)("%s theme tokens", (theme) => {
       expect(ratio, `${name} on ${surface}`).toBeGreaterThanOrEqual(MIN_RATIO);
     }
   });
+  it("keeps terminal foreground readable at 4.5:1 on the terminal background", () => {
+    const bg = tokens.get("term-bg") ?? "";
+    expect(contrastRatio(tokens.get("term-fg") ?? "", bg)).toBeGreaterThanOrEqual(MIN_RATIO);
+  });
+
+  // ANSI colors are chosen by the program that prints them, so the floor is 3:1
+  // (WCAG large-text level). Black (0) and bright black (8) are exempt: they are
+  // the conventional "invisible" and "dim" colors and sit close to the background.
+  it.each([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15])("term-ansi-%i reaches 3:1 on the terminal background", (i) => {
+    const ratio = contrastRatio(tokens.get(`term-ansi-${i}`) ?? "", tokens.get("term-bg") ?? "");
+    expect(ratio, `term-ansi-${i}`).toBeGreaterThanOrEqual(3);
+  });
 });

@@ -38,3 +38,15 @@ deps:
     - apt-get update -qq && apt-get install -y -qq python3
     - python3 -I -m unittest discover -s tools -p "test_check_deps.py"
     - python3 -I tools/check-deps.py
+
+frontend:
+  stage: check
+  image: node:22
+  script:
+    - npm ci
+    - npm run lint
+    - npm run typecheck
+    - npm test
+    - npm run check:contrast
+    - npm run check:i18n
+    - npm run check:licenses
