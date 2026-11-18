@@ -2,6 +2,7 @@
 
 pub mod ansi;
 pub mod emulator;
+pub mod encoding;
 pub mod line_log;
 pub mod screen;
 
