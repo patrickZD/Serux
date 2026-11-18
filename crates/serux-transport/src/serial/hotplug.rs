@@ -44,6 +44,9 @@ pub struct Reopener {
     fingerprint: Option<Fingerprint>,
     auto_reopen: bool,
     state: ConnState,
+    /// True after the user chose to disconnect. A replug or turning automatic
+    /// reopening on does not undo it; only `user_opened` does.
+    closed_by_user: bool,
 }
 
 impl Reopener {
@@ -55,6 +58,7 @@ impl Reopener {
             fingerprint,
             auto_reopen,
             state: ConnState::Connected,
+            closed_by_user: false,
         }
     }
 
@@ -116,12 +120,28 @@ impl Reopener {
         self.auto_reopen = on;
         match (&self.state, on) {
             (ConnState::Reconnecting, false) => self.state = ConnState::Disconnected,
-            // Turned on after a loss that was not being waited for.
-            (ConnState::Disconnected, true) if self.fingerprint.is_some() => {
+            // Turned on after a loss that was not being waited for. Not after the
+            // user closed the connection: that was their decision.
+            (ConnState::Disconnected, true)
+                if self.fingerprint.is_some() && !self.closed_by_user =>
+            {
                 self.state = ConnState::Reconnecting;
             }
             _ => {}
         }
+    }
+
+    /// The user chose to disconnect. Unlike a lost port, this is never undone
+    /// by a replug or by turning automatic reopening on.
+    pub fn user_closed(&mut self) {
+        self.closed_by_user = true;
+        self.state = ConnState::Disconnected;
+    }
+
+    /// The user connected by hand. Starts a normal open connection again.
+    pub fn user_opened(&mut self) {
+        self.closed_by_user = false;
+        self.state = ConnState::Connected;
     }
 
     fn waiting_state(&self) -> ConnState {
@@ -378,5 +398,78 @@ mod tests {
     #[test]
     fn the_poll_interval_is_one_second() {
         assert_eq!(HOTPLUG_POLL, Duration::from_millis(1000));
+    }
+
+    #[test]
+    fn a_connection_the_user_closed_stays_closed_when_auto_reopen_is_turned_on() {
+        // The user pressed disconnect. Switching the option on afterwards must
+        // not bring the connection back by itself.
+        let mut r = Reopener::new(Some(fp("A50285BI", None)), false);
+        r.user_closed();
+
+        r.set_auto_reopen(true);
+
+        assert_eq!(r.state(), &ConnState::Disconnected);
+        assert_eq!(
+            r.poll(&[usb("COM7", Some("A50285BI"), None)]),
+            Action::Nothing
+        );
+    }
+
+    #[test]
+    fn a_connection_the_user_closed_is_not_reopened_by_a_replug() {
+        let mut r = Reopener::new(Some(fp("A50285BI", None)), true);
+        r.user_closed();
+
+        let action = r.poll(&[usb("COM7", Some("A50285BI"), None)]);
+
+        assert_eq!(action, Action::Nothing);
+        assert_eq!(r.state(), &ConnState::Disconnected);
+    }
+
+    #[test]
+    fn closing_while_waiting_for_the_adapter_stops_the_wait() {
+        let mut r = lost_reopener("A50285BI");
+
+        r.user_closed();
+
+        assert_eq!(r.state(), &ConnState::Disconnected);
+        assert_eq!(
+            r.poll(&[usb("COM7", Some("A50285BI"), None)]),
+            Action::Nothing
+        );
+    }
+
+    #[test]
+    fn the_user_can_connect_again_after_closing() {
+        let mut r = Reopener::new(Some(fp("A50285BI", None)), true);
+        r.user_closed();
+
+        r.user_opened();
+
+        assert_eq!(r.state(), &ConnState::Connected);
+    }
+
+    #[test]
+    fn a_loss_after_the_user_connected_again_is_waited_for_as_usual() {
+        let mut r = Reopener::new(Some(fp("A50285BI", None)), true);
+        r.user_closed();
+        r.user_opened();
+
+        r.port_lost();
+
+        assert_eq!(r.state(), &ConnState::Reconnecting);
+    }
+
+    #[test]
+    fn a_loss_without_auto_reopen_can_still_be_resumed_by_turning_it_on() {
+        // The case set_auto_reopen(true) was written for: lost, not user-closed.
+        let mut r = Reopener::new(Some(fp("A50285BI", None)), false);
+        r.port_lost();
+        assert_eq!(r.state(), &ConnState::Disconnected);
+
+        r.set_auto_reopen(true);
+
+        assert_eq!(r.state(), &ConnState::Reconnecting);
     }
 }

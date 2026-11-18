@@ -100,6 +100,25 @@ impl<L: PortLister, O: Opener> Supervisor<L, O> {
         self.reopener.set_auto_reopen(on);
     }
 
+    /// The user chose to disconnect. The link is dropped, and neither a replug
+    /// nor turning automatic reopening on brings it back.
+    pub fn user_close(&mut self) {
+        self.link = None;
+        self.reopener.user_closed();
+    }
+
+    /// The user connects by hand on `port`. Works from any state, including
+    /// after an error, and replaces the saved port name when it succeeds.
+    pub fn user_open(&mut self, port: &str) -> Result<(), SerialError> {
+        let mut attempt = self.settings.clone();
+        attempt.port = port.to_owned();
+        let link = self.opener.open(&attempt)?;
+        self.settings = attempt;
+        self.link = Some(link);
+        self.reopener.user_opened();
+        Ok(())
+    }
+
     fn reopen(&mut self, name: String) {
         // Same line parameters and send settings, only the port name is new. The
         // stored name changes only if the open works.
@@ -414,5 +433,72 @@ mod tests {
 
         assert_eq!(sup.state(), &ConnState::Disconnected);
         assert_eq!(world.0.borrow().opened, vec!["COM5"]);
+    }
+
+    #[test]
+    fn closing_by_hand_drops_the_link_and_a_replug_does_not_bring_it_back() {
+        let (mut sup, world) = connected(true);
+
+        sup.user_close();
+        world.0.borrow_mut().ports = vec![usb("COM7", "A50285BI")];
+        sup.tick();
+        sup.tick();
+
+        assert_eq!(sup.state(), &ConnState::Disconnected);
+        assert!(sup.link().is_none());
+        assert_eq!(world.0.borrow().opened, vec!["COM5"]);
+    }
+
+    #[test]
+    fn closing_by_hand_then_turning_auto_reopen_on_still_does_not_reopen() {
+        let (mut sup, world) = connected(false);
+        sup.user_close();
+
+        sup.set_auto_reopen(true);
+        sup.tick();
+
+        assert_eq!(sup.state(), &ConnState::Disconnected);
+        assert_eq!(world.0.borrow().opened, vec!["COM5"]);
+    }
+
+    #[test]
+    fn opening_by_hand_after_closing_connects_on_the_port_the_user_chose() {
+        let (mut sup, world) = connected(true);
+        sup.user_close();
+        world.0.borrow_mut().ports = vec![usb("COM9", "A50285BI")];
+
+        let result = sup.user_open("COM9");
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(sup.state(), &ConnState::Connected);
+        assert_eq!(sup.port_name(), "COM9");
+        assert_eq!(world.0.borrow().opened, vec!["COM5", "COM9"]);
+        assert!(sup.link().is_some());
+    }
+
+    #[test]
+    fn a_failed_manual_open_stays_closed_and_reports_why() {
+        let (mut sup, world) = connected(true);
+        sup.user_close();
+        world.0.borrow_mut().open_error = Some(SerialError::InUse);
+
+        let result = sup.user_open("COM9");
+
+        assert_eq!(result, Err(SerialError::InUse));
+        assert_eq!(sup.state(), &ConnState::Disconnected);
+        assert!(sup.link().is_none());
+        assert_eq!(sup.port_name(), "COM5");
+    }
+
+    #[test]
+    fn after_a_manual_open_a_later_unplug_is_waited_for_again() {
+        let (mut sup, world) = connected(true);
+        sup.user_close();
+        sup.user_open("COM5").expect("fake opens");
+
+        unplug(&world);
+        sup.tick();
+
+        assert_eq!(sup.state(), &ConnState::Reconnecting);
     }
 }
