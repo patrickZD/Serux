@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Catalog, TagView } from "../device/api";
 import { TagPill } from "../tags/TagPill";
+import { Select } from "../theme/Select";
 import {
   BAUD_MAX,
   BAUD_MIN,
@@ -199,7 +200,7 @@ export function NewSerialDialog({
               <label className="srx-nf__lb" htmlFor={`${ids}-device`}>
                 {t("serial.device")}
               </label>
-              <select
+              <Select
                 id={`${ids}-device`}
                 value={deviceId}
                 onChange={(e) => changeDevice(e.target.value)}
@@ -209,7 +210,7 @@ export function NewSerialDialog({
                     {d.name}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               <label className="srx-nf__lb" htmlFor={`${ids}-name`}>
                 {t("serial.connectionName")}
@@ -274,7 +275,7 @@ export function NewSerialDialog({
               <label className="srx-nf__lb" htmlFor={`${ids}-baud`}>
                 {t("serial.baud")}
               </label>
-              <select
+              <Select
                 id={`${ids}-baud`}
                 value={baudChoice}
                 onChange={(e) => {
@@ -290,12 +291,12 @@ export function NewSerialDialog({
                   </option>
                 ))}
                 <option value={CUSTOM}>{t("serial.baudCustom")}</option>
-              </select>
+              </Select>
 
               <label className="srx-nf__lb" htmlFor={`${ids}-bits`}>
                 {t("serial.dataBits")}
               </label>
-              <select
+              <Select
                 id={`${ids}-bits`}
                 value={String(line.dataBits)}
                 onChange={(e) => patch({ dataBits: Number(e.target.value) as DataBits })}
@@ -305,7 +306,7 @@ export function NewSerialDialog({
                     {n}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               {baudChoice === CUSTOM && (
                 <>
@@ -325,7 +326,7 @@ export function NewSerialDialog({
               <label className="srx-nf__lb" htmlFor={`${ids}-parity`}>
                 {t("serial.parity")}
               </label>
-              <select
+              <Select
                 id={`${ids}-parity`}
                 value={line.parity}
                 onChange={(e) => patch({ parity: e.target.value as Parity })}
@@ -333,24 +334,24 @@ export function NewSerialDialog({
                 <option value="none">{t("serial.parityNone")}</option>
                 <option value="even">{t("serial.parityEven")}</option>
                 <option value="odd">{t("serial.parityOdd")}</option>
-              </select>
+              </Select>
 
               <label className="srx-nf__lb" htmlFor={`${ids}-stop`}>
                 {t("serial.stopBits")}
               </label>
-              <select
+              <Select
                 id={`${ids}-stop`}
                 value={String(line.stopBits)}
                 onChange={(e) => patch({ stopBits: Number(e.target.value) as StopBits })}
               >
                 <option value="1">1</option>
                 <option value="2">2</option>
-              </select>
+              </Select>
 
               <label className="srx-nf__lb" htmlFor={`${ids}-flow`}>
                 {t("serial.flow")}
               </label>
-              <select
+              <Select
                 id={`${ids}-flow`}
                 value={line.flowControl}
                 onChange={(e) => changeFlow(e.target.value as FlowControl)}
@@ -358,7 +359,7 @@ export function NewSerialDialog({
                 <option value="none">{t("serial.flowNone")}</option>
                 <option value="rtsCts">{t("serial.flowRtsCts")}</option>
                 <option value="xonXoff">{t("serial.flowXonXoff")}</option>
-              </select>
+              </Select>
 
               <span className="srx-nf__lb">{t("serial.dtrRts")}</span>
               <div className="srx-nf__chk-row">
@@ -411,7 +412,7 @@ export function NewSerialDialog({
               <label className="srx-nf__lb" htmlFor={`${ids}-enc`}>
                 {t("view.encoding")}
               </label>
-              <select
+              <Select
                 id={`${ids}-enc`}
                 value={display.charset}
                 disabled={display.mode === "hex"}
@@ -421,7 +422,7 @@ export function NewSerialDialog({
               >
                 <option value="utf8">{t("view.utf8")}</option>
                 <option value="gbk">{t("view.gbk")}</option>
-              </select>
+              </Select>
 
               <label className="srx-nf__lb" htmlFor={`${ids}-ts`}>
                 {t("serial.timestamp")}

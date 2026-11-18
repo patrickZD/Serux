@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { TagManager } from "../tags/TagManager";
+import { Icon } from "../theme/Icon";
 import { TagPillRow } from "../tags/TagPill";
 import {
   createDevice,
@@ -164,7 +165,7 @@ export function DevicePanel() {
                   aria-label={t("device.editDevice", { name: device.name })}
                   onClick={() => setMode({ kind: "edit", device })}
                 >
-                  ✎︎
+                  <Icon name="edit" />
                 </button>
                 <button
                   type="button"
@@ -172,7 +173,7 @@ export function DevicePanel() {
                   aria-label={t("device.deleteDevice", { name: device.name })}
                   onClick={() => setDeleting(device)}
                 >
-                  ×
+                  <Icon name="trash" />
                 </button>
               </div>
             </li>

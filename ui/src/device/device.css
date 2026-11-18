@@ -105,16 +105,15 @@
 
 .srx-panel__actions {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   margin-left: auto;
 }
 
 .srx-panel__icon {
   all: unset;
-  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   box-sizing: border-box;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

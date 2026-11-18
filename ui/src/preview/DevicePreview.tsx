@@ -20,7 +20,7 @@ export function DevicePreview() {
   }, [theme]);
   // `#devices?open=new` or `?open=tags` jumps to a state for screenshots.
   useEffect(() => {
-    const open = window.location.hash.match(/open=(new|tags|picker)/)?.[1];
+    const open = window.location.hash.match(/open=(new|tags|picker|picked)/)?.[1];
     if (open === undefined) {
       return;
     }
@@ -37,6 +37,10 @@ export function DevicePreview() {
       click(labels[open] ?? "");
       if (open === "picker") {
         setTimeout(() => click("+ 添加标签"), 300);
+      }
+      if (open === "picked") {
+        setTimeout(() => click("+ 添加标签"), 300);
+        setTimeout(() => (document.querySelector('[role="option"]') as HTMLElement | null)?.click(), 700);
       }
     }, 400);
   }, []);

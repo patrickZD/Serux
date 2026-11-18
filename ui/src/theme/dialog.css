@@ -274,3 +274,45 @@
   display: flex;
   justify-content: flex-start;
 }
+
+/*
+ * Select arrow. The system triangle is hidden and a thin chevron is drawn on a
+ * wrapper (see theme/Select.tsx). The chevron is a mask cut out of a solid fill,
+ * so its color is a variable and follows the theme (RL-19).
+ */
+.srx-select {
+  position: relative;
+  display: block;
+}
+
+.srx-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  cursor: pointer;
+}
+
+.srx-select::after {
+  content: "";
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  pointer-events: none;
+  background: var(--srx-fg-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.srx-select:focus-within::after {
+  background: var(--srx-accent-primary);
+}
+
+/* A select that is not full width, such as the colour choice in the tag table. */
+.srx-select--auto {
+  display: inline-block;
+}

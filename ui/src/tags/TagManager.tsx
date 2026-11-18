@@ -14,6 +14,8 @@ import {
   type TagColor,
   type TagView,
 } from "../device/api";
+import { Icon } from "../theme/Icon";
+import { Select } from "../theme/Select";
 import { TagPill } from "./TagPill";
 
 /**
@@ -92,11 +94,11 @@ export function TagManager({
                   aria-label={t("tags.renameTag", { name: tag.name })}
                   onClick={() => setRenaming({ id: tag.id, name: tag.name })}
                 >
-                  ✎︎
+                  <Icon name="edit" />
                 </button>
               </>
             )}
-            <select
+            <Select
               aria-label={t("tags.colorOf", { name: tag.name })}
               value={tag.color}
               onChange={(e) => run(setTagColor(tag.id, e.target.value as TagColor))}
@@ -106,7 +108,7 @@ export function TagManager({
                   {t(`tags.colors.${color}`)}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="srx-tagpick__count srx-tagmgr__count">
               {t("tags.devices", { count: tag.devicesUsing })}
             </span>
@@ -116,7 +118,7 @@ export function TagManager({
               aria-label={t("tags.deleteTag", { name: tag.name })}
               onClick={() => askDelete(tag)}
             >
-              ×
+              <Icon name="trash" />
             </button>
           </li>
         ))}

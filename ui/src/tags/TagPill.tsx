@@ -3,6 +3,7 @@ import "./tags.css";
 import { useTranslation } from "react-i18next";
 
 import type { TagColor } from "../device/api";
+import { Icon } from "../theme/Icon";
 
 /** A row shows at most this many tags and folds the rest into "+N" (F-DEV-06). */
 export const MAX_VISIBLE_TAGS = 3;
@@ -35,7 +36,7 @@ export function TagPill({
           aria-label={t("tags.remove", { name: tag.name })}
           onClick={() => onRemove(tag.id)}
         >
-          ×
+          <Icon name="close" size={10} />
         </button>
       )}
     </span>
