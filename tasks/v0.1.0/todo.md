@@ -174,7 +174,7 @@ product_version: v0.1.0
 
 ## 阶段 5 串口
 
-- [ ] **T23 `serialport` 接入与 `SerialLink`**
+- [x] **T23 `serialport` 接入与 `SerialLink`**
   - 验收：每个打开的端口一个阻塞读线程，经 channel 桥接到 tokio。`SerialLink` 实现 `ByteLink`。读循环不等待任何消费者。端口被占用、权限不足、端口消失时返回对应错误枚举，不 panic。引入 `serialport` 前先取得你的确认。
   - Verify：`cargo test -p serux-transport serial`（`socat` 在 WSL2 创建虚拟串口对，收发一致）。Windows 上用 `MemLink` 替代，同一套契约测试都过。
   - 依赖：T16。文件：`crates/serux-transport/src/serial/{mod,link,error}.rs`、`crates/serux-transport/tests/serial_pair.rs`。规模：M。
