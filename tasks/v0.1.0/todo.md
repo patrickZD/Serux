@@ -282,6 +282,8 @@ product_version: v0.1.0
 - [ ] **T41 文本日志导出与会话目录导出（AC-55、AC-16）**
   - 验收：导出文本日志：每行带时间戳（RFC 3339 本地时区）和 `<`/`>` 方向前缀，不可显示字节写成 `\xNN`，不修改原始记录。默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`，导出对话框可改。另提供"导出会话目录"（复制整个会话目录）。未配置任何模型端点时这两项都可用。
   - Verify：`cargo test -p serux-store export_log`（含 `\x00`、`\x1b`、GBK 字节的夹具，导出后原始 `conn-*.jsonl` 哈希不变）。
+  - 并入项（C5 评审，2026-11-18，你同意）：终端查找（T27）只覆盖当前 10000 行回滚缓冲区。T41 读会话记录文件时，同时提供"在会话记录里查找"：按 `conn-<id>.jsonl` 的行日志检索，命中项能跳到原始字节偏移（`LineLog` 已记录每行的偏移）。查找栏在回滚内无命中时给出"在会话记录中继续查找"入口。后端只读，不改记录。
+  - 规模：并入后超过 5 个文件，开工前先拆分，拆分方案先给你评审。
   - 依赖：T12、T27。文件：`crates/serux-store/src/export_log.rs`、`src-tauri/src/export.rs`、`ui/src/export/ExportDialog.tsx`、测试。规模：M。
 
 - [ ] **T42 保留天数与清理（F-AUD-04）**
