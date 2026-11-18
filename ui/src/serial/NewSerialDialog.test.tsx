@@ -87,6 +87,24 @@ describe("NewSerialDialog", () => {
         dtrOnOpen: true,
         rtsOnOpen: false,
       },
+      send: { newline: "crlf", localEcho: false, charDelayMs: 0, lineDelayMs: 0 },
+    });
+  });
+
+  it("sends the chosen send settings with the session", async () => {
+    const { onSubmit } = await open();
+
+    fireEvent.click(screen.getByText("COM5"));
+    fireEvent.change(screen.getByLabelText("Line ending"), { target: { value: "cr" } });
+    fireEvent.change(screen.getByLabelText("Character delay (ms)"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0].send).toEqual({
+      newline: "cr",
+      localEcho: false,
+      charDelayMs: 5,
+      lineDelayMs: 0,
     });
   });
 

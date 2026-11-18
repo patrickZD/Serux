@@ -27,12 +27,45 @@ export interface LineParams {
 export interface SerialSessionForm {
   port: string;
   line: LineParams;
+  send: SendOptionsValue;
 }
 
 /** Same limits as `BAUD_MIN` and `BAUD_MAX` in `serial/params.rs`. */
 export const BAUD_MIN = 50;
 export const BAUD_MAX = 4_000_000;
 export const COMMON_BAUDS: readonly number[] = [9600, 19200, 38400, 57600, 115200, 921600];
+
+export type Newline = "cr" | "lf" | "crlf";
+
+/** Send-side settings (F-SER-06). Line ending, echo, and the paces. */
+export interface SendOptionsValue {
+  newline: Newline;
+  localEcho: boolean;
+  /** Pause after each character, in milliseconds. 0 for no pacing. */
+  charDelayMs: number;
+  /** Pause added after each line ending, in milliseconds. */
+  lineDelayMs: number;
+}
+
+/** Same limit as `DELAY_MAX` in `serial/send.rs`. */
+export const DELAY_MAX_MS = 5000;
+
+export const DEFAULT_SEND_OPTIONS: SendOptionsValue = {
+  newline: "crlf",
+  localEcho: false,
+  charDelayMs: 0,
+  lineDelayMs: 0,
+};
+
+/** A whole number of milliseconds from 0 to `DELAY_MAX_MS`, or null. */
+export function parseDelay(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const value = Number(trimmed);
+  return value >= 0 && value <= DELAY_MAX_MS ? value : null;
+}
 
 export const DEFAULT_LINE: LineParams = {
   baudRate: 115200,

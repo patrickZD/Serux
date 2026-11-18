@@ -6,15 +6,18 @@ import {
   BAUD_MIN,
   COMMON_BAUDS,
   DEFAULT_LINE,
+  DEFAULT_SEND_OPTIONS,
   listPorts,
   type DataBits,
   type FlowControl,
   type LineParams,
   type Parity,
   type PortView,
+  type SendOptionsValue,
   type SerialSessionForm,
   type StopBits,
 } from "./api";
+import { SendOptions } from "./SendOptions";
 
 const CUSTOM = "custom";
 
@@ -45,6 +48,7 @@ export function NewSerialDialog({
   const [ports, setPorts] = useState<PortView[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [line, setLine] = useState<LineParams>(DEFAULT_LINE);
+  const [send, setSend] = useState<SendOptionsValue>(DEFAULT_SEND_OPTIONS);
   const [baudChoice, setBaudChoice] = useState(String(DEFAULT_LINE.baudRate));
   const [customBaud, setCustomBaud] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,7 +99,7 @@ export function NewSerialDialog({
     }
     setError(null);
     setBusy(true);
-    onSubmit({ port: selected, line: { ...line, baudRate } })
+    onSubmit({ port: selected, line: { ...line, baudRate }, send })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : String(reason));
       })
@@ -218,6 +222,8 @@ export function NewSerialDialog({
         />
         {t("serial.rtsOnOpen")}
       </label>
+
+      <SendOptions value={send} onChange={setSend} />
 
       {error !== null && <div role="alert">{error}</div>}
 

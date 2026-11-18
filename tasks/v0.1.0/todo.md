@@ -189,7 +189,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-transport params`、`npm test`（对话框校验自定义波特率的合法范围）。
   - 依赖：T23、T24。文件：`crates/serux-transport/src/serial/params.rs`、`ui/src/serial/NewSerialDialog.tsx`、`src-tauri/src/serial.rs`、`ui/src/i18n/*.json`（改）。规模：M。
 
-- [ ] **T26 发送设置与 Break（F-SER-06、F-SER-08）**
+- [x] **T26 发送设置与 Break（F-SER-06、F-SER-08）**
   - 验收：换行符 CR、LF、CRLF，本地回显，字符间延时，行间延时。发送 Break 信号。输入缓冲小的 Bootloader 场景下，按字符间延时节流发出。
   - Verify：`cargo test -p serux-transport send_opts`（延时的单调性，用 `MemLink` 记录发送间隔）。
   - 依赖：T23。文件：`crates/serux-transport/src/serial/send.rs`、`ui/src/serial/SendOptions.tsx`、测试。规模：S。
