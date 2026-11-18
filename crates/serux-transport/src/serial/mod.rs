@@ -1,12 +1,16 @@
 //! Serial port links (DESIGN.md 4.4, T23). The only module that names the
 //! `serialport` crate, so the rest of the workspace sees `SerialLink`.
 
+pub mod enumerate;
 pub mod error;
+pub mod identity;
 pub mod link;
 
 use std::sync::Arc;
 
+pub use enumerate::{display_names, find, list_ports, Match, PortInfo, PortKind, UsbDetails};
 pub use error::SerialError;
+pub use identity::{Fingerprint, UsbIdentity};
 pub use link::{PortLink, READ_POLL};
 
 use error::{from_open, OpenFailure};

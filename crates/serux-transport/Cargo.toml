@@ -10,7 +10,9 @@ serux-types = { path = "../serux-types" }
 tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
 time = "=0.3.55"
 # Upstream is MPL-2.0 (ADR-0003): used unmodified.
-serialport = "=4.10.1"
+# The interface feature adds the USB interface number, which F-DEV-04 needs
+# to tell the ports of one composite adapter apart.
+serialport = { version = "=4.10.1", features = ["usbportinfo-interface"] }
 
 [dev-dependencies]
 time = { version = "=0.3.55", features = ["macros"] }

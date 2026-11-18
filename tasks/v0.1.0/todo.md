@@ -179,7 +179,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-transport serial`（`socat` 在 WSL2 创建虚拟串口对，收发一致）。Windows 上用 `MemLink` 替代，同一套契约测试都过。
   - 依赖：T16。文件：`crates/serux-transport/src/serial/{mod,link,error}.rs`、`crates/serux-transport/tests/serial_pair.rs`。规模：M。
 
-- [ ] **T24 串口枚举与 USB 标识（F-SER-01、F-DEV-04）**
+- [x] **T24 串口枚举与 USB 标识（F-SER-01、F-DEV-04）**
   - 验收：枚举返回端口名、USB 描述、VID、PID、序列号、接口号。同一块转接板端口号变化后（`COM5` 变 `COM7`）按 USB 标识识别为同一个，连接 ID 不变（AC-45）。蓝牙虚拟串口和无 USB 信息的端口正常显示，标识为空。
   - Verify：`cargo test -p serux-transport enumerate`（用伪造的端口列表测匹配逻辑）。本机运行，列出 COM3、COM16。
   - 依赖：T23。文件：`crates/serux-transport/src/serial/{enumerate,identity}.rs`、测试。规模：S。
