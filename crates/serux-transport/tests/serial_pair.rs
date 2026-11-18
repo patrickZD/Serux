@@ -14,7 +14,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serux_transport::serial::{SerialError, SerialLink, SerialSettings};
+use serux_transport::serial::{LineParams, SerialError, SerialLink, SerialSettings};
 use serux_transport::{ByteLink, LinkError, LinkState};
 use serux_types::secret::WriteBytes;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -114,7 +114,7 @@ fn set_nonblocking(fd: i32) {
 fn open(pair: &VirtualPair) -> Arc<SerialLink> {
     SerialLink::open(&SerialSettings {
         port: pair.slave_path.clone(),
-        baud_rate: 115_200,
+        line: LineParams::default(),
     })
     .expect("the virtual port should open")
 }
@@ -205,7 +205,7 @@ fn bytes_of_every_value_pass_through_unchanged() {
 fn a_port_that_does_not_exist_is_reported_as_gone() {
     let result = SerialLink::open(&SerialSettings {
         port: "/dev/serux-no-such-port".into(),
-        baud_rate: 115_200,
+        line: LineParams::default(),
     });
 
     assert!(matches!(result.err(), Some(SerialError::Gone)));
@@ -226,7 +226,7 @@ fn a_port_without_permission_is_reported_as_denied() {
     // serial path: the open fails with a permission error before any ioctl.
     let result = SerialLink::open(&SerialSettings {
         port: "/dev/mem".into(),
-        baud_rate: 115_200,
+        line: LineParams::default(),
     });
 
     assert!(
@@ -245,7 +245,7 @@ fn the_same_port_cannot_be_opened_twice_and_the_second_open_says_in_use() {
 
     let second = SerialLink::open(&SerialSettings {
         port: pair.slave_path.clone(),
-        baud_rate: 115_200,
+        line: LineParams::default(),
     });
 
     assert!(
@@ -263,7 +263,7 @@ fn closing_the_link_frees_the_port_for_the_next_open() {
 
     let again = SerialLink::open(&SerialSettings {
         port: pair.slave_path.clone(),
-        baud_rate: 115_200,
+        line: LineParams::default(),
     });
 
     assert!(again.is_ok(), "{:?}", again.err());

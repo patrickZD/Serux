@@ -5,6 +5,7 @@ pub mod enumerate;
 pub mod error;
 pub mod identity;
 pub mod link;
+pub mod params;
 
 use std::sync::Arc;
 
@@ -12,17 +13,31 @@ pub use enumerate::{display_names, find, list_ports, Match, PortInfo, PortKind, 
 pub use error::SerialError;
 pub use identity::{Fingerprint, UsbIdentity};
 pub use link::{PortLink, READ_POLL};
+pub use params::{
+    DataBits, FlowControl, Level, LineLevels, LineParams, ParamsError, Parity, StopBits,
+};
 
 use error::{from_open, OpenFailure};
 
-/// What `SerialLink::open` needs. Line parameters other than the speed (data
-/// bits, parity, stop bits, flow control, DTR and RTS) arrive with T25. Until
-/// then a port is opened as 8N1 with no flow control.
+/// What `SerialLink::open` needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SerialSettings {
     /// The port name: `COM5` on Windows, `/dev/ttyUSB0` on Linux.
     pub port: String,
-    pub baud_rate: u32,
+    pub line: LineParams,
+}
+
+impl SerialSettings {
+    /// A port at the given speed with every other parameter at its default.
+    pub fn with_baud(port: impl Into<String>, baud_rate: u32) -> Self {
+        Self {
+            port: port.into(),
+            line: LineParams {
+                baud_rate,
+                ..LineParams::default()
+            },
+        }
+    }
 }
 
 /// A link over a real serial port. It is a `PortLink` whose reader and writer
@@ -35,13 +50,24 @@ impl SerialLink {
     /// Open the port and start reading. Fails with a `SerialError` that says
     /// what the user can do about it.
     pub fn open(settings: &SerialSettings) -> Result<Arc<Self>, SerialError> {
-        // DTR is not raised on open: many boards reset when it goes high, and
-        // F-SER-03 asks that opening a port never reboots the target by itself.
-        let port = serialport::new(settings.port.as_str(), settings.baud_rate)
+        let line = &settings.line;
+        line.validate()
+            .map_err(|e| SerialError::InvalidSetting(e.to_string()))?;
+        // DTR defaults to low: many boards reset when it goes high, and F-SER-03
+        // asks that opening a port never reboots the target by itself.
+        let mut port = serialport::new(settings.port.as_str(), line.baud_rate)
             .timeout(READ_POLL)
-            .dtr_on_open(false)
+            .data_bits(line.data_bits.into())
+            .parity(line.parity.into())
+            .stop_bits(line.stop_bits.into())
+            .flow_control(line.flow_control.into())
+            .dtr_on_open(line.dtr_on_open == Level::High)
             .open()
             .map_err(|e| open_error(&e))?;
+        if line.applies_rts_by_hand() {
+            port.write_request_to_send(line.rts_on_open == Level::High)
+                .map_err(|e| open_error(&e))?;
+        }
         let reader = port.try_clone().map_err(|e| open_error(&e))?;
         Ok(Arc::new(Self {
             inner: PortLink::new(reader, port),
