@@ -6,6 +6,7 @@ pub mod error;
 pub mod identity;
 pub mod link;
 pub mod params;
+pub mod send;
 
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ pub use link::{PortLink, READ_POLL};
 pub use params::{
     DataBits, FlowControl, Level, LineLevels, LineParams, ParamsError, Parity, StopBits,
 };
+pub use send::{send_break, send_paced, BreakLine, Newline, SendOptions, SendOptionsError, Step};
 
 use error::{from_open, OpenFailure};
 
@@ -44,6 +46,8 @@ impl SerialSettings {
 /// are two handles to the same port.
 pub struct SerialLink {
     inner: PortLink<Box<dyn serialport::SerialPort>>,
+    /// A third handle to the same port, used only to drive the break line.
+    control: std::sync::Mutex<Box<dyn serialport::SerialPort>>,
 }
 
 impl SerialLink {
@@ -69,9 +73,25 @@ impl SerialLink {
                 .map_err(|e| open_error(&e))?;
         }
         let reader = port.try_clone().map_err(|e| open_error(&e))?;
+        let control = port.try_clone().map_err(|e| open_error(&e))?;
         Ok(Arc::new(Self {
             inner: PortLink::new(reader, port),
+            control: std::sync::Mutex::new(control),
         }))
+    }
+
+    /// Hold the line in break for `BREAK_HOLD` (F-SER-08). Blocks for that long,
+    /// so callers run it off the UI thread.
+    pub fn send_break(&self) -> Result<(), SerialError> {
+        let mut port = self
+            .control
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        send::send_break(
+            &mut PortBreak(&mut **port),
+            send::BREAK_HOLD,
+            &mut std::thread::sleep,
+        )
     }
 
     pub fn close(&self) {
@@ -81,6 +101,18 @@ impl SerialLink {
     /// Why the port closed on its own, if it did.
     pub fn failure(&self) -> Option<SerialError> {
         self.inner.failure()
+    }
+}
+
+/// Drives break on an open port.
+struct PortBreak<'a>(&'a mut dyn serialport::SerialPort);
+
+impl send::BreakLine for PortBreak<'_> {
+    fn set_break(&mut self) -> Result<(), SerialError> {
+        self.0.set_break().map_err(|e| open_error(&e))
+    }
+    fn clear_break(&mut self) -> Result<(), SerialError> {
+        self.0.clear_break().map_err(|e| open_error(&e))
     }
 }
 
