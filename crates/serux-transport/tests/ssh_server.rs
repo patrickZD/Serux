@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use russh::keys::{ssh_key, Algorithm, PrivateKey};
 use russh::server::{self, Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId, Pty};
-use serux_transport::ssh::{SshError, SshLink, SshSettings};
+use serux_transport::ssh::{SshAuth, SshError, SshLink, SshSettings};
 use serux_transport::{ByteLink, LinkState};
 use serux_types::secret::WriteBytes;
 use tokio::net::TcpListener;
@@ -214,8 +214,16 @@ impl Drop for TestServer {
     }
 }
 
+fn secret(text: &str) -> WriteBytes {
+    WriteBytes::secret(text.as_bytes().to_vec())
+}
+
 fn settings(server: &TestServer) -> SshSettings {
-    SshSettings::password_for_tests(server.addr, "tester", "not-a-real-password")
+    SshSettings::new(
+        server.addr,
+        "tester",
+        SshAuth::password(secret("not-a-real-password")),
+    )
 }
 
 /// Wait until `condition` holds, or fail after a few seconds with `what`.
@@ -469,7 +477,7 @@ async fn nothing_listening_is_reported_as_unreachable_and_not_a_panic() {
         let l = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         l.local_addr().expect("addr")
     };
-    let nowhere = SshSettings::password_for_tests(free, "tester", "x");
+    let nowhere = SshSettings::new(free, "tester", SshAuth::password(secret("x")));
 
     let result = SshLink::connect(&nowhere, 80, 24).await;
 
@@ -488,7 +496,11 @@ async fn the_port_a_connection_uses_is_the_one_in_the_settings() {
 fn the_settings_never_print_the_password() {
     // RL-03: a credential must not reach a log through `{:?}`.
     let addr: SocketAddr = "127.0.0.1:22".parse().expect("address");
-    let settings = SshSettings::password_for_tests(addr, "tester", "canary-password-7731");
+    let settings = SshSettings::new(
+        addr,
+        "tester",
+        SshAuth::password(secret("canary-password-7731")),
+    );
 
     let shown = format!("{settings:?}");
 

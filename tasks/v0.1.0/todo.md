@@ -221,7 +221,7 @@ product_version: v0.1.0
   - 验收：密码、公钥（Ed25519、ECDSA、RSA，OpenSSH 格式）、keyboard-interactive。私钥口令走 `WriteBytes::Secret`。认证失败返回 `auth_failed`，不重试其他凭据（F-CRED-03）。
   - Verify：`cargo test -p serux-transport ssh_auth`（三种认证各一个成功用例，错误口令一个失败用例，失败后服务器端只见到一次尝试）。
   - 依赖：T15、T29。文件：`crates/serux-transport/src/ssh/auth.rs`、`ui/src/ssh/NewSshDialog.tsx`、测试。规模：M。
-
+  - 进度（2026-11-18）：后端完成并提交，`ssh_auth` 10 项通过。`NewSshDialog.tsx` 未做：对话框需要保存凭据（T32）和主机密钥确认（T31）才能连通，建议并入 T32 之后做，等你定。
 - [ ] **T31 主机密钥校验（F-SSH-02、AC-11）**
   - 验收：`<SERUX_HOME>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。首次连接显示指纹，FAE 确认后记录。指纹变化时阻止连接，显示新旧指纹，FAE 显式选择后才继续（RL-07）。**确认前不发送任何认证信息**。
   - Verify：`cargo test -p serux-transport host_key`（首次未知、已知匹配、已知变化三个用例，变化用例里测试服务器断言没有收到认证请求）。

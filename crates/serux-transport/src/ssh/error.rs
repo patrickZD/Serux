@@ -16,7 +16,8 @@ pub enum SshError {
     /// The server and Serux could not agree on how to talk: no common key
     /// exchange, cipher or host key type.
     Protocol(String),
-    /// The server refused the credentials. T30 refines this.
+    /// The server refused the credentials. Tried once, never retried with
+    /// another method or credential (F-CRED-03).
     AuthFailed,
     /// The settings are not usable, for example a window of zero size.
     InvalidSetting(String),

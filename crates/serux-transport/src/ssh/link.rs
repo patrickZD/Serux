@@ -6,9 +6,9 @@
 //! second task reads the channel and broadcasts what arrives. Neither task waits
 //! for a subscriber (RL-05): a slow one loses old chunks.
 //!
-//! Authentication here is a password and the host key is accepted without a
-//! question. Both are placeholders that T30 and T31 replace, and `connect` is
-//! not reachable from the application until then.
+//! Authentication is in `auth.rs` (T30). The host key is still accepted without
+//! a question, a placeholder that T31 replaces, and `connect` is not reachable
+//! from the application until then.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +22,7 @@ use serux_types::secret::WriteBytes;
 use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc, Notify};
 
+use super::auth::{authenticate, SshAuth};
 use super::error::SshError;
 use crate::link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 
@@ -31,32 +32,21 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The terminal type asked for. xterm.js understands `xterm-256color` (F-TERM-01).
 const TERM: &str = "xterm-256color";
 
-/// What `SshLink::connect` needs. Authentication arrives with T30; until then a
-/// password is the only method, and only tests build it.
-#[derive(Clone, PartialEq, Eq)]
+/// What `SshLink::connect` needs. `SshAuth` has a redacting `Debug`, so the
+/// derived one here cannot leak a credential (RL-03).
+#[derive(Clone, Debug)]
 pub struct SshSettings {
     address: SocketAddr,
     user: String,
-    password: String,
-}
-
-// A manual `Debug`, so a password can never reach a log through `{:?}` (RL-03).
-impl std::fmt::Debug for SshSettings {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SshSettings")
-            .field("address", &self.address)
-            .field("user", &self.user)
-            .field("password", &"<redacted>")
-            .finish()
-    }
+    auth: SshAuth,
 }
 
 impl SshSettings {
-    pub fn password_for_tests(address: SocketAddr, user: &str, password: &str) -> Self {
+    pub fn new(address: SocketAddr, user: &str, auth: SshAuth) -> Self {
         Self {
             address,
             user: user.to_owned(),
-            password: password.to_owned(),
+            auth,
         }
     }
 
@@ -210,13 +200,7 @@ async fn open_session(settings: &SshSettings) -> Result<client::Handle<Client>, 
             russh::Error::IO(io) => SshError::Unreachable(io.to_string()),
             other_error => SshError::Protocol(other_error.to_string()),
         })?;
-    let result = session
-        .authenticate_password(settings.user.clone(), settings.password.clone())
-        .await
-        .map_err(other)?;
-    if !result.success() {
-        return Err(SshError::AuthFailed);
-    }
+    authenticate(&mut session, &settings.user, &settings.auth).await?;
     Ok(session)
 }
 
