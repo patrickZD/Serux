@@ -6,13 +6,20 @@ publish = false
 
 [dependencies]
 serux-types = { path = "../serux-types" }
-# Only the `sync` feature: `broadcast` for fan-out of received bytes. No runtime.
-tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+# `sync` for `broadcast` (fan-out of received bytes). `net`, `rt`, `io-util` and
+# `time` are what the SSH client needs: a TCP connection and a task that reads it.
+tokio = { version = "=1.54.1", default-features = false, features = ["sync", "net", "rt", "io-util", "time"] }
 time = "=0.3.55"
 # Upstream is MPL-2.0 (ADR-0003): used unmodified.
 # The interface feature adds the USB interface number, which F-DEV-04 needs
 # to tell the ports of one composite adapter apart.
 serialport = { version = "=4.10.1", features = ["usbportinfo-interface"] }
+
+# SSH client (ADR-0008, approved 2026-11-18). `ring` backend, default features
+# off: the default `aws-lc-rs` fails to build under a path with Chinese
+# characters. `rsa` is needed for RSA public keys (T30). Not enabled: `des`,
+# `dsa` (insecure) and `flate2` compression.
+russh = { version = "=0.65.2", default-features = false, features = ["ring", "rsa"] }
 
 [dev-dependencies]
 time = { version = "=0.3.55", features = ["macros"] }
