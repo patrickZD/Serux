@@ -72,8 +72,19 @@ impl SerialLink {
             .open()
             .map_err(|e| open_error(&e))?;
         if line.applies_rts_by_hand() {
-            port.write_request_to_send(line.rts_on_open == Level::High)
-                .map_err(|e| open_error(&e))?;
+            let want_high = line.rts_on_open == Level::High;
+            // Not every port has modem control lines: a pty, some Bluetooth and
+            // CDC devices refuse the call with ENOTTY. Asking for RTS high on
+            // such a port is an error the user must see. Asking for low is the
+            // default and only a best effort, so a refusal must not stop the open.
+            if let Err(e) = port.write_request_to_send(want_high) {
+                if want_high {
+                    return Err(SerialError::InvalidSetting(format!(
+                        "RTS cannot be set on this port: {}",
+                        e.description
+                    )));
+                }
+            }
         }
         let reader = port.try_clone().map_err(|e| open_error(&e))?;
         let control = port.try_clone().map_err(|e| open_error(&e))?;

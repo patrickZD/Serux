@@ -14,7 +14,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serux_transport::serial::{LineParams, SerialError, SerialLink, SerialSettings};
+use serux_transport::serial::{Level, LineParams, SerialError, SerialLink, SerialSettings};
 use serux_transport::{ByteLink, LinkError, LinkState};
 use serux_types::secret::WriteBytes;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -199,6 +199,35 @@ fn bytes_of_every_value_pass_through_unchanged() {
     pair.device_says(&all);
 
     assert_eq!(read_n(&mut rx, 256), all);
+}
+
+/// Regression for T25: a pty has no modem control lines, and setting RTS on
+/// open used to make every open of it fail with ENOTTY.
+#[test]
+fn a_port_without_control_lines_still_opens_with_the_default_low_levels() {
+    let pair = VirtualPair::new();
+
+    let link = SerialLink::open(&SerialSettings {
+        port: pair.slave_path.clone(),
+        line: LineParams::default(),
+    });
+
+    assert!(link.is_ok(), "{:?}", link.err());
+}
+
+#[test]
+fn asking_for_rts_high_on_a_port_that_cannot_do_it_is_reported_not_ignored() {
+    let pair = VirtualPair::new();
+
+    let result = SerialLink::open(&SerialSettings {
+        port: pair.slave_path.clone(),
+        line: LineParams {
+            rts_on_open: Level::High,
+            ..LineParams::default()
+        },
+    });
+
+    assert!(matches!(result.err(), Some(SerialError::InvalidSetting(why)) if why.contains("RTS")));
 }
 
 #[test]
