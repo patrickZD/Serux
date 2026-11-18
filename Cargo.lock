@@ -3251,6 +3251,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serux-store",
+ "serux-term",
  "serux-transport",
  "serux-types",
  "tauri",
