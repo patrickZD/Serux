@@ -3,6 +3,7 @@
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
+pub mod serial;
 pub mod startup;
 pub mod terminal;
 
@@ -15,6 +16,7 @@ macro_rules! app_handler {
             terminal::terminal_input,
             terminal::terminal_resize,
             terminal::terminal_close,
+            serial::serial_list_ports,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,

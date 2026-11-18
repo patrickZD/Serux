@@ -184,7 +184,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-transport enumerate`（用伪造的端口列表测匹配逻辑）。本机运行，列出 COM3、COM16。
   - 依赖：T23。文件：`crates/serux-transport/src/serial/{enumerate,identity}.rs`、测试。规模：S。
 
-- [ ] **T25 线路参数与 DTR/RTS（F-SER-02、F-SER-03）**
+- [x] **T25 线路参数与 DTR/RTS（F-SER-02、F-SER-03）**
   - 验收：波特率（含自定义）、数据位、校验、停止位、流控（none、RTS/CTS、XON/XOFF）。DTR、RTS 在打开时的电平显式配置，默认打开时 DTR 不拉高，界面显示打开后的当前电平。新建串口会话对话框按原型图 4。
   - Verify：`cargo test -p serux-transport params`、`npm test`（对话框校验自定义波特率的合法范围）。
   - 依赖：T23、T24。文件：`crates/serux-transport/src/serial/params.rs`、`ui/src/serial/NewSerialDialog.tsx`、`src-tauri/src/serial.rs`、`ui/src/i18n/*.json`（改）。规模：M。
