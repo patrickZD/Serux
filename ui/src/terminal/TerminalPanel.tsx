@@ -5,7 +5,24 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openTerminal, type TerminalConnection } from "./channel";
+import { PasteGuard, needsConfirmation } from "./PasteGuard";
+import { SearchBar } from "./SearchBar";
+import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
+import { ViewSwitch, viewRequest, type ViewChoice } from "./ViewSwitch";
+
+/** Lines kept above the screen (`<SCROLLBACK_LINES>`, F-TERM-02). Older lines are in the session record. */
+export const SCROLLBACK_LINES = 10000;
+
+/** The text of every line in the terminal's buffer, for searching. */
+function bufferLines(term: Terminal): string[] {
+  const buffer = term.buffer.active;
+  const out: string[] = [];
+  for (let y = 0; y < buffer.length; y += 1) {
+    out.push(buffer.getLine(y)?.translateToString(true) ?? "");
+  }
+  return out;
+}
 
 /**
  * One terminal wired to a backend session (T19, ADR-0013, DESIGN.md 4.15).
@@ -18,13 +35,25 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
   // Only the failure text is state. It is a message about the connection, not
   // terminal output.
   const [failure, setFailure] = useState<string | null>(null);
+  const [view, setView] = useState<ViewChoice>({ mode: "text", charset: "utf8" });
+  const [pending, setPending] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchLines, setSearchLines] = useState<string[]>([]);
+  // The xterm instance and the open connection live outside React state.
+  const termRef = useRef<Terminal | null>(null);
+  const connectionRef = useRef<TerminalConnection | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (container === null) {
       return;
     }
-    const term = new Terminal({ cursorBlink: true, theme: readTerminalTheme() });
+    const term = new Terminal({
+      cursorBlink: true,
+      theme: readTerminalTheme(),
+      scrollback: SCROLLBACK_LINES,
+    });
+    termRef.current = term;
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
@@ -37,12 +66,36 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
 
     // Nothing is sent before the session is open. Input typed in that short
     // window is dropped, because the device cannot receive it yet either.
+    // Ctrl+F opens the search bar and is not sent to the device. Every other
+    // key, including Ctrl+C, goes through to the terminal as usual.
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type === "keydown" && event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        setSearchLines(bufferLines(term));
+        setSearching(true);
+        return false;
+      }
+      return true;
+    });
+
     const dataListener = term.onData((text) => {
       void connection?.input(encoder.encode(text));
     });
     const resizeListener = term.onResize(({ rows, cols }) => {
       void connection?.resize(rows, cols);
     });
+    // A paste of several lines would run several commands at once, so it is held
+    // until the user confirms (F-TERM-03). Capture phase: it runs before xterm's
+    // own paste handler, which is then not reached.
+    const onPaste = (event: Event) => {
+      const text = (event as ClipboardEvent).clipboardData?.getData("text") ?? "";
+      if (needsConfirmation(text)) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPending(text);
+      }
+    };
+    container.addEventListener("paste", onPaste, true);
+
     const onWindowResize = () => fit.fit();
     window.addEventListener("resize", onWindowResize);
 
@@ -64,6 +117,7 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
           return;
         }
         connection = opened;
+        connectionRef.current = opened;
         void opened.resize(term.rows, term.cols);
       })
       .catch((reason: unknown) => {
@@ -74,17 +128,60 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
 
     return () => {
       disposed = true;
+      container.removeEventListener("paste", onPaste, true);
       window.removeEventListener("resize", onWindowResize);
       observer.disconnect();
       dataListener.dispose();
       resizeListener.dispose();
       void connection?.close();
+      connectionRef.current = null;
+      termRef.current = null;
       term.dispose();
     };
   }, [connectionId]);
 
+  const changeView = (next: ViewChoice) => {
+    setView(next);
+    // Text written in the old view would sit next to the new one, so start clean.
+    termRef.current?.clear();
+    void connectionRef.current?.setView(viewRequest(next));
+  };
+
+  const reveal = (match: Match) => {
+    const term = termRef.current;
+    if (term === null) {
+      return;
+    }
+    term.scrollToLine(match.line);
+    term.select(match.start, match.line, match.end - match.start);
+  };
+
+  const confirmPaste = () => {
+    if (pending !== null) {
+      // xterm sends it through `onData`, so it follows the same path as typing.
+      termRef.current?.paste(pending);
+    }
+    setPending(null);
+    termRef.current?.focus();
+  };
+
+  const cancelPaste = () => {
+    setPending(null);
+    termRef.current?.focus();
+  };
+
+  const closeSearch = () => {
+    setSearching(false);
+    termRef.current?.focus();
+  };
+
   return (
     <div style={{ height: "100%", position: "relative" }}>
+      <ViewSwitch value={view} onChange={changeView} />
+      {pending !== null && (
+        <PasteGuard text={pending} onConfirm={confirmPaste} onCancel={cancelPaste} />
+      )}
+      {searching && <SearchBar lines={searchLines} onReveal={reveal} onClose={closeSearch} />}
       <div ref={containerRef} data-testid="terminal" style={{ height: "100%" }} />
       {failure !== null && (
         <div role="alert">

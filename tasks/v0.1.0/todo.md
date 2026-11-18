@@ -194,7 +194,7 @@ product_version: v0.1.0
   - Verify：`cargo test -p serux-transport send_opts`（延时的单调性，用 `MemLink` 记录发送间隔）。
   - 依赖：T23。文件：`crates/serux-transport/src/serial/send.rs`、`ui/src/serial/SendOptions.tsx`、测试。规模：S。
 
-- [ ] **T27 视图、编码、搜索、粘贴、时间戳与日志录制（F-SER-04、F-SER-05、F-TERM-03）**
+- [x] **T27 视图、编码、搜索、粘贴、时间戳与日志录制（F-SER-04、F-SER-05、F-TERM-03）**
   - 验收：文本视图和 HEX 视图切换，显示层编码 UTF-8 和 GBK 切换且不改动存储字节（RL-16）。每行带主机接收时间戳。搜索支持可选正则。多行粘贴到串口前提示确认，并按 T26 节流。回滚缓冲区上限 `<SCROLLBACK_LINES>`（10000），超出部分从会话记录检索。
   - Verify：`npm test`（搜索、粘贴确认）、`cargo test -p serux-term encoding`（同一份字节在 UTF-8 与 GBK 下显示不同，存储字节相同）。引入 `encoding_rs` 前先取得你的确认。
   - 依赖：T12、T17、T19、T26。文件：`crates/serux-term/src/encoding.rs`、`ui/src/terminal/{HexView,Search,PasteGuard}.tsx`、`ui/src/terminal/TerminalPanel.tsx`（改）。规模：M。

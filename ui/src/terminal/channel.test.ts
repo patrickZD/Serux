@@ -139,6 +139,28 @@ describe("openTerminal", () => {
     expect(calls).toEqual([]);
   });
 
+  it("tells the backend which view to show, with the shape it reads", async () => {
+    const conn = await openTerminal("a", () => {});
+    calls.length = 0;
+
+    await conn.setView({ kind: "text", charset: "gbk" });
+    await conn.setView({ kind: "hex" });
+
+    expect(calls.map((c) => c.cmd)).toEqual(["terminal_set_view", "terminal_set_view"]);
+    expect(calls[0]?.args).toEqual({ connectionId: "a", view: { kind: "text", charset: "gbk" } });
+    expect(calls[1]?.args).toEqual({ connectionId: "a", view: { kind: "hex" } });
+  });
+
+  it("does not change the view after close", async () => {
+    const conn = await openTerminal("a", () => {});
+    await conn.close();
+    calls.length = 0;
+
+    await conn.setView({ kind: "hex" });
+
+    expect(calls).toHaveLength(0);
+  });
+
   it("closes with the token returned by open, not the connection id alone", async () => {
     const term = await openTerminal("a", () => {});
     await term.close();

@@ -37,11 +37,30 @@
     "subtitle": "You can change this later in Settings.",
     "title": "Choose UI language"
   },
+  "paste": {
+    "cancel": "Cancel",
+    "lines": "{{n}} lines will be sent, each ending with Enter.",
+    "send": "Send",
+    "title": "Paste several lines?"
+  },
   "recovery": {
     "heading": "The previous session ended without closing. {{count}} item(s) to review.",
     "item": "{{device}} ({{name}}) was closed as interrupted.",
     "unrecoverable": "These logs could not be verified and were left as found:",
     "dismiss": "Dismiss"
+  },
+  "search": {
+    "find": "Find",
+    "regex": "Regular expression",
+    "regexShort": ".*",
+    "none": "No matches",
+    "next": "Next match",
+    "nextShort": "Down",
+    "previous": "Previous match",
+    "previousShort": "Up",
+    "close": "Close search",
+    "closeShort": "Close",
+    "invalid": "Invalid regular expression."
   },
   "serial": {
     "baud": "Baud rate",
@@ -110,5 +129,12 @@
     "continue": "Continue",
     "subtitle": "You can change this later in Settings.",
     "title": "Choose UI theme"
+  },
+  "view": {
+    "text": "Text",
+    "hex": "HEX",
+    "encoding": "Encoding",
+    "utf8": "UTF-8",
+    "gbk": "GBK"
   }
 }

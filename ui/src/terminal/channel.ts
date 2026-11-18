@@ -2,11 +2,15 @@
 // the caller's sink and never through React state.
 import { Channel, invoke } from "@tauri-apps/api/core";
 
+import type { ViewRequest } from "./ViewSwitch";
+
 export interface TerminalConnection {
   /** Send what the user typed. Empty input is ignored. */
   input(bytes: Uint8Array): Promise<void>;
   /** Tell the backend the on-screen terminal changed size. */
   resize(rows: number, cols: number): Promise<void>;
+  /** Change how received bytes are shown. The stored bytes do not change. */
+  setView(view: ViewRequest): Promise<void>;
   /** Close the session and stop delivering bytes. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -77,6 +81,12 @@ export async function openTerminal(
         return;
       }
       await invoke("terminal_resize", { connectionId, rows, cols });
+    },
+    async setView(view) {
+      if (closed) {
+        return;
+      }
+      await invoke("terminal_set_view", { connectionId, view });
     },
     async close() {
       if (closed) {
