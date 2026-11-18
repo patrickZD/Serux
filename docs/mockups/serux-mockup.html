@@ -366,6 +366,51 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .dd .it.on::before{content:"¹3";color:var(--accent);margin-right:-8px;width:10px}
 .dd .it:not(.on)::before{content:"";width:2px}
 .dd .sep{height:1px;background:var(--line);margin:4px 6px}
+/* Figure 8: monthly statistics (v0.2 and later). One hue, light to dark. */
+.st{position:relative;max-width:1100px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-lg);overflow:hidden;font-size:12.5px}
+.st .hd{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
+.st .hd .x{margin-left:auto;color:var(--muted);font-weight:400}
+.st .flt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+.st .flt .lb{color:var(--muted);font-size:11.5px}
+.st .flt select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:12px}
+.st .flt .sp{flex:1}
+.st .flt .month{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.st .flt .month span{padding:3px 10px;background:var(--panel2);color:var(--text);cursor:pointer}
+.st .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center}
+.st .bd{padding:16px;display:flex;flex-direction:column;gap:16px}
+.st .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.st .kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
+.st .kpi .k{color:var(--muted);font-size:11px}
+.st .kpi .v{font-size:24px;font-weight:600;margin:2px 0;color:var(--text);font-variant-numeric:tabular-nums}
+.st .kpi .d{font-size:11px;color:var(--muted)}
+.st .grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+.st .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.st .card h4{margin:0 0 2px;font-size:12.5px;font-weight:600}
+.st .card .sub{color:var(--muted);font-size:11px;margin-bottom:10px}
+.st .rank{display:flex;flex-direction:column;gap:7px}
+.st .rank .r{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;cursor:default}
+.st .rank .r .n{color:var(--text);white-space:nowrap}
+.st .rank .r .t{height:10px;background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border-radius:0 4px 4px 0}
+.st .rank .r .t i{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0;opacity:calc(.45 + var(--p) * .55)}
+.st .rank .r .c{color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.st .rank .r:hover .t{outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.st .heat{display:grid;grid-template-columns:92px repeat(5,1fr);gap:2px;font-size:11px}
+.st .heat .ch{color:var(--muted);text-align:center;padding:2px 0}
+.st .heat .rn{color:var(--text);display:flex;align-items:center}
+.st .heat .cell{height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--accent) calc(var(--p) * 48%),var(--panel2));color:var(--text);cursor:default}
+/* text keeps the theme ink: the fill never gets dark enough in light mode to need white */
+.st .heat .cell.z{color:var(--muted);background:var(--panel2)}
+/* beats the global 16px icon rule on svg */
+.st svg.trend{width:100%;height:132px;max-width:none;max-height:none;display:block}
+.st .trend .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.st .trend .gr{stroke:var(--line);stroke-width:1}
+.st .trend .ax{fill:var(--muted);font-size:10px}
+.st .trend .dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
+.st .quality{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.st .privacy{color:var(--muted);font-size:11px;display:flex;gap:6px;align-items:center;padding:8px 16px;border-top:1px solid var(--line);background:var(--panel2)}
+.st-tip{position:fixed;z-index:60;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--sh-md);padding:6px 9px;font-size:11.5px;color:var(--text);display:none;max-width:260px}
+.st-tip b{font-weight:600}
+.st-tip .m{color:var(--muted)}
 </style>
 <script>
 function placeRefPop(chip){const pop=chip.querySelector('.rpop');if(!pop)return;
@@ -929,8 +974,97 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
+<h1><span class="zh">图 8  统计看板 — 本地月度问题分类（v0.2 之后）</span><span class="en" style="display:none">Figure 8  Monthly statistics board (after v0.2)</span></h1>
+<p class="caption"><span class="zh">入口：菜单栏“工具 → 统计看板”和命令面板。只显示本机 stats/YYYY-MM.json 里的计数和标签，不含设备输出、命令、IP、主机名和凭据（ADR-0041）。同一色相，越深数量越多。数字为示例。</span><span class="en" style="display:none">Entry: Tools &gt; Statistics, and the command palette. Local counts and tags only. One hue, darker means more. Numbers are examples.</span></p>
+<div class="st" id="stBoard">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/></svg><span class="zh">统计看板</span><span class="en" style="display:none">Statistics</span><span class="x">×</span></div>
+  <div class="flt">
+    <span class="month"><span>‹</span><span class="cur">2026-11</span><span>›</span></span>
+    <span class="lb"><span class="zh">客户</span><span class="en" style="display:none">Customer</span></span>
+    <select><option>全部客户</option><option>帕西尼</option><option>天机</option><option>星海图</option></select>
+    <span class="lb"><span class="zh">型号</span><span class="en" style="display:none">Model</span></span>
+    <select><option>全部型号</option><option>N60</option><option>N1100</option><option>T80</option></select>
+    <span class="lb"><span class="zh">软件版本</span><span class="en" style="display:none">Version</span></span>
+    <select><option>全部版本</option><option>JetPack 7.1 / L4T 38.4.0</option><option>JetPack 6.2</option></select>
+    <span class="sp"></span>
+    <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:3px 10px;border-radius:5px"><span class="zh">导出 CSV</span><span class="en" style="display:none">Export CSV</span></button>
+  </div>
+  <div class="bd">
+    <div class="kpis" id="stKpis"></div>
+    <div class="grid2">
+      <div class="card"><h4><span class="zh">问题类型</span><span class="en" style="display:none">Issue types</span></h4><div class="sub"><span class="zh">本月被标记的问题，按数量从多到少</span><span class="en" style="display:none">Tagged issues this month, most first</span></div><div class="rank" id="stTypes"></div></div>
+      <div class="card"><h4><span class="zh">每周问题数</span><span class="en" style="display:none">Issues per week</span></h4><div class="sub"><span class="zh">当前筛选下，本月每周</span><span class="en" style="display:none">This month, by week, under the current filter</span></div><svg class="trend" id="stTrend" viewBox="0 0 400 132" preserveAspectRatio="none"></svg></div>
+    </div>
+    <div class="card"><h4><span class="zh">客户 × 问题类型</span><span class="en" style="display:none">Customer × issue type</span></h4><div class="sub"><span class="zh">格内为数量。看哪个客户集中在哪类问题</span><span class="en" style="display:none">Counts per cell. Shows where each customer's issues cluster</span></div><div class="heat" id="stHeat"></div></div>
+    <div class="quality">
+      <div class="card"><h4><span class="zh">AI 回答有效率</span><span class="en" style="display:none">Helpful answers</span></h4><div class="sub"><span class="zh">有帮助 / 被标记的回答</span><span class="en" style="display:none">Helpful / rated</span></div><div style="font-size:20px;font-weight:600">78%</div><div class="sub" style="margin:2px 0 0">47 / 60</div></div>
+      <div class="card"><h4><span class="zh">点踩率</span><span class="en" style="display:none">Not helpful</span></h4><div class="sub"><span class="zh">没帮助 / 被标记的回答</span><span class="en" style="display:none">Not helpful / rated</span></div><div style="font-size:20px;font-weight:600">15%</div><div class="sub" style="margin:2px 0 0">9 / 60</div></div>
+      <div class="card"><h4><span class="zh">建议采纳率</span><span class="en" style="display:none">Actions approved</span></h4><div class="sub"><span class="zh">批准 / AI 请求批准的动作</span><span class="en" style="display:none">Approved / requested</span></div><div style="font-size:20px;font-weight:600">64%</div><div class="sub" style="margin:2px 0 0">R0 91% · R1 72% · R2 38%</div></div>
+    </div>
+  </div>
+  <div class="privacy"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="zh">数据只在本机，不外发。导出的文件由你自己决定发给谁。</span><span class="en" style="display:none">Data stays on this machine. You decide who gets an exported file.</span></div>
+</div>
+<div class="st-tip" id="stTip"></div>
+<script>
+(function () {
+  var TYPES = [["网络连通", 18], ["启动失败", 14], ["驱动 / 内核", 11], ["存储", 7], ["电源 / 复位", 5], ["其他", 3]];
+  var CUST = ["帕西尼", "天机", "星海图"];
+  var COLS = ["网络连通", "启动失败", "驱动 / 内核", "存储", "电源 / 复位"];
+  var M = [[7, 4, 5, 2, 2], [6, 5, 3, 3, 1], [5, 5, 3, 2, 2]];
+  var WEEK = [11, 17, 15, 15];
+  var max = TYPES[0][1];
+  var total = TYPES.reduce(function (a, t) { return a + t[1]; }, 0);
+  function T(zh) { return '<span class="zh">' + zh + '</span>'; }
+  document.getElementById('stKpis').innerHTML = [
+    ["本月问题数", total, "较上月 +9"],
+    ["涉及客户", 3, "帕西尼 · 天机 · 星海图"],
+    ["涉及型号", 3, "N60 · N1100 · T80"],
+    ["平均每个问题的对话数", 2.4, "较上月 -0.3"]
+  ].map(function (k) {
+    return '<div class="kpi"><div class="k">' + T(k[0]) + '</div><div class="v">' + k[1] + '</div><div class="d">' + k[2] + '</div></div>';
+  }).join('');
+  document.getElementById('stTypes').innerHTML = TYPES.map(function (t) {
+    var pct = Math.round(t[1] / total * 100);
+    return '<div class="r" data-tip="' + t[0] + '|' + t[1] + ' 个，占 ' + pct + '%"><span class="n">' + t[0] + '</span><span class="t"><i style="width:' + (t[1] / max * 100) + '%;--p:' + (t[1] / max) + '"></i></span><span class="c">' + t[1] + '</span></div>';
+  }).join('');
+  var heat = '<div></div>' + ["网络", "启动", "驱动", "存储", "电源"].map(function (h) { return '<div class="ch">' + h + '</div>'; }).join('');
+  CUST.forEach(function (c, i) {
+    heat += '<div class="rn">' + c + '</div>' + M[i].map(function (v, j) {
+      var p = v / 7;
+      return '<div class="cell" style="--p:' + p + '" data-tip="' + c + ' · ' + COLS[j] + '|' + v + ' 个">' + v + '</div>';
+    }).join('');
+  });
+  document.getElementById('stHeat').innerHTML = heat;
+  var w = 400, h = 132, pl = 26, pb = 18, pt = 10, mx = 20;
+  function x(i) { return pl + i * (w - pl - 12) / (WEEK.length - 1); }
+  function y(v) { return pt + (1 - v / mx) * (h - pt - pb); }
+  var g = '';
+  [0, 10, 20].forEach(function (v) {
+    g += '<line class="gr" x1="' + pl + '" x2="' + (w - 12) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ax" x="' + (pl - 6) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + v + '</text>';
+  });
+  var pts = WEEK.map(function (v, i) { return x(i) + ',' + y(v); }).join(' ');
+  var dots = WEEK.map(function (v, i) {
+    return '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="4" data-tip="第 ' + (i + 1) + ' 周|' + v + ' 个"/><text class="ax" x="' + x(i) + '" y="' + (h - 4) + '" text-anchor="middle">第' + (i + 1) + '周</text>';
+  }).join('');
+  document.getElementById('stTrend').innerHTML = g + '<polyline class="ln" points="' + pts + '"/>' + dots;
+  var tip = document.getElementById('stTip');
+  var board = document.getElementById('stBoard');
+  board.addEventListener('mousemove', function (e) {
+    var el = e.target.closest && e.target.closest('[data-tip]');
+    if (!el) { tip.style.display = 'none'; return; }
+    var p = el.getAttribute('data-tip').split('|');
+    tip.innerHTML = '<b>' + p[0] + '</b><div class="m">' + p[1] + '</div>';
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = (e.clientY + 12) + 'px';
+  });
+  board.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+})();
+</script>
+
+
 <h1><span class="zh">图 7  菜单栏展开 — v0.1 的七个菜单</span><span class="en" style="display:none">Figure 7  Menu bar expanded — the seven v0.1 menus</span></h1>
 <p class="caption"><span class="zh">只列有对应需求的项，灰色为当前不可用（此处为没有串口会话时的"发送 Break"），勾选表示当前状态。键位只写已注册的。AI、Skills 等随功能上线再加。清单见 DESIGN.md §3.1.1。</span><span class="en" style="display:none">Only items with a requirement. Greyed items are unavailable right now. Shortcuts shown are the registered ones. See DESIGN.md 3.1.1.</span></p>
-<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志…</span><span class="en" style="display:none">Export session log…</span></div><div class="sep"></div><div class="it"><span class="zh">设置…</span><span class="en" style="display:none">Settings…</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找…</span><span class="en" style="display:none">Find…</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建会话…</span><span class="en" style="display:none">New session…</span><span class="k">Ctrl+T</span></div><div class="it"><span class="zh">新建串口会话…</span><span class="en" style="display:none">New serial session…</span></div><div class="it"><span class="zh">新建 SSH 会话…</span><span class="en" style="display:none">New SSH session…</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div><div class="sep"></div><div class="it off"><span class="zh">发送 Break</span><span class="en" style="display:none">Send Break</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备…</span><span class="en" style="display:none">New device…</span></div><div class="it"><span class="zh">设备管理…</span><span class="en" style="display:none">Manage devices…</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
+<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志…</span><span class="en" style="display:none">Export session log…</span></div><div class="sep"></div><div class="it"><span class="zh">设置…</span><span class="en" style="display:none">Settings…</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找…</span><span class="en" style="display:none">Find…</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建会话…</span><span class="en" style="display:none">New session…</span><span class="k">Ctrl+T</span></div><div class="it"><span class="zh">新建串口会话…</span><span class="en" style="display:none">New serial session…</span></div><div class="it"><span class="zh">新建 SSH 会话…</span><span class="en" style="display:none">New SSH session…</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div><div class="sep"></div><div class="it off"><span class="zh">发送 Break</span><span class="en" style="display:none">Send Break</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备…</span><span class="en" style="display:none">New device…</span></div><div class="it"><span class="zh">设备管理…</span><span class="en" style="display:none">Manage devices…</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div><div class="sep"></div><div class="it off"><span class="zh">统计看板…</span><span class="en" style="display:none">Statistics…</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
 </body>
 </html>
