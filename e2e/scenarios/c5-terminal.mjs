@@ -59,6 +59,29 @@ async function look(page, ctx) {
   const misaligned = rows.filter((r, i) => gutter[i] && Math.abs(gutter[i].top - r.top) > 2);
   check(misaligned.length === 0, `every time cell is on its terminal row (${misaligned.length} off by more than 2 px)`);
 
+  // One burst of several lines in a single batch. Typing cannot make one (key
+  // events go out one at a time), so the bytes go through the same command the
+  // terminal uses for input, and the demo console echoes them back together. The
+  // leading CR LF starts the burst on a fresh line.
+  // CR LF as plain numbers, so no escape has to survive three layers of quoting.
+  const burstBytes = [...Buffer.from("\r\nburst-1\r\nburst-2\r\nburst-3\r\n")];
+  await page.js(
+    `window.__TAURI_INTERNALS__.invoke("terminal_input", { connectionId: "com:demo", bytes: ${JSON.stringify(burstBytes)} }), true`,
+  );
+  await page.waitFor(`document.querySelector(".xterm-rows").textContent.includes("burst-3")`, "the burst echo");
+  await new Promise((r) => setTimeout(r, 400));
+  await page.shot(`${ctx.out}/2b-burst.png`);
+  const burstRows = await page.js(ROWS);
+  const burstCells = await page.js(CELLS);
+  const burstLines = burstRows
+    .map((r, i) => ({ text: r.text.trim(), time: burstCells[i]?.text ?? "" }))
+    .filter((r) => /^burst-\d$/.test(r.text));
+  check(burstLines.length === 3, `the three burst lines are on separate rows (${burstLines.length} found)`);
+  check(
+    burstLines.length === 3 && burstLines.every((r) => /^\d\d:\d\d:\d\d\.\d{3}$/.test(r.time)),
+    `every line of the burst has its own time (${burstLines.map((r) => r.time || "-").join(", ")})`,
+  );
+
   // The echoed line was received after the greeting, so its time is not earlier.
   const times = gutter.map((c) => c.text).filter((x) => x !== "");
   const sorted = [...times].sort();

@@ -60,6 +60,7 @@ export function useTimeColumn(enabled: boolean) {
       }
       term.write(bytes, () => {
         if (enabled) {
+          stamps.current.settle(term, receivedAtMs);
           refresh(term);
         }
       });

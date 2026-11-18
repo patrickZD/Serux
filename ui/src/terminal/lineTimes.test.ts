@@ -1,3 +1,4 @@
+import { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
 
 import { formatClock, FrameStamps, needsStamp, timeForLine, type StampTerminal } from "./lineTimes";
@@ -68,13 +69,23 @@ describe("needsStamp", () => {
 });
 
 /** A terminal reduced to what the recorder uses, with markers that can be moved or lost. */
-function fakeTerminal(options: { baseY?: number; cursorY?: number; alternate?: boolean } = {}) {
+function fakeTerminal(options: { baseY?: number; cursorY?: number; cursorX?: number; alternate?: boolean } = {}) {
   const markers: Array<{ line: number; disposed: boolean; dispose: () => void }> = [];
-  const state = { baseY: options.baseY ?? 0, cursorY: options.cursorY ?? 0, alternate: options.alternate ?? false };
+  const state = {
+    baseY: options.baseY ?? 0,
+    cursorY: options.cursorY ?? 0,
+    cursorX: options.cursorX ?? 0,
+    alternate: options.alternate ?? false,
+  };
   const term: StampTerminal = {
     buffer: {
       get active() {
-        return { baseY: state.baseY, cursorY: state.cursorY, type: state.alternate ? "alternate" : "normal" } as const;
+        return {
+          baseY: state.baseY,
+          cursorY: state.cursorY,
+          cursorX: state.cursorX,
+          type: state.alternate ? "alternate" : "normal",
+        } as const;
       },
     },
     registerMarker: () => {
@@ -113,14 +124,27 @@ describe("FrameStamps", () => {
   });
 
   it("does not stamp a line twice: the first time of a partial line wins", () => {
-    const { term, markers } = fakeTerminal({ cursorY: 2 });
+    const { term } = fakeTerminal({ cursorY: 2 });
     const stamps = new FrameStamps();
 
     stamps.record(term, 1000);
     stamps.record(term, 1016);
 
     expect(stamps.live()).toEqual([{ line: 2, ms: 1000 }]);
-    expect(markers).toHaveLength(1);
+  });
+
+  it("releases the marker it keeps for the start of a batch once the batch is settled", () => {
+    const { term, markers } = fakeTerminal({ cursorY: 2 });
+    const stamps = new FrameStamps();
+
+    stamps.record(term, 1000);
+    stamps.settle(term, 1000);
+    stamps.record(term, 1016);
+    stamps.settle(term, 1016);
+
+    // Only the stamp stays alive. The start marker of the second batch, which was
+    // not a stamp because its line already had one, was disposed.
+    expect(markers.filter((m) => !m.disposed)).toHaveLength(1);
   });
 
   it("does not stamp in the alternate screen, where a row is redrawn again and again", () => {
@@ -181,5 +205,111 @@ describe("FrameStamps", () => {
     }
 
     expect(stamps.live().length).toBeLessThanOrEqual(21);
+  });
+});
+
+describe("per-line times with a real terminal (F-SER-05)", () => {
+  /** Write one batch the way the panel does: mark first, then the bytes, then settle. */
+  function put(term: Terminal, stamps: FrameStamps, bytes: string, ms: number): Promise<void> {
+    term.write(new Uint8Array(0), () => stamps.record(term as unknown as StampTerminal, ms));
+    return new Promise((resolve) =>
+      term.write(bytes, () => {
+        stamps.settle(term as unknown as StampTerminal, ms);
+        resolve();
+      }),
+    );
+  }
+
+  const make = (rows = 5) => new Terminal({ cols: 20, rows, scrollback: 100, allowProposedApi: true });
+
+  it("gives every line of one burst the time of that batch", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "a\r\nb\r\nc", 1000);
+
+    const live = stamps.live();
+    expect([0, 1, 2].map((line) => timeForLine(live, line))).toEqual([1000, 1000, 1000]);
+    term.dispose();
+  });
+
+  it("keeps the first time of a line that was begun in an earlier batch", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "abc", 1000);
+    await put(term, stamps, "def\r\nghi\r\njkl", 2000);
+
+    const live = stamps.live();
+    // Line 0 was begun at 1000. Lines 1 and 2 were first written at 2000.
+    expect([0, 1, 2].map((line) => timeForLine(live, line))).toEqual([1000, 2000, 2000]);
+    term.dispose();
+  });
+
+  it("stamps each batch of whole lines with its own time", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "one\r\n", 1000);
+    await put(term, stamps, "two\r\nthree\r\n", 2000);
+    await put(term, stamps, "four\r\n", 3000);
+
+    const live = stamps.live();
+    expect([0, 1, 2, 3].map((line) => timeForLine(live, line))).toEqual([1000, 2000, 2000, 3000]);
+    term.dispose();
+  });
+
+  it("does not add a second marker for lines a batch already stamped", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "a\r\nb\r\nc\r\nd", 1000);
+
+    const lines = stamps.live().map((s) => s.line);
+    expect(lines).toEqual([0, 1, 2, 3]);
+    expect(new Set(lines).size).toBe(lines.length);
+    term.dispose();
+  });
+
+  it("keeps the right time on each line after the terminal scrolled", async () => {
+    const term = make(3);
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "l0\r\nl1\r\nl2\r\nl3\r\nl4", 1000);
+    await put(term, stamps, "\r\nl5\r\nl6", 2000);
+
+    const live = stamps.live();
+    // Nothing was trimmed (scrollback 100), so line numbers are unchanged.
+    expect([0, 4, 5, 6].map((line) => timeForLine(live, line))).toEqual([1000, 1000, 2000, 2000]);
+    term.dispose();
+  });
+
+  it("drops the times of lines that left the scrollback and keeps the rest", async () => {
+    const term = new Terminal({ cols: 20, rows: 2, scrollback: 2, allowProposedApi: true });
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng", 1000);
+    await put(term, stamps, "\r\nh", 2000);
+
+    const live = stamps.live();
+    const last = term.buffer.active.baseY + term.buffer.active.cursorY;
+    expect(timeForLine(live, last)).toBe(2000);
+    expect(live.every((s) => s.line >= 0)).toBe(true);
+    term.dispose();
+  });
+
+  it("stamps nothing in the alternate screen", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "\x1b[?1049h", 1000);
+    const before = stamps.live().length;
+    await put(term, stamps, "full screen\r\nmore\r\nlines", 2000);
+
+    // The batch that switched screens ran on the normal one, so it may have left
+    // a stamp. Nothing is added while the program runs in the alternate screen.
+    expect(stamps.live()).toHaveLength(before);
+    expect(term.buffer.active.type).toBe("alternate");
+    term.dispose();
   });
 });

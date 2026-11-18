@@ -50,29 +50,75 @@ export interface StampMarker {
 
 export interface StampTerminal {
   readonly buffer: {
-    readonly active: { readonly baseY: number; readonly cursorY: number; readonly type: "normal" | "alternate" };
+    readonly active: {
+      readonly baseY: number;
+      readonly cursorY: number;
+      /** Column of the cursor. 0 means nothing was written on its row yet. */
+      readonly cursorX: number;
+      readonly type: "normal" | "alternate";
+    };
   };
-  registerMarker(cursorYOffset?: number): StampMarker | undefined;
+  /** `offset` is relative to the cursor row: 0 is the cursor's own line. */
+  registerMarker(offset?: number): StampMarker | undefined;
 }
 
 export class FrameStamps {
   private readonly markers: Array<{ marker: StampMarker; ms: number }> = [];
+  /**
+   * A marker on the line the batch being written started on. A line number would
+   * be wrong once the terminal trims its oldest lines while the batch is
+   * written; a marker moves with them, and reads -1 when its line was trimmed.
+   */
+  private start: StampMarker | undefined;
+  /** True when `start` is also one of the stamps, so `settle` must keep it. */
+  private startIsStamp = false;
 
   /** Call before writing a batch. `ms` is the host time of its first chunk. */
   record(term: StampTerminal, ms: number): void {
     const active = term.buffer.active;
     // The alternate screen (vim, htop, menuconfig) redraws rows over and over, so
     // a time on a row means nothing there.
+    this.dropStart();
     if (active.type === "alternate") {
       return;
     }
     this.prune();
-    if (!needsStamp(this.newest(), active.baseY + active.cursorY)) {
+    const marker = term.registerMarker(0);
+    this.start = marker;
+    if (marker !== undefined && needsStamp(this.newest(), active.baseY + active.cursorY)) {
+      this.markers.push({ marker, ms });
+      this.startIsStamp = true;
+    }
+  }
+
+  /**
+   * Call after a batch was written. Gives every line the batch began a stamp of
+   * its own, so each line of a burst has a time and not only the first one.
+   */
+  settle(term: StampTerminal, ms: number): void {
+    const start = this.start;
+    const active = term.buffer.active;
+    if (start === undefined || active.type === "alternate") {
+      this.dropStart();
       return;
     }
-    const marker = term.registerMarker(0);
-    if (marker !== undefined) {
-      this.markers.push({ marker, ms });
+    // -1 when the line the batch began on was trimmed away. Then every line that
+    // is still in the buffer was written by this batch.
+    const from = start.line;
+    this.dropStart();
+    this.prune();
+    const to = active.baseY + active.cursorY;
+    // The line the batch started on already has its stamp, from `record` or from
+    // an earlier batch that began it. Every line between it and the cursor was
+    // first written by this batch. The cursor's own line counts too when the
+    // cursor is past column 0, because text was written on it. At column 0 it is
+    // an empty row, and it is left for the next batch to stamp.
+    const last = active.cursorX > 0 ? to : to - 1;
+    for (let line = from + 1; line <= last; line += 1) {
+      const marker = term.registerMarker(line - to);
+      if (marker !== undefined) {
+        this.markers.push({ marker, ms });
+      }
     }
   }
 
@@ -82,8 +128,18 @@ export class FrameStamps {
     return this.markers.map(({ marker, ms }) => ({ line: marker.line, ms }));
   }
 
+  /** Releases the marker of the batch start, unless it is also a stamp. */
+  private dropStart(): void {
+    if (this.start !== undefined && !this.startIsStamp) {
+      this.start.dispose();
+    }
+    this.start = undefined;
+    this.startIsStamp = false;
+  }
+
   /** Drops every marker, as when the view is switched and the screen is cleared. */
   clear(): void {
+    this.dropStart();
     for (const { marker } of this.markers) {
       marker.dispose();
     }
