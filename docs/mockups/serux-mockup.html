@@ -377,8 +377,12 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .st .flt select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:12px}
 .st .flt .sp{flex:1}
 .st .flt .month{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
-.st .flt .month span{padding:3px 10px;background:var(--panel2);color:var(--text);cursor:pointer}
-.st .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center}
+.st .flt .month span{background:var(--panel2);color:var(--text);cursor:pointer}
+/* step buttons: a drawn chevron in a 28px target, not a text glyph */
+.st .flt .month .step{width:28px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.st .flt .month .step:hover{background:var(--panel3);color:var(--text)}
+.st .flt .month .step svg{width:16px;height:16px;max-width:none;max-height:none}
+.st .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center;padding:3px 10px;cursor:default}
 .st .bd{padding:16px;display:flex;flex-direction:column;gap:16px}
 .st .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .st .kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
@@ -981,7 +985,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 <div class="st" id="stBoard">
   <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/></svg><span class="zh">统计看板</span><span class="en" style="display:none">Statistics</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
   <div class="flt">
-    <span class="month"><span>‹</span><span class="cur">2026-11</span><span>›</span></span>
+    <span class="month"><span class="step" title="上个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span><span class="cur">2026-11</span><span class="step" title="下个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></span>
     <span class="lb"><span class="zh">客户</span><span class="en" style="display:none">Customer</span></span>
     <select><option>全部客户</option><option>帕西尼</option><option>天机</option><option>星海图</option></select>
     <span class="lb"><span class="zh">型号</span><span class="en" style="display:none">Model</span></span>
