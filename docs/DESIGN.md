@@ -1029,7 +1029,7 @@ pub trait ModelAdapter: Send + Sync {
 决策见 ADR-0032。命令以字符串 ID 注册，不以键位绑定代码。键位绑定在 `<SERUX_HOME>/keymap.toml`，默认值随版本发布。
 
 - 作用域 `when`：v0.1 有 `focus:terminal` 和 `focus:app`（兜底）。`focus:sidebar`、`focus:composer`、`focus:pwsh` 随对应功能加入。按从具体到兜底的顺序匹配，第一条命中执行。
-- 冲突：同作用域内键位唯一，跨作用域可复用（例如 `Ctrl+W`）。设置面板改键时实时检查，冲突时红色提示，不允许保存（RL-27）。
+- 冲突：同作用域内键位唯一，跨作用域可复用（例如 `Ctrl+W`）。设置面板修改键位时实时检查，冲突时红色提示，不允许保存（RL-27）。
 - 文件损坏或无法解析：回落内置默认并提示一次，不修改原文件。"恢复默认"清空 `keymap.toml`。
 - 导入 VS Code 键位不在 v0.1。
 

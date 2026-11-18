@@ -289,7 +289,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .termwrap .term + .term{border-top:0}
 .inline-ai .h{color:var(--accent);font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .inline-ai .h .model{color:var(--muted);font-weight:400;font-size:11px}
-.inline-ai .h svg{width:12px;height:12px}
+.inline-ai .h>svg{width:16px;height:16px;flex-shrink:0;color:var(--accent);stroke-width:2.2}
 .inline-ai .q{color:var(--muted);font-size:11.5px;margin-bottom:2px}
 .inline-ai .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11.5px;margin-bottom:6px}
 .inline-ai .h .label{color:var(--accent);font-weight:700;font-size:13px}
@@ -782,7 +782,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div style="display:grid;grid-template-columns:1fr 160px 60px;padding:7px 12px;background:var(--panel2);color:var(--muted);font-size:11px;border-bottom:1px solid var(--line)">
           <div><span class="zh">动作</span><span class="en" style="display:none">Action</span></div>
           <div><span class="zh">当前绑定</span><span class="en" style="display:none">Current</span></div>
-          <div style="text-align:right"><span class="zh">改键</span><span class="en" style="display:none">Rebind</span></div>
+          <div style="text-align:right"><span class="zh">修改</span><span class="en" style="display:none">Edit</span></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 160px 60px;padding:7px 12px;align-items:center;border-bottom:1px solid var(--line)"><div><span class="zh">新建 AI 会话</span><span class="en" style="display:none">New AI chat</span></div><div><span class="kbd2">Ctrl</span>+<span class="kbd2">N</span></div><div style="text-align:right;color:var(--accent);cursor:pointer">✎</div></div>
         <div style="display:grid;grid-template-columns:1fr 160px 60px;padding:7px 12px;align-items:center;border-bottom:1px solid var(--line)"><div><span class="zh">打开 / 关闭 AI 侧栏</span><span class="en" style="display:none">Toggle AI sidebar</span></div><div><span class="kbd2">Ctrl</span>+<span class="kbd2">]</span></div><div style="text-align:right;color:var(--accent);cursor:pointer">✎</div></div>
