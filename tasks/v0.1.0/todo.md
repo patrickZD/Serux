@@ -240,7 +240,7 @@ product_version: v0.1.0
   - 依赖：T31。文件：`crates/serux-transport/src/ssh/keepalive.rs`、`ui/src/ssh/DisconnectBanner.tsx`、测试。规模：S。
   - 进度（2026-11-19）：后端完成，`ssh_reconnect` 10 项通过：沉默的服务器和干净断开都被发现，断线后 1.5 秒内没有任何新连接，手动重连成功，指纹变化时重连被阻止且服务器没收到认证。变异检查：关掉 keepalive，沉默测试超时失败。新增 `ConnectionStatus`（`serux-types`）和 `connection_state_payload`。**`connection.state` 事件没有写盘**：整个应用目前没有任何地方写这个事件（串口也没有），事件写入要接到会话生命周期，随 T35 一起做。`DisconnectBanner.tsx` 未做，和 T30、T31、T32 的界面一起。
 
-- [ ] **T34 转发限制（F-SSH-06）**
+- [x] **T34 转发限制（F-SSH-06）**
   - 验收：不启用 agent forwarding 和端口转发，服务器端请求这两项时被拒绝。ProxyJump 保留配置项，v0.1 不投入测试。
   - Verify：`cargo test -p serux-transport ssh_forwarding`（测试服务器请求 `auth-agent-req` 和 `tcpip-forward`，均被拒绝）。
   - 依赖：T29。文件：`crates/serux-transport/src/ssh/forwarding.rs`、测试。规模：S。
@@ -248,7 +248,7 @@ product_version: v0.1.0
 
 ### 检查点 C6（T34 之后）
 
-- [ ] `GATE` 全绿。AC-11、AC-59 通过。测试服务器上：密码和公钥登录、指纹变化被拦截且服务器没收到认证信息、断线后手动重连。
+- [x] `GATE` 全绿。AC-11、AC-59 通过。测试服务器上：密码和公钥登录、指纹变化被拦截且服务器没收到认证信息、断线后手动重连。（2026-11-19 评审通过，**范围为后端**。依据：`ssh_auth` 10 项、`ssh_host_key` 10 项、`ssh_reconnect` 10 项、`ssh_forwarding` 6 项、`credential` 11 项，全 workspace 测试、clippy、fmt、`check-deps.py`、`cargo deny` 全绿。AC-11 和 AC-59 中“界面”部分没有验证：`NewSshDialog.tsx`、`HostKeyPrompt.tsx`、`SecureInput.tsx`、`DisconnectBanner.tsx` 四个界面未做，随 T35 之后统一补，T30、T31、T32、T33 在界面完成后再勾选。`connection.state` 事件写盘并入 T35。Linux 的 Secret Service 与 SSH 行为登记到 T46。）
 
 ## 阶段 7 外壳
 
