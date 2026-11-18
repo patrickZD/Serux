@@ -3,10 +3,13 @@
 
 pub mod enumerate;
 pub mod error;
+pub mod hotplug;
 pub mod identity;
 pub mod link;
 pub mod params;
+pub mod permission;
 pub mod send;
+pub mod supervisor;
 
 use std::sync::Arc;
 
