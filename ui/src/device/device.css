@@ -1,0 +1,213 @@
+/*
+ * Device management panel and tag library. The mockup (figure 5) shows the
+ * device form, the sidebar entry and the tag picker, but no full management
+ * page, so this follows the same card, spacing and token rules. Only --srx-*
+ * variables are used (RL-19).
+ */
+
+@import "../theme/dialog.css";
+
+.srx-panel {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 22px 26px;
+  color: var(--srx-fg-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.srx-panel__hd {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.srx-panel__hd h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.srx-panel__tabs {
+  display: inline-flex;
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.srx-panel__tabs button {
+  all: unset;
+  box-sizing: border-box;
+  padding: 3px 14px;
+  cursor: pointer;
+  background: var(--srx-bg-raised);
+  border-right: 1px solid var(--srx-line);
+}
+
+.srx-panel__tabs button:last-child {
+  border-right: 0;
+}
+
+.srx-panel__tabs button[aria-selected="true"] {
+  background: var(--srx-accent-primary);
+  color: var(--srx-accent-on);
+}
+
+.srx-panel__primary {
+  margin-left: auto;
+  padding: 5px 14px;
+  font: inherit;
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-panel button:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-panel__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--srx-bg-panel);
+}
+
+.srx-panel__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-panel__row:last-child {
+  border-bottom: 0;
+}
+
+.srx-panel__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+}
+
+.srx-panel__meta {
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-panel__actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.srx-panel__icon {
+  all: unset;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--srx-fg-muted);
+  cursor: pointer;
+}
+
+.srx-panel__icon:hover,
+.srx-panel__icon:focus-visible {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+}
+
+.srx-panel__empty {
+  color: var(--srx-fg-muted);
+  text-align: center;
+  padding: 28px 0;
+}
+
+.srx-panel__alert {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--srx-risk-r3) 50%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--srx-risk-r3) 10%, transparent);
+}
+
+.srx-panel__confirm {
+  width: 100%;
+  max-width: 360px;
+  margin-top: 80px;
+  padding: 18px 20px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+  align-self: flex-start;
+}
+
+.srx-panel__confirm p {
+  margin: 0 0 16px;
+}
+
+.srx-panel__confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.srx-panel__confirm-actions button {
+  padding: 5px 16px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-panel__confirm-actions .srx-panel__danger {
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-risk-r3) 25%, var(--srx-bg-raised));
+  border-color: color-mix(in srgb, var(--srx-risk-r3) 55%, transparent);
+}
+
+/* Tag library rows */
+.srx-tagmgr__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-tagmgr__row:last-child {
+  border-bottom: 0;
+}
+
+.srx-tagmgr__count {
+  margin-left: auto;
+}
+
+.srx-tagmgr__row select {
+  min-width: 76px;
+}
+
+.srx-tagmgr__row select,
+.srx-tagmgr__row input {
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  padding: 2px 6px;
+}

@@ -1,3 +1,4 @@
+import "../device/device.css";
 import "./tags.css";
 
 import { useState } from "react";
@@ -54,15 +55,19 @@ export function TagManager({
   };
 
   if (catalog.tags.length === 0) {
-    return <p>{t("tags.empty")}</p>;
+    return <p className="srx-panel__empty">{t("tags.empty")}</p>;
   }
 
   return (
     <div>
-      {error !== null && <div role="alert">{error}</div>}
-      <ul>
+      {error !== null && (
+        <div role="alert" className="srx-panel__alert">
+          {error}
+        </div>
+      )}
+      <ul className="srx-panel__list">
         {catalog.tags.map((tag) => (
-          <li key={tag.id}>
+          <li key={tag.id} className="srx-tagmgr__row">
             {renaming?.id === tag.id ? (
               <input
                 autoFocus
@@ -83,10 +88,11 @@ export function TagManager({
                 <TagPill tag={tag} />
                 <button
                   type="button"
+                  className="srx-panel__icon"
                   aria-label={t("tags.renameTag", { name: tag.name })}
                   onClick={() => setRenaming({ id: tag.id, name: tag.name })}
                 >
-                  ✎
+                  ✎︎
                 </button>
               </>
             )}
@@ -101,11 +107,12 @@ export function TagManager({
                 </option>
               ))}
             </select>
-            <span className="srx-tagpick__count">
+            <span className="srx-tagpick__count srx-tagmgr__count">
               {t("tags.devices", { count: tag.devicesUsing })}
             </span>
             <button
               type="button"
+              className="srx-panel__icon"
               aria-label={t("tags.deleteTag", { name: tag.name })}
               onClick={() => askDelete(tag)}
             >
@@ -115,20 +122,25 @@ export function TagManager({
         ))}
       </ul>
       {confirm !== null && (
-        <div role="alertdialog" aria-modal="true">
-          <p>{t("tags.deleteWarning", { count: confirm.count })}</p>
-          <button type="button" onClick={() => setConfirm(null)}>
-            {t("tags.cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              run(deleteTag(confirm.tag.id));
-              setConfirm(null);
-            }}
-          >
-            {t("tags.confirmDelete")}
-          </button>
+        <div className="srx-dialog-backdrop">
+          <div role="alertdialog" aria-modal="true" className="srx-panel__confirm">
+            <p>{t("tags.deleteWarning", { count: confirm.count })}</p>
+            <div className="srx-panel__confirm-actions">
+              <button type="button" onClick={() => setConfirm(null)}>
+                {t("tags.cancel")}
+              </button>
+              <button
+                type="button"
+                className="srx-panel__danger"
+                onClick={() => {
+                  run(deleteTag(confirm.tag.id));
+                  setConfirm(null);
+                }}
+              >
+                {t("tags.confirmDelete")}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -32,8 +32,9 @@ node e2e/run.mjs c4-devices
 Options: `--keep-home <dir>` to reuse a data directory, `--out <dir>` for
 screenshots and logs, `--port <n>` for the debugging port (default 9333).
 
-The default data directory is a fresh folder under the system temp directory, so
-your real `~/.serux` is never touched. Each run prints where the screenshots and
+The default data directory is a fresh folder under `tmp/e2e/` in the repository
+(git-ignored), so your real `~/.serux` is never touched. Screenshots and logs go
+to a fresh folder there too. Each run prints where the screenshots and
 the per-phase dev logs went.
 
 ## Scenarios

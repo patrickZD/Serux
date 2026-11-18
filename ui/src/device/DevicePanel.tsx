@@ -1,3 +1,5 @@
+import "./device.css";
+
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +16,8 @@ import {
 } from "./api";
 import { DeviceForm } from "./DeviceForm";
 
-type Mode = { kind: "list" } | { kind: "new" } | { kind: "edit"; device: DeviceView };
+type Mode =
+  { kind: "list" } | { kind: "new" } | { kind: "edit"; device: DeviceView };
 
 /**
  * Device management: the list, the new and edit form, and the tag library
@@ -38,7 +41,10 @@ export function DevicePanel() {
         if (alive) setCatalog(value);
       })
       .catch((reason: unknown) => {
-        if (alive) setLoadError(reason instanceof Error ? reason.message : String(reason));
+        if (alive)
+          setLoadError(
+            reason instanceof Error ? reason.message : String(reason),
+          );
       });
     return () => {
       alive = false;
@@ -47,20 +53,22 @@ export function DevicePanel() {
 
   if (loadError !== null) {
     return (
-      <div role="alert">
+      <div role="alert" className="srx-panel__alert">
         {t("device.loadFailed")} {loadError}
       </div>
     );
   }
   if (catalog === null) {
-    return <p>{t("device.loading")}</p>;
+    return <p className="srx-panel__empty">{t("device.loading")}</p>;
   }
 
   const tagById = new Map(catalog.tags.map((tag) => [tag.id, tag]));
 
   const save = async (form: DeviceFormData) => {
     const next =
-      mode.kind === "edit" ? await updateDevice(mode.device.id, form) : await createDevice(form);
+      mode.kind === "edit"
+        ? await updateDevice(mode.device.id, form)
+        : await createDevice(form);
     setCatalog(next);
     setMode({ kind: "list" });
   };
@@ -87,84 +95,112 @@ export function DevicePanel() {
   }
 
   return (
-    <section>
-      <h2>{t("device.panelTitle")}</h2>
-      <div role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "devices"}
-          onClick={() => setTab("devices")}
-        >
-          {t("device.tabDevices")}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "tags"}
-          onClick={() => setTab("tags")}
-        >
-          {t("device.tabTags")}
-        </button>
-      </div>
-      {error !== null && <div role="alert">{error}</div>}
+    <section className="srx-panel">
+      <header className="srx-panel__hd">
+        <h2>{t("device.panelTitle")}</h2>
+        <div role="tablist" className="srx-panel__tabs">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "devices"}
+            onClick={() => setTab("devices")}
+          >
+            {t("device.tabDevices")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "tags"}
+            onClick={() => setTab("tags")}
+          >
+            {t("device.tabTags")}
+          </button>
+        </div>
+        {tab === "devices" && (
+          <button
+            type="button"
+            className="srx-panel__primary"
+            onClick={() => setMode({ kind: "new" })}
+          >
+            {t("device.newDevice")}
+          </button>
+        )}
+      </header>
+      {error !== null && (
+        <div role="alert" className="srx-panel__alert">
+          {error}
+        </div>
+      )}
 
       {tab === "tags" ? (
         <TagManager catalog={catalog} onChange={setCatalog} />
+      ) : catalog.devices.length === 0 ? (
+        <p className="srx-panel__empty">{t("device.noDevices")}</p>
       ) : (
-        <>
-          <button type="button" onClick={() => setMode({ kind: "new" })}>
-            {t("device.newDevice")}
-          </button>
-          {catalog.devices.length === 0 ? (
-            <p>{t("device.noDevices")}</p>
-          ) : (
-            <ul>
-              {catalog.devices.map((device) => (
-                <li key={device.id}>
-                  <strong>{device.name}</strong>
-                  {(device.modelNo !== null || device.softwareVersion !== null) && (
-                    <span>
-                      {" "}
-                      {[device.modelNo, device.softwareVersion].filter((v) => v !== null).join(" · ")}
-                    </span>
-                  )}
-                  <TagPillRow
-                    tags={device.tags.flatMap((id) => {
-                      const tag = tagById.get(id);
-                      return tag === undefined ? [] : [tag];
-                    })}
-                  />
-                  <button
-                    type="button"
-                    aria-label={t("device.editDevice", { name: device.name })}
-                    onClick={() => setMode({ kind: "edit", device })}
-                  >
-                    ✎
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("device.deleteDevice", { name: device.name })}
-                    onClick={() => setDeleting(device)}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <ul className="srx-panel__list">
+          {catalog.devices.map((device) => (
+            <li key={device.id} className="srx-panel__row">
+              <div className="srx-panel__main">
+                <strong>{device.name}</strong>
+                {(device.modelNo !== null ||
+                  device.softwareVersion !== null) && (
+                  <span className="srx-panel__meta">
+                    {[device.modelNo, device.softwareVersion]
+                      .filter((v) => v !== null)
+                      .join(" · ")}
+                  </span>
+                )}
+              </div>
+              <TagPillRow
+                tags={device.tags.flatMap((id) => {
+                  const tag = tagById.get(id);
+                  return tag === undefined ? [] : [tag];
+                })}
+              />
+              <div className="srx-panel__actions">
+                <button
+                  type="button"
+                  className="srx-panel__icon"
+                  aria-label={t("device.editDevice", { name: device.name })}
+                  onClick={() => setMode({ kind: "edit", device })}
+                >
+                  ✎︎
+                </button>
+                <button
+                  type="button"
+                  className="srx-panel__icon"
+                  aria-label={t("device.deleteDevice", { name: device.name })}
+                  onClick={() => setDeleting(device)}
+                >
+                  ×
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
 
       {deleting !== null && (
-        <div role="alertdialog" aria-modal="true">
-          <p>{t("device.deleteQuestion", { name: deleting.name })}</p>
-          <button type="button" onClick={() => setDeleting(null)}>
-            {t("device.cancel")}
-          </button>
-          <button type="button" onClick={() => confirmDelete(deleting)}>
-            {t("device.confirmDelete")}
-          </button>
+        <div className="srx-dialog-backdrop">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="srx-panel__confirm"
+          >
+            <p>{t("device.deleteQuestion", { name: deleting.name })}</p>
+            <div className="srx-panel__confirm-actions">
+              <button type="button" onClick={() => setDeleting(null)}>
+                {t("device.cancel")}
+              </button>
+              <button
+                type="button"
+                className="srx-panel__danger"
+                onClick={() => confirmDelete(deleting)}
+              >
+                {t("device.confirmDelete")}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

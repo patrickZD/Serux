@@ -1,3 +1,5 @@
+import "../theme/dialog.css";
+
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -26,7 +28,9 @@ export function DeviceForm({
   const ids = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [modelNo, setModelNo] = useState(initial?.modelNo ?? "");
-  const [softwareVersion, setSoftwareVersion] = useState(initial?.softwareVersion ?? "");
+  const [softwareVersion, setSoftwareVersion] = useState(
+    initial?.softwareVersion ?? "",
+  );
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,88 +63,124 @@ export function DeviceForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate>
-      <h2>{initial === undefined ? t("device.newTitle") : t("device.editTitle")}</h2>
+    <div className="srx-dialog-backdrop">
+      <form
+        className="srx-nf srx-nf--narrow"
+        onSubmit={submit}
+        noValidate
+        aria-labelledby={`${ids}-title`}
+      >
+        <div className="srx-nf__hd">
+          <h2 id={`${ids}-title`}>
+            {initial === undefined
+              ? t("device.newTitle")
+              : t("device.editTitle")}
+          </h2>
+        </div>
 
-      <label htmlFor={`${ids}-name`}>{t("device.name")}</label>
-      <input
-        id={`${ids}-name`}
-        required
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
+        <div className="srx-nf__bd">
+          <div className="srx-nf__g srx-nf__g--one">
+            <label className="srx-nf__lb" htmlFor={`${ids}-name`}>
+              {t("device.name")}
+            </label>
+            <input
+              id={`${ids}-name`}
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
 
-      <label htmlFor={`${ids}-model`}>
-        {t("device.model")} <span>{t("device.optional")}</span>
-      </label>
-      <input
-        id={`${ids}-model`}
-        list={`${ids}-models`}
-        value={modelNo}
-        onChange={(e) => setModelNo(e.target.value)}
-      />
-      <datalist id={`${ids}-models`}>
-        {catalog.modelSuggestions.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
+            <label className="srx-nf__lb" htmlFor={`${ids}-model`}>
+              {t("device.model")}
+              <span className="srx-nf__opt">{t("device.optional")}</span>
+            </label>
+            <input
+              id={`${ids}-model`}
+              type="text"
+              list={`${ids}-models`}
+              value={modelNo}
+              onChange={(e) => setModelNo(e.target.value)}
+            />
+            <datalist id={`${ids}-models`}>
+              {catalog.modelSuggestions.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
 
-      <label htmlFor={`${ids}-sw`}>
-        {t("device.software")} <span>{t("device.optional")}</span>
-      </label>
-      <input
-        id={`${ids}-sw`}
-        list={`${ids}-sws`}
-        value={softwareVersion}
-        onChange={(e) => setSoftwareVersion(e.target.value)}
-      />
-      <datalist id={`${ids}-sws`}>
-        {catalog.softwareVersionSuggestions.map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
+            <label className="srx-nf__lb" htmlFor={`${ids}-sw`}>
+              {t("device.software")}
+              <span className="srx-nf__opt">{t("device.optional")}</span>
+            </label>
+            <input
+              id={`${ids}-sw`}
+              type="text"
+              list={`${ids}-sws`}
+              value={softwareVersion}
+              onChange={(e) => setSoftwareVersion(e.target.value)}
+            />
+            <datalist id={`${ids}-sws`}>
+              {catalog.softwareVersionSuggestions.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
 
-      <div>
-        <span>
-          {t("device.tagsLabel")} <span>{t("device.optional")}</span>
-        </span>
-        <div>
-          {tags.map((id) => {
-            const tag = tagById.get(id);
-            return tag === undefined ? null : (
-              <TagPill
-                key={id}
-                tag={tag}
-                onRemove={(removed) => setTags(tags.filter((x) => x !== removed))}
+            <span className="srx-nf__lb">
+              {t("device.tagsLabel")}
+              <span className="srx-nf__opt">{t("device.optional")}</span>
+            </span>
+            <div className="srx-nf__tags">
+              {tags.map((id) => {
+                const tag = tagById.get(id);
+                return tag === undefined ? null : (
+                  <TagPill
+                    key={id}
+                    tag={tag}
+                    onRemove={(removed) =>
+                      setTags(tags.filter((x) => x !== removed))
+                    }
+                  />
+                );
+              })}
+              <button
+                type="button"
+                className="srx-nf__add"
+                onClick={() => setPicking(!picking)}
+              >
+                + {t("device.addTag")}
+              </button>
+            </div>
+          </div>
+
+          {picking && (
+            <div className="srx-nf__picker">
+              <TagPicker
+                exclude={tags}
+                onClose={() => setPicking(false)}
+                onPick={(id) => {
+                  setTags(tags.includes(id) ? tags : [...tags, id]);
+                  setPicking(false);
+                }}
               />
-            );
-          })}
-          <button type="button" onClick={() => setPicking(!picking)}>
-            + {t("device.addTag")}
+            </div>
+          )}
+
+          {error !== null && (
+            <p role="alert" className="srx-nf__alert">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="srx-nf__ft">
+          <button type="button" onClick={onCancel}>
+            {t("device.cancel")}
+          </button>
+          <button type="submit" disabled={busy}>
+            {t("device.save")}
           </button>
         </div>
-        {picking && (
-          <TagPicker
-            exclude={tags}
-            onClose={() => setPicking(false)}
-            onPick={(id) => {
-              setTags(tags.includes(id) ? tags : [...tags, id]);
-              setPicking(false);
-            }}
-          />
-        )}
-      </div>
-
-      {error !== null && <div role="alert">{error}</div>}
-
-      <div>
-        <button type="button" onClick={onCancel}>
-          {t("device.cancel")}
-        </button>
-        <button type="submit" disabled={busy}>
-          {t("device.save")}
-        </button>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }

@@ -6,3 +6,5 @@
 __pycache__/
 *.pyc
 node_modules/
+# Scratch output from development: e2e screenshots, dev logs, preview shots.
+/tmp

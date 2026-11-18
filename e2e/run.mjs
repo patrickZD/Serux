@@ -12,7 +12,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -112,8 +111,13 @@ if (!fs.existsSync(scenarioFile)) {
 }
 const { phases } = await import(pathToFileURL(scenarioFile).href);
 
-const home = argValue("--keep-home", fs.mkdtempSync(path.join(os.tmpdir(), "serux-e2e-home-")));
-const out = argValue("--out", fs.mkdtempSync(path.join(os.tmpdir(), "serux-e2e-out-")));
+// Scratch output goes under <repo>/tmp (git-ignored), so it is easy to find and
+// does not leak into the system temp directory. The data directory is still a
+// fresh one per run, so the real ~/.serux is never touched.
+const scratch = path.join(root, "tmp", "e2e");
+fs.mkdirSync(scratch, { recursive: true });
+const home = argValue("--keep-home", fs.mkdtempSync(path.join(scratch, "home-")));
+const out = argValue("--out", fs.mkdtempSync(path.join(scratch, "out-")));
 const debugPort = Number(argValue("--port", "9333"));
 fs.mkdirSync(home, { recursive: true });
 fs.mkdirSync(out, { recursive: true });

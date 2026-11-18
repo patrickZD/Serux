@@ -31,6 +31,14 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { SerialDialogPreview } = await import("./preview/SerialDialogPreview");
     createRoot(rootElement).render(<SerialDialogPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#devices")) {
+  // Device screens with an in-memory backend (mockup figure 5). Development builds only.
+  void initI18n().then(async () => {
+    const { installFakeBackend } = await import("./preview/fakeBackend");
+    const { DevicePreview } = await import("./preview/DevicePreview");
+    installFakeBackend();
+    createRoot(rootElement).render(<DevicePreview />);
+  });
 } else {
   mountApp(rootElement);
 }

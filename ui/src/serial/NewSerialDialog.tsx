@@ -1,3 +1,4 @@
+import "../theme/dialog.css";
 import "./serial.css";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
