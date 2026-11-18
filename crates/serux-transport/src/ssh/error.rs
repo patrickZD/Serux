@@ -19,6 +19,11 @@ pub enum SshError {
     /// The server refused the credentials. Tried once, never retried with
     /// another method or credential (F-CRED-03).
     AuthFailed,
+    /// The FAE declined to trust a host whose key was not on record (F-SSH-02).
+    HostKeyRejected,
+    /// The host's key differs from the one on record, and the FAE did not
+    /// accept the new one (RL-07, AC-11). No credential was sent.
+    HostKeyChanged,
     /// The settings are not usable, for example a window of zero size.
     InvalidSetting(String),
     /// The connection was closed by the server or lost.
@@ -34,6 +39,10 @@ impl fmt::Display for SshError {
             SshError::TimedOut => write!(f, "the server did not answer in time"),
             SshError::Protocol(why) => write!(f, "cannot agree on a secure connection: {why}"),
             SshError::AuthFailed => write!(f, "the server refused the credentials"),
+            SshError::HostKeyRejected => write!(f, "the host key was not trusted"),
+            SshError::HostKeyChanged => {
+                write!(f, "the host key changed and the new one was not accepted")
+            }
             SshError::InvalidSetting(why) => write!(f, "invalid SSH setting: {why}"),
             SshError::Disconnected => write!(f, "the connection was closed"),
             SshError::Other(why) => write!(f, "SSH error: {why}"),

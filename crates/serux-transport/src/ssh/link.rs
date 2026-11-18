@@ -6,9 +6,9 @@
 //! second task reads the channel and broadcasts what arrives. Neither task waits
 //! for a subscriber (RL-05): a slow one loses old chunks.
 //!
-//! Authentication is in `auth.rs` (T30). The host key is still accepted without
-//! a question, a placeholder that T31 replaces, and `connect` is not reachable
-//! from the application until then.
+//! Authentication is in `auth.rs` (T30), host key checking in `host_key.rs`
+//! (T31). The host key is checked first, so no credential is sent to a server the
+//! FAE has not accepted.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +24,7 @@ use tokio::sync::{broadcast, mpsc, Notify};
 
 use super::auth::{authenticate, SshAuth};
 use super::error::SshError;
+use super::host_key::HostKeys;
 use crate::link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 
 /// How long to wait for the TCP connection and the key exchange together.
@@ -39,14 +40,19 @@ pub struct SshSettings {
     address: SocketAddr,
     user: String,
     auth: SshAuth,
+    host_keys: HostKeys,
 }
 
 impl SshSettings {
-    pub fn new(address: SocketAddr, user: &str, auth: SshAuth) -> Self {
+    /// `host_keys` is required: there is no way to connect without a host key
+    /// check, so no caller can skip it by forgetting (RL-07). The host recorded
+    /// in `known_hosts` is the IP of `address`.
+    pub fn new(address: SocketAddr, user: &str, auth: SshAuth, host_keys: HostKeys) -> Self {
         Self {
             address,
             user: user.to_owned(),
             auth,
+            host_keys,
         }
     }
 
@@ -55,19 +61,38 @@ impl SshSettings {
     }
 }
 
-/// The client side of the connection. It decides nothing yet: T31 replaces the
-/// host key check.
-struct Client;
+/// The client side of the connection. It asks `HostKeys` about the server key
+/// during the key exchange, before any authentication request is sent.
+struct Client {
+    host_keys: HostKeys,
+    host: String,
+    port: u16,
+    /// Why the key was refused, so `connect` reports it and not the library's
+    /// generic "unknown server key".
+    refusal: Arc<Mutex<Option<SshError>>>,
+}
 
 impl Handler for Client {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _key: &PublicKeyOrCertificate,
+        key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        // TODO(T31, RL-07): verify against known_hosts and stop on a change.
-        Ok(true)
+        // A certificate is not a key the FAE can compare with a known_hosts line.
+        let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
+            *lock(&self.refusal) = Some(SshError::Protocol(
+                "host certificates are not supported".to_owned(),
+            ));
+            return Ok(false);
+        };
+        match self.host_keys.verify(&self.host, self.port, key).await {
+            Ok(()) => Ok(true),
+            Err(why) => {
+                *lock(&self.refusal) = Some(why);
+                Ok(false)
+            }
+        }
     }
 }
 
@@ -194,11 +219,25 @@ async fn open_session(settings: &SshSettings) -> Result<client::Handle<Client>, 
         inactivity_timeout: None,
         ..Default::default()
     });
-    let mut session = client::connect(config, settings.address, Client)
+    let refusal = Arc::new(Mutex::new(None));
+    let handler = Client {
+        host_keys: settings.host_keys.clone(),
+        host: settings.address.ip().to_string(),
+        port: settings.address.port(),
+        refusal: refusal.clone(),
+    };
+    let mut session = client::connect(config, settings.address, handler)
         .await
-        .map_err(|e| match e {
-            russh::Error::IO(io) => SshError::Unreachable(io.to_string()),
-            other_error => SshError::Protocol(other_error.to_string()),
+        .map_err(|e| {
+            // A refused host key makes the library fail with a generic error;
+            // the stored reason is the true one.
+            if let Some(why) = lock(&refusal).take() {
+                return why;
+            }
+            match e {
+                russh::Error::IO(io) => SshError::Unreachable(io.to_string()),
+                other_error => SshError::Protocol(other_error.to_string()),
+            }
         })?;
     authenticate(&mut session, &settings.user, &settings.auth).await?;
     Ok(session)

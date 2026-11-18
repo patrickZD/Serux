@@ -3,8 +3,12 @@
 
 pub mod auth;
 pub mod error;
+pub mod host_key;
 pub mod link;
 
 pub use auth::SshAuth;
 pub use error::SshError;
+pub use host_key::{
+    HostKeyChallenge, HostKeyDecision, HostKeyKind, HostKeyVerifier, HostKeys, KnownHosts,
+};
 pub use link::{SshLink, SshSettings};

@@ -16,7 +16,9 @@ use std::time::{Duration, Instant};
 use russh::keys::{ssh_key, Algorithm, PrivateKey};
 use russh::server::{self, Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId, Pty};
-use serux_transport::ssh::{SshAuth, SshError, SshLink, SshSettings};
+use serux_transport::ssh::{
+    HostKeyDecision, HostKeyVerifier, HostKeys, KnownHosts, SshAuth, SshError, SshLink, SshSettings,
+};
 use serux_transport::{ByteLink, LinkState};
 use serux_types::secret::WriteBytes;
 use tokio::net::TcpListener;
@@ -218,11 +220,28 @@ fn secret(text: &str) -> WriteBytes {
     WriteBytes::secret(text.as_bytes().to_vec())
 }
 
+/// These files test the channel and authentication, not host keys: trust every
+/// key and keep nothing on disk. `ssh_host_key.rs` tests the real check.
+fn trusting() -> HostKeys {
+    let verifier: HostKeyVerifier = Arc::new(|_| Box::pin(async { HostKeyDecision::Trust }));
+    let path = std::env::temp_dir().join(format!(
+        "serux-test-known-hosts-{}-{}",
+        std::process::id(),
+        std::thread::current()
+            .name()
+            .unwrap_or("t")
+            .replace("::", "-")
+    ));
+    let _ = std::fs::remove_file(&path);
+    HostKeys::new(KnownHosts::at(path), verifier)
+}
+
 fn settings(server: &TestServer) -> SshSettings {
     SshSettings::new(
         server.addr,
         "tester",
         SshAuth::password(secret("not-a-real-password")),
+        trusting(),
     )
 }
 
@@ -477,7 +496,7 @@ async fn nothing_listening_is_reported_as_unreachable_and_not_a_panic() {
         let l = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         l.local_addr().expect("addr")
     };
-    let nowhere = SshSettings::new(free, "tester", SshAuth::password(secret("x")));
+    let nowhere = SshSettings::new(free, "tester", SshAuth::password(secret("x")), trusting());
 
     let result = SshLink::connect(&nowhere, 80, 24).await;
 
@@ -500,6 +519,7 @@ fn the_settings_never_print_the_password() {
         addr,
         "tester",
         SshAuth::password(secret("canary-password-7731")),
+        trusting(),
     );
 
     let shown = format!("{settings:?}");

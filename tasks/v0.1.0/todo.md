@@ -226,6 +226,7 @@ product_version: v0.1.0
   - 验收：`<SERUX_HOME>/known_hosts`（OpenSSH 格式），可只读导入 `~/.ssh/known_hosts`。首次连接显示指纹，FAE 确认后记录。指纹变化时阻止连接，显示新旧指纹，FAE 显式选择后才继续（RL-07）。**确认前不发送任何认证信息**。
   - Verify：`cargo test -p serux-transport host_key`（首次未知、已知匹配、已知变化三个用例，变化用例里测试服务器断言没有收到认证请求）。
   - 依赖：T29。文件：`crates/serux-transport/src/ssh/host_key.rs`、`ui/src/ssh/HostKeyPrompt.tsx`、测试。规模：M。
+  - 进度（2026-11-18）：后端完成，`ssh_host_key` 10 项通过，含变化的密钥被阻止且服务器没收到认证请求、询问期间不发送任何东西、导入文件只读。`HostKeyPrompt.tsx` 未做，和 T30 的 `NewSshDialog.tsx` 一起排在 T32 之后，届时 T30、T31 再勾选。
 
 - [ ] **T32 凭据存储（F-CRED-01、F-CRED-03）**
   - 验收：`keyring` 存 SSH 密码和私钥口令（Windows Credential Manager，Linux Secret Service）。引用格式 `cred://<device_id>/<name>`，`meta.json` 只存引用。Secret Service 不可用时不持久保存，改为每次弹安全输入框，不提供明文文件存储。引入 `keyring` 前先取得你的确认。

@@ -15,7 +15,9 @@ use russh::keys::ssh_key::{self, EcdsaCurve, LineEnding};
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{self, Auth, Msg, Response, Server as _, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId, Pty};
-use serux_transport::ssh::{SshAuth, SshError, SshLink, SshSettings};
+use serux_transport::ssh::{
+    HostKeyDecision, HostKeyVerifier, HostKeys, KnownHosts, SshAuth, SshError, SshLink, SshSettings,
+};
 use serux_types::secret::WriteBytes;
 use tokio::net::TcpListener;
 
@@ -208,8 +210,24 @@ fn secret(text: &str) -> WriteBytes {
     WriteBytes::secret(text.as_bytes().to_vec())
 }
 
+/// These files test the channel and authentication, not host keys: trust every
+/// key and keep nothing on disk. `ssh_host_key.rs` tests the real check.
+fn trusting() -> HostKeys {
+    let verifier: HostKeyVerifier = Arc::new(|_| Box::pin(async { HostKeyDecision::Trust }));
+    let path = std::env::temp_dir().join(format!(
+        "serux-test-known-hosts-{}-{}",
+        std::process::id(),
+        std::thread::current()
+            .name()
+            .unwrap_or("t")
+            .replace("::", "-")
+    ));
+    let _ = std::fs::remove_file(&path);
+    HostKeys::new(KnownHosts::at(path), verifier)
+}
+
 fn settings(server: &AuthServer, auth: SshAuth) -> SshSettings {
-    SshSettings::new(server.addr, "tester", auth)
+    SshSettings::new(server.addr, "tester", auth, trusting())
 }
 
 // ---------------------------------------------------------------------------
@@ -394,7 +412,7 @@ async fn ssh_auth_the_settings_never_print_a_credential() {
     ];
 
     for auth in all {
-        let shown = format!("{:?}", SshSettings::new(addr, "tester", auth));
+        let shown = format!("{:?}", SshSettings::new(addr, "tester", auth, trusting()));
 
         assert!(!shown.contains("canary"), "{shown}");
         assert!(!shown.contains("OPENSSH"), "{shown}");
