@@ -330,7 +330,10 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .tagpick .new{color:var(--accent);border-top:1px solid var(--line)}
 .nf{position:relative;max-width:780px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-lg);overflow:hidden;font-size:12.5px}
 .nf .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
-.nf .hd .x{margin-left:auto;color:var(--muted);font-weight:400;cursor:pointer}
+/* dialog close button, shared by the .nf and .st dialogs */
+.nf .hd .x,.st .hd .x{margin-left:auto;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:5px;cursor:pointer;font-size:0}
+.nf .hd .x:hover,.st .hd .x:hover{background:var(--panel3);color:var(--text)}
+.nf .hd .x svg,.st .hd .x svg{width:14px;height:14px;max-width:none;max-height:none}
 .nf .bd{padding:22px 26px;display:flex;flex-direction:column;gap:30px}
 .nf .st{font-size:13px;font-weight:600;color:var(--text);margin-bottom:12px;display:flex;align-items:center}
 .nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--accent);cursor:pointer;font-size:11.5px}
@@ -369,7 +372,6 @@ svg:not([width]):not([height]){width:14px;height:14px}
 /* Figure 8: monthly statistics (v0.2 and later). One hue, light to dark. */
 .st{position:relative;max-width:1100px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-lg);overflow:hidden;font-size:12.5px}
 .st .hd{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
-.st .hd .x{margin-left:auto;color:var(--muted);font-weight:400}
 .st .flt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
 .st .flt .lb{color:var(--muted);font-size:11.5px}
 .st .flt select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:12px}
@@ -869,7 +871,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 <div class="window" style="padding:0;position:relative;min-height:640px">
   <div style="position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(2px)"></div>
   <div class="nf">
-    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x">✕</span></div>
+    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="bd">
       <div>
         <div class="st"><span class="zh">连接</span><span class="en" style="display:none">Connection</span></div>
@@ -942,7 +944,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 <p class="caption"><span class="zh">新建或编辑设备时填写名称、型号、软件版本和客户标签，后三项选填。设备条目和工作区顶部用胶囊显示标签，一行最多 3 个，其余折叠为 +N。点 + 打开选择器，搜索已有标签，无匹配时出现"新建"，新建后写入标签库。胶囊用中性色，不与风险色混用。</span><span class="en" style="display:none">Name is required; model, software version and tags are optional. Capsules show up to 3 tags, the rest fold into +N. The picker offers "Create" when nothing matches.</span></p>
 <div class="window" style="padding:24px 28px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
   <div class="nf" style="margin:0;width:400px">
-    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01"/><path d="M6 17h.01"/></svg><span class="zh">新建设备</span><span class="en" style="display:none">New device</span><span class="x">✕</span></div>
+    <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01"/><path d="M6 17h.01"/></svg><span class="zh">新建设备</span><span class="en" style="display:none">New device</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="bd">
       <div class="g" style="grid-template-columns:96px 1fr">
         <div class="lb"><span class="zh">设备名称</span><span class="en" style="display:none">Name</span></div>
@@ -977,7 +979,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 <h1><span class="zh">图 8  统计看板 — 本地月度问题分类（v0.2 之后）</span><span class="en" style="display:none">Figure 8  Monthly statistics board (after v0.2)</span></h1>
 <p class="caption"><span class="zh">入口：菜单栏“工具 → 统计看板”和命令面板。只显示本机 stats/YYYY-MM.json 里的计数和标签，不含设备输出、命令、IP、主机名和凭据（ADR-0041）。同一色相，越深数量越多。数字为示例。</span><span class="en" style="display:none">Entry: Tools &gt; Statistics, and the command palette. Local counts and tags only. One hue, darker means more. Numbers are examples.</span></p>
 <div class="st" id="stBoard">
-  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/></svg><span class="zh">统计看板</span><span class="en" style="display:none">Statistics</span><span class="x">×</span></div>
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M12 10v8"/><path d="M17 6v12"/></svg><span class="zh">统计看板</span><span class="en" style="display:none">Statistics</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
   <div class="flt">
     <span class="month"><span>‹</span><span class="cur">2026-11</span><span>›</span></span>
     <span class="lb"><span class="zh">客户</span><span class="en" style="display:none">Customer</span></span>
