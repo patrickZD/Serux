@@ -13,6 +13,7 @@
   --srx-bg-raised: #1b1f2a;
   --srx-bg-sunken: #20252f;
   --srx-line: #262b38;
+  --srx-scrim: rgb(0 0 0 / 50%);
 
   --srx-fg-primary: #d6d9e0;
   --srx-fg-muted: #8a91a3;
@@ -62,6 +63,7 @@
   --srx-bg-raised: #f0f2f8;
   --srx-bg-sunken: #e6eaf3;
   --srx-line: #d8dde7;
+  --srx-scrim: rgb(10 12 16 / 40%);
 
   --srx-fg-primary: #1a1d24;
   --srx-fg-muted: #5c6573;

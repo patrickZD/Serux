@@ -49,17 +49,18 @@ describe("SendOptions", () => {
       />,
     );
 
-    expect((screen.getByLabelText("Line ending") as HTMLSelectElement).value).toBe("lf");
+    expect(screen.getByRole("button", { name: "LF" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "CRLF" }).getAttribute("aria-pressed")).toBe("false");
     expect((screen.getByLabelText("Local echo") as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText("Character delay (ms)") as HTMLInputElement).value).toBe("5");
-    expect((screen.getByLabelText("Line delay (ms)") as HTMLInputElement).value).toBe("40");
+    expect((screen.getByLabelText("Char delay") as HTMLInputElement).value).toBe("5");
+    expect((screen.getByLabelText("Line delay") as HTMLInputElement).value).toBe("40");
   });
 
   it("reports a changed line ending and keeps the other values", () => {
     const onChange = vi.fn();
     render(<SendOptions value={DEFAULT_SEND_OPTIONS} onChange={onChange} />);
 
-    fireEvent.change(screen.getByLabelText("Line ending"), { target: { value: "cr" } });
+    fireEvent.click(screen.getByRole("button", { name: "CR" }));
 
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SEND_OPTIONS, newline: "cr" });
   });
@@ -77,7 +78,7 @@ describe("SendOptions", () => {
     const onChange = vi.fn();
     render(<SendOptions value={DEFAULT_SEND_OPTIONS} onChange={onChange} />);
 
-    fireEvent.change(screen.getByLabelText("Character delay (ms)"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Char delay"), { target: { value: "8" } });
 
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SEND_OPTIONS, charDelayMs: 8 });
   });
@@ -86,7 +87,7 @@ describe("SendOptions", () => {
     const onChange = vi.fn();
     render(<SendOptions value={DEFAULT_SEND_OPTIONS} onChange={onChange} />);
 
-    const field = screen.getByLabelText("Line delay (ms)") as HTMLInputElement;
+    const field = screen.getByLabelText("Line delay") as HTMLInputElement;
     fireEvent.change(field, { target: { value: "99999" } });
 
     expect(onChange).not.toHaveBeenCalled();
@@ -98,7 +99,7 @@ describe("SendOptions", () => {
   it("clears the flag once the delay is valid again", () => {
     const onChange = vi.fn();
     render(<SendOptions value={DEFAULT_SEND_OPTIONS} onChange={onChange} />);
-    const field = screen.getByLabelText("Line delay (ms)") as HTMLInputElement;
+    const field = screen.getByLabelText("Line delay") as HTMLInputElement;
 
     fireEvent.change(field, { target: { value: "abc" } });
     fireEvent.change(field, { target: { value: "10" } });

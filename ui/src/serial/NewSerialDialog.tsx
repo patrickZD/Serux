@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import "./serial.css";
+
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Catalog, TagView } from "../device/api";
+import { TagPill } from "../tags/TagPill";
 import {
   BAUD_MAX,
   BAUD_MIN,
   COMMON_BAUDS,
+  DEFAULT_DISPLAY,
   DEFAULT_LINE,
   DEFAULT_SEND_OPTIONS,
   listPorts,
   type DataBits,
+  type DisplayOptions,
   type FlowControl,
   type LineParams,
   type Parity,
@@ -17,6 +23,13 @@ import {
   type SerialSessionForm,
   type StopBits,
 } from "./api";
+import {
+  checkCanOpen,
+  defaultConnectionName,
+  hasFingerprint,
+  validateConnectionName,
+  type SavedConnection,
+} from "./rules";
 import { SendOptions } from "./SendOptions";
 
 const CUSTOM = "custom";
@@ -32,31 +45,58 @@ export function parseCustomBaud(text: string): number | null {
 }
 
 /**
- * New serial session (mockup figure 4, F-SER-02, F-SER-03). The line parameters
- * are checked here for a fast message and again by the backend before the port
- * opens. DTR and RTS start low, so opening a port never resets a board.
+ * New serial session (mockup figure 4, F-SER-02, F-SER-03, F-SER-10, F-SER-11).
+ * Five groups: connection, serial port, serial settings, display, send.
+ * The line parameters are checked here for a fast message and again by the
+ * backend before the port opens. DTR and RTS start low, so opening a port never
+ * resets a board. `connections` maps a device id to its saved serial connections.
  */
 export function NewSerialDialog({
+  catalog,
+  connections,
   onSubmit,
   onCancel,
+  loadPorts = listPorts,
 }: {
+  catalog: Catalog;
+  connections: Readonly<Record<string, readonly SavedConnection[]>>;
   onSubmit: (form: SerialSessionForm) => Promise<void>;
   onCancel: () => void;
+  /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
+  loadPorts?: () => Promise<PortView[]>;
 }) {
   const { t } = useTranslation();
   const ids = useId();
   const [ports, setPorts] = useState<PortView[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [deviceId, setDeviceId] = useState(catalog.devices[0]?.id ?? "");
+  const [nameEdited, setNameEdited] = useState(false);
+  const [name, setName] = useState("");
   const [line, setLine] = useState<LineParams>(DEFAULT_LINE);
+  const [display, setDisplay] = useState<DisplayOptions>(DEFAULT_DISPLAY);
   const [send, setSend] = useState<SendOptionsValue>(DEFAULT_SEND_OPTIONS);
   const [baudChoice, setBaudChoice] = useState(String(DEFAULT_LINE.baudRate));
   const [customBaud, setCustomBaud] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const saved = useMemo(() => connections[deviceId] ?? [], [connections, deviceId]);
+  const takenNames = useMemo(() => saved.map((c) => c.name), [saved]);
+  const device = catalog.devices.find((d) => d.id === deviceId);
+  const deviceTags: TagView[] = (device?.tags ?? [])
+    .map((id) => catalog.tags.find((tag) => tag.id === id))
+    .filter((tag): tag is TagView => tag !== undefined);
+
+  // Offer the default name for the chosen device until the user types their own.
+  useEffect(() => {
+    if (!nameEdited) {
+      setName(defaultConnectionName(deviceId, takenNames));
+    }
+  }, [deviceId, takenNames, nameEdited]);
+
   const refresh = useCallback(() => {
     setError(null);
-    listPorts()
+    loadPorts()
       .then((found) => {
         setPorts(found);
         // Keep the choice only while that port is still listed.
@@ -66,7 +106,7 @@ export function NewSerialDialog({
         setPorts([]);
         setError(reason instanceof Error ? reason.message : String(reason));
       });
-  }, []);
+  }, [loadPorts]);
 
   useEffect(() => {
     refresh();
@@ -79,13 +119,42 @@ export function NewSerialDialog({
     patch(flowControl === "rtsCts" ? { flowControl, rtsOnOpen: false } : { flowControl });
   };
 
+  const changeDevice = (id: string) => {
+    setDeviceId(id);
+    // A new device gets its own default name, unless the user already chose one.
+  };
+
+  const selectedPort = ports?.find((p) => p.name === selected);
+
+  const nameProblem = (): string | null => {
+    const problem = validateConnectionName(name, takenNames);
+    if (problem === null) {
+      return null;
+    }
+    return t(`serial.name.${problem}`);
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) {
       return;
     }
+    if (device === undefined) {
+      setError(t("serial.chooseDevice"));
+      return;
+    }
+    const problem = nameProblem();
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
     if (selected === null) {
       setError(t("serial.choosePort"));
+      return;
+    }
+    const gate = checkCanOpen(saved);
+    if (!gate.ok) {
+      setError(t("serial.deviceBusy", { name: gate.blockedBy }));
       return;
     }
     let baudRate = line.baudRate;
@@ -99,7 +168,14 @@ export function NewSerialDialog({
     }
     setError(null);
     setBusy(true);
-    onSubmit({ port: selected, line: { ...line, baudRate }, send })
+    onSubmit({
+      deviceId: device.id,
+      connectionName: name.trim(),
+      port: selected,
+      line: { ...line, baudRate },
+      display,
+      send,
+    })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : String(reason));
       })
@@ -107,134 +183,283 @@ export function NewSerialDialog({
   };
 
   return (
-    <form onSubmit={submit} noValidate>
-      <h2>{t("serial.title")}</h2>
-
-      <div>
-        <span>{t("serial.portsHeading")}</span>
-        <button type="button" onClick={refresh}>
-          {t("serial.refresh")}
-        </button>
-        {ports !== null && ports.length === 0 && <p>{t("serial.noPorts")}</p>}
-        <div role="group" aria-label={t("serial.portsHeading")}>
-          {(ports ?? []).map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              aria-pressed={p.name === selected}
-              onClick={() => setSelected(p.name)}
-            >
-              <span>{p.name}</span>
-              <span>{p.description}</span>
-              <span>{p.vidPid ?? "-"}</span>
-              <span>{p.serialNumber ?? "-"}</span>
-            </button>
-          ))}
+    <div className="srx-dialog-backdrop">
+      <form className="srx-nf" onSubmit={submit} noValidate aria-labelledby={`${ids}-title`}>
+        <div className="srx-nf__hd">
+          <h2 id={`${ids}-title`}>{t("serial.title")}</h2>
         </div>
-      </div>
 
-      <label htmlFor={`${ids}-baud`}>{t("serial.baud")}</label>
-      <select
-        id={`${ids}-baud`}
-        value={baudChoice}
-        onChange={(e) => {
-          setBaudChoice(e.target.value);
-          if (e.target.value !== CUSTOM) {
-            patch({ baudRate: Number(e.target.value) });
-          }
-        }}
-      >
-        {COMMON_BAUDS.map((b) => (
-          <option key={b} value={String(b)}>
-            {b}
-          </option>
-        ))}
-        <option value={CUSTOM}>{t("serial.baudCustom")}</option>
-      </select>
-      {baudChoice === CUSTOM && (
-        <input
-          aria-label={t("serial.baudCustomInput")}
-          inputMode="numeric"
-          value={customBaud}
-          onChange={(e) => setCustomBaud(e.target.value)}
-        />
-      )}
+        <div className="srx-nf__bd">
+          <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-conn`}>
+            <h3 className="srx-nf__st" id={`${ids}-g-conn`}>
+              {t("serial.groupConnection")}
+            </h3>
+            <div className="srx-nf__g">
+              <label className="srx-nf__lb" htmlFor={`${ids}-device`}>
+                {t("serial.device")}
+              </label>
+              <select
+                id={`${ids}-device`}
+                value={deviceId}
+                onChange={(e) => changeDevice(e.target.value)}
+              >
+                {catalog.devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
 
-      <label htmlFor={`${ids}-bits`}>{t("serial.dataBits")}</label>
-      <select
-        id={`${ids}-bits`}
-        value={String(line.dataBits)}
-        onChange={(e) => patch({ dataBits: Number(e.target.value) as DataBits })}
-      >
-        {[8, 7, 6, 5].map((n) => (
-          <option key={n} value={String(n)}>
-            {n}
-          </option>
-        ))}
-      </select>
+              <label className="srx-nf__lb" htmlFor={`${ids}-name`}>
+                {t("serial.connectionName")}
+              </label>
+              <input
+                id={`${ids}-name`}
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setNameEdited(true);
+                  setName(e.target.value);
+                }}
+              />
 
-      <label htmlFor={`${ids}-parity`}>{t("serial.parity")}</label>
-      <select
-        id={`${ids}-parity`}
-        value={line.parity}
-        onChange={(e) => patch({ parity: e.target.value as Parity })}
-      >
-        <option value="none">{t("serial.parityNone")}</option>
-        <option value="even">{t("serial.parityEven")}</option>
-        <option value="odd">{t("serial.parityOdd")}</option>
-      </select>
+              <span className="srx-nf__lb">{t("serial.tags")}</span>
+              <div className="srx-nf__span">
+                {deviceTags.map((tag) => (
+                  <TagPill key={tag.id} tag={tag} />
+                ))}
+              </div>
+            </div>
+          </fieldset>
 
-      <label htmlFor={`${ids}-stop`}>{t("serial.stopBits")}</label>
-      <select
-        id={`${ids}-stop`}
-        value={String(line.stopBits)}
-        onChange={(e) => patch({ stopBits: Number(e.target.value) as StopBits })}
-      >
-        <option value="1">1</option>
-        <option value="2">2</option>
-      </select>
+          <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-port`}>
+            <div className="srx-nf__st">
+              <h3 id={`${ids}-g-port`}>{t("serial.groupPort")}</h3>
+              <button type="button" className="srx-nf__act" onClick={refresh}>
+                {t("serial.refresh")}
+              </button>
+            </div>
+            {ports !== null && ports.length === 0 && (
+              <p className="srx-nf__hint">{t("serial.noPorts")}</p>
+            )}
+            <div className="srx-nf__ports" role="group" aria-label={t("serial.groupPort")}>
+              <div className="srx-nf__port srx-nf__port--head" aria-hidden="true">
+                <span>{t("serial.colPort")}</span>
+                <span>{t("serial.colDescription")}</span>
+              </div>
+              {(ports ?? []).map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  className="srx-nf__port"
+                  aria-pressed={p.name === selected}
+                  onClick={() => setSelected(p.name)}
+                >
+                  <span className="srx-nf__mono">{p.name}</span>
+                  <span>{p.description}</span>
+                </button>
+              ))}
+            </div>
+            {selectedPort !== undefined && !hasFingerprint(selectedPort) && (
+              <p className="srx-nf__hint">{t("serial.noSerialNumber")}</p>
+            )}
+          </fieldset>
 
-      <label htmlFor={`${ids}-flow`}>{t("serial.flow")}</label>
-      <select
-        id={`${ids}-flow`}
-        value={line.flowControl}
-        onChange={(e) => changeFlow(e.target.value as FlowControl)}
-      >
-        <option value="none">{t("serial.flowNone")}</option>
-        <option value="rtsCts">{t("serial.flowRtsCts")}</option>
-        <option value="xonXoff">{t("serial.flowXonXoff")}</option>
-      </select>
+          <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-settings`}>
+            <h3 className="srx-nf__st" id={`${ids}-g-settings`}>
+              {t("serial.groupSettings")}
+            </h3>
+            <div className="srx-nf__g">
+              <label className="srx-nf__lb" htmlFor={`${ids}-baud`}>
+                {t("serial.baud")}
+              </label>
+              <select
+                id={`${ids}-baud`}
+                value={baudChoice}
+                onChange={(e) => {
+                  setBaudChoice(e.target.value);
+                  if (e.target.value !== CUSTOM) {
+                    patch({ baudRate: Number(e.target.value) });
+                  }
+                }}
+              >
+                {COMMON_BAUDS.map((b) => (
+                  <option key={b} value={String(b)}>
+                    {b}
+                  </option>
+                ))}
+                <option value={CUSTOM}>{t("serial.baudCustom")}</option>
+              </select>
 
-      <label>
-        <input
-          type="checkbox"
-          checked={line.dtrOnOpen}
-          onChange={(e) => patch({ dtrOnOpen: e.target.checked })}
-        />
-        {t("serial.dtrOnOpen")}
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={line.rtsOnOpen}
-          disabled={line.flowControl === "rtsCts"}
-          onChange={(e) => patch({ rtsOnOpen: e.target.checked })}
-        />
-        {t("serial.rtsOnOpen")}
-      </label>
+              <label className="srx-nf__lb" htmlFor={`${ids}-bits`}>
+                {t("serial.dataBits")}
+              </label>
+              <select
+                id={`${ids}-bits`}
+                value={String(line.dataBits)}
+                onChange={(e) => patch({ dataBits: Number(e.target.value) as DataBits })}
+              >
+                {[8, 7, 6, 5].map((n) => (
+                  <option key={n} value={String(n)}>
+                    {n}
+                  </option>
+                ))}
+              </select>
 
-      <SendOptions value={send} onChange={setSend} />
+              {baudChoice === CUSTOM && (
+                <>
+                  <span className="srx-nf__lb" />
+                  <input
+                    type="text"
+                    aria-label={t("serial.baudCustomInput")}
+                    inputMode="numeric"
+                    value={customBaud}
+                    onChange={(e) => setCustomBaud(e.target.value)}
+                  />
+                  <span className="srx-nf__lb" />
+                  <span />
+                </>
+              )}
 
-      {error !== null && <div role="alert">{error}</div>}
+              <label className="srx-nf__lb" htmlFor={`${ids}-parity`}>
+                {t("serial.parity")}
+              </label>
+              <select
+                id={`${ids}-parity`}
+                value={line.parity}
+                onChange={(e) => patch({ parity: e.target.value as Parity })}
+              >
+                <option value="none">{t("serial.parityNone")}</option>
+                <option value="even">{t("serial.parityEven")}</option>
+                <option value="odd">{t("serial.parityOdd")}</option>
+              </select>
 
-      <div>
-        <button type="button" onClick={onCancel}>
-          {t("serial.cancel")}
-        </button>
-        <button type="submit" disabled={busy}>
-          {t("serial.open")}
-        </button>
-      </div>
-    </form>
+              <label className="srx-nf__lb" htmlFor={`${ids}-stop`}>
+                {t("serial.stopBits")}
+              </label>
+              <select
+                id={`${ids}-stop`}
+                value={String(line.stopBits)}
+                onChange={(e) => patch({ stopBits: Number(e.target.value) as StopBits })}
+              >
+                <option value="1">1</option>
+                <option value="2">2</option>
+              </select>
+
+              <label className="srx-nf__lb" htmlFor={`${ids}-flow`}>
+                {t("serial.flow")}
+              </label>
+              <select
+                id={`${ids}-flow`}
+                value={line.flowControl}
+                onChange={(e) => changeFlow(e.target.value as FlowControl)}
+              >
+                <option value="none">{t("serial.flowNone")}</option>
+                <option value="rtsCts">{t("serial.flowRtsCts")}</option>
+                <option value="xonXoff">{t("serial.flowXonXoff")}</option>
+              </select>
+
+              <span className="srx-nf__lb">{t("serial.dtrRts")}</span>
+              <div className="srx-nf__chk-row">
+                <label className="srx-nf__chk">
+                  <input
+                    type="checkbox"
+                    checked={line.dtrOnOpen}
+                    onChange={(e) => patch({ dtrOnOpen: e.target.checked })}
+                  />
+                  {t("serial.dtrOnOpen")}
+                </label>
+                <label className="srx-nf__chk">
+                  <input
+                    type="checkbox"
+                    checked={line.rtsOnOpen}
+                    disabled={line.flowControl === "rtsCts"}
+                    onChange={(e) => patch({ rtsOnOpen: e.target.checked })}
+                  />
+                  {t("serial.rtsOnOpen")}
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-display`}>
+            <h3 className="srx-nf__st" id={`${ids}-g-display`}>
+              {t("serial.groupDisplay")}
+            </h3>
+            <div className="srx-nf__g">
+              <span className="srx-nf__lb" id={`${ids}-view`}>
+                {t("view.view")}
+              </span>
+              <div className="srx-nf__seg" role="group" aria-labelledby={`${ids}-view`}>
+                <button
+                  type="button"
+                  aria-pressed={display.mode === "text"}
+                  onClick={() => setDisplay({ ...display, mode: "text" })}
+                >
+                  {t("view.text")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={display.mode === "hex"}
+                  onClick={() => setDisplay({ ...display, mode: "hex" })}
+                >
+                  {t("view.hex")}
+                </button>
+              </div>
+
+              <label className="srx-nf__lb" htmlFor={`${ids}-enc`}>
+                {t("view.encoding")}
+              </label>
+              <select
+                id={`${ids}-enc`}
+                value={display.charset}
+                disabled={display.mode === "hex"}
+                onChange={(e) =>
+                  setDisplay({ ...display, charset: e.target.value as DisplayOptions["charset"] })
+                }
+              >
+                <option value="utf8">{t("view.utf8")}</option>
+                <option value="gbk">{t("view.gbk")}</option>
+              </select>
+
+              <label className="srx-nf__lb" htmlFor={`${ids}-ts`}>
+                {t("serial.timestamp")}
+              </label>
+              <label className="srx-nf__chk">
+                <input
+                  id={`${ids}-ts`}
+                  type="checkbox"
+                  checked={display.perLineTimestamp}
+                  onChange={(e) => setDisplay({ ...display, perLineTimestamp: e.target.checked })}
+                />
+                {t("serial.timestampPerLine")}
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-send`}>
+            <h3 className="srx-nf__st" id={`${ids}-g-send`}>
+              {t("serial.groupSend")}
+            </h3>
+            <SendOptions value={send} onChange={setSend} />
+          </fieldset>
+
+          {error !== null && (
+            <p role="alert" className="srx-nf__alert">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="srx-nf__ft">
+          <button type="button" onClick={onCancel}>
+            {t("serial.cancel")}
+          </button>
+          <button type="submit" disabled={busy}>
+            {t("serial.open")}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

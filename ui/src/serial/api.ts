@@ -24,9 +24,24 @@ export interface LineParams {
   rtsOnOpen: boolean;
 }
 
+export interface DisplayOptions {
+  mode: "text" | "hex";
+  charset: "utf8" | "gbk";
+  perLineTimestamp: boolean;
+}
+
+export const DEFAULT_DISPLAY: DisplayOptions = {
+  mode: "text",
+  charset: "utf8",
+  perLineTimestamp: true,
+};
+
 export interface SerialSessionForm {
+  deviceId: string;
+  connectionName: string;
   port: string;
   line: LineParams;
+  display: DisplayOptions;
   send: SendOptionsValue;
 }
 

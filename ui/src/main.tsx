@@ -25,6 +25,12 @@ function mountApp(root: HTMLElement): void {
 // T9 benchmark page: development builds only, removed from release bundles.
 if (import.meta.env.DEV && window.location.hash === "#bench") {
   void import("./bench/main").then((m) => m.mountBench(rootElement));
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#serial-dialog")) {
+  // Dialog preview with fixed data (mockup figure 4). Development builds only.
+  void initI18n().then(async () => {
+    const { SerialDialogPreview } = await import("./preview/SerialDialogPreview");
+    createRoot(rootElement).render(<SerialDialogPreview />);
+  });
 } else {
   mountApp(rootElement);
 }
