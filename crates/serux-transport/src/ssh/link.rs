@@ -15,16 +15,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use russh::client::{self, Handler};
+use russh::client::{self, ChannelOpenHandle, Handler, Msg, Session};
 use russh::keys::PublicKeyOrCertificate;
-use russh::ChannelMsg;
+use russh::{Channel, ChannelMsg};
 use serux_types::secret::WriteBytes;
+use serux_types::status::ConnectionStatus;
 use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc, Notify};
 
 use super::auth::{authenticate, SshAuth};
 use super::error::SshError;
+use super::forwarding::refuse;
 use super::host_key::HostKeys;
+use super::keepalive::SshKeepalive;
 use crate::link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 
 /// How long to wait for the TCP connection and the key exchange together.
@@ -41,6 +44,7 @@ pub struct SshSettings {
     user: String,
     auth: SshAuth,
     host_keys: HostKeys,
+    keepalive: SshKeepalive,
 }
 
 impl SshSettings {
@@ -53,7 +57,15 @@ impl SshSettings {
             user: user.to_owned(),
             auth,
             host_keys,
+            keepalive: SshKeepalive::default(),
         }
+    }
+
+    /// Replace the default keepalive (F-SSH-05).
+    #[must_use]
+    pub fn with_keepalive(mut self, keepalive: SshKeepalive) -> Self {
+        self.keepalive = keepalive;
+        self
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -93,6 +105,93 @@ impl Handler for Client {
                 Ok(false)
             }
         }
+    }
+
+    // F-SSH-06: Serux never asks for forwarding, X11 or an agent, so a server
+    // that opens one of these channels is refused. `russh` accepts them by
+    // default. See `forwarding.rs`.
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        _channel: Channel<Msg>,
+        _connected_address: &str,
+        _connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_forwarded_streamlocal(
+        &mut self,
+        _channel: Channel<Msg>,
+        _socket_path: &str,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_agent_forward(
+        &mut self,
+        _channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_x11(
+        &mut self,
+        _channel: Channel<Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_direct_tcpip(
+        &mut self,
+        _channel: Channel<Msg>,
+        _host_to_connect: &str,
+        _port_to_connect: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    async fn server_channel_open_direct_streamlocal(
+        &mut self,
+        _channel: Channel<Msg>,
+        _socket_path: &str,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
+    }
+
+    // Serux opens its own session channel; a server opening one towards the
+    // client would only be a second shell.
+    async fn server_channel_open_session(
+        &mut self,
+        _channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        refuse(reply).await;
+        Ok(())
     }
 }
 
@@ -208,6 +307,25 @@ impl SshLink {
     pub fn failure(&self) -> Option<SshError> {
         lock(&self.failure).clone()
     }
+
+    /// What to show for this connection (F-DEV-03). An SSH link is `Connected`
+    /// until it ends, then `Disconnected`, whether the user closed it or the
+    /// server went away. It is never `Reconnecting`: reconnecting is a person's
+    /// decision (F-SSH-05).
+    pub fn status(&self) -> ConnectionStatus {
+        if self.open.load(Ordering::SeqCst) {
+            ConnectionStatus::Connected
+        } else {
+            ConnectionStatus::Disconnected
+        }
+    }
+
+    /// The user-facing reason for a `Disconnected` status, for the banner and
+    /// the `connection.state` event. `None` while connected and after a normal
+    /// close. It never holds a credential or a key.
+    pub fn status_reason(&self) -> Option<String> {
+        self.failure().map(|why| why.to_string())
+    }
 }
 
 fn other(e: russh::Error) -> SshError {
@@ -217,6 +335,11 @@ fn other(e: russh::Error) -> SshError {
 async fn open_session(settings: &SshSettings) -> Result<client::Handle<Client>, SshError> {
     let config = Arc::new(client::Config {
         inactivity_timeout: None,
+        // Probe a silent server and close after `max_missed` unanswered probes.
+        // `russh` closes when the count exceeds `keepalive_max`, so the
+        // allowance is one less than the number of probes that may go unanswered.
+        keepalive_interval: Some(settings.keepalive.interval()),
+        keepalive_max: settings.keepalive.max_missed().saturating_sub(1),
         ..Default::default()
     });
     let refusal = Arc::new(Mutex::new(None));

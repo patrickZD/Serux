@@ -575,6 +575,10 @@ SSH：
 - 公钥：Ed25519、ECDSA、RSA，OpenSSH 格式。RSA 的哈希算法由服务器支持的最强一种决定。私钥加密但没有口令、或口令错误、或密钥无法解析时，在发起连接之前返回 `InvalidSetting`，服务器看不到这次尝试，错误文本不含密钥内容。
 - keyboard-interactive：第一轮的所有提示都用同一个密码作答。服务器再发第二轮非空提示时不作答，按失败处理，因为 v0.1 没有第二因素的输入。
 - 密码、私钥口令以 `WriteBytes::Secret` 传入，`Debug` 不输出内容也不输出长度（RL-03）。`russh` 的接口只收 `String`，库内部会有一份短时副本，Serux 不记录、不保留。
+- keepalive（F-SSH-05）：服务器沉默时每 15 秒探测一次，连续 3 次无应答后关闭连接，链路转 `disconnected`，最长约 60 秒发现。间隔和次数都不能为零，`SshKeepalive::try_new` 拒绝零值。干净断开（服务器发 disconnect）和沉默（拔线，TCP 仍在）都会被发现，只有 keepalive 能发现后一种。
+- SSH 链路不自动重连。重连要重发凭据，设备重启后主机密钥也可能变化，所以由 FAE 手动触发，再次调用 `SshLink::connect`，重新完成主机密钥校验。旧链路保持 `Closed`，不被复用。指纹变化时重连被阻止，且不发送任何认证信息（AC-59、RL-07）。
+- 链路状态用 `ConnectionStatus`（`serux-types`）：`disconnected`、`connecting`、`connected`、`reconnecting`、`error`。SSH 只会是 `connected` 或 `disconnected`，不会是 `reconnecting`。`SshLink::status_reason` 给出界面和 `connection.state` 事件用的断线原因，不含凭据、用户名和主机密钥。
+- 转发限制（F-SSH-06）：Serux 只请求一个带 PTY 和 shell 的 session 通道。`russh` 默认接受服务器主动打开的所有通道类型，这会让远端经 agent、X11、`forwarded-tcpip` 或 `direct-tcpip` 触及 FAE 的 ssh-agent 密钥或内网。因此 agent、X11、forwarded 和 direct 的 tcpip 与 streamlocal、以及服务器反向打开的 session，共 7 种通道一律回复 `AdministrativelyProhibited`，连接和 shell 不受影响。库不认识的通道类型默认拒绝。ProxyJump 保留配置项，v0.1 不实现、不测试（P-06）。
 - 私钥从文件读取（OpenSSH 格式），口令存系统凭据存储（T32 实现）。
 
 ### 4.5 终端模型
@@ -1297,3 +1301,4 @@ v0.1 注册的命令：
 | 2026-11-18(e) | T31：§4.4 补主机密钥校验的行为（三种结果、询问期间不发送任何东西、记录损坏按失败处理、信任变化后的密钥会替换旧条目、`SshSettings::new` 必须传入 `HostKeys`）。 |
 | 2026-11-18(f) | 新增 §3.6.1 流式显示（文字增量、思考块、工具调用成块、Markdown、自动滚动、停止、中途出错、用量，以及与 Claude Code、Codex 的两点差别）和 AC-63。新增 §3.8 统计看板（入口、内容、数据边界、降级），原型见图 8，“工具”菜单加入“统计看板…”。快捷键表头“改键”改为“修改”。 |
 | 2026-11-19 | T32：§4.12 改为 `keyring-core` 加各平台后端，并写明 `CredentialVault` 的接口和 `NotPersistent` 行为。维护者于 2026-11-19 批准引入这三个 crate。 |
+| 2026-11-19(b) | T33、T34：§4.4 补 keepalive 参数与最长发现时间、不自动重连及手动重连的校验、`ConnectionStatus` 状态集、转发限制（7 种服务器主动打开的通道一律拒绝）。 |

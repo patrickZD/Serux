@@ -4,3 +4,4 @@ pub mod event;
 pub mod frame;
 pub mod ids;
 pub mod secret;
+pub mod status;

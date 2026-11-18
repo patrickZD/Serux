@@ -91,11 +91,39 @@ pub struct AuditEvent {
     pub prev_hash: String,
 }
 
+/// The payload of a `connection.state` event (T33, F-DEV-03). A reason is the
+/// short, user-facing cause, for example "the connection was closed". It is
+/// never a credential, a key or a path (RL-03).
+pub fn connection_state_payload(
+    status: crate::status::ConnectionStatus,
+    reason: Option<&str>,
+) -> serde_json::Value {
+    match reason {
+        Some(why) => serde_json::json!({ "state": status.as_str(), "reason": why }),
+        None => serde_json::json!({ "state": status.as_str() }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ids::{ConnectionId, SessionId};
     use time::macros::datetime;
+
+    #[test]
+    fn a_state_payload_names_the_state_and_an_optional_reason() {
+        use crate::status::ConnectionStatus;
+
+        let plain = connection_state_payload(ConnectionStatus::Connected, None);
+        let why = connection_state_payload(
+            ConnectionStatus::Disconnected,
+            Some("the connection was closed"),
+        );
+
+        assert_eq!(plain, serde_json::json!({"state": "connected"}));
+        assert_eq!(why["state"], "disconnected");
+        assert_eq!(why["reason"], "the connection was closed");
+    }
 
     fn event() -> AuditEvent {
         AuditEvent {
