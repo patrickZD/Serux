@@ -374,15 +374,17 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .st .hd{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
 .st .flt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
 .st .flt .lb{color:var(--muted);font-size:11.5px}
-.st .flt select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:12px}
+/* every control in this row is 26px tall, border included */
+.st .flt select{box-sizing:border-box;height:26px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:12px}
+.st .flt button{box-sizing:border-box;height:26px;padding:0 10px}
 .st .flt .sp{flex:1}
-.st .flt .month{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.st .flt .month{box-sizing:border-box;height:26px;display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:5px;overflow:hidden}
 .st .flt .month span{background:var(--panel2);color:var(--text);cursor:pointer}
 /* step buttons: a drawn chevron in a 28px target, not a text glyph */
-.st .flt .month .step{width:28px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.st .flt .month .step{width:28px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .st .flt .month .step:hover{background:var(--panel3);color:var(--text)}
 .st .flt .month .step svg{width:16px;height:16px;max-width:none;max-height:none}
-.st .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center;padding:3px 10px;cursor:default}
+.st .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center;padding:0 10px;cursor:default;display:inline-flex;align-items:center;justify-content:center}
 .st .bd{padding:16px;display:flex;flex-direction:column;gap:16px}
 .st .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .st .kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
@@ -993,7 +995,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
     <span class="lb"><span class="zh">软件版本</span><span class="en" style="display:none">Version</span></span>
     <select><option>全部版本</option><option>JetPack 7.1 / L4T 38.4.0</option><option>JetPack 6.2</option></select>
     <span class="sp"></span>
-    <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:3px 10px;border-radius:5px"><span class="zh">导出 CSV</span><span class="en" style="display:none">Export CSV</span></button>
+    <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:5px"><span class="zh">导出 CSV</span><span class="en" style="display:none">Export CSV</span></button>
   </div>
   <div class="bd">
     <div class="kpis" id="stKpis"></div>
