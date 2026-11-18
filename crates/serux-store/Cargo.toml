@@ -12,6 +12,20 @@ serde_json = "=1.0.154"
 sha2 = "=0.10.9"
 time = { version = "=0.3.55", features = ["serde-well-known"] }
 
+# Credential store (T32, F-CRED-01, ADR-0010; approved 2026-11-19). The app links
+# `keyring-core` plus one backend per platform instead of the `keyring` crate:
+# its default features also pull in the Apple keychain backend, which Serux does
+# not support (ADR-0002). All three are MIT OR Apache-2.0 (ADR-0003).
+keyring-core = "=1.0.1"
+# Same version `serux-types` already uses: `WriteBytes::Secret` holds a `Zeroizing`.
+zeroize = "=1.9.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "=1.1.0"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
+
 [dev-dependencies]
 time = { version = "=0.3.55", features = ["macros"] }
 proptest = "=1.12.0"

@@ -996,8 +996,10 @@ pub trait ModelAdapter: Send + Sync {
 
 ### 4.12 凭据存储
 
-- 使用 `keyring` crate：Windows Credential Manager，Linux Secret Service。
-- Linux 上 Secret Service 不可用时不持久保存凭据，每次使用时弹出输入框。不提供明文文件存储。
+- 使用 `keyring-core` 加各平台后端：Windows 用 `windows-native-keyring-store`（Credential Manager），Linux 用 `zbus-secret-service-keyring-store`（Secret Service）。不直接依赖 `keyring` 本体，因为它的默认特性会带上 Apple keychain 后端，Serux 不支持 macOS（ADR-0002）。三个 crate 许可证都是 MIT OR Apache-2.0（ADR-0003）。
+- 存取接口是 `serux-store` 的 `CredentialVault`。后端由调用方注入，测试用内存实现，不碰真实凭据库，也不依赖进程级默认后端。
+- 后端的持久性不是 `UntilDelete`（只在本进程、本次登录或下次重启前有效）时，`save` 返回 `NotPersistent`，什么都不写，由界面改为每次使用时弹出输入框。不提供明文文件存储。
+- 错误文本只含平台对失败的描述，不含凭据。`CredentialVault` 的 `Debug` 不输出任何内容。
 - 凭据引用格式 `cred://<device_id>/<name>`。AI 只看到引用和显示名。
 - 凭据值在内存中用 `zeroize` 类型持有，使用后清零。写入连接时使用 `WriteBytes::Secret`。
 
@@ -1294,3 +1296,4 @@ v0.1 注册的命令：
 | 2026-11-18(d) | T30：§4.4 SSH 补认证边界（一种方法一次尝试、`auth_failed` 不重试、加密私钥在连接前校验、keyboard-interactive 只答第一轮）。原型页浅色主题修订：遮罩、阴影、警告色按钮文字改为随主题的变量，浅色下遮罩由 `rgba(0,0,0,.5)` 改为 `rgba(20,28,44,.32)`，阴影改为带负扩散的淡蓝灰；分段控件的选中态不再误套到内部 `span`。图 3 中“引用文本”标签的悬浮预览改为 `position: fixed` 并按视口上下翻转，不再被 AI 面板的 `overflow` 裁掉。`ui/src/theme/tokens.css` 的 `--srx-scrim` 同步。 |
 | 2026-11-18(e) | T31：§4.4 补主机密钥校验的行为（三种结果、询问期间不发送任何东西、记录损坏按失败处理、信任变化后的密钥会替换旧条目、`SshSettings::new` 必须传入 `HostKeys`）。 |
 | 2026-11-18(f) | 新增 §3.6.1 流式显示（文字增量、思考块、工具调用成块、Markdown、自动滚动、停止、中途出错、用量，以及与 Claude Code、Codex 的两点差别）和 AC-63。新增 §3.8 统计看板（入口、内容、数据边界、降级），原型见图 8，“工具”菜单加入“统计看板…”。快捷键表头“改键”改为“修改”。 |
+| 2026-11-19 | T32：§4.12 改为 `keyring-core` 加各平台后端，并写明 `CredentialVault` 的接口和 `NotPersistent` 行为。维护者于 2026-11-19 批准引入这三个 crate。 |

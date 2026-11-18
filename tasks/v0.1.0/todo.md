@@ -232,6 +232,7 @@ product_version: v0.1.0
   - 验收：`keyring` 存 SSH 密码和私钥口令（Windows Credential Manager，Linux Secret Service）。引用格式 `cred://<device_id>/<name>`，`meta.json` 只存引用。Secret Service 不可用时不持久保存，改为每次弹安全输入框，不提供明文文件存储。引入 `keyring` 前先取得你的确认。
   - Verify：`cargo test -p serux-store credential`（用 mock 后端，不碰真实凭据库）。金丝雀口令跑完认证后，会话目录和前端状态快照全文命中数为 0。
   - 依赖：T15、T30。文件：`crates/serux-store/src/credential.rs`、`ui/src/ssh/SecureInput.tsx`、测试。规模：M。
+  - 进度（2026-11-19）：维护者批准引入依赖，实际引入 `keyring-core`、`windows-native-keyring-store`、`zbus-secret-service-keyring-store`（不用 `keyring` 本体，原因见 DESIGN.md §4.12）。后端完成：`credential` 11 项通过（含金丝雀）。真实 Windows 凭据库用 `cargo test -p serux-store --test os_credential_store -- --ignored` 手动验证，已通过；Linux Secret Service 未验证，登记到 T46。`SecureInput.tsx` 未做，和 `NewSshDialog.tsx`、`HostKeyPrompt.tsx` 一起做。
 
 - [ ] **T33 keepalive、断线与手动重连（F-SSH-05、AC-59）**
   - 验收：keepalive 失败后连接转 `disconnected`（不自动重连）。界面显示断线提示和重连按钮。手动重连重新校验主机密钥，指纹变化则阻止。写 `connection.state` 事件。
