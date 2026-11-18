@@ -4204,6 +4204,7 @@ dependencies = [
 name = "serux-transport"
 version = "0.1.0"
 dependencies = [
+ "rand",
  "russh",
  "serialport",
  "serux-types",

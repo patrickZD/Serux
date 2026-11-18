@@ -22,4 +22,8 @@ serialport = { version = "=4.10.1", features = ["usbportinfo-interface"] }
 russh = { version = "=0.65.2", default-features = false, features = ["ring", "rsa"] }
 
 [dev-dependencies]
+# Test only: the in-process SSH server needs a random host key (approved
+# 2026-11-18). The same version is already in the lock through russh, so no new
+# crate is added; a key made at run time keeps private keys out of the repo.
+rand = "=0.10.4"
 time = { version = "=0.3.55", features = ["macros"] }

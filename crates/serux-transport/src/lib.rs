@@ -4,6 +4,7 @@ pub mod batcher;
 pub mod link;
 pub mod mem_link;
 pub mod serial;
+pub mod ssh;
 
 pub use batcher::{Batch, Batcher, UI_FLUSH_MS};
 pub use link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};

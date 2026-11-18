@@ -212,7 +212,7 @@ product_version: v0.1.0
 
 ## 阶段 6 SSH
 
-- [ ] **T29 `russh` 接入与 `SshLink`（F-SSH-03）**
+- [x] **T29 `russh` 接入与 `SshLink`（F-SSH-03）**
   - 验收：每个 SSH 连接一条 TCP 连接，用户终端走 PTY channel，随窗口尺寸发送 window-change。`SshLink` 实现 `ByteLink`。用进程内 `russh` 测试服务器收发一致。引入 `russh` 前先取得你的确认。
   - Verify：`cargo test -p serux-transport ssh`（进程内测试服务器，echo 往返、resize 被服务器收到）。
   - 依赖：T16。文件：`crates/serux-transport/src/ssh/{mod,link,error}.rs`、`crates/serux-transport/tests/ssh_server.rs`。规模：M。
