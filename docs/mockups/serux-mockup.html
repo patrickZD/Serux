@@ -323,10 +323,10 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf{position:relative;max-width:780px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden;font-size:12.5px}
 .nf .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
 .nf .hd .x{margin-left:auto;color:var(--muted);font-weight:400;cursor:pointer}
-.nf .bd{padding:16px 18px;display:flex;flex-direction:column;gap:18px}
-.nf .st{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;display:flex;align-items:center}
+.nf .bd{padding:22px 26px;display:flex;flex-direction:column;gap:30px}
+.nf .st{font-size:13px;font-weight:600;color:var(--text);margin-bottom:12px;display:flex;align-items:center}
 .nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--accent);cursor:pointer;font-size:11.5px}
-.nf .g{display:grid;grid-template-columns:96px 1fr 96px 1fr;gap:10px 16px;align-items:center}
+.nf .g{display:grid;grid-template-columns:96px 1fr 96px 1fr;gap:14px 16px;align-items:center}
 .nf .lb{color:var(--muted)}
 .nf .opt{color:color-mix(in srgb,var(--muted) 70%,transparent);font-size:10.5px;margin-left:4px}
 .nf select,.nf input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;width:100%;font:inherit}
@@ -336,9 +336,10 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf .seg span.on{background:var(--accent);color:#fff}
 .nf .chk{display:inline-flex;align-items:center;gap:6px}
 .nf .ports{border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.nf .ports .r{display:grid;grid-template-columns:90px 1fr 110px 120px;padding:6px 10px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+.nf .ports .r{display:grid;grid-template-columns:90px 1fr;padding:6px 10px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
 .nf .ports .r:last-child{border-bottom:0}
 .nf .ports .r.h{background:var(--panel2);color:var(--muted);font-size:11px;cursor:default}
+.nf .hint{margin-top:6px;color:var(--muted);font-size:12px}
 .nf .ports .r.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .nf .mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
 .nf .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
@@ -792,19 +793,19 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 </div>
 
 <h1><span class="zh">图 4  新建串口会话（模态窗口）</span><span class="en" style="display:none">Figure 4  New serial session (modal)</span></h1>
-<p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，参数、DTR/RTS、收发和日志都在这里配置，创建后可在连接设置里修改。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, line settings, DTR/RTS, display and logging are configured here.</span></p>
+<p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，串口参数、显示和发送都在这里配置，创建后可在连接设置里修改。同一台设备可以保存多个串口连接，连接名按数字递增（n60-a1d1-com、n60-a1d1-com-2），同一时刻只有一个串口连接处于已连接状态，已有连接未断开时再打开会被拒绝并提示先断开。会话记录始终保存，不在这里设置。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, serial settings, display and send options are configured here. A device can keep several serial connections, named with an increasing number; only one is connected at a time, and opening a second one is refused until the first is disconnected. The session record is always saved and is not set here.</span></p>
 <div class="window" style="padding:0;position:relative;min-height:640px">
   <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px)"></div>
   <div class="nf">
     <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x">✕</span></div>
     <div class="bd">
       <div>
-        <div class="st"><span class="zh">设备</span><span class="en" style="display:none">Device</span></div>
+        <div class="st"><span class="zh">连接</span><span class="en" style="display:none">Connection</span></div>
         <div class="g">
           <div class="lb"><span class="zh">所属设备</span><span class="en" style="display:none">Device</span></div>
           <div><select><option>N60-A1D1</option><option>N1100-A2D1</option><option>T80-A3D1</option><option>+ 新建设备…</option></select></div>
           <div class="lb"><span class="zh">连接名称</span><span class="en" style="display:none">Name</span></div>
-          <div><input type="text" value="n60-a1d1-debug"/></div>
+          <div><input type="text" value="n60-a1d1-com"/></div>
           <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span></div>
           <div style="grid-column:2 / 5;display:flex;gap:6px;align-items:center"><span class="tagpill t-violet">帕西尼 <span class="x">×</span></span><span class="tagpill add">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div>
         </div>
@@ -812,14 +813,15 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div>
         <div class="st"><span class="zh">串口</span><span class="en" style="display:none">Serial port</span><span class="act"><span class="zh">刷新</span><span class="en" style="display:none">Refresh</span></span></div>
         <div class="ports">
-          <div class="r h"><div><span class="zh">端口</span><span class="en" style="display:none">Port</span></div><div><span class="zh">描述</span><span class="en" style="display:none">Description</span></div><div>VID:PID</div><div><span class="zh">序列号</span><span class="en" style="display:none">Serial No.</span></div></div>
-          <div class="r on"><div class="mono">COM5</div><div>USB-SERIAL CH340</div><div class="mono">1A86:7523</div><div class="mono">A50285BI</div></div>
-          <div class="r"><div class="mono">COM7</div><div>Silicon Labs CP210x</div><div class="mono">10C4:EA60</div><div class="mono">0001</div></div>
-          <div class="r"><div class="mono">COM3</div><div>Communications Port</div><div class="mono">-</div><div class="mono">-</div></div>
+          <div class="r h"><div><span class="zh">端口</span><span class="en" style="display:none">Port</span></div><div><span class="zh">描述</span><span class="en" style="display:none">Description</span></div></div>
+          <div class="r on"><div class="mono">COM21</div><div>USB-SERIAL CH340</div></div>
+          <div class="r"><div class="mono">COM7</div><div>Silicon Labs CP210x</div></div>
+          <div class="r"><div class="mono">COM16</div><div>蓝牙链接上的标准串行</div></div>
         </div>
+        <div class="hint"><span class="zh">所选转接板没有序列号，拔插后不会自动重连，需要重新选择端口。</span><span class="en" style="display:none">This adapter has no serial number. After unplugging it, choose the port again.</span></div>
       </div>
       <div>
-        <div class="st"><span class="zh">线路参数</span><span class="en" style="display:none">Line settings</span></div>
+        <div class="st"><span class="zh">串口参数</span><span class="en" style="display:none">Serial settings</span></div>
         <div class="g">
           <div class="lb"><span class="zh">波特率</span><span class="en" style="display:none">Baud rate</span></div>
           <div><select><option>115200</option><option>9600</option><option>921600</option><option>自定义…</option></select></div>
@@ -836,12 +838,19 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </div>
       </div>
       <div>
-        <div class="st"><span class="zh">显示与发送</span><span class="en" style="display:none">Display & send</span></div>
+        <div class="st"><span class="zh">显示</span><span class="en" style="display:none">Display</span></div>
         <div class="g">
           <div class="lb"><span class="zh">视图</span><span class="en" style="display:none">View</span></div>
           <div><span class="seg"><span class="on"><span class="zh">文本</span><span class="en" style="display:none">Text</span></span><span>HEX</span></span></div>
           <div class="lb"><span class="zh">显示编码</span><span class="en" style="display:none">Encoding</span></div>
           <div><select><option>UTF-8</option><option>GBK</option></select></div>
+          <div class="lb"><span class="zh">时间戳</span><span class="en" style="display:none">Timestamp</span></div>
+          <div><label class="chk"><input type="checkbox" checked/> <span class="zh">每行显示</span><span class="en" style="display:none">Show per line</span></label></div>
+        </div>
+      </div>
+      <div>
+        <div class="st"><span class="zh">发送</span><span class="en" style="display:none">Send</span></div>
+        <div class="g">
           <div class="lb"><span class="zh">发送换行</span><span class="en" style="display:none">Line ending</span></div>
           <div><span class="seg"><span>CR</span><span>LF</span><span class="on">CRLF</span></span></div>
           <div class="lb"><span class="zh">本地回显</span><span class="en" style="display:none">Local echo</span></div>
@@ -850,15 +859,6 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <div><input type="text" value="0 ms"/></div>
           <div class="lb"><span class="zh">行间延时</span><span class="en" style="display:none">Line delay</span></div>
           <div><input type="text" value="0 ms"/></div>
-        </div>
-      </div>
-      <div>
-        <div class="st"><span class="zh">日志</span><span class="en" style="display:none">Logging</span></div>
-        <div class="g">
-          <div class="lb"><span class="zh">记录会话</span><span class="en" style="display:none">Record</span></div>
-          <div><label class="chk"><input type="checkbox" checked/> <span class="zh">保存原始收发字节</span><span class="en" style="display:none">Save raw bytes</span></label></div>
-          <div class="lb"><span class="zh">时间戳</span><span class="en" style="display:none">Timestamp</span></div>
-          <div><label class="chk"><input type="checkbox" checked/> <span class="zh">每行显示</span><span class="en" style="display:none">Show per line</span></label></div>
         </div>
       </div>
     </div>
