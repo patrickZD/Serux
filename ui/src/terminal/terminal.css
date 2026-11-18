@@ -15,7 +15,8 @@
   display: flex;
   flex-direction: column;
   flex: none;
-  width: 11ch;
+  /* "HH:MM:SS.mmm" is 12 characters; 13ch leaves room for the padding. */
+  width: 13ch;
   padding-right: 8px;
   overflow: hidden;
   color: var(--srx-fg-muted);
