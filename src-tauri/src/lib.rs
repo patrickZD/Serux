@@ -15,6 +15,7 @@ macro_rules! app_handler {
             terminal::terminal_open,
             terminal::terminal_input,
             terminal::terminal_resize,
+            terminal::terminal_set_view,
             terminal::terminal_close,
             serial::serial_list_ports,
             startup::take_recovery_notice,

@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serux_term::encoding::{DisplayFilter, View};
+use serux_term::line_log::Charset;
 use serux_transport::mem_link::ConsoleMode;
 use serux_transport::{Batcher, ByteLink, LinkError, MemLink, UI_FLUSH_MS};
 use serux_types::secret::WriteBytes;
@@ -29,6 +31,18 @@ struct Session {
     /// Which registration this is. A later open of the same id gets a new
     /// token, so a close that arrives late can tell it is for an older session.
     token: u64,
+    /// How received bytes are shown. Display only: the link and its record
+    /// keep the raw bytes (RL-16).
+    filter: Mutex<DisplayFilter>,
+}
+
+impl Session {
+    fn show(&self, bytes: &[u8]) -> Vec<u8> {
+        self.filter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply(bytes)
+    }
 }
 
 /// Registry of open sessions, kept in Tauri `State`.
@@ -69,6 +83,7 @@ impl Sessions {
                 link: link.clone(),
                 stop: stop.clone(),
                 token: self.next_token.fetch_add(1, Ordering::Relaxed),
+                filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
             }),
         );
         Ok((link, stop))
@@ -82,6 +97,29 @@ impl Sessions {
         // from the keyring to the link as `WriteBytes::Secret` (RL-03).
         session.link.write(WriteBytes::Plain(bytes))?;
         Ok(())
+    }
+
+    /// Switch how this session's received bytes are shown from now on.
+    fn set_view(&self, id: &str, request: ViewRequest) -> Result<(), TerminalError> {
+        let session = self
+            .get(id)
+            .ok_or_else(|| TerminalError::new("session is not open"))?;
+        session
+            .filter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set_view(request.into());
+        Ok(())
+    }
+
+    /// The display bytes for a chunk received on this session. The stream loop
+    /// holds the `Session` itself, so only tests look a session up by id.
+    #[cfg(test)]
+    fn show(&self, id: &str, bytes: &[u8]) -> Result<Vec<u8>, TerminalError> {
+        let session = self
+            .get(id)
+            .ok_or_else(|| TerminalError::new("session is not open"))?;
+        Ok(session.show(bytes))
     }
 
     fn check_resize(&self, id: &str, rows: u16, cols: u16) -> Result<(), TerminalError> {
@@ -123,6 +161,45 @@ impl Sessions {
     }
 }
 
+/// The charset names the UI sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharsetRequest {
+    Utf8,
+    Gbk,
+}
+
+/// A view the UI asks for: `{"kind":"text","charset":"gbk"}` or `{"kind":"hex"}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ViewRequest {
+    Text { charset: CharsetRequest },
+    Hex,
+}
+
+impl ViewRequest {
+    pub fn text(charset: CharsetRequest) -> Self {
+        Self::Text { charset }
+    }
+    pub fn hex() -> Self {
+        Self::Hex
+    }
+}
+
+impl From<ViewRequest> for View {
+    fn from(v: ViewRequest) -> Self {
+        match v {
+            ViewRequest::Text {
+                charset: CharsetRequest::Utf8,
+            } => View::Text(Charset::Utf8),
+            ViewRequest::Text {
+                charset: CharsetRequest::Gbk,
+            } => View::Text(Charset::Gbk),
+            ViewRequest::Hex => View::Hex,
+        }
+    }
+}
+
 /// Error sent to the UI. Only a message: no paths, no internals.
 #[derive(Debug, Serialize)]
 pub struct TerminalError {
@@ -153,6 +230,7 @@ pub async fn terminal_open(
 ) -> Result<u64, TerminalError> {
     let (link, stop) = sessions.register(&connection_id)?;
     let token = sessions.token_of(&connection_id).unwrap_or(0);
+    let session = sessions.get(&connection_id);
     let mut batcher = Batcher::new(link.subscribe());
     // Greet after subscribing, so the first line is not missed.
     link.push_rx(
@@ -165,10 +243,12 @@ pub async fn terminal_open(
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(interval).await;
             let batch = batcher.take(MAX_BATCH_BYTES);
+            let shown = match &session {
+                Some(s) => s.show(&batch.bytes),
+                None => batch.bytes,
+            };
             // Raw body skips JSON, the same path the T9 benchmark measured.
-            if !batch.bytes.is_empty()
-                && on_data.send(InvokeResponseBody::Raw(batch.bytes)).is_err()
-            {
+            if !shown.is_empty() && on_data.send(InvokeResponseBody::Raw(shown)).is_err() {
                 break; // The webview went away.
             }
             if batch.closed {
@@ -199,6 +279,17 @@ pub async fn terminal_resize(
     sessions: State<'_, Sessions>,
 ) -> Result<(), TerminalError> {
     sessions.check_resize(&connection_id, rows, cols)
+}
+
+/// Switch between text (UTF-8 or GBK) and hex for what is shown. The stored
+/// bytes do not change.
+#[command]
+pub async fn terminal_set_view(
+    connection_id: String,
+    view: ViewRequest,
+    sessions: State<'_, Sessions>,
+) -> Result<(), TerminalError> {
+    sessions.set_view(&connection_id, view)
 }
 
 #[command]
@@ -238,6 +329,70 @@ mod tests {
         // `reopen_tests::registering_the_same_id_again_replaces_the_old_session`).
         assert!(s.register("a").is_ok());
         assert!(s.register("b").is_ok());
+    }
+
+    #[test]
+    fn a_new_session_shows_utf8_text() {
+        let s = Sessions::default();
+        s.register("a").unwrap();
+
+        assert_eq!(s.show("a", "hi".as_bytes()).unwrap(), b"hi");
+    }
+
+    #[test]
+    fn switching_a_session_to_gbk_changes_only_what_is_shown() {
+        let s = Sessions::default();
+        let (link, _) = s.register("a").unwrap();
+        let gbk = [0xD6, 0xD0];
+
+        s.set_view("a", ViewRequest::text(CharsetRequest::Gbk))
+            .unwrap();
+
+        assert_eq!(s.show("a", &gbk).unwrap(), "\u{4e2d}".as_bytes());
+        // The link and its record are untouched by a display change (RL-16).
+        assert!(link.written().is_empty());
+    }
+
+    #[test]
+    fn switching_a_session_to_hex_shows_a_dump() {
+        let s = Sessions::default();
+        s.register("a").unwrap();
+
+        s.set_view("a", ViewRequest::hex()).unwrap();
+
+        let shown = s.show("a", b"A").unwrap();
+        assert!(String::from_utf8(shown)
+            .unwrap()
+            .starts_with("00000000  41"));
+    }
+
+    #[test]
+    fn the_view_of_one_session_does_not_leak_into_another() {
+        let s = Sessions::default();
+        s.register("a").unwrap();
+        s.register("b").unwrap();
+
+        s.set_view("a", ViewRequest::hex()).unwrap();
+
+        assert_eq!(s.show("b", b"A").unwrap(), b"A");
+    }
+
+    #[test]
+    fn changing_the_view_of_an_unknown_session_is_an_error_not_a_panic() {
+        let s = Sessions::default();
+
+        assert!(s.set_view("nope", ViewRequest::hex()).is_err());
+        assert!(s.show("nope", b"x").is_err());
+    }
+
+    #[test]
+    fn the_view_request_reads_the_shape_the_ui_sends() {
+        let text: ViewRequest = serde_json::from_str(r#"{"kind":"text","charset":"gbk"}"#).unwrap();
+        let hex: ViewRequest = serde_json::from_str(r#"{"kind":"hex"}"#).unwrap();
+
+        assert_eq!(text, ViewRequest::text(CharsetRequest::Gbk));
+        assert_eq!(hex, ViewRequest::hex());
+        assert!(serde_json::from_str::<ViewRequest>(r#"{"kind":"rtf"}"#).is_err());
     }
 
     #[test]
