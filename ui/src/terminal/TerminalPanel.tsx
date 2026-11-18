@@ -1,14 +1,17 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import "./terminal.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openTerminal, type TerminalConnection } from "./channel";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
+import { TimeGutter } from "./TimeGutter";
 import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
+import { useTimeColumn } from "./useTimeColumn";
 import { ViewSwitch, viewRequest, type ViewChoice } from "./ViewSwitch";
 
 /** Lines kept above the screen (`<SCROLLBACK_LINES>`, F-TERM-02). Older lines are in the session record. */
@@ -29,7 +32,14 @@ function bufferLines(term: Terminal): string[] {
  * Received bytes go straight into the xterm instance and typed input goes
  * straight back, so terminal output never passes through React state.
  */
-export function TerminalPanel({ connectionId }: { connectionId: string }) {
+export function TerminalPanel({
+  connectionId,
+  timestamps = true,
+}: {
+  connectionId: string;
+  /** Show the host receive time of each line (F-SER-05). */
+  timestamps?: boolean;
+}) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   // Only the failure text is state. It is a message about the connection, not
@@ -42,6 +52,11 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
   // The xterm instance and the open connection live outside React state.
   const termRef = useRef<Terminal | null>(null);
   const connectionRef = useRef<TerminalConnection | null>(null);
+  const time = useTimeColumn(timestamps);
+  // The effect below runs once per connection, so it reads the newest `write`
+  // through a ref instead of being rebuilt when the setting changes.
+  const writeRef = useRef(time.write);
+  writeRef.current = time.write;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -83,6 +98,8 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
     const resizeListener = term.onResize(({ rows, cols }) => {
       void connection?.resize(rows, cols);
     });
+    // Scrolling moves the viewport without any new bytes, so the column follows it.
+    const scrollListener = term.onScroll(() => time.refresh(term));
     // A paste of several lines would run several commands at once, so it is held
     // until the user confirms (F-TERM-03). Capture phase: it runs before xterm's
     // own paste handler, which is then not reached.
@@ -108,7 +125,9 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
       attributeFilter: ["data-theme"],
     });
 
-    openTerminal(connectionId, (bytes) => term.write(bytes))
+    openTerminal(connectionId, (bytes, receivedAtMs) =>
+      writeRef.current(term, bytes, receivedAtMs),
+    )
       .then((opened) => {
         if (disposed) {
           // The panel went away while the session was opening. Close it, or
@@ -133,6 +152,7 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
       observer.disconnect();
       dataListener.dispose();
       resizeListener.dispose();
+      scrollListener.dispose();
       void connection?.close();
       connectionRef.current = null;
       termRef.current = null;
@@ -144,6 +164,7 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
     setView(next);
     // Text written in the old view would sit next to the new one, so start clean.
     termRef.current?.clear();
+    time.reset();
     void connectionRef.current?.setView(viewRequest(next));
   };
 
@@ -182,7 +203,19 @@ export function TerminalPanel({ connectionId }: { connectionId: string }) {
         <PasteGuard text={pending} onConfirm={confirmPaste} onCancel={cancelPaste} />
       )}
       {searching && <SearchBar lines={searchLines} onReveal={reveal} onClose={closeSearch} />}
-      <div ref={containerRef} data-testid="terminal" style={{ height: "100%" }} />
+      <div className="srx-termrow">
+        {timestamps && (
+          <TimeGutter
+            rows={time.column.rows}
+            firstLine={time.column.firstLine}
+            stamps={time.column.stamps}
+            rowHeightPx={time.column.rowHeightPx}
+            zoneOffsetMinutes={-new Date().getTimezoneOffset()}
+            hidden={time.column.alternate || time.column.rows === 0}
+          />
+        )}
+        <div ref={containerRef} data-testid="terminal" style={{ height: "100%", flex: 1 }} />
+      </div>
       {failure !== null && (
         <div role="alert">
           {t("terminal.unavailable")}: {failure}

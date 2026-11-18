@@ -19,10 +19,29 @@ use serux_transport::{Batcher, ByteLink, LinkError, MemLink, UI_FLUSH_MS};
 use serux_types::secret::WriteBytes;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{command, State};
+use time::OffsetDateTime;
 
 /// Largest single IPC message. At the 2 MB/s target a 16 ms interval holds
 /// about 32 KB, so this only bites after a stall.
 const MAX_BATCH_BYTES: usize = 256 * 1024;
+
+/// Bytes of the time header in front of every batch sent to the UI.
+pub const FRAME_HEADER_LEN: usize = 8;
+
+/// One batch as the UI reads it: the host time of its first received chunk as
+/// milliseconds since the Unix epoch (u64, big endian), then the display bytes.
+/// The UI uses the time for the per-line timestamp column (F-SER-05). A time
+/// before the epoch is sent as 0.
+pub fn encode_frame(first_ts: OffsetDateTime, payload: &[u8]) -> Vec<u8> {
+    let millis = first_ts.unix_timestamp_nanos().div_euclid(1_000_000);
+    // A clock before 1970 is a broken clock. The column shows nothing useful
+    // for it, so it is sent as 0 instead of wrapping around.
+    let millis = u64::try_from(millis).unwrap_or(0);
+    let mut frame = Vec::with_capacity(FRAME_HEADER_LEN + payload.len());
+    frame.extend_from_slice(&millis.to_be_bytes());
+    frame.extend_from_slice(payload);
+    frame
+}
 
 /// One terminal that the UI has open.
 struct Session {
@@ -247,9 +266,15 @@ pub async fn terminal_open(
                 Some(s) => s.show(&batch.bytes),
                 None => batch.bytes,
             };
+            // Every frame starts with the host time of its first chunk (F-SER-05).
             // Raw body skips JSON, the same path the T9 benchmark measured.
-            if !shown.is_empty() && on_data.send(InvokeResponseBody::Raw(shown)).is_err() {
-                break; // The webview went away.
+            if let (false, Some(ts)) = (shown.is_empty(), batch.first_ts) {
+                if on_data
+                    .send(InvokeResponseBody::Raw(encode_frame(ts, &shown)))
+                    .is_err()
+                {
+                    break; // The webview went away.
+                }
             }
             if batch.closed {
                 break;
@@ -527,5 +552,50 @@ mod late_close_tests {
         s.register("a").unwrap();
 
         assert_ne!(first, s.token_of("a").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_is_eight_header_bytes_then_the_payload_unchanged() {
+        let ts = OffsetDateTime::from_unix_timestamp(1_700_000_000).unwrap();
+
+        let frame = encode_frame(ts, b"hello\r\n");
+
+        assert_eq!(frame.len(), FRAME_HEADER_LEN + 7);
+        assert_eq!(&frame[FRAME_HEADER_LEN..], b"hello\r\n");
+    }
+
+    #[test]
+    fn the_header_is_milliseconds_since_the_epoch_big_endian() {
+        let ts = OffsetDateTime::from_unix_timestamp_nanos(1_700_000_000_123_000_000).unwrap();
+
+        let frame = encode_frame(ts, b"x");
+
+        let ms = u64::from_be_bytes(frame[..8].try_into().unwrap());
+        assert_eq!(ms, 1_700_000_000_123);
+    }
+
+    #[test]
+    fn a_time_before_the_epoch_is_sent_as_zero() {
+        let ts = OffsetDateTime::from_unix_timestamp(-5).unwrap();
+
+        let frame = encode_frame(ts, b"x");
+
+        assert_eq!(u64::from_be_bytes(frame[..8].try_into().unwrap()), 0);
+    }
+
+    #[test]
+    fn binary_payloads_pass_through_untouched() {
+        let ts = OffsetDateTime::from_unix_timestamp(1).unwrap();
+        let payload: Vec<u8> = (0..=255).collect();
+
+        assert_eq!(
+            &encode_frame(ts, &payload)[FRAME_HEADER_LEN..],
+            &payload[..]
+        );
     }
 }

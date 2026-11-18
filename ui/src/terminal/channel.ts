@@ -15,7 +15,27 @@ export interface TerminalConnection {
   close(): Promise<void>;
 }
 
-export type ByteSink = (bytes: Uint8Array) => void;
+/** `receivedAtMs` is the host time of the first chunk in `bytes`, in epoch milliseconds. */
+export type ByteSink = (bytes: Uint8Array, receivedAtMs: number) => void;
+
+/** Bytes of time in front of every frame (`FRAME_HEADER_LEN` in src-tauri/src/terminal.rs). */
+const FRAME_HEADER_LEN = 8;
+
+/**
+ * Split one frame into its time and its bytes. A frame is 8 bytes of epoch
+ * milliseconds (big endian) and then the display bytes. The bytes are a view on
+ * the same buffer, so a large batch is not copied. A message too short to hold
+ * the time is refused with null.
+ */
+export function splitFrame(raw: Uint8Array): { receivedAtMs: number; bytes: Uint8Array } | null {
+  if (raw.length < FRAME_HEADER_LEN) {
+    return null;
+  }
+  const view = new DataView(raw.buffer, raw.byteOffset, FRAME_HEADER_LEN);
+  // Epoch milliseconds stay below 2^53 for the next 280,000 years, so this is exact.
+  const receivedAtMs = Number(view.getBigUint64(0));
+  return { receivedAtMs, bytes: raw.subarray(FRAME_HEADER_LEN) };
+}
 
 /**
  * Tauri sends a raw body as an ArrayBuffer, and a small one as a plain array of
@@ -56,9 +76,10 @@ export async function openTerminal(
     if (closed) {
       return;
     }
-    const bytes = toBytes(data);
-    if (bytes !== null) {
-      sink(bytes);
+    const raw = toBytes(data);
+    const frame = raw === null ? null : splitFrame(raw);
+    if (frame !== null) {
+      sink(frame.bytes, frame.receivedAtMs);
     }
   };
 

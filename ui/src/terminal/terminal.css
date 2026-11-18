@@ -1,0 +1,42 @@
+/*
+ * Terminal area: the time column beside the xterm screen (F-SER-05). Only
+ * --srx-* variables are used, so colors come from theme/tokens.css (RL-19).
+ * The cell height is set by the same row height xterm uses, so each time sits
+ * on the row it belongs to.
+ */
+
+.srx-termrow {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.srx-gutter {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 11ch;
+  padding-right: 8px;
+  overflow: hidden;
+  color: var(--srx-fg-muted);
+  background: var(--srx-term-bg);
+  border-right: 1px solid var(--srx-line);
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 11px;
+  user-select: none;
+  text-align: right;
+}
+
+.srx-gutter--hidden {
+  display: none;
+}
+
+.srx-gutter__cell {
+  flex: none;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
+import { formatClock } from "./lineTimes";
 import { TerminalPanel } from "./TerminalPanel";
 
 // xterm and the backend bridge are replaced by recording fakes. These tests
@@ -23,6 +24,9 @@ const h = vi.hoisted(() => {
     selections: Array<[number, number, number]>;
     scrolledTo: number[];
     lines: string[];
+    events: string[];
+    markers: Array<{ line: number; dispose: () => void }>;
+    screen: { baseY: number; cursorY: number; viewportY: number; alternate: boolean };
     buffer: { active: { length: number; getLine: (y: number) => { translateToString: () => string } | undefined } };
   }> = [];
 
@@ -41,9 +45,26 @@ const h = vi.hoisted(() => {
     selections: Array<[number, number, number]> = [];
     scrolledTo: number[] = [];
     lines: string[] = ["boot ok", "Error: timeout", "retry error 2"];
+    events: string[] = [];
+    markers: Array<{ line: number; dispose: () => void }> = [];
+    parsedListeners: Array<() => void> = [];
+    scrollListeners: Array<() => void> = [];
+    screen = { baseY: 0, cursorY: 0, viewportY: 0, alternate: false };
     buffer = {
       active: {
         length: 3,
+        get baseY(): number {
+          return h.current()?.screen.baseY ?? 0;
+        },
+        get cursorY(): number {
+          return h.current()?.screen.cursorY ?? 0;
+        },
+        get viewportY(): number {
+          return h.current()?.screen.viewportY ?? 0;
+        },
+        get type(): "normal" | "alternate" {
+          return h.current()?.screen.alternate ? "alternate" : "normal";
+        },
         getLine: (y: number) => {
           const text = this.lines[y];
           return text === undefined ? undefined : { translateToString: () => text };
@@ -75,8 +96,43 @@ const h = vi.hoisted(() => {
     focus(): void {
       this.focused = true;
     }
-    write(bytes: Uint8Array): void {
-      this.written.push(bytes);
+    write(bytes: Uint8Array, callback?: () => void): void {
+      if (bytes.length > 0) {
+        this.written.push(bytes);
+      }
+      // An empty write is how the panel asks to be called back at this point
+      // of the parse queue, so it is recorded as a mark, not as output.
+      this.events.push(bytes.length > 0 ? "write" : "mark");
+      callback?.();
+    }
+    registerMarker(): { line: number; dispose: () => void } | undefined {
+      if (this.screen.alternate) {
+        return undefined;
+      }
+      const marker = {
+        line: this.screen.baseY + this.screen.cursorY,
+        dispose: () => {
+          marker.line = -1;
+        },
+      };
+      this.markers.push(marker);
+      return marker;
+    }
+    onWriteParsed(fn: () => void): { dispose: () => void } {
+      this.parsedListeners.push(fn);
+      return {
+        dispose: () => {
+          this.parsedListeners = this.parsedListeners.filter((x) => x !== fn);
+        },
+      };
+    }
+    onScroll(fn: () => void): { dispose: () => void } {
+      this.scrollListeners.push(fn);
+      return {
+        dispose: () => {
+          this.scrollListeners = this.scrollListeners.filter((x) => x !== fn);
+        },
+      };
     }
     onData(fn: (s: string) => void): { dispose: () => void } {
       this.dataListeners.push(fn);
@@ -110,7 +166,7 @@ const h = vi.hoisted(() => {
 
   const conns: Array<{
     id: string;
-    sink: (b: Uint8Array) => void;
+    sink: (b: Uint8Array, at: number) => void;
     inputs: Uint8Array[];
     resizes: Array<[number, number]>;
     views: unknown[];
@@ -118,7 +174,7 @@ const h = vi.hoisted(() => {
   }> = [];
   const control = { rejectOpen: null as string | null };
 
-  const openTerminal = vi.fn(async (id: string, sink: (b: Uint8Array) => void) => {
+  const openTerminal = vi.fn(async (id: string, sink: (b: Uint8Array, at: number) => void) => {
     if (control.rejectOpen !== null) {
       throw new Error(control.rejectOpen);
     }
@@ -132,7 +188,10 @@ const h = vi.hoisted(() => {
     };
   });
 
-  return { terms, conns, control, openTerminal, FakeTerminalCtor, FakeFitAddonCtor, _l: null as Listener | null };
+  /** The terminal most recently created, which is the one under test. */
+  const current = () => terms[terms.length - 1];
+
+  return { terms, conns, control, current, openTerminal, FakeTerminalCtor, FakeFitAddonCtor, _l: null as Listener | null };
 });
 
 vi.mock("@xterm/xterm", () => ({ Terminal: h.FakeTerminalCtor }));
@@ -166,7 +225,7 @@ describe("TerminalPanel", () => {
     render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
-    act(() => h.conns[0]?.sink(new Uint8Array([104, 105])));
+    act(() => h.conns[0]?.sink(new Uint8Array([104, 105]), 1000));
 
     expect(h.terms[0]?.written.map((b) => [...b])).toEqual([[104, 105]]);
   });
@@ -240,7 +299,7 @@ describe("TerminalPanel", () => {
     const { container } = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
-    act(() => h.conns[0]?.sink(new TextEncoder().encode("secret-looking output")));
+    act(() => h.conns[0]?.sink(new TextEncoder().encode("secret-looking output"), 1000));
 
     expect(container.textContent).not.toContain("secret-looking");
   });
@@ -396,5 +455,83 @@ describe("TerminalPanel", () => {
 
     expect(result.prevented).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  const at = Date.UTC(2026, 10, 18, 12, 0, 0, 123);
+  const zoneOf = (ms: number) => -new Date(ms).getTimezoneOffset();
+
+  it("marks the line before a batch is written, so the time belongs to the batch's first line", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    const term = h.terms[0]!;
+    term.screen.cursorY = 2;
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    expect(term.events).toEqual(["mark", "write"]);
+    expect(term.markers.map((m) => m.line)).toEqual([2]);
+  });
+
+  it("shows the host time of a batch in a column beside the terminal", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    const cells = await screen.findAllByTestId("gutter-cell");
+    expect(cells[0]?.textContent).toBe(formatClock(at, zoneOf(at)));
+  });
+
+  it("has no time column when the setting is off, and puts no markers on lines", async () => {
+    render(<TerminalPanel connectionId="a" timestamps={false} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    expect(screen.queryAllByTestId("gutter-cell")).toHaveLength(0);
+    expect(h.terms[0]?.markers).toHaveLength(0);
+  });
+
+  it("hides the column in the alternate screen of vim or htop, where rows are redrawn", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    h.terms[0]!.screen.alternate = true;
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    expect(screen.queryAllByTestId("gutter-cell")).toHaveLength(0);
+    expect(h.terms[0]?.markers).toHaveLength(0);
+  });
+
+  it("brings the column back when the program leaves the alternate screen", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    h.terms[0]!.screen.alternate = true;
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    h.terms[0]!.screen.alternate = false;
+    act(() => h.conns[0]?.sink(new Uint8Array([66]), at + 1000));
+
+    expect((await screen.findAllByTestId("gutter-cell"))[0]?.textContent).not.toBe("");
+  });
+
+  it("starts the column empty again when the view is switched and the screen is cleared", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    fireEvent.click(screen.getByRole("button", { name: "HEX" }));
+
+    expect(h.terms[0]?.markers.every((m) => m.line === -1)).toBe(true);
+  });
+
+  it("does not put the time into the terminal's own text", async () => {
+    const { container } = render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    expect(h.terms[0]?.written.map((b) => [...b])).toEqual([[65]]);
+    expect(container.querySelector('[data-testid="terminal"]')?.textContent).toBe("");
   });
 });

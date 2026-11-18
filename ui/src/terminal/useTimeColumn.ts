@@ -1,0 +1,88 @@
+import type { Terminal } from "@xterm/xterm";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { FrameStamps, type Stamp } from "./lineTimes";
+
+export interface TimeColumn {
+  /** What the column draws now. */
+  rows: number;
+  firstLine: number;
+  stamps: Stamp[];
+  alternate: boolean;
+  /** Height of one terminal row in pixels, measured from the DOM, or 0 before it is known. */
+  rowHeightPx: number;
+}
+
+const EMPTY: TimeColumn = { rows: 0, firstLine: 0, stamps: [], alternate: false, rowHeightPx: 0 };
+
+/**
+ * Keeps the per-line time column up to date for one terminal (F-SER-05).
+ *
+ * Terminal bytes never go through React state (ADR-0013), so only the small
+ * description of the column is state, and it is refreshed at most once per
+ * animation frame however many batches arrive.
+ *
+ * `write` puts the time of a batch on the line the cursor is on, then writes the
+ * bytes. The mark is made through an empty write with a callback: xterm parses
+ * writes in order, so the callback runs after the earlier batches were parsed
+ * and before this one is, and the cursor it reads is where this batch starts.
+ */
+export function useTimeColumn(enabled: boolean) {
+  const stamps = useRef(new FrameStamps());
+  const frame = useRef<number | null>(null);
+  const [column, setColumn] = useState<TimeColumn>(EMPTY);
+
+  const refresh = useCallback((term: Terminal) => {
+    if (frame.current !== null) {
+      return;
+    }
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const active = term.buffer.active;
+      // `element` is undefined before the terminal is opened and after it is
+      // disposed, and the first row is missing until something is drawn.
+      const row = term.element?.querySelector<HTMLElement>(".xterm-rows > div");
+      const rowHeightPx = row ? row.getBoundingClientRect().height : 0;
+      setColumn({
+        rows: term.rows,
+        firstLine: active.viewportY,
+        stamps: stamps.current.live(),
+        alternate: active.type === "alternate",
+        rowHeightPx,
+      });
+    });
+  }, []);
+
+  const write = useCallback(
+    (term: Terminal, bytes: Uint8Array, receivedAtMs: number) => {
+      if (enabled) {
+        term.write(new Uint8Array(0), () => stamps.current.record(term, receivedAtMs));
+      }
+      term.write(bytes, () => {
+        if (enabled) {
+          refresh(term);
+        }
+      });
+    },
+    [enabled, refresh],
+  );
+
+  /** Drops every mark, as when the screen is cleared on a view change. */
+  const reset = useCallback(() => {
+    stamps.current.clear();
+    setColumn(EMPTY);
+  }, []);
+
+  useEffect(() => {
+    const pending = stamps.current;
+    return () => {
+      pending.clear();
+      if (frame.current !== null) {
+        cancelAnimationFrame(frame.current);
+        frame.current = null;
+      }
+    };
+  }, []);
+
+  return { column, write, reset, refresh };
+}

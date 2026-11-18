@@ -23,6 +23,9 @@ pub struct Batch {
     pub lagged_chunks: u64,
     /// True once the link's sender is gone, so no more bytes will ever come.
     pub closed: bool,
+    /// Host time of the first chunk in `bytes`, or `None` for an empty batch.
+    /// Later chunks of the same batch are at most one flush interval later.
+    pub first_ts: Option<time::OffsetDateTime>,
 }
 
 pub struct Batcher {
@@ -42,7 +45,10 @@ impl Batcher {
         // The `is_empty` clause makes progress certain even for a limit of 0.
         while batch.bytes.len() < max_bytes || batch.bytes.is_empty() {
             match self.rx.try_recv() {
-                Ok(chunk) => batch.bytes.extend_from_slice(&chunk.bytes),
+                Ok(chunk) => {
+                    batch.first_ts.get_or_insert(chunk.ts);
+                    batch.bytes.extend_from_slice(&chunk.bytes);
+                }
                 // The UI side was too slow and the oldest chunks were dropped.
                 // Count them and carry on with what is still there.
                 Err(TryRecvError::Lagged(missed)) => batch.lagged_chunks += missed,
@@ -62,6 +68,7 @@ mod tests {
     use super::*;
     use crate::link::{ByteLink, RX_CHANNEL_CAPACITY};
     use crate::mem_link::{ConsoleMode, MemLink};
+    use time::macros::datetime;
 
     #[test]
     fn nothing_received_gives_an_empty_open_batch() {
@@ -156,5 +163,44 @@ mod tests {
     #[test]
     fn flush_interval_matches_the_measured_default() {
         assert_eq!(UI_FLUSH_MS, 16);
+    }
+
+    #[test]
+    fn a_batch_carries_the_host_time_of_its_first_chunk() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        let t1 = datetime!(2026-11-18 04:00:00.100 UTC);
+        let t2 = datetime!(2026-11-18 04:00:00.110 UTC);
+        link.push_rx_at(t1, b"one ");
+        link.push_rx_at(t2, b"two");
+
+        let batch = b.take(1 << 20);
+
+        assert_eq!(batch.bytes, b"one two");
+        assert_eq!(batch.first_ts, Some(t1));
+    }
+
+    #[test]
+    fn an_empty_batch_has_no_time() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+
+        assert_eq!(b.take(1 << 20).first_ts, None);
+    }
+
+    #[test]
+    fn the_time_of_a_cut_batch_is_the_first_chunk_that_went_into_it() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        let t1 = datetime!(2026-11-18 04:00:00.000 UTC);
+        let t2 = datetime!(2026-11-18 04:00:01.000 UTC);
+        link.push_rx_at(t1, &[b'a'; 100]);
+        link.push_rx_at(t2, &[b'b'; 100]);
+
+        let first = b.take(100);
+        let second = b.take(100);
+
+        assert_eq!(first.first_ts, Some(t1));
+        assert_eq!(second.first_ts, Some(t2));
     }
 }

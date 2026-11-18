@@ -249,6 +249,8 @@ product_version: v0.1.0
 
 - [ ] **T35 主界面三区布局：设备列表、标签页、状态栏（§3.1）**
   - 验收：左栏设备列表，每个设备显示名称、胶囊标签、各连接状态点（COM 和 SSH）。中栏每个连接一个终端标签页，支持新建、关闭、切换。底部状态栏显示当前设备和各连接状态，不出现权限模式、模型端点、写入权。左栏可折叠。
+  - 并入项（C5 评审，2026-11-18，你同意）：串口会话接进标签页后，补齐三件在 T26、T27、T28 里只做到传输层的事：发送 Break（菜单项和命令，调用 `SerialLink::send_break`）；多行粘贴确认后按发送设置节流（`send_paced`）；`Supervisor` 由定时器每 `HOTPLUG_POLL` 驱动，并把连接状态报给界面。后端同时拒绝同一设备第二个已连接的串口（F-SER-10、AC-61），前端的 `checkCanOpen` 只做快速提示。
+  - 规模：并入后超过 5 个文件，开工前先拆分，拆分方案先给你评审。
   - Verify：`npm test`（设备列表渲染、标签页增删切换）、`npm run tauri dev` 手动。
   - 依赖：T19、T21、T22。文件：`ui/src/shell/{DeviceList,TabBar,StatusBar}.tsx`、`ui/src/shell/Shell.tsx`、`ui/src/i18n/*.json`（改）。规模：M。
 

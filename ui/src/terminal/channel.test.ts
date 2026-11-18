@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { openTerminal } from "./channel";
+import { openTerminal, splitFrame } from "./channel";
 
 // The Tauri bridge is replaced by recording fakes. These tests check how the
 // module talks to the backend, not Tauri itself.
@@ -40,6 +40,41 @@ afterEach(() => {
   state.nextToken = 1;
 });
 
+/** One batch as the backend sends it: 8 bytes of time (ms, big endian), then the bytes. */
+function frame(ms: number, payload: number[]): ArrayBuffer {
+  const out = new Uint8Array(8 + payload.length);
+  new DataView(out.buffer).setBigUint64(0, BigInt(ms));
+  out.set(payload, 8);
+  return out.buffer;
+}
+
+describe("splitFrame", () => {
+  it("separates the time from the bytes", () => {
+    const got = splitFrame(new Uint8Array(frame(1_700_000_000_123, [104, 105])));
+
+    expect(got?.receivedAtMs).toBe(1_700_000_000_123);
+    expect([...(got?.bytes ?? [])]).toEqual([104, 105]);
+  });
+
+  it("keeps a time larger than 32 bits exact", () => {
+    expect(splitFrame(new Uint8Array(frame(2 ** 40 + 7, [1])))?.receivedAtMs).toBe(2 ** 40 + 7);
+  });
+
+  it("accepts a frame with no bytes after the time", () => {
+    expect(splitFrame(new Uint8Array(frame(5, [])))?.bytes.length).toBe(0);
+  });
+
+  it.each([0, 1, 7])("refuses a message of %d bytes, which cannot hold the time", (n) => {
+    expect(splitFrame(new Uint8Array(n))).toBeNull();
+  });
+
+  it("does not copy the payload more than needed: it is a view on the same buffer", () => {
+    const raw = new Uint8Array(frame(1, [9, 8, 7]));
+
+    expect(splitFrame(raw)?.bytes.buffer).toBe(raw.buffer);
+  });
+});
+
 describe("openTerminal", () => {
   it("opens the backend session with the connection id and a channel", async () => {
     await openTerminal("com:demo", () => {});
@@ -50,23 +85,34 @@ describe("openTerminal", () => {
     expect(calls[0]?.args.onData).toBe(channels[0]);
   });
 
-  it("hands every received message to the sink as bytes, in order", async () => {
-    const got: Uint8Array[] = [];
-    await openTerminal("a", (bytes) => got.push(bytes));
+  it("hands every received frame to the sink as bytes and a time, in order", async () => {
+    const got: Array<{ bytes: number[]; at: number }> = [];
+    await openTerminal("a", (bytes, at) => got.push({ bytes: [...bytes], at }));
 
-    channels[0]?.onmessage(new Uint8Array([1, 2]).buffer);
-    channels[0]?.onmessage(new Uint8Array([3]).buffer);
+    channels[0]?.onmessage(frame(1000, [1, 2]));
+    channels[0]?.onmessage(frame(1016, [3]));
 
-    expect(got.map((b) => [...b])).toEqual([[1, 2], [3]]);
+    expect(got).toEqual([
+      { bytes: [1, 2], at: 1000 },
+      { bytes: [3], at: 1016 },
+    ]);
   });
 
   it("accepts a plain number array, which Tauri may send for small payloads", async () => {
+    const got: number[][] = [];
+    await openTerminal("a", (bytes) => got.push([...bytes]));
+
+    channels[0]?.onmessage([...new Uint8Array(frame(1, [65, 66]))]);
+
+    expect(got).toEqual([[65, 66]]);
+  });
+
+  it("ignores a frame too short to hold the time", async () => {
     const got: Uint8Array[] = [];
     await openTerminal("a", (bytes) => got.push(bytes));
 
-    channels[0]?.onmessage([65, 66]);
-
-    expect(got.map((b) => [...b])).toEqual([[65, 66]]);
+    expect(() => channels[0]?.onmessage(new Uint8Array([1, 2, 3]).buffer)).not.toThrow();
+    expect(got).toEqual([]);
   });
 
   it("ignores a message of an unknown shape instead of throwing", async () => {
@@ -100,7 +146,7 @@ describe("openTerminal", () => {
     const term = await openTerminal("a", (bytes) => got.push(bytes));
     await term.close();
 
-    channels[0]?.onmessage(new Uint8Array([9]).buffer);
+    channels[0]?.onmessage(frame(1, [9]));
 
     expect(calls.some((c) => c.cmd === "terminal_close" && c.args.connectionId === "a")).toBe(true);
     expect(got).toEqual([]);
