@@ -255,6 +255,13 @@ product_version: v0.1.0
 - [ ] **T35 主界面三区布局：设备列表、标签页、状态栏（§3.1）**
   - 验收：左栏设备列表，每个设备显示名称、胶囊标签、各连接状态点（COM 和 SSH）。中栏每个连接一个终端标签页，支持新建、关闭、切换。底部状态栏显示当前设备和各连接状态，不出现权限模式、模型端点、写入权。左栏可折叠。
   - 并入项（C5 评审，2026-11-18，你同意）：串口会话接进标签页后，补齐三件在 T26、T27、T28 里只做到传输层的事：发送 Break（菜单项和命令，调用 `SerialLink::send_break`）；多行粘贴确认后按发送设置节流（`send_paced`）；`Supervisor` 由定时器每 `HOTPLUG_POLL` 驱动，并把连接状态报给界面。后端同时拒绝同一设备第二个已连接的串口（F-SER-10、AC-61），前端的 `checkCanOpen` 只做快速提示。
+  - 并入项（C6 评审，2026-11-19，你同意）：SSH 的四个界面和一项事件写入，在 T30 到 T33 里只做到后端。
+    - `NewSshDialog.tsx`（T30）：新建 SSH 会话，认证方式三选一。
+    - `HostKeyPrompt.tsx`（T31）：未知主机显示指纹，密钥变化时同时显示新旧指纹。
+    - `SecureInput.tsx`（T32）：凭据库不能持久保存时，每次使用弹出输入框。
+    - `DisconnectBanner.tsx`（T33）：断线提示和重连按钮，AC-59 的界面部分。
+    - `connection.state` 事件写盘：状态变化时由会话层调用 `connection_state_payload` 写入 `events.jsonl`，串口和 SSH 都要写。目前整个应用没有任何地方写这个事件。
+    - 四个界面完成并通过后，T30、T31、T32、T33 才勾选。
   - 规模：并入后超过 5 个文件，开工前先拆分，拆分方案先给你评审。
   - Verify：`npm test`（设备列表渲染、标签页增删切换）、`npm run tauri dev` 手动。
   - 依赖：T19、T21、T22。文件：`ui/src/shell/{DeviceList,TabBar,StatusBar}.tsx`、`ui/src/shell/Shell.tsx`、`ui/src/i18n/*.json`（改）。规模：M。
@@ -320,6 +327,7 @@ product_version: v0.1.0
 
 - [ ] **T46 HIL 检查单**
   - 验收：生成实机检查单 `tests/hil/v0.1.0-checklist.md`，每项带步骤、预期、证据位置。包含：AC-14（vim、htop、`make menuconfig`、中文宽字符、中文输入法，串口和 SSH 各一遍）、AC-15（Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04 安装运行，Ubuntu 无串口权限提示）、AC-53 的 H 层（拔插 CH340、CP210x、FTDI）、AC-56 的 Ubuntu 侧吞吐、P-13 的 DTR 行为（三种芯片）。你按检查单执行，证据存 `<HIL_EVIDENCE_LOCATION>`。
+  - 并入项（C6 评审，2026-11-19，你同意）：Linux 实机项。`cargo test -p serux-store --test os_credential_store -- --ignored` 在 Ubuntu 22.04 和 24.04 桌面上运行（Windows 已验证）；无 Secret Service 的环境（例如无桌面的 SSH 登录）确认 `save` 返回 `NotPersistent`，界面改为每次输入；SSH 在 Linux 上的断线检测和主机密钥校验各走一遍。
   - Verify：检查单本身评审。逐项执行由你完成，不由我声称通过。
   - 依赖：T28、T33、T45。文件：`tests/hil/v0.1.0-checklist.md`。规模：S。
 
