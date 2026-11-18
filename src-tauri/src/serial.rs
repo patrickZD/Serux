@@ -2,6 +2,7 @@
 //! `serux-transport`. The UI reads the camelCase shapes below.
 
 use serde::Serialize;
+use serux_transport::serial::permission::{hint_for, PermissionHint};
 use serux_transport::serial::{list_ports, PortInfo, PortKind};
 
 /// One row of the port table in the new-session dialog (mockup figure 4).
@@ -55,6 +56,37 @@ fn plain(port: &PortInfo, description: &str) -> PortView {
         vid_pid: None,
         serial_number: None,
     }
+}
+
+/// The hint for a refused serial port, or `None` where it does not apply.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionHintView {
+    pub command: String,
+    pub needs_relogin: bool,
+}
+
+impl From<PermissionHint> for PermissionHintView {
+    fn from(h: PermissionHint) -> Self {
+        Self {
+            command: h.command,
+            needs_relogin: h.needs_relogin,
+        }
+    }
+}
+
+/// The account name the app runs as. Read here, not sent by the UI, so the
+/// command in the hint cannot be steered by the page.
+fn current_user_name() -> Option<String> {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .ok()
+}
+
+/// What to show when Linux refuses to open a serial port (F-SER-09).
+#[tauri::command]
+pub fn serial_permission_hint() -> Option<PermissionHintView> {
+    hint_for(cfg!(target_os = "linux"), current_user_name().as_deref()).map(Into::into)
 }
 
 /// The serial ports the system lists now, in natural order (`COM3` before `COM16`).
@@ -158,6 +190,24 @@ mod tests {
         );
         let b = to_view(&bluetooth);
         assert_eq!((b.vid_pid, b.description.as_str()), (None, "Bluetooth"));
+    }
+
+    #[test]
+    fn the_hint_serializes_with_camel_case_keys() {
+        let view =
+            PermissionHintView::from(hint_for(true, Some("patrick")).expect("linux gets a hint"));
+        let json = serde_json::to_value(view).expect("plain data");
+
+        assert_eq!(json["command"], "sudo usermod -aG dialout patrick");
+        assert_eq!(json["needsRelogin"], true);
+    }
+
+    #[test]
+    fn the_hint_exists_only_where_the_group_does() {
+        assert_eq!(
+            serial_permission_hint().is_some(),
+            cfg!(target_os = "linux")
+        );
     }
 
     #[test]

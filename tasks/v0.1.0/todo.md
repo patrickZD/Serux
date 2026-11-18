@@ -199,7 +199,7 @@ product_version: v0.1.0
   - Verify：`npm test`（搜索、粘贴确认）、`cargo test -p serux-term encoding`（同一份字节在 UTF-8 与 GBK 下显示不同，存储字节相同）。引入 `encoding_rs` 前先取得你的确认。
   - 依赖：T12、T17、T19、T26。文件：`crates/serux-term/src/encoding.rs`、`ui/src/terminal/{HexView,Search,PasteGuard}.tsx`、`ui/src/terminal/TerminalPanel.tsx`（改）。规模：M。
 
-- [ ] **T28 热插拔与 Linux 权限提示（AC-53、F-SER-09）**
+- [x] **T28 热插拔与 Linux 权限提示（AC-53、F-SER-09）**
   - 验收：每 `<HOTPLUG_POLL_MS>`（1000 ms）枚举一次，端口消失时连接转 `reconnecting`，重新出现时按 VID、PID、序列号、接口号重开，可关闭自动重开（F-DEV-04）。Linux 下打开串口因权限失败时显示把当前用户加入 `dialout` 的命令（AC-15）。
   - Verify：`cargo test -p serux-transport hotplug`（注入端口消失与重现）。WSL2 里 `socat` 断开重建对。`GATE`。
   - 依赖：T24、T25。文件：`crates/serux-transport/src/serial/hotplug.rs`、`crates/serux-transport/src/serial/error.rs`（改）、`ui/src/serial/PermissionHint.tsx`、测试。规模：M。

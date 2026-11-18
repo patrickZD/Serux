@@ -95,6 +95,13 @@
     "stopBits": "停止位",
     "title": "新建串口会话"
   },
+  "serialPermission": {
+    "copied": "已复制",
+    "copy": "复制命令",
+    "copyFailed": "复制失败。请选中命令后手动复制。",
+    "explain": "系统拒绝访问串口。把你的账户加入 dialout 组：",
+    "relogin": "然后注销并重新登录，改动才会生效。"
+  },
   "tags": {
     "cancel": "取消",
     "colorOf": "{{name}} 的颜色",

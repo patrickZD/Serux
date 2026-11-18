@@ -18,6 +18,7 @@ macro_rules! app_handler {
             terminal::terminal_set_view,
             terminal::terminal_close,
             serial::serial_list_ports,
+            serial::serial_permission_hint,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,

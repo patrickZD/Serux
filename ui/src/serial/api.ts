@@ -95,3 +95,17 @@ export async function listPorts(): Promise<PortView[]> {
     throw asError(reason);
   }
 }
+
+/** A command that fixes a refused serial port. Only Linux has one. */
+export interface PermissionHintView {
+  command: string;
+  needsRelogin: boolean;
+}
+
+export async function permissionHint(): Promise<PermissionHintView | null> {
+  try {
+    return await invoke<PermissionHintView | null>("serial_permission_hint");
+  } catch (reason) {
+    throw asError(reason);
+  }
+}

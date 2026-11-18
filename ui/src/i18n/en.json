@@ -95,6 +95,13 @@
     "stopBits": "Stop bits",
     "title": "New serial session"
   },
+  "serialPermission": {
+    "copied": "Copied",
+    "copy": "Copy command",
+    "copyFailed": "Copy failed. Select the command and copy it by hand.",
+    "explain": "The system refused access to the serial port. Add your account to the dialout group:",
+    "relogin": "Then log out and back in for the change to apply."
+  },
   "tags": {
     "cancel": "Cancel",
     "colorOf": "Colour of {{name}}",
