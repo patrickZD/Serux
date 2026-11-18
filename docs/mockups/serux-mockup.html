@@ -400,7 +400,17 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     </select></label>
 </div>
 
-<h1><span class="zh">图 1  首次启动 — 欢迎屏与会话入口</span><span class="en" style="display:none">Figure 1  Welcome screen</span></h1>
+<h1><span class="zh">图 1  应用图标 — 终端提示符 + 智源扇形</span><span class="en" style="display:none">Figure 1  App icon — prompt + source arcs</span></h1>
+<p class="caption"><span class="zh">保留原有终端提示符与光标，右上角加一颗"源点"和三道向外扩散的扇形弧线，光粒从源点流入终端。</span><span class="en" style="display:none">Prompt and cursor kept; a source point with three fan arcs added at top-right, particles flowing into the terminal.</span></p>
+<div class="window" style="padding:24px;display:flex;gap:32px;align-items:flex-end;justify-content:center;background:var(--panel)">
+  <figure style="margin:0;text-align:center"><img src="icons/serux-app-icon.svg" width="128" height="128" alt="128"/><figcaption style="color:var(--muted);font-size:11px;margin-top:6px">128</figcaption></figure>
+  <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel2);border:1px solid var(--line);border-radius:10px">
+    <img src="icons/serux-app-icon.svg" width="44" height="44" alt=""/>
+    <div><div style="font-weight:600;font-size:15px">Serux</div><div style="color:var(--muted);font-size:12px">灵境 · AI 工作台</div></div>
+  </div>
+</div>
+
+<h1><span class="zh">图 2  首次启动 — 欢迎屏与会话入口</span><span class="en" style="display:none">Figure 2  Welcome screen</span></h1>
 <p class="caption"><span class="zh">首次启动或"无打开会话"时显示。会话中心：新建会话 / 恢复上次 / 快速连接，右侧列最近会话和上手指引。图中欢迎页是 v0.1 的内容，不含 AI 项；工具条按钮的版本划分见 DESIGN.md §3.7。顶部 toolstrip 常驻在主界面，不是欢迎屏专属。</span><span class="en" style="display:none">Shown on first launch or when no session is open. Session hub with new, restore and quick connect.</span></p>
 
 <div class="window">
@@ -490,7 +500,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
   </div>
 </div>
 
-<h1><span class="zh">图 2  主界面 — 标题栏 + 工具条 + 三栏工作区 + 选中即问 AI</span><span class="en" style="display:none">Figure 2  Main view</span></h1>
+<h1><span class="zh">图 3  主界面 — 标题栏 + 工具条 + 三栏工作区 + 选中即问 AI</span><span class="en" style="display:none">Figure 3  Main view</span></h1>
 <p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip。两栏可折叠，终端选中会浮出"问 AI / 发送到对话 / 复制"。审批卡片不写 R 字样，只用颜色 + 图标 + 人话。</span><span class="en" style="display:none">Menu bar + session toolstrip, two foldable sidebars, selection pops Ask-AI.</span></p>
 
 <div class="window">
@@ -707,7 +717,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 3  设置面板（齿轮入口，模态窗口）</span><span class="en" style="display:none">Figure 3  Settings panel (gear entry, modal)</span></h1>
+<h1><span class="zh">图 4  设置面板（齿轮入口，模态窗口）</span><span class="en" style="display:none">Figure 4  Settings panel (gear entry, modal)</span></h1>
 <p class="caption"><span class="zh">标题栏齿轮按钮打开。模态居中在主窗口上方、带遮罩，不是主界面的常驻区域。</span><span class="en" style="display:none">Modal centered over the main window with a backdrop; not a persistent pane.</span></p>
 <div class="window" style="background:var(--bg);padding:0;position:relative;min-height:520px">
   <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px)"></div>
@@ -797,7 +807,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 4  新建串口会话（模态窗口）</span><span class="en" style="display:none">Figure 4  New serial session (modal)</span></h1>
+<h1><span class="zh">图 5  新建串口会话（模态窗口）</span><span class="en" style="display:none">Figure 5  New serial session (modal)</span></h1>
 <p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，串口参数、显示和发送都在这里配置，创建后可在连接设置里修改。同一台设备可以保存多个串口连接，连接名按数字递增（n60-a1d1-com、n60-a1d1-com-2），同一时刻只有一个串口连接处于已连接状态，已有连接未断开时再打开会被拒绝并提示先断开。会话记录始终保存，不在这里设置。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, serial settings, display and send options are configured here. A device can keep several serial connections, named with an increasing number; only one is connected at a time, and opening a second one is refused until the first is disconnected. The session record is always saved and is not set here.</span></p>
 <div class="window" style="padding:0;position:relative;min-height:640px">
   <div style="position:absolute;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(2px)"></div>
@@ -871,7 +881,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 5  设备档案与客户标签</span><span class="en" style="display:none">Figure 5  Device profile and tags</span></h1>
+<h1><span class="zh">图 6  设备档案与客户标签</span><span class="en" style="display:none">Figure 6  Device profile and tags</span></h1>
 <p class="caption"><span class="zh">新建或编辑设备时填写名称、型号、软件版本和客户标签，后三项选填。设备条目和工作区顶部用胶囊显示标签，一行最多 3 个，其余折叠为 +N。点 + 打开选择器，搜索已有标签，无匹配时出现"新建"，新建后写入标签库。胶囊用中性色，不与风险色混用。</span><span class="en" style="display:none">Name is required; model, software version and tags are optional. Capsules show up to 3 tags, the rest fold into +N. The picker offers "Create" when nothing matches.</span></p>
 <div class="window" style="padding:24px 28px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
   <div class="nf" style="margin:0;width:400px">
@@ -907,18 +917,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 6  应用图标 — 终端提示符 + 智源扇形</span><span class="en" style="display:none">Figure 6  App icon — prompt + source arcs</span></h1>
-<p class="caption"><span class="zh">保留原有终端提示符与光标，右上角加一颗"源点"和三道向外扩散的扇形弧线，光粒从源点流入终端。</span><span class="en" style="display:none">Prompt and cursor kept; a source point with three fan arcs added at top-right, particles flowing into the terminal.</span></p>
-<div class="window" style="padding:24px;display:flex;gap:32px;align-items:flex-end;justify-content:center;background:var(--panel)">
-  <figure style="margin:0;text-align:center"><img src="icons/serux-app-icon.svg" width="128" height="128" alt="128"/><figcaption style="color:var(--muted);font-size:11px;margin-top:6px">128</figcaption></figure>
-  <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel2);border:1px solid var(--line);border-radius:10px">
-    <img src="icons/serux-app-icon.svg" width="44" height="44" alt=""/>
-    <div><div style="font-weight:600;font-size:15px">Serux</div><div style="color:var(--muted);font-size:12px">灵境 · AI 工作台</div></div>
-  </div>
-</div>
-
 <h1><span class="zh">图 7  菜单栏展开 — v0.1 的七个菜单</span><span class="en" style="display:none">Figure 7  Menu bar expanded — the seven v0.1 menus</span></h1>
 <p class="caption"><span class="zh">只列有对应需求的项，灰色为当前不可用（此处为没有串口会话时的"发送 Break"），勾选表示当前状态。键位只写已注册的。AI、Skills 等随功能上线再加。清单见 DESIGN.md §3.1.1。</span><span class="en" style="display:none">Only items with a requirement. Greyed items are unavailable right now. Shortcuts shown are the registered ones. See DESIGN.md 3.1.1.</span></p>
-<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志…</span><span class="en" style="display:none">Export session log…</span></div><div class="sep"></div><div class="it"><span class="zh">设置…</span><span class="en" style="display:none">Settings…</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找…</span><span class="en" style="display:none">Find…</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建串口会话…</span><span class="en" style="display:none">New serial session…</span><span class="k">Ctrl+T</span></div><div class="it"><span class="zh">新建 SSH 会话…</span><span class="en" style="display:none">New SSH session…</span><span class="k">Ctrl+T</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div><div class="sep"></div><div class="it off"><span class="zh">发送 Break</span><span class="en" style="display:none">Send Break</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备…</span><span class="en" style="display:none">New device…</span></div><div class="it"><span class="zh">设备管理…</span><span class="en" style="display:none">Manage devices…</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
+<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志…</span><span class="en" style="display:none">Export session log…</span></div><div class="sep"></div><div class="it"><span class="zh">设置…</span><span class="en" style="display:none">Settings…</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找…</span><span class="en" style="display:none">Find…</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建会话…</span><span class="en" style="display:none">New session…</span><span class="k">Ctrl+T</span></div><div class="it"><span class="zh">新建串口会话…</span><span class="en" style="display:none">New serial session…</span></div><div class="it"><span class="zh">新建 SSH 会话…</span><span class="en" style="display:none">New SSH session…</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div><div class="sep"></div><div class="it off"><span class="zh">发送 Break</span><span class="en" style="display:none">Send Break</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备…</span><span class="en" style="display:none">New device…</span></div><div class="it"><span class="zh">设备管理…</span><span class="en" style="display:none">Manage devices…</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
 </body>
 </html>

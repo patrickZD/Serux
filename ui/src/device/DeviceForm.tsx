@@ -8,7 +8,7 @@ import { TagPill } from "../tags/TagPill";
 import type { Catalog, DeviceForm as DeviceFormData, DeviceView } from "./api";
 
 /**
- * New or edit device (mockup figure 5, F-DEV-01, AC-60). Only the name is
+ * New or edit device (mockup figure 6, F-DEV-01, AC-60). Only the name is
  * required: model, software version and tags may stay empty. The backend owns
  * the cleaning rules (trimming, length, duplicate tags), so this form sends what
  * was typed and shows the backend's refusal if there is one.

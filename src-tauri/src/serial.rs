@@ -5,7 +5,7 @@ use serde::Serialize;
 use serux_transport::serial::permission::{hint_for, PermissionHint};
 use serux_transport::serial::{list_ports, PortInfo, PortKind};
 
-/// One row of the port table in the new-session dialog (mockup figure 4).
+/// One row of the port table in the new-session dialog (mockup figure 5).
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PortView {

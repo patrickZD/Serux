@@ -62,7 +62,7 @@ v0.1 实现 `keymap.toml` 的加载、冲突检测、损坏时回落默认（RL-
 | 命令 | 默认键位 | 作用域 |
 |---|---|---|
 | `terminal.next_tab` | `Ctrl+Tab` | app |
-| `terminal.new_tab` | `Ctrl+T` | app |
+| `session.new` | `Ctrl+T` | app |
 | `terminal.close_tab` | `Ctrl+W` | terminal |
 | `device.toggle_sidebar` | `Ctrl+[` | app |
 | `settings.open` | `Ctrl+,` | app |

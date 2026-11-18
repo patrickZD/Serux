@@ -47,7 +47,7 @@ export function parseCustomBaud(text: string): number | null {
 }
 
 /**
- * New serial session (mockup figure 4, F-SER-02, F-SER-03, F-SER-10, F-SER-11).
+ * New serial session (mockup figure 5, F-SER-02, F-SER-03, F-SER-10, F-SER-11).
  * Five groups: connection, serial port, serial settings, display, send.
  * The line parameters are checked here for a fast message and again by the
  * backend before the port opens. DTR and RTS start low, so opening a port never

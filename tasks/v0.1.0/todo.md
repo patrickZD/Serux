@@ -24,7 +24,7 @@ product_version: v0.1.0
   - 验收：
     - DESIGN.md §4.2 和 CLAUDE.md 目录结构加入 `serux-network`，并写明依赖方向（只依赖 `serux-types`）。
     - ADR-0028 最小窗口宽度与 ADR-0035 的 760 折点不再矛盾（P1）。
-    - ADR-0035 和原型图 1 去掉"打开本机终端"卡片。
+    - ADR-0035 和原型图 2 去掉"打开本机终端"卡片。
     - DESIGN.md §9 的 P-02 改为已决：默认 30 天，可改 7/30/90/永久。
     - DESIGN.md 新增文本日志格式条目（F-AUD-05）：时间戳 RFC 3339 本地时区，`<`/`>` 方向前缀，不可显示字节写 `\xNN`，默认文件名 `{device}_{connection}_{YYYYMMDD-HHMMSS}.log`。
     - spec 的 Q5、Q7 标为已决。
@@ -159,7 +159,7 @@ product_version: v0.1.0
 ## 阶段 4 设备与标签
 
 - [x] **T21 设备档案**
-  - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`modelNo`（选填，自由输入，历史值作候选）、`softwareVersion`（选填，自由输入，历史值作候选）、`tags`（选填）。存盘键与其他字段一致用 snake_case（`model_no`、`software_version`），前端 TypeScript 字段为 `modelNo`、`softwareVersion`。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号、软件版本和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 5。
+  - 验收：设备字段 `id`（由 `name` 生成 slug，可改，同机唯一）、`name`（必填）、`modelNo`（选填，自由输入，历史值作候选）、`softwareVersion`（选填，自由输入，历史值作候选）、`tags`（选填）。存盘键与其他字段一致用 snake_case（`model_no`、`software_version`），前端 TypeScript 字段为 `modelNo`、`softwareVersion`。存 `<SERUX_HOME>/devices.json`，带 `schema_version`，读取时忽略未知字段。只填名称即可保存，型号、软件版本和标签留空不报错（AC-60）。设备改名不改 `id`。新建设备对话框按原型图 6。
   - Verify：`cargo test -p serux-store device`（只填名称、重名 slug 自动加后缀、改名保持 id）。`npm test`（表单只填名称能提交）。
   - 依赖：T10、T11。文件：`crates/serux-store/src/device.rs`、`src-tauri/src/device.rs`、`ui/src/device/DeviceForm.tsx`、`ui/src/i18n/{en,zh}.json`（改）。规模：M。
 
@@ -170,7 +170,7 @@ product_version: v0.1.0
 
 ### 检查点 C4（T22 之后）
 
-- [x] `GATE` 全绿。AC-54、AC-60 通过。手动：建一个只有名称的设备，再建一个带型号和两个标签的设备，重启后都在。（2026-11-18 评审通过。`node e2e/run.mjs c4-devices` 10 项检查全部通过；设备列表、新建表单、标签选择器、标签管理的界面由你在预览和真实窗口确认。设备管理列表页和标签管理页不在图 5 内，是按同一套卡片规则补的设计。）
+- [x] `GATE` 全绿。AC-54、AC-60 通过。手动：建一个只有名称的设备，再建一个带型号和两个标签的设备，重启后都在。（2026-11-18 评审通过。`node e2e/run.mjs c4-devices` 10 项检查全部通过；设备列表、新建表单、标签选择器、标签管理的界面由你在预览和真实窗口确认。设备管理列表页和标签管理页不在图 6 内，是按同一套卡片规则补的设计。）
 
 ## 阶段 5 串口
 
@@ -185,7 +185,7 @@ product_version: v0.1.0
   - 依赖：T23。文件：`crates/serux-transport/src/serial/{enumerate,identity}.rs`、测试。规模：S。
 
 - [x] **T25 线路参数与 DTR/RTS（F-SER-02、F-SER-03）**
-  - 验收：波特率（含自定义）、数据位、校验、停止位、流控（none、RTS/CTS、XON/XOFF）。DTR、RTS 在打开时的电平显式配置，默认打开时 DTR 不拉高，界面显示打开后的当前电平。新建串口会话对话框按原型图 4。
+  - 验收：波特率（含自定义）、数据位、校验、停止位、流控（none、RTS/CTS、XON/XOFF）。DTR、RTS 在打开时的电平显式配置，默认打开时 DTR 不拉高，界面显示打开后的当前电平。新建串口会话对话框按原型图 5。
   - Verify：`cargo test -p serux-transport params`、`npm test`（对话框校验自定义波特率的合法范围）。
   - 依赖：T23、T24。文件：`crates/serux-transport/src/serial/params.rs`、`ui/src/serial/NewSerialDialog.tsx`、`src-tauri/src/serial.rs`、`ui/src/i18n/*.json`（改）。规模：M。
 
@@ -271,7 +271,7 @@ product_version: v0.1.0
   - 依赖：T5、T6、T35。文件：`ui/src/settings/{SettingsModal,Appearance,Storage,Terminal}.tsx`、`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`。规模：M。
 
 - [ ] **T39 快捷键子集（ADR-0032、AC-34、AC-35）**
-  - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`terminal.new_tab`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。
+  - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`session.new`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。
   - Verify：`cargo test -p serux-store keymap`（损坏文件回落默认）、`npm test`（冲突检测、`Ctrl+W` 按作用域分派）。
   - 依赖：T35、T38。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/{keymap,dispatch}.ts`、`ui/src/settings/Shortcuts.tsx`、测试。规模：M。
 

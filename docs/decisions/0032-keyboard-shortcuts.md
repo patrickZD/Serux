@@ -36,7 +36,7 @@ superseded_by: null
 // in serux-app/src/keymap.rs
 registry.register("ai.new_chat", |cx| cx.sidebar.new_chat());
 registry.register("ai.toggle_sidebar", |cx| cx.ui.toggle_sidebar());
-registry.register("terminal.new_tab", |cx| cx.terminal.new_tab());
+registry.register("session.new", |cx| cx.session.open_new_dialog());
 ```
 
 键位绑定在配置文件里，默认值随版本：
@@ -79,7 +79,7 @@ when = "focus:terminal"
 | `ai.ask_on_selection` | `Ctrl+I` | terminal |
 | `ai.send_to_chat` | `Ctrl+L` | terminal, composer |
 | `terminal.next_tab` | `Ctrl+Tab` | app |
-| `terminal.new_tab` | `Ctrl+T` | app |
+| `session.new` | `Ctrl+T` | app |
 | `terminal.close_tab` | `Ctrl+W` | terminal |
 | `ai.close_tab` | `Ctrl+W` | sidebar |
 | `ai.stop` | `Esc` | app |
