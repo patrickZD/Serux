@@ -1,7 +1,9 @@
 // SSH commands and events (T35d). Types mirror `src-tauri/src/ssh_commands.rs`
 // and `src-tauri/src/ssh_prompt.rs`; the wire format is DESIGN.md 4.14.2.
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+import { newByteChannel, type ByteChannel, type ByteSink } from "../terminal/channel";
 
 export type SshAuthForm =
   | { kind: "password" }
@@ -101,18 +103,62 @@ export function asFailure(reason: unknown): SshFailure {
   return { kind: "error", message: String(reason) };
 }
 
+/** Bytes that arrived before the window was ready for them, with their time. */
+export interface EarlySshBytes {
+  bytes: Uint8Array;
+  receivedAtMs: number;
+}
+
+/** An SSH connection the backend has opened, and the screen stream it made for it. */
+export interface OpenedSsh {
+  connectionId: string;
+  bytes: ByteChannel;
+  /** What arrived while the open call was still returning, oldest first. */
+  early: readonly EarlySshBytes[];
+  /** Hand the live stream to `sink`; from here on nothing more goes to `early`. */
+  takeOver(sink: ByteSink): void;
+}
+
 /**
  * Open an SSH connection. The backend asks questions on the way (host key,
  * secret), delivered as `ssh-prompt` events; the call resolves once the shell
  * is up or fails with an `SshFailure`.
+ *
+ * Like a serial open, the backend owns the screen stream, so the channel is made
+ * here. A login banner can arrive before this call returns and before any panel
+ * exists: it waits in `early` and the panel takes it once, so it is neither lost
+ * nor shown twice. The form carries no credential.
  */
 export async function openSsh(
   form: SshSessionForm,
-  onData: Channel<unknown>,
-): Promise<SshOpened> {
+  /** Called with a frame that reaches a channel after the open failed. Tests use it to see that none does. */
+  onStray: ByteSink = () => {},
+): Promise<OpenedSsh> {
+  const early: EarlySshBytes[] = [];
+  let live: ByteSink | null = null;
+  let failed = false;
+  const bytes = newByteChannel((b, at) => {
+    if (failed) {
+      onStray(b, at);
+    } else if (live === null) {
+      early.push({ bytes: b, receivedAtMs: at });
+    } else {
+      live(b, at);
+    }
+  });
   try {
-    return await invoke<SshOpened>("session_open_ssh", { form, onData });
+    const opened = await invoke<SshOpened>("session_open_ssh", { form, onData: bytes.channel });
+    return {
+      connectionId: opened.connectionId,
+      bytes,
+      early,
+      takeOver(next) {
+        live = next;
+      },
+    };
   } catch (reason) {
+    failed = true;
+    bytes.stop();
     throw asFailure(reason);
   }
 }

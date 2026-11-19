@@ -150,6 +150,7 @@
     "noSession": "没有打开的会话",
     "reattachFailed": "无法接回这条连接的屏幕。",
     "sessions": "{{count}} 个会话",
+    "sessionsOne": "1 个会话",
     "status": {
       "connected": "已连接",
       "connecting": "连接中",

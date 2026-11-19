@@ -1,21 +1,171 @@
-import { useState } from "react";
+import "./shell/shell.css";
+
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import pkg from "../../package.json";
+import { getCatalog, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
 import { LanguagePrompt } from "./i18n/LanguagePrompt";
+import { asOpenFailure, openSerial, type SerialSessionForm } from "./serial/api";
+import { NewSerialDialog } from "./serial/NewSerialDialog";
+import { listSessions, type SessionView } from "./shell/api";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
-import { TerminalPanel } from "./terminal/TerminalPanel";
+import { TabBar } from "./shell/TabBar";
+import { useShell } from "./shell/useShell";
+import {
+  answerPrompt,
+  asFailure,
+  onConnectionState,
+  onPrompt,
+  openSsh,
+  reconnectSsh,
+  type SshSessionForm,
+} from "./ssh/api";
+import { DisconnectBanner } from "./ssh/DisconnectBanner";
+import { NewSshDialog } from "./ssh/NewSshDialog";
+import { PromptHost } from "./ssh/PromptHost";
+import { bannerFor } from "./terminal/banner";
+import {
+  attachTerminal,
+  closeSession,
+  reattachTerminal,
+  type ByteSink,
+  type TerminalConnection,
+} from "./terminal/channel";
+import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
+import { ConnectionsEmpty } from "./shell/ConnectionsEmpty";
+import { StatusBar } from "./shell/StatusBar";
+
+type Dialog = "serial" | "ssh" | null;
+
+/**
+ * What a panel does to take hold of a connection, per connection id. A
+ * connection opened from a dialog hands over its own stream; one found after a
+ * reload is attached again through the backend (DESIGN.md 4.14.3).
+ */
+type Takers = Map<string, AttachConnection>;
 
 export function App() {
   const { t } = useTranslation();
   const [devicesOpen, setDevicesOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [languageOpen, setLanguageOpen] = useState(needsLanguageChoice);
   const [themeOpen, setThemeOpen] = useState(needsThemeChoice);
+  // The banner of a connection opened in this window, kept so it is printed once.
+  const [banners, setBanners] = useState<Record<string, string>>({});
+  const [takers] = useState<Takers>(() => new Map());
   // Applies the stored theme, or dark on a fresh install, before first paint.
   useTheme();
+
+  const shell = useShell({ listSessions, closeSession, onConnectionState });
+
+  const openDialog = useCallback(
+    (which: Exclude<Dialog, null>) => {
+      // The dialogs choose a device, so they need the list. Asked when needed so
+      // a device made a moment ago is there.
+      void getCatalog()
+        .then(setCatalog)
+        .catch(() => setCatalog({ devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] }));
+      setDialog(which);
+    },
+    [],
+  );
+
+  const take = useMemo(
+    () =>
+      (connectionId: string): AttachConnection =>
+      (id, sink) => {
+        const own = takers.get(connectionId);
+        return own !== undefined ? own(id, sink) : reattachTerminal(id, sink);
+      },
+    [takers],
+  );
+
+  const connected = (
+    opened: { connectionId: string; bytes: Parameters<typeof attachTerminal>[1]; early: readonly { bytes: Uint8Array; receivedAtMs: number }[]; takeOver: (s: ByteSink) => void },
+    view: SessionView,
+    banner: string,
+  ) => {
+    // The panel takes the stream once: first what arrived while the open call was
+    // returning, then everything live.
+    takers.set(
+      opened.connectionId,
+      async (_id: string, sink: ByteSink): Promise<{ connection: TerminalConnection; truncated: boolean }> => {
+        for (const e of opened.early) {
+          sink(e.bytes, e.receivedAtMs);
+        }
+        opened.takeOver(sink);
+        return { connection: attachTerminal(opened.connectionId, opened.bytes), truncated: false };
+      },
+    );
+    setBanners((b) => ({ ...b, [opened.connectionId]: banner }));
+    shell.open(view);
+    setDialog(null);
+  };
+
+  const openSerialFrom = async (form: SerialSessionForm) => {
+    let opened;
+    try {
+      opened = await openSerial(form);
+    } catch (reason) {
+      throw asOpenFailure(reason);
+    }
+    connected(
+      opened,
+      {
+        connectionId: opened.connectionId,
+        deviceId: form.deviceId,
+        kind: "serial",
+        name: form.connectionName,
+        status: "connected",
+        reason: null,
+      },
+      bannerFor({
+        kind: "serial",
+        version: pkg.version,
+        port: form.port,
+        baud: form.line.baudRate,
+        dataBits: form.line.dataBits,
+        parity: form.line.parity,
+        stopBits: form.line.stopBits,
+      }),
+    );
+  };
+
+  const openSshFrom = async (form: SshSessionForm) => {
+    let opened;
+    try {
+      opened = await openSsh(form);
+    } catch (reason) {
+      throw asFailure(reason);
+    }
+    connected(
+      opened,
+      {
+        connectionId: opened.connectionId,
+        deviceId: form.deviceId,
+        kind: "ssh",
+        name: form.connectionName,
+        status: "connected",
+        reason: null,
+      },
+      bannerFor({
+        kind: "ssh",
+        version: pkg.version,
+        user: form.user,
+        host: form.host,
+        port: form.port,
+        // The prompt already showed the fingerprint; the banner only says it was
+        // checked. Whether it was new or changed is not known to the window.
+        hostKey: "known",
+      }),
+    );
+  };
 
   if (languageOpen) {
     return <LanguagePrompt onDone={() => setLanguageOpen(false)} />;
@@ -23,28 +173,94 @@ export function App() {
   if (themeOpen) {
     return <ThemePrompt onDone={() => setThemeOpen(false)} />;
   }
-  // v0.1 shows the demo connection until real device sessions arrive (T35).
+
+  const takenNames: Record<string, string[]> = {};
+  for (const tab of shell.tabs) {
+    (takenNames[tab.deviceId] ??= []).push(tab.name);
+  }
+  const serialConnections: Record<string, { name: string; state: SessionView["status"] }[]> = {};
+  for (const tab of shell.tabs.filter((x) => x.kind === "serial")) {
+    (serialConnections[tab.deviceId] ??= []).push({ name: tab.name, state: tab.status });
+  }
+
   return (
-    <>
+    <div className="srx-shell">
       <RecoveryNotice />
-      <div>
+      <div className="srx-shell__bar">
         <button type="button" onClick={() => setDevicesOpen(true)}>
           {t("app.devices")}
         </button>
       </div>
-      {/* The terminal stays mounted under the panel, so opening the device list
-          does not close and reopen its session. */}
-      <div hidden={devicesOpen} style={{ height: "100%" }}>
-        <TerminalPanel connectionId="com:demo" />
+      <TabBar
+        tabs={shell.tabs}
+        selected={shell.selected}
+        onSelect={shell.select}
+        onClose={(id) => void shell.close(id)}
+        onNew={() => openDialog("serial")}
+      />
+      {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
+      <div className="srx-shell__main">
+        {/* Every open terminal stays mounted and only the shown one is visible, so
+            switching tabs or opening the device list never closes and reopens a
+            session. */}
+        {shell.tabs.map((tab) => (
+          <div key={tab.connectionId} className="srx-shell__pane" hidden={devicesOpen || tab.connectionId !== shell.selected}>
+            {tab.kind === "ssh" && tab.status === "disconnected" && (
+              <DisconnectBanner reason={tab.reason} onReconnect={() => reconnectSsh(tab.connectionId)} />
+            )}
+            <TerminalPanel
+              connectionId={tab.connectionId}
+              banner={banners[tab.connectionId]}
+              attach={take(tab.connectionId)}
+            />
+          </div>
+        ))}
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (
+          <ConnectionsEmpty
+            error={shell.loadError}
+            onSerial={() => openDialog("serial")}
+            onSsh={() => openDialog("ssh")}
+          />
+        )}
+        {devicesOpen && (
+          <div className="srx-shell__pane">
+            <div className="srx-shell__bar">
+              <button type="button" onClick={() => setDevicesOpen(false)}>
+                {t("app.close")}
+              </button>
+            </div>
+            <DevicePanel />
+          </div>
+        )}
       </div>
-      {devicesOpen && (
-        <div>
-          <button type="button" onClick={() => setDevicesOpen(false)}>
-            {t("app.close")}
-          </button>
-          <DevicePanel />
-        </div>
+      <StatusBar count={shell.tabs.length} />
+      {/* The backend asks here, in the middle of opening or reconnecting an SSH
+          connection: the host key, and a password or passphrase when none is saved.
+          Without it the connection waits for an answer nobody can give. */}
+      <PromptHost listen={onPrompt} answer={answerPrompt} />
+      {dialog === "serial" && catalog !== null && (
+        <NewSerialDialog
+          catalog={catalog}
+          connections={serialConnections}
+          onSubmit={openSerialFrom}
+          onCancel={() => setDialog(null)}
+          onDisconnect={async (_device, name) => {
+            const tab = shell.tabs.find((x) => x.kind === "serial" && x.name === name);
+            if (tab !== undefined) {
+              await shell.close(tab.connectionId);
+            }
+          }}
+        />
       )}
-    </>
+      {dialog === "ssh" && catalog !== null && (
+        <NewSshDialog
+          catalog={catalog}
+          takenNames={takenNames}
+          size={{ cols: 80, rows: 24 }}
+          onSubmit={openSshFrom}
+          onCancel={() => setDialog(null)}
+        />
+      )}
+    </div>
   );
 }

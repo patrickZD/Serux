@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   attachTerminal,
+  closeSession,
   newByteChannel,
   openTerminal,
   reattachTerminal,
@@ -387,5 +388,28 @@ describe("reattachTerminal (a window that reloaded)", () => {
     channels[channels.length - 1]?.onmessage(frame(1, [7]));
 
     expect(got).toEqual([]);
+  });
+});
+
+describe("closeSession (a connection this window never held the stream of)", () => {
+  it("asks the backend to end the connection and its record", async () => {
+    await closeSession("com:n60-com");
+
+    expect(calls.find((c) => c.cmd === "session_close")?.args).toEqual({
+      connectionId: "com:n60-com",
+    });
+  });
+
+  it("needs no channel, so a window that reloaded can close what it finds", async () => {
+    await closeSession("ssh:n60-ssh");
+
+    expect(calls).toHaveLength(1);
+    expect(calls.some((c) => c.cmd === "terminal_open" || c.cmd === "session_reattach")).toBe(false);
+  });
+
+  it("rejects with the backend's message when the close fails", async () => {
+    state.failNext = "the session could not be recorded";
+
+    await expect(closeSession("com:a")).rejects.toThrow("the session could not be recorded");
   });
 });

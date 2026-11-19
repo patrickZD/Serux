@@ -162,9 +162,21 @@ export type ByteChannel = ReturnType<typeof newByteChannel>;
  * caller cannot wire up the wrong one, and delivery really stops on close.
  */
 export function attachTerminal(connectionId: string, bytes: ByteChannel): TerminalConnection {
-  return connectionOf(connectionId, bytes.stop, async () => {
+  return connectionOf(connectionId, bytes.stop, () => closeSession(connectionId));
+}
+
+/**
+ * End a connection the backend holds and write the end of its record. The same
+ * command serves a serial port and an SSH connection. This is what a tab's close
+ * button calls, whether or not this window ever held the connection's stream: a
+ * window that reloaded must still be able to close what it finds.
+ */
+export async function closeSession(connectionId: string): Promise<void> {
+  try {
     await invoke("session_close", { connectionId });
-  });
+  } catch (reason) {
+    throw asError(reason);
+  }
 }
 
 /**
