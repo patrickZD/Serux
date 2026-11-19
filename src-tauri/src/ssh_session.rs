@@ -192,6 +192,9 @@ mod tests {
             None
         }
         fn close(&self) {}
+        fn resize(&self, _cols: u16, _rows: u16) -> Result<(), String> {
+            Ok(())
+        }
     }
 
     struct FakeLink(broadcast::Sender<RxChunk>);

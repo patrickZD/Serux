@@ -487,6 +487,126 @@ describe("TerminalPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  describe("a connection that something else owns (T35e)", () => {
+    /** A connection the panel was handed, as `attach` returns it. */
+    function owned() {
+      const calls = { closed: 0, resizes: [] as Array<[number, number]> };
+      const connection = {
+        input: async () => {},
+        paste: async () => false,
+        resize: async (r: number, c: number) => void calls.resizes.push([r, c]),
+        setView: async () => {},
+        close: async () => void (calls.closed += 1),
+      };
+      return { calls, connection };
+    }
+
+    it("uses the connection it is given and does not open one of its own", async () => {
+      const { connection } = owned();
+      const attach = vi.fn(async () => ({ connection, truncated: false }));
+
+      render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalledTimes(1));
+
+      expect(h.openTerminal).not.toHaveBeenCalled();
+    });
+
+    it("hands the sink to attach, so received bytes reach the screen", async () => {
+      const { connection } = owned();
+      let sink: (b: Uint8Array, at: number) => void = () => {};
+      const attach = vi.fn(async (_id: string, s: (b: Uint8Array, at: number) => void) => {
+        sink = s;
+        return { connection, truncated: false };
+      });
+      render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalled());
+
+      act(() => sink(new Uint8Array([104, 105]), 1000));
+
+      expect(h.terms[0]?.written.map((b) => [...b])).toEqual([[104, 105]]);
+    });
+
+    it("does NOT close the connection when the panel goes away: the panel does not own it", async () => {
+      // Switching tabs or React StrictMode unmounts the panel. If that closed the
+      // connection it would close a real serial port under the person's hands.
+      const { connection, calls } = owned();
+      const attach = vi.fn(async () => ({ connection, truncated: false }));
+      const { unmount } = render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalled());
+
+      unmount();
+
+      expect(calls.closed).toBe(0);
+    });
+
+    it("still closes a connection it opened itself, as before", async () => {
+      const { unmount } = render(<TerminalPanel connectionId="a" />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      unmount();
+
+      expect(h.conns[0]?.closed).toBe(1);
+    });
+
+    it("sends the terminal size to the connection it was given", async () => {
+      const { connection, calls } = owned();
+      const attach = vi.fn(async () => ({ connection, truncated: false }));
+      render(<TerminalPanel connectionId="com:a" attach={attach} />);
+
+      await waitFor(() => expect(calls.resizes[0]).toEqual([24, 80]));
+    });
+
+    it("tells the person when the earlier output was cut short", async () => {
+      const { connection } = owned();
+      const attach = vi.fn(async () => ({ connection, truncated: true }));
+
+      render(<TerminalPanel connectionId="com:a" attach={attach} />);
+
+      await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
+      expect(screen.getByRole("status").textContent).toContain("Earlier output is only in the session record");
+    });
+
+    it("says nothing when the history is whole", async () => {
+      const { connection } = owned();
+      const attach = vi.fn(async () => ({ connection, truncated: false }));
+
+      render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalled());
+
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("shows why it could not attach, without closing anything", async () => {
+      const attach = vi.fn(async () => {
+        throw new Error("session is not open");
+      });
+
+      render(<TerminalPanel connectionId="com:gone" attach={attach} />);
+
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+      expect(screen.getByRole("alert").textContent).toContain("session is not open");
+    });
+
+    it("lets go of a connection that arrives after the panel is already gone, without closing it", async () => {
+      const { connection, calls } = owned();
+      let arrive: () => void = () => {};
+      const attach = vi.fn(
+        () =>
+          new Promise<{ connection: typeof connection; truncated: boolean }>((done) => {
+            arrive = () => done({ connection, truncated: false });
+          }),
+      );
+      const { unmount } = render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalled());
+      unmount();
+
+      arrive();
+      await Promise.resolve();
+
+      expect(calls.closed).toBe(0);
+    });
+  });
+
   describe("startup banner (DESIGN.md 3.1.3)", () => {
     const BANNER = "BANNER-TEXT\r\n";
 

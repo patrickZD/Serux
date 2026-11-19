@@ -263,6 +263,15 @@ impl Observed for LinkWatch {
         // `SshLink::close` is async; this is called from sync code.
         tauri::async_runtime::spawn(async move { link.close().await });
     }
+    fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+        // The request is queued to the link's own writer task, so this only
+        // fails when the link is already gone. Async, so it runs on the runtime.
+        let link = Arc::clone(&self.0);
+        tauri::async_runtime::spawn(async move {
+            let _ = link.resize(cols, rows).await;
+        });
+        Ok(())
+    }
 }
 
 /// A reconnect: ask again, dial again. Questions are the same as for the first
@@ -335,6 +344,14 @@ impl SshConnections {
     #[cfg(test)]
     pub(crate) fn insert_for_test(&self, live: Arc<SshLive>) {
         self.put(live);
+    }
+    /// Pass a window size on to an SSH connection. An id that is not an open SSH
+    /// connection is not an error: the same command serves serial ports too.
+    pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
+        match self.get(id) {
+            Some(live) => live.monitor.resize(cols, rows),
+            None => Ok(()),
+        }
     }
     fn put(&self, live: Arc<SshLive>) {
         self.inner

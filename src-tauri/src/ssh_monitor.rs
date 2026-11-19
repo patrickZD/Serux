@@ -34,6 +34,9 @@ pub trait Observed: Send + Sync {
     fn status(&self) -> ConnectionStatus;
     fn reason(&self) -> Option<String>;
     fn close(&self);
+    /// Tell the server the terminal changed size (a `window-change` request,
+    /// F-SSH-03). A link that is down has nobody to tell, and says so.
+    fn resize(&self, cols: u16, rows: u16) -> Result<(), String>;
 }
 
 /// Opens a fresh connection. Called once per reconnect.
@@ -47,6 +50,9 @@ pub type RedialFuture =
 pub struct SshMonitor {
     switch: Arc<SwitchLink>,
     current: Mutex<Option<Arc<dyn Observed>>>,
+    /// The size the window last reported (cols, rows). A reconnect opens a new
+    /// PTY, which must start at this size and not at the size of the first open.
+    size: Mutex<Option<(u16, u16)>>,
     last: Mutex<ConnectionStatus>,
     /// Set while a reconnect is running, so two clicks do not dial twice.
     dialing: AtomicBool,
@@ -59,6 +65,7 @@ impl SshMonitor {
         Self {
             switch,
             current: Mutex::new(Some(link)),
+            size: Mutex::new(None),
             last: Mutex::new(ConnectionStatus::Connected),
             dialing: AtomicBool::new(false),
             redial,
@@ -72,6 +79,21 @@ impl SshMonitor {
             None => (ConnectionStatus::Disconnected, None),
         };
         self.note(status, reason)
+    }
+
+    /// The window changed size. Remembered, so a later reconnect starts at the
+    /// right size, and sent to the server if the link is up. A link that is down
+    /// is not an error: the size is kept and applied on reconnect.
+    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+        if cols == 0 || rows == 0 {
+            return Err("a terminal of zero size has no meaning".to_owned());
+        }
+        *lock(&self.size) = Some((cols, rows));
+        let live = lock(&self.current).clone();
+        match live {
+            Some(link) if link.status() == ConnectionStatus::Connected => link.resize(cols, rows),
+            _ => Ok(()),
+        }
     }
 
     /// The status right now, read from the link and not from the last poll, so a
@@ -122,6 +144,11 @@ impl SshMonitor {
             old.close();
         }
         self.switch.set_inner(Some(dialed.link));
+        // A new PTY starts at whatever size the first open asked for.
+        let size = *lock(&self.size);
+        if let (Some((cols, rows)), Some(link)) = (size, lock(&self.current).clone()) {
+            let _ = link.resize(cols, rows);
+        }
         let change = self.note(ConnectionStatus::Connected, None);
         Ok(change.unwrap_or(StatusChange {
             status: ConnectionStatus::Connected,
@@ -173,6 +200,7 @@ mod tests {
         link: Arc<MemLink>,
         down: AtomicBool,
         closed: AtomicUsize,
+        resizes: Mutex<Vec<(u16, u16)>>,
     }
 
     impl Fake {
@@ -181,6 +209,7 @@ mod tests {
                 link: MemLink::new(ConsoleMode::Silent),
                 down: AtomicBool::new(false),
                 closed: AtomicUsize::new(0),
+                resizes: Mutex::new(Vec::new()),
             })
         }
         fn drop_link(&self) {
@@ -205,6 +234,10 @@ mod tests {
         fn close(&self) {
             self.closed.fetch_add(1, Ordering::SeqCst);
             self.link.disconnect();
+        }
+        fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+            self.resizes.lock().unwrap().push((cols, rows));
+            Ok(())
         }
     }
 
@@ -316,6 +349,73 @@ mod tests {
 
         assert_eq!(now.status, ConnectionStatus::Connected);
         assert_eq!(now.reason, None);
+    }
+
+    #[tokio::test]
+    async fn a_window_resize_reaches_the_live_link_as_a_window_change() {
+        let s = setup(vec![]);
+
+        s.monitor.resize(120, 40).unwrap();
+
+        assert_eq!(*s.first.resizes.lock().unwrap(), vec![(120, 40)]);
+    }
+
+    #[tokio::test]
+    async fn a_zero_size_is_refused_and_not_sent() {
+        let s = setup(vec![]);
+
+        assert!(s.monitor.resize(0, 24).is_err());
+        assert!(s.monitor.resize(80, 0).is_err());
+
+        assert!(s.first.resizes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_resize_while_the_link_is_down_is_kept_not_lost_and_not_an_error() {
+        let second = Fake::new();
+        let s = setup(vec![Ok(Arc::clone(&second))]);
+        s.first.drop_link();
+        s.monitor.tick();
+
+        assert!(s.monitor.resize(132, 50).is_ok());
+        assert!(
+            s.first.resizes.lock().unwrap().is_empty(),
+            "nothing is sent to a dead link"
+        );
+        s.monitor.reconnect().await.unwrap();
+
+        assert_eq!(
+            *second.resizes.lock().unwrap(),
+            vec![(132, 50)],
+            "the new PTY starts at the size the window has now"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_with_no_resize_ever_sent_does_not_invent_one() {
+        let second = Fake::new();
+        let s = setup(vec![Ok(Arc::clone(&second))]);
+        s.first.drop_link();
+        s.monitor.tick();
+
+        s.monitor.reconnect().await.unwrap();
+
+        assert!(second.resizes.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_last_size_wins_after_several_resizes() {
+        let second = Fake::new();
+        let s = setup(vec![Ok(Arc::clone(&second))]);
+        s.monitor.resize(100, 30).unwrap();
+        s.first.drop_link();
+        s.monitor.tick();
+        s.monitor.resize(90, 28).unwrap();
+        s.monitor.resize(110, 35).unwrap();
+
+        s.monitor.reconnect().await.unwrap();
+
+        assert_eq!(*second.resizes.lock().unwrap(), vec![(110, 35)]);
     }
 
     #[tokio::test]

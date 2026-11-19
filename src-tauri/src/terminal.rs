@@ -386,16 +386,22 @@ pub async fn terminal_input(
     sessions.write_input(&connection_id, bytes)
 }
 
-/// The on-screen terminal changed size. v0.1 only validates it, because the
-/// demo link has no screen model yet.
+/// The on-screen terminal changed size. It is validated here; an SSH connection
+/// also sends it to the server as a `window-change` request (F-SSH-03), so a
+/// full-screen program redraws at the new size. A serial port has no such thing,
+/// so for it the size is only checked.
 #[command]
 pub async fn terminal_resize(
     connection_id: String,
     rows: u16,
     cols: u16,
     sessions: State<'_, Sessions>,
+    ssh: State<'_, crate::ssh_commands::SshConnections>,
 ) -> Result<(), TerminalError> {
-    sessions.check_resize(&connection_id, rows, cols)
+    sessions.check_resize(&connection_id, rows, cols)?;
+    // `ssh` only knows connections of its own kind; for any other id this is a no-op.
+    ssh.resize(&connection_id, cols, rows)
+        .map_err(TerminalError::new)
 }
 
 /// Switch between text (UTF-8 or GBK) and hex for what is shown. The stored

@@ -155,6 +155,9 @@ mod tests {
                 .then(|| "the connection was closed".to_owned())
         }
         fn close(&self) {}
+        fn resize(&self, _cols: u16, _rows: u16) -> Result<(), String> {
+            Ok(())
+        }
     }
 
     struct NeverRedial;

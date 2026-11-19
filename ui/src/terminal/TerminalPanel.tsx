@@ -5,7 +5,7 @@ import "./terminal.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { openTerminal, type TerminalConnection } from "./channel";
+import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
 import { TimeGutter } from "./TimeGutter";
@@ -13,6 +13,15 @@ import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
 import { useTimeColumn } from "./useTimeColumn";
 import { ViewSwitch, viewRequest, type ViewChoice } from "./ViewSwitch";
+
+/**
+ * How a panel takes hold of a connection it does not own. Resolves with the
+ * connection and whether the earlier output was cut short.
+ */
+export type AttachConnection = (
+  connectionId: string,
+  sink: ByteSink,
+) => Promise<{ connection: TerminalConnection; truncated: boolean }>;
 
 /** Lines kept above the screen (`<SCROLLBACK_LINES>`, F-TERM-02). Older lines are in the session record. */
 export const SCROLLBACK_LINES = 10000;
@@ -36,6 +45,7 @@ export function TerminalPanel({
   connectionId,
   timestamps = true,
   banner,
+  attach,
 }: {
   connectionId: string;
   /** Show the host receive time of each line (F-SER-05). */
@@ -47,12 +57,24 @@ export function TerminalPanel({
    * so changing it later does not print it again.
    */
   banner?: string;
+  /**
+   * Take hold of a connection something else already opened and owns, such as a
+   * serial port opened from the dialog. Without it the panel opens its own demo
+   * session and closes it when it goes away.
+   *
+   * With it the panel never closes the connection: leaving a tab, or React
+   * unmounting and mounting the panel again, must not close a real serial port
+   * under the person's hands. The owner closes it, from the tab's close button.
+   */
+  attach?: AttachConnection;
 }) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   // Only the failure text is state. It is a message about the connection, not
   // terminal output.
   const [failure, setFailure] = useState<string | null>(null);
+  // True when what the window missed was cut short; a note, not an error.
+  const [cutShort, setCutShort] = useState(false);
   const [view, setView] = useState<ViewChoice>({ mode: "text", charset: "utf8" });
   const [pending, setPending] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -68,6 +90,9 @@ export function TerminalPanel({
   // Read once when the session opens; a later change must not print it again.
   const bannerRef = useRef(banner);
   bannerRef.current = banner;
+  // Like the banner, read when the connection is taken, not on every render.
+  const attachRef = useRef(attach);
+  attachRef.current = attach;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -143,20 +168,32 @@ export function TerminalPanel({
     let ready = bannerText === undefined;
     let held: Array<[Uint8Array, number]> = [];
 
-    openTerminal(connectionId, (bytes, receivedAtMs) => {
+    const sink: ByteSink = (bytes, receivedAtMs) => {
       if (!ready) {
         held.push([bytes, receivedAtMs]);
         return;
       }
       writeRef.current(term, bytes, receivedAtMs);
-    })
-      .then((opened) => {
+    };
+    // Someone else's connection is attached and left alone; our own is opened and
+    // closed with the panel.
+    const taking = attachRef.current;
+    const owned = taking === undefined;
+    (taking === undefined
+      ? openTerminal(connectionId, sink).then((c) => ({ connection: c, truncated: false }))
+      : taking(connectionId, sink)
+    )
+      .then(({ connection: opened, truncated }) => {
         if (disposed) {
-          // The panel went away while the session was opening. Close it, or
-          // the backend would keep a session nobody can see.
-          void opened.close();
+          // The panel went away while the session was opening. A session this
+          // panel opened is closed, or the backend would keep one nobody can
+          // see. One it was only handed is not ours to close.
+          if (owned) {
+            void opened.close();
+          }
           return;
         }
+        setCutShort(truncated);
         connection = opened;
         connectionRef.current = opened;
         if (bannerText !== undefined) {
@@ -186,7 +223,9 @@ export function TerminalPanel({
       dataListener.dispose();
       resizeListener.dispose();
       scrollListener.dispose();
-      void connection?.close();
+      if (owned) {
+        void connection?.close();
+      }
       connectionRef.current = null;
       termRef.current = null;
       term.dispose();
@@ -273,6 +312,7 @@ export function TerminalPanel({
           {t("terminal.unavailable")}: {failure}
         </div>
       )}
+      {cutShort && <div role="status">{t("shell.lostScreen")}</div>}
     </div>
   );
 }
