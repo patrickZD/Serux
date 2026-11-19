@@ -254,7 +254,8 @@ product_version: v0.1.0
 
 - [ ] **T35 主界面三区布局与会话接线（§3.1）**，拆分方案见 `tasks/v0.1.0/t35-split.md`（2026-11-19 评审通过：SSH 与串口参数 v0.1 不保存；会话目录在第一次成功打开连接时创建，关闭最后一个连接时写 `session.ended`）。五步全部完成后才勾选本项，同时勾选 T30 到 T33。
   - [ ] **T35a** 后端会话层：`Sessions` 持有真实 `ByteLink`；`session_open_serial`；创建会话目录并写 `meta.json`、`conn-<id>.jsonl`；写 `session.started`、`session.ended`、`connection.state`；拒绝同一设备第二个已连接的串口（F-SER-10）。
-  - [ ] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
+  - [x] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
+    - 进度（2026-11-19）：完成。`SwitchLink` 让屏幕流和记录跨热插拔保持订阅；`session_send_break`、`session_paste` 两个命令和 `connection-state` 事件见 DESIGN.md §4.14.1。`serial_monitor` 10 项、`serial_commands` 9 项、`serial_session` 11 项、前端 `TerminalPanel` 31 项通过。变异检查：去掉旧链路收尾转发的循环，对应测试失败。**尚未在真实串口上验证**：热插拔和 Break 的实机项在 T46 检查单里做，界面入口（Break 菜单项、状态点）在 T35e 接上。
   - [ ] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
   - [ ] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
   - [ ] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。

@@ -178,12 +178,31 @@ export function TerminalPanel({
   };
 
   const confirmPaste = () => {
-    if (pending !== null) {
-      // xterm sends it through `onData`, so it follows the same path as typing.
-      termRef.current?.paste(pending);
-    }
+    const text = pending;
     setPending(null);
     termRef.current?.focus();
+    if (text === null) {
+      return;
+    }
+    // A serial connection sends the lines with its own line ending and pauses.
+    // Anything the backend does not manage is typed as before: xterm sends it
+    // through `onData`, the same path as typing.
+    const typeIt = () => termRef.current?.paste(text);
+    const connection = connectionRef.current;
+    if (connection === null) {
+      typeIt();
+      return;
+    }
+    connection
+      .paste(text)
+      .then((handled) => {
+        if (!handled) {
+          typeIt();
+        }
+      })
+      .catch((reason: unknown) => {
+        setFailure(reason instanceof Error ? reason.message : String(reason));
+      });
   };
 
   const cancelPaste = () => {

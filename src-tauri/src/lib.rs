@@ -8,6 +8,7 @@ pub mod open_serial;
 pub mod recording_pump;
 pub mod serial;
 pub mod serial_commands;
+pub mod serial_monitor;
 pub mod serial_session;
 pub mod startup;
 pub mod terminal;
@@ -26,6 +27,8 @@ macro_rules! app_handler {
             serial::serial_permission_hint,
             serial_commands::session_open_serial,
             serial_commands::session_close,
+            serial_commands::session_send_break,
+            serial_commands::session_paste,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,

@@ -5,9 +5,11 @@
 //! RTS) are mapped in one place. Wiring only: the port, the link and the session
 //! files are the library crates' work.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serux_transport::serial::params::{DataBits, FlowControl, Level, LineParams, Parity, StopBits};
-use serux_transport::serial::SerialSettings;
+use serux_transport::serial::{Newline, SendOptions, SerialSettings};
 
 /// What `NewSerialDialog` submits for the line, camelCase as in `ui/src/serial/api.ts`.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -36,6 +38,43 @@ pub enum FlowForm {
     None,
     RtsCts,
     XonXoff,
+}
+
+/// Send settings as the dialog submits them (F-SER-06), camelCase as in
+/// `SendOptionsValue` in `ui/src/serial/api.ts`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SendForm {
+    pub newline: NewlineForm,
+    pub local_echo: bool,
+    pub char_delay_ms: u64,
+    pub line_delay_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NewlineForm {
+    Cr,
+    Lf,
+    Crlf,
+}
+
+impl SendForm {
+    /// The library's options, after its own range check on the delays.
+    pub fn to_options(&self) -> Result<SendOptions, FormError> {
+        let options = SendOptions {
+            newline: match self.newline {
+                NewlineForm::Cr => Newline::Cr,
+                NewlineForm::Lf => Newline::Lf,
+                NewlineForm::Crlf => Newline::CrLf,
+            },
+            local_echo: self.local_echo,
+            char_delay: Duration::from_millis(self.char_delay_ms),
+            line_delay: Duration::from_millis(self.line_delay_ms),
+        };
+        options.validate().map_err(|e| FormError(e.to_string()))?;
+        Ok(options)
+    }
 }
 
 /// Why a form was refused. The message is for the dialog.
@@ -199,5 +238,56 @@ mod tests {
         assert!(settings_from("", &line).is_err());
         assert!(settings_from("   ", &line).is_err());
         assert_eq!(settings_from("COM5", &line).unwrap().port, "COM5");
+    }
+
+    fn send_form() -> serde_json::Value {
+        serde_json::json!({
+            "newline": "crlf", "localEcho": false, "charDelayMs": 0, "lineDelayMs": 0
+        })
+    }
+
+    #[test]
+    fn the_ui_names_for_the_line_ending_are_understood() {
+        for (name, want) in [
+            ("cr", Newline::Cr),
+            ("lf", Newline::Lf),
+            ("crlf", Newline::CrLf),
+        ] {
+            let mut v = send_form();
+            v["newline"] = name.into();
+            let form: SendForm = serde_json::from_value(v).expect("a valid form");
+
+            assert_eq!(form.to_options().unwrap().newline, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn delays_arrive_as_milliseconds() {
+        let mut v = send_form();
+        v["charDelayMs"] = 5.into();
+        v["lineDelayMs"] = 200.into();
+        let form: SendForm = serde_json::from_value(v).unwrap();
+
+        let o = form.to_options().unwrap();
+
+        assert_eq!(o.char_delay, Duration::from_millis(5));
+        assert_eq!(o.line_delay, Duration::from_millis(200));
+    }
+
+    #[test]
+    fn a_delay_over_the_limit_is_refused_with_the_library_message() {
+        let mut v = send_form();
+        v["lineDelayMs"] = 5001.into();
+        let form: SendForm = serde_json::from_value(v).unwrap();
+
+        assert!(form.to_options().unwrap_err().0.contains("line delay"));
+    }
+
+    #[test]
+    fn an_unknown_line_ending_is_refused_at_parse_time() {
+        let mut v = send_form();
+        v["newline"] = "cr-lf".into();
+
+        assert!(serde_json::from_value::<SendForm>(v).is_err());
     }
 }

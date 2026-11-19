@@ -7,6 +7,12 @@ import type { ViewRequest } from "./ViewSwitch";
 export interface TerminalConnection {
   /** Send what the user typed. Empty input is ignored. */
   input(bytes: Uint8Array): Promise<void>;
+  /**
+   * Send confirmed pasted text through the session's send settings: line ending
+   * and pauses (F-SER-06). Resolves true when the backend did it, false when it
+   * does not manage this connection and the caller should type the text instead.
+   */
+  paste(text: string): Promise<boolean>;
   /** Tell the backend the on-screen terminal changed size. */
   resize(rows: number, cols: number): Promise<void>;
   /** Change how received bytes are shown. The stored bytes do not change. */
@@ -96,6 +102,16 @@ export async function openTerminal(
         return;
       }
       await invoke("terminal_input", { connectionId, bytes: Array.from(bytes) });
+    },
+    async paste(text) {
+      if (closed || text.length === 0) {
+        return false;
+      }
+      try {
+        return await invoke<boolean>("session_paste", { connectionId, text });
+      } catch (reason) {
+        throw asError(reason);
+      }
     },
     async resize(rows, cols) {
       if (closed) {

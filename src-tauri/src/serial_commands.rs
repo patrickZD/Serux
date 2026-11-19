@@ -9,18 +9,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serux_store::meta::ConnectionConfig;
-use serux_transport::serial::SerialLink;
-use serux_transport::{Batcher, ByteLink};
+use serux_transport::serial::hotplug::{Reopener, HOTPLUG_POLL};
+use serux_transport::serial::supervisor::{Supervisor, SystemPorts};
+use serux_transport::serial::{send_paced, SerialLink, SerialSettings};
+use serux_transport::{Batcher, ByteLink, LinkError};
 use serux_types::ids::{ConnectionId, ConnectionKind};
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use time::OffsetDateTime;
 
 use crate::catalog::CatalogState;
 use crate::device_session::DeviceSessions;
 use crate::open_serial::{self, Close, ClosingOpener, OpenError, Opened, Request};
 use crate::recording_pump::{self, Target};
-use crate::serial_session::{settings_from, LineForm};
+use crate::serial_monitor::{self, Monitor, StatusChange, Supervised, SwitchLink};
+use crate::serial_session::{settings_from, LineForm, SendForm};
 use crate::terminal::{stream_to_ui, Sessions};
 
 /// What `NewSerialDialog` submits, camelCase as in `ui/src/serial/api.ts`.
@@ -31,6 +34,7 @@ pub struct OpenForm {
     pub connection_name: String,
     pub port: String,
     pub line: LineForm,
+    pub send: SendForm,
 }
 
 /// What the UI gets back.
@@ -69,9 +73,35 @@ pub fn serial_id(name: &str) -> Result<ConnectionId, OpenFailure> {
         .map_err(|e| OpenFailure::plain(format!("invalid connection name: {e}")))
 }
 
-/// Opens a real port with `SerialLink`.
+/// Event the UI listens to for status changes of a connection (F-DEV-03).
+pub const CONNECTION_STATE_EVENT: &str = "connection-state";
+
+/// Payload of `CONNECTION_STATE_EVENT`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StateEvent {
+    pub connection_id: String,
+    pub status: &'static str,
+    pub reason: Option<String>,
+}
+
+impl StateEvent {
+    fn of(id: &ConnectionId, change: &StatusChange) -> Self {
+        Self {
+            connection_id: id.to_string(),
+            status: change.status.as_str(),
+            reason: change.reason.clone(),
+        }
+    }
+}
+
+/// Opens a real port with `SerialLink` and puts it under a monitor, so a replug
+/// is handled for the life of the connection (T35b).
 struct SystemOpener {
-    settings: serux_transport::serial::SerialSettings,
+    settings: SerialSettings,
+    /// Where the monitor goes once the port is open. The opener's trait returns
+    /// only a link and a closer, so the caller collects the rest here.
+    monitor: Arc<Mutex<Option<Arc<dyn Supervised>>>>,
 }
 
 impl ClosingOpener for SystemOpener {
@@ -79,10 +109,27 @@ impl ClosingOpener for SystemOpener {
         let mut settings = self.settings.clone();
         settings.port = port.to_owned();
         let link = SerialLink::open(&settings).map_err(|e| e.to_string())?;
-        let closing = Arc::clone(&link);
-        Ok(Opened {
+        // A port without a USB fingerprint cannot be found again, so it is
+        // simply not reopened (F-DEV-04).
+        let fingerprint = serux_transport::serial::list_ports()
+            .ok()
+            .and_then(|ports| ports.into_iter().find(|p| p.name == port))
+            .and_then(|p| p.fingerprint());
+        let switch = SwitchLink::new();
+        switch.set_inner(Some(Arc::clone(&link) as Arc<dyn ByteLink>));
+        let supervisor = Supervisor::new(
+            SystemPorts,
+            SystemPorts,
+            settings,
+            Reopener::new(fingerprint, true),
             link,
-            close: Box::new(move || closing.close()),
+        );
+        let monitor: Arc<dyn Supervised> = Arc::new(Monitor::new(supervisor, Arc::clone(&switch)));
+        *self.monitor.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&monitor));
+        let closer_monitor = Arc::clone(&monitor);
+        Ok(Opened {
+            link: switch,
+            close: Box::new(move || closer_monitor.user_close()),
         })
     }
 }
@@ -93,6 +140,10 @@ pub struct Live {
     pub id: ConnectionId,
     pub close: Mutex<Option<Close>>,
     pub stop: Arc<AtomicBool>,
+    /// The link the screen and the paste path write through.
+    pub link: Arc<dyn ByteLink>,
+    pub monitor: Arc<dyn Supervised>,
+    pub send: serux_transport::serial::SendOptions,
 }
 
 #[derive(Default)]
@@ -106,6 +157,13 @@ impl LiveConnections {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(live.id.to_string(), live);
+    }
+    pub fn get(&self, id: &str) -> Option<Arc<Live>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .cloned()
     }
     fn take(&self, id: &str) -> Option<Arc<Live>> {
         self.inner
@@ -132,6 +190,7 @@ pub fn failure_of(e: OpenError) -> OpenFailure {
 pub async fn session_open_serial(
     form: OpenForm,
     on_data: Channel<InvokeResponseBody>,
+    app: AppHandle,
     catalog: State<'_, CatalogState>,
     device_sessions: State<'_, Arc<DeviceSessions>>,
     terminals: State<'_, Sessions>,
@@ -142,6 +201,10 @@ pub async fn session_open_serial(
         .snapshot_of(&form.device_id)
         .map_err(|e| OpenFailure::plain(e.message))?;
     let settings = settings_from(&form.port, &form.line).map_err(|e| OpenFailure::plain(e.0))?;
+    let send = form
+        .send
+        .to_options()
+        .map_err(|e| OpenFailure::plain(e.0))?;
     let config = ConnectionConfig::Serial {
         port: form.port.clone(),
         baud: form.line.baud_rate,
@@ -152,11 +215,13 @@ pub async fn session_open_serial(
     };
 
     let sessions = Arc::clone(&device_sessions);
+    let monitor_slot: Arc<Mutex<Option<Arc<dyn Supervised>>>> = Arc::new(Mutex::new(None));
     // The open can block on the driver, so it runs off the async runtime.
     let result = tauri::async_runtime::spawn_blocking({
         let sessions = Arc::clone(&sessions);
         let device = device.clone();
         let (id, name, port) = (id.clone(), form.connection_name.clone(), form.port.clone());
+        let slot = Arc::clone(&monitor_slot);
         move || {
             let request = Request {
                 device: &device,
@@ -165,7 +230,10 @@ pub async fn session_open_serial(
                 config,
                 port,
             };
-            let opener = SystemOpener { settings };
+            let opener = SystemOpener {
+                settings,
+                monitor: slot,
+            };
             open_serial::open_serial(&sessions, &opener, request, OffsetDateTime::now_utc())
         }
     })
@@ -187,7 +255,7 @@ pub async fn session_open_serial(
     ));
     let batcher = Batcher::new(link.subscribe());
     let stop_terminal = terminals
-        .attach(&id.to_string(), link, Box::new(|| {}))
+        .attach(&id.to_string(), Arc::clone(&link), Box::new(|| {}))
         .map_err(|_| OpenFailure::plain("the terminal could not be attached"))?;
     let token = terminals.token_of(&id.to_string()).unwrap_or(0);
     stream_to_ui(
@@ -197,11 +265,42 @@ pub async fn session_open_serial(
         on_data,
     );
 
+    let monitor = monitor_slot
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .ok_or_else(|| OpenFailure::plain("the port monitor did not start"))?;
+    // One task drives the monitor every HOTPLUG_POLL. Each state change goes to
+    // the audit log and to the UI.
+    {
+        let sessions = Arc::clone(&sessions);
+        let device_id = device.id.as_str().to_owned();
+        let id = id.clone();
+        tauri::async_runtime::spawn(serial_monitor::run(
+            Arc::clone(&monitor),
+            HOTPLUG_POLL,
+            Arc::clone(&stop),
+            move |change| {
+                // Best effort: a full disk must not hide the status from the screen.
+                let _ = sessions.state_changed(
+                    &device_id,
+                    &id,
+                    change.status,
+                    change.reason.as_deref(),
+                    OffsetDateTime::now_utc(),
+                );
+                let _ = app.emit(CONNECTION_STATE_EVENT, StateEvent::of(&id, &change));
+            },
+        ));
+    }
     live.put(Arc::new(Live {
         device: device.id.as_str().to_owned(),
         id: id.clone(),
         close: Mutex::new(Some(result.close)),
         stop,
+        link: Arc::clone(&link),
+        monitor,
+        send,
     }));
     Ok(Opened_ {
         connection_id: id.to_string(),
@@ -240,6 +339,59 @@ pub async fn session_close(
         .map_err(|e| OpenFailure::plain(e.to_string()))?;
     }
     Ok(())
+}
+
+/// Hold the line in break for `BREAK_HOLD` on the port underneath the switch
+/// (F-SER-08). Fails without a message if the connection is already closed or the
+/// port is away.
+#[tauri::command]
+pub async fn session_send_break(
+    connection_id: String,
+    live: State<'_, LiveConnections>,
+) -> Result<(), OpenFailure> {
+    let Some(entry) = live.get(&connection_id) else {
+        return Err(OpenFailure::plain("no serial connection with this id"));
+    };
+    let monitor = Arc::clone(&entry.monitor);
+    tauri::async_runtime::spawn_blocking(move || monitor.send_break())
+        .await
+        .map_err(|_| OpenFailure::plain("the break was interrupted"))?
+        .map_err(OpenFailure::plain)
+}
+
+/// Write pasted text to the port with the connection's send options
+/// (F-SER-06, F-TERM-03). The UI confirms a multi-line paste before it arrives
+/// here. Returns `false` when the id is not a managed serial connection, so the
+/// caller types the text the ordinary way instead.
+#[tauri::command]
+pub async fn session_paste(
+    connection_id: String,
+    text: String,
+    live: State<'_, LiveConnections>,
+) -> Result<bool, OpenFailure> {
+    let Some(entry) = live.get(&connection_id) else {
+        return Ok(false);
+    };
+    let link = Arc::clone(&entry.link);
+    let send = entry.send.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        paste_to(&*link, &send, &text, &mut std::thread::sleep)
+    })
+    .await
+    .map_err(|_| OpenFailure::plain("the paste was interrupted"))?
+    .map_err(|e| OpenFailure::plain(e.to_string()))?;
+    Ok(true)
+}
+
+/// Plan `text` with the send options and write it step by step. `sleep` gets each
+/// pause, so a test runs the whole paste without waiting (F-SER-06).
+pub fn paste_to(
+    link: &dyn ByteLink,
+    options: &serux_transport::serial::SendOptions,
+    text: &str,
+    sleep: &mut dyn FnMut(std::time::Duration),
+) -> Result<(), LinkError> {
+    send_paced(link, &options.plan(text.as_bytes()), sleep)
 }
 
 #[cfg(test)]
@@ -301,5 +453,117 @@ mod tests {
 
         assert_eq!(v["kind"], "deviceBusy");
         assert_eq!(v["blockedBy"], "n60-a1d1-com");
+    }
+
+    use serux_transport::serial::{Newline, SendOptions};
+    use serux_transport::{LinkState, RxChunk};
+    use serux_types::secret::WriteBytes;
+    use std::time::Duration;
+    use tokio::sync::broadcast;
+
+    /// Records each write on its own, so a test can tell one write from ten.
+    struct Recording {
+        writes: Mutex<Vec<Vec<u8>>>,
+        tx: broadcast::Sender<RxChunk>,
+    }
+
+    impl Recording {
+        fn new() -> Self {
+            Self {
+                writes: Mutex::new(Vec::new()),
+                tx: broadcast::channel(4).0,
+            }
+        }
+        fn writes(&self) -> Vec<Vec<u8>> {
+            self.writes.lock().unwrap().clone()
+        }
+    }
+
+    impl ByteLink for Recording {
+        fn write(&self, b: WriteBytes) -> Result<(), LinkError> {
+            self.writes.lock().unwrap().push(b.as_slice().to_vec());
+            Ok(())
+        }
+        fn subscribe(&self) -> broadcast::Receiver<RxChunk> {
+            self.tx.subscribe()
+        }
+        fn state(&self) -> LinkState {
+            LinkState::Open
+        }
+    }
+
+    fn lines(n: usize) -> String {
+        (1..=n).map(|i| format!("cmd{i}")).collect::<Vec<_>>().join(
+            "
+",
+        )
+    }
+
+    fn options(newline: Newline, line_ms: u64) -> SendOptions {
+        SendOptions {
+            newline,
+            local_echo: false,
+            char_delay: Duration::ZERO,
+            line_delay: Duration::from_millis(line_ms),
+        }
+    }
+
+    #[test]
+    fn ten_pasted_lines_go_out_one_per_write_with_the_line_delay_after_each() {
+        let link = Recording::new();
+        let mut slept = Vec::new();
+
+        paste_to(&link, &options(Newline::Cr, 50), &lines(10), &mut |d| {
+            slept.push(d)
+        })
+        .unwrap();
+
+        let writes = link.writes();
+        assert_eq!(
+            writes.len(),
+            10,
+            "one write per line, not one for the paste"
+        );
+        assert_eq!(writes[0], b"cmd1\r");
+        assert_eq!(writes[9], b"cmd10", "the last line has no ending to send");
+        assert_eq!(slept, vec![Duration::from_millis(50); 9]);
+    }
+
+    #[test]
+    fn without_a_delay_a_paste_is_a_single_write_with_the_chosen_ending() {
+        let link = Recording::new();
+        let mut slept = 0;
+
+        paste_to(&link, &options(Newline::CrLf, 0), "a\nb\nc", &mut |_| {
+            slept += 1
+        })
+        .unwrap();
+
+        assert_eq!(link.writes(), vec![b"a\r\nb\r\nc".to_vec()]);
+        assert_eq!(slept, 0);
+    }
+
+    #[test]
+    fn a_paste_to_a_link_that_is_away_fails_and_sends_nothing() {
+        let (gone, _keep) = (SwitchLink::new(), 0);
+
+        let result = paste_to(&*gone, &options(Newline::Cr, 0), &lines(3), &mut |_| {});
+
+        assert_eq!(result, Err(LinkError::Closed));
+    }
+
+    #[test]
+    fn the_state_event_is_camel_case_and_carries_the_reason() {
+        let id: ConnectionId = "com:n60-a1d1-com".parse().unwrap();
+        let change = StatusChange {
+            status: serux_types::status::ConnectionStatus::Reconnecting,
+            reason: Some("the port was unplugged".into()),
+        };
+
+        let v = serde_json::to_value(StateEvent::of(&id, &change)).unwrap();
+
+        assert_eq!(v["connectionId"], "com:n60-a1d1-com");
+        assert_eq!(v["status"], "reconnecting");
+        assert_eq!(v["reason"], "the port was unplugged");
     }
 }

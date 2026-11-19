@@ -168,6 +168,8 @@ const h = vi.hoisted(() => {
     id: string;
     sink: (b: Uint8Array, at: number) => void;
     inputs: Uint8Array[];
+    pastes: string[];
+    pasteResult: boolean;
     resizes: Array<[number, number]>;
     views: unknown[];
     closed: number;
@@ -178,10 +180,14 @@ const h = vi.hoisted(() => {
     if (control.rejectOpen !== null) {
       throw new Error(control.rejectOpen);
     }
-    const conn = { id, sink, inputs: [] as Uint8Array[], resizes: [] as Array<[number, number]>, views: [] as unknown[], closed: 0 };
+    const conn = { id, sink, inputs: [] as Uint8Array[], pastes: [] as string[], pasteResult: false, resizes: [] as Array<[number, number]>, views: [] as unknown[], closed: 0 };
     conns.push(conn);
     return {
       input: async (b: Uint8Array) => void conn.inputs.push(b),
+      paste: async (text: string) => {
+        conn.pastes.push(text);
+        return conn.pasteResult;
+      },
       resize: async (r: number, c: number) => void conn.resizes.push([r, c]),
       setView: async (v: unknown) => void conn.views.push(v),
       close: async () => void (conn.closed += 1),
@@ -431,9 +437,33 @@ describe("TerminalPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(h.terms[0]?.pasted).toEqual(["one\ntwo"]);
+    await waitFor(() => expect(h.terms[0]?.pasted).toEqual(["one\ntwo"]));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(h.terms[0]?.focused).toBe(true);
+  });
+
+  it("sends a confirmed paste to the backend session instead of typing it", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    h.conns[0]!.pasteResult = true;
+    pasteInto("one\ntwo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(h.conns[0]?.pastes).toEqual(["one\ntwo"]));
+    expect(h.terms[0]?.pasted).toEqual([]);
+  });
+
+  it("falls back to typing the paste when the backend does not manage the connection", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    h.conns[0]!.pasteResult = false;
+    pasteInto("one\ntwo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(h.terms[0]?.pasted).toEqual(["one\ntwo"]));
+    expect(h.conns[0]?.pastes).toEqual(["one\ntwo"]);
   });
 
   it("drops the pasted text when the user cancels", async () => {
