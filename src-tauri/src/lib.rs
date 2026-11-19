@@ -1,11 +1,13 @@
 //! Serux desktop shell. Wires Tauri to the library crates (DESIGN.md 4.2).
 
+pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
 pub mod device_session;
 pub mod open_serial;
 pub mod recording_pump;
+pub mod screen_stream;
 pub mod serial;
 pub mod serial_commands;
 pub mod serial_monitor;
@@ -28,6 +30,7 @@ macro_rules! app_handler {
             terminal::terminal_resize,
             terminal::terminal_set_view,
             terminal::terminal_close,
+            terminal::session_reattach,
             serial::serial_list_ports,
             serial::serial_permission_hint,
             serial_commands::session_open_serial,

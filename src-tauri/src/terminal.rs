@@ -18,6 +18,9 @@ use serux_transport::mem_link::ConsoleMode;
 use serux_transport::{Batcher, ByteLink, LinkError, MemLink, UI_FLUSH_MS};
 use serux_types::secret::WriteBytes;
 use tauri::ipc::{Channel, InvokeResponseBody};
+
+use crate::backlog::Ring;
+use crate::screen_stream::{Screen, Sink, WindowGone};
 use tauri::{command, State};
 use time::OffsetDateTime;
 
@@ -61,6 +64,9 @@ pub struct Session {
     /// How received bytes are shown. Display only: the link and its record
     /// keep the raw bytes (RL-16).
     filter: Mutex<DisplayFilter>,
+    /// The way to the window, and the bytes it missed while it was away. Set
+    /// when the stream starts; a window that reloads is attached to it again.
+    screen: Mutex<Option<Arc<Screen>>>,
 }
 
 impl Session {
@@ -128,6 +134,7 @@ impl Sessions {
                 stop: stop.clone(),
                 token: self.next_token.fetch_add(1, Ordering::Relaxed),
                 filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
+                screen: Mutex::new(None),
             }),
         );
         Ok(stop)
@@ -271,15 +278,37 @@ impl From<LinkError> for TerminalError {
     }
 }
 
-/// Send what `batcher` receives to the UI in `UI_FLUSH_MS` frames until `stop`
-/// is set, the link ends, or the webview goes away. It owns its own receiver, so
-/// a slow screen never slows the link or the recording (RL-05).
+/// A Tauri channel as a way to a window: each batch goes out as a frame that
+/// starts with the host time of its first chunk (F-SER-05). Raw body skips JSON,
+/// the same path the T9 benchmark measured.
+pub struct ChannelSink(pub Channel<InvokeResponseBody>);
+
+impl Sink for ChannelSink {
+    fn send(&self, ts: OffsetDateTime, display_bytes: &[u8]) -> Result<(), WindowGone> {
+        self.0
+            .send(InvokeResponseBody::Raw(encode_frame(ts, display_bytes)))
+            .map_err(|_| WindowGone)
+    }
+}
+
+/// Send what `batcher` receives to the window in `UI_FLUSH_MS` frames. The loop
+/// owns the connection's receiver for the connection's whole life: it does not
+/// end when the window goes away, because the window may only be reloading. It
+/// ends when `stop` is set or the link ends (RL-05: a slow window never slows
+/// the link or the recording, which have their own receivers).
+///
+/// The `Screen` it feeds is stored on the session, so `session_reattach` can
+/// find it and bring a new window up to date.
 pub fn stream_to_ui(
     mut batcher: Batcher,
     session: Option<Arc<Session>>,
     stop: Arc<AtomicBool>,
     on_data: Channel<InvokeResponseBody>,
 ) {
+    let screen = Arc::new(Screen::new(Arc::new(ChannelSink(on_data)), Ring::default()));
+    if let Some(s) = &session {
+        *s.screen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&screen));
+    }
     tauri::async_runtime::spawn(async move {
         let interval = Duration::from_millis(UI_FLUSH_MS);
         while !stop.load(Ordering::Relaxed) {
@@ -287,23 +316,43 @@ pub fn stream_to_ui(
             let batch = batcher.take(MAX_BATCH_BYTES);
             let shown = match &session {
                 Some(s) => s.show(&batch.bytes),
-                None => batch.bytes,
+                None => batch.bytes.clone(),
             };
-            // Every frame starts with the host time of its first chunk (F-SER-05).
-            // Raw body skips JSON, the same path the T9 benchmark measured.
-            if let (false, Some(ts)) = (shown.is_empty(), batch.first_ts) {
-                if on_data
-                    .send(InvokeResponseBody::Raw(encode_frame(ts, &shown)))
-                    .is_err()
-                {
-                    break; // The webview went away.
-                }
-            }
+            screen.deliver(&batch, &shown);
             if batch.closed {
                 break;
             }
         }
+        screen.stop();
     });
+}
+
+/// Attach the current window to a connection that is still open: replay what it
+/// missed, then go live (DESIGN.md 4.14.3). The window before it is dropped.
+/// Returns whether the history was cut short, so the window can say so.
+#[command]
+pub async fn session_reattach(
+    connection_id: String,
+    on_data: Channel<InvokeResponseBody>,
+    sessions: State<'_, Sessions>,
+) -> Result<bool, TerminalError> {
+    let session = sessions
+        .get(&connection_id)
+        .ok_or_else(|| TerminalError::new("session is not open"))?;
+    let screen = session
+        .screen
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .ok_or_else(|| TerminalError::new("the connection has no screen yet"))?;
+    // Replayed bytes are shown the way the window sees them now.
+    let backlog = tauri::async_runtime::spawn_blocking(move || {
+        screen.reattach(Arc::new(ChannelSink(on_data)), &|raw| session.show(raw))
+    })
+    .await
+    .map_err(|_| TerminalError::new("the replay was interrupted"))?
+    .map_err(|e| TerminalError::new(e.to_string()))?;
+    Ok(backlog.truncated)
 }
 
 /// Open a terminal and start streaming its bytes into `on_data`. Returns the

@@ -167,6 +167,34 @@ export function attachTerminal(connectionId: string, bytes: ByteChannel): Termin
   });
 }
 
+/**
+ * Attach this window to a connection that stayed open while the window
+ * reloaded (DESIGN.md 4.14.3). The backend sends what the window missed through
+ * the new channel, then goes live on it, so the sink sees one continuous
+ * stream. `truncated` is true when the backend could not keep all of it and the
+ * earlier output is only in the session record.
+ *
+ * The connection returned closes through `session_close`, like one attached
+ * right after opening.
+ */
+export async function reattachTerminal(
+  connectionId: string,
+  sink: ByteSink,
+): Promise<{ connection: TerminalConnection; truncated: boolean }> {
+  const bytes = newByteChannel(sink);
+  let truncated: boolean;
+  try {
+    truncated = await invoke<boolean>("session_reattach", {
+      connectionId,
+      onData: bytes.channel,
+    });
+  } catch (reason) {
+    bytes.stop();
+    throw asError(reason);
+  }
+  return { connection: attachTerminal(connectionId, bytes), truncated };
+}
+
 export async function openTerminal(
   connectionId: string,
   sink: ByteSink,

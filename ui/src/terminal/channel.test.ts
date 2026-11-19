@@ -1,13 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { attachTerminal, newByteChannel, openTerminal, splitFrame } from "./channel";
+import {
+  attachTerminal,
+  newByteChannel,
+  openTerminal,
+  reattachTerminal,
+  splitFrame,
+} from "./channel";
 
 // The Tauri bridge is replaced by recording fakes. These tests check how the
 // module talks to the backend, not Tauri itself.
 const { calls, channels, FakeChannel, state } = vi.hoisted(() => {
   const callList: Array<{ cmd: string; args: Record<string, unknown> }> = [];
   const channelList: Array<{ onmessage: (data: unknown) => void }> = [];
-  const shared = { failNext: null as string | null, nextToken: 1 as number };
+  const shared = {
+    failNext: null as string | null,
+    nextToken: 1 as number,
+    reattachTruncated: false,
+  };
 
   class FakeChannelCtor {
     onmessage: (data: unknown) => void = () => {};
@@ -29,6 +39,9 @@ vi.mock("@tauri-apps/api/core", () => ({
       state.failNext = null;
       return Promise.reject({ message });
     }
+    if (cmd === "session_reattach") {
+      return Promise.resolve(state.reattachTruncated);
+    }
     return cmd === "terminal_open" ? Promise.resolve(state.nextToken++) : Promise.resolve();
   },
 }));
@@ -38,6 +51,7 @@ afterEach(() => {
   channels.length = 0;
   state.failNext = null;
   state.nextToken = 1;
+  state.reattachTruncated = false;
 });
 
 /** One batch as the backend sends it: 8 bytes of time (ms, big endian), then the bytes. */
@@ -289,5 +303,89 @@ describe("attachTerminal (a session the backend already opened)", () => {
     await term.setView({ kind: "hex" });
 
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("reattachTerminal (a window that reloaded)", () => {
+  it("asks the backend to attach this window's channel to the connection", async () => {
+    await reattachTerminal("com:n60-com", () => {});
+
+    const call = calls.find((c) => c.cmd === "session_reattach");
+    expect(call?.args.connectionId).toBe("com:n60-com");
+    expect(call?.args.onData).toBe(channels[channels.length - 1]);
+  });
+
+  it("does not open a second session: it is the same connection", async () => {
+    await reattachTerminal("com:n60-com", () => {});
+
+    expect(calls.some((c) => c.cmd === "terminal_open")).toBe(false);
+    expect(calls.some((c) => c.cmd === "session_open_serial")).toBe(false);
+  });
+
+  it("hands the replayed history and the live bytes to the sink, in order", async () => {
+    const got: number[][] = [];
+    await reattachTerminal("a", (bytes) => got.push([...bytes]));
+
+    // The backend replays through the same channel, then goes live.
+    channels[channels.length - 1]?.onmessage(frame(1, [1, 2]));
+    channels[channels.length - 1]?.onmessage(frame(2, [3]));
+
+    expect(got).toEqual([[1, 2], [3]]);
+  });
+
+  it("says whether the history was cut short, so the window can tell the person", async () => {
+    state.reattachTruncated = true;
+
+    const result = await reattachTerminal("a", () => {});
+
+    expect(result.truncated).toBe(true);
+  });
+
+  it("says the history is whole when it is", async () => {
+    state.reattachTruncated = false;
+
+    const result = await reattachTerminal("a", () => {});
+
+    expect(result.truncated).toBe(false);
+  });
+
+  it("closes through session_close like any other attached connection", async () => {
+    const result = await reattachTerminal("a", () => {});
+
+    await result.connection.close();
+
+    expect(calls.find((c) => c.cmd === "session_close")?.args).toEqual({ connectionId: "a" });
+  });
+
+  it("stops delivering the moment it is closed, on the channel the backend was given", async () => {
+    const got: number[][] = [];
+    const result = await reattachTerminal("a", (bytes) => got.push([...bytes]));
+    const given = calls.find((c) => c.cmd === "session_reattach")?.args.onData as {
+      onmessage: (data: unknown) => void;
+    };
+
+    given.onmessage(frame(1, [1]));
+    await result.connection.close();
+    given.onmessage(frame(2, [9]));
+
+    // Bytes before the close arrive; bytes after it do not.
+    expect(got).toEqual([[1]]);
+  });
+
+  it("rejects with the backend's message when there is nothing to attach to", async () => {
+    state.failNext = "session is not open";
+
+    await expect(reattachTerminal("gone", () => {})).rejects.toThrow("session is not open");
+  });
+
+  it("silences its channel when the attach fails, so a stray frame cannot reach the screen", async () => {
+    const got: number[][] = [];
+    state.failNext = "session is not open";
+
+    await reattachTerminal("gone", (bytes) => got.push([...bytes])).catch(() => undefined);
+    // The backend may already have started sending before it reported the error.
+    channels[channels.length - 1]?.onmessage(frame(1, [7]));
+
+    expect(got).toEqual([]);
   });
 });

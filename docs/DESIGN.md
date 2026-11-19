@@ -1205,6 +1205,7 @@ pub trait ModelAdapter: Send + Sync {
 | 命令 | 作用 | 备注 |
 |---|---|---|
 | `session_list` | 返回后端现在持有的所有连接，串口和 SSH 一起，按连接 id 排序 | 窗口启动时调用一次，之后靠 `connection-state` 事件更新 |
+| `session_reattach` | 把一条仍开着的连接的屏幕流接到当前窗口的新通道，先补发积压环，再恢复实时 | 对 `session_list` 返回的每条连接各调用一次。同一连接只有一个窗口在看，新通道接上旧通道作废 |
 
 **为什么需要它。** 窗口只通过打开连接的那次命令和之后的事件得知连接。窗口重载（开发时热更新、前端崩溃后重建）会丢掉这些，但后端的连接还开着：串口仍被独占，F-SER-10 会一直提示“这台设备的串口已在使用”，用户却看不到它、也没法断开，只能重启应用。`session_list` 让窗口重载后能重新找到它们。
 
@@ -1212,7 +1213,19 @@ pub trait ModelAdapter: Send + Sync {
 
 **状态是现在的，不是上次轮询的。** 串口读监视器最近一次状态，SSH 直接问链路本身。后者的原因是：SSH 的监视器每 `SSH_POLL`（500 ms）看一次，窗口恰好在两次之间重载，就会拿到已经过期的“已连接”。问链路本身就不会。
 
-**重载后的接管。** 窗口用 `session_list` 的结果重建标签页后，字节流不会自动恢复：每条连接的屏幕流在建立时绑定了当时的 `Channel`，旧窗口没了，这条通道就断了。所以重载后的标签页显示“连接仍在后端，但这个窗口没有它的屏幕”，提供“断开”，让用户释放串口或 SSH；重新附着屏幕流不在 v0.1 范围（需要后端支持同一连接的第二个订阅者，登记为后续项）。这是有意的收窄：先保证不会出现关不掉的孤儿连接，再考虑无缝接管。
+**窗口重载后重新接上屏幕（T35e，2026-11-19 维护者要求解决）。**
+
+每条连接的屏幕流原来在建立时绑定一条 `Channel`，窗口重载后这条通道发送失败，流随之结束，后端从此没有人替这个连接往屏幕推字节。改为下面的做法：
+
+- 屏幕流不再因窗口走了而结束。它的循环一直读链路，只在通道可用时才发送。通道发送失败时，这一批和之后的字节进入该连接的**积压环**，等新窗口接上。
+- 积压环是每条连接一块有界的内存，存最近 `<BACKLOG_BYTES>` 的**原始接收字节**（初值 256 KB）。存原始字节而不是显示字节，是因为显示字节随视图（UTF-8、GBK、HEX）变化，新窗口按它当前的视图再转一遍。积压环只在内存里，不写盘；它也不是会话记录，不替代 `conn-<id>.jsonl`（RL-16）。
+- 新增命令 `session_reattach(connection_id, on_data)`：窗口重载后对 `session_list` 返回的每条连接各调用一次。后端把积压环的内容按帧发给新通道，再恢复实时发送。**同一连接同一时刻只有一个窗口在看**：新通道接上，旧通道作废，不支持两个窗口同时看。
+- 积压环写满时丢最旧的字节，并在补发开头插入一行本地提示，说明更早的内容在会话记录里。这行提示和启动横幅一样只在屏幕上，不进记录。
+- 积压环**不含发送出去的字节**，也不含凭据。凭据字节只走发送路径（`WriteBytes::Secret`），不进接收流；设备如果回显了它，那是设备发来的接收字节，按 RL-16 原样保存，这里不另作处理。
+
+**不变的约束。** 慢屏幕不拖慢链路和录制（RL-05）：环是有界的，满了丢旧的，不阻塞读循环。重载期间设备输出的时间戳以到达后端的时间为准，不是新窗口收到的时间（F-SER-05）。
+
+**这一条不做的。** 不做多窗口同时看；不重放发送方向的字节；不恢复终端的光标位置和替代屏幕状态，新窗口收到的是字节流，终端状态由字节重新推演，全屏程序（如 vim、`top`）重载后可能显示错乱，直到它下一次整屏重绘。
 
 ### 4.15 并发与资源预算
 
@@ -1434,7 +1447,7 @@ v0.1 注册的命令：
 | P-13 | DTR/RTS 行为 | 各平台和 FTDI、CP210x、CH340 驱动打开端口时的 DTR 行为 | engineering（HIL） | F-SER-03 |
 | P-14 | 历史记录抑制 | Ubuntu 24.04 默认 `HISTCONTROL` 对前导空格命令的效果 | engineering | §4.7.2 |
 
-占位符：`<SCROLLBACK_LINES>`、`<CONTEXT_CONFIRM_BYTES>`、`<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<HOTPLUG_POLL_MS>`、`<STATE_TIMEOUT_MS>`、`<EXEC_TIMEOUT_S>`、`<EXEC_TIMEOUT_MAX_S>`、`<MAX_SERIAL_CMD_BYTES>`、`<INTERRUPT_GRACE_MS>`、`<USER_IDLE_MS>`、`<MAX_AGENT_STEPS>`、`<MAX_KEYS_TEXT>`、`<TOOL_RESULT_MAX_BYTES>`、`<CONTEXT_COMPACT_THRESHOLD>`、`<DEFAULT_EFFORT>`、`<LLM_MAX_RETRIES>`、`<SSH_RECONNECT_POLICY>`、`<LOG_QUEUE_BYTES>`、`<UI_FLUSH_MS>` 为实现参数，在对应版本的 `tasks/<version>/spec.md` 中给出初值并在测试中校准。
+占位符：`<SCROLLBACK_LINES>`、`<BACKLOG_BYTES>`、`<CONTEXT_CONFIRM_BYTES>`、`<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<HOTPLUG_POLL_MS>`、`<STATE_TIMEOUT_MS>`、`<EXEC_TIMEOUT_S>`、`<EXEC_TIMEOUT_MAX_S>`、`<MAX_SERIAL_CMD_BYTES>`、`<INTERRUPT_GRACE_MS>`、`<USER_IDLE_MS>`、`<MAX_AGENT_STEPS>`、`<MAX_KEYS_TEXT>`、`<TOOL_RESULT_MAX_BYTES>`、`<CONTEXT_COMPACT_THRESHOLD>`、`<DEFAULT_EFFORT>`、`<LLM_MAX_RETRIES>`、`<SSH_RECONNECT_POLICY>`、`<LOG_QUEUE_BYTES>`、`<UI_FLUSH_MS>` 为实现参数，在对应版本的 `tasks/<version>/spec.md` 中给出初值并在测试中校准。
 
 ## 10. 检查状态与变更记录
 
@@ -1480,4 +1493,5 @@ v0.1 注册的命令：
 | 2026-11-19(i) | T35c 完成：§4.14.2 补充 `resolve` 的两条边界（空主机和端口 0 在解析前拒绝，因为系统解析器会把空名字解析成本机，等于悄悄连 localhost）。不改磁盘格式 |
 | 2026-11-19(j) | T35d：§4.14.2 补充四个 SSH 界面组件的要点（焦点、清空时机、不显示私钥内容、同一拍重复提交）。不改磁盘格式 |
 | 2026-11-19(k) | T35e：新增 §3.1.2（连接状态点颜色与五种状态）、§3.1.3（终端启动横幅：本地渲染、不进会话记录、内容与边界）。不改磁盘格式 |
-| 2026-11-19(l) | T35e：新增 §4.14.3（`session_list` 命令：窗口重载后找回仍开着的连接，返回六项、状态读链路本身、重载后只提供断开不重新附着屏幕流）。终端启动横幅的产品名由 `灵境 mscape` 改为 `Mscape`（维护者 2026-11-19 指定）。不改磁盘格式 |
+| 2026-11-19(l) | T35e：新增 §4.14.3（`session_list` 命令：窗口重载后找回仍开着的连接，返回六项、状态读链路本身、重载后由 `session_reattach` 重新接上屏幕并补发积压环）。终端启动横幅的产品名由 `灵境 mscape` 改为 `Mscape`（维护者 2026-11-19 指定）。不改磁盘格式 |
+| 2026-11-19(m) | T35e：§4.14.3 增加 `session_reattach` 和积压环（每连接 `<BACKLOG_BYTES>`，初值 256 KB，存原始接收字节、只在内存、不写盘），窗口重载后补发再恢复实时；同一连接同一时刻一个窗口；不重放发送字节；全屏程序重载后可能错乱的限制如实写明。取代 (l) 中“重载后只提供断开”的收窄。不改磁盘格式 |
