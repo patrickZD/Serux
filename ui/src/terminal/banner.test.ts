@@ -24,7 +24,6 @@ const ssh: BannerFacts = {
   user: "nvidia",
   host: "192.0.2.10",
   port: 22,
-  hostKey: "known",
 };
 
 describe("bannerFor content", () => {
@@ -66,16 +65,19 @@ describe("bannerFor content", () => {
     expect(lines[0]).toContain("Session record is on");
   });
 
-  it.each([
-    ["known", "Host key on record"],
-    ["new", "First connection to this host"],
-    ["updated", "Host key updated"],
-  ] as const)("says what happened to the host key: %s", (hostKey, words) => {
-    expect(plain(bannerFor({ ...ssh, hostKey }))).toContain(words);
+  it("says nothing about the host key: the window does not know what happened to it", () => {
+    // It could be a first connection, a known one or a changed one, and the
+    // window is not told which. A line that is right only some of the time is
+    // worse than none, so there is none.
+    expect(plain(bannerFor(ssh))).not.toMatch(/host key/i);
+    expect(plain(bannerFor(serial))).not.toMatch(/host key/i);
   });
 
-  it("does not list a host key line for a serial port", () => {
-    expect(plain(bannerFor(serial))).not.toMatch(/host key/i);
+  it("lists the same facts for SSH as for a serial port", () => {
+    const facts = (text: string) => text.split("\r\n").filter((l) => l.includes("✓"));
+
+    expect(facts(plain(bannerFor(ssh)))).toHaveLength(1);
+    expect(facts(plain(bannerFor(serial)))).toHaveLength(1);
   });
 });
 

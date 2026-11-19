@@ -160,9 +160,6 @@ export function App() {
         user: form.user,
         host: form.host,
         port: form.port,
-        // The prompt already showed the fingerprint; the banner only says it was
-        // checked. Whether it was new or changed is not known to the window.
-        hostKey: "known",
       }),
     );
   };

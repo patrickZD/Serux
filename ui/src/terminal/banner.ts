@@ -17,8 +17,6 @@ export type BannerFacts =
       user: string;
       host: string;
       port: number;
-      /** What happened to the host key on this connection. */
-      hostKey: "known" | "new" | "updated";
     };
 
 // ANSI palette indexes, not RGB: xterm maps them through the theme, so the
@@ -77,18 +75,10 @@ function connectionLine(facts: BannerFacts): string {
   });
 }
 
-function facts(f: BannerFacts): string[] {
-  const out = [i18next.t("banner.recordOn")];
-  if (f.kind === "ssh") {
-    out.push(
-      i18next.t(
-        { known: "banner.hostKeyKnown", new: "banner.hostKeyNew", updated: "banner.hostKeyUpdated" }[
-          f.hostKey
-        ],
-      ),
-    );
-  }
-  return out;
+// Only what the window really knows. The state of the host key is not among
+// it: the window is not told whether the key was new, known or changed.
+function facts(): string[] {
+  return [i18next.t("banner.recordOn")];
 }
 
 /**
@@ -103,7 +93,7 @@ function facts(f: BannerFacts): string[] {
 export function bannerFor(f: BannerFacts): string {
   const title = `${PRODUCT} · ${APP} v${clean(f.version)}`;
   const connection = connectionLine(f);
-  const ticks = facts(f);
+  const ticks = facts();
   // Every row is measured as plain text first, so the right edge lines up even
   // though the colored rows carry escape bytes that take no columns.
   const TICK_TEXT = "[✓] ";

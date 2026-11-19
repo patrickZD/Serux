@@ -5,9 +5,6 @@
     "title": "Serux"
   },
   "banner": {
-    "hostKeyKnown": "Host key on record",
-    "hostKeyNew": "First connection to this host",
-    "hostKeyUpdated": "Host key updated",
     "recordOn": "Session record is on",
     "serial": "Serial {{port}} · {{baud}} {{frame}}",
     "ssh": "SSH {{target}}"
