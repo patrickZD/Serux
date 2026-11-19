@@ -1,0 +1,99 @@
+/*
+ * SSH dialogs (T35d). Built on the shared `.srx-nf` card in theme/dialog.css;
+ * only the pieces that card does not have are here. Colors come from --srx-*
+ * variables (RL-19).
+ */
+
+.srx-ssh__small {
+  max-width: 420px;
+}
+
+.srx-ssh__secret {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: 14px 12px;
+  align-items: center;
+}
+
+.srx-ssh__secret input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+}
+
+.srx-ssh__secret .srx-nf__act {
+  margin-left: 0;
+}
+
+.srx-ssh__key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.srx-ssh__keyname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ssh__fp {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.srx-ssh__fp dt {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ssh__fp dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.srx-ssh__old {
+  color: var(--srx-fg-muted);
+  text-decoration: line-through;
+}
+
+.srx-ssh__banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--srx-line);
+  border-left: 3px solid var(--srx-risk-r2);
+  background: color-mix(in srgb, var(--srx-risk-r2) 9%, var(--srx-bg-panel));
+  color: var(--srx-fg-primary);
+  font-size: 12px;
+}
+
+.srx-ssh__banner-r {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ssh__banner button {
+  margin-left: auto;
+  padding: 3px 12px;
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.srx-ssh__banner button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

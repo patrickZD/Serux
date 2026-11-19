@@ -27,10 +27,14 @@ export interface SavedConnection {
  * device part is shortened, never the `-com-<n>` ending, so two names cannot
  * collapse into one.
  */
-export function defaultConnectionName(deviceSlug: string, taken: readonly string[]): string {
+export function defaultConnectionName(
+  deviceSlug: string,
+  taken: readonly string[],
+  suffix: string = SUFFIX,
+): string {
   const used = new Set(taken);
   for (let n = 1; ; n += 1) {
-    const ending = n === 1 ? SUFFIX : `${SUFFIX}-${n}`;
+    const ending = n === 1 ? suffix : `${suffix}-${n}`;
     const candidate = join(deviceSlug, ending);
     if (!used.has(candidate)) {
       return candidate;

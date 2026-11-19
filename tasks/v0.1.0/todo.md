@@ -258,7 +258,8 @@ product_version: v0.1.0
     - 进度（2026-11-19）：完成。`SwitchLink` 让屏幕流和记录跨热插拔保持订阅；`session_send_break`、`session_paste` 两个命令和 `connection-state` 事件见 DESIGN.md §4.14.1。`serial_monitor` 10 项、`serial_commands` 9 项、`serial_session` 11 项、前端 `TerminalPanel` 31 项通过。变异检查：去掉旧链路收尾转发的循环，对应测试失败。**尚未在真实串口上验证**：热插拔和 Break 的实机项在 T46 检查单里做，界面入口（Break 菜单项、状态点）在 T35e 接上。
   - [x] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
     - 进度（2026-11-19）：完成，格式见 DESIGN.md §4.14.2。`ssh_prompt` 12 项、`ssh_session` 9 项、`ssh_monitor` 10 项、`ssh_commands` 13 项通过，全仓 `cargo test --workspace` 646 项、clippy、fmt 通过。变异检查：取消仍带口令、凭据库失败退回询问、忽略已保存凭据、断线时允许重连、旧链路不释放、拨号标志卡住、空主机放行、密钥变化被当成拒绝，改成这些错误写法后对应测试都失败。**没有对真实 SSH 服务器做端到端验证**：`session_open_ssh` 的 Tauri 接线（事件发出、`SshLink` 的真实连接）只靠编译和分层测试覆盖，端到端要等 T35d 的界面接上后在 `npm run tauri dev` 里手动做，并登记到 T46。v0.1 不保存 SSH 参数和凭据，每次连接都询问。
-  - [ ] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
+  - [x] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
+    - 进度（2026-11-19）：四个组件和 `ui/src/ssh/api.ts` 完成，`ui/src/ssh` 下 58 项通过，全量前端 543 项、`typecheck`、`lint`、`check:i18n`、`check:contrast` 通过。变异检查：不清空口令框、口令框不遮盖、浏览器自动补全开启、可重复提交、默认焦点落在“信任”、Escape 变成信任、变化的密钥用普通措辞、不显示旧指纹、取消被当成错误、重试不清旧错误、端口校验放行、同一拍内重复提交、丢掉私钥口令标记、显示后端原始文本、选私钥方式不选文件、切走后仍带旧私钥，改成这些错误写法后对应测试都失败。**四个组件还没有被任何页面使用**（接线在 T35e），所以这里只勾 T35d，T30 到 T33 等 T35e 之后再勾。`defaultConnectionName` 加了可选后缀参数，SSH 连接名为 `<设备>-ssh`，串口行为不变。**没有在真实窗口里看过**：布局和焦点只在 jsdom 里验证，真实渲染要等 T35e 接上后用 `npm run tauri dev` 看。
   - [ ] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
   - 原验收与并入项（C5、C6）如下，按上面五步分配：
     - `NewSshDialog.tsx`（T30）：新建 SSH 会话，认证方式三选一。

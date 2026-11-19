@@ -56,6 +56,15 @@ describe("defaultConnectionName", () => {
     expect(defaultConnectionName("", [])).toBe("com");
     expect(defaultConnectionName("", ["com"])).toBe("com-2");
   });
+
+  it("takes another ending, so an SSH connection is named <device>-ssh", () => {
+    expect(defaultConnectionName("n60", [], "ssh")).toBe("n60-ssh");
+    expect(defaultConnectionName("n60", ["n60-ssh"], "ssh")).toBe("n60-ssh-2");
+  });
+
+  it("does not mix the serial and SSH counters", () => {
+    expect(defaultConnectionName("n60", ["n60-com", "n60-com-2"], "ssh")).toBe("n60-ssh");
+  });
 });
 
 describe("checkCanOpen (F-SER-10)", () => {
