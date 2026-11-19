@@ -4,7 +4,9 @@
 pub mod bench;
 pub mod catalog;
 pub mod device_session;
+pub mod open_serial;
 pub mod serial;
+pub mod serial_session;
 pub mod startup;
 pub mod terminal;
 

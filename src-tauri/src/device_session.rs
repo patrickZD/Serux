@@ -126,6 +126,23 @@ impl DeviceSessions {
         lock(&self.inner).get(device).map(|s| s.dir.path.clone())
     }
 
+    /// Whether `device` could open a serial port now (F-SER-10). Asked before the
+    /// port is touched, so a refusal never costs an open and a close of real
+    /// hardware. `open` checks again under the same lock, which closes the gap
+    /// between this question and the answer.
+    pub fn check_can_open_serial(&self, device: &str) -> Result<(), SessionError> {
+        match lock(&self.inner).get(device) {
+            Some(session) => match session.open_serial_port() {
+                Some(port) => Err(SessionError::SerialAlreadyOpen {
+                    device: device.to_owned(),
+                    port,
+                }),
+                None => Ok(()),
+            },
+            None => Ok(()),
+        }
+    }
+
     /// Open a connection of `device`. The first one of a device creates the
     /// session directory; later ones join it. Returns the directory.
     pub fn open(
@@ -604,6 +621,36 @@ mod tests {
         assert_eq!(last.payload["reason"], "the connection was closed");
         assert_eq!(last.connection_id.unwrap().to_string(), "ssh:10-0-0-5");
         assert_eq!(last.actor, Actor::System);
+    }
+
+    #[test]
+    fn a_serial_port_can_be_checked_without_registering_anything() {
+        let home = Home::new("check");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let id = device().id;
+
+        // Nothing is open: the check passes and creates no directory.
+        assert_eq!(sessions.check_can_open_serial(id.as_str()), Ok(()));
+        assert!(!home.0.join("sessions").exists());
+
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        assert_eq!(
+            sessions.check_can_open_serial(id.as_str()),
+            Err(SessionError::SerialAlreadyOpen {
+                device: "thor-a".into(),
+                port: "COM5".into()
+            })
+        );
+    }
+
+    #[test]
+    fn the_check_ignores_ssh_and_other_devices() {
+        let home = Home::new("check-ssh");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+
+        assert_eq!(sessions.check_can_open_serial("thor-a"), Ok(()));
+        assert_eq!(sessions.check_can_open_serial("some-other-device"), Ok(()));
     }
 
     #[test]
