@@ -1,6 +1,8 @@
 // Serial commands (T25). Types mirror `src-tauri/src/serial.rs`.
 import { invoke } from "@tauri-apps/api/core";
 
+import { newByteChannel, type ByteChannel, type ByteSink } from "../terminal/channel";
+
 export interface PortView {
   name: string;
   description: string;
@@ -122,5 +124,99 @@ export async function permissionHint(): Promise<PermissionHintView | null> {
     return await invoke<PermissionHintView | null>("serial_permission_hint");
   } catch (reason) {
     throw asError(reason);
+  }
+}
+
+/** The backend rejects opening a port with this. `kind` lets the dialog switch on it. */
+export interface OpenFailure {
+  kind: string;
+  message: string;
+  /** The connection in the way, for `kind = "deviceBusy"` (F-SER-10). */
+  blockedBy: string | null;
+}
+
+/** Turn whatever the call rejected with into an `OpenFailure`. */
+export function asOpenFailure(reason: unknown): OpenFailure {
+  if (typeof reason === "object" && reason !== null && "kind" in reason && "message" in reason) {
+    const r = reason as { kind: unknown; message: unknown; blockedBy?: unknown };
+    return {
+      kind: String(r.kind),
+      message: String(r.message),
+      blockedBy: typeof r.blockedBy === "string" ? r.blockedBy : null,
+    };
+  }
+  if (reason instanceof Error) {
+    return { kind: "error", message: reason.message, blockedBy: null };
+  }
+  return { kind: "error", message: String(reason), blockedBy: null };
+}
+
+/** Bytes that arrived before the window was ready for them, with their time. */
+export interface EarlyBytes {
+  bytes: Uint8Array;
+  receivedAtMs: number;
+}
+
+/** A serial connection the backend has opened, and the screen stream it made for it. */
+export interface OpenedSerial {
+  connectionId: string;
+  /** The channel the backend writes to. Closing goes through `attachTerminal`. */
+  bytes: ByteChannel;
+  /** What arrived while the open call was still returning, oldest first. */
+  early: readonly EarlyBytes[];
+  /**
+   * Hand the live stream to `sink`. The bytes in `early` are the caller's to
+   * show first; from here on every byte goes to `sink` and none to `early`.
+   */
+  takeOver(sink: ByteSink): void;
+}
+
+/**
+ * Open a serial connection from the dialog's form. The backend owns the screen
+ * stream, so the channel is made here and handed to it; the call resolves once
+ * the port is open and recorded.
+ *
+ * A port can speak the moment it opens, before this call returns and before the
+ * tab and panel exist. Those bytes are kept in `early` and given to the panel
+ * once, so the first output is neither lost nor shown twice. `display` is not
+ * sent: only the window uses it.
+ */
+export async function openSerial(
+  form: SerialSessionForm,
+  /** Called with a frame that reaches a channel after the open failed. Tests use it to see that none does. */
+  onStray: ByteSink = () => {},
+): Promise<OpenedSerial> {
+  const early: EarlyBytes[] = [];
+  let live: ByteSink | null = null;
+  let failed = false;
+  // Until `takeOver`, bytes wait in `early`: there is no panel to show them yet.
+  const bytes = newByteChannel((b, at) => {
+    if (failed) {
+      onStray(b, at);
+    } else if (live === null) {
+      early.push({ bytes: b, receivedAtMs: at });
+    } else {
+      live(b, at);
+    }
+  });
+  const { display: _display, ...wire } = form;
+  void _display;
+  try {
+    const opened = await invoke<{ connectionId: string; token: number }>("session_open_serial", {
+      form: wire,
+      onData: bytes.channel,
+    });
+    return {
+      connectionId: opened.connectionId,
+      bytes,
+      early,
+      takeOver(next) {
+        live = next;
+      },
+    };
+  } catch (reason) {
+    failed = true;
+    bytes.stop();
+    throw asOpenFailure(reason);
   }
 }
