@@ -278,12 +278,14 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .welcome .pb .cat{height:22px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;color:var(--text);cursor:pointer;background:var(--panel)}
 .welcome .pb .cat.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);font-weight:600}
 .welcome .pb .cat i{font-style:normal;color:var(--muted);font-size:10.5px;font-weight:400}
-.welcome .pb .list{display:grid;grid-template-columns:1fr;gap:2px}
-.welcome .pb .pi{display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent}
-.welcome .pb .pi:hover{background:var(--panel2);border-color:var(--line)}
+.welcome .pb .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.welcome .pb .pi{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:76px;padding:10px 12px;border-radius:8px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);transition:transform .2s cubic-bezier(.2,.9,.3,1.1),border-color .2s,box-shadow .2s,background .2s}
+.welcome .pb .pi:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--panel2));box-shadow:0 8px 18px -8px color-mix(in srgb,var(--accent) 35%,transparent)}
+.welcome .pb .pi:active{transform:translateY(0)}
 .welcome .pb .pi .n{font-size:12.5px;font-weight:600;color:var(--text)}
 .welcome .pb .pi .d{font-size:11.5px;color:var(--muted)}
-.welcome .pb .pi .m{display:flex;gap:8px;align-items:center;font-size:10.5px;color:var(--muted)}
+.welcome .pb .pi .n{line-height:1.4}
+.welcome .pb .pi .m{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:10.5px;color:var(--muted)}
 .welcome .pb .src{padding:0 6px;border-radius:3px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
 .welcome .pb.off{opacity:.62}
 .welcome .pb .soon{margin-left:8px;padding:0 6px;border-radius:3px;border:1px dashed var(--line);font-size:10.5px;font-weight:400;color:var(--muted)}
@@ -414,7 +416,13 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .stat .flt .month span.cur{background:var(--panel);font-weight:600;min-width:84px;text-align:center;padding:0 10px;cursor:default;display:inline-flex;align-items:center;justify-content:center}
 .stat .bd{padding:16px;display:flex;flex-direction:column;gap:16px}
 .stat .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.stat .kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
+.stat .kpi{position:relative;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel);overflow:hidden;cursor:pointer;transition:transform .22s cubic-bezier(.2,.9,.3,1.1),border-color .22s,box-shadow .22s,background .22s}
+.stat .kpi::before{content:"";position:absolute;inset:0;background:radial-gradient(220px 140px at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--accent) 18%,transparent),transparent 60%);opacity:0;transition:opacity .22s;pointer-events:none}
+.stat .kpi:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 10px 22px -10px color-mix(in srgb,var(--accent) 35%,transparent)}
+.stat .kpi:hover::before{opacity:1}
+.stat .kpi .k,.stat .kpi .v,.stat .kpi .d{position:relative}
+.stat .kpi .v{transition:color .22s}
+.stat .kpi:hover .v{color:var(--accent)}
 .stat .kpi .k{color:var(--muted);font-size:11px}
 .stat .kpi .v{font-size:24px;font-weight:600;margin:2px 0;color:var(--text);font-variant-numeric:tabular-nums}
 .stat .kpi .d{font-size:11px;color:var(--muted)}
@@ -423,7 +431,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .stat .card h4{margin:0 0 2px;font-size:12.5px;font-weight:600}
 .stat .card .sub{color:var(--muted);font-size:11px;margin-bottom:10px}
 .stat .rank{display:flex;flex-direction:column;gap:7px}
-.stat .rank .r{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;cursor:default}
+.stat .rank .r{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;cursor:pointer;padding:2px 4px;border-radius:4px;transition:background .18s}
+.stat .rank .r:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .stat .rank .r .n{color:var(--text);white-space:nowrap}
 .stat .rank .r .t{height:10px;background:var(--panel2);border-radius:0 4px 4px 0}
 .stat .rank .r .t i{display:block;height:100%;border-radius:0 4px 4px 0}
@@ -434,7 +443,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .stat .vs .yax{position:relative;border-right:1px solid var(--line)}
 .stat .vs .yax span{position:absolute;right:8px;transform:translateY(50%);color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
 .stat .vs .plot{position:relative;display:flex;align-items:flex-end;justify-content:space-around;border-bottom:1px solid var(--line)}
-.stat .vs .grid{position:absolute;left:0;right:0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.stat .vs .gl{position:absolute;left:0;right:0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .stat .vs .col{position:relative;z-index:1;width:44px;display:flex;flex-direction:column-reverse;gap:2px}
 .stat .vs .col em{order:99;align-self:center;font-style:normal;font-size:11.5px;font-weight:600;color:var(--text);padding-bottom:3px;font-variant-numeric:tabular-nums}
 .stat .vs .seg{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-variant-numeric:tabular-nums;border-radius:3px;cursor:default;min-height:0}
@@ -452,7 +461,9 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .stat .trend .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .stat .trend .gr{stroke:var(--line);stroke-width:1}
 .stat .trend .ax{fill:var(--muted);font-size:10px}
-.stat .trend .dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
+.stat .trend .dot{fill:var(--accent);stroke:var(--panel);stroke-width:2;cursor:pointer;transition:r .18s}
+.stat .trend .dot:hover{r:6}
+.stat .trend .hit{fill:transparent;cursor:pointer}
 .stat .quality{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .stat .privacy{color:var(--muted);font-size:11px;display:flex;gap:6px;align-items:center;padding:8px 16px;border-top:1px solid var(--line);background:var(--panel2)}
 .st-tip{position:fixed;z-index:60;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--sh-md);padding:6px 9px;font-size:11.5px;color:var(--text);display:none;max-width:260px}
@@ -907,7 +918,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   <div class="nf">
     <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="bd">
-      <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><div class="t"><span class="zh">这台设备的串口已在使用</span><span class="en" style="display:none">This device already has a serial port in use</span></div><div class="d"><span class="zh">n60-a1d1-com（COM5）正在连接，请先断开它。</span><span class="en" style="display:none">n60-a1d1-com (COM5) is connected. Disconnect it first.</span></div></div><span class="a"><span class="zh">断开 COM5</span><span class="en" style="display:none">Disconnect COM5</span></span></div>
+      <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><div class="t"><span class="zh">这台设备的串口已在使用</span><span class="en" style="display:none">This device already has a serial port in use</span></div><div class="d"><span class="zh">n60-a1d1-com（COM5）正在连接，请先断开连接。</span><span class="en" style="display:none">n60-a1d1-com (COM5) is connected. Disconnect it first.</span></div></div><span class="a"><span class="zh">断开 COM5</span><span class="en" style="display:none">Disconnect COM5</span></span></div>
       <div>
         <div class="st"><span class="zh">连接</span><span class="en" style="display:none">Connection</span></div>
         <div class="g">
@@ -1070,7 +1081,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   var ticks = [];
   for (var v = 0; v <= top; v += 10) { ticks.push(v); }
   var yax = '<div class="yax">' + ticks.map(function (v) { return '<span style="bottom:' + (v / top * 100) + '%">' + v + '</span>'; }).join('') + '</div>';
-  var grid = ticks.slice(1).map(function (v) { return '<div class="grid" style="bottom:' + (v / top * 100) + '%"></div>'; }).join('');
+  var grid = ticks.slice(1).map(function (v) { return '<div class="gl" style="bottom:' + (v / top * 100) + '%"></div>'; }).join('');
   var cols = CUST.map(function (c, i) {
     var segs = M[i].map(function (v, j) {
       if (v === 0) { return ''; }
@@ -1096,7 +1107,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   });
   var pts = WEEK.map(function (v, i) { return x(i) + ',' + y(v); }).join(' ');
   var dots = WEEK.map(function (v, i) {
-    return '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="4" data-tip="第 ' + (i + 1) + ' 周|' + v + ' 个"/><text class="ax" x="' + x(i) + '" y="' + (h - 4) + '" text-anchor="middle">第' + (i + 1) + '周</text>';
+    return '<circle class="hit" cx="' + x(i) + '" cy="' + y(v) + '" r="14" data-tip="第 ' + (i + 1) + ' 周|' + v + ' 个"/><circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="4" data-tip="第 ' + (i + 1) + ' 周|' + v + ' 个"/><text class="ax" x="' + x(i) + '" y="' + (h - 4) + '" text-anchor="middle">第' + (i + 1) + '周</text>';
   }).join('');
   document.getElementById('stTrend').innerHTML = g + '<polyline class="ln" points="' + pts + '"/>' + dots;
   var tip = document.getElementById('stTip');
@@ -1111,6 +1122,25 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
     tip.style.top = (e.clientY + 12) + 'px';
   });
   board.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+  // Month switcher: clicks shift the displayed label by one, demo only.
+  var monthLabel = board.querySelector('.month .cur');
+  var steps = board.querySelectorAll('.month .step');
+  function shiftMonth(delta){
+    var m = monthLabel.textContent.match(/(\d{4})-(\d{2})/); if(!m) return;
+    var y = +m[1], mo = +m[2] + delta;
+    if (mo < 1){ mo = 12; y--; } else if (mo > 12){ mo = 1; y++; }
+    monthLabel.textContent = y + '-' + String(mo).padStart(2,'0');
+  }
+  steps[0].addEventListener('click', function(){ shiftMonth(-1); });
+  steps[1].addEventListener('click', function(){ shiftMonth(1); });
+  // KPI radial-gradient follows the cursor for a subtle visual response.
+  board.querySelectorAll('.kpi').forEach(function(k){
+    k.addEventListener('mousemove', function(e){
+      var r = k.getBoundingClientRect();
+      k.style.setProperty('--mx', ((e.clientX - r.left)/r.width*100) + '%');
+      k.style.setProperty('--my', ((e.clientY - r.top)/r.height*100) + '%');
+    });
+  });
 })();
 </script>
 
