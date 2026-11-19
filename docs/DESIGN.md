@@ -1063,6 +1063,7 @@ pub trait ModelAdapter: Send + Sync {
 - 错误文本只含平台对失败的描述，不含凭据。`CredentialVault` 的 `Debug` 不输出任何内容。
 - 凭据引用格式 `cred://<device_id>/<name>`。AI 只看到引用和显示名。
 - 凭据值在内存中用 `zeroize` 类型持有，使用后清零。写入连接时使用 `WriteBytes::Secret`。
+- 已保存的凭据只在后端读取，不进前端。临时输入的口令例外地经过 WebView 一次，约束见 §4.14.2。
 
 ### 4.13 本地存储与审计
 
@@ -1117,6 +1118,40 @@ pub trait ModelAdapter: Send + Sync {
 | `connection-state` | `{ connectionId, status, reason }`，`status` 取 F-DEV-03 的五个值 | 状态变化时发出一次，同时写入 `events.jsonl` 的 `connection.state`。写盘失败不阻止事件，避免磁盘满时界面不显示状态 |
 
 粘贴走后端而不是前端逐字符发送，是因为发送设置属于连接，前端不持有它们。发送设置在打开时随表单提交，打开后不可改；改发送设置的入口属于设置面板（T38）。
+
+#### 4.14.2 SSH 会话命令与询问（T35c）
+
+| 命令 | 作用 | 备注 |
+|---|---|---|
+| `session_open_ssh` | 连接、校验主机密钥、认证、开 PTY（F-SSH-01、F-SSH-02、F-SSH-03） | 参数每次由表单提交，不保存（t35-split §5 问题 1）。认证方式三选一，凭据来源见下 |
+| `session_reconnect` | 手动重连一个已转 `disconnected` 的 SSH 连接（F-SSH-05、AC-59） | 重新走主机密钥校验，不沿用上一次的信任结论；指纹变化照样阻止 |
+| `session_answer` | 回答一个挂起的询问 | 见下表。回答只对应一个 `promptId`，用过即失效 |
+| `session_close` | 关闭连接 | 沿用 T35a。同时把该连接所有挂起的询问当作拒绝 |
+
+**询问事件 `ssh-prompt`。** 后端在需要人回答时发出，连接停在原地等待，不设超时（询问期间不发送任何认证信息，RL-07）：
+
+| `kind` | 载荷 | 回答 |
+|---|---|---|
+| `hostKey` | `promptId`、`connectionId`、`change`（`unknown` 或 `changed`）、`host`、`port`、`algorithm`、`fingerprint`、`recorded`（记录中的旧指纹，`unknown` 时为空） | `{ promptId, decision: "trust" \| "reject" }` |
+| `secret` | `promptId`、`connectionId`、`label`（`password`、`passphrase` 或 `keyboard-interactive`，只是显示用的名称）。**载荷不含任何凭据，也不含凭据引用** | `{ promptId, secret: "<text>" }`，或 `{ promptId, cancel: true }` |
+
+**取消。** 下面任一情况，挂起的询问都按拒绝处理并释放，不留悬挂任务：窗口关闭、连接被关闭、同一 `promptId` 被回答第二次、`session_answer` 带了不存在的 `promptId`。主机密钥询问被取消得到 `HostKeyRejected`，口令询问被取消得到取消，不尝试其他凭据（F-CRED-03）。
+
+**凭据从哪里来。**
+
+1. 表单选了已保存的凭据：后端用 `CredentialVault::load` 读出，直接交给 `SshAuth`，不经过前端。
+2. 没有已保存的凭据，或凭据库不能持久保存（`NotPersistent`，§4.12）：后端发 `secret` 询问，由 `SecureInput` 收集。
+3. 凭据库可用但读取失败（`Unavailable`）：连接失败并说明原因，**不**退回到弹输入框，避免用户误以为已读取成功。
+
+**临时输入的口令经过 WebView 一次（2026-11-19 维护者确认）。** 这是用户当场敲入的字节，和终端里敲登录口令走 `terminal_input` 是同一种暴露，不是已保存凭据的泄露；RL-15 "前端不持有凭据"约束的是已保存的凭据，它们走第 1 条路径，不进前端。为了让这一次暴露尽量短：
+
+- `SecureInput` 用非受控输入框，值只放在 ref 里，不进 React state。
+- 提交调用一发出就清空输入框，调用失败也不恢复。
+- `session_answer` 的参数不写日志、不写审计、不进错误文本。
+- 后端收到后立刻转成 `WriteBytes::Secret`，原始 `String` 在转换后清零。
+- 回答里的 `secret` 不回显：后端的响应、事件和 `events.jsonl` 都不含它。验收用"金丝雀口令"，会话目录和前端状态快照全文命中数为 0。
+
+**断线与重连。** 断线沿用 §4.14.1 的 `connection-state` 事件，SSH 的状态只会是 `connected` 或 `disconnected`，不会是 `reconnecting`（F-SSH-05）。`reason` 是 `SshError` 的用户文本，不含凭据、密钥或路径。
 
 ### 4.15 并发与资源预算
 
@@ -1380,3 +1415,4 @@ v0.1 注册的命令：
 | 2026-11-19(e) | 欢迎页去掉“上手指引”，原型和 §3.7 同步；排障手册条目去掉描述行；统计看板去掉底部声明；串口占用提示压成一句（§3.7.1）。新增原则：产品界面不写说明性文字，需要说明才看懂的地方要改设计。 |
 | 2026-11-19(f) | 欢迎页：最近会话与排障手册由上下两行改为左右并列（2 : 3，等高）。整行铺满的两块内容密度都低，读起来是两条长横带；并列后每块只占它需要的宽度。排障手册条目改为单列，一次显示 5 条，与最近会话的条数一致。 |
 | 2026-11-19(g) | T35b：新增 §4.14.1（`session_send_break`、`session_paste`、`connection-state` 事件）；§4.4 串口热插拔补充 `SwitchLink` 的接线方式和“端口不在时不排队”。不改磁盘格式 |
+| 2026-11-19(h) | T35c：新增 §4.14.2（`session_open_ssh`、`session_reconnect`、`session_answer`、`ssh-prompt` 询问事件、取消规则、凭据来源三条路径）；§4.12 补充临时输入口令经过 WebView 一次的例外和约束，维护者于 2026-11-19 确认。不改磁盘格式 |

@@ -10,6 +10,8 @@ pub mod serial;
 pub mod serial_commands;
 pub mod serial_monitor;
 pub mod serial_session;
+pub mod ssh_prompt;
+pub mod ssh_session;
 pub mod startup;
 pub mod terminal;
 
