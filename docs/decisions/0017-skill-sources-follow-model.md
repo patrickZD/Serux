@@ -102,6 +102,7 @@ Cursor 的 Rules（`.mdc`）是写给 Cursor 内 agent 的编码约束，不是�
 ## 后果
 
 - 新增工程项见 DESIGN.md F-LLM-08、F-AI-12、F-AI-13。
+- 本 ADR 否决的是“用独立抽屉配置哪些来源生效”。欢迎页的“排障手册”（DESIGN.md §3.9）只浏览已有 Skill，不配置来源，不改变 Skill Set，与本决策不冲突（2026-11-19）。
 - 内置适配器清单维护在 `profiles/tool-adapters.yaml`，是 Serux 自有数据文件，随版本发布，变更走代码评审。
 - 首次启动时如果检测到本机有 Claude Code 全局目录，默认使用"全部排查类" Skill Set，并弹出一次性引导："在 Serux 启用这些 Skill 前，确认它们适用于在客户设备上排查。"
 

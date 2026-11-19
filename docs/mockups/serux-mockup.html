@@ -267,6 +267,27 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .welcome .qcard .t{font-size:13px;font-weight:600;margin-bottom:3px}
 .welcome .qcard .d{color:var(--muted);font-size:11.5px;line-height:1.5}
 .welcome .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+/* Welcome page: troubleshooting playbooks, browsed by symptom (not by source folder) */
+.welcome .pb{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px;display:flex;flex-direction:column;gap:12px}
+.welcome .pb h3{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.welcome .pb h3 svg{width:14px;height:14px;color:var(--accent)}
+.welcome .pb h3 .more{margin-left:auto;color:var(--muted);font-size:11px;cursor:pointer;font-weight:400}
+.welcome .pb .sub{color:var(--muted);font-size:11.5px;margin-top:-6px}
+.welcome .pb .find{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--muted);font-size:12px}
+.welcome .pb .find svg{width:13px;height:13px}
+.welcome .pb .cats{display:flex;gap:6px;flex-wrap:wrap}
+.welcome .pb .cat{height:22px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;color:var(--text);cursor:pointer;background:var(--panel)}
+.welcome .pb .cat.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent);font-weight:600}
+.welcome .pb .cat i{font-style:normal;color:var(--muted);font-size:10.5px;font-weight:400}
+.welcome .pb .list{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
+.welcome .pb .pi{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.welcome .pb .pi:hover{background:var(--panel2);border-color:var(--line)}
+.welcome .pb .pi .n{font-size:12.5px;font-weight:600;color:var(--text)}
+.welcome .pb .pi .d{font-size:11.5px;color:var(--muted)}
+.welcome .pb .pi .m{display:flex;gap:8px;align-items:center;font-size:10.5px;color:var(--muted)}
+.welcome .pb .src{padding:0 6px;border-radius:3px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.welcome .pb.off{opacity:.62}
+.welcome .pb .soon{margin-left:8px;padding:0 6px;border-radius:3px;border:1px dashed var(--line);font-size:10.5px;font-weight:400;color:var(--muted)}
 .welcome .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .welcome .panel h3{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;color:var(--text)}
 .welcome .panel h3 .more{margin-left:auto;color:var(--muted);font-size:11px;cursor:pointer;font-weight:400}
@@ -356,6 +377,13 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
 .nf .ft button{padding:5px 16px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
 .nf .ft button.primary{background:var(--accent);color:#fff;border-color:transparent}
+/* Notice inside a dialog: says what blocks the action and offers the way out */
+.nf .notice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:14px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-left:3px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 9%,var(--panel));line-height:1.5}
+.nf .notice svg{width:16px;height:16px;flex-shrink:0;margin-top:2px;color:var(--warn)}
+.nf .notice .t{font-weight:600;color:var(--text)}
+.nf .notice .d{color:var(--muted);font-size:11.5px;margin-top:2px}
+.nf .notice .a{margin-left:auto;flex-shrink:0;align-self:center;padding:3px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font-size:11.5px;cursor:pointer}
+.nf .ft button.primary:disabled{background:var(--panel3);color:var(--muted);border-color:var(--line);cursor:not-allowed}
 /* Menu dropdowns (figure 7) */
 .menus{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:16px 20px 24px}
 .menus .col{display:flex;flex-direction:column;min-width:190px}
@@ -559,6 +587,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
         </div>
       </div>
     </div>
+    <div class="pb off"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span class="zh">排障手册</span><span class="en" style="display:none">Playbooks</span><span class="soon"><span class="zh">AI 上线后可用</span><span class="en" style="display:none">With AI</span></span><span class="more"><span class="zh">全部手册</span> →</span></h3><div class="sub"><span class="zh">按现象查流程。每本手册是一套排查步骤，AI 可以照着做，你也可以照着手动做。</span></div><div class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">描述现象，例如“网口不通”“启动卡住”</span></div><div class="cats"><span class="cat on"><span class="zh">全部</span><i>24</i></span><span class="cat"><span class="zh">网络连通</span><i>6</i></span><span class="cat"><span class="zh">启动失败</span><i>5</i></span><span class="cat"><span class="zh">驱动 / 内核</span><i>4</i></span><span class="cat"><span class="zh">存储</span><i>3</i></span><span class="cat"><span class="zh">电源 / 复位</span><i>3</i></span><span class="cat"><span class="zh">其他</span><i>3</i></span></div><div class="list"><div class="pi"><div class="n"><span class="zh">板子 ping 不通网关</span><span class="en" style="display:none">Board cannot ping the gateway</span></div><div class="d"><span class="zh">先看物理链路和 ARP，再看路由和防火墙。</span></div><div class="m"><span class="src"><span class="zh">内置</span></span><span><span class="zh">6 步 · 只读</span></span></div></div><div class="pi"><div class="n"><span class="zh">启动卡在内核日志中途</span><span class="en" style="display:none">Boot stops midway in the kernel log</span></div><div class="d"><span class="zh">按启动阶段判断是 U-Boot、内核还是 rootfs。</span></div><div class="m"><span class="src"><span class="zh">内置</span></span><span><span class="zh">8 步 · 只读</span></span></div></div><div class="pi"><div class="n"><span class="zh">eth0 链路反复 up / down</span><span class="en" style="display:none">eth0 link flaps</span></div><div class="d"><span class="zh">区分线缆、PHY 协商和驱动复位。</span></div><div class="m"><span class="src"><span class="zh">团队</span></span><span><span class="zh">5 步 · 只读</span></span></div></div><div class="pi"><div class="n"><span class="zh">NVMe 掉盘或识别不到</span><span class="en" style="display:none">NVMe drops or is not found</span></div><div class="d"><span class="zh">查电源时序、PCIe 训练和固件版本。</span></div><div class="m"><span class="src"><span class="zh">团队</span></span><span><span class="zh">7 步 · 含一步需确认</span></span></div></div><div class="pi"><div class="n"><span class="zh">上电后串口没有输出</span><span class="en" style="display:none">No serial output after power-on</span></div><div class="d"><span class="zh">核对串口线序、波特率和 DTR 复位。</span></div><div class="m"><span class="src"><span class="zh">内置</span></span><span><span class="zh">4 步 · 只读</span></span></div></div><div class="pi"><div class="n"><span class="zh">内核 panic 的初步归类</span><span class="en" style="display:none">First look at a kernel panic</span></div><div class="d"><span class="zh">从 panic 行定位模块，再决定收集哪些日志。</span></div><div class="m"><span class="src"><span class="zh">我的</span></span><span><span class="zh">5 步 · 只读</span></span></div></div></div></div>
     <div class="footline">
       <span style="margin-left:auto"><a><span class="zh">启动时跳过本页</span></a></span>
     </div>
@@ -879,6 +908,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   <div class="nf">
     <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="bd">
+      <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><div class="t"><span class="zh">这台设备的串口已在使用</span><span class="en" style="display:none">This device already has a serial port in use</span></div><div class="d"><span class="zh">n60-a1d1-com（COM5）正在连接。一台设备同一时刻只能连一个串口，请先断开它。Serux 不会替你断开，以免打断正在进行的操作。</span><span class="en" style="display:none">n60-a1d1-com (COM5) is connected. A device can use one serial port at a time. Disconnect it first. Serux will not do it for you, so work in progress is not cut off.</span></div></div><span class="a"><span class="zh">断开 COM5</span><span class="en" style="display:none">Disconnect COM5</span></span></div>
       <div>
         <div class="st"><span class="zh">连接</span><span class="en" style="display:none">Connection</span></div>
         <div class="g">
@@ -942,7 +972,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </div>
       </div>
     </div>
-    <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary"><span class="zh">打开串口</span><span class="en" style="display:none">Open</span></button></div>
+    <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary" disabled><span class="zh">打开串口</span><span class="en" style="display:none">Open</span></button></div>
   </div>
 </div>
 
