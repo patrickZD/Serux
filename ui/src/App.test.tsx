@@ -248,7 +248,7 @@ describe("App with nothing open", () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     expect(screen.getByRole("button", { name: "New serial session" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy();
     expect(screen.queryByTestId("terminal-com:demo")).toBeNull();
@@ -258,7 +258,7 @@ describe("App with nothing open", () => {
     await ready();
 
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     expect(h.panelProps.some((p) => p.connectionId === "com:demo")).toBe(false);
   });
@@ -269,14 +269,14 @@ describe("App with nothing open", () => {
 
     render(<App />);
 
-    expect(screen.queryByText("No session is open")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New SSH session" })).toBeNull();
     await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
   });
 
   it("opens the serial dialog from the empty state", async () => {
     await ready();
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
 
@@ -286,7 +286,7 @@ describe("App with nothing open", () => {
   it("opens the SSH dialog from the empty state", async () => {
     await ready();
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "New SSH session" }));
 
@@ -296,7 +296,7 @@ describe("App with nothing open", () => {
   it("closes a dialog on cancel", async () => {
     await ready();
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
     await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
 
@@ -407,7 +407,7 @@ describe("App opening a serial session", () => {
       takeOver: () => {},
     };
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
     await waitFor(() => expect(h.serialSubmit).not.toBeNull());
   }
@@ -433,7 +433,7 @@ describe("App opening a serial session", () => {
       },
     };
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
     await waitFor(() => expect(h.serialSubmit).not.toBeNull());
 
@@ -513,7 +513,7 @@ describe("App closing a connection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
 
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     expect(h.closed).toEqual(["com:n60-com"]);
   });
 
@@ -552,7 +552,7 @@ describe("App device panel", () => {
   it("opens from a Devices button and closes again", async () => {
     await ready();
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Devices" }));
     expect(screen.getByTestId("device-panel")).toBeTruthy();
@@ -586,7 +586,7 @@ describe("App shows what it is", () => {
   it("keeps the status bar free of mode, endpoint and write-right, which do not exist yet", async () => {
     await ready();
     render(<App />);
-    await waitFor(() => expect(screen.getByText("No session is open")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     const bar = within(screen.getByRole("contentinfo"));
     expect(bar.queryByText(/observe|ask|auto|cloud|private/i)).toBeNull();

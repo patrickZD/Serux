@@ -223,3 +223,145 @@
   color: var(--srx-fg-muted);
   font-size: 11px;
 }
+
+.srx-toolstrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--srx-bg-panel);
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srx-tool:hover {
+  border-color: var(--srx-accent-primary);
+}
+
+.srx-tool:focus-visible,
+.srx-card:focus-visible,
+.srx-recent:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 1199px) {
+  .srx-tool__label {
+    display: none;
+  }
+}
+
+.srx-welcome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px 32px;
+}
+
+.srx-welcome__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.srx-welcome__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.srx-card {
+  padding: 18px 14px;
+  font-size: 13px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.srx-card:hover:not(:disabled) {
+  border-color: var(--srx-accent-primary);
+}
+
+.srx-card:disabled {
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-welcome__cols {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 16px;
+}
+
+.srx-welcome__recent,
+.srx-welcome__guide {
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+}
+
+.srx-welcome h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--srx-fg-muted);
+}
+
+.srx-welcome ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-recent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 4px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.srx-recent:hover {
+  background: var(--srx-bg-raised);
+}
+
+.srx-recent__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-recent time,
+.srx-welcome__soon {
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}

@@ -135,6 +135,8 @@
     "deviceList": "Device list",
     "devicesPanel": "Devices",
     "expand": "Expand device bar",
+    "guideSoon": "Available when AI ships",
+    "guideTitle": "Troubleshooting guides",
     "kind": {
       "serial": "COM",
       "ssh": "SSH"
@@ -146,6 +148,8 @@
     "newSsh": "New SSH session",
     "noSession": "No session is open",
     "reattachFailed": "Could not reconnect to this connection's screen.",
+    "recentTitle": "Recent sessions",
+    "resume": "Resume last session",
     "sessions": "{{count}} sessions",
     "sessionsOne": "1 session",
     "status": {
@@ -156,7 +160,8 @@
       "reconnecting": "Reconnecting"
     },
     "statusBar": "Status",
-    "tabs": "Sessions"
+    "tabs": "Sessions",
+    "toolstrip": "Toolbar"
   },
   "ssh": {
     "authKey": "Private key",

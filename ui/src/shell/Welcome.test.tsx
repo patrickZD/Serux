@@ -1,0 +1,169 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import { Toolstrip } from "./Toolstrip";
+import { Welcome, type RecentSession } from "./Welcome";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+
+afterEach(cleanup);
+
+const recent = (n: number, over: Partial<RecentSession> = {}): RecentSession => ({
+  id: `s${n}`,
+  kind: n % 2 === 0 ? "ssh" : "serial",
+  name: `board-${n}`,
+  usedAtMs: Date.UTC(2026, 10, 20, 8, n),
+  ...over,
+});
+
+const setup = (over: Partial<Parameters<typeof Welcome>[0]> = {}) => {
+  const props = {
+    recent: [] as RecentSession[],
+    error: null as string | null,
+    onSerial: vi.fn(),
+    onSsh: vi.fn(),
+    onOpenRecent: vi.fn(),
+    ...over,
+  };
+  render(<Welcome {...props} />);
+  return props;
+};
+
+describe("Welcome quick entries (DESIGN.md 3.7)", () => {
+  it("has the serial and SSH entries and runs them", () => {
+    const p = setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
+    fireEvent.click(screen.getByRole("button", { name: "New SSH session" }));
+
+    expect(p.onSerial).toHaveBeenCalledTimes(1);
+    expect(p.onSsh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer a local terminal, which does not exist in v0.1", () => {
+    setup({ recent: [recent(1)] });
+
+    expect(screen.queryByText(/local terminal|PowerShell|本机终端/i)).toBeNull();
+  });
+
+  it("offers to resume the last session by its name, and opens that one", () => {
+    const p = setup({ recent: [recent(1), recent(2)] });
+
+    // The card names the most recent session, so the person knows what it opens.
+    fireEvent.click(screen.getByRole("button", { name: /Resume last session.*board-2/ }));
+
+    expect(p.onOpenRecent).toHaveBeenCalledWith("s2");
+  });
+
+  it("shows the resume entry as unavailable when there is nothing to resume", () => {
+    const p = setup();
+    const card = screen.getByRole("button", { name: /Resume last session/ });
+
+    expect((card as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(card);
+    expect(p.onOpenRecent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the entries when the list of open sessions could not be read", () => {
+    const p = setup({ error: "could not list" });
+
+    expect(screen.getByRole("alert").textContent).toContain("could not list");
+    fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
+    expect(p.onSerial).toHaveBeenCalled();
+  });
+});
+
+describe("Welcome recent sessions", () => {
+  it("lists the newest first and at most five", () => {
+    setup({ recent: [1, 2, 3, 4, 5, 6, 7].map((n) => recent(n)) });
+
+    const list = screen.getByRole("list", { name: "Recent sessions" });
+    const names = within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+
+    expect(names).toHaveLength(5);
+    expect(names[0]).toContain("board-7");
+    expect(names[4]).toContain("board-3");
+  });
+
+  it("tags each with its type, text and not colour alone", () => {
+    setup({ recent: [recent(1), recent(2)] });
+
+    const list = screen.getByRole("list", { name: "Recent sessions" });
+    expect(within(list).getByText("COM")).toBeTruthy();
+    expect(within(list).getByText("SSH")).toBeTruthy();
+  });
+
+  it("opens the one that was clicked", () => {
+    const p = setup({ recent: [recent(1), recent(2), recent(3)] });
+
+    fireEvent.click(screen.getByRole("button", { name: /board-1/ }));
+
+    expect(p.onOpenRecent).toHaveBeenCalledWith("s1");
+  });
+
+  it("says nothing instead of an empty list when there are none", () => {
+    setup();
+
+    expect(screen.queryByRole("list", { name: "Recent sessions" })).toBeNull();
+  });
+
+  it("does not render a name as markup (RL-15)", () => {
+    setup({ recent: [recent(1, { name: "<img src=x onerror=alert(1)>" })] });
+
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getAllByText(/<img src=x/).length).toBeGreaterThan(0);
+  });
+
+  it("reserves the troubleshooting block as unavailable, with no entry in it", () => {
+    setup();
+
+    expect(screen.getByText("Available when AI ships")).toBeTruthy();
+  });
+});
+
+describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
+  it("has exactly New session and Devices, and runs them", () => {
+    const onNew = vi.fn();
+    const onDevices = vi.fn();
+    render(<Toolstrip onNew={onNew} onDevices={onDevices} />);
+
+    const buttons = screen.getAllByRole("button");
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+    expect(buttons).toHaveLength(2);
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(onDevices).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps each button named when its text label is hidden", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
+
+    for (const b of screen.getAllByRole("button")) {
+      // The label is a span the stylesheet can hide; the name must not depend on it.
+      expect(b.getAttribute("aria-label")).toBeTruthy();
+      expect(b.querySelector(".srx-tool__label")).not.toBeNull();
+      expect(b.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("hides the labels below 1200 and keeps both buttons down to 720", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.split("}").find((r) => /@media\s*\(max-width:\s*1199px\)/.test(r)) ?? "";
+
+    expect(rule).toContain(".srx-tool__label");
+    expect(rule).toMatch(/display:\s*none/);
+    // Nothing may hide a button itself at the smallest width.
+    expect(css).not.toMatch(/@media[^{]*\{[^}]*\.srx-tool\s*\{[^}]*display:\s*none/);
+  });
+});

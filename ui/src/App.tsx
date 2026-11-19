@@ -37,8 +37,9 @@ import {
 import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
-import { ConnectionsEmpty } from "./shell/ConnectionsEmpty";
 import { StatusBar } from "./shell/StatusBar";
+import { Toolstrip } from "./shell/Toolstrip";
+import { Welcome } from "./shell/Welcome";
 
 type Dialog = "serial" | "ssh" | null;
 
@@ -183,11 +184,7 @@ export function App() {
   return (
     <div className="srx-shell">
       <RecoveryNotice />
-      <div className="srx-shell__bar">
-        <button type="button" onClick={() => setDevicesOpen(true)}>
-          {t("app.devices")}
-        </button>
-      </div>
+      <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
       <TabBar
         tabs={shell.tabs}
         selected={shell.selected}
@@ -213,10 +210,14 @@ export function App() {
           </div>
         ))}
         {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (
-          <ConnectionsEmpty
+          <Welcome
+            // The recent list needs a backend command that reads the session
+            // records; until it exists the list is empty and the resume card is off.
+            recent={[]}
             error={shell.loadError}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
+            onOpenRecent={() => {}}
           />
         )}
         {devicesOpen && (

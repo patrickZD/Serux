@@ -135,6 +135,8 @@
     "deviceList": "设备列表",
     "devicesPanel": "设备",
     "expand": "展开设备栏",
+    "guideSoon": "AI 上线后可用",
+    "guideTitle": "排障手册",
     "kind": {
       "serial": "COM",
       "ssh": "SSH"
@@ -146,6 +148,8 @@
     "newSsh": "新建 SSH 会话",
     "noSession": "没有打开的会话",
     "reattachFailed": "无法接回这条连接的屏幕。",
+    "recentTitle": "最近会话",
+    "resume": "恢复上次会话",
     "sessions": "{{count}} 个会话",
     "sessionsOne": "1 个会话",
     "status": {
@@ -156,7 +160,8 @@
       "reconnecting": "重连中"
     },
     "statusBar": "状态",
-    "tabs": "会话"
+    "tabs": "会话",
+    "toolstrip": "工具条"
   },
   "ssh": {
     "authKey": "私钥",
