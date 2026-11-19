@@ -86,7 +86,7 @@ pub struct StateEvent {
 }
 
 impl StateEvent {
-    fn of(id: &ConnectionId, change: &StatusChange) -> Self {
+    pub fn of(id: &ConnectionId, change: &StatusChange) -> Self {
         Self {
             connection_id: id.to_string(),
             status: change.status.as_str(),
@@ -308,14 +308,25 @@ pub async fn session_open_serial(
     })
 }
 
-/// Close a serial connection the user closed. Queued bytes are written first.
+/// Close a connection the user closed, serial or SSH. Queued bytes are written first.
 #[tauri::command]
 pub async fn session_close(
     connection_id: String,
     device_sessions: State<'_, Arc<DeviceSessions>>,
     terminals: State<'_, Sessions>,
     live: State<'_, LiveConnections>,
+    ssh: State<'_, crate::ssh_commands::SshConnections>,
+    prompts: State<'_, Arc<crate::ssh_prompt::Prompts>>,
 ) -> Result<(), OpenFailure> {
+    // An SSH connection ends its own way: its waiting questions are refused first.
+    let was_ssh = crate::ssh_commands::close_ssh(&ssh, &prompts, &device_sessions, &connection_id)
+        .map_err(|e| OpenFailure::plain(e.to_string()))?;
+    if was_ssh {
+        if let Some(token) = terminals.token_of(&connection_id) {
+            terminals.remove_if_current(&connection_id, token);
+        }
+        return Ok(());
+    }
     let Some(entry) = live.take(&connection_id) else {
         return Ok(());
     };

@@ -92,9 +92,15 @@ pub trait SecretAsker: Send + Sync {
     fn ask(&self, label: &'static str) -> SecretFuture;
 }
 
-pub type DialFuture = std::pin::Pin<
-    Box<dyn std::future::Future<Output = Result<Arc<dyn ByteLink>, SshError>> + Send>,
->;
+/// A connection that is up: the link to read and write, and the view the
+/// monitor uses to see whether it is still up.
+pub struct Dialed {
+    pub link: Arc<dyn ByteLink>,
+    pub watch: Arc<dyn crate::ssh_monitor::Observed>,
+}
+
+pub type DialFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Dialed, SshError>> + Send>>;
 
 /// Makes the real connection once the secret is known. The host key question
 /// happens inside it, during the key exchange.
@@ -112,7 +118,7 @@ pub async fn connect(
     asker: &dyn SecretAsker,
     saved: Option<&SavedLoader>,
     auth: &AuthChoice,
-) -> Result<Arc<dyn ByteLink>, ConnectError> {
+) -> Result<Dialed, ConnectError> {
     let secret = match auth.secret_label() {
         None => None,
         Some(label) => Some(secret_for(asker, saved, label).await?),
@@ -176,6 +182,18 @@ mod tests {
         }
     }
 
+    struct AlwaysUp;
+
+    impl crate::ssh_monitor::Observed for AlwaysUp {
+        fn status(&self) -> serux_types::status::ConnectionStatus {
+            serux_types::status::ConnectionStatus::Connected
+        }
+        fn reason(&self) -> Option<String> {
+            None
+        }
+        fn close(&self) {}
+    }
+
     struct FakeLink(broadcast::Sender<RxChunk>);
 
     impl ByteLink for FakeLink {
@@ -232,7 +250,10 @@ mod tests {
             Box::pin(async move {
                 outcome.map(|()| {
                     let (tx, _) = broadcast::channel(1);
-                    Arc::new(FakeLink(tx)) as Arc<dyn ByteLink>
+                    Dialed {
+                        link: Arc::new(FakeLink(tx)) as Arc<dyn ByteLink>,
+                        watch: Arc::new(AlwaysUp),
+                    }
                 })
             })
         }

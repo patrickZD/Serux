@@ -1151,6 +1151,8 @@ pub trait ModelAdapter: Send + Sync {
 - 后端收到后立刻转成 `WriteBytes::Secret`，原始 `String` 在转换后清零。
 - 回答里的 `secret` 不回显：后端的响应、事件和 `events.jsonl` 都不含它。验收用"金丝雀口令"，会话目录和前端状态快照全文命中数为 0。
 
+**主机地址。** 空主机和端口 0 在解析前拒绝（`InvalidSetting`）：在 Windows 上空名字会被解析成本机，不拒绝就会悄悄连到 localhost。
+
 **断线与重连。** 断线沿用 §4.14.1 的 `connection-state` 事件，SSH 的状态只会是 `connected` 或 `disconnected`，不会是 `reconnecting`（F-SSH-05）。`reason` 是 `SshError` 的用户文本，不含凭据、密钥或路径。
 
 ### 4.15 并发与资源预算
@@ -1416,3 +1418,4 @@ v0.1 注册的命令：
 | 2026-11-19(f) | 欢迎页：最近会话与排障手册由上下两行改为左右并列（2 : 3，等高）。整行铺满的两块内容密度都低，读起来是两条长横带；并列后每块只占它需要的宽度。排障手册条目改为单列，一次显示 5 条，与最近会话的条数一致。 |
 | 2026-11-19(g) | T35b：新增 §4.14.1（`session_send_break`、`session_paste`、`connection-state` 事件）；§4.4 串口热插拔补充 `SwitchLink` 的接线方式和“端口不在时不排队”。不改磁盘格式 |
 | 2026-11-19(h) | T35c：新增 §4.14.2（`session_open_ssh`、`session_reconnect`、`session_answer`、`ssh-prompt` 询问事件、取消规则、凭据来源三条路径）；§4.12 补充临时输入口令经过 WebView 一次的例外和约束，维护者于 2026-11-19 确认。不改磁盘格式 |
+| 2026-11-19(i) | T35c 完成：§4.14.2 补充 `resolve` 的两条边界（空主机和端口 0 在解析前拒绝，因为系统解析器会把空名字解析成本机，等于悄悄连 localhost）。不改磁盘格式 |

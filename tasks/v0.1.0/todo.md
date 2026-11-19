@@ -256,7 +256,8 @@ product_version: v0.1.0
   - [ ] **T35a** 后端会话层：`Sessions` 持有真实 `ByteLink`；`session_open_serial`；创建会话目录并写 `meta.json`、`conn-<id>.jsonl`；写 `session.started`、`session.ended`、`connection.state`；拒绝同一设备第二个已连接的串口（F-SER-10）。
   - [x] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
     - 进度（2026-11-19）：完成。`SwitchLink` 让屏幕流和记录跨热插拔保持订阅；`session_send_break`、`session_paste` 两个命令和 `connection-state` 事件见 DESIGN.md §4.14.1。`serial_monitor` 10 项、`serial_commands` 9 项、`serial_session` 11 项、前端 `TerminalPanel` 31 项通过。变异检查：去掉旧链路收尾转发的循环，对应测试失败。**尚未在真实串口上验证**：热插拔和 Break 的实机项在 T46 检查单里做，界面入口（Break 菜单项、状态点）在 T35e 接上。
-  - [ ] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
+  - [x] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
+    - 进度（2026-11-19）：完成，格式见 DESIGN.md §4.14.2。`ssh_prompt` 12 项、`ssh_session` 9 项、`ssh_monitor` 10 项、`ssh_commands` 13 项通过，全仓 `cargo test --workspace` 646 项、clippy、fmt 通过。变异检查：取消仍带口令、凭据库失败退回询问、忽略已保存凭据、断线时允许重连、旧链路不释放、拨号标志卡住、空主机放行、密钥变化被当成拒绝，改成这些错误写法后对应测试都失败。**没有对真实 SSH 服务器做端到端验证**：`session_open_ssh` 的 Tauri 接线（事件发出、`SshLink` 的真实连接）只靠编译和分层测试覆盖，端到端要等 T35d 的界面接上后在 `npm run tauri dev` 里手动做，并登记到 T46。v0.1 不保存 SSH 参数和凭据，每次连接都询问。
   - [ ] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
   - [ ] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
   - 原验收与并入项（C5、C6）如下，按上面五步分配：

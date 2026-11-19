@@ -1,0 +1,706 @@
+//! `session_open_ssh`, `session_reconnect` and `session_answer` (T35c,
+//! DESIGN.md 4.14.2). Wiring only: the order of questions is in `ssh_session`,
+//! the state watching in `ssh_monitor`, the questions in `ssh_prompt`.
+//!
+//! v0.1 does not save SSH connection parameters or credentials (t35-split §5),
+//! so every open asks for the secret it needs.
+
+use std::net::{SocketAddr, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use serux_store::meta::ConnectionConfig;
+use serux_transport::ssh::{
+    HostKeyDecision, HostKeyVerifier, HostKeys, KnownHosts, SshAuth, SshError, SshLink, SshSettings,
+};
+use serux_transport::{Batcher, ByteLink};
+use serux_types::ids::{ConnectionId, ConnectionKind};
+use serux_types::secret::WriteBytes;
+use serux_types::status::ConnectionStatus;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Emitter, State};
+use time::OffsetDateTime;
+
+use crate::catalog::CatalogState;
+use crate::device_session::{DeviceSessions, NewConnection, SessionError};
+use crate::recording_pump::{self, Target};
+use crate::serial_commands::{StateEvent, CONNECTION_STATE_EVENT};
+use crate::serial_monitor::SwitchLink;
+use crate::ssh_monitor::{self, Observed, Redial, RedialFuture, SshMonitor, SSH_POLL};
+use crate::ssh_prompt::{Answer, AnswerError, Prompts, PROMPT_EVENT};
+use crate::ssh_session::{
+    self, AuthChoice, ConnectError, Dialed, Dialer, SecretAsker, SecretFuture,
+};
+use crate::terminal::{stream_to_ui, Sessions};
+
+/// What the SSH dialog submits, camelCase as in `ui/src/ssh/api.ts`. No
+/// credential is in it: secrets are asked for separately (DESIGN.md 4.14.2).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshForm {
+    pub device_id: String,
+    pub connection_name: String,
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub auth: AuthForm,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AuthForm {
+    Password,
+    KeyboardInteractive,
+    /// `key_text` is the private key file's contents, read by the dialog.
+    #[serde(rename_all = "camelCase")]
+    PublicKey {
+        key_text: String,
+        has_passphrase: bool,
+    },
+}
+
+impl AuthForm {
+    fn choice(&self) -> AuthChoice {
+        match self {
+            AuthForm::Password => AuthChoice::Password,
+            AuthForm::KeyboardInteractive => AuthChoice::KeyboardInteractive,
+            AuthForm::PublicKey {
+                key_text,
+                has_passphrase,
+            } => AuthChoice::PublicKey {
+                key_text: key_text.clone(),
+                has_passphrase: *has_passphrase,
+            },
+        }
+    }
+
+    /// The name stored in `meta.json`, never the key.
+    fn name(&self) -> &'static str {
+        match self {
+            AuthForm::Password => "password",
+            AuthForm::KeyboardInteractive => "keyboard-interactive",
+            AuthForm::PublicKey { .. } => "public-key",
+        }
+    }
+}
+
+/// Why opening failed, in words for the dialog. `kind` lets the dialog tell a
+/// refused host key from a refused password.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SshFailure {
+    pub kind: &'static str,
+    pub message: String,
+}
+
+impl SshFailure {
+    fn plain(message: impl Into<String>) -> Self {
+        Self {
+            kind: "error",
+            message: message.into(),
+        }
+    }
+}
+
+/// The failure kind the dialog switches on. The message never holds a
+/// credential: `SshError`'s text is written without one (RL-03).
+pub fn failure_of(e: &ConnectError) -> SshFailure {
+    let kind = match e {
+        ConnectError::Cancelled => "cancelled",
+        ConnectError::SavedCredential(_) => "credentialStore",
+        ConnectError::Ssh(SshError::AuthFailed) => "authFailed",
+        ConnectError::Ssh(SshError::HostKeyRejected) => "hostKeyRejected",
+        ConnectError::Ssh(SshError::HostKeyChanged) => "hostKeyChanged",
+        ConnectError::Ssh(SshError::Unreachable(_) | SshError::TimedOut) => "unreachable",
+        ConnectError::Ssh(_) => "error",
+    };
+    SshFailure {
+        kind,
+        message: e.to_string(),
+    }
+}
+
+/// `ssh:<name>`.
+pub fn ssh_id(name: &str) -> Result<ConnectionId, SshFailure> {
+    ConnectionId::new(ConnectionKind::Ssh, name)
+        .map_err(|e| SshFailure::plain(format!("invalid connection name: {e}")))
+}
+
+/// The first address `host` resolves to. A name that does not resolve is
+/// `Unreachable`, not a crash.
+pub fn resolve(host: &str, port: u16) -> Result<SocketAddr, SshError> {
+    // The system resolver can turn an empty name into this machine, which would
+    // connect to localhost without anyone asking for it.
+    if host.trim().is_empty() {
+        return Err(SshError::InvalidSetting("the host is empty".to_owned()));
+    }
+    if port == 0 {
+        return Err(SshError::InvalidSetting("port 0 is not a port".to_owned()));
+    }
+    (host.trim(), port)
+        .to_socket_addrs()
+        .map_err(|e| SshError::Unreachable(e.to_string()))?
+        .next()
+        .ok_or_else(|| SshError::Unreachable("the name has no address".to_owned()))
+}
+
+/// Puts a question on the screen and waits for the answer. One per connection,
+/// so a closed connection can refuse all of its questions at once.
+struct UiAsker {
+    app: AppHandle,
+    prompts: Arc<Prompts>,
+    connection: String,
+}
+
+impl SecretAsker for UiAsker {
+    fn ask(&self, label: &'static str) -> SecretFuture {
+        let (event, rx) = self.prompts.ask_secret(&self.connection, label);
+        let sent = self.app.emit(PROMPT_EVENT, event);
+        Box::pin(async move {
+            if sent.is_err() {
+                return None;
+            }
+            // A dropped sender (the connection closed) reads as a cancel.
+            rx.await.ok().flatten()
+        })
+    }
+}
+
+/// The real connect. The host key question is put to the person through the
+/// verifier, during the key exchange and before any authentication request.
+struct SshDialer {
+    app: AppHandle,
+    prompts: Arc<Prompts>,
+    connection: String,
+    known_hosts: PathBuf,
+    user: String,
+    host: String,
+    port: u16,
+    size: (u16, u16),
+}
+
+impl SshDialer {
+    fn verifier(&self) -> HostKeyVerifier {
+        let (app, prompts, connection) = (
+            self.app.clone(),
+            Arc::clone(&self.prompts),
+            self.connection.clone(),
+        );
+        Arc::new(move |challenge| {
+            let (event, rx) = prompts.ask_host_key(&connection, &challenge);
+            let sent = app.emit(PROMPT_EVENT, event);
+            Box::pin(async move {
+                if sent.is_err() {
+                    return HostKeyDecision::Reject;
+                }
+                rx.await.unwrap_or(HostKeyDecision::Reject)
+            })
+        })
+    }
+}
+
+impl Dialer for SshDialer {
+    fn dial(&self, auth: AuthChoice, secret: Option<WriteBytes>) -> ssh_session::DialFuture {
+        let verifier = self.verifier();
+        let known = self.known_hosts.clone();
+        let (user, host, port, size) = (self.user.clone(), self.host.clone(), self.port, self.size);
+        Box::pin(async move {
+            let address = resolve(&host, port)?;
+            let auth = build_auth(auth, secret)?;
+            let settings = SshSettings::new(
+                address,
+                &user,
+                auth,
+                HostKeys::new(KnownHosts::at(known), verifier),
+            );
+            let link = SshLink::connect(&settings, size.0, size.1).await?;
+            Ok(Dialed {
+                link: Arc::clone(&link) as Arc<dyn ByteLink>,
+                watch: Arc::new(LinkWatch(link)),
+            })
+        })
+    }
+}
+
+/// Turn the form's choice and the typed secret into the library's `SshAuth`.
+fn build_auth(choice: AuthChoice, secret: Option<WriteBytes>) -> Result<SshAuth, SshError> {
+    let missing = || SshError::InvalidSetting("a secret is required".to_owned());
+    match choice {
+        AuthChoice::Password => Ok(SshAuth::password(secret.ok_or_else(missing)?)),
+        AuthChoice::KeyboardInteractive => {
+            Ok(SshAuth::keyboard_interactive(secret.ok_or_else(missing)?))
+        }
+        AuthChoice::PublicKey {
+            key_text,
+            has_passphrase,
+        } => {
+            let phrase = if has_passphrase {
+                Some(secret.ok_or_else(missing)?)
+            } else {
+                None
+            };
+            SshAuth::public_key(&key_text, phrase)
+        }
+    }
+}
+
+/// Reads the live `SshLink`'s state for the monitor.
+struct LinkWatch(Arc<SshLink>);
+
+impl Observed for LinkWatch {
+    fn status(&self) -> ConnectionStatus {
+        self.0.status()
+    }
+    fn reason(&self) -> Option<String> {
+        self.0.status_reason()
+    }
+    fn close(&self) {
+        let link = Arc::clone(&self.0);
+        // `SshLink::close` is async; this is called from sync code.
+        tauri::async_runtime::spawn(async move { link.close().await });
+    }
+}
+
+/// A reconnect: ask again, dial again. Questions are the same as for the first
+/// open, so a changed host key is asked about again and a trusted one passes.
+struct Reconnector {
+    app: AppHandle,
+    prompts: Arc<Prompts>,
+    connection: String,
+    known_hosts: PathBuf,
+    form: SshForm,
+}
+
+impl Redial for Reconnector {
+    fn redial(&self) -> RedialFuture {
+        let dialer = SshDialer {
+            app: self.app.clone(),
+            prompts: Arc::clone(&self.prompts),
+            connection: self.connection.clone(),
+            known_hosts: self.known_hosts.clone(),
+            user: self.form.user.clone(),
+            host: self.form.host.clone(),
+            port: self.form.port,
+            size: (self.form.cols, self.form.rows),
+        };
+        let asker = UiAsker {
+            app: self.app.clone(),
+            prompts: Arc::clone(&self.prompts),
+            connection: self.connection.clone(),
+        };
+        let choice = self.form.auth.choice();
+        Box::pin(async move { ssh_session::connect(&dialer, &asker, None, &choice).await })
+    }
+}
+
+/// Everything that stays open for one SSH connection.
+pub struct SshLive {
+    pub device: String,
+    pub id: ConnectionId,
+    pub monitor: Arc<SshMonitor>,
+    pub stop: Arc<AtomicBool>,
+}
+
+#[derive(Default)]
+pub struct SshConnections {
+    inner: Mutex<std::collections::HashMap<String, Arc<SshLive>>>,
+}
+
+impl SshConnections {
+    fn put(&self, live: Arc<SshLive>) {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(live.id.to_string(), live);
+    }
+    fn get(&self, id: &str) -> Option<Arc<SshLive>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .cloned()
+    }
+    fn take(&self, id: &str) -> Option<Arc<SshLive>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(id)
+    }
+}
+
+/// What the UI gets back.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SshOpened {
+    pub connection_id: String,
+    pub token: u64,
+}
+
+fn known_hosts_path() -> Result<PathBuf, SshFailure> {
+    serux_store::home::serux_home()
+        .map(|home| home.join("known_hosts"))
+        .map_err(|e| SshFailure::plain(e.to_string()))
+}
+
+/// Tell the UI and the session record about a status change. The record is
+/// best effort: a full disk must not hide the status from the screen.
+fn report(
+    app: &AppHandle,
+    sessions: &DeviceSessions,
+    device: &str,
+    id: &ConnectionId,
+    change: &crate::serial_monitor::StatusChange,
+) {
+    let _ = sessions.state_changed(
+        device,
+        id,
+        change.status,
+        change.reason.as_deref(),
+        OffsetDateTime::now_utc(),
+    );
+    let _ = app.emit(CONNECTION_STATE_EVENT, StateEvent::of(id, change));
+}
+
+/// Open an SSH connection: ask what is needed, connect, record, stream.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn session_open_ssh(
+    form: SshForm,
+    on_data: Channel<InvokeResponseBody>,
+    app: AppHandle,
+    catalog: State<'_, CatalogState>,
+    device_sessions: State<'_, Arc<DeviceSessions>>,
+    terminals: State<'_, Sessions>,
+    live: State<'_, SshConnections>,
+    prompts: State<'_, Arc<Prompts>>,
+) -> Result<SshOpened, SshFailure> {
+    let id = ssh_id(&form.connection_name)?;
+    let device = catalog
+        .snapshot_of(&form.device_id)
+        .map_err(|e| SshFailure::plain(e.message))?;
+    let known = known_hosts_path()?;
+    let connection = id.to_string();
+    let prompts = Arc::clone(&prompts);
+    let dialer = SshDialer {
+        app: app.clone(),
+        prompts: Arc::clone(&prompts),
+        connection: connection.clone(),
+        known_hosts: known.clone(),
+        user: form.user.clone(),
+        host: form.host.clone(),
+        port: form.port,
+        size: (form.cols, form.rows),
+    };
+    let asker = UiAsker {
+        app: app.clone(),
+        prompts: Arc::clone(&prompts),
+        connection: connection.clone(),
+    };
+    // No saved credentials in v0.1 (t35-split section 5): every open asks.
+    let dialed = ssh_session::connect(&dialer, &asker, None, &form.auth.choice())
+        .await
+        .map_err(|e| failure_of(&e))?;
+
+    let sessions = Arc::clone(&device_sessions);
+    let registered = sessions.open(
+        &device,
+        NewConnection {
+            id: id.clone(),
+            display_name: form.connection_name.clone(),
+            config: ConnectionConfig::Ssh {
+                host: form.host.clone(),
+                port: form.port,
+                user: form.user.clone(),
+                auth: form.auth.name().to_owned(),
+            },
+        },
+        OffsetDateTime::now_utc(),
+    );
+    if let Err(e) = registered {
+        // Nothing is left half open if the record cannot be made.
+        dialed.watch.close();
+        return Err(SshFailure::plain(match e {
+            SessionError::Store(_) => "the session could not be recorded".to_owned(),
+            other => other.to_string(),
+        }));
+    }
+
+    let switch = SwitchLink::new();
+    switch.set_inner(Some(Arc::clone(&dialed.link)));
+    let link: Arc<dyn ByteLink> = Arc::clone(&switch) as Arc<dyn ByteLink>;
+    let stop = Arc::new(AtomicBool::new(false));
+    let device_id = device.id.as_str().to_owned();
+    tauri::async_runtime::spawn(recording_pump::run(
+        Arc::clone(&link),
+        Target {
+            sessions: Arc::clone(&sessions),
+            device: device_id.clone(),
+            id: id.clone(),
+        },
+        Arc::clone(&stop),
+    ));
+    let batcher = Batcher::new(link.subscribe());
+    let stop_terminal = terminals
+        .attach(&connection, Arc::clone(&link), Box::new(|| {}))
+        .map_err(|_| SshFailure::plain("the terminal could not be attached"))?;
+    let token = terminals.token_of(&connection).unwrap_or(0);
+    stream_to_ui(batcher, terminals.get(&connection), stop_terminal, on_data);
+
+    let monitor = Arc::new(SshMonitor::new(
+        switch,
+        dialed.watch,
+        Box::new(Reconnector {
+            app: app.clone(),
+            prompts,
+            connection: connection.clone(),
+            known_hosts: known,
+            form,
+        }),
+    ));
+    {
+        let (app, sessions, device_id, id) = (
+            app.clone(),
+            Arc::clone(&sessions),
+            device_id.clone(),
+            id.clone(),
+        );
+        tauri::async_runtime::spawn(ssh_monitor::run(
+            Arc::clone(&monitor),
+            SSH_POLL,
+            Arc::clone(&stop),
+            move |change| report(&app, &sessions, &device_id, &id, &change),
+        ));
+    }
+    live.put(Arc::new(SshLive {
+        device: device_id,
+        id,
+        monitor,
+        stop,
+    }));
+    Ok(SshOpened {
+        connection_id: connection,
+        token,
+    })
+}
+
+/// Reconnect by hand. Asks again, including the host key if it changed.
+#[tauri::command]
+pub async fn session_reconnect(
+    connection_id: String,
+    app: AppHandle,
+    device_sessions: State<'_, Arc<DeviceSessions>>,
+    live: State<'_, SshConnections>,
+) -> Result<(), SshFailure> {
+    let entry = live
+        .get(&connection_id)
+        .ok_or_else(|| SshFailure::plain("no SSH connection with this id"))?;
+    let change = entry
+        .monitor
+        .reconnect()
+        .await
+        .map_err(|e| failure_of(&e))?;
+    report(&app, &device_sessions, &entry.device, &entry.id, &change);
+    Ok(())
+}
+
+/// Deliver the answer to a waiting question. The reply never contains the
+/// answer, and a refused answer says only that it was refused.
+#[tauri::command]
+pub async fn session_answer(
+    answer: Answer,
+    prompts: State<'_, Arc<Prompts>>,
+) -> Result<(), SshFailure> {
+    prompts.answer(answer).map_err(|e| {
+        SshFailure::plain(match e {
+            AnswerError::Unknown => "that question is no longer waiting",
+            AnswerError::WrongKind => "that is not the kind of answer the question asked for",
+        })
+    })
+}
+
+/// Close an SSH connection. Every question it still has waiting is refused.
+/// Returns false when the id is not an SSH connection.
+pub fn close_ssh(
+    live: &SshConnections,
+    prompts: &Prompts,
+    sessions: &DeviceSessions,
+    connection_id: &str,
+) -> Result<bool, SessionError> {
+    let Some(entry) = live.take(connection_id) else {
+        return Ok(false);
+    };
+    entry.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    prompts.cancel_connection(connection_id);
+    entry.monitor.user_close();
+    sessions.close(&entry.device, &entry.id, OffsetDateTime::now_utc())?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serux_transport::ssh::{HostKeyChallenge, HostKeyKind};
+
+    #[test]
+    fn the_failure_kind_tells_the_dialog_which_thing_went_wrong() {
+        let cases = [
+            (ConnectError::Cancelled, "cancelled"),
+            (
+                ConnectError::SavedCredential("locked".into()),
+                "credentialStore",
+            ),
+            (ConnectError::Ssh(SshError::AuthFailed), "authFailed"),
+            (
+                ConnectError::Ssh(SshError::HostKeyRejected),
+                "hostKeyRejected",
+            ),
+            (
+                ConnectError::Ssh(SshError::HostKeyChanged),
+                "hostKeyChanged",
+            ),
+            (ConnectError::Ssh(SshError::TimedOut), "unreachable"),
+            (
+                ConnectError::Ssh(SshError::Unreachable("refused".into())),
+                "unreachable",
+            ),
+            (ConnectError::Ssh(SshError::Disconnected), "error"),
+        ];
+        for (error, kind) in cases {
+            assert_eq!(failure_of(&error).kind, kind, "{error}");
+        }
+    }
+
+    #[test]
+    fn a_failure_serialises_in_camel_case() {
+        let v = serde_json::to_value(failure_of(&ConnectError::Ssh(SshError::AuthFailed))).unwrap();
+
+        assert_eq!(v["kind"], "authFailed");
+        assert!(v["message"].as_str().is_some());
+    }
+
+    #[test]
+    fn the_ssh_id_follows_the_name_rule() {
+        assert_eq!(ssh_id("thor-a").unwrap().to_string(), "ssh:thor-a");
+        assert!(ssh_id("Has Space").is_err());
+        assert!(ssh_id("").is_err());
+    }
+
+    #[test]
+    fn a_form_never_carries_a_secret_field() {
+        // The dialog submits no credential; secrets come through session_answer.
+        let form = serde_json::json!({
+            "deviceId": "thor-a", "connectionName": "thor-ssh", "host": "192.0.2.10",
+            "port": 22, "user": "nvidia", "auth": { "kind": "password" },
+            "cols": 80, "rows": 24
+        });
+
+        let parsed: SshForm = serde_json::from_value(form).expect("a valid form");
+
+        assert_eq!(parsed.auth.name(), "password");
+        let dump = format!("{parsed:?}");
+        assert!(!dump.to_lowercase().contains("secret"));
+    }
+
+    #[test]
+    fn the_key_text_is_kept_out_of_meta_json() {
+        let auth = AuthForm::PublicKey {
+            key_text: "-----BEGIN OPENSSH PRIVATE KEY-----".into(),
+            has_passphrase: false,
+        };
+
+        assert_eq!(auth.name(), "public-key");
+    }
+
+    #[test]
+    fn an_unknown_auth_kind_is_refused_at_parse_time() {
+        let form = serde_json::json!({
+            "deviceId": "a", "connectionName": "b", "host": "h", "port": 22,
+            "user": "u", "auth": { "kind": "telepathy" }, "cols": 80, "rows": 24
+        });
+
+        assert!(serde_json::from_value::<SshForm>(form).is_err());
+    }
+
+    #[test]
+    fn a_missing_secret_is_an_invalid_setting_not_an_empty_password() {
+        let err = build_auth(AuthChoice::Password, None).expect_err("refused");
+
+        assert!(matches!(err, SshError::InvalidSetting(_)));
+    }
+
+    #[test]
+    fn an_address_literal_resolves_without_touching_dns() {
+        let addr = resolve("192.0.2.10", 2222).expect("a literal address");
+
+        assert_eq!(addr.port(), 2222);
+        assert_eq!(addr.ip().to_string(), "192.0.2.10");
+    }
+
+    #[test]
+    fn a_host_that_cannot_be_looked_up_is_unreachable_not_a_crash() {
+        // A name with a space is refused by the resolver without any network.
+        let err = resolve("bad host name", 22).expect_err("not a host name");
+
+        assert!(matches!(err, SshError::Unreachable(_)));
+    }
+
+    #[test]
+    fn an_empty_host_is_refused_before_resolving() {
+        // The system resolver can turn "" into this machine, so a blank host
+        // would silently connect to localhost.
+        for host in ["", "   "] {
+            let err = resolve(host, 22).expect_err("a blank host is refused");
+
+            assert!(matches!(err, SshError::InvalidSetting(_)), "{host:?}");
+        }
+    }
+
+    #[test]
+    fn port_zero_is_refused() {
+        let err = resolve("192.0.2.10", 0).expect_err("port 0 is not a port");
+
+        assert!(matches!(err, SshError::InvalidSetting(_)));
+    }
+
+    #[test]
+    fn closing_an_unknown_connection_says_it_was_not_ssh() {
+        let live = SshConnections::default();
+        let prompts = Prompts::default();
+        let dir = std::env::temp_dir().join(format!("serux-sshc-{}", std::process::id()));
+        let sessions = DeviceSessions::new(dir);
+
+        let was = close_ssh(&live, &prompts, &sessions, "com:demo").unwrap();
+
+        assert!(!was);
+    }
+
+    fn challenge() -> HostKeyChallenge {
+        HostKeyChallenge {
+            kind: HostKeyKind::Unknown,
+            host: "192.0.2.10".into(),
+            port: 22,
+            algorithm: "ssh-ed25519".into(),
+            fingerprint: "SHA256:x".into(),
+            recorded: vec![],
+        }
+    }
+
+    #[test]
+    fn a_prompt_for_one_connection_is_refused_when_that_connection_closes() {
+        let prompts = Prompts::default();
+        let (_, mut mine) = prompts.ask_host_key("ssh:a", &challenge());
+        let (_, mut theirs) = prompts.ask_host_key("ssh:b", &challenge());
+
+        prompts.cancel_connection("ssh:a");
+
+        assert_eq!(mine.try_recv().unwrap(), HostKeyDecision::Reject);
+        assert!(
+            theirs.try_recv().is_err(),
+            "the other connection still waits"
+        );
+    }
+}

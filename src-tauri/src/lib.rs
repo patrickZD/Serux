@@ -10,6 +10,8 @@ pub mod serial;
 pub mod serial_commands;
 pub mod serial_monitor;
 pub mod serial_session;
+pub mod ssh_commands;
+pub mod ssh_monitor;
 pub mod ssh_prompt;
 pub mod ssh_session;
 pub mod startup;
@@ -31,6 +33,9 @@ macro_rules! app_handler {
             serial_commands::session_close,
             serial_commands::session_send_break,
             serial_commands::session_paste,
+            ssh_commands::session_open_ssh,
+            ssh_commands::session_reconnect,
+            ssh_commands::session_answer,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,
@@ -55,6 +60,8 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(terminal::Sessions::default())
         .manage(serial_commands::LiveConnections::default())
+        .manage(ssh_commands::SshConnections::default())
+        .manage(std::sync::Arc::new(ssh_prompt::Prompts::default()))
         .manage(pending)
         .setup(|app| {
             use tauri::Manager;
