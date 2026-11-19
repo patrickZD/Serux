@@ -192,6 +192,8 @@ fn status_of(state: &ConnState) -> StatusChange {
 pub trait Supervised: Send + Sync {
     /// One poll. Returns the new status when it changed since the last call.
     fn tick(&self) -> Option<StatusChange>;
+    /// The status as of the last poll, for a window that asks after the fact.
+    fn current(&self) -> StatusChange;
     fn send_break(&self) -> Result<(), String>;
     /// The user closed the connection: no replug brings it back.
     fn user_close(&self);
@@ -265,6 +267,10 @@ where
         };
         self.follow(link);
         self.changed(&state)
+    }
+
+    fn current(&self) -> StatusChange {
+        lock(&self.last).clone()
     }
 
     fn send_break(&self) -> Result<(), String> {
@@ -521,6 +527,19 @@ mod tests {
         assert!(s.monitor.tick().is_some());
         assert_eq!(s.monitor.tick(), None);
         assert_eq!(s.monitor.tick(), None);
+    }
+
+    #[tokio::test]
+    async fn the_current_status_is_readable_and_follows_the_port() {
+        let s = setup();
+        assert_eq!(s.monitor.current().status, ConnectionStatus::Connected);
+
+        unplug(&s);
+        s.monitor.tick();
+
+        let now = s.monitor.current();
+        assert_eq!(now.status, ConnectionStatus::Reconnecting);
+        assert_eq!(now.reason.as_deref(), Some("the port was unplugged"));
     }
 
     #[test]

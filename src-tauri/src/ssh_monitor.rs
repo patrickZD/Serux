@@ -74,6 +74,21 @@ impl SshMonitor {
         self.note(status, reason)
     }
 
+    /// The status right now, read from the link and not from the last poll, so a
+    /// window that reloads between two polls is not told something stale.
+    pub fn current(&self) -> StatusChange {
+        match lock(&self.current).as_ref() {
+            Some(link) => StatusChange {
+                status: link.status(),
+                reason: link.reason(),
+            },
+            None => StatusChange {
+                status: ConnectionStatus::Disconnected,
+                reason: None,
+            },
+        }
+    }
+
     fn note(&self, status: ConnectionStatus, reason: Option<String>) -> Option<StatusChange> {
         let mut last = lock(&self.last);
         if *last == status {
@@ -263,6 +278,44 @@ mod tests {
         assert_eq!(change.status, ConnectionStatus::Disconnected);
         assert_eq!(change.reason.as_deref(), Some("the connection was closed"));
         assert_eq!(s.monitor.tick(), None, "reported once");
+    }
+
+    #[tokio::test]
+    async fn the_current_status_is_readable_at_any_time_and_keeps_the_reason() {
+        let s = setup(vec![]);
+        assert_eq!(s.monitor.current().status, ConnectionStatus::Connected);
+
+        s.first.drop_link();
+        s.monitor.tick();
+
+        // A window that reloads asks now, not when the change happened.
+        let now = s.monitor.current();
+        assert_eq!(now.status, ConnectionStatus::Disconnected);
+        assert_eq!(now.reason.as_deref(), Some("the connection was closed"));
+    }
+
+    #[tokio::test]
+    async fn the_current_status_does_not_wait_for_a_tick() {
+        let s = setup(vec![]);
+
+        s.first.drop_link();
+
+        // No tick has run, but the question is about the link, so it is not stale.
+        assert_eq!(s.monitor.current().status, ConnectionStatus::Disconnected);
+    }
+
+    #[tokio::test]
+    async fn the_current_status_after_a_reconnect_has_no_old_reason() {
+        let second = Fake::new();
+        let s = setup(vec![Ok(Arc::clone(&second))]);
+        s.first.drop_link();
+        s.monitor.tick();
+        s.monitor.reconnect().await.unwrap();
+
+        let now = s.monitor.current();
+
+        assert_eq!(now.status, ConnectionStatus::Connected);
+        assert_eq!(now.reason, None);
     }
 
     #[tokio::test]

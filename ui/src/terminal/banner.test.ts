@@ -31,7 +31,7 @@ describe("bannerFor content", () => {
   it("names the product and version on the first line", () => {
     const lines = plain(bannerFor(serial)).split("\r\n");
 
-    expect(lines.some((l) => l.includes("灵境 mscape") && l.includes("Serux v0.1.0"))).toBe(true);
+    expect(lines.some((l) => l.startsWith("│ Mscape · Serux v0.1.0"))).toBe(true);
   });
 
   it("describes a serial link in the usual 8N1 form", () => {
@@ -171,7 +171,7 @@ describe("bannerFor language", () => {
 
     expect(text).toContain("串口 COM5");
     expect(text).toContain("会话记录已开启");
-    expect(text).toContain("灵境 mscape");
+    expect(text).toContain("Mscape · Serux v0.1.0");
     expect(text).toContain("Serux v0.1.0");
     await initI18n({ navigatorLanguages: ["en-US"] });
   });

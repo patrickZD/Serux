@@ -28,7 +28,7 @@ const TICK = "\u001b[32m";
 const BOLD = "\u001b[1m";
 const RESET = "\u001b[0m";
 
-const PRODUCT = "灵境 mscape";
+const PRODUCT = "Mscape";
 const APP = "Serux";
 
 /**

@@ -138,6 +138,8 @@ impl ClosingOpener for SystemOpener {
 pub struct Live {
     pub device: String,
     pub id: ConnectionId,
+    /// The name the person typed, shown on the tab.
+    pub name: String,
     pub close: Mutex<Option<Close>>,
     pub stop: Arc<AtomicBool>,
     /// The link the screen and the paste path write through.
@@ -157,6 +159,29 @@ impl LiveConnections {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(live.id.to_string(), live);
+    }
+    /// The open serial connections as the window draws them.
+    pub fn views(&self) -> Vec<crate::session_list::SessionView> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .map(|l| {
+                crate::session_list::SessionView::new(
+                    &l.id.to_string(),
+                    &l.device,
+                    crate::session_list::Kind::Serial,
+                    &l.name,
+                    &l.monitor.current(),
+                )
+            })
+            .collect()
+    }
+    /// Register an already-built connection. Tests use it to stand one up
+    /// without opening a port.
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&self, live: Arc<Live>) {
+        self.put(live);
     }
     pub fn get(&self, id: &str) -> Option<Arc<Live>> {
         self.inner
@@ -296,6 +321,7 @@ pub async fn session_open_serial(
     live.put(Arc::new(Live {
         device: device.id.as_str().to_owned(),
         id: id.clone(),
+        name: form.connection_name.clone(),
         close: Mutex::new(Some(result.close)),
         stop,
         link: Arc::clone(&link),

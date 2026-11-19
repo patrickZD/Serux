@@ -301,6 +301,8 @@ impl Redial for Reconnector {
 pub struct SshLive {
     pub device: String,
     pub id: ConnectionId,
+    /// The name the person typed, shown on the tab.
+    pub name: String,
     pub monitor: Arc<SshMonitor>,
     pub stop: Arc<AtomicBool>,
 }
@@ -311,6 +313,29 @@ pub struct SshConnections {
 }
 
 impl SshConnections {
+    /// The open SSH connections as the window draws them.
+    pub fn views(&self) -> Vec<crate::session_list::SessionView> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .map(|l| {
+                crate::session_list::SessionView::new(
+                    &l.id.to_string(),
+                    &l.device,
+                    crate::session_list::Kind::Ssh,
+                    &l.name,
+                    &l.monitor.current(),
+                )
+            })
+            .collect()
+    }
+    /// Register an already-built connection. Tests use it to stand one up
+    /// without a real dial.
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&self, live: Arc<SshLive>) {
+        self.put(live);
+    }
     fn put(&self, live: Arc<SshLive>) {
         self.inner
             .lock()
@@ -379,6 +404,7 @@ pub async fn session_open_ssh(
     prompts: State<'_, Arc<Prompts>>,
 ) -> Result<SshOpened, SshFailure> {
     let id = ssh_id(&form.connection_name)?;
+    let name_for_tab = form.connection_name.clone();
     let device = catalog
         .snapshot_of(&form.device_id)
         .map_err(|e| SshFailure::plain(e.message))?;
@@ -478,6 +504,7 @@ pub async fn session_open_ssh(
     live.put(Arc::new(SshLive {
         device: device_id,
         id,
+        name: name_for_tab,
         monitor,
         stop,
     }));

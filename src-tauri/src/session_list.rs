@@ -1,0 +1,329 @@
+//! `session_list`: the connections that are open now (T35e, DESIGN.md 4.14.3).
+//!
+//! The window learns of a connection from the command that opened it and of
+//! its changes from `connection-state` events. A window that reloads has
+//! neither, but the backend's connections are still up: a serial port stays
+//! held, and F-SER-10 would keep saying the device is busy with no way to
+//! disconnect it. This is what the window asks on start, so it finds them
+//! again.
+//!
+//! Only what the window needs to draw a tab and a status dot. No host key, no
+//! credential, no key text, no port name beyond what the person typed.
+
+use serde::Serialize;
+use serux_types::status::ConnectionStatus;
+
+use crate::serial_commands::LiveConnections;
+use crate::serial_monitor::StatusChange;
+use crate::ssh_commands::SshConnections;
+
+/// What kind of connection, for the tab's colored badge (COM blue, SSH green).
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Serial,
+    Ssh,
+}
+
+/// One open connection, camelCase as in `ui/src/shell/api.ts`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionView {
+    pub connection_id: String,
+    pub device_id: String,
+    pub kind: Kind,
+    /// The name the person gave the connection, as typed in the dialog.
+    pub name: String,
+    pub status: &'static str,
+    pub reason: Option<String>,
+}
+
+impl SessionView {
+    pub fn new(
+        connection_id: &str,
+        device_id: &str,
+        kind: Kind,
+        name: &str,
+        current: &StatusChange,
+    ) -> Self {
+        Self {
+            connection_id: connection_id.to_owned(),
+            device_id: device_id.to_owned(),
+            kind,
+            name: name.to_owned(),
+            status: status_name(current.status),
+            reason: current.reason.clone(),
+        }
+    }
+}
+
+fn status_name(status: ConnectionStatus) -> &'static str {
+    status.as_str()
+}
+
+/// Every open connection, serial and SSH, in a stable order (by connection id),
+/// so the tabs do not shuffle between two calls.
+pub fn list(serial: &LiveConnections, ssh: &SshConnections) -> Vec<SessionView> {
+    let mut all = serial.views();
+    all.extend(ssh.views());
+    all.sort_by(|a, b| a.connection_id.cmp(&b.connection_id));
+    all
+}
+
+#[tauri::command]
+pub async fn session_list(
+    serial: tauri::State<'_, LiveConnections>,
+    ssh: tauri::State<'_, SshConnections>,
+) -> Result<Vec<SessionView>, ()> {
+    Ok(list(&serial, &ssh))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn change(status: ConnectionStatus, reason: Option<&str>) -> StatusChange {
+        StatusChange {
+            status,
+            reason: reason.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_view_carries_what_a_tab_and_a_dot_need_and_nothing_else() {
+        let v = SessionView::new(
+            "ssh:thor-ssh",
+            "thor",
+            Kind::Ssh,
+            "thor-ssh",
+            &change(
+                ConnectionStatus::Disconnected,
+                Some("the connection was closed"),
+            ),
+        );
+
+        let json = serde_json::to_value(&v).unwrap();
+
+        assert_eq!(json["connectionId"], "ssh:thor-ssh");
+        assert_eq!(json["deviceId"], "thor");
+        assert_eq!(json["kind"], "ssh");
+        assert_eq!(json["status"], "disconnected");
+        assert_eq!(json["reason"], "the connection was closed");
+        let keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            keys.len(),
+            6,
+            "no field beyond the six the window draws: {keys:?}"
+        );
+    }
+
+    #[test]
+    fn the_five_statuses_keep_the_names_the_window_colors_by() {
+        for (status, name) in [
+            (ConnectionStatus::Connected, "connected"),
+            (ConnectionStatus::Connecting, "connecting"),
+            (ConnectionStatus::Reconnecting, "reconnecting"),
+            (ConnectionStatus::Disconnected, "disconnected"),
+            (ConnectionStatus::Error, "error"),
+        ] {
+            let v = SessionView::new("com:a", "d", Kind::Serial, "a", &change(status, None));
+
+            assert_eq!(v.status, name);
+        }
+    }
+
+    use crate::serial_monitor::SwitchLink;
+    use crate::ssh_commands::SshLive;
+    use crate::ssh_monitor::{Observed, Redial, RedialFuture, SshMonitor};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    /// A link whose state the test flips.
+    struct Wire(AtomicBool);
+
+    impl Observed for Wire {
+        fn status(&self) -> ConnectionStatus {
+            if self.0.load(Ordering::SeqCst) {
+                ConnectionStatus::Disconnected
+            } else {
+                ConnectionStatus::Connected
+            }
+        }
+        fn reason(&self) -> Option<String> {
+            self.0
+                .load(Ordering::SeqCst)
+                .then(|| "the connection was closed".to_owned())
+        }
+        fn close(&self) {}
+    }
+
+    struct NeverRedial;
+
+    impl Redial for NeverRedial {
+        fn redial(&self) -> RedialFuture {
+            Box::pin(async { Err(crate::ssh_session::ConnectError::Cancelled) })
+        }
+    }
+
+    fn ssh_live(id: &str, device: &str, name: &str, wire: Arc<Wire>) -> Arc<SshLive> {
+        Arc::new(SshLive {
+            device: device.to_owned(),
+            id: id.parse().unwrap(),
+            name: name.to_owned(),
+            monitor: Arc::new(SshMonitor::new(
+                SwitchLink::new(),
+                wire,
+                Box::new(NeverRedial),
+            )),
+            stop: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    /// A serial connection with a fixed status, standing in for a held port.
+    struct FixedMonitor(StatusChange);
+
+    impl crate::serial_monitor::Supervised for FixedMonitor {
+        fn tick(&self) -> Option<StatusChange> {
+            None
+        }
+        fn current(&self) -> StatusChange {
+            self.0.clone()
+        }
+        fn send_break(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn user_close(&self) {}
+    }
+
+    fn serial_live(
+        id: &str,
+        device: &str,
+        name: &str,
+        now: StatusChange,
+    ) -> Arc<crate::serial_commands::Live> {
+        Arc::new(crate::serial_commands::Live {
+            device: device.to_owned(),
+            id: id.parse().unwrap(),
+            name: name.to_owned(),
+            close: std::sync::Mutex::new(None),
+            stop: Arc::new(AtomicBool::new(false)),
+            link: SwitchLink::new(),
+            monitor: Arc::new(FixedMonitor(now)),
+            send: serux_transport::serial::SendOptions::default(),
+        })
+    }
+
+    #[test]
+    fn a_serial_port_still_held_after_a_reload_is_found_again() {
+        // The reason this command exists: the port stays open in the backend, so
+        // F-SER-10 keeps saying the device is busy. The window must be able to
+        // see the connection to disconnect it.
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        serial.insert_for_test(serial_live(
+            "com:n60-com",
+            "n60",
+            "n60-com",
+            change(ConnectionStatus::Connected, None),
+        ));
+
+        let got = list(&serial, &ssh);
+
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].kind, Kind::Serial);
+        assert_eq!(got[0].connection_id, "com:n60-com");
+        assert_eq!(got[0].name, "n60-com");
+        assert_eq!(got[0].status, "connected");
+    }
+
+    #[test]
+    fn serial_and_ssh_connections_share_one_ordered_list() {
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        serial.insert_for_test(serial_live(
+            "com:b-com",
+            "d",
+            "b-com",
+            change(
+                ConnectionStatus::Reconnecting,
+                Some("the port was unplugged"),
+            ),
+        ));
+        ssh.insert_for_test(ssh_live(
+            "ssh:a-ssh",
+            "d",
+            "a-ssh",
+            Arc::new(Wire(AtomicBool::new(false))),
+        ));
+
+        let got = list(&serial, &ssh);
+
+        let ids: Vec<_> = got.iter().map(|v| v.connection_id.as_str()).collect();
+        assert_eq!(ids, ["com:b-com", "ssh:a-ssh"]);
+        assert_eq!(got[0].status, "reconnecting");
+        assert_eq!(got[0].reason.as_deref(), Some("the port was unplugged"));
+    }
+
+    #[test]
+    fn an_open_ssh_connection_is_listed_with_its_name_device_and_status() {
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        ssh.insert_for_test(ssh_live(
+            "ssh:thor-ssh",
+            "thor",
+            "thor-ssh",
+            Arc::new(Wire(AtomicBool::new(false))),
+        ));
+
+        let got = list(&serial, &ssh);
+
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].connection_id, "ssh:thor-ssh");
+        assert_eq!(got[0].device_id, "thor");
+        assert_eq!(got[0].kind, Kind::Ssh);
+        assert_eq!(got[0].name, "thor-ssh");
+        assert_eq!(got[0].status, "connected");
+    }
+
+    #[test]
+    fn a_reloaded_window_sees_a_dropped_connection_as_disconnected_with_the_reason() {
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        let wire = Arc::new(Wire(AtomicBool::new(false)));
+        ssh.insert_for_test(ssh_live("ssh:a-ssh", "a", "a-ssh", Arc::clone(&wire)));
+
+        // The link drops while no window is listening for the event.
+        wire.0.store(true, Ordering::SeqCst);
+        let got = list(&serial, &ssh);
+
+        assert_eq!(got[0].status, "disconnected");
+        assert_eq!(got[0].reason.as_deref(), Some("the connection was closed"));
+    }
+
+    #[test]
+    fn the_order_is_by_connection_id_so_tabs_do_not_shuffle() {
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        for id in ["ssh:c-ssh", "ssh:a-ssh", "ssh:b-ssh"] {
+            let name = id.trim_start_matches("ssh:");
+            ssh.insert_for_test(ssh_live(
+                id,
+                "d",
+                name,
+                Arc::new(Wire(AtomicBool::new(false))),
+            ));
+        }
+
+        let ids: Vec<_> = list(&serial, &ssh)
+            .into_iter()
+            .map(|v| v.connection_id)
+            .collect();
+
+        assert_eq!(ids, ["ssh:a-ssh", "ssh:b-ssh", "ssh:c-ssh"]);
+    }
+
+    #[test]
+    fn nothing_open_is_an_empty_list_not_an_error() {
+        assert!(list(&LiveConnections::default(), &SshConnections::default()).is_empty());
+    }
+}

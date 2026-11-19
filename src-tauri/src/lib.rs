@@ -10,6 +10,7 @@ pub mod serial;
 pub mod serial_commands;
 pub mod serial_monitor;
 pub mod serial_session;
+pub mod session_list;
 pub mod ssh_commands;
 pub mod ssh_monitor;
 pub mod ssh_prompt;
@@ -31,6 +32,7 @@ macro_rules! app_handler {
             serial::serial_permission_hint,
             serial_commands::session_open_serial,
             serial_commands::session_close,
+            session_list::session_list,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
