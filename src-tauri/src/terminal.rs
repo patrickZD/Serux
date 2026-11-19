@@ -49,7 +49,7 @@ pub fn encode_frame(first_ts: OffsetDateTime, payload: &[u8]) -> Vec<u8> {
 pub type Closer = Box<dyn FnOnce() + Send>;
 
 /// One terminal that the UI has open.
-struct Session {
+pub struct Session {
     link: Arc<dyn ByteLink>,
     /// Taken on the first close, so a link is closed once however many paths
     /// (replace, late close, shutdown) reach for it.
@@ -97,7 +97,7 @@ impl Sessions {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn get(&self, id: &str) -> Option<Arc<Session>> {
+    pub(crate) fn get(&self, id: &str) -> Option<Arc<Session>> {
         self.lock().get(id).cloned()
     }
 
@@ -196,13 +196,13 @@ impl Sessions {
     }
 
     /// The token of the session currently registered under `id`.
-    fn token_of(&self, id: &str) -> Option<u64> {
+    pub(crate) fn token_of(&self, id: &str) -> Option<u64> {
         self.get(id).map(|s| s.token)
     }
 
     /// Close the session only if it is still the one `token` was issued for.
     /// A close from an older open must not end the newer one.
-    fn remove_if_current(&self, id: &str, token: u64) {
+    pub(crate) fn remove_if_current(&self, id: &str, token: u64) {
         let mut map = self.lock();
         if map.get(id).is_some_and(|s| s.token == token) {
             if let Some(session) = map.remove(id) {
@@ -271,24 +271,15 @@ impl From<LinkError> for TerminalError {
     }
 }
 
-/// Open a terminal and start streaming its bytes into `on_data`. Returns the
-/// token of this open, which `terminal_close` needs to close it.
-#[command]
-pub async fn terminal_open(
-    connection_id: String,
+/// Send what `batcher` receives to the UI in `UI_FLUSH_MS` frames until `stop`
+/// is set, the link ends, or the webview goes away. It owns its own receiver, so
+/// a slow screen never slows the link or the recording (RL-05).
+pub fn stream_to_ui(
+    mut batcher: Batcher,
+    session: Option<Arc<Session>>,
+    stop: Arc<AtomicBool>,
     on_data: Channel<InvokeResponseBody>,
-    sessions: State<'_, Sessions>,
-) -> Result<u64, TerminalError> {
-    let (link, stop) = sessions.register(&connection_id)?;
-    let token = sessions.token_of(&connection_id).unwrap_or(0);
-    let session = sessions.get(&connection_id);
-    let mut batcher = Batcher::new(link.subscribe());
-    // Greet after subscribing, so the first line is not missed.
-    link.push_rx(
-        b"Serux demo terminal (v0.1)
-",
-    );
-
+) {
     tauri::async_runtime::spawn(async move {
         let interval = Duration::from_millis(UI_FLUSH_MS);
         while !stop.load(Ordering::Relaxed) {
@@ -313,6 +304,26 @@ pub async fn terminal_open(
             }
         }
     });
+}
+
+/// Open a terminal and start streaming its bytes into `on_data`. Returns the
+/// token of this open, which `terminal_close` needs to close it.
+#[command]
+pub async fn terminal_open(
+    connection_id: String,
+    on_data: Channel<InvokeResponseBody>,
+    sessions: State<'_, Sessions>,
+) -> Result<u64, TerminalError> {
+    let (link, stop) = sessions.register(&connection_id)?;
+    let token = sessions.token_of(&connection_id).unwrap_or(0);
+    let session = sessions.get(&connection_id);
+    let batcher = Batcher::new(link.subscribe());
+    // Greet after subscribing, so the first line is not missed.
+    link.push_rx(
+        b"Serux demo terminal (v0.1)
+",
+    );
+    stream_to_ui(batcher, session, stop, on_data);
     Ok(token)
 }
 

@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serux_store::device::{Device, DeviceBook, DeviceInput};
+use serux_store::meta::{DeviceSnapshot, TagSnapshot};
 use serux_store::tags::{Tag, TagBook, TagColor};
 use serux_types::ids::{DeviceId, TagId};
 use time::OffsetDateTime;
@@ -108,6 +109,34 @@ impl CatalogState {
 
     pub fn catalog(&self) -> Catalog {
         catalog_of(&self.lock())
+    }
+
+    /// What a session file keeps about a device: its names as they are now. A
+    /// tag renamed later does not change an old session (ADR-0041).
+    pub fn snapshot_of(&self, id: &str) -> Result<DeviceSnapshot, CatalogError> {
+        let id = parse_device(id)?;
+        let books = self.lock();
+        let device = books
+            .devices
+            .get(&id)
+            .ok_or_else(|| CatalogError::new("device not found"))?;
+        let tags = device
+            .tags
+            .iter()
+            // A tag deleted while the device still named it has no name to keep.
+            .filter_map(|t| books.tags.get(t))
+            .map(|t| TagSnapshot {
+                id: t.id.clone(),
+                name: t.name.clone(),
+            })
+            .collect();
+        Ok(DeviceSnapshot {
+            id: device.id.clone(),
+            name: device.name.clone(),
+            model_no: device.model_no.clone(),
+            software_version: device.software_version.clone(),
+            tags,
+        })
     }
 
     pub fn create_device(&self, form: DeviceForm) -> Result<Catalog, CatalogError> {
@@ -393,6 +422,57 @@ mod tests {
 
     fn state(home: &Home) -> CatalogState {
         CatalogState::open(home.0.clone()).unwrap()
+    }
+
+    #[test]
+    fn a_device_snapshot_carries_the_names_the_session_file_will_keep() {
+        let home = Home::new("snapshot");
+        let c = state(&home);
+        c.create_tag("帕西尼", None).unwrap();
+        let tag = c.catalog().tags[0].id.clone();
+        c.create_device(DeviceForm {
+            name: "N60-A1D1".into(),
+            model_no: Some("N60".into()),
+            software_version: Some("JetPack 7.1".into()),
+            tags: vec![tag.clone()],
+        })
+        .unwrap();
+        let id = c.catalog().devices[0].id.clone();
+
+        let snap = c.snapshot_of(&id).unwrap();
+
+        assert_eq!(snap.id.as_str(), id);
+        assert_eq!(snap.name, "N60-A1D1");
+        assert_eq!(snap.model_no.as_deref(), Some("N60"));
+        assert_eq!(snap.software_version.as_deref(), Some("JetPack 7.1"));
+        assert_eq!(snap.tags.len(), 1);
+        assert_eq!(snap.tags[0].id.as_str(), tag);
+        assert_eq!(
+            snap.tags[0].name, "帕西尼",
+            "the name at the time, not a reference"
+        );
+    }
+
+    #[test]
+    fn a_device_without_tags_or_model_still_snapshots() {
+        let home = Home::new("snapshot-bare");
+        let c = state(&home);
+        c.create_device(form("Bare")).unwrap();
+        let id = c.catalog().devices[0].id.clone();
+
+        let snap = c.snapshot_of(&id).unwrap();
+
+        assert!(snap.tags.is_empty() && snap.model_no.is_none() && snap.software_version.is_none());
+    }
+
+    #[test]
+    fn an_unknown_or_malformed_device_id_is_an_error_not_a_panic() {
+        let home = Home::new("snapshot-missing");
+        let c = state(&home);
+
+        assert!(c.snapshot_of("no-such-device").is_err());
+        assert!(c.snapshot_of("Not A Slug!").is_err());
+        assert!(c.snapshot_of("").is_err());
     }
 
     #[test]

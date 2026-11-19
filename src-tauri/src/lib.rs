@@ -5,7 +5,9 @@ pub mod bench;
 pub mod catalog;
 pub mod device_session;
 pub mod open_serial;
+pub mod recording_pump;
 pub mod serial;
+pub mod serial_commands;
 pub mod serial_session;
 pub mod startup;
 pub mod terminal;
@@ -22,6 +24,8 @@ macro_rules! app_handler {
             terminal::terminal_close,
             serial::serial_list_ports,
             serial::serial_permission_hint,
+            serial_commands::session_open_serial,
+            serial_commands::session_close,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,
@@ -45,6 +49,7 @@ pub fn run() {
     pending.set(startup::run_recovery_in_default_home());
     let builder = tauri::Builder::default()
         .manage(terminal::Sessions::default())
+        .manage(serial_commands::LiveConnections::default())
         .manage(pending)
         .setup(|app| {
             use tauri::Manager;
@@ -52,8 +57,11 @@ pub fn run() {
             // starting empty, which would overwrite the real file on the next save.
             let home = serux_store::home::serux_home()?;
             std::fs::create_dir_all(&home)?;
-            let state = catalog::CatalogState::open(home).map_err(|e| e.message)?;
+            let state = catalog::CatalogState::open(home.clone()).map_err(|e| e.message)?;
             app.manage(state);
+            app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
+                home,
+            )));
             Ok(())
         });
     #[cfg(not(debug_assertions))]

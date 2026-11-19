@@ -43,7 +43,7 @@ pub trait ClosingOpener {
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenError {
     /// F-SER-10: the device already has a serial port up. Nothing was opened.
-    DeviceBusy { port: String },
+    DeviceBusy { port: String, connection: String },
     /// The port could not be opened. The text is for the user.
     Port(String),
     /// The session could not be recorded; the port was closed again.
@@ -67,10 +67,11 @@ pub fn open_serial(
 ) -> Result<Opened, OpenError> {
     let device = req.device.id.as_str().to_owned();
     // Step 1: ask before touching hardware.
-    if let Err(SessionError::SerialAlreadyOpen { port, .. }) =
-        sessions.check_can_open_serial(&device)
+    if let Err(SessionError::SerialAlreadyOpen {
+        port, connection, ..
+    }) = sessions.check_can_open_serial(&device)
     {
-        return Err(OpenError::DeviceBusy { port });
+        return Err(OpenError::DeviceBusy { port, connection });
     }
     // Step 2.
     let opened = opener.open(&req.port).map_err(OpenError::Port)?;
@@ -89,7 +90,9 @@ pub fn open_serial(
         Err(e) => {
             (opened.close)();
             Err(match e {
-                SessionError::SerialAlreadyOpen { port, .. } => OpenError::DeviceBusy { port },
+                SessionError::SerialAlreadyOpen {
+                    port, connection, ..
+                } => OpenError::DeviceBusy { port, connection },
                 other => OpenError::Record(other.to_string()),
             })
         }
@@ -258,7 +261,11 @@ mod tests {
 
         let refused = open_serial(&sessions, &opener, request(&d, "COM6"), now());
 
-        assert!(matches!(refused, Err(OpenError::DeviceBusy { ref port }) if port == "COM5"));
+        assert!(matches!(
+            refused,
+            Err(OpenError::DeviceBusy { ref port, ref connection })
+                if port == "COM5" && connection == "COM5"
+        ));
         assert_eq!(
             opener.opens.load(Ordering::SeqCst),
             1,

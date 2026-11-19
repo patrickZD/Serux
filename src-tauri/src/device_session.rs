@@ -32,7 +32,11 @@ pub enum SessionError {
     /// The device already has a connected serial port (F-SER-10).
     SerialAlreadyOpen {
         device: String,
+        /// The port in use, such as `COM5`.
         port: String,
+        /// The name the user gave that connection, such as `n60-a1d1-com`. The
+        /// notice in the dialog names this, and the button disconnects it.
+        connection: String,
     },
     /// No connection with that id is open in this session.
     UnknownConnection(String),
@@ -42,7 +46,7 @@ pub enum SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SessionError::SerialAlreadyOpen { device, port } => write!(
+            SessionError::SerialAlreadyOpen { device, port, .. } => write!(
                 f,
                 "device {device} already has a connected serial port ({port}); close it first"
             ),
@@ -132,10 +136,11 @@ impl DeviceSessions {
     /// between this question and the answer.
     pub fn check_can_open_serial(&self, device: &str) -> Result<(), SessionError> {
         match lock(&self.inner).get(device) {
-            Some(session) => match session.open_serial_port() {
-                Some(port) => Err(SessionError::SerialAlreadyOpen {
+            Some(session) => match session.open_serial() {
+                Some((port, connection)) => Err(SessionError::SerialAlreadyOpen {
                     device: device.to_owned(),
                     port,
+                    connection,
                 }),
                 None => Ok(()),
             },
@@ -256,10 +261,12 @@ impl DeviceSession {
         })
     }
 
-    /// The port of the serial connection that is open now, if any.
-    fn open_serial_port(&self) -> Option<String> {
+    /// The port and the user's name of the serial connection that is open now.
+    fn open_serial(&self) -> Option<(String, String)> {
         self.open.values().find_map(|o| match &o.snapshot.config {
-            ConnectionConfig::Serial { port, .. } => Some(port.clone()),
+            ConnectionConfig::Serial { port, .. } => {
+                Some((port.clone(), o.snapshot.display_name.clone()))
+            }
             ConnectionConfig::Ssh { .. } => None,
         })
     }
@@ -268,10 +275,11 @@ impl DeviceSession {
         // F-SER-10: one connected serial port per device. Checked before
         // anything is written, so a refused port leaves no trace.
         if c.id.kind() == ConnectionKind::Com {
-            if let Some(port) = self.open_serial_port() {
+            if let Some((port, connection)) = self.open_serial() {
                 return Err(SessionError::SerialAlreadyOpen {
                     device: self.meta.device.id.as_str().to_owned(),
                     port,
+                    connection,
                 });
             }
         }
@@ -492,7 +500,8 @@ mod tests {
             refused.unwrap_err(),
             SessionError::SerialAlreadyOpen {
                 device: "thor-a".into(),
-                port: "COM5".into()
+                port: "COM5".into(),
+                connection: "COM5".into(),
             }
         );
         // The refused port left no trace: not in meta, and no log file.
@@ -638,7 +647,8 @@ mod tests {
             sessions.check_can_open_serial(id.as_str()),
             Err(SessionError::SerialAlreadyOpen {
                 device: "thor-a".into(),
-                port: "COM5".into()
+                port: "COM5".into(),
+                connection: "COM5".into(),
             })
         );
     }
