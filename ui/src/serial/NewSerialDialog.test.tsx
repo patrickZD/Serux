@@ -260,17 +260,59 @@ describe("NewSerialDialog", () => {
     expect(screen.queryByRole("button", { name: /remove tag/i })).toBeNull();
   });
 
-  it("refuses to open while the device has another serial connection up, and names it", async () => {
+  it("warns as soon as the device is chosen, names the connection in the way and disables Open", async () => {
     const { onSubmit } = await open(undefined, undefined, {
       "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }],
     });
 
+    // No port picked and nothing clicked: the notice is already there.
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("n60-a1d1-com");
+    expect(notice.textContent).toContain("Disconnect");
+    expect(notice.textContent).toContain("will not");
+    const open_ = screen.getByRole("button", { name: "Open port" }) as HTMLButtonElement;
+    expect(open_.disabled).toBe(true);
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
-
+    fireEvent.click(open_);
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("n60-a1d1-com");
-    expect(screen.getByRole("alert").textContent).toContain("Disconnect");
+  });
+
+  it("drops the notice and enables Open when another device is chosen", async () => {
+    await open(undefined, undefined, {
+      "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }],
+    });
+
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
+
+    expect(screen.queryByRole("status")).toBeNull();
+    const open_ = screen.getByRole("button", { name: "Open port" }) as HTMLButtonElement;
+    expect(open_.disabled).toBe(false);
+  });
+
+  it("shows no notice for a device whose serial connection is down", async () => {
+    await open(undefined, undefined, {
+      "n60-a1d1": [{ name: "n60-a1d1-com", state: "disconnected" }],
+    });
+
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("offers to disconnect the connection in the way, and does nothing else", async () => {
+    const onDisconnect = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{ "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }] }}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        onDisconnect={onDisconnect}
+      />,
+    );
+    await screen.findByText("COM5");
+
+    fireEvent.click(screen.getByRole("button", { name: /disconnect n60-a1d1-com/i }));
+
+    await waitFor(() => expect(onDisconnect).toHaveBeenCalledWith("n60-a1d1", "n60-a1d1-com"));
   });
 
   it("allows another device to open while this one is busy", async () => {

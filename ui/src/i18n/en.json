@@ -78,7 +78,7 @@
     "delayRange": "Enter a whole number from 0 to {{max}}.",
     "delayUnit": "ms",
     "device": "Device",
-    "deviceBusy": "This device already has a serial connection up ({{name}}). Disconnect it first.",
+    "deviceBusy": "This device already has a serial port in use ({{name}}). Disconnect it before opening another; Serux will not do it for you, so work in progress is not cut off.",
     "dtrOnOpen": "DTR high on open",
     "dtrRts": "DTR / RTS",
     "flow": "Flow control",
@@ -113,7 +113,9 @@
     "tags": "Customer tags",
     "timestamp": "Timestamp",
     "timestampPerLine": "Show on every line",
-    "title": "New serial session"
+    "title": "New serial session",
+    "busyTitle": "This device already has a serial port in use",
+    "disconnectNamed": "Disconnect {{name}}"
   },
   "serialPermission": {
     "copied": "Copied",

@@ -78,7 +78,7 @@
     "delayRange": "请输入 0 到 {{max}} 之间的整数。",
     "delayUnit": "ms",
     "device": "所属设备",
-    "deviceBusy": "这台设备已有串口连接在使用（{{name}}），请先断开。",
+    "deviceBusy": "这台设备的串口已在使用（{{name}}）。请先断开它再打开新串口；Serux 不会替你断开，以免打断正在进行的操作。",
     "dtrOnOpen": "打开时拉高 DTR",
     "dtrRts": "DTR / RTS",
     "flow": "流控",
@@ -113,7 +113,9 @@
     "tags": "客户标签",
     "timestamp": "时间戳",
     "timestampPerLine": "每行显示",
-    "title": "新建串口会话"
+    "title": "新建串口会话",
+    "busyTitle": "这台设备的串口已在使用",
+    "disconnectNamed": "断开 {{name}}"
   },
   "serialPermission": {
     "copied": "已复制",

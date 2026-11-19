@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Catalog, TagView } from "../device/api";
 import { TagPill } from "../tags/TagPill";
+import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import {
   BAUD_MAX,
@@ -58,12 +59,19 @@ export function NewSerialDialog({
   connections,
   onSubmit,
   onCancel,
+  onDisconnect,
   loadPorts = listPorts,
 }: {
   catalog: Catalog;
   connections: Readonly<Record<string, readonly SavedConnection[]>>;
   onSubmit: (form: SerialSessionForm) => Promise<void>;
   onCancel: () => void;
+  /**
+   * Disconnects the serial connection that blocks this device (F-SER-10). Only
+   * the user's click calls it: Serux never disconnects by itself. Without it
+   * the notice still shows but offers no button.
+   */
+  onDisconnect?: (deviceId: string, connectionName: string) => Promise<void>;
   /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
   loadPorts?: () => Promise<PortView[]>;
 }) {
@@ -84,6 +92,9 @@ export function NewSerialDialog({
 
   const saved = useMemo(() => connections[deviceId] ?? [], [connections, deviceId]);
   const takenNames = useMemo(() => saved.map((c) => c.name), [saved]);
+  // One serial connection up per device (F-SER-10): known as soon as the device
+  // is chosen, so the user hears it before filling in the form, not after.
+  const gate = checkCanOpen(saved);
   const device = catalog.devices.find((d) => d.id === deviceId);
   const deviceTags: TagView[] = (device?.tags ?? [])
     .map((id) => catalog.tags.find((tag) => tag.id === id))
@@ -95,6 +106,23 @@ export function NewSerialDialog({
       setName(defaultConnectionName(deviceId, takenNames));
     }
   }, [deviceId, takenNames, nameEdited]);
+
+  // The user's own click on the notice. The list of connections is the
+  // caller's, so after this resolves it passes a new `connections` prop and the
+  // notice goes away by itself.
+  async function disconnectBlocker(connectionName: string) {
+    if (onDisconnect === undefined) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await onDisconnect(deviceId, connectionName);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const refresh = useCallback(() => {
     setError(null);
@@ -154,9 +182,9 @@ export function NewSerialDialog({
       setError(t("serial.choosePort"));
       return;
     }
-    const gate = checkCanOpen(saved);
+    // Open is disabled while the device is busy; this guards a submit that
+    // still gets through, such as Enter in a field.
     if (!gate.ok) {
-      setError(t("serial.deviceBusy", { name: gate.blockedBy }));
       return;
     }
     let baudRate = line.baudRate;
@@ -192,6 +220,27 @@ export function NewSerialDialog({
         </div>
 
         <div className="srx-nf__bd">
+          {!gate.ok && (
+            <div role="status" className="srx-nf__notice">
+              <Icon name="warning" />
+              <div>
+                <div className="srx-nf__notice-t">{t("serial.busyTitle")}</div>
+                <div className="srx-nf__notice-d">
+                  {t("serial.deviceBusy", { name: gate.blockedBy })}
+                </div>
+              </div>
+              {onDisconnect !== undefined && (
+                <button
+                  type="button"
+                  className="srx-nf__notice-a"
+                  disabled={busy}
+                  onClick={() => void disconnectBlocker(gate.blockedBy)}
+                >
+                  {t("serial.disconnectNamed", { name: gate.blockedBy })}
+                </button>
+              )}
+            </div>
+          )}
           <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-conn`}>
             <h3 className="srx-nf__st" id={`${ids}-g-conn`}>
               {t("serial.groupConnection")}
@@ -457,7 +506,7 @@ export function NewSerialDialog({
           <button type="button" onClick={onCancel}>
             {t("serial.cancel")}
           </button>
-          <button type="submit" disabled={busy}>
+          <button type="submit" disabled={busy || !gate.ok}>
             {t("serial.open")}
           </button>
         </div>

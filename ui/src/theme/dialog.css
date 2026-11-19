@@ -188,6 +188,54 @@
   color: var(--srx-fg-primary);
 }
 
+/* Says what blocks the action and offers the way out (F-SER-10). */
+.srx-nf__notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--srx-risk-r2) 45%, var(--srx-line));
+  border-left: 3px solid var(--srx-risk-r2);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--srx-risk-r2) 9%, var(--srx-bg-panel));
+  line-height: 1.5;
+}
+
+.srx-nf__notice > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--srx-risk-r2);
+}
+
+.srx-nf__notice-t {
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+}
+
+.srx-nf__notice-d {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-nf__notice-a {
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.srx-nf__notice-a:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .srx-nf__opt {
   margin-left: 6px;
   font-size: 11px;
