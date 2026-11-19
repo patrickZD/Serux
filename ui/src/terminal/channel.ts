@@ -72,14 +72,19 @@ function asError(reason: unknown): Error {
   return new Error(String(reason));
 }
 
-export async function openTerminal(
-  connectionId: string,
-  sink: ByteSink,
-): Promise<TerminalConnection> {
-  let closed = false;
-  const channel = new Channel<unknown>();
-  channel.onmessage = (data) => {
-    if (closed) {
+/**
+ * A channel that turns each backend frame into bytes and a time for `sink`. The
+ * handler is returned so a caller that is given a ready-made channel can use the
+ * same decoding. A malformed message is ignored, so it cannot break the terminal.
+ */
+export function newByteChannel(sink: ByteSink): {
+  channel: Channel<unknown>;
+  handler: (data: unknown) => void;
+  stop: () => void;
+} {
+  let stopped = false;
+  const handler = (data: unknown) => {
+    if (stopped) {
       return;
     }
     const raw = toBytes(data);
@@ -88,14 +93,22 @@ export async function openTerminal(
       sink(frame.bytes, frame.receivedAtMs);
     }
   };
+  const channel = new Channel<unknown>();
+  channel.onmessage = handler;
+  return { channel, handler, stop: () => void (stopped = true) };
+}
 
-  let token: number;
-  try {
-    token = await invoke<number>("terminal_open", { connectionId, onData: channel });
-  } catch (reason) {
-    throw asError(reason);
-  }
-
+/**
+ * The commands that act on an open session. Separate from how the session was
+ * opened, so the demo link (`terminal_open`) and a real serial or SSH session
+ * (`session_open_*`, which own their channel) share them.
+ */
+function connectionOf(
+  connectionId: string,
+  stop: () => void,
+  closeSession: () => Promise<void>,
+): TerminalConnection {
+  let closed = false;
   return {
     async input(bytes) {
       if (closed || bytes.length === 0) {
@@ -130,9 +143,44 @@ export async function openTerminal(
         return;
       }
       closed = true;
-      // The token ties this close to this open. A re-open of the same id gets a
-      // new token, so a late close cannot end the newer session.
-      await invoke("terminal_close", { connectionId, token });
+      stop();
+      await closeSession();
     },
   };
+}
+
+/** What `newByteChannel` returns: the channel to hand to the open command, and how to silence it. */
+export type ByteChannel = ReturnType<typeof newByteChannel>;
+
+/**
+ * Take hold of a session a `session_open_*` command already opened. That command
+ * was given `bytes.channel` and returned the connection id. Closing ends the
+ * connection, not just the view: a real connection has no use without its
+ * screen, and `session_close` also writes the end of the record.
+ *
+ * Taking the whole `ByteChannel` rather than a loose `stop` function means a
+ * caller cannot wire up the wrong one, and delivery really stops on close.
+ */
+export function attachTerminal(connectionId: string, bytes: ByteChannel): TerminalConnection {
+  return connectionOf(connectionId, bytes.stop, async () => {
+    await invoke("session_close", { connectionId });
+  });
+}
+
+export async function openTerminal(
+  connectionId: string,
+  sink: ByteSink,
+): Promise<TerminalConnection> {
+  const { channel, stop } = newByteChannel(sink);
+  let token: number;
+  try {
+    token = await invoke<number>("terminal_open", { connectionId, onData: channel });
+  } catch (reason) {
+    throw asError(reason);
+  }
+  // The token ties this close to this open. A re-open of the same id gets a
+  // new token, so a late close cannot end the newer session.
+  return connectionOf(connectionId, stop, async () => {
+    await invoke("terminal_close", { connectionId, token });
+  });
 }

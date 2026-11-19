@@ -4,6 +4,14 @@
     "devices": "设备",
     "title": "Serux"
   },
+  "banner": {
+    "hostKeyKnown": "主机密钥已记录",
+    "hostKeyNew": "首次连接这台主机",
+    "hostKeyUpdated": "主机密钥已更新",
+    "recordOn": "会话记录已开启",
+    "serial": "串口 {{port}} · {{baud}} {{frame}}",
+    "ssh": "SSH {{target}}"
+  },
   "device": {
     "addTag": "添加标签",
     "cancel": "取消",

@@ -487,6 +487,127 @@ describe("TerminalPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  describe("startup banner (DESIGN.md 3.1.3)", () => {
+    const BANNER = "BANNER-TEXT\r\n";
+
+    it("writes nothing extra when no banner is given", async () => {
+      render(<TerminalPanel connectionId="a" />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      expect(h.terms[0]?.written).toEqual([]);
+    });
+
+    it("writes the banner to the screen once the session is open", async () => {
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
+      expect(written).toEqual([BANNER]);
+    });
+
+    it("puts the banner ahead of the first device bytes", async () => {
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      act(() => h.conns[0]?.sink(new Uint8Array([104, 105]), 1000));
+
+      const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
+      expect(written).toEqual([BANNER, "hi"]);
+    });
+
+    it("holds device bytes that arrive while the session is still opening, so the banner is still first", async () => {
+      // A serial port can speak the moment it opens, before the open call
+      // returns. Those bytes must wait for the banner, not jump ahead of it.
+      let release: () => void = () => {};
+      h.openTerminal.mockImplementationOnce(async (id, sink) => {
+        sink(new Uint8Array([88]), 500); // device speaks first
+        await new Promise<void>((done) => (release = done));
+        const conn = {
+          id,
+          sink,
+          inputs: [] as Uint8Array[],
+          pastes: [] as string[],
+          pasteResult: false,
+          resizes: [] as Array<[number, number]>,
+          views: [] as unknown[],
+          closed: 0,
+        };
+        h.conns.push(conn);
+        return {
+          input: async () => {},
+          paste: async () => false,
+          resize: async () => {},
+          setView: async () => {},
+          close: async () => {},
+        };
+      });
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.openTerminal).toHaveBeenCalled());
+
+      expect(h.terms[0]?.written).toEqual([]);
+      release();
+      await waitFor(() => expect(h.terms[0]?.written.length).toBe(2));
+
+      const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
+      expect(written).toEqual([BANNER, "X"]);
+    });
+
+    it("gives the banner no receive time: it is not something the device sent", async () => {
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      // A write through the time column starts with a mark; the banner must not.
+      expect(h.terms[0]?.events).toEqual(["write"]);
+      expect(h.terms[0]?.markers).toEqual([]);
+    });
+
+    it("drops held bytes when the session fails to open, instead of showing half a session", async () => {
+      let fail: () => void = () => {};
+      h.openTerminal.mockImplementationOnce(async (_id, sink) => {
+        sink(new Uint8Array([88]), 500);
+        await new Promise<void>((done) => (fail = done));
+        throw new Error("no such session");
+      });
+      const { rerender } = render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.openTerminal).toHaveBeenCalled());
+
+      fail();
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+      // Whatever happens next, the held byte must not appear on a dead session.
+      rerender(<TerminalPanel connectionId="a" banner={BANNER} />);
+
+      expect(h.terms[0]?.written).toEqual([]);
+    });
+
+    it("never sends the banner to the device or the record", async () => {
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      expect(h.conns[0]?.inputs).toEqual([]);
+      expect(h.conns[0]?.pastes).toEqual([]);
+    });
+
+    it("prints it once, not again when the theme changes or the view is switched", async () => {
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      document.documentElement.setAttribute("data-theme", "light");
+      await Promise.resolve();
+
+      const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
+      expect(written.filter((w) => w === BANNER)).toHaveLength(1);
+    });
+
+    it("does not print it when the session fails to open", async () => {
+      h.control.rejectOpen = "no such session";
+      render(<TerminalPanel connectionId="a" banner={BANNER} />);
+
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+
+      expect(h.terms[0]?.written).toEqual([]);
+    });
+  });
+
   const at = Date.UTC(2026, 10, 18, 12, 0, 0, 123);
   const zoneOf = (ms: number) => -new Date(ms).getTimezoneOffset();
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { openTerminal, splitFrame } from "./channel";
+import { attachTerminal, newByteChannel, openTerminal, splitFrame } from "./channel";
 
 // The Tauri bridge is replaced by recording fakes. These tests check how the
 // module talks to the backend, not Tauri itself.
@@ -213,5 +213,81 @@ describe("openTerminal", () => {
 
     const close = calls.find((c) => c.cmd === "terminal_close");
     expect(close?.args).toEqual({ connectionId: "a", token: 1 });
+  });
+});
+
+describe("attachTerminal (a session the backend already opened)", () => {
+  it("does not call terminal_open: the session command owns the channel", () => {
+    attachTerminal("com:n60-com", newByteChannel(() => {}));
+
+    expect(calls.some((c) => c.cmd === "terminal_open")).toBe(false);
+  });
+
+  it("delivers frames from the channel it was given, in order", () => {
+    const got: number[][] = [];
+    const bytes = newByteChannel((b) => got.push([...b]));
+    attachTerminal("com:n60-com", bytes);
+
+    bytes.channel.onmessage(frame(1, [1, 2]));
+    bytes.channel.onmessage(frame(2, [3]));
+
+    expect(got).toEqual([[1, 2], [3]]);
+  });
+
+  it("closes through session_close, which also ends the record", async () => {
+    const term = attachTerminal("com:n60-com", newByteChannel(() => {}));
+
+    await term.close();
+
+    expect(calls.find((c) => c.cmd === "session_close")?.args).toEqual({
+      connectionId: "com:n60-com",
+    });
+    expect(calls.some((c) => c.cmd === "terminal_close")).toBe(false);
+  });
+
+  it("closing twice sends one close", async () => {
+    const term = attachTerminal("a", newByteChannel(() => {}));
+
+    await term.close();
+    await term.close();
+
+    expect(calls.filter((c) => c.cmd === "session_close")).toHaveLength(1);
+  });
+
+  it("stops delivering the moment it is closed", async () => {
+    const got: number[][] = [];
+    const bytes = newByteChannel((b) => got.push([...b]));
+    const term = attachTerminal("a", bytes);
+
+    await term.close();
+    bytes.channel.onmessage(frame(1, [9]));
+
+    expect(got).toEqual([]);
+  });
+
+  it("sends input and resize to the same connection id", async () => {
+    const term = attachTerminal("ssh:t-ssh", newByteChannel(() => {}));
+
+    await term.input(new Uint8Array([104]));
+    await term.resize(30, 100);
+
+    expect(calls.find((c) => c.cmd === "terminal_input")?.args.connectionId).toBe("ssh:t-ssh");
+    expect(calls.find((c) => c.cmd === "terminal_resize")?.args).toEqual({
+      connectionId: "ssh:t-ssh",
+      rows: 30,
+      cols: 100,
+    });
+  });
+
+  it("does nothing on input, resize or view after close", async () => {
+    const term = attachTerminal("a", newByteChannel(() => {}));
+    await term.close();
+    calls.length = 0;
+
+    await term.input(new Uint8Array([1]));
+    await term.resize(1, 1);
+    await term.setView({ kind: "hex" });
+
+    expect(calls).toHaveLength(0);
   });
 });

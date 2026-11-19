@@ -35,10 +35,18 @@ function bufferLines(term: Terminal): string[] {
 export function TerminalPanel({
   connectionId,
   timestamps = true,
+  banner,
 }: {
   connectionId: string;
   /** Show the host receive time of each line (F-SER-05). */
   timestamps?: boolean;
+  /**
+   * Text printed once at the top when the session opens (DESIGN.md 3.1.3). It
+   * goes to the screen only: not to the device, and not to the session record,
+   * which keeps the bytes that travelled (RL-16). Read when the session opens,
+   * so changing it later does not print it again.
+   */
+  banner?: string;
 }) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,6 +65,9 @@ export function TerminalPanel({
   // through a ref instead of being rebuilt when the setting changes.
   const writeRef = useRef(time.write);
   writeRef.current = time.write;
+  // Read once when the session opens; a later change must not print it again.
+  const bannerRef = useRef(banner);
+  bannerRef.current = banner;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -125,9 +136,20 @@ export function TerminalPanel({
       attributeFilter: ["data-theme"],
     });
 
-    openTerminal(connectionId, (bytes, receivedAtMs) =>
-      writeRef.current(term, bytes, receivedAtMs),
-    )
+    // With a banner, bytes that arrive before the session is confirmed open are
+    // held, so the banner is always the first thing on the screen. Without one
+    // nothing is held and bytes go straight through, as before.
+    const bannerText = bannerRef.current;
+    let ready = bannerText === undefined;
+    let held: Array<[Uint8Array, number]> = [];
+
+    openTerminal(connectionId, (bytes, receivedAtMs) => {
+      if (!ready) {
+        held.push([bytes, receivedAtMs]);
+        return;
+      }
+      writeRef.current(term, bytes, receivedAtMs);
+    })
       .then((opened) => {
         if (disposed) {
           // The panel went away while the session was opening. Close it, or
@@ -137,9 +159,20 @@ export function TerminalPanel({
         }
         connection = opened;
         connectionRef.current = opened;
+        if (bannerText !== undefined) {
+          // Straight to xterm, not through the time column: the banner is not
+          // something the device sent, so it has no receive time (RL-16).
+          term.write(new TextEncoder().encode(bannerText));
+          ready = true;
+          for (const [bytes, at] of held) {
+            writeRef.current(term, bytes, at);
+          }
+          held = [];
+        }
         void opened.resize(term.rows, term.cols);
       })
       .catch((reason: unknown) => {
+        held = [];
         if (!disposed) {
           setFailure(reason instanceof Error ? reason.message : String(reason));
         }
