@@ -43,9 +43,17 @@ pub fn encode_frame(first_ts: OffsetDateTime, payload: &[u8]) -> Vec<u8> {
     frame
 }
 
+/// What ends a link. Each kind has its own way (a serial port is closed, an SSH
+/// channel is closed asynchronously, a `MemLink` is disconnected), so the one
+/// that opened the link hands the way in.
+pub type Closer = Box<dyn FnOnce() + Send>;
+
 /// One terminal that the UI has open.
 struct Session {
-    link: Arc<MemLink>,
+    link: Arc<dyn ByteLink>,
+    /// Taken on the first close, so a link is closed once however many paths
+    /// (replace, late close, shutdown) reach for it.
+    closer: Mutex<Option<Closer>>,
     stop: Arc<AtomicBool>,
     /// Which registration this is. A later open of the same id gets a new
     /// token, so a close that arrives late can tell it is for an older session.
@@ -56,6 +64,19 @@ struct Session {
 }
 
 impl Session {
+    /// Stop the stream and close the link, once.
+    fn shut(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let closer = self
+            .closer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(close) = closer {
+            close();
+        }
+    }
+
     fn show(&self, bytes: &[u8]) -> Vec<u8> {
         self.filter
             .lock()
@@ -80,31 +101,44 @@ impl Sessions {
         self.lock().get(id).cloned()
     }
 
-    /// Register a demo session. If one is already open for this id, it is
-    /// stopped and replaced: the UI effect runs twice in React StrictMode, so
-    /// a second open must not fail (Prove-It, 2026-11-18). Only the id "" is refused.
-    fn register(&self, id: &str) -> Result<(Arc<MemLink>, Arc<AtomicBool>), TerminalError> {
+    /// Put `link` under `id`. A session already open for this id is stopped and
+    /// closed first: the UI effect runs twice in React StrictMode, so a second
+    /// open must not fail (Prove-It, 2026-11-18). Only the id "" is refused.
+    pub fn attach(
+        &self,
+        id: &str,
+        link: Arc<dyn ByteLink>,
+        closer: Closer,
+    ) -> Result<Arc<AtomicBool>, TerminalError> {
         if id.is_empty() {
             return Err(TerminalError::new("connection_id must not be empty"));
         }
-        let link = MemLink::new(ConsoleMode::Echo);
         let stop = Arc::new(AtomicBool::new(false));
         // Replace under one lock, so no stream of the old session can outlive
         // the new one and overwrite its bytes.
         let mut map = self.lock();
         if let Some(previous) = map.remove(id) {
-            previous.stop.store(true, Ordering::Relaxed);
-            previous.link.disconnect();
+            previous.shut();
         }
         map.insert(
             id.to_owned(),
             Arc::new(Session {
-                link: link.clone(),
+                link,
+                closer: Mutex::new(Some(closer)),
                 stop: stop.clone(),
                 token: self.next_token.fetch_add(1, Ordering::Relaxed),
                 filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
             }),
         );
+        Ok(stop)
+    }
+
+    /// Register the demo session: a `MemLink` with a fake console. It goes away
+    /// with the real sessions in T35e.
+    fn register(&self, id: &str) -> Result<(Arc<MemLink>, Arc<AtomicBool>), TerminalError> {
+        let link = MemLink::new(ConsoleMode::Echo);
+        let closing = Arc::clone(&link);
+        let stop = self.attach(id, link.clone(), Box::new(move || closing.disconnect()))?;
         Ok((link, stop))
     }
 
@@ -157,8 +191,7 @@ impl Sessions {
     fn remove(&self, id: &str) {
         let removed = self.lock().remove(id);
         if let Some(session) = removed {
-            session.stop.store(true, Ordering::Relaxed);
-            session.link.disconnect();
+            session.shut();
         }
     }
 
@@ -173,8 +206,7 @@ impl Sessions {
         let mut map = self.lock();
         if map.get(id).is_some_and(|s| s.token == token) {
             if let Some(session) = map.remove(id) {
-                session.stop.store(true, Ordering::Relaxed);
-                session.link.disconnect();
+                session.shut();
             }
         }
     }
@@ -552,6 +584,99 @@ mod late_close_tests {
         s.register("a").unwrap();
 
         assert_ne!(first, s.token_of("a").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod any_link_tests {
+    use super::*;
+    use serux_transport::{LinkState, RxChunk};
+    use std::sync::atomic::AtomicUsize;
+    use tokio::sync::broadcast;
+
+    /// A link that is not a `MemLink`: records its writes and how often it was closed.
+    struct FakeLink {
+        tx: broadcast::Sender<RxChunk>,
+        written: Mutex<Vec<u8>>,
+        closed: AtomicUsize,
+    }
+
+    impl ByteLink for FakeLink {
+        fn write(&self, bytes: WriteBytes) -> Result<(), LinkError> {
+            self.written
+                .lock()
+                .unwrap()
+                .extend_from_slice(bytes.as_slice());
+            Ok(())
+        }
+        fn subscribe(&self) -> broadcast::Receiver<RxChunk> {
+            self.tx.subscribe()
+        }
+        fn state(&self) -> LinkState {
+            LinkState::Open
+        }
+    }
+
+    fn fake() -> Arc<FakeLink> {
+        let (tx, _) = broadcast::channel(8);
+        Arc::new(FakeLink {
+            tx,
+            written: Mutex::new(Vec::new()),
+            closed: AtomicUsize::new(0),
+        })
+    }
+
+    fn closer(link: &Arc<FakeLink>) -> Closer {
+        let link = Arc::clone(link);
+        Box::new(move || {
+            link.closed.fetch_add(1, Ordering::SeqCst);
+        })
+    }
+
+    #[test]
+    fn a_session_can_hold_any_byte_link_and_input_reaches_it() {
+        let s = Sessions::default();
+        let link = fake();
+
+        s.attach("com:thor", link.clone(), closer(&link)).unwrap();
+        s.write_input("com:thor", b"ls\r".to_vec()).unwrap();
+
+        assert_eq!(*link.written.lock().unwrap(), b"ls\r");
+    }
+
+    #[test]
+    fn closing_a_session_runs_the_closer_of_its_link_once() {
+        let s = Sessions::default();
+        let link = fake();
+        s.attach("com:thor", link.clone(), closer(&link)).unwrap();
+        let token = s.token_of("com:thor").unwrap();
+
+        s.remove_if_current("com:thor", token);
+        s.remove_if_current("com:thor", token);
+
+        assert_eq!(link.closed.load(Ordering::SeqCst), 1);
+        assert!(s.get("com:thor").is_none());
+    }
+
+    #[test]
+    fn attaching_over_an_existing_id_closes_the_old_link() {
+        let s = Sessions::default();
+        let old = fake();
+        s.attach("com:thor", old.clone(), closer(&old)).unwrap();
+        let new = fake();
+
+        s.attach("com:thor", new.clone(), closer(&new)).unwrap();
+
+        assert_eq!(old.closed.load(Ordering::SeqCst), 1);
+        assert_eq!(new.closed.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn an_empty_id_is_refused_when_attaching() {
+        let s = Sessions::default();
+        let link = fake();
+
+        assert!(s.attach("", link.clone(), closer(&link)).is_err());
     }
 }
 
