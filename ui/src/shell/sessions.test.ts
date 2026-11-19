@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+
+import type { SessionView } from "./api";
+import {
+  closeTab,
+  emptyShell,
+  openTab,
+  selectTab,
+  setStatus,
+  syncFrom,
+  tabsOf,
+  type ShellState,
+} from "./sessions";
+
+const view = (over: Partial<SessionView> = {}): SessionView => ({
+  connectionId: "com:n60-com",
+  deviceId: "n60",
+  kind: "serial",
+  name: "n60-com",
+  status: "connected",
+  reason: null,
+  ...over,
+});
+
+const two = (): ShellState =>
+  openTab(openTab(emptyShell(), view()), view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" }));
+
+describe("openTab", () => {
+  it("adds a tab and selects it", () => {
+    const s = openTab(emptyShell(), view());
+
+    expect(tabsOf(s).map((t) => t.connectionId)).toEqual(["com:n60-com"]);
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("selects the newest tab, so the one just opened is the one shown", () => {
+    expect(two().selected).toBe("ssh:n60-ssh");
+  });
+
+  it("keeps tabs in the order they were opened", () => {
+    expect(tabsOf(two()).map((t) => t.connectionId)).toEqual(["com:n60-com", "ssh:n60-ssh"]);
+  });
+
+  it("does not add the same connection twice; it selects the one there", () => {
+    const s = openTab(two(), view());
+
+    expect(tabsOf(s)).toHaveLength(2);
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("does not change the state it was given", () => {
+    const before = emptyShell();
+
+    openTab(before, view());
+
+    expect(tabsOf(before)).toEqual([]);
+  });
+});
+
+describe("selectTab", () => {
+  it("selects an existing tab", () => {
+    expect(selectTab(two(), "com:n60-com").selected).toBe("com:n60-com");
+  });
+
+  it("ignores a connection that has no tab, instead of selecting nothing", () => {
+    expect(selectTab(two(), "com:gone").selected).toBe("ssh:n60-ssh");
+  });
+});
+
+describe("closeTab", () => {
+  it("removes the tab", () => {
+    const s = closeTab(two(), "com:n60-com");
+
+    expect(tabsOf(s).map((t) => t.connectionId)).toEqual(["ssh:n60-ssh"]);
+  });
+
+  it("selects the neighbour to the left when the selected one is closed", () => {
+    const s = closeTab(openTab(two(), view({ connectionId: "com:third", name: "third" })), "com:third");
+
+    expect(s.selected).toBe("ssh:n60-ssh");
+  });
+
+  it("selects the left neighbour, not simply the last tab, when a middle tab is closed", () => {
+    // a, b, c with b shown. Closing b must land on a, its left neighbour.
+    const three = openTab(two(), view({ connectionId: "com:c", name: "c" }));
+    const onB = selectTab(three, "ssh:n60-ssh");
+
+    const s = closeTab(onB, "ssh:n60-ssh");
+
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("selects the next one when the first and selected one is closed", () => {
+    const s = closeTab(selectTab(two(), "com:n60-com"), "com:n60-com");
+
+    expect(s.selected).toBe("ssh:n60-ssh");
+  });
+
+  it("keeps the selection when a different tab is closed", () => {
+    const s = closeTab(selectTab(two(), "com:n60-com"), "ssh:n60-ssh");
+
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("has nothing selected after the last tab is closed, which is the welcome page", () => {
+    const s = closeTab(closeTab(two(), "com:n60-com"), "ssh:n60-ssh");
+
+    expect(s.selected).toBeNull();
+    expect(tabsOf(s)).toEqual([]);
+  });
+
+  it("ignores a connection that has no tab", () => {
+    expect(closeTab(two(), "com:gone")).toEqual(two());
+  });
+});
+
+describe("setStatus", () => {
+  it("changes the status and reason of one tab only", () => {
+    const s = setStatus(two(), "ssh:n60-ssh", "disconnected", "the connection was closed");
+
+    const [a, b] = tabsOf(s);
+    expect(a?.status).toBe("connected");
+    expect(b?.status).toBe("disconnected");
+    expect(b?.reason).toBe("the connection was closed");
+  });
+
+  it("clears the reason when the status comes back to connected", () => {
+    const down = setStatus(two(), "ssh:n60-ssh", "disconnected", "lost");
+
+    const up = setStatus(down, "ssh:n60-ssh", "connected", null);
+
+    expect(tabsOf(up)[1]?.reason).toBeNull();
+  });
+
+  it("ignores an event for a connection with no tab, so a late event cannot create one", () => {
+    const s = setStatus(two(), "com:gone", "connected", null);
+
+    expect(tabsOf(s)).toHaveLength(2);
+    expect(s).toEqual(two());
+    expect(s.byId["com:gone"]).toBeUndefined();
+  });
+
+  it("does not bring a closed tab back when its last status event arrives late", () => {
+    const closed = closeTab(two(), "ssh:n60-ssh");
+
+    const s = setStatus(closed, "ssh:n60-ssh", "disconnected", "late");
+
+    expect(s).toEqual(closed);
+    // If it were back, opening the same connection later would find it already
+    // there and select a ghost instead of making a real tab.
+    expect(openTab(s, view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", status: "connected" })).byId["ssh:n60-ssh"]?.status).toBe("connected");
+  });
+
+  it("does not change which tab is selected", () => {
+    const s = setStatus(selectTab(two(), "com:n60-com"), "ssh:n60-ssh", "error", "x");
+
+    expect(s.selected).toBe("com:n60-com");
+  });
+});
+
+describe("syncFrom (a window that has just loaded)", () => {
+  it("builds the tabs from what the backend says is open, in connection-id order", () => {
+    const s = syncFrom(emptyShell(), [
+      view({ connectionId: "ssh:b", name: "b", kind: "ssh" }),
+      view({ connectionId: "com:a", name: "a" }),
+    ]);
+
+    expect(tabsOf(s).map((t) => t.connectionId)).toEqual(["ssh:b", "com:a"]);
+  });
+
+  it("selects the first tab when there was no selection", () => {
+    const s = syncFrom(emptyShell(), [view()]);
+
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("keeps the selection if that connection is still open", () => {
+    const start = selectTab(two(), "com:n60-com");
+
+    const s = syncFrom(start, [view(), view({ connectionId: "ssh:n60-ssh", kind: "ssh" })]);
+
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("keeps the selection on the second tab when both are still open", () => {
+    // The selection is the one the person chose, not just the first tab.
+    const start = selectTab(two(), "ssh:n60-ssh");
+
+    const s = syncFrom(start, [
+      view(),
+      view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" }),
+    ]);
+
+    expect(s.selected).toBe("ssh:n60-ssh");
+  });
+
+  it("follows the backend's order even when the window remembered a different one", () => {
+    // The window opened ssh first, then com. The backend lists by connection id.
+    const remembered = openTab(
+      openTab(emptyShell(), view({ connectionId: "ssh:z", kind: "ssh", name: "z" })),
+      view({ connectionId: "com:a", name: "a" }),
+    );
+
+    const s = syncFrom(remembered, [
+      view({ connectionId: "com:a", name: "a" }),
+      view({ connectionId: "ssh:z", kind: "ssh", name: "z" }),
+    ]);
+
+    expect(tabsOf(s).map((t) => t.connectionId)).toEqual(["com:a", "ssh:z"]);
+  });
+
+  it("drops a tab the backend no longer has, and moves the selection off it", () => {
+    const s = syncFrom(two(), [view()]);
+
+    expect(tabsOf(s).map((t) => t.connectionId)).toEqual(["com:n60-com"]);
+    expect(s.selected).toBe("com:n60-com");
+  });
+
+  it("takes the status and reason from the backend, not from what the window remembered", () => {
+    const s = syncFrom(
+      two(),
+      [view({ status: "reconnecting", reason: "the port was unplugged" })],
+    );
+
+    expect(tabsOf(s)[0]?.status).toBe("reconnecting");
+    expect(tabsOf(s)[0]?.reason).toBe("the port was unplugged");
+  });
+
+  it("is empty with nothing open, so the welcome page shows", () => {
+    const s = syncFrom(two(), []);
+
+    expect(tabsOf(s)).toEqual([]);
+    expect(s.selected).toBeNull();
+  });
+});

@@ -132,6 +132,34 @@
     "explain": "系统拒绝访问串口。把你的账户加入 dialout 组：",
     "relogin": "然后注销并重新登录，改动才会生效。"
   },
+  "shell": {
+    "closeTab": "关闭 {{name}}",
+    "collapse": "收起设备栏",
+    "deviceList": "设备列表",
+    "devicesPanel": "设备",
+    "expand": "展开设备栏",
+    "kind": {
+      "serial": "COM",
+      "ssh": "SSH"
+    },
+    "lostScreen": "窗口刷新过。较早的输出只在会话记录里。",
+    "needDevice": "先在“设备”里新建一台设备。",
+    "newSerial": "新建串口会话",
+    "newSession": "新建会话",
+    "newSsh": "新建 SSH 会话",
+    "noSession": "没有打开的会话",
+    "reattachFailed": "无法接回这条连接的屏幕。",
+    "sessions": "{{count}} 个会话",
+    "status": {
+      "connected": "已连接",
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "出错",
+      "reconnecting": "重连中"
+    },
+    "statusBar": "状态",
+    "tabs": "会话"
+  },
   "ssh": {
     "authKey": "私钥",
     "authKeyboard": "键盘交互",

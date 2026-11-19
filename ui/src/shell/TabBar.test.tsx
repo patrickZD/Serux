@@ -1,0 +1,211 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import type { SessionView } from "./api";
+import { StatusDot } from "./StatusDot";
+import { TabBar } from "./TabBar";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+
+afterEach(cleanup);
+
+const tab = (over: Partial<SessionView> = {}): SessionView => ({
+  connectionId: "com:n60-com",
+  deviceId: "n60",
+  kind: "serial",
+  name: "n60-com",
+  status: "connected",
+  reason: null,
+  ...over,
+});
+
+describe("StatusDot (DESIGN.md 3.1.2)", () => {
+  it.each([
+    ["connected", "Connected", "--srx-risk-r0"],
+    ["connecting", "Connecting", "--srx-accent-primary"],
+    ["reconnecting", "Reconnecting", "--srx-risk-r2"],
+    ["error", "Error", "--srx-risk-r3"],
+    ["disconnected", "Disconnected", "--srx-fg-muted"],
+  ] as const)("shows %s as %s in %s", (status, label, variable) => {
+    render(<StatusDot status={status} />);
+
+    const dot = screen.getByLabelText(label);
+    expect(dot.getAttribute("data-status")).toBe(status);
+    expect(dot.className).toContain(`srx-dot--${status}`);
+    expect(variable.startsWith("--srx-")).toBe(true);
+  });
+
+  it("can be told apart without color: every status has its own name for a screen reader", () => {
+    const names = (["connected", "connecting", "reconnecting", "error", "disconnected"] as const).map(
+      (s) => {
+        const { unmount } = render(<StatusDot status={s} />);
+        const label = document.querySelector("[data-status]")?.getAttribute("aria-label");
+        unmount();
+        return label;
+      },
+    );
+
+    expect(new Set(names).size).toBe(5);
+    expect(names.every((n) => n !== null && n !== "")).toBe(true);
+  });
+
+  it("uses only theme variables for its colors, never a fixed value (RL-19)", () => {
+    // Read the file itself: a CSS import is processed away under test and would
+    // hand back nothing to check.
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    // Only the rules that paint a dot: the reduced-motion rule for the reconnecting
+    // dot also names a state but sets no color.
+    const dotRules = css
+      .split("}")
+      .filter((r) => /\.srx-dot--\w+\s*\{/.test(r) && r.includes("background"));
+
+    expect(dotRules.length).toBe(5);
+    for (const rule of dotRules) {
+      expect(rule).toMatch(/background:\s*var\(--srx-/);
+      expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}|rgb\(|hsl\(/);
+    }
+  });
+
+  it("maps the five states to the five variables DESIGN.md 3.1.2 names", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const want: Record<string, string> = {
+      connected: "--srx-risk-r0",
+      connecting: "--srx-accent-primary",
+      reconnecting: "--srx-risk-r2",
+      error: "--srx-risk-r3",
+      disconnected: "--srx-fg-muted",
+    };
+
+    for (const [status, variable] of Object.entries(want)) {
+      const rule =
+        css
+          .split("}")
+          .find((r) => r.includes(`.srx-dot--${status} {`) && r.includes("background")) ?? "";
+      expect(rule, status).toContain(`var(${variable})`);
+    }
+  });
+});
+
+describe("TabBar", () => {
+  const setup = (tabs: SessionView[], selected: string | null, extra = {}) => {
+    const props = {
+      tabs,
+      selected,
+      onSelect: vi.fn(),
+      onClose: vi.fn(),
+      onNew: vi.fn(),
+      ...extra,
+    };
+    render(<TabBar {...props} />);
+    return props;
+  };
+
+  it("shows each connection by the name the person gave it", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], "com:n60-com");
+
+    expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /n60-ssh/ })).toBeTruthy();
+  });
+
+  it("marks the selected tab for assistive technology and the others not", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], "ssh:n60-ssh");
+
+    expect(screen.getByRole("tab", { name: /n60-ssh/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /n60-com/ }).getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("labels the kind of connection, COM or SSH", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], null);
+
+    expect(screen.getByText("COM")).toBeTruthy();
+    expect(screen.getByText("SSH")).toBeTruthy();
+  });
+
+  it("shows each tab's own status dot", () => {
+    setup(
+      [tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", status: "disconnected" })],
+      null,
+    );
+
+    expect(screen.getByLabelText("Connected")).toBeTruthy();
+    expect(screen.getByLabelText("Disconnected")).toBeTruthy();
+  });
+
+  it("selects a tab when it is clicked", () => {
+    const p = setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], "com:n60-com");
+
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+
+    expect(p.onSelect).toHaveBeenCalledWith("ssh:n60-ssh");
+  });
+
+  it("closes a tab from its own close button, without selecting it first", () => {
+    const p = setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], "com:n60-com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-ssh" }));
+
+    expect(p.onClose).toHaveBeenCalledWith("ssh:n60-ssh");
+    expect(p.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("has a new-session button", () => {
+    const p = setup([], null);
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+
+    expect(p.onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves between tabs with the arrow keys, as a tab list does", () => {
+    const p = setup(
+      [tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })],
+      "com:n60-com",
+    );
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: /n60-com/ }), { key: "ArrowRight" });
+
+    expect(p.onSelect).toHaveBeenCalledWith("ssh:n60-ssh");
+  });
+
+  it("wraps from the last tab to the first on ArrowRight", () => {
+    const p = setup(
+      [tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })],
+      "ssh:n60-ssh",
+    );
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: /n60-ssh/ }), { key: "ArrowRight" });
+
+    expect(p.onSelect).toHaveBeenCalledWith("com:n60-com");
+  });
+
+  it("shows a name as text, never as markup (RL-15)", () => {
+    const evil = '<img src=x onerror="alert(1)">';
+    const { container } = render(
+      <TabBar
+        tabs={[tab({ name: evil })]}
+        selected={null}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onNew={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain(evil);
+  });
+
+  it("names the close button after the connection, so each one is told apart", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], null);
+
+    expect(screen.getByRole("button", { name: "Close n60-com" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close n60-ssh" })).toBeTruthy();
+  });
+});

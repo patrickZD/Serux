@@ -1,0 +1,138 @@
+/*
+ * The window around the terminal: status dots, tab bar, device bar, status bar
+ * (T35e, mockup figure 3). Only --srx-* variables, so colors follow the theme
+ * (RL-19). The five dot colors are fixed by DESIGN.md 3.1.2.
+ */
+
+.srx-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.srx-dot--connected {
+  background: var(--srx-risk-r0);
+}
+
+.srx-dot--connecting {
+  background: var(--srx-accent-primary);
+}
+
+.srx-dot--reconnecting {
+  background: var(--srx-risk-r2);
+  animation: srx-pulse 1.4s ease-in-out infinite;
+}
+
+.srx-dot--error {
+  background: var(--srx-risk-r3);
+}
+
+.srx-dot--disconnected {
+  background: var(--srx-fg-muted);
+}
+
+@keyframes srx-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-dot--reconnecting {
+    animation: none;
+  }
+}
+
+.srx-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 10px 0;
+  background: var(--srx-bg-panel);
+  border-bottom: 1px solid var(--srx-line);
+  overflow-x: auto;
+}
+
+.srx-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 6px 12px;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.srx-tab[aria-selected="true"] {
+  background: var(--srx-term-bg);
+  color: var(--srx-fg-primary);
+  border-color: var(--srx-line);
+  box-shadow: inset 0 2px 0 var(--srx-accent-primary);
+}
+
+.srx-tab:focus-visible,
+.srx-tab__x:focus-visible,
+.srx-tabs__add:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-tab__kind {
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--srx-accent-on);
+}
+
+.srx-tab__kind--serial {
+  background: var(--srx-risk-r1);
+}
+
+.srx-tab__kind--ssh {
+  background: var(--srx-risk-r0);
+}
+
+.srx-tab__x {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 4px;
+  border-radius: 4px;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.srx-tab__x:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--srx-fg-primary) 14%, transparent);
+}
+
+.srx-tabs__add {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 4px 12px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--srx-fg-muted);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-tabs__add:hover {
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+}

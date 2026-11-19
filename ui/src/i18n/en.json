@@ -132,6 +132,34 @@
     "explain": "The system refused access to the serial port. Add your account to the dialout group:",
     "relogin": "Then log out and back in for the change to apply."
   },
+  "shell": {
+    "closeTab": "Close {{name}}",
+    "collapse": "Collapse device bar",
+    "deviceList": "Device list",
+    "devicesPanel": "Devices",
+    "expand": "Expand device bar",
+    "kind": {
+      "serial": "COM",
+      "ssh": "SSH"
+    },
+    "lostScreen": "The window was refreshed. Earlier output is only in the session record.",
+    "needDevice": "Create a device first, in Devices.",
+    "newSerial": "New serial session",
+    "newSession": "New session",
+    "newSsh": "New SSH session",
+    "noSession": "No session is open",
+    "reattachFailed": "Could not reconnect to this connection's screen.",
+    "sessions": "{{count}} sessions",
+    "status": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Error",
+      "reconnecting": "Reconnecting"
+    },
+    "statusBar": "Status",
+    "tabs": "Sessions"
+  },
   "ssh": {
     "authKey": "Private key",
     "authKeyboard": "Keyboard-interactive",

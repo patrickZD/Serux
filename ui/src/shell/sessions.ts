@@ -1,0 +1,100 @@
+// The tabs of the window and which one is shown (T35e, DESIGN.md 3.1).
+//
+// Pure functions over a plain value, outside React, so the rules are tested
+// without a window. Each returns a new state and never changes the one it was
+// given. Terminal bytes are not here: they go straight to xterm and never
+// through state (RL, CLAUDE.md).
+import type { ConnectionStatus } from "../ssh/api";
+import type { SessionView } from "./api";
+
+export interface ShellState {
+  /** Open order, oldest first. */
+  readonly order: readonly string[];
+  readonly byId: Readonly<Record<string, SessionView>>;
+  /** The connection shown, or null when there is none and the welcome page shows. */
+  readonly selected: string | null;
+}
+
+export function emptyShell(): ShellState {
+  return { order: [], byId: {}, selected: null };
+}
+
+export function tabsOf(state: ShellState): SessionView[] {
+  return state.order.flatMap((id) => {
+    const tab = state.byId[id];
+    return tab === undefined ? [] : [tab];
+  });
+}
+
+/** Open a tab for a connection and show it. An existing tab is shown, not duplicated. */
+export function openTab(state: ShellState, view: SessionView): ShellState {
+  if (state.byId[view.connectionId] !== undefined) {
+    return { ...state, selected: view.connectionId };
+  }
+  return {
+    order: [...state.order, view.connectionId],
+    byId: { ...state.byId, [view.connectionId]: view },
+    selected: view.connectionId,
+  };
+}
+
+/** Show a tab. A connection with no tab changes nothing. */
+export function selectTab(state: ShellState, connectionId: string): ShellState {
+  return state.byId[connectionId] === undefined ? state : { ...state, selected: connectionId };
+}
+
+/**
+ * Remove a tab. If it was the one shown, the neighbour to its left is shown, or
+ * the next one when it was first. With none left nothing is selected, which is
+ * the welcome page (DESIGN.md 3.7).
+ */
+export function closeTab(state: ShellState, connectionId: string): ShellState {
+  const at = state.order.indexOf(connectionId);
+  if (at < 0) {
+    return state;
+  }
+  const order = state.order.filter((id) => id !== connectionId);
+  const { [connectionId]: _gone, ...byId } = state.byId;
+  void _gone;
+  let selected = state.selected;
+  if (selected === connectionId) {
+    selected = order[Math.max(0, at - 1)] ?? null;
+  }
+  return { order, byId, selected };
+}
+
+/**
+ * Apply a `connection-state` event. An event for a connection with no tab is
+ * ignored: a late event must not bring a closed tab back.
+ */
+export function setStatus(
+  state: ShellState,
+  connectionId: string,
+  status: ConnectionStatus,
+  reason: string | null,
+): ShellState {
+  const tab = state.byId[connectionId];
+  if (tab === undefined) {
+    return state;
+  }
+  return { ...state, byId: { ...state.byId, [connectionId]: { ...tab, status, reason } } };
+}
+
+/**
+ * Rebuild from what the backend holds, for a window that has just loaded. The
+ * backend is the truth: a tab it no longer has is dropped, and status and reason
+ * come from it, not from what this window remembered. The selection is kept if
+ * its connection is still open, else the first tab is shown.
+ */
+export function syncFrom(state: ShellState, views: readonly SessionView[]): ShellState {
+  const byId: Record<string, SessionView> = {};
+  for (const v of views) {
+    byId[v.connectionId] = v;
+  }
+  const order = views.map((v) => v.connectionId);
+  const selected =
+    state.selected !== null && byId[state.selected] !== undefined
+      ? state.selected
+      : (order[0] ?? null);
+  return { order, byId, selected };
+}
