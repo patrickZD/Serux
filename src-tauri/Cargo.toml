@@ -24,6 +24,7 @@ serux-store = { path = "../crates/serux-store" }
 time = "=0.3.55"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
 serde = { version = "=1.0.229", features = ["derive"] }
-
-[dev-dependencies]
+# Already a dev-dependency of this crate at the same version; the session writer
+# builds audit event payloads with it (T35a).
 serde_json = "=1.0.154"
+

@@ -1,0 +1,708 @@
+//! One device workspace's session on disk (T35a, DESIGN.md 4.13, F-SER-10).
+//!
+//! A session starts when the first connection of a device opens and ends when
+//! the last one closes. It owns the session directory: `meta.json`, one
+//! `conn-<id>.jsonl` per connection and `events.jsonl`. This module is wiring
+//! over `serux-store`; it holds no format knowledge of its own.
+//!
+//! Bytes reach the log through a `Recorder`, which never blocks the link: a
+//! full queue drops bytes and a `log.gap` event says so (RL-05, AC-51).
+
+use std::collections::HashMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serux_store::events::{EventDraft, EventWriter};
+use serux_store::frame_writer::FrameWriter;
+use serux_store::meta::{
+    write_meta, ConnectionConfig, ConnectionSnapshot, DeviceSnapshot, SessionMeta, SCHEMA_VERSION,
+};
+use serux_store::recorder::Recorder;
+use serux_store::session_dir::{self, SessionDir};
+use serux_types::event::{connection_state_payload, Actor, EventType};
+use serux_types::frame::Direction;
+use serux_types::ids::{ConnectionId, ConnectionKind};
+use serux_types::secret::WriteBytes;
+use serux_types::status::ConnectionStatus;
+use time::OffsetDateTime;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SessionError {
+    /// The device already has a connected serial port (F-SER-10).
+    SerialAlreadyOpen {
+        device: String,
+        port: String,
+    },
+    /// No connection with that id is open in this session.
+    UnknownConnection(String),
+    Store(String),
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SessionError::SerialAlreadyOpen { device, port } => write!(
+                f,
+                "device {device} already has a connected serial port ({port}); close it first"
+            ),
+            SessionError::UnknownConnection(id) => write!(f, "connection {id} is not open"),
+            SessionError::Store(why) => write!(f, "cannot record the session: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+impl From<serux_store::StoreError> for SessionError {
+    fn from(e: serux_store::StoreError) -> Self {
+        SessionError::Store(e.to_string())
+    }
+}
+
+/// What a connection looks like in `meta.json` and in the UI list.
+pub struct NewConnection {
+    pub id: ConnectionId,
+    pub display_name: String,
+    pub config: ConnectionConfig,
+}
+
+struct Open {
+    snapshot: ConnectionSnapshot,
+    recorder: Arc<Recorder>,
+    frames: FrameWriter,
+}
+
+/// One device's session while at least one of its connections is open.
+struct DeviceSession {
+    dir: SessionDir,
+    meta: SessionMeta,
+    events: EventWriter<std::fs::File>,
+    open: HashMap<String, Open>,
+}
+
+/// All device sessions of the running app, keyed by device id.
+pub struct DeviceSessions {
+    home: PathBuf,
+    inner: Mutex<HashMap<String, DeviceSession>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn draft(
+    ts: OffsetDateTime,
+    event_type: EventType,
+    connection: Option<ConnectionId>,
+    payload: serde_json::Value,
+) -> EventDraft {
+    EventDraft {
+        ts,
+        event_type,
+        actor: Actor::System,
+        connection_id: connection,
+        action_id: None,
+        payload,
+    }
+}
+
+impl DeviceSessions {
+    /// `home` is `<SERUX_HOME>`. Nothing is created on disk until a connection opens.
+    pub fn new(home: PathBuf) -> Self {
+        Self {
+            home,
+            inner: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// True when no device has an open session.
+    pub fn is_idle(&self) -> bool {
+        lock(&self.inner).is_empty()
+    }
+
+    /// The directory of a device's open session.
+    pub fn dir_of(&self, device: &str) -> Option<PathBuf> {
+        lock(&self.inner).get(device).map(|s| s.dir.path.clone())
+    }
+
+    /// Open a connection of `device`. The first one of a device creates the
+    /// session directory; later ones join it. Returns the directory.
+    pub fn open(
+        &self,
+        device: &DeviceSnapshot,
+        connection: NewConnection,
+        now: OffsetDateTime,
+    ) -> Result<PathBuf, SessionError> {
+        let mut map = lock(&self.inner);
+        if let Some(session) = map.get_mut(device.id.as_str()) {
+            return session.add(connection, now);
+        }
+        let mut session = DeviceSession::create(&self.home, device, now)?;
+        let dir = session.add(connection, now)?;
+        map.insert(device.id.as_str().to_owned(), session);
+        Ok(dir)
+    }
+
+    /// Close one connection. The session ends with its last connection.
+    pub fn close(
+        &self,
+        device: &str,
+        connection: &ConnectionId,
+        now: OffsetDateTime,
+    ) -> Result<(), SessionError> {
+        let mut map = lock(&self.inner);
+        let session = map
+            .get_mut(device)
+            .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
+        if session.remove(connection, now)? {
+            map.remove(device);
+        }
+        Ok(())
+    }
+
+    /// Record a connection state change (F-DEV-03).
+    pub fn state_changed(
+        &self,
+        device: &str,
+        connection: &ConnectionId,
+        status: ConnectionStatus,
+        reason: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), SessionError> {
+        let mut map = lock(&self.inner);
+        let session = map
+            .get_mut(device)
+            .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
+        session.state(connection, status, reason, now)
+    }
+
+    /// Queue bytes for the log. Never blocks on the disk and never fails; a
+    /// connection that is not open is ignored (RL-05).
+    pub fn record(
+        &self,
+        device: &str,
+        connection: &ConnectionId,
+        dir: Direction,
+        ts: OffsetDateTime,
+        bytes: &WriteBytes,
+    ) {
+        let recorder = lock(&self.inner)
+            .get(device)
+            .and_then(|s| s.open.get(&connection.to_string()))
+            .map(|o| Arc::clone(&o.recorder));
+        if let Some(recorder) = recorder {
+            recorder.submit(dir, ts, bytes);
+        }
+    }
+
+    /// Write everything queued for a device to disk.
+    pub fn flush(&self, device: &str, now: OffsetDateTime) -> Result<(), SessionError> {
+        match lock(&self.inner).get_mut(device) {
+            Some(session) => session.flush(now),
+            None => Ok(()),
+        }
+    }
+}
+
+impl DeviceSession {
+    fn create(
+        home: &Path,
+        device: &DeviceSnapshot,
+        now: OffsetDateTime,
+    ) -> Result<Self, SessionError> {
+        let dir = session_dir::create(home, &device.id, now)?;
+        let meta = SessionMeta {
+            schema_version: SCHEMA_VERSION,
+            serux_version: env!("CARGO_PKG_VERSION").to_owned(),
+            session_id: dir.name.id().clone(),
+            started_at: now,
+            device: device.clone(),
+            connections: Vec::new(),
+        };
+        write_meta(&dir.path, &meta)?;
+        let mut events = EventWriter::open(
+            &dir.path.join(serux_store::recover::EVENTS_FILE),
+            dir.name.id().clone(),
+        )?;
+        events.append(draft(
+            now,
+            EventType::SessionStarted,
+            None,
+            serde_json::json!({ "device_id": device.id.as_str() }),
+        ))?;
+        Ok(Self {
+            dir,
+            meta,
+            events,
+            open: HashMap::new(),
+        })
+    }
+
+    /// The port of the serial connection that is open now, if any.
+    fn open_serial_port(&self) -> Option<String> {
+        self.open.values().find_map(|o| match &o.snapshot.config {
+            ConnectionConfig::Serial { port, .. } => Some(port.clone()),
+            ConnectionConfig::Ssh { .. } => None,
+        })
+    }
+
+    fn add(&mut self, c: NewConnection, now: OffsetDateTime) -> Result<PathBuf, SessionError> {
+        // F-SER-10: one connected serial port per device. Checked before
+        // anything is written, so a refused port leaves no trace.
+        if c.id.kind() == ConnectionKind::Com {
+            if let Some(port) = self.open_serial_port() {
+                return Err(SessionError::SerialAlreadyOpen {
+                    device: self.meta.device.id.as_str().to_owned(),
+                    port,
+                });
+            }
+        }
+        let frames =
+            FrameWriter::open(&self.dir.path.join(session_dir::conn_log_file_name(&c.id)))?;
+        let snapshot = ConnectionSnapshot {
+            id: c.id.clone(),
+            display_name: c.display_name,
+            config: c.config,
+            credential_ref: None,
+        };
+        self.meta.connections.push(snapshot.clone());
+        write_meta(&self.dir.path, &self.meta)?;
+        self.open.insert(
+            c.id.to_string(),
+            Open {
+                snapshot,
+                recorder: Arc::new(Recorder::new(c.id.clone())),
+                frames,
+            },
+        );
+        self.state(&c.id, ConnectionStatus::Connected, None, now)?;
+        Ok(self.dir.path.clone())
+    }
+
+    fn state(
+        &mut self,
+        connection: &ConnectionId,
+        status: ConnectionStatus,
+        reason: Option<&str>,
+        now: OffsetDateTime,
+    ) -> Result<(), SessionError> {
+        self.events.append(draft(
+            now,
+            EventType::ConnectionState,
+            Some(connection.clone()),
+            connection_state_payload(status, reason),
+        ))?;
+        Ok(())
+    }
+
+    fn flush(&mut self, now: OffsetDateTime) -> Result<(), SessionError> {
+        for open in self.open.values_mut() {
+            open.recorder
+                .drain(&mut open.frames, &mut self.events, now)?;
+        }
+        Ok(())
+    }
+
+    /// Close one connection. Returns true when it was the last one and the
+    /// session has ended.
+    fn remove(
+        &mut self,
+        connection: &ConnectionId,
+        now: OffsetDateTime,
+    ) -> Result<bool, SessionError> {
+        let key = connection.to_string();
+        if !self.open.contains_key(&key) {
+            return Err(SessionError::UnknownConnection(key));
+        }
+        // What was queued is written before the connection goes away.
+        self.flush(now)?;
+        self.state(connection, ConnectionStatus::Disconnected, None, now)?;
+        self.open.remove(&key);
+        if !self.open.is_empty() {
+            return Ok(false);
+        }
+        self.events.append(draft(
+            now,
+            EventType::SessionEnded,
+            None,
+            serde_json::json!({ "reason": "closed" }),
+        ))?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serux_store::recover::EVENTS_FILE;
+    use serux_types::event::AuditEvent;
+    use serux_types::ids::DeviceId;
+    use time::macros::datetime;
+
+    /// A throwaway data directory under the OS temp dir, removed on drop.
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new(tag: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("serux-dsess-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Home(path)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn at(second: i64) -> OffsetDateTime {
+        datetime!(2026-11-19 10:00:00 UTC) + time::Duration::seconds(second)
+    }
+
+    fn device() -> DeviceSnapshot {
+        DeviceSnapshot {
+            id: DeviceId::new("thor-a").unwrap(),
+            name: "Thor A".into(),
+            model_no: Some("T80".into()),
+            software_version: None,
+            tags: vec![],
+        }
+    }
+
+    fn serial(port: &str) -> NewConnection {
+        NewConnection {
+            id: format!("com:{}", port.to_lowercase()).parse().unwrap(),
+            display_name: port.into(),
+            config: ConnectionConfig::Serial {
+                port: port.into(),
+                baud: 115_200,
+                data_bits: 8,
+                parity: "none".into(),
+                stop_bits: "1".into(),
+                flow: "none".into(),
+            },
+        }
+    }
+
+    fn ssh(host: &str) -> NewConnection {
+        NewConnection {
+            id: format!("ssh:{}", host.replace('.', "-")).parse().unwrap(),
+            display_name: host.into(),
+            config: ConnectionConfig::Ssh {
+                host: host.into(),
+                port: 22,
+                user: "root".into(),
+                auth: "password".into(),
+            },
+        }
+    }
+
+    fn events(dir: &Path) -> Vec<AuditEvent> {
+        std::fs::read_to_string(dir.join(EVENTS_FILE))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    fn kinds(dir: &Path) -> Vec<EventType> {
+        events(dir).iter().map(|e| e.event_type).collect()
+    }
+
+    #[test]
+    fn nothing_is_created_until_a_connection_opens() {
+        let home = Home::new("lazy");
+
+        let sessions = DeviceSessions::new(home.0.clone());
+
+        assert!(sessions.is_idle());
+        assert!(!home.0.join("sessions").exists());
+    }
+
+    #[test]
+    fn the_first_connection_creates_the_directory_and_writes_meta_and_started() {
+        let home = Home::new("first");
+        let sessions = DeviceSessions::new(home.0.clone());
+
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+
+        let meta = serux_store::meta::read_meta(&dir).unwrap();
+        assert_eq!(meta.device.id.as_str(), "thor-a");
+        assert_eq!(meta.connections.len(), 1);
+        assert_eq!(meta.connections[0].display_name, "COM5");
+        assert_eq!(
+            kinds(&dir),
+            [EventType::SessionStarted, EventType::ConnectionState]
+        );
+        assert_eq!(events(&dir)[1].payload["state"], "connected");
+    }
+
+    #[test]
+    fn a_second_connection_of_the_device_joins_the_same_session() {
+        let home = Home::new("join");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let first = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+
+        let second = sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
+
+        assert_eq!(first, second, "one device workspace is one session");
+        let meta = serux_store::meta::read_meta(&second).unwrap();
+        assert_eq!(meta.connections.len(), 2);
+        assert_eq!(
+            std::fs::read_dir(home.0.join("sessions")).unwrap().count(),
+            1
+        );
+        let started = kinds(&second)
+            .iter()
+            .filter(|k| **k == EventType::SessionStarted)
+            .count();
+        assert_eq!(started, 1);
+    }
+
+    #[test]
+    fn a_second_serial_port_on_a_connected_device_is_refused() {
+        let home = Home::new("one-serial");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+
+        let refused = sessions.open(&device(), serial("COM6"), at(1));
+
+        assert_eq!(
+            refused.unwrap_err(),
+            SessionError::SerialAlreadyOpen {
+                device: "thor-a".into(),
+                port: "COM5".into()
+            }
+        );
+        // The refused port left no trace: not in meta, and no log file.
+        let dir = sessions.dir_of("thor-a").unwrap();
+        assert_eq!(
+            serux_store::meta::read_meta(&dir)
+                .unwrap()
+                .connections
+                .len(),
+            1
+        );
+        assert!(!dir.join("conn-com-com6.jsonl").exists());
+    }
+
+    #[test]
+    fn a_serial_port_can_be_opened_again_after_the_first_is_closed() {
+        let home = Home::new("reopen");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
+        sessions.close("thor-a", &serial("COM5").id, at(2)).unwrap();
+
+        assert!(sessions.open(&device(), serial("COM6"), at(3)).is_ok());
+    }
+
+    #[test]
+    fn the_session_ends_only_when_the_last_connection_closes() {
+        let home = Home::new("end");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
+
+        sessions.close("thor-a", &serial("COM5").id, at(2)).unwrap();
+        assert!(
+            !kinds(&dir).contains(&EventType::SessionEnded),
+            "one connection is still open"
+        );
+        assert!(!sessions.is_idle());
+
+        sessions
+            .close("thor-a", &ssh("10.0.0.5").id, at(3))
+            .unwrap();
+        let all = events(&dir);
+        let last = all.last().unwrap();
+        assert_eq!(last.event_type, EventType::SessionEnded);
+        assert_eq!(last.payload["reason"], "closed");
+        assert!(sessions.is_idle());
+    }
+
+    #[test]
+    fn closing_an_unknown_connection_is_an_error_and_writes_nothing() {
+        let home = Home::new("unknown");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let before = events(&dir).len();
+
+        let result = sessions.close("thor-a", &ssh("10.0.0.9").id, at(1));
+
+        assert!(matches!(result, Err(SessionError::UnknownConnection(_))));
+        assert_eq!(events(&dir).len(), before);
+    }
+
+    #[test]
+    fn a_closed_device_can_start_a_new_session() {
+        let home = Home::new("again");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let first = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.close("thor-a", &serial("COM5").id, at(1)).unwrap();
+
+        let second = sessions.open(&device(), serial("COM5"), at(2)).unwrap();
+
+        assert_ne!(first, second, "an ended session is never reopened");
+    }
+
+    #[test]
+    fn the_event_chain_stays_valid_across_a_whole_session() {
+        let home = Home::new("chain");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions
+            .state_changed(
+                "thor-a",
+                &serial("COM5").id,
+                ConnectionStatus::Reconnecting,
+                None,
+                at(1),
+            )
+            .unwrap();
+        sessions.close("thor-a", &serial("COM5").id, at(2)).unwrap();
+
+        let text = std::fs::read_to_string(dir.join(EVENTS_FILE)).unwrap();
+
+        assert_eq!(serux_store::hash_chain::verify(&text), Ok(()));
+        // Closing a connection records its disconnect before the session ends.
+        assert_eq!(
+            kinds(&dir),
+            [
+                EventType::SessionStarted,
+                EventType::ConnectionState, // connected
+                EventType::ConnectionState, // reconnecting
+                EventType::ConnectionState, // disconnected, on close
+                EventType::SessionEnded,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_state_change_is_recorded_with_its_reason() {
+        let home = Home::new("state");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+
+        sessions
+            .state_changed(
+                "thor-a",
+                &ssh("10.0.0.5").id,
+                ConnectionStatus::Disconnected,
+                Some("the connection was closed"),
+                at(1),
+            )
+            .unwrap();
+
+        let last = events(&dir).pop().unwrap();
+        assert_eq!(last.event_type, EventType::ConnectionState);
+        assert_eq!(last.payload["state"], "disconnected");
+        assert_eq!(last.payload["reason"], "the connection was closed");
+        assert_eq!(last.connection_id.unwrap().to_string(), "ssh:10-0-0-5");
+        assert_eq!(last.actor, Actor::System);
+    }
+
+    #[test]
+    fn bytes_reach_the_connection_log_once_flushed() {
+        let home = Home::new("bytes");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let id = serial("COM5").id;
+
+        sessions.record(
+            "thor-a",
+            &id,
+            Direction::Rx,
+            at(1),
+            &WriteBytes::Plain(b"login: ".to_vec()),
+        );
+        sessions.record(
+            "thor-a",
+            &id,
+            Direction::Tx,
+            at(2),
+            &WriteBytes::Plain(b"root\n".to_vec()),
+        );
+        sessions.flush("thor-a", at(3)).unwrap();
+
+        let log = std::fs::read_to_string(dir.join("conn-com-com5.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 2);
+        assert!(log.contains("\"rx\"") && log.contains("\"tx\""));
+    }
+
+    #[test]
+    fn a_credential_never_reaches_any_file_of_the_session() {
+        const CANARY: &str = "CANARY-ssh-passw0rd-4f81";
+        let home = Home::new("canary");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+        let id = ssh("10.0.0.5").id;
+
+        sessions.record(
+            "thor-a",
+            &id,
+            Direction::Rx,
+            at(1),
+            &WriteBytes::Plain(b"Password: ".to_vec()),
+        );
+        sessions.record(
+            "thor-a",
+            &id,
+            Direction::Tx,
+            at(2),
+            &WriteBytes::secret(CANARY.as_bytes().to_vec()),
+        );
+        sessions.flush("thor-a", at(3)).unwrap();
+        sessions.close("thor-a", &id, at(4)).unwrap();
+
+        let hex: String = CANARY.bytes().map(|b| format!("{b:02x}")).collect();
+        let mut searched = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            searched += 1;
+            assert!(!text.contains(CANARY), "plain text in a session file");
+            assert!(!text.contains(&hex), "hex in a session file");
+        }
+        assert_eq!(searched, 3, "meta, events and one connection log");
+    }
+
+    #[test]
+    fn recording_for_an_unknown_connection_is_ignored_and_does_not_panic() {
+        let home = Home::new("ignored");
+        let sessions = DeviceSessions::new(home.0.clone());
+
+        sessions.record(
+            "thor-a",
+            &serial("COM5").id,
+            Direction::Rx,
+            at(0),
+            &WriteBytes::Plain(b"x".to_vec()),
+        );
+
+        assert!(sessions.is_idle());
+    }
+
+    #[test]
+    fn closing_a_connection_flushes_what_was_queued() {
+        let home = Home::new("flush-on-close");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let id = serial("COM5").id;
+        sessions.record(
+            "thor-a",
+            &id,
+            Direction::Rx,
+            at(1),
+            &WriteBytes::Plain(b"last words".to_vec()),
+        );
+
+        sessions.close("thor-a", &id, at(2)).unwrap();
+
+        let log = std::fs::read_to_string(dir.join("conn-com-com5.jsonl")).unwrap();
+        assert!(log.contains("last words"));
+    }
+}

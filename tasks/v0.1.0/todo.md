@@ -252,10 +252,13 @@ product_version: v0.1.0
 
 ## 阶段 7 外壳
 
-- [ ] **T35 主界面三区布局：设备列表、标签页、状态栏（§3.1）**
-  - 验收：左栏设备列表，每个设备显示名称、胶囊标签、各连接状态点（COM 和 SSH）。中栏每个连接一个终端标签页，支持新建、关闭、切换。底部状态栏显示当前设备和各连接状态，不出现权限模式、模型端点、写入权。左栏可折叠。
-  - 并入项（C5 评审，2026-11-18，你同意）：串口会话接进标签页后，补齐三件在 T26、T27、T28 里只做到传输层的事：发送 Break（菜单项和命令，调用 `SerialLink::send_break`）；多行粘贴确认后按发送设置节流（`send_paced`）；`Supervisor` 由定时器每 `HOTPLUG_POLL` 驱动，并把连接状态报给界面。后端同时拒绝同一设备第二个已连接的串口（F-SER-10、AC-61），前端的 `checkCanOpen` 只做快速提示。
-  - 并入项（C6 评审，2026-11-19，你同意）：SSH 的四个界面和一项事件写入，在 T30 到 T33 里只做到后端。
+- [ ] **T35 主界面三区布局与会话接线（§3.1）**，拆分方案见 `tasks/v0.1.0/t35-split.md`（2026-11-19 评审通过：SSH 与串口参数 v0.1 不保存；会话目录在第一次成功打开连接时创建，关闭最后一个连接时写 `session.ended`）。五步全部完成后才勾选本项，同时勾选 T30 到 T33。
+  - [ ] **T35a** 后端会话层：`Sessions` 持有真实 `ByteLink`；`session_open_serial`；创建会话目录并写 `meta.json`、`conn-<id>.jsonl`；写 `session.started`、`session.ended`、`connection.state`；拒绝同一设备第二个已连接的串口（F-SER-10）。
+  - [ ] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
+  - [ ] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
+  - [ ] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
+  - [ ] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
+  - 原验收与并入项（C5、C6）如下，按上面五步分配：
     - `NewSshDialog.tsx`（T30）：新建 SSH 会话，认证方式三选一。
     - `HostKeyPrompt.tsx`（T31）：未知主机显示指纹，密钥变化时同时显示新旧指纹。
     - `SecureInput.tsx`（T32）：凭据库不能持久保存时，每次使用弹出输入框。

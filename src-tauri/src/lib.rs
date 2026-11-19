@@ -3,6 +3,7 @@
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
+pub mod device_session;
 pub mod serial;
 pub mod startup;
 pub mod terminal;
