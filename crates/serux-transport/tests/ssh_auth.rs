@@ -227,7 +227,13 @@ fn trusting() -> HostKeys {
 }
 
 fn settings(server: &AuthServer, auth: SshAuth) -> SshSettings {
-    SshSettings::new(server.addr, "tester", auth, trusting())
+    SshSettings::new(
+        server.addr,
+        "tester",
+        auth,
+        trusting(),
+        serux_transport::ssh::EgressGuard::allow_all(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -412,7 +418,16 @@ async fn ssh_auth_the_settings_never_print_a_credential() {
     ];
 
     for auth in all {
-        let shown = format!("{:?}", SshSettings::new(addr, "tester", auth, trusting()));
+        let shown = format!(
+            "{:?}",
+            SshSettings::new(
+                addr,
+                "tester",
+                auth,
+                trusting(),
+                serux_transport::ssh::EgressGuard::allow_all()
+            )
+        );
 
         assert!(!shown.contains("canary"), "{shown}");
         assert!(!shown.contains("OPENSSH"), "{shown}");

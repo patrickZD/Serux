@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use serux_network::{Mode, Verdict};
 use serux_store::meta::ConnectionConfig;
 use serux_transport::ssh::{
     HostKeyDecision, HostKeyVerifier, HostKeys, KnownHosts, SshAuth, SshError, SshLink, SshSettings,
@@ -25,6 +26,7 @@ use time::OffsetDateTime;
 
 use crate::catalog::CatalogState;
 use crate::device_session::{DeviceSessions, NewConnection, SessionError};
+use crate::egress;
 use crate::recording_pump::{self, Target};
 use crate::serial_commands::{StateEvent, CONNECTION_STATE_EVENT};
 use crate::serial_monitor::SwitchLink;
@@ -116,18 +118,37 @@ pub fn failure_of(e: &ConnectError) -> SshFailure {
         ConnectError::Ssh(SshError::HostKeyRejected) => "hostKeyRejected",
         ConnectError::Ssh(SshError::HostKeyChanged) => "hostKeyChanged",
         ConnectError::Ssh(SshError::Unreachable(_) | SshError::TimedOut) => "unreachable",
+        ConnectError::Ssh(SshError::NotPermitted(_)) => "notPermitted",
         ConnectError::Ssh(_) => "error",
     };
-    SshFailure {
-        kind,
-        message: e.to_string(),
-    }
+    // A refusal says the same fixed thing whatever the target was.
+    let message = match e {
+        ConnectError::Ssh(SshError::NotPermitted(_)) => egress::REFUSED.to_owned(),
+        other => other.to_string(),
+    };
+    SshFailure { kind, message }
 }
 
 /// `ssh:<name>`.
 pub fn ssh_id(name: &str) -> Result<ConnectionId, SshFailure> {
     ConnectionId::new(ConnectionKind::Ssh, name)
         .map_err(|e| SshFailure::plain(format!("invalid connection name: {e}")))
+}
+
+/// The two checks and the resolution for one connection (DESIGN.md 4.18.1). The
+/// first check is on the name as typed and runs before the name is looked up, so
+/// a refused name is never resolved. The guard it returns is for the transport,
+/// which asks again with the address it will really connect to.
+fn plan(
+    mode: Mode,
+    host: &str,
+    port: u16,
+) -> Result<(SocketAddr, serux_transport::ssh::EgressGuard), SshError> {
+    if let Verdict::Deny(why) = egress::check_typed(mode, host, port) {
+        return Err(SshError::NotPermitted(why));
+    }
+    let address = resolve(host, port)?;
+    Ok((address, egress::guard_for(mode, host, port, address)))
 }
 
 /// The first address `host` resolves to. A name that does not resolve is
@@ -181,6 +202,8 @@ struct SshDialer {
     host: String,
     port: u16,
     size: (u16, u16),
+    /// `network.enabled`, read when the connection was asked for.
+    mode: Mode,
 }
 
 impl SshDialer {
@@ -208,14 +231,16 @@ impl Dialer for SshDialer {
         let verifier = self.verifier();
         let known = self.known_hosts.clone();
         let (user, host, port, size) = (self.user.clone(), self.host.clone(), self.port, self.size);
+        let mode = self.mode;
         Box::pin(async move {
-            let address = resolve(&host, port)?;
+            let (address, guard) = plan(mode, &host, port)?;
             let auth = build_auth(auth, secret)?;
             let settings = SshSettings::new(
                 address,
                 &user,
                 auth,
                 HostKeys::new(KnownHosts::at(known), verifier),
+                guard,
             );
             let link = SshLink::connect(&settings, size.0, size.1).await?;
             Ok(Dialed {
@@ -295,6 +320,8 @@ impl Redial for Reconnector {
             host: self.form.host.clone(),
             port: self.form.port,
             size: (self.form.cols, self.form.rows),
+            // Read again on every reconnect, so a changed setting applies.
+            mode: current_mode(),
         };
         let asker = UiAsker {
             app: self.app.clone(),
@@ -382,6 +409,11 @@ pub struct SshOpened {
     pub token: u64,
 }
 
+/// `network.enabled` now. No home to read it from means `limited`, never open.
+fn current_mode() -> Mode {
+    serux_store::home::serux_home().map_or(Mode::Limited, |home| egress::mode_in(&home))
+}
+
 fn known_hosts_path() -> Result<PathBuf, SshFailure> {
     serux_store::home::serux_home()
         .map(|home| home.join("known_hosts"))
@@ -437,6 +469,7 @@ pub async fn session_open_ssh(
         host: form.host.clone(),
         port: form.port,
         size: (form.cols, form.rows),
+        mode: current_mode(),
     };
     let asker = UiAsker {
         app: app.clone(),
@@ -587,6 +620,7 @@ pub fn close_ssh(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serux_network::DenyReason;
     use serux_transport::ssh::{HostKeyChallenge, HostKeyKind};
 
     #[test]
@@ -701,6 +735,74 @@ mod tests {
 
             assert!(matches!(err, SshError::InvalidSetting(_)), "{host:?}");
         }
+    }
+
+    #[test]
+    fn a_refused_name_is_refused_for_the_network_setting_not_for_failing_to_resolve() {
+        // A well-formed name under a mode that refuses it. The refusal is about the
+        // setting, so it is the same whether or not the name could be looked up (on
+        // some networks even an invalid name resolves, so this does not rely on DNS).
+        let err = plan(Mode::Disabled, "no-such-host.invalid", 22).expect_err("refused");
+
+        assert!(
+            matches!(err, SshError::NotPermitted(DenyReason::Offline)),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn an_allowed_name_goes_on_to_be_resolved() {
+        let (addr, guard) = plan(Mode::Limited, "192.0.2.10", 2222).expect("allowed");
+
+        assert_eq!(addr.to_string(), "192.0.2.10:2222");
+        let asked = serux_network::Target::new("192.0.2.10", 2222, serux_network::Purpose::Ssh);
+        assert_eq!(guard.verdict(&asked), serux_network::Verdict::Allow);
+    }
+
+    #[test]
+    fn the_plan_refuses_a_blank_host_and_port_zero_before_anything_else_in_every_mode() {
+        for mode in [Mode::Disabled, Mode::Limited, Mode::Full] {
+            assert!(matches!(
+                plan(mode, "  ", 22).expect_err("refused"),
+                SshError::NotPermitted(DenyReason::Invalid)
+            ));
+            assert!(matches!(
+                plan(mode, "192.0.2.10", 0).expect_err("refused"),
+                SshError::NotPermitted(DenyReason::Invalid)
+            ));
+        }
+    }
+
+    #[test]
+    fn the_guard_in_the_plan_follows_the_mode_and_not_only_the_first_check() {
+        // The typed name passes the first check in every mode here. The guard the
+        // plan returns must still refuse other addresses in the strict modes.
+        let (_, limited) = plan(Mode::Limited, "192.0.2.10", 22).expect("allowed");
+        let (_, disabled) = plan(Mode::Disabled, "127.0.0.1", 22).expect("allowed");
+        let other = serux_network::Target::new("198.51.100.1", 22, serux_network::Purpose::Ssh);
+
+        assert_eq!(
+            limited.verdict(&other),
+            Verdict::Deny(DenyReason::NotAllowed)
+        );
+        assert_eq!(disabled.verdict(&other), Verdict::Deny(DenyReason::Offline));
+    }
+
+    #[test]
+    fn this_machine_is_allowed_when_the_network_is_disabled() {
+        let (addr, _) = plan(Mode::Disabled, "127.0.0.1", 2222).expect("loopback");
+
+        assert_eq!(addr.to_string(), "127.0.0.1:2222");
+    }
+
+    #[test]
+    fn a_refusal_reaches_the_dialog_as_its_own_kind_with_a_message_that_names_no_target() {
+        let f = failure_of(&ConnectError::Ssh(SshError::NotPermitted(
+            DenyReason::NotAllowed,
+        )));
+
+        assert_eq!(f.kind, "notPermitted");
+        assert_eq!(f.message, crate::egress::REFUSED);
     }
 
     #[test]

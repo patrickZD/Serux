@@ -4453,6 +4453,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "serux-network",
  "serux-store",
  "serux-term",
  "serux-transport",
@@ -4514,6 +4515,7 @@ dependencies = [
  "rand",
  "russh",
  "serialport",
+ "serux-network",
  "serux-types",
  "time",
  "tokio",

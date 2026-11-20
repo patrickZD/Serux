@@ -179,6 +179,7 @@ async fn connect(server: &Server, dir: &Scratch) -> Arc<SshLink> {
         "tester",
         SshAuth::password(WriteBytes::secret(b"pw".to_vec())),
         host_keys,
+        serux_transport::ssh::EgressGuard::allow_all(),
     );
     SshLink::connect(&settings, 80, 24).await.expect("connect")
 }

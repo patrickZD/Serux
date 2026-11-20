@@ -64,8 +64,11 @@ impl From<&Config> for SettingsView {
     }
 }
 
-impl From<SettingsView> for Config {
-    fn from(v: SettingsView) -> Self {
+impl SettingsView {
+    /// The settings the window shows laid over `base`, which keeps everything the
+    /// window does not show (the network mode, for one).
+    fn over(self, base: Config) -> Config {
+        let v = self;
         Config {
             appearance: Appearance {
                 language: v.language,
@@ -78,7 +81,7 @@ impl From<SettingsView> for Config {
             terminal: TerminalSettings {
                 scrollback_lines: v.scrollback_lines,
             },
-            ..Config::default()
+            ..base
         }
     }
 }
@@ -94,7 +97,9 @@ pub fn get_in(home: &Path) -> Result<SettingsState, SettingsError> {
 
 /// Validate, write, and return what is now in force.
 pub fn set_in(home: &Path, view: SettingsView) -> Result<SettingsView, SettingsError> {
-    let config = Config::from(view);
+    // What is on disk is the base: a setting the window cannot show is not lost by
+    // saving one it can. A file that cannot be read gives the defaults as the base.
+    let config = view.over(config::load(home)?.config);
     config::save(home, &config)?;
     Ok(SettingsView::from(&config))
 }
@@ -175,6 +180,38 @@ mod tests {
 
         assert_eq!(back, view());
         assert_eq!(state.settings, view());
+    }
+
+    #[test]
+    fn saving_from_the_window_keeps_a_network_setting_the_window_cannot_see() {
+        let d = Dir::new("keep-network");
+        std::fs::write(
+            d.0.join("config.toml"),
+            "schema_version = 1
+[network]
+enabled = \"disabled\"
+",
+        )
+        .expect("write");
+
+        set_in(&d.0, view()).expect("set");
+
+        let loaded = config::load(&d.0).expect("load");
+        assert_eq!(loaded.config.network.enabled, "disabled");
+        assert_eq!(loaded.config.appearance.font_size, 15);
+    }
+
+    #[test]
+    fn saving_over_a_broken_file_writes_the_default_network_setting_and_nothing_odd() {
+        let d = Dir::new("broken-network");
+        std::fs::write(d.0.join("config.toml"), "[[[").expect("write");
+
+        set_in(&d.0, view()).expect("set");
+
+        assert_eq!(
+            config::load(&d.0).expect("load").config.network.enabled,
+            "limited"
+        );
     }
 
     #[test]

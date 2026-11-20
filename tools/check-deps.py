@@ -24,6 +24,35 @@ ALLOWED = {
 # The Tauri wiring crate may depend on every library crate and holds no logic.
 APP_CRATE = "serux-app"
 
+# DESIGN.md 4.18.1 (RL-13, RL-24): crates that open network connections. Only
+# these two workspace crates may depend on one; everything else reaches the
+# network through them, behind `serux-network::check`.
+#
+# `tokio` is not in the list: it is also the async runtime the app uses without
+# any socket. What turns it into a network client is its `net` feature, which is
+# a feature of the library, not a crate of its own.
+NETWORK_ALLOWED = {"serux-network", "serux-transport"}
+NETWORK_CRATES = {
+    "reqwest",
+    "hyper",
+    "hyper-util",
+    "ureq",
+    "isahc",
+    "surf",
+    "attohttpc",
+    "curl",
+    "russh",
+    "ssh2",
+    "tungstenite",
+    "tokio-tungstenite",
+    "async-tungstenite",
+    "websocket",
+    "socket2",
+    "mio",
+    "tonic",
+    "quinn",
+}
+
 
 def check(metadata):
     """Return a list of violation messages for a `cargo metadata` document."""
@@ -44,6 +73,11 @@ def check(metadata):
             continue
         for dep in pkg["dependencies"]:
             dep_name = dep["name"]
+            if dep_name in NETWORK_CRATES and name not in NETWORK_ALLOWED:
+                errors.append(
+                    f"{name} -> {dep_name}: network crate outside serux-network "
+                    "and serux-transport (DESIGN.md 4.18.1, RL-24)"
+                )
             internal = dep_name in ALLOWED or dep_name == APP_CRATE
             if internal and dep_name not in allowed:
                 errors.append(

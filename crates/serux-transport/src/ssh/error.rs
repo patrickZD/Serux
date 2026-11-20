@@ -28,6 +28,9 @@ pub enum SshError {
     InvalidSetting(String),
     /// The connection was closed by the server or lost.
     Disconnected,
+    /// The network setting does not allow connecting to this target (RL-13,
+    /// RL-24). Nothing was sent. The reason names no target.
+    NotPermitted(serux_network::DenyReason),
     /// Anything else, with the library's description.
     Other(String),
 }
@@ -45,6 +48,12 @@ impl fmt::Display for SshError {
             }
             SshError::InvalidSetting(why) => write!(f, "invalid SSH setting: {why}"),
             SshError::Disconnected => write!(f, "the connection was closed"),
+            SshError::NotPermitted(_) => {
+                write!(
+                    f,
+                    "the network settings do not allow connecting to this address"
+                )
+            }
             SshError::Other(why) => write!(f, "SSH error: {why}"),
         }
     }

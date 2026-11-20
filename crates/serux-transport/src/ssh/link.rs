@@ -24,6 +24,7 @@ use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc, Notify};
 
 use super::auth::{authenticate, SshAuth};
+use super::egress::EgressGuard;
 use super::error::SshError;
 use super::forwarding::refuse;
 use super::host_key::HostKeys;
@@ -40,6 +41,7 @@ const TERM: &str = "xterm-256color";
 /// derived one here cannot leak a credential (RL-03).
 #[derive(Clone, Debug)]
 pub struct SshSettings {
+    egress: EgressGuard,
     address: SocketAddr,
     user: String,
     auth: SshAuth,
@@ -51,8 +53,15 @@ impl SshSettings {
     /// `host_keys` is required: there is no way to connect without a host key
     /// check, so no caller can skip it by forgetting (RL-07). The host recorded
     /// in `known_hosts` is the IP of `address`.
-    pub fn new(address: SocketAddr, user: &str, auth: SshAuth, host_keys: HostKeys) -> Self {
+    pub fn new(
+        address: SocketAddr,
+        user: &str,
+        auth: SshAuth,
+        host_keys: HostKeys,
+        egress: EgressGuard,
+    ) -> Self {
         Self {
+            egress,
             address,
             user: user.to_owned(),
             auth,
@@ -238,6 +247,17 @@ impl SshLink {
         rows: u16,
     ) -> Result<Arc<Self>, SshError> {
         check_size(cols, rows)?;
+        // Before anything is sent: a refused target gets no connection, no key
+        // exchange and so no credential (RL-13, RL-24). The address checked is the
+        // one that will be connected to, not the name the person typed.
+        let target = serux_network::Target::new(
+            &settings.address.ip().to_string(),
+            settings.address.port(),
+            serux_network::Purpose::Ssh,
+        );
+        if let serux_network::Verdict::Deny(why) = settings.egress.verdict(&target) {
+            return Err(SshError::NotPermitted(why));
+        }
         let session = tokio::time::timeout(CONNECT_TIMEOUT, open_session(settings))
             .await
             .map_err(|_| SshError::TimedOut)??;

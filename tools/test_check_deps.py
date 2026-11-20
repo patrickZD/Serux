@@ -122,6 +122,64 @@ class CheckDepsTest(unittest.TestCase):
         self.assertEqual(check_deps.check(metadata(extra=app)), [])
 
 
+class NetworkCrateRuleTest(unittest.TestCase):
+    """DESIGN.md 4.18.1: only serux-network and serux-transport may depend on a
+    crate that opens network connections. Everything else goes through them."""
+
+    def errors_for(self, crate, dep, kind=None):
+        extra = {"serux-app": []} if crate == "serux-app" else None
+        edges = {crate: [(dep, kind)]} if crate != "serux-app" else None
+        if crate == "serux-app":
+            extra = {"serux-app": [(dep, kind)]}
+        return check_deps.check(metadata(edges, extra))
+
+    def assert_network_violation(self, errors, crate, dep):
+        hit = [e for e in errors if crate in e and dep in e and "network" in e.lower()]
+        self.assertTrue(hit, f"expected a network violation {crate} -> {dep}, got {errors}")
+
+    def test_transport_may_use_the_ssh_library(self):
+        self.assertEqual(self.errors_for("serux-transport", "russh"), [])
+
+    def test_transport_may_use_tokio_net(self):
+        self.assertEqual(self.errors_for("serux-transport", "tokio"), [])
+
+    def test_network_may_use_a_network_crate(self):
+        self.assertEqual(self.errors_for("serux-network", "reqwest"), [])
+
+    def test_the_store_must_not_use_an_http_client(self):
+        self.assert_network_violation(self.errors_for("serux-store", "reqwest"), "serux-store", "reqwest")
+
+    def test_the_agent_must_not_use_an_http_client(self):
+        self.assert_network_violation(self.errors_for("serux-agent", "hyper"), "serux-agent", "hyper")
+
+    def test_the_app_must_not_use_an_http_client_directly(self):
+        self.assert_network_violation(self.errors_for("serux-app", "reqwest"), "serux-app", "reqwest")
+
+    def test_the_app_must_not_use_the_ssh_library_directly(self):
+        self.assert_network_violation(self.errors_for("serux-app", "russh"), "serux-app", "russh")
+
+    def test_a_dev_dependency_counts_too(self):
+        self.assert_network_violation(
+            self.errors_for("serux-policy", "ureq", "dev"), "serux-policy", "ureq"
+        )
+
+    def test_each_listed_network_crate_is_caught(self):
+        for dep in check_deps.NETWORK_CRATES:
+            if dep in ("tokio",):
+                continue
+            errors = self.errors_for("serux-term", dep)
+            self.assert_network_violation(errors, "serux-term", dep)
+
+    def test_tokio_is_not_a_network_crate_on_its_own(self):
+        # tokio is also the async runtime the app and the store use. Its `net`
+        # feature is what opens sockets, and that is checked separately.
+        self.assertNotIn("tokio", check_deps.NETWORK_CRATES)
+
+    def test_the_names_are_a_real_list_not_empty(self):
+        for name in ("reqwest", "hyper", "ureq", "russh", "tungstenite", "isahc", "surf", "attohttpc"):
+            self.assertIn(name, check_deps.NETWORK_CRATES)
+
+
 class CheckDepsCliTest(unittest.TestCase):
     def test_cli_succeeds_on_the_real_workspace(self):
         # Regression: `cargo metadata` prints UTF-8, and the repository path on

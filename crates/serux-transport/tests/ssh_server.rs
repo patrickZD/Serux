@@ -242,6 +242,7 @@ fn settings(server: &TestServer) -> SshSettings {
         "tester",
         SshAuth::password(secret("not-a-real-password")),
         trusting(),
+        serux_transport::ssh::EgressGuard::allow_all(),
     )
 }
 
@@ -496,7 +497,13 @@ async fn nothing_listening_is_reported_as_unreachable_and_not_a_panic() {
         let l = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         l.local_addr().expect("addr")
     };
-    let nowhere = SshSettings::new(free, "tester", SshAuth::password(secret("x")), trusting());
+    let nowhere = SshSettings::new(
+        free,
+        "tester",
+        SshAuth::password(secret("x")),
+        trusting(),
+        serux_transport::ssh::EgressGuard::allow_all(),
+    );
 
     let result = SshLink::connect(&nowhere, 80, 24).await;
 
@@ -520,6 +527,7 @@ fn the_settings_never_print_the_password() {
         "tester",
         SshAuth::password(secret("canary-password-7731")),
         trusting(),
+        serux_transport::ssh::EgressGuard::allow_all(),
     );
 
     let shown = format!("{settings:?}");

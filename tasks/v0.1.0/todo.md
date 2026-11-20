@@ -334,6 +334,7 @@ product_version: v0.1.0
   - 验收：`network.enabled = disabled | limited | full`，默认 `limited`。v0.1 白名单只有用户配置的 SSH 目标，白名单外拒绝并记录。SSH 连接前调用 `check`。禁止其他模块直接建立到外网的连接（`tools/check-deps.py` 加一条规则：除 `serux-network` 和 `serux-transport` 外不得依赖网络 crate）。空跑 1 小时拒绝日志为 0。
   - Verify：`cargo test -p serux-network`、`python -I tools/check-deps.py`。1 小时空跑和抓包：`tools/soak/idle-network.ps1`，贴出拒绝日志计数和连接清单。
   - 依赖：T29、T31。文件：`crates/serux-network/src/lib.rs`、`crates/serux-transport/src/ssh/link.rs`（改）、`tools/check-deps.py`（改）、`tools/soak/idle-network.ps1`。规模：M。
+  - 进度（2026-11-20，未打勾）：`check`（24 个测试）、`SshSettings` 必须带 `EgressGuard`、应用层与传输层两道检查、`check-deps.py` 的网络 crate 规则、`tools/soak/idle-network.ps1` 已做并在 1 分钟试跑过一次。**没做**：1 小时空跑和抓包，要你来跑；被拒绝的连接不写 `network.rejected` 审计（原因见 DESIGN §4.18.1，与 §4.18 原文有差别）；`network.enabled` 只能手改 `config.toml`，没有界面入口。
 
 - [ ] **T45 安装包（AC-15、ADR-0002）**
   - 验收：Windows 出 NSIS 或 MSI 安装包，内置 WebView2 引导安装。Ubuntu 出 `.deb` 和 AppImage（在 WSL2 或 Ubuntu 机器上构建）。安装目录包含主程序、卸载程序和资源目录，不带额外动态库（除系统库）。记录各包大小与 T7 基线对比。未签名，发布说明标注（P-09）。

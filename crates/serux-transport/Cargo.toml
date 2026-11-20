@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 serux-types = { path = "../serux-types" }
+serux-network = { path = "../serux-network" }
 # `sync` for `broadcast` (fan-out of received bytes). `net`, `rt`, `io-util` and
 # `time` are what the SSH client needs: a TCP connection and a task that reads it.
 tokio = { version = "=1.54.1", default-features = false, features = ["sync", "net", "rt", "io-util", "time"] }

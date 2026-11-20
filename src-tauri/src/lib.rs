@@ -5,6 +5,7 @@ pub mod backlog;
 pub mod bench;
 pub mod catalog;
 pub mod device_session;
+pub mod egress;
 pub mod keymap_commands;
 pub mod open_serial;
 pub mod recent_commands;

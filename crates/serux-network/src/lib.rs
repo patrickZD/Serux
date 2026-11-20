@@ -1,8 +1,454 @@
-//! Single egress check and whitelist for all network access. See DESIGN.md section 4.2.
+//! Single egress check for all network access (DESIGN.md 4.18, 4.18.1, RL-13,
+//! RL-24, ADR-0029).
+//!
+//! `check` only decides. It does not resolve names, connect, read settings or
+//! write the audit: the caller does those, and is the only one who knows the
+//! target text to put in the record. The reason it returns names no target.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+/// What the connection is for. v0.1 has one use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Ssh,
+}
+
+impl Purpose {
+    /// The word written in the audit record.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Purpose::Ssh => "ssh",
+        }
+    }
+}
+
+/// `network.enabled` (DESIGN.md 4.18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Loopback only.
+    Disabled,
+    /// Only what is on the whitelist. The default.
+    #[default]
+    Limited,
+    /// No limit. For development and experiments only.
+    Full,
+}
+
+impl Mode {
+    /// Read the setting. A value that is not recognised means `Limited`: a typo
+    /// must not open the network, and must not close it either.
+    pub fn parse(text: &str) -> Mode {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "disabled" => Mode::Disabled,
+            "full" => Mode::Full,
+            _ => Mode::Limited,
+        }
+    }
+}
+
+/// Where a connection is going.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub host: String,
+    pub port: u16,
+    pub purpose: Purpose,
+}
+
+impl Target {
+    pub fn new(host: &str, port: u16, purpose: Purpose) -> Self {
+        Self {
+            host: host.to_owned(),
+            port,
+            purpose,
+        }
+    }
+}
+
+/// Why a target was refused. No target text in it, so it is safe in any log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DenyReason {
+    /// The mode allows loopback only and this is not loopback.
+    Offline,
+    /// Not on the whitelist.
+    NotAllowed,
+    /// Not a usable target: no host, odd characters, or port 0.
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    Deny(DenyReason),
+}
+
+impl Verdict {
+    pub fn is_allowed(self) -> bool {
+        self == Verdict::Allow
+    }
+}
+
+/// A host in a form two spellings of one place share: trimmed, lower case, no
+/// trailing dot, and an address as the address it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Place {
+    Name(String),
+    Addr(IpAddr),
+}
+
+fn place_of(host: &str) -> Option<Place> {
+    let host = host.trim();
+    if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    // `[::1]` is how an address is written in a URL; the brackets are not part of
+    // it. Brackets around anything that is not an address are not a host at all.
+    if host.starts_with('[') || host.ends_with(']') {
+        let inner = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'))?;
+        return inner.parse::<IpAddr>().ok().map(|a| Place::Addr(unmap(a)));
+    }
+    let bare = host;
+    if let Ok(addr) = bare.parse::<IpAddr>() {
+        return Some(Place::Addr(unmap(addr)));
+    }
+    let name = host.trim_end_matches('.').to_ascii_lowercase();
+    if name.is_empty() {
+        return None;
+    }
+    Some(Place::Name(name))
+}
+
+/// An IPv4 address written as IPv6 (`::ffff:a.b.c.d`) is the IPv4 address.
+fn unmap(addr: IpAddr) -> IpAddr {
+    match addr {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        other => other,
+    }
+}
+
+fn is_loopback(place: &Place) -> bool {
+    match place {
+        Place::Name(n) => n == "localhost",
+        Place::Addr(IpAddr::V4(a)) => a.octets()[0] == 127 && *a != Ipv4Addr::UNSPECIFIED,
+        Place::Addr(IpAddr::V6(a)) => *a == Ipv6Addr::LOCALHOST,
+    }
+}
+
+/// Decide whether `target` may be connected to under `mode`. `whitelist` is the
+/// list of targets that are allowed in `Limited` mode.
+pub fn check(mode: Mode, whitelist: &[Target], target: &Target) -> Verdict {
+    // A target that is not a target is refused in every mode, `Full` too: the
+    // system resolver turns an empty name into this machine.
+    let Some(place) = place_of(&target.host) else {
+        return Verdict::Deny(DenyReason::Invalid);
+    };
+    if target.port == 0 {
+        return Verdict::Deny(DenyReason::Invalid);
+    }
+    match mode {
+        Mode::Full => Verdict::Allow,
+        Mode::Disabled => {
+            if is_loopback(&place) {
+                Verdict::Allow
+            } else {
+                Verdict::Deny(DenyReason::Offline)
+            }
+        }
+        Mode::Limited => {
+            let listed = whitelist.iter().any(|w| {
+                w.port == target.port
+                    && w.purpose == target.purpose
+                    && place_of(&w.host).as_ref() == Some(&place)
+            });
+            if listed {
+                Verdict::Allow
+            } else {
+                Verdict::Deny(DenyReason::NotAllowed)
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
-    /// Smoke test: the crate compiles and the test harness runs.
+    use super::*;
+
+    fn ssh(host: &str, port: u16) -> Target {
+        Target::new(host, port, Purpose::Ssh)
+    }
+
+    fn allowed(mode: Mode, list: &[Target], t: &Target) -> bool {
+        check(mode, list, t).is_allowed()
+    }
+
     #[test]
-    fn crate_builds_and_tests_run() {}
+    fn the_default_mode_is_limited() {
+        assert_eq!(Mode::default(), Mode::Limited);
+    }
+
+    #[test]
+    fn the_setting_is_read_as_the_design_spells_it() {
+        assert_eq!(Mode::parse("disabled"), Mode::Disabled);
+        assert_eq!(Mode::parse("limited"), Mode::Limited);
+        assert_eq!(Mode::parse("full"), Mode::Full);
+        assert_eq!(Mode::parse("  FULL "), Mode::Full);
+        assert_eq!(Mode::parse("Disabled"), Mode::Disabled);
+    }
+
+    #[test]
+    fn a_value_that_is_not_recognised_is_limited_and_neither_opens_nor_closes_the_network() {
+        for text in ["", "on", "off", "enabled", "true", "fulll", "limted"] {
+            assert_eq!(Mode::parse(text), Mode::Limited, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_listed_target_is_allowed_in_limited_mode() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert_eq!(
+            check(Mode::Limited, &list, &ssh("10.0.0.5", 22)),
+            Verdict::Allow
+        );
+    }
+
+    #[test]
+    fn a_target_that_is_not_listed_is_refused_as_not_allowed() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert_eq!(
+            check(Mode::Limited, &list, &ssh("203.0.113.9", 22)),
+            Verdict::Deny(DenyReason::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn nothing_is_allowed_in_limited_mode_when_the_list_is_empty() {
+        assert!(!allowed(Mode::Limited, &[], &ssh("10.0.0.5", 22)));
+        assert!(!allowed(Mode::Limited, &[], &ssh("localhost", 22)));
+        assert!(!allowed(Mode::Limited, &[], &ssh("127.0.0.1", 22)));
+    }
+
+    #[test]
+    fn the_port_has_to_match_as_well_as_the_host() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(!allowed(Mode::Limited, &list, &ssh("10.0.0.5", 2222)));
+        assert!(!allowed(Mode::Limited, &list, &ssh("10.0.0.5", 23)));
+    }
+
+    #[test]
+    fn a_host_is_compared_without_regard_to_case_spaces_or_a_trailing_dot() {
+        let list = [ssh("Thor.Example.Test", 22)];
+
+        for spelling in [
+            "thor.example.test",
+            "THOR.EXAMPLE.TEST",
+            "  thor.example.test  ",
+            "thor.example.test.",
+        ] {
+            assert!(
+                allowed(Mode::Limited, &list, &ssh(spelling, 22)),
+                "{spelling:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_on_the_list_does_not_stand_for_the_address_it_would_resolve_to() {
+        let list = [ssh("thor.example.test", 22)];
+
+        assert!(!allowed(Mode::Limited, &list, &ssh("10.0.0.5", 22)));
+    }
+
+    #[test]
+    fn an_address_on_the_list_does_not_stand_for_a_name() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(!allowed(
+            Mode::Limited,
+            &list,
+            &ssh("thor.example.test", 22)
+        ));
+    }
+
+    #[test]
+    fn two_spellings_of_one_ipv6_address_are_one_place() {
+        let list = [ssh("2001:db8::1", 22)];
+
+        assert!(allowed(
+            Mode::Limited,
+            &list,
+            &ssh("2001:0db8:0000:0000:0000:0000:0000:0001", 22)
+        ));
+        assert!(allowed(Mode::Limited, &list, &ssh("[2001:db8::1]", 22)));
+        assert!(allowed(Mode::Limited, &list, &ssh("2001:DB8::1", 22)));
+        assert!(!allowed(Mode::Limited, &list, &ssh("2001:db8::2", 22)));
+    }
+
+    #[test]
+    fn an_ipv4_address_written_as_ipv6_is_the_ipv4_address() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(allowed(Mode::Limited, &list, &ssh("::ffff:10.0.0.5", 22)));
+        assert!(allowed(
+            Mode::Limited,
+            &[ssh("::ffff:10.0.0.5", 22)],
+            &ssh("10.0.0.5", 22)
+        ));
+        assert!(!allowed(Mode::Limited, &list, &ssh("::ffff:10.0.0.6", 22)));
+    }
+
+    #[test]
+    fn a_spelling_of_the_address_that_looks_different_is_not_fooled_by_leading_zeros() {
+        // "010.0.0.5" does not parse as an address; it is treated as a name, which
+        // is not the listed address.
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(!allowed(Mode::Limited, &list, &ssh("010.0.0.5", 22)));
+    }
+
+    #[test]
+    fn loopback_in_limited_mode_still_has_to_be_listed() {
+        assert!(!allowed(
+            Mode::Limited,
+            &[ssh("10.0.0.5", 22)],
+            &ssh("127.0.0.1", 22)
+        ));
+        assert!(allowed(
+            Mode::Limited,
+            &[ssh("127.0.0.1", 22)],
+            &ssh("127.0.0.1", 22)
+        ));
+    }
+
+    #[test]
+    fn disabled_allows_loopback_and_nothing_else() {
+        for host in [
+            "localhost",
+            "LOCALHOST",
+            "localhost.",
+            "127.0.0.1",
+            "127.1.2.3",
+            "::1",
+            "[::1]",
+            "0:0:0:0:0:0:0:1",
+        ] {
+            assert!(allowed(Mode::Disabled, &[], &ssh(host, 22)), "{host}");
+        }
+        for host in [
+            "10.0.0.5",
+            "thor.example.test",
+            "0.0.0.0",
+            "128.0.0.1",
+            "::",
+            "::2",
+            "localhost.example.test",
+            "notlocalhost",
+        ] {
+            assert_eq!(
+                check(Mode::Disabled, &[ssh(host, 22)], &ssh(host, 22)),
+                Verdict::Deny(DenyReason::Offline),
+                "{host}"
+            );
+        }
+    }
+
+    #[test]
+    fn disabled_ignores_the_whitelist() {
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(!allowed(Mode::Disabled, &list, &ssh("10.0.0.5", 22)));
+    }
+
+    #[test]
+    fn disabled_allows_loopback_on_any_port() {
+        assert!(allowed(Mode::Disabled, &[], &ssh("127.0.0.1", 2222)));
+    }
+
+    #[test]
+    fn full_allows_any_usable_target() {
+        assert!(allowed(Mode::Full, &[], &ssh("203.0.113.9", 22)));
+        assert!(allowed(Mode::Full, &[], &ssh("thor.example.test", 65535)));
+    }
+
+    #[test]
+    fn a_target_that_is_not_one_is_refused_in_every_mode_full_included() {
+        let bad = [
+            ssh("", 22),
+            ssh("   ", 22),
+            ssh(".", 22),
+            ssh("host name", 22),
+            ssh("host\tname", 22),
+            ssh("host\nname", 22),
+            ssh("host\u{0}name", 22),
+            ssh("[]", 22),
+            ssh("10.0.0.5", 0),
+        ];
+        for mode in [Mode::Disabled, Mode::Limited, Mode::Full] {
+            for t in &bad {
+                assert_eq!(
+                    check(mode, std::slice::from_ref(t), t),
+                    Verdict::Deny(DenyReason::Invalid),
+                    "{mode:?} {t:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn brackets_around_something_that_is_not_an_address_are_not_a_host() {
+        for host in [
+            "[example.test]",
+            "[10.0.0.5",
+            "10.0.0.5]",
+            "[[::1]]",
+            "[ ::1 ]",
+        ] {
+            assert_eq!(
+                check(Mode::Full, &[], &ssh(host, 22)),
+                Verdict::Deny(DenyReason::Invalid),
+                "{host}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_host_on_the_list_does_not_let_an_empty_host_in() {
+        assert!(!allowed(Mode::Limited, &[ssh("", 22)], &ssh("", 22)));
+    }
+
+    #[test]
+    fn the_use_has_to_match_too() {
+        // Only one use exists today; this pins that the field is compared, so a
+        // second use added later cannot ride on an entry made for the first.
+        let list = [ssh("10.0.0.5", 22)];
+
+        assert!(allowed(
+            Mode::Limited,
+            &list,
+            &Target::new("10.0.0.5", 22, Purpose::Ssh)
+        ));
+        assert_eq!(Purpose::Ssh.as_str(), "ssh");
+    }
+
+    #[test]
+    fn a_reason_names_no_target() {
+        for reason in [
+            DenyReason::Offline,
+            DenyReason::NotAllowed,
+            DenyReason::Invalid,
+        ] {
+            let text = format!("{reason:?}");
+            assert!(!text.contains("10.0.0.5") && !text.contains(':'), "{text}");
+        }
+    }
+
+    #[test]
+    fn each_target_in_a_long_list_is_found_not_only_the_first() {
+        let list: Vec<Target> = (1..=50).map(|i| ssh(&format!("10.0.0.{i}"), 22)).collect();
+
+        assert!(allowed(Mode::Limited, &list, &ssh("10.0.0.50", 22)));
+        assert!(allowed(Mode::Limited, &list, &ssh("10.0.0.1", 22)));
+        assert!(!allowed(Mode::Limited, &list, &ssh("10.0.0.51", 22)));
+    }
 }

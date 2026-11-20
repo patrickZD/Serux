@@ -2,6 +2,7 @@
 //! `russh` crate, so the rest of the workspace sees `SshLink`.
 
 pub mod auth;
+pub mod egress;
 pub mod error;
 mod forwarding;
 pub mod host_key;
@@ -9,6 +10,7 @@ pub mod keepalive;
 pub mod link;
 
 pub use auth::SshAuth;
+pub use egress::EgressGuard;
 pub use error::SshError;
 pub use host_key::{
     HostKeyChallenge, HostKeyDecision, HostKeyKind, HostKeyVerifier, HostKeys, KnownHosts,

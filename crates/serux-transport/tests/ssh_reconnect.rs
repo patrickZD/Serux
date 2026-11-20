@@ -242,6 +242,7 @@ fn settings(addr: SocketAddr, host_keys: HostKeys, keepalive: SshKeepalive) -> S
         "tester",
         SshAuth::password(WriteBytes::secret(b"pw".to_vec())),
         host_keys,
+        serux_transport::ssh::EgressGuard::allow_all(),
     )
     .with_keepalive(keepalive)
 }

@@ -182,6 +182,7 @@ fn settings(server: &HostServer, host_keys: HostKeys) -> SshSettings {
         "tester",
         SshAuth::password(WriteBytes::secret(b"pw".to_vec())),
         host_keys,
+        serux_transport::ssh::EgressGuard::allow_all(),
     )
 }
 

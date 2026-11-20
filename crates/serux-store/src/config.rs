@@ -80,6 +80,24 @@ pub struct Config {
     pub appearance: Appearance,
     pub storage: Storage,
     pub terminal: TerminalSettings,
+    pub network: Network,
+}
+
+/// `network.enabled` (DESIGN.md 4.18). Kept as the text that was written: reading
+/// it into a mode is `serux-network`'s job, and a value it does not recognise
+/// means `limited`, so a typo here does not discard the other settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Network {
+    pub enabled: String,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self {
+            enabled: "limited".to_owned(),
+        }
+    }
 }
 
 impl Retention {
@@ -127,6 +145,7 @@ impl Default for Config {
             appearance: Appearance::default(),
             storage: Storage::default(),
             terminal: TerminalSettings::default(),
+            network: Network::default(),
         }
     }
 }
@@ -350,6 +369,47 @@ mod tests {
                 value
             );
         }
+    }
+
+    #[test]
+    fn the_network_setting_defaults_to_limited() {
+        assert_eq!(Config::default().network.enabled, "limited");
+    }
+
+    #[test]
+    fn the_network_setting_is_written_and_read_back_as_text() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.network.enabled = "disabled".to_owned();
+
+        save(dir.path(), &c).expect("save");
+
+        assert!(read(&dir).contains("enabled = \"disabled\""));
+        assert_eq!(
+            load(dir.path()).expect("load").config.network.enabled,
+            "disabled"
+        );
+    }
+
+    #[test]
+    fn a_network_value_that_is_not_recognised_does_not_throw_the_whole_file_away() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[network]
+enabled = \"banana\"
+[appearance]
+font_size = 16
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        // The text is kept as written; `serux-network` reads it as limited.
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.config.appearance.font_size, 16);
+        assert_eq!(loaded.config.network.enabled, "banana");
     }
 
     #[test]
