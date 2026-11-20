@@ -15,8 +15,10 @@
   display: flex;
   flex-direction: column;
   flex: none;
-  /* "HH:MM:SS.mmm" is 12 characters; 13ch leaves room for the padding. */
-  width: 13ch;
+  /* "MM-DD HH:MM:SS.mmm" is 18 characters; 19ch leaves room for the padding.
+     The width is the same whether or not a row shows the date, so the terminal
+     never changes its column count when the date appears. */
+  width: 19ch;
   padding-right: 8px;
   overflow: hidden;
   color: var(--srx-fg-muted);

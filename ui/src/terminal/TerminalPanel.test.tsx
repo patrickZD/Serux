@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
-import { formatClock } from "./lineTimes";
+import { formatClock, formatDate, formatFull } from "./lineTimes";
 import { TerminalPanel } from "./TerminalPanel";
 
 // xterm and the backend bridge are replaced by recording fakes. These tests
@@ -821,7 +821,9 @@ describe("TerminalPanel", () => {
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
 
     const cells = await screen.findAllByTestId("gutter-cell");
-    expect(cells[0]?.textContent).toBe(formatClock(at, zoneOf(at)));
+    // The first timed row carries the date as well (DESIGN.md 3.1.7).
+    expect(cells[0]?.textContent).toBe(`${formatDate(at, zoneOf(at))} ${formatClock(at, zoneOf(at))}`);
+    expect(cells[0]?.getAttribute("title")).toBe(formatFull(at, zoneOf(at)));
   });
 
   it("has no time column when the setting is off, and puts no markers on lines", async () => {

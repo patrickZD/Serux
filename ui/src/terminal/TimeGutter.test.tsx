@@ -25,7 +25,108 @@ describe("TimeGutter", () => {
     const cells = screen.getAllByTestId("gutter-cell").map((c) => c.textContent);
 
     // Rows 10 and 11 belong to the first stamp, rows 12 and 13 to the second.
-    expect(cells).toEqual(["12:00:00.123", "", "12:00:01.123", ""]);
+    expect(cells).toEqual(["11-18 12:00:00.123", "", "12:00:01.123", ""]);
+  });
+
+  it("shows the date on the first row that has a time, and only the clock on the rest of the day", () => {
+    render(
+      <TimeGutter
+        rows={3}
+        firstLine={0}
+        stamps={[
+          { line: 0, ms: noon },
+          { line: 2, ms: noon + 1000 },
+        ]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+      />,
+    );
+
+    expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
+      "11-18 12:00:00.123",
+      "",
+      "12:00:01.123",
+    ]);
+  });
+
+  it("shows the date again on the row where the day changes", () => {
+    const lateNight = Date.UTC(2026, 10, 18, 23, 59, 59, 900);
+    const after = Date.UTC(2026, 10, 19, 0, 0, 0, 100);
+    render(
+      <TimeGutter
+        rows={3}
+        firstLine={0}
+        stamps={[
+          { line: 0, ms: lateNight },
+          { line: 1, ms: lateNight + 50 },
+          { line: 2, ms: after },
+        ]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+      />,
+    );
+
+    expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
+      "11-18 23:59:59.900",
+      "23:59:59.950",
+      "11-19 00:00:00.100",
+    ]);
+  });
+
+  it("decides the day in the zone it was given, not in UTC", () => {
+    const a = Date.UTC(2026, 10, 18, 15, 0, 0, 0);
+    const b = Date.UTC(2026, 10, 18, 17, 0, 0, 0);
+    render(
+      <TimeGutter
+        rows={2}
+        firstLine={0}
+        stamps={[
+          { line: 0, ms: a },
+          { line: 1, ms: b },
+        ]}
+        zoneOffsetMinutes={480}
+        hidden={false}
+      />,
+    );
+
+    // 23:00 on the 18th and 01:00 on the 19th, east of UTC by eight hours.
+    expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
+      "11-18 23:00:00.000",
+      "11-19 01:00:00.000",
+    ]);
+  });
+
+  it("puts the date on the top row when the row inherits a time from above the view", () => {
+    render(
+      <TimeGutter
+        rows={2}
+        firstLine={11}
+        stamps={[{ line: 10, ms: noon }]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+      />,
+    );
+
+    expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual(["11-18 12:00:00.123", ""]);
+  });
+
+  it("gives every timed row the full date and time in its hover text, and none to empty rows", () => {
+    render(
+      <TimeGutter
+        rows={3}
+        firstLine={0}
+        stamps={[
+          { line: 0, ms: noon },
+          { line: 2, ms: noon + 1000 },
+        ]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+      />,
+    );
+
+    const titles = screen.getAllByTestId("gutter-cell").map((c) => c.getAttribute("title"));
+
+    expect(titles).toEqual(["2026-11-18 12:00:00.123", null, "2026-11-18 12:00:01.123"]);
   });
 
   it("shows the time only on the first row of a stamped line, so a wrapped line is not repeated", () => {
@@ -40,7 +141,7 @@ describe("TimeGutter", () => {
     );
 
     expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
-      "12:00:00.123",
+      "11-18 12:00:00.123",
       "",
       "",
     ]);
@@ -71,7 +172,7 @@ describe("TimeGutter", () => {
       />,
     );
 
-    expect(screen.getByTestId("gutter-cell").textContent).toBe("20:00:00.123");
+    expect(screen.getByTestId("gutter-cell").textContent).toBe("11-18 20:00:00.123");
   });
 
   it("renders nothing when hidden, such as in the alternate screen or with the setting off", () => {
@@ -112,7 +213,7 @@ describe("TimeGutter", () => {
     );
 
     expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
-      "12:00:00.123",
+      "11-18 12:00:00.123",
       "",
       "12:00:02.123",
     ]);

@@ -15,6 +15,31 @@ export function formatClock(epochMs: number | null, zoneOffsetMinutes: number): 
   return `${two(local.getUTCHours())}:${two(local.getUTCMinutes())}:${two(local.getUTCSeconds())}.${ms}`;
 }
 
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** `MM-DD` of an epoch time in a zone given as minutes east of UTC. */
+export function formatDate(epochMs: number | null, zoneOffsetMinutes: number): string {
+  if (epochMs === null) {
+    return "";
+  }
+  const local = new Date(epochMs + zoneOffsetMinutes * 60_000);
+  return `${two(local.getUTCMonth() + 1)}-${two(local.getUTCDate())}`;
+}
+
+/** `YYYY-MM-DD HH:MM:SS.mmm`, for the hover text of a time. */
+export function formatFull(epochMs: number | null, zoneOffsetMinutes: number): string {
+  if (epochMs === null) {
+    return "";
+  }
+  const local = new Date(epochMs + zoneOffsetMinutes * 60_000);
+  return `${local.getUTCFullYear()}-${formatDate(epochMs, zoneOffsetMinutes)} ${formatClock(epochMs, zoneOffsetMinutes)}`;
+}
+
+/** A number that is the same for every time on one local calendar day, and differs between days. */
+export function dayOf(epochMs: number, zoneOffsetMinutes: number): number {
+  return Math.floor((epochMs + zoneOffsetMinutes * 60_000) / 86_400_000);
+}
+
 export interface Stamp {
   line: number;
   ms: number;
@@ -56,6 +81,12 @@ export interface StampTerminal {
       /** Column of the cursor. 0 means nothing was written on its row yet. */
       readonly cursorX: number;
       readonly type: "normal" | "alternate";
+      /**
+       * A row of the buffer. `isWrapped` is true for the continuation of a line
+       * that did not fit the width: it is the same line, so it has no time of its
+       * own. Absent in a terminal that does not say, which then counts as not wrapped.
+       */
+      getLine?(y: number): { readonly isWrapped?: boolean } | undefined;
     };
   };
   /** `offset` is relative to the cursor row: 0 is the cursor's own line. */
@@ -85,7 +116,10 @@ export class FrameStamps {
     this.prune();
     const marker = term.registerMarker(0);
     this.start = marker;
-    if (marker !== undefined && needsStamp(this.newest(), active.baseY + active.cursorY)) {
+    const here = active.baseY + active.cursorY;
+    // A batch that picks up in the middle of a wrapped line continues that line.
+    const continuation = active.getLine?.(here)?.isWrapped === true;
+    if (marker !== undefined && !continuation && needsStamp(this.newest(), here)) {
       this.markers.push({ marker, ms });
       this.startIsStamp = true;
     }
@@ -115,6 +149,10 @@ export class FrameStamps {
     // an empty row, and it is left for the next batch to stamp.
     const last = active.cursorX > 0 ? to : to - 1;
     for (let line = from + 1; line <= last; line += 1) {
+      // The rest of a line that wrapped is not a new line, so it gets no time.
+      if (active.getLine?.(line)?.isWrapped === true) {
+        continue;
+      }
       const marker = term.registerMarker(line - to);
       if (marker !== undefined) {
         this.markers.push({ marker, ms });

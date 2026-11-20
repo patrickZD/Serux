@@ -1,7 +1,16 @@
 import { Terminal } from "@xterm/xterm";
 import { describe, expect, it } from "vitest";
 
-import { formatClock, FrameStamps, needsStamp, timeForLine, type StampTerminal } from "./lineTimes";
+import {
+  dayOf,
+  formatClock,
+  formatDate,
+  formatFull,
+  FrameStamps,
+  needsStamp,
+  timeForLine,
+  type StampTerminal,
+} from "./lineTimes";
 
 describe("formatClock", () => {
   it("shows hours, minutes, seconds and milliseconds in the given zone", () => {
@@ -20,6 +29,60 @@ describe("formatClock", () => {
 
   it("shows nothing for a line with no time", () => {
     expect(formatClock(null, 0)).toBe("");
+  });
+});
+
+describe("formatDate", () => {
+  it("shows month and day in the given zone", () => {
+    expect(formatDate(Date.UTC(2026, 10, 20, 8, 45, 14), 0)).toBe("11-20");
+  });
+
+  it("uses the zone to decide which day it is, so a late hour east of UTC is the next day", () => {
+    const ms = Date.UTC(2026, 10, 20, 22, 30, 0);
+
+    expect(formatDate(ms, 0)).toBe("11-20");
+    expect(formatDate(ms, 8 * 60)).toBe("11-21");
+  });
+
+  it("pads month and day", () => {
+    expect(formatDate(Date.UTC(2026, 0, 2), 0)).toBe("01-02");
+  });
+
+  it("is empty for a line with no time", () => {
+    expect(formatDate(null, 0)).toBe("");
+  });
+});
+
+describe("formatFull", () => {
+  it("shows year, month, day and the clock, as the hover text needs", () => {
+    expect(formatFull(Date.UTC(2026, 10, 20, 8, 45, 14, 63), 0)).toBe("2026-11-20 08:45:14.063");
+  });
+
+  it("applies the zone to the date and the time together", () => {
+    expect(formatFull(Date.UTC(2026, 11, 31, 20, 0, 0, 0), 8 * 60)).toBe("2027-01-01 04:00:00.000");
+  });
+
+  it("is empty for a line with no time", () => {
+    expect(formatFull(null, 0)).toBe("");
+  });
+});
+
+describe("dayOf", () => {
+  it("gives the same number for two times on one local day and different ones across midnight", () => {
+    const a = Date.UTC(2026, 10, 20, 0, 0, 1);
+    const b = Date.UTC(2026, 10, 20, 23, 59, 59);
+    const c = Date.UTC(2026, 10, 21, 0, 0, 1);
+
+    expect(dayOf(a, 0)).toBe(dayOf(b, 0));
+    expect(dayOf(b, 0)).not.toBe(dayOf(c, 0));
+  });
+
+  it("follows the zone: the same two instants are one day in one zone and two in another", () => {
+    const a = Date.UTC(2026, 10, 20, 15, 0, 0);
+    const b = Date.UTC(2026, 10, 20, 17, 0, 0);
+
+    expect(dayOf(a, 0)).toBe(dayOf(b, 0));
+    expect(dayOf(a, 8 * 60)).not.toBe(dayOf(b, 8 * 60));
   });
 });
 
@@ -230,6 +293,65 @@ describe("per-line times with a real terminal (F-SER-05)", () => {
 
     const live = stamps.live();
     expect([0, 1, 2].map((line) => timeForLine(live, line))).toEqual([1000, 1000, 1000]);
+    term.dispose();
+  });
+
+  it("stamps a line that wraps once, on its first row, not on every row it takes", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    // 45 characters at 20 columns: three rows, one line.
+    await put(term, stamps, "x".repeat(45), 1000);
+
+    const lines = stamps.live().map((s) => s.line);
+    expect(lines).toEqual([0]);
+    term.dispose();
+  });
+
+  it("stamps each real line of a burst once, whatever the number of rows each wraps to", async () => {
+    const term = make(8);
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "a".repeat(45) + "\r\nshort\r\n" + "b".repeat(25), 1000);
+
+    // Rows: 0-2 are the first line, 3 is "short", 4-5 are the last line.
+    expect(stamps.live().map((s) => s.line)).toEqual([0, 3, 4]);
+    term.dispose();
+  });
+
+  it("does not stamp the continuation of a line that wraps in a later batch", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "y".repeat(15), 1000);
+    await put(term, stamps, "z".repeat(30), 2000);
+
+    // One line begun at 1000 that grew to 45 characters over two rows.
+    expect(stamps.live()).toEqual([{ line: 0, ms: 1000 }]);
+    term.dispose();
+  });
+
+  it("still gives a line that follows a wrapped one its own time", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "x".repeat(45), 1000);
+    await put(term, stamps, "\r\nnext", 2000);
+
+    expect(timeForLine(stamps.live(), 3)).toBe(2000);
+    expect(timeForLine(stamps.live(), 1)).toBe(1000);
+    term.dispose();
+  });
+
+  it("does not stamp a batch that starts on the continuation row of a wrapped line", async () => {
+    const term = make();
+    const stamps = new FrameStamps();
+
+    // The cursor ends on row 1, the continuation of the line begun on row 0.
+    await put(term, stamps, "x".repeat(25), 1000);
+    await put(term, stamps, "tail", 2000);
+
+    expect(stamps.live()).toEqual([{ line: 0, ms: 1000 }]);
     term.dispose();
   });
 
