@@ -445,8 +445,10 @@ mod tests {
     #[test]
     fn saving_always_writes_the_current_version() {
         let dir = TempDir::new();
-        let mut c = Config::default();
-        c.schema_version = 7;
+        let c = Config {
+            schema_version: 7,
+            ..Config::default()
+        };
 
         save(dir.path(), &c).expect("save");
 
