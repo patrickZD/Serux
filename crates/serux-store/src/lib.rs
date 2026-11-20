@@ -5,6 +5,7 @@ pub mod credential;
 pub mod device;
 pub mod error;
 pub mod events;
+pub mod export_files;
 pub mod export_log;
 pub mod frame_codec;
 pub mod frame_writer;

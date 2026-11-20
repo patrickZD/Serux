@@ -6,6 +6,7 @@ pub mod bench;
 pub mod catalog;
 pub mod device_session;
 pub mod egress;
+pub mod export_commands;
 pub mod keymap_commands;
 pub mod open_serial;
 pub mod recent_commands;
@@ -44,6 +45,9 @@ macro_rules! app_handler {
             recent_commands::session_recent,
             storage_commands::storage_usage,
             storage_commands::storage_clean,
+            export_commands::export_list,
+            export_commands::export_text_log,
+            export_commands::export_session_dir,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
@@ -77,6 +81,7 @@ pub fn run() {
     // Then old records go, before anything can open a session (DESIGN.md 4.13.2).
     startup::clean_expired_in_default_home();
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Sessions::default())
         .manage(serial_commands::LiveConnections::default())
         .manage(ssh_commands::SshConnections::default())

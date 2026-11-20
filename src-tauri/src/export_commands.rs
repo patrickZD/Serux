@@ -1,0 +1,389 @@
+//! Export commands (T41, DESIGN.md 4.14.5). Wiring only: reading the records and
+//! writing the files lives in `serux_store::export_files` and `export_log`.
+//!
+//! The window never sends a path. It names a session and a connection; the save
+//! dialog is opened from this side, so the place a file goes is chosen by the
+//! person in a system dialog and never by the page. Only the file name comes back.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::Serialize;
+use serux_store::export_files::{self, Exportable, Kind};
+use serux_store::export_log::BEIJING;
+use tauri_plugin_dialog::DialogExt;
+use time::format_description::well_known::Rfc3339;
+
+use crate::device_session::DeviceSessions;
+
+/// Error sent to the UI. Fixed sentences: no paths, no internals.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct ExportError {
+    pub message: String,
+}
+
+impl ExportError {
+    fn new(message: &str) -> Self {
+        Self {
+            message: message.to_owned(),
+        }
+    }
+}
+
+impl From<serux_store::StoreError> for ExportError {
+    fn from(e: serux_store::StoreError) -> Self {
+        use serux_store::StoreError::{InvalidInput, NotFound, SessionNotFound};
+        // The text of an I/O error carries file paths, so none of it is sent.
+        Self::new(match e {
+            SessionNotFound(_) | NotFound(_) => "that session or connection is no longer there",
+            InvalidInput(_) => "that place cannot be used for the export",
+            _ => "could not export the record",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionView {
+    pub id: String,
+    pub kind: &'static str,
+    pub display_name: String,
+    /// The name the save dialog starts with.
+    pub default_file_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportableView {
+    pub session_name: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub started_at: String,
+    /// The session is still being recorded, so an export is of what is there now.
+    pub in_use: bool,
+    pub connections: Vec<ConnectionView>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogExported {
+    pub file_name: String,
+    pub lines: u64,
+    pub dropped_partial_tail: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DirExported {
+    pub folder_name: String,
+    pub files: u64,
+    pub bytes: u64,
+}
+
+fn view(e: Exportable, in_use: bool) -> ExportableView {
+    let session = e.session_name.clone();
+    ExportableView {
+        in_use,
+        started_at: e.started_at.format(&Rfc3339).unwrap_or_default(),
+        connections: e
+            .connections
+            .into_iter()
+            .map(|c| ConnectionView {
+                default_file_name: export_files::default_log_name(&session, &c.id)
+                    .unwrap_or_default(),
+                kind: match c.kind {
+                    Kind::Serial => "serial",
+                    Kind::Ssh => "ssh",
+                },
+                id: c.id,
+                display_name: c.display_name,
+            })
+            .collect(),
+        session_name: e.session_name,
+        device_id: e.device_id,
+        device_name: e.device_name,
+    }
+}
+
+pub fn list_in(home: &Path, in_use: &[PathBuf]) -> Result<Vec<ExportableView>, ExportError> {
+    Ok(export_files::exportable(home)?
+        .into_iter()
+        .map(|e| {
+            let open = in_use
+                .iter()
+                .any(|p| p.file_name().is_some_and(|n| n == e.session_name.as_str()));
+            view(e, open)
+        })
+        .collect())
+}
+
+pub fn write_log_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    dest: &Path,
+) -> Result<LogExported, ExportError> {
+    let summary = export_files::export_text(home, session, connection, dest, BEIJING)?;
+    Ok(LogExported {
+        file_name: file_name_of(dest),
+        lines: summary.lines,
+        dropped_partial_tail: summary.dropped_partial_tail,
+    })
+}
+
+pub fn copy_dir_in(home: &Path, session: &str, dest: &Path) -> Result<DirExported, ExportError> {
+    let summary = export_files::export_dir(home, session, dest)?;
+    Ok(DirExported {
+        folder_name: file_name_of(dest),
+        files: summary.files,
+        bytes: summary.bytes,
+    })
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn home() -> Result<PathBuf, ExportError> {
+    serux_store::home::serux_home().map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn export_list(
+    sessions: tauri::State<'_, Arc<DeviceSessions>>,
+) -> Result<Vec<ExportableView>, ExportError> {
+    list_in(&home()?, &sessions.dirs_in_use())
+}
+
+/// Ask where to save the text log, then write it. `None` means the person
+/// closed the dialog. Async so the dialog does not block the window's thread.
+#[tauri::command]
+pub async fn export_text_log(
+    app: tauri::AppHandle,
+    session: String,
+    connection: String,
+    file_name: String,
+) -> Result<Option<LogExported>, ExportError> {
+    let home = home()?;
+    // Checked before the dialog, so a session that is gone is said so at once.
+    export_files::default_log_name(&session, &connection)?;
+    let picked = app
+        .dialog()
+        .file()
+        .set_file_name(safe_name(&file_name))
+        .add_filter("Log", &["log", "txt"])
+        .blocking_save_file();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    write_log_in(&home, &session, &connection, &path).map(Some)
+}
+
+/// Ask for a folder, then copy the session into a new folder in it, named like
+/// the session. `None` means the dialog was closed.
+#[tauri::command]
+pub async fn export_session_dir(
+    app: tauri::AppHandle,
+    session: String,
+) -> Result<Option<DirExported>, ExportError> {
+    let home = home()?;
+    serux_store::session_dir::open(&home, &session)?;
+    let picked = app.dialog().file().blocking_pick_folder();
+    let Some(folder) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    copy_dir_in(&home, &session, &folder.join(&session)).map(Some)
+}
+
+/// A suggested name made safe: no folders, no characters Windows refuses.
+fn safe_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        "session.log".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serux_store::frame_codec::data_frame;
+    use serux_store::meta::{
+        write_meta, ConnectionConfig, ConnectionSnapshot, DeviceSnapshot, SessionMeta,
+        SCHEMA_VERSION,
+    };
+    use serux_store::session_dir::{conn_log_file_name, create, SessionDir};
+    use serux_types::frame::Direction;
+    use serux_types::ids::{DeviceId, SessionId};
+    use time::macros::datetime;
+
+    struct Dir(PathBuf);
+    impl Dir {
+        fn new(tag: &str) -> Self {
+            let p = std::env::temp_dir().join(format!("serux-export-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&p);
+            std::fs::create_dir_all(&p).expect("dir");
+            Dir(p)
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn make(home: &Path) -> SessionDir {
+        let id = DeviceId::new("thor").expect("id");
+        let at = datetime!(2026-11-20 08:30:00 UTC);
+        let dir = create(home, &id, at).expect("create");
+        let conn = ConnectionSnapshot {
+            id: "ssh:x".parse().expect("cid"),
+            display_name: "10.0.0.5".into(),
+            config: ConnectionConfig::Ssh {
+                host: "10.0.0.5".into(),
+                port: 22,
+                user: "root".into(),
+                auth: "password".into(),
+            },
+            credential_ref: None,
+        };
+        let meta = SessionMeta {
+            schema_version: SCHEMA_VERSION,
+            serux_version: "0.1.0".into(),
+            session_id: SessionId::new(dir.name.id().as_str()).expect("sid"),
+            started_at: at,
+            device: DeviceSnapshot {
+                id,
+                name: "Board".into(),
+                model_no: None,
+                software_version: None,
+                tags: vec![],
+            },
+            connections: vec![conn.clone()],
+        };
+        write_meta(&dir.path, &meta).expect("meta");
+        let frame = data_frame(Direction::Rx, at, b"hello\n");
+        let mut line = serde_json::to_vec(&frame).expect("json");
+        line.push(b'\n');
+        std::fs::write(dir.path.join(conn_log_file_name(&conn.id)), line).expect("log");
+        dir
+    }
+
+    #[test]
+    fn the_list_has_the_fields_the_window_reads_in_camel_case() {
+        let d = Dir::new("shape");
+        let s = make(&d.0);
+
+        let list = list_in(&d.0, &[]).expect("list");
+        let json = serde_json::to_value(&list[0]).expect("json");
+
+        assert_eq!(json["sessionName"], s.name.to_string());
+        assert_eq!(json["deviceName"], "Board");
+        assert_eq!(json["startedAt"], "2026-11-20T08:30:00Z");
+        assert_eq!(json["inUse"], false);
+        assert_eq!(json["connections"][0]["id"], "ssh:x");
+        assert_eq!(json["connections"][0]["kind"], "ssh");
+        assert_eq!(
+            json["connections"][0]["defaultFileName"],
+            "thor_x_20261120-083000.log"
+        );
+    }
+
+    #[test]
+    fn a_session_that_is_open_is_marked_in_use() {
+        let d = Dir::new("inuse");
+        let s = make(&d.0);
+
+        let list = list_in(&d.0, std::slice::from_ref(&s.path)).expect("list");
+
+        assert!(list[0].in_use);
+    }
+
+    #[test]
+    fn the_list_carries_no_host_user_or_port() {
+        let d = Dir::new("private");
+        make(&d.0);
+
+        let text = serde_json::to_string(&list_in(&d.0, &[]).expect("list")).expect("json");
+
+        // The connection's display name is shown to the person, but the account
+        // and the credential reference never are.
+        for secret in ["root", "cred://", "password"] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+    }
+
+    #[test]
+    fn writing_the_log_reports_the_file_name_and_not_the_path() {
+        let d = Dir::new("write");
+        let s = make(&d.0);
+        let dest = d.0.join("out.log");
+
+        let done = write_log_in(&d.0, &s.name.to_string(), "ssh:x", &dest).expect("write");
+        let json = serde_json::to_value(&done).expect("json");
+
+        assert_eq!(json["fileName"], "out.log");
+        assert_eq!(json["lines"], 1);
+        assert_eq!(json["droppedPartialTail"], false);
+        assert!(!json.to_string().contains(&*d.0.to_string_lossy()));
+        assert!(std::fs::read_to_string(&dest)
+            .expect("read")
+            .contains("+08:00 < hello"));
+    }
+
+    #[test]
+    fn copying_the_directory_reports_the_folder_name_and_counts() {
+        let d = Dir::new("copy");
+        let s = make(&d.0);
+        let dest = d.0.join("copy");
+
+        let done = copy_dir_in(&d.0, &s.name.to_string(), &dest).expect("copy");
+
+        assert_eq!(done.folder_name, "copy");
+        assert_eq!(done.files, 2);
+        assert!(done.bytes > 0);
+    }
+
+    #[test]
+    fn an_error_never_carries_a_path_or_the_system_text() {
+        let io = ExportError::from(serux_store::StoreError::Io(std::io::Error::other(
+            "C:/Users/someone/.serux/sessions: denied",
+        )));
+        let gone = ExportError::from(serux_store::StoreError::SessionNotFound(
+            "20260101-000000-x-abcdef".into(),
+        ));
+        let bad = ExportError::from(serux_store::StoreError::InvalidInput("x".into()));
+
+        for e in [&io, &gone, &bad] {
+            for leak in ["someone", ".serux", "denied", ":", "20260101"] {
+                assert!(!e.message.contains(leak), "{leak} in {}", e.message);
+            }
+        }
+        assert_ne!(io.message, gone.message);
+        assert_ne!(io.message, bad.message);
+    }
+
+    #[test]
+    fn a_suggested_name_cannot_name_a_folder_or_use_forbidden_characters() {
+        assert_eq!(
+            safe_name("a/b\\c:d*e?f\"g<h>i|j.log"),
+            "a_b_c_d_e_f_g_h_i_j.log"
+        );
+        // Leading dots are trimmed, so a name cannot start as "..".
+        assert_eq!(safe_name(r"..\..\x.log"), "_.._x.log");
+        assert_eq!(safe_name("  "), "session.log");
+        assert_eq!(safe_name("..."), "session.log");
+        assert_eq!(safe_name("a\u{0}b"), "a_b");
+    }
+}
