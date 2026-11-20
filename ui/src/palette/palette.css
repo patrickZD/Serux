@@ -1,0 +1,105 @@
+/*
+ * Command palette (DESIGN.md 3.1.5). Only --srx-* variables, so colors come
+ * from theme/tokens.css (RL-19).
+ */
+
+.srx-pal__backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: var(--srx-scrim);
+  z-index: 200;
+}
+
+.srx-pal {
+  width: 100%;
+  max-width: 560px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+
+.srx-pal__input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 0;
+  border-bottom: 1px solid var(--srx-line);
+  outline: none;
+}
+
+.srx-pal__input:focus-visible {
+  box-shadow: inset 0 -2px 0 var(--srx-accent-primary);
+}
+
+.srx-pal__list {
+  max-height: 340px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.srx-pal__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.srx-pal__item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+}
+
+.srx-pal__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-pal__detail,
+.srx-pal__kind,
+.srx-pal__none {
+  color: var(--srx-fg-muted);
+  font-size: 11.5px;
+}
+
+.srx-pal__detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-pal__tag {
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+  border: 1px solid var(--srx-line);
+  border-radius: 999px;
+}
+
+.srx-pal__kind {
+  margin-left: auto;
+}
+
+.srx-pal__none {
+  margin: 0;
+  padding: 18px 14px;
+  text-align: center;
+}

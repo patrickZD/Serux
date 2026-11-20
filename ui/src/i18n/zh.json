@@ -366,5 +366,22 @@
     "defaultKeys": "默认：{{keys}}",
     "conflict": "{{keys}} 已被「{{name}}」使用。",
     "needsModifier": "请配合 Ctrl、Alt 或 Meta 使用，或使用 F1 到 F12。"
+  },
+  "palette": {
+    "title": "命令面板",
+    "placeholder": "搜索命令、设备、标签…",
+    "none": "没有结果",
+    "open": "命令面板",
+    "kind": {
+      "command": "命令",
+      "connection": "已打开",
+      "device": "设备"
+    },
+    "commands": {
+      "session.new-serial": "新建串口会话",
+      "session.new-ssh": "新建 SSH 会话",
+      "file.settings": "打开设置",
+      "device.manager": "设备管理"
+    }
   }
 }

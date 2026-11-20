@@ -27,7 +27,9 @@ const h = vi.hoisted(() => {
     }>,
     serialSubmit: null as null | ((form: unknown) => Promise<void>),
     sshSubmit: null as null | ((form: unknown) => Promise<void>),
-    catalogDevices: [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }],
+    catalogDevices: [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }] as unknown[],
+    catalogTags: [] as unknown[],
+    catalogFails: false,
     openSerialResult: null as unknown,
     openSerialFails: null as unknown,
     attached: [] as string[],
@@ -131,12 +133,17 @@ vi.mock("./device/api", async (orig) => {
   const real = await orig<typeof import("./device/api")>();
   return {
     ...real,
-    getCatalog: async () => ({
+    getCatalog: async () => {
+      if (h.catalogFails) {
+        throw new Error("no catalog");
+      }
+      return {
       devices: h.catalogDevices,
-      tags: [],
+      tags: h.catalogTags,
       modelSuggestions: [],
       softwareVersionSuggestions: [],
-    }),
+      };
+    },
   };
 });
 vi.mock("./terminal/channel", async (orig) => {
@@ -263,6 +270,8 @@ async function ready() {
 }
 
 beforeEach(() => {
+  // jsdom has no scrollIntoView; the palette uses it to keep the highlight in view.
+  Element.prototype.scrollIntoView = vi.fn();
   localStorage.clear();
   h.sessions = [];
   h.listFails = null;
@@ -278,6 +287,9 @@ beforeEach(() => {
   h.settingsState = null;
   h.settingsWrites = [];
   h.settingsFails = null;
+  h.catalogDevices = [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }];
+  h.catalogTags = [];
+  h.catalogFails = false;
   h.keymapState = null;
   h.keymapWrites = [];
   h.settingsHold = null;
@@ -794,7 +806,9 @@ describe("App title bar menu", () => {
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     }
     menu("Tools");
-    expect(screen.getByRole("menuitem", { name: "Command palette" }).getAttribute("aria-disabled")).toBe("true");
+    // The statistics board is not in v0.1; the palette is, and is not disabled.
+    expect(screen.getByRole("menuitem", { name: "Statistics…" }).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("menuitem", { name: "Command palette" }).getAttribute("aria-disabled")).toBe("false");
   });
 });
 
@@ -1043,11 +1057,10 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("leaves Ctrl+[ and Ctrl+K to the terminal: their commands do not exist yet", async () => {
+  it("leaves Ctrl+[ to the terminal: the device bar does not exist yet", async () => {
     await open();
 
     expect(ctrl("[")).toBe(true);
-    expect(ctrl("k")).toBe(true);
   });
 
   it("uses a key from the file, and the default no longer does anything", async () => {
@@ -1079,10 +1092,10 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     expect(screen.getByRole("menuitem", { name: "New session…" }).textContent).toContain("Ctrl+T");
     expect(screen.getByRole("menuitem", { name: "Close tab" }).textContent).toContain("Ctrl+W");
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Tools" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
 
-    // The palette has no command behind it yet, so no key is promised for it.
-    expect(screen.getByRole("menuitem", { name: "Command palette" }).textContent).not.toMatch(/Ctrl/);
+    // The device bar has no command behind it yet, so no key is promised for it.
+    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).not.toMatch(/Ctrl/);
   });
 
   it("shows the key of the settings in the title of the gear", async () => {
@@ -1126,5 +1139,168 @@ describe("App key bindings gaps found by mutation", () => {
 
     expect(h.closed).toEqual([]);
     scope.remove();
+  });
+});
+
+describe("App command palette (DESIGN.md 3.1.5)", () => {
+  const boot = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+  };
+  const palette = () => screen.queryByRole("dialog", { name: "Command palette" });
+  const openWithKey = async () => {
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+      expect(palette()).not.toBeNull();
+    });
+  };
+
+  it("opens with Ctrl+K and the key does not reach the terminal", async () => {
+    await boot();
+    await openWithKey();
+
+    expect(palette()).not.toBeNull();
+  });
+
+  it("opens from Tools, Command palette", async () => {
+    await boot();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tools" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Command palette" }));
+
+    expect(palette()).not.toBeNull();
+  });
+
+  it("opens from the search button in the title bar", async () => {
+    await boot();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Search" }) as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(palette()).not.toBeNull();
+  });
+
+  it("shows the key of the palette beside its menu item and on the search button", async () => {
+    await boot();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Search" }).getAttribute("title")).toBe("Search (Ctrl+K)"));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tools" }));
+
+    expect(screen.getByRole("menuitem", { name: "Command palette" }).textContent).toContain("Ctrl+K");
+  });
+
+  it("finds a device by its name and by its tag", async () => {
+    h.catalogDevices = [
+      { id: "n60", name: "N60", modelNo: "NX-60", softwareVersion: null, tags: ["t1"] },
+      { id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] },
+    ];
+    h.catalogTags = [{ id: "t1", name: "Acme", color: "violet", devicesUsing: 1 }];
+    await boot();
+    await openWithKey();
+    const box = screen.getByRole("combobox");
+
+    fireEvent.change(box, { target: { value: "N60" } });
+    await waitFor(() => expect(document.querySelector('[data-entry="device:n60"]')).not.toBeNull());
+    fireEvent.change(box, { target: { value: "acme" } });
+
+    await waitFor(() => expect(document.querySelector('[data-entry="device:n60"]')).not.toBeNull());
+    expect(document.querySelector('[data-entry="device:thor"]')).toBeNull();
+  });
+
+  it("shows no results for a word that is nowhere", async () => {
+    await boot();
+    await openWithKey();
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "zzzzqq" } });
+
+    expect(screen.getByText("No results")).toBeTruthy();
+  });
+
+  it("runs a command it was asked for and closes", async () => {
+    await boot();
+    await openWithKey();
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ssh" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
+    expect(palette()).toBeNull();
+  });
+
+  it("opens the settings from the palette", async () => {
+    await boot();
+    await openWithKey();
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "settings" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("jumps to the tab of a connection that is open", async () => {
+    await boot([view(), view({ connectionId: "com:b", name: "bravo" })]);
+    await waitFor(() => expect(screen.queryAllByRole("tab")).toHaveLength(2));
+    const selected = () => screen.getAllByRole("tab").find((x) => x.getAttribute("aria-selected") === "true");
+    const other = screen.getAllByRole("tab").find((x) => x !== selected());
+    const otherName = other?.textContent ?? "";
+    await openWithKey();
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: otherName.includes("bravo") ? "bravo" : "n60-com" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(selected()?.textContent).toBe(otherName);
+  });
+
+  it("opens the device manager for a device that has no connection open", async () => {
+    await boot();
+    await openWithKey();
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "N60" } });
+    await waitFor(() => expect(document.querySelector('[data-entry="device:n60"]')).not.toBeNull());
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(screen.getByTestId("device-panel")).toBeTruthy();
+  });
+
+  it("closes on Escape and gives the focus back to what had it", async () => {
+    await boot();
+    const before = screen.getByRole("button", { name: "New SSH session" });
+    before.focus();
+    await openWithKey();
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+
+    expect(palette()).toBeNull();
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("still lists the commands when the device list cannot be read", async () => {
+    h.catalogFails = true;
+    await boot();
+    await openWithKey();
+
+    expect(document.querySelector('[data-entry="command:session.new-ssh"]')).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads the device list when it opens, so a device made a moment ago is there", async () => {
+    await boot();
+    h.catalogDevices = [{ id: "fresh", name: "Fresh board", modelNo: null, softwareVersion: null, tags: [] }];
+
+    await openWithKey();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "fresh" } });
+
+    await waitFor(() => expect(document.querySelector('[data-entry="device:fresh"]')).not.toBeNull());
+  });
+
+  it("does not stack a second palette on top when the key is pressed again", async () => {
+    await boot();
+    await openWithKey();
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "k", ctrlKey: true });
+
+    expect(screen.getAllByRole("dialog", { name: "Command palette" })).toHaveLength(1);
   });
 });

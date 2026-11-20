@@ -391,7 +391,7 @@ describe("TitleBar (AC-42)", () => {
   it("shows search, collapse and settings as unavailable until they exist", () => {
     bar();
 
-    for (const name of ["Search", "Collapse device bar", "Settings"]) {
+    for (const name of ["Collapse device bar", "Search", "Settings"]) {
       const b = screen.getByRole("button", { name });
       expect((b as HTMLButtonElement).disabled).toBe(true);
       expect(b.getAttribute("title") ?? "").not.toMatch(/Ctrl/);
@@ -433,6 +433,26 @@ describe("TitleBar (AC-42)", () => {
     render(<TitleBar api={w.api} actions={{ "file.settings": () => {} }} />);
 
     expect(screen.getByRole("button", { name: "Settings" }).hasAttribute("title")).toBe(false);
+  });
+
+  it("turns the search button on when it is given something to do, and runs it", () => {
+    const run = vi.fn();
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "tools.palette": run }} hints={{ "tools.palette": "Ctrl+K" }} />);
+
+    const search = screen.getByRole("button", { name: "Search" }) as HTMLButtonElement;
+    fireEvent.click(search);
+
+    expect(search.disabled).toBe(false);
+    expect(search.getAttribute("title")).toBe("Search (Ctrl+K)");
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the search button off until there is something for it to open", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{}} />);
+
+    expect((screen.getByRole("button", { name: "Search" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("turns the settings button on when it is given something to do, and runs it", () => {

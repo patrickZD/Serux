@@ -1,6 +1,6 @@
 import "./shell/shell.css";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
@@ -8,6 +8,7 @@ import { getCatalog, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
 import { getKeymap, setKeymap } from "./keys/api";
+import { CommandPalette, type PaletteConnection, type PaletteDevice } from "./palette/CommandPalette";
 import { useKeymap } from "./keys/useKeymap";
 import { getSettings, setSettings } from "./settings/api";
 import { SettingsModal } from "./settings/SettingsModal";
@@ -76,6 +77,11 @@ export function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The palette lists the devices as they are when it opens, so a device made a
+  // moment ago is there. `null` means closed.
+  const [paletteDevices, setPaletteDevices] = useState<PaletteDevice[] | null>(null);
+  // What had the focus before the palette opened, to give it back on close.
+  const beforePalette = useRef<Element | null>(null);
   // The first-run prompts are asked only once the settings file has been read:
   // a person who already chose, and whose choice is in the file, is not asked again.
   const [languageDone, setLanguageDone] = useState(false);
@@ -100,6 +106,39 @@ export function App() {
     },
     [],
   );
+
+  const openPalette = useCallback(() => {
+    // A second Ctrl+K while it is open does nothing: the box has the focus and
+    // handles its own keys, and this runs only from outside it.
+    setPaletteDevices((open) => {
+      if (open === null) {
+        beforePalette.current = document.activeElement;
+      }
+      return open ?? [];
+    });
+    void getCatalog()
+      .then((c) =>
+        setPaletteDevices(
+          c.devices.map((d) => ({
+            id: d.id,
+            name: d.name,
+            modelNo: d.modelNo,
+            tags: d.tags.map((id) => c.tags.find((tag) => tag.id === id)?.name ?? "").filter((n) => n !== ""),
+          })),
+        ),
+      )
+      // Without the list the palette still has the commands and the open connections.
+      .catch(() => {});
+  }, []);
+
+  const closePalette = useCallback(() => {
+    setPaletteDevices(null);
+    const before = beforePalette.current;
+    beforePalette.current = null;
+    if (before instanceof HTMLElement) {
+      before.focus();
+    }
+  }, []);
 
   const take = useMemo(
     () =>
@@ -201,6 +240,7 @@ export function App() {
   };
   const commandHandlers: Record<string, () => void> = {
     "settings.open": () => setSettingsOpen(true),
+    "palette.open": openPalette,
     "session.new": () => openDialog("serial"),
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
@@ -252,9 +292,18 @@ export function App() {
     "session.new-serial": () => openDialog("serial"),
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => setDevicesOpen(true),
+    "tools.palette": openPalette,
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void shell.close(selectedTab.connectionId) }),
   };
+
+  const paletteConnections: PaletteConnection[] = shell.tabs.map((tab) => ({
+    connectionId: tab.connectionId,
+    deviceId: tab.deviceId,
+    name: tab.name,
+    kind: tab.kind,
+    deviceName: paletteDevices?.find((d) => d.id === tab.deviceId)?.name ?? "",
+  }));
 
   // The keys of the commands that work, shown beside the menu items that run them.
   const hints: Record<string, string> = {};
@@ -319,6 +368,16 @@ export function App() {
         )}
       </div>
       <StatusBar count={shell.tabs.length} />
+      {paletteDevices !== null && (
+        <CommandPalette
+          devices={paletteDevices}
+          connections={paletteConnections}
+          onCommand={(id) => menuActions[id]?.()}
+          onSelectConnection={shell.select}
+          onOpenDevice={() => setDevicesOpen(true)}
+          onClose={closePalette}
+        />
+      )}
       {settingsOpen && (
         <SettingsModal
           settings={config.settings}

@@ -65,7 +65,12 @@ export function TitleBar({
             call().catch(() => {});
           }}
         />
-        <button type="button" className="srx-titlebar__btn" data-part="search" aria-label={t("titlebar.search")} disabled>
+        <button type="button" className="srx-titlebar__btn" data-part="search"
+          aria-label={t("titlebar.search")}
+          title={hints["tools.palette"] === undefined ? undefined : `${t("titlebar.search")} (${hints["tools.palette"]})`}
+          disabled={actions["tools.palette"] === undefined}
+          onClick={actions["tools.palette"]}
+        >
           <Glyph d={SEARCH} />
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="collapse" aria-label={t("shell.collapse")} disabled>

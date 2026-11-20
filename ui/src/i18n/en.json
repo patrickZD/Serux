@@ -366,5 +366,22 @@
     "defaultKeys": "Default: {{keys}}",
     "conflict": "{{keys}} is already used by {{name}}.",
     "needsModifier": "Use Ctrl, Alt or Meta with the key, or an F1 to F12 key."
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search commands, devices, tags…",
+    "none": "No results",
+    "open": "Command palette",
+    "kind": {
+      "command": "Command",
+      "connection": "Open",
+      "device": "Device"
+    },
+    "commands": {
+      "session.new-serial": "New serial session",
+      "session.new-ssh": "New SSH session",
+      "file.settings": "Settings",
+      "device.manager": "Device manager"
+    }
   }
 }
