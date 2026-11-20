@@ -25,10 +25,22 @@ const h = vi.hoisted(() => {
     openSerialResult: null as unknown,
     openSerialFails: null as unknown,
     attached: [] as string[],
+    windowCalls: [] as string[],
   };
   return state;
 });
 
+vi.mock("./shell/windowApi", () => ({
+  tauriWindow: {
+    minimize: async () => void h.windowCalls.push("minimize"),
+    toggleMaximize: async () => void h.windowCalls.push("toggleMaximize"),
+    close: async () => void h.windowCalls.push("close"),
+    isMaximized: async () => false,
+    onResized: async () => () => {},
+    startDragging: async () => void h.windowCalls.push("startDragging"),
+    startResizeDragging: async () => {},
+  },
+}));
 vi.mock("./shell/api", () => ({
   listSessions: () =>
     h.listFails === null ? Promise.resolve(h.sessions) : Promise.reject(new Error(h.listFails)),
@@ -207,6 +219,7 @@ beforeEach(() => {
   h.answered = [];
   h.panelProps = [];
   h.attached = [];
+  h.windowCalls = [];
   h.openSerialResult = null;
   h.openSerialFails = null;
 });
@@ -654,5 +667,69 @@ describe("App answering the backend's questions", () => {
     render(<App />);
 
     expect(h.promptHandlers).toHaveLength(0);
+  });
+});
+
+describe("App title bar menu", () => {
+  const menu = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
+
+  it("opens each new-session dialog from the Session menu", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+
+    menu("Session");
+    fireEvent.click(screen.getByRole("menuitem", { name: "New SSH session…" }));
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
+  });
+
+  it("opens the serial dialog for New session, and the device list from the Device menu", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+
+    menu("Session");
+    fireEvent.click(screen.getByRole("menuitem", { name: "New session…" }));
+    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+
+    menu("Device");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Device manager…" }));
+    expect(screen.getByTestId("device-panel")).toBeTruthy();
+  });
+
+  it("closes the window from File, Exit", async () => {
+    await ready();
+    render(<App />);
+
+    menu("File");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Exit" }));
+
+    expect(h.windowCalls).toEqual(["close"]);
+  });
+
+  it("has Close tab disabled with nothing open, and closing the selected one when there is", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+
+    menu("Session");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close tab" }));
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+  });
+
+  it("keeps Close tab and the unbuilt items disabled when no session is open", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+
+    menu("Session");
+
+    for (const name of ["Close tab", "Next tab", "Send Break"]) {
+      expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
+    }
+    menu("Tools");
+    expect(screen.getByRole("menuitem", { name: "Command palette" }).getAttribute("aria-disabled")).toBe("true");
   });
 });

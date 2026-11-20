@@ -1,0 +1,78 @@
+import "./shell.css";
+
+import { useTranslation } from "react-i18next";
+
+import { MenuBar } from "./MenuBar";
+import { ResizeHandles } from "./ResizeHandles";
+import type { WindowApi } from "./windowApi";
+import { WindowControls } from "./WindowControls";
+
+const SEARCH = "M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM11 11l3 3";
+const COLLAPSE = "M2.5 3.5h11v9h-11zM6.5 3.5v9";
+const GEAR =
+  "M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1";
+
+function Glyph({ d }: { d: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+/**
+ * The title bar the window draws for itself (DESIGN.md 3.1.4, AC-42), left to
+ * right: logo, menu, drag area, search, collapse, settings, divider, then the
+ * window buttons, with close against the right edge (ADR-0036). Search, collapse
+ * and settings hold their place but are disabled until the features exist.
+ *
+ * The drag area is only the gap: the buttons and menus are not in it, so a press
+ * on them never moves the window. A double click on it maximizes.
+ */
+export function TitleBar({
+  api,
+  actions,
+}: {
+  api: WindowApi;
+  actions: Readonly<Record<string, () => void>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <ResizeHandles api={api} />
+      <header className="srx-titlebar">
+        <div className="srx-titlebar__logo" data-part="logo">
+          <span className="srx-titlebar__mark" aria-hidden="true" />
+          <span>{t("app.title")}</span>
+        </div>
+        <div data-part="menu">
+          <MenuBar actions={actions} />
+        </div>
+        <div
+          className="srx-titlebar__drag"
+          data-part="drag"
+          onMouseDown={(e) => {
+            if (e.button !== 0) {
+              return;
+            }
+            // A second press in quick succession is a double click: maximize, and
+            // do not also start a drag.
+            const call = e.detail >= 2 ? api.toggleMaximize : api.startDragging;
+            call().catch(() => {});
+          }}
+        />
+        <button type="button" className="srx-titlebar__btn" data-part="search" aria-label={t("titlebar.search")} disabled>
+          <Glyph d={SEARCH} />
+        </button>
+        <button type="button" className="srx-titlebar__btn" data-part="collapse" aria-label={t("shell.collapse")} disabled>
+          <Glyph d={COLLAPSE} />
+        </button>
+        <button type="button" className="srx-titlebar__btn" data-part="settings" aria-label={t("titlebar.settings")} disabled>
+          <Glyph d={GEAR} />
+        </button>
+        <span className="srx-titlebar__divider" data-part="divider" aria-hidden="true" />
+        <WindowControls api={api} />
+      </header>
+    </>
+  );
+}

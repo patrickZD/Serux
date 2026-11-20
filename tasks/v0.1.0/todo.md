@@ -282,6 +282,7 @@ product_version: v0.1.0
   - 验收：从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭。关闭按钮距窗口右边缘 0 px。四边 4px、四角 8×8 的缩放命中区。菜单栏为文件、编辑、视图、会话、设备、工具、帮助，不含 AI 和 Skills。窗口阴影按主题。
   - Verify：`npm test`（DOM 顺序断言、关闭按钮的 `right` 偏移断言）、手动：Windows 11 拖动、缩放、最大化。
   - 依赖：T6、T35。文件：`ui/src/shell/TitleBar.tsx`、`ui/src/shell/WindowControls.tsx`、`src-tauri/tauri.conf.json`（`decorations: false`）、`src-tauri/capabilities/default.json`（改）。规模：M。
+  - 进度（2026-11-20，未打勾）：组件、菜单、缩放命中区、窗口权限已做，前端 767 个测试通过，变异检查 22 项只剩 1 个等价变异。未做：窗口阴影（DESIGN §3.1.4 说明原因）；搜索、折叠按钮、设置为灰色占位；菜单里只有新建会话、设备管理、关闭标签、退出有动作。没有在真实窗口里验证拖动、缩放、最大化、关闭，所以不打勾。
 
 - [ ] **T38 设置面板（ADR-0028）**
   - 验收：模态窗口，分区：语言与外观（语言、主题、字号）、日志与存储（保存路径默认 `%USERPROFILE%\.serux\sessions`、保留时长、当前占用、立即清理）、终端设置、快捷键。AI、模型端点、Skill、Hook、MCP 分区在 v0.1 不出现。设置改动立即生效并持久化到 `<SERUX_HOME>/config.toml`。

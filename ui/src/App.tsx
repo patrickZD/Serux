@@ -13,6 +13,8 @@ import { NewSerialDialog } from "./serial/NewSerialDialog";
 import { listSessions, type SessionView } from "./shell/api";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
 import { TabBar } from "./shell/TabBar";
+import { TitleBar } from "./shell/TitleBar";
+import { tauriWindow } from "./shell/windowApi";
 import { useShell } from "./shell/useShell";
 import {
   answerPrompt,
@@ -181,8 +183,20 @@ export function App() {
     (serialConnections[tab.deviceId] ??= []).push({ name: tab.name, state: tab.status });
   }
 
+  // Only what works today has an action; the rest of the menu is drawn disabled.
+  const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  const menuActions: Record<string, () => void> = {
+    "file.exit": () => void tauriWindow.close().catch(() => {}),
+    "session.new": () => openDialog("serial"),
+    "session.new-serial": () => openDialog("serial"),
+    "session.new-ssh": () => openDialog("ssh"),
+    "device.manager": () => setDevicesOpen(true),
+    ...(selectedTab === undefined ? {} : { "session.close-tab": () => void shell.close(selectedTab.connectionId) }),
+  };
+
   return (
     <div className="srx-shell">
+      <TitleBar api={tauriWindow} actions={menuActions} />
       <RecoveryNotice />
       <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
       <TabBar

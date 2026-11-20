@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Serux main window. Only the app's own commands; no shell, fs or http plugin (DESIGN.md 4.14).",
+  "description": "Serux main window. Only the app's own commands and the window calls the custom title bar makes; no shell, fs or http plugin (DESIGN.md 3.1.4, 4.14).",
   "windows": ["main"],
-  "permissions": []
+  "permissions": [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

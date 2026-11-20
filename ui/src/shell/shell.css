@@ -365,3 +365,165 @@
   color: var(--srx-fg-muted);
   font-size: 11px;
 }
+
+.srx-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0;
+  background: var(--srx-bg-panel);
+  border-bottom: 1px solid var(--srx-line);
+  user-select: none;
+}
+
+.srx-titlebar__logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.srx-titlebar__mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--srx-accent-primary);
+}
+
+.srx-titlebar__drag {
+  flex: 1;
+  align-self: stretch;
+  min-width: 16px;
+}
+
+.srx-titlebar__btn,
+.srx-menu__title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-titlebar__btn:disabled {
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-titlebar__btn:hover:not(:disabled),
+.srx-menu__title:hover,
+.srx-menu__title[aria-expanded="true"] {
+  background: var(--srx-bg-raised);
+}
+
+.srx-titlebar__btn:focus-visible,
+.srx-menu__title:focus-visible,
+.srx-menu__item:focus-visible,
+.srx-winbtn:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: -1px;
+}
+
+.srx-titlebar__divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--srx-line);
+}
+
+.srx-menubar {
+  display: flex;
+}
+
+.srx-menu {
+  position: relative;
+}
+
+.srx-menu__list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-menu__item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--srx-fg-primary);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-menu__item:hover:not([aria-disabled="true"]),
+.srx-menu__item:focus:not([aria-disabled="true"]) {
+  background: var(--srx-bg-raised);
+}
+
+.srx-menu__item[aria-disabled="true"] {
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-winctl {
+  display: flex;
+  align-self: stretch;
+}
+
+.srx-winbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  color: var(--srx-fg-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-winbtn:hover {
+  background: var(--srx-bg-raised);
+}
+
+.srx-winbtn--close:hover {
+  background: var(--srx-risk-r3);
+  color: var(--srx-bg-base);
+}
+
+/* Resize hit areas on the window edge (ADR-0028): sides 4 px, corners 8 by 8. */
+.srx-rz {
+  position: fixed;
+  z-index: 100;
+}
+
+.srx-rz--corner {
+  width: 8px;
+  height: 8px;
+}
+
+.srx-rz--corner-nw { top: 0; left: 0; cursor: nwse-resize; }
+.srx-rz--corner-ne { top: 0; right: 0; cursor: nesw-resize; }
+.srx-rz--corner-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.srx-rz--corner-se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+.srx-rz--edge-n { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.srx-rz--edge-s { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.srx-rz--edge-e { right: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+.srx-rz--edge-w { left: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }

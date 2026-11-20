@@ -270,5 +270,49 @@
     "text": "Text",
     "utf8": "UTF-8",
     "view": "View"
+  },
+  "titlebar": {
+    "close": "Close window",
+    "maximize": "Maximize",
+    "minimize": "Minimize",
+    "restore": "Restore",
+    "search": "Search",
+    "settings": "Settings"
+  },
+  "menu": {
+    "bar": "Menu",
+    "device": "Device",
+    "edit": "Edit",
+    "file": "File",
+    "help": "Help",
+    "item": {
+      "device.manager": "Device manager…",
+      "device.new": "New device…",
+      "edit.copy": "Copy",
+      "edit.find": "Find…",
+      "edit.paste": "Paste",
+      "file.exit": "Exit",
+      "file.export": "Export session log…",
+      "file.settings": "Settings…",
+      "help.about": "About Serux",
+      "help.keys": "Keyboard shortcuts",
+      "session.break": "Send Break",
+      "session.close-tab": "Close tab",
+      "session.new": "New session…",
+      "session.new-serial": "New serial session…",
+      "session.new-ssh": "New SSH session…",
+      "session.next-tab": "Next tab",
+      "tools.palette": "Command palette",
+      "tools.stats": "Statistics…",
+      "view.gbk": "Encoding: GBK",
+      "view.hex": "HEX view",
+      "view.sidebar": "Device bar",
+      "view.text": "Text view",
+      "view.timestamps": "Show timestamps",
+      "view.utf8": "Encoding: UTF-8"
+    },
+    "session": "Session",
+    "tools": "Tools",
+    "view": "View"
   }
 }
