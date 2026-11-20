@@ -161,7 +161,10 @@
     },
     "statusBar": "状态",
     "tabs": "会话",
-    "toolstrip": "工具条"
+    "toolstrip": "工具条",
+    "deviceBar": "设备栏",
+    "noDevices": "还没有设备",
+    "notConnected": "未连接"
   },
   "ssh": {
     "authKey": "私钥",

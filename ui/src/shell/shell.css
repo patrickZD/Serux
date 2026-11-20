@@ -540,3 +540,146 @@
   font-size: 11px;
   color: var(--srx-fg-muted);
 }
+
+/* Left device bar (DESIGN.md 3.1.6). Only --srx-* variables (RL-19). */
+.srx-devbar {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 240px;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--srx-bg-panel);
+  border-right: 1px solid var(--srx-line);
+  font-size: 12px;
+}
+
+.srx-devbar--collapsed {
+  flex-basis: 48px;
+  width: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.srx-devbar__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--srx-fg-muted);
+}
+
+.srx-devbar__toggle {
+  width: 24px;
+  height: 24px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-devbar__toggle:hover {
+  background: var(--srx-bg-raised);
+}
+
+.srx-devbar__toggle:focus-visible,
+.srx-devbar__name:focus-visible,
+.srx-devbar__conn:focus-visible,
+.srx-rail__dot:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-devbar__list {
+  margin: 0;
+  padding: 0 6px 6px;
+  list-style: none;
+}
+
+.srx-devbar__dev {
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.srx-devbar__dev[aria-current="true"] {
+  background: color-mix(in srgb, var(--srx-accent-primary) 22%, transparent);
+}
+
+.srx-devbar__name {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--srx-fg-primary);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-devbar__conns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-devbar__conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-devbar__none,
+.srx-devbar__off {
+  color: var(--srx-fg-muted);
+}
+
+.srx-devbar__none {
+  margin: 0;
+  padding: 10px;
+}
+
+.srx-rail__dot {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 2px solid var(--srx-fg-muted);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.srx-rail__dot[data-status="connected"] { border-color: var(--srx-risk-r0); }
+.srx-rail__dot[data-status="connecting"] { border-color: var(--srx-accent-primary); }
+.srx-rail__dot[data-status="reconnecting"] { border-color: var(--srx-risk-r2); }
+.srx-rail__dot[data-status="error"] { border-color: var(--srx-risk-r3); }
+.srx-rail__dot[data-status="disconnected"] { border-color: var(--srx-fg-muted); }
+.srx-rail__dot[aria-current="true"] {
+  background: color-mix(in srgb, var(--srx-accent-primary) 22%, var(--srx-bg-raised));
+}
+
+.srx-shell__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}

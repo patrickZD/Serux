@@ -60,6 +60,7 @@ export function NewSerialDialog({
   onSubmit,
   onCancel,
   onDisconnect,
+  initialDeviceId,
   loadPorts = listPorts,
 }: {
   catalog: Catalog;
@@ -72,6 +73,8 @@ export function NewSerialDialog({
    * the notice still shows but offers no button.
    */
   onDisconnect?: (deviceId: string, connectionName: string) => Promise<void>;
+  /** The device the dialog starts on, when it was opened from a device. Falls back to the first. */
+  initialDeviceId?: string;
   /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
   loadPorts?: () => Promise<PortView[]>;
 }) {
@@ -79,7 +82,9 @@ export function NewSerialDialog({
   const ids = useId();
   const [ports, setPorts] = useState<PortView[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [deviceId, setDeviceId] = useState(catalog.devices[0]?.id ?? "");
+  const [deviceId, setDeviceId] = useState(
+    catalog.devices.find((d) => d.id === initialDeviceId)?.id ?? catalog.devices[0]?.id ?? "",
+  );
   const [nameEdited, setNameEdited] = useState(false);
   const [name, setName] = useState("");
   const [line, setLine] = useState<LineParams>(DEFAULT_LINE);

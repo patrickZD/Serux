@@ -34,11 +34,14 @@ export function TitleBar({
   api,
   actions,
   hints = {},
+  collapsed = false,
 }: {
   api: WindowApi;
   actions: Readonly<Record<string, () => void>>;
   /** The keys of the menu items that have one, by item id. */
   hints?: Readonly<Record<string, string>>;
+  /** Whether the device bar is collapsed, so the button says what it will do. */
+  collapsed?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -73,7 +76,12 @@ export function TitleBar({
         >
           <Glyph d={SEARCH} />
         </button>
-        <button type="button" className="srx-titlebar__btn" data-part="collapse" aria-label={t("shell.collapse")} disabled>
+        <button type="button" className="srx-titlebar__btn" data-part="collapse"
+          aria-label={collapsed ? t("shell.expand") : t("shell.collapse")}
+          title={hints["titlebar.collapse"] === undefined ? undefined : `${collapsed ? t("shell.expand") : t("shell.collapse")} (${hints["titlebar.collapse"]})`}
+          disabled={actions["titlebar.collapse"] === undefined}
+          onClick={actions["titlebar.collapse"]}
+        >
           <Glyph d={COLLAPSE} />
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="settings"

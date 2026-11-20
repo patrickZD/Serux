@@ -228,10 +228,11 @@ vi.mock("./serial/NewSerialDialog", () => ({
     onSubmit: (f: unknown) => Promise<void>;
     onCancel: () => void;
     onDisconnect?: (d: string, n: string) => Promise<void>;
+    initialDeviceId?: string;
   }) => {
     h.serialSubmit = props.onSubmit;
     return (
-      <div data-testid="serial-dialog">
+      <div data-testid="serial-dialog" data-initial-device={props.initialDeviceId ?? ""}>
         <button type="button" onClick={props.onCancel}>
           cancel-serial
         </button>
@@ -416,8 +417,10 @@ describe("App after a reload", () => {
 
     await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
     expect(screen.getByRole("tab", { name: /n60-ssh/ })).toBeTruthy();
-    expect(screen.getByLabelText("Connected")).toBeTruthy();
-    expect(screen.getByLabelText("Disconnected")).toBeTruthy();
+    // The device bar shows each connection's dot as well; these are the tabs'.
+    const tabs = within(screen.getByRole("tablist"));
+    expect(tabs.getByLabelText("Connected")).toBeTruthy();
+    expect(tabs.getByLabelText("Disconnected")).toBeTruthy();
   });
 
   it("attaches the screen of each connection it finds, so output can be shown again", async () => {
@@ -473,7 +476,7 @@ describe("App after a reload", () => {
     await ready();
     h.sessions = [view()];
     render(<App />);
-    await waitFor(() => expect(screen.getByLabelText("Connected")).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByRole("tablist")).getByLabelText("Connected")).toBeTruthy());
 
     act(() =>
       h.stateHandlers.forEach((fn) =>
@@ -481,7 +484,13 @@ describe("App after a reload", () => {
       ),
     );
 
-    expect(screen.getByLabelText("Reconnecting")).toBeTruthy();
+    expect(within(screen.getByRole("tablist")).getByLabelText("Reconnecting")).toBeTruthy();
+    // The device bar shows the same connection, so it follows the same event.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("navigation", { name: "Device bar" })).getAllByLabelText("Reconnecting"),
+      ).toHaveLength(1),
+    );
   });
 });
 
@@ -1057,10 +1066,10 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("leaves Ctrl+[ to the terminal: the device bar does not exist yet", async () => {
+  it("takes Ctrl+[ for the device bar, which now exists", async () => {
     await open();
 
-    expect(ctrl("[")).toBe(true);
+    expect(ctrl("[")).toBe(false);
   });
 
   it("uses a key from the file, and the default no longer does anything", async () => {
@@ -1094,8 +1103,9 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
 
-    // The device bar has no command behind it yet, so no key is promised for it.
-    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).not.toMatch(/Ctrl/);
+    // An item whose feature is not in v0.1 has no key promised for it.
+    expect(screen.getByRole("menuitem", { name: "HEX view" }).textContent).not.toMatch(/Ctrl/);
+    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).toContain("Ctrl+[");
   });
 
   it("shows the key of the settings in the title of the gear", async () => {
@@ -1302,5 +1312,151 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "k", ctrlKey: true });
 
     expect(screen.getAllByRole("dialog", { name: "Command palette" })).toHaveLength(1);
+  });
+});
+
+describe("App device bar (DESIGN.md 3.1.6)", () => {
+  const boot = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    h.catalogDevices = [
+      { id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: ["t1"] },
+      { id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] },
+    ];
+    h.catalogTags = [{ id: "t1", name: "Acme", color: "violet", devicesUsing: 1 }];
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Device bar" })).toBeTruthy());
+  };
+  const bar = () => screen.getByRole("navigation", { name: "Device bar" });
+  const item = (name: string) => within(bar()).getByRole("listitem", { name });
+
+  it("lists the devices with their tags at start, before any session is open", async () => {
+    await boot();
+
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+    expect(within(item("N60")).getByText("Acme")).toBeTruthy();
+  });
+
+  it("shows an open connection under its device with its state", async () => {
+    await boot([view({ deviceId: "n60", status: "connected" })]);
+
+    await waitFor(() => expect(within(item("N60")).getByRole("img", { name: "Connected" })).toBeTruthy());
+    expect(within(item("Thor")).getByText("Not connected")).toBeTruthy();
+  });
+
+  it("goes to the tab of a connection when it is clicked in the bar", async () => {
+    await boot([view(), view({ connectionId: "ssh:b", deviceId: "n60", kind: "ssh", name: "bravo" })]);
+    await waitFor(() => expect(within(item("N60")).getAllByRole("button").length).toBeGreaterThan(2));
+    const selected = () => screen.getAllByRole("tab").find((x) => x.getAttribute("aria-selected") === "true");
+
+    fireEvent.click(within(item("N60")).getByRole("button", { name: /bravo/ }));
+
+    expect(selected()?.textContent).toContain("bravo");
+  });
+
+  it("opens a new serial session already on the device, when it has no connection", async () => {
+    await boot();
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+
+    fireEvent.click(within(item("Thor")).getByRole("button", { name: "Thor" }));
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("thor"));
+  });
+
+  it("does not start the dialog on a device the next time it is opened another way", async () => {
+    await boot();
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+    fireEvent.click(within(item("Thor")).getByRole("button", { name: "Thor" }));
+    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+    fireEvent.click(screen.getByText("cancel-serial"));
+
+    fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe(""));
+  });
+
+  it("collapses to the rail from the bar's own button and expands again", async () => {
+    await boot();
+
+    fireEvent.click(within(bar()).getByRole("button", { name: "Collapse device bar" }));
+    expect(within(bar()).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(bar()).getAllByTestId("rail-device")).toHaveLength(2);
+    fireEvent.click(within(bar()).getByRole("button", { name: "Expand device bar" }));
+
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+  });
+
+  it("collapses with Ctrl+[ and with View, Device bar, and the key is no longer sent to the terminal", async () => {
+    await boot();
+    await waitFor(() => {
+      const kept = fireEvent.keyDown(document.body, { key: "[", ctrlKey: true });
+      expect(kept).toBe(false);
+    });
+    expect(within(bar()).getAllByTestId("rail-device")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Device bar" }));
+
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+  });
+
+  it("collapses from the title bar button, which says what it will do", async () => {
+    await boot();
+    const titleButton = () => document.querySelector('[data-part="collapse"]') as HTMLButtonElement;
+    await waitFor(() => expect(titleButton().disabled).toBe(false));
+    expect(titleButton().getAttribute("aria-label")).toBe("Collapse device bar");
+
+    fireEvent.click(titleButton());
+
+    expect(within(bar()).getAllByTestId("rail-device")).toHaveLength(2);
+    expect(titleButton().getAttribute("aria-label")).toBe("Expand device bar");
+  });
+
+  it("shows the key of the device bar beside its menu item", async () => {
+    await boot();
+    await waitFor(() => expect(document.querySelector('[data-part="collapse"]')?.getAttribute("title")).toContain("Ctrl+["));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+
+    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).toContain("Ctrl+[");
+  });
+
+  it("reads the devices again when the device manager is closed, so a new one shows", async () => {
+    await boot();
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+    h.catalogDevices = [...h.catalogDevices, { id: "new", name: "Fresh", modelNo: null, softwareVersion: null, tags: [] }];
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(3));
+  });
+
+  it("still shows the bar, empty, when the devices cannot be read", async () => {
+    await ready();
+    h.catalogFails = true;
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Device bar" })).toBeTruthy());
+    expect(within(bar()).getByText("No devices yet")).toBeTruthy();
+  });
+});
+
+describe("App device bar while the device manager is open", () => {
+  it("shows the terminal of a connection clicked in the bar, not the device manager", async () => {
+    await ready();
+    h.sessions = [view()];
+    h.catalogDevices = [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }];
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Device bar" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+    expect(screen.getByTestId("device-panel")).toBeTruthy();
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Device bar" })).getByRole("button", { name: /n60-com/ }),
+    );
+
+    expect(screen.queryByTestId("device-panel")).toBeNull();
   });
 });

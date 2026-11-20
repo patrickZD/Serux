@@ -1,6 +1,6 @@
 import "./shell/shell.css";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
@@ -45,11 +45,14 @@ import {
 import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
+import { DeviceBar } from "./shell/DeviceBar";
 import { StatusBar } from "./shell/StatusBar";
 import { Toolstrip } from "./shell/Toolstrip";
 import { Welcome } from "./shell/Welcome";
 
 type Dialog = "serial" | "ssh" | null;
+
+const EMPTY_CATALOG: Catalog = { devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] };
 
 const settingsApi = { get: getSettings, set: setSettings };
 const keymapApi = { get: getKeymap, set: setKeymap };
@@ -61,6 +64,7 @@ const MENU_COMMANDS: Readonly<Record<string, string>> = {
   "session.next-tab": "terminal.next_tab",
   "session.close-tab": "terminal.close_tab",
   "view.sidebar": "device.toggle_sidebar",
+  "titlebar.collapse": "device.toggle_sidebar",
   "tools.palette": "palette.open",
 };
 
@@ -76,6 +80,10 @@ export function App() {
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  // The left bar is open at start. Only the window knows it: not written to disk.
+  const [barCollapsed, setBarCollapsed] = useState(false);
+  // The device a new serial session starts on, when it was opened from the bar.
+  const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
@@ -95,13 +103,23 @@ export function App() {
   const shell = useShell({ listSessions, closeSession, onConnectionState });
   const config = useSettings(settingsApi);
 
+  // The device list for the bar and the dialogs: read at start and whenever the
+  // device manager is closed, since that is where devices change.
+  const reloadCatalog = useCallback(() => {
+    void getCatalog()
+      .then(setCatalog)
+      .catch(() => setCatalog((c) => c ?? { devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] }));
+  }, []);
+  useEffect(reloadCatalog, [reloadCatalog]);
+
   const openDialog = useCallback(
     (which: Exclude<Dialog, null>) => {
+      setDialogDevice(undefined);
       // The dialogs choose a device, so they need the list. Asked when needed so
       // a device made a moment ago is there.
       void getCatalog()
         .then(setCatalog)
-        .catch(() => setCatalog({ devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] }));
+        .catch(() => setCatalog((c) => c ?? { devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] }));
       setDialog(which);
     },
     [],
@@ -241,6 +259,7 @@ export function App() {
   const commandHandlers: Record<string, () => void> = {
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,
+    "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
     "session.new": () => openDialog("serial"),
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
@@ -293,6 +312,8 @@ export function App() {
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => setDevicesOpen(true),
     "tools.palette": openPalette,
+    "view.sidebar": () => setBarCollapsed((c) => !c),
+    "titlebar.collapse": () => setBarCollapsed((c) => !c),
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void shell.close(selectedTab.connectionId) }),
   };
@@ -316,7 +337,7 @@ export function App() {
 
   return (
     <div className="srx-shell">
-      <TitleBar api={tauriWindow} actions={menuActions} hints={hints} />
+      <TitleBar api={tauriWindow} actions={menuActions} hints={hints} collapsed={barCollapsed} />
       <RecoveryNotice />
       <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
       <TabBar
@@ -327,6 +348,23 @@ export function App() {
         onNew={() => openDialog("serial")}
       />
       {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
+      <div className="srx-shell__body">
+      <DeviceBar
+        devices={catalog?.devices ?? EMPTY_CATALOG.devices}
+        tags={catalog?.tags ?? EMPTY_CATALOG.tags}
+        connections={shell.tabs}
+        selectedConnectionId={shell.selected}
+        collapsed={barCollapsed}
+        onToggle={() => setBarCollapsed((c) => !c)}
+        onSelectConnection={(id) => {
+          setDevicesOpen(false);
+          shell.select(id);
+        }}
+        onNewForDevice={(deviceId) => {
+          openDialog("serial");
+          setDialogDevice(deviceId);
+        }}
+      />
       <div className="srx-shell__main">
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
@@ -359,13 +397,20 @@ export function App() {
         {devicesOpen && (
           <div className="srx-shell__pane">
             <div className="srx-shell__bar">
-              <button type="button" onClick={() => setDevicesOpen(false)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDevicesOpen(false);
+                  reloadCatalog();
+                }}
+              >
                 {t("app.close")}
               </button>
             </div>
             <DevicePanel />
           </div>
         )}
+      </div>
       </div>
       <StatusBar count={shell.tabs.length} />
       {paletteDevices !== null && (
@@ -396,6 +441,7 @@ export function App() {
       {dialog === "serial" && catalog !== null && (
         <NewSerialDialog
           catalog={catalog}
+          initialDeviceId={dialogDevice}
           connections={serialConnections}
           onSubmit={openSerialFrom}
           onCancel={() => setDialog(null)}

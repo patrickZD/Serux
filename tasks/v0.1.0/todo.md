@@ -269,6 +269,7 @@ product_version: v0.1.0
     - `DisconnectBanner.tsx`（T33）：断线提示和重连按钮，AC-59 的界面部分。
     - `connection.state` 事件写盘：状态变化时由会话层调用 `connection_state_payload` 写入 `events.jsonl`，串口和 SSH 都要写。目前整个应用没有任何地方写这个事件。
     - 四个界面完成并通过后，T30、T31、T32、T33 才勾选。
+  - 补充进度（2026-11-20，未打勾）：左栏设备栏已做（`DeviceBar`，设备、标签、连接状态点、折叠成 48px 图标条、`Ctrl+[`）。图标条上悬停弹出子面板、按窗口宽度自动折叠没做，见 DESIGN §3.1.6。仍需在真实窗口里验证后 T35 才能打勾。
   - 规模：并入后超过 5 个文件，开工前先拆分，拆分方案先给你评审。
   - Verify：`npm test`（设备列表渲染、标签页增删切换）、`npm run tauri dev` 手动。
   - 依赖：T19、T21、T22。文件：`ui/src/shell/{DeviceList,TabBar,StatusBar}.tsx`、`ui/src/shell/Shell.tsx`、`ui/src/i18n/*.json`（改）。规模：M。

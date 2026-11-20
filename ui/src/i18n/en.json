@@ -161,7 +161,10 @@
     },
     "statusBar": "Status",
     "tabs": "Sessions",
-    "toolstrip": "Toolbar"
+    "toolstrip": "Toolbar",
+    "deviceBar": "Device bar",
+    "noDevices": "No devices yet",
+    "notConnected": "Not connected"
   },
   "ssh": {
     "authKey": "Private key",

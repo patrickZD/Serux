@@ -219,6 +219,37 @@ describe("NewSerialDialog", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it("starts on the device it was asked to, and names the connection after it", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        initialDeviceId="t80-a3d1"
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await screen.findByText("COM5");
+
+    expect((screen.getByLabelText("Device") as HTMLSelectElement).value).toBe("t80-a3d1");
+    expect((screen.getByLabelText("Connection name") as HTMLInputElement).value).toMatch(/^t80-a3d1/);
+  });
+
+  it("starts on the first device when the one asked for is not in the list", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        initialDeviceId="gone"
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await screen.findByText("COM5");
+
+    expect((screen.getByLabelText("Device") as HTMLSelectElement).value).toBe("n60-a1d1");
+  });
+
   it("starts on the first device and offers its default connection name", async () => {
     await open();
 
