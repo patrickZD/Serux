@@ -11,6 +11,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 sha2 = "=0.10.9"
 time = { version = "=0.3.55", features = ["serde-well-known"] }
+toml = "=1.2.1"
 
 # Credential store (T32, F-CRED-01, ADR-0010; approved 2026-11-19). The app links
 # `keyring-core` plus one backend per platform instead of the `keyring` crate:

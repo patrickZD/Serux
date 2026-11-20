@@ -1,0 +1,478 @@
+//! User settings in `<SERUX_HOME>/config.toml` (DESIGN.md 4.13.1, T38).
+//!
+//! A file that is missing gives the defaults and is not created. A file that
+//! cannot be used (not TOML, written by a newer Serux, a value out of range)
+//! gives the defaults for the whole file plus a reason, and is never touched:
+//! the person may want to fix it by hand. Unknown keys are ignored so an older
+//! Serux can open a file a newer one extended.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::StoreError;
+
+/// File name under `<SERUX_HOME>`.
+pub const CONFIG_FILE: &str = "config.toml";
+/// Format version written today.
+pub const CONFIG_SCHEMA: u32 = 1;
+
+pub const FONT_SIZE_RANGE: std::ops::RangeInclusive<u8> = 12..=18;
+pub const SCROLLBACK_RANGE: std::ops::RangeInclusive<u32> = 1_000..=100_000;
+pub const DEFAULT_FONT_SIZE: u8 = 13;
+pub const DEFAULT_SCROLLBACK: u32 = 10_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    Zh,
+    En,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Dark,
+    Light,
+    System,
+}
+
+/// How long session records are kept. Read by the clean-up of T42.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Retention {
+    #[serde(rename = "30d")]
+    Days30,
+    #[serde(rename = "90d")]
+    Days90,
+    #[serde(rename = "never")]
+    Never,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    /// `None` until the person has chosen: the window asks on first start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<Language>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+    pub font_size: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Storage {
+    pub retention: Retention,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    pub scrollback_lines: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub schema_version: u32,
+    pub appearance: Appearance,
+    pub storage: Storage,
+    pub terminal: TerminalSettings,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            language: None,
+            theme: None,
+            font_size: DEFAULT_FONT_SIZE,
+        }
+    }
+}
+
+impl Default for Storage {
+    fn default() -> Self {
+        Self {
+            retention: Retention::Never,
+        }
+    }
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            scrollback_lines: DEFAULT_SCROLLBACK,
+        }
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            schema_version: CONFIG_SCHEMA,
+            appearance: Appearance::default(),
+            storage: Storage::default(),
+            terminal: TerminalSettings::default(),
+        }
+    }
+}
+
+/// What was read: the settings in force, and why the file was not used, if so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    pub config: Config,
+    pub problem: Option<String>,
+}
+
+impl Config {
+    /// Refuse values outside the ranges of DESIGN.md 4.13.1. Names the key.
+    pub fn validate(&self) -> Result<(), StoreError> {
+        if !FONT_SIZE_RANGE.contains(&self.appearance.font_size) {
+            return Err(StoreError::InvalidInput(format!(
+                "appearance.font_size must be {} to {}",
+                FONT_SIZE_RANGE.start(),
+                FONT_SIZE_RANGE.end()
+            )));
+        }
+        if !SCROLLBACK_RANGE.contains(&self.terminal.scrollback_lines) {
+            return Err(StoreError::InvalidInput(format!(
+                "terminal.scrollback_lines must be {} to {}",
+                SCROLLBACK_RANGE.start(),
+                SCROLLBACK_RANGE.end()
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn parse(text: &str) -> Result<Config, String> {
+    let value: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    // The version is checked before the shape: a newer file may be laid out in a
+    // way this code cannot read, and the useful reason is "too new".
+    match value
+        .get("schema_version")
+        .and_then(toml::Value::as_integer)
+    {
+        Some(v) if v > i64::from(CONFIG_SCHEMA) => {
+            return Err(format!(
+                "schema_version {v} is newer than this Serux reads ({CONFIG_SCHEMA})"
+            ));
+        }
+        Some(_) => {}
+        None => return Err("schema_version is missing".to_owned()),
+    }
+    let config: Config = value
+        .try_into()
+        .map_err(|e: toml::de::Error| e.to_string())?;
+    config.validate().map_err(|e| e.to_string())?;
+    Ok(config)
+}
+
+/// Read `<home>/config.toml`. Never fails because of the file's content; only a
+/// read error that is not "not found" (permissions, say) is an error.
+pub fn load(home: &Path) -> Result<Loaded, StoreError> {
+    let text = match std::fs::read_to_string(home.join(CONFIG_FILE)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Loaded {
+                config: Config::default(),
+                problem: None,
+            })
+        }
+        Err(e) => return Err(e.into()),
+    };
+    Ok(match parse(&text) {
+        Ok(config) => Loaded {
+            config,
+            problem: None,
+        },
+        Err(why) => Loaded {
+            config: Config::default(),
+            problem: Some(format!("{CONFIG_FILE}: {why}")),
+        },
+    })
+}
+
+/// Write the settings after checking them. Temporary file, then rename, so a
+/// crash never leaves half a file. A file the person broke by hand is replaced
+/// only by an explicit save here, never by `load`.
+pub fn save(home: &Path, config: &Config) -> Result<(), StoreError> {
+    config.validate()?;
+    let mut config = config.clone();
+    config.schema_version = CONFIG_SCHEMA;
+    let text = toml::to_string_pretty(&config).map_err(|e| StoreError::InvalidDocument {
+        file: CONFIG_FILE.to_owned(),
+        why: e.to_string(),
+    })?;
+    std::fs::create_dir_all(home)?;
+    let path = home.join(CONFIG_FILE);
+    let tmp = home.join("config.toml.tmp");
+    std::fs::write(&tmp, text)?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+
+    fn write(dir: &TempDir, text: &str) {
+        std::fs::write(dir.path().join(CONFIG_FILE), text).expect("write");
+    }
+
+    fn read(dir: &TempDir) -> String {
+        std::fs::read_to_string(dir.path().join(CONFIG_FILE)).expect("read")
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_defaults_and_is_not_created() {
+        let dir = TempDir::new();
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        assert_eq!(loaded.problem, None);
+        assert!(!dir.path().join(CONFIG_FILE).exists());
+    }
+
+    #[test]
+    fn the_defaults_are_the_ones_the_design_names() {
+        let c = Config::default();
+
+        assert_eq!(c.appearance.language, None);
+        assert_eq!(c.appearance.theme, None);
+        assert_eq!(c.appearance.font_size, 13);
+        assert_eq!(c.storage.retention, Retention::Never);
+        assert_eq!(c.terminal.scrollback_lines, 10_000);
+        assert_eq!(c.schema_version, 1);
+    }
+
+    #[test]
+    fn what_was_saved_reads_back_the_same() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.appearance.language = Some(Language::Zh);
+        c.appearance.theme = Some(Theme::System);
+        c.appearance.font_size = 16;
+        c.storage.retention = Retention::Days90;
+        c.terminal.scrollback_lines = 50_000;
+
+        save(dir.path(), &c).expect("save");
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, c);
+        assert_eq!(loaded.problem, None);
+    }
+
+    #[test]
+    fn each_enum_value_is_written_as_the_design_spells_it() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.appearance.language = Some(Language::En);
+        c.appearance.theme = Some(Theme::Light);
+        c.storage.retention = Retention::Days30;
+
+        save(dir.path(), &c).expect("save");
+        let text = read(&dir);
+
+        assert!(text.contains("language = \"en\""), "{text}");
+        assert!(text.contains("theme = \"light\""), "{text}");
+        assert!(text.contains("retention = \"30d\""), "{text}");
+        assert!(text.contains("schema_version = 1"), "{text}");
+    }
+
+    #[test]
+    fn a_choice_not_made_yet_stays_unset_in_the_file() {
+        let dir = TempDir::new();
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        let text = read(&dir);
+        assert!(!text.contains("language"), "{text}");
+        assert!(!text.contains("theme"), "{text}");
+        assert_eq!(
+            load(dir.path()).expect("load").config.appearance.language,
+            None
+        );
+    }
+
+    #[test]
+    fn a_file_with_only_some_keys_fills_the_rest_with_defaults() {
+        let dir = TempDir::new();
+        write(&dir, "schema_version = 1\n[appearance]\nfont_size = 15\n");
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.config.appearance.font_size, 15);
+        assert_eq!(loaded.config.terminal.scrollback_lines, 10_000);
+        assert_eq!(loaded.config.storage.retention, Retention::Never);
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\nfuture = 1\n[appearance]\nfont_size = 14\nsparkle = true\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.config.appearance.font_size, 14);
+    }
+
+    #[test]
+    fn a_file_that_is_not_toml_falls_back_and_is_left_alone() {
+        let dir = TempDir::new();
+        let broken = "schema_version = 1\n[appearance\nfont_size = ";
+        write(&dir, broken);
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        assert!(loaded.problem.is_some_and(|p| p.contains("config.toml")));
+        assert_eq!(read(&dir), broken);
+    }
+
+    #[test]
+    fn a_newer_file_falls_back_with_a_reason_that_says_so_and_is_left_alone() {
+        let dir = TempDir::new();
+        let newer = "schema_version = 2\n[appearance]\nfont_size = \"huge\"\n";
+        write(&dir, newer);
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        let why = loaded.problem.expect("problem");
+        assert!(why.contains("newer"), "{why}");
+        assert_eq!(read(&dir), newer);
+    }
+
+    #[test]
+    fn a_file_with_no_version_falls_back() {
+        let dir = TempDir::new();
+        write(&dir, "[appearance]\nfont_size = 15\n");
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        assert!(loaded.problem.is_some_and(|p| p.contains("schema_version")));
+    }
+
+    #[test]
+    fn a_value_out_of_range_sends_the_whole_file_back_to_the_defaults() {
+        let dir = TempDir::new();
+        // One good key and one bad: the good one is not kept, so what is shown is
+        // never a half-read mix.
+        let text = "schema_version = 1\n[appearance]\nfont_size = 30\n[terminal]\nscrollback_lines = 5000\n";
+        write(&dir, text);
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        assert!(loaded.problem.is_some_and(|p| p.contains("font_size")));
+        assert_eq!(read(&dir), text);
+    }
+
+    #[test]
+    fn an_unknown_enum_value_falls_back() {
+        let dir = TempDir::new();
+        write(&dir, "schema_version = 1\n[appearance]\ntheme = \"neon\"\n");
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.config, Config::default());
+        assert!(loaded.problem.is_some());
+    }
+
+    #[test]
+    fn the_range_edges_are_accepted_and_one_past_them_is_not() {
+        for ok in [12u8, 18] {
+            let mut c = Config::default();
+            c.appearance.font_size = ok;
+            assert!(c.validate().is_ok(), "font {ok}");
+        }
+        for bad in [11u8, 19] {
+            let mut c = Config::default();
+            c.appearance.font_size = bad;
+            assert!(c.validate().is_err(), "font {bad}");
+        }
+        for ok in [1_000u32, 100_000] {
+            let mut c = Config::default();
+            c.terminal.scrollback_lines = ok;
+            assert!(c.validate().is_ok(), "scrollback {ok}");
+        }
+        for bad in [999u32, 100_001] {
+            let mut c = Config::default();
+            c.terminal.scrollback_lines = bad;
+            assert!(c.validate().is_err(), "scrollback {bad}");
+        }
+    }
+
+    #[test]
+    fn saving_a_value_out_of_range_is_refused_with_the_key_named_and_writes_nothing() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.terminal.scrollback_lines = 5;
+
+        let err = save(dir.path(), &c).expect_err("refused").to_string();
+
+        assert!(err.contains("scrollback_lines"), "{err}");
+        assert!(!dir.path().join(CONFIG_FILE).exists());
+    }
+
+    #[test]
+    fn a_refused_save_keeps_the_earlier_file() {
+        let dir = TempDir::new();
+        let mut good = Config::default();
+        good.appearance.font_size = 17;
+        save(dir.path(), &good).expect("save");
+        let before = read(&dir);
+        let mut bad = good.clone();
+        bad.appearance.font_size = 99;
+
+        assert!(save(dir.path(), &bad).is_err());
+
+        assert_eq!(read(&dir), before);
+    }
+
+    #[test]
+    fn saving_always_writes_the_current_version() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.schema_version = 7;
+
+        save(dir.path(), &c).expect("save");
+
+        assert!(read(&dir).contains("schema_version = 1"));
+    }
+
+    #[test]
+    fn saving_leaves_no_temporary_file_and_makes_the_folder_if_needed() {
+        let dir = TempDir::new();
+        let home = dir.path().join("fresh");
+
+        save(&home, &Config::default()).expect("save");
+
+        assert!(home.join(CONFIG_FILE).exists());
+        assert!(!home.join("config.toml.tmp").exists());
+    }
+
+    #[test]
+    fn a_broken_file_is_replaced_only_by_an_explicit_save() {
+        let dir = TempDir::new();
+        write(&dir, "not toml at all [[[");
+        let _ = load(dir.path()).expect("load");
+        assert_eq!(read(&dir), "not toml at all [[[");
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        assert!(read(&dir).contains("schema_version = 1"));
+    }
+}

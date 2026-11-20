@@ -13,6 +13,7 @@ pub mod serial_commands;
 pub mod serial_monitor;
 pub mod serial_session;
 pub mod session_list;
+pub mod settings;
 pub mod ssh_commands;
 pub mod ssh_monitor;
 pub mod ssh_prompt;
@@ -41,6 +42,8 @@ macro_rules! app_handler {
             ssh_commands::session_open_ssh,
             ssh_commands::session_reconnect,
             ssh_commands::session_answer,
+            settings::settings_get,
+            settings::settings_set,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,
