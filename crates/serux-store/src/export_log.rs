@@ -104,13 +104,6 @@ struct Pending {
     dir: Direction,
 }
 
-struct Writer<'a, W: Write> {
-    out: &'a mut W,
-    offset: UtcOffset,
-    pending: Option<Pending>,
-    lines: u64,
-}
-
 fn arrow(dir: Direction) -> char {
     match dir {
         Direction::Rx => '<',
@@ -118,20 +111,50 @@ fn arrow(dir: Direction) -> char {
     }
 }
 
-impl<W: Write> Writer<'_, W> {
-    fn emit(&mut self, at: OffsetDateTime, dir: Direction, text: &str) -> Result<(), StoreError> {
-        writeln!(
-            self.out,
-            "{} {} {text}",
-            format_time(at, self.offset),
-            arrow(dir)
-        )?;
+/// One line of the text log, as it is cut from the byte log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextLine {
+    pub at: OffsetDateTime,
+    pub dir: Direction,
+    /// Escaped text, or `SECRET_LINE`.
+    pub text: String,
+}
+
+impl TextLine {
+    /// The line as it is written in the file, without the line end.
+    pub fn render(&self, offset: UtcOffset) -> String {
+        format!(
+            "{} {} {}",
+            format_time(self.at, offset),
+            arrow(self.dir),
+            self.text
+        )
+    }
+}
+
+/// Cuts frames into lines and hands each one to `sink`. The sink may stop the
+/// read early by returning `false`.
+struct Splitter<F: FnMut(TextLine) -> Result<bool, StoreError>> {
+    sink: F,
+    pending: Option<Pending>,
+    lines: u64,
+    stopped: bool,
+}
+
+impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
+    fn emit(&mut self, at: OffsetDateTime, dir: Direction, text: String) -> Result<(), StoreError> {
+        if self.stopped {
+            return Ok(());
+        }
         self.lines += 1;
+        if !(self.sink)(TextLine { at, dir, text })? {
+            self.stopped = true;
+        }
         Ok(())
     }
 
-    /// Write the line in progress. A `\r` right before the line end belongs to
-    /// the line end and is not text.
+    /// Give out the line in progress. A `\r` right before the line end belongs
+    /// to the line end and is not text.
     fn flush(&mut self) -> Result<(), StoreError> {
         let Some(mut line) = self.pending.take() else {
             return Ok(());
@@ -139,26 +162,21 @@ impl<W: Write> Writer<'_, W> {
         if line.bytes.last() == Some(&b'\r') {
             line.bytes.pop();
         }
-        self.emit(line.at, line.dir, &escape(&line.bytes))
+        self.emit(line.at, line.dir, escape(&line.bytes))
     }
 
     fn frame(&mut self, frame: &LogFrame) -> Result<(), StoreError> {
         match &frame.body {
             FrameBody::SecretRedacted => {
-                self.end_line()?;
-                self.emit(frame.ts, frame.dir, SECRET_LINE)
+                // The text so far is still given out, then the credential line.
+                self.flush()?;
+                self.emit(frame.ts, frame.dir, SECRET_LINE.to_owned())
             }
             body => {
                 let bytes = decode_body(body)?.unwrap_or_default();
                 self.data(frame, &bytes)
             }
         }
-    }
-
-    /// End the line in progress without treating it as complete. Used where a
-    /// different kind of line starts: the text so far is still written.
-    fn end_line(&mut self) -> Result<(), StoreError> {
-        self.flush()
     }
 
     fn data(&mut self, frame: &LogFrame, bytes: &[u8]) -> Result<(), StoreError> {
@@ -184,20 +202,33 @@ impl<W: Write> Writer<'_, W> {
 /// Convert the log in `source` to text lines in `out`. `offset` is the time
 /// zone the times are written in.
 pub fn export_log<R: BufRead, W: Write>(
-    mut source: R,
+    source: R,
     out: &mut W,
     offset: UtcOffset,
 ) -> Result<ExportSummary, StoreError> {
-    let mut writer = Writer {
-        out,
-        offset,
+    read_lines(source, |line| {
+        writeln!(out, "{}", line.render(offset))?;
+        Ok(true)
+    })
+}
+
+/// Read the byte log in `source` and give each text line to `sink`, in order,
+/// until the end or until `sink` returns `false`. The same cutting rules as the
+/// export, so a search and an export agree on what a line is.
+pub fn read_lines<R: BufRead, F: FnMut(TextLine) -> Result<bool, StoreError>>(
+    mut source: R,
+    sink: F,
+) -> Result<ExportSummary, StoreError> {
+    let mut writer = Splitter {
+        sink,
         pending: None,
         lines: 0,
+        stopped: false,
     };
     let mut dropped_partial_tail = false;
     let mut buf = Vec::new();
     let mut number = 0usize;
-    loop {
+    while !writer.stopped {
         buf.clear();
         if source.read_until(b'\n', &mut buf)? == 0 {
             break;
@@ -259,6 +290,68 @@ mod tests {
 
     fn tx(sec: u8, bytes: &[u8]) -> LogFrame {
         data_frame(Direction::Tx, t(sec, 5), bytes)
+    }
+
+    fn collect(bytes: &[u8]) -> Vec<TextLine> {
+        let mut out = Vec::new();
+        read_lines(bytes, |l| {
+            out.push(l);
+            Ok(true)
+        })
+        .expect("read");
+        out
+    }
+
+    #[test]
+    fn read_lines_gives_the_same_lines_the_export_writes() {
+        let bytes = log(&[
+            rx(1, b"login: "),
+            tx(2, b"root\r\n"),
+            secret_frame(Direction::Tx, t(3, 5)),
+            rx(4, b"a\x00\xD6\xD0\nlast"),
+        ]);
+        let (text, _) = run(&bytes);
+
+        let again: String = collect(&bytes)
+            .iter()
+            .map(|l| format!("{}\n", l.render(BEIJING)))
+            .collect();
+
+        assert_eq!(again, text);
+    }
+
+    #[test]
+    fn a_line_carries_its_time_direction_and_escaped_text() {
+        let lines = collect(&log(&[rx(1, b"a\x1b\n")]));
+
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].dir, Direction::Rx);
+        assert_eq!(lines[0].at, t(1, 5));
+        assert_eq!(lines[0].text, "a\\x1B");
+    }
+
+    #[test]
+    fn reading_stops_when_the_sink_says_stop() {
+        let frames: Vec<LogFrame> = (0..100).map(|_| rx(1, b"x\n")).collect();
+        let mut seen = 0;
+
+        let s = read_lines(&log(&frames)[..], |_| {
+            seen += 1;
+            Ok(seen < 3)
+        })
+        .expect("read");
+
+        assert_eq!(seen, 3);
+        assert_eq!(s.lines, 3);
+    }
+
+    #[test]
+    fn an_error_from_the_sink_ends_the_read_with_that_error() {
+        let result = read_lines(&log(&[rx(1, b"a\nb\n")])[..], |_| {
+            Err(StoreError::NotFound("stop".into()))
+        });
+
+        assert!(matches!(result, Err(StoreError::NotFound(_))));
     }
 
     #[test]

@@ -65,7 +65,8 @@
     "previousShort": "Up",
     "close": "Close search",
     "closeShort": "Close",
-    "invalid": "Invalid regular expression."
+    "invalid": "Invalid regular expression.",
+    "inRecord": "Search the session record"
   },
   "serial": {
     "baud": "Baud rate",
@@ -423,5 +424,19 @@
     "logDone": "Saved {{file}} ({{count}} lines).",
     "tailDropped": "The last line was cut off when the program stopped and was left out.",
     "dirDone": "Copied the session to the folder {{folder}} ({{count}} files, {{size}})."
+  },
+  "record": {
+    "title": "Search the session record",
+    "query": "Text to find",
+    "search": "Search",
+    "noSession": "No session record was found for this connection.",
+    "none": "Nothing in the record matches.",
+    "foundOne": "1 line found.",
+    "found": "{{count}} lines found.",
+    "truncated": "Only the first {{count}} lines are shown. Write the text more precisely to narrow it down.",
+    "hits": "Matching lines",
+    "around": "Around the chosen line",
+    "received": "Received",
+    "sent": "Sent"
   }
 }

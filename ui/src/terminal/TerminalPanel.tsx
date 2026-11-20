@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
+import { recordApi, type RecordApi } from "../export/api";
+import { RecordViewer } from "../export/RecordViewer";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
 import { TimeGutter } from "./TimeGutter";
@@ -49,6 +51,7 @@ export function TerminalPanel({
   attach,
   scrollbackLines = SCROLLBACK_LINES,
   fontSize = DEFAULT_FONT_SIZE,
+  records = recordApi,
 }: {
   connectionId: string;
   /** Lines kept above the screen (settings, DESIGN.md 4.13.1). Applied live. */
@@ -74,6 +77,8 @@ export function TerminalPanel({
    * under the person's hands. The owner closes it, from the tab's close button.
    */
   attach?: AttachConnection;
+  /** Where the session record is read from, for "search in the session record". */
+  records?: RecordApi;
 }) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,9 +91,13 @@ export function TerminalPanel({
   const [pending, setPending] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchLines, setSearchLines] = useState<string[]>([]);
+  // The text to look for in the session record, when the person asked to.
+  const [recordQuery, setRecordQuery] = useState<string | null>(null);
   // The xterm instance and the open connection live outside React state.
   const termRef = useRef<Terminal | null>(null);
   const connectionRef = useRef<TerminalConnection | null>(null);
+  // Only a connection the app opened is being recorded; the demo one is not.
+  const recording = attach !== undefined;
   const time = useTimeColumn(timestamps);
   // The effect below runs once per connection, so it reads the newest `write`
   // through a ref instead of being rebuilt when the setting changes.
@@ -322,13 +331,28 @@ export function TerminalPanel({
     termRef.current?.focus();
   };
 
+  const closeRecord = () => {
+    setRecordQuery(null);
+    termRef.current?.focus();
+  };
+
   return (
     <div style={{ height: "100%", position: "relative" }}>
       <ViewSwitch value={view} onChange={changeView} />
       {pending !== null && (
         <PasteGuard text={pending} onConfirm={confirmPaste} onCancel={cancelPaste} />
       )}
-      {searching && <SearchBar lines={searchLines} onReveal={reveal} onClose={closeSearch} />}
+      {searching && (
+        <SearchBar
+          lines={searchLines}
+          onReveal={reveal}
+          onClose={closeSearch}
+          onSearchRecord={recording ? setRecordQuery : undefined}
+        />
+      )}
+      {recordQuery !== null && (
+        <RecordViewer api={records} connectionId={connectionId} initialQuery={recordQuery} onClose={closeRecord} />
+      )}
       <div className="srx-termrow">
         {timestamps && (
           <TimeGutter

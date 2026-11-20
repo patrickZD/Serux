@@ -12,10 +12,16 @@ export function SearchBar({
   lines,
   onReveal,
   onClose,
+  onSearchRecord,
 }: {
   lines: readonly string[];
   onReveal: (match: Match) => void;
   onClose: () => void;
+  /**
+   * Offered when nothing in the terminal matches: look in the session record
+   * on disk for the same text (DESIGN.md 3.1.9). Left out when there is no record.
+   */
+  onSearchRecord?: (query: string) => void;
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -92,6 +98,11 @@ export function SearchBar({
       <button type="button" aria-label={t("search.close")} onClick={onClose}>
         {t("search.closeShort")}
       </button>
+      {onSearchRecord !== undefined && !regex && query.trim() !== "" && result.ok && matches.length === 0 && (
+        <button type="button" onClick={() => onSearchRecord(query)}>
+          {t("search.inRecord")}
+        </button>
+      )}
       {!result.ok && <div role="alert">{t("search.invalid")}</div>}
     </div>
   );

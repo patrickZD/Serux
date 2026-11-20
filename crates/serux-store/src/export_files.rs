@@ -113,6 +113,32 @@ fn log_path(dir: &SessionDir, connection: &str) -> Result<PathBuf, StoreError> {
     }
 }
 
+/// Search one connection's record for `query` (DESIGN.md 4.14.7). Read only.
+pub fn search_record(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    query: &str,
+    limit: usize,
+) -> Result<crate::search_log::Found, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::search_log::search(file, query, limit)
+}
+
+/// The lines of one connection's record from line `from`. Read only.
+pub fn record_window(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from: u64,
+    count: usize,
+) -> Result<Vec<crate::export_log::TextLine>, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::search_log::window(file, from, count)
+}
+
 /// Write the text log of one connection to `dest`. The file is written beside
 /// `dest` first and moved into place, so a failed export leaves no half file and
 /// never damages one that was already there.
@@ -514,6 +540,100 @@ mod tests {
             );
         }
         assert!(!dest.exists());
+    }
+
+    #[test]
+    fn a_record_is_searched_by_session_and_connection() {
+        let home = TempDir::new();
+        let dir = session(
+            home.path(),
+            "thor",
+            "x",
+            &[
+                b"boot
+",
+                b"link up
+",
+            ],
+            true,
+        );
+
+        let found =
+            search_record(home.path(), &dir.name.to_string(), "com:x", "link", 10).expect("search");
+
+        assert_eq!(found.hits.len(), 1);
+        assert_eq!(found.hits[0].line, 1);
+    }
+
+    #[test]
+    fn a_window_of_a_record_is_read_by_session_and_connection() {
+        let home = TempDir::new();
+        let dir = session(
+            home.path(),
+            "thor",
+            "x",
+            &[
+                b"a
+", b"b
+", b"c
+",
+            ],
+            true,
+        );
+
+        let w = record_window(home.path(), &dir.name.to_string(), "com:x", 1, 5).expect("window");
+
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].text, "b");
+    }
+
+    #[test]
+    fn a_search_or_window_cannot_reach_what_is_not_a_connection_record_of_the_session() {
+        let home = TempDir::new();
+        let dir = session(
+            home.path(),
+            "thor",
+            "x",
+            &[b"a
+"],
+            true,
+        );
+        let name = dir.name.to_string();
+
+        for (s, c) in [
+            ("../escape", "com:x"),
+            ("20260101-000000-nope-abcdef", "com:x"),
+            (name.as_str(), "com:missing"),
+            (name.as_str(), "../../x"),
+        ] {
+            assert!(search_record(home.path(), s, c, "a", 5).is_err(), "{s} {c}");
+            assert!(record_window(home.path(), s, c, 0, 5).is_err(), "{s} {c}");
+        }
+    }
+
+    #[test]
+    fn searching_does_not_change_the_record() {
+        let home = TempDir::new();
+        let dir = session(
+            home.path(),
+            "thor",
+            "x",
+            &[
+                b"a
+", b"b
+",
+            ],
+            true,
+        );
+        let log = dir
+            .path
+            .join(conn_log_file_name(&"com:x".parse().expect("id")));
+        let before = sha(&log);
+
+        search_record(home.path(), &dir.name.to_string(), "com:x", "a", 5).expect("search");
+        record_window(home.path(), &dir.name.to_string(), "com:x", 0, 5).expect("window");
+
+        assert_eq!(sha(&log), before);
     }
 
     #[test]

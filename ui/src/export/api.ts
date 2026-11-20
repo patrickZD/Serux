@@ -49,3 +49,33 @@ export const exportApi: ExportApi = {
     invoke<LogExported | null>("export_text_log", { session, connection, fileName }),
   sessionDir: (session) => invoke<DirExported | null>("export_session_dir", { session }),
 };
+
+export interface RecordLine {
+  /** The line's number in the record, from 0. */
+  line: number;
+  /** RFC 3339 in Beijing time, to the millisecond. */
+  time: string;
+  dir: "rx" | "tx";
+  /** Escaped text, as the text log writes it. */
+  text: string;
+}
+
+export interface RecordHits {
+  hits: RecordLine[];
+  /** More lines matched than are listed. */
+  truncated: boolean;
+}
+
+/** Reading a connection's record on disk (DESIGN.md 4.14.7). Read only. */
+export interface RecordApi {
+  list: () => Promise<ExportSession[]>;
+  search: (session: string, connection: string, query: string) => Promise<RecordHits>;
+  window: (session: string, connection: string, from: number, count: number) => Promise<RecordLine[]>;
+}
+
+export const recordApi: RecordApi = {
+  list: exportApi.list,
+  search: (session, connection, query) => invoke<RecordHits>("record_search", { session, connection, query }),
+  window: (session, connection, from, count) =>
+    invoke<RecordLine[]>("record_window", { session, connection, from, count }),
+};

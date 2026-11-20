@@ -107,6 +107,62 @@ describe("SearchBar", () => {
     expect(screen.getByText("1 / 2")).toBeTruthy();
   });
 
+  describe("search in the session record", () => {
+    const button = () => screen.queryByRole("button", { name: "Search the session record" });
+
+    it("is offered when the text is not in the terminal, and sends the typed text", () => {
+      const onSearchRecord = vi.fn();
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={onSearchRecord} />);
+
+      type("nowhere");
+      fireEvent.click(button() as HTMLElement);
+
+      expect(onSearchRecord).toHaveBeenCalledWith("nowhere");
+    });
+
+    it("is not offered while there is a match in the terminal", () => {
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+
+      type("error");
+
+      expect(button()).toBeNull();
+    });
+
+    it("is not offered before anything is typed, or for blank text", () => {
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+
+      expect(button()).toBeNull();
+      type("   ");
+      expect(button()).toBeNull();
+    });
+
+    it("is not offered for a regular expression, which the record search does not read", () => {
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+      fireEvent.click(screen.getByLabelText("Regular expression"));
+
+      type("nowhere");
+
+      expect(button()).toBeNull();
+    });
+
+    it("is not offered for a regular expression that is not valid", () => {
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+      fireEvent.click(screen.getByLabelText("Regular expression"));
+
+      type("(");
+
+      expect(button()).toBeNull();
+    });
+
+    it("is not offered when there is no record to search", () => {
+      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} />);
+
+      type("nowhere");
+
+      expect(button()).toBeNull();
+    });
+  });
+
   it("starts with the field focused", () => {
     render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} />);
 

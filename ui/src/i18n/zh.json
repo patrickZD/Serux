@@ -65,7 +65,8 @@
     "previousShort": "上一个",
     "close": "关闭查找",
     "closeShort": "关闭",
-    "invalid": "正则表达式无效。"
+    "invalid": "正则表达式无效。",
+    "inRecord": "在会话记录中查找"
   },
   "serial": {
     "baud": "波特率",
@@ -423,5 +424,19 @@
     "logDone": "已保存 {{file}}（{{count}} 行）。",
     "tailDropped": "最后一行在程序中断时被截断，已省略。",
     "dirDone": "已把会话复制到文件夹 {{folder}}（{{count}} 个文件，{{size}}）。"
+  },
+  "record": {
+    "title": "在会话记录中查找",
+    "query": "要查找的文字",
+    "search": "查找",
+    "noSession": "找不到这条连接的会话记录。",
+    "none": "记录里没有匹配的内容。",
+    "foundOne": "找到 1 行。",
+    "found": "找到 {{count}} 行。",
+    "truncated": "只显示前 {{count}} 行。把文字写得更具体可以缩小范围。",
+    "hits": "匹配的行",
+    "around": "所选行的前后文",
+    "received": "接收",
+    "sent": "发送"
   }
 }

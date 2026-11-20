@@ -80,6 +80,77 @@ pub struct DirExported {
     pub bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordLine {
+    /// The line's number in the record, from 0.
+    pub line: u64,
+    /// RFC 3339 in Beijing time, to the millisecond.
+    pub time: String,
+    /// `rx` or `tx`.
+    pub dir: &'static str,
+    /// The escaped text, as the text log writes it.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordHits {
+    pub hits: Vec<RecordLine>,
+    /// More lines matched than are listed.
+    pub truncated: bool,
+}
+
+fn record_line(line: u64, l: serux_store::export_log::TextLine) -> RecordLine {
+    RecordLine {
+        line,
+        time: serux_store::export_log::format_time(l.at, BEIJING),
+        dir: match l.dir {
+            serux_types::frame::Direction::Rx => "rx",
+            serux_types::frame::Direction::Tx => "tx",
+        },
+        text: l.text,
+    }
+}
+
+pub fn search_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    query: &str,
+) -> Result<RecordHits, ExportError> {
+    let found = export_files::search_record(
+        home,
+        session,
+        connection,
+        query,
+        serux_store::search_log::MAX_HITS,
+    )?;
+    Ok(RecordHits {
+        hits: found
+            .hits
+            .into_iter()
+            .map(|h| record_line(h.line, h.text))
+            .collect(),
+        truncated: found.truncated,
+    })
+}
+
+pub fn window_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from: u64,
+    count: usize,
+) -> Result<Vec<RecordLine>, ExportError> {
+    let lines = export_files::record_window(home, session, connection, from, count)?;
+    Ok(lines
+        .into_iter()
+        .zip(from..)
+        .map(|(l, n)| record_line(n, l))
+        .collect())
+}
+
 fn view(e: Exportable, in_use: bool) -> ExportableView {
     let session = e.session_name.clone();
     ExportableView {
@@ -155,6 +226,36 @@ pub fn export_list(
     sessions: tauri::State<'_, Arc<DeviceSessions>>,
 ) -> Result<Vec<ExportableView>, ExportError> {
     list_in(&home()?, &sessions.dirs_in_use())
+}
+
+/// Search a connection's record on disk. Runs off the window's thread: a long
+/// record takes a while to read.
+#[tauri::command]
+pub async fn record_search(
+    session: String,
+    connection: String,
+    query: String,
+) -> Result<RecordHits, ExportError> {
+    let home = home()?;
+    tauri::async_runtime::spawn_blocking(move || search_in(&home, &session, &connection, &query))
+        .await
+        .map_err(|_| ExportError::new("could not export the record"))?
+}
+
+/// A few lines of a record, to show a hit with what is around it.
+#[tauri::command]
+pub async fn record_window(
+    session: String,
+    connection: String,
+    from: u64,
+    count: usize,
+) -> Result<Vec<RecordLine>, ExportError> {
+    let home = home()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        window_in(&home, &session, &connection, from, count)
+    })
+    .await
+    .map_err(|_| ExportError::new("could not export the record"))?
 }
 
 /// Ask where to save the text log, then write it. `None` means the person
@@ -353,6 +454,50 @@ mod tests {
         assert_eq!(done.folder_name, "copy");
         assert_eq!(done.files, 2);
         assert!(done.bytes > 0);
+    }
+
+    #[test]
+    fn a_hit_has_the_fields_the_window_reads_in_camel_case() {
+        let d = Dir::new("hit");
+        let s = make(&d.0);
+
+        let out = search_in(&d.0, &s.name.to_string(), "ssh:x", "hello").expect("search");
+        let json = serde_json::to_value(&out).expect("json");
+
+        assert_eq!(json["truncated"], false);
+        assert_eq!(json["hits"][0]["line"], 0);
+        assert_eq!(json["hits"][0]["dir"], "rx");
+        assert_eq!(json["hits"][0]["text"], "hello");
+        assert_eq!(json["hits"][0]["time"], "2026-11-20T16:30:00.000+08:00");
+    }
+
+    #[test]
+    fn a_window_numbers_its_lines_from_where_it_starts() {
+        let d = Dir::new("window");
+        let s = make(&d.0);
+
+        let out = window_in(&d.0, &s.name.to_string(), "ssh:x", 0, 5).expect("window");
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].line, 0);
+        assert!(window_in(&d.0, &s.name.to_string(), "ssh:x", 7, 5)
+            .expect("w")
+            .is_empty());
+    }
+
+    #[test]
+    fn a_search_that_cannot_be_made_says_so_without_a_path() {
+        let d = Dir::new("bad-search");
+        let s = make(&d.0);
+
+        let blank = search_in(&d.0, &s.name.to_string(), "ssh:x", "  ").expect_err("blank");
+        let gone = search_in(&d.0, "20260101-000000-x-abcdef", "ssh:x", "a").expect_err("gone");
+
+        assert_eq!(blank.message, "that place cannot be used for the export");
+        assert_eq!(
+            gone.message,
+            "that session or connection is no longer there"
+        );
     }
 
     #[test]

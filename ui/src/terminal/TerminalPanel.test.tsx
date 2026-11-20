@@ -582,6 +582,71 @@ describe("TerminalPanel", () => {
       expect(h.openTerminal).not.toHaveBeenCalled();
     });
 
+    describe("search in the session record", () => {
+      const openFind = () =>
+        act(() => {
+          h.terms[0]?.keyHandler?.(new KeyboardEvent("keydown", { key: "f", ctrlKey: true }));
+        });
+      const records = () => ({
+        list: vi.fn(async () => []),
+        search: vi.fn(),
+        window: vi.fn(),
+      });
+
+      it("opens the record viewer with the typed text, for a connection the app opened", async () => {
+        const { connection } = owned();
+        const api = records();
+        render(
+          <TerminalPanel
+            connectionId="com:a"
+            attach={async () => ({ connection, truncated: false })}
+            records={api}
+          />,
+        );
+        await waitFor(() => expect(h.terms).toHaveLength(1));
+        openFind();
+        fireEvent.change(screen.getByLabelText("Find"), { target: { value: "nowhere" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Search the session record" }));
+
+        expect(await screen.findByRole("dialog", { name: "Search the session record" })).toBeTruthy();
+        expect((screen.getByLabelText("Text to find") as HTMLInputElement).value).toBe("nowhere");
+        await waitFor(() => expect(api.list).toHaveBeenCalled());
+      });
+
+      it("gives the focus back to the terminal when the viewer is closed", async () => {
+        const { connection } = owned();
+        render(
+          <TerminalPanel
+            connectionId="com:a"
+            attach={async () => ({ connection, truncated: false })}
+            records={records()}
+          />,
+        );
+        await waitFor(() => expect(h.terms).toHaveLength(1));
+        openFind();
+        fireEvent.change(screen.getByLabelText("Find"), { target: { value: "nowhere" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search the session record" }));
+        await screen.findByRole("dialog", { name: "Search the session record" });
+        h.terms[0]!.focused = false;
+
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+        expect(screen.queryByRole("dialog", { name: "Search the session record" })).toBeNull();
+        expect(h.terms[0]?.focused).toBe(true);
+      });
+
+      it("is not offered for the demo connection, which has no record", async () => {
+        render(<TerminalPanel connectionId="com:demo" records={records()} />);
+        await waitFor(() => expect(h.conns).toHaveLength(1));
+        openFind();
+
+        fireEvent.change(screen.getByLabelText("Find"), { target: { value: "nowhere" } });
+
+        expect(screen.queryByRole("button", { name: "Search the session record" })).toBeNull();
+      });
+    });
+
     it("hands the sink to attach, so received bytes reach the screen", async () => {
       const { connection } = owned();
       let sink: (b: Uint8Array, at: number) => void = () => {};

@@ -48,6 +48,8 @@ macro_rules! app_handler {
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,
+            export_commands::record_search,
+            export_commands::record_window,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
