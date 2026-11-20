@@ -12,6 +12,7 @@ pub mod home;
 pub mod json_file;
 pub mod keymap;
 pub mod meta;
+pub mod recent;
 pub mod recorder;
 pub mod recover;
 pub mod session_dir;

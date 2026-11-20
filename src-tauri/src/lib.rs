@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod device_session;
 pub mod keymap_commands;
 pub mod open_serial;
+pub mod recent_commands;
 pub mod recording_pump;
 pub mod screen_stream;
 pub mod serial;
@@ -38,6 +39,7 @@ macro_rules! app_handler {
             serial_commands::session_open_serial,
             serial_commands::session_close,
             session_list::session_list,
+            recent_commands::session_recent,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
