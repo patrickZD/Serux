@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import type { Binding } from "../keys/api";
 import { Select } from "../theme/Select";
 import { Shortcuts } from "./Shortcuts";
+import { Storage } from "./Storage";
+import type { CleanedView, UsageView } from "./storageApi";
 import {
   asSettingsError,
   FONT_SIZE_MAX,
@@ -46,6 +48,7 @@ export function SettingsModal({
   sessionsPath,
   keymap,
   availableCommands,
+  storage,
   onChange,
   onClose,
 }: {
@@ -60,6 +63,8 @@ export function SettingsModal({
   };
   /** The commands that have something to run today. */
   availableCommands: ReadonlySet<string>;
+  /** What the records take and how to clean them (DESIGN.md 4.13.2). */
+  storage: { readUsage: () => Promise<UsageView>; clean: () => Promise<CleanedView> };
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
@@ -228,6 +233,7 @@ export function SettingsModal({
                   ))}
                 </Select>
               </div>
+              <Storage retention={settings.retention} readUsage={storage.readUsage} clean={storage.clean} />
             </section>
 
             <section ref={section("terminal")} aria-labelledby={`${ids}-s-terminal`}>

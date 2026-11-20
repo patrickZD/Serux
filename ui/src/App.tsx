@@ -47,6 +47,7 @@ import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { DeviceBar } from "./shell/DeviceBar";
 import { listRecent, type RecentEntry } from "./shell/recent";
+import { storageClean, storageUsage } from "./settings/storageApi";
 import { StatusBar } from "./shell/StatusBar";
 import { Toolstrip } from "./shell/Toolstrip";
 import { Welcome } from "./shell/Welcome";
@@ -57,6 +58,7 @@ const EMPTY_CATALOG: Catalog = { devices: [], tags: [], modelSuggestions: [], so
 
 const settingsApi = { get: getSettings, set: setSettings };
 const keymapApi = { get: getKeymap, set: setKeymap };
+const storageApi = { readUsage: storageUsage, clean: storageClean };
 
 /** The menu items that run a registered command, so the menu can show its keys. */
 const MENU_COMMANDS: Readonly<Record<string, string>> = {
@@ -475,6 +477,7 @@ export function App() {
           sessionsPath={config.sessionsPath}
           keymap={keymap}
           availableCommands={new Set(Object.keys(commandHandlers))}
+          storage={storageApi}
           onChange={config.update}
           onClose={() => setSettingsOpen(false)}
         />

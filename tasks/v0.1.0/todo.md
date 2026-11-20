@@ -316,6 +316,7 @@ product_version: v0.1.0
   - 验收：默认 30 天，可改 7、30、90、永久。启动时按会话目录名里的时间戳清理过期会话，不读会话内容。设置页显示当前占用，"立即清理"按钮可手动清除，清除前确认。清理不影响正在使用的会话。
   - Verify：`cargo test -p serux-store retention`（造 3 个不同日期的会话目录，保留 30 天时只删最旧的，正在写入的会话不删）。
   - 依赖：T11、T38。文件：`crates/serux-store/src/retention.rs`、`ui/src/settings/Storage.tsx`（改）、测试。规模：S。
+  - 进度（2026-11-20，未打勾）：`retention.rs`（21 个测试，含 Windows 上被占用文件和目录联接）、`storage_usage` 和 `storage_clean`、启动清理、设置里的占用与“立即清理”（先确认）已做。默认改为 30 天并增加 7 天档，是按 PRD 对 T38 默认值的改动，已在 DESIGN §4.13.1、§4.13.2 写明。没有在真实窗口里验证，尤其是启动清理会不会误删，请先在测试数据上试。
 
 ### 检查点 C7（T42 之后）
 

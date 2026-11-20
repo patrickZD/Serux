@@ -32,6 +32,10 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
   const props = {
     keymap: KEYMAP,
     availableCommands: new Set(["session.new"]),
+    storage: {
+      readUsage: vi.fn(async () => ({ sessions: 0, bytes: 0, expiredSessions: 0, expiredBytes: 0 })),
+      clean: vi.fn(async () => ({ removed: 0, freedBytes: 0, failed: [] })),
+    },
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
@@ -233,10 +237,35 @@ describe("SettingsModal logs and storage", () => {
     expect(p.onChange).toHaveBeenCalledWith({ retention: "90d" });
   });
 
-  it("does not show usage or a clean-up button, which do not exist yet", () => {
-    setup();
+  it("shows what the records take and a clean-up, from the storage calls it is given", async () => {
+    const storage = {
+      readUsage: vi.fn(async () => ({ sessions: 3, bytes: 2048, expiredSessions: 1, expiredBytes: 10 })),
+      clean: vi.fn(async () => ({ removed: 1, freedBytes: 10, failed: [] })),
+    };
+    setup({}, { storage });
 
-    expect(screen.queryByText(/current usage|clean up now|GB/i)).toBeNull();
+    expect(await screen.findByText("2.0 KB")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clean up now" })).toBeTruthy();
+  });
+
+  it("tells the storage part the retention it has, so records kept for good say so", async () => {
+    setup({ retention: "never" });
+
+    expect(await screen.findByText("Records are kept for good, so there is nothing to clean up.")).toBeTruthy();
+  });
+
+  it("counts again with the new retention once it is changed", async () => {
+    const storage = {
+      readUsage: vi.fn(async () => ({ sessions: 3, bytes: 2048, expiredSessions: 1, expiredBytes: 10 })),
+      clean: vi.fn(),
+    };
+    const p = setup({ retention: "30d" }, { storage });
+    await screen.findByText("2.0 KB");
+
+    cleanup();
+    render(<SettingsModal {...p} settings={{ ...p.settings, retention: "7d" }} storage={storage} />);
+
+    await waitFor(() => expect(storage.readUsage).toHaveBeenCalledTimes(2));
   });
 });
 

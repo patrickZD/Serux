@@ -389,5 +389,25 @@
       "file.settings": "Settings",
       "device.manager": "Device manager"
     }
+  },
+  "storage": {
+    "usage": "Current usage",
+    "counting": "Counting…",
+    "sessionsOne": "1 session",
+    "sessions": "{{count}} sessions",
+    "cleanNow": "Clean up now",
+    "keptForGood": "Records are kept for good, so there is nothing to clean up.",
+    "nothingOld": "No session is past the retention.",
+    "confirmTitle": "Delete old sessions?",
+    "confirmBody": "{{sessions}} older than the retention will be deleted, freeing {{size}}. This cannot be undone.",
+    "confirmOne": "1 session",
+    "confirmMany": "{{count}} sessions",
+    "deleteOne": "Delete 1 session",
+    "deleteMany": "Delete {{count}} sessions",
+    "cancel": "Cancel",
+    "removedOne": "Removed 1 session and freed {{size}}.",
+    "removedMany": "Removed {{count}} sessions and freed {{size}}.",
+    "failedOne": "1 session could not be removed: {{names}}",
+    "failedMany": "{{count}} sessions could not be removed: {{names}}"
   }
 }

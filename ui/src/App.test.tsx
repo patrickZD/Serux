@@ -40,6 +40,7 @@ const h = vi.hoisted(() => {
     recent: [] as unknown[],
     recentFails: false,
     recentCalls: 0,
+    usageCalls: 0,
     keymapState: null as unknown,
     keymapWrites: [] as unknown[],
     settingsHold: null as Promise<void> | null,
@@ -96,6 +97,13 @@ vi.mock("./shell/windowApi", () => ({
     startDragging: async () => void h.windowCalls.push("startDragging"),
     startResizeDragging: async () => {},
   },
+}));
+vi.mock("./settings/storageApi", () => ({
+  storageUsage: async () => {
+    h.usageCalls += 1;
+    return { sessions: 3, bytes: 4096, expiredSessions: 0, expiredBytes: 0 };
+  },
+  storageClean: async () => ({ removed: 0, freedBytes: 0, failed: [] }),
 }));
 vi.mock("./shell/recent", () => ({
   listRecent: async () => {
@@ -310,6 +318,7 @@ beforeEach(() => {
   h.recent = [];
   h.recentFails = false;
   h.recentCalls = 0;
+  h.usageCalls = 0;
   h.keymapState = null;
   h.keymapWrites = [];
   h.settingsHold = null;
@@ -1708,5 +1717,20 @@ describe("App recent sessions gaps found by mutation", () => {
     // Present in the list on screen, so it opens: the entry is looked up in the
     // same list the page shows. This pins that the two cannot drift apart.
     await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+  });
+});
+
+describe("App storage", () => {
+  it("counts what the records take when the settings are opened, and not before", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+    expect(h.usageCalls).toBe(0);
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+
+    expect(await screen.findByText("4.0 KB")).toBeTruthy();
+    expect(h.usageCalls).toBe(1);
   });
 });

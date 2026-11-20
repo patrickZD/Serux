@@ -158,3 +158,70 @@
 .srx-set__soon {
   color: var(--srx-fg-muted);
 }
+
+.srx-set__grid + .srx-set__grid {
+  margin-top: 12px;
+}
+
+.srx-set__label {
+  color: var(--srx-fg-muted);
+}
+
+.srx-set__btn {
+  margin-left: 12px;
+  padding: 4px 10px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-set__btn:disabled {
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-set__ask {
+  grid-column: 1 / -1;
+  padding: 12px 14px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-risk-r2);
+  border-radius: 6px;
+}
+
+.srx-set__ask h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.srx-set__ask p {
+  margin: 0 0 10px;
+}
+
+.srx-set__ask-act {
+  display: flex;
+  gap: 8px;
+}
+
+.srx-set__ask-act button {
+  padding: 4px 12px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-set__ask-act .srx-set__danger {
+  color: var(--srx-risk-r3);
+  border-color: var(--srx-risk-r3);
+}
+
+.srx-set__ask-act button:focus-visible,
+.srx-set__btn:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
