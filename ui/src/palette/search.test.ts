@@ -4,6 +4,7 @@ import { matchScore, search, type Entry } from "./search";
 
 const cmd = (id: string, label: string, detail = ""): Entry => ({ id, kind: "command", label, detail, tags: [] });
 const conn = (id: string, label: string, detail = ""): Entry => ({ id, kind: "connection", label, detail, tags: [] });
+const rec = (id: string, label: string, detail = ""): Entry => ({ id, kind: "recent", label, detail, tags: [] });
 const dev = (id: string, label: string, detail = "", tags: string[] = []): Entry => ({
   id,
   kind: "device",
@@ -63,6 +64,30 @@ describe("matchScore", () => {
   it("compares letters outside ASCII the same way", () => {
     expect(matchScore("串口", "新建串口会话")).not.toBeNull();
     expect(matchScore("ß", "STRASSE")).toBeNull();
+  });
+});
+
+describe("search with recent sessions", () => {
+  const list: Entry[] = [
+    cmd("a", "Settings"),
+    conn("c", "n60-com", "N60 · COM"),
+    rec("r", "N60", "SSH"),
+    dev("d", "N60", "NX-60"),
+  ];
+
+  it("lists the recent ones for an empty query, after the open connections and not the devices", () => {
+    expect(ids(search(list, ""))).toEqual(["a", "c", "r"]);
+  });
+
+  it("puts a recent entry after a connection and before a device when they tie", () => {
+    const tie: Entry[] = [dev("d", "Same"), rec("r", "Same"), conn("c", "Same"), cmd("a", "Same")];
+
+    expect(ids(search(tie, "same"))).toEqual(["a", "c", "r", "d"]);
+  });
+
+  it("finds a recent entry by its device name and by its kind", () => {
+    expect(ids(search(list, "n60"))).toContain("r");
+    expect(ids(search(list, "ssh"))).toContain("r");
   });
 });
 

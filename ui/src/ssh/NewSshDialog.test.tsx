@@ -24,6 +24,38 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+describe("NewSshDialog initial device", () => {
+  const start = (initialDeviceId?: string) =>
+    render(
+      <NewSshDialog
+        catalog={catalog}
+        takenNames={{}}
+        size={{ cols: 80, rows: 24 }}
+        initialDeviceId={initialDeviceId}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+  it("starts on the device it was asked to", () => {
+    start("t80-a3d1");
+
+    expect((screen.getByLabelText("Device") as HTMLSelectElement).value).toBe("t80-a3d1");
+  });
+
+  it("starts on the first device when the one asked for is not in the list", () => {
+    start("gone");
+
+    expect((screen.getByLabelText("Device") as HTMLSelectElement).value).toBe("n60-a1d1");
+  });
+
+  it("starts on the first device when none was asked for", () => {
+    start();
+
+    expect((screen.getByLabelText("Device") as HTMLSelectElement).value).toBe("n60-a1d1");
+  });
+});
+
 function open(
   onSubmit: (form: SshSessionForm) => Promise<void> = vi.fn().mockResolvedValue(undefined),
   over: { takenNames?: Record<string, string[]>; readKey?: () => Promise<string | null> } = {},

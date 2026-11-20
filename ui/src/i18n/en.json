@@ -164,7 +164,8 @@
     "toolstrip": "Toolbar",
     "deviceBar": "Device bar",
     "noDevices": "No devices yet",
-    "notConnected": "Not connected"
+    "notConnected": "Not connected",
+    "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again."
   },
   "ssh": {
     "authKey": "Private key",
@@ -378,7 +379,8 @@
     "kind": {
       "command": "Command",
       "connection": "Open",
-      "device": "Device"
+      "device": "Device",
+      "recent": "Recent"
     },
     "commands": {
       "session.new-serial": "New serial session",

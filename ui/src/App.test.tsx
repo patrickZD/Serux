@@ -37,6 +37,9 @@ const h = vi.hoisted(() => {
     settingsState: null as unknown,
     settingsWrites: [] as unknown[],
     settingsFails: null as string | null,
+    recent: [] as unknown[],
+    recentFails: false,
+    recentCalls: 0,
     keymapState: null as unknown,
     keymapWrites: [] as unknown[],
     settingsHold: null as Promise<void> | null,
@@ -92,6 +95,15 @@ vi.mock("./shell/windowApi", () => ({
     onResized: async () => () => {},
     startDragging: async () => void h.windowCalls.push("startDragging"),
     startResizeDragging: async () => {},
+  },
+}));
+vi.mock("./shell/recent", () => ({
+  listRecent: async () => {
+    h.recentCalls += 1;
+    if (h.recentFails) {
+      throw new Error("no recent");
+    }
+    return h.recent;
   },
 }));
 vi.mock("./shell/api", () => ({
@@ -241,10 +253,14 @@ vi.mock("./serial/NewSerialDialog", () => ({
   },
 }));
 vi.mock("./ssh/NewSshDialog", () => ({
-  NewSshDialog: (props: { onSubmit: (f: unknown) => Promise<void>; onCancel: () => void }) => {
+  NewSshDialog: (props: {
+    onSubmit: (f: unknown) => Promise<void>;
+    onCancel: () => void;
+    initialDeviceId?: string;
+  }) => {
     h.sshSubmit = props.onSubmit;
     return (
-      <div data-testid="ssh-dialog">
+      <div data-testid="ssh-dialog" data-initial-device={props.initialDeviceId ?? ""}>
         <button type="button" onClick={props.onCancel}>
           cancel-ssh
         </button>
@@ -291,6 +307,9 @@ beforeEach(() => {
   h.catalogDevices = [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }];
   h.catalogTags = [];
   h.catalogFails = false;
+  h.recent = [];
+  h.recentFails = false;
+  h.recentCalls = 0;
   h.keymapState = null;
   h.keymapWrites = [];
   h.settingsHold = null;
@@ -1458,5 +1477,236 @@ describe("App device bar while the device manager is open", () => {
     );
 
     expect(screen.queryByTestId("device-panel")).toBeNull();
+  });
+});
+
+describe("App recent sessions (DESIGN.md 4.14.4)", () => {
+  const entry = (over: Record<string, unknown> = {}) => ({
+    sessionName: "20261120-083000-n60-aaaaaa",
+    deviceId: "n60",
+    deviceName: "N60",
+    kind: "serial",
+    startedAt: "2026-11-20T08:30:00Z",
+    ...over,
+  });
+  const inList = async (name: RegExp) =>
+    within(await screen.findByRole("list", { name: "Recent sessions" })).getByRole("button", { name });
+  const boot = async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+  };
+
+  it("lists the recent sessions on the welcome page, with the name the device had", async () => {
+    h.recent = [entry(), entry({ sessionName: "s2", deviceId: "thor", deviceName: "Thor", kind: "ssh" })];
+
+    await boot();
+
+    const list = await screen.findByRole("list", { name: "Recent sessions" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByText("Thor")).toBeTruthy();
+  });
+
+  it("turns on the resume card, naming the newest session", async () => {
+    h.recent = [entry({ deviceName: "N60 newest" })];
+
+    await boot();
+
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: /Resume last session.*N60 newest/ }) as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+
+  it("opens the serial dialog on the device when a serial recent session is clicked", async () => {
+    h.recent = [entry()];
+    await boot();
+
+    fireEvent.click(await inList(/N60/));
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("n60"));
+  });
+
+  it("opens the SSH dialog on the device when an SSH recent session is clicked", async () => {
+    h.catalogDevices = [{ id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] }];
+    h.recent = [entry({ deviceId: "thor", deviceName: "Thor", kind: "ssh" })];
+    await boot();
+
+    fireEvent.click(await inList(/Thor/));
+
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog").getAttribute("data-initial-device")).toBe("thor"));
+  });
+
+  it("says so, and opens nothing, when the device of a recent session was deleted", async () => {
+    h.catalogDevices = [];
+    h.recent = [entry()];
+    await boot();
+
+    fireEvent.click(await inList(/N60/));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("no longer exists"));
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
+    expect(screen.queryByTestId("ssh-dialog")).toBeNull();
+  });
+
+  it("clears that notice when a dialog is opened afterwards", async () => {
+    h.catalogDevices = [];
+    h.recent = [entry()];
+    await boot();
+    fireEvent.click(await inList(/N60/));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("offers them in the command palette too", async () => {
+    h.recent = [entry({ deviceName: "Palette board" })];
+    await boot();
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+      expect(screen.getByRole("dialog", { name: "Command palette" })).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "palette board" } });
+
+    expect(document.querySelector('[data-entry="recent:20261120-083000-n60-aaaaaa"]')).not.toBeNull();
+  });
+
+  it("starts the session from the palette the same way", async () => {
+    h.recent = [entry()];
+    await boot();
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+      expect(screen.getByRole("dialog", { name: "Command palette" })).toBeTruthy();
+    });
+
+    fireEvent.click(document.querySelector('[data-entry="recent:20261120-083000-n60-aaaaaa"]') as HTMLElement);
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("n60"));
+  });
+
+  it("reads them again when the last tab is closed and the welcome page comes back", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    const before = h.recentCalls;
+    h.recent = [entry({ deviceName: "Just used" })];
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    await waitFor(() => expect(h.recentCalls).toBeGreaterThan(before));
+    expect(await screen.findByText("Just used")).toBeTruthy();
+  });
+
+  it("reads them once at start, not again on every redraw", async () => {
+    await boot();
+    await screen.findByRole("button", { name: "New SSH session" });
+
+    fireEvent.click(screen.getByRole("button", { name: "New SSH session" }));
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
+
+    expect(h.recentCalls).toBe(1);
+  });
+
+  it("shows an empty list and keeps the entries when the recent sessions cannot be read", async () => {
+    h.recentFails = true;
+
+    await boot();
+
+    expect(screen.queryByRole("list", { name: "Recent sessions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New serial session" })).toBeTruthy();
+  });
+});
+
+describe("App recent sessions gaps found by mutation", () => {
+  const entry = (over: Record<string, unknown> = {}) => ({
+    sessionName: "20261120-083000-n60-aaaaaa",
+    deviceId: "n60",
+    deviceName: "N60",
+    kind: "serial",
+    startedAt: "2026-11-20T08:30:00Z",
+    ...over,
+  });
+
+  it("orders the list on the welcome page by the time of each session, newest first", async () => {
+    await ready();
+    h.recent = [
+      entry({ sessionName: "older", deviceName: "Older", startedAt: "2026-11-18T08:00:00Z" }),
+      entry({ sessionName: "newer", deviceName: "Newer", startedAt: "2026-11-20T08:00:00Z" }),
+    ];
+
+    render(<App />);
+
+    const list = await screen.findByRole("list", { name: "Recent sessions" });
+    const names = within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+    expect(names[0]).toContain("Newer");
+    expect(names[1]).toContain("Older");
+    // The time itself is shown, so a person can tell the two apart.
+    expect(within(list).getAllByText(/2026|11/).length).toBeGreaterThan(0);
+  });
+
+  it("drops the entries it had when the next read fails, rather than showing stale ones", async () => {
+    await ready();
+    h.sessions = [view()];
+    h.recent = [entry({ deviceName: "Stale one" })];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    // The list is read while the welcome page is up: close the tab to get there.
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    expect(await screen.findByText("Stale one")).toBeTruthy();
+
+    // Open a tab again, then close it: the welcome page returns and reads again,
+    // and this time the read fails.
+    h.recentFails = true;
+    act(() =>
+      h.stateHandlers.forEach((fn) => fn({ connectionId: "com:n60-com", status: "connected", reason: null })),
+    );
+    h.sessions = [view()];
+    h.openSerialResult = {
+      connectionId: "com:n60-com",
+      bytes: { channel: {}, stop: () => {}, handler: () => {} },
+      early: [],
+      takeOver: () => {},
+    };
+    fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
+    await waitFor(() => expect(h.serialSubmit).not.toBeNull());
+    await act(async () => {
+      await h.serialSubmit?.({
+        deviceId: "n60",
+        connectionName: "n60-com",
+        port: "COM5",
+        line: { baudRate: 115200, dataBits: 8, parity: "none", stopBits: 1, flowControl: "none", dtrOnOpen: false, rtsOnOpen: false },
+        display: { mode: "text", charset: "utf8", perLineTimestamp: true },
+        send: { newline: "crlf", localEcho: false, charDelayMs: 0, lineDelayMs: 0 },
+      });
+    });
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Stale one")).toBeNull());
+  });
+
+  it("opens the entry that was on screen, using the list the page shows", async () => {
+    await ready();
+    h.recent = [entry()];
+    render(<App />);
+    const list = await screen.findByRole("list", { name: "Recent sessions" });
+    const button = within(list).getByRole("button", { name: /N60/ });
+    // The list the click is checked against is the one on screen; make it empty
+    // by going through a read that returns nothing.
+    h.recent = [];
+    h.sessions = [];
+
+    fireEvent.click(button);
+
+    // Present in the list on screen, so it opens: the entry is looked up in the
+    // same list the page shows. This pins that the two cannot drift apart.
+    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
   });
 });

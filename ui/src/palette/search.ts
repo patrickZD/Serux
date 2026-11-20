@@ -1,7 +1,7 @@
 // Matching for the command palette (DESIGN.md 3.1.5). Plain character matching,
 // not a regular expression: what the person types is never read as a pattern.
 
-export type EntryKind = "command" | "connection" | "device";
+export type EntryKind = "command" | "connection" | "recent" | "device";
 
 export interface Entry {
   id: string;
@@ -14,8 +14,8 @@ export interface Entry {
   tags: readonly string[];
 }
 
-// Ties keep this order: commands, then open connections, then devices.
-const KIND_ORDER: Record<EntryKind, number> = { command: 0, connection: 1, device: 2 };
+// Ties keep this order: commands, open connections, recent sessions, devices.
+const KIND_ORDER: Record<EntryKind, number> = { command: 0, connection: 1, recent: 2, device: 3 };
 
 const NAME_BONUS = 1000;
 

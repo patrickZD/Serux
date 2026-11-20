@@ -20,6 +20,14 @@ export interface PaletteConnection {
   deviceName: string;
 }
 
+/** A recently used device and kind of session, from the session records. */
+export interface PaletteRecent {
+  /** The session folder name: unique, so it serves as an id. */
+  id: string;
+  deviceName: string;
+  kind: "serial" | "ssh";
+}
+
 /** The commands the palette can run, by the id the app's menu uses. */
 const COMMANDS = ["session.new-serial", "session.new-ssh", "file.settings", "device.manager"] as const;
 
@@ -35,13 +43,17 @@ const COMMANDS = ["session.new-serial", "session.new-ssh", "file.settings", "dev
 export function CommandPalette({
   devices,
   connections,
+  recent,
   onCommand,
   onSelectConnection,
+  onOpenRecent,
   onOpenDevice,
   onClose,
 }: {
   devices: readonly PaletteDevice[];
   connections: readonly PaletteConnection[];
+  recent: readonly PaletteRecent[];
+  onOpenRecent: (sessionName: string) => void;
   onCommand: (id: string) => void;
   onSelectConnection: (connectionId: string) => void;
   onOpenDevice: (deviceId: string) => void;
@@ -74,6 +86,13 @@ export function CommandPalette({
         detail: `${c.deviceName} ${t(`shell.kind.${c.kind}`)}`,
         tags: [],
       })),
+      ...recent.map((r) => ({
+        id: `recent:${r.id}`,
+        kind: "recent" as const,
+        label: r.deviceName,
+        detail: t(`shell.kind.${r.kind}`),
+        tags: [],
+      })),
       ...devices.map((d) => ({
         id: `device:${d.id}`,
         kind: "device" as const,
@@ -82,7 +101,7 @@ export function CommandPalette({
         tags: d.tags,
       })),
     ],
-    [devices, connections, t],
+    [devices, connections, recent, t],
   );
   const results = useMemo(() => search(entries, query), [entries, query]);
   const shown = results[Math.min(active, Math.max(results.length - 1, 0))];
@@ -101,6 +120,8 @@ export function CommandPalette({
       onCommand(id);
     } else if (kind === "connection") {
       onSelectConnection(id);
+    } else if (kind === "recent") {
+      onOpenRecent(id);
     } else {
       const open = connections.find((c) => c.deviceId === id);
       if (open !== undefined) {

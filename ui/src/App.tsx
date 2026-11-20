@@ -46,6 +46,7 @@ import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { DeviceBar } from "./shell/DeviceBar";
+import { listRecent, type RecentEntry } from "./shell/recent";
 import { StatusBar } from "./shell/StatusBar";
 import { Toolstrip } from "./shell/Toolstrip";
 import { Welcome } from "./shell/Welcome";
@@ -84,6 +85,10 @@ export function App() {
   const [barCollapsed, setBarCollapsed] = useState(false);
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
+  // What the person last used, from the session records (DESIGN.md 4.14.4).
+  const [recent, setRecent] = useState<RecentEntry[]>([]);
+  // Said when a recent session's device is gone; cleared by the next thing opened.
+  const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
@@ -115,6 +120,7 @@ export function App() {
   const openDialog = useCallback(
     (which: Exclude<Dialog, null>) => {
       setDialogDevice(undefined);
+      setRecentNotice(null);
       // The dialogs choose a device, so they need the list. Asked when needed so
       // a device made a moment ago is there.
       void getCatalog()
@@ -157,6 +163,39 @@ export function App() {
       before.focus();
     }
   }, []);
+
+  // Read at start, and again when the last tab closes and the welcome page comes
+  // back, since what was just used belongs at the top of it.
+  const noTabs = shell.loaded && shell.tabs.length === 0;
+  useEffect(() => {
+    if (!noTabs) {
+      return;
+    }
+    let alive = true;
+    // Without the list the page and the palette just have no recent entries.
+    void listRecent()
+      .then((list) => alive && setRecent(list))
+      .catch(() => alive && setRecent([]));
+    return () => {
+      alive = false;
+    };
+  }, [noTabs]);
+
+  const openRecent = useCallback(
+    (sessionName: string) => {
+      const entry = recent.find((r) => r.sessionName === sessionName);
+      if (entry === undefined) {
+        return;
+      }
+      if (!(catalog?.devices ?? []).some((d) => d.id === entry.deviceId)) {
+        setRecentNotice(t("shell.recentGone", { name: entry.deviceName }));
+        return;
+      }
+      openDialog(entry.kind);
+      setDialogDevice(entry.deviceId);
+    },
+    [recent, catalog, openDialog, t],
+  );
 
   const take = useMemo(
     () =>
@@ -348,6 +387,7 @@ export function App() {
         onNew={() => openDialog("serial")}
       />
       {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
+      {recentNotice !== null && <p role="alert">{recentNotice}</p>}
       <div className="srx-shell__body">
       <DeviceBar
         devices={catalog?.devices ?? EMPTY_CATALOG.devices}
@@ -385,13 +425,16 @@ export function App() {
         ))}
         {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (
           <Welcome
-            // The recent list needs a backend command that reads the session
-            // records; until it exists the list is empty and the resume card is off.
-            recent={[]}
+            recent={recent.map((r) => ({
+              id: r.sessionName,
+              kind: r.kind,
+              name: r.deviceName,
+              usedAtMs: Date.parse(r.startedAt),
+            }))}
             error={shell.loadError}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
-            onOpenRecent={() => {}}
+            onOpenRecent={openRecent}
           />
         )}
         {devicesOpen && (
@@ -417,6 +460,8 @@ export function App() {
         <CommandPalette
           devices={paletteDevices}
           connections={paletteConnections}
+          recent={recent.map((r) => ({ id: r.sessionName, deviceName: r.deviceName, kind: r.kind }))}
+          onOpenRecent={openRecent}
           onCommand={(id) => menuActions[id]?.()}
           onSelectConnection={shell.select}
           onOpenDevice={() => setDevicesOpen(true)}
@@ -456,6 +501,7 @@ export function App() {
       {dialog === "ssh" && catalog !== null && (
         <NewSshDialog
           catalog={catalog}
+          initialDeviceId={dialogDevice}
           takenNames={takenNames}
           size={{ cols: 80, rows: 24 }}
           onSubmit={openSshFrom}

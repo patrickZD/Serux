@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { CommandPalette, type PaletteDevice } from "./CommandPalette";
-import type { PaletteConnection } from "./CommandPalette";
+import type { PaletteConnection, PaletteRecent } from "./CommandPalette";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -28,10 +28,17 @@ const CONNECTIONS: PaletteConnection[] = [
   { connectionId: "ssh:thor", deviceId: "thor", name: "thor-ssh", kind: "ssh", deviceName: "Thor" },
 ];
 
+const RECENT: PaletteRecent[] = [
+  { id: "20261120-n60-aaaaaa", deviceName: "N60", kind: "ssh" },
+  { id: "20261119-thor-bbbbbb", deviceName: "Thor", kind: "serial" },
+];
+
 const setup = (over: Partial<Parameters<typeof CommandPalette>[0]> = {}) => {
   const props = {
     devices: DEVICES,
     connections: CONNECTIONS,
+    recent: RECENT,
+    onOpenRecent: vi.fn(),
     onCommand: vi.fn(),
     onSelectConnection: vi.fn(),
     onOpenDevice: vi.fn(),
@@ -67,6 +74,8 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
       "command:device.manager",
       "connection:com:n60-a",
       "connection:ssh:thor",
+      "recent:20261120-n60-aaaaaa",
+      "recent:20261119-thor-bbbbbb",
     ]);
   });
 
@@ -161,7 +170,7 @@ describe("CommandPalette search", () => {
   });
 
   it("works with no devices and no connections, showing only the commands", () => {
-    setup({ devices: [], connections: [] });
+    setup({ devices: [], connections: [], recent: [] });
 
     expect(names()).toEqual([
       "command:session.new-serial",
@@ -328,5 +337,66 @@ describe("CommandPalette with no results", () => {
     type("n60");
 
     expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("CommandPalette recent sessions", () => {
+  it("shows what a recent entry will do: the device and the kind of session", () => {
+    setup();
+
+    const first = options().find((o) => o.getAttribute("data-entry") === "recent:20261120-n60-aaaaaa");
+    expect(first?.textContent).toContain("N60");
+    expect(first?.textContent).toContain("SSH");
+    expect(first?.textContent).toContain("Recent");
+  });
+
+  it("opens a recent entry on Enter and closes", () => {
+    const p = setup();
+    type("thor com");
+    const target = options().find((o) => o.getAttribute("data-entry")?.startsWith("recent:"));
+    expect(target).toBeTruthy();
+
+    key("Enter");
+
+    // The best match for "thor com" is the recent Thor session: the kind is shown as COM.
+    expect(names()[0]).toBe("recent:20261119-thor-bbbbbb");
+    expect(p.onOpenRecent).toHaveBeenCalledWith("20261119-thor-bbbbbb");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a recent entry on click", () => {
+    const p = setup();
+
+    fireEvent.click(options().find((o) => o.getAttribute("data-entry") === "recent:20261120-n60-aaaaaa") as HTMLElement);
+
+    expect(p.onOpenRecent).toHaveBeenCalledWith("20261120-n60-aaaaaa");
+  });
+
+  it("does not run the connection or device action for a recent entry", () => {
+    const p = setup();
+    type("n60");
+    const at = names().indexOf("recent:20261120-n60-aaaaaa");
+    for (let i = 0; i < at; i += 1) {
+      key("ArrowDown");
+    }
+
+    key("Enter");
+
+    expect(p.onSelectConnection).not.toHaveBeenCalled();
+    expect(p.onOpenDevice).not.toHaveBeenCalled();
+    expect(p.onOpenRecent).toHaveBeenCalledTimes(1);
+  });
+
+  it("works with no recent sessions", () => {
+    setup({ recent: [] });
+
+    expect(names().some((n) => n?.startsWith("recent:"))).toBe(false);
+  });
+
+  it("does not render a name as markup (RL-15)", () => {
+    setup({ recent: [{ id: "x-aaaaaa", deviceName: "<img src=x onerror=alert(1)>", kind: "serial" }] });
+
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
   });
 });

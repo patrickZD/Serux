@@ -39,11 +39,14 @@ export function NewSshDialog({
   catalog,
   takenNames,
   size,
+  initialDeviceId,
   onSubmit,
   onCancel,
   readKey = readInPage,
 }: {
   catalog: Catalog;
+  /** The device the dialog starts on, when it was opened from a device. Falls back to the first. */
+  initialDeviceId?: string;
   takenNames: Readonly<Record<string, readonly string[]>>;
   /** The terminal's size now, so the shell starts at the right size. */
   size: { cols: number; rows: number };
@@ -54,7 +57,9 @@ export function NewSshDialog({
   const { t } = useTranslation();
   const ids = useId();
   const picker = useRef<HTMLInputElement>(null);
-  const [deviceId, setDeviceId] = useState(catalog.devices[0]?.id ?? "");
+  const [deviceId, setDeviceId] = useState(
+    catalog.devices.find((d) => d.id === initialDeviceId)?.id ?? catalog.devices[0]?.id ?? "",
+  );
   const [nameEdited, setNameEdited] = useState(false);
   const [name, setName] = useState("");
   const [host, setHost] = useState("");

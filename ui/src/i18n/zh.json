@@ -164,7 +164,8 @@
     "toolstrip": "工具条",
     "deviceBar": "设备栏",
     "noDevices": "还没有设备",
-    "notConnected": "未连接"
+    "notConnected": "未连接",
+    "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。"
   },
   "ssh": {
     "authKey": "私钥",
@@ -378,7 +379,8 @@
     "kind": {
       "command": "命令",
       "connection": "已打开",
-      "device": "设备"
+      "device": "设备",
+      "recent": "最近"
     },
     "commands": {
       "session.new-serial": "新建串口会话",
