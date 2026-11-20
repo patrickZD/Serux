@@ -314,5 +314,29 @@
     "session": "会话",
     "tools": "工具",
     "view": "视图"
+  },
+  "settings": {
+    "retention": {
+      "30d": "30 天",
+      "90d": "90 天",
+      "never": "永不清理"
+    },
+    "nav": "设置分区",
+    "sections": {
+      "appearance": "语言与外观",
+      "storage": "日志与存储",
+      "terminal": "终端设置",
+      "keys": "快捷键"
+    },
+    "title": "设置",
+    "language": "界面语言",
+    "theme": "主题",
+    "fontSize": "界面字号",
+    "path": "保存路径",
+    "keep": "保留时长",
+    "scrollback": "回滚行数",
+    "scrollbackInvalid": "请输入 {{min}} 到 {{max}} 之间的整数。",
+    "keysSoon": "快捷键功能上线后可用",
+    "fontValue": "{{size}}px"
   }
 }

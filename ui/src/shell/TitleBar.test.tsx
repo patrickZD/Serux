@@ -398,6 +398,18 @@ describe("TitleBar (AC-42)", () => {
     }
   });
 
+  it("turns the settings button on when it is given something to do, and runs it", () => {
+    const run = vi.fn();
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "file.settings": run }} />);
+
+    const gear = screen.getByRole("button", { name: "Settings" }) as HTMLButtonElement;
+    fireEvent.click(gear);
+
+    expect(gear.disabled).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("drags the window from the empty area, and maximizes on a double click", () => {
     const w = bar();
     const drag = document.querySelector('[data-part="drag"]') as Element;

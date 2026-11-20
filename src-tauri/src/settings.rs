@@ -48,6 +48,8 @@ pub struct SettingsView {
 pub struct SettingsState {
     pub settings: SettingsView,
     pub problem: Option<String>,
+    /// Where session records are kept, for the panel to show. Not editable in v0.1.
+    pub sessions_path: String,
 }
 
 impl From<&Config> for SettingsView {
@@ -86,6 +88,7 @@ pub fn get_in(home: &Path) -> Result<SettingsState, SettingsError> {
     Ok(SettingsState {
         settings: SettingsView::from(&loaded.config),
         problem: loaded.problem,
+        sessions_path: home.join("sessions").to_string_lossy().into_owned(),
     })
 }
 
@@ -149,6 +152,18 @@ mod tests {
         assert_eq!(state.settings.font_size, 13);
         assert_eq!(state.settings.language, None);
         assert_eq!(state.settings.scrollback_lines, 10_000);
+    }
+
+    #[test]
+    fn the_sessions_folder_is_reported_under_the_home() {
+        let d = Dir::new("path");
+
+        let state = get_in(&d.0).expect("get");
+
+        assert_eq!(
+            std::path::PathBuf::from(state.sessions_path),
+            d.0.join("sessions")
+        );
     }
 
     #[test]

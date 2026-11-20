@@ -36,7 +36,7 @@ export function persistLanguage(language: Language): void {
   if (typeof document !== "undefined") document.documentElement.lang = language;
 }
 
-function readStoredLanguage(): Language | null {
+export function readStoredLanguage(): Language | null {
   if (typeof localStorage === "undefined") return null;
   const value = localStorage.getItem(STORAGE_KEY);
   return value === "en" || value === "zh" ? value : null;

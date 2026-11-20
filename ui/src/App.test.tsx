@@ -18,7 +18,13 @@ const h = vi.hoisted(() => {
     promptHandlers: [] as Array<(p: unknown) => void>,
     shown: [] as Array<[string, number[]]>,
     answered: [] as unknown[],
-    panelProps: [] as Array<{ connectionId: string; banner?: string; hasAttach: boolean }>,
+    panelProps: [] as Array<{
+      connectionId: string;
+      banner?: string;
+      hasAttach: boolean;
+      scrollbackLines?: number;
+      fontSize?: number;
+    }>,
     serialSubmit: null as null | ((form: unknown) => Promise<void>),
     sshSubmit: null as null | ((form: unknown) => Promise<void>),
     catalogDevices: [{ id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] }],
@@ -26,10 +32,35 @@ const h = vi.hoisted(() => {
     openSerialFails: null as unknown,
     attached: [] as string[],
     windowCalls: [] as string[],
+    settingsState: null as unknown,
+    settingsWrites: [] as unknown[],
+    settingsFails: null as string | null,
+    settingsHold: null as Promise<void> | null,
+    settingsRelease: () => {},
   };
   return state;
 });
 
+vi.mock("./settings/api", async (orig) => {
+  const real = await orig<typeof import("./settings/api")>();
+  return {
+    ...real,
+    // By default nothing is chosen yet, as on a first run.
+    getSettings: async () => {
+      if (h.settingsHold !== null) {
+        await h.settingsHold;
+      }
+      return h.settingsState ?? { settings: real.DEFAULT_SETTINGS, problem: null, sessionsPath: "/h/sessions" };
+    },
+    setSettings: async (s: unknown) => {
+      if (h.settingsFails !== null) {
+        throw new Error(h.settingsFails);
+      }
+      h.settingsWrites.push(s);
+      return s;
+    },
+  };
+});
 vi.mock("./shell/windowApi", () => ({
   tauriWindow: {
     minimize: async () => void h.windowCalls.push("minimize"),
@@ -141,12 +172,16 @@ vi.mock("./terminal/TerminalPanel", async () => {
     TerminalPanel: (props: {
       connectionId: string;
       banner?: string;
+      scrollbackLines?: number;
+      fontSize?: number;
       attach?: (id: string, sink: (b: Uint8Array, at: number) => void) => Promise<unknown>;
     }) => {
       h.panelProps.push({
         connectionId: props.connectionId,
         banner: props.banner,
         hasAttach: props.attach !== undefined,
+        scrollbackLines: props.scrollbackLines,
+        fontSize: props.fontSize,
       });
       // Like the real panel, take hold of the connection once when it appears.
       react.useEffect(() => {
@@ -220,6 +255,11 @@ beforeEach(() => {
   h.panelProps = [];
   h.attached = [];
   h.windowCalls = [];
+  h.settingsState = null;
+  h.settingsWrites = [];
+  h.settingsFails = null;
+  h.settingsHold = null;
+  h.settingsRelease = () => {};
   h.openSerialResult = null;
   h.openSerialFails = null;
 });
@@ -232,7 +272,7 @@ describe("App first run", () => {
 
     render(<App />);
 
-    expect(screen.getByText("选择界面语言")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 
@@ -240,6 +280,7 @@ describe("App first run", () => {
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     render(<App />);
 
+    await waitFor(() => expect(screen.getByText("继续")).toBeTruthy());
     fireEvent.click(screen.getByText("继续"));
 
     await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
@@ -251,7 +292,7 @@ describe("App first run", () => {
 
     render(<App />);
 
-    expect(screen.getByText("选择界面主题")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
   });
 });
 
@@ -700,6 +741,7 @@ describe("App title bar menu", () => {
   it("closes the window from File, Exit", async () => {
     await ready();
     render(<App />);
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "File" })).toBeTruthy());
 
     menu("File");
     fireEvent.click(screen.getByRole("menuitem", { name: "Exit" }));
@@ -731,5 +773,163 @@ describe("App title bar menu", () => {
     }
     menu("Tools");
     expect(screen.getByRole("menuitem", { name: "Command palette" }).getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("App settings", () => {
+  const open = async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+  };
+
+  it("opens from the gear in the title bar", async () => {
+    await open();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Settings" }) as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("opens from File, Settings", async () => {
+    await open();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("opens with Ctrl+comma and closes again", async () => {
+    await open();
+
+    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  });
+
+  it("does not open on comma alone or with another modifier", async () => {
+    await open();
+
+    fireEvent.keyDown(document, { key: "," });
+    fireEvent.keyDown(document, { key: ",", ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(document, { key: ",", ctrlKey: true, altKey: true });
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  });
+
+  it("saves a change through the backend and shows it", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    // An earlier write may move a choice from the cache into the file; the one
+    // for this change is the last.
+    await waitFor(() => expect(h.settingsWrites.at(-1)).toMatchObject({ theme: "light" }));
+    await waitFor(() => expect((screen.getByLabelText("Theme") as HTMLSelectElement).value).toBe("light"));
+  });
+
+  it("shows the reason and keeps the old value when the save fails", async () => {
+    await open();
+    h.settingsFails = "could not read or save the settings";
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not read or save"));
+    expect((screen.getByLabelText("Theme") as HTMLSelectElement).value).toBe("dark");
+  });
+
+  it("gives the open terminals the saved scrollback and font size", async () => {
+    await ready();
+    h.sessions = [view()];
+    h.settingsState = {
+      settings: { language: "en", theme: "dark", fontSize: 16, retention: "never", scrollbackLines: 4000 },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+
+    render(<App />);
+
+    await waitFor(() => {
+      const last = h.panelProps[h.panelProps.length - 1];
+      expect(last?.scrollbackLines).toBe(4000);
+      expect(last?.fontSize).toBe(16);
+    });
+  });
+
+  it("does not show the first-run prompts when the file already has the choices", async () => {
+    localStorage.clear();
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    h.settingsState = {
+      settings: { language: "en", theme: "dark", fontSize: 13, retention: "never", scrollbackLines: 10000 },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    expect(screen.queryByTestId("language-prompt")).toBeNull();
+    expect(screen.queryByTestId("theme-prompt")).toBeNull();
+  });
+
+  it("writes the first-run choices into the file once they are confirmed", async () => {
+    localStorage.clear();
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("继续"));
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
+    fireEvent.click(screen.getByText("继续"));
+
+    await waitFor(() => expect(h.settingsWrites.length).toBeGreaterThan(0));
+    expect(h.settingsWrites[h.settingsWrites.length - 1]).toMatchObject({ language: "zh", theme: "dark" });
+  });
+});
+
+describe("App settings gaps found by mutation", () => {
+  it("keeps the browser from using Ctrl+comma itself", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+
+    const notPrevented = fireEvent.keyDown(document, { key: ",", ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+  });
+
+  it("shows nothing, not a prompt, while the settings file is still being read", async () => {
+    // A person whose choice is in the file must not see the question flash up.
+    localStorage.clear();
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    h.settingsHold = new Promise<void>((resolve) => (h.settingsRelease = resolve));
+
+    render(<App />);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(screen.queryByTestId("language-prompt")).toBeNull();
+    expect(screen.queryByText("选择界面语言")).toBeNull();
+    h.settingsRelease();
+    await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
+  });
+
+  it("writes the language into the file as soon as it is confirmed, before the theme is asked", async () => {
+    localStorage.clear();
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("继续"));
+
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
+    await waitFor(() => expect(h.settingsWrites.at(-1)).toMatchObject({ language: "zh" }));
   });
 });

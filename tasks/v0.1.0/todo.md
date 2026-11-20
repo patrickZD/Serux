@@ -288,6 +288,7 @@ product_version: v0.1.0
   - 验收：模态窗口，分区：语言与外观（语言、主题、字号）、日志与存储（保存路径默认 `%USERPROFILE%\.serux\sessions`、保留时长、当前占用、立即清理）、终端设置、快捷键。AI、模型端点、Skill、Hook、MCP 分区在 v0.1 不出现。设置改动立即生效并持久化到 `<SERUX_HOME>/config.toml`。
   - Verify：`npm test`（各分区渲染、语言和主题切换持久化）。
   - 依赖：T5、T6、T35。文件：`ui/src/settings/{SettingsModal,Appearance,Storage,Terminal}.tsx`、`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`。规模：M。
+  - 进度（2026-11-20，未打勾）：`config.rs`、`settings_get/set`、设置窗口（语言与外观、日志与存储只读路径与保留时长、终端回滚行数、快捷键占位）、标题栏齿轮和 `Ctrl+,` 已做。界面字号目前只改终端字号和 `--srx-font-size` 变量，其余界面用固定 px，不会跟着变。占用与立即清理并入 T42；快捷键分区等 T39。没有在真实窗口里验证，所以不打勾。
 
 - [ ] **T39 快捷键子集（ADR-0032、AC-34、AC-35）**
   - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`session.new`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。

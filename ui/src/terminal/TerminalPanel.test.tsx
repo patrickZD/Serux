@@ -18,7 +18,7 @@ const h = vi.hoisted(() => {
     dataListeners: Array<(s: string) => void>;
     resizeListeners: Array<(size: { rows: number; cols: number }) => void>;
     disposers: number;
-    options: { theme?: unknown; scrollback?: number };
+    options: { theme?: unknown; scrollback?: number; fontSize?: number };
     pasted: string[];
     keyHandler: ((e: KeyboardEvent) => boolean) | null;
     selections: Array<[number, number, number]>;
@@ -72,7 +72,7 @@ const h = vi.hoisted(() => {
       },
     };
 
-    constructor(options: { theme?: unknown; scrollback?: number } = {}) {
+    constructor(options: { theme?: unknown; scrollback?: number; fontSize?: number } = {}) {
       this.options = { ...options };
       terms.push(this);
     }
@@ -157,10 +157,11 @@ const h = vi.hoisted(() => {
     }
   }
 
+  // One total across every instance, so a test can see that a fit was asked for.
+  const fitCalls = { total: 0 };
   class FakeFitAddonCtor {
-    fits = 0;
     fit(): void {
-      this.fits += 1;
+      fitCalls.total += 1;
     }
   }
 
@@ -197,7 +198,7 @@ const h = vi.hoisted(() => {
   /** The terminal most recently created, which is the one under test. */
   const current = () => terms[terms.length - 1];
 
-  return { terms, conns, control, current, openTerminal, FakeTerminalCtor, FakeFitAddonCtor, _l: null as Listener | null };
+  return { terms, conns, control, current, openTerminal, FakeTerminalCtor, FakeFitAddonCtor, fitCalls, _l: null as Listener | null };
 });
 
 vi.mock("@xterm/xterm", () => ({ Terminal: h.FakeTerminalCtor }));
@@ -322,6 +323,57 @@ describe("TerminalPanel", () => {
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
     expect(h.terms[0]?.options.scrollback).toBe(10000);
+  });
+
+  it("uses the scrollback and the font size it is given when it opens", async () => {
+    render(<TerminalPanel connectionId="a" scrollbackLines={2500} fontSize={16} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    expect(h.terms[0]?.options.scrollback).toBe(2500);
+    expect(h.terms[0]?.options.fontSize).toBe(16);
+  });
+
+  it("changes the font size of an open terminal without reopening the connection", async () => {
+    const view = render(<TerminalPanel connectionId="a" fontSize={13} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    view.rerender(<TerminalPanel connectionId="a" fontSize={17} />);
+
+    expect(h.terms).toHaveLength(1);
+    expect(h.terms[0]?.options.fontSize).toBe(17);
+    expect(h.conns).toHaveLength(1);
+    expect(h.terms[0]?.disposed).toBe(false);
+  });
+
+  it("changes the scrollback of an open terminal without reopening the connection", async () => {
+    const view = render(<TerminalPanel connectionId="a" scrollbackLines={10000} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    view.rerender(<TerminalPanel connectionId="a" scrollbackLines={30000} />);
+
+    expect(h.terms).toHaveLength(1);
+    expect(h.terms[0]?.options.scrollback).toBe(30000);
+    expect(h.terms[0]?.disposed).toBe(false);
+  });
+
+  it("asks the layout to fit again after the font size changes", async () => {
+    const view = render(<TerminalPanel connectionId="a" fontSize={13} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    const before = h.fitCalls.total;
+
+    view.rerender(<TerminalPanel connectionId="a" fontSize={15} />);
+
+    expect(h.fitCalls.total).toBeGreaterThan(before);
+  });
+
+  it("does not touch a terminal when the same values arrive again", async () => {
+    const view = render(<TerminalPanel connectionId="a" fontSize={13} scrollbackLines={10000} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    const before = h.fitCalls.total;
+
+    view.rerender(<TerminalPanel connectionId="a" fontSize={13} scrollbackLines={10000} />);
+
+    expect(h.fitCalls.total).toBe(before);
   });
 
   it("asks for hex and for GBK through the view switch", async () => {
@@ -804,5 +856,17 @@ describe("TerminalPanel", () => {
 
     expect(h.terms[0]?.written.map((b) => [...b])).toEqual([[65]]);
     expect(container.querySelector('[data-testid="terminal"]')?.textContent).toBe("");
+  });
+});
+
+describe("TerminalPanel live settings gap found by mutation", () => {
+  it("does not fit the layout again when only the scrollback changes", async () => {
+    const view = render(<TerminalPanel connectionId="a" fontSize={13} scrollbackLines={10000} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    const before = h.fitCalls.total;
+
+    view.rerender(<TerminalPanel connectionId="a" fontSize={13} scrollbackLines={20000} />);
+
+    expect(h.fitCalls.total).toBe(before);
   });
 });

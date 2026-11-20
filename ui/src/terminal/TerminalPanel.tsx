@@ -25,6 +25,7 @@ export type AttachConnection = (
 
 /** Lines kept above the screen (`<SCROLLBACK_LINES>`, F-TERM-02). Older lines are in the session record. */
 export const SCROLLBACK_LINES = 10000;
+const DEFAULT_FONT_SIZE = 13;
 
 /** The text of every line in the terminal's buffer, for searching. */
 function bufferLines(term: Terminal): string[] {
@@ -46,8 +47,14 @@ export function TerminalPanel({
   timestamps = true,
   banner,
   attach,
+  scrollbackLines = SCROLLBACK_LINES,
+  fontSize = DEFAULT_FONT_SIZE,
 }: {
   connectionId: string;
+  /** Lines kept above the screen (settings, DESIGN.md 4.13.1). Applied live. */
+  scrollbackLines?: number;
+  /** Terminal font size in px (settings). Applied live. */
+  fontSize?: number;
   /** Show the host receive time of each line (F-SER-05). */
   timestamps?: boolean;
   /**
@@ -93,6 +100,11 @@ export function TerminalPanel({
   // Like the banner, read when the connection is taken, not on every render.
   const attachRef = useRef(attach);
   attachRef.current = attach;
+  // The effect that makes the terminal runs once per connection, so it reads the
+  // settings of the moment; later changes are applied by the effect further down.
+  const settingsRef = useRef({ scrollbackLines, fontSize });
+  settingsRef.current = { scrollbackLines, fontSize };
+  const fitRef = useRef<FitAddon | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -102,10 +114,12 @@ export function TerminalPanel({
     const term = new Terminal({
       cursorBlink: true,
       theme: readTerminalTheme(),
-      scrollback: SCROLLBACK_LINES,
+      scrollback: settingsRef.current.scrollbackLines,
+      fontSize: settingsRef.current.fontSize,
     });
     termRef.current = term;
     const fit = new FitAddon();
+    fitRef.current = fit;
     term.loadAddon(fit);
     term.open(container);
     fit.fit();
@@ -228,9 +242,30 @@ export function TerminalPanel({
       }
       connectionRef.current = null;
       termRef.current = null;
+      fitRef.current = null;
       term.dispose();
     };
   }, [connectionId]);
+
+  // A change in the settings reaches a terminal that is already open. A new font
+  // size changes how many rows and columns fit, so the layout is fitted again,
+  // which also tells the device the new size.
+  const appliedRef = useRef({ scrollbackLines, fontSize });
+  useEffect(() => {
+    const term = termRef.current;
+    if (term === null) {
+      return;
+    }
+    const applied = appliedRef.current;
+    if (applied.scrollbackLines !== scrollbackLines) {
+      term.options.scrollback = scrollbackLines;
+    }
+    if (applied.fontSize !== fontSize) {
+      term.options.fontSize = fontSize;
+      fitRef.current?.fit();
+    }
+    appliedRef.current = { scrollbackLines, fontSize };
+  }, [scrollbackLines, fontSize]);
 
   const changeView = (next: ViewChoice) => {
     setView(next);

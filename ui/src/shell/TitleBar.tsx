@@ -24,7 +24,8 @@ function Glyph({ d }: { d: string }) {
  * The title bar the window draws for itself (DESIGN.md 3.1.4, AC-42), left to
  * right: logo, menu, drag area, search, collapse, settings, divider, then the
  * window buttons, with close against the right edge (ADR-0036). Search, collapse
- * and settings hold their place but are disabled until the features exist.
+ * and settings hold their place and are disabled until the features exist; the
+ * settings button runs the same action as File, Settings once the app gives one.
  *
  * The drag area is only the gap: the buttons and menus are not in it, so a press
  * on them never moves the window. A double click on it maximizes.
@@ -67,7 +68,11 @@ export function TitleBar({
         <button type="button" className="srx-titlebar__btn" data-part="collapse" aria-label={t("shell.collapse")} disabled>
           <Glyph d={COLLAPSE} />
         </button>
-        <button type="button" className="srx-titlebar__btn" data-part="settings" aria-label={t("titlebar.settings")} disabled>
+        <button type="button" className="srx-titlebar__btn" data-part="settings"
+          aria-label={t("titlebar.settings")}
+          disabled={actions["file.settings"] === undefined}
+          onClick={actions["file.settings"]}
+        >
           <Glyph d={GEAR} />
         </button>
         <span className="srx-titlebar__divider" data-part="divider" aria-hidden="true" />

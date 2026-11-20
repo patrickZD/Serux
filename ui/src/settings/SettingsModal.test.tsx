@@ -1,0 +1,376 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import { DEFAULT_SETTINGS, type Settings } from "./api";
+import { SettingsModal } from "./SettingsModal";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(cleanup);
+
+const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof SettingsModal>[0]> = {}) => {
+  const props = {
+    settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
+    problem: null as string | null,
+    sessionsPath: "C:\\Users\\x\\.serux\\sessions",
+    onChange: vi.fn(async () => {}),
+    onClose: vi.fn(),
+    ...extra,
+  };
+  render(<SettingsModal {...props} />);
+  return props;
+};
+
+describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 4)", () => {
+  it("is a modal dialog named Settings", () => {
+    setup();
+
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+  });
+
+  it("lists the four v0.1 sections and none of the later ones", () => {
+    setup();
+
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    const names = within(nav)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+
+    expect(names).toEqual(["Language and appearance", "Logs and storage", "Terminal", "Keyboard shortcuts"]);
+    expect(document.body.textContent).not.toMatch(/model endpoint|skill|hook|mcp|update/i);
+  });
+
+  it("moves to a section from the list and marks it", () => {
+    setup();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Terminal" }));
+
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(within(nav).getByRole("button", { name: "Terminal" }).getAttribute("aria-current")).toBe("true");
+    expect(within(nav).getByRole("button", { name: "Logs and storage" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("starts on the first section", () => {
+    setup();
+
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getByRole("button", { name: "Language and appearance" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+  });
+
+  it("closes from the button and from Escape", () => {
+    const p = setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(p.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts the focus inside when it opens", () => {
+    setup();
+
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+  });
+
+  it("says why the file was not used, when it was not", () => {
+    setup({}, { problem: "config.toml: broken" });
+
+    expect(screen.getByRole("alert").textContent).toContain("config.toml: broken");
+  });
+
+  it("shows no notice when the file was fine", () => {
+    setup();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves the shortcuts section as a placeholder until they exist", () => {
+    setup();
+
+    const section = screen.getByRole("region", { name: "Keyboard shortcuts" });
+    expect(within(section).getByText("Available when keyboard shortcuts ship")).toBeTruthy();
+    expect(within(section).queryAllByRole("button")).toHaveLength(0);
+  });
+});
+
+describe("SettingsModal language and appearance", () => {
+  it("shows the saved language, theme and font size", () => {
+    setup({ language: "zh", theme: "system", fontSize: 16 });
+
+    expect((screen.getByLabelText("Interface language") as HTMLSelectElement).value).toBe("zh");
+    expect((screen.getByLabelText("Theme") as HTMLSelectElement).value).toBe("system");
+    expect((screen.getByLabelText("Interface font size") as HTMLInputElement).value).toBe("16");
+    expect(screen.getByText("16px")).toBeTruthy();
+  });
+
+  it("offers the two languages and the three themes", () => {
+    setup();
+
+    const options = (label: string) =>
+      within(screen.getByLabelText(label)).getAllByRole("option").map((o) => o.textContent);
+    expect(options("Interface language")).toEqual(["中文", "English"]);
+    expect(options("Theme")).toEqual(["Dark", "Light", "Follow system"]);
+  });
+
+  it("saves a language change at once", () => {
+    const p = setup();
+
+    fireEvent.change(screen.getByLabelText("Interface language"), { target: { value: "zh" } });
+
+    expect(p.onChange).toHaveBeenCalledWith({ language: "zh" });
+  });
+
+  it("saves a theme change at once", () => {
+    const p = setup();
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    expect(p.onChange).toHaveBeenCalledWith({ theme: "light" });
+  });
+
+  it("limits the font size to the range of the design", () => {
+    setup();
+    const slider = screen.getByLabelText("Interface font size") as HTMLInputElement;
+
+    expect(slider.min).toBe("12");
+    expect(slider.max).toBe("18");
+    expect(slider.step).toBe("1");
+  });
+
+  it("shows the size while it is dragged, and saves it when it is let go", () => {
+    const p = setup();
+    const slider = screen.getByLabelText("Interface font size");
+
+    fireEvent.change(slider, { target: { value: "17" } });
+    expect(screen.getByText("17px")).toBeTruthy();
+    expect(p.onChange).not.toHaveBeenCalled();
+    fireEvent.pointerUp(slider);
+
+    expect(p.onChange).toHaveBeenCalledWith({ fontSize: 17 });
+  });
+
+  it("saves a size set with the keyboard when the key is let go", () => {
+    const p = setup();
+    const slider = screen.getByLabelText("Interface font size");
+
+    fireEvent.change(slider, { target: { value: "15" } });
+    fireEvent.keyUp(slider, { key: "ArrowRight" });
+
+    expect(p.onChange).toHaveBeenCalledWith({ fontSize: 15 });
+  });
+
+  it("does not save a size that did not change", () => {
+    const p = setup();
+
+    fireEvent.pointerUp(screen.getByLabelText("Interface font size"));
+
+    expect(p.onChange).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the language in use when none is saved yet", () => {
+    setup({ language: null });
+
+    expect((screen.getByLabelText("Interface language") as HTMLSelectElement).value).toBe("en");
+  });
+});
+
+describe("SettingsModal logs and storage", () => {
+  it("shows the folder as text that cannot be edited, with no browse button", () => {
+    setup();
+
+    const path = screen.getByLabelText("Save location") as HTMLInputElement;
+    expect(path.value).toBe("C:\\Users\\x\\.serux\\sessions");
+    expect(path.readOnly).toBe(true);
+    expect(screen.queryByRole("button", { name: /browse/i })).toBeNull();
+  });
+
+  it("offers 30 days, 90 days and never, and saves the choice", () => {
+    const p = setup();
+    const select = screen.getByLabelText("Keep records for");
+
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "30 days",
+      "90 days",
+      "Never clean up",
+    ]);
+    fireEvent.change(select, { target: { value: "90d" } });
+
+    expect(p.onChange).toHaveBeenCalledWith({ retention: "90d" });
+  });
+
+  it("does not show usage or a clean-up button, which do not exist yet", () => {
+    setup();
+
+    expect(screen.queryByText(/current usage|clean up now|GB/i)).toBeNull();
+  });
+});
+
+describe("SettingsModal terminal", () => {
+  const box = () => screen.getByLabelText("Scrollback lines") as HTMLInputElement;
+
+  it("shows the saved number of lines", () => {
+    setup({ scrollbackLines: 20000 });
+
+    expect(box().value).toBe("20000");
+  });
+
+  it("saves a number in range when the field is left", () => {
+    const p = setup();
+
+    fireEvent.change(box(), { target: { value: "50000" } });
+    fireEvent.blur(box());
+
+    expect(p.onChange).toHaveBeenCalledWith({ scrollbackLines: 50000 });
+  });
+
+  it("saves on Enter", () => {
+    const p = setup();
+
+    fireEvent.change(box(), { target: { value: "2000" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+
+    expect(p.onChange).toHaveBeenCalledWith({ scrollbackLines: 2000 });
+  });
+
+  it("accepts the two ends of the range", () => {
+    const p = setup();
+
+    fireEvent.change(box(), { target: { value: "1000" } });
+    fireEvent.blur(box());
+    fireEvent.change(box(), { target: { value: "100000" } });
+    fireEvent.blur(box());
+
+    expect(p.onChange).toHaveBeenNthCalledWith(1, { scrollbackLines: 1000 });
+    expect(p.onChange).toHaveBeenNthCalledWith(2, { scrollbackLines: 100000 });
+  });
+
+  it.each(["999", "100001", "abc", "12.5", "-5", "", "1e4"])("refuses %j with a message and saves nothing", (text) => {
+    const p = setup();
+
+    fireEvent.change(box(), { target: { value: text } });
+    fireEvent.blur(box());
+
+    expect(p.onChange).not.toHaveBeenCalled();
+    expect(screen.getByText("Enter a whole number from 1000 to 100000.")).toBeTruthy();
+    expect(box().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("clears the message once the number is right", () => {
+    setup();
+    fireEvent.change(box(), { target: { value: "5" } });
+    fireEvent.blur(box());
+
+    fireEvent.change(box(), { target: { value: "5000" } });
+    fireEvent.blur(box());
+
+    expect(screen.queryByText("Enter a whole number from 1000 to 100000.")).toBeNull();
+  });
+
+  it("does not save a number that did not change", () => {
+    const p = setup();
+
+    fireEvent.blur(box());
+
+    expect(p.onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("SettingsModal when a save fails", () => {
+  it("shows the reason", async () => {
+    const onChange = vi.fn(async () => Promise.reject(new Error("could not read or save the settings")));
+    setup({}, { onChange });
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not read or save the settings"));
+  });
+
+  it("puts the control back to the saved value", async () => {
+    const onChange = vi.fn(async () => Promise.reject(new Error("nope")));
+    setup({ theme: "dark" }, { onChange });
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect((screen.getByLabelText("Theme") as HTMLSelectElement).value).toBe("dark");
+  });
+
+  it("puts the slider and the number field back as well", async () => {
+    const onChange = vi.fn(async () => Promise.reject(new Error("nope")));
+    setup({ fontSize: 13, scrollbackLines: 10000 }, { onChange });
+    const slider = screen.getByLabelText("Interface font size") as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: "18" } });
+    fireEvent.pointerUp(slider);
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+
+    expect(slider.value).toBe("13");
+    expect(screen.getByText("13px")).toBeTruthy();
+  });
+
+  it("clears the reason when the next save works", async () => {
+    const onChange = vi.fn().mockRejectedValueOnce(new Error("first fails")).mockResolvedValue(undefined);
+    setup({}, { onChange });
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "system" } });
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("shows a reason as text, not markup (RL-15)", async () => {
+    const onChange = vi.fn(async () => Promise.reject(new Error("<img src=x onerror=alert(1)>")));
+    setup({}, { onChange });
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("SettingsModal styling", () => {
+  it("uses only theme variables for colors (RL-19)", () => {
+    const css = readFileSync(resolve(__dirname, "settings.css"), "utf8");
+
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
+    expect(css).toMatch(/var\(--srx-/);
+  });
+});
+
+describe("SettingsModal gaps found by mutation", () => {
+  it("refuses a decimal even when it is inside the range", () => {
+    const p = setup();
+    const box = screen.getByLabelText("Scrollback lines");
+
+    fireEvent.change(box, { target: { value: "5000.5" } });
+    fireEvent.blur(box);
+
+    expect(p.onChange).not.toHaveBeenCalled();
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("shows a failed save over the notice about the file, since it is the newer news", async () => {
+    const onChange = vi.fn(async () => Promise.reject(new Error("save failed")));
+    setup({}, { problem: "config.toml: broken", onChange });
+
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "light" } });
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("save failed"));
+    expect(screen.getByRole("alert").textContent).not.toContain("config.toml: broken");
+  });
+});

@@ -1,12 +1,15 @@
 import "./shell/shell.css";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
 import { getCatalog, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
+import { getSettings, setSettings } from "./settings/api";
+import { SettingsModal } from "./settings/SettingsModal";
+import { useSettings } from "./settings/useSettings";
 import { LanguagePrompt } from "./i18n/LanguagePrompt";
 import { asOpenFailure, openSerial, type SerialSessionForm } from "./serial/api";
 import { NewSerialDialog } from "./serial/NewSerialDialog";
@@ -45,6 +48,8 @@ import { Welcome } from "./shell/Welcome";
 
 type Dialog = "serial" | "ssh" | null;
 
+const settingsApi = { get: getSettings, set: setSettings };
+
 /**
  * What a panel does to take hold of a connection, per connection id. A
  * connection opened from a dialog hands over its own stream; one found after a
@@ -57,8 +62,11 @@ export function App() {
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [languageOpen, setLanguageOpen] = useState(needsLanguageChoice);
-  const [themeOpen, setThemeOpen] = useState(needsThemeChoice);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // The first-run prompts are asked only once the settings file has been read:
+  // a person who already chose, and whose choice is in the file, is not asked again.
+  const [languageDone, setLanguageDone] = useState(false);
+  const [themeDone, setThemeDone] = useState(false);
   // The banner of a connection opened in this window, kept so it is printed once.
   const [banners, setBanners] = useState<Record<string, string>>({});
   const [takers] = useState<Takers>(() => new Map());
@@ -66,6 +74,20 @@ export function App() {
   useTheme();
 
   const shell = useShell({ listSessions, closeSession, onConnectionState });
+  const config = useSettings(settingsApi);
+
+  // Ctrl+comma opens the settings (DESIGN.md 3.1.1). Plain Ctrl only: Shift or Alt
+  // make it a different shortcut.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const openDialog = useCallback(
     (which: Exclude<Dialog, null>) => {
@@ -167,11 +189,28 @@ export function App() {
     );
   };
 
-  if (languageOpen) {
-    return <LanguagePrompt onDone={() => setLanguageOpen(false)} />;
+  if (!config.loaded) {
+    return null;
   }
-  if (themeOpen) {
-    return <ThemePrompt onDone={() => setThemeOpen(false)} />;
+  if (!languageDone && needsLanguageChoice()) {
+    return (
+      <LanguagePrompt
+        onDone={() => {
+          setLanguageDone(true);
+          void config.adoptCachedChoices();
+        }}
+      />
+    );
+  }
+  if (!themeDone && needsThemeChoice()) {
+    return (
+      <ThemePrompt
+        onDone={() => {
+          setThemeDone(true);
+          void config.adoptCachedChoices();
+        }}
+      />
+    );
   }
 
   const takenNames: Record<string, string[]> = {};
@@ -187,6 +226,7 @@ export function App() {
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
   const menuActions: Record<string, () => void> = {
     "file.exit": () => void tauriWindow.close().catch(() => {}),
+    "file.settings": () => setSettingsOpen(true),
     "session.new": () => openDialog("serial"),
     "session.new-serial": () => openDialog("serial"),
     "session.new-ssh": () => openDialog("ssh"),
@@ -219,6 +259,8 @@ export function App() {
             <TerminalPanel
               connectionId={tab.connectionId}
               banner={banners[tab.connectionId]}
+              scrollbackLines={config.settings.scrollbackLines}
+              fontSize={config.settings.fontSize}
               attach={take(tab.connectionId)}
             />
           </div>
@@ -246,6 +288,15 @@ export function App() {
         )}
       </div>
       <StatusBar count={shell.tabs.length} />
+      {settingsOpen && (
+        <SettingsModal
+          settings={config.settings}
+          problem={config.problem}
+          sessionsPath={config.sessionsPath}
+          onChange={config.update}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       {/* The backend asks here, in the middle of opening or reconnecting an SSH
           connection: the host key, and a password or passphrase when none is saved.
           Without it the connection waits for an answer nobody can give. */}

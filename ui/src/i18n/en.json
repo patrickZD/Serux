@@ -314,5 +314,29 @@
     "session": "Session",
     "tools": "Tools",
     "view": "View"
+  },
+  "settings": {
+    "retention": {
+      "30d": "30 days",
+      "90d": "90 days",
+      "never": "Never clean up"
+    },
+    "nav": "Settings sections",
+    "sections": {
+      "appearance": "Language and appearance",
+      "storage": "Logs and storage",
+      "terminal": "Terminal",
+      "keys": "Keyboard shortcuts"
+    },
+    "title": "Settings",
+    "language": "Interface language",
+    "theme": "Theme",
+    "fontSize": "Interface font size",
+    "path": "Save location",
+    "keep": "Keep records for",
+    "scrollback": "Scrollback lines",
+    "scrollbackInvalid": "Enter a whole number from {{min}} to {{max}}.",
+    "keysSoon": "Available when keyboard shortcuts ship",
+    "fontValue": "{{size}}px"
   }
 }
