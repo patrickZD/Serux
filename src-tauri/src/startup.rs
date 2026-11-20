@@ -74,6 +74,15 @@ pub fn run_recovery_in_default_home() -> RecoveryNotice {
     }
 }
 
+/// Remove session records past the retention, in the data directory the app really
+/// uses. After crash recovery and before any connection opens, so nothing is in
+/// use yet. A missing home or a failure to clean is not fatal.
+pub fn clean_expired_in_default_home() {
+    if let Ok(home) = serux_store::home::serux_home() {
+        crate::storage_commands::clean_at_start(&home, OffsetDateTime::now_utc());
+    }
+}
+
 /// The UI asks once, after it has mounted. The answer is cleared as it is read.
 #[tauri::command]
 pub fn take_recovery_notice(pending: tauri::State<'_, PendingNotice>) -> RecoveryNotice {

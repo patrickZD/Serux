@@ -125,6 +125,14 @@ impl DeviceSessions {
         lock(&self.inner).is_empty()
     }
 
+    /// The directories of every open session, so the clean-up leaves them alone.
+    pub fn dirs_in_use(&self) -> Vec<PathBuf> {
+        lock(&self.inner)
+            .values()
+            .map(|s| s.dir.path.clone())
+            .collect()
+    }
+
     /// The directory of a device's open session.
     pub fn dir_of(&self, device: &str) -> Option<PathBuf> {
         lock(&self.inner).get(device).map(|s| s.dir.path.clone())
@@ -514,6 +522,18 @@ mod tests {
             1
         );
         assert!(!dir.join("conn-com-com6.jsonl").exists());
+    }
+
+    #[test]
+    fn the_folders_in_use_are_those_of_the_open_sessions_and_nothing_else() {
+        let home = Home::new("in-use");
+        let sessions = DeviceSessions::new(home.0.clone());
+        assert!(sessions.dirs_in_use().is_empty());
+
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let dir = sessions.dir_of("thor-a").unwrap();
+
+        assert_eq!(sessions.dirs_in_use(), vec![dir]);
     }
 
     #[test]

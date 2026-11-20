@@ -37,9 +37,11 @@ pub enum Theme {
     System,
 }
 
-/// How long session records are kept. Read by the clean-up of T42.
+/// How long session records are kept (DESIGN.md 4.13.2). Read by the clean-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Retention {
+    #[serde(rename = "7d")]
+    Days7,
     #[serde(rename = "30d")]
     Days30,
     #[serde(rename = "90d")]
@@ -80,6 +82,18 @@ pub struct Config {
     pub terminal: TerminalSettings,
 }
 
+impl Retention {
+    /// How many days records are kept, or `None` when they are kept for good.
+    pub fn days(self) -> Option<i64> {
+        match self {
+            Retention::Days7 => Some(7),
+            Retention::Days30 => Some(30),
+            Retention::Days90 => Some(90),
+            Retention::Never => None,
+        }
+    }
+}
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
@@ -93,7 +107,7 @@ impl Default for Appearance {
 impl Default for Storage {
     fn default() -> Self {
         Self {
-            retention: Retention::Never,
+            retention: Retention::Days30,
         }
     }
 }
@@ -246,7 +260,7 @@ mod tests {
         assert_eq!(c.appearance.language, None);
         assert_eq!(c.appearance.theme, None);
         assert_eq!(c.appearance.font_size, 13);
-        assert_eq!(c.storage.retention, Retention::Never);
+        assert_eq!(c.storage.retention, Retention::Days30);
         assert_eq!(c.terminal.scrollback_lines, 10_000);
         assert_eq!(c.schema_version, 1);
     }
@@ -310,7 +324,40 @@ mod tests {
         assert_eq!(loaded.problem, None);
         assert_eq!(loaded.config.appearance.font_size, 15);
         assert_eq!(loaded.config.terminal.scrollback_lines, 10_000);
-        assert_eq!(loaded.config.storage.retention, Retention::Never);
+        assert_eq!(loaded.config.storage.retention, Retention::Days30);
+    }
+
+    #[test]
+    fn every_retention_is_written_as_the_design_spells_it_and_read_back() {
+        for (value, text) in [
+            (Retention::Days7, "7d"),
+            (Retention::Days30, "30d"),
+            (Retention::Days90, "90d"),
+            (Retention::Never, "never"),
+        ] {
+            let dir = TempDir::new();
+            let mut c = Config::default();
+            c.storage.retention = value;
+
+            save(dir.path(), &c).expect("save");
+
+            assert!(
+                read(&dir).contains(&format!("retention = \"{text}\"")),
+                "{text}"
+            );
+            assert_eq!(
+                load(dir.path()).expect("load").config.storage.retention,
+                value
+            );
+        }
+    }
+
+    #[test]
+    fn retention_in_days_is_what_the_clean_up_reads() {
+        assert_eq!(Retention::Days7.days(), Some(7));
+        assert_eq!(Retention::Days30.days(), Some(30));
+        assert_eq!(Retention::Days90.days(), Some(90));
+        assert_eq!(Retention::Never.days(), None);
     }
 
     #[test]

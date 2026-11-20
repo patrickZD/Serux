@@ -321,6 +321,7 @@
   },
   "settings": {
     "retention": {
+      "7d": "7 days",
       "30d": "30 days",
       "90d": "90 days",
       "never": "Never clean up"

@@ -15,6 +15,7 @@ pub mod meta;
 pub mod recent;
 pub mod recorder;
 pub mod recover;
+pub mod retention;
 pub mod session_dir;
 pub mod tags;
 

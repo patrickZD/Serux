@@ -3,13 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type SettingsLanguage = "zh" | "en";
 export type SettingsTheme = "dark" | "light" | "system";
-export type Retention = "30d" | "90d" | "never";
+export type Retention = "7d" | "30d" | "90d" | "never";
 
 export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 18;
 export const SCROLLBACK_MIN = 1000;
 export const SCROLLBACK_MAX = 100000;
-export const RETENTIONS: readonly Retention[] = ["30d", "90d", "never"];
+export const RETENTIONS: readonly Retention[] = ["7d", "30d", "90d", "never"];
 
 export interface Settings {
   /** `null` until the person has chosen one. */
@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: null,
   theme: null,
   fontSize: 13,
-  retention: "never",
+  retention: "30d",
   scrollbackLines: 10000,
 };
 

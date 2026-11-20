@@ -218,11 +218,12 @@ describe("SettingsModal logs and storage", () => {
     expect(screen.queryByRole("button", { name: /browse/i })).toBeNull();
   });
 
-  it("offers 30 days, 90 days and never, and saves the choice", () => {
+  it("offers 7, 30 and 90 days and never, and saves the choice", () => {
     const p = setup();
     const select = screen.getByLabelText("Keep records for");
 
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "7 days",
       "30 days",
       "90 days",
       "Never clean up",

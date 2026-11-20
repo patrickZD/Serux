@@ -21,6 +21,7 @@ pub mod ssh_monitor;
 pub mod ssh_prompt;
 pub mod ssh_session;
 pub mod startup;
+pub mod storage_commands;
 pub mod terminal;
 
 /// The commands the UI may call. One list, so a release build and a debug
@@ -40,6 +41,8 @@ macro_rules! app_handler {
             serial_commands::session_close,
             session_list::session_list,
             recent_commands::session_recent,
+            storage_commands::storage_usage,
+            storage_commands::storage_clean,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
@@ -70,6 +73,8 @@ pub fn run() {
     // Close sessions a crash left open before anything new can start (AC-52).
     let pending = startup::PendingNotice::default();
     pending.set(startup::run_recovery_in_default_home());
+    // Then old records go, before anything can open a session (DESIGN.md 4.13.2).
+    startup::clean_expired_in_default_home();
     let builder = tauri::Builder::default()
         .manage(terminal::Sessions::default())
         .manage(serial_commands::LiveConnections::default())

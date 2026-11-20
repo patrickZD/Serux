@@ -33,6 +33,20 @@ impl SessionName {
     pub fn id(&self) -> &SessionId {
         &self.id
     }
+
+    /// The time in the name as (year, month, day, hour, minute, second). The
+    /// name was checked when it was parsed, so these are a real date and time.
+    pub fn parts(&self) -> (i32, u8, u8, u8, u8, u8) {
+        let num = |from: usize, to: usize| self.stamp[from..to].parse::<u32>().unwrap_or(0);
+        (
+            i32::try_from(num(0, 4)).unwrap_or(0),
+            u8::try_from(num(4, 6)).unwrap_or(0),
+            u8::try_from(num(6, 8)).unwrap_or(0),
+            u8::try_from(num(9, 11)).unwrap_or(0),
+            u8::try_from(num(11, 13)).unwrap_or(0),
+            u8::try_from(num(13, 15)).unwrap_or(0),
+        )
+    }
 }
 
 impl fmt::Display for SessionName {
