@@ -191,6 +191,7 @@
       "error": "The connection failed.",
       "hostKeyChanged": "This host's key changed, so the connection was blocked.",
       "hostKeyRejected": "The host was not trusted, so the connection was cancelled.",
+      "notPermitted": "The network settings do not allow connecting to this address.",
       "unreachable": "Cannot reach the server."
     },
     "groupAuth": "Authentication",

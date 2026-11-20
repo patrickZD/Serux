@@ -74,6 +74,20 @@ describe("DisconnectBanner (AC-59)", () => {
     await waitFor(() => expect(onReconnect).toHaveBeenCalledTimes(2));
   });
 
+  it("says in words that the network settings refused a reconnect", async () => {
+    const onReconnect = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce({ kind: "notPermitted", message: "refused" });
+    render(<DisconnectBanner reason={null} onReconnect={onReconnect} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The network settings do not allow connecting to this address.",
+    );
+  });
+
   it("clears the old error as soon as another try starts", async () => {
     let finish: () => void = () => {};
     const onReconnect = vi

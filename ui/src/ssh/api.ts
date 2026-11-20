@@ -29,6 +29,7 @@ export type FailureKind =
   | "hostKeyRejected"
   | "hostKeyChanged"
   | "unreachable"
+  | "notPermitted"
   | "error";
 
 /** The backend rejects with this. `message` never holds a credential. */

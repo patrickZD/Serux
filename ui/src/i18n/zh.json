@@ -191,6 +191,7 @@
       "error": "连接失败。",
       "hostKeyChanged": "这台主机的密钥变了，连接已被阻止。",
       "hostKeyRejected": "没有信任这台主机，连接已取消。",
+      "notPermitted": "网络设置不允许连接到这个地址。",
       "unreachable": "连不上服务器。"
     },
     "groupAuth": "认证",

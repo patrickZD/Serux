@@ -347,6 +347,7 @@ product_version: v0.1.0
   - 验收：生成实机检查单 `tests/hil/v0.1.0-checklist.md`，每项带步骤、预期、证据位置。包含：AC-14（vim、htop、`make menuconfig`、中文宽字符、中文输入法，串口和 SSH 各一遍）、AC-15（Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04 安装运行，Ubuntu 无串口权限提示）、AC-53 的 H 层（拔插 CH340、CP210x、FTDI）、AC-56 的 Ubuntu 侧吞吐、P-13 的 DTR 行为（三种芯片）。你按检查单执行，证据存 `<HIL_EVIDENCE_LOCATION>`。
   - 并入项（C6 评审，2026-11-19，你同意）：Linux 实机项。`cargo test -p serux-store --test os_credential_store -- --ignored` 在 Ubuntu 22.04 和 24.04 桌面上运行（Windows 已验证）；无 Secret Service 的环境（例如无桌面的 SSH 登录）确认 `save` 返回 `NotPersistent`，界面改为每次输入；SSH 在 Linux 上的断线检测和主机密钥校验各走一遍。
   - Verify：检查单本身评审。逐项执行由你完成，不由我声称通过。
+  - 进度（2026-11-21，未打勾）：检查单已写成 `tests/hil/v0.1.0-checklist.md`，共 8 节：H-14 终端兼容、H-15 安装、H-53 串口拔插与 DTR（P-13）、H-56 Ubuntu 吞吐、H-30 到 H-33 真实 SSH、H-LX Linux 凭据、H-44 空跑不联网、H-UI 真实窗口里的界面项（T36、T40、T41、T42 等没人看过的项）。每项有步骤、预期、证据，结果栏留空。证据目录 `<HIL_EVIDENCE_LOCATION>` 仍未定值，检查单里留了一行让你填。检查单写作时对照代码改正了三处原先的假设：SSH 在 v0.1 不保存凭据（没有“保存密码”入口）；无序列号的 CH340 不自动重开，是设计行为；keepalive 是 15 秒乘 3 次。同时发现并修复一个缺陷：被网络设置拒绝的 SSH 连接，对话框显示原始键名 `ssh.failed.notPermitted`（T44 漏了界面文案）。Linux 安装包目前不存在，H-15 里 Ubuntu 的项只能记为未执行。
   - 依赖：T28、T33、T45。文件：`tests/hil/v0.1.0-checklist.md`。规模：S。
 
 ### 检查点 C8（T46 之后）

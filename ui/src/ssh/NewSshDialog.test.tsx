@@ -148,6 +148,32 @@ describe("NewSshDialog submit", () => {
   });
 
   it.each([
+    ["authFailed", "The server refused this credential."],
+    ["unreachable", "Cannot reach the server."],
+    ["hostKeyChanged", "This host's key changed, so the connection was blocked."],
+    ["notPermitted", "The network settings do not allow connecting to this address."],
+  ])("says in words why a connection failed with %s", async (kind, message) => {
+    const { onSubmit } = open(vi.fn().mockRejectedValue({ kind, message: "from the backend" }));
+    fill();
+
+    fireEvent.click(connect());
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(message));
+    expect(screen.getByRole("alert").textContent).not.toContain("ssh.failed");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing was wrong when the person cancelled a question", async () => {
+    open(vi.fn().mockRejectedValue({ kind: "cancelled", message: "cancelled" }));
+    fill();
+
+    fireEvent.click(connect());
+
+    await waitFor(() => expect((connect() as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
     ["host", () => fill("", "nvidia"), "Enter the host."],
     ["user", () => fill("192.0.2.10", ""), "Enter the user name."],
   ])("refuses an empty %s and says so", (_what, setup, message) => {
