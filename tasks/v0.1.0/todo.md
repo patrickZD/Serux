@@ -278,7 +278,7 @@ product_version: v0.1.0
   - Verify：`npm test`（三个宽度的组件快照，欢迎页与工作区切换）、手动缩放窗口。
   - 依赖：T35。文件：`ui/src/shell/{Welcome,Toolstrip}.tsx`、`ui/src/shell/Welcome.test.tsx`。规模：M。
 
-- [ ] **T37 自绘标题栏（ADR-0028、ADR-0036、AC-42）**
+- [x] **T37 自绘标题栏（ADR-0028、ADR-0036、AC-42）**
   - 验收：从左到右依序为 logo、菜单、拖拽区、搜索、折叠按钮、设置、分隔线、最小化、最大化、关闭。关闭按钮距窗口右边缘 0 px。四边 4px、四角 8×8 的缩放命中区。菜单栏为文件、编辑、视图、会话、设备、工具、帮助，不含 AI 和 Skills。窗口阴影按主题。
   - Verify：`npm test`（DOM 顺序断言、关闭按钮的 `right` 偏移断言）、手动：Windows 11 拖动、缩放、最大化。
   - 依赖：T6、T35。文件：`ui/src/shell/TitleBar.tsx`、`ui/src/shell/WindowControls.tsx`、`src-tauri/tauri.conf.json`（`decorations: false`）、`src-tauri/capabilities/default.json`（改）。规模：M。
