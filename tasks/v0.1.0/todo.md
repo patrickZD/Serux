@@ -342,6 +342,7 @@ product_version: v0.1.0
   - 验收：Windows 出 NSIS 或 MSI 安装包，内置 WebView2 引导安装。Ubuntu 出 `.deb` 和 AppImage（在 WSL2 或 Ubuntu 机器上构建）。安装目录包含主程序、卸载程序和资源目录，不带额外动态库（除系统库）。记录各包大小与 T7 基线对比。未签名，发布说明标注（P-09）。
   - Verify：`npm run tauri build`，在干净的 Windows 11 虚拟机或沙盒里安装、启动、卸载。Ubuntu 安装在真实机器上做，登记到 T46。
   - 依赖：全部。文件：`src-tauri/tauri.conf.json`（bundle）、`docs/release-notes/v0.1.0.md`。规模：S。
+  - 进度（2026-11-21，未打勾）：Windows 的 NSIS 安装包已构建：`Serux_0.1.0_x64-setup.exe` 3,684,565 字节（T7 基线 1,971,128），`serux.exe` 13,878,272 字节（基线 7,878,144），SHA-256 `8e209bcb…eaf`（完整值在发布说明）。`tauri.conf.json` 写明 WebView2 为 `downloadBootstrapper` 静默安装，当前用户安装，配置检查加了 3 条测试。安装包里只有 `serux.exe`，没有额外 DLL（`$PLUGINSDIR` 里是 NSIS 自身的安装插件，不会装到磁盘上）；`serux.exe` 只链接 Windows 自带的系统库。冒烟：空数据目录启动，窗口标题 Serux，一个 WebView2 子进程，只生成 `config.toml`。发布说明 `docs/release-notes/v0.1.0.md` 为草稿，frontmatter、链接、密钥扫描检查 0 错误，markdownlint 和 Vale 未安装所以没跑。**没做**：MSI（验收写“NSIS 或 MSI”，选了 NSIS）；`.deb` 和 AppImage（需要 Linux）；在干净的 Windows 虚拟机里安装、启动、卸载（本机不是干净环境，登记到检查单 H-15）；安装包未签名（P-09）。
 
 - [ ] **T46 HIL 检查单**
   - 验收：生成实机检查单 `tests/hil/v0.1.0-checklist.md`，每项带步骤、预期、证据位置。包含：AC-14（vim、htop、`make menuconfig`、中文宽字符、中文输入法，串口和 SSH 各一遍）、AC-15（Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04 安装运行，Ubuntu 无串口权限提示）、AC-53 的 H 层（拔插 CH340、CP210x、FTDI）、AC-56 的 Ubuntu 侧吞吐、P-13 的 DTR 行为（三种芯片）。你按检查单执行，证据存 `<HIL_EVIDENCE_LOCATION>`。

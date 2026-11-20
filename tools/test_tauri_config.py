@@ -86,6 +86,25 @@ class RealConfigTest(unittest.TestCase):
     def test_real_capability_passes(self):
         self.assertEqual(capability_problems(self.load("capabilities/default.json")), [])
 
+    def test_the_installer_brings_webview2_when_the_machine_has_none(self):
+        # AC-15: a clean Windows 10 has no WebView2 runtime. The bootstrapper is
+        # downloaded and run silently; "skip" would leave the app unable to start.
+        windows = self.load("tauri.conf.json")["bundle"]["windows"]
+        mode = windows["webviewInstallMode"]
+        self.assertEqual(mode["type"], "downloadBootstrapper")
+        self.assertTrue(mode["silent"])
+
+    def test_the_installer_needs_no_administrator_rights(self):
+        nsis = self.load("tauri.conf.json")["bundle"]["windows"]["nsis"]
+        self.assertEqual(nsis["installMode"], "currentUser")
+
+    def test_the_window_gets_no_dialog_or_file_permission_of_its_own(self):
+        # The save dialog is opened from the Rust side (DESIGN.md 4.14.6); the
+        # plugin is linked but the window is granted nothing from it.
+        permissions = self.load("capabilities/default.json")["permissions"]
+        names = [p if isinstance(p, str) else p.get("identifier", "") for p in permissions]
+        self.assertEqual([n for n in names if n.startswith(("dialog:", "fs:"))], [])
+
     def test_main_window_minimum_width_allows_the_760_fold_point(self):
         window = self.load("tauri.conf.json")["app"]["windows"][0]
         self.assertEqual(window["label"], "main")
