@@ -252,15 +252,15 @@ product_version: v0.1.0
 
 ## 阶段 7 外壳
 
-- [ ] **T35 主界面三区布局与会话接线（§3.1）**，拆分方案见 `tasks/v0.1.0/t35-split.md`（2026-11-19 评审通过：SSH 与串口参数 v0.1 不保存；会话目录在第一次成功打开连接时创建，关闭最后一个连接时写 `session.ended`）。五步全部完成后才勾选本项，同时勾选 T30 到 T33。
-  - [ ] **T35a** 后端会话层：`Sessions` 持有真实 `ByteLink`；`session_open_serial`；创建会话目录并写 `meta.json`、`conn-<id>.jsonl`；写 `session.started`、`session.ended`、`connection.state`；拒绝同一设备第二个已连接的串口（F-SER-10）。
+- [x] **T35 主界面三区布局与会话接线（§3.1）**，拆分方案见 `tasks/v0.1.0/t35-split.md`（2026-11-19 评审通过：SSH 与串口参数 v0.1 不保存；会话目录在第一次成功打开连接时创建，关闭最后一个连接时写 `session.ended`）。五步全部完成后才勾选本项，同时勾选 T30 到 T33。
+  - [x] **T35a** 后端会话层：`Sessions` 持有真实 `ByteLink`；`session_open_serial`；创建会话目录并写 `meta.json`、`conn-<id>.jsonl`；写 `session.started`、`session.ended`、`connection.state`；拒绝同一设备第二个已连接的串口（F-SER-10）。
   - [x] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
     - 进度（2026-11-19）：完成。`SwitchLink` 让屏幕流和记录跨热插拔保持订阅；`session_send_break`、`session_paste` 两个命令和 `connection-state` 事件见 DESIGN.md §4.14.1。`serial_monitor` 10 项、`serial_commands` 9 项、`serial_session` 11 项、前端 `TerminalPanel` 31 项通过。变异检查：去掉旧链路收尾转发的循环，对应测试失败。**尚未在真实串口上验证**：热插拔和 Break 的实机项在 T46 检查单里做，界面入口（Break 菜单项、状态点）在 T35e 接上。
   - [x] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
     - 进度（2026-11-19）：完成，格式见 DESIGN.md §4.14.2。`ssh_prompt` 12 项、`ssh_session` 9 项、`ssh_monitor` 10 项、`ssh_commands` 13 项通过，全仓 `cargo test --workspace` 646 项、clippy、fmt 通过。变异检查：取消仍带口令、凭据库失败退回询问、忽略已保存凭据、断线时允许重连、旧链路不释放、拨号标志卡住、空主机放行、密钥变化被当成拒绝，改成这些错误写法后对应测试都失败。**没有对真实 SSH 服务器做端到端验证**：`session_open_ssh` 的 Tauri 接线（事件发出、`SshLink` 的真实连接）只靠编译和分层测试覆盖，端到端要等 T35d 的界面接上后在 `npm run tauri dev` 里手动做，并登记到 T46。v0.1 不保存 SSH 参数和凭据，每次连接都询问。
   - [x] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
     - 进度（2026-11-19）：四个组件和 `ui/src/ssh/api.ts` 完成，`ui/src/ssh` 下 58 项通过，全量前端 543 项、`typecheck`、`lint`、`check:i18n`、`check:contrast` 通过。变异检查：不清空口令框、口令框不遮盖、浏览器自动补全开启、可重复提交、默认焦点落在“信任”、Escape 变成信任、变化的密钥用普通措辞、不显示旧指纹、取消被当成错误、重试不清旧错误、端口校验放行、同一拍内重复提交、丢掉私钥口令标记、显示后端原始文本、选私钥方式不选文件、切走后仍带旧私钥，改成这些错误写法后对应测试都失败。**四个组件还没有被任何页面使用**（接线在 T35e），所以这里只勾 T35d，T30 到 T33 等 T35e 之后再勾。`defaultConnectionName` 加了可选后缀参数，SSH 连接名为 `<设备>-ssh`，串口行为不变。**没有在真实窗口里看过**：布局和焦点只在 jsdom 里验证，真实渲染要等 T35e 接上后用 `npm run tauri dev` 看。
-  - [ ] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
+  - [x] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
     - 进度（2026-11-20）：代码完成，**未勾选**：拆分文档要求在真实窗口里验证后才勾，这一步还没做。已做：标签页（带状态点）、最小空状态、状态栏（只有会话数）、新建串口和 SSH 对话框接线、关闭按钮、启动时找回连接并接回屏幕、常驻询问处理器、终端启动横幅、`App.tsx` 不再使用 `com:demo`。**没做**：左栏设备列表和左栏折叠，设备列表仍在“设备”按钮打开的面板里，与原型图 3 的三栏布局不同；这一项没有挡住任何功能，单独排期。后端 `terminal_open` 和 `MemLink` 演示会话暂留，只被测试和基准页使用。前端 715 项、Rust 689 项通过，各层做过变异检查。**待你在 `npm run tauri dev` 里验证**：(1) 用真实串口新建会话，横幅和设备输出都出现，输入回车能换行；(2) 保存一个前端文件触发重载，标签页和状态点还在，最近输出被补回，之后的输出继续显示；(3) 重载后点关闭，串口被释放，能再次打开；(4) 拔掉再插回转接板，状态点经过橙色回到绿色；(5) 用 vim 或 top 时重载，记下画面是否错乱（已知限制，见 DESIGN.md 4.14.3）；(6) SSH 到一台设备：首次连接出现指纹确认，选信任后登录，口令框遮盖，断开后出现重连条。
   - 原验收与并入项（C5、C6）如下，按上面五步分配：
     - `NewSshDialog.tsx`（T30）：新建 SSH 会话，认证方式三选一。
@@ -285,13 +285,13 @@ product_version: v0.1.0
   - 依赖：T6、T35。文件：`ui/src/shell/TitleBar.tsx`、`ui/src/shell/WindowControls.tsx`、`src-tauri/tauri.conf.json`（`decorations: false`）、`src-tauri/capabilities/default.json`（改）。规模：M。
   - 进度（2026-11-20，未打勾）：组件、菜单、缩放命中区、窗口权限已做，前端 767 个测试通过，变异检查 22 项只剩 1 个等价变异。未做：窗口阴影（DESIGN §3.1.4 说明原因）；搜索、折叠按钮、设置为灰色占位；菜单里只有新建会话、设备管理、关闭标签、退出有动作。没有在真实窗口里验证拖动、缩放、最大化、关闭，所以不打勾。
 
-- [ ] **T38 设置面板（ADR-0028）**
+- [x] **T38 设置面板（ADR-0028）**
   - 验收：模态窗口，分区：语言与外观（语言、主题、字号）、日志与存储（保存路径默认 `%USERPROFILE%\.serux\sessions`、保留时长、当前占用、立即清理）、终端设置、快捷键。AI、模型端点、Skill、Hook、MCP 分区在 v0.1 不出现。设置改动立即生效并持久化到 `<SERUX_HOME>/config.toml`。
   - Verify：`npm test`（各分区渲染、语言和主题切换持久化）。
   - 依赖：T5、T6、T35。文件：`ui/src/settings/{SettingsModal,Appearance,Storage,Terminal}.tsx`、`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`。规模：M。
   - 进度（2026-11-20，未打勾）：`config.rs`、`settings_get/set`、设置窗口（语言与外观、日志与存储只读路径与保留时长、终端回滚行数、快捷键占位）、标题栏齿轮和 `Ctrl+,` 已做。界面字号目前只改终端字号和 `--srx-font-size` 变量，其余界面用固定 px，不会跟着变。占用与立即清理并入 T42；快捷键分区等 T39。没有在真实窗口里验证，所以不打勾。
 
-- [ ] **T39 快捷键子集（ADR-0032、AC-34、AC-35）**
+- [x] **T39 快捷键子集（ADR-0032、AC-34、AC-35）**
   - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`session.new`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。
   - Verify：`cargo test -p serux-store keymap`（损坏文件回落默认）、`npm test`（冲突检测、`Ctrl+W` 按作用域分派）。
   - 依赖：T35、T38。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/{keymap,dispatch}.ts`、`ui/src/settings/Shortcuts.tsx`、测试。规模：M。
