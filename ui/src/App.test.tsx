@@ -98,6 +98,30 @@ vi.mock("./shell/windowApi", () => ({
     startResizeDragging: async () => {},
   },
 }));
+vi.mock("./export/api", () => ({
+  exportApi: {
+    list: async () => [
+      {
+        sessionName: "20261120-083000-thor-abcdef",
+        deviceId: "thor",
+        deviceName: "Thor board",
+        startedAt: "2026-11-20T00:30:00Z",
+        inUse: false,
+        connections: [],
+      },
+      {
+        sessionName: "20261119-090000-n60-aaaaaa",
+        deviceId: "n60",
+        deviceName: "N60 board",
+        startedAt: "2026-11-19T01:00:00Z",
+        inUse: false,
+        connections: [],
+      },
+    ],
+    textLog: async () => null,
+    sessionDir: async () => null,
+  },
+}));
 vi.mock("./settings/storageApi", () => ({
   storageUsage: async () => {
     h.usageCalls += 1;
@@ -872,6 +896,42 @@ describe("App settings", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
 
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("opens the export window from File, Export session log", async () => {
+    await open();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export session log…" }));
+
+    expect(screen.getByRole("dialog", { name: "Export session log" })).toBeTruthy();
+    expect(await screen.findByText("Thor board")).toBeTruthy();
+  });
+
+  it("starts the export window on the session of the tab that is open", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export session log…" }));
+    await screen.findByText("N60 board");
+
+    const [thor, n60] = screen.getAllByRole("radio") as HTMLInputElement[];
+    expect(thor?.checked).toBe(false);
+    expect(n60?.checked).toBe(true);
+  });
+
+  it("closes the export window with Escape", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export session log…" }));
+    await screen.findByText("Thor board");
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Export session log" }), { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "Export session log" })).toBeNull();
   });
 
   it("opens with Ctrl+comma and closes again", async () => {

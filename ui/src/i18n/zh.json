@@ -386,6 +386,7 @@
     "commands": {
       "session.new-serial": "新建串口会话",
       "session.new-ssh": "新建 SSH 会话",
+      "file.export": "导出会话日志",
       "file.settings": "打开设置",
       "device.manager": "设备管理"
     }
@@ -409,5 +410,18 @@
     "removedMany": "已删除 {{count}} 个会话，释放 {{size}}。",
     "failedOne": "有 1 个会话无法删除：{{names}}",
     "failedMany": "有 {{count}} 个会话无法删除：{{names}}"
+  },
+  "export": {
+    "title": "导出会话日志",
+    "loading": "正在读取会话…",
+    "none": "还没有可导出的会话记录。",
+    "sessions": "会话",
+    "inUse": "这个会话仍在记录。导出的是此刻已有的内容。",
+    "noLog": "这个会话没有连接记录。",
+    "textLog": "导出 {{name}} 的文本日志…",
+    "sessionFolder": "复制整个会话文件夹…",
+    "logDone": "已保存 {{file}}（{{count}} 行）。",
+    "tailDropped": "最后一行在程序中断时被截断，已省略。",
+    "dirDone": "已把会话复制到文件夹 {{folder}}（{{count}} 个文件，{{size}}）。"
   }
 }

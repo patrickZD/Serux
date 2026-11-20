@@ -1,0 +1,138 @@
+/*
+ * Export window (DESIGN.md 3.1.8). Only --srx-* variables, so colors come from
+ * theme/tokens.css (RL-19).
+ */
+@import "../theme/dialog.css";
+
+.srx-exp {
+  width: 100%;
+  max-width: 640px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.srx-exp__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--srx-line);
+  background: var(--srx-bg-raised);
+}
+
+.srx-exp__hd h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.srx-exp__x {
+  width: 28px;
+  height: 28px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-exp__x:hover {
+  background: var(--srx-bg-panel);
+}
+
+.srx-exp__bd {
+  padding: 16px 18px;
+}
+
+.srx-exp__cols {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 16px;
+}
+
+.srx-exp__list {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-exp__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.srx-exp__row:hover {
+  background: var(--srx-bg-raised);
+}
+
+.srx-exp__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-exp__when {
+  color: var(--srx-fg-muted);
+  font: 11.5px/1.5 monospace;
+}
+
+.srx-exp__side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.srx-exp__btn {
+  padding: 6px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-exp__btn:disabled {
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-exp__btn:focus-visible,
+.srx-exp__x:focus-visible,
+.srx-exp__row:focus-within {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-exp__muted,
+.srx-exp__note {
+  margin: 0;
+  color: var(--srx-fg-muted);
+}
+
+.srx-exp__err {
+  margin: 10px 0 0;
+  color: var(--srx-risk-r3);
+}
+
+.srx-exp__result {
+  min-height: 20px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.srx-exp__result p {
+  margin: 0;
+}

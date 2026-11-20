@@ -70,6 +70,7 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
     expect(names()).toEqual([
       "command:session.new-serial",
       "command:session.new-ssh",
+      "command:file.export",
       "command:file.settings",
       "command:device.manager",
       "connection:com:n60-a",
@@ -175,6 +176,7 @@ describe("CommandPalette search", () => {
     expect(names()).toEqual([
       "command:session.new-serial",
       "command:session.new-ssh",
+      "command:file.export",
       "command:file.settings",
       "command:device.manager",
     ]);
@@ -225,9 +227,18 @@ describe("CommandPalette running an entry", () => {
   it("runs the entry that was clicked", () => {
     const p = setup();
 
-    fireEvent.click(options()[2] as HTMLElement);
+    fireEvent.click(options()[3] as HTMLElement);
 
     expect(p.onCommand).toHaveBeenCalledWith("file.settings");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the export command when it is clicked", () => {
+    const p = setup();
+
+    fireEvent.click(options()[2] as HTMLElement);
+
+    expect(p.onCommand).toHaveBeenCalledWith("file.export");
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 

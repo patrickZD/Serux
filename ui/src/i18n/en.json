@@ -386,6 +386,7 @@
     "commands": {
       "session.new-serial": "New serial session",
       "session.new-ssh": "New SSH session",
+      "file.export": "Export session log",
       "file.settings": "Settings",
       "device.manager": "Device manager"
     }
@@ -409,5 +410,18 @@
     "removedMany": "Removed {{count}} sessions and freed {{size}}.",
     "failedOne": "1 session could not be removed: {{names}}",
     "failedMany": "{{count}} sessions could not be removed: {{names}}"
+  },
+  "export": {
+    "title": "Export session log",
+    "loading": "Loading sessions…",
+    "none": "There are no session records to export yet.",
+    "sessions": "Sessions",
+    "inUse": "This session is still being recorded. The export holds what is there now.",
+    "noLog": "This session has no connection record.",
+    "textLog": "Text log of {{name}}…",
+    "sessionFolder": "Copy the whole session folder…",
+    "logDone": "Saved {{file}} ({{count}} lines).",
+    "tailDropped": "The last line was cut off when the program stopped and was left out.",
+    "dirDone": "Copied the session to the folder {{folder}} ({{count}} files, {{size}})."
   }
 }

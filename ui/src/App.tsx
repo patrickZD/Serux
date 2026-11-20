@@ -7,6 +7,8 @@ import pkg from "../../package.json";
 import { getCatalog, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
+import { exportApi } from "./export/api";
+import { ExportDialog } from "./export/ExportDialog";
 import { getKeymap, setKeymap } from "./keys/api";
 import { CommandPalette, type PaletteConnection, type PaletteDevice } from "./palette/CommandPalette";
 import { useKeymap } from "./keys/useKeymap";
@@ -92,6 +94,7 @@ export function App() {
   // Said when a recent session's device is gone; cleared by the next thing opened.
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
   const [paletteDevices, setPaletteDevices] = useState<PaletteDevice[] | null>(null);
@@ -347,6 +350,7 @@ export function App() {
   // Only what works today has an action; the rest of the menu is drawn disabled.
   const menuActions: Record<string, () => void> = {
     "file.exit": () => void tauriWindow.close().catch(() => {}),
+    "file.export": () => setExportOpen(true),
     "file.settings": () => setSettingsOpen(true),
     "session.new": () => openDialog("serial"),
     "session.new-serial": () => openDialog("serial"),
@@ -469,6 +473,9 @@ export function App() {
           onOpenDevice={() => setDevicesOpen(true)}
           onClose={closePalette}
         />
+      )}
+      {exportOpen && (
+        <ExportDialog api={exportApi} initialDeviceId={selectedTab?.deviceId} onClose={() => setExportOpen(false)} />
       )}
       {settingsOpen && (
         <SettingsModal
