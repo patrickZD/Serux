@@ -5,6 +5,7 @@ pub mod backlog;
 pub mod bench;
 pub mod catalog;
 pub mod device_session;
+pub mod keymap_commands;
 pub mod open_serial;
 pub mod recording_pump;
 pub mod screen_stream;
@@ -42,6 +43,8 @@ macro_rules! app_handler {
             ssh_commands::session_open_ssh,
             ssh_commands::session_reconnect,
             ssh_commands::session_answer,
+            keymap_commands::keymap_get,
+            keymap_commands::keymap_set,
             settings::settings_get,
             settings::settings_set,
             startup::take_recovery_notice,
