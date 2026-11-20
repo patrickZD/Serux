@@ -398,6 +398,43 @@ describe("TitleBar (AC-42)", () => {
     }
   });
 
+  it("shows a key beside a menu item, and says it to a screen reader as a shortcut", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "session.new": () => {} }} hints={{ "session.new": "Ctrl+T" }} />);
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
+    const item = screen.getByRole("menuitem", { name: "New session…" });
+
+    expect(item.textContent).toContain("Ctrl+T");
+    expect(item.getAttribute("aria-keyshortcuts")).toBe("Control+T");
+  });
+
+  it("shows no key beside an item that has none", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{}} hints={{ "session.new": "Ctrl+T" }} />);
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
+
+    expect(screen.getByRole("menuitem", { name: "New serial session…" }).querySelector("kbd")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "New serial session…" }).hasAttribute("aria-keyshortcuts")).toBe(
+      false,
+    );
+  });
+
+  it("names the key in the settings button title", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "file.settings": () => {} }} hints={{ "file.settings": "Ctrl+," }} />);
+
+    expect(screen.getByRole("button", { name: "Settings" }).getAttribute("title")).toBe("Settings (Ctrl+,)");
+  });
+
+  it("has no key in the title when the settings have none", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "file.settings": () => {} }} />);
+
+    expect(screen.getByRole("button", { name: "Settings" }).hasAttribute("title")).toBe(false);
+  });
+
   it("turns the settings button on when it is given something to do, and runs it", () => {
     const run = vi.fn();
     const w = fakeWindow();

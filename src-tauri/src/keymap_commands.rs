@@ -26,6 +26,7 @@ impl From<serux_store::StoreError> for KeymapError {
 
 /// One binding as the window sees it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct BindingView {
     pub command: String,
     pub keys: String,
@@ -175,6 +176,17 @@ mod tests {
             std::fs::read_to_string(d.0.join("keymap.toml")).expect("read"),
             "[[["
         );
+    }
+
+    #[test]
+    fn the_default_key_travels_in_camel_case() {
+        let mut item = bv("session.new", "Ctrl+N", Scope::App);
+        item.default_keys = "Ctrl+T".to_owned();
+
+        let json = serde_json::to_value(&item).expect("json");
+
+        assert_eq!(json["defaultKeys"], "Ctrl+T");
+        assert!(json.get("default_keys").is_none());
     }
 
     #[test]

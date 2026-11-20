@@ -325,6 +325,25 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.options.scrollback).toBe(10000);
   });
 
+  it("marks the terminal as a focus scope, so key bindings know where the focus is", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    const scope = screen.getByTestId("terminal").closest('[data-focus-scope="terminal"]');
+
+    expect(scope).not.toBeNull();
+  });
+
+  it("does not mark the search bar or the view switch as the terminal", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    const marked = document.querySelectorAll('[data-focus-scope="terminal"]');
+
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.contains(screen.getByTestId("terminal"))).toBe(true);
+  });
+
   it("uses the scrollback and the font size it is given when it opens", async () => {
     render(<TerminalPanel connectionId="a" scrollbackLines={2500} fontSize={16} />);
     await waitFor(() => expect(h.conns).toHaveLength(1));

@@ -17,8 +17,21 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+const KEYMAP = {
+  bindings: [
+    { command: "terminal.next_tab", keys: "Ctrl+Tab", when: "focus:app" as const, defaultKeys: "Ctrl+Tab" },
+    { command: "session.new", keys: "Ctrl+T", when: "focus:app" as const, defaultKeys: "Ctrl+T" },
+  ],
+  problem: null as string | null,
+  save: async () => {},
+  reset: async () => {},
+  pause: () => {},
+};
+
 const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof SettingsModal>[0]> = {}) => {
   const props = {
+    keymap: KEYMAP,
+    availableCommands: new Set(["session.new"]),
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
@@ -97,12 +110,20 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 4)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("leaves the shortcuts section as a placeholder until they exist", () => {
+  it("shows the shortcuts in its last section, from the key bindings it is given", () => {
     setup();
 
     const section = screen.getByRole("region", { name: "Keyboard shortcuts" });
-    expect(within(section).getByText("Available when keyboard shortcuts ship")).toBeTruthy();
-    expect(within(section).queryAllByRole("button")).toHaveLength(0);
+    expect(within(section).getByText("Next tab")).toBeTruthy();
+    expect(within(section).getByText("Ctrl+T")).toBeTruthy();
+  });
+
+  it("lets only the commands it was told are available be changed", () => {
+    setup();
+
+    const section = screen.getByRole("region", { name: "Keyboard shortcuts" });
+    expect(within(section).getAllByRole("button", { name: /Change keys for/ })).toHaveLength(1);
+    expect(within(section).getByRole("button", { name: "Change keys for New session" })).toBeTruthy();
   });
 });
 

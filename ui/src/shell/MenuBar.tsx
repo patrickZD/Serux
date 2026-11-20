@@ -27,16 +27,31 @@ export const MENUS = [
   { id: "help", items: ["help.keys", "help.about"] },
 ] as const;
 
+/** `Ctrl+T` as the ARIA shortcut form, `Control+T`. */
+const ariaKeys = (keys: string) =>
+  keys
+    .split("+")
+    .map((part) => (part === "Ctrl" ? "Control" : part))
+    .join("+");
+
 /**
  * The menu bar in the title bar. An item with no action is drawn disabled in its
  * place and does nothing: hiding it would move the others around, and a live-looking
- * item that does nothing is worse. No shortcut is shown, since none works yet.
+ * item that does nothing is worse. A key is shown only beside an item whose command
+ * works, since a key that does nothing is worse than none.
  *
  * Follows the ARIA menubar pattern: left and right move between menus, up and
  * down between items (a disabled one can be focused), Enter runs, Escape closes
  * and returns the focus to the menu title.
  */
-export function MenuBar({ actions }: { actions: Readonly<Record<string, () => void>> }) {
+export function MenuBar({
+  actions,
+  hints = {},
+}: {
+  actions: Readonly<Record<string, () => void>>;
+  /** The keys of the items that have one, by item id. Only for commands that work. */
+  hints?: Readonly<Record<string, string>>;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
   const [active, setActive] = useState(0);
@@ -144,9 +159,12 @@ export function MenuBar({ actions }: { actions: Readonly<Record<string, () => vo
                     ref={(el) => {
                       items.current[ii] = el;
                     }}
+                    aria-label={t(`menu.item.${id}`)}
+                    aria-keyshortcuts={hints[id] === undefined ? undefined : ariaKeys(hints[id])}
                     onClick={() => run(id)}
                   >
                     {t(`menu.item.${id}`)}
+                    {hints[id] !== undefined && <kbd className="srx-menu__key">{hints[id]}</kbd>}
                   </button>
                 );
               })}

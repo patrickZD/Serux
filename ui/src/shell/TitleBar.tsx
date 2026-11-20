@@ -33,9 +33,12 @@ function Glyph({ d }: { d: string }) {
 export function TitleBar({
   api,
   actions,
+  hints = {},
 }: {
   api: WindowApi;
   actions: Readonly<Record<string, () => void>>;
+  /** The keys of the menu items that have one, by item id. */
+  hints?: Readonly<Record<string, string>>;
 }) {
   const { t } = useTranslation();
   return (
@@ -47,7 +50,7 @@ export function TitleBar({
           <span>{t("app.title")}</span>
         </div>
         <div data-part="menu">
-          <MenuBar actions={actions} />
+          <MenuBar actions={actions} hints={hints} />
         </div>
         <div
           className="srx-titlebar__drag"
@@ -70,6 +73,7 @@ export function TitleBar({
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="settings"
           aria-label={t("titlebar.settings")}
+          title={hints["file.settings"] === undefined ? undefined : `${t("titlebar.settings")} (${hints["file.settings"]})`}
           disabled={actions["file.settings"] === undefined}
           onClick={actions["file.settings"]}
         >

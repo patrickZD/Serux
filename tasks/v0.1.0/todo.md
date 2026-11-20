@@ -294,6 +294,7 @@ product_version: v0.1.0
   - 验收：`keymap.toml` 加载，同作用域内键位唯一，冲突时设置面板红色提示且不允许保存（RL-27）。文件损坏时回落默认，并提示一次。注册 6 个命令：`terminal.next_tab`（`Ctrl+Tab`）、`session.new`（`Ctrl+T`）、`terminal.close_tab`（`Ctrl+W`，terminal）、`device.toggle_sidebar`（`Ctrl+[`）、`settings.open`（`Ctrl+,`）、`palette.open`（`Ctrl+K`）。`Ctrl+W` 在终端聚焦时关闭终端标签，焦点在其他区域时按兜底作用域处理。引入 `toml` 前先取得你的确认。
   - Verify：`cargo test -p serux-store keymap`（损坏文件回落默认）、`npm test`（冲突检测、`Ctrl+W` 按作用域分派）。
   - 依赖：T35、T38。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/{keymap,dispatch}.ts`、`ui/src/settings/Shortcuts.tsx`、测试。规模：M。
+  - 进度（2026-11-20，未打勾）：`keymap.rs`（26 个测试）、`keymap_get/set`、`ui/src/keys/`、设置里的快捷键分区、菜单键位提示、终端 `data-focus-scope` 已做。四条已有处理函数的命令生效：`session.new`、`terminal.next_tab`、`terminal.close_tab`、`settings.open`；`device.toggle_sidebar`（设备栏未做）和 `palette.open`（T40）在功能上线前不拦截按键，设置里标注“暂不可用”。没有在真实窗口里验证，所以不打勾。
 
 - [ ] **T40 命令面板（ADR-0027、AC-58）**
   - 验收：`Ctrl+K` 打开。输入设备名、连接名或客户标签，模糊匹配并列出；回车跳转到对应设备或标签页。同时包含最近会话和应用命令（新建串口会话、新建 SSH 会话、打开设置）。不出现 Skill、记忆、AI 命令条目。`Esc` 关闭。

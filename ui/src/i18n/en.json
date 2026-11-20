@@ -336,7 +336,35 @@
     "keep": "Keep records for",
     "scrollback": "Scrollback lines",
     "scrollbackInvalid": "Enter a whole number from {{min}} to {{max}}.",
-    "keysSoon": "Available when keyboard shortcuts ship",
     "fontValue": "{{size}}px"
+  },
+  "shortcuts": {
+    "commands": {
+      "terminal.next_tab": "Next tab",
+      "session.new": "New session",
+      "terminal.close_tab": "Close tab",
+      "device.toggle_sidebar": "Device bar",
+      "settings.open": "Settings",
+      "palette.open": "Command palette"
+    },
+    "scope": {
+      "app": "Everywhere",
+      "terminal": "Terminal"
+    },
+    "columns": {
+      "command": "Action",
+      "keys": "Keys",
+      "scope": "Where",
+      "change": "Change"
+    },
+    "change": "Change keys for {{name}}",
+    "field": "Press the new keys for {{name}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "reset": "Restore defaults",
+    "unavailable": "Not available yet",
+    "defaultKeys": "Default: {{keys}}",
+    "conflict": "{{keys}} is already used by {{name}}.",
+    "needsModifier": "Use Ctrl, Alt or Meta with the key, or an F1 to F12 key."
   }
 }

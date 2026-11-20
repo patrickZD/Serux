@@ -3,7 +3,9 @@ import "./settings.css";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Binding } from "../keys/api";
 import { Select } from "../theme/Select";
+import { Shortcuts } from "./Shortcuts";
 import {
   asSettingsError,
   FONT_SIZE_MAX,
@@ -42,10 +44,22 @@ export function SettingsModal({
   settings,
   problem,
   sessionsPath,
+  keymap,
+  availableCommands,
   onChange,
   onClose,
 }: {
   settings: Settings;
+  /** The key bindings and what the shortcuts section can do with them. */
+  keymap: {
+    bindings: readonly Binding[];
+    problem: string | null;
+    save: (command: string, keys: string) => Promise<void>;
+    reset: () => Promise<void>;
+    pause: (on: boolean) => void;
+  };
+  /** The commands that have something to run today. */
+  availableCommands: ReadonlySet<string>;
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
@@ -251,7 +265,14 @@ export function SettingsModal({
               aria-labelledby={`${ids}-s-keys`}
             >
               <h3 id={`${ids}-s-keys`}>{t("settings.sections.keys")}</h3>
-              <p className="srx-set__soon">{t("settings.keysSoon")}</p>
+              <Shortcuts
+                bindings={keymap.bindings}
+                problem={keymap.problem}
+                available={availableCommands}
+                save={keymap.save}
+                reset={keymap.reset}
+                pause={keymap.pause}
+              />
             </section>
           </div>
         </div>

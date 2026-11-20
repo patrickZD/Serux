@@ -527,3 +527,16 @@
 .srx-rz--edge-s { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
 .srx-rz--edge-e { right: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
 .srx-rz--edge-w { left: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+
+.srx-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.srx-menu__key {
+  font: inherit;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}

@@ -336,7 +336,35 @@
     "keep": "保留时长",
     "scrollback": "回滚行数",
     "scrollbackInvalid": "请输入 {{min}} 到 {{max}} 之间的整数。",
-    "keysSoon": "快捷键功能上线后可用",
     "fontValue": "{{size}}px"
+  },
+  "shortcuts": {
+    "commands": {
+      "terminal.next_tab": "下一个标签",
+      "session.new": "新建会话",
+      "terminal.close_tab": "关闭标签",
+      "device.toggle_sidebar": "设备栏",
+      "settings.open": "设置",
+      "palette.open": "命令面板"
+    },
+    "scope": {
+      "app": "全局",
+      "terminal": "终端内"
+    },
+    "columns": {
+      "command": "动作",
+      "keys": "键位",
+      "scope": "作用范围",
+      "change": "修改"
+    },
+    "change": "修改 {{name}} 的键位",
+    "field": "请按下 {{name}} 的新键位",
+    "save": "保存",
+    "cancel": "取消",
+    "reset": "恢复默认",
+    "unavailable": "暂不可用",
+    "defaultKeys": "默认：{{keys}}",
+    "conflict": "{{keys}} 已被「{{name}}」使用。",
+    "needsModifier": "请配合 Ctrl、Alt 或 Meta 使用，或使用 F1 到 F12。"
   }
 }

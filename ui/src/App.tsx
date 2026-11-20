@@ -1,12 +1,14 @@
 import "./shell/shell.css";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
 import { getCatalog, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
+import { getKeymap, setKeymap } from "./keys/api";
+import { useKeymap } from "./keys/useKeymap";
 import { getSettings, setSettings } from "./settings/api";
 import { SettingsModal } from "./settings/SettingsModal";
 import { useSettings } from "./settings/useSettings";
@@ -49,6 +51,17 @@ import { Welcome } from "./shell/Welcome";
 type Dialog = "serial" | "ssh" | null;
 
 const settingsApi = { get: getSettings, set: setSettings };
+const keymapApi = { get: getKeymap, set: setKeymap };
+
+/** The menu items that run a registered command, so the menu can show its keys. */
+const MENU_COMMANDS: Readonly<Record<string, string>> = {
+  "file.settings": "settings.open",
+  "session.new": "session.new",
+  "session.next-tab": "terminal.next_tab",
+  "session.close-tab": "terminal.close_tab",
+  "view.sidebar": "device.toggle_sidebar",
+  "tools.palette": "palette.open",
+};
 
 /**
  * What a panel does to take hold of a connection, per connection id. A
@@ -75,19 +88,6 @@ export function App() {
 
   const shell = useShell({ listSessions, closeSession, onConnectionState });
   const config = useSettings(settingsApi);
-
-  // Ctrl+comma opens the settings (DESIGN.md 3.1.1). Plain Ctrl only: Shift or Alt
-  // make it a different shortcut.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === ",") {
-        e.preventDefault();
-        setSettingsOpen(true);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
 
   const openDialog = useCallback(
     (which: Exclude<Dialog, null>) => {
@@ -189,6 +189,28 @@ export function App() {
     );
   };
 
+  // The commands that have something to run today (DESIGN.md 4.19.1). A command
+  // missing here does not take its key, so the terminal still gets it.
+  const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  const nextTab = () => {
+    const at = shell.tabs.findIndex((x) => x.connectionId === shell.selected);
+    const next = shell.tabs[(at + 1) % shell.tabs.length];
+    if (shell.tabs.length > 1 && next !== undefined) {
+      shell.select(next.connectionId);
+    }
+  };
+  const commandHandlers: Record<string, () => void> = {
+    "settings.open": () => setSettingsOpen(true),
+    "session.new": () => openDialog("serial"),
+    "terminal.next_tab": nextTab,
+    "terminal.close_tab": () => {
+      if (selectedTab !== undefined) {
+        void shell.close(selectedTab.connectionId);
+      }
+    },
+  };
+  const keymap = useKeymap(keymapApi, commandHandlers);
+
   if (!config.loaded) {
     return null;
   }
@@ -223,7 +245,6 @@ export function App() {
   }
 
   // Only what works today has an action; the rest of the menu is drawn disabled.
-  const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
   const menuActions: Record<string, () => void> = {
     "file.exit": () => void tauriWindow.close().catch(() => {}),
     "file.settings": () => setSettingsOpen(true),
@@ -231,12 +252,22 @@ export function App() {
     "session.new-serial": () => openDialog("serial"),
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => setDevicesOpen(true),
+    ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void shell.close(selectedTab.connectionId) }),
   };
 
+  // The keys of the commands that work, shown beside the menu items that run them.
+  const hints: Record<string, string> = {};
+  for (const [item, command] of Object.entries(MENU_COMMANDS)) {
+    const bound = keymap.bindings.find((b) => b.command === command);
+    if (bound !== undefined && command in commandHandlers) {
+      hints[item] = bound.keys;
+    }
+  }
+
   return (
     <div className="srx-shell">
-      <TitleBar api={tauriWindow} actions={menuActions} />
+      <TitleBar api={tauriWindow} actions={menuActions} hints={hints} />
       <RecoveryNotice />
       <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
       <TabBar
@@ -293,6 +324,8 @@ export function App() {
           settings={config.settings}
           problem={config.problem}
           sessionsPath={config.sessionsPath}
+          keymap={keymap}
+          availableCommands={new Set(Object.keys(commandHandlers))}
           onChange={config.update}
           onClose={() => setSettingsOpen(false)}
         />

@@ -340,7 +340,13 @@ export function TerminalPanel({
             hidden={time.column.alternate || time.column.rows === 0}
           />
         )}
-        <div ref={containerRef} data-testid="terminal" style={{ height: "100%", flex: 1 }} />
+        {/* Where the focus is in the terminal, for the key bindings (DESIGN.md 4.19.1). */}
+        <div
+          ref={containerRef}
+          data-testid="terminal"
+          data-focus-scope="terminal"
+          style={{ height: "100%", flex: 1 }}
+        />
       </div>
       {failure !== null && (
         <div role="alert">

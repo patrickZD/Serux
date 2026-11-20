@@ -35,12 +35,32 @@ const h = vi.hoisted(() => {
     settingsState: null as unknown,
     settingsWrites: [] as unknown[],
     settingsFails: null as string | null,
+    keymapState: null as unknown,
+    keymapWrites: [] as unknown[],
     settingsHold: null as Promise<void> | null,
     settingsRelease: () => {},
   };
   return state;
 });
 
+vi.mock("./keys/api", () => ({
+  getKeymap: async () =>
+    h.keymapState ?? {
+      bindings: [
+        { command: "terminal.next_tab", keys: "Ctrl+Tab", when: "focus:app", defaultKeys: "Ctrl+Tab" },
+        { command: "session.new", keys: "Ctrl+T", when: "focus:app", defaultKeys: "Ctrl+T" },
+        { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
+        { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
+        { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
+        { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
+      ],
+      problem: null,
+    },
+  setKeymap: async (list: unknown) => {
+    h.keymapWrites.push(list);
+    return list;
+  },
+}));
 vi.mock("./settings/api", async (orig) => {
   const real = await orig<typeof import("./settings/api")>();
   return {
@@ -258,6 +278,8 @@ beforeEach(() => {
   h.settingsState = null;
   h.settingsWrites = [];
   h.settingsFails = null;
+  h.keymapState = null;
+  h.keymapWrites = [];
   h.settingsHold = null;
   h.settingsRelease = () => {};
   h.openSerialResult = null;
@@ -931,5 +953,178 @@ describe("App settings gaps found by mutation", () => {
 
     await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
     await waitFor(() => expect(h.settingsWrites.at(-1)).toMatchObject({ language: "zh" }));
+  });
+});
+
+describe("App key bindings (DESIGN.md 4.19.1)", () => {
+  const open = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+    // The keys are read right after the settings; wait until a binding runs.
+    await waitFor(() => {
+      const kept = fireEvent.keyDown(document.body, { key: "j", ctrlKey: true });
+      expect(kept).toBe(true);
+    });
+  };
+  const tabs = () => screen.queryAllByRole("tab");
+  const ctrl = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
+    fireEvent.keyDown(target, { key, ctrlKey: true, ...init });
+
+  it("opens the settings with Ctrl+comma, and the key does not reach the page", async () => {
+    await open();
+    await waitFor(() => expect(ctrl(",")).toBe(false));
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+  });
+
+  it("opens the new session dialog with Ctrl+T", async () => {
+    await open();
+
+    await waitFor(() => {
+      ctrl("t");
+      expect(screen.getByTestId("serial-dialog")).toBeTruthy();
+    });
+  });
+
+  it("does not use Ctrl+comma with Shift or Alt", async () => {
+    await open();
+
+    ctrl(",", { shiftKey: true });
+    ctrl(",", { altKey: true });
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  });
+
+  it("closes the selected tab with Ctrl+W when the focus is in a terminal", async () => {
+    await open([view()]);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    const scope = document.createElement("div");
+    scope.dataset.focusScope = "terminal";
+    document.body.append(scope);
+
+    await waitFor(() => {
+      ctrl("w", {}, scope);
+      expect(h.closed).toEqual(["com:n60-com"]);
+    });
+    scope.remove();
+  });
+
+  it("leaves Ctrl+W alone when the focus is not in a terminal", async () => {
+    await open([view()]);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+
+    const kept = ctrl("w");
+
+    expect(kept).toBe(true);
+    expect(h.closed).toEqual([]);
+  });
+
+  it("goes to the next tab with Ctrl+Tab, wrapping round", async () => {
+    await open([view(), view({ connectionId: "com:b", name: "b" })]);
+    await waitFor(() => expect(tabs()).toHaveLength(2));
+    const selected = () => tabs().findIndex((x) => x.getAttribute("aria-selected") === "true");
+    const first = selected();
+
+    ctrl("Tab");
+    expect(selected()).toBe((first + 1) % 2);
+    ctrl("Tab");
+
+    expect(selected()).toBe(first);
+  });
+
+  it("does nothing on Ctrl+Tab with one tab or none, and lets the key through", async () => {
+    await open([view()]);
+    await waitFor(() => expect(tabs()).toHaveLength(1));
+
+    ctrl("Tab");
+
+    expect(tabs()[0]?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("leaves Ctrl+[ and Ctrl+K to the terminal: their commands do not exist yet", async () => {
+    await open();
+
+    expect(ctrl("[")).toBe(true);
+    expect(ctrl("k")).toBe(true);
+  });
+
+  it("uses a key from the file, and the default no longer does anything", async () => {
+    h.keymapState = {
+      bindings: [
+        { command: "terminal.next_tab", keys: "Ctrl+Tab", when: "focus:app", defaultKeys: "Ctrl+Tab" },
+        { command: "session.new", keys: "Ctrl+N", when: "focus:app", defaultKeys: "Ctrl+T" },
+        { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
+        { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
+        { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
+        { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
+      ],
+      problem: null,
+    };
+    await open();
+
+    expect(ctrl("t")).toBe(true);
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
+    await waitFor(() => {
+      ctrl("n");
+      expect(screen.getByTestId("serial-dialog")).toBeTruthy();
+    });
+  });
+
+  it("shows the keys beside the menu items that work, and none beside those that do not", async () => {
+    await open();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
+    expect(screen.getByRole("menuitem", { name: "New session…" }).textContent).toContain("Ctrl+T");
+    expect(screen.getByRole("menuitem", { name: "Close tab" }).textContent).toContain("Ctrl+W");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tools" }));
+
+    // The palette has no command behind it yet, so no key is promised for it.
+    expect(screen.getByRole("menuitem", { name: "Command palette" }).textContent).not.toMatch(/Ctrl/);
+  });
+
+  it("shows the key of the settings in the title of the gear", async () => {
+    await open();
+
+    expect(screen.getByRole("button", { name: "Settings" }).getAttribute("title")).toBe("Settings (Ctrl+,)");
+  });
+
+  it("pauses the keys while a key is being recorded in the settings, and saves the new one", async () => {
+    await open([view()]);
+    ctrl(",");
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Change keys for New session" }));
+    const field = screen.getByRole("textbox", { name: /Press the new keys/ });
+    // Ctrl+W would close the tab if the keys were not paused.
+    fireEvent.keyDown(field, { key: "n", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(h.keymapWrites).toHaveLength(1));
+    expect(h.closed).toEqual([]);
+  });
+});
+
+describe("App key bindings gaps found by mutation", () => {
+  it("does not ask the backend to close anything on Ctrl+W when no tab is open", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    const scope = document.createElement("div");
+    scope.dataset.focusScope = "terminal";
+    document.body.append(scope);
+
+    // Wait until the keys are live by watching a binding that does work.
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: ",", ctrlKey: true });
+      expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    });
+    fireEvent.keyDown(scope, { key: "w", ctrlKey: true });
+
+    expect(h.closed).toEqual([]);
+    scope.remove();
   });
 });
