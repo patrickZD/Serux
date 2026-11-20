@@ -330,6 +330,7 @@ product_version: v0.1.0
   - 验收：预置金丝雀口令，跑完 SSH 登录、导出全流程。会话目录、导出文件、前端状态快照（序列化导出）里金丝雀命中数为 0。
   - Verify：`cargo test -p serux-store --test canary`、`npm test -- canary`。
   - 依赖：T15、T32、T41。文件：`crates/serux-store/tests/canary.rs`、`ui/src/test/canary.test.ts`、`tests/fixtures/canary/*`。规模：S。
+  - 进度（2026-11-21，未打勾）：后端 `crates/serux-store/tests/canary.rs` 4 项：会话目录、导出的文本日志、复制出的会话目录、记录查找和前后文返回值，都查口令的明文、小写、base64、URL-safe base64、小写和大写十六进制、`\xNN` 转义写法；每项另有一个非口令的标记行必须能找到，防止流程什么都没产生也算通过。前端 `ui/src/test/canary.test.tsx` 6 项：在密码框里时快照能找到它（证明快照有效），发送后、取消后、Esc 后、显示为明文再发送后，页面、所有输入框的值、localStorage、sessionStorage、写给设置和快捷键文件的内容、console 输出里都没有。文件名与原计划不同：前端用 `.tsx`（要渲染 App），不需要 `tests/fixtures/canary/*`（口令是测试内的常量，不是脱敏夹具）。**没有覆盖**：真实 SSH 登录的整条链路（T30–T33 你还没在真实服务器上验证）；`serux-agent` 和模型请求体（v0.1 没有）。变异检查：存储和导出的 2 项变异被抓；前端“存进 localStorage”“写进 console”2 项被抓，“发送后不清空输入框”“取消时不清空输入框”2 项存活：输入框在发送后会随弹窗一起卸载，页面里本来就没有，这两处清空是纵深防护，测试看不到差别。
 
 - [ ] **T44 `serux-network::check`（AC-46、RL-13、RL-24）**
   - 验收：`network.enabled = disabled | limited | full`，默认 `limited`。v0.1 白名单只有用户配置的 SSH 目标，白名单外拒绝并记录。SSH 连接前调用 `check`。禁止其他模块直接建立到外网的连接（`tools/check-deps.py` 加一条规则：除 `serux-network` 和 `serux-transport` 外不得依赖网络 crate）。空跑 1 小时拒绝日志为 0。
