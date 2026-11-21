@@ -196,6 +196,8 @@ pub enum LlmError {
     Refusal,
     /// 400: the endpoint rejected the request parameters.
     InvalidRequest,
+    /// 404: wrong address or unknown model.
+    NotFound,
     ContextOverflow,
     EgressDenied,
     Protocol(&'static str),
@@ -211,6 +213,7 @@ impl fmt::Display for LlmError {
             Self::Server(code) => write!(f, "server error {code}"),
             Self::Refusal => f.write_str("the model refused the request"),
             Self::InvalidRequest => f.write_str("the endpoint rejected the request parameters"),
+            Self::NotFound => f.write_str("the endpoint address or model was not found"),
             Self::ContextOverflow => f.write_str("context_overflow"),
             Self::EgressDenied => f.write_str("egress_denied"),
             Self::Protocol(what) => write!(f, "protocol error: {what}"),

@@ -6,7 +6,6 @@
 //! (ADR-0043 D-E).
 
 mod adapter;
-#[allow(dead_code)] // HttpTransport calls the request builder in T49c; drop the allow there.
 mod anthropic;
 mod anthropic_stream;
 mod http;
@@ -17,7 +16,7 @@ mod sse;
 
 pub use adapter::{Adapter, AdapterCapabilities, Io, ModelStream, OpenAiAdapter, TurnRequest};
 pub use anthropic::{AnthropicAdapter, AnthropicConfig, Compat};
-pub use http::HttpTransport;
+pub use http::{HttpTransport, TransportOptions};
 pub use mock::ScriptedAdapter;
 pub use model::{
     ContentBlock, Egress, History, KeyProvider, LlmError, Opaque, RedactError, Redacted, Redactor,

@@ -3,13 +3,22 @@
 //! Builds the JSON body and the `anthropic-beta` header only. Sending it, with
 //! the egress check, retries and timeouts, is `HttpTransport` (T49c).
 
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use reqwest::Url;
 use serde_json::{json, Map, Value};
 
+use crate::http::{HttpTransport, Post, TransportOptions};
 use crate::profile::{Effort, Profile};
-use crate::{ContentBlock, Role, ToolDef, TurnRequest, WireMessage};
+use crate::{ContentBlock, Io, LlmError, ModelStream, Role, ToolDef, TurnRequest, WireMessage};
 
 const BETA_FALLBACKS: &str = "server-side-fallback-2026-07-01";
 const BETA_COMPACTION: &str = "compact-2026-01-12";
+/// API version header. One line to change if an endpoint or gateway wants
+/// another; Serux sends none of the fields the newer versions reject.
+const ANTHROPIC_VERSION: &str = "2026-10-21";
 
 /// `compat` of an endpoint (DESIGN.md section 4.10.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -31,27 +40,100 @@ pub struct AnthropicConfig {
     pub compat: Compat,
     /// Endpoint setting: allow server-side refusal fallbacks.
     pub fallbacks: bool,
+    /// `http://host:port` CONNECT proxy, or `None` for a direct connection.
+    pub proxy: Option<String>,
+    /// `network.enabled = disabled`: only loopback targets and proxies.
+    pub loopback_only: bool,
+    /// Retries after the first attempt, for 429, 5xx and network errors.
+    pub max_retries: u32,
+    pub backoff_base: Duration,
 }
 
+/// Cheap to clone: the connection pool and settings are shared.
 #[derive(Debug, Clone)]
 pub struct AnthropicAdapter {
+    state: Arc<State>,
+}
+
+#[derive(Debug)]
+struct State {
     config: AnthropicConfig,
+    url: Url,
+    transport: HttpTransport,
 }
 
 impl AnthropicAdapter {
-    pub fn new(config: AnthropicConfig) -> Self {
-        Self { config }
+    /// Validates the endpoint settings (DESIGN.md section 4.10.3) and builds the
+    /// connection pool for it.
+    pub fn new(config: AnthropicConfig) -> Result<Self, LlmError> {
+        let base = validate_base_url(&config.base_url)?;
+        if config.loopback_only {
+            let proxy_ok = match &config.proxy {
+                Some(raw) => Url::parse(raw).map(|u| is_loopback(&u)).unwrap_or(false),
+                None => true,
+            };
+            if !proxy_ok {
+                return Err(LlmError::Protocol(
+                    "proxy must be loopback when network is disabled",
+                ));
+            }
+        }
+        let options = TransportOptions {
+            proxy: config.proxy.clone(),
+            loopback_only: config.loopback_only,
+            max_retries: config.max_retries,
+            backoff_base: config.backoff_base,
+        };
+        let transport = HttpTransport::new(&base, &options)?;
+        let url = Url::parse(&format!(
+            "{}/v1/messages",
+            base.as_str().trim_end_matches('/')
+        ))
+        .map_err(|_| LlmError::Protocol("bad base url"))?;
+        let state = State {
+            config,
+            url,
+            transport,
+        };
+        Ok(Self {
+            state: Arc::new(state),
+        })
+    }
+
+    /// Sends the turn and returns the live stream.
+    pub(crate) async fn start(
+        &self,
+        req: TurnRequest,
+        io: &Io<'_>,
+    ) -> Result<ModelStream, LlmError> {
+        let body = serde_json::to_vec(&self.request_body(&req))
+            .map_err(|_| LlmError::Protocol("request could not be encoded"))?;
+        let mut headers = vec![
+            ("content-type", "application/json".to_owned()),
+            ("anthropic-version", ANTHROPIC_VERSION.to_owned()),
+        ];
+        if let Some(betas) = self.beta_header() {
+            headers.push(("anthropic-beta", betas));
+        }
+        let post = Post {
+            url: &self.state.url,
+            headers: &headers,
+            key_ref: self.state.config.key_ref.as_deref(),
+            body: &body,
+        };
+        let response = self.state.transport.post_sse(io, &post).await?;
+        Ok(ModelStream::live(response, io.idle_timeout))
     }
 
     fn profile(&self) -> Profile {
-        match self.config.compat {
+        match self.state.config.compat {
             Compat::Minimal => Profile::minimal(),
-            Compat::Auto => Profile::for_model(&self.config.model),
+            Compat::Auto => Profile::for_model(&self.state.config.model),
         }
     }
 
     fn sends_fallbacks(&self) -> bool {
-        self.profile().fallbacks && self.config.fallbacks
+        self.profile().fallbacks && self.state.config.fallbacks
     }
 
     /// Value of the `anthropic-beta` header, `None` when no beta is used.
@@ -72,7 +154,7 @@ impl AnthropicAdapter {
     pub(crate) fn request_body(&self, req: &TurnRequest) -> Value {
         let profile = self.profile();
         let mut body = Map::new();
-        body.insert("model".into(), json!(self.config.model));
+        body.insert("model".into(), json!(self.state.config.model));
         body.insert("max_tokens".into(), json!(req.max_tokens));
         body.insert("stream".into(), json!(true));
         if let Some(system) = &req.system {
@@ -96,7 +178,7 @@ impl AnthropicAdapter {
                 json!({"type": "adaptive", "display": "summarized"}),
             );
         }
-        if let Some(effort) = profile.clamp_effort(self.config.effort) {
+        if let Some(effort) = profile.clamp_effort(self.state.config.effort) {
             body.insert("output_config".into(), json!({"effort": effort.as_str()}));
         }
         if self.sends_fallbacks() {
@@ -109,6 +191,37 @@ impl AnthropicAdapter {
             );
         }
     }
+}
+
+/// `https://`, or `http://` for a loopback host only; no query, fragment or
+/// user info (DESIGN.md section 4.10.3).
+fn validate_base_url(raw: &str) -> Result<Url, LlmError> {
+    let url = Url::parse(raw).map_err(|_| LlmError::Protocol("bad base url"))?;
+    let clean = url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some();
+    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && is_loopback(&url));
+    if clean && scheme_ok {
+        Ok(url)
+    } else {
+        Err(LlmError::Protocol(
+            "base url must be https, or http on loopback",
+        ))
+    }
+}
+
+fn is_loopback(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<IpAddr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or(false)
 }
 
 fn system_blocks(text: &str) -> Value {
@@ -181,6 +294,10 @@ mod tests {
             effort: Effort::High,
             compat: Compat::Auto,
             fallbacks: true,
+            proxy: None,
+            loopback_only: false,
+            max_retries: 0,
+            backoff_base: Duration::from_millis(1),
         }
     }
 
@@ -206,7 +323,9 @@ mod tests {
     }
 
     fn body(model: &str) -> serde_json::Value {
-        AnthropicAdapter::new(config(model)).request_body(&request())
+        AnthropicAdapter::new(config(model))
+            .expect("new")
+            .request_body(&request())
     }
 
     #[test]
@@ -263,7 +382,7 @@ mod tests {
     fn compat_minimal_overrides_a_known_model() {
         let mut cfg = config("claude-opus-5-5");
         cfg.compat = Compat::Minimal;
-        let adapter = AnthropicAdapter::new(cfg);
+        let adapter = AnthropicAdapter::new(cfg).expect("new");
         let b = adapter.request_body(&request());
         for key in [
             "thinking",
@@ -281,20 +400,22 @@ mod tests {
     fn the_endpoint_can_turn_fallbacks_off() {
         let mut cfg = config("claude-opus-5-5");
         cfg.fallbacks = false;
-        let adapter = AnthropicAdapter::new(cfg);
+        let adapter = AnthropicAdapter::new(cfg).expect("new");
         assert!(adapter.request_body(&request()).get("fallbacks").is_none());
         assert_eq!(adapter.beta_header().as_deref(), Some("compact-2026-01-12"));
     }
 
     #[test]
     fn beta_header_lists_exactly_the_features_the_body_uses() {
-        let adapter = AnthropicAdapter::new(config("claude-opus-5-5"));
+        let adapter = AnthropicAdapter::new(config("claude-opus-5-5")).expect("new");
         assert_eq!(
             adapter.beta_header().as_deref(),
             Some("server-side-fallback-2026-07-01,compact-2026-01-12")
         );
         assert_eq!(
-            AnthropicAdapter::new(config("claude-haiku-4-5")).beta_header(),
+            AnthropicAdapter::new(config("claude-haiku-4-5"))
+                .expect("new")
+                .beta_header(),
             None
         );
     }
@@ -303,7 +424,9 @@ mod tests {
     fn an_effort_the_model_lacks_steps_down() {
         let mut cfg = config("claude-opus-4-6");
         cfg.effort = Effort::Xhigh;
-        let b = AnthropicAdapter::new(cfg).request_body(&request());
+        let b = AnthropicAdapter::new(cfg)
+            .expect("new")
+            .request_body(&request());
         assert_eq!(b["output_config"], json!({"effort": "high"}));
     }
 
@@ -311,7 +434,9 @@ mod tests {
     fn without_tools_there_is_no_tool_choice() {
         let mut req = request();
         req.tools.clear();
-        let b = AnthropicAdapter::new(config("claude-opus-5-5")).request_body(&req);
+        let b = AnthropicAdapter::new(config("claude-opus-5-5"))
+            .expect("new")
+            .request_body(&req);
         assert!(b.get("tools").is_none());
         assert!(b.get("tool_choice").is_none());
     }
@@ -351,7 +476,9 @@ mod tests {
                 }],
             }),
         ];
-        let b = AnthropicAdapter::new(config("claude-opus-5-5")).request_body(&req);
+        let b = AnthropicAdapter::new(config("claude-opus-5-5"))
+            .expect("new")
+            .request_body(&req);
         assert_eq!(
             b["messages"],
             json!([

@@ -73,10 +73,10 @@ impl Adapter {
         }
     }
 
-    pub async fn start(&self, _req: TurnRequest, _io: &Io<'_>) -> Result<ModelStream, LlmError> {
+    pub async fn start(&self, req: TurnRequest, io: &Io<'_>) -> Result<ModelStream, LlmError> {
         match self {
             Self::Scripted(s) => Ok(ModelStream::from_script(s.script.clone())),
-            Self::Anthropic(_) => Err(LlmError::Protocol("anthropic adapter lands in T49")),
+            Self::Anthropic(a) => a.start(req, io).await,
             Self::OpenAi(_) => Err(LlmError::Protocol("openai adapter lands in T50")),
         }
     }
@@ -92,27 +92,21 @@ enum Inner {
     /// Recorded SSE bytes, run through the same parser and mapper a live
     /// response uses.
     Replay(Box<Replay>),
+    Live(Box<Live>),
 }
 
-struct Replay {
-    chunks: VecDeque<Vec<u8>>,
+/// SSE bytes in, `StreamEvent`s out. Any error ends the stream.
+#[derive(Default)]
+struct Pipe {
     parser: SseParser,
     mapper: StreamMapper,
     ready: VecDeque<Result<StreamEvent, LlmError>>,
     ended: bool,
 }
 
-impl Replay {
-    /// Feeds the next chunk, or ends the stream. Any error ends it.
-    fn advance(&mut self) {
-        let Some(chunk) = self.chunks.pop_front() else {
-            self.ended = true;
-            if let Err(e) = self.mapper.finish(self.parser.has_pending()) {
-                self.ready.push_back(Err(e));
-            }
-            return;
-        };
-        let events = match self.parser.push(&chunk) {
+impl Pipe {
+    fn feed(&mut self, chunk: &[u8]) {
+        let events = match self.parser.push(chunk) {
             Ok(events) => events,
             Err(e) => return self.fail(e),
         };
@@ -124,9 +118,39 @@ impl Replay {
         }
     }
 
+    /// The byte stream ended. Ending before `message_stop` is a cut connection.
+    fn finish(&mut self) {
+        self.ended = true;
+        if let Err(e) = self.mapper.finish(self.parser.has_pending()) {
+            self.ready.push_back(Err(e));
+        }
+    }
+
     fn fail(&mut self, error: LlmError) {
         self.ended = true;
         self.ready.push_back(Err(error));
+    }
+}
+
+struct Replay {
+    chunks: VecDeque<Vec<u8>>,
+    pipe: Pipe,
+}
+
+struct Live {
+    response: reqwest::Response,
+    idle_timeout: Duration,
+    pipe: Pipe,
+}
+
+impl Live {
+    async fn advance(&mut self) {
+        match tokio::time::timeout(self.idle_timeout, self.response.chunk()).await {
+            Ok(Ok(Some(chunk))) => self.pipe.feed(&chunk),
+            Ok(Ok(None)) => self.pipe.finish(),
+            Ok(Err(_)) => self.pipe.fail(LlmError::Network),
+            Err(_) => self.pipe.fail(LlmError::Timeout),
+        }
     }
 }
 
@@ -136,27 +160,44 @@ impl ModelStream {
             Script::Events(events) => Inner::Events(events),
             Script::SseChunks(chunks) => Inner::Replay(Box::new(Replay {
                 chunks,
-                parser: SseParser::default(),
-                mapper: StreamMapper::default(),
-                ready: VecDeque::new(),
-                ended: false,
+                pipe: Pipe::default(),
             })),
         };
         Self { inner }
     }
 
+    pub(crate) fn live(response: reqwest::Response, idle_timeout: Duration) -> Self {
+        let live = Live {
+            response,
+            idle_timeout,
+            pipe: Pipe::default(),
+        };
+        Self {
+            inner: Inner::Live(Box::new(live)),
+        }
+    }
+
     pub async fn next(&mut self) -> Option<Result<StreamEvent, LlmError>> {
-        match &mut self.inner {
-            Inner::Events(events) => events.pop_front(),
-            Inner::Replay(replay) => loop {
-                if let Some(item) = replay.ready.pop_front() {
-                    return Some(item);
-                }
-                if replay.ended {
-                    return None;
-                }
-                replay.advance();
-            },
+        loop {
+            let pipe = match &mut self.inner {
+                Inner::Events(events) => return events.pop_front(),
+                Inner::Replay(r) => &mut r.pipe,
+                Inner::Live(l) => &mut l.pipe,
+            };
+            if let Some(item) = pipe.ready.pop_front() {
+                return Some(item);
+            }
+            if pipe.ended {
+                return None;
+            }
+            match &mut self.inner {
+                Inner::Replay(r) => match r.chunks.pop_front() {
+                    Some(chunk) => r.pipe.feed(&chunk),
+                    None => r.pipe.finish(),
+                },
+                Inner::Live(l) => l.advance().await,
+                Inner::Events(_) => {}
+            }
         }
     }
 
@@ -165,7 +206,7 @@ impl ModelStream {
     pub(crate) async fn next_raw_chunk(&mut self) -> Option<Vec<u8>> {
         match &mut self.inner {
             Inner::Replay(replay) => replay.chunks.pop_front(),
-            Inner::Events(_) => None,
+            _ => None,
         }
     }
 }
