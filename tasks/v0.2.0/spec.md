@@ -4,7 +4,7 @@ title: Serux v0.2.0 AI 读取与分析 spec
 diataxis: reference
 audience: engineer
 owner: fae-tooling
-status: review
+status: approved
 visibility: internal
 last_verified: null
 review_due: null
@@ -14,7 +14,7 @@ product_version: v0.2.0
 
 # Serux v0.2.0 AI 读取与分析 spec
 
-> 评审稿。范围来源是 `docs/ROADMAP.md` 的 v0.2，按维护者 2026-11-21 的取舍收窄（§2.2）。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.1（T1 到 T46），从 T47 起，在 plan 阶段分配。开发分支 `release/v0.2.0`，从 `release/T30` 切出（main 只有基线文档，维护者 2026-11-21 选定）。
+> 已评审（维护者 2026-11-21 同意 §6 的全部建议）。范围来源是 `docs/ROADMAP.md` 的 v0.2，按维护者 2026-11-21 的取舍收窄（§2.2）。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.1（T1 到 T46），从 T47 起，在 plan 阶段分配。开发分支 `release/v0.2.0`，从 `release/T30` 切出（main 只有基线文档，维护者 2026-11-21 选定）。
 
 ## 1. 目标
 
@@ -54,7 +54,7 @@ AI 侧出任何问题（未配置、断网、超时、限流、拒答、脱敏�
 | `host_probe` 本机读取（F-AI-14、AC-23、ADR-0018） | 维护者 2026-11-21 决定后移 |
 | 任务时间线（§3.6 第三块）和“当前任务” | 维护者 2026-11-21 决定后移。本版没有 AI 动作，时间线上几乎没有内容 |
 | 权限模式切换、权限引擎、审批卡片、`run_command`、`send_keys`、`wait_for`、`login`、`request_user_action`、`read_action_output` | v0.3 起 |
-| “问 AI”在选中行下方原地展开的内联对话（ADR-0034） | 本版只用侧栏，见 §6 Q3 |
+| “问 AI”在选中行下方原地展开的内联对话（ADR-0034） | 本版只用侧栏，见 §6 Q3（已决） |
 | 生成 Skill、记忆、回答反馈（F-AI-10、11、19，ADR-0016、0026、0039） | 后续版本 |
 | 本机终端的引用（AC-38、AC-39 的 PowerShell、bash 部分） | 本机终端还没有做 |
 | 统计看板（§3.8） | 依赖 AI 提取问题类型，版本待排 |
@@ -103,16 +103,16 @@ AC-19、AC-20、AC-23、AC-43、AC-44、AC-47 随 §2.2 的后移项一起后移
 仅列出相对 `CLAUDE.md` 边界的本版补充。
 
 - Always：AI 路径的任何失败都停在 AI 面板里，不进终端的读写路径；`serux-transport`、`serux-term` 不依赖 `serux-agent`、`serux-llm`，由 `tools/check-deps.py` 检查（RL-06）。发往模型的每一段内容先过脱敏器，设备输出一律包进不可信定界符（RL-04、RL-08）。模型输出只当文本渲染（RL-15）。API key 只在后端读取，前端只见端点 id 和显示名。
-- Ask first，本版预计触发的依赖（plan 阶段逐项列出许可证和用途，评审通过后才引入，并过 `cargo deny`）：
+- 依赖（维护者 2026-11-21 同意引入下列各项；plan 阶段逐项列出许可证和用途，引入时过 `cargo deny` 和前端许可证检查，清单外的依赖仍要先问）：
   - Rust：HTTP 客户端 `reqwest`（只开 rustls 和流式响应），`futures-util`。SSE 解析优先自己写，不引库。三个工具的入参校验手写，不引 JSON Schema 库。
   - npm：一个 Markdown 渲染库，要求能整体关闭原始 HTML（候选 `markdown-it`）。
-- Ask first，磁盘格式（plan 阶段给出字段，确认后才写代码）：
-  - 端点配置的存放位置和字段（见 §6 Q1）。
+- 磁盘格式（位置已定，见 §6；字段在 plan 阶段写进 DESIGN，字段有变动仍要先问）：
+  - 端点配置放 `<SERUX_HOME>/endpoints.toml`（Q1）。
   - 设备档案新增：所选端点、首次外发确认的结果、按设备关闭的脱敏类别、自定义词。
   - 会话目录新增 `chat.jsonl`；`events.jsonl` 新增事件类型。
-  - 版本更新轮播“看过的版本号”（见 §6 Q7）。
+  - `config.toml` 的 `appearance.whats_new_seen`（Q7）。
   - `keymap.toml` 格式不变，只是多了可配置的命令。
-- Ask first，凭据处理：API key 在设置窗口输入时经过 WebView 一次，之后只在后端；凭据引用的格式见 §6 Q1。这与 §4.12 临时口令的例外同类，需要确认。
+- 凭据处理（维护者 2026-11-21 同意）：API key 在设置窗口输入时经过 WebView 一次，之后只在后端，与 §4.12 临时口令的例外同类。引用格式 `cred://endpoint/<endpoint_id>`（Q1）。
 - Never：把设备输出或模型输出发往已配置端点以外的地址（RL-13）。给 AI 加任何会发送字节的工具（本版）。把未脱敏的请求体写进日志或 `chat.jsonl`。在 CI 里调用真实模型 API。
 
 ## 5. 实现参数初值
@@ -129,18 +129,20 @@ AC-19、AC-20、AC-23、AC-43、AC-44、AC-47 随 §2.2 的后移项一起后移
 | `<DEFAULT_EFFORT>` | `high`，可按端点改 | 用录制的日志分析任务比较 `medium` 和 `high` 的结果，需要真实 API，H 层人工做 |
 | `<STOP_HOTKEY>` | `Esc`（`ai.stop`，只在 AI 面板焦点内） | AC-73 |
 | `<STOP_LATENCY_MS>` | 200 | AC-73 |
-| `<CONTEXT_COMPACT_THRESHOLD>` | 待 §6 Q4 定 | — |
+| `<CONTEXT_COMPACT_THRESHOLD>` | Anthropic：服务端 compaction 的默认触发值（150K 输入 token）。OpenAI 兼容：端点上下文长度的 80%，上下文长度按端点配置，未填时按 32768 token | Anthropic 用 mock 回放 compaction 块；OpenAI 兼容用 mock 返回的 usage 验证提示出现的时机 |
 
 ## 6. 开放问题
 
-| 编号 | 问题 | 建议 | 影响 |
+全部按建议决定（维护者 2026-11-21）。
+
+| 编号 | 问题 | 决定 | 影响 |
 |---|---|---|---|
-| Q1 | 端点配置放在哪里，API key 的凭据引用怎么写。§4.12 的格式 `cred://<device_id>/<name>` 是按设备的，端点 key 不属于任何设备 | 端点放 `<SERUX_HOME>/endpoints.toml`（独立于 `config.toml`，坏了只影响 AI）；key 引用写 `cred://endpoint/<endpoint_id>`，`endpoint` 作为保留前缀，不允许做设备 id | 磁盘格式和凭据处理，plan 前要定 |
-| Q2 | P-04：团队实际用哪些私有端点、模型名、是否支持工具调用 | M 层用 mock，不阻塞 plan；H 层需要至少一个真实私有端点 | 影响 F-LLM-03 探测的实机验证 |
-| Q3 | ADR-0034 的“问 AI”是原地展开内联对话，原型图 5 也画了内联框。本版是否只用侧栏 | 本版只用侧栏：一个会话、一处输入，先把引用和流式做稳。内联对话放到后续版本，ADR-0034 和原型图 5 加注版本 | 影响 AI 面板和终端的工作量 |
-| Q4 | 长对话接近上下文上限时怎么办 | Anthropic 端点用服务端 compaction（beta `compact-2026-01-12`）；OpenAI 兼容端点先只提示 FAE 新开对话，由 Serux 生成摘要的做法后移 | 影响 `<CONTEXT_COMPACT_THRESHOLD>` 和适配器工作量 |
-| Q5 | 对话中途在模型选择器里换端点 | 同一协议的端点之间直接切换，下条消息用新端点；跨协议（Anthropic 与 OpenAI 兼容之间）开一个新对话，旧对话的引用卡片带过去。思考块只对产生它的模型有效，跨协议无法回传 | 影响 §3.6 模型选择器的行为 |
-| Q6 | 你测试 v0.1.0 时发现的问题在哪个分支修 | 在 `release/T30` 修并提交，再合入 `release/v0.2.0`，v0.1 的补丁版本不夹带 v0.2 的代码 | 影响分支管理 |
-| Q7 | 版本更新轮播“看过的版本号”放在哪里 | `config.toml` 的 `appearance` 表加 `whats_new_seen`（字符串，版本号），缺省为空。旧版本读到未知键会忽略 | 磁盘格式，plan 前要定 |
-| Q8 | v0.1 spec Q6 遗留：知识包和 Skill 按什么字段匹配设备 | 随 Skill 一起后移，本版不定 | 不影响本版 |
+| Q1 | 端点配置放在哪里，API key 的凭据引用怎么写。§4.12 的格式 `cred://<device_id>/<name>` 是按设备的，端点 key 不属于任何设备 | 端点放 `<SERUX_HOME>/endpoints.toml`（独立于 `config.toml`，坏了只影响 AI）；key 引用写 `cred://endpoint/<endpoint_id>`，`endpoint` 作为保留前缀，不允许做设备 id | 已决 |
+| Q2 | P-04：团队实际用哪些私有端点、模型名、是否支持工具调用 | M 层用 mock，不阻塞 plan；H 层需要至少一个真实私有端点 | 仍开放：影响 F-LLM-03 探测的实机验证，不阻塞 plan |
+| Q3 | ADR-0034 的“问 AI”是原地展开内联对话，原型图 5 也画了内联框。本版是否只用侧栏 | 本版只用侧栏：一个会话、一处输入，先把引用和流式做稳。内联对话放到后续版本，ADR-0034 和原型图 5 加注版本 | 已决 |
+| Q4 | 长对话接近上下文上限时怎么办 | Anthropic 端点用服务端 compaction（beta `compact-2026-01-12`）；OpenAI 兼容端点先只提示 FAE 新开对话，由 Serux 生成摘要的做法后移 | 已决 |
+| Q5 | 对话中途在模型选择器里换端点 | 同一协议的端点之间直接切换，下条消息用新端点；跨协议（Anthropic 与 OpenAI 兼容之间）开一个新对话，旧对话的引用卡片带过去。思考块只对产生它的模型有效，跨协议无法回传 | 已决 |
+| Q6 | 你测试 v0.1.0 时发现的问题在哪个分支修 | 在 `release/T30` 修并提交，再合入 `release/v0.2.0`，v0.1 的补丁版本不夹带 v0.2 的代码 | 已决 |
+| Q7 | 版本更新轮播“看过的版本号”放在哪里 | `config.toml` 的 `appearance` 表加 `whats_new_seen`（字符串，版本号），缺省为空。旧版本读到未知键会忽略 | 已决 |
+| Q8 | v0.1 spec Q6 遗留：知识包和 Skill 按什么字段匹配设备 | 随 Skill 一起后移，本版不定 | 已决 |
 
