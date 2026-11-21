@@ -267,7 +267,9 @@
     "remove": "Remove tag {{name}}",
     "renameTag": "Rename tag {{name}}",
     "searchLabel": "Search tags",
-    "searchPlaceholder": "Search or create a tag"
+    "searchPlaceholder": "Search or create a tag",
+    "words": "Words ({{count}})",
+    "wordsOf": "Custom words of {{name}}"
   },
   "terminal": {
     "unavailable": "The terminal could not be opened"
@@ -597,5 +599,14 @@
     "addWord": "Add word",
     "removeWord": "Remove word {{word}}",
     "wordHint": "A word that is part of a host name or domain also hides it from the AI, which makes network troubleshooting harder."
+  },
+  "consent": {
+    "title": "Send data to a cloud model?",
+    "body": "The content of this turn goes to {{name}}, which runs in the cloud. It leaves this computer. Send it only if the customer agrees.",
+    "view": "View what will be sent",
+    "bytes": "{{count}} bytes",
+    "cut": "Showing the first and last part of it.",
+    "deny": "Do not send",
+    "allow": "The customer agrees, send"
   }
 }

@@ -267,7 +267,9 @@
     "remove": "移除标签 {{name}}",
     "renameTag": "重命名标签 {{name}}",
     "searchLabel": "搜索标签",
-    "searchPlaceholder": "搜索或新建标签"
+    "searchPlaceholder": "搜索或新建标签",
+    "words": "自定义词（{{count}}）",
+    "wordsOf": "{{name}} 的自定义词"
   },
   "terminal": {
     "unavailable": "无法打开终端"
@@ -597,5 +599,14 @@
     "addWord": "添加",
     "removeWord": "删除词 {{word}}",
     "wordHint": "词若出现在主机名或域名里，AI 也看不到它，会影响网络排查。"
+  },
+  "consent": {
+    "title": "把数据发给云端模型？",
+    "body": "这一轮的内容会发给 {{name}}，它运行在云端，数据会离开这台电脑。客户同意后才能发送。",
+    "view": "查看将发送的内容",
+    "bytes": "共 {{count}} 字节",
+    "cut": "这里只显示开头和结尾。",
+    "deny": "不发送",
+    "allow": "客户同意，发送"
   }
 }

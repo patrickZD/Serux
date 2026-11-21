@@ -1,12 +1,12 @@
 import "../theme/dialog.css";
 import "./device.css";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import type { EndpointView } from "../settings/endpointsApi";
+import { CustomWords } from "./CustomWords";
 
 /** What the section edits. Mirrors the AI fields of a device (DESIGN.md F-DEV-07). */
 export interface AiValue {
@@ -50,21 +50,11 @@ export function AiEgress({
 }) {
   const { t } = useTranslation();
   const ids = useId();
-  const [word, setWord] = useState("");
   const inUse = endpointInUse(value, endpoints);
 
   const toggle = (name: string, on: boolean) => {
     const off = value.redactionOff.filter((n) => n !== name);
     onChange({ ...value, redactionOff: on ? off : [...off, name] });
-  };
-
-  const addWord = () => {
-    const next = word.trim();
-    setWord("");
-    if (next === "" || value.customTerms.includes(next)) {
-      return;
-    }
-    onChange({ ...value, customTerms: [...value.customTerms, next] });
   };
 
   return (
@@ -114,39 +104,10 @@ export function AiEgress({
       </ul>
 
       <p className="srx-ai__sub">{t("aiEgress.words")}</p>
-      <div className="srx-ai__add">
-        <input
-          type="text"
-          aria-label={t("aiEgress.wordInput")}
-          value={word}
-          onChange={(e) => setWord(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              // Enter must not submit the device form around this section.
-              e.preventDefault();
-              addWord();
-            }
-          }}
-        />
-        <button type="button" onClick={addWord}>
-          {t("aiEgress.addWord")}
-        </button>
-      </div>
-      <ul className="srx-ai__words">
-        {value.customTerms.map((w) => (
-          <li key={w} className="srx-ai__word">
-            <span>{w}</span>
-            <button
-              type="button"
-              aria-label={t("aiEgress.removeWord", { word: w })}
-              onClick={() => onChange({ ...value, customTerms: value.customTerms.filter((x) => x !== w) })}
-            >
-              <Icon name="close" size={10} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="srx-nf__hint">{t("aiEgress.wordHint")}</p>
+      <CustomWords
+        terms={value.customTerms}
+        onChange={(customTerms) => onChange({ ...value, customTerms })}
+      />
     </fieldset>
   );
 }

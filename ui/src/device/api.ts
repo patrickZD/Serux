@@ -136,3 +136,15 @@ export function setDeviceAi(id: string, form: AiSettingsForm): Promise<Catalog> 
 export function setTagTerms(id: string, terms: string[]): Promise<Catalog> {
   return call<Catalog>("tag_terms_set", { id, terms });
 }
+
+/** What the backend decided after the customer answered. `declined` sends nothing. */
+export type ConsentAnswer = "send" | "declined";
+
+/** The customer's answer to the first send of a device to a cloud endpoint. */
+export function answerConsent(
+  device: string,
+  endpointId: string,
+  allow: boolean,
+): Promise<ConsentAnswer> {
+  return call<ConsentAnswer>("consent_answer", { device, endpointId, allow });
+}
