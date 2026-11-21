@@ -25,13 +25,13 @@ ALLOWED = {
 APP_CRATE = "serux-app"
 
 # DESIGN.md 4.18.1 (RL-13, RL-24): crates that open network connections. Only
-# these two workspace crates may depend on one; everything else reaches the
+# these workspace crates may depend on one; everything else reaches the
 # network through them, behind `serux-network::check`.
 #
 # `tokio` is not in the list: it is also the async runtime the app uses without
 # any socket. What turns it into a network client is its `net` feature, which is
 # a feature of the library, not a crate of its own.
-NETWORK_ALLOWED = {"serux-network", "serux-transport"}
+NETWORK_ALLOWED = {"serux-network", "serux-transport", "serux-llm"}
 NETWORK_CRATES = {
     "reqwest",
     "hyper",

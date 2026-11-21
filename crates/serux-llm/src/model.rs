@@ -1,0 +1,305 @@
+//! Provider-neutral message model (DESIGN.md section 4.10, ADR-0043 D-C, D-E).
+
+use std::fmt;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+/// Redaction failed. The request that needed the text cannot be built (RL-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RedactError(pub String);
+
+impl fmt::Display for RedactError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "redaction failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for RedactError {}
+
+/// Applies the redaction rules. Implemented by `serux-agent`.
+pub trait Redactor {
+    fn redact(&self, raw: &str) -> Result<String, RedactError>;
+}
+
+/// Text that is allowed to leave for a model endpoint.
+///
+/// The only constructors take a [`Redactor`] or a `&'static str`, so an adapter
+/// can never receive unredacted device text.
+///
+/// ```compile_fail
+/// let _ = serux_llm::Redacted("raw device output".to_string());
+/// ```
+///
+/// ```compile_fail
+/// let _ = serux_llm::Redacted::from_string("raw device output".to_string());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Redacted(String);
+
+impl Redacted {
+    pub fn through(redactor: &dyn Redactor, raw: &str) -> Result<Self, RedactError> {
+        redactor.redact(raw).map(Self)
+    }
+
+    /// Fixed text compiled into the program, such as the system prompt.
+    pub fn fixed(text: &'static str) -> Self {
+        Self(text.to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A block the provider produced (signed thinking, compaction, fallback). It is
+/// replayed byte for byte and cannot be built outside this crate.
+///
+/// ```compile_fail
+/// let _ = serux_llm::Opaque { raw: serde_json::json!({}) };
+/// ```
+///
+/// ```compile_fail
+/// let _ = serux_llm::Opaque::from_response(serde_json::json!({}));
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opaque {
+    raw: Value,
+}
+
+impl Opaque {
+    #[allow(dead_code)] // Used by the Anthropic adapter (T49).
+    pub(crate) fn from_response(raw: Value) -> Self {
+        Self { raw }
+    }
+
+    pub fn raw(&self) -> &Value {
+        &self.raw
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ContentBlock {
+    Text(Redacted),
+    ToolCall {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        id: String,
+        content: Redacted,
+        is_error: bool,
+    },
+    Opaque(Opaque),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WireMessage {
+    pub role: Role,
+    pub blocks: Vec<ContentBlock>,
+}
+
+/// Append-only wire history. There is no way to edit or reorder: prompt caching
+/// depends on a stable prefix and signed thinking blocks must not change.
+#[derive(Debug, Default, Clone)]
+pub struct History {
+    messages: Vec<Arc<WireMessage>>,
+}
+
+impl History {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, message: WireMessage) {
+        self.messages.push(Arc::new(message));
+    }
+
+    pub fn len(&self) -> usize {
+        self.messages.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.messages.is_empty()
+    }
+
+    /// Cheap copy for a request: clones the `Arc`s, not the messages.
+    pub fn snapshot(&self) -> Vec<Arc<WireMessage>> {
+        self.messages.clone()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopReason {
+    EndTurn,
+    ToolUse,
+    MaxTokens,
+    Refusal,
+    PauseTurn,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamEvent {
+    TextDelta(String),
+    ThinkingDelta(String),
+    ToolCallStart {
+        id: String,
+        name: String,
+    },
+    ToolCallInputDelta {
+        id: String,
+        json_fragment: String,
+    },
+    OpaqueBlock(Opaque),
+    Stop {
+        reason: StopReason,
+        usage: Option<Usage>,
+    },
+}
+
+/// Failures a turn can report. `Display` never includes a response body or a
+/// request header (they may carry the key or device text).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LlmError {
+    Network,
+    Timeout,
+    /// 401 or 403.
+    Auth,
+    /// 429, with the server's `retry-after` in seconds when present.
+    RateLimited {
+        retry_after_s: Option<u64>,
+    },
+    Server(u16),
+    Refusal,
+    /// 400: the endpoint rejected the request parameters.
+    InvalidRequest,
+    ContextOverflow,
+    EgressDenied,
+    Protocol(&'static str),
+}
+
+impl fmt::Display for LlmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Network => f.write_str("network error"),
+            Self::Timeout => f.write_str("timed out"),
+            Self::Auth => f.write_str("the endpoint rejected the credentials"),
+            Self::RateLimited { .. } => f.write_str("rate limited"),
+            Self::Server(code) => write!(f, "server error {code}"),
+            Self::Refusal => f.write_str("the model refused the request"),
+            Self::InvalidRequest => f.write_str("the endpoint rejected the request parameters"),
+            Self::ContextOverflow => f.write_str("context_overflow"),
+            Self::EgressDenied => f.write_str("egress_denied"),
+            Self::Protocol(what) => write!(f, "protocol error: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for LlmError {}
+
+/// Network policy gate, implemented by the app with `serux-network::check`.
+/// `serux-llm` cannot use `serux-transport::EgressGuard` (different crate).
+pub trait Egress {
+    /// `true` when a connection to `host:port` for a model request is allowed.
+    fn allows(&self, host: &str, port: u16) -> bool;
+}
+
+/// Supplies the endpoint key per request. The key is never stored in an adapter.
+pub trait KeyProvider {
+    fn key(&self, key_ref: &str) -> Option<SecretKey>;
+}
+
+/// An endpoint key held only for the duration of one request (ADR-0043 D-P).
+/// `Debug` hides the value. The buffer is overwritten on drop; this is best
+/// effort without `unsafe`, and `black_box` keeps the write from being elided.
+pub struct SecretKey(Vec<u8>);
+
+impl SecretKey {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    pub fn expose(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretKey(..)")
+    }
+}
+
+impl Drop for SecretKey {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Upper;
+    impl Redactor for Upper {
+        fn redact(&self, raw: &str) -> Result<String, RedactError> {
+            Ok(raw.to_uppercase())
+        }
+    }
+
+    struct Failing;
+    impl Redactor for Failing {
+        fn redact(&self, _raw: &str) -> Result<String, RedactError> {
+            Err(RedactError("boom".into()))
+        }
+    }
+
+    #[test]
+    fn redacted_text_goes_through_the_redactor() {
+        let text = Redacted::through(&Upper, "abc").expect("redacts");
+        assert_eq!(text.as_str(), "ABC");
+    }
+
+    #[test]
+    fn redactor_failure_means_no_text_is_built() {
+        assert!(Redacted::through(&Failing, "abc").is_err());
+    }
+
+    #[test]
+    fn history_snapshot_shares_messages_and_later_pushes_do_not_change_it() {
+        let mut history = History::new();
+        history.push(WireMessage {
+            role: Role::User,
+            blocks: vec![ContentBlock::Text(Redacted::fixed("hi"))],
+        });
+        let snap = history.snapshot();
+        history.push(WireMessage {
+            role: Role::Assistant,
+            blocks: vec![],
+        });
+        assert_eq!(snap.len(), 1);
+        assert_eq!(history.len(), 2);
+        assert!(Arc::ptr_eq(&snap[0], &history.snapshot()[0]));
+    }
+
+    #[test]
+    fn error_display_has_no_body_or_header_text() {
+        let text = LlmError::Server(502).to_string();
+        assert_eq!(text, "server error 502");
+    }
+}

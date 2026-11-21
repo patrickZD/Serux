@@ -5,3 +5,16 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-types = { path = "../serux-types" }
+serux-network = { path = "../serux-network" }
+# ADR-0043 D-F: only `rustls-no-provider`, no default features (they pull in the
+# system proxy), no `stream` or `json`. The `ring` provider is installed by
+# `HttpTransport::new`.
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync", "net", "io-util"] }

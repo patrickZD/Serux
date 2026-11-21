@@ -143,6 +143,10 @@ class NetworkCrateRuleTest(unittest.TestCase):
     def test_transport_may_use_tokio_net(self):
         self.assertEqual(self.errors_for("serux-transport", "tokio"), [])
 
+    def test_llm_may_use_an_http_client(self):
+        # ADR-0043 D-F: HttpTransport in serux-llm is the single model egress.
+        self.assertEqual(self.errors_for("serux-llm", "reqwest"), [])
+
     def test_network_may_use_a_network_crate(self):
         self.assertEqual(self.errors_for("serux-network", "reqwest"), [])
 
