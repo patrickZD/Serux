@@ -1,6 +1,6 @@
 /*
  * Dialog card shared by the new serial session and the device form (mockup
- * figures 4 and 5). Layout numbers follow the mockup's .nf rules. Only --srx-*
+ * figures 7 and 8). Layout numbers follow the mockup's .nf rules. Only --srx-*
  * variables are used, so colors come from theme/tokens.css (RL-19).
  */
 
@@ -327,7 +327,7 @@
   user-select: none !important;
 }
 
-/* Device form (mockup figure 6): one label column, a 400px card. */
+/* Device form (mockup figure 8): one label column, a 400px card. */
 .srx-nf--narrow {
   max-width: 400px;
 }

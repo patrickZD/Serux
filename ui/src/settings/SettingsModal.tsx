@@ -36,7 +36,7 @@ export function parseScrollback(text: string): number | null {
 }
 
 /**
- * The settings window (DESIGN.md 4.13.1, mockup figure 4). A change is saved as
+ * The settings window (DESIGN.md 4.13.1, mockup figure 6). A change is saved as
  * soon as it is made, except the two that are typed or dragged, which are saved
  * when the person lets go. If a save fails the control goes back to the saved
  * value and the reason is shown: the panel never shows a setting that was not kept.

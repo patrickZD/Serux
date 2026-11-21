@@ -7,7 +7,7 @@ import { Icon } from "../theme/Icon";
 import { StatusDot } from "./StatusDot";
 
 /**
- * The tabs of the open connections (mockup figure 3). One tab per connection,
+ * The tabs of the open connections (mockup figure 5). One tab per connection,
  * named by what the person called it, with the kind (COM or SSH) and a status
  * dot. Follows the ARIA tab list pattern: `aria-selected`, and the arrow keys
  * move between tabs, wrapping at the ends. The close button sits inside the

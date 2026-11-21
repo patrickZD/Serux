@@ -47,7 +47,7 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
   return props;
 };
 
-describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 4)", () => {
+describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
   it("is a modal dialog named Settings", () => {
     setup();
 

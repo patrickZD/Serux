@@ -6,7 +6,7 @@ import { DELAY_MAX_MS, parseDelay, type Newline, type SendOptionsValue } from ".
 const NEWLINES: readonly Newline[] = ["cr", "lf", "crlf"];
 
 /**
- * Send settings for a serial session (mockup figure 5, F-SER-06). Line ending,
+ * Send settings for a serial session (mockup figure 7, F-SER-06). Line ending,
  * local echo, and character/line delays. Delays carry their own text, so a
  * half-typed value is not rounded away; a value outside 0 to `DELAY_MAX_MS` is
  * flagged but not sent to `onChange`. Renders the grid cells only, so the caller

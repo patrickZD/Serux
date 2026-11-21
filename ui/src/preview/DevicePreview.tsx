@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { DevicePanel } from "../device/DevicePanel";
 import { applyTheme, type ResolvedTheme } from "../theme/useTheme";
 
-// Development preview of the device screens (mockup figure 6). The backend is a
+// Development preview of the device screens (mockup figure 8). The backend is a
 // fake that answers from memory, see fakeBackend.ts. `#devices?theme=light`
 // opens it in the light theme.
 export function DevicePreview() {

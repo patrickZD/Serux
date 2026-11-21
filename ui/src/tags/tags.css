@@ -1,5 +1,5 @@
 /*
- * Tag pill and picker (ADR-0041, mockup figure 6). Only --srx-* variables are
+ * Tag pill and picker (ADR-0041, mockup figure 8). Only --srx-* variables are
  * used: colour values live in theme/tokens.css (RL-19). The pill colour is set
  * per element through --tc, which the component points at --srx-tag-<name>.
  */

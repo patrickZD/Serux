@@ -27,7 +27,7 @@ function mountApp(root: HTMLElement): void {
 if (import.meta.env.DEV && window.location.hash === "#bench") {
   void import("./bench/main").then((m) => m.mountBench(rootElement));
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#serial-dialog")) {
-  // Dialog preview with fixed data (mockup figure 5). Development builds only.
+  // Dialog preview with fixed data (mockup figure 7). Development builds only.
   void initI18n().then(async () => {
     const { SerialDialogPreview } = await import("./preview/SerialDialogPreview");
     createRoot(rootElement).render(<SerialDialogPreview />);
@@ -39,7 +39,7 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     createRoot(rootElement).render(<TerminalPreview />);
   });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#devices")) {
-  // Device screens with an in-memory backend (mockup figure 6). Development builds only.
+  // Device screens with an in-memory backend (mockup figure 8). Development builds only.
   void initI18n().then(async () => {
     const { installFakeBackend } = await import("./preview/fakeBackend");
     const { DevicePreview } = await import("./preview/DevicePreview");

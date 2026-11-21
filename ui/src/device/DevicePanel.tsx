@@ -23,7 +23,7 @@ type Mode =
 
 /**
  * Device management: the list, the new and edit form, and the tag library
- * (mockup figure 6, F-DEV-01, F-DEV-06). A load failure is shown as an error and
+ * (mockup figure 8, F-DEV-01, F-DEV-06). A load failure is shown as an error and
  * never as an empty list, because an empty list looks like "no data" and invites
  * the user to create what is already there.
  */

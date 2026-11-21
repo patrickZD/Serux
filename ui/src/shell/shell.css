@@ -1,6 +1,6 @@
 /*
  * The window around the terminal: status dots, tab bar, device bar, status bar
- * (T35e, mockup figure 3). Only --srx-* variables, so colors follow the theme
+ * (T35e, mockup figure 5). Only --srx-* variables, so colors follow the theme
  * (RL-19). The five dot colors are fixed by DESIGN.md 3.1.2.
  */
 

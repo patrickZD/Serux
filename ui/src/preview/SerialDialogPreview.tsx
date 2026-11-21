@@ -6,7 +6,7 @@ import type { PortView } from "../serial/api";
 import type { SavedConnection } from "../serial/rules";
 import { applyTheme, type ResolvedTheme } from "../theme/useTheme";
 
-// Development preview of the new serial session dialog (mockup figure 5). It
+// Development preview of the new serial session dialog (mockup figure 7). It
 // uses fixed data so the dialog can be looked at in a browser, with no Tauri
 // backend. Removed from release bundles: main.tsx only imports it in DEV.
 

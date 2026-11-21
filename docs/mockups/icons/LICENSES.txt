@@ -25,3 +25,16 @@ ADR-0003 的许可证清单允许 ISC、MIT、Apache-2.0、CC0。新增图标前
 - 风险等级：`lucide-circle-check.svg`（R0）、`lucide-circle-dot.svg`（R1）、`lucide-alert-triangle.svg`（R2）、`lucide-ban.svg`（R3）。
 - 停止：`lucide-square.svg` 或 `lucide-power-off.svg`。
 - 审批等待：`lucide-eye.svg`。
+
+## 图标候选对比页
+
+`docs/mockups/icon-candidates.html` 内嵌了 21 个用途各五套的图标，取自官方 npm 包，只保留图形元素：
+
+| 包 | 版本 | 许可证 |
+|---|---|---|
+| `lucide-static` | 1.77.0 | ISC |
+| `@phosphor-icons/core`（Regular、Duotone） | 2.1.1 | MIT |
+| `@tabler/icons`（outline） | 3.52.0 | MIT |
+| `remixicon`（line） | 4.9.1 | Apache-2.0 |
+
+这些是设计稿里的副本，不是产品依赖。选定一套后，产品里的图标按所选的包重新取，并在这里登记。
