@@ -5,6 +5,16 @@
  * surface by ui/src/theme/contrast.test.ts (AC-24, at least 4.5:1).
  */
 
+:root {
+  /* The app icon's own colors (mockup figure 1): the same in both themes. */
+  --srx-brand-bg-from: #1d2a4a;
+  --srx-brand-bg-to: #0a0f1c;
+  --srx-brand-stroke-from: #7fb7ff;
+  --srx-brand-stroke-to: #b088ff;
+  --srx-brand-accent: #b088ff;
+  --srx-brand-dot: #c9b4ff;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
 

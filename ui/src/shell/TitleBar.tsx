@@ -2,6 +2,7 @@ import "./shell.css";
 
 import { useTranslation } from "react-i18next";
 
+import { AppMark } from "../theme/AppMark";
 import { Icon } from "../theme/Icon";
 import { MenuBar } from "./MenuBar";
 import { ResizeHandles } from "./ResizeHandles";
@@ -37,7 +38,7 @@ export function TitleBar({
       <ResizeHandles api={api} />
       <header className="srx-titlebar">
         <div className="srx-titlebar__logo" data-part="logo">
-          <span className="srx-titlebar__mark" aria-hidden="true" />
+          <AppMark size={18} />
           <span>{t("app.title")}</span>
         </div>
         <div data-part="menu">
@@ -56,13 +57,15 @@ export function TitleBar({
             call().catch(() => {});
           }}
         />
-        <button type="button" className="srx-titlebar__btn" data-part="search"
+        <button type="button" className="srx-titlebar__btn srx-titlebar__search" data-part="search"
           aria-label={t("titlebar.search")}
           title={hints["tools.palette"] === undefined ? undefined : `${t("titlebar.search")} (${hints["tools.palette"]})`}
           disabled={actions["tools.palette"] === undefined}
           onClick={actions["tools.palette"]}
         >
-          <Icon name="search" />
+          <Icon name="search" size={12} />
+          <span className="srx-titlebar__prompt">{t("titlebar.searchPrompt")}</span>
+          {hints["tools.palette"] !== undefined && <kbd className="srx-titlebar__hint">{hints["tools.palette"]}</kbd>}
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="collapse"
           aria-label={collapsed ? t("shell.expand") : t("shell.collapse")}

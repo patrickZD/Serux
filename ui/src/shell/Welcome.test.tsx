@@ -31,6 +31,7 @@ const setup = (over: Partial<Parameters<typeof Welcome>[0]> = {}) => {
     onSerial: vi.fn(),
     onSsh: vi.fn(),
     onOpenRecent: vi.fn(),
+    version: "0.2.0",
     ...over,
   };
   render(<Welcome {...props} />);
@@ -78,6 +79,59 @@ describe("Welcome quick entries (DESIGN.md 3.7)", () => {
     expect(screen.getByRole("alert").textContent).toContain("could not list");
     fireEvent.click(screen.getByRole("button", { name: "New serial session" }));
     expect(p.onSerial).toHaveBeenCalled();
+  });
+});
+
+describe("Welcome as the prototype draws it (figure 2)", () => {
+  it("has a header with the app mark, the name, the version and one line of positioning", () => {
+    setup();
+    const title = screen.getByRole("heading", { level: 1 });
+
+    expect(title.textContent).toContain("Serux");
+    expect(title.textContent).toContain("v0.2.0");
+    expect(screen.getByText("FAE AI workbench")).toBeTruthy();
+    expect(document.querySelector(".srx-welcome__logo svg")).not.toBeNull();
+  });
+
+  it("gives every quick entry an icon above its name", () => {
+    setup({ recent: [recent(1)] });
+
+    for (const card of document.querySelectorAll(".srx-card")) {
+      expect(card.querySelector(".srx-card__icon svg"), card.textContent ?? "").not.toBeNull();
+    }
+  });
+
+  it("names what resume opens on a second line: the session, its type and when", () => {
+    setup({ recent: [recent(1)] });
+    const card = screen.getByRole("button", { name: /Resume last session/ });
+
+    expect(card.querySelector(".srx-card__title")?.textContent).toBe("Resume last session");
+    const detail = card.querySelector(".srx-card__desc")?.textContent ?? "";
+    expect(detail).toContain("board-1");
+    expect(detail).toContain("COM");
+  });
+
+  it("shows no second line on resume when there is nothing to resume", () => {
+    setup();
+
+    expect(document.querySelector(".srx-card__desc")).toBeNull();
+  });
+
+  it("puts an icon in front of each block heading", () => {
+    setup();
+
+    for (const h of document.querySelectorAll(".srx-welcome h2")) {
+      expect(h.querySelector("svg"), h.textContent ?? "").not.toBeNull();
+    }
+  });
+
+  it("draws the troubleshooting block greyed out, with a search field drawn but not usable", () => {
+    setup();
+    const block = document.querySelector(".srx-welcome__guide") as HTMLElement;
+
+    expect(within(block).getByText("Search playbooks")).toBeTruthy();
+    expect(block.querySelector("input")).toBeNull();
+    expect(block.getAttribute("aria-disabled")).toBe("true");
   });
 });
 
@@ -144,6 +198,14 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(buttons).toHaveLength(2);
     expect(onNew).toHaveBeenCalledTimes(1);
     expect(onDevices).toHaveBeenCalledTimes(1);
+  });
+
+  it("stacks the icon over its label, as the prototype does", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.match(/\.srx-tool\s*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(rule).toMatch(/flex-direction:\s*column/);
+    expect(rule).toMatch(/min-width:\s*68px/);
   });
 
   it("keeps each button named when its text label is hidden", () => {

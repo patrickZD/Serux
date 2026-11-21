@@ -435,6 +435,26 @@ describe("TitleBar (AC-42)", () => {
     expect(screen.getByRole("button", { name: "Settings" }).hasAttribute("title")).toBe(false);
   });
 
+  it("draws the app mark in front of the name, not a plain square", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{}} hints={{}} />);
+
+    const logo = document.querySelector('[data-part="logo"]') as HTMLElement;
+
+    expect(logo.querySelector("svg")).not.toBeNull();
+    expect(logo.textContent).toContain("Serux");
+  });
+
+  it("shows the search as a field with its prompt text and the shortcut", () => {
+    const w = fakeWindow();
+    render(<TitleBar api={w.api} actions={{ "tools.palette": vi.fn() }} hints={{ "tools.palette": "Ctrl+K" }} />);
+
+    const search = screen.getByRole("button", { name: "Search" });
+
+    expect(search.textContent).toContain("Search commands, devices, tags");
+    expect(search.textContent).toContain("Ctrl+K");
+  });
+
   it("turns the search button on when it is given something to do, and runs it", () => {
     const run = vi.fn();
     const w = fakeWindow();

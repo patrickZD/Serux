@@ -147,6 +147,9 @@
     "deviceList": "Device list",
     "devicesPanel": "Devices",
     "expand": "Expand device bar",
+    "version": "v{{version}}",
+    "tagline": "FAE AI workbench",
+    "guideSearch": "Search playbooks",
     "guideSoon": "Available when AI ships",
     "guideTitle": "Troubleshooting guides",
     "kind": {
@@ -295,6 +298,7 @@
     "minimize": "Minimize",
     "restore": "Restore",
     "search": "Search",
+    "searchPrompt": "Search commands, devices, tags…",
     "settings": "Settings"
   },
   "menu": {

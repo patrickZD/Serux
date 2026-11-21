@@ -77,6 +77,8 @@ export const LUCIDE_NAMES = {
   settings: "settings",
   devices: "cpu",
   unplug: "unplug",
+  restore: "rotate-ccw",
+  guide: "book-open",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -195,5 +197,13 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M7.5 13.5 10 11"}],
     ["path", {"d":"M10.5 16.5 13 14"}],
     ["path", {"d":"m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"}],
+  ],
+  restore: [
+    ["path", {"d":"M3 12a9 9 0 1 0 3-6.7L3 8"}],
+    ["path", {"d":"M3 3v5h5"}],
+  ],
+  guide: [
+    ["path", {"d":"M12 7v14"}],
+    ["path", {"d":"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"}],
   ],
 };

@@ -466,6 +466,7 @@ export function App() {
         )}
         {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && (
           <Welcome
+            version={pkg.version}
             recent={recent.map((r) => ({
               id: r.sessionName,
               kind: r.kind,

@@ -147,6 +147,9 @@
     "deviceList": "设备列表",
     "devicesPanel": "设备",
     "expand": "展开设备栏",
+    "version": "v{{version}}",
+    "tagline": "灵境 FAE AI 应用工作台",
+    "guideSearch": "搜索手册",
     "guideSoon": "AI 上线后可用",
     "guideTitle": "排障手册",
     "kind": {
@@ -295,6 +298,7 @@
     "minimize": "最小化",
     "restore": "还原",
     "search": "搜索",
+    "searchPrompt": "搜索命令、设备、标签…",
     "settings": "设置"
   },
   "menu": {
