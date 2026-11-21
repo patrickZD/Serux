@@ -1,6 +1,7 @@
 //! Serial port links (DESIGN.md 4.4, T23). The only module that names the
 //! `serialport` crate, so the rest of the workspace sees `SerialLink`.
 
+pub mod bluetooth;
 pub mod enumerate;
 pub mod error;
 pub mod hotplug;

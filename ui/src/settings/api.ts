@@ -18,6 +18,8 @@ export interface Settings {
   fontSize: number;
   retention: Retention;
   scrollbackLines: number;
+  /** A font list for the terminal. Empty means the built-in list. */
+  fontFamily: string;
 }
 
 export interface SettingsState {
@@ -35,7 +37,10 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 13,
   retention: "30d",
   scrollbackLines: 10000,
+  fontFamily: "",
 };
+
+export const FONT_FAMILY_MAX = 200;
 
 export const getSettings = (): Promise<SettingsState> => invoke<SettingsState>("settings_get");
 

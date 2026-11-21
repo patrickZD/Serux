@@ -69,7 +69,7 @@
     "inRecord": "在会话记录中查找"
   },
   "serial": {
-    "baud": "波特率",
+    "baud": "波特率 (bps)",
     "baudCustom": "自定义...",
     "baudCustomInput": "自定义波特率",
     "baudRange": "请输入 {{min}} 到 {{max}} 之间的整数。",
@@ -121,7 +121,21 @@
     "timestampPerLine": "每行显示",
     "title": "新建串口会话",
     "busyTitle": "这台设备的串口已在使用",
-    "disconnectNamed": "断开 {{name}}"
+    "disconnectNamed": "断开 {{name}}",
+    "kind": {
+      "bluetooth": "蓝牙串口",
+      "other": "系统串口（无详细信息）",
+      "pci": "内置串口",
+      "usb": "USB 串口"
+    },
+    "bt": {
+      "hint": "这是 Windows 为已配对蓝牙设备建立的虚拟串口，对方设备需要开机并在附近。同一台设备可能有两个端口，显示设备名的那个通常就是要打开的；打开后收不到数据时换另一个试试。"
+    },
+    "portTakenTitle": "{{port}} 正在被使用",
+    "portTakenOurs": "{{port}} 已被连接 {{name}} 打开。同一个串口同一时刻只能被一条连接使用。",
+    "portTakenOther": "{{port}} 被其他程序占用（例如另一个串口工具）。在那个程序里关闭后再打开。",
+    "takeOver": "断开 {{name}} 并在这里打开",
+    "openFailed": "无法打开串口：{{reason}}"
   },
   "serialPermission": {
     "copied": "已复制",
@@ -275,7 +289,8 @@
     "hex": "HEX",
     "text": "文本",
     "utf8": "UTF-8",
-    "view": "视图"
+    "view": "视图",
+    "times": "时间"
   },
   "titlebar": {
     "close": "关闭窗口",
@@ -338,12 +353,25 @@
     "title": "设置",
     "language": "界面语言",
     "theme": "主题",
-    "fontSize": "界面字号",
+    "fontSize": "字号",
     "path": "保存路径",
     "keep": "保留时长",
     "scrollback": "回滚行数",
     "scrollbackInvalid": "请输入 {{min}} 到 {{max}} 之间的整数。",
-    "fontValue": "{{size}}px"
+    "fontValue": "{{size}}px",
+    "termFont": "字体",
+    "termFontDefault": "默认：MesloLGM Nerd Font，没有则用 Cascadia Mono 或 Consolas",
+    "termFontNotInstalled": "{{name}}（未安装）",
+    "termFontOther": "其他字体…",
+    "termFontName": "字体名称",
+    "termFontInvalid": "只填写字体名称，不要包含 ; { } < > 或 \\。",
+    "termFontMissing": "这台电脑没有安装 {{name}}，终端会改用默认列表里的下一种字体。",
+    "termPreview": "终端字体预览",
+    "pvUser": "user@thor:",
+    "pvPath": "~",
+    "pvCommand": "$ ls -l /dev/ttyUSB0",
+    "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
+    "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI"
   },
   "shortcuts": {
     "commands": {
@@ -439,5 +467,26 @@
     "around": "所选行的前后文",
     "received": "接收",
     "sent": "发送"
+  },
+  "termMenu": {
+    "label": "终端",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "clear": "清屏",
+    "find": "查找…",
+    "copyFailed": "没有复制任何内容，请先选中文字。",
+    "pasteBlocked": "读不到剪贴板，请用 Ctrl+V 粘贴。"
+  },
+  "home": {
+    "subtitle": "串口与 SSH 终端 · v{{version}}",
+    "search": "查找设备或最近会话…",
+    "results": "查找结果",
+    "noMatch": "没有匹配的设备或会话。",
+    "noRecent": "还没有会话，从上面开始一个。",
+    "device": "设备",
+    "hintPalette": "命令面板",
+    "hintNew": "新建会话",
+    "hintSettings": "设置"
   }
 }

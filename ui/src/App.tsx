@@ -52,6 +52,7 @@ import { listRecent, type RecentEntry } from "./shell/recent";
 import { storageClean, storageUsage } from "./settings/storageApi";
 import { StatusBar } from "./shell/StatusBar";
 import { Toolstrip } from "./shell/Toolstrip";
+import { Home } from "./shell/Home";
 import { Welcome } from "./shell/Welcome";
 
 type Dialog = "serial" | "ssh" | null;
@@ -94,6 +95,9 @@ export function App() {
   // Said when a recent session's device is gone; cleared by the next thing opened.
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Once a session has been open in this window, closing the last one leads to
+  // the home page and not back to the first-start welcome (DESIGN.md 3.1.11).
+  const [everOpened, setEverOpened] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
@@ -111,6 +115,11 @@ export function App() {
   useTheme();
 
   const shell = useShell({ listSessions, closeSession, onConnectionState });
+  useEffect(() => {
+    if (shell.tabs.length > 0) {
+      setEverOpened(true);
+    }
+  }, [shell.tabs.length]);
   const config = useSettings(settingsApi);
 
   // The device list for the bar and the dialogs: read at start and whenever the
@@ -425,11 +434,36 @@ export function App() {
               banner={banners[tab.connectionId]}
               scrollbackLines={config.settings.scrollbackLines}
               fontSize={config.settings.fontSize}
+              fontFamily={config.settings.fontFamily}
               attach={take(tab.connectionId)}
             />
           </div>
         ))}
-        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && everOpened && (
+          <Home
+            version={pkg.version}
+            recent={recent.map((r) => ({
+              id: r.sessionName,
+              kind: r.kind,
+              name: r.deviceName,
+              usedAtMs: Date.parse(r.startedAt),
+            }))}
+            devices={(catalog?.devices ?? []).map((d) => ({ id: d.id, name: d.name }))}
+            keys={{
+              palette: hints["tools.palette"],
+              newSession: hints["session.new"],
+              settings: hints["file.settings"],
+            }}
+            onSerial={() => openDialog("serial")}
+            onSsh={() => openDialog("ssh")}
+            onOpenRecent={openRecent}
+            onOpenDevice={(deviceId) => {
+              openDialog("serial");
+              setDialogDevice(deviceId);
+            }}
+          />
+        )}
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && (
           <Welcome
             recent={recent.map((r) => ({
               id: r.sessionName,

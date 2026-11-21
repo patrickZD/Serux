@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
+import { placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
 import { TerminalPanel } from "./TerminalPanel";
 
@@ -28,6 +29,9 @@ const h = vi.hoisted(() => {
     markers: Array<{ line: number; dispose: () => void }>;
     screen: { baseY: number; cursorY: number; viewportY: number; alternate: boolean };
     buffer: { active: { length: number; getLine: (y: number) => { translateToString: () => string } | undefined } };
+    select: (column: number, row: number, length: number) => void;
+    hasSelection: () => boolean;
+    getSelection: () => string;
   }> = [];
 
   class FakeTerminalCtor {
@@ -85,6 +89,20 @@ const h = vi.hoisted(() => {
     }
     select(column: number, row: number, length: number): void {
       this.selections.push([column, row, length]);
+      this.selected = "x".repeat(length);
+    }
+    selected = "";
+    hasSelection(): boolean {
+      return this.selected !== "";
+    }
+    getSelection(): string {
+      return this.selected;
+    }
+    clearSelection(): void {
+      this.selected = "";
+    }
+    selectAll(): void {
+      this.selected = "all";
     }
     scrollToLine(line: number): void {
       this.scrolledTo.push(line);
@@ -745,6 +763,8 @@ describe("TerminalPanel", () => {
 
   describe("startup banner (DESIGN.md 3.1.3)", () => {
     const BANNER = "BANNER-TEXT\r\n";
+    // Centered in the fake terminal's 80 columns, with blank lines around it.
+    const PLACED = placeBanner(BANNER, 80);
 
     it("writes nothing extra when no banner is given", async () => {
       render(<TerminalPanel connectionId="a" />);
@@ -758,7 +778,7 @@ describe("TerminalPanel", () => {
       await waitFor(() => expect(h.conns).toHaveLength(1));
 
       const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
-      expect(written).toEqual([BANNER]);
+      expect(written).toEqual([PLACED]);
     });
 
     it("puts the banner ahead of the first device bytes", async () => {
@@ -768,7 +788,7 @@ describe("TerminalPanel", () => {
       act(() => h.conns[0]?.sink(new Uint8Array([104, 105]), 1000));
 
       const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
-      expect(written).toEqual([BANNER, "hi"]);
+      expect(written).toEqual([PLACED, "hi"]);
     });
 
     it("holds device bytes that arrive while the session is still opening, so the banner is still first", async () => {
@@ -805,7 +825,7 @@ describe("TerminalPanel", () => {
       await waitFor(() => expect(h.terms[0]?.written.length).toBe(2));
 
       const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
-      expect(written).toEqual([BANNER, "X"]);
+      expect(written).toEqual([PLACED, "X"]);
     });
 
     it("gives the banner no receive time: it is not something the device sent", async () => {
@@ -851,7 +871,7 @@ describe("TerminalPanel", () => {
       await Promise.resolve();
 
       const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)) ?? [];
-      expect(written.filter((w) => w === BANNER)).toHaveLength(1);
+      expect(written.filter((w) => w === PLACED)).toHaveLength(1);
     });
 
     it("does not print it when the session fails to open", async () => {
@@ -954,5 +974,111 @@ describe("TerminalPanel live settings gap found by mutation", () => {
     view.rerender(<TerminalPanel connectionId="a" fontSize={13} scrollbackLines={20000} />);
 
     expect(h.fitCalls.total).toBe(before);
+  });
+});
+
+describe("TerminalPanel copy, paste and menu (DESIGN.md 3.1.10)", () => {
+  const clip = { writeText: vi.fn(), readText: vi.fn() };
+  beforeEach(() => {
+    clip.writeText = vi.fn().mockResolvedValue(undefined);
+    clip.readText = vi.fn().mockResolvedValue("ls");
+    Object.defineProperty(navigator, "clipboard", { value: clip, configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  });
+
+  const key = (k: string, mods: KeyboardEventInit = {}) =>
+    h.terms[0]?.keyHandler?.(new KeyboardEvent("keydown", { key: k, ...mods }));
+  const openMenu = () =>
+    fireEvent.contextMenu(document.querySelector('[data-testid="terminal"]') as HTMLElement, {
+      clientX: 20,
+      clientY: 30,
+    });
+
+  it("copies the selection on Ctrl+C instead of sending it, and clears the selection", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    h.terms[0]?.select(0, 0, 4);
+
+    expect(key("c", { ctrlKey: true })).toBe(false);
+
+    await waitFor(() => expect(clip.writeText).toHaveBeenCalledWith("xxxx"));
+    await waitFor(() => expect(h.terms[0]?.hasSelection()).toBe(false));
+    expect(h.conns[0]?.inputs).toHaveLength(0);
+  });
+
+  it("leaves Ctrl+V to the browser's paste event, so the multi-line check still applies", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    expect(key("v", { ctrlKey: true })).toBe(false);
+    expect(key("Insert", { shiftKey: true })).toBe(false);
+    expect(clip.readText).not.toHaveBeenCalled();
+  });
+
+  it("opens the menu on a right click, with copy off when nothing is selected", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    openMenu();
+
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect((screen.getByRole("menuitem", { name: /^Copy/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("pastes one line from the menu at once, and asks first for several lines", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Paste/ }));
+    await waitFor(() => expect(h.terms[0]?.pasted).toEqual(["ls"]));
+
+    clip.readText.mockResolvedValue("reboot\nrm -rf /tmp/x");
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Paste/ }));
+    expect(await screen.findByRole("dialog", { name: "Paste several lines?" })).toBeTruthy();
+    expect(h.terms[0]?.pasted).toEqual(["ls"]);
+  });
+
+  it("says so when the clipboard cannot be read, instead of doing nothing", async () => {
+    clip.readText.mockRejectedValue(new Error("denied"));
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Paste/ }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("could not be read");
+  });
+
+  it("selects everything from the menu", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
+
+    expect(h.terms[0]?.getSelection()).toBe("all");
+  });
+});
+
+describe("TerminalPanel time column switch (DESIGN.md 3.1.10)", () => {
+  it("hides and shows the time column for this tab", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), Date.UTC(2026, 10, 21, 7)));
+    const toggle = screen.getByRole("button", { name: "Times" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryAllByTestId("time-gutter")).toHaveLength(0);
+
+    fireEvent.click(toggle);
+    expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);
   });
 });

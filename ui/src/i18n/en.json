@@ -69,7 +69,7 @@
     "inRecord": "Search the session record"
   },
   "serial": {
-    "baud": "Baud rate",
+    "baud": "Baud rate (bps)",
     "baudCustom": "Custom...",
     "baudCustomInput": "Custom baud rate",
     "baudRange": "Enter a whole number from {{min}} to {{max}}.",
@@ -121,7 +121,21 @@
     "timestampPerLine": "Show on every line",
     "title": "New serial session",
     "busyTitle": "This device already has a serial port in use",
-    "disconnectNamed": "Disconnect {{name}}"
+    "disconnectNamed": "Disconnect {{name}}",
+    "kind": {
+      "bluetooth": "Bluetooth serial",
+      "other": "System serial port",
+      "pci": "Built-in serial port",
+      "usb": "USB serial"
+    },
+    "bt": {
+      "hint": "Windows made this port for a paired Bluetooth device. The device has to be on and in range. A device can have two ports: the one that shows its name is usually the one to open. If nothing arrives, try the other one."
+    },
+    "portTakenTitle": "{{port}} is in use",
+    "portTakenOurs": "{{port}} is open in the connection {{name}}. A port can be open in one connection at a time.",
+    "portTakenOther": "Another program has {{port}} open, for example another serial tool. Close it there, then open again.",
+    "takeOver": "Disconnect {{name}} and open here",
+    "openFailed": "The port could not be opened: {{reason}}"
   },
   "serialPermission": {
     "copied": "Copied",
@@ -275,7 +289,8 @@
     "hex": "HEX",
     "text": "Text",
     "utf8": "UTF-8",
-    "view": "View"
+    "view": "View",
+    "times": "Times"
   },
   "titlebar": {
     "close": "Close window",
@@ -338,12 +353,25 @@
     "title": "Settings",
     "language": "Interface language",
     "theme": "Theme",
-    "fontSize": "Interface font size",
+    "fontSize": "Font size",
     "path": "Save location",
     "keep": "Keep records for",
     "scrollback": "Scrollback lines",
     "scrollbackInvalid": "Enter a whole number from {{min}} to {{max}}.",
-    "fontValue": "{{size}}px"
+    "fontValue": "{{size}}px",
+    "termFont": "Font",
+    "termFontDefault": "Default: MesloLGM Nerd Font, else Cascadia Mono or Consolas",
+    "termFontNotInstalled": "{{name}} (not installed)",
+    "termFontOther": "Another font…",
+    "termFontName": "Font name",
+    "termFontInvalid": "Write only a font name, without ; { } < > or \\.",
+    "termFontMissing": "{{name}} is not installed on this computer. The terminal uses the next font of the default list.",
+    "termPreview": "Preview of the terminal font",
+    "pvUser": "user@thor:",
+    "pvPath": "~",
+    "pvCommand": "$ ls -l /dev/ttyUSB0",
+    "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
+    "pvWide": "Wide characters: 中文 你好 0Oo 1lI"
   },
   "shortcuts": {
     "commands": {
@@ -439,5 +467,26 @@
     "around": "Around the chosen line",
     "received": "Received",
     "sent": "Sent"
+  },
+  "termMenu": {
+    "label": "Terminal",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "clear": "Clear screen",
+    "find": "Find…",
+    "copyFailed": "Nothing was copied. Select some text first.",
+    "pasteBlocked": "The clipboard could not be read. Paste with Ctrl+V."
+  },
+  "home": {
+    "subtitle": "Serial and SSH terminal · v{{version}}",
+    "search": "Find a device or a recent session…",
+    "results": "Search results",
+    "noMatch": "No device or session matches.",
+    "noRecent": "No session yet. Start one above.",
+    "device": "Device",
+    "hintPalette": "command palette",
+    "hintNew": "new session",
+    "hintSettings": "settings"
   }
 }

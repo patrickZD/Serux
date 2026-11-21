@@ -1,8 +1,17 @@
 import { dayOf, formatClock, formatDate, formatFull, timeForLine, type Stamp } from "./lineTimes";
 
 /**
+ * Lines whose times are closer than this to the time last shown get no time of
+ * their own: a command's answer arrives in a burst of batches a few tens of
+ * milliseconds apart, and one time for the burst reads better than one per line.
+ * The hover text of every timed line still has its own time.
+ */
+export const GROUP_GAP_MS = 1000;
+
+/**
  * A column of host receive times beside the terminal (F-SER-05, T27). One cell
- * per visible row, with the time shown only on the first row of each stamp.
+ * per visible row, with the time shown only on the first row of each stamp, and
+ * only when it is at least `GROUP_GAP_MS` after the one shown before it.
  * `hidden` empties the column without unmounting it, so turning it on and off
  * does not resize the terminal.
  */
@@ -49,11 +58,17 @@ export function TimeGutter({
   // The date shows on the first timed row and wherever the day changes from the
   // last timed row above it (DESIGN.md 3.1.7); the hover text always has it all.
   let lastDay: number | null = null;
+  let lastShown: number | null = null;
   const labels = cells.map((ms) => {
     if (ms === null) {
       return "";
     }
     const day = dayOf(ms, zoneOffsetMinutes);
+    // A new day is always shown, whatever the gap: the date is what tells it.
+    if (lastShown !== null && day === lastDay && ms >= lastShown && ms - lastShown < GROUP_GAP_MS) {
+      return "";
+    }
+    lastShown = ms;
     const clock = formatClock(ms, zoneOffsetMinutes);
     const text = day === lastDay ? clock : `${formatDate(ms, zoneOffsetMinutes)} ${clock}`;
     lastDay = day;

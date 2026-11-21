@@ -10,8 +10,11 @@ use serux_transport::serial::{list_ports, PortInfo, PortKind};
 #[serde(rename_all = "camelCase")]
 pub struct PortView {
     pub name: String,
-    /// What the adapter says it is. Empty when the system says nothing.
+    /// What the adapter says it is; for a Bluetooth port, the paired device's
+    /// name. Empty when the system says nothing.
     pub description: String,
+    /// `usb`, `bluetooth`, `pci` or `other`. The window words it, so the text is translated.
+    pub kind: &'static str,
     /// `1A86:7523`, or `None` for a port without USB information.
     pub vid_pid: Option<String>,
     pub serial_number: Option<String>,
@@ -23,17 +26,48 @@ pub struct SerialCommandError {
     pub message: String,
 }
 
+/// The name an adapter gives itself, without what the table already shows.
+/// Windows hands over its friendly name, which ends in the port name
+/// ("USB-SERIAL CH340 (COM9)"); that is repeated in the first column. The
+/// maker ("wch.cn") says who made the chip, not what the port is, so it is only
+/// used when there is no product name at all.
+fn usb_description(maker: Option<&str>, product: Option<&str>) -> String {
+    match non_blank(product) {
+        Some(name) => strip_port_suffix(name).to_owned(),
+        None => non_blank(maker).unwrap_or_default().to_owned(),
+    }
+}
+
+fn non_blank(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// `"USB-SERIAL CH340 (COM9)"` becomes `"USB-SERIAL CH340"`. Only a trailing
+/// `(COMn)` or `(/dev/...)` group goes; other brackets are part of the name.
+fn strip_port_suffix(name: &str) -> &str {
+    let Some(open) = name.rfind(" (") else {
+        return name;
+    };
+    let inner = name[open + 2..].strip_suffix(')');
+    match inner {
+        Some(p) if is_port_name(p) => name[..open].trim_end(),
+        _ => name,
+    }
+}
+
+fn is_port_name(text: &str) -> bool {
+    let upper = text.to_ascii_uppercase();
+    let digits = upper.strip_prefix("COM");
+    digits.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+        || text.starts_with("/dev/")
+}
+
 pub fn to_view(port: &PortInfo) -> PortView {
     match &port.kind {
         PortKind::Usb(d) => PortView {
             name: port.name.clone(),
-            description: [d.manufacturer.as_deref(), d.product.as_deref()]
-                .into_iter()
-                .flatten()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" "),
+            kind: "usb",
+            description: usb_description(d.manufacturer.as_deref(), d.product.as_deref()),
             vid_pid: Some(format!("{:04X}:{:04X}", d.identity.vid, d.identity.pid)),
             serial_number: d
                 .identity
@@ -43,16 +77,20 @@ pub fn to_view(port: &PortInfo) -> PortView {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned),
         },
-        PortKind::Bluetooth => plain(port, "Bluetooth"),
-        PortKind::Pci => plain(port, "PCI"),
-        PortKind::Unknown => plain(port, ""),
+        PortKind::Bluetooth(d) => PortView {
+            description: d.device_name.clone().unwrap_or_default(),
+            ..plain(port, "bluetooth")
+        },
+        PortKind::Pci => plain(port, "pci"),
+        PortKind::Unknown => plain(port, "other"),
     }
 }
 
-fn plain(port: &PortInfo, description: &str) -> PortView {
+fn plain(port: &PortInfo, kind: &'static str) -> PortView {
     PortView {
         name: port.name.clone(),
-        description: description.to_owned(),
+        kind,
+        description: String::new(),
         vid_pid: None,
         serial_number: None,
     }
@@ -107,6 +145,7 @@ pub async fn serial_list_ports() -> Result<Vec<PortView>, SerialCommandError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serux_transport::serial::bluetooth::BluetoothDetails;
     use serux_transport::serial::{UsbDetails, UsbIdentity};
 
     fn usb(
@@ -150,7 +189,22 @@ mod tests {
     }
 
     #[test]
-    fn manufacturer_and_product_are_joined_and_blank_parts_dropped() {
+    fn the_maker_is_left_out_when_the_product_has_a_name() {
+        // "wch.cn USB-SERIAL CH340": the maker of the chip is not what the port is.
+        let view = to_view(&usb(
+            "COM9",
+            0x1A86,
+            0x7523,
+            None,
+            Some("wch.cn"),
+            Some("USB-SERIAL CH340"),
+        ));
+
+        assert_eq!(view.description, "USB-SERIAL CH340");
+    }
+
+    #[test]
+    fn the_maker_is_used_when_there_is_no_product_name() {
         let view = to_view(&usb(
             "COM7",
             0x10C4,
@@ -162,6 +216,27 @@ mod tests {
 
         assert_eq!(view.description, "Silicon Labs");
         assert_eq!(view.serial_number, None);
+    }
+
+    #[test]
+    fn the_port_name_the_system_adds_to_the_product_is_removed() {
+        for (given, shown) in [
+            ("USB-SERIAL CH340 (COM9)", "USB-SERIAL CH340"),
+            (
+                "Silicon Labs CP210x USB to UART Bridge (COM12)",
+                "Silicon Labs CP210x USB to UART Bridge",
+            ),
+            ("USB Serial Port (com3)", "USB Serial Port"),
+            ("FT232R (/dev/ttyUSB0)", "FT232R"),
+            // Brackets that are part of the name stay.
+            ("Dual UART (Channel A)", "Dual UART (Channel A)"),
+            ("Adapter (COM)", "Adapter (COM)"),
+            ("Adapter (COM9x)", "Adapter (COM9x)"),
+            ("(COM9)", "(COM9)"),
+        ] {
+            let view = to_view(&usb("COM9", 1, 2, None, Some("m"), Some(given)));
+            assert_eq!(view.description, shown, "{given}");
+        }
     }
 
     #[test]
@@ -180,16 +255,37 @@ mod tests {
         };
         let bluetooth = PortInfo {
             name: "COM9".to_owned(),
-            kind: PortKind::Bluetooth,
+            kind: PortKind::Bluetooth(BluetoothDetails::default()),
         };
 
         let u = to_view(&unknown);
         assert_eq!(
-            (u.vid_pid, u.serial_number, u.description.as_str()),
-            (None, None, "")
+            (u.vid_pid, u.serial_number, u.description.as_str(), u.kind),
+            (None, None, "", "other")
         );
         let b = to_view(&bluetooth);
-        assert_eq!((b.vid_pid, b.description.as_str()), (None, "Bluetooth"));
+        assert_eq!(
+            (b.vid_pid, b.description.as_str(), b.kind),
+            (None, "", "bluetooth")
+        );
+    }
+
+    #[test]
+    fn a_bluetooth_port_is_described_by_the_paired_device_name() {
+        let port = PortInfo {
+            name: "COM16".to_owned(),
+            kind: PortKind::Bluetooth(BluetoothDetails {
+                device_name: Some("HC-05".to_owned()),
+            }),
+        };
+
+        let json = serde_json::to_value(to_view(&port)).expect("json");
+
+        assert_eq!(json["kind"], "bluetooth");
+        assert_eq!(json["description"], "HC-05");
+        assert_eq!(json["vidPid"], serde_json::Value::Null);
+        // Which way the port goes is not sent: the window has no use for it.
+        assert_eq!(json.get("bluetooth"), None);
     }
 
     #[test]

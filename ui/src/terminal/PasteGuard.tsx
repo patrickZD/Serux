@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useDraggable } from "../theme/useDraggable";
+
 /** Most characters of the pasted text shown in the confirmation. */
 const PREVIEW_CHARS = 500;
 
@@ -51,6 +53,9 @@ export function PasteGuard({
 }) {
   const { t } = useTranslation();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // Held anywhere but the preview and the buttons, it moves (DESIGN.md 3.1.12),
+  // so the lines under it can be read before deciding.
+  const drag = useDraggable();
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -61,6 +66,10 @@ export function PasteGuard({
 
   return (
     <div
+      className="srx-paste"
+      ref={drag.cardRef}
+      style={drag.cardStyle}
+      {...drag.handleProps}
       role="dialog"
       aria-modal="true"
       aria-label={t("paste.title")}
@@ -72,11 +81,11 @@ export function PasteGuard({
     >
       <h2>{t("paste.title")}</h2>
       <p>{t("paste.lines", { n: lineCount(text) })}</p>
-      <pre data-testid="paste-preview">
+      <pre data-testid="paste-preview" className="srx-paste__pre">
         {preview}
         {cut ? "…" : ""}
       </pre>
-      <div>
+      <div className="srx-paste__act">
         <button type="button" ref={cancelRef} onClick={onCancel}>
           {t("paste.cancel")}
         </button>

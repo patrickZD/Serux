@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Prompt } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 /**
  * Asks for one secret and hands it over once (DESIGN.md 4.14.2, RL-03, RL-15).
@@ -28,6 +29,7 @@ export function SecureInput({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLFormElement>();
   const field = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
@@ -66,11 +68,13 @@ export function SecureInput({
     <div className="srx-dialog-backdrop">
       <form
         className="srx-nf srx-ssh__small"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
         onSubmit={submit}
         noValidate
         aria-labelledby={`${ids}-title`}
       >
-        <div className="srx-nf__hd">
+        <div className="srx-nf__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>{t("ssh.secret.title", { what })}</h2>
         </div>
         <div className="srx-nf__bd">

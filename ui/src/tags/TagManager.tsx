@@ -15,6 +15,7 @@ import {
   type TagView,
 } from "../device/api";
 import { Icon } from "../theme/Icon";
+import { DraggableCard } from "../theme/DraggableCard";
 import { Select } from "../theme/Select";
 import { TagPill } from "./TagPill";
 
@@ -125,7 +126,7 @@ export function TagManager({
       </ul>
       {confirm !== null && (
         <div className="srx-dialog-backdrop">
-          <div role="alertdialog" aria-modal="true" className="srx-panel__confirm">
+          <DraggableCard role="alertdialog" aria-modal="true" className="srx-panel__confirm">
             <p>{t("tags.deleteWarning", { count: confirm.count })}</p>
             <div className="srx-panel__confirm-actions">
               <button type="button" onClick={() => setConfirm(null)}>
@@ -142,7 +143,7 @@ export function TagManager({
                 {t("tags.confirmDelete")}
               </button>
             </div>
-          </div>
+          </DraggableCard>
         </div>
       )}
     </div>

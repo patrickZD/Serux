@@ -3,14 +3,17 @@ import "./shell.css";
 import { useTranslation } from "react-i18next";
 
 import type { SessionView } from "./api";
+import { Icon } from "../theme/Icon";
 import { StatusDot } from "./StatusDot";
 
 /**
  * The tabs of the open connections (mockup figure 3). One tab per connection,
  * named by what the person called it, with the kind (COM or SSH) and a status
  * dot. Follows the ARIA tab list pattern: `aria-selected`, and the arrow keys
- * move between tabs, wrapping at the ends. The close button is a sibling of the
- * tab's label, not inside it, so a click on it never also selects the tab.
+ * move between tabs, wrapping at the ends. The close button sits inside the
+ * drawn tab, at its right end, but it is a sibling of the element with the tab
+ * role, not inside it: a click on it never also selects the tab, and a tab holds
+ * no other control (ARIA). The bar is not drawn when there is no tab.
  * Names are text in text nodes (RL-15).
  */
 export function TabBar({
@@ -35,13 +38,20 @@ export function TabBar({
     }
   };
 
+  if (tabs.length === 0) {
+    return null;
+  }
   return (
     <div className="srx-tabs" role="tablist" aria-label={t("shell.tabs")}>
       {tabs.map((tab, index) => (
-        <span key={tab.connectionId} style={{ display: "inline-flex", alignItems: "center" }}>
+        <span
+          key={tab.connectionId}
+          className="srx-tab"
+          data-selected={tab.connectionId === selected ? "true" : undefined}
+        >
           <span
             role="tab"
-            className="srx-tab"
+            className="srx-tab__main"
             aria-selected={tab.connectionId === selected}
             tabIndex={tab.connectionId === selected ? 0 : -1}
             onClick={() => onSelect(tab.connectionId)}
@@ -59,7 +69,7 @@ export function TabBar({
             <span className={`srx-tab__kind srx-tab__kind--${tab.kind}`}>
               {t(`shell.kind.${tab.kind}`)}
             </span>
-            <span>{tab.name}</span>
+            <span className="srx-tab__name">{tab.name}</span>
           </span>
           <button
             type="button"
@@ -67,7 +77,7 @@ export function TabBar({
             aria-label={t("shell.closeTab", { name: tab.name })}
             onClick={() => onClose(tab.connectionId)}
           >
-            ×
+            <Icon name="close" size={12} />
           </button>
         </span>
       ))}
@@ -75,9 +85,10 @@ export function TabBar({
         type="button"
         className="srx-tabs__add"
         aria-label={t("shell.newSession")}
+        title={t("shell.newSession")}
         onClick={onNew}
       >
-        +
+        <Icon name="plus" size={14} />
       </button>
     </div>
   );

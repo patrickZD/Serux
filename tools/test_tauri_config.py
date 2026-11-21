@@ -98,6 +98,14 @@ class RealConfigTest(unittest.TestCase):
         nsis = self.load("tauri.conf.json")["bundle"]["windows"]["nsis"]
         self.assertEqual(nsis["installMode"], "currentUser")
 
+    def test_the_main_window_is_made_in_code_so_it_can_read_the_clipboard(self):
+        # DESIGN.md 3.1.10: lib.rs builds it from this entry and enables clipboard
+        # access. With "create" true Tauri would make a second window without it.
+        window = self.load("tauri.conf.json")["app"]["windows"][0]
+        self.assertIs(window["create"], False)
+        lib = (SRC_TAURI / "src" / "lib.rs").read_text(encoding="utf-8")
+        self.assertIn("enable_clipboard_access()", lib)
+
     def test_the_window_gets_no_dialog_or_file_permission_of_its_own(self):
         # The save dialog is opened from the Rust side (DESIGN.md 4.14.6); the
         # plugin is linked but the window is granted nothing from it.

@@ -5,6 +5,7 @@
 //! system, so it is tested with made-up lists. `list_ports` is the thin part that
 //! asks the system.
 
+use super::bluetooth::{bluetooth_ports, BluetoothDetails};
 use super::identity::{Fingerprint, UsbIdentity};
 
 /// What kind of port this is, as far as the system tells.
@@ -13,7 +14,7 @@ pub enum PortKind {
     /// A USB serial adapter or a device with a USB serial interface.
     Usb(UsbDetails),
     /// A Bluetooth serial profile (Windows lists these as COM ports).
-    Bluetooth,
+    Bluetooth(BluetoothDetails),
     /// A built-in or PCI port.
     Pci,
     /// The system gave no further information.
@@ -63,7 +64,7 @@ impl PortInfo {
                     format!("{} - {} ({ids})", self.name, text.join(" "))
                 }
             }
-            PortKind::Bluetooth => format!("{} - Bluetooth", self.name),
+            PortKind::Bluetooth(_) => format!("{} - Bluetooth", self.name),
             PortKind::Pci => format!("{} - PCI", self.name),
             PortKind::Unknown => self.name.clone(),
         }
@@ -74,12 +75,20 @@ impl PortInfo {
 pub fn list_ports() -> Result<Vec<PortInfo>, super::SerialError> {
     let found =
         serialport::available_ports().map_err(|e| super::SerialError::Other(e.description))?;
-    let mut ports: Vec<PortInfo> = found.into_iter().map(convert).collect();
+    // Read once per listing: Windows reports Bluetooth ports as unknown.
+    let bluetooth = bluetooth_ports();
+    let mut ports: Vec<PortInfo> = found
+        .into_iter()
+        .map(|info| convert(info, &bluetooth))
+        .collect();
     ports.sort_by(|a, b| natural_order(&a.name, &b.name));
     Ok(ports)
 }
 
-fn convert(info: serialport::SerialPortInfo) -> PortInfo {
+fn convert(
+    info: serialport::SerialPortInfo,
+    bluetooth: &std::collections::HashMap<String, BluetoothDetails>,
+) -> PortInfo {
     let kind = match info.port_type {
         serialport::SerialPortType::UsbPort(u) => PortKind::Usb(UsbDetails {
             identity: UsbIdentity {
@@ -91,9 +100,19 @@ fn convert(info: serialport::SerialPortInfo) -> PortInfo {
             manufacturer: u.manufacturer,
             product: u.product,
         }),
-        serialport::SerialPortType::BluetoothPort => PortKind::Bluetooth,
+        serialport::SerialPortType::BluetoothPort => PortKind::Bluetooth(
+            bluetooth
+                .get(&info.port_name.to_ascii_uppercase())
+                .cloned()
+                .unwrap_or_default(),
+        ),
         serialport::SerialPortType::PciPort => PortKind::Pci,
-        serialport::SerialPortType::Unknown => PortKind::Unknown,
+        serialport::SerialPortType::Unknown => {
+            match bluetooth.get(&info.port_name.to_ascii_uppercase()) {
+                Some(details) => PortKind::Bluetooth(details.clone()),
+                None => PortKind::Unknown,
+            }
+        }
     };
     PortInfo {
         name: info.port_name,
@@ -209,8 +228,8 @@ mod tests {
     fn bluetooth_pci_unknown_and_serial_less_usb_ports_have_an_empty_identity() {
         // The two Bluetooth ports on this machine (COM3, COM16) are the real case.
         for p in [
-            plain("COM3", PortKind::Bluetooth),
-            plain("COM16", PortKind::Bluetooth),
+            plain("COM3", PortKind::Bluetooth(BluetoothDetails::default())),
+            plain("COM16", PortKind::Bluetooth(BluetoothDetails::default())),
             plain("/dev/ttyS0", PortKind::Pci),
             plain("COM9", PortKind::Unknown),
             usb("COM7", 0x1A86, 0x7523, None, Some(0)),
@@ -226,7 +245,7 @@ mod tests {
             .fingerprint()
             .unwrap();
         let now = [
-            plain("COM3", PortKind::Bluetooth),
+            plain("COM3", PortKind::Bluetooth(BluetoothDetails::default())),
             usb("COM7", 0x1A86, 0x7523, Some("A50285BI"), Some(0)),
         ];
 
@@ -250,7 +269,13 @@ mod tests {
 
         assert_eq!(find(&[], &remembered), Match::Absent);
         assert_eq!(
-            find(&[plain("COM3", PortKind::Bluetooth)], &remembered),
+            find(
+                &[plain(
+                    "COM3",
+                    PortKind::Bluetooth(BluetoothDetails::default())
+                )],
+                &remembered
+            ),
             Match::Absent
         );
     }
@@ -304,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_bluetooth_port_is_described_without_usb_details() {
-        let text = plain("COM3", PortKind::Bluetooth).description();
+        let text = plain("COM3", PortKind::Bluetooth(BluetoothDetails::default())).description();
 
         assert!(
             text.starts_with("COM3") && text.contains("Bluetooth"),

@@ -5,9 +5,13 @@ import "./terminal.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { placeBanner } from "./banner";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
+import { clipboardKey, copyText, readText } from "./clipboard";
+import { LINE_HEIGHT, terminalFontFamily } from "./font";
+import { TerminalMenu, type MenuAction } from "./TerminalMenu";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
 import { TimeGutter } from "./TimeGutter";
@@ -52,6 +56,7 @@ export function TerminalPanel({
   scrollbackLines = SCROLLBACK_LINES,
   fontSize = DEFAULT_FONT_SIZE,
   records = recordApi,
+  fontFamily = "",
 }: {
   connectionId: string;
   /** Lines kept above the screen (settings, DESIGN.md 4.13.1). Applied live. */
@@ -79,9 +84,16 @@ export function TerminalPanel({
   attach?: AttachConnection;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
+  /** The person's font list for the terminal (settings). Empty means the built-in list. */
+  fontFamily?: string;
 }) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The right-click menu, where it was opened inside the panel. `null` when closed.
+  const [menu, setMenu] = useState<{ x: number; y: number; canCopy: boolean } | null>(null);
+  // A short note about the clipboard, such as a paste the system refused.
+  const [note, setNote] = useState<string | null>(null);
   // Only the failure text is state. It is a message about the connection, not
   // terminal output.
   const [failure, setFailure] = useState<string | null>(null);
@@ -89,6 +101,8 @@ export function TerminalPanel({
   const [cutShort, setCutShort] = useState(false);
   const [view, setView] = useState<ViewChoice>({ mode: "text", charset: "utf8" });
   const [pending, setPending] = useState<string | null>(null);
+  // Whether the time column is shown. On at first; it is a view setting of this tab.
+  const [showTimes, setShowTimes] = useState(true);
   const [searching, setSearching] = useState(false);
   const [searchLines, setSearchLines] = useState<string[]>([]);
   // The text to look for in the session record, when the person asked to.
@@ -111,8 +125,8 @@ export function TerminalPanel({
   attachRef.current = attach;
   // The effect that makes the terminal runs once per connection, so it reads the
   // settings of the moment; later changes are applied by the effect further down.
-  const settingsRef = useRef({ scrollbackLines, fontSize });
-  settingsRef.current = { scrollbackLines, fontSize };
+  const settingsRef = useRef({ scrollbackLines, fontSize, fontFamily });
+  settingsRef.current = { scrollbackLines, fontSize, fontFamily };
   const fitRef = useRef<FitAddon | null>(null);
 
   useEffect(() => {
@@ -121,10 +135,16 @@ export function TerminalPanel({
       return;
     }
     const term = new Terminal({
+      // A block that blinks while the terminal has the focus, and an outline
+      // while it does not, so the cursor is always somewhere on the screen.
       cursorBlink: true,
+      cursorStyle: "block",
+      cursorInactiveStyle: "outline",
       theme: readTerminalTheme(),
       scrollback: settingsRef.current.scrollbackLines,
       fontSize: settingsRef.current.fontSize,
+      fontFamily: terminalFontFamily(settingsRef.current.fontFamily),
+      lineHeight: LINE_HEIGHT,
     });
     termRef.current = term;
     const fit = new FitAddon();
@@ -143,6 +163,24 @@ export function TerminalPanel({
     // Ctrl+F opens the search bar and is not sent to the device. Every other
     // key, including Ctrl+C, goes through to the terminal as usual.
     term.attachCustomKeyEventHandler((event) => {
+      // Copy and paste (DESIGN.md 3.1.10). A paste key is left to the browser, which
+      // fires a paste event on xterm's input: the same path as any paste, so the
+      // multi-line confirmation below still sees it.
+      const clip = clipboardKey(event, term.hasSelection());
+      if (clip === "copy") {
+        if (event.type === "keydown") {
+          event.preventDefault();
+          void copyText(term.getSelection()).then((ok) => {
+            if (ok) {
+              term.clearSelection();
+            }
+          });
+        }
+        return false;
+      }
+      if (clip === "paste") {
+        return false;
+      }
       if (event.type === "keydown" && event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f") {
         setSearchLines(bufferLines(term));
         setSearching(true);
@@ -171,9 +209,38 @@ export function TerminalPanel({
       }
     };
     container.addEventListener("paste", onPaste, true);
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      const panel = panelRef.current?.getBoundingClientRect();
+      setMenu({
+        x: event.clientX - (panel?.left ?? 0),
+        y: event.clientY - (panel?.top ?? 0),
+        canCopy: term.hasSelection(),
+      });
+    };
+    container.addEventListener("contextmenu", onContextMenu);
 
     const onWindowResize = () => fit.fit();
     window.addEventListener("resize", onWindowResize);
+    // The box changes size when the window does, when the device bar is folded,
+    // and when this tab is shown after being hidden (it is 0 by 0 while hidden).
+    // Fitting there keeps the columns inside the box. A tab that has just become
+    // visible takes the keyboard, since that is where the person is about to type.
+    let wasHidden = container.clientWidth === 0;
+    const boxObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const hidden = container.clientWidth === 0;
+            if (!hidden) {
+              fit.fit();
+              if (wasHidden) {
+                term.focus();
+              }
+            }
+            wasHidden = hidden;
+          });
+    boxObserver?.observe(container);
 
     // Repaint when the theme switches between dark and light (ADR-0019).
     const observer = new MutationObserver(() => {
@@ -222,7 +289,7 @@ export function TerminalPanel({
         if (bannerText !== undefined) {
           // Straight to xterm, not through the time column: the banner is not
           // something the device sent, so it has no receive time (RL-16).
-          term.write(new TextEncoder().encode(bannerText));
+          term.write(new TextEncoder().encode(placeBanner(bannerText, term.cols)));
           ready = true;
           for (const [bytes, at] of held) {
             writeRef.current(term, bytes, at);
@@ -230,6 +297,9 @@ export function TerminalPanel({
           held = [];
         }
         void opened.resize(term.rows, term.cols);
+        if (container.clientWidth > 0) {
+          term.focus();
+        }
       })
       .catch((reason: unknown) => {
         held = [];
@@ -241,7 +311,9 @@ export function TerminalPanel({
     return () => {
       disposed = true;
       container.removeEventListener("paste", onPaste, true);
+      container.removeEventListener("contextmenu", onContextMenu);
       window.removeEventListener("resize", onWindowResize);
+      boxObserver?.disconnect();
       observer.disconnect();
       dataListener.dispose();
       resizeListener.dispose();
@@ -259,7 +331,7 @@ export function TerminalPanel({
   // A change in the settings reaches a terminal that is already open. A new font
   // size changes how many rows and columns fit, so the layout is fitted again,
   // which also tells the device the new size.
-  const appliedRef = useRef({ scrollbackLines, fontSize });
+  const appliedRef = useRef({ scrollbackLines, fontSize, fontFamily });
   useEffect(() => {
     const term = termRef.current;
     if (term === null) {
@@ -271,10 +343,15 @@ export function TerminalPanel({
     }
     if (applied.fontSize !== fontSize) {
       term.options.fontSize = fontSize;
+    }
+    if (applied.fontFamily !== fontFamily) {
+      term.options.fontFamily = terminalFontFamily(fontFamily);
+    }
+    if (applied.fontSize !== fontSize || applied.fontFamily !== fontFamily) {
       fitRef.current?.fit();
     }
-    appliedRef.current = { scrollbackLines, fontSize };
-  }, [scrollbackLines, fontSize]);
+    appliedRef.current = { scrollbackLines, fontSize, fontFamily };
+  }, [scrollbackLines, fontSize, fontFamily]);
 
   const changeView = (next: ViewChoice) => {
     setView(next);
@@ -326,6 +403,69 @@ export function TerminalPanel({
     termRef.current?.focus();
   };
 
+  const showNote = (text: string) => {
+    setNote(text);
+    window.setTimeout(() => setNote((current) => (current === text ? null : current)), 4000);
+  };
+
+  /** Pasted text from the menu goes the same way as a keyboard paste. */
+  const pasteText = (text: string) => {
+    const term = termRef.current;
+    if (term === null || text === "") {
+      return;
+    }
+    if (needsConfirmation(text)) {
+      setPending(text);
+    } else {
+      term.paste(text);
+    }
+  };
+
+  const runMenu = (action: MenuAction) => {
+    const term = termRef.current;
+    setMenu(null);
+    if (term === null) {
+      return;
+    }
+    switch (action) {
+      case "copy":
+        void copyText(term.getSelection()).then((ok) => {
+          if (ok) {
+            term.clearSelection();
+          } else {
+            showNote(t("termMenu.copyFailed"));
+          }
+        });
+        break;
+      case "paste":
+        void readText().then((text) => {
+          if (text === null) {
+            showNote(t("termMenu.pasteBlocked"));
+          } else {
+            pasteText(text);
+          }
+        });
+        break;
+      case "selectAll":
+        term.selectAll();
+        break;
+      case "clear":
+        term.clear();
+        time.reset();
+        break;
+      case "find":
+        setSearchLines(bufferLines(term));
+        setSearching(true);
+        return;
+    }
+    term.focus();
+  };
+
+  const closeMenu = () => {
+    setMenu(null);
+    termRef.current?.focus();
+  };
+
   const closeSearch = () => {
     setSearching(false);
     termRef.current?.focus();
@@ -337,8 +477,18 @@ export function TerminalPanel({
   };
 
   return (
-    <div style={{ height: "100%", position: "relative" }}>
-      <ViewSwitch value={view} onChange={changeView} />
+    <div className="srx-term" ref={panelRef}>
+      <div className="srx-term__bar">
+        <ViewSwitch value={view} onChange={changeView} />
+        <button
+          type="button"
+          className="srx-term__toggle"
+          aria-pressed={showTimes}
+          onClick={() => setShowTimes((on) => !on)}
+        >
+          {t("view.times")}
+        </button>
+      </div>
       {pending !== null && (
         <PasteGuard text={pending} onConfirm={confirmPaste} onCancel={cancelPaste} />
       )}
@@ -354,7 +504,7 @@ export function TerminalPanel({
         <RecordViewer api={records} connectionId={connectionId} initialQuery={recordQuery} onClose={closeRecord} />
       )}
       <div className="srx-termrow">
-        {timestamps && (
+        {timestamps && showTimes && (
           <TimeGutter
             rows={time.column.rows}
             firstLine={time.column.firstLine}
@@ -369,7 +519,7 @@ export function TerminalPanel({
           ref={containerRef}
           data-testid="terminal"
           data-focus-scope="terminal"
-          style={{ height: "100%", flex: 1 }}
+          className="srx-term__screen"
         />
       </div>
       {failure !== null && (
@@ -378,6 +528,14 @@ export function TerminalPanel({
         </div>
       )}
       {cutShort && <div role="status">{t("shell.lostScreen")}</div>}
+      {menu !== null && (
+        <TerminalMenu x={menu.x} y={menu.y} canCopy={menu.canCopy} onAction={runMenu} onClose={closeMenu} />
+      )}
+      {note !== null && (
+        <div role="status" className="srx-term__note">
+          {note}
+        </div>
+      )}
     </div>
   );
 }

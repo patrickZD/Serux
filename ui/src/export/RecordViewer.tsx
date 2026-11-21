@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { asSettingsError } from "../settings/api";
 import type { RecordApi, RecordHits, RecordLine } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 /** Lines shown on each side of the chosen hit. */
 export const CONTEXT = 5;
@@ -34,6 +35,7 @@ export function RecordViewer({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLDivElement>();
   const [query, setQuery] = useState(initialQuery);
   // `undefined` while it is being looked up, `null` when there is none.
   const [session, setSession] = useState<string | null | undefined>(undefined);
@@ -132,6 +134,8 @@ export function RecordViewer({
     <div className="srx-dialog-backdrop">
       <div
         className="srx-exp srx-rec"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${ids}-title`}
@@ -141,7 +145,7 @@ export function RecordViewer({
           }
         }}
       >
-        <div className="srx-exp__hd">
+        <div className="srx-exp__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>{t("record.title")}</h2>
           <button type="button" className="srx-exp__x" aria-label={t("app.close")} onClick={onClose}>
             ✕

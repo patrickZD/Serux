@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { asOpenFailure, openSerial, type SerialSessionForm } from "./api";
+import { asOpenFailure, openSerial, portWords, type SerialSessionForm } from "./api";
 
 const { calls, state } = vi.hoisted(() => ({
   calls: [] as Array<{ cmd: string; args: Record<string, unknown> }>,
@@ -154,5 +154,20 @@ describe("asOpenFailure", () => {
 
   it("treats a missing blocker as none", () => {
     expect(asOpenFailure({ kind: "error", message: "m" }).blockedBy).toBeNull();
+  });
+});
+
+describe("portWords (DESIGN.md 4.4.1)", () => {
+  const t = (key: string) => `<${key}>`;
+
+  it("words a Bluetooth port as one, then the paired device when known", () => {
+    expect(portWords({ kind: "bluetooth", description: "HC-05" }, t)).toBe("<serial.kind.bluetooth> · HC-05");
+    expect(portWords({ kind: "bluetooth", description: "" }, t)).toBe("<serial.kind.bluetooth>");
+  });
+
+  it("uses what the adapter calls itself, or its kind when it says nothing", () => {
+    expect(portWords({ kind: "usb", description: "USB-SERIAL CH340" }, t)).toBe("USB-SERIAL CH340");
+    expect(portWords({ kind: "other", description: "" }, t)).toBe("<serial.kind.other>");
+    expect(portWords({ kind: "pci", description: "" }, t)).toBe("<serial.kind.pci>");
   });
 });

@@ -166,7 +166,8 @@ fn writing_after_the_port_vanished_fails_and_closes_the_link() {
 
 #[test]
 fn a_write_that_fails_for_another_reason_does_not_close_the_link() {
-    // A timeout on one write is the caller's to retry. The port is still there.
+    // A port that keeps timing out fails the write once WRITE_PATIENCE has
+    // passed with no progress. The port is still there, so the link stays open.
     let r = rig(io::ErrorKind::BrokenPipe);
     *r.break_writes.lock().unwrap() = Some(io::ErrorKind::TimedOut);
 

@@ -208,6 +208,7 @@ mod tests {
             device: device.to_owned(),
             id: id.parse().unwrap(),
             name: name.to_owned(),
+            port: format!("COM{}", name.len()),
             close: std::sync::Mutex::new(None),
             stop: Arc::new(AtomicBool::new(false)),
             link: SwitchLink::new(),
@@ -237,6 +238,23 @@ mod tests {
         assert_eq!(got[0].connection_id, "com:n60-com");
         assert_eq!(got[0].name, "n60-com");
         assert_eq!(got[0].status, "connected");
+    }
+
+    #[test]
+    fn the_connection_that_holds_a_port_is_found_by_the_port_name_in_any_case() {
+        let serial = LiveConnections::default();
+        // `serial_live` names the port after the length of the name: "n100-com" is COM8.
+        serial.insert_for_test(serial_live(
+            "com:n100-com",
+            "n100",
+            "n100-com",
+            change(ConnectionStatus::Connected, None),
+        ));
+
+        assert_eq!(serial.holder_of("COM8").as_deref(), Some("n100-com"));
+        assert_eq!(serial.holder_of("com8").as_deref(), Some("n100-com"));
+        assert_eq!(serial.holder_of("COM9"), None);
+        assert_eq!(serial.holder_of("COM80"), None);
     }
 
     #[test]

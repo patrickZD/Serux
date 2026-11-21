@@ -1,14 +1,230 @@
 /*
- * Terminal area: the time column beside the xterm screen (F-SER-05). Only
- * --srx-* variables are used, so colors come from theme/tokens.css (RL-19).
- * The cell height is set by the same row height xterm uses, so each time sits
- * on the row it belongs to.
+ * The terminal panel: a bar on top (view, encoding, times, find), then the time
+ * column beside the xterm screen (F-SER-05). Only --srx-* variables are used, so
+ * colors come from theme/tokens.css (RL-19).
+ *
+ * The panel is a column: the bar and the find row take what they need and the
+ * screen takes the rest and never more, so the page itself never scrolls.
  */
 
-.srx-termrow {
+.srx-term {
+  position: relative;
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
+  background: var(--srx-term-bg);
+}
+
+.srx-term__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  /* A shade off the terminal ground, so the bar reads as part of the terminal. */
+  background: color-mix(in srgb, var(--srx-term-bg) 92%, var(--srx-fg-primary));
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-vsw {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.srx-vsw__btn,
+.srx-term__toggle,
+.srx-find__btn,
+.srx-paste__act button {
+  padding: 2px 10px;
+  font: inherit;
+  line-height: 18px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-vsw__btn:hover,
+.srx-term__toggle:hover,
+.srx-find__btn:hover,
+.srx-paste__act button:hover {
+  background: var(--srx-bg-sunken);
+}
+
+.srx-vsw__btn[aria-pressed="true"],
+.srx-term__toggle[aria-pressed="true"] {
+  color: var(--srx-accent-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  border-color: var(--srx-accent-primary);
+}
+
+/* The text and HEX buttons sit together as one control. */
+.srx-vsw__btn:first-of-type {
+  margin-right: -9px;
+  border-radius: 4px 0 0 4px;
+}
+
+.srx-vsw__btn:nth-of-type(2) {
+  border-radius: 0 4px 4px 0;
+}
+
+.srx-term__toggle {
+  margin-left: auto;
+}
+
+.srx-vsw__enc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-vsw__select {
+  padding: 2px 6px;
+  font: inherit;
+  line-height: 18px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-vsw__select:disabled {
+  color: var(--srx-fg-muted);
+  opacity: 0.6;
+}
+
+.srx-vsw__btn:focus-visible,
+.srx-term__toggle:focus-visible,
+.srx-vsw__select:focus-visible,
+.srx-find__btn:focus-visible,
+.srx-find__input:focus-visible,
+.srx-paste__act button:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+/* Find row, under the bar. */
+.srx-find {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: var(--srx-bg-panel);
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-find__input {
+  width: 220px;
+  padding: 2px 8px;
+  font: inherit;
+  line-height: 18px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-find__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-find__status {
+  min-width: 48px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-find__btn--wide {
+  margin-left: 4px;
+}
+
+.srx-find__err {
+  width: 100%;
+  color: var(--srx-risk-r3);
+}
+
+/* Multi-line paste confirmation: floats over the screen, does not push it. */
+.srx-paste {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  z-index: 20;
+  width: min(560px, 92%);
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--srx-scrim);
+  transform: translateX(-50%);
+}
+
+.srx-paste h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.srx-paste p {
+  margin: 0 0 8px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-paste__pre {
+  max-height: 160px;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  overflow: auto;
+  font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-paste__act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The row of the time column and the screen. */
+.srx-termrow {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/*
+ * The xterm box. `min-width: 0` lets it shrink below its content: without it the
+ * box is as wide as its widest row and the page gets a horizontal scrollbar.
+ * The padding gives the text some air; the fit reads it from here.
+ */
+.srx-term__screen {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 0 0 8px;
+  overflow: hidden;
+  background: var(--srx-term-bg);
+}
+
+.srx-term__screen .xterm {
+  height: 100%;
 }
 
 .srx-gutter {
@@ -19,7 +235,9 @@
      The width is the same whether or not a row shows the date, so the terminal
      never changes its column count when the date appears. */
   width: 19ch;
-  padding-right: 8px;
+  /* The same top padding as the screen, so a time sits on its row. */
+  padding: 4px 8px 0 0;
+  box-sizing: content-box;
   overflow: hidden;
   color: var(--srx-fg-muted);
   background: var(--srx-term-bg);
@@ -42,4 +260,107 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+/*
+ * xterm.js 6 draws its own scrollbar (a track and a slider made of elements), not
+ * the system one. It is made slim and takes its color from the theme: a thumb
+ * that is visible without shouting, and a little brighter under the pointer.
+ */
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 10px !important;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  left: 2px !important;
+  width: 6px !important;
+  background: color-mix(in srgb, var(--srx-fg-muted) 38%, transparent);
+  border-radius: 3px;
+  transition: background 120ms linear;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
+.xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+  background: color-mix(in srgb, var(--srx-fg-muted) 65%, transparent);
+}
+
+/* The mouse selection: slightly more than the theme's color, so it reads on every background. */
+.xterm .xterm-selection div {
+  opacity: 0.9;
+}
+
+/* Right-click menu (DESIGN.md 3.1.10). */
+.srx-tmenu {
+  position: absolute;
+  z-index: 30;
+  min-width: 210px;
+  padding: 4px;
+  font-size: 12.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px var(--srx-scrim);
+}
+
+.srx-tmenu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srx-tmenu__item:hover:not(:disabled),
+.srx-tmenu__item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--srx-accent-primary) 18%, transparent);
+}
+
+.srx-tmenu__item:disabled {
+  color: var(--srx-fg-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.srx-tmenu__label {
+  flex: 1;
+}
+
+.srx-tmenu__key {
+  font: 11px/1 "Cascadia Mono", Consolas, monospace;
+  color: var(--srx-fg-muted);
+}
+
+/* A short note at the bottom right of the screen, such as a refused paste. */
+.srx-term__note {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 25;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+/*
+ * xterm paints its scroll area and the strip under the last row from the theme it
+ * was given when it opened; a theme switch afterwards can leave them in the old
+ * color (or black, before the theme was known). The token keeps them on the
+ * terminal ground whatever the order.
+ */
+.srx-term__screen .xterm,
+.srx-term__screen .xterm-viewport,
+.srx-term__screen .xterm-scrollable-element {
+  background-color: var(--srx-term-bg) !important;
 }

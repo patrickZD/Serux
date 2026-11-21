@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
 import type { Catalog, DeviceForm as DeviceFormData, DeviceView } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 /**
  * New or edit device (mockup figure 6, F-DEV-01, AC-60). Only the name is
@@ -26,6 +27,7 @@ export function DeviceForm({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLFormElement>();
   const [name, setName] = useState(initial?.name ?? "");
   const [modelNo, setModelNo] = useState(initial?.modelNo ?? "");
   const [softwareVersion, setSoftwareVersion] = useState(
@@ -66,11 +68,13 @@ export function DeviceForm({
     <div className="srx-dialog-backdrop">
       <form
         className="srx-nf srx-nf--narrow"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
         onSubmit={submit}
         noValidate
         aria-labelledby={`${ids}-title`}
       >
-        <div className="srx-nf__hd">
+        <div className="srx-nf__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>
             {initial === undefined
               ? t("device.newTitle")

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
-import { bannerFor, type BannerFacts } from "./banner";
+import { BANNER_GAP_LINES, bannerFor, placeBanner, type BannerFacts } from "./banner";
 
 await initI18n({ navigatorLanguages: ["en-US"] });
 
@@ -161,6 +161,52 @@ describe("bannerFor colors", () => {
         expect(line.endsWith("\u001b[0m")).toBe(true);
       }
     }
+  });
+});
+
+describe("placeBanner (DESIGN.md 3.1.10)", () => {
+  const rows = (text: string) => plain(text).split("\r\n");
+
+  it("centers every row of the box in the terminal width", () => {
+    const box = bannerFor(serial);
+    const boxWidth = columns(rows(box)[0] ?? "");
+
+    const placed = rows(placeBanner(box, 120)).filter((l) => l.trim() !== "");
+
+    const left = Math.floor((120 - boxWidth) / 2);
+    for (const line of placed) {
+      expect(line.startsWith(" ".repeat(left))).toBe(true);
+      expect(line[left]).not.toBe(" ");
+    }
+  });
+
+  it("leaves blank lines between the box and what the device sends next", () => {
+    const placed = placeBanner(bannerFor(serial), 120);
+
+    expect(placed.endsWith(`┘${"\u001b[0m"}\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`)).toBe(true);
+    expect(BANNER_GAP_LINES).toBeGreaterThanOrEqual(2);
+  });
+
+  it("starts at column zero when the terminal is narrower than the box", () => {
+    const placed = rows(placeBanner(bannerFor(serial), 10)).filter((l) => l !== "");
+
+    expect(placed.every((l) => !l.startsWith(" "))).toBe(true);
+  });
+
+  it("measures wide characters as two columns, so a CJK box is centered too", () => {
+    const box = bannerFor({ ...ssh, user: "用户" });
+    const boxWidth = columns(rows(box)[0] ?? "");
+
+    const first = rows(placeBanner(box, 100)).find((l) => l.trim() !== "") ?? "";
+
+    expect(first.indexOf("┌")).toBe(Math.floor((100 - boxWidth) / 2));
+  });
+
+  it("keeps the colors and the CRLF line ends of the box", () => {
+    const placed = placeBanner(bannerFor(ssh), 120);
+
+    expect(placed).toContain("\u001b[34m┌");
+    expect(placed.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
   });
 });
 

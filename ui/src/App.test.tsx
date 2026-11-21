@@ -1655,7 +1655,7 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("n60"));
   });
 
-  it("reads them again when the last tab is closed and the welcome page comes back", async () => {
+  it("reads them again when the last tab is closed and the home page comes up", async () => {
     await ready();
     h.sessions = [view()];
     render(<App />);
@@ -1668,6 +1668,27 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     await waitFor(() => expect(h.recentCalls).toBeGreaterThan(before));
     expect(await screen.findByText("Just used")).toBeTruthy();
+  });
+
+  it("shows the home page, not the welcome page, once every tab is closed (DESIGN.md 3.1.11)", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+
+    expect(await screen.findByRole("searchbox", { name: /Find a device/ })).toBeTruthy();
+    expect(document.querySelector(".srx-welcome")).toBeNull();
+    // No tab bar is left behind with a lone + in it.
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("shows the welcome page on the first start, before any session was opened", async () => {
+    await boot();
+
+    expect(document.querySelector(".srx-welcome")).not.toBeNull();
+    expect(screen.queryByRole("searchbox", { name: /Find a device/ })).toBeNull();
   });
 
   it("reads them once at start, not again on every redraw", async () => {

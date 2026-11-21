@@ -15,9 +15,9 @@ vi.mock("./api", async (importOriginal) => {
 });
 
 const ports: PortView[] = [
-  { name: "COM3", description: "", vidPid: null, serialNumber: null },
-  { name: "COM5", description: "USB-SERIAL CH340", vidPid: "1A86:7523", serialNumber: "A50285BI" },
-  { name: "COM21", description: "CH340 no serial", vidPid: "1A86:7523", serialNumber: "4" },
+  { name: "COM3", kind: "other", description: "", vidPid: null, serialNumber: null },
+  { name: "COM5", kind: "usb", description: "USB-SERIAL CH340", vidPid: "1A86:7523", serialNumber: "A50285BI" },
+  { name: "COM21", kind: "usb", description: "CH340 no serial", vidPid: "1A86:7523", serialNumber: "4" },
 ];
 
 const catalog: Catalog = {
@@ -57,6 +57,85 @@ async function open(
   return { onSubmit, onCancel };
 }
 
+describe("NewSerialDialog port descriptions", () => {
+  it("says what kind of port it is when the system gives no description", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        loadPorts={async () => [
+          { name: "COM3", kind: "other", description: "", vidPid: null, serialNumber: null },
+          { name: "COM16", kind: "bluetooth", description: "", vidPid: null, serialNumber: null },
+        ]}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("System serial port")).toBeTruthy();
+    expect(screen.getByText("Bluetooth serial")).toBeTruthy();
+  });
+
+  it("names the paired device of a Bluetooth port and never says which way the port goes", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        loadPorts={async () => [
+          { name: "COM16", kind: "bluetooth", description: "HC-05", vidPid: null, serialNumber: null },
+          { name: "COM3", kind: "bluetooth", description: "", vidPid: null, serialNumber: null },
+        ]}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Bluetooth serial · HC-05")).toBeTruthy();
+    expect(screen.getByText("Bluetooth serial")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/incoming|outgoing/i);
+  });
+
+  it("explains a Bluetooth port once it is picked, and only then", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        loadPorts={async () => [
+          { name: "COM5", kind: "usb", description: "CH340", vidPid: "1A86:7523", serialNumber: "A1" },
+          { name: "COM16", kind: "bluetooth", description: "HC-05", vidPid: null, serialNumber: null },
+        ]}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await screen.findByText("COM16");
+    fireEvent.click(screen.getByText("COM5"));
+    expect(screen.queryByText(/paired Bluetooth device/)).toBeNull();
+
+    fireEvent.click(screen.getByText("COM16"));
+
+    expect(screen.getByText(/paired Bluetooth device/)).toBeTruthy();
+    expect(screen.getByText(/paired Bluetooth device/).textContent).not.toMatch(/incoming|outgoing/i);
+  });
+
+  it("shows the description the adapter gave, not the kind, when there is one", async () => {
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        loadPorts={async () => [
+          { name: "COM9", kind: "usb", description: "USB-SERIAL CH340", vidPid: "1A86:7523", serialNumber: null },
+        ]}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("USB-SERIAL CH340")).toBeTruthy();
+    expect(screen.queryByText("USB serial")).toBeNull();
+  });
+});
+
 describe("NewSerialDialog", () => {
   it("lists each port with its description and nothing more", async () => {
     await open();
@@ -83,7 +162,7 @@ describe("NewSerialDialog", () => {
   it("starts at 115200 8N1 with no flow control and both control lines low", async () => {
     await open();
 
-    expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("115200");
+    expect((screen.getByLabelText("Baud rate (bps)") as HTMLSelectElement).value).toBe("115200");
     expect((screen.getByLabelText("Data bits") as HTMLSelectElement).value).toBe("8");
     expect((screen.getByLabelText("Parity") as HTMLSelectElement).value).toBe("none");
     expect((screen.getByLabelText("Stop bits") as HTMLSelectElement).value).toBe("1");
@@ -105,7 +184,7 @@ describe("NewSerialDialog", () => {
     const { onSubmit } = await open();
 
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "9600" } });
+    fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "9600" } });
     fireEvent.change(screen.getByLabelText("Parity"), { target: { value: "even" } });
     fireEvent.click(screen.getByLabelText(/DTR/));
     fireEvent.click(screen.getByRole("button", { name: "Open port" }));
@@ -150,7 +229,7 @@ describe("NewSerialDialog", () => {
     const { onSubmit } = await open();
 
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "custom" } });
     fireEvent.change(screen.getByLabelText("Custom baud rate"), { target: { value: "74880" } });
     fireEvent.click(screen.getByRole("button", { name: "Open port" }));
 
@@ -164,7 +243,7 @@ describe("NewSerialDialog", () => {
       const { onSubmit } = await open();
 
       fireEvent.click(screen.getByText("COM5"));
-      fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "custom" } });
+      fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "custom" } });
       fireEvent.change(screen.getByLabelText("Custom baud rate"), { target: { value: text } });
       fireEvent.click(screen.getByRole("button", { name: "Open port" }));
 
@@ -451,5 +530,24 @@ describe("NewSerialDialog", () => {
     await open();
 
     expect((screen.getByLabelText("Show on every line") as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe("NewSerialDialog moves (DESIGN.md 3.1.12)", () => {
+  it("moves when its header is held and dragged, and stays put when a field is", async () => {
+    await open();
+    const header = screen.getByRole("heading", { name: "New serial session" }).parentElement as HTMLElement;
+    const card = header.parentElement as HTMLElement;
+    window.innerWidth = 1200;
+    window.innerHeight = 900;
+    card.getBoundingClientRect = () =>
+      ({ left: 200, top: 28, right: 980, bottom: 700, width: 780, height: 672 }) as DOMRect;
+
+    fireEvent.mouseDown(header, { button: 0, clientX: 300, clientY: 40 });
+    fireEvent.mouseMove(window, { clientX: 360, clientY: 120 });
+    fireEvent.mouseUp(window);
+
+    expect(card.style.translate).toBe("60px 80px");
+    expect(header.hasAttribute("data-drag-handle")).toBe(true);
   });
 });

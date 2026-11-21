@@ -48,7 +48,9 @@
 .srx-set__body {
   display: grid;
   grid-template-columns: 200px 1fr;
-  min-height: 420px;
+  flex: 1 1 auto;
+  /* Never taller than the card can be, so a short window does not push it out. */
+  min-height: min(420px, calc(100vh - 120px));
   max-height: calc(100vh - 120px);
 }
 
@@ -224,4 +226,38 @@
 .srx-set__btn:focus-visible {
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
+}
+
+.srx-set__note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--srx-risk-r2);
+}
+
+/* The terminal font preview: the terminal's own ground and colors. */
+.srx-set__preview {
+  max-width: 600px;
+  margin: 12px 0 18px;
+  padding: 10px 12px;
+  line-height: 1.2;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--srx-term-fg);
+  background: var(--srx-term-bg);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-set__pv-green {
+  color: var(--srx-term-ansi-2);
+}
+
+.srx-set__pv-blue {
+  color: var(--srx-term-ansi-4);
+}
+
+.srx-set__pv-cursor {
+  display: inline-block;
+  width: 0.6em;
+  background: var(--srx-term-cursor);
 }

@@ -15,7 +15,7 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serux_types::secret::WriteBytes;
 use time::OffsetDateTime;
@@ -24,10 +24,24 @@ use tokio::sync::broadcast;
 use super::error::{from_io, is_idle};
 use crate::link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 
-/// How long one read waits before the loop looks at the stop flag. It sets how
-/// quickly `close` and `drop` take effect, not how fast data is seen: a read
-/// returns as soon as a byte arrives.
+/// How long one read waits before the loop looks at the stop flag. A read
+/// returns as soon as a byte arrives, so this is not how fast data is seen.
+///
+/// On Windows it is also the longest a keystroke can wait to be sent. A port is
+/// opened for blocking I/O, and Windows runs the blocking calls on one port one
+/// at a time: a write waits until the read that is waiting for data gives up.
+/// With 50 ms every key waited between 0 and 50 ms, which is felt as uneven
+/// typing. 5 ms keeps that wait below what a person notices, at the cost of 200
+/// idle wake-ups a second per open port. Linux has no such wait and keeps 50 ms.
+#[cfg(windows)]
+pub const READ_POLL: Duration = Duration::from_millis(5);
+#[cfg(not(windows))]
 pub const READ_POLL: Duration = Duration::from_millis(50);
+
+/// Longest a write keeps trying while the port takes nothing (flow control held
+/// by the device, or a write time-out that is as short as `READ_POLL`). Any
+/// progress starts the wait again, so a slow port is never cut off.
+pub const WRITE_PATIENCE: Duration = Duration::from_secs(2);
 
 /// Largest piece read in one call.
 const READ_BUFFER: usize = 16 * 1024;
@@ -112,9 +126,7 @@ impl<W: Write + Send + 'static> ByteLink for PortLink<W> {
         // the receive stream or keeps it (RL-03).
         let result = {
             let mut writer = lock(&self.writer);
-            writer
-                .write_all(bytes.as_slice())
-                .and_then(|()| writer.flush())
+            write_patiently(&mut *writer, bytes.as_slice(), WRITE_PATIENCE)
         };
         match result {
             Ok(()) => Ok(()),
@@ -150,6 +162,38 @@ impl<W: Write + Send + 'static> Drop for PortLink<W> {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// Write all of `bytes`, then flush. A write that takes nothing, or times out,
+/// is tried again until `patience` has passed with no progress. `write_all`
+/// would give up on the first such write and lose the rest of the input.
+pub fn write_patiently<W: Write + ?Sized>(
+    writer: &mut W,
+    mut bytes: &[u8],
+    patience: Duration,
+) -> std::io::Result<()> {
+    let mut last_progress = Instant::now();
+    while !bytes.is_empty() {
+        match writer.write(bytes) {
+            Ok(n) if n > 0 => {
+                bytes = &bytes[n..];
+                last_progress = Instant::now();
+                continue;
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) if is_idle(e.kind()) => {}
+            Err(e) => return Err(e),
+        }
+        if last_progress.elapsed() >= patience {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the port took no data",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    writer.flush()
 }
 
 /// Lock a mutex, recovering the data if another thread panicked while holding it.
@@ -206,5 +250,113 @@ fn read_loop<R: Read>(
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    /// Takes nothing for the first `stalls` writes, then at most `chunk` bytes a write.
+    struct Stubborn {
+        stalls: usize,
+        chunk: usize,
+        timeout_instead_of_zero: bool,
+        out: Vec<u8>,
+        flushed: bool,
+    }
+
+    impl Write for Stubborn {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.stalls > 0 {
+                self.stalls -= 1;
+                return if self.timeout_instead_of_zero {
+                    Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"))
+                } else {
+                    Ok(0)
+                };
+            }
+            let n = buf.len().min(self.chunk);
+            self.out.extend_from_slice(&buf[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    fn stubborn(stalls: usize, chunk: usize, timeout: bool) -> Stubborn {
+        Stubborn {
+            stalls,
+            chunk,
+            timeout_instead_of_zero: timeout,
+            out: vec![],
+            flushed: false,
+        }
+    }
+
+    #[test]
+    fn a_write_that_takes_nothing_at_first_still_sends_everything() {
+        let mut w = stubborn(3, 1024, false);
+
+        write_patiently(&mut w, b"hello", Duration::from_secs(1)).expect("write");
+
+        assert_eq!(w.out, b"hello");
+        assert!(w.flushed);
+    }
+
+    #[test]
+    fn a_write_that_times_out_at_first_still_sends_everything() {
+        let mut w = stubborn(3, 1024, true);
+
+        write_patiently(&mut w, b"hello", Duration::from_secs(1)).expect("write");
+
+        assert_eq!(w.out, b"hello");
+    }
+
+    #[test]
+    fn a_port_that_takes_a_little_at_a_time_gets_all_of_it_in_order() {
+        let mut w = stubborn(0, 2, false);
+
+        write_patiently(&mut w, b"abcdefg", Duration::from_secs(1)).expect("write");
+
+        assert_eq!(w.out, b"abcdefg");
+    }
+
+    #[test]
+    fn a_port_that_never_takes_anything_gives_up_after_the_patience() {
+        let mut w = stubborn(usize::MAX, 1024, false);
+        let started = Instant::now();
+
+        let result = write_patiently(&mut w, b"x", Duration::from_millis(30));
+
+        assert_eq!(result.map_err(|e| e.kind()), Err(io::ErrorKind::TimedOut));
+        assert!(started.elapsed() >= Duration::from_millis(30));
+        assert!(!w.flushed, "nothing was sent, so there is nothing to flush");
+    }
+
+    #[test]
+    fn a_real_failure_is_returned_at_once() {
+        struct Broken;
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "gone"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let result = write_patiently(&mut Broken, b"x", Duration::from_secs(5));
+
+        assert_eq!(result.map_err(|e| e.kind()), Err(io::ErrorKind::BrokenPipe));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_keystroke_waits_at_most_a_few_milliseconds_behind_a_read() {
+        assert!(READ_POLL <= Duration::from_millis(10), "{READ_POLL:?}");
     }
 }

@@ -10,7 +10,9 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  overflow-y: auto;
+  /* The backdrop never scrolls: a card is no taller than the window and scrolls
+     inside its own body (DESIGN.md 3.1.12). */
+  overflow: hidden;
   padding: 28px 16px;
   background: var(--srx-scrim);
   z-index: 100;
@@ -280,6 +282,49 @@
   .srx-nf__span {
     grid-column: 2;
   }
+}
+
+/*
+ * Every card fits in the window (DESIGN.md 3.1.12): the header and the footer
+ * stay where they are and only the body scrolls. 56px is the backdrop's padding.
+ */
+.srx-nf,
+.srx-exp,
+.srx-set {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 56px);
+}
+
+.srx-nf__hd,
+.srx-nf__ft,
+.srx-exp__hd,
+.srx-set__hd {
+  flex: none;
+}
+
+.srx-nf__bd,
+.srx-exp__bd {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A header that moves its dialog (DESIGN.md 3.1.12). Its buttons keep their own cursor. */
+[data-drag-handle] {
+  cursor: grab;
+  user-select: none;
+}
+
+[data-drag-handle] button {
+  cursor: pointer;
+}
+
+/* While a dialog is being moved, nothing under the pointer is selected. */
+.srx-dragging,
+.srx-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 /* Device form (mockup figure 6): one label column, a 400px card. */

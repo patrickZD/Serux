@@ -24,6 +24,9 @@ use crate::screen_stream::{Screen, Sink, WindowGone};
 use tauri::{command, State};
 use time::OffsetDateTime;
 
+/// How often the stream loop looks at its stop flag while the port is silent.
+const STOP_CHECK: Duration = Duration::from_millis(50);
+
 /// Largest single IPC message. At the 2 MB/s target a 16 ms interval holds
 /// about 32 KB, so this only bites after a stall.
 const MAX_BATCH_BYTES: usize = 256 * 1024;
@@ -312,7 +315,15 @@ pub fn stream_to_ui(
     tauri::async_runtime::spawn(async move {
         let interval = Duration::from_millis(UI_FLUSH_MS);
         while !stop.load(Ordering::Relaxed) {
-            tokio::time::sleep(interval).await;
+            // Wait for the first byte, not for a fixed interval: a single echoed
+            // key is shown the moment it arrives. The wait wakes up now and then
+            // so a stop request is seen even on a silent port.
+            if tokio::time::timeout(STOP_CHECK, batcher.ready())
+                .await
+                .is_err()
+            {
+                continue;
+            }
             let batch = batcher.take(MAX_BATCH_BYTES);
             let shown = match &session {
                 Some(s) => s.show(&batch.bytes),
@@ -322,6 +333,9 @@ pub fn stream_to_ui(
             if batch.closed {
                 break;
             }
+            // At most one batch per interval while data keeps coming, which is
+            // what keeps 2 MB/s from flooding the window (ADR-0001).
+            tokio::time::sleep(interval).await;
         }
         screen.stop();
     });

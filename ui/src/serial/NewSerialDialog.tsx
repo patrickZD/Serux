@@ -15,7 +15,9 @@ import {
   DEFAULT_DISPLAY,
   DEFAULT_LINE,
   DEFAULT_SEND_OPTIONS,
+  asOpenFailure,
   listPorts,
+  portWords,
   type DataBits,
   type DisplayOptions,
   type FlowControl,
@@ -34,6 +36,7 @@ import {
   type SavedConnection,
 } from "./rules";
 import { SendOptions } from "./SendOptions";
+import { useDraggable } from "../theme/useDraggable";
 
 const CUSTOM = "custom";
 
@@ -80,6 +83,7 @@ export function NewSerialDialog({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLFormElement>();
   const [ports, setPorts] = useState<PortView[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(
@@ -123,7 +127,7 @@ export function NewSerialDialog({
     try {
       await onDisconnect(deviceId, connectionName);
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(failureText(reason));
     } finally {
       setBusy(false);
     }
@@ -139,7 +143,7 @@ export function NewSerialDialog({
       })
       .catch((reason: unknown) => {
         setPorts([]);
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setError(failureText(reason));
       });
   }, [loadPorts]);
 
@@ -160,6 +164,9 @@ export function NewSerialDialog({
   };
 
   const selectedPort = ports?.find((p) => p.name === selected);
+  // The port the last open found taken, and by which of our connections, if one.
+  const [portTaken, setPortTaken] = useState<{ port: string; by: string | null } | null>(null);
+  useEffect(() => setPortTaken(null), [selected]);
 
   const nameProblem = (): string | null => {
     const problem = validateConnectionName(name, takenNames);
@@ -169,8 +176,17 @@ export function NewSerialDialog({
     return t(`serial.name.${problem}`);
   };
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  /** Words for a failed open. Never the raw object: the backend sends `{ kind, message }`. */
+  const failureText = (reason: unknown): string => {
+    const f = asOpenFailure(reason);
+    if (f.kind === "deviceBusy") {
+      return t("serial.deviceBusy", { name: f.blockedBy ?? "" });
+    }
+    return t("serial.openFailed", { reason: f.message });
+  };
+
+  const submit = (event?: React.FormEvent) => {
+    event?.preventDefault();
     if (busy) {
       return;
     }
@@ -212,15 +228,46 @@ export function NewSerialDialog({
       send,
     })
       .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        const f = asOpenFailure(reason);
+        if (f.kind === "portInUse") {
+          setPortTaken({ port: selected, by: f.blockedBy });
+          return;
+        }
+        setError(failureText(reason));
       })
       .finally(() => setBusy(false));
   };
 
+  // Close the connection that holds the port, then open again: one click for
+  // "move this port to the device I am setting up now".
+  async function takeOver(connectionName: string) {
+    if (onDisconnect === undefined) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await onDisconnect(deviceId, connectionName);
+    } catch (reason: unknown) {
+      setError(failureText(reason));
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    setPortTaken(null);
+    submit();
+  }
+
   return (
     <div className="srx-dialog-backdrop">
-      <form className="srx-nf" onSubmit={submit} noValidate aria-labelledby={`${ids}-title`}>
-        <div className="srx-nf__hd">
+      <form
+        className="srx-nf"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
+        onSubmit={submit}
+        noValidate
+        aria-labelledby={`${ids}-title`}
+      >
+        <div className="srx-nf__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>{t("serial.title")}</h2>
         </div>
 
@@ -312,12 +359,38 @@ export function NewSerialDialog({
                   onClick={() => setSelected(p.name)}
                 >
                   <span className="srx-nf__mono">{p.name}</span>
-                  <span>{p.description}</span>
+                  <span>{portWords(p, t)}</span>
                 </button>
               ))}
             </div>
-            {selectedPort !== undefined && !hasFingerprint(selectedPort) && (
+            {selectedPort?.kind === "bluetooth" && (
+              <p className="srx-nf__hint">{t("serial.bt.hint")}</p>
+            )}
+            {selectedPort !== undefined && selectedPort.kind === "usb" && !hasFingerprint(selectedPort) && (
               <p className="srx-nf__hint">{t("serial.noSerialNumber")}</p>
+            )}
+            {portTaken !== null && (
+              <div role="status" className="srx-nf__notice">
+                <Icon name="warning" />
+                <div>
+                  <div className="srx-nf__notice-t">{t("serial.portTakenTitle", { port: portTaken.port })}</div>
+                  <div className="srx-nf__notice-d">
+                    {portTaken.by === null
+                      ? t("serial.portTakenOther", { port: portTaken.port })
+                      : t("serial.portTakenOurs", { port: portTaken.port, name: portTaken.by })}
+                  </div>
+                </div>
+                {portTaken.by !== null && onDisconnect !== undefined && (
+                  <button
+                    type="button"
+                    className="srx-nf__notice-a"
+                    disabled={busy}
+                    onClick={() => void takeOver(portTaken.by ?? "")}
+                  >
+                    {t("serial.takeOver", { name: portTaken.by })}
+                  </button>
+                )}
+              </div>
             )}
           </fieldset>
 

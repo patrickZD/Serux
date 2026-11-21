@@ -65,9 +65,11 @@ export function SearchBar({
   }
 
   return (
-    <div role="search">
+    <div role="search" className="srx-find">
       <input
         ref={inputRef}
+        className="srx-find__input"
+        placeholder={t("search.find")}
         aria-label={t("search.find")}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -79,7 +81,7 @@ export function SearchBar({
           }
         }}
       />
-      <label>
+      <label className="srx-find__opt">
         <input
           type="checkbox"
           aria-label={t("search.regex")}
@@ -88,22 +90,26 @@ export function SearchBar({
         />
         {t("search.regexShort")}
       </label>
-      <span>{status}</span>
-      <button type="button" aria-label={t("search.previous")} onClick={() => step(-1)}>
+      <span className="srx-find__status">{status}</span>
+      <button type="button" className="srx-find__btn" aria-label={t("search.previous")} onClick={() => step(-1)}>
         {t("search.previousShort")}
       </button>
-      <button type="button" aria-label={t("search.next")} onClick={() => step(1)}>
+      <button type="button" className="srx-find__btn" aria-label={t("search.next")} onClick={() => step(1)}>
         {t("search.nextShort")}
       </button>
-      <button type="button" aria-label={t("search.close")} onClick={onClose}>
+      <button type="button" className="srx-find__btn" aria-label={t("search.close")} onClick={onClose}>
         {t("search.closeShort")}
       </button>
       {onSearchRecord !== undefined && !regex && query.trim() !== "" && result.ok && matches.length === 0 && (
-        <button type="button" onClick={() => onSearchRecord(query)}>
+        <button type="button" className="srx-find__btn srx-find__btn--wide" onClick={() => onSearchRecord(query)}>
           {t("search.inRecord")}
         </button>
       )}
-      {!result.ok && <div role="alert">{t("search.invalid")}</div>}
+      {!result.ok && (
+        <div role="alert" className="srx-find__err">
+          {t("search.invalid")}
+        </div>
+      )}
     </div>
   );
 }

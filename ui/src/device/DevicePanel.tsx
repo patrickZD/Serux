@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { TagManager } from "../tags/TagManager";
 import { Icon } from "../theme/Icon";
+import { DraggableCard } from "../theme/DraggableCard";
 import { TagPillRow } from "../tags/TagPill";
 import {
   createDevice,
@@ -183,7 +184,7 @@ export function DevicePanel() {
 
       {deleting !== null && (
         <div className="srx-dialog-backdrop">
-          <div
+          <DraggableCard
             role="alertdialog"
             aria-modal="true"
             className="srx-panel__confirm"
@@ -201,7 +202,7 @@ export function DevicePanel() {
                 {t("device.confirmDelete")}
               </button>
             </div>
-          </div>
+          </DraggableCard>
         </div>
       )}
     </section>

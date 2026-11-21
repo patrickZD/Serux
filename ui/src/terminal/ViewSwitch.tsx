@@ -29,9 +29,10 @@ export function ViewSwitch({
 }) {
   const { t } = useTranslation();
   return (
-    <div>
+    <div className="srx-vsw" role="group" aria-label={t("view.view")}>
       <button
         type="button"
+        className="srx-vsw__btn"
         aria-pressed={value.mode === "text"}
         onClick={() => onChange({ ...value, mode: "text" })}
       >
@@ -39,14 +40,16 @@ export function ViewSwitch({
       </button>
       <button
         type="button"
+        className="srx-vsw__btn"
         aria-pressed={value.mode === "hex"}
         onClick={() => onChange({ ...value, mode: "hex" })}
       >
         {t("view.hex")}
       </button>
-      <label>
-        {t("view.encoding")}
+      <label className="srx-vsw__enc">
+        <span>{t("view.encoding")}</span>
         <select
+          className="srx-vsw__select"
           value={value.charset}
           disabled={value.mode === "hex"}
           onChange={(e) => onChange({ ...value, charset: e.target.value as Charset })}

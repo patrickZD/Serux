@@ -4,10 +4,25 @@ import { invoke } from "@tauri-apps/api/core";
 import { newByteChannel, type ByteChannel, type ByteSink } from "../terminal/channel";
 
 export interface PortView {
+  /** `usb`, `bluetooth`, `pci` or `other`. */
+  kind: "usb" | "bluetooth" | "pci" | "other";
   name: string;
   description: string;
   vidPid: string | null;
   serialNumber: string | null;
+}
+
+/**
+ * What the port table says a port is (DESIGN.md 4.4.1). A Bluetooth port is
+ * named as one, followed by the paired device when Windows knows it; any other
+ * port by what the adapter calls itself, or by its kind when it says nothing.
+ */
+export function portWords(p: Pick<PortView, "kind" | "description">, t: (key: string) => string): string {
+  if (p.kind === "bluetooth") {
+    const kind = t("serial.kind.bluetooth");
+    return p.description !== "" ? `${kind} · ${p.description}` : kind;
+  }
+  return p.description !== "" ? p.description : t(`serial.kind.${p.kind}`);
 }
 
 export type DataBits = 5 | 6 | 7 | 8;

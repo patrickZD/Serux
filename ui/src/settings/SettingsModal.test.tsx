@@ -137,7 +137,7 @@ describe("SettingsModal language and appearance", () => {
 
     expect((screen.getByLabelText("Interface language") as HTMLSelectElement).value).toBe("zh");
     expect((screen.getByLabelText("Theme") as HTMLSelectElement).value).toBe("system");
-    expect((screen.getByLabelText("Interface font size") as HTMLInputElement).value).toBe("16");
+    expect((screen.getByLabelText("Font size") as HTMLInputElement).value).toBe("16");
     expect(screen.getByText("16px")).toBeTruthy();
   });
 
@@ -168,7 +168,7 @@ describe("SettingsModal language and appearance", () => {
 
   it("limits the font size to the range of the design", () => {
     setup();
-    const slider = screen.getByLabelText("Interface font size") as HTMLInputElement;
+    const slider = screen.getByLabelText("Font size") as HTMLInputElement;
 
     expect(slider.min).toBe("12");
     expect(slider.max).toBe("18");
@@ -177,7 +177,7 @@ describe("SettingsModal language and appearance", () => {
 
   it("shows the size while it is dragged, and saves it when it is let go", () => {
     const p = setup();
-    const slider = screen.getByLabelText("Interface font size");
+    const slider = screen.getByLabelText("Font size");
 
     fireEvent.change(slider, { target: { value: "17" } });
     expect(screen.getByText("17px")).toBeTruthy();
@@ -189,7 +189,7 @@ describe("SettingsModal language and appearance", () => {
 
   it("saves a size set with the keyboard when the key is let go", () => {
     const p = setup();
-    const slider = screen.getByLabelText("Interface font size");
+    const slider = screen.getByLabelText("Font size");
 
     fireEvent.change(slider, { target: { value: "15" } });
     fireEvent.keyUp(slider, { key: "ArrowRight" });
@@ -200,7 +200,7 @@ describe("SettingsModal language and appearance", () => {
   it("does not save a size that did not change", () => {
     const p = setup();
 
-    fireEvent.pointerUp(screen.getByLabelText("Interface font size"));
+    fireEvent.pointerUp(screen.getByLabelText("Font size"));
 
     expect(p.onChange).not.toHaveBeenCalled();
   });
@@ -362,7 +362,7 @@ describe("SettingsModal when a save fails", () => {
   it("puts the slider and the number field back as well", async () => {
     const onChange = vi.fn(async () => Promise.reject(new Error("nope")));
     setup({ fontSize: 13, scrollbackLines: 10000 }, { onChange });
-    const slider = screen.getByLabelText("Interface font size") as HTMLInputElement;
+    const slider = screen.getByLabelText("Font size") as HTMLInputElement;
     fireEvent.change(slider, { target: { value: "18" } });
     fireEvent.pointerUp(slider);
 

@@ -66,11 +66,63 @@ describe("TimeGutter", () => {
       />,
     );
 
+    // The second row is within a second of the first and shares its time; the
+    // third is a new day, which is shown whatever the gap.
     expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
       "11-18 23:59:59.900",
-      "23:59:59.950",
+      "",
       "11-19 00:00:00.100",
     ]);
+  });
+
+  describe("one time for a burst of lines", () => {
+    const at = Date.UTC(2026, 10, 18, 12, 0, 0, 0);
+    const cells = (stamps: Array<{ line: number; ms: number }>, rows = stamps.length) => {
+      render(<TimeGutter rows={rows} firstLine={0} stamps={stamps} zoneOffsetMinutes={0} hidden={false} />);
+      return screen.getAllByTestId("gutter-cell");
+    };
+
+    it("shows the time of the first line of a burst and leaves the rest of it empty", () => {
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at + 3 },
+        { line: 2, ms: at + 31 },
+        { line: 3, ms: at + 62 },
+      ]);
+
+      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "", ""]);
+    });
+
+    it("still has every line's own time in its hover text", () => {
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at + 31 },
+      ]);
+
+      expect(out[1]?.getAttribute("title")).toBe("2026-11-18 12:00:00.031");
+    });
+
+    it("shows a time again once a second has passed since the last one shown", () => {
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at + 999 },
+        { line: 2, ms: at + 1000 },
+        { line: 3, ms: at + 1500 },
+      ]);
+
+      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "12:00:01.000", ""]);
+    });
+
+    it("measures the gap from the last time shown, not from the line before", () => {
+      // Each line is 600 ms after the one before, but the third is 1200 ms after the first shown.
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at + 600 },
+        { line: 2, ms: at + 1200 },
+      ]);
+
+      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "12:00:01.200"]);
+    });
   });
 
   it("decides the day in the zone it was given, not in UTC", () => {

@@ -23,9 +23,9 @@ const catalog: Catalog = {
 
 // What this machine lists: a CH340 without a serial number and two Bluetooth ports.
 const ports: PortView[] = [
-  { name: "COM21", description: "wch.cn USB-SERIAL CH340", vidPid: "1A86:7523", serialNumber: "4" },
-  { name: "COM16", description: "Bluetooth", vidPid: null, serialNumber: null },
-  { name: "COM3", description: "Bluetooth", vidPid: null, serialNumber: null },
+  { name: "COM21", kind: "usb", description: "USB-SERIAL CH340", vidPid: "1A86:7523", serialNumber: "4" },
+  { name: "COM16", kind: "other", description: "", vidPid: null, serialNumber: null },
+  { name: "COM3", kind: "other", description: "", vidPid: null, serialNumber: null },
 ];
 
 const connections: Record<string, SavedConnection[]> = {

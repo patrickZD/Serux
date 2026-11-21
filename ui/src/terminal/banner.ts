@@ -119,3 +119,26 @@ export function bannerFor(f: BannerFacts): string {
   lines.push(`${FRAME}└${bar}┘${RESET}`);
   return `${lines.join("\r\n")}\r\n`;
 }
+
+/** Blank lines left under the box, so the device's first output does not touch it. */
+export const BANNER_GAP_LINES = 2;
+
+/** Columns a banner row takes on screen: its own color codes take none. */
+function shown(line: string): number {
+  return width(line.replace(/\u001b\[[0-9;]*m/g, ""));
+}
+
+/**
+ * The banner as it goes onto a terminal `cols` wide (DESIGN.md 3.1.10): one blank
+ * line above, every row moved right by the same amount so the box sits in the
+ * middle, and blank lines below. A terminal narrower than the box gets it at
+ * column zero. The box is placed once, when it is written: a later resize moves
+ * the text the device sends, not lines already on the screen.
+ */
+export function placeBanner(text: string, cols: number): string {
+  const rows = text.split("\r\n").filter((r) => r !== "");
+  const boxWidth = Math.max(0, ...rows.map(shown));
+  const left = " ".repeat(Math.max(0, Math.floor((cols - boxWidth) / 2)));
+  const body = rows.map((r) => `${left}${r}`).join("\r\n");
+  return `\r\n${body}\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`;
+}

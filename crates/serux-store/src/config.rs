@@ -21,6 +21,8 @@ pub const FONT_SIZE_RANGE: std::ops::RangeInclusive<u8> = 12..=18;
 pub const SCROLLBACK_RANGE: std::ops::RangeInclusive<u32> = 1_000..=100_000;
 pub const DEFAULT_FONT_SIZE: u8 = 13;
 pub const DEFAULT_SCROLLBACK: u32 = 10_000;
+/// Longest terminal font list, in characters.
+pub const FONT_FAMILY_MAX: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -71,6 +73,9 @@ pub struct Storage {
 #[serde(default)]
 pub struct TerminalSettings {
     pub scrollback_lines: u32,
+    /// A CSS font-family list for the terminal, such as `"MesloLGM Nerd Font", monospace`.
+    /// Empty means the built-in list (DESIGN.md 4.13.1).
+    pub font_family: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +139,7 @@ impl Default for TerminalSettings {
     fn default() -> Self {
         Self {
             scrollback_lines: DEFAULT_SCROLLBACK,
+            font_family: String::new(),
         }
     }
 }
@@ -172,6 +178,16 @@ impl Config {
                 "terminal.scrollback_lines must be {} to {}",
                 SCROLLBACK_RANGE.start(),
                 SCROLLBACK_RANGE.end()
+            )));
+        }
+        let family = &self.terminal.font_family;
+        if family.chars().count() > FONT_FAMILY_MAX
+            || family
+                .chars()
+                .any(|c| c.is_control() || matches!(c, ';' | '{' | '}' | '<' | '>' | '\\'))
+        {
+            return Err(StoreError::InvalidInput(format!(
+                "terminal.font_family must be a font list of at most {FONT_FAMILY_MAX} characters"
             )));
         }
         Ok(())
@@ -496,6 +512,68 @@ font_size = 16
 
         assert_eq!(loaded.config, Config::default());
         assert!(loaded.problem.is_some());
+    }
+
+    #[test]
+    fn the_terminal_font_is_empty_by_default_and_kept_when_written() {
+        assert_eq!(Config::default().terminal.font_family, "");
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.terminal.font_family = "\"MesloLGM Nerd Font\", monospace".to_owned();
+
+        save(dir.path(), &c).expect("save");
+
+        assert_eq!(
+            load(dir.path()).expect("load").config.terminal.font_family,
+            "\"MesloLGM Nerd Font\", monospace"
+        );
+    }
+
+    #[test]
+    fn a_file_from_before_the_font_setting_still_loads() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[terminal]
+scrollback_lines = 5000
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.config.terminal.scrollback_lines, 5000);
+        assert_eq!(loaded.config.terminal.font_family, "");
+    }
+
+    #[test]
+    fn a_font_list_that_is_not_a_font_list_is_refused() {
+        for bad in [
+            "a;b",
+            "a{b",
+            "a}b",
+            "<b>",
+            r"a\b",
+            "a\nb",
+            "a\u{0}b",
+            &"x".repeat(201),
+        ] {
+            let mut c = Config::default();
+            c.terminal.font_family = bad.to_owned();
+            assert!(c.validate().is_err(), "{bad:?}");
+        }
+        for ok in [
+            "",
+            "MesloLGM Nerd Font",
+            "\"MesloLGM Nerd Font\", 'Cascadia Mono', monospace",
+            "微软雅黑",
+            &"x".repeat(200),
+        ] {
+            let mut c = Config::default();
+            c.terminal.font_family = ok.to_owned();
+            assert!(c.validate().is_ok(), "{ok:?}");
+        }
     }
 
     #[test]

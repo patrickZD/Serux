@@ -1,4 +1,5 @@
 import "./theme/tokens.css";
+import "./theme/scrollbar.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,6 +31,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
   void initI18n().then(async () => {
     const { SerialDialogPreview } = await import("./preview/SerialDialogPreview");
     createRoot(rootElement).render(<SerialDialogPreview />);
+  });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#terminal")) {
+  // The real terminal fed fixed bytes. Development builds only.
+  void initI18n().then(async () => {
+    const { TerminalPreview } = await import("./preview/TerminalPreview");
+    createRoot(rootElement).render(<TerminalPreview />);
   });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#devices")) {
   // Device screens with an in-memory backend (mockup figure 6). Development builds only.

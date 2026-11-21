@@ -156,12 +156,28 @@ describe("TabBar", () => {
     expect(p.onSelect).not.toHaveBeenCalled();
   });
 
-  it("has a new-session button", () => {
-    const p = setup([], null);
+  it("has a new-session button beside the tabs", () => {
+    const p = setup([tab()], null);
 
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
 
     expect(p.onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws nothing when there is no tab, so no lone + is left behind", () => {
+    setup([], null);
+
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
+  });
+
+  it("puts the close button inside the drawn tab, beside the tab itself, not in it", () => {
+    setup([tab()], null);
+
+    const closeButton = screen.getByRole("button", { name: /Close/ });
+    const theTab = screen.getByRole("tab");
+    expect(closeButton.parentElement).toBe(theTab.parentElement);
+    expect(theTab.contains(closeButton)).toBe(false);
   });
 
   it("moves between tabs with the arrow keys, as a tab list does", () => {

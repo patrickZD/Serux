@@ -75,6 +75,26 @@ macro_rules! app_handler {
     };
 }
 
+/// The main window, from its entry in `tauri.conf.json` (which has `create:
+/// false` so it is made here). Made in code for one thing the file cannot say:
+/// the page may read the clipboard, so "Paste" in the terminal's menu works
+/// (DESIGN.md 3.1.10). Only the app's own page runs in it (strict CSP), and it
+/// reads the clipboard only when the person chooses Paste.
+fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .ok_or("tauri.conf.json has no main window")?
+        .clone();
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .enable_clipboard_access()
+        .build()?;
+    Ok(())
+}
+
 /// Start the application. Errors from the Tauri runtime are fatal at startup.
 pub fn run() {
     // Close sessions a crash left open before anything new can start (AC-52).
@@ -100,6 +120,7 @@ pub fn run() {
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
                 home,
             )));
+            open_main_window(app)?;
             Ok(())
         });
     #[cfg(not(debug_assertions))]

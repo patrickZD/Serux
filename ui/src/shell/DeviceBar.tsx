@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { DeviceView, TagView } from "../device/api";
 import type { ConnectionStatus } from "../ssh/api";
 import { TagPillRow, type PillTag } from "../tags/TagPill";
+import { Icon } from "../theme/Icon";
 import type { SessionView } from "./api";
 import { StatusDot } from "./StatusDot";
 
@@ -70,9 +71,10 @@ export function DeviceBar({
       className="srx-devbar__toggle"
       aria-expanded={!collapsed}
       aria-label={collapsed ? t("shell.expand") : t("shell.collapse")}
+      title={collapsed ? t("shell.expand") : t("shell.collapse")}
       onClick={onToggle}
     >
-      {collapsed ? "»" : "«"}
+      <Icon name={collapsed ? "panelOpen" : "panelClose"} size={18} />
     </button>
   );
 

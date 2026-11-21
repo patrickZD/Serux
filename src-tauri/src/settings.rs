@@ -39,6 +39,7 @@ pub struct SettingsView {
     pub font_size: u8,
     pub retention: Retention,
     pub scrollback_lines: u32,
+    pub font_family: String,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -60,6 +61,7 @@ impl From<&Config> for SettingsView {
             font_size: c.appearance.font_size,
             retention: c.storage.retention,
             scrollback_lines: c.terminal.scrollback_lines,
+            font_family: c.terminal.font_family.clone(),
         }
     }
 }
@@ -80,6 +82,7 @@ impl SettingsView {
             },
             terminal: TerminalSettings {
                 scrollback_lines: v.scrollback_lines,
+                font_family: v.font_family,
             },
             ..base
         }
@@ -144,6 +147,7 @@ mod tests {
             font_size: 15,
             retention: Retention::Days90,
             scrollback_lines: 20_000,
+            font_family: "MesloLGM Nerd Font".to_owned(),
         }
     }
 
@@ -157,6 +161,7 @@ mod tests {
         assert_eq!(state.settings.font_size, 13);
         assert_eq!(state.settings.language, None);
         assert_eq!(state.settings.scrollback_lines, 10_000);
+        assert_eq!(state.settings.font_family, "");
     }
 
     #[test]
@@ -247,6 +252,7 @@ enabled = \"disabled\"
 
         assert_eq!(json["fontSize"], 15);
         assert_eq!(json["scrollbackLines"], 20_000);
+        assert_eq!(json["fontFamily"], "MesloLGM Nerd Font");
         assert_eq!(json["retention"], "90d");
         assert_eq!(json["language"], "zh");
         assert_eq!(json["theme"], "dark");

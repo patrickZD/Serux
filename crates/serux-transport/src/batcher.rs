@@ -5,7 +5,7 @@
 //! joins what arrived during one flush interval into a single buffer. It never
 //! decides when to flush: the caller owns the timer, so tests need no clock.
 
-use tokio::sync::broadcast::error::TryRecvError;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
 
 use crate::link::RxChunk;
@@ -30,18 +30,57 @@ pub struct Batch {
 
 pub struct Batcher {
     rx: Receiver<RxChunk>,
+    /// A chunk `ready` received, which the next `take` hands out first.
+    early: Option<RxChunk>,
+    /// What `ready` saw instead of a chunk, kept for the next `take`.
+    early_lag: u64,
+    early_closed: bool,
 }
 
 impl Batcher {
     pub fn new(rx: Receiver<RxChunk>) -> Self {
-        Self { rx }
+        Self {
+            rx,
+            early: None,
+            early_lag: 0,
+            early_closed: false,
+        }
+    }
+
+    /// Wait until something has arrived, or the link is gone. Nothing is lost:
+    /// what it received is handed out by the next `take`. Cancel safe, so it can
+    /// sit in a `timeout` or a `select!`.
+    ///
+    /// The caller waits here instead of sleeping one flush interval, so a single
+    /// echoed key goes out the moment it arrives; the interval is only kept
+    /// between two batches, which is what limits the rate.
+    pub async fn ready(&mut self) {
+        if self.early.is_some() || self.early_closed {
+            return;
+        }
+        match self.rx.recv().await {
+            Ok(chunk) => self.early = Some(chunk),
+            Err(RecvError::Lagged(missed)) => self.early_lag += missed,
+            Err(RecvError::Closed) => self.early_closed = true,
+        }
     }
 
     /// Take everything that has arrived since the last call, without waiting.
     /// At most `max_bytes` are returned, so one huge burst cannot become one
     /// huge IPC message. The rest stays queued for the next call.
     pub fn take(&mut self, max_bytes: usize) -> Batch {
-        let mut batch = Batch::default();
+        let mut batch = Batch {
+            lagged_chunks: std::mem::take(&mut self.early_lag),
+            ..Batch::default()
+        };
+        if let Some(chunk) = self.early.take() {
+            batch.first_ts = Some(chunk.ts);
+            batch.bytes.extend_from_slice(&chunk.bytes);
+        }
+        if self.early_closed {
+            batch.closed = true;
+            return batch;
+        }
         // The `is_empty` clause makes progress certain even for a limit of 0.
         while batch.bytes.len() < max_bytes || batch.bytes.is_empty() {
             match self.rx.try_recv() {
@@ -158,6 +197,84 @@ mod tests {
         link.push_rx(b"x");
 
         assert_eq!(b.take(0).bytes, b"x");
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("runtime")
+    }
+
+    #[test]
+    fn ready_returns_as_soon_as_one_chunk_arrives_and_take_hands_it_out_first() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        link.push_rx(b"a");
+        link.push_rx(b"bc");
+
+        runtime().block_on(b.ready());
+        let batch = b.take(1 << 20);
+
+        assert_eq!(batch.bytes, b"abc");
+        assert!(batch.first_ts.is_some());
+    }
+
+    #[test]
+    fn ready_waits_while_nothing_has_arrived() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+
+        let waited = runtime().block_on(async {
+            tokio::time::timeout(std::time::Duration::from_millis(30), b.ready())
+                .await
+                .is_err()
+        });
+
+        assert!(waited, "ready returned with nothing to hand out");
+        assert_eq!(b.take(1 << 20), Batch::default());
+    }
+
+    #[test]
+    fn ready_called_twice_does_not_lose_the_first_chunk() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        link.push_rx(b"first");
+        link.push_rx(b" second");
+
+        let rt = runtime();
+        rt.block_on(b.ready());
+        rt.block_on(b.ready());
+
+        assert_eq!(b.take(1 << 20).bytes, b"first second");
+    }
+
+    #[test]
+    fn ready_sees_a_closed_link_and_take_reports_it() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        drop(link);
+
+        runtime().block_on(b.ready());
+        let batch = b.take(1 << 20);
+
+        assert!(batch.closed);
+        assert!(batch.bytes.is_empty());
+    }
+
+    #[test]
+    fn a_wait_cut_short_by_a_timeout_loses_nothing() {
+        let link = MemLink::new(ConsoleMode::Silent);
+        let mut b = Batcher::new(link.subscribe());
+        let rt = runtime();
+        let _ = rt.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_millis(5), b.ready()).await
+        });
+        link.push_rx(b"later");
+
+        rt.block_on(b.ready());
+
+        assert_eq!(b.take(1 << 20).bytes, b"later");
     }
 
     #[test]

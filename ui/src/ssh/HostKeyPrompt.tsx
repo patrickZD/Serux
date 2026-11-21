@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { Prompt } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 /**
  * Asks whether to trust a host key (F-SSH-02, RL-07, AC-11).
@@ -29,6 +30,7 @@ export function HostKeyPrompt({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLDivElement>();
   const cancel = useRef<HTMLButtonElement>(null);
   const [decided, setDecided] = useState(false);
   const changed = prompt.change === "changed";
@@ -51,6 +53,8 @@ export function HostKeyPrompt({
     <div className="srx-dialog-backdrop">
       <div
         className="srx-nf srx-ssh__small"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${ids}-title`}
@@ -60,7 +64,7 @@ export function HostKeyPrompt({
           }
         }}
       >
-        <div className="srx-nf__hd">
+        <div className="srx-nf__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>
             {changed ? t("ssh.hostKey.titleChanged") : t("ssh.hostKey.titleUnknown")}
           </h2>

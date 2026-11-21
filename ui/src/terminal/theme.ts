@@ -30,6 +30,8 @@ export function readTerminalTheme(root: HTMLElement = document.documentElement):
     background: read("bg"),
     foreground: read("fg"),
     cursor: read("cursor"),
+    // The text under a block cursor, so the letter stays readable inside it.
+    cursorAccent: read("cursor-accent"),
     selectionBackground: read("selection"),
   };
   ANSI_NAMES.forEach((name, index) => {

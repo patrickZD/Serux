@@ -7,6 +7,7 @@ import { asSettingsError } from "../settings/api";
 import { formatBytes } from "../settings/Storage";
 import { formatFull } from "../terminal/lineTimes";
 import type { ExportApi, ExportSession } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 /** Records are shown in Beijing time, as the text log is written (DESIGN.md 4.14.5). */
 const BEIJING_MINUTES = 8 * 60;
@@ -37,6 +38,7 @@ export function ExportDialog({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLDivElement>();
   const [sessions, setSessions] = useState<ExportSession[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -114,6 +116,8 @@ export function ExportDialog({
     <div className="srx-dialog-backdrop">
       <div
         className="srx-exp"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${ids}-title`}
@@ -123,7 +127,7 @@ export function ExportDialog({
           }
         }}
       >
-        <div className="srx-exp__hd">
+        <div className="srx-exp__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>{t("export.title")}</h2>
           <button type="button" className="srx-exp__x" ref={closeRef} aria-label={t("app.close")} onClick={onClose}>
             ✕

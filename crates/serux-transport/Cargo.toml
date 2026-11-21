@@ -28,3 +28,10 @@ russh = { version = "=0.65.2", default-features = false, features = ["ring", "rs
 # crate is added; a key made at run time keeps private keys out of the repo.
 rand = "=0.10.4"
 time = { version = "=0.3.55", features = ["macros"] }
+
+# Windows only: tell a Bluetooth serial port from an unknown one (approved
+# 2026-11-21). serialport reports Bluetooth ports as "unknown" on Windows; the
+# registry says which COM port belongs to which paired device. Safe API, no
+# `unsafe` here. Its three dependencies are already in the lock.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "=0.6.1"

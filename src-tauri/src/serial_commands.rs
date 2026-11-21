@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serux_store::meta::ConnectionConfig;
 use serux_transport::serial::hotplug::{Reopener, HOTPLUG_POLL};
 use serux_transport::serial::supervisor::{Supervisor, SystemPorts};
-use serux_transport::serial::{send_paced, SerialLink, SerialSettings};
+use serux_transport::serial::{send_paced, SerialError, SerialLink, SerialSettings};
 use serux_transport::{Batcher, ByteLink, LinkError};
 use serux_types::ids::{ConnectionId, ConnectionKind};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -140,6 +140,8 @@ pub struct Live {
     pub id: ConnectionId,
     /// The name the person typed, shown on the tab.
     pub name: String,
+    /// The port it was opened on, to name it when another open finds the port taken.
+    pub port: String,
     pub close: Mutex<Option<Close>>,
     pub stop: Arc<AtomicBool>,
     /// The link the screen and the paste path write through.
@@ -160,6 +162,17 @@ impl LiveConnections {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(live.id.to_string(), live);
     }
+    /// The name of the open connection that holds `port`, if one of ours does.
+    /// Port names are compared without case: Windows treats `com9` as `COM9`.
+    pub fn holder_of(&self, port: &str) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .find(|l| l.port.eq_ignore_ascii_case(port))
+            .map(|l| l.name.clone())
+    }
+
     /// The open serial connections as the window draws them.
     pub fn views(&self) -> Vec<crate::session_list::SessionView> {
         self.inner
@@ -198,12 +211,21 @@ impl LiveConnections {
     }
 }
 
-pub fn failure_of(e: OpenError) -> OpenFailure {
+/// `holder` is the open connection of ours that has the port, if any, so a
+/// port that is taken can be said to be taken by whom.
+pub fn failure_of(e: OpenError, holder: Option<String>) -> OpenFailure {
     match e {
         OpenError::DeviceBusy { connection, .. } => OpenFailure {
             kind: "deviceBusy",
             message: "this device already has a serial port in use".to_owned(),
             blocked_by: Some(connection),
+        },
+        // The system says the port is open elsewhere: by one of our own
+        // connections (named), or by another program (not named).
+        OpenError::Port(why) if why == SerialError::InUse.to_string() => OpenFailure {
+            kind: "portInUse",
+            message: why,
+            blocked_by: holder,
         },
         OpenError::Port(why) => OpenFailure::plain(why),
         OpenError::Record(_) => OpenFailure::plain("the session could not be recorded"),
@@ -264,7 +286,7 @@ pub async fn session_open_serial(
     })
     .await
     .map_err(|_| OpenFailure::plain("opening the port was interrupted"))?
-    .map_err(failure_of)?;
+    .map_err(|e| failure_of(e, live.holder_of(&form.port)))?;
 
     let link: Arc<dyn ByteLink> = Arc::clone(&result.link);
     let stop = Arc::new(AtomicBool::new(false));
@@ -322,6 +344,7 @@ pub async fn session_open_serial(
         device: device.id.as_str().to_owned(),
         id: id.clone(),
         name: form.connection_name.clone(),
+        port: form.port.clone(),
         close: Mutex::new(Some(result.close)),
         stop,
         link: Arc::clone(&link),
@@ -437,31 +460,55 @@ mod tests {
 
     #[test]
     fn a_busy_device_is_reported_with_the_connection_in_the_way() {
-        let f = failure_of(OpenError::DeviceBusy {
-            port: "COM5".into(),
-            connection: "n60-a1d1-com".into(),
-        });
+        let f = failure_of(
+            OpenError::DeviceBusy {
+                port: "COM5".into(),
+                connection: "n60-a1d1-com".into(),
+            },
+            None,
+        );
 
         assert_eq!(f.kind, "deviceBusy");
         assert_eq!(f.blocked_by.as_deref(), Some("n60-a1d1-com"));
     }
 
     #[test]
-    fn a_port_failure_is_a_plain_error_without_a_blocker() {
-        let f = failure_of(OpenError::Port(
-            "the port is in use by another program".into(),
-        ));
+    fn a_port_taken_by_one_of_our_connections_names_that_connection() {
+        let f = failure_of(
+            OpenError::Port(SerialError::InUse.to_string()),
+            Some("n100-com".into()),
+        );
+
+        assert_eq!(f.kind, "portInUse");
+        assert_eq!(f.blocked_by.as_deref(), Some("n100-com"));
+    }
+
+    #[test]
+    fn a_port_taken_by_another_program_is_in_use_with_no_name() {
+        let f = failure_of(OpenError::Port(SerialError::InUse.to_string()), None);
+
+        assert_eq!(f.kind, "portInUse");
+        assert_eq!(f.blocked_by, None);
+    }
+
+    #[test]
+    fn any_other_port_failure_is_a_plain_error_even_with_a_holder_known() {
+        let f = failure_of(
+            OpenError::Port(SerialError::PermissionDenied.to_string()),
+            Some("n100-com".into()),
+        );
 
         assert_eq!(f.kind, "error");
         assert_eq!(f.blocked_by, None);
-        assert!(f.message.contains("in use"));
+        assert!(f.message.contains("denied"));
     }
 
     #[test]
     fn a_record_failure_does_not_pass_on_the_internal_text() {
-        let f = failure_of(OpenError::Record(
-            r"C:\Users\someone\.serux\sessions: denied".into(),
-        ));
+        let f = failure_of(
+            OpenError::Record(r"C:\Users\someone\.serux\sessions: denied".into()),
+            None,
+        );
 
         assert!(
             !f.message.contains("Users"),
@@ -481,10 +528,13 @@ mod tests {
 
     #[test]
     fn the_failure_serialises_in_camel_case_for_the_ui() {
-        let f = failure_of(OpenError::DeviceBusy {
-            port: "COM5".into(),
-            connection: "n60-a1d1-com".into(),
-        });
+        let f = failure_of(
+            OpenError::DeviceBusy {
+                port: "COM5".into(),
+                connection: "n60-a1d1-com".into(),
+            },
+            None,
+        );
 
         let v = serde_json::to_value(&f).unwrap();
 

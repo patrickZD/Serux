@@ -8,6 +8,7 @@ import type { Catalog } from "../device/api";
 import { Select } from "../theme/Select";
 import { defaultConnectionName, validateConnectionName } from "../serial/rules";
 import { asFailure, DEFAULT_PORT, parsePort, type SshAuthForm, type SshSessionForm } from "./api";
+import { useDraggable } from "../theme/useDraggable";
 
 type Method = SshAuthForm["kind"];
 
@@ -56,6 +57,7 @@ export function NewSshDialog({
 }) {
   const { t } = useTranslation();
   const ids = useId();
+  const drag = useDraggable<HTMLFormElement>();
   const picker = useRef<HTMLInputElement>(null);
   const [deviceId, setDeviceId] = useState(
     catalog.devices.find((d) => d.id === initialDeviceId)?.id ?? catalog.devices[0]?.id ?? "",
@@ -166,8 +168,15 @@ export function NewSshDialog({
 
   return (
     <div className="srx-dialog-backdrop">
-      <form className="srx-nf" onSubmit={submit} noValidate aria-labelledby={`${ids}-title`}>
-        <div className="srx-nf__hd">
+      <form
+        className="srx-nf"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
+        onSubmit={submit}
+        noValidate
+        aria-labelledby={`${ids}-title`}
+      >
+        <div className="srx-nf__hd" {...drag.handleProps}>
           <h2 id={`${ids}-title`}>{t("ssh.title")}</h2>
         </div>
 
