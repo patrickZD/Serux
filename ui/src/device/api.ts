@@ -13,6 +13,13 @@ export interface DeviceView {
   modelNo: string | null;
   softwareVersion: string | null;
   tags: string[];
+  // The backend always sends the three AI fields (F-DEV-07). They are optional
+  // here so code that only lists devices need not know about them.
+  /** Chosen model endpoint; `null` or missing means the global default. */
+  endpoint?: string | null;
+  /** Redaction categories switched off for this device. */
+  redactionOff?: string[];
+  customTerms?: string[];
 }
 
 export interface TagView {
@@ -20,6 +27,8 @@ export interface TagView {
   name: string;
   color: TagColor;
   devicesUsing: number;
+  /** Words that must not leave this computer for devices with this tag (sent by the backend). */
+  customTerms?: string[];
 }
 
 export interface Catalog {
@@ -39,6 +48,14 @@ export interface DeviceForm {
   modelNo?: string | null;
   softwareVersion?: string | null;
   tags?: string[];
+  /** AI settings, sent only when editing an existing device (F-DEV-07). */
+  ai?: AiSettingsForm;
+}
+
+export interface AiSettingsForm {
+  endpoint: string | null;
+  redactionOff: string[];
+  customTerms: string[];
 }
 
 /** The backend rejects with `{ message }`. Turn any rejection into an Error. */
@@ -108,4 +125,14 @@ export function deleteTag(id: string): Promise<Catalog> {
 
 export function searchTags(query: string): Promise<TagSearch> {
   return call<TagSearch>("tag_search", { query });
+}
+
+/** Save the AI settings of one device. Redaction changes are audited by the backend. */
+export function setDeviceAi(id: string, form: AiSettingsForm): Promise<Catalog> {
+  return call<Catalog>("device_ai_set", { id, form });
+}
+
+/** Replace the custom words of one customer tag. */
+export function setTagTerms(id: string, terms: string[]): Promise<Catalog> {
+  return call<Catalog>("tag_terms_set", { id, terms });
 }

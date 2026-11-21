@@ -3,6 +3,7 @@ import "./device.css";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { endpointList, type EndpointView } from "../settings/endpointsApi";
 import { TagManager } from "../tags/TagManager";
 import { Icon } from "../theme/Icon";
 import { DraggableCard } from "../theme/DraggableCard";
@@ -11,12 +12,23 @@ import {
   createDevice,
   deleteDevice,
   getCatalog,
+  setDeviceAi,
   updateDevice,
+  type AiSettingsForm,
   type Catalog,
   type DeviceForm as DeviceFormData,
   type DeviceView,
 } from "./api";
 import { DeviceForm } from "./DeviceForm";
+
+/** True when the AI settings in the form differ from what the device has. */
+function aiChanged(device: DeviceView, ai: AiSettingsForm): boolean {
+  return (
+    ai.endpoint !== (device.endpoint ?? null) ||
+    JSON.stringify(ai.redactionOff) !== JSON.stringify(device.redactionOff ?? []) ||
+    JSON.stringify(ai.customTerms) !== JSON.stringify(device.customTerms ?? [])
+  );
+}
 
 type Mode =
   { kind: "list" } | { kind: "new" } | { kind: "edit"; device: DeviceView };
@@ -35,6 +47,7 @@ export function DevicePanel() {
   const [tab, setTab] = useState<"devices" | "tags">("devices");
   const [deleting, setDeleting] = useState<DeviceView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -53,6 +66,26 @@ export function DevicePanel() {
     };
   }, []);
 
+  // The AI egress section of the edit window lists the endpoints. A failure
+  // leaves the list empty; the section still shows the other settings.
+  const editing = mode.kind === "edit";
+  useEffect(() => {
+    if (!editing) {
+      return;
+    }
+    let alive = true;
+    endpointList()
+      .then((value) => {
+        if (alive) setEndpoints(value.endpoints);
+      })
+      .catch(() => {
+        if (alive) setEndpoints([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [editing]);
+
   if (loadError !== null) {
     return (
       <div role="alert" className="srx-panel__alert">
@@ -67,10 +100,13 @@ export function DevicePanel() {
   const tagById = new Map(catalog.tags.map((tag) => [tag.id, tag]));
 
   const save = async (form: DeviceFormData) => {
-    const next =
+    let next =
       mode.kind === "edit"
         ? await updateDevice(mode.device.id, form)
         : await createDevice(form);
+    if (mode.kind === "edit" && form.ai !== undefined && aiChanged(mode.device, form.ai)) {
+      next = await setDeviceAi(mode.device.id, form.ai);
+    }
     setCatalog(next);
     setMode({ kind: "list" });
   };
@@ -90,6 +126,7 @@ export function DevicePanel() {
       <DeviceForm
         catalog={catalog}
         initial={mode.kind === "edit" ? mode.device : undefined}
+        endpoints={endpoints}
         onSubmit={save}
         onCancel={() => setMode({ kind: "list" })}
       />

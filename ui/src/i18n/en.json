@@ -576,5 +576,26 @@
       "storage": "The endpoint settings could not be read or written.",
       "unknown": "Something went wrong. Nothing was changed."
     }
+  },
+  "aiEgress": {
+    "title": "AI egress",
+    "endpoint": "Endpoint",
+    "defaultEndpoint": "Use the default endpoint",
+    "cloudNotice": "This endpoint runs in the cloud. Content sent to the model leaves this computer, and the customer must agree before the first send.",
+    "categoriesTitle": "Redact before sending",
+    "locked": "Always on",
+    "categories": {
+      "credential": "Credential values",
+      "private_key": "Private key blocks",
+      "auth_header": "Authorization headers",
+      "url_password": "Passwords in URLs",
+      "sensitive_key": "Sensitive key-value pairs",
+      "known_token": "Known token formats"
+    },
+    "words": "Custom words",
+    "wordInput": "Add a custom word",
+    "addWord": "Add word",
+    "removeWord": "Remove word {{word}}",
+    "wordHint": "A word that is part of a host name or domain also hides it from the AI, which makes network troubleshooting harder."
   }
 }

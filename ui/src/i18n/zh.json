@@ -576,5 +576,26 @@
       "storage": "端点设置无法读取或写入。",
       "unknown": "出了点问题，没有做任何改动。"
     }
+  },
+  "aiEgress": {
+    "title": "AI 外发",
+    "endpoint": "端点",
+    "defaultEndpoint": "使用默认端点",
+    "cloudNotice": "该端点在云端运行。发给模型的内容会离开这台电脑，首次发送前需要客户同意。",
+    "categoriesTitle": "发送前遮蔽",
+    "locked": "始终开启",
+    "categories": {
+      "credential": "凭据原值",
+      "private_key": "私钥块",
+      "auth_header": "认证头",
+      "url_password": "URL 中的口令",
+      "sensitive_key": "敏感键值",
+      "known_token": "已知格式令牌"
+    },
+    "words": "自定义词",
+    "wordInput": "添加自定义词",
+    "addWord": "添加",
+    "removeWord": "删除词 {{word}}",
+    "wordHint": "词若出现在主机名或域名里，AI 也看不到它，会影响网络排查。"
   }
 }

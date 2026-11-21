@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Catalog } from "../device/api";
+import type { Catalog, DeviceView } from "../device/api";
 import { initI18n } from "../i18n";
 import { DeviceForm } from "./DeviceForm";
 
@@ -36,6 +36,14 @@ beforeEach(async () => {
 });
 
 afterEach(() => cleanup());
+
+const thor: DeviceView = {
+  id: "thor-a",
+  name: "Thor A",
+  modelNo: "N60",
+  softwareVersion: null,
+  tags: [],
+};
 
 const name = () => screen.getByLabelText(/^Name/) as HTMLInputElement;
 const model = () => screen.getByLabelText(/^Model/) as HTMLInputElement;
@@ -141,7 +149,7 @@ describe("DeviceForm", () => {
     render(
       <DeviceForm
         catalog={catalog}
-        initial={{ id: "thor-a", name: "Thor A", modelNo: "N60", softwareVersion: null, tags: ["globex"] }}
+        initial={{ ...thor, tags: ["globex"] }}
         onSubmit={vi.fn()}
         onCancel={() => {}}
       />,
@@ -215,5 +223,40 @@ describe("DeviceForm header (figure 8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onCancel).toHaveBeenCalled();
+  });
+
+  it("has no AI egress section for a new device, and sends no ai settings", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
+
+    expect(screen.queryByRole("group", { name: "AI egress" })).toBeNull();
+    fireEvent.change(name(), { target: { value: "A" } });
+    fireEvent.click(save());
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("ai");
+  });
+
+  it("shows the AI egress section when editing and submits the changes with the device", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DeviceForm
+        catalog={catalog}
+        initial={{ ...thor, customTerms: ["falcon"], redactionOff: ["auth_header"] }}
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("group", { name: "AI egress" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove word falcon" }));
+    fireEvent.click(save());
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]?.[0].ai).toEqual({
+      endpoint: null,
+      redactionOff: ["auth_header"],
+      customTerms: [],
+    });
   });
 });

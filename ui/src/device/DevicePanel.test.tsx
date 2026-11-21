@@ -11,7 +11,11 @@ const { api } = vi.hoisted(() => ({
     createDevice: vi.fn(),
     updateDevice: vi.fn(),
     deleteDevice: vi.fn(),
+    setDeviceAi: vi.fn(),
   },
+}));
+vi.mock("../settings/endpointsApi", () => ({
+  endpointList: vi.fn().mockResolvedValue({ endpoints: [], default: null, problem: null }),
 }));
 
 vi.mock("./api", async (importOriginal) => {
@@ -108,6 +112,30 @@ describe("DevicePanel", () => {
 
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("Orin B");
     expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("N60");
+  });
+
+  it("saves changed AI settings after the device, and skips them when unchanged", async () => {
+    api.updateDevice.mockResolvedValue(withDevices);
+    api.setDeviceAi.mockResolvedValue(withDevices);
+    render(<DevicePanel />);
+    await screen.findByText("Orin B");
+    fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.updateDevice).toHaveBeenCalledTimes(1));
+    expect(api.setDeviceAi).not.toHaveBeenCalled();
+
+    await screen.findByText("Orin B");
+    fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
+    fireEvent.change(screen.getByLabelText("Add a custom word"), { target: { value: "falcon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(api.setDeviceAi).toHaveBeenCalledTimes(1));
+    expect(api.setDeviceAi).toHaveBeenCalledWith("orin-b", {
+      endpoint: null,
+      redactionOff: [],
+      customTerms: ["falcon"],
+    });
   });
 
   it("updates by id, so a rename does not create a second device", async () => {

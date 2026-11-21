@@ -5,10 +5,12 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 
+import type { EndpointView } from "../settings/endpointsApi";
 import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
 import type { Catalog, DeviceForm as DeviceFormData, DeviceView } from "./api";
 import { useDraggable } from "../theme/useDraggable";
+import { AiEgress, type AiValue } from "./AiEgress";
 
 /**
  * New or edit device (mockup figure 8, F-DEV-01, AC-60). Only the name is
@@ -19,11 +21,14 @@ import { useDraggable } from "../theme/useDraggable";
 export function DeviceForm({
   catalog,
   initial,
+  endpoints = [],
   onSubmit,
   onCancel,
 }: {
   catalog: Catalog;
   initial?: DeviceView;
+  /** Endpoints to choose from in the AI egress section (edit only). */
+  endpoints?: EndpointView[];
   onSubmit: (form: DeviceFormData) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -36,6 +41,11 @@ export function DeviceForm({
     initial?.softwareVersion ?? "",
   );
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+  const [ai, setAi] = useState<AiValue>({
+    endpoint: initial?.endpoint ?? null,
+    redactionOff: initial?.redactionOff ?? [],
+    customTerms: initial?.customTerms ?? [],
+  });
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +69,8 @@ export function DeviceForm({
       modelNo: modelNo.trim() === "" ? null : modelNo,
       softwareVersion: softwareVersion.trim() === "" ? null : softwareVersion,
       tags,
+      // A new device has no id yet, so its AI settings start empty and are edited later.
+      ...(initial === undefined ? {} : { ai }),
     })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -173,6 +185,10 @@ export function DeviceForm({
                 }}
               />
             </div>
+          )}
+
+          {initial !== undefined && (
+            <AiEgress value={ai} endpoints={endpoints} onChange={setAi} />
           )}
 
           {error !== null && (
