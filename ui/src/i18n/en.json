@@ -362,7 +362,7 @@
     "scrollbackInvalid": "Enter a whole number from {{min}} to {{max}}.",
     "fontValue": "{{size}}px",
     "termFont": "Font",
-    "termFontDefault": "Default: MesloLGM Nerd Font, else Cascadia Mono or Consolas",
+    "termFontDefault": "Default",
     "termFontNotInstalled": "{{name}} (not installed)",
     "termFontOther": "Another font…",
     "termFontName": "Font name",

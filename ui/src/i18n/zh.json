@@ -362,7 +362,7 @@
     "scrollbackInvalid": "请输入 {{min}} 到 {{max}} 之间的整数。",
     "fontValue": "{{size}}px",
     "termFont": "字体",
-    "termFontDefault": "默认：MesloLGM Nerd Font，没有则用 Cascadia Mono 或 Consolas",
+    "termFontDefault": "默认",
     "termFontNotInstalled": "{{name}}（未安装）",
     "termFontOther": "其他字体…",
     "termFontName": "字体名称",
