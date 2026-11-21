@@ -1513,6 +1513,14 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
     expect(titleButton().getAttribute("aria-label")).toBe("Expand device bar");
   });
 
+  it("puts the tab strip over the terminal only, so the device bar runs the full height beside it (figure 5)", async () => {
+    await boot([view()]);
+    await waitFor(() => expect(document.querySelector(".srx-tabs")).not.toBeNull());
+
+    expect(document.querySelector(".srx-shell__main .srx-tabs")).not.toBeNull();
+    expect(document.querySelector(".srx-shell > .srx-tabs")).toBeNull();
+  });
+
   it("ticks View, Device bar while the bar is open and clears the tick when it is collapsed", async () => {
     await boot();
     const titleButton = () => document.querySelector('[data-part="collapse"]') as HTMLButtonElement;

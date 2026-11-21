@@ -401,15 +401,6 @@ export function App() {
       />
       <RecoveryNotice />
       <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
-      <TabBar
-        tabs={shell.tabs}
-        selected={shell.selected}
-        onSelect={shell.select}
-        onClose={(id) => void shell.close(id)}
-        onNew={() => openDialog("serial")}
-      />
-      {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
-      {recentNotice !== null && <p role="alert">{recentNotice}</p>}
       <div className="srx-shell__body">
       <DeviceBar
         devices={catalog?.devices ?? EMPTY_CATALOG.devices}
@@ -428,6 +419,15 @@ export function App() {
         }}
       />
       <div className="srx-shell__main">
+        <TabBar
+          tabs={shell.tabs}
+          selected={shell.selected}
+          onSelect={shell.select}
+          onClose={(id) => void shell.close(id)}
+          onNew={() => openDialog("serial")}
+        />
+        {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
+        {recentNotice !== null && <p role="alert">{recentNotice}</p>}
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
             session. */}
