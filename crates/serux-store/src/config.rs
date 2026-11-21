@@ -78,6 +78,14 @@ pub struct TerminalSettings {
     pub font_family: String,
 }
 
+/// What happens when the app starts (DESIGN.md 3.7, 4.13.1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Startup {
+    /// Skip the welcome page and open the home page instead.
+    pub skip_welcome: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -85,6 +93,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub storage: Storage,
     pub terminal: TerminalSettings,
+    pub startup: Startup,
     pub network: Network,
 }
 
@@ -151,6 +160,7 @@ impl Default for Config {
             appearance: Appearance::default(),
             storage: Storage::default(),
             terminal: TerminalSettings::default(),
+            startup: Startup::default(),
             network: Network::default(),
         }
     }
@@ -385,6 +395,36 @@ mod tests {
                 value
             );
         }
+    }
+
+    #[test]
+    fn the_welcome_page_is_shown_by_default_and_the_skip_is_kept() {
+        let dir = TempDir::new();
+        assert!(!Config::default().startup.skip_welcome);
+
+        let mut c = Config::default();
+        c.startup.skip_welcome = true;
+        save(dir.path(), &c).unwrap();
+
+        assert!(read(&dir).contains("[startup]"));
+        assert!(load(dir.path()).unwrap().config.startup.skip_welcome);
+    }
+
+    #[test]
+    fn a_file_from_before_the_startup_table_still_reads_with_the_page_shown() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[appearance]
+font_size = 15
+",
+        );
+
+        let loaded = load(dir.path()).unwrap();
+
+        assert!(loaded.problem.is_none());
+        assert!(!loaded.config.startup.skip_welcome);
     }
 
     #[test]

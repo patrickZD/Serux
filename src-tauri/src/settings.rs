@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serux_store::config::{
-    self, Appearance, Config, Language, Retention, Storage, TerminalSettings, Theme,
+    self, Appearance, Config, Language, Retention, Startup, Storage, TerminalSettings, Theme,
 };
 
 /// Error sent to the UI. Only a message: no paths, no internals.
@@ -40,6 +40,8 @@ pub struct SettingsView {
     pub retention: Retention,
     pub scrollback_lines: u32,
     pub font_family: String,
+    /// Skip the welcome page at start (DESIGN.md 3.7).
+    pub skip_welcome: bool,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -62,6 +64,7 @@ impl From<&Config> for SettingsView {
             retention: c.storage.retention,
             scrollback_lines: c.terminal.scrollback_lines,
             font_family: c.terminal.font_family.clone(),
+            skip_welcome: c.startup.skip_welcome,
         }
     }
 }
@@ -83,6 +86,9 @@ impl SettingsView {
             terminal: TerminalSettings {
                 scrollback_lines: v.scrollback_lines,
                 font_family: v.font_family,
+            },
+            startup: Startup {
+                skip_welcome: v.skip_welcome,
             },
             ..base
         }
@@ -148,6 +154,7 @@ mod tests {
             retention: Retention::Days90,
             scrollback_lines: 20_000,
             font_family: "MesloLGM Nerd Font".to_owned(),
+            skip_welcome: true,
         }
     }
 
@@ -204,6 +211,7 @@ enabled = \"disabled\"
         let loaded = config::load(&d.0).expect("load");
         assert_eq!(loaded.config.network.enabled, "disabled");
         assert_eq!(loaded.config.appearance.font_size, 15);
+        assert!(loaded.config.startup.skip_welcome);
     }
 
     #[test]
@@ -253,6 +261,7 @@ enabled = \"disabled\"
         assert_eq!(json["fontSize"], 15);
         assert_eq!(json["scrollbackLines"], 20_000);
         assert_eq!(json["fontFamily"], "MesloLGM Nerd Font");
+        assert_eq!(json["skipWelcome"], true);
         assert_eq!(json["retention"], "90d");
         assert_eq!(json["language"], "zh");
         assert_eq!(json["theme"], "dark");

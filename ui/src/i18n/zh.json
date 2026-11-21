@@ -145,6 +145,7 @@
     "devicesPanel": "设备",
     "expand": "展开设备栏",
     "version": "v{{version}}",
+    "skipWelcome": "启动时跳过本页",
     "tagline": "灵境 FAE AI 应用工作台",
     "guideSearch": "搜索手册",
     "guideSoon": "AI 上线后可用",
@@ -354,6 +355,8 @@
       "ai": "AI"
     },
     "title": "设置",
+    "startup": "启动",
+    "skipWelcome": "启动时跳过欢迎页",
     "language": "界面语言",
     "theme": "主题",
     "fontSize": "字号",

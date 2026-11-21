@@ -1726,6 +1726,19 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     expect(screen.queryByRole("searchbox", { name: /Find a device/ })).toBeNull();
   });
 
+  it("goes straight to the home page at start when the person chose to skip the welcome page", async () => {
+    await ready();
+    h.settingsState = {
+      settings: { ...(await import("./settings/api")).DEFAULT_SETTINGS, skipWelcome: true },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+    render(<App />);
+
+    expect(await screen.findByRole("searchbox", { name: /Find a device/ })).toBeTruthy();
+    expect(document.querySelector(".srx-welcome")).toBeNull();
+  });
+
   it("reads them once at start, not again on every redraw", async () => {
     await boot();
     await screen.findByRole("button", { name: "New SSH session" });
