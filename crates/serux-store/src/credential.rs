@@ -145,58 +145,9 @@ fn unavailable(e: keyring_core::Error) -> CredentialError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use keyring_core::api::CredentialStoreApi;
-    use keyring_core::mock;
-    use std::collections::HashMap;
-
-    /// The crate's mock store always reports process-only persistence, so it
-    /// cannot stand in for a store that keeps credentials. This wrapper forwards
-    /// everything to the mock and lets a test choose what it reports.
-    struct TestStore {
-        inner: Arc<mock::Store>,
-        persistence: fn() -> CredentialPersistence,
-    }
-
-    impl CredentialStoreApi for TestStore {
-        fn vendor(&self) -> String {
-            "Serux test store".to_owned()
-        }
-        fn id(&self) -> String {
-            self.inner.id()
-        }
-        fn build(
-            &self,
-            service: &str,
-            user: &str,
-            modifiers: Option<&HashMap<&str, &str>>,
-        ) -> keyring_core::Result<Entry> {
-            self.inner.build(service, user, modifiers)
-        }
-        fn as_any(&self) -> &dyn std::any::Any {
-            self
-        }
-        fn persistence(&self) -> CredentialPersistence {
-            (self.persistence)()
-        }
-    }
+    use crate::testutil::{mock_vault, temporary_vault};
 
     const CANARY: &[u8] = b"CANARY-ssh-passw0rd-4f81";
-
-    fn vault_reporting(persistence: fn() -> CredentialPersistence) -> CredentialVault {
-        let inner = mock::Store::new().expect("mock store");
-        let store: Arc<CredentialStore> = Arc::new(TestStore { inner, persistence });
-        CredentialVault::new(store)
-    }
-
-    /// A store that keeps credentials until they are deleted, like the real ones.
-    fn mock_vault() -> CredentialVault {
-        vault_reporting(|| CredentialPersistence::UntilDelete)
-    }
-
-    /// A store that forgets at the end of the process.
-    fn temporary_vault() -> CredentialVault {
-        vault_reporting(|| CredentialPersistence::ProcessOnly)
-    }
 
     fn reference(text: &str) -> CredentialRef {
         CredentialRef::parse(text).expect("a valid reference")

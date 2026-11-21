@@ -45,6 +45,9 @@ pub enum StoreError {
     /// An earlier write failed, so the event log refuses further events until
     /// it is reopened. Fails closed so a half-written line is never extended.
     EventLogFailed,
+    /// The system credential store refused or failed. The text is the
+    /// platform's and never holds a credential.
+    Credential(String),
     Io(io::Error),
 }
 
@@ -89,6 +92,7 @@ impl fmt::Display for StoreError {
             StoreError::CorruptFrame { line, reason } => {
                 write!(f, "log line {line} is not a valid frame: {reason}")
             }
+            StoreError::Credential(why) => write!(f, "credential store: {why}"),
             StoreError::Io(e) => write!(f, "storage error: {e}"),
         }
     }

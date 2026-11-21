@@ -1441,7 +1441,7 @@ impl ModelStream {
 | `context_tokens` | 整数 | 仅 `openai` |
 | `tools` | `unknown`、`yes`、`no` | `anthropic` 协议的端点保存时记为 `yes`，不探测。`openai` 协议的端点保存时为 `unknown`，由“测试连接”探测后改为 `yes` 或 `no`。`unknown` 按 `no` 处理，请求不带工具，所以保存后界面提示“测试连接后才能让 AI 读终端” |
 
-读取规则同 `config.toml`（§4.13.1）：文件不存在是空；无法解析、`schema_version` 更新或取值越界时，整份按“没有端点”处理，不改原文件，界面提示一次；未知键忽略。任何一个端点的 `base_url` 不合规，整份拒绝，不只丢掉那一个，避免配置悄悄变少。
+读取规则同 `config.toml`（§4.13.1）：文件不存在是空；无法解析、`schema_version` 更新或取值越界时，整份按“没有端点”处理，不改原文件，界面提示一次；未知键忽略。任何一个端点的 `base_url` 不合规，整份拒绝，不只丢掉那一个，避免配置悄悄变少。同样整份拒绝的还有：`id` 重复或取 `endpoint`；`default` 指向不存在的端点；`key_ref` 不是本端点自己的 `cred://endpoint/<id>`；`effort`、`compat`、`fallbacks` 写在 `openai` 端点上，或 `context_tokens` 写在 `anthropic` 端点上（这些键在另一种协议里没有读取者，写了会被悄悄忽略，所以直接拒绝）；`context_tokens` 不在 1000 到 10000000；`name` 不是 1 到 60 个字符；`proxy` 不是 `http://host:port`（不能带路径或用户信息）。拒绝时的原因文字以出错的键名开头。删除端点时先删它的 key，再改文件；文件本身无法读取时，删除操作拒绝执行，不覆盖手改过的文件。
 
 **出口。** 所有模型请求只有一个出口，`serux-llm` 里的 `HttpTransport`：
 

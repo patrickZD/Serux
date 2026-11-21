@@ -3,6 +3,7 @@
 pub mod config;
 pub mod credential;
 pub mod device;
+pub mod endpoints;
 pub mod error;
 pub mod events;
 pub mod export_files;
