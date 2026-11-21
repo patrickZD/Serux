@@ -653,7 +653,7 @@ describe("App opening a serial session", () => {
 
   it("keeps the dialog open and passes the failure back when the port cannot be opened", async () => {
     await openSerialThroughTheDialog();
-    h.openSerialFails = { kind: "deviceBusy", message: "busy", blockedBy: "n60-com" };
+    h.openSerialFails = { kind: "nameTaken", message: "busy", blockedBy: "n60-com" };
 
     let caught: unknown;
     await act(async () => {

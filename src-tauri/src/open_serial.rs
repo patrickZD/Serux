@@ -42,8 +42,8 @@ pub trait ClosingOpener {
 /// The reasons a serial connection was not opened.
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenError {
-    /// F-SER-10: the device already has a serial port up. Nothing was opened.
-    DeviceBusy { port: String, connection: String },
+    /// F-SER-10: a connection with this name is already open. Nothing was opened.
+    NameTaken { connection: String },
     /// The port could not be opened. The text is for the user.
     Port(String),
     /// The session could not be recorded; the port was closed again.
@@ -65,13 +65,10 @@ pub fn open_serial(
     req: Request<'_>,
     now: OffsetDateTime,
 ) -> Result<Opened, OpenError> {
-    let device = req.device.id.as_str().to_owned();
     // Step 1: ask before touching hardware.
-    if let Err(SessionError::SerialAlreadyOpen {
-        port, connection, ..
-    }) = sessions.check_can_open_serial(&device)
+    if let Err(SessionError::ConnectionNameTaken { connection }) = sessions.check_name_free(&req.id)
     {
-        return Err(OpenError::DeviceBusy { port, connection });
+        return Err(OpenError::NameTaken { connection });
     }
     // Step 2.
     let opened = opener.open(&req.port).map_err(OpenError::Port)?;
@@ -90,9 +87,9 @@ pub fn open_serial(
         Err(e) => {
             (opened.close)();
             Err(match e {
-                SessionError::SerialAlreadyOpen {
-                    port, connection, ..
-                } => OpenError::DeviceBusy { port, connection },
+                SessionError::ConnectionNameTaken { connection } => {
+                    OpenError::NameTaken { connection }
+                }
                 other => OpenError::Record(other.to_string()),
             })
         }
@@ -252,26 +249,39 @@ mod tests {
     }
 
     #[test]
-    fn a_device_with_a_serial_port_up_never_touches_the_hardware() {
+    fn a_name_in_use_never_touches_the_hardware() {
         let home = Home::new("busy");
         let sessions = DeviceSessions::new(home.0.clone());
         let opener = Opener::new();
         let d = device();
         open_serial(&sessions, &opener, request(&d, "COM5"), now()).unwrap();
 
-        let refused = open_serial(&sessions, &opener, request(&d, "COM6"), now());
+        let refused = open_serial(&sessions, &opener, request(&d, "COM5"), now());
 
         assert!(matches!(
             refused,
-            Err(OpenError::DeviceBusy { ref port, ref connection })
-                if port == "COM5" && connection == "COM5"
+            Err(OpenError::NameTaken { ref connection }) if connection == "COM5"
         ));
         assert_eq!(
             opener.opens.load(Ordering::SeqCst),
             1,
-            "the second port was never opened (F-SER-10)"
+            "the second port was never opened"
         );
         assert_eq!(opener.closes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_second_connection_of_the_same_device_opens_when_its_name_differs() {
+        let home = Home::new("two-ports");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let opener = Opener::new();
+        let d = device();
+        open_serial(&sessions, &opener, request(&d, "COM5"), now()).unwrap();
+
+        let second = open_serial(&sessions, &opener, request(&d, "COM6"), now());
+
+        assert!(second.is_ok());
+        assert_eq!(opener.opens.load(Ordering::SeqCst), 2);
     }
 
     #[test]

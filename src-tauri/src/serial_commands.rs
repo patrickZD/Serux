@@ -52,7 +52,7 @@ pub struct Opened_ {
 pub struct OpenFailure {
     pub kind: &'static str,
     pub message: String,
-    /// The connection name in the way, for `kind = "deviceBusy"`.
+    /// The connection name in the way, for `kind = "nameTaken"`.
     pub blocked_by: Option<String>,
 }
 
@@ -215,9 +215,9 @@ impl LiveConnections {
 /// port that is taken can be said to be taken by whom.
 pub fn failure_of(e: OpenError, holder: Option<String>) -> OpenFailure {
     match e {
-        OpenError::DeviceBusy { connection, .. } => OpenFailure {
-            kind: "deviceBusy",
-            message: "this device already has a serial port in use".to_owned(),
+        OpenError::NameTaken { connection } => OpenFailure {
+            kind: "nameTaken",
+            message: "a connection with this name is already open".to_owned(),
             blocked_by: Some(connection),
         },
         // The system says the port is open elsewhere: by one of our own
@@ -459,16 +459,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_busy_device_is_reported_with_the_connection_in_the_way() {
+    fn a_name_in_use_is_reported_with_the_connection_that_has_it() {
         let f = failure_of(
-            OpenError::DeviceBusy {
-                port: "COM5".into(),
+            OpenError::NameTaken {
                 connection: "n60-a1d1-com".into(),
             },
             None,
         );
 
-        assert_eq!(f.kind, "deviceBusy");
+        assert_eq!(f.kind, "nameTaken");
         assert_eq!(f.blocked_by.as_deref(), Some("n60-a1d1-com"));
     }
 
@@ -529,8 +528,7 @@ mod tests {
     #[test]
     fn the_failure_serialises_in_camel_case_for_the_ui() {
         let f = failure_of(
-            OpenError::DeviceBusy {
-                port: "COM5".into(),
+            OpenError::NameTaken {
                 connection: "n60-a1d1-com".into(),
             },
             None,
@@ -538,7 +536,7 @@ mod tests {
 
         let v = serde_json::to_value(&f).unwrap();
 
-        assert_eq!(v["kind"], "deviceBusy");
+        assert_eq!(v["kind"], "nameTaken");
         assert_eq!(v["blockedBy"], "n60-a1d1-com");
     }
 

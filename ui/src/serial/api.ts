@@ -146,7 +146,7 @@ export async function permissionHint(): Promise<PermissionHintView | null> {
 export interface OpenFailure {
   kind: string;
   message: string;
-  /** The connection in the way, for `kind = "deviceBusy"` (F-SER-10). */
+  /** The connection in the way, for `kind = "nameTaken"` (F-SER-10). */
   blockedBy: string | null;
 }
 

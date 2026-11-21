@@ -108,10 +108,10 @@ describe("openSerial", () => {
   });
 
   it("rejects with a typed failure the dialog can switch on", async () => {
-    state.reject = { kind: "deviceBusy", message: "busy", blockedBy: "n60-com" };
+    state.reject = { kind: "nameTaken", message: "busy", blockedBy: "n60-com" };
 
     await expect(openSerial(form)).rejects.toMatchObject({
-      kind: "deviceBusy",
+      kind: "nameTaken",
       blockedBy: "n60-com",
     });
   });
@@ -133,8 +133,8 @@ describe("openSerial", () => {
 
 describe("asOpenFailure", () => {
   it("keeps the kind, the message and the blocker the backend sent", () => {
-    expect(asOpenFailure({ kind: "deviceBusy", message: "m", blockedBy: "x" })).toEqual({
-      kind: "deviceBusy",
+    expect(asOpenFailure({ kind: "nameTaken", message: "m", blockedBy: "x" })).toEqual({
+      kind: "nameTaken",
       message: "m",
       blockedBy: "x",
     });

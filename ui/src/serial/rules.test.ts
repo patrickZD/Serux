@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  checkCanOpen,
   defaultConnectionName,
   hasFingerprint,
   SLUG_MAX_LEN,
@@ -64,45 +63,6 @@ describe("defaultConnectionName", () => {
 
   it("does not mix the serial and SSH counters", () => {
     expect(defaultConnectionName("n60", ["n60-com", "n60-com-2"], "ssh")).toBe("n60-ssh");
-  });
-});
-
-describe("checkCanOpen (F-SER-10)", () => {
-  it("allows opening when the device has no serial connection", () => {
-    expect(checkCanOpen([])).toEqual({ ok: true });
-  });
-
-  it("allows opening when the saved connections are all disconnected", () => {
-    expect(
-      checkCanOpen([
-        { name: "n60-com", state: "disconnected" },
-        { name: "n60-com-2", state: "error" },
-      ]),
-    ).toEqual({ ok: true });
-  });
-
-  it("refuses while another serial connection is connected and names it", () => {
-    expect(checkCanOpen([{ name: "n60-com", state: "connected" }])).toEqual({
-      ok: false,
-      blockedBy: "n60-com",
-    });
-  });
-
-  it.each(["connecting", "reconnecting"] as const)("refuses while one is %s", (state) => {
-    expect(checkCanOpen([{ name: "n60-com", state }])).toEqual({
-      ok: false,
-      blockedBy: "n60-com",
-    });
-  });
-
-  it("names the first busy one when several are listed", () => {
-    const result = checkCanOpen([
-      { name: "a", state: "disconnected" },
-      { name: "b", state: "connected" },
-      { name: "c", state: "connected" },
-    ]);
-
-    expect(result).toEqual({ ok: false, blockedBy: "b" });
   });
 });
 

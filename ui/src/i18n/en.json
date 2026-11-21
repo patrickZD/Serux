@@ -84,7 +84,6 @@
     "delayRange": "Enter a whole number from 0 to {{max}}.",
     "delayUnit": "ms",
     "device": "Device",
-    "deviceBusy": "This device already has a serial port in use ({{name}}). Disconnect it before opening another; Serux will not do it for you, so work in progress is not cut off.",
     "dtrOnOpen": "DTR high on open",
     "dtrRts": "DTR / RTS",
     "flow": "Flow control",
@@ -100,7 +99,7 @@
     "localEcho": "Local echo",
     "name.invalid": "The connection name may use lowercase letters, digits and single hyphens, up to 32 characters.",
     "name.required": "Enter a connection name.",
-    "name.taken": "This device already has a connection with that name.",
+    "name.taken": "A connection with that name is already open.",
     "newline": "Line ending",
     "newlineCr": "CR",
     "newlineCrLf": "CRLF",
@@ -120,8 +119,6 @@
     "timestamp": "Timestamp",
     "timestampPerLine": "Show on every line",
     "title": "New serial session",
-    "busyTitle": "This device already has a serial port in use",
-    "disconnectNamed": "Disconnect {{name}}",
     "kind": {
       "bluetooth": "Bluetooth serial",
       "other": "System serial port",
@@ -129,8 +126,8 @@
       "usb": "USB serial"
     },
     "portTakenTitle": "{{port}} is in use",
-    "portTakenOurs": "{{port}} is open in the connection {{name}}. A port can be open in one connection at a time.",
-    "portTakenOther": "Another program has {{port}} open, for example another serial tool. Close it there, then open again.",
+    "portTakenOurs": "{{port}} is open in {{name}}.",
+    "portTakenOther": "Another program has {{port}} open. Close it there first.",
     "takeOver": "Disconnect {{name}} and open here",
     "openFailed": "The port could not be opened: {{reason}}"
   },

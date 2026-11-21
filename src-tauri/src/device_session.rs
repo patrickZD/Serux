@@ -22,20 +22,17 @@ use serux_store::recorder::Recorder;
 use serux_store::session_dir::{self, SessionDir};
 use serux_types::event::{connection_state_payload, Actor, EventType};
 use serux_types::frame::Direction;
-use serux_types::ids::{ConnectionId, ConnectionKind};
+use serux_types::ids::ConnectionId;
 use serux_types::secret::WriteBytes;
 use serux_types::status::ConnectionStatus;
 use time::OffsetDateTime;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionError {
-    /// The device already has a connected serial port (F-SER-10).
-    SerialAlreadyOpen {
-        device: String,
-        /// The port in use, such as `COM5`.
-        port: String,
-        /// The name the user gave that connection, such as `n60-a1d1-com`. The
-        /// notice in the dialog names this, and the button disconnects it.
+    /// A connection with this name is already open. The connection id is made
+    /// from the name, so two open connections cannot share one.
+    ConnectionNameTaken {
+        /// The name the user gave the connection already open, such as `n60-a1d1-com`.
         connection: String,
     },
     /// No connection with that id is open in this session.
@@ -46,10 +43,9 @@ pub enum SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SessionError::SerialAlreadyOpen { device, port, .. } => write!(
-                f,
-                "device {device} already has a connected serial port ({port}); close it first"
-            ),
+            SessionError::ConnectionNameTaken { connection } => {
+                write!(f, "a connection named {connection} is already open")
+            }
             SessionError::UnknownConnection(id) => write!(f, "connection {id} is not open"),
             SessionError::Store(why) => write!(f, "cannot record the session: {why}"),
         }
@@ -95,6 +91,19 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// No open connection of any device has this id.
+fn name_free(
+    sessions: &HashMap<String, DeviceSession>,
+    id: &ConnectionId,
+) -> Result<(), SessionError> {
+    match sessions.values().find_map(|s| s.open.get(&id.to_string())) {
+        Some(open) => Err(SessionError::ConnectionNameTaken {
+            connection: open.snapshot.display_name.clone(),
+        }),
+        None => Ok(()),
+    }
+}
+
 fn draft(
     ts: OffsetDateTime,
     event_type: EventType,
@@ -138,22 +147,13 @@ impl DeviceSessions {
         lock(&self.inner).get(device).map(|s| s.dir.path.clone())
     }
 
-    /// Whether `device` could open a serial port now (F-SER-10). Asked before the
-    /// port is touched, so a refusal never costs an open and a close of real
-    /// hardware. `open` checks again under the same lock, which closes the gap
-    /// between this question and the answer.
-    pub fn check_can_open_serial(&self, device: &str) -> Result<(), SessionError> {
-        match lock(&self.inner).get(device) {
-            Some(session) => match session.open_serial() {
-                Some((port, connection)) => Err(SessionError::SerialAlreadyOpen {
-                    device: device.to_owned(),
-                    port,
-                    connection,
-                }),
-                None => Ok(()),
-            },
-            None => Ok(()),
-        }
+    /// Whether a connection with this id could be opened now: no open connection
+    /// of any device has it (F-SER-10). Asked before the port is touched, so a
+    /// refusal never costs an open and a close of real hardware. `open` checks
+    /// again under the same lock, which closes the gap between this question
+    /// and the answer.
+    pub fn check_name_free(&self, id: &ConnectionId) -> Result<(), SessionError> {
+        name_free(&lock(&self.inner), id)
     }
 
     /// Open a connection of `device`. The first one of a device creates the
@@ -165,6 +165,7 @@ impl DeviceSessions {
         now: OffsetDateTime,
     ) -> Result<PathBuf, SessionError> {
         let mut map = lock(&self.inner);
+        name_free(&map, &connection.id)?;
         if let Some(session) = map.get_mut(device.id.as_str()) {
             return session.add(connection, now);
         }
@@ -269,28 +270,7 @@ impl DeviceSession {
         })
     }
 
-    /// The port and the user's name of the serial connection that is open now.
-    fn open_serial(&self) -> Option<(String, String)> {
-        self.open.values().find_map(|o| match &o.snapshot.config {
-            ConnectionConfig::Serial { port, .. } => {
-                Some((port.clone(), o.snapshot.display_name.clone()))
-            }
-            ConnectionConfig::Ssh { .. } => None,
-        })
-    }
-
     fn add(&mut self, c: NewConnection, now: OffsetDateTime) -> Result<PathBuf, SessionError> {
-        // F-SER-10: one connected serial port per device. Checked before
-        // anything is written, so a refused port leaves no trace.
-        if c.id.kind() == ConnectionKind::Com {
-            if let Some((port, connection)) = self.open_serial() {
-                return Err(SessionError::SerialAlreadyOpen {
-                    device: self.meta.device.id.as_str().to_owned(),
-                    port,
-                    connection,
-                });
-            }
-        }
         let frames =
             FrameWriter::open(&self.dir.path.join(session_dir::conn_log_file_name(&c.id)))?;
         let snapshot = ConnectionSnapshot {
@@ -497,22 +477,38 @@ mod tests {
     }
 
     #[test]
-    fn a_second_serial_port_on_a_connected_device_is_refused() {
-        let home = Home::new("one-serial");
+    fn a_device_can_have_several_serial_connections_with_different_names() {
+        let home = Home::new("many-serial");
         let sessions = DeviceSessions::new(home.0.clone());
         sessions.open(&device(), serial("COM5"), at(0)).unwrap();
 
-        let refused = sessions.open(&device(), serial("COM6"), at(1));
+        sessions.open(&device(), serial("COM6"), at(1)).unwrap();
+
+        let dir = sessions.dir_of("thor-a").unwrap();
+        assert_eq!(
+            serux_store::meta::read_meta(&dir)
+                .unwrap()
+                .connections
+                .len(),
+            2
+        );
+        assert!(dir.join("conn-com-com6.jsonl").exists());
+    }
+
+    #[test]
+    fn a_connection_name_already_open_is_refused_and_leaves_no_trace() {
+        let home = Home::new("name-taken");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+
+        let refused = sessions.open(&device(), serial("COM5"), at(1));
 
         assert_eq!(
             refused.unwrap_err(),
-            SessionError::SerialAlreadyOpen {
-                device: "thor-a".into(),
-                port: "COM5".into(),
-                connection: "COM5".into(),
+            SessionError::ConnectionNameTaken {
+                connection: "COM5".into()
             }
         );
-        // The refused port left no trace: not in meta, and no log file.
         let dir = sessions.dir_of("thor-a").unwrap();
         assert_eq!(
             serux_store::meta::read_meta(&dir)
@@ -521,7 +517,26 @@ mod tests {
                 .len(),
             1
         );
-        assert!(!dir.join("conn-com-com6.jsonl").exists());
+    }
+
+    #[test]
+    fn a_connection_name_is_unique_across_devices_too() {
+        let home = Home::new("name-taken-other");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let mut other = device();
+        other.id = DeviceId::new("thor-b").unwrap();
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+
+        let refused = sessions.open(&other, serial("COM5"), at(1));
+
+        assert_eq!(
+            refused.unwrap_err(),
+            SessionError::ConnectionNameTaken {
+                connection: "COM5".into()
+            }
+        );
+        // The refusal created no session directory for the second device.
+        assert!(sessions.dir_of("thor-b").is_none());
     }
 
     #[test]
@@ -653,34 +668,23 @@ mod tests {
     }
 
     #[test]
-    fn a_serial_port_can_be_checked_without_registering_anything() {
+    fn a_name_can_be_checked_without_registering_anything() {
         let home = Home::new("check");
         let sessions = DeviceSessions::new(home.0.clone());
-        let id = device().id;
+        let id = serial("COM5").id;
 
         // Nothing is open: the check passes and creates no directory.
-        assert_eq!(sessions.check_can_open_serial(id.as_str()), Ok(()));
+        assert_eq!(sessions.check_name_free(&id), Ok(()));
         assert!(!home.0.join("sessions").exists());
 
         sessions.open(&device(), serial("COM5"), at(0)).unwrap();
         assert_eq!(
-            sessions.check_can_open_serial(id.as_str()),
-            Err(SessionError::SerialAlreadyOpen {
-                device: "thor-a".into(),
-                port: "COM5".into(),
-                connection: "COM5".into(),
+            sessions.check_name_free(&id),
+            Err(SessionError::ConnectionNameTaken {
+                connection: "COM5".into()
             })
         );
-    }
-
-    #[test]
-    fn the_check_ignores_ssh_and_other_devices() {
-        let home = Home::new("check-ssh");
-        let sessions = DeviceSessions::new(home.0.clone());
-        sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
-
-        assert_eq!(sessions.check_can_open_serial("thor-a"), Ok(()));
-        assert_eq!(sessions.check_can_open_serial("some-other-device"), Ok(()));
+        assert_eq!(sessions.check_name_free(&serial("COM6").id), Ok(()));
     }
 
     #[test]

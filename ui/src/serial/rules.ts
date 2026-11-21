@@ -52,19 +52,6 @@ function join(deviceSlug: string, ending: string): string {
   return device === "" ? ending : `${device}-${ending}`;
 }
 
-export type OpenCheck = { ok: true } | { ok: false; blockedBy: string };
-
-/**
- * One device keeps at most one serial connection that is up (F-SER-10). Opening
- * another is refused, and the name of the one in the way is returned so the
- * message can say which to disconnect. Nothing is disconnected automatically:
- * that could cut off work the user is in the middle of.
- */
-export function checkCanOpen(connections: readonly SavedConnection[]): OpenCheck {
-  const busy = connections.find((c) => c.state !== "disconnected" && c.state !== "error");
-  return busy === undefined ? { ok: true } : { ok: false, blockedBy: busy.name };
-}
-
 /**
  * Whether a port can be found again after it is unplugged (F-DEV-04). Mirrors
  * `Fingerprint::from_identity`: a USB id is needed, and the serial number must
@@ -86,7 +73,7 @@ export type NameProblem = "required" | "invalid" | "taken";
 /**
  * Checks a connection name against the slug rule of ADR-0038: lowercase
  * letters, digits and single hyphens, at most `SLUG_MAX_LEN` characters, and
- * unique inside the device. Spaces around the name are ignored. The backend
+ * unique among all open connections. Spaces around the name are ignored. The backend
  * checks again, so this only gives a fast message.
  */
 export function validateConnectionName(name: string, taken: readonly string[]): NameProblem | null {

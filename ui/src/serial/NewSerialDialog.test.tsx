@@ -376,71 +376,40 @@ describe("NewSerialDialog", () => {
     expect(screen.queryByRole("button", { name: /remove tag/i })).toBeNull();
   });
 
-  it("warns as soon as the device is chosen, names the connection in the way and disables Open", async () => {
+  it("lets a device open another serial connection while one is up, and names it apart", async () => {
     const { onSubmit } = await open(undefined, undefined, {
       "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }],
     });
 
-    // No port picked and nothing clicked: the notice is already there.
-    const notice = screen.getByRole("status");
-    expect(notice.textContent).toContain("n60-a1d1-com");
-    expect(notice.textContent).toContain("Disconnect");
-    expect(notice.textContent).toContain("will not");
-    const open_ = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
-    expect(open_.disabled).toBe(true);
-    fireEvent.click(screen.getByText("COM5"));
-    fireEvent.click(open_);
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it("drops the notice and enables Open when another device is chosen", async () => {
-    await open(undefined, undefined, {
-      "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }],
-    });
-
-    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
-
     expect(screen.queryByRole("status")).toBeNull();
-    const open_ = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
-    expect(open_.disabled).toBe(false);
-  });
-
-  it("shows no notice for a device whose serial connection is down", async () => {
-    await open(undefined, undefined, {
-      "n60-a1d1": [{ name: "n60-a1d1-com", state: "disconnected" }],
-    });
-
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("offers to disconnect the connection in the way, and does nothing else", async () => {
-    const onDisconnect = vi.fn().mockResolvedValue(undefined);
-    render(
-      <NewSerialDialog
-        catalog={catalog}
-        connections={{ "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }] }}
-        onSubmit={vi.fn()}
-        onCancel={vi.fn()}
-        onDisconnect={onDisconnect}
-      />,
-    );
-    await screen.findByText("COM5");
-
-    fireEvent.click(screen.getByRole("button", { name: /disconnect n60-a1d1-com/i }));
-
-    await waitFor(() => expect(onDisconnect).toHaveBeenCalledWith("n60-a1d1", "n60-a1d1-com"));
-  });
-
-  it("allows another device to open while this one is busy", async () => {
-    const { onSubmit } = await open(undefined, undefined, {
-      "n60-a1d1": [{ name: "n60-a1d1-com", state: "connected" }],
-    });
-
-    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
+    expect((screen.getByLabelText("Connection name") as HTMLInputElement).value).toBe("n60-a1d1-com-2");
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a connection name that any open connection has, even one of another device", async () => {
+    const { onSubmit } = await open(undefined, undefined, {
+      "t80-a3d1": [{ name: "lab-bench", state: "connected" }],
+    });
+
+    fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "lab-bench" } });
+    fireEvent.click(screen.getByText("COM5"));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/already|taken|in use/i);
+  });
+
+  it("reports a name the backend found taken as a name problem, not as a busy device", async () => {
+    const onSubmit = vi.fn().mockRejectedValue({ kind: "nameTaken", message: "x", blockedBy: "n60-a1d1-com" });
+    await open(onSubmit);
+
+    fireEvent.click(screen.getByText("COM5"));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/already|taken|in use/i));
   });
 
   it("explains that an adapter without a serial number will not reconnect by itself", async () => {
