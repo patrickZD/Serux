@@ -231,13 +231,15 @@ impl std::error::Error for LlmError {}
 
 /// Network policy gate, implemented by the app with `serux-network::check`.
 /// `serux-llm` cannot use `serux-transport::EgressGuard` (different crate).
-pub trait Egress {
+/// `Send + Sync`: a turn runs in an async task and the policy is shared with it.
+pub trait Egress: Send + Sync {
     /// `true` when a connection to `host:port` for a model request is allowed.
     fn allows(&self, host: &str, port: u16) -> bool;
 }
 
 /// Supplies the endpoint key per request. The key is never stored in an adapter.
-pub trait KeyProvider {
+/// `Send + Sync` for the same reason as [`Egress`].
+pub trait KeyProvider: Send + Sync {
     fn key(&self, key_ref: &str) -> Option<SecretKey>;
 }
 

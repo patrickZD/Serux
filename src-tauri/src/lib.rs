@@ -8,6 +8,7 @@ pub mod device_session;
 pub mod egress;
 pub mod endpoint_commands;
 pub mod endpoint_runtime;
+pub mod endpoint_test;
 pub mod export_commands;
 pub mod keymap_commands;
 pub mod open_serial;
@@ -76,6 +77,7 @@ macro_rules! app_handler {
             endpoint_commands::endpoint_save,
             endpoint_commands::endpoint_delete,
             endpoint_commands::endpoint_set_default,
+            endpoint_test::endpoint_test,
             $($extra),*
         ]
     };

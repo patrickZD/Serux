@@ -54,12 +54,17 @@ impl Egress for ModelEgress {
 /// that is missing, unreadable, or named by something that is not an endpoint
 /// reference is `None`; the transport then refuses the request.
 pub struct VaultKeys {
-    vault: CredentialVault,
+    vault: Option<CredentialVault>,
 }
 
 impl VaultKeys {
     pub fn new(vault: CredentialVault) -> Self {
-        Self { vault }
+        Self { vault: Some(vault) }
+    }
+
+    /// For when the credential store could not be opened: every key is missing.
+    pub fn empty() -> Self {
+        Self { vault: None }
     }
 }
 
@@ -69,7 +74,7 @@ impl KeyProvider for VaultKeys {
         // Only endpoint keys are readable through here: a device credential
         // reference must never reach a model request.
         reference.endpoint_id()?;
-        let bytes = self.vault.load(&reference).ok()?;
+        let bytes = self.vault.as_ref()?.load(&reference).ok()?;
         Some(SecretKey::new(bytes.as_slice().to_vec()))
     }
 }
