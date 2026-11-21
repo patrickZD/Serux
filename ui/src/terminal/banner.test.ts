@@ -30,7 +30,19 @@ describe("bannerFor content", () => {
   it("names the product and version on the first line", () => {
     const lines = plain(bannerFor(serial)).split("\r\n");
 
-    expect(lines.some((l) => l.startsWith("│ Mscape · Serux v0.1.0"))).toBe(true);
+    expect(lines.some((l) => /^│ +Mscape · Serux v0\.1\.0/.test(l))).toBe(true);
+  });
+
+  it("gives the text room: three columns of padding each side and a blank row top and bottom", () => {
+    const lines = plain(bannerFor(serial)).split("\r\n").filter((l) => l !== "");
+    const title = lines.find((l) => l.includes("Mscape")) ?? "";
+    const inner = (lines[0] ?? "").length - 2;
+
+    expect(title.startsWith("│   Mscape")).toBe(true);
+    expect(title.endsWith("   │")).toBe(true);
+    // Top border, a blank row, the title row.
+    expect(lines[1]).toBe(`│${" ".repeat(inner)}│`);
+    expect(lines.at(-2)).toBe(`│${" ".repeat(inner)}│`);
   });
 
   it("describes a serial link in the usual 8N1 form", () => {

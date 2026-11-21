@@ -217,17 +217,17 @@
   gap: 10px;
   align-items: flex-start;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--srx-risk-r2) 45%, var(--srx-line));
-  border-left: 3px solid var(--srx-risk-r2);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 45%, var(--srx-line));
+  border-left: 3px solid var(--srx-warn);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--srx-risk-r2) 9%, var(--srx-bg-panel));
+  background: color-mix(in srgb, var(--srx-warn) 9%, var(--srx-bg-panel));
   line-height: 1.5;
 }
 
 .srx-nf__notice > svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--srx-risk-r2);
+  color: var(--srx-warn);
 }
 
 .srx-nf__notice-t {

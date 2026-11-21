@@ -45,6 +45,7 @@
   --srx-risk-r1: #5aa1ff;
   --srx-risk-r2: #ff8a4c;
   --srx-risk-r3: #f06565;
+  --srx-warn: #e8b94b;
 
   --srx-tag-violet: #c4acff;
   --srx-tag-pink: #ff8fc0;
@@ -57,7 +58,7 @@
   --srx-term-fg: #dcdfe4;
   --srx-term-cursor: #7cc4ff;
   --srx-term-cursor-accent: #202020;
-  --srx-term-selection: #2b4f7a;
+  --srx-term-selection: #1d3a66;
   --srx-term-ansi-0: #2c2e33;
   --srx-term-ansi-1: #f1707a;
   --srx-term-ansi-2: #8dd08a;
@@ -96,6 +97,7 @@
   --srx-risk-r1: #1a62cf;
   --srx-risk-r2: #a84a10;
   --srx-risk-r3: #c02a2a;
+  --srx-warn: #925b00;
 
   --srx-tag-violet: #5b36b8;
   --srx-tag-pink: #9c2760;

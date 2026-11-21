@@ -11,7 +11,7 @@ const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "token
 // AC-24: risk colors and tag text read at least 4.5:1 on every surface in both themes.
 const MIN_RATIO = 4.5;
 const SURFACES = ["bg-base", "bg-panel", "bg-raised", "bg-sunken"] as const;
-const RISKS = ["risk-r0", "risk-r1", "risk-r2", "risk-r3"] as const;
+const RISKS = ["risk-r0", "risk-r1", "risk-r2", "risk-r3", "warn"] as const;
 const TAGS = ["violet", "pink", "teal", "indigo", "sand", "steel"].map((n) => `tag-${n}`);
 
 describe("contrastRatio", () => {

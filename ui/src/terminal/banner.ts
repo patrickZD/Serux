@@ -26,6 +26,9 @@ const TICK = "\u001b[32m";
 const BOLD = "\u001b[1m";
 const RESET = "\u001b[0m";
 
+/** Columns of space between the frame and the text, on each side. */
+const PADDING = 3;
+
 const PRODUCT = "Mscape";
 const APP = "Serux";
 
@@ -102,20 +105,24 @@ export function bannerFor(f: BannerFacts): string {
     width(connection),
     ...ticks.map((x) => width(TICK_TEXT + x)),
   );
-  const bar = "─".repeat(inner + 2);
+  const pad = " ".repeat(PADDING);
+  const bar = "─".repeat(inner + 2 * PADDING);
   const fill = (used: number) => " ".repeat(inner - used);
 
   const row = (colored: string, used: number) =>
-    `${FRAME}│${RESET} ${colored}${fill(used)} ${FRAME}│${RESET}`;
+    `${FRAME}│${RESET}${pad}${colored}${fill(used)}${pad}${FRAME}│${RESET}`;
+  const blank = row("", 0);
 
   const lines: string[] = [];
   lines.push(`${FRAME}┌${bar}┐${RESET}`);
+  lines.push(blank);
   lines.push(row(`${BOLD}${title}${RESET}`, width(title)));
   lines.push(`${FRAME}├${bar}┤${RESET}`);
   lines.push(row(connection, width(connection)));
   for (const x of ticks) {
     lines.push(row(`${TICK}[✓]${RESET} ${x}`, width(TICK_TEXT + x)));
   }
+  lines.push(blank);
   lines.push(`${FRAME}└${bar}┘${RESET}`);
   return `${lines.join("\r\n")}\r\n`;
 }

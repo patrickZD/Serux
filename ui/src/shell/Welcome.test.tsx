@@ -208,6 +208,20 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(rule).toMatch(/min-width:\s*68px/);
   });
 
+  it("starts at the window edge, with no gap before the first button", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.match(/\.srx-toolstrip\s*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(rule).toMatch(/padding:\s*0;/);
+  });
+
+  it("lines the three quick cards up from the top, not the middle", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.match(/\.srx-card\s*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(rule).toMatch(/justify-content:\s*flex-start/);
+  });
+
   it("keeps each button named when its text label is hidden", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
 
