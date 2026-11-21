@@ -4658,6 +4658,7 @@ version = "0.1.0"
 name = "serux-llm"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "reqwest",
  "rustls",
  "serde",

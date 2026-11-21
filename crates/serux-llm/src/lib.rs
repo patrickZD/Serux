@@ -9,6 +9,9 @@ mod adapter;
 mod http;
 mod mock;
 mod model;
+// T49b wires the parser into the Anthropic adapter; drop the allow there.
+#[allow(dead_code)]
+mod sse;
 
 pub use adapter::{
     Adapter, AdapterCapabilities, AnthropicAdapter, Io, ModelStream, OpenAiAdapter, TurnRequest,
