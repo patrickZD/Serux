@@ -12,6 +12,7 @@ mod http;
 mod mock;
 mod model;
 mod profile;
+mod record;
 mod sse;
 
 pub use adapter::{Adapter, AdapterCapabilities, Io, ModelStream, OpenAiAdapter, TurnRequest};
@@ -23,3 +24,4 @@ pub use model::{
     Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
 };
 pub use profile::Effort;
+pub use record::sanitize_recording;

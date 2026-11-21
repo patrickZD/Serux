@@ -7,10 +7,12 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// What the connection is for. v0.1 has one use.
+/// What the connection is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     Ssh,
+    /// A request to a model endpoint (DESIGN.md 4.10.3, v0.2).
+    Model,
 }
 
 impl Purpose {
@@ -18,6 +20,7 @@ impl Purpose {
     pub fn as_str(self) -> &'static str {
         match self {
             Purpose::Ssh => "ssh",
+            Purpose::Model => "model",
         }
     }
 }
@@ -450,5 +453,53 @@ mod tests {
         assert!(allowed(Mode::Limited, &list, &ssh("10.0.0.50", 22)));
         assert!(allowed(Mode::Limited, &list, &ssh("10.0.0.1", 22)));
         assert!(!allowed(Mode::Limited, &list, &ssh("10.0.0.51", 22)));
+    }
+
+    fn model(host: &str, port: u16) -> Target {
+        Target::new(host, port, Purpose::Model)
+    }
+
+    #[test]
+    fn the_model_purpose_is_written_as_model_in_the_audit() {
+        assert_eq!(Purpose::Model.as_str(), "model");
+    }
+
+    #[test]
+    fn a_model_endpoint_needs_its_own_whitelist_entry_in_limited_mode() {
+        let list = [model("api.example.com", 443)];
+        assert!(allowed(
+            Mode::Limited,
+            &list,
+            &model("api.example.com", 443)
+        ));
+        assert!(!allowed(
+            Mode::Limited,
+            &list,
+            &model("api.example.com", 8443)
+        ));
+        assert!(!allowed(Mode::Limited, &[], &model("api.example.com", 443)));
+    }
+
+    #[test]
+    fn an_ssh_whitelist_entry_does_not_open_a_model_connection() {
+        let list = [ssh("api.example.com", 443)];
+        assert!(!allowed(
+            Mode::Limited,
+            &list,
+            &model("api.example.com", 443)
+        ));
+        let list = [model("api.example.com", 443)];
+        assert!(!allowed(Mode::Limited, &list, &ssh("api.example.com", 443)));
+    }
+
+    #[test]
+    fn disabled_mode_lets_a_model_reach_only_loopback() {
+        assert!(allowed(Mode::Disabled, &[], &model("127.0.0.1", 11434)));
+        assert!(allowed(Mode::Disabled, &[], &model("localhost", 11434)));
+        assert!(!allowed(
+            Mode::Disabled,
+            &[],
+            &model("api.example.com", 443)
+        ));
     }
 }

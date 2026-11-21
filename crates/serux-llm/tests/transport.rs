@@ -444,3 +444,23 @@ fn unsafe_endpoint_settings_are_refused_when_the_adapter_is_built() {
     let with_user = config("https://user:pw@api.anthropic.com".into());
     assert!(AnthropicAdapter::new(with_user).is_err());
 }
+
+#[test]
+fn the_raw_response_is_returned_byte_for_byte_for_recording() {
+    run(async {
+        let fake = serve(vec![sse_ok(TEXT_SSE)], false).await;
+        let adapter = AnthropicAdapter::new(config(url(&fake))).expect("new");
+        let policy = Policy::new(true);
+        let keys = Keys(Some(SECRET));
+        let io = Io {
+            egress: &policy,
+            keys: &keys,
+            idle_timeout: secs(5),
+        };
+        let raw = adapter
+            .fetch_raw_sse(TurnRequest::empty(), &io)
+            .await
+            .expect("raw");
+        assert_eq!(raw, TEXT_SSE);
+    });
+}

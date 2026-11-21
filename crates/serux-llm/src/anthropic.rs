@@ -19,6 +19,8 @@ const BETA_COMPACTION: &str = "compact-2026-01-12";
 /// API version header. One line to change if an endpoint or gateway wants
 /// another; Serux sends none of the fields the newer versions reject.
 const ANTHROPIC_VERSION: &str = "2026-10-21";
+/// Upper bound for a recorded response.
+const MAX_RECORDING_BYTES: usize = 8 * 1024 * 1024;
 
 /// `compat` of an endpoint (DESIGN.md section 4.10.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -106,7 +108,32 @@ impl AnthropicAdapter {
         req: TurnRequest,
         io: &Io<'_>,
     ) -> Result<ModelStream, LlmError> {
-        let body = serde_json::to_vec(&self.request_body(&req))
+        let response = self.send(&req, io).await?;
+        Ok(ModelStream::live(response, io.idle_timeout))
+    }
+
+    /// Sends the turn and returns the whole response body unparsed, for
+    /// recording a fixture (`examples/record_sse.rs`). Goes through the same
+    /// egress check, retries and key handling as a normal turn. Capped, so a
+    /// misbehaving endpoint cannot fill memory.
+    pub async fn fetch_raw_sse(&self, req: TurnRequest, io: &Io<'_>) -> Result<Vec<u8>, LlmError> {
+        let mut response = self.send(&req, io).await?;
+        let mut raw = Vec::new();
+        loop {
+            match tokio::time::timeout(io.idle_timeout, response.chunk()).await {
+                Ok(Ok(Some(chunk))) => raw.extend_from_slice(&chunk),
+                Ok(Ok(None)) => return Ok(raw),
+                Ok(Err(_)) => return Err(LlmError::Network),
+                Err(_) => return Err(LlmError::Timeout),
+            }
+            if raw.len() > MAX_RECORDING_BYTES {
+                return Err(LlmError::Protocol("recording too large"));
+            }
+        }
+    }
+
+    async fn send(&self, req: &TurnRequest, io: &Io<'_>) -> Result<reqwest::Response, LlmError> {
+        let body = serde_json::to_vec(&self.request_body(req))
             .map_err(|_| LlmError::Protocol("request could not be encoded"))?;
         let mut headers = vec![
             ("content-type", "application/json".to_owned()),
@@ -121,8 +148,7 @@ impl AnthropicAdapter {
             key_ref: self.state.config.key_ref.as_deref(),
             body: &body,
         };
-        let response = self.state.transport.post_sse(io, &post).await?;
-        Ok(ModelStream::live(response, io.idle_timeout))
+        self.state.transport.post_sse(io, &post).await
     }
 
     fn profile(&self) -> Profile {
