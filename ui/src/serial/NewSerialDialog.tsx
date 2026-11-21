@@ -387,6 +387,7 @@ export function NewSerialDialog({
                     disabled={busy}
                     onClick={() => void takeOver(portTaken.by ?? "")}
                   >
+                    <Icon name="unplug" size={14} />
                     {t("serial.takeOver", { name: portTaken.by })}
                   </button>
                 )}

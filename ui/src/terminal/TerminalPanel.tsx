@@ -9,6 +9,7 @@ import { placeBanner } from "./banner";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
+import { Icon } from "../theme/Icon";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { TerminalMenu, type MenuAction } from "./TerminalMenu";
@@ -486,6 +487,7 @@ export function TerminalPanel({
           aria-pressed={showTimes}
           onClick={() => setShowTimes((on) => !on)}
         >
+          <Icon name="clock" size={14} />
           {t("view.times")}
         </button>
       </div>

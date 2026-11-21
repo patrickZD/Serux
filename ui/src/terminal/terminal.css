@@ -49,6 +49,17 @@
   cursor: pointer;
 }
 
+/* The time switch carries its icon beside the word. */
+.srx-term__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.srx-term__toggle[aria-pressed="false"] {
+  color: var(--srx-fg-muted);
+}
+
 .srx-vsw__btn:hover,
 .srx-term__toggle:hover,
 .srx-find__btn:hover,
@@ -301,6 +312,12 @@
   border: 1px solid var(--srx-line);
   border-radius: 8px;
   box-shadow: 0 10px 28px var(--srx-scrim);
+}
+
+.srx-tmenu__sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--srx-line);
 }
 
 .srx-tmenu__item {

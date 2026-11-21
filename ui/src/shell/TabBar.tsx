@@ -8,8 +8,8 @@ import { StatusDot } from "./StatusDot";
 
 /**
  * The tabs of the open connections (mockup figure 5). One tab per connection,
- * named by what the person called it, with the kind (COM or SSH) and a status
- * dot. Follows the ARIA tab list pattern: `aria-selected`, and the arrow keys
+ * named by what the person called it, with a status dot and an icon for the
+ * kind (DESIGN.md 3.1.14); the word COM or SSH is there for screen readers. Follows the ARIA tab list pattern: `aria-selected`, and the arrow keys
  * move between tabs, wrapping at the ends. The close button sits inside the
  * drawn tab, at its right end, but it is a sibling of the element with the tab
  * role, not inside it: a click on it never also selects the tab, and a tab holds
@@ -66,8 +66,9 @@ export function TabBar({
             }}
           >
             <StatusDot status={tab.status} />
-            <span className={`srx-tab__kind srx-tab__kind--${tab.kind}`}>
-              {t(`shell.kind.${tab.kind}`)}
+            <span className="srx-tab__kind" title={t(`shell.kind.${tab.kind}`)}>
+              <Icon name={tab.kind === "ssh" ? "ssh" : "serial"} size={14} />
+              <span className="srx-vh">{t(`shell.kind.${tab.kind}`)}</span>
             </span>
             <span className="srx-tab__name">{tab.name}</span>
           </span>

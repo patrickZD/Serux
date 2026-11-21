@@ -29,6 +29,20 @@ describe("TerminalMenu (DESIGN.md 3.1.10)", () => {
     expect(names).toEqual(["Copy", "Paste", "Select all", "Clear screen", "Find…"]);
   });
 
+  it("divides the text actions from the screen actions", () => {
+    setup();
+
+    const order = [...screen.getByRole("menu").children].map((el) => el.getAttribute("role"));
+    expect(order).toEqual(["menuitem", "menuitem", "menuitem", "separator", "menuitem", "menuitem"]);
+  });
+
+  it("draws each item with its icon", () => {
+    setup();
+
+    const icons = screen.getAllByRole("menuitem").map((b) => b.querySelector("[data-icon]")?.getAttribute("data-icon"));
+    expect(icons).toEqual(["copy", "paste", "selectAll", "clearScreen", "search"]);
+  });
+
   it("runs the item that is clicked", () => {
     const { onAction } = setup();
 

@@ -1,0 +1,199 @@
+/*!
+ * Icon shapes from Lucide (lucide-static 1.77.0, https://lucide.dev), copied
+ * as data: only the geometry of each shape is kept. Generated, do not edit by
+ * hand; to add an icon take it from the same package (DESIGN.md 3.1.14).
+ *
+ * @license ISC, and MIT for the icons derived from Feather (listed below)
+ * ISC License
+ *
+ * Copyright (c) 2026 Lucide Icons and Contributors
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * ---
+ *
+ * The following Lucide icons are derived from the Feather project:
+ *
+ * airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+ *
+ * The MIT License (MIT) (for the icons listed above)
+ *
+ * Copyright (c) 2013-present Cole Bemis
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+export type Shape =
+  | ["path", { d: string }]
+  | ["circle", { cx: string; cy: string; r: string }]
+  | ["rect", { x: string; y: string; width: string; height: string; rx?: string; ry?: string }]
+  | ["line", { x1: string; y1: string; x2: string; y2: string }]
+  | ["polyline" | "polygon", { points: string }]
+  | ["ellipse", { cx: string; cy: string; rx: string; ry: string }];
+
+/** The app's icon names, each with the Lucide icon it is drawn from. */
+export const LUCIDE_NAMES = {
+  edit: "pen-line",
+  close: "x",
+  warning: "triangle-alert",
+  trash: "trash-2",
+  panelClose: "panel-left-close",
+  panelOpen: "panel-left-open",
+  serial: "cable",
+  ssh: "square-terminal",
+  search: "search",
+  copy: "copy",
+  paste: "clipboard-paste",
+  selectAll: "text-select",
+  clearScreen: "eraser",
+  plus: "plus",
+  clock: "clock",
+  settings: "settings",
+  devices: "cpu",
+  unplug: "unplug",
+} as const;
+
+export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
+  edit: [
+    ["path", {"d":"M13 21h8"}],
+    ["path", {"d":"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"}],
+  ],
+  close: [
+    ["path", {"d":"M18 6 6 18"}],
+    ["path", {"d":"m6 6 12 12"}],
+  ],
+  warning: [
+    ["path", {"d":"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}],
+    ["path", {"d":"M12 9v4"}],
+    ["path", {"d":"M12 17h.01"}],
+  ],
+  trash: [
+    ["path", {"d":"M10 11v6"}],
+    ["path", {"d":"M14 11v6"}],
+    ["path", {"d":"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"}],
+    ["path", {"d":"M3 6h18"}],
+    ["path", {"d":"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"}],
+  ],
+  panelClose: [
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
+    ["path", {"d":"M9 3v18"}],
+    ["path", {"d":"m16 15-3-3 3-3"}],
+  ],
+  panelOpen: [
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
+    ["path", {"d":"M9 3v18"}],
+    ["path", {"d":"m14 9 3 3-3 3"}],
+  ],
+  serial: [
+    ["path", {"d":"M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"}],
+    ["path", {"d":"M17 21v-2"}],
+    ["path", {"d":"M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"}],
+    ["path", {"d":"M21 21v-2"}],
+    ["path", {"d":"M3 5V3"}],
+    ["path", {"d":"M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"}],
+    ["path", {"d":"M7 5V3"}],
+  ],
+  ssh: [
+    ["path", {"d":"m7 11 2-2-2-2"}],
+    ["path", {"d":"M11 13h4"}],
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2","ry":"2"}],
+  ],
+  search: [
+    ["path", {"d":"m21 21-4.34-4.34"}],
+    ["circle", {"cx":"11","cy":"11","r":"8"}],
+  ],
+  copy: [
+    ["rect", {"width":"14","height":"14","x":"8","y":"8","rx":"2","ry":"2"}],
+    ["path", {"d":"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"}],
+  ],
+  paste: [
+    ["path", {"d":"M11 14h10"}],
+    ["path", {"d":"M16 4h2a2 2 0 0 1 2 2v1.344"}],
+    ["path", {"d":"m17 18 4-4-4-4"}],
+    ["path", {"d":"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"}],
+    ["rect", {"x":"8","y":"2","width":"8","height":"4","rx":"1"}],
+  ],
+  selectAll: [
+    ["path", {"d":"M14 21h1"}],
+    ["path", {"d":"M14 3h1"}],
+    ["path", {"d":"M19 3a2 2 0 0 1 2 2"}],
+    ["path", {"d":"M21 14v1"}],
+    ["path", {"d":"M21 19a2 2 0 0 1-2 2"}],
+    ["path", {"d":"M21 9v1"}],
+    ["path", {"d":"M3 14v1"}],
+    ["path", {"d":"M3 9v1"}],
+    ["path", {"d":"M5 21a2 2 0 0 1-2-2"}],
+    ["path", {"d":"M5 3a2 2 0 0 0-2 2"}],
+    ["path", {"d":"M7 12h10"}],
+    ["path", {"d":"M7 16h6"}],
+    ["path", {"d":"M7 8h8"}],
+    ["path", {"d":"M9 21h1"}],
+    ["path", {"d":"M9 3h1"}],
+  ],
+  clearScreen: [
+    ["path", {"d":"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"}],
+    ["path", {"d":"m5.082 11.09 8.828 8.828"}],
+  ],
+  plus: [
+    ["path", {"d":"M5 12h14"}],
+    ["path", {"d":"M12 5v14"}],
+  ],
+  clock: [
+    ["circle", {"cx":"12","cy":"12","r":"10"}],
+    ["path", {"d":"M12 6v6l4 2"}],
+  ],
+  settings: [
+    ["path", {"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],
+    ["circle", {"cx":"12","cy":"12","r":"3"}],
+  ],
+  devices: [
+    ["path", {"d":"M12 20v2"}],
+    ["path", {"d":"M12 2v2"}],
+    ["path", {"d":"M17 20v2"}],
+    ["path", {"d":"M17 2v2"}],
+    ["path", {"d":"M2 12h2"}],
+    ["path", {"d":"M2 17h2"}],
+    ["path", {"d":"M2 7h2"}],
+    ["path", {"d":"M20 12h2"}],
+    ["path", {"d":"M20 17h2"}],
+    ["path", {"d":"M20 7h2"}],
+    ["path", {"d":"M7 20v2"}],
+    ["path", {"d":"M7 2v2"}],
+    ["rect", {"x":"4","y":"4","width":"16","height":"16","rx":"2"}],
+    ["rect", {"x":"8","y":"8","width":"8","height":"8","rx":"1"}],
+  ],
+  unplug: [
+    ["path", {"d":"m19 5 3-3"}],
+    ["path", {"d":"m2 22 3-3"}],
+    ["path", {"d":"M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"}],
+    ["path", {"d":"M7.5 13.5 10 11"}],
+    ["path", {"d":"M10.5 16.5 13 14"}],
+    ["path", {"d":"m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"}],
+  ],
+};

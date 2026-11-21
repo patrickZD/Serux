@@ -117,21 +117,25 @@
   border-radius: 4px;
 }
 
+/* The kind of a tab is an icon (DESIGN.md 3.1.14); the word is for screen readers. */
 .srx-tab__kind {
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 16px;
-  color: var(--srx-accent-on);
+  display: inline-flex;
+  flex: none;
+  color: var(--srx-fg-muted);
 }
 
-.srx-tab__kind--serial {
-  background: var(--srx-risk-r1);
+.srx-tab[data-selected="true"] .srx-tab__kind {
+  color: var(--srx-fg-primary);
 }
 
-.srx-tab__kind--ssh {
-  background: var(--srx-risk-r0);
+/* Read by screen readers, not drawn. */
+.srx-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .srx-tab__x {
@@ -679,7 +683,15 @@
   color: var(--srx-fg-muted);
 }
 
+.srx-devbar__cname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .srx-devbar__conn {
+  position: relative;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 5px;

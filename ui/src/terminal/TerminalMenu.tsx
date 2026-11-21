@@ -100,7 +100,8 @@ export function TerminalMenu({
         }
       }}
     >
-      {ITEMS.map((item, i) => (
+      {ITEMS.map((item, i) => [
+        item.action === "clear" ? <div key="sep" role="separator" className="srx-tmenu__sep" /> : null,
         <button
           key={item.action}
           ref={(el) => {
@@ -117,8 +118,8 @@ export function TerminalMenu({
           <Icon name={item.icon} size={14} />
           <span className="srx-tmenu__label">{t(`termMenu.${item.action}`)}</span>
           {item.keys !== "" && <kbd className="srx-tmenu__key">{item.keys}</kbd>}
-        </button>
-      ))}
+        </button>,
+      ])}
     </div>
   );
 }

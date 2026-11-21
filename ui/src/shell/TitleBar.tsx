@@ -2,23 +2,11 @@ import "./shell.css";
 
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../theme/Icon";
 import { MenuBar } from "./MenuBar";
 import { ResizeHandles } from "./ResizeHandles";
 import type { WindowApi } from "./windowApi";
 import { WindowControls } from "./WindowControls";
-
-const SEARCH = "M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM11 11l3 3";
-const COLLAPSE = "M2.5 3.5h11v9h-11zM6.5 3.5v9";
-const GEAR =
-  "M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1";
-
-function Glyph({ d }: { d: string }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 /**
  * The title bar the window draws for itself (DESIGN.md 3.1.4, AC-42), left to
@@ -74,7 +62,7 @@ export function TitleBar({
           disabled={actions["tools.palette"] === undefined}
           onClick={actions["tools.palette"]}
         >
-          <Glyph d={SEARCH} />
+          <Icon name="search" />
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="collapse"
           aria-label={collapsed ? t("shell.expand") : t("shell.collapse")}
@@ -82,7 +70,7 @@ export function TitleBar({
           disabled={actions["titlebar.collapse"] === undefined}
           onClick={actions["titlebar.collapse"]}
         >
-          <Glyph d={COLLAPSE} />
+          <Icon name={collapsed ? "panelOpen" : "panelClose"} />
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="settings"
           aria-label={t("titlebar.settings")}
@@ -90,7 +78,7 @@ export function TitleBar({
           disabled={actions["file.settings"] === undefined}
           onClick={actions["file.settings"]}
         >
-          <Glyph d={GEAR} />
+          <Icon name="settings" />
         </button>
         <span className="srx-titlebar__divider" data-part="divider" aria-hidden="true" />
         <WindowControls api={api} />

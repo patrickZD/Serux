@@ -129,6 +129,14 @@ describe("TabBar", () => {
     expect(screen.getByText("SSH")).toBeTruthy();
   });
 
+  it("marks the kind of each tab with an icon, and keeps the word for screen readers (DESIGN.md 3.1.14)", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], null);
+
+    const icons = screen.getAllByRole("tab").map((x) => x.querySelector("[data-icon]")?.getAttribute("data-icon"));
+    expect(icons).toEqual(["serial", "ssh"]);
+    expect(screen.getByText("COM").className).toBe("srx-vh");
+  });
+
   it("shows each tab's own status dot", () => {
     setup(
       [tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", status: "disconnected" })],

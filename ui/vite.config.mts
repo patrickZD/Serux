@@ -8,7 +8,13 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  build: { outDir: "../dist", emptyOutDir: true },
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+    // Keep /*! ... */ licence comments, such as the Lucide icons one (ISC needs
+    // the notice in every copy, DESIGN.md 3.1.14).
+    rolldownOptions: { output: { comments: { legal: true } } },
+  },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

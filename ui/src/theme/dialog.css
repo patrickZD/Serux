@@ -222,6 +222,9 @@
 
 .srx-nf__notice-a {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   align-self: center;
   margin-left: auto;
   padding: 3px 10px;

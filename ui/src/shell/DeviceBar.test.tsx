@@ -99,6 +99,17 @@ describe("DeviceBar list (DESIGN.md 3.1.6)", () => {
     expect(within(r).getByRole("img", { name: "Reconnecting" })).toBeTruthy();
   });
 
+  it("names each connection and marks its type with an icon (DESIGN.md 3.1.14)", () => {
+    setup();
+
+    const r = row("N60-A1D1");
+    const com = within(r).getByRole("button", { name: /n60-com/ });
+    const ssh = within(r).getByRole("button", { name: /n60-ssh/ });
+    expect(com.textContent).toContain("n60-com");
+    expect(com.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("serial");
+    expect(ssh.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("ssh");
+  });
+
   it("says a device with no open connection is not connected", () => {
     setup();
 

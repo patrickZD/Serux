@@ -143,7 +143,9 @@ export function DeviceBar({
                         onClick={() => onSelectConnection(c.connectionId)}
                       >
                         <StatusDot status={c.status} />
-                        {t(`shell.kind.${c.kind}`)}
+                        <Icon name={c.kind === "ssh" ? "ssh" : "serial"} size={13} />
+                        <span className="srx-devbar__cname">{c.name}</span>
+                        <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
                       </button>
                     ))
                   )}
