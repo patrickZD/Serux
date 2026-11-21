@@ -1,0 +1,4 @@
+data: {"id":"chatcmpl-FIXED","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Checking."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-FIXED","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"read_recent","arguments":{"lines":3}}}]},"finish_reason":"tool_calls"}]}
+

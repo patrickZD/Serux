@@ -11,6 +11,8 @@ mod anthropic_stream;
 mod http;
 mod mock;
 mod model;
+#[allow(dead_code)] // Wired into the replay pipe and the adapter in T50a and T50b.
+mod openai_stream;
 mod profile;
 mod record;
 mod sse;

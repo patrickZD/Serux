@@ -174,6 +174,12 @@ pub enum StreamEvent {
         json_fragment: String,
     },
     OpaqueBlock(Opaque),
+    /// The input tokens reported for this turn reached 80% of the endpoint's
+    /// context size (OpenAI-compatible endpoints only; spec Q4).
+    ContextNearLimit {
+        used: u64,
+        limit: u64,
+    },
     Stop {
         reason: StopReason,
         usage: Option<Usage>,

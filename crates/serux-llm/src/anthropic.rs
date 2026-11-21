@@ -10,6 +10,7 @@ use std::time::Duration;
 use reqwest::Url;
 use serde_json::{json, Map, Value};
 
+use crate::adapter::Dialect;
 use crate::http::{HttpTransport, Post, TransportOptions};
 use crate::profile::{Effort, Profile};
 use crate::{ContentBlock, Io, LlmError, ModelStream, Role, ToolDef, TurnRequest, WireMessage};
@@ -109,7 +110,11 @@ impl AnthropicAdapter {
         io: &Io<'_>,
     ) -> Result<ModelStream, LlmError> {
         let response = self.send(&req, io).await?;
-        Ok(ModelStream::live(response, io.idle_timeout))
+        Ok(ModelStream::live(
+            response,
+            io.idle_timeout,
+            Dialect::Anthropic,
+        ))
     }
 
     /// Sends the turn and returns the whole response body unparsed, for

@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use crate::anthropic_stream::StreamMapper;
 use crate::mock::Script;
-use crate::sse::SseParser;
+use crate::openai_stream::OpenAiMapper;
+use crate::sse::{SseEvent, SseParser};
 use crate::AnthropicAdapter;
 use crate::{
     Egress, KeyProvider, LlmError, Redacted, ScriptedAdapter, StreamEvent, ToolDef, WireMessage,
@@ -95,16 +96,58 @@ enum Inner {
     Live(Box<Live>),
 }
 
+/// Which streaming format a response is in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Dialect {
+    Anthropic,
+    OpenAi { context_tokens: Option<u64> },
+}
+
+/// The event mapper of one streaming format.
+enum Mapper {
+    Anthropic(StreamMapper),
+    OpenAi(OpenAiMapper),
+}
+
+impl Mapper {
+    fn map(&mut self, event: &SseEvent) -> Result<Vec<StreamEvent>, LlmError> {
+        match self {
+            Self::Anthropic(m) => m.map(event),
+            Self::OpenAi(m) => m.map(event),
+        }
+    }
+
+    /// Events still owed when the byte stream ends, or the error that ending was.
+    fn finish(&mut self, parser_has_pending: bool) -> Result<Vec<StreamEvent>, LlmError> {
+        match self {
+            Self::Anthropic(m) => m.finish(parser_has_pending).map(|()| Vec::new()),
+            Self::OpenAi(m) => m.finish(parser_has_pending),
+        }
+    }
+}
+
 /// SSE bytes in, `StreamEvent`s out. Any error ends the stream.
-#[derive(Default)]
 struct Pipe {
     parser: SseParser,
-    mapper: StreamMapper,
+    mapper: Mapper,
     ready: VecDeque<Result<StreamEvent, LlmError>>,
     ended: bool,
 }
 
 impl Pipe {
+    fn new(dialect: Dialect) -> Self {
+        let mapper = match dialect {
+            Dialect::Anthropic => Mapper::Anthropic(StreamMapper::default()),
+            Dialect::OpenAi { context_tokens } => Mapper::OpenAi(OpenAiMapper::new(context_tokens)),
+        };
+        Self {
+            parser: SseParser::default(),
+            mapper,
+            ready: VecDeque::new(),
+            ended: false,
+        }
+    }
+
     fn feed(&mut self, chunk: &[u8]) {
         let events = match self.parser.push(chunk) {
             Ok(events) => events,
@@ -121,8 +164,9 @@ impl Pipe {
     /// The byte stream ended. Ending before `message_stop` is a cut connection.
     fn finish(&mut self) {
         self.ended = true;
-        if let Err(e) = self.mapper.finish(self.parser.has_pending()) {
-            self.ready.push_back(Err(e));
+        match self.mapper.finish(self.parser.has_pending()) {
+            Ok(tail) => self.ready.extend(tail.into_iter().map(Ok)),
+            Err(e) => self.ready.push_back(Err(e)),
         }
     }
 
@@ -158,19 +202,23 @@ impl ModelStream {
     pub(crate) fn from_script(script: Script) -> Self {
         let inner = match script {
             Script::Events(events) => Inner::Events(events),
-            Script::SseChunks(chunks) => Inner::Replay(Box::new(Replay {
+            Script::SseChunks(chunks, dialect) => Inner::Replay(Box::new(Replay {
                 chunks,
-                pipe: Pipe::default(),
+                pipe: Pipe::new(dialect),
             })),
         };
         Self { inner }
     }
 
-    pub(crate) fn live(response: reqwest::Response, idle_timeout: Duration) -> Self {
+    pub(crate) fn live(
+        response: reqwest::Response,
+        idle_timeout: Duration,
+        dialect: Dialect,
+    ) -> Self {
         let live = Live {
             response,
             idle_timeout,
-            pipe: Pipe::default(),
+            pipe: Pipe::new(dialect),
         };
         Self {
             inner: Inner::Live(Box::new(live)),

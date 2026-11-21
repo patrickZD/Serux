@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use crate::adapter::Dialect;
 use crate::{LlmError, StreamEvent};
 
 /// Plays back a fixed script. Two modes (todo T48): a list of already parsed
@@ -14,8 +15,8 @@ pub struct ScriptedAdapter {
 #[derive(Debug, Clone)]
 pub(crate) enum Script {
     Events(VecDeque<Result<StreamEvent, LlmError>>),
-    /// Raw SSE bytes; the Anthropic parser (T49) consumes these chunks.
-    SseChunks(VecDeque<Vec<u8>>),
+    /// Raw SSE bytes, read with the parser and mapper of the given dialect.
+    SseChunks(VecDeque<Vec<u8>>, Dialect),
 }
 
 impl ScriptedAdapter {
@@ -27,7 +28,15 @@ impl ScriptedAdapter {
 
     pub fn sse_chunks(chunks: Vec<Vec<u8>>) -> Self {
         Self {
-            script: Script::SseChunks(chunks.into()),
+            script: Script::SseChunks(chunks.into(), Dialect::Anthropic),
+        }
+    }
+
+    /// Recorded OpenAI-compatible SSE. `context_tokens` is the endpoint's context
+    /// size, which decides when `ContextNearLimit` fires.
+    pub fn openai_sse_chunks(chunks: Vec<Vec<u8>>, context_tokens: Option<u64>) -> Self {
+        Self {
+            script: Script::SseChunks(chunks.into(), Dialect::OpenAi { context_tokens }),
         }
     }
 }
@@ -140,5 +149,39 @@ mod tests {
         let got = replay_fixture("anthropic-cut.txt", 9);
         assert_eq!(got.len(), 1);
         assert!(matches!(&got[0], Err(LlmError::Network)));
+    }
+
+    #[test]
+    fn a_recorded_openai_response_replays_through_the_openai_mapper() {
+        let path = format!(
+            "{}/../../tests/fixtures/sse/openai-vllm.txt",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(path).expect("fixture");
+        let chunks = bytes.chunks(11).map(<[u8]>::to_vec).collect();
+        let adapter = Adapter::Scripted(ScriptedAdapter::openai_sse_chunks(chunks, Some(150)));
+        let io = Io::for_tests();
+        let got = block_on(async {
+            let mut stream = adapter
+                .start(TurnRequest::empty(), &io)
+                .await
+                .expect("start");
+            let mut out = Vec::new();
+            while let Some(item) = stream.next().await {
+                out.push(item.expect("event"));
+            }
+            out
+        });
+        assert!(got.contains(&StreamEvent::ContextNearLimit {
+            used: 120,
+            limit: 150
+        }));
+        assert!(matches!(
+            got.last(),
+            Some(StreamEvent::Stop {
+                reason: StopReason::ToolUse,
+                ..
+            })
+        ));
     }
 }
