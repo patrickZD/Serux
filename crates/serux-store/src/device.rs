@@ -3,13 +3,16 @@
 //! Only the name is required. Model, software version and tags may be left
 //! empty. The `id` is made from the name once, then never changes, because
 //! session directories, connection IDs and credential references all point at
-//! it. Permission mode, model endpoint and data-egress policy are not stored
-//! in v0.1 (spec): a file that carries them is still read, and they are dropped.
+//! it. Permission mode is not stored. Since v0.2 a device also carries its AI
+//! settings (DESIGN.md F-DEV-07): the chosen endpoint, the consent record for
+//! the first send to a `cloud` endpoint, the redaction categories switched off
+//! and the custom words. Files written before v0.2 read as "no AI settings".
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::{is_reserved_id_word, DeviceId, TagId, SLUG_MAX_LEN};
+use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, TagId, SLUG_MAX_LEN};
+use time::OffsetDateTime;
 
 use crate::json_file::{read_json, write_json};
 use crate::StoreError;
@@ -20,6 +23,22 @@ pub const DEVICES_FILE: &str = "devices.json";
 pub const DEVICES_SCHEMA: u32 = 1;
 /// Longest accepted name, in characters.
 pub const NAME_MAX_CHARS: usize = 80;
+
+/// Built-in redaction categories by the name stored in `redaction_off`, with
+/// whether the FAE may switch them off (DESIGN.md 4.11). The names match
+/// `serux_agent::redact::Category::label`; a test in `serux-app` keeps the two in step.
+pub const REDACTION_CATEGORIES: [(&str, bool); 6] = [
+    ("credential", false),
+    ("private_key", false),
+    ("auth_header", true),
+    ("url_password", true),
+    ("sensitive_key", true),
+    ("known_token", true),
+];
+/// Longest custom word, in characters.
+pub const TERM_MAX_CHARS: usize = 100;
+/// Most custom words on one device or tag.
+pub const TERMS_MAX: usize = 200;
 
 /// What the user types in the form. Everything but `name` is optional.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,6 +59,53 @@ pub struct Device {
     pub software_version: Option<String>,
     #[serde(default)]
     pub tags: Vec<TagId>,
+    /// Model endpoint for this device. Empty means the global default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<EndpointId>,
+    /// The customer's agreement to the first send to one `cloud` endpoint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_consent: Option<CloudConsent>,
+    /// Redaction categories switched off for this device (by name).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redaction_off: Vec<String>,
+    /// Words that must not leave this computer, on top of the customer tags' words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_terms: Vec<String>,
+}
+
+/// Recorded when the customer agrees that this device's data may go to `endpoint_id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CloudConsent {
+    pub endpoint_id: EndpointId,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+}
+
+/// The AI settings the device window edits. Replaces the stored values as a whole.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AiSettings {
+    pub endpoint: Option<EndpointId>,
+    pub redaction_off: Vec<String>,
+    pub custom_terms: Vec<String>,
+}
+
+impl Device {
+    /// True when the customer already agreed to send this device's data to `endpoint`.
+    pub fn has_cloud_consent(&self, endpoint: &EndpointId) -> bool {
+        self.cloud_consent
+            .as_ref()
+            .is_some_and(|c| &c.endpoint_id == endpoint)
+    }
+
+    /// `redaction_off` without names that are unknown or cannot be switched
+    /// off, so a hand-edited file cannot weaken the always-on categories.
+    pub fn effective_redaction_off(&self) -> Vec<String> {
+        self.redaction_off
+            .iter()
+            .filter(|n| REDACTION_CATEGORIES.iter().any(|(c, off)| c == n && *off))
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +242,10 @@ impl DeviceBook {
             model_no: input.model_no,
             software_version: input.software_version,
             tags: input.tags,
+            endpoint: None,
+            cloud_consent: None,
+            redaction_off: Vec::new(),
+            custom_terms: Vec::new(),
         });
         self.devices
             .last()
@@ -196,6 +266,45 @@ impl DeviceBook {
         device.software_version = input.software_version;
         device.tags = input.tags;
         Ok(device)
+    }
+
+    /// Replace the device's AI settings. Refuses a category that is unknown or
+    /// cannot be switched off, and bad custom words; the device is untouched then.
+    pub fn set_ai_settings(
+        &mut self,
+        id: &DeviceId,
+        settings: AiSettings,
+    ) -> Result<&Device, StoreError> {
+        let redaction_off = clean_redaction_off(settings.redaction_off)?;
+        let custom_terms = clean_terms(settings.custom_terms)?;
+        let device = self.find_mut(id)?;
+        device.endpoint = settings.endpoint;
+        device.redaction_off = redaction_off;
+        device.custom_terms = custom_terms;
+        Ok(device)
+    }
+
+    /// Remember that the customer agreed to the first send to `endpoint`.
+    /// A device keeps one record; agreeing to another endpoint replaces it.
+    pub fn record_cloud_consent(
+        &mut self,
+        id: &DeviceId,
+        endpoint: EndpointId,
+        at: OffsetDateTime,
+    ) -> Result<&Device, StoreError> {
+        let device = self.find_mut(id)?;
+        device.cloud_consent = Some(CloudConsent {
+            endpoint_id: endpoint,
+            at,
+        });
+        Ok(device)
+    }
+
+    fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
+        self.devices
+            .iter_mut()
+            .find(|d| &d.id == id)
+            .ok_or_else(|| StoreError::NotFound(format!("device {id}")))
     }
 
     pub fn delete(&mut self, id: &DeviceId) -> Result<Device, StoreError> {
@@ -238,6 +347,56 @@ impl DeviceBook {
     pub fn tag_use_count(&self, tag: &TagId) -> usize {
         self.devices.iter().filter(|d| d.tags.contains(tag)).count()
     }
+}
+
+fn clean_redaction_off(names: Vec<String>) -> Result<Vec<String>, StoreError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names {
+        match REDACTION_CATEGORIES.iter().find(|(c, _)| *c == name) {
+            None => {
+                return Err(StoreError::InvalidInput(format!(
+                    "unknown redaction category {name:?}"
+                )))
+            }
+            Some((_, false)) => {
+                return Err(StoreError::InvalidInput(format!(
+                    "redaction category {name:?} cannot be switched off"
+                )))
+            }
+            Some(_) if out.contains(&name) => {}
+            Some(_) => out.push(name),
+        }
+    }
+    Ok(out)
+}
+
+/// Trim custom words, drop empty ones and repeats, and check length and count.
+/// Shared by devices and customer tags.
+pub(crate) fn clean_terms(terms: Vec<String>) -> Result<Vec<String>, StoreError> {
+    let mut out: Vec<String> = Vec::new();
+    for term in terms {
+        let term = term.trim().to_owned();
+        if term.is_empty() || out.contains(&term) {
+            continue;
+        }
+        if term.chars().count() > TERM_MAX_CHARS {
+            return Err(StoreError::InvalidInput(format!(
+                "a custom word is longer than {TERM_MAX_CHARS} characters"
+            )));
+        }
+        if term.chars().any(char::is_control) {
+            return Err(StoreError::InvalidInput(
+                "a custom word has a control character".into(),
+            ));
+        }
+        out.push(term);
+    }
+    if out.len() > TERMS_MAX {
+        return Err(StoreError::InvalidInput(format!(
+            "more than {TERMS_MAX} custom words"
+        )));
+    }
+    Ok(out)
 }
 
 /// Values in creation order, newest first, each once.
@@ -569,6 +728,197 @@ mod tests {
         assert!(matches!(
             DeviceBook::load(dir.path()),
             Err(StoreError::InvalidDocument { .. })
+        ));
+    }
+
+    // --- T54: AI settings (F-DEV-07) ---
+
+    fn eid(s: &str) -> serux_types::ids::EndpointId {
+        serux_types::ids::EndpointId::new(s).unwrap()
+    }
+
+    fn at() -> OffsetDateTime {
+        time::macros::datetime!(2026-11-21 09:30:00 UTC)
+    }
+
+    fn device_id(book: &DeviceBook) -> DeviceId {
+        book.list()[0].id.clone()
+    }
+
+    #[test]
+    fn a_v01_file_reads_with_empty_ai_settings() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"thor-a","name":"Thor A"}]}"#,
+        )
+        .unwrap();
+
+        let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
+
+        assert_eq!(d.endpoint, None);
+        assert_eq!(d.cloud_consent, None);
+        assert!(d.redaction_off.is_empty() && d.custom_terms.is_empty());
+    }
+
+    #[test]
+    fn ai_settings_round_trip_through_the_file_with_documented_keys() {
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.set_ai_settings(
+            &id,
+            AiSettings {
+                endpoint: Some(eid("vllm-lab")),
+                redaction_off: vec!["auth_header".into()],
+                custom_terms: vec!["Project Falcon".into()],
+            },
+        )
+        .unwrap();
+        book.record_cloud_consent(&id, eid("vllm-lab"), at())
+            .unwrap();
+        book.save(dir.path()).unwrap();
+
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap())
+                .unwrap();
+        let dev = &json["devices"][0];
+        assert_eq!(dev["endpoint"], "vllm-lab");
+        assert_eq!(dev["redaction_off"][0], "auth_header");
+        assert_eq!(dev["custom_terms"][0], "Project Falcon");
+        assert_eq!(dev["cloud_consent"]["endpoint_id"], "vllm-lab");
+        assert_eq!(dev["cloud_consent"]["at"], "2026-11-21T09:30:00Z");
+        assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
+    }
+
+    #[test]
+    fn a_device_without_ai_settings_writes_none_of_the_new_keys() {
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.save(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+
+        for key in ["endpoint", "cloud_consent", "redaction_off", "custom_terms"] {
+            assert!(!text.contains(key), "{key} leaked into {text}");
+        }
+    }
+
+    #[test]
+    fn editing_the_form_fields_keeps_the_ai_settings() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.set_ai_settings(
+            &id,
+            AiSettings {
+                custom_terms: vec!["falcon".into()],
+                ..AiSettings::default()
+            },
+        )
+        .unwrap();
+        book.record_cloud_consent(&id, eid("c1"), at()).unwrap();
+
+        book.update(&id, name_only("Orin B")).unwrap();
+
+        let d = book.get(&id).unwrap();
+        assert_eq!(d.custom_terms, vec!["falcon".to_owned()]);
+        assert!(d.has_cloud_consent(&eid("c1")));
+    }
+
+    #[test]
+    fn consent_is_per_endpoint() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        assert!(!book.get(&id).unwrap().has_cloud_consent(&eid("c1")));
+
+        book.record_cloud_consent(&id, eid("c1"), at()).unwrap();
+
+        let d = book.get(&id).unwrap();
+        assert!(d.has_cloud_consent(&eid("c1")));
+        assert!(!d.has_cloud_consent(&eid("c2")));
+    }
+
+    #[test]
+    fn categories_that_cannot_be_switched_off_are_refused() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+
+        for bad in ["credential", "private_key", "no_such_category"] {
+            let r = book.set_ai_settings(
+                &id,
+                AiSettings {
+                    redaction_off: vec![bad.into()],
+                    ..AiSettings::default()
+                },
+            );
+            assert!(matches!(r, Err(StoreError::InvalidInput(_))), "{bad}");
+        }
+        assert!(book.get(&id).unwrap().redaction_off.is_empty());
+    }
+
+    #[test]
+    fn a_file_that_lists_a_locked_category_as_off_does_not_turn_it_off() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"a","name":"A",
+              "redaction_off":["credential","auth_header","bogus"]}]}"#,
+        )
+        .unwrap();
+
+        let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
+
+        assert_eq!(d.effective_redaction_off(), vec!["auth_header".to_owned()]);
+    }
+
+    #[test]
+    fn custom_terms_are_trimmed_deduplicated_and_bounded() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        let set = |book: &mut DeviceBook, terms: Vec<String>| {
+            book.set_ai_settings(
+                &id,
+                AiSettings {
+                    custom_terms: terms,
+                    ..AiSettings::default()
+                },
+            )
+            .map(|d| d.custom_terms.clone())
+        };
+
+        let ok = set(
+            &mut book,
+            vec!["  falcon ".into(), "falcon".into(), "  ".into()],
+        );
+        assert_eq!(ok.unwrap(), vec!["falcon".to_owned()]);
+        let long = set(&mut book, vec!["x".repeat(TERM_MAX_CHARS + 1)]);
+        assert!(matches!(long, Err(StoreError::InvalidInput(_))));
+        let many = set(
+            &mut book,
+            (0..=TERMS_MAX).map(|i| format!("w{i}")).collect(),
+        );
+        assert!(matches!(many, Err(StoreError::InvalidInput(_))));
+        let ctrl = set(&mut book, vec!["a\nb".into()]);
+        assert!(matches!(ctrl, Err(StoreError::InvalidInput(_))));
+    }
+
+    #[test]
+    fn ai_settings_of_an_unknown_device_are_not_found() {
+        let mut book = DeviceBook::default();
+        let ghost = DeviceId::new("ghost").unwrap();
+
+        assert!(matches!(
+            book.set_ai_settings(&ghost, AiSettings::default()),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            book.record_cloud_consent(&ghost, eid("c1"), at()),
+            Err(StoreError::NotFound(_))
         ));
     }
 }

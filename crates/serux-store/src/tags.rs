@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serux_types::ids::{TagId, SLUG_MAX_LEN};
 use time::OffsetDateTime;
 
-use crate::device::{slugify, DeviceBook};
+use crate::device::{clean_terms, slugify, DeviceBook};
 use crate::json_file::{read_json, write_json};
 use crate::StoreError;
 
@@ -61,6 +61,9 @@ pub struct Tag {
     pub color: TagColor,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Words that must not leave this computer for any device with this tag (F-DEV-07).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_terms: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +156,7 @@ impl TagBook {
             kind: TagKind::Customer,
             color,
             created_at: now,
+            custom_terms: Vec::new(),
         });
         self.tags
             .last()
@@ -174,6 +178,14 @@ impl TagBook {
     pub fn set_color(&mut self, id: &TagId, color: TagColor) -> Result<&Tag, StoreError> {
         let tag = self.find_mut(id)?;
         tag.color = color;
+        Ok(tag)
+    }
+
+    /// Replace the tag's custom words. Bad words are refused and the tag stays as it was.
+    pub fn set_custom_terms(&mut self, id: &TagId, terms: Vec<String>) -> Result<&Tag, StoreError> {
+        let terms = clean_terms(terms)?;
+        let tag = self.find_mut(id)?;
+        tag.custom_terms = terms;
         Ok(tag)
     }
 
@@ -306,6 +318,55 @@ mod tests {
             ..DeviceInput::default()
         })
         .unwrap();
+    }
+
+    #[test]
+    fn a_v01_tags_file_reads_with_no_custom_terms() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(TAGS_FILE),
+            r#"{"schema_version":1,"tags":[{"id":"acme","name":"Acme","kind":"customer","color":"sand","created_at":"2026-11-01T00:00:00Z"}]}"#,
+        )
+        .unwrap();
+
+        let book = TagBook::load(dir.path()).unwrap();
+
+        assert!(book.list()[0].custom_terms.is_empty());
+    }
+
+    #[test]
+    fn custom_terms_round_trip_and_are_left_out_when_empty() {
+        let dir = TempDir::new();
+        let mut book = book_with(&["Acme", "Beta"]);
+        book.set_custom_terms(&id("acme"), vec![" falcon ".into(), "falcon".into()])
+            .unwrap();
+        book.save(dir.path()).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(TAGS_FILE)).unwrap())
+                .unwrap();
+
+        assert_eq!(
+            json["tags"][0]["custom_terms"],
+            serde_json::json!(["falcon"])
+        );
+        assert!(json["tags"][1].get("custom_terms").is_none());
+        assert_eq!(TagBook::load(dir.path()).unwrap(), book);
+    }
+
+    #[test]
+    fn bad_custom_terms_leave_the_tag_unchanged() {
+        let mut book = book_with(&["Acme"]);
+        book.set_custom_terms(&id("acme"), vec!["falcon".into()])
+            .unwrap();
+
+        let r = book.set_custom_terms(&id("acme"), vec!["x".repeat(500)]);
+
+        assert!(matches!(r, Err(StoreError::InvalidInput(_))));
+        assert_eq!(book.list()[0].custom_terms, vec!["falcon".to_owned()]);
+        assert!(matches!(
+            book.set_custom_terms(&id("ghost"), vec![]),
+            Err(StoreError::NotFound(_))
+        ));
     }
 
     #[test]

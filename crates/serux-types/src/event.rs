@@ -67,6 +67,12 @@ pub enum EventType {
     SessionEnded,
     #[serde(rename = "network.rejected")]
     NetworkRejected,
+    /// The customer's first-send agreement (or refusal) for one `cloud` endpoint.
+    #[serde(rename = "consent.cloud")]
+    ConsentCloud,
+    /// A redaction category switched on or off, or a custom word added or removed.
+    #[serde(rename = "redaction.changed")]
+    RedactionChanged,
 }
 
 /// One line of `events.jsonl`.
@@ -196,6 +202,8 @@ mod tests {
             "session.started",
             "session.ended",
             "network.rejected",
+            "consent.cloud",
+            "redaction.changed",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
