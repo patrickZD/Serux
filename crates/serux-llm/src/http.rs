@@ -11,7 +11,7 @@ use std::time::Duration;
 use reqwest::header::{HeaderName, HeaderValue};
 use reqwest::{Client, Proxy, Response, StatusCode, Url};
 
-use crate::{Io, LlmError};
+use crate::{Io, LlmError, SecretKey};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A server-sent `retry-after` longer than this is not waited for.
@@ -91,11 +91,86 @@ fn proxy_target(raw: &str) -> Result<(String, u16), LlmError> {
     Ok((host.to_owned(), port))
 }
 
+/// What an adapter needs to reach one endpoint.
+pub(crate) struct EndpointSettings<'a> {
+    pub base_url: &'a str,
+    pub proxy: Option<&'a str>,
+    pub loopback_only: bool,
+    pub max_retries: u32,
+    pub backoff_base: Duration,
+}
+
+/// Validates the endpoint settings (DESIGN.md section 4.10.3) and builds the
+/// connection pool for it. Returns the checked base URL with the transport.
+pub(crate) fn open_endpoint(s: &EndpointSettings<'_>) -> Result<(Url, HttpTransport), LlmError> {
+    let base = validate_base_url(s.base_url)?;
+    if s.loopback_only {
+        let proxy_ok = match s.proxy {
+            Some(raw) => Url::parse(raw).map(|u| is_loopback(&u)).unwrap_or(false),
+            None => true,
+        };
+        if !proxy_ok {
+            return Err(LlmError::Protocol(
+                "proxy must be loopback when network is disabled",
+            ));
+        }
+    }
+    let options = TransportOptions {
+        proxy: s.proxy.map(str::to_owned),
+        loopback_only: s.loopback_only,
+        max_retries: s.max_retries,
+        backoff_base: s.backoff_base,
+    };
+    let transport = HttpTransport::new(&base, &options)?;
+    Ok((base, transport))
+}
+
+/// `https://`, or `http://` for a loopback host only; no query, fragment or
+/// user info (DESIGN.md section 4.10.3).
+fn validate_base_url(raw: &str) -> Result<Url, LlmError> {
+    let url = Url::parse(raw).map_err(|_| LlmError::Protocol("bad base url"))?;
+    let clean = url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some();
+    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && is_loopback(&url));
+    if clean && scheme_ok {
+        Ok(url)
+    } else {
+        Err(LlmError::Protocol(
+            "base url must be https, or http on loopback",
+        ))
+    }
+}
+
+fn is_loopback(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<IpAddr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or(false)
+}
+
+/// How the endpoint key is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyHeader {
+    /// `x-api-key: <key>` (Anthropic).
+    XApiKey,
+    /// `authorization: Bearer <key>` (OpenAI-compatible).
+    Bearer,
+}
+
 /// One request. The key is fetched inside, for each attempt (ADR-0043 D-P).
 pub(crate) struct Post<'a> {
     pub url: &'a Url,
     pub headers: &'a [(&'static str, String)],
     pub key_ref: Option<&'a str>,
+    pub key_header: KeyHeader,
     pub body: &'a [u8],
 }
 
@@ -183,11 +258,17 @@ impl HttpTransport {
         if let Some(key_ref) = post.key_ref {
             // No key means no request: an unauthenticated call would only fail later.
             let key = io.keys.key(key_ref).ok_or(LlmError::Auth)?;
-            let mut value =
-                HeaderValue::from_bytes(key.expose()).map_err(|_| LlmError::Protocol("bad key"))?;
+            let (name, bytes) = match post.key_header {
+                KeyHeader::XApiKey => ("x-api-key", key.expose().to_vec()),
+                KeyHeader::Bearer => ("authorization", [b"Bearer ", key.expose()].concat()),
+            };
+            // The header bytes are a second copy of the key: wipe it too.
+            let copy = SecretKey::new(bytes);
+            let mut value = HeaderValue::from_bytes(copy.expose())
+                .map_err(|_| LlmError::Protocol("bad key"))?;
             value.set_sensitive(true);
-            request = request.header(HeaderName::from_static("x-api-key"), value);
-            // `key` is wiped when it drops here.
+            request = request.header(HeaderName::from_static(name), value);
+            // `key` and `copy` are wiped when they drop here.
         }
         Ok(request)
     }

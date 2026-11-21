@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serux_llm::{
     Adapter, AnthropicAdapter, AnthropicConfig, Compat, Effort, Egress, Io, KeyProvider, LlmError,
-    SecretKey, StopReason, StreamEvent, TurnRequest,
+    OpenAiAdapter, OpenAiConfig, SecretKey, StopReason, StreamEvent, ToolSupport, TurnRequest,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -462,5 +462,162 @@ fn the_raw_response_is_returned_byte_for_byte_for_recording() {
             .await
             .expect("raw");
         assert_eq!(raw, TEXT_SSE);
+    });
+}
+
+// ---- OpenAI-compatible adapter ------------------------------------------------
+
+const VLLM_SSE: &[u8] = include_bytes!("../../../tests/fixtures/sse/openai-vllm.txt");
+
+fn openai_config(base: String) -> OpenAiConfig {
+    OpenAiConfig {
+        base_url: format!("{base}/v1"),
+        model: "qwen3".into(),
+        key_ref: Some("cred://endpoint/local".into()),
+        context_tokens: Some(32768),
+        proxy: None,
+        loopback_only: false,
+        max_retries: 0,
+        backoff_base: Duration::from_millis(1),
+    }
+}
+
+fn openai_io<'a>(policy: &'a Policy, keys: &'a Keys) -> Io<'a> {
+    Io {
+        egress: policy,
+        keys,
+        idle_timeout: secs(5),
+    }
+}
+
+fn chunk(delta: &str, finish: &str) -> String {
+    format!(
+        "data: {{\"choices\":[{{\"index\":0,\"delta\":{delta},\"finish_reason\":{finish}}}]}}\n\n"
+    )
+}
+
+fn ping_call_sse() -> Vec<u8> {
+    let call = "{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"serux_ping\",\"arguments\":\"{}\"}}]}";
+    format!(
+        "{}{}data: [DONE]\n\n",
+        chunk(call, "null"),
+        chunk("{}", "\"tool_calls\"")
+    )
+    .into_bytes()
+}
+
+fn text_only_sse() -> Vec<u8> {
+    format!(
+        "{}{}data: [DONE]\n\n",
+        chunk("{\"content\":\"pong\"}", "null"),
+        chunk("{}", "\"stop\"")
+    )
+    .into_bytes()
+}
+
+#[test]
+fn an_openai_turn_sends_a_bearer_key_to_chat_completions_and_streams_events() {
+    run(async {
+        let fake = serve(vec![sse_ok(VLLM_SSE)], false).await;
+        let adapter = Adapter::OpenAi(OpenAiAdapter::new(openai_config(url(&fake))).expect("new"));
+        let (policy, keys) = (Policy::new(true), Keys(Some(SECRET)));
+        let io = openai_io(&policy, &keys);
+        let mut stream = adapter
+            .start(TurnRequest::empty(), &io)
+            .await
+            .expect("start");
+        let mut last = None;
+        while let Some(item) = stream.next().await {
+            last = Some(item.expect("event"));
+        }
+        assert!(matches!(
+            last,
+            Some(StreamEvent::ContextNearLimit { .. })
+                | Some(StreamEvent::Stop {
+                    reason: StopReason::ToolUse,
+                    ..
+                })
+        ));
+        let req = fake.first_request().to_ascii_lowercase();
+        assert!(req.starts_with("post /v1/chat/completions "), "{req}");
+        assert!(req.contains(&format!(
+            "authorization: bearer {}",
+            SECRET.to_ascii_lowercase()
+        )));
+        assert!(!req.contains("x-api-key"));
+        let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert!(body.contains("\"stream_options\""));
+        assert!(!body.contains(&SECRET.to_ascii_lowercase()));
+    });
+}
+
+#[test]
+fn an_openai_endpoint_without_a_key_ref_sends_no_authorization_header() {
+    run(async {
+        let fake = serve(vec![sse_ok(VLLM_SSE)], false).await;
+        let mut cfg = openai_config(url(&fake));
+        cfg.key_ref = None;
+        let adapter = Adapter::OpenAi(OpenAiAdapter::new(cfg).expect("new"));
+        let (policy, keys) = (Policy::new(true), Keys(None));
+        let io = openai_io(&policy, &keys);
+        let mut stream = adapter
+            .start(TurnRequest::empty(), &io)
+            .await
+            .expect("start");
+        while stream.next().await.is_some() {}
+        assert!(!fake
+            .first_request()
+            .to_ascii_lowercase()
+            .contains("authorization"));
+    });
+}
+
+async fn probe(responses: Vec<Vec<u8>>) -> (Result<ToolSupport, LlmError>, Fake) {
+    let fake = serve(responses, false).await;
+    let adapter = OpenAiAdapter::new(openai_config(url(&fake))).expect("new");
+    let (policy, keys) = (Policy::new(true), Keys(Some(SECRET)));
+    let result = adapter.probe_tools(&openai_io(&policy, &keys)).await;
+    (result, fake)
+}
+
+#[test]
+fn the_probe_says_yes_when_the_model_calls_the_test_tool() {
+    run(async {
+        let (result, fake) = probe(vec![sse_ok(&ping_call_sse())]).await;
+        assert_eq!(result, Ok(ToolSupport::Yes));
+        let body = fake.first_request();
+        assert!(body.contains("serux_ping") && body.contains("\"tool_choice\":\"auto\""));
+    });
+}
+
+#[test]
+fn the_probe_says_no_when_the_model_answers_in_text() {
+    run(async {
+        let (result, _) = probe(vec![sse_ok(&text_only_sse())]).await;
+        assert_eq!(result, Ok(ToolSupport::No));
+    });
+}
+
+#[test]
+fn the_probe_says_no_when_the_endpoint_rejects_the_request() {
+    run(async {
+        let (result, fake) =
+            probe(vec![http(400, &[], b"{\"error\":\"tools unsupported\"}")]).await;
+        assert_eq!(result, Ok(ToolSupport::No));
+        assert_eq!(fake.hits(), 1);
+    });
+}
+
+#[test]
+fn the_probe_reports_an_error_not_no_when_the_key_is_wrong_or_the_server_is_down() {
+    run(async {
+        assert_eq!(
+            probe(vec![http(401, &[], b"{}")]).await.0,
+            Err(LlmError::Auth)
+        );
+        assert_eq!(
+            probe(vec![http(503, &[], b"{}")]).await.0,
+            Err(LlmError::Server(503))
+        );
     });
 }

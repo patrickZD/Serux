@@ -3,7 +3,6 @@
 //! Builds the JSON body and the `anthropic-beta` header only. Sending it, with
 //! the egress check, retries and timeouts, is `HttpTransport` (T49c).
 
-use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +10,7 @@ use reqwest::Url;
 use serde_json::{json, Map, Value};
 
 use crate::adapter::Dialect;
-use crate::http::{HttpTransport, Post, TransportOptions};
+use crate::http::{open_endpoint, EndpointSettings, HttpTransport, KeyHeader, Post};
 use crate::profile::{Effort, Profile};
 use crate::{ContentBlock, Io, LlmError, ModelStream, Role, ToolDef, TurnRequest, WireMessage};
 
@@ -69,25 +68,13 @@ impl AnthropicAdapter {
     /// Validates the endpoint settings (DESIGN.md section 4.10.3) and builds the
     /// connection pool for it.
     pub fn new(config: AnthropicConfig) -> Result<Self, LlmError> {
-        let base = validate_base_url(&config.base_url)?;
-        if config.loopback_only {
-            let proxy_ok = match &config.proxy {
-                Some(raw) => Url::parse(raw).map(|u| is_loopback(&u)).unwrap_or(false),
-                None => true,
-            };
-            if !proxy_ok {
-                return Err(LlmError::Protocol(
-                    "proxy must be loopback when network is disabled",
-                ));
-            }
-        }
-        let options = TransportOptions {
-            proxy: config.proxy.clone(),
+        let (base, transport) = open_endpoint(&EndpointSettings {
+            base_url: &config.base_url,
+            proxy: config.proxy.as_deref(),
             loopback_only: config.loopback_only,
             max_retries: config.max_retries,
             backoff_base: config.backoff_base,
-        };
-        let transport = HttpTransport::new(&base, &options)?;
+        })?;
         let url = Url::parse(&format!(
             "{}/v1/messages",
             base.as_str().trim_end_matches('/')
@@ -151,6 +138,7 @@ impl AnthropicAdapter {
             url: &self.state.url,
             headers: &headers,
             key_ref: self.state.config.key_ref.as_deref(),
+            key_header: KeyHeader::XApiKey,
             body: &body,
         };
         self.state.transport.post_sse(io, &post).await
@@ -222,37 +210,6 @@ impl AnthropicAdapter {
             );
         }
     }
-}
-
-/// `https://`, or `http://` for a loopback host only; no query, fragment or
-/// user info (DESIGN.md section 4.10.3).
-fn validate_base_url(raw: &str) -> Result<Url, LlmError> {
-    let url = Url::parse(raw).map_err(|_| LlmError::Protocol("bad base url"))?;
-    let clean = url.query().is_none()
-        && url.fragment().is_none()
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.host_str().is_some();
-    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && is_loopback(&url));
-    if clean && scheme_ok {
-        Ok(url)
-    } else {
-        Err(LlmError::Protocol(
-            "base url must be https, or http on loopback",
-        ))
-    }
-}
-
-fn is_loopback(url: &Url) -> bool {
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<IpAddr>()
-            .map(|ip| ip.is_loopback())
-            .unwrap_or(false)
 }
 
 fn system_blocks(text: &str) -> Value {

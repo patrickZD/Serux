@@ -8,7 +8,7 @@ use crate::anthropic_stream::StreamMapper;
 use crate::mock::Script;
 use crate::openai_stream::OpenAiMapper;
 use crate::sse::{SseEvent, SseParser};
-use crate::AnthropicAdapter;
+use crate::{AnthropicAdapter, OpenAiAdapter};
 use crate::{
     Egress, KeyProvider, LlmError, Redacted, ScriptedAdapter, StreamEvent, ToolDef, WireMessage,
 };
@@ -48,10 +48,6 @@ pub struct Io<'a> {
     pub idle_timeout: Duration,
 }
 
-/// Configured in T50. Until then `start` reports a protocol error.
-#[derive(Debug, Clone, Default)]
-pub struct OpenAiAdapter {}
-
 // DESIGN.md §4.10: closed set, enum dispatch, no trait object.
 #[derive(Debug, Clone)]
 pub enum Adapter {
@@ -63,10 +59,11 @@ pub enum Adapter {
 impl Adapter {
     pub fn capabilities(&self) -> AdapterCapabilities {
         match self {
-            Self::Anthropic(_) | Self::OpenAi(_) => AdapterCapabilities {
+            Self::Anthropic(_) => AdapterCapabilities {
                 tool_calling: true,
                 context_tokens: None,
             },
+            Self::OpenAi(a) => a.capabilities(),
             Self::Scripted(_) => AdapterCapabilities {
                 tool_calling: true,
                 context_tokens: None,
@@ -78,7 +75,7 @@ impl Adapter {
         match self {
             Self::Scripted(s) => Ok(ModelStream::from_script(s.script.clone())),
             Self::Anthropic(a) => a.start(req, io).await,
-            Self::OpenAi(_) => Err(LlmError::Protocol("openai adapter lands in T50")),
+            Self::OpenAi(a) => a.start(req, io).await,
         }
     }
 }
