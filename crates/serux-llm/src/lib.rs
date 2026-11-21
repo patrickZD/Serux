@@ -6,19 +6,21 @@
 //! (ADR-0043 D-E).
 
 mod adapter;
+#[allow(dead_code)] // HttpTransport calls the request builder in T49c; drop the allow there.
+mod anthropic;
+mod anthropic_stream;
 mod http;
 mod mock;
 mod model;
-// T49b wires the parser into the Anthropic adapter; drop the allow there.
-#[allow(dead_code)]
+mod profile;
 mod sse;
 
-pub use adapter::{
-    Adapter, AdapterCapabilities, AnthropicAdapter, Io, ModelStream, OpenAiAdapter, TurnRequest,
-};
+pub use adapter::{Adapter, AdapterCapabilities, Io, ModelStream, OpenAiAdapter, TurnRequest};
+pub use anthropic::{AnthropicAdapter, AnthropicConfig, Compat};
 pub use http::HttpTransport;
 pub use mock::ScriptedAdapter;
 pub use model::{
     ContentBlock, Egress, History, KeyProvider, LlmError, Opaque, RedactError, Redacted, Redactor,
-    Role, SecretKey, StopReason, StreamEvent, Usage, WireMessage,
+    Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
 };
+pub use profile::Effort;

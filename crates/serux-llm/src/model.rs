@@ -136,6 +136,15 @@ impl History {
     }
 }
 
+/// A tool the model may call. Name, description and schema are compiled into
+/// the program, so no device or user text can reach them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolDef {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub input_schema: Value,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
     EndTurn,

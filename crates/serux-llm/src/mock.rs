@@ -98,4 +98,47 @@ mod tests {
         });
         assert_eq!(got, chunks);
     }
+
+    fn replay_fixture(name: &str, chunk: usize) -> Vec<Result<StreamEvent, LlmError>> {
+        let path = format!(
+            "{}/../../tests/fixtures/sse/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&path).expect("fixture");
+        let chunks = bytes.chunks(chunk).map(<[u8]>::to_vec).collect();
+        let adapter = Adapter::Scripted(ScriptedAdapter::sse_chunks(chunks));
+        let io = Io::for_tests();
+        block_on(async {
+            let mut stream = adapter
+                .start(TurnRequest::empty(), &io)
+                .await
+                .expect("start");
+            let mut out = Vec::new();
+            while let Some(item) = stream.next().await {
+                out.push(item);
+            }
+            out
+        })
+    }
+
+    #[test]
+    fn a_recorded_sse_response_replays_through_the_anthropic_parser() {
+        let got = replay_fixture("anthropic-text.txt", 5);
+        assert_eq!(got.len(), 3);
+        assert!(matches!(&got[0], Ok(StreamEvent::TextDelta(t)) if t == "The port "));
+        assert!(matches!(
+            &got[2],
+            Ok(StreamEvent::Stop {
+                reason: StopReason::EndTurn,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_recorded_response_cut_short_ends_with_a_network_error_after_its_events() {
+        let got = replay_fixture("anthropic-cut.txt", 9);
+        assert_eq!(got.len(), 1);
+        assert!(matches!(&got[0], Err(LlmError::Network)));
+    }
 }

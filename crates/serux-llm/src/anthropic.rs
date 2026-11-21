@@ -1,0 +1,368 @@
+//! Anthropic request assembly (DESIGN.md section 4.10.1).
+//!
+//! Builds the JSON body and the `anthropic-beta` header only. Sending it, with
+//! the egress check, retries and timeouts, is `HttpTransport` (T49c).
+
+use serde_json::{json, Map, Value};
+
+use crate::profile::{Effort, Profile};
+use crate::{ContentBlock, Role, ToolDef, TurnRequest, WireMessage};
+
+const BETA_FALLBACKS: &str = "server-side-fallback-2026-07-01";
+const BETA_COMPACTION: &str = "compact-2026-01-12";
+
+/// `compat` of an endpoint (DESIGN.md section 4.10.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Compat {
+    /// Send what the model parameter table allows.
+    #[default]
+    Auto,
+    /// Send only the basic request, whatever the model.
+    Minimal,
+}
+
+#[derive(Debug, Clone)]
+pub struct AnthropicConfig {
+    pub base_url: String,
+    pub model: String,
+    /// `cred://endpoint/<id>`; `None` when the endpoint needs no key.
+    pub key_ref: Option<String>,
+    pub effort: Effort,
+    pub compat: Compat,
+    /// Endpoint setting: allow server-side refusal fallbacks.
+    pub fallbacks: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct AnthropicAdapter {
+    config: AnthropicConfig,
+}
+
+impl AnthropicAdapter {
+    pub fn new(config: AnthropicConfig) -> Self {
+        Self { config }
+    }
+
+    fn profile(&self) -> Profile {
+        match self.config.compat {
+            Compat::Minimal => Profile::minimal(),
+            Compat::Auto => Profile::for_model(&self.config.model),
+        }
+    }
+
+    fn sends_fallbacks(&self) -> bool {
+        self.profile().fallbacks && self.config.fallbacks
+    }
+
+    /// Value of the `anthropic-beta` header, `None` when no beta is used.
+    pub(crate) fn beta_header(&self) -> Option<String> {
+        let profile = self.profile();
+        let mut betas = Vec::new();
+        if self.sends_fallbacks() {
+            betas.push(BETA_FALLBACKS);
+        }
+        if profile.compaction {
+            betas.push(BETA_COMPACTION);
+        }
+        (!betas.is_empty()).then(|| betas.join(","))
+    }
+
+    /// The request body. Never carries `temperature`, `top_p` or `top_k`: the
+    /// current API version rejects them and no Serux feature needs them.
+    pub(crate) fn request_body(&self, req: &TurnRequest) -> Value {
+        let profile = self.profile();
+        let mut body = Map::new();
+        body.insert("model".into(), json!(self.config.model));
+        body.insert("max_tokens".into(), json!(req.max_tokens));
+        body.insert("stream".into(), json!(true));
+        if let Some(system) = &req.system {
+            body.insert("system".into(), system_blocks(system.as_str()));
+        }
+        body.insert("messages".into(), messages_json(&req.history));
+        if !req.tools.is_empty() {
+            let tools: Vec<Value> = req.tools.iter().map(|t| tool_json(t, &profile)).collect();
+            body.insert("tools".into(), Value::Array(tools));
+            body.insert("tool_choice".into(), json!({"type": "auto"}));
+        }
+        self.add_model_options(&mut body, &profile);
+        Value::Object(body)
+    }
+
+    fn add_model_options(&self, body: &mut Map<String, Value>, profile: &Profile) {
+        if profile.adaptive_thinking {
+            // `summarized` so the UI can show reasoning; newer models default to omitted.
+            body.insert(
+                "thinking".into(),
+                json!({"type": "adaptive", "display": "summarized"}),
+            );
+        }
+        if let Some(effort) = profile.clamp_effort(self.config.effort) {
+            body.insert("output_config".into(), json!({"effort": effort.as_str()}));
+        }
+        if self.sends_fallbacks() {
+            body.insert("fallbacks".into(), json!("default"));
+        }
+        if profile.compaction {
+            body.insert(
+                "context_management".into(),
+                json!({"edits": [{"type": "compact_20260112"}]}),
+            );
+        }
+    }
+}
+
+fn system_blocks(text: &str) -> Value {
+    // Breakpoint after the system prompt: it and the tool list stay byte-stable.
+    json!([{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}])
+}
+
+fn tool_json(tool: &ToolDef, profile: &Profile) -> Value {
+    let mut out = json!({
+        "name": tool.name,
+        "description": tool.description,
+        "input_schema": tool.input_schema,
+    });
+    if let Some(map) = out.as_object_mut() {
+        if profile.strict_tools {
+            map.insert("strict".into(), json!(true));
+        }
+        if profile.eager_input {
+            map.insert("eager_input_streaming".into(), json!(true));
+        }
+    }
+    out
+}
+
+fn messages_json(history: &[std::sync::Arc<WireMessage>]) -> Value {
+    Value::Array(history.iter().map(|m| message_json(m)).collect())
+}
+
+fn message_json(message: &WireMessage) -> Value {
+    let role = match message.role {
+        Role::User => "user",
+        Role::Assistant => "assistant",
+    };
+    let blocks: Vec<Value> = message.blocks.iter().map(block_json).collect();
+    json!({"role": role, "content": blocks})
+}
+
+fn block_json(block: &ContentBlock) -> Value {
+    match block {
+        ContentBlock::Text(text) => json!({"type": "text", "text": text.as_str()}),
+        ContentBlock::ToolCall { id, name, input } => {
+            json!({"type": "tool_use", "id": id, "name": name, "input": input})
+        }
+        ContentBlock::ToolResult {
+            id,
+            content,
+            is_error,
+        } => json!({
+            "type": "tool_result",
+            "tool_use_id": id,
+            "content": content.as_str(),
+            "is_error": is_error,
+        }),
+        ContentBlock::Opaque(opaque) => opaque.raw().clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ContentBlock, Redacted, Role, ToolDef, WireMessage};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    fn config(model: &str) -> AnthropicConfig {
+        AnthropicConfig {
+            base_url: "https://api.anthropic.com".into(),
+            model: model.into(),
+            key_ref: Some("cred://endpoint/main".into()),
+            effort: Effort::High,
+            compat: Compat::Auto,
+            fallbacks: true,
+        }
+    }
+
+    fn request() -> TurnRequest {
+        TurnRequest {
+            system: Some(Redacted::fixed("You are a serial console assistant.")),
+            history: vec![Arc::new(WireMessage {
+                role: Role::User,
+                blocks: vec![ContentBlock::Text(Redacted::fixed("hello"))],
+            })],
+            tools: vec![ToolDef {
+                name: "read_recent",
+                description: "Read the last lines of the terminal.",
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {"lines": {"type": "integer"}},
+                    "required": ["lines"],
+                    "additionalProperties": false
+                }),
+            }],
+            max_tokens: 16000,
+        }
+    }
+
+    fn body(model: &str) -> serde_json::Value {
+        AnthropicAdapter::new(config(model)).request_body(&request())
+    }
+
+    #[test]
+    fn a_known_model_gets_the_full_request() {
+        let b = body("claude-opus-5-5");
+        assert_eq!(b["model"], "claude-opus-5-5");
+        assert_eq!(b["max_tokens"], 16000);
+        assert_eq!(b["stream"], true);
+        assert_eq!(
+            b["thinking"],
+            json!({"type": "adaptive", "display": "summarized"})
+        );
+        assert_eq!(b["output_config"], json!({"effort": "high"}));
+        assert_eq!(b["tool_choice"], json!({"type": "auto"}));
+        assert_eq!(b["tools"][0]["strict"], true);
+        assert_eq!(b["tools"][0]["eager_input_streaming"], true);
+        assert_eq!(b["fallbacks"], "default");
+        assert_eq!(
+            b["context_management"],
+            json!({"edits": [{"type": "compact_20260112"}]})
+        );
+    }
+
+    #[test]
+    fn the_system_prompt_carries_the_cache_breakpoint() {
+        let b = body("claude-opus-5-5");
+        assert_eq!(
+            b["system"],
+            json!([{
+                "type": "text",
+                "text": "You are a serial console assistant.",
+                "cache_control": {"type": "ephemeral"}
+            }])
+        );
+    }
+
+    #[test]
+    fn an_unknown_model_gets_only_the_basic_request() {
+        let b = body("some-future-model");
+        for key in [
+            "thinking",
+            "output_config",
+            "fallbacks",
+            "context_management",
+        ] {
+            assert!(b.get(key).is_none(), "{key} must not be sent");
+        }
+        assert!(b["tools"][0].get("strict").is_none());
+        assert!(b["tools"][0].get("eager_input_streaming").is_none());
+        assert_eq!(b["tool_choice"], json!({"type": "auto"}));
+    }
+
+    #[test]
+    fn compat_minimal_overrides_a_known_model() {
+        let mut cfg = config("claude-opus-5-5");
+        cfg.compat = Compat::Minimal;
+        let adapter = AnthropicAdapter::new(cfg);
+        let b = adapter.request_body(&request());
+        for key in [
+            "thinking",
+            "output_config",
+            "fallbacks",
+            "context_management",
+        ] {
+            assert!(b.get(key).is_none(), "{key} must not be sent");
+        }
+        assert!(b["tools"][0].get("strict").is_none());
+        assert_eq!(adapter.beta_header(), None);
+    }
+
+    #[test]
+    fn the_endpoint_can_turn_fallbacks_off() {
+        let mut cfg = config("claude-opus-5-5");
+        cfg.fallbacks = false;
+        let adapter = AnthropicAdapter::new(cfg);
+        assert!(adapter.request_body(&request()).get("fallbacks").is_none());
+        assert_eq!(adapter.beta_header().as_deref(), Some("compact-2026-01-12"));
+    }
+
+    #[test]
+    fn beta_header_lists_exactly_the_features_the_body_uses() {
+        let adapter = AnthropicAdapter::new(config("claude-opus-5-5"));
+        assert_eq!(
+            adapter.beta_header().as_deref(),
+            Some("server-side-fallback-2026-07-01,compact-2026-01-12")
+        );
+        assert_eq!(
+            AnthropicAdapter::new(config("claude-haiku-4-5")).beta_header(),
+            None
+        );
+    }
+
+    #[test]
+    fn an_effort_the_model_lacks_steps_down() {
+        let mut cfg = config("claude-opus-4-6");
+        cfg.effort = Effort::Xhigh;
+        let b = AnthropicAdapter::new(cfg).request_body(&request());
+        assert_eq!(b["output_config"], json!({"effort": "high"}));
+    }
+
+    #[test]
+    fn without_tools_there_is_no_tool_choice() {
+        let mut req = request();
+        req.tools.clear();
+        let b = AnthropicAdapter::new(config("claude-opus-5-5")).request_body(&req);
+        assert!(b.get("tools").is_none());
+        assert!(b.get("tool_choice").is_none());
+    }
+
+    #[test]
+    fn sampling_parameters_are_never_sent() {
+        let b = body("claude-opus-5-5");
+        for key in ["temperature", "top_p", "top_k"] {
+            assert!(b.get(key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn history_blocks_serialize_to_the_wire_shapes() {
+        let opaque = crate::Opaque::from_response(
+            json!({"type": "thinking", "thinking": "t", "signature": "S"}),
+        );
+        let mut req = request();
+        req.history = vec![
+            Arc::new(WireMessage {
+                role: Role::Assistant,
+                blocks: vec![
+                    ContentBlock::Opaque(opaque),
+                    ContentBlock::ToolCall {
+                        id: "toolu_A".into(),
+                        name: "read_recent".into(),
+                        input: json!({"lines": 20}),
+                    },
+                ],
+            }),
+            Arc::new(WireMessage {
+                role: Role::User,
+                blocks: vec![ContentBlock::ToolResult {
+                    id: "toolu_A".into(),
+                    content: Redacted::fixed("line 1"),
+                    is_error: false,
+                }],
+            }),
+        ];
+        let b = AnthropicAdapter::new(config("claude-opus-5-5")).request_body(&req);
+        assert_eq!(
+            b["messages"],
+            json!([
+                {"role": "assistant", "content": [
+                    {"type": "thinking", "thinking": "t", "signature": "S"},
+                    {"type": "tool_use", "id": "toolu_A", "name": "read_recent", "input": {"lines": 20}}
+                ]},
+                {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "toolu_A", "content": "line 1", "is_error": false}
+                ]}
+            ])
+        );
+    }
+}

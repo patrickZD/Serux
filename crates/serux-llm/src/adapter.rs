@@ -4,19 +4,32 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::anthropic_stream::StreamMapper;
 use crate::mock::Script;
-use crate::{Egress, KeyProvider, LlmError, ScriptedAdapter, StreamEvent, WireMessage};
+use crate::sse::SseParser;
+use crate::AnthropicAdapter;
+use crate::{
+    Egress, KeyProvider, LlmError, Redacted, ScriptedAdapter, StreamEvent, ToolDef, WireMessage,
+};
 
-/// What a turn sends to the model. T49 and T50 extend it with system prompt,
-/// tool definitions and sampling settings.
-#[derive(Debug, Clone, Default)]
+/// What a turn sends to the model. Built by `serux-agent`; no field holds a raw
+/// string, so unredacted text cannot reach an adapter (ADR-0043 D-E).
+#[derive(Debug, Clone)]
 pub struct TurnRequest {
+    pub system: Option<Redacted>,
     pub history: Vec<Arc<WireMessage>>,
+    pub tools: Vec<ToolDef>,
+    pub max_tokens: u32,
 }
 
 impl TurnRequest {
     pub fn empty() -> Self {
-        Self::default()
+        Self {
+            system: None,
+            history: Vec::new(),
+            tools: Vec::new(),
+            max_tokens: 4096,
+        }
     }
 }
 
@@ -33,10 +46,6 @@ pub struct Io<'a> {
     /// No stream data for this long ends the turn with `Timeout`.
     pub idle_timeout: Duration,
 }
-
-/// Configured in T49. Until then `start` reports a protocol error.
-#[derive(Debug, Clone, Default)]
-pub struct AnthropicAdapter {}
 
 /// Configured in T50. Until then `start` reports a protocol error.
 #[derive(Debug, Clone, Default)]
@@ -80,15 +89,58 @@ pub struct ModelStream {
 
 enum Inner {
     Events(VecDeque<Result<StreamEvent, LlmError>>),
-    /// Recorded SSE bytes. The Anthropic parser (T49) turns these into events.
-    RawChunks(VecDeque<Vec<u8>>),
+    /// Recorded SSE bytes, run through the same parser and mapper a live
+    /// response uses.
+    Replay(Box<Replay>),
+}
+
+struct Replay {
+    chunks: VecDeque<Vec<u8>>,
+    parser: SseParser,
+    mapper: StreamMapper,
+    ready: VecDeque<Result<StreamEvent, LlmError>>,
+    ended: bool,
+}
+
+impl Replay {
+    /// Feeds the next chunk, or ends the stream. Any error ends it.
+    fn advance(&mut self) {
+        let Some(chunk) = self.chunks.pop_front() else {
+            self.ended = true;
+            if let Err(e) = self.mapper.finish(self.parser.has_pending()) {
+                self.ready.push_back(Err(e));
+            }
+            return;
+        };
+        let events = match self.parser.push(&chunk) {
+            Ok(events) => events,
+            Err(e) => return self.fail(e),
+        };
+        for event in events {
+            match self.mapper.map(&event) {
+                Ok(mapped) => self.ready.extend(mapped.into_iter().map(Ok)),
+                Err(e) => return self.fail(e),
+            }
+        }
+    }
+
+    fn fail(&mut self, error: LlmError) {
+        self.ended = true;
+        self.ready.push_back(Err(error));
+    }
 }
 
 impl ModelStream {
     pub(crate) fn from_script(script: Script) -> Self {
         let inner = match script {
             Script::Events(events) => Inner::Events(events),
-            Script::SseChunks(chunks) => Inner::RawChunks(chunks),
+            Script::SseChunks(chunks) => Inner::Replay(Box::new(Replay {
+                chunks,
+                parser: SseParser::default(),
+                mapper: StreamMapper::default(),
+                ready: VecDeque::new(),
+                ended: false,
+            })),
         };
         Self { inner }
     }
@@ -96,8 +148,15 @@ impl ModelStream {
     pub async fn next(&mut self) -> Option<Result<StreamEvent, LlmError>> {
         match &mut self.inner {
             Inner::Events(events) => events.pop_front(),
-            Inner::RawChunks(chunks) if chunks.is_empty() => None,
-            Inner::RawChunks(_) => Some(Err(LlmError::Protocol("sse parser lands in T49"))),
+            Inner::Replay(replay) => loop {
+                if let Some(item) = replay.ready.pop_front() {
+                    return Some(item);
+                }
+                if replay.ended {
+                    return None;
+                }
+                replay.advance();
+            },
         }
     }
 
@@ -105,7 +164,7 @@ impl ModelStream {
     #[cfg(test)]
     pub(crate) async fn next_raw_chunk(&mut self) -> Option<Vec<u8>> {
         match &mut self.inner {
-            Inner::RawChunks(chunks) => chunks.pop_front(),
+            Inner::Replay(replay) => replay.chunks.pop_front(),
             Inner::Events(_) => None,
         }
     }
