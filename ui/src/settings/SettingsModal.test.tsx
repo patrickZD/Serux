@@ -74,10 +74,41 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Language and appearance",
       "Logs and storage",
       "Terminal",
-      "Model endpoints",
       "Keyboard shortcuts",
+      "Model endpoints",
     ]);
     expect(document.body.textContent).not.toMatch(/skill|hook|mcp|update/i);
+  });
+
+  it("groups the list as the prototype does: General, then AI, and no empty group", () => {
+    setup();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+
+    const general = within(nav).getByRole("group", { name: "General" });
+    const ai = within(nav).getByRole("group", { name: "AI" });
+
+    expect(within(general).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Language and appearance",
+      "Logs and storage",
+      "Terminal",
+      "Keyboard shortcuts",
+    ]);
+    expect(within(ai).getAllByRole("button").map((b) => b.textContent)).toEqual(["Model endpoints"]);
+    expect(within(nav).getAllByRole("group")).toHaveLength(2);
+  });
+
+  it("lists the sections in the content pane in the same order as the list", () => {
+    setup();
+
+    const headings = [...document.querySelectorAll(".srx-set__main section > h3")].map((h) => h.textContent);
+
+    expect(headings).toEqual([
+      "Language and appearance",
+      "Logs and storage",
+      "Terminal",
+      "Keyboard shortcuts",
+      "Model endpoints",
+    ]);
   });
 
   it("moves to a section from the list and marks it", () => {

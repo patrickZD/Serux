@@ -348,6 +348,10 @@
       "keys": "快捷键",
       "endpoints": "模型端点"
     },
+    "groups": {
+      "general": "通用",
+      "ai": "AI"
+    },
     "title": "设置",
     "language": "界面语言",
     "theme": "主题",

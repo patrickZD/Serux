@@ -24,8 +24,13 @@ import {
 } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 
-const SECTIONS = ["appearance", "storage", "terminal", "endpoints", "keys"] as const;
-type Section = (typeof SECTIONS)[number];
+// The order and groups of mockup figure 6. A group appears only when it has a
+// section, so the later ones (Skill, Hook, MCP, updates) are not reserved.
+const GROUPS = [
+  { id: "general", sections: ["appearance", "storage", "terminal", "keys"] },
+  { id: "ai", sections: ["endpoints"] },
+] as const;
+type Section = (typeof GROUPS)[number]["sections"][number];
 
 /** A whole number inside the accepted range, or null. Rejects "12.5", "-1", "1e4", "". */
 export function parseScrollback(text: string): number | null {
@@ -166,15 +171,22 @@ export function SettingsModal({
         </div>
         <div className="srx-set__body">
           <nav className="srx-set__nav" aria-label={t("settings.nav")}>
-            {SECTIONS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={active === id ? "true" : undefined}
-                onClick={() => goTo(id)}
-              >
-                {t(`settings.sections.${id}`)}
-              </button>
+            {GROUPS.map((group) => (
+              <div key={group.id} role="group" aria-label={t(`settings.groups.${group.id}`)}>
+                <div className="srx-set__group" aria-hidden="true">
+                  {t(`settings.groups.${group.id}`)}
+                </div>
+                {group.sections.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={active === id ? "true" : undefined}
+                    onClick={() => goTo(id)}
+                  >
+                    {t(`settings.sections.${id}`)}
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="srx-set__main" ref={paneRef}>
@@ -267,11 +279,6 @@ export function SettingsModal({
               </div>
             </section>
 
-            <section ref={section("endpoints")} aria-labelledby={`${ids}-s-endpoints`}>
-              <h3 id={`${ids}-s-endpoints`}>{t("settings.sections.endpoints")}</h3>
-              <Endpoints api={endpoints} />
-            </section>
-
             <section
               ref={section("keys")}
               role="region"
@@ -286,6 +293,11 @@ export function SettingsModal({
                 reset={keymap.reset}
                 pause={keymap.pause}
               />
+            </section>
+
+            <section ref={section("endpoints")} aria-labelledby={`${ids}-s-endpoints`}>
+              <h3 id={`${ids}-s-endpoints`}>{t("settings.sections.endpoints")}</h3>
+              <Endpoints api={endpoints} />
             </section>
           </div>
         </div>

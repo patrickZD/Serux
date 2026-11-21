@@ -348,6 +348,10 @@
       "keys": "Keyboard shortcuts",
       "endpoints": "Model endpoints"
     },
+    "groups": {
+      "general": "General",
+      "ai": "AI"
+    },
     "title": "Settings",
     "language": "Interface language",
     "theme": "Theme",

@@ -194,7 +194,7 @@ export function Shortcuts({
                     </>
                   ) : (
                     <button type="button" aria-label={t("shortcuts.change", { name })} onClick={() => start(b.command)}>
-                      {t("shortcuts.columns.change")}
+                      <span aria-hidden="true">{"✎"}</span>
                     </button>
                   )}
                 </td>
