@@ -713,10 +713,10 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
 </template>
 <template id="wnPic2">
   <div class="wn-ill" style="flex-direction:column;justify-content:center;font:12px/2 Consolas,monospace;color:var(--text)">
-    <div>ssh <span class="wn-strike">nvidia@192.0.2.17</span> <span class="wn-red">user@IP_1</span></div>
-    <div>hostname: <span class="wn-strike">lab-board-03</span> <span class="wn-red">HOST_1</span></div>
-    <div>serial: <span class="wn-strike">SN0000000123</span> <span class="wn-red">SN_1</span></div>
-    <div style="font-family:'Segoe UI','Microsoft YaHei',sans-serif;color:var(--muted)"><span class="zh">发给模型之前替换，替换出错就不发</span><span class="en">Replaced before it reaches the model; nothing is sent if that fails</span></div>
+    <div>DB_PASSWORD=<span class="wn-strike">hunter2</span> <span class="wn-red">&lt;REDACTED:secret_kv&gt;</span></div>
+    <div>Authorization: Bearer <span class="wn-strike">eyJhbGciOi…</span> <span class="wn-red">&lt;REDACTED:auth_header&gt;</span></div>
+    <div>ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123</div>
+    <div style="font-family:'Segoe UI','Microsoft YaHei',sans-serif;color:var(--muted)"><span class="zh">口令、令牌、私钥先替换；地址、主机名、序列号原样保留，排查要用</span><span class="en">Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay, the diagnosis needs them</span></div>
   </div>
 </template>
 <template id="wnPic3">
@@ -733,8 +733,8 @@ const SLIDES=[
    en:["AI panel: let it read the terminal","Open the AI panel on the right and describe what you see; it reads the terminal and explains. In this version the AI only reads and sends nothing to the device."]},
   {zh:["每个结论都能找到原文","AI 的回答带引用卡片，写明来自哪个连接、哪一时刻。点一下，终端滚到那一行。"],
    en:["Every finding points to its source","Answers carry quote cards that name the connection and the moment. Click one and the terminal scrolls to that line."]},
-  {zh:["发给模型之前先脱敏","IP、主机名、序列号这类信息会先换成占位符再发出；替换出错时整条消息不发。"],
-   en:["Masked before it leaves","Addresses, host names and serial numbers are replaced with placeholders first; if that fails, nothing is sent."]},
+  {zh:["发给模型之前先脱敏","口令、令牌、私钥这类凭据会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送；客户不允许数据离开内网时，用私有端点。"],
+   en:["Masked before it leaves","Passwords, tokens and keys are replaced with placeholders first; if that fails, nothing is sent. Addresses, host names and serial numbers go as they are; when a customer keeps data inside their network, use a private endpoint."]},
   {zh:["准备好了","先配置团队的模型端点，再从任意终端打开 AI 面板。以后可以在 帮助 > 新版本介绍 里再看这一页。"],
    en:["Ready","Set your team's model endpoint, then open the AI panel from any terminal. Help > What's new shows these pages again."]},
 ];
