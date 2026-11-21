@@ -585,7 +585,8 @@ AI 面板是常驻侧边栏，自上而下分三块。
 与这两个工具有两点不同：
 
 - Claude Code、Codex 的工具在本机执行，等待只来自模型。Serux 的动作要经串口或 SSH 到目标设备，R1 以上还要人工审批，一轮里会多出“等待审批”和“等待设备输出”两种停顿。界面把这两种状态单独标出，不显示成“模型还在想”。
-- 国内云模型和私有部署走 OpenAI 兼容适配器（§4.10.2），不一定提供增量的工具参数和思考块。这类端点保留文字增量，动作卡片在整条参数收齐后才出现，不显示思考块。F-LLM-03 只规定了工具调用能力的探测，流式增量和思考块的探测方式在 v0.2 实现 `serux-llm` 时补入本节。
+- 国内云模型和私有部署走 OpenAI 兼容适配器（§4.10.2），不保证提供增量的工具参数，也没有思考块。显示规则按每次响应实际收到的事件决定，不做事先探测：工具参数分多块到达时，卡片在收到工具名时出现，参数边收边填；整条参数在一块里到达（Ollama 的做法，或参数是 JSON 对象）时，卡片和完整参数一起出现。这类端点永远不显示思考块：响应里的 `reasoning` 等字段被忽略，不产生思考事件。F-LLM-03 的探测只判断端点会不会调用工具（§4.10.2）。
+- `serux-llm` 的 OpenAI 兼容映射器用三份手写夹具（vLLM 风格、Ollama 风格、整条参数且无 `[DONE]` 的风格）验证，依据是这些服务公开的响应格式，不是实测录制。碰到未覆盖的服务时，以真实响应为准补夹具，不改变上面的显示规则。
 
 验收：AC-63（新增，v0.2 起）。用 `MockProvider` 回放一段含文字、思考、两次工具调用、中途断开的 SSE 录制，断言对话区按上表顺序出现各块，取消后无新增内容，重试后不重复已完成的动作。
 
@@ -1408,8 +1409,15 @@ impl ModelStream {
 #### 4.10.2 OpenAI 兼容适配器
 
 - `POST {base_url}/chat/completions`，`stream: true`，`tools` 使用 function 定义，`tool_choice: "auto"`。
-- 配置端点时用一个无副作用的测试工具探测工具调用能力。不支持时标记该端点为仅分析（F-LLM-03）。
-- 流式工具调用参数按同样方式累积和校验。
+- 请求带 `stream_options: {include_usage: true}` 和 `max_tokens`，不带 `temperature`、`top_p`、`top_k`。key 放在 `authorization: Bearer <key>`；端点没有 `key_ref`（本机 Ollama）时不发这个头。`base_url` 要写到服务期望的前缀，通常是 `.../v1`，请求地址是 `{base_url}/chat/completions`。
+- 历史转换：助手的工具调用写成 `tool_calls`，工具结果写成 `role: tool` 的消息。这个格式没有错误标志，`is_error` 的结果在文字前加 `[tool error] `。供应商不透明块（`Opaque`）不发给这类端点。
+- 流式映射（`serux-llm` 的 `openai_stream`）：
+  - 工具调用按 `index` 累积。没给 `id` 时合成 `call_<index>`。参数可以是字符串片段，也可以是一个 JSON 对象，后者序列化后作为一个片段。空片段不发。
+  - `finish_reason`：`stop` 是 `EndTurn`，`tool_calls` 是 `ToolUse`，`length` 是 `MaxTokens`，`content_filter` 是 `Refusal`，其他值是协议错误。Ollama 在有工具调用时仍返回 `stop`，所以已开始过工具调用时 `stop` 按 `ToolUse` 处理。
+  - 结束：`[DONE]` 到达时发 `Stop`，带最后一块里的用量。缺 `[DONE]` 但已有 `finish_reason` 时，字节流结束时发 `Stop`；既没有 `[DONE]` 也没有 `finish_reason` 就结束，是 `Network` 错误（RL-09）。
+  - 流内的 `error` 对象：`code` 为 `context_length_exceeded` 映射 `ContextOverflow`，其他是协议错误。
+- 上下文接近上限：端点配置了 `context_tokens` 且响应带用量时，输入 token 乘 100 大于等于 `context_tokens` 乘 80 就在 `Stop` 之前发 `ContextNearLimit { used, limit }`（spec Q4）。没配 `context_tokens` 或没有用量时不发，不估算。
+- 工具调用探测（F-LLM-03，`probe_tools`）：发一个只带 `serux_ping` 工具、`tool_choice: auto` 的小请求，不带任何设备内容。模型调用了它，结果是 `yes`。模型用文字回答，或端点对请求返回 400，结果是 `no`，该端点标为仅分析。401、403、404、5xx、网络错误、超时和出口被拒是错误，不是 `no`：一次网络故障不能把端点永久标成仅分析。结果写回端点的 `tools` 字段由“测试连接”完成（§4.10.3）。
 - 用于国内云模型和私有部署（如 vLLM、Ollama）。具体端点清单待确认（P-04）。Claude 模型一律走 Anthropic 适配器。
 
 #### 4.10.3 端点配置、出口与密钥（ADR-0043）
@@ -2104,3 +2112,4 @@ v0.1 注册的命令：
 | 2026-11-21(c) | 原型文件 `docs/mockups/serux-mockup.html` 改名为 `serux-design.html`，图重新编号：菜单栏展开（原图 7）移到图 2 之后成为图 3；版本更新轮播并入为图 4（原独立文件 `whats-new-carousel.html` 及其截图删除，轮播改用原型页自己的主题和中英切换）；原图 3 到图 6 顺延为图 5 到图 8，原图 8 为图 9。正文、ROADMAP、ADR-0026、todo 和代码注释里的图号已同步；本表此前各行里的图号仍是当时的编号。`serux-mockup-final.png`、`serux-mockup-viewport.png` 是改动前的渲染图，未重新生成 |
 | 2026-11-21(d) | 新增 §3.1.14 图标：选定 Lucide，图形数据从 `lucide-static` 1.77.0 拷贝到 `ui/src/theme/lucide.ts`（不是 npm 依赖），ISC 和 MIT 许可证全文随前端代码打包（`vite.config.mts` 保留 `/*! */` 注释）。标题栏和工具条不再各画一套图标；标签页和设备栏的 COM、SSH 文字改为类型图标，文字只给读屏软件；终端右键菜单在全选和清屏之间加分隔线；“时间”开关和“断开并在这里打开”带图标。原型图 5、图 7、图 8 同步加上图标和终端右键菜单，图 7 的蓝牙端口描述按 §4.4.1 改写。不改磁盘格式 |
 | 2026-11-21(e) | v0.2 的 AI 后端设计（T47，ADR-0043）：新增 §4.9.9 对话协议（操作、事件、条目、快照）、§4.9.10 回合状态机与线上历史的六条不变量、§4.9.11 读取工具与类型层面的只读保证（`serux-agent` 不依赖 `console`、`transport`，只有 `ReadTool`）、§4.9.12 提示词与上下文计量、§4.10.3 端点配置、出口与密钥（`endpoints.toml`、不跟随重定向、不用系统代理、`rustls` 加 `ring`）；§4.11 加 `Redacted` 类型约束；§4.12 加 `cred://endpoint/<id>`；§4.13 `chat.jsonl` 行格式与事件 `consent.cloud`、`redaction.changed`；§4.18 加 `Purpose::Model`；F-DEV-07；AC-65 到 AC-74；占位符 `<LLM_IDLE_TIMEOUT_S>`、`<STOP_LATENCY_MS>`。§3.6 写明 v0.2 面板的范围。**新增磁盘格式**：`endpoints.toml`、设备档案与 `tags.json` 的 AI 字段、`chat.jsonl`、`config.toml` 的 `appearance.whats_new_seen`，维护者 2026-11-21 同意 |
+| 2026-11-21(f) | T50：补 §3.6.1 末段（OpenAI 兼容端点的卡片显示按实际收到的事件决定，不显示思考块，夹具为手写）和 §4.10.2（认证头、请求体、历史转换、流式映射规则、`ContextNearLimit` 的 80% 触发点、工具调用探测的 `yes`、`no`、错误三种结果）。无新增磁盘格式 |
