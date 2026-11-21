@@ -95,7 +95,7 @@ describe("NewSerialDialog port descriptions", () => {
     expect(document.body.textContent).not.toMatch(/incoming|outgoing/i);
   });
 
-  it("explains a Bluetooth port once it is picked, and only then", async () => {
+  it("adds no explanatory paragraph when a Bluetooth port is picked", async () => {
     render(
       <NewSerialDialog
         catalog={catalog}
@@ -109,13 +109,10 @@ describe("NewSerialDialog port descriptions", () => {
       />,
     );
     await screen.findByText("COM16");
-    fireEvent.click(screen.getByText("COM5"));
-    expect(screen.queryByText(/paired Bluetooth device/)).toBeNull();
-
     fireEvent.click(screen.getByText("COM16"));
 
-    expect(screen.getByText(/paired Bluetooth device/)).toBeTruthy();
-    expect(screen.getByText(/paired Bluetooth device/).textContent).not.toMatch(/incoming|outgoing/i);
+    expect(screen.queryByText(/paired Bluetooth device/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/try the other one/);
   });
 
   it("shows the description the adapter gave, not the kind, when there is one", async () => {

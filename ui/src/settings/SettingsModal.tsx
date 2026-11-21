@@ -88,6 +88,7 @@ export function SettingsModal({
   const [linesBad, setLinesBad] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const sectionRefs = useRef<Partial<Record<Section, HTMLElement | null>>>({});
+  const paneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -115,7 +116,13 @@ export function SettingsModal({
 
   const goTo = (section: Section) => {
     setActive(section);
-    sectionRefs.current[section]?.scrollIntoView({ block: "start" });
+    // Scroll the content pane only. scrollIntoView also scrolls the card
+    // (overflow hidden), which cut off its header.
+    const target = sectionRefs.current[section];
+    const pane = paneRef.current;
+    if (target && pane) {
+      pane.scrollTo({ top: target.offsetTop - pane.offsetTop });
+    }
   };
 
   const saveLines = () => {
@@ -170,7 +177,7 @@ export function SettingsModal({
               </button>
             ))}
           </nav>
-          <div className="srx-set__main">
+          <div className="srx-set__main" ref={paneRef}>
             {(problem !== null || failure !== null) && (
               <p role="alert" className="srx-set__alert">
                 {failure ?? problem}

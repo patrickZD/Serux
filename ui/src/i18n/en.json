@@ -128,9 +128,6 @@
       "pci": "Built-in serial port",
       "usb": "USB serial"
     },
-    "bt": {
-      "hint": "Windows made this port for a paired Bluetooth device. The device has to be on and in range. A device can have two ports: the one that shows its name is usually the one to open. If nothing arrives, try the other one."
-    },
     "portTakenTitle": "{{port}} is in use",
     "portTakenOurs": "{{port}} is open in the connection {{name}}. A port can be open in one connection at a time.",
     "portTakenOther": "Another program has {{port}} open, for example another serial tool. Close it there, then open again.",

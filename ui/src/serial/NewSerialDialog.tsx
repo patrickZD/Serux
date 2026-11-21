@@ -363,9 +363,6 @@ export function NewSerialDialog({
                 </button>
               ))}
             </div>
-            {selectedPort?.kind === "bluetooth" && (
-              <p className="srx-nf__hint">{t("serial.bt.hint")}</p>
-            )}
             {selectedPort !== undefined && selectedPort.kind === "usb" && !hasFingerprint(selectedPort) && (
               <p className="srx-nf__hint">{t("serial.noSerialNumber")}</p>
             )}

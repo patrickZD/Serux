@@ -11,7 +11,8 @@
   color: var(--srx-fg-primary);
   border: 1px solid var(--srx-line);
   border-radius: 10px;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled by scrollIntoView. */
+  overflow: clip;
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -48,7 +49,11 @@
 .srx-set__body {
   display: grid;
   grid-template-columns: 200px 1fr;
+  /* The row must not grow with the content, or the card (not the content pane)
+     ends up taller than its window and gets scrolled. */
+  grid-template-rows: minmax(0, 1fr);
   flex: 1 1 auto;
+  overflow: hidden;
   /* Never taller than the card can be, so a short window does not push it out. */
   min-height: min(420px, calc(100vh - 120px));
   max-height: calc(100vh - 120px);

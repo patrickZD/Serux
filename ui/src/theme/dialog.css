@@ -95,8 +95,9 @@
 
 .srx-nf__g {
   display: grid;
-  grid-template-columns: 96px 1fr 96px 1fr;
-  gap: 14px 16px;
+  /* Label columns size to their text so a short label sits next to its field. */
+  grid-template-columns: max-content 1fr max-content 1fr;
+  gap: 14px 12px;
   align-items: center;
 }
 
@@ -279,7 +280,7 @@
 
 @media (max-width: 640px) {
   .srx-nf__g {
-    grid-template-columns: 96px 1fr;
+    grid-template-columns: max-content 1fr;
   }
 
   .srx-nf__span {
@@ -336,7 +337,7 @@
 }
 
 .srx-nf__g--one {
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: max-content 1fr;
 }
 
 .srx-nf__tags {

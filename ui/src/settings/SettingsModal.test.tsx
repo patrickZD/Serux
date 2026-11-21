@@ -83,10 +83,17 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
   it("moves to a section from the list and marks it", () => {
     setup();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    const main = document.querySelector<HTMLElement>(".srx-set__main");
+    const scrollTo = vi.fn();
+    Object.assign(main as HTMLElement, { scrollTo });
 
     fireEvent.click(within(nav).getByRole("button", { name: "Terminal" }));
 
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // Only the content pane scrolls. scrollIntoView would also scroll the
+    // overflow-hidden card and cut off its header (and then every later click
+    // on a section near the end did nothing).
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(within(nav).getByRole("button", { name: "Terminal" }).getAttribute("aria-current")).toBe("true");
     expect(within(nav).getByRole("button", { name: "Logs and storage" }).getAttribute("aria-current")).toBeNull();
   });
