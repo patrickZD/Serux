@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::{validate_slug, ConnectionId, DeviceId, SessionId, TagId};
+use serux_types::ids::{validate_slug, ConnectionId, DeviceId, EndpointId, SessionId, TagId};
 use time::OffsetDateTime;
 
 use crate::StoreError;
@@ -17,31 +17,70 @@ pub const META_FILE: &str = "meta.json";
 /// Format version written today. Frozen at checkpoint C3.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// `cred://<device_id>/<name>`. Names a stored credential without holding it.
+/// `cred://<device_id>/<name>` for a device credential, or
+/// `cred://endpoint/<endpoint_id>` for a model endpoint key (DESIGN.md 4.12).
+/// Names a stored credential without holding it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialRef {
-    device: DeviceId,
-    name: String,
+    scope: Scope,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Scope {
+    Device {
+        device: DeviceId,
+        name: String,
+    },
+    /// The reserved `endpoint` namespace. `DeviceId` refuses that word, so a
+    /// device can never land here.
+    Endpoint(EndpointId),
+}
+
+/// The namespace word of a model endpoint key.
+const ENDPOINT_SCOPE: &str = "endpoint";
 
 impl CredentialRef {
     pub fn parse(text: &str) -> Result<Self, StoreError> {
         let invalid = || StoreError::InvalidCredentialRef(text.to_owned());
         let rest = text.strip_prefix("cred://").ok_or_else(invalid)?;
-        let (device, name) = rest.split_once('/').ok_or_else(invalid)?;
+        let (scope, name) = rest.split_once('/').ok_or_else(invalid)?;
         // The name follows the same character rule as every other ID, which
         // also rules out a second `/`.
         validate_slug(name).map_err(|_| invalid())?;
+        if scope == ENDPOINT_SCOPE {
+            let id = EndpointId::new(name).map_err(|_| invalid())?;
+            return Ok(Self::endpoint(&id));
+        }
         Ok(Self {
-            device: DeviceId::new(device).map_err(|_| invalid())?,
-            name: name.to_owned(),
+            scope: Scope::Device {
+                device: DeviceId::new(scope).map_err(|_| invalid())?,
+                name: name.to_owned(),
+            },
         })
+    }
+
+    /// The reference to a model endpoint's key.
+    pub fn endpoint(id: &EndpointId) -> Self {
+        Self {
+            scope: Scope::Endpoint(id.clone()),
+        }
+    }
+
+    /// The endpoint this reference belongs to, `None` for a device credential.
+    pub fn endpoint_id(&self) -> Option<&EndpointId> {
+        match &self.scope {
+            Scope::Endpoint(id) => Some(id),
+            Scope::Device { .. } => None,
+        }
     }
 }
 
 impl std::fmt::Display for CredentialRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "cred://{}/{}", self.device, self.name)
+        match &self.scope {
+            Scope::Device { device, name } => write!(f, "cred://{device}/{name}"),
+            Scope::Endpoint(id) => write!(f, "cred://{ENDPOINT_SCOPE}/{id}"),
+        }
     }
 }
 

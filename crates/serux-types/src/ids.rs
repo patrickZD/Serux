@@ -7,14 +7,30 @@ use std::str::FromStr;
 /// Longest allowed slug, in characters.
 pub const SLUG_MAX_LEN: usize = 32;
 
+/// Words `DeviceId` and `EndpointId` refuse: `cred://endpoint/<id>` is the model
+/// endpoint key namespace (DESIGN.md 4.12), so a device must not take the word.
+pub const RESERVED_ID_WORDS: &[&str] = &["endpoint"];
+
+/// True for a word that `DeviceId` and `EndpointId` refuse.
+pub fn is_reserved_id_word(word: &str) -> bool {
+    RESERVED_ID_WORDS.contains(&word)
+}
+
 /// Why an identifier was rejected. Never panics on bad input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdError {
     Empty,
-    TooLong { len: usize },
-    InvalidChar { ch: char, index: usize },
+    TooLong {
+        len: usize,
+    },
+    InvalidChar {
+        ch: char,
+        index: usize,
+    },
     UnknownKind(String),
     MissingSeparator,
+    /// A word kept for Serux itself, such as `endpoint` (DESIGN.md 4.12).
+    Reserved(String),
 }
 
 impl fmt::Display for IdError {
@@ -32,6 +48,9 @@ impl fmt::Display for IdError {
             }
             IdError::UnknownKind(kind) => write!(f, "unknown connection kind {kind:?}"),
             IdError::MissingSeparator => write!(f, "connection id must look like <kind>:<slug>"),
+            IdError::Reserved(word) => {
+                write!(f, "{word:?} is reserved and cannot be used as an id")
+            }
         }
     }
 }
@@ -57,6 +76,9 @@ pub fn validate_slug(s: &str) -> Result<(), IdError> {
 
 macro_rules! slug_id {
     ($(#[$doc:meta])* $name:ident) => {
+        slug_id!($(#[$doc])* $name, false);
+    };
+    ($(#[$doc:meta])* $name:ident, $reserved:literal) => {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub struct $name(String);
@@ -64,6 +86,10 @@ macro_rules! slug_id {
         impl $name {
             pub fn new(value: &str) -> Result<Self, IdError> {
                 validate_slug(value)?;
+                // Words kept for Serux itself, checked on every way in.
+                if $reserved && is_reserved_id_word(value) {
+                    return Err(IdError::Reserved(value.to_owned()));
+                }
                 Ok(Self(value.to_owned()))
             }
 
@@ -106,8 +132,16 @@ slug_id!(
     SessionId
 );
 slug_id!(
-    /// One device profile.
-    DeviceId
+    /// One device profile. `endpoint` is reserved: `cred://endpoint/<id>` names a
+    /// model endpoint key, so a device with that id would share its namespace.
+    DeviceId,
+    true
+);
+slug_id!(
+    /// One model endpoint in `endpoints.toml`. `endpoint` is reserved for the
+    /// same reason as for `DeviceId`.
+    EndpointId,
+    true
 );
 slug_id!(
     /// One customer tag in `tags.json` (ADR-0041).
@@ -303,5 +337,35 @@ mod tests {
             "\"s1\""
         );
         assert!(serde_json::from_str::<DeviceId>("\"Bad Id\"").is_err());
+    }
+
+    #[test]
+    fn endpoint_is_reserved_so_a_device_cannot_use_a_model_key_namespace() {
+        assert_eq!(
+            DeviceId::new("endpoint"),
+            Err(IdError::Reserved("endpoint".into()))
+        );
+        assert_eq!(
+            EndpointId::new("endpoint"),
+            Err(IdError::Reserved("endpoint".into()))
+        );
+        // Only the exact word is reserved.
+        assert!(DeviceId::new("endpoints").is_ok());
+        assert!(DeviceId::new("my-endpoint").is_ok());
+        assert!(EndpointId::new("vllm-lab").is_ok());
+    }
+
+    #[test]
+    fn the_reserved_word_is_refused_when_reading_a_file_too() {
+        let device: Result<DeviceId, _> = serde_json::from_str("\"endpoint\"");
+        assert!(device.is_err());
+        let endpoint: Result<EndpointId, _> = serde_json::from_str("\"endpoint\"");
+        assert!(endpoint.is_err());
+    }
+
+    #[test]
+    fn other_ids_do_not_reserve_the_word() {
+        assert!(SessionId::new("endpoint").is_ok());
+        assert!(TagId::new("endpoint").is_ok());
     }
 }

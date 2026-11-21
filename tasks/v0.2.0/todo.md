@@ -64,6 +64,9 @@ product_version: v0.2.0
   - 验收：`serux-store` 读写 `endpoints.toml`（先写临时文件再改名），字段按 T47。读取规则：文件不存在为空；无法解析、版本更新、取值越界时整份按“没有端点”处理，不改原文件，返回原因。`CredentialRef` 接受 `cred://endpoint/<id>`；设备 id 校验拒绝 `endpoint`。key 用 `CredentialVault` 存取，`endpoints.toml` 里只有引用；删除端点同时删除 key。
   - Verify：`cargo test -p serux-store endpoints`（往返、`compat` 和 `proxy` 的取值校验、坏文件不覆盖、越界拒绝、删除连带 key、金丝雀 key 不出现在文件里）；`cargo test -p serux-store credential`（新引用格式、保留前缀）。
   - 依赖：T47。文件：`crates/serux-store/src/{endpoints.rs,meta.rs,device.rs,lib.rs}`、测试。规模：M。
+  - 拆分（2026-11-21）：T51 触及文件超过 5 个，拆成两步各自提交。T51a：`endpoint` 保留词、`EndpointId`、`cred://endpoint/<id>` 引用格式（`serux-types/src/ids.rs`、`serux-store/src/{meta.rs,credential.rs,device.rs}`）。T51b：`endpoints.toml` 读写、取值校验、删除端点连带删 key（`serux-store/src/{endpoints.rs,lib.rs}`）。
+  - 进度 T51a（2026-11-21）：完成。`serux-types` 新增 `EndpointId` 和 `RESERVED_ID_WORDS`（现在只有 `endpoint`），`DeviceId`、`EndpointId` 在构造和反序列化时都拒绝它，错误是 `IdError::Reserved`；`CredentialRef` 接受 `cred://endpoint/<id>`，有 `CredentialRef::endpoint(&EndpointId)` 和 `endpoint_id()`，`cred://endpoint/endpoint`、缺 id、带第二个 `/` 都拒绝；端点 key 和同名设备凭据互不相通（测试覆盖）。**复现并修了一个缺口**：设备名叫 “Endpoint” 时 slug 得到 `endpoint`，创建会失败且看不出原因，现在保留词算已占用，得到 `endpoint-2`（`device.rs` 的复现测试先失败后通过）。`cargo test`：`serux-store` 325 个、`serux-types` 29 个通过，clippy、fmt、check-deps 通过。
+  - 兼容性提示：磁盘上如果已有 `id` 恰好是 `endpoint` 的设备档案或会话 `meta.json`，现在会因反序列化失败读不出来。v0.1 的 id 来自 `slugify`，只有设备名恰好是 “endpoint” 才会这样，概率很低，我没写迁移；若你的开发数据里有，需要手改。
 
 - [ ] **T52 纵切：设置里的“模型端点”分区与“测试连接”（AC-65 前半、AC-66、AC-67）**
   - 验收：设置窗口新增“模型端点”分区：列表、新增、修改、删除、设为默认、测试连接。key 输入框遮盖，保存后只显示“已保存”，只能替换或删除，界面拿不到原值。Tauri 命令 `endpoint_list`、`endpoint_save`（key 经 WebView 一次，后端存入凭据库后清零）、`endpoint_delete`、`endpoint_test`（流式结果经 `ipc::Channel` 推回）。白名单由 `endpoints.toml` 生成，删除端点后再测试被拒绝并显示原因。OpenAI 兼容端点保存时 `tools` 为 `unknown`，界面提示“测试连接后才能让 AI 读终端”，测试时探测工具调用，不支持则标“仅分析”；Anthropic 协议的端点保存时直接记为 `yes`。`network.enabled = disabled` 时非回环端点的测试被拒绝，界面说明原因。

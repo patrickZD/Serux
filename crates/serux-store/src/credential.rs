@@ -386,4 +386,49 @@ mod tests {
             assert!(!text.contains("passw0rd"), "{text}");
         }
     }
+
+    #[test]
+    fn an_endpoint_key_reference_parses_and_prints_back_unchanged() {
+        let r = reference("cred://endpoint/vllm-lab");
+        assert_eq!(r.to_string(), "cred://endpoint/vllm-lab");
+        assert_eq!(r.endpoint_id().map(|e| e.as_str()), Some("vllm-lab"));
+        assert!(reference("cred://thor-a/ssh-login").endpoint_id().is_none());
+    }
+
+    #[test]
+    fn malformed_endpoint_references_are_refused() {
+        for bad in [
+            "cred://endpoint",
+            "cred://endpoint/",
+            "cred://endpoint/endpoint",
+            "cred://endpoint/a/b",
+            "cred://endpoint/Upper",
+            "cred://endpoint/a b",
+        ] {
+            assert!(CredentialRef::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn building_an_endpoint_reference_from_an_id_matches_parsing_its_text() {
+        let id = serux_types::ids::EndpointId::new("main").expect("id");
+        assert_eq!(
+            CredentialRef::endpoint(&id),
+            reference("cred://endpoint/main")
+        );
+    }
+
+    #[test]
+    fn an_endpoint_key_is_stored_apart_from_a_device_credential_of_the_same_name() {
+        let vault = mock_vault();
+        let key = reference("cred://endpoint/main");
+        let device = reference("cred://main/endpoint-key");
+        vault
+            .save(&key, &WriteBytes::secret(CANARY.to_vec()))
+            .unwrap();
+        assert!(vault.exists(&key).unwrap());
+        assert!(!vault.exists(&device).unwrap());
+        vault.delete(&key).unwrap();
+        assert!(!vault.exists(&key).unwrap());
+    }
 }

@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::{DeviceId, TagId, SLUG_MAX_LEN};
+use serux_types::ids::{is_reserved_id_word, DeviceId, TagId, SLUG_MAX_LEN};
 
 use crate::json_file::{read_json, write_json};
 use crate::StoreError;
@@ -165,7 +165,9 @@ impl DeviceBook {
     pub fn create(&mut self, input: DeviceInput) -> Result<&Device, StoreError> {
         let input = clean(input)?;
         let id = unique_slug(&slugify(&input.name), |s| {
-            self.devices.iter().any(|d| d.id.as_str() == s)
+            // A reserved word counts as taken, so a device named "Endpoint"
+            // becomes `endpoint-2` instead of failing.
+            is_reserved_id_word(s) || self.devices.iter().any(|d| d.id.as_str() == s)
         });
         let id = DeviceId::new(&id).map_err(|e| StoreError::InvalidInput(e.to_string()))?;
         self.devices.push(Device {
@@ -307,6 +309,18 @@ mod tests {
         assert_eq!(d.model_no, None);
         assert_eq!(d.software_version, None);
         assert!(d.tags.is_empty());
+    }
+
+    #[test]
+    fn a_device_named_endpoint_gets_a_numbered_id_because_the_word_is_reserved() {
+        // `cred://endpoint/...` is the model endpoint key namespace (DESIGN.md 4.12).
+        let mut book = DeviceBook::default();
+        let first = book.create(name_only("Endpoint")).unwrap().clone();
+        let second = book.create(name_only("ENDPOINT")).unwrap().clone();
+
+        assert_eq!(first.name, "Endpoint");
+        assert_eq!(first.id.as_str(), "endpoint-2");
+        assert_eq!(second.id.as_str(), "endpoint-3");
     }
 
     #[test]
