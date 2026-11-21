@@ -122,6 +122,19 @@ vi.mock("./export/api", () => ({
     sessionDir: async () => null,
   },
 }));
+vi.mock("./settings/endpointsApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./settings/endpointsApi")>()),
+  // The real commands need Tauri, which a test window does not have.
+  liveEndpointsApi: {
+    list: async () => ({ endpoints: [], default: null, problem: null }),
+    save: async () => {
+      throw new Error("not used in this test");
+    },
+    remove: async () => undefined,
+    setDefault: async () => undefined,
+    test: async () => undefined,
+  },
+}));
 vi.mock("./settings/storageApi", () => ({
   storageUsage: async () => {
     h.usageCalls += 1;

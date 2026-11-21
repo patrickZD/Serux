@@ -49,6 +49,7 @@ import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { DeviceBar } from "./shell/DeviceBar";
 import { listRecent, type RecentEntry } from "./shell/recent";
+import { liveEndpointsApi } from "./settings/endpointsApi";
 import { storageClean, storageUsage } from "./settings/storageApi";
 import { StatusBar } from "./shell/StatusBar";
 import { Toolstrip } from "./shell/Toolstrip";
@@ -519,6 +520,7 @@ export function App() {
           keymap={keymap}
           availableCommands={new Set(Object.keys(commandHandlers))}
           storage={storageApi}
+          endpoints={liveEndpointsApi}
           onChange={config.update}
           onClose={() => setSettingsOpen(false)}
         />

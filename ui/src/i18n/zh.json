@@ -348,7 +348,8 @@
       "appearance": "语言与外观",
       "storage": "日志与存储",
       "terminal": "终端设置",
-      "keys": "快捷键"
+      "keys": "快捷键",
+      "endpoints": "模型端点"
     },
     "title": "设置",
     "language": "界面语言",
@@ -488,5 +489,86 @@
     "hintPalette": "命令面板",
     "hintNew": "新建会话",
     "hintSettings": "设置"
+  },
+  "endpoints": {
+    "intro": "AI 回答问题用的模型服务。密钥存在系统凭据库里，保存后不会再显示。",
+    "empty": "还没有模型端点。添加一个才能使用 AI。",
+    "loading": "正在读取模型端点设置…",
+    "add": "添加端点",
+    "edit": "编辑",
+    "remove": "删除",
+    "makeDefault": "设为默认",
+    "defaultBadge": "默认",
+    "analysisOnly": "仅分析",
+    "keySaved": "已保存密钥",
+    "noKey": "没有密钥",
+    "keyWillGo": "保存后会删除已存的密钥",
+    "toolsUnknownHint": "先测试连接，AI 才能读取终端。",
+    "removeTitle": "删除这个端点？",
+    "removeBody": "删除 {{name}}？它的密钥也会一并删除。",
+    "removeKeep": "保留",
+    "removeConfirm": "删除端点",
+    "protocol": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI 兼容"
+    },
+    "location": {
+      "cloud": "云端",
+      "private": "私有部署"
+    },
+    "form": {
+      "name": "名称",
+      "protocol": "协议",
+      "baseUrl": "地址",
+      "model": "模型",
+      "location": "部署位置",
+      "key": "API 密钥",
+      "replaceKey": "更换密钥",
+      "deleteKey": "删除密钥",
+      "effort": "思考力度",
+      "effortDefault": "默认（高）",
+      "efforts": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "很高",
+        "max": "最高"
+      },
+      "compat": "兼容模式",
+      "compatAuto": "自动",
+      "compatMinimal": "只发基本请求",
+      "fallbacks": "请求被拒绝时改用备用模型重试",
+      "contextTokens": "上下文长度（token）",
+      "proxy": "代理（可选）",
+      "save": "保存",
+      "cancel": "取消"
+    },
+    "test": {
+      "button": "测试连接",
+      "running": "正在测试…",
+      "connected": "已连通。回复：{{text}}",
+      "toolsYes": "这个端点支持调用工具。",
+      "toolsNo": "这个端点不调用工具，只能分析你发给它的内容。"
+    },
+    "errors": {
+      "invalid": "没有保存：{{message}}",
+      "fileProblem": "端点设置文件没有被使用：{{message}}",
+      "auth": "端点不接受这个密钥，或者还没有保存密钥。",
+      "network": "连不上这个端点。",
+      "networkDisabled": "网络访问已关闭，只能测试本机的端点。",
+      "networkRefused": "网络设置不允许连接这个端点。",
+      "server": "端点返回了服务器错误。",
+      "timeout": "端点没有在规定时间内回答。",
+      "rateLimited": "端点在限制请求，稍后再试。",
+      "invalidRequest": "端点拒绝了请求设置。Anthropic 端点可以试试把兼容模式改成“只发基本请求”。",
+      "addressNotFound": "端点上找不到这个地址或模型。",
+      "protocol": "端点的回答 Serux 读不懂。",
+      "refusal": "模型拒绝了这次测试请求。",
+      "notFound": "这个端点已经不存在了。",
+      "credentialStore": "无法使用系统凭据库。",
+      "notPersistent": "系统凭据库不能跨重启保存密钥，所以密钥没有保存。",
+      "storage": "端点设置无法读取或写入。",
+      "unknown": "出了点问题，没有做任何改动。"
+    }
   }
 }

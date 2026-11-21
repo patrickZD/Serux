@@ -5,9 +5,11 @@ import { useTranslation } from "react-i18next";
 
 import type { Binding } from "../keys/api";
 import { Select } from "../theme/Select";
+import { Endpoints } from "./Endpoints";
 import { Shortcuts } from "./Shortcuts";
 import { Storage } from "./Storage";
 import { TerminalFont } from "./TerminalFont";
+import type { EndpointsApi } from "./endpointsApi";
 import type { CleanedView, UsageView } from "./storageApi";
 import {
   asSettingsError,
@@ -22,7 +24,7 @@ import {
 } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 
-const SECTIONS = ["appearance", "storage", "terminal", "keys"] as const;
+const SECTIONS = ["appearance", "storage", "terminal", "endpoints", "keys"] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** A whole number inside the accepted range, or null. Rejects "12.5", "-1", "1e4", "". */
@@ -41,8 +43,8 @@ export function parseScrollback(text: string): number | null {
  * when the person lets go. If a save fails the control goes back to the saved
  * value and the reason is shown: the panel never shows a setting that was not kept.
  *
- * v0.1 has four sections. The model, Skill, Hook, MCP and update sections of the
- * mockup do not exist yet and are not listed.
+ * v0.2 has five sections. The Skill, Hook, MCP and update sections of the mockup
+ * do not exist yet and are not listed.
  */
 export function SettingsModal({
   settings,
@@ -51,6 +53,7 @@ export function SettingsModal({
   keymap,
   availableCommands,
   storage,
+  endpoints,
   onChange,
   onClose,
 }: {
@@ -67,6 +70,8 @@ export function SettingsModal({
   availableCommands: ReadonlySet<string>;
   /** What the records take and how to clean them (DESIGN.md 4.13.2). */
   storage: { readUsage: () => Promise<UsageView>; clean: () => Promise<CleanedView> };
+  /** The model endpoints and what can be done with them (DESIGN.md 4.10.3). */
+  endpoints: EndpointsApi;
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
@@ -253,6 +258,11 @@ export function SettingsModal({
                   )}
                 </div>
               </div>
+            </section>
+
+            <section ref={section("endpoints")} aria-labelledby={`${ids}-s-endpoints`}>
+              <h3 id={`${ids}-s-endpoints`}>{t("settings.sections.endpoints")}</h3>
+              <Endpoints api={endpoints} />
             </section>
 
             <section

@@ -261,3 +261,105 @@
   width: 0.6em;
   background: var(--srx-term-cursor);
 }
+
+/* Model endpoints (T52). Theme variables only. */
+.srx-ep__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-ep__row {
+  padding: 10px 12px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-ep__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.srx-ep__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.srx-ep__badge {
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+}
+
+.srx-ep__act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The shared button style indents itself for use after a label; in a row of
+   buttons the gap does the spacing. */
+.srx-ep__act .srx-set__btn,
+.srx-ep__form .srx-set__btn,
+.srx-ep > .srx-set__btn {
+  margin-left: 0;
+}
+
+.srx-ep__form {
+  margin-bottom: 12px;
+}
+
+.srx-ep__form input:not([type="checkbox"]) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ep__form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 28px 4px 8px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ep__form input[type="checkbox"] {
+  justify-self: start;
+}
+
+.srx-ep__form input:focus-visible,
+.srx-ep__form select:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-ep__form .srx-ep__act {
+  margin-top: 14px;
+}
+
+.srx-ep__result {
+  margin-top: 8px;
+}
+
+.srx-ep__result p {
+  margin: 2px 0;
+}

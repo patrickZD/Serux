@@ -36,6 +36,13 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
       readUsage: vi.fn(async () => ({ sessions: 0, bytes: 0, expiredSessions: 0, expiredBytes: 0 })),
       clean: vi.fn(async () => ({ removed: 0, freedBytes: 0, failed: [] })),
     },
+    endpoints: {
+      list: vi.fn(async () => ({ endpoints: [], default: null, problem: null })),
+      save: vi.fn(),
+      remove: vi.fn(),
+      setDefault: vi.fn(),
+      test: vi.fn(),
+    },
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
@@ -55,7 +62,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
   });
 
-  it("lists the four v0.1 sections and none of the later ones", () => {
+  it("lists the five v0.2 sections and none of the later ones", () => {
     setup();
 
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
@@ -63,8 +70,14 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       .getAllByRole("button")
       .map((b) => b.textContent);
 
-    expect(names).toEqual(["Language and appearance", "Logs and storage", "Terminal", "Keyboard shortcuts"]);
-    expect(document.body.textContent).not.toMatch(/model endpoint|skill|hook|mcp|update/i);
+    expect(names).toEqual([
+      "Language and appearance",
+      "Logs and storage",
+      "Terminal",
+      "Model endpoints",
+      "Keyboard shortcuts",
+    ]);
+    expect(document.body.textContent).not.toMatch(/skill|hook|mcp|update/i);
   });
 
   it("moves to a section from the list and marks it", () => {

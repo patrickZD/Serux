@@ -46,6 +46,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     installFakeBackend();
     createRoot(rootElement).render(<DevicePreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#endpoints")) {
+  // The model endpoints section with an in-memory backend. Development builds only.
+  void initI18n().then(async () => {
+    const { EndpointsPreview } = await import("./preview/EndpointsPreview");
+    createRoot(rootElement).render(<EndpointsPreview />);
+  });
 } else {
   mountApp(rootElement);
 }

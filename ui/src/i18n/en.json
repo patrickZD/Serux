@@ -348,7 +348,8 @@
       "appearance": "Language and appearance",
       "storage": "Logs and storage",
       "terminal": "Terminal",
-      "keys": "Keyboard shortcuts"
+      "keys": "Keyboard shortcuts",
+      "endpoints": "Model endpoints"
     },
     "title": "Settings",
     "language": "Interface language",
@@ -488,5 +489,86 @@
     "hintPalette": "command palette",
     "hintNew": "new session",
     "hintSettings": "settings"
+  },
+  "endpoints": {
+    "intro": "Where the AI gets its answers. A key is kept in the system credential store and is never shown again.",
+    "empty": "No endpoints yet. Add one to use the AI.",
+    "loading": "Reading the endpoint settings…",
+    "add": "Add endpoint",
+    "edit": "Edit",
+    "remove": "Delete",
+    "makeDefault": "Set as default",
+    "defaultBadge": "Default",
+    "analysisOnly": "Analysis only",
+    "keySaved": "Key saved",
+    "noKey": "No key",
+    "keyWillGo": "The saved key will be deleted",
+    "toolsUnknownHint": "Test the connection so the AI can read the terminal.",
+    "removeTitle": "Delete this endpoint?",
+    "removeBody": "Delete {{name}}? Its key is deleted too.",
+    "removeKeep": "Keep",
+    "removeConfirm": "Delete endpoint",
+    "protocol": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI-compatible"
+    },
+    "location": {
+      "cloud": "Cloud",
+      "private": "Private"
+    },
+    "form": {
+      "name": "Name",
+      "protocol": "Protocol",
+      "baseUrl": "Address",
+      "model": "Model",
+      "location": "Where it runs",
+      "key": "API key",
+      "replaceKey": "Replace key",
+      "deleteKey": "Delete key",
+      "effort": "Thinking effort",
+      "effortDefault": "Default (high)",
+      "efforts": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Maximum"
+      },
+      "compat": "Compatibility",
+      "compatAuto": "Automatic",
+      "compatMinimal": "Basic requests only",
+      "fallbacks": "Retry a refused request on a fallback model",
+      "contextTokens": "Context size (tokens)",
+      "proxy": "Proxy (optional)",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "test": {
+      "button": "Test connection",
+      "running": "Testing…",
+      "connected": "Connected. Reply: {{text}}",
+      "toolsYes": "This endpoint can use tools.",
+      "toolsNo": "This endpoint does not call tools, so it can only analyse what you send it."
+    },
+    "errors": {
+      "invalid": "Not saved: {{message}}",
+      "fileProblem": "The endpoint settings file was not used: {{message}}",
+      "auth": "The endpoint did not accept the key, or no key is saved.",
+      "network": "Could not reach the endpoint.",
+      "networkDisabled": "Network access is turned off, so only a local endpoint can be tested.",
+      "networkRefused": "The network settings do not allow connecting to this endpoint.",
+      "server": "The endpoint returned a server error.",
+      "timeout": "The endpoint did not answer in time.",
+      "rateLimited": "The endpoint is limiting requests. Try again in a moment.",
+      "invalidRequest": "The endpoint rejected the request settings. For an Anthropic endpoint, try Compatibility: Basic requests only.",
+      "addressNotFound": "The address or the model was not found on the endpoint.",
+      "protocol": "The endpoint answered in a way Serux cannot read.",
+      "refusal": "The model declined the test request.",
+      "notFound": "This endpoint no longer exists.",
+      "credentialStore": "The system credential store could not be used.",
+      "notPersistent": "The system credential store cannot keep a key across restarts, so the key was not saved.",
+      "storage": "The endpoint settings could not be read or written.",
+      "unknown": "Something went wrong. Nothing was changed."
+    }
   }
 }
