@@ -162,6 +162,44 @@ describe("ResizeHandles", () => {
 });
 
 describe("MenuBar (DESIGN.md 3.1.1)", () => {
+  it.each([
+    ["File", 2],
+    ["Edit", 1],
+    ["View", 3],
+    ["Session", 2],
+    ["Device", 0],
+    ["Tools", 1],
+    ["Help", 1],
+  ])("groups the %s menu with %i separator(s), as prototype figure 3 does", (name, count) => {
+    render(<MenuBar actions={{}} />);
+
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+
+    expect(within(screen.getByRole("menu", { name })).queryAllByRole("separator")).toHaveLength(count);
+  });
+
+  it("keeps arrow-key movement on the items when separators sit between them", () => {
+    render(<MenuBar actions={{ "file.settings": vi.fn() }} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    const menu = screen.getByRole("menu", { name: "File" });
+
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Settings…");
+  });
+
+  it("marks an item that is a current state as checked, and only such items", () => {
+    render(<MenuBar actions={{ "view.sidebar": vi.fn() }} checked={{ "view.sidebar": true, "view.text": false }} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+
+    const on = screen.getByRole("menuitemcheckbox", { name: "Device bar" });
+    const off = screen.getByRole("menuitemcheckbox", { name: "Text view" });
+
+    expect(on.getAttribute("aria-checked")).toBe("true");
+    expect(off.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("menuitemcheckbox", { name: "HEX view" })).toBeNull();
+  });
+
   it("has the seven menus in order and none for AI or Skills", () => {
     render(<MenuBar actions={{}} />);
 

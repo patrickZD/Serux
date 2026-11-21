@@ -1,6 +1,6 @@
 import "./shell.css";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** The menus and their items, in the fixed order of DESIGN.md 3.1.1. */
@@ -27,6 +27,23 @@ export const MENUS = [
   { id: "help", items: ["help.keys", "help.about"] },
 ] as const;
 
+/**
+ * Where a new group starts in a menu (mockup figure 3): a line is drawn before
+ * these items. Only the look changes; the items and their order are DESIGN.md 3.1.1.
+ */
+const GROUP_STARTS: ReadonlySet<string> = new Set([
+  "file.settings",
+  "file.exit",
+  "edit.find",
+  "view.text",
+  "view.utf8",
+  "view.timestamps",
+  "session.next-tab",
+  "session.break",
+  "tools.stats",
+  "help.about",
+]);
+
 /** `Ctrl+T` as the ARIA shortcut form, `Control+T`. */
 const ariaKeys = (keys: string) =>
   keys
@@ -47,10 +64,13 @@ const ariaKeys = (keys: string) =>
 export function MenuBar({
   actions,
   hints = {},
+  checked = {},
 }: {
   actions: Readonly<Record<string, () => void>>;
   /** The keys of the items that have one, by item id. Only for commands that work. */
   hints?: Readonly<Record<string, string>>;
+  /** The items that show a current state, by item id: true is on. Others are plain items. */
+  checked?: Readonly<Record<string, boolean>>;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
@@ -148,24 +168,28 @@ export function MenuBar({
             >
               {menu.items.map((id, ii) => {
                 const enabled = actions[id] !== undefined;
+                const state = checked[id];
                 return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="menuitem"
-                    className="srx-menu__item"
-                    aria-disabled={!enabled}
-                    tabIndex={ii === active ? 0 : -1}
-                    ref={(el) => {
-                      items.current[ii] = el;
-                    }}
-                    aria-label={t(`menu.item.${id}`)}
-                    aria-keyshortcuts={hints[id] === undefined ? undefined : ariaKeys(hints[id])}
-                    onClick={() => run(id)}
-                  >
-                    {t(`menu.item.${id}`)}
-                    {hints[id] !== undefined && <kbd className="srx-menu__key">{hints[id]}</kbd>}
-                  </button>
+                  <Fragment key={id}>
+                    {GROUP_STARTS.has(id) && <div role="separator" className="srx-menu__sep" />}
+                    <button
+                      type="button"
+                      role={state === undefined ? "menuitem" : "menuitemcheckbox"}
+                      aria-checked={state}
+                      className="srx-menu__item"
+                      aria-disabled={!enabled}
+                      tabIndex={ii === active ? 0 : -1}
+                      ref={(el) => {
+                        items.current[ii] = el;
+                      }}
+                      aria-label={t(`menu.item.${id}`)}
+                      aria-keyshortcuts={hints[id] === undefined ? undefined : ariaKeys(hints[id])}
+                      onClick={() => run(id)}
+                    >
+                      {t(`menu.item.${id}`)}
+                      {hints[id] !== undefined && <kbd className="srx-menu__key">{hints[id]}</kbd>}
+                    </button>
+                  </Fragment>
                 );
               })}
             </div>

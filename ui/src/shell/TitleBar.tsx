@@ -24,6 +24,7 @@ export function TitleBar({
   actions,
   hints = {},
   collapsed = false,
+  checked = {},
 }: {
   api: WindowApi;
   actions: Readonly<Record<string, () => void>>;
@@ -31,6 +32,8 @@ export function TitleBar({
   hints?: Readonly<Record<string, string>>;
   /** Whether the device bar is collapsed, so the button says what it will do. */
   collapsed?: boolean;
+  /** The menu items that show a current state (a tick when on). */
+  checked?: Readonly<Record<string, boolean>>;
 }) {
   const { t } = useTranslation();
   return (
@@ -42,7 +45,7 @@ export function TitleBar({
           <span>{t("app.title")}</span>
         </div>
         <div data-part="menu">
-          <MenuBar actions={actions} hints={hints} />
+          <MenuBar actions={actions} hints={hints} checked={checked} />
         </div>
         <div
           className="srx-titlebar__drag"

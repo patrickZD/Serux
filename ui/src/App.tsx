@@ -392,7 +392,13 @@ export function App() {
 
   return (
     <div className="srx-shell">
-      <TitleBar api={tauriWindow} actions={menuActions} hints={hints} collapsed={barCollapsed} />
+      <TitleBar
+        api={tauriWindow}
+        actions={menuActions}
+        hints={hints}
+        collapsed={barCollapsed}
+        checked={{ "view.sidebar": !barCollapsed }}
+      />
       <RecoveryNotice />
       <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
       <TabBar

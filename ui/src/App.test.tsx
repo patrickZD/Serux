@@ -1206,7 +1206,7 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
 
     // An item whose feature is not in v0.1 has no key promised for it.
     expect(screen.getByRole("menuitem", { name: "HEX view" }).textContent).not.toMatch(/Ctrl/);
-    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).toContain("Ctrl+[");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Device bar" }).textContent).toContain("Ctrl+[");
   });
 
   it("shows the key of the settings in the title of the gear", async () => {
@@ -1496,7 +1496,7 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
     expect(within(bar()).getAllByTestId("rail-device")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Device bar" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Device bar" }));
 
     await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
   });
@@ -1513,13 +1513,27 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
     expect(titleButton().getAttribute("aria-label")).toBe("Expand device bar");
   });
 
+  it("ticks View, Device bar while the bar is open and clears the tick when it is collapsed", async () => {
+    await boot();
+    const titleButton = () => document.querySelector('[data-part="collapse"]') as HTMLButtonElement;
+    await waitFor(() => expect(titleButton().disabled).toBe(false));
+    const item = () => screen.getByRole("menuitemcheckbox", { name: "Device bar" });
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+    expect(item().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(item());
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+    expect(item().getAttribute("aria-checked")).toBe("false");
+  });
+
   it("shows the key of the device bar beside its menu item", async () => {
     await boot();
     await waitFor(() => expect(document.querySelector('[data-part="collapse"]')?.getAttribute("title")).toContain("Ctrl+["));
 
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
 
-    expect(screen.getByRole("menuitem", { name: "Device bar" }).textContent).toContain("Ctrl+[");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Device bar" }).textContent).toContain("Ctrl+[");
   });
 
   it("reads the devices again when the device manager is closed, so a new one shows", async () => {
