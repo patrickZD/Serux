@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+# Exposes `testutil` (temporary directories, an in-memory credential vault) to
+# other crates' tests. No dependency of its own; never enabled in a release.
+testing = []
+
 [dependencies]
 serux-types = { path = "../serux-types" }
 base64 = "=0.23.1"

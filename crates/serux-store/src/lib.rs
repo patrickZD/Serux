@@ -23,7 +23,7 @@ pub mod search_log;
 pub mod session_dir;
 pub mod tags;
 
-#[cfg(test)]
-mod testutil;
+#[cfg(any(test, feature = "testing"))]
+pub mod testutil;
 
 pub use error::StoreError;

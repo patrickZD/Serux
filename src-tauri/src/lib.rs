@@ -6,6 +6,7 @@ pub mod bench;
 pub mod catalog;
 pub mod device_session;
 pub mod egress;
+pub mod endpoint_runtime;
 pub mod export_commands;
 pub mod keymap_commands;
 pub mod open_serial;

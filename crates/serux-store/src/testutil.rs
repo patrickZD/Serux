@@ -15,6 +15,12 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 
 pub struct TempDir(PathBuf);
 
+impl Default for TempDir {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TempDir {
     pub fn new() -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
