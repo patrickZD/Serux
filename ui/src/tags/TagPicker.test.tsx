@@ -80,7 +80,7 @@ describe("TagPicker", () => {
     render(<TagPicker onPick={() => {}} />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Initech" } });
 
-    expect(await screen.findByText('Create tag "Initech"')).toBeTruthy();
+    expect(await screen.findByText('+ Create "Initech"')).toBeTruthy();
   });
 
   it("does not offer Create when the backend says the name already exists", async () => {
@@ -89,7 +89,7 @@ describe("TagPicker", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "acme" } });
 
     await screen.findByText("ACME");
-    expect(screen.queryByText(/Create tag/)).toBeNull();
+    expect(screen.queryByText(/\+ Create/)).toBeNull();
   });
 
   it("creates the tag, then picks it using the id the backend gave it", async () => {
@@ -104,7 +104,7 @@ describe("TagPicker", () => {
     render(<TagPicker onPick={onPick} />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Initech" } });
 
-    fireEvent.click(await screen.findByText('Create tag "Initech"'));
+    fireEvent.click(await screen.findByText('+ Create "Initech"'));
 
     await waitFor(() => expect(onPick).toHaveBeenCalledWith("initech"));
     expect(api.createTag).toHaveBeenCalledWith("Initech");
@@ -117,7 +117,7 @@ describe("TagPicker", () => {
     render(<TagPicker onPick={onPick} />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "x" } });
 
-    fireEvent.click(await screen.findByText('Create tag "x"'));
+    fireEvent.click(await screen.findByText('+ Create "x"'));
 
     expect((await screen.findByRole("alert")).textContent).toContain("already exists");
     expect(onPick).not.toHaveBeenCalled();

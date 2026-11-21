@@ -159,7 +159,7 @@ describe("NewSerialDialog", () => {
   it("starts at 115200 8N1 with no flow control and both control lines low", async () => {
     await open();
 
-    expect((screen.getByLabelText("Baud rate (bps)") as HTMLSelectElement).value).toBe("115200");
+    expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("115200");
     expect((screen.getByLabelText("Data bits") as HTMLSelectElement).value).toBe("8");
     expect((screen.getByLabelText("Parity") as HTMLSelectElement).value).toBe("none");
     expect((screen.getByLabelText("Stop bits") as HTMLSelectElement).value).toBe("1");
@@ -171,7 +171,7 @@ describe("NewSerialDialog", () => {
   it("will not open without a chosen port", async () => {
     const { onSubmit } = await open();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("Choose a port");
@@ -181,10 +181,10 @@ describe("NewSerialDialog", () => {
     const { onSubmit } = await open();
 
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "9600" } });
+    fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "9600" } });
     fireEvent.change(screen.getByLabelText("Parity"), { target: { value: "even" } });
     fireEvent.click(screen.getByLabelText(/DTR/));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit).toHaveBeenCalledWith({
@@ -211,7 +211,7 @@ describe("NewSerialDialog", () => {
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.click(screen.getByRole("button", { name: "CR" }));
     fireEvent.change(screen.getByLabelText("Char delay"), { target: { value: "5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0].send).toEqual({
@@ -226,9 +226,9 @@ describe("NewSerialDialog", () => {
     const { onSubmit } = await open();
 
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "custom" } });
     fireEvent.change(screen.getByLabelText("Custom baud rate"), { target: { value: "74880" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0].line.baudRate).toBe(74880);
@@ -240,9 +240,9 @@ describe("NewSerialDialog", () => {
       const { onSubmit } = await open();
 
       fireEvent.click(screen.getByText("COM5"));
-      fireEvent.change(screen.getByLabelText("Baud rate (bps)"), { target: { value: "custom" } });
+      fireEvent.change(screen.getByLabelText("Baud rate"), { target: { value: "custom" } });
       fireEvent.change(screen.getByLabelText("Custom baud rate"), { target: { value: text } });
-      fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
       expect(onSubmit).not.toHaveBeenCalled();
       expect(screen.getByRole("alert").textContent).toContain("50");
@@ -265,7 +265,7 @@ describe("NewSerialDialog", () => {
     await open(onSubmit);
 
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toContain("in use by another program"),
@@ -386,7 +386,7 @@ describe("NewSerialDialog", () => {
     expect(notice.textContent).toContain("n60-a1d1-com");
     expect(notice.textContent).toContain("Disconnect");
     expect(notice.textContent).toContain("will not");
-    const open_ = screen.getByRole("button", { name: "Open port" }) as HTMLButtonElement;
+    const open_ = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
     expect(open_.disabled).toBe(true);
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.click(open_);
@@ -401,7 +401,7 @@ describe("NewSerialDialog", () => {
     fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
 
     expect(screen.queryByRole("status")).toBeNull();
-    const open_ = screen.getByRole("button", { name: "Open port" }) as HTMLButtonElement;
+    const open_ = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
     expect(open_.disabled).toBe(false);
   });
 
@@ -438,7 +438,7 @@ describe("NewSerialDialog", () => {
 
     fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
     fireEvent.click(screen.getByText("COM5"));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
@@ -464,7 +464,7 @@ describe("NewSerialDialog", () => {
 
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("connection name");
@@ -477,7 +477,7 @@ describe("NewSerialDialog", () => {
 
       fireEvent.click(screen.getByText("COM5"));
       fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: name } });
-      fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
       expect(onSubmit).not.toHaveBeenCalled();
       expect(screen.getByRole("alert")).toBeTruthy();
@@ -491,7 +491,7 @@ describe("NewSerialDialog", () => {
 
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "n60-a1d1-debug" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("already");
@@ -503,7 +503,7 @@ describe("NewSerialDialog", () => {
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.change(screen.getByLabelText("Encoding"), { target: { value: "gbk" } });
     fireEvent.click(screen.getByLabelText("Show on every line"));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0].display).toEqual({
@@ -518,7 +518,7 @@ describe("NewSerialDialog", () => {
 
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.click(screen.getByRole("button", { name: "HEX" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open port" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0].display.mode).toBe("hex");

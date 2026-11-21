@@ -10,7 +10,7 @@
     "ssh": "SSH {{target}}"
   },
   "device": {
-    "addTag": "添加标签",
+    "addTag": "添加",
     "cancel": "取消",
     "confirmDelete": "删除",
     "deleteDevice": "删除设备 {{name}}",
@@ -69,7 +69,7 @@
     "inRecord": "在会话记录中查找"
   },
   "serial": {
-    "baud": "波特率 (bps)",
+    "baud": "波特率",
     "baudCustom": "自定义...",
     "baudCustomInput": "自定义波特率",
     "baudRange": "请输入 {{min}} 到 {{max}} 之间的整数。",
@@ -101,7 +101,7 @@
     "name.invalid": "连接名称只能用小写字母、数字和单个连字符，最长 32 个字符。",
     "name.required": "请输入连接名称。",
     "name.taken": "这台设备下已有同名连接。",
-    "newline": "换行符",
+    "newline": "发送换行",
     "newlineCr": "CR",
     "newlineCrLf": "CRLF",
     "newlineLf": "LF",
@@ -260,7 +260,7 @@
       "steel": "钢"
     },
     "confirmDelete": "删除",
-    "create": "新建标签“{{name}}”",
+    "create": "+ 新建标签 \"{{name}}\"",
     "deleteTag": "删除标签 {{name}}",
     "deleteWarning": "有 {{count}} 台设备使用这个标签。要从它们身上一并删除吗？",
     "devices": "{{count}} 台设备",

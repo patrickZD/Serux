@@ -104,7 +104,7 @@ describe("DeviceForm", () => {
   it("adds a tag through the picker and shows it as a pill with a remove button", () => {
     render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Add tag/ }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     fireEvent.click(screen.getByTestId("picker-pick-acme"));
 
     expect(screen.getByText("ACME")).toBeTruthy();
@@ -116,7 +116,7 @@ describe("DeviceForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
     fireEvent.change(name(), { target: { value: "A" } });
-    fireEvent.click(screen.getByRole("button", { name: /Add tag/ }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     fireEvent.click(screen.getByTestId("picker-pick-acme"));
     fireEvent.click(screen.getByRole("button", { name: "Remove tag ACME" }));
     fireEvent.click(save());
@@ -129,7 +129,7 @@ describe("DeviceForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
     fireEvent.change(name(), { target: { value: "A" } });
-    fireEvent.click(screen.getByRole("button", { name: /Add tag/ }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
     fireEvent.click(screen.getByTestId("picker-pick-acme"));
     fireEvent.click(save());
 

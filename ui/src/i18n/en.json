@@ -10,7 +10,7 @@
     "ssh": "SSH {{target}}"
   },
   "device": {
-    "addTag": "Add tag",
+    "addTag": "Add",
     "cancel": "Cancel",
     "confirmDelete": "Delete",
     "deleteDevice": "Delete device {{name}}",
@@ -69,7 +69,7 @@
     "inRecord": "Search the session record"
   },
   "serial": {
-    "baud": "Baud rate (bps)",
+    "baud": "Baud rate",
     "baudCustom": "Custom...",
     "baudCustomInput": "Custom baud rate",
     "baudRange": "Enter a whole number from {{min}} to {{max}}.",
@@ -107,7 +107,7 @@
     "newlineLf": "LF",
     "noPorts": "No serial ports found",
     "noSerialNumber": "This adapter has no serial number. After unplugging it, choose the port again; it will not reconnect by itself.",
-    "open": "Open port",
+    "open": "Open",
     "parity": "Parity",
     "parityEven": "Even",
     "parityNone": "None",
@@ -260,7 +260,7 @@
       "steel": "Steel"
     },
     "confirmDelete": "Delete",
-    "create": "Create tag \"{{name}}\"",
+    "create": "+ Create \"{{name}}\"",
     "deleteTag": "Delete tag {{name}}",
     "deleteWarning": "{{count}} device(s) use this tag. Delete it from all of them?",
     "devices": "{{count}} device(s)",
