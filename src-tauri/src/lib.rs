@@ -4,6 +4,7 @@ pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
+pub mod consent;
 pub mod device_session;
 pub mod egress;
 pub mod endpoint_commands;
@@ -73,6 +74,9 @@ macro_rules! app_handler {
             catalog::tag_delete_impact,
             catalog::tag_delete,
             catalog::tag_search,
+            consent::device_ai_set,
+            consent::tag_terms_set,
+            consent::consent_answer,
             endpoint_commands::endpoint_list,
             endpoint_commands::endpoint_save,
             endpoint_commands::endpoint_delete,
@@ -125,6 +129,7 @@ pub fn run() {
             std::fs::create_dir_all(&home)?;
             let state = catalog::CatalogState::open(home.clone()).map_err(|e| e.message)?;
             app.manage(state);
+            app.manage(consent::Consent::default());
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
                 home,
             )));

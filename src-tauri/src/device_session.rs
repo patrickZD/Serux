@@ -227,6 +227,30 @@ impl DeviceSessions {
         }
     }
 
+    /// Append one audit event to the device's open session (T54: consent and
+    /// redaction events). Fails when the device has no open session.
+    pub fn append_event(
+        &self,
+        device: &str,
+        entry: crate::consent::AuditEntry,
+    ) -> Result<(), crate::consent::AuditError> {
+        use crate::consent::AuditError;
+        let mut map = lock(&self.inner);
+        let session = map.get_mut(device).ok_or(AuditError::NoSession)?;
+        session
+            .events
+            .append(EventDraft {
+                ts: entry.ts,
+                event_type: entry.event_type,
+                actor: entry.actor,
+                connection_id: None,
+                action_id: None,
+                payload: entry.payload,
+            })
+            .map(|_| ())
+            .map_err(|_| AuditError::Failed)
+    }
+
     /// Write everything queued for a device to disk.
     pub fn flush(&self, device: &str, now: OffsetDateTime) -> Result<(), SessionError> {
         match lock(&self.inner).get_mut(device) {
@@ -452,6 +476,31 @@ mod tests {
             [EventType::SessionStarted, EventType::ConnectionState]
         );
         assert_eq!(events(&dir)[1].payload["state"], "connected");
+    }
+
+    #[test]
+    fn an_appended_event_lands_in_the_open_session_and_fails_without_one() {
+        use crate::consent::{AuditEntry, AuditError};
+        use serux_types::event::Actor;
+        let home = Home::new("append");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let entry = || AuditEntry {
+            ts: at(1),
+            event_type: EventType::ConsentCloud,
+            actor: Actor::User,
+            payload: serde_json::json!({"endpoint_id": "c1", "allowed": true}),
+        };
+        assert_eq!(
+            sessions.append_event("thor-a", entry()),
+            Err(AuditError::NoSession)
+        );
+
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.append_event("thor-a", entry()).unwrap();
+
+        let last = events(&dir).pop().unwrap();
+        assert_eq!(last.event_type, EventType::ConsentCloud);
+        assert_eq!(last.actor, Actor::User);
     }
 
     #[test]

@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
-use serux_store::device::{Device, DeviceBook, DeviceInput};
+use serux_store::device::{AiSettings, Device, DeviceBook, DeviceInput};
 use serux_store::meta::{DeviceSnapshot, TagSnapshot};
 use serux_store::tags::{Tag, TagBook, TagColor};
-use serux_types::ids::{DeviceId, TagId};
+use serux_types::ids::{DeviceId, EndpointId, TagId};
 use time::OffsetDateTime;
 
 /// Error sent to the UI. Only a message: no paths, no internals.
@@ -21,7 +21,7 @@ pub struct CatalogError {
 }
 
 impl CatalogError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
         }
@@ -64,6 +64,10 @@ pub struct DeviceView {
     pub model_no: Option<String>,
     pub software_version: Option<String>,
     pub tags: Vec<String>,
+    /// Chosen model endpoint; `None` means the global default (F-DEV-07).
+    pub endpoint: Option<String>,
+    pub redaction_off: Vec<String>,
+    pub custom_terms: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -73,6 +77,7 @@ pub struct TagView {
     pub name: String,
     pub color: TagColor,
     pub devices_using: usize,
+    pub custom_terms: Vec<String>,
 }
 
 /// Everything the device screen needs in one reply.
@@ -215,6 +220,88 @@ impl CatalogState {
         }
     }
 
+    /// A copy of one device's profile, for the egress checks.
+    pub fn device(&self, id: &str) -> Result<Device, CatalogError> {
+        let id = parse_device(id)?;
+        let books = self.lock();
+        let device = books.devices.get(&id);
+        device
+            .cloned()
+            .ok_or_else(|| CatalogError::new(format!("device {id} is not in the list")))
+    }
+
+    /// The words to redact for one device: its own plus its customer tags'
+    /// (F-DEV-07), without repeats.
+    pub fn custom_terms_of(&self, id: &str) -> Result<Vec<String>, CatalogError> {
+        let id = parse_device(id)?;
+        let books = self.lock();
+        let device = books
+            .devices
+            .get(&id)
+            .ok_or_else(|| CatalogError::new(format!("device {id} is not in the list")))?;
+        let mut terms = device.custom_terms.clone();
+        for tag in device.tags.iter().filter_map(|t| books.tags.get(t)) {
+            for term in &tag.custom_terms {
+                if !terms.contains(term) {
+                    terms.push(term.clone());
+                }
+            }
+        }
+        Ok(terms)
+    }
+
+    /// Replace one device's AI settings (endpoint, switched-off categories, words).
+    pub fn set_device_ai(&self, id: &str, settings: AiSettings) -> Result<Catalog, CatalogError> {
+        let id = parse_device(id)?;
+        self.change(|b| {
+            b.devices
+                .set_ai_settings(&id, settings)
+                .map(|_| ())
+                .map_err(Into::into)
+        })
+    }
+
+    /// Replace one customer tag's custom words.
+    pub fn set_tag_terms(&self, id: &str, terms: Vec<String>) -> Result<Catalog, CatalogError> {
+        let id = parse_tag(id)?;
+        self.change(|b| {
+            b.tags
+                .set_custom_terms(&id, terms)
+                .map(|_| ())
+                .map_err(Into::into)
+        })
+    }
+
+    /// Store the customer's agreement to the first send to `endpoint`.
+    pub fn record_consent(
+        &self,
+        id: &str,
+        endpoint: EndpointId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        let id = parse_device(id)?;
+        self.change(|b| {
+            b.devices
+                .record_cloud_consent(&id, endpoint, at)
+                .map(|_| ())
+                .map_err(Into::into)
+        })
+        .map(|_| ())
+    }
+
+    /// Ids of the devices that carry `tag`.
+    pub fn devices_with_tag(&self, tag: &str) -> Result<Vec<String>, CatalogError> {
+        let tag = parse_tag(tag)?;
+        let books = self.lock();
+        Ok(books
+            .devices
+            .list()
+            .iter()
+            .filter(|d| d.tags.contains(&tag))
+            .map(|d| d.id.to_string())
+            .collect())
+    }
+
     /// Apply `edit` to a copy, save the copy, and only then keep it. If the edit
     /// is refused or the disk write fails, the list on screen stays what it was
     /// and nothing half-saved is shown.
@@ -275,6 +362,9 @@ fn device_view(d: &Device) -> DeviceView {
         model_no: d.model_no.clone(),
         software_version: d.software_version.clone(),
         tags: d.tags.iter().map(ToString::to_string).collect(),
+        endpoint: d.endpoint.as_ref().map(ToString::to_string),
+        redaction_off: d.effective_redaction_off(),
+        custom_terms: d.custom_terms.clone(),
     }
 }
 
@@ -284,6 +374,7 @@ fn tag_view(t: &Tag, devices_using: usize) -> TagView {
         name: t.name.clone(),
         color: t.color,
         devices_using,
+        custom_terms: t.custom_terms.clone(),
     }
 }
 
