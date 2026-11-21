@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Binding } from "../keys/api";
+import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import { Endpoints } from "./Endpoints";
 import { Shortcuts } from "./Shortcuts";
@@ -164,6 +165,7 @@ export function SettingsModal({
         }}
       >
         <div className="srx-set__hd" {...drag.handleProps}>
+          <Icon name="settings" size={16} />
           <h2 id={`${ids}-title`}>{t("settings.title")}</h2>
           <button type="button" className="srx-set__x" ref={closeRef} aria-label={t("app.close")} onClick={onClose}>
             ✕

@@ -129,6 +129,19 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(within(nav).getByRole("button", { name: "Logs and storage" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("sizes the select wrapper to the select, so the chevron sits against the box", () => {
+    const css = readFileSync(resolve(__dirname, "settings.css"), "utf8");
+    const rule = css.match(/\.srx-set \.srx-select\s*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(rule).toMatch(/display:\s*inline-block/);
+  });
+
+  it("draws the gear in front of the title, as figure 6 does", () => {
+    setup();
+
+    expect(document.querySelector(".srx-set__hd svg[data-icon='settings']")).not.toBeNull();
+  });
+
   it("starts on the first section", () => {
     setup();
 

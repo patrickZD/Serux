@@ -3,6 +3,8 @@ import "../theme/dialog.css";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../theme/Icon";
+
 import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
 import type { Catalog, DeviceForm as DeviceFormData, DeviceView } from "./api";
@@ -75,11 +77,15 @@ export function DeviceForm({
         aria-labelledby={`${ids}-title`}
       >
         <div className="srx-nf__hd" {...drag.handleProps}>
+          <Icon name="devices" size={16} />
           <h2 id={`${ids}-title`}>
             {initial === undefined
               ? t("device.newTitle")
               : t("device.editTitle")}
           </h2>
+          <button type="button" className="srx-nf__x" aria-label={t("app.close")} onClick={onCancel}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
 
         <div className="srx-nf__bd">

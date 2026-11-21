@@ -268,7 +268,11 @@ export function NewSerialDialog({
         aria-labelledby={`${ids}-title`}
       >
         <div className="srx-nf__hd" {...drag.handleProps}>
+          <Icon name="serial" size={16} />
           <h2 id={`${ids}-title`}>{t("serial.title")}</h2>
+          <button type="button" className="srx-nf__x" aria-label={t("app.close")} onClick={onCancel}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
 
         <div className="srx-nf__bd">

@@ -269,6 +269,14 @@ describe("NewSshDialog submit", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("has a close button in the header, like the serial dialog", () => {
+    const { onCancel } = open();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onCancel).toHaveBeenCalled();
+  });
+
   it("cancels", () => {
     const { onCancel } = open();
 

@@ -287,6 +287,15 @@ describe("NewSerialDialog", () => {
     expect(await screen.findByText("No serial ports found")).toBeTruthy();
   });
 
+  it("has a close button in the header, as figure 7 draws", async () => {
+    const { onCancel } = await open();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onCancel).toHaveBeenCalled();
+    expect(document.querySelector(".srx-nf__hd svg")).not.toBeNull();
+  });
+
   it("cancels", async () => {
     const { onCancel } = await open();
 

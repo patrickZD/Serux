@@ -206,3 +206,14 @@ describe("DeviceForm", () => {
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ name: "  Thor A  ", modelNo: null });
   });
 });
+
+describe("DeviceForm header (figure 8)", () => {
+  it("has a close button that cancels, beside the title", () => {
+    const onCancel = vi.fn();
+    render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={onCancel} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onCancel).toHaveBeenCalled();
+  });
+});

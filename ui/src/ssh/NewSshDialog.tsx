@@ -4,6 +4,8 @@ import "./ssh.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../theme/Icon";
+
 import type { Catalog } from "../device/api";
 import { Select } from "../theme/Select";
 import { defaultConnectionName, validateConnectionName } from "../serial/rules";
@@ -177,7 +179,11 @@ export function NewSshDialog({
         aria-labelledby={`${ids}-title`}
       >
         <div className="srx-nf__hd" {...drag.handleProps}>
+          <Icon name="ssh" size={16} />
           <h2 id={`${ids}-title`}>{t("ssh.title")}</h2>
+          <button type="button" className="srx-nf__x" aria-label={t("app.close")} onClick={onCancel}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
 
         <div className="srx-nf__bd">

@@ -15,6 +15,7 @@
   overflow: hidden;
   padding: 28px 16px;
   background: var(--srx-scrim);
+  backdrop-filter: blur(2px);
   z-index: 100;
 }
 
@@ -25,9 +26,28 @@
   color: var(--srx-fg-primary);
   border: 1px solid var(--srx-line);
   border-radius: 10px;
+  box-shadow: var(--srx-shadow-lg);
   overflow: hidden;
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+.srx-nf__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-nf__x:hover {
+  background: var(--srx-bg-sunken);
 }
 
 .srx-nf__hd {
@@ -275,7 +295,15 @@
 
 .srx-nf__ft button:disabled {
   opacity: 0.6;
-  cursor: default;
+  cursor: not-allowed;
+}
+
+/* A primary button that cannot be pressed reads as off, not as a dimmed call to action. */
+.srx-nf__ft button[type="submit"]:disabled {
+  color: var(--srx-fg-muted);
+  background: var(--srx-bg-sunken);
+  border-color: var(--srx-line);
+  opacity: 1;
 }
 
 @media (max-width: 640px) {
