@@ -9,20 +9,12 @@
 //! The entry uses a name no real device has and is removed at the end, even
 //! when an assertion fails.
 
-use std::sync::Arc;
-
 use serux_store::credential::{CredentialError, CredentialVault, Durability};
 use serux_store::meta::CredentialRef;
 use serux_types::secret::WriteBytes;
 
 fn os_vault() -> CredentialVault {
-    #[cfg(windows)]
-    let store = windows_native_keyring_store::Store::new().expect("Windows credential store");
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let store =
-        zbus_secret_service_keyring_store::Store::new().expect("Secret Service on the session bus");
-    let store: Arc<keyring_core::CredentialStore> = store;
-    CredentialVault::new(store)
+    CredentialVault::os().expect("the platform credential store")
 }
 
 /// Removes the entry when dropped, so a failed assertion leaves nothing behind.

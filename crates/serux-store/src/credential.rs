@@ -83,6 +83,25 @@ impl CredentialVault {
         Self { store }
     }
 
+    /// The vault on the platform's own credential store: Credential Manager on
+    /// Windows, Secret Service on Linux (DESIGN.md 4.12). Fails when that store
+    /// cannot be reached, for example no Secret Service on the session bus.
+    pub fn os() -> Result<Self, CredentialError> {
+        #[cfg(windows)]
+        let store = windows_native_keyring_store::Store::new().map_err(unavailable)?;
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let store = zbus_secret_service_keyring_store::Store::new().map_err(unavailable)?;
+        #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
+        {
+            let store: Arc<CredentialStore> = store;
+            Ok(Self::new(store))
+        }
+        #[cfg(not(any(windows, all(unix, not(target_os = "macos")))))]
+        Err(CredentialError::Unavailable(
+            "this platform has no supported credential store".to_owned(),
+        ))
+    }
+
     pub fn durability(&self) -> Durability {
         match self.store.persistence() {
             CredentialPersistence::UntilDelete => Durability::Persistent,

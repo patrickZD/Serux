@@ -10,7 +10,7 @@ use std::ops::RangeInclusive;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::EndpointId;
+use serux_types::ids::{is_reserved_id_word, EndpointId};
 
 use crate::credential::CredentialVault;
 use crate::meta::CredentialRef;
@@ -98,6 +98,45 @@ impl Endpoint {
     pub fn fallbacks_or_default(&self) -> bool {
         self.fallbacks.unwrap_or(true)
     }
+}
+
+impl Endpoint {
+    /// Host and port a connection to this endpoint goes to, as the egress check
+    /// sees them. An IPv6 address is returned without its brackets. The port
+    /// defaults from the scheme (443 for https, 80 for http).
+    pub fn target(&self) -> (String, u16) {
+        let (scheme, rest) = self.base_url.split_once("://").unwrap_or(("https", ""));
+        let authority = rest.split('/').next().unwrap_or("");
+        let default_port = if scheme == "http" { 80 } else { 443 };
+        let (host, port) = host_and_port(authority).unwrap_or((authority, None));
+        (host.to_owned(), port.unwrap_or(default_port))
+    }
+
+    /// Host and port of the proxy, which is checked as well as the target.
+    pub fn proxy_target(&self) -> Option<(String, u16)> {
+        let rest = self.proxy.as_deref()?.strip_prefix("http://")?;
+        let (host, port) = host_and_port(rest)?;
+        Some((host.to_owned(), port?))
+    }
+}
+
+/// An id for a new endpoint, from its name. Reserved words and ids in use are
+/// skipped with a numeric suffix; a name with no ASCII letters or digits gets
+/// `model`.
+pub fn suggest_id(name: &str, existing: &[Endpoint]) -> EndpointId {
+    let slug = crate::device::slugify(name);
+    // `slugify` answers "device" for a name it cannot use, which is wrong here.
+    let base = if slug == "device" {
+        "model"
+    } else {
+        slug.as_str()
+    };
+    let id = crate::device::unique_slug(base, |candidate| {
+        is_reserved_id_word(candidate) || existing.iter().any(|e| e.id.as_str() == candidate)
+    });
+    // `unique_slug` only returns slugs, and the reserved word is never returned.
+    EndpointId::new(&id)
+        .unwrap_or_else(|_| EndpointId::new("model").expect("model is a valid endpoint id"))
 }
 
 /// The whole list and the endpoint used when a device picks none.
@@ -860,5 +899,58 @@ proxy = "http://127.0.0.1:3128"
         let main = EndpointId::new("main").unwrap();
         assert!(delete_endpoint(dir.path(), &mock_vault(), &main).is_err());
         assert_eq!(file_text(&dir), broken);
+    }
+
+    fn first(text: &str) -> Endpoint {
+        doc(&TempDir::new(), text).endpoints.endpoints.remove(0)
+    }
+
+    #[test]
+    fn the_target_is_the_host_and_port_the_connection_goes_to() {
+        assert_eq!(
+            first(ANTHROPIC).target(),
+            ("api.anthropic.com".to_owned(), 443)
+        );
+        assert_eq!(first(OPENAI).target(), ("127.0.0.1".to_owned(), 8000));
+        let plain = ANTHROPIC.replace(
+            "https://api.anthropic.com",
+            "https://gw.example.com:8443/base",
+        );
+        assert_eq!(first(&plain).target(), ("gw.example.com".to_owned(), 8443));
+        let v6 = OPENAI.replace("http://127.0.0.1:8000/v1", "http://[::1]:11434/v1");
+        assert_eq!(first(&v6).target(), ("::1".to_owned(), 11434));
+        let local = OPENAI.replace("http://127.0.0.1:8000/v1", "http://localhost/v1");
+        assert_eq!(first(&local).target(), ("localhost".to_owned(), 80));
+    }
+
+    #[test]
+    fn the_proxy_target_is_checked_next_to_the_endpoint() {
+        assert_eq!(
+            first(OPENAI).proxy_target(),
+            Some(("127.0.0.1".to_owned(), 3128))
+        );
+        assert_eq!(first(ANTHROPIC).proxy_target(), None);
+    }
+
+    fn named(id: &str) -> Endpoint {
+        let mut e = first(ANTHROPIC);
+        e.id = EndpointId::new(id).unwrap();
+        e.key_ref = None;
+        e
+    }
+
+    #[test]
+    fn a_suggested_id_comes_from_the_name_and_avoids_taken_ones() {
+        let taken = [named("my-vllm")];
+        assert_eq!(suggest_id("Lab vLLM", &taken).as_str(), "lab-vllm");
+        assert_eq!(suggest_id("My vLLM", &taken).as_str(), "my-vllm-2");
+    }
+
+    #[test]
+    fn a_suggested_id_is_never_the_reserved_word_or_empty() {
+        assert_eq!(suggest_id("Endpoint", &[]).as_str(), "endpoint-2");
+        assert_eq!(suggest_id("本地模型", &[]).as_str(), "model");
+        assert_eq!(suggest_id("  ", &[]).as_str(), "model");
+        assert_eq!(suggest_id(&"x".repeat(100), &[]).as_str().len(), 32);
     }
 }

@@ -79,7 +79,7 @@ pub fn slugify(name: &str) -> String {
 
 /// `base`, or `base-2`, `base-3`, ... the first that `taken` does not hold.
 /// The suffix is counted inside the length limit, so the result is still a slug.
-fn unique_slug(base: &str, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn unique_slug(base: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {
         return base.to_owned();
     }

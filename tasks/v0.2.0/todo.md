@@ -74,6 +74,9 @@ product_version: v0.2.0
   - 验收：设置窗口新增“模型端点”分区：列表、新增、修改、删除、设为默认、测试连接。key 输入框遮盖，保存后只显示“已保存”，只能替换或删除，界面拿不到原值。Tauri 命令 `endpoint_list`、`endpoint_save`（key 经 WebView 一次，后端存入凭据库后清零）、`endpoint_delete`、`endpoint_test`（流式结果经 `ipc::Channel` 推回）。白名单由 `endpoints.toml` 生成，删除端点后再测试被拒绝并显示原因。OpenAI 兼容端点保存时 `tools` 为 `unknown`，界面提示“测试连接后才能让 AI 读终端”，测试时探测工具调用，不支持则标“仅分析”；Anthropic 协议的端点保存时直接记为 `yes`。`network.enabled = disabled` 时非回环端点的测试被拒绝，界面说明原因。
   - Verify：`cargo test -p serux-app endpoint`（命令往返、删除后被拒、`disabled` 下被拒）；`npm test`（分区的增删改、key 不回显、仅分析标记）；`GATE`；手动：mock 服务上点“测试连接”看到流式文字。
   - 依赖：T49、T50、T51。文件：`src-tauri/src/endpoint_commands.rs`、`src-tauri/src/egress.rs`（改）、`ui/src/settings/{Endpoints.tsx,endpointsApi.ts}`、`ui/src/settings/SettingsModal.tsx`（改）。规模：M。
+  - 拆分（2026-11-21）：T52 触及文件远超 5 个，拆成五步各自提交。T52a1 `serux-store`：`CredentialVault::os()`（系统凭据库）、`Endpoint::target()` 和 `proxy_target()`（出口白名单用的主机和端口）、`suggest_id`（端点 id 从名字生成，保留词算已占用）。T52a2 应用侧 `src-tauri/src/endpoint_runtime.rs`：出口策略（模式加按 `endpoints.toml` 生成的白名单，用途 `Model`，代理也进白名单）、`KeyProvider` 适配、端点配置到 `serux-llm` 配置的转换，`egress.rs` 加模型白名单。T52a3 `src-tauri/src/endpoint_commands.rs`：`endpoint_list`、`endpoint_save`、`endpoint_delete`、`endpoint_set_default`。T52a4 `endpoint_test`（`ipc::Channel` 推送流式结果，OpenAI 兼容端点顺带探测工具调用并写回 `tools`）。T52b 界面：`ui/src/settings/{endpointsApi.ts,Endpoints.tsx}`、`SettingsModal.tsx`、中英文文案和测试。
+  - 说明：真实 key 的验证按你的决定放在 UI 和 e2e 之后；T52 全程只用 mock 端点和内存凭据库，测试不碰系统凭据库。
+  - 进度 T52a1（2026-11-21）：完成。`CredentialVault::os()`（Windows 凭据管理器、Linux Secret Service，后端 crate 本来就是 `serux-store` 的平台依赖，无新依赖）；`Endpoint::target()`（主机和端口，IPv6 不带方括号，端口按协议默认 443 或 80）、`Endpoint::proxy_target()`；`suggest_id(name, existing)`（保留词和已占用的 id 加数字后缀，纯中文名得到 `model`）。`cargo test -p serux-store` 345 个通过，clippy、fmt 通过。`CredentialVault::os()` 没有 CI 测试（会写真实凭据库），我在本机手动跑了 `cargo test -p serux-store --test os_credential_store -- --ignored`，通过；该测试现在改用 `CredentialVault::os()`，写入和删除的是占位字节，不是真实 key。
 
 ### 检查点 C1（T52 之后）
 
