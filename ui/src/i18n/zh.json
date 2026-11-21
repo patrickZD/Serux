@@ -146,6 +146,7 @@
     "expand": "展开设备栏",
     "version": "v{{version}}",
     "skipWelcome": "启动时跳过本页",
+    "searchSessions": "搜索会话…",
     "tagline": "灵境 FAE AI 应用工作台",
     "guideSearch": "搜索手册",
     "guideSoon": "AI 上线后可用",

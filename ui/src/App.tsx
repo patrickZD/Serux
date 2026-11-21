@@ -400,7 +400,11 @@ export function App() {
         checked={{ "view.sidebar": !barCollapsed }}
       />
       <RecoveryNotice />
-      <Toolstrip onNew={() => openDialog("serial")} onDevices={() => setDevicesOpen(true)} />
+      <Toolstrip
+        onNew={() => openDialog("serial")}
+        onDevices={() => setDevicesOpen(true)}
+        onSearch={menuActions["tools.palette"]}
+      />
       <div className="srx-shell__body">
       <DeviceBar
         devices={catalog?.devices ?? EMPTY_CATALOG.devices}

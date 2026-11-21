@@ -79,6 +79,9 @@ export const LUCIDE_NAMES = {
   unplug: "unplug",
   restore: "rotate-ccw",
   guide: "book-open",
+  // The two toolstrip icons are the prototype's own drawings (figure 2), not Lucide shapes.
+  newSession: "prototype:new-session",
+  deviceHost: "prototype:device-host",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -205,5 +208,18 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   guide: [
     ["path", {"d":"M12 7v14"}],
     ["path", {"d":"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"}],
+  ],
+  newSession: [
+    ["rect", {"x":"2","y":"3","width":"20","height":"14","rx":"2"}],
+    ["path", {"d":"M8 21h8"}],
+    ["path", {"d":"M12 17v4"}],
+    ["path", {"d":"m8 8 3 3-3 3"}],
+    ["path", {"d":"M13 14h4"}],
+  ],
+  deviceHost: [
+    ["rect", {"x":"2","y":"7","width":"20","height":"12","rx":"2"}],
+    ["path", {"d":"M6 11v4"}],
+    ["path", {"d":"M10 11v4"}],
+    ["circle", {"cx":"17","cy":"13","r":"1.5"}],
   ],
 };

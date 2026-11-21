@@ -1221,3 +1221,30 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
 }
+
+.srx-toolstrip__grow {
+  flex: 1;
+}
+
+.srx-toolstrip__search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-toolstrip__search:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-toolstrip__search:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: -1px;
+}

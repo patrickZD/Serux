@@ -146,6 +146,7 @@
     "expand": "Expand device bar",
     "version": "v{{version}}",
     "skipWelcome": "Skip this page at startup",
+    "searchSessions": "Search sessions…",
     "tagline": "FAE AI workbench",
     "guideSearch": "Search playbooks",
     "guideSoon": "Available when AI ships",

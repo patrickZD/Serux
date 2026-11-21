@@ -224,6 +224,32 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(onDevices).toHaveBeenCalledTimes(1);
   });
 
+  it("draws the prototype's own icons for New session and Devices", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "New session" }).querySelector("svg")?.getAttribute("data-icon")).toBe(
+      "newSession",
+    );
+    expect(screen.getByRole("button", { name: "Devices" }).querySelector("svg")?.getAttribute("data-icon")).toBe(
+      "deviceHost",
+    );
+  });
+
+  it("has a Search sessions field at the right end that opens the same search as the title bar", () => {
+    const onSearch = vi.fn();
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} onSearch={onSearch} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Search sessions…" }));
+
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no search field when there is nothing for it to open", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: "Search sessions…" })).toBeNull();
+  });
+
   it("stacks the icon over its label, as the prototype does", () => {
     const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
     const rule = css.match(/\.srx-tool\s*\{[^}]*\}/)?.[0] ?? "";
