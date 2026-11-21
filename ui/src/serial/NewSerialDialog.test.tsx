@@ -9,6 +9,14 @@ import type { SavedConnection } from "./rules";
 
 const { api } = vi.hoisted(() => ({ api: { listPorts: vi.fn() } }));
 
+vi.mock("../tags/TagPicker", () => ({
+  TagPicker: ({ onPick }: { onPick: (id: string) => void }) => (
+    <button type="button" onClick={() => onPick("globex")}>
+      pick globex
+    </button>
+  ),
+}));
+
 vi.mock("./api", async (importOriginal) => {
   const real = await importOriginal<typeof import("./api")>();
   return { ...real, ...api };
@@ -369,11 +377,43 @@ describe("NewSerialDialog", () => {
     expect((screen.getByLabelText("Connection name") as HTMLInputElement).value).toBe("n60-a1d1-debug");
   });
 
-  it("shows the device's tags without letting them be edited here", async () => {
+  it("shows the device's tags as plain pills when nothing can change them", async () => {
     await open();
 
     expect(screen.getByText("ACME")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /remove tag/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add" })).toBeNull();
+  });
+
+  it("removes a tag of the chosen device from the dialog (figure 7)", async () => {
+    const onTagsChange = vi.fn().mockResolvedValue(undefined);
+    render(<NewSerialDialog catalog={catalog} connections={{}} onSubmit={vi.fn()} onCancel={vi.fn()} onTagsChange={onTagsChange} />);
+    await screen.findByText("COM5");
+
+    fireEvent.click(screen.getByRole("button", { name: /remove tag ACME/i }));
+
+    await waitFor(() => expect(onTagsChange).toHaveBeenCalledWith("n60-a1d1", []));
+  });
+
+  it("adds a tag to the chosen device through the picker", async () => {
+    const onTagsChange = vi.fn().mockResolvedValue(undefined);
+    render(<NewSerialDialog catalog={catalog} connections={{}} onSubmit={vi.fn()} onCancel={vi.fn()} onTagsChange={onTagsChange} />);
+    await screen.findByText("COM5");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "pick globex" }));
+
+    await waitFor(() => expect(onTagsChange).toHaveBeenCalledWith("n60-a1d1", ["acme", "globex"]));
+  });
+
+  it("shows why a tag change did not stick and keeps the dialog open", async () => {
+    const onTagsChange = vi.fn().mockRejectedValue(new Error("could not save the device"));
+    render(<NewSerialDialog catalog={catalog} connections={{}} onSubmit={vi.fn()} onCancel={vi.fn()} onTagsChange={onTagsChange} />);
+    await screen.findByText("COM5");
+
+    fireEvent.click(screen.getByRole("button", { name: /remove tag ACME/i }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not save"));
   });
 
   it("lets a device open another serial connection while one is up, and names it apart", async () => {

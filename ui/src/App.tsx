@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
-import { getCatalog, type Catalog } from "./device/api";
+import { getCatalog, updateDevice, type Catalog } from "./device/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
@@ -549,6 +549,19 @@ export function App() {
           connections={serialConnections}
           onSubmit={openSerialFrom}
           onCancel={() => setDialog(null)}
+          onTagsChange={async (deviceId, tags) => {
+            const d = catalog.devices.find((x) => x.id === deviceId);
+            if (d !== undefined) {
+              setCatalog(
+                await updateDevice(deviceId, {
+                  name: d.name,
+                  modelNo: d.modelNo ?? undefined,
+                  softwareVersion: d.softwareVersion ?? undefined,
+                  tags,
+                }),
+              );
+            }
+          }}
           onDisconnect={async (_device, name) => {
             const tab = shell.tabs.find((x) => x.kind === "serial" && x.name === name);
             if (tab !== undefined) {

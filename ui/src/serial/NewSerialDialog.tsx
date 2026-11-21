@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Catalog, TagView } from "../device/api";
+import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
 import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
@@ -62,6 +63,7 @@ export function NewSerialDialog({
   onSubmit,
   onCancel,
   onDisconnect,
+  onTagsChange,
   initialDeviceId,
   loadPorts = listPorts,
 }: {
@@ -75,6 +77,11 @@ export function NewSerialDialog({
    * the notice still shows but offers no button.
    */
   onDisconnect?: (deviceId: string, connectionName: string) => Promise<void>;
+  /**
+   * Saves a new tag list for a device. Tags belong to the device, so changing
+   * them here changes them everywhere. Without it the tags are shown, not edited.
+   */
+  onTagsChange?: (deviceId: string, tags: string[]) => Promise<void>;
   /** The device the dialog starts on, when it was opened from a device. Falls back to the first. */
   initialDeviceId?: string;
   /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
@@ -96,6 +103,7 @@ export function NewSerialDialog({
   const [baudChoice, setBaudChoice] = useState(String(DEFAULT_LINE.baudRate));
   const [customBaud, setCustomBaud] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // A connection name is unique among all open connections (F-SER-10): the id
@@ -115,6 +123,18 @@ export function NewSerialDialog({
       setName(defaultConnectionName(deviceId, takenNames));
     }
   }, [deviceId, takenNames, nameEdited]);
+
+  async function changeTags(next: string[]) {
+    if (onTagsChange === undefined) {
+      return;
+    }
+    try {
+      await onTagsChange(deviceId, next);
+      setError(null);
+    } catch (reason: unknown) {
+      setError(failureText(reason));
+    }
+  }
 
   const refresh = useCallback(() => {
     setError(null);
@@ -290,9 +310,34 @@ export function NewSerialDialog({
               <span className="srx-nf__lb">{t("serial.tags")}</span>
               <div className="srx-nf__span">
                 {deviceTags.map((tag) => (
-                  <TagPill key={tag.id} tag={tag} />
+                  <TagPill
+                    key={tag.id}
+                    tag={tag}
+                    onRemove={
+                      onTagsChange === undefined
+                        ? undefined
+                        : (removed) => void changeTags(deviceTags.filter((x) => x.id !== removed).map((x) => x.id))
+                    }
+                  />
                 ))}
+                {onTagsChange !== undefined && device !== undefined && (
+                  <button type="button" className="srx-nf__add" onClick={() => setPicking(!picking)}>
+                    + {t("device.addTag")}
+                  </button>
+                )}
               </div>
+              {picking && onTagsChange !== undefined && (
+                <div className="srx-nf__picker srx-nf__span">
+                  <TagPicker
+                    exclude={deviceTags.map((x) => x.id)}
+                    onClose={() => setPicking(false)}
+                    onPick={(id) => {
+                      setPicking(false);
+                      void changeTags([...deviceTags.map((x) => x.id), id]);
+                    }}
+                  />
+                </div>
+              )}
             </div>
           </fieldset>
 
