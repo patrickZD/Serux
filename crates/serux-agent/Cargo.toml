@@ -4,4 +4,13 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+# Exposes the redactor fault-injection switch (AC-71) to other crates' tests.
+# No dependency of its own; never enabled in a release.
+testing = []
+
 [dependencies]
+serux-llm = { path = "../serux-llm" }
+# Same version `serux-types` and `serux-store` already use. Credential values
+# live in `Zeroizing` containers (DESIGN.md section 4.11, RL-03).
+zeroize = "=1.9.1"

@@ -89,10 +89,12 @@ product_version: v0.2.0
 
 ## 阶段 2 脱敏与外发
 
-- [ ] **T53 脱敏器（§4.11、ADR-0014、AC-18、RL-08）**
+- [x] **T53 脱敏器（§4.11、ADR-0014、AC-18、RL-08）**
   - 验收：`serux-agent::redact` 实现 T48 定义的 `Redactor` trait，覆盖 §4.11 全部类别：凭据精确匹配（本设备的凭据值和所有端点的 key，短于 4 字节的值不做精确匹配）、私钥块、认证头、URL 口令、敏感键值、已知格式令牌、自定义词。只按结构匹配，不按熵值。内置类别替换为 `<REDACTED:类别>`；自定义词替换为会话内一致的 `<CUSTOM_n>`，映射留在调用方持有的对象里。“不可关闭”的两类不接受关闭。凭据值放在 `Zeroizing` 容器里，随脱敏器一起丢弃时清零。应用层的 `RedactorSource` 在每个回合开始时（`spawn_blocking` 里）读出凭据并构造脱敏器，读取失败（密钥环被锁等）返回 `RedactError::Vault`，调用方据此不发送。返回脱敏后的文本和命中统计；提供一个仅测试可用的故障注入开关，供 AC-71 使用。
   - Verify：`cargo test -p serux-agent redact`：每个类别至少一个正例一个反例的表驱动测试；AC-18 的反例（域名、IP、端口、MAC、序列号、commit hash、UUID、校验和原样保留，`user:pass@host` 只换 pass）；同一自定义词在一次会话里两次出现得到同一占位符。
   - 依赖：T47。文件：`crates/serux-agent/{Cargo.toml,src/lib.rs,src/redact.rs,src/redact/rules.rs}`、测试。规模：M。
+  - 进度 T53（2026-11-21）：完成。`serux-agent::redact`：`TextRedactor` 实现 `Redactor`；所有规则先在原文上各自找出范围，再合并重叠、一次替换，所以凭据落在敏感值里也只出一个占位符、不会漏尾巴。类别：凭据精确匹配（短于 4 字节不匹配）、私钥块（没有 END 行时遮到文末）、认证头、URL 口令、敏感键值、已知格式令牌（AWS、GitHub、Anthropic/OpenAI 风格 `sk-`、Slack、Google、GitLab、npm、Stripe、JWT）、自定义词（ASCII 不分大小写，`CustomMap` 由调用方持有，按首次出现编号）。`RedactorConfig` 关闭“凭据精确匹配”或“私钥块”时 `new` 返回 `ConfigError`。`RedactorSource::load_secrets` 加 `build_redactor`，读取失败返回带 `vault: ` 前缀的 `RedactError`，用 `is_vault_error` 判断。`redact_with_stats` 返回统计。故障注入是 `FaultSwitch`，在 `#[cfg(test)]` 或 feature `testing` 下才存在。`cargo test -p serux-agent`：18 个通过；clippy（含 `--features testing`）、fmt、`cargo deny check licenses`、`check-deps.py` 通过。变异检查：最短精确匹配长度改成 1、把私钥块改成可关闭，各有一个测试失败，已还原。
+  - 与任务原文的差别：（1）`RedactError` 在 `serux-llm` 里是 `RedactError(String)`，没有 `Vault` 变体，改它要动 `serux-llm`，不在本任务文件内，所以用 `vault: ` 前缀加 `is_vault_error` 代替，T55 和 T56 用它区分原因；是否给 `serux-llm` 加变体请你决定。（2）没有引入 `regex`，全部手写匹配，只新增依赖 `serux-llm`（路径）和 `zeroize`（已在工作区，版本同 `serux-types`）。（3）敏感键名按子串匹配，`max_tokens: 100` 会被当作 `token` 键遮掉，这是“允许前后缀”的代价，偏保守。（4）不覆盖 `--password xxx` 这类空格分隔的命令行参数，也不覆盖 `curl -u user:pass`，原文规则只有键值对，已知限制。
 
 - [ ] **T54 首次外发确认与按设备的脱敏设置（F-LLM-04、AC-12、AC-72）**
   - 验收：设备档案读写 T47 定的新字段（`endpoint`、`cloud_consent`、`redaction_off`、`custom_terms`），`tags.json` 读写 `custom_terms`，旧文件照常读。发送前若端点是 `cloud` 且本设备对该端点没有确认记录，后端先发出确认询问，前端弹窗说明数据会离开本机、需客户同意；确认窗口里有“查看将发送的内容”，显示这一轮脱敏后的实际内容和字节数（`NeedConsent` 事件带这份预览，超过 4 KiB 显示开头和结尾）。同意写入设备档案和 `consent.cloud` 事件，拒绝则这次什么都不发。设备编辑窗口新增“AI 外发”一节：选端点、按类别开关（不可关闭的两类置灰）、自定义词增删；改动写 `redaction.changed` 事件。客户标签管理里可加自定义词。

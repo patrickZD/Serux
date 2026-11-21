@@ -1,8 +1,8 @@
 //! Agent loop, tools, context, redaction, knowledge packs. See DESIGN.md section 4.2.
 
-#[cfg(test)]
-mod tests {
-    /// Smoke test: the crate compiles and the test harness runs.
-    #[test]
-    fn crate_builds_and_tests_run() {}
-}
+pub mod redact;
+
+pub use redact::{
+    build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
+    RedactorSource, TextRedactor,
+};
