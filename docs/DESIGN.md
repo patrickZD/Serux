@@ -562,7 +562,7 @@ AI 面板是常驻侧边栏，自上而下分三块。
   - 引用卡片、`request_user_action` 条目：按 §3.2 显示，可跳到终端对应位置。
 - **当前任务**：显示正在执行的 Skill 名、当前动作、风险等级、停止按钮（§4.7.5）。
 
-**v0.2 的面板。** 只有对话区和输入框两块，没有任务时间线和“当前任务”（后移，spec §2.2）。头部固定显示“只读”和当前端点名，没有权限模式切换。没有配置端点时，面板只显示一句说明和“去设置”。每台设备一个会话，切换设备标签时面板跟着切（F-AI-01）。`Esc` 只在焦点位于 AI 面板内时停止回合，焦点在终端时照常发给设备（vim 不受影响）。对话中途换端点的规则见 §4.9.10 不变量 6：同协议复用历史，跨协议开新对话并带走未发送的引用。内联对话（ADR-0034 的“原地展开”）本版不做，只用侧栏。
+**v0.2 的面板。** 只有对话区和输入框两块，没有任务时间线和“当前任务”（后移，spec §2.2）。头部固定显示“只读”和当前端点名，没有权限模式切换。没有配置端点时，面板只显示一句说明和“去设置”。每台设备一个会话，切换设备标签时面板跟着切（F-AI-01）。`Esc` 只在焦点位于 AI 面板内时停止回合，焦点在终端时照常发给设备（vim 不受影响）。对话区的 Markdown 渲染器自己实现，不引入库：只认标题、段落、有序和无序列表、围栏代码块、行内代码、粗体、斜体、引用和链接（链接只显示为带地址的文字，不可点击），表格按等宽文字原样显示。它直接产出 React 元素，没有 HTML 字符串，也没有 `dangerouslySetInnerHTML`，原始 HTML 当文本显示，图片语法不产生 `<img>`（RL-15）。这也是第二道防线：WebView 的 CSP 是 `default-src 'self'; img-src 'self' data:`，远程图片本来就加载不出来，`tools/test_tauri_config.py` 断言它不被放宽（不含 `*`、`https:`、`http:`）。代码块带“复制”按钮，不带“发送到终端”按钮（v0.2 没有，设备输出可以影响 AI 的建议，一键执行要等 v0.3 的权限引擎）。对话中途换端点的规则见 §4.9.10 不变量 6：同协议复用历史，跨协议开新对话并带走未发送的引用。内联对话（ADR-0034 的“原地展开”）本版不做，只用侧栏。
 
 时间线由 `serux-agent` 的事件流驱动（§4.13），不等待模型输出结束。会话重启、断线重连后，时间线从事件流重建。跨会话打开同一设备时时间线为空，历史查询在导出报告中进行（F-AUD-03）。
 
@@ -1221,19 +1221,21 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 界面和 `serux-agent` 之间只有两种东西：界面提交**操作**（`AiOp`），后端发出**事件**（`AiEvent`）。界面不调用“跑一轮循环”，后端也不回调界面。这与 Codex 的提交队列和事件队列同构，目的有三：循环可以脱离 Tauri 做完整测试；停止是旁路操作，不排在运行中的回合后面（RL-05）；窗口重载后用快照重新接上（与 §4.14.3 同一思路）。
 
-**会话对象。** 每台设备一个 `Conversation`，由一个 tokio 任务持有。Tauri 命令只往它的收件箱投递操作，立即返回。同一时刻最多一个回合：回合运行中收到 `Send`，返回 `Busy`，不排队（v0.2 不做排队输入）。
+**会话对象。** 每台设备一个 `Conversation`，是一个由 `Mutex` 保护的状态机，加至多一个回合任务。没有收件箱，也没有常驻任务。每个操作是 `Conversation` 的一个方法：在锁内做一次短暂的同步状态转换（§4.9.10 的 `reduce`），然后立即返回。发请求、读流、跑工具都在回合任务里，它只在两次 await 之间进锁。所以 `Stop` 和 `Send` 不会互相排队：`Stop` 就是在锁里应用一个 `Aborted` 步骤。同一时刻最多一个回合：回合运行中收到 `Send`，返回 `Busy`，不排队（v0.2 不做排队输入）。
 
-**操作 `AiOp`：**
+**操作 `AiOp`**（`Conversation` 的方法，每个都是短暂的同步转换）**：**
 
 | 操作 | 参数 | 说明 |
 |---|---|---|
 | `Send` | `text`、`refs[]`、`confirm_large` | 开始一个回合。`refs` 是引用卡片的描述（连接、行范围或时间范围），内容由后端从会话记录取，不信任前端传来的文本 |
-| `Stop` | 无 | 旁路：直接触发回合任务的中止句柄，不经收件箱 |
+| `Stop` | 无 | 在锁内应用 `Aborted` 并中止回合任务，不排队、不 await（§4.9.10） |
 | `Retry` | 无 | 只在上一回合以可重试错误结束时有效，从最后一个一致点重发 |
 | `ContinueSteps` | 无 | 回合因 `<MAX_AGENT_STEPS>` 暂停时继续 |
 | `Consent` | `endpoint_id`、`allow` | 回答首次外发确认。拒绝时回合以 `declined` 结束，什么都没发 |
 | `SwitchEndpoint` | `endpoint_id` | 同协议：下条消息用新端点。跨协议：开新对话，带走未发送的引用 |
 | `New` | 无 | 丢弃历史，开始新对话 |
+
+`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoSession`（本设备现在没有会话，见下）、`NoEndpoint`（没有可用的端点）、`Closed`（对话已结束）。
 
 **条目 `Item`**：界面显示、`chat.jsonl` 记录的单位，每个有稳定的 `item_id`。
 
@@ -1261,13 +1263,22 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category`）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
 
-**增量合并。** 后端把同一条目的增量按 `<UI_FLUSH_MS>`（16 ms）合并后再发，减少 IPC 次数；条目完成前先把没发出的增量发完。界面再按帧合并（§3.6.1）。
+**快照与重载。** `ai_attach(device)` 在锁内取一份快照（`seq`、全部已完成条目、进行中的条目带已累积的内容）并同时登记事件通道，返回快照。此后通道里只有 `seq` 大于快照的事件。窗口重载后重新 attach 即可，后端不保存事件回放环。文字增量按模型流的节奏逐条发出，不做合并：模型的流式事件一秒几十条，远低于终端字节流，界面再按帧合并（§3.6.1）就够了。
 
-**快照与重载。** `ai_attach(device)` 在会话锁内取一份快照（`seq`、全部已完成条目、进行中的条目带已累积的内容）并同时登记事件通道，返回快照。此后通道里只有 `seq` 大于快照的事件。窗口重载后重新 attach 即可，后端不保存事件回放环。会话对象随应用进程存在，退出即丢弃；跨启动查看历史走 `chat.jsonl`（只读，不恢复成可继续的对话）。
+**对话的生命周期跟随会话。** 会话目录在设备的第一个连接打开时创建，最后一个连接关闭时结束（§4.13）。`chat.jsonl` 和 `llm.request` 审计事件都写在会话目录里，所以对话不能比会话活得久：
+
+- 第一个连接打开之后才能发第一条消息。此前 `Send` 返回 `NoSession`，面板提示先打开一个连接。
+- 最后一个连接关闭时，应用层调用 `Conversation::end()`：进行中的回合被中止，历史按不变量整理，对话进入 `Closed`，面板显示“对话已结束”，输入框置灰，只能“新建对话”。
+- 再次打开连接是一个新的会话目录，对话从空开始。旧对话的内容留在旧会话目录的 `chat.jsonl` 里，只读。
+- 连接断线、重连、串口热插拔都不是“关闭”，对话不受影响。
+
+会话对象随应用进程存在，退出即丢弃，`chat.jsonl` 不会被恢复成可继续的对话。
 
 #### 4.9.10 回合与历史（ADR-0043）
 
 回合状态：`Idle`，`Preparing`（收集引用、脱敏、大小检查），可选的 `AwaitingConsent`，`Streaming`，可重复的 `RunningTools` 后接 `Streaming`，最后回到 `Idle`。正常结束、失败、停止都回到 `Idle`。工具调用达到步数上限时进入 `PausedAtStepLimit`。
+
+**状态机与驱动。** 所有状态变化都经过同一个纯函数 `reduce(state, step) -> events`。`state` 同时含条目列表和线上历史；`step` 是模型流的一个事件、一个工具的开始或结束、用户的停止、连接全部关闭等。`reduce` 不做 I/O，不 await，不读时钟，所以可以对它喂任意随机的 `step` 序列做属性测试，不需要网络，也不需要运行时。回合任务是它的驱动：从状态取一份历史快照（`Vec<Arc<WireMessage>>`，复制的只是指针）去发请求，把收到的每个事件包成 `step` 交给 `reduce`。条目和线上历史只由 `reduce` 修改，两者不会各改各的。每个 `step` 带回合代号，代号对不上（回合已被停止或已结束）的迟到 `step` 被 `reduce` 直接忽略。
 
 **线上历史。** 适配器收到的历史是 `Vec<WireMessage>`，由会话对象追加，**只追加，不改写，不重排**。这样系统提示词和历史前缀字节稳定，提示词缓存才有效；Anthropic 的思考块（带签名）和 compaction 块原样留在里面，由适配器按协议回传。`WireMessage` 里的文字只能是 `Redacted`（§4.11），所以历史里不可能有未脱敏的文字。条目（`Item`）是界面和日志的视图，不等于线上历史：条目可以有“已中断”这类线上历史里没有的状态。
 
@@ -1282,9 +1293,9 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 **步数。** 一个用户回合内工具调用累计达到 `<MAX_AGENT_STEPS>` 时，发 `StepLimit`，不再请求模型，等 `ContinueSteps`（计数清零）或 `Stop`。
 
-**并行工具。** 同一条助手消息里的多个 `ToolUse` 并发执行，全部完成后，结果按调用顺序放在同一条用户消息里回传。
+**并行工具。** 同一条助手消息里的多个 `ToolUse` 各自启动后依次 await，实际是并发执行。全部完成后，结果按调用顺序放在同一条用户消息里回传。
 
-**停止（RL-05）。** `ai_stop` 命令直接对回合任务的中止句柄调用中止，不经收件箱，不等待模型、网络或工具。中止后：丢弃 HTTP 响应体（连接随之关闭），取消正在执行的工具任务，按不变量 2 和 4 整理历史，发 `TurnStopped`。`<STOP_LATENCY_MS>`（200 ms）内不再有新条目或增量。实现用 `futures-util` 的 `Abortable`，不需要给 `tokio` 加 `macros` 特性。
+**停止（RL-05）。** 回合任务用 `tokio::spawn` 启动，状态里保存它的 `AbortHandle` 和一个取消标志（`AtomicBool`）。`ai_stop` 在同一次调用里做三件事：对 `AbortHandle` 调 `abort()`；置位取消标志；在锁内应用 `Aborted` 步骤。`abort()` 让回合任务在下一个 await 处被丢弃，它持有的 HTTP 响应体随之关闭。`Aborted` 步骤按不变量 2 和 4 整理历史、发 `TurnStopped`、回合代号加一，此后回合任务在 `abort()` 生效前还能发出的步骤都因代号不符被忽略。`Stop` 不经过任何队列，也不 await，所以事件在 `<STOP_LATENCY_MS>`（200 ms）内一定出现。已经交给 `spawn_blocking` 的读取不能被强制中止，靠取消标志在读取循环里协作退出（§4.9.11）。这个实现只用 `tokio` 已有的 `rt` 特性，不需要 `select!`（`macros` 特性）和 `futures-util`。
 
 **错误与重试。** 适配器内部对 429、5xx、网络错误按 `<LLM_MAX_RETRIES>` 退避，仍失败才向上返回。`TurnFailed.retryable` 为真时界面给“重试”。`context_overflow`、`refused`、`unauthorized`、`invalid_request` 不可重试。会产生设备动作的调用不自动重发（本版没有这类调用，约束先写下，v0.3 沿用）。
 
@@ -1294,17 +1305,17 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 - `serux-agent` 在 v0.2 不依赖 `serux-console`，也不依赖 `serux-transport`（`tools/check-deps.py` 的允许集合去掉 `console`）。agent 里没有任何写入连接的函数，也看不到 `WriteBytes`。v0.3 加执行引擎时才加回 `console`，同时引入 `Approved<_>`（§4.8）。
 - 工具通过两个 trait 接触外界，都在 `serux-agent` 里定义，由应用层实现：`TerminalReader`（只有读方法）和 `Redactor`（脱敏）。没有 `TerminalWriter`。
-- 工具 trait 只有 `ReadTool`。v0.3 会发送字节的工具实现另一个 trait，不能注册进 `ReadToolSet`。
+- 工具是 `ReadTool` 枚举（三个变体），不是 trait 对象。v0.3 会发送字节的工具是另一个枚举 `ActionTool`，类型不同，放不进只读工具集。枚举分发还免去了异步 trait 的装箱，不需要额外的依赖。
 
-**`ReadTool`：**
+**`ReadTool` 的方法：**
 
-| 成员 | 说明 |
+| 方法 | 说明 |
 |---|---|
 | `spec()` | 名称、描述、输入 JSON Schema。静态，进程内不变 |
 | `parse(input)` | 手写校验，返回类型化的入参，或 `ToolInputError`（字段名加原因，不含入参原值）。在执行前运行，失败时回传 `is_error`，不执行 |
-| `run(ctx, input)` | 返回 `ToolOutcome`：`content`（已脱敏、已包定界符、已截断）、`is_error`、`summary`（给动作卡片的一行，如“读 120 行”）、`bytes_read` |
+| `run(ctx, input)` | `async fn`，返回 `ToolOutcome`：`content`（已脱敏、已包定界符、已截断）、`is_error`、`summary`（给动作卡片的一行，如“读 120 行”）、`bytes_read` |
 
-`ctx` 含设备 id、`TerminalReader`、`Redactor`、取消信号和 `<TOOL_RESULT_MAX_BYTES>`。`run` 返回装箱的 future（`futures-util::BoxFuture`），使 trait 对象可用。
+`ctx` 含设备 id、`TerminalReader`、`Redactor`、取消标志和本次允许的字节数（§4.9.12 的预算）。
 
 **工具集。** `ReadToolSet::for_endpoint(&Endpoint)`：端点的 `tools` 为 `no`（仅分析）或 `unknown` 时为空，此时请求不带 `tools` 字段，系统提示词也不写工具说明。否则是下面三个工具，按名字排序。每种协议的序列化结果在进程内只算一次，并有快照测试保证字节稳定，因为提示词缓存依赖它。
 
@@ -1319,6 +1330,8 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 连接不属于本设备时返回 `NotOnThisDevice`，不返回任何内容（F-DEV-05、AC-70）。
 
+**取消与锁。** `TerminalReader` 的方法是同步的，可能读文件，工具在 `spawn_blocking` 里调用它们。实现要守两条：读行日志和屏幕时，只在锁内拷贝需要的那一部分，立刻放锁，不在持锁时做格式化或读盘，免得拖慢终端写入；`search` 每读 1024 行检查一次取消标志，被置位就返回（`serux-store::search_log::search` 因此加一个 `should_stop` 回调参数）。这样停止之后后台读取最多多跑一小段，不会占着锁。
+
 **三个工具：**
 
 | 工具 | 入参 | 说明 |
@@ -1329,7 +1342,7 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **结果包装。** 三个工具的文字内容都包成 `<device_output connection="<id>" source="screen|lines|search" untrusted="true">…</device_output>`。内容里出现的 `<device_output` 和 `</device_output`（不分大小写）把 `<` 换成 `&lt;`，内容因此无法提前结束定界符。包装在**脱敏之后**做，防止脱敏占位符被拆开。`list_connections` 的结果由 Serux 生成，不加定界符，但连接名是用户填的，一样按文本处理。
 
-**截断。** 总字节超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头部和尾部各一半，中间写一行 `[…省略 N 字节…]`，不在 UTF-8 字符中间切断。`is_error` 为假，`summary` 注明被截断。模型要看被省略的部分时，用更小的 `last_n` 或 `since` 再读。
+**截断。** 总字节超过本次允许的字节数（§4.9.12 的预算，上限是 `<TOOL_RESULT_MAX_BYTES>`）时保留头部和尾部各一半，中间写一行 `[…省略 N 字节…]`，不在 UTF-8 字符中间切断。`is_error` 为假，`summary` 注明被截断。模型要看被省略的部分时，用更小的 `last_n` 或 `since` 再读。
 
 #### 4.9.12 提示词与上下文计量（ADR-0043）
 
@@ -1339,21 +1352,45 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **计量。** `ContextMeter` 记两个数：`measured`（最近一次响应报告的输入 token 数）和 `estimated`（其后追加的文字，按每 3 字节 1 token 估算）。上限取端点的 `context_tokens`（OpenAI 兼容端点必填，默认 32768），Anthropic 端点用模型已知上限。`measured + estimated` 达到上限的 80% 时发一次 `Notice(context_near)`，回落后再次越过才再发。Anthropic 端点开启服务端压缩时，收到的压缩块原样留在历史里，并发 `Notice(compacted)`。Serux 自己不写摘要（spec Q4）。
 
+**预算。** 工具结果的大小由上下文大小决定，不用固定值，否则小上下文的模型读几次就满：
+
+- 单个结果的字节上限 = `clamp(context_tokens × 3 × 10%, 2 KiB, <TOOL_RESULT_MAX_BYTES>)`。32768 token 的端点约 9.6 KiB；1M token 的 Anthropic 端点取上限 16 KiB。
+- 一个用户回合内工具结果的字节总额 = `context_tokens × 3 × 40%`。32768 token 的端点约 38 KiB，大约 4 次满额读取；1M 的端点约 1.2 MiB，实际由 `<MAX_AGENT_STEPS>` 先限制。
+- 每次执行工具前，实际允许的字节数 = `min(单个上限, 总额剩余)`。剩余不足 1 KiB 时，工具不执行，直接返回 `is_error` 的固定结果：“本回合的读取额度已用完。请基于已读到的内容给出结论，或请用户缩小范围、新开对话。”
+- `measured + estimated` 达到上限的 80% 之后同样处理，并发 `Notice(context_near)`。
+
+模型因此总会收到一个正常结束的信号，而不是撞上 `context_overflow`。系统提示词里写一句：工具可能返回“额度已用完”，遇到时直接给结论。这几个函数是纯函数，用表驱动测试覆盖（AC-76）。`<TOOL_RESULT_MAX_BYTES>` 只是上限。
+
 **不做的事。** 不清理旧的工具结果，不裁剪历史，不注入记忆。这些都会改写前缀，v0.2 也没有需求。上下文满了，办法是新开对话。
 
 ### 4.10 模型适配器
 
-`serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明的 thinking 块）和适配器接口：
+`serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明块）和适配器接口。适配器只有三种（Anthropic、OpenAI 兼容、脚本化的 `MockProvider`），是封闭集合，所以用枚举分发，不用 trait 对象，也就不需要装箱的 `Stream` 和 `futures-util`（ADR-0043 D-J）：
 
 ```rust
-// DESIGN.md §4.10: provider-neutral streaming interface.
-pub trait ModelAdapter: Send + Sync {
-    fn capabilities(&self) -> AdapterCapabilities; // tool calling, parallel calls, context size
-    fn stream(&self, req: TurnRequest) -> BoxStream<'static, Result<StreamEvent, LlmError>>;
+// DESIGN.md §4.10: provider-neutral streaming interface, closed set, no trait object.
+pub enum Adapter { Anthropic(AnthropicAdapter), OpenAi(OpenAiAdapter), Scripted(ScriptedAdapter) }
+
+impl Adapter {
+    pub fn capabilities(&self) -> AdapterCapabilities; // tool calling, context size
+    pub async fn start(&self, req: TurnRequest, io: &Io) -> Result<ModelStream, LlmError>;
+}
+
+pub struct ModelStream { /* ... */ }
+impl ModelStream {
+    pub async fn next(&mut self) -> Option<Result<StreamEvent, LlmError>>;
 }
 ```
 
+`Io` 把适配器需要的外界东西装在一起：`&dyn Egress`、`&dyn KeyProvider`、超时参数。真实适配器用 `reqwest::Response::chunk()` 逐块读取，不需要 `Stream`。
+
+**不透明块。** 思考块（带签名）、`redacted_thinking`、compaction 块、`fallback` 块是供应商给的，不能改，也没法脱敏。线上历史里用一个 `Opaque` 变体保存它们，它只能由适配器从响应里构造（构造函数是 crate 私有的），外部输入造不出来，回传时原样序列化。这是 `Redacted` 类型约束（§4.11）唯一的例外，来源是模型自己的输出而不是设备。
+
 #### 4.10.1 Anthropic 适配器
+
+**模型参数表。** 端点的 `model` 是自由文本，而 Anthropic 不同模型接受的参数不一样（自适应思考、`effort` 的档位、`strict` 工具、`fallbacks`、compaction、思考块的回传规则）。适配器里有一张按模型名匹配的表，每一项是一个 `Profile`：`thinking`（自适应、固定预算、无）、`effort`（支持的档位，或不支持）、`strict_tools`、`eager_input`、`fallbacks`、`compaction`。匹配规则：先精确匹配已知的模型 id，再按系列前缀（`claude-opus-5`、`claude-sonnet-5`、`claude-fable-5`、`claude-haiku-5`、`claude-opus-4-6` 到 `4-8`、`claude-sonnet-4-6`、`claude-haiku-4-5` 等）匹配，都不中则用 `Profile::minimal()`：不发 `thinking`、`effort`、`fallbacks`、compaction，工具不带 `strict` 和 `eager_input_streaming`，只发最基本的请求。表里每个值 T49 开工前按官方文档复核（P-12），表由表驱动测试覆盖，新模型发布后加一行即可。
+
+端点还有一个 `compat` 字段：`auto`（按表）或 `minimal`（强制最小）。端点返回 400 时，Serux 不自己降级重试（那样请求内容不可预期），错误文字提示“端点拒绝了请求参数，可在端点设置里把兼容模式改为‘最小’”。
 
 依据：claude-api skill 内置参考（缓存于 2026-10-06）。实现前按官方文档复核（P-12）。
 
@@ -1390,7 +1427,9 @@ pub trait ModelAdapter: Send + Sync {
 | `location` | `cloud`、`private` | 决定首次外发是否确认（F-LLM-04） |
 | `key_ref` | `cred://endpoint/<id>`，可空 | 空表示端点不要 key（如本机 Ollama） |
 | `effort` | `low`、`medium`、`high`、`xhigh`、`max` | 仅 `anthropic`，默认 `high`。`claude-opus-5-5` 自己的默认是 `medium`，所以必须显式发 |
-| `fallbacks` | 布尔，默认真 | 仅 `anthropic`，直连 Claude API 时有意义 |
+| `compat` | `auto`、`minimal` | 仅 `anthropic`，默认 `auto`（§4.10.1 的模型参数表）。`minimal` 强制只发最基本的请求 |
+| `proxy` | `http://host:port`，可空 | 该端点走的 HTTP 代理。只支持 CONNECT 隧道的无认证代理；不支持 SOCKS、也不支持 NTLM、Kerberos 认证的代理。空表示直连 |
+| `fallbacks` | 布尔，默认真 | 仅 `anthropic`，且 `compat=auto` 时，直连 Claude API 才有意义 |
 | `context_tokens` | 整数 | 仅 `openai` |
 | `tools` | `unknown`、`yes`、`no` | `anthropic` 协议的端点保存时记为 `yes`，不探测。`openai` 协议的端点保存时为 `unknown`，由“测试连接”探测后改为 `yes` 或 `no`。`unknown` 按 `no` 处理，请求不带工具，所以保存后界面提示“测试连接后才能让 AI 读终端” |
 
@@ -1400,13 +1439,13 @@ pub trait ModelAdapter: Send + Sync {
 
 - 每次请求前调用 `Egress::verdict(Target{host, port, Purpose::Model})`。`Egress` 是 `serux-llm` 自己定义的小 trait，应用层用 `serux-network::check` 和当前白名单实现它（`serux-transport` 的 `EgressGuard` 在另一个 crate，llm 不能依赖）。拒绝时返回 `egress_denied`，不建立连接，应用层写 `network.rejected`。
 - 不跟随重定向（`redirect::Policy::none()`）：重定向会把请求带到没检查过的主机。3xx 当作错误。
-- 不使用系统代理：代理会让实际连接的主机和判定的主机不一致（plan D11）。
+- 不使用系统代理，也不读 `HTTP_PROXY` 等环境变量。要走代理，在端点上显式写 `proxy`：联网检查对**目标主机**（`base_url`）和**代理的 `host:port`** 各判定一次，两者都要在白名单里（代理地址是用户在端点里写的，视为已配置）。`disabled` 模式下代理也必须是回环地址。TLS 仍然是和目标之间端到端的；公司代理如果做 TLS 解密，它的 CA 要在系统信任库里。
 - `network.enabled = disabled`（只允许回环）时，把主机名固定解析到回环地址，不走系统解析，防止 `localhost` 被解析到别处。
-- TLS 用 `rustls`，加密后端 `ring`，证书用系统信任库（`rustls-platform-verifier`）。没有“忽略证书错误”的选项。公司内网的自签名 CA 装进系统信任库即可。
+- TLS 用 `rustls`，加密后端 `ring`。`reqwest` 用 `rustls-no-provider`，所以 `HttpTransport` 创建时要先装上 `ring` 作为进程默认的加密后端（用 `std::sync::Once`，只装一次），否则第一次请求会 panic；测试里构造一次 `HttpTransport` 并对本机回环发一次请求。`rustls` 只是把已有的传递依赖提升为直接依赖，锁文件里没有新 crate。证书用系统信任库（`rustls-platform-verifier`）。没有“忽略证书错误”的选项。公司内网的自签名 CA 装进系统信任库即可。
 - 超时：连接 10 秒；流中 `<LLM_IDLE_TIMEOUT_S>` 内没有任何数据则超时。单个 SSE 事件超过 1 MiB 视为协议错误并断开，防止对端把内存撑满。
 - 请求体和响应体不写日志。`llm.request` 事件只有端点 id、模型、请求字节数和脱敏命中数。
 
-**密钥。** key 存系统凭据存储，引用 `cred://endpoint/<id>`。适配器通过 `KeyProvider` 在**每次请求前**取 key，放进标记为敏感的请求头，请求发出后立即清零，不在适配器里长期持有。`Debug` 输出不含 key。设置窗口里 key 只出现一次：用户输入，经 WebView 一次，由后端写入凭据库后清零。之后界面只显示“已保存”，能替换或删除，不能读回。
+**密钥。** 同一个 `Client`（连接池）按端点缓存，端点配置变化时重建。key 存系统凭据存储，引用 `cred://endpoint/<id>`。适配器通过 `KeyProvider` 在**每次请求前**取 key，放进标记为敏感的请求头，请求发出后立即清零，不在适配器里长期持有。`Debug` 输出不含 key。设置窗口里 key 只出现一次：用户输入，经 WebView 一次，由后端写入凭据库后清零。之后界面只显示“已保存”，能替换或删除，不能读回。
 
 **四个只在 `serux-llm` 里的约束：**
 
@@ -1439,7 +1478,9 @@ pub trait ModelAdapter: Send + Sync {
 - 自定义类别使用会话内一致的占位符（如 `<CUSTOM_1>`），映射只存本地。AI 生成的命令中出现自定义占位符时，执行前还原为原值，审批卡片显示还原后的内容，审计同时记录两者。添加自定义规则时界面提示：该词如果出现在主机名或域名中，会影响 AI 的网络排查。
 - 脱敏器出错时不发送（RL-08）。
 - 已知限制：规则匹配可能漏掉未登记格式的密钥，PRD 中向用户说明。
-- 类型约束（ADR-0043）：`serux-llm` 的消息里，所有会发给端点的文字都是 `Redacted` 类型。它的构造函数只有两种：接收一个 `&dyn Redactor`（脱敏器，由 `serux-agent` 实现，可能失败），或接收 `&'static str`（编译进程序的固定文字，如系统提示词）。没有第三种。所以适配器收不到未脱敏的文字，脱敏器出错时请求无法构造。
+- 类型约束（ADR-0043）：`serux-llm` 的消息里，所有会发给端点的文字都是 `Redacted` 类型。它的构造函数只有两种：接收一个 `&dyn Redactor`（脱敏器，由 `serux-agent` 实现，可能失败），或接收 `&'static str`（编译进程序的固定文字，如系统提示词）。没有第三种（供应商给的不透明块除外，见 §4.10）。所以适配器收不到未脱敏的文字，脱敏器出错时请求无法构造。`Redacted` 证明的是“这段文字经过了脱敏器”，不是“里面没有密钥”：规则按结构匹配，漏报是已知限制，所以首次外发确认窗口要让人看到实际内容（下一条）。
+- 凭据的生命周期：“凭据精确匹配”需要把明文凭据读进内存。应用层在每个回合开始时（`Preparing`）一次性读出本设备所有 `cred://<device>/*` 的值和所有端点的 key，放进 `Zeroizing` 容器交给脱敏器，回合结束（含失败、停止）时随脱敏器一起丢弃并清零，不跨回合保留。短于 4 字节的值不做精确匹配（会把日志里的普通词全替换掉），其余规则仍然生效。读取失败（如 Linux 的密钥环被锁）时按“脱敏器出错”处理：这一轮不发送，提示“无法读取凭据存储，为避免泄露这一轮没有发送，解锁后重试”。
+- 首次外发确认（F-LLM-04）的窗口里有“查看将发送的内容”：显示这一轮脱敏后的实际内容和字节数（超过 4 KiB 时显示开头和结尾），这是用户亲眼检查脱敏效果的第一个机会。`NeedConsent` 事件带这份预览。
 
 ### 4.12 凭据存储
 
@@ -1487,7 +1528,7 @@ pub trait ModelAdapter: Send + Sync {
 | `tool` | 工具名、入参、结果文字（已脱敏、已包装、已截断）、`is_error` |
 | `note` | 停止、失败、丢弃的思考块等：`what` 加固定原因 |
 
-不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
+`chat.jsonl` 在会话目录里，随会话创建和结束（§4.9.9）。不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
 
 事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（某设备对某个 `cloud` 端点的首次外发确认，含结果）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。
 
@@ -1956,6 +1997,8 @@ v0.1 注册的命令：
 | AC-72 | 自定义词替换成会话内一致的占位符，映射不出现在请求体和 `chat.jsonl` 里。按设备关闭一个默认开启的类别后，`events.jsonl` 里有一条对应事件；“不可关闭”的类别在界面上不能关闭 | M |
 | AC-73 | 流式回复中点停止，或焦点在 AI 面板时按 `Esc`：`<STOP_LATENCY_MS>` 内不再有新增内容，mock 端点故意不关闭连接时也一样（RL-05）。焦点在终端时按 `Esc`，字节发给设备，vim 里退出插入模式正常 | M |
 | AC-74 | 从 v0.1 升级后第一次打开出现版本更新轮播，看完或关闭后重启不再出现，从帮助菜单能重新打开。轮播期间没有任何网络请求。系统开启“减少动态效果”时不自动翻页 | M |
+| AC-75 | 对话随会话结束：设备的最后一个连接关闭时，进行中的回合被中止、历史满足不变量、对话进入“已结束”，再发送返回 `NoSession` 或 `Closed`；打开新连接后是一个空的新对话，旧对话的 `chat.jsonl` 留在旧会话目录里只读。串口热插拔和 SSH 断线重连不结束对话 | M |
+| AC-76 | 预算：对 32768 token 的 OpenAI 兼容 mock 端点，让模型连续调用 `read_terminal` 读取 30 KiB 以上的终端内容，不出现 `context_overflow`，额度用完后工具返回固定的“读取额度已用完”结果，模型给出结论；对 1M token 的 Anthropic mock 端点单个结果上限为 16 KiB。预算函数用表驱动测试覆盖边界 | M |
 
 ## 8. 测试与验证策略
 

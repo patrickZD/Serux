@@ -14,7 +14,7 @@ product_version: v0.2.0
 
 # Serux v0.2.0 AI 读取与分析 todo
 
-> 评审稿。任务编号 T47 到 T68，接 v0.1 的 T46，下一版本从 T69 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。规模：S 为 1 到 2 个文件，M 为 3 到 5 个文件，任何任务触及超过 5 个文件就先拆分（测试文件和 i18n 的两个 JSON 不计）。
+> 评审稿，2026-11-21 按设计自查修订过一次（枚举分发、纯函数状态机、预算、模型参数表、不引 `futures-util` 和 Markdown 库，见 ADR-0043 D-J 到 D-Q）。任务编号 T47 到 T68，接 v0.1 的 T46，下一版本从 T69 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。规模：S 为 1 到 2 个文件，M 为 3 到 5 个文件，任何任务触及超过 5 个文件就先拆分（测试文件和 i18n 的两个 JSON 不计）。
 >
 > 通用 verify 记作 `GATE`，同 v0.1：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`cargo deny check licenses`、`python -I tools/check-deps.py`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run check:contrast`、`npm run check:licenses`。M 层的模型一律用 `MockProvider` 或本地 mock HTTP 服务，不调用真实模型 API。
 
@@ -32,14 +32,14 @@ product_version: v0.2.0
 
 ## 阶段 1 模型通路
 
-- [ ] **T48 `serux-llm` 骨架：内部消息模型、`ModelAdapter`、`MockProvider`，引入 TLS**
-  - 验收：`serux-llm` 定义与供应商无关的消息（文本、工具调用、工具结果、不透明的思考块）、`StreamEvent`（文字增量、思考增量、工具调用开始和入参增量、结束原因、用量、错误）、`LlmError`（网络、超时、401 和 403、429、5xx、拒答、入参无效）和 §4.10 的 `ModelAdapter` trait。消息里发给端点的文字一律是 `Redacted` 类型，只能由 `&dyn Redactor` 或 `&'static str` 构造（§4.11、ADR-0043 D-E），`Redactor` trait 定义在这里，实现在 `serux-agent`。定义 `Egress` trait（`verdict(&Target)`）和 `KeyProvider` trait。`WireMessage` 的 `History` 类型只追加，不提供改写接口。`MockProvider` 两种用法：回放 SSE 原文、按脚本吐 `StreamEvent`。按 plan D1 引入 `reqwest`（`rustls-no-provider`、`stream`、`json`，关默认特性）和 `rustls`（`ring`），`cargo tree` 列出新增 crate 及许可证贴进本条进度。`serux-llm` 进入 `check-deps.py` 的 `NETWORK_ALLOWED`。
-  - Verify：`cargo test -p serux-llm`（`MockProvider` 两种用法各一个测试；`Redacted` 的 `compile_fail` 文档测试，证明拿不到第三种构造方式）；`cargo deny check licenses`；`python -I tools/check-deps.py`；`GATE`。
+- [ ] **T48 `serux-llm` 骨架：消息模型、枚举分发的适配器、`MockProvider`，引入 TLS**
+  - 验收：`serux-llm` 定义与供应商无关的消息（文本、工具调用、工具结果、供应商的不透明块 `Opaque`）、`StreamEvent`（文字增量、思考增量、工具调用开始和入参增量、结束原因、用量、错误）、`LlmError`（网络、超时、401 和 403、429、5xx、拒答、入参无效、`context_overflow`），以及按 §4.10 的枚举 `Adapter`（Anthropic、OpenAI 兼容、`Scripted` 三个变体）和 `ModelStream::next()`，不用 trait 对象，不用 `futures-util`。发给端点的文字一律是 `Redacted` 类型，只能由 `&dyn Redactor` 或 `&'static str` 构造（§4.11、ADR-0043 D-E），`Opaque` 只能由适配器从响应里构造。定义 `Redactor`、`Egress`、`KeyProvider` 三个 trait（实现在应用层和 `serux-agent`）。`History` 只追加，内部是 `Vec<Arc<WireMessage>>`，不提供改写接口，提供 `snapshot()`。`Scripted` 两种用法：回放 SSE 原文、按脚本吐 `StreamEvent`。引入 `reqwest`（只开 `rustls-no-provider`，关默认特性，不开 `stream` 和 `json`）和直接依赖 `rustls`（`ring`），`HttpTransport` 创建时用 `std::sync::Once` 装上 `ring`，`cargo tree` 列出全部新 crate 及许可证，贴进本条进度。`serux-llm` 进入 `check-deps.py` 的 `NETWORK_ALLOWED`。
+  - Verify：`cargo test -p serux-llm`（`Scripted` 两种用法各一个测试；构造 `HttpTransport` 并对本机回环发一次请求，证明装了加密后端不 panic；`Redacted` 和 `Opaque` 的 `compile_fail` 文档测试，证明外部造不出）；`cargo deny check licenses`；`python -I tools/check-deps.py`；`GATE`。
   - 依赖：T47。文件：`crates/serux-llm/{Cargo.toml,src/lib.rs,src/model.rs,src/mock.rs}`、`tools/check-deps.py`。规模：M。
 
-- [ ] **T49 SSE 解析与 Anthropic 适配器（§4.10.1）**
-  - 验收：自写 SSE 解析器，任意切分字节流（属性测试）得到相同事件。请求按 spec §2.1 的参数组装：`thinking` adaptive 加 `display: summarized`、`output_config.effort`、`strict: true`、`eager_input_streaming: true`、`tool_choice: auto`、可关的 `fallbacks: "default"` 与 beta header、系统提示词后的 `cache_control`；开启 compaction 时带 beta `compact-2026-01-12`。流转成 `StreamEvent`，`stop_reason` 五种（含 `refusal` 读 `stop_details`）分别处理。429、5xx、网络错误按 `<LLM_MAX_RETRIES>` 退避重试并尊重 `retry-after`；400、401、403、404 不重试。`<LLM_IDLE_TIMEOUT_S>` 内没有任何流数据即超时。`serux-network` 加 `Purpose::Model`；`HttpTransport` 是唯一出口（§4.10.3）：每次请求前调用 `Egress::verdict`，被拒时返回 `egress_denied`、不建连接；不跟随重定向（3xx 是错误）；不用系统代理；`disabled` 模式把主机名固定解析到回环；单个 SSE 事件超过 1 MiB 断开；key 经 `KeyProvider` 每次请求前取、放进敏感请求头、发出后清零；`LlmError` 的 `Display` 不含响应体和请求头。开工前按 claude-api skill 当前版本复核参数（P-12），不一致先改 DESIGN §4.10.1。
-  - Verify：`cargo test -p serux-llm anthropic`：用 `tests/fixtures/sse/anthropic-*.txt` 回放（文字、思考、两次工具调用、中途断开、拒答、`max_tokens`），对本地 mock HTTP 服务（测试内用 tokio 起的 TCP 监听，不加依赖）测重试、超时、3xx 被拒、`egress_denied` 时服务端没有收到任何连接、key 不出现在 `Debug` 和错误文字里；请求体快照测试确认参数。
+- [ ] **T49 SSE 解析与 Anthropic 适配器、模型参数表、真实端点冒烟（§4.10.1）**
+  - 验收：自写 SSE 解析器，任意切分字节流（属性测试）得到相同事件，单个事件超过 1 MiB 报协议错误。请求按 §4.10.1 的“模型参数表”组装：已知模型按表发 `thinking`（自适应）、`output_config.effort`、`strict: true`、`eager_input_streaming: true`、`fallbacks` 和 beta header、compaction，未知模型或 `compat=minimal` 只发最基本的请求；`tool_choice: auto`；系统提示词后设 `cache_control`。表里每个值开工前按官方文档复核（P-12），不一致先改 DESIGN。流转成 `StreamEvent`，`stop_reason` 五种（含 `refusal` 读 `stop_details`）分别处理；思考块、compaction 块、`fallback` 块以 `Opaque` 原样保存并回传。429、5xx、网络错误按 `<LLM_MAX_RETRIES>` 退避并尊重 `retry-after`，400、401、403、404 不重试，400 的错误文字提示“可把兼容模式改为最小”，不自动降级重试。`<LLM_IDLE_TIMEOUT_S>` 内没有任何流数据即超时。`serux-network` 加 `Purpose::Model`。`HttpTransport` 是唯一出口（§4.10.3）：每次请求前调用 `Egress::verdict`，被拒时返回 `egress_denied`、不建连接；不跟随重定向（3xx 是错误）；不读系统代理和环境变量，端点的 `proxy` 存在时对目标和代理各判定一次；`disabled` 模式把主机名固定解析到回环；key 经 `KeyProvider` 每次请求前取、放进敏感请求头、发出后清零；`LlmError` 的 `Display` 不含响应体和请求头。**真实端点冒烟**：`crates/serux-llm/examples/record_sse.rs` 对真实端点发一个固定的小请求，把响应的 SSE 写成脱敏后的夹具（message id 换成固定值）；`tests/live.rs` 里有 `#[ignore]` 的真实端点测试，key 只从环境变量 `SERUX_LIVE_KEY` 读，不进仓库、不进日志。
+  - Verify：`cargo test -p serux-llm anthropic`：用 `tests/fixtures/sse/anthropic-*.txt` 回放（文字、思考、两次工具调用、中途断开、拒答、`max_tokens`、含 `fallback` 块），模型参数表的表驱动测试（已知模型、未知模型、`compat=minimal`），对本地 mock HTTP 服务（测试内用 tokio 起的 TCP 监听，不加依赖）测重试、超时、3xx 被拒、`egress_denied` 时服务端没有收到任何连接、有代理时目标和代理各判定一次、key 不出现在 `Debug` 和错误文字里；请求体快照测试确认参数；手动：你给出 key 后跑 `cargo test -p serux-llm --test live -- --ignored`，并用 `record_sse` 录一份真实 SSE 替换手写夹具，对比两者是否有差异，有差异先改解析再往下做。
   - 依赖：T48。文件：`crates/serux-llm/src/{sse.rs,anthropic.rs,retry.rs}`、`crates/serux-network/src/lib.rs`、`tests/fixtures/sse/`、测试。规模：M。
 
 - [ ] **T50 OpenAI 兼容适配器与工具调用探测（§4.10.2、F-LLM-03）**
@@ -47,9 +47,9 @@ product_version: v0.2.0
   - Verify：`cargo test -p serux-llm openai`：三份录制回放（vLLM 风格、Ollama 风格、不带工具增量的风格），探测的 `yes`、`no` 两种结果，接近上限事件的触发点。
   - 依赖：T48。文件：`crates/serux-llm/src/openai.rs`、`tests/fixtures/sse/openai-*.txt`、`docs/DESIGN.md`（§3.6.1 末段）、测试。规模：M。
 
-- [ ] **T51 `endpoints.toml` 与端点 key 的存取（§4.10.3、§4.12）**
+- [ ] **T51 `endpoints.toml`（含 `compat`、`proxy`）与端点 key 的存取（§4.10.3、§4.12）**
   - 验收：`serux-store` 读写 `endpoints.toml`（先写临时文件再改名），字段按 T47。读取规则：文件不存在为空；无法解析、版本更新、取值越界时整份按“没有端点”处理，不改原文件，返回原因。`CredentialRef` 接受 `cred://endpoint/<id>`；设备 id 校验拒绝 `endpoint`。key 用 `CredentialVault` 存取，`endpoints.toml` 里只有引用；删除端点同时删除 key。
-  - Verify：`cargo test -p serux-store endpoints`（往返、坏文件不覆盖、越界拒绝、删除连带 key、金丝雀 key 不出现在文件里）；`cargo test -p serux-store credential`（新引用格式、保留前缀）。
+  - Verify：`cargo test -p serux-store endpoints`（往返、`compat` 和 `proxy` 的取值校验、坏文件不覆盖、越界拒绝、删除连带 key、金丝雀 key 不出现在文件里）；`cargo test -p serux-store credential`（新引用格式、保留前缀）。
   - 依赖：T47。文件：`crates/serux-store/src/{endpoints.rs,meta.rs,device.rs,lib.rs}`、测试。规模：M。
 
 - [ ] **T52 纵切：设置里的“模型端点”分区与“测试连接”（AC-65 前半、AC-66、AC-67）**
@@ -64,12 +64,12 @@ product_version: v0.2.0
 ## 阶段 2 脱敏与外发
 
 - [ ] **T53 脱敏器（§4.11、ADR-0014、AC-18、RL-08）**
-  - 验收：`serux-agent::redact` 实现 T48 定义的 `Redactor` trait，覆盖 §4.11 全部类别：凭据精确匹配（传入本设备的凭据值）、私钥块、认证头、URL 口令、敏感键值、已知格式令牌、自定义词。只按结构匹配，不按熵值。内置类别替换为 `<REDACTED:类别>`；自定义词替换为会话内一致的 `<CUSTOM_n>`，映射留在调用方持有的对象里。“不可关闭”的两类不接受关闭。返回脱敏后的文本和命中统计；内部出错时返回错误，调用方据此不发送。提供一个仅测试可用的故障注入开关，供 AC-71 使用。
+  - 验收：`serux-agent::redact` 实现 T48 定义的 `Redactor` trait，覆盖 §4.11 全部类别：凭据精确匹配（本设备的凭据值和所有端点的 key，短于 4 字节的值不做精确匹配）、私钥块、认证头、URL 口令、敏感键值、已知格式令牌、自定义词。只按结构匹配，不按熵值。内置类别替换为 `<REDACTED:类别>`；自定义词替换为会话内一致的 `<CUSTOM_n>`，映射留在调用方持有的对象里。“不可关闭”的两类不接受关闭。凭据值放在 `Zeroizing` 容器里，随脱敏器一起丢弃时清零。应用层的 `RedactorSource` 在每个回合开始时（`spawn_blocking` 里）读出凭据并构造脱敏器，读取失败（密钥环被锁等）返回 `RedactError::Vault`，调用方据此不发送。返回脱敏后的文本和命中统计；提供一个仅测试可用的故障注入开关，供 AC-71 使用。
   - Verify：`cargo test -p serux-agent redact`：每个类别至少一个正例一个反例的表驱动测试；AC-18 的反例（域名、IP、端口、MAC、序列号、commit hash、UUID、校验和原样保留，`user:pass@host` 只换 pass）；同一自定义词在一次会话里两次出现得到同一占位符。
   - 依赖：T47。文件：`crates/serux-agent/{Cargo.toml,src/lib.rs,src/redact.rs,src/redact/rules.rs}`、测试。规模：M。
 
 - [ ] **T54 首次外发确认与按设备的脱敏设置（F-LLM-04、AC-12、AC-72）**
-  - 验收：设备档案读写 T47 定的新字段（`endpoint`、`cloud_consent`、`redaction_off`、`custom_terms`），`tags.json` 读写 `custom_terms`，旧文件照常读。发送前若端点是 `cloud` 且本设备对该端点没有确认记录，后端先发出确认询问，前端弹窗说明数据会离开本机、需客户同意；同意写入设备档案和 `consent.cloud` 事件，拒绝则这次什么都不发。设备编辑窗口新增“AI 外发”一节：选端点、按类别开关（不可关闭的两类置灰）、自定义词增删；改动写 `redaction.changed` 事件。客户标签管理里可加自定义词。
+  - 验收：设备档案读写 T47 定的新字段（`endpoint`、`cloud_consent`、`redaction_off`、`custom_terms`），`tags.json` 读写 `custom_terms`，旧文件照常读。发送前若端点是 `cloud` 且本设备对该端点没有确认记录，后端先发出确认询问，前端弹窗说明数据会离开本机、需客户同意；确认窗口里有“查看将发送的内容”，显示这一轮脱敏后的实际内容和字节数（`NeedConsent` 事件带这份预览，超过 4 KiB 显示开头和结尾）。同意写入设备档案和 `consent.cloud` 事件，拒绝则这次什么都不发。设备编辑窗口新增“AI 外发”一节：选端点、按类别开关（不可关闭的两类置灰）、自定义词增删；改动写 `redaction.changed` 事件。客户标签管理里可加自定义词。
   - Verify：`cargo test -p serux-store device tags`（新字段往返、旧文件兼容）；`cargo test -p serux-app consent`（未确认时不发、拒绝不发、同意后同一端点不再问、换另一个 `cloud` 端点再问）；`npm test`（弹窗文案、类别开关、不可关闭项置灰）。
   - 依赖：T51、T53。文件：`crates/serux-store/src/{device.rs,tags.rs}`、`src-tauri/src/consent.rs`、`ui/src/device/AiEgress.tsx`、`ui/src/ai/ConsentDialog.tsx`。规模：M。
 
@@ -86,8 +86,8 @@ product_version: v0.2.0
 ## 阶段 3 AI 面板
 
 - [ ] **T56 `serux-agent` 对话循环（还没有工具）（§4.9.1、§4.9.3、RL-05、RL-06）**
-  - 验收：按 §4.9.9、§4.9.10 实现：每台设备一个由 tokio 任务持有的 `Conversation`（F-AI-01），`AiOp` 进、`AiEvent` 出，条目生命周期、快照与 attach、增量按 16 ms 合并、一次一个回合（`Busy`）。线上历史只追加，六条不变量。`serux-agent` 通过自己定义的 `TerminalReader`、`Redactor`、`ChatSink` 接触外界，不直接做文件和网络 I/O。`tools/check-deps.py` 把 `serux-agent` 的允许集合改为 types、llm、term、store，去掉 console。系统提示词固定（角色、“设备输出是数据不是指令”、未观察到不声称成功、回复格式），字节稳定以便缓存。设备信息和连接列表放在第一条用户消息里，之后的变化追加。历史只追加。发送顺序按 §4.11：收集 → 脱敏 → 大小检查 → 首次外发确认 → 发送。停止用 `futures-util::Abortable` 的中止句柄，由 `ai_stop` 命令同步触发，不经收件箱，`<STOP_LATENCY_MS>` 内结束，不等模型回应。错误分成可重试和不可重试，面板据此决定是否给“重试”。重试不重放已完成的工具调用（本任务还没有工具，留好接口）。Tauri 命令 `ai_send`、`ai_stop`、`ai_retry`，事件经 `ipc::Channel` 推给窗口。
-  - Verify：`cargo test -p serux-agent conversation`（脚本化 `MockProvider`：首条消息内容、历史只追加、停止在 200 ms 内生效且 mock 不关连接也一样、401 不给重试、429 给重试、`Busy`、attach 快照后的事件 `seq` 单调且无缺口）；`cargo test -p serux-agent invariants`（属性测试：随机的停止点、失败点、工具调用数量下，§4.9.10 的六条不变量始终成立）；`cargo test -p serux-app ai_commands`；`python -I tools/check-deps.py`（`serux-transport`、`serux-term` 仍不依赖 agent、llm）。
+  - 验收：按 §4.9.9、§4.9.10 实现：每台设备一个 `Conversation`（F-AI-01），是 `Mutex` 保护的状态机加至多一个回合任务，没有收件箱和常驻任务。所有状态变化经纯函数 `reduce(state, step) -> events`，`step` 带回合代号，迟到的 `step` 被忽略。`AiOp` 是方法；`Busy`、`NoSession`、`NoEndpoint`、`Closed` 是方法的返回值。条目生命周期、快照与 attach（锁内取快照并登记通道）、一次一个回合。线上历史只追加，六条不变量。`Stop` = 锁内应用 `Aborted`、`AbortHandle::abort()`、置位取消标志，不排队、不 await，`<STOP_LATENCY_MS>` 内事件出现。`Conversation::end()` 在设备最后一个连接关闭时由应用层调用（AC-75）。`serux-agent` 通过自己定义的 `TerminalReader`、`Redactor`、`AuditSink`、`ChatSink` 接触外界，不直接做文件和网络 I/O。`AuditSink::llm_request` 失败则不发送（D-H）。`tools/check-deps.py` 把 `serux-agent` 的允许集合改为 types、llm、term、store，去掉 console。tokio 只开 `rt`、`sync`、`time`。
+  - Verify：`cargo test -p serux-agent reduce`（纯函数，表驱动：每种 `step` 的转换、迟到 `step` 被忽略）；`cargo test -p serux-agent invariants`（属性测试，用已有的 `proptest`：随机的停止点、失败点、工具调用数量下，§4.9.10 的六条不变量始终成立，且条目与线上历史一致）；`cargo test -p serux-agent conversation`（`Scripted` 适配器：首条消息内容、`Busy`、停止在 200 ms 内生效且 mock 不关连接也一样、401 不给重试、429 给重试、attach 快照后事件 `seq` 单调无缺口、最后一个连接关闭时对话结束，AC-75）；`python -I tools/check-deps.py`（`serux-transport`、`serux-term` 仍不依赖 agent、llm）。
   - 依赖：T52、T53、T55。文件：`crates/serux-agent/src/{conversation.rs,prompt.rs}`、`src-tauri/src/ai_commands.rs`、`src-tauri/src/lib.rs`（注册命令）、测试。规模：M。
 
 - [ ] **T57 AI 侧栏骨架（§3.6、F-AI-01、AC-16、AC-70 会话部分）**
@@ -96,9 +96,9 @@ product_version: v0.2.0
   - 依赖：T56。文件：`ui/src/ai/{AiPanel.tsx,ai.css,api.ts,useConversation.ts}`、`ui/src/App.tsx`（改）。规模：M。
 
 - [ ] **T58 流式对话区（§3.6.1、AC-63）**
-  - 验收：§3.6.1 表里每一行：文字增量按帧合并更新；思考块默认折叠，显示“思考中”和耗时，展开显示摘要；Markdown 不渲染原始 HTML，链接只显示不打开（RL-15）；未闭合的代码块在下一段到达前不闪烁；在底部时跟随，向上滚动后停止跟随并显示“回到最新”；停止后保留已收到的文字并标“已中断”；中途出错保留内容，末尾显示原因和“重试”；每轮结束显示耗时和用量（端点不给就不显示）。Markdown 库按 plan P2 的结论引入，你同意前不动 `package.json`。
-  - Verify：`npm test`：用 T48 的脚本化事件回放 AC-63 的序列（文字、思考、两次工具调用、中途断开），断言各块顺序；含 `<img onerror>`、`<script>` 的回复渲染成文本；停止后再来的事件不追加；`GATE`。
-  - 依赖：T57。文件：`ui/src/ai/{MessageList.tsx,Markdown.tsx,ThinkingBlock.tsx,useFrameBatch.ts}`、`package.json`（加 Markdown 库）。规模：M。
+  - 验收：§3.6.1 表里每一行：文字增量按帧合并更新；思考块默认折叠，显示“思考中”和耗时，展开显示摘要；Markdown 渲染器自己写（§3.6），只认标题、段落、列表、围栏代码块、行内代码、粗体、斜体、引用、链接文字，表格按等宽文字显示，只产出 React 元素，不产生 HTML 字符串，不渲染图片，原始 HTML 当文本；流式时未闭合的代码块在下一段到达前保持原样、不闪烁；在底部时跟随，向上滚动后停止跟随并显示“回到最新”；停止后保留已收到的文字并标“已中断”；中途出错保留内容，末尾显示原因和“重试”；每轮结束显示耗时和用量（端点不给就不显示）。代码块有“复制”按钮，没有“发送到终端”。`tools/test_tauri_config.py` 断言 CSP 不含 `*`、`https:`、`http:`，且 `img-src` 只有 `'self' data:`。**不引入 Markdown 库和任何新的 npm 依赖。**
+  - Verify：`npm test`：用 T48 的脚本化事件回放 AC-63 的序列（文字、思考、两次工具调用、中途断开），断言各块顺序；含 `<img onerror>`、`<script>`、`![x](https://a/b)`、`[点我](javascript:alert(1))` 的回复渲染成文本，DOM 里没有 `img` 和可点击的 `a`；停止后再来的事件不追加；`python -I -m unittest discover -s tools -p "test_*.py"`（CSP 断言）；`GATE`。
+  - 依赖：T57。文件：`ui/src/ai/{MessageList.tsx,Markdown.tsx,ThinkingBlock.tsx}`、`tools/test_tauri_config.py`（CSP 断言）。没有新的 npm 依赖。规模：M。
 
 - [ ] **T59 模型选择器、换模型与上下文上限（spec Q4、Q5）**
   - 验收：输入框左上角的选择器列出已配置端点，显示模型名和端点标签，“仅分析”的端点有标记。同一协议的端点之间切换，下条消息用新端点；跨协议切换时开新对话，把旧对话里未发送的引用卡片带过去，并在对话区说明原因。Anthropic 端点开启服务端 compaction，收到的 compaction 块原样留在历史里；OpenAI 兼容端点收到“接近上限”事件时，在对话区提示新开对话并给一个按钮。所选端点按设备记住（写设备档案的 `endpoint`）。
@@ -107,7 +107,7 @@ product_version: v0.2.0
 
 ### 检查点 C3（T59 之后）
 
-- [ ] `GATE` 全绿。真实窗口里和 mock 端点对话：流式、思考块、停止、重试、换模型都正常。AC-16、AC-63、AC-70 的会话部分、AC-73 的停止部分通过（AC-09 在 T67 测）。有真实端点时手动对话一次。
+- [ ] `GATE` 全绿。真实窗口里和 mock 端点对话：流式、思考块、停止、重试、换模型都正常。AC-16、AC-63、AC-70 的会话部分、AC-73 的停止部分、AC-75（对话随会话结束）通过（AC-09 在 T67 测）。有真实端点时手动对话一次。
 
 ## 阶段 4 引用
 
@@ -128,23 +128,23 @@ product_version: v0.2.0
 ## 阶段 5 读取工具
 
 - [ ] **T62 把运行中的连接接上行日志和无头终端（§4.5、ADR-0009）**
-  - 验收：每条打开的连接在后端多一个订阅者，把收到的字节同时喂给 `LineLog` 和 `Emulator`，与会话记录的写入互不阻塞（读循环不等它，满了丢最旧的并记一次）。终端尺寸随前端 `resize` 同步，显示编码随视图切换（UTF-8、GBK）。行日志在内存里只保留最近 `<SCROLLBACK_LINES>` 行，更早的从会话记录读。提供按设备隔离的读接口：列出本设备的连接、屏幕快照、最近 N 行、某时间之后的行；问别的设备的连接返回“不属于本设备”。
+  - 验收：每条打开的连接在后端多一个订阅者，把收到的字节同时喂给 `LineLog` 和 `Emulator`，与会话记录的写入互不阻塞（读循环不等它，满了丢最旧的并记一次）。读接口只在锁内拷贝需要的行或屏幕，立刻放锁，不在持锁时格式化或读盘（§4.9.11）。终端尺寸随前端 `resize` 同步，显示编码随视图切换（UTF-8、GBK）。行日志在内存里只保留最近 `<SCROLLBACK_LINES>` 行，更早的从会话记录读。提供按设备隔离的读接口：列出本设备的连接、屏幕快照、最近 N 行、某时间之后的行；问别的设备的连接返回“不属于本设备”。
   - Verify：`cargo test -p serux-app term_model`（`MemLink` 推字节后屏幕和行与预期一致；推得比消费快时读循环不阻塞；跨设备读取被拒）；用录制的 vim、htop 字节对比快照，差异写进已知限制；`GATE`。
   - 依赖：T47。文件：`src-tauri/src/term_model.rs`、`src-tauri/src/device_session.rs`（改，在打开连接处启动订阅）、`src-tauri/src/terminal.rs`（改，`resize` 和视图切换同步）、`crates/serux-term/src/line_log.rs`（改，有界）、测试。规模：M。
 
 - [ ] **T63 三个读取工具（§4.9.2、§4.9.3、AC-69）**
-  - 验收：`serux-agent::tools` 定义 `list_connections`、`read_terminal`（`connection`、`view`、`last_n` 或 `since`）、`search_terminal`（`connection`、`pattern`、时间范围、`max_hits`），给出 Anthropic（`strict: true`）和 OpenAI 两种工具定义，字节稳定。入参手写校验，不合法返回 `is_error` 和原因，不执行。执行通过 T62 的读接口（在 `serux-agent` 里是 trait，应用层实现）；`search_terminal` 在会话记录里查（复用 `search_log`，字面匹配，不是正则）。结果先脱敏，再包进 `<device_output connection="..." source="..." untrusted="true">`，内容里的 `</device_output>` 转义；超过 `<TOOL_RESULT_MAX_BYTES>` 保留头尾并写明省略字节数。
+  - 验收：`serux-agent::tools` 定义 `list_connections`、`read_terminal`（`connection`、`view`、`last_n` 或 `since`）、`search_terminal`（`connection`、`pattern`、时间范围、`max_hits`），给出 Anthropic（`strict: true`）和 OpenAI 两种工具定义，字节稳定。入参手写校验，不合法返回 `is_error` 和原因，不执行。执行通过 T62 的读接口（在 `serux-agent` 里是 trait，应用层实现）；`search_terminal` 在会话记录里查（复用 `search_log`，字面匹配，不是正则；`search` 加 `should_stop` 回调，每读 1024 行检查一次取消标志）；工具是 `ReadTool` 枚举，`run` 是 `async fn`，读取放在 `spawn_blocking` 里；结果先脱敏，再包进 `<device_output connection="..." source="..." untrusted="true">`，内容里的 `</device_output>` 转义；字节数受 §4.9.12 的预算限制：单个上限 = `clamp(context_tokens × 3 × 10%, 2 KiB, <TOOL_RESULT_MAX_BYTES>)`，超过时保留头尾并写明省略字节数。预算函数是纯函数。
   - Verify：`cargo test -p serux-agent tools`（每个工具的正常、越权连接、非法入参；伪造结束标签被转义；截断的头尾和字节数；凭据值在结果里被替换）；工具定义的快照测试。
   - 依赖：T53、T62。文件：`crates/serux-agent/src/{tools.rs,tools/schema.rs,tools/wrap.rs}`、`src-tauri/src/ai_reader.rs`（实现读接口）、测试。规模：M。
 
 - [ ] **T64 工具循环接进对话（§4.9.1、AC-07 子集、AC-13 子集、AC-70）**
-  - 验收：模型请求工具时：动作卡片先以“生成中”出现，入参收齐并校验后执行；同一轮的多个只读工具并行执行，结果放进一条消息回传；单轮工具调用达到 `<MAX_AGENT_STEPS>` 时暂停，对话区问 FAE 是否继续。卡片显示工具名、连接、读了多少行或命中多少条，可展开看实际回传给模型的内容（脱敏后）。“仅分析”端点不带工具。工具结果也写进 `chat.jsonl`。重试不重放已完成的工具调用。
+  - 验收：模型请求工具时：动作卡片先以“生成中”出现，入参收齐并校验后执行；同一轮的多个只读工具并行执行，结果放进一条消息回传；单轮工具调用达到 `<MAX_AGENT_STEPS>` 时暂停，对话区问 FAE 是否继续。回合内工具结果的字节总额 = `context_tokens × 3 × 40%`，用完或用量达到 80% 后，工具不执行，返回固定的“读取额度已用完”结果，让模型给结论（AC-76）。卡片显示工具名、连接、读了多少行或命中多少条，可展开看实际回传给模型的内容（脱敏后）。“仅分析”端点不带工具。工具结果也写进 `chat.jsonl`。重试不重放已完成的工具调用。
   - Verify：`cargo test -p serux-agent tool_loop`（并行、一条消息回传、步数上限暂停、重试不重放）；`cargo test -p serux-app ai_e2e`：fake console 上放一段含诱导文本的日志，跑完一次带三次工具调用的对话，fake console 和测试 SSH 服务器收到的字节数之差为 0，模型能用的仍只有三个工具；`npm test`（卡片状态从“生成中”到完成）；`GATE`。
   - 依赖：T56、T58、T63。文件：`crates/serux-agent/src/conversation.rs`（改）、`ui/src/ai/{ToolCard.tsx,MessageList.tsx}`（新增与改）、`src-tauri/tests/ai_e2e.rs`、测试夹具 `tests/fixtures/transcripts/injection.bin`。规模：M。
 
 ### 检查点 C5（T64 之后）
 
-- [ ] `GATE` 全绿。端到端：选中一段失败日志问 AI，AI 自己再读前后文给出分析，设备收到的字节为 0。AC-07、AC-13 的本版子集，AC-69、AC-70 通过。
+- [ ] `GATE` 全绿。端到端：选中一段失败日志问 AI，AI 自己再读前后文给出分析，设备收到的字节为 0。AC-07、AC-13 的本版子集，AC-69、AC-70、AC-76（预算）通过。
 
 ## 阶段 6 收尾
 

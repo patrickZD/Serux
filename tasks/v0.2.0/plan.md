@@ -46,7 +46,7 @@ v0.2.0 拆为 22 个任务（T47 到 T68），分 7 个阶段，每个阶段结�
 | 分支 | `release/v0.2.0`，从 `release/T30` 切出，含 v0.1 全部代码 |
 | `serux-llm`、`serux-agent` | 只有空的 `lib.rs`，依赖方向已在 `tools/check-deps.py` 登记：`serux-llm` 只能依赖 types、network；`serux-agent` 可依赖 types、llm、console、term、store |
 | 行日志与无头终端 | `serux-term` 有 `LineLog` 和 `Emulator`（`vt100`），测试齐全，但运行中的连接还没有喂给它们。`read_terminal` 要先把它们接上（T62） |
-| `reqwest`、`futures-util` | 已在锁文件里（0.13.5、0.3.34，经 tauri 引入），只开了 `json`、`stream`，没有 TLS |
+| `reqwest` | 已在锁文件里（0.13.5，经 tauri 引入），只开了 `json`、`stream`，没有 TLS。v0.2 不需要 `json` 和 `stream`（请求体用已有的 `serde_json` 序列化，响应用 `chunk()` 读） |
 | 凭据存储 | `CredentialVault`（T32），引用格式 `cred://<device>/<name>`，解析在 `serux-store::meta::CredentialRef` |
 | 联网 | `serux-network::check` 只有 `Purpose::Ssh`，白名单在 `src-tauri/src/egress.rs` 拼 |
 | 真实模型端点 | 开发机能否访问 Claude API、有没有私有端点，未确认（spec Q2）。M 层全部用 mock，不受影响 |
@@ -170,15 +170,19 @@ T67 金丝雀与空跑（需要 T64）  T68 安装包与检查单（需要全部
 |---|---|---|
 | D1 | HTTP 用 `reqwest` 加 `rustls`，加密后端用 `ring`，证书用系统信任库（`rustls-platform-verifier`）。不用 `native-tls`，不用 `aws-lc-rs` | Windows 和 Ubuntu 行为一致，不依赖 OpenSSL。`ring` 已在锁文件且通过 `cargo deny`；`aws-lc-rs` 要 C 构建工具，许可证含 OpenSSL 条款。系统信任库让公司内网 CA 签的私有端点能直接用 |
 | D2 | `serux-llm` 不直接建连接：每次请求前由调用方传入的 `EgressGuard` 判定 `host:port` | 与 SSH 同一套做法（§4.18.1）。`check-deps.py` 的 `NETWORK_ALLOWED` 加入 `serux-llm`，规则保持“只有经 `check` 的 crate 能碰网络” |
-| D3 | 一个 `MockProvider` 两种用法：回放录制的 SSE 原文（测解析），或按脚本吐 `StreamEvent`（测循环和界面） | 解析和循环分开测，失败时能定位是哪一层 |
+| D3 | 脚本化的 `MockProvider` 是适配器枚举的一个变体，两种用法：回放录制的 SSE 原文（测解析），或按脚本吐 `StreamEvent`（测状态机和界面） | 解析和状态机分开测，失败时能定位是哪一层 |
 | D4 | SSE 解析自己写，约 150 行，加属性测试切分边界 | 格式简单，引库只为省这点代码不值得多一个依赖 |
-| D5 | 三个工具的入参 schema 手写校验，不引 JSON Schema 库 | 只有三个工具、字段很少；`strict: true` 已让 Anthropic 端保证结构，本地校验兜底 OpenAI 兼容端点 |
+| D5 | 三个工具的入参 schema 手写校验，不引 JSON Schema 库。工具是 `ReadTool` 枚举，不是 trait 对象 | 只有三个工具、字段很少；`strict: true` 已让 Anthropic 端保证结构，本地校验兜底 OpenAI 兼容端点。枚举分发不需要装箱 future |
 | D6 | AI 文本进 React state，但按帧合并（`requestAnimationFrame`） | §3.6.1 的刷新节奏。终端字节不进 state 的规则不变 |
-| D7 | Markdown 渲染器关闭原始 HTML、不自动识别链接，链接只显示不打开；用哪个库见 §9 和 P2 | RL-15 |
+| D7 | Markdown 渲染器自己写（约 250 行），只产出 React 元素，没有 HTML 字符串，不渲染图片，链接只显示不打开 | RL-15；不引依赖（`markdown-it` 带 PSF-2.0 的 `argparse`，过不了许可证检查）；流式时未闭合代码块的处理本来就要自己写 |
 | D8 | 读取工具只读后端的行日志和无头终端，不读前端 xterm | AI 看到的和记录一致，前端重载不影响；与 ADR-0009 一致 |
-| D9 | 停止用取消令牌，直接丢弃 HTTP 流，不等模型回应 | RL-05、AC-73 |
+| D9 | 停止 = 在锁内应用 `Aborted` 步骤，同时中止回合任务（`AbortHandle`）并置位取消标志，不等模型回应 | RL-05、AC-73；事件立即出现，阻塞读取靠标志协作退出 |
 | D10 | 自定义词占位符映射存在内存的会话对象里，不落盘 | spec 要求映射不进请求体和 `chat.jsonl`；会话结束即丢弃，重开会话重新编号 |
-| D11 | 不支持 HTTP 代理：`reqwest` 关掉系统代理，请求直连端点 | 走代理时实际连接的是代理主机，`check` 判定的目标就不对了。需要代理的客户现场用私有端点，或以后单独设计 |
+| D11 | 不读系统代理和环境变量。端点可显式写 `proxy`（无认证的 HTTP CONNECT 代理），联网检查对目标和代理各判定一次 | 走代理时实际连接的是代理主机，只判目标会漏；显式配置让两者都被判定。不支持 SOCKS 和需要认证的代理，如果客户现场必须用，再单独设计 |
+| D12 | 对话和状态机：`Conversation` 是 `Mutex` 保护的状态机加一个回合任务，状态只经纯函数 `reduce` 修改，没有常驻任务和收件箱 | 停止不排队；属性测试直接喂随机步骤；条目和线上历史不会各改各的 |
+| D13 | 对话的生命周期跟随会话目录 | `chat.jsonl` 和审计事件都写在会话目录里，没有会话就没有地方记 |
+| D14 | 上下文预算由上下文大小决定（单个 10%、回合总额 40%、80% 后收尾） | 固定的 16 KiB 对 32K 的模型读 6 次就满 |
+| D15 | Anthropic 参数由“模型参数表”决定，未知模型只发最小请求，端点可强制 `compat=minimal` | 模型名是自由文本，不同模型接受的参数不同 |
 
 ## 9. 依赖清单
 
@@ -186,24 +190,17 @@ T67 金丝雀与空跑（需要 T64）  T68 安装包与检查单（需要全部
 
 | 依赖 | 语言 | 任务 | 说明 |
 |---|---|---|---|
-| `reqwest` 0.13.5，开 `rustls-no-provider`、`stream`、`json`，关默认特性（含系统代理） | Rust | T48 | 已在锁文件。新带入 `rustls`、`hyper-rustls`、`tokio-rustls`、`rustls-platform-verifier`，T48 用 `cargo tree` 列出全部新 crate 和许可证，过 `cargo deny` |
-| `rustls`（开 `ring` 特性） | Rust | T48 | 直接依赖它只为在启动时装上 `ring` 加密后端；`ring` 已在锁文件（Apache-2.0 AND ISC） |
-| `futures-util` 0.3.34 | Rust | T48 | 已在锁文件，`serux-llm` 直接依赖它的 `Stream` |
-| `markdown-it` 15.0.3 | npm | T58 | MIT；依赖 `mdurl`、`linkify-it`、`uc.micro`、`punycode.js`（MIT），`entities`（BSD-2-Clause），`argparse`（PSF-2.0，见下） |
+| `reqwest` 0.13.5，只开 `rustls-no-provider`，关默认特性（含系统代理），不开 `stream` 和 `json` | Rust | T48 | 已在锁文件。新带入 `rustls`、`hyper-rustls`、`tokio-rustls`、`rustls-platform-verifier`，T48 用 `cargo tree` 列出全部新 crate 和许可证，过 `cargo deny`。请求体用已有的 `serde_json` 序列化，响应用 `chunk()` 读 |
+| `rustls`（开 `ring` 特性，关默认的 `aws-lc-rs`） | Rust | T48 | 直接依赖它只为在启动时装上 `ring` 加密后端；`rustls` 和 `ring` 已在锁文件，没有新 crate |
+| 无 npm 依赖 | npm | T58 | Markdown 渲染器自己写（D7） |
 
-`argparse` 是 PSF-2.0，不在 ADR-0003 和 `tools/check-licenses-frontend.mjs` 的允许清单里。它是 `markdown-it` 的运行时依赖（只给命令行入口用，Serux 不会调用），但许可证检查按 production 依赖统计，会让 `npm run check:licenses` 失败。T58 开始前回来问你，三个选项：
-
-1. 在 ADR-0003 加一条：PSF-2.0 允许作为不进入调用路径的传递依赖（要改 ADR，需要你批准）。
-2. 换一个依赖全部在清单内的 Markdown 库（候选：`marked`，MIT，无运行时依赖；它不能整体关闭原始 HTML，要在渲染器里把 html token 当文本输出，T58 用测试证明）。
-3. 不引库，自己写一个只支持段落、列表、代码块、行内代码、粗体、链接文字的小渲染器。
-
-默认建议选 2。
+不引入 `futures-util` 和 Markdown 库（D5、D7、ADR-0043 D-J、D-Q）：流用 `chunk()` 读，中止用 `tokio` 的 `AbortHandle`，异步工具用枚举分发。`markdown-it` 依赖的 `argparse` 是 PSF-2.0，过不了前端许可证检查，所以改为自己写渲染器。`serux-agent` 新增的 `tokio`（`rt`、`sync`、`time`）是工作区已有依赖。
 
 ## 10. 风险与缓解
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| 新的 TLS 依赖许可证或构建出问题 | 中 | 用 `ring` 不用 `aws-lc-rs`（D1），T48 第一件事是加依赖、编译、跑 `cargo deny` |
+| 新的 TLS 依赖许可证或构建出问题 | 中 | 用 `ring` 不用 `aws-lc-rs`（D1），T48 第一件事是加依赖、编译、跑 `cargo deny`；构造客户端并发一次回环请求，防止漏装加密后端而 panic |
 | 安装包体积增加 | 低 | TLS 栈约 1 到 3 MB。T68 记录新的体积，与 v0.1 的 3.68 MB 对比 |
 | Anthropic API 细节与 DESIGN 写的不一致（模型、beta header、参数） | 中 | T49 开始前按 claude-api skill 的当前版本复核（P-12），不一致先改 DESIGN §4.10.1 |
 | OpenAI 兼容服务的流式格式各不相同（vLLM、Ollama、国内云） | 中 | T50 用三份录制回放；工具参数增量不一致时按“整条收齐再出卡片”处理（§3.6.1 已允许） |
@@ -217,8 +214,8 @@ T67 金丝雀与空跑（需要 T64）  T68 安装包与检查单（需要全部
 
 | 编号 | 事项 | 默认处理 |
 |---|---|---|
-| P1 | TLS 加密后端用 `ring`（D1），为此多一个直接依赖 `rustls`；不支持 HTTP 代理（D11） | 采纳 |
-| P2 | 你批准的 `markdown-it` 带一个 PSF-2.0 的运行时依赖 `argparse`，过不了许可证检查。三个选项见 §9 | 建议换 `marked`（18.2.1，MIT，无运行时依赖）；你同意前 T58 不动 `package.json` |
-| P3 | H 层验证需要一个真实的 Claude API key 和一个私有端点（spec Q2） | C1 时再要，不阻塞 M 层 |
+| P1 | TLS 加密后端用 `ring`（D1），为此多一个直接依赖 `rustls`（已是传递依赖，没有新 crate）。代理改为端点上的显式 `proxy`（D11），只支持无认证的 HTTP CONNECT 代理 | 采纳。你们网络如果用需要认证的代理（NTLM、Kerberos），v0.2 用不了云端点，要告诉我 |
+| P2 | Markdown 渲染器自己写，不引库（D7） | 采纳，所以不再需要在 `markdown-it` 和 `marked` 之间选 |
+| P3 | H 层验证需要一个真实的 Claude API key 和一个私有端点（spec Q2）。**提前到 T49**：T49 里有一个手动运行的真实端点冒烟测试和录制 SSE 的小工具（key 只通过环境变量传入，不进仓库） | 请在 T49 开工时给我一个可用的 key（环境变量即可） |
 | P4 | 阶段 5 的 T62 是否提前到阶段 1 期间并行做 | 顺序做，T62 在 T61 之后；你想先看到 AI 读终端可以提前 |
 | P5 | ROADMAP 里后移项的去向（T47 改写 ROADMAP 时用） | “执行”按钮和任务时间线并入 v0.3（随权限引擎、AI 动作）；`host_probe` 首批 topic 并入 v0.5（与已排在 v0.5 的扩展 topic 一起）；知识包、Skill 机制、Skill Set 并入 v0.6（与已排在 v0.6 的内容一起）；内联对话放进 v0.3 |
