@@ -152,11 +152,10 @@ proxy = "http://127.0.0.1:3128"
 "#;
 
     fn parsed() -> Endpoints {
-        let dir = std::env::temp_dir().join(format!("serux-rt-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        std::fs::write(dir.join("endpoints.toml"), FILE).expect("write");
-        let loaded = endpoints::load(&dir).expect("load");
-        let _ = std::fs::remove_dir_all(&dir);
+        // One directory per call: tests run in parallel and must not share one.
+        let dir = serux_store::testutil::TempDir::new();
+        std::fs::write(dir.path().join("endpoints.toml"), FILE).expect("write");
+        let loaded = endpoints::load(dir.path()).expect("load");
         assert_eq!(loaded.problem, None);
         loaded.endpoints
     }
