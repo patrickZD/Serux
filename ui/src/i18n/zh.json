@@ -177,6 +177,11 @@
     "needDevice": "先在“设备”里新建一台设备。",
     "newSerial": "新建串口会话",
     "newSession": "新建会话",
+    "newSessionClose": "关闭",
+    "newSessionDesc": {
+      "serial": "COM 口、USB 转串口、蓝牙串口",
+      "ssh": "user@host，密码或私钥"
+    },
     "newSessionKind": {
       "serial": "串口",
       "ssh": "SSH"

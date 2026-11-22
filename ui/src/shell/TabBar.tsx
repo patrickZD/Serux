@@ -27,7 +27,7 @@ export function TabBar({
   selected: string | null;
   onSelect: (connectionId: string) => void;
   onClose: (connectionId: string) => void;
-  /** Opens the session type menu under the button it is given (DESIGN.md 3.1.17). */
+  /** Opens the session type dialog, and gets the button to return the focus to (DESIGN.md 3.1.17). */
   onNew: (anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
@@ -88,7 +88,7 @@ export function TabBar({
         className="srx-tabs__add"
         aria-label={t("shell.newSession")}
         title={t("shell.newSession")}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         onClick={(e) => onNew(e.currentTarget)}
       >
         <Icon name="plus" size={14} />

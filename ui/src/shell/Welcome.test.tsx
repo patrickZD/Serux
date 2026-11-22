@@ -201,7 +201,7 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(onDevices).toHaveBeenCalledTimes(1);
   });
 
-  it("hands the New session button to onNew and to the ref, for the type menu (DESIGN.md 3.1.17)", () => {
+  it("hands the New session button to onNew and to the ref, for the type dialog (DESIGN.md 3.1.17)", () => {
     const onNew = vi.fn();
     const ref = createRef<HTMLButtonElement>();
     render(<Toolstrip onNew={onNew} newRef={ref} onDevices={() => {}} />);
@@ -211,7 +211,7 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
 
     expect(onNew).toHaveBeenCalledWith(button);
     expect(ref.current).toBe(button);
-    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
   });
 
   it("draws the prototype's own icons for New session and Devices", () => {

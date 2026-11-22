@@ -1373,38 +1373,3 @@
 }
 =======
 >>>>>>> parent of 0e1acb8 (feat(app): add the skip-welcome-page setting (startup.skip_welcome) with the footer toggle)
-
-/* The new-session type menu (DESIGN.md 3.1.17). */
-.srx-newmenu {
-  position: fixed;
-  z-index: 40;
-  min-width: 150px;
-  padding: 4px;
-  font-size: 12.5px;
-  color: var(--srx-fg-primary);
-  background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
-  border-radius: 8px;
-  box-shadow: 0 10px 28px var(--srx-scrim);
-}
-
-.srx-newmenu__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 10px;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  background: none;
-  border: 0;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-.srx-newmenu__item:hover,
-.srx-newmenu__item:focus-visible {
-  outline: none;
-  background: color-mix(in srgb, var(--srx-accent-primary) 18%, transparent);
-}

@@ -19,9 +19,9 @@ export function Toolstrip({
   onDevices,
   onSearch,
 }: {
-  /** Opens the session type menu under the button it is given (DESIGN.md 3.1.17). */
+  /** Opens the session type dialog, and gets the button to return the focus to (DESIGN.md 3.1.17). */
   onNew: (anchor: HTMLElement) => void;
-  /** The New session button, so the menu can hang under it when a key opened it. */
+  /** The New session button: where the focus goes back to when a key opened the dialog from nowhere. */
   newRef?: Ref<HTMLButtonElement>;
   onDevices: () => void;
   /** Opens the search (the command palette). The field is shown only when there is one. */
@@ -35,7 +35,7 @@ export function Toolstrip({
         type="button"
         className="srx-tool"
         aria-label={t("shell.newSession")}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         onClick={(e) => onNew(e.currentTarget)}
       >
         <Icon name="newSession" size={22} />

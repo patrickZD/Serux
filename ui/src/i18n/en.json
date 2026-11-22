@@ -177,6 +177,11 @@
     "needDevice": "Create a device first, in Devices.",
     "newSerial": "New serial session",
     "newSession": "New session",
+    "newSessionClose": "Close",
+    "newSessionDesc": {
+      "serial": "COM ports, USB serial adapters, Bluetooth serial",
+      "ssh": "user@host, password or private key"
+    },
     "newSessionKind": {
       "serial": "Serial",
       "ssh": "SSH"

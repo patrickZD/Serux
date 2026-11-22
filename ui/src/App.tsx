@@ -30,7 +30,7 @@ import {
 import { defaultConnectionName } from "./serial/rules";
 import { NewSerialDialog } from "./serial/NewSerialDialog";
 import { listSessions, type SessionView } from "./shell/api";
-import { NewSessionMenu, type NewSessionKind } from "./shell/NewSessionMenu";
+import { NewSessionDialog, type NewSessionKind } from "./shell/NewSessionDialog";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
 import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
@@ -103,8 +103,8 @@ export function App() {
   const { t } = useTranslation();
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
-  // The control the session type menu hangs under; `null` when it is closed (DESIGN.md 3.1.17).
-  const [chooser, setChooser] = useState<HTMLElement | null>(null);
+  // The session type dialog: open or not, and the control to give the focus back to (DESIGN.md 3.1.17).
+  const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
   const toolNewRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   // The left bar is open at start. Only the window knows it: not written to disk.
@@ -175,17 +175,14 @@ export function App() {
     [],
   );
 
-  // A click on the button that opened the menu closes it; a key opens it and never toggles.
-  const toggleChooser = useCallback((anchor: HTMLElement) => setChooser((c) => (c === anchor ? null : anchor)), []);
+  // A second request while it is open changes nothing: the dialog is modal and does not stack.
+  const openChooser = useCallback((opener: HTMLElement | null) => setChooser((c) => c ?? { opener }), []);
   const openChooserFromKey = useCallback(() => {
-    if (toolNewRef.current !== null) {
-      setChooser(toolNewRef.current);
-    } else {
-      openDialog("serial");
-    }
-  }, [openDialog]);
+    const active = document.activeElement;
+    openChooser(active instanceof HTMLElement && active !== document.body ? active : toolNewRef.current);
+  }, [openChooser]);
   const closeChooser = useCallback(() => {
-    chooser?.focus();
+    chooser?.opener?.focus();
     setChooser(null);
   }, [chooser]);
   const pickSessionKind = useCallback(
@@ -520,7 +517,7 @@ export function App() {
       />
       <RecoveryNotice />
       <Toolstrip
-        onNew={toggleChooser}
+        onNew={openChooser}
         newRef={toolNewRef}
         onDevices={() => setDevicesOpen(true)}
         onSearch={menuActions["tools.palette"]}
@@ -549,7 +546,7 @@ export function App() {
           selected={shell.selected}
           onSelect={shell.select}
           onClose={(id) => void closing.request(id)}
-          onNew={toggleChooser}
+          onNew={openChooser}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
@@ -638,7 +635,7 @@ export function App() {
         onViewChange={(next) => shell.selected !== null && viewPrefs.setView(shell.selected, next)}
         onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
       />
-      {chooser !== null && <NewSessionMenu anchor={chooser} onPick={pickSessionKind} onClose={closeChooser} />}
+      {chooser !== null && <NewSessionDialog onPick={pickSessionKind} onClose={closeChooser} />}
       {paletteDevices !== null && (
         <CommandPalette
           devices={paletteDevices}
