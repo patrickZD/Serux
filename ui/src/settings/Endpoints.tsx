@@ -256,7 +256,7 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
         </p>
       )}
       {list !== null && list.endpoints.length === 0 && <p className="srx-set__soon">{t("endpoints.empty")}</p>}
-      <ul className="srx-ep__list" aria-label={t("settings.sections.endpoints")}>
+      <ul className="srx-ep__list" aria-label={t("endpoints.listLabel")}>
         {(list?.endpoints ?? []).map((endpoint) => (
           <Row
             key={endpoint.id}

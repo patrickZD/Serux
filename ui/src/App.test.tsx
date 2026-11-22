@@ -2530,7 +2530,7 @@ describe("App AI sidebar empty state (F-AI-01)", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     const current = within(dialog).getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "true");
-    expect(current.map((b) => b.textContent)).toEqual(["Model endpoints"]);
+    expect(current.map((b) => b.textContent)).toEqual(["Models"]);
     expect(scrolled).toHaveBeenCalled();
   });
 });

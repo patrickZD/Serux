@@ -405,7 +405,7 @@
       "storage": "Logs and storage",
       "terminal": "Terminal",
       "keys": "Keyboard shortcuts",
-      "endpoints": "Model endpoints"
+      "endpoints": "Models"
     },
     "groups": {
       "general": "General",
@@ -567,6 +567,7 @@
     "hintSettings": "settings"
   },
   "endpoints": {
+    "listLabel": "Model endpoints",
     "intro": "Where the AI gets its answers. A key is kept in the system credential store and is never shown again.",
     "empty": "No endpoints yet. Add one to use the AI.",
     "loading": "Reading the endpoint settings…",

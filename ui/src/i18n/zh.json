@@ -405,7 +405,7 @@
       "storage": "日志与存储",
       "terminal": "终端设置",
       "keys": "快捷键",
-      "endpoints": "模型端点"
+      "endpoints": "模型"
     },
     "groups": {
       "general": "通用",
@@ -567,6 +567,7 @@
     "hintSettings": "设置"
   },
   "endpoints": {
+    "listLabel": "模型端点",
     "intro": "AI 回答问题用的模型服务。密钥存在系统凭据库里，保存后不会再显示。",
     "empty": "还没有模型端点。添加一个才能使用 AI。",
     "loading": "正在读取模型端点设置…",
