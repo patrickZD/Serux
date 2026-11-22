@@ -158,6 +158,8 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return { ...s, phase: "idle", consent: null, stepLimit: null };
     case "reset":
       return { ...emptyChat(), conversation: s.conversation, seq: s.seq, endpoint: s.endpoint };
+    case "conversation_changed":
+      return { ...s, conversation: e.id };
   }
 }
 
@@ -185,7 +187,10 @@ function finish(s: ChatState, outcome: Outcome, error: TurnError | null, usage: 
  * caller attaches again for a new snapshot.
  */
 export function applyEvent(s: ChatState, e: AiEvent): ChatState | "resync" {
-  if (e.conversation !== s.conversation || e.seq <= s.seq) {
+  // `conversation_changed` carries the new id, so the window follows it (`New`, first send)
+  // instead of dropping every later event as foreign. `Reset` before it still has the old id.
+  const follows = e.type === "conversation_changed";
+  if ((!follows && e.conversation !== s.conversation) || e.seq <= s.seq) {
     return s;
   }
   if (e.seq !== s.seq + 1) {

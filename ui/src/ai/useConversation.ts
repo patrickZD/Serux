@@ -5,7 +5,7 @@ import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState
 
 /** What `useConversation` gives the panel. */
 export interface Conversation {
-  /** `null` until the first snapshot of this device arrives. */
+  /** `null` until the first snapshot arrives. */
   chat: ChatState | null;
   /** The device has an open connection. Only what touches a device needs one (DESIGN.md 3.6). */
   hasConnection: boolean;
@@ -27,12 +27,7 @@ export interface Conversation {
   consentDone: () => void;
 }
 
-interface Owned {
-  device: string;
-  chat: ChatState;
-}
-
-/** The device's default endpoint, read again whenever `version` changes. */
+/** The default endpoint, read again whenever `version` changes. */
 function useDefaultEndpoint(api: AiApi, version: number) {
   const [state, setState] = useState<{ loaded: boolean; endpoint: EndpointBrief | null }>({
     loaded: false,
@@ -53,43 +48,42 @@ function useDefaultEndpoint(api: AiApi, version: number) {
 }
 
 /**
- * The stream of one device: attach, buffer what comes before the snapshot, then
- * apply events in order. A gap in `seq` attaches again for a new snapshot.
+ * The stream of the app's conversation: attach, buffer what comes before the
+ * snapshot, then apply events in order. A gap in `seq` attaches again for a new
+ * snapshot. The attach does not depend on a device or a connection; it is
+ * released (`ai_detach`) on unmount and before every new attach.
  */
-function useStream(api: AiApi, device: string | null, generation: number, resync: () => void) {
-  const [owned, setOwned] = useState<Owned | null>(null);
+function useStream(api: AiApi, generation: number, resync: () => void) {
+  const [chat, setChat] = useState<ChatState | null>(null);
   // The newest state, so an event is applied once and not inside a state updater.
-  const latest = useRef<Owned | null>(null);
-  const commit = useCallback((next: Owned | null) => {
+  const latest = useRef<ChatState | null>(null);
+  const commit = useCallback((next: ChatState | null) => {
     latest.current = next;
-    setOwned(next);
+    setChat(next);
   }, []);
   useEffect(() => {
-    if (device === null) {
-      return;
-    }
     let live = true;
     let detach: (() => void) | null = null;
     let ready = false;
     const buffered: AiEvent[] = [];
     const take = (e: AiEvent) => {
       const cur = latest.current;
-      if (!live || (ready && (cur === null || cur.device !== device))) {
+      if (!live) {
         return;
       }
-      if (!ready) {
+      if (!ready || cur === null) {
         buffered.push(e);
         return;
       }
-      const next = applyEvent(cur!.chat, e);
+      const next = applyEvent(cur, e);
       if (next === "resync") {
         resync();
-      } else if (next !== cur!.chat) {
-        commit({ device, chat: next });
+      } else if (next !== cur) {
+        commit(next);
       }
     };
     api
-      .attach(device, take)
+      .attach(take)
       .then((a) => {
         detach = a.detach;
         if (!live) {
@@ -101,7 +95,7 @@ function useStream(api: AiApi, device: string | null, generation: number, resync
           return next === "resync" ? s : next;
         }, fromSnapshot(a.snapshot));
         ready = true;
-        commit({ device, chat: first });
+        commit(first);
       })
       .catch(() => {
         // Without a snapshot the panel stays empty; the next attach tries again.
@@ -110,13 +104,12 @@ function useStream(api: AiApi, device: string | null, generation: number, resync
       live = false;
       detach?.();
     };
-  }, [api, device, generation, resync, commit]);
-  const chat = owned !== null && owned.device === device ? owned.chat : null;
+  }, [api, generation, resync, commit]);
   const patch = useCallback(
     (change: (c: ChatState) => ChatState) => {
       const cur = latest.current;
       if (cur !== null) {
-        commit({ ...cur, chat: change(cur.chat) });
+        commit(change(cur));
       }
     },
     [commit],
@@ -125,13 +118,14 @@ function useStream(api: AiApi, device: string | null, generation: number, resync
 }
 
 /**
- * The conversation of one device (DESIGN.md 3.6, 4.9.9), held as chat items fed
+ * The app's conversation (DESIGN.md 3.6, 4.9.9, 4.9.13), held as chat items fed
  * by the event stream. The conversation does not depend on the connection: it
  * goes on when the last one closes and is not replaced when one opens. Only
  * `hasConnection` changes what the panel offers. Terminal bytes never come here.
  */
 export function useConversation(
   api: AiApi,
+  /** The device of the selected tab, sent with a message; `null` when there is no tab. */
   device: string | null,
   connectionOpen: boolean,
   endpointsVersion: number,
@@ -140,29 +134,23 @@ export function useConversation(
   const [opError, setOpError] = useState<OpErrorCode | null>(null);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
   const resync = useCallback(() => setGeneration((g) => g + 1), []);
-  const { chat, patch } = useStream(api, device, generation, resync);
+  const { chat, patch } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
   useEffect(() => setRefusedNoEndpoint(false), [endpointsVersion]);
 
-  const run = useCallback(
-    async (act: (d: string) => Promise<void>): Promise<boolean> => {
-      if (device === null) {
-        return false;
-      }
-      setOpError(null);
-      try {
-        await act(device);
-        return true;
-      } catch (reason) {
-        const code = asOpError(reason).code;
-        setOpError(code);
-        setRefusedNoEndpoint(code === "no_endpoint");
-        return false;
-      }
-    },
-    [device],
-  );
+  const run = useCallback(async (act: () => Promise<void>): Promise<boolean> => {
+    setOpError(null);
+    try {
+      await act();
+      return true;
+    } catch (reason) {
+      const code = asOpError(reason).code;
+      setOpError(code);
+      setRefusedNoEndpoint(code === "no_endpoint");
+      return false;
+    }
+  }, []);
 
   return {
     chat,
@@ -172,11 +160,11 @@ export function useConversation(
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
-    send: (text) => (text.trim() === "" ? Promise.resolve(false) : run((d) => api.send(d, text))),
-    stop: async () => void (await run((d) => api.stop(d))),
-    retry: async () => void (await run((d) => api.retry(d))),
-    continueSteps: async () => void (await run((d) => api.continueSteps(d))),
-    newChat: async () => void (await run((d) => api.newChat(d))),
+    send: (text) => (text.trim() === "" ? Promise.resolve(false) : run(() => api.send(device, text))),
+    stop: async () => void (await run(() => api.stop())),
+    retry: async () => void (await run(() => api.retry())),
+    continueSteps: async () => void (await run(() => api.continueSteps())),
+    newChat: async () => void (await run(() => api.newChat())),
     consentDone: () => patch((c) => ({ ...c, consent: null })),
   };
 }

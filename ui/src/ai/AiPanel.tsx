@@ -16,9 +16,9 @@ import { useConversation, type Conversation } from "./useConversation";
 
 export interface AiPanelProps {
   api: AiApi;
-  /** The device whose conversation this shows. */
-  deviceId: string;
-  /** The device has at least one connection open. */
+  /** The device of the selected tab, sent with a message; `null` when there is no tab. */
+  device: string | null;
+  /** At least one connection is open. */
   connectionOpen: boolean;
   /** Changes when the endpoints may have changed, so the empty state is checked again. */
   endpointsVersion: number;
@@ -243,7 +243,7 @@ function NoEndpoint({ onOpenSettings }: { onOpenSettings: () => void }) {
  */
 export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
-  const conv = useConversation(props.api, props.deviceId, props.connectionOpen, props.endpointsVersion);
+  const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
   if (props.collapsed) {
     return (
       <aside className="srx-ai srx-ai--rail" aria-label={t("ai.title")}>
@@ -273,12 +273,12 @@ export function AiPanel(props: AiPanelProps) {
           <List conv={conv} />
           <Notes conv={conv} />
           <NoConnection show={!conv.hasConnection} />
-          <Composer key={props.deviceId} conv={conv} />
+          <Composer conv={conv} />
         </>
       )}
       {consent != null && (
         <ConsentDialog
-          need={{ deviceId: props.deviceId, ...consent }}
+          need={{ deviceId: props.device ?? "", ...consent }}
           onDone={() => conv.consentDone()}
         />
       )}

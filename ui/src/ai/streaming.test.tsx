@@ -45,7 +45,7 @@ async function mount(api: FakeAi) {
   render(
     <AiPanel
       api={api}
-      deviceId="thor"
+      device="thor"
       connectionOpen
       endpointsVersion={0}
       collapsed={false}

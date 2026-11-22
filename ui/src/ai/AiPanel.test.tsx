@@ -35,7 +35,7 @@ async function mount(
   const view = render(
     <AiPanel
       api={api}
-      deviceId="thor"
+      device="thor"
       connectionOpen={over.open ?? true}
       endpointsVersion={0}
       collapsed={over.collapsed ?? false}
@@ -63,7 +63,7 @@ describe("AiPanel: empty state (F-AI-01)", () => {
     api.setEndpoint(null);
     const onOpenSettings = vi.fn();
     render(
-      <AiPanel api={api} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+      <AiPanel api={api} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
         onToggle={() => {}} onOpenSettings={onOpenSettings} />,
     );
 
@@ -261,11 +261,11 @@ describe("AiPanel: no connection open (AC-89)", () => {
     expect(screen.queryByText(info)).toBeNull();
 
     view.rerender(
-      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+      <AiPanel api={createFakeAi()} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
         onToggle={() => {}} onOpenSettings={() => {}} />,
     );
     view.rerender(
-      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen={false} endpointsVersion={0} collapsed={false}
+      <AiPanel api={createFakeAi()} device="thor" connectionOpen={false} endpointsVersion={0} collapsed={false}
         onToggle={() => {}} onOpenSettings={() => {}} />,
     );
     expect(screen.queryByText(info)).toBeNull();
@@ -276,7 +276,7 @@ describe("AiPanel: no connection open (AC-89)", () => {
     expect(screen.getByText(info)).toBeTruthy();
 
     view.rerender(
-      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+      <AiPanel api={createFakeAi()} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
         onToggle={() => {}} onOpenSettings={() => {}} />,
     );
 
@@ -295,16 +295,55 @@ describe("AiPanel: no connection open (AC-89)", () => {
   });
 });
 
-describe("AiPanel: devices", () => {
-  it("keeps the draft of one device out of the other's box", async () => {
-    const { view } = await mount();
-    type("half a question for thor");
+describe("AiPanel: tabs", () => {
+  it("keeps the draft and the conversation when the selected tab changes", async () => {
+    const api = createFakeAi(blankSnapshot({ items: [user(1, "kept")] }));
+    const props = { api, connectionOpen: true, endpointsVersion: 0, collapsed: false, onToggle: () => {}, onOpenSettings: () => {} };
+    const view = render(<AiPanel {...props} device="thor" />);
+    await screen.findByText("kept");
+    type("half a question");
 
-    view.rerender(
-      <AiPanel api={createFakeAi()} deviceId="other" connectionOpen endpointsVersion={0} collapsed={false}
-        onToggle={() => {}} onOpenSettings={() => {}} />,
-    );
+    view.rerender(<AiPanel {...props} device="other" />);
 
-    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a question");
+    expect(screen.getByText("kept")).toBeTruthy();
+    expect(api.attaches).toBe(1);
+  });
+
+  it("sends with the device of the selected tab, and without one when no tab is open", async () => {
+    const api = createFakeAi();
+    const props = { api, connectionOpen: true, endpointsVersion: 0, collapsed: false, onToggle: () => {}, onOpenSettings: () => {} };
+    const view = render(<AiPanel {...props} device="thor" />);
+    await screen.findByRole("textbox");
+    type("one");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(api.sentDevices).toEqual(["thor"]));
+
+    view.rerender(<AiPanel {...props} device={null} connectionOpen={false} />);
+    type("two");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(api.sentDevices).toEqual(["thor", null]));
+  });
+
+  it("shows the new conversation after New, though the id changed", async () => {
+    const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "old")] }) });
+
+    await act(async () => {
+      api.emit({ type: "reset" });
+      api.emit({ type: "conversation_changed", id: "c2" });
+      api.emit({ type: "item_completed", item: user(1, "after new") });
+    });
+
+    expect(screen.queryByText("old")).toBeNull();
+    expect(screen.getByText("after new")).toBeTruthy();
+  });
+
+  it("detaches when the panel unmounts", async () => {
+    const { api, view } = await mount();
+
+    view.unmount();
+
+    expect(api.detaches).toBe(1);
   });
 });

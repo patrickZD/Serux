@@ -14,26 +14,26 @@ async function mount(open = true, snapshot = blankSnapshot()) {
   const api = createFakeAi(snapshot);
   const hook = renderHook((p: { device: string | null; open: boolean; version: number }) =>
     useConversation(api, p.device, p.open, p.version),
-    { initialProps: { device: "thor", open, version: 0 } },
+    { initialProps: { device: "thor" as string | null, open, version: 0 } },
   );
   await waitFor(() => expect(hook.result.current.chat).not.toBeNull());
   return { api, hook };
 }
 
 describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
-  it("attaches to the device and shows its snapshot", async () => {
+  it("attaches once, without a device, and shows the snapshot", async () => {
     const { api, hook } = await mount(true, blankSnapshot({ seq: 2, items: [user(1, "hi")] }));
 
-    expect(api.attaches).toEqual(["thor"]);
+    expect(api.attaches).toBe(1);
     expect(hook.result.current.chat?.items).toEqual([user(1, "hi")]);
       });
 
-  it("does not attach without a device", () => {
+  it("attaches without any device and without a connection", async () => {
     const api = createFakeAi();
     const hook = renderHook(() => useConversation(api, null, false, 0));
 
-    expect(api.attaches).toEqual([]);
-    expect(hook.result.current.chat).toBeNull();
+    await waitFor(() => expect(hook.result.current.chat).not.toBeNull());
+    expect(api.attaches).toBe(1);
   });
 
   it("builds items from the stream, completed twice replaces", async () => {
@@ -73,7 +73,7 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     act(() => api.emitRaw({ seq: 5, conversation: "c1", type: "reset" }));
 
     await waitFor(() => expect(hook.result.current.chat?.items).toEqual([user(1, "fresh")]));
-    expect(api.attaches).toHaveLength(2);
+    expect(api.attaches).toBe(2);
   });
 
   it("sends the text and reports whether it was taken", async () => {
@@ -191,7 +191,7 @@ describe("a conversation does not depend on the connection (DESIGN.md 3.6, AC-89
     hook.rerender({ device: "thor", open: true, version: 0 });
 
     expect(hook.result.current.chat?.items).toEqual([user(1, "old question")]);
-    expect(api.attaches).toHaveLength(1);
+    expect(api.attaches).toBe(1);
   });
 
   it("offers references that read a terminal only with a connection", async () => {
@@ -214,13 +214,57 @@ describe("a conversation does not depend on the connection (DESIGN.md 3.6, AC-89
     expect(hook.result.current.opError).toBe("no_session");
   });
 
-  it("switches to the other device's conversation when the device changes", async () => {
+  it("follows New: Reset then conversation_changed, and later events are not dropped as foreign", async () => {
+    const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "old")] }));
+
+    act(() => {
+      api.emit({ type: "reset" });
+      api.emit({ type: "conversation_changed", id: "c2" });
+      api.emit({ type: "item_completed", item: user(1, "fresh") });
+      api.emit({ type: "turn_completed", turn: 1, stopReason: "end_turn", usage: null, elapsedMs: 1 });
+    });
+
+    expect(hook.result.current.chat?.conversation).toBe("c2");
+    expect(hook.result.current.chat?.items).toEqual([user(1, "fresh")]);
+    expect(api.attaches).toBe(1);
+  });
+
+  it("does not lose an event that follows conversation_changed in the same burst before the snapshot", async () => {
+    const api = createFakeAi(blankSnapshot({ seq: 4 }));
+    api.early = [
+      { type: "reset" },
+      { type: "conversation_changed", id: "c2" },
+      { type: "item_completed", item: user(1, "early") },
+    ];
+    const hook = renderHook(() => useConversation(api, "thor", true, 0));
+
+    await waitFor(() => expect(hook.result.current.chat?.items).toEqual([user(1, "early")]));
+    expect(hook.result.current.chat?.conversation).toBe("c2");
+  });
+
+  it("detaches when the panel unmounts and before it attaches again", async () => {
+    const { api, hook } = await mount(true, blankSnapshot({ seq: 1 }));
+    expect(api.detaches).toBe(0);
+
+    api.setSnapshot(blankSnapshot({ seq: 9 }));
+    act(() => api.emitRaw({ seq: 5, conversation: "c1", type: "reset" }));
+    await waitFor(() => expect(api.attaches).toBe(2));
+    expect(api.detaches).toBe(1);
+
+    hook.unmount();
+    expect(api.detaches).toBe(2);
+  });
+
+  it("sends the device of the selected tab, and none when there is no tab", async () => {
     const { api, hook } = await mount();
-    api.setSnapshot(blankSnapshot({ conversation: "b1", items: [user(1, "board b")] }));
 
+    await act(async () => void (await hook.result.current.send("one")));
     hook.rerender({ device: "other", open: true, version: 0 });
+    await act(async () => void (await hook.result.current.send("two")));
+    hook.rerender({ device: null, open: false, version: 0 });
+    await act(async () => void (await hook.result.current.send("three")));
 
-    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("b1"));
-    expect(api.attaches).toEqual(["thor", "other"]);
+    expect(api.sentDevices).toEqual(["thor", "other", null]);
+    expect(api.attaches).toBe(1);
   });
 });

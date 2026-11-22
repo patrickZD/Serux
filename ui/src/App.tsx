@@ -119,7 +119,7 @@ export function App() {
   const [aiCollapsed, setAiCollapsed] = useState(false);
   // Changes when the settings close, so the panel looks again for a model endpoint.
   const [endpointsVersion, setEndpointsVersion] = useState(0);
-  // The device the AI sidebar shows: the selected tab's, else the one it showed last.
+  // Set once a connection has been opened: from then on the AI sidebar is shown (AC-89).
   const [aiDevice, setAiDevice] = useState<string | null>(null);
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
@@ -725,8 +725,8 @@ export function App() {
       {aiDevice !== null && (
         <AiPanel
           api={liveAiApi}
-          deviceId={aiDevice}
-          connectionOpen={shell.tabs.some((x) => x.deviceId === aiDevice)}
+          device={selectedTab?.deviceId ?? null}
+          connectionOpen={shell.tabs.length > 0}
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}

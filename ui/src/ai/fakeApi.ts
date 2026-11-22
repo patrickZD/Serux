@@ -3,8 +3,12 @@ import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBri
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
 export interface FakeAi extends AiApi {
   calls: string[];
-  /** Attaches made so far, as `device`. */
-  attaches: string[];
+  /** Attaches made so far. */
+  attaches: number;
+  /** Detaches made so far (`ai_detach`). */
+  detaches: number;
+  /** The `device` of every send, in order; `null` when there was no tab. */
+  sentDevices: (string | null)[];
   /** Deliver an event to the newest attach. `seq` and `conversation` follow the snapshot. */
   emit: (body: AiEventBody) => void;
   /** Deliver a whole event as is (a lost or foreign one). */
@@ -51,10 +55,15 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
 
   const fake: FakeAi = {
     calls: [],
-    attaches: [],
+    attaches: 0,
+    detaches: 0,
+    sentDevices: [],
     early: [],
     emit: (body) => {
       seq += 1;
+      if (body.type === "conversation_changed") {
+        conversation = body.id;
+      }
       sink?.({ seq, conversation, ...body } as AiEvent);
     },
     emitRaw: (event) => sink?.(event),
@@ -67,8 +76,8 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     setEndpoint: (e) => {
       endpoint = e;
     },
-    attach: async (device, onEvent) => {
-      fake.attaches.push(device);
+    attach: async (onEvent) => {
+      fake.attaches += 1;
       sink = onEvent;
       seq = snapshot.seq;
       conversation = snapshot.conversation;
@@ -79,17 +88,21 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
       return {
         snapshot,
         detach: () => {
+          fake.detaches += 1;
           if (sink === mine) {
             sink = null;
           }
         },
       };
     },
-    send: (_d, text) => call(`send:${text}`),
+    send: (device, text) => {
+      fake.sentDevices.push(device);
+      return call(`send:${text}`);
+    },
     stop: () => call("stop"),
     retry: () => call("retry"),
     continueSteps: () => call("continue"),
-    switchEndpoint: (_d, id) => call(`switch:${id}`),
+    switchEndpoint: (id) => call(`switch:${id}`),
     newChat: () => call("new"),
     defaultEndpoint: async () => endpoint,
   };

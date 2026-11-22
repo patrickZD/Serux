@@ -218,6 +218,36 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
     expect(s.outcome).toBeNull();
   });
 
+  it("follows New: Reset under the old id, then conversation_changed under the new one (T69 to T74)", () => {
+    const start = fromSnapshot(snapshot({ seq: 3, items: [user(1, "old")] }));
+    const events: AiEvent[] = [
+      { seq: 4, conversation: "c1", type: "reset" },
+      { seq: 5, conversation: "c2", type: "conversation_changed", id: "c2" },
+      { seq: 6, conversation: "c2", type: "item_completed", item: user(1, "new") },
+    ];
+
+    const s = run(start, events);
+
+    expect(s.conversation).toBe("c2");
+    expect(s.seq).toBe(6);
+    expect(s.items).toEqual([user(1, "new")]);
+  });
+
+  it("takes the id of the first send's conversation_changed too, and keeps the items", () => {
+    const start = fromSnapshot(snapshot({ seq: 3, items: [user(1, "hi")] }));
+
+    const s = run(start, [{ seq: 4, conversation: "c9", type: "conversation_changed", id: "c9" }]);
+
+    expect(s.conversation).toBe("c9");
+    expect(s.items).toEqual([user(1, "hi")]);
+  });
+
+  it("still asks for a snapshot when conversation_changed skips a number", () => {
+    const start = fromSnapshot(snapshot({ seq: 3 }));
+
+    expect(applyEvent(start, { seq: 6, conversation: "c2", type: "conversation_changed", id: "c2" })).toBe("resync");
+  });
+
   it("has an empty start state for a device with no attach yet", () => {
     expect(emptyChat().items).toEqual([]);
     expect(emptyChat().phase).toBe("idle");

@@ -95,7 +95,8 @@ export type AiEventBody =
   | { type: "turn_failed"; turn: number; error: TurnError }
   | { type: "turn_stopped"; turn: number }
   | { type: "closed" }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "conversation_changed"; id: string };
 
 /** One event of the stream. `seq` rises by one with every event of a conversation. */
 export type AiEvent = { seq: number; conversation: string } & AiEventBody;
@@ -165,19 +166,20 @@ export function asOpError(reason: unknown): AiOpError {
 /** The stream of one attach: the snapshot, then events, until `detach`. */
 export interface Attachment {
   snapshot: Snapshot;
-  /** Events after this are dropped. The backend keeps no handle to cancel with. */
+  /** Events after this are dropped and the backend stops sending to the channel (`ai_detach`). */
   detach: () => void;
 }
 
-/** What the panel calls. Injected, so tests need no Tauri. */
+/** What the panel calls. Injected, so tests need no Tauri. The conversation is the app's, not a device's. */
 export interface AiApi {
-  attach: (device: string, onEvent: (event: AiEvent) => void) => Promise<Attachment>;
-  send: (device: string, text: string) => Promise<void>;
-  stop: (device: string) => Promise<void>;
-  retry: (device: string) => Promise<void>;
-  continueSteps: (device: string) => Promise<void>;
-  switchEndpoint: (device: string, endpointId: string) => Promise<void>;
-  newChat: (device: string) => Promise<void>;
+  attach: (onEvent: (event: AiEvent) => void) => Promise<Attachment>;
+  /** `device` is the device of the selected tab, or `null` when there is no tab. */
+  send: (device: string | null, text: string) => Promise<void>;
+  stop: () => Promise<void>;
+  retry: () => Promise<void>;
+  continueSteps: () => Promise<void>;
+  switchEndpoint: (endpointId: string) => Promise<void>;
+  newChat: () => Promise<void>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
 }
@@ -198,7 +200,7 @@ async function op(cmd: string, args: Record<string, unknown>): Promise<void> {
   }
 }
 
-async function attach(device: string, onEvent: (event: AiEvent) => void): Promise<Attachment> {
+async function attach(onEvent: (event: AiEvent) => void): Promise<Attachment> {
   let live = true;
   const channel = new Channel<unknown>();
   channel.onmessage = (frame) => {
@@ -206,11 +208,16 @@ async function attach(device: string, onEvent: (event: AiEvent) => void): Promis
       onEvent(frame);
     }
   };
-  const snapshot = await invoke<Snapshot>("ai_attach", { device, onEvent: channel });
+  const snapshot = await invoke<Snapshot>("ai_attach", { onEvent: channel });
   return {
     snapshot,
     detach: () => {
+      if (!live) {
+        return;
+      }
       live = false;
+      // Best effort: a failed detach leaves the backend sending to a channel nobody reads.
+      void invoke<void>("ai_detach", { channelId: channel.id }).catch(() => undefined);
     },
   };
 }
@@ -223,11 +230,12 @@ async function defaultEndpoint(): Promise<EndpointBrief | null> {
 
 export const liveAiApi: AiApi = {
   attach,
-  send: (device, text) => op("ai_send", { device, text, refs: [], confirmLarge: false }),
-  stop: (device) => op("ai_stop", { device }),
-  retry: (device) => op("ai_retry", { device }),
-  continueSteps: (device) => op("ai_continue", { device }),
-  switchEndpoint: (device, endpointId) => op("ai_switch_endpoint", { device, endpointId }),
-  newChat: (device) => op("ai_new", { device }),
+  send: (device, text) =>
+    op("ai_send", { ...(device === null ? {} : { device }), text, refs: [], confirmLarge: false }),
+  stop: () => op("ai_stop", {}),
+  retry: () => op("ai_retry", {}),
+  continueSteps: () => op("ai_continue", {}),
+  switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),
+  newChat: () => op("ai_new", {}),
   defaultEndpoint,
 };
