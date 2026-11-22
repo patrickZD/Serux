@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Serux 工作流编辑器对比原型</title>
+<style>
+:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
+  --text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;
+  --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-cursor:#7cc4ff;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
+:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
+  --text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a;--r1:#1a62cf;--r2:#a84a10;--r3:#c02a2a;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;
+  --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-cursor:#1a62cf;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text) 22%,transparent) transparent}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}
+.demobar{display:flex;gap:8px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line);align-items:center}
+.demobar .sp{flex:1}
+.demobar label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.demobar select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font-size:12px;min-width:110px}
+h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
+.caption{color:var(--muted);margin:0 20px 10px;font-size:12px}
+.mono,code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+.tabs{display:flex;gap:10px;margin:14px 20px 0}
+.tabs button{flex:1;max-width:340px;padding:12px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px;font-weight:600;text-align:left}
+.tabs button small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.tabs button:hover{border-color:var(--accent)}
+.tabs button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent)}
+.note{margin:10px 20px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--panel);border-radius:6px;color:var(--muted);font-size:12px}
+#stage{margin:10px 20px 0;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#stage[data-view="A"] #edB,#stage[data-view="B"] #edA{display:none}
+#stage[data-view="AB"]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ed{container-type:inline-size;border:1px solid var(--line);border-radius:10px;background:var(--panel);display:flex;flex-direction:column;height:660px;min-width:0;position:relative;overflow:hidden;box-shadow:var(--sh-md)}
+#stage[data-view="AB"] .ed{height:760px}
+.ed-top{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel2);flex-wrap:wrap}
+.ed-top .ttl{font-weight:600;margin-right:6px}
+.ed-top .sp{flex:1}
+.b{background:var(--panel3);border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px}
+.b:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.b.pri{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.b.pri:hover:not(:disabled){color:var(--bg);filter:brightness(1.1)}
+.b.ico{padding:3px 8px;min-width:28px;justify-content:center}
+.zoomv{min-width:44px;text-align:center;font-size:12px;color:var(--muted)}
+.pal{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+.pal .g{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pal .gl{font-size:10.5px;color:var(--muted);margin-right:2px}
+.pi{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--line);border-left:3px solid var(--gc,var(--accent));border-radius:5px;background:var(--panel2);font-size:11.5px;cursor:grab;user-select:none;touch-action:none}
+.pi:hover{border-color:var(--accent)}
+.pi .id{font-family:ui-monospace,Consolas,monospace;color:var(--muted);font-size:10.5px}
+.ed-mid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 250px}
+@container (max-width:640px){.ed-mid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 250px}.props{border-left:0!important;border-top:1px solid var(--line)}}
+.main{min-width:0;min-height:0;overflow:auto;position:relative;background:var(--bg)}
+.props{border-left:1px solid var(--line);overflow:auto;padding:10px 12px;background:var(--panel);min-width:0}
+.props h3{margin:0 0 8px;font-size:12.5px;display:flex;gap:6px;align-items:center}
+.props .empty{color:var(--muted);font-size:12px;padding:8px 0}
+.fld{margin-bottom:8px}.fld>label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.fld input[type=text],.fld input[type=number],.fld select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:3px 7px;font-size:12px}
+.fld input:focus,.fld select:focus{outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent)}
+.fld.bad input{border-color:var(--r3)}
+.fld .req{color:var(--r3)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tmpl{display:flex;flex-wrap:wrap;gap:3px;align-items:center;background:var(--term-bg);border:1px solid var(--line);border-radius:5px;padding:4px 5px;min-height:30px}
+.tmpl input{background:transparent;border:0;padding:1px 2px;font:12px ui-monospace,Consolas,monospace;color:var(--text);min-width:8px;outline:0}
+.tmpl:focus-within,.tmpl.drop{border-color:var(--accent)}
+.tmpl.refuse{border-color:var(--r3)}
+.vchip{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--tag-teal) 22%,transparent);color:var(--tag-teal);border:1px solid color-mix(in srgb,var(--tag-teal) 50%,transparent);font-size:11px;white-space:nowrap}
+.vchip.t{background:color-mix(in srgb,var(--r3) 18%,transparent);color:var(--r3);border-color:color-mix(in srgb,var(--r3) 55%,transparent)}
+.vchip button{border:0;background:transparent;padding:0 0 0 2px;color:inherit;opacity:.7}
+.refmsg{margin-top:6px;border:1px solid var(--r3);background:color-mix(in srgb,var(--r3) 12%,transparent);border-radius:6px;padding:6px 8px;font-size:12px}
+.refmsg .b{margin-top:5px}
+.vlist{border:1px solid var(--line);border-radius:6px;background:var(--panel2)}
+.vrow{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);font-size:12px;cursor:grab;touch-action:none;user-select:none}
+.vrow:last-child{border-bottom:0}.vrow:hover{background:var(--panel3)}
+.vrow .src{color:var(--muted);font-size:10.5px;margin-left:auto;text-align:right}
+.vrow.t .nm{color:var(--r3)}.vrow.c .nm{color:var(--r0)}
+.ic{width:12px;height:12px;flex:none;vertical-align:-2px}
+.rb{display:inline-block;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:700;font-family:ui-monospace,Consolas,monospace;border:1px solid currentColor}
+.rb.r0{color:var(--r0)}.rb.r1{color:var(--r1)}.rb.r2{color:var(--r2)}.rb.r3{color:var(--r3);background:color-mix(in srgb,var(--r3) 14%,transparent)}
+.rw{font-size:10.5px;color:var(--muted);display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.rw .vchip{font-size:10px;padding:0 5px}
+.ed-bot{display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid var(--line);background:var(--panel2);position:relative;flex-wrap:wrap;font-size:12px}
+.ed-bot .sp{flex:1}
+.vbtn.ok{color:var(--r0)}.vbtn.bad{color:var(--r2);border-color:var(--r2)}
+.vpop{position:absolute;left:8px;bottom:100%;margin-bottom:4px;width:min(380px,92%);max-height:240px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-lg);z-index:30;padding:4px}
+.vpop .it{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 8px;border-radius:5px;font-size:12px}
+.vpop .it:hover{background:var(--panel3)}.vpop .it i{font-style:normal;color:var(--r2);margin-right:6px}
+.toast{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);max-width:92%;background:var(--panel);border:1px solid var(--r2);color:var(--text);padding:8px 14px;border-radius:8px;box-shadow:var(--sh-lg);z-index:40;font-size:12.5px;pointer-events:none}
+.toast.ok{border-color:var(--r0)}
+.runbar{color:var(--warn);display:flex;gap:8px;align-items:center}
+/* list editor */
+.lst{padding:10px 12px 40px;min-height:100%}
+.step{border:1px solid var(--line);border-left:3px solid var(--gc,var(--accent));border-radius:8px;background:var(--panel);padding:5px 8px;position:relative;outline:0}
+.step:focus-visible{outline:2px solid var(--accent)}
+.step.sel{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--panel));box-shadow:0 0 0 1px var(--accent)}
+.step.run{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
+.step.bad{border-style:dashed;border-color:var(--r3)}
+.step.dragging{opacity:.35}
+.sh{display:flex;align-items:center;gap:6px;min-width:0}
+.hd{color:var(--muted);cursor:grab;touch-action:none;user-select:none;padding:0 2px;letter-spacing:-2px;font-size:13px}
+.tp{font:10.5px ui-monospace,Consolas,monospace;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--panel2);white-space:nowrap}
+.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sh .sp{flex:1}
+.sb{display:inline-flex;gap:2px}
+.sb button{border:0;background:transparent;color:var(--muted);padding:0 5px;border-radius:4px;font-size:12px;line-height:20px}
+.sb button:hover:not(:disabled){background:var(--panel3);color:var(--text)}
+.sb button.del:hover{color:var(--r3)}
+.kids{margin:4px 0 2px 14px;padding-left:10px;border-left:2px dashed var(--line)}
+.kids .lab{font-size:10.5px;color:var(--muted);margin:3px 0 0}
+.slot{height:7px;border-radius:3px;margin:0;position:relative}
+.slot.on{background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.slot.on::before{content:"";position:absolute;left:-4px;top:-2px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.slot.empty{height:auto;min-height:26px;border:1px dashed var(--line);color:var(--muted);font-size:11px;display:flex;align-items:center;justify-content:center;margin:3px 0}
+.slot.empty.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.slot.empty.on::before{display:none}
+.ghost{position:fixed;z-index:200;pointer-events:none;padding:3px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--accent);box-shadow:var(--sh-md);font-size:12px;opacity:.92}
+/* canvas editor */
+.cv{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none;background-color:var(--bg);background-image:radial-gradient(color-mix(in srgb,var(--text) 16%,transparent) 1px,transparent 1.2px);background-size:22px 22px}
+.cv.panning{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+svg.edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.edge{fill:none;stroke:var(--muted);stroke-width:2;pointer-events:none}
+.edge.hit{stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.edge.sel,.edge.tmp{stroke:var(--accent)}.edge.tmp{stroke-dasharray:5 4}
+.edge.run{stroke:var(--warn);stroke-width:3}
+.elab{font-size:10px;fill:var(--muted)}
+.node{position:absolute;width:190px;height:72px;border:1px solid var(--line);border-left:3px solid var(--gc,var(--accent));border-radius:8px;background:var(--panel);padding:4px 8px;cursor:move;user-select:none}
+.node.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.node.run{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
+.node.orphan{border-style:dashed;border-color:var(--r3)}
+.node .sh .nm{font-size:12px}
+.node .rw{margin-top:3px;flex-wrap:nowrap;overflow:hidden}
+.port{position:absolute;width:13px;height:13px;border-radius:50%;border:2px solid var(--accent);background:var(--panel);cursor:crosshair;z-index:2}
+.port:hover,.port.hot{background:var(--accent)}
+.port.in{left:-8px}.port.out{right:-8px}
+.plab{position:absolute;right:9px;font-size:10px;color:var(--muted);pointer-events:none}
+.mini{position:absolute;right:8px;bottom:8px;font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;pointer-events:none}
+/* shared lower panels */
+.sec{margin:22px 20px 0}
+.cmp{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12.5px}
+.cmp th,.cmp td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.cmp th{background:var(--panel2);color:var(--muted);font-weight:500}
+.cmp td:first-child{white-space:nowrap;font-weight:600;width:1%}
+.mid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;margin-top:12px}
+.mid .box{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;min-width:0;overflow:auto}
+.mid h4{margin:0 0 6px;font-size:13px}
+.fc text{font:11px "Segoe UI","Microsoft YaHei",sans-serif;fill:var(--text)}
+.fc .bx{fill:var(--panel2);stroke:var(--line)}.fc .ln{stroke:var(--muted);fill:none}
+.fc .ct{fill:none;stroke:var(--muted);stroke-dasharray:4 3}
+.fc .mut{fill:var(--muted)}
+.ro{font-size:12px;line-height:1.7}
+.ro div{white-space:nowrap}
+@media (max-width:1300px){.mid{grid-template-columns:minmax(0,1fr)}}
+.foot{height:40px}
+@keyframes fl{from{background:color-mix(in srgb,var(--r0) 35%,var(--panel))}to{background:var(--panel)}}
+.step.fresh{animation:fl 1.4s ease-out}
+.node .nx{position:absolute;right:-9px;top:-9px;background:var(--panel);border-radius:50%;min-width:20px;height:20px;line-height:1}
+@media (max-width:1300px){#stage[data-view="AB"] .ed{height:880px}}
+@container (max-width:640px){.mini{display:none}}
+</style>
+</head>
+<body>
+<div class="demobar">
+  <span style="font-weight:600;padding:0 6px">Serux <span class="zh">工作流编辑器对比原型</span><span class="en" style="display:none">workflow editor comparison</span></span>
+  <span class="sp"></span>
+  <label><span class="zh">主题</span><span class="en" style="display:none">Theme</span>
+    <select id="themeSel" onchange="setTheme(this.value)"><option value="dark">深色</option><option value="light">浅色</option></select></label>
+  <label><span class="zh">语言</span><span class="en" style="display:none">Language</span>
+    <select id="langSel" onchange="setLang(this.value)"><option value="zh">中文</option><option value="en">English</option></select></label>
+</div>
+<div class="tabs" role="tablist">
+  <button role="tab" id="tabA" data-v="A"><span class="zh">A 列表式</span><span class="en" style="display:none">A List</span><small><span class="zh">纵向步骤卡片，容器缩进嵌套</span><span class="en" style="display:none">Vertical step cards, nested containers</span></small></button>
+  <button role="tab" id="tabB" data-v="B"><span class="zh">B 自由画布</span><span class="en" style="display:none">B Canvas</span><small><span class="zh">节点和连线，可平移缩放</span><span class="en" style="display:none">Nodes and edges, pan and zoom</span></small></button>
+  <button role="tab" id="tabAB" data-v="AB"><span class="zh">并排</span><span class="en" style="display:none">Side by side</span><small><span class="zh">各占 50% 宽，同一份示例流程</span><span class="en" style="display:none">50% each, same example workflow</span></small></button>
+</div>
+<p class="note"><span class="zh">示例：自动化流程「批量采集软件版本」（9 步，含一个 when 和一个 foreach）。两个编辑器从同一份流程起步，之后各自独立编辑（树与图之间的互转本身就是画布方案的成本）。所有数据是模拟的，演练不发送任何字节。试试：在 device_action 的命令模板里放入「设备版本」（来自设备输出，会被拒绝），输入 reboot 或 rm -rf，把节点拖进容器，把两条线连到同一个输入口。</span><span class="en" style="display:none">Example: automation workflow "Collect software versions in bulk" (9 steps, one when, one foreach). Both editors start from the same workflow and then diverge (converting between tree and graph is itself a cost of the canvas option). All data is mock; dry runs send no bytes. Try: put "device version" (from device output, refused) into the device_action template, type reboot or rm -rf, drop a node into a container, connect two edges to one input port.</span></p>
+<div id="stage" data-view="AB"><div class="ed" id="edA"></div><div class="ed" id="edB"></div></div>
+
+<div class="sec">
+<h1 style="margin:0 0 6px"><span class="zh">取舍</span><span class="en" style="display:none">Trade-offs</span></h1>
+<table class="cmp"><thead><tr><th></th><th>A <span class="zh">列表式</span><span class="en" style="display:none">List</span></th><th>B <span class="zh">自由画布</span><span class="en" style="display:none">Canvas</span></th></tr></thead>
+<tbody id="cmpBody"></tbody></table>
+</div>
+
+<div class="sec">
+<h1 style="margin:0 0 4px"><span class="zh">折中：列表编辑 + 只读流程图预览</span><span class="en" style="display:none">Middle way: list editing + read-only flowchart preview</span></h1>
+<p class="caption" style="margin:0 0 4px"><span class="zh">编辑仍在列表里做，流程图只是同一份数据的渲染，不能拖动。下图随上方 A 编辑器实时更新。</span><span class="en" style="display:none">Editing stays in the list; the flowchart is a render of the same data, not editable. It follows editor A above live.</span></p>
+<div class="mid"><div class="box"><h4><span class="zh">只读流程图</span><span class="en" style="display:none">Read-only flowchart</span></h4><div id="fcHost"></div></div>
+<div class="box"><h4><span class="zh">小列表（可编辑的部分）</span><span class="en" style="display:none">Small list (the editable part)</span></h4><div class="ro" id="roList"></div></div></div>
+</div>
+<div class="foot"></div>
+<script>
+'use strict';
+/* ---------- basics ---------- */
+let lang='zh';
+const tx=(zh,en)=>lang==='en'?en:zh;
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const LOCK='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const OKI='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>';
+const GROUPS=[
+ {id:'ui',zh:'交互',en:'Interact',c:'var(--tag-violet)',types:['ask_user','report','stop']},
+ {id:'rd',zh:'读取',en:'Read',c:'var(--tag-teal)',types:['probe','read_terminal','load_skill']},
+ {id:'ac',zh:'动作',en:'Act',c:'var(--r2)',types:['device_action','call_mcp']},
+ {id:'ai',zh:'AI',en:'AI',c:'var(--tag-pink)',types:['ask_ai']},
+ {id:'dt',zh:'数据',en:'Data',c:'var(--tag-indigo)',types:['extract','set']},
+ {id:'ct',zh:'控制',en:'Control',c:'var(--tag-sand)',types:['when','foreach','repeat_until']}];
+const TN={ask_user:['询问用户','Ask user'],report:['输出报告','Report'],stop:['结束','Stop'],probe:['探测本机','Probe host'],read_terminal:['读终端','Read terminal'],load_skill:['载入 Skill','Load skill'],device_action:['设备动作','Device action'],call_mcp:['调用 MCP','Call MCP'],ask_ai:['询问 AI','Ask AI'],extract:['提取','Extract'],set:['赋值','Set'],when:['条件','When'],foreach:['遍历','For each'],repeat_until:['重复直到','Repeat until']};
+const typeName=t=>tx(TN[t][0],TN[t][1]);
+const groupOf=t=>GROUPS.find(g=>g.types.includes(t));
+const isCont=t=>t==='when'||t==='foreach'||t==='repeat_until';
+const outPorts=t=>t==='when'?['yes','no']:(t==='foreach'||t==='repeat_until')?['body','done']:t==='stop'?[]:['next'];
+const portName=p=>({yes:tx('是','Yes'),no:tx('否','No'),body:tx('循环体','Body'),done:tx('完成后','Done'),next:''})[p];
+/* ---------- step model ---------- */
+let uid=1;
+const nid=()=>'s'+(uid++);
+const lit=v=>({t:'lit',v}),vr=v=>({t:'var',v});
+function defF(t){return JSON.parse(JSON.stringify(({
+ ask_user:{prompt:'',kind:'single',options:'',outs:['回答']},
+ read_terminal:{cmd:'',wait:'shell prompt',out:'输出'},
+ extract:{src:'',pattern:'',out:'提取值'},
+ when:{left:'',op:'=',right:''},
+ foreach:{list:'',item:'项',max:''},
+ repeat_until:{cond:'',max:''},
+ device_action:{tmpl:[lit('')]},
+ report:{title:'',cols:'',reads:[]},
+ stop:{msg:''},probe:{topic:'os_release',out:'本机信息'},load_skill:{skill:''},
+ call_mcp:{server:'',tool:'',out:'MCP 结果'},ask_ai:{prompt:'',out:'AI 回答'},set:{out:'变量',value:''}})[t]));}
+function mk(type,o={}){
+ const s=Object.assign({id:nid(),type,name:typeName(type),f:defF(type),timeout:'',retries:0},o);
+ if(type==='when'){s.yes=s.yes||[];s.no=s.no||[];}
+ if(type==='foreach'||type==='repeat_until')s.body=s.body||[];
+ return s;}
+function kidsOf(s){return s.type==='when'?[['yes',s.yes],['no',s.no]]:(s.type==='foreach'||s.type==='repeat_until')?[['body',s.body]]:[];}
+/* variables read and written by a step */
+const TAINT_SRC=['read_terminal','ask_ai','call_mcp'];
+function tmplText(parts){return parts.map(p=>p.t==='lit'?p.v:'{'+p.v+'}').join('');}
+function writes(s){const f=s.f;
+ if(s.type==='ask_user')return (f.outs||[]).map(n=>({n,t:0}));
+ if(TAINT_SRC.includes(s.type))return f.out?[{n:f.out,t:1}]:[];
+ if(['extract','set','probe'].includes(s.type))return f.out?[{n:f.out,t:0}]:[];
+ if(s.type==='foreach'&&f.item)return [{n:f.item,t:0}];
+ return [];}
+function reads(s){const f=s.f;
+ if(s.type==='extract')return f.src?[f.src]:[];
+ if(s.type==='when')return [f.left,f.right].filter(Boolean);
+ if(s.type==='foreach')return f.list?[f.list]:[];
+ if(s.type==='device_action')return [...new Set(f.tmpl.filter(p=>p.t==='var').map(p=>p.v))];
+ if(s.type==='report')return f.reads||[];
+ return [];}
+function varList(steps){const out=[];steps.forEach(s=>writes(s).forEach(w=>{if(!out.some(v=>v.n===w.n))out.push({n:w.n,t:w.t,type:s.type,sid:s.id});}));return out;}
+/* ---------- risk (mock of DESIGN 4.8, only enough for the demo) ---------- */
+function cmdRisk(t){
+ if(/rm\s+-(rf|fr)\b|\bmkfs|:\(\)\s*\{/.test(t))return 3;
+ if(/\b(reboot|shutdown|poweroff|halt|reset|flash)\b/.test(t))return 2;
+ return -1;}
+function riskOf(s){
+ if(s.type==='device_action'){const r=cmdRisk(tmplText(s.f.tmpl));return r<0?1:r;}
+ if(s.type==='read_terminal'){const r=cmdRisk(s.f.cmd||'');return r<0?0:r;}
+ if(s.type==='call_mcp')return 2;
+ return 0;}
+function riskSummary(steps){let max=0,n2=0;steps.forEach(s=>{const r=riskOf(s);max=Math.max(max,r);if(r===2)n2++;});return {max,n2};}
+const rbadge=r=>`<span class="rb r${r}" title="${tx('风险等级','Risk level')}">R${r}</span>`;
+/* ---------- validation ---------- */
+function validateSteps(steps){
+ const iss=[],vars=varList(steps),add=(s,zh,en)=>iss.push({id:s.id,zh:`「${s.name}」${zh}`,en:`"${s.name}": ${en}`});
+ steps.forEach(s=>{const f=s.f;
+  if(s.type==='read_terminal'&&!f.cmd)add(s,'没有填写命令','command is empty');
+  if(s.type==='extract'&&!f.pattern)add(s,'缺少校验规则，提取结果不能被当作干净值','validation pattern missing');
+  if(s.type==='report'&&!f.cols)add(s,'没有指定列','no columns');
+  if((s.type==='foreach'||s.type==='repeat_until')){
+   if(!f.max)add(s,'缺少最大迭代次数','max iterations missing');
+   if(!s.timeout)add(s,'缺少超时','timeout missing');}
+  if(s.type==='device_action'){
+   if(!tmplText(f.tmpl).trim())add(s,'命令模板为空','command template is empty');
+   if(riskOf(s)===3)add(s,'含 R3 命令，永远不发送','contains an R3 command, never sent');
+   f.tmpl.forEach(p=>{if(p.t==='var'){const v=vars.find(x=>x.n===p.v);if(v&&v.t)add(s,`命令里有污点变量 ${p.v}`,`tainted variable ${p.v} in the command`);}});}
+ });
+ return iss;}
+/* ---------- seed workflow ---------- */
+function seedTree(){
+ const ask=mk('ask_user',{name:'选择设备和期望版本',f:{prompt:'采集哪些设备？期望的 L4T 版本是？',kind:'multi',options:'thor-01, thor-02, orin-lab',outs:['设备列表','期望版本']}});
+ const rt=mk('read_terminal',{name:'读 nv_tegra_release',f:{cmd:'cat /etc/nv_tegra_release',wait:'shell prompt',out:'设备版本'},timeout:10});
+ const ex=mk('extract',{name:'提取版本号',f:{src:'设备版本',pattern:'',out:'版本号'}});
+ const r1=mk('report',{name:'追加到差异表',f:{title:'版本差异行',cols:'设备名, 版本号, 期望版本',reads:['设备名','版本号','期望版本']}});
+ const da=mk('device_action',{name:'回显一致标记',f:{tmpl:[lit('echo "ver_ok '),vr('期望版本'),lit('"')]},timeout:10});
+ const wh=mk('when',{name:'版本与期望不同？',f:{left:'版本号',op:'≠',right:'期望版本'},yes:[r1],no:[da]});
+ const fe=mk('foreach',{name:'逐台设备',f:{list:'设备列表',item:'设备名',max:20},body:[rt,ex,wh]});
+ const sum=mk('report',{name:'版本汇总表',f:{title:'版本汇总表',cols:'',reads:[]}});
+ const st=mk('stop',{name:'结束',f:{msg:'采集完成'}});
+ return [ask,fe,sum,st];}
+function flatTree(seq,out=[]){seq.forEach(s=>{out.push(s);kidsOf(s).forEach(k=>flatTree(k[1],out));});return out;}
+/* ---------- field schema for the properties panel ---------- */
+const SEL={kind:[['multi','多选设备','Multi-select devices'],['single','单选','Single choice'],['text','文本','Text']],
+ op:[['≠','≠',' ≠'],['=','=','='],['含','包含','contains']],
+ topic:[['os_release','系统版本','OS release'],['disk_free','磁盘空间','Disk free'],['serial_ports','串口列表','Serial ports']]};
+const FIELDS={
+ ask_user:[['prompt','提示语','Prompt','text'],['kind','类型','Kind','sel'],['options','选项（逗号分隔）','Options (comma separated)','text']],
+ read_terminal:[['cmd','命令（R0 只读）','Command (R0, read only)','text',1],['wait','结束信号','End signal','text'],['out','写入变量（污点）','Writes variable (tainted)','text']],
+ extract:[['src','来源变量','Source variable','var'],['pattern','校验规则（正则）','Validation pattern (regex)','text',1],['out','写入变量（干净）','Writes variable (clean)','text']],
+ when:[['left','左值','Left','var'],['op','比较','Operator','sel'],['right','右值','Right','var']],
+ foreach:[['list','遍历的列表','List to iterate','var'],['item','每项变量名','Item variable','text'],['max','最大迭代次数','Max iterations','num',1]],
+ repeat_until:[['cond','结束条件','Until','text'],['max','最大迭代次数','Max iterations','num',1]],
+ report:[['title','标题','Title','text'],['cols','列（逗号分隔）','Columns (comma separated)','text',1]],
+ stop:[['msg','结束说明','Message','text']],
+ probe:[['topic','固定主题','Fixed topic','sel'],['out','写入变量','Writes variable','text']],
+ load_skill:[['skill','Skill 名称','Skill name','text']],
+ call_mcp:[['server','MCP 服务','Server','text'],['tool','工具','Tool','text'],['out','写入变量（污点）','Writes variable (tainted)','text']],
+ ask_ai:[['prompt','提示','Prompt','text'],['out','写入变量（污点）','Writes variable (tainted)','text']],
+ set:[['out','变量名','Variable','text'],['value','值（字面量）','Value (literal)','text']],
+ device_action:[]};
+/* ---------- pointer drag helper ---------- */
+function startDrag(ev,o){
+ if(ev.button!==undefined&&ev.button!==0)return;
+ ev.preventDefault();
+ const g=document.createElement('div');g.className='ghost';g.textContent=o.label;g.style.display='none';document.body.appendChild(g);
+ let moved=false;const sx=ev.clientX,sy=ev.clientY;
+ const mv=e=>{if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)<5)return;moved=true;g.style.display='';
+  g.style.left=e.clientX+12+'px';g.style.top=e.clientY+8+'px';o.onMove&&o.onMove(e);};
+ const end=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cx);g.remove();o.onEnd&&o.onEnd();};
+ const up=e=>{end();if(moved)o.onDrop&&o.onDrop(e);else o.onClick&&o.onClick(e);};
+ const cx=()=>end();
+ addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',cx);
+}
+/* ---------- command template helpers ---------- */
+function normParts(p){const o=[];
+ p.forEach(x=>{const l=o[o.length-1];
+  if(x.t==='lit'&&l&&l.t==='lit')l.v+=x.v;
+  else{if(x.t==='var'&&(!l||l.t==='var'))o.push(lit(''));o.push({...x});}});
+ if(!o.length||o[o.length-1].t==='var')o.push(lit(''));return o;}
+const taintWord=type=>type==='ask_ai'?tx('模型输出','model output'):type==='call_mcp'?tx('MCP 结果','an MCP result'):tx('设备输出','device output');
+const srcLabel=v=>v.t?(v.type==='ask_ai'?tx('来自模型输出','from model output'):v.type==='call_mcp'?tx('来自 MCP 结果','from MCP result'):tx('来自设备输出','from device output')):
+ ({ask_user:tx('来自用户输入','from user input'),extract:tx('已校验（提取）','validated (extract)'),foreach:tx('循环变量','loop variable'),probe:tx('本机固定主题','host probe'),set:tx('字面量','literal')})[v.type]||tx('干净','clean');
+const fld=(label,inner,bad,req)=>`<div class="fld${bad?' bad':''}"><label>${label}${req?' <span class="req">*</span>':''}</label>${inner}</div>`;
+function fieldHtml(E,s,[k,zh,en,kind,req]){
+ const v=s.f[k]==null?'':s.f[k],bad=req&&(v===''||v==null);let inner;
+ if(kind==='sel')inner=`<select data-k="${k}">${SEL[k].map(o=>`<option value="${esc(o[0])}"${o[0]===v?' selected':''}>${esc(tx(o[1],o[2]))}</option>`).join('')}</select>`;
+ else if(kind==='var'){const names=E.vars().map(x=>x.n);if(v&&!names.includes(v))names.push(v);
+  inner=`<select data-k="${k}"><option value=""></option>${names.map(n=>`<option${n===v?' selected':''}>${esc(n)}</option>`).join('')}</select>`;}
+ else if(kind==='num')inner=`<input type="number" min="1" data-k="${k}"${req?' data-req="1"':''} value="${esc(v)}">`;
+ else inner=`<input type="text" data-k="${k}"${req?' data-req="1"':''} value="${esc(v)}" spellcheck="false">`;
+ return fld(tx(zh,en),inner,bad,req);}
+function tmplHtml(E,s){
+ s.f.tmpl=normParts(s.f.tmpl);const parts=s.f.tmpl,ref=E.refuse&&E.refuse.sid===s.id?E.refuse:null;
+ const vars=E.vars().filter(v=>v.sid!==s.id);
+ let h=`<div class="fld"><label>${tx('命令模板（文字 + 变量块）','Command template (text + variable chips)')} <span class="req">*</span></label><div class="tmpl${ref?' refuse':''}" data-tmpl="1">`;
+ parts.forEach((p,i)=>{h+=p.t==='lit'?`<input type="text" data-tp="${i}" value="${esc(p.v)}" style="width:${Math.max(2,p.v.length+2)}ch" spellcheck="false" aria-label="${tx('文字','text')}">`
+  :`<span class="vchip">{${esc(p.v)}}<button data-rm="${i}" title="${tx('移除','Remove')}" aria-label="${tx('移除','Remove')}">×</button></span>`;});
+ h+='</div>';
+ h+=`<div class="rw rl" style="margin-top:5px">${riskWhy(s)}</div>`;
+ if(ref){const v=E.vars().find(x=>x.n===ref.n);
+  h+=`<div class="refmsg" role="alert"><b>${LOCK} {${esc(ref.n)}}</b><br>${tx('这个值来自'+taintWord(v&&v.type)+'，不能放进设备命令。先用「提取」步骤把它变成经过校验的值','This value comes from '+taintWord(v&&v.type)+' and cannot go into a device command. Use an Extract step to turn it into a validated value first')}<br><button class="b" data-insx="${esc(ref.n)}">${tx('插入提取步骤','Insert Extract step')}</button></div>`;}
+ h+=`<div style="margin:8px 0 3px;font-size:11px;color:var(--muted)">${tx('可用变量：点击或拖进上面的模板','Variables: click or drag into the template')}</div><div class="vlist">`+
+  vars.map(v=>`<div class="vrow ${v.t?'t':'c'}" data-var="${esc(v.n)}" tabindex="0"><span class="nm">${v.t?LOCK:OKI} ${esc(v.n)}</span><span class="src">${esc(srcLabel(v))}</span></div>`).join('')+'</div></div>';
+ return h;}
+
+function riskWhy(s){const r=riskOf(s);
+ const why=r===3?tx('含 rm -rf / mkfs 等：R3 永远不发送，不能保存','Contains rm -rf / mkfs: R3 is never sent and cannot be saved'):r===2?tx('含 reboot 等：R2，每次执行都要单独确认','Contains reboot etc.: R2, confirmed on every run'):tx('普通命令：R1','Ordinary command: R1');
+ return rbadge(r)+' <span>'+why+'</span>';}
+/* ---------- editor base: the chrome both editors share ---------- */
+function baseEditor(root,key,title){
+ const E={root,key,title,sel:null,hl:null,undo:[],redo:[],lastKey:'',lastT:0,refuse:null,running:null,vOpen:false,tmplCaret:{sid:null,i:0,pos:null}};
+ E.steps=()=>[];E.data=()=>null;E.load=()=>{};E.renderMain=()=>{};E.runOrder=()=>[];E.reveal=()=>{};
+ E.extraIssues=()=>[];E.topExtra=()=>'';E.action=()=>{};E.onKey=()=>{};E.onMainDown=()=>{};E.dragEnd=()=>{};
+ E.find=id=>E.steps().find(s=>s.id===id);
+ E.vars=()=>varList(E.steps());
+ E.issues=()=>validateSteps(E.steps()).concat(E.extraIssues());
+ E.snap=()=>JSON.stringify({d:E.data(),sel:E.sel});
+ E.restore=str=>{const o=JSON.parse(str);E.load(o.d);E.sel=o.sel;E.refuse=null;E.refresh();};
+ E.pushUndo=()=>{E.undo.push(E.snap());if(E.undo.length>80)E.undo.shift();E.redo=[];};
+ E.commit=(fn,k)=>{const now=Date.now();if(!k||k!==E.lastKey||now-E.lastT>1200)E.pushUndo();E.lastKey=k||'';E.lastT=now;fn();};
+ E.doUndo=()=>{if(!E.undo.length)return;E.redo.push(E.snap());E.restore(E.undo.pop());E.lastKey='';};
+ E.doRedo=()=>{if(!E.redo.length)return;E.undo.push(E.snap());E.restore(E.redo.pop());E.lastKey='';};
+ E.refresh=(props=true)=>{E.renderMain();if(props)E.renderProps();E.renderBot();E.syncBtns();window.onWfChange&&window.onWfChange();};
+ E.toast=(m,ok)=>{const t=document.createElement('div');t.className='toast'+(ok?' ok':'');t.textContent=m;t.setAttribute('role','status');E.root.appendChild(t);setTimeout(()=>t.remove(),4300);};
+ E.select=id=>{E.sel=id;E.refuse=null;E.renderMain();E.renderProps();};
+ E.jump=id=>{E.sel=id;E.vOpen=false;E.refuse=null;E.reveal(id);E.refresh();};
+ E.syncBtns=()=>{const q=a=>$(`[data-a="${a}"]`,E.root);if(!q('undo'))return;
+  q('undo').disabled=!E.undo.length;q('redo').disabled=!E.redo.length;
+  const r3=riskSummary(E.steps()).max===3;q('save').disabled=r3;q('save').title=r3?tx('R3 永远不发送，不能保存','R3 is never sent; cannot save'):'';};
+ /* shell */
+ E.renderAll=()=>{
+  root.innerHTML=`<div class="ed-top"><span class="ttl">${esc(title())}</span>${E.topExtra()}<span class="sp"></span>
+   <button class="b ico" data-a="undo" title="${tx('撤销','Undo')} Ctrl+Z" aria-label="${tx('撤销','Undo')}">↶</button><button class="b ico" data-a="redo" title="${tx('重做','Redo')} Ctrl+Y" aria-label="${tx('重做','Redo')}">↷</button>
+   <button class="b" data-a="run" title="${tx('演练：只高亮顺序，不发送任何字节','Dry run: highlights the order, sends no bytes')}">▶ ${tx('演练','Dry run')}</button>
+   <button class="b pri" data-a="save">${tx('保存','Save')}</button></div>
+   <div class="pal"></div><div class="ed-mid"><div class="main"></div><div class="props"></div></div><div class="ed-bot"></div>`;
+  E.renderPal();E.mountMain&&E.mountMain();E.renderMain();E.renderProps();E.renderBot();E.syncBtns();};
+ E.renderPal=()=>{$('.pal',root).innerHTML=GROUPS.map(g=>`<div class="g" style="--gc:${g.c}"><span class="gl">${tx(g.zh,g.en)}</span>`+
+  g.types.map(t=>`<span class="pi" data-type="${t}" tabindex="0" role="button" title="${tx('拖到编辑区，或点击/回车添加','Drag into the editor, or click / Enter to add')}"><span>${typeName(t)}</span><span class="id">${t}</span></span>`).join('')+'</div>').join('');};
+ E.renderBot=()=>{const iss=E.issues(),rs=riskSummary(E.steps()),el=$('.ed-bot',root);if(!el)return;
+  const rt=rs.max===3?`<b style="color:var(--r3)">${tx('最高风险 R3，R3 永远不发送，不能保存','Highest risk R3. R3 is never sent; cannot save')}</b>`:
+   `${tx('最高风险','Highest risk')} ${rbadge(rs.max)}${tx('，需要逐次确认的步骤 '+rs.n2+' 个',', steps confirmed every time: '+rs.n2)}`;
+  el.innerHTML=`<button class="b vbtn ${iss.length?'bad':'ok'}" data-a="vtoggle" aria-expanded="${E.vOpen}">${iss.length?tx(iss.length+' 个问题',iss.length+' issues'):tx('没有问题','No issues')} ▾</button>`+
+   (E.vOpen?`<div class="vpop" role="list">${iss.length?iss.map(i=>`<button class="it" data-jump="${i.id}"><i>!</i>${esc(tx(i.zh,i.en))}</button>`).join(''):`<div style="padding:6px 8px;color:var(--muted)">${tx('没有问题','No issues')}</div>`}</div>`:'')+
+   `<span>${rt}</span><span class="sp"></span>`+
+   (E.running?`<span class="runbar">${tx('演练中 '+E.running.i+'/'+E.running.n+'：不会发送任何字节','Dry run '+E.running.i+'/'+E.running.n+': no bytes are sent')} <button class="b" data-a="stopRun">${tx('停止','Stop')}</button></span>`:'');};
+ E.renderProps=()=>{const el=$('.props',root);if(!el)return;const s=E.find(E.sel);
+  if(!s){el.innerHTML=`<div class="empty">${tx('选中一个步骤，在这里编辑它的属性。','Select a step to edit its properties here.')}</div>`;return;}
+  const loop=s.type==='foreach'||s.type==='repeat_until';
+  let h=`<h3>${rbadge(riskOf(s))}<span>${esc(typeName(s.type))}</span><span class="tp">${s.type}</span></h3>`;
+  h+=fld(tx('名称','Name'),`<input type="text" data-top="name" value="${esc(s.name)}">`);
+  FIELDS[s.type].forEach(f=>{h+=fieldHtml(E,s,f);});
+  if(s.type==='device_action')h+=tmplHtml(E,s);
+  h+=`<div class="row2">${fld(tx('超时（秒）','Timeout (s)'),`<input type="number" min="1" data-top="timeout"${loop?' data-req="1"':''} value="${esc(s.timeout)}">`,loop&&!s.timeout,loop)}${fld(tx('重试次数','Retries'),`<input type="number" min="0" data-top="retries" value="${esc(s.retries)}">`)}</div>`;
+  const rd=reads(s),wr=writes(s);
+  h+=`<div class="rw">${tx('读','Reads')}: ${rd.length?rd.map(n=>`<span class="vchip">${esc(n)}</span>`).join(''):'-'}</div><div class="rw" style="margin-top:3px">${tx('写','Writes')}: ${wr.length?wr.map(w=>`<span class="vchip${w.t?' t':''}">${w.t?LOCK:''}${esc(w.n)}</span>`).join(''):'-'}</div>`;
+  el.innerHTML=h;};
+ E.tryInsert=(s,name)=>{const v=E.vars().find(x=>x.n===name);
+  if(v&&v.t){E.refuse={sid:s.id,n:name};E.renderProps();return false;}
+  E.refuse=null;
+  E.commit(()=>{const parts=normParts(s.f.tmpl),c=E.tmplCaret;let i=c.sid===s.id?Math.min(c.i,parts.length-1):parts.length-1;
+   if(parts[i].t!=='lit')i=parts.length-1;
+   const pos=c.sid===s.id&&c.pos!=null?Math.min(c.pos,parts[i].v.length):parts[i].v.length;
+   parts.splice(i,1,lit(parts[i].v.slice(0,pos)),vr(name),lit(parts[i].v.slice(pos)));s.f.tmpl=normParts(parts);});
+  E.tmplCaret={sid:null,i:0,pos:null};E.refresh();return true;};
+ E.startRun=()=>{if(E.running)return;const ord=E.runOrder();if(!ord.length)return;
+  E.running={i:0,n:ord.length};E.toast(tx('演练：只按顺序高亮步骤，不发送任何字节','Dry run: steps are highlighted in order, no bytes are sent'),true);
+  const tick=()=>{if(!E.running)return;if(E.running.i>=ord.length){E.stopRun(true);return;}E.hl=ord[E.running.i++];E.renderMain();E.renderBot();};
+  tick();E.runTimer=setInterval(tick,550);};
+ E.stopRun=done=>{clearInterval(E.runTimer);const n=E.running&&E.running.n;E.running=null;E.hl=null;E.renderMain();E.renderBot();
+  if(done)E.toast(tx(`演练完成：${n} 步，没有发送任何字节`,`Dry run finished: ${n} steps, no bytes sent`),true);};
+ E.save=()=>{if(riskSummary(E.steps()).max===3){E.toast(tx('R3 永远不发送，不能保存','R3 is never sent; cannot save'));return;}
+  const n=E.issues().length;if(n){E.toast(tx(`还有 ${n} 个问题，不能保存`,`${n} issues left; cannot save`));E.vOpen=true;E.renderBot();return;}
+  E.toast(tx('已保存（模拟，没有写文件）','Saved (mock, no file written)'),true);};
+ E.bind=()=>{
+  root.addEventListener('click',e=>{const t=e.target;
+   const a=t.closest('[data-a]');if(a&&root.contains(a)){const k=a.dataset.a;
+    if(k==='undo')E.doUndo();else if(k==='redo')E.doRedo();else if(k==='run')E.startRun();else if(k==='stopRun')E.stopRun();
+    else if(k==='save')E.save();else if(k==='vtoggle'){E.vOpen=!E.vOpen;E.renderBot();}else E.action(k,a);return;}
+   const j=t.closest('[data-jump]');if(j){E.jump(j.dataset.jump);return;}
+   const rm=t.closest('[data-rm]');if(rm){const s=E.find(E.sel);E.commit(()=>{s.f.tmpl.splice(+rm.dataset.rm,1);s.f.tmpl=normParts(s.f.tmpl);});E.refuse=null;E.refresh();return;}
+   const ix=t.closest('[data-insx]');if(ix){const s=E.find(E.sel);const n=ix.dataset.insx;E.commit(()=>E.insertExtractBefore(s,n));E.refuse=null;E.refresh();
+    E.toast(tx('已在前面插入「提取」步骤，现在可以用它输出的干净变量','An Extract step was inserted before it; use the clean variable it outputs'),true);return;}
+   const vr_=t.closest('.vrow');if(vr_&&!E.dragMoved){E.tryInsert(E.find(E.sel),vr_.dataset.var);}
+   if(E.vOpen&&!t.closest('.vpop')&&!t.closest('[data-a="vtoggle"]')){E.vOpen=false;E.renderBot();}});
+  root.addEventListener('input',e=>{const t=e.target,s=E.find(E.sel);if(!s||!t.closest('.props'))return;
+   if(t.dataset.tp!==undefined){const i=+t.dataset.tp;E.commit(()=>{s.f.tmpl[i].v=t.value;},'tp'+s.id+i);t.style.width=Math.max(2,t.value.length+2)+'ch';E.refuse=null;E.tmplCaret={sid:s.id,i,pos:t.selectionStart};
+    $('.refmsg',root)&&$('.refmsg',root).remove();$('.tmpl',root).classList.remove('refuse');E.refresh(false);E.updateRiskLine(s);return;}
+   const top=t.dataset.top,k=t.dataset.k;if(!top&&!k)return;
+   const num=t.type==='number';const val=num?(t.value===''?'':+t.value):t.value;
+   E.commit(()=>{if(top)s[top]=val;else s.f[k]=val;},'f'+s.id+(top||k));
+   E.refresh(t.tagName==='SELECT');if(t.tagName!=='SELECT')E.syncReq(s,t);});
+  root.addEventListener('focusin',e=>{const t=e.target;if(t.dataset&&t.dataset.tp!==undefined)E.tmplCaret={sid:E.sel,i:+t.dataset.tp,pos:t.selectionStart};});
+  root.addEventListener('keyup',e=>{const t=e.target;if(t.dataset&&t.dataset.tp!==undefined)E.tmplCaret={sid:E.sel,i:+t.dataset.tp,pos:t.selectionStart};});
+  root.addEventListener('pointerup',e=>{const t=e.target;if(t.dataset&&t.dataset.tp!==undefined)E.tmplCaret={sid:E.sel,i:+t.dataset.tp,pos:t.selectionStart};});
+  root.addEventListener('keydown',e=>{const t=e.target,inInput=/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
+   if((e.ctrlKey||e.metaKey)&&!inInput&&(e.key==='z'||e.key==='y')){e.preventDefault();e.key==='z'&&!e.shiftKey?E.doUndo():E.doRedo();return;}
+   if((e.key==='Enter'||e.key===' ')&&t.classList.contains('pi')){e.preventDefault();E.addNew(t.dataset.type);return;}
+   if((e.key==='Enter'||e.key===' ')&&t.classList.contains('vrow')){e.preventDefault();E.tryInsert(E.find(E.sel),t.dataset.var);return;}
+   E.onKey(e,inInput);});
+  root.addEventListener('pointerdown',e=>{const pi=e.target.closest('.pi');
+   if(pi){const type=pi.dataset.type;startDrag(e,{label:typeName(type)+'  '+type,onMove:ev=>E.dragOverNew(ev,type),onDrop:ev=>E.dropNew(ev,type),onClick:()=>E.addNew(type),onEnd:()=>E.dragEnd()});return;}
+   const vrow=e.target.closest('.vrow');
+   if(vrow){const n=vrow.dataset.var;E.dragMoved=false;startDrag(e,{label:'{'+n+'}',onMove:ev=>{E.dragMoved=true;const tb=document.elementFromPoint(ev.clientX,ev.clientY);const box=tb&&tb.closest('.tmpl');
+    $$tmpl(root).forEach(x=>x.classList.toggle('drop',x===box));},onDrop:ev=>{const tb=document.elementFromPoint(ev.clientX,ev.clientY);
+    if(tb&&tb.closest('.tmpl'))E.tryInsert(E.find(E.sel),n);setTimeout(()=>E.dragMoved=false,0);},onEnd:()=>$$tmpl(root).forEach(x=>x.classList.remove('drop')),onClick:()=>{}});return;}
+   if(e.target.closest('.main'))E.onMainDown(e);});
+ };
+ E.updateRiskLine=s=>{const hb=$('.props h3 .rb',root);if(hb)hb.outerHTML=rbadge(riskOf(s));const rl=$('.props .rl',root);if(rl)rl.innerHTML=riskWhy(s);};
+ E.syncReq=(s,t)=>{const f=t.closest('.fld');if(f&&t.dataset.req)f.classList.toggle('bad',t.value==='');};
+ E.bind();
+ return E;}
+const $$tmpl=r=>[...r.querySelectorAll('.tmpl')];
+/* ---------- editor A: list ---------- */
+function makeListEditor(root){
+ const E=baseEditor(root,'A',()=>tx('A 列表式','A List'));
+ let tree=seedTree();
+ E.steps=()=>flatTree(tree);E.data=()=>({tree});E.load=d=>{tree=d.tree;};
+ E.sel=tree[1].body[0].id;
+ const loc=(id,seq=tree,parent=null)=>{for(let i=0;i<seq.length;i++){const s=seq[i];if(s.id===id)return{arr:seq,idx:i,s,parent};
+  for(const [k,a] of kidsOf(s)){const r=loc(id,a,{s,k});if(r)return r;}}return null;};
+ const getSeq=c=>{if(c==='root')return tree;const [id,k]=c.split(':');return loc(id).s[k];};
+ const chips=(s)=>{const rd=reads(s),wr=writes(s);
+  return (rd.length?`<span>${tx('读','reads')}</span>`+rd.map(n=>`<span class="vchip">${esc(n)}</span>`).join(''):'')+
+   (wr.length?`<span>${tx('写','writes')}</span>`+wr.map(w=>`<span class="vchip${w.t?' t':''}" title="${w.t?esc(tx('污点：来自设备/模型/MCP 输出','tainted'))+'':''}">${w.t?LOCK:''}${esc(w.n)}</span>`).join(''):'');};
+ const slot=(c,i,empty)=>empty?`<div class="slot empty" data-c="${c}" data-i="0">${tx('拖到这里','Drop here')}</div>`:`<div class="slot" data-c="${c}" data-i="${i}"></div>`;
+ const seqHtml=(seq,c,bad)=>!seq.length?slot(c,0,true):seq.map((s,i)=>slot(c,i)+card(s,bad)).join('')+slot(c,seq.length);
+ function card(s,bad){
+  const g=groupOf(s.type),cont=isCont(s.type),cnt=flatTree(kidsOf(s).flatMap(k=>k[1])).length;
+  let h=`<div class="step${E.sel===s.id?' sel':''}${E.hl===s.id?' run':''}${bad.has(s.id)?' bad':''}${E.fresh===s.id?' fresh':''}" data-id="${s.id}" tabindex="0" role="treeitem" aria-selected="${E.sel===s.id}" style="--gc:${g.c}">
+   <div class="sh"><span class="hd" title="${tx('拖动排序（拖到编辑区外松开 = 删除）','Drag to reorder (release outside the editor = delete)')}" aria-hidden="true">⋮⋮</span>`+
+   (cont?`<button class="b ico" style="padding:0 6px;border:0;background:transparent" data-tg="1" aria-label="${s.collapsed?tx('展开','Expand'):tx('折叠','Collapse')}" aria-expanded="${!s.collapsed}">${s.collapsed?'▸':'▾'}</button>`:'')+
+   `<span class="tp">${s.type}</span><span class="nm" title="${esc(s.name)}">${esc(s.name)}</span><span class="sp"></span>${rbadge(riskOf(s))}
+   <span class="sb"><button data-up title="${tx('上移 Alt+↑','Move up Alt+↑')}" aria-label="${tx('上移','Move up')}">↑</button><button data-dn title="${tx('下移 Alt+↓','Move down Alt+↓')}" aria-label="${tx('下移','Move down')}">↓</button>
+   <button class="del" data-del title="${tx('删除 Delete','Delete (Delete key)')}" aria-label="${tx('删除','Delete')}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></span></div>
+   <div class="rw">${chips(s)}</div>`;
+  if(cont){
+   if(s.collapsed)h+=`<div class="rw" style="margin-top:3px">${tx('已折叠 '+cnt+' 个步骤','Collapsed: '+cnt+' steps')}</div>`;
+   else if(s.type==='when')h+=`<div class="kids"><div class="lab">${tx('是（条件成立）','Yes (condition holds)')}</div>${seqHtml(s.yes,s.id+':yes',bad)}<div class="lab">${tx('否','No')}</div>${seqHtml(s.no,s.id+':no',bad)}</div>`;
+   else h+=`<div class="kids"><div class="lab">${tx('循环体，最多 '+(s.f.max||'?')+' 次','Body, at most '+(s.f.max||'?')+' times')}</div>${seqHtml(s.body,s.id+':body',bad)}</div>`;}
+  return h+'</div>';}
+ E.mountMain=()=>{$('.main',root).innerHTML='<div class="lst" role="tree"></div>';};
+ E.renderMain=()=>{const m=$('.lst',root);if(!m)return;const bad=new Set(E.issues().map(i=>i.id));
+  m.innerHTML=seqHtml(tree,'root',bad)+`<div class="rw" style="margin-top:10px">${tx('拖手柄排序；拖到编辑区外松开删除；Alt+↑/↓ 移动，Enter 编辑，Delete 删除，←/→ 折叠展开。','Drag the handle to reorder; release outside to delete; Alt+Up/Down moves, Enter edits, Delete removes, Left/Right collapses.')}</div>`;
+  if(E.refocus){const c=$(`.step[data-id="${E.refocus}"]`,root);if(c)c.focus({preventScroll:true});E.refocus=null;}
+  if(E.scrollTo){const c=$(`.step[data-id="${E.scrollTo}"]`,root);if(c)c.scrollIntoView({block:'center'});E.scrollTo=null;}};
+ E.reveal=id=>{const up=(seq)=>{for(const s of seq){if(s.id===id)return true;for(const [,a] of kidsOf(s)){if(up(a)){s.collapsed=false;return true;}}}return false;};up(tree);E.scrollTo=id;};
+ E.runOrder=()=>flatTree(tree).map(s=>s.id);
+ /* drop-slot detection: the nearest slot to the pointer, preferring the one at the pointer's indent */
+ const near=(ev,skip)=>{const m=$('.main',root).getBoundingClientRect();
+  if(ev.clientX<m.left||ev.clientX>m.right||ev.clientY<m.top||ev.clientY>m.bottom)return null;
+  const mn=$('.main',root);if(ev.clientY<m.top+28)mn.scrollTop-=10;else if(ev.clientY>m.bottom-28)mn.scrollTop+=10;
+  let best=null,bd=1e9;root.querySelectorAll('.lst .slot').forEach(sl=>{if(skip&&sl.closest(`.step[data-id="${skip}"]`))return;
+   const r=sl.getBoundingClientRect(),d=Math.abs(ev.clientY-(r.top+r.height/2))+Math.abs(ev.clientX-r.left)*0.05;if(d<bd){bd=d;best=sl;}});return best;};
+ const mark=sl=>{root.querySelectorAll('.slot.on').forEach(x=>x!==sl&&x.classList.remove('on'));sl&&sl.classList.add('on');E.hi=sl;};
+ E.dragEnd=()=>{mark(null);root.querySelectorAll('.step.dragging').forEach(x=>x.classList.remove('dragging'));};
+ E.dragOverNew=(ev)=>mark(near(ev));
+ const insertAt=(s,c,i)=>{E.commit(()=>{getSeq(c).splice(i,0,s);});E.sel=s.id;E.refocus=s.id;E.scrollTo=s.id;E.refuse=null;E.refresh();};
+ E.dropNew=(ev,type)=>{const sl=near(ev);if(sl)insertAt(mk(type),sl.dataset.c,+sl.dataset.i);};
+ E.addNew=type=>{const l=E.sel&&loc(E.sel);if(l){const c=l.parent?l.parent.s.id+':'+l.parent.k:'root';insertAt(mk(type),c,l.idx+1);}else insertAt(mk(type),'root',tree.length);};
+ const moveTo=(id,c,i)=>{const l=loc(id),dest=getSeq(c);E.commit(()=>{l.arr.splice(l.idx,1);dest.splice(dest===l.arr&&l.idx<i?i-1:i,0,l.s);});E.refocus=id;E.refresh();};
+ const del=id=>{const l=loc(id);if(!l)return;const nb=l.arr[l.idx+1]||l.arr[l.idx-1]||(l.parent&&l.parent.s)||null;
+  E.commit(()=>{l.arr.splice(l.idx,1);});E.sel=nb?nb.id:null;E.refocus=E.sel;E.refuse=null;E.refresh();E.toast(tx('已删除，可以撤销（Ctrl+Z）','Deleted; you can undo (Ctrl+Z)'),true);};
+ const shift=(id,dir)=>{const l=loc(id);if(!l)return;const j=l.idx+dir;
+  if(j>=0&&j<l.arr.length){E.commit(()=>{const t=l.arr[j];l.arr[j]=l.s;l.arr[l.idx]=t;});E.refocus=id;E.refresh();return;}
+  if(l.parent){const pl=loc(l.parent.s.id);E.commit(()=>{l.arr.splice(l.idx,1);pl.arr.splice(pl.idx+(dir>0?1:0),0,l.s);});E.refocus=id;E.refresh();}};
+ E.onMainDown=e=>{const hd=e.target.closest('.hd');if(!hd)return;const card=hd.closest('.step'),id=card.dataset.id,s=loc(id).s;
+  E.select(id);const c2=$(`.step[data-id="${id}"]`,root);c2&&c2.classList.add('dragging');
+  startDrag(e,{label:s.name,onMove:ev=>mark(near(ev,id)),onDrop:ev=>{const sl=near(ev,id);if(sl)moveTo(id,sl.dataset.c,+sl.dataset.i);else del(id);},onEnd:()=>E.dragEnd()});};
+ root.addEventListener('click',e=>{const t=e.target;if(!t.closest('.lst'))return;const card=t.closest('.step');if(!card)return;const id=card.dataset.id;
+  if(t.closest('[data-tg]')){const s=loc(id).s;E.commit(()=>{s.collapsed=!s.collapsed;});E.refresh(false);return;}
+  if(t.closest('[data-up]')){shift(id,-1);return;}if(t.closest('[data-dn]')){shift(id,1);return;}if(t.closest('[data-del]')){del(id);return;}
+  if(E.sel!==id){E.refocus=id;E.select(id);}});
+ E.onKey=(e,inInput)=>{const card=e.target.closest&&e.target.closest('.step');if(!card||inInput)return;const id=card.dataset.id,l=loc(id);
+  if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();shift(id,e.key==='ArrowUp'?-1:1);return;}
+  if(e.key==='Enter'){e.preventDefault();E.select(id);const f=$('.props input,.props select',root);f&&f.focus();return;}
+  if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();del(id);return;}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const all=[...root.querySelectorAll('.lst .step')],i=all.indexOf(card),n=all[i+(e.key==='ArrowUp'?-1:1)];n&&n.focus();return;}
+  if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&isCont(l.s.type)){e.preventDefault();E.commit(()=>{l.s.collapsed=e.key==='ArrowLeft';});E.refocus=id;E.refresh(false);}
+  if(e.key===' '){e.preventDefault();E.refocus=id;E.select(id);}};
+ E.insertExtractBefore=(s,name)=>{const l=loc(s.id),ex=mk('extract',{name:tx('提取：'+name,'Extract: '+name),f:{src:name,pattern:'\\d+(\\.\\d+)+',out:name+'_已提取'}});
+  l.arr.splice(l.idx,0,ex);E.fresh=ex.id;E.scrollTo=ex.id;setTimeout(()=>{E.fresh=null;},1500);};
+ return E;}
+/* ---------- editor B: canvas ---------- */
+let eidc=1;
+const NW=190,NH=72;
+const POS=[[30,40],[300,40],[40,250],[290,250],[540,250],[800,150],[800,340],[40,430],[330,440]];
+function treeToGraph(tree){
+ const nodes=[],edges=[];
+ const strip=s=>{const c=JSON.parse(JSON.stringify(s));delete c.yes;delete c.no;delete c.body;return c;};
+ const link=(from,port,to)=>edges.push({id:'e'+(eidc++),from,port,to});
+ function seq(arr){let prev=null,first=null;
+  arr.forEach(s=>{nodes.push(strip(s));
+   if(prev)link(prev.id,prev.type==='foreach'||prev.type==='repeat_until'?'done':'next',s.id);else first=s.id;
+   if(s.type==='when'){if(s.yes.length)link(s.id,'yes',seq(s.yes));if(s.no.length)link(s.id,'no',seq(s.no));}
+   if(s.type==='foreach'||s.type==='repeat_until'){if(s.body.length)link(s.id,'body',seq(s.body));}
+   prev=s;});
+  return first;}
+ seq(tree);
+ nodes.forEach((n,i)=>{n.x=(POS[i]||[40,40])[0];n.y=(POS[i]||[40,40])[1];});
+ nodes[0].start=true;
+ return {nodes,edges};}
+function mkNode(type,x,y){const n=mk(type,{x,y});delete n.yes;delete n.no;delete n.body;return n;}
+function makeCanvasEditor(root){
+ const E=baseEditor(root,'B',()=>tx('B 自由画布','B Canvas'));
+ const g=treeToGraph(seedTree());let nodes=g.nodes,edges=g.edges;
+ const view={x:20,y:20,z:.8,touched:false};
+ E.sel=nodes[2].id;E.selEdge=null;
+ E.steps=()=>nodes;E.data=()=>({nodes,edges});E.load=d=>{nodes=d.nodes;edges=d.edges;E.selEdge=null;};
+ const byId=id=>nodes.find(n=>n.id===id),start=()=>nodes.find(n=>n.start);
+ const inEdge=id=>edges.find(e=>e.to===id);
+ const portY=p=>p==='yes'||p==='body'?24:p==='no'||p==='done'?52:36;
+ const outPos=(n,p)=>({x:n.x+NW,y:n.y+portY(p)}),inPos=n=>({x:n.x,y:n.y+36});
+ const bez=(a,b)=>{const d=Math.max(60,Math.abs(b.x-a.x)/2);return `M${a.x} ${a.y} C${a.x+d} ${a.y} ${b.x-d} ${b.y} ${b.x} ${b.y}`;};
+ const reach=from=>{const seen=new Set([from]),st=[from];while(st.length){const c=st.pop();edges.forEach(e=>{if(e.from===c&&!seen.has(e.to)){seen.add(e.to);st.push(e.to);}});}return seen;};
+ const live=()=>start()?reach(start().id):new Set();
+ const cv=()=>$('.cv',root),world=()=>$('.world',root);
+ const toWorld=(cx,cy)=>{const r=cv().getBoundingClientRect();return{x:(cx-r.left-view.x)/view.z,y:(cy-r.top-view.y)/view.z};};
+ const chips=s=>{const rd=reads(s),wr=writes(s);
+  return (rd.length?`<span>${tx('读','r')}</span>`+rd.slice(0,2).map(n=>`<span class="vchip">${esc(n)}</span>`).join(''):'')+
+   (wr.length?`<span>${tx('写','w')}</span>`+wr.slice(0,2).map(w=>`<span class="vchip${w.t?' t':''}">${w.t?LOCK:''}${esc(w.n)}</span>`).join(''):'');};
+ function nodeHtml(n,alive){
+  const ops=outPorts(n.type),two=ops.length===2;
+  return `<div class="node${E.sel===n.id?' sel':''}${E.hl===n.id?' run':''}${alive.has(n.id)?'':' orphan'}" data-id="${n.id}" tabindex="0" style="left:${n.x}px;top:${n.y}px;--gc:${groupOf(n.type).c}" title="${alive.has(n.id)?'':esc(tx('孤儿：从起点到不了这里','Orphan: not reachable from the start'))}">
+   <div class="sh">${n.start?`<span class="tp" style="color:var(--r0)">${tx('起点','start')}</span>`:''}<span class="tp">${n.type}</span><span class="sp"></span>${rbadge(riskOf(n))}${E.sel===n.id?`<button class="nx b ico" style="padding:0 5px" data-del title="${tx('删除节点','Delete node')}">×</button>`:''}</div>
+   <div class="nm" style="font-size:12px;margin-top:1px">${esc(n.name)}</div>
+   <div class="rw" style="margin-top:2px;${two?'max-width:112px;':''}flex-wrap:nowrap;overflow:hidden">${chips(n)}</div>
+   ${n.start?'':`<div class="port in" data-node="${n.id}" data-port="in" style="top:30px" title="${tx('输入口：只允许一个上游','Input: one upstream only')}"></div>`}
+   ${ops.map(p=>`<div class="port out" data-node="${n.id}" data-port="${p}" style="top:${portY(p)-6}px" title="${tx('拖到另一个节点的输入口','Drag to another node input')}"></div>${two?`<span class="plab" style="top:${portY(p)-8}px">${portName(p)}</span>`:''}`).join('')}</div>`;}
+ function edgesHtml(){return edges.map(e=>{const a=byId(e.from),b=byId(e.to);if(!a||!b)return'';const d=bez(outPos(a,e.port),inPos(b)),sel=E.selEdge===e.id;
+   return `<path class="edge${sel?' sel':''}${E.hl===e.to?' run':''}" d="${d}"/><path class="edge hit" data-edge="${e.id}" d="${d}"><title>${tx('点击选中，Delete 删除','Click to select, Delete to remove')}</title></path>`;}).join('')+
+   (E.selEdge?(()=>{const e=edges.find(x=>x.id===E.selEdge);if(!e)return'';const a=outPos(byId(e.from),e.port),b=inPos(byId(e.to)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    return `<g class="edx" data-edx="${e.id}" style="pointer-events:all;cursor:pointer"><circle cx="${mx}" cy="${my}" r="9" fill="var(--panel)" stroke="var(--r3)" stroke-width="2"/><text x="${mx}" y="${my+4}" text-anchor="middle" style="font-size:12px;fill:var(--r3)">×</text></g>`;})():'');}
+ E.topExtra=()=>`<button class="b" data-a="layout" title="${tx('把节点重新排成列','Re-lay out the nodes in columns')}">${tx('整理布局','Auto layout')}</button>
+  <button class="b ico" data-a="zout" aria-label="-">−</button><span class="zoomv" data-zv>${Math.round(view.z*100)}%</span><button class="b ico" data-a="zin" aria-label="+">+</button><button class="b ico" data-a="fit" title="${tx('适应窗口','Fit')}">⤢</button>`;
+ E.mountMain=()=>{const m=$('.main',root);m.style.overflow='hidden';
+  m.innerHTML=`<div class="cv" tabindex="0"><div class="world"><svg class="edges"></svg></div></div><div class="mini">${tx('拖背景平移，滚轮缩放；从右侧圆点拖到另一节点的左侧圆点连线；点边后按 Delete 删除','Drag background to pan, wheel to zoom; drag from a right dot to another node left dot to connect; click an edge then Delete')}</div>`;
+  applyView();};
+ function applyView(){const w=world();if(!w)return;w.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`;
+  cv().style.backgroundPosition=`${view.x}px ${view.y}px`;cv().style.backgroundSize=`${22*view.z}px ${22*view.z}px`;
+  const z=$('[data-zv]',root);if(z)z.textContent=Math.round(view.z*100)+'%';}
+ E.renderMain=()=>{const w=world();if(!w)return;const alive=live();
+  w.innerHTML=`<svg class="edges">${edgesHtml()}</svg>`+nodes.map(n=>nodeHtml(n,alive)).join('');
+  if(E.refocus){const c=$(`.node[data-id="${E.refocus}"]`,root);if(c)c.focus({preventScroll:true});E.refocus=null;}};
+ const drawEdges=()=>{const s=$('svg.edges',root);if(s)s.innerHTML=edgesHtml();};
+ E.extraIssues=()=>{const alive=live();return nodes.filter(n=>!alive.has(n.id)).map(n=>({id:n.id,
+  zh:`「${n.name}」${inEdge(n.id)?'的上游是孤儿，永远不会执行':'没有上游（孤儿节点），永远不会执行'}`,en:`"${n.name}": ${inEdge(n.id)?'upstream is an orphan, never runs':'no upstream (orphan), never runs'}`}));};
+ E.reveal=id=>{const n=byId(id),r=cv().getBoundingClientRect();view.x=r.width/2-(n.x+NW/2)*view.z;view.y=r.height/2-(n.y+NH/2)*view.z;applyView();};
+ E.runOrder=()=>{const out=[],seen=new Set(),pr=['next','yes','no','body','done'];
+  const visit=id=>{if(seen.has(id))return;seen.add(id);out.push(id);edges.filter(e=>e.from===id).sort((a,b)=>pr.indexOf(a.port)-pr.indexOf(b.port)).forEach(e=>visit(e.to));};
+  if(start())visit(start().id);return out;};
+ E.fit=()=>{if(!cv()||!nodes.length)return;const r=cv().getBoundingClientRect();if(!r.width)return;
+  const x0=Math.min(...nodes.map(n=>n.x)),y0=Math.min(...nodes.map(n=>n.y)),x1=Math.max(...nodes.map(n=>n.x+NW)),y1=Math.max(...nodes.map(n=>n.y+NH));
+  view.z=clamp(Math.min((r.width-50)/(x1-x0),(r.height-50)/(y1-y0),1),.35,1.2);
+  view.x=(r.width-(x1-x0)*view.z)/2-x0*view.z;view.y=(r.height-(y1-y0)*view.z)/2-y0*view.z;applyView();};
+ E.onShow=()=>{if(!view.touched)E.fit();};
+ const zoomAt=(cx,cy,nz)=>{nz=clamp(nz,.3,1.6);const k=nz/view.z;view.x=cx-(cx-view.x)*k;view.y=cy-(cy-view.y)*k;view.z=nz;view.touched=true;applyView();};
+ /* connections: the constraints are the hard part of a free canvas */
+ function connect(from,port,to){
+  if(from===to)return false;
+  if(edges.some(e=>e.from===from&&e.port===port)){E.toast(tx('这个出口已经连了一条边：先点那条边，再按 Delete 删除','This output already has an edge: click it and press Delete first'));return false;}
+  if(reach(to).has(from)){E.toast(tx('不允许环路，需要重复请用 foreach 或 repeat_until','Cycles are not allowed; use foreach or repeat_until to repeat'));return false;}
+  if(inEdge(to)||byId(to).start){E.toast(tx('一个步骤只能有一个上游；需要汇合时请用「汇合」步骤的分支结构','A step can have only one upstream; to merge, use the branch structure of the "merge" step'));return false;}
+  E.commit(()=>edges.push({id:'e'+(eidc++),from,port,to}));E.refresh();return true;}
+ const track=(ev,mv,up)=>{const u=a=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',u);removeEventListener('pointercancel',u);up(a);};
+  addEventListener('pointermove',mv);addEventListener('pointerup',u);addEventListener('pointercancel',u);};
+ const nodeAt=ev=>{const el=document.elementFromPoint(ev.clientX,ev.clientY);return el&&el.closest?el.closest('.node'):null;};
+ E.onMainDown=e=>{if(e.button!==0)return;const t=e.target;
+  if(t.closest('[data-del],[data-edx],.mini,.edge.hit'))return;
+  const port=t.closest('.port.out');
+  if(port){const fn=byId(port.dataset.node),pn=port.dataset.port;
+   if(edges.some(x=>x.from===fn.id&&x.port===pn)){E.toast(tx('这个出口已经连了一条边：先点那条边，再按 Delete 删除','This output already has an edge: click it and press Delete first'));return;}
+   const tmp=document.createElementNS('http://www.w3.org/2000/svg','path');tmp.setAttribute('class','edge tmp');$('svg.edges',root).appendChild(tmp);
+   const a=outPos(fn,pn);let hot=null;
+   track(e,ev=>{const w=toWorld(ev.clientX,ev.clientY);tmp.setAttribute('d',bez(a,w));const nn=nodeAt(ev),ip=nn&&nn.dataset.id!==fn.id?nn.querySelector('.port.in'):null;
+    if(hot&&hot!==ip)hot.classList.remove('hot');hot=ip;if(ip)ip.classList.add('hot');},
+    ev=>{tmp.remove();hot&&hot.classList.remove('hot');const nn=nodeAt(ev);if(nn&&nn.dataset.id!==fn.id)connect(fn.id,pn,nn.dataset.id);});
+   return;}
+  const nd=t.closest('.node');
+  if(nd){const id=nd.dataset.id,n=byId(id);
+   if(E.sel!==id||E.selEdge){E.sel=id;E.selEdge=null;E.refuse=null;E.renderMain();E.renderProps();}
+   const el=()=>$(`.node[data-id="${id}"]`,root);el().focus({preventScroll:true});
+   const sx=e.clientX,sy=e.clientY,ox=n.x,oy=n.y;let moved=false;
+   track(e,ev=>{const dx=(ev.clientX-sx)/view.z,dy=(ev.clientY-sy)/view.z;
+    if(!moved){if(Math.hypot(dx,dy)<3)return;moved=true;E.pushUndo();E.lastKey='';}
+    n.x=Math.round(ox+dx);n.y=Math.round(oy+dy);const d=el();d.style.left=n.x+'px';d.style.top=n.y+'px';drawEdges();},()=>{if(moved)E.refresh(false);});
+   return;}
+  const sx=e.clientX,sy=e.clientY,vx=view.x,vy=view.y;let moved=false;cv().classList.add('panning');
+  track(e,ev=>{if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>3)moved=true;view.x=vx+ev.clientX-sx;view.y=vy+ev.clientY-sy;view.touched=true;applyView();},
+   ()=>{cv().classList.remove('panning');if(!moved&&(E.sel||E.selEdge)){E.sel=null;E.selEdge=null;E.renderMain();E.renderProps();}cv().focus({preventScroll:true});});};
+ const mm=E.mountMain;
+ E.mountMain=()=>{mm();cv().addEventListener('wheel',ev=>{ev.preventDefault();const r=cv().getBoundingClientRect();zoomAt(ev.clientX-r.left,ev.clientY-r.top,view.z*(ev.deltaY<0?1.1:1/1.1));},{passive:false});};
+ /* create, delete, insert */
+ const addNode=(type,wx,wy)=>{const n=mkNode(type,Math.round(wx),Math.round(wy));E.commit(()=>nodes.push(n));E.sel=n.id;E.selEdge=null;E.refuse=null;E.refocus=n.id;E.refresh();
+  E.toast(tx('新节点没有上游，已标为孤儿：把上一个节点的出口连到它的输入口','The new node has no upstream and is flagged as an orphan: connect an upstream output to its input'));};
+ E.dropNew=(ev,type)=>{const r=cv().getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)return;
+  const w=toWorld(ev.clientX,ev.clientY);addNode(type,w.x-NW/2,w.y-20);};
+ E.dragOverNew=ev=>{const r=cv().getBoundingClientRect();cv().style.outline=ev.clientX>r.left&&ev.clientX<r.right&&ev.clientY>r.top&&ev.clientY<r.bottom?'2px dashed var(--accent)':'';};
+ E.dragEnd=()=>{if(cv())cv().style.outline='';};
+ E.addNew=type=>{const r=cv().getBoundingClientRect(),w=toWorld(r.left+r.width/2,r.top+r.height/2),k=nodes.length%5*16;addNode(type,w.x-NW/2+k,w.y-NH/2+k);};
+ const delNode=id=>{const n=byId(id);if(!n)return;if(n.start){E.toast(tx('起点不能删除','The start node cannot be deleted'));return;}
+  E.commit(()=>{nodes=nodes.filter(x=>x.id!==id);edges=edges.filter(x=>x.from!==id&&x.to!==id);});E.sel=null;E.refresh();
+  E.toast(tx('已删除节点和它的连线；下游节点现在没有上游了','Node and its edges deleted; downstream nodes now have no upstream'));};
+ const delEdge=id=>{E.commit(()=>{edges=edges.filter(x=>x.id!==id);});E.selEdge=null;E.refresh();};
+ E.insertExtractBefore=(s,name)=>{const ex=mkNode('extract',s.x-240,s.y);ex.name=tx('提取：'+name,'Extract: '+name);ex.f={src:name,pattern:'\\d+(\\.\\d+)+',out:name+'_已提取'};
+  while(nodes.some(n=>Math.abs(n.x-ex.x)<NW&&Math.abs(n.y-ex.y)<NH+8))ex.y+=NH+16;
+  const ie=inEdge(s.id);nodes.push(ex);if(ie)ie.to=ex.id;edges.push({id:'e'+(eidc++),from:ex.id,port:'next',to:s.id});};
+ root.addEventListener('click',e=>{const t=e.target;if(!t.closest('.cv'))return;
+  const d=t.closest('[data-del]');if(d){delNode(d.closest('.node').dataset.id);return;}
+  const x=t.closest('[data-edx]');if(x){delEdge(x.dataset.edx);return;}
+  const h=t.closest('.edge.hit');if(h){E.selEdge=h.dataset.edge;E.renderMain();cv().focus({preventScroll:true});}});
+ E.onKey=(e,inInput)=>{if(inInput)return;const nd=e.target.closest&&e.target.closest('.node'),k=e.key;
+  if(k==='Delete'||k==='Backspace'){if(E.selEdge){e.preventDefault();delEdge(E.selEdge);return;}if(nd){e.preventDefault();delNode(nd.dataset.id);return;}}
+  if(nd&&k==='Enter'){e.preventDefault();const f=$('.props input,.props select',root);f&&f.focus();return;}
+  if(nd&&k.startsWith('Arrow')){e.preventDefault();const n=byId(nd.dataset.id),st=e.shiftKey?40:10;
+   E.commit(()=>{if(k==='ArrowLeft')n.x-=st;if(k==='ArrowRight')n.x+=st;if(k==='ArrowUp')n.y-=st;if(k==='ArrowDown')n.y+=st;},'nudge'+n.id);E.refocus=n.id;E.refresh(false);return;}
+  if(e.target.classList&&e.target.classList.contains('cv')){const r=cv().getBoundingClientRect();
+   if(k==='+'||k==='=')zoomAt(r.width/2,r.height/2,view.z*1.2);if(k==='-')zoomAt(r.width/2,r.height/2,view.z/1.2);if(k==='0')E.fit();}};
+ /* auto layout: columns by depth from the start node, orphans in a last column */
+ function computeLayout(){const depth={},order=[],pr=['next','yes','body','no','done'];
+  const dfs=(id,d)=>{if(depth[id]!==undefined&&depth[id]>=d)return;depth[id]=d;if(!order.includes(id))order.push(id);
+   edges.filter(x=>x.from===id).sort((a,b)=>pr.indexOf(a.port)-pr.indexOf(b.port)).forEach(x=>dfs(x.to,d+1));};
+  if(start())dfs(start().id,0);
+  const maxd=Math.max(0,...Object.values(depth)),rows={},out={};
+  order.forEach(id=>{const c=depth[id];rows[c]=(rows[c]||0);out[id]={x:30+c*235,y:30+rows[c]*104};rows[c]++;});
+  let r=0;nodes.forEach(n=>{if(depth[n.id]===undefined){out[n.id]={x:30+(maxd+1)*235,y:30+r*104};r++;}});return out;}
+ E.layout=()=>{const tgt=computeLayout(),from=nodes.map(n=>({n,x:n.x,y:n.y})),t0=performance.now();E.commit(()=>{});
+  const step=t=>{const k=Math.min(1,(t-t0)/380),q=k*(2-k);from.forEach(f=>{f.n.x=Math.round(f.x+(tgt[f.n.id].x-f.x)*q);f.n.y=Math.round(f.y+(tgt[f.n.id].y-f.y)*q);});
+   E.renderMain();if(k<1)requestAnimationFrame(step);else{E.fit();E.refresh(false);}};requestAnimationFrame(step);
+  E.toast(tx('已重新排成列；孤儿节点放在最后一列','Re-laid out in columns; orphans go to the last column'),true);};
+ E.action=k=>{const r=cv().getBoundingClientRect();
+  if(k==='layout')E.layout();else if(k==='zin')zoomAt(r.width/2,r.height/2,view.z*1.2);else if(k==='zout')zoomAt(r.width/2,r.height/2,view.z/1.2);else if(k==='fit'){view.touched=false;E.fit();}};
+ return E;}
+/* ---------- middle way: read-only flowchart of editor A's workflow ---------- */
+const BW=170,BH=30,GAP=22;
+function fcMeasure(seq){let w=BW,h=0;seq.forEach((s,i)=>{const m=fcBlock(s);w=Math.max(w,m.w);h+=m.h+(i?GAP:0);});return{w,h};}
+function fcBlock(s){
+ if(s.type==='when'){const y=fcMeasure(s.yes),n=fcMeasure(s.no);return{w:y.w+n.w+24,h:BH+GAP+Math.max(y.h,n.h,BH)+14};}
+ if(s.type==='foreach'||s.type==='repeat_until'){const i=fcMeasure(s.body);return{w:i.w+40,h:BH+i.h+14};}
+ return{w:BW,h:BH};}
+function fcDraw(seq,cx,y,o){let cy=y,prevEnd=null;
+ seq.forEach((s,i)=>{const b=fcBlock(s);
+  if(prevEnd!==null)o.push(`<path class="ln" d="M${cx} ${prevEnd}V${cy}" marker-end="url(#ar)"/>`);
+  fcOne(s,cx,cy,b,o);prevEnd=cy+b.h;cy+=b.h+GAP;});
+ return y+(seq.length?fcMeasure(seq).h:0);}
+function fcBox(s,cx,y,o,label){const r=riskOf(s),col=['--r0','--r1','--r2','--r3'][r];
+ o.push(`<rect class="bx" x="${cx-BW/2}" y="${y}" width="${BW}" height="${BH}" rx="6"/><text x="${cx-BW/2+8}" y="${y+19}">${esc((label||s.name).slice(0,15))}</text><text x="${cx+BW/2-8}" y="${y+19}" text-anchor="end" style="fill:var(${col});font-weight:700">R${r}</text>`);}
+function fcOne(s,cx,y,b,o){
+ if(s.type==='when'){fcBox(s,cx,y,o,'? '+s.name);const yw=fcMeasure(s.yes).w,nw=fcMeasure(s.no).w,l=cx-b.w/2+yw/2,r=cx+b.w/2-nw/2,top=y+BH+GAP,mh=Math.max(fcMeasure(s.yes).h,fcMeasure(s.no).h,BH),end=y+BH+GAP+mh;
+  [[l,s.yes,tx('是','Yes')],[r,s.no,tx('否','No')]].forEach(([bx,seq,lab])=>{
+   o.push(`<path class="ln" d="M${cx} ${y+BH}V${y+BH+9}H${bx}V${top}" marker-end="url(#ar)"/><text class="mut" x="${bx+4}" y="${y+BH+8}">${lab}</text>`);
+   const e=seq.length?fcDraw(seq,bx,top,o):top;
+   o.push(`<path class="ln" d="M${bx} ${seq.length?e:top}V${end+7}H${cx}V${end+14}"/>`);});return;}
+ if(s.type==='foreach'||s.type==='repeat_until'){
+  o.push(`<rect class="ct" x="${cx-b.w/2}" y="${y}" width="${b.w}" height="${b.h}" rx="8"/><text x="${cx-b.w/2+8}" y="${y+19}" style="font-weight:600">${s.type} ${esc(s.name)} ≤${s.f.max||'?'}</text>`);
+  fcDraw(s.body,cx,y+BH,o);return;}
+ fcBox(s,cx,y,o);}
+function fcRender(){const host=$('#fcHost');if(!host||!window.edA)return;const tree=edA.data().tree,m=fcMeasure(tree),o=[];fcDraw(tree,m.w/2+10,10,o);
+ host.innerHTML=`<svg class="fc" width="${m.w+20}" height="${m.h+24}" viewBox="0 0 ${m.w+20} ${m.h+24}" role="img" aria-label="${tx('只读流程图','Read-only flowchart')}"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8z" style="fill:var(--muted)"/></marker></defs>${o.join('')}</svg>`;
+ const ro=[],walk=(seq,d)=>seq.forEach(s=>{ro.push(`<div style="padding-left:${d*18}px">${rbadge(riskOf(s))} <span class="tp">${s.type}</span> ${esc(s.name)}</div>`);
+  kidsOf(s).forEach(([k,a])=>{if(s.type==='when')ro.push(`<div style="padding-left:${(d+1)*18}px;color:var(--muted)">${k==='yes'?tx('是','Yes'):tx('否','No')}</div>`);walk(a,d+(s.type==='when'?2:1));});});
+ walk(tree,0);$('#roList').innerHTML=ro.join('');}
+/* ---------- trade-off table ---------- */
+function cmpRender(){const R=[
+ ['上手难度','Learning curve','低。像待办清单，拖一下就能排；没有「连错线」这种操作。','Low. Like a to-do list; there is no way to wire it wrongly.','中。要先学会拖线；一个入口一个上游、不能成环这类约束靠提示拒绝，用户会反复撞上。','Medium. Users must learn to wire; one upstream per input and no cycles are enforced by refusals they will keep hitting.'],
+ ['看全局流程','Seeing the whole flow','一屏约十几张卡；分支和循环靠缩进读，步骤多了要折叠。','About a dozen cards per screen; branches read through indentation, long flows need folding.','分支走向一眼可见，对多分支流程更好；但线一多就交叉，要靠「整理布局」，长边会穿过别的节点。','Branch direction is visible at a glance, better for many branches; but edges cross and long ones cut through nodes, so auto layout is needed.'],
+ ['安全规则的显示（污点、风险）','Showing safety rules (taint, risk)','每张卡一个风险徽标，读写变量行里污点带锁，竖着扫一遍就能核对。','One risk badge per card, taint locks in the read/write row; a vertical scan checks everything.','同样能显示，但散在各节点上，要平移缩放才能扫完最高风险；孤儿、环路、汇合都要额外提示。','Same data can be shown but it is scattered across nodes; pan and zoom to scan; orphans, cycles and merges need extra warnings.'],
+ ['键盘和读屏操作','Keyboard and screen reader','好。有序树，Tab、方向键、Alt+↑/↓ 自然成立，读屏顺序就是执行顺序。','Good. An ordered tree: Tab, arrows and Alt+Up/Down fit naturally; reading order is execution order.','差。连线需要另做一套键盘模型（选端口、选目标），读屏顺序要从图里推导。本原型只做了移动节点，没有做键盘连线。','Poor. Wiring needs a separate keyboard model (pick port, pick target) and reading order must be derived from the graph. This prototype only moves nodes by keyboard, no keyboard wiring.'],
+ ['保存回文件时保留注释和排版','Keeping comments and layout when saving to file','容易。保存格式本来就是有序步骤，按位置写回，注释跟着步骤走。','Easy. The file is an ordered step list; write back by position, comments stay with steps.','难。文件里要多存坐标；手改文件后位置丢失，需要重排；注释挂在节点还是线上也要定。','Hard. Coordinates must be stored too; hand edits lose positions and need re-layout; comments need a home (node or edge).'],
+ ['开发量（相对）','Effort (relative)','1x，估计。','1x (estimate).','1.5 到 2x，估计：命中测试、连线约束、自动布局、缩放平移、独立的键盘方案。','1.5 to 2x (estimate): hit testing, connection constraints, auto layout, pan and zoom, a separate keyboard model.'],
+ ['适合的流程规模','Workflow size it suits','约 30 步以内、分支不深。','Up to about 30 steps with shallow branching.','分支多、步骤很多时更占优；FAE 的流程多为 5 到 15 步加少量分支，优势不大。','Better for many branches and many steps; FAE flows are mostly 5 to 15 steps with few branches, so the gain is small.'],
+ ['折中方案','Middle way','列表编辑 + 只读流程图预览：保留 A 的约束和键盘，用图给出分支全景；约 1.2x，估计。见下方。','List editing + read-only flowchart preview: keeps A constraints and keyboard, adds a branch overview; about 1.2x (estimate). See below.','—','—']];
+ $('#cmpBody').innerHTML=R.map(r=>`<tr><td>${esc(tx(r[0],r[1]))}</td><td>${esc(tx(r[2],r[3]))}</td><td>${esc(tx(r[4],r[5]))}</td></tr>`).join('');}
+/* ---------- page wiring ---------- */
+function setTheme(t){document.documentElement.dataset.theme=t;const s=$('#themeSel');if(s)s.value=t;}
+function setLang(l){lang=l;document.documentElement.lang=l;
+ document.querySelectorAll('.zh').forEach(e=>e.style.display=l==='zh'?'':'none');
+ document.querySelectorAll('.en').forEach(e=>e.style.display=l==='en'?'':'none');
+ const s=$('#themeSel');if(s){s.options[0].textContent=l==='en'?'Dark':'深色';s.options[1].textContent=l==='en'?'Light':'浅色';}
+ const ls=$('#langSel');if(ls)ls.value=l;
+ if(window.edA){edA.renderAll();edB.renderAll();cmpRender();fcRender();edB.onShow();}}
+function setView(v){$('#stage').dataset.view=v;document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});
+ requestAnimationFrame(()=>edB&&edB.onShow&&edB.onShow());}
+addEventListener('DOMContentLoaded',()=>{
+ window.edA=makeListEditor($('#edA'));window.edB=makeCanvasEditor($('#edB'));
+ edA.renderAll();edB.renderAll();cmpRender();fcRender();
+ document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+ setTheme('dark');setLang('zh');setView('AB');
+ addEventListener('resize',()=>edB.onShow());
+});
+</script>
+</body>
+</html>
