@@ -22,7 +22,18 @@ def csp_problems(conf):
     for token in ("http:", "https:", "unsafe-eval", "*"):
         if token in csp:
             problems.append(f"csp must not contain {token}")
+    if img_sources(csp) != {"'self'", "data:"}:
+        problems.append("csp img-src must be exactly 'self' data: (T58, DESIGN.md 3.6.1)")
     return problems
+
+
+def img_sources(csp):
+    """The source list of img-src, or None when the directive is missing."""
+    for directive in csp.split(";"):
+        parts = directive.split()
+        if parts and parts[0] == "img-src":
+            return set(parts[1:]) if len(parts) == len(set(parts)) else None
+    return None
 
 
 def capability_problems(cap):
@@ -55,6 +66,17 @@ class CspTest(unittest.TestCase):
 
     def test_wildcard_is_reported(self):
         self.assertTrue(csp_problems(conf_with_csp("default-src *")))
+
+    def test_img_src_with_extra_sources_is_reported(self):
+        # T58: the chat never loads an image from outside; a model cannot make it try.
+        for bad in ("img-src 'self' data: blob:", "img-src 'self' data: https://x.test", "img-src 'self'", "img-src data:"):
+            self.assertTrue(csp_problems(conf_with_csp(f"default-src 'self'; {bad}")), bad)
+
+    def test_missing_img_src_is_reported(self):
+        self.assertTrue(csp_problems(conf_with_csp("default-src 'self'")))
+
+    def test_img_src_order_and_spacing_do_not_matter(self):
+        self.assertEqual(csp_problems(conf_with_csp("default-src 'self';  img-src  data:   'self' ;")), [])
 
     def test_csp_without_default_src_self_is_reported(self):
         self.assertTrue(csp_problems(conf_with_csp("img-src 'self'")))
