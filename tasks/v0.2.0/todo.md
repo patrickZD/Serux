@@ -217,10 +217,11 @@ product_version: v0.2.0
 
 > 2026-11-22 新增，依据 DESIGN §4.9.13（对话不绑连接，历史与恢复，`/` 命令菜单，对话保留）。设计待维护者评审，评审通过前不开工。编号接 T68；与上文“下一版本从 T69 起”的说法相比，这一组占用 T69 到 T81，之后的版本顺延。`GATE` 同上文。T57（AI 侧栏）与本组并行时，`ui/src/ai/` 的改动先合并 T57，再做 T78、T79。旧的会话目录 `chat.jsonl` 不迁移（DESIGN §4.9.13）。依赖顺序：存储（T69、T70）→ 后端脱离会话目录（T71、T72）→ 恢复（T73、T74）→ 命令与搜索（T75、T76）→ 保留（T77）→ 界面（T78 到 T80）→ 集成（T81）。
 
-- [ ] **T69 对话目录、id、`meta.json` 与标题规则（§4.9.13，AC-92）**
+- [x] **T69 对话目录、id、`meta.json` 与标题规则（§4.9.13，AC-92）**
   - 验收：`serux-store::conversation` 提供：生成 `YYYYMMDD-HHMMSS-<4 位十六进制>` 的 id 并用 `create_dir` 创建（重名换后缀，最多 8 次）、id 格式校验函数、`meta.json` 的读写（临时文件加改名，`schema_version = 1`，字段见 §4.9.13，`schema_version` 更大时返回“不可读”）、标题函数（空白合并、取前 60 个字符、截断加“…”，输入是 `Redacted`）、`device_ids` 去重上限 20。不碰 `chat.jsonl`。
   - Verify：`cargo test -p serux-store conversation`（id 格式和排序；重名重试；非法 id（`..`、路径分隔符、长度不对）被拒；标题的表格用例：空白、换行、恰好 60、61、汉字、emoji 不拆开、空串；`meta.json` 往返、缺字段、版本更大）；`GATE`。
   - 依赖：无。文件：`crates/serux-store/src/conversation.rs`、测试。规模：S。
+  - 进度 T69（2026-11-22）：完成。`serux-store::conversation`：`is_valid_id`（`YYYYMMDD-HHMMSS-<4 位小写十六进制>`）、`conversation_path`（先校验 id 再拼路径）、`create` 和可注入后缀的 `create_with`（`create_dir`，重名换后缀，最多 8 次，仍失败返回 `Io(AlreadyExists)`，不复用目录）、`ConversationMeta`（字段按 §4.9.13，`add_device` 去重、最多 20 个）、`write_meta`（复用 `json_file::write_json`，临时文件加改名）、`read_meta`（复用 `read_json`，版本更大返回 `UnsupportedSchema` 且不改文件；缺字段、缺文件、`id` 与目录名不符返回错误）、`title_from`（空白合并、前 60 个字符、截断加“…”）。`cargo test -p serux-store conversation` 11 个通过。变异检查一次：id 校验去掉第 9 位的“-”检查，`bad_ids_are_refused_before_a_path_is_built` 失败，已还原。与任务原文的差别：（1）`create` 同时写第一份 `meta.json`（`turns` 为 0），因为 §4.9.13 把“创建目录和 `meta.json`”写成一步；`meta.json` 写失败时只用 `remove_dir` 清掉自己刚建的空目录。（2）`title_from` 收 `&str` 而不是 `Redacted`：`serux-store` 不依赖 `serux-llm`，调用方保证传入已脱敏的文字。（3）`last_endpoint_id`、`last_model` 在第一次请求前为 `null`（`Option`）。
 
 - [ ] **T70 对话 `events.jsonl` 与待写队列并入（§4.9.13，AC-99）**
   - 验收：对话事件写入器复用 §4.13 的哈希链格式（`conversation_id` 取代 `session_id`），支持 `conversation.started`、`conversation.resumed`、`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`；`pending-events.jsonl` 的并入目标改为对话目录：创建对话目录时按顺序并入，成功后才重写队列；有活动对话目录时 `redaction.changed` 直接 fsync 写进它并在写成功后才确认设置改动；写不进去时撤回改动或不发送。
