@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
+import { AiPanel } from "../ai/AiPanel";
+import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
+import { createFakeHistory, listItem } from "../ai/fakeHistory";
 import { initI18n } from "../i18n";
 
 // AC-50 (RL-03), window side (T43): a password typed for an SSH login must leave
@@ -49,8 +52,23 @@ vi.mock("../settings/endpointsApi", async (importOriginal) => ({
   },
 }));
 vi.mock("../settings/storageApi", () => ({
-  storageUsage: async () => ({ sessions: 0, bytes: 0, expiredSessions: 0, expiredBytes: 0 }),
-  storageClean: async () => ({ removed: 0, freedBytes: 0, failed: [] }),
+  storageUsage: async () => ({
+    sessions: 0,
+    bytes: 0,
+    expiredSessions: 0,
+    expiredBytes: 0,
+    conversations: 0,
+    conversationBytes: 0,
+    expiredConversations: 0,
+    expiredConversationBytes: 0,
+  }),
+  storageClean: async () => ({
+    removed: 0,
+    freedBytes: 0,
+    failed: [],
+    removedConversations: 0,
+    freedConversationBytes: 0,
+  }),
 }));
 vi.mock("../shell/windowApi", () => ({
   tauriWindow: {
@@ -219,5 +237,73 @@ describe("the canary password in the window (AC-50)", () => {
     await waitFor(() => expect(document.querySelector('input[type="password"]')).toBeNull());
 
     expect(hits(snapshot())).toEqual([]);
+  });
+});
+
+// AC-91 to AC-99 (RL-03), window side (T81): text a person typed into the chat box
+// or the history search must not stay anywhere the window holds once it was sent
+// or the view was left. The backend side is in `src-tauri/src/conversation_e2e.rs`
+// and `crates/serux-store/tests/canary.rs`.
+describe("the canary in the chat box and the history search (AC-91 to AC-99)", () => {
+  const CHAT_CANARY = "CANARY-t81-Tok3n-5d1f";
+  const found = (text: string) => text.includes(CHAT_CANARY) || text.includes(btoa(CHAT_CANARY));
+
+  function mountPanel() {
+    const api = createFakeAi(blankSnapshot({ conversation: "open-one" }));
+    const history = createFakeHistory([listItem({ id: "old-one", title: "older chat" })]);
+    render(
+      <AiPanel
+        api={api}
+        history={history}
+        device={null}
+        connectionOpen={false}
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => {}}
+        onOpenSettings={() => {}}
+      />,
+    );
+    return { api, history };
+  }
+
+  it("is found while it is in the box, so a zero count later means something", async () => {
+    mountPanel();
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: CHAT_CANARY } });
+
+    expect(found(snapshot())).toBe(true);
+  });
+
+  it("is not kept by the window once the message was sent", async () => {
+    const { api } = mountPanel();
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: CHAT_CANARY } });
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+
+    await waitFor(() => expect(api.calls).toEqual([`send:${CHAT_CANARY}`]));
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
+    expect(found(snapshot())).toBe(false);
+  });
+
+  it("is not kept by the history search after the view is left", async () => {
+    const { history } = mountPanel();
+    await screen.findByRole("textbox");
+    fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: CHAT_CANARY } });
+    await waitFor(() => expect(history.queries.at(-1)?.query).toBe(CHAT_CANARY));
+
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+    expect(found(snapshot())).toBe(false);
+  });
+
+  it("is not kept when it was typed after /resume and the history was left", async () => {
+    mountPanel();
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: `/resume ${CHAT_CANARY}` } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("searchbox"), { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+    expect(found(snapshot())).toBe(false);
   });
 });
