@@ -62,3 +62,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0041](0041-customer-tags-and-local-stats.md) | 客户标签与本地月度统计 | proposed | 2026-11-17 |
 | [ADR-0042](0042-observe-execute-button.md) | 只读模式下建议命令的"执行"按钮 | proposed | 2026-11-17 |
 | [ADR-0043](0043-ai-backend-architecture.md) | AI 后端架构：操作与事件协议、只读工具的类型保证、受类型约束的出口 | proposed | 2026-11-21 |
+| [ADR-0045](0045-plugin-and-workflow-extension.md) | 插件与工作流扩展体系：声明式插件包、封闭步骤类型的工作流、经权限引擎的设备动作 | proposed | 2026-11-22 |
