@@ -598,8 +598,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .endblk ul{margin:0 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
 .endblk kbd{display:inline-block;min-width:18px;padding:0 5px;text-align:center;font:11px/18px "Cascadia Mono",Consolas,monospace;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px}
 .endblk .bt{display:flex;gap:8px}
-.endblk .bt span{padding:3px 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel2)}
-.endblk .bt span.pri{border-color:var(--accent);color:var(--accent)}
+.endblk .bt>span{padding:3px 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel2)}
+.endblk .bt>span.pri{border-color:var(--accent);color:var(--accent)}
 .ctx-i.on svg{color:var(--text)}
 .ctx-i kbd{margin-left:auto;font:10.5px Consolas,monospace;color:var(--muted);background:none;border:0;padding:0}
 .ctx-sep{height:1px;margin:4px 2px;background:var(--line)}
@@ -1103,9 +1103,9 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">终端设置</span><span class="en" style="display:none">Terminal</span></a>
       <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></a>
       <div style="padding:6px 16px;margin-top:8px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px">AI</div>
-      <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">模型端点</span><span class="en" style="display:none">Model endpoints</span></a>
-      <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px">Skill</a>
+      <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">模型</span><span class="en" style="display:none">Models</span></a>
       <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></a>
+      <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px">Skill</a>
       <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px">Hook</a>
       <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px">MCP</a>
 <a style="display:block;padding:6px 16px;color:var(--text);text-decoration:none;font-size:12.5px"><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></a>
@@ -1436,14 +1436,13 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 .plg .sc .l2{margin-top:3px;font-size:11px;color:var(--muted)}
 .plg .sc .cmd{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px;margin-top:6px;padding:4px 6px;background:var(--term-bg);border-radius:4px;color:var(--text)}
 .plg .sc .ap{display:flex;gap:6px;margin-top:8px}
-.plg .sc .ap span{padding:3px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel)}
-.plg .sc .ap .ok{background:var(--warn);color:var(--on-warn);border-color:transparent;font-weight:500}
+.plg .sc .ap>span{padding:3px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel)}
+.plg .sc .ap>.ok{background:var(--warn);color:var(--on-warn);border-color:transparent;font-weight:500}
 </style>
 <h1><span class="zh">图 13  插件管理与工作流运行</span><span class="en" style="display:none">Figure 13  Plugin manager and a workflow run</span></h1>
 <p class="caption"><span class="zh">左：设置里的“插件”页，每行带来源标记、权限标签和启用开关。右：工作流运行视图，步骤卡片按状态排列，顶部有暂停和停止。</span><span class="en" style="display:none">Left: the Plugins page in settings, each row with a source mark, permission chips and an enable switch. Right: a workflow run, step cards by state, with Pause and Stop at the top.</span></p>
 <div class="plg"><div class="window"><div class="hdr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/></svg><span><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span><span class="x">✕</span></div><div class="set"><nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language & theme</span></div><div><span class="zh">快捷键</span><span class="en" style="display:none">Shortcuts</span></div><div class="g">AI</div><div><span class="zh">模型端点</span><span class="en" style="display:none">Model endpoints</span></div><div>Skill</div><div>Hook</div><div>MCP</div><div class="on"><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></div><div class="g"><span class="zh">系统</span><span class="en" style="display:none">System</span></div><div><span class="zh">关于</span><span class="en" style="display:none">About</span></div></nav><div class="pm"><div class="bar"><div class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="zh">搜索插件</span><span class="en" style="display:none">Search plugins</span></div><span class="btn"><span class="zh">从文件夹安装…</span><span class="en" style="display:none">Install from folder…</span></span><span class="btn"><span class="zh">从 zip 安装…</span><span class="en" style="display:none">Install from zip…</span></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 7H17V4.6a2 2 0 0 0-4 0V7H9v4H6.6a2 2 0 0 0 0 4H9v4h4v-2.4a2 2 0 0 1 4 0V19h4v-4h-1.6a2 2 0 0 1 0-4H21V7z"/></svg></div><div><div class="nm">Thor 网络排查工具箱<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">FAE 工具组 · v1.2.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc"><span class="zh">读本机</span><span class="en" style="display:none">Read host</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 7H17V4.6a2 2 0 0 0-4 0V7H9v4H6.6a2 2 0 0 0 0 4H9v4h4v-2.4a2 2 0 0 1 4 0V19h4v-4h-1.6a2 2 0 0 1 0-4H21V7z"/></svg></div><div><div class="nm">NVMe 取证<span class="tr no"><span class="zh">未签名</span><span class="en" style="display:none">Unsigned</span></span></div><div class="pub">个人 · zhang · v0.3.1</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 7H17V4.6a2 2 0 0 0-4 0V7H9v4H6.6a2 2 0 0 0 0 4H9v4h4v-2.4a2 2 0 0 1 4 0V19h4v-4h-1.6a2 2 0 0 1 0-4H21V7z"/></svg></div><div><div class="nm">CMDB 资产查询<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">平台组 · v2.0.0</div><div class="perms"><span class="pc hi"><span class="zh">联网</span><span class="en" style="display:none">Network</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 7H17V4.6a2 2 0 0 0-4 0V7H9v4H6.6a2 2 0 0 0 0 4H9v4h4v-2.4a2 2 0 0 1 4 0V19h4v-4h-1.6a2 2 0 0 1 0-4H21V7z"/></svg></div><div><div class="nm">启动日志对比<span class="tr "><span class="zh">内置</span><span class="en" style="display:none">Built-in</span></span></div><div class="pub">Serux · v1.0.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span></div></div><span class="sw on"></span></div></div></div></div><div class="window run"><div class="rh"><div><div class="t"><span class="zh">Thor 网口不通排查</span><span class="en" style="display:none">Thor Ethernet down check</span></div><div class="s"><span class="zh">第 4 步 / 共 7 步 · 已用 0:15</span><span class="en" style="display:none">Step 4 of 7 · 0:15 elapsed</span></div></div><div class="sp"><span class="b"><span class="zh">暂停</span><span class="en" style="display:none">Pause</span></span><span class="b stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div></div><div class="tl"><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">问哪个网口</span><span class="en" style="display:none">Ask which interface</span></b><i>0:04</i></div><div class="l2"><span class="zh">eth0</span><span class="en" style="display:none">eth0</span></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">加载 Skill：net-connectivity</span><span class="en" style="display:none">Load skill: net-connectivity</span></b><i>0:01</i></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">读本机路由表</span><span class="en" style="display:none">Read host route table</span></b><i>0:02</i></div><div class="l2"><span class="zh">只读</span><span class="en" style="display:none">Read-only</span></div></div></div><div class="st now"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">检查链路状态</span><span class="en" style="display:none">Check link state</span></b><i>0:08</i></div><div class="l2"><span class="zh">R0 · 已发送，等待结果</span><span class="en" style="display:none">R0 · sent, waiting for the result</span></div></div></div><div class="st wait"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">启用网口</span><span class="en" style="display:none">Bring the interface up</span></b><i>—</i></div><div class="l2"><span class="zh">R2 · 等待批准</span><span class="en" style="display:none">R2 · waiting for approval</span></div><div class="cmd">sudo ip link set eth0 up</div><div class="ap"><span class="ok"><span class="zh">批准并发送</span><span class="en" style="display:none">Approve and send</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Reject</span></span></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">请 AI 分析原因</span><span class="en" style="display:none">Ask AI to analyze</span></b><i></i></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">写结论</span><span class="en" style="display:none">Write the summary</span></b><i></i></div></div></div></div></div></div>
 
-<script>
 <style>
 .wsx{display:grid;grid-template-columns:1.15fr 1fr;gap:0;min-height:470px;font-size:12px}
 .wsx .pane{min-width:0;display:flex;flex-direction:column;background:var(--panel)}
@@ -1470,7 +1469,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 .wsx .sw.on i{left:14px;background:var(--accent)}
 .wsx .sec{font-weight:600;margin-top:4px}
 .wsx .dom{display:flex;flex-wrap:wrap;gap:6px}
-.wsx .dom span{border:1px solid var(--line);border-radius:12px;padding:2px 9px;background:var(--panel2);font-family:"Cascadia Mono","Consolas",monospace;font-size:11px}
+.wsx .dom>span{border:1px solid var(--line);border-radius:12px;padding:2px 9px;background:var(--panel2);font-family:"Cascadia Mono","Consolas",monospace;font-size:11px}
 .wsx .chat{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
 .wsx .um{color:var(--muted)}
 .wsx .um b{color:var(--text);font-weight:500}
@@ -1478,16 +1477,50 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 .wsx .tc.ask{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
 .wsx .tc .l1{display:flex;gap:8px;align-items:center}
 .wsx .tc .l1 i{font-style:normal;margin-left:auto;color:var(--muted);font-size:10.5px}
-.wsx .tc .q{margin-top:6px;padding:4px 6px;background:var(--term-bg);border-radius:4px;font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
 .wsx .tc .src{margin-top:6px;display:flex;flex-direction:column;gap:3px;color:var(--muted);font-size:11.5px}
 .wsx .tc .src b{color:var(--text);font-weight:500}
 .wsx .tc .l2{margin-top:4px;color:var(--muted);font-size:11px}
 .wsx .tc .ap{display:flex;gap:6px;margin-top:8px}
-.wsx .tc .ap span{padding:3px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel)}
-.wsx .tc .ap .ok{background:var(--warn);color:var(--on-warn);border-color:transparent;font-weight:500}
+.wsx .tc .ap>span{padding:3px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel)}
+.wsx .tc .ap>.ok{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.agl{max-width:440px}
+.agl .col{border-right:none}
+.agl .conv{overflow:visible}
+.agl .th{color:var(--muted);font-size:11.5px;margin:0 0 8px;display:flex;gap:6px;align-items:center}
+.agl .th svg{width:12px;height:12px;flex-shrink:0}
+.agl .stp{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;margin:0 0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:11.5px;color:var(--text);cursor:pointer;white-space:nowrap}
+.agl .stp:hover{background:var(--panel3)}
+.agl .stp:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.agl .stp .ic{width:14px;height:14px;flex-shrink:0}
+.agl .stp.term .ic{color:var(--tag-teal)}
+.agl .stp.srch .ic{color:var(--tag-violet)}
+.agl .stp.page .ic{color:var(--tag-sand)}
+.agl .stp .lb{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.agl .stp .mt{color:var(--muted);font-size:10.5px}
+.agl .stp .gap{margin-left:auto}
+.agl .stp .ok{width:12px;height:12px;color:var(--r0);flex-shrink:0}
+.agl .stp .chev{width:12px;height:12px;color:var(--muted);flex-shrink:0}
+.agl .stp .sp{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:agspin 1s linear infinite;flex-shrink:0}
+@keyframes agspin{to{transform:rotate(360deg)}}
+.agl .stp.run{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.agl .stop{box-sizing:border-box;font-family:inherit;color:var(--text);cursor:pointer;height:20px;padding:0 9px;border-radius:4px;border:1px solid var(--line);background:var(--panel);font-size:11px;display:inline-flex;align-items:center}
+.agl .src3{margin:-1px 0 6px 21px;padding:4px 8px;border-left:2px solid var(--tag-violet);display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:11.5px}
+.agl .src3 b{color:var(--text);font-weight:500}
+.agl .dp{margin:4px 0 8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-radius:8px;background:var(--panel2)}
+.agl .dp .l1{font-weight:600;font-size:12px}
+.agl .dp .ap{display:flex;gap:6px;margin-top:8px}
+.agl .btn{box-sizing:border-box;font-family:inherit;cursor:pointer;height:24px;padding:0 12px;border-radius:5px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:11.5px;display:inline-flex;align-items:center}
+.agl .btn.pri{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.agl .ans{font-size:12px;line-height:1.65;margin-top:6px}
+.agl .ans h4{margin:0 0 4px;font-size:12.5px}
+.agl .ans ol{margin:4px 0 6px;padding-left:18px}
+.agl .ans sup{color:var(--accent);font-size:10px}
+.agl .ans .refs{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);color:var(--muted);font-size:11px}
+.agl .ans .refs div{margin-top:2px}
+.agl .ans .refs b{color:var(--text);font-weight:500}
 </style>
 <h1><span class="zh">图 14  联网搜索：设置页与对话里的搜索卡片</span><span class="en" style="display:none">Figure 14  Web search: settings page and the search card in chat</span></h1>
-<p class="caption"><span class="zh">左：设置“AI”组里的“联网搜索”页。右：对话里的首次使用确认卡片，以及搜索完成后的工具卡片。</span><span class="en" style="display:none">Left: the "Web search" page in the AI group of settings. Right: the first-use confirmation card and the finished search card in chat.</span></p>
+<p class="caption"><span class="zh">左：设置“AI”组里的“联网搜索”页。右：对话里的确认卡片和搜索结果卡片。</span><span class="en" style="display:none">Left: the "Web search" page in the AI group of settings. Right: the confirmation card and the search result card in chat.</span></p>
 <div class="window wsx">
   <div class="pane">
     <div class="hdr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg><span><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span><span class="x">✕</span></div>
@@ -1519,20 +1552,41 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
     <div class="chat">
       <div class="um"><b><span class="zh">你</span><span class="en" style="display:none">You</span></b> · <span class="zh">10.1.2.3 这台的内核里 CONFIG_PREEMPT_RT 是什么意思？</span><span class="en" style="display:none">What does CONFIG_PREEMPT_RT mean on this 10.1.2.3 kernel?</span></div>
       <div class="tc ask">
-        <div class="l1"><b><span class="zh">联网搜索 · 首次使用</span><span class="en" style="display:none">Web search · first use</span></b><span class="pill ask"><span class="zh">联网</span><span class="en" style="display:none">Online</span></span></div>
-        <div class="l2"><span class="zh">查询文字会发给 DeepSeek（api.deepseek.com），可能包含对话里的内容。</span><span class="en" style="display:none">The query text is sent to DeepSeek (api.deepseek.com) and may include text from the chat.</span></div>
-        <div class="q">&lt;PRIVATE_IP&gt; CONFIG_PREEMPT_RT</div>
+        <div class="l1"><b><span class="zh">使用 DeepSeek 联网搜索？</span><span class="en" style="display:none">Use DeepSeek for web search?</span></b></div>
         <div class="ap"><span class="ok"><span class="zh">允许</span><span class="en" style="display:none">Allow</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Deny</span></span></div>
       </div>
       <div class="tc">
-        <div class="l1"><b><span class="zh">联网搜索 · 查询：</span><span class="en" style="display:none">Web search · query: </span>10.1.2.3 CONFIG_PREEMPT_RT</b><span class="pill ok"><span class="zh">完成</span><span class="en" style="display:none">Done</span></span><i>DeepSeek · 5</i></div>
-        <div class="q"><span class="zh">已发送：</span><span class="en" style="display:none">Sent: </span>&lt;PRIVATE_IP&gt; CONFIG_PREEMPT_RT</div>
+        <div class="l1"><b>10.1.2.3 CONFIG_PREEMPT_RT</b><span class="pill ok"><span class="zh">完成</span><span class="en" style="display:none">Done</span></span><i>DeepSeek · 5</i></div>
         <div class="src"><span><b>docs.kernel.org</b> · Real-Time Linux preemption</span><span><b>wiki.linuxfoundation.org</b> · PREEMPT_RT overview</span><span><b>developer.nvidia.com</b> · Jetson real-time kernel</span></div>
       </div>
     </div>
   </div>
 </div>
 
+<h1><span class="zh">图 15  一轮排查中的联网步骤</span><span class="en" style="display:none">Figure 15  Web steps inside one troubleshooting turn</span></h1>
+<p class="caption"><span class="zh">AI 侧栏：一轮排查从上到下依次出现的内容。</span><span class="en" style="display:none">The AI sidebar: what appears, top to bottom, during one troubleshooting turn.</span></p>
+<div class="window agl">
+  <div class="col sidebar">
+    <div class="conv">
+      <div class="msg user"><div class="who">FAE 2026-11-22 14:02:11</div><div><span class="zh">n100 的内核是不是开了 PREEMPT_RT？怎么确认？</span><span class="en" style="display:none">Is PREEMPT_RT enabled in the n100 kernel? How do I check?</span></div></div>
+      <div class="th"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="zh">已思考 6 秒</span><span class="en" style="display:none">Thought for 6 s</span></div>
+      <div class="msg"><div class="body"><span class="zh">先看终端里 uname 的输出，再查文档确认标志含义。</span><span class="en" style="display:none">I will read the uname output first, then check the docs for what the flag means.</span></div></div>
+      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · n100-com · 最近 200 行</span><span class="en" style="display:none">Read terminal · n100-com · last 200 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      <button class="stp srch" type="button" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-3.5-3.5"/></svg><span class="lb">CONFIG_PREEMPT_RT</span><span class="mt gap">DeepSeek · 5</span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="src3"><span><b>docs.kernel.org</b> · Real-Time Linux preemption</span><span><b>wiki.linuxfoundation.org</b> · PREEMPT_RT overview</span><span><b>developer.nvidia.com</b> · Jetson real-time kernel</span></div>
+      <button class="stp page" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span class="lb"><span class="zh">读取 docs.kernel.org</span><span class="en" style="display:none">Read docs.kernel.org</span></span><span class="mt gap">38 KB</span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="stp page run"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span class="lb"><span class="zh">正在读取 developer.nvidia.com</span><span class="en" style="display:none">Reading developer.nvidia.com</span></span><span class="gap"></span><span class="sp"></span><button class="stop" type="button"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></button></div>
+      <div class="dp"><div class="l1"><span class="zh">读取 wiki.example.org？</span><span class="en" style="display:none">Read wiki.example.org?</span></div><div class="ap"><button class="btn pri" type="button"><span class="zh">仅这次</span><span class="en" style="display:none">Just this once</span></button><button class="btn" type="button"><span class="zh">允许此域名</span><span class="en" style="display:none">Allow this domain</span></button><button class="btn" type="button"><span class="zh">拒绝</span><span class="en" style="display:none">Deny</span></button></div></div>
+      <div class="msg"><div class="who">AI 2026-11-22 14:02:40</div><div class="ans">
+        <h4><span class="zh">结论：已开启 PREEMPT_RT</span><span class="en" style="display:none">Conclusion: PREEMPT_RT is enabled</span></h4>
+        <ol><li><span class="zh">uname 输出里带 PREEMPT_RT 标记，说明内核按完全抢占构建</span><span class="en" style="display:none">The uname output carries the PREEMPT_RT tag, so the kernel is built fully preemptible</span><sup>[1]</sup></li><li><span class="zh">该选项把大部分内核自旋锁换成可睡眠锁，实时任务延迟更稳定</span><span class="en" style="display:none">The option turns most spinlocks into sleeping locks, which steadies real-time latency</span><sup>[2]</sup></li></ol>
+        <div class="refs"><div><span class="zh">来源</span><span class="en" style="display:none">Sources</span></div><div>[1] <b>docs.kernel.org</b> · Real-Time Linux preemption</div><div>[2] <b>developer.nvidia.com</b> · Jetson real-time kernel</div></div>
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<script>
 (function () {
   var TYPES = [["网络连通", 18], ["启动失败", 14], ["驱动 / 内核", 11], ["存储", 7], ["电源 / 复位", 5], ["其他", 3]];
   var CUST = ["帕西尼", "天机", "星海图", "跨维", "智平方", "乐聚", "逐际动力"];
