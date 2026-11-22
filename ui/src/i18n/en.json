@@ -193,6 +193,8 @@
     },
     "statusBar": "Status",
     "bar": {
+      "rxShort": "RX {{size}}",
+      "txShort": "TX {{size}}",
       "rx": "Received {{size}}",
       "tx": "Sent {{size}}",
       "size": "Terminal size: {{cols}} columns × {{rows}} rows"

@@ -137,6 +137,16 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(rule).toMatch(/display:\s*inline-block/);
   });
 
+  it("keeps the header slim: 6px of padding above and below, and a close button of 24px", () => {
+    const css = readFileSync(resolve(__dirname, "settings.css"), "utf8");
+    const header = css.match(/\.srx-set__hd\s*\{[^}]*\}/)?.[0] ?? "";
+    const close = css.match(/\.srx-set__x\s*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(header).toMatch(/padding:\s*6px 14px/);
+    expect(close).toMatch(/width:\s*24px/);
+    expect(close).toMatch(/height:\s*24px/);
+  });
+
   it("draws the gear in front of the title, as figure 6 does", () => {
     setup();
 

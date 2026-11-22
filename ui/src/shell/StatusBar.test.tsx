@@ -95,8 +95,17 @@ describe("StatusBar for the selected connection (DESIGN.md 3.1.15)", () => {
     stats.rx("c1", 12_700);
     stats.tx("c1", 86);
     setup({ tab: tab(), stats });
-    expect(screen.getByRole("img", { name: "Received 12.4 KB" }).textContent).toBe("12.4 KB");
-    expect(screen.getByRole("img", { name: "Sent 86 B" }).textContent).toBe("86 B");
+    expect(screen.getByRole("img", { name: "Received 12.4 KB" }).textContent).toBe("RX 12.4 KB");
+    expect(screen.getByRole("img", { name: "Sent 86 B" }).textContent).toBe("TX 86 B");
+  });
+
+  it("keeps the RX and TX words and puts the arrow icon in front of each", () => {
+    const stats = new StatsStore();
+    stats.noteStatus("c1", "connected", NOW);
+    setup({ tab: tab(), stats });
+
+    expect(screen.getByRole("img", { name: /^Received/ }).querySelector("svg[data-icon='arrowDown']")).not.toBeNull();
+    expect(screen.getByRole("img", { name: /^Sent/ }).querySelector("svg[data-icon='arrowUp']")).not.toBeNull();
   });
 
   it("has no silence indicator", () => {

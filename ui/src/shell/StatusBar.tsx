@@ -105,11 +105,11 @@ function Facts({ stats }: { stats: ConnectionStats }) {
       <Sep />
       <span className="srx-statusbar__count" role="img" aria-label={rx} title={rx}>
         <Icon name="arrowDown" size={12} />
-        {formatBytes(stats.rxBytes)}
+        {t("shell.bar.rxShort", { size: formatBytes(stats.rxBytes) })}
       </span>
       <span className="srx-statusbar__count" role="img" aria-label={tx} title={tx}>
         <Icon name="arrowUp" size={12} />
-        {formatBytes(stats.txBytes)}
+        {t("shell.bar.txShort", { size: formatBytes(stats.txBytes) })}
       </span>
     </div>
   );

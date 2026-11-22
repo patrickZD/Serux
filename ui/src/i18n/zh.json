@@ -193,6 +193,8 @@
     },
     "statusBar": "状态",
     "bar": {
+      "rxShort": "RX {{size}}",
+      "txShort": "TX {{size}}",
       "rx": "接收 {{size}}",
       "tx": "发送 {{size}}",
       "size": "终端大小：{{cols}} 列 × {{rows}} 行"
