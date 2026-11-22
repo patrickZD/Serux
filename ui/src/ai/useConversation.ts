@@ -7,8 +7,10 @@ import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState
 export interface Conversation {
   /** `null` until the first snapshot of this device arrives. */
   chat: ChatState | null;
-  /** The device has no connection left: shown, not changeable (DESIGN.md 3.6). */
-  closed: boolean;
+  /** The device has an open connection. Only what touches a device needs one (DESIGN.md 3.6). */
+  hasConnection: boolean;
+  /** Reference cards and "send to chat" read a terminal, so they need a connection. */
+  canRefer: boolean;
   running: boolean;
   /** The endpoint of the conversation, else the one a first message would use. */
   endpoint: EndpointBrief | null;
@@ -124,9 +126,9 @@ function useStream(api: AiApi, device: string | null, generation: number, resync
 
 /**
  * The conversation of one device (DESIGN.md 3.6, 4.9.9), held as chat items fed
- * by the event stream. `connectionOpen` is whether the device has a connection:
- * when it goes from closed to open the conversation is attached again, which
- * starts a new, empty one. Terminal bytes never come here.
+ * by the event stream. The conversation does not depend on the connection: it
+ * goes on when the last one closes and is not replaced when one opens. Only
+ * `hasConnection` changes what the panel offers. Terminal bytes never come here.
  */
 export function useConversation(
   api: AiApi,
@@ -137,23 +139,15 @@ export function useConversation(
   const [generation, setGeneration] = useState(0);
   const [opError, setOpError] = useState<OpErrorCode | null>(null);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
-  const wasOpen = useRef(connectionOpen);
   const resync = useCallback(() => setGeneration((g) => g + 1), []);
   const { chat, patch } = useStream(api, device, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
-  useEffect(() => {
-    if (connectionOpen && !wasOpen.current) {
-      resync();
-    }
-    wasOpen.current = connectionOpen;
-  }, [connectionOpen, resync]);
   useEffect(() => setRefusedNoEndpoint(false), [endpointsVersion]);
 
-  const closed = !connectionOpen || chat?.phase === "closed";
   const run = useCallback(
     async (act: (d: string) => Promise<void>): Promise<boolean> => {
-      if (device === null || closed) {
+      if (device === null) {
         return false;
       }
       setOpError(null);
@@ -167,13 +161,14 @@ export function useConversation(
         return false;
       }
     },
-    [device, closed],
+    [device],
   );
 
   return {
     chat,
-    closed,
-    running: chat !== null && !closed && isRunning(chat),
+    hasConnection: connectionOpen,
+    canRefer: connectionOpen,
+    running: chat !== null && isRunning(chat),
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,

@@ -1,0 +1,294 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import { AiPanel } from "./AiPanel";
+import type { Item } from "./api";
+import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
+
+vi.mock("../device/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../device/api")>()),
+  answerConsent: vi.fn().mockResolvedValue("send"),
+}));
+
+const user = (itemId: number, text: string): Item => ({ kind: "user", itemId, text, refs: [] });
+const assistant = (itemId: number, text: string, interrupted = false): Item => ({
+  kind: "assistant",
+  itemId,
+  text,
+  interrupted,
+});
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+afterEach(cleanup);
+
+async function mount(
+  over: { open?: boolean; snapshot?: ReturnType<typeof blankSnapshot>; collapsed?: boolean } = {},
+) {
+  const api = createFakeAi(over.snapshot);
+  const onOpenSettings = vi.fn();
+  const onToggle = vi.fn();
+  const view = render(
+    <AiPanel
+      api={api}
+      deviceId="thor"
+      connectionOpen={over.open ?? true}
+      endpointsVersion={0}
+      collapsed={over.collapsed ?? false}
+      onToggle={onToggle}
+      onOpenSettings={onOpenSettings}
+    />,
+  );
+  if (over.collapsed !== true) {
+    await screen.findByRole("textbox");
+  }
+  return { api, onOpenSettings, onToggle, view };
+}
+
+const type = (text: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+
+async function begin(api: FakeAi) {
+  await act(async () => {
+    api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
+  });
+}
+
+describe("AiPanel: empty state (F-AI-01)", () => {
+  it("says no endpoint is set up and opens the settings", async () => {
+    const api = createFakeAi();
+    api.setEndpoint(null);
+    const onOpenSettings = vi.fn();
+    render(
+      <AiPanel api={api} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={onOpenSettings} />,
+    );
+
+    expect(await screen.findByText(/No model endpoint is set up/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AiPanel: conversation", () => {
+  it("shows the read-only mark and the endpoint name", async () => {
+    await mount();
+
+    expect(screen.getByText("Read-only")).toBeTruthy();
+    expect(screen.getByText(/Lab vLLM/)).toBeTruthy();
+  });
+
+  it("shows messages as text, never as markup (RL-15)", async () => {
+    const { view } = await mount({
+      snapshot: blankSnapshot({
+        items: [user(1, "<img src=x onerror=alert(1)>"), assistant(2, "**not bold** <b>tag</b>")],
+      }),
+    });
+
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
+    expect(screen.getByText("**not bold** <b>tag</b>")).toBeTruthy();
+    expect(view.container.querySelector("img, b")).toBeNull();
+  });
+
+  it("sends on Enter, keeps Shift+Enter for a new line, and clears the box once taken", async () => {
+    const { api } = await mount();
+    const box = screen.getByRole("textbox");
+    type("show version");
+
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(api.calls).toEqual([]);
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(api.calls).toEqual(["send:show version"]));
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
+  });
+
+  it("does not send while an input method is composing", async () => {
+    const { api } = await mount();
+    type("ni hao");
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", isComposing: true });
+
+    expect(api.calls).toEqual([]);
+  });
+
+  it("keeps the text and says why when the backend refuses", async () => {
+    const { api } = await mount();
+    api.failNext("busy");
+    type("again");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("The previous turn is still running.")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("again");
+  });
+
+  it("closes the box while a turn runs and shows Stop", async () => {
+    const { api } = await mount();
+    await begin(api);
+
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(api.calls).toEqual(["stop"]));
+  });
+
+  it("stops on Esc inside the panel", async () => {
+    const { api } = await mount();
+    await begin(api);
+
+    fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
+
+    await waitFor(() => expect(api.calls).toEqual(["stop"]));
+  });
+
+  it("does not stop on Esc when nothing runs", async () => {
+    const { api } = await mount();
+
+    fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
+
+    expect(api.calls).toEqual([]);
+  });
+
+  it("says in the user's language why a turn failed, and offers retry when it can", async () => {
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({
+        type: "turn_failed",
+        turn: 1,
+        error: { kind: "unauthorized", retryable: true, message: "RAW BACKEND TEXT", category: null },
+      });
+    });
+
+    expect(screen.getByText("The endpoint did not accept the key, or no key is saved.")).toBeTruthy();
+    expect(screen.queryByText(/RAW BACKEND TEXT/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(api.calls).toEqual(["retry"]));
+  });
+
+  it("shows a stopped turn and an interrupted answer", async () => {
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({ type: "item_completed", item: assistant(2, "half an ans", true) });
+      api.emit({ type: "turn_stopped", turn: 1 });
+    });
+
+    expect(screen.getByText("half an ans")).toBeTruthy();
+    expect(screen.getAllByText("Interrupted").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Stopped").length).toBeGreaterThan(0);
+  });
+
+  it("offers Continue when the step limit pauses the turn", async () => {
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => api.emit({ type: "step_limit", turn: 1, steps: 8 }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(api.calls).toEqual(["continue"]));
+  });
+
+  it("shows the first-send consent dialog and closes it once answered", async () => {
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({
+        type: "need_consent",
+        endpointId: "cloud-1",
+        endpointName: "Cloud One",
+        preview: { text: "x", bytes: 1, truncated: false },
+      });
+    });
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Cloud One");
+    fireEvent.click(screen.getByRole("button", { name: "The customer agrees, send" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("starts a new chat from the header button", async () => {
+    const { api } = await mount();
+
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+
+    await waitFor(() => expect(api.calls).toEqual(["new"]));
+  });
+
+  it("clears the list when the backend resets", async () => {
+    const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "old")] }) });
+    expect(screen.getByText("old")).toBeTruthy();
+
+    await act(async () => api.emit({ type: "reset" }));
+
+    expect(screen.queryByText("old")).toBeNull();
+  });
+});
+
+describe("AiPanel: no connection open (AC-89)", () => {
+  const info = /No connection is open/;
+
+  it("never greys the chat out: box, Send and New chat work, and an info line explains", async () => {
+    const { api } = await mount({ open: false, snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
+
+    expect(screen.getByText(info)).toBeTruthy();
+    expect(screen.getByText("pong")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "New chat" }) as HTMLButtonElement).disabled).toBe(false);
+    type("what is a pull-up resistor");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await waitFor(() => expect(api.calls).toEqual(["send:what is a pull-up resistor"]));
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(api.calls).toContain("new"));
+  });
+
+  it("does not show the info line while a connection is open", async () => {
+    await mount({ open: true });
+
+    expect(screen.queryByText(info)).toBeNull();
+  });
+
+  it("lets the person dismiss the line, and keeps it away for the rest of the window session", async () => {
+    const { view } = await mount({ open: false });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(info)).toBeNull();
+
+    view.rerender(
+      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    view.rerender(
+      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen={false} endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    expect(screen.queryByText(info)).toBeNull();
+  });
+
+  it("goes away when a connection opens", async () => {
+    const { view } = await mount({ open: false });
+    expect(screen.getByText(info)).toBeTruthy();
+
+    view.rerender(
+      <AiPanel api={createFakeAi()} deviceId="thor" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+
+    expect(screen.queryByText(info)).toBeNull();
+  });
+
+  it("says when the backend refuses to send without a session, and keeps the text", async () => {
+    const { api } = await mount({ open: false });
+    api.failNext("no_session");
+    type("hello");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText(/no open connection/)).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("hello");
+  });
+});

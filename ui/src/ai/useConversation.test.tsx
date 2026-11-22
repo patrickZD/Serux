@@ -26,8 +26,7 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
 
     expect(api.attaches).toEqual(["thor"]);
     expect(hook.result.current.chat?.items).toEqual([user(1, "hi")]);
-    expect(hook.result.current.closed).toBe(false);
-  });
+      });
 
   it("does not attach without a device", () => {
     const api = createFakeAi();
@@ -162,62 +161,57 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
   });
 });
 
-describe("a conversation whose connection closed (DESIGN.md 3.6, AC-89)", () => {
-  it("stays on screen, read-only, after the Closed event", async () => {
+describe("a conversation does not depend on the connection (DESIGN.md 3.6, AC-89)", () => {
+  it("goes on after the last connection closes: still sends, still starts a new chat", async () => {
     const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }));
 
-    act(() => api.emit({ type: "closed" }));
-
-    expect(hook.result.current.closed).toBe(true);
-    expect(hook.result.current.chat?.items).toHaveLength(2);
-    expect(hook.result.current.running).toBe(false);
-  });
-
-  it("is read-only as soon as the device has no connection, even before the event comes", async () => {
-    const { hook } = await mount(true, blankSnapshot({ items: [user(1, "ping")] }));
-
     hook.rerender({ device: "thor", open: false, version: 0 });
-
-    expect(hook.result.current.closed).toBe(true);
-    expect(hook.result.current.chat?.items).toHaveLength(1);
-  });
-
-  it("does not send or start a new chat while closed", async () => {
-    const { api, hook } = await mount();
-    hook.rerender({ device: "thor", open: false, version: 0 });
-
     await act(async () => {
-      expect(await hook.result.current.send("hi")).toBe(false);
+      expect(await hook.result.current.send("a general question")).toBe(true);
       await hook.result.current.newChat();
     });
 
-    expect(api.calls).toEqual([]);
+    expect(hook.result.current.hasConnection).toBe(false);
+    expect(hook.result.current.chat?.items).toHaveLength(2);
+    expect(api.calls).toEqual(["send:a general question", "new"]);
   });
 
-  it("starts an empty new conversation when a connection opens again, old text gone", async () => {
-    const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "old question")] }));
+  it("does not lock when the backend still sends Closed", async () => {
+    const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "ping")] }));
+
     act(() => api.emit({ type: "closed" }));
-    hook.rerender({ device: "thor", open: false, version: 0 });
-    api.setSnapshot(blankSnapshot({ conversation: "c2", seq: 0, items: [] }));
 
-    hook.rerender({ device: "thor", open: true, version: 0 });
-
-    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("c2"));
-    expect(hook.result.current.chat?.items).toEqual([]);
-    expect(hook.result.current.closed).toBe(false);
-    expect(api.attaches).toHaveLength(2);
+    expect(hook.result.current.running).toBe(false);
+    expect(hook.result.current.chat?.items).toHaveLength(1);
   });
 
-  it("ignores late events of the old conversation after the new one is attached", async () => {
-    const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "old")] }));
-    hook.rerender({ device: "thor", open: false, version: 0 });
-    api.setSnapshot(blankSnapshot({ conversation: "c2" }));
+  it("keeps the same conversation when a connection opens again", async () => {
+    const { api, hook } = await mount(false, blankSnapshot({ items: [user(1, "old question")] }));
+
     hook.rerender({ device: "thor", open: true, version: 0 });
-    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("c2"));
 
-    act(() => api.emitRaw({ seq: 1, conversation: "c1", type: "item_completed", item: user(7, "ghost") }));
+    expect(hook.result.current.chat?.items).toEqual([user(1, "old question")]);
+    expect(api.attaches).toHaveLength(1);
+  });
 
-    expect(hook.result.current.chat?.items).toEqual([]);
+  it("offers references that read a terminal only with a connection", async () => {
+    const { hook } = await mount(true);
+    expect(hook.result.current.canRefer).toBe(true);
+
+    hook.rerender({ device: "thor", open: false, version: 0 });
+
+    expect(hook.result.current.canRefer).toBe(false);
+  });
+
+  it("shows a refusal of the backend, such as no session, and keeps the draft", async () => {
+    const { api, hook } = await mount(false);
+    api.failNext("no_session");
+
+    await act(async () => {
+      expect(await hook.result.current.send("hi")).toBe(false);
+    });
+
+    expect(hook.result.current.opError).toBe("no_session");
   });
 
   it("switches to the other device's conversation when the device changes", async () => {

@@ -87,6 +87,10 @@ export const LUCIDE_NAMES = {
   unplug: "unplug",
   restore: "rotate-ccw",
   guide: "book-open",
+  send: "send",
+  stop: "square",
+  aiPanelClose: "panel-right-close",
+  aiPanelOpen: "panel-right-open",
   // The two toolstrip icons are the prototype's own drawings (figure 2), not Lucide shapes.
   newSession: "prototype:new-session",
   deviceHost: "prototype:device-host",
@@ -264,4 +268,22 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M21 17v2a2 2 0 0 1-2 2h-2"}],
     ["path", {"d":"M7 21H5a2 2 0 0 1-2-2v-2"}],
   ],
+  send: [
+    ["path", {"d":"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.5.5 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"}],
+    ["path", {"d":"m21.854 2.147-10.94 10.939"}],
+  ],
+  stop: [
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
+  ],
+  aiPanelClose: [
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
+    ["path", {"d":"M15 3v18"}],
+    ["path", {"d":"m8 9 3 3-3 3"}],
+  ],
+  aiPanelOpen: [
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
+    ["path", {"d":"M15 3v18"}],
+    ["path", {"d":"m10 15-3-3 3-3"}],
+  ],
 };
+

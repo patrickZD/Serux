@@ -192,15 +192,19 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
     expect(isRunning(s)).toBe(true);
   });
 
-  it("closes read-only: the items stay, nothing runs", () => {
+  it("does not lock the chat when the backend says Closed: the chat is not tied to a connection", () => {
     const s = run(
       fromSnapshot(snapshot({ phase: "streaming", items: [user(1, "hi"), assistant(2, "part")] })),
       stream(4, [{ type: "closed" }]),
     );
 
-    expect(s.phase).toBe("closed");
+    expect(s.phase).toBe("idle");
     expect(s.items).toHaveLength(2);
     expect(isRunning(s)).toBe(false);
+  });
+
+  it("reads a snapshot taken after the backend ended the chat as idle", () => {
+    expect(fromSnapshot(snapshot({ phase: "closed" })).phase).toBe("idle");
   });
 
   it("empties the list on reset", () => {

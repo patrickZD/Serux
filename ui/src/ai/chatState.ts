@@ -57,7 +57,7 @@ export function fromSnapshot(s: Snapshot): ChatState {
     ...emptyChat(),
     conversation: s.conversation,
     seq: s.seq,
-    phase: s.phase,
+    phase: s.phase === "closed" ? "idle" : s.phase,
     items: s.items,
     canRetry: s.canRetry,
     endpoint: s.endpoint,
@@ -66,7 +66,7 @@ export function fromSnapshot(s: Snapshot): ChatState {
 
 /** A turn is in flight or paused: the composer is closed and "Stop" shows. */
 export function isRunning(s: ChatState): boolean {
-  return s.phase !== "idle" && s.phase !== "closed";
+  return s.phase !== "idle";
 }
 
 function put(items: readonly Item[], item: Item): Item[] {
@@ -127,7 +127,9 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
     case "turn_stopped":
       return finish(s, "stopped", null, null);
     case "closed":
-      return { ...s, phase: "closed", consent: null, stepLimit: null };
+      // The conversation is not tied to the connection (DESIGN.md 3.6): a backend
+      // that still ends it on close does not lock the window.
+      return { ...s, phase: "idle", consent: null, stepLimit: null };
     case "reset":
       return { ...emptyChat(), conversation: s.conversation, seq: s.seq, endpoint: s.endpoint };
   }
