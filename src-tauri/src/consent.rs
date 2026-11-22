@@ -5,7 +5,6 @@
 //! `Gate::Proceed` allows bytes to leave; `Gate::Need` carries the `NeedConsent`
 //! payload for the window, and the turn waits for `Consent::answer`.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -18,7 +17,7 @@ use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
 
 use crate::catalog::{Catalog, CatalogError, CatalogState};
-use crate::pending_events::PendingFile;
+use crate::pending_events::{PendingFile, Queued};
 
 /// Above this many bytes the preview shows only the head and the tail (DESIGN.md 4.11).
 pub const PREVIEW_LIMIT: usize = 4096;
@@ -69,12 +68,15 @@ pub struct AuditEntry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuditError {
-    /// The device has no open session, so there is no audit log to write to.
+    /// There is no conversation directory yet (or, for a device event, no open
+    /// session), so there is no audit log to write to. The event is queued.
     NoSession,
+    /// The log exists but the write failed: the caller refuses (RL-10).
     Failed,
 }
 
-/// Where audit events go. `DeviceSessions` implements it.
+/// Where audit events go: the active conversation's log, or `NoSession` when
+/// there is none yet.
 pub trait AuditSink {
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError>;
 }
@@ -146,7 +148,7 @@ pub fn preview_of(text: &str) -> Preview {
 /// `pending-events.jsonl` so a crash loses nothing (DESIGN.md 4.13).
 pub struct Consent {
     file: PendingFile,
-    pending: Mutex<HashMap<String, Vec<AuditEntry>>>,
+    pending: Mutex<Vec<Queued>>,
 }
 
 impl Consent {
@@ -161,30 +163,25 @@ impl Consent {
         })
     }
 
-    fn queue(&self) -> MutexGuard<'_, HashMap<String, Vec<AuditEntry>>> {
+    fn queue(&self) -> MutexGuard<'_, Vec<Queued>> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Write what was queued while the device had no session. Stops at the
-    /// first failure and keeps the rest, so the next call retries in order.
-    /// The file shrinks only after the events reached a session.
-    fn flush(&self, sink: &dyn AuditSink, device: &str) -> Result<(), ConsentError> {
+    /// Write what was queued while no conversation directory existed, in the
+    /// order it happened, whatever device it belongs to (DESIGN.md 4.9.13).
+    /// Stops at the first failure and keeps the rest, so the next call retries
+    /// in order. The file shrinks only after the events were written.
+    pub fn flush(&self, sink: &dyn AuditSink) -> Result<(), ConsentError> {
         let mut queue = self.queue();
-        let Some(entries) = queue.get_mut(device) else {
-            return Ok(());
-        };
         let mut failed = false;
         let mut written = 0;
-        while let Some(entry) = entries.first() {
-            if sink.append(device, entry.clone()).is_err() {
+        while let Some(q) = queue.first() {
+            if sink.append(&q.device, q.entry.clone()).is_err() {
                 failed = true;
                 break;
             }
-            entries.remove(0);
+            queue.remove(0);
             written += 1;
-        }
-        if entries.is_empty() {
-            queue.remove(device);
         }
         if written > 0 {
             self.file.rewrite(&queue).map_err(|_| ConsentError::Audit)?;
@@ -204,16 +201,20 @@ impl Consent {
         device: &str,
         entry: AuditEntry,
     ) -> Result<(), ConsentError> {
-        if sink.append(device, entry.clone()).is_ok() {
-            return Ok(());
+        match sink.append(device, entry.clone()) {
+            Ok(()) => return Ok(()),
+            // A conversation directory exists but its log cannot be written:
+            // refuse, do not hide it in the queue (RL-10).
+            Err(AuditError::Failed) => return Err(ConsentError::Audit),
+            Err(AuditError::NoSession) => {}
         }
         self.file
             .append(device, &entry)
             .map_err(|_| ConsentError::Audit)?;
-        self.queue()
-            .entry(device.to_owned())
-            .or_default()
-            .push(entry);
+        self.queue().push(Queued {
+            device: device.to_owned(),
+            entry,
+        });
         Ok(())
     }
 
@@ -227,7 +228,7 @@ impl Consent {
         endpoint: &Endpoint,
         redacted: &str,
     ) -> Result<Gate, ConsentError> {
-        self.flush(sink, device)?;
+        self.flush(sink)?;
         if endpoint.location != Location::Cloud {
             return Ok(Gate::Proceed);
         }
@@ -1004,6 +1005,42 @@ mod tests {
     }
 
     #[test]
+    fn the_queue_merges_into_the_conversation_log_in_order_across_devices() {
+        let r = rig();
+        r.catalog
+            .create_device(DeviceForm {
+                name: "Thor B".into(),
+                ..DeviceForm::default()
+            })
+            .unwrap();
+        r.sink.fail_with(Some(AuditError::NoSession));
+        for (device, off) in [("thor-a", "known_token"), ("thor-b", "known_token")] {
+            r.consent
+                .change_settings(&r.catalog, &r.sink, device, settings(&[off], &[]), now())
+                .unwrap();
+        }
+        r.consent
+            .change_settings(&r.catalog, &r.sink, "thor-a", settings(&[], &[]), now())
+            .unwrap();
+
+        // The conversation directory now exists: flush writes all three, once.
+        r.sink.fail_with(None);
+        r.consent.flush(&r.sink).unwrap();
+        r.consent.flush(&r.sink).unwrap();
+
+        let devices: Vec<String> = r
+            .sink
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| e.0.clone())
+            .collect();
+        assert_eq!(devices, ["thor-a", "thor-b", "thor-a"]);
+        assert!(!queue_file(&r).exists(), "an empty queue removes the file");
+    }
+
+    #[test]
     fn a_change_is_not_acknowledged_when_the_queue_cannot_be_written() {
         let r = rig();
         // A directory in the file's place makes every append fail.
@@ -1023,6 +1060,26 @@ mod tests {
             r.catalog.device("thor-a").unwrap().redaction_off.is_empty(),
             "the old settings are put back"
         );
+    }
+
+    #[test]
+    fn a_change_is_reverted_and_not_queued_when_the_open_conversation_log_fails() {
+        let r = rig();
+        // `Failed` means a conversation directory exists but its log cannot be
+        // written: queuing would hide that, so the change is refused (DESIGN 4.9.13).
+        r.sink.fail_with(Some(AuditError::Failed));
+
+        let out = r.consent.change_settings(
+            &r.catalog,
+            &r.sink,
+            "thor-a",
+            settings(&["known_token"], &[]),
+            now(),
+        );
+
+        assert!(out.is_err());
+        assert!(r.catalog.device("thor-a").unwrap().redaction_off.is_empty());
+        assert!(!queue_file(&r).exists(), "nothing was queued");
     }
 
     #[test]

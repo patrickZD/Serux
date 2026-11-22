@@ -7,7 +7,6 @@
 //! the caller acknowledges the change; the file is rewritten (tmp file, fsync,
 //! rename) only after the events were written to a session.
 
-use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -43,6 +42,14 @@ impl Line {
     }
 }
 
+/// One queued event and the device whose setting it records. The queue keeps
+/// the order in which the events happened, across devices.
+#[derive(Debug, Clone)]
+pub struct Queued {
+    pub device: String,
+    pub entry: AuditEntry,
+}
+
 /// The queue file. Cheap to construct; every method touches the disk.
 #[derive(Debug, Clone)]
 pub struct PendingFile {
@@ -58,13 +65,13 @@ impl PendingFile {
 
     /// Read the queue back. A missing file is an empty queue. A line that
     /// cannot be parsed is an error: skipping it would drop an audit event.
-    pub fn load(&self) -> io::Result<HashMap<String, Vec<AuditEntry>>> {
+    pub fn load(&self) -> io::Result<Vec<Queued>> {
         let text = match fs::read_to_string(&self.path) {
             Ok(t) => t,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
-        let mut out: HashMap<String, Vec<AuditEntry>> = HashMap::new();
+        let mut out = Vec::new();
         for (i, raw) in text.lines().enumerate().filter(|(_, l)| !l.is_empty()) {
             let line: Line = serde_json::from_str(raw).map_err(|e| {
                 io::Error::new(
@@ -72,11 +79,14 @@ impl PendingFile {
                     format!("{PENDING_FILE} line {}: {e}", i + 1),
                 )
             })?;
-            out.entry(line.device).or_default().push(AuditEntry {
-                ts: line.ts,
-                event_type: line.event_type,
-                actor: line.actor,
-                payload: line.payload,
+            out.push(Queued {
+                device: line.device,
+                entry: AuditEntry {
+                    ts: line.ts,
+                    event_type: line.event_type,
+                    actor: line.actor,
+                    payload: line.payload,
+                },
             });
         }
         Ok(out)
@@ -96,8 +106,8 @@ impl PendingFile {
     }
 
     /// Replace the file with exactly `queue`. An empty queue removes the file.
-    pub fn rewrite(&self, queue: &HashMap<String, Vec<AuditEntry>>) -> io::Result<()> {
-        if queue.values().all(Vec::is_empty) {
+    pub fn rewrite(&self, queue: &[Queued]) -> io::Result<()> {
+        if queue.is_empty() {
             return match fs::remove_file(&self.path) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
                 _ => Ok(()),
@@ -105,13 +115,11 @@ impl PendingFile {
         }
         let tmp = self.path.with_extension("jsonl.tmp");
         let mut f = File::create(&tmp)?;
-        for (device, entries) in queue {
-            for e in entries {
-                let mut text =
-                    serde_json::to_string(&Line::new(device, e)).map_err(io::Error::other)?;
-                text.push('\n');
-                f.write_all(text.as_bytes())?;
-            }
+        for q in queue {
+            let mut text =
+                serde_json::to_string(&Line::new(&q.device, &q.entry)).map_err(io::Error::other)?;
+            text.push('\n');
+            f.write_all(text.as_bytes())?;
         }
         f.sync_all()?;
         drop(f);
