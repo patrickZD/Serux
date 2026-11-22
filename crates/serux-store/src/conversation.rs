@@ -71,6 +71,27 @@ pub fn id_time(id: &str) -> Option<OffsetDateTime> {
     Some(time::PrimitiveDateTime::new(date, clock).assume_utc())
 }
 
+/// Every directory under `conversations/` that is a conversation: a real
+/// directory (a link is never followed) whose name is an id. Unsorted.
+pub fn all_ids(home: &Path) -> Result<Vec<String>, StoreError> {
+    let reader = match std::fs::read_dir(conversations_root(home)) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut ids = Vec::new();
+    for entry in reader {
+        let entry = entry?;
+        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+        if let (true, Ok(name)) = (is_dir, entry.file_name().into_string()) {
+            if is_valid_id(&name) {
+                ids.push(name);
+            }
+        }
+    }
+    Ok(ids)
+}
+
 /// The directory of a conversation, after the id is checked.
 pub fn conversation_path(home: &Path, id: &str) -> Result<PathBuf, StoreError> {
     if !is_valid_id(id) {

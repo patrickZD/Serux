@@ -127,6 +127,97 @@ pub fn sessions_folder(home: &Path) -> PathBuf {
     crate::session_dir::sessions_root(home)
 }
 
+// ---- conversation history (T77, DESIGN.md 4.9.13) -------------------------
+
+/// What `conversations/` holds now, and what the conversation retention would remove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ConversationUsage {
+    pub conversations: usize,
+    pub bytes: u64,
+    pub expired_conversations: usize,
+    pub expired_bytes: u64,
+}
+
+/// Deletes one conversation directory through `remove`, unless the conversation
+/// is the open one: then it does not call `remove` and gives `None`. The app
+/// holds its files lock around `remove`, so a resume cannot open the directory
+/// while it goes.
+pub type ConversationGuard<'a> =
+    &'a dyn Fn(&str, &mut dyn FnMut() -> std::io::Result<()>) -> Option<std::io::Result<()>>;
+
+/// When a conversation was last used: `updated_at` of its `meta.json`, or the
+/// time in its name when that file cannot be read. `None` when neither says.
+fn last_used(home: &Path, id: &str) -> Option<OffsetDateTime> {
+    let dir = crate::conversation::conversations_root(home).join(id);
+    let small = std::fs::metadata(dir.join(crate::conversation::META_FILE))
+        .is_ok_and(|m| m.len() <= crate::conversation_list::MAX_META_BYTES);
+    let meta = small
+        .then(|| crate::conversation::read_meta(&dir).ok())
+        .flatten();
+    meta.map(|m| m.updated_at)
+        .or_else(|| crate::conversation::id_time(id))
+}
+
+fn conversation_expired(home: &Path, id: &str, days: Option<i64>, now: OffsetDateTime) -> bool {
+    match (days, last_used(home, id)) {
+        (Some(d), Some(at)) => is_expired(at, now, d),
+        _ => false,
+    }
+}
+
+/// How much conversation history is stored, and how much of it is past `days`
+/// (`None` keeps everything). Only lengths are read, except `meta.json`.
+pub fn conversation_usage(
+    home: &Path,
+    days: Option<i64>,
+    now: OffsetDateTime,
+) -> Result<ConversationUsage, StoreError> {
+    let mut out = ConversationUsage::default();
+    for id in crate::conversation::all_ids(home)? {
+        let bytes = size_of(&crate::conversation::conversations_root(home).join(&id));
+        out.conversations += 1;
+        out.bytes += bytes;
+        if conversation_expired(home, &id, days, now) {
+            out.expired_conversations += 1;
+            out.expired_bytes += bytes;
+        }
+    }
+    Ok(out)
+}
+
+/// Remove every conversation past `days` at `now` that `guard` lets go. A
+/// directory that cannot be removed is named in the result and the rest carry
+/// on. `days` of `None` removes nothing.
+pub fn clean_conversations(
+    home: &Path,
+    days: Option<i64>,
+    now: OffsetDateTime,
+    guard: ConversationGuard<'_>,
+) -> Result<Cleaned, StoreError> {
+    let mut out = Cleaned::default();
+    if days.is_none() {
+        return Ok(out);
+    }
+    for id in crate::conversation::all_ids(home)? {
+        if !conversation_expired(home, &id, days, now) {
+            continue;
+        }
+        let path = crate::conversation::conversations_root(home).join(&id);
+        let bytes = size_of(&path);
+        // `all_ids` only returns real directories, and `remove_dir_all` does not
+        // follow links inside them.
+        match guard(&id, &mut || std::fs::remove_dir_all(&path)) {
+            None => {}
+            Some(Ok(())) => {
+                out.removed += 1;
+                out.freed_bytes += bytes;
+            }
+            Some(Err(_)) => out.failed.push(id),
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -595,5 +686,261 @@ mod tests {
 
         assert_eq!(u.bytes, 1);
         assert!(outside.path().join("precious").exists());
+    }
+
+    // ---- conversations (T77, DESIGN.md 4.9.13) -----------------------------
+
+    use crate::conversation::{all_ids, conversations_root, create_with, read_meta, write_meta};
+
+    const LONG_AGO: OffsetDateTime = datetime!(2026-01-01 08:00:00 UTC);
+
+    /// A conversation created at `created`, last used at `used`, with `bytes` of chat.
+    fn conversation(
+        home: &Path,
+        n: u16,
+        created: OffsetDateTime,
+        used: OffsetDateTime,
+        bytes: usize,
+    ) -> String {
+        let dir = create_with(home, created, &mut || n).expect("create");
+        let mut meta = read_meta(&dir.path).expect("meta");
+        meta.updated_at = used;
+        meta.turns = 1;
+        write_meta(&dir.path, &meta).expect("write");
+        std::fs::write(dir.path.join("chat.jsonl"), vec![b'x'; bytes]).expect("chat");
+        dir.id
+    }
+
+    fn present(home: &Path) -> Vec<String> {
+        let mut ids = all_ids(home).expect("ids");
+        ids.sort();
+        ids
+    }
+
+    fn path_of(home: &Path, id: &str) -> PathBuf {
+        conversations_root(home).join(id)
+    }
+
+    fn anyone(
+        _: &str,
+        remove: &mut dyn FnMut() -> std::io::Result<()>,
+    ) -> Option<std::io::Result<()>> {
+        Some(remove())
+    }
+
+    #[test]
+    fn retention_conversations_judge_by_the_last_use_not_by_creation() {
+        let home = TempDir::new();
+        let kept = conversation(
+            home.path(),
+            1,
+            LONG_AGO,
+            datetime!(2026-11-10 08:00:00 UTC),
+            5,
+        );
+        let gone = conversation(
+            home.path(),
+            2,
+            LONG_AGO,
+            datetime!(2026-09-01 08:00:00 UTC),
+            7,
+        );
+        let size = size_of(&path_of(home.path(), &gone));
+
+        let out = clean_conversations(home.path(), Some(30), NOW, &anyone).expect("clean");
+
+        assert_eq!((out.removed, out.freed_bytes), (1, size));
+        assert!(size > 7, "the meta file counts too");
+        assert_eq!(present(home.path()), vec![kept]);
+    }
+
+    #[test]
+    fn retention_conversations_the_edge_is_exact() {
+        let home = TempDir::new();
+        let edge = conversation(
+            home.path(),
+            1,
+            LONG_AGO,
+            datetime!(2026-10-21 12:00:00 UTC),
+            1,
+        );
+        conversation(
+            home.path(),
+            2,
+            LONG_AGO,
+            datetime!(2026-10-21 11:59:59 UTC),
+            1,
+        );
+
+        clean_conversations(home.path(), Some(30), NOW, &anyone).expect("clean");
+
+        assert_eq!(present(home.path()), vec![edge]);
+    }
+
+    #[test]
+    fn retention_conversations_each_period_keeps_what_is_inside_it() {
+        for (days, kept) in [(7, 1usize), (30, 2), (90, 3)] {
+            let home = TempDir::new();
+            conversation(
+                home.path(),
+                1,
+                LONG_AGO,
+                datetime!(2026-11-17 12:00:00 UTC),
+                1,
+            );
+            conversation(
+                home.path(),
+                2,
+                LONG_AGO,
+                datetime!(2026-10-31 12:00:00 UTC),
+                1,
+            );
+            conversation(
+                home.path(),
+                3,
+                LONG_AGO,
+                datetime!(2026-09-21 12:00:00 UTC),
+                1,
+            );
+
+            clean_conversations(home.path(), Some(days), NOW, &anyone).expect("clean");
+
+            assert_eq!(present(home.path()).len(), kept, "{days} days");
+        }
+    }
+
+    #[test]
+    fn retention_conversations_never_removes_nothing() {
+        let home = TempDir::new();
+        conversation(home.path(), 1, LONG_AGO, LONG_AGO, 1);
+
+        let out = clean_conversations(home.path(), None, NOW, &anyone).expect("clean");
+
+        assert_eq!(out, Cleaned::default());
+        assert_eq!(present(home.path()).len(), 1);
+    }
+
+    #[test]
+    fn retention_conversations_the_open_one_stays_however_old() {
+        let home = TempDir::new();
+        let open = conversation(home.path(), 1, LONG_AGO, LONG_AGO, 1);
+        conversation(home.path(), 2, LONG_AGO, LONG_AGO, 1);
+        let guard = |id: &str, remove: &mut dyn FnMut() -> std::io::Result<()>| {
+            if id == open {
+                None
+            } else {
+                Some(remove())
+            }
+        };
+
+        let out = clean_conversations(home.path(), Some(7), NOW, &guard).expect("clean");
+
+        assert_eq!(out.removed, 1);
+        assert_eq!(present(home.path()), vec![open.clone()]);
+    }
+    #[test]
+    fn retention_conversations_an_unreadable_meta_falls_back_to_the_time_in_the_name() {
+        let home = TempDir::new();
+        let old = conversation(home.path(), 1, datetime!(2026-08-01 08:00:00 UTC), NOW, 1);
+        let recent = conversation(home.path(), 2, datetime!(2026-11-18 08:00:00 UTC), NOW, 1);
+        for id in [&old, &recent] {
+            std::fs::write(path_of(home.path(), id).join("meta.json"), "{ nope").expect("break");
+        }
+
+        clean_conversations(home.path(), Some(30), NOW, &anyone).expect("clean");
+
+        assert_eq!(present(home.path()), vec![recent]);
+    }
+
+    /// Keeps `dir` from being deleted until the value is dropped.
+    fn pin(dir: &Path) -> Box<dyn std::any::Any> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Share mode 1 allows reading only: deleting the file is refused.
+            let held = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .share_mode(1)
+                .open(dir.join("pinned.bin"))
+                .expect("pin");
+            Box::new(held)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(dir.join("pinned.bin"), "x").expect("pin");
+            let before = std::fs::metadata(dir).expect("meta").permissions();
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).expect("lock");
+            struct Restore(PathBuf, std::fs::Permissions);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    let _ = std::fs::set_permissions(&self.0, self.1.clone());
+                }
+            }
+            Box::new(Restore(dir.to_path_buf(), before))
+        }
+    }
+
+    #[test]
+    fn retention_conversations_one_that_cannot_go_is_named_by_directory_and_the_rest_carry_on() {
+        let home = TempDir::new();
+        let stuck = conversation(home.path(), 1, LONG_AGO, LONG_AGO, 1);
+        let fine = conversation(home.path(), 2, LONG_AGO, LONG_AGO, 1);
+        let _held = pin(&path_of(home.path(), &stuck));
+
+        let out = clean_conversations(home.path(), Some(30), NOW, &anyone).expect("clean");
+
+        assert_eq!(out.failed, vec![stuck]);
+        assert_eq!(out.removed, 1);
+        assert!(!path_of(home.path(), &fine).exists());
+    }
+
+    #[test]
+    fn retention_conversations_usage_counts_them_and_what_is_past_the_period() {
+        let home = TempDir::new();
+        let old = conversation(home.path(), 1, LONG_AGO, LONG_AGO, 100);
+        let new = conversation(
+            home.path(),
+            2,
+            LONG_AGO,
+            datetime!(2026-11-19 08:00:00 UTC),
+            50,
+        );
+        let (old_size, new_size) = (
+            size_of(&path_of(home.path(), &old)),
+            size_of(&path_of(home.path(), &new)),
+        );
+
+        let usage = conversation_usage(home.path(), Some(30), NOW).expect("usage");
+
+        assert_eq!(
+            usage,
+            ConversationUsage {
+                conversations: 2,
+                bytes: old_size + new_size,
+                expired_conversations: 1,
+                expired_bytes: old_size,
+            }
+        );
+        let kept = conversation_usage(home.path(), None, NOW).expect("usage");
+        assert_eq!((kept.conversations, kept.expired_conversations), (2, 0));
+    }
+
+    #[test]
+    fn retention_conversations_leave_alone_what_is_not_a_conversation() {
+        let home = TempDir::new();
+        conversation(home.path(), 1, LONG_AGO, LONG_AGO, 1);
+        let root = conversations_root(home.path());
+        std::fs::create_dir_all(root.join("my-notes")).expect("dir");
+        std::fs::write(root.join("my-notes").join("a.txt"), "keep").expect("file");
+        std::fs::write(root.join("20260101-080000-ffff"), "a file named like an id").expect("file");
+
+        let out = clean_conversations(home.path(), Some(7), NOW, &anyone).expect("clean");
+
+        assert_eq!(out.removed, 1);
+        assert!(root.join("my-notes").join("a.txt").is_file());
+        assert!(root.join("20260101-080000-ffff").is_file());
     }
 }

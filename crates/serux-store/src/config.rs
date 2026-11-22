@@ -39,7 +39,8 @@ pub enum Theme {
     System,
 }
 
-/// How long session records are kept (DESIGN.md 4.13.2). Read by the clean-up.
+/// How long session records or conversations are kept (DESIGN.md 4.13.2,
+/// 4.9.13). Read by the clean-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Retention {
     #[serde(rename = "7d")]
@@ -67,6 +68,10 @@ pub struct Appearance {
 #[serde(default)]
 pub struct Storage {
     pub retention: Retention,
+    /// How long conversation history is kept, counted from the last time a
+    /// conversation was used (DESIGN.md 4.9.13). A file without the key reads
+    /// as 30 days. Independent of `retention`.
+    pub conversation_retention: Retention,
     /// Absolute folder for session records. `None` or empty means
     /// `<SERUX_HOME>/sessions` (DESIGN.md 4.13.1). Whether it can be used on disk
     /// is checked when it is chosen, not when the file is read.
@@ -139,6 +144,7 @@ impl Default for Storage {
     fn default() -> Self {
         Self {
             retention: Retention::Days30,
+            conversation_retention: Retention::Days30,
             sessions_dir: None,
         }
     }
@@ -407,6 +413,75 @@ mod tests {
                 value
             );
         }
+    }
+
+    #[test]
+    fn retention_conversations_defaults_to_thirty_days_for_an_old_file() {
+        assert_eq!(
+            Config::default().storage.conversation_retention,
+            Retention::Days30
+        );
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[storage]
+retention = \"7d\"
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.config.storage.retention, Retention::Days7);
+        assert_eq!(
+            loaded.config.storage.conversation_retention,
+            Retention::Days30
+        );
+    }
+
+    #[test]
+    fn retention_conversations_is_written_under_its_own_key_and_read_back() {
+        for (value, text) in [
+            (Retention::Days7, "7d"),
+            (Retention::Days30, "30d"),
+            (Retention::Days90, "90d"),
+            (Retention::Never, "never"),
+        ] {
+            let dir = TempDir::new();
+            let mut c = Config::default();
+            c.storage.retention = Retention::Days90;
+            c.storage.conversation_retention = value;
+
+            save(dir.path(), &c).expect("save");
+
+            assert!(
+                read(&dir).contains(&format!("conversation_retention = \"{text}\"")),
+                "{text}"
+            );
+            let back = load(dir.path()).expect("load").config.storage;
+            assert_eq!(back.conversation_retention, value);
+            assert_eq!(back.retention, Retention::Days90, "the two are independent");
+        }
+    }
+
+    #[test]
+    fn retention_conversations_with_an_unknown_value_falls_the_whole_file_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[appearance]
+font_size = 16
+[storage]
+conversation_retention = \"forever\"
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert_eq!(loaded.config, Config::default());
     }
 
     #[test]

@@ -35,7 +35,7 @@ pub const SNIPPET_MAX_CHARS: usize = 120;
 /// Characters of context kept on each side of a hit.
 const SNIPPET_CONTEXT: usize = 40;
 /// A `meta.json` larger than this is not one of ours.
-const MAX_META_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_META_BYTES: u64 = 1024 * 1024;
 /// A `chat.jsonl` line longer than this is skipped, so one huge line cannot
 /// take the memory of the whole search.
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
@@ -189,24 +189,9 @@ fn scan(home: &Path, filter: &Filter<'_>) -> Result<(Vec<Entry>, bool), StoreErr
     Ok((entries, more))
 }
 
-/// Names of the newest conversation directories. Only real directories whose
-/// name is an id: a link is not followed and a stray file is not a conversation.
+/// Names of the newest conversation directories (see `conversation::all_ids`).
 fn recent_ids(home: &Path) -> Result<(Vec<String>, bool), StoreError> {
-    let reader = match std::fs::read_dir(conversations_root(home)) {
-        Ok(r) => r,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), false)),
-        Err(e) => return Err(e.into()),
-    };
-    let mut ids: Vec<String> = Vec::new();
-    for entry in reader {
-        let entry = entry?;
-        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
-        if let (true, Some(name)) = (is_dir, entry.file_name().to_str()) {
-            if is_valid_id(name) {
-                ids.push(name.to_owned());
-            }
-        }
-    }
+    let mut ids = crate::conversation::all_ids(home)?;
     ids.sort_unstable_by(|a, b| b.cmp(a));
     let more = ids.len() > MAX_SCANNED_DIRS;
     ids.truncate(MAX_SCANNED_DIRS);
