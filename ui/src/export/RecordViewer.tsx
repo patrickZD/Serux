@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { asSettingsError } from "../settings/api";
 import { NO_OPTIONS, SearchToggles, type SearchOptionsState, type ToggleField } from "../terminal/SearchToggles";
-import type { RecordApi, RecordHits, RecordLine } from "./api";
+import { patternErrorCode, type RecordApi, type RecordHits, type RecordLine } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 
 /** Lines shown on each side of the chosen hit. */
@@ -57,7 +57,9 @@ export function RecordViewer({
 
   const fail = (reason: unknown) => {
     if (alive.current) {
-      setProblem(asSettingsError(reason).message);
+      // A refused pattern gets its own sentence; the engine's text is never shown.
+      const code = patternErrorCode(reason);
+      setProblem(code === null ? asSettingsError(reason).message : t(`record.${code}`));
     }
   };
 
@@ -72,6 +74,7 @@ export function RecordViewer({
       const out = await api.search(name, connectionId, text, {
         caseSensitive: how.caseSensitive,
         wholeWord: how.wholeWord,
+        regex: how.regex,
       });
       if (alive.current && searchNo.current === mine) {
         setResult(out);
@@ -177,7 +180,6 @@ export function RecordViewer({
               onChange={(e) => setQuery(e.target.value)}
             />
             <SearchToggles
-              fields={["caseSensitive", "wholeWord"]}
               options={options}
               onToggle={(field: ToggleField) => setOptions((o) => ({ ...o, [field]: !o[field] }))}
             />

@@ -51,7 +51,34 @@ pub enum StoreError {
     /// The system credential store refused or failed. The text is the
     /// platform's and never holds a credential.
     Credential(String),
+    /// A record search pattern was refused (DESIGN.md 4.14.7). Carries only the
+    /// kind, never the regex engine's text, which would echo the pattern.
+    InvalidPattern(PatternProblem),
+    /// A record search was stopped by its caller before it finished.
+    SearchCancelled,
     Io(io::Error),
+}
+
+/// Why a record search pattern was refused. `code` is the stable string the
+/// window maps to a localized sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatternProblem {
+    /// Not a valid regular expression.
+    Syntax,
+    /// Longer than the most a pattern may be.
+    TooLong,
+    /// Compiles to a program over the size limit.
+    TooComplex,
+}
+
+impl PatternProblem {
+    pub fn code(self) -> &'static str {
+        match self {
+            PatternProblem::Syntax => "pattern_invalid",
+            PatternProblem::TooLong => "pattern_too_long",
+            PatternProblem::TooComplex => "pattern_too_complex",
+        }
+    }
 }
 
 impl fmt::Display for StoreError {
@@ -99,6 +126,8 @@ impl fmt::Display for StoreError {
                 write!(f, "log line {line} is not a valid frame: {reason}")
             }
             StoreError::Credential(why) => write!(f, "credential store: {why}"),
+            StoreError::InvalidPattern(p) => write!(f, "search pattern refused: {}", p.code()),
+            StoreError::SearchCancelled => write!(f, "search cancelled"),
             StoreError::Io(e) => write!(f, "storage error: {e}"),
         }
     }

@@ -66,10 +66,24 @@ export interface RecordHits {
   truncated: boolean;
 }
 
-/** How the query is read (DESIGN.md 4.14.7). There is no pattern option: the query is literal text. */
+/** How the query is read (DESIGN.md 4.14.7). With `regex` on, the query is a regular expression. */
 export interface RecordSearchOptions {
   caseSensitive: boolean;
   wholeWord: boolean;
+  regex: boolean;
+}
+
+/** Stable codes of a refused pattern; the window shows its own sentence for each. */
+export const PATTERN_ERROR_CODES = ["pattern_invalid", "pattern_too_long", "pattern_too_complex"] as const;
+export type PatternErrorCode = (typeof PATTERN_ERROR_CODES)[number];
+
+/** The code of a refused pattern in a rejection from `record_search`, if it is one. */
+export function patternErrorCode(reason: unknown): PatternErrorCode | null {
+  if (typeof reason === "object" && reason !== null && "code" in reason) {
+    const code = (reason as { code: unknown }).code;
+    return PATTERN_ERROR_CODES.find((known) => known === code) ?? null;
+  }
+  return null;
 }
 
 /** Reading a connection's record on disk (DESIGN.md 4.14.7). Read only. */

@@ -20,19 +20,29 @@ use crate::device_session::DeviceSessions;
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct ExportError {
     pub message: String,
+    /// Stable code the window shows as its own localized sentence, when there is
+    /// one (DESIGN.md 4.14.7). `None` for the generic failures.
+    pub code: Option<&'static str>,
 }
 
 impl ExportError {
     fn new(message: &str) -> Self {
         Self {
             message: message.to_owned(),
+            code: None,
         }
     }
 }
 
 impl From<serux_store::StoreError> for ExportError {
     fn from(e: serux_store::StoreError) -> Self {
-        use serux_store::StoreError::{InvalidInput, NotFound, SessionNotFound};
+        use serux_store::StoreError::{InvalidInput, InvalidPattern, NotFound, SessionNotFound};
+        if let InvalidPattern(problem) = &e {
+            return Self {
+                message: "that search pattern cannot be used".to_owned(),
+                code: Some(problem.code()),
+            };
+        }
         // The text of an I/O error carries file paths, so none of it is sent.
         Self::new(match e {
             SessionNotFound(_) | NotFound(_) => "that session or connection is no longer there",
@@ -134,6 +144,7 @@ pub fn search_in(
 pub struct RecordSearchOptions {
     pub case_sensitive: bool,
     pub whole_word: bool,
+    pub regex: bool,
 }
 
 pub fn search_in_with(
@@ -152,6 +163,7 @@ pub fn search_in_with(
         serux_store::search_log::Options {
             case_sensitive: options.case_sensitive,
             whole_word: options.whole_word,
+            regex: options.regex,
         },
     )?;
     Ok(RecordHits {
@@ -506,10 +518,11 @@ mod tests {
     #[test]
     fn the_options_arrive_in_camel_case_and_default_to_off() {
         let all: RecordSearchOptions =
-            serde_json::from_str(r#"{"caseSensitive":true,"wholeWord":true}"#).expect("options");
+            serde_json::from_str(r#"{"caseSensitive":true,"wholeWord":true,"regex":true}"#)
+                .expect("options");
         let none: RecordSearchOptions = serde_json::from_str("{}").expect("empty");
 
-        assert!(all.case_sensitive && all.whole_word);
+        assert!(all.case_sensitive && all.whole_word && all.regex);
         assert_eq!(none, RecordSearchOptions::default());
     }
 
@@ -535,6 +548,28 @@ mod tests {
 
         assert!(upper.hits.is_empty());
         assert_eq!(any.hits.len(), 1);
+    }
+
+    #[test]
+    fn a_pattern_search_finds_by_pattern_and_a_bad_one_gives_a_code_not_engine_text() {
+        let d = Dir::new("regex");
+        let s = make(&d.0);
+        let name = s.name.to_string();
+        let on = RecordSearchOptions {
+            regex: true,
+            ..RecordSearchOptions::default()
+        };
+
+        let found = search_in_with(&d.0, &name, "ssh:x", "h.l+o", on).expect("pattern");
+        let err = search_in_with(&d.0, &name, "ssh:x", "(oops", on).expect_err("bad");
+        let json = serde_json::to_value(&err).expect("json");
+
+        assert_eq!(found.hits.len(), 1);
+        assert_eq!(json["code"], "pattern_invalid");
+        assert!(!json["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("oops"));
     }
 
     #[test]

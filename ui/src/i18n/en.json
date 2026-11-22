@@ -76,7 +76,7 @@
     "wrappedBottom": "Wrapped to the bottom",
     "invalid": "Invalid regular expression.",
     "inRecord": "Search the session record",
-    "inRecordTip": "Look for the same text in the session record on disk, with the same Aa and ab options"
+    "inRecordTip": "Look for the same text in the session record on disk, with the same Aa, ab and .* options"
   },
   "serial": {
     "baud": "Baud rate",
@@ -538,7 +538,10 @@
     "hits": "Matching lines",
     "around": "Around the chosen line",
     "received": "Received",
-    "sent": "Sent"
+    "sent": "Sent",
+    "pattern_invalid": "That regular expression is not valid.",
+    "pattern_too_long": "That regular expression is too long.",
+    "pattern_too_complex": "That regular expression is too complex."
   },
   "termMenu": {
     "label": "Terminal",

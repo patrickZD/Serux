@@ -27,4 +27,4 @@ pub mod tags;
 #[cfg(any(test, feature = "testing"))]
 pub mod testutil;
 
-pub use error::StoreError;
+pub use error::{PatternProblem, StoreError};

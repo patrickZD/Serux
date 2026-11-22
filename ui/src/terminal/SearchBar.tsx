@@ -27,8 +27,8 @@ export function SearchBar({
   /**
    * Offered when nothing in the terminal matches: look in the session record
    * on disk for the same text (DESIGN.md 3.1.9). Left out when there is no record.
-   * The record search reads Aa and ab like the bar, but not `.*`: it is not offered
-   * while the pattern option is on.
+   * The record search reads Aa, ab and `.*` like the bar; the pattern is checked
+   * by the backend, which is the one that refuses an unusable pattern.
    */
   onSearchRecord?: (query: string, options: SearchOptionsState) => void;
 }) {
@@ -154,7 +154,7 @@ export function SearchBar({
       >
         <Icon name="close" size={14} />
       </button>
-      {onSearchRecord !== undefined && !options.regex && query.trim() !== "" && none && (
+      {onSearchRecord !== undefined && query.trim() !== "" && none && (
         <button
           type="button"
           className="srx-find__record"

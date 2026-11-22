@@ -4693,6 +4693,7 @@ dependencies = [
  "base64 0.23.1",
  "keyring-core",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "serux-types",

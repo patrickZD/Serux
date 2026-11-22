@@ -11,12 +11,19 @@
 use std::io::BufRead;
 
 use crate::export_log::{read_lines, TextLine};
-use crate::StoreError;
+use crate::{PatternProblem, StoreError};
+use regex::{Regex, RegexBuilder};
 
 /// Most hits one search returns.
 pub const MAX_HITS: usize = 200;
 /// Longest query, in characters.
 pub const MAX_QUERY_CHARS: usize = 200;
+/// Longest pattern, in characters, when the query is read as a regular expression.
+pub const MAX_PATTERN_CHARS: usize = 1000;
+/// Most bytes the compiled pattern may take, and the same for the engine's cache.
+const PATTERN_SIZE_LIMIT: usize = 256 * 1024;
+/// A search asks its caller whether to stop after this many lines.
+const STOP_CHECK_LINES: u64 = 1024;
 /// Most lines one window returns.
 pub const MAX_WINDOW: usize = 200;
 
@@ -41,14 +48,22 @@ pub struct Options {
     pub case_sensitive: bool,
     /// A hit must not touch a letter, digit or underscore on either side.
     pub whole_word: bool,
+    /// The query is a regular expression (Rust `regex` syntax) instead of text.
+    pub regex: bool,
 }
 
-/// The query as it is compared: literal text, lowercased unless the search is
-/// case sensitive.
-struct Matcher {
-    needle: String,
-    case_sensitive: bool,
-    whole_word: bool,
+/// The query as it is compared: literal text lowercased unless the search is
+/// case sensitive, or a compiled pattern.
+enum Matcher {
+    Literal {
+        needle: String,
+        case_sensitive: bool,
+        whole_word: bool,
+    },
+    Pattern {
+        re: Regex,
+        whole_word: bool,
+    },
 }
 
 fn is_word(c: char) -> bool {
@@ -62,9 +77,39 @@ fn bounded(text: &str, start: usize, end: usize) -> bool {
     !before && !after
 }
 
+/// The byte index of the character after the one at `at`, if there is one.
+fn next_char(text: &str, at: usize) -> Option<usize> {
+    text[at..].chars().next().map(|c| at + c.len_utf8())
+}
+
+/// Compiles a pattern with a size limit. The engine's own error text repeats the
+/// pattern, so only the kind is kept.
+fn compile(query: &str, case_sensitive: bool) -> Result<Regex, StoreError> {
+    if query.chars().count() > MAX_PATTERN_CHARS {
+        return Err(StoreError::InvalidPattern(PatternProblem::TooLong));
+    }
+    RegexBuilder::new(query)
+        .case_insensitive(!case_sensitive)
+        .size_limit(PATTERN_SIZE_LIMIT)
+        .dfa_size_limit(PATTERN_SIZE_LIMIT)
+        .build()
+        .map_err(|e| match e {
+            regex::Error::CompiledTooBig(_) => {
+                StoreError::InvalidPattern(PatternProblem::TooComplex)
+            }
+            _ => StoreError::InvalidPattern(PatternProblem::Syntax),
+        })
+}
+
 impl Matcher {
-    fn new(query: &str, options: Options) -> Self {
-        Self {
+    fn new(query: &str, options: Options) -> Result<Self, StoreError> {
+        if options.regex {
+            return Ok(Self::Pattern {
+                re: compile(query, options.case_sensitive)?,
+                whole_word: options.whole_word,
+            });
+        }
+        Ok(Self::Literal {
             needle: if options.case_sensitive {
                 query.to_owned()
             } else {
@@ -72,35 +117,61 @@ impl Matcher {
             },
             case_sensitive: options.case_sensitive,
             whole_word: options.whole_word,
-        }
+        })
     }
 
     fn is_match(&self, text: &str) -> bool {
-        if self.case_sensitive {
-            self.accepts(text)
-        } else {
-            self.accepts(&text.to_lowercase())
+        match self {
+            Self::Literal {
+                needle,
+                case_sensitive,
+                whole_word,
+            } if *case_sensitive => accepts_literal(text, needle, *whole_word),
+            Self::Literal {
+                needle, whole_word, ..
+            } => accepts_literal(&text.to_lowercase(), needle, *whole_word),
+            Self::Pattern { re, whole_word } => accepts_pattern(re, text, *whole_word),
         }
     }
+}
 
-    /// Looks at every place the needle occurs, from the start. Without the whole
-    /// word option the first one is a hit. With it, an occurrence inside a longer
-    /// word is skipped and the search goes on from the next character.
-    fn accepts(&self, hay: &str) -> bool {
-        let mut from = 0;
-        while let Some(at) = hay[from..].find(&self.needle) {
-            let start = from + at;
-            let end = start + self.needle.len();
-            if !self.whole_word || bounded(hay, start, end) {
-                return true;
-            }
-            match hay[start..].chars().next() {
-                Some(c) => from = start + c.len_utf8(),
-                None => return false,
-            }
+/// Looks at every place the needle occurs, from the start. Without the whole
+/// word option the first one is a hit. With it, an occurrence inside a longer
+/// word is skipped and the search goes on from the next character.
+fn accepts_literal(hay: &str, needle: &str, whole_word: bool) -> bool {
+    let mut from = 0;
+    while let Some(at) = hay[from..].find(needle) {
+        let start = from + at;
+        let end = start + needle.len();
+        if !whole_word || bounded(hay, start, end) {
+            return true;
         }
-        false
+        match next_char(hay, start) {
+            Some(next) => from = next,
+            None => return false,
+        }
     }
+    false
+}
+
+/// Same rule as [`accepts_literal`] for a pattern: with whole word on, a match
+/// touching a word character is skipped and the search resumes one character
+/// after its start, with the text before it still visible to anchors.
+fn accepts_pattern(re: &Regex, hay: &str, whole_word: bool) -> bool {
+    if !whole_word {
+        return re.is_match(hay);
+    }
+    let mut from = 0;
+    while let Some(m) = re.find_at(hay, from) {
+        if bounded(hay, m.start(), m.end()) {
+            return true;
+        }
+        match next_char(hay, m.start()) {
+            Some(next) => from = next,
+            None => return false,
+        }
+    }
+    false
 }
 
 /// The lines of the record that hold `query`, ignoring case, in order. An empty
@@ -110,28 +181,47 @@ pub fn search<R: BufRead>(source: R, query: &str, limit: usize) -> Result<Found,
     search_with(source, query, limit, Options::default())
 }
 
-/// [`search`] with the comparison chosen by `options`. The query is always
-/// literal text: there is no pattern option.
+/// [`search`] with the comparison chosen by `options`. The query is literal text
+/// unless `options.regex` is on.
 pub fn search_with<R: BufRead>(
     source: R,
     query: &str,
     limit: usize,
     options: Options,
 ) -> Result<Found, StoreError> {
+    search_cancelable(source, query, limit, options, &mut || false)
+}
+
+/// [`search_with`] that asks `should_stop` after every 1024 lines read. When it
+/// answers true the search ends with `StoreError::SearchCancelled`; nothing
+/// partial is returned.
+pub fn search_cancelable<R: BufRead>(
+    source: R,
+    query: &str,
+    limit: usize,
+    options: Options,
+    should_stop: &mut dyn FnMut() -> bool,
+) -> Result<Found, StoreError> {
     let query = query.trim();
-    if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS {
+    let too_long = !options.regex && query.chars().count() > MAX_QUERY_CHARS;
+    if query.is_empty() || too_long {
         return Err(StoreError::InvalidInput("the search text".to_owned()));
     }
     let limit = limit.clamp(1, MAX_HITS);
-    let matcher = Matcher::new(query, options);
+    let matcher = Matcher::new(query, options)?;
     let mut found = Found {
         hits: Vec::new(),
         truncated: false,
     };
     let mut number = 0u64;
+    let mut cancelled = false;
     read_lines(source, |line| {
         let at = number;
         number += 1;
+        if number.is_multiple_of(STOP_CHECK_LINES) && should_stop() {
+            cancelled = true;
+            return Ok(false);
+        }
         if !matcher.is_match(&line.text) {
             return Ok(true);
         }
@@ -146,6 +236,9 @@ pub fn search_with<R: BufRead>(
         });
         Ok(true)
     })?;
+    if cancelled {
+        return Err(StoreError::SearchCancelled);
+    }
     Ok(found)
 }
 
@@ -439,6 +532,7 @@ mod tests {
         let both = Options {
             whole_word: true,
             case_sensitive: true,
+            regex: false,
         };
 
         assert_eq!(lines_found(&bytes, "bar", both), ["Bar bar"]);
@@ -453,5 +547,174 @@ mod tests {
         };
 
         assert_eq!(lines_found(&bytes, "a.c", word), ["a.c"]);
+    }
+
+    fn pattern() -> Options {
+        Options {
+            regex: true,
+            ..Options::default()
+        }
+    }
+
+    #[test]
+    fn a_pattern_matches_lines_and_ignores_case_by_default() {
+        let bytes = rx(&["Link 12 up\n", "link down\n", "boot\n"]);
+
+        assert_eq!(lines_found(&bytes, r"link \d+", pattern()), ["Link 12 up"]);
+    }
+
+    #[test]
+    fn a_pattern_keeps_case_when_match_case_is_on() {
+        let bytes = rx(&["Err 1\n", "err 2\n"]);
+        let exact = Options {
+            case_sensitive: true,
+            ..pattern()
+        };
+
+        assert_eq!(lines_found(&bytes, r"err \d", exact), ["err 2"]);
+        assert_eq!(lines_found(&bytes, r"err \d", pattern()).len(), 2);
+    }
+
+    #[test]
+    fn a_pattern_reads_alternation_and_anchors_on_the_escaped_line() {
+        let bytes = rx(&["panic: x\n", "ok\n", "warn: y\n"]);
+
+        assert_eq!(
+            lines_found(&bytes, "^(panic|warn):", pattern()),
+            ["panic: x", "warn: y"]
+        );
+    }
+
+    #[test]
+    fn a_pattern_with_whole_word_skips_a_match_inside_a_longer_word() {
+        let bytes = rx(&[
+            "foo bar\n",
+            "foobar\n",
+            "bar_x\n",
+            "(bar)\n",
+            "foobar bar\n",
+        ]);
+        let word = Options {
+            whole_word: true,
+            ..pattern()
+        };
+
+        assert_eq!(
+            lines_found(&bytes, "ba.", word),
+            ["foo bar", "(bar)", "foobar bar"]
+        );
+    }
+
+    #[test]
+    fn a_pattern_with_whole_word_looks_past_a_first_match_that_is_cut_short() {
+        // The leftmost match of `a+` in "aab a" is "aa" followed by b; the word "a" comes later.
+        let bytes = rx(&["aab a\n", "aab\n"]);
+        let word = Options {
+            whole_word: true,
+            ..pattern()
+        };
+
+        assert_eq!(lines_found(&bytes, "a+", word), ["aab a"]);
+    }
+
+    #[test]
+    fn an_invalid_pattern_is_refused_with_a_code_and_no_engine_text() {
+        let err = search_with(&rx(&["a\n"])[..], "(unclosed", 10, pattern()).expect_err("refused");
+
+        assert!(matches!(
+            err,
+            StoreError::InvalidPattern(PatternProblem::Syntax)
+        ));
+        assert!(!err.to_string().contains("unclosed"));
+        assert_eq!(PatternProblem::Syntax.code(), "pattern_invalid");
+    }
+
+    #[test]
+    fn a_pattern_over_the_length_limit_is_refused_but_one_at_it_is_not() {
+        let at_limit = "a".repeat(MAX_PATTERN_CHARS);
+        let over = "a".repeat(MAX_PATTERN_CHARS + 1);
+
+        assert!(search_with(&rx(&["a\n"])[..], &at_limit, 10, pattern()).is_ok());
+        // The literal query limit does not apply to a pattern, the pattern one does.
+        assert!(matches!(
+            search_with(&rx(&["a\n"])[..], &over, 10, pattern()),
+            Err(StoreError::InvalidPattern(PatternProblem::TooLong))
+        ));
+    }
+
+    #[test]
+    fn a_pattern_that_compiles_too_large_is_refused() {
+        let err = search_with(&rx(&["a\n"])[..], r"(\w{50}){50}", 10, pattern()).expect_err("big");
+
+        assert!(matches!(
+            err,
+            StoreError::InvalidPattern(PatternProblem::TooComplex)
+        ));
+    }
+
+    #[test]
+    fn a_pattern_search_stops_at_the_hit_cap_and_says_there_is_more() {
+        let many: Vec<&str> = (0..300).map(|_| "hit\n").collect();
+
+        let found = search_with(&rx(&many)[..], "h.t", 100_000, pattern()).expect("s");
+
+        assert_eq!(found.hits.len(), MAX_HITS);
+        assert!(found.truncated);
+    }
+
+    #[test]
+    fn a_pattern_finds_chinese_text_and_whole_word_ignores_it_as_a_neighbour() {
+        let bytes = rx(&["链路 已连接\n", "链路断开\n"]);
+        let word = Options {
+            whole_word: true,
+            ..pattern()
+        };
+
+        assert_eq!(
+            lines_found(&bytes, "链路.*连接", pattern()),
+            ["链路 已连接"]
+        );
+        // The word rule is the same as for literal text: ASCII letters, digits, underscore.
+        assert_eq!(lines_found(&bytes, "链路", word).len(), 2);
+    }
+
+    #[test]
+    fn a_pattern_leaves_the_literal_search_alone() {
+        let bytes = rx(&["a.c\n", "abc\n"]);
+
+        assert_eq!(lines_found(&bytes, "a.c", Options::default()), ["a.c"]);
+        assert_eq!(lines_found(&bytes, "a.c", pattern()).len(), 2);
+    }
+
+    fn many_lines(n: usize) -> Vec<u8> {
+        let lines: Vec<String> = (0..n).map(|i| format!("row {i}\n")).collect();
+        rx(&lines.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_search_asks_to_stop_every_1024_lines_and_stops_when_told() {
+        for options in [Options::default(), pattern()] {
+            let bytes = many_lines(3000);
+            let mut asked = 0;
+
+            let result = search_cancelable(&bytes[..], "nomatch", 10, options, &mut || {
+                asked += 1;
+                asked == 2
+            });
+
+            assert!(matches!(result, Err(StoreError::SearchCancelled)));
+            // Asked after lines 1024 and 2048, not before and not between.
+            assert_eq!(asked, 2);
+        }
+    }
+
+    #[test]
+    fn a_search_that_is_never_told_to_stop_finishes() {
+        let bytes = many_lines(2500);
+
+        let found = search_cancelable(&bytes[..], "row 2499", 10, pattern(), &mut || false)
+            .expect("search");
+
+        assert_eq!(found.hits.len(), 1);
     }
 }

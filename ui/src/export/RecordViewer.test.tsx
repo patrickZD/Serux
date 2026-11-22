@@ -32,7 +32,7 @@ const line = (n: number, text: string, dir: "rx" | "tx" = "rx"): RecordLine => (
   text,
 });
 
-const OFF: RecordSearchOptions = { caseSensitive: false, wholeWord: false };
+const OFF: RecordSearchOptions = { caseSensitive: false, wholeWord: false, regex: false };
 
 const hits = (lines: RecordLine[], truncated = false): RecordHits => ({ hits: lines, truncated });
 
@@ -183,6 +183,47 @@ describe("RecordViewer results", () => {
     await screen.findByText("<img src=x onerror=alert(1)>");
 
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("RecordViewer pattern search", () => {
+  const regexToggle = () => screen.getByRole("button", { name: "Regular expression" });
+
+  it("has the third toggle, off at first", async () => {
+    setup();
+    await screen.findByText("2 lines found.");
+
+    expect(regexToggle().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("sends the pattern option when the toggle is on", async () => {
+    const p = setup();
+    await screen.findByText("2 lines found.");
+
+    fireEvent.click(regexToggle());
+    fireEvent.click(searchButton());
+
+    await waitFor(() => expect(p.api.search).toHaveBeenCalledTimes(2));
+    expect(p.api.search).toHaveBeenLastCalledWith(SESSION, "ssh:x", "link", { ...OFF, regex: true });
+  });
+
+  it("searches with the option the find bar had", async () => {
+    const p = setup({}, { initialOptions: { caseSensitive: false, wholeWord: false, regex: true } });
+    await screen.findByText("2 lines found.");
+
+    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", { ...OFF, regex: true });
+    expect(regexToggle().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["pattern_invalid", "That regular expression is not valid."],
+    ["pattern_too_long", "That regular expression is too long."],
+    ["pattern_too_complex", "That regular expression is too complex."],
+  ])("shows %s as its own sentence, never the raw message", async (code, sentence) => {
+    const search = vi.fn().mockRejectedValue({ message: "regex parse error: raw engine text", code });
+    setup({ search });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(sentence);
   });
 });
 
@@ -407,16 +448,9 @@ describe("RecordViewer search options (DESIGN.md 4.14.7)", () => {
     const p = setup({}, { initialOptions: { caseSensitive: true, wholeWord: false, regex: false } });
     await screen.findByText("2 lines found.");
 
-    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", { caseSensitive: true, wholeWord: false });
+    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", { ...OFF, caseSensitive: true });
     expect(caseBtn().getAttribute("aria-pressed")).toBe("true");
     expect(wordBtn().getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it("has no regular expression toggle: the record search reads literal text", async () => {
-    setup();
-    await screen.findByText("2 lines found.");
-
-    expect(screen.queryByRole("button", { name: "Regular expression" })).toBeNull();
   });
 
   it("changes an option and searches again with it", async () => {

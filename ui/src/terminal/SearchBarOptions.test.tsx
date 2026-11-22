@@ -205,13 +205,15 @@ describe("SearchBar session record search", () => {
     expect(onSearchRecord).toHaveBeenCalledWith("nowhere", { ...OFF, caseSensitive: true, wholeWord: true });
   });
 
-  it("is not offered while the regular expression option is on: the record reads literal text", () => {
-    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+  it("is offered while the regular expression option is on, and hands the option over", () => {
+    const onSearchRecord = vi.fn();
+    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={onSearchRecord} />);
     fireEvent.click(regexBtn());
 
     type("no+where");
+    fireEvent.click(record());
 
-    expect(screen.queryByRole("button", { name: "Search the session record" })).toBeNull();
+    expect(onSearchRecord).toHaveBeenCalledWith("no+where", { ...OFF, regex: true });
   });
 
   it("is not offered for a pattern that does not compile", () => {

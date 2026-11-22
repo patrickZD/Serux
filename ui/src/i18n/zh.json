@@ -76,7 +76,7 @@
     "wrappedBottom": "已从末尾开始",
     "invalid": "正则表达式无效。",
     "inRecord": "在会话记录中查找",
-    "inRecordTip": "在磁盘上的会话记录里查找同样的文字，沿用当前的 Aa、ab 选项"
+    "inRecordTip": "在磁盘上的会话记录里查找同样的文字，沿用当前的 Aa、ab、.* 选项"
   },
   "serial": {
     "baud": "波特率",
@@ -538,7 +538,10 @@
     "hits": "匹配的行",
     "around": "所选行的前后文",
     "received": "接收",
-    "sent": "发送"
+    "sent": "发送",
+    "pattern_invalid": "这个正则表达式无效。",
+    "pattern_too_long": "这个正则表达式太长。",
+    "pattern_too_complex": "这个正则表达式太复杂。"
   },
   "termMenu": {
     "label": "终端",
