@@ -163,6 +163,15 @@ describe("NewSshDialog submit", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the generic sentence for a kind it does not know, never the raw text or the key", async () => {
+    open(vi.fn().mockRejectedValue({ kind: "somethingNew", message: "raw english from the backend" }));
+    fill();
+
+    fireEvent.click(connect());
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The connection failed."));
+  });
+
   it("says nothing was wrong when the person cancelled a question", async () => {
     open(vi.fn().mockRejectedValue({ kind: "cancelled", message: "cancelled" }));
     fill();

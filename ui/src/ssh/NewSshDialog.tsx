@@ -160,7 +160,7 @@ export function NewSshDialog({
       .catch((reason: unknown) => {
         const failure = asFailure(reason);
         // The person closed a question themselves: nothing went wrong.
-        setError(failure.kind === "cancelled" ? null : t(`ssh.failed.${failure.kind}`));
+        setError(failure.kind === "cancelled" ? null : t([`ssh.failed.${failure.kind}`, "ssh.failed.error"]));
       })
       .finally(() => {
         submitting.current = false;

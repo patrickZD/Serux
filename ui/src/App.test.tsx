@@ -465,7 +465,8 @@ describe("App with nothing open", () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("no backend"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not be read"));
+    expect(screen.getByRole("alert").textContent).not.toContain("no backend");
     expect(screen.getByRole("button", { name: "New serial session" })).toBeTruthy();
   });
 });
@@ -688,7 +689,8 @@ describe("App closing a connection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
 
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("the session could not be recorded"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not be closed"));
+    expect(screen.getByRole("alert").textContent).not.toContain("recorded");
     expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy();
   });
 });

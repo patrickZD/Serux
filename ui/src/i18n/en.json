@@ -129,7 +129,15 @@
     "portTakenOurs": "{{port}} is open in {{name}}.",
     "portTakenOther": "Another program has {{port}} open. Close it there first.",
     "takeOver": "Disconnect {{name}} and open here",
-    "openFailed": "The port could not be opened: {{reason}}"
+    "openFailed": "The port could not be opened.",
+    "failure.portInUse": "Another program has the port open. Close it there first.",
+    "failure.accessDenied": "The system denied access to this port.",
+    "failure.portGone": "The port was not found. The device may have been unplugged.",
+    "failure.portUnavailable": "The port cannot be opened: it may be in use by another program, access may be denied, or the device may be unplugged.",
+    "failure.invalidSetting": "The driver does not accept these serial settings. Check the baud rate and line parameters.",
+    "failure.invalidName": "The connection name is not valid.",
+    "failure.recordFailed": "The session record could not be written, so the port was closed.",
+    "failure.other": "The action did not finish. Try again."
   },
   "serialPermission": {
     "copied": "Copied",
@@ -178,7 +186,9 @@
     "deviceBar": "Device bar",
     "noDevices": "No devices yet",
     "notConnected": "Not connected",
-    "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again."
+    "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",
+    "closeFailed": "This session could not be closed. Try again.",
+    "loadFailed": "The open sessions could not be read."
   },
   "ssh": {
     "authKey": "Private key",

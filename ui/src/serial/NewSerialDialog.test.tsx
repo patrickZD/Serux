@@ -268,16 +268,44 @@ describe("NewSerialDialog", () => {
     expect(rts.checked).toBe(false);
   });
 
-  it("shows the backend's refusal and stays open", async () => {
-    const onSubmit = vi.fn().mockRejectedValue(new Error("the port is in use by another program"));
+  it("words a refusal by its kind and never prints the backend's English text", async () => {
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValue({ kind: "accessDenied", message: "access to the port was denied", blockedBy: null });
     await open(onSubmit);
 
     fireEvent.click(screen.getByText("COM5"));
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain("in use by another program"),
-    );
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("denied access"));
+    expect(screen.getByRole("alert").textContent).not.toContain("access to the port was denied");
+  });
+
+  it("shows a generic localized sentence for an unknown kind", async () => {
+    const onSubmit = vi.fn().mockRejectedValue({ kind: "brandNew", message: "raw english", blockedBy: null });
+    await open(onSubmit);
+
+    fireEvent.click(screen.getByText("COM5"));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("did not finish"));
+    expect(screen.getByRole("alert").textContent).not.toContain("raw english");
+  });
+
+  it("says in Chinese why a port cannot be opened when the UI is Chinese", async () => {
+    localStorage.setItem("serux.language", "zh");
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    const onSubmit = vi.fn().mockRejectedValue({
+      kind: "portUnavailable",
+      message: "the port cannot be opened: it may be in use by another program",
+      blockedBy: null,
+    });
+    render(<NewSerialDialog catalog={catalog} connections={{}} onSubmit={onSubmit} onCancel={vi.fn()} />);
+    fireEvent.click(await screen.findByText("COM5"));
+    fireEvent.click(screen.getByRole("button", { name: "打开串口" }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/[一-鿿]/));
+    expect(screen.getByRole("alert").textContent).not.toContain("the port cannot");
   });
 
   it("reloads the list on refresh", async () => {
@@ -407,13 +435,13 @@ describe("NewSerialDialog", () => {
   });
 
   it("shows why a tag change did not stick and keeps the dialog open", async () => {
-    const onTagsChange = vi.fn().mockRejectedValue(new Error("could not save the device"));
+    const onTagsChange = vi.fn().mockRejectedValue({ kind: "error", message: "could not save the device", blockedBy: null });
     render(<NewSerialDialog catalog={catalog} connections={{}} onSubmit={vi.fn()} onCancel={vi.fn()} onTagsChange={onTagsChange} />);
     await screen.findByText("COM5");
 
     fireEvent.click(screen.getByRole("button", { name: /remove tag ACME/i }));
 
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not save"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("did not finish"));
   });
 
   it("lets a device open another serial connection while one is up, and names it apart", async () => {

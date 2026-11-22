@@ -15,6 +15,7 @@
 use std::sync::Arc;
 
 use serux_store::meta::{ConnectionConfig, DeviceSnapshot};
+use serux_transport::serial::SerialError;
 use serux_transport::ByteLink;
 use serux_types::frame::Direction;
 use serux_types::ids::ConnectionId;
@@ -33,10 +34,10 @@ pub struct Opened {
 }
 
 /// Something that opens a port. The real one opens a serial port; tests pass
-/// one that counts opens and closes and can be told to fail. The error text is
-/// for the user.
+/// one that counts opens and closes and can be told to fail. The error keeps
+/// its category, so the UI can say it in the user's language.
 pub trait ClosingOpener {
-    fn open(&self, port: &str) -> Result<Opened, String>;
+    fn open(&self, port: &str) -> Result<Opened, SerialError>;
 }
 
 /// The reasons a serial connection was not opened.
@@ -44,8 +45,8 @@ pub trait ClosingOpener {
 pub enum OpenError {
     /// F-SER-10: a connection with this name is already open. Nothing was opened.
     NameTaken { connection: String },
-    /// The port could not be opened. The text is for the user.
-    Port(String),
+    /// The port could not be opened, and why.
+    Port(SerialError),
     /// The session could not be recorded; the port was closed again.
     Record(String),
 }
@@ -169,7 +170,7 @@ mod tests {
     struct Opener {
         opens: Arc<AtomicUsize>,
         closes: Arc<AtomicUsize>,
-        fail: Mutex<Option<String>>,
+        fail: Mutex<Option<SerialError>>,
     }
     impl Opener {
         fn new() -> Self {
@@ -179,14 +180,14 @@ mod tests {
                 fail: Mutex::new(None),
             }
         }
-        fn failing(why: &str) -> Self {
+        fn failing(why: SerialError) -> Self {
             let o = Self::new();
-            *o.fail.lock().unwrap() = Some(why.to_owned());
+            *o.fail.lock().unwrap() = Some(why);
             o
         }
     }
     impl ClosingOpener for Opener {
-        fn open(&self, _port: &str) -> Result<Opened, String> {
+        fn open(&self, _port: &str) -> Result<Opened, SerialError> {
             if let Some(why) = self.fail.lock().unwrap().clone() {
                 return Err(why);
             }
@@ -288,17 +289,12 @@ mod tests {
     fn a_port_that_will_not_open_leaves_no_session_and_no_directory() {
         let home = Home::new("port-fails");
         let sessions = DeviceSessions::new(home.0.clone());
-        let opener = Opener::failing("the port is in use by another program");
+        let opener = Opener::failing(SerialError::InUse);
         let d = device();
 
         let result = open_serial(&sessions, &opener, request(&d, "COM5"), now());
 
-        assert_eq!(
-            result.err(),
-            Some(OpenError::Port(
-                "the port is in use by another program".into()
-            ))
-        );
+        assert_eq!(result.err(), Some(OpenError::Port(SerialError::InUse)));
         assert!(sessions.is_idle());
         assert!(!home.0.join("sessions").exists(), "no half-made session");
     }

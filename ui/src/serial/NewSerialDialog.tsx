@@ -17,6 +17,7 @@ import {
   DEFAULT_LINE,
   DEFAULT_SEND_OPTIONS,
   asOpenFailure,
+  failureWords,
   listPorts,
   portWords,
   type DataBits,
@@ -179,13 +180,13 @@ export function NewSerialDialog({
     return t(`serial.name.${problem}`);
   };
 
-  /** Words for a failed open. Never the raw object: the backend sends `{ kind, message }`. */
+  /** Words for a failed call. Never the backend's own text: only its `kind` is used. */
   const failureText = (reason: unknown): string => {
     const f = asOpenFailure(reason);
     if (f.kind === "nameTaken") {
       return t("serial.name.taken");
     }
-    return t("serial.openFailed", { reason: f.message });
+    return failureWords(f.kind, t);
   };
 
   const submit = (event?: React.FormEvent) => {

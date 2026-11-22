@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { asOpenFailure, openSerial, portWords, type SerialSessionForm } from "./api";
+import { asOpenFailure, failureWords, openSerial, portWords, type SerialSessionForm } from "./api";
 
 const { calls, state } = vi.hoisted(() => ({
   calls: [] as Array<{ cmd: string; args: Record<string, unknown> }>,
@@ -169,5 +169,21 @@ describe("portWords (DESIGN.md 4.4.1)", () => {
     expect(portWords({ kind: "usb", description: "USB-SERIAL CH340" }, t)).toBe("USB-SERIAL CH340");
     expect(portWords({ kind: "other", description: "" }, t)).toBe("<serial.kind.other>");
     expect(portWords({ kind: "pci", description: "" }, t)).toBe("<serial.kind.pci>");
+  });
+});
+
+describe("failureWords", () => {
+  const t = (key: string) => `<${key}>`;
+
+  it("maps each kind the backend sends to its own sentence", () => {
+    for (const kind of ["portInUse", "accessDenied", "portGone", "portUnavailable", "invalidSetting", "invalidName", "recordFailed"]) {
+      expect(failureWords(kind, t)).toBe(`<serial.failure.${kind}>`);
+    }
+    expect(failureWords("nameTaken", t)).toBe("<serial.name.taken>");
+  });
+
+  it("falls back to a generic sentence for a kind it does not know", () => {
+    expect(failureWords("whatever", t)).toBe("<serial.failure.other>");
+    expect(failureWords("error", t)).toBe("<serial.failure.other>");
   });
 });

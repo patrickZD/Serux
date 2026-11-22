@@ -45,8 +45,10 @@ pub struct Opened_ {
     pub token: u64,
 }
 
-/// Why opening failed, in words for the dialog. `kind` lets the UI show the
-/// busy notice instead of a plain error.
+/// Why opening failed. `kind` is stable and the UI words it in the user's
+/// language (kinds: `nameTaken`, `portInUse`, `accessDenied`, `portGone`,
+/// `portUnavailable`, `invalidSetting`, `invalidName`, `recordFailed`, `error`).
+/// `message` is English text for logs; the UI never shows it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenFailure {
@@ -58,8 +60,12 @@ pub struct OpenFailure {
 
 impl OpenFailure {
     fn plain(message: impl Into<String>) -> Self {
+        Self::of("error", message)
+    }
+
+    fn of(kind: &'static str, message: impl Into<String>) -> Self {
         Self {
-            kind: "error",
+            kind,
             message: message.into(),
             blocked_by: None,
         }
@@ -70,7 +76,7 @@ impl OpenFailure {
 /// connection name the user chose (ADR-0038).
 pub fn serial_id(name: &str) -> Result<ConnectionId, OpenFailure> {
     ConnectionId::new(ConnectionKind::Com, name)
-        .map_err(|e| OpenFailure::plain(format!("invalid connection name: {e}")))
+        .map_err(|e| OpenFailure::of("invalidName", format!("invalid connection name: {e}")))
 }
 
 /// Event the UI listens to for status changes of a connection (F-DEV-03).
@@ -105,10 +111,10 @@ struct SystemOpener {
 }
 
 impl ClosingOpener for SystemOpener {
-    fn open(&self, port: &str) -> Result<Opened, String> {
+    fn open(&self, port: &str) -> Result<Opened, SerialError> {
         let mut settings = self.settings.clone();
         settings.port = port.to_owned();
-        let link = SerialLink::open(&settings).map_err(|e| e.to_string())?;
+        let link = SerialLink::open(&settings)?;
         // A port without a USB fingerprint cannot be found again, so it is
         // simply not reopened (F-DEV-04).
         let fingerprint = serux_transport::serial::list_ports()
@@ -222,13 +228,27 @@ pub fn failure_of(e: OpenError, holder: Option<String>) -> OpenFailure {
         },
         // The system says the port is open elsewhere: by one of our own
         // connections (named), or by another program (not named).
-        OpenError::Port(why) if why == SerialError::InUse.to_string() => OpenFailure {
+        OpenError::Port(SerialError::InUse) => OpenFailure {
             kind: "portInUse",
-            message: why,
+            message: SerialError::InUse.to_string(),
             blocked_by: holder,
         },
-        OpenError::Port(why) => OpenFailure::plain(why),
-        OpenError::Record(_) => OpenFailure::plain("the session could not be recorded"),
+        OpenError::Port(why) => OpenFailure::of(port_kind(&why), why.to_string()),
+        OpenError::Record(_) => {
+            OpenFailure::of("recordFailed", "the session could not be recorded")
+        }
+    }
+}
+
+/// The stable kind of a port failure that is not "in use".
+fn port_kind(e: &SerialError) -> &'static str {
+    match e {
+        SerialError::InUse => "portInUse",
+        SerialError::PermissionDenied => "accessDenied",
+        SerialError::Gone => "portGone",
+        SerialError::Unavailable => "portUnavailable",
+        SerialError::InvalidSetting(_) => "invalidSetting",
+        SerialError::Other(_) => "error",
     }
 }
 
@@ -247,11 +267,12 @@ pub async fn session_open_serial(
     let device = catalog
         .snapshot_of(&form.device_id)
         .map_err(|e| OpenFailure::plain(e.message))?;
-    let settings = settings_from(&form.port, &form.line).map_err(|e| OpenFailure::plain(e.0))?;
+    let settings = settings_from(&form.port, &form.line)
+        .map_err(|e| OpenFailure::of("invalidSetting", e.0))?;
     let send = form
         .send
         .to_options()
-        .map_err(|e| OpenFailure::plain(e.0))?;
+        .map_err(|e| OpenFailure::of("invalidSetting", e.0))?;
     let config = ConnectionConfig::Serial {
         port: form.port.clone(),
         baud: form.line.baud_rate,
@@ -473,10 +494,7 @@ mod tests {
 
     #[test]
     fn a_port_taken_by_one_of_our_connections_names_that_connection() {
-        let f = failure_of(
-            OpenError::Port(SerialError::InUse.to_string()),
-            Some("n100-com".into()),
-        );
+        let f = failure_of(OpenError::Port(SerialError::InUse), Some("n100-com".into()));
 
         assert_eq!(f.kind, "portInUse");
         assert_eq!(f.blocked_by.as_deref(), Some("n100-com"));
@@ -484,22 +502,43 @@ mod tests {
 
     #[test]
     fn a_port_taken_by_another_program_is_in_use_with_no_name() {
-        let f = failure_of(OpenError::Port(SerialError::InUse.to_string()), None);
+        let f = failure_of(OpenError::Port(SerialError::InUse), None);
 
         assert_eq!(f.kind, "portInUse");
         assert_eq!(f.blocked_by, None);
     }
 
     #[test]
-    fn any_other_port_failure_is_a_plain_error_even_with_a_holder_known() {
+    fn a_denied_port_is_not_reported_as_held_even_with_a_holder_known() {
         let f = failure_of(
-            OpenError::Port(SerialError::PermissionDenied.to_string()),
+            OpenError::Port(SerialError::PermissionDenied),
             Some("n100-com".into()),
         );
 
-        assert_eq!(f.kind, "error");
+        assert_eq!(f.kind, "accessDenied");
         assert_eq!(f.blocked_by, None);
-        assert!(f.message.contains("denied"));
+    }
+
+    #[test]
+    fn every_port_failure_has_its_own_stable_kind() {
+        let kind = |e| failure_of(OpenError::Port(e), None).kind;
+
+        assert_eq!(kind(SerialError::Gone), "portGone");
+        assert_eq!(kind(SerialError::Unavailable), "portUnavailable");
+        assert_eq!(
+            kind(SerialError::InvalidSetting("x".into())),
+            "invalidSetting"
+        );
+        assert_eq!(kind(SerialError::Other("x".into())), "error");
+        assert_eq!(kind(SerialError::InUse), "portInUse");
+    }
+
+    #[test]
+    fn a_record_failure_has_the_record_kind() {
+        assert_eq!(
+            failure_of(OpenError::Record("x".into()), None).kind,
+            "recordFailed"
+        );
     }
 
     #[test]

@@ -166,6 +166,25 @@ export function asOpenFailure(reason: unknown): OpenFailure {
   return { kind: "error", message: String(reason), blockedBy: null };
 }
 
+const FAILURE_KEYS: Readonly<Record<string, string>> = {
+  portInUse: "serial.failure.portInUse",
+  accessDenied: "serial.failure.accessDenied",
+  portGone: "serial.failure.portGone",
+  portUnavailable: "serial.failure.portUnavailable",
+  invalidSetting: "serial.failure.invalidSetting",
+  invalidName: "serial.failure.invalidName",
+  recordFailed: "serial.failure.recordFailed",
+  nameTaken: "serial.name.taken",
+};
+
+/**
+ * The sentence for a failure kind in the user's language. The backend's
+ * `message` is English and is never shown; an unknown kind gets a generic line.
+ */
+export function failureWords(kind: string, t: (key: string) => string): string {
+  return t(FAILURE_KEYS[kind] ?? "serial.failure.other");
+}
+
 /** Bytes that arrived before the window was ready for them, with their time. */
 export interface EarlyBytes {
   bytes: Uint8Array;

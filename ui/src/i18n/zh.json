@@ -129,7 +129,15 @@
     "portTakenOurs": "{{port}} 已被连接 {{name}} 打开。",
     "portTakenOther": "{{port}} 被其他程序占用，请先关闭它。",
     "takeOver": "断开 {{name}} 并在这里打开",
-    "openFailed": "无法打开串口：{{reason}}"
+    "openFailed": "无法打开串口。",
+    "failure.portInUse": "串口被其他程序占用。请先在那个程序里关闭它。",
+    "failure.accessDenied": "系统拒绝访问这个串口。",
+    "failure.portGone": "找不到这个串口，设备可能已拔出。",
+    "failure.portUnavailable": "无法打开这个串口：可能被其他程序占用、没有访问权限，或设备已拔出。",
+    "failure.invalidSetting": "驱动不接受这些串口参数，请检查波特率和线路参数。",
+    "failure.invalidName": "连接名称不合法。",
+    "failure.recordFailed": "会话记录写不进去，串口已关闭。",
+    "failure.other": "操作没有完成，请重试。"
   },
   "serialPermission": {
     "copied": "已复制",
@@ -178,7 +186,9 @@
     "deviceBar": "设备栏",
     "noDevices": "还没有设备",
     "notConnected": "未连接",
-    "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。"
+    "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。",
+    "closeFailed": "无法关闭这个会话，请重试。",
+    "loadFailed": "无法读取已打开的会话。"
   },
   "ssh": {
     "authKey": "私钥",

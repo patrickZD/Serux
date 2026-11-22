@@ -12,7 +12,7 @@ import { ExportDialog } from "./export/ExportDialog";
 import { getKeymap, setKeymap } from "./keys/api";
 import { CommandPalette, type PaletteConnection, type PaletteDevice } from "./palette/CommandPalette";
 import { useKeymap } from "./keys/useKeymap";
-import { getSettings, setSettings } from "./settings/api";
+import { getSettings, pickSessionsDir, setSessionsDir, setSettings } from "./settings/api";
 import { SettingsModal } from "./settings/SettingsModal";
 import { useSettings } from "./settings/useSettings";
 import { LanguagePrompt } from "./i18n/LanguagePrompt";
@@ -60,7 +60,7 @@ type Dialog = "serial" | "ssh" | null;
 
 const EMPTY_CATALOG: Catalog = { devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] };
 
-const settingsApi = { get: getSettings, set: setSettings };
+const settingsApi = { get: getSettings, set: setSettings, setSessionsDir };
 const keymapApi = { get: getKeymap, set: setKeymap };
 const storageApi = { readUsage: storageUsage, clean: storageClean };
 
@@ -430,7 +430,7 @@ export function App() {
           onClose={(id) => void shell.close(id)}
           onNew={() => openDialog("serial")}
         />
-        {shell.closeError !== null && <p role="alert">{shell.closeError}</p>}
+        {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
@@ -483,7 +483,7 @@ export function App() {
               name: r.deviceName,
               usedAtMs: Date.parse(r.startedAt),
             }))}
-            error={shell.loadError}
+            error={shell.loadError === null ? null : t("shell.loadFailed")}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
             onOpenRecent={openRecent}
@@ -528,6 +528,7 @@ export function App() {
           settings={config.settings}
           problem={config.problem}
           sessionsPath={config.sessionsPath}
+          sessionsDir={{ custom: config.sessionsCustom, pick: pickSessionsDir, choose: config.chooseSessionsDir }}
           keymap={keymap}
           availableCommands={new Set(Object.keys(commandHandlers))}
           storage={storageApi}
