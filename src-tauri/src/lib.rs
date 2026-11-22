@@ -4,6 +4,7 @@ pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
+pub mod chat_log;
 pub mod consent;
 pub mod device_session;
 pub mod egress;

@@ -1,0 +1,580 @@
+//! What T56's conversation loop calls around each model request (T55,
+//! DESIGN.md 4.13, AC-71).
+//!
+//! Per turn, in this order:
+//! 1. `redact_turn`: redact the new content. A redactor error means no request,
+//!    no `out` line, and an `llm.error` event with category `redaction` (RL-08).
+//! 2. `Consent::check` (T54), which also writes queued audit events.
+//! 3. `start_request`: write `llm.request` to the audit log, then the `out`
+//!    line. If the audit event cannot be written the request is refused
+//!    (RL-10). A line that holds a credential value is refused too.
+//! 4. After the answer: `record_response` (the `in` line) or `record_error`
+//!    (`llm.error`, a category only, never the response body).
+
+use serde_json::{json, Value};
+use serux_llm::{LlmError, RedactError, Redactor};
+use serux_store::chat::ChatTurn;
+use time::OffsetDateTime;
+
+use crate::consent::{AuditEntry, AuditError, AuditSink};
+use serux_types::event::{Actor, EventType};
+
+/// One `chat.jsonl` line to write.
+pub enum ChatRecord<'a> {
+    Out {
+        prompt_version: &'a str,
+        body: &'a Value,
+    },
+    In {
+        body: &'a Value,
+        usage: Option<&'a Value>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatWriteError {
+    /// The device has no open session, so there is no directory to write to.
+    NoSession,
+    /// The line held a credential value and was not written.
+    Credential,
+    Failed,
+}
+
+/// Where `chat.jsonl` lines go. `DeviceSessions` implements it.
+pub trait ChatSink {
+    fn put_chat(
+        &self,
+        device: &str,
+        turn: &ChatTurn<'_>,
+        record: &ChatRecord<'_>,
+        secrets: &[&str],
+    ) -> Result<(), ChatWriteError>;
+}
+
+/// Everything the loop needs from one sink.
+pub trait TurnSink: AuditSink + ChatSink {}
+impl<T: AuditSink + ChatSink> TurnSink for T {}
+
+/// Why a request must not be sent. The panel shows it (translated by code).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The redactor failed, or could not be built.
+    Redaction,
+    /// The audit event could not be written (RL-10).
+    Audit,
+    /// The content still held a credential value after redaction.
+    Credential,
+}
+
+impl Refusal {
+    /// Stable code for the panel.
+    pub fn code(self) -> &'static str {
+        match self {
+            Refusal::Redaction => "redaction",
+            Refusal::Audit => "audit",
+            Refusal::Credential => "credential",
+        }
+    }
+}
+
+/// Which turn of which device, to which endpoint and model.
+#[derive(Debug, Clone, Copy)]
+pub struct TurnCtx<'a> {
+    pub device: &'a str,
+    pub endpoint_id: &'a str,
+    pub model: &'a str,
+    pub turn: u64,
+    pub prompt_version: &'a str,
+}
+
+/// A request that may go out. `chat_logged` is false when `chat.jsonl` could
+/// not be written; that only warns (DESIGN.md 4.13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Started {
+    pub chat_logged: bool,
+}
+
+/// Write one audit event as the AI actor. Errors are returned, never hidden.
+fn audit(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    event_type: EventType,
+    payload: Value,
+) -> Result<(), AuditError> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type,
+        actor: Actor::Ai,
+        payload,
+    };
+    AuditSink::append(sink, ctx.device, entry)
+}
+
+fn error_payload(ctx: &TurnCtx<'_>, category: &str) -> Value {
+    json!({
+        "endpoint_id": ctx.endpoint_id,
+        "model": ctx.model,
+        "category": category,
+        "turn": ctx.turn,
+    })
+}
+
+/// Write `llm.error`. If it cannot be written the request is refused anyway,
+/// so the failure is not reported separately.
+fn log_error(sink: &dyn TurnSink, ctx: &TurnCtx<'_>, now: OffsetDateTime, category: &str) {
+    let _ = audit(
+        sink,
+        ctx,
+        now,
+        EventType::LlmError,
+        error_payload(ctx, category),
+    );
+}
+
+/// Redact the new content of a turn. On a redactor error nothing is sent and
+/// no `out` line is written; `llm.error` with category `redaction` is.
+pub fn redact_turn(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    redactor: &dyn Redactor,
+    raw: &str,
+) -> Result<String, Refusal> {
+    redactor
+        .redact(raw)
+        .map_err(|_: RedactError| refuse_redaction(sink, ctx, now))
+}
+
+/// For a redactor that could not be built (vault locked): same outcome as a
+/// redactor error.
+pub fn refuse_redaction(sink: &dyn TurnSink, ctx: &TurnCtx<'_>, now: OffsetDateTime) -> Refusal {
+    log_error(sink, ctx, now, "redaction");
+    Refusal::Redaction
+}
+
+/// Last step before the bytes leave: `llm.request` first (RL-10), then the
+/// `out` line. `bytes` is the size of the request body, `redaction_hits` the
+/// number of replacements. Call after `Consent::check`.
+pub fn start_request(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    body: &Value,
+    bytes: usize,
+    redaction_hits: usize,
+    secrets: &[&str],
+) -> Result<Started, Refusal> {
+    // Redaction missed a credential value: treat it as a redaction failure.
+    if serux_store::chat::holds_secret(body, secrets) {
+        log_error(sink, ctx, now, "redaction");
+        return Err(Refusal::Credential);
+    }
+    let payload = json!({
+        "endpoint_id": ctx.endpoint_id,
+        "model": ctx.model,
+        "bytes": bytes,
+        "redaction_hits": redaction_hits,
+        "turn": ctx.turn,
+    });
+    audit(sink, ctx, now, EventType::LlmRequest, payload).map_err(|_| Refusal::Audit)?;
+    let record = ChatRecord::Out {
+        prompt_version: ctx.prompt_version,
+        body,
+    };
+    match sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets) {
+        Ok(()) => Ok(Started { chat_logged: true }),
+        Err(ChatWriteError::Credential) => Err(Refusal::Credential),
+        Err(_) => Ok(Started { chat_logged: false }),
+    }
+}
+
+fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
+    ChatTurn {
+        ts: now,
+        turn: ctx.turn,
+        endpoint: ctx.endpoint_id,
+        model: ctx.model,
+    }
+}
+
+/// The `in` line: complete content blocks and usage. A failure here only
+/// warns; the caller keeps the answer.
+pub fn record_response(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    body: &Value,
+    usage: Option<&Value>,
+    secrets: &[&str],
+) -> Result<(), ChatWriteError> {
+    let record = ChatRecord::In { body, usage };
+    sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets)
+}
+
+/// A failed request: `llm.error` with a category, never the response body.
+pub fn record_error(sink: &dyn TurnSink, ctx: &TurnCtx<'_>, now: OffsetDateTime, error: &LlmError) {
+    log_error(sink, ctx, now, category_of(error));
+}
+
+/// Error category written to `llm.error`.
+pub fn category_of(error: &LlmError) -> &'static str {
+    match error {
+        LlmError::Network => "network",
+        LlmError::Timeout => "timeout",
+        LlmError::Auth => "auth",
+        LlmError::RateLimited { .. } => "rate_limited",
+        LlmError::Server(_) => "server",
+        LlmError::Refusal => "refusal",
+        LlmError::InvalidRequest => "invalid_request",
+        LlmError::NotFound => "not_found",
+        LlmError::ContextOverflow => "context_overflow",
+        LlmError::EgressDenied => "egress_denied",
+        LlmError::Protocol(_) => "protocol",
+    }
+}
+
+impl ChatSink for crate::device_session::DeviceSessions {
+    fn put_chat(
+        &self,
+        device: &str,
+        turn: &ChatTurn<'_>,
+        record: &ChatRecord<'_>,
+        secrets: &[&str],
+    ) -> Result<(), ChatWriteError> {
+        self.append_chat(device, turn, record, secrets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device_session::{DeviceSessions, NewConnection};
+    use serux_agent::redact::{CustomMap, FaultSwitch, RedactorConfig, TextRedactor};
+    use serux_store::meta::{ConnectionConfig, DeviceSnapshot};
+    use serux_store::recover::EVENTS_FILE;
+    use serux_types::event::AuditEvent;
+    use serux_types::ids::DeviceId;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+    use time::macros::datetime;
+
+    const SECRET: &str = "Canary-Pass-91";
+
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new(tag: &str) -> Self {
+            let p =
+                std::env::temp_dir().join(format!("serux-chatlog-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&p);
+            std::fs::create_dir_all(&p).unwrap();
+            Home(p)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn now() -> OffsetDateTime {
+        datetime!(2026-11-22 09:00:00 UTC)
+    }
+
+    fn ctx() -> TurnCtx<'static> {
+        TurnCtx {
+            device: "thor-a",
+            endpoint_id: "lab",
+            model: "model-x",
+            turn: 1,
+            prompt_version: "p1",
+        }
+    }
+
+    /// A real session on disk, so the tests read the files back.
+    fn open_session(home: &Home) -> (DeviceSessions, PathBuf) {
+        let sessions = DeviceSessions::new(home.0.clone());
+        let device = DeviceSnapshot {
+            id: DeviceId::new("thor-a").unwrap(),
+            name: "Thor A".into(),
+            model_no: None,
+            software_version: None,
+            tags: vec![],
+        };
+        let conn = NewConnection {
+            id: "ssh:10-0-0-1".parse().unwrap(),
+            display_name: "10.0.0.1".into(),
+            config: ConnectionConfig::Ssh {
+                host: "10.0.0.1".into(),
+                port: 22,
+                user: "root".into(),
+                auth: "password".into(),
+            },
+        };
+        let dir = sessions.open(&device, conn, now()).unwrap();
+        (sessions, dir)
+    }
+
+    fn events(dir: &Path) -> Vec<AuditEvent> {
+        std::fs::read_to_string(dir.join(EVENTS_FILE))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    fn chat(dir: &Path) -> Vec<Value> {
+        match std::fs::read_to_string(dir.join("chat.jsonl")) {
+            Ok(t) => t
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn redactor(fault: &FaultSwitch) -> TextRedactor {
+        TextRedactor::new(Vec::new(), RedactorConfig::default(), CustomMap::new())
+            .unwrap()
+            .with_fault(fault.clone())
+    }
+
+    fn body(text: &str) -> Value {
+        json!([{"role": "user", "content": text}])
+    }
+
+    /// Records the order of writes; each kind can be made to fail.
+    #[derive(Default)]
+    struct Fake {
+        log: Mutex<Vec<String>>,
+        audit_fails: bool,
+        chat_fails: bool,
+    }
+
+    impl AuditSink for Fake {
+        fn append(&self, _: &str, entry: AuditEntry) -> Result<(), AuditError> {
+            if self.audit_fails && entry.event_type == EventType::LlmRequest {
+                return Err(AuditError::Failed);
+            }
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("{:?}", entry.event_type));
+            Ok(())
+        }
+    }
+
+    impl ChatSink for Fake {
+        fn put_chat(
+            &self,
+            _: &str,
+            _: &ChatTurn<'_>,
+            record: &ChatRecord<'_>,
+            _: &[&str],
+        ) -> Result<(), ChatWriteError> {
+            if self.chat_fails {
+                return Err(ChatWriteError::Failed);
+            }
+            let kind = if matches!(record, ChatRecord::Out { .. }) {
+                "out"
+            } else {
+                "in"
+            };
+            self.log.lock().unwrap().push(kind.to_owned());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn chat_log_redactor_fault_sends_nothing_and_logs_no_out_line() {
+        let home = Home::new("fault");
+        let (sessions, dir) = open_session(&home);
+        let fault = FaultSwitch::new();
+        fault.set(true);
+
+        let refused = redact_turn(&sessions, &ctx(), now(), &redactor(&fault), "show ip");
+
+        assert_eq!(refused, Err(Refusal::Redaction));
+        assert_eq!(refused.unwrap_err().code(), "redaction");
+        assert!(chat(&dir).iter().all(|l| l["kind"] != "out"));
+        let ev = events(&dir);
+        assert!(ev.iter().all(|e| e.event_type != EventType::LlmRequest));
+        let err = ev
+            .iter()
+            .find(|e| e.event_type == EventType::LlmError)
+            .unwrap();
+        assert_eq!(err.payload["category"], "redaction");
+        assert!(!err.payload.to_string().contains("show ip"));
+    }
+
+    #[test]
+    fn chat_log_a_redactor_that_could_not_be_built_is_refused_the_same_way() {
+        let home = Home::new("vault");
+        let (sessions, dir) = open_session(&home);
+
+        let r = refuse_redaction(&sessions, &ctx(), now());
+
+        assert_eq!(r, Refusal::Redaction);
+        let ev = events(&dir);
+        assert_eq!(ev.last().unwrap().event_type, EventType::LlmError);
+        assert_eq!(ev.last().unwrap().payload["category"], "redaction");
+    }
+
+    #[test]
+    fn chat_log_a_normal_turn_writes_request_event_then_out_then_in() {
+        let home = Home::new("turn");
+        let (sessions, dir) = open_session(&home);
+        let fault = FaultSwitch::new();
+
+        let text = redact_turn(
+            &sessions,
+            &ctx(),
+            now(),
+            &redactor(&fault),
+            "password: Canary-Pass-91",
+        )
+        .unwrap();
+        assert!(!text.contains(SECRET));
+        let b = body(&text);
+        let started = start_request(&sessions, &ctx(), now(), &b, 321, 1, &[SECRET]).unwrap();
+        let usage = json!({"input_tokens": 5});
+        let blocks = json!([{"type": "text", "text": "done"}]);
+        record_response(&sessions, &ctx(), now(), &blocks, Some(&usage), &[SECRET]).unwrap();
+
+        assert!(started.chat_logged);
+        let req = events(&dir)
+            .into_iter()
+            .find(|e| e.event_type == EventType::LlmRequest)
+            .unwrap();
+        assert_eq!(
+            req.payload,
+            json!({"endpoint_id": "lab", "model": "model-x", "bytes": 321,
+                   "redaction_hits": 1, "turn": 1})
+        );
+        let lines = chat(&dir);
+        assert_eq!(lines[0]["kind"], "out");
+        assert_eq!(lines[0]["prompt_version"], "p1");
+        assert_eq!(lines[0]["body"], b);
+        assert_eq!(lines[1]["kind"], "in");
+        assert_eq!(lines[1]["usage"], usage);
+        let all = std::fs::read_to_string(dir.join("chat.jsonl")).unwrap();
+        assert!(!all.contains(SECRET));
+    }
+
+    #[test]
+    fn chat_log_the_audit_event_is_written_before_the_out_line() {
+        let fake = Fake::default();
+
+        start_request(&fake, &ctx(), now(), &body("x"), 1, 0, &[]).unwrap();
+
+        assert_eq!(*fake.log.lock().unwrap(), ["LlmRequest", "out"]);
+    }
+
+    #[test]
+    fn chat_log_when_the_audit_event_cannot_be_written_nothing_is_sent_or_logged() {
+        let fake = Fake {
+            audit_fails: true,
+            ..Fake::default()
+        };
+
+        let r = start_request(&fake, &ctx(), now(), &body("x"), 1, 0, &[]);
+
+        assert_eq!(r, Err(Refusal::Audit));
+        assert!(fake.log.lock().unwrap().iter().all(|k| k != "out"));
+    }
+
+    #[test]
+    fn chat_log_a_device_without_a_session_is_refused() {
+        let home = Home::new("nosession");
+        let sessions = DeviceSessions::new(home.0.clone());
+
+        let r = start_request(&sessions, &ctx(), now(), &body("x"), 1, 0, &[]);
+
+        assert_eq!(r, Err(Refusal::Audit));
+    }
+
+    #[test]
+    fn chat_log_a_credential_left_in_the_content_stops_the_request() {
+        let home = Home::new("leak");
+        let (sessions, dir) = open_session(&home);
+
+        let r = start_request(&sessions, &ctx(), now(), &body(SECRET), 9, 0, &[SECRET]);
+
+        assert_eq!(r, Err(Refusal::Credential));
+        assert!(chat(&dir).is_empty());
+        let ev = events(&dir);
+        assert!(ev.iter().all(|e| e.event_type != EventType::LlmRequest));
+        let err = ev
+            .iter()
+            .find(|e| e.event_type == EventType::LlmError)
+            .unwrap();
+        assert_eq!(err.payload["category"], "redaction");
+        let raw = std::fs::read_to_string(dir.join(EVENTS_FILE)).unwrap();
+        assert!(!raw.contains(SECRET));
+    }
+
+    #[test]
+    fn chat_log_a_failed_chat_write_only_warns() {
+        let fake = Fake {
+            chat_fails: true,
+            ..Fake::default()
+        };
+
+        let r = start_request(&fake, &ctx(), now(), &body("x"), 1, 0, &[]);
+
+        assert_eq!(r, Ok(Started { chat_logged: false }));
+    }
+
+    #[test]
+    fn chat_log_an_error_event_has_a_category_and_no_body() {
+        let home = Home::new("error");
+        let (sessions, dir) = open_session(&home);
+
+        record_error(&sessions, &ctx(), now(), &LlmError::Auth);
+        record_error(
+            &sessions,
+            &ctx(),
+            now(),
+            &LlmError::RateLimited {
+                retry_after_s: Some(3),
+            },
+        );
+
+        let ev = events(&dir);
+        let errs: Vec<_> = ev
+            .iter()
+            .filter(|e| e.event_type == EventType::LlmError)
+            .collect();
+        assert_eq!(errs[0].payload["category"], "auth");
+        assert_eq!(errs[1].payload["category"], "rate_limited");
+        assert_eq!(errs[0].payload["endpoint_id"], "lab");
+        assert!(errs[0].payload.get("body").is_none());
+    }
+
+    #[test]
+    fn chat_log_every_error_has_its_own_category() {
+        let all = [
+            LlmError::Network,
+            LlmError::Timeout,
+            LlmError::Auth,
+            LlmError::RateLimited {
+                retry_after_s: None,
+            },
+            LlmError::Server(500),
+            LlmError::Refusal,
+            LlmError::InvalidRequest,
+            LlmError::NotFound,
+            LlmError::ContextOverflow,
+            LlmError::EgressDenied,
+            LlmError::Protocol("x"),
+        ];
+        let mut names: Vec<_> = all.iter().map(category_of).collect();
+        names.sort_unstable();
+        names.dedup();
+
+        assert_eq!(names.len(), all.len());
+        assert!(names.iter().all(|n| !n.is_empty()));
+    }
+}

@@ -13,6 +13,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::events::{EventDraft, EventWriter};
 use serux_store::frame_writer::FrameWriter;
 use serux_store::meta::{
@@ -78,6 +79,8 @@ struct DeviceSession {
     dir: SessionDir,
     meta: SessionMeta,
     events: EventWriter<std::fs::File>,
+    /// Opened on the first model turn; `chat.jsonl` is created then (T55).
+    chat: Option<ChatWriter>,
     open: HashMap<String, Open>,
 }
 
@@ -251,6 +254,36 @@ impl DeviceSessions {
             .map_err(|_| AuditError::Failed)
     }
 
+    /// Append one `out` or `in` line to the device's `chat.jsonl` (T55). The
+    /// writer refuses a line that holds one of `secrets` (RL-03).
+    pub fn append_chat(
+        &self,
+        device: &str,
+        turn: &ChatTurn<'_>,
+        record: &crate::chat_log::ChatRecord<'_>,
+        secrets: &[&str],
+    ) -> Result<(), crate::chat_log::ChatWriteError> {
+        use crate::chat_log::{ChatRecord, ChatWriteError};
+        let mut map = lock(&self.inner);
+        let session = map.get_mut(device).ok_or(ChatWriteError::NoSession)?;
+        if session.chat.is_none() {
+            let path = session.dir.path.join(session_dir::CHAT_FILE);
+            session.chat = Some(ChatWriter::open(&path).map_err(|_| ChatWriteError::Failed)?);
+        }
+        let writer = session.chat.as_mut().ok_or(ChatWriteError::Failed)?;
+        let done = match record {
+            ChatRecord::Out {
+                prompt_version,
+                body,
+            } => writer.append_out(turn, prompt_version, body, secrets),
+            ChatRecord::In { body, usage } => writer.append_in(turn, body, *usage, secrets),
+        };
+        done.map(|_| ()).map_err(|e| match e {
+            serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,
+            _ => ChatWriteError::Failed,
+        })
+    }
+
     /// Write everything queued for a device to disk.
     pub fn flush(&self, device: &str, now: OffsetDateTime) -> Result<(), SessionError> {
         match lock(&self.inner).get_mut(device) {
@@ -290,6 +323,7 @@ impl DeviceSession {
             dir,
             meta,
             events,
+            chat: None,
             open: HashMap::new(),
         })
     }
