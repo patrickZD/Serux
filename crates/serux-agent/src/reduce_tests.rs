@@ -1,6 +1,8 @@
 //! Table-driven tests of `reduce`: every step, and late steps ignored.
 
-use serux_llm::{ContentBlock, LlmError, Opaque, Role, StopReason, StreamEvent};
+use serux_llm::{ContentBlock, LlmError, Opaque, RefusalDetails, Role, StopReason, StreamEvent};
+
+use crate::events::AiEvent;
 
 use crate::budget::MAX_AGENT_STEPS;
 use crate::events::{ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
@@ -82,6 +84,7 @@ fn reduce_a_text_answer_streams_then_completes_into_the_history() {
         TurnStep::Model(StreamEvent::Stop {
             reason: StopReason::EndTurn,
             usage: None,
+            refusal: None,
         }),
     );
     assert!(matches!(
@@ -240,6 +243,53 @@ fn reduce_a_refusal_fails_the_turn_without_a_history_entry() {
         matches!(bodies(&events).last(), Some(EventBody::TurnFailed { error, .. }) if error.kind == ErrorKind::Refused && !error.retryable)
     );
     assert_eq!(s.history().len(), 1);
+}
+
+fn failure(events: &[AiEvent]) -> TurnError {
+    match bodies(events).last() {
+        Some(EventBody::TurnFailed { error, .. }) => error.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn reduce_a_refusal_passes_the_category_and_explanation_to_the_turn_error() {
+    let mut s = streaming();
+    let events = refuse(
+        &mut s,
+        RefusalDetails {
+            category: Some("cyber".into()),
+            explanation: Some("declined".into()),
+        },
+    );
+
+    let error = failure(&events);
+
+    assert_eq!(error.kind, ErrorKind::Refused);
+    assert_eq!(error.category.as_deref(), Some("cyber"));
+    assert_eq!(error.explanation.as_deref(), Some("declined"));
+    // The message stays the fixed sentence; the provider's text is a separate field.
+    assert_eq!(error.message, "the model declined to answer");
+}
+
+#[test]
+fn reduce_a_refusal_without_details_has_no_category_or_explanation() {
+    let mut s = streaming();
+    let error = failure(&stop(&mut s, StopReason::Refusal, 5));
+
+    assert_eq!((error.category, error.explanation), (None, None));
+}
+
+#[test]
+fn a_turn_error_serializes_category_and_explanation_in_camel_case() {
+    let mut error = TurnError::new(ErrorKind::Refused, false, "x");
+    error.category = Some("cyber".into());
+    error.explanation = Some("declined".into());
+
+    let json = serde_json::to_value(&error).expect("json");
+
+    assert_eq!(json["category"], "cyber");
+    assert_eq!(json["explanation"], "declined");
 }
 
 #[test]

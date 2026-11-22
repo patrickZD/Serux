@@ -129,6 +129,7 @@ mod tests {
             Ok(StreamEvent::Stop {
                 reason: StopReason::EndTurn,
                 usage: None,
+                refusal: None,
             }),
             Err(LlmError::Network),
         ]));

@@ -2,7 +2,7 @@
 //! (DESIGN.md 4.9.10, ADR-0043 D-K). No I/O, no await, no clock: the time comes
 //! in with the step.
 
-use serux_llm::{ContentBlock, Redacted, Role, WireMessage};
+use serux_llm::{ContentBlock, Redacted, RefusalDetails, Role, WireMessage};
 
 use crate::assistant;
 use crate::budget::MAX_AGENT_STEPS;
@@ -311,6 +311,13 @@ fn stop_pending_tools(s: &mut State, out: &mut Vec<AiEvent>) {
     push_results(s);
 }
 
-pub(crate) fn refused() -> TurnError {
-    TurnError::new(ErrorKind::Refused, false, "the model declined to answer")
+/// The error for a refusal. `details` come from the endpoint and are already
+/// bounded by `serux-llm`; the message stays a fixed sentence.
+pub(crate) fn refused(details: Option<RefusalDetails>) -> TurnError {
+    let mut error = TurnError::new(ErrorKind::Refused, false, "the model declined to answer");
+    if let Some(d) = details {
+        error.category = d.category;
+        error.explanation = d.explanation;
+    }
+    error
 }

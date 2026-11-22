@@ -1357,12 +1357,14 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `NeedConsent` | `endpoint_id`、`endpoint_name`。回合暂停，等 `Consent` |
 | `StepLimit` | `turn`、`steps`。回合暂停，等 `ContinueSteps` 或 `Stop` |
 | `TurnCompleted` | `turn`、`stop_reason`、`usage`（可空）、`elapsed_ms` |
-| `TurnFailed` | `turn`、`error{kind, retryable, message}` |
+| `TurnFailed` | `turn`、`error{kind, retryable, message, category?, explanation?}` |
 | `TurnStopped` | `turn` |
 | `Closed` | 无。最后一个连接关闭，对话结束（T56 补，界面据此置灰输入框）。 |
 | `Reset` | 无。`New` 或跨协议换端点丢弃了历史，界面清空列表，`seq` 不归零（T56 补） |
 
-错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category`）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
+错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category` 和 `explanation`，见下）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
+
+**拒答的 `category` 和 `explanation`（T56 遗留，2026-11-22 补）。** Anthropic 的 `stop_reason: refusal` 带 `stop_details{category, explanation}`。`serux-llm` 把它放进 `StreamEvent::Stop.refusal: Option<RefusalDetails>`（只有 Anthropic 的拒答才有，OpenAI 兼容路径的 `content_filter` 仍是 `None`），`serux-agent` 原样填进 `TurnError.category` 和 `TurnError.explanation`，`message` 仍是固定句子。两者都是供应商给的文字，不可信：`category` 只留 `[A-Za-z0-9_.-]` 且不超过 64 个字符的短代码，否则丢弃；`explanation` 去掉控制字符并截到 300 个字符。窗口只当文本显示（RL-15），不当 HTML，不据此做任何判定（RL-04）。`stop_details` 缺失或字段缺失时对应值为空。
 
 **快照与重载。** `ai_attach(device)` 在锁内取一份快照（`seq`、全部已完成条目、进行中的条目带已累积的内容）并同时登记事件通道，返回快照。此后通道里只有 `seq` 大于快照的事件。窗口重载后重新 attach 即可，后端不保存事件回放环。文字增量按模型流的节奏逐条发出，不做合并：模型的流式事件一秒几十条，远低于终端字节流，界面再按帧合并（§3.6.1）就够了。
 
@@ -2272,3 +2274,4 @@ v0.1 注册的命令：
 | 2026-11-22(x) | 启动横幅卡片去掉淡蓝色底色，只留彩色边框和文字（§3.1.10）。原型图 5 同步 |
 | 2026-11-22(y) | T57 AI 侧栏：§3.6 新增“侧栏的位置与折叠”和“连接关闭后的对话”两段（维护者决定：设备最后一个连接关闭后对话只读保留并提示“会话已结束，对话仅供查看”，“新对话”禁用，同一设备再开连接是空的新对话，旧文字只在 `chat.jsonl`）；新增命令 `ai.toggle_sidebar`（`Ctrl+]`，app 作用域，§4.19 和视图菜单），AC-89。不改磁盘格式，`keymap.toml` 只存与默认不同的键位，旧文件照常读 |
 | 2026-11-22(z) | 会话记录查找支持正则（§4.14.7、§3.1.10、AC-90）：`record_search` 的 `options` 增加 `regex`；`serux-store` 新增依赖 `regex` =1.13.1（`default-features = false`，`std`、`unicode-case`、`unicode-perl`，MIT OR Apache-2.0，维护者 2026-11-22 批准，Cargo.lock 里本已有该版本）；模式最长 1000 字符，程序大小限 256 KiB；全词匹配逐个检查匹配两侧而不改写模式；错误值增加 `code`（`pattern_invalid` 等），窗口只显示本地化句子；`search_cancelable` 增加每 1024 行问一次的 `should_stop`，尚未接取消命令；记录查看面板有第三个开关 `.*`，查找栏里 `.*` 开着时链接也出现。不改磁盘格式 |
+| 2026-11-22(aa) | 拒答详情（§4.9.9）：`StreamEvent::Stop` 增加 `refusal: Option<RefusalDetails>`（`category`、`explanation`，Anthropic `stop_details`），`TurnError` 增加 `explanation`，`category` 由它填入；供应商文字按不可信处理并限长；OpenAI 兼容路径不变。不加依赖，不改磁盘格式 |

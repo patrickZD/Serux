@@ -126,6 +126,7 @@ fn answer() -> Reply {
         Ok(StreamEvent::Stop {
             reason: StopReason::EndTurn,
             usage: None,
+            refusal: None,
         }),
     ])
 }

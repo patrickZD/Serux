@@ -23,7 +23,7 @@ pub use http::{HttpTransport, TransportOptions};
 pub use mock::{Reply, ScriptedAdapter};
 pub use model::{
     ContentBlock, Egress, History, KeyProvider, LlmError, Opaque, RedactError, Redacted, Redactor,
-    Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
+    RefusalDetails, Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
 };
 pub use openai::{OpenAiAdapter, OpenAiConfig, ToolSupport};
 pub use profile::Effort;

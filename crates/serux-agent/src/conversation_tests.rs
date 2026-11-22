@@ -248,6 +248,7 @@ fn answer(text: &str) -> Reply {
                 output_tokens: 2,
                 cache_read_tokens: 0,
             }),
+            refusal: None,
         }),
     ])
 }

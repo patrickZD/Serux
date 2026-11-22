@@ -114,8 +114,11 @@ pub struct TurnError {
     pub kind: ErrorKind,
     pub retryable: bool,
     pub message: String,
-    /// Why the model refused, when it said.
+    /// Why the model refused, when it said: a short code, validated by `serux-llm`.
     pub category: Option<String>,
+    /// The provider's own words about a refusal, length-limited by `serux-llm`.
+    /// Untrusted text: the window shows it as text only (RL-15), never markup.
+    pub explanation: Option<String>,
 }
 
 impl TurnError {
@@ -125,6 +128,7 @@ impl TurnError {
             retryable,
             message: message.to_owned(),
             category: None,
+            explanation: None,
         }
     }
 

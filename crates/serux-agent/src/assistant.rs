@@ -1,7 +1,9 @@
 //! The assistant message while it streams in, and how it ends (DESIGN.md 4.9.10).
 
 use serde_json::{json, Value};
-use serux_llm::{ContentBlock, Redacted, Role, StopReason, StreamEvent, Usage, WireMessage};
+use serux_llm::{
+    ContentBlock, Redacted, RefusalDetails, Role, StopReason, StreamEvent, Usage, WireMessage,
+};
 
 use crate::events::ItemId;
 use crate::events::{stop_reason_code, AiEvent, EventBody, Item, NoticeKind, ToolState};
@@ -27,7 +29,11 @@ pub(crate) fn on_model(s: &mut State, at_ms: u64, event: StreamEvent, out: &mut 
         }
         // The same 80% rule runs on the meter when the response ends.
         StreamEvent::ContextNearLimit { .. } => {}
-        StreamEvent::Stop { reason, usage } => finish(s, at_ms, reason, usage, out),
+        StreamEvent::Stop {
+            reason,
+            usage,
+            refusal,
+        } => finish(s, at_ms, (reason, refusal), usage, out),
     }
 }
 
@@ -135,12 +141,12 @@ pub(crate) fn interrupt_draft(s: &mut State, out: &mut Vec<AiEvent>) {
 fn finish(
     s: &mut State,
     at_ms: u64,
-    reason: StopReason,
+    (reason, refusal): (StopReason, Option<RefusalDetails>),
     usage: Option<Usage>,
     out: &mut Vec<AiEvent>,
 ) {
     if reason == StopReason::Refusal {
-        fail(s, refused(), out);
+        fail(s, refused(refusal), out);
         return;
     }
     if let Some(u) = usage {

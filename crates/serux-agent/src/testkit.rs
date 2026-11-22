@@ -1,6 +1,8 @@
 //! Helpers shared by the unit tests and the property tests.
 
-use serux_llm::{ContentBlock, Redacted, Role, StopReason, StreamEvent, Usage, WireMessage};
+use serux_llm::{
+    ContentBlock, Redacted, RefusalDetails, Role, StopReason, StreamEvent, Usage, WireMessage,
+};
 
 use crate::events::{AiEvent, EventBody, Preview, TurnError};
 use crate::reduce::reduce;
@@ -77,6 +79,19 @@ pub fn stop(s: &mut State, reason: StopReason, input_tokens: u64) -> Vec<AiEvent
                 output_tokens: 1,
                 cache_read_tokens: 0,
             }),
+            refusal: None,
+        },
+    )
+}
+
+/// A refusal stop that carries `details` from the endpoint.
+pub fn refuse(s: &mut State, details: RefusalDetails) -> Vec<AiEvent> {
+    model(
+        s,
+        StreamEvent::Stop {
+            reason: StopReason::Refusal,
+            usage: None,
+            refusal: Some(details),
         },
     )
 }

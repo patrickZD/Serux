@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::model::RefusalDetails;
 use crate::sse::SseEvent;
 use crate::{LlmError, Opaque, StopReason, StreamEvent, Usage};
 
@@ -27,6 +28,7 @@ pub(crate) struct StreamMapper {
     blocks: HashMap<u64, Block>,
     usage: Usage,
     stop: Option<StopReason>,
+    refusal: Option<RefusalDetails>,
     stopped: bool,
 }
 
@@ -123,7 +125,12 @@ impl StreamMapper {
 
     fn on_message_delta(&mut self, body: &Value) -> Result<Vec<StreamEvent>, LlmError> {
         if let Some(reason) = body["delta"]["stop_reason"].as_str() {
-            self.stop = Some(parse_stop_reason(reason)?);
+            let reason = parse_stop_reason(reason)?;
+            // Only a refusal carries `stop_details`; the text in it is the
+            // provider's, so it is bounded before anything else sees it.
+            self.refusal = (reason == StopReason::Refusal)
+                .then(|| RefusalDetails::from_wire(&body["delta"]["stop_details"]));
+            self.stop = Some(reason);
         }
         if let Some(out) = body["usage"]["output_tokens"].as_u64() {
             self.usage.output_tokens = out;
@@ -139,6 +146,7 @@ impl StreamMapper {
         Ok(vec![StreamEvent::Stop {
             reason,
             usage: Some(self.usage),
+            refusal: self.refusal.take(),
         }])
     }
 }
@@ -212,6 +220,7 @@ fn error_from_event(body: &Value) -> LlmError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{MAX_CATEGORY_CHARS, MAX_EXPLANATION_CHARS};
     use crate::sse::SseParser;
 
     fn fixture(name: &str) -> Vec<u8> {
@@ -260,6 +269,7 @@ mod tests {
                         output_tokens: 9,
                         cache_read_tokens: 4
                     }),
+                    refusal: None,
                 },
             ]
         );
@@ -412,5 +422,92 @@ mod tests {
             data: r#"{"type":"message_stop"}"#.into(),
         };
         assert!(matches!(mapper.map(&stop), Err(LlmError::Protocol(_))));
+    }
+
+    fn stop_with(details: &str) -> StreamEvent {
+        let mut mapper = StreamMapper::default();
+        let delta = format!(
+            r#"{{"type":"message_delta","delta":{{"stop_reason":"refusal","stop_details":{details}}},"usage":{{"output_tokens":0}}}}"#
+        );
+        let sse = |name: &str, body: &str| SseEvent {
+            event: Some(name.to_owned()),
+            data: body.to_owned(),
+        };
+        mapper.map(&sse("message_delta", &delta)).expect("delta");
+        let mut out = mapper
+            .map(&sse("message_stop", r#"{"type":"message_stop"}"#))
+            .expect("stop");
+        out.pop().expect("a stop event")
+    }
+
+    fn refusal_of(event: StreamEvent) -> Option<RefusalDetails> {
+        match event {
+            StreamEvent::Stop { refusal, .. } => refusal,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_refusal_carries_the_category_and_explanation_from_stop_details() {
+        let (events, _) = replay("anthropic-refusal.txt", usize::MAX);
+
+        let refusal = refusal_of(events.last().cloned().expect("stop"));
+
+        assert_eq!(
+            refusal,
+            Some(RefusalDetails {
+                category: Some("cyber".into()),
+                explanation: Some("declined".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn a_stop_that_is_not_a_refusal_has_no_details() {
+        let (events, _) = replay("anthropic-text.txt", usize::MAX);
+
+        assert_eq!(refusal_of(events.last().cloned().expect("stop")), None);
+    }
+
+    #[test]
+    fn a_refusal_without_stop_details_has_none_and_a_missing_field_stays_missing() {
+        let event = stop_with(r#"{"type":"refusal"}"#);
+
+        assert_eq!(refusal_of(event), Some(RefusalDetails::default()));
+    }
+
+    #[test]
+    fn the_explanation_is_cut_to_the_limit_and_stripped_of_control_characters() {
+        let long = format!("a\\u001b[31m{}", "b".repeat(MAX_EXPLANATION_CHARS * 2));
+        let event = stop_with(&format!(
+            r#"{{"type":"refusal","category":"cyber","explanation":"{long}"}}"#
+        ));
+
+        let text = refusal_of(event)
+            .and_then(|r| r.explanation)
+            .expect("explanation");
+
+        assert_eq!(text.chars().count(), MAX_EXPLANATION_CHARS);
+        assert!(!text.chars().any(char::is_control));
+        assert!(text.starts_with("a[31m"));
+    }
+
+    #[test]
+    fn a_category_that_is_not_a_short_code_is_dropped() {
+        for bad in [
+            "has space",
+            "<b>x</b>",
+            "",
+            &"x".repeat(MAX_CATEGORY_CHARS + 1),
+        ] {
+            let event = stop_with(&format!(r#"{{"type":"refusal","category":"{bad}"}}"#));
+
+            assert_eq!(refusal_of(event).and_then(|r| r.category), None, "{bad}");
+        }
+        let ok = stop_with(r#"{"type":"refusal","category":"bio.weapons-1_x"}"#);
+        assert_eq!(
+            refusal_of(ok).and_then(|r| r.category).as_deref(),
+            Some("bio.weapons-1_x")
+        );
     }
 }

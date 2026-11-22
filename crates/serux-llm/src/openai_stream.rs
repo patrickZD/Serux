@@ -166,6 +166,7 @@ impl OpenAiMapper {
         events.push(StreamEvent::Stop {
             reason,
             usage: self.usage,
+            refusal: None,
         });
         Ok(events)
     }
@@ -282,7 +283,8 @@ mod tests {
                 },
                 StreamEvent::Stop {
                     reason: StopReason::ToolUse,
-                    usage: usage(120, 18)
+                    usage: usage(120, 18),
+                    refusal: None,
                 },
             ]
         );
@@ -313,7 +315,8 @@ mod tests {
             events[2],
             StreamEvent::Stop {
                 reason: StopReason::ToolUse,
-                usage: usage(80, 9)
+                usage: usage(80, 9),
+                refusal: None,
             }
         );
     }
@@ -340,7 +343,8 @@ mod tests {
                 },
                 StreamEvent::Stop {
                     reason: StopReason::ToolUse,
-                    usage: None
+                    usage: None,
+                    refusal: None,
                 },
             ]
         );

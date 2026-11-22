@@ -164,6 +164,7 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
                 TurnStep::Model(StreamEvent::Stop {
                     reason: stop_reason(*r),
                     usage,
+                    refusal: None,
                 }),
             )
         }

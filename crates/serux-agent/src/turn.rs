@@ -294,7 +294,10 @@ async fn stream(
         if cancel.load(Ordering::SeqCst) {
             return Next::Done;
         }
-        if let StreamEvent::Stop { usage: u, reason } = &event {
+        if let StreamEvent::Stop {
+            usage: u, reason, ..
+        } = &event
+        {
             usage = *u;
             if *reason == serux_llm::StopReason::Refusal {
                 port.record_error(&LlmError::Refusal);

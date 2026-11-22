@@ -189,7 +189,56 @@ pub enum StreamEvent {
     Stop {
         reason: StopReason,
         usage: Option<Usage>,
+        /// Why the model refused, when the endpoint said (Anthropic `stop_details`).
+        /// `None` unless `reason` is `Refusal`; the OpenAI-compatible path never sets it.
+        refusal: Option<RefusalDetails>,
     },
+}
+
+/// Longest refusal category kept, in characters.
+pub const MAX_CATEGORY_CHARS: usize = 64;
+/// Longest refusal explanation kept, in characters.
+pub const MAX_EXPLANATION_CHARS: usize = 300;
+
+/// The category and explanation of a refusal. Both come from the provider, so
+/// they are untrusted text: bounded here, and shown as text only (RL-04, RL-15).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefusalDetails {
+    /// A short code such as `cyber`; anything that is not a short code is dropped.
+    pub category: Option<String>,
+    /// Cut to [`MAX_EXPLANATION_CHARS`], control characters removed.
+    pub explanation: Option<String>,
+}
+
+impl RefusalDetails {
+    /// Reads a `stop_details` object. A missing or odd field becomes `None`.
+    pub fn from_wire(details: &Value) -> Self {
+        let category = details["category"]
+            .as_str()
+            .filter(|c| is_code(c))
+            .map(str::to_owned);
+        let explanation = details["explanation"]
+            .as_str()
+            .map(|text| {
+                text.chars()
+                    .filter(|c| !c.is_control())
+                    .take(MAX_EXPLANATION_CHARS)
+                    .collect::<String>()
+            })
+            .filter(|text| !text.trim().is_empty());
+        Self {
+            category,
+            explanation,
+        }
+    }
+}
+
+fn is_code(text: &str) -> bool {
+    !text.is_empty()
+        && text.chars().count() <= MAX_CATEGORY_CHARS
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
 /// Failures a turn can report. `Display` never includes a response body or a
