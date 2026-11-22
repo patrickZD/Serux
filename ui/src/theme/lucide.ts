@@ -74,6 +74,8 @@ export const LUCIDE_NAMES = {
   clearScreen: "eraser",
   plus: "plus",
   clock: "clock",
+  chevronUp: "chevron-up",
+  chevronDown: "chevron-down",
   settings: "settings",
   devices: "cpu",
   unplug: "unplug",
@@ -172,6 +174,12 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   clock: [
     ["circle", {"cx":"12","cy":"12","r":"10"}],
     ["path", {"d":"M12 6v6l4 2"}],
+  ],
+  chevronUp: [
+    ["path", {"d":"m18 15-6-6-6 6"}],
+  ],
+  chevronDown: [
+    ["path", {"d":"m6 9 6 6 6-6"}],
   ],
   settings: [
     ["path", {"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],

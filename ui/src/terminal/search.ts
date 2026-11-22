@@ -5,6 +5,8 @@ export interface SearchOptions {
   /** Treat the query as a regular expression. */
   regex: boolean;
   caseSensitive?: boolean;
+  /** Match only where the text is not part of a longer word (letters, digits, underscore). */
+  wholeWord?: boolean;
   /** Most matches to return. Keeps a huge buffer from freezing the page. */
   limit?: number;
 }
@@ -33,7 +35,9 @@ export function findMatches(lines: readonly string[], query: string, options: Se
   const flags = options.caseSensitive === true ? "g" : "gi";
   let pattern: RegExp;
   try {
-    pattern = new RegExp(options.regex ? query : escapeRegex(query), flags);
+    const source = options.regex ? query : escapeRegex(query);
+    // The look-arounds wrap the whole pattern, so an alternation is a word too.
+    pattern = new RegExp(options.wholeWord === true ? `(?<!\\w)(?:${source})(?!\\w)` : source, flags);
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }

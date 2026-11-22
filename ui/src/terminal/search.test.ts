@@ -94,3 +94,38 @@ describe("nextIndex", () => {
     expect(nextIndex(0, 0, 1)).toBe(-1);
   });
 });
+
+describe("findMatches whole word", () => {
+  const text = ["foo bar", "foobar", "bar", "bar_x", "(bar)"];
+
+  it("skips matches that sit inside a longer word", () => {
+    const found = findMatches(text, "bar", { regex: false, wholeWord: true });
+
+    expect(found).toEqual({
+      ok: true,
+      matches: [
+        { line: 0, start: 4, end: 7 },
+        { line: 2, start: 0, end: 3 },
+        { line: 4, start: 1, end: 4 },
+      ],
+    });
+  });
+
+  it("applies to a pattern as well, around the whole pattern", () => {
+    const found = findMatches(text, "ba.|foo", { regex: true, wholeWord: true });
+
+    expect(found.ok && found.matches.map((m) => m.line)).toEqual([0, 0, 2, 4]);
+  });
+
+  it("combines with case matching", () => {
+    const found = findMatches(["Bar bar"], "bar", { regex: false, wholeWord: true, caseSensitive: true });
+
+    expect(found).toEqual({ ok: true, matches: [{ line: 0, start: 4, end: 7 }] });
+  });
+
+  it("is off by default", () => {
+    const found = findMatches(["foobar"], "bar", { regex: false });
+
+    expect(found.ok && found.matches).toHaveLength(1);
+  });
+});

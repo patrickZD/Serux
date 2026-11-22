@@ -24,7 +24,7 @@ describe("SearchBar", () => {
 
     type("error");
 
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
   });
 
   it("reveals the first match as soon as there is one", () => {
@@ -43,10 +43,10 @@ describe("SearchBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Next match" }));
     expect(onReveal).toHaveBeenLastCalledWith({ line: 2, start: 6, end: 11 });
-    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(screen.getByText("2/2")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Next match" }));
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
   });
 
   it("goes to the previous match and wraps", () => {
@@ -55,7 +55,7 @@ describe("SearchBar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
 
-    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(screen.getByText("2/2")).toBeTruthy();
   });
 
   it("says so when nothing matches", () => {
@@ -73,7 +73,7 @@ describe("SearchBar", () => {
     expect(screen.getByText("No matches")).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText("Regular expression"));
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
   });
 
   it("explains a broken pattern and keeps working", () => {
@@ -101,10 +101,10 @@ describe("SearchBar", () => {
     type("error");
 
     fireEvent.keyDown(screen.getByLabelText("Find"), { key: "Enter" });
-    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(screen.getByText("2/2")).toBeTruthy();
 
     fireEvent.keyDown(screen.getByLabelText("Find"), { key: "Enter", shiftKey: true });
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
   });
 
   describe("search in the session record", () => {
