@@ -63,6 +63,8 @@ macro_rules! app_handler {
             keymap_commands::keymap_set,
             settings::settings_get,
             settings::settings_set,
+            settings::settings_pick_sessions_dir,
+            settings::settings_set_sessions_dir,
             startup::take_recovery_notice,
             catalog::catalog_get,
             catalog::device_create,

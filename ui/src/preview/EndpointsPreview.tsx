@@ -117,6 +117,7 @@ export function EndpointsPreview() {
       settings={{ ...DEFAULT_SETTINGS, language: "zh", theme }}
       problem={null}
       sessionsPath="C:\Users\you\.serux\sessions"
+      sessionsDir={{ custom: false, pick: async () => null, choose: async () => {} }}
       keymap={{ bindings: [], problem: null, save: async () => {}, reset: async () => {}, pause: () => {} }}
       availableCommands={new Set()}
       storage={{

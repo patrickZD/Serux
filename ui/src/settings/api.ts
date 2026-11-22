@@ -28,6 +28,14 @@ export interface SettingsState {
   problem: string | null;
   /** Where session records are kept. Shown, not editable, in v0.1. */
   sessionsPath: string;
+  /** Whether that path was chosen by the person (DESIGN.md 4.13.1). Absent from older mocks. */
+  sessionsCustom?: boolean;
+}
+
+/** The folder in force after choosing one or going back to the default. */
+export interface SessionsDirView {
+  sessionsPath: string;
+  sessionsCustom: boolean;
 }
 
 /** What the window uses before the backend answers, or when it cannot. */
@@ -46,6 +54,14 @@ export const getSettings = (): Promise<SettingsState> => invoke<SettingsState>("
 
 export const setSettings = (settings: Settings): Promise<Settings> =>
   invoke<Settings>("settings_set", { settings });
+
+/** Opens the system folder picker from the backend. `null` means it was closed. */
+export const pickSessionsDir = (): Promise<string | null> =>
+  invoke<string | null>("settings_pick_sessions_dir");
+
+/** Saves the folder for new session records, or `null` for the default. */
+export const setSessionsDir = (dir: string | null): Promise<SessionsDirView> =>
+  invoke<SessionsDirView>("settings_set_sessions_dir", { dir });
 
 /** The backend rejects with `{ message }`. Anything else becomes a plain Error. */
 export function asSettingsError(reason: unknown): Error {

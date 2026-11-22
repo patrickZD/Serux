@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { Binding } from "../keys/api";
 import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
+import { SessionsPath } from "./SessionsPath";
 import { Endpoints } from "./Endpoints";
 import { Shortcuts } from "./Shortcuts";
 import { Storage } from "./Storage";
@@ -56,6 +57,7 @@ export function SettingsModal({
   settings,
   problem,
   sessionsPath,
+  sessionsDir,
   keymap,
   availableCommands,
   storage,
@@ -81,6 +83,12 @@ export function SettingsModal({
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
+  /** Choosing the folder for session records (DESIGN.md 4.13.1). */
+  sessionsDir: {
+    custom: boolean;
+    pick: () => Promise<string | null>;
+    choose: (dir: string | null) => Promise<void>;
+  };
   onChange: (patch: Partial<Settings>) => Promise<void>;
   onClose: () => void;
 }) {
@@ -227,7 +235,13 @@ export function SettingsModal({
               <h3 id={`${ids}-s-storage`}>{t("settings.sections.storage")}</h3>
               <div className="srx-set__grid">
                 <label htmlFor={`${ids}-path`}>{t("settings.path")}</label>
-                <input id={`${ids}-path`} className="srx-set__path" readOnly value={sessionsPath} />
+                <SessionsPath
+                  id={`${ids}-path`}
+                  path={sessionsPath}
+                  custom={sessionsDir.custom}
+                  pick={sessionsDir.pick}
+                  choose={sessionsDir.choose}
+                />
                 <label htmlFor={`${ids}-keep`}>{t("settings.keep")}</label>
                 <Select
                   id={`${ids}-keep`}

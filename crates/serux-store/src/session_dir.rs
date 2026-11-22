@@ -149,6 +149,56 @@ fn random_short_id() -> String {
     out
 }
 
+/// The folder session directories live in: `storage.sessions_dir` from
+/// `config.toml` when set, else `<home>/sessions` (DESIGN.md 4.13.1). Read each
+/// time, so a change applies to the next session without a restart. A file that
+/// cannot be used gives the default, the same as everywhere else in the config.
+pub fn sessions_root(home: &Path) -> PathBuf {
+    let custom = crate::config::load(home)
+        .ok()
+        .and_then(|l| l.config.storage.sessions_dir)
+        .filter(|d| !d.is_empty());
+    match custom {
+        Some(dir) => PathBuf::from(dir),
+        None => home.join(SESSIONS_DIR),
+    }
+}
+
+/// Check a folder the person chose for session records (DESIGN.md 4.13.1) and
+/// create it when it is missing. The `InvalidInput` text is a code the window
+/// translates: `sessionsDir.empty`, `notAbsolute`, `notDirectory`, `symlink`,
+/// `cannotCreate`, `notWritable`. Nothing existing in the folder is touched.
+pub fn validate_sessions_dir(dir: &str) -> Result<PathBuf, StoreError> {
+    let refuse = |code: &str| StoreError::InvalidInput(format!("sessionsDir.{code}"));
+    if dir.trim().is_empty() {
+        return Err(refuse("empty"));
+    }
+    let path = PathBuf::from(dir);
+    if !path.is_absolute() || dir.chars().any(char::is_control) {
+        return Err(refuse("notAbsolute"));
+    }
+    // A link is refused rather than followed: records must not land somewhere
+    // the person did not see in the picker.
+    match std::fs::symlink_metadata(&path) {
+        Ok(m) if m.file_type().is_symlink() => return Err(refuse("symlink")),
+        Ok(m) if !m.is_dir() => return Err(refuse("notDirectory")),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(&path).map_err(|_| refuse("cannotCreate"))?;
+        }
+        Err(_) => return Err(refuse("cannotCreate")),
+    }
+    // A probe file is the only reliable test of "writable" across platforms.
+    let probe = path.join(format!(".serux-probe-{}", std::process::id()));
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .map_err(|_| refuse("notWritable"))?;
+    std::fs::remove_file(&probe).map_err(|_| refuse("notWritable"))?;
+    Ok(path)
+}
+
 /// A session directory that exists on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionDir {
@@ -163,7 +213,7 @@ pub fn create(
     device: &DeviceId,
     now: OffsetDateTime,
 ) -> Result<SessionDir, StoreError> {
-    let root = home.join(SESSIONS_DIR);
+    let root = sessions_root(home);
     std::fs::create_dir_all(&root)?;
     let stamp = format_stamp(now);
     // `create_dir` fails when the name exists, so a clash is retried with a
@@ -192,7 +242,7 @@ pub fn create(
 /// All session directories, oldest first. Entries that do not follow the
 /// naming rule are skipped, and a missing `sessions/` folder is an empty list.
 pub fn list(home: &Path) -> Result<Vec<SessionDir>, StoreError> {
-    let root = home.join(SESSIONS_DIR);
+    let root = sessions_root(home);
     let entries = match std::fs::read_dir(&root) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -223,7 +273,7 @@ pub fn list(home: &Path) -> Result<Vec<SessionDir>, StoreError> {
 pub fn open(home: &Path, name: &str) -> Result<SessionDir, StoreError> {
     // Parsing first guarantees the name has no separators or `..`.
     let parsed: SessionName = name.parse()?;
-    let path = home.join(SESSIONS_DIR).join(parsed.to_string());
+    let path = sessions_root(home).join(parsed.to_string());
     if !path.is_dir() {
         return Err(StoreError::SessionNotFound(name.to_owned()));
     }
@@ -377,6 +427,153 @@ mod tests {
                 "{name:?}"
             );
         }
+    }
+
+    fn choose(home: &Path, dir: &Path) {
+        let mut c = crate::config::Config::default();
+        c.storage.sessions_dir = Some(dir.to_string_lossy().into_owned());
+        crate::config::save(home, &c).unwrap();
+    }
+
+    #[test]
+    fn the_root_is_the_default_until_a_folder_is_chosen() {
+        let home = TempDir::new();
+        assert_eq!(sessions_root(home.path()), home.path().join(SESSIONS_DIR));
+
+        let elsewhere = TempDir::new();
+        choose(home.path(), elsewhere.path());
+        assert_eq!(sessions_root(home.path()), elsewhere.path());
+    }
+
+    #[test]
+    fn create_list_and_open_all_use_the_chosen_folder_and_leave_old_ones_alone() {
+        let home = TempDir::new();
+        let old = create(home.path(), &thor(), now()).unwrap();
+        std::fs::write(old.path.join("conn-x.jsonl"), b"raw\r\n").unwrap();
+        let elsewhere = TempDir::new();
+        choose(home.path(), elsewhere.path());
+
+        let fresh = create(home.path(), &thor(), now()).unwrap();
+
+        assert_eq!(fresh.path.parent().unwrap(), elsewhere.path());
+        assert_eq!(list(home.path()).unwrap(), vec![fresh.clone()]);
+        assert_eq!(open(home.path(), &fresh.name.to_string()).unwrap(), fresh);
+        assert!(matches!(
+            open(home.path(), &old.name.to_string()),
+            Err(StoreError::SessionNotFound(_))
+        ));
+        // Nothing moved, nothing changed, in the old folder.
+        assert_eq!(
+            std::fs::read(old.path.join("conn-x.jsonl")).unwrap(),
+            b"raw\r\n"
+        );
+    }
+
+    #[test]
+    fn a_broken_config_gives_the_default_root() {
+        let home = TempDir::new();
+        std::fs::write(home.path().join("config.toml"), "[[[").unwrap();
+
+        assert_eq!(sessions_root(home.path()), home.path().join(SESSIONS_DIR));
+    }
+
+    #[test]
+    fn a_good_folder_is_accepted_and_the_probe_is_removed() {
+        let d = TempDir::new();
+        let sub = d.path().join("a").join("b");
+
+        let path = validate_sessions_dir(sub.to_str().unwrap()).unwrap();
+
+        assert_eq!(path, sub);
+        assert!(sub.is_dir());
+        assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_existing_folder_keeps_what_is_in_it() {
+        let d = TempDir::new();
+        std::fs::write(d.path().join("keep.txt"), b"x").unwrap();
+
+        validate_sessions_dir(d.path().to_str().unwrap()).unwrap();
+
+        assert_eq!(std::fs::read(d.path().join("keep.txt")).unwrap(), b"x");
+    }
+
+    fn code(r: Result<PathBuf, StoreError>) -> String {
+        match r {
+            Err(StoreError::InvalidInput(c)) => c,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_empty_or_relative_path_is_refused() {
+        assert_eq!(code(validate_sessions_dir("")), "sessionsDir.empty");
+        assert_eq!(code(validate_sessions_dir("   ")), "sessionsDir.empty");
+        assert_eq!(
+            code(validate_sessions_dir("rel/dir")),
+            "sessionsDir.notAbsolute"
+        );
+    }
+
+    #[test]
+    fn a_file_is_not_a_folder() {
+        let d = TempDir::new();
+        let f = d.path().join("f");
+        std::fs::write(&f, b"x").unwrap();
+
+        assert_eq!(
+            code(validate_sessions_dir(f.to_str().unwrap())),
+            "sessionsDir.notDirectory"
+        );
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_made_is_refused() {
+        let d = TempDir::new();
+        let f = d.path().join("f");
+        std::fs::write(&f, b"x").unwrap();
+
+        // A path below a file cannot be created.
+        let r = validate_sessions_dir(f.join("sub").to_str().unwrap());
+
+        assert!(
+            matches!(code(r).as_str(), "sessionsDir.cannotCreate"),
+            "below a file"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_is_refused_as_not_writable() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = TempDir::new();
+        let ro = d.path().join("ro");
+        std::fs::create_dir(&ro).unwrap();
+        std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // Root ignores the mode, so only check where the mode is enforced.
+        if std::fs::write(ro.join("p"), b"").is_err() {
+            assert_eq!(
+                code(validate_sessions_dir(ro.to_str().unwrap())),
+                "sessionsDir.notWritable"
+            );
+        }
+        std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_is_refused() {
+        let d = TempDir::new();
+        let target = d.path().join("t");
+        std::fs::create_dir(&target).unwrap();
+        let link = d.path().join("l");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        assert_eq!(
+            code(validate_sessions_dir(link.to_str().unwrap())),
+            "sessionsDir.symlink"
+        );
     }
 
     #[test]

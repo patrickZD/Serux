@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
 
-use crate::session_dir::{list, SessionDir, SESSIONS_DIR};
+use crate::session_dir::{list, SessionDir};
 use crate::StoreError;
 
 /// What the sessions folder holds now, and what the retention would remove.
@@ -124,7 +124,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// The folder `clean` and `usage` work in, for callers that need to name it.
 pub fn sessions_folder(home: &Path) -> PathBuf {
-    home.join(SESSIONS_DIR)
+    crate::session_dir::sessions_root(home)
 }
 
 #[cfg(test)]

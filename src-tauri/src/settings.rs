@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serux_store::config::{
     self, Appearance, Config, Language, Retention, Storage, TerminalSettings, Theme,
 };
+use serux_store::session_dir;
 
 /// Error sent to the UI. Only a message: no paths, no internals.
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -49,8 +50,18 @@ pub struct SettingsView {
 pub struct SettingsState {
     pub settings: SettingsView,
     pub problem: Option<String>,
-    /// Where session records are kept, for the panel to show. Not editable in v0.1.
+    /// Where session records are kept now, for the panel to show.
     pub sessions_path: String,
+    /// Whether `sessions_path` was chosen by the person (DESIGN.md 4.13.1).
+    pub sessions_custom: bool,
+}
+
+/// The folder in force after it was chosen or reset.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionsDirView {
+    pub sessions_path: String,
+    pub sessions_custom: bool,
 }
 
 impl From<&Config> for SettingsView {
@@ -79,6 +90,8 @@ impl SettingsView {
             },
             storage: Storage {
                 retention: v.retention,
+                // Chosen through its own command, never by a settings save.
+                sessions_dir: base.storage.sessions_dir.clone(),
             },
             terminal: TerminalSettings {
                 scrollback_lines: v.scrollback_lines,
@@ -94,7 +107,38 @@ pub fn get_in(home: &Path) -> Result<SettingsState, SettingsError> {
     Ok(SettingsState {
         settings: SettingsView::from(&loaded.config),
         problem: loaded.problem,
-        sessions_path: home.join("sessions").to_string_lossy().into_owned(),
+        sessions_path: session_dir::sessions_root(home)
+            .to_string_lossy()
+            .into_owned(),
+        sessions_custom: loaded
+            .config
+            .storage
+            .sessions_dir
+            .is_some_and(|d| !d.is_empty()),
+    })
+}
+
+/// Choose the folder for new session records, or go back to the default with
+/// `None` (DESIGN.md 4.13.1). The folder is checked first; nothing is moved.
+pub fn set_sessions_dir_in(
+    home: &Path,
+    dir: Option<&str>,
+) -> Result<SessionsDirView, SettingsError> {
+    let mut config = config::load(home)?.config;
+    config.storage.sessions_dir = match dir {
+        Some(d) => Some(
+            session_dir::validate_sessions_dir(d)?
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        None => None,
+    };
+    config::save(home, &config)?;
+    Ok(SessionsDirView {
+        sessions_path: session_dir::sessions_root(home)
+            .to_string_lossy()
+            .into_owned(),
+        sessions_custom: dir.is_some(),
     })
 }
 
@@ -119,6 +163,23 @@ pub fn settings_get() -> Result<SettingsState, SettingsError> {
 #[tauri::command]
 pub fn settings_set(settings: SettingsView) -> Result<SettingsView, SettingsError> {
     set_in(&home()?, settings)
+}
+
+/// Ask for a folder in a system dialog. `None` means the dialog was closed. The
+/// dialog is opened here, so the page never gets a dialog permission.
+#[tauri::command]
+pub async fn settings_pick_sessions_dir(app: tauri::AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn settings_set_sessions_dir(dir: Option<String>) -> Result<SessionsDirView, SettingsError> {
+    set_sessions_dir_in(&home()?, dir.as_deref())
 }
 
 #[cfg(test)]
@@ -174,6 +235,60 @@ mod tests {
             std::path::PathBuf::from(state.sessions_path),
             d.0.join("sessions")
         );
+    }
+
+    #[test]
+    fn a_chosen_folder_is_reported_kept_across_settings_saves_and_nothing_is_moved() {
+        let d = Dir::new("choose");
+        let old = serux_store::session_dir::create(
+            &d.0,
+            &serux_types::ids::DeviceId::new("thor-a").expect("id"),
+            time::OffsetDateTime::now_utc(),
+        )
+        .expect("create");
+        let target = d.0.join("elsewhere");
+
+        let r = set_sessions_dir_in(&d.0, target.to_str()).expect("set");
+        set_in(&d.0, view()).expect("save settings");
+        let state = get_in(&d.0).expect("get");
+
+        assert!(r.sessions_custom);
+        assert_eq!(PathBuf::from(&state.sessions_path), target);
+        assert!(state.sessions_custom);
+        assert!(old.path.is_dir(), "the old record stays");
+        assert_eq!(std::fs::read_dir(&target).expect("dir").count(), 0);
+    }
+
+    #[test]
+    fn a_refused_folder_leaves_the_file_as_it_was() {
+        let d = Dir::new("refuse");
+        set_in(&d.0, view()).expect("set");
+        let before = std::fs::read(d.0.join("config.toml")).expect("read");
+
+        let err = set_sessions_dir_in(&d.0, Some("relative/dir")).expect_err("refused");
+
+        assert!(
+            err.message.contains("sessionsDir.notAbsolute"),
+            "{}",
+            err.message
+        );
+        assert_eq!(
+            std::fs::read(d.0.join("config.toml")).expect("read"),
+            before
+        );
+    }
+
+    #[test]
+    fn going_back_to_the_default_drops_the_key() {
+        let d = Dir::new("reset");
+        set_sessions_dir_in(&d.0, d.0.join("x").to_str()).expect("set");
+
+        let r = set_sessions_dir_in(&d.0, None).expect("reset");
+
+        assert!(!r.sessions_custom);
+        assert_eq!(PathBuf::from(r.sessions_path), d.0.join("sessions"));
+        let text = std::fs::read_to_string(d.0.join("config.toml")).expect("read");
+        assert!(!text.contains("sessions_dir"));
     }
 
     #[test]

@@ -371,6 +371,17 @@
     "theme": "Theme",
     "fontSize": "Font size",
     "path": "Save location",
+    "pathBrowse": "Browse…",
+    "pathReset": "Reset to default",
+    "pathKept": "Existing records stay where they are and are not moved.",
+    "sessionsDirError": {
+      "empty": "Choose a folder.",
+      "notAbsolute": "The folder path must be absolute.",
+      "notDirectory": "That path is a file, not a folder.",
+      "symlink": "That folder is a link. Choose the real folder.",
+      "cannotCreate": "That folder does not exist and cannot be created.",
+      "notWritable": "That folder is not writable."
+    },
     "keep": "Keep records for",
     "scrollback": "Scrollback lines",
     "scrollbackInvalid": "Enter a whole number from {{min}} to {{max}}.",

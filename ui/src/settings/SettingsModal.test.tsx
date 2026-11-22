@@ -46,6 +46,7 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
+    sessionsDir: { custom: false, pick: vi.fn(async () => null), choose: vi.fn(async () => {}) },
     onChange: vi.fn(async () => {}),
     onClose: vi.fn(),
     ...extra,
@@ -277,13 +278,13 @@ describe("SettingsModal language and appearance", () => {
 });
 
 describe("SettingsModal logs and storage", () => {
-  it("shows the folder as text that cannot be edited, with no browse button", () => {
+  it("shows the folder as text that cannot be typed into, with a browse button", () => {
     setup();
 
     const path = screen.getByLabelText("Save location") as HTMLInputElement;
     expect(path.value).toBe("C:\\Users\\x\\.serux\\sessions");
     expect(path.readOnly).toBe(true);
-    expect(screen.queryByRole("button", { name: /browse/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Browse…" })).toBeTruthy();
   });
 
   it("offers 7, 30 and 90 days and never, and saves the choice", () => {

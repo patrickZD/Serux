@@ -9,12 +9,14 @@ import {
   resolveTheme,
   systemPrefersDarkNow,
 } from "../theme/useTheme";
-import { DEFAULT_SETTINGS, type Settings, type SettingsState } from "./api";
+import { DEFAULT_SETTINGS, type SessionsDirView, type Settings, type SettingsState } from "./api";
 
 /** What the hook needs from the backend, so a test can stand in for it. */
 export interface SettingsApi {
   get: () => Promise<SettingsState>;
   set: (settings: Settings) => Promise<Settings>;
+  /** Choose the folder for session records, or `null` for the default. */
+  setSessionsDir?: (dir: string | null) => Promise<SessionsDirView>;
 }
 
 async function applyLanguage(language: Settings["language"]): Promise<void> {
@@ -48,6 +50,7 @@ export function useSettings(api: SettingsApi) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [problem, setProblem] = useState<string | null>(null);
   const [sessionsPath, setSessionsPath] = useState("");
+  const [sessionsCustom, setSessionsCustom] = useState(false);
   const apiRef = useRef(api);
   apiRef.current = api;
   const current = useRef<Settings>(DEFAULT_SETTINGS);
@@ -110,6 +113,7 @@ export function useSettings(api: SettingsApi) {
         readable.current = state.problem === null;
         setProblem(state.problem);
         setSessionsPath(state.sessionsPath);
+        setSessionsCustom(state.sessionsCustom ?? false);
         await applyLanguage(state.settings.language);
         applyAppearance(state.settings);
         commit(state.settings);
@@ -133,11 +137,24 @@ export function useSettings(api: SettingsApi) {
     await adopt().catch(() => {});
   }, [adopt]);
 
+  // Rejects with the backend's reason; the shown path changes only on success.
+  const chooseSessionsDir = useCallback(async (dir: string | null): Promise<void> => {
+    const set = apiRef.current.setSessionsDir;
+    if (set === undefined) {
+      throw new Error("not available");
+    }
+    const view = await set(dir);
+    setSessionsPath(view.sessionsPath);
+    setSessionsCustom(view.sessionsCustom);
+  }, []);
+
   return {
     loaded,
     settings,
     problem,
     sessionsPath,
+    sessionsCustom,
+    chooseSessionsDir,
     update: write,
     adoptCachedChoices,
   };

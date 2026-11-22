@@ -67,6 +67,11 @@ pub struct Appearance {
 #[serde(default)]
 pub struct Storage {
     pub retention: Retention,
+    /// Absolute folder for session records. `None` or empty means
+    /// `<SERUX_HOME>/sessions` (DESIGN.md 4.13.1). Whether it can be used on disk
+    /// is checked when it is chosen, not when the file is read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sessions_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +136,7 @@ impl Default for Storage {
     fn default() -> Self {
         Self {
             retention: Retention::Days30,
+            sessions_dir: None,
         }
     }
 }
@@ -179,6 +185,18 @@ impl Config {
                 SCROLLBACK_RANGE.start(),
                 SCROLLBACK_RANGE.end()
             )));
+        }
+        if let Some(dir) = self
+            .storage
+            .sessions_dir
+            .as_deref()
+            .filter(|d| !d.is_empty())
+        {
+            if dir.chars().any(char::is_control) || !Path::new(dir).is_absolute() {
+                return Err(StoreError::InvalidInput(
+                    "storage.sessions_dir must be an absolute path".to_owned(),
+                ));
+            }
         }
         let family = &self.terminal.font_family;
         if family.chars().count() > FONT_FAMILY_MAX
@@ -434,6 +452,57 @@ font_size = 16
         assert_eq!(Retention::Days30.days(), Some(30));
         assert_eq!(Retention::Days90.days(), Some(90));
         assert_eq!(Retention::Never.days(), None);
+    }
+
+    #[test]
+    fn the_sessions_dir_is_absent_by_default_and_not_written_when_absent() {
+        let dir = TempDir::new();
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        assert_eq!(Config::default().storage.sessions_dir, None);
+        assert!(!read(&dir).contains("sessions_dir"));
+    }
+
+    #[test]
+    fn a_sessions_dir_round_trips_and_a_file_without_it_still_reads() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        let chosen = dir.path().join("rec").to_string_lossy().into_owned();
+        c.storage.sessions_dir = Some(chosen.clone());
+
+        save(dir.path(), &c).expect("save");
+        assert_eq!(
+            load(dir.path()).expect("load").config.storage.sessions_dir,
+            Some(chosen)
+        );
+
+        write(&dir, "schema_version = 1\n[storage]\nretention = \"7d\"\n");
+        let old = load(dir.path()).expect("load");
+        assert_eq!(old.problem, None);
+        assert_eq!(old.config.storage.sessions_dir, None);
+    }
+
+    #[test]
+    fn a_relative_sessions_dir_in_the_file_falls_the_whole_file_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\n[storage]\nsessions_dir = \"rel/dir\"\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.expect("problem").contains("sessions_dir"));
+        assert_eq!(loaded.config, Config::default());
+    }
+
+    #[test]
+    fn an_empty_sessions_dir_is_accepted_and_means_the_default() {
+        let mut c = Config::default();
+        c.storage.sessions_dir = Some(String::new());
+
+        assert!(c.validate().is_ok());
     }
 
     #[test]

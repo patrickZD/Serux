@@ -339,3 +339,27 @@ describe("useSettings queue after a failure", () => {
     expect(hook.result.current.settings.retention).toBe("30d");
   });
 });
+
+describe("useSettings sessions folder (DESIGN.md 4.13.1)", () => {
+  it("shows the folder the backend reports after a choice, and keeps the old one when refused", async () => {
+    const setSessionsDir = vi
+      .fn()
+      .mockResolvedValueOnce({ sessionsPath: "/data/rec", sessionsCustom: true })
+      .mockRejectedValueOnce({ message: "invalid input: sessionsDir.notWritable" });
+    const api = { get: vi.fn(async () => state()), set: vi.fn(async (s: Settings) => s), setSessionsDir };
+    const { result } = renderHook(() => useSettings(api));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.sessionsCustom).toBe(false);
+
+    await act(async () => {
+      await result.current.chooseSessionsDir("/data/rec");
+    });
+    expect(result.current.sessionsPath).toBe("/data/rec");
+    expect(result.current.sessionsCustom).toBe(true);
+
+    await act(async () => {
+      await expect(result.current.chooseSessionsDir("/bad")).rejects.toBeTruthy();
+    });
+    expect(result.current.sessionsPath).toBe("/data/rec");
+  });
+});

@@ -239,6 +239,12 @@
   outline-offset: 1px;
 }
 
+.srx-set__hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}
+
 .srx-set__note {
   margin: 8px 0 0;
   font-size: 12px;
