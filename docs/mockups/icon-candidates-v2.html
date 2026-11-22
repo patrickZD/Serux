@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Serux 图标候选 v2</title>
+<style>
+body{margin:0;background:#15161a;color:#e8e6e1;font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;padding:28px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:#9a978f;margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.card{background:#1d1e24;border:1px solid #2c2d35;border-radius:10px;padding:14px}
+.card h2{font-size:15px;margin:0 0 8px}
+.ground{display:flex;align-items:flex-end;gap:12px;padding:12px;border-radius:6px;margin-bottom:8px}
+.dk{background:#101114}.lt{background:#f1efe9;color:#222}
+.ground img{display:block}
+.cap{font-size:12px;color:#9a978f;margin:6px 0}
+.sw{display:flex;gap:6px;flex-wrap:wrap;font:11px Consolas,monospace;color:#bbb}
+.sw i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:-1px;border:1px solid #555}
+.bars{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.tb{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:4px;font-size:12px}
+.tb.dk{background:#202228}.tb.lt{background:#e4e1d9}
+.mark{display:flex;align-items:center;gap:10px;padding:10px;border-radius:6px;background:#101114;font-weight:600}
+.cur{outline:1px dashed #666}
+</style></head><body>
+<h1>Serux 应用图标候选 v2</h1>
+<p class="sub">左为当前图标，其余为四个候选。每格依次为 256 / 64 / 32 / 16 px，分别放在深色和浅色底上。</p>
+<div class="grid" id="g"></div>
+<script>
+const items=[
+{n:"当前图标",f:"icons/serux-app-icon.svg",c:["#1D2A4A","#7FB7FF","#B088FF"],r:"深蓝底，蓝紫渐变，整体同一色系。<br>细弧线和圆点在 32 px 以下糊成一团。"},
+{n:"A 琥珀 / 石墨",f:"icons/candidates/serux-a.svg",c:["#24211D","#FFB000","#F5E6C8"],r:"提示符加奶白光标块，像老式琥珀显示器。<br>形状最简，16 px 仍清楚，暖色与蓝色界面互补。"},
+{n:"B 翡翠 / 近黑",f:"icons/candidates/serux-b.svg",c:["#0A1411","#2FE6A0","#D9FF6A"],r:"方波信号线接到光标块，表达串口数据流。<br>辨识度高但 16 px 时波形只剩三道竖线。"},
+{n:"C 珊瑚 / 奶油",f:"icons/candidates/serux-c.svg",c:["#F4EAD8","#EF5B3F","#2A1A16"],r:"浅色底，珊瑚红提示符，墨色光标和描边。<br>与常见深色图标拉开差异，深色任务栏上最醒目。"},
+{n:"D 紫 / 青柠",f:"icons/candidates/serux-d.svg",c:["#2B1A52","#C6F135","#2B1A52"],r:"DB9 串口接头外形，内部镂出提示符和光标。<br>概念最贴合串口，细节多，16 px 靠接头轮廓识别。"}];
+const g=document.getElementById('g');
+for(const it of items){
+ const sz=[256,64,32,16];
+ const row=cls=>`<div class="ground ${cls}">`+sz.map(s=>`<img src="${it.f}" width="${s}" height="${s}" alt="">`).join('')+`</div>`;
+ g.insertAdjacentHTML('beforeend',`<div class="card ${it.n==='当前图标'?'cur':''}"><h2>${it.n}</h2>
+ <div class="cap">深色底</div>${row('dk')}<div class="cap">浅色底</div>${row('lt')}
+ <div class="cap">标题栏 16 px / 任务栏 32 px</div><div class="bars">
+ <div class="tb dk"><img src="${it.f}" width="16" height="16" alt="">Serux - COM3 115200</div>
+ <div class="tb lt"><img src="${it.f}" width="16" height="16" alt="">Serux - COM3 115200</div>
+ <div class="tb dk"><img src="${it.f}" width="32" height="32" alt=""><img src="${it.f}" width="32" height="32" alt="" style="opacity:.0"></div></div>
+ <div class="cap">首页标志 40 px</div><div class="mark"><img src="${it.f}" width="40" height="40" alt="">Serux</div>
+ <p style="margin:10px 0 6px;font-size:12px">${it.r}</p>
+ <div class="sw">${it.c.map(x=>`<span><i style="background:${x}"></i>${x}</span>`).join('')}</div></div>`);
+}
+</script></body></html>
