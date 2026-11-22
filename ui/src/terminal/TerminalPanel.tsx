@@ -5,8 +5,7 @@ import "./terminal.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { bannerFrame, placeBanner } from "./banner";
-import { drawBannerFrame } from "./bannerDraw";
+import { showBanner } from "./bannerDraw";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
@@ -154,6 +153,8 @@ export function TerminalPanel({
       fontSize: settingsRef.current.fontSize,
       fontFamily: terminalFontFamily(settingsRef.current.fontFamily),
       lineHeight: LINE_HEIGHT,
+      // The banner card is an xterm decoration, which is proposed API.
+      allowProposedApi: true,
     });
     termRef.current = term;
     const fit = new FitAddon();
@@ -297,15 +298,9 @@ export function TerminalPanel({
         connectionRef.current = opened;
         if (bannerText !== undefined) {
           // Straight to xterm, not through the time column: the banner is not
-          // something the device sent, so it has no receive time (RL-16).
-          term.write(new TextEncoder().encode(placeBanner(bannerText, term.cols)), () => {
-            // The frame is drawn over the box once the text is on the screen, so
-            // the marker lands on the box's first row (DESIGN.md 3.1.10).
-            const frame = bannerFrame(bannerText, term.cols);
-            if (frame !== null) {
-              drawBannerFrame(term, frame);
-            }
-          });
+          // something the device sent, so it has no receive time (RL-16). It is
+          // drawn as a card over blank rows, or as plain lines (DESIGN.md 3.1.10).
+          showBanner(term, bannerText);
           ready = true;
           for (const [bytes, at] of held) {
             writeRef.current(term, bytes, at);

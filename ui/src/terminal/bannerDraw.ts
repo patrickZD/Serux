@@ -1,66 +1,108 @@
-import type { IDecoration, IMarker, Terminal } from "@xterm/xterm";
+import type { Terminal } from "@xterm/xterm";
 
-import type { BannerFrame } from "./banner";
+import {
+  CARD_ROWS,
+  cardLayout,
+  parseBanner,
+  placeBanner,
+  reserveRows,
+  type BannerParts,
+} from "./banner";
 
-/** The part of xterm the frame needs; a test can stand in for it. */
-export type FrameHost = Pick<Terminal, "registerMarker" | "registerDecoration">;
+/** The part of xterm the card needs; a test can stand in for it. */
+export type BannerHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "write" | "cols"> & {
+  options: { fontSize?: number };
+};
 
-const percent = (n: number): string => `${n}%`;
+const DEFAULT_FONT_SIZE = 14;
 
-function line(className: string, inset: Record<string, string>): HTMLElement {
-  const el = document.createElement("div");
+function node(tag: string, className: string, text?: string): HTMLElement {
+  const el = document.createElement(tag);
   el.className = className;
-  Object.assign(el.style, inset);
+  if (text !== undefined) {
+    // textContent, never innerHTML: user and host names are text (RL-15).
+    el.textContent = text;
+  }
   return el;
 }
 
-/**
- * Fill the decoration element with the frame (DESIGN.md 3.1.10). The lines run
- * from the middle of the first row to the middle of the last one, and from the
- * middle of the first column to the middle of the last: where the box glyphs
- * would have been, but as CSS borders, so they have no gap between rows however
- * tall a row is. Safe to call again: xterm fires `onRender` on every refresh.
- */
-export function paintFrame(el: HTMLElement, frame: BannerFrame): void {
-  if (el.childElementCount > 0) {
-    return;
+function connectionLine(parts: BannerParts): HTMLElement {
+  const line = node("div", "srx-banner-card__line");
+  for (const segment of parts.connection) {
+    line.append(node("span", segment.highlight ? "srx-banner-card__hl" : "srx-banner-card__text", segment.text));
   }
-  const sideX = percent(50 / frame.width);
-  const sideY = percent(50 / frame.height);
-  el.classList.add("srx-banner-frame");
-  el.append(line("srx-banner-frame__box", { left: sideX, right: sideX, top: sideY, bottom: sideY }));
-  for (const row of frame.ruleRows) {
-    el.append(
-      line("srx-banner-frame__rule", {
-        left: sideX,
-        right: sideX,
-        top: percent(((row + 0.5) / frame.height) * 100),
-      }),
-    );
-  }
+  return line;
 }
 
 /**
- * Draw the frame over a banner that has just been written. The marker is put on
- * the first box row, counted back from the cursor, so the frame follows the
- * text when the screen scrolls. Returns what was drawn, or undefined when xterm
- * would not take a marker (alternate screen).
+ * Fill the decoration element with the card (DESIGN.md 3.1.10): a rounded box
+ * with the title, a divider, the connection line and the ticks. Colors and the
+ * border live in terminal.css and come from `--srx-*` variables, so both
+ * themes work. Safe to call again: xterm fires `onRender` on every refresh.
  */
-export function drawBannerFrame(
-  term: FrameHost,
-  frame: BannerFrame,
-): IDecoration | undefined {
-  const marker: IMarker | undefined = term.registerMarker(-frame.rowsAboveCursor);
-  if (marker === undefined) {
-    return undefined;
+export function paintCard(el: HTMLElement, parts: BannerParts, fontSize: number): void {
+  if (el.childElementCount > 0) {
+    return;
   }
-  const decoration = term.registerDecoration({
-    marker,
-    x: frame.left,
-    width: frame.width,
-    height: frame.height,
-    layer: "top",
-  });
-  decoration?.onRender((el) => paintFrame(el, frame));
-  return decoration;
+  const card = node("div", "srx-banner-card");
+  // Half a row of air above and below, so the card never touches the log.
+  const air = `${50 / CARD_ROWS}%`;
+  card.style.top = air;
+  card.style.bottom = air;
+  card.style.setProperty("--srx-banner-fs", `${fontSize}px`);
+  const head = node("div", "srx-banner-card__head");
+  head.append(node("span", "srx-banner-card__badge", ">_"), node("span", "srx-banner-card__title", parts.title));
+  card.append(head, node("div", "srx-banner-card__rule"), connectionLine(parts));
+  for (const tick of parts.ticks) {
+    const row = node("div", "srx-banner-card__tick");
+    row.append(node("span", "srx-banner-card__check", "✓"), node("span", "srx-banner-card__text", tick));
+    card.append(row);
+  }
+  el.classList.add("srx-banner-host");
+  el.append(card);
+}
+
+function registerCard(term: BannerHost, parts: BannerParts): boolean {
+  const marker = term.registerMarker(0);
+  if (marker === undefined) {
+    return false;
+  }
+  const layout = cardLayout(parts, term.cols);
+  let decoration;
+  try {
+    // Throws when the terminal was made without `allowProposedApi`.
+    decoration = term.registerDecoration({
+      marker,
+      x: layout.left,
+      width: layout.width,
+      height: layout.height,
+      layer: "top",
+    });
+  } catch {
+    decoration = undefined;
+  }
+  if (decoration === undefined) {
+    marker.dispose();
+    return false;
+  }
+  const fontSize = term.options.fontSize ?? DEFAULT_FONT_SIZE;
+  decoration.onRender((el) => paintCard(el, parts, fontSize));
+  return true;
+}
+
+/**
+ * Put the banner on a terminal that is still empty. With a card, blank rows are
+ * written and the card is drawn over them as a decoration on a marker at the
+ * first of them, so it scrolls away with the buffer. If xterm cannot take the
+ * decoration, or the text is not a card's, the plain lines are written instead
+ * (`placeBanner`). Either way the real log text is untouched: the card holds no
+ * buffer text, so a copy takes only what the device sent.
+ */
+export function showBanner(term: BannerHost, text: string): void {
+  const parts = parseBanner(text);
+  if (parts !== null && registerCard(term, parts)) {
+    term.write(new TextEncoder().encode(reserveRows()));
+    return;
+  }
+  term.write(new TextEncoder().encode(placeBanner(text, term.cols)));
 }

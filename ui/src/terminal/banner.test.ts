@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
-import { BANNER_GAP_LINES, bannerFor, bannerFrame, placeBanner, type BannerFacts } from "./banner";
+import {
+  BANNER_GAP_LINES,
+  CARD_ROWS,
+  bannerFor,
+  cardLayout,
+  parseBanner,
+  placeBanner,
+  reserveRows,
+  type BannerFacts,
+} from "./banner";
 
 await initI18n({ navigatorLanguages: ["en-US"] });
 
@@ -26,31 +35,16 @@ const ssh: BannerFacts = {
   port: 22,
 };
 
-describe("bannerFor content", () => {
-  it("names the product and version on the first line", () => {
-    const lines = plain(bannerFor(serial)).split("\r\n");
+describe("bannerFor content (DESIGN.md 3.1.10)", () => {
+  it("is three plain lines with no frame glyph: title, connection, record tick", () => {
+    const lines = plain(bannerFor(serial)).split("\r\n").filter(Boolean);
 
-    expect(lines.some((l) => /^│ +Mscape · Serux v0\.1\.0/.test(l))).toBe(true);
-  });
-
-  it("gives the text room at the sides, with no blank row inside the frame", () => {
-    const lines = plain(bannerFor(serial)).split("\r\n").filter((l) => l !== "");
-    const title = lines.find((l) => l.includes("Mscape")) ?? "";
-    const blank = (l: string) => /^│ *│$/.test(l);
-
-    expect(title.startsWith("│   Mscape")).toBe(true);
-    expect(title.endsWith("   │")).toBe(true);
-    // Border, title straight under it, and the border straight under the last row.
-    expect(lines[1]).toBe(title);
-    expect(lines.some(blank)).toBe(false);
-    expect(lines.at(-1)).toMatch(/^└─+┘$/);
+    expect(lines).toEqual(["Mscape · Serux v0.1.0", "Serial COM5 · 115200 8N1", "✓ Session record is on"]);
+    expect(bannerFor(serial)).not.toMatch(/[─│┌┐└┘├┤]/);
   });
 
   it("describes a serial link in the usual 8N1 form", () => {
-    const text = plain(bannerFor(serial));
-
-    expect(text).toContain("Serial COM5");
-    expect(text).toContain("115200 8N1");
+    expect(plain(bannerFor(serial))).toContain("115200 8N1");
   });
 
   it.each([
@@ -58,9 +52,7 @@ describe("bannerFor content", () => {
     ["odd", 8, 1, "8O1"],
     ["none", 5, 1, "5N1"],
   ] as const)("writes %s parity, %i data bits, %i stop bits as %s", (parity, dataBits, stopBits, want) => {
-    const text = plain(bannerFor({ ...serial, parity, dataBits, stopBits }));
-
-    expect(text).toContain(want);
+    expect(plain(bannerFor({ ...serial, parity, dataBits, stopBits }))).toContain(want);
   });
 
   it("describes an SSH link as user@host, and shows a non-default port", () => {
@@ -69,28 +61,64 @@ describe("bannerFor content", () => {
     expect(plain(bannerFor({ ...ssh, port: 2222 }))).toContain("SSH nvidia@192.0.2.10:2222");
   });
 
-  it("lists only facts that are true, with a tick", () => {
-    const lines = plain(bannerFor(serial))
-      .split("\r\n")
-      .filter((l) => l.includes("✓"));
-
-    expect(lines.length).toBe(1);
-    expect(lines[0]).toContain("Session record is on");
-  });
-
   it("says nothing about the host key: the window does not know what happened to it", () => {
-    // It could be a first connection, a known one or a changed one, and the
-    // window is not told which. A line that is right only some of the time is
-    // worse than none, so there is none.
     expect(plain(bannerFor(ssh))).not.toMatch(/host key/i);
     expect(plain(bannerFor(serial))).not.toMatch(/host key/i);
   });
+});
 
-  it("lists the same facts for SSH as for a serial port", () => {
-    const facts = (text: string) => text.split("\r\n").filter((l) => l.includes("✓"));
+describe("parseBanner", () => {
+  it("splits the text into title, connection segments and ticks", () => {
+    const parts = parseBanner(bannerFor(serial));
 
-    expect(facts(plain(bannerFor(ssh)))).toHaveLength(1);
-    expect(facts(plain(bannerFor(serial)))).toHaveLength(1);
+    expect(parts?.title).toBe("Mscape · Serux v0.1.0");
+    expect(parts?.connection).toEqual([
+      { text: "Serial ", highlight: false },
+      { text: "COM5", highlight: true },
+      { text: " · 115200 8N1", highlight: false },
+    ]);
+    expect(parts?.ticks).toEqual(["Session record is on"]);
+  });
+
+  it("highlights the SSH target", () => {
+    const parts = parseBanner(bannerFor(ssh));
+
+    expect(parts?.connection.find((s) => s.highlight)?.text).toBe("nvidia@192.0.2.10");
+  });
+
+  it("gives null for text that is not a banner", () => {
+    expect(parseBanner("just a line\r\n")).toBeNull();
+  });
+});
+
+describe("cardLayout", () => {
+  it("is centered, CARD_ROWS tall and wide enough for the larger title", () => {
+    const parts = parseBanner(bannerFor(serial));
+    const layout = cardLayout(parts!, 120);
+
+    expect(layout.height).toBe(CARD_ROWS);
+    expect(layout.width).toBeGreaterThan("Mscape · Serux v0.1.0".length * 1.25);
+    expect(layout.left).toBe(Math.floor((120 - layout.width) / 2));
+  });
+
+  it("is never wider than the terminal and starts at column zero then", () => {
+    const layout = cardLayout(parseBanner(bannerFor(serial))!, 10);
+
+    expect(layout.width).toBe(10);
+    expect(layout.left).toBe(0);
+  });
+
+  it("counts wide characters as two columns", () => {
+    const narrow = cardLayout(parseBanner(bannerFor({ ...ssh, user: "a".repeat(40) }))!, 300).width;
+    const wide = cardLayout(parseBanner(bannerFor({ ...ssh, user: "用".repeat(40) }))!, 300).width;
+
+    expect(wide).toBeGreaterThan(narrow);
+  });
+});
+
+describe("reserveRows", () => {
+  it("is blank lines: the card rows plus a gap", () => {
+    expect(reserveRows()).toBe("\r\n".repeat(CARD_ROWS + BANNER_GAP_LINES));
   });
 });
 
@@ -140,109 +168,33 @@ describe("bannerFor safety", () => {
       expect(text).not.toContain(String.fromCharCode(code));
     }
   });
-
-  it("widens the box for a long connection line, so the right edge stays closed", () => {
-    // A long host makes the connection line the widest row, wider than the title.
-    const long = { ...ssh, host: "very-long-host-name.example.invalid" };
-    const lines = plain(bannerFor(long)).split("\r\n").filter(Boolean);
-
-    expect(new Set(lines.map(columns)).size).toBe(1);
-    expect(lines.find((l) => l.includes("very-long-host-name"))).toMatch(/│$/);
-  });
-
-  it("keeps the box straight when the text has wide characters", () => {
-    const lines = plain(bannerFor({ ...ssh, user: "用户" })).split("\r\n").filter(Boolean);
-    const widths = new Set(lines.filter((l) => /^[│┌└]/.test(l)).map(columns));
-
-    expect(widths.size).toBe(1);
-  });
 });
 
-describe("bannerFor colors", () => {
-  it("uses only ANSI palette indexes, never a fixed RGB value (RL-19)", () => {
-    const codes = [...bannerFor(ssh).matchAll(/\u001b\[([0-9;]*)m/g)].map((m) => m[1]);
-
-    expect(codes.length).toBeGreaterThan(0);
-    for (const code of codes) {
-      expect(code).not.toMatch(/^38;2|^48;2|^38;5|^48;5/);
-    }
-  });
-
-  it("resets the color at the end of every line, so a cut-off line cannot tint the terminal", () => {
-    for (const line of bannerFor(ssh).split("\r\n").filter(Boolean)) {
-      if (line.includes("\u001b[")) {
-        expect(line.endsWith("\u001b[0m")).toBe(true);
-      }
-    }
-  });
-});
-
-describe("placeBanner (DESIGN.md 3.1.10)", () => {
+describe("placeBanner, the plain fallback (DESIGN.md 3.1.10)", () => {
   const rows = (text: string) => plain(text).split("\r\n");
 
-  it("writes no frame glyph: the frame is drawn over the box, so it has no gaps", () => {
-    const placed = plain(placeBanner(bannerFor(serial), 120));
+  it("shows the three lines centered, with a blank line above and below", () => {
+    const placed = rows(placeBanner(bannerFor(serial), 100));
+    const width = "Serial COM5 · 115200 8N1".length;
+    const left = Math.floor((100 - width) / 2);
 
-    expect(placed).not.toMatch(/[─│┌┐└┘├┤]/);
-    expect(placed).toContain("Mscape · Serux");
+    expect(placed[0]).toBe("");
+    expect(placed[1]?.startsWith(" ".repeat(left) + "Mscape")).toBe(true);
+    expect(placed[3]).toContain("✓ Session record is on");
   });
 
-  it("keeps every row the width it had, so text stays inside the frame", () => {
-    const box = bannerFor({ ...ssh, user: "用户" });
-    const boxWidth = columns(rows(box)[0] ?? "");
-    const placed = rows(placeBanner(box, 100)).filter((l) => l.trim() !== "");
-    const left = Math.floor((100 - boxWidth) / 2);
-
-    for (const line of placed) {
-      expect(line.startsWith(" ".repeat(left))).toBe(true);
-    }
-    // The title row starts three columns of padding plus the frame column in.
-    expect(placed[0]?.indexOf("Mscape")).toBe(left + 1 + 3);
-  });
-
-  it("leaves blank lines between the box and what the device sends next", () => {
+  it("leaves blank lines between the text and what the device sends next", () => {
     const placed = placeBanner(bannerFor(serial), 120);
 
     expect(placed.endsWith(`\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`)).toBe(true);
-    expect(BANNER_GAP_LINES).toBeGreaterThanOrEqual(2);
   });
 
-  it("starts at column zero when the terminal is narrower than the box", () => {
-    const placed = rows(placeBanner(bannerFor(serial), 10));
-
-    // The first text row sits one frame column in, never further.
-    expect(placed.find((l) => l.includes("Mscape"))?.indexOf("Mscape")).toBe(1 + 3);
+  it("starts at column zero when the terminal is narrower than the text", () => {
+    expect(rows(placeBanner(bannerFor(serial), 10))[1]).toMatch(/^Mscape/);
   });
 
   it("ends every line with CRLF", () => {
-    const placed = placeBanner(bannerFor(ssh), 120);
-
-    expect(placed.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
-  });
-});
-
-describe("bannerFrame (DESIGN.md 3.1.10)", () => {
-  it("describes the box in cells: column, width, height and the rule under the title", () => {
-    const box = bannerFor(ssh);
-    const lines = plain(box).split("\r\n").filter(Boolean);
-
-    const frame = bannerFrame(box, 120);
-
-    expect(frame?.width).toBe(columns(lines[0] ?? ""));
-    expect(frame?.left).toBe(Math.floor((120 - (frame?.width ?? 0)) / 2));
-    expect(frame?.height).toBe(lines.length);
-    expect(frame?.ruleRows).toEqual([2]);
-    expect(frame?.rowsAboveCursor).toBe(lines.length + BANNER_GAP_LINES);
-  });
-
-  it("counts a CJK box in columns, so the frame matches the text", () => {
-    const box = bannerFor({ ...ssh, user: "用户用户用户用户用户用户用户用户用户用户用户用户用户用户" });
-
-    expect(bannerFrame(box, 200)?.width).toBe(columns(plain(box).split("\r\n")[0] ?? ""));
-  });
-
-  it("gives nothing for text that is not a box", () => {
-    expect(bannerFrame("just a line\r\n", 80)).toBeNull();
+    expect(placeBanner(bannerFor(ssh), 120).replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
   });
 });
 
@@ -260,14 +212,3 @@ describe("bannerFor language", () => {
     await initI18n({ navigatorLanguages: ["en-US"] });
   });
 });
-
-/** Terminal columns: a CJK character takes two. Enough for the characters used here. */
-function columns(line: string): number {
-  let n = 0;
-  for (const ch of line) {
-    n += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠]/.test(ch)
-      ? 2
-      : 1;
-  }
-  return n;
-}

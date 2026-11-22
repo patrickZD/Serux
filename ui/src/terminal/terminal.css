@@ -407,23 +407,71 @@
 }
 
 /*
- * The startup banner frame (DESIGN.md 3.1.10): drawn over the box as borders,
- * not as box-drawing glyphs, which break between rows at line height 1.2.
+ * The startup banner card (DESIGN.md 3.1.10): a real box drawn over blank rows
+ * as an xterm decoration, since box-drawing glyphs break between rows at line
+ * height 1.2. Sizes follow the terminal font (--srx-banner-fs, set from the
+ * terminal's font size); colors are theme variables only (RL-19).
  */
-.srx-banner-frame {
+.srx-banner-host {
   pointer-events: none;
+  user-select: none;
 }
 
-.srx-banner-frame__box,
-.srx-banner-frame__rule {
+.srx-banner-card {
   position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--srx-banner-fs) * 0.35);
+  padding: 0 calc(var(--srx-banner-fs) * 1.5);
+  overflow: hidden;
+  border: 1.5px solid var(--srx-accent-primary);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--srx-accent-primary) 9%, var(--srx-term-bg));
+  color: var(--srx-term-fg);
+  font-size: calc(var(--srx-banner-fs) * 1.1);
+  line-height: 1.4;
 }
 
-.srx-banner-frame__box {
-  border: 1px solid var(--srx-term-ansi-4);
+.srx-banner-card__head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--srx-banner-fs) * 0.6);
 }
 
-.srx-banner-frame__rule {
+.srx-banner-card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.45em;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--srx-brand-bg-from), var(--srx-brand-bg-to));
+  color: var(--srx-brand-stroke-from);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.srx-banner-card__title {
+  color: var(--srx-accent-primary);
+  font-size: calc(var(--srx-banner-fs) * 1.25);
+  font-weight: 700;
+}
+
+.srx-banner-card__rule {
   height: 0;
-  border-top: 1px solid var(--srx-term-ansi-4);
+  border-top: 1px solid color-mix(in srgb, var(--srx-accent-primary) 40%, transparent);
+}
+
+.srx-banner-card__hl {
+  color: var(--srx-term-ansi-6);
+  font-weight: 700;
+}
+
+.srx-banner-card__check {
+  margin-right: 0.5em;
+  color: var(--srx-risk-r0);
+  font-weight: 700;
 }

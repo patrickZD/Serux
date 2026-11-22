@@ -658,7 +658,8 @@ describe("App opening a serial session", () => {
     });
 
     await waitFor(() => expect(h.panelProps.some((p) => p.banner !== undefined)).toBe(true));
-    const banner = h.panelProps.find((p) => p.banner !== undefined)?.banner ?? "";
+    // The port is a colored run inside the line, so compare the text without color marks.
+    const banner = (h.panelProps.find((p) => p.banner !== undefined)?.banner ?? "").replace(/\u001b\[[0-9;]*m/g, "");
     expect(banner).toContain("Serial COM5");
     expect(banner).toContain("115200 8N1");
     expect(banner).toContain("Mscape");

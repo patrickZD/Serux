@@ -1,63 +1,144 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { BannerFrame } from "./banner";
-import { drawBannerFrame, paintFrame } from "./bannerDraw";
+import { initI18n } from "../i18n";
+import { BANNER_GAP_LINES, CARD_ROWS, bannerFor, parseBanner, placeBanner, type BannerParts } from "./banner";
+import { paintCard, showBanner, type BannerHost } from "./bannerDraw";
 
-const frame: BannerFrame = { left: 10, width: 40, height: 6, ruleRows: [2], rowsAboveCursor: 8 };
+await initI18n({ navigatorLanguages: ["en-US"] });
 
-describe("paintFrame (DESIGN.md 3.1.10)", () => {
-  it("draws one box and one rule, from the middle of the first cell to the middle of the last", () => {
+const serial = {
+  kind: "serial",
+  version: "0.1.0",
+  port: "COM9",
+  baud: 115200,
+  dataBits: 8,
+  parity: "none",
+  stopBits: 1,
+} as const;
+
+const parts: BannerParts = parseBanner(bannerFor(serial))!;
+const decode = (b: Uint8Array) => new TextDecoder().decode(b);
+
+describe("paintCard (DESIGN.md 3.1.10)", () => {
+  it("builds the card from text only: title, divider, connection with a highlight, a tick", () => {
     const el = document.createElement("div");
 
-    paintFrame(el, frame);
+    paintCard(el, parts, 14);
 
-    const box = el.querySelector<HTMLElement>(".srx-banner-frame__box");
-    expect(box?.style.left).toBe("1.25%");
-    expect(box?.style.right).toBe("1.25%");
-    expect(parseFloat(box?.style.top ?? "")).toBeCloseTo(50 / 6, 3);
-    const rule = el.querySelector<HTMLElement>(".srx-banner-frame__rule");
-    expect(parseFloat(rule?.style.top ?? "")).toBeCloseTo((2.5 / 6) * 100, 3);
-    expect(el.querySelectorAll(".srx-banner-frame__rule")).toHaveLength(1);
+    expect(el.querySelector(".srx-banner-card__title")?.textContent).toBe("Mscape · Serux v0.1.0");
+    expect(el.querySelector(".srx-banner-card__rule")).not.toBeNull();
+    expect(el.querySelector(".srx-banner-card__hl")?.textContent).toBe("COM9");
+    expect(el.querySelector(".srx-banner-card__line")?.textContent).toBe("Serial COM9 · 115200 8N1");
+    expect(el.querySelector(".srx-banner-card__check")?.textContent).toBe("✓");
+    expect(el.querySelector(".srx-banner-card__tick")?.textContent).toBe("✓Session record is on");
   });
 
-  it("does not add a second frame when xterm renders again", () => {
+  it("renders a hostile name as text, never as markup (RL-15)", () => {
     const el = document.createElement("div");
+    const hostile: BannerParts = {
+      title: "<img src=x onerror=alert(1)>",
+      connection: [{ text: "<b>bold</b>", highlight: true }],
+      ticks: ["<script>x</script>"],
+    };
 
-    paintFrame(el, frame);
-    paintFrame(el, frame);
+    paintCard(el, hostile, 14);
 
-    expect(el.querySelectorAll(".srx-banner-frame__box")).toHaveLength(1);
+    expect(el.querySelector("img, b, script")).toBeNull();
+    expect(el.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(el.textContent).toContain("<b>bold</b>");
   });
 
-  it("uses no color of its own: the stylesheet colors it from a theme variable", () => {
+  it("carries the terminal font size, and no color of its own", () => {
     const el = document.createElement("div");
 
-    paintFrame(el, frame);
+    paintCard(el, parts, 16);
 
-    expect(el.innerHTML).not.toMatch(/#[0-9a-f]{3,6}|rgb/i);
+    expect(el.querySelector<HTMLElement>(".srx-banner-card")?.style.getPropertyValue("--srx-banner-fs")).toBe("16px");
+    // Colors come from var(--srx-*) in terminal.css, so a theme switch recolors it (RL-19).
+    expect(el.innerHTML).not.toMatch(/#[0-9a-f]{3,6}|rgb|hsl/i);
+  });
+
+  it("does not add a second card when xterm renders again", () => {
+    const el = document.createElement("div");
+
+    paintCard(el, parts, 14);
+    paintCard(el, parts, 14);
+
+    expect(el.querySelectorAll(".srx-banner-card")).toHaveLength(1);
   });
 });
 
-describe("drawBannerFrame", () => {
-  it("puts a marker on the first box row and a decoration the size of the box", () => {
-    const marker = { line: 3 };
-    const registerMarker = vi.fn(() => marker);
-    const registerDecoration = vi.fn(() => ({ onRender: vi.fn() }));
-    const term = { registerMarker, registerDecoration } as never;
+function fakeTerm(over: Partial<{ marker: unknown; decoration: unknown; throws: boolean }> = {}) {
+  const marker = "marker" in over ? over.marker : { line: 0, dispose: vi.fn() };
+  const render = vi.fn();
+  const registerMarker = vi.fn(() => marker);
+  const registerDecoration = vi.fn(() => {
+    if (over.throws) {
+      throw new Error("You must set the allowProposedApi option to true to use proposed API");
+    }
+    return "decoration" in over ? over.decoration : { onRender: render };
+  });
+  const write = vi.fn();
+  const term = { cols: 100, options: { fontSize: 14 }, registerMarker, registerDecoration, write } as unknown;
+  return { term: term as BannerHost, registerMarker, registerDecoration, write, render, marker };
+}
 
-    drawBannerFrame(term, frame);
+describe("showBanner", () => {
+  it("reserves blank rows and puts the card decoration over them, centered", () => {
+    const t = fakeTerm();
 
-    expect(registerMarker).toHaveBeenCalledWith(-8);
-    expect(registerDecoration).toHaveBeenCalledWith(
-      expect.objectContaining({ marker, x: 10, width: 40, height: 6, layer: "top" }),
+    showBanner(t.term, bannerFor(serial));
+
+    expect(t.registerMarker).toHaveBeenCalledWith(0);
+    expect(t.registerDecoration).toHaveBeenCalledWith(
+      expect.objectContaining({ marker: t.marker, height: CARD_ROWS, layer: "top" }),
     );
+    const options = t.registerDecoration.mock.calls[0] as unknown as [{ x: number; width: number }];
+    expect(options[0].x).toBe(Math.floor((100 - options[0].width) / 2));
+    expect(t.write).toHaveBeenCalledTimes(1);
+    const written = decode(t.write.mock.calls[0]?.[0] as Uint8Array);
+    expect(written).toBe("\r\n".repeat(CARD_ROWS + BANNER_GAP_LINES));
   });
 
-  it("draws nothing when xterm gives no marker", () => {
-    const registerDecoration = vi.fn();
-    const term = { registerMarker: () => undefined, registerDecoration } as never;
+  it("paints the card into the element xterm renders", () => {
+    const t = fakeTerm();
+    showBanner(t.term, bannerFor(serial));
+    const onRender = t.render.mock.calls[0]?.[0] as (el: HTMLElement) => void;
+    const el = document.createElement("div");
 
-    expect(drawBannerFrame(term, frame)).toBeUndefined();
-    expect(registerDecoration).not.toHaveBeenCalled();
+    onRender(el);
+
+    expect(el.querySelector(".srx-banner-card__title")).not.toBeNull();
+  });
+
+  it.each([
+    ["registerDecoration throws (no allowProposedApi)", { throws: true }],
+    ["xterm gives no decoration", { decoration: undefined }],
+    ["xterm gives no marker (alternate screen)", { marker: undefined }],
+  ])("falls back to plain lines when %s", (_name, over) => {
+    const t = fakeTerm(over);
+    const text = bannerFor(serial);
+
+    showBanner(t.term, text);
+
+    expect(t.write).toHaveBeenCalledTimes(1);
+    expect(decode(t.write.mock.calls[0]?.[0] as Uint8Array)).toBe(placeBanner(text, 100));
+  });
+
+  it("releases the marker when the decoration cannot be made", () => {
+    const t = fakeTerm({ throws: true });
+
+    showBanner(t.term, bannerFor(serial));
+
+    expect((t.marker as { dispose: () => void }).dispose).toHaveBeenCalled();
+  });
+
+  it("writes unstructured text as plain lines and registers nothing", () => {
+    const t = fakeTerm();
+
+    showBanner(t.term, "BANNER-TEXT\r\n");
+
+    expect(t.registerMarker).not.toHaveBeenCalled();
+    expect(decode(t.write.mock.calls[0]?.[0] as Uint8Array)).toBe(placeBanner("BANNER-TEXT\r\n", 100));
   });
 });

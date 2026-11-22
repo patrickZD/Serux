@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
-import { bannerFrame, placeBanner } from "./banner";
+import { CARD_ROWS, bannerFor, placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
 import { TerminalPanel } from "./TerminalPanel";
 
@@ -897,20 +897,26 @@ describe("TerminalPanel", () => {
       expect(h.terms[0]?.written).toEqual([]);
     });
 
-    it("draws the frame over the box instead of printing box glyphs", async () => {
-      const box =
-        "\u001b[34m┌──┐\u001b[0m\r\n\u001b[34m│\u001b[0m  \u001b[34m│\u001b[0m\r\n\u001b[34m└──┘\u001b[0m\r\n";
-      render(<TerminalPanel connectionId="a" banner={box} />);
+    it("draws a card decoration over reserved blank rows instead of printing text", async () => {
+      const text = bannerFor({
+        kind: "serial",
+        version: "0.1.0",
+        port: "COM9",
+        baud: 115200,
+        dataBits: 8,
+        parity: "none",
+        stopBits: 1,
+      });
+      render(<TerminalPanel connectionId="a" banner={text} />);
       await waitFor(() => expect(h.conns).toHaveLength(1));
 
-      const frame = bannerFrame(box, 80);
-      expect(frame).not.toBeNull();
-      expect(h.terms[0]?.decorations).toEqual([
-        expect.objectContaining({ x: frame?.left, width: frame?.width, height: frame?.height, layer: "top" }),
-      ]);
+      expect(h.terms[0]?.decorations).toEqual([expect.objectContaining({ height: CARD_ROWS, layer: "top" })]);
+      const written = h.terms[0]?.written.map((b) => new TextDecoder().decode(b)).join("") ?? "";
+      expect(written).not.toContain("Mscape");
+      expect(h.terms[0]?.options).toEqual(expect.objectContaining({ allowProposedApi: true }));
     });
 
-    it("draws no frame when there is no banner", async () => {
+    it("draws no card when there is no banner", async () => {
       render(<TerminalPanel connectionId="a" />);
       await waitFor(() => expect(h.conns).toHaveLength(1));
 
