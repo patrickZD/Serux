@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Item } from "./api";
@@ -97,16 +97,26 @@ function TurnEnd({ chat, onRetry }: { chat: ChatState; onRetry: () => void }) {
 export interface MessageListProps {
   chat: ChatState;
   onRetry: () => void;
+  /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
+  onNewChat?: () => void;
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
-export function MessageList({ chat, onRetry }: MessageListProps) {
+export function MessageList({ chat, onRetry, onNewChat }: MessageListProps) {
   const { t } = useTranslation();
   return (
     <>
       {chat.items.length === 0 && <p className="srx-ai__empty">{t("ai.empty")}</p>}
       {chat.items.map((item) => (
-        <MessageView key={item.itemId} item={item} growing={chat.growing === item.itemId} />
+        <Fragment key={item.itemId}>
+          <MessageView item={item} growing={chat.growing === item.itemId} />
+          {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
+            // Outside the memoized item, so a new callback does not redraw every message.
+            <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={onNewChat}>
+              {t("ai.contextNew")}
+            </button>
+          )}
+        </Fragment>
       ))}
       <TurnEnd chat={chat} onRetry={onRetry} />
     </>

@@ -83,7 +83,8 @@ describe("AiPanel: conversation", () => {
     await mount();
 
     expect(screen.getByText("Read-only")).toBeTruthy();
-    expect(screen.getByText(/Lab vLLM/)).toBeTruthy();
+    // The header names the endpoint; the picker above the box names the model with it.
+    expect(document.querySelector(".srx-ai__endpoint")?.textContent).toBe("Lab vLLM");
   });
 
   it("shows messages as text, never as markup (RL-15)", async () => {

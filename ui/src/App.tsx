@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
-import { getCatalog, updateDevice, type Catalog } from "./device/api";
+import { getCatalog, setDeviceAi, updateDevice, type Catalog } from "./device/api";
 import { AiPanel } from "./ai/AiPanel";
 import { liveAiApi } from "./ai/api";
 import { DevicePanel } from "./device/DevicePanel";
@@ -114,6 +114,23 @@ export function App() {
   const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
   const toolNewRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  // The model picked in the AI panel becomes the device's own endpoint (F-DEV-07). The other
+  // AI settings are sent back as they are, so nothing else about the device changes.
+  const rememberEndpoint = useCallback(
+    async (deviceId: string, endpointId: string) => {
+      const device = catalog?.devices.find((d) => d.id === deviceId);
+      if (device === undefined) {
+        return;
+      }
+      const next = await setDeviceAi(deviceId, {
+        endpoint: endpointId,
+        redactionOff: device.redactionOff ?? [],
+        customTerms: device.customTerms ?? [],
+      });
+      setCatalog(next);
+    },
+    [catalog],
+  );
   // The left bar is open at start. Only the window knows it: not written to disk.
   const [barCollapsed, setBarCollapsed] = useState(false);
   // The AI sidebar on the right folds the same way (DESIGN.md 3.6).
@@ -727,6 +744,8 @@ export function App() {
         <AiPanel
           api={liveAiApi}
           device={selectedTab?.deviceId ?? null}
+          deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
+          onRememberEndpoint={rememberEndpoint}
           deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
           connectionOpen={hasOpenConnection(shell.tabs)}
           endpointsVersion={endpointsVersion}

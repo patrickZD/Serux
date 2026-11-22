@@ -1,4 +1,4 @@
-import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type OpErrorCode, type Snapshot } from "./api";
+import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Snapshot } from "./api";
 
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
 export interface FakeAi extends AiApi {
@@ -18,6 +18,8 @@ export interface FakeAi extends AiApi {
   /** The next operation (any) rejects with this code, once. */
   failNext: (code: OpErrorCode) => void;
   setEndpoint: (endpoint: EndpointBrief | null) => void;
+  /** The endpoints the model picker lists. */
+  setOptions: (options: EndpointOption[]) => void;
   /** Events delivered before the attach call resolves, to test the buffering. */
   early: AiEventBody[];
 }
@@ -42,6 +44,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
   let seq = initial.seq;
   let conversation = initial.conversation;
   let failure: OpErrorCode | null = null;
+  let options: EndpointOption[] = [];
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
 
   const call = async (name: string): Promise<void> => {
@@ -76,6 +79,9 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     setEndpoint: (e) => {
       endpoint = e;
     },
+    setOptions: (o) => {
+      options = o;
+    },
     attach: async (onEvent) => {
       fake.attaches += 1;
       sink = onEvent;
@@ -105,6 +111,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     switchEndpoint: (id) => call(`switch:${id}`),
     newChat: () => call("new"),
     defaultEndpoint: async () => endpoint,
+    endpointOptions: async () => options,
   };
   return fake;
 }

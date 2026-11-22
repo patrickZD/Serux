@@ -1,0 +1,173 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { initI18n } from "../i18n";
+import { AiPanel } from "./AiPanel";
+import type { EndpointOption } from "./api";
+import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
+import { createFakeHistory } from "./fakeHistory";
+
+const OPTIONS: EndpointOption[] = [
+  { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b", protocol: "openai", analysisOnly: false },
+  { id: "ollama", name: "Local Ollama", model: "llama3", protocol: "openai", analysisOnly: true },
+  { id: "claude", name: "Claude", model: "claude-opus-5-5", protocol: "anthropic", analysisOnly: false },
+];
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+afterEach(cleanup);
+
+/** What the panel was asked to save for a device, as `[device, endpoint]`. */
+type Remembered = [string, string][];
+
+async function mount(
+  over: { device?: string | null; deviceEndpoint?: string | null } = {},
+): Promise<FakeAi & { remembered: Remembered }> {
+  const remembered: Remembered = [];
+  const api = Object.assign(createFakeAi(blankSnapshot()), { remembered });
+  api.setOptions(OPTIONS);
+  render(
+    <AiPanel
+      api={api}
+      history={createFakeHistory()}
+      device={over.device === undefined ? "thor" : over.device}
+      deviceEndpoint={over.deviceEndpoint ?? null}
+      onRememberEndpoint={async (device, endpoint) => void remembered.push([device, endpoint])}
+      connectionOpen={false}
+      endpointsVersion={0}
+      collapsed={false}
+      onToggle={() => {}}
+      onOpenSettings={() => {}}
+    />,
+  );
+  await screen.findByRole("textbox");
+  return api;
+}
+
+const picker = () => screen.getByRole("button", { name: /qwen2\.5-32b|llama3|claude-opus/ });
+
+describe("model picker (T59, DESIGN.md 3.6)", () => {
+  it("shows the model and the endpoint label of the endpoint in use", async () => {
+    await mount();
+
+    expect(await screen.findByRole("button", { name: "qwen2.5-32b · Lab vLLM" })).toBeTruthy();
+  });
+
+  it("lists the configured endpoints and marks the one that only analyses", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    expect(within(list).getAllByRole("option")).toHaveLength(3);
+    const ollama = within(list).getByRole("option", { name: /llama3/ });
+    expect(within(ollama).getByText("Analysis only")).toBeTruthy();
+    expect(within(list).getByRole("option", { name: /qwen2\.5-32b/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("switches inside the same protocol and remembers the choice for the device", async () => {
+    const api = await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
+
+    await waitFor(() => expect(api.remembered).toEqual([["thor", "ollama"]]));
+    expect(api.calls).toEqual(["switch:ollama"]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("switches without remembering anything when there is no device", async () => {
+    const api = await mount({ device: null });
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
+
+    await waitFor(() => expect(api.calls).toEqual(["switch:ollama"]));
+    expect(api.remembered).toEqual([]);
+  });
+
+  it("says before the choice that another kind of endpoint opens a new conversation", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const list = await screen.findByRole("listbox");
+    expect(within(within(list).getByRole("option", { name: /claude-opus/ })).getByText("Opens a new conversation")).toBeTruthy();
+    expect(within(within(list).getByRole("option", { name: /llama3/ })).queryByText("Opens a new conversation")).toBeNull();
+  });
+
+  it("does not remember a choice the backend refused", async () => {
+    const api = await mount();
+    api.failNext("busy");
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
+
+    expect(await screen.findByText("The previous turn is still running.")).toBeTruthy();
+    expect(api.calls).toEqual(["switch:ollama"]);
+    expect(api.remembered).toEqual([]);
+  });
+
+  it("closes on Esc and on a click outside, and keeps the choice as it was", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+    fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(picker());
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("is off while a turn runs, because the backend only switches when idle", async () => {
+    const api = await mount();
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "lab", model: "qwen2.5-32b" });
+    });
+
+    expect((picker() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("starts from the endpoint saved for the device when the conversation has none yet", async () => {
+    await mount({ deviceEndpoint: "claude" });
+
+    expect(await screen.findByRole("button", { name: "claude-opus-5-5 · Claude" })).toBeTruthy();
+  });
+
+  it("opens from the /model command", async () => {
+    await mount();
+    const box = await screen.findByRole("textbox");
+    fireEvent.change(box, { target: { value: "/model" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    expect(await screen.findByRole("listbox", { name: "Model" })).toBeTruthy();
+  });
+});
+
+describe("near the context limit (T59, DESIGN.md 4.9.12)", () => {
+  it("offers a new conversation next to the notice, and starts one on the button", async () => {
+    const api = createFakeAi(
+      blankSnapshot({ items: [{ kind: "notice", itemId: 5, notice: "context_near", text: "" }] }),
+    );
+    render(
+      <AiPanel api={api} history={createFakeHistory()} device={null} connectionOpen={false} endpointsVersion={0}
+        collapsed={false} onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new conversation" }));
+
+    await waitFor(() => expect(api.calls).toContain("new"));
+  });
+
+  it("puts no button on other notices", async () => {
+    const api = createFakeAi(blankSnapshot({ items: [{ kind: "notice", itemId: 5, notice: "compacted", text: "" }] }));
+    render(
+      <AiPanel api={api} history={createFakeHistory()} device={null} connectionOpen={false} endpointsVersion={0}
+        collapsed={false} onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+
+    await screen.findByText("Earlier content was condensed");
+    expect(screen.queryByRole("button", { name: "Start a new conversation" })).toBeNull();
+  });
+});

@@ -778,10 +778,14 @@
       "stop": "Stop the current turn",
       "help": "Show command help",
       "unknown": "No such command: {{word}}. Type / to see the commands.",
-      "helpTitle": "Commands in this box:",
-      "modelTitle": "Choose a model",
-      "modelBody": "The next message uses the endpoint you pick."
-    }
+      "helpTitle": "Commands in this box:"
+    },
+    "model": {
+      "label": "Model",
+      "analysisOnly": "Analysis only",
+      "newConversation": "Opens a new conversation"
+    },
+    "contextNew": "Start a new conversation"
   },
   "consent": {
     "title": "Send data to a cloud model?",

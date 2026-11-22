@@ -16,9 +16,9 @@ afterEach(cleanup);
 async function mount(): Promise<{ api: FakeAi; history: FakeHistory }> {
   const api = createFakeAi(blankSnapshot());
   const history = createFakeHistory();
-  history.setEndpoints([
-    { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" },
-    { id: "cloud", name: "Cloud", model: "claude" },
+  api.setOptions([
+    { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b", protocol: "openai", analysisOnly: false },
+    { id: "cloud", name: "Cloud", model: "gpt-x", protocol: "openai", analysisOnly: false },
   ]);
   render(
     <AiPanel api={api} history={history} device={null} connectionOpen={false} endpointsVersion={0}
@@ -141,14 +141,14 @@ describe("slash menu: running the commands locally", () => {
     expect(((await screen.findByRole("searchbox")) as HTMLInputElement).value).toBe("");
   });
 
-  it("/model lists the configured endpoints and switches to the one picked", async () => {
+  it("/model opens the model picker; picking an endpoint switches to it", async () => {
     const { api } = await mount();
     type("/model");
     key("Enter");
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(await within(dialog).findByRole("button", { name: /Cloud/ }));
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    fireEvent.click(within(list).getByRole("option", { name: /Cloud/ }));
     await waitFor(() => expect(api.calls).toEqual(["switch:cloud"]));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Model" })).toBeNull());
   });
 
   it("/help adds a note that lists the commands and sends nothing", async () => {

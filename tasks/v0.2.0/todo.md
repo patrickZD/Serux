@@ -143,10 +143,12 @@ product_version: v0.2.0
   - 与任务原文的差别：（1）“已中断”沿用 DESIGN 和 i18n 已有文案，没有改成“已停止”；回合级的“已停止”仍在输入框上方状态行。（2）“回到最新”按 DESIGN 文案，不是“回到底部”。（3）思考块耗时由窗口计时，快照恢复的思考块不显示耗时（事件里没有时间戳）。（4）图标没有 `check`，复制成功只换文字“已复制”。
   - 依赖：T57。文件：`ui/src/ai/{MessageList.tsx,Markdown.tsx,ThinkingBlock.tsx}`、`tools/test_tauri_config.py`（CSP 断言）。没有新的 npm 依赖。规模：M。
 
-- [ ] **T59 模型选择器、换模型与上下文上限（spec Q4、Q5）**
+- [x] **T59 模型选择器、换模型与上下文上限（spec Q4、Q5）**
   - 验收：输入框左上角的选择器列出已配置端点，显示模型名和端点标签，“仅分析”的端点有标记。同一协议的端点之间切换，下条消息用新端点；跨协议切换时开新对话，把旧对话里未发送的引用卡片带过去，并在对话区说明原因。Anthropic 端点开启服务端 compaction，收到的 compaction 块原样留在历史里；OpenAI 兼容端点收到“接近上限”事件时，在对话区提示新开对话并给一个按钮。所选端点按设备记住（写设备档案的 `endpoint`）。
   - Verify：`cargo test -p serux-agent switch`（同协议保留历史、跨协议新会话、compaction 块保留）；`npm test`（选择器、提示与按钮）；`GATE`。
   - 依赖：T58。文件：`ui/src/ai/{ModelPicker.tsx,ContextNotice.tsx}`、`crates/serux-agent/src/conversation.rs`（改）、`src-tauri/src/ai_commands.rs`（改）。规模：M。
+  - 进度 T59（2026-11-23）：完成，只改了界面。后端早已有：`switch_endpoint`（同协议保留历史，跨协议 `start_over`）、`context-management` 的 compaction（`serux-llm` 的 `compact-2026-01-12`）、`ContextNear` 提示；`cargo test -p serux-agent switch` 3 个通过，没有改 Rust。新增 `ui/src/ai/ModelPicker.tsx`，`AiApi.endpointOptions`（端点、协议、是否仅分析），`AiPanel` 的 `deviceEndpoint`、`onRememberEndpoint` 两个 prop，`App.tsx` 用 `device_ai_set` 把选择写进设备档案的 `endpoint`（其余 AI 设置原样回传）。`MessageList` 在“接近上限”提示旁加“开始新对话”按钮（放在 `memo` 的条目外面，换回调不会重画全部消息）。`/model` 改为打开这个选择器，T79 的临时端点选择框已删。`npm test -- modelPicker` 12 个，全量 1994 个，typecheck、lint、`check:i18n`、`check:contrast` 通过。变异检查两次：被后端拒绝的切换也写设备档案（1 个失败）；选择器里 Esc 的 `stopPropagation`（没有测试失败，因为选择器在回合运行时是禁用的，这段代码多余，已删）。界面未在真实窗口里看过。
+  - 与任务原文的差别：（1）“把旧对话里未发送的引用卡片带过去”没做：窗口里还没有引用卡片（T61 以后），`ai_send` 的 `refs` 恒为空。（2）“在对话区说明原因”：选项上写“会开新对话”（选之前就看得到），选之后仍是原有的“已换用另一个端点”，没有专门的“因跨协议开了新对话”提示，那要改 Rust 的 `Control::Switched`。（3）保存到设备档案失败时静默，只是下次不记得。（4）对话里选过的端点（`wanted`）优先于设备档案里的端点；换标签不会改变已有对话的端点。（5）没有设备时只在对话里切换，不写任何档案。（6）选择器显示“模型 · 端点名”，Skill 数量不在这个任务里。（7）选择器在回合运行时禁用，因为后端只在空闲时切换。
 
 ### 检查点 C3（T59 之后）
 

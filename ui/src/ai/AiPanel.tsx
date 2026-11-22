@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi, EndpointBrief } from "./api";
+import type { AiApi, EndpointOption } from "./api";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
-import { EndpointChoice } from "./HistoryParts";
 import { HistoryView } from "./HistoryView";
+import { ModelPicker } from "./ModelPicker";
 import { ConsentDialog } from "./ConsentDialog";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { MessageList } from "./MessageList";
@@ -25,6 +25,10 @@ export interface AiPanelProps {
   history?: HistoryApi;
   /** The device of the selected tab, sent with a message; `null` when there is no tab. */
   device: string | null;
+  /** The endpoint saved for that device (F-DEV-07); `null` for the global default. */
+  deviceEndpoint?: string | null;
+  /** Saves the endpoint the person picked as that device's own. Not called without a device. */
+  onRememberEndpoint?: (device: string, endpointId: string) => Promise<void>;
   /** The name of a device id, for the consent dialog; the id is shown when unknown. */
   deviceName?: (id: string) => string | null;
   /** At least one connection is open. */
@@ -155,7 +159,7 @@ function List({ conv, help }: { conv: Conversation; help: boolean }) {
       >
         {chat !== null && (
           <ExternalLinksProvider>
-            <MessageList chat={chat} onRetry={() => void conv.retry()} />
+            <MessageList chat={chat} onRetry={() => void conv.retry()} onNewChat={() => void conv.newChat()} />
           </ExternalLinksProvider>
         )}
         {help && <HelpNote />}
@@ -199,6 +203,22 @@ function NoEndpoint({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
+/** The endpoints the picker lists; read again when the configured endpoints change. */
+function useEndpointOptions(api: AiApi, version: number): EndpointOption[] {
+  const [options, setOptions] = useState<EndpointOption[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api
+      .endpointOptions()
+      .then((list) => alive && setOptions(list))
+      .catch(() => alive && setOptions([]));
+    return () => {
+      alive = false;
+    };
+  }, [api, version]);
+  return options;
+}
+
 /**
  * The AI sidebar (DESIGN.md 3.6, F-AI-01): header, chat list, box. Holds chat
  * items only; terminal bytes never come here. Folded it is a thin rail with one
@@ -209,12 +229,25 @@ export function AiPanel(props: AiPanelProps) {
   const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
   // `null` is closed; the text goes into the search box (`/resume words`).
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
-  const [models, setModels] = useState<EndpointBrief[] | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const options = useEndpointOptions(props.api, props.endpointsVersion);
   const [help, setHelp] = useState(false);
   const historyApi = props.history ?? liveHistoryApi;
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
+  // The endpoint in use: the conversation's, else the one saved for the device, else the default.
+  const saved = options.find((o) => o.id === props.deviceEndpoint);
+  const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
+  const pick = (id: string) => {
+    setPickerOpen(false);
+    void conv.switchEndpoint(id).then((done) => {
+      if (done && props.device !== null) {
+        // The switch itself worked; a device that could not be saved only forgets the choice.
+        void Promise.resolve(props.onRememberEndpoint?.(props.device, id)).catch(() => undefined);
+      }
+    });
+  };
   if (props.collapsed) {
     return (
       <aside className="srx-ai srx-ai--rail" aria-label={t("ai.title")}>
@@ -248,9 +281,19 @@ export function AiPanel(props: AiPanelProps) {
             conv={conv}
             actions={{
               openHistory: setHistoryQuery,
-              openModels: () => void historyApi.endpoints().then(setModels, () => setModels([])),
+              openModels: () => setPickerOpen(true),
               showHelp: () => setHelp(true),
             }}
+            picker={
+              <ModelPicker
+                options={options}
+                current={current}
+                open={pickerOpen}
+                disabled={conv.running}
+                onOpenChange={setPickerOpen}
+                onPick={pick}
+              />
+            }
           />
         </>
       )}
@@ -264,18 +307,6 @@ export function AiPanel(props: AiPanelProps) {
           activeId={conv.chat?.conversation ?? null}
           onResumed={() => setHistoryQuery(null)}
           onClose={() => setHistoryQuery(null)}
-        />
-      )}
-      {models !== null && (
-        <EndpointChoice
-          title={t("ai.slash.modelTitle")}
-          body={t(models.length === 0 ? "history.pickNone" : "ai.slash.modelBody")}
-          endpoints={models}
-          onPick={(id) => {
-            setModels(null);
-            void conv.switchEndpoint(id);
-          }}
-          onCancel={() => setModels(null)}
         />
       )}
       {consent != null && (

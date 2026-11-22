@@ -124,6 +124,14 @@ export interface EndpointBrief {
   model: string;
 }
 
+/** One configured endpoint, as the model picker lists it (DESIGN.md 3.6). */
+export interface EndpointOption extends EndpointBrief {
+  /** The protocol decides whether a switch keeps the history (same) or opens a new conversation. */
+  protocol: "anthropic" | "openai";
+  /** The endpoint does not call tools: it can only analyse what it is given. */
+  analysisOnly: boolean;
+}
+
 /** Everything the window needs to draw the conversation again after a reload. */
 export interface Snapshot {
   conversation: string;
@@ -199,6 +207,8 @@ export interface AiApi {
   newChat: () => Promise<void>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
+  /** Every configured endpoint, for the model picker. */
+  endpointOptions: () => Promise<EndpointOption[]>;
 }
 
 function isAiEvent(frame: unknown): frame is AiEvent {
@@ -245,6 +255,17 @@ async function defaultEndpoint(): Promise<EndpointBrief | null> {
   return found === undefined ? null : { id: found.id, name: found.name, model: found.model };
 }
 
+async function endpointOptions(): Promise<EndpointOption[]> {
+  const { endpoints } = await endpointList();
+  return endpoints.map((e) => ({
+    id: e.id,
+    name: e.name,
+    model: e.model,
+    protocol: e.protocol,
+    analysisOnly: e.tools === "no",
+  }));
+}
+
 export const liveAiApi: AiApi = {
   attach,
   send: (device, text) =>
@@ -255,6 +276,7 @@ export const liveAiApi: AiApi = {
   switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),
   newChat: () => op("ai_new", {}),
   defaultEndpoint,
+  endpointOptions,
 };
 
 // ---- conversation history (T76, DESIGN.md 4.9.13) ---------------------------

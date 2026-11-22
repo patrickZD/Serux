@@ -618,3 +618,84 @@
 .srx-ai__slashitem--on {
   background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
 }
+
+/* The model picker above the box (DESIGN.md 3.6). */
+.srx-ai__picker {
+  position: relative;
+  align-self: flex-start;
+  padding: 4px 8px 0;
+}
+
+.srx-ai__pickbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.srx-ai__pickbtn:hover:not(:disabled) {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__pickbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.srx-ai__pickbtn:focus-visible,
+.srx-ai__pickitem:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-ai__picklist {
+  position: absolute;
+  left: 8px;
+  bottom: 100%;
+  z-index: 4;
+  min-width: 240px;
+  margin-bottom: 4px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: var(--srx-shadow-lg);
+  overflow: hidden;
+}
+
+.srx-ai__pickitem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.srx-ai__pickitem span {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__pickitem--on {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
+.srx-ai__badge {
+  padding: 0 6px;
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.srx-ai__notice-act {
+  align-self: flex-start;
+}

@@ -778,10 +778,14 @@
       "stop": "停止当前回合",
       "help": "显示命令说明",
       "unknown": "没有这个命令：{{word}}。输入 / 查看可用命令。",
-      "helpTitle": "输入框里的命令：",
-      "modelTitle": "选择模型",
-      "modelBody": "下一条消息会使用你选的端点。"
-    }
+      "helpTitle": "输入框里的命令："
+    },
+    "model": {
+      "label": "模型",
+      "analysisOnly": "仅分析",
+      "newConversation": "会开新对话"
+    },
+    "contextNew": "开始新对话"
   },
   "consent": {
     "title": "把数据发给云端模型？",

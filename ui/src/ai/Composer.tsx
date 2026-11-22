@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -63,7 +63,16 @@ function Actions({
  * box still takes `/` commands; plain text goes to the backend, which answers
  * `busy`, and stays in the box.
  */
-export function Composer({ conv, actions }: { conv: Conversation; actions: ComposerActions }) {
+export function Composer({
+  conv,
+  actions,
+  picker,
+}: {
+  conv: Conversation;
+  actions: ComposerActions;
+  /** The model picker, drawn above the box. */
+  picker?: ReactNode;
+}) {
   const { t } = useTranslation();
   const ids = useId();
   const [draft, setDraft] = useState("");
@@ -148,6 +157,7 @@ export function Composer({ conv, actions }: { conv: Conversation; actions: Compo
           onPick={(c) => run(c.name, "")}
         />
       )}
+      {picker}
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}
