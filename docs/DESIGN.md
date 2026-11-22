@@ -857,7 +857,7 @@ F-SER-10 只有两条限制：连接名唯一，一个串口同一时刻只被�
 
 ### 3.10 插件与工作流
 
-状态：设计稿，未实现，ROADMAP 排在 v0.8 起（ADR-0045，维护者 2026-11-22 批准方向并回答了待确认问题）。可视化编辑器单独成版 v0.8.5，在 v0.8 之后、v0.9 之前（§3.10.6）。欢迎页的“工作流”区块在此之前灰色，标“后续版本”。原型见图 2、图 13 和图 16（可视化编辑器）。
+状态：设计稿，未实现，ROADMAP 排在 v0.8 起（ADR-0045，维护者 2026-11-22 批准方向并回答了待确认问题）。可视化编辑器单独成版 v0.8.5，在 v0.8 之后、v0.9 之前（§3.10.6）。欢迎页的“工作流”区块在此之前灰色，标“后续版本”。原型见图 2、图 13 和图 17（可视化编辑器）。
 
 **是什么。** 工作流是一份写好的流程，例如“Thor 网口不通排查”：问用户哪个网口，读本机路由表，发几条检查命令，请 AI 分析，写出结论。FAE 点“运行”，Serux 按顺序做，每一步都看得见，需要确认的地方停下来等人。插件是装进 Serux 的包，里面带工作流，也可以带 Skill、控制台配置文件、知识包和设置页。团队把常用流程做成插件，别的 FAE 安装后即可使用。工作流不限于排障，也可以是自动化任务，例如“批量采集软件版本”（对选中的多台设备各读一遍版本）、“刷机检查单”、“每日健康检查报告”。由用户点“运行”或确认 AI 的建议才启动，没有定时启动，应用关闭时不运行。
 
@@ -976,7 +976,7 @@ F-SER-10 只有两条限制：连接名唯一，一个串口同一时刻只被�
 
 #### 3.10.6 可视化编辑器（v0.8.5）
 
-状态：设计稿，v0.8.5 实现（ADR-0045“可视化编辑器”）。维护者 2026-11-22 决定主编辑器是**自由画布**（节点图），纵向列表降为次要的“大纲视图”，取代 ADR-0045 和研究文档早先的“列表优先”建议。v0.8 先提供带实时校验的文本编辑器，可视化编辑器在它之上增加。文本、画布、大纲三种视图改的是同一份文件，可以随时切换。原型见图 16。
+状态：设计稿，v0.8.5 实现（ADR-0045“可视化编辑器”）。维护者 2026-11-22 决定主编辑器是**自由画布**（节点图），纵向列表降为次要的“大纲视图”，取代 ADR-0045 和研究文档早先的“列表优先”建议。v0.8 先提供带实时校验的文本编辑器，可视化编辑器在它之上增加。文本、画布、大纲三种视图改的是同一份文件，可以随时切换。原型见图 17。
 
 **布局。**
 
@@ -1893,6 +1893,8 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 `items[]` 的每一项：`id`、`title`、`deviceIds`、`createdAt`、`updatedAt`、`lastModel`、`lastEndpointId`、`turns`、`unreadable`（bool）、`snippet`（只在有 `query` 时有，最长 120 个字符，纯文本）。设备名不在这里，窗口按 `deviceIds` 取设备档案。
 
 **列表与搜索的实现细节（T75，2026-11-22）。** `serux-store::conversation_list::{list, search}` 各返回一页 `Listing { items, nextCursor?, partial }`。`cursor` 是 `<updated_at 的 Unix 纳秒>:<id>`，取下一页时只留排序键严格小于它的条目；窗口当作不透明字符串，格式不合返回“输入不合法”。`unreadable` 条目的排序键和 `createdAt`、`updatedAt` 取目录名里的时间。`list` 只列目录名合 id 格式的真实目录（符号链接、普通文件、别的名字都不算对话），读取最近 `MAX_SCANNED_DIRS`（1000）个，目录更多时 `partial = true`。`meta.json` 超过 1 MiB 按不可读处理。`search` 的补充规则：不可读条目不参与搜索（没有标题，也不可恢复）；用户文字取 `out` 行里去掉 `<serux_context>` 块和引用卡片之后的部分（规则同 `serux-agent::prompt::person_text`，`serux-store` 不能依赖 `serux-agent`，所以在存储侧有一份同样规则的拷贝，测试钉住两个标记），助手文字取 `in` 行的 `text` 块；标题命中时 `snippet` 取自标题，不再读 `chat.jsonl`；`chat.jsonl` 里超过 4 MiB 的单行跳过；读不开的 `chat.jsonl` 按没有命中处理，不使整个搜索失败；一次调用读满 500 个对话或 64 MiB 就停，`partial = true` 且不给 `nextCursor`；取消时返回 `SearchCancelled`，不返回已找到的部分（每个对话开始前和每 1024 行各问一次 `should_stop`）。`snippet` 把空白和控制字符合并成一个空格，不超过 120 个字符，取自原文，大小写按字符折叠。`limit` 必须在 1 到 50，`query` 去首尾空白后 1 到 200 个字符。
+
+**命令的实现细节（T76，2026-11-22）。** 五个命令都是 `async`，磁盘读写在 `spawn_blocking` 里，窗口只传 id、`device`（设备 id）和查找文字。参数是顶层的（Tauri 会把 `requestId`、`endpointId` 转成 `request_id`、`endpoint_id`），不是一个对象。`conversation_list` 的返回在 DESIGN 原有三个字段之外多一个 `cancelled`（bool）：搜索被新的 `requestId` 取代时返回 `{ items: [], partial: false, cancelled: true }`，不是错误，窗口丢弃它。新请求在到达时（进入线程池之前）就记为最新，所以已在运行的旧搜索立刻看到。没有 `requestId` 的请求不登记也不取消别人。`conversation_get_meta` 返回 `id`、`title`、`deviceIds`、`createdAt`、`updatedAt`、`lastEndpointId`、`lastModel`、`turns`、`resumedFrom`（可省）、`bytes`，字段名同列表的 `items[]`。`conversation_resume` 返回 `{ snapshot, truncatedTurns }`，或错误对象 `{ kind }`：`busy`、`not_found`、`unreadable`、`endpoint_missing`（带 `endpoint`）、`not_portable`、`redaction`、`audit`（见上文 T74）；成功时窗口同时从事件流收到 `Reset`、`ConversationChanged` 和全部条目，`ConversationChanged` 在 T71 已有，本任务没有新增事件。其余四个命令的错误是 `{ kind }`：`invalid_id`（不合 id 格式）、`invalid_input`（带 `field`：`device`、`query`、`limit`、`cursor`）、`not_found`、`unreadable`、`in_use`、`failed`；错误里没有路径。`conversation_delete` 对不存在的 id 返回 `{ removed: false }`，不是错误；符号链接或联接点不是对话，一律按不存在处理，不跟随。`conversation_delete` 和 `conversation_clear_all` 在 `ConversationFiles` 的锁里逐个目录删除，所以删除期间恢复不能把同一个目录打开；活动对话是 `in_use`（清空时跳过）。“活动对话”指已经建了目录的当前对话，还没发过第一条消息的对话没有目录，没有东西可删。Tauri 的 capability 清单只列窗口调用，应用自己的命令不需要逐条加权限，本任务没有改它。
 
 **事件增加。** `AiOp` 增加 `Resume`。`AiEvent` 增加 `ConversationChanged { id }`（`New`、`Resume`、首次发送创建对话目录后各发一次），`Notice.kind` 增加 `resume_truncated`（带 `turns`）、`resume_partial`（带 `line`）、`resumed`。`Closed` 事件保留为类型但不再发出。`Reset` 在 `New` 和 `Resume` 时发，`seq` 不归零。
 
