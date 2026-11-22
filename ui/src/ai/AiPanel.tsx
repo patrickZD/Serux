@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import type { AiApi } from "./api";
 import { ConsentDialog } from "./ConsentDialog";
+import { ExternalLinksProvider } from "./ExternalLinks";
 import { MessageList } from "./MessageList";
 import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
@@ -203,7 +204,11 @@ function List({ conv }: { conv: Conversation }) {
         onScroll={stick.onScroll}
         onWheel={stick.onWheel}
       >
-        {chat !== null && <MessageList chat={chat} onRetry={() => void conv.retry()} />}
+        {chat !== null && (
+          <ExternalLinksProvider>
+            <MessageList chat={chat} onRetry={() => void conv.retry()} />
+          </ExternalLinksProvider>
+        )}
       </div>
       {/* Said when an item completes, never per token; the list above is not a live region. */}
       <div className="srx-ai__sr" aria-live="polite">

@@ -322,6 +322,23 @@
   color: var(--srx-accent-primary);
 }
 
+.srx-md__link--live {
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.srx-md__link--live:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-md__dialogurl {
+  margin: 8px 0 0;
+  font-family: var(--srx-font-mono, monospace);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .srx-md__url {
   color: var(--srx-fg-muted);
 }

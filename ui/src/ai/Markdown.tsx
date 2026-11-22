@@ -3,12 +3,15 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import { copyText } from "../terminal/clipboard";
+import { checkExternalUrl } from "./externalLink";
+import { useExternalLinks } from "./ExternalLinks";
 import { parseMarkdown, type Block, type Inline } from "./markdownParse";
 
-// Safe Markdown view (DESIGN.md 3.6.1, RL-15). Every string reaches the DOM as a
-// React text node; there is no HTML string, no anchor and no image element.
-// Links have no opener in the app, so they show their text and URL and open
-// nothing. A model cannot turn a message into something clickable.
+// Safe Markdown view (DESIGN.md 3.6.1, 4.9.15, RL-15). Every string reaches the DOM as a
+// React text node; there is no HTML string and no image element. A link that
+// passes the check is an anchor without `href`, so the WebView can never
+// navigate by itself; a click or Enter/Space asks the app to open it in the
+// system browser. Any other link shows its text and URL and does nothing.
 
 function Inlines({ nodes }: { nodes: readonly Inline[] }): ReactNode {
   return nodes.map((n, i) => {
@@ -36,12 +39,7 @@ function Inlines({ nodes }: { nodes: readonly Inline[] }): ReactNode {
           </em>
         );
       case "link":
-        return (
-          <span key={i} className="srx-md__link">
-            <Inlines nodes={n.c} />
-            {n.url !== "" && <span className="srx-md__url"> ({n.url})</span>}
-          </span>
-        );
+        return <LinkView key={i} nodes={n.c} url={n.url} />;
       case "image":
         return (
           <span key={i} className="srx-md__image">
@@ -51,6 +49,64 @@ function Inlines({ nodes }: { nodes: readonly Inline[] }): ReactNode {
         );
     }
   });
+}
+
+function plainText(nodes: readonly Inline[]): string {
+  return nodes
+    .map((n) => {
+      switch (n.t) {
+        case "text":
+        case "code":
+          return n.s;
+        case "strong":
+        case "em":
+        case "link":
+          return plainText(n.c);
+        case "image":
+          return n.alt;
+        case "br":
+          return " ";
+      }
+    })
+    .join("");
+}
+
+/** A link that may open is a focusable anchor; any other is text with its URL (RL-15). */
+function LinkView({ nodes, url }: { nodes: readonly Inline[]; url: string }) {
+  const links = useExternalLinks();
+  const check = checkExternalUrl(url);
+  if (!check.ok) {
+    return (
+      <span className="srx-md__link">
+        <Inlines nodes={nodes} />
+        {url !== "" && <span className="srx-md__url"> ({url})</span>}
+      </span>
+    );
+  }
+  const activate = () => links.request(check.href, check.host);
+  // The host is shown unless the link text already names it, so "click here" cannot hide the target.
+  const showHost = !plainText(nodes).toLowerCase().includes(check.host);
+  return (
+    <a
+      role="link"
+      tabIndex={0}
+      className="srx-md__link srx-md__link--live"
+      title={check.href}
+      onClick={(e) => {
+        e.preventDefault();
+        activate();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate();
+        }
+      }}
+    >
+      <Inlines nodes={nodes} />
+      {showHost && <span className="srx-md__url"> ({check.host})</span>}
+    </a>
+  );
 }
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {

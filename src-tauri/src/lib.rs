@@ -15,6 +15,7 @@ pub mod endpoint_commands;
 pub mod endpoint_runtime;
 pub mod endpoint_test;
 pub mod export_commands;
+pub mod external_link;
 pub mod keymap_commands;
 pub mod open_serial;
 pub mod pending_events;
@@ -58,6 +59,7 @@ macro_rules! app_handler {
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,
+            external_link::open_external_url,
             export_commands::record_search,
             export_commands::record_window,
             serial_commands::session_send_break,
@@ -132,6 +134,7 @@ pub fn run() {
     startup::clean_expired_in_default_home();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(terminal::Sessions::default())
         .manage(serial_commands::LiveConnections::default())
         .manage(ssh_commands::SshConnections::default())

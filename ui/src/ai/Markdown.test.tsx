@@ -127,17 +127,18 @@ describe("Markdown safety (RL-15)", () => {
 
   it("makes no img, script, anchor or event attribute", () => {
     const c = md(hostile);
-    expect(c.querySelector("img, script, a, [onerror], [href], [src]")).toBeNull();
+    expect(c.querySelector("img, script, [onerror], [href], [src]")).toBeNull();
   });
 
   it("shows angle brackets as text", () => {
     expect(md("<script>alert(1)</script>").textContent).toBe("<script>alert(1)</script>");
   });
 
-  it("shows a link as its text with the URL visible, and an image as alt text and URL", () => {
-    const c = md("[click](https://example.test/p) and ![logo](https://a/b.png)");
-    expect(c.textContent).toBe("click (https://example.test/p) and logo (https://a/b.png)");
-    expect(c.querySelector(".srx-md__url")?.textContent?.trim()).toBe("(https://example.test/p)");
+  it("shows a refused link as its text with the URL visible, and an image as alt text and URL", () => {
+    const c = md("[click](ftp://example.test/p) and ![logo](https://a/b.png)");
+    expect(c.textContent).toBe("click (ftp://example.test/p) and logo (https://a/b.png)");
+    expect(c.querySelector(".srx-md__url")?.textContent?.trim()).toBe("(ftp://example.test/p)");
+    expect(c.querySelector("a")).toBeNull();
   });
 
   it("does not use dangerouslySetInnerHTML", async () => {
@@ -150,10 +151,10 @@ describe("Markdown safety (RL-15)", () => {
 describe("Markdown while streaming", () => {
   const sample = "# T\n\nA **bold** and `code` [l](http://x/y)\n\n- a\n- b\n\n```sh\nls\n```\n\n> q\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
 
-  it("renders every prefix without throwing and without a link or image element", () => {
+  it("renders every prefix without throwing and without an image element or href", () => {
     for (let n = 0; n <= sample.length; n += 1) {
       const c = render(<Markdown text={sample.slice(0, n)} />).container;
-      expect(c.querySelector("a, img, script")).toBeNull();
+      expect(c.querySelector("img, script, [href]")).toBeNull();
       cleanup();
     }
   });

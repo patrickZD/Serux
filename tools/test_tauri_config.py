@@ -135,6 +135,18 @@ class RealConfigTest(unittest.TestCase):
         names = [p if isinstance(p, str) else p.get("identifier", "") for p in permissions]
         self.assertEqual([n for n in names if n.startswith(("dialog:", "fs:"))], [])
 
+    def test_the_window_gets_no_opener_permission_and_links_go_through_one_command(self):
+        # Links open from the Rust command open_external_url, which checks the
+        # URL (DESIGN.md 4.9.15, ADR-0047). A general opener permission would let
+        # the page open any path or URL itself.
+        permissions = self.load("capabilities/default.json")["permissions"]
+        names = [p if isinstance(p, str) else p.get("identifier", "") for p in permissions]
+        self.assertEqual([n for n in names if "opener" in n], [])
+        cap = {"windows": ["main"], "permissions": ["opener:default"]}
+        self.assertTrue(capability_problems(cap))
+        cap = {"windows": ["main"], "permissions": [{"identifier": "opener:allow-open-url"}]}
+        self.assertTrue(capability_problems(cap))
+
     def test_main_window_minimum_width_allows_the_760_fold_point(self):
         window = self.load("tauri.conf.json")["app"]["windows"][0]
         self.assertEqual(window["label"], "main")
