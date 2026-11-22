@@ -628,13 +628,24 @@ mod tests {
             },
         ));
 
+        // Wait for each change instead of sleeping a fixed time: a busy machine
+        // (the whole workspace testing at once) can starve the 5 ms poll.
+        let wait_for = |want: ConnectionStatus| {
+            let seen = Arc::clone(&seen);
+            async move {
+                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                while !lock(&seen).contains(&want) && std::time::Instant::now() < deadline {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        };
         lock(&s.world.ports).clear();
         for p in lock(&s.world.opened).iter() {
             p.link.disconnect();
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        wait_for(ConnectionStatus::Reconnecting).await;
         *lock(&s.world.ports) = vec![usb("COM7", "A50285BI")];
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        wait_for(ConnectionStatus::Connected).await;
         stop.store(true, Ordering::Relaxed);
         tokio::time::timeout(Duration::from_secs(2), task)
             .await
