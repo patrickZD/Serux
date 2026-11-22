@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { liveAiApi } from "./ai/api";
+import type { FakeAi } from "./ai/fakeApi";
 import { initI18n } from "./i18n";
 import { openSerial } from "./serial/api";
 import { DEFAULT_SETTINGS } from "./settings/api";
@@ -65,6 +67,7 @@ vi.mock("./keys/api", () => ({
         { command: "session.new", keys: "Ctrl+T", when: "focus:app", defaultKeys: "Ctrl+T" },
         { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
         { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
+        { command: "ai.toggle_sidebar", keys: "Ctrl+]", when: "focus:app", defaultKeys: "Ctrl+]" },
         { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
         { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
       ],
@@ -147,6 +150,12 @@ vi.mock("./settings/endpointsApi", async (importOriginal) => ({
     test: async () => undefined,
   },
 }));
+vi.mock("./ai/api", async (orig) => {
+  const real = await orig<typeof import("./ai/api")>();
+  const { createFakeAi } = await import("./ai/fakeApi");
+  // The real commands need Tauri. The fake has an endpoint, so the box shows.
+  return { ...real, liveAiApi: createFakeAi() };
+});
 vi.mock("./settings/storageApi", () => ({
   storageUsage: async () => {
     h.usageCalls += 1;
@@ -2436,5 +2445,92 @@ describe("App session ended block (DESIGN.md 3.1.18, AC-86 to AC-88)", () => {
       expect(await screen.findByText("Another program has the port open. Close it there first.")).toBeTruthy();
       expect((screen.getByRole("button", { name: "Reconnect" }) as HTMLButtonElement).disabled).toBe(false);
     });
+  });
+});
+
+describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
+  const boot = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+  };
+  const panel = () => screen.queryByRole("complementary", { name: "AI" });
+  const ctrl = (key: string) => fireEvent.keyDown(document.body, { key, ctrlKey: true });
+
+  it("has no sidebar on the first-start welcome page", async () => {
+    await boot();
+
+    expect(panel()).toBeNull();
+  });
+
+  it("shows the sidebar on the right of the terminal once a connection is open", async () => {
+    await boot([view()]);
+
+    expect(await screen.findByRole("complementary", { name: "AI" })).toBeTruthy();
+    const body = document.querySelector(".srx-shell__body");
+    expect(body?.lastElementChild?.getAttribute("aria-label")).toBe("AI");
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+  });
+
+  it("folds and unfolds with Ctrl+], and the key is not sent to the terminal", async () => {
+    await boot([view()]);
+    await screen.findByRole("textbox");
+    await waitFor(() => expect(ctrl("]")).toBe(false));
+
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Unfold AI sidebar" })).toBeTruthy();
+
+    ctrl("]");
+
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+  });
+
+  it("folds from View, AI sidebar, which shows the key and its state", async () => {
+    await boot([view()]);
+    await screen.findByRole("textbox");
+    await waitFor(() => expect(ctrl("]")).toBe(false));
+    ctrl("]");
+    await screen.findByRole("textbox");
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
+    const item = screen.getByRole("menuitemcheckbox", { name: "AI sidebar" });
+    expect(item.textContent).toContain("Ctrl+]");
+    fireEvent.click(item);
+
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+  });
+
+  it("stays after the last connection closes, with the chat usable and an info line", async () => {
+    await boot([view()]);
+    await screen.findByRole("textbox");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+
+    expect(await screen.findByText(/No device connection available/)).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false);
+  });
+});
+
+describe("App AI sidebar empty state (F-AI-01)", () => {
+  const fake = liveAiApi as FakeAi;
+  afterEach(() => fake.setEndpoint({ id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" }));
+
+  it("sends the person to the model endpoints section of the settings", async () => {
+    // jsdom has no Element.scrollTo; record the call so the test sees the jump.
+    const scrolled = vi.fn();
+    Element.prototype.scrollTo = scrolled as unknown as typeof Element.prototype.scrollTo;
+    fake.setEndpoint(null);
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const current = within(dialog).getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "true");
+    expect(current.map((b) => b.textContent)).toEqual(["Model endpoints"]);
+    expect(scrolled).toHaveBeenCalled();
   });
 });

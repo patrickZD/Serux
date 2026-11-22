@@ -9,7 +9,7 @@ export const MENUS = [
   { id: "edit", items: ["edit.copy", "edit.paste", "edit.find"] },
   {
     id: "view",
-    items: ["view.sidebar", "view.text", "view.hex", "view.utf8", "view.gbk", "view.timestamps"],
+    items: ["view.sidebar", "view.ai-sidebar", "view.text", "view.hex", "view.utf8", "view.gbk", "view.timestamps"],
   },
   {
     id: "session",

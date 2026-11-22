@@ -231,7 +231,7 @@ describe("AiPanel: conversation", () => {
 });
 
 describe("AiPanel: no connection open (AC-89)", () => {
-  const info = /No connection is open/;
+  const info = /No device connection available/;
 
   it("never greys the chat out: box, Send and New chat work, and an info line explains", async () => {
     const { api } = await mount({ open: false, snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
@@ -290,5 +290,19 @@ describe("AiPanel: no connection open (AC-89)", () => {
 
     expect(await screen.findByText(/no open connection/)).toBeTruthy();
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("hello");
+  });
+});
+
+describe("AiPanel: devices", () => {
+  it("keeps the draft of one device out of the other's box", async () => {
+    const { view } = await mount();
+    type("half a question for thor");
+
+    view.rerender(
+      <AiPanel api={createFakeAi()} deviceId="other" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
   });
 });

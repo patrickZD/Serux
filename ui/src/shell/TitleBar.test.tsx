@@ -344,7 +344,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     const want: Record<string, string[]> = {
       File: ["Export session log…", "Settings…", "Exit"],
       Edit: ["Copy", "Paste", "Find…"],
-      View: ["Device bar", "Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"],
+      View: ["Device bar", "AI sidebar", "Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"],
       Device: ["New device…", "Device manager…"],
       Tools: ["Command palette", "Statistics…"],
       Help: ["Keyboard shortcuts", "About Serux"],

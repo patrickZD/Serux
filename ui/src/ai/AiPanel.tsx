@@ -297,7 +297,7 @@ export function AiPanel(props: AiPanelProps) {
           <List items={conv.chat?.items ?? []} />
           <Notes conv={conv} />
           <NoConnection show={!conv.hasConnection} />
-          <Composer conv={conv} />
+          <Composer key={props.deviceId} conv={conv} />
         </>
       )}
       {consent != null && (

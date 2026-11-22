@@ -62,6 +62,7 @@ export function SettingsModal({
   availableCommands,
   storage,
   endpoints,
+  initialSection,
   onChange,
   onClose,
 }: {
@@ -80,6 +81,8 @@ export function SettingsModal({
   storage: { readUsage: () => Promise<UsageView>; clean: () => Promise<CleanedView> };
   /** The model endpoints and what can be done with them (DESIGN.md 4.10.3). */
   endpoints: EndpointsApi;
+  /** Opens scrolled to this section, when something sends the person there. */
+  initialSection?: "endpoints";
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
@@ -95,7 +98,7 @@ export function SettingsModal({
   const { t, i18n } = useTranslation();
   const ids = useId();
   const drag = useDraggable<HTMLDivElement>();
-  const [active, setActive] = useState<Section>("appearance");
+  const [active, setActive] = useState<Section>(initialSection ?? "appearance");
   const [failure, setFailure] = useState<string | null>(null);
   // What the slider and the number field show while they are being edited.
   const [lines, setLines] = useState(String(settings.scrollbackLines));
@@ -138,6 +141,13 @@ export function SettingsModal({
       pane.scrollTo({ top: target.offsetTop - pane.offsetTop });
     }
   };
+
+  useEffect(() => {
+    if (initialSection !== undefined) {
+      goTo(initialSection);
+    }
+    // Only on open: later changes of the prop do not move the pane.
+  }, []);
 
   const saveLines = () => {
     const value = parseScrollback(lines);

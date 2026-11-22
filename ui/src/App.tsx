@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
 import { getCatalog, updateDevice, type Catalog } from "./device/api";
+import { AiPanel } from "./ai/AiPanel";
+import { liveAiApi } from "./ai/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
@@ -91,6 +93,7 @@ const MENU_COMMANDS: Readonly<Record<string, string>> = {
   "session.next-tab": "terminal.next_tab",
   "session.close-tab": "terminal.close_tab",
   "view.sidebar": "device.toggle_sidebar",
+  "view.ai-sidebar": "ai.toggle_sidebar",
   "titlebar.collapse": "device.toggle_sidebar",
   "tools.palette": "palette.open",
 };
@@ -112,6 +115,12 @@ export function App() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   // The left bar is open at start. Only the window knows it: not written to disk.
   const [barCollapsed, setBarCollapsed] = useState(false);
+  // The AI sidebar on the right folds the same way (DESIGN.md 3.6).
+  const [aiCollapsed, setAiCollapsed] = useState(false);
+  // Changes when the settings close, so the panel looks again for a model endpoint.
+  const [endpointsVersion, setEndpointsVersion] = useState(0);
+  // The device the AI sidebar shows: the selected tab's, else the one it showed last.
+  const [aiDevice, setAiDevice] = useState<string | null>(null);
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
   // Why the dialog opened instead of the last connection (F-SER-11); none when it needs no reason.
@@ -121,6 +130,8 @@ export function App() {
   // Said when a recent session's device is gone; cleared by the next thing opened.
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Where the settings open when something sends the person to one section.
+  const [settingsAt, setSettingsAt] = useState<"endpoints" | undefined>(undefined);
   // Once a session has been open in this window, closing the last one leads to
   // the home page and not back to the first-start welcome (DESIGN.md 3.1.11).
   const [everOpened, setEverOpened] = useState(false);
@@ -489,6 +500,7 @@ export function App() {
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,
     "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
+    "ai.toggle_sidebar": () => setAiCollapsed((c) => !c),
     "session.new": openChooserFromKey,
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
@@ -498,6 +510,12 @@ export function App() {
     },
   };
   const keymap = useKeymap(keymapApi, commandHandlers);
+  const selectedDeviceId = selectedTab?.deviceId;
+  useEffect(() => {
+    if (selectedDeviceId !== undefined) {
+      setAiDevice(selectedDeviceId);
+    }
+  }, [selectedDeviceId]);
 
   if (!config.loaded) {
     return null;
@@ -543,6 +561,7 @@ export function App() {
     "device.manager": () => setDevicesOpen(true),
     "tools.palette": openPalette,
     "view.sidebar": () => setBarCollapsed((c) => !c),
+    "view.ai-sidebar": () => setAiCollapsed((c) => !c),
     "titlebar.collapse": () => setBarCollapsed((c) => !c),
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void closing.request(selectedTab.connectionId) }),
@@ -572,7 +591,7 @@ export function App() {
         actions={menuActions}
         hints={hints}
         collapsed={barCollapsed}
-        checked={{ "view.sidebar": !barCollapsed }}
+        checked={{ "view.sidebar": !barCollapsed, "view.ai-sidebar": !aiCollapsed }}
       />
       <RecoveryNotice />
       <Toolstrip
@@ -703,6 +722,20 @@ export function App() {
           </div>
         )}
       </div>
+      {aiDevice !== null && (
+        <AiPanel
+          api={liveAiApi}
+          deviceId={aiDevice}
+          connectionOpen={shell.tabs.some((x) => x.deviceId === aiDevice)}
+          endpointsVersion={endpointsVersion}
+          collapsed={aiCollapsed}
+          onToggle={() => setAiCollapsed((c) => !c)}
+          onOpenSettings={() => {
+            setSettingsAt("endpoints");
+            setSettingsOpen(true);
+          }}
+        />
+      )}
       </div>
       <StatusBar
         count={shell.tabs.length}
@@ -739,7 +772,12 @@ export function App() {
           storage={storageApi}
           endpoints={liveEndpointsApi}
           onChange={config.update}
-          onClose={() => setSettingsOpen(false)}
+          initialSection={settingsAt}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsAt(undefined);
+            setEndpointsVersion((v) => v + 1);
+          }}
         />
       )}
       {/* The backend asks here, in the middle of opening or reconnecting an SSH
