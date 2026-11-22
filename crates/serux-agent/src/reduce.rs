@@ -1,0 +1,316 @@
+//! `reduce(state, step) -> events`: the only code that changes a conversation
+//! (DESIGN.md 4.9.10, ADR-0043 D-K). No I/O, no await, no clock: the time comes
+//! in with the step.
+
+use serux_llm::{ContentBlock, Redacted, Role, WireMessage};
+
+use crate::assistant;
+use crate::budget::MAX_AGENT_STEPS;
+use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
+use crate::state::{Control, EndpointRef, Failure, Phase, Resend, State, Step, ToolSlot, TurnStep};
+
+/// The result the model gets for a call the person stopped before it ran.
+pub const STOPPED_TOOL_TEXT: &str = "已被用户停止，未执行";
+
+pub fn reduce(state: &mut State, step: Step) -> Vec<AiEvent> {
+    let mut out = Vec::new();
+    match step {
+        Step::Control { at_ms, op } => control(state, at_ms, op, &mut out),
+        Step::Turn { gen, at_ms, step } => {
+            // A late step of a turn that was stopped, failed or finished.
+            if gen == state.gen && state.phase.is_active() {
+                turn_step(state, at_ms, step, &mut out);
+            }
+        }
+    }
+    out
+}
+
+fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
+    match op {
+        Control::Begin { input, endpoint } if s.phase == Phase::Idle => {
+            s.steps = 0;
+            start_turn(s, at_ms, endpoint, out);
+            let item = Item::User {
+                item_id: s.new_item_id(),
+                text: input.text.clone(),
+                refs: input.refs.clone(),
+            };
+            s.items.push(item.clone());
+            s.emit(out, EventBody::ItemCompleted { item });
+            s.unsent = Some(input);
+        }
+        Control::Retry { endpoint } if s.can_retry() => {
+            let resend = s.failure.map(|f| f.resend);
+            if resend == Some(Resend::History) {
+                s.unsent = None;
+            }
+            start_turn(s, at_ms, endpoint, out);
+        }
+        Control::ContinueSteps { endpoint } if s.phase == Phase::PausedAtStepLimit => {
+            s.steps = 0;
+            start_turn(s, at_ms, endpoint, out);
+        }
+        Control::Abort => stop(s, out),
+        Control::Close => close(s, out),
+        Control::Reset if !s.phase.is_active() => reset(s, out),
+        Control::Switched { endpoint } if s.phase == Phase::Idle => {
+            s.meter.set_limit(endpoint.context_tokens);
+            let text = endpoint.name.clone();
+            s.endpoint = Some(endpoint);
+            notice(s, NoticeKind::Switched, &text, out);
+        }
+        _ => {}
+    }
+}
+
+fn start_turn(s: &mut State, at_ms: u64, endpoint: EndpointRef, out: &mut Vec<AiEvent>) {
+    s.gen += 1;
+    s.turn += 1;
+    s.started_ms = at_ms;
+    s.phase = Phase::Preparing;
+    s.failure = None;
+    s.meter.set_limit(endpoint.context_tokens);
+    let body = EventBody::TurnStarted {
+        turn: s.turn,
+        endpoint: endpoint.id.clone(),
+        model: endpoint.model.clone(),
+    };
+    s.endpoint = Some(endpoint);
+    s.emit(out, body);
+}
+
+fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) {
+    match (s.phase, step) {
+        (
+            Phase::Preparing,
+            TurnStep::AwaitConsent {
+                endpoint_id,
+                endpoint_name,
+                preview,
+            },
+        ) => {
+            s.phase = Phase::AwaitingConsent;
+            let body = EventBody::NeedConsent {
+                endpoint_id,
+                endpoint_name,
+                preview,
+            };
+            s.emit(out, body);
+        }
+        (Phase::AwaitingConsent, TurnStep::ConsentGiven) => s.phase = Phase::Preparing,
+        (Phase::Preparing, TurnStep::Sent { user }) => {
+            s.phase = Phase::Streaming;
+            if let Some(message) = user {
+                s.unsent = None;
+                push_message(s, message);
+                assistant::note_context(s, out);
+            }
+        }
+        (Phase::Streaming, TurnStep::Model(event)) => assistant::on_model(s, at_ms, event, out),
+        (
+            Phase::RunningTools,
+            TurnStep::ToolDone {
+                call_id,
+                content,
+                is_error,
+            },
+        ) => tool_done(s, &call_id, content, is_error, out),
+        (_, TurnStep::Fail(error)) => fail(s, error, out),
+        _ => {}
+    }
+}
+
+/// Append a complete message to the wire history and count its text.
+pub(crate) fn push_message(s: &mut State, message: WireMessage) {
+    s.meter.add_text(assistant::text_bytes(&message));
+    s.history.push(message);
+}
+
+/// The turn ended badly. What was shown stays, marked interrupted; what was
+/// not complete never reaches the history (invariants 2 and 3).
+pub(crate) fn fail(s: &mut State, error: TurnError, out: &mut Vec<AiEvent>) {
+    wind_down(s, out);
+    let resend = if s.unsent.is_some() {
+        Resend::FromInput
+    } else {
+        Resend::History
+    };
+    s.failure = Some(Failure {
+        retryable: error.retryable,
+        resend,
+    });
+    end_turn(
+        s,
+        out,
+        EventBody::TurnFailed {
+            turn: s.turn,
+            error,
+        },
+    );
+}
+
+/// Leave the state consistent whatever phase the turn was in.
+fn wind_down(s: &mut State, out: &mut Vec<AiEvent>) {
+    assistant::interrupt_draft(s, out);
+    if s.phase == Phase::RunningTools {
+        stop_pending_tools(s, out);
+    }
+}
+
+pub(crate) fn end_turn(s: &mut State, out: &mut Vec<AiEvent>, body: EventBody) {
+    s.gen += 1;
+    s.phase = Phase::Idle;
+    s.emit(out, body);
+}
+
+fn stop(s: &mut State, out: &mut Vec<AiEvent>) {
+    if matches!(s.phase, Phase::Idle | Phase::Closed) {
+        return;
+    }
+    wind_down(s, out);
+    s.unsent = None;
+    s.failure = None;
+    notice(s, NoticeKind::Stopped, "", out);
+    let turn = s.turn;
+    end_turn(s, out, EventBody::TurnStopped { turn });
+}
+
+fn close(s: &mut State, out: &mut Vec<AiEvent>) {
+    if s.phase == Phase::Closed {
+        return;
+    }
+    stop(s, out);
+    s.phase = Phase::Closed;
+    s.emit(out, EventBody::Closed);
+}
+
+fn reset(s: &mut State, out: &mut Vec<AiEvent>) {
+    s.items.clear();
+    s.history = serux_llm::History::new();
+    s.draft.clear();
+    s.slots.clear();
+    s.unsent = None;
+    s.failure = None;
+    s.steps = 0;
+    s.meter.clear();
+    s.phase = Phase::Idle;
+    s.emit(out, EventBody::Reset);
+}
+
+pub(crate) fn notice(s: &mut State, kind: NoticeKind, text: &str, out: &mut Vec<AiEvent>) {
+    let item = Item::Notice {
+        item_id: s.new_item_id(),
+        notice: kind,
+        text: text.to_owned(),
+    };
+    s.items.push(item.clone());
+    s.emit(out, EventBody::ItemCompleted { item });
+}
+
+/// Tool calls are asked for results in order, but they may finish in any order.
+fn tool_done(
+    s: &mut State,
+    call_id: &str,
+    content: Redacted,
+    is_error: bool,
+    out: &mut Vec<AiEvent>,
+) {
+    let Some(slot) = s
+        .slots
+        .iter_mut()
+        .find(|t| t.call_id == call_id && t.result.is_none())
+    else {
+        return;
+    };
+    slot.result = Some((content, is_error));
+    let item_id = slot.item_id;
+    finish_tool_item(s, item_id, is_error, out);
+    if s.slots.iter().all(|t| t.result.is_some()) {
+        complete_tools(s, out);
+    }
+}
+
+fn finish_tool_item(s: &mut State, item_id: u64, is_error: bool, out: &mut Vec<AiEvent>) {
+    let state = if is_error {
+        ToolState::Failed
+    } else {
+        ToolState::Done
+    };
+    if let Some(Item::ToolCall {
+        state: slot_state, ..
+    }) = s.item_mut(item_id)
+    {
+        *slot_state = state;
+    }
+    if let Some(item) = s.items.iter().rev().find(|i| i.id() == item_id).cloned() {
+        s.emit(out, EventBody::ItemCompleted { item });
+    }
+}
+
+/// Put the results of the last assistant message into one user message.
+/// Returns how many calls it answered.
+fn push_results(s: &mut State) -> usize {
+    let slots: Vec<ToolSlot> = std::mem::take(&mut s.slots);
+    let blocks = slots
+        .iter()
+        .filter_map(|t| {
+            t.result
+                .as_ref()
+                .map(|(content, is_error)| ContentBlock::ToolResult {
+                    id: t.call_id.clone(),
+                    content: content.clone(),
+                    is_error: *is_error,
+                })
+        })
+        .collect();
+    push_message(
+        s,
+        WireMessage {
+            role: Role::User,
+            blocks,
+        },
+    );
+    slots.len()
+}
+
+/// All results are in: send them back in one message, then pause at the step
+/// limit or get ready for the next request.
+pub(crate) fn complete_tools(s: &mut State, out: &mut Vec<AiEvent>) {
+    let answered = push_results(s);
+    s.steps += u32::try_from(answered).unwrap_or(u32::MAX);
+    if s.steps >= MAX_AGENT_STEPS {
+        s.gen += 1;
+        s.phase = Phase::PausedAtStepLimit;
+        notice(s, NoticeKind::StepLimit, "", out);
+        let body = EventBody::StepLimit {
+            turn: s.turn,
+            steps: s.steps,
+        };
+        s.emit(out, body);
+    } else {
+        s.phase = Phase::Preparing;
+    }
+}
+
+/// Invariant 4: calls that did not finish get an error result, so every
+/// `ToolUse` in the history has its `ToolResult`.
+fn stop_pending_tools(s: &mut State, out: &mut Vec<AiEvent>) {
+    let open: Vec<u64> = s
+        .slots
+        .iter_mut()
+        .filter(|t| t.result.is_none())
+        .map(|t| {
+            t.result = Some((Redacted::fixed(STOPPED_TOOL_TEXT), true));
+            t.item_id
+        })
+        .collect();
+    for item_id in open {
+        finish_tool_item(s, item_id, true, out);
+    }
+    push_results(s);
+}
+
+pub(crate) fn refused() -> TurnError {
+    TurnError::new(ErrorKind::Refused, false, "the model declined to answer")
+}

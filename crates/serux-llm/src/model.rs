@@ -76,6 +76,12 @@ impl Opaque {
     pub fn raw(&self) -> &Value {
         &self.raw
     }
+
+    /// Build a block in another crate's tests. Not compiled into a release.
+    #[cfg(feature = "testing")]
+    pub fn for_tests(raw: Value) -> Self {
+        Self { raw }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

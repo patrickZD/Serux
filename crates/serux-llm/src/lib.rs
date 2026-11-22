@@ -20,7 +20,7 @@ mod sse;
 pub use adapter::{Adapter, AdapterCapabilities, Io, ModelStream, TurnRequest};
 pub use anthropic::{AnthropicAdapter, AnthropicConfig, Compat};
 pub use http::{HttpTransport, TransportOptions};
-pub use mock::ScriptedAdapter;
+pub use mock::{Reply, ScriptedAdapter};
 pub use model::{
     ContentBlock, Egress, History, KeyProvider, LlmError, Opaque, RedactError, Redacted, Redactor,
     Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,

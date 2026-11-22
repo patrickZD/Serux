@@ -1,0 +1,281 @@
+//! The conversation state and the steps that change it (DESIGN.md 4.9.10).
+//!
+//! `State` holds the items (what the window shows) and the wire history (what
+//! the model gets) together. Only `reduce` changes it, so the two cannot drift.
+
+use serux_llm::{History, Opaque, RedactError, Redacted, Redactor, WireMessage};
+use serux_llm::{StreamEvent, TurnRequest};
+
+use crate::budget::ContextMeter;
+use crate::events::{AiEvent, EventBody, Item, ItemId, Preview, Reference, TurnError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Idle,
+    Preparing,
+    AwaitingConsent,
+    Streaming,
+    RunningTools,
+    PausedAtStepLimit,
+    /// The device's last connection closed.
+    Closed,
+}
+
+impl Phase {
+    /// A turn task may be running.
+    pub fn is_active(self) -> bool {
+        matches!(
+            self,
+            Phase::Preparing | Phase::AwaitingConsent | Phase::Streaming | Phase::RunningTools
+        )
+    }
+}
+
+/// What the person typed and attached. Kept until the request is sent, so a
+/// retry after a failed preparation can start again from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserInput {
+    pub text: String,
+    pub refs: Vec<Reference>,
+}
+
+/// The endpoint a turn goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndpointRef {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    pub context_tokens: u64,
+}
+
+/// Changes that come from an operation, not from a running turn.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Control {
+    Begin {
+        input: UserInput,
+        endpoint: EndpointRef,
+    },
+    Retry {
+        endpoint: EndpointRef,
+    },
+    ContinueSteps {
+        endpoint: EndpointRef,
+    },
+    /// The person stopped.
+    Abort,
+    /// The device's last connection closed.
+    Close,
+    /// `New`: forget everything.
+    Reset,
+    /// The next message goes to another endpoint of the same protocol.
+    Switched {
+        endpoint: EndpointRef,
+    },
+}
+
+/// What a running turn reports. Each is checked against the turn's code.
+#[derive(Debug, Clone)]
+pub enum TurnStep {
+    AwaitConsent {
+        endpoint_id: String,
+        endpoint_name: String,
+        preview: Preview,
+    },
+    ConsentGiven,
+    /// The request goes out now. `user` is the new message it carries, if any
+    /// (a resend and a continuation carry none).
+    Sent {
+        user: Option<WireMessage>,
+    },
+    Model(StreamEvent),
+    ToolDone {
+        call_id: String,
+        content: Redacted,
+        is_error: bool,
+    },
+    Fail(TurnError),
+}
+
+#[derive(Debug, Clone)]
+pub enum Step {
+    Control {
+        at_ms: u64,
+        op: Control,
+    },
+    Turn {
+        gen: u64,
+        at_ms: u64,
+        step: TurnStep,
+    },
+}
+
+/// One block of the assistant message that is still arriving.
+#[derive(Debug, Clone)]
+pub(crate) enum DraftBlock {
+    Text(ItemId),
+    Thinking(ItemId),
+    Tool(ItemId, String),
+    Opaque(Opaque),
+}
+
+/// A tool call of the last assistant message and, once known, its result.
+#[derive(Debug, Clone)]
+pub struct ToolSlot {
+    pub call_id: String,
+    pub item_id: ItemId,
+    pub name: String,
+    pub input: serde_json::Value,
+    pub result: Option<(Redacted, bool)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Resend {
+    /// The user message never left: start from the typed input again.
+    FromInput,
+    /// The history already holds everything: request again.
+    History,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Failure {
+    pub retryable: bool,
+    pub resend: Resend,
+}
+
+/// Text the model itself produced, replayed unchanged. The model only ever saw
+/// redacted text, and editing its words would break the cached prefix.
+pub(crate) struct ModelEcho;
+
+impl Redactor for ModelEcho {
+    fn redact(&self, raw: &str) -> Result<String, RedactError> {
+        Ok(raw.to_owned())
+    }
+}
+
+#[derive(Debug)]
+pub struct State {
+    pub(crate) conversation: String,
+    pub(crate) items: Vec<Item>,
+    pub(crate) history: History,
+    pub(crate) phase: Phase,
+    pub(crate) seq: u64,
+    pub(crate) gen: u64,
+    pub(crate) turn: u64,
+    pub(crate) next_item: u64,
+    pub(crate) started_ms: u64,
+    pub(crate) steps: u32,
+    pub(crate) endpoint: Option<EndpointRef>,
+    pub(crate) draft: Vec<DraftBlock>,
+    pub(crate) slots: Vec<ToolSlot>,
+    pub(crate) unsent: Option<UserInput>,
+    pub(crate) failure: Option<Failure>,
+    pub(crate) meter: ContextMeter,
+    /// Body of the `in` line for the answer that just completed.
+    pub(crate) last_response: Option<serde_json::Value>,
+}
+
+impl State {
+    pub fn new(conversation: &str) -> Self {
+        Self {
+            conversation: conversation.to_owned(),
+            items: Vec::new(),
+            history: History::new(),
+            phase: Phase::Idle,
+            seq: 0,
+            gen: 0,
+            turn: 0,
+            next_item: 1,
+            started_ms: 0,
+            steps: 0,
+            endpoint: None,
+            draft: Vec::new(),
+            slots: Vec::new(),
+            unsent: None,
+            failure: None,
+            meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
+            last_response: None,
+        }
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// The code of the running turn. Steps with another code are ignored.
+    pub fn gen(&self) -> u64 {
+        self.gen
+    }
+
+    pub fn turn(&self) -> u64 {
+        self.turn
+    }
+
+    pub fn seq(&self) -> u64 {
+        self.seq
+    }
+
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    pub fn endpoint(&self) -> Option<&EndpointRef> {
+        self.endpoint.as_ref()
+    }
+
+    pub fn unsent(&self) -> Option<&UserInput> {
+        self.unsent.as_ref()
+    }
+
+    pub fn meter(&self) -> &ContextMeter {
+        &self.meter
+    }
+
+    /// The `in` line body of the answer that just completed, once.
+    pub fn take_response(&mut self) -> Option<serde_json::Value> {
+        self.last_response.take()
+    }
+
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    /// Tool calls of the last assistant message that have no result yet.
+    pub fn tools_to_run(&self) -> Vec<&ToolSlot> {
+        self.slots.iter().filter(|s| s.result.is_none()).collect()
+    }
+
+    /// `Retry` is valid only after a failure that can be retried.
+    pub fn can_retry(&self) -> bool {
+        self.phase == Phase::Idle && self.failure.is_some_and(|f| f.retryable)
+    }
+
+    /// What the request of the running turn carries: the history so far plus
+    /// the message that goes with it.
+    pub fn request_with(&self, user: Option<&WireMessage>) -> TurnRequest {
+        let mut req = TurnRequest::empty();
+        req.history = self.history.snapshot();
+        if let Some(message) = user {
+            req.history.push(std::sync::Arc::new(message.clone()));
+        }
+        req
+    }
+
+    pub(crate) fn emit(&mut self, out: &mut Vec<AiEvent>, body: EventBody) {
+        self.seq += 1;
+        out.push(AiEvent {
+            seq: self.seq,
+            conversation: self.conversation.clone(),
+            body,
+        });
+    }
+
+    pub(crate) fn new_item_id(&mut self) -> ItemId {
+        let id = self.next_item;
+        self.next_item += 1;
+        id
+    }
+
+    pub(crate) fn item_mut(&mut self, id: ItemId) -> Option<&mut Item> {
+        self.items.iter_mut().rev().find(|i| i.id() == id)
+    }
+}

@@ -1,0 +1,515 @@
+//! Table-driven tests of `reduce`: every step, and late steps ignored.
+
+use serux_llm::{ContentBlock, LlmError, Opaque, Role, StopReason, StreamEvent};
+
+use crate::budget::MAX_AGENT_STEPS;
+use crate::events::{ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
+use crate::reduce::{reduce, STOPPED_TOOL_TEXT};
+use crate::state::{Control, Phase, State, Step, TurnStep};
+use crate::testkit::*;
+
+fn net_error() -> TurnError {
+    TurnError::from_llm(&LlmError::Network)
+}
+
+fn last_notice(s: &State) -> Option<NoticeKind> {
+    s.items().iter().rev().find_map(|i| match i {
+        Item::Notice { notice, .. } => Some(*notice),
+        _ => None,
+    })
+}
+
+#[test]
+fn reduce_begin_starts_the_turn_and_shows_the_user_item() {
+    let mut s = State::new("thor-a");
+    let events = begin(&mut s, "why does boot hang");
+    assert_eq!(s.phase(), Phase::Preparing);
+    assert_eq!(s.turn(), 1);
+    assert!(matches!(
+        bodies(&events)[0],
+        EventBody::TurnStarted { turn: 1, .. }
+    ));
+    assert!(matches!(
+        bodies(&events)[1],
+        EventBody::ItemCompleted {
+            item: Item::User { .. }
+        }
+    ));
+    assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2]);
+    assert!(s.unsent().is_some());
+}
+
+#[test]
+fn reduce_begin_while_a_turn_runs_changes_nothing() {
+    let mut s = streaming();
+    let before = (s.seq(), s.items().len(), s.gen());
+    assert!(begin(&mut s, "second").is_empty());
+    assert_eq!((s.seq(), s.items().len(), s.gen()), before);
+}
+
+#[test]
+fn reduce_consent_pauses_and_resumes_the_same_turn() {
+    let mut s = State::new("thor-a");
+    begin(&mut s, "hi");
+    let events = turn(&mut s, consent_needed());
+    assert_eq!(s.phase(), Phase::AwaitingConsent);
+    assert!(matches!(bodies(&events)[0], EventBody::NeedConsent { .. }));
+    turn(&mut s, TurnStep::ConsentGiven);
+    assert_eq!(s.phase(), Phase::Preparing);
+    assert_eq!(s.turn(), 1);
+    assert!(
+        s.history().is_empty(),
+        "nothing is in the history before the send"
+    );
+}
+
+#[test]
+fn reduce_a_text_answer_streams_then_completes_into_the_history() {
+    let mut s = streaming();
+    let start = text(&mut s, "The ");
+    assert!(matches!(
+        bodies(&start)[0],
+        EventBody::ItemStarted {
+            item: Item::Assistant { .. }
+        }
+    ));
+    assert!(matches!(bodies(&start)[1], EventBody::ItemDelta { .. }));
+    let more = text(&mut s, "port");
+    assert_eq!(more.len(), 1, "a second delta only adds a delta");
+    let end = turn_at(
+        &mut s,
+        250,
+        TurnStep::Model(StreamEvent::Stop {
+            reason: StopReason::EndTurn,
+            usage: None,
+        }),
+    );
+    assert!(matches!(
+        bodies(&end)[0],
+        EventBody::ItemCompleted {
+            item: Item::Assistant {
+                interrupted: false,
+                ..
+            }
+        }
+    ));
+    assert!(matches!(
+        bodies(&end)[1],
+        EventBody::TurnCompleted {
+            elapsed_ms: 250,
+            ..
+        }
+    ));
+    assert_eq!(s.phase(), Phase::Idle);
+    assert_eq!(s.history().len(), 2);
+    assert!(s.take_response().is_some());
+}
+
+#[test]
+fn reduce_thinking_and_text_are_separate_items_and_the_signed_block_is_kept() {
+    let mut s = streaming();
+    model(&mut s, StreamEvent::ThinkingDelta("hm".into()));
+    model(
+        &mut s,
+        StreamEvent::OpaqueBlock(Opaque::for_tests(serde_json::json!({"type": "thinking"}))),
+    );
+    text(&mut s, "answer");
+    stop(&mut s, StopReason::EndTurn, 10);
+    let kinds: Vec<_> = s
+        .items()
+        .iter()
+        .map(|i| matches!(i, Item::Reasoning { .. }))
+        .collect();
+    assert_eq!(kinds, [false, true, false]);
+    let snap = s.history().snapshot();
+    let blocks = &snap[1].blocks;
+    assert!(matches!(blocks[0], ContentBlock::Opaque(_)));
+    assert!(matches!(blocks[1], ContentBlock::Text(_)));
+}
+
+#[test]
+fn reduce_a_failure_mid_stream_keeps_the_text_shown_and_drops_the_message() {
+    let mut s = streaming();
+    text(&mut s, "half an ans");
+    tool_call(&mut s, "c1", "{\"a\":");
+    let events = fail(&mut s, net_error());
+    assert_eq!(s.history().len(), 1, "only the user message");
+    assert!(s.items().iter().any(|i| matches!(
+        i,
+        Item::Assistant {
+            interrupted: true,
+            ..
+        }
+    )));
+    assert!(s.items().iter().any(|i| matches!(
+        i,
+        Item::ToolCall {
+            state: ToolState::Failed,
+            ..
+        }
+    )));
+    assert!(matches!(
+        bodies(&events).last(),
+        Some(EventBody::TurnFailed { .. })
+    ));
+    assert!(s.can_retry());
+}
+
+#[test]
+fn reduce_retry_depends_on_the_error() {
+    let cases = [
+        (LlmError::Network, true),
+        (
+            LlmError::RateLimited {
+                retry_after_s: None,
+            },
+            true,
+        ),
+        (LlmError::Server(500), true),
+        (LlmError::Auth, false),
+        (LlmError::InvalidRequest, false),
+        (LlmError::ContextOverflow, false),
+    ];
+    for (error, retryable) in cases {
+        let mut s = streaming();
+        fail(&mut s, TurnError::from_llm(&error));
+        assert_eq!(s.can_retry(), retryable, "{error:?}");
+    }
+}
+
+#[test]
+fn reduce_retry_after_a_failed_preparation_starts_from_the_typed_text() {
+    let mut s = State::new("thor-a");
+    begin(&mut s, "hi");
+    fail(
+        &mut s,
+        TurnError::new(ErrorKind::Redaction, true, "redaction failed"),
+    );
+    assert!(s.unsent().is_some());
+    control(
+        &mut s,
+        Control::Retry {
+            endpoint: endpoint(),
+        },
+    );
+    assert_eq!((s.phase(), s.turn()), (Phase::Preparing, 2));
+    assert!(s.unsent().is_some());
+}
+
+#[test]
+fn reduce_retry_after_a_stream_failure_resends_the_history_not_the_text() {
+    let mut s = streaming();
+    fail(&mut s, net_error());
+    control(
+        &mut s,
+        Control::Retry {
+            endpoint: endpoint(),
+        },
+    );
+    assert!(s.unsent().is_none());
+    assert_eq!(s.history().len(), 1, "the user message is not added again");
+}
+
+#[test]
+fn reduce_retry_without_a_retryable_failure_is_ignored() {
+    let mut s = State::new("thor-a");
+    assert!(control(
+        &mut s,
+        Control::Retry {
+            endpoint: endpoint()
+        }
+    )
+    .is_empty());
+    let mut s = streaming();
+    fail(&mut s, TurnError::from_llm(&LlmError::Auth));
+    assert!(control(
+        &mut s,
+        Control::Retry {
+            endpoint: endpoint()
+        }
+    )
+    .is_empty());
+}
+
+#[test]
+fn reduce_a_refusal_fails_the_turn_without_a_history_entry() {
+    let mut s = streaming();
+    text(&mut s, "I can't");
+    let events = stop(&mut s, StopReason::Refusal, 5);
+    assert!(
+        matches!(bodies(&events).last(), Some(EventBody::TurnFailed { error, .. }) if error.kind == ErrorKind::Refused && !error.retryable)
+    );
+    assert_eq!(s.history().len(), 1);
+}
+
+#[test]
+fn reduce_max_tokens_completes_with_the_reason() {
+    let mut s = streaming();
+    text(&mut s, "cut");
+    let events = stop(&mut s, StopReason::MaxTokens, 5);
+    assert!(
+        matches!(bodies(&events).last(), Some(EventBody::TurnCompleted { stop_reason, .. }) if stop_reason == "max_tokens")
+    );
+}
+
+#[test]
+fn reduce_stop_ends_the_turn_in_every_active_phase() {
+    for prep in [0, 1, 2, 3] {
+        let mut s = State::new("thor-a");
+        begin(&mut s, "hi");
+        if prep >= 1 {
+            turn(&mut s, consent_needed());
+        }
+        if prep >= 2 {
+            turn(&mut s, TurnStep::ConsentGiven);
+            sent(&mut s);
+        }
+        if prep >= 3 {
+            text(&mut s, "partial");
+        }
+        let events = control(&mut s, Control::Abort);
+        assert_eq!(s.phase(), Phase::Idle, "{prep}");
+        assert!(matches!(
+            bodies(&events).last(),
+            Some(EventBody::TurnStopped { turn: 1 })
+        ));
+        assert_eq!(last_notice(&s), Some(NoticeKind::Stopped));
+        assert!(!s.can_retry());
+    }
+}
+
+#[test]
+fn reduce_steps_of_a_stopped_turn_are_ignored() {
+    let mut s = streaming();
+    let old = s.gen();
+    control(&mut s, Control::Abort);
+    let seq = s.seq();
+    let late = reduce(
+        &mut s,
+        Step::Turn {
+            gen: old,
+            at_ms: 1,
+            step: TurnStep::Model(StreamEvent::TextDelta("late".into())),
+        },
+    );
+    assert!(late.is_empty());
+    assert_eq!(s.seq(), seq);
+    assert!(!s
+        .items()
+        .iter()
+        .any(|i| matches!(i, Item::Assistant { text, .. } if text == "late")));
+}
+
+#[test]
+fn reduce_steps_with_a_wrong_code_or_in_the_wrong_phase_are_ignored() {
+    let mut s = State::new("thor-a");
+    begin(&mut s, "hi");
+    let wrong = s.gen() + 7;
+    assert!(reduce(
+        &mut s,
+        Step::Turn {
+            gen: wrong,
+            at_ms: 0,
+            step: TurnStep::ConsentGiven
+        }
+    )
+    .is_empty());
+    assert!(
+        model(&mut s, StreamEvent::TextDelta("x".into())).is_empty(),
+        "not streaming yet"
+    );
+    assert!(tool_done(&mut s, "c1").is_empty());
+}
+
+#[test]
+fn reduce_a_tool_turn_returns_all_results_in_one_message_then_asks_again() {
+    let mut s = streaming();
+    tool_call(&mut s, "c1", "{}");
+    tool_call(&mut s, "c2", "{\"x\":1}");
+    stop(&mut s, StopReason::ToolUse, 20);
+    assert_eq!(s.phase(), Phase::RunningTools);
+    assert_eq!(s.tools_to_run().len(), 2);
+    tool_done(&mut s, "c2");
+    assert_eq!(s.phase(), Phase::RunningTools);
+    tool_done(&mut s, "c1");
+    assert_eq!(s.phase(), Phase::Preparing);
+    let snap = s.history().snapshot();
+    assert_eq!(snap.len(), 3);
+    let ids: Vec<_> = snap[2]
+        .blocks
+        .iter()
+        .map(|b| match b {
+            ContentBlock::ToolResult { id, .. } => id.clone(),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!(ids, ["c1", "c2"], "results follow the order of the calls");
+    assert_eq!(snap[2].role, Role::User);
+}
+
+#[test]
+fn reduce_unreadable_tool_arguments_get_an_error_result_without_running() {
+    let mut s = streaming();
+    tool_call(&mut s, "c1", "{\"a\":");
+    stop(&mut s, StopReason::ToolUse, 20);
+    assert!(s.tools_to_run().is_empty());
+    assert_eq!(s.phase(), Phase::Preparing);
+    let snap = s.history().snapshot();
+    assert!(matches!(
+        &snap[2].blocks[0],
+        ContentBlock::ToolResult { is_error: true, .. }
+    ));
+}
+
+#[test]
+fn reduce_stopping_during_tools_answers_every_call() {
+    let mut s = streaming();
+    tool_call(&mut s, "c1", "{}");
+    tool_call(&mut s, "c2", "{}");
+    stop(&mut s, StopReason::ToolUse, 20);
+    tool_done(&mut s, "c1");
+    control(&mut s, Control::Abort);
+    let snap = s.history().snapshot();
+    assert_eq!(snap.len(), 3);
+    match (&snap[2].blocks[0], &snap[2].blocks[1]) {
+        (
+            ContentBlock::ToolResult {
+                content: a,
+                is_error: false,
+                ..
+            },
+            ContentBlock::ToolResult {
+                content: b,
+                is_error: true,
+                ..
+            },
+        ) => {
+            assert_eq!(a.as_str(), "ok", "a finished result is kept");
+            assert_eq!(b.as_str(), STOPPED_TOOL_TEXT);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn reduce_the_step_limit_pauses_and_continue_starts_the_count_again() {
+    let mut s = streaming();
+    for round in 0..MAX_AGENT_STEPS {
+        tool_call(&mut s, &format!("c{round}"), "{}");
+        stop(&mut s, StopReason::ToolUse, 20);
+        let events = tool_done(&mut s, &format!("c{round}"));
+        if round + 1 < MAX_AGENT_STEPS {
+            turn(&mut s, TurnStep::Sent { user: None });
+        } else {
+            assert!(matches!(
+                bodies(&events).last(),
+                Some(EventBody::StepLimit { steps: 20, .. })
+            ));
+        }
+    }
+    assert_eq!(s.phase(), Phase::PausedAtStepLimit);
+    assert!(control(
+        &mut s,
+        Control::Retry {
+            endpoint: endpoint()
+        }
+    )
+    .is_empty());
+    control(
+        &mut s,
+        Control::ContinueSteps {
+            endpoint: endpoint(),
+        },
+    );
+    assert_eq!(s.phase(), Phase::Preparing);
+    assert_eq!(control(&mut s, Control::Abort).len(), 2);
+}
+
+#[test]
+fn reduce_context_near_is_noted_once_per_crossing() {
+    let mut s = streaming();
+    text(&mut s, "a");
+    stop(&mut s, StopReason::EndTurn, 26_300);
+    let near = |s: &State| {
+        s.items()
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i,
+                    Item::Notice {
+                        notice: NoticeKind::ContextNear,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    assert_eq!(near(&s), 1);
+    begin(&mut s, "again");
+    sent(&mut s);
+    text(&mut s, "b");
+    stop(&mut s, StopReason::EndTurn, 27_000);
+    assert_eq!(near(&s), 1, "still above, no second notice");
+}
+
+#[test]
+fn reduce_a_compaction_block_is_noted() {
+    let mut s = streaming();
+    model(
+        &mut s,
+        StreamEvent::OpaqueBlock(Opaque::for_tests(serde_json::json!({"type": "compaction"}))),
+    );
+    assert_eq!(last_notice(&s), Some(NoticeKind::Compacted));
+}
+
+#[test]
+fn reduce_close_ends_the_turn_and_the_conversation_and_new_starts_over() {
+    let mut s = streaming();
+    text(&mut s, "half");
+    let events = control(&mut s, Control::Close);
+    assert_eq!(s.phase(), Phase::Closed);
+    assert!(matches!(bodies(&events).last(), Some(EventBody::Closed)));
+    assert!(
+        begin(&mut s, "x").is_empty(),
+        "a closed conversation takes no turn"
+    );
+    assert!(control(&mut s, Control::Close).is_empty());
+    let events = control(&mut s, Control::Reset);
+    assert!(matches!(bodies(&events)[0], EventBody::Reset));
+    assert_eq!(
+        (s.phase(), s.items().len(), s.history().len()),
+        (Phase::Idle, 0, 0)
+    );
+}
+
+#[test]
+fn reduce_switching_endpoint_adds_a_notice_and_only_when_idle() {
+    let mut s = State::new("thor-a");
+    control(
+        &mut s,
+        Control::Switched {
+            endpoint: endpoint(),
+        },
+    );
+    assert_eq!(last_notice(&s), Some(NoticeKind::Switched));
+    let mut busy = streaming();
+    assert!(control(
+        &mut busy,
+        Control::Switched {
+            endpoint: endpoint()
+        }
+    )
+    .is_empty());
+}
+
+#[test]
+fn reduce_seq_rises_by_one_with_every_event() {
+    let mut s = State::new("thor-a");
+    let mut all = begin(&mut s, "hi");
+    all.extend(sent(&mut s));
+    all.extend(text(&mut s, "a"));
+    all.extend(text(&mut s, "b"));
+    all.extend(stop(&mut s, StopReason::EndTurn, 1));
+    let seqs: Vec<_> = all.iter().map(|e| e.seq).collect();
+    assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
+}

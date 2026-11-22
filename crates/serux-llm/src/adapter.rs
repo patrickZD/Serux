@@ -73,7 +73,7 @@ impl Adapter {
 
     pub async fn start(&self, req: TurnRequest, io: &Io<'_>) -> Result<ModelStream, LlmError> {
         match self {
-            Self::Scripted(s) => Ok(ModelStream::from_script(s.script.clone())),
+            Self::Scripted(s) => s.start(req),
             Self::Anthropic(a) => a.start(req, io).await,
             Self::OpenAi(a) => a.start(req, io).await,
         }
@@ -87,6 +87,8 @@ pub struct ModelStream {
 
 enum Inner {
     Events(VecDeque<Result<StreamEvent, LlmError>>),
+    /// Events, then silence forever (a server that never closes the stream).
+    Hang(VecDeque<Result<StreamEvent, LlmError>>),
     /// Recorded SSE bytes, run through the same parser and mapper a live
     /// response uses.
     Replay(Box<Replay>),
@@ -199,6 +201,7 @@ impl ModelStream {
     pub(crate) fn from_script(script: Script) -> Self {
         let inner = match script {
             Script::Events(events) => Inner::Events(events),
+            Script::Hang(events) => Inner::Hang(events),
             Script::SseChunks(chunks, dialect) => Inner::Replay(Box::new(Replay {
                 chunks,
                 pipe: Pipe::new(dialect),
@@ -226,6 +229,10 @@ impl ModelStream {
         loop {
             let pipe = match &mut self.inner {
                 Inner::Events(events) => return events.pop_front(),
+                Inner::Hang(events) => match events.pop_front() {
+                    Some(item) => return Some(item),
+                    None => std::future::pending().await,
+                },
                 Inner::Replay(r) => &mut r.pipe,
                 Inner::Live(l) => &mut l.pipe,
             };
@@ -241,7 +248,7 @@ impl ModelStream {
                     None => r.pipe.finish(),
                 },
                 Inner::Live(l) => l.advance().await,
-                Inner::Events(_) => {}
+                Inner::Events(_) | Inner::Hang(_) => {}
             }
         }
     }

@@ -1,0 +1,317 @@
+//! Items and events of the conversation protocol (DESIGN.md section 4.9.9).
+//!
+//! Wire names are camelCase like the other commands of the app. Messages that
+//! carry text are fixed English sentences or stable codes: the window
+//! translates by `kind`, it never shows `message` as is (RL-19).
+
+use serde::Serialize;
+use serux_llm::{LlmError, StopReason, Usage};
+
+pub type ItemId = u64;
+
+/// A reference card the person attached: a line range of one connection's record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reference {
+    pub connection: String,
+    pub from_line: u64,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolState {
+    Generating,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoticeKind {
+    Stopped,
+    Compacted,
+    Switched,
+    StepLimit,
+    ContextNear,
+}
+
+/// What the window shows and `chat.jsonl` records. Each has a stable `item_id`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Item {
+    User {
+        item_id: ItemId,
+        text: String,
+        refs: Vec<Reference>,
+    },
+    Assistant {
+        item_id: ItemId,
+        text: String,
+        /// The stream ended before the message was complete.
+        interrupted: bool,
+    },
+    Reasoning {
+        item_id: ItemId,
+        summary: String,
+        interrupted: bool,
+    },
+    ToolCall {
+        item_id: ItemId,
+        call_id: String,
+        name: String,
+        /// The JSON arguments, as text, accumulated while they stream in.
+        input: String,
+        state: ToolState,
+        summary: String,
+    },
+    Notice {
+        item_id: ItemId,
+        notice: NoticeKind,
+        text: String,
+    },
+}
+
+impl Item {
+    pub fn id(&self) -> ItemId {
+        match self {
+            Item::User { item_id, .. }
+            | Item::Assistant { item_id, .. }
+            | Item::Reasoning { item_id, .. }
+            | Item::ToolCall { item_id, .. }
+            | Item::Notice { item_id, .. } => *item_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    Network,
+    Timeout,
+    Unauthorized,
+    RateLimited,
+    Server,
+    Refused,
+    ContextOverflow,
+    InvalidRequest,
+    Redaction,
+    EgressDenied,
+    Declined,
+    Internal,
+}
+
+/// A failed turn. `message` is a fixed sentence: no response body, no request
+/// header, no key (DESIGN.md 4.9.9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnError {
+    pub kind: ErrorKind,
+    pub retryable: bool,
+    pub message: String,
+    /// Why the model refused, when it said.
+    pub category: Option<String>,
+}
+
+impl TurnError {
+    pub fn new(kind: ErrorKind, retryable: bool, message: &str) -> Self {
+        Self {
+            kind,
+            retryable,
+            message: message.to_owned(),
+            category: None,
+        }
+    }
+
+    /// The error the window gets for a failed model request.
+    pub fn from_llm(e: &LlmError) -> Self {
+        use ErrorKind as K;
+        let (kind, retryable, message) = match e {
+            LlmError::Network => (K::Network, true, "could not reach the endpoint"),
+            LlmError::Timeout => (K::Timeout, true, "the endpoint did not answer in time"),
+            LlmError::Auth => (
+                K::Unauthorized,
+                false,
+                "the endpoint did not accept the key, or no key is saved",
+            ),
+            LlmError::RateLimited { .. } => (
+                K::RateLimited,
+                true,
+                "the endpoint is rate limiting requests",
+            ),
+            LlmError::Server(_) => (K::Server, true, "the endpoint returned a server error"),
+            LlmError::Refusal => (K::Refused, false, "the model declined to answer"),
+            LlmError::InvalidRequest => (
+                K::InvalidRequest,
+                false,
+                "the endpoint rejected the request settings",
+            ),
+            LlmError::NotFound => (
+                K::InvalidRequest,
+                false,
+                "the endpoint address or model was not found",
+            ),
+            LlmError::ContextOverflow => (
+                K::ContextOverflow,
+                false,
+                "the conversation no longer fits the model's context",
+            ),
+            LlmError::EgressDenied => (
+                K::EgressDenied,
+                true,
+                "the network settings do not allow connecting to this model endpoint",
+            ),
+            LlmError::Protocol(_) => (
+                K::Server,
+                true,
+                "the endpoint answered in a way Serux cannot read",
+            ),
+        };
+        Self::new(kind, retryable, message)
+    }
+}
+
+/// Token counts for the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageView {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+impl From<Usage> for UsageView {
+    fn from(u: Usage) -> Self {
+        Self {
+            input_tokens: u.input_tokens,
+            output_tokens: u.output_tokens,
+        }
+    }
+}
+
+pub fn stop_reason_code(reason: StopReason) -> &'static str {
+    match reason {
+        StopReason::EndTurn => "end_turn",
+        StopReason::ToolUse => "tool_use",
+        StopReason::MaxTokens => "max_tokens",
+        StopReason::Refusal => "refusal",
+        StopReason::PauseTurn => "pause_turn",
+    }
+}
+
+/// The redacted content of a turn waiting for the first-send confirmation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub text: String,
+    /// Size of the whole redacted content, not of `text`.
+    pub bytes: usize,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum EventBody {
+    TurnStarted {
+        turn: u64,
+        endpoint: String,
+        model: String,
+    },
+    ItemStarted {
+        item: Item,
+    },
+    ItemDelta {
+        item_id: ItemId,
+        delta: String,
+    },
+    ItemCompleted {
+        item: Item,
+    },
+    NeedConsent {
+        endpoint_id: String,
+        endpoint_name: String,
+        preview: Preview,
+    },
+    StepLimit {
+        turn: u64,
+        steps: u32,
+    },
+    TurnCompleted {
+        turn: u64,
+        stop_reason: String,
+        usage: Option<UsageView>,
+        elapsed_ms: u64,
+    },
+    TurnFailed {
+        turn: u64,
+        error: TurnError,
+    },
+    TurnStopped {
+        turn: u64,
+    },
+    /// The device's last connection closed; the conversation is over (AC-75).
+    Closed,
+    /// `New` discarded the history; the window clears the list.
+    Reset,
+}
+
+/// One event of the stream. `seq` rises by one with every event of a conversation.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiEvent {
+    pub seq: u64,
+    pub conversation: String,
+    #[serde(flatten)]
+    pub body: EventBody,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_event_serializes_with_seq_conversation_and_a_type_tag() {
+        let event = AiEvent {
+            seq: 7,
+            conversation: "thor-a".into(),
+            body: EventBody::ItemDelta {
+                item_id: 3,
+                delta: "hi".into(),
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            json!({"seq": 7, "conversation": "thor-a", "type": "item_delta", "itemId": 3, "delta": "hi"})
+        );
+    }
+
+    #[test]
+    fn retryable_follows_the_design_table() {
+        let retry = |e: LlmError| TurnError::from_llm(&e).retryable;
+        assert!(retry(LlmError::RateLimited {
+            retry_after_s: None
+        }));
+        assert!(retry(LlmError::Server(502)));
+        assert!(retry(LlmError::Network));
+        assert!(retry(LlmError::Timeout));
+        assert!(!retry(LlmError::Auth));
+        assert!(!retry(LlmError::Refusal));
+        assert!(!retry(LlmError::InvalidRequest));
+        assert!(!retry(LlmError::ContextOverflow));
+    }
+
+    #[test]
+    fn an_error_message_never_carries_the_error_detail() {
+        let e = TurnError::from_llm(&LlmError::Protocol("bearer sk-secret"));
+        assert!(!e.message.contains("sk-secret"));
+    }
+}

@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+# Lets other crates' tests build an `Opaque` block. No dependency of its own;
+# never enabled in a release.
+testing = []
+
 [dependencies]
 serux-types = { path = "../serux-types" }
 serux-network = { path = "../serux-network" }

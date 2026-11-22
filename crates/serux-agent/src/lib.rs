@@ -1,8 +1,21 @@
 //! Agent loop, tools, context, redaction, knowledge packs. See DESIGN.md section 4.2.
 
+mod assistant;
+pub mod budget;
+pub mod events;
+#[cfg(test)]
+mod invariants;
 pub mod redact;
+pub mod reduce;
+#[cfg(test)]
+mod reduce_tests;
+pub mod state;
+#[cfg(test)]
+mod testkit;
 
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
     RedactorSource, TextRedactor,
 };
+pub use reduce::reduce;
+pub use state::{Control, EndpointRef, Phase, State, Step, TurnStep, UserInput};
