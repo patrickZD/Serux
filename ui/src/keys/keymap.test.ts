@@ -61,6 +61,11 @@ describe("normalizeKeys (mirrors the backend)", () => {
     expect(normalizeKeys("ctrl+pageup")).toBe("Ctrl+PageUp");
   });
 
+  it("accepts the AI sidebar key, Ctrl+]", () => {
+    expect(normalizeKeys("ctrl+]")).toBe("Ctrl+]");
+    expect(keysOfEvent(ev({ key: "]", ctrlKey: true }))).toBe("Ctrl+]");
+  });
+
   it.each(["", "T", "Shift+T", "Tab", "Ctrl", "Ctrl+", "Ctrl+Foo", "Ctrl+Ctrl+T", "F13"])("refuses %j", (text) => {
     expect(normalizeKeys(text)).toBeNull();
   });

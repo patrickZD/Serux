@@ -18,6 +18,7 @@ const defaults = (): Binding[] => [
   b("session.new", "Ctrl+T", "focus:app"),
   b("terminal.close_tab", "Ctrl+W", "focus:terminal"),
   b("device.toggle_sidebar", "Ctrl+[", "focus:app"),
+  b("ai.toggle_sidebar", "Ctrl+]", "focus:app"),
   b("settings.open", "Ctrl+,", "focus:app"),
   b("palette.open", "Ctrl+K", "focus:app"),
 ];
@@ -61,7 +62,7 @@ describe("useKeymap loading", () => {
     press(document.body, { key: "t", ctrlKey: true });
 
     expect(run).toHaveBeenCalledTimes(1);
-    expect(result.current.bindings).toHaveLength(6);
+    expect(result.current.bindings).toHaveLength(7);
   });
 
   it("exposes the reason the file was not used", async () => {
@@ -231,7 +232,7 @@ describe("useKeymap save", () => {
 
     const sent = api.set.mock.calls[0]?.[0] ?? [];
     expect(sent.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
-    expect(sent).toHaveLength(6);
+    expect(sent).toHaveLength(7);
     expect(hook.result.current.bindings.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
   });
 

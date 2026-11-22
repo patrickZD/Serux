@@ -121,13 +121,13 @@ mod tests {
     }
 
     #[test]
-    fn with_no_file_the_window_gets_the_six_defaults_and_no_problem() {
+    fn with_no_file_the_window_gets_the_seven_defaults_and_no_problem() {
         let d = Dir::new("none");
 
         let state = get_in(&d.0).expect("get");
 
         assert_eq!(state.problem, None);
-        assert_eq!(state.bindings.len(), 6);
+        assert_eq!(state.bindings.len(), 7);
         assert!(state.bindings.iter().all(|b| b.keys == b.default_keys));
     }
 

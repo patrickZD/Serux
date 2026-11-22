@@ -34,8 +34,8 @@ pub struct CommandDef {
     pub scope: Scope,
 }
 
-/// The v0.1 commands (DESIGN.md 4.19).
-pub const COMMANDS: [CommandDef; 6] = [
+/// The commands with a default key (DESIGN.md 4.19).
+pub const COMMANDS: [CommandDef; 7] = [
     CommandDef {
         id: "terminal.next_tab",
         default_keys: "Ctrl+Tab",
@@ -54,6 +54,11 @@ pub const COMMANDS: [CommandDef; 6] = [
     CommandDef {
         id: "device.toggle_sidebar",
         default_keys: "Ctrl+[",
+        scope: Scope::App,
+    },
+    CommandDef {
+        id: "ai.toggle_sidebar",
+        default_keys: "Ctrl+]",
         scope: Scope::App,
     },
     CommandDef {
@@ -352,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_are_the_six_commands_of_the_design() {
+    fn the_defaults_are_the_seven_commands_of_the_design() {
         let d = defaults();
 
         let got: Vec<(&str, &str, Scope)> = d
@@ -366,6 +371,7 @@ mod tests {
                 ("session.new", "Ctrl+T", Scope::App),
                 ("terminal.close_tab", "Ctrl+W", Scope::Terminal),
                 ("device.toggle_sidebar", "Ctrl+[", Scope::App),
+                ("ai.toggle_sidebar", "Ctrl+]", Scope::App),
                 ("settings.open", "Ctrl+,", Scope::App),
                 ("palette.open", "Ctrl+K", Scope::App),
             ]
@@ -398,6 +404,7 @@ mod tests {
         assert_eq!(normalize_keys("f5").as_deref(), Ok("F5"));
         assert_eq!(normalize_keys("Ctrl+,").as_deref(), Ok("Ctrl+,"));
         assert_eq!(normalize_keys("Ctrl+[").as_deref(), Ok("Ctrl+["));
+        assert_eq!(normalize_keys("ctrl+]").as_deref(), Ok("Ctrl+]"));
         assert_eq!(normalize_keys("Ctrl++").as_deref(), Ok("Ctrl++"));
     }
 
@@ -463,7 +470,7 @@ mod tests {
         assert_eq!(loaded.problem, None);
         assert_eq!(keys_of(&loaded.bindings, "session.new"), "Ctrl+N");
         assert_eq!(keys_of(&loaded.bindings, "settings.open"), "Ctrl+,");
-        assert_eq!(loaded.bindings.len(), 6);
+        assert_eq!(loaded.bindings.len(), 7);
     }
 
     #[test]
