@@ -1390,8 +1390,8 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
     const otherName = other?.textContent ?? "";
     await openWithKey();
 
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: otherName.includes("bravo") ? "bravo" : "n60-com" } });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags…"), { target: { value: otherName.includes("bravo") ? "bravo" : "n60-com" } });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags…"), { key: "Enter" });
 
     expect(selected()?.textContent).toBe(otherName);
   });
@@ -1400,9 +1400,9 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
     await boot();
     await openWithKey();
 
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "N60" } });
+    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags…"), { target: { value: "N60" } });
     await waitFor(() => expect(document.querySelector('[data-entry="device:n60"]')).not.toBeNull());
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags…"), { key: "Enter" });
 
     expect(screen.getByTestId("device-panel")).toBeTruthy();
   });

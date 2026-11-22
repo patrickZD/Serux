@@ -192,6 +192,11 @@
       "reconnecting": "重连中"
     },
     "statusBar": "状态",
+    "bar": {
+      "rx": "RX {{size}}",
+      "tx": "TX {{size}}",
+      "silence": "静默 {{seconds}} s"
+    },
     "tabs": "会话",
     "toolstrip": "工具条",
     "deviceBar": "设备栏",

@@ -257,12 +257,123 @@
 
 .srx-statusbar {
   display: flex;
-  gap: 16px;
-  padding: 6px 12px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 12px;
   background: var(--srx-bg-raised);
   border-top: 1px solid var(--srx-line);
   color: var(--srx-fg-muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.srx-statusbar__left,
+.srx-statusbar__middle,
+.srx-statusbar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.srx-statusbar__right {
+  margin-left: auto;
+  flex: none;
+}
+
+.srx-statusbar__name {
+  color: var(--srx-fg-primary);
+  font-weight: 500;
+}
+
+.srx-statusbar__sep {
+  color: var(--srx-line);
+}
+
+/* Text and HEX sit together as one control. */
+.srx-statusbar__seg {
+  display: inline-flex;
+}
+
+.srx-statusbar__btn {
+  padding: 0 8px;
+  font: inherit;
+  line-height: 16px;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.srx-statusbar__seg .srx-statusbar__btn:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.srx-statusbar__seg .srx-statusbar__btn:last-child {
+  margin-left: -1px;
+  border-radius: 0 3px 3px 0;
+}
+
+.srx-statusbar__btn:hover {
+  background: var(--srx-bg-sunken);
+}
+
+.srx-statusbar__btn[aria-pressed="true"] {
+  color: var(--srx-accent-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  border-color: var(--srx-accent-primary);
+}
+
+.srx-statusbar__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.srx-statusbar .srx-select select {
+  padding: 0 22px 0 6px;
+  font: inherit;
+  line-height: 16px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+}
+
+.srx-statusbar .srx-select select:disabled {
+  color: var(--srx-fg-muted);
+  opacity: 0.6;
+}
+
+.srx-statusbar .srx-select::after {
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+}
+
+.srx-statusbar__btn:focus-visible,
+.srx-statusbar .srx-select select:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+/* A narrow window gives up the middle group first, then the target; the controls stay. */
+@media (max-width: 1000px) {
+  .srx-statusbar__middle {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .srx-statusbar__target {
+    display: none;
+  }
 }
 
 .srx-toolstrip {

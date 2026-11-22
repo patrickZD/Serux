@@ -192,6 +192,11 @@
       "reconnecting": "Reconnecting"
     },
     "statusBar": "Status",
+    "bar": {
+      "rx": "RX {{size}}",
+      "tx": "TX {{size}}",
+      "silence": "Silent {{seconds}} s"
+    },
     "tabs": "Sessions",
     "toolstrip": "Toolbar",
     "deviceBar": "Device bar",

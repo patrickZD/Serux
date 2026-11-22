@@ -606,7 +606,14 @@ export function App() {
         )}
       </div>
       </div>
-      <StatusBar count={shell.tabs.length} />
+      <StatusBar
+        count={shell.tabs.length}
+        tab={devicesOpen ? undefined : selectedTab}
+        stats={stats}
+        prefs={viewPrefs.prefsOf(shell.selected ?? "")}
+        onViewChange={(next) => shell.selected !== null && viewPrefs.setView(shell.selected, next)}
+        onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
+      />
       {paletteDevices !== null && (
         <CommandPalette
           devices={paletteDevices}
