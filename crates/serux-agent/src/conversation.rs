@@ -1,5 +1,6 @@
-//! One conversation per device: a mutex-guarded state machine plus at most one
-//! turn task (DESIGN.md 4.9.9, ADR-0043). There is no inbox and no standing
+//! The one active conversation: a mutex-guarded state machine plus at most one
+//! turn task (DESIGN.md 4.9.9, 4.9.13, ADR-0043, ADR-0046). It belongs to no
+//! device and no connection. There is no inbox and no standing
 //! task. Every operation is a method that makes one short, synchronous change
 //! under the lock and returns; `stop` never waits for the turn or the model
 //! (RL-05).
@@ -16,6 +17,7 @@ use tokio::task::AbortHandle;
 use crate::events::{AiEvent, Item, Reference};
 use crate::ports::{EventSink, Outbound, Protocol, Providers, Resolved};
 use crate::reduce::reduce;
+use crate::sink::ConversationSink;
 use crate::state::{Control, EndpointRef, Phase, State, Step, TurnStep, UserInput};
 use crate::turn;
 
@@ -29,10 +31,10 @@ pub const LARGE_SEND_BYTES: usize = 64 * 1024;
 pub enum OpError {
     /// The last turn is still running (or paused): no queue in v0.2.
     Busy,
-    /// The device has no open connection yet.
+    /// Not returned any more: a conversation needs no connection (AC-89).
     NoSession,
     NoEndpoint,
-    /// The device's last connection closed.
+    /// Not returned any more: a conversation does not end with a connection.
     Closed,
     TooLarge,
     /// `Retry` after something that cannot be retried.
@@ -74,6 +76,8 @@ pub(crate) struct Inner {
     pub cancel: Arc<AtomicBool>,
     pub consent: Option<oneshot::Sender<bool>>,
     wanted: Option<String>,
+    /// The device the last `Send` came from (the current tab), if any.
+    pub device: Option<String>,
     protocol: Option<Protocol>,
     /// The `<serux_context>` block the model last saw.
     pub last_context: Option<String>,
@@ -98,8 +102,8 @@ impl Inner {
 }
 
 pub(crate) struct Shared {
-    pub device: String,
     pub handle: Handle,
+    pub sink: Arc<dyn ConversationSink>,
     pub outbound: Arc<dyn Outbound>,
     pub providers: Arc<dyn Providers>,
     started: Instant,
@@ -132,25 +136,26 @@ pub struct Conversation {
 
 impl Conversation {
     pub fn new(
-        device: &str,
         handle: Handle,
         outbound: Arc<dyn Outbound>,
         providers: Arc<dyn Providers>,
+        sink: Arc<dyn ConversationSink>,
     ) -> Self {
         let inner = Inner {
-            state: State::new(device),
+            state: State::new(&sink.fresh_id()),
             sinks: Vec::new(),
             abort: None,
             cancel: Arc::new(AtomicBool::new(false)),
             consent: None,
             wanted: None,
+            device: None,
             protocol: None,
             last_context: None,
         };
         Self {
             shared: Arc::new(Shared {
-                device: device.to_owned(),
                 handle,
+                sink,
                 outbound,
                 providers,
                 started: Instant::now(),
@@ -171,19 +176,18 @@ impl Conversation {
         snapshot_of(&self.shared.lock().state)
     }
 
-    /// Start a turn with the person's message.
+    /// Start a turn with the person's message. `device` is the device of the
+    /// current tab, if any; there is no need for an open connection.
     pub fn send(
         &self,
         text: String,
         refs: Vec<Reference>,
+        device: Option<String>,
         confirm_large: bool,
     ) -> Result<(), OpError> {
         self.check_idle()?;
-        if !self.shared.outbound.has_session(&self.shared.device) {
-            return Err(OpError::NoSession);
-        }
         let wanted = self.shared.lock().wanted.clone();
-        let res = self.resolve(wanted.as_deref())?;
+        let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         if text.len() > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }
@@ -191,6 +195,7 @@ impl Conversation {
         check_phase(&g.state)?;
         let input = UserInput { text, refs };
         let endpoint = res.endpoint.clone();
+        g.device = device;
         g.protocol = Some(res.protocol);
         self.control(&mut g, Control::Begin { input, endpoint });
         self.launch(&mut g, res);
@@ -210,8 +215,8 @@ impl Conversation {
         if !self.shared.lock().state.can_retry() {
             return Err(OpError::NotRetryable);
         }
-        let wanted = self.shared.lock().wanted.clone();
-        let res = self.resolve(wanted.as_deref())?;
+        let (wanted, device) = self.choice();
+        let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
         if !g.state.can_retry() {
@@ -228,8 +233,8 @@ impl Conversation {
         if self.shared.lock().state.phase() != Phase::PausedAtStepLimit {
             return self.check_phase_now().and(Err(OpError::NotPaused));
         }
-        let wanted = self.shared.lock().wanted.clone();
-        let res = self.resolve(wanted.as_deref())?;
+        let (wanted, device) = self.choice();
+        let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         let mut g = self.shared.lock();
         if g.state.phase() != Phase::PausedAtStepLimit {
             return Err(OpError::NotPaused);
@@ -254,14 +259,13 @@ impl Conversation {
     /// history; another protocol starts a new conversation (invariant 6).
     pub fn switch_endpoint(&self, endpoint_id: &str) -> Result<(), OpError> {
         self.check_phase_now()?;
-        let res = self.resolve(Some(endpoint_id))?;
+        let device = self.choice().1;
+        let res = self.resolve(device.as_deref(), Some(endpoint_id))?;
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
         let crosses = g.protocol.is_some_and(|p| p != res.protocol);
         if crosses {
-            self.cut(&mut g);
-            self.control(&mut g, Control::Reset);
-            g.last_context = None;
+            self.start_over(&mut g);
         }
         g.wanted = Some(endpoint_id.to_owned());
         g.protocol = Some(res.protocol);
@@ -279,21 +283,28 @@ impl Conversation {
         let mut g = self.shared.lock();
         self.cut(&mut g);
         self.control(&mut g, Control::Abort);
-        self.control(&mut g, Control::Reset);
+        self.start_over(&mut g);
+    }
+
+    /// Another conversation takes over: new id, no history, no open files.
+    fn start_over(&self, g: &mut Inner) {
+        self.cut(g);
+        self.shared.sink.release();
+        let id = self.shared.sink.fresh_id();
+        self.control(g, Control::Reset { id });
         g.last_context = None;
     }
 
-    /// The device's last connection closed (AC-75). Called by the app.
-    pub fn end(&self) {
-        let mut g = self.shared.lock();
-        self.cut(&mut g);
-        self.control(&mut g, Control::Close);
+    /// The endpoint the person chose and the device of the last message.
+    fn choice(&self) -> (Option<String>, Option<String>) {
+        let g = self.shared.lock();
+        (g.wanted.clone(), g.device.clone())
     }
 
-    fn resolve(&self, wanted: Option<&str>) -> Result<Resolved, OpError> {
+    fn resolve(&self, device: Option<&str>, wanted: Option<&str>) -> Result<Resolved, OpError> {
         let providers = &self.shared.providers;
         providers
-            .resolve(&self.shared.device, wanted)
+            .resolve(device, wanted)
             .map_err(|_| OpError::NoEndpoint)
     }
 
@@ -330,7 +341,6 @@ impl Conversation {
 fn check_phase(state: &State) -> Result<(), OpError> {
     match state.phase() {
         Phase::Idle => Ok(()),
-        Phase::Closed => Err(OpError::Closed),
         _ => Err(OpError::Busy),
     }
 }

@@ -101,6 +101,9 @@ async fn request(
     cancel: &AtomicBool,
     input: Option<UserInput>,
 ) -> Next {
+    if let Err(refusal) = open_files(shared, gen).await {
+        return fail(shared, gen, refusal_error(refusal));
+    }
     let ctx = turn_ctx(shared, res);
     let port = match begin(shared, ctx).await {
         Ok(port) => port,
@@ -131,12 +134,36 @@ async fn request(
     stream(shared, gen, res, &*port, cancel, req).await
 }
 
+/// The first request of a conversation creates its files, before consent and
+/// before anything is redacted for sending (DESIGN.md 4.9.13). Later requests
+/// find them open and do nothing.
+async fn open_files(shared: &Arc<Shared>, gen: u64) -> Result<(), Refusal> {
+    let (id, device, opened) = {
+        let g = shared.lock();
+        (
+            g.state.conversation().to_owned(),
+            g.device.clone(),
+            g.state.opened(),
+        )
+    };
+    if opened {
+        return Ok(());
+    }
+    let sink = shared.sink.clone();
+    let done = tokio::task::spawn_blocking(move || sink.open(&id, device.as_deref())).await;
+    let id = done.unwrap_or(Err(Refusal::Unavailable))?;
+    shared.turn_step(gen, TurnStep::Opened { id });
+    Ok(())
+}
+
 fn turn_ctx(shared: &Shared, res: &Resolved) -> TurnCtx {
+    let g = shared.lock();
     TurnCtx {
-        device: shared.device.clone(),
+        conversation: g.state.conversation().to_owned(),
+        device: g.device.clone(),
         endpoint_id: res.endpoint.id.clone(),
         model: res.endpoint.model.clone(),
-        turn: shared.lock().state.turn(),
+        turn: g.state.turn(),
         prompt_version: PROMPT_VERSION,
     }
 }
@@ -157,8 +184,9 @@ async fn read_refs(
     let mut refs = Vec::new();
     for reference in input.map_or(&[][..], |i| &i.refs[..]) {
         let outbound = shared.outbound.clone();
-        let (device, card) = (shared.device.clone(), reference.clone());
-        let read = tokio::task::spawn_blocking(move || outbound.read_ref(&device, &card)).await;
+        let (device, card) = (shared.lock().device.clone(), reference.clone());
+        let read =
+            tokio::task::spawn_blocking(move || outbound.read_ref(device.as_deref(), &card)).await;
         let text = read.ok().and_then(Result::ok).ok_or_else(|| {
             TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
         })?;
@@ -179,9 +207,14 @@ fn prepare(
     refs: Vec<ResolvedRef>,
 ) -> Result<Option<Prepared>, TurnError> {
     let Some(input) = input else { return Ok(None) };
-    let block = prompt::context_block(&shared.outbound.context(&shared.device));
-    let changed = shared.lock().last_context.as_deref() != Some(block.as_str());
-    let context = changed.then_some(block);
+    let device = shared.lock().device.clone();
+    // No device, no context block: there is nothing to say about one.
+    let block = shared
+        .outbound
+        .context(device.as_deref())
+        .map(|info| prompt::context_block(&info));
+    let changed = block.is_some() && shared.lock().last_context != block;
+    let context = block.filter(|_| changed);
     let raw = prompt::user_text(context.as_deref(), &input.text, &refs);
     let redacted =
         Redacted::through(port.redactor(), &raw).map_err(|_| refusal_error(Refusal::Redaction))?;

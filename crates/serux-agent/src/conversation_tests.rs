@@ -18,6 +18,7 @@ use crate::ports::{
     TurnCtx, TurnPort,
 };
 use crate::prompt::{ConnectionInfo, ContextInfo};
+use crate::sink::ConversationSink;
 use crate::state::{EndpointRef, Phase};
 
 struct AllowAll;
@@ -38,12 +39,14 @@ struct Flags {
     redact_fails: AtomicBool,
     audit_fails: AtomicBool,
     need_consent: AtomicBool,
-    no_session: AtomicBool,
+    open_fails: AtomicBool,
+    id_clash: AtomicBool,
     no_endpoint: AtomicBool,
     port_panics: AtomicBool,
 }
 
 struct Rig {
+    ids: std::sync::atomic::AtomicU32,
     log: Mutex<Vec<String>>,
     flags: Flags,
     adapter: ScriptedAdapter,
@@ -55,6 +58,26 @@ impl Rig {
     }
     fn log(&self) -> Vec<String> {
         self.log.lock().unwrap().clone()
+    }
+}
+
+impl ConversationSink for Arc<Rig> {
+    fn fresh_id(&self) -> String {
+        let n = self.ids.fetch_add(1, Ordering::SeqCst);
+        format!("c{n}")
+    }
+    fn open(&self, id: &str, device: Option<&str>) -> Result<String, Refusal> {
+        self.note(&format!("open({id},{})", device.unwrap_or("-")));
+        if self.flags.open_fails.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        if self.flags.id_clash.load(Ordering::SeqCst) {
+            return Ok(format!("{id}x"));
+        }
+        Ok(id.to_owned())
+    }
+    fn release(&self) {
+        self.note("release");
     }
 }
 
@@ -121,11 +144,9 @@ impl Outbound for Arc<Rig> {
             mask: Mask(self.clone()),
         }))
     }
-    fn has_session(&self, _device: &str) -> bool {
-        !self.flags.no_session.load(Ordering::SeqCst)
-    }
-    fn context(&self, _device: &str) -> ContextInfo {
-        ContextInfo {
+    fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
+        device?;
+        Some(ContextInfo {
             device_name: "Thor A".into(),
             connections: vec![ConnectionInfo {
                 id: "ssh:lab".into(),
@@ -133,15 +154,19 @@ impl Outbound for Arc<Rig> {
                 state: Some("open".into()),
             }],
             ..ContextInfo::default()
-        }
+        })
     }
-    fn read_ref(&self, _device: &str, r: &Reference) -> Result<String, RefError> {
+    fn read_ref(&self, _device: Option<&str>, r: &Reference) -> Result<String, RefError> {
         Ok(format!("lines from {}", r.connection))
     }
 }
 
 impl Providers for Arc<Rig> {
-    fn resolve(&self, _device: &str, wanted: Option<&str>) -> Result<Resolved, ResolveError> {
+    fn resolve(
+        &self,
+        _device: Option<&str>,
+        wanted: Option<&str>,
+    ) -> Result<Resolved, ResolveError> {
         if self.flags.no_endpoint.load(Ordering::SeqCst) {
             return Err(ResolveError::NoEndpoint);
         }
@@ -196,13 +221,14 @@ fn env(replies: Vec<Reply>) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        ids: std::sync::atomic::AtomicU32::new(1),
         log: Mutex::new(Vec::new()),
         flags: Flags::default(),
         adapter: ScriptedAdapter::sequence(replies),
     });
     let conv = Conversation::new(
-        "thor-a",
         rt.handle().clone(),
+        Arc::new(rig.clone()),
         Arc::new(rig.clone()),
         Arc::new(rig.clone()),
     );
@@ -234,7 +260,8 @@ impl Env {
         self.until(move || events.has(f))
     }
     fn send(&self, text: &str) -> Result<(), OpError> {
-        self.conv.send(text.into(), vec![], false)
+        self.conv
+            .send(text.into(), vec![], Some("thor-a".into()), false)
     }
 }
 
@@ -291,6 +318,7 @@ fn conversation_each_request_runs_redact_gate_audit_adapter_record_in_that_order
     assert_eq!(
         e.rig.log(),
         [
+            "open(c1,thor-a)",
             "begin",
             "redact",
             "gate",
@@ -494,15 +522,14 @@ fn conversation_attach_gives_a_snapshot_then_events_with_no_gap() {
 }
 
 #[test]
-fn conversation_the_last_connection_closing_ends_the_conversation() {
+fn conversation_lifecycle_a_stop_does_not_close_the_conversation() {
     let e = env(vec![Reply::Hang(vec![StreamEvent::TextDelta("x".into())])]);
     e.send("hi").unwrap();
     assert!(e.until_event(|b| matches!(b, EventBody::ItemDelta { .. })));
-    e.conv.end();
+    e.conv.stop();
     assert!(e.events.has(|b| matches!(b, EventBody::TurnStopped { .. })));
-    assert!(e.events.has(|b| matches!(b, EventBody::Closed)));
-    assert_eq!(e.send("more"), Err(OpError::Closed));
-    assert_eq!(e.conv.retry(), Err(OpError::Closed));
+    assert!(!e.events.has(|b| matches!(b, EventBody::Closed)));
+    assert_eq!(e.conv.snapshot().phase, Phase::Idle);
     e.conv.new_chat();
     assert_eq!(e.conv.snapshot().phase, Phase::Idle);
 }
@@ -510,18 +537,15 @@ fn conversation_the_last_connection_closing_ends_the_conversation() {
 #[test]
 fn conversation_send_errors_are_return_values() {
     let e = env(vec![answer("ok")]);
-    e.rig.flags.no_session.store(true, Ordering::SeqCst);
-    assert_eq!(e.send("hi"), Err(OpError::NoSession));
-    e.rig.flags.no_session.store(false, Ordering::SeqCst);
     e.rig.flags.no_endpoint.store(true, Ordering::SeqCst);
     assert_eq!(e.send("hi"), Err(OpError::NoEndpoint));
     e.rig.flags.no_endpoint.store(false, Ordering::SeqCst);
     let big = "x".repeat(crate::conversation::LARGE_SEND_BYTES + 1);
     assert_eq!(
-        e.conv.send(big.clone(), vec![], false),
+        e.conv.send(big.clone(), vec![], None, false),
         Err(OpError::TooLarge)
     );
-    assert!(e.conv.send(big, vec![], true).is_ok());
+    assert!(e.conv.send(big, vec![], None, true).is_ok());
     assert!(e
         .events
         .all()
@@ -554,7 +578,9 @@ fn conversation_a_reference_is_read_by_the_backend_and_wrapped_as_untrusted() {
         from_line: 5,
         count: 2,
     };
-    e.conv.send("look".into(), vec![r], false).unwrap();
+    e.conv
+        .send("look".into(), vec![r], Some("thor-a".into()), false)
+        .unwrap();
     assert!(e.until_event(completed));
     let text = request_text(&e.rig.adapter.requests()[0], 0);
     assert!(text.contains("<device_output connection=\"ssh:lab\""));
@@ -569,7 +595,11 @@ fn conversation_new_chat_drops_the_history_and_keeps_numbering() {
     let before = e.conv.snapshot().seq;
     e.conv.new_chat();
     assert!(e.conv.snapshot().items.is_empty());
-    assert_eq!(e.conv.snapshot().seq, before + 1);
+    assert_eq!(
+        e.conv.snapshot().seq,
+        before + 2,
+        "Reset, then ConversationChanged"
+    );
     e.send("second").unwrap();
     assert!(e.until(|| e.rig.adapter.requests().len() == 2));
     assert_eq!(e.rig.adapter.requests()[1].history.len(), 1);
@@ -585,4 +615,96 @@ fn conversation_a_cut_stream_fails_the_turn_with_a_retryable_network_error() {
     assert!(e.until_event(failed));
     assert!(e.conv.snapshot().can_retry);
     assert!(e.rig.log().iter().any(|l| l.starts_with("error(")));
+}
+
+fn changed_ids(e: &Env) -> Vec<(String, String)> {
+    e.events
+        .all()
+        .iter()
+        .filter_map(|x| match &x.body {
+            EventBody::ConversationChanged { id } => Some((x.conversation.clone(), id.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn conversation_lifecycle_a_message_needs_no_device_and_no_connection() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("what does this mean".into(), vec![], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+    let req = &e.rig.adapter.requests()[0];
+    assert!(!request_text(req, 0).contains("<serux_context>"));
+    assert!(e.rig.log().contains(&"open(c1,-)".to_owned()));
+}
+
+#[test]
+fn conversation_lifecycle_the_first_send_creates_the_files_once_and_says_so() {
+    let e = env(vec![answer("one"), answer("two")]);
+    e.send("first").unwrap();
+    assert!(e.until_event(completed));
+    e.send("second").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 2));
+    let opens = e.rig.log().iter().filter(|l| l.starts_with("open")).count();
+    assert_eq!(opens, 1, "later turns find the files open");
+    assert_eq!(changed_ids(&e), [("c1".to_owned(), "c1".to_owned())]);
+}
+
+#[test]
+fn conversation_lifecycle_a_name_clash_moves_the_conversation_to_the_new_id() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.id_clash.store(true, Ordering::SeqCst);
+    e.send("hi").unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(changed_ids(&e), [("c1x".to_owned(), "c1x".to_owned())]);
+    assert_eq!(e.conv.snapshot().conversation, "c1x");
+}
+
+#[test]
+fn conversation_lifecycle_when_the_files_cannot_be_created_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.open_fails.store(true, Ordering::SeqCst);
+    e.send("hi").unwrap();
+    assert!(e.until_event(failed));
+    assert!(e.rig.adapter.requests().is_empty(), "RL-10");
+    assert!(
+        !e.rig.log().iter().any(|l| l == "begin"),
+        "no request was built"
+    );
+}
+
+#[test]
+fn conversation_lifecycle_new_releases_the_files_and_the_next_send_opens_a_fresh_conversation() {
+    let e = env(vec![answer("one"), answer("two")]);
+    e.send("first").unwrap();
+    assert!(e.until_event(completed));
+    e.conv.new_chat();
+    assert!(e.rig.log().contains(&"release".to_owned()));
+    assert_eq!(e.conv.snapshot().conversation, "c2");
+    e.send("second").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 2));
+    assert!(e.rig.log().contains(&"open(c2,thor-a)".to_owned()));
+}
+
+#[test]
+fn conversation_lifecycle_a_retry_keeps_the_device_of_the_message() {
+    let e = env(vec![
+        Reply::Events(vec![Err(LlmError::Network)]),
+        answer("ok"),
+    ]);
+    e.conv
+        .send("hi".into(), vec![], Some("thor-b".into()), false)
+        .unwrap();
+    assert!(e.until_event(failed));
+    e.conv.retry().unwrap();
+    assert!(e.until_event(completed));
+    let opens: Vec<String> = e
+        .rig
+        .log()
+        .into_iter()
+        .filter(|l| l.starts_with("open"))
+        .collect();
+    assert_eq!(opens, ["open(c1,thor-b)"]);
 }

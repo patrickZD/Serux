@@ -261,10 +261,17 @@ pub enum EventBody {
     TurnStopped {
         turn: u64,
     },
-    /// The device's last connection closed; the conversation is over (AC-75).
+    /// Not sent any more (AC-75 is superseded by AC-89): a conversation does
+    /// not end when the last connection closes. The type stays for old windows.
     Closed,
     /// `New` discarded the history; the window clears the list.
     Reset,
+    /// The conversation has this id from now on: its directory was created by
+    /// the first `Send`, or `New` started another one. Carries the new id in
+    /// the event's `conversation` field too.
+    ConversationChanged {
+        id: String,
+    },
 }
 
 /// One event of the stream. `seq` rises by one with every event of a conversation.

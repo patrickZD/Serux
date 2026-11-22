@@ -18,7 +18,8 @@ pub enum Phase {
     Streaming,
     RunningTools,
     PausedAtStepLimit,
-    /// The device's last connection closed.
+    /// Not set any more: a conversation does not end with a connection
+    /// (DESIGN.md 4.9.13). Kept so the wire type stays the same.
     Closed,
 }
 
@@ -64,10 +65,10 @@ pub enum Control {
     },
     /// The person stopped.
     Abort,
-    /// The device's last connection closed.
-    Close,
-    /// `New`: forget everything.
-    Reset,
+    /// `New`: forget everything and move to the conversation `id`.
+    Reset {
+        id: String,
+    },
     /// The next message goes to another endpoint of the same protocol.
     Switched {
         endpoint: EndpointRef,
@@ -77,6 +78,11 @@ pub enum Control {
 /// What a running turn reports. Each is checked against the turn's code.
 #[derive(Debug, Clone)]
 pub enum TurnStep {
+    /// The conversation's files exist now, under `id` (a clash may have changed
+    /// the name that was planned).
+    Opened {
+        id: String,
+    },
     AwaitConsent {
         endpoint_id: String,
         endpoint_name: String,
@@ -156,6 +162,8 @@ impl Redactor for ModelEcho {
 #[derive(Debug)]
 pub struct State {
     pub(crate) conversation: String,
+    /// The conversation's directory was created (the first `Send`).
+    pub(crate) opened: bool,
     pub(crate) items: Vec<Item>,
     pub(crate) history: History,
     pub(crate) phase: Phase,
@@ -179,6 +187,7 @@ impl State {
     pub fn new(conversation: &str) -> Self {
         Self {
             conversation: conversation.to_owned(),
+            opened: false,
             items: Vec::new(),
             history: History::new(),
             phase: Phase::Idle,
@@ -200,6 +209,11 @@ impl State {
 
     pub fn conversation(&self) -> &str {
         &self.conversation
+    }
+
+    /// The conversation's directory exists.
+    pub fn opened(&self) -> bool {
+        self.opened
     }
 
     pub fn phase(&self) -> Phase {

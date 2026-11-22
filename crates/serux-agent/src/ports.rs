@@ -16,10 +16,12 @@ use crate::events::{AiEvent, Preview, Reference};
 use crate::prompt::ContextInfo;
 use crate::state::EndpointRef;
 
-/// Which turn of which device, to which endpoint and model.
+/// Which turn of which conversation (and device, when there is one), to which
+/// endpoint and model.
 #[derive(Debug, Clone)]
 pub struct TurnCtx {
-    pub device: String,
+    pub conversation: String,
+    pub device: Option<String>,
     pub endpoint_id: String,
     pub model: String,
     pub turn: u64,
@@ -78,13 +80,13 @@ pub trait Outbound: Send + Sync {
     /// needs; a failure means nothing is sent.
     /// Blocking (the credential store): the turn calls it on a blocking thread.
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal>;
-    /// The device has an open session (a directory for `chat.jsonl`).
-    fn has_session(&self, device: &str) -> bool;
-    fn context(&self, device: &str) -> ContextInfo;
+    /// What `<serux_context>` says about the device. `None` without a device:
+    /// then the message carries no context block.
+    fn context(&self, device: Option<&str>) -> Option<ContextInfo>;
     /// The lines of a reference card, read from the session record by the
     /// backend: the window's own text is never trusted (DESIGN.md 4.9.9).
     /// Blocking (reads the record file).
-    fn read_ref(&self, device: &str, reference: &Reference) -> Result<String, RefError>;
+    fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,8 +114,9 @@ pub enum ResolveError {
 
 pub trait Providers: Send + Sync {
     /// The endpoint for a device: `wanted` when given, else the device's own
-    /// choice, else the default.
-    fn resolve(&self, device: &str, wanted: Option<&str>) -> Result<Resolved, ResolveError>;
+    /// choice (when there is a device), else the default.
+    fn resolve(&self, device: Option<&str>, wanted: Option<&str>)
+        -> Result<Resolved, ResolveError>;
 }
 
 /// Where events go: the window's channel. `false` means it is gone.

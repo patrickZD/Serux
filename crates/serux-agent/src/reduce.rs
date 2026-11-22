@@ -52,8 +52,7 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
             start_turn(s, at_ms, endpoint, out);
         }
         Control::Abort => stop(s, out),
-        Control::Close => close(s, out),
-        Control::Reset if !s.phase.is_active() => reset(s, out),
+        Control::Reset { id } if !s.phase.is_active() => reset(s, id, out),
         Control::Switched { endpoint } if s.phase == Phase::Idle => {
             s.meter.set_limit(endpoint.context_tokens);
             let text = endpoint.name.clone();
@@ -98,6 +97,7 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
             };
             s.emit(out, body);
         }
+        (Phase::Preparing, TurnStep::Opened { id }) => opened(s, id, out),
         (Phase::AwaitingConsent, TurnStep::ConsentGiven) => s.phase = Phase::Preparing,
         (Phase::Preparing, TurnStep::Sent { user }) => {
             s.phase = Phase::Streaming;
@@ -165,7 +165,7 @@ pub(crate) fn end_turn(s: &mut State, out: &mut Vec<AiEvent>, body: EventBody) {
 }
 
 fn stop(s: &mut State, out: &mut Vec<AiEvent>) {
-    if matches!(s.phase, Phase::Idle | Phase::Closed) {
+    if s.phase == Phase::Idle {
         return;
     }
     wind_down(s, out);
@@ -176,16 +176,16 @@ fn stop(s: &mut State, out: &mut Vec<AiEvent>) {
     end_turn(s, out, EventBody::TurnStopped { turn });
 }
 
-fn close(s: &mut State, out: &mut Vec<AiEvent>) {
-    if s.phase == Phase::Closed {
-        return;
-    }
-    stop(s, out);
-    s.phase = Phase::Closed;
-    s.emit(out, EventBody::Closed);
+/// The directory exists. The event carries the (possibly new) id.
+fn opened(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
+    s.opened = true;
+    s.conversation = id.clone();
+    s.emit(out, EventBody::ConversationChanged { id });
 }
 
-fn reset(s: &mut State, out: &mut Vec<AiEvent>) {
+/// `New`. `Reset` still carries the old id, so a window that follows one
+/// conversation sees it; `ConversationChanged` carries the new one.
+fn reset(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
     s.items.clear();
     s.history = serux_llm::History::new();
     s.draft.clear();
@@ -196,6 +196,9 @@ fn reset(s: &mut State, out: &mut Vec<AiEvent>) {
     s.meter.clear();
     s.phase = Phase::Idle;
     s.emit(out, EventBody::Reset);
+    s.opened = false;
+    s.conversation = id.clone();
+    s.emit(out, EventBody::ConversationChanged { id });
 }
 
 pub(crate) fn notice(s: &mut State, kind: NoticeKind, text: &str, out: &mut Vec<AiEvent>) {

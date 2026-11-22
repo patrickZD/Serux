@@ -513,19 +513,22 @@ fn reduce_a_compaction_block_is_noted() {
 }
 
 #[test]
-fn reduce_close_ends_the_turn_and_the_conversation_and_new_starts_over() {
+fn reduce_new_starts_over_under_a_new_conversation_id() {
     let mut s = streaming();
     text(&mut s, "half");
-    let events = control(&mut s, Control::Close);
-    assert_eq!(s.phase(), Phase::Closed);
-    assert!(matches!(bodies(&events).last(), Some(EventBody::Closed)));
-    assert!(
-        begin(&mut s, "x").is_empty(),
-        "a closed conversation takes no turn"
-    );
-    assert!(control(&mut s, Control::Close).is_empty());
-    let events = control(&mut s, Control::Reset);
+    control(&mut s, Control::Abort);
+    let events = control(&mut s, Control::Reset { id: "c2".into() });
     assert!(matches!(bodies(&events)[0], EventBody::Reset));
+    assert_eq!(
+        events[0].conversation, "thor-a",
+        "Reset still carries the old id"
+    );
+    assert_eq!(events[1].conversation, "c2");
+    assert!(matches!(
+        bodies(&events)[1],
+        EventBody::ConversationChanged { id } if id == "c2"
+    ));
+    assert!(!s.opened());
     assert_eq!(
         (s.phase(), s.items().len(), s.history().len()),
         (Phase::Idle, 0, 0)
@@ -562,4 +565,24 @@ fn reduce_seq_rises_by_one_with_every_event() {
     all.extend(stop(&mut s, StopReason::EndTurn, 1));
     let seqs: Vec<_> = all.iter().map(|e| e.seq).collect();
     assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
+}
+
+#[test]
+fn reduce_opening_the_files_sets_the_id_once_and_new_clears_it() {
+    let mut s = State::new("c1");
+    begin(&mut s, "hi");
+    assert!(!s.opened());
+    let events = turn(&mut s, TurnStep::Opened { id: "c1x".into() });
+    assert!(s.opened());
+    assert_eq!(s.conversation(), "c1x");
+    assert!(matches!(
+        bodies(&events)[0],
+        EventBody::ConversationChanged { id } if id == "c1x"
+    ));
+    assert_eq!(events[0].conversation, "c1x");
+    // A late step after the turn ended changes nothing.
+    control(&mut s, Control::Abort);
+    assert!(turn(&mut s, TurnStep::Opened { id: "zz".into() }).is_empty());
+    control(&mut s, Control::Reset { id: "c2".into() });
+    assert!(!s.opened());
 }

@@ -678,7 +678,7 @@ AI 面板是常驻侧边栏，自上而下分三块。
 
 **对话不依赖连接（T57，AC-89，维护者 2026-11-22 决定，取代 AC-75 的“对话随会话结束”）。** FAE 可以在没有打开任何连接时向 AI 问通用问题、做计划、请它解释，所以对话不绑在连接上：输入框、“发送”和“新对话”在有无连接时都可用，面板任何时候都不整体置灰或只读。最后一个连接关闭时对话照常继续，不结束，也不会在下一个连接打开时被一段空对话取代；它只在 FAE 点“新对话”或应用退出时结束（历史与恢复留到后面的版本）。只有碰设备的功能需要连接：引用卡片、终端选区的“发送到对话”、`@` 引用最近若干行都读终端，没有打开的连接时禁用并写明原因“需要先打开一个连接”（v0.2 的 AI 还没有设备工具，目前只有这一类）。没有打开的连接时，输入框上方显示一行不挡操作的提示，只有一句话：“当前没有可用的设备连接”（英文 “No device connection available”），可以关闭（本次窗口内不再出现），连接打开后自动消失。窗口不因后端发出 `Closed` 事件而锁住对话。
 
-**后端待办（T57 交接，本任务不改 Rust）。** 目前后端与上面不一致：（1）`Conversation` 的生命周期绑在会话目录上，目录消失就 `end()`，新会话开始时换成空对话，设备没有会话时 `Send` 返回 `NoSession`；要改成独立于会话目录。（2）审计（RL-10）和 `chat.jsonl` 在没有会话目录时没有地方写，需要一个不依赖会话的落点。后端改完之前，窗口把 `Closed` 当成普通空闲，把 `NoSession` 显示为本地化的一句话并保留输入框里的文字。
+**后端待办（T57 交接；其中 `Conversation` 部分已由 T71 完成，应用层接线见 T72）。** T57 时后端与上面不一致：（1）`Conversation` 的生命周期绑在会话目录上，目录消失就 `end()`，新会话开始时换成空对话，设备没有会话时 `Send` 返回 `NoSession`；要改成独立于会话目录。（2）审计（RL-10）和 `chat.jsonl` 在没有会话目录时没有地方写，需要一个不依赖会话的落点。后端改完之前，窗口把 `Closed` 当成普通空闲，把 `NoSession` 显示为本地化的一句话并保留输入框里的文字。
 
 时间线由 `serux-agent` 的事件流驱动（§4.13），不等待模型输出结束。会话重启、断线重连后，时间线从事件流重建。跨会话打开同一设备时时间线为空，历史查询在导出报告中进行（F-AUD-03）。
 
@@ -1467,7 +1467,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `SwitchEndpoint` | `endpoint_id` | 同协议：下条消息用新端点。跨协议：开新对话，带走未发送的引用 |
 | `New` | 无 | 丢弃历史，开始新对话 |
 
-`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoSession`（本设备现在没有会话，见下）、`NoEndpoint`（没有可用的端点）、`Closed`（对话已结束）。另有 `TooLarge`（文字超过 64 KiB 且 `confirm_large` 为假，T56 补，数值是保守取值）、`NotRetryable`、`NotPaused`、`NotWaiting`（对应 `Retry`、`ContinueSteps`、`Consent` 在不该用的时候被调用）、`ConsentNotSaved`（首次外发的答复没能记下，这一轮不发）。
+`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoEndpoint`（没有可用的端点）。`NoSession` 和 `Closed` 两个值保留在类型里，但从 2026-11-22（T71，AC-89 取代 AC-75）起不再返回：对话不需要连接，也不随最后一个连接结束。`Send` 带可省的 `device`（当前标签的设备，没有则不带），回合的重试和继续沿用最近一次 `Send` 的设备。另有 `TooLarge`（文字超过 64 KiB 且 `confirm_large` 为假，T56 补，数值是保守取值）、`NotRetryable`、`NotPaused`、`NotWaiting`（对应 `Retry`、`ContinueSteps`、`Consent` 在不该用的时候被调用）、`ConsentNotSaved`（首次外发的答复没能记下，这一轮不发）。
 
 **条目 `Item`**：界面显示、`chat.jsonl` 记录的单位，每个有稳定的 `item_id`。
 
@@ -1492,7 +1492,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `TurnCompleted` | `turn`、`stop_reason`、`usage`（可空）、`elapsed_ms` |
 | `TurnFailed` | `turn`、`error{kind, retryable, message, category?, explanation?}` |
 | `TurnStopped` | `turn` |
-| `Closed` | 无。最后一个连接关闭，对话结束（T56 补，界面据此置灰输入框）。 |
+| `Closed` | 无。**不再发出**（T71）：对话不随连接关闭而结束，类型保留给旧窗口。 |
 | `Reset` | 无。`New` 或跨协议换端点丢弃了历史，界面清空列表，`seq` 不归零（T56 补） |
 
 错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category` 和 `explanation`，见下）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。

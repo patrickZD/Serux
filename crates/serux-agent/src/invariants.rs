@@ -15,7 +15,6 @@ enum Op {
     Retry,
     Continue,
     Abort,
-    Close,
     Reset,
     Sent(bool),
     Consent(bool),
@@ -35,7 +34,6 @@ fn op() -> impl Strategy<Value = Op> {
         1 => Just(Op::Retry),
         1 => Just(Op::Continue),
         2 => Just(Op::Abort),
-        1 => Just(Op::Close),
         1 => Just(Op::Reset),
         3 => any::<bool>().prop_map(Op::Sent),
         1 => any::<bool>().prop_map(Op::Consent),
@@ -116,8 +114,7 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
             },
         ),
         Op::Abort => control(s, Control::Abort),
-        Op::Close => control(s, Control::Close),
-        Op::Reset => control(s, Control::Reset),
+        Op::Reset => control(s, Control::Reset { id: "c2".into() }),
         Op::Sent(with_user) => {
             let user = with_user.then(|| user_message("u"));
             turn(s, 0, TurnStep::Sent { user })

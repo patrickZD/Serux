@@ -14,6 +14,7 @@ pub mod redact;
 pub mod reduce;
 #[cfg(test)]
 mod reduce_tests;
+pub mod sink;
 pub mod state;
 #[cfg(test)]
 mod testkit;
