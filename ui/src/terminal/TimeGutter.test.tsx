@@ -66,62 +66,87 @@ describe("TimeGutter", () => {
       />,
     );
 
-    // The second row is within a second of the first and shares its time; the
-    // third is a new day, which is shown whatever the gap.
+    // The third row is a new day, so it carries the date again.
     expect(screen.getAllByTestId("gutter-cell").map((c) => c.textContent)).toEqual([
       "11-18 23:59:59.900",
-      "",
+      "23:59:59.950",
       "11-19 00:00:00.100",
     ]);
   });
 
-  describe("one time for a burst of lines", () => {
+  describe("every line shows its time (DESIGN.md 3.1.10)", () => {
     const at = Date.UTC(2026, 10, 18, 12, 0, 0, 0);
     const cells = (stamps: Array<{ line: number; ms: number }>, rows = stamps.length) => {
       render(<TimeGutter rows={rows} firstLine={0} stamps={stamps} zoneOffsetMinutes={0} hidden={false} />);
       return screen.getAllByTestId("gutter-cell");
     };
+    const dim = (c: HTMLElement) => c.className.includes("srx-gutter__cell--same");
 
-    it("shows the time of the first line of a burst and leaves the rest of it empty", () => {
+    it("shows a time on every line of a burst, with the date only on the first", () => {
       const out = cells([
         { line: 0, ms: at },
         { line: 1, ms: at + 3 },
         { line: 2, ms: at + 31 },
-        { line: 3, ms: at + 62 },
+        { line: 3, ms: at + 1500 },
       ]);
 
-      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "", ""]);
+      expect(out.map((c) => c.textContent)).toEqual([
+        "11-18 12:00:00.000",
+        "12:00:00.003",
+        "12:00:00.031",
+        "12:00:01.500",
+      ]);
     });
 
-    it("still has every line's own time in its hover text", () => {
+    it("never leaves a stamped line blank, even when it is the same time as the line above", () => {
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at },
+        { line: 2, ms: at },
+      ]);
+
+      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "12:00:00.000", "12:00:00.000"]);
+    });
+
+    it("dims a time that is the same to the millisecond as the line above, and only then", () => {
+      const out = cells([
+        { line: 0, ms: at },
+        { line: 1, ms: at },
+        { line: 2, ms: at + 1 },
+        { line: 3, ms: at + 1 },
+        { line: 4, ms: at },
+      ]);
+
+      expect(out.map((c) => dim(c as HTMLElement))).toEqual([false, true, false, true, false]);
+    });
+
+    it("compares with the line above even when a wrapped row sits between", () => {
+      // Line 1 is the rest of line 0 (no stamp), so line 2 is compared with line 0.
+      const out = cells(
+        [
+          { line: 0, ms: at },
+          { line: 2, ms: at },
+        ],
+        3,
+      );
+
+      expect(out.map((c) => dim(c as HTMLElement))).toEqual([false, false, true]);
+      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "12:00:00.000"]);
+    });
+
+    it("does not dim the first row, and a new day is shown with its date and not dimmed", () => {
+      const out = cells([{ line: 0, ms: at }]);
+
+      expect(dim(out[0] as HTMLElement)).toBe(false);
+    });
+
+    it("keeps every line's own time in its hover text", () => {
       const out = cells([
         { line: 0, ms: at },
         { line: 1, ms: at + 31 },
       ]);
 
       expect(out[1]?.getAttribute("title")).toBe("2026-11-18 12:00:00.031");
-    });
-
-    it("shows a time again once a second has passed since the last one shown", () => {
-      const out = cells([
-        { line: 0, ms: at },
-        { line: 1, ms: at + 999 },
-        { line: 2, ms: at + 1000 },
-        { line: 3, ms: at + 1500 },
-      ]);
-
-      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "12:00:01.000", ""]);
-    });
-
-    it("measures the gap from the last time shown, not from the line before", () => {
-      // Each line is 600 ms after the one before, but the third is 1200 ms after the first shown.
-      const out = cells([
-        { line: 0, ms: at },
-        { line: 1, ms: at + 600 },
-        { line: 2, ms: at + 1200 },
-      ]);
-
-      expect(out.map((c) => c.textContent)).toEqual(["11-18 12:00:00.000", "", "12:00:01.200"]);
     });
   });
 

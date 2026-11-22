@@ -357,6 +357,11 @@
   text-align: right;
 }
 
+/* Same time (to the millisecond) as the line above: still there, but quieter. */
+.srx-gutter__cell--same {
+  color: color-mix(in srgb, var(--srx-fg-muted) 60%, var(--srx-term-bg));
+}
+
 .srx-gutter--hidden {
   display: none;
 }
