@@ -1,0 +1,115 @@
+---
+id: GEN-TODO-003
+title: Serux v0.2.1 联网搜索与网页读取 todo
+diataxis: reference
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: tasks/v0.2.1/plan.md
+product_version: v0.2.1
+---
+
+# Serux v0.2.1 联网搜索与网页读取 todo
+
+> 评审稿。任务编号 T82 到 T94，接 v0.2.0 的 T81，下一版本从 T95 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
+>
+> 通用 verify 记作 `GATE`，同 v0.2.0：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`cargo deny check licenses`、`python -I tools/check-deps.py`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run check:contrast`、`npm run check:licenses`。M 层的搜索服务和网站一律用 mock，模型用 `MockProvider`。
+
+## 阶段 0 设计闸门
+
+- [x] **T82 把联网搜索与网页读取的设计写进 DESIGN.md**
+  - 验收：plan §3 表中每一项都写进对应章节；ADR-0044、ADR-0029、ADR-0020、ADR-0040、ADR-0014 的补充和索引已提交；RL-13、RL-24、RL-28 在 `CLAUDE.md` 和 DESIGN §5 同步；原型图 6 加导航项、新增图 14；ROADMAP 加 v0.2.1 并消除 WebFetch 版本不一致。
+  - Verify：文档检查三件套 0 错误；`grep` 确认 AC-112 到 AC-122 各出现一次；人工对照 plan §3 逐项勾。
+  - 依赖：无。文件：`docs/DESIGN.md`、`docs/decisions/`、`docs/ROADMAP.md`、`docs/mockups/serux-design.html`、`CLAUDE.md`。规模：M（全是文档）。
+  - 进度（2026-11-22）：完成，待你评审。
+
+### 检查点 C0（T82 之后）
+
+- [ ] ADR-0044、DESIGN、原型、ROADMAP、红线的改动已提交，你评审通过。
+
+## 阶段 1 网络与搜索服务
+
+- [ ] **T83 `serux-network`：两个新用途与解析后地址的检查（§4.18.2，AC-113）**
+  - 验收：`Purpose` 加 `WebSearch`、`WebFetch`；`check` 仍是纯函数；新增解析后地址判定（回环、RFC 1918、`fc00::/7`、链路本地、保留地址、IPv4 映射的 IPv6）和钉连接的拨号器，拒绝在建立 TCP 之前；`allow_private_hosts` 例外只对列出的 `host:port` 有效。先确认 `reqwest` 的 connector 钩子能做到，并按 `serux-llm` 的做法处理 `tools/check-deps.py` 的网络类 crate 规则。
+  - Verify：`cargo test -p serux-network`（表驱动：各类地址、IPv4 映射 IPv6、DNS rebinding 用例（第二次解析换成私网地址）、例外列表、`disabled` 只放回环）；`GATE`。
+  - 依赖：T82。文件：`crates/serux-network/src/`、`tools/check-deps.py`、测试。规模：M。
+
+- [ ] **T84 `serux-web` 骨架：服务枚举、`searxng` 适配器、mock 搜索服务（§4.10.4）**
+  - 验收：新 crate `serux-web`（依赖 types、network），登记进 `tools/check-deps.py`，不依赖 `serux-agent`、`serux-console`、`serux-transport`；枚举分发的搜索服务；`searxng` 适配器；统一结果类型（`title` 截 150 字符、`url`、`snippet` 截 400 字符）；总计超过 `<WEB_SEARCH_RESULT_BYTES>` 时丢弃末尾条目；遇 429 或 5xx 重试 1 次并遵守 `retry-after`；mock 搜索服务（测试用，回环地址）。
+  - Verify：`cargo test -p serux-web search`（截断、条数、重试、401 不重试、空结果、响应不是 JSON）；`python -I tools/check-deps.py`；`GATE`。
+  - 依赖：T82。文件：`crates/serux-web/`、`Cargo.toml`、`tools/check-deps.py`。规模：M。
+
+- [ ] **T85 `deepseek` 与 `brave` 适配器**
+  - 验收：两个适配器各自的请求格式和固定地址；key 经 `KeyProvider` 每次请求前取，放进敏感请求头，用后清零；`recency`、`lang` 映射到各服务的参数；响应夹具脱敏后入库，CI 不连真实服务。
+  - Verify：`cargo test -p serux-web deepseek brave`（夹具回放、参数映射、401、429、key 不出现在 `Debug` 和错误文字里）；`GATE`。
+  - 依赖：T84。文件：`crates/serux-web/src/{deepseek.rs,brave.rs}`、`tests/fixtures/web/`。规模：M。
+
+### 检查点 C1（T85 之后）
+
+- [ ] `GATE` 全绿；三个适配器对各自 mock 的统一结果相同；私网和 rebinding 用例通过。
+
+## 阶段 2 网页读取
+
+- [ ] **T86 HTML 转文本（§4.9.14，AC-121）**
+  - 验收：非递归标签扫描器，嵌套深度上限 256；常见实体；标题、段落、列表、链接、`pre` 与 `code`、表格按 §4.9.14 的格式输出；丢弃 `script`、`style`、`noscript`、`template`、表单类元素、`iframe`、`object`、`svg`、注释、`hidden` 和 `aria-hidden` 元素、内联 `display:none` 元素、零宽字符和方向控制字符；输出超过上限时保留头部并给出下一段的 `start`；`<web_page>` 包装与转义；只处理 UTF-8。不新增依赖。
+  - Verify：`cargo test -p serux-web html`（夹具页面逐项；10000 层嵌套不栈溢出；畸形标签；伪造 `</web_page>` 被转义；隐藏文字不进输出；注入夹具）；`cargo deny check licenses`（依赖不变）；`GATE`。
+  - 依赖：T84。文件：`crates/serux-web/src/html.rs`、`tests/fixtures/web/pages/`。规模：L。
+
+- [ ] **T87 `web_fetch`：重定向、内容类型、大小与超时、会话内缓存（§4.18.2，AC-113、AC-117）**
+  - 验收：不跟随跨主机重定向（只增减 `www.` 除外），返回新 URL 和说明；同主机最多跟 3 次；只收 §4.9.14 列出的内容类型；响应体读取上限 `<WEB_FETCH_MAX_DOWNLOAD>`，超出标 `truncated`；连接 5 秒、总计 20 秒，不重试；固定请求头，不带 Cookie，不读系统代理；同回合内规范化相同的 URL 命中内存缓存。
+  - Verify：`cargo test -p serux-web fetch`（mock 网站：同主机和跨主机重定向、第 4 次重定向、PDF、超大响应、超时、非 UTF-8 声明）；`GATE`。
+  - 依赖：T83、T86。文件：`crates/serux-web/src/fetch.rs`、测试。规模：M。
+
+- [ ] **T88 联网外发脱敏档（§4.11，AC-114）**
+  - 验收：在 §4.11 的全部类别之后加联网外发档：私网和链路本地 IP、MAC、本设备主机名和序列号、客户标签词和自定义词；不还原；替换后剩余有效字符少于 3 或被替换部分超过一半返回 `Redacted`；`web_fetch` 的 URL 被改变就不发送；无设备时只用默认类别；脱敏器出错不发；发往模型端点的内容不变。
+  - Verify：`cargo test -p serux-agent redact_web`（表驱动：每个类别一正例一反例；占比边界；公网 IP、域名、固件版本保留；金丝雀词命中数为 0；故障注入时无请求；AC-18 的既有用例不变）；`GATE`。
+  - 依赖：T82。文件：`crates/serux-agent/src/redact.rs`（改）、测试。规模：M。
+
+### 检查点 C2（T88 之后）
+
+- [ ] `GATE` 全绿；AC-114、AC-121 的后端部分通过。
+
+## 阶段 3 接入对话
+
+- [ ] **T89 `WebGate`、`WebTool`、工具列表与回合配额（§4.9.14，AC-112、AC-116、AC-119）**
+  - 验收：`WebGate` 纯函数，判定表按 §4.9.14（首次使用、域名询问、拒绝、`Quota`、`Disabled`）；`WebTool` 与 `ReadTool` 并列，经 `check` 出口；两种协议的工具定义（Anthropic `strict: true`，OpenAI 兼容 `function` 格式）；没有已启用服务时两个工具不进列表；“仅分析”端点不带工具；每回合次数配额，计入回合总额；返回包 `<web_page>`，系统提示词加固定一段；`clippy.toml` 的禁用清单不变，两个工具不触及用户输入写入接口。
+  - Verify：`cargo test -p serux-agent web_gate web_tools`（判定矩阵表驱动；请求体断言：无 `web_search_*`、`web_fetch_*`、`deepseek_*`；注入页面不改变工具列表、不产生设备字节；询问期间停止立即生效）；`GATE`。
+  - 依赖：T84、T87、T88。文件：`crates/serux-agent/src/web/`、`crates/serux-agent/src/tools.rs`（改）、测试。规模：L。
+
+- [ ] **T90 `search.toml`、`cred://search/<id>`、`web_consent`（§4.10.4，AC-115、AC-118）**
+  - 验收：`serux-store` 读写 `search.toml`（临时文件加改名，`schema_version = 1`；无法解析、未知键、取值越界整份回落且不改原文件）；`search` 列为保留前缀，设备 id 校验加一条；key 存取走 `CredentialVault`；设备档案可空字段 `web_consent`，旧版本读到时忽略；删除搜索服务时清除各设备的记录，失败不影响删除；`allowed_domains` 校验（小写，无端口、路径、通配符）。
+  - Verify：`cargo test -p serux-store search_config`（往返、缺省、越界、未知键、保留前缀、删除时清除记录、旧档案兼容）；`cargo test -p serux-store --test canary`（key 不进任何文件）；`GATE`。
+  - 依赖：T84。文件：`crates/serux-store/src/search.rs`、`crates/serux-store/src/meta.rs`（改）、测试。规模：M。
+
+- [ ] **T91 审计事件与失败行为（§4.9.14，AC-115、AC-117、AC-120）**
+  - 验收：对话 `events.jsonl` 支持 `web.consent`、`web.search`、`web.fetch`（先写后发，写不进去返回 `AuditFailed`）；无设备的对话把确认记在对话里，每个对话每个服务一次；错误类别和固定文字按 §4.9.14 的表；用户拒绝后同一回合同一域名不再询问；停止立即中止在途请求；联网出错不影响手动终端。
+  - Verify：`cargo test -p serux-agent web_audit web_errors`（每个类别一个用例；故障注入审计失败时无请求；事件里无 key 和未脱敏文字；换对话再问一次）；`cargo test -p serux-app ai_decoupled`（AI 故障下终端读写不受影响）；`GATE`。
+  - 依赖：T89、T90。文件：`crates/serux-agent/src/web/`、`crates/serux-store/src/conversation_events.rs`（改）、`src-tauri/src/`（接线）、测试。规模：M。
+
+### 检查点 C3（T91 之后）
+
+- [ ] `GATE` 全绿；AC-112、AC-113、AC-115 到 AC-120 的后端部分通过；两种协议的请求体符合 AC-119。
+
+## 阶段 4 界面与收尾
+
+- [ ] **T92 设置“联网搜索”页、询问框、工具卡片（§4.10.4，AC-122，原型图 6、14）**
+  - 验收：设置 AI 分组加“联网搜索”页：服务列表（状态、“密钥已保存”标记、启用开关、编辑、删除）、添加与编辑、测试连接（固定查询，只显示状态、耗时、条数）、允许读取的域名列表、允许读取的内网地址高级项；key 保存后不再显示；首次使用确认卡片和域名询问框（“仅这次”“加入允许域名”“拒绝”）；工具卡片显示查询原文、状态和来源域名；没有已启用服务时 AI 说明并给出设置入口；文字走 `t()`，中英键对齐，颜色读 `--srx-*`；网页文字只当文本渲染（RL-15）。
+  - Verify：`npm test -- web`（列表、测试按钮、key 不回显、询问框三个选项、卡片内容、HTML 不被渲染、键盘与读屏）；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
+  - 依赖：T89、T90。文件：`ui/src/settings/`、`ui/src/ai/`、`ui/src/i18n/{zh,en}.json`、`src-tauri/src/`（命令）。规模：L。
+
+- [ ] **T93 端到端与安全测试（AC-112 到 AC-122）**
+  - 验收：`MockProvider` 加 mock 搜索服务和 mock 网站，在无设备的对话里完成“搜索、读取、带来源作答”；换 OpenAI 兼容 mock 行为一致；注入夹具（页面和搜索结果里的诱导文字）不产生设备字节；金丝雀口令、私网 IP、MAC、序列号不出现在 mock 服务收到的请求里；金丝雀 key 不出现在任何文件、日志、前端状态；空跑 1 小时脚本无任何联网请求；AI 故障下终端不受影响。
+  - Verify：`cargo test -p serux-app web_e2e`、`cargo test -p serux-store --test canary`、`npm test -- canary`；`tools/soak/idle-network.ps1` 空跑；`GATE`。
+  - 依赖：T91、T92。文件：`src-tauri/tests/web_e2e.rs`、`crates/serux-store/tests/canary.rs`（改）、`ui/src/test/canary.test.tsx`（改）、`tools/soak/`（改）。规模：M。
+
+- [ ] **T94 版本号、发布说明、轮播内容、实机检查单**
+  - 验收：版本号 0.2.1；发布说明写清用户能做什么和限制（搜索词会发给所选服务，规则可能漏掉未登记的格式，不读 PDF）；版本更新轮播加联网搜索一页（§3.1.13）；`docs/PRD.md` 加联网功能的用户说明和已知限制；实机检查单：用一个真实搜索服务试一次，记录大陆网络下的可达性和中文结果质量（spec Q1、Q3）。
+  - Verify：`npm test -- whatsNew`；`GATE`；检查单由你在真实窗口里跑。
+  - 依赖：T93。文件：`src-tauri/tauri.conf.json`、`Cargo.toml`、`ui/src/`（轮播）、`docs/PRD.md`、`tests/hil/v0.2.1-checklist.md`。规模：S。
+
+### 检查点 C4（T94 之后）
+
+- [ ] `GATE` 全绿。AC-112 到 AC-122 通过；真实窗口里：无连接的对话里问一个内核问题，AI 搜索并读取官方文档，卡片显示查询和来源；拒绝一个域名后无请求；删除搜索服务后工具消失。
