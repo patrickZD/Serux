@@ -700,6 +700,18 @@
       "failed": "This turn did not finish"
     },
     "interrupted": "Interrupted",
+    "think": {
+      "running": "Thinking",
+      "done": "Thought",
+      "runningFor": "Thinking · {{seconds}} s",
+      "doneFor": "Thought · {{seconds}} s"
+    },
+    "tool": {
+      "generating": "Generating",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
     "md": {
       "copy": "Copy",
       "copied": "Copied",

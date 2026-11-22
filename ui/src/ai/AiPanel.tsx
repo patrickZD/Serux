@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi, Item } from "./api";
+import type { AiApi } from "./api";
 import { ConsentDialog } from "./ConsentDialog";
+import { MessageList } from "./MessageList";
 import type { ChatState } from "./chatState";
 import { useConversation, type Conversation } from "./useConversation";
 
@@ -21,33 +22,6 @@ export interface AiPanelProps {
   onToggle: () => void;
   /** Opens the settings at the model endpoints section. */
   onOpenSettings: () => void;
-}
-
-/** One message of the list. Text goes in as a text node: model and device output is never markup (RL-15). */
-function Message({ item }: { item: Item }) {
-  const { t } = useTranslation();
-  if (item.kind === "user" || item.kind === "assistant") {
-    const mine = item.kind === "user";
-    return (
-      <div className={`srx-ai__msg srx-ai__msg--${item.kind}`}>
-        <div className="srx-ai__who">{mine ? t("ai.you") : t("ai.assistant")}</div>
-        <div className="srx-ai__text">{item.text}</div>
-        {item.kind === "assistant" && item.interrupted && (
-          <div className="srx-ai__flag">{t("ai.interrupted")}</div>
-        )}
-      </div>
-    );
-  }
-  if (item.kind === "notice") {
-    return (
-      <div className="srx-ai__notice">
-        {t(`ai.notice.${item.notice}`)}
-        {item.notice === "switched" && item.text !== "" ? `: ${item.text}` : ""}
-      </div>
-    );
-  }
-  // Thinking blocks and tool cards are drawn by the streaming view (T58).
-  return null;
 }
 
 /** The line above the box: what the turn is doing, or how it ended. */
@@ -97,27 +71,12 @@ function Notes({ conv }: { conv: Conversation }) {
   const { t } = useTranslation();
   const chat = conv.chat;
   const key = chat === null ? null : statusOf(chat);
-  const usage = chat?.usage;
   return (
     <div className="srx-ai__notes" aria-live="polite">
       {key !== null && <p className="srx-ai__status">{t(key)}</p>}
-      {chat?.error != null && (
-        <p role="alert" className="srx-ai__error">
-          {t(`ai.error.${chat.error.kind}`)}
-        </p>
-      )}
       {conv.opError !== null && (
         <p role="alert" className="srx-ai__error">
           {t(`ai.op.${conv.opError}`)}
-        </p>
-      )}
-      {usage != null && (
-        <p className="srx-ai__usage">
-          {t("ai.usage", {
-            input: usage.inputTokens,
-            output: usage.outputTokens,
-            seconds: (usage.elapsedMs / 1000).toFixed(1),
-          })}
         </p>
       )}
     </div>
@@ -198,11 +157,6 @@ function Actions({
   const chat = conv.chat;
   return (
     <>
-      {chat?.canRetry && !locked && (
-        <button type="button" className="srx-ai__act" onClick={() => void conv.retry()}>
-          {t("ai.retry")}
-        </button>
-      )}
       {chat?.phase === "paused_at_step_limit" && (
         <button type="button" className="srx-ai__act" onClick={() => void conv.continueSteps()}>
           {t("ai.continue")}
@@ -229,21 +183,18 @@ function Actions({
   );
 }
 
-function List({ items }: { items: readonly Item[] }) {
-  const { t } = useTranslation();
+function List({ conv }: { conv: Conversation }) {
   const ref = useRef<HTMLDivElement>(null);
+  const chat = conv.chat;
   useEffect(() => {
     const el = ref.current;
     if (el !== null) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [items]);
+  }, [chat?.items]);
   return (
     <div className="srx-ai__list" ref={ref}>
-      {items.length === 0 && <p className="srx-ai__empty">{t("ai.empty")}</p>}
-      {items.map((item) => (
-        <Message key={item.itemId} item={item} />
-      ))}
+      {chat !== null && <MessageList chat={chat} onRetry={() => void conv.retry()} />}
     </div>
   );
 }
@@ -294,7 +245,7 @@ export function AiPanel(props: AiPanelProps) {
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List items={conv.chat?.items ?? []} />
+          <List conv={conv} />
           <Notes conv={conv} />
           <NoConnection show={!conv.hasConnection} />
           <Composer key={props.deviceId} conv={conv} />

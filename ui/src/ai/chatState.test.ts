@@ -223,3 +223,55 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
     expect(emptyChat().phase).toBe("idle");
   });
 });
+
+describe("which item is still growing (T58)", () => {
+  const started = { type: "turn_started", turn: 1, endpoint: "e", model: "m" } as const;
+  const begin = (): ChatState => run(fromSnapshot(snapshot()), stream(4, [started]));
+
+  it("marks the started item as growing until it is completed", () => {
+    const s = run(begin(), stream(5, [{ type: "item_started", item: assistant(2, "") }]));
+    expect(s.growing).toBe(2);
+    const done = run(s, stream(6, [{ type: "item_completed", item: assistant(2, "ok") }]));
+    expect(done.growing).toBeNull();
+  });
+
+  it("leaves a user message out of it", () => {
+    const s = run(begin(), stream(5, [{ type: "item_completed", item: user(1, "q") }]));
+    expect(s.growing).toBeNull();
+  });
+
+  it("ends growing when the turn ends, and marks a stopped item as interrupted", () => {
+    const s = run(
+      begin(),
+      stream(5, [
+        { type: "item_started", item: assistant(2, "") },
+        { type: "item_delta", itemId: 2, delta: "half" },
+        { type: "turn_stopped", turn: 1 },
+      ]),
+    );
+    expect(s.growing).toBeNull();
+    expect(s.items).toEqual([assistant(2, "half", true)]);
+  });
+
+  it("takes nothing new once the turn is stopped, and the seq still moves", () => {
+    const s = run(
+      begin(),
+      stream(5, [
+        { type: "item_started", item: assistant(2, "") },
+        { type: "item_delta", itemId: 2, delta: "half" },
+        { type: "turn_stopped", turn: 1 },
+        { type: "item_delta", itemId: 2, delta: " late" },
+        { type: "item_started", item: assistant(3, "") },
+        { type: "item_completed", item: assistant(2, "half late") },
+      ]),
+    );
+    expect(s.items).toEqual([assistant(2, "half", true)]);
+    expect(s.seq).toBe(10);
+  });
+
+  it("reads the last item of a streaming snapshot as growing", () => {
+    const s = fromSnapshot(snapshot({ phase: "streaming", items: [user(1, "q"), assistant(2, "par")] }));
+    expect(s.growing).toBe(2);
+    expect(fromSnapshot(snapshot({ items: [assistant(2, "done")] })).growing).toBeNull();
+  });
+});

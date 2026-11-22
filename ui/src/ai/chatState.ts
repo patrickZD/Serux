@@ -34,6 +34,8 @@ export interface ChatState {
   usage: TurnUsage | null;
   consent: PendingConsent | null;
   stepLimit: number | null;
+  /** The item still being written by the model; the view shows a caret on it. */
+  growing: ItemId | null;
 }
 
 export function emptyChat(): ChatState {
@@ -49,6 +51,7 @@ export function emptyChat(): ChatState {
     usage: null,
     consent: null,
     stepLimit: null,
+    growing: null,
   };
 }
 
@@ -61,7 +64,23 @@ export function fromSnapshot(s: Snapshot): ChatState {
     items: s.items,
     canRetry: s.canRetry,
     endpoint: s.endpoint,
+    growing: growingOf(s),
   };
+}
+
+/** A snapshot of a streaming turn: the last model item is the one still growing. */
+function growingOf(s: Snapshot): ItemId | null {
+  const last = s.items[s.items.length - 1];
+  return s.phase === "streaming" && last !== undefined && isModelItem(last) ? last.itemId : null;
+}
+
+function isModelItem(item: Item): boolean {
+  return item.kind === "assistant" || item.kind === "reasoning" || item.kind === "tool_call";
+}
+
+/** After a stop nothing the model still sends is added: the turn ended with what was shown. */
+function sealed(s: ChatState): boolean {
+  return s.phase === "idle" && s.outcome === "stopped";
 }
 
 /** A turn is in flight or paused: the composer is closed and "Stop" shows. */
@@ -104,14 +123,21 @@ function grow(items: readonly Item[], id: ItemId, delta: string): readonly Item[
 function reduce(s: ChatState, e: AiEvent): ChatState {
   switch (e.type) {
     case "turn_started":
-      return { ...s, phase: "streaming", outcome: null, error: null, usage: null, canRetry: false, stepLimit: null };
+      return {
+        ...s,
+        phase: "streaming",
+        outcome: null,
+        error: null,
+        usage: null,
+        canRetry: false,
+        stepLimit: null,
+        growing: null,
+      };
     case "item_started":
-    case "item_completed": {
-      const phase = s.phase === "awaiting_consent" ? "streaming" : s.phase;
-      return { ...s, phase, consent: null, items: put(s.items, e.item) };
-    }
+    case "item_completed":
+      return reduceItem(s, e);
     case "item_delta":
-      return { ...s, items: grow(s.items, e.itemId, e.delta) };
+      return sealed(s) ? s : { ...s, items: grow(s.items, e.itemId, e.delta) };
     case "need_consent":
       return {
         ...s,
@@ -125,7 +151,7 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
     case "turn_failed":
       return { ...finish(s, "failed", e.error, null), canRetry: e.error.retryable };
     case "turn_stopped":
-      return finish(s, "stopped", null, null);
+      return { ...finish(s, "stopped", null, null), items: interrupt(s.items, s.growing) };
     case "closed":
       // The conversation is not tied to the connection (DESIGN.md 3.6): a backend
       // that still ends it on close does not lock the window.
@@ -135,8 +161,22 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
   }
 }
 
+function reduceItem(s: ChatState, e: Extract<AiEvent, { type: "item_started" | "item_completed" }>): ChatState {
+  if (sealed(s) && isModelItem(e.item)) {
+    return s;
+  }
+  const phase = s.phase === "awaiting_consent" ? "streaming" : s.phase;
+  const growing = !isModelItem(e.item) ? s.growing : e.type === "item_started" ? e.item.itemId : s.growing === e.item.itemId ? null : s.growing;
+  return { ...s, phase, consent: null, items: put(s.items, e.item), growing };
+}
+
+/** The growing item of a stopped turn keeps what arrived and says it was cut. */
+function interrupt(items: readonly Item[], id: ItemId | null): readonly Item[] {
+  return items.map((x) => (x.itemId === id && (x.kind === "assistant" || x.kind === "reasoning") ? { ...x, interrupted: true } : x));
+}
+
 function finish(s: ChatState, outcome: Outcome, error: TurnError | null, usage: TurnUsage | null): ChatState {
-  return { ...s, phase: "idle", outcome, error, usage, consent: null, stepLimit: null };
+  return { ...s, phase: "idle", outcome, error, usage, consent: null, stepLimit: null, growing: null };
 }
 
 /**

@@ -700,6 +700,18 @@
       "failed": "这一轮没有完成"
     },
     "interrupted": "已中断",
+    "think": {
+      "running": "思考中",
+      "done": "已思考",
+      "runningFor": "思考中 · {{seconds}} 秒",
+      "doneFor": "已思考 · {{seconds}} 秒"
+    },
+    "tool": {
+      "generating": "生成中",
+      "running": "运行中",
+      "done": "完成",
+      "failed": "失败"
+    },
     "md": {
       "copy": "复制",
       "copied": "已复制",

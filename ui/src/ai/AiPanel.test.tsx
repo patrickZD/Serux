@@ -90,7 +90,9 @@ describe("AiPanel: conversation", () => {
     });
 
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
-    expect(screen.getByText("**not bold** <b>tag</b>")).toBeTruthy();
+    // Assistant text goes through the safe Markdown view: emphasis is drawn, tags stay text.
+    expect(screen.getByText("not bold")).toBeTruthy();
+    expect(screen.getByText(/<b>tag<\/b>/)).toBeTruthy();
     expect(view.container.querySelector("img, b")).toBeNull();
   });
 
