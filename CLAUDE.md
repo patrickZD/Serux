@@ -125,7 +125,7 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-10 先写审计再发字节。审计写不进去就拒绝 AI 动作。
 - RL-11 不向目标上传或安装任何东西。
 - RL-12 依赖许可证按 ADR-0003。
-- RL-13 只连用户配置的模型端点和 SSH 目标，无遥测。
+- RL-13 只连用户配置的模型端点、SSH 目标、搜索服务和用户批准的网页读取域名，无遥测。
 - RL-14 可能驱动执行器的动作不低于 R2。配置文件和规则不能调低内置分类。
 - RL-15 WebView 不把设备输出或模型输出当 HTML 渲染。前端不持有凭据。
 - RL-16 原始收发字节原样保存（凭据字节除外）。
@@ -147,8 +147,8 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-21 Hook 只能升风险不能降。
 - RL-22 MCP 工具默认 R2，不绕过权限引擎。
 - RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。v1.0 只有个人记忆（ADR-0026）。
-- RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。
+- RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。`web_fetch` 在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里。
 - RL-25 Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。
 - RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户显式"发送到对话"后入上下文。审计 `source=human-pty`。
 - RL-27 快捷键按作用域分派。同作用域内键位唯一；跨作用域可复用。`keymap.toml` 损坏时回落默认。
-- RL-28 模型适配器只做协议转换，禁止直接触碰执行器、审计、脱敏。供应商托管执行能力一律不启用。
+- RL-28 模型适配器只做协议转换，禁止直接触碰执行器、审计、脱敏。供应商托管的执行、搜索、网页读取能力一律不启用，联网只能经客户端工具 `web_search`、`web_fetch`（ADR-0044）。

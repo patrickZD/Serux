@@ -35,7 +35,7 @@ superseded_by: null
 |---|---|---|
 | `Bash` 工具 | `run_command`（SSH 目标）、`send_keys`（串口目标）、`host_shell`（本机 safelist） | ADR-0008、ADR-0007、ADR-0022 |
 | `Read` / `Write` | `host_probe.env_file`（只读）、`host_write`（白名单路径） | ADR-0018、ADR-0022 |
-| `WebSearch` / `WebFetch` | `web_fetch` 工具，走域名白名单 | ADR-0029（预留口子，v0.6） |
+| `WebSearch` / `WebFetch` | `web_search` 加 `web_fetch` 两个客户端工具，经 `serux-network::check` | ADR-0044（v0.2.1） |
 | `Glob` / `Grep` | `host_probe.list_dir` + 过滤参数 | ADR-0018 |
 | 权限策略 | Serux 权限引擎（模式 + R0-R3 + 分层规则） | ADR-0005、ADR-0027 |
 | Hooks | 五事件点的 safelist 命令 hook | ADR-0023 |

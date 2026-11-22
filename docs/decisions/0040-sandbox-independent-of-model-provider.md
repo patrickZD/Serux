@@ -43,7 +43,7 @@ superseded_by: null
 4. 本机 `host_shell` / `host_write` 走 Job Object（Windows）、Landlock + cgroup v2（Ubuntu）。Landlock 不可用则整体禁用（ADR-0022）。
 5. 结果回模型前走 §4.11 脱敏；凭据字节绝不进模型请求（RL-03、RL-08）。
 6. MCP 工具默认 R2，不绕过判定链（RL-22、ADR-0024）。
-7. 模型适配器职责仅限协议转换：把 `ChatRequest` 翻成 provider wire format，把响应翻回 `ToolCall / TextDelta`。供应商侧的托管执行（Anthropic computer-use、OpenAI Assistants、Code Interpreter 等）一律不启用。
+7. 模型适配器职责仅限协议转换：把 `ChatRequest` 翻成 provider wire format，把响应翻回 `ToolCall / TextDelta`。供应商侧的托管执行（Anthropic computer-use、OpenAI Assistants、Code Interpreter 等）和托管的联网搜索、网页读取一律不启用（联网经客户端工具，ADR-0044）。
 
 ## 考虑过的选项
 
@@ -55,7 +55,7 @@ superseded_by: null
 
 ## 后果
 
-- 新增 RL-28：模型适配器不得直接触碰执行器、审计、脱敏；只把结构化调用返回 `ToolDispatcher`。
+- 新增 RL-28：模型适配器不得直接触碰执行器、审计、脱敏；只把结构化调用返回 `ToolDispatcher`。ADR-0044 把供应商托管的搜索和网页读取一并列入不启用范围。
 - 新增 AC-47：切换模型端点（Anthropic ↔ OpenAI 兼容）后，跑 `eth-no-connectivity` Skill，审计条目数、R2 审批次数、脱敏命中数三项一致（允许 ±1 条由措辞差异导致的工具调用数差）。
 
 ## 可逆性

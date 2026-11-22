@@ -43,7 +43,8 @@ superseded_by: null
 |---|---|---|
 | 模型端点 HTTPS | v0.2 | 配置的模型端点 base_url |
 | Skill Git 同步 | v0.6 | 配置的 Git 远端 host |
-| WebFetch 工具 | v0.6 | 域名白名单（FAE 配置） |
+| `web_search` 工具 | v0.2.1 | 用户配置的搜索服务 `host:port`（ADR-0044） |
+| `web_fetch` 工具 | v0.2.1 | 用户的允许域名列表，或询问框中用户批准的域名（ADR-0044） |
 | MCP 远端 server | v0.5 | 配置的 MCP server URL |
 
 RL-24：所有联网访问 MUST 经过 `serux-network::check`。未通过白名单的访问拒绝并记录到审计。
@@ -61,7 +62,7 @@ RL-24：所有联网访问 MUST 经过 `serux-network::check`。未通过白名�
 
 ### 对 RL-13 的解释
 
-RL-13 禁止"连接用户配置的模型端点和 SSH 目标以外的网络地址（无遥测、无自动更新检查）"。本 ADR 把 RL-13 的边界显式化：**只要白名单里出现的 host:port 都算用户配置**，因此 Skill Git 远端、WebFetch 允许的域名、MCP server 加入白名单后不违反 RL-13。自动更新、遥测仍然禁止。
+RL-13 禁止"连接用户配置的模型端点和 SSH 目标以外的网络地址（无遥测、无自动更新检查）"。本 ADR 把 RL-13 的边界显式化：**只要白名单里出现的 host:port 都算用户配置**，因此 Skill Git 远端、搜索服务、用户批准的网页读取域名（ADR-0044）、MCP server 加入白名单后不违反 RL-13。自动更新、遥测仍然禁止。ADR-0044（2026-11-22）补充：RL-13 的范围增加用户配置的搜索服务和用户批准的网页读取域名，WebFetch 提前到 v0.2.1。
 
 ## 考虑过的选项
 
