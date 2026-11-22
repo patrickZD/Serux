@@ -1,0 +1,180 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import { Markdown } from "./Markdown";
+import { parseMarkdown } from "./markdownParse";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+afterEach(cleanup);
+
+function md(text: string) {
+  return render(<Markdown text={text} />).container;
+}
+
+describe("Markdown blocks", () => {
+  it("makes paragraphs and keeps single line breaks", () => {
+    const c = md("one\ntwo\n\nthree");
+    const paragraphs = c.querySelectorAll("p");
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]?.querySelectorAll("br")).toHaveLength(1);
+    expect(paragraphs[0]?.textContent).toBe("onetwo");
+  });
+
+  it("maps headings 1 to 4 to compact levels and leaves #five as text", () => {
+    const c = md("# a\n## b\n### c\n#### d\n##### e");
+    expect(c.querySelectorAll("[role=heading]")).toHaveLength(4);
+    expect(c.querySelector(".srx-md__h1")?.textContent).toBe("a");
+    expect(c.querySelector(".srx-md__h4")?.textContent).toBe("d");
+    expect(c.querySelector("p")?.textContent).toBe("##### e");
+  });
+
+  it("renders unordered and ordered lists", () => {
+    const c = md("- a\n- **b**\n\n1. x\n2. y");
+    expect(c.querySelectorAll("ul > li")).toHaveLength(2);
+    expect(c.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(c.querySelector("ul strong")?.textContent).toBe("b");
+  });
+
+  it("starts an ordered list at its own number", () => {
+    expect(md("3. a\n4. b").querySelector("ol")?.getAttribute("start")).toBe("3");
+  });
+
+  it("renders blockquote and horizontal rule", () => {
+    const c = md("> quoted **x**\n\n---\n\nafter");
+    expect(c.querySelector("blockquote strong")?.textContent).toBe("x");
+    expect(c.querySelector("hr")).not.toBeNull();
+  });
+
+  it("shows a table as monospace text, not as a table element", () => {
+    const c = md("| a | b |\n|---|---|\n| 1 | 2 |");
+    expect(c.querySelector("table")).toBeNull();
+    expect(c.querySelector("pre.srx-md__table")?.textContent).toBe("| a | b |\n|---|---|\n| 1 | 2 |");
+  });
+});
+
+describe("Markdown inline", () => {
+  it("renders bold, italic and inline code", () => {
+    const c = md("a **b** and *c* and _d_ and `e*f*`");
+    expect(c.querySelector("strong")?.textContent).toBe("b");
+    expect(c.querySelectorAll("em")).toHaveLength(2);
+    expect(c.querySelector("code")?.textContent).toBe("e*f*");
+  });
+
+  it("does not turn snake_case or a spaced star into emphasis", () => {
+    const c = md("set max_retry_count to 2 * 3 * 4");
+    expect(c.querySelector("em")).toBeNull();
+  });
+
+  it("keeps an unclosed emphasis or code span as plain text", () => {
+    const c = md("start **not closed and `open");
+    expect(c.querySelector("strong, code")).toBeNull();
+    expect(c.textContent).toBe("start **not closed and `open");
+  });
+
+  it("honours a backslash escape", () => {
+    expect(md("\\*lit\\*").querySelector("em")).toBeNull();
+    expect(md("\\*lit\\*").textContent).toBe("*lit*");
+  });
+});
+
+describe("Markdown code blocks", () => {
+  it("shows the language and a copy button, and copies the raw text", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const c = md("```bash\nls -la\n<b>x</b>\n```");
+    expect(c.querySelector(".srx-md__lang")?.textContent).toBe("bash");
+    expect(c.querySelector("pre code")?.textContent).toBe("ls -la\n<b>x</b>");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("ls -la\n<b>x</b>"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy());
+  });
+
+  it("has no send-to-terminal button", () => {
+    md("```\nreboot\n```");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /terminal/i })).toBeNull();
+  });
+
+  it("keeps an unclosed fence as plain text until it closes", () => {
+    const open = md("before\n\n```python\nprint(1)\nprint(2)");
+    expect(open.querySelector("pre code")).toBeNull();
+    expect(open.querySelector(".srx-md__raw")?.textContent).toBe("```python\nprint(1)\nprint(2)");
+    cleanup();
+    const closed = md("before\n\n```python\nprint(1)\nprint(2)\n```");
+    expect(closed.querySelector("pre code")?.textContent).toBe("print(1)\nprint(2)");
+  });
+
+  it("does not close a fence on a shorter fence line inside it", () => {
+    const c = md("````\n```\ninner\n```\n````");
+    expect(c.querySelector("pre code")?.textContent).toBe("```\ninner\n```");
+  });
+});
+
+describe("Markdown safety (RL-15)", () => {
+  const hostile = [
+    '<img src=x onerror="alert(1)">',
+    "<script>alert(1)</script>",
+    "![x](https://a/b)",
+    "[click](javascript:alert(1))",
+    "[ok](https://example.test/path)",
+    "<a href='javascript:alert(1)'>x</a>",
+  ].join("\n\n");
+
+  it("makes no img, script, anchor or event attribute", () => {
+    const c = md(hostile);
+    expect(c.querySelector("img, script, a, [onerror], [href], [src]")).toBeNull();
+  });
+
+  it("shows angle brackets as text", () => {
+    expect(md("<script>alert(1)</script>").textContent).toBe("<script>alert(1)</script>");
+  });
+
+  it("shows a link as its text with the URL visible, and an image as alt text and URL", () => {
+    const c = md("[click](https://example.test/p) and ![logo](https://a/b.png)");
+    expect(c.textContent).toBe("click (https://example.test/p) and logo (https://a/b.png)");
+    expect(c.querySelector(".srx-md__url")?.textContent?.trim()).toBe("(https://example.test/p)");
+  });
+
+  it("does not use dangerouslySetInnerHTML", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(`${process.cwd()}/ui/src/ai/Markdown.tsx`, "utf8");
+    expect(source).not.toContain("dangerouslySetInnerHTML");
+  });
+});
+
+describe("Markdown while streaming", () => {
+  const sample = "# T\n\nA **bold** and `code` [l](http://x/y)\n\n- a\n- b\n\n```sh\nls\n```\n\n> q\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+
+  it("renders every prefix without throwing and without a link or image element", () => {
+    for (let n = 0; n <= sample.length; n += 1) {
+      const c = render(<Markdown text={sample.slice(0, n)} />).container;
+      expect(c.querySelector("a, img, script")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("changes only the last block when text is appended to it", () => {
+    const before = parseMarkdown("one\n\ntwo\n\nthr");
+    const after = parseMarkdown("one\n\ntwo\n\nthree");
+    expect(after.map((b) => b.raw).slice(0, 2)).toEqual(before.map((b) => b.raw).slice(0, 2));
+    expect(after[2]?.raw).not.toBe(before[2]?.raw);
+  });
+
+  it("parses and renders a 50 KB message within a loose time limit", () => {
+    const unit = "Paragraph with **bold**, `code`, _em_ and [link](https://x.test/a).\n\n- item one\n- item two\n\n```c\nint a = 1;\n```\n\n";
+    const text = unit.repeat(Math.ceil(50_000 / unit.length));
+    const start = performance.now();
+    const view = render(<Markdown text={text} />);
+    const grown = performance.now();
+    view.rerender(<Markdown text={`${text}tail`} />);
+    const end = performance.now();
+    expect(text.length).toBeGreaterThanOrEqual(50_000);
+    expect(grown - start).toBeLessThan(3000);
+    expect(end - grown).toBeLessThan(3000);
+  });
+});

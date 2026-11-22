@@ -700,6 +700,11 @@
       "failed": "This turn did not finish"
     },
     "interrupted": "Interrupted",
+    "md": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed"
+    },
     "notice": {
       "stopped": "Stopped",
       "compacted": "Earlier content was condensed",

@@ -257,3 +257,135 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* Markdown view of assistant text (Markdown.tsx). Only --srx-* colours. */
+.srx-md {
+  overflow-wrap: anywhere;
+}
+
+.srx-md > * + * {
+  margin-top: 8px;
+}
+
+.srx-md__p,
+.srx-md__list,
+.srx-md__quote {
+  margin: 0;
+}
+
+.srx-md__list {
+  padding-left: 20px;
+}
+
+.srx-md__h {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.srx-md__h1 {
+  font-size: 15px;
+}
+
+.srx-md__h2 {
+  font-size: 14px;
+}
+
+.srx-md__h3,
+.srx-md__h4 {
+  font-size: 13px;
+}
+
+.srx-md__h4 {
+  color: var(--srx-fg-muted);
+}
+
+.srx-md__quote {
+  padding-left: 10px;
+  color: var(--srx-fg-muted);
+  border-left: 3px solid var(--srx-line);
+}
+
+.srx-md__hr {
+  border: 0;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-md__code {
+  padding: 0 4px;
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 0.92em;
+  background: var(--srx-bg-sunken);
+  border-radius: 3px;
+}
+
+.srx-md__link {
+  color: var(--srx-accent-primary);
+}
+
+.srx-md__url {
+  color: var(--srx-fg-muted);
+}
+
+.srx-md__image {
+  color: var(--srx-fg-muted);
+  font-style: italic;
+}
+
+.srx-md__raw,
+.srx-md__table {
+  margin: 0;
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.srx-md__table {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.srx-md__codeblock {
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-md__codebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 6px 0 10px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-md__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-md__copy:hover,
+.srx-md__copy:focus-visible {
+  color: var(--srx-fg-primary);
+  outline: 1px solid var(--srx-accent-primary);
+}
+
+.srx-md__pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}

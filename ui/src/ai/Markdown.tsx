@@ -1,0 +1,157 @@
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../theme/Icon";
+import { copyText } from "../terminal/clipboard";
+import { parseMarkdown, type Block, type Inline } from "./markdownParse";
+
+// Safe Markdown view (DESIGN.md 3.6.1, RL-15). Every string reaches the DOM as a
+// React text node; there is no HTML string, no anchor and no image element.
+// Links have no opener in the app, so they show their text and URL and open
+// nothing. A model cannot turn a message into something clickable.
+
+function Inlines({ nodes }: { nodes: readonly Inline[] }): ReactNode {
+  return nodes.map((n, i) => {
+    switch (n.t) {
+      case "text":
+        return n.s;
+      case "br":
+        return <br key={i} />;
+      case "code":
+        return (
+          <code key={i} className="srx-md__code">
+            {n.s}
+          </code>
+        );
+      case "strong":
+        return (
+          <strong key={i}>
+            <Inlines nodes={n.c} />
+          </strong>
+        );
+      case "em":
+        return (
+          <em key={i}>
+            <Inlines nodes={n.c} />
+          </em>
+        );
+      case "link":
+        return (
+          <span key={i} className="srx-md__link">
+            <Inlines nodes={n.c} />
+            {n.url !== "" && <span className="srx-md__url"> ({n.url})</span>}
+          </span>
+        );
+      case "image":
+        return (
+          <span key={i} className="srx-md__image">
+            {n.alt}
+            {n.url !== "" && <span className="srx-md__url"> ({n.url})</span>}
+          </span>
+        );
+    }
+  });
+}
+
+function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) {
+        clearTimeout(timer.current);
+      }
+    },
+    [],
+  );
+  const copy = async () => {
+    setState((await copyText(text)) ? "copied" : "failed");
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => setState("idle"), 1600);
+  };
+  const label = state === "copied" ? t("ai.md.copied") : state === "failed" ? t("ai.md.copyFailed") : t("ai.md.copy");
+  return (
+    <div className="srx-md__codeblock">
+      <div className="srx-md__codebar">
+        <span className="srx-md__lang">{lang}</span>
+        <button type="button" className="srx-md__copy" aria-label={label} onClick={() => void copy()}>
+          <Icon name="copy" size={12} />
+          <span aria-hidden="true">{label}</span>
+        </button>
+      </div>
+      <pre className="srx-md__pre">
+        <code>{text}</code>
+      </pre>
+    </div>
+  );
+}
+
+function BlockBody({ block }: { block: Block }): ReactNode {
+  switch (block.t) {
+    case "p":
+      return (
+        <p className="srx-md__p">
+          <Inlines nodes={block.c} />
+        </p>
+      );
+    case "heading":
+      return (
+        <div role="heading" aria-level={block.level + 2} className={`srx-md__h srx-md__h${block.level}`}>
+          <Inlines nodes={block.c} />
+        </div>
+      );
+    case "code":
+      return <CodeBlock lang={block.lang} text={block.text} />;
+    case "raw":
+      return <div className="srx-md__raw">{block.text}</div>;
+    case "table":
+      return <pre className="srx-md__table">{block.text}</pre>;
+    case "hr":
+      return <hr className="srx-md__hr" />;
+    case "quote":
+      return (
+        <blockquote className="srx-md__quote">
+          {block.blocks.map((b, i) => (
+            <BlockView key={i} block={b} />
+          ))}
+        </blockquote>
+      );
+    case "list": {
+      const items = block.items.map((item, i) => (
+        <li key={i}>
+          <Inlines nodes={item} />
+        </li>
+      ));
+      return block.ordered ? (
+        <ol className="srx-md__list" start={block.start}>
+          {items}
+        </ol>
+      ) : (
+        <ul className="srx-md__list">{items}</ul>
+      );
+    }
+  }
+}
+
+/** A finished block keeps its raw text while the message grows, so it is not drawn again. */
+const BlockView = memo(
+  function BlockView({ block }: { block: Block }) {
+    return <BlockBody block={block} />;
+  },
+  (a, b) => a.block.raw === b.block.raw,
+);
+
+/** The message text as safe Markdown. Only the block still growing is redrawn per update. */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  return (
+    <div className="srx-md">
+      {blocks.map((b, i) => (
+        <BlockView key={i} block={b} />
+      ))}
+    </div>
+  );
+});

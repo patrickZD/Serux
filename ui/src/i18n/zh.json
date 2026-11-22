@@ -700,6 +700,11 @@
       "failed": "这一轮没有完成"
     },
     "interrupted": "已中断",
+    "md": {
+      "copy": "复制",
+      "copied": "已复制",
+      "copyFailed": "复制失败"
+    },
     "notice": {
       "stopped": "已停止",
       "compacted": "较早的内容已压缩",
