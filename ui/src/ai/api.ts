@@ -239,3 +239,159 @@ export const liveAiApi: AiApi = {
   newChat: () => op("ai_new", {}),
   defaultEndpoint,
 };
+
+// ---- conversation history (T76, DESIGN.md 4.9.13) ---------------------------
+// Types mirror `src-tauri/src/conversation_commands.rs` and `serux-store`'s
+// `conversation_list`. The window sends ids and search words, never paths.
+// Failures reject with the bare `{ kind }` object; `asConversationError` makes
+// any other reason a `failed`.
+
+export interface ConversationListItem {
+  id: string;
+  /** Redacted first message, shortened. Empty when only reference cards were sent. Show as text (RL-15). */
+  title: string;
+  deviceIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  lastModel: string | null;
+  lastEndpointId: string | null;
+  turns: number;
+  /** `meta.json` cannot be read: show the id, offer delete only. */
+  unreadable: boolean;
+  /** Plain text around the first search hit. Only a search has one. Show as text (RL-15). */
+  snippet?: string;
+}
+
+export interface ConversationQuery {
+  /** Only conversations that touched this device. */
+  device?: string;
+  /** 1 to 200 characters after trimming. */
+  query?: string;
+  /** 1 to 50. */
+  limit: number;
+  cursor?: string;
+  /** A newer request id makes the older search stop; its reply has `cancelled`. */
+  requestId?: number;
+}
+
+export interface ConversationPage {
+  items: ConversationListItem[];
+  nextCursor?: string;
+  /** Not everything was looked at: say "only the latest conversations were searched". */
+  partial: boolean;
+  /** A newer request replaced this one: drop the reply. */
+  cancelled: boolean;
+}
+
+export interface ConversationMeta {
+  id: string;
+  title: string;
+  deviceIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  lastEndpointId: string | null;
+  lastModel: string | null;
+  turns: number;
+  resumedFrom?: { id: string; line: number };
+  bytes: number;
+}
+
+export type ConversationErrorKind =
+  | { kind: "invalid_id" }
+  | { kind: "invalid_input"; field: string }
+  | { kind: "not_found" }
+  | { kind: "unreadable" }
+  | { kind: "in_use" }
+  | { kind: "failed" };
+
+export type ResumeFailure =
+  | { kind: "busy" }
+  | { kind: "not_found" }
+  | { kind: "unreadable" }
+  | { kind: "endpoint_missing"; endpoint: string | null }
+  | { kind: "not_portable" }
+  | { kind: "redaction" }
+  | { kind: "audit" };
+
+export interface ResumeOutcome {
+  snapshot: Snapshot;
+  /** Earliest turns left out of the context. */
+  truncatedTurns: number;
+}
+
+export interface ClearResult {
+  removed: number;
+  /** Directory names only. */
+  failed: string[];
+}
+
+function hasKind(reason: unknown): reason is { kind: string } {
+  return (
+    typeof reason === "object" &&
+    reason !== null &&
+    typeof (reason as { kind?: unknown }).kind === "string"
+  );
+}
+
+/** The backend's `{ kind }` object, or `failed` for anything else. */
+export function asConversationError(reason: unknown): ConversationErrorKind {
+  return hasKind(reason)
+    ? (reason as ConversationErrorKind)
+    : { kind: "failed" };
+}
+
+/** The backend's resume error, or `unreadable` for anything else. */
+export function asResumeFailure(reason: unknown): ResumeFailure {
+  return hasKind(reason) ? (reason as ResumeFailure) : { kind: "unreadable" };
+}
+
+async function history<T>(
+  cmd: string,
+  args: Record<string, unknown>,
+): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (reason) {
+    throw asConversationError(reason);
+  }
+}
+
+export function conversationList(
+  q: ConversationQuery,
+): Promise<ConversationPage> {
+  const args: Record<string, unknown> = { limit: q.limit };
+  for (const key of ["device", "query", "cursor", "requestId"] as const) {
+    if (q[key] !== undefined) {
+      args[key] = q[key];
+    }
+  }
+  return history<ConversationPage>("conversation_list", args);
+}
+
+export function conversationGetMeta(id: string): Promise<ConversationMeta> {
+  return history<ConversationMeta>("conversation_get_meta", { id });
+}
+
+/** Switches the conversation. The event stream also carries `reset`, `conversation_changed` and the items. */
+export async function conversationResume(
+  id: string,
+  endpointId?: string,
+): Promise<ResumeOutcome> {
+  try {
+    return await invoke<ResumeOutcome>("conversation_resume", {
+      id,
+      ...(endpointId === undefined ? {} : { endpointId }),
+    });
+  } catch (reason) {
+    throw asResumeFailure(reason);
+  }
+}
+
+/** `removed` is false when the conversation was already gone. The open conversation rejects with `in_use`. */
+export function conversationDelete(id: string): Promise<{ removed: boolean }> {
+  return history<{ removed: boolean }>("conversation_delete", { id });
+}
+
+export function conversationClearAll(): Promise<ClearResult> {
+  return history<ClearResult>("conversation_clear_all", {});
+}
