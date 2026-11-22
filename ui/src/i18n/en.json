@@ -699,6 +699,8 @@
       "stopped": "Stopped",
       "failed": "This turn did not finish"
     },
+    "conversation": "Conversation",
+    "toBottom": "Jump to latest",
     "interrupted": "Interrupted",
     "think": {
       "running": "Thinking",

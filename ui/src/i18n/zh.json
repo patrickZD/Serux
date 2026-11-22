@@ -699,6 +699,8 @@
       "stopped": "已停止",
       "failed": "这一轮没有完成"
     },
+    "conversation": "对话",
+    "toBottom": "回到最新",
     "interrupted": "已中断",
     "think": {
       "running": "思考中",

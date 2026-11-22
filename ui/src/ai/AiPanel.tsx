@@ -1,12 +1,15 @@
 import "./ai.css";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { AiApi } from "./api";
 import { ConsentDialog } from "./ConsentDialog";
 import { MessageList } from "./MessageList";
+import { useAnnouncement } from "./useAnnouncement";
+import { useFrameCoalesced } from "./useFrameCoalesced";
+import { useStickToBottom } from "./useStickToBottom";
 import type { ChatState } from "./chatState";
 import { useConversation, type Conversation } from "./useConversation";
 
@@ -184,17 +187,34 @@ function Actions({
 }
 
 function List({ conv }: { conv: Conversation }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const chat = conv.chat;
-  useEffect(() => {
-    const el = ref.current;
-    if (el !== null) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [chat?.items]);
+  const { t } = useTranslation();
+  const chat = useFrameCoalesced(conv.chat);
+  const said = useAnnouncement(chat);
+  const lastUser = [...(chat?.items ?? [])].reverse().find((x) => x.kind === "user")?.itemId ?? null;
+  const stick = useStickToBottom(chat, lastUser);
   return (
-    <div className="srx-ai__list" ref={ref}>
-      {chat !== null && <MessageList chat={chat} onRetry={() => void conv.retry()} />}
+    <div className="srx-ai__listwrap">
+      <div
+        className="srx-ai__list"
+        role="region"
+        aria-label={t("ai.conversation")}
+        tabIndex={0}
+        ref={stick.ref}
+        onScroll={stick.onScroll}
+        onWheel={stick.onWheel}
+      >
+        {chat !== null && <MessageList chat={chat} onRetry={() => void conv.retry()} />}
+      </div>
+      {/* Said when an item completes, never per token; the list above is not a live region. */}
+      <div className="srx-ai__sr" aria-live="polite">
+        {said}
+      </div>
+      {stick.away && (
+        <button type="button" className="srx-ai__jump" onClick={stick.jump}>
+          <Icon name="arrowDown" size={12} />
+          {t("ai.toBottom")}
+        </button>
+      )}
     </div>
   );
 }
