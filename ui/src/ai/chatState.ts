@@ -1,0 +1,153 @@
+import type { AiEvent, EndpointBrief, ItemId, Item, Phase, Preview, Snapshot, TurnError } from "./api";
+
+/** How the last turn ended, for the basic states of the panel. */
+export type Outcome = "completed" | "stopped" | "failed";
+
+/** The question waiting for the person before the first send to a cloud endpoint. */
+export interface PendingConsent {
+  endpointId: string;
+  endpointName: string;
+  preview: Preview;
+}
+
+export interface TurnUsage {
+  inputTokens: number;
+  outputTokens: number;
+  elapsedMs: number;
+}
+
+/**
+ * What the panel draws: chat items only. Terminal bytes never come here (CLAUDE.md).
+ * Items stay in the order they first appeared; a later event for the same id
+ * replaces or grows the one already there.
+ */
+export interface ChatState {
+  conversation: string | null;
+  /** The last event applied; the next must be one more. */
+  seq: number;
+  phase: Phase;
+  items: readonly Item[];
+  canRetry: boolean;
+  endpoint: EndpointBrief | null;
+  outcome: Outcome | null;
+  error: TurnError | null;
+  usage: TurnUsage | null;
+  consent: PendingConsent | null;
+  stepLimit: number | null;
+}
+
+export function emptyChat(): ChatState {
+  return {
+    conversation: null,
+    seq: 0,
+    phase: "idle",
+    items: [],
+    canRetry: false,
+    endpoint: null,
+    outcome: null,
+    error: null,
+    usage: null,
+    consent: null,
+    stepLimit: null,
+  };
+}
+
+export function fromSnapshot(s: Snapshot): ChatState {
+  return {
+    ...emptyChat(),
+    conversation: s.conversation,
+    seq: s.seq,
+    phase: s.phase,
+    items: s.items,
+    canRetry: s.canRetry,
+    endpoint: s.endpoint,
+  };
+}
+
+/** A turn is in flight or paused: the composer is closed and "Stop" shows. */
+export function isRunning(s: ChatState): boolean {
+  return s.phase !== "idle" && s.phase !== "closed";
+}
+
+function put(items: readonly Item[], item: Item): Item[] {
+  const at = items.findIndex((x) => x.itemId === item.itemId);
+  if (at < 0) {
+    return [...items, item];
+  }
+  return items.map((x, i) => (i === at ? item : x));
+}
+
+function grow(items: readonly Item[], id: ItemId, delta: string): readonly Item[] {
+  const at = items.findIndex((x) => x.itemId === id);
+  const old = items[at];
+  if (old === undefined) {
+    return items;
+  }
+  let next: Item;
+  switch (old.kind) {
+    case "assistant":
+      next = { ...old, text: old.text + delta };
+      break;
+    case "reasoning":
+      next = { ...old, summary: old.summary + delta };
+      break;
+    case "tool_call":
+      next = { ...old, input: old.input + delta };
+      break;
+    default:
+      return items;
+  }
+  return items.map((x, i) => (i === at ? next : x));
+}
+
+/** The state after one event, without the sequence check. */
+function reduce(s: ChatState, e: AiEvent): ChatState {
+  switch (e.type) {
+    case "turn_started":
+      return { ...s, phase: "streaming", outcome: null, error: null, usage: null, canRetry: false, stepLimit: null };
+    case "item_started":
+    case "item_completed": {
+      const phase = s.phase === "awaiting_consent" ? "streaming" : s.phase;
+      return { ...s, phase, consent: null, items: put(s.items, e.item) };
+    }
+    case "item_delta":
+      return { ...s, items: grow(s.items, e.itemId, e.delta) };
+    case "need_consent":
+      return {
+        ...s,
+        phase: "awaiting_consent",
+        consent: { endpointId: e.endpointId, endpointName: e.endpointName, preview: e.preview },
+      };
+    case "step_limit":
+      return { ...s, phase: "paused_at_step_limit", stepLimit: e.steps };
+    case "turn_completed":
+      return finish(s, "completed", null, e.usage === null ? null : { ...e.usage, elapsedMs: e.elapsedMs });
+    case "turn_failed":
+      return { ...finish(s, "failed", e.error, null), canRetry: e.error.retryable };
+    case "turn_stopped":
+      return finish(s, "stopped", null, null);
+    case "closed":
+      return { ...s, phase: "closed", consent: null, stepLimit: null };
+    case "reset":
+      return { ...emptyChat(), conversation: s.conversation, seq: s.seq, endpoint: s.endpoint };
+  }
+}
+
+function finish(s: ChatState, outcome: Outcome, error: TurnError | null, usage: TurnUsage | null): ChatState {
+  return { ...s, phase: "idle", outcome, error, usage, consent: null, stepLimit: null };
+}
+
+/**
+ * Apply one event. Events of another conversation, and events the snapshot
+ * already covers, change nothing. A gap in `seq` means an event was lost: the
+ * caller attaches again for a new snapshot.
+ */
+export function applyEvent(s: ChatState, e: AiEvent): ChatState | "resync" {
+  if (e.conversation !== s.conversation || e.seq <= s.seq) {
+    return s;
+  }
+  if (e.seq !== s.seq + 1) {
+    return "resync";
+  }
+  return { ...reduce(s, e), seq: e.seq };
+}

@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+
+import type { AiEvent, AiEventBody, Item, Snapshot } from "./api";
+import { applyEvent, emptyChat, fromSnapshot, isRunning, type ChatState } from "./chatState";
+
+const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
+  conversation: "c1",
+  seq: 3,
+  phase: "idle",
+  items: [],
+  canRetry: false,
+  endpoint: null,
+  contextUsed: 0,
+  contextLimit: 0,
+  ...over,
+});
+
+const user = (itemId: number, text: string): Item => ({ kind: "user", itemId, text, refs: [] });
+const assistant = (itemId: number, text: string, interrupted = false): Item => ({
+  kind: "assistant",
+  itemId,
+  text,
+  interrupted,
+});
+
+/** Events in order from `seq`, all in conversation `c1`. */
+function stream(from: number, bodies: AiEventBody[]): AiEvent[] {
+  return bodies.map((body, i) => ({ seq: from + i, conversation: "c1", ...body }));
+}
+
+function run(start: ChatState, events: AiEvent[]): ChatState {
+  let state = start;
+  for (const e of events) {
+    const next = applyEvent(state, e);
+    if (next === "resync") {
+      throw new Error(`unexpected resync at ${e.seq}`);
+    }
+    state = next;
+  }
+  return state;
+}
+
+describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
+  it("starts from a snapshot", () => {
+    const s = fromSnapshot(snapshot({ items: [user(1, "hi")], phase: "streaming", canRetry: true }));
+
+    expect(s.items).toEqual([user(1, "hi")]);
+    expect(s.phase).toBe("streaming");
+    expect(s.canRetry).toBe(true);
+    expect(isRunning(s)).toBe(true);
+  });
+
+  it("keeps items by id: a delta grows the text of the started item", () => {
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+        { type: "item_completed", item: user(1, "hello") },
+        { type: "item_started", item: assistant(2, "") },
+        { type: "item_delta", itemId: 2, delta: "Hel" },
+        { type: "item_delta", itemId: 2, delta: "lo" },
+      ]),
+    );
+
+    expect(s.items).toEqual([user(1, "hello"), assistant(2, "Hello")]);
+    expect(isRunning(s)).toBe(true);
+  });
+
+  it("replaces an item completed a second time and keeps its place", () => {
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "item_started", item: assistant(2, "") },
+        { type: "item_delta", itemId: 2, delta: "partial" },
+        { type: "item_completed", item: assistant(2, "final answer") },
+        { type: "item_completed", item: assistant(2, "final answer") },
+      ]),
+    );
+
+    expect(s.items).toEqual([assistant(2, "final answer")]);
+  });
+
+  it("ignores a delta for an item it never saw", () => {
+    const s = run(fromSnapshot(snapshot()), stream(4, [{ type: "item_delta", itemId: 9, delta: "x" }]));
+
+    expect(s.items).toEqual([]);
+  });
+
+  it("ignores events the snapshot already covers", () => {
+    const start = fromSnapshot(snapshot({ seq: 5, items: [user(1, "hi")] }));
+    const old = stream(4, [{ type: "item_completed", item: user(1, "OLD") }]);
+
+    expect(run(start, old).items).toEqual([user(1, "hi")]);
+  });
+
+  it("asks for a new snapshot when an event is missing", () => {
+    const start = fromSnapshot(snapshot({ seq: 3 }));
+
+    expect(applyEvent(start, { seq: 6, conversation: "c1", type: "reset" })).toBe("resync");
+  });
+
+  it("ignores events of another conversation", () => {
+    const start = fromSnapshot(snapshot());
+    const next = applyEvent(start, { seq: 4, conversation: "other", type: "reset" });
+
+    expect(next).toBe(start);
+  });
+
+  it("ends a turn with usage and time", () => {
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+        {
+          type: "turn_completed",
+          turn: 1,
+          stopReason: "end_turn",
+          usage: { inputTokens: 10, outputTokens: 4 },
+          elapsedMs: 1500,
+        },
+      ]),
+    );
+
+    expect(s.phase).toBe("idle");
+    expect(s.outcome).toBe("completed");
+    expect(s.usage).toEqual({ inputTokens: 10, outputTokens: 4, elapsedMs: 1500 });
+  });
+
+  it("keeps the failure and offers retry only when the error can be retried", () => {
+    const error = { kind: "network", retryable: true, message: "x", category: null } as const;
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+        { type: "turn_failed", turn: 1, error },
+      ]),
+    );
+
+    expect(s.phase).toBe("idle");
+    expect(s.outcome).toBe("failed");
+    expect(s.error).toEqual(error);
+  });
+
+  it("clears the last failure when the next turn starts", () => {
+    const error = { kind: "server", retryable: true, message: "x", category: null } as const;
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "turn_failed", turn: 1, error },
+        { type: "turn_started", turn: 2, endpoint: "e", model: "m" },
+      ]),
+    );
+
+    expect(s.error).toBeNull();
+    expect(s.outcome).toBeNull();
+  });
+
+  it("records a stop", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [{ type: "turn_stopped", turn: 1 }]),
+    );
+
+    expect(s.phase).toBe("idle");
+    expect(s.outcome).toBe("stopped");
+  });
+
+  it("waits for consent with the preview, then goes on streaming", () => {
+    const preview = { text: "show version", bytes: 12, truncated: false };
+    const waiting = run(
+      fromSnapshot(snapshot()),
+      stream(4, [
+        { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+        { type: "need_consent", endpointId: "cloud-1", endpointName: "Cloud", preview },
+      ]),
+    );
+    expect(waiting.phase).toBe("awaiting_consent");
+    expect(waiting.consent).toEqual({ endpointId: "cloud-1", endpointName: "Cloud", preview });
+
+    const going = run(waiting, stream(6, [{ type: "item_started", item: assistant(2, "") }]));
+    expect(going.phase).toBe("streaming");
+    expect(going.consent).toBeNull();
+  });
+
+  it("pauses at the step limit", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [{ type: "step_limit", turn: 1, steps: 8 }]),
+    );
+
+    expect(s.phase).toBe("paused_at_step_limit");
+    expect(isRunning(s)).toBe(true);
+  });
+
+  it("closes read-only: the items stay, nothing runs", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming", items: [user(1, "hi"), assistant(2, "part")] })),
+      stream(4, [{ type: "closed" }]),
+    );
+
+    expect(s.phase).toBe("closed");
+    expect(s.items).toHaveLength(2);
+    expect(isRunning(s)).toBe(false);
+  });
+
+  it("empties the list on reset", () => {
+    const s = run(
+      fromSnapshot(snapshot({ items: [user(1, "hi")], canRetry: true })),
+      stream(4, [{ type: "reset" }]),
+    );
+
+    expect(s.items).toEqual([]);
+    expect(s.canRetry).toBe(false);
+    expect(s.outcome).toBeNull();
+  });
+
+  it("has an empty start state for a device with no attach yet", () => {
+    expect(emptyChat().items).toEqual([]);
+    expect(emptyChat().phase).toBe("idle");
+  });
+});
