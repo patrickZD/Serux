@@ -35,6 +35,12 @@ pub enum NoticeKind {
     Switched,
     StepLimit,
     ContextNear,
+    /// A stored conversation was opened again.
+    Resumed,
+    /// Older turns do not fit the context and were left out; `text` is the count.
+    ResumeTruncated,
+    /// The record could not be read from a line on; `text` is the line number.
+    ResumePartial,
 }
 
 /// What the window shows and `chat.jsonl` records. Each has a stable `item_id`.

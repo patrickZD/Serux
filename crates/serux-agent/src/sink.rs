@@ -3,6 +3,37 @@
 
 use crate::ports::Refusal;
 
+/// The stored lines of a conversation and the endpoint it last used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    pub lines: Vec<String>,
+    pub last_endpoint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadError {
+    NotFound,
+    /// `meta.json` or `chat.jsonl` cannot be read at all.
+    Unreadable,
+}
+
+/// A damaged record: only the lines before `line` are kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fork {
+    pub valid_lines: usize,
+    pub line: u64,
+}
+
+/// What the sink writes into `conversation.resumed` and the `note` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeNote {
+    pub endpoint_id: String,
+    pub model: String,
+    pub dropped_turns: usize,
+    pub dropped_blocks: usize,
+    pub fork: Option<Fork>,
+}
+
 /// The app side of the conversation's own files (`meta.json`, `chat.jsonl`,
 /// `events.jsonl`). One conversation is active at a time.
 pub trait ConversationSink: Send + Sync {
@@ -18,4 +49,19 @@ pub trait ConversationSink: Send + Sync {
 
     /// `New`: forget the open conversation. Its files stay as they are.
     fn release(&self);
+
+    /// Read a stored conversation (DESIGN.md 4.9.13). Blocking; touches nothing
+    /// else, in particular no session directory.
+    fn load(&self, _id: &str) -> Result<Loaded, LoadError> {
+        Err(LoadError::NotFound)
+    }
+
+    /// Make the stored conversation the open one: with `note.fork` the valid
+    /// lines are copied into a new directory first (the old one is not touched);
+    /// then queued audit events are merged and `conversation.resumed` is written.
+    /// Returns the id of the directory now open. Blocking. Any failure is a
+    /// refusal and the open conversation does not change (RL-10).
+    fn resume(&self, _id: &str, _note: &ResumeNote) -> Result<String, Refusal> {
+        Err(Refusal::Unavailable)
+    }
 }

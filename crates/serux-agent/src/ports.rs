@@ -84,6 +84,9 @@ pub trait Outbound: Send + Sync {
     /// needs; a failure means nothing is sent.
     /// Blocking (the credential store): the turn calls it on a blocking thread.
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal>;
+    /// A redactor for text that is not part of a turn (a resumed history).
+    /// Default categories, no custom words. Blocking (the credential store).
+    fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal>;
     /// What `<serux_context>` says about the device. `None` without a device:
     /// then the message carries no context block.
     fn context(&self, device: Option<&str>) -> Option<ContextInfo>;

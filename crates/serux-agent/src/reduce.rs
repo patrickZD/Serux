@@ -7,7 +7,9 @@ use serux_llm::{ContentBlock, Redacted, RefusalDetails, Role, WireMessage};
 use crate::assistant;
 use crate::budget::MAX_AGENT_STEPS;
 use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
-use crate::state::{Control, EndpointRef, Failure, Phase, Resend, State, Step, ToolSlot, TurnStep};
+use crate::state::{
+    Control, EndpointRef, Failure, Phase, Resend, ResumeData, State, Step, ToolSlot, TurnStep,
+};
 
 /// The result the model gets for a call the person stopped before it ran.
 pub const STOPPED_TOOL_TEXT: &str = "已被用户停止，未执行";
@@ -53,6 +55,7 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
         }
         Control::Abort => stop(s, out),
         Control::Reset { id } if !s.phase.is_active() => reset(s, id, out),
+        Control::Resume(data) if !s.phase.is_active() => install(s, *data, out),
         Control::Switched { endpoint } if s.phase == Phase::Idle => {
             s.meter.set_limit(endpoint.context_tokens);
             let text = endpoint.name.clone();
@@ -186,6 +189,15 @@ fn opened(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
 /// `New`. `Reset` still carries the old id, so a window that follows one
 /// conversation sees it; `ConversationChanged` carries the new one.
 fn reset(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
+    clear(s);
+    s.emit(out, EventBody::Reset);
+    s.opened = false;
+    s.conversation = id.clone();
+    s.emit(out, EventBody::ConversationChanged { id });
+}
+
+/// Everything a conversation holds, emptied.
+fn clear(s: &mut State) {
     s.items.clear();
     s.history = serux_llm::History::new();
     s.draft.clear();
@@ -195,10 +207,42 @@ fn reset(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
     s.steps = 0;
     s.meter.clear();
     s.phase = Phase::Idle;
+}
+
+/// `Resume`: a stored conversation replaces the open one. The window gets
+/// `Reset` under the old id, `ConversationChanged`, every item, then the
+/// notices (resumed, cut turns, damaged record).
+fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
+    clear(s);
     s.emit(out, EventBody::Reset);
-    s.opened = false;
-    s.conversation = id.clone();
-    s.emit(out, EventBody::ConversationChanged { id });
+    s.conversation = d.id.clone();
+    s.opened = true;
+    s.emit(out, EventBody::ConversationChanged { id: d.id });
+    s.next_item = d.items.iter().map(Item::id).max().unwrap_or(0) + 1;
+    for item in d.items {
+        s.items.push(item.clone());
+        s.emit(out, EventBody::ItemCompleted { item });
+    }
+    for message in d.history {
+        s.history.push(message);
+    }
+    s.meter.set_limit(d.endpoint.context_tokens);
+    let bytes = d.used_tokens.saturating_mul(crate::budget::BYTES_PER_TOKEN);
+    s.meter
+        .add_text(usize::try_from(bytes).unwrap_or(usize::MAX));
+    s.endpoint = Some(d.endpoint);
+    notice(s, NoticeKind::Resumed, "", out);
+    if d.dropped_turns > 0 {
+        notice(
+            s,
+            NoticeKind::ResumeTruncated,
+            &d.dropped_turns.to_string(),
+            out,
+        );
+    }
+    if let Some(line) = d.partial_at {
+        notice(s, NoticeKind::ResumePartial, &line.to_string(), out);
+    }
 }
 
 pub(crate) fn notice(s: &mut State, kind: NoticeKind, text: &str, out: &mut Vec<AiEvent>) {

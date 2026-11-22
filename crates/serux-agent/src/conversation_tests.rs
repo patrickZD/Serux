@@ -18,7 +18,7 @@ use crate::ports::{
     TurnCtx, TurnPort,
 };
 use crate::prompt::{ConnectionInfo, ContextInfo};
-use crate::sink::ConversationSink;
+use crate::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
 use crate::state::{EndpointRef, Phase};
 
 struct AllowAll;
@@ -46,6 +46,9 @@ struct Flags {
 }
 
 struct Rig {
+    /// Stored conversations by id, as `chat.jsonl` lines.
+    convs: Mutex<std::collections::HashMap<String, Vec<String>>>,
+    last_endpoint: Mutex<Option<String>>,
     /// What the app would write to `chat.jsonl`, line by line.
     chat: Mutex<Vec<String>>,
     ids: std::sync::atomic::AtomicU32,
@@ -88,6 +91,24 @@ impl ConversationSink for Arc<Rig> {
     }
     fn release(&self) {
         self.note("release");
+    }
+    fn load(&self, id: &str) -> Result<Loaded, LoadError> {
+        let lines = self.convs.lock().unwrap().get(id).cloned();
+        let lines = lines.ok_or(LoadError::NotFound)?;
+        Ok(Loaded {
+            lines,
+            last_endpoint: self.last_endpoint.lock().unwrap().clone(),
+        })
+    }
+    fn resume(&self, id: &str, note: &ResumeNote) -> Result<String, Refusal> {
+        self.note(&format!("resume({id},fork={})", note.fork.is_some()));
+        if self.flags.open_fails.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        Ok(match note.fork {
+            Some(_) => format!("{id}-fork"),
+            None => id.to_owned(),
+        })
     }
 }
 
@@ -162,6 +183,9 @@ impl Outbound for Arc<Rig> {
             mask: Mask(self.clone()),
         }))
     }
+    fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal> {
+        Ok(Box::new(Mask(self.clone())))
+    }
     fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
         device?;
         Some(ContextInfo {
@@ -191,6 +215,7 @@ impl Providers for Arc<Rig> {
         let (id, protocol) = match wanted {
             Some("other") => ("other", Protocol::OpenAi),
             Some("sibling") => ("sibling", Protocol::Anthropic),
+            Some("gone") => return Err(ResolveError::NoEndpoint),
             _ => ("main", Protocol::Anthropic),
         };
         Ok(Resolved {
@@ -242,6 +267,8 @@ fn env(replies: Vec<Reply>) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        convs: Mutex::default(),
+        last_endpoint: Mutex::default(),
         chat: Mutex::new(Vec::new()),
         ids: std::sync::atomic::AtomicU32::new(1),
         log: Mutex::new(Vec::new()),
@@ -787,4 +814,163 @@ fn resume_rebuild_the_recorded_lines_give_the_history_the_live_loop_sent() {
     let live: Vec<_> = live.iter().map(|m| (**m).clone()).collect();
     assert_eq!(rebuilt.history[..live.len()], live[..]);
     assert_eq!(rebuilt.stopped_at, None);
+}
+
+const STORED: &str = include_str!("../../../tests/fixtures/conversations/text-and-tools.jsonl");
+const DAMAGED: &str = include_str!("../../../tests/fixtures/conversations/bad-line.jsonl");
+
+fn store(e: &Env, id: &str, text: &str) {
+    let lines = text.lines().map(str::to_owned).collect();
+    e.rig.convs.lock().unwrap().insert(id.to_owned(), lines);
+}
+
+fn bodies(e: &Env) -> Vec<EventBody> {
+    e.events.all().into_iter().map(|x| x.body).collect()
+}
+
+fn is_notice(b: &EventBody, kind: crate::events::NoticeKind) -> bool {
+    matches!(b, EventBody::ItemCompleted {
+        item: crate::events::Item::Notice { notice, .. }
+    } if *notice == kind)
+}
+
+#[test]
+fn resume_op_replaces_the_conversation_and_the_next_send_carries_the_old_history() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+
+    let out = e.conv.resume("old", None).unwrap();
+
+    assert_eq!(out.snapshot.conversation, "old");
+    assert_eq!(out.truncated_turns, 0);
+    let got = bodies(&e);
+    assert!(matches!(got[0], EventBody::Reset));
+    assert!(matches!(&got[1], EventBody::ConversationChanged { id } if id == "old"));
+    assert!(e
+        .events
+        .has(|b| is_notice(b, crate::events::NoticeKind::Resumed)));
+    e.send("and now?").unwrap();
+    assert!(e.until_event(completed));
+    let req = &e.rig.adapter.requests()[0];
+    assert_eq!(req.history.len(), 7, "six stored messages and the new one");
+    assert!(
+        !e.rig.log().iter().any(|l| l.starts_with("open(")),
+        "the files are already open"
+    );
+}
+
+#[test]
+fn resume_op_a_running_turn_is_busy_and_nothing_is_touched() {
+    let e = env(vec![Reply::Hang(vec![StreamEvent::TextDelta("x".into())])]);
+    store(&e, "old", STORED);
+    e.send("hi").unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::ItemDelta { .. })));
+
+    assert_eq!(e.conv.resume("old", None), Err(crate::ResumeError::Busy));
+
+    assert!(!e.rig.log().iter().any(|l| l.starts_with("resume(")));
+}
+
+#[test]
+fn resume_op_a_missing_endpoint_is_reported_and_a_retry_with_another_works() {
+    let e = env(vec![]);
+    store(&e, "old", STORED);
+    *e.rig.last_endpoint.lock().unwrap() = Some("gone".into());
+
+    let first = e.conv.resume("old", None);
+    assert_eq!(
+        first,
+        Err(crate::ResumeError::EndpointMissing {
+            endpoint: Some("gone".into())
+        })
+    );
+    assert_eq!(e.conv.snapshot().conversation, "c1", "nothing changed");
+
+    assert!(e.conv.resume("old", Some("main")).is_ok());
+}
+
+#[test]
+fn resume_op_the_open_conversation_and_unknown_ids_change_nothing() {
+    let e = env(vec![]);
+    store(&e, "old", STORED);
+    let own = e.conv.snapshot().conversation;
+
+    let same = e.conv.resume(&own, None).unwrap();
+
+    assert_eq!(same.truncated_turns, 0);
+    assert!(e.events.all().is_empty());
+    assert_eq!(
+        e.conv.resume("nope", None),
+        Err(crate::ResumeError::NotFound)
+    );
+}
+
+#[test]
+fn resume_op_a_damaged_record_forks_the_valid_part_and_says_so() {
+    let e = env(vec![]);
+    store(&e, "old", DAMAGED);
+
+    let out = e.conv.resume("old", None).unwrap();
+
+    assert_eq!(out.snapshot.conversation, "old-fork");
+    assert!(e.rig.log().contains(&"resume(old,fork=true)".to_owned()));
+    assert!(e
+        .events
+        .has(|b| is_notice(b, crate::events::NoticeKind::ResumePartial)));
+}
+
+#[test]
+fn resume_op_a_failing_redactor_or_audit_leaves_the_conversation_alone() {
+    let e = env(vec![]);
+    store(&e, "old", STORED);
+    e.rig.flags.redact_fails.store(true, Ordering::SeqCst);
+    assert_eq!(
+        e.conv.resume("old", None),
+        Err(crate::ResumeError::Redaction)
+    );
+    e.rig.flags.redact_fails.store(false, Ordering::SeqCst);
+    e.rig.flags.open_fails.store(true, Ordering::SeqCst);
+    assert_eq!(e.conv.resume("old", None), Err(crate::ResumeError::Audit));
+
+    assert_eq!(e.conv.snapshot().conversation, "c1");
+    assert!(e.events.all().is_empty());
+}
+
+#[test]
+fn resume_op_the_first_send_afterwards_still_asks_for_consent_and_redacts() {
+    let e = env(vec![answer("ok")]);
+    store(&e, "old", STORED);
+    e.conv.resume("old", None).unwrap();
+    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
+
+    e.send("hello again sk-secret").unwrap();
+
+    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
+    assert!(
+        e.rig.adapter.requests().is_empty(),
+        "nothing before the answer"
+    );
+    let log = e.rig.log();
+    assert!(log.iter().any(|l| l == "redact") && log.iter().any(|l| l == "gate"));
+    e.conv.consent(true).unwrap();
+    assert!(e.until_event(completed));
+    let sent = format!("{:?}", e.rig.adapter.requests()[0].history);
+    assert!(!sent.contains("sk-secret"));
+}
+
+#[test]
+fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record_is_refused() {
+    let e = env(vec![]);
+    store(&e, "old", STORED);
+    store(
+        &e,
+        "squeezed",
+        include_str!("../../../tests/fixtures/conversations/compaction.jsonl"),
+    );
+
+    assert!(e.conv.resume("old", Some("other")).is_ok());
+    assert_eq!(
+        e.conv.resume("squeezed", Some("other")),
+        Err(crate::ResumeError::NotPortable)
+    );
 }

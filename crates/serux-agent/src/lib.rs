@@ -23,7 +23,9 @@ pub mod state;
 mod testkit;
 mod turn;
 
-pub use conversation::{Conversation, OpError, Snapshot, LARGE_SEND_BYTES};
+pub use conversation::{
+    Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
+};
 pub use events::{AiEvent, EventBody, Item, Preview, Reference};
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,

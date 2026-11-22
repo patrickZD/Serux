@@ -17,8 +17,9 @@ use tokio::task::AbortHandle;
 use crate::events::{AiEvent, Item, Reference};
 use crate::ports::{EventSink, Outbound, Protocol, Providers, Resolved};
 use crate::reduce::reduce;
-use crate::sink::ConversationSink;
-use crate::state::{Control, EndpointRef, Phase, State, Step, TurnStep, UserInput};
+use crate::resume::{rebuild, ResumeError as RebuildError, Target};
+use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
+use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
 use crate::turn;
 
 /// A message longer than this needs `confirm_large` (the "size check" of
@@ -45,6 +46,35 @@ pub enum OpError {
     NotWaiting,
     /// The answer to the consent question could not be stored, so nothing is sent.
     ConsentNotSaved,
+}
+
+/// Why `resume` did not switch the conversation (DESIGN.md 4.9.13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ResumeError {
+    /// A turn is running: stop it first.
+    Busy,
+    NotFound,
+    /// `meta.json` or `chat.jsonl` cannot be read.
+    Unreadable,
+    /// The endpoint the conversation used is gone; the window asks which one.
+    EndpointMissing {
+        endpoint: Option<String>,
+    },
+    /// The record has a compaction block and the endpoint is of another kind.
+    NotPortable,
+    /// The redactor failed: nothing was changed (RL-08).
+    Redaction,
+    /// The files could not be opened or the audit event written (RL-10).
+    Audit,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeOutcome {
+    pub snapshot: Snapshot,
+    /// Earliest turns left out of the context to fit the budget.
+    pub truncated_turns: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -283,6 +313,96 @@ impl Conversation {
             },
         );
         Ok(())
+    }
+
+    /// Open a stored conversation and go on in it (DESIGN.md 4.9.13). Reads
+    /// `chat.jsonl` only; the switch itself happens under the lock, and nothing
+    /// changes unless every step worked. Resuming the open conversation does
+    /// nothing. The first `Send` afterwards runs the whole request path again.
+    pub fn resume(
+        &self,
+        id: &str,
+        endpoint_id: Option<&str>,
+    ) -> Result<ResumeOutcome, ResumeError> {
+        {
+            let g = self.shared.lock();
+            check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
+            if g.state.conversation() == id {
+                return Ok(ResumeOutcome {
+                    snapshot: snapshot_of(&g.state),
+                    truncated_turns: 0,
+                });
+            }
+        }
+        let (res, rebuilt) = self.prepare_resume(id, endpoint_id)?;
+        let note = ResumeNote {
+            endpoint_id: res.endpoint.id.clone(),
+            model: res.endpoint.model.clone(),
+            dropped_turns: rebuilt.dropped_turns,
+            dropped_blocks: rebuilt.dropped_blocks,
+            fork: rebuilt.stopped_at.map(|line| Fork {
+                valid_lines: rebuilt.valid_lines,
+                line,
+            }),
+        };
+        let mut g = self.shared.lock();
+        check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
+        let new_id = self
+            .shared
+            .sink
+            .resume(id, &note)
+            .map_err(|_| ResumeError::Audit)?;
+        self.cut(&mut g);
+        g.wanted = Some(res.endpoint.id.clone());
+        g.protocol = Some(res.protocol);
+        g.device = None;
+        g.last_context = None;
+        let truncated_turns = rebuilt.dropped_turns;
+        let data = ResumeData {
+            id: new_id,
+            endpoint: res.endpoint,
+            history: rebuilt.history,
+            items: rebuilt.items,
+            used_tokens: rebuilt.used_tokens,
+            dropped_turns: rebuilt.dropped_turns,
+            partial_at: rebuilt.stopped_at,
+        };
+        self.control(&mut g, Control::Resume(Box::new(data)));
+        Ok(ResumeOutcome {
+            snapshot: snapshot_of(&g.state),
+            truncated_turns,
+        })
+    }
+
+    /// Everything of a resume that can fail before anything is changed.
+    fn prepare_resume(
+        &self,
+        id: &str,
+        endpoint_id: Option<&str>,
+    ) -> Result<(Resolved, crate::resume::Rebuilt), ResumeError> {
+        let loaded = self.shared.sink.load(id).map_err(|e| match e {
+            LoadError::NotFound => ResumeError::NotFound,
+            LoadError::Unreadable => ResumeError::Unreadable,
+        })?;
+        let wanted = endpoint_id.map(str::to_owned).or(loaded.last_endpoint);
+        let res = self
+            .resolve(None, wanted.as_deref())
+            .map_err(|_| ResumeError::EndpointMissing { endpoint: wanted })?;
+        let redactor = self
+            .shared
+            .outbound
+            .resume_redactor()
+            .map_err(|_| ResumeError::Redaction)?;
+        let lines: Vec<&str> = loaded.lines.iter().map(String::as_str).collect();
+        let target = Target {
+            protocol: res.protocol,
+            context_tokens: res.endpoint.context_tokens,
+        };
+        let rebuilt = rebuild(&lines, &target, &*redactor).map_err(|e| match e {
+            RebuildError::NotPortable => ResumeError::NotPortable,
+            RebuildError::Redaction(_) => ResumeError::Redaction,
+        })?;
+        Ok((res, rebuilt))
     }
 
     /// Forget the history and start over.

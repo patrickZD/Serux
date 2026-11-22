@@ -69,10 +69,26 @@ pub enum Control {
     Reset {
         id: String,
     },
+    /// Replace everything with a stored conversation.
+    Resume(Box<ResumeData>),
     /// The next message goes to another endpoint of the same protocol.
     Switched {
         endpoint: EndpointRef,
     },
+}
+
+/// A stored conversation to install (`Resume`, DESIGN.md 4.9.13).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResumeData {
+    pub id: String,
+    pub endpoint: EndpointRef,
+    pub history: Vec<WireMessage>,
+    pub items: Vec<Item>,
+    /// Estimated size of `history`, in tokens.
+    pub used_tokens: u64,
+    pub dropped_turns: usize,
+    /// First line that could not be read, when the record is damaged.
+    pub partial_at: Option<u64>,
 }
 
 /// What a running turn reports. Each is checked against the turn's code.
