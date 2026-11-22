@@ -153,6 +153,14 @@ pub fn run() {
                 std::sync::Arc::new(env),
                 tauri::async_runtime::handle().inner().clone(),
             ));
+            // The window hears at once when a device's last connection closes.
+            let handle = app.handle().clone();
+            app.state::<std::sync::Arc<device_session::DeviceSessions>>()
+                .on_session_end(move |device| {
+                    handle
+                        .state::<ai_commands::AiState>()
+                        .connection_closed(device);
+                });
             open_main_window(app)?;
             Ok(())
         });

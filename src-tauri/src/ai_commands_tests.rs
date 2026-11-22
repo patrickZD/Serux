@@ -114,7 +114,7 @@ impl EventSink for Collect {
 struct Rig {
     rt: tokio::runtime::Runtime,
     env: Arc<TestEnv>,
-    ai: AiState,
+    ai: Arc<AiState>,
     adapter: ScriptedAdapter,
     events: Collect,
     session: PathBuf,
@@ -180,12 +180,19 @@ fn rig(replies: Vec<Reply>) -> Rig {
         .unwrap();
     let adapter = ScriptedAdapter::sequence(replies);
     let dynenv: Arc<dyn Env> = env.clone();
-    let ai = AiState::with_parts(
+    let ai = Arc::new(AiState::with_parts(
         dynenv.clone(),
         rt.handle().clone(),
         Arc::new(AppOutbound::new(dynenv)),
         Arc::new(Scripted(adapter.clone())),
-    );
+    ));
+    // The same wiring the app does in `lib.rs`; weak so the test rig has no cycle.
+    let weak = Arc::downgrade(&ai);
+    env.sessions.on_session_end(move |device| {
+        if let Some(ai) = weak.upgrade() {
+            ai.connection_closed(device);
+        }
+    });
     let events = Collect::default();
     ai.conversation("thor-a").attach(Box::new(events.clone()));
     Rig {
@@ -363,7 +370,7 @@ fn ai_commands_closing_the_last_connection_ends_the_conversation_and_a_new_sessi
         .sessions
         .close("thor-a", &id, datetime!(2026-11-22 10:05:00 UTC))
         .unwrap();
-    r.ai.connection_closed("thor-a");
+    // No explicit `connection_closed` call: closing the session is what tells it.
     assert!(has(&r.events.0.lock().unwrap(), |b| matches!(
         b,
         EventBody::Closed
@@ -404,4 +411,61 @@ fn ai_commands_a_request_body_that_still_holds_a_credential_is_refused_before_th
     assert_eq!(port.start_request(&leaked, 10), Err(Refusal::Credential));
     assert!(!r.audit_types().contains(&"llm.request".to_owned()));
     assert!(r.lines("chat.jsonl").is_empty());
+}
+
+fn closed_count(r: &Rig) -> usize {
+    r.events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::Closed))
+        .count()
+}
+
+fn second_connection() -> NewConnection {
+    NewConnection {
+        id: "ssh:10-0-0-2".parse().unwrap(),
+        display_name: "10.0.0.2".into(),
+        ..conn()
+    }
+}
+
+#[test]
+fn ai_commands_closing_the_last_connection_sends_closed_once() {
+    let r = rig(vec![]);
+    let at = datetime!(2026-11-22 10:05:00 UTC);
+
+    r.env.sessions.close("thor-a", &conn().id, at).unwrap();
+    // A later call checks the session again and must not announce it twice.
+    let _ = r.ai.conversation("thor-a");
+    r.ai.connection_closed("thor-a");
+
+    assert_eq!(closed_count(&r), 1);
+}
+
+#[test]
+fn ai_commands_closing_a_connection_that_is_not_the_last_sends_nothing() {
+    let r = rig(vec![]);
+    let snapshot = r.env.catalog.snapshot_of("thor-a").unwrap();
+    r.env
+        .sessions
+        .open(
+            &snapshot,
+            second_connection(),
+            datetime!(2026-11-22 10:01:00 UTC),
+        )
+        .unwrap();
+
+    r.env
+        .sessions
+        .close(
+            "thor-a",
+            &second_connection().id,
+            datetime!(2026-11-22 10:02:00 UTC),
+        )
+        .unwrap();
+
+    assert_eq!(closed_count(&r), 0);
+    assert!(r.send("hi").is_ok());
 }
