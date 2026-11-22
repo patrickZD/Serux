@@ -764,7 +764,20 @@
       "consent_not_saved": "The approval could not be saved, so nothing was sent.",
       "unknown": "The action did not work."
     },
-    "history": "Conversation history"
+    "history": "Conversation history",
+    "slash": {
+      "label": "Commands",
+      "hint": "Up/Down select, Enter run, Tab complete, Esc close",
+      "resume": "Open conversation history",
+      "new": "Start a new conversation",
+      "model": "Choose a model",
+      "stop": "Stop the current turn",
+      "help": "Show command help",
+      "unknown": "No such command: {{word}}. Type / to see the commands.",
+      "helpTitle": "Commands in this box:",
+      "modelTitle": "Choose a model",
+      "modelBody": "The next message uses the endpoint you pick."
+    }
   },
   "consent": {
     "title": "Send data to a cloud model?",

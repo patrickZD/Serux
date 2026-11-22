@@ -120,6 +120,8 @@ export function ConfirmDialog(props: {
 
 /** The conversation's own endpoint is gone: pick one of the configured ones. */
 export function EndpointChoice(props: {
+  title: string;
+  body: string;
   endpoints: EndpointBrief[];
   onPick: (id: string) => void;
   onCancel: () => void;
@@ -131,17 +133,17 @@ export function EndpointChoice(props: {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t("history.pickTitle")}
+        aria-label={props.title}
         className="srx-nf srx-nf--narrow"
         ref={drag.cardRef}
         style={drag.cardStyle}
         onKeyDown={closeOnEscape(props.onCancel)}
       >
         <div className="srx-nf__hd" {...drag.handleProps}>
-          <h2>{t("history.pickTitle")}</h2>
+          <h2>{props.title}</h2>
         </div>
         <div className="srx-nf__bd">
-          <p className="srx-nf__notice">{props.endpoints.length === 0 ? t("history.pickNone") : t("history.pickBody")}</p>
+          <p className="srx-nf__notice">{props.body}</p>
           <div className="srx-hist__picks">
             {props.endpoints.map((e) => (
               <button type="button" key={e.id} className="srx-nf__act" onClick={() => props.onPick(e.id)}>

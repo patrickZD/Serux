@@ -25,6 +25,8 @@ export interface HistoryViewProps {
   activeId: string | null;
   onResumed: (outcome: ResumeOutcome) => void;
   onClose: () => void;
+  /** Text for the search box when the view opens (`/resume words`). */
+  initialQuery?: string;
   pageSize?: number;
   now?: Date;
 }
@@ -177,7 +179,7 @@ function Scopes({ scope, hasDevice, onChange }: { scope: Scope; hasDevice: boole
 export function HistoryView(props: HistoryViewProps) {
   const { t } = useTranslation();
   const ids = useId();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(props.initialQuery ?? "");
   const [scope, setScope] = useState<Scope>(props.device === null ? "all" : "device");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const query = useDebounced(input.trim());
@@ -331,6 +333,8 @@ function Dialogs({
       )}
       {picking !== null && (
         <EndpointChoice
+          title={t("history.pickTitle")}
+          body={t(picking.endpoints.length === 0 ? "history.pickNone" : "history.pickBody")}
           endpoints={picking.endpoints}
           onPick={(id) => {
             act.setPicking(null);

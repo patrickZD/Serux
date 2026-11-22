@@ -290,10 +290,12 @@ product_version: v0.2.0
   - 进度 T78（2026-11-23）：完成。`ui/src/ai/{history.ts,HistoryView.tsx,HistoryParts.tsx,history.css}`，`AiPanel` 头部加历史图标（新增 `history` 图标）并接 `HistoryView`；`history` prop 默认用真实命令。`NoticeKind` 加 `resumed`、`resume_truncated`、`resume_partial`，通知文字带轮数或行号。`npm test -- history` 33 个通过，全量 `npm test` 1933 个、typecheck、lint、`check:i18n`、`check:contrast` 通过。变异检查两次：忽略运行中的回合（2 个失败）；不丢弃过期的搜索回复（1 个失败），均已还原。测试先于实现写出，但没有单独跑过“实现前”的红灯（模块不存在，导入即失败）。界面未在真实窗口里看过。
   - 与任务原文的差别：（1）`history` 图标的路径是照 Lucide 记忆写入 `lucide.ts` 的，本机没有 `lucide-static` 包可对照，需要你或下次联网时核对。（2）`Snapshot` 没有 `dropped_turns`，所以“被丢弃的轮变淡、标不在上下文里”没做，只有 `resume_truncated` 通知。（3）历史界面盖住整个面板（含头部），与原型图 12 右一致，没有只盖对话区。（4）“滚到底继续取下一页”做成“加载更多”按钮，没有做滚动触发。（5）搜索框非空时 Delete 键用于编辑文字，不触发删除。（6）恢复成功后“滚到底”依赖现有的 `useStickToBottom`，没有单独的测试。（7）端点选择列出全部已配置端点，没有按是否有密钥过滤。
 
-- [ ] **T79 `/` 命令菜单（§4.9.13，AC-97，原型图 12 左）**
+- [x] **T79 `/` 命令菜单（§4.9.13，AC-97，原型图 12 左）**
   - 验收：输入框首字符为 `/` 且光标前没有空白时菜单在输入框上方展开；过滤、Up/Down 循环、Enter 运行、Tab 补全、Esc 关闭保留输入；输入法组字时 Enter 不被拦；`/resume`、`/new`、`/model`、`/stop`、`/help` 各自调用对应本地动作，不发给模型；未知的单词命令不发送并显示本地化提示；前面加空格的文字作为普通消息发送；回合运行时输入框接受 `/` 命令，普通文字返回 `Busy` 提示（与 T57 的“回合运行时输入框禁用”协调，只放开命令）；`role="listbox"` 和 `aria-activedescendant`。
   - Verify：`npm test -- slashMenu`（每个键的行为、组字、五个命令的动作、未知命令、空格转义、运行中只接受命令、无网络请求）；`npm run check:i18n`；`GATE`。
   - 依赖：T78（`/resume` 打开历史界面），T57 合并后。文件：`ui/src/ai/{SlashMenu.tsx,slashCommands.ts}`、`ui/src/ai/Composer.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：M。
+  - 进度 T79（2026-11-23）：完成。`ui/src/ai/{slashCommands.ts,SlashMenu.tsx,Composer.tsx}`；`Composer` 和 `Actions` 从 `AiPanel.tsx` 移出。`npm test -- slash` 33 个（纯逻辑 15、界面 18）通过，全量 1966 个、typecheck、lint、`check:i18n`、`check:contrast`、`check:licenses` 通过。变异检查两次：菜单里 Esc 不拦截冒泡（Esc 同时停止回合，1 个失败）；菜单里 Enter 不看输入法组字（1 个失败），均已还原。界面未在真实窗口里看过。
+  - 与任务原文的差别：（1）回合运行时输入框不再禁用（T57 的原有测试“closes the box while a turn runs”改为“保持可输入”）：普通文字照常发给后端，由后端回 `busy`，文字留在框里；本任务没有在前端另判。（2）`/model` 弹出的是端点选择框（列出全部已配置端点），不是 §3.6 的“模型选择器”：当前面板没有那个控件，选定后调 `switchEndpoint`。（3）`/help` 的说明是 `AiPanel` 里的状态，换了对话 id 就清掉，不是对话条目。（4）鼠标点菜单项等同 Enter。（5）`useConversation` 新增 `switchEndpoint`。
 
 - [ ] **T80 设置里的“对话历史保留”和占用显示（§4.9.13，AC-98，原型图 6）**
   - 验收：“日志与存储”分区新增“对话历史保留”下拉（7 天、30 天、90 天、永久），读写 `storage.conversation_retention`；“当前占用”一行分开显示会话记录和对话历史；“立即清理”的确认框按类别分行写个数和大小，为 0 的类别不写，两类都无可删时置灰；保存失败时保持原值并显示原因。

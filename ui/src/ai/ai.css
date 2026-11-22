@@ -579,3 +579,42 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The `/` command menu (DESIGN.md 4.9.13): opens above the box. */
+.srx-ai__composer {
+  position: relative;
+}
+
+.srx-ai__slash {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 100%;
+  z-index: 4;
+  margin-bottom: 4px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: var(--srx-shadow-lg);
+  overflow: hidden;
+}
+
+.srx-ai__slashitem {
+  display: flex;
+  gap: 10px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.srx-ai__slashitem b {
+  min-width: 64px;
+  font-weight: 600;
+}
+
+.srx-ai__slashitem span {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__slashitem--on {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}

@@ -23,6 +23,7 @@ export interface Conversation {
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
   newChat: () => Promise<void>;
+  switchEndpoint: (endpointId: string) => Promise<void>;
   /** The consent dialog was answered; the backend goes on or ends the turn. */
   consentDone: () => void;
 }
@@ -165,6 +166,7 @@ export function useConversation(
     retry: async () => void (await run(() => api.retry())),
     continueSteps: async () => void (await run(() => api.continueSteps())),
     newChat: async () => void (await run(() => api.newChat())),
+    switchEndpoint: async (id) => void (await run(() => api.switchEndpoint(id))),
     consentDone: () => patch((c) => ({ ...c, consent: null })),
   };
 }

@@ -1,11 +1,14 @@
 import "./ai.css";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi } from "./api";
+import type { AiApi, EndpointBrief } from "./api";
+import { Composer } from "./Composer";
+import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
+import { EndpointChoice } from "./HistoryParts";
 import { HistoryView } from "./HistoryView";
 import { ConsentDialog } from "./ConsentDialog";
 import { ExternalLinksProvider } from "./ExternalLinks";
@@ -133,84 +136,7 @@ function NoConnection({ show }: { show: boolean }) {
   );
 }
 
-function Composer({ conv }: { conv: Conversation }) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState("");
-  const locked = conv.running || conv.chat === null;
-  const submit = async () => {
-    if (!locked && (await conv.send(draft))) {
-      setDraft("");
-    }
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter while an input method is composing picks the candidate; it is not "send".
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      void submit();
-    }
-  };
-  return (
-    <div className="srx-ai__composer">
-      <textarea
-        className="srx-ai__input"
-        rows={3}
-        value={draft}
-        disabled={locked}
-        placeholder={t("ai.placeholder")}
-        aria-label={t("ai.placeholder")}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className="srx-ai__bar">
-        <span className="srx-ai__hint">{t("ai.hint")}</span>
-        <Actions conv={conv} locked={locked} canSend={draft.trim() !== ""} onSend={() => void submit()} />
-      </div>
-    </div>
-  );
-}
-
-function Actions({
-  conv,
-  locked,
-  canSend,
-  onSend,
-}: {
-  conv: Conversation;
-  locked: boolean;
-  canSend: boolean;
-  onSend: () => void;
-}) {
-  const { t } = useTranslation();
-  const chat = conv.chat;
-  return (
-    <>
-      {chat?.phase === "paused_at_step_limit" && (
-        <button type="button" className="srx-ai__act" onClick={() => void conv.continueSteps()}>
-          {t("ai.continue")}
-        </button>
-      )}
-      {conv.running ? (
-        <button type="button" className="srx-ai__act srx-ai__act--stop" onClick={() => void conv.stop()}>
-          <Icon name="stop" size={12} />
-          {t("ai.stop")}
-        </button>
-      ) : (
-        <button
-            type="button"
-            className="srx-ai__send"
-            aria-label={t("ai.send")}
-            title={t("ai.send")}
-            disabled={locked || !canSend}
-            onClick={onSend}
-          >
-            <Icon name="send" size={14} />
-          </button>
-      )}
-    </>
-  );
-}
-
-function List({ conv }: { conv: Conversation }) {
+function List({ conv, help }: { conv: Conversation; help: boolean }) {
   const { t } = useTranslation();
   const chat = useFrameCoalesced(conv.chat);
   const said = useAnnouncement(chat);
@@ -232,6 +158,7 @@ function List({ conv }: { conv: Conversation }) {
             <MessageList chat={chat} onRetry={() => void conv.retry()} />
           </ExternalLinksProvider>
         )}
+        {help && <HelpNote />}
       </div>
       {/* Said when an item completes, never per token; the list above is not a live region. */}
       <div className="srx-ai__sr" aria-live="polite">
@@ -243,6 +170,19 @@ function List({ conv }: { conv: Conversation }) {
           {t("ai.toBottom")}
         </button>
       )}
+    </div>
+  );
+}
+
+/** `/help`: lives in the window only; it is not an item of the conversation and is not saved. */
+function HelpNote() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-ai__notice">
+      <p>{t("ai.slash.helpTitle")}</p>
+      {COMMANDS.map((c) => (
+        <p key={c.name}>{`/${c.name}: ${t(c.descKey)}`}</p>
+      ))}
     </div>
   );
 }
@@ -267,7 +207,14 @@ function NoEndpoint({ onOpenSettings }: { onOpenSettings: () => void }) {
 export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
   const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // `null` is closed; the text goes into the search box (`/resume words`).
+  const [historyQuery, setHistoryQuery] = useState<string | null>(null);
+  const [models, setModels] = useState<EndpointBrief[] | null>(null);
+  const [help, setHelp] = useState(false);
+  const historyApi = props.history ?? liveHistoryApi;
+  const conversationId = conv.chat?.conversation ?? null;
+  // The help note belongs to the conversation it was asked in.
+  useEffect(() => setHelp(false), [conversationId]);
   if (props.collapsed) {
     return (
       <aside className="srx-ai srx-ai--rail" aria-label={t("ai.title")}>
@@ -289,26 +236,46 @@ export function AiPanel(props: AiPanelProps) {
         }
       }}
     >
-      <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryOpen(true)} />
+      <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryQuery("")} />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List conv={conv} />
+          <List conv={conv} help={help} />
           <Notes conv={conv} />
           <NoConnection show={!conv.hasConnection} />
-          <Composer conv={conv} />
+          <Composer
+            conv={conv}
+            actions={{
+              openHistory: setHistoryQuery,
+              openModels: () => void historyApi.endpoints().then(setModels, () => setModels([])),
+              showHelp: () => setHelp(true),
+            }}
+          />
         </>
       )}
-      {historyOpen && (
+      {historyQuery !== null && (
         <HistoryView
-          api={props.history ?? liveHistoryApi}
+          api={historyApi}
+          initialQuery={historyQuery}
           device={props.device}
           deviceName={props.deviceName}
           running={conv.running}
           activeId={conv.chat?.conversation ?? null}
-          onResumed={() => setHistoryOpen(false)}
-          onClose={() => setHistoryOpen(false)}
+          onResumed={() => setHistoryQuery(null)}
+          onClose={() => setHistoryQuery(null)}
+        />
+      )}
+      {models !== null && (
+        <EndpointChoice
+          title={t("ai.slash.modelTitle")}
+          body={t(models.length === 0 ? "history.pickNone" : "ai.slash.modelBody")}
+          endpoints={models}
+          onPick={(id) => {
+            setModels(null);
+            void conv.switchEndpoint(id);
+          }}
+          onCancel={() => setModels(null)}
         />
       )}
       {consent != null && (
