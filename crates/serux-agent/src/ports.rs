@@ -122,4 +122,9 @@ pub trait Providers: Send + Sync {
 /// Where events go: the window's channel. `false` means it is gone.
 pub trait EventSink: Send {
     fn send(&self, event: &AiEvent) -> bool;
+    /// The window's channel id, so `detach` can find it. `None` for a sink
+    /// that cannot be detached by id.
+    fn id(&self) -> Option<u32> {
+        None
+    }
 }

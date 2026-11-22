@@ -18,6 +18,8 @@ use crate::StoreError;
 pub const CONVERSATIONS_DIR: &str = "conversations";
 /// File name of the summary inside a conversation directory.
 pub const META_FILE: &str = "meta.json";
+/// File name of the redacted request and answer log.
+pub const CHAT_FILE: &str = "chat.jsonl";
 /// Format version written today.
 pub const META_SCHEMA_VERSION: u32 = 1;
 /// A conversation remembers at most this many devices.
@@ -119,6 +121,31 @@ pub struct ConversationDir {
 /// Create the directory and its first `meta.json` (`turns` 0).
 pub fn create(home: &Path, now: OffsetDateTime) -> Result<ConversationDir, StoreError> {
     create_with(home, now, &mut random_suffix)
+}
+
+/// A new id (`YYYYMMDD-HHMMSS-<4 hex>`, UTC). Nothing is created.
+pub fn new_id(now: OffsetDateTime) -> String {
+    format!("{}-{:04x}", format_stamp(now), random_suffix())
+}
+
+/// Create the directory for an id handed out earlier by `new_id`. When the name
+/// is taken (or not an id at all) a new one is chosen as in `create`, so the
+/// returned id may differ from the one asked for.
+pub fn create_named(
+    home: &Path,
+    id: &str,
+    now: OffsetDateTime,
+) -> Result<ConversationDir, StoreError> {
+    if is_valid_id(id) {
+        std::fs::create_dir_all(conversations_root(home))?;
+        let path = conversations_root(home).join(id);
+        match std::fs::create_dir(&path) {
+            Ok(()) => return finish_create(id.to_owned(), path, now),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    create(home, now)
 }
 
 /// `create` with the suffix source injected, so a clash can be tested.
@@ -422,5 +449,36 @@ mod tests {
         assert_eq!(meta.device_ids.len(), MAX_DEVICE_IDS);
         assert_eq!(meta.device_ids[0], dev("b"));
         assert_eq!(meta.device_ids[1], dev("a"));
+    }
+
+    #[test]
+    fn a_new_id_is_valid_and_create_named_takes_it_when_free() {
+        let home = TempDir::new();
+        let now = datetime!(2026-11-22 10:00:00 UTC);
+        let id = new_id(now);
+
+        let dir = create_named(home.path(), &id, now).unwrap();
+
+        assert!(is_valid_id(&id));
+        assert_eq!(dir.id, id);
+        assert!(dir.path.join(META_FILE).is_file());
+    }
+
+    #[test]
+    fn create_named_moves_to_another_name_when_the_id_is_taken_and_leaves_it_alone() {
+        let home = TempDir::new();
+        let now = datetime!(2026-11-22 10:00:00 UTC);
+        let taken = conversations_root(home.path()).join("20261122-100000-abcd");
+        std::fs::create_dir_all(&taken).unwrap();
+        std::fs::write(taken.join("chat.jsonl"), "keep").unwrap();
+
+        let dir = create_named(home.path(), "20261122-100000-abcd", now).unwrap();
+
+        assert_ne!(dir.id, "20261122-100000-abcd");
+        assert!(is_valid_id(&dir.id));
+        assert_eq!(
+            std::fs::read_to_string(taken.join("chat.jsonl")).unwrap(),
+            "keep"
+        );
     }
 }

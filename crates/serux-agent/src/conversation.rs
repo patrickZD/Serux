@@ -172,6 +172,13 @@ impl Conversation {
         snapshot_of(&g.state)
     }
 
+    /// The window is gone (unmount): stop sending to its channel. A channel
+    /// that fails on `send` is dropped by itself; this is for the one that
+    /// still accepts events after nobody listens (T72).
+    pub fn detach(&self, id: u32) {
+        self.shared.lock().sinks.retain(|s| s.id() != Some(id));
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         snapshot_of(&self.shared.lock().state)
     }

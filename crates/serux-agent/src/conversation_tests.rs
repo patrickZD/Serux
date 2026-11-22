@@ -192,11 +192,14 @@ impl Providers for Arc<Rig> {
 }
 
 #[derive(Clone, Default)]
-struct Collect(Arc<Mutex<Vec<AiEvent>>>);
+struct Collect(Arc<Mutex<Vec<AiEvent>>>, Option<u32>);
 impl EventSink for Collect {
     fn send(&self, event: &AiEvent) -> bool {
         self.0.lock().unwrap().push(event.clone());
         true
+    }
+    fn id(&self) -> Option<u32> {
+        self.1
     }
 }
 impl Collect {
@@ -707,4 +710,18 @@ fn conversation_lifecycle_a_retry_keeps_the_device_of_the_message() {
         .filter(|l| l.starts_with("open"))
         .collect();
     assert_eq!(opens, ["open(c1,thor-b)"]);
+}
+
+#[test]
+fn conversation_lifecycle_a_detached_channel_gets_no_more_events() {
+    let e = env(vec![answer("one"), answer("two")]);
+    let gone = Collect(Arc::default(), Some(7));
+    let kept = Collect(Arc::default(), Some(8));
+    e.conv.attach(Box::new(gone.clone()));
+    e.conv.attach(Box::new(kept.clone()));
+    e.conv.detach(7);
+    e.send("hi").unwrap();
+    assert!(e.until_event(completed));
+    assert!(gone.all().is_empty(), "detached before the turn");
+    assert!(!kept.all().is_empty());
 }
