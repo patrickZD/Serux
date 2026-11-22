@@ -719,7 +719,8 @@
       "title": "Open this link?",
       "body": "This address is not from this conversation's search results or your allowed list. It opens in your default browser.",
       "open": "Open",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "failed": "Could not open the link"
     },
     "md": {
       "copy": "Copy",

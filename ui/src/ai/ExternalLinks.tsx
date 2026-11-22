@@ -10,8 +10,11 @@ import { openExternalUrl } from "./externalLinkApi";
 
 /** What a link click needs to know (DESIGN.md 4.9.15). */
 export interface ExternalLinksValue {
-  /** Click on a link that passed the check; opens it or asks first. */
-  request: (href: string, host: string) => void;
+  /**
+   * Click on a link that passed the check; opens it or asks first. `onFailed`
+   * is called when the system could not open it, so the link can say so.
+   */
+  request: (href: string, host: string, onFailed?: () => void) => void;
 }
 
 // Without a provider nothing opens: a link can only be activated where a host exists to ask.
@@ -37,14 +40,14 @@ export function ExternalLinksProvider({
   allowedDomains?: readonly string[];
   open?: (href: string) => Promise<void>;
 }) {
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ href: string; onFailed: () => void } | null>(null);
   const request = useCallback(
-    (href: string, host: string) => {
+    (href: string, host: string, onFailed: () => void = noop) => {
       if (needsConfirm(host, trustedHosts, allowedDomains)) {
-        setPending(href);
+        setPending({ href, onFailed });
       } else {
-        // A refusal from Rust repeats the UI's rules, so it is not expected; the link stays as it was.
-        open(href).catch(() => undefined);
+        // A refusal from Rust repeats the UI's rules, so it is not expected; the link says so.
+        open(href).catch(onFailed);
       }
     },
     [trustedHosts, allowedDomains, open],
@@ -55,11 +58,11 @@ export function ExternalLinksProvider({
       {children}
       {pending !== null && (
         <OpenLinkDialog
-          href={pending}
+          href={pending.href}
           onCancel={() => setPending(null)}
           onOpen={() => {
             setPending(null);
-            open(pending).catch(() => undefined);
+            open(pending.href).catch(pending.onFailed);
           }}
         />
       )}
@@ -67,6 +70,7 @@ export function ExternalLinksProvider({
   );
 }
 
+const noop = () => undefined;
 const EMPTY_HOSTS: ReadonlySet<string> = new Set();
 const EMPTY_DOMAINS: readonly string[] = [];
 

@@ -332,6 +332,12 @@
   outline-offset: 1px;
 }
 
+.srx-md__linkfail {
+  margin-inline-start: 0.4em;
+  color: var(--srx-risk-r3);
+  font-size: 0.9em;
+}
+
 .srx-md__dialogurl {
   margin: 8px 0 0;
   font-family: var(--srx-font-mono, monospace);

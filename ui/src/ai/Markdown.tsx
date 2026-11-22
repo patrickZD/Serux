@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -74,6 +74,7 @@ function plainText(nodes: readonly Inline[]): string {
 /** A link that may open is a focusable anchor; any other is text with its URL (RL-15). */
 function LinkView({ nodes, url }: { nodes: readonly Inline[]; url: string }) {
   const links = useExternalLinks();
+  const failure = useFailureLine();
   const check = checkExternalUrl(url);
   if (!check.ok) {
     return (
@@ -83,30 +84,57 @@ function LinkView({ nodes, url }: { nodes: readonly Inline[]; url: string }) {
       </span>
     );
   }
-  const activate = () => links.request(check.href, check.host);
+  const activate = () => {
+    failure.clear();
+    links.request(check.href, check.host, failure.show);
+  };
   // The host is shown unless the link text already names it, so "click here" cannot hide the target.
   const showHost = !plainText(nodes).toLowerCase().includes(check.host);
   return (
-    <a
-      role="link"
-      tabIndex={0}
-      className="srx-md__link srx-md__link--live"
-      title={check.href}
-      onClick={(e) => {
-        e.preventDefault();
-        activate();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+    <>
+      <a
+        role="link"
+        tabIndex={0}
+        className="srx-md__link srx-md__link--live"
+        title={check.href}
+        onClick={(e) => {
           e.preventDefault();
           activate();
-        }
-      }}
-    >
-      <Inlines nodes={nodes} />
-      {showHost && <span className="srx-md__url"> ({check.host})</span>}
-    </a>
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            activate();
+          }
+        }}
+      >
+        <Inlines nodes={nodes} />
+        {showHost && <span className="srx-md__url"> ({check.host})</span>}
+      </a>
+      {/* Always present so a screen reader announces the text when it appears. */}
+      <span role="status" aria-live="polite" className="srx-md__linkfail">
+        {failure.shown ? failure.text : ""}
+      </span>
+    </>
   );
+}
+
+const FAILURE_LINE_MS = 4000;
+
+/** The one-line "could not open" note of a link: shown on failure, gone after a few seconds or on the next click. */
+function useFailureLine() {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!shown) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setShown(false), FAILURE_LINE_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  const show = useCallback(() => setShown(true), []);
+  const clear = useCallback(() => setShown(false), []);
+  return { shown, text: t("ai.link.failed"), show, clear };
 }
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {

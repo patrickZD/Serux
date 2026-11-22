@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -27,6 +27,21 @@ function setup(text: string, trusted: string[] = [], allowed: string[] = []) {
   );
   return { open, ...view };
 }
+
+function setupFailing(text: string, trusted: string[] = []) {
+  const open = vi.fn((href: string) => {
+    void href;
+    return Promise.reject(new Error("refused"));
+  });
+  const view = render(
+    <ExternalLinksProvider trustedHosts={new Set(trusted)} open={open}>
+      <Markdown text={text} />
+    </ExternalLinksProvider>,
+  );
+  return { open, ...view };
+}
+
+const flush = () => act(async () => void (await Promise.resolve()));
 
 function anchor(container: HTMLElement): Element {
   const a = container.querySelector("a");
@@ -155,5 +170,66 @@ describe("without a provider", () => {
     const { container } = render(<Markdown text="[a](https://example.com/)" />);
     fireEvent.click(anchor(container));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("when the system refuses to open a link (ADR-0047)", () => {
+  const text = "[docs](https://docs.example.com/a)";
+  const said = "Could not open the link";
+
+  afterEach(() => vi.useRealTimers());
+
+  it("says so in one line in a live region next to the link, and does not throw", async () => {
+    const { container } = setupFailing(text, ["docs.example.com"]);
+    const region = container.querySelector("[role=status]");
+    expect(region?.getAttribute("aria-live") ?? "polite").toBe("polite");
+    expect(region?.textContent).toBe("");
+
+    fireEvent.click(anchor(container));
+    await flush();
+
+    expect(container.querySelector("[role=status]")?.textContent).toBe(said);
+    expect(anchor(container).nextElementSibling?.getAttribute("role")).toBe("status");
+  });
+
+  it("says nothing when the open succeeds", async () => {
+    const { container } = setup(text, ["docs.example.com"]);
+
+    fireEvent.click(anchor(container));
+    await flush();
+
+    expect(container.textContent).not.toContain(said);
+  });
+
+  it("goes away after a few seconds", async () => {
+    vi.useFakeTimers();
+    const { container } = setupFailing(text, ["docs.example.com"]);
+    fireEvent.click(anchor(container));
+    await flush();
+    expect(container.textContent).toContain(said);
+
+    await act(async () => void vi.advanceTimersByTime(5000));
+
+    expect(container.textContent).not.toContain(said);
+  });
+
+  it("goes away on the next click, before the next attempt answers", async () => {
+    const { container, open } = setupFailing(text, ["docs.example.com"]);
+    fireEvent.click(anchor(container));
+    await flush();
+    open.mockImplementationOnce(() => new Promise(() => undefined));
+
+    fireEvent.click(anchor(container));
+
+    expect(container.textContent).not.toContain(said);
+  });
+
+  it("also reports a failure of a link opened from the confirmation dialog", async () => {
+    const { container } = setupFailing("[site](https://evil.test/x)");
+    fireEvent.click(anchor(container));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await flush();
+
+    expect(container.textContent).toContain(said);
   });
 });

@@ -1578,6 +1578,10 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
+<h1><span class="zh">图 16  打开链接的确认</span><span class="en" style="display:none">Figure 16  Confirm before opening a link</span></h1>
+<p class="caption"><span class="zh">点击对话里主机不在搜索来源和允许域名中的链接时出现。</span><span class="en" style="display:none">Shown when a link in the chat points to a host that is not a search source or an allowed domain.</span></p>
+<div class="window nsd lnk"><div class="dim"></div><div class="card" role="alertdialog" aria-modal="true"><div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span><span class="zh">打开此链接？</span><span class="en" style="display:none">Open this link?</span></span><span class="x" title="关闭"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="bd"><p class="msg"><span class="zh">此地址不在本次对话的搜索来源或你的允许列表中。它会在系统默认浏览器中打开。</span><span class="en" style="display:none">This address is not from this conversation's search results or your allowed list. It opens in your default browser.</span></p><p class="url">https://wiki.example.org/macsec/howto?id=4821</p></div><div class="ft"><button type="button" class="def"><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button type="button"><span class="zh">打开</span><span class="en" style="display:none">Open</span></button></div></div></div>
+
 <script>
 (function () {
   var TYPES = [["网络连通", 18], ["启动失败", 14], ["驱动 / 内核", 11], ["存储", 7], ["电源 / 复位", 5], ["其他", 3]];
@@ -1734,6 +1738,11 @@ button:disabled{opacity:.6}
 @media (prefers-reduced-motion:reduce){.stp[aria-expanded] .chev,.plg .sw::after,.wsx .sw i{transition:none}}
 [aria-disabled="true"]{opacity:.5;pointer-events:none}
 .agl .stp.run.stopped{border-color:var(--line)}
+/* Figure 16: link confirmation */
+.lnk .bd{display:block;padding:14px 20px 16px}.lnk .bd p{margin:0}.lnk .bd .url{margin-top:8px;font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px;overflow-wrap:anywhere;user-select:text}
+.lnk .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
+.lnk .ft button{padding:5px 16px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+.lnk .ft button.def{outline:2px solid var(--accent);outline-offset:1px}
 </style>
 <script id="proto-interactions-js">
 /* Prototype interactions. Everything is delegated from document so the overlay clones work too.
@@ -1970,6 +1979,13 @@ button:disabled{opacity:.6}
     var d = b.nextElementSibling; if (d && d.classList.contains('src3')) d.hidden = open;
   }
 
+  /* Figure 16: link confirmation; Open hands the address to the browser, Cancel and the close box only flash */
+  function linkChoice(b) {
+    var card = b.closest('.lnk'), url = $('.url', card).textContent;
+    if (b.classList.contains('def')) { flash(b, 400); return; }
+    toast(T('在浏览器中打开', 'Open in browser') + ' ' + url.replace(/^https?:\/\//, '').split('/')[0]);
+  }
+
   /* Click router */
   doc.addEventListener('click', function (e) {
     var t = e.target, c; if (!t.closest) return;
@@ -1978,6 +1994,8 @@ button:disabled{opacity:.6}
     if ((c = t.closest('.popmenu .it'))) { menuItem(c); return; }
     if ((c = t.closest('.menubar .m'))) { if (menuBtn === c) closeMenu(); else openMenu(c); return; }
     if ((c = t.closest('a[href="#"]'))) { e.preventDefault(); toast(T('在浏览器中打开', 'Open in browser') + ' ' + hostOf(c)); return; }
+    if ((c = t.closest('.lnk .ft button'))) { linkChoice(c); return; }
+    if ((c = t.closest('.lnk .hd .x'))) { flash(c, 400); return; }
     if ((c = t.closest('.nsd .opt'))) { pick(c); flash(c, 400); setTimeout(closeOverlay, 450); return; }
     if (t.closest('.wbtn[title^="设置"]')) { openSettings(); return; }
     if (t.closest('.tbtn[title^="新建会话"],.add-tab')) { openNewSession(); return; }
