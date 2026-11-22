@@ -1094,25 +1094,31 @@
   gap: 16px;
 }
 
-.srx-home__mark rect {
-  fill: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+/* The mark sits on the page's own ground: no filled tile (DESIGN.md 3.1.11). */
+.srx-home__mark .srx-home__frame {
+  fill: none;
   stroke: var(--srx-accent-primary);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
-.srx-home__mark path {
+/* A softer ring inside the frame; opacity, not a second color. */
+.srx-home__mark .srx-home__inner-frame {
   fill: none;
-  stroke-width: 3.5;
+  stroke: var(--srx-accent-primary);
+  stroke-width: 1;
+  stroke-opacity: 0.3;
+}
+
+.srx-home__prompt {
+  fill: none;
+  stroke: var(--srx-accent-primary);
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.srx-home__prompt {
-  stroke: var(--srx-accent-primary);
-}
-
 .srx-home__cursor {
-  stroke: var(--srx-term-cursor);
+  fill: var(--srx-term-cursor);
   animation: srx-home-blink 1.2s steps(1) infinite;
 }
 

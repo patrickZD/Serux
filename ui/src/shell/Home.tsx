@@ -88,10 +88,11 @@ export function Home({
     <div className="srx-home">
       <div className="srx-home__inner">
         <div className="srx-home__brand">
-          <svg className="srx-home__mark" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
-            <rect x="3" y="3" width="50" height="50" rx="12" />
-            <path className="srx-home__prompt" d="M15 20l8 8-8 8" />
-            <path className="srx-home__cursor" d="M28 36h12" />
+          <svg className="srx-home__mark" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+            <rect className="srx-home__frame" x="1.5" y="1.5" width="61" height="61" rx="17" />
+            <rect className="srx-home__inner-frame" x="9" y="9" width="46" height="46" rx="11" />
+            <path className="srx-home__prompt" d="M20 23l11 9-11 9" />
+            <rect className="srx-home__cursor" x="35" y="38" width="11" height="4.5" rx="1.5" />
           </svg>
           <div>
             <h1 className="srx-home__title">{t("app.title")}</h1>

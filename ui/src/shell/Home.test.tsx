@@ -18,8 +18,8 @@ const recent: RecentSession[] = [
   { id: "s-new", name: "n60-ssh", kind: "ssh", usedAtMs: 9_000 },
 ] as RecentSession[];
 
-function setup(over: Partial<Parameters<typeof Home>[0]> = {}) {
-  const props = {
+function homeProps(over: Partial<Parameters<typeof Home>[0]> = {}) {
+  return {
     version: "0.1.0",
     recent,
     devices: [{ id: "d-thor", name: "Thor-A1" }],
@@ -30,6 +30,10 @@ function setup(over: Partial<Parameters<typeof Home>[0]> = {}) {
     onOpenDevice: vi.fn(),
     ...over,
   };
+}
+
+function setup(over: Partial<Parameters<typeof Home>[0]> = {}) {
+  const props = homeProps(over);
   render(<Home {...props} />);
   return props;
 }
@@ -37,6 +41,16 @@ function setup(over: Partial<Parameters<typeof Home>[0]> = {}) {
 const search = () => screen.getByRole("searchbox", { name: /Find a device/ });
 
 describe("Home (DESIGN.md 3.1.11)", () => {
+  it("draws the mark as a prompt and a cursor block inside a frame", () => {
+    const { container } = render(<Home {...homeProps()} />);
+
+    const mark = container.querySelector("svg.srx-home__mark");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    expect(mark?.querySelector("path.srx-home__prompt")).not.toBeNull();
+    expect(mark?.querySelector("rect.srx-home__cursor")).not.toBeNull();
+    expect(mark?.querySelectorAll("rect.srx-home__frame, rect.srx-home__inner-frame")).toHaveLength(2);
+  });
+
   it("names the app and its version", () => {
     setup();
 
