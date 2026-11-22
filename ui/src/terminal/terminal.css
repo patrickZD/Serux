@@ -430,7 +430,7 @@
   overflow: hidden;
   border: 1.5px solid var(--srx-accent-primary);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--srx-accent-primary) 9%, var(--srx-term-bg));
+  background: transparent;
   color: var(--srx-term-fg);
   font-size: calc(var(--srx-banner-fs) * 1.1);
   line-height: 1.4;
