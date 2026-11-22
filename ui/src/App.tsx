@@ -544,8 +544,6 @@ export function App() {
               attach={take(tab.connectionId)}
               view={viewPrefs.prefsOf(tab.connectionId).view}
               showTimes={viewPrefs.prefsOf(tab.connectionId).showTimes}
-              onViewChange={(next) => viewPrefs.setView(tab.connectionId, next)}
-              onShowTimesChange={(on) => viewPrefs.setShowTimes(tab.connectionId, on)}
             />
           </div>
         ))}

@@ -432,6 +432,15 @@ describe("TerminalPanel", () => {
     );
   });
 
+  it("has no view, encoding or time controls of its own: they are in the status bar", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: "HEX" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Text" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Times" })).toBeNull();
+    expect(screen.queryByLabelText("Encoding")).toBeNull();
+  });
+
   it("applies a view chosen before the connection was taken", async () => {
     render(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
     await waitFor(() => expect(h.conns).toHaveLength(1));

@@ -16,27 +16,6 @@
   background: var(--srx-term-bg);
 }
 
-.srx-term__bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--srx-fg-primary);
-  /* A shade off the terminal ground, so the bar reads as part of the terminal. */
-  background: color-mix(in srgb, var(--srx-term-bg) 92%, var(--srx-fg-primary));
-  border-bottom: 1px solid var(--srx-line);
-}
-
-.srx-vsw {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.srx-vsw__btn,
-.srx-term__toggle,
 .srx-paste__act button {
   padding: 2px 10px;
   font: inherit;
@@ -48,69 +27,10 @@
   cursor: pointer;
 }
 
-/* The time switch carries its icon beside the word. */
-.srx-term__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.srx-term__toggle[aria-pressed="false"] {
-  color: var(--srx-fg-muted);
-}
-
-.srx-vsw__btn:hover,
-.srx-term__toggle:hover,
 .srx-paste__act button:hover {
   background: var(--srx-bg-sunken);
 }
 
-.srx-vsw__btn[aria-pressed="true"],
-.srx-term__toggle[aria-pressed="true"] {
-  color: var(--srx-accent-primary);
-  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
-  border-color: var(--srx-accent-primary);
-}
-
-/* The text and HEX buttons sit together as one control. */
-.srx-vsw__btn:first-of-type {
-  margin-right: -9px;
-  border-radius: 4px 0 0 4px;
-}
-
-.srx-vsw__btn:nth-of-type(2) {
-  border-radius: 0 4px 4px 0;
-}
-
-.srx-term__toggle {
-  margin-left: auto;
-}
-
-.srx-vsw__enc {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--srx-fg-muted);
-}
-
-.srx-vsw__select {
-  padding: 2px 6px;
-  font: inherit;
-  line-height: 18px;
-  color: var(--srx-fg-primary);
-  background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
-  border-radius: 4px;
-}
-
-.srx-vsw__select:disabled {
-  color: var(--srx-fg-muted);
-  opacity: 0.6;
-}
-
-.srx-vsw__btn:focus-visible,
-.srx-term__toggle:focus-visible,
-.srx-vsw__select:focus-visible,
 .srx-paste__act button:focus-visible {
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;

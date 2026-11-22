@@ -10,7 +10,6 @@ import { drawBannerFrame } from "./bannerDraw";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
-import { Icon } from "../theme/Icon";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { TerminalMenu, type MenuAction } from "./TerminalMenu";
@@ -21,7 +20,7 @@ import { TimeGutter } from "./TimeGutter";
 import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
 import { useTimeColumn } from "./useTimeColumn";
-import { ViewSwitch, viewRequest, type ViewChoice } from "./ViewSwitch";
+import { viewRequest, type ViewChoice } from "./ViewSwitch";
 import { DEFAULT_VIEW_PREFS } from "./viewPrefs";
 
 /**
@@ -63,19 +62,15 @@ export function TerminalPanel({
   fontFamily = "",
   view = DEFAULT_VIEW_PREFS.view,
   showTimes = DEFAULT_VIEW_PREFS.showTimes,
-  onViewChange,
-  onShowTimesChange,
 }: {
   connectionId: string;
   /**
-   * Text or HEX and the display encoding. Owned above the panel so the status bar
-   * can show and change it (DESIGN.md 3.1.15); a change is applied here.
+   * Text or HEX and the display encoding. Owned above the panel and changed from the
+   * status bar (DESIGN.md 3.1.15); a change is applied here.
    */
   view?: ViewChoice;
   /** Whether the time column is shown. Owned above the panel, like `view`. */
   showTimes?: boolean;
-  onViewChange?: (next: ViewChoice) => void;
-  onShowTimesChange?: (on: boolean) => void;
   /** Lines kept above the screen (settings, DESIGN.md 4.13.1). Applied live. */
   scrollbackLines?: number;
   /** Terminal font size in px (settings). Applied live. */
@@ -395,7 +390,6 @@ export function TerminalPanel({
     time.reset();
     void connectionRef.current?.setView(viewRequest(view));
     // `time.reset` is stable; the effect must run only when the view changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   const reveal = (match: Match) => {
@@ -515,18 +509,6 @@ export function TerminalPanel({
 
   return (
     <div className="srx-term" ref={panelRef}>
-      <div className="srx-term__bar">
-        <ViewSwitch value={view} onChange={(next) => onViewChange?.(next)} />
-        <button
-          type="button"
-          className="srx-term__toggle"
-          aria-pressed={showTimes}
-          onClick={() => onShowTimesChange?.(!showTimes)}
-        >
-          <Icon name="clock" size={14} />
-          {t("view.times")}
-        </button>
-      </div>
       {pending !== null && (
         <PasteGuard text={pending} onConfirm={confirmPaste} onCancel={cancelPaste} />
       )}
