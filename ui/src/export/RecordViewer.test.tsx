@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
-import type { ExportSession, RecordApi, RecordHits, RecordLine } from "./api";
+import type { ExportSession, RecordApi, RecordHits, RecordLine, RecordSearchOptions } from "./api";
 import { RecordViewer } from "./RecordViewer";
 
 beforeEach(async () => {
@@ -32,9 +32,11 @@ const line = (n: number, text: string, dir: "rx" | "tx" = "rx"): RecordLine => (
   text,
 });
 
+const OFF: RecordSearchOptions = { caseSensitive: false, wholeWord: false };
+
 const hits = (lines: RecordLine[], truncated = false): RecordHits => ({ hits: lines, truncated });
 
-const setup = (over: Partial<RecordApi> = {}, props: { initialQuery?: string } = {}) => {
+const setup = (over: Partial<RecordApi> = {}, props: { initialQuery?: string; initialOptions?: { caseSensitive: boolean; wholeWord: boolean; regex: boolean } } = {}) => {
   const api: RecordApi = {
     list: vi.fn(async () => [live()]),
     search: vi.fn(async () => hits([line(4, "link up"), line(9, "link down")])),
@@ -42,7 +44,7 @@ const setup = (over: Partial<RecordApi> = {}, props: { initialQuery?: string } =
     ...over,
   };
   const onClose = vi.fn();
-  render(<RecordViewer api={api} connectionId="ssh:x" initialQuery={props.initialQuery ?? "link"} onClose={onClose} />);
+  render(<RecordViewer api={api} connectionId="ssh:x" initialQuery={props.initialQuery ?? "link"} initialOptions={props.initialOptions} onClose={onClose} />);
   return { api, onClose };
 };
 
@@ -64,7 +66,7 @@ describe("RecordViewer opening", () => {
     await screen.findByText("2 lines found.");
 
     expect(p.api.search).toHaveBeenCalledTimes(1);
-    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link");
+    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", OFF);
   });
 
   it("uses the session in use that holds this connection, not another", async () => {
@@ -77,7 +79,7 @@ describe("RecordViewer opening", () => {
     });
     await screen.findByText("2 lines found.");
 
-    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link");
+    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", OFF);
   });
 
   it("says so, and does not search, when there is no session being recorded for the connection", async () => {
@@ -193,7 +195,7 @@ describe("RecordViewer searching again", () => {
     fireEvent.click(searchButton());
 
     await waitFor(() => expect(p.api.search).toHaveBeenCalledTimes(2));
-    expect(p.api.search).toHaveBeenLastCalledWith(SESSION, "ssh:x", "error");
+    expect(p.api.search).toHaveBeenLastCalledWith(SESSION, "ssh:x", "error", OFF);
   });
 
   it("searches on Enter in the box", async () => {
@@ -394,5 +396,47 @@ describe("RecordViewer around a line", () => {
     await act(async () => settle[0]?.([line(4, "late context")]));
 
     expect(screen.queryByText("late context")).toBeNull();
+  });
+});
+
+describe("RecordViewer search options (DESIGN.md 4.14.7)", () => {
+  const caseBtn = () => screen.getByRole("button", { name: "Match case" });
+  const wordBtn = () => screen.getByRole("button", { name: "Whole word" });
+
+  it("starts with the case and whole-word options the find bar had, and searches with them at once", async () => {
+    const p = setup({}, { initialOptions: { caseSensitive: true, wholeWord: false, regex: false } });
+    await screen.findByText("2 lines found.");
+
+    expect(p.api.search).toHaveBeenCalledWith(SESSION, "ssh:x", "link", { caseSensitive: true, wholeWord: false });
+    expect(caseBtn().getAttribute("aria-pressed")).toBe("true");
+    expect(wordBtn().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("has no regular expression toggle: the record search reads literal text", async () => {
+    setup();
+    await screen.findByText("2 lines found.");
+
+    expect(screen.queryByRole("button", { name: "Regular expression" })).toBeNull();
+  });
+
+  it("changes an option and searches again with it", async () => {
+    const p = setup();
+    await screen.findByText("2 lines found.");
+
+    fireEvent.click(wordBtn());
+    expect(wordBtn().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(searchButton());
+
+    await waitFor(() => expect(p.api.search).toHaveBeenCalledTimes(2));
+    expect(p.api.search).toHaveBeenLastCalledWith(SESSION, "ssh:x", "link", { ...OFF, wholeWord: true });
+  });
+
+  it("does not search by itself when an option is flipped", async () => {
+    const p = setup();
+    await screen.findByText("2 lines found.");
+
+    fireEvent.click(caseBtn());
+
+    expect(p.api.search).toHaveBeenCalledTimes(1);
   });
 });

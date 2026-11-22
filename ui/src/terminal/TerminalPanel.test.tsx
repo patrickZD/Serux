@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -636,6 +636,28 @@ describe("TerminalPanel", () => {
         expect(await screen.findByRole("dialog", { name: "Search the session record" })).toBeTruthy();
         expect((screen.getByLabelText("Text to find") as HTMLInputElement).value).toBe("nowhere");
         await waitFor(() => expect(api.list).toHaveBeenCalled());
+      });
+
+      it("opens the viewer with the options the find bar had", async () => {
+        const { connection } = owned();
+        const api = records();
+        render(
+          <TerminalPanel
+            connectionId="com:a"
+            attach={async () => ({ connection, truncated: false })}
+            records={api}
+          />,
+        );
+        await waitFor(() => expect(h.terms).toHaveLength(1));
+        openFind();
+        fireEvent.click(screen.getByRole("button", { name: "Match case" }));
+        fireEvent.change(screen.getByLabelText("Find"), { target: { value: "nowhere" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Search the session record" }));
+
+        const dialog = await screen.findByRole("dialog", { name: "Search the session record" });
+        expect(within(dialog).getByRole("button", { name: "Match case" }).getAttribute("aria-pressed")).toBe("true");
+        expect(within(dialog).getByRole("button", { name: "Whole word" }).getAttribute("aria-pressed")).toBe("false");
       });
 
       it("gives the focus back to the terminal when the viewer is closed", async () => {

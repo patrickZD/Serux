@@ -66,16 +66,23 @@ export interface RecordHits {
   truncated: boolean;
 }
 
+/** How the query is read (DESIGN.md 4.14.7). There is no pattern option: the query is literal text. */
+export interface RecordSearchOptions {
+  caseSensitive: boolean;
+  wholeWord: boolean;
+}
+
 /** Reading a connection's record on disk (DESIGN.md 4.14.7). Read only. */
 export interface RecordApi {
   list: () => Promise<ExportSession[]>;
-  search: (session: string, connection: string, query: string) => Promise<RecordHits>;
+  search: (session: string, connection: string, query: string, options: RecordSearchOptions) => Promise<RecordHits>;
   window: (session: string, connection: string, from: number, count: number) => Promise<RecordLine[]>;
 }
 
 export const recordApi: RecordApi = {
   list: exportApi.list,
-  search: (session, connection, query) => invoke<RecordHits>("record_search", { session, connection, query }),
+  search: (session, connection, query, options) =>
+    invoke<RecordHits>("record_search", { session, connection, query, options }),
   window: (session, connection, from, count) =>
     invoke<RecordLine[]>("record_window", { session, connection, from, count }),
 };

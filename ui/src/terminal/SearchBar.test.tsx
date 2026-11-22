@@ -117,7 +117,7 @@ describe("SearchBar", () => {
       type("nowhere");
       fireEvent.click(button() as HTMLElement);
 
-      expect(onSearchRecord).toHaveBeenCalledWith("nowhere");
+      expect(onSearchRecord).toHaveBeenCalledWith("nowhere", { caseSensitive: false, wholeWord: false, regex: false });
     });
 
     it("is not offered while there is a match in the terminal", () => {
@@ -133,15 +133,6 @@ describe("SearchBar", () => {
 
       expect(button()).toBeNull();
       type("   ");
-      expect(button()).toBeNull();
-    });
-
-    it("is not offered for a regular expression, which the record search does not read", () => {
-      render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
-      fireEvent.click(screen.getByLabelText("Regular expression"));
-
-      type("nowhere");
-
       expect(button()).toBeNull();
     });
 

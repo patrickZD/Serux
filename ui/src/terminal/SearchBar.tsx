@@ -4,15 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import { findMatches, nextIndex, type Match } from "./search";
+import { NO_OPTIONS, SearchToggles, TOGGLES, type SearchOptionsState, type ToggleField } from "./SearchToggles";
 
 type Wrapped = "top" | "bottom" | null;
-
-/** The three toggles inside the field, with their Alt shortcut letters. */
-const TOGGLES = [
-  { id: "case", key: "c" },
-  { id: "word", key: "w" },
-  { id: "regex", key: "r" },
-] as const;
 
 /**
  * Find in the terminal text (F-TERM-03, DESIGN.md 3.1.10): a small floating bar
@@ -33,14 +27,15 @@ export function SearchBar({
   /**
    * Offered when nothing in the terminal matches: look in the session record
    * on disk for the same text (DESIGN.md 3.1.9). Left out when there is no record.
-   * The record search is literal and ignores case, whatever the toggles say.
+   * The record search reads Aa and ab like the bar, but not `.*`: it is not offered
+   * while the pattern option is on.
    */
-  onSearchRecord?: (query: string) => void;
+  onSearchRecord?: (query: string, options: SearchOptionsState) => void;
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [options, setOptions] = useState({ case: false, word: false, regex: false });
+  const [options, setOptions] = useState<SearchOptionsState>(NO_OPTIONS);
   const [current, setCurrent] = useState(0);
   const [wrapped, setWrapped] = useState<Wrapped>(null);
 
@@ -52,8 +47,8 @@ export function SearchBar({
     () =>
       findMatches(lines, query, {
         regex: options.regex,
-        caseSensitive: options.case,
-        wholeWord: options.word,
+        caseSensitive: options.caseSensitive,
+        wholeWord: options.wholeWord,
       }),
     [lines, query, options],
   );
@@ -88,14 +83,14 @@ export function SearchBar({
     onReveal(match);
   };
 
-  const toggle = (id: keyof typeof options) => setOptions((o) => ({ ...o, [id]: !o[id] }));
+  const toggle = (field: ToggleField) => setOptions((o) => ({ ...o, [field]: !o[field] }));
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const key = e.key.toLowerCase();
     const toggled = e.altKey && !e.ctrlKey && !e.metaKey ? TOGGLES.find((x) => x.key === key) : undefined;
     if (toggled !== undefined) {
       e.preventDefault();
-      toggle(toggled.id);
+      toggle(toggled.field);
     } else if (e.key === "Escape") {
       e.preventDefault();
       onClose();
@@ -126,21 +121,7 @@ export function SearchBar({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="srx-find__toggles">
-          {TOGGLES.map(({ id }) => (
-            <button
-              key={id}
-              type="button"
-              className="srx-find__toggle"
-              aria-label={t(`search.${id}`)}
-              aria-pressed={options[id]}
-              title={t(`search.${id}Tip`)}
-              onClick={() => toggle(id)}
-            >
-              {t(`search.${id}Short`)}
-            </button>
-          ))}
-        </span>
+        <SearchToggles options={options} onToggle={toggle} />
       </div>
       <span className="srx-find__status" role="status">
         {count}
@@ -178,7 +159,7 @@ export function SearchBar({
           type="button"
           className="srx-find__record"
           title={t("search.inRecordTip")}
-          onClick={() => onSearchRecord(query)}
+          onClick={() => onSearchRecord(query, options)}
         >
           {t("search.inRecord")}
         </button>

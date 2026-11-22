@@ -16,6 +16,7 @@ import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { TerminalMenu, type MenuAction } from "./TerminalMenu";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
+import type { SearchOptionsState } from "./SearchToggles";
 import { TimeGutter } from "./TimeGutter";
 import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
@@ -108,7 +109,7 @@ export function TerminalPanel({
   const [searching, setSearching] = useState(false);
   const [searchLines, setSearchLines] = useState<string[]>([]);
   // The text to look for in the session record, when the person asked to.
-  const [recordQuery, setRecordQuery] = useState<string | null>(null);
+  const [recordQuery, setRecordQuery] = useState<{ text: string; options: SearchOptionsState } | null>(null);
   // The xterm instance and the open connection live outside React state.
   const termRef = useRef<Terminal | null>(null);
   const connectionRef = useRef<TerminalConnection | null>(null);
@@ -507,11 +508,13 @@ export function TerminalPanel({
           lines={searchLines}
           onReveal={reveal}
           onClose={closeSearch}
-          onSearchRecord={recording ? setRecordQuery : undefined}
+          onSearchRecord={recording ? (text, options) => setRecordQuery({ text, options }) : undefined}
         />
       )}
       {recordQuery !== null && (
-        <RecordViewer api={records} connectionId={connectionId} initialQuery={recordQuery} onClose={closeRecord} />
+        <RecordViewer api={records} connectionId={connectionId} initialQuery={recordQuery.text}
+          initialOptions={recordQuery.options}
+          onClose={closeRecord} />
       )}
       <div className="srx-termrow">
         {timestamps && showTimes && (

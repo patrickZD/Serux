@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serux_store::export_files::{self, Exportable, Kind};
 use serux_store::export_log::BEIJING;
 use tauri_plugin_dialog::DialogExt;
@@ -119,12 +119,40 @@ pub fn search_in(
     connection: &str,
     query: &str,
 ) -> Result<RecordHits, ExportError> {
-    let found = export_files::search_record(
+    search_in_with(
+        home,
+        session,
+        connection,
+        query,
+        RecordSearchOptions::default(),
+    )
+}
+
+/// How the window wants the query read (DESIGN.md 4.14.7). Missing fields are off.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecordSearchOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+}
+
+pub fn search_in_with(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    query: &str,
+    options: RecordSearchOptions,
+) -> Result<RecordHits, ExportError> {
+    let found = export_files::search_record_with(
         home,
         session,
         connection,
         query,
         serux_store::search_log::MAX_HITS,
+        serux_store::search_log::Options {
+            case_sensitive: options.case_sensitive,
+            whole_word: options.whole_word,
+        },
     )?;
     Ok(RecordHits {
         hits: found
@@ -235,11 +263,15 @@ pub async fn record_search(
     session: String,
     connection: String,
     query: String,
+    options: Option<RecordSearchOptions>,
 ) -> Result<RecordHits, ExportError> {
     let home = home()?;
-    tauri::async_runtime::spawn_blocking(move || search_in(&home, &session, &connection, &query))
-        .await
-        .map_err(|_| ExportError::new("could not export the record"))?
+    let options = options.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        search_in_with(&home, &session, &connection, &query, options)
+    })
+    .await
+    .map_err(|_| ExportError::new("could not export the record"))?
 }
 
 /// A few lines of a record, to show a hit with what is around it.
@@ -469,6 +501,40 @@ mod tests {
         assert_eq!(json["hits"][0]["dir"], "rx");
         assert_eq!(json["hits"][0]["text"], "hello");
         assert_eq!(json["hits"][0]["time"], "2026-11-20T16:30:00.000+08:00");
+    }
+
+    #[test]
+    fn the_options_arrive_in_camel_case_and_default_to_off() {
+        let all: RecordSearchOptions =
+            serde_json::from_str(r#"{"caseSensitive":true,"wholeWord":true}"#).expect("options");
+        let none: RecordSearchOptions = serde_json::from_str("{}").expect("empty");
+
+        assert!(all.case_sensitive && all.whole_word);
+        assert_eq!(none, RecordSearchOptions::default());
+    }
+
+    #[test]
+    fn a_search_reads_the_options_it_is_given() {
+        let d = Dir::new("opts");
+        let s = make(&d.0);
+        let name = s.name.to_string();
+        let exact = RecordSearchOptions {
+            case_sensitive: true,
+            ..RecordSearchOptions::default()
+        };
+
+        let upper = search_in_with(&d.0, &name, "ssh:x", "HELLO", exact).expect("exact");
+        let any = search_in_with(
+            &d.0,
+            &name,
+            "ssh:x",
+            "HELLO",
+            RecordSearchOptions::default(),
+        )
+        .expect("any");
+
+        assert!(upper.hits.is_empty());
+        assert_eq!(any.hits.len(), 1);
     }
 
     #[test]

@@ -76,7 +76,7 @@
     "wrappedBottom": "已从末尾开始",
     "invalid": "正则表达式无效。",
     "inRecord": "在会话记录中查找",
-    "inRecordTip": "会话记录查找按字面文字、不区分大小写，Aa、ab、.* 对它不起作用。"
+    "inRecordTip": "在磁盘上的会话记录里查找同样的文字，沿用当前的 Aa、ab 选项"
   },
   "serial": {
     "baud": "波特率",

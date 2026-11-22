@@ -121,9 +121,28 @@ pub fn search_record(
     query: &str,
     limit: usize,
 ) -> Result<crate::search_log::Found, StoreError> {
+    search_record_with(
+        home,
+        session,
+        connection,
+        query,
+        limit,
+        crate::search_log::Options::default(),
+    )
+}
+
+/// [`search_record`] with the query read as `options` says (case, whole word, pattern).
+pub fn search_record_with(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    query: &str,
+    limit: usize,
+    options: crate::search_log::Options,
+) -> Result<crate::search_log::Found, StoreError> {
     let dir = open(home, session)?;
     let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
-    crate::search_log::search(file, query, limit)
+    crate::search_log::search_with(file, query, limit, options)
 }
 
 /// The lines of one connection's record from line `from`. Read only.

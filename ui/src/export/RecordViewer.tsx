@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { asSettingsError } from "../settings/api";
+import { NO_OPTIONS, SearchToggles, type SearchOptionsState, type ToggleField } from "../terminal/SearchToggles";
 import type { RecordApi, RecordHits, RecordLine } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 
@@ -26,17 +27,21 @@ export function RecordViewer({
   api,
   connectionId,
   initialQuery,
+  initialOptions = NO_OPTIONS,
   onClose,
 }: {
   api: RecordApi;
   connectionId: string;
   initialQuery: string;
+  /** The case and whole-word options the find bar had; the person may change them here. */
+  initialOptions?: SearchOptionsState;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const ids = useId();
   const drag = useDraggable<HTMLDivElement>();
   const [query, setQuery] = useState(initialQuery);
+  const [options, setOptions] = useState<SearchOptionsState>(initialOptions);
   // `undefined` while it is being looked up, `null` when there is none.
   const [session, setSession] = useState<string | null | undefined>(undefined);
   const [result, setResult] = useState<RecordHits | null>(null);
@@ -56,7 +61,7 @@ export function RecordViewer({
     }
   };
 
-  const search = async (name: string, text: string) => {
+  const search = async (name: string, text: string, how: SearchOptionsState) => {
     const mine = (searchNo.current += 1);
     windowNo.current += 1;
     setBusy(true);
@@ -64,7 +69,10 @@ export function RecordViewer({
     setChosen(null);
     setAround([]);
     try {
-      const out = await api.search(name, connectionId, text);
+      const out = await api.search(name, connectionId, text, {
+        caseSensitive: how.caseSensitive,
+        wholeWord: how.wholeWord,
+      });
       if (alive.current && searchNo.current === mine) {
         setResult(out);
       }
@@ -93,7 +101,7 @@ export function RecordViewer({
         const mine = list.find((s) => s.inUse && s.connections.some((c) => c.id === connectionId));
         setSession(mine?.sessionName ?? null);
         if (mine !== undefined && initialQuery.trim() !== "") {
-          void search(mine.sessionName, initialQuery);
+          void search(mine.sessionName, initialQuery, initialOptions);
         }
       })
       .catch((reason) => {
@@ -157,7 +165,7 @@ export function RecordViewer({
             onSubmit={(e) => {
               e.preventDefault();
               if (canSearch && session !== null && session !== undefined) {
-                void search(session, query);
+                void search(session, query, options);
               }
             }}
           >
@@ -167,6 +175,11 @@ export function RecordViewer({
               value={query}
               maxLength={200}
               onChange={(e) => setQuery(e.target.value)}
+            />
+            <SearchToggles
+              fields={["caseSensitive", "wholeWord"]}
+              options={options}
+              onToggle={(field: ToggleField) => setOptions((o) => ({ ...o, [field]: !o[field] }))}
             />
             <button type="submit" className="srx-exp__btn" disabled={!canSearch}>
               {t("record.search")}

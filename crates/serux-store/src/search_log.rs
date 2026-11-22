@@ -34,16 +34,96 @@ pub struct Found {
     pub truncated: bool,
 }
 
+/// How the query is read (DESIGN.md 4.14.7). All off: literal text, ignoring case.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Letters must match in case.
+    pub case_sensitive: bool,
+    /// A hit must not touch a letter, digit or underscore on either side.
+    pub whole_word: bool,
+}
+
+/// The query as it is compared: literal text, lowercased unless the search is
+/// case sensitive.
+struct Matcher {
+    needle: String,
+    case_sensitive: bool,
+    whole_word: bool,
+}
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Whether `start..end` of `text` has no word character right before or after it.
+fn bounded(text: &str, start: usize, end: usize) -> bool {
+    let before = text[..start].chars().next_back().is_some_and(is_word);
+    let after = text[end..].chars().next().is_some_and(is_word);
+    !before && !after
+}
+
+impl Matcher {
+    fn new(query: &str, options: Options) -> Self {
+        Self {
+            needle: if options.case_sensitive {
+                query.to_owned()
+            } else {
+                query.to_lowercase()
+            },
+            case_sensitive: options.case_sensitive,
+            whole_word: options.whole_word,
+        }
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        if self.case_sensitive {
+            self.accepts(text)
+        } else {
+            self.accepts(&text.to_lowercase())
+        }
+    }
+
+    /// Looks at every place the needle occurs, from the start. Without the whole
+    /// word option the first one is a hit. With it, an occurrence inside a longer
+    /// word is skipped and the search goes on from the next character.
+    fn accepts(&self, hay: &str) -> bool {
+        let mut from = 0;
+        while let Some(at) = hay[from..].find(&self.needle) {
+            let start = from + at;
+            let end = start + self.needle.len();
+            if !self.whole_word || bounded(hay, start, end) {
+                return true;
+            }
+            match hay[start..].chars().next() {
+                Some(c) => from = start + c.len_utf8(),
+                None => return false,
+            }
+        }
+        false
+    }
+}
+
 /// The lines of the record that hold `query`, ignoring case, in order. An empty
 /// query or one that is too long finds nothing and is an error, so the caller
 /// does not scan a whole record for nothing.
 pub fn search<R: BufRead>(source: R, query: &str, limit: usize) -> Result<Found, StoreError> {
+    search_with(source, query, limit, Options::default())
+}
+
+/// [`search`] with the comparison chosen by `options`. The query is always
+/// literal text: there is no pattern option.
+pub fn search_with<R: BufRead>(
+    source: R,
+    query: &str,
+    limit: usize,
+    options: Options,
+) -> Result<Found, StoreError> {
     let query = query.trim();
     if query.is_empty() || query.chars().count() > MAX_QUERY_CHARS {
         return Err(StoreError::InvalidInput("the search text".to_owned()));
     }
     let limit = limit.clamp(1, MAX_HITS);
-    let needle = query.to_lowercase();
+    let matcher = Matcher::new(query, options);
     let mut found = Found {
         hits: Vec::new(),
         truncated: false,
@@ -52,7 +132,7 @@ pub fn search<R: BufRead>(source: R, query: &str, limit: usize) -> Result<Found,
     read_lines(source, |line| {
         let at = number;
         number += 1;
-        if !line.text.to_lowercase().contains(&needle) {
+        if !matcher.is_match(&line.text) {
             return Ok(true);
         }
         if found.hits.len() == limit {
@@ -304,5 +384,74 @@ mod tests {
         let w = window(&bytes[..], hit.line, 1).expect("w");
 
         assert_eq!(w[0].text, "needle");
+    }
+
+    fn lines_found(bytes: &[u8], query: &str, options: Options) -> Vec<String> {
+        search_with(bytes, query, 50, options)
+            .expect("search")
+            .hits
+            .into_iter()
+            .map(|h| h.text.text)
+            .collect()
+    }
+
+    #[test]
+    fn match_case_keeps_only_the_exact_case() {
+        let bytes = rx(&["Error one\n", "error two\n", "ERROR three\n"]);
+        let exact = Options {
+            case_sensitive: true,
+            ..Options::default()
+        };
+
+        assert_eq!(lines_found(&bytes, "error", exact), ["error two"]);
+        assert_eq!(lines_found(&bytes, "error", Options::default()).len(), 3);
+    }
+
+    #[test]
+    fn whole_word_skips_a_hit_inside_a_longer_word() {
+        let bytes = rx(&["foo bar\n", "foobar\n", "bar_x\n", "(bar)\n", "bar\n"]);
+        let word = Options {
+            whole_word: true,
+            ..Options::default()
+        };
+
+        assert_eq!(
+            lines_found(&bytes, "bar", word),
+            ["foo bar", "(bar)", "bar"]
+        );
+    }
+
+    #[test]
+    fn whole_word_looks_past_a_first_hit_that_is_inside_a_word() {
+        // "foobar" holds "bar" first, then the word "bar" follows.
+        let bytes = rx(&["foobar bar\n"]);
+        let word = Options {
+            whole_word: true,
+            ..Options::default()
+        };
+
+        assert_eq!(lines_found(&bytes, "bar", word), ["foobar bar"]);
+    }
+
+    #[test]
+    fn whole_word_and_match_case_work_together() {
+        let bytes = rx(&["Bar bar\n", "Bar\n"]);
+        let both = Options {
+            whole_word: true,
+            case_sensitive: true,
+        };
+
+        assert_eq!(lines_found(&bytes, "bar", both), ["Bar bar"]);
+    }
+
+    #[test]
+    fn the_text_stays_literal_with_whole_word_on() {
+        let bytes = rx(&["a.c\n", "abc\n"]);
+        let word = Options {
+            whole_word: true,
+            ..Options::default()
+        };
+
+        assert_eq!(lines_found(&bytes, "a.c", word), ["a.c"]);
     }
 }

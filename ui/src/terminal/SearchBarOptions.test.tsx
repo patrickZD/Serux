@@ -191,23 +191,35 @@ describe("SearchBar when nothing matches", () => {
 
 describe("SearchBar session record search", () => {
   const record = () => screen.getByRole("button", { name: "Search the session record" });
+  const OFF = { caseSensitive: false, wholeWord: false, regex: false };
 
-  it("says in its tooltip that the record search is literal and ignores case", () => {
-    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
-    type("nowhere");
-
-    const tip = record().getAttribute("title") ?? "";
-
-    expect(tip).toContain("literal");
-    expect(tip).toContain("case");
-  });
-
-  it("stays offered when case or whole word is on, since the tooltip tells what applies", () => {
-    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+  it("hands over the text and the options the bar had", () => {
+    const onSearchRecord = vi.fn();
+    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={onSearchRecord} />);
     fireEvent.click(caseBtn());
     fireEvent.click(wordBtn());
     type("nowhere");
 
-    expect(record()).toBeTruthy();
+    fireEvent.click(record());
+
+    expect(onSearchRecord).toHaveBeenCalledWith("nowhere", { ...OFF, caseSensitive: true, wholeWord: true });
+  });
+
+  it("is not offered while the regular expression option is on: the record reads literal text", () => {
+    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+    fireEvent.click(regexBtn());
+
+    type("no+where");
+
+    expect(screen.queryByRole("button", { name: "Search the session record" })).toBeNull();
+  });
+
+  it("is not offered for a pattern that does not compile", () => {
+    render(<SearchBar lines={lines} onReveal={vi.fn()} onClose={vi.fn()} onSearchRecord={vi.fn()} />);
+    fireEvent.click(regexBtn());
+
+    type("(");
+
+    expect(screen.queryByRole("button", { name: "Search the session record" })).toBeNull();
   });
 });

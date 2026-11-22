@@ -76,7 +76,7 @@
     "wrappedBottom": "Wrapped to the bottom",
     "invalid": "Invalid regular expression.",
     "inRecord": "Search the session record",
-    "inRecordTip": "The record search is literal text and ignores case. Aa, ab and .* do not apply to it."
+    "inRecordTip": "Look for the same text in the session record on disk, with the same Aa and ab options"
   },
   "serial": {
     "baud": "Baud rate",

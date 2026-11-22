@@ -117,15 +117,16 @@
 }
 
 /*
- * Find bar (DESIGN.md 3.1.10): a small floating bar at the top right of the
- * terminal, over the text, like an editor's. Light controls, no boxed buttons;
- * the toggles sit inside the right end of the field.
+ * Find bar (DESIGN.md 3.1.10): a small card at the top right of the terminal,
+ * like an editor's, on a row of its own so the screen (banner and log) sits
+ * below it and nothing is covered. Light controls, no boxed buttons; the toggles
+ * sit inside the right end of the field.
  */
 .srx-find {
-  position: absolute;
-  top: 38px;
-  right: 18px;
-  z-index: 15;
+  /* In the column, under the bar and pushed to the right: the screen starts below it, so it never covers text. */
+  flex: none;
+  align-self: flex-end;
+  margin: 6px 18px 6px 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
