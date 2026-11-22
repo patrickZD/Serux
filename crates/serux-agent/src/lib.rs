@@ -2,9 +2,14 @@
 
 mod assistant;
 pub mod budget;
+pub mod conversation;
+#[cfg(test)]
+mod conversation_tests;
 pub mod events;
 #[cfg(test)]
 mod invariants;
+pub mod ports;
+pub mod prompt;
 pub mod redact;
 pub mod reduce;
 #[cfg(test)]
@@ -12,7 +17,10 @@ mod reduce_tests;
 pub mod state;
 #[cfg(test)]
 mod testkit;
+mod turn;
 
+pub use conversation::{Conversation, OpError, Snapshot, LARGE_SEND_BYTES};
+pub use events::{AiEvent, EventBody, Item, Reference};
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
     RedactorSource, TextRedactor,

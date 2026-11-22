@@ -1,0 +1,118 @@
+//! What the conversation needs from the outside (DESIGN.md 4.9.9). `serux-agent`
+//! does no file or network I/O of its own: the app implements these.
+//!
+//! One turn calls them in this order, and the order is the contract:
+//! redact (nothing is sent if that fails), `gate` (first-send consent, needs
+//! the redacted text for the preview), `start_request` (audit first, RL-10),
+//! then the adapter, then `record_response` or `record_error`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use serux_llm::{Adapter, Egress, KeyProvider, LlmError, Redactor};
+
+use crate::events::{AiEvent, Preview, Reference};
+use crate::prompt::ContextInfo;
+use crate::state::EndpointRef;
+
+/// Which turn of which device, to which endpoint and model.
+#[derive(Debug, Clone)]
+pub struct TurnCtx {
+    pub device: String,
+    pub endpoint_id: String,
+    pub model: String,
+    pub turn: u64,
+    pub prompt_version: &'static str,
+}
+
+/// Why a request must not go out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The redactor failed or could not be built (RL-08).
+    Redaction,
+    /// The audit event could not be written (RL-10).
+    Audit,
+    /// The content still held a credential value after redaction.
+    Credential,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gate {
+    Proceed,
+    /// A `cloud` endpoint that has not been agreed to for this device.
+    Need {
+        endpoint_name: String,
+        preview: Preview,
+    },
+}
+
+/// The per-request side of the app: holds this request's redactor (and the
+/// credential values it was built from) and drops them with the request.
+pub trait TurnPort: Send + Sync {
+    /// Redacts text. A failure is written to the audit log by the implementation
+    /// (`llm.error`, category `redaction`) and the caller sends nothing.
+    fn redactor(&self) -> &dyn Redactor;
+    /// First-send consent (F-LLM-04). Writes queued audit events first.
+    fn gate(&self, redacted: &str) -> Result<Gate, Refusal>;
+    /// Last step before the bytes leave: `llm.request` first, then the `out`
+    /// line. `body` is the new wire content, `bytes` the size of the request.
+    fn start_request(&self, body: &Value, bytes: usize) -> Result<(), Refusal>;
+    /// The `in` line. A failure only warns.
+    fn record_response(&self, body: &Value, usage: Option<&Value>);
+    /// `llm.error`: a category, never the response body.
+    fn record_error(&self, error: &LlmError);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefError {
+    /// The record is not there (session gone, line out of range).
+    Unavailable,
+}
+
+/// The app side: sessions, the device profile, the session record.
+pub trait Outbound: Send + Sync {
+    /// Start the request side of one turn. Reads the credentials the redactor
+    /// needs; a failure means nothing is sent.
+    fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal>;
+    /// The device has an open session (a directory for `chat.jsonl`).
+    fn has_session(&self, device: &str) -> bool;
+    fn context(&self, device: &str) -> ContextInfo;
+    /// The lines of a reference card, read from the session record by the
+    /// backend: the window's own text is never trusted (DESIGN.md 4.9.9).
+    fn read_ref(&self, device: &str, reference: &Reference) -> Result<String, RefError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Anthropic,
+    OpenAi,
+}
+
+/// An endpoint ready to use: its adapter and what the adapter needs per request.
+#[derive(Clone)]
+pub struct Resolved {
+    pub endpoint: EndpointRef,
+    pub protocol: Protocol,
+    pub adapter: Adapter,
+    pub egress: Arc<dyn Egress>,
+    pub keys: Arc<dyn KeyProvider>,
+    pub idle_timeout: Duration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolveError {
+    /// No endpoint is configured, or the one asked for does not exist.
+    NoEndpoint,
+}
+
+pub trait Providers: Send + Sync {
+    /// The endpoint for a device: `wanted` when given, else the device's own
+    /// choice, else the default.
+    fn resolve(&self, device: &str, wanted: Option<&str>) -> Result<Resolved, ResolveError>;
+}
+
+/// Where events go: the window's channel. `false` means it is gone.
+pub trait EventSink: Send {
+    fn send(&self, event: &AiEvent) -> bool;
+}

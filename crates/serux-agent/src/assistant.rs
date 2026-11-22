@@ -148,7 +148,7 @@ fn finish(
             .measured(u.input_tokens.saturating_add(u.cache_read_tokens));
     }
     let (message, slots) = complete_draft(s, out);
-    s.last_response = Some(response_body(&message));
+    s.last_response = Some(message_body(&message));
     push_message(s, message);
     let has_tools = !slots.is_empty();
     s.slots = slots;
@@ -250,7 +250,7 @@ fn complete_item(s: &mut State, id: ItemId, out: &mut Vec<AiEvent>) {
 }
 
 /// The `in` line of `chat.jsonl`: the complete blocks of the answer.
-fn response_body(message: &WireMessage) -> Value {
+pub(crate) fn message_body(message: &WireMessage) -> Value {
     let blocks: Vec<Value> = message
         .blocks
         .iter()
@@ -259,10 +259,22 @@ fn response_body(message: &WireMessage) -> Value {
             ContentBlock::ToolCall { id, name, input } => {
                 Some(json!({"type": "tool_use", "id": id, "name": name, "input": input}))
             }
-            _ => None,
+            ContentBlock::ToolResult {
+                id,
+                content,
+                is_error,
+            } => Some(
+                json!({"type": "tool_result", "id": id, "content": content.as_str(), "is_error": is_error}),
+            ),
+            ContentBlock::Opaque(_) => None,
         })
         .collect();
-    json!({ "role": "assistant", "content": blocks })
+    let role = if message.role == Role::User {
+        "user"
+    } else {
+        "assistant"
+    };
+    json!({ "role": role, "content": blocks })
 }
 
 /// Bytes of text in a message, for the context estimate.

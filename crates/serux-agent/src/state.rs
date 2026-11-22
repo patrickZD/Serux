@@ -9,7 +9,8 @@ use serux_llm::{StreamEvent, TurnRequest};
 use crate::budget::ContextMeter;
 use crate::events::{AiEvent, EventBody, Item, ItemId, Preview, Reference, TurnError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Phase {
     Idle,
     Preparing,
@@ -195,6 +196,10 @@ impl State {
             meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
             last_response: None,
         }
+    }
+
+    pub fn conversation(&self) -> &str {
+        &self.conversation
     }
 
     pub fn phase(&self) -> Phase {

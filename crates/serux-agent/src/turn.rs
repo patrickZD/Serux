@@ -1,0 +1,319 @@
+//! The turn task: the driver of `reduce` (DESIGN.md 4.9.10). It only talks to
+//! the world between two awaits and hands every result to `reduce` as a step.
+//! The order of every request is fixed: redact, consent, audit, send, record.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, WireMessage};
+use tokio::sync::oneshot;
+
+use crate::assistant::message_body;
+use crate::conversation::Shared;
+use crate::events::{ErrorKind, TurnError};
+use crate::ports::{Gate, Refusal, Resolved, TurnCtx, TurnPort};
+use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT};
+use crate::state::{Phase, TurnStep, UserInput};
+
+/// Output limit of one model answer.
+const MAX_OUTPUT_TOKENS: u32 = 8192;
+/// What the model hears when it asks for a tool: v0.2's loop offers none.
+const TOOL_UNAVAILABLE: &str = "This tool is not available.";
+
+enum Next {
+    Again,
+    Done,
+}
+
+/// The new user message of a request, redacted, and the context block it carries.
+struct Prepared {
+    message: WireMessage,
+    text: String,
+    context: Option<String>,
+}
+
+/// If the task dies without ending the turn (a panic), the turn still ends,
+/// with an error the window can show (RL-06).
+struct Guard {
+    shared: Arc<Shared>,
+    gen: u64,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let active = {
+            let g = self.shared.lock();
+            g.state.gen() == self.gen && g.state.phase().is_active()
+        };
+        if active {
+            let error =
+                TurnError::new(ErrorKind::Internal, false, "the AI turn ended unexpectedly");
+            self.shared.turn_step(self.gen, TurnStep::Fail(error));
+        }
+    }
+}
+
+pub(crate) async fn run(shared: Arc<Shared>, gen: u64, res: Resolved, cancel: Arc<AtomicBool>) {
+    let _guard = Guard {
+        shared: shared.clone(),
+        gen,
+    };
+    let mut input = shared.lock().state.unsent().cloned();
+    loop {
+        match request(&shared, gen, &res, &cancel, input.take()).await {
+            Next::Again => {}
+            Next::Done => return,
+        }
+    }
+}
+
+fn fail(shared: &Shared, gen: u64, error: TurnError) -> Next {
+    shared.turn_step(gen, TurnStep::Fail(error));
+    Next::Done
+}
+
+fn refusal_error(r: Refusal) -> TurnError {
+    match r {
+        Refusal::Redaction | Refusal::Credential => TurnError::new(
+            ErrorKind::Redaction,
+            true,
+            "redaction failed, nothing was sent",
+        ),
+        Refusal::Audit => TurnError::new(
+            ErrorKind::Internal,
+            true,
+            "the audit log cannot be written, nothing was sent",
+        ),
+    }
+}
+
+/// One model request: everything from redaction to the end of the answer.
+async fn request(
+    shared: &Arc<Shared>,
+    gen: u64,
+    res: &Resolved,
+    cancel: &AtomicBool,
+    input: Option<UserInput>,
+) -> Next {
+    let ctx = turn_ctx(shared, res);
+    let port = match shared.outbound.begin_turn(&ctx) {
+        Ok(port) => port,
+        Err(refusal) => return fail(shared, gen, refusal_error(refusal)),
+    };
+    let prepared = match prepare(shared, &*port, input.as_ref()) {
+        Ok(p) => p,
+        Err(error) => return fail(shared, gen, error),
+    };
+    let text = prepared.as_ref().map_or("", |p| p.text.as_str());
+    if let Err(error) = consent(shared, gen, &*port, text).await {
+        return fail(shared, gen, error);
+    }
+    let user = prepared.as_ref().map(|p| p.message.clone());
+    let req = build_request(shared, user.as_ref());
+    let body = json!({ "messages": user.iter().map(message_body).collect::<Vec<_>>() });
+    if let Err(refusal) = port.start_request(&body, request_bytes(&req)) {
+        return fail(shared, gen, refusal_error(refusal));
+    }
+    if let Some(block) = prepared.as_ref().and_then(|p| p.context.clone()) {
+        shared.lock().last_context = Some(block);
+    }
+    shared.turn_step(gen, TurnStep::Sent { user });
+    stream(shared, gen, res, &*port, cancel, req).await
+}
+
+fn turn_ctx(shared: &Shared, res: &Resolved) -> TurnCtx {
+    TurnCtx {
+        device: shared.device.clone(),
+        endpoint_id: res.endpoint.id.clone(),
+        model: res.endpoint.model.clone(),
+        turn: shared.lock().state.turn(),
+        prompt_version: PROMPT_VERSION,
+    }
+}
+
+/// Read the references, build the message text and redact it. `None` input is
+/// a resend: the history already holds everything.
+fn prepare(
+    shared: &Shared,
+    port: &dyn TurnPort,
+    input: Option<&UserInput>,
+) -> Result<Option<Prepared>, TurnError> {
+    let Some(input) = input else { return Ok(None) };
+    let mut refs = Vec::new();
+    for reference in &input.refs {
+        let text = shared
+            .outbound
+            .read_ref(&shared.device, reference)
+            .map_err(|_| {
+                TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
+            })?;
+        refs.push(ResolvedRef {
+            reference: reference.clone(),
+            text,
+        });
+    }
+    let block = prompt::context_block(&shared.outbound.context(&shared.device));
+    let changed = shared.lock().last_context.as_deref() != Some(block.as_str());
+    let context = changed.then_some(block);
+    let raw = prompt::user_text(context.as_deref(), &input.text, &refs);
+    let redacted =
+        Redacted::through(port.redactor(), &raw).map_err(|_| refusal_error(Refusal::Redaction))?;
+    let text = redacted.as_str().to_owned();
+    let message = WireMessage {
+        role: Role::User,
+        blocks: vec![ContentBlock::Text(redacted)],
+    };
+    Ok(Some(Prepared {
+        message,
+        text,
+        context,
+    }))
+}
+
+/// First send to a `cloud` endpoint: pause until the window answers.
+async fn consent(
+    shared: &Shared,
+    gen: u64,
+    port: &dyn TurnPort,
+    redacted: &str,
+) -> Result<(), TurnError> {
+    let gate = port.gate(redacted).map_err(refusal_error)?;
+    let Gate::Need {
+        endpoint_name,
+        preview,
+    } = gate
+    else {
+        return Ok(());
+    };
+    let endpoint_id = shared.lock().state.endpoint().map(|e| e.id.clone());
+    let (tx, rx) = oneshot::channel();
+    {
+        let at_ms = shared.now_ms();
+        let mut g = shared.lock();
+        g.consent = Some(tx);
+        let step = TurnStep::AwaitConsent {
+            endpoint_id: endpoint_id.unwrap_or_default(),
+            endpoint_name,
+            preview,
+        };
+        g.apply_turn(gen, at_ms, step);
+    }
+    match rx.await {
+        Ok(true) => {
+            shared.turn_step(gen, TurnStep::ConsentGiven);
+            Ok(())
+        }
+        _ => Err(TurnError::new(
+            ErrorKind::Declined,
+            false,
+            "the first send to this endpoint was not agreed to",
+        )),
+    }
+}
+
+fn build_request(shared: &Shared, user: Option<&WireMessage>) -> serux_llm::TurnRequest {
+    let mut req = shared.lock().state.request_with(user);
+    req.system = Some(Redacted::fixed(SYSTEM_PROMPT));
+    req.max_tokens = MAX_OUTPUT_TOKENS;
+    req
+}
+
+/// Size of the request body, counted from its text.
+fn request_bytes(req: &serux_llm::TurnRequest) -> usize {
+    let system = req.system.as_ref().map_or(0, |s| s.as_str().len());
+    system
+        + req
+            .history
+            .iter()
+            .map(|m| message_body(m).to_string().len())
+            .sum::<usize>()
+}
+
+fn usage_json(usage: Option<Usage>) -> Option<Value> {
+    usage.map(|u| {
+        json!({
+            "input_tokens": u.input_tokens,
+            "output_tokens": u.output_tokens,
+            "cache_read_tokens": u.cache_read_tokens,
+        })
+    })
+}
+
+/// Send the request and feed the answer to `reduce` event by event.
+async fn stream(
+    shared: &Shared,
+    gen: u64,
+    res: &Resolved,
+    port: &dyn TurnPort,
+    cancel: &AtomicBool,
+    req: serux_llm::TurnRequest,
+) -> Next {
+    let io = Io {
+        egress: &*res.egress,
+        keys: &*res.keys,
+        idle_timeout: res.idle_timeout,
+    };
+    let mut answer = match res.adapter.start(req, &io).await {
+        Ok(answer) => answer,
+        Err(e) => return failed(shared, gen, port, &e),
+    };
+    let mut usage = None;
+    loop {
+        let event = match answer.next().await {
+            Some(Ok(event)) => event,
+            Some(Err(e)) => return failed(shared, gen, port, &e),
+            None => return failed(shared, gen, port, &LlmError::Network),
+        };
+        if cancel.load(Ordering::SeqCst) {
+            return Next::Done;
+        }
+        if let StreamEvent::Stop { usage: u, reason } = &event {
+            usage = *u;
+            if *reason == serux_llm::StopReason::Refusal {
+                port.record_error(&LlmError::Refusal);
+            }
+        }
+        let phase = shared.turn_step(gen, TurnStep::Model(event));
+        let body = shared.lock().state.take_response();
+        if let Some(body) = body {
+            port.record_response(&body, usage_json(usage).as_ref());
+        }
+        if phase != Phase::Streaming {
+            return after_answer(shared, gen);
+        }
+    }
+}
+
+fn failed(shared: &Shared, gen: u64, port: &dyn TurnPort, e: &LlmError) -> Next {
+    port.record_error(e);
+    fail(shared, gen, TurnError::from_llm(e))
+}
+
+/// The answer is complete. Calls for tools get their results; v0.2's loop has
+/// no tools, so each gets a fixed error. Then ask again, or end.
+fn after_answer(shared: &Shared, gen: u64) -> Next {
+    let calls: Vec<String> = shared
+        .lock()
+        .state
+        .tools_to_run()
+        .iter()
+        .map(|t| t.call_id.clone())
+        .collect();
+    let mut phase = shared.lock().state.phase();
+    for call_id in calls {
+        phase = shared.turn_step(
+            gen,
+            TurnStep::ToolDone {
+                call_id,
+                content: Redacted::fixed(TOOL_UNAVAILABLE),
+                is_error: true,
+            },
+        );
+    }
+    if phase == Phase::Preparing {
+        Next::Again
+    } else {
+        Next::Done
+    }
+}
