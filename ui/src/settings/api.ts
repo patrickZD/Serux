@@ -17,6 +17,8 @@ export interface Settings {
   theme: SettingsTheme | null;
   fontSize: number;
   retention: Retention;
+  /** How long conversation history is kept; separate from `retention` (DESIGN.md 4.9.13). */
+  conversationRetention: Retention;
   scrollbackLines: number;
   /** A font list for the terminal. Empty means the built-in list. */
   fontFamily: string;
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: null,
   fontSize: 13,
   retention: "30d",
+  conversationRetention: "30d",
   scrollbackLines: 10000,
   fontFamily: "",
   confirmClose: true,

@@ -444,7 +444,8 @@
     "pvCommand": "$ ls -l /dev/ttyUSB0",
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
     "pvWide": "Wide characters: 中文 你好 0Oo 1lI",
-    "confirmClose": "Confirm before closing a running session"
+    "confirmClose": "Confirm before closing a running session",
+    "keepConversations": "Keep conversation history for"
   },
   "shortcuts": {
     "commands": {
@@ -503,17 +504,20 @@
     "cleanNow": "Clean up now",
     "keptForGood": "Records are kept for good, so there is nothing to clean up.",
     "nothingOld": "No session is past the retention.",
-    "confirmTitle": "Delete old sessions?",
-    "confirmBody": "{{sessions}} older than the retention will be deleted, freeing {{size}}. This cannot be undone.",
-    "confirmOne": "1 session",
-    "confirmMany": "{{count}} sessions",
-    "deleteOne": "Delete 1 session",
-    "deleteMany": "Delete {{count}} sessions",
+    "confirmTitle": "Delete old records?",
+    "confirmBody": "These are older than the retention and will be deleted. This cannot be undone.",
     "cancel": "Cancel",
     "removedOne": "Removed 1 session and freed {{size}}.",
     "removedMany": "Removed {{count}} sessions and freed {{size}}.",
     "failedOne": "1 session could not be removed: {{names}}",
-    "failedMany": "{{count}} sessions could not be removed: {{names}}"
+    "failedMany": "{{count}} sessions could not be removed: {{names}}",
+    "kindSessions": "Sessions",
+    "kindConversations": "Conversation history",
+    "conversationsOne": "1 conversation",
+    "conversations": "{{count}} conversations",
+    "delete": "Delete",
+    "removedConversationOne": "Removed 1 conversation and freed {{size}}.",
+    "removedConversationMany": "Removed {{count}} conversations and freed {{size}}."
   },
   "export": {
     "title": "Export session log",

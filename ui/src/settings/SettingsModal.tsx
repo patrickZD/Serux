@@ -264,8 +264,25 @@ export function SettingsModal({
                     </option>
                   ))}
                 </Select>
+                <label htmlFor={`${ids}-keepconv`}>{t("settings.keepConversations")}</label>
+                <Select
+                  id={`${ids}-keepconv`}
+                  value={settings.conversationRetention}
+                  onChange={(e) => void save({ conversationRetention: e.target.value as Settings["retention"] })}
+                >
+                  {RETENTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {t(`settings.retention.${r}`)}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <Storage retention={settings.retention} readUsage={storage.readUsage} clean={storage.clean} />
+              <Storage
+                retention={settings.retention}
+                conversationRetention={settings.conversationRetention}
+                readUsage={storage.readUsage}
+                clean={storage.clean}
+              />
             </section>
 
             <section ref={section("terminal")} aria-labelledby={`${ids}-s-terminal`}>

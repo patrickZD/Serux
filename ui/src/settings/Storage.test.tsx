@@ -18,6 +18,10 @@ const usage = (over: Partial<UsageView> = {}): UsageView => ({
   bytes: 1_288_490_189,
   expiredSessions: 5,
   expiredBytes: 524_288_000,
+  conversations: 3,
+  conversationBytes: 20_480,
+  expiredConversations: 0,
+  expiredConversationBytes: 0,
   ...over,
 });
 
@@ -25,12 +29,15 @@ const cleaned = (over: Partial<CleanedView> = {}): CleanedView => ({
   removed: 5,
   freedBytes: 524_288_000,
   failed: [],
+  removedConversations: 0,
+  freedConversationBytes: 0,
   ...over,
 });
 
 const setup = (over: Partial<Parameters<typeof Storage>[0]> = {}) => {
   const props = {
     retention: "30d" as const,
+    conversationRetention: "30d" as const,
     readUsage: vi.fn(async () => usage()),
     clean: vi.fn(async () => cleaned()),
     ...over,
@@ -94,10 +101,10 @@ describe("Storage usage", () => {
 
   it("counts again when the retention is changed, since what is old changed", async () => {
     const readUsage = vi.fn(async () => usage());
-    const view = render(<Storage retention="30d" readUsage={readUsage} clean={vi.fn()} />);
+    const view = render(<Storage retention="30d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
     await screen.findByText("1.2 GB");
 
-    view.rerender(<Storage retention="7d" readUsage={readUsage} clean={vi.fn()} />);
+    view.rerender(<Storage retention="7d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
 
     await waitFor(() => expect(readUsage).toHaveBeenCalledTimes(2));
   });
@@ -106,7 +113,7 @@ describe("Storage usage", () => {
     let answer: (u: UsageView) => void = () => {};
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const view = render(
-      <Storage retention="30d" readUsage={() => new Promise<UsageView>((r) => (answer = r))} clean={vi.fn()} />,
+      <Storage retention="30d" conversationRetention="30d" readUsage={() => new Promise<UsageView>((r) => (answer = r))} clean={vi.fn()} />,
     );
     view.unmount();
 
@@ -120,8 +127,8 @@ describe("Storage usage", () => {
   it("does not show an answer for a retention that is no longer the one chosen", async () => {
     const answers: Array<(u: UsageView) => void> = [];
     const readUsage = vi.fn(() => new Promise<UsageView>((r) => answers.push(r)));
-    const view = render(<Storage retention="30d" readUsage={readUsage} clean={vi.fn()} />);
-    view.rerender(<Storage retention="7d" readUsage={readUsage} clean={vi.fn()} />);
+    const view = render(<Storage retention="30d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
+    view.rerender(<Storage retention="7d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
 
     // The first count finishes last, after the second one.
     answers[1]?.(usage({ sessions: 2, expiredSessions: 2 }));
@@ -135,8 +142,8 @@ describe("Storage usage", () => {
   it("does not show a failure for a count that is no longer the newest", async () => {
     const settle: Array<{ ok: (u: UsageView) => void; fail: (e: Error) => void }> = [];
     const readUsage = vi.fn(() => new Promise<UsageView>((ok, fail) => settle.push({ ok, fail })));
-    const view = render(<Storage retention="30d" readUsage={readUsage} clean={vi.fn()} />);
-    view.rerender(<Storage retention="7d" readUsage={readUsage} clean={vi.fn()} />);
+    const view = render(<Storage retention="30d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
+    view.rerender(<Storage retention="7d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />);
 
     settle[1]?.ok(usage({ sessions: 4 }));
     await screen.findByText("4 sessions");
@@ -167,6 +174,7 @@ describe("Storage clean-up", () => {
   it("is off when records are kept for good, and says why", async () => {
     setup({
       retention: "never",
+      conversationRetention: "never",
       readUsage: vi.fn(async () => usage({ expiredSessions: 0, expiredBytes: 0 })),
     });
     await screen.findByText("1.2 GB");
@@ -182,11 +190,9 @@ describe("Storage clean-up", () => {
     fireEvent.click(button());
 
     const dialog = screen.getByRole("alertdialog");
-    // One sentence says all three things: how many, how much, and that it is final.
-    const sentence = within(dialog).getByText(/older than the retention/);
-    expect(sentence.textContent).toContain("5 sessions");
-    expect(sentence.textContent).toContain("500.0 MB");
-    expect(sentence.textContent).toMatch(/cannot be undone/i);
+    // One line per kind says how many and how much; the sentence above says it is final.
+    expect(within(dialog).getByText("5 sessions, 500.0 MB")).toBeTruthy();
+    expect(within(dialog).getByText(/older than the retention/).textContent).toMatch(/cannot be undone/i);
     expect(p.clean).not.toHaveBeenCalled();
   });
 
@@ -218,7 +224,7 @@ describe("Storage clean-up", () => {
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(p.clean).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Removed 4 sessions and freed 2.0 KB.")).toBeTruthy();
@@ -234,7 +240,7 @@ describe("Storage clean-up", () => {
     await screen.findByText("12 sessions");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(await screen.findByText("7 sessions")).toBeTruthy();
     expect(readUsage).toHaveBeenCalledTimes(2);
@@ -246,7 +252,7 @@ describe("Storage clean-up", () => {
     setup({ clean });
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
-    const confirm = screen.getByRole("button", { name: "Delete 5 sessions" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
 
     fireEvent.click(confirm);
     fireEvent.click(confirm);
@@ -260,7 +266,7 @@ describe("Storage clean-up", () => {
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     const note = await screen.findByRole("alert");
     expect(note.textContent).toContain("1 session could not be removed");
@@ -273,7 +279,7 @@ describe("Storage clean-up", () => {
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("could not read or clean");
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -285,7 +291,7 @@ describe("Storage clean-up", () => {
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await screen.findByRole("alert");
     expect(document.querySelector("img")).toBeNull();
@@ -297,7 +303,125 @@ describe("Storage clean-up", () => {
 
     fireEvent.click(button());
 
-    expect(screen.getByRole("button", { name: "Delete 1 session" })).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText("1 session, 100 B")).toBeTruthy();
+  });
+});
+
+describe("Storage conversation history (T80, DESIGN.md 4.9.13)", () => {
+  const button = () => screen.getByRole("button", { name: "Clean up now" }) as HTMLButtonElement;
+  const onlyConversations = (over: Partial<UsageView> = {}) =>
+    vi.fn(async () =>
+      usage({ expiredSessions: 0, expiredBytes: 0, expiredConversations: 2, expiredConversationBytes: 4096, ...over }),
+    );
+
+  it("counts the conversation history on its own line, apart from the sessions", async () => {
+    setup();
+
+    expect(await screen.findByText("12 sessions")).toBeTruthy();
+    expect(screen.getByText("1.2 GB")).toBeTruthy();
+    expect(screen.getByText("3 conversations")).toBeTruthy();
+    expect(screen.getByText("20.0 KB")).toBeTruthy();
+  });
+
+  it("says one conversation in the singular", async () => {
+    setup({ readUsage: vi.fn(async () => usage({ conversations: 1 })) });
+
+    expect(await screen.findByText("1 conversation")).toBeTruthy();
+  });
+
+  it("allows a clean-up when only conversations are old, and the question names only them", async () => {
+    setup({ readUsage: onlyConversations() });
+    await screen.findByText("1.2 GB");
+
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText("2 conversations, 4.0 KB")).toBeTruthy();
+    expect(within(dialog).queryByText(/session/)).toBeNull();
+  });
+
+  it("lists both kinds on separate lines when both have old records", async () => {
+    setup({ readUsage: onlyConversations({ expiredSessions: 5, expiredBytes: 524_288_000 }) });
+    await screen.findByText("1.2 GB");
+
+    fireEvent.click(button());
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText("5 sessions, 500.0 MB")).toBeTruthy();
+    expect(within(dialog).getByText("2 conversations, 4.0 KB")).toBeTruthy();
+  });
+
+  it("is off when nothing of either kind is old", async () => {
+    setup({ readUsage: vi.fn(async () => usage({ expiredSessions: 0, expiredBytes: 0 })) });
+    await screen.findByText("1.2 GB");
+
+    expect(button().disabled).toBe(true);
+  });
+
+  it("does not allow it when the conversation history is kept for good, whatever the count says", async () => {
+    setup({ conversationRetention: "never", readUsage: onlyConversations() });
+    await screen.findByText("1.2 GB");
+
+    expect(button().disabled).toBe(true);
+  });
+
+  it("says records are kept for good only when both retentions are Never", async () => {
+    setup({ retention: "never", readUsage: vi.fn(async () => usage({ expiredSessions: 0 })) });
+    await screen.findByText("1.2 GB");
+    expect(screen.queryByText("Records are kept for good, so there is nothing to clean up.")).toBeNull();
+    cleanup();
+
+    setup({
+      retention: "never",
+      conversationRetention: "never",
+      readUsage: vi.fn(async () => usage({ expiredSessions: 0 })),
+    });
+    expect(await screen.findByText("Records are kept for good, so there is nothing to clean up.")).toBeTruthy();
+  });
+
+  it("reports what was removed of each kind, leaving out the kind that had nothing", async () => {
+    setup({
+      readUsage: onlyConversations({ expiredSessions: 4, expiredBytes: 2048 }),
+      clean: vi.fn(async () =>
+        cleaned({ removed: 4, freedBytes: 2048, removedConversations: 2, freedConversationBytes: 4096 }),
+      ),
+    });
+    await screen.findByText("1.2 GB");
+    fireEvent.click(button());
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Removed 4 sessions and freed 2.0 KB. Removed 2 conversations and freed 4.0 KB.",
+    );
+  });
+
+  it("reports only the conversations when no session was old", async () => {
+    setup({
+      readUsage: onlyConversations(),
+      clean: vi.fn(async () =>
+        cleaned({ removed: 0, freedBytes: 0, removedConversations: 1, freedConversationBytes: 1024 }),
+      ),
+    });
+    await screen.findByText("1.2 GB");
+    fireEvent.click(button());
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("Removed 1 conversation and freed 1.0 KB.");
+  });
+
+  it("counts again when the conversation retention changes", async () => {
+    const readUsage = vi.fn(async () => usage());
+    const view = render(
+      <Storage retention="30d" conversationRetention="30d" readUsage={readUsage} clean={vi.fn()} />,
+    );
+    await screen.findByText("1.2 GB");
+
+    view.rerender(<Storage retention="30d" conversationRetention="7d" readUsage={readUsage} clean={vi.fn()} />);
+
+    await waitFor(() => expect(readUsage).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -319,7 +443,7 @@ describe("Storage gaps found by mutation", () => {
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(button().disabled).toBe(true);
     await act(async () => finish(cleaned()));
@@ -330,7 +454,7 @@ describe("Storage gaps found by mutation", () => {
     const outer = vi.fn();
     render(
       <div onKeyDown={outer}>
-        <Storage retention="30d" readUsage={async () => usage()} clean={vi.fn()} />
+        <Storage retention="30d" conversationRetention="30d" readUsage={async () => usage()} clean={vi.fn()} />
       </div>,
     );
     await screen.findByText("1.2 GB");
@@ -350,11 +474,11 @@ describe("Storage gaps found by mutation", () => {
     setup({ clean });
     await screen.findByText("1.2 GB");
     fireEvent.click(button());
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await screen.findByText("Removed 2 sessions and freed 2.0 KB.");
 
     fireEvent.click(button());
-    fireEvent.click(screen.getByRole("button", { name: "Delete 5 sessions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await screen.findByRole("alert");
     expect(screen.queryByText("Removed 2 sessions and freed 2.0 KB.")).toBeNull();

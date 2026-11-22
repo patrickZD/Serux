@@ -17,6 +17,17 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+const USAGE = {
+  sessions: 3,
+  bytes: 2048,
+  expiredSessions: 1,
+  expiredBytes: 10,
+  conversations: 2,
+  conversationBytes: 512,
+  expiredConversations: 0,
+  expiredConversationBytes: 0,
+};
+
 const KEYMAP = {
   bindings: [
     { command: "terminal.next_tab", keys: "Ctrl+Tab", when: "focus:app" as const, defaultKeys: "Ctrl+Tab" },
@@ -33,8 +44,23 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
     keymap: KEYMAP,
     availableCommands: new Set(["session.new"]),
     storage: {
-      readUsage: vi.fn(async () => ({ sessions: 0, bytes: 0, expiredSessions: 0, expiredBytes: 0 })),
-      clean: vi.fn(async () => ({ removed: 0, freedBytes: 0, failed: [] })),
+      readUsage: vi.fn(async () => ({
+        sessions: 0,
+        bytes: 0,
+        expiredSessions: 0,
+        expiredBytes: 0,
+        conversations: 0,
+        conversationBytes: 0,
+        expiredConversations: 0,
+        expiredConversationBytes: 0,
+      })),
+      clean: vi.fn(async () => ({
+        removed: 0,
+        freedBytes: 0,
+        failed: [],
+        removedConversations: 0,
+        freedConversationBytes: 0,
+      })),
     },
     endpoints: {
       list: vi.fn(async () => ({ endpoints: [], default: null, problem: null })),
@@ -312,10 +338,43 @@ describe("SettingsModal logs and storage", () => {
     expect(p.onChange).toHaveBeenCalledWith({ retention: "90d" });
   });
 
+  it("offers the same four choices for the conversation history, and saves them on their own", () => {
+    const p = setup({ conversationRetention: "30d" });
+    const select = screen.getByLabelText("Keep conversation history for") as HTMLSelectElement;
+
+    expect(select.value).toBe("30d");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "7 days",
+      "30 days",
+      "90 days",
+      "Never clean up",
+    ]);
+    fireEvent.change(select, { target: { value: "7d" } });
+
+    expect(p.onChange).toHaveBeenCalledWith({ conversationRetention: "7d" });
+  });
+
+  it("counts again when only the conversation retention is changed", async () => {
+    const storage = { readUsage: vi.fn(async () => USAGE), clean: vi.fn() };
+    const p = setup({}, { storage });
+    await screen.findByText("2.0 KB");
+
+    cleanup();
+    render(<SettingsModal {...p} settings={{ ...p.settings, conversationRetention: "7d" }} storage={storage} />);
+
+    await waitFor(() => expect(storage.readUsage).toHaveBeenCalledTimes(2));
+  });
+
   it("shows what the records take and a clean-up, from the storage calls it is given", async () => {
     const storage = {
-      readUsage: vi.fn(async () => ({ sessions: 3, bytes: 2048, expiredSessions: 1, expiredBytes: 10 })),
-      clean: vi.fn(async () => ({ removed: 1, freedBytes: 10, failed: [] })),
+      readUsage: vi.fn(async () => USAGE),
+      clean: vi.fn(async () => ({
+        removed: 1,
+        freedBytes: 10,
+        failed: [],
+        removedConversations: 0,
+        freedConversationBytes: 0,
+      })),
     };
     setup({}, { storage });
 
@@ -324,14 +383,14 @@ describe("SettingsModal logs and storage", () => {
   });
 
   it("tells the storage part the retention it has, so records kept for good say so", async () => {
-    setup({ retention: "never" });
+    setup({ retention: "never", conversationRetention: "never" });
 
     expect(await screen.findByText("Records are kept for good, so there is nothing to clean up.")).toBeTruthy();
   });
 
   it("counts again with the new retention once it is changed", async () => {
     const storage = {
-      readUsage: vi.fn(async () => ({ sessions: 3, bytes: 2048, expiredSessions: 1, expiredBytes: 10 })),
+      readUsage: vi.fn(async () => USAGE),
       clean: vi.fn(),
     };
     const p = setup({ retention: "30d" }, { storage });

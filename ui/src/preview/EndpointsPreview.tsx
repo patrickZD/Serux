@@ -121,8 +121,17 @@ export function EndpointsPreview() {
       keymap={{ bindings: [], problem: null, save: async () => {}, reset: async () => {}, pause: () => {} }}
       availableCommands={new Set()}
       storage={{
-        readUsage: async () => ({ sessions: 3, bytes: 4096, expiredSessions: 0, expiredBytes: 0 }),
-        clean: async () => ({ removed: 0, freedBytes: 0, failed: [] }),
+        readUsage: async () => ({
+          sessions: 3,
+          bytes: 4096,
+          expiredSessions: 0,
+          expiredBytes: 0,
+          conversations: 2,
+          conversationBytes: 1024,
+          expiredConversations: 0,
+          expiredConversationBytes: 0,
+        }),
+        clean: async () => ({ removed: 0, freedBytes: 0, failed: [], removedConversations: 0, freedConversationBytes: 0 }),
       }}
       endpoints={api}
       onChange={async () => {}}

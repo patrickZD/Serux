@@ -444,7 +444,8 @@
     "pvCommand": "$ ls -l /dev/ttyUSB0",
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
     "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI",
-    "confirmClose": "关闭运行中的会话前确认"
+    "confirmClose": "关闭运行中的会话前确认",
+    "keepConversations": "对话历史保留"
   },
   "shortcuts": {
     "commands": {
@@ -503,17 +504,20 @@
     "cleanNow": "立即清理",
     "keptForGood": "记录永久保留，没有可清理的内容。",
     "nothingOld": "没有超过保留时长的会话。",
-    "confirmTitle": "删除过期会话？",
-    "confirmBody": "将删除 {{sessions}}超过保留时长的会话，释放 {{size}}。删除后无法恢复。",
-    "confirmOne": "1 个",
-    "confirmMany": "{{count}} 个",
-    "deleteOne": "删除 1 个会话",
-    "deleteMany": "删除 {{count}} 个会话",
+    "confirmTitle": "删除过期的记录？",
+    "confirmBody": "以下记录已超过保留时长，将被删除，无法恢复。",
     "cancel": "取消",
     "removedOne": "已删除 1 个会话，释放 {{size}}。",
     "removedMany": "已删除 {{count}} 个会话，释放 {{size}}。",
     "failedOne": "有 1 个会话无法删除：{{names}}",
-    "failedMany": "有 {{count}} 个会话无法删除：{{names}}"
+    "failedMany": "有 {{count}} 个会话无法删除：{{names}}",
+    "kindSessions": "会话记录",
+    "kindConversations": "对话历史",
+    "conversationsOne": "1 个对话",
+    "conversations": "{{count}} 个对话",
+    "delete": "删除",
+    "removedConversationOne": "已删除 1 个对话，释放 {{size}}。",
+    "removedConversationMany": "已删除 {{count}} 个对话，释放 {{size}}。"
   },
   "export": {
     "title": "导出会话日志",

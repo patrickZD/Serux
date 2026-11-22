@@ -297,10 +297,12 @@ product_version: v0.2.0
   - 进度 T79（2026-11-23）：完成。`ui/src/ai/{slashCommands.ts,SlashMenu.tsx,Composer.tsx}`；`Composer` 和 `Actions` 从 `AiPanel.tsx` 移出。`npm test -- slash` 33 个（纯逻辑 15、界面 18）通过，全量 1966 个、typecheck、lint、`check:i18n`、`check:contrast`、`check:licenses` 通过。变异检查两次：菜单里 Esc 不拦截冒泡（Esc 同时停止回合，1 个失败）；菜单里 Enter 不看输入法组字（1 个失败），均已还原。界面未在真实窗口里看过。
   - 与任务原文的差别：（1）回合运行时输入框不再禁用（T57 的原有测试“closes the box while a turn runs”改为“保持可输入”）：普通文字照常发给后端，由后端回 `busy`，文字留在框里；本任务没有在前端另判。（2）`/model` 弹出的是端点选择框（列出全部已配置端点），不是 §3.6 的“模型选择器”：当前面板没有那个控件，选定后调 `switchEndpoint`。（3）`/help` 的说明是 `AiPanel` 里的状态，换了对话 id 就清掉，不是对话条目。（4）鼠标点菜单项等同 Enter。（5）`useConversation` 新增 `switchEndpoint`。
 
-- [ ] **T80 设置里的“对话历史保留”和占用显示（§4.9.13，AC-98，原型图 6）**
+- [x] **T80 设置里的“对话历史保留”和占用显示（§4.9.13，AC-98，原型图 6）**
   - 验收：“日志与存储”分区新增“对话历史保留”下拉（7 天、30 天、90 天、永久），读写 `storage.conversation_retention`；“当前占用”一行分开显示会话记录和对话历史；“立即清理”的确认框按类别分行写个数和大小，为 0 的类别不写，两类都无可删时置灰；保存失败时保持原值并显示原因。
   - Verify：`npm test -- SettingsModal`（下拉往返、占用两个数、确认框分行、置灰）；`npm run check:i18n`；`GATE`。
   - 依赖：T77。文件：`ui/src/settings/SettingsModal.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：S。
+  - 进度 T80（2026-11-23）：完成。`Settings.conversationRetention`、`UsageView`、`CleanedView` 加对话字段（`settings/api.ts`、`storageApi.ts`）；`SettingsModal` 加“对话历史保留”下拉；`Storage` 分两行显示会话记录和对话历史，确认框按类别分行（个数、大小，为 0 的类别不写），结果句按类别分句。`npm test -- Storage`、`SettingsModal` 通过，全量 1978 个、typecheck、lint、`check:i18n`、`check:contrast` 通过。变异检查两次：对话保留为永久时仍按计数允许清理（1 个失败）；结果句不省略为 0 的类别（2 个失败），均已还原。界面未在真实窗口里看过。
+  - 与任务原文的差别：（1）确认框的按钮统一写“删除”，不再写“删除 N 个会话”，因为一个框里可能有两类。（2）“记录永久保留，没有可清理的”这句只在两项保留都为永久时显示。（3）只有一项为永久时，该类的过期计数不参与按钮是否可点（窗口侧也再判一次，不只信后端的计数）。（4）删掉不再使用的 `storage.confirmOne`、`confirmMany`、`deleteOne`、`deleteMany` 四个文案键。
 
 - [ ] **T81 集成测试、金丝雀与检查点（AC-91 到 AC-99）**
   - 验收：`cargo test -p serux-app conversation_e2e`：与 `MockProvider` 对话两个回合、关闭全部连接、`New`、从历史恢复第一个对话并继续、重启应用后再恢复；金丝雀凭据经过上述流程后，`conversations/` 下所有文件、列表命令返回值、前端状态快照中命中 0；终端的按键延迟在恢复和搜索进行时不超过 `<INPUT_LATENCY_MS>`（RL-06）。检查单 `tests/hil/v0.2.0-checklist.md` 增加：真实端点上恢复对话、`/` 菜单、清空历史。
