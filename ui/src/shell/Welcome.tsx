@@ -30,8 +30,6 @@ export function Welcome({
   onSsh,
   onOpenRecent,
   version,
-  skipWelcome,
-  onSkipWelcomeChange,
 }: {
   recent: readonly RecentSession[];
   error: string | null;
@@ -40,9 +38,6 @@ export function Welcome({
   onOpenRecent: (id: string) => void;
   /** The app version, shown beside the name. */
   version: string;
-  /** Whether the welcome page is skipped at start, and how to change that. */
-  skipWelcome: boolean;
-  onSkipWelcomeChange: (skip: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const newest = [...recent].sort((a, b) => b.usedAtMs - a.usedAtMs).slice(0, MAX_RECENT);
@@ -126,16 +121,6 @@ export function Welcome({
             <span>{t("shell.guideSearch")}</span>
           </div>
         </section>
-      </div>
-      <div className="srx-welcome__foot">
-        <button
-          type="button"
-          className="srx-welcome__skip"
-          aria-pressed={skipWelcome}
-          onClick={() => onSkipWelcomeChange(!skipWelcome)}
-        >
-          {t("shell.skipWelcome")}
-        </button>
       </div>
     </div>
   );

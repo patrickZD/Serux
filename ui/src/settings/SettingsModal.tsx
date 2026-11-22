@@ -220,15 +220,6 @@ export function SettingsModal({
                   <option value="light">{t("theme.light")}</option>
                   <option value="system">{t("theme.system")}</option>
                 </Select>
-                <span className="srx-set__label">{t("settings.startup")}</span>
-                <label className="srx-set__check">
-                  <input
-                    type="checkbox"
-                    checked={settings.skipWelcome}
-                    onChange={(e) => void save({ skipWelcome: e.target.checked })}
-                  />
-                  {t("settings.skipWelcome")}
-                </label>
               </div>
             </section>
 

@@ -20,8 +20,6 @@ export interface Settings {
   scrollbackLines: number;
   /** A font list for the terminal. Empty means the built-in list. */
   fontFamily: string;
-  /** Skip the welcome page at start and open the home page (DESIGN.md 3.7). */
-  skipWelcome: boolean;
 }
 
 export interface SettingsState {
@@ -40,7 +38,6 @@ export const DEFAULT_SETTINGS: Settings = {
   retention: "30d",
   scrollbackLines: 10000,
   fontFamily: "",
-  skipWelcome: false,
 };
 
 export const FONT_FAMILY_MAX = 200;

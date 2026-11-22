@@ -32,8 +32,6 @@ const setup = (over: Partial<Parameters<typeof Welcome>[0]> = {}) => {
     onSsh: vi.fn(),
     onOpenRecent: vi.fn(),
     version: "0.2.0",
-    skipWelcome: false,
-    onSkipWelcomeChange: vi.fn(),
     ...over,
   };
   render(<Welcome {...props} />);
@@ -134,28 +132,6 @@ describe("Welcome as the prototype draws it (figure 2)", () => {
     expect(within(block).getByText("Search playbooks")).toBeTruthy();
     expect(block.querySelector("input")).toBeNull();
     expect(block.getAttribute("aria-disabled")).toBe("true");
-  });
-});
-
-describe("Welcome footer (DESIGN.md 3.7)", () => {
-  it("offers to skip this page at start, and says whether it is on", () => {
-    const p = setup();
-    const toggle = screen.getByRole("button", { name: "Skip this page at startup" });
-
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(toggle);
-
-    expect(p.onSkipWelcomeChange).toHaveBeenCalledWith(true);
-  });
-
-  it("turns it off again from the same place when it is on", () => {
-    const p = setup({ skipWelcome: true });
-    const toggle = screen.getByRole("button", { name: "Skip this page at startup" });
-
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(toggle);
-
-    expect(p.onSkipWelcomeChange).toHaveBeenCalledWith(false);
   });
 });
 

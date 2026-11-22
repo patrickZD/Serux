@@ -450,7 +450,7 @@ export function App() {
             />
           </div>
         ))}
-        {shell.loaded && config.loaded && shell.tabs.length === 0 && !devicesOpen && (everOpened || config.settings.skipWelcome) && (
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && everOpened && (
           <Home
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -474,11 +474,9 @@ export function App() {
             }}
           />
         )}
-        {shell.loaded && config.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && !config.settings.skipWelcome && (
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && (
           <Welcome
             version={pkg.version}
-            skipWelcome={config.settings.skipWelcome}
-            onSkipWelcomeChange={(skipWelcome) => void config.update({ skipWelcome }).catch(() => {})}
             recent={recent.map((r) => ({
               id: r.sessionName,
               kind: r.kind,

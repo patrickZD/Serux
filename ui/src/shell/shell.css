@@ -1189,6 +1189,7 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
 }
+<<<<<<< HEAD
 
 .srx-welcome__foot {
   display: flex;
@@ -1248,3 +1249,5 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: -1px;
 }
+=======
+>>>>>>> parent of 0e1acb8 (feat(app): add the skip-welcome-page setting (startup.skip_welcome) with the footer toggle)

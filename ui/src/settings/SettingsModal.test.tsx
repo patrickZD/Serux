@@ -142,16 +142,6 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(document.querySelector(".srx-set__hd svg[data-icon='settings']")).not.toBeNull();
   });
 
-  it("has a switch for skipping the welcome page, so it can be turned back on", () => {
-    const p = setup({ skipWelcome: true });
-    const box = screen.getByRole("checkbox", { name: "Skip the welcome page at startup" }) as HTMLInputElement;
-
-    expect(box.checked).toBe(true);
-    fireEvent.click(box);
-
-    expect(p.onChange).toHaveBeenCalledWith({ skipWelcome: false });
-  });
-
   it("starts on the first section", () => {
     setup();
 

@@ -145,7 +145,6 @@
     "devicesPanel": "Devices",
     "expand": "Expand device bar",
     "version": "v{{version}}",
-    "skipWelcome": "Skip this page at startup",
     "searchSessions": "Search sessions…",
     "tagline": "FAE AI workbench",
     "guideSearch": "Search playbooks",
@@ -358,8 +357,6 @@
       "ai": "AI"
     },
     "title": "Settings",
-    "startup": "Startup",
-    "skipWelcome": "Skip the welcome page at startup",
     "language": "Interface language",
     "theme": "Theme",
     "fontSize": "Font size",
