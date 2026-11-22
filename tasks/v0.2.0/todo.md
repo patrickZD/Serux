@@ -135,9 +135,11 @@ product_version: v0.2.0
   - **后端待办（本任务不改 Rust，另起任务）：**（a）`Conversation` 的生命周期要和会话目录脱钩：目前 `AiState::conversation` 在会话目录消失时 `end()`、新会话开始时换成空对话，设备没有会话时 `Send` 返回 `NoSession`。（b）没有会话目录时，审计（RL-10）和 `chat.jsonl` 没有地方写，需要一个不依赖会话的落点。（c）`ai_attach` 每次注册一个新的 `ChannelSink`，没有注销命令；窗口切设备或重连时旧的 sink 留在对话里，事件发给已丢弃的通道，建议发送失败时摘掉 sink 或加 `ai_detach`。
   - 与任务原文的差别：（1）宽度固定 360px，不能拖动，也不按窗口记住，折叠状态只在窗口里，没有写盘；要做拖动请决定记在哪里（`config.toml` 是磁盘格式，须先问）。（2）草稿只在窗口里按设备分开，切回时不保留。（3）思考块、工具卡、Markdown 属于 T58，这里助手文字按纯文本显示，`reasoning`、`tool_call` 条目不画。（4）`Ctrl+]` 的命令注册（T60 原文）提前到这里，T60 不用再加这一条。（5）端点名来自快照里的端点，没有时用默认端点；设备自己选的端点在第一轮前显示的是默认端点。（6）模型选择器、Skill 数量、`@`、`/` 按钮没有做（后续任务）。
 
-- [ ] **T58 流式对话区（§3.6.1、AC-63）**
+- [x] **T58 流式对话区（§3.6.1、AC-63）**
   - 验收：§3.6.1 表里每一行：文字增量按帧合并更新；思考块默认折叠，显示“思考中”和耗时，展开显示摘要；Markdown 渲染器自己写（§3.6），只认标题、段落、列表、围栏代码块、行内代码、粗体、斜体、引用、链接文字，表格按等宽文字显示，只产出 React 元素，不产生 HTML 字符串，不渲染图片，原始 HTML 当文本；流式时未闭合的代码块在下一段到达前保持原样、不闪烁；在底部时跟随，向上滚动后停止跟随并显示“回到最新”；停止后保留已收到的文字并标“已中断”；中途出错保留内容，末尾显示原因和“重试”；每轮结束显示耗时和用量（端点不给就不显示）。代码块有“复制”按钮，没有“发送到终端”。`tools/test_tauri_config.py` 断言 CSP 不含 `*`、`https:`、`http:`，且 `img-src` 只有 `'self' data:`。**不引入 Markdown 库和任何新的 npm 依赖。**
   - Verify：`npm test`：用 T48 的脚本化事件回放 AC-63 的序列（文字、思考、两次工具调用、中途断开），断言各块顺序；含 `<img onerror>`、`<script>`、`![x](https://a/b)`、`[点我](javascript:alert(1))` 的回复渲染成文本，DOM 里没有 `img` 和可点击的 `a`；停止后再来的事件不追加；`python -I -m unittest discover -s tools -p "test_*.py"`（CSP 断言）；`GATE`。
+  - 进度 T58（2026-11-22）：完成，拆成四次提交加一次文档。(1) `markdownParse.ts` + `Markdown.tsx`：自写 Markdown 子集，块按原文 `raw` 记忆，只有最后一个增长的块重绘；链接和图片显示文字加网址，不可点击（应用里没有经过评审的外部打开入口，要点击打开须另做 ADR）；表格按等宽原文。(2) `MessageList.tsx`、`ThinkingBlock.tsx`、`chatState.ts` 新增 `growing`（正在增长的条目，快照里 streaming 阶段取最后一个模型条目）、停止后 `item_delta` 和模型条目的开始、完成不再改动，停止时把增长中的条目标“已中断”；工具调用画中性占位卡（名称加状态，T64 替换）；错误、重试、用量移到列表末尾。(3) `useFrameCoalesced.ts`（只有增长文字等下一帧）、`useStickToBottom.ts`（滚轮或滚动离开底部即停止跟随，“回到最新”按钮，自己发新消息强制回底部）、`useAnnouncement.ts`（条目完成时朗读，不逐 token）；对话区是可聚焦的 `region`，不是 live region。(4) `tools/test_tauri_config.py`：`img-src` 恰好是 `'self' data:`；CSP 未改，已有的 `*`、`http:`、`https:` 断言保留。AC-63 在 `streaming.test.tsx` 里用 `createFakeAi` 按后端事件序列回放（文字、思考、两次工具调用、中途断开、重试、停止）。DESIGN §3.6.1 补实现细则，变更记录 (ae)。
+  - 与任务原文的差别：（1）“已中断”沿用 DESIGN 和 i18n 已有文案，没有改成“已停止”；回合级的“已停止”仍在输入框上方状态行。（2）“回到最新”按 DESIGN 文案，不是“回到底部”。（3）思考块耗时由窗口计时，快照恢复的思考块不显示耗时（事件里没有时间戳）。（4）图标没有 `check`，复制成功只换文字“已复制”。
   - 依赖：T57。文件：`ui/src/ai/{MessageList.tsx,Markdown.tsx,ThinkingBlock.tsx}`、`tools/test_tauri_config.py`（CSP 断言）。没有新的 npm 依赖。规模：M。
 
 - [ ] **T59 模型选择器、换模型与上下文上限（spec Q4、Q5）**
