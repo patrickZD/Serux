@@ -3,6 +3,7 @@
 pub mod chat;
 pub mod config;
 pub mod conversation;
+pub mod conversation_events;
 pub mod credential;
 pub mod device;
 pub mod endpoints;

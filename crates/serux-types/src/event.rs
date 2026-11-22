@@ -73,6 +73,12 @@ pub enum EventType {
     /// A redaction category switched on or off, or a custom word added or removed.
     #[serde(rename = "redaction.changed")]
     RedactionChanged,
+    /// A conversation directory was created (DESIGN.md 4.9.13).
+    #[serde(rename = "conversation.started")]
+    ConversationStarted,
+    /// A stored conversation was opened again (DESIGN.md 4.9.13).
+    #[serde(rename = "conversation.resumed")]
+    ConversationResumed,
 }
 
 /// One line of `events.jsonl`.
@@ -204,6 +210,8 @@ mod tests {
             "network.rejected",
             "consent.cloud",
             "redaction.changed",
+            "conversation.started",
+            "conversation.resumed",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
