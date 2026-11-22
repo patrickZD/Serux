@@ -22,6 +22,7 @@ import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
 import { useTimeColumn } from "./useTimeColumn";
 import { ViewSwitch, viewRequest, type ViewChoice } from "./ViewSwitch";
+import { DEFAULT_VIEW_PREFS } from "./viewPrefs";
 
 /**
  * How a panel takes hold of a connection it does not own. Resolves with the
@@ -60,8 +61,21 @@ export function TerminalPanel({
   fontSize = DEFAULT_FONT_SIZE,
   records = recordApi,
   fontFamily = "",
+  view = DEFAULT_VIEW_PREFS.view,
+  showTimes = DEFAULT_VIEW_PREFS.showTimes,
+  onViewChange,
+  onShowTimesChange,
 }: {
   connectionId: string;
+  /**
+   * Text or HEX and the display encoding. Owned above the panel so the status bar
+   * can show and change it (DESIGN.md 3.1.15); a change is applied here.
+   */
+  view?: ViewChoice;
+  /** Whether the time column is shown. Owned above the panel, like `view`. */
+  showTimes?: boolean;
+  onViewChange?: (next: ViewChoice) => void;
+  onShowTimesChange?: (on: boolean) => void;
   /** Lines kept above the screen (settings, DESIGN.md 4.13.1). Applied live. */
   scrollbackLines?: number;
   /** Terminal font size in px (settings). Applied live. */
@@ -102,10 +116,7 @@ export function TerminalPanel({
   const [failure, setFailure] = useState<string | null>(null);
   // True when what the window missed was cut short; a note, not an error.
   const [cutShort, setCutShort] = useState(false);
-  const [view, setView] = useState<ViewChoice>({ mode: "text", charset: "utf8" });
   const [pending, setPending] = useState<string | null>(null);
-  // Whether the time column is shown. On at first; it is a view setting of this tab.
-  const [showTimes, setShowTimes] = useState(true);
   const [searching, setSearching] = useState(false);
   const [searchLines, setSearchLines] = useState<string[]>([]);
   // The text to look for in the session record, when the person asked to.
@@ -306,6 +317,11 @@ export function TerminalPanel({
           }
           held = [];
         }
+        // A view chosen before this connection was taken (a panel that mounted late).
+        const chosen = viewRef.current;
+        if (chosen.mode !== "text" || chosen.charset !== "utf8") {
+          void opened.setView(viewRequest(chosen));
+        }
         void opened.resize(term.rows, term.cols);
         if (container.clientWidth > 0) {
           term.focus();
@@ -363,13 +379,24 @@ export function TerminalPanel({
     appliedRef.current = { scrollbackLines, fontSize, fontFamily };
   }, [scrollbackLines, fontSize, fontFamily]);
 
-  const changeView = (next: ViewChoice) => {
-    setView(next);
-    // Text written in the old view would sit next to the new one, so start clean.
+  // The view comes from above, so a change is noticed here and applied: the
+  // backend is told, and the screen starts clean because text written in the old
+  // view would sit next to the new one.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const appliedView = useRef(view);
+  useEffect(() => {
+    const before = appliedView.current;
+    appliedView.current = view;
+    if (before.mode === view.mode && before.charset === view.charset) {
+      return;
+    }
     termRef.current?.clear();
     time.reset();
-    void connectionRef.current?.setView(viewRequest(next));
-  };
+    void connectionRef.current?.setView(viewRequest(view));
+    // `time.reset` is stable; the effect must run only when the view changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const reveal = (match: Match) => {
     const term = termRef.current;
@@ -489,12 +516,12 @@ export function TerminalPanel({
   return (
     <div className="srx-term" ref={panelRef}>
       <div className="srx-term__bar">
-        <ViewSwitch value={view} onChange={changeView} />
+        <ViewSwitch value={view} onChange={(next) => onViewChange?.(next)} />
         <button
           type="button"
           className="srx-term__toggle"
           aria-pressed={showTimes}
-          onClick={() => setShowTimes((on) => !on)}
+          onClick={() => onShowTimesChange?.(!showTimes)}
         >
           <Icon name="clock" size={14} />
           {t("view.times")}

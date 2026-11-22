@@ -57,6 +57,7 @@ import {
   type TerminalConnection,
 } from "./terminal/channel";
 import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
+import { useViewPrefs } from "./terminal/viewPrefs";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { CloseConfirm } from "./shell/CloseConfirm";
@@ -131,6 +132,8 @@ export function App() {
   useTheme();
 
   const shell = useShell({ listSessions, closeSession, onConnectionState });
+  // Text or HEX, the encoding and the time column, per connection (DESIGN.md 3.1.15).
+  const viewPrefs = useViewPrefs();
   useEffect(() => {
     if (shell.tabs.length > 0) {
       setEverOpened(true);
@@ -521,6 +524,10 @@ export function App() {
               fontSize={config.settings.fontSize}
               fontFamily={config.settings.fontFamily}
               attach={take(tab.connectionId)}
+              view={viewPrefs.prefsOf(tab.connectionId).view}
+              showTimes={viewPrefs.prefsOf(tab.connectionId).showTimes}
+              onViewChange={(next) => viewPrefs.setView(tab.connectionId, next)}
+              onShowTimesChange={(on) => viewPrefs.setShowTimes(tab.connectionId, on)}
             />
           </div>
         ))}

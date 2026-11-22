@@ -419,26 +419,31 @@ describe("TerminalPanel", () => {
     expect(h.fitCalls.total).toBe(before);
   });
 
-  it("asks for hex and for GBK through the view switch", async () => {
-    render(<TerminalPanel connectionId="a" />);
+  it("asks for hex and for GBK when the view it is given changes", async () => {
+    const view = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
-    fireEvent.click(screen.getByRole("button", { name: "HEX" }));
+    view.rerender(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
     await waitFor(() => expect(h.conns[0]?.views.at(-1)).toEqual({ kind: "hex" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Text" }));
-    fireEvent.change(screen.getByLabelText("Encoding"), { target: { value: "gbk" } });
+    view.rerender(<TerminalPanel connectionId="a" view={{ mode: "text", charset: "gbk" }} />);
     await waitFor(() =>
       expect(h.conns[0]?.views.at(-1)).toEqual({ kind: "text", charset: "gbk" }),
     );
   });
 
+  it("applies a view chosen before the connection was taken", async () => {
+    render(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    await waitFor(() => expect(h.conns[0]?.views.at(-1)).toEqual({ kind: "hex" }));
+  });
+
   it("clears the screen when the view changes, so old text is not mixed with the new", async () => {
-    render(<TerminalPanel connectionId="a" />);
+    const view = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     const clear = vi.spyOn(h.terms[0] as unknown as { clear: () => void }, "clear");
 
-    fireEvent.click(screen.getByRole("button", { name: "HEX" }));
+    view.rerender(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
 
     expect(clear).toHaveBeenCalled();
   });
@@ -993,11 +998,11 @@ describe("TerminalPanel", () => {
   });
 
   it("starts the column empty again when the view is switched and the screen is cleared", async () => {
-    render(<TerminalPanel connectionId="a" />);
+    const view = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
 
-    fireEvent.click(screen.getByRole("button", { name: "HEX" }));
+    view.rerender(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
 
     expect(h.terms[0]?.markers.every((m) => m.line === -1)).toBe(true);
   });
@@ -1113,20 +1118,16 @@ describe("TerminalPanel copy, paste and menu (DESIGN.md 3.1.10)", () => {
 });
 
 describe("TerminalPanel time column switch (DESIGN.md 3.1.10)", () => {
-  it("hides and shows the time column for this tab", async () => {
-    render(<TerminalPanel connectionId="a" />);
+  it("hides and shows the time column as the switch it is given says", async () => {
+    const view = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     act(() => h.conns[0]?.sink(new Uint8Array([65]), Date.UTC(2026, 10, 21, 7)));
-    const toggle = screen.getByRole("button", { name: "Times" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);
 
-    fireEvent.click(toggle);
-
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    view.rerender(<TerminalPanel connectionId="a" showTimes={false} />);
     expect(screen.queryAllByTestId("time-gutter")).toHaveLength(0);
 
-    fireEvent.click(toggle);
+    view.rerender(<TerminalPanel connectionId="a" showTimes />);
     expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);
   });
 });
