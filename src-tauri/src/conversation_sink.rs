@@ -13,7 +13,7 @@ use serux_agent::prompt::person_text;
 use serux_agent::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
 use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
-use serux_store::conversation_events::ConversationEvents;
+use serux_store::conversation_events::{consented_endpoints, ConversationEvents};
 use serux_store::events::EventDraft;
 use serux_types::event::{Actor, EventType};
 use serux_types::ids::DeviceId;
@@ -41,6 +41,9 @@ impl Active {
     /// `meta.json` is read. A broken chain or meta is a refusal (RL-10).
     pub(crate) fn open(dir: PathBuf, id: &str, started: bool) -> Result<Self, Refusal> {
         let events = ConversationEvents::open(&dir, id).map_err(|_| Refusal::Audit)?;
+        // A resumed conversation keeps the agreements it already has in its
+        // own log, so the same endpoint is not asked again (T76).
+        let consented = consented_endpoints(&dir).into_iter().collect();
         let meta = conversation::read_meta(&dir).map_err(|_| Refusal::Audit)?;
         Ok(Self {
             id: id.to_owned(),
@@ -49,7 +52,7 @@ impl Active {
             chat: None,
             meta,
             started,
-            consented: HashSet::new(),
+            consented,
         })
     }
 }

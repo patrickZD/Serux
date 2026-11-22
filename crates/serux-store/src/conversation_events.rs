@@ -65,6 +65,33 @@ impl ConversationEvents {
     }
 }
 
+/// The endpoints a person already agreed to send this conversation to without
+/// a device: the `consent.cloud` events with `allowed = true` and no `device`
+/// (DESIGN.md 4.9.13). Device consents live in the device profile, not here.
+/// Call it on a log that `ConversationEvents::open` has verified. A log that
+/// cannot be read gives an empty list, so the person is asked again: the safe
+/// direction for an outbound consent (RL-08).
+pub fn consented_endpoints(dir: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(dir.join(EVENTS_FILE)) else {
+        return Vec::new();
+    };
+    let mut endpoints: Vec<String> = Vec::new();
+    for event in text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+    {
+        let p = &event["payload"];
+        let agreed = event["type"] == "consent.cloud" && p["allowed"] == true;
+        let without_device = p.get("device").is_none_or(serde_json::Value::is_null);
+        if let (true, true, Some(id)) = (agreed, without_device, p["endpoint_id"].as_str()) {
+            if !endpoints.iter().any(|e| e == id) {
+                endpoints.push(id.to_owned());
+            }
+        }
+    }
+    endpoints
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +224,45 @@ mod tests {
             ConversationEvents::open(&dir.path, &dir.id),
             Err(StoreError::BrokenChain { .. })
         ));
+    }
+
+    fn consent(endpoint: &str, allowed: bool, device: Option<&str>) -> EventDraft {
+        draft(
+            EventType::ConsentCloud,
+            serde_json::json!({"endpoint_id": endpoint, "allowed": allowed, "device": device}),
+        )
+    }
+
+    #[test]
+    fn consented_endpoints_are_the_allowed_ones_without_a_device() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(consent("cloud-a", true, None)).unwrap();
+        w.append(consent("cloud-b", false, None)).unwrap();
+        w.append(consent("cloud-c", true, Some("thor-a"))).unwrap();
+        w.append(consent("cloud-a", true, None)).unwrap();
+        w.append(draft(
+            EventType::LlmRequest,
+            serde_json::json!({"endpoint_id": "cloud-d", "allowed": true}),
+        ))
+        .unwrap();
+
+        assert_eq!(consented_endpoints(&dir.path), ["cloud-a"]);
+    }
+
+    #[test]
+    fn consented_endpoints_of_a_log_that_is_missing_or_damaged_is_empty() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        assert!(consented_endpoints(&dir.path.join("nowhere")).is_empty());
+        w.append(consent("cloud-a", true, None)).unwrap();
+        std::fs::write(
+            dir.path.join(EVENTS_FILE),
+            "not json
+",
+        )
+        .unwrap();
+
+        assert!(consented_endpoints(&dir.path).is_empty());
     }
 }

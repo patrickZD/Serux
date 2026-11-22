@@ -247,6 +247,16 @@ impl Rig {
             .filter_map(|l| l["type"].as_str().map(str::to_owned))
             .collect()
     }
+    fn answer_consent_without_device(&self, allow: bool) {
+        let id = EndpointId::new("main").unwrap();
+        let env = &self.env;
+        let now = OffsetDateTime::now_utc();
+        let answer = env
+            .consent
+            .answer(&env.catalog, &env.files, NO_DEVICE, &id, allow, now)
+            .unwrap();
+        self.ai.resume(answer);
+    }
     fn answer_consent(&self, allow: bool) {
         let id = EndpointId::new("main").unwrap();
         let now = OffsetDateTime::now_utc();
@@ -641,6 +651,67 @@ fn two_conversations(r: &Rig) -> (String, String) {
 
 fn read(path: &Path) -> Vec<u8> {
     std::fs::read(path).unwrap()
+}
+
+/// Sends without a device and counts how often the window was asked.
+fn ask_without_device(r: &Rig, text: &str) {
+    r.ai.conversation()
+        .send(text.into(), vec![], None, false)
+        .unwrap();
+}
+
+fn consent_questions(r: &Rig) -> usize {
+    let events = r.events.0.lock().unwrap();
+    events
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
+        .count()
+}
+
+/// A conversation without a device whose one `cloud` endpoint was agreed to.
+fn agreed_conversation(r: &Rig) -> String {
+    ask_without_device(r, "what is a watchdog");
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    r.answer_consent_without_device(true);
+    assert!(r.until(|e| completed_turns(e) == 1));
+    r.env.files.active_id().unwrap()
+}
+
+#[test]
+fn resume_op_a_consent_the_conversation_already_has_is_read_back_and_not_asked_again() {
+    let r = rig(vec![answer(), answer()]);
+    let first = agreed_conversation(&r);
+    r.ai.conversation().new_chat();
+
+    r.ai.conversation().resume(&first, None).unwrap();
+    ask_without_device(&r, "and a second question");
+
+    assert!(r.until(|e| completed_turns(e) == 2));
+    assert_eq!(
+        consent_questions(&r),
+        1,
+        "asked once, not again after resume"
+    );
+}
+
+#[test]
+fn resume_op_a_consent_of_another_conversation_is_not_borrowed() {
+    let r = rig(vec![answer(), answer(), answer()]);
+    let first = agreed_conversation(&r);
+    r.ai.conversation().new_chat();
+    ask_without_device(&r, "a different conversation");
+    assert!(r.until(|e| consent_questions_in(e) == 2));
+    r.answer_consent_without_device(false);
+
+    assert_eq!(consent_questions(&r), 2);
+    assert_ne!(r.env.files.active_id().unwrap(), first);
+}
+
+fn consent_questions_in(events: &[AiEvent]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
+        .count()
 }
 
 #[test]
