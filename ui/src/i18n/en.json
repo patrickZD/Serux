@@ -164,7 +164,7 @@
     "devicesPanel": "Devices",
     "expand": "Expand device bar",
     "version": "v{{version}}",
-    "searchSessions": "Search sessions…",
+    "searchSessions": "Search sessions",
     "tagline": "FAE AI workbench",
     "guideSearch": "Search playbooks",
     "guideSoon": "Available when AI ships",

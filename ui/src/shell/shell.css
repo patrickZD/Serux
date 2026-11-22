@@ -641,9 +641,14 @@
   cursor: default;
 }
 
-.srx-titlebar__btn:hover:not(:disabled),
+.srx-titlebar__btn:hover:not(:disabled) {
+  background: var(--srx-bg-raised);
+}
+
+/* Prototype `.menubar .m:hover`: a raised ground and the accent color. */
 .srx-menu__title:hover,
 .srx-menu__title[aria-expanded="true"] {
+  color: var(--srx-accent-primary);
   background: var(--srx-bg-raised);
 }
 

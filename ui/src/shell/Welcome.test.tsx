@@ -215,7 +215,7 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     const onSearch = vi.fn();
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} onSearch={onSearch} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Search sessions…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search sessions" }));
 
     expect(onSearch).toHaveBeenCalledTimes(1);
   });
@@ -223,7 +223,7 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
   it("shows no search field when there is nothing for it to open", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
 
-    expect(screen.queryByRole("button", { name: "Search sessions…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search sessions" })).toBeNull();
   });
 
   it("stacks the icon over its label, as the prototype does", () => {

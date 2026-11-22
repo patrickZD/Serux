@@ -188,6 +188,13 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Settings…");
   });
 
+  it("turns a menu title blue on hover, as the prototype does (.menubar .m:hover)", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.match(/\.srx-menu__title:hover[^{]*\{[^}]*\}/)?.[0] ?? "";
+
+    expect(rule).toMatch(/color:\s*var\(--srx-accent-primary\)/);
+  });
+
   it("marks an item that is a current state as checked, and only such items", () => {
     render(<MenuBar actions={{ "view.sidebar": vi.fn() }} checked={{ "view.sidebar": true, "view.text": false }} />);
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
