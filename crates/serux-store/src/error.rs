@@ -45,6 +45,9 @@ pub enum StoreError {
     /// An earlier write failed, so the event log refuses further events until
     /// it is reopened. Fails closed so a half-written line is never extended.
     EventLogFailed,
+    /// A `chat.jsonl` line holds a device credential value, so it was not
+    /// written (RL-03, RL-08). The message never repeats the value.
+    ChatLineHoldsCredential,
     /// The system credential store refused or failed. The text is the
     /// platform's and never holds a credential.
     Credential(String),
@@ -87,6 +90,9 @@ impl fmt::Display for StoreError {
             }
             StoreError::EventLogFailed => {
                 write!(f, "event log is closed after a write failure, reopen it")
+            }
+            StoreError::ChatLineHoldsCredential => {
+                write!(f, "chat line refused: it holds a credential value")
             }
             StoreError::InvalidFrameData(why) => write!(f, "invalid frame data: {why}"),
             StoreError::CorruptFrame { line, reason } => {

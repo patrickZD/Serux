@@ -14,6 +14,8 @@ use crate::StoreError;
 
 /// Folder under `<SERUX_HOME>` that holds all session directories.
 pub const SESSIONS_DIR: &str = "sessions";
+/// The model conversation log inside a session directory (DESIGN.md 4.13).
+pub const CHAT_FILE: &str = "chat.jsonl";
 /// Length of the random `<short-id>` part.
 pub const SHORT_ID_LEN: usize = 6;
 
