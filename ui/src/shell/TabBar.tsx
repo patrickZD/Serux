@@ -27,7 +27,8 @@ export function TabBar({
   selected: string | null;
   onSelect: (connectionId: string) => void;
   onClose: (connectionId: string) => void;
-  onNew: () => void;
+  /** Opens the session type menu under the button it is given (DESIGN.md 3.1.17). */
+  onNew: (anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
 
@@ -87,7 +88,8 @@ export function TabBar({
         className="srx-tabs__add"
         aria-label={t("shell.newSession")}
         title={t("shell.newSession")}
-        onClick={onNew}
+        aria-haspopup="menu"
+        onClick={(e) => onNew(e.currentTarget)}
       >
         <Icon name="plus" size={14} />
       </button>

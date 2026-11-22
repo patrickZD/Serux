@@ -30,6 +30,7 @@ import {
 import { defaultConnectionName } from "./serial/rules";
 import { NewSerialDialog } from "./serial/NewSerialDialog";
 import { listSessions, type SessionView } from "./shell/api";
+import { NewSessionMenu, type NewSessionKind } from "./shell/NewSessionMenu";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
 import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
@@ -102,6 +103,9 @@ export function App() {
   const { t } = useTranslation();
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // The control the session type menu hangs under; `null` when it is closed (DESIGN.md 3.1.17).
+  const [chooser, setChooser] = useState<HTMLElement | null>(null);
+  const toolNewRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   // The left bar is open at start. Only the window knows it: not written to disk.
   const [barCollapsed, setBarCollapsed] = useState(false);
@@ -169,6 +173,27 @@ export function App() {
       setDialog(which);
     },
     [],
+  );
+
+  // A click on the button that opened the menu closes it; a key opens it and never toggles.
+  const toggleChooser = useCallback((anchor: HTMLElement) => setChooser((c) => (c === anchor ? null : anchor)), []);
+  const openChooserFromKey = useCallback(() => {
+    if (toolNewRef.current !== null) {
+      setChooser(toolNewRef.current);
+    } else {
+      openDialog("serial");
+    }
+  }, [openDialog]);
+  const closeChooser = useCallback(() => {
+    chooser?.focus();
+    setChooser(null);
+  }, [chooser]);
+  const pickSessionKind = useCallback(
+    (kind: NewSessionKind) => {
+      setChooser(null);
+      openDialog(kind);
+    },
+    [openDialog],
   );
 
   const openPalette = useCallback(() => {
@@ -408,7 +433,7 @@ export function App() {
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,
     "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
-    "session.new": () => openDialog("serial"),
+    "session.new": openChooserFromKey,
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
       if (selectedTab !== undefined) {
@@ -456,7 +481,7 @@ export function App() {
     "file.exit": () => void tauriWindow.close().catch(() => {}),
     "file.export": () => setExportOpen(true),
     "file.settings": () => setSettingsOpen(true),
-    "session.new": () => openDialog("serial"),
+    "session.new": openChooserFromKey,
     "session.new-serial": () => openDialog("serial"),
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => setDevicesOpen(true),
@@ -495,7 +520,8 @@ export function App() {
       />
       <RecoveryNotice />
       <Toolstrip
-        onNew={() => openDialog("serial")}
+        onNew={toggleChooser}
+        newRef={toolNewRef}
         onDevices={() => setDevicesOpen(true)}
         onSearch={menuActions["tools.palette"]}
       />
@@ -523,7 +549,7 @@ export function App() {
           selected={shell.selected}
           onSelect={shell.select}
           onClose={(id) => void closing.request(id)}
-          onNew={() => openDialog("serial")}
+          onNew={toggleChooser}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
@@ -612,6 +638,7 @@ export function App() {
         onViewChange={(next) => shell.selected !== null && viewPrefs.setView(shell.selected, next)}
         onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
       />
+      {chooser !== null && <NewSessionMenu anchor={chooser} onPick={pickSessionKind} onClose={closeChooser} />}
       {paletteDevices !== null && (
         <CommandPalette
           devices={paletteDevices}

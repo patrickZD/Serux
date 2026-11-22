@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { createRef } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -198,6 +199,19 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(buttons).toHaveLength(2);
     expect(onNew).toHaveBeenCalledTimes(1);
     expect(onDevices).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the New session button to onNew and to the ref, for the type menu (DESIGN.md 3.1.17)", () => {
+    const onNew = vi.fn();
+    const ref = createRef<HTMLButtonElement>();
+    render(<Toolstrip onNew={onNew} newRef={ref} onDevices={() => {}} />);
+    const button = screen.getByRole("button", { name: "New session" });
+
+    fireEvent.click(button);
+
+    expect(onNew).toHaveBeenCalledWith(button);
+    expect(ref.current).toBe(button);
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
   });
 
   it("draws the prototype's own icons for New session and Devices", () => {

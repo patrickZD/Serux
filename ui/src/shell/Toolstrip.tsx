@@ -1,5 +1,6 @@
 import "./shell.css";
 
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -14,10 +15,14 @@ import { Icon } from "../theme/Icon";
  */
 export function Toolstrip({
   onNew,
+  newRef,
   onDevices,
   onSearch,
 }: {
-  onNew: () => void;
+  /** Opens the session type menu under the button it is given (DESIGN.md 3.1.17). */
+  onNew: (anchor: HTMLElement) => void;
+  /** The New session button, so the menu can hang under it when a key opened it. */
+  newRef?: Ref<HTMLButtonElement>;
   onDevices: () => void;
   /** Opens the search (the command palette). The field is shown only when there is one. */
   onSearch?: () => void;
@@ -25,7 +30,14 @@ export function Toolstrip({
   const { t } = useTranslation();
   return (
     <div className="srx-toolstrip" role="toolbar" aria-label={t("shell.toolstrip")}>
-      <button type="button" className="srx-tool" aria-label={t("shell.newSession")} onClick={onNew}>
+      <button
+        ref={newRef}
+        type="button"
+        className="srx-tool"
+        aria-label={t("shell.newSession")}
+        aria-haspopup="menu"
+        onClick={(e) => onNew(e.currentTarget)}
+      >
         <Icon name="newSession" size={22} />
         <span className="srx-tool__label">{t("shell.newSession")}</span>
       </button>

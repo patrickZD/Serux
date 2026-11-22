@@ -173,6 +173,16 @@ describe("TabBar", () => {
     expect(p.onNew).toHaveBeenCalledTimes(1);
   });
 
+  it("hands the plus button itself to onNew, so the type menu can hang under it", () => {
+    const p = setup([tab()], null);
+    const plus = screen.getByRole("button", { name: "New session" });
+
+    fireEvent.click(plus);
+
+    expect(p.onNew).toHaveBeenCalledWith(plus);
+    expect(plus.getAttribute("aria-haspopup")).toBe("menu");
+  });
+
   it("draws nothing when there is no tab, so no lone + is left behind", () => {
     setup([], null);
 

@@ -863,18 +863,79 @@ describe("App title bar menu", () => {
     await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
   });
 
-  it("opens the serial dialog for New session, and the device list from the Device menu", async () => {
+  it("opens the type menu for New session, and the device list from the Device menu", async () => {
     await ready();
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
 
     menu("Session");
     fireEvent.click(screen.getByRole("menuitem", { name: "New session…" }));
-    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("menu", { name: "New session" })).toBeTruthy());
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
 
     menu("Device");
     fireEvent.click(screen.getByRole("menuitem", { name: "Device manager…" }));
     expect(screen.getByTestId("device-panel")).toBeTruthy();
+  });
+
+  describe("the new session type menu (DESIGN.md 3.1.17, AC-84, AC-85)", () => {
+    const toolButton = () => within(screen.getByRole("toolbar")).getByRole("button", { name: "New session" });
+    const open = async (sessions: SessionView[] = []) => {
+      await ready();
+      h.sessions = sessions;
+      render(<App />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+    };
+
+    it("opens from the toolstrip button and the tab strip plus, and opens no dialog by itself", async () => {
+      await open([view()]);
+      await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+
+      fireEvent.click(toolButton());
+      expect(screen.getByRole("menu", { name: "New session" })).toBeTruthy();
+      expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toContain("Serial");
+      fireEvent.keyDown(screen.getByRole("menu", { name: "New session" }), { key: "Escape" });
+      expect(screen.queryByRole("menu", { name: "New session" })).toBeNull();
+
+      fireEvent.click(within(screen.getByRole("tablist")).getByRole("button", { name: "New session" }));
+      expect(screen.getByRole("menu", { name: "New session" })).toBeTruthy();
+      expect(screen.queryByTestId("serial-dialog")).toBeNull();
+      expect(screen.queryByTestId("ssh-dialog")).toBeNull();
+    });
+
+    it("picking Serial or SSH opens that dialog and closes the menu", async () => {
+      await open();
+
+      fireEvent.click(toolButton());
+      fireEvent.click(screen.getByRole("menuitem", { name: "Serial" }));
+      await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+      expect(screen.queryByRole("menu", { name: "New session" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "cancel-serial" }));
+
+      fireEvent.click(toolButton());
+      fireEvent.click(screen.getByRole("menuitem", { name: "SSH" }));
+      await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
+    });
+
+    it("gives the focus back to the button when it is closed without a pick", async () => {
+      await open();
+      fireEvent.click(toolButton());
+
+      fireEvent.keyDown(screen.getByRole("menu", { name: "New session" }), { key: "Escape" });
+
+      expect(document.activeElement).toBe(toolButton());
+    });
+
+    it("closes on a press outside, and a second click on the button closes it too", async () => {
+      await open();
+      fireEvent.click(toolButton());
+      fireEvent.mouseDown(document.body);
+      expect(screen.queryByRole("menu", { name: "New session" })).toBeNull();
+
+      fireEvent.click(toolButton());
+      fireEvent.click(toolButton());
+      expect(screen.queryByRole("menu", { name: "New session" })).toBeNull();
+    });
   });
 
   it("closes the window from File, Exit", async () => {
@@ -1135,13 +1196,17 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
   });
 
-  it("opens the new session dialog with Ctrl+T", async () => {
+  it("opens the session type menu with Ctrl+T, under the toolstrip button, and not twice", async () => {
     await open();
 
     await waitFor(() => {
       ctrl("t");
-      expect(screen.getByTestId("serial-dialog")).toBeTruthy();
+      expect(screen.getByRole("menu", { name: "New session" })).toBeTruthy();
     });
+    ctrl("t");
+
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
+    expect(screen.getAllByRole("menu", { name: "New session" })).toHaveLength(1);
   });
 
   it("does not use Ctrl+comma with Shift or Alt", async () => {
@@ -1223,7 +1288,7 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     expect(screen.queryByTestId("serial-dialog")).toBeNull();
     await waitFor(() => {
       ctrl("n");
-      expect(screen.getByTestId("serial-dialog")).toBeTruthy();
+      expect(screen.getByRole("menu", { name: "New session" })).toBeTruthy();
     });
   });
 
@@ -1390,8 +1455,8 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
     const otherName = other?.textContent ?? "";
     await openWithKey();
 
-    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags…"), { target: { value: otherName.includes("bravo") ? "bravo" : "n60-com" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags…"), { key: "Enter" });
+    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags"), { target: { value: otherName.includes("bravo") ? "bravo" : "n60-com" } });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags"), { key: "Enter" });
 
     expect(selected()?.textContent).toBe(otherName);
   });
@@ -1400,9 +1465,9 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
     await boot();
     await openWithKey();
 
-    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags…"), { target: { value: "N60" } });
+    fireEvent.change(screen.getByPlaceholderText("Search commands, devices, tags"), { target: { value: "N60" } });
     await waitFor(() => expect(document.querySelector('[data-entry="device:n60"]')).not.toBeNull());
-    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags…"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByPlaceholderText("Search commands, devices, tags"), { key: "Enter" });
 
     expect(screen.getByTestId("device-panel")).toBeTruthy();
   });
