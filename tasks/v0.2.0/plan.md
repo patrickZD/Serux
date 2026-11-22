@@ -62,7 +62,7 @@ v0.2.0 拆为 22 个任务（T47 到 T68），分 7 个阶段，每个阶段结�
 |---|---|---|
 | 端点配置 | DESIGN.md 新增 §4.10.3 | `<SERUX_HOME>/endpoints.toml`：`schema_version = 1`，`default` 端点 id，`[[endpoint]]` 表：`id`、`name`、`protocol`（`anthropic`、`openai`）、`base_url`、`model`、`location`（`cloud`、`private`）、`key_ref`、`effort`（仅 anthropic）、`fallbacks`（仅 anthropic，布尔）、`context_tokens`（仅 openai）、`tools`（探测结果：`unknown`、`yes`、`no`）。读取规则同 `config.toml`：坏了整份回落为“没有端点”，不改原文件，界面提示；坏的只影响 AI |
 | key 引用 | DESIGN.md §4.12 | 新增 `cred://endpoint/<endpoint_id>`；`endpoint` 列为保留前缀，设备 id 不能取这个值（`serux-store` 的设备 id 校验加一条） |
-| 设备档案新字段 | DESIGN.md §2.1 或 §4.13 | `endpoint`（端点 id，可空）、`cloud_consent`（`{ endpoint_id, at }`，可空）、`redaction_off`（类别名列表）、`custom_terms`（词列表）。客户标签上的 `custom_terms` 同样加在 `tags.json` |
+| 设备档案新字段 | DESIGN.md §2.1 或 §4.13 | `endpoint`（端点 id，可空）、`cloud_consent`（`[{ endpoint_id, at }, ...]`，每个端点一条，可空；旧的单表读作一条的列表）、`redaction_off`（类别名列表）、`custom_terms`（词列表）。客户标签上的 `custom_terms` 同样加在 `tags.json` |
 | `config.toml` | DESIGN.md §4.13.1 | `appearance.whats_new_seen`，字符串，缺省空 |
 | `chat.jsonl` | DESIGN.md §4.13 表格 | 每行一条：`v`、`ts`、`turn`、`dir`（`out`、`in`）、`endpoint`、`model`、`body`（脱敏后的请求消息或收到的内容块）、`usage`（可空）。不含 key、请求头、自定义词映射 |
 | 审计事件 | DESIGN.md §4.13 事件类型 | 复用已有的 `llm.request`、`llm.error`、`network.rejected`；新增 `consent.cloud`（首次外发确认的结果）、`redaction.changed`（按设备开关类别、增删自定义词） |

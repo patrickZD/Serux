@@ -289,6 +289,15 @@ impl CatalogState {
         .map(|_| ())
     }
 
+    /// The endpoint was deleted: drop its consent records from every device.
+    pub fn forget_endpoint_consent(&self, endpoint: &EndpointId) -> Result<(), CatalogError> {
+        self.change(|b| {
+            b.devices.forget_endpoint_consent(endpoint);
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
     /// Ids of the devices that carry `tag`.
     pub fn devices_with_tag(&self, tag: &str) -> Result<Vec<String>, CatalogError> {
         let tag = parse_tag(tag)?;
@@ -689,6 +698,22 @@ mod tests {
                 .all(|d| d.tags.is_empty()),
             "also on disk"
         );
+    }
+
+    #[test]
+    fn forgetting_an_endpoint_removes_its_consent_and_survives_a_restart() {
+        let home = Home::new("forget-consent");
+        let c = state(&home);
+        c.create_device(form("Thor A")).unwrap();
+        let eid = |s: &str| EndpointId::new(s).unwrap();
+        let at = time::macros::datetime!(2026-11-22 09:00:00 UTC);
+        c.record_consent("thor-a", eid("c1"), at).unwrap();
+        c.record_consent("thor-a", eid("c2"), at).unwrap();
+
+        c.forget_endpoint_consent(&eid("c1")).unwrap();
+
+        let d = state(&home).device("thor-a").unwrap();
+        assert!(!d.has_cloud_consent(&eid("c1")) && d.has_cloud_consent(&eid("c2")));
     }
 
     #[test]

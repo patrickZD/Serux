@@ -14,6 +14,7 @@ pub mod endpoint_test;
 pub mod export_commands;
 pub mod keymap_commands;
 pub mod open_serial;
+pub mod pending_events;
 pub mod recent_commands;
 pub mod recording_pump;
 pub mod screen_stream;
@@ -133,7 +134,9 @@ pub fn run() {
             std::fs::create_dir_all(&home)?;
             let state = catalog::CatalogState::open(home.clone()).map_err(|e| e.message)?;
             app.manage(state);
-            app.manage(consent::Consent::default());
+            // A queue file that cannot be read stops the app: skipping it would drop audit events.
+            let consent = consent::Consent::open(&home).map_err(|e| e.to_string())?;
+            app.manage(consent);
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
                 home,
             )));

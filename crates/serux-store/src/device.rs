@@ -63,8 +63,14 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<EndpointId>,
     /// The customer's agreement to the first send to one `cloud` endpoint.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cloud_consent: Option<CloudConsent>,
+    /// One record per endpoint, written only when non-empty. A v0.2 file
+    /// that stores a single table instead of a list is read as a list of one.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "one_or_many_consent"
+    )]
+    pub cloud_consent: Vec<CloudConsent>,
     /// Redaction categories switched off for this device (by name).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub redaction_off: Vec<String>,
@@ -93,8 +99,8 @@ impl Device {
     /// True when the customer already agreed to send this device's data to `endpoint`.
     pub fn has_cloud_consent(&self, endpoint: &EndpointId) -> bool {
         self.cloud_consent
-            .as_ref()
-            .is_some_and(|c| &c.endpoint_id == endpoint)
+            .iter()
+            .any(|c| &c.endpoint_id == endpoint)
     }
 
     /// `redaction_off` without names that are unknown or cannot be switched
@@ -243,7 +249,7 @@ impl DeviceBook {
             software_version: input.software_version,
             tags: input.tags,
             endpoint: None,
-            cloud_consent: None,
+            cloud_consent: Vec::new(),
             redaction_off: Vec::new(),
             custom_terms: Vec::new(),
         });
@@ -285,7 +291,7 @@ impl DeviceBook {
     }
 
     /// Remember that the customer agreed to the first send to `endpoint`.
-    /// A device keeps one record; agreeing to another endpoint replaces it.
+    /// A device keeps one record per endpoint; agreeing again updates `at`.
     pub fn record_cloud_consent(
         &mut self,
         id: &DeviceId,
@@ -293,11 +299,32 @@ impl DeviceBook {
         at: OffsetDateTime,
     ) -> Result<&Device, StoreError> {
         let device = self.find_mut(id)?;
-        device.cloud_consent = Some(CloudConsent {
-            endpoint_id: endpoint,
-            at,
-        });
+        match device
+            .cloud_consent
+            .iter_mut()
+            .find(|c| c.endpoint_id == endpoint)
+        {
+            Some(existing) => existing.at = at,
+            None => device.cloud_consent.push(CloudConsent {
+                endpoint_id: endpoint,
+                at,
+            }),
+        }
         Ok(device)
+    }
+
+    /// Drop every consent record for `endpoint` (the endpoint was deleted).
+    /// Returns how many devices changed.
+    pub fn forget_endpoint_consent(&mut self, endpoint: &EndpointId) -> usize {
+        let mut changed = 0;
+        for d in &mut self.devices {
+            let before = d.cloud_consent.len();
+            d.cloud_consent.retain(|c| &c.endpoint_id != endpoint);
+            if d.cloud_consent.len() != before {
+                changed += 1;
+            }
+        }
+        changed
     }
 
     fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
@@ -347,6 +374,23 @@ impl DeviceBook {
     pub fn tag_use_count(&self, tag: &TagId) -> usize {
         self.devices.iter().filter(|d| d.tags.contains(tag)).count()
     }
+}
+
+/// Accepts the v0.2 single table or the list form.
+fn one_or_many_consent<'de, D>(d: D) -> Result<Vec<CloudConsent>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        Many(Vec<CloudConsent>),
+        One(CloudConsent),
+    }
+    Ok(match Form::deserialize(d)? {
+        Form::Many(v) => v,
+        Form::One(c) => vec![c],
+    })
 }
 
 fn clean_redaction_off(names: Vec<String>) -> Result<Vec<String>, StoreError> {
@@ -757,7 +801,7 @@ mod tests {
         let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
 
         assert_eq!(d.endpoint, None);
-        assert_eq!(d.cloud_consent, None);
+        assert!(d.cloud_consent.is_empty());
         assert!(d.redaction_off.is_empty() && d.custom_terms.is_empty());
     }
 
@@ -787,8 +831,8 @@ mod tests {
         assert_eq!(dev["endpoint"], "vllm-lab");
         assert_eq!(dev["redaction_off"][0], "auth_header");
         assert_eq!(dev["custom_terms"][0], "Project Falcon");
-        assert_eq!(dev["cloud_consent"]["endpoint_id"], "vllm-lab");
-        assert_eq!(dev["cloud_consent"]["at"], "2026-11-21T09:30:00Z");
+        assert_eq!(dev["cloud_consent"][0]["endpoint_id"], "vllm-lab");
+        assert_eq!(dev["cloud_consent"][0]["at"], "2026-11-21T09:30:00Z");
         assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
     }
 
@@ -842,6 +886,63 @@ mod tests {
     }
 
     #[test]
+    fn an_old_single_table_consent_is_read_as_a_list_of_one() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"a","name":"A",
+              "cloud_consent":{"endpoint_id":"c1","at":"2026-11-21T09:30:00Z"}}]}"#,
+        )
+        .unwrap();
+
+        let book = DeviceBook::load(dir.path()).unwrap();
+
+        let d = book.get(&DeviceId::new("a").unwrap()).unwrap();
+        assert_eq!(d.cloud_consent.len(), 1);
+        assert!(d.has_cloud_consent(&eid("c1")));
+        // Saving rewrites it in the list form.
+        book.save(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(json["devices"][0]["cloud_consent"].is_array());
+    }
+
+    #[test]
+    fn consent_keeps_one_record_per_endpoint_and_a_repeat_updates_the_time() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        let later = time::macros::datetime!(2026-11-22 10:00:00 UTC);
+
+        book.record_cloud_consent(&id, eid("a"), at()).unwrap();
+        book.record_cloud_consent(&id, eid("b"), at()).unwrap();
+        book.record_cloud_consent(&id, eid("a"), later).unwrap();
+
+        let d = book.get(&id).unwrap();
+        assert_eq!(d.cloud_consent.len(), 2);
+        assert!(d.has_cloud_consent(&eid("a")) && d.has_cloud_consent(&eid("b")));
+        let a = d.cloud_consent.iter().find(|c| c.endpoint_id == eid("a"));
+        assert_eq!(a.unwrap().at, later);
+    }
+
+    #[test]
+    fn forgetting_an_endpoint_drops_only_its_records() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Orin B")).unwrap();
+        let (a, b) = (book.list()[0].id.clone(), book.list()[1].id.clone());
+        book.record_cloud_consent(&a, eid("c1"), at()).unwrap();
+        book.record_cloud_consent(&a, eid("c2"), at()).unwrap();
+        book.record_cloud_consent(&b, eid("c2"), at()).unwrap();
+
+        assert_eq!(book.forget_endpoint_consent(&eid("c2")), 2);
+
+        assert!(book.get(&a).unwrap().has_cloud_consent(&eid("c1")));
+        assert!(!book.get(&a).unwrap().has_cloud_consent(&eid("c2")));
+        assert!(book.get(&b).unwrap().cloud_consent.is_empty());
+    }
+
+    #[test]
     fn categories_that_cannot_be_switched_off_are_refused() {
         let mut book = DeviceBook::default();
         book.create(name_only("Thor A")).unwrap();
@@ -873,6 +974,24 @@ mod tests {
         let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
 
         assert_eq!(d.effective_redaction_off(), vec!["auth_header".to_owned()]);
+    }
+
+    #[test]
+    fn custom_term_limits_are_the_documented_numbers() {
+        // DESIGN.md §4.11 states 100 characters and 200 words.
+        assert_eq!(TERM_MAX_CHARS, 100);
+        assert_eq!(TERMS_MAX, 200);
+        let ok = clean_terms(vec!["x".repeat(100)]).unwrap();
+        assert_eq!(ok[0].chars().count(), 100);
+        // Characters, not bytes: 100 multi-byte characters are allowed.
+        assert!(clean_terms(vec!["字".repeat(100)]).is_ok());
+        assert!(clean_terms(vec!["字".repeat(101)]).is_err());
+        let words: Vec<String> = (0..200).map(|i| format!("w{i}")).collect();
+        assert_eq!(clean_terms(words).unwrap().len(), 200);
+        let words: Vec<String> = (0..201).map(|i| format!("w{i}")).collect();
+        assert!(clean_terms(words).is_err());
+        // Duplicates are dropped before counting.
+        assert_eq!(clean_terms(vec!["a".into(); 300]).unwrap().len(), 1);
     }
 
     #[test]

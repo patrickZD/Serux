@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
@@ -17,6 +18,7 @@ use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
 
 use crate::catalog::{Catalog, CatalogError, CatalogState};
+use crate::pending_events::PendingFile;
 
 /// Above this many bytes the preview shows only the head and the tail (DESIGN.md 4.11).
 pub const PREVIEW_LIMIT: usize = 4096;
@@ -140,41 +142,79 @@ pub fn preview_of(text: &str) -> Preview {
     }
 }
 
-/// Events waiting for a session to be written into, per device.
-#[derive(Default)]
+/// Events waiting for a session to be written into, per device. Mirrored in
+/// `pending-events.jsonl` so a crash loses nothing (DESIGN.md 4.13).
 pub struct Consent {
+    file: PendingFile,
     pending: Mutex<HashMap<String, Vec<AuditEntry>>>,
 }
 
 impl Consent {
+    /// Read the queue a previous run left in `home`. A queue file that cannot
+    /// be read stops the caller: dropping it would lose audit events.
+    pub fn open(home: &Path) -> Result<Self, ConsentError> {
+        let file = PendingFile::in_home(home);
+        let pending = file.load().map_err(|_| ConsentError::Audit)?;
+        Ok(Consent {
+            file,
+            pending: Mutex::new(pending),
+        })
+    }
+
     fn queue(&self) -> MutexGuard<'_, HashMap<String, Vec<AuditEntry>>> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Write what was queued while the device had no session. Stops at the
     /// first failure and keeps the rest, so the next call retries in order.
+    /// The file shrinks only after the events reached a session.
     fn flush(&self, sink: &dyn AuditSink, device: &str) -> Result<(), ConsentError> {
         let mut queue = self.queue();
         let Some(entries) = queue.get_mut(device) else {
             return Ok(());
         };
+        let mut failed = false;
+        let mut written = 0;
         while let Some(entry) = entries.first() {
-            sink.append(device, entry.clone())
-                .map_err(|_| ConsentError::Audit)?;
+            if sink.append(device, entry.clone()).is_err() {
+                failed = true;
+                break;
+            }
             entries.remove(0);
+            written += 1;
         }
-        queue.remove(device);
+        if entries.is_empty() {
+            queue.remove(device);
+        }
+        if written > 0 {
+            self.file.rewrite(&queue).map_err(|_| ConsentError::Audit)?;
+        }
+        if failed {
+            return Err(ConsentError::Audit);
+        }
         Ok(())
     }
 
-    /// Append now, or queue when the device has no open session.
-    fn record(&self, sink: &dyn AuditSink, device: &str, entry: AuditEntry) {
-        if sink.append(device, entry.clone()).is_err() {
-            self.queue()
-                .entry(device.to_owned())
-                .or_default()
-                .push(entry);
+    /// Append now, or queue on disk when the device has no open session.
+    /// Fails when the queue cannot be written: the change must not be
+    /// acknowledged without an audit trail (RL-10).
+    fn record(
+        &self,
+        sink: &dyn AuditSink,
+        device: &str,
+        entry: AuditEntry,
+    ) -> Result<(), ConsentError> {
+        if sink.append(device, entry.clone()).is_ok() {
+            return Ok(());
         }
+        self.file
+            .append(device, &entry)
+            .map_err(|_| ConsentError::Audit)?;
+        self.queue()
+            .entry(device.to_owned())
+            .or_default()
+            .push(entry);
+        Ok(())
     }
 
     /// Decide whether the redacted turn may go to `endpoint` (F-LLM-04).
@@ -249,8 +289,13 @@ impl Consent {
                 None,
             ))
             .collect::<Vec<_>>();
-        for payload in payloads {
-            self.record(sink, device, redaction_entry(now, payload));
+        let recorded = payloads
+            .into_iter()
+            .try_for_each(|p| self.record(sink, device, redaction_entry(now, p)));
+        if let Err(e) = recorded {
+            // No audit trail, so the change is not acknowledged: put the old settings back.
+            let _ = catalog.set_device_ai(device, settings_of(&old));
+            return Err(e);
         }
         Ok(saved)
     }
@@ -275,12 +320,23 @@ impl Consent {
         let devices = catalog.devices_with_tag(tag)?;
         let saved = catalog.set_tag_terms(tag, terms.clone())?;
         let after = terms_after_clean(&saved, tag);
-        for payload in term_changes(&before, &after, Some(tag)) {
-            for device in &devices {
-                self.record(sink, device, redaction_entry(now, payload.clone()));
-            }
+        let recorded = term_changes(&before, &after, Some(tag))
+            .iter()
+            .flat_map(|p| devices.iter().map(move |d| (d, p)))
+            .try_for_each(|(d, p)| self.record(sink, d, redaction_entry(now, p.clone())));
+        if let Err(e) = recorded {
+            let _ = catalog.set_tag_terms(tag, before);
+            return Err(e);
         }
         Ok(saved)
+    }
+}
+
+fn settings_of(d: &serux_store::device::Device) -> AiSettings {
+    AiSettings {
+        endpoint: d.endpoint.clone(),
+        redaction_off: d.redaction_off.clone(),
+        custom_terms: d.custom_terms.clone(),
     }
 }
 
@@ -468,11 +524,16 @@ mod tests {
     struct FakeSink {
         events: Mutex<Vec<(String, EventType, Actor, serde_json::Value)>>,
         fail: Mutex<Option<AuditError>>,
+        ok_left: Mutex<Option<usize>>,
     }
 
     impl FakeSink {
         fn fail_with(&self, e: Option<AuditError>) {
             *self.fail.lock().unwrap() = e;
+        }
+        /// Let `n` more appends succeed, then fail every one.
+        fn fail_after(&self, n: usize) {
+            *self.ok_left.lock().unwrap() = Some(n);
         }
         fn types(&self) -> Vec<EventType> {
             self.events.lock().unwrap().iter().map(|e| e.1).collect()
@@ -486,6 +547,12 @@ mod tests {
         fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
             if let Some(e) = *self.fail.lock().unwrap() {
                 return Err(e);
+            }
+            if let Some(left) = self.ok_left.lock().unwrap().as_mut() {
+                if *left == 0 {
+                    return Err(AuditError::Failed);
+                }
+                *left -= 1;
             }
             self.events.lock().unwrap().push((
                 device.to_owned(),
@@ -513,11 +580,12 @@ mod tests {
                 ..DeviceForm::default()
             })
             .unwrap();
+        let consent = Consent::open(dir.path()).unwrap();
         Rig {
             _dir: dir,
             catalog,
             sink: FakeSink::default(),
-            consent: Consent::default(),
+            consent,
         }
     }
 
@@ -571,7 +639,7 @@ mod tests {
             json!({"endpoint_id": "c1", "allowed": false})
         );
         assert!(matches!(check(&r, &c1), Gate::Need(_)));
-        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_none());
+        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_empty());
     }
 
     #[test]
@@ -631,7 +699,7 @@ mod tests {
             .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), true, now());
 
         assert!(out.is_err());
-        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_none());
+        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_empty());
     }
 
     #[test]
@@ -825,6 +893,158 @@ mod tests {
             r.catalog.custom_terms_of("thor-a").unwrap(),
             vec!["falcon".to_owned()]
         );
+    }
+
+    fn queue_file(r: &Rig) -> std::path::PathBuf {
+        r._dir.path().join(crate::pending_events::PENDING_FILE)
+    }
+
+    /// Change a term while the device has no session, so the event is queued.
+    fn queue_a_term_event(r: &Rig) {
+        r.sink.fail_with(Some(AuditError::NoSession));
+        r.consent
+            .change_settings(
+                &r.catalog,
+                &r.sink,
+                "thor-a",
+                settings(&["known_token"], &["falcon-secret"]),
+                now(),
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn a_queued_event_survives_a_crash_and_is_flushed_by_a_new_instance() {
+        let mut r = rig();
+        queue_a_term_event(&r);
+        // Crash: the in-memory state is gone, only the file is left.
+        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.sink.fail_with(None);
+
+        check(&r, &endpoint("lab", Location::Private));
+
+        assert_eq!(
+            r.sink.types(),
+            vec![EventType::RedactionChanged, EventType::RedactionChanged]
+        );
+        assert!(!queue_file(&r).exists(), "truncated after the flush");
+    }
+
+    #[test]
+    fn the_queue_file_never_holds_a_custom_word() {
+        let r = rig();
+        queue_a_term_event(&r);
+
+        let text = std::fs::read_to_string(queue_file(&r)).unwrap();
+
+        assert!(!text.contains("falcon-secret"), "{text}");
+        assert_eq!(text.lines().count(), 2, "one category, one term: {text}");
+    }
+
+    #[test]
+    fn a_new_instance_refuses_the_send_while_the_flush_fails_and_keeps_the_file() {
+        let mut r = rig();
+        queue_a_term_event(&r);
+        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.sink.fail_with(Some(AuditError::Failed));
+
+        let out = r.consent.check(
+            &r.catalog,
+            &r.sink,
+            "thor-a",
+            &endpoint("lab", Location::Private),
+            "x",
+        );
+
+        assert!(out.is_err(), "RL-10");
+        assert_eq!(
+            std::fs::read_to_string(queue_file(&r))
+                .unwrap()
+                .lines()
+                .count(),
+            2,
+            "nothing is dropped until written"
+        );
+    }
+
+    #[test]
+    fn a_partial_flush_keeps_only_the_events_not_yet_written() {
+        let mut r = rig();
+        queue_a_term_event(&r);
+        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.sink.fail_with(None);
+        r.sink.fail_after(1);
+
+        assert!(r
+            .consent
+            .check(
+                &r.catalog,
+                &r.sink,
+                "thor-a",
+                &endpoint("l", Location::Private),
+                "x"
+            )
+            .is_err());
+
+        assert_eq!(r.sink.types().len(), 1);
+        let left = std::fs::read_to_string(queue_file(&r)).unwrap();
+        assert_eq!(left.lines().count(), 1, "{left}");
+    }
+
+    #[test]
+    fn a_change_is_not_acknowledged_when_the_queue_cannot_be_written() {
+        let r = rig();
+        // A directory in the file's place makes every append fail.
+        std::fs::create_dir(queue_file(&r)).unwrap();
+        r.sink.fail_with(Some(AuditError::NoSession));
+
+        let out = r.consent.change_settings(
+            &r.catalog,
+            &r.sink,
+            "thor-a",
+            settings(&["known_token"], &[]),
+            now(),
+        );
+
+        assert!(out.is_err());
+        assert!(
+            r.catalog.device("thor-a").unwrap().redaction_off.is_empty(),
+            "the old settings are put back"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_queue_file_stops_open_instead_of_dropping_events() {
+        let r = rig();
+        std::fs::write(
+            queue_file(&r),
+            "{not json}
+",
+        )
+        .unwrap();
+
+        assert!(Consent::open(r._dir.path()).is_err());
+    }
+
+    #[test]
+    fn consent_is_asked_once_per_endpoint_even_after_switching_back_and_forth() {
+        let r = rig();
+        let a = endpoint("a", Location::Cloud);
+        let b = endpoint("b", Location::Cloud);
+        let ask = |ep: &Endpoint| matches!(check(&r, ep), Gate::Need(_));
+        let yes = |ep: &Endpoint| {
+            r.consent
+                .answer(&r.catalog, &r.sink, "thor-a", &ep.id, true, now())
+                .unwrap()
+        };
+
+        assert!(ask(&a));
+        yes(&a);
+        assert!(ask(&b));
+        yes(&b);
+
+        assert!(!ask(&a), "A to B to A does not ask again");
+        assert!(!ask(&b));
     }
 
     #[test]
