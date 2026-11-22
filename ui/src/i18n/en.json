@@ -409,7 +409,8 @@
     "pvPath": "~",
     "pvCommand": "$ ls -l /dev/ttyUSB0",
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
-    "pvWide": "Wide characters: 中文 你好 0Oo 1lI"
+    "pvWide": "Wide characters: 中文 你好 0Oo 1lI",
+    "confirmClose": "Confirm before closing a running session"
   },
   "shortcuts": {
     "commands": {
@@ -637,5 +638,17 @@
     "cut": "Showing the first and last part of it.",
     "deny": "Do not send",
     "allow": "The customer agrees, send"
+  },
+  "closeConfirm": {
+    "titleTab": "Close session",
+    "titleExit": "Quit Serux",
+    "tab": "This session is running. Close this tab anyway?",
+    "exitOne": "1 session is running. Quit anyway?",
+    "exitMany": "{{count}} sessions are running. Quit anyway?",
+    "close": "Close",
+    "quit": "Quit",
+    "cancel": "Cancel",
+    "dontAsk": "Don't ask again",
+    "dismiss": "Dismiss this question"
   }
 }

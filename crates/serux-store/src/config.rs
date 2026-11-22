@@ -81,6 +81,9 @@ pub struct TerminalSettings {
     /// A CSS font-family list for the terminal, such as `"MesloLGM Nerd Font", monospace`.
     /// Empty means the built-in list (DESIGN.md 4.13.1).
     pub font_family: String,
+    /// Ask before closing a tab whose connection is running, or the window while
+    /// any is (DESIGN.md 4.13.1). A file without the key reads as `true`.
+    pub confirm_close: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +149,7 @@ impl Default for TerminalSettings {
         Self {
             scrollback_lines: DEFAULT_SCROLLBACK,
             font_family: String::new(),
+            confirm_close: true,
         }
     }
 }
@@ -614,6 +618,64 @@ scrollback_lines = 5000
         assert!(loaded.problem.is_none());
         assert_eq!(loaded.config.terminal.scrollback_lines, 5000);
         assert_eq!(loaded.config.terminal.font_family, "");
+    }
+
+    #[test]
+    fn confirming_before_closing_a_running_session_is_on_by_default() {
+        assert!(Config::default().terminal.confirm_close);
+    }
+
+    #[test]
+    fn a_file_from_before_the_close_setting_reads_as_confirming() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[terminal]
+scrollback_lines = 5000
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert!(loaded.config.terminal.confirm_close);
+    }
+
+    #[test]
+    fn turning_the_close_confirmation_off_is_kept_when_written() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.terminal.confirm_close = false;
+
+        save(dir.path(), &c).expect("save");
+
+        let text = std::fs::read_to_string(dir.path().join("config.toml")).expect("read");
+        assert!(text.contains("confirm_close = false"), "{text}");
+        assert!(
+            !load(dir.path())
+                .expect("load")
+                .config
+                .terminal
+                .confirm_close
+        );
+    }
+
+    #[test]
+    fn a_close_setting_that_is_not_a_boolean_makes_the_file_fall_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[terminal]
+confirm_close = \"no\"
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert!(loaded.config.terminal.confirm_close);
     }
 
     #[test]

@@ -59,6 +59,7 @@ vi.mock("../shell/windowApi", () => ({
     close: async () => {},
     isMaximized: async () => false,
     onResized: async () => () => {},
+    onCloseRequested: async () => () => {},
     startDragging: async () => {},
     startResizeDragging: async () => {},
   },

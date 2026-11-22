@@ -334,6 +334,35 @@ describe("SettingsModal logs and storage", () => {
   });
 });
 
+describe("SettingsModal close confirmation", () => {
+  const check = () => screen.getByLabelText("Confirm before closing a running session") as HTMLInputElement;
+
+  it("is in the Terminal section and shows the saved choice", () => {
+    setup({ confirmClose: true });
+
+    expect(check().checked).toBe(true);
+    const terminal = screen.getByRole("heading", { name: "Terminal" }).closest("section");
+    expect(terminal?.contains(check())).toBe(true);
+  });
+
+  it("saves turning it off", () => {
+    const p = setup({ confirmClose: true });
+
+    fireEvent.click(check());
+
+    expect(p.onChange).toHaveBeenCalledWith({ confirmClose: false });
+  });
+
+  it("saves turning it back on", () => {
+    const p = setup({ confirmClose: false });
+
+    expect(check().checked).toBe(false);
+    fireEvent.click(check());
+
+    expect(p.onChange).toHaveBeenCalledWith({ confirmClose: true });
+  });
+});
+
 describe("SettingsModal terminal", () => {
   const box = () => screen.getByLabelText("Scrollback lines") as HTMLInputElement;
 

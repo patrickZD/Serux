@@ -292,6 +292,15 @@ export function SettingsModal({
                     </p>
                   )}
                 </div>
+                <span aria-hidden="true" />
+                <label className="srx-set__check">
+                  <input
+                    type="checkbox"
+                    checked={settings.confirmClose}
+                    onChange={(e) => void save({ confirmClose: e.target.checked })}
+                  />
+                  {t("settings.confirmClose")}
+                </label>
               </div>
             </section>
 

@@ -121,6 +121,13 @@
   color: var(--srx-fg-muted);
 }
 
+.srx-set__grid label.srx-set__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--srx-fg-primary);
+}
+
 .srx-set__range {
   display: flex;
   align-items: center;

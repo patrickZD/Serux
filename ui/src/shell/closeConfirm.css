@@ -1,0 +1,34 @@
+/* Close confirmation (DESIGN.md 3.1.16). Colors come from --srx-* variables only (RL-19). */
+.srx-close__msg {
+  margin: 0;
+  color: var(--srx-fg-primary);
+}
+
+.srx-close__list {
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  background: var(--srx-bg-sunken);
+}
+
+.srx-close__list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 0;
+}
+
+.srx-close__name {
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.srx-close__detail {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+  overflow-wrap: anywhere;
+}

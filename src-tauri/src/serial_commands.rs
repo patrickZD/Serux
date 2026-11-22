@@ -191,6 +191,7 @@ impl LiveConnections {
                     &l.device,
                     crate::session_list::Kind::Serial,
                     &l.name,
+                    &l.port,
                     &l.monitor.current(),
                 )
             })

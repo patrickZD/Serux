@@ -24,11 +24,25 @@ export interface WindowApi {
   startResizeDragging: (direction: ResizeDirection) => Promise<void>;
 }
 
-export const tauriWindow: WindowApi = {
+/** Holding the window open while a question is asked (DESIGN.md 3.1.16). */
+export interface CloseGuardApi {
+  /**
+   * Calls `handler` when the window is asked to close, before it does. The
+   * handler may call `prevent` to keep it open. Resolves to a stop function.
+   * Letting the close through ends the window, which needs `core:window:allow-destroy`.
+   */
+  onCloseRequested: (handler: (prevent: () => void) => void | Promise<void>) => Promise<() => void>;
+}
+
+export const tauriWindow: WindowApi & CloseGuardApi = {
   minimize: async () => getCurrentWindow().minimize(),
   toggleMaximize: async () => getCurrentWindow().toggleMaximize(),
   close: async () => getCurrentWindow().close(),
   isMaximized: async () => getCurrentWindow().isMaximized(),
+  onCloseRequested: async (handler) =>
+    getCurrentWindow().onCloseRequested(async (event) => {
+      await handler(() => event.preventDefault());
+    }),
   onResized: async (handler) => getCurrentWindow().onResized(() => handler()),
   startDragging: async () => getCurrentWindow().startDragging(),
   startResizeDragging: async (d) => getCurrentWindow().startResizeDragging(d),

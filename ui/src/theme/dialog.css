@@ -287,7 +287,8 @@
   cursor: pointer;
 }
 
-.srx-nf__ft button[type="submit"] {
+.srx-nf__ft button[type="submit"],
+.srx-nf__ft button.srx-nf__primary {
   background: var(--srx-accent-primary);
   color: var(--srx-accent-on);
   border-color: transparent;

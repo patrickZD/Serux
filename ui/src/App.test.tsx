@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { initI18n } from "./i18n";
 import { openSerial } from "./serial/api";
+import { DEFAULT_SETTINGS } from "./settings/api";
 import type { SessionView } from "./shell/api";
 
 // What the window asks the backend for, all replaceable. The real terminal needs
@@ -34,6 +35,7 @@ const h = vi.hoisted(() => {
     openSerialResult: null as unknown,
     openSerialFails: null as unknown,
     lastSerial: null as unknown,
+    closeHandlers: [] as Array<(prevent: () => void) => void | Promise<void>>,
     ports: [] as unknown[],
     attached: [] as string[],
     windowCalls: [] as string[],
@@ -97,6 +99,10 @@ vi.mock("./shell/windowApi", () => ({
     close: async () => void h.windowCalls.push("close"),
     isMaximized: async () => false,
     onResized: async () => () => {},
+    onCloseRequested: async (handler: (prevent: () => void) => void | Promise<void>) => {
+      h.closeHandlers.push(handler);
+      return () => {};
+    },
     startDragging: async () => void h.windowCalls.push("startDragging"),
     startResizeDragging: async () => {},
   },
@@ -324,6 +330,13 @@ vi.mock("./ssh/NewSshDialog", () => ({
 }));
 vi.mock("./shell/RecoveryNotice", () => ({ RecoveryNotice: () => null }));
 
+/** Answers the question asked before a running tab closes with "Close". */
+const confirmTabClose = async () =>
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close" }));
+
+// The first start also writes the language it adopted; only this write is the choice.
+const turnedOff = () => h.settingsWrites.filter((w) => (w as { confirmClose?: boolean }).confirmClose === false);
+
 const view = (over: Partial<SessionView> = {}): SessionView => ({
   connectionId: "com:n60-com",
   deviceId: "n60",
@@ -331,6 +344,7 @@ const view = (over: Partial<SessionView> = {}): SessionView => ({
   name: "n60-com",
   status: "connected",
   reason: null,
+  target: "COM5",
   ...over,
 });
 
@@ -372,6 +386,7 @@ beforeEach(() => {
   h.openSerialResult = null;
   h.openSerialFails = null;
   h.lastSerial = null;
+  h.closeHandlers = [];
   h.ports = [];
   vi.mocked(openSerial).mockClear();
 });
@@ -687,6 +702,7 @@ describe("App closing a connection", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
 
     await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     expect(h.closed).toEqual(["com:n60-com"]);
@@ -700,6 +716,7 @@ describe("App closing a connection", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("could not be closed"));
     expect(screen.getByRole("alert").textContent).not.toContain("recorded");
@@ -879,6 +896,7 @@ describe("App title bar menu", () => {
 
     menu("Session");
     fireEvent.click(screen.getByRole("menuitem", { name: "Close tab" }));
+    await confirmTabClose();
 
     await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
   });
@@ -1142,10 +1160,10 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
     scope.dataset.focusScope = "terminal";
     document.body.append(scope);
 
-    await waitFor(() => {
-      ctrl("w", {}, scope);
-      expect(h.closed).toEqual(["com:n60-com"]);
-    });
+    ctrl("w", {}, scope);
+    await confirmTabClose();
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
     scope.remove();
   });
 
@@ -1713,6 +1731,7 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     h.recent = [entry({ deviceName: "Just used" })];
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
 
     await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     await waitFor(() => expect(h.recentCalls).toBeGreaterThan(before));
@@ -1726,6 +1745,7 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
 
     expect(await screen.findByRole("searchbox", { name: /Find a device/ })).toBeTruthy();
     expect(document.querySelector(".srx-welcome")).toBeNull();
@@ -1797,6 +1817,7 @@ describe("App recent sessions gaps found by mutation", () => {
     await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
     // The list is read while the welcome page is up: close the tab to get there.
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
     expect(await screen.findByText("Stale one")).toBeTruthy();
 
     // Open a tab again, then close it: the welcome page returns and reads again,
@@ -1826,6 +1847,7 @@ describe("App recent sessions gaps found by mutation", () => {
     });
     await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
 
     await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
     await waitFor(() => expect(screen.queryByText("Stale one")).toBeNull());
@@ -1956,5 +1978,232 @@ describe("App double-click on a device in the bar (F-SER-11)", () => {
 
     await waitFor(() => expect(vi.mocked(openSerial)).toHaveBeenCalledTimes(1));
     expect(vi.mocked(openSerial).mock.calls[0]?.[0]).toMatchObject({ connectionName: "thor-com-2" });
+  });
+});
+
+describe("App asks before closing a running session (DESIGN.md 3.1.16)", () => {
+  const closeButton = (name = "n60-com") => screen.getByRole("button", { name: `Close ${name}` });
+  const primary = () => within(screen.getByRole("alertdialog")).getByRole("button", { name: "Close" });
+  const cancel = () => within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" });
+  const bootWith = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    h.ports = [{ name: "COM5", kind: "usb", description: "USB-SERIAL CH340", vidPid: null, serialNumber: null }];
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("tab").length).toBeGreaterThan(0));
+  };
+
+  it("asks first for a connected tab, with its name and its port and description", async () => {
+    await bootWith([view()]);
+
+    fireEvent.click(closeButton());
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("This session is running. Close this tab anyway?");
+    expect(dialog.textContent).toContain("n60-com");
+    expect(dialog.textContent).toContain("COM5 (USB-SERIAL CH340)");
+    expect(h.closed).toEqual([]);
+    expect(document.activeElement).toBe(cancel());
+  });
+
+  it.each(["connecting", "reconnecting"] as const)("asks for a %s tab too", async (status) => {
+    await bootWith([view({ status })]);
+
+    fireEvent.click(closeButton());
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  });
+
+  it("keeps the tab when cancelled", async () => {
+    await bootWith([view()]);
+    fireEvent.click(closeButton());
+    await screen.findByRole("alertdialog");
+
+    fireEvent.click(cancel());
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy();
+    expect(h.closed).toEqual([]);
+  });
+
+  it("closes the tab when confirmed", async () => {
+    await bootWith([view()]);
+    fireEvent.click(closeButton());
+    await screen.findByRole("alertdialog");
+
+    fireEvent.click(primary());
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(turnedOff()).toEqual([]);
+  });
+
+  it.each(["disconnected", "error"] as const)("closes a %s tab at once, without asking", async (status) => {
+    await bootWith([view({ status })]);
+
+    fireEvent.click(closeButton());
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("stores the choice not to be asked again and skips the question next time", async () => {
+    await bootWith([view(), view({ connectionId: "com:b", name: "bravo" })]);
+    fireEvent.click(closeButton());
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByLabelText("Don't ask again"));
+
+    fireEvent.click(primary());
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+    expect(turnedOff()).toHaveLength(1);
+    fireEvent.click(closeButton("bravo"));
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com", "com:b"]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not store the choice when the question is cancelled", async () => {
+    await bootWith([view()]);
+    fireEvent.click(closeButton());
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByLabelText("Don't ask again"));
+
+    fireEvent.click(cancel());
+
+    expect(turnedOff()).toEqual([]);
+  });
+
+  it("does not ask when the setting is off", async () => {
+    await ready();
+    h.settingsState = {
+      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
+
+    fireEvent.click(closeButton());
+
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks from the Session menu too", async () => {
+    await bootWith([view()]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close tab" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(h.closed).toEqual([]);
+  });
+
+  it("names an SSH tab by its user, host and port", async () => {
+    await bootWith([view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", target: "root@10.0.0.5:22" })]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-ssh" }));
+
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("root@10.0.0.5:22");
+  });
+});
+
+describe("App asks once before the window closes (DESIGN.md 3.1.16)", () => {
+  /** What Tauri hands the close handler: a way to stop the close. */
+  const request = async () => {
+    const prevent = vi.fn();
+    await act(async () => {
+      for (const handler of h.closeHandlers) {
+        await handler(prevent);
+      }
+    });
+    return prevent;
+  };
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(h.closeHandlers.length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
+  };
+
+  it("lets the window close when nothing is running", async () => {
+    await boot([view({ status: "disconnected" })]);
+
+    const prevent = await request();
+
+    expect(prevent).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("holds the window and asks once for every running session, by name", async () => {
+    await boot([
+      view(),
+      view({ connectionId: "ssh:thor-ssh", kind: "ssh", name: "thor-ssh", target: "root@10.0.0.5:22" }),
+      view({ connectionId: "com:old", name: "old-one", status: "disconnected" }),
+    ]);
+
+    const prevent = await request();
+
+    expect(prevent).toHaveBeenCalledTimes(1);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("2 sessions are running. Quit anyway?");
+    expect(dialog.textContent).toContain("n60-com");
+    expect(dialog.textContent).toContain("thor-ssh");
+    expect(dialog.textContent).not.toContain("old-one");
+  });
+
+  it("keeps the window open when cancelled", async () => {
+    await boot([view()]);
+    await request();
+    await screen.findByRole("alertdialog");
+
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(h.windowCalls).not.toContain("close");
+  });
+
+  it("closes the window when confirmed, and does not hold the close it causes", async () => {
+    await boot([view()]);
+    await request();
+    await screen.findByRole("alertdialog");
+
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Quit" }));
+
+    await waitFor(() => expect(h.windowCalls).toContain("close"));
+    const prevent = await request();
+    expect(prevent).not.toHaveBeenCalled();
+  });
+
+  it("stores the choice not to be asked again when quitting", async () => {
+    await boot([view()]);
+    await request();
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByLabelText("Don't ask again"));
+
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Quit" }));
+
+    await waitFor(() => expect(turnedOff()).toHaveLength(1));
+    await waitFor(() => expect(h.windowCalls).toContain("close"));
+  });
+
+  it("lets the window close without asking when the setting is off", async () => {
+    await ready();
+    h.settingsState = {
+      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(h.closeHandlers.length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
+
+    const prevent = await request();
+
+    expect(prevent).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

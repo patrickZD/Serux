@@ -16,6 +16,8 @@ export interface SessionView {
   status: ConnectionStatus;
   /** Why it is not connected, for the tab and the reconnect strip. */
   reason: string | null;
+  /** Where it goes: the port of a serial connection, `user@host:port` of an SSH one. */
+  target: string;
 }
 
 /** The backend rejects with `{ message }`. Anything else becomes a plain Error. */

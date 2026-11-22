@@ -33,6 +33,7 @@ import { listSessions, type SessionView } from "./shell/api";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
 import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
+import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
 import { useShell } from "./shell/useShell";
 import {
@@ -58,6 +59,7 @@ import {
 import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
+import { CloseConfirm } from "./shell/CloseConfirm";
 import { DeviceBar } from "./shell/DeviceBar";
 import { listRecent, type RecentEntry } from "./shell/recent";
 import { liveEndpointsApi } from "./settings/endpointsApi";
@@ -274,6 +276,7 @@ export function App() {
         name: form.connectionName,
         status: "connected",
         reason: null,
+        target: form.port,
       },
       bannerFor({
         kind: "serial",
@@ -351,6 +354,7 @@ export function App() {
         name: form.connectionName,
         status: "connected",
         reason: null,
+        target: `${form.user}@${form.host}:${form.port}`,
       },
       bannerFor({
         kind: "ssh",
@@ -365,6 +369,13 @@ export function App() {
   // The commands that have something to run today (DESIGN.md 4.19.1). A command
   // missing here does not take its key, so the terminal still gets it.
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  const closing = useCloseConfirm({
+    tabs: shell.tabs,
+    confirmClose: config.settings.confirmClose,
+    closeTab: shell.close,
+    turnOff: () => config.update({ confirmClose: false }),
+    windowApi: tauriWindow,
+  });
   const nextTab = () => {
     const at = shell.tabs.findIndex((x) => x.connectionId === shell.selected);
     const next = shell.tabs[(at + 1) % shell.tabs.length];
@@ -380,7 +391,7 @@ export function App() {
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
       if (selectedTab !== undefined) {
-        void shell.close(selectedTab.connectionId);
+        void closing.request(selectedTab.connectionId);
       }
     },
   };
@@ -432,7 +443,7 @@ export function App() {
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "titlebar.collapse": () => setBarCollapsed((c) => !c),
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
-    ...(selectedTab === undefined ? {} : { "session.close-tab": () => void shell.close(selectedTab.connectionId) }),
+    ...(selectedTab === undefined ? {} : { "session.close-tab": () => void closing.request(selectedTab.connectionId) }),
   };
 
   const paletteConnections: PaletteConnection[] = shell.tabs.map((tab) => ({
@@ -490,7 +501,7 @@ export function App() {
           tabs={shell.tabs}
           selected={shell.selected}
           onSelect={shell.select}
-          onClose={(id) => void shell.close(id)}
+          onClose={(id) => void closing.request(id)}
           onNew={() => openDialog("serial")}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
@@ -604,6 +615,14 @@ export function App() {
           connection: the host key, and a password or passphrase when none is saved.
           Without it the connection waits for an answer nobody can give. */}
       <PromptHost listen={onPrompt} answer={answerPrompt} />
+      {closing.pending !== null && (
+        <CloseConfirm
+          scope={closing.pending.scope}
+          items={closing.pending.items}
+          onConfirm={(dontAsk) => void closing.confirm(dontAsk)}
+          onCancel={closing.cancel}
+        />
+      )}
       {dialog === "serial" && catalog !== null && (
         <NewSerialDialog
           catalog={catalog}

@@ -574,6 +574,8 @@ describe("window permission (DESIGN.md 3.1.4)", () => {
     expect([...caps.permissions].sort()).toEqual(
       [
         "core:window:allow-close",
+        // Letting a held window close ends it (DESIGN.md 3.1.16).
+        "core:window:allow-destroy",
         "core:window:allow-is-maximized",
         "core:window:allow-minimize",
         "core:window:allow-start-dragging",

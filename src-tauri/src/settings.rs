@@ -41,6 +41,7 @@ pub struct SettingsView {
     pub retention: Retention,
     pub scrollback_lines: u32,
     pub font_family: String,
+    pub confirm_close: bool,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -73,6 +74,7 @@ impl From<&Config> for SettingsView {
             retention: c.storage.retention,
             scrollback_lines: c.terminal.scrollback_lines,
             font_family: c.terminal.font_family.clone(),
+            confirm_close: c.terminal.confirm_close,
         }
     }
 }
@@ -96,6 +98,7 @@ impl SettingsView {
             terminal: TerminalSettings {
                 scrollback_lines: v.scrollback_lines,
                 font_family: v.font_family,
+                confirm_close: v.confirm_close,
             },
             ..base
         }
@@ -209,6 +212,7 @@ mod tests {
             retention: Retention::Days90,
             scrollback_lines: 20_000,
             font_family: "MesloLGM Nerd Font".to_owned(),
+            confirm_close: false,
         }
     }
 
@@ -223,6 +227,19 @@ mod tests {
         assert_eq!(state.settings.language, None);
         assert_eq!(state.settings.scrollback_lines, 10_000);
         assert_eq!(state.settings.font_family, "");
+        assert!(state.settings.confirm_close);
+    }
+
+    #[test]
+    fn the_close_confirmation_is_camel_case_and_survives_a_save() {
+        let d = Dir::new("confirm");
+
+        set_in(&d.0, view()).expect("set");
+        let state = get_in(&d.0).expect("get");
+        let json = serde_json::to_value(&state.settings).expect("json");
+
+        assert_eq!(json["confirmClose"], false);
+        assert!(!state.settings.confirm_close);
     }
 
     #[test]

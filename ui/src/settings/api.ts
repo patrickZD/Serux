@@ -20,6 +20,8 @@ export interface Settings {
   scrollbackLines: number;
   /** A font list for the terminal. Empty means the built-in list. */
   fontFamily: string;
+  /** Ask before closing a running session or the window (DESIGN.md 4.13.1). */
+  confirmClose: boolean;
 }
 
 export interface SettingsState {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   retention: "30d",
   scrollbackLines: 10000,
   fontFamily: "",
+  confirmClose: true,
 };
 
 export const FONT_FAMILY_MAX = 200;

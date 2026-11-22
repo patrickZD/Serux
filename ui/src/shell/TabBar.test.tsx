@@ -24,6 +24,7 @@ const tab = (over: Partial<SessionView> = {}): SessionView => ({
   name: "n60-com",
   status: "connected",
   reason: null,
+  target: "COM5",
   ...over,
 });
 

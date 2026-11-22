@@ -409,7 +409,8 @@
     "pvPath": "~",
     "pvCommand": "$ ls -l /dev/ttyUSB0",
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
-    "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI"
+    "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI",
+    "confirmClose": "关闭运行中的会话前确认"
   },
   "shortcuts": {
     "commands": {
@@ -637,5 +638,17 @@
     "cut": "这里只显示开头和结尾。",
     "deny": "不发送",
     "allow": "客户同意，发送"
+  },
+  "closeConfirm": {
+    "titleTab": "关闭会话",
+    "titleExit": "退出 Serux",
+    "tab": "此会话正在运行，仍要关闭此标签吗？",
+    "exitOne": "1 个会话正在运行，仍要退出吗？",
+    "exitMany": "{{count}} 个会话正在运行，仍要退出吗？",
+    "close": "关闭",
+    "quit": "退出",
+    "cancel": "取消",
+    "dontAsk": "不再询问",
+    "dismiss": "关闭此提示"
   }
 }

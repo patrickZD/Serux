@@ -339,6 +339,8 @@ pub struct SshLive {
     pub id: ConnectionId,
     /// The name the person typed, shown on the tab.
     pub name: String,
+    /// `user@host:port`, for the close confirmation.
+    pub target: String,
     pub monitor: Arc<SshMonitor>,
     pub stop: Arc<AtomicBool>,
 }
@@ -361,6 +363,7 @@ impl SshConnections {
                     &l.device,
                     crate::session_list::Kind::Ssh,
                     &l.name,
+                    &l.target,
                     &l.monitor.current(),
                 )
             })
@@ -526,6 +529,7 @@ pub async fn session_open_ssh(
     let token = terminals.token_of(&connection).unwrap_or(0);
     stream_to_ui(batcher, terminals.get(&connection), stop_terminal, on_data);
 
+    let target = format!("{}@{}:{}", form.user, form.host, form.port);
     let monitor = Arc::new(SshMonitor::new(
         switch,
         dialed.watch,
@@ -555,6 +559,7 @@ pub async fn session_open_ssh(
         device: device_id,
         id,
         name: name_for_tab,
+        target,
         monitor,
         stop,
     }));

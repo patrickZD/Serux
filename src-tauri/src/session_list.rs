@@ -7,8 +7,9 @@
 //! disconnect it. This is what the window asks on start, so it finds them
 //! again.
 //!
-//! Only what the window needs to draw a tab and a status dot. No host key, no
-//! credential, no key text, no port name beyond what the person typed.
+//! Only what the window needs to draw a tab and a status dot, and to say which
+//! port or host a tab is on when it asks before closing it (`target`). No host
+//! key, no credential, no key text.
 
 use serde::Serialize;
 use serux_types::status::ConnectionStatus;
@@ -36,6 +37,9 @@ pub struct SessionView {
     pub name: String,
     pub status: &'static str,
     pub reason: Option<String>,
+    /// Where the connection goes, for the close confirmation: the port name of
+    /// a serial connection, `user@host:port` of an SSH one.
+    pub target: String,
 }
 
 impl SessionView {
@@ -44,6 +48,7 @@ impl SessionView {
         device_id: &str,
         kind: Kind,
         name: &str,
+        target: &str,
         current: &StatusChange,
     ) -> Self {
         Self {
@@ -53,6 +58,7 @@ impl SessionView {
             name: name.to_owned(),
             status: status_name(current.status),
             reason: current.reason.clone(),
+            target: target.to_owned(),
         }
     }
 }
@@ -96,6 +102,7 @@ mod tests {
             "thor",
             Kind::Ssh,
             "thor-ssh",
+            "root@10.0.0.5:22",
             &change(
                 ConnectionStatus::Disconnected,
                 Some("the connection was closed"),
@@ -109,11 +116,12 @@ mod tests {
         assert_eq!(json["kind"], "ssh");
         assert_eq!(json["status"], "disconnected");
         assert_eq!(json["reason"], "the connection was closed");
+        assert_eq!(json["target"], "root@10.0.0.5:22");
         let keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
         assert_eq!(
             keys.len(),
-            6,
-            "no field beyond the six the window draws: {keys:?}"
+            7,
+            "no field beyond the seven the window uses: {keys:?}"
         );
     }
 
@@ -126,7 +134,14 @@ mod tests {
             (ConnectionStatus::Disconnected, "disconnected"),
             (ConnectionStatus::Error, "error"),
         ] {
-            let v = SessionView::new("com:a", "d", Kind::Serial, "a", &change(status, None));
+            let v = SessionView::new(
+                "com:a",
+                "d",
+                Kind::Serial,
+                "a",
+                "COM1",
+                &change(status, None),
+            );
 
             assert_eq!(v.status, name);
         }
@@ -173,6 +188,7 @@ mod tests {
             device: device.to_owned(),
             id: id.parse().unwrap(),
             name: name.to_owned(),
+            target: "root@10.0.0.5:22".to_owned(),
             monitor: Arc::new(SshMonitor::new(
                 SwitchLink::new(),
                 wire,
@@ -238,6 +254,8 @@ mod tests {
         assert_eq!(got[0].connection_id, "com:n60-com");
         assert_eq!(got[0].name, "n60-com");
         assert_eq!(got[0].status, "connected");
+        // `serial_live` names the port after the length of the name.
+        assert_eq!(got[0].target, "COM7");
     }
 
     #[test]
