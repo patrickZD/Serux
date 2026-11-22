@@ -46,6 +46,8 @@ struct Flags {
 }
 
 struct Rig {
+    /// What the app would write to `chat.jsonl`, line by line.
+    chat: Mutex<Vec<String>>,
     ids: std::sync::atomic::AtomicU32,
     log: Mutex<Vec<String>>,
     flags: Flags,
@@ -58,6 +60,14 @@ impl Rig {
     }
     fn log(&self) -> Vec<String> {
         self.log.lock().unwrap().clone()
+    }
+    fn chat_line(&self, kind: &str, body: &Value) {
+        let mut chat = self.chat.lock().unwrap();
+        let line = serde_json::json!({
+            "v": 1, "seq": chat.len(), "ts": "t", "turn": 1, "kind": kind,
+            "endpoint": "main", "model": "m1", "body": body,
+        });
+        chat.push(line.to_string());
     }
 }
 
@@ -116,7 +126,7 @@ impl TurnPort for Port {
         }
         Ok(Gate::Proceed)
     }
-    fn start_request(&self, _body: &Value, _bytes: usize) -> Result<(), Refusal> {
+    fn start_request(&self, body: &Value, _bytes: usize) -> Result<(), Refusal> {
         // The audit write happens before the adapter has seen anything.
         let seen = self.rig.adapter.requests().len();
         self.rig.note(&format!("start(adapter saw {seen})"));
@@ -126,10 +136,18 @@ impl TurnPort for Port {
         if self.rig.flags.audit_fails.load(Ordering::SeqCst) {
             return Err(Refusal::Audit);
         }
+        self.rig.chat_line("out", body);
         Ok(())
     }
-    fn record_response(&self, _body: &Value, _usage: Option<&Value>) {
+    fn record_response(&self, body: &Value, _usage: Option<&Value>) {
         self.rig.note("response");
+        self.rig.chat_line("in", body);
+    }
+    fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
+        self.rig.note(&format!("tool({call_id})"));
+        let body =
+            serde_json::json!({"call_id": call_id, "content": content, "is_error": is_error});
+        self.rig.chat_line("tool", &body);
     }
     fn record_error(&self, error: &LlmError) {
         self.rig.note(&format!("error({error})"));
@@ -224,6 +242,7 @@ fn env(replies: Vec<Reply>) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        chat: Mutex::new(Vec::new()),
         ids: std::sync::atomic::AtomicU32::new(1),
         log: Mutex::new(Vec::new()),
         flags: Flags::default(),
@@ -724,4 +743,48 @@ fn conversation_lifecycle_a_detached_channel_gets_no_more_events() {
     assert!(e.until_event(completed));
     assert!(gone.all().is_empty(), "detached before the turn");
     assert!(!kept.all().is_empty());
+}
+
+fn calls_two_tools() -> Reply {
+    let mut events = vec![Ok(StreamEvent::TextDelta("Let me look.".into()))];
+    for id in ["t1", "t2"] {
+        events.push(Ok(StreamEvent::ToolCallStart {
+            id: id.into(),
+            name: "read_a".into(),
+        }));
+        events.push(Ok(StreamEvent::ToolCallInputDelta {
+            id: id.into(),
+            json_fragment: "{\"n\":1}".into(),
+        }));
+    }
+    events.push(Ok(StreamEvent::Stop {
+        reason: StopReason::ToolUse,
+        usage: None,
+        refusal: None,
+    }));
+    Reply::Events(events)
+}
+
+#[test]
+fn resume_rebuild_the_recorded_lines_give_the_history_the_live_loop_sent() {
+    let e = env(vec![calls_two_tools(), answer("done"), answer("next")]);
+    e.send("first question").unwrap();
+    assert!(e.until_event(completed));
+    e.send("second question").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 3));
+    assert!(e.until(|| e.rig.log().iter().filter(|l| *l == "response").count() == 3));
+
+    let live = e.rig.adapter.requests()[2].history.clone();
+    let owned = e.rig.chat.lock().unwrap().clone();
+    let lines: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let target = crate::resume::Target {
+        protocol: Protocol::Anthropic,
+        context_tokens: 200_000,
+    };
+    let rebuilt = crate::resume::rebuild(&lines, &target, &Mask(e.rig.clone())).unwrap();
+
+    // The third request carried history up to and including the second question.
+    let live: Vec<_> = live.iter().map(|m| (**m).clone()).collect();
+    assert_eq!(rebuilt.history[..live.len()], live[..]);
+    assert_eq!(rebuilt.stopped_at, None);
 }

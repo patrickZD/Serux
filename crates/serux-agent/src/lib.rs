@@ -14,6 +14,9 @@ pub mod redact;
 pub mod reduce;
 #[cfg(test)]
 mod reduce_tests;
+pub mod resume;
+#[cfg(test)]
+mod resume_tests;
 pub mod sink;
 pub mod state;
 #[cfg(test)]

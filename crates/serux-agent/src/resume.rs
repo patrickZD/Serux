@@ -1,0 +1,371 @@
+//! Rebuild a conversation from its `chat.jsonl` (DESIGN.md 4.9.13, T73).
+//!
+//! A pure function of the lines: no file, no clock, no network. It only reads
+//! the redacted `out`, `in` and `tool` lines, so nothing that was not already
+//! sent can come back (RL-08, RL-16), and it runs every text through the
+//! current redactor again, so settings changed since then apply to old content.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+use serux_llm::{ContentBlock, RedactError, Redacted, Redactor, Role, WireMessage};
+
+use crate::assistant::text_bytes;
+use crate::budget::BYTES_PER_TOKEN;
+use crate::events::{Item, ToolState};
+use crate::ports::Protocol;
+use crate::prompt::person_text;
+use crate::reduce::STOPPED_TOOL_TEXT;
+
+/// The line format version this code reads (`CHAT_LINE_VERSION` in the store).
+const LINE_VERSION: u64 = 1;
+
+/// The endpoint the conversation continues on.
+#[derive(Debug, Clone, Copy)]
+pub struct Target {
+    pub protocol: Protocol,
+    pub context_tokens: u64,
+}
+
+#[derive(Debug)]
+pub enum ResumeError {
+    /// A compaction block cannot be replayed on another kind of endpoint, and
+    /// what came before it is no longer in the record (DESIGN.md 4.9.13).
+    NotPortable,
+    /// The redactor failed: nothing is sent (RL-08).
+    Redaction(RedactError),
+}
+
+/// What a resume needs to install.
+#[derive(Debug)]
+pub struct Rebuilt {
+    /// The wire history, in the order the live loop would have built it.
+    pub history: Vec<WireMessage>,
+    /// What the window shows: every turn, also the ones cut from the history.
+    pub items: Vec<Item>,
+    /// How many of the earliest turns are not in `history` (budget).
+    pub dropped_turns: usize,
+    /// The 1-based number of the first line that could not be read.
+    pub stopped_at: Option<u64>,
+    /// How many lines were read before that.
+    pub valid_lines: usize,
+    /// Blocks that were not text or tool calls (signed thinking and the like).
+    pub dropped_blocks: usize,
+    pub last_endpoint: Option<String>,
+    pub last_model: Option<String>,
+    /// Estimated size of `history` in tokens (3 bytes per token, 4.9.12).
+    pub used_tokens: u64,
+}
+
+/// One line that passed the checks.
+struct Line {
+    kind: String,
+    endpoint: String,
+    model: String,
+    body: Value,
+}
+
+fn parse_line(raw: &str, expect_seq: u64) -> Option<Line> {
+    let v: Value = serde_json::from_str(raw).ok()?;
+    if v["v"].as_u64()? != LINE_VERSION || v["seq"].as_u64()? != expect_seq {
+        return None;
+    }
+    let kind = v["kind"].as_str()?.to_owned();
+    if !matches!(kind.as_str(), "out" | "in" | "tool" | "note") {
+        return None;
+    }
+    Some(Line {
+        kind,
+        endpoint: v["endpoint"].as_str().unwrap_or_default().to_owned(),
+        model: v["model"].as_str().unwrap_or_default().to_owned(),
+        body: v["body"].clone(),
+    })
+}
+
+/// A user turn: from one new user message to the last message it caused.
+#[derive(Default)]
+struct Turn {
+    messages: Vec<WireMessage>,
+    items: Vec<Item>,
+}
+
+struct Builder<'a> {
+    redactor: &'a dyn Redactor,
+    turns: Vec<Turn>,
+    /// Calls of the last assistant message that have no result message yet.
+    calls: Vec<(String, usize)>,
+    results: HashMap<String, (String, bool)>,
+    next_item: u64,
+    dropped_blocks: usize,
+    compaction: bool,
+}
+
+impl<'a> Builder<'a> {
+    fn new(redactor: &'a dyn Redactor) -> Self {
+        Self {
+            redactor,
+            turns: Vec::new(),
+            calls: Vec::new(),
+            results: HashMap::new(),
+            next_item: 1,
+            dropped_blocks: 0,
+            compaction: false,
+        }
+    }
+
+    fn item_id(&mut self) -> u64 {
+        let id = self.next_item;
+        self.next_item += 1;
+        id
+    }
+
+    fn text(&self, raw: &str) -> Result<Redacted, ResumeError> {
+        Redacted::through(self.redactor, raw).map_err(ResumeError::Redaction)
+    }
+
+    fn turn(&mut self) -> &mut Turn {
+        if self.turns.is_empty() {
+            self.turns.push(Turn::default());
+        }
+        let last = self.turns.len() - 1;
+        &mut self.turns[last]
+    }
+
+    fn feed(&mut self, line: &Line) -> Result<(), ResumeError> {
+        match line.kind.as_str() {
+            "out" => self.out(&line.body),
+            "in" => self.assistant(&line.body),
+            "tool" => {
+                self.tool(&line.body);
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn tool(&mut self, body: &Value) {
+        let (Some(id), Some(content)) = (body["call_id"].as_str(), body["content"].as_str()) else {
+            return;
+        };
+        let is_error = body["is_error"].as_bool().unwrap_or(false);
+        self.results
+            .insert(id.to_owned(), (content.to_owned(), is_error));
+    }
+}
+
+impl Builder<'_> {
+    /// `out` line: the new user message(s) of a request. A request that only
+    /// continues after tool results carries none.
+    fn out(&mut self, body: &Value) -> Result<(), ResumeError> {
+        self.close_calls()?;
+        for message in body["messages"].as_array().into_iter().flatten() {
+            if message["role"] != "user" {
+                continue;
+            }
+            let mut blocks = Vec::new();
+            let mut shown = None;
+            for block in message["content"].as_array().into_iter().flatten() {
+                let Some(raw) = block["text"].as_str().filter(|_| block["type"] == "text") else {
+                    continue;
+                };
+                let text = self.text(raw)?;
+                shown.get_or_insert_with(|| person_text(text.as_str()).to_owned());
+                blocks.push(ContentBlock::Text(text));
+            }
+            if blocks.is_empty() {
+                continue;
+            }
+            let item = Item::User {
+                item_id: self.item_id(),
+                text: shown.unwrap_or_default(),
+                refs: Vec::new(),
+            };
+            self.turns.push(Turn {
+                messages: vec![WireMessage {
+                    role: Role::User,
+                    blocks,
+                }],
+                items: vec![item],
+            });
+        }
+        Ok(())
+    }
+
+    /// `in` line: the complete assistant message. Blocks that are not text or
+    /// tool calls cannot be replayed (they carry signatures only their model
+    /// accepts, and the record does not keep them), so they are counted.
+    fn assistant(&mut self, body: &Value) -> Result<(), ResumeError> {
+        self.close_calls()?;
+        let mut blocks = Vec::new();
+        let mut items = Vec::new();
+        let mut calls = Vec::new();
+        for block in body["content"].as_array().into_iter().flatten() {
+            match block["type"].as_str() {
+                Some("text") => {
+                    let text = self.text(block["text"].as_str().unwrap_or_default())?;
+                    let item_id = self.item_id();
+                    items.push(Item::Assistant {
+                        item_id,
+                        text: text.as_str().to_owned(),
+                        interrupted: false,
+                    });
+                    blocks.push(ContentBlock::Text(text));
+                }
+                Some("tool_use") => {
+                    let id = block["id"].as_str().unwrap_or_default().to_owned();
+                    let name = block["name"].as_str().unwrap_or_default().to_owned();
+                    let input = block["input"].clone();
+                    let item_id = self.item_id();
+                    items.push(Item::ToolCall {
+                        item_id,
+                        call_id: id.clone(),
+                        name: name.clone(),
+                        input: input.to_string(),
+                        state: ToolState::Done,
+                        summary: String::new(),
+                    });
+                    calls.push((id.clone(), items.len() - 1));
+                    blocks.push(ContentBlock::ToolCall { id, name, input });
+                }
+                other => {
+                    self.dropped_blocks += 1;
+                    self.compaction |= other == Some("compaction");
+                }
+            }
+        }
+        if blocks.is_empty() {
+            return Ok(());
+        }
+        let turn = self.turn();
+        let base = turn.items.len();
+        turn.items.extend(items);
+        turn.messages.push(WireMessage {
+            role: Role::Assistant,
+            blocks,
+        });
+        self.calls = calls.into_iter().map(|(id, at)| (id, base + at)).collect();
+        Ok(())
+    }
+
+    /// The user message that answers the last assistant message's tool calls.
+    /// A call with no recorded result was stopped or cut off: it gets the fixed
+    /// "stopped" result, so every call has one (invariant 1).
+    fn close_calls(&mut self) -> Result<(), ResumeError> {
+        if self.calls.is_empty() {
+            return Ok(());
+        }
+        let calls = std::mem::take(&mut self.calls);
+        let mut blocks = Vec::new();
+        let mut failed = Vec::new();
+        for (id, at) in calls {
+            let (content, is_error) = match self.results.remove(&id) {
+                Some((text, is_error)) => (self.text(&text)?, is_error),
+                None => (Redacted::fixed(STOPPED_TOOL_TEXT), true),
+            };
+            if is_error {
+                failed.push(at);
+            }
+            blocks.push(ContentBlock::ToolResult {
+                id,
+                content,
+                is_error,
+            });
+        }
+        self.results.clear();
+        let turn = self.turn();
+        for at in failed {
+            if let Some(Item::ToolCall { state, .. }) = turn.items.get_mut(at) {
+                *state = ToolState::Failed;
+            }
+        }
+        turn.messages.push(WireMessage {
+            role: Role::User,
+            blocks,
+        });
+        Ok(())
+    }
+}
+
+fn tokens(bytes: u64) -> u64 {
+    bytes.div_ceil(BYTES_PER_TOKEN)
+}
+
+/// Rebuild from the lines of a `chat.jsonl`, in file order. Stops at the first
+/// line that cannot be read (bad JSON, unknown version or kind, `seq` not one
+/// more than the line before) and says where. Texts go through `redactor`.
+pub fn rebuild(
+    lines: &[&str],
+    target: &Target,
+    redactor: &dyn Redactor,
+) -> Result<Rebuilt, ResumeError> {
+    let mut b = Builder::new(redactor);
+    let mut stopped_at = None;
+    let mut valid = 0usize;
+    let mut parsed = 0u64;
+    let (mut endpoint, mut model) = (None, None);
+    for (index, raw) in lines.iter().enumerate() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let Some(line) = parse_line(raw, parsed) else {
+            stopped_at = Some(index as u64 + 1);
+            break;
+        };
+        b.feed(&line)?;
+        if line.kind == "out" {
+            endpoint = Some(line.endpoint);
+            model = Some(line.model);
+        }
+        parsed += 1;
+        valid = index + 1;
+    }
+    b.close_calls()?;
+    if b.compaction && target.protocol != Protocol::Anthropic {
+        return Err(ResumeError::NotPortable);
+    }
+    Ok(finish(b, target, valid, stopped_at, endpoint, model))
+}
+
+fn finish(
+    b: Builder<'_>,
+    target: &Target,
+    valid: usize,
+    stopped_at: Option<u64>,
+    last_endpoint: Option<String>,
+    last_model: Option<String>,
+) -> Rebuilt {
+    let sizes: Vec<u64> = b
+        .turns
+        .iter()
+        .map(|t| t.messages.iter().map(|m| text_bytes(m) as u64).sum())
+        .collect();
+    let mut total: u64 = sizes.iter().sum();
+    let limit = target.context_tokens / 2;
+    let mut dropped = 0;
+    // Whole turns, oldest first; the newest turn stays even when it is alone
+    // over the limit: cutting it would leave nothing to talk about.
+    while dropped + 1 < b.turns.len() && tokens(total) > limit {
+        total -= sizes[dropped];
+        dropped += 1;
+    }
+    let dropped_blocks = b.dropped_blocks;
+    let mut history = Vec::new();
+    let mut items = Vec::new();
+    for (i, turn) in b.turns.into_iter().enumerate() {
+        items.extend(turn.items);
+        if i >= dropped {
+            history.extend(turn.messages);
+        }
+    }
+    Rebuilt {
+        history,
+        items,
+        dropped_turns: dropped,
+        stopped_at,
+        valid_lines: valid,
+        dropped_blocks,
+        last_endpoint,
+        last_model,
+        used_tokens: tokens(total),
+    }
+}

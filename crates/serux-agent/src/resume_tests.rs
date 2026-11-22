@@ -1,0 +1,335 @@
+//! `rebuild` against recorded `chat.jsonl` fixtures (T73, DESIGN.md 4.9.13).
+//! No file access except `include_str!` of sanitized fixtures.
+
+use proptest::prelude::*;
+use serde_json::json;
+use serux_llm::{ContentBlock, RedactError, Redactor, Role, WireMessage};
+
+use crate::events::{Item, ToolState};
+use crate::ports::Protocol;
+use crate::reduce::STOPPED_TOOL_TEXT;
+use crate::resume::{rebuild, ResumeError, Target};
+
+const TEXT_AND_TOOLS: &str =
+    include_str!("../../../tests/fixtures/conversations/text-and-tools.jsonl");
+const STOPPED: &str = include_str!("../../../tests/fixtures/conversations/stopped-turn.jsonl");
+const BAD_LINE: &str = include_str!("../../../tests/fixtures/conversations/bad-line.jsonl");
+const SEQ_GAP: &str = include_str!("../../../tests/fixtures/conversations/seq-gap.jsonl");
+const COMPACTION: &str = include_str!("../../../tests/fixtures/conversations/compaction.jsonl");
+
+struct Identity;
+impl Redactor for Identity {
+    fn redact(&self, raw: &str) -> Result<String, RedactError> {
+        Ok(raw.to_owned())
+    }
+}
+
+struct Failing;
+impl Redactor for Failing {
+    fn redact(&self, _: &str) -> Result<String, RedactError> {
+        Err(RedactError("injected".into()))
+    }
+}
+
+fn anthropic(tokens: u64) -> Target {
+    Target {
+        protocol: Protocol::Anthropic,
+        context_tokens: tokens,
+    }
+}
+
+fn lines(text: &str) -> Vec<&str> {
+    text.lines().collect()
+}
+
+fn texts(m: &WireMessage) -> Vec<&str> {
+    m.blocks
+        .iter()
+        .filter_map(|b| match b {
+            ContentBlock::Text(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn resume_rebuild_text_and_two_tool_calls_become_the_history_the_live_loop_makes() {
+    let r = rebuild(&lines(TEXT_AND_TOOLS), &anthropic(200_000), &Identity).unwrap();
+
+    let roles: Vec<Role> = r.history.iter().map(|m| m.role).collect();
+    assert_eq!(
+        roles,
+        [
+            Role::User,
+            Role::Assistant,
+            Role::User,
+            Role::Assistant,
+            Role::User,
+            Role::Assistant
+        ]
+    );
+    assert_eq!(r.history[1].blocks.len(), 3, "text and two calls");
+    let results = &r.history[2].blocks;
+    assert!(matches!(
+        &results[0],
+        ContentBlock::ToolResult { id, is_error: true, .. } if id == "t1"
+    ));
+    assert!(matches!(
+        &results[1],
+        ContentBlock::ToolResult { id, .. } if id == "t2"
+    ));
+    assert_eq!(r.stopped_at, None);
+    assert_eq!(r.valid_lines, 8);
+    assert_eq!(r.last_endpoint.as_deref(), Some("lab"));
+    assert_eq!(r.dropped_turns, 0);
+}
+
+#[test]
+fn resume_rebuild_items_show_what_the_person_typed_not_the_context_block() {
+    let r = rebuild(&lines(TEXT_AND_TOOLS), &anthropic(200_000), &Identity).unwrap();
+
+    let users: Vec<&str> = r
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::User { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        users,
+        ["why does boot stop at stage 2?", "thanks, what next?"]
+    );
+    let ids: Vec<u64> = r.items.iter().map(Item::id).collect();
+    assert_eq!(ids, (1..=ids.len() as u64).collect::<Vec<_>>());
+}
+
+#[test]
+fn resume_rebuild_a_stopped_turn_gets_the_fixed_result_for_every_open_call() {
+    let r = rebuild(&lines(STOPPED), &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(r.history.len(), 3);
+    match &r.history[2].blocks[0] {
+        ContentBlock::ToolResult {
+            content, is_error, ..
+        } => {
+            assert_eq!(content.as_str(), STOPPED_TOOL_TEXT);
+            assert!(is_error);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(r.items.iter().any(|i| matches!(
+        i,
+        Item::ToolCall {
+            state: ToolState::Failed,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn resume_rebuild_stops_at_a_cut_line_and_says_which_one() {
+    let r = rebuild(&lines(BAD_LINE), &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(r.stopped_at, Some(3));
+    assert_eq!(r.valid_lines, 2);
+    assert_eq!(r.history.len(), 2, "nothing after the bad line is read");
+    assert_eq!(texts(&r.history[1]), ["first answer"]);
+}
+
+#[test]
+fn resume_rebuild_a_seq_gap_stops_like_a_bad_line() {
+    let r = rebuild(&lines(SEQ_GAP), &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!((r.stopped_at, r.valid_lines), (Some(3), 2));
+}
+
+#[test]
+fn resume_rebuild_unknown_version_or_kind_is_a_bad_line() {
+    let v2 = r#"{"v":2,"seq":0,"kind":"out","body":{}}"#;
+    let weird = r#"{"v":1,"seq":0,"kind":"mystery","body":{}}"#;
+
+    for line in [v2, weird] {
+        let r = rebuild(&[line], &anthropic(1000), &Identity).unwrap();
+        assert_eq!(r.stopped_at, Some(1), "{line}");
+    }
+}
+
+#[test]
+fn resume_rebuild_blank_lines_from_a_crash_are_skipped_without_breaking_seq() {
+    let mut all = lines(BAD_LINE);
+    all.truncate(2);
+    all.insert(1, "");
+
+    let r = rebuild(&all, &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(r.stopped_at, None);
+    assert_eq!(r.history.len(), 2);
+}
+
+#[test]
+fn resume_rebuild_a_compaction_block_blocks_a_cross_protocol_resume_only() {
+    let same = rebuild(&lines(COMPACTION), &anthropic(200_000), &Identity).unwrap();
+    assert_eq!(same.dropped_blocks, 1);
+    assert_eq!(texts(&same.history[1]), ["ok"]);
+
+    let other = Target {
+        protocol: Protocol::OpenAi,
+        context_tokens: 200_000,
+    };
+    assert!(matches!(
+        rebuild(&lines(COMPACTION), &other, &Identity),
+        Err(ResumeError::NotPortable)
+    ));
+}
+
+#[test]
+fn resume_rebuild_cross_protocol_keeps_text_and_tool_round_trips() {
+    let other = Target {
+        protocol: Protocol::OpenAi,
+        context_tokens: 200_000,
+    };
+
+    let r = rebuild(&lines(TEXT_AND_TOOLS), &other, &Identity).unwrap();
+
+    assert_eq!(r.history.len(), 6);
+    assert_eq!(r.dropped_blocks, 0);
+}
+
+fn long_conversation(turns: usize, bytes_each: usize) -> Vec<String> {
+    let filler = "x".repeat(bytes_each);
+    let mut out = Vec::new();
+    for t in 0..turns {
+        let q =
+            json!({"messages": [{"role": "user", "content": [{"type": "text", "text": filler}]}]});
+        let a = json!({"role": "assistant", "content": [{"type": "text", "text": "ok"}]});
+        for (kind, body) in [("out", q), ("in", a)] {
+            let seq = out.len();
+            out.push(
+                json!({"v":1,"seq":seq,"ts":"t","turn":t+1,"kind":kind,"endpoint":"e","model":"m","body":body})
+                    .to_string(),
+            );
+        }
+    }
+    out
+}
+
+#[test]
+fn resume_rebuild_the_budget_cuts_whole_turns_from_the_oldest_and_counts_them() {
+    // Each turn holds 300 + 2 bytes; ten turns are 3020 bytes = 1007 tokens.
+    let owned = long_conversation(10, 300);
+    let all: Vec<&str> = owned.iter().map(String::as_str).collect();
+
+    // Half of 2014 is 1007: exactly at the limit stays.
+    let at = rebuild(&all, &anthropic(2014), &Identity).unwrap();
+    assert_eq!(at.dropped_turns, 0);
+    assert_eq!(at.used_tokens, 1007);
+
+    // One token less of room (half of 2012 is 1006): the oldest turn goes.
+    let over = rebuild(&all, &anthropic(2012), &Identity).unwrap();
+    assert_eq!(over.dropped_turns, 1);
+    assert_eq!(over.history.len(), 18);
+    assert_eq!(
+        over.items
+            .iter()
+            .filter(|i| matches!(i, Item::User { .. }))
+            .count(),
+        10
+    );
+
+    // A window far too small keeps the newest turn.
+    let tiny = rebuild(&all, &anthropic(10), &Identity).unwrap();
+    assert_eq!(tiny.dropped_turns, 9);
+    assert_eq!(tiny.history.len(), 2);
+}
+
+#[test]
+fn resume_rebuild_a_failing_redactor_returns_an_error_and_no_history() {
+    let out = rebuild(&lines(TEXT_AND_TOOLS), &anthropic(200_000), &Failing);
+
+    assert!(matches!(out, Err(ResumeError::Redaction(_))));
+}
+
+#[test]
+fn resume_rebuild_redacting_again_changes_old_text_but_not_placeholders() {
+    use crate::redact::{CustomMap, RedactorConfig, TextRedactor};
+    use serux_llm::Redactor as _;
+    use zeroize::Zeroizing;
+
+    let lines_in = [
+        json!({"v":1,"seq":0,"ts":"t","turn":1,"kind":"out","endpoint":"e","model":"m",
+               "body":{"messages":[{"role":"user","content":[{"type":"text","text":"key <REDACTED:credential> for Falcon"}]}]}}).to_string(),
+    ];
+    let all: Vec<&str> = lines_in.iter().map(String::as_str).collect();
+    let config = RedactorConfig {
+        custom_words: vec!["Falcon".to_owned()],
+        ..RedactorConfig::default()
+    };
+    let redactor = TextRedactor::new(
+        vec![Zeroizing::new("S3cr3t-Canary-9f3a".to_owned())],
+        config,
+        CustomMap::new(),
+    )
+    .unwrap();
+
+    let r = rebuild(&all, &anthropic(200_000), &redactor).unwrap();
+
+    let got = texts(&r.history[0])[0].to_owned();
+    assert!(got.contains("<REDACTED:credential>"), "{got}");
+    assert!(
+        !got.contains("Falcon"),
+        "a word added since then applies: {got}"
+    );
+    assert_eq!(redactor.redact(&got).unwrap(), got, "idempotent");
+}
+
+/// Every call has its result in the next message; roles alternate where the
+/// live loop would have them alternate.
+fn calls_are_answered(history: &[WireMessage]) -> bool {
+    history.iter().enumerate().all(|(i, m)| {
+        let ids: Vec<&str> = m
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                ContentBlock::ToolCall { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        if ids.is_empty() {
+            return true;
+        }
+        let Some(next) = history.get(i + 1) else {
+            return false;
+        };
+        let answered: Vec<&str> = next
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                ContentBlock::ToolResult { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        next.role == Role::User && answered == ids
+    })
+}
+
+proptest! {
+    #[test]
+    fn resume_rebuild_invariants_hold_at_any_cut_and_after_any_bad_line(
+        cut in 0usize..=8,
+        bad in proptest::option::of(0usize..8),
+    ) {
+        let mut all: Vec<String> = lines(TEXT_AND_TOOLS).iter().map(|s| (*s).to_owned()).collect();
+        all.truncate(cut);
+        if let Some(i) = bad.filter(|i| *i < all.len()) {
+            all[i] = "{broken".to_owned();
+        }
+        let refs: Vec<&str> = all.iter().map(String::as_str).collect();
+
+        let r = rebuild(&refs, &anthropic(200_000), &Identity).unwrap();
+
+        prop_assert!(calls_are_answered(&r.history), "{:?}", r.history);
+        prop_assert_eq!(r.stopped_at.is_some(), bad.is_some_and(|i| i < all.len()));
+        prop_assert!(r.valid_lines <= all.len());
+    }
+}

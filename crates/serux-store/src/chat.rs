@@ -90,6 +90,18 @@ impl ChatWriter {
         self.write(line, body, secrets)
     }
 
+    /// The `tool` line: one result that went into the history. Body:
+    /// `call_id`, `content` (redacted), `is_error`.
+    pub fn append_tool(
+        &mut self,
+        turn: &ChatTurn<'_>,
+        body: &Value,
+        secrets: &[&str],
+    ) -> Result<u64, StoreError> {
+        let line = self.base("tool", turn, body);
+        self.write(line, body, secrets)
+    }
+
     fn base(&self, kind: &str, turn: &ChatTurn<'_>, body: &Value) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("v".into(), json!(CHAT_LINE_VERSION));
@@ -304,6 +316,23 @@ mod tests {
         // The refused line did not use up a seq.
         let seq = w.append_out(&turn(1), "p1", &json!(["ok"]), &["hunter2-pass"]);
         assert_eq!(seq.unwrap(), 0);
+    }
+
+    #[test]
+    fn a_tool_line_has_the_tool_kind_and_is_checked_for_credentials() {
+        let dir = TempDir::new();
+        let (mut w, path) = open(&dir);
+        let ok = json!({"call_id": "t1", "content": "fine", "is_error": false});
+        let bad = json!({"call_id": "t2", "content": "key s3cr3t-value", "is_error": false});
+
+        w.append_tool(&turn(1), &ok, &["s3cr3t-value"]).unwrap();
+        let refused = w.append_tool(&turn(1), &bad, &["s3cr3t-value"]);
+
+        assert!(matches!(refused, Err(StoreError::ChatLineHoldsCredential)));
+        let got = lines(&path);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0]["kind"], "tool");
+        assert_eq!(got[0]["body"]["call_id"], "t1");
     }
 
     #[test]

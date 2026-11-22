@@ -1,0 +1,4 @@
+{"v":1,"seq":0,"ts":"2026-11-22T10:00:00.000Z","turn":1,"kind":"out","endpoint":"lab","model":"model-x","prompt_version":"0.2.0-1","body":{"messages":[{"role":"user","content":[{"type":"text","text":"first question"}]}]}}
+{"v":1,"seq":1,"ts":"2026-11-22T10:00:00.000Z","turn":1,"kind":"in","endpoint":"lab","model":"model-x","body":{"role":"assistant","content":[{"type":"text","text":"first answer"}]},"usage":null}
+{"v":1,"seq":2,"ts":"2026-11-22T10:00:00.000Z","turn":2,"kind":"ou
+{"v":1,"seq":3,"ts":"2026-11-22T10:00:00.000Z","turn":1,"kind":"in","endpoint":"lab","model":"model-x","body":{"role":"assistant","content":[{"type":"text","text":"never read"}]},"usage":null}

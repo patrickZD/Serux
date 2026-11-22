@@ -309,6 +309,23 @@ impl TurnPort for AppPort {
         );
     }
 
+    fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
+        let secrets = self.secret_strs();
+        let now = OffsetDateTime::now_utc();
+        let body = serde_json::json!({
+            "call_id": call_id,
+            "content": content,
+            "is_error": is_error,
+        });
+        chat_log::record_tool(
+            self.env.conversation(),
+            &self.ids.ctx(),
+            now,
+            &body,
+            &secrets,
+        );
+    }
+
     fn record_error(&self, error: &LlmError) {
         let now = OffsetDateTime::now_utc();
         chat_log::record_error(self.env.conversation(), &self.ids.ctx(), now, error);

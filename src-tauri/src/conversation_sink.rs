@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{json, Value};
 use serux_agent::ports::Refusal;
+use serux_agent::prompt::person_text;
 use serux_agent::sink::ConversationSink;
 use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
@@ -143,22 +144,6 @@ fn user_text_of(body: &Value) -> Option<String> {
         .find_map(|b| (b["type"] == "text").then(|| b["text"].as_str().map(str::to_owned))?)
 }
 
-/// What the person typed, out of a redacted message: without the leading
-/// `<serux_context>` block and without the reference cards after the words.
-pub fn person_text(message: &str) -> &str {
-    const END: &str = "</serux_context>";
-    let mut text = message;
-    if text.starts_with("<serux_context>") {
-        if let Some(i) = text.find(END) {
-            text = text[i + END.len()..].trim_start_matches('\n');
-        }
-    }
-    match text.find("\n\n<device_output ") {
-        Some(i) => &text[..i],
-        None => text,
-    }
-}
-
 impl AuditSink for ConversationFiles {
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
         let mut guard = self.lock();
@@ -216,6 +201,7 @@ impl ChatSink for ConversationFiles {
                 body,
             } => writer.append_out(turn, prompt_version, body, secrets),
             ChatRecord::In { body, usage } => writer.append_in(turn, body, *usage, secrets),
+            ChatRecord::Tool { body } => writer.append_tool(turn, body, secrets),
         };
         done.map(|_| ()).map_err(|e| match e {
             serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,
@@ -269,19 +255,6 @@ impl ConversationSink for AppSink {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_person_text_drops_the_context_block_and_the_reference_cards() {
-        let full = "<serux_context>\ndevice: Thor A\n</serux_context>\n\nwhy no boot?\nsecond line\n\n<device_output connection=\"c\" source=\"s\" untrusted=\"true\">\nx\n</device_output>";
-
-        assert_eq!(person_text(full), "why no boot?\nsecond line");
-        assert_eq!(person_text("plain words"), "plain words");
-        assert_eq!(
-            person_text("<serux_context>\nd\n</serux_context>\n\n"),
-            "",
-            "only a card or nothing typed"
-        );
-    }
 
     #[test]
     fn a_body_without_a_user_message_has_no_user_text() {

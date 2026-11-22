@@ -96,6 +96,22 @@ pub fn context_block(info: &ContextInfo) -> String {
     out
 }
 
+/// What the person typed, out of a message as sent (redacted): without the
+/// leading `<serux_context>` block and without the reference cards after the words.
+pub fn person_text(message: &str) -> &str {
+    const END: &str = "</serux_context>";
+    let mut text = message;
+    if text.starts_with("<serux_context>") {
+        if let Some(i) = text.find(END) {
+            text = text[i + END.len()..].trim_start_matches('\n');
+        }
+    }
+    match text.find("\n\n<device_output ") {
+        Some(i) => &text[..i],
+        None => text,
+    }
+}
+
 /// A reference card whose content was read from the session record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedRef {
@@ -138,6 +154,19 @@ mod tests {
                 state: Some("open".into()),
             }],
         }
+    }
+
+    #[test]
+    fn the_person_text_drops_the_context_block_and_the_reference_cards() {
+        let full = "<serux_context>\ndevice: Thor A\n</serux_context>\n\nwhy no boot?\nsecond line\n\n<device_output connection=\"c\" source=\"s\" untrusted=\"true\">\nx\n</device_output>";
+
+        assert_eq!(person_text(full), "why no boot?\nsecond line");
+        assert_eq!(person_text("plain words"), "plain words");
+        assert_eq!(
+            person_text("<serux_context>\nd\n</serux_context>\n\n"),
+            "",
+            "only a card or nothing typed"
+        );
     }
 
     #[test]

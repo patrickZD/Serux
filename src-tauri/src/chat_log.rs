@@ -29,6 +29,9 @@ pub enum ChatRecord<'a> {
         body: &'a Value,
         usage: Option<&'a Value>,
     },
+    Tool {
+        body: &'a Value,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,6 +213,18 @@ pub fn record_response(
 ) -> Result<(), ChatWriteError> {
     let record = ChatRecord::In { body, usage };
     sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets)
+}
+
+/// The `tool` line of one result. A failure only warns.
+pub fn record_tool(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    body: &Value,
+    secrets: &[&str],
+) {
+    let record = ChatRecord::Tool { body };
+    let _ = sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets);
 }
 
 /// A failed request: `llm.error` with a category, never the response body.

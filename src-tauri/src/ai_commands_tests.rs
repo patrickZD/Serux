@@ -587,3 +587,36 @@ fn ai_commands_a_request_body_that_still_holds_a_credential_is_refused_before_th
     assert!(!r.audit_types().contains(&"llm.request".to_owned()));
     assert!(r.lines("chat.jsonl").is_empty());
 }
+
+#[test]
+fn ai_decoupled_a_tool_result_is_written_as_a_tool_line_between_the_answers() {
+    let call = Reply::Events(vec![
+        Ok(StreamEvent::ToolCallStart {
+            id: "t1".into(),
+            name: "read_a".into(),
+        }),
+        Ok(StreamEvent::ToolCallInputDelta {
+            id: "t1".into(),
+            json_fragment: "{}".into(),
+        }),
+        Ok(StreamEvent::Stop {
+            reason: StopReason::ToolUse,
+            usage: None,
+            refusal: None,
+        }),
+    ]);
+    let r = rig(vec![call, answer()]);
+    private_endpoint(&r);
+    r.send("look").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let kinds: Vec<String> = r
+        .lines("chat.jsonl")
+        .iter()
+        .map(|l| l["kind"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(kinds, ["out", "in", "tool", "out", "in"]);
+    let tool = &r.lines("chat.jsonl")[2];
+    assert_eq!(tool["body"]["call_id"], "t1");
+    assert_eq!(tool["body"]["is_error"], true);
+}

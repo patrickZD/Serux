@@ -64,6 +64,10 @@ pub trait TurnPort: Send + Sync {
     fn start_request(&self, body: &Value, bytes: usize) -> Result<(), Refusal>;
     /// The `in` line. A failure only warns.
     fn record_response(&self, body: &Value, usage: Option<&Value>);
+    /// A tool result that went into the history: the `tool` line. A failure
+    /// only warns. Results of calls the person stopped are not recorded; a
+    /// resume fills them in (DESIGN.md 4.9.13).
+    fn record_tool(&self, call_id: &str, content: &str, is_error: bool);
     /// `llm.error`: a category, never the response body.
     fn record_error(&self, error: &LlmError);
 }

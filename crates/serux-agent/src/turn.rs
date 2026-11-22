@@ -342,7 +342,7 @@ async fn stream(
             port.record_response(&body, usage_json(usage).as_ref());
         }
         if phase != Phase::Streaming {
-            return after_answer(shared, gen);
+            return after_answer(shared, gen, port);
         }
     }
 }
@@ -354,7 +354,7 @@ fn failed(shared: &Shared, gen: u64, port: &dyn TurnPort, e: &LlmError) -> Next 
 
 /// The answer is complete. Calls for tools get their results; v0.2's loop has
 /// no tools, so each gets a fixed error. Then ask again, or end.
-fn after_answer(shared: &Shared, gen: u64) -> Next {
+fn after_answer(shared: &Shared, gen: u64, port: &dyn TurnPort) -> Next {
     let calls: Vec<String> = shared
         .lock()
         .state
@@ -364,6 +364,7 @@ fn after_answer(shared: &Shared, gen: u64) -> Next {
         .collect();
     let mut phase = shared.lock().state.phase();
     for call_id in calls {
+        port.record_tool(&call_id, TOOL_UNAVAILABLE, true);
         phase = shared.turn_step(
             gen,
             TurnStep::ToolDone {
