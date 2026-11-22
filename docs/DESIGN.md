@@ -1461,6 +1461,136 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **不做的事。** 不清理旧的工具结果，不裁剪历史，不注入记忆。这些都会改写前缀，v0.2 也没有需求。上下文满了，办法是新开对话。
 
+#### 4.9.13 对话历史与恢复（2026-11-22）
+
+维护者 2026-11-22 决定：AI 对话不绑在设备连接上（§4.9.9 生命周期），并且可以像 Codex CLI 的 `/resume` 那样回看和接着聊以前的对话。本节定义对话在磁盘上的位置、历史列表、恢复、搜索、`/` 命令菜单、保留与删除。**新增磁盘格式**，维护者已批准方向。
+
+**范围。** 应用同一时刻只有一个活动对话。对话可以跨设备：它的内容可以引用不同设备的终端，也可以不涉及任何设备。设备相关的审计（连接、终端读取之外的动作、`host.probed` 等）仍写进设备会话目录的 `events.jsonl`（§4.13）；对话自己的 AI 侧审计写在对话目录里。
+
+**不迁移。** 旧版 `chat.jsonl`（会话目录里的）不迁移，不读，不删除。v0.2 之前没有发布过，不存在需要保住的用户数据。
+
+**目录。** `<SERUX_HOME>/conversations/<conversation_id>/`。这个目录固定在 `<SERUX_HOME>` 下，不受 `storage.sessions_dir`（§4.13.1）影响：`sessions_dir` 只管会话记录。
+
+| 文件 | 内容 |
+|---|---|
+| `meta.json` | 对话摘要，字段见下 |
+| `chat.jsonl` | 格式同 §4.13：`v`、`seq`、`ts`、`turn`、`kind`（`out`、`in`、`tool`、`note`）、`endpoint`、`model`、`prompt_version`、`body`、`usage`。内容已脱敏，只追加 |
+| `events.jsonl` | 这个对话的 AI 侧审计事件，格式同 §4.13（`seq`、`prev_hash`，ADR-0012），公共字段里 `session_id` 换成 `conversation_id`，`connection_id` 为空 |
+
+**id 规则。** `YYYYMMDD-HHMMSS-<4 位小写十六进制>`，UTC，与会话目录同一套时间写法，后缀取自系统随机数。按字符串排序等于按创建时间排序。用 `create_dir`（不是 `create_dir_all`）创建，目录已存在就换后缀重试，最多 8 次，仍失败则这一轮不发送（RL-10）。命令从窗口收到的 id 先按正则 `^\d{8}-\d{6}-[0-9a-f]{4}$` 校验，再拼路径，窗口不传路径（与 §4.14.6 一致）。
+
+**`meta.json` 字段。** 写入用临时文件加改名，每个回合结束后更新一次，所以崩溃后最多少记一个回合的 `turns` 和 `updated_at`，不影响恢复（恢复读 `chat.jsonl`，不读 `meta.json`）。
+
+| 字段 | 取值 | 谁读 |
+|---|---|---|
+| `schema_version` | 整数，现为 1 | 读取方判断能否解析；比本版本新则按“不可读”处理，不改写 |
+| `id` | 同目录名 | 列表、校验目录名与内容一致 |
+| `title` | 见下，可为空串 | 列表第一行、搜索 |
+| `device_ids` | 设备 id 列表，按首次出现的顺序，最多 20 个，去重 | “当前设备”过滤；列表上的设备标签 |
+| `created_at`、`updated_at` | RFC 3339 UTC | 列表排序和显示；保留期判断（`updated_at`） |
+| `last_endpoint_id`、`last_model` | 最近一次请求用的端点 id 和模型名 | 恢复时默认端点；列表上的模型名 |
+| `turns` | 已开始的用户回合数 | 列表显示；为 0 的对话不出现在列表里 |
+| `resumed_from` | 可省，`{ id, line }`，见“损坏的行” | 只用于说明来历，列表里显示“续自 …” |
+
+`device_ids` 的来源：每次 `Send` 带的当前设备（窗口当前标签的设备，没有则不记），加上该条消息里引用卡片和读取工具触及的设备。这些字段只含 id，不含设备名、端口、主机、凭据。设备改名或删除后，列表按 id 去设备档案里取当前名字，取不到显示“已删除的设备”。
+
+**标题规则。** 取第一条用户消息的 `text`（不含引用卡片内容），用已经脱敏的那一份，把所有空白（含换行）合并成一个空格，去首尾空白，取前 60 个字符（按 Unicode 标量值数，不拆字符），被截断时末尾加“…”（不计入 60）。结果为空（只发了引用卡片）则存空串，界面显示本地化的“无标题”。标题只在对话创建时设置一次，没有重命名（本版不做）。界面当文本显示（RL-15）。标题来自脱敏后的文字，所以不会带出凭据（RL-03、RL-08）。
+
+**什么时候创建目录。** 第一次 `Send` 进入 `Preparing` 时创建，早于脱敏之后的首次外发确认，因为 `consent.cloud`、`redaction.changed` 这类事件需要一个落点。顺序：创建目录和 `meta.json`（`turns` 为 0）→ 把待写队列并入 `events.jsonl`（见下）→ 写 `conversation.started`（`conversation.resumed` 见恢复一节）→ 写 `llm.request`，随后把 `turns` 更新为 1 → 发送。任何一步写不进去，这一轮不发送，错误种类沿用 `llm.request` 写不进去时的那一种（RL-10）。首条消息被外发确认拒绝时，目录里只有 `meta.json` 和 `events.jsonl`；`turns` 仍为 0，所以这样的空对话不出现在列表里，保留期到期时和其他对话一起清理。
+
+**审计分工。**
+
+| 位置 | 事件 |
+|---|---|
+| 对话 `events.jsonl` | `conversation.started`、`conversation.resumed`、`llm.request`（payload 增加 `device`，可空）、`llm.error`、`consent.cloud`、`redaction.changed` |
+| 设备会话 `events.jsonl` | 其余所有事件（`connection.state`、`action.*`、`host.probed`、`takeover`、`stop` 等），格式和位置不变 |
+
+写入规则不变：先写审计再发字节，写不进去就拒绝 AI 动作（RL-10）；`chat.jsonl` 写入失败只告警，不阻止发送（§4.13）。没有活动对话（还没发过第一条消息）时，对话 `events.jsonl` 不存在。
+
+**待写队列 `pending-events.jsonl`（T54）。** 保留，职责缩小：只接收“设置改动发生时没有活动对话目录”的 `redaction.changed`（应用刚启动、或刚点了“新对话”还没发消息）。有活动对话目录时，`redaction.changed` 直接 fsync 写进它的 `events.jsonl`，写成功才确认设置改动，写不进去则撤回改动并报错，保证与原来同样的“没有未记录的设置变化”。队列在创建对话目录（新建或恢复）时按顺序并入该对话的 `events.jsonl`，并入成功后才重写队列文件；并入失败这一轮不发送，文件原样保留。其余规则（先落盘再确认、启动时遇到无法解析的行就启动失败、崩溃后可能重复但不丢）不变。
+
+**恢复。** `Resume { id, endpoint_id? }` 是新的 `AiOp`，命令 `conversation_resume` 调它。步骤：
+
+1. 只读 `chat.jsonl`，不读会话目录、不读 `conn-*.jsonl`。恢复所用的文字只来自已经脱敏的 `out`、`in`、`tool` 行，所以不会重放任何不在 `out` 行里的设备输出（RL-08、RL-16 对原始字节的保存不受影响）。
+2. 按 `seq` 顺序重建线上历史：`out` 行的 `body` 是追加的线上消息，`in` 行是收齐的助手内容块，`tool` 行折成紧随助手消息之后的用户消息里的 `ToolResult`，顺序和实时循环相同（§4.9.10）。`note` 行只用于界面显示。
+3. 套用 §4.9.10 的不变量：有 `ToolUse` 而没有对应结果的（崩溃或停止时留下的），追加固定的 `is_error` 结果“已被用户停止，未执行”；入参未收齐的不进历史。
+4. 不透明块（带签名的思考块、compaction 块）只有在该行的 `model` 与这次要用的模型相同、协议也相同时才原样放回，否则丢弃，并在第一次发送时写一行 `note`（规则同 §4.9.10 不变量 6）。思考摘要若没有签名则永远不放回。
+5. 重建出的历史文字再过一次当前的脱敏器（占位符本身不会被再次替换，要有测试）。脱敏出错则不发送（RL-08）。这样恢复之后才新开启的脱敏类别、新增的自定义词对旧内容也生效。
+6. 计量：`measured` 为 0，`estimated` 按每 3 字节 1 token（§4.9.12）。超过端点上限的 50% 时，从最早的回合起整轮丢弃（一个回合 = 一条用户消息到它引出的最后一条助手消息，工具往返不拆开），直到不超过 50%，把丢弃的轮数 N 放进 `Notice(resume_truncated)`，界面显示“已截断较早的 N 轮”，同时显示上下文计量。50% 给本回合的工具读取额度和回复留空间（§4.9.12 的 40%）。被丢弃的轮只是不进线上历史，仍在界面上显示（变淡，标“不在上下文里”），`chat.jsonl` 不变。
+7. 对话 id 不变，后续的行继续追加到同一个 `chat.jsonl`，`seq` 接着最后一行；`meta.json` 的 `updated_at` 在发送时更新；写 `conversation.resumed`（端点、模型、丢弃轮数）。
+
+**恢复后的第一次发送。** 照常走同一条路径：`Consent::check`、脱敏、`llm.request` 写入，没有“已经检查过”的捷径（RL-08）。端点可能和上次不同，所以 `cloud` 端点按“这个设备（或无设备）对这个端点”重新判断，没确认过就先 `NeedConsent`。
+
+**没有设备的对话如何判断外发确认和脱敏设置。** 现有规则按设备记确认和脱敏设置（F-DEV-07、§4.11）。对话没有当前设备时：脱敏用默认类别、没有自定义词；`cloud` 端点的确认记在对话自己的 `events.jsonl`（`consent.cloud`，`device` 为空），每个对话每个端点问一次，不写进任何设备档案。对话带了设备（当前标签有设备，或引用、读取触及设备）时仍按该设备的档案判断。待确认：见本节末的“待决定”。
+
+**换端点。** 默认用 `last_endpoint_id`。该端点已被删除，或没有配置密钥，`conversation_resume` 返回 `EndpointMissing`，带原端点 id，窗口让用户在已配置端点里选一个，再带 `endpoint_id` 重试。用户在恢复时或之后选了别的端点：
+
+- 同协议：复用历史，不透明块按上面第 4 步处理。
+- 跨协议：历史保留文字和工具往返（内部消息模型与协议无关），丢弃全部不透明块，并写 `note`。与实时对话里跨协议换端点开新对话（§4.9.10 不变量 6）不同：实时对话里换端点发生在一次正在进行的思考链中，恢复则是用户明确要接着聊。含 compaction 块的对话不能跨协议恢复，返回 `NotPortable`，窗口提示“这个对话使用了服务端压缩，只能用同一类端点继续”，因为压缩块之前的内容已不在记录里。
+
+**并发。** 同一时刻一个活动对话。`Resume` 和 `New` 一样：先确认当前回合是空闲的，运行中返回 `Busy`（用户先停止）；然后当前对话已经完整落盘（`chat.jsonl` 每个回合写完才返回，`meta.json` 每回合更新），直接换成目标对话，发 `Reset` 和 `ConversationChanged`。恢复的是当前正在用的对话时什么也不做。同一个对话目录不会同时被两个对话对象打开。
+
+**损坏的行。** 重建时遇到无法解析的行（JSON 错误、`v` 不认识、`seq` 不连续）就在该行停止，不跳过也不猜，`conversation_resume` 成功返回，带 `Notice(resume_partial, line)`，界面写明“第 N 行起无法读取，只恢复了之前的内容”。因为解析总会在坏行停下，继续往原文件追加没有意义，所以此时把已读到的有效前缀复制到新的对话目录（新 id，`meta.json` 的 `resumed_from = { id, line }`，标题沿用），在新目录里继续；原目录不动，仍可查看和删除。`meta.json` 无法解析的目录不进入恢复，见“列表”。
+
+**命令。** 全部在 `src-tauri/src/conversation_commands.rs`。窗口只传 id 和查找文字，不传路径。对话相关的 `ai_*` 命令不再带设备：`ai_attach()` 取当前对话的快照，事件里的 `conversation` 字段由设备 id 改为对话 id；`ai_send` 带可省的 `device`（当前标签的设备）。
+
+| 命令 | 参数 | 返回 | 说明 |
+|---|---|---|---|
+| `conversation_list` | `{ device?, query?, limit, cursor?, requestId? }` | `{ items[], nextCursor?, partial }` | `limit` 1 到 50。按 `updated_at` 倒序，`cursor` 是不透明字符串（上一页最后一条的 `updated_at` 加 id）。`device` 给出时只列 `device_ids` 含它的。`query` 见搜索 |
+| `conversation_get_meta` | `{ id }` | `meta.json` 全部字段加 `bytes`（目录大小） | 列表里的“详情”和删除确认用 |
+| `conversation_resume` | `{ id, endpointId? }` | 快照（同 `ai_attach`）加 `truncatedTurns` | 错误：`NotFound`、`Unreadable`、`Busy`、`EndpointMissing`、`NotPortable` |
+| `conversation_delete` | `{ id }` | `{ removed: bool }` | 活动对话返回 `InUse`，要先“新对话” |
+| `conversation_clear_all` | 无 | `{ removed, failed[] }` | 活动对话不删。`failed` 只含目录名 |
+
+`items[]` 的每一项：`id`、`title`、`deviceIds`、`createdAt`、`updatedAt`、`lastModel`、`lastEndpointId`、`turns`、`unreadable`（bool）、`snippet`（只在有 `query` 时有，最长 120 个字符，纯文本）。设备名不在这里，窗口按 `deviceIds` 取设备档案。
+
+**事件增加。** `AiOp` 增加 `Resume`。`AiEvent` 增加 `ConversationChanged { id }`（`New`、`Resume`、首次发送创建对话目录后各发一次），`Notice.kind` 增加 `resume_truncated`（带 `turns`）、`resume_partial`（带 `line`）、`resumed`。`Closed` 事件保留为类型但不再发出。`Reset` 在 `New` 和 `Resume` 时发，`seq` 不归零。
+
+**列表。** 读最近 1000 个目录（按 id 倒序）的 `meta.json`，在 `spawn_blocking` 里做，不读 `chat.jsonl`。`meta.json` 缺失、无法解析或 `schema_version` 比本版本新的目录不跳过：列成 `unreadable = true` 的条目（标题位置显示目录名，不可恢复），只在“全部”下出现，只提供删除。`turns` 为 0 的对话不列出。
+
+**搜索。** `query` 去首尾空白后 1 到 200 个字符，否则返回“不能使用”。匹配对象：标题，以及 `chat.jsonl` 里用户消息和助手回复的文字（`out` 行里的用户文字、`in` 行里的 `text` 块）；不搜工具结果、思考、设备输出。字面匹配，不区分大小写（两边都转小写比较），不支持正则，不处理通配符。逐行流式读，每读 1024 行问一次 `should_stop`（同 §4.14.7 的 `search_cancelable`），为真则以“已取消”结束且不返回部分结果；窗口每次发新的 `conversation_list` 都带新的 `requestId`，后端收到新 id 就让旧请求的 `should_stop` 变真，所以边打字边搜不会堆积。上限：每次调用最多读 500 个对话、总共 64 MiB，到上限时 `partial = true`，界面写“只搜索了最近的部分对话”，用户可缩小设备范围。命中后同一个对话不重复列出，`snippet` 取第一处命中前后各约 40 个字符。
+
+**历史界面（原型图 12）。** 面板头部有“历史”图标，`/resume` 打开同一个界面，它盖住对话区，不离开面板。内容自上而下：搜索框（输入后 250 ms 触发 `conversation_list`）；“当前设备 / 全部”分段开关（当前标签有设备时默认“当前设备”，否则“全部”，窗口内记住，不写盘）；列表，每行是标题（单行省略）、`updated_at`（相对时间，悬停显示完整时间）、设备标签（`device_ids` 的第一个，多于一个时加“+N”）、模型名、删除图标；有搜索词时每行下面多一行 `snippet`。滚到底继续取下一页。Up/Down 移动，Enter 恢复，Delete 键删除（先确认），Esc 回到对话。回合运行中点恢复，提示“请先停止当前回合”。恢复成功后回到对话区并滚到底。
+
+**`/` 命令菜单（原型图 12）。** 命令都是本地命令，不发给模型，不写 `chat.jsonl`，也不写审计（它们要做的事自己有记录：`New`、`Resume`、`SwitchEndpoint` 各自写自己的事件）。
+
+| 命令 | 作用 |
+|---|---|
+| `/resume` | 打开历史界面。`/resume 文字` 把“文字”填进搜索框 |
+| `/new` | 发 `New`，开始新对话（旧对话已落盘，不需要确认） |
+| `/model` | 打开模型选择器（§3.6） |
+| `/stop` | 发 `Stop`。回合运行时输入框仍可输入，只接受 `/` 命令，普通文字按 Enter 返回 `Busy` 提示 |
+| `/help` | 在对话区插入一条只在界面上存在的说明，列出这几条命令，不写盘，重载后消失 |
+
+行为：输入框内容以 `/` 开头、且光标前没有空白时菜单在输入框上方展开；随输入过滤（命令名前缀匹配，不区分大小写，没有前缀匹配时回退为包含匹配）；Up/Down 循环移动，Enter 运行高亮项并清空输入框，Tab 把高亮项补全到输入框（带一个空格，不运行），Esc 关闭菜单并保留输入。输入法正在组字时 Enter 不被菜单拦。菜单项显示命令名和一句本地化说明，焦点始终留在输入框，列表用 `role="listbox"`、输入框 `aria-activedescendant`。
+
+未知命令：内容只有一个以 `/` 开头的词（不含空白）且不是已知命令时，按 Enter 不发送，输入保留，显示本地化提示“没有这个命令：/xxx。输入 / 查看可用命令”。要发送真以 `/` 开头的文字（例如 `/etc/hosts` 的问题），在前面加一个空格，发送前去掉开头的空白；含空白或换行的内容，只要第一个词不是已知命令，当普通消息发送。所有文案走 `t()`（RL-19）。
+
+**保留。** `config.toml` 的 `[storage]` 新增 `conversation_retention`：`7d`、`30d`、`90d`、`never`，默认 `30d`，旧文件没有这个键时按 `30d` 读，取值不在范围内按 §4.13.1 的规则整份回落默认并提示。设置窗口“日志与存储”里新增一行“对话历史保留”，控件和样式同“保留时长”（下拉：7 天、30 天、90 天、永久，原型图 6）。两项互相独立。
+
+按 `meta.json` 的 `updated_at` 判断过期（比“现在减去保留天数”早）；`meta.json` 无法读取时退回目录名里的时间。接着聊过的老对话因此不会按创建时间被删。清理时机：应用启动时，在会话目录清理之后、任何对话创建之前一次；设置里“立即清理”点下时一次。`never` 时两处都不删。活动对话目录不碰。删除方式同 §4.13.2（逐个删整个目录，不跟随符号链接，删不掉的按目录名报告，不中止）。
+
+**占用与预览。** `storage_usage` 返回值增加 `conversations`（个数）、`conversationBytes`、`expiredConversations`、`expiredConversationBytes`；`storage_clean` 返回值增加 `removedConversations`、`freedConversationBytes`，`failed` 里同样只含目录名。“当前占用”一行分开写两个数：会话记录和对话历史，对话历史不并入会话记录的数字。同一个“立即清理”按钮同时处理两类：确认框里写两行（将删除多少个会话、多少个对话、各释放多少），哪一类为 0 就不写那一行，两类都为 0 或两项都设为永久时按钮置灰。窗口传来的数字不被信任，命令重新计算。
+
+**手动删除。** 历史界面每行有删除图标，点后弹确认框（标题、`updated_at`、“不可恢复，其审计记录一并删除”），确认才调 `conversation_delete`。界面底部有“清空历史”，点后弹确认框写明个数和大小，确认才调 `conversation_clear_all`。活动对话两处都不删，界面说明“当前对话正在使用，先点‘新对话’”。“新对话”只是开始一个新的空对话，不删任何东西。删除对话目录会同时删除它的 `events.jsonl`；这和会话目录到期删除是同一类操作（§4.13.2），与 RL-25 不冲突，因为审计在运行期间仍然只追加，删除是用户的整个对话的删除。
+
+**记忆（RL-23）。** 对话历史不进入记忆候选的来源（RL-23 不变）：记忆只在用户明确保存时产生，仍然不含凭据，R2 结果和失败动作不入候选。恢复一个旧对话不触发任何记忆写入。
+
+**失败情形。**
+
+| 情形 | 行为 |
+|---|---|
+| `meta.json` 损坏或缺失 | 列表里显示为“无法读取”的条目，可删除，不可恢复，不影响其他条目 |
+| `chat.jsonl` 某行无法解析 | 在该行停止重建，提示行号，已读到的前缀复制到新对话继续（见上） |
+| 原端点被删除或没有密钥 | `EndpointMissing`，窗口让用户选端点后重试 |
+| 脱敏器出错 | 恢复本身成功，第一次发送被拒绝并显示原因（RL-08） |
+| 创建对话目录或写 `events.jsonl` 失败 | 这一轮不发送（RL-10），终端不受影响（RL-06） |
+| 列表或搜索读盘失败 | 列表显示本地化的错误句子，对话区照常可用 |
+| 恢复时当前回合在运行 | `Busy`，先停止 |
+| 搜索被新的输入取消 | 不返回部分结果，不报错 |
+
+**待决定（评审时确认，实现前不要假设）。** (1) 没有设备的对话，`cloud` 端点的外发确认记在对话里、每个对话每个端点问一次（上文）；也可改成全局记一次。(2) 跨协议恢复允许（丢弃不透明块），与实时跨协议换端点的做法不同。(3) 恢复时上下文预算 50%。(4) 对话是否需要单独的 ADR。
+
 ### 4.10 模型适配器
 
 `serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明块）和适配器接口。适配器只有三种（Anthropic、OpenAI 兼容、脚本化的 `MockProvider`），是封闭集合，所以用枚举分发，不用 trait 对象，也就不需要装箱的 `Stream` 和 `futures-util`（ADR-0043 D-J）：
@@ -1613,7 +1743,7 @@ impl ModelStream {
 | Windows | `%USERPROFILE%\.serux\` |
 | Ubuntu | `~/.serux/` |
 
-环境变量 `SERUX_HOME` 可覆盖根目录。根目录下：`sessions/` 会话记录，`known_hosts` 主机密钥，`tags.json` 客户标签库，`stats/YYYY-MM.json` 本地月度统计（v0.2 之后，ADR-0041），其余为配置、规则、自定义配置文件和各 ADR 约定的子目录。
+环境变量 `SERUX_HOME` 可覆盖根目录。根目录下：`sessions/` 会话记录，`conversations/` AI 对话历史（§4.9.13），`known_hosts` 主机密钥，`tags.json` 客户标签库，`stats/YYYY-MM.json` 本地月度统计（v0.2 之后，ADR-0041），其余为配置、规则、自定义配置文件和各 ADR 约定的子目录。
 
 会话目录 `<SERUX_HOME>/sessions/<YYYYMMDD-HHMMSS>-<device-slug>-<short-id>/`：
 
@@ -1622,7 +1752,7 @@ impl ModelStream {
 | `meta.json` | 设备档案快照（含标签 `id` 和 `name` 快照）、连接配置（不含凭据）、Serux 版本、`schema_version` |
 | `conn-<id>.jsonl` | 原始收发字节，每行一帧：`v`、`ts`（RFC 3339 UTC，纳秒精度）、`dir`（`rx`、`tx`）、`kind`（`data`、`secret_redacted`）、`enc`（`utf8`、`b64`）、`data`。字节解码为 UTF-8 后再编码能得到原字节时用 `utf8`，否则用 `b64`（RL-16）。凭据帧只有 `kind`，无 `data` 和长度 |
 | `events.jsonl` | 审计事件，每行一个 JSON，`seq` 单调递增，含前一行的 SHA-256（ADR-0012） |
-| `chat.jsonl` | 发往模型的内容（脱敏后）和模型返回内容 |
+| `chat.jsonl` | 不再写在这里，见 §4.9.13（旧文件不迁移） |
 
 审计事件公共字段：`seq`、`ts`、`session_id`、`type`、`actor`（`user`、`ai`、`system`）、`connection_id`、`action_id`、`payload`、`prev_hash`。
 
@@ -1635,11 +1765,11 @@ impl ModelStream {
 | `tool` | 工具名、入参、结果文字（已脱敏、已包装、已截断）、`is_error` |
 | `note` | 停止、失败、丢弃的思考块等：`what` 加固定原因 |
 
-`chat.jsonl` 在会话目录里，随会话创建和结束（§4.9.9）。不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
+`chat.jsonl` 原在会话目录里；2026-11-22 起写在对话目录 `<SERUX_HOME>/conversations/<id>/` 里，格式不变（§4.9.13）。不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
 
 事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（某设备对某个 `cloud` 端点的首次外发确认，含结果）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。
 
-`redaction.changed` 的待写队列：设备没有打开的会话时，这类事件没有 `events.jsonl` 可写。它们先追加到 `<SERUX_HOME>/pending-events.jsonl`（与 `devices.json` 同目录），每行一个 JSON：`device`、`ts`（RFC 3339）、`event_type`、`actor`、`payload`。每行追加后立即 fsync，写成功才确认设置改动；写不进去则撤回这次改动并报错，不会有未记录的设置变化。`payload` 只含类别名或“词已添加/已删除”，不含自定义词和凭据。下一次发送前（`Consent::check`）把该设备的待写事件按顺序写进它当前会话的 `events.jsonl`；写不进去时这一轮不发送（RL-10），文件原样保留。只有事件写入会话成功之后才重写文件（临时文件、fsync、改名），队列清空时删除文件。应用启动时读回该文件；有无法解析的行时启动失败，不跳过，避免丢审计事件。写会话成功后、重写文件前崩溃，下次启动可能把同一事件再写一次（重复，不丢失）。
+`redaction.changed` 的待写队列：设备没有打开的会话时，这类事件没有 `events.jsonl` 可写。它们先追加到 `<SERUX_HOME>/pending-events.jsonl`（与 `devices.json` 同目录），每行一个 JSON：`device`、`ts`（RFC 3339）、`event_type`、`actor`、`payload`。每行追加后立即 fsync，写成功才确认设置改动；写不进去则撤回这次改动并报错，不会有未记录的设置变化。`payload` 只含类别名或“词已添加/已删除”，不含自定义词和凭据。下一次发送前（`Consent::check`）把该设备的待写事件按顺序写进它当前会话的 `events.jsonl`；写不进去时这一轮不发送（RL-10），文件原样保留。只有事件写入会话成功之后才重写文件（临时文件、fsync、改名），队列清空时删除文件。应用启动时读回该文件；有无法解析的行时启动失败，不跳过，避免丢审计事件。写会话成功后、重写文件前崩溃，下次启动可能把同一事件再写一次（重复，不丢失）。2026-11-22 起事件并入的是对话目录的 `events.jsonl` 而不是设备会话的，且有活动对话目录时不再经过这个队列，见 §4.9.13。
 
 失败处理：审计写入失败时，所有 AI 动作被拒绝，终端继续工作，界面报警（RL-10）。应用异常退出后重新打开会话时，没有 `action.finished` 的动作显示为 `unknown`。
 
@@ -1653,6 +1783,7 @@ impl ModelStream {
 | `appearance` | `theme` | `dark`、`light`、`system` | 空（未选过，首启弹选择） | 窗口 |
 | `appearance` | `font_size` | 整数 12 到 18 | 13 | 窗口，界面字号和终端字号 |
 | `storage` | `retention` | `7d`、`30d`、`90d`、`never` | `30d` | T42 清理 |
+| `storage` | `conversation_retention` | `7d`、`30d`、`90d`、`never` | `30d`（旧文件没有这个键时按 `30d` 读） | 对话历史清理（§4.9.13） |
 | `storage` | `sessions_dir` | 绝对路径字符串；缺省或空串表示默认 | 缺省（`<SERUX_HOME>/sessions`） | `session_dir::sessions_root`，所有会话记录的读写 |
 | `terminal` | `scrollback_lines` | 整数 1000 到 100000 | 10000 | 终端面板 |
 | `terminal` | `font_family` | 字体名或逗号分隔的字体列表，最长 200 个字符，不含控制字符和 `; { } < > \` | 空（用 §3.1.10 的默认列表） | 终端面板，排在默认列表之前 |
@@ -1679,7 +1810,7 @@ impl ModelStream {
 
 #### 4.13.2 保留与清理（T42，F-AUD-04）
 
-默认保留 30 天，可改 7、30、90 天或永久（`storage.retention`，PRD §12.2 的 P-02）。原型图 6 只画了 30、90、永久，7 天一档按 PRD 补上。
+默认保留 30 天，可改 7、30、90 天或永久（`storage.retention`，PRD §12.2 的 P-02）。原型图 6 只画了 30、90、永久，7 天一档按 PRD 补上。对话历史的保留是另一项设置（`storage.conversation_retention`），见 §4.9.13。
 
 **判断过期。** 只看会话目录名里的时间戳（`YYYYMMDD-HHMMSS`，按 UTC，目录由 `now_utc` 创建）：比“现在减去保留天数”早的算过期。不读会话目录里的任何文件内容，不看修改时间。名字不合规的目录不是会话，不碰。
 
@@ -2137,6 +2268,15 @@ v0.1 注册的命令：
 | AC-88 | 串口重新连接：用标签的端口和最新记录里的线路参数、同一个连接名重新打开，成功后提示块消失、画面重新开始；端口不在列表里时给本地化的“找不到串口”，旧连接不关，标签保持断开；记录里端口对不上时不猜参数；打开失败给 `serial.failure.*` 的话并可再试。SSH 重新连接走 `session_reconnect`，失败给 `ssh.failed.*` 的话，用户取消不报错。连按两次只拨一次 |
 | AC-89 | AI 侧栏（T57）：窗口里打开过连接后右侧出现 AI 侧栏，菜单“视图 → AI 侧栏”和 `Ctrl+]` 切换，折叠成窄条且不写盘；没有配置端点时只显示一句说明和“去设置”（打开设置并定位到“模型端点”）；输入框 Enter 发送、Shift+Enter 换行（输入法组字时 Enter 不发送），回合运行时输入框禁用并显示“停止”，Esc 在面板内也停止；助手和用户文字都作为文本节点显示，不当 HTML。对话不依赖连接（取代 AC-75 的“对话随会话结束”）：没有打开的连接时输入框、“发送”、“新对话”照常可用，面板不置灰；输入框上方出现可关闭的提示（关闭后本次窗口内不再出现，连接打开后消失）；读终端的引用类功能禁用并写明原因；最后一个连接关闭或新连接打开都不换掉当前对话 | M |
 | AC-90 | 会话记录查找的正则选项：`regex` 开时按正则读，关时仍是字面文字；语法错误、模式超过 1000 字符、编译后过大各返回 `pattern_invalid`、`pattern_too_long`、`pattern_too_complex`，窗口显示对应的本地化句子，不含库的原文；`wholeWord` 对正则逐个匹配检查两侧词边界；汉字可被找到；`should_stop` 每 1024 行问一次，字面与正则一样；查找栏里 `.*` 开着时“在会话记录中查找”链接仍出现并带上该选项 | M |
+| AC-91 | 对话不依赖连接：没有打开任何连接时可以发送消息并得到回复，输入框不因最后一个连接关闭而置灰；最后一个连接关闭时进行中的回合不被中止；对话继续写同一个 `<SERUX_HOME>/conversations/<id>/`，`chat.jsonl` 和 AI 侧审计事件（`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`）都在其中，会话目录里不再有 `chat.jsonl`。首次发送创建目录，写不进去（注入故障）时不发送（RL-10） | M |
+| AC-92 | 对话目录格式：id 符合 `YYYYMMDD-HHMMSS-<4 位十六进制>` 且按字符串排序等于创建顺序；`meta.json` 含 §4.9.13 列出的全部字段，标题取第一条用户消息脱敏后的文字，空白合并、取前 60 个字符、截断时加“…”，不含凭据；`device_ids` 跨设备累加、去重、最多 20 个；命令收到不合 id 格式的字符串时拒绝，不拼路径 | M |
+| AC-93 | 恢复：对一段含文字、两次工具调用和被停止回合的 `chat.jsonl` 恢复后，重建的线上历史满足 §4.9.10 的不变量 1 到 4，条目与原对话一致；不读会话目录；之后的行追加到同一个 `chat.jsonl`，`seq` 连续；恢复后第一次发送仍走外发确认、脱敏和 `llm.request` 写入，注入脱敏故障时请求不发出（RL-08）；`cloud` 端点未确认过时先出现 `NeedConsent` | M |
+| AC-94 | 恢复时的端点与上下文：同协议端点复用历史并丢弃模型不匹配的思考块且写 `note`；跨协议端点只保留文字和工具往返；含 compaction 块的对话跨协议恢复返回 `NotPortable`；原端点被删除时返回 `EndpointMissing`，选端点后重试成功；历史超过上限的 50% 时从最早的整轮丢弃，界面显示“已截断较早的 N 轮”和上下文计量，`chat.jsonl` 不变；回合运行中恢复返回 `Busy` | M |
+| AC-95 | 损坏处理：`chat.jsonl` 中间有一行无法解析时在该行停止，提示行号，有效前缀被复制到新对话目录继续（`resumed_from` 记来历），原目录不变；`meta.json` 损坏的目录在列表里显示为“无法读取”，不可恢复、可删除，其他条目正常；`schema_version` 比本版本新的目录同样处理 | M |
+| AC-96 | 历史列表与搜索：`conversation_list` 按 `updated_at` 倒序分页，`device` 过滤只列含该设备的对话，`turns` 为 0 的不列出；`query` 对标题和用户、助手文字做字面、不区分大小写的匹配，不搜工具结果；新请求取消旧请求且不返回部分结果；超过 500 个对话或 64 MiB 时 `partial` 为真；`snippet` 是纯文本。界面上“当前设备 / 全部”开关、搜索、Up/Down/Enter/Delete/Esc 键盘操作可用，历史图标和 `/resume` 打开同一界面 | M |
+| AC-97 | `/` 命令菜单：输入框首字符为 `/` 时展开，随输入过滤，Up/Down 移动，Enter 运行，Tab 补全不运行，Esc 关闭保留输入，输入法组字时 Enter 不被拦；五个命令都不产生模型请求、不写 `chat.jsonl`；未知的单词命令按 Enter 不发送并显示本地化提示；前面加空格的 `/etc/hosts` 作为普通消息发送；回合运行时 `/stop` 可用，普通文字返回 `Busy` 提示 | M |
+| AC-98 | 保留与删除：`storage.conversation_retention` 的 `7d`、`30d`、`90d`、`never` 读写往返，缺省按 `30d`，取值非法时整份回落默认并提示；启动时在会话清理之后清理过期对话，按 `updated_at` 判断，`never` 不删，活动对话不删；“立即清理”确认框分别写会话和对话的个数与大小，命令重新计算；单个删除和“清空历史”各需确认，活动对话返回 `InUse` 或被跳过，删不掉的只按目录名报告；占用一行分开显示会话记录和对话历史 | M |
+| AC-99 | 待写队列：没有活动对话目录时改脱敏设置，事件先写入 `pending-events.jsonl`，首次发送时按顺序并入新对话的 `events.jsonl` 后才清空队列，并入失败则不发送；有活动对话目录时事件直接写入其 `events.jsonl`，写不进去则设置改动被撤回。不含自定义词和凭据（金丝雀） | M |
 
 ## 8. 测试与验证策略
 
@@ -2174,6 +2314,7 @@ v0.1 注册的命令：
 | P-12 | Anthropic API 细节 | 模型 ID、beta header、`fallbacks`、compaction 在实现时按官方文档复核 | engineering | §4.10.1 |
 | P-13 | DTR/RTS 行为 | 各平台和 FTDI、CP210x、CH340 驱动打开端口时的 DTR 行为 | engineering（HIL） | F-SER-03 |
 | P-14 | 历史记录抑制 | Ubuntu 24.04 默认 `HISTCONTROL` 对前导空格命令的效果 | engineering | §4.7.2 |
+| P-15 | 对话历史的四个取舍 | 无设备对话的 `cloud` 外发确认记在对话里还是全局；跨协议恢复是否允许；恢复时上下文预算 50%；是否为 §4.9.13 单独写 ADR | 维护者 | §4.9.13、AC-94 |
 
 占位符：`<SCROLLBACK_LINES>`、`<BACKLOG_BYTES>`、`<CONTEXT_CONFIRM_BYTES>`、`<LLM_IDLE_TIMEOUT_S>`、`<STOP_LATENCY_MS>`、`<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<HOTPLUG_POLL_MS>`、`<STATE_TIMEOUT_MS>`、`<EXEC_TIMEOUT_S>`、`<EXEC_TIMEOUT_MAX_S>`、`<MAX_SERIAL_CMD_BYTES>`、`<INTERRUPT_GRACE_MS>`、`<USER_IDLE_MS>`、`<MAX_AGENT_STEPS>`、`<MAX_KEYS_TEXT>`、`<TOOL_RESULT_MAX_BYTES>`、`<CONTEXT_COMPACT_THRESHOLD>`、`<DEFAULT_EFFORT>`、`<LLM_MAX_RETRIES>`、`<SSH_RECONNECT_POLICY>`、`<LOG_QUEUE_BYTES>`、`<UI_FLUSH_MS>` 为实现参数，在对应版本的 `tasks/<version>/spec.md` 中给出初值并在测试中校准。
 
@@ -2271,3 +2412,4 @@ v0.1 注册的命令：
 | 2026-11-22(z) | 会话记录查找支持正则（§4.14.7、§3.1.10、AC-90）：`record_search` 的 `options` 增加 `regex`；`serux-store` 新增依赖 `regex` =1.13.1（`default-features = false`，`std`、`unicode-case`、`unicode-perl`，MIT OR Apache-2.0，维护者 2026-11-22 批准，Cargo.lock 里本已有该版本）；模式最长 1000 字符，程序大小限 256 KiB；全词匹配逐个检查匹配两侧而不改写模式；错误值增加 `code`（`pattern_invalid` 等），窗口只显示本地化句子；`search_cancelable` 增加每 1024 行问一次的 `should_stop`，尚未接取消命令；记录查看面板有第三个开关 `.*`，查找栏里 `.*` 开着时链接也出现。不改磁盘格式 |
 | 2026-11-22(aa) | 拒答详情（§4.9.9）：`StreamEvent::Stop` 增加 `refusal: Option<RefusalDetails>`（`category`、`explanation`，Anthropic `stop_details`），`TurnError` 增加 `explanation`，`category` 由它填入；供应商文字按不可信处理并限长；OpenAI 兼容路径不变。不加依赖，不改磁盘格式 |
 | 2026-11-22(ab) | 主页标志（§3.1.11）去掉蓝色填充底：改为透明底上的圆角细框加淡环，`>` 提示符和光标块用终端的颜色。应用图标、标题栏标志不变。原型里没有主页，不用改。不加依赖，不改磁盘格式 |
+| 2026-11-22(ac) | 对话历史与恢复（设计，未实现，待评审）：新增 §4.9.13。对话不绑设备连接（取代 §4.9.9 的“对话的生命周期跟随会话”和 AC-75，与 AC-89 一致），应用同一时刻一个活动对话；对话存到 `<SERUX_HOME>/conversations/<id>/`（`meta.json`、`chat.jsonl`、`events.jsonl`），旧会话目录里的 `chat.jsonl` 不迁移；`conversation_list`、`conversation_get_meta`、`conversation_resume`、`conversation_delete`、`conversation_clear_all`，`AiOp::Resume`，`ConversationChanged` 事件；`/` 命令菜单（`/resume`、`/new`、`/model`、`/stop`、`/help`）；`config.toml` 新增 `storage.conversation_retention`（`7d`、`30d`、`90d`、`never`，默认 `30d`），`storage_usage`、`storage_clean` 返回值增加对话项；`pending-events.jsonl` 只在没有活动对话目录时使用。AC-91 到 AC-99，P-15，原型图 12 和图 6 的“对话历史保留”行。**新增磁盘格式**，维护者 2026-11-22 批准方向，字段细节待评审 |

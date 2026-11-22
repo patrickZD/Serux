@@ -1113,6 +1113,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div><input value="%USERPROFILE%\.serux\sessions" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:12px/1.5 monospace;width:360px"/> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer"><span class="zh">浏览…</span><span class="en" style="display:none">Browse…</span></button></div>
         <div style="color:var(--muted)"><span class="zh">保留时长</span><span class="en" style="display:none">Keep for</span></div>
         <div><select style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:160px"><option data-zh="30 天" data-en="30 days">30 天</option><option data-zh="90 天" data-en="90 days">90 天</option><option data-zh="永不清理" data-en="Never">永不清理</option></select></div>
+        <div style="color:var(--muted)"><span class="zh">对话历史保留</span><span class="en" style="display:none">Keep conversation history</span></div>
+        <div><select style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:160px"><option data-zh="7 天" data-en="7 days">7 天</option><option data-zh="30 天" data-en="30 days" selected>30 天</option><option data-zh="90 天" data-en="90 days">90 天</option><option data-zh="永久" data-en="Forever">永久</option></select></div>
         <div style="color:var(--muted)"><span class="zh">当前占用</span><span class="en" style="display:none">Current size</span></div>
         <div><b>1.2 GB</b> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;margin-left:8px"><span class="zh">立即清理</span><span class="en" style="display:none">Clean now</span></button></div>
       </div>
@@ -1310,6 +1312,57 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 <div class="window endwin"><pre class="term"><span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="cmd">reboot</span>
 <span class="dim">Connection to 10.0.12.84 closed by remote host.</span></pre>
 <div class="endblk" role="alert"><div class="t"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span><span class="zh">会话已断开</span><span class="en" style="display:none">Session disconnected</span></span></div><p class="why"><span class="zh">设备关闭了连接。</span><span class="en" style="display:none">The device closed the connection.</span></p><ul><li><span class="zh">按 <kbd>R</kbd> 重新连接</span><span class="en" style="display:none">Press <kbd>R</kbd> to reconnect</span></li><li><span class="zh">按 <kbd>Enter</kbd> 关闭此标签</span><span class="en" style="display:none">Press <kbd>Enter</kbd> to close this tab</span></li><li><span class="zh">按 <kbd>S</kbd> 保存终端输出</span><span class="en" style="display:none">Press <kbd>S</kbd> to save the terminal output</span></li></ul><div class="bt"><span class="pri"><span class="zh">重新连接</span><span class="en" style="display:none">Reconnect</span></span><span><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span></span><span><span class="zh">保存终端输出</span><span class="en" style="display:none">Save terminal output</span></span></div></div></div>
+
+<style>
+.cvh{display:flex;font-size:12.5px;color:var(--text);min-height:420px}
+.cvh .col{width:360px;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel);position:relative}
+.cvh .col:last-child{border-right:0}
+.cvh .hd{padding:8px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;display:flex;justify-content:space-between;align-items:center}
+.cvh .hd .on{color:var(--accent)}
+.cvh .body{flex:1;padding:10px 12px;color:var(--muted)}
+.cvh .menu{position:absolute;left:12px;right:12px;bottom:112px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:4px;z-index:2}
+.cvh .menu .it{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:5px}
+.cvh .menu .it.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.cvh .menu .it b{font-family:"Cascadia Mono","Consolas",monospace;font-weight:500;min-width:64px}
+.cvh .menu .it span{color:var(--muted);font-size:11.5px}
+.cvh .srch{margin:10px 12px 8px;display:flex;gap:8px;align-items:center}
+.cvh .srch .in{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 9px;color:var(--text)}
+.cvh .sw{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;font-size:11.5px}
+.cvh .sw i{font-style:normal;padding:3px 10px;color:var(--muted)}
+.cvh .sw i.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.cvh .row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 12px;border-top:1px solid var(--line);align-items:center}
+.cvh .row.sel{background:var(--panel2)}
+.cvh .row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvh .row .tm{color:var(--muted);font-size:11px}
+.cvh .row .meta{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:11px}
+.cvh .row .x{color:var(--muted);justify-self:end}
+.cvh .chipd{border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:10.5px}
+.cvh .foot{margin-top:auto;border-top:1px solid var(--line);padding:8px 12px;display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px}
+</style>
+<h1><span class="zh">图 12  对话历史与 / 命令菜单</span><span class="en" style="display:none">Figure 12  Conversation history and the / command menu</span></h1>
+<p class="caption"><span class="zh">左：输入框上方展开的命令菜单。右：历史列表，带搜索框和“当前设备 / 全部”开关。</span><span class="en" style="display:none">Left: the command menu open above the composer. Right: the history list with a search field and a Current device / All switch.</span></p>
+<div class="window"><div class="cvh">
+  <div class="col">
+    <div class="hd"><span>AI</span><span class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span></div>
+    <div class="body"><span class="zh">以太网 ping 网关 100% 丢包，查一下。</span><span class="en" style="display:none">Ethernet ping to the gateway loses 100%; please check.</span></div>
+    <div class="menu" role="listbox">
+      <div class="it sel"><b>/resume</b><span><span class="zh">打开对话历史</span><span class="en" style="display:none">Open conversation history</span></span></div>
+      <div class="it"><b>/new</b><span><span class="zh">开始新对话</span><span class="en" style="display:none">Start a new conversation</span></span></div>
+      <div class="it"><b>/model</b><span><span class="zh">选择模型</span><span class="en" style="display:none">Choose a model</span></span></div>
+      <div class="it"><b>/stop</b><span><span class="zh">停止当前回合</span><span class="en" style="display:none">Stop the current turn</span></span></div>
+      <div class="it"><b>/help</b><span><span class="zh">显示命令说明</span><span class="en" style="display:none">Show command help</span></span></div>
+    </div>
+    <div class="composer"><div class="ibox"><div class="text">/</div><div class="bar"><span><span class="zh">↑↓ 选择 · Enter 运行 · Tab 补全 · Esc 关闭</span><span class="en" style="display:none">↑↓ select · Enter run · Tab complete · Esc close</span></span></div></div></div>
+  </div>
+  <div class="col">
+    <div class="hd"><span><span class="zh">对话历史</span><span class="en" style="display:none">Conversation history</span></span><span>Esc</span></div>
+    <div class="srch"><div class="in">eth</div><div class="sw"><i class="on"><span class="zh">当前设备</span><span class="en" style="display:none">This device</span></i><i><span class="zh">全部</span><span class="en" style="display:none">All</span></i></div></div>
+    <div class="row sel"><div class="t"><span class="zh">以太网 ping 网关 100% 丢包，查一下。</span><span class="en" style="display:none">Ethernet ping to the gateway loses 100%; please check.</span></div><div class="tm"><span class="zh">今天 10:04</span><span class="en" style="display:none">Today 10:04</span></div><div class="meta"><span class="chipd">thor-dev</span><span>claude-opus-5-5</span></div><div class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/></svg></div></div>
+    <div class="row"><div class="t"><span class="zh">eth0 链路反复 down，怀疑网线</span><span class="en" style="display:none">eth0 link keeps dropping, suspect the cable</span></div><div class="tm"><span class="zh">昨天 16:42</span><span class="en" style="display:none">Yesterday 16:42</span></div><div class="meta"><span class="chipd">thor-dev +1</span><span>qwen2.5-32b</span></div><div class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/></svg></div></div>
+    <div class="row"><div class="t"><span class="zh">U-Boot 下 tftp 下载失败的原因</span><span class="en" style="display:none">Why tftp download fails in U-Boot</span></div><div class="tm">11-18</div><div class="meta"><span class="chipd">thor-dev</span><span>claude-opus-5-5</span></div><div class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/></svg></div></div>
+    <div class="foot"><span><span class="zh">已显示 3 个对话</span><span class="en" style="display:none">3 conversations shown</span></span><span><span class="zh">清空历史</span><span class="en" style="display:none">Clear history</span></span></div>
+  </div>
+</div></div>
 
 <script>
 (function () {

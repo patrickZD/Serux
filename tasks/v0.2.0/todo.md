@@ -212,3 +212,76 @@ product_version: v0.2.0
 
 - [ ] spec §3.1 和 §3.2 的全部条目已验证，或登记为 H 层人工项并附检查单。
 - [ ] `GATE` 全绿。进入 `/agent-skills:review`。
+
+## 对话历史与恢复（T69 起）
+
+> 2026-11-22 新增，依据 DESIGN §4.9.13（对话不绑连接，历史与恢复，`/` 命令菜单，对话保留）。设计待维护者评审，评审通过前不开工。编号接 T68；与上文“下一版本从 T69 起”的说法相比，这一组占用 T69 到 T81，之后的版本顺延。`GATE` 同上文。T57（AI 侧栏）与本组并行时，`ui/src/ai/` 的改动先合并 T57，再做 T78、T79。旧的会话目录 `chat.jsonl` 不迁移（DESIGN §4.9.13）。依赖顺序：存储（T69、T70）→ 后端脱离会话目录（T71、T72）→ 恢复（T73、T74）→ 命令与搜索（T75、T76）→ 保留（T77）→ 界面（T78 到 T80）→ 集成（T81）。
+
+- [ ] **T69 对话目录、id、`meta.json` 与标题规则（§4.9.13，AC-92）**
+  - 验收：`serux-store::conversation` 提供：生成 `YYYYMMDD-HHMMSS-<4 位十六进制>` 的 id 并用 `create_dir` 创建（重名换后缀，最多 8 次）、id 格式校验函数、`meta.json` 的读写（临时文件加改名，`schema_version = 1`，字段见 §4.9.13，`schema_version` 更大时返回“不可读”）、标题函数（空白合并、取前 60 个字符、截断加“…”，输入是 `Redacted`）、`device_ids` 去重上限 20。不碰 `chat.jsonl`。
+  - Verify：`cargo test -p serux-store conversation`（id 格式和排序；重名重试；非法 id（`..`、路径分隔符、长度不对）被拒；标题的表格用例：空白、换行、恰好 60、61、汉字、emoji 不拆开、空串；`meta.json` 往返、缺字段、版本更大）；`GATE`。
+  - 依赖：无。文件：`crates/serux-store/src/conversation.rs`、测试。规模：S。
+
+- [ ] **T70 对话 `events.jsonl` 与待写队列并入（§4.9.13，AC-99）**
+  - 验收：对话事件写入器复用 §4.13 的哈希链格式（`conversation_id` 取代 `session_id`），支持 `conversation.started`、`conversation.resumed`、`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`；`pending-events.jsonl` 的并入目标改为对话目录：创建对话目录时按顺序并入，成功后才重写队列；有活动对话目录时 `redaction.changed` 直接 fsync 写进它并在写成功后才确认设置改动；写不进去时撤回改动或不发送。
+  - Verify：`cargo test -p serux-store conversation_events`（哈希链连续；队列并入顺序；并入中途失败文件原样保留；重复不丢；注入写失败时设置改动被撤回；金丝雀词和凭据不出现在文件里）；`GATE`。
+  - 依赖：T69。文件：`crates/serux-store/src/conversation_events.rs`、`crates/serux-store/src/pending_events.rs`（改）、测试。规模：M。
+
+- [ ] **T71 `Conversation` 脱离设备与会话目录（§4.9.9，AC-91）**
+  - 验收：`serux-agent` 里 `Conversation` 不再按设备实例化，应用只有一个活动对话；`Send` 带可省的 `device`；去掉 `NoSession` 的返回和由“最后一个连接关闭”触发的 `end()`；`Closed` 类型保留但不再发出；`chat.jsonl` 和审计写入通过 trait（`ConversationSink`）交给应用层，`serux-agent` 不依赖磁盘布局。首次 `Send` 按 §4.9.13 的顺序创建目录并写事件，任何一步失败这一轮不发送（RL-10）；没有设备时脱敏用默认类别、`cloud` 外发确认记在对话 `events.jsonl`。
+  - Verify：`cargo test -p serux-agent conversation_lifecycle`（无设备可发送；最后一个连接关闭后回合不被中止；写事件失败时请求不发出；`MockProvider` 收到的请求体不含未脱敏文字；`reduce` 的属性测试照旧通过）；`python -I tools/check-deps.py`；`GATE`。
+  - 依赖：T69、T70。文件：`crates/serux-agent/src/conversation.rs`（改）、`crates/serux-agent/src/sink.rs`、测试。规模：M。
+
+- [ ] **T72 应用层接线：对话命令不再带设备，`chat.jsonl` 写到对话目录（AC-91）**
+  - 验收：`src-tauri/src/ai_commands.rs` 的 `ai_attach` 不带设备，事件的 `conversation` 改为对话 id，`ai_send` 带可省的 `device`；实现 `ConversationSink`（对话目录里的有界队列写 `chat.jsonl`，满了写 `log.gap`）；会话目录里不再创建 `chat.jsonl`；设备会话的 `events.jsonl` 里不再有 AI 侧事件。`ConversationChanged` 事件在首次发送创建目录、`New` 时发出。窗口侧只改命令参数和事件类型定义，不动 T57 的界面。
+  - Verify：`cargo test -p serux-app ai_decoupled`（关闭全部连接后继续对话，文件落在 `conversations/<id>/`，会话目录没有 `chat.jsonl`）；`npm run typecheck`；`GATE`。
+  - 依赖：T71。文件：`src-tauri/src/ai_commands.rs`（改）、`src-tauri/src/conversation_sink.rs`、`ui/src/ai/` 里的类型和命令调用处（只改签名）。规模：M。
+
+- [ ] **T73 从 `chat.jsonl` 重建线上历史（§4.9.13，AC-93、AC-94、AC-95）**
+  - 验收：纯函数 `rebuild(lines, target_endpoint, limit) -> Rebuilt`：按 `seq` 折叠 `out`、`in`、`tool` 行，套用不变量 1 到 4，不透明块按模型与协议是否相同保留或丢弃并给出 `note`，超过上限 50% 时从最早的整轮丢弃并返回丢弃轮数，坏行处停止并返回行号，含 compaction 块且跨协议时返回 `NotPortable`。历史文字再过当前脱敏器，占位符不重复替换。不读设备会话文件。
+  - Verify：`cargo test -p serux-agent resume_rebuild`（录制的含文字、两次工具调用、被停止回合的夹具重建后与实时循环产生的历史逐条相同；属性测试：任意截断点和任意坏行下不变量 1 到 4 成立；预算截断的边界用例；跨协议；脱敏器幂等；脱敏器故障时返回错误）；夹具脱敏；`GATE`。
+  - 依赖：T71。文件：`crates/serux-agent/src/resume.rs`、`tests/fixtures/conversations/`、测试。规模：M。
+
+- [ ] **T74 `AiOp::Resume`、端点规则与损坏行的续写（§4.9.13，AC-93 到 AC-95）**
+  - 验收：`Resume { id, endpoint_id? }` 在锁内完成：回合运行中返回 `Busy`，恢复当前对话为空操作；默认端点取 `last_endpoint_id`，不存在返回 `EndpointMissing`；调 `rebuild`，成功后换对话、发 `Reset`、`ConversationChanged` 和 `Notice(resumed 或 resume_truncated 或 resume_partial)`；坏行时把有效前缀复制到新对话目录并写 `resumed_from`；写 `conversation.resumed` 事件；第一次发送仍走 `Consent::check`、脱敏和 `llm.request`。
+  - Verify：`cargo test -p serux-agent resume_op`（`Busy`；`EndpointMissing` 后带端点重试成功；坏行分叉后原目录字节不变；恢复后追加的行 `seq` 连续；恢复后首次发送在 `cloud` 端点未确认时先出现 `NeedConsent`；脱敏故障注入时请求不发出）；`GATE`。
+  - 依赖：T72、T73。文件：`crates/serux-agent/src/conversation.rs`（改）、`src-tauri/src/conversation_sink.rs`（改，目录分叉）、测试。规模：M。
+
+- [ ] **T75 历史列表与搜索（§4.9.13，AC-96）**
+  - 验收：`serux-store::conversation` 增加 `list`（读最近 1000 个目录的 `meta.json`，按 `updated_at` 倒序，设备过滤，`turns` 为 0 的不列，不可读的目录列为 `unreadable`，游标分页）和 `search`（标题加 `chat.jsonl` 的用户与助手文字，字面、不区分大小写，每 1024 行问一次 `should_stop`，上限 500 个对话和 64 MiB，生成 `snippet`）。不读工具结果。
+  - Verify：`cargo test -p serux-store conversation_list conversation_search`（排序与分页；设备过滤；损坏 `meta.json`；取消不返回部分结果；上限时 `partial`；工具结果里的词搜不到；大小写与汉字；snippet 只含文本）；`GATE`。
+  - 依赖：T69。文件：`crates/serux-store/src/conversation_list.rs`、测试。规模：M。
+
+- [ ] **T76 对话命令（§4.9.13，AC-96）**
+  - 验收：`conversation_list`（带 `requestId`，新请求取消旧请求）、`conversation_get_meta`、`conversation_resume`、`conversation_delete`、`conversation_clear_all`；窗口只传 id 和查找文字，id 先校验；活动对话的删除返回 `InUse`，清空时跳过；删除不跟随符号链接，删不掉的只返回目录名；所有磁盘读写在 `spawn_blocking` 里。
+  - Verify：`cargo test -p serux-app conversation_commands`（非法 id 被拒；`InUse`；清空保留活动对话；符号链接目录不跟随；取消）；`GATE`。
+  - 依赖：T74、T75。文件：`src-tauri/src/conversation_commands.rs`、`src-tauri/src/lib.rs`（注册）、权限清单。规模：M。
+
+- [ ] **T77 对话保留设置、清理与占用（§4.9.13，AC-98）**
+  - 验收：`config.toml` 新增 `storage.conversation_retention`（`7d`、`30d`、`90d`、`never`，默认 `30d`，旧文件照读，非法值整份回落）；按 `updated_at` 判断过期（`meta.json` 不可读时用目录名时间）；启动时在会话清理之后、任何对话创建之前清理；`storage_usage` 和 `storage_clean` 增加对话项；活动对话不删；删除方式同 §4.13.2。
+  - Verify：`cargo test -p serux-store config retention_conversations`（键往返、缺省、非法值；过期判断的边界；`never` 不删；活动对话不删；删不掉的只报目录名）；`cargo test -p serux-app storage_commands`；`GATE`。
+  - 依赖：T69。文件：`crates/serux-store/src/config.rs`（改）、`crates/serux-store/src/retention.rs`（改）、`src-tauri/src/settings.rs`（改）、`src-tauri/src/storage_commands.rs`（改）。规模：M。
+
+- [ ] **T78 历史界面（§4.9.13，AC-96，原型图 12 右）**
+  - 验收：面板头部的历史图标打开历史界面，覆盖对话区；搜索框（250 ms 防抖，新请求取消旧请求）、“当前设备 / 全部”分段开关、列表行（标题、相对时间、设备标签、模型、删除图标，有搜索词时显示 `snippet`）、分页加载、键盘操作（Up/Down/Enter/Delete/Esc）、删除和“清空历史”的确认框、不可读条目的显示、`Busy` 时的提示；恢复成功后回到对话区并显示 `resume_truncated`、`resume_partial` 的提示，`EndpointMissing` 时弹端点选择。所有文字走 `t()`，颜色取 `--srx-*`，标题和 `snippet` 当文本显示（RL-15、RL-19）。
+  - Verify：`npm test -- history`（筛选与搜索触发；键盘；删除确认才调用；活动对话不可删的提示；不可读条目只有删除；`Busy` 提示；文本里的 HTML 不被渲染）；`npm run check:i18n`、`npm run check:contrast`；`GATE`；手动：真实窗口里恢复一个对话并接着聊。
+  - 依赖：T76，T57 合并后。文件：`ui/src/ai/{HistoryView.tsx,history.ts,history.css}`、`ui/src/ai/AiPanel.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：M。
+
+- [ ] **T79 `/` 命令菜单（§4.9.13，AC-97，原型图 12 左）**
+  - 验收：输入框首字符为 `/` 且光标前没有空白时菜单在输入框上方展开；过滤、Up/Down 循环、Enter 运行、Tab 补全、Esc 关闭保留输入；输入法组字时 Enter 不被拦；`/resume`、`/new`、`/model`、`/stop`、`/help` 各自调用对应本地动作，不发给模型；未知的单词命令不发送并显示本地化提示；前面加空格的文字作为普通消息发送；回合运行时输入框接受 `/` 命令，普通文字返回 `Busy` 提示（与 T57 的“回合运行时输入框禁用”协调，只放开命令）；`role="listbox"` 和 `aria-activedescendant`。
+  - Verify：`npm test -- slashMenu`（每个键的行为、组字、五个命令的动作、未知命令、空格转义、运行中只接受命令、无网络请求）；`npm run check:i18n`；`GATE`。
+  - 依赖：T78（`/resume` 打开历史界面），T57 合并后。文件：`ui/src/ai/{SlashMenu.tsx,slashCommands.ts}`、`ui/src/ai/Composer.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：M。
+
+- [ ] **T80 设置里的“对话历史保留”和占用显示（§4.9.13，AC-98，原型图 6）**
+  - 验收：“日志与存储”分区新增“对话历史保留”下拉（7 天、30 天、90 天、永久），读写 `storage.conversation_retention`；“当前占用”一行分开显示会话记录和对话历史；“立即清理”的确认框按类别分行写个数和大小，为 0 的类别不写，两类都无可删时置灰；保存失败时保持原值并显示原因。
+  - Verify：`npm test -- SettingsModal`（下拉往返、占用两个数、确认框分行、置灰）；`npm run check:i18n`；`GATE`。
+  - 依赖：T77。文件：`ui/src/settings/SettingsModal.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：S。
+
+- [ ] **T81 集成测试、金丝雀与检查点（AC-91 到 AC-99）**
+  - 验收：`cargo test -p serux-app conversation_e2e`：与 `MockProvider` 对话两个回合、关闭全部连接、`New`、从历史恢复第一个对话并继续、重启应用后再恢复；金丝雀凭据经过上述流程后，`conversations/` 下所有文件、列表命令返回值、前端状态快照中命中 0；终端的按键延迟在恢复和搜索进行时不超过 `<INPUT_LATENCY_MS>`（RL-06）。检查单 `tests/hil/v0.2.0-checklist.md` 增加：真实端点上恢复对话、`/` 菜单、清空历史。
+  - Verify：`cargo test -p serux-app conversation_e2e`、`cargo test -p serux-store --test canary`、`npm test -- canary`；`GATE`；检查单由你在真实窗口里跑。
+  - 依赖：T76、T78、T79、T80。文件：`src-tauri/tests/conversation_e2e.rs`、`crates/serux-store/tests/canary.rs`（改）、`ui/src/test/canary.test.tsx`（改）、`tests/hil/v0.2.0-checklist.md`（改）。规模：M。
+
+### 检查点 C7（T81 之后）
+
+- [ ] `GATE` 全绿。AC-75 的替代项 AC-91、AC-89 与 AC-92 到 AC-99 通过。真实窗口里：关掉所有连接继续对话、`/resume` 恢复昨天的对话并接着聊、搜索、单个删除和清空、`conversation_retention` 改为 7 天后“立即清理”。
