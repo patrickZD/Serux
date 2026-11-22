@@ -7,10 +7,10 @@
 <style>
 :root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
   --text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a;--r1:#5aa1ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;
-  --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
+  --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-cursor:#7cc4ff;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
 :root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
   --text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a;--r1:#1a62cf;--r2:#a84a10;--r3:#c02a2a;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;
-  --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
+  --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-cursor:#1a62cf;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
 /* theme-matched scrollbars */
@@ -124,9 +124,11 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .pwsh-input .prompt{color:var(--host)}
 .pwsh-input .cursor{display:inline-block;width:7px;height:14px;background:var(--text);margin-left:2px;animation:blink 1s step-end infinite}
 @keyframes blink{50%{opacity:0}}
+.term .tcur{display:inline-block;width:7px;height:14px;background:var(--term-cursor);vertical-align:text-bottom;animation:blink 1s step-end infinite}
 .statusbar{background:var(--panel2);border-top:1px solid var(--line);height:24px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px;white-space:nowrap}
 .sb-grp{display:inline-flex;align-items:center;gap:10px}.sb-right{margin-left:auto}.sb-cnt{display:inline-flex;align-items:center;gap:3px}
 .sb-dot{width:6px;height:6px;border-radius:50%;background:var(--r0)}
+.sb-host{display:inline-flex;align-items:center;gap:10px}.sb-host .m{display:inline-flex;align-items:center;gap:4px}.sb-host .bar{display:inline-block;width:28px;height:4px;border-radius:2px;background:var(--panel3);overflow:hidden;vertical-align:middle}.sb-host .bar i{display:block;height:100%;background:var(--accent)}
 .sb-seg{display:inline-flex}.sb-seg>span{padding:0 8px;line-height:16px;border:1px solid var(--line);border-radius:0 3px 3px 0}.sb-seg>span:first-child{border-radius:3px 0 0 3px;margin-right:-1px}
 .sb-seg>.on,.sb-tog.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .sb-sel,.sb-tog{display:inline-flex;align-items:center;gap:4px;padding:0 6px;line-height:16px;border:1px solid var(--line);border-radius:3px}
@@ -822,7 +824,7 @@ build();
 </script>
 
 <h1><span class="zh">图 5  主界面 — 标题栏 + 工具条 + 三栏工作区 + 选中即问 AI</span><span class="en" style="display:none">Figure 5  Main view</span></h1>
-<p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip。两栏可折叠，终端选中会浮出"问 AI / 发送到对话 / 复制"。终端顶部是启动横幅（连续实线框，框内无空行），右上角是查找栏（单独占一行，打开时横幅和日志整体下移，不被遮住），左侧是时间列：每行都有第一个字节的到达时间，与上一行毫秒相同的用更淡的颜色。审批卡片不写 R 字样，只用颜色 + 图标 + 人话。（v0.2 只实现其中的“发送到对话”和侧栏里的对话，选中行下方的内联对话与审批卡片在 v0.3，见 ADR-0034、ADR-0043。）</span><span class="en" style="display:none">Menu bar + session toolstrip, two foldable sidebars, selection pops Ask-AI.</span></p>
+<p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip，设备栏、终端、AI 侧栏三栏，设备栏和侧栏可折叠。终端顶部是启动横幅，左侧是时间列，底部是状态栏。</span><span class="en" style="display:none">Menu bar and toolstrip on top; device bar, terminal and AI sidebar below; the device bar and the sidebar fold. The terminal opens with the startup banner, has a time column on the left, and the status bar is at the bottom.</span></p>
 
 <div class="window">
   <div class="titlebar">
@@ -897,7 +899,7 @@ PING 10.0.12.1 (10.0.12.1): 56 data bytes
   <div class="askbox"><textarea rows="2" placeholder="在这里追问…（Esc 关闭，Shift+Enter 换行）"></textarea><div class="askfoot"><span class="hint">Enter 发送</span><button class="send">发送</button></div></div>
 </div>
 <pre class="term gut"><span class="gt">10:42:12.911</span><span class="dim">[  17.041]</span> <span class="bad">3 packets transmitted, 0 received, 100% packet loss</span>
-<span class="gt same">10:42:12.911</span><span class="dim">[  17.055]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># _</pre>
+<span class="gt same">10:42:12.911</span><span class="dim">[  17.055]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="tcur"></span></pre>
 <pre class="term filler gut"> </pre>
       </div>
       <div class="pwsh-pane">
@@ -925,7 +927,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="statusbar">
         <span class="sb-grp"><span class="sb-dot"></span><b>n100-com</b><span class="sb-target">COM9</span><span><span class="zh">已连接</span><span class="en" style="display:none">Connected</span> 12:41</span></span>
         <span class="sep">|</span>
-        <span class="sb-grp sb-mid"><span class="sb-cnt" title="接收 12.4 KB"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>12.4 KB</span><span class="sb-cnt" title="发送 86 B"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>86 B</span></span>
+        <span class="sb-grp sb-mid"><span class="sb-cnt" title="接收 12.4 KB"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>RX 12.4 KB</span><span class="sb-cnt" title="发送 86 B"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>TX 86 B</span></span>
+        <span class="sb-grp sb-host" title="本机 · 运行 Serux 的电脑（未实现，仅供对照）"><span class="m">CPU 23%<span class="bar"><i style="width:23%"></i></span></span><span class="m">GPU 8%<span class="bar"><i style="width:8%"></i></span></span><span class="m"><span class="zh">内存</span><span class="en" style="display:none">RAM</span> 11.2/32 GB<span class="bar"><i style="width:35%"></i></span></span></span>
         <span class="sb-grp sb-right"><span class="sb-seg"><span class="on"><span class="zh">文本</span><span class="en" style="display:none">Text</span></span><span>HEX</span></span><span class="sb-sel">UTF-8 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span>120×32</span><span><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span>
       </div>
     </div>
@@ -1048,10 +1051,10 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   <div style="position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(2px)"></div>
   <div style="position:absolute;inset:0;background-image:linear-gradient(0deg,var(--panel2) 0%,var(--panel) 40%),radial-gradient(1200px 300px at 50% 0%, color-mix(in srgb,var(--accent) 6%,transparent), transparent);opacity:.35"></div>
   <div style="position:relative;max-width:820px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-lg);overflow:hidden">
-    <div style="display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2)">
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--line);background:var(--panel2)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span style="font-weight:600;margin-left:8px;font-size:13px"><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span>
-      <span style="width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:4px;cursor:pointer">✕</span>
+      <span style="font-weight:600;margin-right:auto;font-size:13px"><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span>
+      <span style="width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:4px;cursor:pointer">✕</span>
     </div>
   <div style="display:grid;grid-template-columns:200px 1fr;min-height:420px">
     <nav style="background:var(--panel2);border-right:1px solid var(--line);padding:10px 0">
