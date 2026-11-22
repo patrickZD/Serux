@@ -111,18 +111,14 @@ export function bannerFor(f: BannerFacts): string {
 
   const row = (colored: string, used: number) =>
     `${FRAME}│${RESET}${pad}${colored}${fill(used)}${pad}${FRAME}│${RESET}`;
-  const blank = row("", 0);
-
   const lines: string[] = [];
   lines.push(`${FRAME}┌${bar}┐${RESET}`);
-  lines.push(blank);
   lines.push(row(`${BOLD}${title}${RESET}`, width(title)));
   lines.push(`${FRAME}├${bar}┤${RESET}`);
   lines.push(row(connection, width(connection)));
   for (const x of ticks) {
     lines.push(row(`${TICK}[✓]${RESET} ${x}`, width(TICK_TEXT + x)));
   }
-  lines.push(blank);
   lines.push(`${FRAME}└${bar}┘${RESET}`);
   return `${lines.join("\r\n")}\r\n`;
 }
@@ -132,7 +128,46 @@ export const BANNER_GAP_LINES = 2;
 
 /** Columns a banner row takes on screen: its own color codes take none. */
 function shown(line: string): number {
-  return width(line.replace(/\u001b\[[0-9;]*m/g, ""));
+  return width(visible(line));
+}
+
+/** The visible text of a row, without color codes. */
+function visible(line: string): string {
+  return line.replace(/\u001b\[[0-9;]*m/g, "");
+}
+
+function boxRows(text: string): string[] {
+  return text.split("\r\n").filter((r) => r !== "");
+}
+
+function boxWidthOf(rows: string[]): number {
+  return Math.max(0, ...rows.map(shown));
+}
+
+/**
+ * Where the drawn frame goes (DESIGN.md 3.1.10), in cells. `rowsAboveCursor`
+ * counts the lines from the first box row down to the cursor once the placed
+ * banner has been written, so a marker can be put on the first row.
+ */
+export interface BannerFrame {
+  left: number;
+  width: number;
+  height: number;
+  /** Rows, counted from the top of the box, that carry a horizontal rule. */
+  ruleRows: number[];
+  rowsAboveCursor: number;
+}
+
+/**
+ * The frame glyphs are not written to the screen. xterm's DOM renderer draws a
+ * glyph from the font at font height, so with a line height above 1 every
+ * vertical bar breaks between rows. The frame is drawn as one element over the
+ * box instead (`bannerFrame`), and the cells under it stay blank.
+ */
+function blankFrame(row: string): string {
+  return row.replace(/\u001b\[34m([─│┌┐└┘├┤]+)\u001b\[0m/g, (_all, glyphs: string) =>
+    " ".repeat(glyphs.length),
+  );
 }
 
 /**
@@ -143,9 +178,24 @@ function shown(line: string): number {
  * the text the device sends, not lines already on the screen.
  */
 export function placeBanner(text: string, cols: number): string {
-  const rows = text.split("\r\n").filter((r) => r !== "");
-  const boxWidth = Math.max(0, ...rows.map(shown));
-  const left = " ".repeat(Math.max(0, Math.floor((cols - boxWidth) / 2)));
-  const body = rows.map((r) => `${left}${r}`).join("\r\n");
+  const rows = boxRows(text);
+  const left = " ".repeat(Math.max(0, Math.floor((cols - boxWidthOf(rows)) / 2)));
+  const body = rows.map((r) => `${left}${blankFrame(r)}`).join("\r\n");
   return `\r\n${body}\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`;
+}
+
+/** Where the frame of a placed banner goes, or null for text that has no frame. */
+export function bannerFrame(text: string, cols: number): BannerFrame | null {
+  const rows = boxRows(text);
+  if (!visible(rows[0] ?? "").startsWith("┌")) {
+    return null;
+  }
+  const boxWidth = boxWidthOf(rows);
+  return {
+    left: Math.max(0, Math.floor((cols - boxWidth) / 2)),
+    width: boxWidth,
+    height: rows.length,
+    ruleRows: rows.flatMap((r, i) => (visible(r).startsWith("├") ? [i] : [])),
+    rowsAboveCursor: rows.length + BANNER_GAP_LINES,
+  };
 }

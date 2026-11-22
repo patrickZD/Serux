@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
-import { placeBanner } from "./banner";
+import { bannerFrame, placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
 import { TerminalPanel } from "./TerminalPanel";
 
@@ -27,6 +27,7 @@ const h = vi.hoisted(() => {
     lines: string[];
     events: string[];
     markers: Array<{ line: number; dispose: () => void }>;
+    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }>;
     screen: { baseY: number; cursorY: number; viewportY: number; alternate: boolean };
     buffer: { active: { length: number; getLine: (y: number) => { translateToString: () => string } | undefined } };
     select: (column: number, row: number, length: number) => void;
@@ -135,6 +136,11 @@ const h = vi.hoisted(() => {
       };
       this.markers.push(marker);
       return marker;
+    }
+    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }> = [];
+    registerDecoration(options: { x?: number; width?: number; height?: number }): { onRender: () => void } {
+      this.decorations.push(options);
+      return { onRender: () => undefined };
     }
     onWriteParsed(fn: () => void): { dispose: () => void } {
       this.parsedListeners.push(fn);
@@ -853,6 +859,26 @@ describe("TerminalPanel", () => {
       rerender(<TerminalPanel connectionId="a" banner={BANNER} />);
 
       expect(h.terms[0]?.written).toEqual([]);
+    });
+
+    it("draws the frame over the box instead of printing box glyphs", async () => {
+      const box =
+        "\u001b[34m┌──┐\u001b[0m\r\n\u001b[34m│\u001b[0m  \u001b[34m│\u001b[0m\r\n\u001b[34m└──┘\u001b[0m\r\n";
+      render(<TerminalPanel connectionId="a" banner={box} />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      const frame = bannerFrame(box, 80);
+      expect(frame).not.toBeNull();
+      expect(h.terms[0]?.decorations).toEqual([
+        expect.objectContaining({ x: frame?.left, width: frame?.width, height: frame?.height, layer: "top" }),
+      ]);
+    });
+
+    it("draws no frame when there is no banner", async () => {
+      render(<TerminalPanel connectionId="a" />);
+      await waitFor(() => expect(h.conns).toHaveLength(1));
+
+      expect(h.terms[0]?.decorations).toEqual([]);
     });
 
     it("never sends the banner to the device or the record", async () => {

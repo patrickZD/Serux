@@ -5,7 +5,8 @@ import "./terminal.css";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { placeBanner } from "./banner";
+import { bannerFrame, placeBanner } from "./banner";
+import { drawBannerFrame } from "./bannerDraw";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
@@ -290,7 +291,14 @@ export function TerminalPanel({
         if (bannerText !== undefined) {
           // Straight to xterm, not through the time column: the banner is not
           // something the device sent, so it has no receive time (RL-16).
-          term.write(new TextEncoder().encode(placeBanner(bannerText, term.cols)));
+          term.write(new TextEncoder().encode(placeBanner(bannerText, term.cols)), () => {
+            // The frame is drawn over the box once the text is on the screen, so
+            // the marker lands on the box's first row (DESIGN.md 3.1.10).
+            const frame = bannerFrame(bannerText, term.cols);
+            if (frame !== null) {
+              drawBannerFrame(term, frame);
+            }
+          });
           ready = true;
           for (const [bytes, at] of held) {
             writeRef.current(term, bytes, at);

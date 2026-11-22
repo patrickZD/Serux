@@ -381,3 +381,25 @@
 .srx-term__screen .xterm-scrollable-element {
   background-color: var(--srx-term-bg) !important;
 }
+
+/*
+ * The startup banner frame (DESIGN.md 3.1.10): drawn over the box as borders,
+ * not as box-drawing glyphs, which break between rows at line height 1.2.
+ */
+.srx-banner-frame {
+  pointer-events: none;
+}
+
+.srx-banner-frame__box,
+.srx-banner-frame__rule {
+  position: absolute;
+}
+
+.srx-banner-frame__box {
+  border: 1px solid var(--srx-term-ansi-4);
+}
+
+.srx-banner-frame__rule {
+  height: 0;
+  border-top: 1px solid var(--srx-term-ansi-4);
+}

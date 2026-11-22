@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
-import { BANNER_GAP_LINES, bannerFor, placeBanner, type BannerFacts } from "./banner";
+import { BANNER_GAP_LINES, bannerFor, bannerFrame, placeBanner, type BannerFacts } from "./banner";
 
 await initI18n({ navigatorLanguages: ["en-US"] });
 
@@ -33,16 +33,17 @@ describe("bannerFor content", () => {
     expect(lines.some((l) => /^│ +Mscape · Serux v0\.1\.0/.test(l))).toBe(true);
   });
 
-  it("gives the text room: three columns of padding each side and a blank row top and bottom", () => {
+  it("gives the text room at the sides, with no blank row inside the frame", () => {
     const lines = plain(bannerFor(serial)).split("\r\n").filter((l) => l !== "");
     const title = lines.find((l) => l.includes("Mscape")) ?? "";
-    const inner = (lines[0] ?? "").length - 2;
+    const blank = (l: string) => /^│ *│$/.test(l);
 
     expect(title.startsWith("│   Mscape")).toBe(true);
     expect(title.endsWith("   │")).toBe(true);
-    // Top border, a blank row, the title row.
-    expect(lines[1]).toBe(`│${" ".repeat(inner)}│`);
-    expect(lines.at(-2)).toBe(`│${" ".repeat(inner)}│`);
+    // Border, title straight under it, and the border straight under the last row.
+    expect(lines[1]).toBe(title);
+    expect(lines.some(blank)).toBe(false);
+    expect(lines.at(-1)).toMatch(/^└─+┘$/);
   });
 
   it("describes a serial link in the usual 8N1 form", () => {
@@ -179,46 +180,69 @@ describe("bannerFor colors", () => {
 describe("placeBanner (DESIGN.md 3.1.10)", () => {
   const rows = (text: string) => plain(text).split("\r\n");
 
-  it("centers every row of the box in the terminal width", () => {
-    const box = bannerFor(serial);
+  it("writes no frame glyph: the frame is drawn over the box, so it has no gaps", () => {
+    const placed = plain(placeBanner(bannerFor(serial), 120));
+
+    expect(placed).not.toMatch(/[─│┌┐└┘├┤]/);
+    expect(placed).toContain("Mscape · Serux");
+  });
+
+  it("keeps every row the width it had, so text stays inside the frame", () => {
+    const box = bannerFor({ ...ssh, user: "用户" });
     const boxWidth = columns(rows(box)[0] ?? "");
+    const placed = rows(placeBanner(box, 100)).filter((l) => l.trim() !== "");
+    const left = Math.floor((100 - boxWidth) / 2);
 
-    const placed = rows(placeBanner(box, 120)).filter((l) => l.trim() !== "");
-
-    const left = Math.floor((120 - boxWidth) / 2);
     for (const line of placed) {
       expect(line.startsWith(" ".repeat(left))).toBe(true);
-      expect(line[left]).not.toBe(" ");
     }
+    // The title row starts three columns of padding plus the frame column in.
+    expect(placed[0]?.indexOf("Mscape")).toBe(left + 1 + 3);
   });
 
   it("leaves blank lines between the box and what the device sends next", () => {
     const placed = placeBanner(bannerFor(serial), 120);
 
-    expect(placed.endsWith(`┘${"\u001b[0m"}\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`)).toBe(true);
+    expect(placed.endsWith(`\r\n${"\r\n".repeat(BANNER_GAP_LINES)}`)).toBe(true);
     expect(BANNER_GAP_LINES).toBeGreaterThanOrEqual(2);
   });
 
   it("starts at column zero when the terminal is narrower than the box", () => {
-    const placed = rows(placeBanner(bannerFor(serial), 10)).filter((l) => l !== "");
+    const placed = rows(placeBanner(bannerFor(serial), 10));
 
-    expect(placed.every((l) => !l.startsWith(" "))).toBe(true);
+    // The first text row sits one frame column in, never further.
+    expect(placed.find((l) => l.includes("Mscape"))?.indexOf("Mscape")).toBe(1 + 3);
   });
 
-  it("measures wide characters as two columns, so a CJK box is centered too", () => {
-    const box = bannerFor({ ...ssh, user: "用户" });
-    const boxWidth = columns(rows(box)[0] ?? "");
-
-    const first = rows(placeBanner(box, 100)).find((l) => l.trim() !== "") ?? "";
-
-    expect(first.indexOf("┌")).toBe(Math.floor((100 - boxWidth) / 2));
-  });
-
-  it("keeps the colors and the CRLF line ends of the box", () => {
+  it("ends every line with CRLF", () => {
     const placed = placeBanner(bannerFor(ssh), 120);
 
-    expect(placed).toContain("\u001b[34m┌");
     expect(placed.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+  });
+});
+
+describe("bannerFrame (DESIGN.md 3.1.10)", () => {
+  it("describes the box in cells: column, width, height and the rule under the title", () => {
+    const box = bannerFor(ssh);
+    const lines = plain(box).split("\r\n").filter(Boolean);
+
+    const frame = bannerFrame(box, 120);
+
+    expect(frame?.width).toBe(columns(lines[0] ?? ""));
+    expect(frame?.left).toBe(Math.floor((120 - (frame?.width ?? 0)) / 2));
+    expect(frame?.height).toBe(lines.length);
+    expect(frame?.ruleRows).toEqual([2]);
+    expect(frame?.rowsAboveCursor).toBe(lines.length + BANNER_GAP_LINES);
+  });
+
+  it("counts a CJK box in columns, so the frame matches the text", () => {
+    const box = bannerFor({ ...ssh, user: "用户用户用户用户用户用户用户用户用户用户用户用户用户用户" });
+
+    expect(bannerFrame(box, 200)?.width).toBe(columns(plain(box).split("\r\n")[0] ?? ""));
+  });
+
+  it("gives nothing for text that is not a box", () => {
+    expect(bannerFrame("just a line\r\n", 80)).toBeNull();
   });
 });
 
