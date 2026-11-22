@@ -88,11 +88,7 @@ struct DeviceSession {
 pub struct DeviceSessions {
     home: PathBuf,
     inner: Mutex<HashMap<String, DeviceSession>>,
-    /// Told the device id when its last connection has closed (see `close`).
-    ended: Mutex<Option<SessionEndHook>>,
 }
-
-type SessionEndHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -133,17 +129,7 @@ impl DeviceSessions {
         Self {
             home,
             inner: Mutex::new(HashMap::new()),
-            ended: Mutex::new(None),
         }
-    }
-
-    /// Set the function called with the device id each time a device's last
-    /// connection closes and its session ends. Every path that ends a session
-    /// (a closed tab, a lost link that the app closes) goes through `close`, so
-    /// this is the one place the AI conversation hears about it. Replaces an
-    /// earlier hook.
-    pub fn on_session_end(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
-        *lock(&self.ended) = Some(Arc::new(hook));
     }
 
     /// True when no device has an open session.
@@ -199,23 +185,12 @@ impl DeviceSessions {
         connection: &ConnectionId,
         now: OffsetDateTime,
     ) -> Result<(), SessionError> {
-        let ended = {
-            let mut map = lock(&self.inner);
-            let session = map
-                .get_mut(device)
-                .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
-            let ended = session.remove(connection, now)?;
-            if ended {
-                map.remove(device);
-            }
-            ended
-        };
-        // After the lock is released: the hook may ask these sessions again.
-        if ended {
-            let hook = lock(&self.ended).clone();
-            if let Some(hook) = hook {
-                hook(device);
-            }
+        let mut map = lock(&self.inner);
+        let session = map
+            .get_mut(device)
+            .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
+        if session.remove(connection, now)? {
+            map.remove(device);
         }
         Ok(())
     }
@@ -692,57 +667,6 @@ mod tests {
         assert_eq!(last.event_type, EventType::SessionEnded);
         assert_eq!(last.payload["reason"], "closed");
         assert!(sessions.is_idle());
-    }
-
-    #[test]
-    fn the_end_hook_runs_once_when_the_last_connection_closes_and_not_before() {
-        let home = Home::new("hook");
-        let sessions = DeviceSessions::new(home.0.clone());
-        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
-        let log = Arc::clone(&seen);
-        sessions.on_session_end(move |device| lock(&log).push(device.to_owned()));
-        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
-        sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
-
-        sessions.close("thor-a", &serial("COM5").id, at(2)).unwrap();
-        assert!(lock(&seen).is_empty(), "one connection is still open");
-
-        sessions
-            .close("thor-a", &ssh("10.0.0.5").id, at(3))
-            .unwrap();
-        assert_eq!(*lock(&seen), ["thor-a"]);
-    }
-
-    #[test]
-    fn the_end_hook_does_not_run_for_a_close_that_fails() {
-        let home = Home::new("hook-fail");
-        let sessions = DeviceSessions::new(home.0.clone());
-        let count = Arc::new(Mutex::new(0));
-        let c = Arc::clone(&count);
-        sessions.on_session_end(move |_| *lock(&c) += 1);
-        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
-
-        assert!(sessions
-            .close("thor-a", &ssh("10.0.0.9").id, at(1))
-            .is_err());
-
-        assert_eq!(*lock(&count), 0);
-    }
-
-    #[test]
-    fn the_end_hook_may_ask_the_sessions_again_without_deadlock() {
-        let home = Home::new("hook-lock");
-        let sessions = Arc::new(DeviceSessions::new(home.0.clone()));
-        let again = Arc::clone(&sessions);
-        let after = Arc::new(Mutex::new(None));
-        let slot = Arc::clone(&after);
-        // The hook runs after the lock is released, so asking is safe and sees the session gone.
-        sessions.on_session_end(move |device| *lock(&slot) = Some(again.dir_of(device)));
-        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
-
-        sessions.close("thor-a", &serial("COM5").id, at(1)).unwrap();
-
-        assert_eq!(*lock(&after), Some(None));
     }
 
     #[test]
