@@ -76,6 +76,10 @@ export const LUCIDE_NAMES = {
   clock: "clock",
   arrowDown: "arrow-down",
   arrowUp: "arrow-up",
+  eye: "eye",
+  type: "type",
+  layers: "layers",
+  scan: "scan",
   chevronUp: "chevron-up",
   chevronDown: "chevron-down",
   settings: "settings",
@@ -239,5 +243,25 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M6 11v4"}],
     ["path", {"d":"M10 11v4"}],
     ["circle", {"cx":"17","cy":"13","r":"1.5"}],
+  ],
+  eye: [
+    ["path", {"d":"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"}],
+    ["circle", {"cx":"12","cy":"12","r":"3"}],
+  ],
+  type: [
+    ["path", {"d":"M12 4v16"}],
+    ["path", {"d":"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"}],
+    ["path", {"d":"M9 20h6"}],
+  ],
+  layers: [
+    ["path", {"d":"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.84z"}],
+    ["path", {"d":"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.66 0l8.6-3.91A1 1 0 0 0 22 12"}],
+    ["path", {"d":"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.66 0l8.6-3.91A1 1 0 0 0 22 17"}],
+  ],
+  scan: [
+    ["path", {"d":"M3 7V5a2 2 0 0 1 2-2h2"}],
+    ["path", {"d":"M17 3h2a2 2 0 0 1 2 2v2"}],
+    ["path", {"d":"M21 17v2a2 2 0 0 1-2 2h-2"}],
+    ["path", {"d":"M7 21H5a2 2 0 0 1-2-2v-2"}],
   ],
 };

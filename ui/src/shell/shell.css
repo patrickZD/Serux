@@ -271,12 +271,11 @@
   overflow: hidden;
 }
 
-.srx-statusbar__left,
-.srx-statusbar__middle,
+.srx-statusbar__facts,
 .srx-statusbar__right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -285,68 +284,67 @@
   flex: none;
 }
 
-.srx-statusbar__name {
-  color: var(--srx-fg-primary);
-  font-weight: 500;
-}
-
-.srx-statusbar__count {
+/* Every fact and control has its own icon and its own color, so the bar does not read as one blue strip. */
+.srx-statusbar__count,
+.srx-statusbar__field,
+.srx-statusbar__toggle,
+.srx-statusbar__sessions {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
 }
 
-.srx-statusbar__sep {
-  color: var(--srx-line);
+.srx-statusbar__rx {
+  color: var(--srx-risk-r0);
 }
 
-/* Text and HEX sit together as one control. */
-.srx-statusbar__seg {
-  display: inline-flex;
+.srx-statusbar__tx {
+  color: var(--srx-warn);
 }
 
-.srx-statusbar__btn {
-  padding: 0 8px;
-  font: inherit;
-  line-height: 16px;
-  color: var(--srx-fg-muted);
-  background: transparent;
-  border: 1px solid var(--srx-line);
-  border-radius: 3px;
-  cursor: pointer;
+.srx-statusbar__field--view > svg {
+  color: var(--srx-tag-violet);
 }
 
-.srx-statusbar__seg .srx-statusbar__btn:first-child {
-  border-radius: 3px 0 0 3px;
+.srx-statusbar__field--encoding > svg {
+  color: var(--srx-tag-teal);
 }
 
-.srx-statusbar__seg .srx-statusbar__btn:last-child {
-  margin-left: -1px;
-  border-radius: 0 3px 3px 0;
+.srx-statusbar__toggle > svg {
+  color: var(--srx-tag-sand);
 }
 
-.srx-statusbar__btn:hover {
-  background: var(--srx-bg-sunken);
-}
-
-.srx-statusbar__btn[aria-pressed="true"] {
-  color: var(--srx-accent-primary);
-  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
-  border-color: var(--srx-accent-primary);
+.srx-statusbar__sessions > svg {
+  color: var(--srx-tag-pink);
 }
 
 .srx-statusbar__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.srx-statusbar__toggle[aria-pressed="true"] {
+  color: var(--srx-fg-primary);
+  border-color: var(--srx-tag-sand);
+  background: color-mix(in srgb, var(--srx-tag-sand) 14%, transparent);
+}
+
+.srx-statusbar__toggle:hover {
+  color: var(--srx-fg-primary);
 }
 
 .srx-statusbar .srx-select select {
-  padding: 0 22px 0 6px;
+  padding: 0 20px 0 6px;
   font: inherit;
   line-height: 16px;
   color: var(--srx-fg-primary);
-  background: var(--srx-bg-raised);
+  background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
   border-radius: 3px;
 }
@@ -369,15 +367,9 @@
   outline-offset: 1px;
 }
 
-/* A narrow window gives up the middle group first, then the target; the controls stay. */
-@media (max-width: 1000px) {
-  .srx-statusbar__middle {
-    display: none;
-  }
-}
-
+/* A narrow window gives up the byte counters first; the controls stay. */
 @media (max-width: 860px) {
-  .srx-statusbar__target {
+  .srx-statusbar__facts {
     display: none;
   }
 }
@@ -1373,3 +1365,4 @@
 }
 =======
 >>>>>>> parent of 0e1acb8 (feat(app): add the skip-welcome-page setting (startup.skip_welcome) with the footer toggle)
+

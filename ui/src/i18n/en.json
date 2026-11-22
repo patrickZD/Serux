@@ -352,7 +352,7 @@
     "minimize": "Minimize",
     "restore": "Restore",
     "search": "Search",
-    "searchPrompt": "Search commands, devices, tags…",
+    "searchPrompt": "Search commands, devices, tags",
     "settings": "Settings"
   },
   "menu": {
@@ -476,7 +476,7 @@
   },
   "palette": {
     "title": "Command palette",
-    "placeholder": "Search commands, devices, tags…",
+    "placeholder": "Search commands, devices, tags",
     "none": "No results",
     "open": "Command palette",
     "kind": {
@@ -552,7 +552,7 @@
   },
   "home": {
     "subtitle": "Serial and SSH terminal · v{{version}}",
-    "search": "Find a device or a recent session…",
+    "search": "Find a device or a recent session",
     "results": "Search results",
     "noMatch": "No device or session matches.",
     "noRecent": "No session yet. Start one above.",

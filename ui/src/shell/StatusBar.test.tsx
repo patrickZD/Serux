@@ -62,33 +62,6 @@ describe("StatusBar without a selected tab", () => {
 });
 
 describe("StatusBar for the selected connection (DESIGN.md 3.1.15)", () => {
-  it("shows the dot, the name, the target and the connected time", () => {
-    const stats = new StatsStore();
-    stats.noteStatus("c1", "connected", NOW - (12 * 60 + 41) * 1000);
-    setup({ tab: tab(), stats });
-    const bar = screen.getByRole("contentinfo");
-    expect(within(bar).getByRole("img", { name: "Connected" })).toBeTruthy();
-    expect(within(bar).getByText("n100-com")).toBeTruthy();
-    expect(within(bar).getByText("COM9")).toBeTruthy();
-    expect(within(bar).getByText("Connected 12:41")).toBeTruthy();
-  });
-
-  it("ticks the connected time every second", () => {
-    const stats = new StatsStore();
-    stats.noteStatus("c1", "connected", NOW);
-    setup({ tab: tab(), stats });
-    expect(screen.getByText("Connected 00:00")).toBeTruthy();
-    act(() => void vi.advanceTimersByTime(5000));
-    expect(screen.getByText("Connected 00:05")).toBeTruthy();
-  });
-
-  it("names the state without a time when not connected", () => {
-    setup({ tab: tab({ status: "reconnecting" }) });
-    const bar = screen.getByRole("contentinfo");
-    expect(within(bar).getByText("Reconnecting")).toBeTruthy();
-    expect(bar.textContent).not.toMatch(/\d\d:\d\d/);
-  });
-
   it("shows the byte totals", () => {
     const stats = new StatsStore();
     stats.noteStatus("c1", "connected", NOW);
@@ -116,41 +89,57 @@ describe("StatusBar for the selected connection (DESIGN.md 3.1.15)", () => {
     expect(screen.queryByText(/silen|静默/i)).toBeNull();
   });
 
-  it("shows the terminal size and the session count at the right", () => {
+  it("shows the session count at the right and no terminal size", () => {
     const stats = new StatsStore();
     stats.size("c1", 120, 32);
     setup({ tab: tab(), stats, count: 2 });
-    expect(screen.getByText("120×32")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Terminal size: 120 columns × 32 rows" })).toBeTruthy();
     expect(screen.getByText("2 sessions")).toBeTruthy();
+    expect(screen.queryByText("120×32")).toBeNull();
+    expect(screen.queryByRole("img", { name: /Terminal size/ })).toBeNull();
   });
 
-  it("shows no size before the terminal reported one", () => {
+});
+
+describe("StatusBar look (user feedback 2026-11-22)", () => {
+  it("does not repeat the connection name, target, state or time of the tab", () => {
     setup({ tab: tab() });
-    expect(screen.queryByText(/×/)).toBeNull();
+    const bar = screen.getByRole("contentinfo");
+    expect(bar.textContent).not.toContain("n100-com");
+    expect(bar.textContent).not.toContain("COM9");
+    expect(bar.textContent).not.toContain("Connected");
+    expect(bar.querySelector(".srx-statusbar__left")).toBeNull();
   });
 
-  it("shows user@host:port for an SSH connection", () => {
-    setup({ tab: tab({ kind: "ssh", target: "root@10.0.0.5:2222" }) });
-    expect(screen.getByText("root@10.0.0.5:2222")).toBeTruthy();
+  it("puts RX and TX at the left, each in its own color", () => {
+    setup({ tab: tab() });
+    const rx = screen.getByRole("img", { name: /^Received/ });
+    const tx = screen.getByRole("img", { name: /^Sent/ });
+    expect(rx.className).toContain("srx-statusbar__rx");
+    expect(tx.className).toContain("srx-statusbar__tx");
+  });
+
+  it("gives each control and fact its own icon, so the bar is not one color", () => {
+    setup({ tab: tab() });
+    const bar = screen.getByRole("contentinfo");
+    const icons = Array.from(bar.querySelectorAll("svg")).map((s) => s.getAttribute("data-icon"));
+    expect(icons).toEqual(expect.arrayContaining(["arrowDown", "arrowUp", "eye", "type", "clock", "layers"]));
   });
 });
 
 describe("StatusBar view controls", () => {
-  it("marks the current view and changes it from the two buttons", () => {
+  it("changes the view from a dropdown that names Text and HEX", () => {
     const { onViewChange } = setup({ tab: tab() });
-    const text = screen.getByRole("button", { name: "Text" });
-    const hex = screen.getByRole("button", { name: "HEX" });
-    expect(text.getAttribute("aria-pressed")).toBe("true");
-    expect(hex.getAttribute("aria-pressed")).toBe("false");
+    const select = screen.getByRole("combobox", { name: "View" }) as HTMLSelectElement;
+    expect(select.value).toBe("text");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Text", "HEX"]);
 
-    fireEvent.click(hex);
+    fireEvent.change(select, { target: { value: "hex" } });
     expect(onViewChange).toHaveBeenCalledWith({ mode: "hex", charset: "utf8" });
   });
 
   it("keeps the encoding when going to Text, and offers UTF-8 and GBK by name", () => {
     const { onViewChange } = setup({ tab: tab(), prefs: { view: { mode: "hex", charset: "gbk" }, showTimes: true } });
-    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "View" }), { target: { value: "text" } });
     expect(onViewChange).toHaveBeenCalledWith({ mode: "text", charset: "gbk" });
 
     const select = screen.getByRole("combobox", { name: "Encoding" }) as HTMLSelectElement;
@@ -188,7 +177,7 @@ describe("StatusBar view controls", () => {
     setup({ tab: tab() });
     const bar = screen.getByRole("contentinfo");
     const stops = Array.from(bar.querySelectorAll<HTMLElement>("button, select")).map((e) => e.tagName);
-    expect(stops).toEqual(["BUTTON", "BUTTON", "SELECT", "BUTTON"]);
+    expect(stops).toEqual(["SELECT", "SELECT", "BUTTON"]);
     for (const el of bar.querySelectorAll<HTMLElement>("button, select")) {
       expect(el.tabIndex).toBeGreaterThanOrEqual(0);
     }

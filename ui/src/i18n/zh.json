@@ -352,7 +352,7 @@
     "minimize": "最小化",
     "restore": "还原",
     "search": "搜索",
-    "searchPrompt": "搜索命令、设备、标签…",
+    "searchPrompt": "搜索命令、设备、标签",
     "settings": "设置"
   },
   "menu": {
@@ -476,7 +476,7 @@
   },
   "palette": {
     "title": "命令面板",
-    "placeholder": "搜索命令、设备、标签…",
+    "placeholder": "搜索命令、设备、标签",
     "none": "没有结果",
     "open": "命令面板",
     "kind": {
@@ -552,7 +552,7 @@
   },
   "home": {
     "subtitle": "串口与 SSH 终端 · v{{version}}",
-    "search": "查找设备或最近会话…",
+    "search": "查找设备或最近会话",
     "results": "查找结果",
     "noMatch": "没有匹配的设备或会话。",
     "noRecent": "还没有会话，从上面开始一个。",
