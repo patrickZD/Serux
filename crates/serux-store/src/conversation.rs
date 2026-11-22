@@ -48,6 +48,29 @@ pub fn is_valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
 }
 
+/// The moment an id says the conversation was created (UTC). `None` when the
+/// text is not an id or names no real date.
+pub fn id_time(id: &str) -> Option<OffsetDateTime> {
+    if !is_valid_id(id) {
+        return None;
+    }
+    let num = |from: usize, to: usize| id[from..to].parse::<u32>().ok();
+    let month = time::Month::try_from(u8::try_from(num(4, 6)?).ok()?).ok()?;
+    let date = time::Date::from_calendar_date(
+        i32::try_from(num(0, 4)?).ok()?,
+        month,
+        u8::try_from(num(6, 8)?).ok()?,
+    )
+    .ok()?;
+    let clock = time::Time::from_hms(
+        u8::try_from(num(9, 11)?).ok()?,
+        u8::try_from(num(11, 13)?).ok()?,
+        u8::try_from(num(13, 15)?).ok()?,
+    )
+    .ok()?;
+    Some(time::PrimitiveDateTime::new(date, clock).assume_utc())
+}
+
 /// The directory of a conversation, after the id is checked.
 pub fn conversation_path(home: &Path, id: &str) -> Result<PathBuf, StoreError> {
     if !is_valid_id(id) {

@@ -1731,6 +1731,8 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 `items[]` 的每一项：`id`、`title`、`deviceIds`、`createdAt`、`updatedAt`、`lastModel`、`lastEndpointId`、`turns`、`unreadable`（bool）、`snippet`（只在有 `query` 时有，最长 120 个字符，纯文本）。设备名不在这里，窗口按 `deviceIds` 取设备档案。
 
+**列表与搜索的实现细节（T75，2026-11-22）。** `serux-store::conversation_list::{list, search}` 各返回一页 `Listing { items, nextCursor?, partial }`。`cursor` 是 `<updated_at 的 Unix 纳秒>:<id>`，取下一页时只留排序键严格小于它的条目；窗口当作不透明字符串，格式不合返回“输入不合法”。`unreadable` 条目的排序键和 `createdAt`、`updatedAt` 取目录名里的时间。`list` 只列目录名合 id 格式的真实目录（符号链接、普通文件、别的名字都不算对话），读取最近 `MAX_SCANNED_DIRS`（1000）个，目录更多时 `partial = true`。`meta.json` 超过 1 MiB 按不可读处理。`search` 的补充规则：不可读条目不参与搜索（没有标题，也不可恢复）；用户文字取 `out` 行里去掉 `<serux_context>` 块和引用卡片之后的部分（规则同 `serux-agent::prompt::person_text`，`serux-store` 不能依赖 `serux-agent`，所以在存储侧有一份同样规则的拷贝，测试钉住两个标记），助手文字取 `in` 行的 `text` 块；标题命中时 `snippet` 取自标题，不再读 `chat.jsonl`；`chat.jsonl` 里超过 4 MiB 的单行跳过；读不开的 `chat.jsonl` 按没有命中处理，不使整个搜索失败；一次调用读满 500 个对话或 64 MiB 就停，`partial = true` 且不给 `nextCursor`；取消时返回 `SearchCancelled`，不返回已找到的部分（每个对话开始前和每 1024 行各问一次 `should_stop`）。`snippet` 把空白和控制字符合并成一个空格，不超过 120 个字符，取自原文，大小写按字符折叠。`limit` 必须在 1 到 50，`query` 去首尾空白后 1 到 200 个字符。
+
 **事件增加。** `AiOp` 增加 `Resume`。`AiEvent` 增加 `ConversationChanged { id }`（`New`、`Resume`、首次发送创建对话目录后各发一次），`Notice.kind` 增加 `resume_truncated`（带 `turns`）、`resume_partial`（带 `line`）、`resumed`。`Closed` 事件保留为类型但不再发出。`Reset` 在 `New` 和 `Resume` 时发，`seq` 不归零。
 
 **列表。** 读最近 1000 个目录（按 id 倒序）的 `meta.json`，在 `spawn_blocking` 里做，不读 `chat.jsonl`。`meta.json` 缺失、无法解析或 `schema_version` 比本版本新的目录不跳过：列成 `unreadable = true` 的条目（标题位置显示目录名，不可恢复），只在“全部”下出现，只提供删除。`turns` 为 0 的对话不列出。
