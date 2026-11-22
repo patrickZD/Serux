@@ -27,6 +27,15 @@ export function tabsOf(state: ShellState): SessionView[] {
 }
 
 /**
+ * Whether any tab has a connection that is up or coming back. A tab of an ended
+ * connection stays for reading, but the device cannot be reached through it, so
+ * the AI panel treats it as no connection (DESIGN.md 3.6, AC-89).
+ */
+export function hasOpenConnection(tabs: readonly SessionView[]): boolean {
+  return tabs.some((t) => t.status !== "disconnected" && t.status !== "error");
+}
+
+/**
  * Open a tab for a connection and show it. An existing tab is shown, not
  * duplicated; it keeps its place and takes the new view, because the same
  * connection id opened again is a fresh connection (a reconnect, DESIGN.md 3.1.18).

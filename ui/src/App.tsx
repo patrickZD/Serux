@@ -42,6 +42,7 @@ import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
+import { hasOpenConnection } from "./shell/sessions";
 import { useShell } from "./shell/useShell";
 import {
   answerPrompt,
@@ -726,7 +727,7 @@ export function App() {
         <AiPanel
           api={liveAiApi}
           device={selectedTab?.deviceId ?? null}
-          connectionOpen={shell.tabs.length > 0}
+          connectionOpen={hasOpenConnection(shell.tabs)}
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}

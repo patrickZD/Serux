@@ -4,6 +4,7 @@ import type { SessionView } from "./api";
 import {
   closeTab,
   emptyShell,
+  hasOpenConnection,
   openTab,
   selectTab,
   setStatus,
@@ -242,5 +243,28 @@ describe("syncFrom (a window that has just loaded)", () => {
 
     expect(tabsOf(s)).toEqual([]);
     expect(s.selected).toBeNull();
+  });
+});
+
+describe("hasOpenConnection", () => {
+  it("is false with no tab", () => {
+    expect(hasOpenConnection(tabsOf(emptyShell()))).toBe(false);
+  });
+
+  it("counts a connected, connecting or reconnecting tab", () => {
+    for (const status of ["connected", "connecting", "reconnecting"] as const) {
+      expect(hasOpenConnection(tabsOf(openTab(emptyShell(), view({ status }))))).toBe(true);
+    }
+  });
+
+  it("does not count a tab whose connection is gone, which stays open for the person to read", () => {
+    for (const status of ["disconnected", "error"] as const) {
+      expect(hasOpenConnection(tabsOf(openTab(emptyShell(), view({ status }))))).toBe(false);
+    }
+  });
+
+  it("is true as soon as one of several tabs is alive", () => {
+    const s = openTab(openTab(emptyShell(), view({ status: "error" })), view({ connectionId: "b", status: "connected" }));
+    expect(hasOpenConnection(tabsOf(s))).toBe(true);
   });
 });
