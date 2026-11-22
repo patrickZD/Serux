@@ -46,7 +46,7 @@ fn is_expired(started: OffsetDateTime, now: OffsetDateTime, days: i64) -> bool {
 
 /// The sum of the file sizes under `path`. Only lengths are read, never content,
 /// and symbolic links are not followed.
-fn size_of(path: &Path) -> u64 {
+pub fn size_of(path: &Path) -> u64 {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return 0;
     };

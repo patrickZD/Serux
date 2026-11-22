@@ -7,6 +7,7 @@ pub mod bench;
 pub mod catalog;
 pub mod chat_log;
 pub mod consent;
+pub mod conversation_commands;
 pub mod conversation_resume;
 pub mod conversation_sink;
 pub mod device_session;
@@ -100,6 +101,11 @@ macro_rules! app_handler {
             ai_commands::ai_continue,
             ai_commands::ai_switch_endpoint,
             ai_commands::ai_new,
+            conversation_commands::conversation_list,
+            conversation_commands::conversation_get_meta,
+            conversation_commands::conversation_resume,
+            conversation_commands::conversation_delete,
+            conversation_commands::conversation_clear_all,
             $($extra),*
         ]
     };
@@ -156,6 +162,9 @@ pub fn run() {
             )));
             app.manage(std::sync::Arc::new(
                 conversation_sink::ConversationFiles::new(home.clone()),
+            ));
+            app.manage(std::sync::Arc::new(
+                conversation_commands::SearchRegistry::default(),
             ));
             let env = ai_commands::TauriEnv::new(app.handle().clone(), home);
             app.manage(ai_commands::AiState::new(

@@ -57,6 +57,10 @@ impl Active {
     }
 }
 
+/// The conversation asked about is the open one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InUse;
+
 /// At most one conversation has files open. Cheap to share.
 pub struct ConversationFiles {
     home: PathBuf,
@@ -230,6 +234,18 @@ impl ConversationFiles {
     /// failed step can restore them.
     pub(crate) fn swap(&self, new: Option<Active>) -> Option<Active> {
         std::mem::replace(&mut *self.lock(), new)
+    }
+
+    /// Run `f` while `id` is not the open conversation, and keep it so: the
+    /// lock is held, so a resume cannot open `id` between the check and `f`
+    /// (the delete commands, DESIGN.md 4.9.13). Appends to the open
+    /// conversation wait for `f`, so keep it short.
+    pub(crate) fn with_inactive<R>(&self, id: &str, f: impl FnOnce() -> R) -> Result<R, InUse> {
+        let guard = self.lock();
+        if guard.as_ref().is_some_and(|a| a.id == id) {
+            return Err(InUse);
+        }
+        Ok(f())
     }
 
     /// `New`: forget the open conversation. Its files stay as they are.
