@@ -460,8 +460,10 @@ mod commands {
         Ok(consent.change_tag_terms(&catalog, &**sessions, &id, terms, now)?)
     }
 
-    /// The window's answer to a `NeedConsent` event. The conversation (T56)
-    /// resumes the turn on `send` and ends it as `declined` otherwise.
+    /// The window's answer to a `NeedConsent` event. It is stored first (audit
+    /// before the profile changes, RL-10); then the waiting turn goes on, or
+    /// ends as `declined` (T56). An answer that cannot be stored ends the turn
+    /// without sending anything.
     #[tauri::command]
     pub fn consent_answer(
         device: String,
@@ -470,11 +472,21 @@ mod commands {
         catalog: State<'_, CatalogState>,
         consent: State<'_, Consent>,
         sessions: State<'_, Arc<DeviceSessions>>,
+        ai: State<'_, crate::ai_commands::AiState>,
     ) -> Result<Answer, CatalogError> {
         let endpoint = EndpointId::new(&endpoint_id)
             .map_err(|e| CatalogError::new(format!("invalid endpoint id: {e}")))?;
         let now = OffsetDateTime::now_utc();
-        Ok(consent.answer(&catalog, &**sessions, &device, &endpoint, allow, now)?)
+        match consent.answer(&catalog, &**sessions, &device, &endpoint, allow, now) {
+            Ok(answer) => {
+                ai.resume(&device, answer);
+                Ok(answer)
+            }
+            Err(e) => {
+                ai.consent_not_saved(&device);
+                Err(e.into())
+            }
+        }
     }
 }
 

@@ -33,7 +33,8 @@ they are, untranslated.
 pub struct ConnectionInfo {
     pub id: String,
     pub kind: String,
-    pub state: String,
+    /// Not known in every build; left out of the block when `None`.
+    pub state: Option<String>,
 }
 
 /// What `<serux_context>` says. Built by the app from the device profile.
@@ -82,11 +83,14 @@ pub fn context_block(info: &ContextInfo) -> String {
     }
     for c in &info.connections {
         out.push_str(&format!(
-            "connection: id={} kind={} state={}\n",
+            "connection: id={} kind={}",
             escape(&c.id),
-            escape(&c.kind),
-            escape(&c.state)
+            escape(&c.kind)
         ));
+        if let Some(state) = &c.state {
+            out.push_str(&format!(" state={}", escape(state)));
+        }
+        out.push('\n');
     }
     out.push_str("</serux_context>");
     out
@@ -131,7 +135,7 @@ mod tests {
             connections: vec![ConnectionInfo {
                 id: "ssh:lab".into(),
                 kind: "ssh".into(),
-                state: "open".into(),
+                state: Some("open".into()),
             }],
         }
     }

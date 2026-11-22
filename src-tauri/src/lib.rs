@@ -1,5 +1,6 @@
 //! Serux desktop shell. Wires Tauri to the library crates (DESIGN.md 4.2).
 
+pub mod ai_commands;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
@@ -87,6 +88,13 @@ macro_rules! app_handler {
             endpoint_commands::endpoint_delete,
             endpoint_commands::endpoint_set_default,
             endpoint_test::endpoint_test,
+            ai_commands::ai_attach,
+            ai_commands::ai_send,
+            ai_commands::ai_stop,
+            ai_commands::ai_retry,
+            ai_commands::ai_continue,
+            ai_commands::ai_switch_endpoint,
+            ai_commands::ai_new,
             $($extra),*
         ]
     };
@@ -138,8 +146,13 @@ pub fn run() {
             let consent = consent::Consent::open(&home).map_err(|e| e.to_string())?;
             app.manage(consent);
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
-                home,
+                home.clone(),
             )));
+            let env = ai_commands::TauriEnv::new(app.handle().clone(), home);
+            app.manage(ai_commands::AiState::new(
+                std::sync::Arc::new(env),
+                tauri::async_runtime::handle().inner().clone(),
+            ));
             open_main_window(app)?;
             Ok(())
         });

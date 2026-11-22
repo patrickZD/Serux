@@ -41,6 +41,8 @@ pub enum OpError {
     NotPaused,
     /// `Consent` when no turn waits for it.
     NotWaiting,
+    /// The answer to the consent question could not be stored, so nothing is sent.
+    ConsentNotSaved,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -80,6 +80,11 @@ fn refusal_error(r: Refusal) -> TurnError {
             true,
             "redaction failed, nothing was sent",
         ),
+        Refusal::Unavailable => TurnError::new(
+            ErrorKind::Internal,
+            false,
+            "the endpoint is no longer available, nothing was sent",
+        ),
         Refusal::Audit => TurnError::new(
             ErrorKind::Internal,
             true,
@@ -97,11 +102,15 @@ async fn request(
     input: Option<UserInput>,
 ) -> Next {
     let ctx = turn_ctx(shared, res);
-    let port = match shared.outbound.begin_turn(&ctx) {
+    let port = match begin(shared, ctx).await {
         Ok(port) => port,
         Err(refusal) => return fail(shared, gen, refusal_error(refusal)),
     };
-    let prepared = match prepare(shared, &*port, input.as_ref()) {
+    let refs = match read_refs(shared, input.as_ref()).await {
+        Ok(refs) => refs,
+        Err(error) => return fail(shared, gen, error),
+    };
+    let prepared = match prepare(shared, &*port, input.as_ref(), refs) {
         Ok(p) => p,
         Err(error) => return fail(shared, gen, error),
     };
@@ -132,27 +141,44 @@ fn turn_ctx(shared: &Shared, res: &Resolved) -> TurnCtx {
     }
 }
 
-/// Read the references, build the message text and redact it. `None` input is
-/// a resend: the history already holds everything.
-fn prepare(
+/// The credential store is read on a blocking thread (DESIGN.md 4.11).
+async fn begin(shared: &Shared, ctx: TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
+    let outbound = shared.outbound.clone();
+    tokio::task::spawn_blocking(move || outbound.begin_turn(&ctx))
+        .await
+        .unwrap_or(Err(Refusal::Unavailable))
+}
+
+/// The lines of each reference card, read from the record by the backend.
+async fn read_refs(
     shared: &Shared,
-    port: &dyn TurnPort,
     input: Option<&UserInput>,
-) -> Result<Option<Prepared>, TurnError> {
-    let Some(input) = input else { return Ok(None) };
+) -> Result<Vec<ResolvedRef>, TurnError> {
     let mut refs = Vec::new();
-    for reference in &input.refs {
-        let text = shared
-            .outbound
-            .read_ref(&shared.device, reference)
-            .map_err(|_| {
-                TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
-            })?;
+    for reference in input.map_or(&[][..], |i| &i.refs[..]) {
+        let outbound = shared.outbound.clone();
+        let (device, card) = (shared.device.clone(), reference.clone());
+        let read = tokio::task::spawn_blocking(move || outbound.read_ref(&device, &card)).await;
+        let text = read.ok().and_then(Result::ok).ok_or_else(|| {
+            TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
+        })?;
         refs.push(ResolvedRef {
             reference: reference.clone(),
             text,
         });
     }
+    Ok(refs)
+}
+
+/// Build the message text and redact it. `None` input is a resend: the
+/// history already holds everything.
+fn prepare(
+    shared: &Shared,
+    port: &dyn TurnPort,
+    input: Option<&UserInput>,
+    refs: Vec<ResolvedRef>,
+) -> Result<Option<Prepared>, TurnError> {
+    let Some(input) = input else { return Ok(None) };
     let block = prompt::context_block(&shared.outbound.context(&shared.device));
     let changed = shared.lock().last_context.as_deref() != Some(block.as_str());
     let context = changed.then_some(block);

@@ -23,6 +23,7 @@ serux-transport = { path = "../crates/serux-transport" }
 serux-types = { path = "../crates/serux-types" }
 serux-store = { path = "../crates/serux-store" }
 serux-llm = { path = "../crates/serux-llm" }
+serux-agent = { path = "../crates/serux-agent" }
 time = "=0.3.55"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
 serde = { version = "=1.0.229", features = ["derive"] }
@@ -36,5 +37,6 @@ tauri-plugin-dialog = { version = "=2.8.4", default-features = false }
 
 [dev-dependencies]
 serux-store = { path = "../crates/serux-store", features = ["testing"] }
-# Only to check that the category names stored on a device match the redactor.
+# `testing` adds the redactor fault switch (AC-71) and scripted-model helpers.
 serux-agent = { path = "../crates/serux-agent", features = ["testing"] }
+serux-llm = { path = "../crates/serux-llm", features = ["testing"] }

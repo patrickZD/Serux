@@ -20,10 +20,11 @@ mod testkit;
 mod turn;
 
 pub use conversation::{Conversation, OpError, Snapshot, LARGE_SEND_BYTES};
-pub use events::{AiEvent, EventBody, Item, Reference};
+pub use events::{AiEvent, EventBody, Item, Preview, Reference};
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
     RedactorSource, TextRedactor,
 };
 pub use reduce::reduce;
 pub use state::{Control, EndpointRef, Phase, State, Step, TurnStep, UserInput};
+pub use zeroize::Zeroizing;

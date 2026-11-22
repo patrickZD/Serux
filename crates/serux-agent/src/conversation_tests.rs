@@ -130,7 +130,7 @@ impl Outbound for Arc<Rig> {
             connections: vec![ConnectionInfo {
                 id: "ssh:lab".into(),
                 kind: "ssh".into(),
-                state: "open".into(),
+                state: Some("open".into()),
             }],
             ..ContextInfo::default()
         }

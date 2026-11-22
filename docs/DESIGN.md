@@ -1329,7 +1329,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `SwitchEndpoint` | `endpoint_id` | 同协议：下条消息用新端点。跨协议：开新对话，带走未发送的引用 |
 | `New` | 无 | 丢弃历史，开始新对话 |
 
-`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoSession`（本设备现在没有会话，见下）、`NoEndpoint`（没有可用的端点）、`Closed`（对话已结束）。
+`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoSession`（本设备现在没有会话，见下）、`NoEndpoint`（没有可用的端点）、`Closed`（对话已结束）。另有 `TooLarge`（文字超过 64 KiB 且 `confirm_large` 为假，T56 补，数值是保守取值）、`NotRetryable`、`NotPaused`、`NotWaiting`（对应 `Retry`、`ContinueSteps`、`Consent` 在不该用的时候被调用）、`ConsentNotSaved`（首次外发的答复没能记下，这一轮不发）。
 
 **条目 `Item`**：界面显示、`chat.jsonl` 记录的单位，每个有稳定的 `item_id`。
 
@@ -1354,6 +1354,8 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `TurnCompleted` | `turn`、`stop_reason`、`usage`（可空）、`elapsed_ms` |
 | `TurnFailed` | `turn`、`error{kind, retryable, message}` |
 | `TurnStopped` | `turn` |
+| `Closed` | 无。最后一个连接关闭，对话结束（T56 补，界面据此置灰输入框）。 |
+| `Reset` | 无。`New` 或跨协议换端点丢弃了历史，界面清空列表，`seq` 不归零（T56 补） |
 
 错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category`）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
 

@@ -35,6 +35,8 @@ pub enum Refusal {
     Audit,
     /// The content still held a credential value after redaction.
     Credential,
+    /// The endpoint or the device is no longer there.
+    Unavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,12 +76,14 @@ pub enum RefError {
 pub trait Outbound: Send + Sync {
     /// Start the request side of one turn. Reads the credentials the redactor
     /// needs; a failure means nothing is sent.
+    /// Blocking (the credential store): the turn calls it on a blocking thread.
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal>;
     /// The device has an open session (a directory for `chat.jsonl`).
     fn has_session(&self, device: &str) -> bool;
     fn context(&self, device: &str) -> ContextInfo;
     /// The lines of a reference card, read from the session record by the
     /// backend: the window's own text is never trusted (DESIGN.md 4.9.9).
+    /// Blocking (reads the record file).
     fn read_ref(&self, device: &str, reference: &Reference) -> Result<String, RefError>;
 }
 
