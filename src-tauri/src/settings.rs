@@ -39,6 +39,10 @@ pub struct SettingsView {
     pub theme: Option<Theme>,
     pub font_size: u8,
     pub retention: Retention,
+    /// How long conversation history is kept (DESIGN.md 4.9.13). A window that
+    /// does not send it leaves the stored value as it is.
+    #[serde(default)]
+    pub conversation_retention: Option<Retention>,
     pub scrollback_lines: u32,
     pub font_family: String,
     pub confirm_close: bool,
@@ -72,6 +76,7 @@ impl From<&Config> for SettingsView {
             theme: c.appearance.theme,
             font_size: c.appearance.font_size,
             retention: c.storage.retention,
+            conversation_retention: Some(c.storage.conversation_retention),
             scrollback_lines: c.terminal.scrollback_lines,
             font_family: c.terminal.font_family.clone(),
             confirm_close: c.terminal.confirm_close,
@@ -84,6 +89,9 @@ impl SettingsView {
     /// window does not show (the network mode, for one).
     fn over(self, base: Config) -> Config {
         let v = self;
+        let conversation_retention = v
+            .conversation_retention
+            .unwrap_or(base.storage.conversation_retention);
         Config {
             appearance: Appearance {
                 language: v.language,
@@ -92,6 +100,7 @@ impl SettingsView {
             },
             storage: Storage {
                 retention: v.retention,
+                conversation_retention,
                 // Chosen through its own command, never by a settings save.
                 sessions_dir: base.storage.sessions_dir.clone(),
             },
@@ -210,6 +219,7 @@ mod tests {
             theme: Some(Theme::Dark),
             font_size: 15,
             retention: Retention::Days90,
+            conversation_retention: Some(Retention::Days7),
             scrollback_lines: 20_000,
             font_family: "MesloLGM Nerd Font".to_owned(),
             confirm_close: false,
@@ -386,6 +396,7 @@ enabled = \"disabled\"
         assert_eq!(json["scrollbackLines"], 20_000);
         assert_eq!(json["fontFamily"], "MesloLGM Nerd Font");
         assert_eq!(json["retention"], "90d");
+        assert_eq!(json["conversationRetention"], "7d");
         assert_eq!(json["language"], "zh");
         assert_eq!(json["theme"], "dark");
     }
@@ -410,5 +421,34 @@ enabled = \"disabled\"
 
         assert!(!e.message.contains("someone"));
         assert!(!e.message.contains("config.toml"));
+    }
+
+    #[test]
+    fn a_window_that_does_not_send_the_conversation_retention_leaves_it_as_stored() {
+        let d = Dir::new("conv-keep");
+        let mut c = Config::default();
+        c.storage.conversation_retention = Retention::Never;
+        config::save(&d.0, &c).expect("save");
+        let mut json = serde_json::to_value(view()).expect("json");
+        json.as_object_mut()
+            .expect("object")
+            .remove("conversationRetention");
+        let from_old_window: SettingsView = serde_json::from_value(json).expect("view");
+
+        let saved = set_in(&d.0, from_old_window).expect("set");
+
+        assert_eq!(saved.conversation_retention, Some(Retention::Never));
+        assert_eq!(saved.retention, Retention::Days90);
+    }
+
+    #[test]
+    fn the_conversation_retention_is_saved_when_the_window_sends_it() {
+        let d = Dir::new("conv-set");
+
+        let saved = set_in(&d.0, view()).expect("set");
+
+        assert_eq!(saved.conversation_retention, Some(Retention::Days7));
+        let on_disk = config::load(&d.0).expect("load").config.storage;
+        assert_eq!(on_disk.conversation_retention, Retention::Days7);
     }
 }

@@ -226,7 +226,7 @@ pub fn clear_conversations(files: &ConversationFiles) -> Result<ClearReply, Comm
         removed: 0,
         failed: Vec::new(),
     };
-    for id in all_ids(files.home())? {
+    for id in conversation::all_ids(files.home()).map_err(from_store)? {
         let Ok(dir) = real_dir(files.home(), &id) else {
             continue;
         };
@@ -237,19 +237,6 @@ pub fn clear_conversations(files: &ConversationFiles) -> Result<ClearReply, Comm
         }
     }
     Ok(reply)
-}
-
-/// Every directory name under `conversations/` that is an id.
-fn all_ids(home: &Path) -> Result<Vec<String>, CommandError> {
-    let reader = match std::fs::read_dir(conversation::conversations_root(home)) {
-        Ok(r) => r,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(_) => return Err(CommandError::Failed),
-    };
-    let names = reader
-        .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().into_string().ok());
-    Ok(names.filter(|n| conversation::is_valid_id(n)).collect())
 }
 
 mod commands {

@@ -1924,6 +1924,8 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **占用与预览。** `storage_usage` 返回值增加 `conversations`（个数）、`conversationBytes`、`expiredConversations`、`expiredConversationBytes`；`storage_clean` 返回值增加 `removedConversations`、`freedConversationBytes`，`failed` 里同样只含目录名。“当前占用”一行分开写两个数：会话记录和对话历史，对话历史不并入会话记录的数字。同一个“立即清理”按钮同时处理两类：确认框里写两行（将删除多少个会话、多少个对话、各释放多少），哪一类为 0 就不写那一行，两类都为 0 或两项都设为永久时按钮置灰。窗口传来的数字不被信任，命令重新计算。
 
+**保留的实现细节（T77，2026-11-22）。** `serux-store::retention` 的 `conversation_usage`、`clean_conversations`。过期按 `meta.json` 的 `updated_at`，读不了（缺失、损坏、比本版本新、超过 1 MiB）时退回目录名里的时间；目录名也解不出时间的不删。只处理名字合 id 格式的真实目录，符号链接、联接点、普通文件、别的名字都不碰。活动对话由调用方的 `guard` 决定：应用里 `guard` 在 `ConversationFiles` 的锁内删（`with_inactive`），所以清理途中恢复打不开正在被删的目录；应用启动时没有活动对话，不设限。启动顺序在 `run()` 里：崩溃恢复，会话清理，对话清理，之后才建应用状态和窗口；对话目录在第一次发送时才创建，所以清理发生在任何对话创建之前。`storage_clean` 一次处理两类，各按自己的保留设置；两类互不影响（会话设为永久不影响对话的清理，反之亦然）。读不到可用的 `config.toml` 时两类都按默认 30 天，不会比默认更激进。
+
 **手动删除。** 历史界面每行有删除图标，点后弹确认框（标题、`updated_at`、“不可恢复，其审计记录一并删除”），确认才调 `conversation_delete`。界面底部有“清空历史”，点后弹确认框写明个数和大小，确认才调 `conversation_clear_all`。活动对话两处都不删，界面说明“当前对话正在使用，先点‘新对话’”。“新对话”只是开始一个新的空对话，不删任何东西。删除对话目录会同时删除它的 `events.jsonl`；这和会话目录到期删除是同一类操作（§4.13.2），与 RL-25 不冲突，因为审计在运行期间仍然只追加，删除是用户的整个对话的删除。
 
 **记忆（RL-23）。** 对话历史不进入记忆候选的来源（RL-23 不变）：记忆只在用户明确保存时产生，仍然不含凭据，R2 结果和失败动作不入候选。恢复一个旧对话不触发任何记忆写入。
@@ -2356,7 +2358,7 @@ impl ModelStream {
 
 **窗口与文件的关系。** 语言和主题仍同时存在窗口的 localStorage 里，只作为启动时的缓存，避免首屏闪烁；以文件为准。窗口启动时读一次文件：文件里有值就覆盖缓存；文件里没有值但缓存有，就把缓存的值写进文件（升级前已选过语言的人不会再被问）。改动设置时先写文件，写成功再更新缓存和界面；写失败时界面保持原值并显示原因，不假装已保存。
 
-**命令。** `settings_get` 返回当前设置、一个 `problem`（读取回落时的原因，否则为空）和 `sessionsPath`（当前生效的会话目录）；`settings_set` 接收完整设置，校验取值范围，写文件后返回写入后的设置。范围外的值被拒绝而不是被截断。不含凭据。
+**命令。** `settings_set` 的 `conversationRetention`（T77，§4.9.13）可省：旧窗口不带它时，文件里已有的值保持不变，不被默认值覆盖。`settings_get` 返回当前设置、一个 `problem`（读取回落时的原因，否则为空）和 `sessionsPath`（当前生效的会话目录）；`settings_set` 接收完整设置，校验取值范围，写文件后返回写入后的设置。范围外的值被拒绝而不是被截断。不含凭据。
 
 **保存路径。** 会话记录的根目录由 `storage.sessions_dir` 决定：缺省或空串是默认的 `<SERUX_HOME>/sessions`，否则是这个绝对路径。面板在路径旁给“选择…”（原型图 6），点后由后端打开系统文件夹选择框（窗口不获得 dialog 权限，同 §4.14.5 导出），输入框保持只读，路径只能选不能打；已设自定义目录时多一个“恢复默认”。选定后后端先校验再写文件，任一条不满足就拒绝，文件不变，界面显示本地化的原因：不是空串；是绝对路径；已存在则必须是目录，不存在则能创建；路径本身不是符号链接或联接点（不跟随链接把记录写到别处）；能在其中创建并删除一个探测文件（可写）。原因代码为 `sessionsDir.empty`、`notAbsolute`、`notDirectory`、`symlink`、`notWritable`、`cannotCreate`。`config.toml` 里手写了不合规的值（相对路径、含控制字符）按 §4.13.1 的读取规则整份回落默认。
 
@@ -2382,7 +2384,7 @@ impl ModelStream {
 
 **确认。** “立即清理”点下后先弹确认，写明将删除多少个会话、释放多少空间、删除不可恢复；确认后才执行。保留为永久或没有过期会话时按钮置灰。执行结果是真实的删除个数，不是预览时的个数：命令自己重新算一遍，不信任窗口传来的列表。
 
-**命令。** `storage_usage` 返回 `{ sessions, bytes, expiredSessions, expiredBytes }`；`storage_clean` 返回 `{ removed, freedBytes, failed }`。不含路径，失败只给目录名。启动清理没有界面，结果不提示；删除个数不写盘，也不进审计（会话目录本身已不在）。
+**命令。** `storage_usage` 返回 `{ sessions, bytes, expiredSessions, expiredBytes }`；`storage_clean` 返回 `{ removed, freedBytes, failed }`。不含路径，失败只给目录名。对话历史的数字另外给，旧字段不变、不含对话（T77）：`storage_usage` 多 `conversations`、`conversationBytes`、`expiredConversations`、`expiredConversationBytes`，`storage_clean` 多 `removedConversations`、`freedConversationBytes`，`failed` 先列会话目录名，再列对话目录名。启动清理没有界面，结果不提示；删除个数不写盘，也不进审计（会话目录本身已不在）。
 
 ### 4.14 前后端通信与 WebView 安全
 
