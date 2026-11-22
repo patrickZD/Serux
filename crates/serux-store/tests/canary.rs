@@ -12,6 +12,13 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
+use serde_json::json;
+use serux_store::chat::{ChatTurn, ChatWriter};
+use serux_store::conversation::{
+    self, title_from, write_meta as write_conversation_meta, CHAT_FILE,
+};
+use serux_store::conversation_events::ConversationEvents;
+use serux_store::conversation_list::{self, Filter};
 use serux_store::events::{EventDraft, EventWriter};
 use serux_store::export_files::{export_dir, export_text, record_window, search_record};
 use serux_store::export_log::BEIJING;
@@ -224,4 +231,84 @@ fn searching_the_record_cannot_find_the_canary_or_return_it() {
     assert_clean("a search result", &shown);
     // Not vacuous: the ordinary lines come back.
     assert!(shown.contains(MARKER));
+}
+
+/// A conversation (T81, AC-91 to AC-99): the writers refuse a line that holds
+/// the credential, and what is written, listed and read back holds none. The
+/// app-level flow with a real redactor is in `conversation_e2e` in serux-app;
+/// this covers the store's own guarantees.
+#[test]
+fn a_conversation_directory_and_its_list_hold_no_canary() {
+    let home = Home::new("conversation");
+    let ts = datetime!(2026-11-22 10:00:00 UTC);
+    let dir = conversation::create(&home.0, ts).expect("create");
+    let turn = ChatTurn {
+        ts,
+        turn: 0,
+        endpoint: "main",
+        model: "m1",
+    };
+    let mut chat = ChatWriter::open(&dir.path.join(CHAT_FILE)).expect("chat");
+    let leaked = json!([{ "role": "user", "content": format!("my key is {CANARY}") }]);
+    assert!(chat.append_out(&turn, "p1", &leaked, &[CANARY]).is_err());
+
+    let text = "why does it hang? my key is [secret redacted]";
+    let clean = json!([{ "role": "user", "content": text }]);
+    assert_eq!(
+        chat.append_out(&turn, "p1", &clean, &[CANARY])
+            .expect("out"),
+        0
+    );
+    let reply = json!([{ "type": "text", "text": "fine" }]);
+    assert_eq!(
+        chat.append_in(&turn, &reply, None, &[CANARY]).expect("in"),
+        1
+    );
+    drop(chat);
+    // The reopened writer continues the numbering in the same file.
+    let mut chat = ChatWriter::open(&dir.path.join(CHAT_FILE)).expect("reopen");
+    assert_eq!(
+        chat.append_out(&turn, "p1", &clean, &[CANARY])
+            .expect("out"),
+        2
+    );
+
+    let mut events = ConversationEvents::open(&dir.path, &dir.id).expect("events");
+    let draft = EventDraft {
+        ts,
+        event_type: EventType::ConversationStarted,
+        actor: Actor::System,
+        connection_id: None,
+        action_id: None,
+        payload: json!({}),
+    };
+    events.append(draft).expect("event");
+
+    let mut meta = conversation::read_meta(&dir.path).expect("meta");
+    meta.title = title_from(text);
+    meta.turns = 1;
+    write_conversation_meta(&dir.path, &meta).expect("write meta");
+
+    let filter = Filter {
+        device: None,
+        limit: 20,
+        cursor: None,
+    };
+    let page = conversation_list::list(&home.0, &filter).expect("list");
+    let shown = format!("{page:?}{}", serde_json::to_string(&page).expect("json"));
+    assert_clean("the conversation list", &shown);
+    assert!(shown.contains("why does it hang"), "{shown}");
+
+    let files = files_under(&dir.path);
+    assert_eq!(files.len(), 3, "meta, chat and events");
+    for (path, text) in &files {
+        assert_clean(&path.display().to_string(), text);
+    }
+    let chat_text = fs::read_to_string(dir.path.join(CHAT_FILE)).expect("chat file");
+    assert_eq!(
+        chat_text.lines().count(),
+        3,
+        "the refused line left no trace"
+    );
+    assert!(chat_text.contains("why does it hang"));
 }

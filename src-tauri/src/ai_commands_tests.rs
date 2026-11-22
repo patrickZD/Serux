@@ -1024,3 +1024,6 @@ fn consent_a_conversation_without_a_device_records_it_in_the_conversation_only()
     assert!(events[0]["payload"]["device"].is_null());
     assert!(r.until(|e| completed_turns(e) == 1));
 }
+
+#[path = "conversation_e2e.rs"]
+mod conversation_e2e;
