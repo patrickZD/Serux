@@ -16,7 +16,18 @@ import { getSettings, pickSessionsDir, setSessionsDir, setSettings } from "./set
 import { SettingsModal } from "./settings/SettingsModal";
 import { useSettings } from "./settings/useSettings";
 import { LanguagePrompt } from "./i18n/LanguagePrompt";
-import { asOpenFailure, openSerial, type SerialSessionForm } from "./serial/api";
+import {
+  DEFAULT_DISPLAY,
+  DEFAULT_LINE,
+  DEFAULT_SEND_OPTIONS,
+  asOpenFailure,
+  failureWords,
+  lastSerial,
+  listPorts,
+  openSerial,
+  type SerialSessionForm,
+} from "./serial/api";
+import { defaultConnectionName } from "./serial/rules";
 import { NewSerialDialog } from "./serial/NewSerialDialog";
 import { listSessions, type SessionView } from "./shell/api";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
@@ -91,6 +102,8 @@ export function App() {
   const [barCollapsed, setBarCollapsed] = useState(false);
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
+  // Why the dialog opened instead of the last connection (F-SER-11); none when it needs no reason.
+  const [dialogNotice, setDialogNotice] = useState<string | undefined>(undefined);
   // What the person last used, from the session records (DESIGN.md 4.14.4).
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   // Said when a recent session's device is gone; cleared by the next thing opened.
@@ -135,6 +148,7 @@ export function App() {
   const openDialog = useCallback(
     (which: Exclude<Dialog, null>) => {
       setDialogDevice(undefined);
+      setDialogNotice(undefined);
       setRecentNotice(null);
       // The dialogs choose a device, so they need the list. Asked when needed so
       // a device made a moment ago is there.
@@ -271,6 +285,54 @@ export function App() {
         stopBits: form.line.stopBits,
       }),
     );
+  };
+
+  // Double-click on a device in the bar: reopen its last serial connection with
+  // the saved port and line (F-SER-11). Anything that stops that opens the
+  // dialog on the device instead, with the reason when there is one.
+  const lastOpening = useRef(false);
+  const openLastSerial = async (deviceId: string) => {
+    if (lastOpening.current) {
+      return;
+    }
+    lastOpening.current = true;
+    const fallback = (notice?: string) => {
+      openDialog("serial");
+      setDialogDevice(deviceId);
+      setDialogNotice(notice);
+    };
+    try {
+      const last = await lastSerial(deviceId).catch(() => null);
+      if (last === null) {
+        fallback();
+        return;
+      }
+      const ports = await listPorts().catch(() => null);
+      if (ports === null) {
+        fallback(t("serial.failure.other"));
+        return;
+      }
+      if (!ports.some((p) => p.name === last.port)) {
+        fallback(t("serial.lastPortGone", { port: last.port }));
+        return;
+      }
+      const taken = shell.tabs.filter((x) => x.kind === "serial").map((x) => x.name);
+      const { port, ...settings } = last;
+      try {
+        await openSerialFrom({
+          deviceId,
+          connectionName: defaultConnectionName(deviceId, taken),
+          port,
+          line: { ...DEFAULT_LINE, ...settings },
+          display: DEFAULT_DISPLAY,
+          send: DEFAULT_SEND_OPTIONS,
+        });
+      } catch (reason) {
+        fallback(failureWords(asOpenFailure(reason).kind, t));
+      }
+    } finally {
+      lastOpening.current = false;
+    }
   };
 
   const openSshFrom = async (form: SshSessionForm) => {
@@ -421,6 +483,7 @@ export function App() {
           openDialog("serial");
           setDialogDevice(deviceId);
         }}
+        onOpenLast={(deviceId) => void openLastSerial(deviceId)}
       />
       <div className="srx-shell__main">
         <TabBar
@@ -545,6 +608,7 @@ export function App() {
         <NewSerialDialog
           catalog={catalog}
           initialDeviceId={dialogDevice}
+          notice={dialogNotice}
           connections={serialConnections}
           onSubmit={openSerialFrom}
           onCancel={() => setDialog(null)}

@@ -76,6 +76,56 @@ pub fn recent(home: &Path) -> Result<Vec<Recent>, StoreError> {
     Ok(out)
 }
 
+/// The line settings a serial connection was last opened with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastSerial {
+    pub port: String,
+    pub baud: u32,
+    pub data_bits: u8,
+    pub parity: String,
+    pub stop_bits: String,
+    pub flow: String,
+}
+
+/// The serial settings of the newest session record of `device_id` that has a
+/// serial connection (DESIGN.md F-SER-11). Derived from `meta.json` only, so
+/// there is no format of its own; a record that cannot be read is skipped.
+pub fn last_serial(home: &Path, device_id: &str) -> Result<Option<LastSerial>, StoreError> {
+    let mut dirs = list(home)?;
+    dirs.reverse();
+    dirs.truncate(SCAN_LIMIT);
+    for dir in dirs {
+        let Ok(meta) = read_meta(&dir.path) else {
+            continue;
+        };
+        if meta.device.id.as_str() != device_id {
+            continue;
+        }
+        let found = meta.connections.iter().rev().find_map(|c| match &c.config {
+            ConnectionConfig::Serial {
+                port,
+                baud,
+                data_bits,
+                parity,
+                stop_bits,
+                flow,
+            } => Some(LastSerial {
+                port: port.clone(),
+                baud: *baud,
+                data_bits: *data_bits,
+                parity: parity.clone(),
+                stop_bits: stop_bits.clone(),
+                flow: flow.clone(),
+            }),
+            ConnectionConfig::Ssh { .. } => None,
+        });
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +194,165 @@ mod tests {
         };
         write_meta(&dir.path, &meta).expect("meta");
         dir.name.to_string()
+    }
+
+    fn serial_with(port: &str, baud: u32, parity: &str) -> ConnectionSnapshot {
+        let mut c = serial("x");
+        c.config = ConnectionConfig::Serial {
+            port: port.into(),
+            baud,
+            data_bits: 7,
+            parity: parity.into(),
+            stop_bits: "2".into(),
+            flow: "rtscts".into(),
+        };
+        c
+    }
+
+    #[test]
+    fn the_last_serial_settings_are_those_of_the_newest_session_of_the_device() {
+        let home = TempDir::new();
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-01 08:00:00 UTC),
+            vec![serial_with("COM3", 9600, "none")],
+        );
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-02 08:00:00 UTC),
+            vec![serial_with("COM9", 57_600, "even")],
+        );
+        session(
+            home.path(),
+            "other",
+            "Other",
+            datetime!(2026-11-03 08:00:00 UTC),
+            vec![serial_with("COM1", 1200, "odd")],
+        );
+
+        let last = last_serial(home.path(), "n60")
+            .expect("last")
+            .expect("some");
+
+        assert_eq!(
+            last,
+            LastSerial {
+                port: "COM9".into(),
+                baud: 57_600,
+                data_bits: 7,
+                parity: "even".into(),
+                stop_bits: "2".into(),
+                flow: "rtscts".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_newer_ssh_session_does_not_hide_an_older_serial_one() {
+        let home = TempDir::new();
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-01 08:00:00 UTC),
+            vec![serial_with("COM3", 9600, "none")],
+        );
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-02 08:00:00 UTC),
+            vec![ssh("s")],
+        );
+
+        let last = last_serial(home.path(), "n60")
+            .expect("last")
+            .expect("some");
+
+        assert_eq!(last.port, "COM3");
+    }
+
+    #[test]
+    fn the_last_connection_of_a_session_with_several_serial_ones_wins() {
+        let home = TempDir::new();
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-01 08:00:00 UTC),
+            vec![
+                serial_with("COM3", 9600, "none"),
+                serial_with("COM4", 19_200, "none"),
+            ],
+        );
+
+        assert_eq!(
+            last_serial(home.path(), "n60")
+                .expect("last")
+                .expect("some")
+                .port,
+            "COM4"
+        );
+    }
+
+    #[test]
+    fn a_device_never_connected_by_serial_has_no_last_settings() {
+        let home = TempDir::new();
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-01 08:00:00 UTC),
+            vec![ssh("s")],
+        );
+
+        assert_eq!(last_serial(home.path(), "n60").expect("last"), None);
+        assert_eq!(last_serial(home.path(), "unknown").expect("last"), None);
+    }
+
+    #[test]
+    fn with_no_sessions_folder_there_are_no_last_settings() {
+        let home = TempDir::new();
+
+        assert_eq!(last_serial(home.path(), "n60").expect("last"), None);
+    }
+
+    #[test]
+    fn a_broken_newest_record_is_skipped_for_the_one_before() {
+        let home = TempDir::new();
+        session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-01 08:00:00 UTC),
+            vec![serial_with("COM3", 9600, "none")],
+        );
+        let broken = session(
+            home.path(),
+            "n60",
+            "N60",
+            datetime!(2026-11-02 08:00:00 UTC),
+            vec![serial_with("COM9", 1, "none")],
+        );
+        std::fs::write(
+            crate::session_dir::sessions_root(home.path())
+                .join(broken)
+                .join("meta.json"),
+            "{",
+        )
+        .expect("break");
+
+        assert_eq!(
+            last_serial(home.path(), "n60")
+                .expect("last")
+                .expect("some")
+                .port,
+            "COM3"
+        );
     }
 
     #[test]

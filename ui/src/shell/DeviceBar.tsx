@@ -1,5 +1,6 @@
 import "./shell.css";
 
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DeviceView, TagView } from "../device/api";
@@ -24,12 +25,20 @@ export function worstStatus(states: readonly ConnectionStatus[]): ConnectionStat
 }
 
 /**
+ * How long a single click on a device without a connection waits to see whether
+ * a second click follows. Without the wait, the dialog the first click opens
+ * would take the second click.
+ */
+export const DOUBLE_CLICK_MS = 250;
+
+/**
  * The left bar: the device records, each with its customer tags and the
  * connections open on it (DESIGN.md 3.1.6). Read-only; devices are made and
  * changed in the device manager.
  *
  * Clicking a device goes to its first open connection, or starts a serial
- * session for it if it has none. Collapsed it is a 48 px rail with one dot per
+ * session for it if it has none. Double-clicking one that has none opens its
+ * last serial connection straight away (F-SER-11). Collapsed it is a 48 px rail with one dot per
  * device, coloured by the worst state of its connections.
  *
  * Names are text in text nodes (RL-15).
@@ -43,6 +52,7 @@ export function DeviceBar({
   onToggle,
   onSelectConnection,
   onNewForDevice,
+  onOpenLast,
 }: {
   devices: readonly DeviceView[];
   tags: readonly TagView[];
@@ -52,16 +62,37 @@ export function DeviceBar({
   onToggle: () => void;
   onSelectConnection: (connectionId: string) => void;
   onNewForDevice: (deviceId: string) => void;
+  /** Open the device's last serial connection; the caller falls back to the dialog. */
+  onOpenLast: (deviceId: string) => void;
 }) {
   const { t } = useTranslation();
   const selectedDevice = connections.find((c) => c.connectionId === selectedConnectionId)?.deviceId ?? null;
   const open = (deviceId: string) => connections.filter((c) => c.deviceId === deviceId);
+  const pending = useRef<number | null>(null);
+  const cancelPending = () => {
+    if (pending.current !== null) {
+      window.clearTimeout(pending.current);
+      pending.current = null;
+    }
+  };
+  useEffect(() => cancelPending, []);
   const go = (deviceId: string) => {
     const first = open(deviceId)[0];
     if (first !== undefined) {
       onSelectConnection(first.connectionId);
-    } else {
+      return;
+    }
+    // This may be the first half of a double-click: wait before the dialog.
+    cancelPending();
+    pending.current = window.setTimeout(() => {
+      pending.current = null;
       onNewForDevice(deviceId);
+    }, DOUBLE_CLICK_MS);
+  };
+  const goLast = (deviceId: string) => {
+    cancelPending();
+    if (open(deviceId).length === 0) {
+      onOpenLast(deviceId);
     }
   };
 
@@ -95,6 +126,7 @@ export function DeviceBar({
               aria-label={d.name}
               aria-current={selectedDevice === d.id ? "true" : undefined}
               onClick={() => go(d.id)}
+              onDoubleClick={() => goLast(d.id)}
             >
               {[...d.name][0]?.toUpperCase()}
             </button>
@@ -126,7 +158,12 @@ export function DeviceBar({
                 aria-label={d.name}
                 aria-current={selectedDevice === d.id ? "true" : undefined}
               >
-                <button type="button" className="srx-devbar__name" onClick={() => go(d.id)}>
+                <button
+                  type="button"
+                  className="srx-devbar__name"
+                  onClick={() => go(d.id)}
+                  onDoubleClick={() => goLast(d.id)}
+                >
                   {d.name}
                 </button>
                 <TagPillRow tags={pills} />

@@ -7,7 +7,7 @@ import type { Catalog } from "../device/api";
 import type { PortView } from "./api";
 import type { SavedConnection } from "./rules";
 
-const { api } = vi.hoisted(() => ({ api: { listPorts: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { listPorts: vi.fn(), lastSerial: vi.fn() } }));
 
 vi.mock("../tags/TagPicker", () => ({
   TagPicker: ({ onPick }: { onPick: (id: string) => void }) => (
@@ -44,6 +44,8 @@ beforeEach(async () => {
   await initI18n({ navigatorLanguages: ["en-US"] });
   api.listPorts.mockReset();
   api.listPorts.mockResolvedValue(ports);
+  api.lastSerial.mockReset();
+  api.lastSerial.mockResolvedValue(null);
 });
 
 afterEach(() => cleanup());
@@ -592,5 +594,101 @@ describe("NewSerialDialog moves (DESIGN.md 3.1.12)", () => {
 
     expect(card.style.translate).toBe("60px 80px");
     expect(header.hasAttribute("data-drag-handle")).toBe(true);
+  });
+});
+
+describe("NewSerialDialog last settings and double-click (F-SER-11)", () => {
+  const portPressed = () =>
+    ["COM3", "COM5", "COM21"].map((n) => screen.getByText(n).closest("button")?.getAttribute("aria-pressed") === "true");
+
+  const last = {
+    port: "COM5",
+    baudRate: 921_600,
+    dataBits: 7,
+    parity: "even",
+    stopBits: 2,
+    flowControl: "xonXoff",
+  };
+
+  it("preselects the port and line parameters the device used last", async () => {
+    api.lastSerial.mockResolvedValue(last);
+    const { onSubmit } = await open();
+
+    await waitFor(() => expect(screen.getByText("COM5").closest("button")?.getAttribute("aria-pressed")).toBe("true"));
+    expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("921600");
+    expect((screen.getByLabelText("Data bits") as HTMLSelectElement).value).toBe("7");
+    expect((screen.getByLabelText("Parity") as HTMLSelectElement).value).toBe("even");
+    expect((screen.getByLabelText("Stop bits") as HTMLSelectElement).value).toBe("2");
+    expect(api.lastSerial).toHaveBeenCalledWith("n60-a1d1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({
+      port: "COM5",
+      line: { baudRate: 921_600, dataBits: 7, parity: "even", stopBits: 2, flowControl: "xonXoff" },
+    });
+  });
+
+  it("shows an unusual baud rate as a custom value", async () => {
+    api.lastSerial.mockResolvedValue({ ...last, baudRate: 250_000 });
+    await open();
+
+    await waitFor(() => expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("custom"));
+    expect((screen.getByLabelText("Custom baud rate") as HTMLInputElement).value).toBe("250000");
+  });
+
+  it("keeps the parameters but selects nothing when the last port is not listed", async () => {
+    api.lastSerial.mockResolvedValue({ ...last, port: "COM99" });
+    await open();
+
+    await waitFor(() => expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("921600"));
+    expect(portPressed()).toEqual([false, false, false]);
+  });
+
+  it("leaves the defaults when the device has no earlier serial connection", async () => {
+    await open();
+
+    expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("115200");
+    expect(portPressed()).toEqual([false, false, false]);
+  });
+
+  it("loads the settings of the device that is chosen", async () => {
+    api.lastSerial.mockImplementation(async (id: string) =>
+      id === "t80-a3d1" ? { ...last, port: "COM21", baudRate: 19_200 } : null,
+    );
+    await open();
+
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "t80-a3d1" } });
+
+    await waitFor(() => expect((screen.getByLabelText("Baud rate") as HTMLSelectElement).value).toBe("19200"));
+    expect(screen.getByText("COM21").closest("button")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opens the port at once on a double-click, as selecting it and pressing Open does", async () => {
+    const { onSubmit } = await open();
+
+    fireEvent.doubleClick(screen.getByText("COM5"));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ port: "COM5", deviceId: "n60-a1d1" });
+  });
+
+  it("shows why the dialog opened by itself", async () => {
+    render(
+      <NewSerialDialog catalog={catalog} connections={{}} notice="COM9 is gone." onSubmit={vi.fn()} onCancel={vi.fn()} />,
+    );
+    await screen.findByText("COM5");
+
+    expect(screen.getByText("COM9 is gone.")).toBeTruthy();
+  });
+
+  it("gives the same validation message on a double-click and opens nothing", async () => {
+    const { onSubmit } = await open();
+    fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Bad Name" } });
+
+    fireEvent.doubleClick(screen.getByText("COM5"));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/lowercase/i);
   });
 });

@@ -47,6 +47,7 @@ macro_rules! app_handler {
             serial_commands::session_close,
             session_list::session_list,
             recent_commands::session_recent,
+            recent_commands::session_last_serial,
             storage_commands::storage_usage,
             storage_commands::storage_clean,
             export_commands::export_list,

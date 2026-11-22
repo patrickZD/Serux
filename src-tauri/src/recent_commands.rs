@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use serux_store::recent::{self, Recent, RecentKind};
+use serux_store::recent::{self, LastSerial, Recent, RecentKind};
 use time::format_description::well_known::Rfc3339;
 
 /// Error sent to the UI. Only a message: no paths, no internals.
@@ -59,6 +59,53 @@ fn home() -> Result<PathBuf, RecentError> {
 #[tauri::command]
 pub fn session_recent() -> Result<Vec<RecentView>, RecentError> {
     recent_in(&home()?)
+}
+
+/// The serial settings a device was last opened with, as the dialog's form
+/// reads them (`ui/src/serial/api.ts`). Values the record has but the form does
+/// not know fall back to the form's defaults, one by one.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastSerialView {
+    pub port: String,
+    pub baud_rate: u32,
+    pub data_bits: u8,
+    pub parity: &'static str,
+    pub stop_bits: u8,
+    pub flow_control: &'static str,
+}
+
+fn last_serial_view(l: LastSerial) -> LastSerialView {
+    LastSerialView {
+        port: l.port,
+        baud_rate: l.baud,
+        data_bits: if (5..=8).contains(&l.data_bits) {
+            l.data_bits
+        } else {
+            8
+        },
+        parity: match l.parity.as_str() {
+            "even" => "even",
+            "odd" => "odd",
+            _ => "none",
+        },
+        stop_bits: if l.stop_bits == "2" { 2 } else { 1 },
+        flow_control: match l.flow.as_str() {
+            "rtscts" => "rtsCts",
+            "xonxoff" => "xonXoff",
+            _ => "none",
+        },
+    }
+}
+
+pub fn last_serial_in(home: &Path, device_id: &str) -> Result<Option<LastSerialView>, RecentError> {
+    Ok(recent::last_serial(home, device_id)?.map(last_serial_view))
+}
+
+/// The serial settings `device_id` was last connected with, or none (F-SER-11).
+#[tauri::command]
+pub fn session_last_serial(device_id: String) -> Result<Option<LastSerialView>, RecentError> {
+    last_serial_in(&home()?, &device_id)
 }
 
 #[cfg(test)]
@@ -184,5 +231,44 @@ mod tests {
         assert!(!e.message.contains(".serux"));
         assert!(!e.message.contains("denied"));
         assert!(!e.message.contains(':'));
+    }
+
+    #[test]
+    fn the_last_serial_settings_are_worded_as_the_dialog_form_reads_them() {
+        let d = Dir::new("last");
+        make(&d.0, "thor", false);
+
+        let v = last_serial_in(&d.0, "thor").expect("last").expect("some");
+        let json = serde_json::to_value(&v).expect("json");
+
+        assert_eq!(json["port"], "COM5");
+        assert_eq!(json["baudRate"], 115_200);
+        assert_eq!(json["dataBits"], 8);
+        assert_eq!(json["parity"], "none");
+        assert_eq!(json["stopBits"], 1);
+        assert_eq!(json["flowControl"], "none");
+        assert_eq!(last_serial_in(&d.0, "nobody").expect("last"), None);
+    }
+
+    #[test]
+    fn flow_control_words_match_the_form_and_unknown_values_fall_back() {
+        let view = |flow: &str, parity: &str, stop: &str, bits: u8| {
+            last_serial_view(LastSerial {
+                port: "COM5".into(),
+                baud: 9600,
+                data_bits: bits,
+                parity: parity.into(),
+                stop_bits: stop.into(),
+                flow: flow.into(),
+            })
+        };
+
+        assert_eq!(view("rtscts", "even", "2", 7).flow_control, "rtsCts");
+        assert_eq!(view("xonxoff", "odd", "1", 8).flow_control, "xonXoff");
+        let odd = view("weird", "weird", "9", 12);
+        assert_eq!(
+            (odd.flow_control, odd.parity, odd.stop_bits, odd.data_bits),
+            ("none", "none", 1, 8)
+        );
     }
 }

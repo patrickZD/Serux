@@ -1,7 +1,7 @@
 import "../theme/dialog.css";
 import "./serial.css";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Catalog, TagView } from "../device/api";
@@ -18,11 +18,13 @@ import {
   DEFAULT_SEND_OPTIONS,
   asOpenFailure,
   failureWords,
+  lastSerial,
   listPorts,
   portWords,
   type DataBits,
   type DisplayOptions,
   type FlowControl,
+  type LastSerial,
   type LineParams,
   type Parity,
   type PortView,
@@ -67,6 +69,8 @@ export function NewSerialDialog({
   onTagsChange,
   initialDeviceId,
   loadPorts = listPorts,
+  loadLast = lastSerial,
+  notice,
 }: {
   catalog: Catalog;
   connections: Readonly<Record<string, readonly SavedConnection[]>>;
@@ -87,6 +91,10 @@ export function NewSerialDialog({
   initialDeviceId?: string;
   /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
   loadPorts?: () => Promise<PortView[]>;
+  /** Where the device's last serial settings come from (F-SER-11). */
+  loadLast?: (deviceId: string) => Promise<LastSerial | null>;
+  /** Why the dialog opened by itself, for example when the last port is gone. */
+  notice?: string;
 }) {
   const { t } = useTranslation();
   const ids = useId();
@@ -167,6 +175,52 @@ export function NewSerialDialog({
     // A new device gets its own default name, unless the user already chose one.
   };
 
+  // The device's last serial settings (F-SER-11). Applied once per device, when
+  // both the port list and the settings are known, so a choice the person
+  // makes meanwhile is not overwritten later.
+  const [last, setLast] = useState<{ deviceId: string; settings: LastSerial | null } | null>(null);
+  const appliedFor = useRef<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    appliedFor.current = null;
+    setLast(null);
+    if (deviceId !== "") {
+      loadLast(deviceId)
+        // A failure here only means no preselection: the dialog works without it.
+        .catch(() => null)
+        .then((settings) => alive && setLast({ deviceId, settings }));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [deviceId, loadLast]);
+  useEffect(() => {
+    if (ports === null || last === null || last.deviceId !== deviceId || appliedFor.current === deviceId) {
+      return;
+    }
+    appliedFor.current = deviceId;
+    const s = last.settings;
+    if (s === null) {
+      return;
+    }
+    setSelected(ports.some((p) => p.name === s.port) ? s.port : null);
+    setLine((current) => ({
+      ...current,
+      baudRate: s.baudRate,
+      dataBits: s.dataBits,
+      parity: s.parity,
+      stopBits: s.stopBits,
+      flowControl: s.flowControl,
+      rtsOnOpen: s.flowControl === "rtsCts" ? false : current.rtsOnOpen,
+    }));
+    if (COMMON_BAUDS.includes(s.baudRate)) {
+      setBaudChoice(String(s.baudRate));
+    } else {
+      setBaudChoice(CUSTOM);
+      setCustomBaud(String(s.baudRate));
+    }
+  }, [ports, last, deviceId]);
+
   const selectedPort = ports?.find((p) => p.name === selected);
   // The port the last open found taken, and by which of our connections, if one.
   const [portTaken, setPortTaken] = useState<{ port: string; by: string | null } | null>(null);
@@ -189,8 +243,11 @@ export function NewSerialDialog({
     return failureWords(f.kind, t);
   };
 
-  const submit = (event?: React.FormEvent) => {
+  // `portName` is a port chosen by double-click, which cannot wait for the
+  // state of the click that came first.
+  const submit = (event?: React.FormEvent, portName?: string) => {
     event?.preventDefault();
+    const port = portName ?? selected;
     if (busy) {
       return;
     }
@@ -203,7 +260,7 @@ export function NewSerialDialog({
       setError(problem);
       return;
     }
-    if (selected === null) {
+    if (port === null) {
       setError(t("serial.choosePort"));
       return;
     }
@@ -221,7 +278,7 @@ export function NewSerialDialog({
     onSubmit({
       deviceId: device.id,
       connectionName: name.trim(),
-      port: selected,
+      port,
       line: { ...line, baudRate },
       display,
       send,
@@ -229,7 +286,7 @@ export function NewSerialDialog({
       .catch((reason: unknown) => {
         const f = asOpenFailure(reason);
         if (f.kind === "portInUse") {
-          setPortTaken({ port: selected, by: f.blockedBy });
+          setPortTaken({ port, by: f.blockedBy });
           return;
         }
         setError(failureText(reason));
@@ -275,6 +332,7 @@ export function NewSerialDialog({
         </div>
 
         <div className="srx-nf__bd">
+          {notice !== undefined && notice !== "" && <p className="srx-nf__hint">{notice}</p>}
           <fieldset className="srx-nf__group" aria-labelledby={`${ids}-g-conn`}>
             <h3 className="srx-nf__st" id={`${ids}-g-conn`}>
               {t("serial.groupConnection")}
@@ -364,6 +422,10 @@ export function NewSerialDialog({
                   className="srx-nf__port"
                   aria-pressed={p.name === selected}
                   onClick={() => setSelected(p.name)}
+                  onDoubleClick={() => {
+                    setSelected(p.name);
+                    submit(undefined, p.name);
+                  }}
                 >
                   <span className="srx-nf__mono">{p.name}</span>
                   <span>{portWords(p, t)}</span>

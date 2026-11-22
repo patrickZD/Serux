@@ -147,7 +147,8 @@
     "failure.invalidSetting": "The driver does not accept these serial settings. Check the baud rate and line parameters.",
     "failure.invalidName": "The connection name is not valid.",
     "failure.recordFailed": "The session record could not be written, so the port was closed.",
-    "failure.other": "The action did not finish. Try again."
+    "failure.other": "The action did not finish. Try again.",
+    "lastPortGone": "The port {{port}} used last time is not listed. Choose a port."
   },
   "serialPermission": {
     "copied": "Copied",

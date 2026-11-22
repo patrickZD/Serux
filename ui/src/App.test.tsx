@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { initI18n } from "./i18n";
+import { openSerial } from "./serial/api";
 import type { SessionView } from "./shell/api";
 
 // What the window asks the backend for, all replaceable. The real terminal needs
@@ -32,6 +33,8 @@ const h = vi.hoisted(() => {
     catalogFails: false,
     openSerialResult: null as unknown,
     openSerialFails: null as unknown,
+    lastSerial: null as unknown,
+    ports: [] as unknown[],
     attached: [] as string[],
     windowCalls: [] as string[],
     settingsState: null as unknown,
@@ -183,7 +186,8 @@ vi.mock("./serial/api", async (orig) => {
       }
       return h.openSerialResult;
     }),
-    listPorts: async () => [],
+    listPorts: async () => h.ports,
+    lastSerial: async () => h.lastSerial,
   };
 });
 vi.mock("./device/api", async (orig) => {
@@ -286,10 +290,15 @@ vi.mock("./serial/NewSerialDialog", () => ({
     onCancel: () => void;
     onDisconnect?: (d: string, n: string) => Promise<void>;
     initialDeviceId?: string;
+    notice?: string;
   }) => {
     h.serialSubmit = props.onSubmit;
     return (
-      <div data-testid="serial-dialog" data-initial-device={props.initialDeviceId ?? ""}>
+      <div
+        data-testid="serial-dialog"
+        data-initial-device={props.initialDeviceId ?? ""}
+        data-notice={props.notice ?? ""}
+      >
         <button type="button" onClick={props.onCancel}>
           cancel-serial
         </button>
@@ -362,6 +371,9 @@ beforeEach(() => {
   h.settingsRelease = () => {};
   h.openSerialResult = null;
   h.openSerialFails = null;
+  h.lastSerial = null;
+  h.ports = [];
+  vi.mocked(openSerial).mockClear();
 });
 
 afterEach(cleanup);
@@ -1850,5 +1862,99 @@ describe("App storage", () => {
 
     expect(await screen.findByText("4.0 KB")).toBeTruthy();
     expect(h.usageCalls).toBe(1);
+  });
+});
+
+describe("App double-click on a device in the bar (F-SER-11)", () => {
+  const last = { port: "COM5", baudRate: 921_600, dataBits: 7, parity: "even", stopBits: 2, flowControl: "none" };
+  const listed = [{ name: "COM5", kind: "usb", description: "CH340", vidPid: null, serialNumber: null }];
+  const opened = () => ({
+    connectionId: "com:thor-com",
+    bytes: { channel: {}, stop: () => {}, handler: () => {} },
+    early: [],
+    takeOver: () => {},
+  });
+
+  const boot = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    h.catalogDevices = [
+      { id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: [] },
+      { id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] },
+    ];
+    h.openSerialResult = opened();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Device bar" })).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Device bar" })).getAllByRole("listitem")).toHaveLength(2));
+  };
+  const dbl = () => {
+    const b = within(screen.getByRole("listitem", { name: "Thor" })).getByRole("button", { name: "Thor" });
+    fireEvent.click(b);
+    fireEvent.click(b);
+    fireEvent.doubleClick(b);
+  };
+
+  it("opens the last port with the saved line and a free automatic name, without a dialog", async () => {
+    await boot();
+    h.lastSerial = last;
+    h.ports = listed;
+
+    dbl();
+
+    await waitFor(() => expect(vi.mocked(openSerial)).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(openSerial).mock.calls[0]?.[0]).toMatchObject({
+      deviceId: "thor",
+      connectionName: "thor-com",
+      port: "COM5",
+      line: { baudRate: 921_600, dataBits: 7, parity: "even", stopBits: 2, flowControl: "none" },
+    });
+    await waitFor(() => expect(screen.getByRole("tab", { name: /thor-com/ })).toBeTruthy());
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
+  });
+
+  it("falls back to the dialog on that device when there is no known last connection", async () => {
+    await boot();
+
+    dbl();
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("thor"));
+    expect(vi.mocked(openSerial)).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the dialog, and says why, when the last port is not present", async () => {
+    await boot();
+    h.lastSerial = last;
+    h.ports = [];
+
+    dbl();
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("thor"));
+    expect(screen.getByTestId("serial-dialog").getAttribute("data-notice")).toContain("COM5");
+    expect(vi.mocked(openSerial)).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the dialog, and says why, when the open is refused", async () => {
+    await boot();
+    h.lastSerial = last;
+    h.ports = listed;
+    h.openSerialFails = { kind: "portInUse", message: "raw english", blockedBy: null };
+
+    dbl();
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("thor"));
+    const notice = screen.getByTestId("serial-dialog").getAttribute("data-notice") ?? "";
+    expect(notice).toContain("Another program");
+    expect(notice).not.toContain("raw english");
+  });
+
+  it("takes the next free name when the automatic one is taken, even by another device", async () => {
+    await boot([view({ connectionId: "com:thor-com", deviceId: "n60", name: "thor-com" })]);
+    h.lastSerial = last;
+    h.ports = listed;
+
+    dbl();
+
+    await waitFor(() => expect(vi.mocked(openSerial)).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(openSerial).mock.calls[0]?.[0]).toMatchObject({ connectionName: "thor-com-2" });
   });
 });

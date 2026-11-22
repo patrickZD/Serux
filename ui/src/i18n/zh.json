@@ -147,7 +147,8 @@
     "failure.invalidSetting": "驱动不接受这些串口参数，请检查波特率和线路参数。",
     "failure.invalidName": "连接名称不合法。",
     "failure.recordFailed": "会话记录写不进去，串口已关闭。",
-    "failure.other": "操作没有完成，请重试。"
+    "failure.other": "操作没有完成，请重试。",
+    "lastPortGone": "上次使用的串口 {{port}} 不在列表里，请重新选择。"
   },
   "serialPermission": {
     "copied": "已复制",

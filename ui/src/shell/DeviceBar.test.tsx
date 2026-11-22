@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DeviceView, TagView } from "../device/api";
@@ -52,6 +52,7 @@ const setup = (over: Partial<Parameters<typeof DeviceBar>[0]> = {}) => {
     onToggle: vi.fn(),
     onSelectConnection: vi.fn(),
     onNewForDevice: vi.fn(),
+    onOpenLast: vi.fn(),
     ...over,
   };
   render(<DeviceBar {...props} />);
@@ -155,6 +156,63 @@ describe("DeviceBar list (DESIGN.md 3.1.6)", () => {
   });
 });
 
+describe("DeviceBar double-click (F-SER-11)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const doubleClick = (button: HTMLElement) => {
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.doubleClick(button);
+  };
+
+  it("opens the last serial connection of a device that has none open, and not the dialog", () => {
+    vi.useFakeTimers();
+    const p = setup();
+
+    doubleClick(within(row("Idle board")).getByRole("button", { name: "Idle board" }));
+    vi.advanceTimersByTime(1000);
+
+    expect(p.onOpenLast).toHaveBeenCalledTimes(1);
+    expect(p.onOpenLast).toHaveBeenCalledWith("idle");
+    expect(p.onNewForDevice).not.toHaveBeenCalled();
+  });
+
+  it("does the same from the dot of the collapsed bar", () => {
+    vi.useFakeTimers();
+    const p = setup({ collapsed: true });
+
+    doubleClick(screen.getByRole("button", { name: "Idle board" }));
+    vi.advanceTimersByTime(1000);
+
+    expect(p.onOpenLast).toHaveBeenCalledWith("idle");
+    expect(p.onNewForDevice).not.toHaveBeenCalled();
+  });
+
+  it("only selects the connection for a device that already has one open", () => {
+    vi.useFakeTimers();
+    const p = setup();
+
+    doubleClick(within(row("N60-A1D1")).getByRole("button", { name: "N60-A1D1" }));
+    vi.advanceTimersByTime(1000);
+
+    expect(p.onOpenLast).not.toHaveBeenCalled();
+    expect(p.onNewForDevice).not.toHaveBeenCalled();
+    expect(p.onSelectConnection).toHaveBeenCalledWith("com:n60");
+  });
+
+  it("still opens the dialog on a single click, after the time a second click would take", () => {
+    vi.useFakeTimers();
+    const p = setup();
+
+    fireEvent.click(within(row("Idle board")).getByRole("button", { name: "Idle board" }));
+    expect(p.onNewForDevice).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+
+    expect(p.onNewForDevice).toHaveBeenCalledWith("idle");
+    expect(p.onOpenLast).not.toHaveBeenCalled();
+  });
+});
+
 describe("DeviceBar clicks", () => {
   it("goes to the first open connection of a device when its row is clicked", () => {
     const p = setup();
@@ -165,12 +223,12 @@ describe("DeviceBar clicks", () => {
     expect(p.onNewForDevice).not.toHaveBeenCalled();
   });
 
-  it("starts a new serial session for a device that has no connection", () => {
+  it("starts a new serial session for a device that has no connection", async () => {
     const p = setup();
 
     fireEvent.click(within(row("Idle board")).getByRole("button", { name: "Idle board" }));
 
-    expect(p.onNewForDevice).toHaveBeenCalledWith("idle");
+    await waitFor(() => expect(p.onNewForDevice).toHaveBeenCalledWith("idle"));
     expect(p.onSelectConnection).not.toHaveBeenCalled();
   });
 
@@ -221,14 +279,14 @@ describe("DeviceBar collapsed (ADR-0028)", () => {
     expect(screen.getByRole("button", { name: "Idle board" }).getAttribute("data-status")).toBe("none");
   });
 
-  it("acts like the full row when a dot is clicked", () => {
+  it("acts like the full row when a dot is clicked", async () => {
     const p = setup({ collapsed: true });
 
     fireEvent.click(screen.getByRole("button", { name: "T80-A3D1" }));
     fireEvent.click(screen.getByRole("button", { name: "Idle board" }));
 
     expect(p.onSelectConnection).toHaveBeenCalledWith("com:t80");
-    expect(p.onNewForDevice).toHaveBeenCalledWith("idle");
+    await waitFor(() => expect(p.onNewForDevice).toHaveBeenCalledWith("idle"));
   });
 
   it("marks the dot of the selected device", () => {

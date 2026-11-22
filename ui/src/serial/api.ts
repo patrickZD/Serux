@@ -128,6 +128,25 @@ export async function listPorts(): Promise<PortView[]> {
   }
 }
 
+/** The settings a device's serial connection was last opened with (F-SER-11). */
+export interface LastSerial {
+  port: string;
+  baudRate: number;
+  dataBits: DataBits;
+  parity: Parity;
+  stopBits: StopBits;
+  flowControl: FlowControl;
+}
+
+/** The last serial settings of a device, or null when it never had a serial connection. */
+export async function lastSerial(deviceId: string): Promise<LastSerial | null> {
+  try {
+    return await invoke<LastSerial | null>("session_last_serial", { deviceId });
+  } catch (reason) {
+    throw asError(reason);
+  }
+}
+
 /** A command that fixes a refused serial port. Only Linux has one. */
 export interface PermissionHintView {
   command: string;
