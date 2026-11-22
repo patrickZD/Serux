@@ -102,6 +102,18 @@ impl ChatWriter {
         self.write(line, body, secrets)
     }
 
+    /// The `note` line: why the record differs from what happened (for the
+    /// window only, never part of the wire history). Body: `what` and details.
+    pub fn append_note(
+        &mut self,
+        turn: &ChatTurn<'_>,
+        body: &Value,
+        secrets: &[&str],
+    ) -> Result<u64, StoreError> {
+        let line = self.base("note", turn, body);
+        self.write(line, body, secrets)
+    }
+
     fn base(&self, kind: &str, turn: &ChatTurn<'_>, body: &Value) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("v".into(), json!(CHAT_LINE_VERSION));

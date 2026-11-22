@@ -439,6 +439,18 @@ impl Outbound for AppOutbound {
         }))
     }
 
+    fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal> {
+        let env: &dyn Env = &*self.env;
+        let loaded = endpoints::load(env.home()).map_err(|_| Refusal::Unavailable)?;
+        let secrets = load_secrets(env, None, &loaded.endpoints).map_err(|_| Refusal::Redaction)?;
+        let built = build_redactor(
+            &Preloaded(secrets),
+            self.config_for(None)?,
+            self.map_for(None),
+        );
+        Ok(Box::new(built.map_err(|_| Refusal::Redaction)?))
+    }
+
     fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
         let device = device?;
         let snapshot = self.env.catalog().snapshot_of(device).ok();

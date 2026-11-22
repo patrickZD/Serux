@@ -620,3 +620,213 @@ fn ai_decoupled_a_tool_result_is_written_as_a_tool_line_between_the_answers() {
     assert_eq!(tool["body"]["call_id"], "t1");
     assert_eq!(tool["body"]["is_error"], true);
 }
+
+// ---- resume (T74) ------------------------------------------------------------
+
+fn conv_dir(r: &Rig, id: &str) -> PathBuf {
+    r.env.home().join("conversations").join(id)
+}
+
+/// Two finished conversations; returns the ids of the first and the second.
+fn two_conversations(r: &Rig) -> (String, String) {
+    private_endpoint(r);
+    r.send("first question").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    let first = r.env.files.active_id().unwrap();
+    r.ai.conversation().new_chat();
+    r.send("second question").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+    (first, r.env.files.active_id().unwrap())
+}
+
+fn read(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap()
+}
+
+#[test]
+fn resume_op_a_resumed_conversation_goes_on_in_its_own_files_with_continuous_seq() {
+    let r = rig(vec![answer(), answer(), answer()]);
+    let (first, second) = two_conversations(&r);
+    let untouched = read(&conv_dir(&r, &second).join("chat.jsonl"));
+
+    let out = r.ai.conversation().resume(&first, None).unwrap();
+    assert_eq!(out.snapshot.conversation, first);
+    r.send("third question").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 3));
+
+    let chat = r.lines("chat.jsonl");
+    let seqs: Vec<u64> = chat.iter().map(|l| l["seq"].as_u64().unwrap()).collect();
+    assert_eq!(
+        seqs,
+        (0..seqs.len() as u64).collect::<Vec<_>>(),
+        "no gap, no repeat"
+    );
+    assert_eq!(chat.len(), 4, "two turns, out and in each");
+    let types = r.audit_types();
+    let (resumed, request) = (
+        types
+            .iter()
+            .position(|t| t == "conversation.resumed")
+            .unwrap(),
+        types.iter().rposition(|t| t == "llm.request").unwrap(),
+    );
+    assert!(resumed < request, "{types:?}");
+    assert_eq!(
+        read(&conv_dir(&r, &second).join("chat.jsonl")),
+        untouched,
+        "the other conversation is not touched"
+    );
+    let meta = serux_store::conversation::read_meta(&conv_dir(&r, &first)).unwrap();
+    assert_eq!(meta.turns, 2);
+    assert_eq!(meta.title, "first question");
+}
+
+#[test]
+fn resume_op_a_damaged_record_forks_and_the_original_directory_keeps_its_bytes() {
+    let r = rig(vec![answer(), answer(), answer()]);
+    let (first, _second) = two_conversations(&r);
+    let chat = conv_dir(&r, &first).join("chat.jsonl");
+    let mut damaged = read(&chat);
+    damaged.extend_from_slice(b"{\"v\":1,\"seq\":2,\"kind\":\"ou");
+    std::fs::write(&chat, &damaged).unwrap();
+    let before = (read(&chat), read(&conv_dir(&r, &first).join("meta.json")));
+
+    let out = r.ai.conversation().resume(&first, None).unwrap();
+
+    assert_ne!(out.snapshot.conversation, first);
+    assert_eq!(
+        (read(&chat), read(&conv_dir(&r, &first).join("meta.json"))),
+        before,
+        "the original is only read"
+    );
+    let forked = conv_dir(&r, &out.snapshot.conversation);
+    let copied = std::fs::read_to_string(forked.join("chat.jsonl")).unwrap();
+    assert_eq!(copied.lines().count(), 2, "the valid part only");
+    let meta = serux_store::conversation::read_meta(&forked).unwrap();
+    assert_eq!(meta.resumed_from.map(|f| (f.id, f.line)), Some((first, 3)));
+    r.send("after the fork").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 3));
+    assert_eq!(r.lines("chat.jsonl").last().unwrap()["seq"], 3);
+}
+
+#[test]
+fn resume_op_a_meta_that_cannot_be_read_is_unreadable_and_nothing_changes() {
+    let r = rig(vec![answer(), answer()]);
+    let (first, second) = two_conversations(&r);
+    std::fs::write(conv_dir(&r, &first).join("meta.json"), "{not json").unwrap();
+
+    let out = r.ai.conversation().resume(&first, None);
+
+    assert_eq!(out, Err(serux_agent::ResumeError::Unreadable));
+    assert_eq!(r.env.files.active_id().as_deref(), Some(second.as_str()));
+    assert_eq!(
+        r.ai.conversation().resume("../x", None),
+        Err(serux_agent::ResumeError::NotFound),
+        "an id that is not an id never becomes a path"
+    );
+}
+
+#[test]
+fn resume_op_replayed_text_goes_through_the_redactor_again() {
+    let r = rig(vec![answer(), answer(), answer()]);
+    let (first, _second) = two_conversations(&r);
+    // A line that an older setting let through: the endpoint key is in it.
+    let chat = conv_dir(&r, &first).join("chat.jsonl");
+    let leaked = std::fs::read_to_string(&chat)
+        .unwrap()
+        .replace("first question", "first question sk-live-123456");
+    std::fs::write(&chat, leaked).unwrap();
+
+    r.ai.conversation().resume(&first, None).unwrap();
+    r.send("third").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 3));
+
+    let sent = format!("{:?}", r.adapter.requests().last().unwrap().history);
+    assert!(!sent.contains("sk-live-123456"), "{sent}");
+    assert!(sent.contains("<REDACTED:credential>"));
+}
+
+#[test]
+fn resume_op_events_queued_while_no_conversation_was_open_are_merged_before_resumed() {
+    let r = rig(vec![answer(), answer()]);
+    let (first, _second) = two_conversations(&r);
+    r.ai.conversation().new_chat();
+    let settings = serux_store::device::AiSettings {
+        endpoint: None,
+        redaction_off: vec!["known_token".into()],
+        custom_terms: vec![],
+    };
+    r.env
+        .consent
+        .change_settings(
+            &r.env.catalog,
+            &r.env.files,
+            "thor-a",
+            settings,
+            OffsetDateTime::now_utc(),
+        )
+        .unwrap();
+    assert!(r.env.home().join("pending-events.jsonl").exists());
+
+    r.ai.conversation().resume(&first, None).unwrap();
+
+    let types = r.audit_types();
+    let (changed, resumed) = (
+        types.iter().position(|t| t == "redaction.changed").unwrap(),
+        types
+            .iter()
+            .position(|t| t == "conversation.resumed")
+            .unwrap(),
+    );
+    assert!(changed < resumed, "{types:?}");
+    assert!(!r.env.home().join("pending-events.jsonl").exists());
+}
+
+#[test]
+fn resume_op_a_broken_event_chain_refuses_and_the_open_conversation_stays() {
+    let r = rig(vec![answer(), answer()]);
+    let (first, second) = two_conversations(&r);
+    let events = conv_dir(&r, &first).join("events.jsonl");
+    let tampered =
+        std::fs::read_to_string(&events)
+            .unwrap()
+            .replacen("llm.request", "llm.errorr", 1);
+    std::fs::write(&events, tampered).unwrap();
+
+    let out = r.ai.conversation().resume(&first, None);
+
+    assert_eq!(out, Err(serux_agent::ResumeError::Audit));
+    assert_eq!(r.env.files.active_id().as_deref(), Some(second.as_str()));
+}
+
+#[test]
+fn resume_op_when_the_resumed_event_cannot_be_recorded_the_old_conversation_stays_open() {
+    let r = rig(vec![answer(), answer()]);
+    let (first, second) = two_conversations(&r);
+    r.ai.conversation().new_chat();
+    let settings = serux_store::device::AiSettings {
+        endpoint: None,
+        redaction_off: vec!["known_token".into()],
+        custom_terms: vec![],
+    };
+    let now = OffsetDateTime::now_utc();
+    r.env
+        .consent
+        .change_settings(&r.env.catalog, &r.env.files, "thor-a", settings, now)
+        .unwrap();
+    // A folder where the queue file is: merging the queue cannot finish.
+    let queue = r.env.home().join("pending-events.jsonl");
+    std::fs::remove_file(&queue).unwrap();
+    std::fs::create_dir(&queue).unwrap();
+    let open_before = r.env.files.active_id();
+    assert!(open_before.is_none(), "New released the files");
+
+    let out = r.ai.conversation().resume(&first, None);
+
+    assert!(
+        matches!(out, Err(serux_agent::ResumeError::Audit)),
+        "{out:?}"
+    );
+    assert_eq!(r.env.files.active_id(), open_before);
+    let _ = second;
+}

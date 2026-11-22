@@ -32,6 +32,9 @@ pub enum ChatRecord<'a> {
     Tool {
         body: &'a Value,
     },
+    Note {
+        body: &'a Value,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

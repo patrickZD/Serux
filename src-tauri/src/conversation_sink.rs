@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde_json::{json, Value};
 use serux_agent::ports::Refusal;
 use serux_agent::prompt::person_text;
-use serux_agent::sink::ConversationSink;
+use serux_agent::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
 use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
 use serux_store::conversation_events::ConversationEvents;
@@ -24,16 +24,34 @@ use crate::chat_log::{ChatRecord, ChatSink, ChatWriteError};
 use crate::consent::{AuditEntry, AuditError, AuditSink, NO_DEVICE};
 
 /// The files of the conversation that is open.
-struct Active {
+pub(crate) struct Active {
     id: String,
     dir: PathBuf,
     events: ConversationEvents,
     chat: Option<ChatWriter>,
     meta: ConversationMeta,
-    /// `conversation.started` is written.
+    /// `conversation.started` (or `.resumed`) is written.
     started: bool,
     /// `cloud` endpoints agreed to for this conversation without a device.
     consented: HashSet<String>,
+}
+
+impl Active {
+    /// Open the files of an existing directory: the event chain is verified,
+    /// `meta.json` is read. A broken chain or meta is a refusal (RL-10).
+    pub(crate) fn open(dir: PathBuf, id: &str, started: bool) -> Result<Self, Refusal> {
+        let events = ConversationEvents::open(&dir, id).map_err(|_| Refusal::Audit)?;
+        let meta = conversation::read_meta(&dir).map_err(|_| Refusal::Audit)?;
+        Ok(Self {
+            id: id.to_owned(),
+            dir,
+            events,
+            chat: None,
+            meta,
+            started,
+            consented: HashSet::new(),
+        })
+    }
 }
 
 /// At most one conversation has files open. Cheap to share.
@@ -67,18 +85,7 @@ impl ConversationFiles {
             return Ok(a.id.clone());
         }
         let dir = conversation::create_named(&self.home, id, now).map_err(|_| Refusal::Audit)?;
-        let events = ConversationEvents::open(&dir.path, &dir.id).map_err(|_| Refusal::Audit)?;
-        let meta = conversation::read_meta(&dir.path).map_err(|_| Refusal::Audit)?;
-        let active = Active {
-            id: dir.id.clone(),
-            dir: dir.path,
-            events,
-            chat: None,
-            meta,
-            started: false,
-            consented: HashSet::new(),
-        };
-        *guard = Some(active);
+        *guard = Some(Active::open(dir.path, &dir.id, false)?);
         Ok(dir.id)
     }
 
@@ -202,6 +209,7 @@ impl ChatSink for ConversationFiles {
             } => writer.append_out(turn, prompt_version, body, secrets),
             ChatRecord::In { body, usage } => writer.append_in(turn, body, *usage, secrets),
             ChatRecord::Tool { body } => writer.append_tool(turn, body, secrets),
+            ChatRecord::Note { body } => writer.append_note(turn, body, secrets),
         };
         done.map(|_| ()).map_err(|e| match e {
             serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,
@@ -211,6 +219,16 @@ impl ChatSink for ConversationFiles {
 }
 
 impl ConversationFiles {
+    pub(crate) fn home(&self) -> &std::path::Path {
+        &self.home
+    }
+
+    /// Put another conversation's files in place; the old ones come back so a
+    /// failed step can restore them.
+    pub(crate) fn swap(&self, new: Option<Active>) -> Option<Active> {
+        std::mem::replace(&mut *self.lock(), new)
+    }
+
     /// `New`: forget the open conversation. Its files stay as they are.
     pub fn release(&self) {
         *self.lock() = None;
@@ -249,6 +267,14 @@ impl ConversationSink for AppSink {
 
     fn release(&self) {
         self.env.conversation().release();
+    }
+
+    fn load(&self, id: &str) -> Result<Loaded, LoadError> {
+        crate::conversation_resume::load(self.env.conversation(), id)
+    }
+
+    fn resume(&self, id: &str, note: &ResumeNote) -> Result<String, Refusal> {
+        crate::conversation_resume::resume(&*self.env, id, note)
     }
 }
 

@@ -278,6 +278,7 @@ impl DeviceSessions {
             } => writer.append_out(turn, prompt_version, body, secrets),
             ChatRecord::In { body, usage } => writer.append_in(turn, body, *usage, secrets),
             ChatRecord::Tool { body } => writer.append_tool(turn, body, secrets),
+            ChatRecord::Note { body } => writer.append_note(turn, body, secrets),
         };
         done.map(|_| ()).map_err(|e| match e {
             serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,

@@ -7,6 +7,7 @@ pub mod bench;
 pub mod catalog;
 pub mod chat_log;
 pub mod consent;
+pub mod conversation_resume;
 pub mod conversation_sink;
 pub mod device_session;
 pub mod egress;
