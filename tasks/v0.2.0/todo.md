@@ -297,7 +297,7 @@ product_version: v0.2.0
   - Verify：`npm test -- slashMenu`（每个键的行为、组字、五个命令的动作、未知命令、空格转义、运行中只接受命令、无网络请求）；`npm run check:i18n`；`GATE`。
   - 依赖：T78（`/resume` 打开历史界面），T57 合并后。文件：`ui/src/ai/{SlashMenu.tsx,slashCommands.ts}`、`ui/src/ai/Composer.tsx`（改）、`ui/src/i18n/{zh,en}.json`。规模：M。
   - 进度 T79（2026-11-23）：完成。`ui/src/ai/{slashCommands.ts,SlashMenu.tsx,Composer.tsx}`；`Composer` 和 `Actions` 从 `AiPanel.tsx` 移出。`npm test -- slash` 33 个（纯逻辑 15、界面 18）通过，全量 1966 个、typecheck、lint、`check:i18n`、`check:contrast`、`check:licenses` 通过。变异检查两次：菜单里 Esc 不拦截冒泡（Esc 同时停止回合，1 个失败）；菜单里 Enter 不看输入法组字（1 个失败），均已还原。界面未在真实窗口里看过。
-  - 与任务原文的差别：（1）回合运行时输入框不再禁用（T57 的原有测试“closes the box while a turn runs”改为“保持可输入”）：普通文字照常发给后端，由后端回 `busy`，文字留在框里；本任务没有在前端另判。（2）`/model` 弹出的是端点选择框（列出全部已配置端点），不是 §3.6 的“模型选择器”：当前面板没有那个控件，选定后调 `switchEndpoint`。（3）`/help` 的说明是 `AiPanel` 里的状态，换了对话 id 就清掉，不是对话条目。（4）鼠标点菜单项等同 Enter。（5）`useConversation` 新增 `switchEndpoint`。
+  - 与任务原文的差别：（1）回合运行时输入框不再禁用（T57 的原有测试“closes the box while a turn runs”改为“保持可输入”）：普通文字照常发给后端，由后端回 `busy`，文字留在框里；本任务没有在前端另判。（2）`/model` 起初弹出临时的端点选择框，T59 之后改为打开模型选择器。（3）`/help` 的说明是 `AiPanel` 里的状态，换了对话 id 就清掉，不是对话条目。（4）鼠标点菜单项等同 Enter。（5）`useConversation` 新增 `switchEndpoint`。
 
 - [x] **T80 设置里的“对话历史保留”和占用显示（§4.9.13，AC-98，原型图 6）**
   - 验收：“日志与存储”分区新增“对话历史保留”下拉（7 天、30 天、90 天、永久），读写 `storage.conversation_retention`；“当前占用”一行分开显示会话记录和对话历史；“立即清理”的确认框按类别分行写个数和大小，为 0 的类别不写，两类都无可删时置灰；保存失败时保持原值并显示原因。
@@ -306,10 +306,12 @@ product_version: v0.2.0
   - 进度 T80（2026-11-23）：完成。`Settings.conversationRetention`、`UsageView`、`CleanedView` 加对话字段（`settings/api.ts`、`storageApi.ts`）；`SettingsModal` 加“对话历史保留”下拉；`Storage` 分两行显示会话记录和对话历史，确认框按类别分行（个数、大小，为 0 的类别不写），结果句按类别分句。`npm test -- Storage`、`SettingsModal` 通过，全量 1978 个、typecheck、lint、`check:i18n`、`check:contrast` 通过。变异检查两次：对话保留为永久时仍按计数允许清理（1 个失败）；结果句不省略为 0 的类别（2 个失败），均已还原。界面未在真实窗口里看过。
   - 与任务原文的差别：（1）确认框的按钮统一写“删除”，不再写“删除 N 个会话”，因为一个框里可能有两类。（2）“记录永久保留，没有可清理的”这句只在两项保留都为永久时显示。（3）只有一项为永久时，该类的过期计数不参与按钮是否可点（窗口侧也再判一次，不只信后端的计数）。（4）删掉不再使用的 `storage.confirmOne`、`confirmMany`、`deleteOne`、`deleteMany` 四个文案键。
 
-- [ ] **T81 集成测试、金丝雀与检查点（AC-91 到 AC-99）**
+- [x] **T81 集成测试、金丝雀与检查点（AC-91 到 AC-99）**
   - 验收：`cargo test -p serux-app conversation_e2e`：与 `MockProvider` 对话两个回合、关闭全部连接、`New`、从历史恢复第一个对话并继续、重启应用后再恢复；金丝雀凭据经过上述流程后，`conversations/` 下所有文件、列表命令返回值、前端状态快照中命中 0；终端的按键延迟在恢复和搜索进行时不超过 `<INPUT_LATENCY_MS>`（RL-06）。检查单 `tests/hil/v0.2.0-checklist.md` 增加：真实端点上恢复对话、`/` 菜单、清空历史。
   - Verify：`cargo test -p serux-app conversation_e2e`、`cargo test -p serux-store --test canary`、`npm test -- canary`；`GATE`；检查单由你在真实窗口里跑。
   - 依赖：T76、T78、T79、T80。文件：`src-tauri/tests/conversation_e2e.rs`、`crates/serux-store/tests/canary.rs`（改）、`ui/src/test/canary.test.tsx`（改）、`tests/hil/v0.2.0-checklist.md`（改）。规模：M。
+  - 进度 T81（2026-11-23）：完成，分三次提交。Rust 部分由子 agent 写，我重跑核对：`src-tauri/src/conversation_e2e.rs`（2 个测试：两回合、关连接、`New`、改脱敏设置进待写队列、恢复、重启后再恢复，`seq` 连续；整个 `SERUX_HOME`、列表、`conversation_meta`、发给 `MockProvider` 的全部请求里金丝雀命中 0）、`crates/serux-store/tests/canary.rs` 新增 1 个用例；前端 `ui/src/test/canary.test.tsx` 新增 4 个；新建 `tests/hil/v0.2.0-checklist.md`（只含对话历史一节）。`cargo test --workspace` 1497 个通过，clippy、fmt 通过，`npm test` 1994 个通过。变异检查：重开 `ChatWriter` 时 `seq` 归零（两个 e2e 都失败）；`has_secret` 恒为假（canary 新用例失败）。另有两次不够：只让脱敏器不认识密钥，抓到的是“回合被拒”不是“金丝雀落盘”（有第二道防线）；只改 `holds_secret` 不失败（写入有三重检查，单破一处不够）。
+  - 与任务原文的差别：（1）`conversation_e2e` 放在 `src-tauri/src/` 下作为 `ai_commands::tests` 的子模块，不是 `src-tauri/tests/`：该 crate 是 lib 加 bin，现有测试都在 `src/` 里，命令 `cargo test -p serux-app conversation_e2e` 照样能用。（2）这三个 Rust 测试和前端 4 个测试写出来就是绿的（测的是 T72 到 T80 已实现的行为），没有先红。（3）终端按键延迟没做：`<INPUT_LATENCY_MS>` 没定值，仓库里没有可复用的度量，检查单 H-94-05 记体感。（4）e2e 用 `private` 端点，不走云端首次同意；那条路径已有 `resume_op_*` 测试。（5）`conversation_commands::run_list` 是私有函数，e2e 直接调 `conversation_list::list` 并序列化检查。（6）检查单里 `tests/hil/v0.2.0-checklist.md` 在此之前不存在，所以是新建，不是修改；其余章节等发布任务补。
 
 ### 检查点 C7（T81 之后）
 
