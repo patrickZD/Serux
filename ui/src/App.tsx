@@ -57,6 +57,8 @@ import {
   type TerminalConnection,
 } from "./terminal/channel";
 import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
+import { StatsStore } from "./terminal/connectionStats";
+import { instrumentAttach } from "./terminal/instrument";
 import { useViewPrefs } from "./terminal/viewPrefs";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
@@ -134,6 +136,10 @@ export function App() {
   const shell = useShell({ listSessions, closeSession, onConnectionState });
   // Text or HEX, the encoding and the time column, per connection (DESIGN.md 3.1.15).
   const viewPrefs = useViewPrefs();
+  const prefsOfRef = useRef(viewPrefs.prefsOf);
+  prefsOfRef.current = viewPrefs.prefsOf;
+  // Byte totals, connected time and terminal size of each connection, for the status bar.
+  const [stats] = useState(() => new StatsStore());
   useEffect(() => {
     if (shell.tabs.length > 0) {
       setEverOpened(true);
@@ -234,12 +240,24 @@ export function App() {
   const take = useMemo(
     () =>
       (connectionId: string): AttachConnection =>
-      (id, sink) => {
-        const own = takers.get(connectionId);
-        return own !== undefined ? own(id, sink) : reattachTerminal(id, sink);
-      },
-    [takers],
+        instrumentAttach(
+          (id, sink) => {
+            const own = takers.get(connectionId);
+            return own !== undefined ? own(id, sink) : reattachTerminal(id, sink);
+          },
+          connectionId,
+          stats,
+          () => prefsOfRef.current(connectionId).view.mode === "hex",
+        ),
+    [takers, stats],
   );
+
+  // The connected time starts when a tab's status becomes connected (DESIGN.md 3.1.15).
+  useEffect(() => {
+    for (const tab of shell.tabs) {
+      stats.noteStatus(tab.connectionId, tab.status, Date.now());
+    }
+  }, [shell.tabs, stats]);
 
   const connected = (
     opened: { connectionId: string; bytes: Parameters<typeof attachTerminal>[1]; early: readonly { bytes: Uint8Array; receivedAtMs: number }[]; takeOver: (s: ByteSink) => void },
