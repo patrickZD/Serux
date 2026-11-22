@@ -36,8 +36,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   margin-left: auto;
   color: var(--srx-fg-muted);
   background: none;
@@ -54,7 +54,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 6px 14px;
+  min-height: 36px;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--srx-line);
   background: var(--srx-bg-raised);
 }
