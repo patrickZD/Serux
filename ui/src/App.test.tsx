@@ -2513,6 +2513,46 @@ describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
   });
 });
 
+describe("App AI sidebar without a connection (AC-89, T72)", () => {
+  const fake = liveAiApi as FakeAi;
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await screen.findByRole("textbox");
+  };
+  const hint = /No device connection available/;
+  const say = (text: string) => {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+
+  it("shows no hint while any connection is open, after another one is closed", async () => {
+    await boot([view(), view({ connectionId: "com:other", deviceId: "other", name: "other-com" })]);
+
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close n60-com" })).toBeNull());
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("sends the selected tab's device, then none once the last tab is closed", async () => {
+    fake.sentDevices.length = 0;
+    await boot([view()]);
+    say("first");
+    await waitFor(() => expect(fake.sentDevices).toEqual(["n60"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+    await screen.findByText(hint);
+    say("second");
+
+    await waitFor(() => expect(fake.sentDevices).toEqual(["n60", null]));
+  });
+});
+
 describe("App AI sidebar empty state (F-AI-01)", () => {
   const fake = liveAiApi as FakeAi;
   afterEach(() => fake.setEndpoint({ id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" }));
