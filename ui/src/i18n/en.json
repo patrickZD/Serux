@@ -193,9 +193,9 @@
     },
     "statusBar": "Status",
     "bar": {
-      "rx": "RX {{size}}",
-      "tx": "TX {{size}}",
-      "silence": "Silent {{seconds}} s"
+      "rx": "Received {{size}}",
+      "tx": "Sent {{size}}",
+      "size": "Terminal size: {{cols}} columns × {{rows}} rows"
     },
     "tabs": "Sessions",
     "toolstrip": "Toolbar",

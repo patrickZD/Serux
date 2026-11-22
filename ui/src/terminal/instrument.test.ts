@@ -20,7 +20,7 @@ function setup(hex = false) {
     return { connection: inner, truncated: false };
   };
   const seen: number[] = [];
-  const wrapped = instrumentAttach(attach, "a", stats, () => hex, () => 5000);
+  const wrapped = instrumentAttach(attach, "a", stats, () => hex);
   return { stats, inner, seen, take: () => wrapped("a", (b) => seen.push(b.length)), push: (b: Uint8Array) => sink(b, 1) };
 }
 
@@ -30,15 +30,15 @@ describe("instrumentAttach (DESIGN.md 3.1.15)", () => {
     await t.take();
     t.push(new Uint8Array(10));
     t.push(new Uint8Array(4));
-    expect(t.stats.of("a")).toMatchObject({ rxBytes: 14, lastRxAtMs: 5000 });
+    expect(t.stats.of("a")).toMatchObject({ rxBytes: 14 });
     expect(t.seen).toEqual([10, 4]);
   });
 
-  it("does not count the HEX dump as received bytes but notes that data came", async () => {
+  it("does not count the HEX dump as received bytes", async () => {
     const t = setup(true);
     await t.take();
     t.push(new Uint8Array(30));
-    expect(t.stats.of("a")).toMatchObject({ rxBytes: 0, lastRxAtMs: 5000 });
+    expect(t.stats.of("a")).toMatchObject({ rxBytes: 0 });
   });
 
   it("counts typed bytes and passes them on", async () => {

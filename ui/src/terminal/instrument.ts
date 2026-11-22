@@ -6,7 +6,7 @@ import type { AttachConnection } from "./TerminalPanel";
  * Wraps how a panel takes a connection so the window counts what passes through
  * it (DESIGN.md 3.1.15). RX is what the sink receives. The frames are display
  * bytes, so in HEX view their size is the dump's, not the device's: they are not
- * added to the total, only noted as data. TX is what the window sends: typed
+ * added to the total. TX is what the window sends: typed
  * bytes, and pasted text when the backend handled it (its line ending and pauses
  * are added there, so that count is the text alone).
  */
@@ -15,11 +15,13 @@ export function instrumentAttach(
   id: string,
   stats: StatsStore,
   isHex: () => boolean,
-  now: () => number = Date.now,
 ): AttachConnection {
   return async (connectionId, sink) => {
     const counted: ByteSink = (bytes, receivedAtMs) => {
-      stats.rx(id, bytes.length, now(), !isHex());
+      // The HEX dump is not the device's bytes, so it is not added up.
+      if (!isHex()) {
+        stats.rx(id, bytes.length);
+      }
       sink(bytes, receivedAtMs);
     };
     const { connection, truncated } = await attach(connectionId, counted);

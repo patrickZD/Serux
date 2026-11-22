@@ -8,7 +8,6 @@ import { Select } from "../theme/Select";
 import {
   formatBytes,
   formatDuration,
-  silenceSeconds,
   type ConnectionStats,
   type StatsStore,
 } from "../terminal/connectionStats";
@@ -97,23 +96,29 @@ function ViewControls({
   );
 }
 
-function Facts({ stats, now }: { stats: ConnectionStats; now: number }) {
+function Facts({ stats }: { stats: ConnectionStats }) {
   const { t } = useTranslation();
-  const silence = silenceSeconds(stats, now);
+  const rx = t("shell.bar.rx", { size: formatBytes(stats.rxBytes) });
+  const tx = t("shell.bar.tx", { size: formatBytes(stats.txBytes) });
   return (
     <div className="srx-statusbar__middle">
       <Sep />
-      <span>{t("shell.bar.rx", { size: formatBytes(stats.rxBytes) })}</span>
-      <span>{t("shell.bar.tx", { size: formatBytes(stats.txBytes) })}</span>
-      {silence !== null && <span>{t("shell.bar.silence", { seconds: silence })}</span>}
+      <span className="srx-statusbar__count" role="img" aria-label={rx} title={rx}>
+        <Icon name="arrowDown" size={12} />
+        {formatBytes(stats.rxBytes)}
+      </span>
+      <span className="srx-statusbar__count" role="img" aria-label={tx} title={tx}>
+        <Icon name="arrowUp" size={12} />
+        {formatBytes(stats.txBytes)}
+      </span>
     </div>
   );
 }
 
 /**
  * The bar along the bottom (DESIGN.md 3.1.15). With a selected tab it shows that
- * connection: state, target and connected time on the left, byte totals and
- * silence in the middle, and on the right the view controls that used to sit
+ * connection: state, target and connected time on the left, byte totals
+ * in the middle, and on the right the view controls that used to sit
  * above the terminal, the terminal size and the session count. Without a tab it
  * shows the session count only. The permission mode, the model endpoint and the
  * write right do not exist yet, and a bar that names them would promise them.
@@ -147,6 +152,7 @@ export function StatusBar({
   const facts = stats.of(tab.connectionId);
   const since = facts.connectedSinceMs;
   const state = t(`shell.status.${tab.status}`);
+  const size = t("shell.bar.size", { cols: facts.cols, rows: facts.rows });
   return (
     <footer className="srx-statusbar" role="contentinfo" aria-label={t("shell.statusBar")}>
       <div className="srx-statusbar__left">
@@ -155,11 +161,11 @@ export function StatusBar({
         <span className="srx-statusbar__target">{tab.target}</span>
         <span>{tab.status === "connected" && since !== null ? `${state} ${formatDuration(now - since)}` : state}</span>
       </div>
-      <Facts stats={facts} now={now} />
+      <Facts stats={facts} />
       <div className="srx-statusbar__right">
         <ViewControls prefs={prefs} onViewChange={onViewChange} onShowTimesChange={onShowTimesChange} />
         {facts.cols !== null && facts.rows !== null && (
-          <span>
+          <span title={size} aria-label={size} role="img">
             {facts.cols}×{facts.rows}
           </span>
         )}

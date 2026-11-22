@@ -193,9 +193,9 @@
     },
     "statusBar": "状态",
     "bar": {
-      "rx": "RX {{size}}",
-      "tx": "TX {{size}}",
-      "silence": "静默 {{seconds}} s"
+      "rx": "接收 {{size}}",
+      "tx": "发送 {{size}}",
+      "size": "终端大小：{{cols}} 列 × {{rows}} 行"
     },
     "tabs": "会话",
     "toolstrip": "工具条",

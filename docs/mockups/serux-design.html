@@ -125,7 +125,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .pwsh-input .cursor{display:inline-block;width:7px;height:14px;background:var(--text);margin-left:2px;animation:blink 1s step-end infinite}
 @keyframes blink{50%{opacity:0}}
 .statusbar{background:var(--panel2);border-top:1px solid var(--line);height:24px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px;white-space:nowrap}
-.sb-grp{display:inline-flex;align-items:center;gap:10px}.sb-right{margin-left:auto}
+.sb-grp{display:inline-flex;align-items:center;gap:10px}.sb-right{margin-left:auto}.sb-cnt{display:inline-flex;align-items:center;gap:3px}
 .sb-dot{width:6px;height:6px;border-radius:50%;background:var(--r0)}
 .sb-seg{display:inline-flex}.sb-seg>span{padding:0 8px;line-height:16px;border:1px solid var(--line);border-radius:0 3px 3px 0}.sb-seg>span:first-child{border-radius:3px 0 0 3px;margin-right:-1px}
 .sb-seg>.on,.sb-tog.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
@@ -925,7 +925,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="statusbar">
         <span class="sb-grp"><span class="sb-dot"></span><b>n100-com</b><span class="sb-target">COM9</span><span><span class="zh">已连接</span><span class="en" style="display:none">Connected</span> 12:41</span></span>
         <span class="sep">|</span>
-        <span class="sb-grp sb-mid"><span>RX 12.4 KB</span><span>TX 86 B</span><span><span class="zh">静默 8 s</span><span class="en" style="display:none">Silent 8 s</span></span></span>
+        <span class="sb-grp sb-mid"><span class="sb-cnt" title="接收 12.4 KB"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>12.4 KB</span><span class="sb-cnt" title="发送 86 B"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>86 B</span></span>
         <span class="sb-grp sb-right"><span class="sb-seg"><span class="on"><span class="zh">文本</span><span class="en" style="display:none">Text</span></span><span>HEX</span></span><span class="sb-sel">UTF-8 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span>120×32</span><span><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span>
       </div>
     </div>

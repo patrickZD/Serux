@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { StatsStore, formatBytes, formatDuration, silenceSeconds } from "./connectionStats";
+import { StatsStore, formatBytes, formatDuration } from "./connectionStats";
 
 describe("formatBytes", () => {
   it("uses B, KB and MB", () => {
@@ -30,23 +30,17 @@ describe("formatDuration", () => {
 describe("StatsStore", () => {
   it("starts empty", () => {
     const s = new StatsStore().of("a");
-    expect(s).toMatchObject({ rxBytes: 0, txBytes: 0, lastRxAtMs: null, connectedSinceMs: null, cols: null, rows: null });
+    expect(s).toMatchObject({ rxBytes: 0, txBytes: 0, connectedSinceMs: null, cols: null, rows: null });
   });
 
   it("adds up received and sent bytes per connection", () => {
     const store = new StatsStore();
-    store.rx("a", 10, 1000);
-    store.rx("a", 5, 2000);
+    store.rx("a", 10);
+    store.rx("a", 5);
     store.tx("a", 3);
-    store.rx("b", 1, 3000);
-    expect(store.of("a")).toMatchObject({ rxBytes: 15, txBytes: 3, lastRxAtMs: 2000 });
+    store.rx("b", 1);
+    expect(store.of("a")).toMatchObject({ rxBytes: 15, txBytes: 3 });
     expect(store.of("b").rxBytes).toBe(1);
-  });
-
-  it("notes data that arrived without counting its size", () => {
-    const store = new StatsStore();
-    store.rx("a", 99, 1000, false);
-    expect(store.of("a")).toMatchObject({ rxBytes: 0, lastRxAtMs: 1000 });
   });
 
   it("starts the connected time at the first connected status and not again while it stays", () => {
@@ -73,24 +67,5 @@ describe("StatsStore", () => {
     expect(store.of("a")).toMatchObject({ cols: 120, rows: 32 });
     store.forget("a");
     expect(store.of("a").cols).toBeNull();
-  });
-});
-
-describe("silenceSeconds", () => {
-  const base = { rxBytes: 0, txBytes: 0, cols: null, rows: null };
-  it("is null while not connected", () => {
-    expect(silenceSeconds({ ...base, lastRxAtMs: 0, connectedSinceMs: null }, 99_000)).toBeNull();
-  });
-  it("is null up to 3 seconds and whole seconds after", () => {
-    const stats = { ...base, lastRxAtMs: 10_000, connectedSinceMs: 1000 };
-    expect(silenceSeconds(stats, 13_000)).toBeNull();
-    expect(silenceSeconds(stats, 13_001)).toBe(3);
-    expect(silenceSeconds(stats, 18_900)).toBe(8);
-  });
-  it("counts from the connection when nothing has arrived yet", () => {
-    expect(silenceSeconds({ ...base, lastRxAtMs: null, connectedSinceMs: 1000 }, 6_000)).toBe(5);
-  });
-  it("counts from the new connection when the last data is older than it", () => {
-    expect(silenceSeconds({ ...base, lastRxAtMs: 1000, connectedSinceMs: 50_000 }, 52_000)).toBeNull();
   });
 });

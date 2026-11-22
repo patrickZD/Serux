@@ -290,6 +290,12 @@
   font-weight: 500;
 }
 
+.srx-statusbar__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .srx-statusbar__sep {
   color: var(--srx-line);
 }

@@ -87,28 +87,24 @@ describe("StatusBar for the selected connection (DESIGN.md 3.1.15)", () => {
     const bar = screen.getByRole("contentinfo");
     expect(within(bar).getByText("Reconnecting")).toBeTruthy();
     expect(bar.textContent).not.toMatch(/\d\d:\d\d/);
-    expect(bar.textContent).not.toMatch(/Silent/);
   });
 
   it("shows the byte totals", () => {
     const stats = new StatsStore();
     stats.noteStatus("c1", "connected", NOW);
-    stats.rx("c1", 12_700, NOW);
+    stats.rx("c1", 12_700);
     stats.tx("c1", 86);
     setup({ tab: tab(), stats });
-    expect(screen.getByText("RX 12.4 KB")).toBeTruthy();
-    expect(screen.getByText("TX 86 B")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Received 12.4 KB" }).textContent).toBe("12.4 KB");
+    expect(screen.getByRole("img", { name: "Sent 86 B" }).textContent).toBe("86 B");
   });
 
-  it("shows the silence only after 3 seconds without data", () => {
+  it("has no silence indicator", () => {
     const stats = new StatsStore();
     stats.noteStatus("c1", "connected", NOW);
-    stats.rx("c1", 1, NOW);
     setup({ tab: tab(), stats });
-    act(() => void vi.advanceTimersByTime(3000));
-    expect(screen.queryByText(/Silent/)).toBeNull();
-    act(() => void vi.advanceTimersByTime(5000));
-    expect(screen.getByText("Silent 8 s")).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(screen.queryByText(/silen|静默/i)).toBeNull();
   });
 
   it("shows the terminal size and the session count at the right", () => {
@@ -116,6 +112,7 @@ describe("StatusBar for the selected connection (DESIGN.md 3.1.15)", () => {
     stats.size("c1", 120, 32);
     setup({ tab: tab(), stats, count: 2 });
     expect(screen.getByText("120×32")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Terminal size: 120 columns × 32 rows" })).toBeTruthy();
     expect(screen.getByText("2 sessions")).toBeTruthy();
   });
 

@@ -4,8 +4,6 @@ import type { ConnectionStatus } from "../ssh/api";
 export interface ConnectionStats {
   rxBytes: number;
   txBytes: number;
-  /** Host time the last data arrived, or null when none has. */
-  lastRxAtMs: number | null;
   /** Host time the status last became connected, or null when it is not connected. */
   connectedSinceMs: number | null;
   cols: number | null;
@@ -15,14 +13,10 @@ export interface ConnectionStats {
 const EMPTY: ConnectionStats = {
   rxBytes: 0,
   txBytes: 0,
-  lastRxAtMs: null,
   connectedSinceMs: null,
   cols: null,
   rows: null,
 };
-
-/** Silence shows only after this many seconds without data. */
-const SILENCE_AFTER_S = 3;
 
 /**
  * Counters per connection, kept outside React state: bytes arrive many times a
@@ -39,10 +33,9 @@ export class StatsStore {
     this.byId.set(id, { ...this.of(id), ...change });
   }
 
-  /** `counted` is false when the bytes are not the device's bytes (the HEX dump). */
-  rx(id: string, bytes: number, nowMs: number, counted = true): void {
-    const before = this.of(id);
-    this.update(id, { rxBytes: before.rxBytes + (counted ? bytes : 0), lastRxAtMs: nowMs });
+  /** Not called with the HEX dump's size: that is not the device's bytes. */
+  rx(id: string, bytes: number): void {
+    this.update(id, { rxBytes: this.of(id).rxBytes + bytes });
   }
 
   tx(id: string, bytes: number): void {
@@ -65,16 +58,6 @@ export class StatsStore {
   forget(id: string): void {
     this.byId.delete(id);
   }
-}
-
-/** Whole seconds without data, or null when not connected or not yet worth showing. */
-export function silenceSeconds(stats: ConnectionStats, nowMs: number): number | null {
-  if (stats.connectedSinceMs === null) {
-    return null;
-  }
-  const since = Math.max(stats.lastRxAtMs ?? 0, stats.connectedSinceMs);
-  const seconds = (nowMs - since) / 1000;
-  return seconds > SILENCE_AFTER_S ? Math.floor(seconds) : null;
 }
 
 /** `86 B`, `12.4 KB`, `5.5 MB` (1024 steps). */
