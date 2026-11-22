@@ -26,10 +26,14 @@ export function tabsOf(state: ShellState): SessionView[] {
   });
 }
 
-/** Open a tab for a connection and show it. An existing tab is shown, not duplicated. */
+/**
+ * Open a tab for a connection and show it. An existing tab is shown, not
+ * duplicated; it keeps its place and takes the new view, because the same
+ * connection id opened again is a fresh connection (a reconnect, DESIGN.md 3.1.18).
+ */
 export function openTab(state: ShellState, view: SessionView): ShellState {
   if (state.byId[view.connectionId] !== undefined) {
-    return { ...state, selected: view.connectionId };
+    return { ...state, byId: { ...state.byId, [view.connectionId]: view }, selected: view.connectionId };
   }
   return {
     order: [...state.order, view.connectionId],

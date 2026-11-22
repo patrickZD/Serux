@@ -37,6 +37,9 @@ const h = vi.hoisted(() => {
     lastSerial: null as unknown,
     closeHandlers: [] as Array<(prevent: () => void) => void | Promise<void>>,
     ports: [] as unknown[],
+    reconnects: [] as string[],
+    reconnectFails: null as unknown,
+    reconnectHold: null as Promise<void> | null,
     attached: [] as string[],
     windowCalls: [] as string[],
     settingsState: null as unknown,
@@ -180,6 +183,13 @@ vi.mock("./ssh/api", async (orig) => {
       h.answered.push(a);
     },
     openSsh: vi.fn(),
+    reconnectSsh: vi.fn(async (id: string) => {
+      h.reconnects.push(id);
+      await h.reconnectHold;
+      if (h.reconnectFails !== null) {
+        throw h.reconnectFails;
+      }
+    }),
   };
 });
 vi.mock("./serial/api", async (orig) => {
@@ -283,7 +293,7 @@ vi.mock("./terminal/TerminalPanel", async () => {
           h.shown.push([props.connectionId, [...bytes]]);
         });
       }, []);
-      return <div data-testid={`terminal-${props.connectionId}`} />;
+      return <div data-testid={`terminal-${props.connectionId}`} data-focus-scope="terminal" tabIndex={-1} />;
     },
   };
 });
@@ -389,6 +399,9 @@ beforeEach(() => {
   h.closeHandlers = [];
   h.ports = [];
   vi.mocked(openSerial).mockClear();
+  h.reconnects = [];
+  h.reconnectFails = null;
+  h.reconnectHold = null;
 });
 
 afterEach(cleanup);
@@ -526,43 +539,6 @@ describe("App after a reload", () => {
       const withAttach = h.panelProps.filter((p) => p.hasAttach).map((p) => p.connectionId);
       expect(new Set(withAttach)).toEqual(new Set(["com:n60-com", "ssh:n60-ssh"]));
     });
-  });
-
-  it("shows the reconnect strip on an SSH tab that has dropped, with the reason", async () => {
-    await ready();
-    h.sessions = [
-      view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", status: "disconnected", reason: "the connection was closed" }),
-    ];
-
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByText("Connection lost")).toBeTruthy());
-    expect(screen.getByText("Reason: the connection was closed")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
-  });
-
-  it("does not offer reconnect on a serial tab: the port comes back by itself", async () => {
-    await ready();
-    h.sessions = [view({ status: "reconnecting", reason: "the port was unplugged" })];
-
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
-  });
-
-  it("does not offer reconnect on a serial tab even when it is plainly disconnected", async () => {
-    // The strip belongs to SSH, which never reconnects by itself. A serial port
-    // that is disconnected was closed on purpose or has no fingerprint, and a
-    // Reconnect button there would call a command that only knows SSH.
-    await ready();
-    h.sessions = [view({ status: "disconnected", reason: null })];
-
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-com/ })).toBeTruthy());
-    expect(screen.queryByText("Connection lost")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 
   it("follows a status change that arrives as an event", async () => {
@@ -2274,5 +2250,191 @@ describe("App asks once before the window closes (DESIGN.md 3.1.16)", () => {
 
     expect(prevent).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("App session ended block (DESIGN.md 3.1.18, AC-86 to AC-88)", () => {
+  const sshView = (over: Partial<SessionView> = {}) =>
+    view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", target: "root@host:22", ...over });
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByRole("tab").length).toBe(sessions.length));
+  };
+  const blocks = () => screen.queryAllByRole("alert", { name: "Session disconnected", hidden: true });
+  const terminal = (id: string) => screen.getByTestId(`terminal-${id}`);
+  const press = (id: string, key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(terminal(id), { key, ...init });
+
+  it.each(["disconnected", "error"] as const)("shows the block on a %s tab, serial or SSH, with a worded reason", async (status) => {
+    await boot([view({ status, reason: "the port was unplugged" }), sshView({ status, reason: "the connection was closed" })]);
+
+    expect(blocks()).toHaveLength(2);
+    expect(screen.getByText("The serial port was unplugged.")).toBeTruthy();
+    expect(screen.getByText("The device closed the connection.")).toBeTruthy();
+    // The backend's English text is not shown.
+    expect(screen.queryByText(/the port was unplugged/)).toBeNull();
+    expect(screen.queryByText(/the connection was closed/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Reconnect", hidden: true })).toHaveLength(2);
+  });
+
+  it.each(["connected", "connecting", "reconnecting"] as const)("shows nothing on a %s tab", async (status) => {
+    await boot([view({ status, reason: null })]);
+
+    expect(blocks()).toHaveLength(0);
+  });
+
+  it("draws the keys as keycaps inside the sentences, and offers saving because the export window exists", async () => {
+    await boot([view({ status: "disconnected" })]);
+
+    const keys = [...document.querySelectorAll(".srx-ended kbd")].map((k) => k.textContent);
+    expect(keys).toEqual(["R", "Enter", "S"]);
+    expect(document.querySelector(".srx-ended__keys li")?.textContent).toBe("Press R to reconnect");
+    expect(screen.getByRole("button", { name: "Save terminal output" })).toBeTruthy();
+  });
+
+  it("says the plain thing when there is no reason", async () => {
+    await boot([view({ status: "disconnected", reason: null })]);
+
+    expect(screen.getByText("The serial port was disconnected.")).toBeTruthy();
+  });
+
+  it("reconnects an SSH tab with the R key in either case, and does not let the key reach the terminal", async () => {
+    await boot([sshView({ status: "disconnected", reason: null })]);
+
+    const kept = press("ssh:n60-ssh", "r");
+
+    expect(kept).toBe(false);
+    await waitFor(() => expect(h.reconnects).toEqual(["ssh:n60-ssh"]));
+    expect(press("ssh:n60-ssh", "R", { shiftKey: true })).toBe(false);
+  });
+
+  it("dials once for two presses in a row, and the button shows it is working", async () => {
+    let release: () => void = () => {};
+    h.reconnectHold = new Promise<void>((done) => (release = done));
+    await boot([sshView({ status: "disconnected" })]);
+
+    act(() => {
+      press("ssh:n60-ssh", "r");
+      press("ssh:n60-ssh", "r");
+    });
+
+    const working = await screen.findByRole("button", { name: "Reconnecting" });
+    expect((working as HTMLButtonElement).disabled).toBe(true);
+    expect(h.reconnects).toEqual(["ssh:n60-ssh"]);
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy());
+  });
+
+  it("closes the tab with Enter without asking, and saves with S by opening the export window", async () => {
+    await boot([view({ status: "error", reason: null })]);
+
+    press("com:n60-com", "s");
+    const exportWindow = await screen.findByRole("dialog", { name: "Export session log" });
+    fireEvent.keyDown(exportWindow, { key: "Escape" });
+
+    press("com:n60-com", "Enter");
+    await waitFor(() => expect(h.closed).toEqual(["com:n60-com"]));
+  });
+
+  it("lets every other key through, and Ctrl, Alt and Meta combinations too", async () => {
+    await boot([sshView({ status: "disconnected" })]);
+
+    expect(press("ssh:n60-ssh", "a")).toBe(true);
+    expect(press("ssh:n60-ssh", "r", { ctrlKey: true })).toBe(true);
+    expect(press("ssh:n60-ssh", "s", { altKey: true })).toBe(true);
+    expect(press("ssh:n60-ssh", "Enter", { metaKey: true })).toBe(true);
+    expect(h.reconnects).toEqual([]);
+    expect(h.closed).toEqual([]);
+  });
+
+  it("never takes R, Enter or S while the tab is connected: they go to the device", async () => {
+    await boot([sshView({ status: "connected" })]);
+
+    expect(press("ssh:n60-ssh", "r")).toBe(true);
+    expect(press("ssh:n60-ssh", "Enter")).toBe(true);
+    expect(press("ssh:n60-ssh", "s")).toBe(true);
+    expect(h.reconnects).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: "Export session log" })).toBeNull();
+  });
+
+  it("leaves the keys alone when the focus is not in the terminal, such as on a button of the block", async () => {
+    await boot([sshView({ status: "disconnected" })]);
+
+    const kept = fireEvent.keyDown(screen.getByRole("button", { name: "Close tab" }), { key: "Enter" });
+
+    expect(kept).toBe(true);
+  });
+
+  it("says why an SSH reconnect failed, in words, and stays usable; a cancelled one says nothing", async () => {
+    h.reconnectFails = { kind: "unreachable", message: "cannot reach the server: refused" };
+    await boot([sshView({ status: "disconnected" })]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+    expect(await screen.findByText("Cannot reach the server.")).toBeTruthy();
+    expect(screen.queryByText(/refused/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Reconnect" }) as HTMLButtonElement).disabled).toBe(false);
+
+    h.reconnectFails = { kind: "cancelled", message: "cancelled" };
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await waitFor(() => expect(screen.queryByText("Cannot reach the server.")).toBeNull());
+  });
+
+  describe("serial", () => {
+    const saved = { port: "COM5", baudRate: 9600, dataBits: 8, parity: "none", stopBits: 1, flowControl: "none", dtrOnOpen: false, rtsOnOpen: false };
+    const opened = () => ({
+      connectionId: "com:n60-com",
+      bytes: { channel: {}, stop: () => {}, handler: () => {} },
+      early: [],
+      takeOver: () => {},
+    });
+
+    it("reopens the same name on the same port and line, then the block goes", async () => {
+      h.ports = [{ kind: "usb", name: "COM5", description: "", vidPid: null, serialNumber: null }];
+      h.lastSerial = saved;
+      h.openSerialResult = opened();
+      await boot([view({ status: "disconnected" })]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+      await waitFor(() => expect(vi.mocked(openSerial)).toHaveBeenCalledTimes(1));
+      expect(h.closed).toEqual(["com:n60-com"]);
+      expect(vi.mocked(openSerial).mock.calls[0]?.[0]).toMatchObject({
+        deviceId: "n60",
+        connectionName: "n60-com",
+        port: "COM5",
+        line: { baudRate: 9600 },
+      });
+      await waitFor(() => expect(blocks()).toHaveLength(0));
+      // The panel is made again, so the new connection has a fresh screen.
+      expect(h.panelProps.filter((p) => p.connectionId === "com:n60-com").length).toBeGreaterThan(1);
+    });
+
+    it("says the port is gone, keeps the tab disconnected and closes nothing", async () => {
+      h.ports = [];
+      h.lastSerial = saved;
+      await boot([view({ status: "disconnected" })]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+      expect(await screen.findByText("The port was not found. The device may have been unplugged.")).toBeTruthy();
+      expect(vi.mocked(openSerial)).not.toHaveBeenCalled();
+      expect(h.closed).toEqual([]);
+      expect(blocks()).toHaveLength(1);
+    });
+
+    it("words an open failure by its kind and lets the person try again", async () => {
+      h.ports = [{ kind: "usb", name: "COM5", description: "", vidPid: null, serialNumber: null }];
+      h.lastSerial = saved;
+      h.openSerialFails = { kind: "portInUse", message: "the port is in use by another program", blockedBy: null };
+      await boot([view({ status: "error", reason: "x" })]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+
+      expect(await screen.findByText("Another program has the port open. Close it there first.")).toBeTruthy();
+      expect((screen.getByRole("button", { name: "Reconnect" }) as HTMLButtonElement).disabled).toBe(false);
+    });
   });
 });

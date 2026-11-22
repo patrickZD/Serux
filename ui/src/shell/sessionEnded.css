@@ -1,0 +1,108 @@
+/* The block over a disconnected terminal (DESIGN.md 3.1.18). Colors come from --srx-* variables only (RL-19). */
+.srx-shell__pane {
+  position: relative;
+}
+
+/* The pane is the terminal's size; the block floats over its lower part and lets the mouse through around it. */
+.srx-ended {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.srx-ended__card {
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-left: 3px solid var(--srx-risk-r2);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px var(--srx-scrim);
+  pointer-events: auto;
+}
+
+.srx-ended__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--srx-risk-r2);
+}
+
+.srx-ended__title strong {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ended__reason {
+  margin: 4px 0 8px;
+  color: var(--srx-fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.srx-ended__keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-ended__key {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  font: 11px/18px "Cascadia Mono", Consolas, monospace;
+  text-align: center;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.srx-ended__fail {
+  margin: 0 0 10px;
+  color: var(--srx-risk-r2);
+}
+
+.srx-ended__act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.srx-ended__act button {
+  padding: 3px 12px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-ended__act button:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-ended__act button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.srx-ended__act .srx-ended__primary {
+  color: var(--srx-accent-primary);
+  border-color: var(--srx-accent-primary);
+}

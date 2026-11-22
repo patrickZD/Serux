@@ -32,6 +32,10 @@ import { NewSerialDialog } from "./serial/NewSerialDialog";
 import { listSessions, type SessionView } from "./shell/api";
 import { NewSessionDialog, type NewSessionKind } from "./shell/NewSessionDialog";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
+import { SessionEnded } from "./shell/SessionEnded";
+import { endedKeyAction } from "./shell/ended";
+import { reopenSerial } from "./shell/reopenSerial";
+import { useReconnect } from "./shell/useReconnect";
 import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
@@ -46,7 +50,6 @@ import {
   reconnectSsh,
   type SshSessionForm,
 } from "./ssh/api";
-import { DisconnectBanner } from "./ssh/DisconnectBanner";
 import { NewSshDialog } from "./ssh/NewSshDialog";
 import { PromptHost } from "./ssh/PromptHost";
 import { bannerFor } from "./terminal/banner";
@@ -133,6 +136,9 @@ export function App() {
   const [themeDone, setThemeDone] = useState(false);
   // The banner of a connection opened in this window, kept so it is printed once.
   const [banners, setBanners] = useState<Record<string, string>>({});
+  // How many times a connection was reopened in place. The panel's key carries it,
+  // so the reopened connection gets a fresh screen (DESIGN.md 3.1.18).
+  const [reopened, setReopened] = useState<Record<string, number>>({});
   const [takers] = useState<Takers>(() => new Map());
   // Applies the stored theme, or dark on a fresh install, before first paint.
   useTheme();
@@ -419,6 +425,59 @@ export function App() {
     turnOff: () => config.update({ confirmClose: false }),
     windowApi: tauriWindow,
   });
+  // Reconnect a disconnected tab, serial or SSH (DESIGN.md 3.1.18). Resolves with
+  // a sentence in the user's language when it did not work.
+  const reconnectTab = async (connectionId: string): Promise<string | null> => {
+    const tab = shell.tabs.find((x) => x.connectionId === connectionId);
+    if (tab === undefined) {
+      return null;
+    }
+    if (tab.kind === "ssh") {
+      try {
+        await reconnectSsh(connectionId);
+        return null;
+      } catch (reason) {
+        const kind = asFailure(reason).kind;
+        return kind === "cancelled" ? null : t(`ssh.failed.${kind}`);
+      }
+    }
+    return reopenSerial(
+      { connectionId, deviceId: tab.deviceId, name: tab.name, target: tab.target },
+      {
+        listPorts,
+        lastSerial,
+        closeSession,
+        open: async (form) => {
+          await openSerialFrom(form);
+          setReopened((r) => ({ ...r, [connectionId]: (r[connectionId] ?? 0) + 1 }));
+        },
+      },
+      t,
+    );
+  };
+  const reconnect = useReconnect(reconnectTab);
+  // R, Enter and S on a disconnected tab, caught before the terminal can send them.
+  const endedKeys = (connectionId: string) => (e: React.KeyboardEvent) => {
+    if (!(e.target instanceof Element) || e.target.closest('[data-focus-scope="terminal"]') === null) {
+      return;
+    }
+    const action = endedKeyAction(e.nativeEvent);
+    if (action === null) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) {
+      return;
+    }
+    if (action === "reconnect") {
+      reconnect.run(connectionId);
+    } else if (action === "close") {
+      void closing.request(connectionId);
+    } else {
+      setExportOpen(true);
+    }
+  };
   const nextTab = () => {
     const at = shell.tabs.findIndex((x) => x.connectionId === shell.selected);
     const next = shell.tabs[(at + 1) % shell.tabs.length];
@@ -553,12 +612,17 @@ export function App() {
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
             session. */}
-        {shell.tabs.map((tab) => (
-          <div key={tab.connectionId} className="srx-shell__pane" hidden={devicesOpen || tab.connectionId !== shell.selected}>
-            {tab.kind === "ssh" && tab.status === "disconnected" && (
-              <DisconnectBanner reason={tab.reason} onReconnect={() => reconnectSsh(tab.connectionId)} />
-            )}
+        {shell.tabs.map((tab) => {
+          const ended = tab.status === "disconnected" || tab.status === "error";
+          return (
+          <div
+            key={tab.connectionId}
+            className="srx-shell__pane"
+            hidden={devicesOpen || tab.connectionId !== shell.selected}
+            onKeyDownCapture={ended ? endedKeys(tab.connectionId) : undefined}
+          >
             <TerminalPanel
+              key={`${tab.connectionId}#${reopened[tab.connectionId] ?? 0}`}
               connectionId={tab.connectionId}
               banner={banners[tab.connectionId]}
               scrollbackLines={config.settings.scrollbackLines}
@@ -568,8 +632,21 @@ export function App() {
               view={viewPrefs.prefsOf(tab.connectionId).view}
               showTimes={viewPrefs.prefsOf(tab.connectionId).showTimes}
             />
+            {ended && (
+              <SessionEnded
+                kind={tab.kind}
+                reason={tab.reason}
+                busy={reconnect.busy.has(tab.connectionId)}
+                failure={reconnect.failures[tab.connectionId] ?? null}
+                canSave
+                onReconnect={() => reconnect.run(tab.connectionId)}
+                onClose={() => void closing.request(tab.connectionId)}
+                onSave={() => setExportOpen(true)}
+              />
+            )}
           </div>
-        ))}
+          );
+        })}
         {shell.loaded && shell.tabs.length === 0 && !devicesOpen && everOpened && (
           <Home
             version={pkg.version}

@@ -214,6 +214,29 @@
     "noDevices": "还没有设备",
     "notConnected": "未连接",
     "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。",
+    "ended": {
+      "close": "关闭标签",
+      "fail": {
+        "paramsUnknown": "找不到这个连接保存的串口参数，无法在这里重新打开。请关闭此标签，再重新打开该连接。"
+      },
+      "keyClose": "按 <k>Enter</k> 关闭此标签",
+      "keyReconnect": "按 <k>R</k> 重新连接",
+      "keySave": "按 <k>S</k> 保存终端输出",
+      "reason": {
+        "ambiguous": "有多个端口符合这个适配器，请手动选择端口。",
+        "closed": "设备关闭了连接。",
+        "portInUse": "串口被其他程序占用。",
+        "serialDefault": "串口已断开。",
+        "sshDefault": "与设备的连接已断开。",
+        "timeout": "设备长时间没有应答。",
+        "unplugged": "串口已被拔出。",
+        "unreachable": "连不上设备。"
+      },
+      "reconnect": "重新连接",
+      "reconnecting": "正在重新连接",
+      "save": "保存终端输出",
+      "title": "会话已断开"
+    },
     "closeFailed": "无法关闭这个会话，请重试。",
     "loadFailed": "无法读取已打开的会话。"
   },
@@ -227,12 +250,6 @@
     "connecting": "正在连接",
     "connectionName": "连接名称",
     "device": "设备",
-    "disconnect": {
-      "reason": "原因：{{reason}}",
-      "reconnect": "重连",
-      "reconnecting": "正在重连",
-      "title": "连接已断开"
-    },
     "failed": {
       "authFailed": "服务器拒绝了这个凭据。",
       "cancelled": "已取消。",

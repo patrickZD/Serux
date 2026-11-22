@@ -214,6 +214,29 @@
     "noDevices": "No devices yet",
     "notConnected": "Not connected",
     "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",
+    "ended": {
+      "close": "Close tab",
+      "fail": {
+        "paramsUnknown": "The saved serial settings for this connection were not found, so it cannot be reopened here. Close this tab and open the connection again."
+      },
+      "keyClose": "Press <k>Enter</k> to close this tab",
+      "keyReconnect": "Press <k>R</k> to reconnect",
+      "keySave": "Press <k>S</k> to save the terminal output",
+      "reason": {
+        "ambiguous": "More than one port matches this adapter. Choose the port by hand.",
+        "closed": "The device closed the connection.",
+        "portInUse": "Another program has the port open.",
+        "serialDefault": "The serial port was disconnected.",
+        "sshDefault": "The connection to the device was lost.",
+        "timeout": "The device stopped answering.",
+        "unplugged": "The serial port was unplugged.",
+        "unreachable": "The device cannot be reached."
+      },
+      "reconnect": "Reconnect",
+      "reconnecting": "Reconnecting",
+      "save": "Save terminal output",
+      "title": "Session disconnected"
+    },
     "closeFailed": "This session could not be closed. Try again.",
     "loadFailed": "The open sessions could not be read."
   },
@@ -227,12 +250,6 @@
     "connecting": "Connecting",
     "connectionName": "Connection name",
     "device": "Device",
-    "disconnect": {
-      "reason": "Reason: {{reason}}",
-      "reconnect": "Reconnect",
-      "reconnecting": "Reconnecting",
-      "title": "Connection lost"
-    },
     "failed": {
       "authFailed": "The server refused this credential.",
       "cancelled": "Cancelled.",

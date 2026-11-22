@@ -49,6 +49,16 @@ describe("openTab", () => {
     expect(s.selected).toBe("com:n60-com");
   });
 
+  it("takes the new view of a connection that is opened again, and keeps its place", () => {
+    const ended = setStatus(two(), "com:n60-com", "disconnected", "the port was unplugged");
+
+    const s = openTab(ended, view({ status: "connected", reason: null }));
+
+    expect(s.byId["com:n60-com"]?.status).toBe("connected");
+    expect(s.byId["com:n60-com"]?.reason).toBeNull();
+    expect(s.order).toEqual(["com:n60-com", "ssh:n60-ssh"]);
+  });
+
   it("does not change the state it was given", () => {
     const before = emptyShell();
 
