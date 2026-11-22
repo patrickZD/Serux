@@ -84,6 +84,17 @@ describe("MessageList items", () => {
     show(chat([{ kind: "notice", itemId: 9, notice: "compacted", text: "" }]));
     expect(screen.getByText("Earlier content was condensed")).toBeTruthy();
   });
+
+  it("puts the turn count and the line number into the resume notices", () => {
+    show(
+      chat([
+        { kind: "notice", itemId: 1, notice: "resume_truncated", text: "3" },
+        { kind: "notice", itemId: 2, notice: "resume_partial", text: "42" },
+      ]),
+    );
+    expect(screen.getByText("Earlier 3 turns are not in the context")).toBeTruthy();
+    expect(screen.getByText(/From line 42 the record could not be read/)).toBeTruthy();
+  });
 });
 
 describe("thinking block", () => {

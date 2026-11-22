@@ -1904,6 +1904,8 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **历史界面（原型图 12）。** 面板头部有“历史”图标，`/resume` 打开同一个界面，它盖住对话区，不离开面板。内容自上而下：搜索框（输入后 250 ms 触发 `conversation_list`）；“当前设备 / 全部”分段开关（当前标签有设备时默认“当前设备”，否则“全部”，窗口内记住，不写盘）；列表，每行是标题（单行省略）、`updated_at`（相对时间，悬停显示完整时间）、设备标签（`device_ids` 的第一个，多于一个时加“+N”）、模型名、删除图标；有搜索词时每行下面多一行 `snippet`。滚到底继续取下一页。Up/Down 移动，Enter 恢复，Delete 键删除（先确认），Esc 回到对话。回合运行中点恢复，提示“请先停止当前回合”。恢复成功后回到对话区并滚到底。
 
+**历史界面的实现细节（T78，2026-11-23）。** 代码在 `ui/src/ai/{history.ts,HistoryView.tsx,HistoryParts.tsx}`。`AiPanel` 的 `history` prop 默认取真实命令，测试注入 `HistoryApi`（`list`、`resume`、`remove`、`clearAll`、`endpoints`）。每次 `conversation_list` 都带递增的 `requestId`，回复的 `requestId` 不是最新或带 `cancelled` 时丢弃，列表保持原样。第一页随筛选条件变化重取，后续页由“加载更多”按钮触发，没有滚动触发。回合运行中点恢复不调用后端，直接提示；后端返回 `busy` 时提示相同。`endpoint_missing` 时弹出端点选择，列出全部已配置端点，选定后带 `endpointId` 重试。点击打开的对话的删除图标，窗口不调用后端，直接提示先开始新对话；后端返回 `in_use` 时提示相同。搜索框有文字时 Delete 键用于编辑，不触发删除。`resumed`、`resume_truncated`、`resume_partial` 三种 `Notice` 的 `text`（轮数或行号）作为提示文字的参数。`Snapshot` 没有丢弃轮数，所以被丢弃的轮不在界面上变淡，只显示 `resume_truncated` 通知。
+
 **`/` 命令菜单（原型图 12）。** 命令都是本地命令，不发给模型，不写 `chat.jsonl`，也不写审计（它们要做的事自己有记录：`New`、`Resume`、`SwitchEndpoint` 各自写自己的事件）。
 
 | 命令 | 作用 |

@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { AiApi } from "./api";
+import { liveHistoryApi, type HistoryApi } from "./history";
+import { HistoryView } from "./HistoryView";
 import { ConsentDialog } from "./ConsentDialog";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { MessageList } from "./MessageList";
@@ -16,6 +18,8 @@ import { useConversation, type Conversation } from "./useConversation";
 
 export interface AiPanelProps {
   api: AiApi;
+  /** The history list and resume; the live commands when not given. */
+  history?: HistoryApi;
   /** The device of the selected tab, sent with a message; `null` when there is no tab. */
   device: string | null;
   /** The name of a device id, for the consent dialog; the id is shown when unknown. */
@@ -41,7 +45,15 @@ function statusOf(chat: ChatState): string | null {
   return chat.outcome === "failed" ? "ai.status.failed" : null;
 }
 
-function Header({ conv, onToggle }: { conv: Conversation; onToggle: () => void }) {
+function Header({
+  conv,
+  onToggle,
+  onHistory,
+}: {
+  conv: Conversation;
+  onToggle: () => void;
+  onHistory: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="srx-ai__head">
@@ -59,6 +71,15 @@ function Header({ conv, onToggle }: { conv: Conversation; onToggle: () => void }
         onClick={() => void conv.newChat()}
       >
         <Icon name="plus" size={14} />
+      </button>
+      <button
+        type="button"
+        className="srx-ai__icon"
+        title={t("ai.history")}
+        aria-label={t("ai.history")}
+        onClick={onHistory}
+      >
+        <Icon name="history" size={14} />
       </button>
       <button
         type="button"
@@ -246,6 +267,7 @@ function NoEndpoint({ onOpenSettings }: { onOpenSettings: () => void }) {
 export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
   const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
+  const [historyOpen, setHistoryOpen] = useState(false);
   if (props.collapsed) {
     return (
       <aside className="srx-ai srx-ai--rail" aria-label={t("ai.title")}>
@@ -267,7 +289,7 @@ export function AiPanel(props: AiPanelProps) {
         }
       }}
     >
-      <Header conv={conv} onToggle={props.onToggle} />
+      <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryOpen(true)} />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
@@ -277,6 +299,17 @@ export function AiPanel(props: AiPanelProps) {
           <NoConnection show={!conv.hasConnection} />
           <Composer conv={conv} />
         </>
+      )}
+      {historyOpen && (
+        <HistoryView
+          api={props.history ?? liveHistoryApi}
+          device={props.device}
+          deviceName={props.deviceName}
+          running={conv.running}
+          activeId={conv.chat?.conversation ?? null}
+          onResumed={() => setHistoryOpen(false)}
+          onClose={() => setHistoryOpen(false)}
+        />
       )}
       {consent != null && (
         <ConsentDialog

@@ -1,0 +1,186 @@
+/* The conversation history (DESIGN.md 4.9.13). Colors come from --srx-* variables only (RL-19). */
+.srx-hist {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+}
+
+.srx-hist__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-hist__heading {
+  flex: 1;
+}
+
+.srx-hist__search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-hist__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.srx-hist__input:focus-visible,
+.srx-hist__seg:focus-visible,
+.srx-hist__clear:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-hist__scope {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.srx-hist__seg {
+  padding: 3px 10px;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.srx-hist__seg:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.srx-hist__seg--on {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+}
+
+.srx-hist__notes {
+  padding: 0 12px;
+}
+
+.srx-hist__note {
+  margin: 6px 0;
+  color: var(--srx-fg-muted);
+}
+
+.srx-hist__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.srx-hist__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--srx-line);
+  cursor: pointer;
+}
+
+.srx-hist__row--sel {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
+.srx-hist__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-hist__time,
+.srx-hist__meta,
+.srx-hist__snippet {
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-hist__meta {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+}
+
+.srx-hist__snippet {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-hist__chip {
+  padding: 0 6px;
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+}
+
+.srx-hist__del {
+  display: inline-flex;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-hist__del:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-hist__more {
+  margin: 8px 12px;
+}
+
+.srx-hist__foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-top: 1px solid var(--srx-line);
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-hist__clear {
+  color: var(--srx-accent-primary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.srx-hist__subject {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.srx-hist__picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}

@@ -59,7 +59,7 @@ const MessageView = memo(function MessageView({ item, growing }: { item: Item; g
     case "notice":
       return (
         <div className="srx-ai__notice">
-          {t(`ai.notice.${item.notice}`)}
+          {t(`ai.notice.${item.notice}`, { text: item.text })}
           {item.notice === "switched" && item.text !== "" ? `: ${item.text}` : ""}
         </div>
       );

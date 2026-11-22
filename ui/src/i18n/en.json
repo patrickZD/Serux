@@ -732,7 +732,10 @@
       "compacted": "Earlier content was condensed",
       "switched": "Switched to another endpoint",
       "step_limit": "Step limit reached",
-      "context_near": "The chat is close to the model's length limit"
+      "context_near": "The chat is close to the model's length limit",
+      "resumed": "Conversation resumed",
+      "resume_truncated": "Earlier {{text}} turns are not in the context",
+      "resume_partial": "From line {{text}} the record could not be read; only what came before was restored"
     },
     "usage": "In {{input}} · out {{output}} tokens · {{seconds}} s",
     "error": {
@@ -760,7 +763,8 @@
       "not_waiting": "Nothing is waiting for approval.",
       "consent_not_saved": "The approval could not be saved, so nothing was sent.",
       "unknown": "The action did not work."
-    }
+    },
+    "history": "Conversation history"
   },
   "consent": {
     "title": "Send data to a cloud model?",
@@ -783,5 +787,46 @@
     "cancel": "Cancel",
     "dontAsk": "Don't ask again",
     "dismiss": "Dismiss this question"
+  },
+  "history": {
+    "title": "Conversation history",
+    "esc": "Esc",
+    "back": "Back to the conversation",
+    "search": "Search conversations",
+    "scopeLabel": "Show",
+    "scope": {
+      "device": "This device",
+      "all": "All"
+    },
+    "untitled": "Untitled",
+    "deletedDevice": "Deleted device",
+    "unreadable": "Cannot be read",
+    "today": "Today {{time}}",
+    "yesterday": "Yesterday {{time}}",
+    "date": "{{date}}",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "loadMore": "Load more",
+    "shown": "Conversations shown: {{count}}",
+    "clear": "Clear history",
+    "empty": "No conversations yet.",
+    "noMatch": "No conversations match.",
+    "partial": "Only the latest conversations were searched.",
+    "failed": "Cannot load the history.",
+    "busy": "Stop the current turn first.",
+    "inUse": "This is the open conversation. Start a new one first.",
+    "notFound": "This conversation no longer exists.",
+    "unreadableError": "This conversation cannot be read.",
+    "notPortable": "This conversation used server-side compaction. Continue it with the same kind of endpoint.",
+    "resumeFailed": "Cannot resume now. Try again later.",
+    "deleteFailed": "Cannot delete now. Try again later.",
+    "notRemoved": "Could not remove: {{count}}.",
+    "deleteTitle": "Delete this conversation?",
+    "deleteBody": "It is removed from this computer and cannot be brought back.",
+    "clearTitle": "Clear the conversation history?",
+    "clearBody": "Every conversation except the open one is removed from this computer and cannot be brought back.",
+    "pickTitle": "Choose an endpoint",
+    "pickBody": "The endpoint this conversation used is no longer available. Pick one to continue with.",
+    "pickNone": "No endpoint is configured. Add one in the settings first."
   }
 }

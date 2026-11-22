@@ -732,7 +732,10 @@
       "compacted": "较早的内容已压缩",
       "switched": "已换用另一个端点",
       "step_limit": "已达步数上限",
-      "context_near": "对话接近模型的长度上限"
+      "context_near": "对话接近模型的长度上限",
+      "resumed": "已恢复对话",
+      "resume_truncated": "较早的 {{text}} 轮不在上下文里",
+      "resume_partial": "第 {{text}} 行起无法读取，只恢复了之前的内容"
     },
     "usage": "输入 {{input}} · 输出 {{output}} token · {{seconds}} 秒",
     "error": {
@@ -760,7 +763,8 @@
       "not_waiting": "现在没有等待的确认。",
       "consent_not_saved": "确认没能保存，这一轮没有发出。",
       "unknown": "操作没有成功。"
-    }
+    },
+    "history": "对话历史"
   },
   "consent": {
     "title": "把数据发给云端模型？",
@@ -783,5 +787,46 @@
     "cancel": "取消",
     "dontAsk": "不再询问",
     "dismiss": "关闭此提示"
+  },
+  "history": {
+    "title": "对话历史",
+    "esc": "Esc",
+    "back": "回到对话",
+    "search": "搜索对话",
+    "scopeLabel": "范围",
+    "scope": {
+      "device": "当前设备",
+      "all": "全部"
+    },
+    "untitled": "无标题",
+    "deletedDevice": "已删除的设备",
+    "unreadable": "无法读取",
+    "today": "今天 {{time}}",
+    "yesterday": "昨天 {{time}}",
+    "date": "{{date}}",
+    "delete": "删除",
+    "cancel": "取消",
+    "loadMore": "加载更多",
+    "shown": "已显示 {{count}} 个对话",
+    "clear": "清空历史",
+    "empty": "还没有对话。",
+    "noMatch": "没有匹配的对话。",
+    "partial": "只搜索了最近的部分对话。",
+    "failed": "无法加载历史。",
+    "busy": "请先停止当前回合。",
+    "inUse": "这是当前打开的对话，请先开始新对话。",
+    "notFound": "这个对话已经不存在。",
+    "unreadableError": "这个对话无法读取。",
+    "notPortable": "这个对话使用了服务端压缩，只能用同一类端点继续。",
+    "resumeFailed": "现在无法恢复，请稍后再试。",
+    "deleteFailed": "现在无法删除，请稍后再试。",
+    "notRemoved": "没能删除的对话：{{count}} 个。",
+    "deleteTitle": "删除这个对话？",
+    "deleteBody": "它会从这台电脑上删除，无法找回。",
+    "clearTitle": "清空对话历史？",
+    "clearBody": "除当前打开的对话外，所有对话都会从这台电脑上删除，无法找回。",
+    "pickTitle": "选择端点",
+    "pickBody": "这个对话原来用的端点已不可用。请选一个继续。",
+    "pickNone": "还没有配置端点。请先到设置里添加。"
   }
 }

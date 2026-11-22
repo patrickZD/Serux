@@ -1,0 +1,161 @@
+import "../theme/dialog.css";
+
+import type { KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../theme/Icon";
+import { useDraggable } from "../theme/useDraggable";
+import type { ConversationListItem, EndpointBrief } from "./api";
+import { deviceChip, whenLabel } from "./history";
+
+/** One conversation. Title, snippet and names are text nodes only (RL-15). */
+export function HistoryRow(props: {
+  id: string;
+  item: ConversationListItem;
+  selected: boolean;
+  now: Date;
+  deviceName: (id: string) => string | null;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  const { item } = props;
+  const when = whenLabel(item.updatedAt, props.now);
+  const chip = deviceChip(item, props.deviceName, t("history.deletedDevice"));
+  const title = item.unreadable ? item.id : item.title === "" ? t("history.untitled") : item.title;
+  return (
+    <div
+      id={props.id}
+      role="option"
+      aria-selected={props.selected}
+      className={props.selected ? "srx-hist__row srx-hist__row--sel" : "srx-hist__row"}
+      onClick={props.onOpen}
+    >
+      <span className="srx-hist__title">{title}</span>
+      <span className="srx-hist__time" title={new Date(item.updatedAt).toLocaleString()}>
+        {when === null ? "" : t(when.key, { time: "time" in when ? when.time : "", date: "date" in when ? when.date : "" })}
+      </span>
+      <button
+        type="button"
+        className="srx-hist__del"
+        title={t("history.delete")}
+        aria-label={t("history.delete")}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onDelete();
+        }}
+      >
+        <Icon name="trash" size={14} />
+      </button>
+      <span className="srx-hist__meta">
+        {item.unreadable ? (
+          <span>{t("history.unreadable")}</span>
+        ) : (
+          <>
+            {chip !== null && (
+              <span className="srx-hist__chip">{chip.more > 0 ? `${chip.label} +${chip.more}` : chip.label}</span>
+            )}
+            {item.lastModel !== null && <span>{item.lastModel}</span>}
+          </>
+        )}
+      </span>
+      {item.snippet !== undefined && <span className="srx-hist__snippet">{item.snippet}</span>}
+    </div>
+  );
+}
+
+/** Escape closes the dialog and goes no further, so the view behind it stays. */
+function closeOnEscape(onCancel: () => void) {
+  return (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+}
+
+/** Delete and clear: nothing happens before the confirm button. Cancel has the focus. */
+export function ConfirmDialog(props: {
+  title: string;
+  subject?: string;
+  body: string;
+  confirm: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const drag = useDraggable<HTMLDivElement>();
+  return (
+    <div className="srx-dialog-backdrop">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={props.title}
+        className="srx-nf srx-nf--narrow"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
+        onKeyDown={closeOnEscape(props.onCancel)}
+      >
+        <div className="srx-nf__hd" {...drag.handleProps}>
+          <Icon name="warning" size={16} />
+          <h2>{props.title}</h2>
+        </div>
+        <div className="srx-nf__bd">
+          {props.subject !== undefined && <p className="srx-hist__subject">{props.subject}</p>}
+          <p className="srx-nf__notice">{props.body}</p>
+        </div>
+        <div className="srx-nf__ft">
+          <button type="button" autoFocus onClick={props.onCancel}>
+            {t("history.cancel")}
+          </button>
+          <button type="button" disabled={props.busy} onClick={props.onConfirm}>
+            {props.confirm}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The conversation's own endpoint is gone: pick one of the configured ones. */
+export function EndpointChoice(props: {
+  endpoints: EndpointBrief[];
+  onPick: (id: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const drag = useDraggable<HTMLDivElement>();
+  return (
+    <div className="srx-dialog-backdrop">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("history.pickTitle")}
+        className="srx-nf srx-nf--narrow"
+        ref={drag.cardRef}
+        style={drag.cardStyle}
+        onKeyDown={closeOnEscape(props.onCancel)}
+      >
+        <div className="srx-nf__hd" {...drag.handleProps}>
+          <h2>{t("history.pickTitle")}</h2>
+        </div>
+        <div className="srx-nf__bd">
+          <p className="srx-nf__notice">{props.endpoints.length === 0 ? t("history.pickNone") : t("history.pickBody")}</p>
+          <div className="srx-hist__picks">
+            {props.endpoints.map((e) => (
+              <button type="button" key={e.id} className="srx-nf__act" onClick={() => props.onPick(e.id)}>
+                {`${e.name} (${e.model})`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="srx-nf__ft">
+          <button type="button" autoFocus onClick={props.onCancel}>
+            {t("history.cancel")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

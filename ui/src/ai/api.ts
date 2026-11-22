@@ -17,7 +17,15 @@ export interface Reference {
 }
 
 export type ToolState = "generating" | "running" | "done" | "failed";
-export type NoticeKind = "stopped" | "compacted" | "switched" | "step_limit" | "context_near";
+export type NoticeKind =
+  | "stopped"
+  | "compacted"
+  | "switched"
+  | "step_limit"
+  | "context_near"
+  | "resumed"
+  | "resume_truncated"
+  | "resume_partial";
 
 /** What the window shows and `chat.jsonl` records. Each has a stable `itemId`. */
 export type Item =
