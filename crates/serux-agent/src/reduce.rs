@@ -87,6 +87,8 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
         (
             Phase::Preparing,
             TurnStep::AwaitConsent {
+                request_id,
+                device,
                 endpoint_id,
                 endpoint_name,
                 preview,
@@ -94,6 +96,8 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
         ) => {
             s.phase = Phase::AwaitingConsent;
             let body = EventBody::NeedConsent {
+                request_id,
+                device_id: device,
                 endpoint_id,
                 endpoint_name,
                 preview,

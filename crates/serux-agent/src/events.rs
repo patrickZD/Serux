@@ -246,6 +246,11 @@ pub enum EventBody {
         item: Item,
     },
     NeedConsent {
+        /// The answer must name this id; any other id is refused.
+        request_id: String,
+        /// The device the turn was sent for. The consent is recorded for it,
+        /// whatever tab the window shows when the person answers.
+        device_id: Option<String>,
         endpoint_id: String,
         endpoint_name: String,
         preview: Preview,

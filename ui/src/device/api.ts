@@ -140,11 +140,11 @@ export function setTagTerms(id: string, terms: string[]): Promise<Catalog> {
 /** What the backend decided after the customer answered. `declined` sends nothing. */
 export type ConsentAnswer = "send" | "declined";
 
-/** The customer's answer to the first send of a device to a cloud endpoint. */
-export function answerConsent(
-  device: string,
-  endpointId: string,
-  allow: boolean,
-): Promise<ConsentAnswer> {
-  return call<ConsentAnswer>("consent_answer", { device, endpointId, allow });
+/**
+ * The customer's answer to the first send to a cloud endpoint. It names the
+ * question and the decision only: the backend knows which device and endpoint
+ * the question was for, so the tab shown now cannot change it (F-DEV-07).
+ */
+export function answerConsent(requestId: string, allow: boolean): Promise<ConsentAnswer> {
+  return call<ConsentAnswer>("consent_answer", { requestId, allow });
 }

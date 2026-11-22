@@ -5,6 +5,8 @@ export type Outcome = "completed" | "stopped" | "failed";
 
 /** The question waiting for the person before the first send to a cloud endpoint. */
 export interface PendingConsent {
+  requestId: string;
+  deviceId: string | null;
   endpointId: string;
   endpointName: string;
   preview: Preview;
@@ -142,7 +144,13 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return {
         ...s,
         phase: "awaiting_consent",
-        consent: { endpointId: e.endpointId, endpointName: e.endpointName, preview: e.preview },
+        consent: {
+          requestId: e.requestId,
+          deviceId: e.deviceId,
+          endpointId: e.endpointId,
+          endpointName: e.endpointName,
+          preview: e.preview,
+        },
       };
     case "step_limit":
       return { ...s, phase: "paused_at_step_limit", stepLimit: e.steps };

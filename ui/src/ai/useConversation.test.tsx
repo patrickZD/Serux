@@ -152,7 +152,14 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
 
     act(() => {
       api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
-      api.emit({ type: "need_consent", endpointId: "cloud-1", endpointName: "Cloud", preview });
+      api.emit({
+        type: "need_consent",
+        requestId: "consent-1",
+        deviceId: null,
+        endpointId: "cloud-1",
+        endpointName: "Cloud",
+        preview,
+      });
     });
     expect(hook.result.current.chat?.consent?.endpointName).toBe("Cloud");
 

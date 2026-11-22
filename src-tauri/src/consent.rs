@@ -481,35 +481,20 @@ mod commands {
         Ok(consent.change_tag_terms(&catalog, &**files, &id, terms, now)?)
     }
 
-    /// The window's answer to a `NeedConsent` event. It is stored first (audit
-    /// before the profile changes, RL-10); then the waiting turn goes on, or
-    /// ends as `declined` (T56). An answer that cannot be stored ends the turn
-    /// without sending anything.
+    /// The window's answer to a `NeedConsent` event: the request id and the
+    /// decision, nothing else. The device is the one the turn was sent for,
+    /// kept by the backend (DESIGN.md 4.9.9, F-DEV-07).
     #[tauri::command]
     pub fn consent_answer(
-        // Empty or missing: the conversation has no device.
-        device: Option<String>,
-        endpoint_id: String,
+        request_id: String,
         allow: bool,
         catalog: State<'_, CatalogState>,
         consent: State<'_, Consent>,
         files: State<'_, Arc<ConversationFiles>>,
         ai: State<'_, crate::ai_commands::AiState>,
     ) -> Result<Answer, CatalogError> {
-        let endpoint = EndpointId::new(&endpoint_id)
-            .map_err(|e| CatalogError::new(format!("invalid endpoint id: {e}")))?;
         let now = OffsetDateTime::now_utc();
-        let device = device.unwrap_or_default();
-        match consent.answer(&catalog, &**files, &device, &endpoint, allow, now) {
-            Ok(answer) => {
-                ai.resume(answer);
-                Ok(answer)
-            }
-            Err(e) => {
-                ai.consent_not_saved();
-                Err(e.into())
-            }
-        }
+        ai.answer_consent(&catalog, &consent, &**files, &request_id, allow, now)
     }
 }
 

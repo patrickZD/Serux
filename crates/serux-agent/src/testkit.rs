@@ -130,6 +130,8 @@ pub fn fail(s: &mut State, error: TurnError) -> Vec<AiEvent> {
 
 pub fn consent_needed() -> TurnStep {
     TurnStep::AwaitConsent {
+        request_id: "consent-1".into(),
+        device: Some("thor-a".into()),
         endpoint_id: "main".into(),
         endpoint_name: "Main".into(),
         preview: Preview {

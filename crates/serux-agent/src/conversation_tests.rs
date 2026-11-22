@@ -312,6 +312,18 @@ impl Env {
         self.conv
             .send(text.into(), vec![], Some("thor-a".into()), false)
     }
+    /// The request id and device of the `NeedConsent` event the turn asked.
+    fn asked(&self) -> (String, Option<String>) {
+        let found = self.events.all().into_iter().find_map(|ev| match ev.body {
+            EventBody::NeedConsent {
+                request_id,
+                device_id,
+                ..
+            } => Some((request_id, device_id)),
+            _ => None,
+        });
+        found.expect("a NeedConsent event")
+    }
 }
 
 fn answer(text: &str) -> Reply {
@@ -482,7 +494,7 @@ fn conversation_the_first_send_to_a_cloud_endpoint_waits_and_agreeing_continues_
     );
     assert_eq!(e.conv.snapshot().phase, Phase::AwaitingConsent);
     e.rig.flags.need_consent.store(false, Ordering::SeqCst);
-    e.conv.consent(true).unwrap();
+    e.conv.consent(&e.asked().0, true).unwrap();
     assert!(e.until_event(completed));
     let turns = e
         .events
@@ -499,12 +511,12 @@ fn conversation_refusing_consent_ends_the_turn_as_declined_and_sends_nothing() {
     e.rig.flags.need_consent.store(true, Ordering::SeqCst);
     e.send("hi").unwrap();
     assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    e.conv.consent(false).unwrap();
+    e.conv.consent(&e.asked().0, false).unwrap();
     assert!(e.until_event(
         |b| matches!(b, EventBody::TurnFailed { error, .. } if error.kind == ErrorKind::Declined)
     ));
     assert!(e.rig.adapter.requests().is_empty());
-    assert_eq!(e.conv.consent(true), Err(OpError::NotWaiting));
+    assert_eq!(e.conv.consent("c1", true), Err(OpError::NotWaiting));
 }
 
 #[test]
@@ -952,7 +964,7 @@ fn resume_op_the_first_send_afterwards_still_asks_for_consent_and_redacts() {
     );
     let log = e.rig.log();
     assert!(log.iter().any(|l| l == "redact") && log.iter().any(|l| l == "gate"));
-    e.conv.consent(true).unwrap();
+    e.conv.consent(&e.asked().0, true).unwrap();
     assert!(e.until_event(completed));
     let sent = format!("{:?}", e.rig.adapter.requests()[0].history);
     assert!(!sent.contains("sk-secret"));
@@ -973,4 +985,80 @@ fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record
         e.conv.resume("squeezed", Some("other")),
         Err(crate::ResumeError::NotPortable)
     );
+}
+
+#[test]
+fn conversation_need_consent_names_the_device_the_turn_was_sent_for() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
+    e.send("hi").unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
+    let (request_id, device) = e.asked();
+    assert!(!request_id.is_empty());
+    assert_eq!(device.as_deref(), Some("thor-a"));
+    let target = e.conv.pending_consent(&request_id).unwrap();
+    assert_eq!(target.device.as_deref(), Some("thor-a"));
+    assert_eq!(target.endpoint_id, "main");
+}
+
+#[test]
+fn conversation_need_consent_has_no_device_for_a_conversation_without_one() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
+    e.conv.send("hi".into(), vec![], None, false).unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
+    let (request_id, device) = e.asked();
+    assert_eq!(device, None);
+    assert_eq!(e.conv.pending_consent(&request_id).unwrap().device, None);
+}
+
+#[test]
+fn conversation_a_consent_for_another_request_id_is_refused_and_the_turn_keeps_waiting() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
+    e.send("hi").unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
+    let (request_id, _) = e.asked();
+    assert_eq!(e.conv.pending_consent("other"), Err(OpError::StaleConsent));
+    assert_eq!(e.conv.consent("other", true), Err(OpError::StaleConsent));
+    assert_eq!(e.conv.snapshot().phase, Phase::AwaitingConsent);
+    e.rig.flags.need_consent.store(false, Ordering::SeqCst);
+    e.conv.consent(&request_id, true).unwrap();
+    assert!(e.until_event(completed));
+}
+
+#[test]
+fn conversation_nothing_pending_refuses_the_lookup_and_a_later_turn_gets_a_new_id() {
+    let e = env(vec![answer("ok"), answer("ok")]);
+    assert_eq!(e.conv.pending_consent("c1"), Err(OpError::NotWaiting));
+    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
+    e.send("one").unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
+    let first = e.asked().0;
+    e.conv.stop();
+    assert_eq!(e.conv.pending_consent(&first), Err(OpError::NotWaiting));
+    e.send("two").unwrap();
+    assert!(e.until(|| {
+        e.events
+            .all()
+            .iter()
+            .filter(|x| matches!(x.body, EventBody::NeedConsent { .. }))
+            .count()
+            == 2
+    }));
+    let last = e
+        .events
+        .all()
+        .into_iter()
+        .rev()
+        .find_map(|ev| match ev.body {
+            EventBody::NeedConsent { request_id, .. } => Some(request_id),
+            _ => None,
+        });
+    assert_ne!(
+        last.unwrap(),
+        first,
+        "an old id never matches a new question"
+    );
+    assert_eq!(e.conv.pending_consent(&first), Err(OpError::StaleConsent));
 }

@@ -100,6 +100,10 @@ pub enum TurnStep {
         id: String,
     },
     AwaitConsent {
+        /// Names this question; the answer must carry it (DESIGN.md 4.9.9).
+        request_id: String,
+        /// The device the turn was sent for; none for a conversation without one.
+        device: Option<String>,
         endpoint_id: String,
         endpoint_name: String,
         preview: Preview,

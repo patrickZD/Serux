@@ -10,7 +10,7 @@ use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, 
 use tokio::sync::oneshot;
 
 use crate::assistant::message_body;
-use crate::conversation::Shared;
+use crate::conversation::{PendingConsent, Shared};
 use crate::events::{ErrorKind, TurnError};
 use crate::ports::{Gate, Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT};
@@ -245,14 +245,25 @@ async fn consent(
     else {
         return Ok(());
     };
-    let endpoint_id = shared.lock().state.endpoint().map(|e| e.id.clone());
     let (tx, rx) = oneshot::channel();
     {
         let at_ms = shared.now_ms();
         let mut g = shared.lock();
-        g.consent = Some(tx);
+        let endpoint_id = g.state.endpoint().map(|e| e.id.clone()).unwrap_or_default();
+        // The device is the one this turn was sent for: nothing the window
+        // does later changes where the consent is recorded.
+        let device = g.device.clone();
+        let request_id = g.next_consent_id();
+        g.consent = Some(PendingConsent {
+            request_id: request_id.clone(),
+            device: device.clone(),
+            endpoint_id: endpoint_id.clone(),
+            tx,
+        });
         let step = TurnStep::AwaitConsent {
-            endpoint_id: endpoint_id.unwrap_or_default(),
+            request_id,
+            device,
+            endpoint_id,
             endpoint_name,
             preview,
         };

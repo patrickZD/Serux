@@ -18,8 +18,9 @@ use serux_types::secret::WriteBytes;
 use time::macros::datetime;
 
 use super::*;
+use crate::catalog::CatalogError;
 use crate::catalog::DeviceForm;
-use crate::consent::NO_DEVICE;
+use crate::consent::Answer;
 use crate::conversation_sink::ConversationFiles;
 use crate::device_session::NewConnection;
 use serux_store::meta::ConnectionConfig as Cfg;
@@ -247,25 +248,33 @@ impl Rig {
             .filter_map(|l| l["type"].as_str().map(str::to_owned))
             .collect()
     }
-    fn answer_consent_without_device(&self, allow: bool) {
-        let id = EndpointId::new("main").unwrap();
+    /// The id of the newest `NeedConsent` question, as the window reads it.
+    fn request_id(&self) -> String {
+        let events = self.events.0.lock().unwrap();
+        let found = events.iter().rev().find_map(|e| match &e.body {
+            EventBody::NeedConsent { request_id, .. } => Some(request_id.clone()),
+            _ => None,
+        });
+        found.expect("a NeedConsent event")
+    }
+    /// Answer as the window does: with the request id and the decision only.
+    fn answer_with(&self, request_id: &str, allow: bool) -> Result<Answer, CatalogError> {
         let env = &self.env;
         let now = OffsetDateTime::now_utc();
-        let answer = env
-            .consent
-            .answer(&env.catalog, &env.files, NO_DEVICE, &id, allow, now)
-            .unwrap();
-        self.ai.resume(answer);
+        self.ai.answer_consent(
+            &env.catalog,
+            &env.consent,
+            &env.files,
+            request_id,
+            allow,
+            now,
+        )
+    }
+    fn answer_consent_without_device(&self, allow: bool) {
+        self.answer_with(&self.request_id(), allow).unwrap();
     }
     fn answer_consent(&self, allow: bool) {
-        let id = EndpointId::new("main").unwrap();
-        let now = OffsetDateTime::now_utc();
-        let env = &self.env;
-        let answer = env
-            .consent
-            .answer(&env.catalog, &env.files, "thor-a", &id, allow, now)
-            .unwrap();
-        self.ai.resume(answer);
+        self.answer_with(&self.request_id(), allow).unwrap();
     }
 }
 
@@ -461,14 +470,7 @@ fn ai_decoupled_without_a_device_consent_is_asked_once_and_kept_in_the_conversat
     };
     ask("what is a watchdog");
     assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    let id = EndpointId::new("main").unwrap();
-    let now = OffsetDateTime::now_utc();
-    let env = &r.env;
-    let answer = env
-        .consent
-        .answer(&env.catalog, &env.files, NO_DEVICE, &id, true, now)
-        .unwrap();
-    r.ai.resume(answer);
+    r.answer_consent_without_device(true);
     assert!(r.until(|e| completed_turns(e) == 1));
 
     ask("and a second question");
@@ -494,7 +496,7 @@ fn ai_decoupled_without_a_device_consent_is_asked_once_and_kept_in_the_conversat
             .catalog
             .device("thor-a")
             .unwrap()
-            .has_cloud_consent(&id),
+            .has_cloud_consent(&EndpointId::new("main").unwrap()),
         "no device profile was changed"
     );
 }
@@ -900,4 +902,125 @@ fn resume_op_when_the_resumed_event_cannot_be_recorded_the_old_conversation_stay
     );
     assert_eq!(r.env.files.active_id(), open_before);
     let _ = second;
+}
+
+// ---- consent belongs to the device the turn was sent for (F-DEV-07) ---------
+
+/// A second device with its own open session, as a second tab would have.
+fn add_device_b(r: &Rig) -> PathBuf {
+    let env = &r.env;
+    env.catalog
+        .create_device(DeviceForm {
+            name: "Thor B".into(),
+            ..DeviceForm::default()
+        })
+        .unwrap();
+    let snapshot = env.catalog.snapshot_of("thor-b").unwrap();
+    env.sessions
+        .open(&snapshot, conn_b(), datetime!(2026-11-22 10:00:00 UTC))
+        .unwrap()
+}
+
+fn conn_b() -> NewConnection {
+    NewConnection {
+        id: "ssh:10-0-0-2".parse().unwrap(),
+        display_name: "10.0.0.2".into(),
+        config: Cfg::Ssh {
+            host: "10.0.0.2".into(),
+            port: 22,
+            user: "root".into(),
+            auth: "password".into(),
+        },
+    }
+}
+
+fn consent_events(r: &Rig) -> Vec<serde_json::Value> {
+    r.lines("events.jsonl")
+        .into_iter()
+        .filter(|l| l["type"] == "consent.cloud")
+        .collect()
+}
+
+fn agreed_by(r: &Rig, device: &str) -> bool {
+    let id = EndpointId::new("main").unwrap();
+    r.env.catalog.device(device).unwrap().has_cloud_consent(&id)
+}
+
+#[test]
+fn consent_the_event_names_the_device_and_the_answer_is_recorded_for_it_only() {
+    let r = rig(vec![answer()]);
+    let b_session = add_device_b(&r);
+    r.send("hi").unwrap();
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    let named = r
+        .events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|e| match &e.body {
+            EventBody::NeedConsent { device_id, .. } => Some(device_id.clone()),
+            _ => None,
+        });
+    assert_eq!(named.unwrap().as_deref(), Some("thor-a"));
+
+    // The window may now show tab B. Its answer has no device to give: the
+    // old shape `(device, endpoint_id, allow)` no longer exists.
+    r.answer_with(&r.request_id(), true).unwrap();
+
+    assert!(agreed_by(&r, "thor-a"));
+    assert!(!agreed_by(&r, "thor-b"), "B's profile is untouched");
+    let events = consent_events(&r);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["payload"]["device"], "thor-a");
+    let b_log = std::fs::read_to_string(b_session.join("events.jsonl")).unwrap();
+    assert!(!b_log.contains("consent."), "B's audit is untouched");
+    assert!(r.until(|e| completed_turns(e) == 1));
+}
+
+#[test]
+fn consent_a_stale_or_unknown_request_id_is_refused_and_records_nothing() {
+    let r = rig(vec![answer()]);
+    let nothing = r.answer_with("consent-1", true);
+    assert!(nothing.is_err(), "nothing is waiting yet");
+
+    r.send("hi").unwrap();
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    let refused = r.answer_with("consent-99", true);
+    assert!(refused.is_err());
+    assert!(!agreed_by(&r, "thor-a"));
+    assert!(consent_events(&r).is_empty());
+    assert!(r.adapter.requests().is_empty(), "the turn still waits");
+
+    r.answer_with(&r.request_id(), true).unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    let again = r.answer_with(&r.request_id(), true);
+    assert!(again.is_err(), "a question is answered once");
+    assert_eq!(consent_events(&r).len(), 1);
+}
+
+#[test]
+fn consent_a_conversation_without_a_device_records_it_in_the_conversation_only() {
+    let r = rig(vec![answer()]);
+    ask_without_device(&r, "what is a watchdog");
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    let named = r
+        .events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|e| match &e.body {
+            EventBody::NeedConsent { device_id, .. } => Some(device_id.clone()),
+            _ => None,
+        });
+    assert_eq!(named.unwrap(), None);
+
+    r.answer_with(&r.request_id(), true).unwrap();
+
+    assert!(!agreed_by(&r, "thor-a"), "no device profile changed");
+    let events = consent_events(&r);
+    assert_eq!(events.len(), 1);
+    assert!(events[0]["payload"]["device"].is_null());
+    assert!(r.until(|e| completed_turns(e) == 1));
 }

@@ -6,9 +6,10 @@ import { AiPanel } from "./AiPanel";
 import type { Item } from "./api";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 
+const { answerConsent } = vi.hoisted(() => ({ answerConsent: vi.fn() }));
 vi.mock("../device/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../device/api")>()),
-  answerConsent: vi.fn().mockResolvedValue("send"),
+  answerConsent,
 }));
 
 const user = (itemId: number, text: string): Item => ({ kind: "user", itemId, text, refs: [] });
@@ -23,6 +24,8 @@ beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem("serux.language", "en");
   await initI18n({ navigatorLanguages: ["en-US"] });
+  answerConsent.mockReset();
+  answerConsent.mockResolvedValue("send");
 });
 afterEach(cleanup);
 
@@ -36,6 +39,7 @@ async function mount(
     <AiPanel
       api={api}
       device="thor"
+      deviceName={(id) => (id === "thor" ? "Thor A" : null)}
       connectionOpen={over.open ?? true}
       endpointsVersion={0}
       collapsed={over.collapsed ?? false}
@@ -202,6 +206,8 @@ describe("AiPanel: conversation", () => {
     await act(async () => {
       api.emit({
         type: "need_consent",
+        requestId: "consent-1",
+        deviceId: "thor",
         endpointId: "cloud-1",
         endpointName: "Cloud One",
         preview: { text: "x", bytes: 1, truncated: false },
@@ -212,6 +218,41 @@ describe("AiPanel: conversation", () => {
     expect(dialog.textContent).toContain("Cloud One");
     fireEvent.click(screen.getByRole("button", { name: "The customer agrees, send" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("answers with the request id and the decision only, even after the tab changed (F-DEV-07)", async () => {
+    const { api, view } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({
+        type: "need_consent",
+        requestId: "consent-7",
+        deviceId: "thor",
+        endpointId: "cloud-1",
+        endpointName: "Cloud One",
+        preview: { text: "x", bytes: 1, truncated: false },
+      });
+    });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Thor A");
+
+    // The person selects another tab while the dialog is open.
+    view.rerender(
+      <AiPanel
+        api={api}
+        device="other-device"
+        deviceName={(id) => (id === "thor" ? "Thor A" : "Other")}
+        connectionOpen
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => {}}
+        onOpenSettings={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "The customer agrees, send" }));
+
+    await waitFor(() => expect(answerConsent).toHaveBeenCalledTimes(1));
+    expect(answerConsent.mock.calls[0]).toEqual(["consent-7", true]);
   });
 
   it("starts a new chat from the header button", async () => {

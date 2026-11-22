@@ -18,6 +18,8 @@ export interface AiPanelProps {
   api: AiApi;
   /** The device of the selected tab, sent with a message; `null` when there is no tab. */
   device: string | null;
+  /** The name of a device id, for the consent dialog; the id is shown when unknown. */
+  deviceName?: (id: string) => string | null;
   /** At least one connection is open. */
   connectionOpen: boolean;
   /** Changes when the endpoints may have changed, so the empty state is checked again. */
@@ -278,7 +280,8 @@ export function AiPanel(props: AiPanelProps) {
       )}
       {consent != null && (
         <ConsentDialog
-          need={{ deviceId: props.device ?? "", ...consent }}
+          need={consent}
+          deviceName={consent.deviceId === null ? null : props.deviceName?.(consent.deviceId)}
           onDone={() => conv.consentDone()}
         />
       )}

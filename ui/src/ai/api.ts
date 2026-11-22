@@ -83,7 +83,16 @@ export type AiEventBody =
   | { type: "item_started"; item: Item }
   | { type: "item_delta"; itemId: ItemId; delta: string }
   | { type: "item_completed"; item: Item }
-  | { type: "need_consent"; endpointId: string; endpointName: string; preview: Preview }
+  | {
+      type: "need_consent";
+      /** The answer names this id; the backend refuses any other. */
+      requestId: string;
+      /** The device the turn was sent for, or `null` for a conversation without one. */
+      deviceId: string | null;
+      endpointId: string;
+      endpointName: string;
+      preview: Preview;
+    }
   | { type: "step_limit"; turn: number; steps: number }
   | {
       type: "turn_completed";

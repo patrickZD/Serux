@@ -171,11 +171,24 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
       fromSnapshot(snapshot()),
       stream(4, [
         { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
-        { type: "need_consent", endpointId: "cloud-1", endpointName: "Cloud", preview },
+        {
+          type: "need_consent",
+          requestId: "consent-1",
+          deviceId: "thor-a",
+          endpointId: "cloud-1",
+          endpointName: "Cloud",
+          preview,
+        },
       ]),
     );
     expect(waiting.phase).toBe("awaiting_consent");
-    expect(waiting.consent).toEqual({ endpointId: "cloud-1", endpointName: "Cloud", preview });
+    expect(waiting.consent).toEqual({
+      requestId: "consent-1",
+      deviceId: "thor-a",
+      endpointId: "cloud-1",
+      endpointName: "Cloud",
+      preview,
+    });
 
     const going = run(waiting, stream(6, [{ type: "item_started", item: assistant(2, "") }]));
     expect(going.phase).toBe("streaming");

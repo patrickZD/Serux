@@ -29,7 +29,7 @@ use tauri::ipc::Channel;
 use time::OffsetDateTime;
 use tokio::runtime::Handle;
 
-use crate::catalog::CatalogState;
+use crate::catalog::{CatalogError, CatalogState};
 use crate::chat_log;
 use crate::consent::{Answer, Consent, ConsentError, Gate as AppGate, NO_DEVICE};
 use crate::conversation_sink::{AppSink, ConversationFiles, RequestNote};
@@ -644,17 +644,49 @@ impl AiState {
         self.conversation.clone()
     }
 
-    /// The window's answer to `NeedConsent` has been stored (`Consent::answer`):
-    /// let the waiting turn go on, or end as declined. Nothing waiting is fine,
-    /// the answer may come from the device panel.
-    pub fn resume(&self, answer: Answer) {
-        let _ = self.conversation.consent(answer == Answer::Send);
+    /// The window's answer to `NeedConsent` (DESIGN.md 4.9.9). The device and
+    /// the endpoint come from the question the turn asked, never from the
+    /// window: the person may have switched tab since the dialog opened. An id
+    /// that is not the waiting question's is refused and records nothing. The
+    /// answer is stored first (audit before the profile, RL-10); then the
+    /// turn goes on or ends as declined. One that cannot be stored ends the
+    /// turn without sending anything.
+    pub fn answer_consent(
+        &self,
+        catalog: &CatalogState,
+        consent: &Consent,
+        sink: &dyn crate::consent::AuditSink,
+        request_id: &str,
+        allow: bool,
+        now: OffsetDateTime,
+    ) -> Result<Answer, CatalogError> {
+        let target = self
+            .conversation
+            .pending_consent(request_id)
+            .map_err(refused_consent)?;
+        let endpoint = EndpointId::new(&target.endpoint_id)
+            .map_err(|e| CatalogError::new(format!("invalid endpoint id: {e}")))?;
+        let device = target.device.as_deref().unwrap_or(NO_DEVICE);
+        match consent.answer(catalog, sink, device, &endpoint, allow, now) {
+            Ok(answer) => {
+                let _ = self
+                    .conversation
+                    .consent(request_id, answer == Answer::Send);
+                Ok(answer)
+            }
+            Err(e) => {
+                let _ = self.conversation.consent(request_id, false);
+                Err(e.into())
+            }
+        }
     }
+}
 
-    /// The answer could not be stored: the waiting turn ends, nothing is sent.
-    pub fn consent_not_saved(&self) {
-        let _ = self.conversation.consent(false);
-    }
+fn refused_consent(e: OpError) -> CatalogError {
+    CatalogError::new(match e {
+        OpError::StaleConsent => "this consent question is no longer the current one",
+        _ => "no consent question is waiting",
+    })
 }
 
 mod commands {

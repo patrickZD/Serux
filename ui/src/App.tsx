@@ -727,6 +727,7 @@ export function App() {
         <AiPanel
           api={liveAiApi}
           device={selectedTab?.deviceId ?? null}
+          deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
           connectionOpen={hasOpenConnection(shell.tabs)}
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}

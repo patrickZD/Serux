@@ -98,7 +98,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为。**没有序列号的转接板（常见的 CH340）没有指纹**：Windows 为它们生成的实例号会被截成一位十六进制数，不能当序列号用，所以这类转接板不自动重开，拔插后 FAE 需手动重新选择端口，界面要说明原因 |
 | F-DEV-05 | AI 工具调用必须指明连接 ID。AI 只能访问当前设备工作区内的连接 |
 | F-DEV-06 | 客户标签库：FAE 可在设备上选择已有标签或新建标签，新建后保存到标签库供下次使用。标签以胶囊显示，一行最多 3 个，其余折叠为 `+N`。每个标签有颜色，新建时从 6 色色板按顺序分配，可修改。颜色只是外观，不表示风险或状态，不使用 R0-R3 的颜色。可在设备工作区顶部随时增删。统计和看板不在 v0.1（ADR-0041） |
-| F-DEV-07 | 设备的 AI 设置（v0.2）：所选模型端点 `endpoint`（空则用全局默认）、首次外发确认的结果 `cloud_consent`（列表，每个端点一条：`endpoint_id` 加确认时间；同一端点再次确认只更新时间，写 `cloud_consent = [{endpoint_id, at}, ...]`，为空时不写；旧文件里单个表 `cloud_consent = {endpoint_id, at}` 读作只有一条的列表）、按设备关闭的脱敏类别 `redaction_off`、自定义词 `custom_terms`。客户标签也可带 `custom_terms`，设备的实际词表是两者的并集。旧版本读到这些字段时忽略（§4.13）。v0.2.1 起另有 `web_consent`（联网搜索的首次使用确认，每个搜索服务一条，§4.9.14） |
+| F-DEV-07 | 设备的 AI 设置（v0.2）：所选模型端点 `endpoint`（空则用全局默认）、首次外发确认的结果 `cloud_consent`（列表，每个端点一条：`endpoint_id` 加确认时间；同一端点再次确认只更新时间，写 `cloud_consent = [{endpoint_id, at}, ...]`，为空时不写；旧文件里单个表 `cloud_consent = {endpoint_id, at}` 读作只有一条的列表）、按设备关闭的脱敏类别 `redaction_off`、自定义词 `custom_terms`。客户标签也可带 `custom_terms`，设备的实际词表是两者的并集。旧版本读到这些字段时忽略（§4.13）。v0.2.1 起另有 `web_consent`（联网搜索的首次使用确认，每个搜索服务一条，§4.9.14）。`cloud_consent` 记在哪个设备，由提问那一回合所属的设备决定，不由回答时窗口所选的标签决定（§4.9.9） |
 
 ### 2.2 串口
 
@@ -1672,7 +1672,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `Stop` | 无 | 在锁内应用 `Aborted` 并中止回合任务，不排队、不 await（§4.9.10） |
 | `Retry` | 无 | 只在上一回合以可重试错误结束时有效，从最后一个一致点重发 |
 | `ContinueSteps` | 无 | 回合因 `<MAX_AGENT_STEPS>` 暂停时继续 |
-| `Consent` | `endpoint_id`、`allow` | 回答首次外发确认。拒绝时回合以 `declined` 结束，什么都没发 |
+| `Consent` | `request_id`、`allow` | 回答首次外发确认，`request_id` 取自 `NeedConsent`。设备和端点由等待中的那一问自带，窗口不传。拒绝时回合以 `declined` 结束，什么都没发 |
 | `SwitchEndpoint` | `endpoint_id` | 同协议：下条消息用新端点。跨协议：开新对话，带走未发送的引用 |
 | `New` | 无 | 丢弃历史，开始新对话 |
 
@@ -1696,7 +1696,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `ItemStarted` | 完整的初始 `Item` |
 | `ItemDelta` | `item_id`、`delta`（文字片段，或工具入参的 JSON 片段） |
 | `ItemCompleted` | 最终的完整 `Item` |
-| `NeedConsent` | `endpoint_id`、`endpoint_name`。回合暂停，等 `Consent` |
+| `NeedConsent` | `request_id`、`device_id`（可空）、`endpoint_id`、`endpoint_name`。回合暂停，等 `Consent`。`device_id` 是这一回合所属的那次 `Send` 带的设备，没有设备的对话为空；对话框用它写“设备 N60-A1D1”，为空则不写 |
 | `StepLimit` | `turn`、`steps`。回合暂停，等 `ContinueSteps` 或 `Stop` |
 | `TurnCompleted` | `turn`、`stop_reason`、`usage`（可空）、`elapsed_ms` |
 | `TurnFailed` | `turn`、`error{kind, retryable, message, category?, explanation?}` |
@@ -1878,7 +1878,9 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **命令。** 全部在 `src-tauri/src/conversation_commands.rs`。窗口只传 id 和查找文字，不传路径。对话相关的 `ai_*` 命令不再带设备：`ai_attach()` 取当前对话的快照，事件里的 `conversation` 字段由设备 id 改为对话 id；`ai_send` 带可省的 `device`（当前标签的设备）。
 
-**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。`consent_answer({ device?, endpointId, allow })` 的 `device` 可省，省略或为空串表示对话没有设备：这时同意记在对话自己的 `events.jsonl`（`consent.cloud`，`device` 为空），每个对话每个端点问一次，不写进任何设备档案。对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`NeedConsent` 事件不变。`meta.json` 的 `device_ids` 目前只记每次 `Send` 带的设备，引用卡片和读取工具触及的其他设备留待工具出现时再加。
+**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。没有设备的对话，同意记在对话自己的 `events.jsonl`（`consent.cloud`，`device` 为空），每个对话每个端点问一次，不写进任何设备档案。（`consent_answer` 的形状已在 2026-11-23(b) 改为 `{ requestId, allow }`，见下一段。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`NeedConsent` 事件不变。`meta.json` 的 `device_ids` 目前只记每次 `Send` 带的设备，引用卡片和读取工具触及的其他设备留待工具出现时再加。
+
+**同意记在哪个设备，由后端定（维护者 2026-11-23 批准，修复缺陷）。** 原先 `NeedConsent` 不带设备，窗口用回答那一刻所选标签的设备调 `consent_answer`；对话框打开后切标签再点“允许”，客户 A 的内容的同意会记进客户 B 的设备档案和审计。现在：(1) 提问的那一回合把这次 `Send` 带的设备（没有则无）和端点存进等待状态，并生成 `request_id`（每问一个，同一对话内不重复）；`NeedConsent` 带 `request_id` 和 `device_id`（可空）。(2) `consent_answer({ requestId, allow })` 只收这两项，不再有 `device`、`endpointId`；设备、端点取等待中那一问自己的，用于 `Consent::answer`、`consent.cloud` 审计事件和设备档案记录，没有设备时记在对话的 `events.jsonl`。窗口多传的参数被 Tauri 忽略，不起作用。(3) 没有等待中的问题，或 `requestId` 不是等待中那一问的，命令返回错误且什么都不记，也不放行或结束回合，对话框保持打开；一问只能答一次。(4) 对话框显示这一问所属设备的名称（窗口按 `device_id` 查名，查不到时显示 id），只发送 `requestId` 和 `allow`。**规则：窗口从不选择同意记在哪个设备。**
 
 | 命令 | 参数 | 返回 | 说明 |
 |---|---|---|---|
@@ -2734,9 +2736,9 @@ v0.1 注册的命令：
 |---|---|
 | 权限上限 | 步骤类型对应的权限没有被授予，加载时该工作流不可运行。`device_action` 的分类结果高于 `device_run.max_risk` 时步骤被拒绝 |
 | 污点 | `read_terminal`、`device_action`、`probe`、`call_mcp`、`ask_ai` 的输出是 tainted。tainted 值不能出现在 `device_action.command`，加载时静态检查，违反则整个工作流拒绝加载（RL-04）。`extract` 的类型化值和通过校验的表单值是 clean，按类型转义后才能拼进命令 |
+| `stop` 的位置 | 引擎和 `workflow_analyze` 接受 `stop` 之后还有步骤的文件：`stop` 结束运行，其后的步骤不可达，分析器给提示，不拒绝加载。“`stop` 必须是泳道最后一步”只是可视化编辑器的规则（§3.10.6），编辑器不创建这种形状 |
 | 判定 | `device_action` 的风险等级由 `serux-policy` 本地分类，`expect_risk` 只用于显示和一致性检查。工作流只能加门（`gate: approval`），没有取消门的写法（RL-02、RL-14） |
 | 界限 | 循环必须声明上限（`foreach.max` ≤ 100、`repeat_until.max_iterations` ≤ 50），控制结构嵌套 ≤ 4，`limits.max_steps` ≤ 500，整体 `timeout` ≤ 4 小时，表达式 ≤ 200 字符，单步输出写入记录前截断到 64 KiB |
-| `stop` 的位置 | 引擎和 `workflow_analyze` 接受 `stop` 之后还有步骤的文件：`stop` 结束运行，其后的步骤不可达，分析器给提示，不拒绝加载。“`stop` 必须是泳道最后一步”只是可视化编辑器的规则（§3.10.6），编辑器不创建这种形状 |
 | 结果 | 步骤状态 `ok`、`failed`、`timed_out`、`unknown`、`rejected`、`skipped`、`stopped`。`unknown`、`timed_out` 不当作 `ok`（RL-09）。`device_action` 重试每次都是新的动作，重新判定和审批 |
 | `ask_ai` | `analyze` 模式没有工具，结构化输出中的字符串仍是 tainted，布尔、枚举、整数校验后是 clean。`propose` 模式的建议是 AI 动作，来源 `workflow-ai`，走完整审批。内容先脱敏（RL-08），走现有 `serux-llm` 客户端路径（RL-28） |
 | 表达式 | 比较、`and`、`or`、`not`、`contains`、`matches`、`len`、`exists`、`coalesce`、`join`。自写求值器，没有 I/O |
@@ -3049,9 +3051,10 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-140 | 试运行不发字节（§3.10.6，ADR-0045）：画布上试运行含 10 个 `device_action` 的工作流，内存 `ByteLink` 的写入字节数为 0，`MockProvider` 收到的请求数为 0，没有任何 `action.*` 审计事件；画布显示当前步骤、`when` 选中的泳道、循环的第几次，`device_action` 节点显示将发送的完整命令、分类和判定，端口显示为空心并带“模拟”标记；`prefers-reduced-motion` 下无流动动画；AI 草稿首次运行前必须完成一次试运行 | M |
 | AC-141 | 运行视图的画布模式（§3.10.3、§3.10.6）：同一个运行里，画布和时间线显示的八种状态逐步一致（读同一事件流）；画布模式下没有任何编辑入口；状态有图标和文字；等待批准时的审批卡片与时间线上的是同一个组件，批准和拒绝的结果相同；两个视图的选中互相同步；切换视图不影响运行，也不写磁盘 | M |
 | AC-142 | 画布性能与降级（§3.10.6）：200 个节点的工作流在目标机型的 WebView2 里平移、缩放、拖动保持 60 fps，500 个节点不低于 30 fps；自动排版 200 步不超过 50 ms；缩放低于 60% 时节点只画图标和名称；打开 500 步的文件不卡死界面。预算数值在 v0.8.5 的 spec 里用实机数据确认后写入检查单 | M，H |
+| AC-143 | 同意记在提问的设备上（§4.9.9、F-DEV-07）：设备 A 的回合弹出首次外发确认后，窗口的所选标签换成设备 B，再回答；同意只记在 A 的 `cloud_consent` 和审计，B 的档案和审计不变；`NeedConsent` 带 `request_id` 和 `device_id`，`consent_answer` 只收 `requestId`、`allow`；没有设备的对话记在对话的 `events.jsonl`；没有等待中的问题或 `requestId` 对不上时返回错误，什么都不记，回合继续等 | M |
+| AC-144 | 编辑器的署名、依赖和步骤名（§3.10.6、§4.20.1，ADR-0045，维护者 2026-11-23）：(1) 画布右下角显示“React Flow”标签，未设置 `proOptions.hideAttribution`，点击由应用拦截，`reactflow.dev` 先出 ADR-0047 的确认框，取消则不打开，没有 `ExternalLinksProvider` 时不打开也不询问；“关于”的第三方许可列表含 React Flow 的 MIT 版权声明；(2) `package.json` 不含任何 `@dnd-kit/*`，`@xyflow/react` 的版本是精确的 13.0.2，`npm run check:licenses` 对加入时的传递依赖清单通过；(3) 步骤 `name` 接受字符串和 `{zh, en}`，表驱动用例覆盖：字符串两种语言都显示、映射按当前语言显示、缺当前语言时显示另一种、两种都缺时显示步骤 `id`、未知键、非字符串值、超过 40 字符都在加载时被拒绝；(4) `stop` 之后有步骤的手写文件能被引擎和分析器接受，编辑器的每个插入点都不在该 `stop` 之后；(5) 运行面板的视图选择不写入 `config.toml` 和布局文件 | S，M |
 
 ## 8. 测试与验证策略
-| AC-144 | 编辑器的署名、依赖和步骤名（§3.10.6、§4.20.1，ADR-0045，维护者 2026-11-23）：(1) 画布右下角显示“React Flow”标签，未设置 `proOptions.hideAttribution`，点击由应用拦截，`reactflow.dev` 先出 ADR-0047 的确认框，取消则不打开，没有 `ExternalLinksProvider` 时不打开也不询问；“关于”的第三方许可列表含 React Flow 的 MIT 版权声明；(2) `package.json` 不含任何 `@dnd-kit/*`，`@xyflow/react` 的版本是精确的 13.0.2，`npm run check:licenses` 对加入时的传递依赖清单通过；(3) 步骤 `name` 接受字符串和 `{zh, en}`，表驱动用例覆盖：字符串两种语言都显示、映射按当前语言显示、缺当前语言时显示另一种、两种都缺时显示步骤 `id`、未知键、非字符串值、超过 40 字符都在加载时被拒绝；(4) `stop` 之后有步骤的手写文件能被引擎和分析器接受，编辑器的每个插入点都不在该 `stop` 之后；(5) 运行面板的视图选择不写入 `config.toml` 和布局文件 | S，M |
 
 | 层级 | 范围 | 手段 |
 |---|---|---|
@@ -3196,4 +3199,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-22(ak) | 可视化编辑器改为自由画布（ADR-0045，维护者 2026-11-22 决定，取代“纵向列表优先”）：**重写 §3.10.6**（同一章节号）。画布按 DSL 的树画：`when` 有“是”“否”两条泳道和属于节点的汇合条，`foreach`、`repeat_until` 是包住循环体的容器节点，箭头由顺序派生，不是用户创建的对象，所以环、双输入、孤儿节点在模型里没有表示方式，不合法的插入点和输入口不可用并说明原因；列表降为“大纲视图”（`role="tree"`，键盘和读屏的主路径，与画布共用模型、选中和撤销栈）；画布键盘操作含 `M`“移动到……”和 `C`“连接到……”；污点在字段和画布上都被拒绝；试运行动画；运行面板新增“画布”视图（§3.10.3）；模板与 AI 起草；性能预算 200 节点 60 fps。§4.20.8 增加“只改 YAML”和**布局文件** `<名称>.layout.json`（**新磁盘格式，待维护者批准**，可选，引擎不读，缺失或对不上 `id` 时自动排版，插件可携带），§4.20.5 加一行，§4.20.1 说明它不是工作流。`granit-parser` 与 `serde-saphyr` 的 `serialize` 由维护者原则上批准（以加入时 `cargo deny` 通过为前提）。AC-134 改写（`@dnd-kit` 不再使用），新增 AC-135 到 AC-142。画布库推荐 `@xyflow/react` 13.0.2（待维护者确认署名处理），见 ADR-0045。`Cargo.toml` 和 `package.json` 未改 |
 | 2026-11-22(al) | §4.9.15 补充：打开失败时链接后显示一行“无法打开链接”；确认框对应原型图 16。 |
 | 2026-11-23(a) | §3.6 补充：提示和引用类功能所说的“打开的连接”不含已断开或出错的标签。 |
+| 2026-11-23(b) | 修复缺陷（维护者 2026-11-23 批准）：首次外发确认的同意由后端按提问那一回合的设备记录。§4.9.9：`NeedConsent` 加 `request_id`、`device_id`（可空），`Consent` 只带 `request_id`、`allow`，`consent_answer` 不再收 `device`、`endpointId`，对不上的 `request_id` 被拒绝且不记录；§4.9.13 说明没有设备时记在对话的 `events.jsonl`；F-DEV-07 补一句；AC-143。不改磁盘格式 |
 | 2026-11-23(c) | 自由画布编辑器的待确认问题定稿（ADR-0045，维护者 2026-11-23）：保留 React Flow 署名标签（§3.10.6 “视图工具”，点击走 §4.9.15 的打开链接流程）；批准 `@xyflow/react` 13.0.2 和布局文件 `<名称>.layout.json`，撤回 `@dnd-kit` 的批准；第一版只做自动排版，布局文件只存视口和折叠状态，删去节点偏移、微调、“整理布局”和网格吸附（§3.10.6、§4.20.8，AC-137、AC-138 同步）；`stop` 必须是泳道最后一步只是编辑器规则，引擎仍接受（§4.20.3 新增一行）；变量先读后写的移动允许、标红并阻止保存；运行面板视图选择不持久化、不新增设置键；步骤 `name` 支持字符串或 `{zh, en}`，回退顺序当前语言、另一种语言、步骤 `id`（§4.20.1）；交付分两个阶段。新增 AC-144。不改已有磁盘格式，不改 `Cargo.toml` 和 `package.json` |

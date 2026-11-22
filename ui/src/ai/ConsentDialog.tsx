@@ -18,7 +18,9 @@ export interface ConsentPreview {
 
 /** The `NeedConsent` event payload (DESIGN.md 4.9.9, 4.11). */
 export interface NeedConsent {
-  deviceId: string;
+  requestId: string;
+  /** The device the question was asked for; `null` for a conversation without one. */
+  deviceId: string | null;
   endpointId: string;
   endpointName: string;
   preview: ConsentPreview;
@@ -31,9 +33,12 @@ export interface NeedConsent {
  */
 export function ConsentDialog({
   need,
+  deviceName,
   onDone,
 }: {
   need: NeedConsent;
+  /** The name of `need.deviceId`, when the window knows it. */
+  deviceName?: string | null;
   onDone: (answer: ConsentAnswer) => void;
 }) {
   const { t } = useTranslation();
@@ -49,7 +54,7 @@ export function ConsentDialog({
     }
     setBusy(true);
     setError(null);
-    answerConsent(need.deviceId, need.endpointId, allow)
+    answerConsent(need.requestId, allow)
       .then(onDone)
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -73,6 +78,11 @@ export function ConsentDialog({
         </div>
 
         <div className="srx-nf__bd">
+          {need.deviceId !== null && (
+            <p className="srx-nf__hint">
+              {t("consent.device", { name: deviceName ?? need.deviceId })}
+            </p>
+          )}
           <p className="srx-nf__notice">
             {t("consent.body", { name: need.endpointName })}
           </p>

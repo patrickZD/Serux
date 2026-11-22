@@ -24,7 +24,7 @@ mod testkit;
 mod turn;
 
 pub use conversation::{
-    Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
+    ConsentTarget, Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
 };
 pub use events::{AiEvent, EventBody, Item, Preview, Reference};
 pub use redact::{

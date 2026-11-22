@@ -765,6 +765,7 @@
   "consent": {
     "title": "Send data to a cloud model?",
     "body": "The content of this turn goes to {{name}}, which runs in the cloud. It leaves this computer. Send it only if the customer agrees.",
+    "device": "Device {{name}}",
     "view": "View what will be sent",
     "bytes": "{{count}} bytes",
     "cut": "Showing the first and last part of it.",

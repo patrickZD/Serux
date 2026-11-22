@@ -11,6 +11,7 @@ vi.mock("../device/api", async (importOriginal) => ({
 }));
 
 const need: NeedConsent = {
+  requestId: "consent-1",
   deviceId: "thor-a",
   endpointId: "cloud-1",
   endpointName: "Cloud One",
@@ -35,6 +36,14 @@ describe("ConsentDialog", () => {
     expect(dialog.textContent).toContain("Cloud One");
     expect(dialog.textContent).toMatch(/leaves this computer/i);
     expect(dialog.textContent).toMatch(/customer agrees/i);
+  });
+
+  it("names the device the question was asked for, or nothing without one", () => {
+    const { rerender } = render(<ConsentDialog need={need} deviceName="Thor A" onDone={() => {}} />);
+    expect(screen.getByRole("alertdialog").textContent).toContain("Device Thor A");
+
+    rerender(<ConsentDialog need={{ ...need, deviceId: null }} onDone={() => {}} />);
+    expect(screen.getByRole("alertdialog").textContent).not.toContain("Device");
   });
 
   it("hides the preview until asked, then shows the redacted text and the byte count", () => {
@@ -73,7 +82,8 @@ describe("ConsentDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "The customer agrees, send" }));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("send"));
-    expect(api.answerConsent).toHaveBeenCalledWith("thor-a", "cloud-1", true);
+    // Only the request id and the decision: the backend knows the device (F-DEV-07).
+    expect(api.answerConsent.mock.calls).toEqual([["consent-1", true]]);
   });
 
   it("refusing answers deny", async () => {
@@ -84,7 +94,7 @@ describe("ConsentDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Do not send" }));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("declined"));
-    expect(api.answerConsent).toHaveBeenCalledWith("thor-a", "cloud-1", false);
+    expect(api.answerConsent.mock.calls).toEqual([["consent-1", false]]);
   });
 
   it("stays open and shows the reason when the answer cannot be saved", async () => {
