@@ -2,12 +2,12 @@
 //! commands, and the app side of the ports `serux-agent` defines. This file only
 //! wires: the rules live in `serux-agent`, `serux-store` and `serux-llm`.
 //!
-//! One `Conversation` per device, created on first use and kept for the life of
-//! the process. Nothing here touches a manual terminal (RL-06): a failure on
+//! One `Conversation` for the whole app (DESIGN.md 4.9.13): it belongs to no
+//! device and no connection, and its files live in its own directory. Nothing here touches a manual terminal (RL-06): a failure on
 //! the AI side is an event for the AI panel.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serux_agent::ports::{
@@ -31,7 +31,8 @@ use tokio::runtime::Handle;
 
 use crate::catalog::CatalogState;
 use crate::chat_log;
-use crate::consent::{Answer, Consent, ConsentError, Gate as AppGate};
+use crate::consent::{Answer, Consent, ConsentError, Gate as AppGate, NO_DEVICE};
+use crate::conversation_sink::{AppSink, ConversationFiles, RequestNote};
 use crate::device_session::DeviceSessions;
 use crate::egress::mode_in;
 use crate::endpoint_runtime::{
@@ -52,6 +53,8 @@ pub trait Env: Send + Sync + 'static {
     fn catalog(&self) -> &CatalogState;
     fn consent(&self) -> &Consent;
     fn sessions(&self) -> &DeviceSessions;
+    /// The files of the active conversation (audit, `chat.jsonl`, `meta.json`).
+    fn conversation(&self) -> &ConversationFiles;
     fn vault(&self) -> Result<CredentialVault, CredentialError>;
     /// Makes the redactor fail on purpose (AC-71). Tests only.
     #[cfg(test)]
@@ -88,6 +91,10 @@ impl Env for TauriEnv {
         use tauri::Manager;
         self.app.state::<Arc<DeviceSessions>>().inner()
     }
+    fn conversation(&self) -> &ConversationFiles {
+        use tauri::Manager;
+        self.app.state::<Arc<ConversationFiles>>().inner()
+    }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         CredentialVault::os()
     }
@@ -112,7 +119,7 @@ impl RedactorSource for Preloaded {
 
 fn secret_refs(
     env: &dyn Env,
-    device: &str,
+    device: Option<&str>,
     all: &Endpoints,
 ) -> Vec<serux_store::meta::CredentialRef> {
     let mut refs: Vec<_> = all
@@ -120,9 +127,8 @@ fn secret_refs(
         .iter()
         .filter_map(|e| e.key_ref.clone())
         .collect();
-    let meta = env
-        .sessions()
-        .dir_of(device)
+    let meta = device
+        .and_then(|d| env.sessions().dir_of(d))
         .and_then(|dir| serux_store::meta::read_meta(&dir).ok());
     for connection in meta.iter().flat_map(|m| &m.connections) {
         refs.extend(connection.credential_ref.clone());
@@ -134,7 +140,7 @@ fn secret_refs(
 /// that cannot be read means nothing is sent (RL-08).
 fn load_secrets(
     env: &dyn Env,
-    device: &str,
+    device: Option<&str>,
     all: &Endpoints,
 ) -> Result<Vec<Zeroizing<String>>, CredentialError> {
     let refs = secret_refs(env, device, all);
@@ -167,6 +173,11 @@ struct Ids {
 }
 
 impl Ids {
+    /// The device for the port functions: `None` when the conversation has none.
+    fn device(&self) -> Option<&str> {
+        (self.device != NO_DEVICE).then_some(self.device.as_str())
+    }
+
     fn ctx(&self) -> chat_log::TurnCtx<'_> {
         chat_log::TurnCtx {
             device: &self.device,
@@ -189,8 +200,14 @@ struct LoggedRedactor {
 impl Redactor for LoggedRedactor {
     fn redact(&self, raw: &str) -> Result<String, RedactError> {
         let now = OffsetDateTime::now_utc();
-        chat_log::redact_turn(self.env.sessions(), &self.ids.ctx(), now, &self.inner, raw)
-            .map_err(|r| RedactError(r.code().to_owned()))
+        chat_log::redact_turn(
+            self.env.conversation(),
+            &self.ids.ctx(),
+            now,
+            &self.inner,
+            raw,
+        )
+        .map_err(|r| RedactError(r.code().to_owned()))
     }
 }
 
@@ -233,7 +250,7 @@ impl TurnPort for AppPort {
             .consent()
             .check(
                 env.catalog(),
-                env.sessions(),
+                env.conversation(),
                 &self.ids.device,
                 &self.endpoint,
                 redacted,
@@ -259,7 +276,7 @@ impl TurnPort for AppPort {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
         chat_log::start_request(
-            self.env.sessions(),
+            self.env.conversation(),
             &self.ids.ctx(),
             now,
             body,
@@ -267,8 +284,15 @@ impl TurnPort for AppPort {
             redaction_hits(body),
             &secrets,
         )
-        .map(|_| ())
-        .map_err(refusal_of)
+        .map_err(refusal_of)?;
+        self.env.conversation().note_request(&RequestNote {
+            device: &self.ids.device,
+            endpoint_id: &self.ids.endpoint_id,
+            model: &self.ids.model,
+            body,
+            now,
+        });
+        Ok(())
     }
 
     fn record_response(&self, body: &serde_json::Value, usage: Option<&serde_json::Value>) {
@@ -276,7 +300,7 @@ impl TurnPort for AppPort {
         let now = OffsetDateTime::now_utc();
         // A chat log that cannot be written only warns (DESIGN.md 4.13).
         let _ = chat_log::record_response(
-            self.env.sessions(),
+            self.env.conversation(),
             &self.ids.ctx(),
             now,
             body,
@@ -287,7 +311,7 @@ impl TurnPort for AppPort {
 
     fn record_error(&self, error: &LlmError) {
         let now = OffsetDateTime::now_utc();
-        chat_log::record_error(self.env.sessions(), &self.ids.ctx(), now, error);
+        chat_log::record_error(self.env.conversation(), &self.ids.ctx(), now, error);
     }
 }
 
@@ -308,7 +332,14 @@ impl AppOutbound {
         }
     }
 
-    fn config_for(&self, device: &str) -> Result<RedactorConfig, Refusal> {
+    fn config_for(&self, device: Option<&str>) -> Result<RedactorConfig, Refusal> {
+        // No device: default categories and no custom words (DESIGN.md 4.9.13).
+        let Some(device) = device else {
+            return Ok(RedactorConfig {
+                disabled: Default::default(),
+                custom_words: Vec::new(),
+            });
+        };
         let catalog = self.env.catalog();
         let settings = catalog.device(device).map_err(|_| Refusal::Unavailable)?;
         let custom_words = catalog
@@ -326,9 +357,9 @@ impl AppOutbound {
         })
     }
 
-    fn map_for(&self, device: &str) -> Arc<CustomMap> {
+    fn map_for(&self, device: Option<&str>) -> Arc<CustomMap> {
         lock(&self.words)
-            .entry(device.to_owned())
+            .entry(device.unwrap_or(NO_DEVICE).to_owned())
             .or_default()
             .clone()
     }
@@ -338,13 +369,17 @@ impl AppOutbound {
 /// reason is written to the audit log and nothing is sent.
 fn refuse(env: &dyn Env, ids: &Ids) -> Refusal {
     let now = OffsetDateTime::now_utc();
-    refusal_of(chat_log::refuse_redaction(env.sessions(), &ids.ctx(), now))
+    refusal_of(chat_log::refuse_redaction(
+        env.conversation(),
+        &ids.ctx(),
+        now,
+    ))
 }
 
 impl Outbound for AppOutbound {
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
         let ids = Ids {
-            device: ctx.device.clone(),
+            device: ctx.device.clone().unwrap_or_default(),
             endpoint_id: ctx.endpoint_id.clone(),
             model: ctx.model.clone(),
             turn: ctx.turn,
@@ -362,11 +397,11 @@ impl Outbound for AppOutbound {
             .find(|e| e.id.as_str() == ids.endpoint_id)
             .cloned()
             .ok_or(Refusal::Unavailable)?;
-        let config = self.config_for(&ids.device)?;
+        let config = self.config_for(ids.device())?;
         let secrets =
-            load_secrets(env, &ids.device, &loaded.endpoints).map_err(|_| refuse(env, &ids))?;
+            load_secrets(env, ids.device(), &loaded.endpoints).map_err(|_| refuse(env, &ids))?;
         let source = Preloaded(secrets.clone());
-        let built = build_redactor(&source, config, self.map_for(&ids.device));
+        let built = build_redactor(&source, config, self.map_for(ids.device()));
         let inner = built.map_err(|_| refuse(env, &ids))?;
         #[cfg(test)]
         let inner = match env.redactor_fault() {
@@ -387,18 +422,15 @@ impl Outbound for AppOutbound {
         }))
     }
 
-    fn has_session(&self, device: &str) -> bool {
-        self.env.sessions().dir_of(device).is_some()
-    }
-
-    fn context(&self, device: &str) -> ContextInfo {
+    fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
+        let device = device?;
         let snapshot = self.env.catalog().snapshot_of(device).ok();
         let connections = self
             .env
             .sessions()
             .dir_of(device)
             .and_then(|d| serux_store::meta::read_meta(&d).ok());
-        ContextInfo {
+        Some(ContextInfo {
             device_name: snapshot
                 .as_ref()
                 .map(|s| s.name.clone())
@@ -423,10 +455,11 @@ impl Outbound for AppOutbound {
                     state: None,
                 })
                 .collect(),
-        }
+        })
     }
 
-    fn read_ref(&self, device: &str, reference: &Reference) -> Result<String, RefError> {
+    fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError> {
+        let device = device.ok_or(RefError::Unavailable)?;
         let dir = self
             .env
             .sessions()
@@ -500,18 +533,19 @@ fn adapter_for(
 }
 
 impl Providers for AppProviders {
-    fn resolve(&self, device: &str, wanted: Option<&str>) -> Result<Resolved, ResolveError> {
+    fn resolve(
+        &self,
+        device: Option<&str>,
+        wanted: Option<&str>,
+    ) -> Result<Resolved, ResolveError> {
         let home = self.env.home();
         let loaded = endpoints::load(home).map_err(|_| ResolveError::NoEndpoint)?;
         if loaded.problem.is_some() {
             return Err(ResolveError::NoEndpoint);
         }
         let all = loaded.endpoints;
-        let own = self
-            .env
-            .catalog()
-            .device(device)
-            .ok()
+        let own = device
+            .and_then(|d| self.env.catalog().device(d).ok())
             .and_then(|d| d.endpoint);
         let e = chosen(&all, wanted, own.as_ref()).ok_or(ResolveError::NoEndpoint)?;
         let mode = mode_in(home);
@@ -546,22 +580,14 @@ impl EventSink for ChannelSink {
     fn send(&self, event: &AiEvent) -> bool {
         self.0.send(event.clone()).is_ok()
     }
+    fn id(&self) -> Option<u32> {
+        Some(self.0.id())
+    }
 }
 
-/// A conversation and the session it belongs to.
-struct Slot {
-    conversation: Conversation,
-    /// The session directory the conversation started in.
-    session: Option<PathBuf>,
-}
-
-/// The conversations of the running app.
+/// The one conversation of the running app.
 pub struct AiState {
-    env: Arc<dyn Env>,
-    outbound: Arc<dyn Outbound>,
-    providers: Arc<dyn Providers>,
-    handle: Handle,
-    conversations: Mutex<HashMap<String, Slot>>,
+    conversation: Conversation,
 }
 
 impl AiState {
@@ -577,67 +603,28 @@ impl AiState {
         outbound: Arc<dyn Outbound>,
         providers: Arc<dyn Providers>,
     ) -> Self {
+        let sink = Arc::new(AppSink::new(env));
         Self {
-            env,
-            outbound,
-            providers,
-            handle,
-            conversations: Mutex::new(HashMap::new()),
+            conversation: Conversation::new(handle, outbound, providers, sink),
         }
     }
 
-    fn fresh(&self, device: &str) -> Conversation {
-        Conversation::new(
-            device,
-            self.handle.clone(),
-            self.outbound.clone(),
-            self.providers.clone(),
-        )
-    }
-
-    /// The device's conversation, kept in step with its session (AC-75). When
-    /// the session it started in is gone, it is ended; when a new session has
-    /// begun, a new, empty conversation takes its place. Checked on every call
-    /// so the app's connection code does not have to know about conversations.
-    pub fn conversation(&self, device: &str) -> Conversation {
-        let current = self.env.sessions().dir_of(device);
-        let mut map = lock(&self.conversations);
-        let slot = map.entry(device.to_owned()).or_insert_with(|| Slot {
-            conversation: self.fresh(device),
-            session: current.clone(),
-        });
-        match (&slot.session, &current) {
-            (None, Some(_)) => slot.session = current,
-            (Some(old), None) if slot.session.is_some() => {
-                let _ = old;
-                slot.conversation.end();
-            }
-            (Some(old), Some(now)) if old != now => {
-                slot.conversation.end();
-                slot.conversation = self.fresh(device);
-                slot.session = current;
-            }
-            _ => {}
-        }
-        slot.conversation.clone()
-    }
-
-    /// The device's last connection closed. The app's connection code may call
-    /// this at once; `conversation` finds out on its own at the next call.
-    pub fn connection_closed(&self, device: &str) {
-        let _ = self.conversation(device);
+    /// The conversation. It does not depend on connections or sessions: a
+    /// closed connection or a new session changes nothing here (AC-89).
+    pub fn conversation(&self) -> Conversation {
+        self.conversation.clone()
     }
 
     /// The window's answer to `NeedConsent` has been stored (`Consent::answer`):
     /// let the waiting turn go on, or end as declined. Nothing waiting is fine,
     /// the answer may come from the device panel.
-    pub fn resume(&self, device: &str, answer: Answer) {
-        let _ = self.conversation(device).consent(answer == Answer::Send);
+    pub fn resume(&self, answer: Answer) {
+        let _ = self.conversation.consent(answer == Answer::Send);
     }
 
     /// The answer could not be stored: the waiting turn ends, nothing is sent.
-    pub fn consent_not_saved(&self, device: &str) {
-        let _ = self.conversation(device).consent(false);
+    pub fn consent_not_saved(&self) {
+        let _ = self.conversation.consent(false);
     }
 }
 
@@ -645,54 +632,58 @@ mod commands {
     use super::*;
     use tauri::State;
 
+    // The window may still pass a `device` to the commands that no longer take
+    // one: Tauri ignores arguments a command does not declare.
+
+    /// The snapshot of the conversation, and the channel its events go to.
+    /// The window calls `ai_detach` with the channel's id when it unmounts.
     #[tauri::command]
-    pub fn ai_attach(
-        device: String,
-        on_event: Channel<AiEvent>,
-        ai: State<'_, AiState>,
-    ) -> Snapshot {
-        ai.conversation(&device)
-            .attach(Box::new(ChannelSink(on_event)))
+    pub fn ai_attach(on_event: Channel<AiEvent>, ai: State<'_, AiState>) -> Snapshot {
+        ai.conversation().attach(Box::new(ChannelSink(on_event)))
     }
 
+    /// Stop sending events to a channel the window no longer reads (T72).
+    #[tauri::command]
+    pub fn ai_detach(channel_id: u32, ai: State<'_, AiState>) {
+        ai.conversation().detach(channel_id);
+    }
+
+    /// `device` is the device of the current tab, if there is one.
     #[tauri::command]
     pub fn ai_send(
-        device: String,
+        device: Option<String>,
         text: String,
         refs: Vec<Reference>,
         confirm_large: bool,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.conversation(&device).send(text, refs, confirm_large)
+        let device = device.filter(|d| !d.is_empty());
+        ai.conversation().send(text, refs, device, confirm_large)
     }
 
     #[tauri::command]
-    pub fn ai_stop(device: String, ai: State<'_, AiState>) {
-        ai.conversation(&device).stop();
+    pub fn ai_stop(ai: State<'_, AiState>) {
+        ai.conversation().stop();
     }
 
     #[tauri::command]
-    pub fn ai_retry(device: String, ai: State<'_, AiState>) -> Result<(), OpError> {
-        ai.conversation(&device).retry()
+    pub fn ai_retry(ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.conversation().retry()
     }
 
     #[tauri::command]
-    pub fn ai_continue(device: String, ai: State<'_, AiState>) -> Result<(), OpError> {
-        ai.conversation(&device).continue_steps()
+    pub fn ai_continue(ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.conversation().continue_steps()
     }
 
     #[tauri::command]
-    pub fn ai_switch_endpoint(
-        device: String,
-        endpoint_id: String,
-        ai: State<'_, AiState>,
-    ) -> Result<(), OpError> {
-        ai.conversation(&device).switch_endpoint(&endpoint_id)
+    pub fn ai_switch_endpoint(endpoint_id: String, ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.conversation().switch_endpoint(&endpoint_id)
     }
 
     #[tauri::command]
-    pub fn ai_new(device: String, ai: State<'_, AiState>) {
-        ai.conversation(&device).new_chat();
+    pub fn ai_new(ai: State<'_, AiState>) {
+        ai.conversation().new_chat();
     }
 }
 

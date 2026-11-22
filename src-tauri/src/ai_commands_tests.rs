@@ -19,6 +19,8 @@ use time::macros::datetime;
 
 use super::*;
 use crate::catalog::DeviceForm;
+use crate::consent::NO_DEVICE;
+use crate::conversation_sink::ConversationFiles;
 use crate::device_session::NewConnection;
 use serux_store::meta::ConnectionConfig as Cfg;
 
@@ -41,6 +43,7 @@ struct TestEnv {
     catalog: CatalogState,
     consent: Consent,
     sessions: DeviceSessions,
+    files: ConversationFiles,
     vault: CredentialVault,
     fault: FaultSwitch,
     locked: std::sync::atomic::AtomicBool,
@@ -58,6 +61,9 @@ impl Env for TestEnv {
     }
     fn sessions(&self) -> &DeviceSessions {
         &self.sessions
+    }
+    fn conversation(&self) -> &ConversationFiles {
+        &self.files
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
@@ -85,7 +91,7 @@ impl KeyProvider for NoKeys {
 
 struct Scripted(ScriptedAdapter);
 impl Providers for Scripted {
-    fn resolve(&self, _: &str, _: Option<&str>) -> Result<Resolved, ResolveError> {
+    fn resolve(&self, _: Option<&str>, _: Option<&str>) -> Result<Resolved, ResolveError> {
         Ok(Resolved {
             endpoint: EndpointRef {
                 id: "main".into(),
@@ -165,11 +171,13 @@ fn rig(replies: Vec<Reply>) -> Rig {
     let session = sessions
         .open(&snapshot, conn(), datetime!(2026-11-22 10:00:00 UTC))
         .unwrap();
+    let files = ConversationFiles::new(dir.path().to_path_buf());
     let env = Arc::new(TestEnv {
         dir,
         catalog,
         consent,
         sessions,
+        files,
         vault,
         fault: FaultSwitch::new(),
         locked: Default::default(),
@@ -187,7 +195,7 @@ fn rig(replies: Vec<Reply>) -> Rig {
         Arc::new(Scripted(adapter.clone())),
     );
     let events = Collect::default();
-    ai.conversation("thor-a").attach(Box::new(events.clone()));
+    ai.conversation().attach(Box::new(events.clone()));
     Rig {
         rt,
         env,
@@ -213,11 +221,19 @@ impl Rig {
     }
     fn send(&self, text: &str) -> Result<(), OpError> {
         self.ai
-            .conversation("thor-a")
-            .send(text.into(), vec![], false)
+            .conversation()
+            .send(text.into(), vec![], Some("thor-a".into()), false)
+    }
+    /// The directory of the open conversation.
+    fn conversation_dir(&self) -> Option<PathBuf> {
+        let id = self.env.files.active_id()?;
+        Some(self.env.home().join("conversations").join(id))
     }
     fn lines(&self, file: &str) -> Vec<serde_json::Value> {
-        match std::fs::read_to_string(self.session.join(file)) {
+        let Some(dir) = self.conversation_dir() else {
+            return Vec::new();
+        };
+        match std::fs::read_to_string(dir.join(file)) {
             Ok(t) => t
                 .lines()
                 .map(|l| serde_json::from_str(l).unwrap())
@@ -237,9 +253,9 @@ impl Rig {
         let env = &self.env;
         let answer = env
             .consent
-            .answer(&env.catalog, &env.sessions, "thor-a", &id, allow, now)
+            .answer(&env.catalog, &env.files, "thor-a", &id, allow, now)
             .unwrap();
-        self.ai.resume("thor-a", answer);
+        self.ai.resume(answer);
     }
 }
 
@@ -355,36 +371,201 @@ fn ai_commands_a_private_endpoint_never_asks() {
     )));
 }
 
-#[test]
-fn ai_commands_closing_the_last_connection_ends_the_conversation_and_a_new_session_starts_empty() {
-    let r = rig(vec![answer()]);
-    let id = conn().id;
-    r.env
-        .sessions
-        .close("thor-a", &id, datetime!(2026-11-22 10:05:00 UTC))
-        .unwrap();
-    r.ai.connection_closed("thor-a");
-    assert!(has(&r.events.0.lock().unwrap(), |b| matches!(
-        b,
-        EventBody::Closed
-    )));
-    assert_eq!(r.send("hi"), Err(OpError::Closed));
-    let snapshot = r.env.catalog.snapshot_of("thor-a").unwrap();
-    r.env
-        .sessions
-        .open(&snapshot, conn(), datetime!(2026-11-22 11:00:00 UTC))
-        .unwrap();
-    assert!(r.ai.conversation("thor-a").snapshot().items.is_empty());
-    assert!(r.send("hi").is_ok());
+fn session_files(r: &Rig) -> Vec<String> {
+    std::fs::read_dir(&r.session)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+fn private_endpoint(r: &Rig) {
+    let text = ENDPOINTS.replace("location = \"cloud\"", "location = \"private\"");
+    std::fs::write(r.env.home().join("endpoints.toml"), text).unwrap();
+}
+
+fn completed_turns(e: &[AiEvent]) -> usize {
+    e.iter()
+        .filter(|x| matches!(x.body, EventBody::TurnCompleted { .. }))
+        .count()
 }
 
 #[test]
-fn ai_commands_without_a_connection_there_is_no_session() {
+fn ai_decoupled_the_conversation_goes_on_after_the_last_connection_closes() {
+    let r = rig(vec![answer(), answer()]);
+    private_endpoint(&r);
+    r.send("first").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    r.env
+        .sessions
+        .close("thor-a", &conn().id, datetime!(2026-11-22 10:05:00 UTC))
+        .unwrap();
+
+    r.send("second").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    assert!(!has(&r.events.0.lock().unwrap(), |b| matches!(
+        b,
+        EventBody::Closed
+    )));
+    let dir = r.conversation_dir().unwrap();
+    assert!(dir.starts_with(r.env.home().join("conversations")));
+    assert_eq!(r.lines("chat.jsonl").len(), 4, "two turns, out and in each");
+    assert!(
+        !session_files(&r).contains(&"chat.jsonl".to_owned()),
+        "no chat.jsonl in the session directory"
+    );
+}
+
+#[test]
+fn ai_decoupled_ai_events_go_to_the_conversation_and_none_to_the_device_session() {
     let r = rig(vec![answer()]);
-    let only = r.env.sessions.dir_of("thor-a");
-    assert!(only.is_some());
-    let other = r.ai.conversation("thor-b").send("hi".into(), vec![], false);
-    assert_eq!(other, Err(OpError::NoSession));
+    r.send("hi").unwrap();
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    r.answer_consent(true);
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let types = r.audit_types();
+    for t in ["conversation.started", "consent.cloud", "llm.request"] {
+        assert!(types.contains(&t.to_owned()), "{t} in {types:?}");
+    }
+    let session_events = std::fs::read_to_string(r.session.join("events.jsonl")).unwrap();
+    for t in ["llm.", "consent.", "conversation."] {
+        assert!(!session_events.contains(t), "{t} leaked into the session");
+    }
+    let request = r
+        .lines("events.jsonl")
+        .into_iter()
+        .find(|l| l["type"] == "llm.request")
+        .unwrap();
+    assert_eq!(request["payload"]["device"], "thor-a");
+    assert_eq!(request["session_id"], r.env.files.active_id().unwrap());
+}
+
+#[test]
+fn ai_decoupled_without_a_device_consent_is_asked_once_and_kept_in_the_conversation() {
+    let r = rig(vec![answer(), answer()]);
+    let ask = |text: &str| {
+        r.ai.conversation()
+            .send(text.into(), vec![], None, false)
+            .unwrap();
+    };
+    ask("what is a watchdog");
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
+    let id = EndpointId::new("main").unwrap();
+    let now = OffsetDateTime::now_utc();
+    let env = &r.env;
+    let answer = env
+        .consent
+        .answer(&env.catalog, &env.files, NO_DEVICE, &id, true, now)
+        .unwrap();
+    r.ai.resume(answer);
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    ask("and a second question");
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    let asked = r
+        .events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
+        .count();
+    assert_eq!(asked, 1, "once per conversation and endpoint");
+    let consent = r
+        .lines("events.jsonl")
+        .into_iter()
+        .find(|l| l["type"] == "consent.cloud")
+        .unwrap();
+    assert!(consent["payload"]["device"].is_null());
+    assert!(
+        !r.env
+            .catalog
+            .device("thor-a")
+            .unwrap()
+            .has_cloud_consent(&id),
+        "no device profile was changed"
+    );
+}
+
+#[test]
+fn ai_decoupled_the_first_send_announces_the_conversation_and_meta_follows_the_turns() {
+    let r = rig(vec![answer()]);
+    private_endpoint(&r);
+    r.send("why does the\nboot hang?").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let id = r.env.files.active_id().unwrap();
+    assert!(has(&r.events.0.lock().unwrap(), |b| matches!(
+        b,
+        EventBody::ConversationChanged { id: x } if *x == id
+    )));
+    let dir = r.conversation_dir().unwrap();
+    let meta = serux_store::conversation::read_meta(&dir).unwrap();
+    assert_eq!(meta.title, "why does the boot hang?");
+    assert_eq!(meta.turns, 1);
+    assert_eq!(meta.last_endpoint_id.as_deref(), Some("main"));
+    assert_eq!(meta.device_ids[0].as_str(), "thor-a");
+}
+
+#[test]
+fn ai_decoupled_new_starts_another_directory_and_leaves_the_old_one() {
+    let r = rig(vec![answer(), answer()]);
+    private_endpoint(&r);
+    r.send("one").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    let first = r.conversation_dir().unwrap();
+    let before = std::fs::read(first.join("chat.jsonl")).unwrap();
+
+    r.ai.conversation().new_chat();
+    assert!(r.env.files.active_id().is_none());
+    r.send("two").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    let second = r.conversation_dir().unwrap();
+    assert_ne!(first, second);
+    assert_eq!(std::fs::read(first.join("chat.jsonl")).unwrap(), before);
+}
+
+#[test]
+fn ai_decoupled_when_the_conversation_directory_cannot_be_made_nothing_is_sent() {
+    let r = rig(vec![answer()]);
+    private_endpoint(&r);
+    // A file where the folder must go: creating the directory fails.
+    std::fs::write(r.env.home().join("conversations"), "x").unwrap();
+    r.send("hi").unwrap();
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnFailed { .. }))));
+    assert!(r.adapter.requests().is_empty(), "RL-10");
+}
+
+#[test]
+fn ai_decoupled_settings_changes_with_no_conversation_wait_and_are_merged_at_the_first_send() {
+    let r = rig(vec![answer()]);
+    private_endpoint(&r);
+    let settings = serux_store::device::AiSettings {
+        endpoint: None,
+        redaction_off: vec!["known_token".into()],
+        custom_terms: vec![],
+    };
+    let now = OffsetDateTime::now_utc();
+    r.env
+        .consent
+        .change_settings(&r.env.catalog, &r.env.files, "thor-a", settings, now)
+        .unwrap();
+    assert!(r.env.home().join("pending-events.jsonl").exists());
+
+    r.send("hi").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let types = r.audit_types();
+    let (started, changed) = (
+        types.iter().position(|t| t == "conversation.started"),
+        types.iter().position(|t| t == "redaction.changed"),
+    );
+    assert!(changed.is_some() && started.is_some(), "{types:?}");
+    assert!(changed < started, "merged before conversation.started");
+    assert!(!r.env.home().join("pending-events.jsonl").exists());
 }
 
 #[test]
@@ -393,7 +574,8 @@ fn ai_commands_a_request_body_that_still_holds_a_credential_is_refused_before_th
     let dynenv: Arc<dyn Env> = r.env.clone();
     let outbound = AppOutbound::new(dynenv);
     let ctx = TurnCtx {
-        device: "thor-a".into(),
+        conversation: "20261122-100000-abcd".into(),
+        device: Some("thor-a".into()),
         endpoint_id: "main".into(),
         model: "m1".into(),
         turn: 1,

@@ -17,6 +17,7 @@ use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
 
 use crate::catalog::{Catalog, CatalogError, CatalogState};
+use crate::conversation_sink::ConversationFiles;
 use crate::pending_events::{PendingFile, Queued};
 
 /// Above this many bytes the preview shows only the head and the tail (DESIGN.md 4.11).
@@ -78,8 +79,19 @@ pub enum AuditError {
 /// Where audit events go: the active conversation's log, or `NoSession` when
 /// there is none yet.
 pub trait AuditSink {
+    /// `device` is empty (`NO_DEVICE`) for a conversation without a device.
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError>;
+    /// A conversation without a device asks for `cloud` consent once per
+    /// endpoint; the answer is kept by the conversation, not in a device
+    /// profile (DESIGN.md 4.9.13).
+    fn conversation_consent(&self, _endpoint: &str) -> bool {
+        false
+    }
+    fn note_conversation_consent(&self, _endpoint: &str) {}
 }
+
+/// The `device` value of a conversation that has none.
+pub const NO_DEVICE: &str = "";
 
 #[derive(Debug)]
 pub enum ConsentError {
@@ -232,7 +244,12 @@ impl Consent {
         if endpoint.location != Location::Cloud {
             return Ok(Gate::Proceed);
         }
-        if catalog.device(device)?.has_cloud_consent(&endpoint.id) {
+        let agreed = if device == NO_DEVICE {
+            sink.conversation_consent(endpoint.id.as_str())
+        } else {
+            catalog.device(device)?.has_cloud_consent(&endpoint.id)
+        };
+        if agreed {
             return Ok(Gate::Proceed);
         }
         Ok(Gate::Need(NeedConsent {
@@ -264,6 +281,10 @@ impl Consent {
             .map_err(|_| ConsentError::Audit)?;
         if !allow {
             return Ok(Answer::Declined);
+        }
+        if device == NO_DEVICE {
+            sink.note_conversation_consent(endpoint.as_str());
+            return Ok(Answer::Send);
         }
         catalog.record_consent(device, endpoint.clone(), now)?;
         Ok(Answer::Send)
@@ -434,7 +455,6 @@ mod commands {
     use tauri::State;
 
     use super::*;
-    use crate::device_session::DeviceSessions;
 
     #[tauri::command]
     pub fn device_ai_set(
@@ -442,11 +462,11 @@ mod commands {
         form: AiForm,
         catalog: State<'_, CatalogState>,
         consent: State<'_, Consent>,
-        sessions: State<'_, Arc<DeviceSessions>>,
+        files: State<'_, Arc<ConversationFiles>>,
     ) -> Result<Catalog, CatalogError> {
         let settings = settings_from(form)?;
         let now = OffsetDateTime::now_utc();
-        Ok(consent.change_settings(&catalog, &**sessions, &id, settings, now)?)
+        Ok(consent.change_settings(&catalog, &**files, &id, settings, now)?)
     }
 
     #[tauri::command]
@@ -455,10 +475,10 @@ mod commands {
         terms: Vec<String>,
         catalog: State<'_, CatalogState>,
         consent: State<'_, Consent>,
-        sessions: State<'_, Arc<DeviceSessions>>,
+        files: State<'_, Arc<ConversationFiles>>,
     ) -> Result<Catalog, CatalogError> {
         let now = OffsetDateTime::now_utc();
-        Ok(consent.change_tag_terms(&catalog, &**sessions, &id, terms, now)?)
+        Ok(consent.change_tag_terms(&catalog, &**files, &id, terms, now)?)
     }
 
     /// The window's answer to a `NeedConsent` event. It is stored first (audit
@@ -467,24 +487,26 @@ mod commands {
     /// without sending anything.
     #[tauri::command]
     pub fn consent_answer(
-        device: String,
+        // Empty or missing: the conversation has no device.
+        device: Option<String>,
         endpoint_id: String,
         allow: bool,
         catalog: State<'_, CatalogState>,
         consent: State<'_, Consent>,
-        sessions: State<'_, Arc<DeviceSessions>>,
+        files: State<'_, Arc<ConversationFiles>>,
         ai: State<'_, crate::ai_commands::AiState>,
     ) -> Result<Answer, CatalogError> {
         let endpoint = EndpointId::new(&endpoint_id)
             .map_err(|e| CatalogError::new(format!("invalid endpoint id: {e}")))?;
         let now = OffsetDateTime::now_utc();
-        match consent.answer(&catalog, &**sessions, &device, &endpoint, allow, now) {
+        let device = device.unwrap_or_default();
+        match consent.answer(&catalog, &**files, &device, &endpoint, allow, now) {
             Ok(answer) => {
-                ai.resume(&device, answer);
+                ai.resume(answer);
                 Ok(answer)
             }
             Err(e) => {
-                ai.consent_not_saved(&device);
+                ai.consent_not_saved();
                 Err(e.into())
             }
         }
@@ -538,6 +560,7 @@ mod tests {
         events: Mutex<Vec<(String, EventType, Actor, serde_json::Value)>>,
         fail: Mutex<Option<AuditError>>,
         ok_left: Mutex<Option<usize>>,
+        agreed: Mutex<Vec<String>>,
     }
 
     impl FakeSink {
@@ -557,6 +580,12 @@ mod tests {
     }
 
     impl AuditSink for FakeSink {
+        fn conversation_consent(&self, endpoint: &str) -> bool {
+            self.agreed.lock().unwrap().iter().any(|e| e == endpoint)
+        }
+        fn note_conversation_consent(&self, endpoint: &str) {
+            self.agreed.lock().unwrap().push(endpoint.to_owned());
+        }
         fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
             if let Some(e) = *self.fail.lock().unwrap() {
                 return Err(e);
@@ -606,6 +635,59 @@ mod tests {
         r.consent
             .check(&r.catalog, &r.sink, "thor-a", ep, "hello")
             .unwrap()
+    }
+
+    #[test]
+    fn a_conversation_without_a_device_asks_once_per_endpoint_and_keeps_it_out_of_profiles() {
+        let r = rig();
+        let ep = endpoint("lab", Location::Cloud);
+        let ask = |r: &Rig| {
+            r.consent
+                .check(&r.catalog, &r.sink, NO_DEVICE, &ep, "hello")
+                .unwrap()
+        };
+
+        assert!(matches!(ask(&r), Gate::Need(n) if n.device_id.is_empty()));
+        let answer = r
+            .consent
+            .answer(&r.catalog, &r.sink, NO_DEVICE, &ep.id, true, now())
+            .unwrap();
+
+        assert_eq!(answer, Answer::Send);
+        assert!(matches!(ask(&r), Gate::Proceed), "asked once");
+        assert_eq!(r.sink.types(), vec![EventType::ConsentCloud]);
+        assert_eq!(r.sink.events.lock().unwrap()[0].0, NO_DEVICE);
+        assert!(
+            !r.catalog
+                .device("thor-a")
+                .unwrap()
+                .has_cloud_consent(&ep.id),
+            "no device profile was touched"
+        );
+        let other = endpoint("other", Location::Cloud);
+        let again = r
+            .consent
+            .check(&r.catalog, &r.sink, NO_DEVICE, &other, "x")
+            .unwrap();
+        assert!(
+            matches!(again, Gate::Need(_)),
+            "another endpoint asks again"
+        );
+    }
+
+    #[test]
+    fn declining_without_a_device_is_recorded_and_not_remembered() {
+        let r = rig();
+        let ep = endpoint("lab", Location::Cloud);
+
+        let out = r
+            .consent
+            .answer(&r.catalog, &r.sink, NO_DEVICE, &ep.id, false, now())
+            .unwrap();
+
+        assert_eq!(out, Answer::Declined);
+        assert_eq!(r.sink.types(), vec![EventType::ConsentCloud]);
+        assert!(r.sink.agreed.lock().unwrap().is_empty());
     }
 
     #[test]

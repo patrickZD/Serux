@@ -7,6 +7,7 @@ pub mod bench;
 pub mod catalog;
 pub mod chat_log;
 pub mod consent;
+pub mod conversation_sink;
 pub mod device_session;
 pub mod egress;
 pub mod endpoint_commands;
@@ -89,6 +90,7 @@ macro_rules! app_handler {
             endpoint_commands::endpoint_set_default,
             endpoint_test::endpoint_test,
             ai_commands::ai_attach,
+            ai_commands::ai_detach,
             ai_commands::ai_send,
             ai_commands::ai_stop,
             ai_commands::ai_retry,
@@ -148,6 +150,9 @@ pub fn run() {
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
                 home.clone(),
             )));
+            app.manage(std::sync::Arc::new(
+                conversation_sink::ConversationFiles::new(home.clone()),
+            ));
             let env = ai_commands::TauriEnv::new(app.handle().clone(), home);
             app.manage(ai_commands::AiState::new(
                 std::sync::Arc::new(env),

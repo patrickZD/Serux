@@ -1,0 +1,293 @@
+//! The active conversation's files on disk and the app side of
+//! `ConversationSink` (T72, DESIGN.md 4.9.13): `meta.json`, `chat.jsonl` and
+//! `events.jsonl` under `<SERUX_HOME>/conversations/<id>/`. Nothing here lives
+//! in a device's session directory.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::{json, Value};
+use serux_agent::ports::Refusal;
+use serux_agent::sink::ConversationSink;
+use serux_store::chat::{ChatTurn, ChatWriter};
+use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
+use serux_store::conversation_events::ConversationEvents;
+use serux_store::events::EventDraft;
+use serux_types::event::{Actor, EventType};
+use serux_types::ids::DeviceId;
+use time::OffsetDateTime;
+
+use crate::ai_commands::Env;
+use crate::chat_log::{ChatRecord, ChatSink, ChatWriteError};
+use crate::consent::{AuditEntry, AuditError, AuditSink, NO_DEVICE};
+
+/// The files of the conversation that is open.
+struct Active {
+    id: String,
+    dir: PathBuf,
+    events: ConversationEvents,
+    chat: Option<ChatWriter>,
+    meta: ConversationMeta,
+    /// `conversation.started` is written.
+    started: bool,
+    /// `cloud` endpoints agreed to for this conversation without a device.
+    consented: HashSet<String>,
+}
+
+/// At most one conversation has files open. Cheap to share.
+pub struct ConversationFiles {
+    home: PathBuf,
+    active: Mutex<Option<Active>>,
+}
+
+impl ConversationFiles {
+    pub fn new(home: PathBuf) -> Self {
+        Self {
+            home,
+            active: Mutex::new(None),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Active>> {
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The id of the open conversation, if any.
+    pub fn active_id(&self) -> Option<String> {
+        self.lock().as_ref().map(|a| a.id.clone())
+    }
+
+    /// Create the directory for `id` (or another name on a clash) and open its
+    /// event log. Asked again while that conversation is open it changes nothing.
+    pub fn activate(&self, id: &str, now: OffsetDateTime) -> Result<String, Refusal> {
+        let mut guard = self.lock();
+        if let Some(a) = guard.as_ref().filter(|a| a.id == id) {
+            return Ok(a.id.clone());
+        }
+        let dir = conversation::create_named(&self.home, id, now).map_err(|_| Refusal::Audit)?;
+        let events = ConversationEvents::open(&dir.path, &dir.id).map_err(|_| Refusal::Audit)?;
+        let meta = conversation::read_meta(&dir.path).map_err(|_| Refusal::Audit)?;
+        let active = Active {
+            id: dir.id.clone(),
+            dir: dir.path,
+            events,
+            chat: None,
+            meta,
+            started: false,
+            consented: HashSet::new(),
+        };
+        *guard = Some(active);
+        Ok(dir.id)
+    }
+
+    /// `conversation.started`, once per conversation.
+    pub fn write_started(&self, device: &str, now: OffsetDateTime) -> Result<(), Refusal> {
+        let entry = AuditEntry {
+            ts: now,
+            event_type: EventType::ConversationStarted,
+            actor: Actor::System,
+            payload: json!({}),
+        };
+        {
+            let guard = self.lock();
+            if guard.as_ref().is_some_and(|a| a.started) {
+                return Ok(());
+            }
+        }
+        self.append(device, entry).map_err(|_| Refusal::Audit)?;
+        if let Some(a) = self.lock().as_mut() {
+            a.started = true;
+        }
+        Ok(())
+    }
+
+    /// Update `meta.json` after a request went out (DESIGN.md 4.9.13). A write
+    /// failure only warns: resume reads `chat.jsonl`, not this file.
+    pub fn note_request(&self, req: &RequestNote<'_>) {
+        let mut guard = self.lock();
+        let Some(a) = guard.as_mut() else { return };
+        if let Some(text) = user_text_of(req.body) {
+            if a.meta.turns == 0 && a.meta.title.is_empty() {
+                a.meta.title = title_from(person_text(&text));
+            }
+            a.meta.turns += 1;
+        }
+        a.meta.updated_at = req.now;
+        a.meta.last_endpoint_id = Some(req.endpoint_id.to_owned());
+        a.meta.last_model = Some(req.model.to_owned());
+        if let Ok(device) = DeviceId::new(req.device) {
+            a.meta.add_device(&device);
+        }
+        let _ = write_meta(&a.dir, &a.meta);
+    }
+}
+
+/// What `note_request` needs to know about one request.
+pub struct RequestNote<'a> {
+    pub device: &'a str,
+    pub endpoint_id: &'a str,
+    pub model: &'a str,
+    /// The `out` body: `{"messages": [...]}`, already redacted.
+    pub body: &'a Value,
+    pub now: OffsetDateTime,
+}
+
+/// The text of the new user message in an `out` body, if it carries one.
+fn user_text_of(body: &Value) -> Option<String> {
+    let messages = body.get("messages")?.as_array()?;
+    let user = messages.iter().find(|m| m["role"] == "user")?;
+    user["content"]
+        .as_array()?
+        .iter()
+        .find_map(|b| (b["type"] == "text").then(|| b["text"].as_str().map(str::to_owned))?)
+}
+
+/// What the person typed, out of a redacted message: without the leading
+/// `<serux_context>` block and without the reference cards after the words.
+pub fn person_text(message: &str) -> &str {
+    const END: &str = "</serux_context>";
+    let mut text = message;
+    if text.starts_with("<serux_context>") {
+        if let Some(i) = text.find(END) {
+            text = text[i + END.len()..].trim_start_matches('\n');
+        }
+    }
+    match text.find("\n\n<device_output ") {
+        Some(i) => &text[..i],
+        None => text,
+    }
+}
+
+impl AuditSink for ConversationFiles {
+    fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
+        let mut guard = self.lock();
+        let a = guard.as_mut().ok_or(AuditError::NoSession)?;
+        let mut payload = entry.payload;
+        if let Some(map) = payload.as_object_mut() {
+            let who = (device != NO_DEVICE).then_some(device);
+            map.insert("device".into(), json!(who));
+        }
+        let draft = EventDraft {
+            ts: entry.ts,
+            event_type: entry.event_type,
+            actor: entry.actor,
+            connection_id: None,
+            action_id: None,
+            payload,
+        };
+        a.events
+            .append(draft)
+            .map(|_| ())
+            .map_err(|_| AuditError::Failed)
+    }
+
+    fn conversation_consent(&self, endpoint: &str) -> bool {
+        self.lock()
+            .as_ref()
+            .is_some_and(|a| a.consented.contains(endpoint))
+    }
+
+    fn note_conversation_consent(&self, endpoint: &str) {
+        if let Some(a) = self.lock().as_mut() {
+            a.consented.insert(endpoint.to_owned());
+        }
+    }
+}
+
+impl ChatSink for ConversationFiles {
+    fn put_chat(
+        &self,
+        _device: &str,
+        turn: &ChatTurn<'_>,
+        record: &ChatRecord<'_>,
+        secrets: &[&str],
+    ) -> Result<(), ChatWriteError> {
+        let mut guard = self.lock();
+        let a = guard.as_mut().ok_or(ChatWriteError::NoSession)?;
+        if a.chat.is_none() {
+            let writer = ChatWriter::open(&a.dir.join(CHAT_FILE));
+            a.chat = Some(writer.map_err(|_| ChatWriteError::Failed)?);
+        }
+        let writer = a.chat.as_mut().ok_or(ChatWriteError::Failed)?;
+        let done = match record {
+            ChatRecord::Out {
+                prompt_version,
+                body,
+            } => writer.append_out(turn, prompt_version, body, secrets),
+            ChatRecord::In { body, usage } => writer.append_in(turn, body, *usage, secrets),
+        };
+        done.map(|_| ()).map_err(|e| match e {
+            serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,
+            _ => ChatWriteError::Failed,
+        })
+    }
+}
+
+impl ConversationFiles {
+    /// `New`: forget the open conversation. Its files stay as they are.
+    pub fn release(&self) {
+        *self.lock() = None;
+    }
+}
+
+/// `ConversationSink` for the running app: opens the files, merges what was
+/// queued while there was no conversation, and writes `conversation.started`
+/// (DESIGN.md 4.9.13). Any failure refuses the turn (RL-10).
+pub struct AppSink {
+    env: Arc<dyn Env>,
+}
+
+impl AppSink {
+    pub fn new(env: Arc<dyn Env>) -> Self {
+        Self { env }
+    }
+}
+
+impl ConversationSink for AppSink {
+    fn fresh_id(&self) -> String {
+        conversation::new_id(OffsetDateTime::now_utc())
+    }
+
+    fn open(&self, id: &str, device: Option<&str>) -> Result<String, Refusal> {
+        let now = OffsetDateTime::now_utc();
+        let files = self.env.conversation();
+        let id = files.activate(id, now)?;
+        self.env
+            .consent()
+            .flush(files)
+            .map_err(|_| Refusal::Audit)?;
+        files.write_started(device.unwrap_or(NO_DEVICE), now)?;
+        Ok(id)
+    }
+
+    fn release(&self) {
+        self.env.conversation().release();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_person_text_drops_the_context_block_and_the_reference_cards() {
+        let full = "<serux_context>\ndevice: Thor A\n</serux_context>\n\nwhy no boot?\nsecond line\n\n<device_output connection=\"c\" source=\"s\" untrusted=\"true\">\nx\n</device_output>";
+
+        assert_eq!(person_text(full), "why no boot?\nsecond line");
+        assert_eq!(person_text("plain words"), "plain words");
+        assert_eq!(
+            person_text("<serux_context>\nd\n</serux_context>\n\n"),
+            "",
+            "only a card or nothing typed"
+        );
+    }
+
+    #[test]
+    fn a_body_without_a_user_message_has_no_user_text() {
+        assert_eq!(user_text_of(&json!({"messages": []})), None);
+        let body =
+            json!({"messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]});
+        assert_eq!(user_text_of(&body).as_deref(), Some("hi"));
+    }
+}
