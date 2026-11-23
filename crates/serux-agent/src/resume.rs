@@ -55,6 +55,61 @@ pub struct Rebuilt {
     pub last_model: Option<String>,
     /// Estimated size of `history` in tokens (3 bytes per token, 4.9.12).
     pub used_tokens: u64,
+    /// When each item was written: milliseconds since the epoch, taken from the
+    /// `ts` of the line it came from. An item whose line had no readable time is
+    /// left out, and the window shows no time for it.
+    pub times: HashMap<u64, i64>,
+}
+
+/// Read the `ts` the chat log writes, `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC), as
+/// milliseconds since the epoch. Anything else is `None`: this is not a general
+/// date parser, and a line written by another version is not guessed at.
+pub fn parse_ts_ms(text: &str) -> Option<i64> {
+    let b = text.as_bytes();
+    let digits = |from: usize, len: usize| -> Option<i64> {
+        let part = b.get(from..from + len)?;
+        part.iter()
+            .all(u8::is_ascii_digit)
+            .then(|| part.iter().fold(0i64, |n, d| n * 10 + i64::from(d - b'0')))
+    };
+    let punct_ok = b.len() == 24
+        && [
+            (4, b'-'),
+            (7, b'-'),
+            (10, b'T'),
+            (13, b':'),
+            (16, b':'),
+            (19, b'.'),
+            (23, b'Z'),
+        ]
+        .iter()
+        .all(|&(at, c)| b[at] == c);
+    if !punct_ok {
+        return None;
+    }
+    let (y, m, d) = (digits(0, 4)?, digits(5, 2)?, digits(8, 2)?);
+    let (h, mi, s, ms) = (
+        digits(11, 2)?,
+        digits(14, 2)?,
+        digits(17, 2)?,
+        digits(20, 3)?,
+    );
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || mi > 59 || s > 59 {
+        return None;
+    }
+    let secs = days_from_civil(y, m, d) * 86_400 + h * 3_600 + mi * 60 + s;
+    Some(secs * 1_000 + ms)
+}
+
+/// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's
+/// `days_from_civil`). A day past the end of its month rolls into the next one.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 /// One line that passed the checks.
@@ -62,6 +117,8 @@ struct Line {
     kind: String,
     endpoint: String,
     model: String,
+    /// `ts` in milliseconds, when it could be read.
+    at_ms: Option<i64>,
     body: Value,
 }
 
@@ -78,6 +135,7 @@ fn parse_line(raw: &str, expect_seq: u64) -> Option<Line> {
         kind,
         endpoint: v["endpoint"].as_str().unwrap_or_default().to_owned(),
         model: v["model"].as_str().unwrap_or_default().to_owned(),
+        at_ms: v["ts"].as_str().and_then(parse_ts_ms),
         body: v["body"].clone(),
     })
 }
@@ -98,6 +156,9 @@ struct Builder<'a> {
     next_item: u64,
     dropped_blocks: usize,
     compaction: bool,
+    /// The time of the line being fed; every item it makes gets it.
+    line_at_ms: Option<i64>,
+    times: HashMap<u64, i64>,
 }
 
 impl<'a> Builder<'a> {
@@ -110,12 +171,19 @@ impl<'a> Builder<'a> {
             next_item: 1,
             dropped_blocks: 0,
             compaction: false,
+            line_at_ms: None,
+            times: HashMap::new(),
         }
     }
 
+    /// The next item number. Every item is made through here, so this is where
+    /// it takes the time of the line it came from.
     fn item_id(&mut self) -> u64 {
         let id = self.next_item;
         self.next_item += 1;
+        if let Some(at) = self.line_at_ms {
+            self.times.insert(id, at);
+        }
         id
     }
 
@@ -132,6 +200,7 @@ impl<'a> Builder<'a> {
     }
 
     fn feed(&mut self, line: &Line) -> Result<(), ResumeError> {
+        self.line_at_ms = line.at_ms;
         match line.kind.as_str() {
             "out" => self.out(&line.body),
             "in" => self.assistant(&line.body),
@@ -358,6 +427,7 @@ fn finish(
         dropped += 1;
     }
     let dropped_blocks = b.dropped_blocks;
+    let times = b.times;
     let mut history = Vec::new();
     let mut items = Vec::new();
     for (i, turn) in b.turns.into_iter().enumerate() {
@@ -376,5 +446,6 @@ fn finish(
         last_endpoint,
         last_model,
         used_tokens: tokens(total),
+        times,
     }
 }

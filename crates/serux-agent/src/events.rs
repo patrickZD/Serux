@@ -194,6 +194,15 @@ impl TurnError {
     }
 }
 
+/// When one restored item was written (`ItemTimes`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemTime {
+    pub item_id: ItemId,
+    /// Milliseconds since the epoch, from the `ts` of the line in `chat.jsonl`.
+    pub at_ms: i64,
+}
+
 /// Token counts for the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,6 +251,12 @@ pub enum EventBody {
     },
     ItemCompleted {
         item: Item,
+    },
+    /// Sent once by a resume, before the restored items: when each of them was
+    /// written. The window shows these times instead of the moment the items
+    /// arrive, so reopening a conversation does not make it look new.
+    ItemTimes {
+        times: Vec<ItemTime>,
     },
     StepLimit {
         turn: u64,

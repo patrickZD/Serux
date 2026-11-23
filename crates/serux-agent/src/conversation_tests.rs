@@ -815,6 +815,39 @@ fn resume_op_replaces_the_conversation_and_the_next_send_carries_the_old_history
 }
 
 #[test]
+fn resume_op_tells_the_window_when_each_restored_item_was_written_before_the_items() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+
+    e.conv.resume("old", None).unwrap();
+
+    let got = bodies(&e);
+    let times_at = got
+        .iter()
+        .position(|b| matches!(b, EventBody::ItemTimes { .. }))
+        .expect("an ItemTimes event");
+    let first_item = got
+        .iter()
+        .position(|b| matches!(b, EventBody::ItemCompleted { .. }))
+        .expect("an item");
+    assert!(times_at > 1, "after Reset and ConversationChanged");
+    assert!(times_at < first_item, "before the first item");
+    let EventBody::ItemTimes { times } = &got[times_at] else {
+        unreachable!()
+    };
+    assert!(!times.is_empty());
+    // The stored fixture was written on 2026-11-22; the clock of this run is later.
+    assert!(times.iter().all(|t| t.at_ms == 1_795_341_600_000));
+    let ids: Vec<u64> = times.iter().map(|t| t.item_id).collect();
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        ids, sorted,
+        "in item order, so the event is the same every time"
+    );
+}
+
+#[test]
 fn resume_op_a_running_turn_is_busy_and_nothing_is_touched() {
     let e = env(vec![Reply::Hang(vec![StreamEvent::TextDelta("x".into())])]);
     store(&e, "old", STORED);

@@ -13,7 +13,7 @@ use serde::Serialize;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 
-use crate::events::{AiEvent, Item, Reference};
+use crate::events::{AiEvent, Item, ItemTime, Reference};
 use crate::ports::{EventSink, Outbound, Protocol, Providers, ResolveError, Resolved};
 use crate::reduce::reduce;
 use crate::resume::{rebuild, ResumeError as RebuildError, Target};
@@ -346,11 +346,19 @@ impl Conversation {
         g.device = None;
         g.last_context = None;
         let truncated_turns = rebuilt.dropped_turns;
+        // In item order, so the event is the same every time for the same record.
+        let mut times: Vec<ItemTime> = rebuilt
+            .times
+            .iter()
+            .map(|(&item_id, &at_ms)| ItemTime { item_id, at_ms })
+            .collect();
+        times.sort_unstable_by_key(|t| t.item_id);
         let data = ResumeData {
             id: new_id,
             endpoint: res.endpoint,
             history: rebuilt.history,
             items: rebuilt.items,
+            times,
             used_tokens: rebuilt.used_tokens,
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,

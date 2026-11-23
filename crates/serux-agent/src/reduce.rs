@@ -205,6 +205,10 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     s.opened = true;
     s.emit(out, EventBody::ConversationChanged { id: d.id });
     s.next_item = d.items.iter().map(Item::id).max().unwrap_or(0) + 1;
+    // The times go first, so the window has them when each item arrives.
+    if !d.times.is_empty() {
+        s.emit(out, EventBody::ItemTimes { times: d.times });
+    }
     for item in d.items {
         s.items.push(item.clone());
         s.emit(out, EventBody::ItemCompleted { item });

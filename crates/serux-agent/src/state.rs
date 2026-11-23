@@ -7,7 +7,7 @@ use serux_llm::{History, Opaque, RedactError, Redacted, Redactor, WireMessage};
 use serux_llm::{StreamEvent, TurnRequest};
 
 use crate::budget::ContextMeter;
-use crate::events::{AiEvent, EventBody, Item, ItemId, Reference, TurnError};
+use crate::events::{AiEvent, EventBody, Item, ItemId, ItemTime, Reference, TurnError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +83,8 @@ pub struct ResumeData {
     pub endpoint: EndpointRef,
     pub history: Vec<WireMessage>,
     pub items: Vec<Item>,
+    /// When each item was written, in milliseconds since the epoch, by item id.
+    pub times: Vec<ItemTime>,
     /// Estimated size of `history`, in tokens.
     pub used_tokens: u64,
     pub dropped_turns: usize,

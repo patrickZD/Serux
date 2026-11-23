@@ -40,6 +40,11 @@ export interface ChatState {
   growing: ItemId | null;
   /** Arrival time and model per item id, only for items this window saw start. */
   meta: Readonly<Record<ItemId, ItemMeta>>;
+  /**
+   * Times a resume announced for items that have not arrived yet. An item takes its
+   * entry when it shows up, so a restored conversation shows when it was written.
+   */
+  pendingTimes: Readonly<Record<ItemId, number>>;
   /** Model of the turn in flight; stamped onto model items that start in it. */
   turnModel: string | null;
 }
@@ -58,6 +63,7 @@ export function emptyChat(): ChatState {
     stepLimit: null,
     growing: null,
     meta: {},
+    pendingTimes: {},
     turnModel: null,
   };
 }
@@ -144,6 +150,8 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
     case "item_started":
     case "item_completed":
       return reduceItem(s, e);
+    case "item_times":
+      return { ...s, pendingTimes: Object.fromEntries(e.times.map((t) => [t.itemId, t.atMs])) };
     case "item_delta":
       return sealed(s) ? s : { ...s, items: grow(s.items, e.itemId, e.delta) };
     case "step_limit":
@@ -170,16 +178,26 @@ function reduceItem(s: ChatState, e: Extract<AiEvent, { type: "item_started" | "
     return s;
   }
   const growing = !isModelItem(e.item) ? s.growing : e.type === "item_started" ? e.item.itemId : s.growing === e.item.itemId ? null : s.growing;
-  return { ...s, items: put(s.items, e.item), growing, meta: stamp(s, e.item) };
+  return { ...s, items: put(s.items, e.item), growing, ...stamp(s, e.item) };
 }
 
-/** Records time and model on first sight of an item; later events keep the first record. */
-function stamp(s: ChatState, item: Item): ChatState["meta"] {
+/**
+ * Records time and model on first sight of an item; later events keep the first
+ * record. A time the record announced (`item_times`) is used and used up; any other
+ * item gets the moment it arrived.
+ */
+function stamp(s: ChatState, item: Item): Pick<ChatState, "meta" | "pendingTimes"> {
   if (s.meta[item.itemId] !== undefined) {
-    return s.meta;
+    return { meta: s.meta, pendingTimes: s.pendingTimes };
   }
   const model = item.kind === "user" || item.kind === "notice" ? null : s.turnModel;
-  return { ...s.meta, [item.itemId]: { at: Date.now(), model } };
+  const written = s.pendingTimes[item.itemId];
+  const rest = { ...s.pendingTimes };
+  delete rest[item.itemId];
+  return {
+    meta: { ...s.meta, [item.itemId]: { at: written ?? Date.now(), model } },
+    pendingTimes: written === undefined ? s.pendingTimes : rest,
+  };
 }
 
 /** The growing item of a stopped turn keeps what arrived and says it was cut. */

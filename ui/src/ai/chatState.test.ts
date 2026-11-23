@@ -305,6 +305,61 @@ describe("which item is still growing (T58)", () => {
 describe("window-side item metadata (time and model)", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("shows a restored item at the time it was written, not at the moment it arrived", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(9_999_000);
+    const written = 1_795_341_605_250;
+    let s = run(emptyChat(), [{ seq: 1, conversation: "c1", type: "conversation_changed", id: "c1" }]);
+
+    s = run(
+      s,
+      stream(2, [
+        { type: "item_times", times: [{ itemId: 1, atMs: written }, { itemId: 2, atMs: written + 4000 }] },
+        { type: "item_completed", item: user(1, "hi") },
+        { type: "item_completed", item: assistant(2, "yo") },
+      ]),
+    );
+
+    expect(s.meta[1]?.at).toBe(written);
+    expect(s.meta[2]?.at).toBe(written + 4000);
+  });
+
+  it("falls back to the arrival time for an item the record gave no time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(777);
+    let s = run(emptyChat(), [{ seq: 1, conversation: "c1", type: "conversation_changed", id: "c1" }]);
+
+    s = run(
+      s,
+      stream(2, [
+        { type: "item_times", times: [{ itemId: 1, atMs: 5000 }] },
+        { type: "item_completed", item: user(1, "hi") },
+        { type: "item_completed", item: assistant(2, "yo") },
+      ]),
+    );
+
+    expect(s.meta[1]?.at).toBe(5000);
+    expect(s.meta[2]?.at).toBe(777);
+  });
+
+  it("uses a time only once: a later item with the same number is a new item", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(300);
+    let s = run(emptyChat(), [{ seq: 1, conversation: "c1", type: "conversation_changed", id: "c1" }]);
+    s = run(
+      s,
+      stream(2, [
+        { type: "item_times", times: [{ itemId: 1, atMs: 5000 }] },
+        { type: "item_completed", item: user(1, "hi") },
+      ]),
+    );
+
+    s = run(s, [{ seq: 4, conversation: "c1", type: "reset" }]);
+    s = run(s, [{ seq: 5, conversation: "c1", type: "item_started", item: user(1, "new chat") }]);
+
+    expect(s.meta[1]?.at).toBe(300);
+  });
+
   it("records the arrival time of an item and the model of the turn it belongs to", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);

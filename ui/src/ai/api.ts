@@ -86,6 +86,8 @@ export type AiEventBody =
   | { type: "item_started"; item: Item }
   | { type: "item_delta"; itemId: ItemId; delta: string }
   | { type: "item_completed"; item: Item }
+  /** A resume sends this once before the restored items: when each was written. */
+  | { type: "item_times"; times: { itemId: ItemId; atMs: number }[] }
   | { type: "step_limit"; turn: number; steps: number }
   | {
       type: "turn_completed";

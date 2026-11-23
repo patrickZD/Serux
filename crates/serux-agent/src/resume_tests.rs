@@ -333,6 +333,93 @@ fn calls_are_answered(history: &[WireMessage]) -> bool {
     })
 }
 
+fn line(seq: u64, ts: &str, kind: &str, body: serde_json::Value) -> String {
+    json!({
+        "v": 1, "seq": seq, "ts": ts, "turn": 1, "kind": kind,
+        "endpoint": "lab", "model": "model-x", "body": body,
+    })
+    .to_string()
+}
+
+/// 2026-11-22T10:00:00Z in milliseconds since the epoch.
+const T0_MS: i64 = 1_795_341_600_000;
+
+#[test]
+fn resume_rebuild_items_carry_the_time_their_line_was_written() {
+    let out = line(
+        0,
+        "2026-11-22T10:00:00.000Z",
+        "out",
+        json!({"messages": [{"role": "user", "content": [{"type": "text", "text": "hello"}]}]}),
+    );
+    let reply = line(
+        1,
+        "2026-11-22T10:00:05.250Z",
+        "in",
+        json!({"role": "assistant", "content": [{"type": "text", "text": "hi"}]}),
+    );
+
+    let r = rebuild(
+        &[out.as_str(), reply.as_str()],
+        &anthropic(200_000),
+        &Identity,
+    )
+    .unwrap();
+
+    let user = r
+        .items
+        .iter()
+        .find(|i| matches!(i, Item::User { .. }))
+        .unwrap();
+    let assistant = r
+        .items
+        .iter()
+        .find(|i| matches!(i, Item::Assistant { .. }))
+        .unwrap();
+    assert_eq!(r.times.get(&user.id()), Some(&T0_MS));
+    assert_eq!(r.times.get(&assistant.id()), Some(&(T0_MS + 5_250)));
+}
+
+#[test]
+fn resume_rebuild_a_line_with_an_unreadable_time_still_gives_its_items_without_one() {
+    let out = line(
+        0,
+        "yesterday-ish",
+        "out",
+        json!({"messages": [{"role": "user", "content": [{"type": "text", "text": "hello"}]}]}),
+    );
+
+    let r = rebuild(&[out.as_str()], &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(r.items.len(), 1);
+    assert!(r.times.is_empty());
+}
+
+#[test]
+fn resume_parse_ts_reads_the_format_the_chat_log_writes_and_nothing_else() {
+    use crate::resume::parse_ts_ms;
+    assert_eq!(parse_ts_ms("1970-01-01T00:00:00.000Z"), Some(0));
+    assert_eq!(parse_ts_ms("1970-01-01T00:00:01.007Z"), Some(1_007));
+    assert_eq!(parse_ts_ms("2026-11-22T10:00:00.000Z"), Some(T0_MS));
+    // A leap day, and the day after a leap year's end.
+    assert_eq!(
+        parse_ts_ms("2024-02-29T00:00:00.000Z"),
+        Some(19_782 * 86_400_000)
+    );
+    for bad in [
+        "",
+        "2026-11-22",
+        "2026-11-22T10:00:00Z",
+        "2026-13-22T10:00:00.000Z",
+        "2026-11-32T10:00:00.000Z",
+        "2026-11-22T25:00:00.000Z",
+        "2026-11-22T10:00:00.000+08:00",
+        "not a time at all, but long enough",
+    ] {
+        assert_eq!(parse_ts_ms(bad), None, "{bad:?}");
+    }
+}
+
 proptest! {
     #[test]
     fn resume_rebuild_invariants_hold_at_any_cut_and_after_any_bad_line(
