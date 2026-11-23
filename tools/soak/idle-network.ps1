@@ -31,6 +31,14 @@
 .PARAMETER IntervalSeconds
   How often to look at the process's connections.
 
+.PARAMETER ConfiguredEndpoint
+  The "endpoint set up, no conversation" case (T67, AC-46). Before Serux starts,
+  an endpoints.toml is written to the clean data folder. Its address is a
+  listener this script opens on 127.0.0.1 (location "private"), so any request
+  Serux made to the endpoint, even a "test connection" or a model list, would
+  arrive there and be counted. Nothing is typed into the window: the expected
+  count is 0 (RL-13, no telemetry, nothing is sent to an endpoint unasked).
+
 .PARAMETER Pktmon
   Also run `pktmon` for the same period (needs an elevated PowerShell) and leave
   the capture next to the report.
@@ -40,13 +48,20 @@
 
 .EXAMPLE
   .\tools\soak\idle-network.ps1 -Minutes 2 -IntervalSeconds 1   # a quick try
+
+.EXAMPLE
+  .\tools\soak\idle-network.ps1 -Minutes 60 -ConfiguredEndpoint  # AC-46, endpoint set up
+
+.EXAMPLE
+  .\tools\soak\idle-network.ps1 -Minutes 1 -IntervalSeconds 1 -ConfiguredEndpoint  # one minute try
 #>
 [CmdletBinding()]
 param(
   [int]$Minutes = 60,
   [string]$ExePath = "",
   [int]$IntervalSeconds = 5,
-  [switch]$Pktmon
+  [switch]$Pktmon,
+  [switch]$ConfiguredEndpoint
 )
 
 $ErrorActionPreference = "Stop"
@@ -71,6 +86,31 @@ $csv = Join-Path $outDir "idle-network-$stamp.csv"
 $home_ = Join-Path $env:TEMP "serux-idle-$stamp"
 New-Item -ItemType Directory -Force -Path $home_ | Out-Null
 $env:SERUX_HOME = $home_
+
+# The stand-in for a model endpoint: a listener that counts every connection made
+# to it. Serux must make none while nobody talks to the AI.
+$listener = $null
+$endpointPort = 0
+$endpointHits = 0
+if ($ConfiguredEndpoint) {
+  $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $endpointPort = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
+  $toml = @(
+    'schema_version = 1',
+    'default = "main"',
+    '',
+    '[[endpoint]]',
+    'id = "main"',
+    'name = "Idle check"',
+    'protocol = "openai"',
+    "base_url = `"http://127.0.0.1:$endpointPort/v1`"",
+    'model = "idle-check"',
+    'location = "private"'
+  ) -join "`n"
+  [System.IO.File]::WriteAllText((Join-Path $home_ "endpoints.toml"), $toml + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host "Endpoint configured at 127.0.0.1:$endpointPort (counting connections to it)"
+}
 
 function Get-FamilyIds([int]$RootId) {
   # The process and everything it started (WebView2 runs as child processes).
@@ -111,6 +151,10 @@ try {
     if ($proc.HasExited) { throw "Serux exited after $([int]((Get-Date) - $started).TotalSeconds) seconds." }
     $ids = Get-FamilyIds $proc.Id
     $samples += 1
+    while ($listener -and $listener.Pending()) {
+      $listener.AcceptTcpClient().Close()
+      $endpointHits += 1
+    }
     foreach ($c in Get-NetTCPConnection -ErrorAction SilentlyContinue) {
       if ($ids.Contains([int]$c.OwningProcess)) {
         $key = "{0}|{1}:{2}|{3}:{4}|{5}" -f "tcp", $c.LocalAddress, $c.LocalPort, $c.RemoteAddress, $c.RemotePort, $c.OwningProcess
@@ -147,6 +191,10 @@ try {
   }
 }
 finally {
+  if ($listener) {
+    while ($listener.Pending()) { $listener.AcceptTcpClient().Close(); $endpointHits += 1 }
+    $listener.Stop()
+  }
   if ($pktmonOn) { pktmon stop | Out-Null }
   if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
 }
@@ -167,6 +215,11 @@ $lines += "  samples taken    : $samples, one every $IntervalSeconds s"
 $lines += "  data folder      : $home_ (empty at start)"
 $lines += "  connections seen : $($rows.Count) (tcp and udp, any address)"
 $lines += "  TCP leaving this machine : $($external.Count)"
+if ($ConfiguredEndpoint) {
+  $toEndpoint = @($rows | Where-Object { $_.Protocol -eq "tcp" -and $_.Remote -eq "127.0.0.1:$endpointPort" })
+  $lines += "  endpoint configured      : 127.0.0.1:$endpointPort, no conversation started"
+  $lines += "  connections to endpoint  : $endpointHits accepted, $($toEndpoint.Count) seen in samples (AC-46 expects 0 and 0)"
+}
 $lines += ""
 if ($external.Count -gt 0) {
   $lines += "TCP connections to another machine (AC-46 expects none):"

@@ -6,6 +6,8 @@ import { AiPanel } from "../ai/AiPanel";
 import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
 import { createFakeHistory, listItem } from "../ai/fakeHistory";
 import { initI18n } from "../i18n";
+import { Endpoints } from "../settings/Endpoints";
+import type { EndpointsApi, EndpointView } from "../settings/endpointsApi";
 
 // AC-50 (RL-03), window side (T43): a password typed for an SSH login must leave
 // no trace in anything the window holds. The backend side is in
@@ -305,5 +307,79 @@ describe("the canary in the chat box and the history search (AC-91 to AC-99)", (
 
     await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
     expect(found(snapshot())).toBe(false);
+  });
+});
+
+// AC-65 (RL-03), window side (T67): an endpoint key typed into the settings form
+// is held by the form until Save or Cancel and by nothing else. The backend side
+// is `src-tauri/src/ai_canary.rs` and `crates/serux-store/tests/canary.rs`.
+describe("the canary endpoint key in the settings form (AC-65)", () => {
+  const KEY = "CANARY-t67-K3y-91ab-7d40";
+  const keyHits = (text: string) => {
+    const bytes = new TextEncoder().encode(KEY);
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const all = [KEY, KEY.toLowerCase(), btoa(KEY), hex, hex.toUpperCase(), encodeURIComponent(KEY)];
+    return all.filter((x) => text.includes(x));
+  };
+  const saved: EndpointView = {
+    id: "main",
+    name: "Claude",
+    protocol: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    model: "claude-opus-5-5",
+    location: "cloud",
+    hasKey: true,
+    effort: null,
+    compat: null,
+    proxy: null,
+    fallbacks: null,
+    contextTokens: null,
+    tools: "yes",
+    isDefault: true,
+  };
+
+  async function typeKey() {
+    const api: EndpointsApi = {
+      list: vi.fn(async () => ({ endpoints: [], default: null, problem: null })),
+      save: vi.fn(async () => saved),
+      remove: vi.fn(async () => undefined),
+      setDefault: vi.fn(async () => undefined),
+      test: vi.fn(async () => undefined),
+    };
+    render(<Endpoints api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "My Claude" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://api.anthropic.com" } });
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: KEY } });
+    return api;
+  }
+
+  it("is found by the snapshot while it is in the field, so a zero count later means something", async () => {
+    await typeKey();
+
+    expect(keyHits(snapshot())).toContain(KEY);
+  });
+
+  it("is in no part of the window once the endpoint was saved, and went to the backend once", async () => {
+    const api = await typeKey();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+
+    expect(keyHits(snapshot())).toEqual([]);
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((api.save as ReturnType<typeof vi.fn>).mock.calls[0])).toContain(KEY);
+    expect(snapshot()).toContain("Add endpoint");
+  });
+
+  it("is in no part of the window once the form was cancelled", async () => {
+    const api = await typeKey();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+
+    expect(keyHits(snapshot())).toEqual([]);
+    expect(api.save).not.toHaveBeenCalled();
   });
 });

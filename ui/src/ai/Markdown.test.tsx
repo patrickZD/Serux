@@ -157,7 +157,9 @@ describe("Markdown while streaming", () => {
       expect(c.querySelector("img, script, [href]")).toBeNull();
       cleanup();
     }
-  });
+    // One render per character of the sample: it runs in a second alone and several
+    // times that when the whole suite runs at once, so it gets more than the default 5 s.
+  }, 60_000);
 
   it("changes only the last block when text is appended to it", () => {
     const before = parseMarkdown("one\n\ntwo\n\nthr");
@@ -175,7 +177,9 @@ describe("Markdown while streaming", () => {
     view.rerender(<Markdown text={`${text}tail`} />);
     const end = performance.now();
     expect(text.length).toBeGreaterThanOrEqual(50_000);
-    expect(grown - start).toBeLessThan(3000);
-    expect(end - grown).toBeLessThan(3000);
-  });
+    // About 0.3 s alone. The bound is wide because the suite runs in parallel on a busy
+    // machine; it still fails for a parser that goes quadratic on a long message.
+    expect(grown - start).toBeLessThan(10_000);
+    expect(end - grown).toBeLessThan(10_000);
+  }, 60_000);
 });

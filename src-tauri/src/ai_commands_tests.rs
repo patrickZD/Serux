@@ -1282,3 +1282,9 @@ mod conversation_e2e;
 
 #[path = "ai_e2e.rs"]
 mod ai_e2e;
+
+#[path = "ai_resilience.rs"]
+mod ai_resilience;
+
+#[path = "ai_canary.rs"]
+mod ai_canary;

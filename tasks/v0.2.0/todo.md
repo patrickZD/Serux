@@ -161,7 +161,8 @@ product_version: v0.2.0
   - Verify：`npm test`（两次操作内出现卡片、草稿不被覆盖、移除、跳回调用 `scrollToLine`、卡片字段）；`GATE`；手动：真实窗口里在 COM 和 SSH 各选一段。
   - 依赖：T58。文件：`ui/src/terminal/SelectionBar.tsx`、`ui/src/terminal/TerminalPanel.tsx`（改）、`ui/src/ai/{ReferenceCard.tsx,references.ts}`、`ui/src/ai/Composer.tsx`。规模：M。
   - 进度 T60（2026-11-23）：完成，只改了界面。新增 `terminal/{SelectionBar.tsx,jump.ts,useSelectionBar.ts,useQuoteActions.ts}`、`ai/{references.ts,ReferenceCard.tsx,useReferences.ts}`；`ai_send` 的 `refs` 现在带卡片（`AiApi.send(device, text, refs)`），发送成功清卡片、失败保留。定位不靠猜：以选区首行文字在会话记录里搜，用时间列挑最近的命中，再取 `record_window` 与选区逐行核对，全部一致才生成卡片，否则提示“无法在会话记录里定位这段选区”。`npm test` 全量 2131 个，`cargo test --workspace` 1503 个，typecheck、lint、`check:i18n`、`check:contrast`、`check:licenses`、clippy、fmt 通过。变异检查六次（不核对窗口、refs 恒空、“发送到对话”也聚焦、忽略时间列、新对话不清卡片、预览用 `dangerouslySetInnerHTML`），均被抓到并已还原。界面未在真实窗口里看过。
-  - 与任务原文的差别：（1）没有时间线引用、内联对话、本机 PowerShell 浮条（ADR-0034 的 v0.2 范围外）。（2）选区超过 200 行直接拒绝并提示，没做 ADR-0034 写的“400 行或 32 KB 截断并标注”，上限来自 `record_window` 的 200 行。（3）比较前去掉记录里以文字形式保存的颜色序列，并把连续空白折成一个空格；发出的（tx）行不参与比较但计入行数。（4）选区含进度条行（``）、凭据行（`secret redacted`）或折行时对不上，只提示无法定位，不放宽匹配。（5）命中超过 200 行、多个命中都通过核对又没有时间可用、选区取不到时间且有重复文字，三种情况都不生成卡片。（6）设备名取自会话记录里的 `deviceName`，没有录制的演示终端无法定位。（7）同一段记录引用两次只留一张卡片。（8）跳回原文按文字在 xterm 缓冲区里找，高亮的长度是“行数乘列数”，折行时略不准。（9）没有 `Ctrl+I`、`Ctrl+L`（属 T65）。
+  - 与任务原文的差别：（1）没有时间线引用、内联对话、本机 PowerShell 浮条（ADR-0034 的 v0.2 范围外）。（2）选区超过 200 行直接拒绝并提示，没做 ADR-0034 写的“400 行或 32 KB 截断并标注”，上限来自 `record_window` 的 200 行。（3）比较前去掉记录里以文字形式保存的颜色序列，并把连续空白折成一个空格；发出的（tx）行不参与比较但计入行数。（4）选区含进度条行（`
+`）、凭据行（`secret redacted`）或折行时对不上，只提示无法定位，不放宽匹配。（5）命中超过 200 行、多个命中都通过核对又没有时间可用、选区取不到时间且有重复文字，三种情况都不生成卡片。（6）设备名取自会话记录里的 `deviceName`，没有录制的演示终端无法定位。（7）同一段记录引用两次只留一张卡片。（8）跳回原文按文字在 xterm 缓冲区里找，高亮的长度是“行数乘列数”，折行时略不准。（9）没有 `Ctrl+I`、`Ctrl+L`（属 T65）。
   - **遗留缺陷（需要改 Rust，本任务没改）：** 后端 `read_ref` 按 `ai_send` 带的 `device` 找会话目录。卡片来自标签 A、切到标签 B 再发送时，`device` 是 B，读不到 A 的连接，返回 `Unavailable`。要在 `refs` 里带设备或会话名，或让 `read_ref` 按连接 id 查会话。前端暂无限制也无提示。
 
 - [x] **T61 `@` 引用最近 N 行和时间段，发送前的脱敏预览（F-CTX-02、F-CTX-04、AC-68）**
@@ -223,11 +224,13 @@ product_version: v0.2.0
   - 验收：扩展 v0.1 的金丝雀测试：金丝雀口令跑完 SSH 密码登录和一次带工具调用的 AI 对话，mock 端点记录的请求体、`chat.jsonl`、会话目录、前端状态快照中命中 0；金丝雀 key 配置端点后，`config.toml`、`endpoints.toml`、设备档案、`chat.jsonl`、`events.jsonl`、日志、导出、前端快照中命中 0。mock 端点依次断网、401、超时、持续 429 时，`MemLink` 回显终端的按键延迟不超过 `<INPUT_LATENCY_MS>`。空跑脚本加上“已配置端点但不对话”的场景，1 小时内没有发往端点的连接。
   - Verify：`cargo test -p serux-store --test canary`、`npm test -- canary`、`cargo test -p serux-app ai_resilience`；`tools/soak/idle-network.ps1` 跑 1 分钟试跑，1 小时由你跑（同 v0.1 的 T44）；`GATE`。
   - 依赖：T64。文件：`crates/serux-store/tests/canary.rs`、`ui/src/test/canary.test.tsx`、`src-tauri/tests/ai_resilience.rs`、`tools/soak/idle-network.ps1`。规模：M。
+  - 进度 T67（2026-11-23）：代码和测试完成，1 小时空跑待用户执行。`src-tauri/src/ai_canary.rs`（口令和 key 走完 SSH 登录、端点配置、带 `read_terminal` 的对话，扫描请求、会话目录、对话目录、`config.toml`、`endpoints.toml`、`devices.json`、导出、前端事件；每条有“先找得到”的对照）、`src-tauri/src/ai_resilience.rs`（断网、401、超时、持续 429、无响应时 `MemLink` 回显的按键延迟，用调度轮数加墙钟，`INPUT_LATENCY_MS` 取 v0.1 的 50）都作为 `ai_commands_tests` 的子模块，不在 `src-tauri/tests/`。`tools/soak/idle-network.ps1` 加 `-ConfiguredEndpoint`。1 小时命令：`.\tools\soak\idle-network.ps1 -Minutes 60 -ConfiguredEndpoint`。
 
 - [ ] **T68 版本号、安装包、发布说明与实机检查单**
   - 验收：版本号改为 0.2.0（`package.json`、各 `Cargo.toml`、`tauri.conf.json`）。NSIS 安装包构建成功，记录体积和 SHA-256，与 v0.1（3,684,565 字节）对比。`docs/release-notes/v0.2.0.md` 草稿：新功能、数据会发往哪里、脱敏范围和已知限制（规则匹配可能漏掉未登记格式的密钥，§4.11）、不支持 HTTP 代理。`tests/hil/v0.2.0-checklist.md`：真实 Claude API 和私有端点各跑一次、首次外发确认、`<DEFAULT_EFFORT>` 的 `medium` 与 `high` 对比、真实窗口里的选中引用和流式、轮播，以及 v0.1 检查单里仍未执行的项。
   - Verify：`npm run tauri build`；安装包冒烟（空数据目录启动、没有端点时终端可用）；文档检查三件套 0 错误；`GATE`。
   - 依赖：全部。文件：`package.json`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.2.0.md`、`tests/hil/v0.2.0-checklist.md`、各 `Cargo.toml` 的版本行。规模：M。
+  - 进度 T68（2026-11-23）：代码和文档部分完成，**不勾**：安装包冒烟、实机检查单、T49 真实端点冒烟、T67 都没做完。版本号改为 0.2.0（根 `Cargo.toml` 的 `workspace.package.version`、`package.json`、`tauri.conf.json`、两个锁文件里本项目的条目，用 `cargo update --workspace --offline` 生成，依赖版本没变）。`npm run tauri build` 成功：`Serux_0.2.0_x64-setup.exe` 5,432,777 字节（5.18 MiB），SHA-256 `852e5335cc7162a2ba82af09c4fc518661f05bca6d7fb768b5ab1f52ce391b2c`；v0.1 是 3,684,565 字节，增加 1,748,212 字节（约 1.47 倍）；`serux.exe` 19,800,064 字节（v0.1 13,878,272）。版本号变化让 `App.test.tsx` 里 6 个用例失败（轮播在启动时打开，拦住了 `Esc`、设备栏等），改为默认设置带 `whatsNewSeen: pkg.version`，首次启动那条显式带 `null`。`docs/release-notes/v0.2.0.md` 草稿、`tests/hil/v0.2.0-checklist.md` 补入 H-01、H-72、H-EF、H-63、H-02、H-68、H-69、H-74、H-UI2、H-73、H-PK、H-V1。
 
 ### 检查点 C6（T68 之后）
 

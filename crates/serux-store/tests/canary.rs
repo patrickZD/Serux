@@ -312,3 +312,89 @@ fn a_conversation_directory_and_its_list_hold_no_canary() {
     );
     assert!(chat_text.contains("why does it hang"));
 }
+
+/// T67, AC-65: an endpoint with a key. The key goes to the credential store
+/// (the app-level flow in `ai_canary` covers that side); the endpoint list and
+/// the settings file hold only the reference to it.
+const ENDPOINT_KEY: &str = "CANARY-t67-K3y-91ab-7d40";
+
+/// Names of the files under `root` that hold `secret` in any spelling.
+fn files_holding(root: &Path, secret: &str) -> Vec<String> {
+    let hex: String = secret.bytes().map(|b| format!("{b:02x}")).collect();
+    let spellings = [
+        secret.to_owned(),
+        secret.to_lowercase(),
+        STANDARD.encode(secret),
+        URL_SAFE_NO_PAD.encode(secret),
+        hex.to_uppercase(),
+        hex,
+    ];
+    let mut found = Vec::new();
+    for (path, text) in files_under(root) {
+        if spellings.iter().any(|s| text.contains(s)) {
+            found.push(path.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    found.sort();
+    found
+}
+
+fn configure_endpoint(home: &Path) {
+    let text = r#"
+schema_version = 1
+default = "main"
+
+[[endpoint]]
+id = "main"
+name = "Main"
+protocol = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-opus-5-5"
+location = "cloud"
+key_ref = "cred://endpoint/main"
+"#;
+    fs::write(home.join(serux_store::endpoints::ENDPOINTS_FILE), text).expect("seed");
+    let loaded = serux_store::endpoints::load(home).expect("load");
+    assert!(loaded.problem.is_none(), "{:?}", loaded.problem);
+    serux_store::endpoints::save(home, &loaded.endpoints).expect("save endpoints");
+    let config = serux_store::config::Config::default();
+    serux_store::config::save(home, &config).expect("save config");
+}
+
+#[test]
+fn an_endpoint_with_a_key_leaves_it_out_of_the_endpoint_list_and_the_settings() {
+    let home = Home::new("endpoint");
+
+    configure_endpoint(&home.0);
+
+    assert_eq!(files_holding(&home.0, ENDPOINT_KEY), Vec::<String>::new());
+    // Not vacuous: both files exist and the endpoint names its reference.
+    let list = fs::read_to_string(home.0.join("endpoints.toml")).expect("list");
+    assert!(list.contains("cred://endpoint/main"), "{list}");
+    assert!(home.0.join("config.toml").is_file());
+}
+
+#[test]
+fn control_a_key_put_in_the_endpoint_list_or_the_settings_is_found_in_any_spelling() {
+    let home = Home::new("endpoint-control");
+    configure_endpoint(&home.0);
+    let b64 = STANDARD.encode(ENDPOINT_KEY);
+    let hex: String = ENDPOINT_KEY.bytes().map(|b| format!("{b:02x}")).collect();
+    for (file, planted) in [
+        ("endpoints.toml", ENDPOINT_KEY.to_owned()),
+        ("config.toml", b64),
+        ("devices.json", hex.to_uppercase()),
+        ("notes.txt", ENDPOINT_KEY.to_lowercase()),
+    ] {
+        let path = home.0.join(file);
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        fs::write(&path, format!("{old}\n# {planted}\n")).expect("plant");
+    }
+
+    let found = files_holding(&home.0, ENDPOINT_KEY);
+
+    assert_eq!(
+        found,
+        ["config.toml", "devices.json", "endpoints.toml", "notes.txt"]
+    );
+}
