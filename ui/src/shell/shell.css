@@ -832,7 +832,7 @@
 }
 
 .srx-menu__item[aria-checked="true"]::before {
-  content: "¹3";
+  content: "\2713";
   margin-right: 6px;
 }
 
@@ -1309,39 +1309,6 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
 }
-<<<<<<< HEAD
-
-.srx-welcome__foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: auto;
-}
-
-.srx-welcome__skip {
-  padding: 2px 4px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--srx-fg-muted);
-  background: none;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.srx-welcome__skip:hover,
-.srx-welcome__skip[aria-pressed="true"] {
-  color: var(--srx-accent-primary);
-}
-
-.srx-welcome__skip[aria-pressed="true"]::before {
-  content: "¹3";
-  margin-right: 6px;
-}
-
-.srx-welcome__skip:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
-}
 
 .srx-toolstrip__grow {
   flex: 1;
@@ -1369,6 +1336,3 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: -1px;
 }
-=======
->>>>>>> parent of 0e1acb8 (feat(app): add the skip-welcome-page setting (startup.skip_welcome) with the footer toggle)
-
