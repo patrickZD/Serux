@@ -6,6 +6,7 @@ bad inputs. A final test runs them against the real configuration files.
 
 import json
 import pathlib
+import re
 import unittest
 
 SRC_TAURI = pathlib.Path(__file__).resolve().parent.parent / "src-tauri"
@@ -107,6 +108,25 @@ class RealConfigTest(unittest.TestCase):
 
     def test_real_capability_passes(self):
         self.assertEqual(capability_problems(self.load("capabilities/default.json")), [])
+
+    def test_the_page_has_no_inline_style_or_script_for_tauri_to_hash(self):
+        # A release build hashes every inline <style> and <script> of index.html into
+        # the CSP. A hash in style-src makes the browser ignore 'unsafe-inline', and
+        # xterm.js then cannot add the styles it makes at run time: no cursor, no
+        # selection colour, and the font falls back to a proportional one. In
+        # `tauri dev` nothing is hashed, so it only shows in the installed app.
+        html = (SRC_TAURI.parent / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(html, r"(?is)<style[\s>]")
+        # A script tag that loads a file is fine; one with code inside is not.
+        for tag in re.findall(r"(?is)<script([^>]*)>", html):
+            self.assertRegex(tag, r"(?is)\ssrc=", "inline <script> in index.html")
+
+    def test_tauri_is_told_not_to_rewrite_style_src(self):
+        # The same thing, from the other side: whatever inline style gets into the page
+        # later, the CSP that is written here is the one the browser gets.
+        security = self.load("tauri.conf.json")["app"]["security"]
+        self.assertIn("'unsafe-inline'", security["csp"])
+        self.assertIn("style-src", security.get("dangerousDisableAssetCspModification", []))
 
     def test_the_installer_brings_webview2_when_the_machine_has_none(self):
         # AC-15: a clean Windows 10 has no WebView2 runtime. The bootstrapper is

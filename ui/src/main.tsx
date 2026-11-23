@@ -1,3 +1,4 @@
+import "./theme/page.css";
 import "./theme/tokens.css";
 import "./theme/scrollbar.css";
 

@@ -57,9 +57,14 @@ describe("dialogs (DESIGN.md 3.1.12)", () => {
 
 describe("no window scrollbars (DESIGN.md 3.1.12)", () => {
   it("never lets the page itself scroll", () => {
+    // The rule lives in a stylesheet and not in index.html: an inline <style> there is
+    // hashed into the CSP of a release build, which makes the browser ignore 'unsafe-inline'
+    // and blocks the styles xterm.js adds at run time (tools/test_tauri_config.py).
+    const css = readFileSync(resolve(__dirname, "page.css"), "utf8");
     const html = readFileSync(resolve(SRC, "..", "index.html"), "utf8");
 
-    expect(html).toMatch(/#root\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/#root\s*\{[^}]*overflow:\s*hidden/);
+    expect(html).not.toMatch(/<style[\s>]/i);
   });
 
   it("never lets a dialog backdrop scroll: the card scrolls inside", () => {

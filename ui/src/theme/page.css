@@ -1,0 +1,15 @@
+/*
+ * The page itself. These rules were an inline <style> in index.html. A release build
+ * hashes every inline style of that page into the CSP, and a hash in style-src makes the
+ * browser ignore 'unsafe-inline', which then blocks the styles xterm.js makes at run
+ * time (cursor, selection, font). A stylesheet file has no such effect, so keep this
+ * out of index.html (tools/test_tauri_config.py checks it).
+ */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  /* A desktop window, not a page: the window itself never scrolls (DESIGN.md 3.1.12). */
+  overflow: hidden;
+}
