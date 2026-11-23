@@ -11,6 +11,8 @@ testing = []
 
 [dependencies]
 serux-llm = { path = "../serux-llm" }
+# The search adapters, page reading and their types (DESIGN.md 4.2, ADR-0044).
+serux-web = { path = "../serux-web" }
 # Same version `serux-types` and `serux-store` already use. Credential values
 # live in `Zeroizing` containers (DESIGN.md section 4.11, RL-03).
 zeroize = "=1.9.1"

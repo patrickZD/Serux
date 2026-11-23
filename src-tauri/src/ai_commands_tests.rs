@@ -104,6 +104,7 @@ impl Providers for Scripted {
             keys: Arc::new(NoKeys),
             idle_timeout: Duration::from_secs(5),
             tools: true,
+            web_tools: false,
         })
     }
 }

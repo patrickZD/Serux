@@ -16,6 +16,7 @@ use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT};
 use crate::state::{Phase, TurnStep, UserInput};
 use crate::tool_loop;
 use crate::tools::tool_defs;
+use crate::web::schema::web_tool_defs;
 
 /// Output limit of one model answer.
 const MAX_OUTPUT_TOKENS: u32 = 8192;
@@ -231,8 +232,13 @@ fn build_request(
     req.system = Some(Redacted::fixed(SYSTEM_PROMPT));
     req.max_tokens = MAX_OUTPUT_TOKENS;
     // The tool set is fixed (DESIGN.md 4.9.2); an analysis-only endpoint gets none.
+    // The web tools come after the read tools, so a chat without them keeps the
+    // same cached prefix (DESIGN.md 4.9.14).
     if res.tools {
         req.tools = tool_defs();
+        if res.web_tools {
+            req.tools.extend(web_tool_defs());
+        }
     }
     req
 }

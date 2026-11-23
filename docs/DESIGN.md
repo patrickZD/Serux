@@ -1985,7 +1985,7 @@ AI 的联网搜索和网页读取只能是 Serux 自己执行的客户端工具 
 | `web_search` | `query`：字符串，1 到 128 字符。`count`：整数 1 到 10，默认 5。`recency`：可选，`day`、`week`、`month`、`year`。`lang`：可选，`zh`、`en` | 至多 `count` 条：`title`（截到 150 字符）、`url`、`snippet`（截到 400 字符）。外面包 `<web_page source="search" provider="<id>" untrusted="true">`。结果总计超过 `<WEB_SEARCH_RESULT_BYTES>` 时丢弃末尾条目 |
 | `web_fetch` | `url`：字符串，`http` 或 `https`，不含 userinfo，不超过 2048 字符。`start`：可选，整数，抽取后文本的字符偏移，用于读后半部分 | `title`、正文文本、`truncated`、下一段的 `start`。外面包 `<web_page source="fetch" url="<脱敏后的 URL>" untrusted="true">` |
 
-**工具定义（两种协议同一份入参 schema）。** Anthropic 协议作为普通客户端工具，加 `strict: true`，入参收齐后本地校验（§4.10.1），不加任何 `web_search_*`、`web_fetch_*` 类型：
+**工具定义（两种协议同一份入参 schema）。** Anthropic 协议作为普通客户端工具，加 `strict: true`，入参收齐后本地校验（§4.10.1），不加任何 `web_search_*`、`web_fetch_*` 类型。范围（字符数、条数、偏移）写在 `description` 里，不写成 `minimum`、`maximum`、`minLength`、`maxLength`：strict 工具的 schema 不支持数值和字符串约束（2026-11-24 按 claude-api skill 的 JSON Schema 限制核对；支持 `enum` 和 `additionalProperties: false`），与三个读取工具的做法一致（§4.9.2）。范围由本地解析检查，越界返回 `Invalid`：
 
 ```json
 {
@@ -1995,8 +1995,8 @@ AI 的联网搜索和网页读取只能是 Serux 自己执行的客户端工具 
   "input_schema": {
     "type": "object",
     "properties": {
-      "query": { "type": "string", "minLength": 1, "maxLength": 128 },
-      "count": { "type": "integer", "minimum": 1, "maximum": 10 },
+      "query": { "type": "string", "description": "What to search for, 1 to 128 characters." },
+      "count": { "type": "integer", "description": "How many results, 1 to 10. Default 5." },
       "recency": { "type": "string", "enum": ["day", "week", "month", "year"] },
       "lang": { "type": "string", "enum": ["zh", "en"] }
     },
@@ -2014,8 +2014,8 @@ AI 的联网搜索和网页读取只能是 Serux 自己执行的客户端工具 
   "input_schema": {
     "type": "object",
     "properties": {
-      "url": { "type": "string", "maxLength": 2048 },
-      "start": { "type": "integer", "minimum": 0 }
+      "url": { "type": "string", "description": "An http or https address, at most 2048 characters." },
+      "start": { "type": "integer", "description": "Character offset to read from, 0 or more." }
     },
     "required": ["url"],
     "additionalProperties": false
@@ -3277,3 +3277,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-23(n) | §4.9.14 补 HTML 转文本的实现说明（T86）：超深嵌套的处理、`code` 和表格单元格内的规则、链接地址的过滤。不改磁盘格式，不新增依赖 |
 | 2026-11-24(a) | §4.9.14 补 `web_fetch` 的实现说明（T87）：检查顺序、钉连接、重定向、内容类型与编码、缓存、新增的错误类别。不改磁盘格式，不新增依赖（`serux-web` 增加对 `serux-network` 的依赖，§4.2 表已允许） |
 | 2026-11-24(b) | §4.11 联网外发档补实现说明（T88）：占比与剩余字符的算法、私网范围、设备名的匹配边界、与普通类别重叠时的优先级。不改磁盘格式，不新增依赖 |
+| 2026-11-24(c) | §4.9.14 更正联网工具的 schema 示例（T89b）：去掉 `minLength`、`maxLength`、`minimum`、`maximum`，范围改写进 `description`，由本地解析检查。原因：strict 工具不支持数值和字符串约束；原示例与同段的“入参收齐后本地校验”和三个读取工具的写法不一致 |

@@ -127,6 +127,7 @@ struct Rig {
     /// The stop flag the last tool environment was given.
     cancel: Mutex<Option<Arc<AtomicBool>>>,
     tools: AtomicBool,
+    web_tools: AtomicBool,
     context_tokens: AtomicU64,
 }
 
@@ -218,6 +219,7 @@ impl Providers for Arc<Rig> {
             keys: Arc::new(NoKeys),
             idle_timeout: Duration::from_secs(5),
             tools: self.tools.load(Ordering::SeqCst),
+            web_tools: self.web_tools.load(Ordering::SeqCst),
         })
     }
 }
@@ -249,6 +251,7 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         chat: Mutex::new(Vec::new()),
         cancel: Mutex::new(None),
         tools: AtomicBool::new(true),
+        web_tools: AtomicBool::new(false),
         context_tokens: AtomicU64::new(context_tokens),
     });
     let conv = Conversation::new(
@@ -610,6 +613,69 @@ fn tool_loop_an_analysis_only_endpoint_gets_no_tools_and_others_get_the_three() 
         names,
         ["list_connections", "read_terminal", "search_terminal"]
     );
+}
+
+#[test]
+fn web_tools_appear_only_with_a_search_service_enabled() {
+    let e = env(vec![answer("one"), answer("two")]);
+    e.rig.tools.store(true, Ordering::SeqCst);
+    e.rig.web_tools.store(false, Ordering::SeqCst);
+    e.send("hi");
+    assert!(e.until_event(completed));
+    let without: Vec<&str> = e.requests()[0].tools.iter().map(|t| t.name).collect();
+    assert_eq!(
+        without,
+        ["list_connections", "read_terminal", "search_terminal"]
+    );
+
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+    e.send("again");
+    assert!(e.until(|| e.requests().len() == 2));
+    let with: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
+    assert_eq!(
+        with,
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "web_search",
+            "web_fetch"
+        ],
+        "read tools first, so the cached prefix of a chat without web tools is the same"
+    );
+}
+
+#[test]
+fn web_tools_an_analysis_only_endpoint_gets_no_web_tools_either() {
+    let e = env(vec![answer("one")]);
+    e.rig.tools.store(false, Ordering::SeqCst);
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+
+    e.send("hi");
+
+    assert!(e.until_event(completed));
+    assert!(e.requests()[0].tools.is_empty());
+}
+
+#[test]
+fn web_tools_no_request_carries_a_tool_a_provider_would_run() {
+    let e = env(vec![answer("one")]);
+    e.rig.tools.store(true, Ordering::SeqCst);
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+
+    e.send("hi");
+
+    assert!(e.until_event(completed));
+    for tool in &e.requests()[0].tools {
+        let schema = tool.input_schema.to_string();
+        for banned in ["web_search_", "web_fetch_", "deepseek_", "\"type\":\"web"] {
+            assert!(
+                !tool.name.contains(banned) && !schema.contains(banned),
+                "{}",
+                tool.name
+            );
+        }
+    }
 }
 
 #[test]

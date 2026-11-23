@@ -18,7 +18,7 @@ ALLOWED = {
     "serux-console": {"serux-types", "serux-transport", "serux-term", "serux-policy"},
     "serux-llm": {"serux-types", "serux-network"},
     "serux-web": {"serux-types", "serux-network"},
-    "serux-agent": {"serux-types", "serux-llm", "serux-term", "serux-store"},
+    "serux-agent": {"serux-types", "serux-llm", "serux-term", "serux-store", "serux-web"},
     "serux-store": {"serux-types"},
 }
 

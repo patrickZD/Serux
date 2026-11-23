@@ -4,6 +4,10 @@
 //! `serux-transport`, no way to write a byte to a target (RL-01). What they bring
 //! back is untrusted reference text (RL-04).
 
+pub mod args;
+#[cfg(test)]
+mod args_tests;
 pub mod gate;
 #[cfg(test)]
 mod gate_tests;
+pub mod schema;

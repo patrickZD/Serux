@@ -220,6 +220,7 @@ impl Providers for Arc<Rig> {
             idle_timeout: Duration::from_secs(5),
             // This rig has no reader: its endpoint is analysis-only.
             tools: false,
+            web_tools: false,
         })
     }
 }

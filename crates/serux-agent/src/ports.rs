@@ -113,6 +113,9 @@ pub struct Resolved {
     /// The endpoint takes tool definitions. `false` for an analysis-only
     /// endpoint (`tools = "no"`): its requests carry none (DESIGN.md 4.9.1).
     pub tools: bool,
+    /// A search service is enabled, so `web_search` and `web_fetch` are offered
+    /// (DESIGN.md 4.9.14). Has no effect when `tools` is false.
+    pub web_tools: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -697,6 +697,9 @@ impl Providers for AppProviders {
             idle_timeout: IDLE_TIMEOUT,
             // `tools = "no"` marks an analysis-only endpoint (F-LLM-03).
             tools: e.tools != endpoints::ToolSupport::No,
+            // Off until `search.toml` is read (T90): without an enabled search
+            // service the model must not see the web tools (DESIGN.md 4.9.14).
+            web_tools: false,
         })
     }
 }
