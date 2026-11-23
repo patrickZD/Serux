@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Device tree overlays &ndash; Example Docs</title>
+  <style>body { font-family: sans-serif } .hint { display: none }</style>
+  <script>window.dataLayer = []; function track() { return '</p><p>TRACKING-SECRET'; }</script>
+</head>
+<body>
+  <nav aria-label="breadcrumb"><a href="/">Home</a> / <a href="/docs">Docs</a></nav>
+  <main>
+    <h1>Device tree overlays</h1>
+    <p>An overlay changes the live tree without rebuilding the <code>.dtb</code>.
+       See <a href="https://docs.example.test/dtc">the dtc manual</a> for the compiler.</p>
+
+    <h2>Apply an overlay</h2>
+    <ol>
+      <li>Compile it:
+        <pre><code>dtc -@ -I dts -O dtb -o my.dtbo my.dts
+</code></pre>
+      </li>
+      <li>Copy it to <code>/boot/overlays</code>.</li>
+      <li>Reboot, then check <code>dmesg</code>.</li>
+    </ol>
+
+    <h2>Common errors</h2>
+    <table>
+      <thead><tr><th>Message</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>FDT_ERR_NOTFOUND</code></td><td>The target node does not exist.</td></tr>
+        <tr><td><code>-ENOENT</code></td><td>The overlay file was not found.</td></tr>
+      </tbody>
+    </table>
+
+    <form action="/search"><input name="q" value="FORM-SECRET"><button>Search</button></form>
+    <p class="hint">This hint is hidden by a style sheet and cannot be known to a reader of the text.</p>
+  </main>
+  <footer><p>&copy; 2026 Example Docs</p></footer>
+  <!-- build 4711, internal note: COMMENT-SECRET -->
+  <svg width="10" height="10"><text>SVG-SECRET</text></svg>
+  <iframe src="https://ads.example.test/">IFRAME-SECRET</iframe>
+</body>
+</html>

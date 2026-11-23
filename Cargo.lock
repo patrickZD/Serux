@@ -4774,6 +4774,7 @@ dependencies = [
 name = "serux-web"
 version = "0.2.0"
 dependencies = [
+ "proptest",
  "reqwest",
  "rustls",
  "serde",

@@ -7,13 +7,18 @@
 
 mod brave;
 mod deepseek;
+mod html;
+mod html_text;
 mod http;
+mod page;
 mod search;
 mod searxng;
 
 use std::fmt;
 
+pub use html_text::{html_to_text, PageText, MAX_DEPTH};
 pub use http::Options;
+pub use page::{cut_from, wrap_web_page, Part};
 pub use search::{
     KeyedConfig, Lang, Recency, SearchHit, SearchQuery, SearchResults, SearchService,
     SearxngConfig, WEB_SEARCH_RESULT_BYTES,
