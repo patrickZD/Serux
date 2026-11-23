@@ -3,6 +3,7 @@
 //! `State` holds the items (what the window shows) and the wire history (what
 //! the model gets) together. Only `reduce` changes it, so the two cannot drift.
 
+use crate::web::ask::WebAsk;
 use serux_llm::{History, Opaque, RedactError, Redacted, Redactor, WireMessage};
 use serux_llm::{StreamEvent, TurnRequest};
 
@@ -106,6 +107,15 @@ pub enum TurnStep {
         user: Option<WireMessage>,
     },
     Model(StreamEvent),
+    /// A web call waits for the person: its card shows the question.
+    WebAsking {
+        call_id: String,
+        ask: WebAsk,
+    },
+    /// The person answered; the call goes on (or is refused).
+    WebAnswered {
+        call_id: String,
+    },
     ToolDone {
         call_id: String,
         content: Redacted,

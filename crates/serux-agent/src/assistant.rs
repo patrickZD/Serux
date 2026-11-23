@@ -93,6 +93,7 @@ fn start_tool(s: &mut State, call_id: String, name: String, out: &mut Vec<AiEven
         state: ToolState::Generating,
         summary: String::new(),
         result: String::new(),
+        ask: None,
     };
     s.items.push(item.clone());
     s.draft.push(DraftBlock::Tool(id, call_id));

@@ -9,8 +9,10 @@ use serux_llm::{RedactError, Redactor};
 use serux_web::{FetchPage, Fetched, SearchHit, SearchQuery, SearchResults, WebError};
 use zeroize::Zeroizing;
 
+use super::admit::Admission;
 use super::args::{self, WebCall};
 use super::env::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
+use super::gate::AskKind;
 use super::gate::{Consent, MAX_FETCHES_PER_TURN, MAX_SEARCHES_PER_TURN};
 use super::{admit, run, text};
 use crate::redact::web::WebRedactor;
@@ -380,7 +382,10 @@ fn web_run_a_set_stop_flag_means_no_request_at_all() {
 fn web_run_a_granted_search_is_admitted_and_counted() {
     let fake = Fake::new();
     let env = env_with(&fake, Consent::Granted);
-    assert_eq!(admit::admit(&search_call("kernel oops"), &env), Ok(()));
+    assert_eq!(
+        admit::admit(&search_call("kernel oops"), &env),
+        Admission::Run
+    );
     assert_eq!(env.turn().searches(), 1);
 }
 
@@ -389,11 +394,14 @@ fn web_run_the_sixth_search_passes_and_the_seventh_is_over_quota() {
     let fake = Fake::new();
     let env = env_with(&fake, Consent::Granted);
     for _ in 0..MAX_SEARCHES_PER_TURN {
-        assert_eq!(admit::admit(&search_call("kernel oops"), &env), Ok(()));
+        assert_eq!(
+            admit::admit(&search_call("kernel oops"), &env),
+            Admission::Run
+        );
     }
     assert_eq!(
         admit::admit(&search_call("kernel oops"), &env),
-        Err(text::QUOTA)
+        Admission::Refuse(text::QUOTA)
     );
     assert_eq!(
         env.turn().searches(),
@@ -409,27 +417,27 @@ fn web_run_fetches_have_their_own_count() {
     for _ in 0..MAX_FETCHES_PER_TURN {
         assert_eq!(
             admit::admit(&fetch_call("https://docs.example.test/a"), &env),
-            Ok(())
+            Admission::Run
         );
     }
     assert_eq!(
         admit::admit(&fetch_call("https://docs.example.test/a"), &env),
-        Err(text::QUOTA)
+        Admission::Refuse(text::QUOTA)
     );
     assert_eq!(
         admit::admit(&search_call("kernel oops"), &env),
-        Ok(()),
+        Admission::Run,
         "searches are separate"
     );
 }
 
 #[test]
-fn web_run_a_search_without_consent_is_not_admitted_yet() {
+fn web_run_a_search_without_consent_has_to_ask_first() {
     let fake = Fake::new();
     let env = env_with(&fake, Consent::NotAsked);
     assert_eq!(
         admit::admit(&search_call("kernel oops"), &env),
-        Err(text::NEEDS_ANSWER)
+        Admission::Ask(AskKind::FirstUse)
     );
     assert_eq!(env.turn().searches(), 0);
 }
@@ -440,26 +448,28 @@ fn web_run_a_denied_service_and_a_private_address_have_their_own_texts() {
     let env = env_with(&fake, Consent::Denied);
     assert_eq!(
         admit::admit(&search_call("kernel oops"), &env),
-        Err(text::USER_DENIED)
+        Admission::Refuse(text::USER_DENIED)
     );
     let env = env_with(&fake, Consent::Granted);
     assert_eq!(
         admit::admit(&fetch_call("http://192.168.1.1/admin"), &env),
-        Err(text::PRIVATE)
+        Admission::Refuse(text::PRIVATE)
     );
     assert_eq!(
         admit::admit(&fetch_call("ftp://docs.example.test/a"), &env),
-        Err(text::INVALID)
+        Admission::Refuse(text::INVALID)
     );
 }
 
 #[test]
-fn web_run_a_domain_that_is_not_allowed_waits_for_an_answer() {
+fn web_run_a_domain_that_is_not_allowed_has_to_ask_first() {
     let fake = Fake::new();
     let env = env_with(&fake, Consent::Granted);
     assert_eq!(
         admit::admit(&fetch_call("https://elsewhere.example.test/a"), &env),
-        Err(text::NEEDS_ANSWER)
+        Admission::Ask(AskKind::Domain {
+            domain: "elsewhere.example.test".to_owned()
+        })
     );
     assert_eq!(env.turn().fetches(), 0);
 }
@@ -479,10 +489,10 @@ fn web_run_no_enabled_service_means_disabled() {
     );
     assert_eq!(
         admit::admit(&search_call("kernel oops"), &env),
-        Err(text::DISABLED)
+        Admission::Refuse(text::DISABLED)
     );
     assert_eq!(
         admit::admit(&fetch_call("https://docs.example.test/a"), &env),
-        Err(text::DISABLED)
+        Admission::Refuse(text::DISABLED)
     );
 }

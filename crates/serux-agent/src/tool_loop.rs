@@ -15,11 +15,13 @@ use tokio::task::JoinSet;
 
 use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
 use crate::conversation::Shared;
-use crate::ports::{Refusal, TurnPort};
+use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{ReadTool, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED};
-use crate::web::admit::admit;
+use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
+use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
+use crate::web::gate::{AskKind, Consent};
 use crate::web::run::run as web_run;
 use crate::web::text as web_text;
 use crate::web::WebEnv;
@@ -51,6 +53,8 @@ enum Plan {
         call_id: String,
         text: String,
     },
+    /// A web call the person has to answer first; it is checked again after.
+    Ask(Run),
 }
 
 /// Check the input of one call. A read tool needs a device, a web tool does not.
@@ -67,11 +71,11 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
 
 /// A web call counts against the turn's limits once it may run; without a web
 /// environment it is refused as disabled.
-fn admit_work(work: &Work, web: Option<&WebEnv>) -> Result<(), String> {
+fn admit_work(work: &Work, web: Option<&WebEnv>) -> Admission {
     match (work, web) {
-        (Work::Web(call), Some(env)) => admit(call, env).map_err(str::to_owned),
-        (Work::Web(_), None) => Err(web_text::DISABLED.to_owned()),
-        (Work::Read(_), _) => Ok(()),
+        (Work::Web(call), Some(env)) => admit(call, env),
+        (Work::Web(_), None) => Admission::Refuse(web_text::DISABLED),
+        (Work::Read(_), _) => Admission::Run,
     }
 }
 
@@ -108,16 +112,21 @@ fn plan(
             }
             Allowance::Bytes(max_bytes) => max_bytes,
         };
-        if let Err(text) = admit_work(&work, web) {
-            out.push(refuse(text));
+        let admission = admit_work(&work, web);
+        if let Admission::Refuse(text) = admission {
+            out.push(refuse(text.to_owned()));
             continue;
         }
         used = used.saturating_add(max_bytes);
-        out.push(Plan::Run(Run {
+        let run = Run {
             call_id,
             work,
             max_bytes,
-        }));
+        };
+        out.push(match admission {
+            Admission::Ask(_) => Plan::Ask(run),
+            _ => Plan::Run(run),
+        });
     }
     out
 }
@@ -156,6 +165,10 @@ pub(crate) async fn run_pending(
                 finish(shared, gen, port, call_id, refused(port, &text));
             }
             Plan::Run(run) => start(&mut set, &env, web.as_ref(), run),
+            Plan::Ask(run) => {
+                let ctx = Ctx { shared, gen, port };
+                ask_then_start(&ctx, &mut set, &env, web.as_ref(), run).await;
+            }
         }
     }
     while let Some(joined) = set.join_next().await {
@@ -189,6 +202,102 @@ fn tool_env(
 }
 
 type Task = JoinSet<(String, Outcome)>;
+
+/// What a step of this answer needs from the turn.
+struct Ctx<'a> {
+    shared: &'a Shared,
+    gen: u64,
+    port: &'a dyn TurnPort,
+}
+
+/// Ask the person, wait for the answer, then run or refuse the call. The turn
+/// waits here; a stop ends the task, which ends the wait (RL-05). The call is
+/// looked at again first (an earlier answer of this turn may settle it) and
+/// again after the answer.
+async fn ask_then_start(
+    ctx: &Ctx<'_>,
+    set: &mut Task,
+    env: &Result<ToolEnv, Refusal>,
+    web: Option<&WebEnv>,
+    run: Run,
+) {
+    let mut admission = admit_work(&run.work, web);
+    if let (Admission::Ask(kind), Some(env_web)) = (&admission, web) {
+        let answer = ask(ctx, env_web, &run.call_id, kind).await;
+        apply_answer(ctx.port, env_web, kind, answer);
+        admission = admit_work(&run.work, web);
+    }
+    match admission {
+        Admission::Run => start(set, env, web, run),
+        Admission::Refuse(text) => {
+            finish(
+                ctx.shared,
+                ctx.gen,
+                ctx.port,
+                run.call_id,
+                refused(ctx.port, text),
+            );
+        }
+        // Still not settled after an answer: it counts as refused.
+        Admission::Ask(_) => {
+            let denied = refused(ctx.port, web_text::USER_DENIED);
+            finish(ctx.shared, ctx.gen, ctx.port, run.call_id, denied);
+        }
+    }
+}
+
+/// Put the question on the card and wait for the answer.
+async fn ask(ctx: &Ctx<'_>, web: &WebEnv, call_id: &str, kind: &AskKind) -> WebAnswer {
+    let view = match kind {
+        AskKind::FirstUse => WebAsk {
+            kind: WebAskKind::FirstUse,
+            subject: web.settings().provider_name.clone(),
+        },
+        AskKind::Domain { domain } => WebAsk {
+            kind: WebAskKind::Domain,
+            subject: domain.clone(),
+        },
+    };
+    let waiting = ctx.shared.open_ask(call_id, view.kind);
+    ctx.shared.turn_step(
+        ctx.gen,
+        TurnStep::WebAsking {
+            call_id: call_id.to_owned(),
+            ask: view,
+        },
+    );
+    // A dropped question (the window went away, a stop) is a refusal.
+    let answer = waiting.await.unwrap_or(WebAnswer::Deny);
+    ctx.shared.turn_step(
+        ctx.gen,
+        TurnStep::WebAnswered {
+            call_id: call_id.to_owned(),
+        },
+    );
+    answer
+}
+
+/// What the answer changes for the rest of the turn, and what the app is asked
+/// to remember. Refusing a service lasts for this turn only.
+fn apply_answer(port: &dyn TurnPort, web: &WebEnv, kind: &AskKind, answer: WebAnswer) {
+    let turn = web.turn();
+    match (kind, answer) {
+        (AskKind::FirstUse, WebAnswer::Allow) => {
+            turn.set_consent(Consent::Granted);
+            let id = web.settings().provider_id.clone();
+            let _ = port.web_decision(WebDecision::ConsentGranted { provider_id: id });
+        }
+        (AskKind::FirstUse, _) => turn.set_consent(Consent::Denied),
+        (AskKind::Domain { domain }, WebAnswer::AllowOnce) => turn.allow_once(domain),
+        (AskKind::Domain { domain }, WebAnswer::AllowDomain) => {
+            // Allowed now whether or not the app could write it down.
+            turn.allow_once(domain);
+            let domain = domain.clone();
+            let _ = port.web_decision(WebDecision::DomainAdded { domain });
+        }
+        (AskKind::Domain { domain }, _) => turn.deny(domain),
+    }
+}
 
 fn start(set: &mut Task, env: &Result<ToolEnv, Refusal>, web: Option<&WebEnv>, run: Run) {
     let Run {

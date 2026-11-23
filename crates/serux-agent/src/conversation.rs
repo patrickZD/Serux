@@ -5,12 +5,14 @@
 //! under the lock and returns; `stop` never waits for the turn or the model
 //! (RL-05).
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use serde::Serialize;
 use tokio::runtime::Handle;
+use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::events::{AiEvent, Item, ItemTime, Reference};
@@ -20,6 +22,7 @@ use crate::resume::{rebuild, ResumeError as RebuildError, Target};
 use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
 use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
 use crate::turn;
+use crate::web::ask::{WebAnswer, WebAskKind};
 
 /// A message longer than this needs `confirm_large` (the "size check" of
 /// DESIGN.md 4.11; the design gives no number, this is the conservative one).
@@ -44,6 +47,11 @@ pub enum OpError {
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
     NotPaused,
+    /// An answer for a web question that is not open (never asked, answered, or
+    /// stopped).
+    NoSuchAsk,
+    /// An answer the question's card does not have, such as `allow` for a domain.
+    WrongAnswer,
 }
 
 /// Why `resume` did not switch the conversation (DESIGN.md 4.9.13).
@@ -108,6 +116,9 @@ pub(crate) struct Inner {
     protocol: Option<Protocol>,
     /// The `<serux_context>` block the model last saw.
     pub last_context: Option<String>,
+    /// Web questions waiting for an answer, by call id. Dropped by stop, which
+    /// ends the wait.
+    web_asks: HashMap<String, (WebAskKind, oneshot::Sender<WebAnswer>)>,
 }
 
 impl Inner {
@@ -143,6 +154,14 @@ impl Shared {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
+    /// Open a question: the answer arrives on the returned receiver. Done before
+    /// the card shows the question, so an answer cannot come too early.
+    pub fn open_ask(&self, call_id: &str, kind: WebAskKind) -> oneshot::Receiver<WebAnswer> {
+        let (tx, rx) = oneshot::channel();
+        self.lock().web_asks.insert(call_id.to_owned(), (kind, tx));
+        rx
+    }
+
     /// A step of the running turn. Returns the phase it left the state in.
     pub fn turn_step(&self, gen: u64, step: TurnStep) -> Phase {
         let at_ms = self.now_ms();
@@ -173,6 +192,7 @@ impl Conversation {
             device: None,
             protocol: None,
             last_context: None,
+            web_asks: HashMap::new(),
         };
         Self {
             shared: Arc::new(Shared {
@@ -242,6 +262,20 @@ impl Conversation {
         let mut g = self.shared.lock();
         self.cut(&mut g);
         self.control(&mut g, Control::Abort);
+    }
+
+    /// The person's answer to the web question on the card of `call_id`. The
+    /// call goes on or is refused; the turn is waiting for exactly this.
+    pub fn answer_web(&self, call_id: &str, answer: WebAnswer) -> Result<(), OpError> {
+        let mut g = self.shared.lock();
+        let (kind, _) = g.web_asks.get(call_id).ok_or(OpError::NoSuchAsk)?;
+        if !answer.fits(*kind) {
+            return Err(OpError::WrongAnswer);
+        }
+        let (_, tx) = g.web_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
+        // A closed receiver means the turn ended first; the answer is moot.
+        let _ = tx.send(answer);
+        Ok(())
     }
 
     /// Run the last turn again after an error that can be retried.
@@ -448,6 +482,7 @@ impl Conversation {
     /// Cut the running turn off: flag, task. No await.
     fn cut(&self, g: &mut Inner) {
         g.cancel.store(true, Ordering::SeqCst);
+        g.web_asks.clear();
         if let Some(handle) = g.abort.take() {
             handle.abort();
         }

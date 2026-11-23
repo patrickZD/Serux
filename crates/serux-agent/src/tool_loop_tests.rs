@@ -16,7 +16,7 @@ use crate::conversation::Conversation;
 use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
 use crate::ports::{
     EventSink, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved, TurnCtx,
-    TurnPort,
+    TurnPort, WebDecision,
 };
 use crate::prompt::ContextInfo;
 use crate::redact::web::WebRedactor;
@@ -28,6 +28,7 @@ use crate::tools::{
     ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchSpec, SearchText, TermLine,
     TerminalReader, ToolEnv,
 };
+use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
 use crate::web::gate::Consent;
 use crate::web::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
 
@@ -171,6 +172,7 @@ impl WebBackend for WebFake {
 }
 
 struct Rig {
+    decisions: Mutex<Vec<WebDecision>>,
     web: AtomicBool,
     consent: Mutex<Consent>,
     web_fake: Arc<WebFake>,
@@ -217,6 +219,10 @@ impl TurnPort for Port {
         self.0.note("tool", body);
     }
     fn record_error(&self, _error: &LlmError) {}
+    fn web_decision(&self, decision: WebDecision) -> Result<(), Refusal> {
+        self.0.decisions.lock().unwrap().push(decision);
+        Ok(())
+    }
     fn web_env(&self, cancel: Arc<AtomicBool>) -> Result<WebEnv, Refusal> {
         if !self.0.web.load(Ordering::SeqCst) {
             return Err(Refusal::Unavailable);
@@ -322,6 +328,7 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        decisions: Mutex::new(Vec::new()),
         web: AtomicBool::new(false),
         consent: Mutex::new(Consent::Granted),
         web_fake: Arc::new(WebFake::default()),
@@ -908,33 +915,6 @@ fn web_loop_a_web_call_with_no_web_environment_is_refused_as_disabled() {
 }
 
 #[test]
-fn web_loop_a_call_that_needs_an_answer_does_not_run() {
-    let e = env(vec![
-        calls(&[
-            ("a", "web_search", SEARCH),
-            (
-                "b",
-                "web_fetch",
-                r#"{"url":"https://elsewhere.example.test/x"}"#,
-            ),
-        ]),
-        answer("done"),
-    ]);
-    web_env_on(&e);
-    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
-
-    e.send("why");
-
-    assert!(e.until_event(completed));
-    let results = last_results(&e.requests()[1]);
-    assert!(results
-        .iter()
-        .all(|r| r.2 && r.1 == crate::web::text::NEEDS_ANSWER));
-    assert!(e.rig.web_fake.queries.lock().unwrap().is_empty());
-    assert!(e.rig.web_fake.urls.lock().unwrap().is_empty());
-}
-
-#[test]
 fn web_loop_the_seventh_search_of_a_turn_is_over_quota() {
     let seven: Vec<(String, &str, &str)> = (0..7)
         .map(|i| (format!("s{i}"), "web_search", SEARCH))
@@ -994,4 +974,185 @@ fn web_loop_a_page_is_redacted_again_before_it_enters_the_history() {
     assert!(!results[0].1.contains("sk-secret"));
     let lines = e.rig.tool_lines();
     assert!(!lines[0]["content"].as_str().unwrap().contains("sk-secret"));
+}
+
+// --- asking the person (DESIGN.md 4.9.14, T89d). Names start with `web_ask_`. ---
+
+const OTHER_SITE: &str = r#"{"url":"https://elsewhere.example.test/x"}"#;
+
+/// The call that is waiting for an answer, once the window has been told.
+fn asking(e: &Env) -> Option<(String, WebAsk)> {
+    let events = e.events.0.lock().unwrap();
+    let last = events.iter().rev().find_map(|ev| match &ev.body {
+        EventBody::ItemCompleted {
+            item:
+                Item::ToolCall {
+                    call_id,
+                    state,
+                    ask,
+                    ..
+                },
+        } if *state == ToolState::Asking => Some((call_id.clone(), ask.clone()?)),
+        _ => None,
+    });
+    last
+}
+
+fn wait_asking(e: &Env) -> (String, WebAsk) {
+    assert!(e.until(|| asking(e).is_some()), "no question was asked");
+    asking(e).unwrap()
+}
+
+#[test]
+fn web_ask_a_site_that_is_not_allowed_asks_and_reads_after_allow_once() {
+    let e = env(vec![
+        calls(&[("a", "web_fetch", OTHER_SITE)]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+
+    e.send("why");
+    let (call_id, ask) = wait_asking(&e);
+
+    assert_eq!(call_id, "a");
+    assert_eq!(ask.kind, WebAskKind::Domain);
+    assert_eq!(ask.subject, "elsewhere.example.test");
+    assert!(
+        e.rig.web_fake.urls.lock().unwrap().is_empty(),
+        "nothing is read while asking"
+    );
+    e.conv.answer_web("a", WebAnswer::AllowOnce).unwrap();
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(!results[0].2, "{}", results[0].1);
+    assert_eq!(e.rig.web_fake.urls.lock().unwrap().len(), 1);
+    assert!(
+        e.rig.decisions.lock().unwrap().is_empty(),
+        "once is not remembered"
+    );
+}
+
+#[test]
+fn web_ask_allow_domain_is_handed_to_the_app_and_not_asked_again_this_turn() {
+    let e = env(vec![
+        calls(&[
+            ("a", "web_fetch", OTHER_SITE),
+            ("b", "web_fetch", OTHER_SITE),
+        ]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+
+    e.send("why");
+    wait_asking(&e);
+    e.conv.answer_web("a", WebAnswer::AllowDomain).unwrap();
+
+    assert!(
+        e.until_event(completed),
+        "the second call needs no second question"
+    );
+    assert_eq!(
+        *e.rig.decisions.lock().unwrap(),
+        [WebDecision::DomainAdded {
+            domain: "elsewhere.example.test".into()
+        }]
+    );
+    assert_eq!(e.rig.web_fake.urls.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn web_ask_a_refusal_ends_the_question_for_the_domain_for_the_whole_turn() {
+    let e = env(vec![
+        calls(&[
+            ("a", "web_fetch", OTHER_SITE),
+            ("b", "web_fetch", OTHER_SITE),
+        ]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+
+    e.send("why");
+    wait_asking(&e);
+    e.conv.answer_web("a", WebAnswer::Deny).unwrap();
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert_eq!(results[0].1, crate::web::text::USER_DENIED);
+    assert_eq!(results[1].1, crate::web::text::USER_DENIED);
+    assert!(results.iter().all(|r| r.2));
+    assert!(e.rig.web_fake.urls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn web_ask_the_first_search_asks_once_and_records_the_consent() {
+    let e = env(vec![
+        calls(&[("a", "web_search", SEARCH), ("b", "web_search", SEARCH)]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
+
+    e.send("why");
+    let (_, ask) = wait_asking(&e);
+    assert_eq!(ask.kind, WebAskKind::FirstUse);
+    assert_eq!(ask.subject, "Brave");
+    e.conv.answer_web("a", WebAnswer::Allow).unwrap();
+
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.web_fake.queries.lock().unwrap().len(), 2);
+    assert_eq!(
+        *e.rig.decisions.lock().unwrap(),
+        [WebDecision::ConsentGranted {
+            provider_id: "brave".into()
+        }]
+    );
+}
+
+#[test]
+fn web_ask_an_answer_that_does_not_fit_the_question_changes_nothing() {
+    let e = env(vec![
+        calls(&[("a", "web_fetch", OTHER_SITE)]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+
+    e.send("why");
+    wait_asking(&e);
+
+    assert!(
+        e.conv.answer_web("a", WebAnswer::Allow).is_err(),
+        "Allow is for the first use"
+    );
+    assert!(
+        e.conv.answer_web("zzz", WebAnswer::Deny).is_err(),
+        "no such question"
+    );
+    assert!(asking(&e).is_some());
+    e.conv.answer_web("a", WebAnswer::Deny).unwrap();
+    assert!(e.until_event(completed));
+}
+
+#[test]
+fn web_ask_stop_while_asking_ends_the_turn_and_nothing_is_read() {
+    let e = env(vec![
+        calls(&[("a", "web_fetch", OTHER_SITE)]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+
+    e.send("why");
+    wait_asking(&e);
+    e.conv.stop();
+
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnStopped { .. })));
+    assert!(
+        e.conv.answer_web("a", WebAnswer::AllowOnce).is_err(),
+        "the question is gone"
+    );
+    assert!(e.rig.web_fake.urls.lock().unwrap().is_empty());
+    let Item::ToolCall { state, result, .. } = &e.tool_items()[0] else {
+        panic!("a tool item");
+    };
+    assert_ne!(*state, ToolState::Asking);
+    assert_eq!(result, STOPPED_TOOL_TEXT);
 }

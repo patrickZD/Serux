@@ -23,8 +23,6 @@ pub const UNREACHABLE: &str = "联网请求没有成功：连接失败或对方�
 pub const UNSUPPORTED: &str = "这个页面的内容类型或编码不支持读取（只读文本和 UTF-8）。";
 pub const HTTP_STATUS: &str = "网站返回了错误状态，没有可返回的内容。";
 pub const STOPPED: &str = "已停止，没有发出请求。";
-/// Until the person can be asked (T89d) a call that needs an answer does not run.
-pub const NEEDS_ANSWER: &str = "这次联网需要用户确认，当前还不能询问，没有执行。";
 
 pub fn deny(reason: DenyReason) -> &'static str {
     match reason {

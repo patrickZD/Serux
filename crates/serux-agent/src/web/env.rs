@@ -5,7 +5,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serux_llm::Redactor;
 use serux_web::{Fetched, SearchQuery, SearchResults, WebError};
@@ -44,6 +44,11 @@ pub struct WebSettings {
 pub struct WebTurn {
     searches: AtomicU32,
     fetches: AtomicU32,
+    /// Domains the person allowed "this time" and refused, and the answer to
+    /// the first-use question, all for this turn only.
+    allowed_once: Mutex<Vec<String>>,
+    denied: Mutex<Vec<String>>,
+    consent: Mutex<Option<Consent>>,
 }
 
 impl WebTurn {
@@ -55,6 +60,31 @@ impl WebTurn {
         self.fetches.load(Ordering::SeqCst)
     }
 
+    pub fn allowed_once(&self) -> Vec<String> {
+        lock(&self.allowed_once).clone()
+    }
+
+    pub fn denied(&self) -> Vec<String> {
+        lock(&self.denied).clone()
+    }
+
+    /// What the person answered to the first-use question this turn, if asked.
+    pub fn consent(&self) -> Option<Consent> {
+        *lock(&self.consent)
+    }
+
+    pub fn allow_once(&self, domain: &str) {
+        lock(&self.allowed_once).push(domain.to_owned());
+    }
+
+    pub fn deny(&self, domain: &str) {
+        lock(&self.denied).push(domain.to_owned());
+    }
+
+    pub fn set_consent(&self, consent: Consent) {
+        *lock(&self.consent) = Some(consent);
+    }
+
     pub(super) fn count_search(&self) {
         self.searches.fetch_add(1, Ordering::SeqCst);
     }
@@ -62,6 +92,11 @@ impl WebTurn {
     pub(super) fn count_fetch(&self) {
         self.fetches.fetch_add(1, Ordering::SeqCst);
     }
+}
+
+/// A poisoned lock still holds a plain list: use it.
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Everything one answer's web calls need. Cheap to clone.

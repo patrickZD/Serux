@@ -293,6 +293,7 @@ impl Builder<'_> {
                         state: ToolState::Done,
                         summary: String::new(),
                         result: String::new(),
+                        ask: None,
                     });
                     calls.push((id.clone(), items.len() - 1));
                     blocks.push(ContentBlock::ToolCall { id, name, input });

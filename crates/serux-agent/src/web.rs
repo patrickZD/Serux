@@ -8,6 +8,7 @@ pub(crate) mod admit;
 pub mod args;
 #[cfg(test)]
 mod args_tests;
+pub mod ask;
 pub mod env;
 pub mod gate;
 #[cfg(test)]

@@ -74,8 +74,22 @@ pub trait TurnPort: Send + Sync {
     fn web_env(&self, _cancel: Arc<AtomicBool>) -> Result<WebEnv, Refusal> {
         Err(Refusal::Unavailable)
     }
+    /// The person's answer to a web question, to be remembered: a consent for a
+    /// service (this device or this conversation), or a domain added to the
+    /// allowed list. A failure only means it is not remembered; the call goes on
+    /// for this turn.
+    fn web_decision(&self, _decision: WebDecision) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// `llm.error`: a category, never the response body.
     fn record_error(&self, error: &LlmError);
+}
+
+/// What an answer asks the app to remember (DESIGN.md 4.9.14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebDecision {
+    ConsentGranted { provider_id: String },
+    DomainAdded { domain: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -4,6 +4,7 @@
 //! carry text are fixed English sentences or stable codes: the window
 //! translates by `kind`, it never shows `message` as is (RL-19).
 
+use crate::web::ask::WebAsk;
 use serde::Serialize;
 use serux_llm::{LlmError, StopReason, Usage};
 
@@ -27,6 +28,8 @@ pub struct Reference {
 pub enum ToolState {
     Generating,
     Running,
+    /// A web call waits for the person's answer (`ask` says to what).
+    Asking,
     Done,
     Failed,
 }
@@ -84,6 +87,9 @@ pub enum Item {
         /// call is still running.
         #[serde(skip_serializing_if = "String::is_empty")]
         result: String,
+        /// The question while `state` is `Asking`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<WebAsk>,
     },
     Notice {
         item_id: ItemId,

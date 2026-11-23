@@ -10,6 +10,7 @@ use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, 
 use crate::state::{
     Control, EndpointRef, Failure, Phase, Resend, ResumeData, State, Step, ToolSlot, TurnStep,
 };
+use crate::web::ask::WebAsk;
 
 /// The result the model gets for a call the person stopped before it ran.
 pub const STOPPED_TOOL_TEXT: &str = "已被用户停止，未执行";
@@ -104,8 +105,40 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
                 summary,
             },
         ) => tool_done(s, &call_id, (content, is_error, summary), out),
+        (Phase::RunningTools, TurnStep::WebAsking { call_id, ask }) => {
+            set_ask(s, &call_id, Some(ask), out);
+        }
+        (Phase::RunningTools, TurnStep::WebAnswered { call_id }) => set_ask(s, &call_id, None, out),
         (_, TurnStep::Fail(error)) => fail(s, error, out),
         _ => {}
+    }
+}
+
+/// Put the question on the card of an open call, or take it off again. A call
+/// that already has its result is left alone.
+fn set_ask(s: &mut State, call_id: &str, ask: Option<WebAsk>, out: &mut Vec<AiEvent>) {
+    let Some(item_id) = s
+        .slots
+        .iter()
+        .find(|t| t.call_id == call_id && t.result.is_none())
+        .map(|t| t.item_id)
+    else {
+        return;
+    };
+    let asking = ask.is_some();
+    if let Some(Item::ToolCall {
+        state, ask: slot, ..
+    }) = s.item_mut(item_id)
+    {
+        *state = if asking {
+            ToolState::Asking
+        } else {
+            ToolState::Running
+        };
+        *slot = ask;
+    }
+    if let Some(item) = s.items.iter().rev().find(|i| i.id() == item_id).cloned() {
+        s.emit(out, EventBody::ItemCompleted { item });
     }
 }
 
@@ -289,9 +322,11 @@ fn finish_tool_item(
         state: slot_state,
         summary,
         result,
+        ask,
         ..
     }) = s.item_mut(item_id)
     {
+        *ask = None;
         *slot_state = state;
         *summary = line;
         *result = text;
