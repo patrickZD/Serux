@@ -168,7 +168,8 @@ export interface CardLayout {
 
 /**
  * The card's cell box on a terminal `cols` wide: centered, as wide as the larger
- * text needs, never wider than the terminal. A later resize does not move it.
+ * text needs, never wider than the terminal. A resize puts it in the middle again
+ * (`showBanner` calls this once more with the new width).
  */
 export function cardLayout(parts: BannerParts, cols: number): CardLayout {
   const scaled = (n: number, scale: number) => Math.ceil(n * scale);

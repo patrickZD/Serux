@@ -13,6 +13,8 @@
   --srx-brand-stroke-to: #b088ff;
   --srx-brand-accent: #b088ff;
   --srx-brand-dot: #c9b4ff;
+  /* One height for the header of each pane, so the device bar, the tab bar and the AI panel line up. */
+  --srx-pane-head-h: 36px;
 }
 
 :root[data-theme="dark"] {

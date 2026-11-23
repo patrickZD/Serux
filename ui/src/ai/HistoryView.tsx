@@ -12,7 +12,8 @@ import {
   type HistoryApi,
   type Scope,
 } from "./history";
-import { ConfirmDialog, EndpointChoice, HistoryRow } from "./HistoryParts";
+import { formatBytes } from "../settings/Storage";
+import { ConfirmDialog, EndpointChoice, HistoryRow, type Fact } from "./HistoryParts";
 
 export interface HistoryViewProps {
   api: HistoryApi;
@@ -216,11 +217,10 @@ export function HistoryView(props: HistoryViewProps) {
   return (
     <div className="srx-hist" onKeyDown={onKeyDown}>
       <div className="srx-hist__head">
+        <span className="srx-hist__heading">{t("history.title")}</span>
         <button type="button" className="srx-ai__icon" title={t("history.back")} aria-label={t("history.back")} onClick={props.onClose}>
           <Icon name="close" size={14} />
         </button>
-        <span className="srx-hist__heading">{t("history.title")}</span>
-        <span className="srx-hist__esc">{t("history.esc")}</span>
       </div>
       <div className="srx-hist__search">
         <input
@@ -266,7 +266,7 @@ export function HistoryView(props: HistoryViewProps) {
           {t("history.clear")}
         </button>
       </div>
-      <Dialogs act={act} onResume={(endpoint) => act.picking !== null && act.resume(act.picking.id, endpoint)} />
+      <Dialogs act={act} api={props.api} onResume={(endpoint) => act.picking !== null && act.resume(act.picking.id, endpoint)} />
     </div>
   );
 }
@@ -299,22 +299,52 @@ function Notes({
   );
 }
 
+/** What clearing removes, read when the question opens; `null` while unknown or unreadable. */
+function useClearFacts(api: HistoryApi, asking: boolean): Fact[] | null {
+  const { t } = useTranslation();
+  const [usage, setUsage] = useState<{ count: number; bytes: number } | null>(null);
+  useEffect(() => {
+    if (!asking) {
+      setUsage(null);
+      return;
+    }
+    let alive = true;
+    api.usage().then(
+      (u) => alive && setUsage(u),
+      () => alive && setUsage(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, asking]);
+  if (usage === null) {
+    return null;
+  }
+  return [
+    { label: t("history.factsCount"), value: String(usage.count) },
+    { label: t("history.factsSize"), value: formatBytes(usage.bytes) },
+  ];
+}
+
 function Dialogs({
   act,
+  api,
   onResume,
 }: {
   act: ReturnType<typeof useHistoryActions>;
+  api: HistoryApi;
   onResume: (endpointId: string) => void;
 }) {
   const { t } = useTranslation();
   const { confirm, picking } = act;
+  const clearFacts = useClearFacts(api, confirm?.kind === "clear");
   return (
     <>
       {confirm?.kind === "delete" && (
         <ConfirmDialog
           title={t("history.deleteTitle")}
           subject={confirm.item.unreadable ? confirm.item.id : confirm.item.title || t("history.untitled")}
-          body={t("history.deleteBody")}
+          note={t("history.deleteNote")}
           confirm={t("history.delete")}
           busy={act.busy}
           onConfirm={() => act.doDelete(confirm.item)}
@@ -324,7 +354,8 @@ function Dialogs({
       {confirm?.kind === "clear" && (
         <ConfirmDialog
           title={t("history.clearTitle")}
-          body={t("history.clearBody")}
+          facts={clearFacts ?? undefined}
+          note={t("history.keptNote")}
           confirm={t("history.clear")}
           busy={act.busy}
           onConfirm={act.doClear}

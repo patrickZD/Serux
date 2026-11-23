@@ -79,8 +79,17 @@ function fakeTerm(over: Partial<{ marker: unknown; decoration: unknown; throws: 
     return "decoration" in over ? over.decoration : { onRender: render };
   });
   const write = vi.fn();
-  const term = { cols: 100, options: { fontSize: 14 }, registerMarker, registerDecoration, write } as unknown;
-  return { term: term as BannerHost, registerMarker, registerDecoration, write, render, marker };
+  const resizeListeners: Array<() => void> = [];
+  const onResize = vi.fn((fn: () => void) => {
+    resizeListeners.push(fn);
+    return { dispose: vi.fn() };
+  });
+  const term = { cols: 100, options: { fontSize: 14 }, registerMarker, registerDecoration, write, onResize } as unknown;
+  const resize = (cols: number) => {
+    (term as { cols: number }).cols = cols;
+    resizeListeners.forEach((fn) => fn());
+  };
+  return { term: term as BannerHost, registerMarker, registerDecoration, write, render, marker, resize };
 }
 
 describe("showBanner", () => {
@@ -98,6 +107,36 @@ describe("showBanner", () => {
     expect(t.write).toHaveBeenCalledTimes(1);
     const written = decode(t.write.mock.calls[0]?.[0] as Uint8Array);
     expect(written).toBe("\r\n".repeat(CARD_ROWS + BANNER_GAP_LINES));
+  });
+
+  it("moves the card to the middle again when the terminal is resized (AI panel opened or closed)", () => {
+    const decoration = { onRender: vi.fn(), dispose: vi.fn() };
+    const t = fakeTerm({ decoration });
+    showBanner(t.term, bannerFor(serial));
+    const first = t.registerDecoration.mock.calls[0] as unknown as [{ x: number; width: number }];
+
+    t.resize(60);
+
+    expect(decoration.dispose).toHaveBeenCalledTimes(1);
+    expect(t.registerDecoration).toHaveBeenCalledTimes(2);
+    const second = t.registerDecoration.mock.calls[1] as unknown as [{ x: number; width: number; marker: unknown }];
+    expect(second[0].marker).toBe(t.marker);
+    expect(second[0].x).toBe(Math.floor((60 - second[0].width) / 2));
+    expect(second[0].x).toBeLessThan(first[0].x);
+    // Written once: the reserved rows stay, only the drawing is placed again.
+    expect(t.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("paints the card again in the new decoration, and keeps going when it cannot be re-made", () => {
+    const decoration = { onRender: vi.fn(), dispose: vi.fn() };
+    const t = fakeTerm({ decoration });
+    showBanner(t.term, bannerFor(serial));
+
+    t.resize(60);
+
+    expect(decoration.onRender).toHaveBeenCalledTimes(2);
+    t.registerDecoration.mockImplementationOnce(() => undefined as never);
+    expect(() => t.resize(40)).not.toThrow();
   });
 
   it("paints the card into the element xterm renders", () => {

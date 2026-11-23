@@ -871,7 +871,6 @@
   },
   "history": {
     "title": "Conversation history",
-    "esc": "Esc",
     "back": "Back to the conversation",
     "search": "Search conversations",
     "scopeLabel": "Show",
@@ -903,12 +902,14 @@
     "deleteFailed": "Cannot delete now. Try again later.",
     "notRemoved": "Could not remove: {{count}}.",
     "deleteTitle": "Delete this conversation?",
-    "deleteBody": "It is removed from this computer and cannot be brought back.",
     "clearTitle": "Clear the conversation history?",
-    "clearBody": "Every conversation except the open one is removed from this computer and cannot be brought back.",
     "pickTitle": "Choose an endpoint",
     "pickBody": "The endpoint this conversation used is no longer available. Pick one to continue with.",
-    "pickNone": "No endpoint is configured. Add one in the settings first."
+    "pickNone": "No endpoint is configured. Add one in the settings first.",
+    "factsCount": "Conversations",
+    "factsSize": "Space used",
+    "keptNote": "The open conversation is kept. This cannot be undone.",
+    "deleteNote": "It is removed from this computer. This cannot be undone."
   },
   "whatsNew": {
     "dialog": "What's new",

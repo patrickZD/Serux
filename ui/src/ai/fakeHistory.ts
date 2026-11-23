@@ -29,6 +29,8 @@ export interface FakeHistory extends HistoryApi {
   cancelNext: () => void;
   /** The next list call reports that not everything was searched. */
   partialNext: () => void;
+  /** What `usage` reports; `null` makes it fail. */
+  setUsage: (usage: { count: number; bytes: number } | null) => void;
 }
 
 export function listItem(over: Partial<ConversationListItem> & { id: string }): ConversationListItem {
@@ -53,6 +55,7 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
   let clearResult: ClearResult = { removed: 0, failed: [] };
   let cancel = false;
   let partial = false;
+  let usage: { count: number; bytes: number } | null = { count: 0, bytes: 0 };
 
   const fake: FakeHistory = {
     queries: [],
@@ -79,6 +82,9 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
     },
     partialNext: () => {
       partial = true;
+    },
+    setUsage: (u) => {
+      usage = u;
     },
     list: async (q): Promise<ConversationPage> => {
       fake.queries.push(q);
@@ -123,6 +129,12 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
       return clearResult;
     },
     endpoints: async () => endpoints,
+    usage: async () => {
+      if (usage === null) {
+        throw { kind: "failed" };
+      }
+      return usage;
+    },
     meta: async (id) => {
       const found = items.find((i) => i.id === id);
       if (found === undefined) {

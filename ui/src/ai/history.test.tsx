@@ -319,6 +319,74 @@ describe("delete and clear", () => {
   });
 });
 
+describe("the confirmation dialogs", () => {
+  it("sit on the page itself and not inside the history view, so nothing in the terminal paints over them", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    await mount(api);
+    await screen.findAllByRole("option");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.closest(".srx-hist")).toBeNull();
+    expect(document.body.contains(dialog)).toBe(true);
+  });
+
+  it("tell what clearing removes: how many conversations and how much room, and that the open one stays", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    api.setUsage({ count: 12, bytes: 3_145_728 });
+    await mount(api);
+    await screen.findAllByRole("option");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("12")).toBeTruthy();
+    expect(within(dialog).getByText("3.0 MB")).toBeTruthy();
+    expect(within(dialog).getByText("The open conversation is kept. This cannot be undone.")).toBeTruthy();
+  });
+
+  it("still ask when the size cannot be read, just without the figures", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    api.setUsage(null);
+    await mount(api);
+    await screen.findAllByRole("option");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("The open conversation is kept. This cannot be undone.")).toBeTruthy();
+    expect(within(dialog).queryByText("Space used")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Clear history" })).toBeTruthy();
+  });
+
+  it("mark the button that deletes as the dangerous one, and put the focus on Cancel", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    await mount(api);
+    const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
+
+    fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("button", { name: "Delete" }).classList.contains("srx-hist__danger")).toBe(true);
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+});
+
+describe("header", () => {
+  it("has the close button at the right end and no Esc hint", async () => {
+    const api = createFakeHistory([]);
+    await mount(api);
+
+    const head = document.querySelector(".srx-hist__head") as HTMLElement;
+    const last = head.lastElementChild as HTMLElement;
+    expect(last.tagName).toBe("BUTTON");
+    expect(last.getAttribute("aria-label")).toBe("Back to the conversation");
+    expect(head.firstElementChild?.textContent).toBe("Conversation history");
+    expect(within(head).queryByText("Esc")).toBeNull();
+  });
+});
+
 describe("leaving", () => {
   it("goes back to the conversation on Esc", async () => {
     const api = createFakeHistory([]);

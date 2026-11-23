@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { endpointList } from "../settings/endpointsApi";
+import { storageUsage } from "../settings/storageApi";
 import {
   conversationClearAll,
   conversationDelete,
@@ -26,6 +27,8 @@ export interface HistoryApi {
   clearAll: () => Promise<ClearResult>;
   /** The summary of one stored conversation; its `deviceIds` say which devices it covered. */
   meta: (id: string) => Promise<ConversationMeta>;
+  /** How many conversations are stored and how much room they take, for the clear question. */
+  usage: () => Promise<{ count: number; bytes: number }>;
   /** The configured endpoints, for the choice when the conversation's own is gone. */
   endpoints: () => Promise<EndpointBrief[]>;
 }
@@ -36,6 +39,10 @@ export const liveHistoryApi: HistoryApi = {
   remove: conversationDelete,
   clearAll: conversationClearAll,
   meta: conversationGetMeta,
+  usage: async () => {
+    const u = await storageUsage();
+    return { count: u.conversations, bytes: u.conversationBytes };
+  },
   endpoints: async () =>
     (await endpointList()).endpoints.map((e) => ({ id: e.id, name: e.name, model: e.model })),
 };

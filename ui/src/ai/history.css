@@ -12,9 +12,12 @@
 
 .srx-hist__head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px 6px 12px;
+  height: var(--srx-pane-head-h);
+  box-sizing: border-box;
+  padding: 0 8px 0 12px;
   background: var(--srx-bg-raised);
   border-bottom: 1px solid var(--srx-line);
   font-size: 11px;
@@ -183,4 +186,55 @@
   flex-direction: column;
   gap: 6px;
   margin-top: 8px;
+}
+
+/* The questions: what is going, then the one thing to know, then Cancel and the dangerous button. */
+.srx-hist__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.srx-hist__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.srx-hist__facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-hist__facts dt {
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-hist__facts dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.srx-hist__keep {
+  margin: 0;
+  color: var(--srx-fg-muted);
+  line-height: 1.5;
+}
+
+.srx-nf__ft button.srx-hist__danger {
+  color: var(--srx-risk-r3);
+  border-color: var(--srx-risk-r3);
+}
+
+.srx-nf__ft button.srx-hist__danger:hover:not(:disabled) {
+  color: var(--srx-bg-base);
+  background: var(--srx-risk-r3);
 }

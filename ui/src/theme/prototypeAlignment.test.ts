@@ -117,3 +117,22 @@ describe("S18: title bar sizes", () => {
     }
   });
 });
+
+describe("pane header height: the device bar, the tab bar and the AI panel line up", () => {
+  const historyCss = read("../ai/history.css");
+
+  it("has one height token of 36px", () => {
+    expect(tokensCss).toMatch(/--srx-pane-head-h:\s*36px/);
+  });
+
+  it.each([
+    ["the tab bar", shellCss, ".srx-tabs"],
+    ["the device bar header", shellCss, ".srx-devbar__hd"],
+    ["the AI panel header", aiCss, ".srx-ai__head"],
+    ["the conversation history header", historyCss, ".srx-hist__head"],
+  ])("sets the height of %s from that token", (_name, css, selector) => {
+    const body = block(css, selector);
+    expect(body).toMatch(/height:\s*var\(--srx-pane-head-h\)/);
+    expect(body).toMatch(/box-sizing:\s*border-box/);
+  });
+});

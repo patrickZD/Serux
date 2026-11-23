@@ -21,9 +21,12 @@
 
 .srx-ai__head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px 6px 12px;
+  height: var(--srx-pane-head-h);
+  box-sizing: border-box;
+  padding: 0 8px 0 12px;
   background: var(--srx-bg-raised);
   border-bottom: 1px solid var(--srx-line);
   font-size: 11px;

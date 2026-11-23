@@ -1,6 +1,7 @@
 import "../theme/dialog.css";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -74,11 +75,30 @@ function closeOnEscape(onCancel: () => void) {
   };
 }
 
-/** Delete and clear: nothing happens before the confirm button. Cancel has the focus. */
+/**
+ * A dialog goes to the page root. Inside the history view it would sit in that view's
+ * own stacking layer, under anything the terminal draws in a higher one (the banner card).
+ */
+function onPage(dialog: ReactNode): ReactNode {
+  return createPortal(dialog, document.body);
+}
+
+/** One line of a confirmation: what a number or a name is, and its value. */
+export interface Fact {
+  label: string;
+  value: string;
+}
+
+/**
+ * Delete and clear: nothing happens before the confirm button, which is the dangerous
+ * one and looks it. Cancel has the focus. `facts` say what is about to go; they are left
+ * out when they could not be read, and the question is asked all the same.
+ */
 export function ConfirmDialog(props: {
   title: string;
   subject?: string;
-  body: string;
+  facts?: readonly Fact[];
+  note: string;
   confirm: string;
   busy: boolean;
   onConfirm: () => void;
@@ -86,7 +106,7 @@ export function ConfirmDialog(props: {
 }) {
   const { t } = useTranslation();
   const drag = useDraggable<HTMLDivElement>();
-  return (
+  return onPage(
     <div className="srx-dialog-backdrop">
       <div
         role="alertdialog"
@@ -101,20 +121,30 @@ export function ConfirmDialog(props: {
           <Icon name="warning" size={16} />
           <h2>{props.title}</h2>
         </div>
-        <div className="srx-nf__bd">
+        <div className="srx-nf__bd srx-hist__ask">
           {props.subject !== undefined && <p className="srx-hist__subject">{props.subject}</p>}
-          <p className="srx-nf__notice">{props.body}</p>
+          {props.facts !== undefined && props.facts.length > 0 && (
+            <dl className="srx-hist__facts">
+              {props.facts.map((f) => (
+                <div key={f.label}>
+                  <dt>{f.label}</dt>
+                  <dd>{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p className="srx-hist__keep">{props.note}</p>
         </div>
         <div className="srx-nf__ft">
           <button type="button" autoFocus onClick={props.onCancel}>
             {t("history.cancel")}
           </button>
-          <button type="button" disabled={props.busy} onClick={props.onConfirm}>
+          <button type="button" className="srx-hist__danger" disabled={props.busy} onClick={props.onConfirm}>
             {props.confirm}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
   );
 }
 
@@ -128,7 +158,7 @@ export function EndpointChoice(props: {
 }) {
   const { t } = useTranslation();
   const drag = useDraggable<HTMLDivElement>();
-  return (
+  return onPage(
     <div className="srx-dialog-backdrop">
       <div
         role="dialog"
@@ -158,6 +188,6 @@ export function EndpointChoice(props: {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
   );
 }

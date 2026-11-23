@@ -1,4 +1,4 @@
-import type { Terminal } from "@xterm/xterm";
+import type { IDecoration, Terminal } from "@xterm/xterm";
 
 import {
   CARD_ROWS,
@@ -10,7 +10,7 @@ import {
 } from "./banner";
 
 /** The part of xterm the card needs; a test can stand in for it. */
-export type BannerHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "write" | "cols"> & {
+export type BannerHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "write" | "cols" | "onResize"> & {
   options: { fontSize?: number };
 };
 
@@ -67,26 +67,36 @@ function registerCard(term: BannerHost, parts: BannerParts): boolean {
   if (marker === undefined) {
     return false;
   }
-  const layout = cardLayout(parts, term.cols);
-  let decoration;
-  try {
-    // Throws when the terminal was made without `allowProposedApi`.
-    decoration = term.registerDecoration({
-      marker,
-      x: layout.left,
-      width: layout.width,
-      height: layout.height,
-      layer: "top",
-    });
-  } catch {
-    decoration = undefined;
-  }
+  const fontSize = term.options.fontSize ?? DEFAULT_FONT_SIZE;
+  // The cell box depends on the width of the terminal now, so it is made again
+  // whenever that changes: the AI panel opening or closing must not leave the card
+  // off to one side. The reserved rows stay where they are.
+  const place = (): IDecoration | undefined => {
+    const layout = cardLayout(parts, term.cols);
+    try {
+      // Throws when the terminal was made without `allowProposedApi`.
+      const made = term.registerDecoration({
+        marker,
+        x: layout.left,
+        width: layout.width,
+        height: layout.height,
+        layer: "top",
+      });
+      made?.onRender((el) => paintCard(el, parts, fontSize));
+      return made;
+    } catch {
+      return undefined;
+    }
+  };
+  let decoration = place();
   if (decoration === undefined) {
     marker.dispose();
     return false;
   }
-  const fontSize = term.options.fontSize ?? DEFAULT_FONT_SIZE;
-  decoration.onRender((el) => paintCard(el, parts, fontSize));
+  term.onResize(() => {
+    decoration?.dispose();
+    decoration = place();
+  });
   return true;
 }
 
