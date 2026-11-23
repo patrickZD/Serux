@@ -2574,3 +2574,123 @@ describe("App AI sidebar empty state (F-AI-01)", () => {
     expect(scrolled).toHaveBeenCalled();
   });
 });
+
+describe("App what's new carousel (DESIGN.md 3.1.13, AC-74)", () => {
+  const carousel = () => screen.queryByRole("dialog", { name: "What's new" });
+  const chosen = (seen: string | null) => {
+    h.settingsState = {
+      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", whatsNewSeen: seen },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+  };
+  const lastSeen = () =>
+    (h.settingsWrites.filter((w) => "whatsNewSeen" in (w as object)).at(-1) as { whatsNewSeen?: string } | undefined)
+      ?.whatsNewSeen;
+  const boot = async (seen: string | null, version = "0.2.0") => {
+    await ready();
+    chosen(seen);
+    render(<App whatsNewVersion={version} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+  };
+
+  it("opens on the first start after an upgrade and records the version when it is skipped", async () => {
+    await boot("0.1.0");
+    await waitFor(() => expect(carousel()).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+    expect(carousel()).toBeNull();
+    await waitFor(() => expect(lastSeen()).toBe("0.2.0"));
+  });
+
+  it("records the version when it is closed with the close button or Escape", async () => {
+    await boot(null);
+    await waitFor(() => expect(carousel()).not.toBeNull());
+    fireEvent.click(within(carousel() as HTMLElement).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(lastSeen()).toBe("0.2.0"));
+    cleanup();
+    h.settingsWrites = [];
+
+    await boot(null);
+    await waitFor(() => expect(carousel()).not.toBeNull());
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(() => expect(lastSeen()).toBe("0.2.0"));
+  });
+
+  it("does not open when this version was already seen, or when it has no pages", async () => {
+    await boot("0.2.0");
+    expect(carousel()).toBeNull();
+    cleanup();
+
+    await boot(null, "0.1.0");
+    expect(carousel()).toBeNull();
+  });
+
+  it("keeps the version it did not write over a save that does not mention it", async () => {
+    await boot("0.2.0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("dialog", { name: "Settings" });
+
+    expect(h.settingsWrites.every((w) => (w as { whatsNewSeen?: string | null }).whatsNewSeen !== "0.1.0")).toBe(true);
+  });
+
+  it("waits for the language and theme questions on a first start", async () => {
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    render(<App whatsNewVersion="0.2.0" />);
+    await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
+    expect(screen.queryByRole("dialog", { name: "新版本介绍" })).toBeNull();
+
+    fireEvent.click(screen.getByText("继续"));
+    await waitFor(() => expect(screen.getByText("选择界面主题")).toBeTruthy());
+    expect(screen.queryByRole("dialog", { name: "新版本介绍" })).toBeNull();
+    fireEvent.click(screen.getByText("继续"));
+
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "新版本介绍" })).toBeTruthy());
+  });
+
+  it("opens again from Help, What's new, and from the command palette", async () => {
+    await boot("0.2.0");
+    expect(carousel()).toBeNull();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "What's new" }));
+    expect(carousel()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(carousel()).toBeNull();
+
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+      expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeNull();
+    });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "what's new" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(carousel()).not.toBeNull();
+  });
+
+  it("has no What's new item that does nothing when the version has no pages", async () => {
+    await boot("0.1.0", "0.1.0");
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Help" }));
+
+    const item = screen.getByRole("menuitem", { name: "What's new" });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("opens the model endpoints in the settings from the last page", async () => {
+    await boot("0.1.0");
+    await waitFor(() => expect(carousel()).not.toBeNull());
+    for (let i = 0; i < 3; i += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Set the model endpoint" }));
+
+    expect(carousel()).toBeNull();
+    await screen.findByRole("dialog", { name: "Settings" });
+    await waitFor(() => expect(lastSeen()).toBe("0.2.0"));
+  });
+});

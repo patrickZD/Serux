@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import pkg from "../../package.json";
 import { getCatalog, setDeviceAi, updateDevice, type Catalog } from "./device/api";
 import { AiPanel } from "./ai/AiPanel";
+import { useReferences } from "./ai/useReferences";
 import { liveAiApi } from "./ai/api";
 import { DevicePanel } from "./device/DevicePanel";
 import { needsLanguageChoice } from "./i18n";
@@ -44,6 +45,9 @@ import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
 import { hasOpenConnection } from "./shell/sessions";
 import { useShell } from "./shell/useShell";
+import { useWhatsNew } from "./shell/useWhatsNew";
+import { WhatsNew } from "./shell/WhatsNew";
+import { whatsNewFor } from "./shell/whatsNewContent";
 import {
   answerPrompt,
   asFailure,
@@ -106,7 +110,7 @@ const MENU_COMMANDS: Readonly<Record<string, string>> = {
  */
 type Takers = Map<string, AttachConnection>;
 
-export function App() {
+export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: string } = {}) {
   const { t } = useTranslation();
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -137,6 +141,15 @@ export function App() {
   const [aiCollapsed, setAiCollapsed] = useState(false);
   // Changes when the settings close, so the panel looks again for a model endpoint.
   const [endpointsVersion, setEndpointsVersion] = useState(0);
+  // Quoted terminal text for the next AI message; it stays when the tab changes (T60).
+  const refs = useReferences({
+    reveal: () => setAiCollapsed(false),
+    hasConnection: (id) => shell.tabs.some((x) => x.connectionId === id),
+    select: (id) => {
+      setDevicesOpen(false);
+      shell.select(id);
+    },
+  });
   // Set once a connection has been opened: from then on the AI sidebar is shown (AC-89).
   const [aiDevice, setAiDevice] = useState<string | null>(null);
   // The device a new serial session starts on, when it was opened from the bar.
@@ -185,6 +198,14 @@ export function App() {
     }
   }, [shell.tabs.length]);
   const config = useSettings(settingsApi);
+  // The what's-new pages wait for the settings file and for the language and theme questions.
+  const firstRunPending = (!languageDone && needsLanguageChoice()) || (!themeDone && needsThemeChoice());
+  const whatsNew = useWhatsNew({
+    version: whatsNewVersion,
+    seen: config.settings.whatsNewSeen,
+    ready: config.loaded && !firstRunPending,
+    save: (version) => config.update({ whatsNewSeen: version }),
+  });
 
   // The device list for the bar and the dialogs: read at start and whenever the
   // device manager is closed, since that is where devices change.
@@ -578,6 +599,7 @@ export function App() {
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => setDevicesOpen(true),
     "tools.palette": openPalette,
+    ...(whatsNewFor(whatsNewVersion) === undefined ? {} : { "help.whats-new": whatsNew.show }),
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "view.ai-sidebar": () => setAiCollapsed((c) => !c),
     "titlebar.collapse": () => setBarCollapsed((c) => !c),
@@ -668,6 +690,8 @@ export function App() {
               attach={take(tab.connectionId)}
               view={viewPrefs.prefsOf(tab.connectionId).view}
               showTimes={viewPrefs.prefsOf(tab.connectionId).showTimes}
+              onReference={refs.add}
+              jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
             />
             {ended && (
               <SessionEnded
@@ -751,6 +775,11 @@ export function App() {
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}
+          references={refs.cards}
+          onReferencesChange={refs.setCards}
+          onJumpReference={refs.goTo}
+          focusInput={refs.focusInput}
+          onFocusDone={refs.focusDone}
           onOpenSettings={() => {
             setSettingsAt("endpoints");
             setSettingsOpen(true);
@@ -777,6 +806,16 @@ export function App() {
           onSelectConnection={shell.select}
           onOpenDevice={() => setDevicesOpen(true)}
           onClose={closePalette}
+        />
+      )}
+      {whatsNew.open && (
+        <WhatsNew
+          version={whatsNewVersion}
+          onClose={whatsNew.close}
+          onOpenEndpoints={() => {
+            setSettingsAt("endpoints");
+            setSettingsOpen(true);
+          }}
         />
       )}
       {exportOpen && (

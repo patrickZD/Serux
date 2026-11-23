@@ -49,11 +49,19 @@ describe("live AI commands (T72 signatures)", () => {
   });
 
   it("sends the device of the tab, and leaves it out when there is none", async () => {
-    await liveAiApi.send("thor", "hi");
-    await liveAiApi.send(null, "hello");
+    await liveAiApi.send("thor", "hi", []);
+    await liveAiApi.send(null, "hello", []);
 
     expect(invoke.mock.calls[0]?.[1]).toEqual({ device: "thor", text: "hi", refs: [], confirmLarge: false });
     expect(invoke.mock.calls[1]?.[1]).toEqual({ text: "hello", refs: [], confirmLarge: false });
+  });
+
+  it("sends the reference numbers it is given, and nothing else about them", async () => {
+    const refs = [{ connection: "serial:COM5", fromLine: 12, count: 3 }];
+
+    await liveAiApi.send("thor", "why", refs);
+
+    expect(invoke.mock.calls[0]?.[1]).toEqual({ device: "thor", text: "why", refs, confirmLarge: false });
   });
 
   it("sends the other operations without a device", async () => {

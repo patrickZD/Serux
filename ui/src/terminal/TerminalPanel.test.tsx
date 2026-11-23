@@ -1,6 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AiPanel } from "../ai/AiPanel";
+import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
+import { useReferences } from "../ai/useReferences";
 import { initI18n } from "../i18n";
 import { CARD_ROWS, bannerFor, placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
@@ -33,6 +37,10 @@ const h = vi.hoisted(() => {
     select: (column: number, row: number, length: number) => void;
     hasSelection: () => boolean;
     getSelection: () => string;
+    selectText: (text: string, from: { x: number; y: number }, to: { x: number; y: number }) => void;
+    fireScroll: () => void;
+    selected: string;
+    clearSelection: () => void;
   }> = [];
 
   class FakeTerminalCtor {
@@ -90,9 +98,31 @@ const h = vi.hoisted(() => {
     }
     select(column: number, row: number, length: number): void {
       this.selections.push([column, row, length]);
-      this.selected = "x".repeat(length);
+      this.selectText("x".repeat(length), { x: column, y: row }, { x: column + length, y: row });
     }
     selected = "";
+    selectionPosition: { start: { x: number; y: number }; end: { x: number; y: number } } | undefined = undefined;
+    selectionListeners: Array<() => void> = [];
+    /** A selection made by the person: text and where it is, in buffer cells. */
+    selectText(text: string, from: { x: number; y: number }, to: { x: number; y: number }): void {
+      this.selected = text;
+      this.selectionPosition = { start: from, end: to };
+      this.selectionListeners.forEach((fn) => fn());
+    }
+    fireScroll(): void {
+      this.scrollListeners.forEach((fn) => fn());
+    }
+    getSelectionPosition() {
+      return this.selected === "" ? undefined : this.selectionPosition;
+    }
+    onSelectionChange(fn: () => void): { dispose: () => void } {
+      this.selectionListeners.push(fn);
+      return {
+        dispose: () => {
+          this.selectionListeners = this.selectionListeners.filter((x) => x !== fn);
+        },
+      };
+    }
     hasSelection(): boolean {
       return this.selected !== "";
     }
@@ -101,6 +131,7 @@ const h = vi.hoisted(() => {
     }
     clearSelection(): void {
       this.selected = "";
+      this.selectionListeners.forEach((fn) => fn());
     }
     selectAll(): void {
       this.selected = "all";
@@ -1144,5 +1175,385 @@ describe("TerminalPanel time column switch (DESIGN.md 3.1.10)", () => {
 
     view.rerender(<TerminalPanel connectionId="a" showTimes />);
     expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);
+  });
+});
+
+describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
+  type Line = { line: number; time: string; dir: "rx" | "tx"; text: string };
+  const at = (s: number) => `2026-11-23T10:00:${String(s).padStart(2, "0")}.000+08:00`;
+  const rec = (texts: string[]): Line[] => texts.map((text, n) => ({ line: n, time: at(n), dir: "rx", text }));
+
+  /** A record API over `lines`, for a session in use that has the connection. */
+  function records(lines: Line[]) {
+    return {
+      list: vi.fn(async () => [
+        {
+          sessionName: "s1",
+          deviceId: "thor",
+          deviceName: "Thor",
+          startedAt: at(0),
+          inUse: true,
+          connections: [{ id: "com:a", kind: "serial" as const, displayName: "COM5", defaultFileName: "x" }],
+        },
+      ]),
+      search: vi.fn(async (_s: string, _c: string, query: string) => ({
+        hits: lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase())),
+        truncated: false,
+      })),
+      window: vi.fn(async (_s: string, _c: string, from: number, count: number) =>
+        lines.filter((l) => l.line >= from).slice(0, count),
+      ),
+    };
+  }
+
+  const connection = {
+    input: async () => {},
+    paste: async () => false,
+    resize: async () => {},
+    setView: async () => {},
+    close: async () => {},
+  };
+
+  let sink: (b: Uint8Array, at: number) => void = () => {};
+
+  async function mount(lines: Line[] = rec(["boot", "Error: timeout", "retry 2"]), over: { attach?: boolean } = {}) {
+    const api = records(lines);
+    const onReference = vi.fn();
+    const view = render(
+      <TerminalPanel
+        connectionId="com:a"
+        attach={
+          over.attach === false
+            ? undefined
+            : async (_id, bytes) => {
+                sink = bytes;
+                return { connection, truncated: false };
+              }
+        }
+        records={api}
+        onReference={onReference}
+      />,
+    );
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    return { api, onReference, view, term: () => h.terms[0] as (typeof h.terms)[number] };
+  }
+
+  const select = (term: (typeof h.terms)[number], text: string, y = 1) =>
+    act(() => term.selectText(text, { x: 0, y }, { x: text.length, y }));
+
+  it("floats Ask AI, Send to chat and Copy by a serial or SSH selection", async () => {
+    const { term } = await mount();
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    select(term(), "Error: timeout");
+
+    const bar = screen.getByRole("toolbar", { name: "Selection actions" });
+    expect(bar.textContent).toContain("Ask AI");
+    expect(bar.textContent).toContain("Send to chat");
+    expect(bar.textContent).toContain("Copy");
+  });
+
+  it("goes when the selection is cleared, when the terminal scrolls, and on Esc", async () => {
+    const { term } = await mount();
+
+    select(term(), "Error: timeout");
+    act(() => term().clearSelection());
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    select(term(), "Error: timeout");
+    act(() => term().fireScroll());
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    select(term(), "Error: timeout");
+    let passed = true;
+    act(() => {
+      passed = term().keyHandler?.(new KeyboardEvent("keydown", { key: "Escape" })) ?? true;
+    });
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(passed).toBe(false);
+    expect(term().hasSelection()).toBe(false);
+  });
+
+  it("lets Esc through to the device when there is no bar", async () => {
+    const { term } = await mount();
+    let passed = false;
+    act(() => {
+      passed = term().keyHandler?.(new KeyboardEvent("keydown", { key: "Escape" })) ?? false;
+    });
+    expect(passed).toBe(true);
+  });
+
+  it("waits for the mouse to be let go while a selection is dragged", async () => {
+    const { term } = await mount();
+    fireEvent.mouseDown(screen.getByTestId("terminal"));
+
+    select(term(), "Error: timeout");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    fireEvent.mouseUp(document);
+    expect(screen.getByRole("toolbar")).toBeTruthy();
+  });
+
+  it("Ask AI makes a card from the record in two operations and asks for the cursor", async () => {
+    const { term, onReference, api } = await mount();
+
+    select(term(), "Error: timeout\nretry 2"); // operation 1
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" })); // operation 2
+
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    const [card, focus] = onReference.mock.calls[0] ?? [];
+    expect(focus).toBe(true);
+    expect(card).toMatchObject({
+      deviceName: "Thor",
+      connection: "com:a",
+      fromLine: 1,
+      count: 2,
+      fromTime: at(1),
+      toTime: at(2),
+      lines: ["Error: timeout", "retry 2"],
+    });
+    expect(api.window).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
+  });
+
+  it("Send to chat makes the same card without asking for the cursor", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    expect(onReference.mock.calls[0]?.[1]).toBe(false);
+  });
+
+  it("uses the receive time of the first selected row to choose between repeated lines", async () => {
+    const { term, onReference } = await mount(rec(["ping ok", "x", "ping ok", "y", "ping ok"]));
+    // The batch that starts on buffer line 3 arrived at 10:00:04.1, nearest to record line 4.
+    h.terms[0]!.screen.cursorY = 3;
+    act(() => sink(new Uint8Array([65]), Date.parse(at(4)) + 100));
+    await waitFor(() => expect(h.terms[0]?.markers.length).toBeGreaterThan(0));
+    await act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+
+    select(term(), "ping ok", 3);
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+    await waitFor(() => expect(onReference).toHaveBeenCalled());
+    expect(onReference.mock.calls[0]?.[0].fromLine).toBe(4);
+  });
+
+  it("makes no card and says so when the text is not in the record", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "not in the record");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("Cannot place this selection in the session record");
+    expect(onReference).not.toHaveBeenCalled();
+    expect(screen.getByRole("toolbar")).toBeTruthy();
+  });
+
+  it("makes no card when the lines after the first do not match the record", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "Error: timeout\nsomething else");
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+    await screen.findByRole("status");
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("refuses a selection of more than 200 rows and says why", async () => {
+    const { term, onReference, api } = await mount();
+
+    select(term(), Array.from({ length: 201 }, (_, n) => `r${n}`).join("\n"));
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("over 200 lines");
+    expect(onReference).not.toHaveBeenCalled();
+    expect(api.search).not.toHaveBeenCalled();
+  });
+
+  it("makes no card for a terminal that is not being recorded", async () => {
+    const { term, onReference } = await mount(undefined, { attach: false });
+
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    await screen.findByRole("status");
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("copies the selection like the right-click menu", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { term } = await mount();
+
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Error: timeout"));
+    await waitFor(() => expect(term().hasSelection()).toBe(false));
+  });
+
+  describe("jumping back to the quoted text", () => {
+    const CARD_ROW = "Error: timeout";
+    function jumpTo(text: string, atMs: number | null, nonce: number, rows = 1) {
+      return { text, atMs, rows, nonce };
+    }
+
+    it("scrolls the terminal to the row and highlights it, found by its text", async () => {
+      const { view, term } = await mount();
+      term().lines = ["boot ok", CARD_ROW, "retry 2"];
+      term().buffer.active.length = 3;
+
+      view.rerender(
+        <TerminalPanel
+          connectionId="com:a"
+          attach={async () => ({ connection, truncated: false })}
+          records={records([])}
+          onReference={vi.fn()}
+          jumpTo={jumpTo(CARD_ROW, null, 1)}
+        />,
+      );
+
+      await waitFor(() => expect(term().scrolledTo).toEqual([1]));
+      expect(term().selections.at(-1)?.[1]).toBe(1);
+    });
+
+    it("says the text is no longer on the screen when it is not in the buffer", async () => {
+      const { view } = await mount();
+
+      view.rerender(
+        <TerminalPanel
+          connectionId="com:a"
+          attach={async () => ({ connection, truncated: false })}
+          records={records([])}
+          onReference={vi.fn()}
+          jumpTo={jumpTo("scrolled out long ago", null, 1)}
+        />,
+      );
+
+      expect((await screen.findByRole("status")).textContent).toBe(
+        "This text is no longer on the screen. You can find it in the session record.",
+      );
+      expect(h.terms[0]?.scrolledTo).toEqual([]);
+    });
+
+    it("does not show the bar for the highlight it puts on itself", async () => {
+      const { view, term } = await mount();
+      term().lines = [CARD_ROW];
+      term().buffer.active.length = 1;
+
+      view.rerender(
+        <TerminalPanel
+          connectionId="com:a"
+          attach={async () => ({ connection, truncated: false })}
+          records={records([])}
+          onReference={vi.fn()}
+          jumpTo={jumpTo(CARD_ROW, null, 1)}
+        />,
+      );
+
+      await waitFor(() => expect(term().scrolledTo).toEqual([0]));
+      expect(screen.queryByRole("toolbar")).toBeNull();
+    });
+  });
+
+  describe("with the AI sidebar (the wiring the app does)", () => {
+    function Host({ api, lines }: { api: ReturnType<typeof createFakeAi>; lines: Line[] }) {
+      const [tick, setTick] = useState(0);
+      const refs = useReferences({
+        reveal: () => setTick((n) => n + 1),
+        hasConnection: (id) => id === "com:a",
+        select: () => undefined,
+      });
+      return (
+        <>
+          <TerminalPanel
+            connectionId="com:a"
+            attach={async () => ({ connection, truncated: false })}
+            records={records(lines)}
+            onReference={refs.add}
+            jumpTo={refs.jump}
+          />
+          <AiPanel
+            api={api}
+            device="thor"
+            connectionOpen
+            endpointsVersion={tick * 0}
+            collapsed={false}
+            onToggle={() => undefined}
+            onOpenSettings={() => undefined}
+            references={refs.cards}
+            onReferencesChange={refs.setCards}
+            onJumpReference={refs.goTo}
+            focusInput={refs.focusInput}
+            onFocusDone={refs.focusDone}
+          />
+        </>
+      );
+    }
+
+    async function mountBoth() {
+      const api = createFakeAi(blankSnapshot());
+      render(<Host api={api} lines={rec(["boot", "Error: timeout", "retry 2"])} />);
+      await screen.findByRole("textbox");
+      await waitFor(() => expect(h.terms).toHaveLength(1));
+      return { api, term: () => h.terms[0] as (typeof h.terms)[number] };
+    }
+
+    const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+
+    it("Ask AI: the card is above the box, the cursor is in the box, the draft is kept", async () => {
+      const { term } = await mountBoth();
+      fireEvent.change(box(), { target: { value: "my draft" } });
+
+      select(term(), "Error: timeout\nretry 2");
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+      const list = await screen.findByRole("list", { name: "Quoted terminal text" });
+      expect(list.textContent).toContain("Thor");
+      expect(list.textContent).toContain("Lines 2");
+      expect(document.activeElement).toBe(box());
+      expect(box().value).toBe("my draft");
+    });
+
+    it("Send to chat adds the card and neither moves the cursor nor changes the draft", async () => {
+      const { term } = await mountBoth();
+      fireEvent.change(box(), { target: { value: "half a sentence" } });
+
+      select(term(), "Error: timeout");
+      fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+      await screen.findByRole("list", { name: "Quoted terminal text" });
+      expect(document.activeElement).not.toBe(box());
+      expect(box().value).toBe("half a sentence");
+    });
+
+    it("sends the line numbers of the card with the message and empties the cards", async () => {
+      const { api, term } = await mountBoth();
+      select(term(), "Error: timeout\nretry 2");
+      fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+      await screen.findByRole("list", { name: "Quoted terminal text" });
+
+      fireEvent.change(box(), { target: { value: "why" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(api.sentRefs).toEqual([[{ connection: "com:a", fromLine: 1, count: 2 }]]));
+      await waitFor(() => expect(screen.queryByRole("list", { name: "Quoted terminal text" })).toBeNull());
+    });
+
+    it("Go to terminal scrolls to the quoted row", async () => {
+      const { term } = await mountBoth();
+      term().lines = ["boot", "Error: timeout", "retry 2"];
+      term().buffer.active.length = 3;
+      select(term(), "Error: timeout");
+      fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+      await screen.findByRole("list", { name: "Quoted terminal text" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Go to terminal" }));
+
+      await waitFor(() => expect(term().scrolledTo).toEqual([1]));
+    });
   });
 });

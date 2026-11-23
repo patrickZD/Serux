@@ -7,10 +7,13 @@ import { useTranslation } from "react-i18next";
 
 import { showBanner } from "./bannerDraw";
 import { openTerminal, type ByteSink, type TerminalConnection } from "./channel";
+import type { ReferenceCard } from "../ai/references";
 import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
+import { findJumpLine } from "./jump";
+import { SelectionBar } from "./SelectionBar";
 import { TerminalMenu, type MenuAction } from "./TerminalMenu";
 import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
@@ -18,6 +21,8 @@ import type { SearchOptionsState } from "./SearchToggles";
 import { TimeGutter } from "./TimeGutter";
 import type { Match } from "./search";
 import { readTerminalTheme } from "./theme";
+import { useQuoteActions } from "./useQuoteActions";
+import { useSelectionBar } from "./useSelectionBar";
 import { useTimeColumn } from "./useTimeColumn";
 import { viewRequest, type ViewChoice } from "./ViewSwitch";
 import { DEFAULT_VIEW_PREFS } from "./viewPrefs";
@@ -61,6 +66,8 @@ export function TerminalPanel({
   fontFamily = "",
   view = DEFAULT_VIEW_PREFS.view,
   showTimes = DEFAULT_VIEW_PREFS.showTimes,
+  onReference,
+  jumpTo = null,
 }: {
   connectionId: string;
   /**
@@ -93,6 +100,16 @@ export function TerminalPanel({
    * under the person's hands. The owner closes it, from the tab's close button.
    */
   attach?: AttachConnection;
+  /**
+   * A selection quoted from the record: Ask AI (`focusInput`) or Send to chat. Without it the
+   * bar offers Copy only. The card carries record line numbers, not screen rows (T60).
+   */
+  onReference?: (card: ReferenceCard, focusInput: boolean) => void;
+  /**
+   * Scroll to a quoted row and highlight it, found by its text. A new `nonce` is a new request;
+   * `atMs` is the row's receive time in the record, to tell repeats apart.
+   */
+  jumpTo?: { text: string; atMs: number | null; rows: number; nonce: number } | null;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
   /** The person's font list for the terminal (settings). Empty means the built-in list. */
@@ -121,6 +138,7 @@ export function TerminalPanel({
   // Only a connection the app opened is being recorded; the demo one is not.
   const recording = attach !== undefined;
   const time = useTimeColumn(timestamps);
+  const bar = useSelectionBar();
   // The effect below runs once per connection, so it reads the newest `write`
   // through a ref instead of being rebuilt when the setting changes.
   const writeRef = useRef(time.write);
@@ -176,6 +194,9 @@ export function TerminalPanel({
       // Copy and paste (DESIGN.md 3.1.10). A paste key is left to the browser, which
       // fires a paste event on xterm's input: the same path as any paste, so the
       // multi-line confirmation below still sees it.
+      if (event.type === "keydown" && event.key === "Escape" && bar.dismissOnEscape(term)) {
+        return false;
+      }
       const clip = clipboardKey(event, term.hasSelection());
       if (clip === "copy") {
         if (event.type === "keydown") {
@@ -229,6 +250,7 @@ export function TerminalPanel({
       });
     };
     container.addEventListener("contextmenu", onContextMenu);
+    const unbindBar = bar.bind(term, container, () => panelRef.current);
 
     const onWindowResize = () => fit.fit();
     window.addEventListener("resize", onWindowResize);
@@ -328,6 +350,7 @@ export function TerminalPanel({
       disposed = true;
       container.removeEventListener("paste", onPaste, true);
       container.removeEventListener("contextmenu", onContextMenu);
+      unbindBar();
       window.removeEventListener("resize", onWindowResize);
       boxObserver?.disconnect();
       observer.disconnect();
@@ -433,6 +456,37 @@ export function TerminalPanel({
     setNote(text);
     window.setTimeout(() => setNote((current) => (current === text ? null : current)), 4000);
   };
+
+  const quote = useQuoteActions({
+    termRef,
+    connectionId,
+    records,
+    recording,
+    stamps: time.column.stamps,
+    selection: bar.selection,
+    onReference,
+    setHint: bar.setHint,
+    hide: bar.hide,
+    note: showNote,
+  });
+
+  // A new request to show a quoted row: find it by its text, scroll, highlight. A row that
+  // left the scrollback is said so, not an error.
+  const jumpNonce = jumpTo?.nonce;
+  useEffect(() => {
+    const term = termRef.current;
+    if (jumpTo === null || term === null) {
+      return;
+    }
+    const line = findJumpLine(bufferLines(term), jumpTo.text, jumpTo.atMs, time.column.stamps);
+    if (line === null) {
+      showNote(t("selbar.notOnScreen"));
+      return;
+    }
+    term.scrollToLine(line);
+    bar.withoutBar(() => term.select(0, line, term.cols * Math.max(1, jumpTo.rows)));
+    // Only a new request acts; the other values are read as they are then.
+  }, [jumpNonce]);
 
   /** Pasted text from the menu goes the same way as a keyboard paste. */
   const pasteText = (text: string) => {
@@ -545,6 +599,17 @@ export function TerminalPanel({
         </div>
       )}
       {cutShort && <div role="status">{t("shell.lostScreen")}</div>}
+      {bar.selection !== null && (
+        <SelectionBar
+          left={bar.selection.left}
+          top={bar.selection.top}
+          canAsk={onReference !== undefined}
+          hint={bar.hint}
+          onAsk={quote.ask}
+          onSend={quote.send}
+          onCopy={quote.copy}
+        />
+      )}
       {menu !== null && (
         <TerminalMenu x={menu.x} y={menu.y} canCopy={menu.canCopy} onAction={runMenu} onClose={closeMenu} />
       )}

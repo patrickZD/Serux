@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { asOpError, type AiApi, type AiEvent, type EndpointBrief, type OpErrorCode } from "./api";
+import { asOpError, type AiApi, type AiEvent, type EndpointBrief, type OpErrorCode, type Reference } from "./api";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
 
 /** What `useConversation` gives the panel. */
@@ -18,7 +18,7 @@ export interface Conversation {
   noEndpoint: boolean;
   /** Why the last operation was refused; cleared by the next one. */
   opError: OpErrorCode | null;
-  send: (text: string) => Promise<boolean>;
+  send: (text: string, refs?: Reference[]) => Promise<boolean>;
   stop: () => Promise<void>;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
@@ -162,7 +162,7 @@ export function useConversation(
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
-    send: (text) => (text.trim() === "" ? Promise.resolve(false) : run(() => api.send(device, text))),
+    send: (text, refs = []) => (text.trim() === "" ? Promise.resolve(false) : run(() => api.send(device, text, refs))),
     stop: async () => void (await run(() => api.stop())),
     retry: async () => void (await run(() => api.retry())),
     continueSteps: async () => void (await run(() => api.continueSteps())),

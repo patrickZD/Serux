@@ -386,7 +386,8 @@
       "view.sidebar": "设备栏",
       "view.text": "文本视图",
       "view.timestamps": "显示时间戳",
-      "view.utf8": "编码：UTF-8"
+      "view.utf8": "编码：UTF-8",
+      "help.whats-new": "新版本介绍"
     },
     "session": "会话",
     "tools": "工具",
@@ -493,7 +494,8 @@
       "session.new-ssh": "新建 SSH 会话",
       "file.export": "导出会话日志",
       "file.settings": "打开设置",
-      "device.manager": "设备管理"
+      "device.manager": "设备管理",
+      "help.whats-new": "新版本介绍"
     }
   },
   "storage": {
@@ -849,5 +851,81 @@
     "pickTitle": "选择端点",
     "pickBody": "这个对话原来用的端点已不可用。请选一个继续。",
     "pickNone": "还没有配置端点。请先到设置里添加。"
+  },
+  "whatsNew": {
+    "dialog": "新版本介绍",
+    "chip": "v{{version}} 新内容 · {{current}}/{{total}}",
+    "page": "第 {{n}} 页：{{title}}",
+    "skip": "跳过",
+    "prev": "上一页",
+    "next": "下一页",
+    "start": "开始使用",
+    "close": "关闭",
+    "endpoints": "配置模型端点",
+    "hintFlip": "翻页",
+    "hintClose": "关闭",
+    "v02": {
+      "ai": {
+        "title": "AI 侧栏：让它帮你读终端",
+        "body": "在右侧打开 AI 侧栏，说说你看到的现象，它会读取终端里的输出并给出分析。先在设置里添加模型端点，可以是团队的 Claude API，也可以是私有部署的服务。本版本里 AI 只读，不会向设备发送任何内容。"
+      },
+      "ask": {
+        "title": "选中日志，直接问 AI",
+        "body": "在终端里选中几行，点“问 AI”，选中的内容会作为引用放进输入框。回答里的依据会标明来自哪个连接、哪一时刻，点一下，终端就滚到那一行。"
+      },
+      "history": {
+        "title": "对话历史，随时接着聊",
+        "body": "对话不再绑在某台设备上，关掉程序再打开也能接着聊。在侧栏的对话历史里可以回看、搜索和恢复以前的对话，保留多久可以在设置里改。"
+      },
+      "redact": {
+        "title": "发给模型前先脱敏",
+        "body": "口令、令牌、私钥会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送，因为排查要用。某台设备第一次发往云端模型前会先问你；客户不允许数据离开内网时，请用私有端点。"
+      }
+    },
+    "art": {
+      "question": "开机后 NVMe 偶尔掉盘，帮我看看",
+      "answer": "13.02 秒出现 NVMe I/O 超时并复位。建议先看供电和 PCIe 链路状态。",
+      "readOnly": "只读：AI 不会向设备发送任何内容",
+      "ask": "问 AI",
+      "cite": "引用 · COM9 · 13:02:41",
+      "citeAnswer": "NVMe 在启动 13 秒时超时复位。",
+      "search": "搜索对话",
+      "resumed": "已恢复",
+      "history1": "NVMe 偶尔掉盘",
+      "history1Time": "今天 13:05",
+      "history2": "eth0 链路抖动",
+      "history2Time": "昨天 09:41",
+      "history3": "启动卡在 U-Boot",
+      "history3Time": "11-18 17:20",
+      "kept": "口令、令牌、私钥先替换；地址、主机名、序列号原样保留",
+      "consentTitle": "把数据发给云端模型？",
+      "deny": "不发送",
+      "allow": "客户同意，发送"
+    }
+  },
+  "selbar": {
+    "label": "选中文字操作",
+    "ask": "问 AI",
+    "send": "发送到对话",
+    "copy": "复制",
+    "cannotLocate": "无法在会话记录里定位这段选区",
+    "tooLong": "选区超过 200 行，请缩小范围后再引用",
+    "notOnScreen": "这段内容已不在屏幕上，可在会话记录里查看",
+    "copyFailed": "没有复制任何内容。"
+  },
+  "ref": {
+    "list": "引用的终端内容",
+    "device": "设备",
+    "connection": "连接",
+    "range": "时间",
+    "lines": "行数",
+    "bytes": "字节",
+    "to": "至",
+    "preview": "预览原文",
+    "hidePreview": "收起预览",
+    "remove": "移除引用",
+    "jump": "跳到终端",
+    "previewOf": "引用的原文",
+    "closed": "这个连接已关闭，可在会话记录里查看"
   }
 }

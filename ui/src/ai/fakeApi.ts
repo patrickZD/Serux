@@ -1,4 +1,4 @@
-import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Snapshot } from "./api";
+import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
 
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
 export interface FakeAi extends AiApi {
@@ -9,6 +9,8 @@ export interface FakeAi extends AiApi {
   detaches: number;
   /** The `device` of every send, in order; `null` when there was no tab. */
   sentDevices: (string | null)[];
+  /** The `refs` of every send, in order. */
+  sentRefs: Reference[][];
   /** Deliver an event to the newest attach. `seq` and `conversation` follow the snapshot. */
   emit: (body: AiEventBody) => void;
   /** Deliver a whole event as is (a lost or foreign one). */
@@ -61,6 +63,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     attaches: 0,
     detaches: 0,
     sentDevices: [],
+    sentRefs: [],
     early: [],
     emit: (body) => {
       seq += 1;
@@ -101,8 +104,9 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
         },
       };
     },
-    send: (device, text) => {
+    send: (device, text, refs) => {
       fake.sentDevices.push(device);
+      fake.sentRefs.push(refs);
       return call(`send:${text}`);
     },
     stop: () => call("stop"),

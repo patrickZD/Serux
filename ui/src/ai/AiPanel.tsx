@@ -1,6 +1,6 @@
 import "./ai.css";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -17,6 +17,7 @@ import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
 import type { ChatState } from "./chatState";
+import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
 
 export interface AiPanelProps {
@@ -39,6 +40,14 @@ export interface AiPanelProps {
   onToggle: () => void;
   /** Opens the settings at the model endpoints section. */
   onOpenSettings: () => void;
+  /** Quoted terminal text for the next message. Owned above, so it survives a change of tab (T60). */
+  references?: readonly ReferenceCard[];
+  onReferencesChange?: (next: ReferenceCard[]) => void;
+  /** Takes the person to the quoted text in its terminal; `false` when there is no such terminal. */
+  onJumpReference?: (card: ReferenceCard) => boolean;
+  /** The person asked to put the cursor in the box (Ask AI). */
+  focusInput?: boolean;
+  onFocusDone?: () => void;
 }
 
 /** The line above the box: what the turn is doing, or how it ended. */
@@ -236,6 +245,15 @@ export function AiPanel(props: AiPanelProps) {
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
+  // The cards belong to the conversation they were collected for: a new or resumed one starts without them.
+  const seenId = useRef<string | null>(null);
+  useEffect(() => {
+    if (seenId.current !== null && conversationId !== null && conversationId !== seenId.current) {
+      props.onReferencesChange?.([]);
+    }
+    seenId.current = conversationId ?? seenId.current;
+    // Only a change of the conversation clears; the callback is not a trigger.
+  }, [conversationId]);
   // The endpoint in use: the conversation's, else the one saved for the device, else the default.
   const saved = options.find((o) => o.id === props.deviceEndpoint);
   const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
@@ -279,6 +297,11 @@ export function AiPanel(props: AiPanelProps) {
           <NoConnection show={!conv.hasConnection} />
           <Composer
             conv={conv}
+            references={props.references}
+            onReferencesChange={props.onReferencesChange}
+            onJump={props.onJumpReference}
+            focusInput={props.focusInput}
+            onFocusDone={props.onFocusDone}
             actions={{
               openHistory: setHistoryQuery,
               openModels: () => setPickerOpen(true),

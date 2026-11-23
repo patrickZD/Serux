@@ -1,0 +1,218 @@
+// Reference cards (T60, F-CTX-01, F-CTX-03, DESIGN.md 4.9 `Send.refs`, 4.14.7).
+//
+// A card quotes lines of the session record, not of the xterm screen: screen
+// rows are not record line numbers. The backend reads the content itself from
+// (connection, fromLine, count) and trusts no text from the window, so the card
+// only has to carry the right numbers. They are found by matching the selected
+// text against the record; when that cannot be done exactly, there is no card
+// and no line number is guessed.
+import type { ExportSession, RecordApi, RecordLine } from "../export/api";
+import type { Reference } from "./api";
+
+/** The most lines `record_window` returns (DESIGN.md 4.14.7). A longer selection is refused. */
+export const MAX_SELECTION_ROWS = 200;
+/** Longest query `record_search` takes (DESIGN.md 4.14.7). */
+const MAX_QUERY_CHARS = 200;
+/** Hits whose window is read, nearest in time first. */
+const MAX_CANDIDATES = 8;
+
+export interface ReferenceCard {
+  /** Window-local key; never sent. */
+  id: string;
+  deviceName: string;
+  connection: string;
+  /** Record line number of the first quoted line. */
+  fromLine: number;
+  /** Record lines quoted, typed lines between received ones included. */
+  count: number;
+  /** RFC 3339 receive time of the first and the last quoted line, read from the record. */
+  fromTime: string;
+  toTime: string;
+  /** UTF-8 size of `lines` joined by line feeds, which is what the model is given. */
+  bytes: number;
+  /** The record's text of the quoted lines, as recorded (escaped). Shown as text only (RL-15). */
+  lines: string[];
+  /** The first selected row, normalized, to find the place again in the terminal. */
+  firstRow: string;
+}
+
+export type LocateFailure =
+  | "empty"
+  | "too_long"
+  | "no_session"
+  | "no_hit"
+  | "too_many"
+  | "mismatch"
+  | "ambiguous"
+  | "failed";
+
+export type LocateResult = { ok: true; card: ReferenceCard } | { ok: false; reason: LocateFailure };
+
+/** The selected rows, without blank rows at either end. Blank rows inside are kept. */
+export function selectionRows(text: string): string[] {
+  const rows = text.split(/\r?\n/).map((r) => r.trim());
+  let from = 0;
+  let to = rows.length;
+  while (from < to && rows[from] === "") {
+    from += 1;
+  }
+  while (to > from && rows[to - 1] === "") {
+    to -= 1;
+  }
+  return rows.slice(from, to);
+}
+
+/** What is looked up in the record: the first non-empty row, at most 200 characters. */
+export function searchQuery(rows: readonly string[]): string {
+  return (rows.find((r) => r !== "") ?? "").trim().slice(0, MAX_QUERY_CHARS).trim();
+}
+
+/**
+ * A record line made comparable with a screen row: color and cursor sequences,
+ * which the record keeps as `\x1B[...` text, are dropped and runs of white space
+ * (a tab is spread over spaces on screen) become one space.
+ */
+export function normalizeRecord(text: string): string {
+  return text
+    .replace(/\\x1B\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeRow(row: string): string {
+  return row.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * How many record lines, from the first, the rows cover; `null` when they do not
+ * all match. The first line must be received text. Typed (tx) lines between
+ * received ones are not on the screen, so they are skipped and counted in.
+ */
+export function matchRange(rows: readonly string[], lines: readonly RecordLine[]): number | null {
+  if (rows.length === 0 || lines[0]?.dir !== "rx") {
+    return null;
+  }
+  let at = 0;
+  for (const row of rows) {
+    while (lines[at]?.dir === "tx") {
+      at += 1;
+    }
+    const candidate = lines[at];
+    if (candidate === undefined || normalizeRecord(candidate.text) !== normalizeRow(row)) {
+      return null;
+    }
+    at += 1;
+  }
+  return at;
+}
+
+function distance(hit: RecordLine, ms: number): number {
+  const at = Date.parse(hit.time);
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : Math.abs(at - ms);
+}
+
+/** Received hits, nearest in time to `ms` first; in record order when there is no time. */
+function ordered(hits: readonly RecordLine[], ms: number | null): RecordLine[] {
+  const rx = hits.filter((h) => h.dir === "rx");
+  return ms === null ? rx : [...rx].sort((a, b) => distance(a, ms) - distance(b, ms) || a.line - b.line);
+}
+
+function cardOf(
+  session: ExportSession,
+  connection: string,
+  rows: readonly string[],
+  window: readonly RecordLine[],
+  count: number,
+): ReferenceCard {
+  const used = window.slice(0, count);
+  const lines = used.map((l) => l.text);
+  const first = used[0];
+  const last = used[used.length - 1];
+  return {
+    id: `${connection}#${first?.line ?? 0}#${Date.now()}`,
+    deviceName: session.deviceName,
+    connection,
+    fromLine: first?.line ?? 0,
+    count,
+    fromTime: first?.time ?? "",
+    toTime: last?.time ?? "",
+    bytes: new TextEncoder().encode(lines.join("\n")).length,
+    lines,
+    firstRow: rows.find((r) => r !== "") ?? "",
+  };
+}
+
+/** The first window, among `candidates`, that all rows match: its start and length. */
+async function verify(
+  api: RecordApi,
+  session: string,
+  connection: string,
+  rows: readonly string[],
+  candidates: readonly RecordLine[],
+): Promise<Array<{ window: RecordLine[]; count: number }>> {
+  const found: Array<{ window: RecordLine[]; count: number }> = [];
+  for (const hit of candidates.slice(0, MAX_CANDIDATES)) {
+    const window = await api.window(session, connection, hit.line, MAX_SELECTION_ROWS);
+    const count = matchRange(rows, window);
+    if (count !== null && window[0]?.line === hit.line) {
+      found.push({ window, count });
+    }
+  }
+  return found;
+}
+
+/**
+ * Finds the record lines the selected text is, and makes the card. `selectionMs`
+ * is the receive time of the selection's first screen row, when the time column
+ * has one; it chooses between repeated texts. Every failure is a value, never a
+ * guess.
+ */
+export async function locateSelection(
+  api: RecordApi,
+  connection: string,
+  selectionText: string,
+  selectionMs: number | null,
+): Promise<LocateResult> {
+  const rows = selectionRows(selectionText);
+  if (rows.length === 0) {
+    return { ok: false, reason: "empty" };
+  }
+  if (rows.length > MAX_SELECTION_ROWS) {
+    return { ok: false, reason: "too_long" };
+  }
+  try {
+    const sessions = await api.list();
+    const session = sessions.find((s) => s.inUse && s.connections.some((c) => c.id === connection));
+    if (session === undefined) {
+      return { ok: false, reason: "no_session" };
+    }
+    const options = { caseSensitive: false, wholeWord: false, regex: false };
+    const found = await api.search(session.sessionName, connection, searchQuery(rows), options);
+    const candidates = ordered(found.hits, selectionMs);
+    if (candidates.length === 0) {
+      return { ok: false, reason: "no_hit" };
+    }
+    // Some matching lines are not listed, so the nearest one may be among them.
+    if (found.truncated) {
+      return { ok: false, reason: "too_many" };
+    }
+    const good = await verify(api, session.sessionName, connection, rows, candidates);
+    if (good.length === 0) {
+      return { ok: false, reason: "mismatch" };
+    }
+    if (selectionMs === null && good.length > 1) {
+      return { ok: false, reason: "ambiguous" };
+    }
+    const best = good[0];
+    return best === undefined
+      ? { ok: false, reason: "mismatch" }
+      : { ok: true, card: cardOf(session, connection, rows, best.window, best.count) };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+}
+
+/** What `ai_send` takes: numbers only. The backend reads the text from the record. */
+export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
+  return cards.map((c) => ({ connection: c.connection, fromLine: c.fromLine, count: c.count }));
+}

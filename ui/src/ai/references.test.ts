@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+
+import type { ExportSession, RecordApi, RecordLine } from "../export/api";
+import {
+  MAX_SELECTION_ROWS,
+  locateSelection,
+  matchRange,
+  normalizeRecord,
+  searchQuery,
+  selectionRows,
+  toRefs,
+  type ReferenceCard,
+} from "./references";
+
+const CONN = "serial:COM5";
+
+function line(n: number, text: string, time = "2026-11-23T10:00:00.000+08:00", dir: "rx" | "tx" = "rx"): RecordLine {
+  return { line: n, time, dir, text };
+}
+
+/** A record of lines at `10:00:SS`, one second apart, all received. */
+function record(texts: string[]): RecordLine[] {
+  return texts.map((text, n) => line(n, text, `2026-11-23T10:00:${String(n).padStart(2, "0")}.000+08:00`));
+}
+
+const SESSION: ExportSession = {
+  sessionName: "s1",
+  deviceId: "thor",
+  deviceName: "Thor",
+  startedAt: "2026-11-23T09:59:00+08:00",
+  inUse: true,
+  connections: [{ id: CONN, kind: "serial", displayName: "COM5", defaultFileName: "x.log" }],
+};
+
+/** A fake `RecordApi` over `lines`; `search` is literal and case-insensitive like the real one. */
+function fakeRecords(lines: RecordLine[], sessions: ExportSession[] = [SESSION]) {
+  const calls: string[] = [];
+  const api: RecordApi & { calls: string[] } = {
+    calls,
+    list: async () => sessions,
+    search: async (session, connection, query, options) => {
+      calls.push(`search:${query}:${JSON.stringify(options)}`);
+      const hits = lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase()));
+      return { hits: hits.slice(0, 200), truncated: hits.length > 200 };
+    },
+    window: async (session, connection, from, count) => {
+      calls.push(`window:${from}:${count}`);
+      return lines.filter((l) => l.line >= from).slice(0, Math.min(count, 200));
+    },
+  };
+  return api;
+}
+
+describe("selectionRows", () => {
+  it("splits lines and drops blank rows at both ends, keeps inner ones", () => {
+    expect(selectionRows("\n  a \n\nb\n\n\n")).toEqual(["a", "", "b"]);
+    expect(selectionRows("a\r\nb")).toEqual(["a", "b"]);
+    expect(selectionRows("   \n\n")).toEqual([]);
+  });
+});
+
+describe("searchQuery", () => {
+  it("is the first non-empty row, trimmed, at most 200 characters", () => {
+    expect(searchQuery(["", "  hello  ", "x"])).toBe("hello");
+    expect(searchQuery(["a".repeat(300)])).toHaveLength(200);
+  });
+});
+
+describe("normalizeRecord", () => {
+  it("drops color escapes as the record writes them and folds white space", () => {
+    expect(normalizeRecord("\\x1B[0;32mOK\\x1B[0m   done\t.")).toBe("OK done .");
+  });
+});
+
+describe("matchRange", () => {
+  it("counts the record lines up to the last matched row", () => {
+    expect(matchRange(["a", "b"], record(["a", "b", "c"]))).toBe(2);
+  });
+
+  it("skips typed (tx) lines between received ones and counts them", () => {
+    const lines = [line(0, "a"), line(1, "ls", undefined, "tx"), line(2, "b")];
+    expect(matchRange(["a", "b"], lines)).toBe(3);
+  });
+
+  it("does not match when one row differs, or the window is too short", () => {
+    expect(matchRange(["a", "x"], record(["a", "b"]))).toBeNull();
+    expect(matchRange(["a", "b", "c"], record(["a", "b"]))).toBeNull();
+  });
+
+  it("needs an inner blank row to be a blank record line", () => {
+    expect(matchRange(["a", "", "b"], record(["a", "", "b"]))).toBe(3);
+    expect(matchRange(["a", "", "b"], record(["a", "b"]))).toBeNull();
+  });
+
+  it("does not start on a typed line", () => {
+    expect(matchRange(["ls"], [line(0, "ls", undefined, "tx")])).toBeNull();
+  });
+});
+
+describe("locateSelection", () => {
+  it("finds a unique hit and fills the card from the record, not from the clock", async () => {
+    const api = fakeRecords(record(["boot", "Error: timeout", "retry 2", "done"]));
+    const out = await locateSelection(api, CONN, "Error: timeout\nretry 2\n", null);
+    expect(out.ok).toBe(true);
+    if (!out.ok) {
+      return;
+    }
+    expect(out.card).toMatchObject({
+      deviceName: "Thor",
+      connection: CONN,
+      fromLine: 1,
+      count: 2,
+      fromTime: "2026-11-23T10:00:01.000+08:00",
+      toTime: "2026-11-23T10:00:02.000+08:00",
+      lines: ["Error: timeout", "retry 2"],
+      bytes: "Error: timeout\nretry 2".length,
+    });
+    expect(api.calls[0]).toContain('"caseSensitive":false,"wholeWord":false,"regex":false');
+  });
+
+  it("counts bytes as UTF-8", async () => {
+    const api = fakeRecords(record(["温度 高"]));
+    const out = await locateSelection(api, CONN, "温度 高", null);
+    expect(out.ok && out.card.bytes).toBe(new TextEncoder().encode("温度 高").length);
+  });
+
+  it("with several hits picks the one whose time is nearest the selection", async () => {
+    const api = fakeRecords(record(["ping ok", "x", "ping ok", "y", "ping ok"]));
+    const at = Date.parse("2026-11-23T10:00:02.300+08:00");
+    const out = await locateSelection(api, CONN, "ping ok", at);
+    expect(out.ok && out.card.fromLine).toBe(2);
+  });
+
+  it("with several verified hits and no time does not guess", async () => {
+    const api = fakeRecords(record(["ping ok", "x", "ping ok"]));
+    expect(await locateSelection(api, CONN, "ping ok", null)).toEqual({ ok: false, reason: "ambiguous" });
+  });
+
+  it("takes a later hit when the nearest one does not match the following rows", async () => {
+    const api = fakeRecords(record(["a", "b", "x", "a", "c"]));
+    const at = Date.parse("2026-11-23T10:00:02.000+08:00");
+    const out = await locateSelection(api, CONN, "a\nb", at);
+    expect(out.ok && out.card.fromLine).toBe(0);
+  });
+
+  it("does not make a card when the window does not match", async () => {
+    const api = fakeRecords(record(["a", "b"]));
+    expect(await locateSelection(api, CONN, "a\nzzz", null)).toEqual({ ok: false, reason: "mismatch" });
+  });
+
+  it("does not make a card when nothing is found", async () => {
+    const api = fakeRecords(record(["a"]));
+    expect(await locateSelection(api, CONN, "nope", null)).toEqual({ ok: false, reason: "no_hit" });
+  });
+
+  it("does not guess when more lines matched than the search lists", async () => {
+    const api = fakeRecords(record(Array.from({ length: 250 }, () => "same")));
+    expect(await locateSelection(api, CONN, "same", 0)).toEqual({ ok: false, reason: "too_many" });
+  });
+
+  it("has no card without a session in use for the connection", async () => {
+    const api = fakeRecords(record(["a"]), [{ ...SESSION, inUse: false }]);
+    expect(await locateSelection(api, CONN, "a", null)).toEqual({ ok: false, reason: "no_session" });
+    const other = fakeRecords(record(["a"]), [{ ...SESSION, connections: [] }]);
+    expect(await locateSelection(other, CONN, "a", null)).toEqual({ ok: false, reason: "no_session" });
+  });
+
+  it("refuses a selection of more rows than a window holds, without asking the backend", async () => {
+    const api = fakeRecords(record(["a"]));
+    const rows = Array.from({ length: MAX_SELECTION_ROWS + 1 }, (_, n) => `r${n}`).join("\n");
+    expect(await locateSelection(api, CONN, rows, null)).toEqual({ ok: false, reason: "too_long" });
+    expect(api.calls).toEqual([]);
+  });
+
+  it("accepts exactly the most rows a window holds", async () => {
+    const texts = Array.from({ length: MAX_SELECTION_ROWS }, (_, n) => `r${n}`);
+    const api = fakeRecords(record(texts));
+    const out = await locateSelection(api, CONN, texts.join("\n"), null);
+    expect(out.ok && out.card.count).toBe(MAX_SELECTION_ROWS);
+  });
+
+  it("has no card for an empty selection", async () => {
+    const api = fakeRecords(record(["a"]));
+    expect(await locateSelection(api, CONN, " \n ", null)).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it("ignores a hit on a typed line when the selection is output", async () => {
+    const lines = [line(0, "reboot", undefined, "tx"), line(1, "reboot"), line(2, "rebooting")];
+    const out = await locateSelection(fakeRecords(lines), CONN, "reboot\nrebooting", null);
+    expect(out.ok && out.card.fromLine).toBe(1);
+  });
+
+  it("is not fooled by a backend that fails", async () => {
+    const api = fakeRecords(record(["a"]));
+    api.search = async () => {
+      throw new Error("boom");
+    };
+    expect(await locateSelection(api, CONN, "a", null)).toEqual({ ok: false, reason: "failed" });
+  });
+});
+
+describe("toRefs", () => {
+  it("sends connection, first line and count only; no text", () => {
+    const card = { id: "k", connection: CONN, fromLine: 4, count: 2, lines: ["secret-ish"] } as unknown as ReferenceCard;
+    expect(toRefs([card])).toEqual([{ connection: CONN, fromLine: 4, count: 2 }]);
+  });
+});

@@ -198,8 +198,11 @@ export interface Attachment {
 /** What the panel calls. Injected, so tests need no Tauri. The conversation is the app's, not a device's. */
 export interface AiApi {
   attach: (onEvent: (event: AiEvent) => void) => Promise<Attachment>;
-  /** `device` is the device of the selected tab, or `null` when there is no tab. */
-  send: (device: string | null, text: string) => Promise<void>;
+  /**
+   * `device` is the device of the selected tab, or `null` when there is no tab. `refs` are the
+   * numbers of the reference cards; the backend reads their text from the session record.
+   */
+  send: (device: string | null, text: string, refs: Reference[]) => Promise<void>;
   stop: () => Promise<void>;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
@@ -268,8 +271,8 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 
 export const liveAiApi: AiApi = {
   attach,
-  send: (device, text) =>
-    op("ai_send", { ...(device === null ? {} : { device }), text, refs: [], confirmLarge: false }),
+  send: (device, text, refs) =>
+    op("ai_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge: false }),
   stop: () => op("ai_stop", {}),
   retry: () => op("ai_retry", {}),
   continueSteps: () => op("ai_continue", {}),

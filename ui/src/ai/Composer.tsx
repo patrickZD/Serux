@@ -1,7 +1,9 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
+import { ReferenceCard } from "./ReferenceCard";
+import { toRefs, type ReferenceCard as Card } from "./references";
 import { SlashMenu, slashOptionId } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName, type SlashCommand } from "./slashCommands";
 import type { Conversation } from "./useConversation";
@@ -67,11 +69,24 @@ export function Composer({
   conv,
   actions,
   picker,
+  references = [],
+  onReferencesChange,
+  onJump,
+  focusInput = false,
+  onFocusDone,
 }: {
   conv: Conversation;
   actions: ComposerActions;
   /** The model picker, drawn above the box. */
   picker?: ReactNode;
+  /** Quoted terminal text waiting to be sent with the next message (T60). */
+  references?: readonly Card[];
+  onReferencesChange?: (next: Card[]) => void;
+  /** Takes the person to the quoted text in the terminal; `false` when it cannot (the connection is closed). */
+  onJump?: (card: Card) => boolean;
+  /** Put the cursor in the box, once; `onFocusDone` is called after. */
+  focusInput?: boolean;
+  onFocusDone?: () => void;
 }) {
   const { t } = useTranslation();
   const ids = useId();
@@ -81,6 +96,14 @@ export function Composer({
   // The draft the person closed the menu on; any other text opens it again.
   const [closedOn, setClosedOn] = useState<string | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
+  const [jumpFailed, setJumpFailed] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusInput) {
+      inputRef.current?.focus();
+      onFocusDone?.();
+    }
+  }, [focusInput, onFocusDone]);
   const locked = conv.chat === null;
   const found = menuItems(draft, cursor);
   const items = found !== null && closedOn !== draft ? found : null;
@@ -112,8 +135,10 @@ export function Composer({
       run(what.name, what.arg);
     } else if (what.kind === "unknown") {
       setUnknown(what.word);
-    } else if (what.kind === "text" && !locked && (await conv.send(what.text))) {
+    } else if (what.kind === "text" && !locked && (await conv.send(what.text, toRefs(references)))) {
+      // The cards go with the message; a refused send keeps both the text and the cards.
       edit("", 0);
+      onReferencesChange?.([]);
     }
   };
   const onMenuKey = (e: KeyboardEvent<HTMLTextAreaElement>, list: readonly SlashCommand[]): boolean => {
@@ -157,6 +182,23 @@ export function Composer({
           onPick={(c) => run(c.name, "")}
         />
       )}
+      {references.length > 0 && (
+        <ul className="srx-ai__refs" aria-label={t("ref.list")}>
+          {references.map((card) => (
+            <ReferenceCard
+              key={card.id}
+              card={card}
+              onRemove={(id) => onReferencesChange?.(references.filter((c) => c.id !== id))}
+              onJump={(c) => setJumpFailed(onJump?.(c) === false)}
+            />
+          ))}
+        </ul>
+      )}
+      {jumpFailed && references.length > 0 && (
+        <p role="status" className="srx-ai__error">
+          {t("ref.closed")}
+        </p>
+      )}
       {picker}
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
@@ -164,6 +206,7 @@ export function Composer({
         </p>
       )}
       <textarea
+        ref={inputRef}
         className="srx-ai__input"
         rows={3}
         value={draft}

@@ -1,0 +1,78 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { initI18n } from "../i18n";
+import { ReferenceCard } from "./ReferenceCard";
+import type { ReferenceCard as Card } from "./references";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+
+afterEach(cleanup);
+
+const CARD: Card = {
+  id: "k1",
+  deviceName: "Thor",
+  connection: "serial:COM5",
+  fromLine: 12,
+  count: 2,
+  fromTime: "2026-11-23T10:00:01.250+08:00",
+  toTime: "2026-11-23T10:00:02.500+08:00",
+  bytes: 33,
+  lines: ["Error: timeout", "retry 2"],
+  firstRow: "Error: timeout",
+};
+
+function setup(card: Card = CARD) {
+  const on = { onRemove: vi.fn(), onJump: vi.fn() };
+  render(<ul><ReferenceCard card={card} {...on} /></ul>);
+  return on;
+}
+
+describe("ReferenceCard (F-CTX-03)", () => {
+  it("shows device, connection, time range from the record, lines and bytes", () => {
+    setup();
+    const text = screen.getByRole("listitem").textContent ?? "";
+    expect(text).toContain("Thor");
+    expect(text).toContain("serial:COM5");
+    expect(text).toContain("2026-11-23 10:00:01.250");
+    expect(text).toContain("10:00:02.500");
+    expect(text).toContain("Lines 2");
+    expect(text).toContain("Bytes 33");
+  });
+
+  it("writes the date of the last line only when it differs", () => {
+    setup({ ...CARD, toTime: "2026-11-24T00:00:01.000+08:00" });
+    expect(screen.getByRole("listitem").textContent).toContain("2026-11-24 00:00:01.000");
+  });
+
+  it("keeps the text hidden until Show text, then hides it again", () => {
+    setup();
+    expect(screen.queryByText(/Error: timeout/)).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Show text" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(screen.getByText(/Error: timeout/).textContent).toBe("Error: timeout\nretry 2");
+    expect(screen.getByRole("button", { name: "Hide text" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide text" }));
+    expect(screen.queryByText(/Error: timeout/)).toBeNull();
+  });
+
+  it("shows device text as text, never as markup (RL-15)", () => {
+    setup({ ...CARD, lines: ['<img src=x onerror="alert(1)">'] });
+    fireEvent.click(screen.getByRole("button", { name: "Show text" }));
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByText('<img src=x onerror="alert(1)">')).toBeTruthy();
+  });
+
+  it("removes and jumps through buttons", () => {
+    const on = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Go to terminal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove reference" }));
+    expect(on.onJump).toHaveBeenCalledWith(CARD);
+    expect(on.onRemove).toHaveBeenCalledWith("k1");
+  });
+});

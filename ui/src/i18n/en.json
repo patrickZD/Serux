@@ -386,7 +386,8 @@
       "view.sidebar": "Device bar",
       "view.text": "Text view",
       "view.timestamps": "Show timestamps",
-      "view.utf8": "Encoding: UTF-8"
+      "view.utf8": "Encoding: UTF-8",
+      "help.whats-new": "What's new"
     },
     "session": "Session",
     "tools": "Tools",
@@ -493,7 +494,8 @@
       "session.new-ssh": "New SSH session",
       "file.export": "Export session log",
       "file.settings": "Settings",
-      "device.manager": "Device manager"
+      "device.manager": "Device manager",
+      "help.whats-new": "What's new"
     }
   },
   "storage": {
@@ -849,5 +851,81 @@
     "pickTitle": "Choose an endpoint",
     "pickBody": "The endpoint this conversation used is no longer available. Pick one to continue with.",
     "pickNone": "No endpoint is configured. Add one in the settings first."
+  },
+  "whatsNew": {
+    "dialog": "What's new",
+    "chip": "New in v{{version}} · {{current}}/{{total}}",
+    "page": "Page {{n}}: {{title}}",
+    "skip": "Skip",
+    "prev": "Previous",
+    "next": "Next",
+    "start": "Get started",
+    "close": "Close",
+    "endpoints": "Set the model endpoint",
+    "hintFlip": "page",
+    "hintClose": "close",
+    "v02": {
+      "ai": {
+        "title": "AI sidebar: let it read the terminal",
+        "body": "Open the AI sidebar on the right and describe what you see. It reads the terminal output and explains it. First add a model endpoint in Settings: your team's Claude API or a privately hosted service. In this version the AI only reads and sends nothing to the device."
+      },
+      "ask": {
+        "title": "Select a log and ask the AI",
+        "body": "Select a few lines in the terminal and click Ask AI. The selection goes into the message box as a quote. Answers name the connection and the moment they rely on, and a click scrolls the terminal to that line."
+      },
+      "history": {
+        "title": "Conversation history",
+        "body": "A conversation no longer belongs to one device, and you can close the app and pick it up again later. The history in the sidebar lets you look back, search and resume earlier conversations. How long they are kept is set in Settings."
+      },
+      "redact": {
+        "title": "Masked before it leaves",
+        "body": "Passwords, tokens and keys are replaced with placeholders first; if that fails, nothing is sent. Addresses, host names and serial numbers go as they are, because the diagnosis needs them. Before the first send to a cloud model from a device you are asked to confirm. When a customer keeps data inside their network, use a private endpoint."
+      }
+    },
+    "art": {
+      "question": "The NVMe drops out after boot now and then",
+      "answer": "An NVMe I/O timeout and reset at 13.02 s. Check the power and the PCIe link first.",
+      "readOnly": "Read only: the AI sends nothing to the device",
+      "ask": "Ask AI",
+      "cite": "Quote · COM9 · 13:02:41",
+      "citeAnswer": "The NVMe timed out and reset 13 s into the boot.",
+      "search": "Search conversations",
+      "resumed": "Resumed",
+      "history1": "NVMe drops out now and then",
+      "history1Time": "Today 13:05",
+      "history2": "eth0 link flapping",
+      "history2Time": "Yesterday 09:41",
+      "history3": "Boot stuck in U-Boot",
+      "history3Time": "11-18 17:20",
+      "kept": "Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay",
+      "consentTitle": "Send data to a cloud model?",
+      "deny": "Don't send",
+      "allow": "Customer agrees, send"
+    }
+  },
+  "selbar": {
+    "label": "Selection actions",
+    "ask": "Ask AI",
+    "send": "Send to chat",
+    "copy": "Copy",
+    "cannotLocate": "Cannot place this selection in the session record",
+    "tooLong": "The selection is over 200 lines. Select less to quote it.",
+    "notOnScreen": "This text is no longer on the screen. You can find it in the session record.",
+    "copyFailed": "Nothing was copied."
+  },
+  "ref": {
+    "list": "Quoted terminal text",
+    "device": "Device",
+    "connection": "Connection",
+    "range": "Time",
+    "lines": "Lines",
+    "bytes": "Bytes",
+    "to": "to",
+    "preview": "Show text",
+    "hidePreview": "Hide text",
+    "remove": "Remove reference",
+    "jump": "Go to terminal",
+    "previewOf": "Quoted text",
+    "closed": "This connection is closed. You can find the text in the session record."
   }
 }

@@ -88,6 +88,17 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     expect(api.calls).toEqual(["send:show version"]);
   });
 
+  it("passes the references with the text", async () => {
+    const { api, hook } = await mount();
+    const refs = [{ connection: "serial:COM5", fromLine: 4, count: 2 }];
+
+    await act(async () => {
+      await hook.result.current.send("why", refs);
+    });
+
+    expect(api.sentRefs).toEqual([refs]);
+  });
+
   it("does not send an empty or blank message", async () => {
     const { api, hook } = await mount();
 

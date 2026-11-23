@@ -156,10 +156,13 @@ product_version: v0.2.0
 
 ## 阶段 4 引用
 
-- [ ] **T60 选中浮条与引用卡片（F-CTX-01、F-CTX-03、AC-02）**
+- [x] **T60 选中浮条与引用卡片（F-CTX-01、F-CTX-03、AC-02）**
   - 验收：串口和 SSH 终端选中文本后，选区旁浮出“问 AI”“发送到对话”“复制”（ADR-0034 的三个按钮）。“问 AI”展开侧栏，把选区作为引用卡片放进输入框并聚焦；“发送到对话”只插入卡片，不改已有草稿；“复制”同右键菜单。从选中到卡片出现在输入框不超过 2 次操作。卡片显示设备、连接、时间范围（首行和末行的接收时间）、行数、字节数，可预览原文、移除、跳回原文（终端滚到对应行并高亮）。选区的来源时间取自时间列的记录，不取当前时间。
   - Verify：`npm test`（两次操作内出现卡片、草稿不被覆盖、移除、跳回调用 `scrollToLine`、卡片字段）；`GATE`；手动：真实窗口里在 COM 和 SSH 各选一段。
   - 依赖：T58。文件：`ui/src/terminal/SelectionBar.tsx`、`ui/src/terminal/TerminalPanel.tsx`（改）、`ui/src/ai/{ReferenceCard.tsx,references.ts}`、`ui/src/ai/Composer.tsx`。规模：M。
+  - 进度 T60（2026-11-23）：完成，只改了界面。新增 `terminal/{SelectionBar.tsx,jump.ts,useSelectionBar.ts,useQuoteActions.ts}`、`ai/{references.ts,ReferenceCard.tsx,useReferences.ts}`；`ai_send` 的 `refs` 现在带卡片（`AiApi.send(device, text, refs)`），发送成功清卡片、失败保留。定位不靠猜：以选区首行文字在会话记录里搜，用时间列挑最近的命中，再取 `record_window` 与选区逐行核对，全部一致才生成卡片，否则提示“无法在会话记录里定位这段选区”。`npm test` 全量 2131 个，`cargo test --workspace` 1503 个，typecheck、lint、`check:i18n`、`check:contrast`、`check:licenses`、clippy、fmt 通过。变异检查六次（不核对窗口、refs 恒空、“发送到对话”也聚焦、忽略时间列、新对话不清卡片、预览用 `dangerouslySetInnerHTML`），均被抓到并已还原。界面未在真实窗口里看过。
+  - 与任务原文的差别：（1）没有时间线引用、内联对话、本机 PowerShell 浮条（ADR-0034 的 v0.2 范围外）。（2）选区超过 200 行直接拒绝并提示，没做 ADR-0034 写的“400 行或 32 KB 截断并标注”，上限来自 `record_window` 的 200 行。（3）比较前去掉记录里以文字形式保存的颜色序列，并把连续空白折成一个空格；发出的（tx）行不参与比较但计入行数。（4）选区含进度条行（``）、凭据行（`secret redacted`）或折行时对不上，只提示无法定位，不放宽匹配。（5）命中超过 200 行、多个命中都通过核对又没有时间可用、选区取不到时间且有重复文字，三种情况都不生成卡片。（6）设备名取自会话记录里的 `deviceName`，没有录制的演示终端无法定位。（7）同一段记录引用两次只留一张卡片。（8）跳回原文按文字在 xterm 缓冲区里找，高亮的长度是“行数乘列数”，折行时略不准。（9）没有 `Ctrl+I`、`Ctrl+L`（属 T65）。
+  - **遗留缺陷（需要改 Rust，本任务没改）：** 后端 `read_ref` 按 `ai_send` 带的 `device` 找会话目录。卡片来自标签 A、切到标签 B 再发送时，`device` 是 B，读不到 A 的连接，返回 `Unavailable`。要在 `refs` 里带设备或会话名，或让 `read_ref` 按连接 id 查会话。前端暂无限制也无提示。
 
 - [ ] **T61 `@` 引用最近 N 行和时间段，发送前的脱敏预览（F-CTX-02、F-CTX-04、AC-68）**
   - 验收：输入框里打 `@` 弹出选择：本设备的连接，再选“最近 N 行”或“某时间段”，生成同样的引用卡片，内容由后端从会话记录取（复用 `record_window` 的切行）。发送前点“预览”看到的是后端脱敏后、即将发出的实际文字和字节数，与请求体里对应部分逐字节相同；总量超过 `<CONTEXT_CONFIRM_BYTES>` 时发送要再确认一次，取消则什么都不发。新增命令 `ai_preview`（只脱敏不发送）。
@@ -198,10 +201,12 @@ product_version: v0.2.0
   - Verify：`cargo test -p serux-store keymap`（新命令的默认键和作用域，同作用域不冲突）；`npm test`（有选区和没选区时 `Ctrl+L` 的去向；终端焦点下 `Esc` 进设备、AI 面板焦点下 `Esc` 停止；vim 夹具里 `Esc` 退出插入模式）；`GATE`。
   - 依赖：T57、T60。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/useKeymap.ts`、`ui/src/shell/MenuBar.tsx`、`ui/src/palette/CommandPalette.tsx`、`ui/src/App.tsx`（改）。规模：M。
 
-- [ ] **T66 版本更新轮播（§3.1.13、AC-74）**
+- [x] **T66 版本更新轮播（§3.1.13、AC-74）**
   - 验收：按原型图 4 实现。`config.toml` 读写 `appearance.whats_new_seen`；当前版本有内容且与记录不同时，启动后（首次启动在语言和主题选择之后）显示一次，看完、跳过或关闭都写入当前版本号。帮助菜单和命令面板有“新版本介绍”。内容是 v0.2 的 4 页，文字走 i18n，图片随包打包，颜色取主题变量。8 秒自动翻页，悬停和键盘操作时暂停，手动翻过就停；“减少动态效果”下不自动翻页、不做滑动。不能拖动（§3.1.12 的例外，`dialogs.test.ts` 的例外表加上它）。轮播期间没有任何网络请求。
   - Verify：`cargo test -p serux-store config`（新键往返、旧文件照读）；`npm test`（只出现一次、帮助菜单重开、减少动态效果、不拖动、键盘翻页、无网络请求）；`GATE`。
   - 依赖：T47。文件：`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`、`ui/src/shell/{WhatsNew.tsx,whatsNew.css,whatsNewContent.ts}`、`ui/src/App.tsx`（改）。规模：M。
+  - 进度 T66（2026-11-23）：完成。`appearance.whats_new_seen`（可选字符串，**新增磁盘键**，旧文件照读，窗口不带该字段时后端保持原值）；`ui/src/shell/{WhatsNew.tsx,WhatsNewArt.tsx,useWhatsNew.ts,whatsNewContent.ts,whatsNew.css}`；帮助菜单和命令面板各加“新版本介绍”。`cargo test -p serux-store config` 42 个，`cargo test -p serux-app settings` 30 个，`npm test` 全量 2131 个。变异检查四次（去掉悬停暂停、写错版本号、忽略减少动态效果、手动翻页后仍自动翻），均被抓到并已还原。界面未在真实窗口里看过。
+  - 与任务原文的差别：（1）插图用 HTML 和 CSS 搭成，不是图片文件，颜色只用 `--srx-*`。（2）内容按完整版本号 `0.2.0` 精确对应，所以 `package.json` 现在是 0.1.0 时不会自动出现，T68 改版本号后才生效。（3）“键盘操作时暂停”：按钮拿到键盘焦点时暂停，焦点回到卡片后继续。（4）末页多一个“配置模型端点”按钮。（5）0.2.1 这类没有准备内容的版本里，命令面板仍列出“新版本介绍”，选了没反应；记录写入失败时轮播照常关闭，下次启动再出现一次，不提示。（6）第 2 页文案写了“选中问 AI”“点引用跳回原文”，发布前对照 T60 的实际效果核对。
 
 - [ ] **T67 金丝雀、空跑与 AI 故障下的终端（AC-04 子集、AC-09、AC-46、AC-65）**
   - 验收：扩展 v0.1 的金丝雀测试：金丝雀口令跑完 SSH 密码登录和一次带工具调用的 AI 对话，mock 端点记录的请求体、`chat.jsonl`、会话目录、前端状态快照中命中 0；金丝雀 key 配置端点后，`config.toml`、`endpoints.toml`、设备档案、`chat.jsonl`、`events.jsonl`、日志、导出、前端快照中命中 0。mock 端点依次断网、401、超时、持续 429 时，`MemLink` 回显终端的按键延迟不超过 `<INPUT_LATENCY_MS>`。空跑脚本加上“已配置端点但不对话”的场景，1 小时内没有发往端点的连接。
