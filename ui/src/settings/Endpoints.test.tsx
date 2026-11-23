@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -292,7 +292,7 @@ describe("delete, default and test", () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
 
-  it("streams the answer of a test and shows what was learned about tools", async () => {
+  it("says only that the test connected, in green, and never shows what the model answered", async () => {
     const test = vi.fn(async (_id: string, on: (e: TestEvent) => void) => {
       on({ kind: "toolsProbed", tools: "no" });
       on({ kind: "text", text: "po" });
@@ -302,10 +302,35 @@ describe("delete, default and test", () => {
     const api = setup([view(), lab()], { test });
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
     fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
-    await waitFor(() => expect(within(row("Lab vLLM")).getByText(/pong/)).toBeTruthy());
+    const ok = await within(row("Lab vLLM")).findByText("Test connected");
     expect(api.test).toHaveBeenCalledWith("lab", expect.any(Function));
-    expect(within(row("Lab vLLM")).getByText(/Connected/)).toBeTruthy();
+    expect(ok.classList.contains("srx-ep__ok")).toBe(true);
+    expect(row("Lab vLLM").textContent).not.toMatch(/pong/);
+    // What was learned about tools is still told.
+    expect(within(row("Lab vLLM")).getByText(/does not call tools/)).toBeTruthy();
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows no part of the answer while the test is still running", async () => {
+    let on: (e: TestEvent) => void = () => {};
+    let finish: () => void = () => {};
+    const test = vi.fn(
+      (_id: string, handler: (e: TestEvent) => void) =>
+        new Promise<void>((resolve) => {
+          on = handler;
+          finish = resolve;
+        }),
+    );
+    setup([view(), lab()], { test });
+    const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
+    fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
+    await within(row("Lab vLLM")).findByRole("button", { name: "Testing…" });
+
+    act(() => on({ kind: "text", text: "po" }));
+
+    expect(row("Lab vLLM").textContent).not.toMatch(/po/);
+    expect(within(row("Lab vLLM")).queryByText("Test connected")).toBeNull();
+    finish();
   });
 
   it("disables the button while a test runs", async () => {

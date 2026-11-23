@@ -136,3 +136,20 @@ describe("toolSummary", () => {
     expect(toolConnection("{}")).toBeNull();
   });
 });
+
+describe("ToolCard: no explaining caption over what the model got", () => {
+  it("shows the text itself, without a line saying it was sent to the model and redacted", () => {
+    show(chat([tool()]));
+    fireEvent.click(screen.getByRole("button", { name: /Show|Expand/ }));
+
+    expect(screen.queryByText(/sent to the model|redacted/i)).toBeNull();
+    expect(document.querySelector(".srx-ai__tool-body")?.textContent).toContain("boot ok");
+  });
+
+  it("still says so when the text shown is shortened", () => {
+    show(chat([tool({ result: "x".repeat(60_000) })]));
+    fireEvent.click(screen.getByRole("button", { name: /Show|Expand/ }));
+
+    expect(document.querySelector(".srx-ai__hint")).not.toBeNull();
+  });
+});

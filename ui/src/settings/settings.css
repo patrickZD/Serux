@@ -390,6 +390,12 @@
   margin: 2px 0;
 }
 
+/* The test reached the endpoint and it answered. Green, as the read-only mark is (risk R0). */
+.srx-ep__result .srx-ep__ok {
+  color: var(--srx-risk-r0);
+  font-weight: 600;
+}
+
 /* Navigation groups (mockup figure 6): a small caption over each group. */
 .srx-set__nav > [role="group"] + [role="group"] {
   margin-top: 8px;

@@ -82,8 +82,7 @@ function TestResult({ state }: { state: TestState }) {
   }
   return (
     <div className="srx-ep__result" aria-live="polite">
-      {state.done && <p>{t("endpoints.test.connected", { text: state.text.trim() })}</p>}
-      {state.running && !state.done && state.text !== "" && <p>{state.text}</p>}
+      {state.done && <p className="srx-ep__ok">{t("endpoints.test.connected")}</p>}
       {state.tools === "yes" && <p>{t("endpoints.test.toolsYes")}</p>}
       {state.tools === "no" && <p>{t("endpoints.test.toolsNo")}</p>}
     </div>

@@ -49,10 +49,7 @@ export const ToolCard = memo(function ToolCard({ item }: { item: ToolItem }) {
       </div>
       {shown !== null && (
         <div id={bodyId}>
-          <p className="srx-ai__hint">
-            {t("ai.tool.sent")}
-            {shown.cut && ` ${t("ai.tool.longCut")}`}
-          </p>
+          {shown.cut && <p className="srx-ai__hint">{t("ai.tool.longCut")}</p>}
           <pre className="srx-ai__tool-body">{shown.shown}</pre>
         </div>
       )}

@@ -641,7 +641,7 @@
     "test": {
       "button": "Test connection",
       "running": "Testing…",
-      "connected": "Connected. Reply: {{text}}",
+      "connected": "Test connected",
       "toolsYes": "This endpoint can use tools.",
       "toolsNo": "This endpoint does not call tools, so it can only analyse what you send it."
     },
@@ -754,7 +754,6 @@
       "cut": "cut",
       "expand": "Show",
       "collapse": "Hide",
-      "sent": "Sent to the model (redacted)",
       "longCut": "Long; showing the start and the end"
     },
     "link": {

@@ -85,6 +85,12 @@ describe("MessageList items", () => {
     expect(screen.getByText("Earlier content was condensed")).toBeTruthy();
   });
 
+  it("says nothing when the endpoint was switched: the picker above the box already shows it", () => {
+    show(chat([{ kind: "notice", itemId: 3, notice: "switched", text: "AI" }]));
+    expect(screen.queryByText(/another endpoint/i)).toBeNull();
+    expect(document.querySelector(".srx-ai__notice")).toBeNull();
+  });
+
   it("puts the turn count and the line number into the resume notices", () => {
     show(
       chat([

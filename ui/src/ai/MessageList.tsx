@@ -71,12 +71,11 @@ const MessageView = memo(function MessageView({ item, growing, at, model }: View
     case "tool_call":
       return <ToolCard item={item} />;
     case "notice":
-      return (
-        <div className="srx-ai__notice">
-          {t(`ai.notice.${item.notice}`, { text: item.text })}
-          {item.notice === "switched" && item.text !== "" ? `: ${item.text}` : ""}
-        </div>
-      );
+      // A switch of endpoint needs no line: the picker above the box shows the one in use.
+      if (item.notice === "switched") {
+        return null;
+      }
+      return <div className="srx-ai__notice">{t(`ai.notice.${item.notice}`, { text: item.text })}</div>;
   }
 });
 
