@@ -51,6 +51,12 @@ export interface AiPanelProps {
   onFocusDone?: () => void;
   /** Reads session records for the `@` menu (T61); the app's own commands when not given. */
   mentionApi?: MentionApi;
+  /**
+   * Hands the window a function that stops the running turn (`false` when none runs), or `null`
+   * when the panel goes away. The key (`ai.stop`, Esc by default) and the command palette run it;
+   * the window decides when the key counts, so a changed key in the settings works (T65, RL-27).
+   */
+  registerStop?: (stop: (() => boolean) | null) => void;
 }
 
 /**
@@ -274,6 +280,20 @@ export function AiPanel(props: AiPanelProps) {
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
+  // The window calls the newest `conv`, so the function handed over is made once.
+  const convRef = useRef(conv);
+  convRef.current = conv;
+  const { registerStop } = props;
+  useEffect(() => {
+    registerStop?.(() => {
+      if (!convRef.current.running) {
+        return false;
+      }
+      void convRef.current.stop();
+      return true;
+    });
+    return () => registerStop?.(null);
+  }, [registerStop]);
   const [help, setHelp] = useState(false);
   const historyApi = props.history ?? liveHistoryApi;
   const conversationId = conv.chat?.conversation ?? null;
@@ -311,16 +331,9 @@ export function AiPanel(props: AiPanelProps) {
   }
   const consent = conv.chat?.consent;
   return (
-    <aside
-      className="srx-ai"
-      aria-label={t("ai.title")}
-      onKeyDown={(e) => {
-        // Esc stops the turn only from inside the panel; in the terminal it goes to the device.
-        if (e.key === "Escape" && conv.running) {
-          void conv.stop();
-        }
-      }}
-    >
+    // `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
+    // terminal Esc goes to the device.
+    <aside className="srx-ai" aria-label={t("ai.title")} data-focus-scope="ai">
       <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryQuery("")} />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />

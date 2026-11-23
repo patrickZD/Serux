@@ -2,8 +2,19 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Binding } from "../keys/api";
-import { findConflict, keysOfEvent, normalizeKeys } from "../keys/keymap";
+import { ALSO_IN_COMPOSER, findConflict, keysOfEvent, normalizeKeys } from "../keys/keymap";
 import { asSettingsError } from "./api";
+
+const SCOPE_LABEL: Readonly<Record<Binding["when"], string>> = {
+  "focus:terminal": "terminal",
+  "focus:app": "app",
+  "focus:ai": "ai",
+};
+
+/** The key of the "Where" column. `ai.send_to_chat` also runs in the AI input box. */
+function scopeLabel(b: Binding): string {
+  return b.when === "focus:terminal" && ALSO_IN_COMPOSER.has(b.command) ? "terminalAndInput" : SCOPE_LABEL[b.when];
+}
 
 /**
  * The shortcuts section of the settings (DESIGN.md 4.19.1). A command is changed
@@ -69,7 +80,8 @@ export function Shortcuts({
     if (keys === "") {
       return null;
     }
-    const normalized = normalizeKeys(keys);
+    const scope = bindings.find((b) => b.command === command)?.when;
+    const normalized = normalizeKeys(keys, scope);
     if (normalized === null) {
       return t("shortcuts.needsModifier");
     }
@@ -179,7 +191,7 @@ export function Shortcuts({
                     </>
                   )}
                 </td>
-                <td>{t(`shortcuts.scope.${b.when === "focus:terminal" ? "terminal" : "app"}`)}</td>
+                <td>{t(`shortcuts.scope.${scopeLabel(b)}`)}</td>
                 <td className="srx-keys__act">
                   {!live ? (
                     <span className="srx-set__soon">{t("shortcuts.unavailable")}</span>

@@ -35,6 +35,10 @@ const COMMANDS = [
   "file.export",
   "file.settings",
   "device.manager",
+  "view.ai-sidebar",
+  "ai.ask-selection",
+  "ai.send-to-chat",
+  "ai.stop",
   "help.whats-new",
 ] as const;
 

@@ -8,7 +8,7 @@ import { useReferences } from "../ai/useReferences";
 import { initI18n } from "../i18n";
 import { CARD_ROWS, bannerFor, placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
-import { TerminalPanel } from "./TerminalPanel";
+import { TerminalPanel, type TerminalCommands } from "./TerminalPanel";
 
 // xterm and the backend bridge are replaced by recording fakes. These tests
 // check the wiring between them, not xterm or Tauri themselves.
@@ -343,7 +343,7 @@ describe("TerminalPanel", () => {
     const { unmount } = render(<TerminalPanel connectionId="a" onCommands={(c) => seen.push(c)} />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     const commands = seen[0];
-    expect(Object.keys(commands ?? {}).sort()).toEqual(["copy", "find", "paste"]);
+    expect(Object.keys(commands ?? {}).sort()).toEqual(["ask", "copy", "find", "paste", "send"]);
 
     act(() => commands?.find());
 
@@ -1229,6 +1229,8 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
   };
 
   let sink: (b: Uint8Array, at: number) => void = () => {};
+  // What the panel handed over for the keys (Ctrl+I, Ctrl+L), by `onCommands`.
+  let keys: TerminalCommands | null = null;
 
   async function mount(lines: Line[] = rec(["boot", "Error: timeout", "retry 2"]), over: { attach?: boolean } = {}) {
     const api = records(lines);
@@ -1246,6 +1248,9 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
         }
         records={api}
         onReference={onReference}
+        onCommands={(c) => {
+          keys = c;
+        }}
       />,
     );
     await waitFor(() => expect(h.terms).toHaveLength(1));
@@ -1286,6 +1291,93 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(passed).toBe(false);
     expect(term().hasSelection()).toBe(false);
+  });
+
+  it("Ctrl+I and Ctrl+L act only with a selection: Ask AI and Send to chat, and clear the selection like the bar does", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "Error: timeout");
+    let took = false;
+    act(() => {
+      took = keys?.ask() ?? false;
+    });
+    expect(took).toBe(true);
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    expect(onReference.mock.calls[0]?.[1]).toBe(true);
+    await waitFor(() => expect(term().hasSelection()).toBe(false));
+
+    select(term(), "Error: timeout");
+    act(() => {
+      took = keys?.send() ?? false;
+    });
+    expect(took).toBe(true);
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(2));
+    expect(onReference.mock.calls[1]?.[1]).toBe(false);
+  });
+
+  it("Ctrl+I and Ctrl+L do nothing and say so when nothing is selected, so the key goes to the device", async () => {
+    const { term, onReference, api } = await mount();
+    let ask = true;
+    let send = true;
+
+    act(() => {
+      ask = keys?.ask() ?? true;
+      send = keys?.send() ?? true;
+    });
+    expect(ask).toBe(false);
+    expect(send).toBe(false);
+    expect(onReference).not.toHaveBeenCalled();
+    expect(api.search).not.toHaveBeenCalled();
+    expect(term().hasSelection()).toBe(false);
+  });
+
+  it("Ctrl+I and Ctrl+L leave the key to the device when the panel has nobody to hand a card to", async () => {
+    render(
+      <TerminalPanel
+        connectionId="com:a"
+        attach={async () => ({ connection, truncated: false })}
+        records={records(rec(["boot", "Error: timeout"]))}
+        onCommands={(c) => {
+          keys = c;
+        }}
+      />,
+    );
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    select(h.terms[0] as (typeof h.terms)[number], "Error: timeout");
+    let took = true;
+
+    act(() => {
+      took = (keys?.ask() ?? true) || (keys?.send() ?? true);
+    });
+
+    expect(took).toBe(false);
+  });
+
+  it("a selection that cannot be located still takes the key and shows the reason, with no card", async () => {
+    const { term, onReference } = await mount(rec(["nothing like it"]));
+    select(term(), "Error: timeout");
+    let took = false;
+
+    act(() => {
+      took = keys?.send() ?? false;
+    });
+
+    expect(took).toBe(true);
+    expect(await screen.findByText(/cannot|could not|not found/i)).toBeTruthy();
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("sends Ctrl+L and Esc on to the device when nothing is selected: the key handler lets xterm have them", async () => {
+    const { term } = await mount();
+    let l = false;
+    let esc = false;
+    act(() => {
+      l = term().keyHandler?.(new KeyboardEvent("keydown", { key: "l", ctrlKey: true })) ?? false;
+      esc = term().keyHandler?.(new KeyboardEvent("keydown", { key: "Escape" })) ?? false;
+    });
+
+    expect(l).toBe(true);
+    expect(esc).toBe(true);
   });
 
   it("lets Esc through to the device when there is no bar", async () => {

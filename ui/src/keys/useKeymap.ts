@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Binding, KeymapState } from "./api";
-import { chooseBinding, keysOfEvent, type Scope } from "./keymap";
+import { chooseBinding, keysOfEvent, type Focus } from "./keymap";
 
 /** What the hook needs from the backend, so a test can stand in for it. */
 export interface KeymapApi {
@@ -16,27 +16,43 @@ export const BUILT_IN: readonly Binding[] = [
   { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
   { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
   { command: "ai.toggle_sidebar", keys: "Ctrl+]", when: "focus:app", defaultKeys: "Ctrl+]" },
+  { command: "ai.ask_on_selection", keys: "Ctrl+I", when: "focus:terminal", defaultKeys: "Ctrl+I" },
+  { command: "ai.send_to_chat", keys: "Ctrl+L", when: "focus:terminal", defaultKeys: "Ctrl+L" },
+  { command: "ai.stop", keys: "Escape", when: "focus:ai", defaultKeys: "Escape" },
   { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
   { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
 ];
 
-/** Where the focus is, for choosing the scope of a key press. */
-function scopeOf(target: EventTarget | null): Scope {
-  const inTerminal = target instanceof Element && target.closest('[data-focus-scope="terminal"]') !== null;
-  return inTerminal ? "focus:terminal" : "focus:app";
+const FOCUS_OF: Readonly<Record<string, Focus>> = {
+  terminal: "focus:terminal",
+  composer: "focus:composer",
+  ai: "focus:ai",
+};
+
+/** Where the focus is: the nearest marked ancestor decides (the input box sits inside the AI panel). */
+function scopeOf(target: EventTarget | null): Focus {
+  const marked = target instanceof Element ? target.closest("[data-focus-scope]") : null;
+  return FOCUS_OF[marked?.getAttribute("data-focus-scope") ?? ""] ?? "focus:app";
 }
+
+/**
+ * A handler may return `false` to say it did not take the key (no selection to
+ * quote, nothing running). The key then goes on as if no command had it.
+ */
+export type KeyHandler = () => void | boolean;
 
 /**
  * The window's key bindings and the one listener that runs them (DESIGN.md
  * 4.19.1). The listener sits on the document in the capture phase, so it sees a
  * key before xterm does and a matched key never reaches the device.
  *
- * Only a command that has a handler takes its key: a command whose feature does
+ * Only a command that has a handler takes its key (and only if the handler does not
+ * answer `false`): a command whose feature does
  * not exist yet leaves the key to the terminal. A held key does not repeat the
  * command. While a key is being recorded in the settings (`pause`) nothing runs.
  * Before the keys are read nothing runs either, rather than using stale ones.
  */
-export function useKeymap(api: KeymapApi, handlers: Readonly<Record<string, () => void>>) {
+export function useKeymap(api: KeymapApi, handlers: Readonly<Record<string, KeyHandler>>) {
   const [loaded, setLoaded] = useState(false);
   const [bindings, setBindings] = useState<Binding[]>([...BUILT_IN]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -76,7 +92,10 @@ export function useKeymap(api: KeymapApi, handlers: Readonly<Record<string, () =
   }, [commit]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    // Capture phase, before xterm: every scope but the AI panel. The AI panel's keys wait for the
+    // bubble phase below, so a menu or dialog in the panel that closes on Esc and stops the event
+    // takes the key first, as it always did.
+    const run = (e: KeyboardEvent, late: boolean) => {
       if (!loadedRef.current || pausedRef.current || e.repeat) {
         return;
       }
@@ -86,15 +105,24 @@ export function useKeymap(api: KeymapApi, handlers: Readonly<Record<string, () =
       }
       const handled = new Set(Object.keys(handlersRef.current));
       const hit = chooseBinding(bindingsRef.current, keys, scopeOf(e.target), handled);
-      if (hit === null) {
+      if (hit === null || (hit.when === "focus:ai") !== late) {
+        return;
+      }
+      // Run first: a handler that finds nothing to do leaves the key to the device.
+      if (handlersRef.current[hit.command]?.() === false) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
-      handlersRef.current[hit.command]?.();
     };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    const early = (e: KeyboardEvent) => run(e, false);
+    const late = (e: KeyboardEvent) => run(e, true);
+    document.addEventListener("keydown", early, true);
+    document.addEventListener("keydown", late);
+    return () => {
+      document.removeEventListener("keydown", early, true);
+      document.removeEventListener("keydown", late);
+    };
   }, []);
 
   const send = useCallback(

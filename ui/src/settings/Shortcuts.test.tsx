@@ -329,3 +329,73 @@ describe("Shortcuts gaps found by mutation", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("Shortcuts for the AI commands (T65, RL-27)", () => {
+  const AI_BINDINGS: Binding[] = [
+    bind("session.new", "Ctrl+T"),
+    bind("terminal.close_tab", "Ctrl+W", "focus:terminal"),
+    bind("ai.toggle_sidebar", "Ctrl+]"),
+    bind("ai.ask_on_selection", "Ctrl+I", "focus:terminal"),
+    bind("ai.send_to_chat", "Ctrl+L", "focus:terminal"),
+    bind("ai.stop", "Escape", "focus:ai"),
+    bind("palette.open", "Ctrl+K"),
+  ];
+  const withAi = (over: Partial<Parameters<typeof Shortcuts>[0]> = {}) =>
+    setup({
+      bindings: AI_BINDINGS,
+      available: new Set(AI_BINDINGS.map((b) => b.command)),
+      ...over,
+    });
+
+  it("lists the four AI commands with their keys and where they apply", () => {
+    withAi();
+
+    expect(within(row("AI sidebar")).getByText("Ctrl+]")).toBeTruthy();
+    expect(within(row("AI sidebar")).getByText("Everywhere")).toBeTruthy();
+    expect(within(row("Ask AI about selection")).getByText("Ctrl+I")).toBeTruthy();
+    expect(within(row("Ask AI about selection")).getByText("Terminal")).toBeTruthy();
+    expect(within(row("Send selection to chat")).getByText("Ctrl+L")).toBeTruthy();
+    expect(within(row("Send selection to chat")).getByText("Terminal and AI input")).toBeTruthy();
+    expect(within(row("Stop AI reply")).getByText("Escape")).toBeTruthy();
+    expect(within(row("Stop AI reply")).getByText("AI panel")).toBeTruthy();
+  });
+
+  it("changes the key of an AI command and saves it", async () => {
+    const props = withAi();
+    edit("Send selection to chat");
+
+    record({ key: "j", ctrlKey: true, shiftKey: true });
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(props.save).toHaveBeenCalledWith("ai.send_to_chat", "Ctrl+Shift+J"));
+  });
+
+  it("refuses a key that another AI command in the same scope has, and names it", () => {
+    withAi();
+    edit("Send selection to chat");
+
+    record({ key: "i", ctrlKey: true });
+
+    expect(screen.getByRole("alert").textContent).toContain("Ask AI about selection");
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("allows the AI panel's stop to take a key an app command has", () => {
+    withAi();
+    edit("Stop AI reply");
+
+    record({ key: "k", ctrlKey: true });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("refuses a bare letter for the stop key, like for any other command", () => {
+    withAi();
+    edit("Stop AI reply");
+
+    record({ key: "q" });
+
+    expect(saveButton().disabled).toBe(true);
+  });
+});

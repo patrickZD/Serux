@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Binding } from "./api";
-import { chooseBinding, findConflict, keysOfEvent, normalizeKeys, type Scope } from "./keymap";
+import { chooseBinding, findConflict, keysOfEvent, normalizeKeys, type Focus } from "./keymap";
 
 const ev = (init: KeyboardEventInit & { key: string }) => new KeyboardEvent("keydown", init);
 
@@ -76,13 +76,17 @@ const defaults = (): Binding[] => [
   { command: "session.new", keys: "Ctrl+T", when: "focus:app", defaultKeys: "Ctrl+T" },
   { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
   { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
+  { command: "ai.toggle_sidebar", keys: "Ctrl+]", when: "focus:app", defaultKeys: "Ctrl+]" },
+  { command: "ai.ask_on_selection", keys: "Ctrl+I", when: "focus:terminal", defaultKeys: "Ctrl+I" },
+  { command: "ai.send_to_chat", keys: "Ctrl+L", when: "focus:terminal", defaultKeys: "Ctrl+L" },
+  { command: "ai.stop", keys: "Escape", when: "focus:ai", defaultKeys: "Escape" },
   { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
   { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
 ];
 
 describe("chooseBinding (DESIGN.md 4.19.1)", () => {
   const all = new Set(defaults().map((b) => b.command));
-  const pick = (keys: string, scope: Scope, handled = all, list = defaults()) =>
+  const pick = (keys: string, scope: Focus, handled = all, list = defaults()) =>
     chooseBinding(list, keys, scope, handled)?.command ?? null;
 
   it("finds the command bound to the key in the app scope", () => {
@@ -132,6 +136,57 @@ describe("chooseBinding (DESIGN.md 4.19.1)", () => {
   });
 });
 
+describe("chooseBinding for the AI keys (RL-27, ADR-0032)", () => {
+  const all = new Set(defaults().map((b) => b.command));
+  const pick = (keys: string, scope: Focus) => chooseBinding(defaults(), keys, scope, all)?.command ?? null;
+
+  it("takes Ctrl+I and Ctrl+L in the terminal, and only there", () => {
+    expect(pick("Ctrl+I", "focus:terminal")).toBe("ai.ask_on_selection");
+    expect(pick("Ctrl+L", "focus:terminal")).toBe("ai.send_to_chat");
+    expect(pick("Ctrl+I", "focus:app")).toBeNull();
+    expect(pick("Ctrl+L", "focus:app")).toBeNull();
+    expect(pick("Ctrl+I", "focus:ai")).toBeNull();
+  });
+
+  it("takes Ctrl+L in the AI input box too, but not Ctrl+I", () => {
+    expect(pick("Ctrl+L", "focus:composer")).toBe("ai.send_to_chat");
+    expect(pick("Ctrl+I", "focus:composer")).toBeNull();
+  });
+
+  it("takes Esc only inside the AI panel and its input box", () => {
+    expect(pick("Escape", "focus:ai")).toBe("ai.stop");
+    expect(pick("Escape", "focus:composer")).toBe("ai.stop");
+    expect(pick("Escape", "focus:terminal")).toBeNull();
+    expect(pick("Escape", "focus:app")).toBeNull();
+  });
+
+  it("keeps the app keys working from the AI panel and its input box", () => {
+    expect(pick("Ctrl+]", "focus:ai")).toBe("ai.toggle_sidebar");
+    expect(pick("Ctrl+K", "focus:composer")).toBe("palette.open");
+  });
+
+  it("follows a changed key", () => {
+    const list = defaults().map((b) => (b.command === "ai.send_to_chat" ? { ...b, keys: "Ctrl+Shift+L" } : b));
+
+    expect(chooseBinding(list, "Ctrl+L", "focus:composer", all)).toBeNull();
+    expect(chooseBinding(list, "Ctrl+Shift+L", "focus:composer", all)?.command).toBe("ai.send_to_chat");
+  });
+});
+
+describe("normalizeKeys for the AI panel scope", () => {
+  it("accepts a bare Esc there and nowhere else", () => {
+    expect(normalizeKeys("Escape", "focus:ai")).toBe("Escape");
+    expect(normalizeKeys("escape", "focus:ai")).toBe("Escape");
+    expect(normalizeKeys("Escape")).toBeNull();
+    expect(normalizeKeys("Escape", "focus:terminal")).toBeNull();
+    expect(normalizeKeys("Escape", "focus:app")).toBeNull();
+  });
+
+  it("still refuses a plain letter in the AI scope", () => {
+    expect(normalizeKeys("Q", "focus:ai")).toBeNull();
+  });
+});
+
 describe("findConflict (RL-27)", () => {
   const withKeys = (command: string, keys: string): Binding[] =>
     defaults().map((b) => (b.command === command ? { ...b, keys } : b));
@@ -149,6 +204,18 @@ describe("findConflict (RL-27)", () => {
 
   it("allows the same key in different scopes", () => {
     expect(findConflict(withKeys("terminal.close_tab", "Ctrl+T"))).toBeNull();
+  });
+
+  it("names the two AI terminal commands when they share a key", () => {
+    expect(findConflict(withKeys("ai.send_to_chat", "Ctrl+I"))).toEqual({
+      keys: "Ctrl+I",
+      commands: ["ai.ask_on_selection", "ai.send_to_chat"],
+    });
+  });
+
+  it("lets an AI terminal command reuse an app key, and keeps Esc in its own scope", () => {
+    expect(findConflict(withKeys("ai.send_to_chat", "Ctrl+K"))).toBeNull();
+    expect(findConflict(withKeys("ai.stop", "Ctrl+K"))).toBeNull();
   });
 
   it("is not fooled by spelling", () => {

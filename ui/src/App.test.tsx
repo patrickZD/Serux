@@ -54,6 +54,8 @@ const h = vi.hoisted(() => {
     recentCalls: 0,
     usageCalls: 0,
     keymapState: null as unknown,
+    /** Whether the mocked terminals have a selection, for Ctrl+I and Ctrl+L. */
+    termSelection: false,
     keymapWrites: [] as unknown[],
     settingsHold: null as Promise<void> | null,
     settingsRelease: () => {},
@@ -70,6 +72,9 @@ vi.mock("./keys/api", () => ({
         { command: "terminal.close_tab", keys: "Ctrl+W", when: "focus:terminal", defaultKeys: "Ctrl+W" },
         { command: "device.toggle_sidebar", keys: "Ctrl+[", when: "focus:app", defaultKeys: "Ctrl+[" },
         { command: "ai.toggle_sidebar", keys: "Ctrl+]", when: "focus:app", defaultKeys: "Ctrl+]" },
+        { command: "ai.ask_on_selection", keys: "Ctrl+I", when: "focus:terminal", defaultKeys: "Ctrl+I" },
+        { command: "ai.send_to_chat", keys: "Ctrl+L", when: "focus:terminal", defaultKeys: "Ctrl+L" },
+        { command: "ai.stop", keys: "Escape", when: "focus:ai", defaultKeys: "Escape" },
         { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
         { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },
       ],
@@ -292,7 +297,15 @@ vi.mock("./terminal/TerminalPanel", async () => {
       attach?: (id: string, sink: (b: Uint8Array, at: number) => void) => Promise<unknown>;
       view?: { mode: string; charset: string };
       showTimes?: boolean;
-      onCommands?: (c: { copy: () => void; paste: () => void; find: () => void } | null) => void;
+      onCommands?: (
+        c: {
+          copy: () => void;
+          paste: () => void;
+          find: () => void;
+          ask: () => boolean;
+          send: () => boolean;
+        } | null,
+      ) => void;
     }) => {
       h.panelProps.push({
         connectionId: props.connectionId,
@@ -313,6 +326,18 @@ vi.mock("./terminal/TerminalPanel", async () => {
           copy: () => h.termCalls.push(`${id}:copy`),
           paste: () => h.termCalls.push(`${id}:paste`),
           find: () => h.termCalls.push(`${id}:find`),
+          ask: () => {
+            if (h.termSelection) {
+              h.termCalls.push(`${id}:ask`);
+            }
+            return h.termSelection;
+          },
+          send: () => {
+            if (h.termSelection) {
+              h.termCalls.push(`${id}:send`);
+            }
+            return h.termSelection;
+          },
         });
         return () => props.onCommands?.(null);
       }, []);
@@ -425,6 +450,7 @@ beforeEach(() => {
   h.recentCalls = 0;
   h.usageCalls = 0;
   h.keymapState = null;
+  h.termSelection = false;
   h.keymapWrites = [];
   h.settingsHold = null;
   h.settingsRelease = () => {};
@@ -2874,5 +2900,128 @@ describe("App what's new carousel (DESIGN.md 3.1.13, AC-74)", () => {
     expect(carousel()).toBeNull();
     await screen.findByRole("dialog", { name: "Settings" });
     await waitFor(() => expect(lastSeen()).toBe("0.2.0"));
+  });
+});
+
+describe("App AI keys (T65, ADR-0032, RL-27, AC-39)", () => {
+  const fake = liveAiApi as FakeAi;
+  const boot = async (sessions: SessionView[] = [view()]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await screen.findByRole("textbox");
+  };
+  const terminal = () => screen.getByTestId("terminal-com:n60-com");
+  const press = (el: Element, key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(el, { key, ...init });
+  const startTurn = async () => {
+    await act(async () => {
+      fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
+    });
+  };
+  // The keys are read from the backend after the first render; wait for them.
+  const keysLoaded = () =>
+    waitFor(() => {
+      h.termSelection = true;
+      const took = press(terminal(), "l", { ctrlKey: true }) === false;
+      h.termSelection = false;
+      h.termCalls = [];
+      expect(took).toBe(true);
+    });
+
+  it("with a selection, Ctrl+L in the terminal sends it to the chat and Ctrl+I asks, and neither key reaches the device", async () => {
+    await boot();
+    await keysLoaded();
+    h.termSelection = true;
+
+    expect(press(terminal(), "l", { ctrlKey: true })).toBe(false);
+    expect(press(terminal(), "i", { ctrlKey: true })).toBe(false);
+
+    expect(h.termCalls).toEqual(["com:n60-com:send", "com:n60-com:ask"]);
+  });
+
+  it("without a selection, Ctrl+L and Ctrl+I go to the device untouched (AC-39)", async () => {
+    await boot();
+    await keysLoaded();
+
+    expect(press(terminal(), "l", { ctrlKey: true })).toBe(true);
+    expect(press(terminal(), "i", { ctrlKey: true })).toBe(true);
+
+    expect(h.termCalls).toEqual([]);
+  });
+
+  it("Ctrl+L in the AI input box quotes the selection and leaves the draft alone", async () => {
+    await boot();
+    await keysLoaded();
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "my draft" } });
+    h.termSelection = true;
+
+    expect(press(box, "l", { ctrlKey: true })).toBe(false);
+
+    expect(h.termCalls).toEqual(["com:n60-com:send"]);
+    expect(box.value).toBe("my draft");
+  });
+
+  it("Ctrl+L in the AI input box does nothing and is not taken when nothing is selected", async () => {
+    await boot();
+    await keysLoaded();
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "my draft" } });
+
+    expect(press(box, "l", { ctrlKey: true })).toBe(true);
+
+    expect(h.termCalls).toEqual([]);
+    expect(box.value).toBe("my draft");
+  });
+
+  it("Ctrl+I in the AI input box is not Ask AI", async () => {
+    await boot();
+    await keysLoaded();
+    h.termSelection = true;
+
+    expect(press(screen.getByRole("textbox"), "i", { ctrlKey: true })).toBe(true);
+
+    expect(h.termCalls).toEqual([]);
+  });
+
+  it("Esc in the terminal goes to the device and does not stop the turn; in the AI panel it stops it", async () => {
+    await boot();
+    await keysLoaded();
+    fake.calls.length = 0;
+    await startTurn();
+
+    expect(press(terminal(), "Escape")).toBe(true);
+    expect(fake.calls).not.toContain("stop");
+    press(screen.getByRole("textbox"), "Escape");
+
+    await waitFor(() => expect(fake.calls).toContain("stop"));
+  });
+
+  it("Esc closes the slash menu first and stops the turn only on the next press", async () => {
+    await boot();
+    await keysLoaded();
+    fake.calls.length = 0;
+    await startTurn();
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "/" } });
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+
+    press(box, "Escape");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(fake.calls).not.toContain("stop");
+    press(box, "Escape");
+
+    await waitFor(() => expect(fake.calls).toContain("stop"));
+  });
+
+  it("does nothing on Esc when no turn runs", async () => {
+    await boot();
+    await keysLoaded();
+    fake.calls.length = 0;
+
+    expect(press(screen.getByRole("textbox"), "Escape")).toBe(true);
+
+    expect(fake.calls).not.toContain("stop");
   });
 });

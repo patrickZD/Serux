@@ -14,7 +14,7 @@ import { exportApi } from "./export/api";
 import { ExportDialog } from "./export/ExportDialog";
 import { getKeymap, setKeymap } from "./keys/api";
 import { CommandPalette, type PaletteConnection, type PaletteDevice } from "./palette/CommandPalette";
-import { useKeymap } from "./keys/useKeymap";
+import { useKeymap, type KeyHandler } from "./keys/useKeymap";
 import { getSettings, pickSessionsDir, setSessionsDir, setSettings } from "./settings/api";
 import { SettingsModal } from "./settings/SettingsModal";
 import { useSettings } from "./settings/useSettings";
@@ -178,6 +178,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [newDeviceKey, setNewDeviceKey] = useState(0);
   // Copy, paste and find of each terminal, for the Edit menu. Plain functions, not state.
   const termCommands = useRef<Record<string, TerminalCommands>>({});
+  // The AI panel's own "stop the running turn", for the `ai.stop` key and the palette (T65).
+  const stopAiTurn = useRef<(() => boolean) | null>(null);
+  const registerStop = useCallback((stop: (() => boolean) | null) => {
+    stopAiTurn.current = stop;
+  }, []);
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
   const [paletteDevices, setPaletteDevices] = useState<PaletteDevice[] | null>(null);
@@ -546,7 +551,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       shell.select(next.connectionId);
     }
   };
-  const commandHandlers: Record<string, () => void> = {
+  // The shown terminal's quote commands. They answer `false` when there is no selection, and the
+  // key then goes on to the device or the input box (AC-39).
+  const shownTerminal = () =>
+    devicesOpen || selectedTab === undefined ? undefined : termCommands.current[selectedTab.connectionId];
+  const commandHandlers: Record<string, KeyHandler> = {
+    "ai.ask_on_selection": () => shownTerminal()?.ask() ?? false,
+    "ai.send_to_chat": () => shownTerminal()?.send() ?? false,
+    "ai.stop": () => stopAiTurn.current?.() ?? false,
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,
     "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
@@ -645,6 +657,10 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     ...(whatsNewFor(whatsNewVersion) === undefined ? {} : { "help.whats-new": whatsNew.show }),
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "view.ai-sidebar": () => setAiCollapsed((c) => !c),
+    // Palette entries (T65). Without a selection or a running turn they do nothing, like the keys.
+    "ai.ask-selection": () => void shownTerminal()?.ask(),
+    "ai.send-to-chat": () => void shownTerminal()?.send(),
+    "ai.stop": () => void stopAiTurn.current?.(),
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void closing.request(selectedTab.connectionId) }),
   };
@@ -844,6 +860,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           onJumpReference={refs.goTo}
           focusInput={refs.focusInput}
           onFocusDone={refs.focusDone}
+          registerStop={registerStop}
           onOpenSettings={() => {
             setSettingsAt("endpoints");
             setSettingsOpen(true);

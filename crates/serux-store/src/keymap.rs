@@ -17,13 +17,18 @@ pub const KEYMAP_FILE: &str = "keymap.toml";
 /// Format version written today.
 pub const KEYMAP_SCHEMA: u32 = 1;
 
-/// Where a binding applies (DESIGN.md 4.19). v0.1 has two scopes.
+/// Where a binding applies (DESIGN.md 4.19). `Ai` is the AI panel: a key there
+/// runs only while the focus is inside it. `ai.send_to_chat` is registered in
+/// `Terminal` and also runs while the AI input box has the focus (the window
+/// decides; see `ui/src/keys/keymap.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Scope {
     #[serde(rename = "focus:terminal")]
     Terminal,
     #[serde(rename = "focus:app")]
     App,
+    #[serde(rename = "focus:ai")]
+    Ai,
 }
 
 /// A command Serux registers, with the key it has out of the box.
@@ -35,7 +40,7 @@ pub struct CommandDef {
 }
 
 /// The commands with a default key (DESIGN.md 4.19).
-pub const COMMANDS: [CommandDef; 7] = [
+pub const COMMANDS: [CommandDef; 10] = [
     CommandDef {
         id: "terminal.next_tab",
         default_keys: "Ctrl+Tab",
@@ -60,6 +65,22 @@ pub const COMMANDS: [CommandDef; 7] = [
         id: "ai.toggle_sidebar",
         default_keys: "Ctrl+]",
         scope: Scope::App,
+    },
+    CommandDef {
+        id: "ai.ask_on_selection",
+        default_keys: "Ctrl+I",
+        scope: Scope::Terminal,
+    },
+    CommandDef {
+        id: "ai.send_to_chat",
+        default_keys: "Ctrl+L",
+        scope: Scope::Terminal,
+    },
+    // A bare Esc is allowed only here: in the terminal it belongs to the device.
+    CommandDef {
+        id: "ai.stop",
+        default_keys: "Escape",
+        scope: Scope::Ai,
     },
     CommandDef {
         id: "settings.open",
@@ -188,6 +209,16 @@ pub fn normalize_keys(text: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// Like [`normalize_keys`], but a bare `Escape` is accepted in the AI panel
+/// scope. Anywhere else Esc stays with the device (vim, `less`, menus on the
+/// target), so the same text is refused there (RL-27).
+pub fn normalize_keys_in(text: &str, scope: Scope) -> Result<String, String> {
+    if scope == Scope::Ai && text.eq_ignore_ascii_case("escape") {
+        return Ok("Escape".to_owned());
+    }
+    normalize_keys(text)
+}
+
 /// Check a full set of bindings: known commands, the scope each was registered
 /// with, valid spellings, and one command per key in one scope. Returns the
 /// bindings with keys in their canonical spelling.
@@ -208,7 +239,7 @@ pub fn validate(bindings: &[Binding]) -> Result<Vec<Binding>, StoreError> {
                 b.command
             )));
         }
-        let keys = normalize_keys(&b.keys)
+        let keys = normalize_keys_in(&b.keys, b.when)
             .map_err(|why| StoreError::InvalidInput(format!("{}: {why}", b.command)))?;
         out.push(Binding {
             command: b.command.clone(),
@@ -357,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_are_the_seven_commands_of_the_design() {
+    fn the_defaults_are_the_commands_of_the_design() {
         let d = defaults();
 
         let got: Vec<(&str, &str, Scope)> = d
@@ -372,10 +403,140 @@ mod tests {
                 ("terminal.close_tab", "Ctrl+W", Scope::Terminal),
                 ("device.toggle_sidebar", "Ctrl+[", Scope::App),
                 ("ai.toggle_sidebar", "Ctrl+]", Scope::App),
+                ("ai.ask_on_selection", "Ctrl+I", Scope::Terminal),
+                ("ai.send_to_chat", "Ctrl+L", Scope::Terminal),
+                ("ai.stop", "Escape", Scope::Ai),
                 ("settings.open", "Ctrl+,", Scope::App),
                 ("palette.open", "Ctrl+K", Scope::App),
             ]
         );
+    }
+
+    #[test]
+    fn the_ai_commands_have_their_keys_and_scopes() {
+        let d = defaults();
+        let find = |id: &str| d.iter().find(|x| x.command == id).cloned().expect(id);
+
+        assert_eq!(find("ai.toggle_sidebar").keys, "Ctrl+]");
+        assert_eq!(find("ai.toggle_sidebar").when, Scope::App);
+        assert_eq!(find("ai.ask_on_selection").keys, "Ctrl+I");
+        assert_eq!(find("ai.ask_on_selection").when, Scope::Terminal);
+        assert_eq!(find("ai.send_to_chat").keys, "Ctrl+L");
+        assert_eq!(find("ai.send_to_chat").when, Scope::Terminal);
+        assert_eq!(find("ai.stop").keys, "Escape");
+        assert_eq!(find("ai.stop").when, Scope::Ai);
+        assert_eq!(
+            d.iter().filter(|x| x.command.starts_with("ai.")).count(),
+            4,
+            "ai.toggle_sidebar is registered once"
+        );
+    }
+
+    #[test]
+    fn the_ai_scope_serializes_as_focus_ai() {
+        let json = serde_json::to_value(Scope::Ai).expect("json");
+
+        assert_eq!(json, "focus:ai");
+    }
+
+    #[test]
+    fn a_bare_escape_is_for_the_ai_panel_only() {
+        let dir = TempDir::new();
+
+        // Esc is the key vim and other full-screen programs need, so no terminal or
+        // app command may take it (RL-27).
+        assert!(save(
+            dir.path(),
+            &[b("terminal.close_tab", "Escape", Scope::Terminal)]
+        )
+        .is_err());
+        assert!(save(dir.path(), &[b("session.new", "escape", Scope::App)]).is_err());
+        assert!(save(
+            dir.path(),
+            &[b("ai.ask_on_selection", "Escape", Scope::Terminal)]
+        )
+        .is_err());
+        assert!(!dir.path().join(KEYMAP_FILE).exists());
+
+        let saved = save(dir.path(), &[b("ai.stop", "Ctrl+Shift+S", Scope::Ai)]).expect("save");
+        assert_eq!(keys_of(&saved, "ai.stop"), "Ctrl+Shift+S");
+        let back = save(dir.path(), &[b("ai.stop", "escape", Scope::Ai)]).expect("save");
+        assert_eq!(keys_of(&back, "ai.stop"), "Escape");
+    }
+
+    #[test]
+    fn a_plain_letter_is_still_refused_in_the_ai_scope() {
+        let dir = TempDir::new();
+
+        assert!(save(dir.path(), &[b("ai.stop", "Q", Scope::Ai)]).is_err());
+    }
+
+    #[test]
+    fn an_ai_command_cannot_move_to_another_scope() {
+        let dir = TempDir::new();
+
+        assert!(save(dir.path(), &[b("ai.stop", "Ctrl+Q", Scope::App)]).is_err());
+        assert!(save(dir.path(), &[b("ai.send_to_chat", "Ctrl+L", Scope::App)]).is_err());
+    }
+
+    #[test]
+    fn two_ai_commands_on_one_key_in_one_scope_are_refused_but_other_scopes_may_share() {
+        let dir = TempDir::new();
+
+        let err = save(
+            dir.path(),
+            &[b("ai.send_to_chat", "Ctrl+I", Scope::Terminal)],
+        )
+        .expect_err("same scope");
+        assert!(err.to_string().contains("ai.ask_on_selection"), "{err}");
+
+        // Ctrl+K is the palette in the app scope; the terminal scope may reuse it.
+        let saved = save(
+            dir.path(),
+            &[b("ai.send_to_chat", "Ctrl+K", Scope::Terminal)],
+        )
+        .expect("other scope");
+        assert_eq!(keys_of(&saved, "ai.send_to_chat"), "Ctrl+K");
+    }
+
+    #[test]
+    fn a_file_from_before_the_ai_commands_reads_with_their_defaults() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[[binding]]
+command = \"session.new\"
+keys = \"Ctrl+N\"
+when = \"focus:app\"
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.problem, None);
+        assert_eq!(keys_of(&loaded.bindings, "session.new"), "Ctrl+N");
+        assert_eq!(keys_of(&loaded.bindings, "ai.ask_on_selection"), "Ctrl+I");
+        assert_eq!(keys_of(&loaded.bindings, "ai.send_to_chat"), "Ctrl+L");
+        assert_eq!(keys_of(&loaded.bindings, "ai.stop"), "Escape");
+    }
+
+    #[test]
+    fn a_file_that_gives_escape_to_a_terminal_command_falls_back_to_the_defaults() {
+        let dir = TempDir::new();
+        let text = "schema_version = 1
+[[binding]]
+command = \"terminal.close_tab\"
+keys = \"Escape\"
+when = \"focus:terminal\"
+";
+        write(&dir, text);
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert_eq!(loaded.bindings, defaults());
+        assert_eq!(read(&dir), text);
     }
 
     #[test]
@@ -384,7 +545,10 @@ mod tests {
 
         assert!(validate(&d).is_ok());
         for x in &d {
-            assert_eq!(normalize_keys(&x.keys).as_deref(), Ok(x.keys.as_str()));
+            assert_eq!(
+                normalize_keys_in(&x.keys, x.when).as_deref(),
+                Ok(x.keys.as_str())
+            );
         }
     }
 
@@ -470,7 +634,7 @@ mod tests {
         assert_eq!(loaded.problem, None);
         assert_eq!(keys_of(&loaded.bindings, "session.new"), "Ctrl+N");
         assert_eq!(keys_of(&loaded.bindings, "settings.open"), "Ctrl+,");
-        assert_eq!(loaded.bindings.len(), 7);
+        assert_eq!(loaded.bindings.len(), COMMANDS.len());
     }
 
     #[test]

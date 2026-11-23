@@ -121,13 +121,13 @@ mod tests {
     }
 
     #[test]
-    fn with_no_file_the_window_gets_the_seven_defaults_and_no_problem() {
+    fn with_no_file_the_window_gets_every_default_and_no_problem() {
         let d = Dir::new("none");
 
         let state = get_in(&d.0).expect("get");
 
         assert_eq!(state.problem, None);
-        assert_eq!(state.bindings.len(), 7);
+        assert_eq!(state.bindings.len(), keymap::COMMANDS.len());
         assert!(state.bindings.iter().all(|b| b.keys == b.default_keys));
     }
 
@@ -200,6 +200,53 @@ mod tests {
         }))
         .expect("back");
         assert_eq!(back.when, Scope::App);
+    }
+
+    #[test]
+    fn the_ai_commands_reach_the_window_with_their_scopes_and_defaults() {
+        let d = Dir::new("ai");
+
+        let state = get_in(&d.0).expect("get");
+        let json = serde_json::to_value(&state.bindings).expect("json");
+
+        let stop = json
+            .as_array()
+            .and_then(|a| a.iter().find(|b| b["command"] == "ai.stop"))
+            .expect("ai.stop");
+        assert_eq!(stop["keys"], "Escape");
+        assert_eq!(stop["when"], "focus:ai");
+        assert_eq!(stop["defaultKeys"], "Escape");
+        let send = state
+            .bindings
+            .iter()
+            .find(|b| b.command == "ai.send_to_chat");
+        assert_eq!(send.map(|b| b.keys.as_str()), Some("Ctrl+L"));
+        let ask = state
+            .bindings
+            .iter()
+            .find(|b| b.command == "ai.ask_on_selection");
+        assert_eq!(
+            ask.map(|b| (b.keys.as_str(), b.when)),
+            Some(("Ctrl+I", Scope::Terminal))
+        );
+    }
+
+    #[test]
+    fn a_bare_escape_on_a_terminal_command_is_refused_and_nothing_is_written() {
+        let d = Dir::new("escape");
+
+        let err = set_in(
+            &d.0,
+            vec![bv("terminal.close_tab", "Escape", Scope::Terminal)],
+        )
+        .expect_err("refused");
+
+        assert!(
+            err.message.contains("terminal.close_tab"),
+            "{}",
+            err.message
+        );
+        assert!(!d.0.join("keymap.toml").exists());
     }
 
     #[test]

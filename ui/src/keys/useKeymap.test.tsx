@@ -19,6 +19,9 @@ const defaults = (): Binding[] => [
   b("terminal.close_tab", "Ctrl+W", "focus:terminal"),
   b("device.toggle_sidebar", "Ctrl+[", "focus:app"),
   b("ai.toggle_sidebar", "Ctrl+]", "focus:app"),
+  b("ai.ask_on_selection", "Ctrl+I", "focus:terminal"),
+  b("ai.send_to_chat", "Ctrl+L", "focus:terminal"),
+  b("ai.stop", "Escape", "focus:ai"),
   b("settings.open", "Ctrl+,", "focus:app"),
   b("palette.open", "Ctrl+K", "focus:app"),
 ];
@@ -62,7 +65,7 @@ describe("useKeymap loading", () => {
     press(document.body, { key: "t", ctrlKey: true });
 
     expect(run).toHaveBeenCalledTimes(1);
-    expect(result.current.bindings).toHaveLength(7);
+    expect(result.current.bindings).toHaveLength(10);
   });
 
   it("exposes the reason the file was not used", async () => {
@@ -224,6 +227,165 @@ describe("useKeymap dispatch", () => {
   });
 });
 
+/** An element that stands for a place in the window, with a field inside it for the key to land on. */
+function place(scope: "terminal" | "composer" | "ai"): { field: HTMLElement; remove: () => void } {
+  const outer = document.createElement("div");
+  outer.dataset.focusScope = scope === "composer" ? "ai" : scope;
+  let holder: HTMLElement = outer;
+  if (scope === "composer") {
+    holder = document.createElement("div");
+    holder.dataset.focusScope = "composer";
+    outer.append(holder);
+  }
+  const field = document.createElement("textarea");
+  holder.append(field);
+  document.body.append(outer);
+  return { field, remove: () => outer.remove() };
+}
+
+describe("useKeymap AI keys (RL-27, AC-39)", () => {
+  it("takes Ctrl+L in the terminal when the command acted, so the terminal does not see it", async () => {
+    const send = vi.fn(() => true);
+    await setup({ "ai.send_to_chat": send });
+    const { field, remove } = place("terminal");
+    const reached = vi.fn();
+    field.addEventListener("keydown", reached);
+
+    const kept = press(field, { key: "l", ctrlKey: true });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(kept).toBe(false);
+    expect(reached).not.toHaveBeenCalled();
+    remove();
+  });
+
+  it("leaves Ctrl+L and Ctrl+I to the device when the command did nothing (no selection)", async () => {
+    const send = vi.fn(() => false);
+    const ask = vi.fn(() => false);
+    await setup({ "ai.send_to_chat": send, "ai.ask_on_selection": ask });
+    const { field, remove } = place("terminal");
+    const reached = vi.fn();
+    field.addEventListener("keydown", reached);
+
+    const keptL = press(field, { key: "l", ctrlKey: true });
+    const keptI = press(field, { key: "i", ctrlKey: true });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(keptL).toBe(true);
+    expect(keptI).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(2);
+    remove();
+  });
+
+  it("does not run Ctrl+I outside the terminal", async () => {
+    const ask = vi.fn(() => true);
+    await setup({ "ai.ask_on_selection": ask });
+    const composer = place("composer");
+
+    press(composer.field, { key: "i", ctrlKey: true });
+    press(document.body, { key: "i", ctrlKey: true });
+
+    expect(ask).not.toHaveBeenCalled();
+    composer.remove();
+  });
+
+  it("runs Ctrl+L from the AI input box, and lets the key through when there is nothing to send", async () => {
+    const send = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await setup({ "ai.send_to_chat": send });
+    const { field, remove } = place("composer");
+
+    const first = press(field, { key: "l", ctrlKey: true });
+    const second = press(field, { key: "l", ctrlKey: true });
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(first).toBe(false);
+    expect(second).toBe(true);
+    remove();
+  });
+
+  it("sends Esc to the device from the terminal and never calls ai.stop there", async () => {
+    const stop = vi.fn(() => false);
+    await setup({ "ai.stop": stop });
+    const { field, remove } = place("terminal");
+    const reached = vi.fn();
+    field.addEventListener("keydown", reached);
+
+    const kept = press(field, { key: "Escape" });
+
+    expect(stop).not.toHaveBeenCalled();
+    expect(kept).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(1);
+    remove();
+  });
+
+  it("runs ai.stop for Esc inside the AI panel and in its input box, and the popups in it still see the key", async () => {
+    const stop = vi.fn(() => false);
+    await setup({ "ai.stop": stop });
+    const panel = place("ai");
+    const box = place("composer");
+    const reached = vi.fn();
+    panel.field.addEventListener("keydown", reached);
+
+    press(panel.field, { key: "Escape" });
+    press(box.field, { key: "Escape" });
+
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(reached).toHaveBeenCalledTimes(1);
+    panel.remove();
+    box.remove();
+  });
+
+  it("does not run ai.stop when something inside the panel took the Esc first (a menu closing)", async () => {
+    const stop = vi.fn(() => false);
+    await setup({ "ai.stop": stop });
+    const { field, remove } = place("composer");
+    field.addEventListener("keydown", (e) => e.stopPropagation());
+
+    press(field, { key: "Escape" });
+
+    expect(stop).not.toHaveBeenCalled();
+    remove();
+  });
+
+  it("lets ai.stop win over an app command that was given the same key", async () => {
+    const stop = vi.fn(() => false);
+    const toggle = vi.fn();
+    const list = defaults().map((x) => (x.command === "ai.toggle_sidebar" ? { ...x, keys: "Escape" } : x));
+    await setup({ "ai.stop": stop, "ai.toggle_sidebar": toggle }, backend({ bindings: list }));
+    const { field, remove } = place("ai");
+
+    press(field, { key: "Escape" });
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
+    remove();
+  });
+
+  it("does not run ai.stop for Esc on the page outside the panel", async () => {
+    const stop = vi.fn(() => false);
+    await setup({ "ai.stop": stop });
+
+    press(document.body, { key: "Escape" });
+
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("follows a key changed in the settings for ai.stop", async () => {
+    const stop = vi.fn(() => false);
+    const list = defaults().map((x) => (x.command === "ai.stop" ? { ...x, keys: "Ctrl+Shift+S" } : x));
+    await setup({ "ai.stop": stop }, backend({ bindings: list }));
+    const panel = place("ai");
+
+    press(panel.field, { key: "Escape" });
+    expect(stop).not.toHaveBeenCalled();
+    press(panel.field, { key: "S", ctrlKey: true, shiftKey: true });
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    panel.remove();
+  });
+});
+
 describe("useKeymap save", () => {
   it("sends the whole list with the change and shows what the backend kept", async () => {
     const { hook, api } = await setup({});
@@ -232,7 +394,7 @@ describe("useKeymap save", () => {
 
     const sent = api.set.mock.calls[0]?.[0] ?? [];
     expect(sent.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
-    expect(sent).toHaveLength(7);
+    expect(sent).toHaveLength(10);
     expect(hook.result.current.bindings.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
   });
 

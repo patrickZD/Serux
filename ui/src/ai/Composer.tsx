@@ -215,7 +215,7 @@ export function Composer({
     }
   };
   return (
-    <div className="srx-ai__composer">
+    <div className="srx-ai__composer" data-focus-scope="composer">
       {items !== null && (
         <SlashMenu
           idPrefix={ids}

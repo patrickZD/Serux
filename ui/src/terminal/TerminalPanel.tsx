@@ -47,6 +47,13 @@ export interface TerminalCommands {
   copy: () => void;
   paste: () => void;
   find: () => void;
+  /**
+   * Ask AI / Send to chat on the current selection, for Ctrl+I and Ctrl+L (T65). They return
+   * `false`, doing nothing, when there is no selection or nobody to hand a card to, so the key
+   * can go on to the device.
+   */
+  ask: () => boolean;
+  send: () => boolean;
 }
 const DEFAULT_FONT_SIZE = 13;
 
@@ -567,9 +574,21 @@ export function TerminalPanel({
       copy: () => runMenuRef.current("copy"),
       paste: () => runMenuRef.current("paste"),
       find: () => runMenuRef.current("find"),
+      ask: () => quoteKeysRef.current(true),
+      send: () => quoteKeysRef.current(false),
     });
     return () => onCommandsRef.current?.(null);
   }, []);
+
+  // The keys read the newest selection and callbacks, like the menu bar above.
+  const quoteKeysRef = useRef<(ask: boolean) => boolean>(() => false);
+  quoteKeysRef.current = (ask) => {
+    if (bar.selection === null || onReference === undefined) {
+      return false;
+    }
+    (ask ? quote.ask : quote.send)();
+    return true;
+  };
 
   const closeMenu = () => {
     setMenu(null);

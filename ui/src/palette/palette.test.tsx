@@ -73,6 +73,10 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
+      "command:view.ai-sidebar",
+      "command:ai.ask-selection",
+      "command:ai.send-to-chat",
+      "command:ai.stop",
       "command:help.whats-new",
       "connection:com:n60-a",
       "connection:ssh:thor",
@@ -81,15 +85,39 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
     ]);
   });
 
-  it("has no Skill, memory or AI entry anywhere in it", () => {
+  it("has no Skill, memory, model, hook or MCP entry, and the only AI entries are the four of T65", () => {
     setup();
 
     for (const word of ["a", "s", "m", "k", "i", "e"]) {
       type(word);
       for (const o of options()) {
-        expect(o.textContent ?? "").not.toMatch(/skill|memory|AI\b|model|hook|mcp/i);
+        expect(o.textContent ?? "").not.toMatch(/skill|memory|model|hook|mcp/i);
       }
     }
+    type("");
+    const ai = options().filter((o) => (o.textContent ?? "").split(/[^A-Za-z]+/).includes("AI"));
+    expect(ai.map((o) => o.getAttribute("data-entry"))).toEqual([
+      "command:view.ai-sidebar",
+      "command:ai.ask-selection",
+      "command:ai.stop",
+    ]);
+    expect(names()).toContain("command:ai.send-to-chat");
+  });
+
+  it("finds the AI commands by what they do and runs them", () => {
+    const p = setup();
+
+    type("selected");
+    expect(names().slice(0, 2).sort()).toEqual(["command:ai.ask-selection", "command:ai.send-to-chat"]);
+    type("ask ai");
+    expect(names()[0]).toBe("command:ai.ask-selection");
+    key("Enter");
+    expect(p.onCommand).toHaveBeenCalledWith("ai.ask-selection");
+
+    type("stop");
+    expect(names()[0]).toBe("command:ai.stop");
+    type("sidebar");
+    expect(names()[0]).toBe("command:view.ai-sidebar");
   });
 
   it("uses the combobox pattern: the box points at the highlighted option", () => {
@@ -180,6 +208,10 @@ describe("CommandPalette search", () => {
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
+      "command:view.ai-sidebar",
+      "command:ai.ask-selection",
+      "command:ai.send-to-chat",
+      "command:ai.stop",
       "command:help.whats-new",
     ]);
   });

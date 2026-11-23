@@ -2,7 +2,7 @@
 // `src-tauri/src/keymap_commands.rs`.
 import { invoke } from "@tauri-apps/api/core";
 
-export type Scope = "focus:terminal" | "focus:app";
+export type Scope = "focus:terminal" | "focus:app" | "focus:ai";
 
 export interface Binding {
   command: string;

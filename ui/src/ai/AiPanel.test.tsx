@@ -32,6 +32,7 @@ afterEach(cleanup);
 async function mount(
   over: { open?: boolean; snapshot?: ReturnType<typeof blankSnapshot>; collapsed?: boolean } = {},
 ) {
+  const stops: Array<(() => boolean) | null> = [];
   const api = createFakeAi(over.snapshot);
   const onOpenSettings = vi.fn();
   const onToggle = vi.fn();
@@ -45,12 +46,13 @@ async function mount(
       collapsed={over.collapsed ?? false}
       onToggle={onToggle}
       onOpenSettings={onOpenSettings}
+      registerStop={(stop) => stops.push(stop)}
     />,
   );
   if (over.collapsed !== true) {
     await screen.findByRole("textbox");
   }
-  return { api, onOpenSettings, onToggle, view };
+  return { api, onOpenSettings, onToggle, view, stops };
 }
 
 const type = (text: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
@@ -144,21 +146,46 @@ describe("AiPanel: conversation", () => {
     await waitFor(() => expect(api.calls).toEqual(["stop"]));
   });
 
-  it("stops on Esc inside the panel", async () => {
-    const { api } = await mount();
+  it("marks the panel and its input box as places for the keys (RL-27)", async () => {
+    await mount();
+
+    const panel = screen.getByRole("complementary");
+    expect(panel.getAttribute("data-focus-scope")).toBe("ai");
+    expect(screen.getByRole("textbox").closest('[data-focus-scope="composer"]')).not.toBeNull();
+    expect(screen.getByRole("textbox").closest('[data-focus-scope]')?.getAttribute("data-focus-scope")).toBe("composer");
+  });
+
+  it("hands the window a stop that ends a running turn, for Esc and the palette", async () => {
+    const { api, stops } = await mount();
     await begin(api);
 
-    fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
+    let took = false;
+    await act(async () => {
+      took = stops[stops.length - 1]?.() ?? false;
+    });
 
+    expect(took).toBe(true);
     await waitFor(() => expect(api.calls).toEqual(["stop"]));
   });
 
-  it("does not stop on Esc when nothing runs", async () => {
-    const { api } = await mount();
+  it("hands a stop that does nothing, and says so, when no turn runs", async () => {
+    const { api, stops } = await mount();
 
-    fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
+    let took = true;
+    await act(async () => {
+      took = stops[stops.length - 1]?.() ?? true;
+    });
 
+    expect(took).toBe(false);
     expect(api.calls).toEqual([]);
+  });
+
+  it("takes the stop back when the panel goes away", async () => {
+    const { view, stops } = await mount();
+
+    view.unmount();
+
+    expect(stops[stops.length - 1]).toBeNull();
   });
 
   it("says in the user's language why a turn failed, and offers retry when it can", async () => {
