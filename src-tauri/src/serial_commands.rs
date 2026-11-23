@@ -322,10 +322,23 @@ pub async fn session_open_serial(
         },
         Arc::clone(&stop),
     ));
+    // The line log and screen model subscribe on their own too (T62). A model
+    // that cannot start never stops the manual terminal (RL-06).
+    let model = sessions
+        .start_term_model(
+            device.id.as_str(),
+            &id,
+            Arc::clone(&link),
+            Arc::clone(&stop),
+        )
+        .ok();
     let batcher = Batcher::new(link.subscribe());
     let stop_terminal = terminals
         .attach(&id.to_string(), Arc::clone(&link), Box::new(|| {}))
         .map_err(|_| OpenFailure::plain("the terminal could not be attached"))?;
+    if let Some(model) = model {
+        terminals.bind_model(&id.to_string(), model);
+    }
     let token = terminals.token_of(&id.to_string()).unwrap_or(0);
     stream_to_ui(
         batcher,

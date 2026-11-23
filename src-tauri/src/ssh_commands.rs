@@ -522,10 +522,18 @@ pub async fn session_open_ssh(
         },
         Arc::clone(&stop),
     ));
+    // The line log and screen model subscribe on their own too (T62). A model
+    // that cannot start never stops the manual terminal (RL-06).
+    let model = sessions
+        .start_term_model(&device_id, &id, Arc::clone(&link), Arc::clone(&stop))
+        .ok();
     let batcher = Batcher::new(link.subscribe());
     let stop_terminal = terminals
         .attach(&connection, Arc::clone(&link), Box::new(|| {}))
         .map_err(|_| SshFailure::plain("the terminal could not be attached"))?;
+    if let Some(model) = model {
+        terminals.bind_model(&connection, model);
+    }
     let token = terminals.token_of(&connection).unwrap_or(0);
     stream_to_ui(batcher, terminals.get(&connection), stop_terminal, on_data);
 

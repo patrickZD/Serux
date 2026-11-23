@@ -6,9 +6,22 @@
 //! remembers for every line the byte offset where it began, so the UI can jump
 //! back to the original bytes. The raw bytes are never changed here.
 
+use std::collections::VecDeque;
+
 use time::OffsetDateTime;
 
 use crate::ansi::Stripper;
+
+/// Finished lines kept in memory (`<SCROLLBACK_LINES>`, F-TERM-02). The same
+/// value as `SCROLLBACK_LINES` in `ui/src/terminal/TerminalPanel.tsx`: the
+/// window and the model keep the same amount of history. Older lines are only
+/// in the session record.
+pub const SCROLLBACK_LINES: usize = 10_000;
+
+/// Longest line kept whole. A device that streams bytes without a newline
+/// (binary garbage, a wrong baud rate) would otherwise grow one line without
+/// limit; at this size the line is ended as if a newline had arrived.
+pub const MAX_LINE_BYTES: usize = 1024 * 1024;
 
 /// One finished line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +44,10 @@ pub enum Charset {
 pub struct LineLog {
     charset: Charset,
     stripper: Stripper,
-    lines: Vec<Line>,
+    lines: VecDeque<Line>,
+    max_lines: usize,
+    /// Finished lines pushed out of `lines` because it was full.
+    dropped: u64,
     /// The line being built: bytes after stripping, as a screen row of bytes.
     current: Vec<u8>,
     current_ts: Option<OffsetDateTime>,
@@ -43,11 +59,19 @@ pub struct LineLog {
 }
 
 impl LineLog {
+    /// A log that keeps the newest `SCROLLBACK_LINES` finished lines.
     pub fn new(charset: Charset) -> Self {
+        Self::with_max_lines(charset, SCROLLBACK_LINES)
+    }
+
+    /// A log that keeps the newest `max_lines` finished lines (at least 1).
+    pub fn with_max_lines(charset: Charset, max_lines: usize) -> Self {
         Self {
             charset,
             stripper: Stripper::new(),
-            lines: Vec::new(),
+            lines: VecDeque::new(),
+            max_lines: max_lines.max(1),
+            dropped: 0,
             current: Vec::new(),
             current_ts: None,
             current_offset: 0,
@@ -71,9 +95,15 @@ impl LineLog {
         self.consumed += chunk.len() as u64;
     }
 
-    /// Finished lines so far, oldest first.
-    pub fn lines(&self) -> &[Line] {
+    /// Finished lines still in memory, oldest first.
+    pub fn lines(&self) -> &VecDeque<Line> {
         &self.lines
+    }
+
+    /// How many finished lines were pushed out of memory so far. The first
+    /// line in `lines()` is number `dropped_lines()` counted from 0.
+    pub fn dropped_lines(&self) -> u64 {
+        self.dropped
     }
 
     /// The line still being written, if it has any content.
@@ -111,8 +141,19 @@ impl LineLog {
                     self.current.push(b);
                 }
                 self.cursor += 1;
+                if self.current.len() >= MAX_LINE_BYTES {
+                    self.finish_line();
+                }
             }
         }
+    }
+
+    fn push_line(&mut self, line: Line) {
+        if self.lines.len() >= self.max_lines {
+            self.lines.pop_front();
+            self.dropped += 1;
+        }
+        self.lines.push_back(line);
     }
 
     fn finish_line(&mut self) {
@@ -121,7 +162,7 @@ impl LineLog {
         // A line that held only a carriage return and a newline is still a
         // line: an empty prompt row is real output.
         if let Some(ts) = ts {
-            self.lines.push(Line {
+            self.push_line(Line {
                 text,
                 ts,
                 offset: self.current_offset,
@@ -352,5 +393,40 @@ mod tests {
         log.feed(t(1), b"\r\n");
 
         assert_eq!(log.lines()[0].text.len(), 100_000);
+    }
+
+    #[test]
+    fn only_the_newest_lines_are_kept_and_the_dropped_ones_are_counted() {
+        let mut log = LineLog::with_max_lines(Charset::Utf8, 3);
+        log.feed(t(1), b"a\r\nb\r\nc\r\nd\r\ne\r\n");
+
+        assert_eq!(texts(&log), ["c", "d", "e"]);
+        assert_eq!(log.dropped_lines(), 2);
+        // Offsets still point into the raw record.
+        assert_eq!(log.lines()[0].offset, 6);
+    }
+
+    #[test]
+    fn the_default_log_keeps_scrollback_lines() {
+        let mut log = LineLog::new(Charset::Utf8);
+        for _ in 0..SCROLLBACK_LINES + 5 {
+            log.feed(t(1), b"x\n");
+        }
+
+        assert_eq!(log.lines().len(), SCROLLBACK_LINES);
+        assert_eq!(log.dropped_lines(), 5);
+    }
+
+    #[test]
+    fn a_line_without_a_newline_is_cut_at_the_byte_limit() {
+        let mut log = LineLog::new(Charset::Utf8);
+        let chunk = vec![b'x'; 64 * 1024];
+        for _ in 0..(MAX_LINE_BYTES / chunk.len()) * 3 {
+            log.feed(t(1), &chunk);
+        }
+
+        assert_eq!(log.lines().len(), 3);
+        assert!(log.lines().iter().all(|l| l.text.len() <= MAX_LINE_BYTES));
+        assert!(log.pending().is_none_or(|l| l.text.len() <= MAX_LINE_BYTES));
     }
 }

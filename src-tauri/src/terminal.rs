@@ -21,6 +21,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::backlog::Ring;
 use crate::screen_stream::{Screen, Sink, WindowGone};
+use crate::term_model::TermModel;
 use tauri::{command, State};
 use time::OffsetDateTime;
 
@@ -70,9 +71,19 @@ pub struct Session {
     /// The way to the window, and the bytes it missed while it was away. Set
     /// when the stream starts; a window that reloads is attached to it again.
     screen: Mutex<Option<Arc<Screen>>>,
+    /// The backend's own line log and screen of this connection (T62). It
+    /// follows the window's size and view; set once the connection is open.
+    model: Mutex<Option<Arc<TermModel>>>,
 }
 
 impl Session {
+    fn model(&self) -> Option<Arc<TermModel>> {
+        self.model
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// Stop the stream and close the link, once.
     fn shut(&self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -138,6 +149,7 @@ impl Sessions {
                 token: self.next_token.fetch_add(1, Ordering::Relaxed),
                 filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
                 screen: Mutex::new(None),
+                model: Mutex::new(None),
             }),
         );
         Ok(stop)
@@ -172,7 +184,19 @@ impl Sessions {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .set_view(request.into());
+        // The model reads the same charset the window shows from now on.
+        if let Some(model) = session.model() {
+            model.set_view(request.into());
+        }
         Ok(())
+    }
+
+    /// Tie the connection's model to its session, so a resize or a view
+    /// switch reaches it. An unknown id is ignored: the connection is gone.
+    pub fn bind_model(&self, id: &str, model: Arc<TermModel>) {
+        if let Some(session) = self.get(id) {
+            *session.model.lock().unwrap_or_else(PoisonError::into_inner) = Some(model);
+        }
     }
 
     /// The display bytes for a chunk received on this session. The stream loop
@@ -186,11 +210,17 @@ impl Sessions {
     }
 
     fn check_resize(&self, id: &str, rows: u16, cols: u16) -> Result<(), TerminalError> {
-        if self.get(id).is_none() {
-            return Err(TerminalError::new("session is not open"));
-        }
+        let session = self
+            .get(id)
+            .ok_or_else(|| TerminalError::new("session is not open"))?;
         if rows == 0 || cols == 0 {
             return Err(TerminalError::new("rows and cols must be at least 1"));
+        }
+        // The model's screen follows the window; the size was checked above.
+        if let Some(model) = session.model() {
+            model
+                .resize(rows, cols)
+                .map_err(|e| TerminalError::new(e.to_string()))?;
         }
         Ok(())
     }
@@ -722,6 +752,29 @@ mod any_link_tests {
         s.write_input("com:thor", b"ls\r".to_vec()).unwrap();
 
         assert_eq!(*link.written.lock().unwrap(), b"ls\r");
+    }
+
+    #[test]
+    fn a_bound_model_follows_the_resize_and_the_view_of_the_window() {
+        use crate::term_model::{TermModel, TermModels};
+        let s = Sessions::default();
+        let link = fake();
+        s.attach("com:thor", link.clone(), closer(&link)).unwrap();
+        let models = TermModels::default();
+        let model = TermModel::new("thor-a", "com:thor");
+        models.insert(Arc::clone(&model));
+        s.bind_model("com:thor", model.clone());
+
+        s.check_resize("com:thor", 40, 120).unwrap();
+        assert!(s.check_resize("com:thor", 0, 120).is_err());
+        s.set_view("com:thor", ViewRequest::text(CharsetRequest::Gbk))
+            .unwrap();
+        model.feed(time::OffsetDateTime::now_utc(), &[0xD6, 0xD0, b'\r', b'\n']);
+
+        let screen = models.screen("thor-a", "com:thor").unwrap().snapshot;
+        assert_eq!((screen.rows, screen.cols), (40, 120));
+        let read = models.recent_lines("thor-a", "com:thor", 1).unwrap();
+        assert_eq!(read.lines[0].text, "中");
     }
 
     #[test]

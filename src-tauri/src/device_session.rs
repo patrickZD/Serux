@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serux_store::chat::{ChatTurn, ChatWriter};
@@ -21,12 +22,15 @@ use serux_store::meta::{
 };
 use serux_store::recorder::Recorder;
 use serux_store::session_dir::{self, SessionDir};
+use serux_transport::ByteLink;
 use serux_types::event::{connection_state_payload, Actor, EventType};
 use serux_types::frame::Direction;
 use serux_types::ids::ConnectionId;
 use serux_types::secret::WriteBytes;
 use serux_types::status::ConnectionStatus;
 use time::OffsetDateTime;
+
+use crate::term_model::{self, TermModel, TermModels};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionError {
@@ -88,6 +92,8 @@ struct DeviceSession {
 pub struct DeviceSessions {
     home: PathBuf,
     inner: Mutex<HashMap<String, DeviceSession>>,
+    /// The line log and screen of each open connection (T62).
+    models: TermModels,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -129,7 +135,36 @@ impl DeviceSessions {
         Self {
             home,
             inner: Mutex::new(HashMap::new()),
+            models: TermModels::default(),
         }
+    }
+
+    /// What each open connection shows, read per device (T62).
+    pub fn models(&self) -> &TermModels {
+        &self.models
+    }
+
+    /// Start the model of an open connection: it subscribes to `link` on its
+    /// own and ends with the link or when `stop` is set. The model is dropped
+    /// from `models()` when the connection closes.
+    pub fn start_term_model(
+        &self,
+        device: &str,
+        connection: &ConnectionId,
+        link: Arc<dyn ByteLink>,
+        stop: Arc<AtomicBool>,
+    ) -> Result<Arc<TermModel>, SessionError> {
+        let id = connection.to_string();
+        let is_open = lock(&self.inner)
+            .get(device)
+            .is_some_and(|s| s.open.contains_key(&id));
+        if !is_open {
+            return Err(SessionError::UnknownConnection(id));
+        }
+        let model = TermModel::new(device, &id);
+        self.models.insert(Arc::clone(&model));
+        tauri::async_runtime::spawn(term_model::run(link, Arc::clone(&model), stop));
+        Ok(model)
     }
 
     /// True when no device has an open session.
@@ -185,6 +220,7 @@ impl DeviceSessions {
         connection: &ConnectionId,
         now: OffsetDateTime,
     ) -> Result<(), SessionError> {
+        self.models.remove(&connection.to_string());
         let mut map = lock(&self.inner);
         let session = map
             .get_mut(device)
@@ -494,6 +530,46 @@ mod tests {
 
         assert!(sessions.is_idle());
         assert!(!home.0.join("sessions").exists());
+    }
+
+    #[test]
+    fn a_started_model_is_read_per_device_and_goes_with_its_connection() {
+        use serux_transport::mem_link::ConsoleMode;
+        let home = Home::new("term-model");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let id: ConnectionId = "com:com5".parse().unwrap();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let stop = Arc::new(AtomicBool::new(false));
+
+        sessions
+            .start_term_model("thor-a", &id, link.clone(), stop.clone())
+            .unwrap();
+
+        assert_eq!(sessions.models().list("thor-a").len(), 1);
+        assert!(sessions.models().list("other").is_empty());
+        assert!(sessions.models().screen("other", "com:com5").is_err());
+        sessions.close("thor-a", &id, at(5)).unwrap();
+        assert!(sessions.models().list("thor-a").is_empty());
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    #[test]
+    fn a_model_is_not_started_for_a_connection_that_is_not_open() {
+        use serux_transport::mem_link::ConsoleMode;
+        let home = Home::new("term-model-closed");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        let other: ConnectionId = "com:com9".parse().unwrap();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+
+        let wrong_connection =
+            sessions.start_term_model("thor-a", &other, link.clone(), Arc::default());
+        let wrong_device =
+            sessions.start_term_model("other", &"com:com5".parse().unwrap(), link, Arc::default());
+
+        assert!(wrong_connection.is_err() && wrong_device.is_err());
+        assert!(sessions.models().list("thor-a").is_empty());
     }
 
     #[test]

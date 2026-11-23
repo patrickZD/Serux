@@ -175,10 +175,13 @@ product_version: v0.2.0
 
 ## 阶段 5 读取工具
 
-- [ ] **T62 把运行中的连接接上行日志和无头终端（§4.5、ADR-0009）**
+- [x] **T62 把运行中的连接接上行日志和无头终端（§4.5、ADR-0009）**
   - 验收：每条打开的连接在后端多一个订阅者，把收到的字节同时喂给 `LineLog` 和 `Emulator`，与会话记录的写入互不阻塞（读循环不等它，满了丢最旧的并记一次）。读接口只在锁内拷贝需要的行或屏幕，立刻放锁，不在持锁时格式化或读盘（§4.9.11）。终端尺寸随前端 `resize` 同步，显示编码随视图切换（UTF-8、GBK）。行日志在内存里只保留最近 `<SCROLLBACK_LINES>` 行，更早的从会话记录读。提供按设备隔离的读接口：列出本设备的连接、屏幕快照、最近 N 行、某时间之后的行；问别的设备的连接返回“不属于本设备”。
   - Verify：`cargo test -p serux-app term_model`（`MemLink` 推字节后屏幕和行与预期一致；推得比消费快时读循环不阻塞；跨设备读取被拒）；用录制的 vim、htop 字节对比快照，差异写进已知限制；`GATE`。
   - 依赖：T47。文件：`src-tauri/src/term_model.rs`、`src-tauri/src/device_session.rs`（改，在打开连接处启动订阅）、`src-tauri/src/terminal.rs`（改，`resize` 和视图切换同步）、`crates/serux-term/src/line_log.rs`（改，有界）、测试。规模：M。
+  - 进度 T62（2026-11-23）：完成，只改了后端。`src-tauri/src/term_model.rs`（`TermModel`、`TermModels`、订阅任务）；`device_session.rs`、`serial_commands.rs`、`ssh_commands.rs` 在已有的 `recording_pump::run` 之后启动订阅并 `bind_model`（启动失败忽略，手动终端不受影响，RL-06）；`terminal.rs` 的 `resize` 和 `set_view` 同步到模型；`serux-term` 的 `LineLog` 改成有界（`VecDeque`，默认 `SCROLLBACK_LINES` 10000 行，单行最多 1 MiB）。订阅用 tokio broadcast，落后时丢最旧的并累计 `lagged_chunks`。`cargo test --workspace` 1532 个、clippy、fmt、`cargo deny check licenses`、`tools/check-deps.py` 通过。变异检查八次（去掉设备隔离、不设行上限、不记落后计数、resize 不同步、视图切换不同步、字符集不随视图、连接关闭不移除、单行不设上限），均被抓到并已还原。
+  - 与任务原文的差别：（1）没有实现读盘回退，只有“有界”加 `out_of_range` 标志，读到内存之外的范围时标记超出，不去读会话记录。（2）`lines()` 的返回类型改成 `&VecDeque<Line>`（`serux-term` 公开 API 变更，仓库内没有其他调用方）。（3）单行 1 MiB 上限是任务之外加的：没有换行的字节流（波特率配错）会让一行无限增长。（4）行日志读的是字节流，全屏程序重绘只留下文本碎片（vim 夹具得到 2 行，htop 得到 1 行），要看正确内容应读屏幕快照。（5）屏幕模型初始 24x80，scrollback 为 0。（6）“读循环不等订阅者”靠 broadcast 的发送端不等待来保证，没有做成可被变异的一行代码；替代的证明是单线程运行时里连推 3072 个块，推送耗时低于 2 秒，读到的行数加落后计数等于推送总数。
+  - **T63 的前提：** `LineLog` 和屏幕里是设备输出的原样文本，没有脱敏。设备回显的口令（串口登录时常见）会留在里面。读取工具必须在 `ai_reader.rs` 里先过 `Redactor` 并带上本连接已知的凭据值，再包进 `<device_output>`；脱敏出错就不发（RL-08）。读接口 `TermModels` 保持“只存不解释”。读接口：`list(device)`、`screen(device, id)`、`recent_lines(device, id, n)`、`lines_since(device, id, since)`、`get(device, id)`，跨设备返回 `ReadError::NotThisDevice`。
 
 - [ ] **T63 三个读取工具（§4.9.2、§4.9.3、AC-69）**
   - 验收：`serux-agent::tools` 定义 `list_connections`、`read_terminal`（`connection`、`view`、`last_n` 或 `since`）、`search_terminal`（`connection`、`pattern`、时间范围、`max_hits`），给出 Anthropic（`strict: true`）和 OpenAI 两种工具定义，字节稳定。入参手写校验，不合法返回 `is_error` 和原因，不执行。执行通过 T62 的读接口（在 `serux-agent` 里是 trait，应用层实现）；`search_terminal` 在会话记录里查（复用 `search_log`，字面匹配，不是正则；`search` 加 `should_stop` 回调，每读 1024 行检查一次取消标志）；工具是 `ReadTool` 枚举，`run` 是 `async fn`，读取放在 `spawn_blocking` 里；结果先脱敏，再包进 `<device_output connection="..." source="..." untrusted="true">`，内容里的 `</device_output>` 转义；字节数受 §4.9.12 的预算限制：单个上限 = `clamp(context_tokens × 3 × 10%, 2 KiB, <TOOL_RESULT_MAX_BYTES>)`，超过时保留头尾并写明省略字节数。预算函数是纯函数。
