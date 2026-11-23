@@ -336,7 +336,9 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
     fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
 
-    expect(items()).toHaveLength(2);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+
+    expect(items()).toHaveLength(3);
     expect(document.activeElement).toBe(items()[0]);
   });
 
@@ -347,7 +349,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
       View: ["Device bar", "AI sidebar", "Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"],
       Device: ["New device…", "Device manager…"],
       Tools: ["Command palette", "Statistics…"],
-      Help: ["Keyboard shortcuts", "About Serux"],
+      Help: ["Keyboard shortcuts", "What's new", "About Serux"],
     };
     render(<MenuBar actions={{}} />);
 

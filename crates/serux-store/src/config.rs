@@ -62,6 +62,10 @@ pub struct Appearance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
     pub font_size: u8,
+    /// The app version whose what's-new pages the person has seen or closed
+    /// (DESIGN.md 3.1.13). `None` means none yet; a file without the key reads so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whats_new_seen: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +140,7 @@ impl Default for Appearance {
             language: None,
             theme: None,
             font_size: DEFAULT_FONT_SIZE,
+            whats_new_seen: None,
         }
     }
 }
@@ -751,6 +756,70 @@ confirm_close = \"no\"
 
         assert!(loaded.problem.is_some());
         assert!(loaded.config.terminal.confirm_close);
+    }
+
+    #[test]
+    fn a_file_without_the_whats_new_key_reads_as_never_shown() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[appearance]
+font_size = 14
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.config.appearance.whats_new_seen, None);
+        assert_eq!(loaded.config.appearance.font_size, 14);
+    }
+
+    #[test]
+    fn the_whats_new_version_is_written_and_read_back() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.appearance.whats_new_seen = Some("0.2.0".to_owned());
+
+        save(dir.path(), &c).expect("save");
+
+        assert!(
+            read(&dir).contains("whats_new_seen = \"0.2.0\""),
+            "{}",
+            read(&dir)
+        );
+        let loaded = load(dir.path()).expect("load");
+        assert_eq!(
+            loaded.config.appearance.whats_new_seen.as_deref(),
+            Some("0.2.0")
+        );
+    }
+
+    #[test]
+    fn an_unset_whats_new_version_is_not_written() {
+        let dir = TempDir::new();
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        assert!(!read(&dir).contains("whats_new_seen"), "{}", read(&dir));
+    }
+
+    #[test]
+    fn a_whats_new_version_that_is_not_text_makes_the_file_fall_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[appearance]
+whats_new_seen = 2
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert_eq!(loaded.config.appearance.whats_new_seen, None);
     }
 
     #[test]

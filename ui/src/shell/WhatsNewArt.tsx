@@ -1,0 +1,116 @@
+import { useTranslation } from "react-i18next";
+
+import type { ArtId } from "./whatsNewContent";
+
+// The pictures of the what's-new pages (mockup figure 4). They are drawn here
+// with markup and style rules that read only theme variables, so they follow the
+// theme (RL-19) and need no image file. The sample device lines are made up.
+
+const LOG_LINES = [
+  "[ 12.81] usb 1-2: new device",
+  "[ 13.02] nvme0: I/O timeout, reset",
+  "[ 13.40] eth0: link up 1Gbps",
+];
+const LOG_HIT = 1;
+
+// Sample secrets and identifiers, made up. They are device data, not interface text.
+const KEY_VALUE = { name: "DB_PASSWORD=", secret: "hunter2", mask: "<REDACTED:secret_kv>" };
+const BEARER = { name: "Authorization: Bearer ", secret: "eyJhbGciOi…", mask: "<REDACTED:auth_header>" };
+const KEPT_LINE = "ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123";
+
+function Log({ tail }: { tail?: boolean }) {
+  return (
+    <div className="srx-wn-art__term">
+      {LOG_LINES.map((line, i) => (
+        <div key={line} className={i === LOG_HIT ? "srx-wn-art__hit" : undefined}>
+          {line}
+        </div>
+      ))}
+      {tail === true && <div className="srx-wn-art__ok">{"█"}</div>}
+    </div>
+  );
+}
+
+function AiArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art">
+      <Log tail />
+      <div className="srx-wn-art__chat">
+        <div className="srx-wn-art__bub srx-wn-art__bub--me">{t("whatsNew.art.question")}</div>
+        <div className="srx-wn-art__bub">{t("whatsNew.art.answer")}</div>
+        <div className="srx-wn-art__bub srx-wn-art__bub--dim">{t("whatsNew.art.readOnly")}</div>
+      </div>
+    </div>
+  );
+}
+
+function AskArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art">
+      <div className="srx-wn-art__pick">
+        <Log />
+        <span className="srx-wn-art__ask">{t("whatsNew.art.ask")}</span>
+      </div>
+      <div className="srx-wn-art__chat">
+        <div className="srx-wn-art__bub">{t("whatsNew.art.citeAnswer")}</div>
+        <div className="srx-wn-art__cite">
+          <small>{t("whatsNew.art.cite")}</small>
+          {LOG_LINES[LOG_HIT]?.slice(9)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HistoryArt() {
+  const { t } = useTranslation();
+  const rows = [1, 2, 3] as const;
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__search">{t("whatsNew.art.search")}</div>
+      {rows.map((n) => (
+        <div key={n} className={n === 1 ? "srx-wn-art__row srx-wn-art__row--on" : "srx-wn-art__row"}>
+          <span>{t(`whatsNew.art.history${n}`)}</span>
+          {n === 1 && <span className="srx-wn-art__tag">{t("whatsNew.art.resumed")}</span>}
+          <small>{t(`whatsNew.art.history${n}Time`)}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RedactArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      {[KEY_VALUE, BEARER].map((line) => (
+        <div key={line.name} className="srx-wn-art__mono">
+          {line.name}
+          <s>{line.secret}</s> <span className="srx-wn-art__mask">{line.mask}</span>
+        </div>
+      ))}
+      <div className="srx-wn-art__mono">{KEPT_LINE}</div>
+      <small className="srx-wn-art__note">{t("whatsNew.art.kept")}</small>
+      <div className="srx-wn-art__consent">
+        <b>{t("whatsNew.art.consentTitle")}</b>
+        <span>{t("whatsNew.art.deny")}</span>
+        <span className="srx-wn-art__go">{t("whatsNew.art.allow")}</span>
+      </div>
+    </div>
+  );
+}
+
+const ARTS: Record<ArtId, () => React.JSX.Element> = {
+  ai: AiArt,
+  ask: AskArt,
+  history: HistoryArt,
+  redact: RedactArt,
+};
+
+/** The picture for one page. All of it is decoration; the page text says the same. */
+export function WhatsNewArt({ id }: { id: ArtId }) {
+  const Art = ARTS[id];
+  return <Art />;
+}

@@ -24,6 +24,8 @@ export interface Settings {
   fontFamily: string;
   /** Ask before closing a running session or the window (DESIGN.md 4.13.1). */
   confirmClose: boolean;
+  /** The version whose what's-new pages were seen; `null` for none yet (DESIGN.md 3.1.13). */
+  whatsNewSeen: string | null;
 }
 
 export interface SettingsState {
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   scrollbackLines: 10000,
   fontFamily: "",
   confirmClose: true,
+  whatsNewSeen: null,
 };
 
 export const FONT_FAMILY_MAX = 200;

@@ -17,6 +17,8 @@ const NOT_MOVED: Record<string, string> = {
   "settings/Storage.tsx": "inside the settings card",
   // A launcher pinned under the title bar that closes on the first pick or click outside.
   "palette/CommandPalette.tsx": "launcher",
+  // The what's-new carousel is fixed in the middle (DESIGN.md 3.1.13).
+  "shell/WhatsNew.tsx": "fixed carousel",
 };
 
 function sources(dir: string): string[] {

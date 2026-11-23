@@ -73,6 +73,7 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
+      "command:help.whats-new",
       "connection:com:n60-a",
       "connection:ssh:thor",
       "recent:20261120-n60-aaaaaa",
@@ -179,6 +180,7 @@ describe("CommandPalette search", () => {
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
+      "command:help.whats-new",
     ]);
   });
 });

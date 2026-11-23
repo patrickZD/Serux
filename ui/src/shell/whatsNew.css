@@ -1,0 +1,390 @@
+/*
+ * The what's-new carousel (DESIGN.md 3.1.13, mockup figure 4). Colors are
+ * --srx-* variables only (RL-19). The card is fixed in the middle and has no
+ * drag handle. The sliding is turned off under reduced motion.
+ */
+
+.srx-wn__backdrop {
+  align-items: center;
+}
+
+.srx-wn {
+  position: relative;
+  width: 720px;
+  max-width: 100%;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--srx-shadow-lg);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.srx-wn:focus {
+  outline: none;
+}
+
+.srx-wn__hero {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 15% 0%, color-mix(in srgb, var(--srx-accent-primary) 34%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--srx-risk-r0) 20%, transparent), transparent 60%),
+    var(--srx-bg-raised);
+}
+
+.srx-wn__slides {
+  display: flex;
+  height: 100%;
+  transition: translate 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.srx-wn__slide {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.srx-wn__x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--srx-bg-panel) 70%, transparent);
+  color: var(--srx-fg-muted);
+  cursor: pointer;
+}
+
+.srx-wn__x:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-wn__txt {
+  padding: 20px 28px 6px;
+  min-height: 132px;
+}
+
+.srx-wn__chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--srx-accent-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.srx-wn__txt h2 {
+  margin: 10px 0 6px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+}
+
+.srx-wn__txt p {
+  margin: 0;
+  max-width: 640px;
+  color: var(--srx-fg-muted);
+  font-size: 13px;
+}
+
+.srx-wn__ft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px 18px 28px;
+}
+
+.srx-wn__dots {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+
+.srx-wn__dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--srx-fg-primary) 22%, transparent);
+  cursor: pointer;
+  transition: width 0.25s;
+}
+
+.srx-wn__dot[aria-current="true"] {
+  width: 30px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--srx-accent-primary) 30%, transparent);
+}
+
+/* The filled part is the time spent on the page; without a countdown it is full. */
+.srx-wn__dot[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--srx-wn-p, 100%);
+  border-radius: inherit;
+  background: var(--srx-accent-primary);
+}
+
+.srx-wn__btn {
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.srx-wn__btn:hover {
+  border-color: color-mix(in srgb, var(--srx-accent-primary) 50%, var(--srx-line));
+}
+
+.srx-wn__btn--ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--srx-fg-muted);
+}
+
+.srx-wn__btn--primary {
+  border-color: transparent;
+  background: var(--srx-accent-primary);
+  color: var(--srx-accent-on);
+  font-weight: 600;
+}
+
+.srx-wn__x:focus-visible,
+.srx-wn__dot:focus-visible,
+.srx-wn__btn:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 2px;
+}
+
+.srx-wn__hint {
+  padding: 0 28px 16px;
+  margin-top: -8px;
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-wn__hint kbd {
+  padding: 0 5px;
+  border: 1px solid var(--srx-line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--srx-bg-raised);
+  color: var(--srx-fg-primary);
+  font: 11px var(--srx-font-mono, monospace);
+}
+
+/* The pictures */
+
+.srx-wn-art {
+  display: flex;
+  gap: 12px;
+  width: 560px;
+  max-width: calc(100% - 32px);
+  height: 220px;
+  padding: 12px;
+  border: 1px solid var(--srx-line);
+  border-radius: 12px;
+  background: var(--srx-bg-panel);
+  box-shadow: var(--srx-shadow-md);
+}
+
+.srx-wn-art--column {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.srx-wn-art__term {
+  flex: 1.25;
+  overflow: hidden;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--srx-term-bg);
+  color: var(--srx-fg-muted);
+  font: 11px/1.7 var(--srx-font-mono, monospace);
+}
+
+.srx-wn-art__hit {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--srx-risk-r2) 22%, transparent);
+  color: var(--srx-fg-primary);
+}
+
+.srx-wn-art__ok {
+  color: var(--srx-risk-r0);
+}
+
+.srx-wn-art__pick {
+  position: relative;
+  display: flex;
+  flex: 1.25;
+}
+
+.srx-wn-art__pick .srx-wn-art__term {
+  flex: 1;
+}
+
+.srx-wn-art__ask {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--srx-accent-primary);
+  color: var(--srx-accent-on);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.srx-wn-art__chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.srx-wn-art__bub {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--srx-bg-raised);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.srx-wn-art__bub--me {
+  align-self: flex-end;
+  max-width: 85%;
+  background: color-mix(in srgb, var(--srx-accent-primary) 18%, var(--srx-bg-raised));
+}
+
+.srx-wn-art__bub--dim {
+  color: var(--srx-fg-muted);
+}
+
+.srx-wn-art__cite {
+  padding: 6px 8px;
+  border-left: 3px solid var(--srx-accent-primary);
+  border-radius: 0 6px 6px 0;
+  background: var(--srx-bg-sunken);
+  font: 10.5px/1.5 var(--srx-font-mono, monospace);
+}
+
+.srx-wn-art__cite small {
+  display: block;
+  color: var(--srx-accent-primary);
+  font-family: inherit;
+}
+
+.srx-wn-art__search {
+  padding: 6px 10px;
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  background: var(--srx-bg-sunken);
+  color: var(--srx-fg-muted);
+  font-size: 11.5px;
+}
+
+.srx-wn-art__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--srx-bg-raised);
+  font-size: 12px;
+}
+
+.srx-wn-art__row small {
+  margin-left: auto;
+  color: var(--srx-fg-muted);
+}
+
+.srx-wn-art__row--on {
+  box-shadow: inset 3px 0 0 var(--srx-accent-primary);
+}
+
+.srx-wn-art__tag {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  color: var(--srx-accent-primary);
+  font-size: 10.5px;
+}
+
+.srx-wn-art__mono {
+  font: 11.5px/1.9 var(--srx-font-mono, monospace);
+}
+
+.srx-wn-art__mono s {
+  opacity: 0.55;
+}
+
+.srx-wn-art__mask {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--srx-risk-r0) 20%, transparent);
+  color: var(--srx-risk-r0);
+  font-size: 10.5px;
+}
+
+.srx-wn-art__note {
+  color: var(--srx-fg-muted);
+  font-size: 11.5px;
+}
+
+.srx-wn-art__consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  background: var(--srx-bg-raised);
+  font-size: 11.5px;
+}
+
+.srx-wn-art__consent b {
+  margin-right: auto;
+}
+
+.srx-wn-art__go {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--srx-accent-primary);
+  color: var(--srx-accent-on);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-wn__slides {
+    transition: none;
+  }
+
+  .srx-wn__dot {
+    transition: none;
+  }
+}

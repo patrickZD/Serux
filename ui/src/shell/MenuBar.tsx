@@ -24,7 +24,7 @@ export const MENUS = [
   },
   { id: "device", items: ["device.new", "device.manager"] },
   { id: "tools", items: ["tools.palette", "tools.stats"] },
-  { id: "help", items: ["help.keys", "help.about"] },
+  { id: "help", items: ["help.keys", "help.whats-new", "help.about"] },
 ] as const;
 
 /**

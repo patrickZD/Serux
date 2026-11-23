@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { PAGE_MS, pageTextKeys, shouldShowWhatsNew, whatsNewFor } from "./whatsNewContent";
+
+// DESIGN.md 3.1.13: what the carousel shows for a version, and when it opens.
+
+const read = (file: string): Record<string, unknown> =>
+  JSON.parse(readFileSync(resolve(__dirname, "..", "i18n", file), "utf8")) as Record<string, unknown>;
+
+/** Looks a dotted key up as i18next does: nested first, then the flat remainder. */
+function lookup(tree: Record<string, unknown>, key: string): unknown {
+  if (key in tree) {
+    return tree[key];
+  }
+  const dot = key.indexOf(".");
+  while (dot >= 0) {
+    const head = key.slice(0, dot);
+    const child = tree[head];
+    if (typeof child === "object" && child !== null) {
+      return lookup(child as Record<string, unknown>, key.slice(dot + 1));
+    }
+    return undefined;
+  }
+  return undefined;
+}
+
+describe("whatsNewFor", () => {
+  it("has four pages for 0.2.0, each with its own picture", () => {
+    const release = whatsNewFor("0.2.0");
+
+    expect(release?.pages.map((p) => p.id)).toEqual(["ai", "ask", "history", "redact"]);
+    expect(new Set(release?.pages.map((p) => p.art)).size).toBe(4);
+  });
+
+  it("has nothing for a version that has no prepared content", () => {
+    expect(whatsNewFor("0.1.0")).toBeUndefined();
+    expect(whatsNewFor("0.2.1")).toBeUndefined();
+    expect(whatsNewFor("")).toBeUndefined();
+  });
+
+  it("keeps every release to two to five pages (DESIGN.md 3.1.13)", () => {
+    const release = whatsNewFor("0.2.0");
+
+    expect(release?.pages.length).toBeGreaterThanOrEqual(2);
+    expect(release?.pages.length).toBeLessThanOrEqual(5);
+  });
+
+  it.each(["zh.json", "en.json"])("has a title and a body in %s for every page", (file) => {
+    const tree = read(file);
+    for (const page of whatsNewFor("0.2.0")?.pages ?? []) {
+      const { title, body } = pageTextKeys("0.2.0", page.id);
+
+      expect(typeof lookup(tree, title), title).toBe("string");
+      expect((lookup(tree, title) as string).length, title).toBeGreaterThan(0);
+      expect((lookup(tree, body) as string).length, body).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("shouldShowWhatsNew", () => {
+  it.each([
+    ["0.2.0", null, true],
+    ["0.2.0", undefined, true],
+    ["0.2.0", "0.1.0", true],
+    ["0.2.0", "0.2.0", false],
+    ["0.1.0", null, false],
+    ["0.3.0", "0.2.0", false],
+  ])("for version %s with %s recorded gives %s", (version, seen, expected) => {
+    expect(shouldShowWhatsNew(version, seen)).toBe(expected);
+  });
+});
+
+describe("timing", () => {
+  it("pages turn every 8 seconds", () => {
+    expect(PAGE_MS).toBe(8000);
+  });
+});

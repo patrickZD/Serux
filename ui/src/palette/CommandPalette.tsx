@@ -29,7 +29,14 @@ export interface PaletteRecent {
 }
 
 /** The commands the palette can run, by the id the app's menu uses. */
-const COMMANDS = ["session.new-serial", "session.new-ssh", "file.export", "file.settings", "device.manager"] as const;
+const COMMANDS = [
+  "session.new-serial",
+  "session.new-ssh",
+  "file.export",
+  "file.settings",
+  "device.manager",
+  "help.whats-new",
+] as const;
 
 /**
  * The command palette (DESIGN.md 3.1.5, ADR-0027). It lists app commands, the

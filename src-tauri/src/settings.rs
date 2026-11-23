@@ -46,6 +46,10 @@ pub struct SettingsView {
     pub scrollback_lines: u32,
     pub font_family: String,
     pub confirm_close: bool,
+    /// The version whose what's-new pages were seen (DESIGN.md 3.1.13). A window
+    /// that does not send it leaves the stored value as it is.
+    #[serde(default)]
+    pub whats_new_seen: Option<String>,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -80,6 +84,7 @@ impl From<&Config> for SettingsView {
             scrollback_lines: c.terminal.scrollback_lines,
             font_family: c.terminal.font_family.clone(),
             confirm_close: c.terminal.confirm_close,
+            whats_new_seen: c.appearance.whats_new_seen.clone(),
         }
     }
 }
@@ -92,11 +97,15 @@ impl SettingsView {
         let conversation_retention = v
             .conversation_retention
             .unwrap_or(base.storage.conversation_retention);
+        let whats_new_seen = v
+            .whats_new_seen
+            .or_else(|| base.appearance.whats_new_seen.clone());
         Config {
             appearance: Appearance {
                 language: v.language,
                 theme: v.theme,
                 font_size: v.font_size,
+                whats_new_seen,
             },
             storage: Storage {
                 retention: v.retention,
@@ -223,6 +232,7 @@ mod tests {
             scrollback_lines: 20_000,
             font_family: "MesloLGM Nerd Font".to_owned(),
             confirm_close: false,
+            whats_new_seen: None,
         }
     }
 
@@ -450,5 +460,43 @@ enabled = \"disabled\"
         assert_eq!(saved.conversation_retention, Some(Retention::Days7));
         let on_disk = config::load(&d.0).expect("load").config.storage;
         assert_eq!(on_disk.conversation_retention, Retention::Days7);
+    }
+
+    #[test]
+    fn a_window_that_does_not_send_the_whats_new_version_leaves_it_as_stored() {
+        let d = Dir::new("wn-keep");
+        let mut c = Config::default();
+        c.appearance.whats_new_seen = Some("0.2.0".to_owned());
+        config::save(&d.0, &c).expect("save");
+        let mut json = serde_json::to_value(view()).expect("json");
+        json.as_object_mut().expect("object").remove("whatsNewSeen");
+        let from_old_window: SettingsView = serde_json::from_value(json).expect("view");
+
+        let saved = set_in(&d.0, from_old_window).expect("set");
+
+        assert_eq!(saved.whats_new_seen.as_deref(), Some("0.2.0"));
+        assert_eq!(saved.retention, Retention::Days90);
+    }
+
+    #[test]
+    fn the_whats_new_version_is_camel_case_and_saved_when_the_window_sends_it() {
+        let d = Dir::new("wn-set");
+        let mut v = view();
+        v.whats_new_seen = Some("0.2.0".to_owned());
+
+        let saved = set_in(&d.0, v).expect("set");
+
+        let json = serde_json::to_value(&saved).expect("json");
+        assert_eq!(json["whatsNewSeen"], "0.2.0");
+        let on_disk = config::load(&d.0).expect("load").config.appearance;
+        assert_eq!(on_disk.whats_new_seen.as_deref(), Some("0.2.0"));
+        assert_eq!(
+            get_in(&d.0)
+                .expect("get")
+                .settings
+                .whats_new_seen
+                .as_deref(),
+            Some("0.2.0")
+        );
     }
 }
