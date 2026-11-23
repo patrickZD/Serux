@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { createFakeHistory, listItem, type FakeHistory } from "./fakeHistory";
+import { HUE_COUNT, hueOf } from "./history";
 import { HistoryView } from "./HistoryView";
 
 beforeEach(async () => {
@@ -39,6 +40,29 @@ async function mount(
   return { onResumed, onClose };
 }
 
+describe("hueOf", () => {
+  it("gives a device the same hue every time, inside the palette", () => {
+    for (const id of ["thor", "orin-b", "n100", "n210", ""]) {
+      expect(hueOf(id)).toBe(hueOf(id));
+      expect(hueOf(id)).toBeGreaterThanOrEqual(0);
+      expect(hueOf(id)).toBeLessThan(HUE_COUNT);
+      expect(Number.isInteger(hueOf(id))).toBe(true);
+    }
+  });
+
+  it("spreads many devices over the palette instead of using one hue", () => {
+    const ids = Array.from({ length: 24 }, (_, i) => `device-${i}`);
+
+    const used = new Set(ids.map(hueOf));
+
+    expect(used.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("does not depend on letter case, so a renamed id spelling keeps its colour", () => {
+    expect(hueOf("Thor")).toBe(hueOf("thor"));
+  });
+});
+
 describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
   it("lists a conversation with its title, first device, extra devices and model", async () => {
     const api = createFakeHistory([
@@ -49,6 +73,22 @@ describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
     expect(within(row).getByText("eth0 keeps dropping")).toBeTruthy();
     expect(within(row).getByText("thor-dev +1")).toBeTruthy();
     expect(within(row).getByText("qwen2.5-32b")).toBeTruthy();
+  });
+
+  it("writes a title in the hue of its device: the same device always the same hue", async () => {
+    const api = createFakeHistory([
+      listItem({ id: "a", title: "first on d1", deviceIds: ["d1"] }),
+      listItem({ id: "b", title: "second on d1", deviceIds: ["d1", "d2"] }),
+      listItem({ id: "c", title: "no device", deviceIds: [] }),
+    ]);
+    await mount(api);
+    const [a, b, c] = (await screen.findAllByRole("option")) as HTMLElement[];
+    const hue = (row: HTMLElement | undefined) =>
+      [...(row?.querySelector(".srx-hist__title")?.classList ?? [])].find((n) => n.startsWith("srx-hist__hue-"));
+
+    expect(hue(a)).toMatch(/^srx-hist__hue-[0-5]$/);
+    expect(hue(b)).toBe(hue(a));
+    expect(hue(c)).toBeUndefined();
   });
 
   it("starts on the current device when there is one, and on all conversations otherwise", async () => {

@@ -84,6 +84,22 @@ export function whenLabel(iso: string, now: Date): WhenLabel | null {
   return { key: "history.date", date: `${pad(at.getMonth() + 1)}-${pad(at.getDate())}` };
 }
 
+/** How many hues the list has: the six `--srx-tag-*` colours, checked on both themes. */
+export const HUE_COUNT = 6;
+
+/**
+ * The hue of a device in the list, 0 to 5. The same device gets the same hue in every
+ * row and every session, so a person finds "their" device's conversations by colour.
+ * FNV-1a over the lower-cased id: no state, no table to keep in step with the devices.
+ */
+export function hueOf(deviceId: string): number {
+  let hash = 0x811c9dc5;
+  for (const ch of deviceId.toLowerCase()) {
+    hash = Math.imul(hash ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  }
+  return hash % HUE_COUNT;
+}
+
 /** The first device id of a row and how many more it touched. */
 export function deviceChip(
   item: ConversationListItem,

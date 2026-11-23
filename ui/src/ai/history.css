@@ -109,11 +109,38 @@
   background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
 }
 
+/* One hue per device (hueOf in history.ts), from the six tag colours, which are
+   checked at 4.5:1 on the panel and on a selected row in both themes. */
+.srx-hist__hue-0 {
+  --hue: var(--srx-tag-violet);
+}
+
+.srx-hist__hue-1 {
+  --hue: var(--srx-tag-pink);
+}
+
+.srx-hist__hue-2 {
+  --hue: var(--srx-tag-teal);
+}
+
+.srx-hist__hue-3 {
+  --hue: var(--srx-tag-indigo);
+}
+
+.srx-hist__hue-4 {
+  --hue: var(--srx-tag-sand);
+}
+
+.srx-hist__hue-5 {
+  --hue: var(--srx-tag-steel);
+}
+
 .srx-hist__title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--hue, var(--srx-fg-primary));
 }
 
 .srx-hist__time,
@@ -138,7 +165,8 @@
 
 .srx-hist__chip {
   padding: 0 6px;
-  border: 1px solid var(--srx-line);
+  color: var(--hue, inherit);
+  border: 1px solid color-mix(in srgb, var(--hue, var(--srx-line)) 45%, transparent);
   border-radius: 8px;
 }
 

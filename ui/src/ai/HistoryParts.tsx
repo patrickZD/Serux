@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import { useDraggable } from "../theme/useDraggable";
 import type { ConversationListItem, EndpointBrief } from "./api";
-import { deviceChip, whenLabel } from "./history";
+import { deviceChip, hueOf, whenLabel } from "./history";
 
 /** One conversation. Title, snippet and names are text nodes only (RL-15). */
 export function HistoryRow(props: {
@@ -24,6 +24,9 @@ export function HistoryRow(props: {
   const when = whenLabel(item.updatedAt, props.now);
   const chip = deviceChip(item, props.deviceName, t("history.deletedDevice"));
   const title = item.unreadable ? item.id : item.title === "" ? t("history.untitled") : item.title;
+  // A row without a device, or one that cannot be read, keeps the plain text colour.
+  const first = item.unreadable ? undefined : item.deviceIds[0];
+  const titleClass = first === undefined ? "srx-hist__title" : `srx-hist__title srx-hist__hue-${hueOf(first)}`;
   return (
     <div
       id={props.id}
@@ -32,7 +35,7 @@ export function HistoryRow(props: {
       className={props.selected ? "srx-hist__row srx-hist__row--sel" : "srx-hist__row"}
       onClick={props.onOpen}
     >
-      <span className="srx-hist__title">{title}</span>
+      <span className={titleClass}>{title}</span>
       <span className="srx-hist__time" title={new Date(item.updatedAt).toLocaleString()}>
         {when === null ? "" : t(when.key, { time: "time" in when ? when.time : "", date: "date" in when ? when.date : "" })}
       </span>
@@ -54,7 +57,9 @@ export function HistoryRow(props: {
         ) : (
           <>
             {chip !== null && (
-              <span className="srx-hist__chip">{chip.more > 0 ? `${chip.label} +${chip.more}` : chip.label}</span>
+              <span className={first === undefined ? "srx-hist__chip" : `srx-hist__chip srx-hist__hue-${hueOf(first)}`}>
+                {chip.more > 0 ? `${chip.label} +${chip.more}` : chip.label}
+              </span>
             )}
             {item.lastModel !== null && <span>{item.lastModel}</span>}
           </>

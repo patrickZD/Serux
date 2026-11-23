@@ -75,6 +75,16 @@ describe.each(["dark", "light"] as const)("%s theme tokens", (theme) => {
     }
   });
 
+  // The history list writes a conversation title in the hue of its device, straight
+  // on the panel and on the selected row's tint (DESIGN.md 4.9.13).
+  it.each(TAGS)("%s text reaches 4.5:1 on the plain panel and on a selected history row", (tag) => {
+    const color = tokens.get(tag) ?? "";
+    const panel = tokens.get("bg-panel") ?? "";
+    const selected = mixColors(tokens.get("accent-primary") ?? "", panel, 0.14);
+    expect(contrastRatio(color, panel), `${tag} on bg-panel`).toBeGreaterThanOrEqual(MIN_RATIO);
+    expect(contrastRatio(color, selected), `${tag} on a selected row`).toBeGreaterThanOrEqual(MIN_RATIO);
+  });
+
   it.each(TAGS)("%s text reaches 4.5:1 on its own tinted capsule", (tag) => {
     const color = tokens.get(tag) ?? "";
     for (const surface of SURFACES) {
