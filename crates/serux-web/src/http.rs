@@ -1,0 +1,224 @@
+//! The one place a search request leaves this crate (DESIGN.md 4.10.4, 4.18.2).
+//!
+//! Egress check first, no redirects, no system proxy, key fetched for each
+//! attempt, one retry for 429 and 5xx. Bodies and headers are never put in an
+//! error.
+
+use std::sync::Once;
+use std::time::Duration;
+
+use reqwest::header::{HeaderName, HeaderValue};
+use reqwest::{Client, Response, StatusCode, Url};
+
+use crate::{Io, SecretKey, WebError};
+
+static INSTALL_PROVIDER: Once = Once::new();
+
+/// A server-sent `retry-after` longer than this is not waited for.
+const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
+
+/// Timeouts and the retry wait. The defaults are DESIGN.md 4.9.14: connect 5 s,
+/// 20 s in all, and one retry.
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    pub connect_timeout: Duration,
+    pub total_timeout: Duration,
+    /// Wait before the retry when the service sent no `retry-after`.
+    pub retry_backoff: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            connect_timeout: Duration::from_secs(5),
+            total_timeout: Duration::from_secs(20),
+            retry_backoff: Duration::from_secs(1),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Http {
+    client: Client,
+    retry_backoff: Duration,
+}
+
+/// One GET. The key, when there is one, is fetched inside for each attempt.
+pub(crate) struct Get<'a> {
+    pub url: &'a Url,
+    pub key_ref: Option<&'a str>,
+}
+
+enum Failure {
+    Final(WebError),
+    Retry {
+        error: WebError,
+        wait: Option<Duration>,
+    },
+}
+
+impl Http {
+    pub(crate) fn new(options: &Options) -> Result<Self, WebError> {
+        // reqwest is built with `rustls-no-provider`: without a process-wide
+        // provider the first TLS use panics. An error here only means another
+        // provider was installed first, which is fine.
+        INSTALL_PROVIDER.call_once(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        });
+        let client = Client::builder()
+            // A redirect would carry the request to a host that was never checked.
+            .redirect(reqwest::redirect::Policy::none())
+            // Never read HTTP_PROXY or the system proxy.
+            .no_proxy()
+            .connect_timeout(options.connect_timeout)
+            .timeout(options.total_timeout)
+            .user_agent(concat!("Serux/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|_| WebError::BadConfig("http client could not be built"))?;
+        Ok(Self {
+            client,
+            retry_backoff: options.retry_backoff,
+        })
+    }
+
+    /// GETs and returns the body of a 2xx answer, at most `max_bytes` of it.
+    /// 429 and 5xx are retried once; 4xx and redirects are not.
+    pub(crate) async fn get(
+        &self,
+        io: &Io<'_>,
+        get: &Get<'_>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, WebError> {
+        let mut attempt = 0;
+        loop {
+            let (error, wait) = match self.try_once(io, get, max_bytes).await {
+                Ok(body) => return Ok(body),
+                Err(Failure::Final(error)) => return Err(error),
+                Err(Failure::Retry { error, wait }) => (error, wait),
+            };
+            if attempt >= 1 {
+                return Err(error);
+            }
+            let wait = wait.unwrap_or(self.retry_backoff).min(MAX_RETRY_WAIT);
+            tokio::time::sleep(wait).await;
+            attempt += 1;
+        }
+    }
+
+    async fn try_once(
+        &self,
+        io: &Io<'_>,
+        get: &Get<'_>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, Failure> {
+        check_egress(io, get.url)?;
+        let request = self.build(io, get)?;
+        let response = request.send().await.map_err(|e| Failure::Retry {
+            error: transport_error(&e),
+            wait: None,
+        })?;
+        let response = classify(response)?;
+        read_capped(response, max_bytes).await
+    }
+
+    fn build(&self, io: &Io<'_>, get: &Get<'_>) -> Result<reqwest::RequestBuilder, WebError> {
+        let mut request = self
+            .client
+            .get(get.url.clone())
+            .header("accept", "application/json");
+        if let Some(key_ref) = get.key_ref {
+            // No key means no request: an unauthenticated call would only fail later.
+            let key = io.keys.key(key_ref).ok_or(WebError::Auth)?;
+            // The header bytes are a second copy of the key: wipe it too.
+            let copy = SecretKey::new([b"Bearer ", key.expose()].concat());
+            let mut value = HeaderValue::from_bytes(copy.expose())
+                .map_err(|_| WebError::BadConfig("key is not a valid header"))?;
+            value.set_sensitive(true);
+            request = request.header(HeaderName::from_static("authorization"), value);
+        }
+        Ok(request)
+    }
+}
+
+impl From<WebError> for Failure {
+    fn from(error: WebError) -> Self {
+        Self::Final(error)
+    }
+}
+
+fn check_egress(io: &Io<'_>, url: &Url) -> Result<(), WebError> {
+    let port = url
+        .port_or_known_default()
+        .ok_or(WebError::BadConfig("url without a port"))?;
+    let host = url
+        .host_str()
+        .map(|h| h.trim_start_matches('[').trim_end_matches(']'))
+        .unwrap_or_default();
+    if io.egress.allows(host, port) {
+        Ok(())
+    } else {
+        Err(WebError::EgressDenied)
+    }
+}
+
+fn transport_error(error: &reqwest::Error) -> WebError {
+    if error.is_timeout() {
+        WebError::Timeout
+    } else {
+        WebError::Unreachable
+    }
+}
+
+fn classify(response: Response) -> Result<Response, Failure> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    // The body is dropped unread: it may echo the query.
+    if status.is_redirection() {
+        return Err(WebError::BadResponse("redirect refused").into());
+    }
+    let wait = retry_after(&response);
+    Err(match status {
+        StatusCode::TOO_MANY_REQUESTS => Failure::Retry {
+            error: WebError::RateLimited {
+                retry_after_s: wait.map(|w| w.as_secs()),
+            },
+            wait,
+        },
+        s if s.is_server_error() => Failure::Retry {
+            error: WebError::RateLimited {
+                retry_after_s: wait.map(|w| w.as_secs()),
+            },
+            wait,
+        },
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => WebError::Auth.into(),
+        _ => WebError::BadResponse("request rejected").into(),
+    })
+}
+
+fn retry_after(response: &Response) -> Option<Duration> {
+    let value = response.headers().get("retry-after")?.to_str().ok()?;
+    value.trim().parse::<u64>().ok().map(Duration::from_secs)
+}
+
+async fn read_capped(mut response: Response, max_bytes: usize) -> Result<Vec<u8>, Failure> {
+    let mut body = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                if body.len() + chunk.len() > max_bytes {
+                    return Err(WebError::BadResponse("response too large").into());
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok(None) => return Ok(body),
+            Err(e) => {
+                return Err(Failure::Retry {
+                    error: transport_error(&e),
+                    wait: None,
+                })
+            }
+        }
+    }
+}

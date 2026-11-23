@@ -19,6 +19,7 @@ LIBRARY_CRATES = [
     "serux-policy",
     "serux-console",
     "serux-llm",
+    "serux-web",
     "serux-agent",
     "serux-store",
 ]
@@ -31,6 +32,7 @@ DESIGN_TABLE_EDGES = {
     "serux-policy": ["serux-types"],
     "serux-console": ["serux-types", "serux-transport", "serux-term", "serux-policy"],
     "serux-llm": ["serux-types", "serux-network"],
+    "serux-web": ["serux-types", "serux-network"],
     "serux-agent": ["serux-types", "serux-llm", "serux-term", "serux-store"],
     "serux-store": ["serux-types"],
 }

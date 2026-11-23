@@ -17,6 +17,7 @@ ALLOWED = {
     "serux-policy": {"serux-types"},
     "serux-console": {"serux-types", "serux-transport", "serux-term", "serux-policy"},
     "serux-llm": {"serux-types", "serux-network"},
+    "serux-web": {"serux-types", "serux-network"},
     "serux-agent": {"serux-types", "serux-llm", "serux-term", "serux-store"},
     "serux-store": {"serux-types"},
 }
@@ -31,7 +32,7 @@ APP_CRATE = "serux-app"
 # `tokio` is not in the list: it is also the async runtime the app uses without
 # any socket. What turns it into a network client is its `net` feature, which is
 # a feature of the library, not a crate of its own.
-NETWORK_ALLOWED = {"serux-network", "serux-transport", "serux-llm"}
+NETWORK_ALLOWED = {"serux-network", "serux-transport", "serux-llm", "serux-web"}
 NETWORK_CRATES = {
     "reqwest",
     "hyper",

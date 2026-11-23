@@ -4771,6 +4771,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "serux-web"
+version = "0.2.0"
+dependencies = [
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "servo_arc"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
