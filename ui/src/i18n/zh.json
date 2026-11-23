@@ -722,7 +722,6 @@
     "you": "FAE",
     "assistant": "AI",
     "loading": "正在连接对话",
-    "empty": "可以问一个关于当前设备的问题。",
     "status": {
       "preparing": "正在准备",
       "streaming": "正在回答",

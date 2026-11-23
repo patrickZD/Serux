@@ -119,7 +119,6 @@ export function MessageList({ chat, onRetry, onNewChat }: MessageListProps) {
   const { t } = useTranslation();
   return (
     <>
-      {chat.items.length === 0 && <p className="srx-ai__empty">{t("ai.empty")}</p>}
       {chat.items.map((item) => (
         <Fragment key={item.itemId}>
           <MessageView

@@ -53,9 +53,10 @@ describe("MessageList items", () => {
     expect(document.querySelector(".srx-ai__msg--assistant strong")?.textContent).toBe("bold");
   });
 
-  it("shows the empty hint when there are no items", () => {
-    show(chat([]));
-    expect(screen.getByText("Ask a question about this device.")).toBeTruthy();
+  it("shows nothing at all when there are no items: no hint text in the empty conversation", () => {
+    const { view } = show(chat([]));
+    expect(view.container.querySelector(".srx-ai__empty")).toBeNull();
+    expect(view.container.textContent).toBe("");
   });
 
   it("puts a caret only on the growing item", () => {

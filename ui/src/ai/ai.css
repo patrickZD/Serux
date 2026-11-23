@@ -96,7 +96,6 @@
   padding: 12px;
 }
 
-.srx-ai__empty,
 .srx-ai__none p {
   margin: 0;
   color: var(--srx-fg-muted);

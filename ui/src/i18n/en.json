@@ -722,7 +722,6 @@
     "you": "FAE",
     "assistant": "AI",
     "loading": "Connecting to the chat",
-    "empty": "Ask a question about this device.",
     "status": {
       "preparing": "Preparing",
       "streaming": "Answering",
