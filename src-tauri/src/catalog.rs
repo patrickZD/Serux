@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serux_store::device::{AiSettings, Device, DeviceBook, DeviceInput};
 use serux_store::meta::{DeviceSnapshot, TagSnapshot};
 use serux_store::tags::{Tag, TagBook, TagColor};
-use serux_types::ids::{DeviceId, EndpointId, TagId};
+use serux_types::ids::{DeviceId, TagId};
 use time::OffsetDateTime;
 
 /// Error sent to the UI. Only a message: no paths, no internals.
@@ -270,32 +270,6 @@ impl CatalogState {
                 .map(|_| ())
                 .map_err(Into::into)
         })
-    }
-
-    /// Store the customer's agreement to the first send to `endpoint`.
-    pub fn record_consent(
-        &self,
-        id: &str,
-        endpoint: EndpointId,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        let id = parse_device(id)?;
-        self.change(|b| {
-            b.devices
-                .record_cloud_consent(&id, endpoint, at)
-                .map(|_| ())
-                .map_err(Into::into)
-        })
-        .map(|_| ())
-    }
-
-    /// The endpoint was deleted: drop its consent records from every device.
-    pub fn forget_endpoint_consent(&self, endpoint: &EndpointId) -> Result<(), CatalogError> {
-        self.change(|b| {
-            b.devices.forget_endpoint_consent(endpoint);
-            Ok(())
-        })
-        .map(|_| ())
     }
 
     /// Ids of the devices that carry `tag`.
@@ -698,22 +672,6 @@ mod tests {
                 .all(|d| d.tags.is_empty()),
             "also on disk"
         );
-    }
-
-    #[test]
-    fn forgetting_an_endpoint_removes_its_consent_and_survives_a_restart() {
-        let home = Home::new("forget-consent");
-        let c = state(&home);
-        c.create_device(form("Thor A")).unwrap();
-        let eid = |s: &str| EndpointId::new(s).unwrap();
-        let at = time::macros::datetime!(2026-11-22 09:00:00 UTC);
-        c.record_consent("thor-a", eid("c1"), at).unwrap();
-        c.record_consent("thor-a", eid("c2"), at).unwrap();
-
-        c.forget_endpoint_consent(&eid("c1")).unwrap();
-
-        let d = state(&home).device("thor-a").unwrap();
-        assert!(!d.has_cloud_consent(&eid("c1")) && d.has_cloud_consent(&eid("c2")));
     }
 
     #[test]

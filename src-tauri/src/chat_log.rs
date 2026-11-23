@@ -4,7 +4,7 @@
 //! Per turn, in this order:
 //! 1. `redact_turn`: redact the new content. A redactor error means no request,
 //!    no `out` line, and an `llm.error` event with category `redaction` (RL-08).
-//! 2. `Consent::check` (T54), which also writes queued audit events.
+//! 2. `AuditQueue::flush` (T54), which writes queued audit events.
 //! 3. `start_request`: write `llm.request` to the audit log, then the `out`
 //!    line. If the audit event cannot be written the request is refused
 //!    (RL-10). A line that holds a credential value is refused too.
@@ -16,7 +16,7 @@ use serux_llm::{LlmError, RedactError, Redactor};
 use serux_store::chat::ChatTurn;
 use time::OffsetDateTime;
 
-use crate::consent::{AuditEntry, AuditError, AuditSink};
+use crate::audit_queue::{AuditEntry, AuditError, AuditSink};
 use serux_types::event::{Actor, EventType};
 
 /// One `chat.jsonl` line to write.
@@ -161,7 +161,7 @@ pub fn refuse_redaction(sink: &dyn TurnSink, ctx: &TurnCtx<'_>, now: OffsetDateT
 
 /// Last step before the bytes leave: `llm.request` first (RL-10), then the
 /// `out` line. `bytes` is the size of the request body, `redaction_hits` the
-/// number of replacements. Call after `Consent::check`.
+/// number of replacements. Call after `AuditQueue::flush`.
 pub fn start_request(
     sink: &dyn TurnSink,
     ctx: &TurnCtx<'_>,

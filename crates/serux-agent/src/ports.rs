@@ -2,8 +2,8 @@
 //! does no file or network I/O of its own: the app implements these.
 //!
 //! One turn calls them in this order, and the order is the contract:
-//! redact (nothing is sent if that fails), `gate` (first-send consent, needs
-//! the redacted text for the preview), `start_request` (audit first, RL-10),
+//! redact (nothing is sent if that fails), `flush_queued` (audit events that
+//! waited for a conversation directory, RL-10), `start_request` (audit first),
 //! then the adapter, then `record_response` or `record_error`.
 
 use std::sync::atomic::AtomicBool;
@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::Value;
 use serux_llm::{Adapter, Egress, KeyProvider, LlmError, Redactor};
 
-use crate::events::{AiEvent, Preview, Reference};
+use crate::events::{AiEvent, Reference};
 use crate::prompt::ContextInfo;
 use crate::state::EndpointRef;
 use crate::tools::ToolEnv;
@@ -43,24 +43,15 @@ pub enum Refusal {
     Unavailable,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Gate {
-    Proceed,
-    /// A `cloud` endpoint that has not been agreed to for this device.
-    Need {
-        endpoint_name: String,
-        preview: Preview,
-    },
-}
-
 /// The per-request side of the app: holds this request's redactor (and the
 /// credential values it was built from) and drops them with the request.
 pub trait TurnPort: Send + Sync {
     /// Redacts text. A failure is written to the audit log by the implementation
     /// (`llm.error`, category `redaction`) and the caller sends nothing.
     fn redactor(&self) -> &dyn Redactor;
-    /// First-send consent (F-LLM-04). Writes queued audit events first.
-    fn gate(&self, redacted: &str) -> Result<Gate, Refusal>;
+    /// Writes the audit events that were queued while no conversation
+    /// directory existed. A failure means nothing is sent (RL-10).
+    fn flush_queued(&self) -> Result<(), Refusal>;
     /// Last step before the bytes leave: `llm.request` first, then the `out`
     /// line. `body` is the new wire content, `bytes` the size of the request.
     fn start_request(&self, body: &Value, bytes: usize) -> Result<(), Refusal>;

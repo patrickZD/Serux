@@ -4,15 +4,15 @@
 //! empty. The `id` is made from the name once, then never changes, because
 //! session directories, connection IDs and credential references all point at
 //! it. Permission mode is not stored. Since v0.2 a device also carries its AI
-//! settings (DESIGN.md F-DEV-07): the chosen endpoint, the consent record for
-//! the first send to a `cloud` endpoint, the redaction categories switched off
-//! and the custom words. Files written before v0.2 read as "no AI settings".
+//! settings (DESIGN.md F-DEV-07): the chosen endpoint, the redaction categories
+//! switched off and the custom words. Files written before v0.2 read as "no AI
+//! settings". A `cloud_consent` key left by v0.2 builds before ADR-0048 is
+//! ignored on read and not written again.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, TagId, SLUG_MAX_LEN};
-use time::OffsetDateTime;
 
 use crate::json_file::{read_json, write_json};
 use crate::StoreError;
@@ -62,29 +62,12 @@ pub struct Device {
     /// Model endpoint for this device. Empty means the global default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<EndpointId>,
-    /// The customer's agreement to the first send to one `cloud` endpoint.
-    /// One record per endpoint, written only when non-empty. A v0.2 file
-    /// that stores a single table instead of a list is read as a list of one.
-    #[serde(
-        default,
-        skip_serializing_if = "Vec::is_empty",
-        deserialize_with = "one_or_many_consent"
-    )]
-    pub cloud_consent: Vec<CloudConsent>,
     /// Redaction categories switched off for this device (by name).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub redaction_off: Vec<String>,
     /// Words that must not leave this computer, on top of the customer tags' words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_terms: Vec<String>,
-}
-
-/// Recorded when the customer agrees that this device's data may go to `endpoint_id`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CloudConsent {
-    pub endpoint_id: EndpointId,
-    #[serde(with = "time::serde::rfc3339")]
-    pub at: OffsetDateTime,
 }
 
 /// The AI settings the device window edits. Replaces the stored values as a whole.
@@ -96,13 +79,6 @@ pub struct AiSettings {
 }
 
 impl Device {
-    /// True when the customer already agreed to send this device's data to `endpoint`.
-    pub fn has_cloud_consent(&self, endpoint: &EndpointId) -> bool {
-        self.cloud_consent
-            .iter()
-            .any(|c| &c.endpoint_id == endpoint)
-    }
-
     /// `redaction_off` without names that are unknown or cannot be switched
     /// off, so a hand-edited file cannot weaken the always-on categories.
     pub fn effective_redaction_off(&self) -> Vec<String> {
@@ -249,7 +225,6 @@ impl DeviceBook {
             software_version: input.software_version,
             tags: input.tags,
             endpoint: None,
-            cloud_consent: Vec::new(),
             redaction_off: Vec::new(),
             custom_terms: Vec::new(),
         });
@@ -288,43 +263,6 @@ impl DeviceBook {
         device.redaction_off = redaction_off;
         device.custom_terms = custom_terms;
         Ok(device)
-    }
-
-    /// Remember that the customer agreed to the first send to `endpoint`.
-    /// A device keeps one record per endpoint; agreeing again updates `at`.
-    pub fn record_cloud_consent(
-        &mut self,
-        id: &DeviceId,
-        endpoint: EndpointId,
-        at: OffsetDateTime,
-    ) -> Result<&Device, StoreError> {
-        let device = self.find_mut(id)?;
-        match device
-            .cloud_consent
-            .iter_mut()
-            .find(|c| c.endpoint_id == endpoint)
-        {
-            Some(existing) => existing.at = at,
-            None => device.cloud_consent.push(CloudConsent {
-                endpoint_id: endpoint,
-                at,
-            }),
-        }
-        Ok(device)
-    }
-
-    /// Drop every consent record for `endpoint` (the endpoint was deleted).
-    /// Returns how many devices changed.
-    pub fn forget_endpoint_consent(&mut self, endpoint: &EndpointId) -> usize {
-        let mut changed = 0;
-        for d in &mut self.devices {
-            let before = d.cloud_consent.len();
-            d.cloud_consent.retain(|c| &c.endpoint_id != endpoint);
-            if d.cloud_consent.len() != before {
-                changed += 1;
-            }
-        }
-        changed
     }
 
     fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
@@ -374,23 +312,6 @@ impl DeviceBook {
     pub fn tag_use_count(&self, tag: &TagId) -> usize {
         self.devices.iter().filter(|d| d.tags.contains(tag)).count()
     }
-}
-
-/// Accepts the v0.2 single table or the list form.
-fn one_or_many_consent<'de, D>(d: D) -> Result<Vec<CloudConsent>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Form {
-        Many(Vec<CloudConsent>),
-        One(CloudConsent),
-    }
-    Ok(match Form::deserialize(d)? {
-        Form::Many(v) => v,
-        Form::One(c) => vec![c],
-    })
 }
 
 fn clean_redaction_off(names: Vec<String>) -> Result<Vec<String>, StoreError> {
@@ -781,10 +702,6 @@ mod tests {
         serux_types::ids::EndpointId::new(s).unwrap()
     }
 
-    fn at() -> OffsetDateTime {
-        time::macros::datetime!(2026-11-21 09:30:00 UTC)
-    }
-
     fn device_id(book: &DeviceBook) -> DeviceId {
         book.list()[0].id.clone()
     }
@@ -801,7 +718,6 @@ mod tests {
         let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
 
         assert_eq!(d.endpoint, None);
-        assert!(d.cloud_consent.is_empty());
         assert!(d.redaction_off.is_empty() && d.custom_terms.is_empty());
     }
 
@@ -820,8 +736,6 @@ mod tests {
             },
         )
         .unwrap();
-        book.record_cloud_consent(&id, eid("vllm-lab"), at())
-            .unwrap();
         book.save(dir.path()).unwrap();
 
         let json: serde_json::Value =
@@ -831,8 +745,7 @@ mod tests {
         assert_eq!(dev["endpoint"], "vllm-lab");
         assert_eq!(dev["redaction_off"][0], "auth_header");
         assert_eq!(dev["custom_terms"][0], "Project Falcon");
-        assert_eq!(dev["cloud_consent"][0]["endpoint_id"], "vllm-lab");
-        assert_eq!(dev["cloud_consent"][0]["at"], "2026-11-21T09:30:00Z");
+        assert!(dev.get("cloud_consent").is_none());
         assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
     }
 
@@ -862,84 +775,46 @@ mod tests {
             },
         )
         .unwrap();
-        book.record_cloud_consent(&id, eid("c1"), at()).unwrap();
-
         book.update(&id, name_only("Orin B")).unwrap();
 
         let d = book.get(&id).unwrap();
         assert_eq!(d.custom_terms, vec!["falcon".to_owned()]);
-        assert!(d.has_cloud_consent(&eid("c1")));
     }
 
+    // ADR-0048: `cloud_consent` is no longer written. A file that still has it
+    // (single table or list) reads as before, and saving drops the key.
     #[test]
-    fn consent_is_per_endpoint() {
-        let mut book = DeviceBook::default();
-        book.create(name_only("Thor A")).unwrap();
-        let id = device_id(&book);
-        assert!(!book.get(&id).unwrap().has_cloud_consent(&eid("c1")));
+    fn an_old_cloud_consent_key_reads_and_is_not_written_back() {
+        for old in [
+            r#"{"endpoint_id":"c1","at":"2026-11-21T09:30:00Z"}"#,
+            r#"[{"endpoint_id":"c1","at":"2026-11-21T09:30:00Z"}]"#,
+        ] {
+            let dir = TempDir::new();
+            let file = format!(
+                r#"{{"schema_version":1,"devices":[{{"id":"a","name":"A","endpoint":"c1",
+                  "custom_terms":["falcon"],"cloud_consent":{old}}}]}}"#
+            );
+            std::fs::write(dir.path().join(DEVICES_FILE), file).unwrap();
 
-        book.record_cloud_consent(&id, eid("c1"), at()).unwrap();
+            let mut book = DeviceBook::load(dir.path()).unwrap();
+            let id = DeviceId::new("a").unwrap();
+            let d = book.get(&id).unwrap();
+            assert_eq!(d.name, "A");
+            assert_eq!(d.custom_terms, vec!["falcon".to_owned()]);
 
-        let d = book.get(&id).unwrap();
-        assert!(d.has_cloud_consent(&eid("c1")));
-        assert!(!d.has_cloud_consent(&eid("c2")));
-    }
-
-    #[test]
-    fn an_old_single_table_consent_is_read_as_a_list_of_one() {
-        let dir = TempDir::new();
-        std::fs::write(
-            dir.path().join(DEVICES_FILE),
-            r#"{"schema_version":1,"devices":[{"id":"a","name":"A",
-              "cloud_consent":{"endpoint_id":"c1","at":"2026-11-21T09:30:00Z"}}]}"#,
-        )
-        .unwrap();
-
-        let book = DeviceBook::load(dir.path()).unwrap();
-
-        let d = book.get(&DeviceId::new("a").unwrap()).unwrap();
-        assert_eq!(d.cloud_consent.len(), 1);
-        assert!(d.has_cloud_consent(&eid("c1")));
-        // Saving rewrites it in the list form.
-        book.save(dir.path()).unwrap();
-        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert!(json["devices"][0]["cloud_consent"].is_array());
-    }
-
-    #[test]
-    fn consent_keeps_one_record_per_endpoint_and_a_repeat_updates_the_time() {
-        let mut book = DeviceBook::default();
-        book.create(name_only("Thor A")).unwrap();
-        let id = device_id(&book);
-        let later = time::macros::datetime!(2026-11-22 10:00:00 UTC);
-
-        book.record_cloud_consent(&id, eid("a"), at()).unwrap();
-        book.record_cloud_consent(&id, eid("b"), at()).unwrap();
-        book.record_cloud_consent(&id, eid("a"), later).unwrap();
-
-        let d = book.get(&id).unwrap();
-        assert_eq!(d.cloud_consent.len(), 2);
-        assert!(d.has_cloud_consent(&eid("a")) && d.has_cloud_consent(&eid("b")));
-        let a = d.cloud_consent.iter().find(|c| c.endpoint_id == eid("a"));
-        assert_eq!(a.unwrap().at, later);
-    }
-
-    #[test]
-    fn forgetting_an_endpoint_drops_only_its_records() {
-        let mut book = DeviceBook::default();
-        book.create(name_only("Thor A")).unwrap();
-        book.create(name_only("Orin B")).unwrap();
-        let (a, b) = (book.list()[0].id.clone(), book.list()[1].id.clone());
-        book.record_cloud_consent(&a, eid("c1"), at()).unwrap();
-        book.record_cloud_consent(&a, eid("c2"), at()).unwrap();
-        book.record_cloud_consent(&b, eid("c2"), at()).unwrap();
-
-        assert_eq!(book.forget_endpoint_consent(&eid("c2")), 2);
-
-        assert!(book.get(&a).unwrap().has_cloud_consent(&eid("c1")));
-        assert!(!book.get(&a).unwrap().has_cloud_consent(&eid("c2")));
-        assert!(book.get(&b).unwrap().cloud_consent.is_empty());
+            book.set_ai_settings(
+                &id,
+                AiSettings {
+                    endpoint: Some(eid("c2")),
+                    ..AiSettings::default()
+                },
+            )
+            .unwrap();
+            book.save(dir.path()).unwrap();
+            let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+            assert!(!text.contains("cloud_consent"), "{text}");
+            assert_eq!(DeviceBook::load(dir.path()).unwrap().list().len(), 1);
+        }
     }
 
     #[test]
@@ -1033,10 +908,6 @@ mod tests {
 
         assert!(matches!(
             book.set_ai_settings(&ghost, AiSettings::default()),
-            Err(StoreError::NotFound(_))
-        ));
-        assert!(matches!(
-            book.record_cloud_consent(&ghost, eid("c1"), at()),
             Err(StoreError::NotFound(_))
         ));
     }

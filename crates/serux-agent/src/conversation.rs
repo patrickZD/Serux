@@ -11,7 +11,6 @@ use std::time::Instant;
 
 use serde::Serialize;
 use tokio::runtime::Handle;
-use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::events::{AiEvent, Item, Reference};
@@ -45,12 +44,6 @@ pub enum OpError {
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
     NotPaused,
-    /// `Consent` when no turn waits for it.
-    NotWaiting,
-    /// The answer to the consent question could not be stored, so nothing is sent.
-    ConsentNotSaved,
-    /// A consent answer names another question than the one waiting.
-    StaleConsent,
 }
 
 /// Why `resume` did not switch the conversation (DESIGN.md 4.9.13).
@@ -109,9 +102,6 @@ pub(crate) struct Inner {
     sinks: Vec<Box<dyn EventSink>>,
     abort: Option<AbortHandle>,
     pub cancel: Arc<AtomicBool>,
-    pub consent: Option<PendingConsent>,
-    /// Counts the consent questions, so an id is never used twice.
-    consent_seq: u64,
     wanted: Option<String>,
     /// The device the last `Send` came from (the current tab), if any.
     pub device: Option<String>,
@@ -120,38 +110,12 @@ pub(crate) struct Inner {
     pub last_context: Option<String>,
 }
 
-/// The consent question the running turn waits on. The backend keeps what it
-/// was asked for, so the answer never has to say which device it is for.
-pub(crate) struct PendingConsent {
-    pub request_id: String,
-    pub device: Option<String>,
-    pub endpoint_id: String,
-    pub tx: oneshot::Sender<bool>,
-}
-
-/// What a pending consent question is about (DESIGN.md 4.9.9).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConsentTarget {
-    /// None: the conversation has no device (DESIGN.md 4.9.13).
-    pub device: Option<String>,
-    pub endpoint_id: String,
-}
-
 impl Inner {
-    pub fn next_consent_id(&mut self) -> String {
-        self.consent_seq += 1;
-        format!("consent-{}", self.consent_seq)
-    }
-
     /// Events go out under the lock, so `seq` order is delivery order.
     pub fn broadcast(&mut self, events: &[AiEvent]) {
         for event in events {
             self.sinks.retain(|sink| sink.send(event));
         }
-    }
-
-    pub fn apply_turn(&mut self, gen: u64, at_ms: u64, step: TurnStep) {
-        self.apply(Step::Turn { gen, at_ms, step });
     }
 
     fn apply(&mut self, step: Step) {
@@ -205,8 +169,6 @@ impl Conversation {
             sinks: Vec::new(),
             abort: None,
             cancel: Arc::new(AtomicBool::new(false)),
-            consent: None,
-            consent_seq: 0,
             wanted: None,
             device: None,
             protocol: None,
@@ -316,36 +278,6 @@ impl Conversation {
         self.control(&mut g, Control::ContinueSteps { endpoint });
         self.launch(&mut g, res);
         Ok(())
-    }
-
-    /// The window's answer to `NeedConsent`. The consent itself was stored by
-    /// the app; this only lets the waiting turn go on or end.
-    pub fn consent(&self, request_id: &str, allow: bool) -> Result<(), OpError> {
-        let mut g = self.shared.lock();
-        match g.consent.as_ref() {
-            None => return Err(OpError::NotWaiting),
-            Some(p) if p.request_id != request_id => return Err(OpError::StaleConsent),
-            Some(_) => {}
-        }
-        if let Some(pending) = g.consent.take() {
-            // The turn may have been stopped a moment ago: then nobody listens.
-            let _ = pending.tx.send(allow);
-        }
-        Ok(())
-    }
-
-    /// What the waiting question is about, when `request_id` is its id. The
-    /// app records the consent for this device, never for one the window names.
-    pub fn pending_consent(&self, request_id: &str) -> Result<ConsentTarget, OpError> {
-        let g = self.shared.lock();
-        let pending = g.consent.as_ref().ok_or(OpError::NotWaiting)?;
-        if pending.request_id != request_id {
-            return Err(OpError::StaleConsent);
-        }
-        Ok(ConsentTarget {
-            device: pending.device.clone(),
-            endpoint_id: pending.endpoint_id.clone(),
-        })
     }
 
     /// Next messages go to another endpoint. The same protocol keeps the
@@ -505,13 +437,12 @@ impl Conversation {
         g.apply(Step::Control { at_ms, op });
     }
 
-    /// Cut the running turn off: flag, task, pending consent. No await.
+    /// Cut the running turn off: flag, task. No await.
     fn cut(&self, g: &mut Inner) {
         g.cancel.store(true, Ordering::SeqCst);
         if let Some(handle) = g.abort.take() {
             handle.abort();
         }
-        g.consent = None;
     }
 
     fn launch(&self, g: &mut Inner, res: Resolved) {

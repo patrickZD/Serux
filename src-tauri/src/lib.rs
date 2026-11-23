@@ -2,12 +2,12 @@
 
 pub mod ai_commands;
 pub mod ai_reader;
+pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
 pub mod catalog;
 pub mod chat_log;
-pub mod consent;
 pub mod conversation_commands;
 pub mod conversation_resume;
 pub mod conversation_sink;
@@ -89,9 +89,8 @@ macro_rules! app_handler {
             catalog::tag_delete_impact,
             catalog::tag_delete,
             catalog::tag_search,
-            consent::device_ai_set,
-            consent::tag_terms_set,
-            consent::consent_answer,
+            audit_queue::device_ai_set,
+            audit_queue::tag_terms_set,
             endpoint_commands::endpoint_list,
             endpoint_commands::endpoint_save,
             endpoint_commands::endpoint_delete,
@@ -160,8 +159,8 @@ pub fn run() {
             let state = catalog::CatalogState::open(home.clone()).map_err(|e| e.message)?;
             app.manage(state);
             // A queue file that cannot be read stops the app: skipping it would drop audit events.
-            let consent = consent::Consent::open(&home).map_err(|e| e.to_string())?;
-            app.manage(consent);
+            let queue = audit_queue::AuditQueue::open(&home).map_err(|e| e.to_string())?;
+            app.manage(queue);
             app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
                 home.clone(),
             )));

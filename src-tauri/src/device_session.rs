@@ -266,14 +266,14 @@ impl DeviceSessions {
         }
     }
 
-    /// Append one audit event to the device's open session (T54: consent and
-    /// redaction events). Fails when the device has no open session.
+    /// Append one audit event to the device's open session (T54: redaction
+    /// change events). Fails when the device has no open session.
     pub fn append_event(
         &self,
         device: &str,
-        entry: crate::consent::AuditEntry,
-    ) -> Result<(), crate::consent::AuditError> {
-        use crate::consent::AuditError;
+        entry: crate::audit_queue::AuditEntry,
+    ) -> Result<(), crate::audit_queue::AuditError> {
+        use crate::audit_queue::AuditError;
         let mut map = lock(&self.inner);
         let session = map.get_mut(device).ok_or(AuditError::NoSession)?;
         session
@@ -592,13 +592,13 @@ mod tests {
 
     #[test]
     fn an_appended_event_lands_in_the_open_session_and_fails_without_one() {
-        use crate::consent::{AuditEntry, AuditError};
+        use crate::audit_queue::{AuditEntry, AuditError};
         use serux_types::event::Actor;
         let home = Home::new("append");
         let sessions = DeviceSessions::new(home.0.clone());
         let entry = || AuditEntry {
             ts: at(1),
-            event_type: EventType::ConsentCloud,
+            event_type: EventType::RedactionChanged,
             actor: Actor::User,
             payload: serde_json::json!({"endpoint_id": "c1", "allowed": true}),
         };
@@ -611,7 +611,7 @@ mod tests {
         sessions.append_event("thor-a", entry()).unwrap();
 
         let last = events(&dir).pop().unwrap();
-        assert_eq!(last.event_type, EventType::ConsentCloud);
+        assert_eq!(last.event_type, EventType::RedactionChanged);
         assert_eq!(last.actor, Actor::User);
     }
 

@@ -12,10 +12,10 @@ use serux_llm::{
 };
 
 use crate::conversation::{Conversation, OpError};
-use crate::events::{AiEvent, ErrorKind, EventBody, Preview, Reference};
+use crate::events::{AiEvent, ErrorKind, EventBody, Reference};
 use crate::ports::{
-    EventSink, Gate, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved,
-    TurnCtx, TurnPort,
+    EventSink, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved, TurnCtx,
+    TurnPort,
 };
 use crate::prompt::{ConnectionInfo, ContextInfo};
 use crate::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
@@ -38,7 +38,6 @@ impl KeyProvider for NoKeys {
 struct Flags {
     redact_fails: AtomicBool,
     audit_fails: AtomicBool,
-    need_consent: AtomicBool,
     open_fails: AtomicBool,
     id_clash: AtomicBool,
     no_endpoint: AtomicBool,
@@ -132,20 +131,9 @@ impl TurnPort for Port {
     fn redactor(&self) -> &dyn Redactor {
         &self.mask
     }
-    fn gate(&self, redacted: &str) -> Result<Gate, Refusal> {
-        self.rig.note("gate");
-        if self.rig.flags.need_consent.load(Ordering::SeqCst) {
-            let preview = Preview {
-                text: redacted.to_owned(),
-                bytes: redacted.len(),
-                truncated: false,
-            };
-            return Ok(Gate::Need {
-                endpoint_name: "Main".into(),
-                preview,
-            });
-        }
-        Ok(Gate::Proceed)
+    fn flush_queued(&self) -> Result<(), Refusal> {
+        self.rig.note("flush");
+        Ok(())
     }
     fn start_request(&self, body: &Value, _bytes: usize) -> Result<(), Refusal> {
         // The audit write happens before the adapter has seen anything.
@@ -314,18 +302,6 @@ impl Env {
         self.conv
             .send(text.into(), vec![], Some("thor-a".into()), false)
     }
-    /// The request id and device of the `NeedConsent` event the turn asked.
-    fn asked(&self) -> (String, Option<String>) {
-        let found = self.events.all().into_iter().find_map(|ev| match ev.body {
-            EventBody::NeedConsent {
-                request_id,
-                device_id,
-                ..
-            } => Some((request_id, device_id)),
-            _ => None,
-        });
-        found.expect("a NeedConsent event")
-    }
 }
 
 fn answer(text: &str) -> Reply {
@@ -374,7 +350,7 @@ fn conversation_the_first_request_carries_the_system_prompt_context_and_the_word
 }
 
 #[test]
-fn conversation_each_request_runs_redact_gate_audit_adapter_record_in_that_order() {
+fn conversation_each_request_runs_redact_flush_audit_adapter_record_in_that_order() {
     let e = env(vec![answer("ok")]);
     e.send("hi").unwrap();
     assert!(e.until_event(completed));
@@ -384,7 +360,7 @@ fn conversation_each_request_runs_redact_gate_audit_adapter_record_in_that_order
             "open(c1,thor-a)",
             "begin",
             "redact",
-            "gate",
+            "flush",
             "start(adapter saw 0)",
             "response"
         ]
@@ -431,17 +407,6 @@ fn conversation_stop_shows_within_200_ms_even_when_the_server_never_closes() {
 }
 
 #[test]
-fn conversation_a_stop_while_waiting_for_consent_sends_nothing() {
-    let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.send("hi").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    e.conv.stop();
-    assert!(e.events.has(|b| matches!(b, EventBody::TurnStopped { .. })));
-    assert!(e.rig.adapter.requests().is_empty());
-}
-
-#[test]
 fn conversation_unauthorized_cannot_be_retried_and_rate_limited_can() {
     let cases = [
         (LlmError::Auth, ErrorKind::Unauthorized, false),
@@ -484,41 +449,16 @@ fn conversation_retry_resends_without_adding_the_message_again() {
     assert_eq!(reqs[1].history.len(), 1, "the user message once");
 }
 
+// ADR-0048: the first send to a `cloud` endpoint is not asked about. The turn
+// goes from `Preparing` to `Streaming` and no consent event or phase exists.
 #[test]
-fn conversation_the_first_send_to_a_cloud_endpoint_waits_and_agreeing_continues_the_turn() {
+fn conversation_the_first_send_goes_out_without_a_confirmation_step() {
     let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
     e.send("hi").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    assert!(
-        e.rig.adapter.requests().is_empty(),
-        "nothing leaves before the answer"
-    );
-    assert_eq!(e.conv.snapshot().phase, Phase::AwaitingConsent);
-    e.rig.flags.need_consent.store(false, Ordering::SeqCst);
-    e.conv.consent(&e.asked().0, true).unwrap();
     assert!(e.until_event(completed));
-    let turns = e
-        .events
-        .all()
-        .into_iter()
-        .filter(|x| matches!(x.body, EventBody::TurnStarted { .. }))
-        .count();
-    assert_eq!(turns, 1, "the same turn went on");
-}
-
-#[test]
-fn conversation_refusing_consent_ends_the_turn_as_declined_and_sends_nothing() {
-    let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.send("hi").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    e.conv.consent(&e.asked().0, false).unwrap();
-    assert!(e.until_event(
-        |b| matches!(b, EventBody::TurnFailed { error, .. } if error.kind == ErrorKind::Declined)
-    ));
-    assert!(e.rig.adapter.requests().is_empty());
-    assert_eq!(e.conv.consent("c1", true), Err(OpError::NotWaiting));
+    assert_eq!(e.rig.adapter.requests().len(), 1);
+    let json = serde_json::to_string(&e.events.all()).unwrap();
+    assert!(!json.contains("consent"), "{json}");
 }
 
 #[test]
@@ -534,7 +474,7 @@ fn conversation_a_redaction_error_sends_nothing() {
         .rig
         .log()
         .iter()
-        .any(|l| l == "gate" || l.starts_with("start")));
+        .any(|l| l == "flush" || l.starts_with("start")));
 }
 
 #[test]
@@ -952,23 +892,16 @@ fn resume_op_a_failing_redactor_or_audit_leaves_the_conversation_alone() {
 }
 
 #[test]
-fn resume_op_the_first_send_afterwards_still_asks_for_consent_and_redacts() {
+fn resume_op_the_first_send_afterwards_redacts_and_needs_no_confirmation() {
     let e = env(vec![answer("ok")]);
     store(&e, "old", STORED);
     e.conv.resume("old", None).unwrap();
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
 
     e.send("hello again sk-secret").unwrap();
 
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    assert!(
-        e.rig.adapter.requests().is_empty(),
-        "nothing before the answer"
-    );
-    let log = e.rig.log();
-    assert!(log.iter().any(|l| l == "redact") && log.iter().any(|l| l == "gate"));
-    e.conv.consent(&e.asked().0, true).unwrap();
     assert!(e.until_event(completed));
+    let log = e.rig.log();
+    assert!(log.iter().any(|l| l == "redact") && log.iter().any(|l| l == "flush"));
     let sent = format!("{:?}", e.rig.adapter.requests()[0].history);
     assert!(!sent.contains("sk-secret"));
 }
@@ -988,80 +921,4 @@ fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record
         e.conv.resume("squeezed", Some("other")),
         Err(crate::ResumeError::NotPortable)
     );
-}
-
-#[test]
-fn conversation_need_consent_names_the_device_the_turn_was_sent_for() {
-    let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.send("hi").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    let (request_id, device) = e.asked();
-    assert!(!request_id.is_empty());
-    assert_eq!(device.as_deref(), Some("thor-a"));
-    let target = e.conv.pending_consent(&request_id).unwrap();
-    assert_eq!(target.device.as_deref(), Some("thor-a"));
-    assert_eq!(target.endpoint_id, "main");
-}
-
-#[test]
-fn conversation_need_consent_has_no_device_for_a_conversation_without_one() {
-    let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.conv.send("hi".into(), vec![], None, false).unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    let (request_id, device) = e.asked();
-    assert_eq!(device, None);
-    assert_eq!(e.conv.pending_consent(&request_id).unwrap().device, None);
-}
-
-#[test]
-fn conversation_a_consent_for_another_request_id_is_refused_and_the_turn_keeps_waiting() {
-    let e = env(vec![answer("ok")]);
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.send("hi").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    let (request_id, _) = e.asked();
-    assert_eq!(e.conv.pending_consent("other"), Err(OpError::StaleConsent));
-    assert_eq!(e.conv.consent("other", true), Err(OpError::StaleConsent));
-    assert_eq!(e.conv.snapshot().phase, Phase::AwaitingConsent);
-    e.rig.flags.need_consent.store(false, Ordering::SeqCst);
-    e.conv.consent(&request_id, true).unwrap();
-    assert!(e.until_event(completed));
-}
-
-#[test]
-fn conversation_nothing_pending_refuses_the_lookup_and_a_later_turn_gets_a_new_id() {
-    let e = env(vec![answer("ok"), answer("ok")]);
-    assert_eq!(e.conv.pending_consent("c1"), Err(OpError::NotWaiting));
-    e.rig.flags.need_consent.store(true, Ordering::SeqCst);
-    e.send("one").unwrap();
-    assert!(e.until_event(|b| matches!(b, EventBody::NeedConsent { .. })));
-    let first = e.asked().0;
-    e.conv.stop();
-    assert_eq!(e.conv.pending_consent(&first), Err(OpError::NotWaiting));
-    e.send("two").unwrap();
-    assert!(e.until(|| {
-        e.events
-            .all()
-            .iter()
-            .filter(|x| matches!(x.body, EventBody::NeedConsent { .. }))
-            .count()
-            == 2
-    }));
-    let last = e
-        .events
-        .all()
-        .into_iter()
-        .rev()
-        .find_map(|ev| match ev.body {
-            EventBody::NeedConsent { request_id, .. } => Some(request_id),
-            _ => None,
-        });
-    assert_ne!(
-        last.unwrap(),
-        first,
-        "an old id never matches a new question"
-    );
-    assert_eq!(e.conv.pending_consent(&first), Err(OpError::StaleConsent));
 }

@@ -12,15 +12,14 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serux_agent::ports::{
-    EventSink, Gate, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved,
-    TurnCtx, TurnPort,
+    EventSink, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved, TurnCtx,
+    TurnPort,
 };
 use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, Category, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::ToolEnv;
 use serux_agent::{
-    AiEvent, Conversation, EndpointRef, OpError, Preview, Reference, Snapshot, TextRedactor,
-    Zeroizing,
+    AiEvent, Conversation, EndpointRef, OpError, Reference, Snapshot, TextRedactor, Zeroizing,
 };
 use serux_llm::{Adapter, AnthropicAdapter, LlmError, OpenAiAdapter, RedactError, Redactor};
 use serux_store::credential::{CredentialError, CredentialVault};
@@ -32,9 +31,9 @@ use time::OffsetDateTime;
 use tokio::runtime::Handle;
 
 use crate::ai_reader::{tool_env, AiReader, EnvSource};
-use crate::catalog::{CatalogError, CatalogState};
+use crate::audit_queue::{AuditQueue, QueueError, NO_DEVICE};
+use crate::catalog::CatalogState;
 use crate::chat_log;
-use crate::consent::{Answer, Consent, ConsentError, Gate as AppGate, NO_DEVICE};
 use crate::conversation_sink::{AppSink, ConversationFiles, RequestNote};
 use crate::device_session::DeviceSessions;
 use crate::egress::mode_in;
@@ -54,7 +53,7 @@ const MAX_REF_LINES: u64 = 500;
 pub trait Env: Send + Sync + 'static {
     fn home(&self) -> &Path;
     fn catalog(&self) -> &CatalogState;
-    fn consent(&self) -> &Consent;
+    fn audit_queue(&self) -> &AuditQueue;
     fn sessions(&self) -> &DeviceSessions;
     /// The files of the active conversation (audit, `chat.jsonl`, `meta.json`).
     fn conversation(&self) -> &ConversationFiles;
@@ -86,9 +85,9 @@ impl Env for TauriEnv {
         use tauri::Manager;
         self.app.state::<CatalogState>().inner()
     }
-    fn consent(&self) -> &Consent {
+    fn audit_queue(&self) -> &AuditQueue {
         use tauri::Manager;
-        self.app.state::<Consent>().inner()
+        self.app.state::<AuditQueue>().inner()
     }
     fn sessions(&self) -> &DeviceSessions {
         use tauri::Manager;
@@ -217,7 +216,6 @@ impl Redactor for LoggedRedactor {
 struct AppPort {
     env: Arc<dyn Env>,
     ids: Ids,
-    endpoint: Endpoint,
     redactor: LoggedRedactor,
     secrets: Vec<Zeroizing<String>>,
     /// What the read tools' own redactor is built from (same as `redactor`).
@@ -250,32 +248,14 @@ impl TurnPort for AppPort {
         &self.redactor
     }
 
-    fn gate(&self, redacted: &str) -> Result<Gate, Refusal> {
+    fn flush_queued(&self) -> Result<(), Refusal> {
         let env = &self.env;
-        let gate = env
-            .consent()
-            .check(
-                env.catalog(),
-                env.conversation(),
-                &self.ids.device,
-                &self.endpoint,
-                redacted,
-            )
+        env.audit_queue()
+            .flush(env.conversation())
             .map_err(|e| match e {
-                ConsentError::Audit => Refusal::Audit,
-                ConsentError::Catalog(_) => Refusal::Unavailable,
-            })?;
-        Ok(match gate {
-            AppGate::Proceed => Gate::Proceed,
-            AppGate::Need(n) => Gate::Need {
-                endpoint_name: n.endpoint_name,
-                preview: Preview {
-                    text: n.preview.text,
-                    bytes: n.preview.bytes,
-                    truncated: n.preview.truncated,
-                },
-            },
-        })
+                QueueError::Audit => Refusal::Audit,
+                QueueError::Catalog(_) => Refusal::Unavailable,
+            })
     }
 
     fn start_request(&self, body: &serde_json::Value, bytes: usize) -> Result<(), Refusal> {
@@ -421,13 +401,15 @@ impl Outbound for AppOutbound {
         if loaded.problem.is_some() {
             return Err(Refusal::Unavailable);
         }
-        let endpoint = loaded
+        // The endpoint may have been deleted since the turn started.
+        let known = loaded
             .endpoints
             .endpoints
             .iter()
-            .find(|e| e.id.as_str() == ids.endpoint_id)
-            .cloned()
-            .ok_or(Refusal::Unavailable)?;
+            .any(|e| e.id.as_str() == ids.endpoint_id);
+        if !known {
+            return Err(Refusal::Unavailable);
+        }
         let config = self.config_for(ids.device())?;
         let secrets =
             load_secrets(env, ids.device(), &loaded.endpoints).map_err(|_| refuse(env, &ids))?;
@@ -448,7 +430,6 @@ impl Outbound for AppOutbound {
         Ok(Box::new(AppPort {
             env: self.env.clone(),
             ids,
-            endpoint,
             redactor,
             secrets,
             config,
@@ -530,7 +511,7 @@ pub enum PreviewError {
 
 impl AppOutbound {
     /// The redacted message of a send, built by the code the turn uses
-    /// (`prompt::redacted_user_text`), without the audit, consent or
+    /// (`prompt::redacted_user_text`), without the audit or
     /// conversation side of a turn.
     pub fn preview(
         &self,
@@ -762,7 +743,7 @@ impl AiState {
     }
 
     /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
-    /// writes no audit event, asks no consent, touches no conversation file.
+    /// writes no audit event, touches no conversation file.
     /// Blocking (credential store, record file).
     pub fn preview(
         &self,
@@ -784,50 +765,6 @@ impl AiState {
     pub fn conversation(&self) -> Conversation {
         self.conversation.clone()
     }
-
-    /// The window's answer to `NeedConsent` (DESIGN.md 4.9.9). The device and
-    /// the endpoint come from the question the turn asked, never from the
-    /// window: the person may have switched tab since the dialog opened. An id
-    /// that is not the waiting question's is refused and records nothing. The
-    /// answer is stored first (audit before the profile, RL-10); then the
-    /// turn goes on or ends as declined. One that cannot be stored ends the
-    /// turn without sending anything.
-    pub fn answer_consent(
-        &self,
-        catalog: &CatalogState,
-        consent: &Consent,
-        sink: &dyn crate::consent::AuditSink,
-        request_id: &str,
-        allow: bool,
-        now: OffsetDateTime,
-    ) -> Result<Answer, CatalogError> {
-        let target = self
-            .conversation
-            .pending_consent(request_id)
-            .map_err(refused_consent)?;
-        let endpoint = EndpointId::new(&target.endpoint_id)
-            .map_err(|e| CatalogError::new(format!("invalid endpoint id: {e}")))?;
-        let device = target.device.as_deref().unwrap_or(NO_DEVICE);
-        match consent.answer(catalog, sink, device, &endpoint, allow, now) {
-            Ok(answer) => {
-                let _ = self
-                    .conversation
-                    .consent(request_id, answer == Answer::Send);
-                Ok(answer)
-            }
-            Err(e) => {
-                let _ = self.conversation.consent(request_id, false);
-                Err(e.into())
-            }
-        }
-    }
-}
-
-fn refused_consent(e: OpError) -> CatalogError {
-    CatalogError::new(match e {
-        OpError::StaleConsent => "this consent question is no longer the current one",
-        _ => "no consent question is waiting",
-    })
 }
 
 mod commands {

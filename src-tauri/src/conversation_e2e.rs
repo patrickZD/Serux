@@ -1,6 +1,6 @@
 //! T81, DESIGN.md 4.9.13, AC-91 to AC-99: the conversation from first message
-//! to a restarted app, over the real app pieces (files, audit, consent,
-//! redactor, credential store). Only the model is scripted. A canary key that
+//! to a restarted app, over the real app pieces (files, audit, queued
+//! events, redactor, credential store). Only the model is scripted. A canary key that
 //! is a stored endpoint credential goes through the whole flow, and nothing
 //! under the home directory may hold it afterwards (RL-03).
 //!
@@ -23,8 +23,8 @@ use time::macros::datetime;
 
 use super::{answer, conn, Collect, Scripted, ENDPOINTS};
 use crate::ai_commands::{AiState, AppOutbound, Env};
+use crate::audit_queue::AuditQueue;
 use crate::catalog::{CatalogState, DeviceForm};
-use crate::consent::Consent;
 use crate::conversation_commands::conversation_meta;
 use crate::conversation_sink::ConversationFiles;
 use crate::device_session::DeviceSessions;
@@ -37,7 +37,7 @@ const CANARY: &str = "CANARY-t81-Pa55w0rd-8c2e";
 struct E2eEnv {
     home: PathBuf,
     catalog: CatalogState,
-    consent: Consent,
+    queue: AuditQueue,
     sessions: DeviceSessions,
     files: ConversationFiles,
     vault: CredentialVault,
@@ -50,8 +50,8 @@ impl Env for E2eEnv {
     fn catalog(&self) -> &CatalogState {
         &self.catalog
     }
-    fn consent(&self) -> &Consent {
-        &self.consent
+    fn audit_queue(&self) -> &AuditQueue {
+        &self.queue
     }
     fn sessions(&self) -> &DeviceSessions {
         &self.sessions
@@ -103,7 +103,7 @@ fn boot(home: &Path, vault: &CredentialVault, replies: Vec<Reply>, first: bool) 
     let env = Arc::new(E2eEnv {
         home: home.to_path_buf(),
         catalog,
-        consent: Consent::open(home).unwrap(),
+        queue: AuditQueue::open(home).unwrap(),
         sessions,
         files: ConversationFiles::new(home.to_path_buf()),
         vault: vault.clone(),
@@ -214,7 +214,7 @@ fn queue_a_settings_change(app: &App, home: &Path) {
     };
     let now = time::OffsetDateTime::now_utc();
     let env = &app.env;
-    env.consent
+    env.queue
         .change_settings(&env.catalog, &env.files, "thor-a", settings, now)
         .unwrap();
     let queue = home.join("pending-events.jsonl");

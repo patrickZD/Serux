@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serux_types::event::{Actor, EventType};
 use time::OffsetDateTime;
 
-use crate::consent::AuditEntry;
+use crate::audit_queue::AuditEntry;
 
 /// File name inside the Serux home, next to `devices.json`.
 pub const PENDING_FILE: &str = "pending-events.jsonl";

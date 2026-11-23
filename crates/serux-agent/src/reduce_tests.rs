@@ -49,20 +49,20 @@ fn reduce_begin_while_a_turn_runs_changes_nothing() {
     assert_eq!((s.seq(), s.items().len(), s.gen()), before);
 }
 
+// ADR-0048: there is no confirmation step. A turn goes from `Preparing`
+// straight to `Streaming`, and no event or phase mentions consent.
 #[test]
-fn reduce_consent_pauses_and_resumes_the_same_turn() {
+fn reduce_a_turn_goes_from_preparing_straight_to_streaming_without_a_consent_step() {
     let mut s = State::new("thor-a");
-    begin(&mut s, "hi");
-    let events = turn(&mut s, consent_needed());
-    assert_eq!(s.phase(), Phase::AwaitingConsent);
-    assert!(matches!(bodies(&events)[0], EventBody::NeedConsent { .. }));
-    turn(&mut s, TurnStep::ConsentGiven);
+    let mut all = begin(&mut s, "hi");
     assert_eq!(s.phase(), Phase::Preparing);
-    assert_eq!(s.turn(), 1);
-    assert!(
-        s.history().is_empty(),
-        "nothing is in the history before the send"
-    );
+    all.extend(sent(&mut s));
+    assert_eq!(s.phase(), Phase::Streaming);
+    let json = serde_json::to_string(&all).unwrap();
+    assert!(!json.contains("consent"), "{json}");
+    assert!(!serde_json::to_string(&s.phase())
+        .unwrap()
+        .contains("consent"));
 }
 
 #[test]
@@ -304,17 +304,13 @@ fn reduce_max_tokens_completes_with_the_reason() {
 
 #[test]
 fn reduce_stop_ends_the_turn_in_every_active_phase() {
-    for prep in [0, 1, 2, 3] {
+    for prep in [0, 1, 2] {
         let mut s = State::new("thor-a");
         begin(&mut s, "hi");
         if prep >= 1 {
-            turn(&mut s, consent_needed());
-        }
-        if prep >= 2 {
-            turn(&mut s, TurnStep::ConsentGiven);
             sent(&mut s);
         }
-        if prep >= 3 {
+        if prep >= 2 {
             text(&mut s, "partial");
         }
         let events = control(&mut s, Control::Abort);
@@ -360,7 +356,7 @@ fn reduce_steps_with_a_wrong_code_or_in_the_wrong_phase_are_ignored() {
         Step::Turn {
             gen: wrong,
             at_ms: 0,
-            step: TurnStep::ConsentGiven
+            step: TurnStep::Sent { user: None }
         }
     )
     .is_empty());

@@ -3,7 +3,6 @@
 //! `events.jsonl` under `<SERUX_HOME>/conversations/<id>/`. Nothing here lives
 //! in a device's session directory.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -13,15 +12,15 @@ use serux_agent::prompt::person_text;
 use serux_agent::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
 use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
-use serux_store::conversation_events::{consented_endpoints, ConversationEvents};
+use serux_store::conversation_events::ConversationEvents;
 use serux_store::events::EventDraft;
 use serux_types::event::{Actor, EventType};
 use serux_types::ids::DeviceId;
 use time::OffsetDateTime;
 
 use crate::ai_commands::Env;
+use crate::audit_queue::{AuditEntry, AuditError, AuditSink, NO_DEVICE};
 use crate::chat_log::{ChatRecord, ChatSink, ChatWriteError};
-use crate::consent::{AuditEntry, AuditError, AuditSink, NO_DEVICE};
 
 /// The files of the conversation that is open.
 pub(crate) struct Active {
@@ -32,8 +31,6 @@ pub(crate) struct Active {
     meta: ConversationMeta,
     /// `conversation.started` (or `.resumed`) is written.
     started: bool,
-    /// `cloud` endpoints agreed to for this conversation without a device.
-    consented: HashSet<String>,
     /// Devices of reference cards read for the request being built. Merged into
     /// `meta.device_ids` when the request goes out (DESIGN.md 4.9.13).
     staged_devices: Vec<DeviceId>,
@@ -44,9 +41,6 @@ impl Active {
     /// `meta.json` is read. A broken chain or meta is a refusal (RL-10).
     pub(crate) fn open(dir: PathBuf, id: &str, started: bool) -> Result<Self, Refusal> {
         let events = ConversationEvents::open(&dir, id).map_err(|_| Refusal::Audit)?;
-        // A resumed conversation keeps the agreements it already has in its
-        // own log, so the same endpoint is not asked again (T76).
-        let consented = consented_endpoints(&dir).into_iter().collect();
         let meta = conversation::read_meta(&dir).map_err(|_| Refusal::Audit)?;
         Ok(Self {
             id: id.to_owned(),
@@ -55,7 +49,6 @@ impl Active {
             chat: None,
             meta,
             started,
-            consented,
             staged_devices: Vec::new(),
         })
     }
@@ -201,18 +194,6 @@ impl AuditSink for ConversationFiles {
             .map(|_| ())
             .map_err(|_| AuditError::Failed)
     }
-
-    fn conversation_consent(&self, endpoint: &str) -> bool {
-        self.lock()
-            .as_ref()
-            .is_some_and(|a| a.consented.contains(endpoint))
-    }
-
-    fn note_conversation_consent(&self, endpoint: &str) {
-        if let Some(a) = self.lock().as_mut() {
-            a.consented.insert(endpoint.to_owned());
-        }
-    }
 }
 
 impl ChatSink for ConversationFiles {
@@ -298,7 +279,7 @@ impl ConversationSink for AppSink {
         let files = self.env.conversation();
         let id = files.activate(id, now)?;
         self.env
-            .consent()
+            .audit_queue()
             .flush(files)
             .map_err(|_| Refusal::Audit)?;
         files.write_started(device.unwrap_or(NO_DEVICE), now)?;

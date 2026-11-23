@@ -391,16 +391,8 @@ pub fn endpoint_save(input: EndpointInput) -> Result<EndpointView, EndpointError
 }
 
 #[tauri::command]
-pub fn endpoint_delete(
-    id: String,
-    catalog: tauri::State<'_, crate::catalog::CatalogState>,
-) -> Result<(), EndpointError> {
+pub fn endpoint_delete(id: String) -> Result<(), EndpointError> {
     delete_in(&home()?, &os_vault()?, &id)?;
-    // Best effort: a stale consent record for a deleted id is harmless, and a
-    // new endpoint that reuses the id is a different endpoint (DESIGN.md 4.10.3).
-    if let Ok(eid) = EndpointId::new(&id) {
-        let _ = catalog.forget_endpoint_consent(&eid);
-    }
     Ok(())
 }
 

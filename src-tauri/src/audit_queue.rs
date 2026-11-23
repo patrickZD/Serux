@@ -1,17 +1,16 @@
-//! First-send consent for `cloud` endpoints and per-device redaction changes
-//! (T54, DESIGN.md 4.11, F-LLM-04, F-DEV-07, RL-08, RL-10).
+//! The queue of audit events that wait for a conversation directory, and the
+//! audited changes to a device's redaction settings (DESIGN.md 4.11, F-DEV-07,
+//! RL-08, RL-10).
 //!
-//! The conversation (T56) calls `Consent::check` before it sends a turn. Only
-//! `Gate::Proceed` allows bytes to leave; `Gate::Need` carries the `NeedConsent`
-//! payload for the window, and the turn waits for `Consent::answer`.
+//! Before ADR-0048 this module also held the first-send consent for `cloud`
+//! endpoints; that check and its audit event are gone. What is left is the
+//! queue and the settings changes, which still must be audited (RL-10).
 
 use std::fmt;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use serde::Serialize;
 use serux_store::device::AiSettings;
-use serux_store::endpoints::{Endpoint, Location};
 use serux_types::event::{Actor, EventType};
 use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
@@ -19,44 +18,6 @@ use time::OffsetDateTime;
 use crate::catalog::{Catalog, CatalogError, CatalogState};
 use crate::conversation_sink::ConversationFiles;
 use crate::pending_events::{PendingFile, Queued};
-
-/// Above this many bytes the preview shows only the head and the tail (DESIGN.md 4.11).
-pub const PREVIEW_LIMIT: usize = 4096;
-
-/// The redacted content of the turn that is about to leave, for the dialog.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Preview {
-    pub text: String,
-    /// Size of the whole redacted content, not of `text`.
-    pub bytes: usize,
-    pub truncated: bool,
-}
-
-/// The `NeedConsent` payload (DESIGN.md 4.9.9) with the preview attached.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct NeedConsent {
-    pub device_id: String,
-    pub endpoint_id: String,
-    pub endpoint_name: String,
-    pub preview: Preview,
-}
-
-/// Whether the turn may go out.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Gate {
-    Proceed,
-    Need(NeedConsent),
-}
-
-/// The customer's answer. `Declined` means nothing is sent this time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Answer {
-    Send,
-    Declined,
-}
 
 /// One audit event to append to a device's open session.
 #[derive(Debug, Clone)]
@@ -81,95 +42,56 @@ pub enum AuditError {
 pub trait AuditSink {
     /// `device` is empty (`NO_DEVICE`) for a conversation without a device.
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError>;
-    /// A conversation without a device asks for `cloud` consent once per
-    /// endpoint; the answer is kept by the conversation, not in a device
-    /// profile (DESIGN.md 4.9.13).
-    fn conversation_consent(&self, _endpoint: &str) -> bool {
-        false
-    }
-    fn note_conversation_consent(&self, _endpoint: &str) {}
 }
 
 /// The `device` value of a conversation that has none.
 pub const NO_DEVICE: &str = "";
 
 #[derive(Debug)]
-pub enum ConsentError {
+pub enum QueueError {
     /// The audit record could not be written, so nothing may be sent (RL-10).
     Audit,
     Catalog(CatalogError),
 }
 
-impl fmt::Display for ConsentError {
+impl fmt::Display for QueueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConsentError::Audit => write!(f, "the audit record could not be written"),
-            ConsentError::Catalog(e) => write!(f, "{}", e.message),
+            QueueError::Audit => write!(f, "the audit record could not be written"),
+            QueueError::Catalog(e) => write!(f, "{}", e.message),
         }
     }
 }
 
-impl From<CatalogError> for ConsentError {
+impl From<CatalogError> for QueueError {
     fn from(e: CatalogError) -> Self {
-        ConsentError::Catalog(e)
+        QueueError::Catalog(e)
     }
 }
 
-impl From<ConsentError> for CatalogError {
-    fn from(e: ConsentError) -> Self {
+impl From<QueueError> for CatalogError {
+    fn from(e: QueueError) -> Self {
         match e {
-            ConsentError::Catalog(c) => c,
-            ConsentError::Audit => CatalogError::new(e.to_string()),
+            QueueError::Catalog(c) => c,
+            QueueError::Audit => CatalogError::new(e.to_string()),
         }
-    }
-}
-
-/// Cut `text` to head and tail when it is longer than `PREVIEW_LIMIT`.
-pub fn preview_of(text: &str) -> Preview {
-    let bytes = text.len();
-    if bytes <= PREVIEW_LIMIT {
-        return Preview {
-            text: text.to_owned(),
-            bytes,
-            truncated: false,
-        };
-    }
-    let half = PREVIEW_LIMIT / 2;
-    let mut head_end = half;
-    while !text.is_char_boundary(head_end) {
-        head_end -= 1;
-    }
-    let mut tail_start = bytes - half;
-    while !text.is_char_boundary(tail_start) {
-        tail_start += 1;
-    }
-    Preview {
-        text: format!(
-            "{}
-...
-{}",
-            &text[..head_end],
-            &text[tail_start..]
-        ),
-        bytes,
-        truncated: true,
     }
 }
 
 /// Events waiting for a session to be written into, per device. Mirrored in
 /// `pending-events.jsonl` so a crash loses nothing (DESIGN.md 4.13).
-pub struct Consent {
+pub struct AuditQueue {
     file: PendingFile,
     pending: Mutex<Vec<Queued>>,
 }
 
-impl Consent {
+impl AuditQueue {
     /// Read the queue a previous run left in `home`. A queue file that cannot
     /// be read stops the caller: dropping it would lose audit events.
-    pub fn open(home: &Path) -> Result<Self, ConsentError> {
+    pub fn open(home: &Path) -> Result<Self, QueueError> {
         let file = PendingFile::in_home(home);
-        let pending = file.load().map_err(|_| ConsentError::Audit)?;
-        Ok(Consent {
+        let pending = file.load().map_err(|_| QueueError::Audit)?;
+        Ok(AuditQueue {
             file,
             pending: Mutex::new(pending),
         })
@@ -183,7 +105,7 @@ impl Consent {
     /// order it happened, whatever device it belongs to (DESIGN.md 4.9.13).
     /// Stops at the first failure and keeps the rest, so the next call retries
     /// in order. The file shrinks only after the events were written.
-    pub fn flush(&self, sink: &dyn AuditSink) -> Result<(), ConsentError> {
+    pub fn flush(&self, sink: &dyn AuditSink) -> Result<(), QueueError> {
         let mut queue = self.queue();
         let mut failed = false;
         let mut written = 0;
@@ -196,10 +118,10 @@ impl Consent {
             written += 1;
         }
         if written > 0 {
-            self.file.rewrite(&queue).map_err(|_| ConsentError::Audit)?;
+            self.file.rewrite(&queue).map_err(|_| QueueError::Audit)?;
         }
         if failed {
-            return Err(ConsentError::Audit);
+            return Err(QueueError::Audit);
         }
         Ok(())
     }
@@ -212,82 +134,22 @@ impl Consent {
         sink: &dyn AuditSink,
         device: &str,
         entry: AuditEntry,
-    ) -> Result<(), ConsentError> {
+    ) -> Result<(), QueueError> {
         match sink.append(device, entry.clone()) {
             Ok(()) => return Ok(()),
             // A conversation directory exists but its log cannot be written:
             // refuse, do not hide it in the queue (RL-10).
-            Err(AuditError::Failed) => return Err(ConsentError::Audit),
+            Err(AuditError::Failed) => return Err(QueueError::Audit),
             Err(AuditError::NoSession) => {}
         }
         self.file
             .append(device, &entry)
-            .map_err(|_| ConsentError::Audit)?;
+            .map_err(|_| QueueError::Audit)?;
         self.queue().push(Queued {
             device: device.to_owned(),
             entry,
         });
         Ok(())
-    }
-
-    /// Decide whether the redacted turn may go to `endpoint` (F-LLM-04).
-    /// Queued audit events are written first; if that fails nothing is sent (RL-10).
-    pub fn check(
-        &self,
-        catalog: &CatalogState,
-        sink: &dyn AuditSink,
-        device: &str,
-        endpoint: &Endpoint,
-        redacted: &str,
-    ) -> Result<Gate, ConsentError> {
-        self.flush(sink)?;
-        if endpoint.location != Location::Cloud {
-            return Ok(Gate::Proceed);
-        }
-        let agreed = if device == NO_DEVICE {
-            sink.conversation_consent(endpoint.id.as_str())
-        } else {
-            catalog.device(device)?.has_cloud_consent(&endpoint.id)
-        };
-        if agreed {
-            return Ok(Gate::Proceed);
-        }
-        Ok(Gate::Need(NeedConsent {
-            device_id: device.to_owned(),
-            endpoint_id: endpoint.id.to_string(),
-            endpoint_name: endpoint.name.clone(),
-            preview: preview_of(redacted),
-        }))
-    }
-
-    /// Record the customer's answer. The audit event is written before the
-    /// profile changes, so an agreement never exists without its record (RL-10).
-    pub fn answer(
-        &self,
-        catalog: &CatalogState,
-        sink: &dyn AuditSink,
-        device: &str,
-        endpoint: &EndpointId,
-        allow: bool,
-        now: OffsetDateTime,
-    ) -> Result<Answer, ConsentError> {
-        let entry = AuditEntry {
-            ts: now,
-            event_type: EventType::ConsentCloud,
-            actor: Actor::User,
-            payload: serde_json::json!({"endpoint_id": endpoint.as_str(), "allowed": allow}),
-        };
-        sink.append(device, entry)
-            .map_err(|_| ConsentError::Audit)?;
-        if !allow {
-            return Ok(Answer::Declined);
-        }
-        if device == NO_DEVICE {
-            sink.note_conversation_consent(endpoint.as_str());
-            return Ok(Answer::Send);
-        }
-        catalog.record_consent(device, endpoint.clone(), now)?;
-        Ok(Answer::Send)
     }
 
     /// Save a device's AI settings and audit what changed in redaction.
@@ -298,7 +160,7 @@ impl Consent {
         device: &str,
         new: AiSettings,
         now: OffsetDateTime,
-    ) -> Result<Catalog, ConsentError> {
+    ) -> Result<Catalog, QueueError> {
         let old = catalog.device(device)?;
         let saved = catalog.set_device_ai(device, new)?;
         // Compare with what was stored, not what was typed: words are trimmed on save.
@@ -331,7 +193,7 @@ impl Consent {
         tag: &str,
         terms: Vec<String>,
         now: OffsetDateTime,
-    ) -> Result<Catalog, ConsentError> {
+    ) -> Result<Catalog, QueueError> {
         let before = catalog
             .catalog()
             .tags
@@ -448,7 +310,7 @@ fn settings_from(form: AiForm) -> Result<AiSettings, CatalogError> {
     })
 }
 
-/// Tauri commands. They only forward to `Consent` and `CatalogState`.
+/// Tauri commands. They only forward to `AuditQueue` and `CatalogState`.
 mod commands {
     use std::sync::Arc;
 
@@ -461,12 +323,12 @@ mod commands {
         id: String,
         form: AiForm,
         catalog: State<'_, CatalogState>,
-        consent: State<'_, Consent>,
+        queue: State<'_, AuditQueue>,
         files: State<'_, Arc<ConversationFiles>>,
     ) -> Result<Catalog, CatalogError> {
         let settings = settings_from(form)?;
         let now = OffsetDateTime::now_utc();
-        Ok(consent.change_settings(&catalog, &**files, &id, settings, now)?)
+        Ok(queue.change_settings(&catalog, &**files, &id, settings, now)?)
     }
 
     #[tauri::command]
@@ -474,27 +336,11 @@ mod commands {
         id: String,
         terms: Vec<String>,
         catalog: State<'_, CatalogState>,
-        consent: State<'_, Consent>,
+        queue: State<'_, AuditQueue>,
         files: State<'_, Arc<ConversationFiles>>,
     ) -> Result<Catalog, CatalogError> {
         let now = OffsetDateTime::now_utc();
-        Ok(consent.change_tag_terms(&catalog, &**files, &id, terms, now)?)
-    }
-
-    /// The window's answer to a `NeedConsent` event: the request id and the
-    /// decision, nothing else. The device is the one the turn was sent for,
-    /// kept by the backend (DESIGN.md 4.9.9, F-DEV-07).
-    #[tauri::command]
-    pub fn consent_answer(
-        request_id: String,
-        allow: bool,
-        catalog: State<'_, CatalogState>,
-        consent: State<'_, Consent>,
-        files: State<'_, Arc<ConversationFiles>>,
-        ai: State<'_, crate::ai_commands::AiState>,
-    ) -> Result<Answer, CatalogError> {
-        let now = OffsetDateTime::now_utc();
-        ai.answer_consent(&catalog, &consent, &**files, &request_id, allow, now)
+        Ok(queue.change_tag_terms(&catalog, &**files, &id, terms, now)?)
     }
 }
 
@@ -506,37 +352,13 @@ mod tests {
     use crate::catalog::{CatalogState, DeviceForm};
     use serde_json::json;
     use serux_store::device::AiSettings;
-    use serux_store::endpoints::{Endpoint, Location, Protocol, ToolSupport};
     use serux_store::testutil::TempDir;
     use serux_types::event::{Actor, EventType};
-    use serux_types::ids::EndpointId;
     use std::sync::Mutex;
     use time::macros::datetime;
 
     fn now() -> time::OffsetDateTime {
         datetime!(2026-11-21 10:00:00 UTC)
-    }
-
-    fn eid(s: &str) -> EndpointId {
-        EndpointId::new(s).unwrap()
-    }
-
-    fn endpoint(id: &str, location: Location) -> Endpoint {
-        Endpoint {
-            id: eid(id),
-            name: format!("Name of {id}"),
-            protocol: Protocol::Anthropic,
-            base_url: "https://example.invalid".into(),
-            model: "m".into(),
-            location,
-            key_ref: None,
-            effort: None,
-            compat: None,
-            proxy: None,
-            fallbacks: None,
-            context_tokens: None,
-            tools: ToolSupport::Yes,
-        }
     }
 
     /// Records appended events; `fail` makes every append fail.
@@ -545,7 +367,6 @@ mod tests {
         events: Mutex<Vec<(String, EventType, Actor, serde_json::Value)>>,
         fail: Mutex<Option<AuditError>>,
         ok_left: Mutex<Option<usize>>,
-        agreed: Mutex<Vec<String>>,
     }
 
     impl FakeSink {
@@ -565,12 +386,6 @@ mod tests {
     }
 
     impl AuditSink for FakeSink {
-        fn conversation_consent(&self, endpoint: &str) -> bool {
-            self.agreed.lock().unwrap().iter().any(|e| e == endpoint)
-        }
-        fn note_conversation_consent(&self, endpoint: &str) {
-            self.agreed.lock().unwrap().push(endpoint.to_owned());
-        }
         fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
             if let Some(e) = *self.fail.lock().unwrap() {
                 return Err(e);
@@ -595,7 +410,7 @@ mod tests {
         _dir: TempDir,
         catalog: CatalogState,
         sink: FakeSink,
-        consent: Consent,
+        queue: AuditQueue,
     }
 
     fn rig() -> Rig {
@@ -607,213 +422,13 @@ mod tests {
                 ..DeviceForm::default()
             })
             .unwrap();
-        let consent = Consent::open(dir.path()).unwrap();
+        let queue = AuditQueue::open(dir.path()).unwrap();
         Rig {
             _dir: dir,
             catalog,
             sink: FakeSink::default(),
-            consent,
+            queue,
         }
-    }
-
-    fn check(r: &Rig, ep: &Endpoint) -> Gate {
-        r.consent
-            .check(&r.catalog, &r.sink, "thor-a", ep, "hello")
-            .unwrap()
-    }
-
-    #[test]
-    fn a_conversation_without_a_device_asks_once_per_endpoint_and_keeps_it_out_of_profiles() {
-        let r = rig();
-        let ep = endpoint("lab", Location::Cloud);
-        let ask = |r: &Rig| {
-            r.consent
-                .check(&r.catalog, &r.sink, NO_DEVICE, &ep, "hello")
-                .unwrap()
-        };
-
-        assert!(matches!(ask(&r), Gate::Need(n) if n.device_id.is_empty()));
-        let answer = r
-            .consent
-            .answer(&r.catalog, &r.sink, NO_DEVICE, &ep.id, true, now())
-            .unwrap();
-
-        assert_eq!(answer, Answer::Send);
-        assert!(matches!(ask(&r), Gate::Proceed), "asked once");
-        assert_eq!(r.sink.types(), vec![EventType::ConsentCloud]);
-        assert_eq!(r.sink.events.lock().unwrap()[0].0, NO_DEVICE);
-        assert!(
-            !r.catalog
-                .device("thor-a")
-                .unwrap()
-                .has_cloud_consent(&ep.id),
-            "no device profile was touched"
-        );
-        let other = endpoint("other", Location::Cloud);
-        let again = r
-            .consent
-            .check(&r.catalog, &r.sink, NO_DEVICE, &other, "x")
-            .unwrap();
-        assert!(
-            matches!(again, Gate::Need(_)),
-            "another endpoint asks again"
-        );
-    }
-
-    #[test]
-    fn declining_without_a_device_is_recorded_and_not_remembered() {
-        let r = rig();
-        let ep = endpoint("lab", Location::Cloud);
-
-        let out = r
-            .consent
-            .answer(&r.catalog, &r.sink, NO_DEVICE, &ep.id, false, now())
-            .unwrap();
-
-        assert_eq!(out, Answer::Declined);
-        assert_eq!(r.sink.types(), vec![EventType::ConsentCloud]);
-        assert!(r.sink.agreed.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_private_endpoint_never_asks() {
-        let r = rig();
-
-        assert!(matches!(
-            check(&r, &endpoint("lab", Location::Private)),
-            Gate::Proceed
-        ));
-    }
-
-    #[test]
-    fn a_cloud_endpoint_without_consent_asks_and_sends_nothing() {
-        let r = rig();
-
-        match check(&r, &endpoint("c1", Location::Cloud)) {
-            Gate::Need(n) => {
-                assert_eq!(n.endpoint_id, "c1");
-                assert_eq!(n.endpoint_name, "Name of c1");
-                assert_eq!(n.preview.text, "hello");
-                assert_eq!(n.preview.bytes, 5);
-            }
-            Gate::Proceed => panic!("must ask before the first send"),
-        }
-        assert!(r.sink.types().is_empty(), "asking writes no consent event");
-    }
-
-    #[test]
-    fn refusing_sends_nothing_and_the_next_send_asks_again() {
-        let r = rig();
-        let c1 = endpoint("c1", Location::Cloud);
-        check(&r, &c1);
-
-        let out = r
-            .consent
-            .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), false, now())
-            .unwrap();
-
-        assert_eq!(out, Answer::Declined);
-        assert_eq!(r.sink.types(), vec![EventType::ConsentCloud]);
-        assert_eq!(
-            r.sink.payload(0),
-            json!({"endpoint_id": "c1", "allowed": false})
-        );
-        assert!(matches!(check(&r, &c1), Gate::Need(_)));
-        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_empty());
-    }
-
-    #[test]
-    fn agreeing_is_audited_saved_and_not_asked_again() {
-        let r = rig();
-        let c1 = endpoint("c1", Location::Cloud);
-
-        let out = r
-            .consent
-            .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), true, now())
-            .unwrap();
-
-        assert_eq!(out, Answer::Send);
-        assert_eq!(
-            r.sink.payload(0),
-            json!({"endpoint_id": "c1", "allowed": true})
-        );
-        assert_eq!(r.sink.events.lock().unwrap()[0].2, Actor::User);
-        assert!(matches!(check(&r, &c1), Gate::Proceed));
-    }
-
-    #[test]
-    fn agreement_survives_a_restart() {
-        let r = rig();
-        r.consent
-            .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), true, now())
-            .unwrap();
-
-        let reopened = CatalogState::open(r._dir.path().to_path_buf()).unwrap();
-
-        assert!(reopened
-            .device("thor-a")
-            .unwrap()
-            .has_cloud_consent(&eid("c1")));
-    }
-
-    #[test]
-    fn another_cloud_endpoint_asks_again() {
-        let r = rig();
-        r.consent
-            .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), true, now())
-            .unwrap();
-
-        assert!(matches!(
-            check(&r, &endpoint("c2", Location::Cloud)),
-            Gate::Need(_)
-        ));
-    }
-
-    #[test]
-    fn when_the_audit_write_fails_the_agreement_is_not_stored() {
-        let r = rig();
-        r.sink.fail_with(Some(AuditError::Failed));
-
-        let out = r
-            .consent
-            .answer(&r.catalog, &r.sink, "thor-a", &eid("c1"), true, now());
-
-        assert!(out.is_err());
-        assert!(r.catalog.device("thor-a").unwrap().cloud_consent.is_empty());
-    }
-
-    #[test]
-    fn a_short_preview_is_shown_whole_and_a_long_one_keeps_head_and_tail() {
-        let short = preview_of("abc");
-        assert_eq!(
-            (short.text.as_str(), short.bytes, short.truncated),
-            ("abc", 3, false)
-        );
-
-        let long = format!("HEAD{}TAIL", "x".repeat(10_000));
-        let p = preview_of(&long);
-
-        assert!(p.truncated);
-        assert_eq!(p.bytes, long.len());
-        assert!(p.text.starts_with("HEAD") && p.text.ends_with("TAIL"));
-        assert!(p.text.len() <= PREVIEW_LIMIT + 64, "{}", p.text.len());
-    }
-
-    #[test]
-    fn the_cut_never_splits_a_multibyte_character() {
-        let long = "灵".repeat(5_000);
-
-        let p = preview_of(&long);
-
-        assert!(p.truncated);
-        assert!(p.text.chars().all(|c| c == '灵' || !c.is_alphanumeric()));
-    }
-
-    #[test]
-    fn exactly_the_limit_is_not_cut() {
-        let p = preview_of(&"y".repeat(PREVIEW_LIMIT));
-
-        assert!(!p.truncated);
     }
 
     fn settings(off: &[&str], terms: &[&str]) -> AiSettings {
@@ -828,7 +443,7 @@ mod tests {
     fn changing_settings_writes_one_event_per_category_and_word_without_the_word() {
         let r = rig();
 
-        r.consent
+        r.queue
             .change_settings(
                 &r.catalog,
                 &r.sink,
@@ -837,7 +452,7 @@ mod tests {
                 now(),
             )
             .unwrap();
-        r.consent
+        r.queue
             .change_settings(
                 &r.catalog,
                 &r.sink,
@@ -868,7 +483,7 @@ mod tests {
     fn saving_unchanged_settings_writes_no_event() {
         let r = rig();
 
-        r.consent
+        r.queue
             .change_settings(&r.catalog, &r.sink, "thor-a", settings(&[], &[]), now())
             .unwrap();
 
@@ -879,7 +494,7 @@ mod tests {
     fn a_refused_change_writes_no_event() {
         let r = rig();
 
-        let out = r.consent.change_settings(
+        let out = r.queue.change_settings(
             &r.catalog,
             &r.sink,
             "thor-a",
@@ -895,7 +510,7 @@ mod tests {
     fn a_change_without_an_open_session_is_kept_and_written_before_the_next_send() {
         let r = rig();
         r.sink.fail_with(Some(AuditError::NoSession));
-        r.consent
+        r.queue
             .change_settings(
                 &r.catalog,
                 &r.sink,
@@ -910,12 +525,12 @@ mod tests {
             "the setting itself is saved"
         );
 
-        // A session opens: the next check writes the queued event first.
+        // A session opens: the next flush writes the queued event first.
         r.sink.fail_with(None);
-        check(&r, &endpoint("lab", Location::Private));
+        r.queue.flush(&r.sink).unwrap();
 
         assert_eq!(r.sink.types(), vec![EventType::RedactionChanged]);
-        check(&r, &endpoint("lab", Location::Private));
+        r.queue.flush(&r.sink).unwrap();
         assert_eq!(r.sink.types().len(), 1, "written once");
     }
 
@@ -923,7 +538,7 @@ mod tests {
     fn a_send_is_refused_while_a_queued_event_cannot_be_written() {
         let r = rig();
         r.sink.fail_with(Some(AuditError::NoSession));
-        r.consent
+        r.queue
             .change_settings(
                 &r.catalog,
                 &r.sink,
@@ -934,13 +549,7 @@ mod tests {
             .unwrap();
         r.sink.fail_with(Some(AuditError::Failed));
 
-        let out = r.consent.check(
-            &r.catalog,
-            &r.sink,
-            "thor-a",
-            &endpoint("lab", Location::Private),
-            "x",
-        );
+        let out = r.queue.flush(&r.sink);
 
         assert!(out.is_err(), "RL-10: no bytes without the audit record");
     }
@@ -960,7 +569,7 @@ mod tests {
             )
             .unwrap();
 
-        r.consent
+        r.queue
             .change_tag_terms(&r.catalog, &r.sink, "acme", vec!["falcon".into()], now())
             .unwrap();
 
@@ -982,7 +591,7 @@ mod tests {
     /// Change a term while the device has no session, so the event is queued.
     fn queue_a_term_event(r: &Rig) {
         r.sink.fail_with(Some(AuditError::NoSession));
-        r.consent
+        r.queue
             .change_settings(
                 &r.catalog,
                 &r.sink,
@@ -998,10 +607,10 @@ mod tests {
         let mut r = rig();
         queue_a_term_event(&r);
         // Crash: the in-memory state is gone, only the file is left.
-        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.queue = AuditQueue::open(r._dir.path()).unwrap();
         r.sink.fail_with(None);
 
-        check(&r, &endpoint("lab", Location::Private));
+        r.queue.flush(&r.sink).unwrap();
 
         assert_eq!(
             r.sink.types(),
@@ -1025,16 +634,10 @@ mod tests {
     fn a_new_instance_refuses_the_send_while_the_flush_fails_and_keeps_the_file() {
         let mut r = rig();
         queue_a_term_event(&r);
-        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.queue = AuditQueue::open(r._dir.path()).unwrap();
         r.sink.fail_with(Some(AuditError::Failed));
 
-        let out = r.consent.check(
-            &r.catalog,
-            &r.sink,
-            "thor-a",
-            &endpoint("lab", Location::Private),
-            "x",
-        );
+        let out = r.queue.flush(&r.sink);
 
         assert!(out.is_err(), "RL-10");
         assert_eq!(
@@ -1051,20 +654,11 @@ mod tests {
     fn a_partial_flush_keeps_only_the_events_not_yet_written() {
         let mut r = rig();
         queue_a_term_event(&r);
-        r.consent = Consent::open(r._dir.path()).unwrap();
+        r.queue = AuditQueue::open(r._dir.path()).unwrap();
         r.sink.fail_with(None);
         r.sink.fail_after(1);
 
-        assert!(r
-            .consent
-            .check(
-                &r.catalog,
-                &r.sink,
-                "thor-a",
-                &endpoint("l", Location::Private),
-                "x"
-            )
-            .is_err());
+        assert!(r.queue.flush(&r.sink).is_err());
 
         assert_eq!(r.sink.types().len(), 1);
         let left = std::fs::read_to_string(queue_file(&r)).unwrap();
@@ -1082,18 +676,18 @@ mod tests {
             .unwrap();
         r.sink.fail_with(Some(AuditError::NoSession));
         for (device, off) in [("thor-a", "known_token"), ("thor-b", "known_token")] {
-            r.consent
+            r.queue
                 .change_settings(&r.catalog, &r.sink, device, settings(&[off], &[]), now())
                 .unwrap();
         }
-        r.consent
+        r.queue
             .change_settings(&r.catalog, &r.sink, "thor-a", settings(&[], &[]), now())
             .unwrap();
 
         // The conversation directory now exists: flush writes all three, once.
         r.sink.fail_with(None);
-        r.consent.flush(&r.sink).unwrap();
-        r.consent.flush(&r.sink).unwrap();
+        r.queue.flush(&r.sink).unwrap();
+        r.queue.flush(&r.sink).unwrap();
 
         let devices: Vec<String> = r
             .sink
@@ -1114,7 +708,7 @@ mod tests {
         std::fs::create_dir(queue_file(&r)).unwrap();
         r.sink.fail_with(Some(AuditError::NoSession));
 
-        let out = r.consent.change_settings(
+        let out = r.queue.change_settings(
             &r.catalog,
             &r.sink,
             "thor-a",
@@ -1136,7 +730,7 @@ mod tests {
         // written: queuing would hide that, so the change is refused (DESIGN 4.9.13).
         r.sink.fail_with(Some(AuditError::Failed));
 
-        let out = r.consent.change_settings(
+        let out = r.queue.change_settings(
             &r.catalog,
             &r.sink,
             "thor-a",
@@ -1159,28 +753,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(Consent::open(r._dir.path()).is_err());
-    }
-
-    #[test]
-    fn consent_is_asked_once_per_endpoint_even_after_switching_back_and_forth() {
-        let r = rig();
-        let a = endpoint("a", Location::Cloud);
-        let b = endpoint("b", Location::Cloud);
-        let ask = |ep: &Endpoint| matches!(check(&r, ep), Gate::Need(_));
-        let yes = |ep: &Endpoint| {
-            r.consent
-                .answer(&r.catalog, &r.sink, "thor-a", &ep.id, true, now())
-                .unwrap()
-        };
-
-        assert!(ask(&a));
-        yes(&a);
-        assert!(ask(&b));
-        yes(&b);
-
-        assert!(!ask(&a), "A to B to A does not ask again");
-        assert!(!ask(&b));
+        assert!(AuditQueue::open(r._dir.path()).is_err());
     }
 
     #[test]

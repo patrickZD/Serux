@@ -14,8 +14,8 @@ use serux_types::event::{Actor, EventType};
 use time::OffsetDateTime;
 
 use crate::ai_commands::Env;
+use crate::audit_queue::{AuditEntry, AuditSink, NO_DEVICE};
 use crate::chat_log::{ChatRecord, ChatSink};
-use crate::consent::{AuditEntry, AuditSink, NO_DEVICE};
 use crate::conversation_sink::{Active, ConversationFiles};
 
 /// Read the lines of a stored conversation. An id that is not an id, or a
@@ -86,7 +86,7 @@ fn announce(
     now: OffsetDateTime,
 ) -> Result<(), Refusal> {
     let files = env.conversation();
-    env.consent().flush(files).map_err(|_| Refusal::Audit)?;
+    env.audit_queue().flush(files).map_err(|_| Refusal::Audit)?;
     let mut payload = json!({
         "endpoint_id": note.endpoint_id,
         "model": note.model,

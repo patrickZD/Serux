@@ -7,14 +7,13 @@ use serux_llm::{History, Opaque, RedactError, Redacted, Redactor, WireMessage};
 use serux_llm::{StreamEvent, TurnRequest};
 
 use crate::budget::ContextMeter;
-use crate::events::{AiEvent, EventBody, Item, ItemId, Preview, Reference, TurnError};
+use crate::events::{AiEvent, EventBody, Item, ItemId, Reference, TurnError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Idle,
     Preparing,
-    AwaitingConsent,
     Streaming,
     RunningTools,
     PausedAtStepLimit,
@@ -28,7 +27,7 @@ impl Phase {
     pub fn is_active(self) -> bool {
         matches!(
             self,
-            Phase::Preparing | Phase::AwaitingConsent | Phase::Streaming | Phase::RunningTools
+            Phase::Preparing | Phase::Streaming | Phase::RunningTools
         )
     }
 }
@@ -99,16 +98,6 @@ pub enum TurnStep {
     Opened {
         id: String,
     },
-    AwaitConsent {
-        /// Names this question; the answer must carry it (DESIGN.md 4.9.9).
-        request_id: String,
-        /// The device the turn was sent for; none for a conversation without one.
-        device: Option<String>,
-        endpoint_id: String,
-        endpoint_name: String,
-        preview: Preview,
-    },
-    ConsentGiven,
     /// The request goes out now. `user` is the new message it carries, if any
     /// (a resend and a continuation carry none).
     Sent {

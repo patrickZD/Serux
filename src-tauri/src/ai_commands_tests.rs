@@ -1,5 +1,5 @@
 //! The conversation against the real app pieces: session files, audit log,
-//! consent, redactor, credential store. Only the model is scripted.
+//! queued events, redactor, credential store. Only the model is scripted.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -18,9 +18,7 @@ use serux_types::secret::WriteBytes;
 use time::macros::datetime;
 
 use super::*;
-use crate::catalog::CatalogError;
 use crate::catalog::DeviceForm;
-use crate::consent::Answer;
 use crate::conversation_sink::ConversationFiles;
 use crate::device_session::NewConnection;
 use serux_store::meta::ConnectionConfig as Cfg;
@@ -42,7 +40,7 @@ key_ref = "cred://endpoint/main"
 struct TestEnv {
     dir: TempDir,
     catalog: CatalogState,
-    consent: Consent,
+    queue: AuditQueue,
     sessions: DeviceSessions,
     files: ConversationFiles,
     vault: CredentialVault,
@@ -57,8 +55,8 @@ impl Env for TestEnv {
     fn catalog(&self) -> &CatalogState {
         &self.catalog
     }
-    fn consent(&self) -> &Consent {
-        &self.consent
+    fn audit_queue(&self) -> &AuditQueue {
+        &self.queue
     }
     fn sessions(&self) -> &DeviceSessions {
         &self.sessions
@@ -167,7 +165,7 @@ fn rig(replies: Vec<Reply>) -> Rig {
     vault
         .save(&key, &WriteBytes::secret(b"sk-live-123456".to_vec()))
         .unwrap();
-    let consent = Consent::open(dir.path()).unwrap();
+    let queue = AuditQueue::open(dir.path()).unwrap();
     let sessions = DeviceSessions::new(dir.path().to_path_buf());
     let snapshot = catalog.snapshot_of("thor-a").unwrap();
     let session = sessions
@@ -177,7 +175,7 @@ fn rig(replies: Vec<Reply>) -> Rig {
     let env = Arc::new(TestEnv {
         dir,
         catalog,
-        consent,
+        queue,
         sessions,
         files,
         vault,
@@ -249,79 +247,27 @@ impl Rig {
             .filter_map(|l| l["type"].as_str().map(str::to_owned))
             .collect()
     }
-    /// The id of the newest `NeedConsent` question, as the window reads it.
-    fn request_id(&self) -> String {
-        let events = self.events.0.lock().unwrap();
-        let found = events.iter().rev().find_map(|e| match &e.body {
-            EventBody::NeedConsent { request_id, .. } => Some(request_id.clone()),
-            _ => None,
-        });
-        found.expect("a NeedConsent event")
-    }
-    /// Answer as the window does: with the request id and the decision only.
-    fn answer_with(&self, request_id: &str, allow: bool) -> Result<Answer, CatalogError> {
-        let env = &self.env;
-        let now = OffsetDateTime::now_utc();
-        self.ai.answer_consent(
-            &env.catalog,
-            &env.consent,
-            &env.files,
-            request_id,
-            allow,
-            now,
-        )
-    }
-    fn answer_consent_without_device(&self, allow: bool) {
-        self.answer_with(&self.request_id(), allow).unwrap();
-    }
-    fn answer_consent(&self, allow: bool) {
-        self.answer_with(&self.request_id(), allow).unwrap();
-    }
 }
 
 fn has(events: &[AiEvent], f: impl Fn(&EventBody) -> bool) -> bool {
     events.iter().any(|e| f(&e.body))
 }
 
+/// ADR-0048: a `cloud` endpoint is sent to at once. The secret is redacted
+/// before it leaves, `llm.request` is audited, and nothing asks for consent.
 #[test]
-fn ai_commands_a_cloud_endpoint_asks_first_and_nothing_is_written_or_sent_before_the_answer() {
+fn ai_commands_a_cloud_endpoint_sends_at_once_with_the_secret_redacted() {
     let r = rig(vec![answer()]);
     r.send("why? my key is sk-live-123456").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    assert!(r.adapter.requests().is_empty());
-    assert!(r.lines("chat.jsonl").is_empty());
-    assert!(!r.audit_types().contains(&"llm.request".to_owned()));
-    let shown = r
-        .events
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .find_map(|e| match &e.body {
-            EventBody::NeedConsent { preview, .. } => Some(preview.text.clone()),
-            _ => None,
-        });
-    assert!(
-        !shown.unwrap().contains("sk-live-123456"),
-        "the preview is the redacted text"
-    );
-}
-
-#[test]
-fn ai_commands_agreeing_sends_the_redacted_text_and_writes_audit_before_chat() {
-    let r = rig(vec![answer()]);
-    r.send("why? my key is sk-live-123456").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    r.answer_consent(true);
     assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnCompleted { .. }))));
     let sent = format!("{:?}", r.adapter.requests()[0].history);
-    assert!(!sent.contains("sk-live-123456"));
+    assert!(!sent.contains("sk-live-123456"), "redacted before it left");
     let types = r.audit_types();
-    let (consent, request) = (
-        types.iter().position(|t| t == "consent.cloud").unwrap(),
-        types.iter().position(|t| t == "llm.request").unwrap(),
+    assert!(types.contains(&"llm.request".to_owned()), "{types:?}");
+    assert!(
+        !types.iter().any(|t| t.starts_with("consent.")),
+        "no consent event is written: {types:?}"
     );
-    assert!(consent < request, "{types:?}");
     let chat = r.lines("chat.jsonl");
     assert_eq!(
         chat.iter()
@@ -329,21 +275,16 @@ fn ai_commands_agreeing_sends_the_redacted_text_and_writes_audit_before_chat() {
             .collect::<Vec<_>>(),
         ["out", "in"]
     );
-    assert!(!chat
-        .iter()
-        .any(|l| l.to_string().contains("sk-live-123456")));
-}
-
-#[test]
-fn ai_commands_refusing_consent_sends_nothing_and_writes_no_chat_line() {
-    let r = rig(vec![answer()]);
-    r.send("hi").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    r.answer_consent(false);
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnFailed { .. }))));
-    assert!(r.adapter.requests().is_empty());
-    assert!(r.lines("chat.jsonl").is_empty());
-    assert!(!r.audit_types().contains(&"llm.request".to_owned()));
+    let json = serde_json::to_string(&*r.events.0.lock().unwrap()).unwrap();
+    assert!(!json.contains("need_consent"), "no NeedConsent event");
+    assert!(!json.contains("awaiting_consent"), "no awaiting phase");
+    assert!(!r
+        .env
+        .catalog
+        .device("thor-a")
+        .map(|d| serde_json::to_string(&d).unwrap())
+        .unwrap()
+        .contains("cloud_consent"));
 }
 
 #[test]
@@ -360,10 +301,6 @@ fn ai_commands_a_redactor_failure_sends_nothing_and_audits_the_redaction_error()
         .filter(|l| l["type"] == "llm.error")
         .collect();
     assert_eq!(errors[0]["payload"]["category"], "redaction");
-    assert!(!has(&r.events.0.lock().unwrap(), |b| matches!(
-        b,
-        EventBody::NeedConsent { .. }
-    )));
 }
 
 #[test]
@@ -376,19 +313,6 @@ fn ai_commands_a_locked_credential_store_sends_nothing() {
     assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnFailed { error, .. } if error.kind == serux_agent::events::ErrorKind::Redaction))));
     assert!(r.adapter.requests().is_empty());
     assert!(r.lines("chat.jsonl").is_empty());
-}
-
-#[test]
-fn ai_commands_a_private_endpoint_never_asks() {
-    let r = rig(vec![answer()]);
-    let text = ENDPOINTS.replace("location = \"cloud\"", "location = \"private\"");
-    std::fs::write(r.env.home().join("endpoints.toml"), text).unwrap();
-    r.send("hi").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnCompleted { .. }))));
-    assert!(!has(&r.events.0.lock().unwrap(), |b| matches!(
-        b,
-        EventBody::NeedConsent { .. }
-    )));
 }
 
 fn session_files(r: &Rig) -> Vec<String> {
@@ -440,16 +364,14 @@ fn ai_decoupled_the_conversation_goes_on_after_the_last_connection_closes() {
 fn ai_decoupled_ai_events_go_to_the_conversation_and_none_to_the_device_session() {
     let r = rig(vec![answer()]);
     r.send("hi").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    r.answer_consent(true);
     assert!(r.until(|e| completed_turns(e) == 1));
 
     let types = r.audit_types();
-    for t in ["conversation.started", "consent.cloud", "llm.request"] {
+    for t in ["conversation.started", "llm.request"] {
         assert!(types.contains(&t.to_owned()), "{t} in {types:?}");
     }
     let session_events = std::fs::read_to_string(r.session.join("events.jsonl")).unwrap();
-    for t in ["llm.", "consent.", "conversation."] {
+    for t in ["llm.", "conversation."] {
         assert!(!session_events.contains(t), "{t} leaked into the session");
     }
     let request = r
@@ -459,47 +381,6 @@ fn ai_decoupled_ai_events_go_to_the_conversation_and_none_to_the_device_session(
         .unwrap();
     assert_eq!(request["payload"]["device"], "thor-a");
     assert_eq!(request["session_id"], r.env.files.active_id().unwrap());
-}
-
-#[test]
-fn ai_decoupled_without_a_device_consent_is_asked_once_and_kept_in_the_conversation() {
-    let r = rig(vec![answer(), answer()]);
-    let ask = |text: &str| {
-        r.ai.conversation()
-            .send(text.into(), vec![], None, false)
-            .unwrap();
-    };
-    ask("what is a watchdog");
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    r.answer_consent_without_device(true);
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    ask("and a second question");
-    assert!(r.until(|e| completed_turns(e) == 2));
-
-    let asked = r
-        .events
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
-        .count();
-    assert_eq!(asked, 1, "once per conversation and endpoint");
-    let consent = r
-        .lines("events.jsonl")
-        .into_iter()
-        .find(|l| l["type"] == "consent.cloud")
-        .unwrap();
-    assert!(consent["payload"]["device"].is_null());
-    assert!(
-        !r.env
-            .catalog
-            .device("thor-a")
-            .unwrap()
-            .has_cloud_consent(&EndpointId::new("main").unwrap()),
-        "no device profile was changed"
-    );
 }
 
 #[test]
@@ -563,7 +444,7 @@ fn ai_decoupled_settings_changes_with_no_conversation_wait_and_are_merged_at_the
     };
     let now = OffsetDateTime::now_utc();
     r.env
-        .consent
+        .queue
         .change_settings(&r.env.catalog, &r.env.files, "thor-a", settings, now)
         .unwrap();
     assert!(r.env.home().join("pending-events.jsonl").exists());
@@ -663,58 +544,47 @@ fn ask_without_device(r: &Rig, text: &str) {
         .unwrap();
 }
 
-fn consent_questions(r: &Rig) -> usize {
-    let events = r.events.0.lock().unwrap();
-    events
-        .iter()
-        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
-        .count()
-}
-
-/// A conversation without a device whose one `cloud` endpoint was agreed to.
-fn agreed_conversation(r: &Rig) -> String {
+/// ADR-0048: a conversation written before the confirmation was removed holds
+/// a `consent.cloud` event. Returns the id of such a conversation.
+fn conversation_with_an_old_consent_event(r: &Rig) -> String {
+    use serux_store::conversation_events::ConversationEvents;
+    use serux_store::events::EventDraft;
+    use serux_types::event::{Actor, EventType};
     ask_without_device(r, "what is a watchdog");
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    r.answer_consent_without_device(true);
     assert!(r.until(|e| completed_turns(e) == 1));
-    r.env.files.active_id().unwrap()
+    let id = r.env.files.active_id().unwrap();
+    r.ai.conversation().new_chat();
+    let mut log = ConversationEvents::open(&conv_dir(r, &id), &id).unwrap();
+    log.append(EventDraft {
+        ts: datetime!(2026-11-22 10:00:00 UTC),
+        event_type: EventType::ConsentCloud,
+        actor: Actor::User,
+        connection_id: None,
+        action_id: None,
+        payload: serde_json::json!({"endpoint_id": "main", "allowed": true, "device": null}),
+    })
+    .unwrap();
+    id
 }
 
 #[test]
-fn resume_op_a_consent_the_conversation_already_has_is_read_back_and_not_asked_again() {
+fn resume_op_a_conversation_with_an_old_consent_event_resumes_and_sends_at_once() {
     let r = rig(vec![answer(), answer()]);
-    let first = agreed_conversation(&r);
-    r.ai.conversation().new_chat();
+    let first = conversation_with_an_old_consent_event(&r);
 
     r.ai.conversation().resume(&first, None).unwrap();
     ask_without_device(&r, "and a second question");
 
     assert!(r.until(|e| completed_turns(e) == 2));
+    let json = serde_json::to_string(&*r.events.0.lock().unwrap()).unwrap();
+    assert!(!json.contains("need_consent"), "nothing is asked");
+    let types = r.audit_types();
+    assert!(types.contains(&"consent.cloud".to_owned()), "history kept");
     assert_eq!(
-        consent_questions(&r),
-        1,
-        "asked once, not again after resume"
+        types.iter().filter(|t| *t == "llm.request").count(),
+        2,
+        "{types:?}"
     );
-}
-
-#[test]
-fn resume_op_a_consent_of_another_conversation_is_not_borrowed() {
-    let r = rig(vec![answer(), answer(), answer()]);
-    let first = agreed_conversation(&r);
-    r.ai.conversation().new_chat();
-    ask_without_device(&r, "a different conversation");
-    assert!(r.until(|e| consent_questions_in(e) == 2));
-    r.answer_consent_without_device(false);
-
-    assert_eq!(consent_questions(&r), 2);
-    assert_ne!(r.env.files.active_id().unwrap(), first);
-}
-
-fn consent_questions_in(events: &[AiEvent]) -> usize {
-    events
-        .iter()
-        .filter(|e| matches!(e.body, EventBody::NeedConsent { .. }))
-        .count()
 }
 
 #[test]
@@ -831,7 +701,7 @@ fn resume_op_events_queued_while_no_conversation_was_open_are_merged_before_resu
         custom_terms: vec![],
     };
     r.env
-        .consent
+        .queue
         .change_settings(
             &r.env.catalog,
             &r.env.files,
@@ -885,7 +755,7 @@ fn resume_op_when_the_resumed_event_cannot_be_recorded_the_old_conversation_stay
     };
     let now = OffsetDateTime::now_utc();
     r.env
-        .consent
+        .queue
         .change_settings(&r.env.catalog, &r.env.files, "thor-a", settings, now)
         .unwrap();
     // A folder where the queue file is: merging the queue cannot finish.
@@ -905,7 +775,7 @@ fn resume_op_when_the_resumed_event_cannot_be_recorded_the_old_conversation_stay
     let _ = second;
 }
 
-// ---- consent belongs to the device the turn was sent for (F-DEV-07) ---------
+// ---- a second device, as a second tab would have -----------------------------
 
 /// A second device with its own open session, as a second tab would have.
 fn add_device_b(r: &Rig) -> PathBuf {
@@ -933,97 +803,6 @@ fn conn_b() -> NewConnection {
             auth: "password".into(),
         },
     }
-}
-
-fn consent_events(r: &Rig) -> Vec<serde_json::Value> {
-    r.lines("events.jsonl")
-        .into_iter()
-        .filter(|l| l["type"] == "consent.cloud")
-        .collect()
-}
-
-fn agreed_by(r: &Rig, device: &str) -> bool {
-    let id = EndpointId::new("main").unwrap();
-    r.env.catalog.device(device).unwrap().has_cloud_consent(&id)
-}
-
-#[test]
-fn consent_the_event_names_the_device_and_the_answer_is_recorded_for_it_only() {
-    let r = rig(vec![answer()]);
-    let b_session = add_device_b(&r);
-    r.send("hi").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    let named = r
-        .events
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .find_map(|e| match &e.body {
-            EventBody::NeedConsent { device_id, .. } => Some(device_id.clone()),
-            _ => None,
-        });
-    assert_eq!(named.unwrap().as_deref(), Some("thor-a"));
-
-    // The window may now show tab B. Its answer has no device to give: the
-    // old shape `(device, endpoint_id, allow)` no longer exists.
-    r.answer_with(&r.request_id(), true).unwrap();
-
-    assert!(agreed_by(&r, "thor-a"));
-    assert!(!agreed_by(&r, "thor-b"), "B's profile is untouched");
-    let events = consent_events(&r);
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["payload"]["device"], "thor-a");
-    let b_log = std::fs::read_to_string(b_session.join("events.jsonl")).unwrap();
-    assert!(!b_log.contains("consent."), "B's audit is untouched");
-    assert!(r.until(|e| completed_turns(e) == 1));
-}
-
-#[test]
-fn consent_a_stale_or_unknown_request_id_is_refused_and_records_nothing() {
-    let r = rig(vec![answer()]);
-    let nothing = r.answer_with("consent-1", true);
-    assert!(nothing.is_err(), "nothing is waiting yet");
-
-    r.send("hi").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    let refused = r.answer_with("consent-99", true);
-    assert!(refused.is_err());
-    assert!(!agreed_by(&r, "thor-a"));
-    assert!(consent_events(&r).is_empty());
-    assert!(r.adapter.requests().is_empty(), "the turn still waits");
-
-    r.answer_with(&r.request_id(), true).unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-    let again = r.answer_with(&r.request_id(), true);
-    assert!(again.is_err(), "a question is answered once");
-    assert_eq!(consent_events(&r).len(), 1);
-}
-
-#[test]
-fn consent_a_conversation_without_a_device_records_it_in_the_conversation_only() {
-    let r = rig(vec![answer()]);
-    ask_without_device(&r, "what is a watchdog");
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::NeedConsent { .. }))));
-    let named = r
-        .events
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .find_map(|e| match &e.body {
-            EventBody::NeedConsent { device_id, .. } => Some(device_id.clone()),
-            _ => None,
-        });
-    assert_eq!(named.unwrap(), None);
-
-    r.answer_with(&r.request_id(), true).unwrap();
-
-    assert!(!agreed_by(&r, "thor-a"), "no device profile changed");
-    let events = consent_events(&r);
-    assert_eq!(events.len(), 1);
-    assert!(events[0]["payload"]["device"].is_null());
-    assert!(r.until(|e| completed_turns(e) == 1));
 }
 
 // ---- reference cards belong to the device they were taken from (T60) --------
@@ -1201,7 +980,7 @@ fn ai_preview_of_a_later_message_has_no_context_block_just_like_the_request() {
 }
 
 #[test]
-fn ai_preview_sends_nothing_asks_nothing_and_leaves_the_conversation_alone() {
+fn ai_preview_sends_nothing_and_leaves_the_conversation_alone() {
     let r = rig(vec![answer()]);
     write_record(&r, "thor-a", &conn(), &["a", "b"]);
     let before = r.ai.conversation().snapshot();
@@ -1210,15 +989,10 @@ fn ai_preview_sends_nothing_asks_nothing_and_leaves_the_conversation_alone() {
         .unwrap();
 
     assert!(r.adapter.requests().is_empty());
-    assert!(!has(&r.events.0.lock().unwrap(), |b| matches!(
-        b,
-        EventBody::NeedConsent { .. }
-    )));
     assert!(
         r.conversation_dir().is_none(),
         "no conversation file opened"
     );
-    assert_eq!(consent_questions(&r), 0);
     let after = r.ai.conversation().snapshot();
     assert_eq!(before.seq, after.seq);
     assert_eq!(before.items.len(), after.items.len());

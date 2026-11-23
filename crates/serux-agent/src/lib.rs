@@ -29,9 +29,9 @@ pub mod tools;
 mod turn;
 
 pub use conversation::{
-    ConsentTarget, Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
+    Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
 };
-pub use events::{AiEvent, EventBody, Item, Preview, Reference};
+pub use events::{AiEvent, EventBody, Item, Reference};
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
     RedactorSource, TextRedactor,

@@ -85,28 +85,7 @@ fn start_turn(s: &mut State, at_ms: u64, endpoint: EndpointRef, out: &mut Vec<Ai
 
 fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) {
     match (s.phase, step) {
-        (
-            Phase::Preparing,
-            TurnStep::AwaitConsent {
-                request_id,
-                device,
-                endpoint_id,
-                endpoint_name,
-                preview,
-            },
-        ) => {
-            s.phase = Phase::AwaitingConsent;
-            let body = EventBody::NeedConsent {
-                request_id,
-                device_id: device,
-                endpoint_id,
-                endpoint_name,
-                preview,
-            };
-            s.emit(out, body);
-        }
         (Phase::Preparing, TurnStep::Opened { id }) => opened(s, id, out),
-        (Phase::AwaitingConsent, TurnStep::ConsentGiven) => s.phase = Phase::Preparing,
         (Phase::Preparing, TurnStep::Sent { user }) => {
             s.phase = Phase::Streaming;
             if let Some(message) = user {

@@ -7,7 +7,7 @@ use serux_llm::{ContentBlock, LlmError, Redacted, Role, StopReason, StreamEvent}
 use crate::events::{AiEvent, Item, ToolState, TurnError};
 use crate::reduce::reduce;
 use crate::state::{Control, Phase, State, Step, TurnStep};
-use crate::testkit::{consent_needed, endpoint, user_message};
+use crate::testkit::{endpoint, user_message};
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -17,7 +17,6 @@ enum Op {
     Abort,
     Reset,
     Sent(bool),
-    Consent(bool),
     Text(String),
     Think(String),
     ToolStart(u8),
@@ -36,7 +35,6 @@ fn op() -> impl Strategy<Value = Op> {
         2 => Just(Op::Abort),
         1 => Just(Op::Reset),
         3 => any::<bool>().prop_map(Op::Sent),
-        1 => any::<bool>().prop_map(Op::Consent),
         4 => "[a-z ]{1,6}".prop_map(Op::Text),
         1 => "[a-z]{1,4}".prop_map(Op::Think),
         3 => (0u8..4).prop_map(Op::ToolStart),
@@ -119,15 +117,6 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
             let user = with_user.then(|| user_message("u"));
             turn(s, 0, TurnStep::Sent { user })
         }
-        Op::Consent(ask) => turn(
-            s,
-            0,
-            if *ask {
-                consent_needed()
-            } else {
-                TurnStep::ConsentGiven
-            },
-        ),
         Op::Text(t) => turn(s, 0, TurnStep::Model(StreamEvent::TextDelta(t.clone()))),
         Op::Think(t) => turn(s, 0, TurnStep::Model(StreamEvent::ThinkingDelta(t.clone()))),
         Op::ToolStart(i) => turn(

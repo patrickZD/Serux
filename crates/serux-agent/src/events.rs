@@ -117,7 +117,6 @@ pub enum ErrorKind {
     InvalidRequest,
     Redaction,
     EgressDenied,
-    Declined,
     Internal,
 }
 
@@ -222,16 +221,6 @@ pub fn stop_reason_code(reason: StopReason) -> &'static str {
     }
 }
 
-/// The redacted content of a turn waiting for the first-send confirmation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Preview {
-    pub text: String,
-    /// Size of the whole redacted content, not of `text`.
-    pub bytes: usize,
-    pub truncated: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(
     tag = "type",
@@ -253,16 +242,6 @@ pub enum EventBody {
     },
     ItemCompleted {
         item: Item,
-    },
-    NeedConsent {
-        /// The answer must name this id; any other id is refused.
-        request_id: String,
-        /// The device the turn was sent for. The consent is recorded for it,
-        /// whatever tab the window shows when the person answers.
-        device_id: Option<String>,
-        endpoint_id: String,
-        endpoint_name: String,
-        preview: Preview,
     },
     StepLimit {
         turn: u64,

@@ -4,7 +4,7 @@ use serux_llm::{
     ContentBlock, Redacted, RefusalDetails, Role, StopReason, StreamEvent, Usage, WireMessage,
 };
 
-use crate::events::{AiEvent, EventBody, Preview, TurnError};
+use crate::events::{AiEvent, EventBody, TurnError};
 use crate::reduce::reduce;
 use crate::state::{Control, EndpointRef, State, Step, TurnStep, UserInput};
 
@@ -127,20 +127,6 @@ pub fn tool_done(s: &mut State, id: &str) -> Vec<AiEvent> {
 
 pub fn fail(s: &mut State, error: TurnError) -> Vec<AiEvent> {
     turn(s, TurnStep::Fail(error))
-}
-
-pub fn consent_needed() -> TurnStep {
-    TurnStep::AwaitConsent {
-        request_id: "consent-1".into(),
-        device: Some("thor-a".into()),
-        endpoint_id: "main".into(),
-        endpoint_name: "Main".into(),
-        preview: Preview {
-            text: "x".into(),
-            bytes: 1,
-            truncated: false,
-        },
-    }
 }
 
 pub fn bodies(events: &[AiEvent]) -> Vec<&EventBody> {

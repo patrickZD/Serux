@@ -67,7 +67,7 @@ pub enum EventType {
     SessionEnded,
     #[serde(rename = "network.rejected")]
     NetworkRejected,
-    /// The customer's first-send agreement (or refusal) for one `cloud` endpoint.
+    /// Not written any more (ADR-0048). Older logs hold it, so it still reads.
     #[serde(rename = "consent.cloud")]
     ConsentCloud,
     /// A redaction category switched on or off, or a custom word added or removed.

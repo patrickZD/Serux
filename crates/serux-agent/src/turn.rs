@@ -1,18 +1,17 @@
 //! The turn task: the driver of `reduce` (DESIGN.md 4.9.10). It only talks to
 //! the world between two awaits and hands every result to `reduce` as a step.
-//! The order of every request is fixed: redact, consent, audit, send, record.
+//! The order of every request is fixed: redact, flush queued audit, audit, send, record.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
 use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, WireMessage};
-use tokio::sync::oneshot;
 
 use crate::assistant::message_body;
-use crate::conversation::{PendingConsent, Shared};
+use crate::conversation::Shared;
 use crate::events::{ErrorKind, TurnError};
-use crate::ports::{Gate, Refusal, Resolved, TurnCtx, TurnPort};
+use crate::ports::{Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT};
 use crate::state::{Phase, TurnStep, UserInput};
 use crate::tool_loop;
@@ -29,7 +28,6 @@ enum Next {
 /// The new user message of a request, redacted, and the context block it carries.
 struct Prepared {
     message: WireMessage,
-    text: String,
     context: Option<String>,
 }
 
@@ -117,9 +115,8 @@ async fn request(
         Ok(p) => p,
         Err(error) => return fail(shared, gen, error),
     };
-    let text = prepared.as_ref().map_or("", |p| p.text.as_str());
-    if let Err(error) = consent(shared, gen, &*port, text).await {
-        return fail(shared, gen, error);
+    if let Err(refusal) = port.flush_queued() {
+        return fail(shared, gen, refusal_error(refusal));
     }
     let user = prepared.as_ref().map(|p| p.message.clone());
     let req = build_request(shared, res, user.as_ref());
@@ -134,9 +131,9 @@ async fn request(
     stream(shared, gen, res, &*port, cancel, req).await
 }
 
-/// The first request of a conversation creates its files, before consent and
-/// before anything is redacted for sending (DESIGN.md 4.9.13). Later requests
-/// find them open and do nothing.
+/// The first request of a conversation creates its files, before anything is
+/// redacted for sending (DESIGN.md 4.9.13). Later requests find them open and
+/// do nothing.
 async fn open_files(shared: &Arc<Shared>, gen: u64) -> Result<(), Refusal> {
     let (id, device, opened) = {
         let g = shared.lock();
@@ -218,68 +215,11 @@ fn prepare(
     let redacted =
         prompt::redacted_user_text(port.redactor(), context.as_deref(), &input.text, &refs)
             .map_err(|_| refusal_error(Refusal::Redaction))?;
-    let text = redacted.as_str().to_owned();
     let message = WireMessage {
         role: Role::User,
         blocks: vec![ContentBlock::Text(redacted)],
     };
-    Ok(Some(Prepared {
-        message,
-        text,
-        context,
-    }))
-}
-
-/// First send to a `cloud` endpoint: pause until the window answers.
-async fn consent(
-    shared: &Shared,
-    gen: u64,
-    port: &dyn TurnPort,
-    redacted: &str,
-) -> Result<(), TurnError> {
-    let gate = port.gate(redacted).map_err(refusal_error)?;
-    let Gate::Need {
-        endpoint_name,
-        preview,
-    } = gate
-    else {
-        return Ok(());
-    };
-    let (tx, rx) = oneshot::channel();
-    {
-        let at_ms = shared.now_ms();
-        let mut g = shared.lock();
-        let endpoint_id = g.state.endpoint().map(|e| e.id.clone()).unwrap_or_default();
-        // The device is the one this turn was sent for: nothing the window
-        // does later changes where the consent is recorded.
-        let device = g.device.clone();
-        let request_id = g.next_consent_id();
-        g.consent = Some(PendingConsent {
-            request_id: request_id.clone(),
-            device: device.clone(),
-            endpoint_id: endpoint_id.clone(),
-            tx,
-        });
-        let step = TurnStep::AwaitConsent {
-            request_id,
-            device,
-            endpoint_id,
-            endpoint_name,
-            preview,
-        };
-        g.apply_turn(gen, at_ms, step);
-    }
-    match rx.await {
-        Ok(true) => {
-            shared.turn_step(gen, TurnStep::ConsentGiven);
-            Ok(())
-        }
-        _ => Err(TurnError::new(
-            ErrorKind::Declined,
-            false,
-            "the first send to this endpoint was not agreed to",
-        )),
-    }
+    Ok(Some(Prepared { message, context }))
 }
 
 fn build_request(

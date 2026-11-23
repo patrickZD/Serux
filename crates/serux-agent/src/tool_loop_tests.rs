@@ -15,8 +15,8 @@ use crate::budget::BUDGET_EXHAUSTED;
 use crate::conversation::Conversation;
 use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
 use crate::ports::{
-    EventSink, Gate, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved,
-    TurnCtx, TurnPort,
+    EventSink, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved, TurnCtx,
+    TurnPort,
 };
 use crate::prompt::ContextInfo;
 use crate::reduce::STOPPED_TOOL_TEXT;
@@ -146,8 +146,8 @@ impl TurnPort for Port {
     fn redactor(&self) -> &dyn Redactor {
         &Mask
     }
-    fn gate(&self, _redacted: &str) -> Result<Gate, Refusal> {
-        Ok(Gate::Proceed)
+    fn flush_queued(&self) -> Result<(), Refusal> {
+        Ok(())
     }
     fn start_request(&self, body: &Value, _bytes: usize) -> Result<(), Refusal> {
         self.0.note("out", body.clone());
