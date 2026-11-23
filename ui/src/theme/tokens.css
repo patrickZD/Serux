@@ -54,10 +54,18 @@
   --srx-tag-sand: #d9b080;
   --srx-tag-steel: #a3b4c8;
 
-  --srx-term-bg: #202020;
+  /* Status bar icons and window close button (mockup .sb-f-view, .sb-ses, .wbtn.close). */
+  --srx-sb-view: #b088ff;
+  --srx-sb-encoding: #199e70;
+  --srx-sb-toggle: #f5c07a;
+  --srx-sb-sessions: #3987e5;
+  --srx-win-close-bg: #c83030;
+  --srx-win-close-fg: #ffffff;
+
+  --srx-term-bg: #05070a;
   --srx-term-fg: #dcdfe4;
   --srx-term-cursor: #7cc4ff;
-  --srx-term-cursor-accent: #202020;
+  --srx-term-cursor-accent: #05070a;
   --srx-term-selection: #1d3a66;
   --srx-term-ansi-0: #2c2e33;
   --srx-term-ansi-1: #f1707a;
@@ -105,6 +113,13 @@
   --srx-tag-indigo: #3341b8;
   --srx-tag-sand: #7a4f18;
   --srx-tag-steel: #3f5269;
+
+  --srx-sb-view: #6940d6;
+  --srx-sb-encoding: #1baf7a;
+  --srx-sb-toggle: #a36810;
+  --srx-sb-sessions: #2a78d6;
+  --srx-win-close-bg: #c83030;
+  --srx-win-close-fg: #ffffff;
 
   --srx-term-bg: #f8f9fb;
   --srx-term-fg: #1a1d24;

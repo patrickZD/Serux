@@ -259,7 +259,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   height: 24px;
   box-sizing: border-box;
   padding: 0 12px;
@@ -275,7 +275,7 @@
 .srx-statusbar__right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -303,19 +303,19 @@
 }
 
 .srx-statusbar__field--view > svg {
-  color: var(--srx-tag-violet);
+  color: var(--srx-sb-view);
 }
 
 .srx-statusbar__field--encoding > svg {
-  color: var(--srx-tag-teal);
+  color: var(--srx-sb-encoding);
 }
 
 .srx-statusbar__toggle > svg {
-  color: var(--srx-tag-sand);
+  color: var(--srx-sb-toggle);
 }
 
 .srx-statusbar__sessions > svg {
-  color: var(--srx-tag-pink);
+  color: var(--srx-sb-sessions);
 }
 
 .srx-statusbar__toggle {
@@ -691,7 +691,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 10px 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -706,8 +706,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: 4px 10px;
+  font-size: 12.5px;
   color: var(--srx-fg-primary);
   background: none;
   border: 0;
@@ -827,13 +827,10 @@
   cursor: default;
 }
 
-.srx-menu__item[aria-checked="true"] {
-  color: var(--srx-accent-primary);
-}
-
 .srx-menu__item[aria-checked="true"]::before {
   content: "\2713";
   margin-right: 6px;
+  color: var(--srx-accent-primary);
 }
 
 .srx-menu__sep {
@@ -851,7 +848,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
+  width: 40px;
   color: var(--srx-fg-primary);
   background: none;
   border: 0;
@@ -863,8 +860,8 @@
 }
 
 .srx-winbtn--close:hover {
-  background: var(--srx-risk-r3);
-  color: var(--srx-bg-base);
+  background: var(--srx-win-close-bg);
+  color: var(--srx-win-close-fg);
 }
 
 /* Resize hit areas on the window edge (ADR-0028): sides 4 px, corners 8 by 8. */
@@ -939,8 +936,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   color: var(--srx-fg-muted);
   background: none;
@@ -981,8 +978,23 @@
   background: color-mix(in srgb, var(--srx-accent-primary) 22%, transparent);
 }
 
+.srx-devbar__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The capsules keep their size; a long name is cut with an ellipsis instead. */
+.srx-devbar__title .srx-tagrow {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
 .srx-devbar__name {
   display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
   padding: 0;
   font: inherit;

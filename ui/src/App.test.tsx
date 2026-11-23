@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import pkg from "../../package.json";
 import { App } from "./App";
 import { liveAiApi } from "./ai/api";
 import type { FakeAi } from "./ai/fakeApi";
@@ -21,6 +22,7 @@ const h = vi.hoisted(() => {
     stateHandlers: [] as Array<(e: unknown) => void>,
     promptHandlers: [] as Array<(p: unknown) => void>,
     shown: [] as Array<[string, number[]]>,
+    termCalls: [] as string[],
     answered: [] as unknown[],
     panelProps: [] as Array<{
       connectionId: string;
@@ -288,6 +290,9 @@ vi.mock("./terminal/TerminalPanel", async () => {
       scrollbackLines?: number;
       fontSize?: number;
       attach?: (id: string, sink: (b: Uint8Array, at: number) => void) => Promise<unknown>;
+      view?: { mode: string; charset: string };
+      showTimes?: boolean;
+      onCommands?: (c: { copy: () => void; paste: () => void; find: () => void } | null) => void;
     }) => {
       h.panelProps.push({
         connectionId: props.connectionId,
@@ -302,12 +307,32 @@ vi.mock("./terminal/TerminalPanel", async () => {
           h.shown.push([props.connectionId, [...bytes]]);
         });
       }, []);
-      return <div data-testid={`terminal-${props.connectionId}`} data-focus-scope="terminal" tabIndex={-1} />;
+      react.useEffect(() => {
+        const id = props.connectionId;
+        props.onCommands?.({
+          copy: () => h.termCalls.push(`${id}:copy`),
+          paste: () => h.termCalls.push(`${id}:paste`),
+          find: () => h.termCalls.push(`${id}:find`),
+        });
+        return () => props.onCommands?.(null);
+      }, []);
+      return (
+        <div
+          data-testid={`terminal-${props.connectionId}`}
+          data-focus-scope="terminal"
+          tabIndex={-1}
+          data-mode={props.view?.mode}
+          data-charset={props.view?.charset}
+          data-times={String(props.showTimes)}
+        />
+      );
     },
   };
 });
 vi.mock("./device/DevicePanel", () => ({
-  DevicePanel: () => <div data-testid="device-panel" />,
+  DevicePanel: ({ startNew = false }: { startNew?: boolean }) => (
+    <div data-testid="device-panel" data-start-new={String(startNew)} />
+  ),
 }));
 vi.mock("./serial/NewSerialDialog", () => ({
   NewSerialDialog: (props: {
@@ -384,6 +409,7 @@ beforeEach(() => {
   h.stateHandlers = [];
   h.promptHandlers = [];
   h.shown = [];
+  h.termCalls = [];
   h.answered = [];
   h.panelProps = [];
   h.attached = [];
@@ -968,6 +994,143 @@ describe("App title bar menu", () => {
   });
 });
 
+describe("App menu wiring (S4)", () => {
+  const open = async (sessions: SessionView[] = []) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy());
+  };
+  const openMenu = (title: string) => fireEvent.click(screen.getByRole("menuitem", { name: title }));
+  const item = (name: string) =>
+    screen.queryByRole("menuitem", { name }) ?? screen.getByRole("menuitemcheckbox", { name });
+  const disabled = (name: string) => item(name).getAttribute("aria-disabled") === "true";
+  const withTab = async () => {
+    await open([view()]);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+  };
+  const terminal = () => screen.getByTestId("terminal-com:n60-com");
+
+  it("keeps copy, paste, find and the view items disabled on the welcome page", async () => {
+    await open();
+
+    openMenu("Edit");
+    for (const name of ["Copy", "Paste", "Find…"]) {
+      expect(disabled(name), name).toBe(true);
+    }
+    openMenu("View");
+    for (const name of ["Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"]) {
+      expect(disabled(name), name).toBe(true);
+    }
+  });
+
+  it("enables the wired items once a tab is selected and leaves only Send Break and Statistics disabled", async () => {
+    await withTab();
+
+    openMenu("Edit");
+    for (const name of ["Copy", "Paste", "Find…"]) {
+      expect(disabled(name), name).toBe(false);
+    }
+    openMenu("Session");
+    expect(disabled("Send Break")).toBe(true);
+    openMenu("Tools");
+    expect(disabled("Statistics…")).toBe(true);
+    openMenu("Device");
+    expect(disabled("New device…")).toBe(false);
+    openMenu("Help");
+    expect(disabled("Keyboard shortcuts")).toBe(false);
+    expect(disabled("About Serux")).toBe(false);
+  });
+
+  it.each([
+    ["Copy", "copy"],
+    ["Paste", "paste"],
+    ["Find…", "find"],
+  ])("runs %s on the selected terminal", async (name, call) => {
+    await withTab();
+
+    openMenu("Edit");
+    fireEvent.click(item(name));
+
+    expect(h.termCalls).toEqual([`com:n60-com:${call}`]);
+  });
+
+  it("ticks the view items from the connection's state and changes it from the menu", async () => {
+    await withTab();
+    const checked = (name: string) => item(name).getAttribute("aria-checked");
+
+    openMenu("View");
+    expect(["Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"].map(checked)).toEqual([
+      "true", "false", "true", "false", "true",
+    ]);
+
+    fireEvent.click(item("HEX view"));
+    expect(terminal().getAttribute("data-mode")).toBe("hex");
+    openMenu("View");
+    expect(["Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK"].map(checked)).toEqual([
+      "false", "true", "false", "false",
+    ]);
+
+    fireEvent.click(item("Encoding: GBK"));
+    expect(terminal().getAttribute("data-mode")).toBe("text");
+    expect(terminal().getAttribute("data-charset")).toBe("gbk");
+    openMenu("View");
+    expect(["Text view", "Encoding: UTF-8", "Encoding: GBK"].map(checked)).toEqual(["true", "false", "true"]);
+
+    fireEvent.click(item("Show timestamps"));
+    expect(terminal().getAttribute("data-times")).toBe("false");
+    openMenu("View");
+    expect(checked("Show timestamps")).toBe("false");
+
+    fireEvent.click(item("Encoding: UTF-8"));
+    expect(terminal().getAttribute("data-charset")).toBe("utf8");
+  });
+
+  it("opens the new-device form from Device, New device", async () => {
+    await open();
+
+    openMenu("Device");
+    fireEvent.click(item("New device…"));
+
+    expect(screen.getByTestId("device-panel").getAttribute("data-start-new")).toBe("true");
+  });
+
+  it("opens the device manager as a list, not the form, from Device, Device manager", async () => {
+    await open();
+
+    openMenu("Device");
+    fireEvent.click(item("Device manager…"));
+
+    expect(screen.getByTestId("device-panel").getAttribute("data-start-new")).toBe("false");
+  });
+
+  it("opens Settings at the keyboard shortcuts section from Help", async () => {
+    // jsdom has no scrollTo; the settings pane scrolls to the section it opens at.
+    Element.prototype.scrollTo = () => {};
+    await open();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Settings" }) as HTMLButtonElement).disabled).toBe(false));
+
+    openMenu("Help");
+    fireEvent.click(item("Keyboard shortcuts"));
+
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(within(dialog).getByRole("button", { name: "Keyboard shortcuts" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("shows a read-only About dialog with the package version, and closes it", async () => {
+    await open();
+
+    openMenu("Help");
+    fireEvent.click(item("About Serux"));
+
+    const dialog = screen.getByRole("dialog", { name: "About Serux" });
+    expect(dialog.textContent).toContain(pkg.version);
+    expect(within(dialog).queryAllByRole("textbox")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "About Serux" })).toBeNull();
+  });
+});
+
 describe("App settings", () => {
   const open = async () => {
     await ready();
@@ -1528,7 +1691,7 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
     await boot([view({ deviceId: "n60", status: "connected" })]);
 
     await waitFor(() => expect(within(item("N60")).getByRole("img", { name: "Connected" })).toBeTruthy());
-    expect(within(item("Thor")).getByText("Not connected")).toBeTruthy();
+    expect(within(item("Thor")).getByText("Offline")).toBeTruthy();
   });
 
   it("goes to the tab of a connection when it is clicked in the bar", async () => {
@@ -1587,18 +1750,6 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
     await waitFor(() => expect(within(bar()).getAllByRole("listitem")).toHaveLength(2));
   });
 
-  it("collapses from the title bar button, which says what it will do", async () => {
-    await boot();
-    const titleButton = () => document.querySelector('[data-part="collapse"]') as HTMLButtonElement;
-    await waitFor(() => expect(titleButton().disabled).toBe(false));
-    expect(titleButton().getAttribute("aria-label")).toBe("Collapse device bar");
-
-    fireEvent.click(titleButton());
-
-    expect(within(bar()).getAllByTestId("rail-device")).toHaveLength(2);
-    expect(titleButton().getAttribute("aria-label")).toBe("Expand device bar");
-  });
-
   it("puts the tab strip over the terminal only, so the device bar runs the full height beside it (figure 5)", async () => {
     await boot([view()]);
     await waitFor(() => expect(document.querySelector(".srx-tabs")).not.toBeNull());
@@ -1609,8 +1760,6 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
 
   it("ticks View, Device bar while the bar is open and clears the tick when it is collapsed", async () => {
     await boot();
-    const titleButton = () => document.querySelector('[data-part="collapse"]') as HTMLButtonElement;
-    await waitFor(() => expect(titleButton().disabled).toBe(false));
     const item = () => screen.getByRole("menuitemcheckbox", { name: "Device bar" });
 
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
@@ -1623,11 +1772,11 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
 
   it("shows the key of the device bar beside its menu item", async () => {
     await boot();
-    await waitFor(() => expect(document.querySelector('[data-part="collapse"]')?.getAttribute("title")).toContain("Ctrl+["));
+    expect(document.querySelector('[data-part="collapse"]')).toBeNull();
 
     fireEvent.click(screen.getByRole("menuitem", { name: "View" }));
 
-    expect(screen.getByRole("menuitemcheckbox", { name: "Device bar" }).textContent).toContain("Ctrl+[");
+    await waitFor(() => expect(screen.getByRole("menuitemcheckbox", { name: "Device bar" }).textContent).toContain("Ctrl+["));
   });
 
   it("reads the devices again when the device manager is closed, so a new one shows", async () => {

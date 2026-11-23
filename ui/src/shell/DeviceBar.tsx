@@ -105,7 +105,7 @@ export function DeviceBar({
       title={collapsed ? t("shell.expand") : t("shell.collapse")}
       onClick={onToggle}
     >
-      <Icon name={collapsed ? "panelOpen" : "panelClose"} size={18} />
+      <Icon name={collapsed ? "panelOpen" : "panelClose"} size={14} />
     </button>
   );
 
@@ -158,18 +158,20 @@ export function DeviceBar({
                 aria-label={d.name}
                 aria-current={selectedDevice === d.id ? "true" : undefined}
               >
-                <button
-                  type="button"
-                  className="srx-devbar__name"
-                  onClick={() => go(d.id)}
-                  onDoubleClick={() => goLast(d.id)}
-                >
-                  {d.name}
-                </button>
-                <TagPillRow tags={pills} />
+                <div className="srx-devbar__title">
+                  <button
+                    type="button"
+                    className="srx-devbar__name"
+                    onClick={() => go(d.id)}
+                    onDoubleClick={() => goLast(d.id)}
+                  >
+                    {d.name}
+                  </button>
+                  <TagPillRow tags={pills} />
+                </div>
                 <div className="srx-devbar__conns">
                   {mine.length === 0 ? (
-                    <span className="srx-devbar__off">{t("shell.notConnected")}</span>
+                    <span className="srx-devbar__off">{t("shell.offline")}</span>
                   ) : (
                     mine.map((c) => (
                       <button

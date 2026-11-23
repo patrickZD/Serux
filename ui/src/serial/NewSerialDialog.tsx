@@ -243,6 +243,11 @@ export function NewSerialDialog({
     return failureWords(f.kind, t);
   };
 
+  // Why Open cannot be pressed yet. `submit` still checks everything: this only
+  // keeps the button off until the two required choices exist (mockup figure 7).
+  const openBlocked: string | null =
+    device === undefined ? t("serial.chooseDevice") : selected === null ? t("serial.choosePort") : null;
+
   // `portName` is a port chosen by double-click, which cannot wait for the
   // state of the click that came first.
   const submit = (event?: React.FormEvent, portName?: string) => {
@@ -651,9 +656,19 @@ export function NewSerialDialog({
           <button type="button" onClick={onCancel}>
             {t("serial.cancel")}
           </button>
-          <button type="submit" disabled={busy}>
+          <button
+            type="submit"
+            disabled={busy || openBlocked !== null}
+            title={openBlocked ?? undefined}
+            aria-describedby={openBlocked === null ? undefined : `${ids}-open-why`}
+          >
             {t("serial.open")}
           </button>
+          {openBlocked !== null && (
+            <span id={`${ids}-open-why`} hidden>
+              {openBlocked}
+            </span>
+          )}
         </div>
       </form>
     </div>

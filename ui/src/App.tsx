@@ -67,10 +67,12 @@ import {
   type ByteSink,
   type TerminalConnection,
 } from "./terminal/channel";
-import { TerminalPanel, type AttachConnection } from "./terminal/TerminalPanel";
+import { TerminalPanel, type AttachConnection, type TerminalCommands } from "./terminal/TerminalPanel";
 import { StatsStore } from "./terminal/connectionStats";
 import { instrumentAttach } from "./terminal/instrument";
 import { useViewPrefs } from "./terminal/viewPrefs";
+import { viewMenuActions, viewMenuChecked } from "./shell/viewMenu";
+import { AboutDialog } from "./shell/AboutDialog";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { CloseConfirm } from "./shell/CloseConfirm";
@@ -99,7 +101,6 @@ const MENU_COMMANDS: Readonly<Record<string, string>> = {
   "session.close-tab": "terminal.close_tab",
   "view.sidebar": "device.toggle_sidebar",
   "view.ai-sidebar": "ai.toggle_sidebar",
-  "titlebar.collapse": "device.toggle_sidebar",
   "tools.palette": "palette.open",
 };
 
@@ -162,11 +163,17 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Where the settings open when something sends the person to one section.
-  const [settingsAt, setSettingsAt] = useState<"endpoints" | undefined>(undefined);
+  const [settingsAt, setSettingsAt] = useState<"endpoints" | "keys" | undefined>(undefined);
   // Once a session has been open in this window, closing the last one leads to
   // the home page and not back to the first-start welcome (DESIGN.md 3.1.11).
   const [everOpened, setEverOpened] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  // 0 shows the device list; a bigger number opens the new-device form, and a new number
+  // opens it afresh (Device, New device).
+  const [newDeviceKey, setNewDeviceKey] = useState(0);
+  // Copy, paste and find of each terminal, for the Edit menu. Plain functions, not state.
+  const termCommands = useRef<Record<string, TerminalCommands>>({});
   // The palette lists the devices as they are when it opens, so a device made a
   // moment ago is there. `null` means closed.
   const [paletteDevices, setPaletteDevices] = useState<PaletteDevice[] | null>(null);
@@ -589,20 +596,51 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     (serialConnections[tab.deviceId] ??= []).push({ name: tab.name, state: tab.status });
   }
 
+  // What acts on the shown terminal needs one: not on the welcome page, not under the device list.
+  const shownId = devicesOpen ? undefined : selectedTab?.connectionId;
+  const shownPrefs = viewPrefs.prefsOf(shownId ?? "");
+  const terminalActions: Record<string, () => void> =
+    shownId === undefined
+      ? {}
+      : {
+          // Looked up when run: the panel hands its commands over after the first render.
+          "edit.copy": () => termCommands.current[shownId]?.copy(),
+          "edit.paste": () => termCommands.current[shownId]?.paste(),
+          "edit.find": () => termCommands.current[shownId]?.find(),
+          ...viewMenuActions(
+            shownPrefs,
+            (next) => viewPrefs.setView(shownId, next),
+            (on) => viewPrefs.setShowTimes(shownId, on),
+          ),
+        };
+  const viewChecked = shownId === undefined ? {} : viewMenuChecked(shownPrefs);
+
   // Only what works today has an action; the rest of the menu is drawn disabled.
   const menuActions: Record<string, () => void> = {
+    ...terminalActions,
+    "device.new": () => {
+      setNewDeviceKey((k) => k + 1);
+      setDevicesOpen(true);
+    },
+    "help.keys": () => {
+      setSettingsAt("keys");
+      setSettingsOpen(true);
+    },
+    "help.about": () => setAboutOpen(true),
     "file.exit": () => void tauriWindow.close().catch(() => {}),
     "file.export": () => setExportOpen(true),
     "file.settings": () => setSettingsOpen(true),
     "session.new": openChooserFromKey,
     "session.new-serial": () => openDialog("serial"),
     "session.new-ssh": () => openDialog("ssh"),
-    "device.manager": () => setDevicesOpen(true),
+    "device.manager": () => {
+      setNewDeviceKey(0);
+      setDevicesOpen(true);
+    },
     "tools.palette": openPalette,
     ...(whatsNewFor(whatsNewVersion) === undefined ? {} : { "help.whats-new": whatsNew.show }),
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "view.ai-sidebar": () => setAiCollapsed((c) => !c),
-    "titlebar.collapse": () => setBarCollapsed((c) => !c),
     ...(shell.tabs.length > 1 ? { "session.next-tab": nextTab } : {}),
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void closing.request(selectedTab.connectionId) }),
   };
@@ -630,8 +668,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         api={tauriWindow}
         actions={menuActions}
         hints={hints}
-        collapsed={barCollapsed}
-        checked={{ "view.sidebar": !barCollapsed, "view.ai-sidebar": !aiCollapsed }}
+        checked={{ ...viewChecked, "view.sidebar": !barCollapsed, "view.ai-sidebar": !aiCollapsed }}
       />
       <RecoveryNotice />
       <Toolstrip
@@ -690,6 +727,13 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               attach={take(tab.connectionId)}
               view={viewPrefs.prefsOf(tab.connectionId).view}
               showTimes={viewPrefs.prefsOf(tab.connectionId).showTimes}
+              onCommands={(c) => {
+                if (c === null) {
+                  delete termCommands.current[tab.connectionId];
+                } else {
+                  termCommands.current[tab.connectionId] = c;
+                }
+              }}
               onReference={refs.add}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
             />
@@ -760,7 +804,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
                 {t("app.close")}
               </button>
             </div>
-            <DevicePanel />
+            <DevicePanel key={newDeviceKey} startNew={newDeviceKey > 0} />
           </div>
         )}
         <StatusBar
@@ -818,6 +862,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           }}
         />
       )}
+      {aboutOpen && <AboutDialog version={pkg.version} onClose={() => setAboutOpen(false)} />}
       {exportOpen && (
         <ExportDialog api={exportApi} initialDeviceId={selectedTab?.deviceId} onClose={() => setExportOpen(false)} />
       )}

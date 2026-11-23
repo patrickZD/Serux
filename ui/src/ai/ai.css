@@ -1,8 +1,8 @@
 /* The AI sidebar (DESIGN.md 3.6). Colors come from --srx-* variables only (RL-19). */
 .srx-ai {
   position: relative;
-  flex: 0 0 360px;
-  width: 360px;
+  flex: 0 0 440px;
+  width: 440px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -110,14 +110,28 @@
 }
 
 .srx-ai__msg {
+  position: relative;
+  padding-left: 14px;
   line-height: 1.6;
 }
 
-.srx-ai__msg--user {
-  padding: 8px 10px;
-  background: var(--srx-bg-base);
-  border: 1px solid var(--srx-line);
-  border-radius: 8px;
+/* Mockup figure 5: no frame; a 3px green bar on the left, a 1px line between messages. */
+.srx-ai__msg + .srx-ai__msg {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__msg--user::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: var(--srx-risk-r0);
+  border-radius: 3px;
+  opacity: 0.8;
 }
 
 .srx-ai__who {

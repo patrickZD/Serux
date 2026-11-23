@@ -23,25 +23,51 @@ function Caret() {
   return <span className="srx-ai__caret" aria-hidden="true" />;
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Local date and time as in the mockup: 2026-11-16 10:04:08. */
+function stampText(at: number): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** Role, then time and model when this window saw the item arrive (restored items show the role only). */
+function whoText(role: string, at: number | null, model: string | null): string {
+  const parts = [role];
+  if (at !== null) {
+    parts.push(stampText(at));
+  }
+  const line = parts.join(" ");
+  return model === null || model === "" ? line : `${line} · ${model}`;
+}
+
+interface ViewProps {
+  item: Item;
+  growing: boolean;
+  /** Primitives, not the meta object, so a new item's record does not redraw the others. */
+  at: number | null;
+  model: string | null;
+}
+
 /**
  * One item. Memoized on the item object: `chatState` makes a new object only for
  * the item an event touched, so a long message above the growing one is not
  * drawn again. Text goes in as text nodes or through the safe renderer (RL-15).
  */
-const MessageView = memo(function MessageView({ item, growing }: { item: Item; growing: boolean }) {
+const MessageView = memo(function MessageView({ item, growing, at, model }: ViewProps) {
   const { t } = useTranslation();
   switch (item.kind) {
     case "user":
       return (
         <div className="srx-ai__msg srx-ai__msg--user" data-item={item.itemId}>
-          <div className="srx-ai__who">{t("ai.you")}</div>
+          <div className="srx-ai__who">{whoText(t("ai.you"), at, null)}</div>
           <div className="srx-ai__text">{item.text}</div>
         </div>
       );
     case "assistant":
       return (
         <div className="srx-ai__msg srx-ai__msg--assistant" data-item={item.itemId}>
-          <div className="srx-ai__who">{t("ai.assistant")}</div>
+          <div className="srx-ai__who">{whoText(t("ai.assistant"), at, model)}</div>
           <Markdown text={item.text} />
           {growing && <Caret />}
           {item.interrupted && <div className="srx-ai__flag">{t("ai.interrupted")}</div>}
@@ -109,7 +135,12 @@ export function MessageList({ chat, onRetry, onNewChat }: MessageListProps) {
       {chat.items.length === 0 && <p className="srx-ai__empty">{t("ai.empty")}</p>}
       {chat.items.map((item) => (
         <Fragment key={item.itemId}>
-          <MessageView item={item} growing={chat.growing === item.itemId} />
+          <MessageView
+            item={item}
+            growing={chat.growing === item.itemId}
+            at={chat.meta[item.itemId]?.at ?? null}
+            model={chat.meta[item.itemId]?.model ?? null}
+          />
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.
             <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={onNewChat}>

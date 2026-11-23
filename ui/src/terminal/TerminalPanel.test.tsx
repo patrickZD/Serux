@@ -338,6 +338,20 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.resizeListeners).toHaveLength(0);
   });
 
+  it("hands the menu bar its copy, paste and find, opens the find bar from it, and takes them back on unmount (S4)", async () => {
+    const seen: Array<{ find: () => void } | null> = [];
+    const { unmount } = render(<TerminalPanel connectionId="a" onCommands={(c) => seen.push(c)} />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    const commands = seen[0];
+    expect(Object.keys(commands ?? {}).sort()).toEqual(["copy", "find", "paste"]);
+
+    act(() => commands?.find());
+
+    expect(screen.getByLabelText("Find")).toBeTruthy();
+    unmount();
+    expect(seen[seen.length - 1]).toBeNull();
+  });
+
   it("closes the session even if it was opened after unmount", async () => {
     // The open call is asynchronous. If the panel is gone before it finishes,
     // the new session must still be closed or it would leak.
@@ -1539,7 +1553,7 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
       fireEvent.change(box(), { target: { value: "why" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-      await waitFor(() => expect(api.sentRefs).toEqual([[{ connection: "com:a", fromLine: 1, count: 2 }]]));
+      await waitFor(() => expect(api.sentRefs).toEqual([[{ device: "thor", connection: "com:a", fromLine: 1, count: 2 }]]));
       await waitFor(() => expect(screen.queryByRole("list", { name: "Quoted terminal text" })).toBeNull());
     });
 

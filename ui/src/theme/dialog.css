@@ -117,14 +117,17 @@
 
 .srx-nf__g {
   display: grid;
-  /* Label columns size to their text so a short label sits next to its field. */
-  grid-template-columns: max-content 1fr max-content 1fr;
-  gap: 14px 12px;
+  /* Fixed label columns (mockup .g) so every group's fields start at the same edge. */
+  grid-template-columns: 96px 1fr 96px 1fr;
+  gap: 14px 16px;
   align-items: center;
 }
 
 .srx-nf__lb {
   color: var(--srx-fg-muted);
+  /* A label longer than the 96px column wraps instead of being cut off. */
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .srx-nf__span {
@@ -311,7 +314,7 @@
 
 @media (max-width: 640px) {
   .srx-nf__g {
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: 96px 1fr;
   }
 
   .srx-nf__span {
@@ -368,7 +371,7 @@
 }
 
 .srx-nf__g--one {
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: 96px 1fr;
 }
 
 .srx-nf__tags {

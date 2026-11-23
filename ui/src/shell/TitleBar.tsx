@@ -11,8 +11,9 @@ import { WindowControls } from "./WindowControls";
 
 /**
  * The title bar the window draws for itself (DESIGN.md 3.1.4, AC-42), left to
- * right: logo, menu, drag area, search, collapse, settings, divider, then the
- * window buttons, with close against the right edge (ADR-0036). Search, collapse
+ * right: logo, menu, drag area, search, settings, divider, then the
+ * window buttons, with close against the right edge (ADR-0036). There is no
+ * collapse button here: the device bar has its own in its title row. Search
  * and settings hold their place and are disabled until the features exist; the
  * settings button runs the same action as File, Settings once the app gives one.
  *
@@ -23,15 +24,12 @@ export function TitleBar({
   api,
   actions,
   hints = {},
-  collapsed = false,
   checked = {},
 }: {
   api: WindowApi;
   actions: Readonly<Record<string, () => void>>;
   /** The keys of the menu items that have one, by item id. */
   hints?: Readonly<Record<string, string>>;
-  /** Whether the device bar is collapsed, so the button says what it will do. */
-  collapsed?: boolean;
   /** The menu items that show a current state (a tick when on). */
   checked?: Readonly<Record<string, boolean>>;
 }) {
@@ -69,14 +67,6 @@ export function TitleBar({
           <Icon name="search" size={12} />
           <span className="srx-titlebar__prompt">{t("titlebar.searchPrompt")}</span>
           {hints["tools.palette"] !== undefined && <kbd className="srx-titlebar__hint">{hints["tools.palette"]}</kbd>}
-        </button>
-        <button type="button" className="srx-titlebar__btn" data-part="collapse"
-          aria-label={collapsed ? t("shell.expand") : t("shell.collapse")}
-          title={hints["titlebar.collapse"] === undefined ? undefined : `${collapsed ? t("shell.expand") : t("shell.collapse")} (${hints["titlebar.collapse"]})`}
-          disabled={actions["titlebar.collapse"] === undefined}
-          onClick={actions["titlebar.collapse"]}
-        >
-          <Icon name={collapsed ? "panelOpen" : "panelClose"} />
         </button>
         <button type="button" className="srx-titlebar__btn" data-part="settings"
           aria-label={t("titlebar.settings")}

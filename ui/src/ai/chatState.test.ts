@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AiEvent, AiEventBody, Item, Snapshot } from "./api";
 import { applyEvent, emptyChat, fromSnapshot, isRunning, type ChatState } from "./chatState";
@@ -316,5 +316,66 @@ describe("which item is still growing (T58)", () => {
     const s = fromSnapshot(snapshot({ phase: "streaming", items: [user(1, "q"), assistant(2, "par")] }));
     expect(s.growing).toBe(2);
     expect(fromSnapshot(snapshot({ items: [assistant(2, "done")] })).growing).toBeNull();
+  });
+});
+
+describe("window-side item metadata (time and model)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("records the arrival time of an item and the model of the turn it belongs to", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    let s = run(emptyChat(), [{ seq: 1, conversation: "c1", type: "conversation_changed", id: "c1" }]);
+    s = run(s, stream(2, [{ type: "turn_started", turn: 1, endpoint: "e", model: "model-a" }]));
+    vi.setSystemTime(2000);
+    s = run(s, stream(3, [{ type: "item_started", item: assistant(5, "") }]));
+    expect(s.meta[5]).toEqual({ at: 2000, model: "model-a" });
+  });
+
+  it("gives a user item a time and no model", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(500);
+    const s = run(fromSnapshot(snapshot()), stream(4, [{ type: "item_started", item: user(1, "hi") }]));
+    expect(s.meta[1]).toEqual({ at: 500, model: null });
+  });
+
+  it("keeps the first time when the same item is completed later, and does not touch other items", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100);
+    let s = run(fromSnapshot(snapshot()), stream(4, [
+      { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+      { type: "item_started", item: assistant(2, "a") },
+    ]));
+    const first = s.meta[2];
+    vi.setSystemTime(900);
+    s = run(s, stream(6, [{ type: "item_completed", item: assistant(2, "ab") }]));
+    expect(s.meta[2]).toBe(first);
+  });
+
+  it("leaves restored snapshot items without metadata", () => {
+    const s = fromSnapshot(snapshot({ items: [user(1, "hi"), assistant(2, "yo")] }));
+    expect(s.meta[1]).toBeUndefined();
+    expect(s.meta[2]).toBeUndefined();
+  });
+
+  it("keeps item and meta references stable for deltas of other items", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100);
+    let s = run(fromSnapshot(snapshot()), stream(4, [
+      { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
+      { type: "item_started", item: user(1, "q") },
+      { type: "item_started", item: assistant(2, "") },
+    ]));
+    const userItem = s.items[0];
+    const meta = s.meta;
+    s = run(s, stream(7, [{ type: "item_delta", itemId: 2, delta: "x" }]));
+    expect(s.items[0]).toBe(userItem);
+    expect(s.meta).toBe(meta);
+  });
+
+  it("clears the metadata on reset", () => {
+    let s = run(fromSnapshot(snapshot()), stream(4, [{ type: "item_started", item: user(1, "q") }]));
+    s = run(s, stream(5, [{ type: "reset" }]));
+    expect(s.meta).toEqual({});
   });
 });

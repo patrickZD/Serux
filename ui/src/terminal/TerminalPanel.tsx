@@ -38,6 +38,16 @@ export type AttachConnection = (
 
 /** Lines kept above the screen (`<SCROLLBACK_LINES>`, F-TERM-02). Older lines are in the session record. */
 export const SCROLLBACK_LINES = 10000;
+
+/**
+ * What the menu bar can ask of a terminal: the same actions as its right-click
+ * menu. Plain functions, so no terminal output passes through React state.
+ */
+export interface TerminalCommands {
+  copy: () => void;
+  paste: () => void;
+  find: () => void;
+}
 const DEFAULT_FONT_SIZE = 13;
 
 /** The text of every line in the terminal's buffer, for searching. */
@@ -68,6 +78,7 @@ export function TerminalPanel({
   showTimes = DEFAULT_VIEW_PREFS.showTimes,
   onReference,
   jumpTo = null,
+  onCommands,
 }: {
   connectionId: string;
   /**
@@ -110,6 +121,11 @@ export function TerminalPanel({
    * `atMs` is the row's receive time in the record, to tell repeats apart.
    */
   jumpTo?: { text: string; atMs: number | null; rows: number; nonce: number } | null;
+  /**
+   * Hands the owner this panel's copy, paste and find, for the menu bar (S4). Called with
+   * `null` when the panel goes away.
+   */
+  onCommands?: (commands: TerminalCommands | null) => void;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
   /** The person's font list for the terminal (settings). Empty means the built-in list. */
@@ -540,6 +556,20 @@ export function TerminalPanel({
     }
     term.focus();
   };
+
+  // The menu bar calls the latest runMenu, so what it does never works from a stale render.
+  const runMenuRef = useRef(runMenu);
+  runMenuRef.current = runMenu;
+  const onCommandsRef = useRef(onCommands);
+  onCommandsRef.current = onCommands;
+  useEffect(() => {
+    onCommandsRef.current?.({
+      copy: () => runMenuRef.current("copy"),
+      paste: () => runMenuRef.current("paste"),
+      find: () => runMenuRef.current("find"),
+    });
+    return () => onCommandsRef.current?.(null);
+  }, []);
 
   const closeMenu = () => {
     setMenu(null);

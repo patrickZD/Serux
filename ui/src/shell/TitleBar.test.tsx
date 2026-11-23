@@ -410,12 +410,22 @@ describe("TitleBar (AC-42)", () => {
     return w;
   };
 
-  it("is in the order logo, menu, drag area, search, collapse, settings, divider, window buttons", () => {
+  it("is in the order logo, menu, drag area, search, settings, divider, window buttons", () => {
     bar();
 
     const order = Array.from(document.querySelectorAll("[data-part]")).map((e) => e.getAttribute("data-part"));
 
-    expect(order).toEqual(["logo", "menu", "drag", "search", "collapse", "settings", "divider", "window"]);
+    expect(order).toEqual(["logo", "menu", "drag", "search", "settings", "divider", "window"]);
+  });
+
+  it("colors only the tick of a checked menu item, not its text (S3)", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = (sel: string) => css.split("}").find((r) => r.includes(sel)) ?? "";
+
+    expect(rule('.srx-menu__item[aria-checked="true"] {')).not.toMatch(/color:/);
+    const tick = rule('.srx-menu__item[aria-checked="true"]::before');
+    expect(tick).toMatch(/color:\s*var\(--srx-accent-primary\)/);
+    expect(tick).toContain('content: "\\2713"');
   });
 
   it("puts the close button last in the bar", () => {
@@ -435,10 +445,17 @@ describe("TitleBar (AC-42)", () => {
     expect(win).not.toMatch(/margin-right:\s*[1-9]/);
   });
 
-  it("shows search, collapse and settings as unavailable until they exist", () => {
+  it("has no collapse button: the device bar collapses from its own title row, the menu and Ctrl+[ (S17)", () => {
+    bar({ actions: { "view.sidebar": () => {}, "titlebar.collapse": () => {} } });
+
+    expect(screen.queryByRole("button", { name: /device bar/i })).toBeNull();
+    expect(document.querySelector('[data-part="collapse"]')).toBeNull();
+  });
+
+  it("shows search and settings as unavailable until they exist", () => {
     bar();
 
-    for (const name of ["Collapse device bar", "Search", "Settings"]) {
+    for (const name of ["Search", "Settings"]) {
       const b = screen.getByRole("button", { name });
       expect((b as HTMLButtonElement).disabled).toBe(true);
       expect(b.getAttribute("title") ?? "").not.toMatch(/Ctrl/);

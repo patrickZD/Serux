@@ -177,3 +177,50 @@ describe("turn end", () => {
     expect(document.querySelector(".srx-ai__usage")).toBeNull();
   });
 });
+
+describe("MessageList who line (mockup figure 5)", () => {
+  const at = (h: number, m: number, s: number) => new Date(2026, 10, 16, h, m, s).getTime();
+  const whoOf = (id: number) => document.querySelector(`[data-item="${id}"] .srx-ai__who`)?.textContent;
+
+  it("writes FAE with the local date and time for a user message", () => {
+    show(chat([user(1, "q")], { meta: { 1: { at: at(10, 4, 8), model: null } } }));
+    expect(whoOf(1)).toBe("FAE 2026-11-16 10:04:08");
+  });
+
+  it("writes AI with time and model for an assistant message", () => {
+    show(chat([assistant(2, "a")], { meta: { 2: { at: at(10, 4, 12), model: "claude-opus-5-5" } } }));
+    expect(whoOf(2)).toBe("AI 2026-11-16 10:04:12 · claude-opus-5-5");
+  });
+
+  it("pads single-digit parts", () => {
+    show(chat([user(1, "q")], { meta: { 1: { at: at(1, 2, 3), model: null } } }));
+    expect(whoOf(1)).toBe("FAE 2026-11-16 01:02:03");
+  });
+
+  it("shows only the role for restored items without metadata", () => {
+    show(chat([user(1, "q"), assistant(2, "a")]));
+    expect(whoOf(1)).toBe("FAE");
+    expect(whoOf(2)).toBe("AI");
+  });
+
+  it("shows time without a model when the model is unknown", () => {
+    show(chat([assistant(2, "a")], { meta: { 2: { at: at(10, 4, 12), model: null } } }));
+    expect(whoOf(2)).toBe("AI 2026-11-16 10:04:12");
+  });
+
+  it("marks the user message without a bubble: no frame class, only the role modifier", () => {
+    show(chat([user(1, "q")]));
+    const el = document.querySelector('[data-item="1"]');
+    expect(el?.className).toBe("srx-ai__msg srx-ai__msg--user");
+  });
+
+  it("does not redraw an item when only another item's metadata changes", () => {
+    const a = user(1, "q");
+    const b = assistant(2, "x");
+    const first = chat([a, b], { meta: { 1: { at: 1, model: null } } });
+    const { again } = show(first);
+    const node = document.querySelector('[data-item="1"] .srx-ai__who');
+    again({ ...first, meta: { ...first.meta, 2: { at: 5, model: "m" } } });
+    expect(document.querySelector('[data-item="1"] .srx-ai__who')).toBe(node);
+  });
+});

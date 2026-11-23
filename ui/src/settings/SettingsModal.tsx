@@ -82,7 +82,7 @@ export function SettingsModal({
   /** The model endpoints and what can be done with them (DESIGN.md 4.10.3). */
   endpoints: EndpointsApi;
   /** Opens scrolled to this section, when something sends the person there. */
-  initialSection?: "endpoints";
+  initialSection?: "endpoints" | "keys";
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;

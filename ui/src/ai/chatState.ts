@@ -19,6 +19,16 @@ export interface TurnUsage {
 }
 
 /**
+ * Window-side display data for one item: when this window saw it arrive and the
+ * model of its turn. Not part of the item, so item identity (memo) is unaffected.
+ * Restored items have none: nothing is made up for them.
+ */
+export interface ItemMeta {
+  at: number;
+  model: string | null;
+}
+
+/**
  * What the panel draws: chat items only. Terminal bytes never come here (CLAUDE.md).
  * Items stay in the order they first appeared; a later event for the same id
  * replaces or grows the one already there.
@@ -38,6 +48,10 @@ export interface ChatState {
   stepLimit: number | null;
   /** The item still being written by the model; the view shows a caret on it. */
   growing: ItemId | null;
+  /** Arrival time and model per item id, only for items this window saw start. */
+  meta: Readonly<Record<ItemId, ItemMeta>>;
+  /** Model of the turn in flight; stamped onto model items that start in it. */
+  turnModel: string | null;
 }
 
 export function emptyChat(): ChatState {
@@ -54,6 +68,8 @@ export function emptyChat(): ChatState {
     consent: null,
     stepLimit: null,
     growing: null,
+    meta: {},
+    turnModel: null,
   };
 }
 
@@ -134,6 +150,7 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
         canRetry: false,
         stepLimit: null,
         growing: null,
+        turnModel: e.model,
       };
     case "item_started":
     case "item_completed":
@@ -177,7 +194,16 @@ function reduceItem(s: ChatState, e: Extract<AiEvent, { type: "item_started" | "
   }
   const phase = s.phase === "awaiting_consent" ? "streaming" : s.phase;
   const growing = !isModelItem(e.item) ? s.growing : e.type === "item_started" ? e.item.itemId : s.growing === e.item.itemId ? null : s.growing;
-  return { ...s, phase, consent: null, items: put(s.items, e.item), growing };
+  return { ...s, phase, consent: null, items: put(s.items, e.item), growing, meta: stamp(s, e.item) };
+}
+
+/** Records time and model on first sight of an item; later events keep the first record. */
+function stamp(s: ChatState, item: Item): ChatState["meta"] {
+  if (s.meta[item.itemId] !== undefined) {
+    return s.meta;
+  }
+  const model = item.kind === "user" || item.kind === "notice" ? null : s.turnModel;
+  return { ...s.meta, [item.itemId]: { at: Date.now(), model } };
 }
 
 /** The growing item of a stopped turn keeps what arrived and says it was cut. */

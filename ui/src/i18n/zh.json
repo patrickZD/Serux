@@ -212,7 +212,6 @@
     "toolstrip": "工具条",
     "deviceBar": "设备栏",
     "noDevices": "还没有设备",
-    "notConnected": "未连接",
     "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。",
     "ended": {
       "close": "关闭标签",
@@ -238,7 +237,8 @@
       "title": "会话已断开"
     },
     "closeFailed": "无法关闭这个会话，请重试。",
-    "loadFailed": "无法读取已打开的会话。"
+    "loadFailed": "无法读取已打开的会话。",
+    "offline": "离线"
   },
   "ssh": {
     "authKey": "私钥",
@@ -693,7 +693,7 @@
     "stop": "停止",
     "retry": "重试",
     "continue": "继续",
-    "you": "你",
+    "you": "FAE",
     "assistant": "AI",
     "loading": "正在连接对话",
     "empty": "可以问一个关于当前设备的问题。",
@@ -933,5 +933,11 @@
     "jump": "跳到终端",
     "previewOf": "引用的原文",
     "closed": "这个连接已关闭，可在会话记录里查看"
+  },
+  "about": {
+    "title": "关于 Serux",
+    "close": "关闭",
+    "version": "版本 {{version}}",
+    "tagline": "在 FAE 电脑上运行的串口和 SSH 终端，内置 AI 助手。"
   }
 }

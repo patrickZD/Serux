@@ -37,13 +37,14 @@ type Mode =
  * Device management: the list, the new and edit form, and the tag library
  * (mockup figure 8, F-DEV-01, F-DEV-06). A load failure is shown as an error and
  * never as an empty list, because an empty list looks like "no data" and invites
- * the user to create what is already there.
+ * the user to create what is already there. `startNew` opens on the new-device
+ * form, for Device, New device in the menu.
  */
-export function DevicePanel() {
+export function DevicePanel({ startNew = false }: { startNew?: boolean }) {
   const { t } = useTranslation();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>({ kind: "list" });
+  const [mode, setMode] = useState<Mode>(startNew ? { kind: "new" } : { kind: "list" });
   const [tab, setTab] = useState<"devices" | "tags">("devices");
   const [deleting, setDeleting] = useState<DeviceView | null>(null);
   const [error, setError] = useState<string | null>(null);

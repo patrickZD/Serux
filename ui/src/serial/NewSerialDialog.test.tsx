@@ -178,10 +178,34 @@ describe("NewSerialDialog", () => {
     expect((screen.getByLabelText(/RTS/) as HTMLInputElement).checked).toBe(false);
   });
 
-  it("will not open without a chosen port", async () => {
+  it("starts with Open disabled and says why through aria-describedby and title", async () => {
     const { onSubmit } = await open();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const button = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("Choose a port.");
+    const hint = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toBe("Choose a port.");
+    fireEvent.click(button);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("enables Open once a port is chosen and drops the reason", async () => {
+    await open();
+
+    fireEvent.click(screen.getByText("COM5"));
+
+    const button = screen.getByRole("button", { name: "Open" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe("");
+    expect(button.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("still refuses a submit without a chosen port (the check behind the button)", async () => {
+    const { onSubmit } = await open();
+
+    const form = screen.getByRole("button", { name: "Open" }).closest("form");
+    fireEvent.submit(form as HTMLFormElement);
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("Choose a port");

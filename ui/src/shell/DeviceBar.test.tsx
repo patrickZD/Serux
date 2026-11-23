@@ -115,8 +115,8 @@ describe("DeviceBar list (DESIGN.md 3.1.6)", () => {
   it("says a device with no open connection is not connected", () => {
     setup();
 
-    expect(within(row("Idle board")).getByText("Not connected")).toBeTruthy();
-    expect(within(row("N60-A1D1")).queryByText("Not connected")).toBeNull();
+    expect(within(row("Idle board")).getByText("Offline")).toBeTruthy();
+    expect(within(row("N60-A1D1")).queryByText("Offline")).toBeNull();
   });
 
   it("says so when there are no devices", () => {
@@ -351,5 +351,18 @@ describe("DeviceBar rail letters", () => {
     setup({ devices: [dev("a", "n60")], connections: [], collapsed: true });
 
     expect(screen.getByTestId("rail-device").textContent).toBe("N");
+  });
+});
+
+describe("DeviceBar tag placement (ui-gaps S5)", () => {
+  it("puts the name button and the tag capsules in one row container", () => {
+    setup();
+    const item = screen.getByRole("listitem", { name: "N60-A1D1" });
+    const nameButton = within(item).getByRole("button", { name: "N60-A1D1" });
+    const capsule = within(item).getByText("Acme");
+    const row = nameButton.parentElement;
+    expect(row).not.toBe(item);
+    expect(row?.className).toContain("srx-devbar__title");
+    expect(row?.contains(capsule)).toBe(true);
   });
 });

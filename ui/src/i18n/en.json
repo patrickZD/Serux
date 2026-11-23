@@ -212,7 +212,6 @@
     "toolstrip": "Toolbar",
     "deviceBar": "Device bar",
     "noDevices": "No devices yet",
-    "notConnected": "Not connected",
     "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",
     "ended": {
       "close": "Close tab",
@@ -238,7 +237,8 @@
       "title": "Session disconnected"
     },
     "closeFailed": "This session could not be closed. Try again.",
-    "loadFailed": "The open sessions could not be read."
+    "loadFailed": "The open sessions could not be read.",
+    "offline": "Offline"
   },
   "ssh": {
     "authKey": "Private key",
@@ -693,7 +693,7 @@
     "stop": "Stop",
     "retry": "Retry",
     "continue": "Continue",
-    "you": "You",
+    "you": "FAE",
     "assistant": "AI",
     "loading": "Connecting to the chat",
     "empty": "Ask a question about this device.",
@@ -933,5 +933,11 @@
     "jump": "Go to terminal",
     "previewOf": "Quoted text",
     "closed": "This connection is closed. You can find the text in the session record."
+  },
+  "about": {
+    "title": "About Serux",
+    "close": "Close",
+    "version": "Version {{version}}",
+    "tagline": "A serial and SSH terminal for FAEs, with a built-in AI assistant."
   }
 }
