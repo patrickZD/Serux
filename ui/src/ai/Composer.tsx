@@ -69,6 +69,7 @@ export function Composer({
   conv,
   actions,
   picker,
+  deviceTag,
   references = [],
   onReferencesChange,
   onJump,
@@ -79,6 +80,8 @@ export function Composer({
   actions: ComposerActions;
   /** The model picker, drawn above the box. */
   picker?: ReactNode;
+  /** Which device the next message is handled for, drawn with the picker. */
+  deviceTag?: ReactNode;
   /** Quoted terminal text waiting to be sent with the next message (T60). */
   references?: readonly Card[];
   onReferencesChange?: (next: Card[]) => void;
@@ -199,7 +202,10 @@ export function Composer({
           {t("ref.closed")}
         </p>
       )}
-      {picker}
+      <div className="srx-ai__above">
+        {picker}
+        {deviceTag}
+      </div>
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}

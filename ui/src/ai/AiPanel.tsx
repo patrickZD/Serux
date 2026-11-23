@@ -50,6 +50,37 @@ export interface AiPanelProps {
   onFocusDone?: () => void;
 }
 
+/**
+ * Which device the next message is handled for, and which others this conversation
+ * already covered (DESIGN.md 3.6). The conversation itself is not tied to a device:
+ * every message goes with the device of the selected tab, so a change of tab changes
+ * what redaction, consent and the device context apply to.
+ */
+function DeviceTag({
+  device,
+  used,
+  nameOf,
+}: {
+  device: string | null;
+  used: readonly string[];
+  nameOf: (id: string) => string | null;
+}) {
+  const { t } = useTranslation();
+  const others = used.filter((id) => id !== device).map((id) => nameOf(id) ?? t("history.deletedDevice"));
+  return (
+    <div className="srx-ai__device" title={t("ai.device.tip")}>
+      <span>
+        {t("ai.device.next", {
+          name: device === null ? t("ai.device.none") : (nameOf(device) ?? t("history.deletedDevice")),
+        })}
+      </span>
+      {others.length > 0 && (
+        <span className="srx-ai__device-warn">{t("ai.device.also", { names: others.join(", ") })}</span>
+      )}
+    </div>
+  );
+}
+
 /** The line above the box: what the turn is doing, or how it ended. */
 function statusOf(chat: ChatState): string | null {
   if (chat.phase !== "idle") {
@@ -307,6 +338,7 @@ export function AiPanel(props: AiPanelProps) {
               openModels: () => setPickerOpen(true),
               showHelp: () => setHelp(true),
             }}
+            deviceTag={<DeviceTag device={props.device} used={conv.devicesUsed} nameOf={(id) => props.deviceName?.(id) ?? null} />}
             picker={
               <ModelPicker
                 options={options}
@@ -328,7 +360,13 @@ export function AiPanel(props: AiPanelProps) {
           deviceName={props.deviceName}
           running={conv.running}
           activeId={conv.chat?.conversation ?? null}
-          onResumed={() => setHistoryQuery(null)}
+          onResumed={(outcome) => {
+            setHistoryQuery(null);
+            // The record says which devices the old conversation covered.
+            void historyApi
+              .meta(outcome.snapshot.conversation)
+              .then((m) => conv.setDevicesUsed(m.deviceIds), () => conv.setDevicesUsed([]));
+          }}
           onClose={() => setHistoryQuery(null)}
         />
       )}

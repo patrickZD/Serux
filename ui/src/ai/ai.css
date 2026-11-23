@@ -790,3 +790,24 @@
   background: var(--srx-bg-sunken);
   border-radius: 3px;
 }
+
+/* Model picker and device tag share the row above the box (DESIGN.md 3.6). */
+.srx-ai__above {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.srx-ai__device {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 4px 8px 0;
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-ai__device-warn {
+  color: var(--srx-risk-r1);
+}

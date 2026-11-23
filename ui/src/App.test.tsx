@@ -2473,6 +2473,21 @@ describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
     expect(await screen.findByRole("textbox")).toBeTruthy();
   });
 
+  it("puts the status bar under the terminal column only, so the sidebar runs down to the bottom (figure 5)", async () => {
+    await boot([view()]);
+    await screen.findByRole("complementary", { name: "AI" });
+
+    const bar = document.querySelector(".srx-statusbar");
+    expect(bar).not.toBeNull();
+    // Inside the middle column, not a row under the whole window.
+    expect(bar?.closest(".srx-shell__main")).not.toBeNull();
+    expect(bar?.parentElement?.classList.contains("srx-shell")).toBe(false);
+    // The sidebar is a sibling of that column, so it is not cut short by the bar.
+    const body = document.querySelector(".srx-shell__body");
+    expect(body?.contains(bar)).toBe(true);
+    expect(body?.lastElementChild?.getAttribute("aria-label")).toBe("AI");
+  });
+
   it("folds and unfolds with Ctrl+], and the key is not sent to the terminal", async () => {
     await boot([view()]);
     await screen.findByRole("textbox");

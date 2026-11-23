@@ -763,6 +763,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             <DevicePanel />
           </div>
         )}
+        <StatusBar
+          count={shell.tabs.length}
+          tab={devicesOpen ? undefined : selectedTab}
+          stats={stats}
+          prefs={viewPrefs.prefsOf(shell.selected ?? "")}
+          onViewChange={(next) => shell.selected !== null && viewPrefs.setView(shell.selected, next)}
+          onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
+        />
       </div>
       {aiDevice !== null && (
         <AiPanel
@@ -787,14 +795,6 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         />
       )}
       </div>
-      <StatusBar
-        count={shell.tabs.length}
-        tab={devicesOpen ? undefined : selectedTab}
-        stats={stats}
-        prefs={viewPrefs.prefsOf(shell.selected ?? "")}
-        onViewChange={(next) => shell.selected !== null && viewPrefs.setView(shell.selected, next)}
-        onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
-      />
       {chooser !== null && <NewSessionDialog onPick={pickSessionKind} onClose={closeChooser} />}
       {paletteDevices !== null && (
         <CommandPalette

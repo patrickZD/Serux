@@ -6,10 +6,12 @@ import { endpointList } from "../settings/endpointsApi";
 import {
   conversationClearAll,
   conversationDelete,
+  conversationGetMeta,
   conversationList,
   conversationResume,
   type ClearResult,
   type ConversationListItem,
+  type ConversationMeta,
   type ConversationPage,
   type ConversationQuery,
   type EndpointBrief,
@@ -22,6 +24,8 @@ export interface HistoryApi {
   resume: (id: string, endpointId?: string) => Promise<ResumeOutcome>;
   remove: (id: string) => Promise<{ removed: boolean }>;
   clearAll: () => Promise<ClearResult>;
+  /** The summary of one stored conversation; its `deviceIds` say which devices it covered. */
+  meta: (id: string) => Promise<ConversationMeta>;
   /** The configured endpoints, for the choice when the conversation's own is gone. */
   endpoints: () => Promise<EndpointBrief[]>;
 }
@@ -31,6 +35,7 @@ export const liveHistoryApi: HistoryApi = {
   resume: conversationResume,
   remove: conversationDelete,
   clearAll: conversationClearAll,
+  meta: conversationGetMeta,
   endpoints: async () =>
     (await endpointList()).endpoints.map((e) => ({ id: e.id, name: e.name, model: e.model })),
 };

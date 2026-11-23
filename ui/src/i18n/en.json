@@ -787,7 +787,13 @@
       "analysisOnly": "Analysis only",
       "newConversation": "Opens a new conversation"
     },
-    "contextNew": "Start a new conversation"
+    "contextNew": "Start a new conversation",
+    "device": {
+      "next": "Next message: {{name}}",
+      "none": "no device",
+      "also": "This conversation also covered: {{names}}",
+      "tip": "Each message is handled for the device of the selected tab. Change the tab to change the device."
+    }
   },
   "consent": {
     "title": "Send data to a cloud model?",

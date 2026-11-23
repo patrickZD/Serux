@@ -27,6 +27,10 @@ export interface Conversation {
   switchEndpoint: (endpointId: string) => Promise<boolean>;
   /** The consent dialog was answered; the backend goes on or ends the turn. */
   consentDone: () => void;
+  /** Devices this conversation has been handled for, in the order they first came. */
+  devicesUsed: readonly string[];
+  /** Replaces them, for a conversation that was opened from the history. */
+  setDevicesUsed: (ids: readonly string[]) => void;
 }
 
 /** The default endpoint, read again whenever `version` changes. */
@@ -136,6 +140,10 @@ export function useConversation(
   const [opError, setOpError] = useState<OpErrorCode | null>(null);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
   const resync = useCallback(() => setGeneration((g) => g + 1), []);
+  // The devices this conversation was handled for (DESIGN.md 3.6). Kept here and not
+  // read back from the backend after every turn; a conversation opened from the
+  // history gets them from its record instead.
+  const [devicesUsed, setDevicesUsed] = useState<readonly string[]>([]);
   const { chat, patch } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
@@ -162,12 +170,27 @@ export function useConversation(
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
-    send: (text, refs = []) => (text.trim() === "" ? Promise.resolve(false) : run(() => api.send(device, text, refs))),
+    send: async (text, refs = []) => {
+      if (text.trim() === "") {
+        return false;
+      }
+      const sent = await run(() => api.send(device, text, refs));
+      if (sent && device !== null) {
+        setDevicesUsed((ids) => (ids.includes(device) ? ids : [...ids, device]));
+      }
+      return sent;
+    },
     stop: async () => void (await run(() => api.stop())),
     retry: async () => void (await run(() => api.retry())),
     continueSteps: async () => void (await run(() => api.continueSteps())),
-    newChat: async () => void (await run(() => api.newChat())),
+    newChat: async () => {
+      if (await run(() => api.newChat())) {
+        setDevicesUsed([]);
+      }
+    },
     switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
     consentDone: () => patch((c) => ({ ...c, consent: null })),
+    devicesUsed,
+    setDevicesUsed,
   };
 }

@@ -787,7 +787,13 @@
       "analysisOnly": "仅分析",
       "newConversation": "会开新对话"
     },
-    "contextNew": "开始新对话"
+    "contextNew": "开始新对话",
+    "device": {
+      "next": "下一条消息：{{name}}",
+      "none": "没有设备",
+      "also": "这个对话还涉及：{{names}}",
+      "tip": "每条消息按当前选中标签的设备处理。换标签就换设备。"
+    }
   },
   "consent": {
     "title": "把数据发给云端模型？",
