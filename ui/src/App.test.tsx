@@ -8,6 +8,7 @@ import type { FakeAi } from "./ai/fakeApi";
 import { initI18n } from "./i18n";
 import { openSerial } from "./serial/api";
 import { DEFAULT_SETTINGS } from "./settings/api";
+import { openSsh } from "./ssh/api";
 import type { SessionView } from "./shell/api";
 
 // What the window asks the backend for, all replaceable. The real terminal needs
@@ -3124,5 +3125,65 @@ describe("App side bar widths (DESIGN.md 3.1.6, 3.6)", () => {
 
     expect(bodyVar("--srx-ai-w")).toBe("500px");
     expect(screen.getByRole("separator", { name: "Resize AI sidebar" }).getAttribute("aria-valuenow")).toBe("500");
+  });
+});
+
+describe("App opening an SSH session", () => {
+  const form = {
+    deviceId: "n60",
+    connectionName: "n60-ssh",
+    host: "192.0.2.10",
+    port: 22,
+    user: "user",
+    auth: { kind: "password" },
+    cols: 80,
+    rows: 24,
+  };
+  const opened = {
+    connectionId: "ssh:n60-ssh",
+    bytes: { channel: {}, stop: () => {}, handler: () => {} },
+    early: [],
+    takeOver: () => {},
+  };
+
+  async function openThroughTheDialog() {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "New SSH session" }));
+    await waitFor(() => expect(h.sshSubmit).not.toBeNull());
+  }
+
+  it("shows a tab for the new connection and closes the dialog", async () => {
+    vi.mocked(openSsh).mockResolvedValue(opened as never);
+    await openThroughTheDialog();
+
+    await act(async () => {
+      await h.sshSubmit?.(form);
+    });
+
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-ssh/ })).toBeTruthy());
+    expect(screen.queryByTestId("ssh-dialog")).toBeNull();
+  });
+
+  it("still shows the tab when the dialog was closed while the connection was being made", async () => {
+    // A password question can keep the call waiting for a long time. A person who
+    // closes the dialog in the meantime has not cancelled the connection.
+    let finish: (v: never) => void = () => {};
+    vi.mocked(openSsh).mockReturnValue(new Promise((done) => (finish = done as never)));
+    await openThroughTheDialog();
+    let pending: Promise<void> = Promise.resolve();
+    await act(async () => {
+      pending = h.sshSubmit?.(form) ?? Promise.resolve();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "cancel-ssh" }));
+    expect(screen.queryByTestId("ssh-dialog")).toBeNull();
+    await act(async () => {
+      finish(opened as never);
+      await pending;
+    });
+
+    await waitFor(() => expect(screen.getByRole("tab", { name: /n60-ssh/ })).toBeTruthy());
   });
 });
