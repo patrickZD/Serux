@@ -27,6 +27,7 @@ mod tool_loop;
 mod tool_loop_tests;
 pub mod tools;
 mod turn;
+pub mod web;
 
 pub use conversation::{
     Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,

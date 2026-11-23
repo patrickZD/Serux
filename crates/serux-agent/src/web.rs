@@ -1,0 +1,9 @@
+//! The web tools `web_search` and `web_fetch` (DESIGN.md 4.9.14, ADR-0044).
+//!
+//! They sit beside the read tools and touch no device: no `serux-console`, no
+//! `serux-transport`, no way to write a byte to a target (RL-01). What they bring
+//! back is untrusted reference text (RL-04).
+
+pub mod gate;
+#[cfg(test)]
+mod gate_tests;
