@@ -230,6 +230,8 @@ impl Providers for Arc<Rig> {
             egress: Arc::new(AllowAll),
             keys: Arc::new(NoKeys),
             idle_timeout: Duration::from_secs(5),
+            // This rig has no reader: its endpoint is analysis-only.
+            tools: false,
         })
     }
 }
@@ -362,7 +364,7 @@ fn conversation_the_first_request_carries_the_system_prompt_context_and_the_word
     assert!(e.until_event(completed));
     let req = &e.rig.adapter.requests()[0];
     assert!(req.system.as_ref().unwrap().as_str().contains("untrusted"));
-    assert!(req.tools.is_empty(), "no tools yet");
+    assert!(req.tools.is_empty(), "analysis-only: no tools");
     let text = request_text(req, 0);
     assert!(text.starts_with("<serux_context>"));
     assert!(text.contains("device: Thor A"));

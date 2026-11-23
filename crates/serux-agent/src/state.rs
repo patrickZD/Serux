@@ -119,6 +119,8 @@ pub enum TurnStep {
         call_id: String,
         content: Redacted,
         is_error: bool,
+        /// One line for the card: what was read, or why it failed.
+        summary: String,
     },
     Fail(TurnError),
 }
@@ -193,6 +195,8 @@ pub struct State {
     pub(crate) next_item: u64,
     pub(crate) started_ms: u64,
     pub(crate) steps: u32,
+    /// Bytes of tool results this user turn has taken in (DESIGN.md 4.9.12).
+    pub(crate) tool_bytes: u64,
     pub(crate) endpoint: Option<EndpointRef>,
     pub(crate) draft: Vec<DraftBlock>,
     pub(crate) slots: Vec<ToolSlot>,
@@ -217,6 +221,7 @@ impl State {
             next_item: 1,
             started_ms: 0,
             steps: 0,
+            tool_bytes: 0,
             endpoint: None,
             draft: Vec::new(),
             slots: Vec::new(),
@@ -281,6 +286,12 @@ impl State {
     /// Tool calls of the last assistant message that have no result yet.
     pub fn tools_to_run(&self) -> Vec<&ToolSlot> {
         self.slots.iter().filter(|s| s.result.is_none()).collect()
+    }
+
+    /// What the next tool call may take: the context size, the bytes this user
+    /// turn has already read, and whether the context is 80% full.
+    pub fn tool_budget(&self) -> (u64, u64, bool) {
+        (self.meter.limit(), self.tool_bytes, self.meter.is_near())
     }
 
     /// `Retry` is valid only after a failure that can be retried.

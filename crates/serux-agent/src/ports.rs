@@ -6,6 +6,7 @@
 //! the redacted text for the preview), `start_request` (audit first, RL-10),
 //! then the adapter, then `record_response` or `record_error`.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use serux_llm::{Adapter, Egress, KeyProvider, LlmError, Redactor};
 use crate::events::{AiEvent, Preview, Reference};
 use crate::prompt::ContextInfo;
 use crate::state::EndpointRef;
+use crate::tools::ToolEnv;
 
 /// Which turn of which conversation (and device, when there is one), to which
 /// endpoint and model.
@@ -68,6 +70,12 @@ pub trait TurnPort: Send + Sync {
     /// only warns. Results of calls the person stopped are not recorded; a
     /// resume fills them in (DESIGN.md 4.9.13).
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool);
+    /// What the read tools of this turn use: the device's reader, a redactor
+    /// built from this turn's credential values, and the turn's stop flag.
+    /// A failure means no tool runs (RL-08). The default has no tools.
+    fn tool_env(&self, _cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
+        Err(Refusal::Unavailable)
+    }
     /// `llm.error`: a category, never the response body.
     fn record_error(&self, error: &LlmError);
 }
@@ -111,6 +119,9 @@ pub struct Resolved {
     pub egress: Arc<dyn Egress>,
     pub keys: Arc<dyn KeyProvider>,
     pub idle_timeout: Duration,
+    /// The endpoint takes tool definitions. `false` for an analysis-only
+    /// endpoint (`tools = "no"`): its requests carry none (DESIGN.md 4.9.1).
+    pub tools: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

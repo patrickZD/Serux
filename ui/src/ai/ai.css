@@ -483,14 +483,52 @@
 
 .srx-ai__tool {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   padding: 4px 8px;
   font-size: 12px;
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
   border-radius: 6px;
+}
+
+.srx-ai__tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.srx-ai__tool-conn,
+.srx-ai__tool-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__tool-state {
+  margin-left: auto;
+}
+
+.srx-ai__tool-toggle {
+  flex: none;
+  padding: 0 4px;
+  font: inherit;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-ai__tool-body {
+  max-height: 200px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--srx-font-mono, monospace);
 }
 
 .srx-ai__tool-name {
@@ -507,7 +545,8 @@
 }
 
 .srx-ai__tool--failed .srx-ai__tool-state {
-  color: var(--srx-risk-r3);
+  color: var(--srx-fg-primary);
+  font-weight: 600;
 }
 
 .srx-ai__caret {

@@ -42,6 +42,8 @@ export type Item =
       input: string;
       state: ToolState;
       summary: string;
+      /** What went back to the model, redacted. Absent while the call runs. */
+      result?: string;
     }
   | { kind: "notice"; itemId: ItemId; notice: NoticeKind; text: string };
 

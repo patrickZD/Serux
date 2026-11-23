@@ -105,6 +105,7 @@ impl Providers for Scripted {
             egress: Arc::new(AllowAll),
             keys: Arc::new(NoKeys),
             idle_timeout: Duration::from_secs(5),
+            tools: true,
         })
     }
 }
@@ -1278,3 +1279,6 @@ fn ai_preview_without_a_device_has_no_context_block() {
 
 #[path = "conversation_e2e.rs"]
 mod conversation_e2e;
+
+#[path = "ai_e2e.rs"]
+mod ai_e2e;

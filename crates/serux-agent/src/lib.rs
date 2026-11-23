@@ -22,6 +22,9 @@ pub mod state;
 #[cfg(test)]
 #[cfg(test)]
 mod testkit;
+mod tool_loop;
+#[cfg(test)]
+mod tool_loop_tests;
 pub mod tools;
 mod turn;
 

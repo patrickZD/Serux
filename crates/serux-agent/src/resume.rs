@@ -223,6 +223,7 @@ impl Builder<'_> {
                         input: input.to_string(),
                         state: ToolState::Done,
                         summary: String::new(),
+                        result: String::new(),
                     });
                     calls.push((id.clone(), items.len() - 1));
                     blocks.push(ContentBlock::ToolCall { id, name, input });
@@ -257,6 +258,7 @@ impl Builder<'_> {
         let calls = std::mem::take(&mut self.calls);
         let mut blocks = Vec::new();
         let mut failed = Vec::new();
+        let mut texts = Vec::new();
         for (id, at) in calls {
             let (content, is_error) = match self.results.remove(&id) {
                 Some((text, is_error)) => (self.text(&text)?, is_error),
@@ -265,6 +267,7 @@ impl Builder<'_> {
             if is_error {
                 failed.push(at);
             }
+            texts.push((at, content.as_str().to_owned()));
             blocks.push(ContentBlock::ToolResult {
                 id,
                 content,
@@ -273,6 +276,12 @@ impl Builder<'_> {
         }
         self.results.clear();
         let turn = self.turn();
+        // The card shows what the model was given back.
+        for (at, text) in texts {
+            if let Some(Item::ToolCall { result, .. }) = turn.items.get_mut(at) {
+                *result = text;
+            }
+        }
         for at in failed {
             if let Some(Item::ToolCall { state, .. }) = turn.items.get_mut(at) {
                 *state = ToolState::Failed;

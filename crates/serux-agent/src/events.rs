@@ -78,7 +78,12 @@ pub enum Item {
         /// The JSON arguments, as text, accumulated while they stream in.
         input: String,
         state: ToolState,
+        /// One line for the card ("128 lines", "3 hits").
         summary: String,
+        /// What went back to the model: redacted, escaped, cut. Empty while the
+        /// call is still running.
+        #[serde(skip_serializing_if = "String::is_empty")]
+        result: String,
     },
     Notice {
         item_id: ItemId,

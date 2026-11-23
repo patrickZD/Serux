@@ -92,6 +92,7 @@ fn start_tool(s: &mut State, call_id: String, name: String, out: &mut Vec<AiEven
         input: String::new(),
         state: ToolState::Generating,
         summary: String::new(),
+        result: String::new(),
     };
     s.items.push(item.clone());
     s.draft.push(DraftBlock::Tool(id, call_id));
@@ -233,8 +234,9 @@ fn tool_slot(s: &mut State, id: ItemId, call_id: &str) -> ToolSlot {
         serde_json::from_str::<Value>(&raw).ok()
     };
     let bad = parsed.is_none();
-    if let Some(Item::ToolCall { state, .. }) = s.item_mut(id) {
+    if let Some(Item::ToolCall { state, result, .. }) = s.item_mut(id) {
         *state = if bad {
+            BAD_INPUT.clone_into(result);
             ToolState::Failed
         } else {
             ToolState::Running

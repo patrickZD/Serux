@@ -120,6 +120,7 @@ pub fn tool_done(s: &mut State, id: &str) -> Vec<AiEvent> {
             call_id: id.into(),
             content: Redacted::fixed("ok"),
             is_error: false,
+            summary: String::new(),
         },
     )
 }

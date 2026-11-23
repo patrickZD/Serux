@@ -20,5 +20,7 @@ describe("i18n gate", () => {
     const found = scanSourceTree(uiSrc).map((p) => `${p.file}:${p.line} ${p.text}`);
 
     expect(found).toEqual([]);
-  });
+    // The scan reads every source file. It takes about a second alone and several when the
+    // whole suite runs at once, so it gets more room than the default 5 s.
+  }, 30_000);
 });

@@ -455,13 +455,18 @@
       "session.new": "新建会话",
       "terminal.close_tab": "关闭标签",
       "ai.toggle_sidebar": "AI 侧栏",
+      "ai.ask_on_selection": "选中内容问 AI",
+      "ai.send_to_chat": "选中内容发到对话",
+      "ai.stop": "停止 AI 回复",
       "device.toggle_sidebar": "设备栏",
       "settings.open": "设置",
       "palette.open": "命令面板"
     },
     "scope": {
       "app": "全局",
-      "terminal": "终端内"
+      "terminal": "终端内",
+      "terminalAndInput": "终端和 AI 输入框",
+      "ai": "AI 面板内"
     },
     "columns": {
       "command": "动作",
@@ -496,6 +501,10 @@
       "file.export": "导出会话日志",
       "file.settings": "打开设置",
       "device.manager": "设备管理",
+      "view.ai-sidebar": "显示或隐藏 AI 侧栏",
+      "ai.ask-selection": "就选中的内容问 AI",
+      "ai.send-to-chat": "把选中的内容发到对话",
+      "ai.stop": "停止 AI 回复",
       "help.whats-new": "新版本介绍"
     }
   },
@@ -718,9 +727,19 @@
     },
     "tool": {
       "generating": "生成中",
-      "running": "运行中",
+      "running": "执行中",
       "done": "完成",
-      "failed": "失败"
+      "failed": "失败",
+      "count": {
+        "lines": "行数：{{count}}",
+        "hits": "命中：{{count}}",
+        "connections": "连接：{{count}}"
+      },
+      "cut": "已截断",
+      "expand": "展开",
+      "collapse": "收起",
+      "sent": "回传给模型的内容（已脱敏）",
+      "longCut": "内容较长，只显示开头和结尾"
     },
     "link": {
       "title": "打开此链接？",

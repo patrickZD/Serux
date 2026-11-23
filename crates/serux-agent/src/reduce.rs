@@ -32,6 +32,7 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
     match op {
         Control::Begin { input, endpoint } if s.phase == Phase::Idle => {
             s.steps = 0;
+            s.tool_bytes = 0;
             start_turn(s, at_ms, endpoint, out);
             let item = Item::User {
                 item_id: s.new_item_id(),
@@ -121,8 +122,9 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
                 call_id,
                 content,
                 is_error,
+                summary,
             },
-        ) => tool_done(s, &call_id, content, is_error, out),
+        ) => tool_done(s, &call_id, (content, is_error, summary), out),
         (_, TurnStep::Fail(error)) => fail(s, error, out),
         _ => {}
     }
@@ -209,6 +211,7 @@ fn clear(s: &mut State) {
     s.unsent = None;
     s.failure = None;
     s.steps = 0;
+    s.tool_bytes = 0;
     s.meter.clear();
     s.phase = Phase::Idle;
 }
@@ -263,8 +266,7 @@ pub(crate) fn notice(s: &mut State, kind: NoticeKind, text: &str, out: &mut Vec<
 fn tool_done(
     s: &mut State,
     call_id: &str,
-    content: Redacted,
-    is_error: bool,
+    (content, is_error, summary): (Redacted, bool, String),
     out: &mut Vec<AiEvent>,
 ) {
     let Some(slot) = s
@@ -274,25 +276,42 @@ fn tool_done(
     else {
         return;
     };
+    let text = content.as_str().to_owned();
     slot.result = Some((content, is_error));
     let item_id = slot.item_id;
-    finish_tool_item(s, item_id, is_error, out);
+    if !is_error {
+        let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
+        s.tool_bytes = s.tool_bytes.saturating_add(bytes);
+    }
+    finish_tool_item(s, item_id, (is_error, summary, text), out);
     if s.slots.iter().all(|t| t.result.is_some()) {
         complete_tools(s, out);
     }
 }
 
-fn finish_tool_item(s: &mut State, item_id: u64, is_error: bool, out: &mut Vec<AiEvent>) {
+/// The card of a finished call: its state, the one-line summary and what the
+/// model was given back.
+fn finish_tool_item(
+    s: &mut State,
+    item_id: u64,
+    (is_error, line, text): (bool, String, String),
+    out: &mut Vec<AiEvent>,
+) {
     let state = if is_error {
         ToolState::Failed
     } else {
         ToolState::Done
     };
     if let Some(Item::ToolCall {
-        state: slot_state, ..
+        state: slot_state,
+        summary,
+        result,
+        ..
     }) = s.item_mut(item_id)
     {
         *slot_state = state;
+        *summary = line;
+        *result = text;
     }
     if let Some(item) = s.items.iter().rev().find(|i| i.id() == item_id).cloned() {
         s.emit(out, EventBody::ItemCompleted { item });
@@ -357,7 +376,8 @@ fn stop_pending_tools(s: &mut State, out: &mut Vec<AiEvent>) {
         })
         .collect();
     for item_id in open {
-        finish_tool_item(s, item_id, true, out);
+        let stopped = (true, String::new(), STOPPED_TOOL_TEXT.to_owned());
+        finish_tool_item(s, item_id, stopped, out);
     }
     push_results(s);
 }

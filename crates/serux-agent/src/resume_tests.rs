@@ -128,6 +128,26 @@ fn resume_rebuild_a_stopped_turn_gets_the_fixed_result_for_every_open_call() {
 }
 
 #[test]
+fn resume_rebuild_a_tool_card_carries_the_text_the_model_got_back() {
+    let r = rebuild(&lines(STOPPED), &anthropic(200_000), &Identity).unwrap();
+    let card = r.items.iter().find_map(|i| match i {
+        Item::ToolCall { result, .. } => Some(result.clone()),
+        _ => None,
+    });
+    assert_eq!(card.as_deref(), Some(STOPPED_TOOL_TEXT));
+    let stored = rebuild(&lines(TEXT_AND_TOOLS), &anthropic(200_000), &Identity).unwrap();
+    let results: Vec<String> = stored
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::ToolCall { result, .. } => Some(result.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(!results.is_empty() && results.iter().all(|r| !r.is_empty()));
+}
+
+#[test]
 fn resume_rebuild_stops_at_a_cut_line_and_says_which_one() {
     let r = rebuild(&lines(BAD_LINE), &anthropic(200_000), &Identity).unwrap();
 

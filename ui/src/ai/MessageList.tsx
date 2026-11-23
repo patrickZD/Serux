@@ -5,19 +5,7 @@ import type { Item } from "./api";
 import type { ChatState } from "./chatState";
 import { Markdown } from "./Markdown";
 import { ThinkingBlock } from "./ThinkingBlock";
-
-type ToolItem = Extract<Item, { kind: "tool_call" }>;
-
-/** A neutral compact card so the stream is complete; the real tool cards are T64. */
-function ToolPlaceholder({ item }: { item: ToolItem }) {
-  const { t } = useTranslation();
-  return (
-    <div className={`srx-ai__tool srx-ai__tool--${item.state}`} data-item={item.itemId}>
-      <span className="srx-ai__tool-name">{item.name}</span>
-      <span className="srx-ai__tool-state">{t(`ai.tool.${item.state}`)}</span>
-    </div>
-  );
-}
+import { ToolCard } from "./ToolCard";
 
 function Caret() {
   return <span className="srx-ai__caret" aria-hidden="true" />;
@@ -81,7 +69,7 @@ const MessageView = memo(function MessageView({ item, growing, at, model }: View
         </div>
       );
     case "tool_call":
-      return <ToolPlaceholder item={item} />;
+      return <ToolCard item={item} />;
     case "notice":
       return (
         <div className="srx-ai__notice">

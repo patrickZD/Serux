@@ -455,13 +455,18 @@
       "session.new": "New session",
       "terminal.close_tab": "Close tab",
       "ai.toggle_sidebar": "AI sidebar",
+      "ai.ask_on_selection": "Ask AI about selection",
+      "ai.send_to_chat": "Send selection to chat",
+      "ai.stop": "Stop AI reply",
       "device.toggle_sidebar": "Device bar",
       "settings.open": "Settings",
       "palette.open": "Command palette"
     },
     "scope": {
       "app": "Everywhere",
-      "terminal": "Terminal"
+      "terminal": "Terminal",
+      "terminalAndInput": "Terminal and AI input",
+      "ai": "AI panel"
     },
     "columns": {
       "command": "Action",
@@ -496,6 +501,10 @@
       "file.export": "Export session log",
       "file.settings": "Settings",
       "device.manager": "Device manager",
+      "view.ai-sidebar": "Show or hide AI sidebar",
+      "ai.ask-selection": "Ask AI about the selected text",
+      "ai.send-to-chat": "Send the selected text to chat",
+      "ai.stop": "Stop the AI reply",
       "help.whats-new": "What's new"
     }
   },
@@ -720,7 +729,17 @@
       "generating": "Generating",
       "running": "Running",
       "done": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "count": {
+        "lines": "Lines: {{count}}",
+        "hits": "Hits: {{count}}",
+        "connections": "Connections: {{count}}"
+      },
+      "cut": "cut",
+      "expand": "Show",
+      "collapse": "Hide",
+      "sent": "Sent to the model (redacted)",
+      "longCut": "Long; showing the start and the end"
     },
     "link": {
       "title": "Open this link?",

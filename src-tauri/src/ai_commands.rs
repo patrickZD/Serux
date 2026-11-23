@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serux_agent::ports::{
@@ -16,6 +17,7 @@ use serux_agent::ports::{
 };
 use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, Category, CustomMap, RedactorConfig, RedactorSource};
+use serux_agent::tools::ToolEnv;
 use serux_agent::{
     AiEvent, Conversation, EndpointRef, OpError, Preview, Reference, Snapshot, TextRedactor,
     Zeroizing,
@@ -29,6 +31,7 @@ use tauri::ipc::Channel;
 use time::OffsetDateTime;
 use tokio::runtime::Handle;
 
+use crate::ai_reader::{tool_env, AiReader, EnvSource};
 use crate::catalog::{CatalogError, CatalogState};
 use crate::chat_log;
 use crate::consent::{Answer, Consent, ConsentError, Gate as AppGate, NO_DEVICE};
@@ -217,6 +220,9 @@ struct AppPort {
     endpoint: Endpoint,
     redactor: LoggedRedactor,
     secrets: Vec<Zeroizing<String>>,
+    /// What the read tools' own redactor is built from (same as `redactor`).
+    config: RedactorConfig,
+    map: Arc<CustomMap>,
 }
 
 impl AppPort {
@@ -326,6 +332,14 @@ impl TurnPort for AppPort {
         );
     }
 
+    fn tool_env(&self, cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
+        let device = self.ids.device().ok_or(Refusal::Unavailable)?;
+        let reader = Arc::new(AiReader::new(EnvSource(self.env.clone())));
+        let (config, map) = (self.config.clone(), self.map.clone());
+        let secrets = self.secrets.clone();
+        tool_env(device, reader, secrets, config, map, cancel).map_err(|_| Refusal::Redaction)
+    }
+
     fn record_error(&self, error: &LlmError) {
         let now = OffsetDateTime::now_utc();
         chat_log::record_error(self.env.conversation(), &self.ids.ctx(), now, error);
@@ -418,7 +432,8 @@ impl Outbound for AppOutbound {
         let secrets =
             load_secrets(env, ids.device(), &loaded.endpoints).map_err(|_| refuse(env, &ids))?;
         let source = Preloaded(secrets.clone());
-        let built = build_redactor(&source, config, self.map_for(ids.device()));
+        let map = self.map_for(ids.device());
+        let built = build_redactor(&source, config.clone(), map.clone());
         let inner = built.map_err(|_| refuse(env, &ids))?;
         #[cfg(test)]
         let inner = match env.redactor_fault() {
@@ -436,6 +451,8 @@ impl Outbound for AppOutbound {
             endpoint,
             redactor,
             secrets,
+            config,
+            map,
         }))
     }
 
@@ -692,6 +709,8 @@ impl Providers for AppProviders {
             egress: Arc::new(ModelEgress::new(mode, &all)),
             keys: Arc::new(keys),
             idle_timeout: IDLE_TIMEOUT,
+            // `tools = "no"` marks an analysis-only endpoint (F-LLM-03).
+            tools: e.tools != endpoints::ToolSupport::No,
         })
     }
 }

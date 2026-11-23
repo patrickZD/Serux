@@ -1566,6 +1566,8 @@ decide(action, ctx):
 - 发送字节的工具在同一连接上顺序执行。只读工具可并行。
 - 结束条件：模型正常结束、FAE 停止、单轮步数达到 `<MAX_AGENT_STEPS>`（暂停并询问 FAE 是否继续）、模型拒答、输出长度达到上限（提示 FAE 可继续）。
 
+**实现细节（T64）。** 循环在 `serux-agent` 的 `tool_loop.rs`：一条助手消息收齐后，先逐个校验（`ReadTool::parse`，未知工具和非法入参立即得到 `is_error` 结果，不执行），再把通过的调用放进 `JoinSet` 并行执行，每个结果先写 `chat.jsonl` 的 `tool` 行再交给 `reduce`，全部到齐后由 `reduce` 放进一条用户消息回传，顺序同调用顺序。工具结果在回传前再过一次工具自己的脱敏器（只有 `Redacted` 能进历史）。动作卡片在入参流式到达时是“生成中”，入参收齐后是“运行中”，结果到达后是“完成”或“失败”；`Item::ToolCall` 增加可省的 `result`（回传给模型的文字），恢复时从 `tool` 行取，`summary` 不在 `tool` 行里，恢复后为空。预算：`State.tool_bytes` 累计本用户回合已回传的非错误结果字节，`Begin` 清零，`ContinueSteps` 与 `Retry` 不清零；同一条助手消息里的多个调用按 `budget::allowance` 依次预占各自的上限，所以并行结果的总和不会超过回合总额，代价是总额快用完时靠后的调用可能被提前判为“额度已用完”。`Exhausted` 时不调用 `run`，直接返回 `BUDGET_EXHAUSTED`。仅分析端点（`endpoints.toml` 的 `tools = "no"`）的请求不带工具定义（`Resolved.tools`）；`unknown` 按带工具处理。当前对话没有设备时工具定义照常发送（历史里可能已有工具调用），调用得到固定结果“当前对话没有关联设备”。停止时 `cut` 先置位本回合的 `cancel`（也是 `ToolEnv.cancel`）再中止回合任务，不等待工具或模型；没有结果的调用由 `reduce` 补“已被用户停止，未执行”，不写 `tool` 行。读取工具不发送字节，不写审计事件（§4.13 没有定义 `tool.read`，只读取不触发 RL-10）；`chat.jsonl` 的 `tool` 行是唯一记录。重试从失败点继续：已有结果的调用已进入历史，不会再执行。步数上限用已有的 `PausedAtStepLimit` 与 `continue_steps`，步数按回传的结果数累计。
+
 #### 4.9.2 工具
 
 | 工具 | 发送字节 | 主要入参 | 说明 |
@@ -2707,6 +2709,9 @@ v0.1 注册的命令：
 | `terminal.close_tab` | `Ctrl+W` | terminal |
 | `device.toggle_sidebar` | `Ctrl+[` | app |
 | `ai.toggle_sidebar` | `Ctrl+]` | app（v0.2 加入，T57） |
+| `ai.ask_on_selection` | `Ctrl+I` | terminal（v0.2 加入，T65） |
+| `ai.send_to_chat` | `Ctrl+L` | terminal，另在 AI 输入框内生效（v0.2 加入，T65） |
+| `ai.stop` | `Escape` | ai（AI 面板内，v0.2 加入，T65） |
 | `settings.open` | `Ctrl+,` | app |
 | `palette.open` | `Ctrl+K` | app |
 
@@ -2725,6 +2730,25 @@ v0.1 注册的命令：
 **设置面板。** “快捷键”分区列出命令、当前键位和修改按钮；录入时按键即为候选，冲突或无效实时红色提示并禁用保存；有“恢复默认”（清空文件里的键位）。“导入 VS Code 键位”不在 v0.1。菜单项和标题栏设置按钮的提示显示对应键位，只对已有处理函数的命令显示。
 
 **命令。** `keymap_get` 返回生效的键位列表（默认与文件合并后）和 `problem`；`keymap_set` 接收要保存的覆盖列表（空列表即恢复默认），校验后写入并返回生效列表。
+
+#### 4.19.2 实现细节（T65）
+
+**作用域。** 登记作用域增加 `focus:ai`（AI 面板内），序列化写法同其他作用域。`ai.send_to_chat` 登记在 `focus:terminal`，同时在 AI 输入框内生效：这是窗口分派时的规则（`ui/src/keys/keymap.ts` 的 `ALSO_IN_COMPOSER`），`keymap.toml` 里它仍只有一条 `when = "focus:terminal"`，不新增文件字段。焦点位置取最近的带 `data-focus-scope` 的祖先：`terminal`（终端）、`composer`（AI 输入框，在 AI 面板内）、`ai`（AI 面板其余部分），都不是则为 app。匹配顺序：
+
+| 焦点 | 依次匹配 |
+|---|---|
+| 终端 | `focus:terminal`，`focus:app` |
+| AI 输入框 | 带“输入框也生效”标记的 `focus:terminal` 命令（目前只有 `ai.send_to_chat`），`focus:ai`，`focus:app` |
+| AI 面板其余部分 | `focus:ai`，`focus:app` |
+| 其他 | `focus:app` |
+
+**只在有选区时拦截。** 命令处理函数可以返回 `false`，表示这次没有处理，按键照常继续（不 `preventDefault`，不 `stopPropagation`）。`ai.ask_on_selection` 和 `ai.send_to_chat` 在当前显示的终端没有选区、或该终端没有接收引用卡片的回调时返回 `false`：终端里 `Ctrl+L` 清屏、`Ctrl+I` 的字节照常发给设备（AC-39）；AI 输入框里没有选区时 `Ctrl+L` 什么也不做，按键不被吞。有选区时：`Ctrl+I` 等同选中浮条的“问 AI”，`Ctrl+L` 等同“发送到对话”，两者都经 `locateSelection` 从会话记录定位，定位失败时在浮条上显示原因，不生成引用卡片，按键仍算已处理。从输入框触发时只加引用卡片，不改草稿。
+
+**Esc。** `ai.stop` 的默认键是不带修饰键的 `Escape`，只在 `focus:ai` 允许；同样的写法给终端或 app 作用域的命令一律拒绝（后端 `normalize_keys_in`，前端 `normalizeKeys(text, scope)`），因为 Esc 在终端里属于设备（vim、`less`）。`focus:ai` 的键位在冒泡阶段分派，其余作用域仍在捕获阶段。面板内的菜单或对话框用 Esc 关闭并 `stopPropagation` 时，按键到不了 `ai.stop`，所以 Esc 先关菜单，再按一次才停止当前回合。`ai.stop` 在没有回合运行时返回 `false`。AI 面板通过 `registerStop` 把“停止当前回合”交给窗口，面板自己不再监听 Esc；快捷键页改键后立即生效。终端焦点下 Esc 的行为不变：选中浮条显示时先关浮条并清除选区（T60），否则送给设备。
+
+**命令面板。** 加入 4 项：`view.ai-sidebar`（显示或隐藏 AI 侧栏）、`ai.ask-selection`、`ai.send-to-chat`、`ai.stop`。面板里这 4 项始终列出；没有选区或没有运行中的回合时执行后什么也不发生。Skill、记忆、模型、Hook、MCP 仍不出现在面板中。“视图”菜单的“AI 侧栏”沿用 T57，没有新增菜单项。
+
+**已知限制。** 快捷键页录入时 Esc 用于取消录入，所以 `ai.stop` 改键后不能再用录入的方式改回 `Escape`，只能用“恢复默认”（清空全部自定义键位）。
 
 ### 4.20 插件与工作流（规划，ADR-0045）
 

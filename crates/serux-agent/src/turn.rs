@@ -15,11 +15,11 @@ use crate::events::{ErrorKind, TurnError};
 use crate::ports::{Gate, Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT};
 use crate::state::{Phase, TurnStep, UserInput};
+use crate::tool_loop;
+use crate::tools::tool_defs;
 
 /// Output limit of one model answer.
 const MAX_OUTPUT_TOKENS: u32 = 8192;
-/// What the model hears when it asks for a tool: v0.2's loop offers none.
-const TOOL_UNAVAILABLE: &str = "This tool is not available.";
 
 enum Next {
     Again,
@@ -98,7 +98,7 @@ async fn request(
     shared: &Arc<Shared>,
     gen: u64,
     res: &Resolved,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     input: Option<UserInput>,
 ) -> Next {
     if let Err(refusal) = open_files(shared, gen).await {
@@ -122,7 +122,7 @@ async fn request(
         return fail(shared, gen, error);
     }
     let user = prepared.as_ref().map(|p| p.message.clone());
-    let req = build_request(shared, user.as_ref());
+    let req = build_request(shared, res, user.as_ref());
     let body = json!({ "messages": user.iter().map(message_body).collect::<Vec<_>>() });
     if let Err(refusal) = port.start_request(&body, request_bytes(&req)) {
         return fail(shared, gen, refusal_error(refusal));
@@ -282,10 +282,18 @@ async fn consent(
     }
 }
 
-fn build_request(shared: &Shared, user: Option<&WireMessage>) -> serux_llm::TurnRequest {
+fn build_request(
+    shared: &Shared,
+    res: &Resolved,
+    user: Option<&WireMessage>,
+) -> serux_llm::TurnRequest {
     let mut req = shared.lock().state.request_with(user);
     req.system = Some(Redacted::fixed(SYSTEM_PROMPT));
     req.max_tokens = MAX_OUTPUT_TOKENS;
+    // The tool set is fixed (DESIGN.md 4.9.2); an analysis-only endpoint gets none.
+    if res.tools {
+        req.tools = tool_defs();
+    }
     req
 }
 
@@ -316,7 +324,7 @@ async fn stream(
     gen: u64,
     res: &Resolved,
     port: &dyn TurnPort,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     req: serux_llm::TurnRequest,
 ) -> Next {
     let io = Io {
@@ -353,7 +361,7 @@ async fn stream(
             port.record_response(&body, usage_json(usage).as_ref());
         }
         if phase != Phase::Streaming {
-            return after_answer(shared, gen, port);
+            return after_answer(shared, gen, port, cancel).await;
         }
     }
 }
@@ -363,28 +371,15 @@ fn failed(shared: &Shared, gen: u64, port: &dyn TurnPort, e: &LlmError) -> Next 
     fail(shared, gen, TurnError::from_llm(e))
 }
 
-/// The answer is complete. Calls for tools get their results; v0.2's loop has
-/// no tools, so each gets a fixed error. Then ask again, or end.
-fn after_answer(shared: &Shared, gen: u64, port: &dyn TurnPort) -> Next {
-    let calls: Vec<String> = shared
-        .lock()
-        .state
-        .tools_to_run()
-        .iter()
-        .map(|t| t.call_id.clone())
-        .collect();
-    let mut phase = shared.lock().state.phase();
-    for call_id in calls {
-        port.record_tool(&call_id, TOOL_UNAVAILABLE, true);
-        phase = shared.turn_step(
-            gen,
-            TurnStep::ToolDone {
-                call_id,
-                content: Redacted::fixed(TOOL_UNAVAILABLE),
-                is_error: true,
-            },
-        );
-    }
+/// The answer is complete. Calls for tools run now and get their results in
+/// one message; then ask again, or end (DESIGN.md 4.9.1).
+async fn after_answer(
+    shared: &Shared,
+    gen: u64,
+    port: &dyn TurnPort,
+    cancel: &Arc<AtomicBool>,
+) -> Next {
+    let phase = tool_loop::run_pending(shared, gen, port, cancel).await;
     if phase == Phase::Preparing {
         Next::Again
     } else {

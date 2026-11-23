@@ -1,0 +1,673 @@
+//! The tool loop against a scripted model, a fake reader and fake ports
+//! (DESIGN.md 4.9.1, 4.9.12). No network, no real device.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use serux_llm::{
+    Adapter, ContentBlock, Egress, KeyProvider, LlmError, RedactError, Redactor, Reply,
+    ScriptedAdapter, SecretKey, StopReason, StreamEvent, Usage,
+};
+
+use crate::budget::BUDGET_EXHAUSTED;
+use crate::conversation::Conversation;
+use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
+use crate::ports::{
+    EventSink, Gate, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved,
+    TurnCtx, TurnPort,
+};
+use crate::prompt::ContextInfo;
+use crate::reduce::STOPPED_TOOL_TEXT;
+use crate::sink::ConversationSink;
+use crate::state::{EndpointRef, Phase};
+use crate::tools::{
+    ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchSpec, SearchText, TermLine,
+    TerminalReader, ToolEnv,
+};
+
+struct AllowAll;
+impl Egress for AllowAll {
+    fn allows(&self, _host: &str, _port: u16) -> bool {
+        true
+    }
+}
+struct NoKeys;
+impl KeyProvider for NoKeys {
+    fn key(&self, _key_ref: &str) -> Option<SecretKey> {
+        None
+    }
+}
+
+/// The device's terminals. Counts calls and how many ran at the same time.
+#[derive(Default)]
+struct Reader {
+    calls: AtomicUsize,
+    inflight: AtomicUsize,
+    max_inflight: AtomicUsize,
+    /// How long each read takes.
+    delay_ms: AtomicU64,
+    /// Lines a `lines` read returns.
+    line_count: AtomicUsize,
+    /// A search is running (it ends when the stop flag is set or after 3 s).
+    searching: AtomicBool,
+    search_done: AtomicBool,
+}
+
+impl Reader {
+    fn enter(&self) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let now = self.inflight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_inflight.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(self.delay_ms.load(Ordering::SeqCst)));
+        self.inflight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl TerminalReader for Reader {
+    fn list(&self, _device: &str) -> Vec<ConnectionRow> {
+        self.enter();
+        vec![ConnectionRow {
+            id: "ssh:lab".into(),
+            rows: 24,
+            cols: 80,
+        }]
+    }
+    fn screen(&self, _device: &str, _connection: &str) -> Result<ScreenText, ReadFail> {
+        self.enter();
+        Err(ReadFail::Unavailable)
+    }
+    fn lines(&self, _d: &str, _c: &str, _w: LinesWanted) -> Result<LinesText, ReadFail> {
+        self.enter();
+        let n = self.line_count.load(Ordering::SeqCst).max(1);
+        let lines = (0..n)
+            .map(|i| TermLine {
+                seq: i as u64,
+                text: format!("boot step {i:04} key sk-secret {}", "x".repeat(60)),
+                at_ms: 1_700_000_000_000,
+                complete: true,
+            })
+            .collect();
+        Ok(LinesText {
+            lines,
+            out_of_range: false,
+            lagged_chunks: 0,
+        })
+    }
+    fn search(
+        &self,
+        _d: &str,
+        _c: &str,
+        _spec: &SearchSpec,
+        should_stop: &mut dyn FnMut() -> bool,
+    ) -> Result<SearchText, ReadFail> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.searching.store(true, Ordering::SeqCst);
+        let began = Instant::now();
+        while !should_stop() && began.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.search_done.store(true, Ordering::SeqCst);
+        Err(ReadFail::Cancelled)
+    }
+}
+
+struct Mask;
+impl Redactor for Mask {
+    fn redact(&self, raw: &str) -> Result<String, RedactError> {
+        Ok(raw.replace("sk-secret", "<REDACTED:credential>"))
+    }
+}
+
+struct Rig {
+    adapter: ScriptedAdapter,
+    reader: Arc<Reader>,
+    chat: Mutex<Vec<(String, Value)>>,
+    /// The stop flag the last tool environment was given.
+    cancel: Mutex<Option<Arc<AtomicBool>>>,
+    tools: AtomicBool,
+    context_tokens: AtomicU64,
+}
+
+impl ConversationSink for Arc<Rig> {
+    fn fresh_id(&self) -> String {
+        "c1".into()
+    }
+    fn open(&self, id: &str, _device: Option<&str>) -> Result<String, Refusal> {
+        Ok(id.to_owned())
+    }
+    fn release(&self) {}
+}
+
+struct Port(Arc<Rig>);
+
+impl TurnPort for Port {
+    fn redactor(&self) -> &dyn Redactor {
+        &Mask
+    }
+    fn gate(&self, _redacted: &str) -> Result<Gate, Refusal> {
+        Ok(Gate::Proceed)
+    }
+    fn start_request(&self, body: &Value, _bytes: usize) -> Result<(), Refusal> {
+        self.0.note("out", body.clone());
+        Ok(())
+    }
+    fn record_response(&self, body: &Value, _usage: Option<&Value>) {
+        self.0.note("in", body.clone());
+    }
+    fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
+        let body =
+            serde_json::json!({"call_id": call_id, "content": content, "is_error": is_error});
+        self.0.note("tool", body);
+    }
+    fn record_error(&self, _error: &LlmError) {}
+    fn tool_env(&self, cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
+        *self.0.cancel.lock().unwrap() = Some(cancel.clone());
+        Ok(ToolEnv {
+            device: "thor-a".into(),
+            reader: self.0.reader.clone(),
+            redactor: Arc::new(Mask),
+            cancel,
+        })
+    }
+}
+
+impl Rig {
+    fn note(&self, kind: &str, body: Value) {
+        self.chat.lock().unwrap().push((kind.to_owned(), body));
+    }
+    fn kinds(&self) -> Vec<String> {
+        let chat = self.chat.lock().unwrap();
+        chat.iter().map(|(k, _)| k.clone()).collect()
+    }
+    fn tool_lines(&self) -> Vec<Value> {
+        let chat = self.chat.lock().unwrap();
+        let tools = chat.iter().filter(|(k, _)| k == "tool");
+        tools.map(|(_, b)| b.clone()).collect()
+    }
+}
+
+impl Outbound for Arc<Rig> {
+    fn begin_turn(&self, _ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
+        Ok(Box::new(Port(self.clone())))
+    }
+    fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal> {
+        Ok(Box::new(Mask))
+    }
+    fn context(&self, _device: Option<&str>) -> Option<ContextInfo> {
+        None
+    }
+    fn read_ref(&self, _d: Option<&str>, _r: &Reference) -> Result<String, RefError> {
+        Err(RefError::Unavailable)
+    }
+}
+
+impl Providers for Arc<Rig> {
+    fn resolve(&self, _d: Option<&str>, _w: Option<&str>) -> Result<Resolved, ResolveError> {
+        Ok(Resolved {
+            endpoint: EndpointRef {
+                id: "main".into(),
+                name: "main".into(),
+                model: "m1".into(),
+                context_tokens: self.context_tokens.load(Ordering::SeqCst),
+            },
+            protocol: Protocol::Anthropic,
+            adapter: Adapter::Scripted(self.adapter.clone()),
+            egress: Arc::new(AllowAll),
+            keys: Arc::new(NoKeys),
+            idle_timeout: Duration::from_secs(5),
+            tools: self.tools.load(Ordering::SeqCst),
+        })
+    }
+}
+
+#[derive(Clone, Default)]
+struct Collect(Arc<Mutex<Vec<AiEvent>>>);
+impl EventSink for Collect {
+    fn send(&self, event: &AiEvent) -> bool {
+        self.0.lock().unwrap().push(event.clone());
+        true
+    }
+}
+
+struct Env {
+    rt: tokio::runtime::Runtime,
+    rig: Arc<Rig>,
+    conv: Conversation,
+    events: Collect,
+}
+
+fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let rig = Arc::new(Rig {
+        adapter: ScriptedAdapter::sequence(replies),
+        reader: Arc::new(Reader::default()),
+        chat: Mutex::new(Vec::new()),
+        cancel: Mutex::new(None),
+        tools: AtomicBool::new(true),
+        context_tokens: AtomicU64::new(context_tokens),
+    });
+    let conv = Conversation::new(
+        rt.handle().clone(),
+        Arc::new(rig.clone()),
+        Arc::new(rig.clone()),
+        Arc::new(rig.clone()),
+    );
+    let events = Collect::default();
+    conv.attach(Box::new(events.clone()));
+    Env {
+        rt,
+        rig,
+        conv,
+        events,
+    }
+}
+
+fn env(replies: Vec<Reply>) -> Env {
+    env_with(replies, 200_000)
+}
+
+impl Env {
+    fn until(&self, done: impl Fn() -> bool) -> bool {
+        self.rt.block_on(async {
+            for _ in 0..3000 {
+                if done() {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            false
+        })
+    }
+    fn until_event(&self, f: impl Fn(&EventBody) -> bool) -> bool {
+        self.until(|| self.events.0.lock().unwrap().iter().any(|e| f(&e.body)))
+    }
+    fn send(&self, text: &str) {
+        let device = Some("thor-a".to_owned());
+        self.conv.send(text.into(), vec![], device, false).unwrap();
+    }
+    fn requests(&self) -> Vec<serux_llm::TurnRequest> {
+        self.rig.adapter.requests()
+    }
+    fn tool_items(&self) -> Vec<Item> {
+        let items = self.conv.snapshot().items;
+        let calls = items.into_iter();
+        calls
+            .filter(|i| matches!(i, Item::ToolCall { .. }))
+            .collect()
+    }
+}
+
+fn completed(b: &EventBody) -> bool {
+    matches!(b, EventBody::TurnCompleted { .. })
+}
+
+fn stop(reason: StopReason, input_tokens: u64) -> Result<StreamEvent, LlmError> {
+    Ok(StreamEvent::Stop {
+        reason,
+        usage: Some(Usage {
+            input_tokens,
+            output_tokens: 1,
+            cache_read_tokens: 0,
+        }),
+        refusal: None,
+    })
+}
+
+fn answer(text: &str) -> Reply {
+    Reply::Events(vec![
+        Ok(StreamEvent::TextDelta(text.into())),
+        stop(StopReason::EndTurn, 10),
+    ])
+}
+
+/// An answer that asks for tools: `(call id, tool name, JSON arguments)`.
+fn calls_with_usage(list: &[(&str, &str, &str)], input_tokens: u64) -> Reply {
+    let mut events = Vec::new();
+    for (id, name, json) in list {
+        events.push(Ok(StreamEvent::ToolCallStart {
+            id: (*id).into(),
+            name: (*name).into(),
+        }));
+        events.push(Ok(StreamEvent::ToolCallInputDelta {
+            id: (*id).into(),
+            json_fragment: (*json).into(),
+        }));
+    }
+    events.push(stop(StopReason::ToolUse, input_tokens));
+    Reply::Events(events)
+}
+
+fn calls(list: &[(&str, &str, &str)]) -> Reply {
+    calls_with_usage(list, 10)
+}
+
+const READ: &str = r#"{"connection":"ssh:lab","view":"lines"}"#;
+
+/// The tool results of request `index`, in the order they were sent, with the
+/// number of messages that carried them.
+fn results_of(req: &serux_llm::TurnRequest, index: usize) -> Vec<(String, String, bool)> {
+    let message = &req.history[index];
+    message
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            ContentBlock::ToolResult {
+                id,
+                content,
+                is_error,
+            } => Some((id.clone(), content.as_str().to_owned(), *is_error)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn last_results(req: &serux_llm::TurnRequest) -> Vec<(String, String, bool)> {
+    results_of(req, req.history.len() - 1)
+}
+
+#[test]
+fn tool_loop_calls_of_one_answer_run_together_and_come_back_in_one_message() {
+    let three = [
+        ("a", "list_connections", "{}"),
+        ("b", "read_terminal", READ),
+        ("c", "read_terminal", READ),
+    ];
+    let e = env(vec![calls(&three), answer("done")]);
+    e.rig.reader.delay_ms.store(150, Ordering::SeqCst);
+    e.send("look");
+    assert!(e.until_event(completed));
+
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 3);
+    assert!(
+        e.rig.reader.max_inflight.load(Ordering::SeqCst) >= 2,
+        "read-only tools of one answer run side by side"
+    );
+    let second = &e.requests()[1];
+    let results = last_results(second);
+    let ids: Vec<&str> = results.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["a", "b", "c"],
+        "one message, in the order of the calls"
+    );
+    assert!(results.iter().all(|r| !r.2));
+    assert!(results[1].1.contains("<device_output"));
+}
+
+#[test]
+fn tool_loop_a_card_goes_from_generating_through_running_to_done_with_its_result() {
+    let e = env(vec![calls(&[("a", "read_terminal", READ)]), answer("ok")]);
+    e.send("look");
+    assert!(e.until_event(completed));
+    let states: Vec<ToolState> = e
+        .events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|ev| match &ev.body {
+            EventBody::ItemStarted {
+                item: Item::ToolCall { state, .. },
+            }
+            | EventBody::ItemCompleted {
+                item: Item::ToolCall { state, .. },
+            } => Some(*state),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [ToolState::Generating, ToolState::Running, ToolState::Done]
+    );
+    let Item::ToolCall {
+        summary, result, ..
+    } = &e.tool_items()[0]
+    else {
+        panic!("a tool item");
+    };
+    assert!(summary.contains('1'), "one line: {summary}");
+    assert!(result.contains("<device_output"));
+    assert!(!result.contains("sk-secret"));
+}
+
+#[test]
+fn tool_loop_the_step_limit_pauses_and_continue_goes_on() {
+    let twelve: Vec<(String, &str, &str)> = (0..12)
+        .map(|i| (format!("t{i}"), "list_connections", "{}"))
+        .collect();
+    let batch = |tag: &str| {
+        let owned: Vec<(String, &str, &str)> = twelve
+            .iter()
+            .map(|(id, n, j)| (format!("{tag}{id}"), *n, *j))
+            .collect();
+        let refs: Vec<(&str, &str, &str)> =
+            owned.iter().map(|(i, n, j)| (i.as_str(), *n, *j)).collect();
+        calls(&refs)
+    };
+    let e = env(vec![batch("x"), batch("y"), answer("conclusion")]);
+    e.send("look");
+    assert!(e.until(|| e.conv.snapshot().phase == Phase::PausedAtStepLimit));
+    assert_eq!(e.requests().len(), 2, "no third request while paused");
+    let notices = e.conv.snapshot().items.into_iter().filter(|i| {
+        matches!(
+            i,
+            Item::Notice {
+                notice: NoticeKind::StepLimit,
+                ..
+            }
+        )
+    });
+    assert_eq!(notices.count(), 1);
+
+    e.conv.continue_steps().unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.requests().len(), 3);
+    assert_eq!(last_results(&e.requests()[2]).len(), 12);
+}
+
+#[test]
+fn tool_loop_a_retry_does_not_run_finished_calls_again() {
+    let e = env(vec![
+        calls(&[("a", "list_connections", "{}")]),
+        Reply::StartError(LlmError::Network),
+        answer("done"),
+    ]);
+    e.send("look");
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 1);
+
+    e.conv.retry().unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 1, "not replayed");
+    let third = &e.requests()[2];
+    assert_eq!(last_results(third).len(), 1, "the one result, once");
+    assert_eq!(e.rig.tool_lines().len(), 1);
+}
+
+#[test]
+fn tool_loop_a_spent_budget_returns_the_fixed_result_and_does_not_read() {
+    // 4096 tokens: 4915 bytes per turn, 2048 for one result. The third call
+    // would have 819 bytes left, under the 1024 floor.
+    let three = [
+        ("a", "read_terminal", READ),
+        ("b", "read_terminal", READ),
+        ("c", "read_terminal", READ),
+    ];
+    let e = env_with(vec![calls(&three), answer("conclusion")], 4096);
+    e.rig.reader.line_count.store(300, Ordering::SeqCst);
+    e.send("look");
+    assert!(e.until_event(completed));
+
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 2);
+    let results = last_results(&e.requests()[1]);
+    assert!(!results[0].2 && results[0].1.len() <= 2048);
+    assert_eq!(results[2].1, BUDGET_EXHAUSTED);
+    assert!(results[2].2, "an error result");
+}
+
+#[test]
+fn tool_loop_a_context_at_eighty_percent_runs_no_tool() {
+    // The answer reports 900 of 1000 tokens used.
+    let reply = calls_with_usage(&[("a", "read_terminal", READ)], 900);
+    let e = env_with(vec![reply, answer("conclusion")], 1000);
+    e.send("look");
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(last_results(&e.requests()[1])[0].1, BUDGET_EXHAUSTED);
+}
+
+#[test]
+fn tool_loop_an_unknown_tool_and_bad_arguments_get_an_error_result_and_nothing_runs() {
+    let reply = calls(&[
+        ("a", "host_probe", "{}"),
+        (
+            "b",
+            "read_terminal",
+            r#"{"connection":"ssh:lab","view":"bogus"}"#,
+        ),
+        ("c", "list_connections", "{}"),
+        ("d", "list_connections", "{not json"),
+    ]);
+    let e = env(vec![reply, answer("done")]);
+    e.send("look");
+    assert!(e.until_event(completed));
+
+    let results = last_results(&e.requests()[1]);
+    let flags: Vec<bool> = results.iter().map(|r| r.2).collect();
+    assert_eq!(flags, [true, true, false, true]);
+    assert!(!results[1].1.contains("bogus"), "values are not echoed");
+    assert_eq!(
+        e.rig.reader.calls.load(Ordering::SeqCst),
+        1,
+        "only `c` read"
+    );
+}
+
+#[test]
+fn tool_loop_stop_sets_the_flag_at_once_and_marks_the_open_call() {
+    let search = r#"{"connection":"ssh:lab","pattern":"panic"}"#;
+    let e = env(vec![
+        calls(&[("a", "search_terminal", search)]),
+        answer("ok"),
+    ]);
+    e.send("look");
+    assert!(e.until(|| e.rig.reader.searching.load(Ordering::SeqCst)));
+
+    let began = Instant::now();
+    e.conv.stop();
+    assert!(
+        began.elapsed() < Duration::from_millis(200),
+        "stop waits for nothing"
+    );
+    assert_eq!(e.conv.snapshot().phase, Phase::Idle);
+    let flag = e.rig.cancel.lock().unwrap().clone().unwrap();
+    assert!(
+        flag.load(Ordering::SeqCst),
+        "the running tool is told to stop"
+    );
+    assert!(
+        e.until(|| e.rig.reader.search_done.load(Ordering::SeqCst)),
+        "and it ends well before its own 3 s limit"
+    );
+    assert!(began.elapsed() < Duration::from_secs(2));
+
+    let Item::ToolCall { state, result, .. } = &e.tool_items()[0] else {
+        panic!("a tool item");
+    };
+    assert_eq!(*state, ToolState::Failed);
+    assert_eq!(result, STOPPED_TOOL_TEXT);
+    assert!(
+        e.rig.tool_lines().is_empty(),
+        "a stopped call is not recorded"
+    );
+
+    e.send("again");
+    assert!(e.until_event(completed));
+    let history_end = &e.requests()[1];
+    let stopped = results_of(history_end, history_end.history.len() - 2);
+    assert_eq!(stopped[0].1, STOPPED_TOOL_TEXT);
+    assert!(stopped[0].2);
+}
+
+#[test]
+fn tool_loop_an_analysis_only_endpoint_gets_no_tools_and_others_get_the_three() {
+    let e = env(vec![answer("one"), answer("two")]);
+    e.rig.tools.store(false, Ordering::SeqCst);
+    e.send("hi");
+    assert!(e.until_event(completed));
+    assert!(e.requests()[0].tools.is_empty());
+
+    e.rig.tools.store(true, Ordering::SeqCst);
+    e.send("again");
+    assert!(e.until(|| e.requests().len() == 2));
+    let names: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
+    assert_eq!(
+        names,
+        ["list_connections", "read_terminal", "search_terminal"]
+    );
+}
+
+#[test]
+fn tool_loop_results_are_redacted_and_written_between_the_answers() {
+    let e = env(vec![calls(&[("a", "read_terminal", READ)]), answer("done")]);
+    e.send("look");
+    assert!(e.until_event(completed));
+
+    assert_eq!(e.rig.kinds(), ["out", "in", "tool", "out", "in"]);
+    let line = &e.rig.tool_lines()[0];
+    assert_eq!(line["call_id"], "a");
+    assert_eq!(line["is_error"], false);
+    let content = line["content"].as_str().unwrap();
+    assert!(content.contains("<REDACTED:credential>"));
+    assert!(!content.contains("sk-secret"));
+    let sent = &last_results(&e.requests()[1])[0].1;
+    assert_eq!(sent, content, "the record is what the model got");
+}
+
+#[test]
+fn tool_loop_without_a_device_a_tool_call_gets_a_fixed_error() {
+    let e = env(vec![
+        calls(&[("a", "list_connections", "{}")]),
+        answer("done"),
+    ]);
+    e.conv.send("hi".into(), vec![], None, false).unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 0);
+    let results = last_results(&e.requests()[1]);
+    assert!(results[0].2);
+}
+
+#[test]
+fn tool_loop_the_total_counts_what_earlier_answers_of_the_turn_read() {
+    // 4096 tokens: 4915 bytes per turn. Two full results use 4096 of it.
+    let two = [("a", "read_terminal", READ), ("b", "read_terminal", READ)];
+    let later = [("c", "read_terminal", READ)];
+    let e = env_with(vec![calls(&two), calls(&later), answer("conclusion")], 4096);
+    e.rig.reader.line_count.store(300, Ordering::SeqCst);
+    e.send("look");
+    assert!(e.until_event(completed));
+
+    assert_eq!(
+        e.rig.reader.calls.load(Ordering::SeqCst),
+        2,
+        "the third read did not run"
+    );
+    assert_eq!(last_results(&e.requests()[2])[0].1, BUDGET_EXHAUSTED);
+
+    // A new user turn has a new budget.
+    let again = env_with(
+        vec![calls(&two), answer("a"), calls(&later), answer("b")],
+        4096,
+    );
+    again.rig.reader.line_count.store(300, Ordering::SeqCst);
+    again.send("one");
+    assert!(again.until_event(completed));
+    again.send("two");
+    assert!(again.until(|| again.requests().len() == 4));
+    assert_eq!(again.rig.reader.calls.load(Ordering::SeqCst), 3);
+}

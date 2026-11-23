@@ -193,10 +193,11 @@ product_version: v0.2.0
   - 与任务原文的差别：（1）单个结果上限沿用 `budget.rs` 里已有的 `TOOL_RESULT_MAX_BYTES` 16 KiB（spec 也写 16 KiB）。（2）`search_cancelable` 早就存在，只加了按文件打开的包装。（3）为不给 `serux-agent` 加 `time` 依赖，trait 里的时间用 Unix 毫秒，RFC 3339 手写解析。（4）应用层测试直接用 `TermModel::feed` 推字节，没有经过订阅任务（订阅路径由 T62 的测试覆盖）。（5）带 `since`/`until` 的搜索先在记录里按 200 条上限查再按时间过滤，匹配超过 200 条时“还有更多”可能偏宽。（6）工具描述用英文，结果里的固定提示用中文。（7）数值范围写在工具描述里，不用 `minimum`/`maximum`（Anthropic strict 模式不接受数值边界），校验靠手写代码。（8）`ConnectionRow` 只有 `id`、`rows`、`cols`，没有状态、控制台状态、配置文件、写入权，T62 没有这些数据，v0.2 只读也用不上。
   - **T64 的前提：** 读取工具要本设备的凭据值来脱敏，`ai_commands::load_secrets` 现在是私有函数，T64 需要把它改成 `pub(crate)` 或抽到公共位置。接口：`tools::tool_defs()`、`ReadTool::parse(name, &Value)`、`async ReadTool::run(&self, env: &ToolEnv, max_bytes)`、`ai_reader::tool_env(...)`；预算耗尽时不要调用 `run`，直接回 `BUDGET_EXHAUSTED`；停止时置位 `cancel`。
 
-- [ ] **T64 工具循环接进对话（§4.9.1、AC-07 子集、AC-13 子集、AC-70）**
+- [x] **T64 工具循环接进对话（§4.9.1、AC-07 子集、AC-13 子集、AC-70）**
   - 验收：模型请求工具时：动作卡片先以“生成中”出现，入参收齐并校验后执行；同一轮的多个只读工具并行执行，结果放进一条消息回传；单轮工具调用达到 `<MAX_AGENT_STEPS>` 时暂停，对话区问 FAE 是否继续。回合内工具结果的字节总额 = `context_tokens × 3 × 40%`，用完或用量达到 80% 后，工具不执行，返回固定的“读取额度已用完”结果，让模型给结论（AC-76）。卡片显示工具名、连接、读了多少行或命中多少条，可展开看实际回传给模型的内容（脱敏后）。“仅分析”端点不带工具。工具结果也写进 `chat.jsonl`。重试不重放已完成的工具调用。
   - Verify：`cargo test -p serux-agent tool_loop`（并行、一条消息回传、步数上限暂停、重试不重放）；`cargo test -p serux-app ai_e2e`：fake console 上放一段含诱导文本的日志，跑完一次带三次工具调用的对话，fake console 和测试 SSH 服务器收到的字节数之差为 0，模型能用的仍只有三个工具；`npm test`（卡片状态从“生成中”到完成）；`GATE`。
   - 依赖：T56、T58、T63。文件：`crates/serux-agent/src/conversation.rs`（改）、`ui/src/ai/{ToolCard.tsx,MessageList.tsx}`（新增与改）、`src-tauri/tests/ai_e2e.rs`、测试夹具 `tests/fixtures/transcripts/injection.bin`。规模：M。
+  - 进度 T64（2026-11-23）：完成。后端 `serux-agent/src/tool_loop.rs`（并行执行、逐个校验、预算预占、结果先写 `tool` 行再交 `reduce`），`TurnPort::tool_env`、`Resolved.tools`，`Item::ToolCall.result`，`TurnStep::ToolDone.summary`；应用层 `AppPort::tool_env` 复用本回合已读的凭据值，所以 `load_secrets` 没有改可见性。界面 `ui/src/ai/{ToolCard.tsx,toolSummary.ts}`。不新增审计事件（§4.13 没有 `tool.read`）。`cargo test -p serux-agent tool_loop` 12 个，`cargo test -p serux-app ai_e2e` 2 个，`npm test` 全量 2302 个。变异检查八次，见交付报告。与原文的差别：e2e 用两个 `MemLink` 假控制台（串口和 SSH 的替身），没有接 `serux-transport/tests` 里的真 SSH 测试服务器（那是集成测试目录，不能被应用引用）；恢复后的卡片没有 `summary`（`tool` 行不存），只有展开文字。
 
 ### 检查点 C5（T64 之后）
 
@@ -204,10 +205,12 @@ product_version: v0.2.0
 
 ## 阶段 6 收尾
 
-- [ ] **T65 AI 快捷键、菜单与命令面板（ADR-0032、RL-27、AC-73 的按键部分）**
+- [x] **T65 AI 快捷键、菜单与命令面板（ADR-0032、RL-27、AC-73 的按键部分）**
   - 验收：注册 `ai.toggle_sidebar`（`Ctrl+]`，app）、`ai.ask_on_selection`（`Ctrl+I`，terminal）、`ai.send_to_chat`（`Ctrl+L`，terminal 和输入框）、`ai.stop`（`Esc`，只在 AI 面板内）。`Ctrl+I`、`Ctrl+L` 只在终端有选区时拦截，没有选区时照常发给设备；`Esc` 在终端焦点下照常发给设备。“视图”菜单加“AI 面板”，命令面板加这几条命令；Skill、记忆不出现。设置的快捷键页能改这几个键，冲突检测照旧。
   - Verify：`cargo test -p serux-store keymap`（新命令的默认键和作用域，同作用域不冲突）；`npm test`（有选区和没选区时 `Ctrl+L` 的去向；终端焦点下 `Esc` 进设备、AI 面板焦点下 `Esc` 停止；vim 夹具里 `Esc` 退出插入模式）；`GATE`。
   - 依赖：T57、T60。文件：`crates/serux-store/src/keymap.rs`、`ui/src/keys/useKeymap.ts`、`ui/src/shell/MenuBar.tsx`、`ui/src/palette/CommandPalette.tsx`、`ui/src/App.tsx`（改）。规模：M。
+  - 进度 T65（2026-11-23）：完成。`crates/serux-store/src/keymap.rs` 新增作用域 `focus:ai`（只在 AI 面板内生效）和 `ai.ask_on_selection`（`Ctrl+I`，终端）、`ai.send_to_chat`（`Ctrl+L`，终端和输入框）、`ai.stop`（`Esc`，AI 面板内）；`ai.toggle_sidebar` T57 已注册。前端 `keys/` 的处理函数可返回 `false` 表示这次不处理、按键照常继续；没选区时 `Ctrl+I`、`Ctrl+L` 照常发给设备。命令面板加四项，设置的快捷键页可改，作用域列新增“终端和 AI 输入框”“AI 面板内”。`cargo test -p serux-store keymap` 34 个、`cargo test -p serux-app keymap` 9 个、`npm test` 全量通过。变异检查六次（没选区也拦截、终端焦点下 Esc 被吞、命令面板缺命令、`ai.stop` 改回捕获阶段、`ai.send_to_chat` 总是已处理、`ai.ask_on_selection` 也在输入框生效），均被抓到并已还原。界面未在真实窗口里看过。
+  - 与任务原文和 ADR 的差别：（1）ADR-0032 把 `ai.stop` 的作用域写成 app；裸 Esc 放 app 作用域会吞掉终端里的 Esc，所以新增 `focus:ai`，`DESIGN.md` §4.19 已补，ADR 没改。（2）ADR-0034 的 `Ctrl+I`、`Ctrl+L` 还带 pwsh、时间线作用域，v0.2 没有，未实现。（3）AI 面板里按 Esc 先关斜杠菜单、`@` 菜单、对话框，再按一次才停止回合；Esc 停止现在走 `ai.stop`，受键位设置影响，原来是面板里硬编码的监听。（4）仓库里没有 vim 夹具，用 FakeTerminal 的 `keyHandler` 验证无选区时 `Ctrl+L` 和 `Esc` 交给 xterm 发给设备，没有跑真实的 vim。（5）`ai.stop` 改键后录不回 Esc（录入时 Esc 用来取消），只能用“恢复默认”。（6）命令面板始终列出四条 AI 命令，没有选区或没有运行中的回合时选了没反应，也没有提示。
 
 - [x] **T66 版本更新轮播（§3.1.13、AC-74）**
   - 验收：按原型图 4 实现。`config.toml` 读写 `appearance.whats_new_seen`；当前版本有内容且与记录不同时，启动后（首次启动在语言和主题选择之后）显示一次，看完、跳过或关闭都写入当前版本号。帮助菜单和命令面板有“新版本介绍”。内容是 v0.2 的 4 页，文字走 i18n，图片随包打包，颜色取主题变量。8 秒自动翻页，悬停和键盘操作时暂停，手动翻过就停；“减少动态效果”下不自动翻页、不做滑动。不能拖动（§3.1.12 的例外，`dialogs.test.ts` 的例外表加上它）。轮播期间没有任何网络请求。

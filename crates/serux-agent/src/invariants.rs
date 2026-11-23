@@ -172,6 +172,7 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
                 call_id: call(*i),
                 content: Redacted::fixed("r"),
                 is_error: *is_error,
+                summary: String::new(),
             },
         ),
         Op::Fail(n) => turn(s, 0, TurnStep::Fail(failure(*n))),
