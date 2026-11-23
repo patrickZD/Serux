@@ -58,7 +58,6 @@ export type ErrorKind =
   | "invalid_request"
   | "redaction"
   | "egress_denied"
-  | "declined"
   | "internal";
 
 export interface TurnError {
@@ -74,17 +73,9 @@ export interface UsageView {
   outputTokens: number;
 }
 
-export interface Preview {
-  text: string;
-  /** Size of the whole redacted content, not of `text`. */
-  bytes: number;
-  truncated: boolean;
-}
-
 export type Phase =
   | "idle"
   | "preparing"
-  | "awaiting_consent"
   | "streaming"
   | "running_tools"
   | "paused_at_step_limit"
@@ -95,16 +86,6 @@ export type AiEventBody =
   | { type: "item_started"; item: Item }
   | { type: "item_delta"; itemId: ItemId; delta: string }
   | { type: "item_completed"; item: Item }
-  | {
-      type: "need_consent";
-      /** The answer names this id; the backend refuses any other. */
-      requestId: string;
-      /** The device the turn was sent for, or `null` for a conversation without one. */
-      deviceId: string | null;
-      endpointId: string;
-      endpointName: string;
-      preview: Preview;
-    }
   | { type: "step_limit"; turn: number; steps: number }
   | {
       type: "turn_completed";
@@ -158,8 +139,6 @@ export type OpErrorCode =
   | "too_large"
   | "not_retryable"
   | "not_paused"
-  | "not_waiting"
-  | "consent_not_saved"
   | "unknown";
 
 const OP_CODES: readonly OpErrorCode[] = [
@@ -171,8 +150,6 @@ const OP_CODES: readonly OpErrorCode[] = [
   "too_large",
   "not_retryable",
   "not_paused",
-  "not_waiting",
-  "consent_not_saved",
 ];
 
 export class AiOpError extends Error {

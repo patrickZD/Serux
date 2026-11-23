@@ -10,7 +10,6 @@ import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
 import { HistoryView } from "./HistoryView";
 import { ModelPicker } from "./ModelPicker";
-import { ConsentDialog } from "./ConsentDialog";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { MessageList } from "./MessageList";
 import { useAnnouncement } from "./useAnnouncement";
@@ -31,7 +30,7 @@ export interface AiPanelProps {
   deviceEndpoint?: string | null;
   /** Saves the endpoint the person picked as that device's own. Not called without a device. */
   onRememberEndpoint?: (device: string, endpointId: string) => Promise<void>;
-  /** The name of a device id, for the consent dialog; the id is shown when unknown. */
+  /** The name of a device id, for the device tag and the history; `null` when unknown. */
   deviceName?: (id: string) => string | null;
   /** At least one connection is open. */
   connectionOpen: boolean;
@@ -63,7 +62,7 @@ export interface AiPanelProps {
  * Which device the next message is handled for, and which others this conversation
  * already covered (DESIGN.md 3.6). The conversation itself is not tied to a device:
  * every message goes with the device of the selected tab, so a change of tab changes
- * what redaction, consent and the device context apply to.
+ * what redaction and the device context apply to.
  */
 function DeviceTag({
   device,
@@ -329,7 +328,6 @@ export function AiPanel(props: AiPanelProps) {
       </aside>
     );
   }
-  const consent = conv.chat?.consent;
   return (
     // `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
     // terminal Esc goes to the device.
@@ -386,13 +384,6 @@ export function AiPanel(props: AiPanelProps) {
               .then((m) => conv.setDevicesUsed(m.deviceIds), () => conv.setDevicesUsed([]));
           }}
           onClose={() => setHistoryQuery(null)}
-        />
-      )}
-      {consent != null && (
-        <ConsentDialog
-          need={consent}
-          deviceName={consent.deviceId === null ? null : props.deviceName?.(consent.deviceId)}
-          onDone={() => conv.consentDone()}
         />
       )}
     </aside>

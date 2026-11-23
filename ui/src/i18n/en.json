@@ -684,7 +684,7 @@
     "title": "AI egress",
     "endpoint": "Endpoint",
     "defaultEndpoint": "Use the default endpoint",
-    "cloudNotice": "This endpoint runs in the cloud. Content sent to the model leaves this computer, and the customer must agree before the first send.",
+    "cloudNotice": "This endpoint runs in the cloud. Content sent to the model leaves this computer. Get the customer's agreement before using it with their devices.",
     "categoriesTitle": "Redact before sending",
     "locked": "Always on",
     "categories": {
@@ -725,7 +725,6 @@
     "empty": "Ask a question about this device.",
     "status": {
       "preparing": "Preparing",
-      "awaiting_consent": "Waiting for send approval",
       "streaming": "Answering",
       "running_tools": "Reading the terminal",
       "paused_at_step_limit": "Step limit reached. Continue or stop.",
@@ -790,7 +789,6 @@
       "invalid_request": "The endpoint rejected the request settings. Check the endpoint and model name.",
       "redaction": "Redaction did not finish, so nothing was sent.",
       "egress_denied": "The network settings do not allow connecting to this model endpoint.",
-      "declined": "Sending was not approved, so nothing was sent.",
       "internal": "Something went wrong, and nothing was sent."
     },
     "op": {
@@ -801,8 +799,6 @@
       "too_large": "This message is too long.",
       "not_retryable": "This turn cannot be retried.",
       "not_paused": "No turn is waiting to continue.",
-      "not_waiting": "Nothing is waiting for approval.",
-      "consent_not_saved": "The approval could not be saved, so nothing was sent.",
       "unknown": "The action did not work.",
       "endpoint_unusable": "An endpoint is set up but cannot be used right now. Check it under Settings, Models: the settings file, the key and the network settings."
     },
@@ -862,16 +858,6 @@
       "send": "Send anyway",
       "cancel": "Cancel"
     }
-  },
-  "consent": {
-    "title": "Send data to a cloud model?",
-    "body": "The content of this turn goes to {{name}}, which runs in the cloud. It leaves this computer. Send it only if the customer agrees.",
-    "device": "Device {{name}}",
-    "view": "View what will be sent",
-    "bytes": "{{count}} bytes",
-    "cut": "Showing the first and last part of it.",
-    "deny": "Do not send",
-    "allow": "The customer agrees, send"
   },
   "closeConfirm": {
     "titleTab": "Close session",
@@ -954,7 +940,7 @@
       },
       "redact": {
         "title": "Masked before it leaves",
-        "body": "Passwords, tokens and keys are replaced with placeholders first; if that fails, nothing is sent. Addresses, host names and serial numbers go as they are, because the diagnosis needs them. Before the first send to a cloud model from a device you are asked to confirm. When a customer keeps data inside their network, use a private endpoint."
+        "body": "Passwords, tokens and keys are replaced with placeholders first; if that fails, nothing is sent. Addresses, host names and serial numbers go as they are, because the diagnosis needs them. An endpoint set to cloud receives this masked content, so get the customer's agreement before using it with their devices. When a customer keeps data inside their network, use a private endpoint."
       }
     },
     "art": {
@@ -972,10 +958,7 @@
       "history2Time": "Yesterday 09:41",
       "history3": "Boot stuck in U-Boot",
       "history3Time": "11-18 17:20",
-      "kept": "Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay",
-      "consentTitle": "Send data to a cloud model?",
-      "deny": "Don't send",
-      "allow": "Customer agrees, send"
+      "kept": "Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay"
     }
   },
   "selbar": {

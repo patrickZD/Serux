@@ -200,25 +200,20 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     expect(api.calls).toEqual(["stop", "retry", "continue", "new"]);
   });
 
-  it("remembers the consent question until it is answered", async () => {
+  it("one send is enough: the turn streams with no question in between (ADR-0048)", async () => {
     const { api, hook } = await mount();
-    const preview = { text: "x", bytes: 1, truncated: false };
 
-    act(() => {
-      api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
-      api.emit({
-        type: "need_consent",
-        requestId: "consent-1",
-        deviceId: null,
-        endpointId: "cloud-1",
-        endpointName: "Cloud",
-        preview,
-      });
+    await act(async () => {
+      await hook.result.current.send("show version");
     });
-    expect(hook.result.current.chat?.consent?.endpointName).toBe("Cloud");
+    act(() => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "cloud-1", model: "m" });
+    });
 
-    act(() => hook.result.current.consentDone());
-    expect(hook.result.current.chat?.consent).toBeNull();
+    expect(api.calls).toEqual(["send:show version"]);
+    expect(hook.result.current.chat?.phase).toBe("streaming");
+    expect(Object.keys(hook.result.current)).not.toContain("consentDone");
+    expect(Object.keys(hook.result.current.chat ?? {})).not.toContain("consent");
   });
 });
 

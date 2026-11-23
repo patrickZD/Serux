@@ -165,34 +165,17 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
     expect(s.outcome).toBe("stopped");
   });
 
-  it("waits for consent with the preview, then goes on streaming", () => {
-    const preview = { text: "show version", bytes: 12, truncated: false };
-    const waiting = run(
+  it("goes from turn_started straight to streaming, with no consent state (ADR-0048)", () => {
+    const s = run(
       fromSnapshot(snapshot()),
       stream(4, [
         { type: "turn_started", turn: 1, endpoint: "e", model: "m" },
-        {
-          type: "need_consent",
-          requestId: "consent-1",
-          deviceId: "thor-a",
-          endpointId: "cloud-1",
-          endpointName: "Cloud",
-          preview,
-        },
+        { type: "item_started", item: assistant(2, "") },
       ]),
     );
-    expect(waiting.phase).toBe("awaiting_consent");
-    expect(waiting.consent).toEqual({
-      requestId: "consent-1",
-      deviceId: "thor-a",
-      endpointId: "cloud-1",
-      endpointName: "Cloud",
-      preview,
-    });
 
-    const going = run(waiting, stream(6, [{ type: "item_started", item: assistant(2, "") }]));
-    expect(going.phase).toBe("streaming");
-    expect(going.consent).toBeNull();
+    expect(s.phase).toBe("streaming");
+    expect(Object.keys(s)).not.toContain("consent");
   });
 
   it("pauses at the step limit", () => {

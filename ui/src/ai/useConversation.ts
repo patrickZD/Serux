@@ -28,8 +28,6 @@ export interface Conversation {
   newChat: () => Promise<void>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
-  /** The consent dialog was answered; the backend goes on or ends the turn. */
-  consentDone: () => void;
   /** Devices this conversation has been handled for, in the order they first came. */
   devicesUsed: readonly string[];
   /** Replaces them, for a conversation that was opened from the history. */
@@ -134,16 +132,7 @@ function useStream(api: AiApi, generation: number, resync: () => void) {
       detach?.();
     };
   }, [api, generation, resync, commit]);
-  const patch = useCallback(
-    (change: (c: ChatState) => ChatState) => {
-      const cur = latest.current;
-      if (cur !== null) {
-        commit(change(cur));
-      }
-    },
-    [commit],
-  );
-  return { chat, patch };
+  return { chat };
 }
 
 /**
@@ -167,7 +156,7 @@ export function useConversation(
   // read back from the backend after every turn; a conversation opened from the
   // history gets them from its record instead.
   const [devicesUsed, setDevicesUsed] = useState<readonly string[]>([]);
-  const { chat, patch } = useStream(api, generation, resync);
+  const { chat } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
   useEffect(() => setRefusedNoEndpoint(false), [endpointsVersion]);
@@ -213,7 +202,6 @@ export function useConversation(
       }
     },
     switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
-    consentDone: () => patch((c) => ({ ...c, consent: null })),
     devicesUsed,
     setDevicesUsed,
   };

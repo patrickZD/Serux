@@ -286,26 +286,6 @@
   color: var(--srx-accent-primary);
 }
 
-/* First-send consent dialog (T54). */
-.srx-consent__view {
-  align-self: flex-start;
-}
-
-.srx-consent__preview pre {
-  max-height: 220px;
-  margin: 6px 0 0;
-  padding: 8px 10px;
-  overflow: auto;
-  border: 1px solid var(--srx-line);
-  border-radius: 6px;
-  background: var(--srx-bg-panel);
-  color: var(--srx-fg-primary);
-  font-family: var(--srx-font-mono, monospace);
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 /* Custom words of a customer tag, opened under its row (T54). */
 .srx-tagmgr__row {
   flex-wrap: wrap;

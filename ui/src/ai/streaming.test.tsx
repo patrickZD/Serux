@@ -8,11 +8,6 @@ import { emptyChat, type ChatState } from "./chatState";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 
-vi.mock("../device/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../device/api")>()),
-  answerConsent: vi.fn().mockResolvedValue("send"),
-}));
-
 const user = (itemId: number, text: string): Item => ({ kind: "user", itemId, text, refs: [] });
 const assistant = (itemId: number, text: string, interrupted = false): Item => ({
   kind: "assistant",

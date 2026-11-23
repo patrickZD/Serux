@@ -1,16 +1,7 @@
-import type { AiEvent, EndpointBrief, ItemId, Item, Phase, Preview, Snapshot, TurnError } from "./api";
+import type { AiEvent, EndpointBrief, ItemId, Item, Phase, Snapshot, TurnError } from "./api";
 
 /** How the last turn ended, for the basic states of the panel. */
 export type Outcome = "completed" | "stopped" | "failed";
-
-/** The question waiting for the person before the first send to a cloud endpoint. */
-export interface PendingConsent {
-  requestId: string;
-  deviceId: string | null;
-  endpointId: string;
-  endpointName: string;
-  preview: Preview;
-}
 
 export interface TurnUsage {
   inputTokens: number;
@@ -44,7 +35,6 @@ export interface ChatState {
   outcome: Outcome | null;
   error: TurnError | null;
   usage: TurnUsage | null;
-  consent: PendingConsent | null;
   stepLimit: number | null;
   /** The item still being written by the model; the view shows a caret on it. */
   growing: ItemId | null;
@@ -65,7 +55,6 @@ export function emptyChat(): ChatState {
     outcome: null,
     error: null,
     usage: null,
-    consent: null,
     stepLimit: null,
     growing: null,
     meta: {},
@@ -157,18 +146,6 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return reduceItem(s, e);
     case "item_delta":
       return sealed(s) ? s : { ...s, items: grow(s.items, e.itemId, e.delta) };
-    case "need_consent":
-      return {
-        ...s,
-        phase: "awaiting_consent",
-        consent: {
-          requestId: e.requestId,
-          deviceId: e.deviceId,
-          endpointId: e.endpointId,
-          endpointName: e.endpointName,
-          preview: e.preview,
-        },
-      };
     case "step_limit":
       return { ...s, phase: "paused_at_step_limit", stepLimit: e.steps };
     case "turn_completed":
@@ -180,7 +157,7 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
     case "closed":
       // The conversation is not tied to the connection (DESIGN.md 3.6): a backend
       // that still ends it on close does not lock the window.
-      return { ...s, phase: "idle", consent: null, stepLimit: null };
+      return { ...s, phase: "idle", stepLimit: null };
     case "reset":
       return { ...emptyChat(), conversation: s.conversation, seq: s.seq, endpoint: s.endpoint };
     case "conversation_changed":
@@ -192,9 +169,8 @@ function reduceItem(s: ChatState, e: Extract<AiEvent, { type: "item_started" | "
   if (sealed(s) && isModelItem(e.item)) {
     return s;
   }
-  const phase = s.phase === "awaiting_consent" ? "streaming" : s.phase;
   const growing = !isModelItem(e.item) ? s.growing : e.type === "item_started" ? e.item.itemId : s.growing === e.item.itemId ? null : s.growing;
-  return { ...s, phase, consent: null, items: put(s.items, e.item), growing, meta: stamp(s, e.item) };
+  return { ...s, items: put(s.items, e.item), growing, meta: stamp(s, e.item) };
 }
 
 /** Records time and model on first sight of an item; later events keep the first record. */
@@ -212,7 +188,7 @@ function interrupt(items: readonly Item[], id: ItemId | null): readonly Item[] {
 }
 
 function finish(s: ChatState, outcome: Outcome, error: TurnError | null, usage: TurnUsage | null): ChatState {
-  return { ...s, phase: "idle", outcome, error, usage, consent: null, stepLimit: null, growing: null };
+  return { ...s, phase: "idle", outcome, error, usage, stepLimit: null, growing: null };
 }
 
 /**

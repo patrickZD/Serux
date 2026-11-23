@@ -93,11 +93,6 @@ function RedactArt() {
       ))}
       <div className="srx-wn-art__mono">{KEPT_LINE}</div>
       <small className="srx-wn-art__note">{t("whatsNew.art.kept")}</small>
-      <div className="srx-wn-art__consent">
-        <b>{t("whatsNew.art.consentTitle")}</b>
-        <span>{t("whatsNew.art.deny")}</span>
-        <span className="srx-wn-art__go">{t("whatsNew.art.allow")}</span>
-      </div>
     </div>
   );
 }
