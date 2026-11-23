@@ -94,7 +94,7 @@ vi.mock("./settings/api", async (orig) => {
       if (h.settingsHold !== null) {
         await h.settingsHold;
       }
-      return h.settingsState ?? { settings: real.DEFAULT_SETTINGS, problem: null, sessionsPath: "/h/sessions" };
+      return h.settingsState ?? { settings: { ...real.DEFAULT_SETTINGS, whatsNewSeen: pkg.version }, problem: null, sessionsPath: "/h/sessions" };
     },
     setSettings: async (s: unknown) => {
       if (h.settingsFails !== null) {
@@ -2305,7 +2305,7 @@ describe("App asks before closing a running session (DESIGN.md 3.1.16)", () => {
   it("does not ask when the setting is off", async () => {
     await ready();
     h.settingsState = {
-      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false },
+      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false, whatsNewSeen: pkg.version },
       problem: null,
       sessionsPath: "/h/sessions",
     };
@@ -2421,7 +2421,7 @@ describe("App asks once before the window closes (DESIGN.md 3.1.16)", () => {
   it("lets the window close without asking when the setting is off", async () => {
     await ready();
     h.settingsState = {
-      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false },
+      settings: { ...DEFAULT_SETTINGS, language: "en", theme: "dark", confirmClose: false, whatsNewSeen: pkg.version },
       problem: null,
       sessionsPath: "/h/sessions",
     };
@@ -2847,6 +2847,7 @@ describe("App what's new carousel (DESIGN.md 3.1.13, AC-74)", () => {
 
   it("waits for the language and theme questions on a first start", async () => {
     await initI18n({ navigatorLanguages: ["zh-CN"] });
+    h.settingsState = { settings: { ...DEFAULT_SETTINGS, whatsNewSeen: null }, problem: null, sessionsPath: "/h/sessions" };
     render(<App whatsNewVersion="0.2.0" />);
     await waitFor(() => expect(screen.getByText("选择界面语言")).toBeTruthy());
     expect(screen.queryByRole("dialog", { name: "新版本介绍" })).toBeNull();
