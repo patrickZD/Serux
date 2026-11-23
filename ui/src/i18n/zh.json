@@ -298,7 +298,7 @@
       "password": "密码",
       "show": "显示",
       "submit": "连接",
-      "title": "需要{{what}}"
+      "title": "{{what}}"
     },
     "title": "新建 SSH 会话",
     "user": "用户名"

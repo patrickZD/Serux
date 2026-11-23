@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Prompt } from "./api";
+import { Icon } from "../theme/Icon";
 import { useDraggable } from "../theme/useDraggable";
 
 /**
@@ -65,7 +66,7 @@ export function SecureInput({
   };
 
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--top">
       <form
         className="srx-nf srx-ssh__small"
         ref={drag.cardRef}
@@ -82,28 +83,31 @@ export function SecureInput({
             <label className="srx-nf__lb" htmlFor={`${ids}-secret`}>
               {what}
             </label>
-            <input
-              id={`${ids}-secret`}
-              ref={field}
-              type={shown ? "text" : "password"}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  cancel();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="srx-nf__act"
-              aria-pressed={shown}
-              onClick={() => setShown((v) => !v)}
-            >
-              {shown ? t("ssh.secret.hide") : t("ssh.secret.show")}
-            </button>
+            <div className="srx-ssh__field">
+              <input
+                id={`${ids}-secret`}
+                ref={field}
+                type={shown ? "text" : "password"}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    cancel();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="srx-ssh__eye"
+                aria-label={shown ? t("ssh.secret.hide") : t("ssh.secret.show")}
+                aria-pressed={shown}
+                onClick={() => setShown((v) => !v)}
+              >
+                <Icon name={shown ? "eyeOff" : "eye"} size={16} />
+              </button>
+            </div>
           </div>
         </div>
         <div className="srx-nf__ft">

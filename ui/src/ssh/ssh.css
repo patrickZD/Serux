@@ -10,24 +10,54 @@
 
 .srx-ssh__secret {
   display: grid;
-  grid-template-columns: 96px 1fr auto;
+  grid-template-columns: 96px 1fr;
   gap: 14px 12px;
   align-items: center;
+}
+
+/* The eye sits inside the field, at its right edge. */
+.srx-ssh__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.srx-ssh__eye {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-ssh__eye:hover {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+}
+
+.srx-ssh__eye:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
 }
 
 .srx-ssh__secret input {
   box-sizing: border-box;
   width: 100%;
-  padding: 4px 8px;
+  /* Room on the right so a long password does not run under the eye. */
+  padding: 4px 34px 4px 8px;
   font: inherit;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
   border-radius: 5px;
-}
-
-.srx-ssh__secret .srx-nf__act {
-  margin-left: 0;
 }
 
 .srx-ssh__key {

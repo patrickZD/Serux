@@ -136,3 +136,11 @@ describe("HostKeyPrompt, first connection focus", () => {
     expect((document.activeElement as HTMLElement).textContent).toBe("Cancel connection");
   });
 });
+
+describe("HostKeyPrompt, layering", () => {
+  it("sits above any dialog that is already open, because the backend asked it", () => {
+    const { container } = render(<HostKeyPrompt prompt={prompt()} onDecide={vi.fn()} />);
+
+    expect(container.querySelector(".srx-dialog-backdrop--top")).not.toBeNull();
+  });
+});

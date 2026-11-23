@@ -137,9 +137,53 @@ describe("SecureInput", () => {
     const { rerender } = render(
       <SecureInput label="passphrase" onSubmit={vi.fn()} onCancel={vi.fn()} />,
     );
-    expect(screen.getByLabelText("Key passphrase")).toBeTruthy();
+    // The form is named by the title, which says the same words; ask for the input.
+    expect(screen.getByLabelText("Key passphrase", { selector: "input" })).toBeTruthy();
 
     rerender(<SecureInput label="keyboard-interactive" onSubmit={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.getByLabelText("Password", { selector: "input" })).toBeTruthy();
+  });
+
+  it("titles the dialog with the thing asked for, nothing more", () => {
+    render(<SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getByRole("heading").textContent).toBe("Password");
+  });
+
+  it("shows and hides the text with an eye button inside the field, not a text link", () => {
+    render(<SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    const reveal = screen.getByRole("button", { name: "Show" });
+    expect(reveal.textContent).toBe("");
+    expect(reveal.querySelector("[data-icon='eye']")).not.toBeNull();
+    expect(reveal.closest(".srx-ssh__field")).toBe(field().closest(".srx-ssh__field"));
+
+    fireEvent.click(reveal);
+
+    expect(field().type).toBe("text");
+    const conceal = screen.getByRole("button", { name: "Hide" });
+    expect(conceal.getAttribute("aria-pressed")).toBe("true");
+    expect(conceal.querySelector("[data-icon='eyeOff']")).not.toBeNull();
+
+    fireEvent.click(conceal);
+
+    expect(field().type).toBe("password");
+  });
+
+  it("keeps what was typed when the text is shown and hidden", () => {
+    render(<SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: "hunter2" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+
+    expect(field().value).toBe("hunter2");
+  });
+
+  it("sits above any dialog that is already open, because it answers a question the backend asked", () => {
+    const { container } = render(
+      <SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    expect(container.querySelector(".srx-dialog-backdrop--top")).not.toBeNull();
   });
 });

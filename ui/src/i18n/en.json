@@ -298,7 +298,7 @@
       "password": "Password",
       "show": "Show",
       "submit": "Connect",
-      "title": "{{what}} needed"
+      "title": "{{what}}"
     },
     "title": "New SSH session",
     "user": "User"

@@ -50,7 +50,7 @@ export function HostKeyPrompt({
   const where = prompt.port === 22 ? prompt.host : `${prompt.host}:${prompt.port}`;
 
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--top">
       <div
         className="srx-nf srx-ssh__small"
         ref={drag.cardRef}

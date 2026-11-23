@@ -19,6 +19,13 @@
   z-index: 100;
 }
 
+/* A question the backend asked (host key, password) opens while the dialog that
+   caused it is still on screen. It has to be the one on top, or the person
+   cannot reach it. Written after the base rule: equal specificity, later wins. */
+.srx-dialog-backdrop.srx-dialog-backdrop--top {
+  z-index: 110;
+}
+
 .srx-nf {
   width: 100%;
   max-width: 780px;
