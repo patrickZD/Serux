@@ -3270,3 +3270,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-23(j) | §4.18.2 补 `serux-network::dial` 的实现说明（T83）：`Purpose` 增加 `WebSearch`、`WebFetch`（审计写作 `web_search`、`web_fetch`），解析后地址判定与钉连接；不新增依赖 |
 | 2026-11-23(k) | §4.10.4 补各搜索服务的请求格式（T84、T85）：`brave` 的 key 在 `X-Subscription-Token`；`deepseek` 没有时间和语言字段，`recency`、`lang` 写成查询操作符，总长 128 字符；402 读作 `Auth`，408 读作 `Timeout`。不新增依赖，不改磁盘格式 |
 | 2026-11-23(l) | §4.9.13 补 `ItemTimes` 事件：恢复对话时窗口显示消息原来的时间，不再是恢复那一刻（T-fix，真实窗口反馈）。不改磁盘格式，不新增依赖 |
+| 2026-11-23(m) | ROADMAP「尚未排入」增加“端点的模型列表”（只记录，未改设计）：先做“获取模型列表”不改磁盘格式，后做一个端点多个模型要改 `endpoints.toml`，需批准和 ADR |
