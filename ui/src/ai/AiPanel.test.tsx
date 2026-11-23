@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -49,6 +49,13 @@ async function mount(
 
 const type = (text: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
 
+/**
+ * Text in the message list only. The header tag repeats the first message as a
+ * title, so a plain `getByText` would find it twice.
+ */
+const inList = (text: string | RegExp) =>
+  within(screen.getByRole("region", { name: "Conversation" })).getByText(text);
+
 async function begin(api: FakeAi) {
   await act(async () => {
     api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
@@ -88,7 +95,7 @@ describe("AiPanel: conversation", () => {
       }),
     });
 
-    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
+    expect(inList("<img src=x onerror=alert(1)>")).toBeTruthy();
     // Assistant text goes through the safe Markdown view: emphasis is drawn, tags stay text.
     expect(screen.getByText("not bold")).toBeTruthy();
     expect(screen.getByText(/<b>tag<\/b>/)).toBeTruthy();
@@ -240,9 +247,50 @@ describe("AiPanel: conversation", () => {
     await waitFor(() => expect(api.calls).toEqual(["new"]));
   });
 
+  describe("closing the conversation from its tag in the header", () => {
+    const close = () => screen.queryByRole("button", { name: "Close conversation" }) as HTMLButtonElement | null;
+
+    it("shows no tag while the conversation is empty", async () => {
+      await mount();
+
+      expect(close()).toBeNull();
+      expect(document.querySelector(".srx-ai__chat")).toBeNull();
+    });
+
+    it("names the tag after the first message and keeps it to one line", async () => {
+      await mount({ snapshot: blankSnapshot({ items: [user(1, "why does eth0 keep dropping?"), assistant(2, "ok")] }) });
+
+      const tag = document.querySelector(".srx-ai__chat") as HTMLElement;
+      expect(tag.textContent).toContain("why does eth0 keep dropping?");
+      expect(tag.getAttribute("title")).toBe("why does eth0 keep dropping?");
+    });
+
+    it("closes through the same call as New chat, so the conversation stays in the history", async () => {
+      const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
+
+      fireEvent.click(close() as HTMLButtonElement);
+
+      await waitFor(() => expect(api.calls).toEqual(["new"]));
+    });
+
+    it("cannot be closed while a turn is running: the person stops it first", async () => {
+      const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "ping")] }) });
+      await begin(api);
+
+      expect(close()?.disabled).toBe(true);
+    });
+
+    it("leaves the first message out of the tag when it is only reference cards", async () => {
+      await mount({ snapshot: blankSnapshot({ items: [user(1, ""), assistant(2, "ok")] }) });
+
+      expect(close()).not.toBeNull();
+      expect((document.querySelector(".srx-ai__chat") as HTMLElement).textContent).toContain("New chat");
+    });
+  });
+
   it("clears the list when the backend resets", async () => {
     const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "old")] }) });
-    expect(screen.getByText("old")).toBeTruthy();
+    expect(inList("old")).toBeTruthy();
 
     await act(async () => api.emit({ type: "reset" }));
 
@@ -331,13 +379,13 @@ describe("AiPanel: tabs", () => {
     const api = createFakeAi(blankSnapshot({ items: [user(1, "kept")] }));
     const props = { api, connectionOpen: true, endpointsVersion: 0, collapsed: false, onToggle: () => {}, onOpenSettings: () => {} };
     const view = render(<AiPanel {...props} device="thor" />);
-    await screen.findByText("kept");
+    await waitFor(() => expect(inList("kept")).toBeTruthy());
     type("half a question");
 
     view.rerender(<AiPanel {...props} device="other" />);
 
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a question");
-    expect(screen.getByText("kept")).toBeTruthy();
+    expect(inList("kept")).toBeTruthy();
     expect(api.attaches).toBe(1);
   });
 
@@ -367,7 +415,7 @@ describe("AiPanel: tabs", () => {
     });
 
     expect(screen.queryByText("old")).toBeNull();
-    expect(screen.getByText("after new")).toBeTruthy();
+    expect(inList("after new")).toBeTruthy();
   });
 
   it("detaches when the panel unmounts", async () => {

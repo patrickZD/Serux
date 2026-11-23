@@ -709,6 +709,8 @@
     "dismiss": "Dismiss",
     "refNeedsConnection": "Open a connection first",
     "newChat": "New chat",
+    "closeChat": "Close conversation",
+    "closeChatBusy": "Stop the answer first",
     "fold": "Fold AI sidebar",
     "unfold": "Unfold AI sidebar",
     "noEndpoint": "No model endpoint is set up, so AI is not available yet.",

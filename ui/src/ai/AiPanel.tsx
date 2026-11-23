@@ -100,6 +100,41 @@ function statusOf(chat: ChatState): string | null {
   return chat.outcome === "failed" ? "ai.status.failed" : null;
 }
 
+/**
+ * The open conversation as a tag with a close button, like a tab. Closing is the
+ * same call as "New chat": the conversation stays in the history and the panel is
+ * empty again. It is not offered while a turn runs, and not for an empty chat.
+ * The title is the first message as text (RL-15); reference cards alone give none.
+ */
+function ChatTag({ conv }: { conv: Conversation }) {
+  const { t } = useTranslation();
+  const first = conv.chat?.items.find((x) => x.kind === "user");
+  if (conv.chat === null || first === undefined) {
+    return null;
+  }
+  const text = first.kind === "user" ? first.text.trim() : "";
+  const title = text === "" ? t("ai.newChat") : text;
+  const label = conv.running ? t("ai.closeChatBusy") : t("ai.closeChat");
+  return (
+    <span className="srx-ai__chat" title={title}>
+      {/* The message is already in the list; a reader should not hear it twice. */}
+      <span className="srx-ai__chattitle" aria-hidden="true">
+        {title}
+      </span>
+      <button
+        type="button"
+        className="srx-ai__chatx"
+        title={label}
+        aria-label={t("ai.closeChat")}
+        disabled={conv.running}
+        onClick={() => void conv.newChat()}
+      >
+        <Icon name="close" size={12} />
+      </button>
+    </span>
+  );
+}
+
 function Header({
   conv,
   onToggle,
@@ -117,6 +152,7 @@ function Header({
         {t("ai.readOnly")}
       </span>
       <span className="srx-ai__endpoint">{conv.endpoint?.name ?? ""}</span>
+      <ChatTag conv={conv} />
       <button
         type="button"
         className="srx-ai__icon"

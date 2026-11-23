@@ -55,6 +55,60 @@
   letter-spacing: 0;
 }
 
+/* The open conversation as a tag with a close button. It gives way to nothing but
+   the endpoint name, which shrinks first. */
+.srx-ai__chat {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 55%;
+  padding: 1px 2px 1px 9px;
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 45%, transparent);
+  border-radius: 10px;
+  letter-spacing: 0;
+}
+
+.srx-ai__chattitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__chatx {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.srx-ai__chatx:hover:not(:disabled) {
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-fg-primary) 16%, transparent);
+}
+
+.srx-ai__chatx:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.srx-ai__chatx:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
 .srx-ai__icon {
   display: inline-flex;
   align-items: center;
