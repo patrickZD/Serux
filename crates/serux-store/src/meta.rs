@@ -7,7 +7,9 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::{validate_slug, ConnectionId, DeviceId, EndpointId, SessionId, TagId};
+use serux_types::ids::{
+    validate_slug, ConnectionId, DeviceId, EndpointId, SearchId, SessionId, TagId,
+};
 use time::OffsetDateTime;
 
 use crate::StoreError;
@@ -17,8 +19,9 @@ pub const META_FILE: &str = "meta.json";
 /// Format version written today. Frozen at checkpoint C3.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// `cred://<device_id>/<name>` for a device credential, or
-/// `cred://endpoint/<endpoint_id>` for a model endpoint key (DESIGN.md 4.12).
+/// `cred://<device_id>/<name>` for a device credential,
+/// `cred://endpoint/<endpoint_id>` for a model endpoint key, or
+/// `cred://search/<search_id>` for a search service key (DESIGN.md 4.12).
 /// Names a stored credential without holding it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialRef {
@@ -34,10 +37,14 @@ enum Scope {
     /// The reserved `endpoint` namespace. `DeviceId` refuses that word, so a
     /// device can never land here.
     Endpoint(EndpointId),
+    /// The reserved `search` namespace, closed to devices the same way.
+    Search(SearchId),
 }
 
 /// The namespace word of a model endpoint key.
 const ENDPOINT_SCOPE: &str = "endpoint";
+/// The namespace word of a search service key.
+const SEARCH_SCOPE: &str = "search";
 
 impl CredentialRef {
     pub fn parse(text: &str) -> Result<Self, StoreError> {
@@ -50,6 +57,10 @@ impl CredentialRef {
         if scope == ENDPOINT_SCOPE {
             let id = EndpointId::new(name).map_err(|_| invalid())?;
             return Ok(Self::endpoint(&id));
+        }
+        if scope == SEARCH_SCOPE {
+            let id = SearchId::new(name).map_err(|_| invalid())?;
+            return Ok(Self::search(&id));
         }
         Ok(Self {
             scope: Scope::Device {
@@ -66,11 +77,26 @@ impl CredentialRef {
         }
     }
 
-    /// The endpoint this reference belongs to, `None` for a device credential.
+    /// The reference to a search service's key.
+    pub fn search(id: &SearchId) -> Self {
+        Self {
+            scope: Scope::Search(id.clone()),
+        }
+    }
+
+    /// The endpoint this reference belongs to, `None` for any other kind.
     pub fn endpoint_id(&self) -> Option<&EndpointId> {
         match &self.scope {
             Scope::Endpoint(id) => Some(id),
-            Scope::Device { .. } => None,
+            _ => None,
+        }
+    }
+
+    /// The search service this reference belongs to, `None` for any other kind.
+    pub fn search_id(&self) -> Option<&SearchId> {
+        match &self.scope {
+            Scope::Search(id) => Some(id),
+            _ => None,
         }
     }
 }
@@ -80,6 +106,7 @@ impl std::fmt::Display for CredentialRef {
         match &self.scope {
             Scope::Device { device, name } => write!(f, "cred://{device}/{name}"),
             Scope::Endpoint(id) => write!(f, "cred://{ENDPOINT_SCOPE}/{id}"),
+            Scope::Search(id) => write!(f, "cred://{SEARCH_SCOPE}/{id}"),
         }
     }
 }

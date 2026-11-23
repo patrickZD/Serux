@@ -2241,7 +2241,7 @@ impl ModelStream {
 | 键 | 取值 | 谁读它 |
 |---|---|---|
 | `schema_version` | 整数，当前 1 | 加载器，不认识的版本整份回落 |
-| `default` | 搜索服务 id，可空 | 工具构造：`web_search` 用它。空时用列表里第一个已启用的 |
+| `default` | 搜索服务 id，可空 | 工具构造：`web_search` 用它。空，或它未启用时，用列表里第一个已启用的 |
 | `allowed_domains` | 域名列表，小写，不含端口、路径、通配符 | `WebGate` 的域名判定，设置页的域名列表 |
 | `allow_private_hosts` | `host:port` 列表，默认空 | `serux-network` 拨号器的私网例外（RL-24），设置页的高级项 |
 | `[[provider]]` `id` | 小写 slug，不能叫 `search` | `cred://search/<id>`、审计、`default` |
@@ -2256,6 +2256,8 @@ impl ModelStream {
 **联网检查。** 已启用服务的 `host:port` 加入白名单（用途 `web_search`），删除或停用即移出。`web_search` 的请求出口、超时、TLS、不读系统代理的规则同 §4.10.3 的出口规则；`web_fetch` 直连目标站，不走代理（§4.18.2）。
 
 **适配器的请求格式（T84、T85，按各家官方文档，2026-11-23 核对）。** `searxng`：`GET {base_url}/search?q=…&format=json`，`recency` 对应 `time_range`，`lang` 对应 `language`，结果在 `results[]` 的 `title`、`url`、`content`。`brave`：`GET https://api.search.brave.com/res/v1/web/search`，key 放 `X-Subscription-Token`（不是 `Authorization`），`recency` 对应 `freshness`（`pd`、`pw`、`pm`、`py`），`lang` 对应 `search_lang`（`zh` 写 `zh-hans`），结果在 `web.results[]` 的 `title`、`url`、`description`，无命中时没有 `web` 对象。`deepseek`：`POST https://api.deepseek.com/v1/tools/search`，JSON 体 `{query, count}`，`Authorization: Bearer`；该接口没有时间和语言字段，`recency` 写成 `query` 里的 `after:YYYY-MM-DD`（UTC 当天往前推：日 1、周 7、月 30、年 365），`lang` 写成 `lang:zh` 或 `lang:en`；`query` 总长限 128 字符，超长时先去掉 `lang:` 再去掉 `after:`，查询原文不截；不发 `need_content`，网页正文只经 `web_fetch`。结果在 `results[]` 的 `title`、`url`、`snippet`。三家共同的规则：401、403、402（余额不足）读作 `Auth`，408 读作 `Timeout`，都不重试；429 和 5xx 重试 1 次；`searxng` 实例没有开 `json` 格式时返回 403，同样读作 `Auth`。`deepseek` 和 `brave` 的地址固定，不接受用户填的地址，key 必填。
+
+**加载与校验的实现（T90）。** 校验规则全在 `serux-store::search`，加载和保存都过同一套：`name` 1 到 60 字符；`searxng` 必须有 `base_url`，`deepseek` 和 `brave` 不能有，且 key 必填；`key_ref` 必须是本服务自己的 `cred://search/<id>`；`base_url` 用 `http://` 时主机要么是回环，要么 `host:port`（端口缺省 80）已列在 `allow_private_hosts`；`allowed_domains` 与 `allow_private_hosts` 的每一项小写、不含协议、路径、用户信息、通配符，域名按标签检查（每段 1 到 63 个 `a-z0-9-`，不以 `-` 开头或结尾），`allow_private_hosts` 另要带端口，IPv6 写 `[addr]:port`；两个列表和服务 id 都不许重复。未知键（顶层或 `[[provider]]` 内）算错误，整份回落。保存前先校验，失败时旧文件不动；写入走临时文件加改名。`search` 加入保留词表，`DeviceId`、`EndpointId`、`SearchId` 都不能取这个值。删除服务的顺序：先删凭据存储里的 key，再改 `search.toml`（`default` 指向它时清空），最后清各设备档案里的 `web_consent`；最后一步失败只丢弃，不影响删除。`web_consent` 每台设备每个服务一条，`at` 是 RFC 3339 时间文字，再次确认时替换旧记录。
 
 **设置页。** 设置窗口 AI 分组里，“模型端点”之后新增“联网搜索”页（原型图 6 左栏、图 14），文字走 `t()`，颜色读 `--srx-*`（RL-19）：
 
@@ -3278,3 +3280,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-24(a) | §4.9.14 补 `web_fetch` 的实现说明（T87）：检查顺序、钉连接、重定向、内容类型与编码、缓存、新增的错误类别。不改磁盘格式，不新增依赖（`serux-web` 增加对 `serux-network` 的依赖，§4.2 表已允许） |
 | 2026-11-24(b) | §4.11 联网外发档补实现说明（T88）：占比与剩余字符的算法、私网范围、设备名的匹配边界、与普通类别重叠时的优先级。不改磁盘格式，不新增依赖 |
 | 2026-11-24(c) | §4.9.14 更正联网工具的 schema 示例（T89b）：去掉 `minLength`、`maxLength`、`minimum`、`maximum`，范围改写进 `description`，由本地解析检查。原因：strict 工具不支持数值和字符串约束；原示例与同段的“入参收齐后本地校验”和三个读取工具的写法不一致 |
+| 2026-11-24(d) | §4.10.4 补加载与校验的实现说明（T90）：`default` 未启用时回落到第一个已启用的服务；校验规则、删除顺序、`web_consent` 的格式。不改磁盘格式，不新增依赖 |

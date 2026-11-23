@@ -389,6 +389,44 @@ mod tests {
     }
 
     #[test]
+    fn a_search_key_reference_parses_prints_back_and_is_not_an_endpoint() {
+        let r = reference("cred://search/brave-main");
+        assert_eq!(r.to_string(), "cred://search/brave-main");
+        assert_eq!(r.search_id().map(|s| s.as_str()), Some("brave-main"));
+        assert!(r.endpoint_id().is_none());
+        assert!(reference("cred://endpoint/main").search_id().is_none());
+        assert!(reference("cred://thor-a/ssh-login").search_id().is_none());
+        let id = serux_types::ids::SearchId::new("brave-main").expect("id");
+        assert_eq!(CredentialRef::search(&id), r);
+    }
+
+    #[test]
+    fn malformed_search_references_are_refused() {
+        for bad in [
+            "cred://search",
+            "cred://search/",
+            "cred://search/search",
+            "cred://search/a/b",
+            "cred://search/Upper",
+            "cred://search/a b",
+        ] {
+            assert!(CredentialRef::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_search_key_is_stored_apart_from_an_endpoint_key_of_the_same_name() {
+        let vault = mock_vault();
+        let search = reference("cred://search/main");
+        let endpoint = reference("cred://endpoint/main");
+        vault
+            .save(&search, &WriteBytes::secret(CANARY.to_vec()))
+            .unwrap();
+        assert!(vault.exists(&search).unwrap());
+        assert!(!vault.exists(&endpoint).unwrap());
+    }
+
+    #[test]
     fn an_endpoint_key_is_stored_apart_from_a_device_credential_of_the_same_name() {
         let vault = mock_vault();
         let key = reference("cred://endpoint/main");

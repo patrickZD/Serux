@@ -7,11 +7,12 @@ use std::str::FromStr;
 /// Longest allowed slug, in characters.
 pub const SLUG_MAX_LEN: usize = 32;
 
-/// Words `DeviceId` and `EndpointId` refuse: `cred://endpoint/<id>` is the model
-/// endpoint key namespace (DESIGN.md 4.12), so a device must not take the word.
-pub const RESERVED_ID_WORDS: &[&str] = &["endpoint"];
+/// Words `DeviceId`, `EndpointId` and `SearchId` refuse: `cred://endpoint/<id>`
+/// and `cred://search/<id>` are the model endpoint and search service key
+/// namespaces (DESIGN.md 4.12), so a device must not take either word.
+pub const RESERVED_ID_WORDS: &[&str] = &["endpoint", "search"];
 
-/// True for a word that `DeviceId` and `EndpointId` refuse.
+/// True for a word that `DeviceId`, `EndpointId` and `SearchId` refuse.
 pub fn is_reserved_id_word(word: &str) -> bool {
     RESERVED_ID_WORDS.contains(&word)
 }
@@ -141,6 +142,12 @@ slug_id!(
     /// One model endpoint in `endpoints.toml`. `endpoint` is reserved for the
     /// same reason as for `DeviceId`.
     EndpointId,
+    true
+);
+slug_id!(
+    /// One search service in `search.toml` (DESIGN.md 4.10.4, ADR-0044). `search`
+    /// is reserved for the same reason as for `DeviceId`.
+    SearchId,
     true
 );
 slug_id!(
@@ -361,6 +368,18 @@ mod tests {
         assert!(device.is_err());
         let endpoint: Result<EndpointId, _> = serde_json::from_str("\"endpoint\"");
         assert!(endpoint.is_err());
+    }
+
+    #[test]
+    fn search_is_reserved_for_devices_endpoints_and_search_services() {
+        let word = "search";
+        assert_eq!(DeviceId::new(word), Err(IdError::Reserved(word.into())));
+        assert_eq!(EndpointId::new(word), Err(IdError::Reserved(word.into())));
+        assert_eq!(SearchId::new(word), Err(IdError::Reserved(word.into())));
+        assert!(SearchId::new("searxng-lab").is_ok());
+        assert!(SearchId::new("searches").is_ok());
+        assert!(serde_json::from_str::<SearchId>("\"search\"").is_err());
+        assert!(SearchId::new("endpoint").is_err());
     }
 
     #[test]

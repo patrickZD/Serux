@@ -363,7 +363,7 @@ impl Endpoints {
 }
 
 /// Splits `host`, `host:port` and `[v6]:port`. `None` for a malformed port.
-fn host_and_port(authority: &str) -> Option<(&str, Option<u16>)> {
+pub(crate) fn host_and_port(authority: &str) -> Option<(&str, Option<u16>)> {
     let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
         let (inner, after) = rest.split_once(']')?;
         (inner, after.strip_prefix(':'))
@@ -380,7 +380,7 @@ fn host_and_port(authority: &str) -> Option<(&str, Option<u16>)> {
     Some((host, port))
 }
 
-fn is_loopback_host(host: &str) -> bool {
+pub(crate) fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host
             .parse::<IpAddr>()

@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, TagId, SLUG_MAX_LEN};
+use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, SearchId, TagId, SLUG_MAX_LEN};
 
 use crate::json_file::{read_json, write_json};
 use crate::StoreError;
@@ -39,6 +39,16 @@ pub const REDACTION_CATEGORIES: [(&str, bool); 6] = [
 pub const TERM_MAX_CHARS: usize = 100;
 /// Most custom words on one device or tag.
 pub const TERMS_MAX: usize = 200;
+
+/// The user's first-use confirmation for one search service on this device
+/// (DESIGN.md 4.9.14). Read by `WebGate` to decide whether to ask again; older
+/// builds ignore the key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebConsent {
+    pub provider_id: SearchId,
+    /// RFC 3339 time of the confirmation, shown in the audit trail.
+    pub at: String,
+}
 
 /// What the user types in the form. Everything but `name` is optional.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -68,6 +78,9 @@ pub struct Device {
     /// Words that must not leave this computer, on top of the customer tags' words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_terms: Vec<String>,
+    /// Search services this device's user has confirmed, one record each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub web_consent: Vec<WebConsent>,
 }
 
 /// The AI settings the device window edits. Replaces the stored values as a whole.
@@ -227,6 +240,7 @@ impl DeviceBook {
             endpoint: None,
             redaction_off: Vec::new(),
             custom_terms: Vec::new(),
+            web_consent: Vec::new(),
         });
         self.devices
             .last()
@@ -263,6 +277,37 @@ impl DeviceBook {
         device.redaction_off = redaction_off;
         device.custom_terms = custom_terms;
         Ok(device)
+    }
+
+    /// Record that the user confirmed `provider` on this device. A second
+    /// confirmation replaces the first, so there is one record per service.
+    pub fn record_web_consent(
+        &mut self,
+        id: &DeviceId,
+        provider: &SearchId,
+        at: &str,
+    ) -> Result<(), StoreError> {
+        let device = self.find_mut(id)?;
+        device.web_consent.retain(|c| &c.provider_id != provider);
+        device.web_consent.push(WebConsent {
+            provider_id: provider.clone(),
+            at: at.to_owned(),
+        });
+        Ok(())
+    }
+
+    /// Drop every device's record for `provider`, for when the service is
+    /// deleted. Returns how many devices changed.
+    pub fn clear_web_consent_everywhere(&mut self, provider: &SearchId) -> usize {
+        let mut changed = 0;
+        for d in &mut self.devices {
+            let before = d.web_consent.len();
+            d.web_consent.retain(|c| &c.provider_id != provider);
+            if d.web_consent.len() != before {
+                changed += 1;
+            }
+        }
+        changed
     }
 
     fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
@@ -908,6 +953,111 @@ mod tests {
 
         assert!(matches!(
             book.set_ai_settings(&ghost, AiSettings::default()),
+            Err(StoreError::NotFound(_))
+        ));
+    }
+
+    // --- T90: web_consent (DESIGN.md 4.9.14, 4.10.4) ---
+
+    fn sid(s: &str) -> serux_types::ids::SearchId {
+        serux_types::ids::SearchId::new(s).unwrap()
+    }
+
+    #[test]
+    fn web_consent_is_one_record_per_service_and_a_second_grant_replaces_the_first() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.record_web_consent(&id, &sid("brave"), "2026-11-24T08:00:00Z")
+            .unwrap();
+        book.record_web_consent(&id, &sid("lab"), "2026-11-24T08:01:00Z")
+            .unwrap();
+        book.record_web_consent(&id, &sid("brave"), "2026-11-24T09:00:00Z")
+            .unwrap();
+
+        let records = &book.get(&id).unwrap().web_consent;
+        assert_eq!(records.len(), 2);
+        let brave = records
+            .iter()
+            .find(|r| r.provider_id == sid("brave"))
+            .unwrap();
+        assert_eq!(brave.at, "2026-11-24T09:00:00Z");
+    }
+
+    #[test]
+    fn web_consent_round_trips_with_documented_keys_and_is_absent_when_empty() {
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Thor B")).unwrap();
+        let id = device_id(&book);
+        book.record_web_consent(&id, &sid("brave"), "2026-11-24T08:00:00Z")
+            .unwrap();
+        book.save(dir.path()).unwrap();
+
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["devices"][0]["web_consent"][0]["provider_id"], "brave");
+        assert_eq!(
+            json["devices"][0]["web_consent"][0]["at"],
+            "2026-11-24T08:00:00Z"
+        );
+        assert!(json["devices"][1].get("web_consent").is_none());
+        assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
+    }
+
+    #[test]
+    fn a_file_without_web_consent_reads_as_no_consent() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"thor-a","name":"Thor A"}]}"#,
+        )
+        .unwrap();
+        let d = DeviceBook::load(dir.path()).unwrap().list()[0].clone();
+        assert!(d.web_consent.is_empty());
+    }
+
+    #[test]
+    fn form_edits_and_ai_settings_keep_web_consent() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.record_web_consent(&id, &sid("brave"), "2026-11-24T08:00:00Z")
+            .unwrap();
+        book.update(&id, name_only("Thor A2")).unwrap();
+        book.set_ai_settings(&id, AiSettings::default()).unwrap();
+        assert_eq!(book.get(&id).unwrap().web_consent.len(), 1);
+    }
+
+    #[test]
+    fn removing_a_service_clears_its_records_on_every_device_and_only_its_own() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Thor B")).unwrap();
+        book.create(name_only("Thor C")).unwrap();
+        let ids: Vec<DeviceId> = book.list().iter().map(|d| d.id.clone()).collect();
+        for id in &ids[..2] {
+            book.record_web_consent(id, &sid("brave"), "2026-11-24T08:00:00Z")
+                .unwrap();
+        }
+        book.record_web_consent(&ids[0], &sid("lab"), "2026-11-24T08:00:00Z")
+            .unwrap();
+
+        assert_eq!(book.clear_web_consent_everywhere(&sid("brave")), 2);
+
+        assert_eq!(book.get(&ids[0]).unwrap().web_consent.len(), 1);
+        assert!(book.get(&ids[1]).unwrap().web_consent.is_empty());
+        assert_eq!(book.clear_web_consent_everywhere(&sid("brave")), 0);
+    }
+
+    #[test]
+    fn web_consent_of_an_unknown_device_is_not_found() {
+        let mut book = DeviceBook::default();
+        let missing = DeviceId::new("nope").unwrap();
+        assert!(matches!(
+            book.record_web_consent(&missing, &sid("brave"), "2026-11-24T08:00:00Z"),
             Err(StoreError::NotFound(_))
         ));
     }

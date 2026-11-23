@@ -23,6 +23,7 @@ pub mod recent;
 pub mod recorder;
 pub mod recover;
 pub mod retention;
+pub mod search;
 pub mod search_log;
 pub mod session_dir;
 pub mod tags;

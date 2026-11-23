@@ -374,6 +374,77 @@ fn an_endpoint_with_a_key_leaves_it_out_of_the_endpoint_list_and_the_settings() 
     assert!(home.0.join("config.toml").is_file());
 }
 
+/// T90, AC-115: a search service with a key. `search.toml` and the device
+/// profile (with its `web_consent` record) hold only the reference.
+const SEARCH_KEY: &str = "CANARY-t90-S3arch-5e1c-b208";
+
+fn configure_search(home: &Path) {
+    let text = r#"
+schema_version = 1
+default = "brave-main"
+allowed_domains = ["docs.kernel.org"]
+
+[[provider]]
+id = "brave-main"
+name = "Brave"
+kind = "brave"
+key_ref = "cred://search/brave-main"
+enabled = true
+"#;
+    fs::write(home.join(serux_store::search::SEARCH_FILE), text).expect("seed");
+    let loaded = serux_store::search::load(home).expect("load");
+    assert!(loaded.problem.is_none(), "{:?}", loaded.problem);
+    serux_store::search::save(home, &loaded.config).expect("save search");
+
+    let mut book = serux_store::device::DeviceBook::default();
+    let device = book
+        .create(serux_store::device::DeviceInput {
+            name: "Thor A".to_owned(),
+            ..Default::default()
+        })
+        .expect("device")
+        .id
+        .clone();
+    let provider = serux_types::ids::SearchId::new("brave-main").expect("id");
+    book.record_web_consent(&device, &provider, "2026-11-24T08:00:00Z")
+        .expect("consent");
+    book.save(home).expect("save devices");
+}
+
+#[test]
+fn a_search_service_with_a_key_leaves_it_out_of_the_search_file_and_the_profiles() {
+    let home = Home::new("search-key");
+
+    configure_search(&home.0);
+
+    assert_eq!(files_holding(&home.0, SEARCH_KEY), Vec::<String>::new());
+    // Not vacuous: the file names the reference, the profile names the consent.
+    let list = fs::read_to_string(home.0.join("search.toml")).expect("list");
+    assert!(list.contains("cred://search/brave-main"), "{list}");
+    let devices = fs::read_to_string(home.0.join("devices.json")).expect("devices");
+    assert!(devices.contains("web_consent"), "{devices}");
+}
+
+#[test]
+fn control_a_key_put_in_the_search_file_or_the_profiles_is_found_in_any_spelling() {
+    let home = Home::new("search-control");
+    configure_search(&home.0);
+    let b64 = STANDARD.encode(SEARCH_KEY);
+    for (file, planted) in [
+        ("search.toml", SEARCH_KEY.to_owned()),
+        ("devices.json", b64),
+    ] {
+        let path = home.0.join(file);
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        fs::write(&path, format!("{old}\n# {planted}\n")).expect("plant");
+    }
+
+    assert_eq!(
+        files_holding(&home.0, SEARCH_KEY),
+        ["devices.json", "search.toml"]
+    );
+}
+
 #[test]
 fn control_a_key_put_in_the_endpoint_list_or_the_settings_is_found_in_any_spelling() {
     let home = Home::new("endpoint-control");
