@@ -5,6 +5,10 @@
 //! write the audit: the caller does those, and is the only one who knows the
 //! target text to put in the record. The reason it returns names no target.
 
+mod dial;
+
+pub use dial::{classify_addr, vet, AddrClass, DialDeny, HostPort, Pins};
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// What the connection is for.
@@ -13,6 +17,10 @@ pub enum Purpose {
     Ssh,
     /// A request to a model endpoint (DESIGN.md 4.10.3, v0.2).
     Model,
+    /// A request to a search service (DESIGN.md 4.18.2, v0.2.1).
+    WebSearch,
+    /// A page read for the AI, any site the user approved (DESIGN.md 4.18.2).
+    WebFetch,
 }
 
 impl Purpose {
@@ -21,6 +29,8 @@ impl Purpose {
         match self {
             Purpose::Ssh => "ssh",
             Purpose::Model => "model",
+            Purpose::WebSearch => "web_search",
+            Purpose::WebFetch => "web_fetch",
         }
     }
 }
@@ -462,6 +472,39 @@ mod tests {
     #[test]
     fn the_model_purpose_is_written_as_model_in_the_audit() {
         assert_eq!(Purpose::Model.as_str(), "model");
+    }
+
+    #[test]
+    fn the_web_purposes_are_written_as_the_design_spells_them() {
+        assert_eq!(Purpose::WebSearch.as_str(), "web_search");
+        assert_eq!(Purpose::WebFetch.as_str(), "web_fetch");
+    }
+
+    #[test]
+    fn a_search_service_entry_does_not_open_web_fetch_or_the_other_uses() {
+        let web = |p, host: &str| Target::new(host, 443, p);
+        let list = [web(Purpose::WebSearch, "search.example.com")];
+
+        for other in [Purpose::WebFetch, Purpose::Model, Purpose::Ssh] {
+            assert_eq!(
+                check(Mode::Limited, &list, &web(other, "search.example.com")),
+                Verdict::Deny(DenyReason::NotAllowed),
+                "{other:?}"
+            );
+        }
+        assert!(allowed(
+            Mode::Limited,
+            &list,
+            &web(Purpose::WebSearch, "search.example.com")
+        ));
+    }
+
+    #[test]
+    fn web_fetch_in_disabled_mode_reaches_loopback_only() {
+        let fetch = |host: &str| Target::new(host, 80, Purpose::WebFetch);
+
+        assert!(allowed(Mode::Disabled, &[], &fetch("127.0.0.1")));
+        assert!(!allowed(Mode::Disabled, &[], &fetch("docs.example.com")));
     }
 
     #[test]

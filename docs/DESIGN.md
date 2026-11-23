@@ -2689,7 +2689,7 @@ SSH 打开或重连的过程中后端会发 `ssh-prompt`（主机密钥、口令
 | `WebFetch` | URL 的 `host:port` | `allowed_domains`，或本回合内用户在询问框里批准的域名 |
 
 - `limited` 下未批准的域名返回 `Deny(NotAllowed)`，由 `WebGate` 决定是否询问用户（§4.9.14）。`disabled` 下只放行回环：本机 SearXNG 可用，`web_fetch` 全部拒绝。
-- `web_fetch` 与 SSH 一样做两道检查。第一道在 `serux-agent`，按 URL 里的名字调用 `check`，在解析之前。第二道在 `serux-network` 提供的拨号器里：解析后的地址若是回环、私网（RFC 1918、`fc00::/7`）、链路本地（`169.254.0.0/16`、`fe80::/10`）、保留地址（含 IPv4 映射的 IPv6），在建立 TCP 前拒绝；通过后连接钉在检查过的 IP 上，防 DNS rebinding。`search.toml` 的 `allow_private_hosts` 里逐个列出的 `host:port` 是例外，它是列表，不是开关。
+- `web_fetch` 与 SSH 一样做两道检查。第一道在 `serux-agent`，按 URL 里的名字调用 `check`，在解析之前。第二道在 `serux-network` 提供的拨号器里：解析后的地址若是回环、私网（RFC 1918、`fc00::/7`）、链路本地（`169.254.0.0/16`、`fe80::/10`）、保留地址（含 IPv4 映射的 IPv6），在建立 TCP 前拒绝；通过后连接钉在检查过的 IP 上，防 DNS rebinding。`search.toml` 的 `allow_private_hosts` 里逐个列出的 `host:port` 是例外，它是列表，不是开关。实现：`serux-network::dial` 提供 `classify_addr`、`vet`、`Pins`，只做判定，不解析不连接，不引入依赖。判定对解析结果整体生效，混合应答里有一个非公网地址就整体拒绝；携带 IPv4 的 IPv6（映射、NAT64 `64:ff9b::/96`、6to4 `2002::/16`）按所携带的 IPv4 判定；`full` 模式也不关闭这一道；`disabled` 只放回环，例外列表不放宽它。`Pins` 按主机和端口保存本次读取的第一个通过判定的应答，之后的解析一律返回它，被拒的应答不保存。HTTP 客户端经 `reqwest::ClientBuilder::dns_resolver` 接入（reqwest 0.13，已核对源码：返回的地址即拨号地址，不再二次解析），接入在 T87。
 - 重定向不自动跟随。跨主机重定向（只增减 `www.` 除外）返回新 URL 和一句说明，模型再发一次 `web_fetch`，新域名重新走询问。同主机重定向最多跟随 3 次。
 - 请求头固定为 `User-Agent: Serux/<版本>`，不带 Cookie，不读系统代理和环境变量代理，`web_fetch` 直连。
 - 拒绝时向模型回传固定文字，不带目标；`check` 的拒绝写 `network.rejected`。会话记录的限制同 §4.18.1：事件写进对话的 `events.jsonl`。
@@ -3263,3 +3263,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-23(g) | 设备栏和 AI 侧栏宽度可拖动（§3.1.6、§3.6）：原来写死的 220px、440px 改为默认宽度；两侧各加一条分隔条，支持鼠标、键盘和双击恢复默认；设备栏范围 180 到 360px，AI 侧栏 320 到 640px，终端栏至少 360px；宽度记在 `localStorage`（`serux.layout.devbarWidth`、`serux.layout.aiWidth`），不写 `config.toml`，不改磁盘格式。T57 原验收“宽度可拖动并按窗口记住”由此补上 |
 | 2026-11-23(h) | 真实窗口反馈的修正：§4.14 增加“页面里不放内联样式和脚本”（发布构建下光标、框选、字体失效的根因）；§4.9 增加“用哪个端点”和 `endpoint_unusable`；端点校验的报错由窗口用自己的话说（RL-19）；选中浮条按原型图 5 重画（带箭头、图标，Ask AI 实心） |
 | 2026-11-23(i) | 去掉向 `cloud` 端点首次外发的确认（维护者 2026-11-23 决定，ADR-0048）：RL-08 去掉后半句；F-LLM-04 标为已取消；AC-12 只留脱敏命中数为 0；AC-143 标为已取消；A-09 去掉“由 FAE 按设备确认”；§3.4 流程 A 第 3 步删除，流程 G 标为已取消；§4.9.9 去掉 `Consent` 操作、`NeedConsent` 事件、`declined` 错误类型、`AwaitingConsent` 阶段、`NotWaiting`、`ConsentNotSaved`；§4.9.13 去掉无设备对话的确认记录和恢复时读回，旧 `consent.cloud` 事件读取时忽略；§4.10.3 `location` 只标明端点位置；§4.11 的预览改指向发送前的预览。**磁盘格式**：设备档案 `cloud_consent` 不再写入，旧文件里的键读入后忽略；对话 `events.jsonl` 不再写 `consent.cloud`，已有的保留。不删除、不迁移旧记录 |
+| 2026-11-23(j) | §4.18.2 补 `serux-network::dial` 的实现说明（T83）：`Purpose` 增加 `WebSearch`、`WebFetch`（审计写作 `web_search`、`web_fetch`），解析后地址判定与钉连接；不新增依赖 |

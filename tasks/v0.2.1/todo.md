@@ -32,10 +32,11 @@ product_version: v0.2.1
 
 ## 阶段 1 网络与搜索服务
 
-- [ ] **T83 `serux-network`：两个新用途与解析后地址的检查（§4.18.2，AC-113）**
+- [x] **T83 `serux-network`：两个新用途与解析后地址的检查（§4.18.2，AC-113）**
   - 验收：`Purpose` 加 `WebSearch`、`WebFetch`；`check` 仍是纯函数；新增解析后地址判定（回环、RFC 1918、`fc00::/7`、链路本地、保留地址、IPv4 映射的 IPv6）和钉连接的拨号器，拒绝在建立 TCP 之前；`allow_private_hosts` 例外只对列出的 `host:port` 有效。先确认 `reqwest` 的 connector 钩子能做到，并按 `serux-llm` 的做法处理 `tools/check-deps.py` 的网络类 crate 规则。
   - Verify：`cargo test -p serux-network`（表驱动：各类地址、IPv4 映射 IPv6、DNS rebinding 用例（第二次解析换成私网地址）、例外列表、`disabled` 只放回环）；`GATE`。
   - 依赖：T82。文件：`crates/serux-network/src/`、`tools/check-deps.py`、测试。规模：M。
+  - 进度 T83（2026-11-23）：完成。`serux-network` 的 `Purpose` 加 `WebSearch`、`WebFetch`，`check` 不变；新模块 `src/dial.rs`：`classify_addr`（回环、RFC 1918、`100.64/10`、`fc00::/7`、`fec0::/10`、链路本地、保留与文档段，IPv4 映射、NAT64、6to4 按所携带的 IPv4 判定）、`vet`（整体判定，例外只对列出的 `host:port` 有效，`disabled` 只放回环，`full` 不关这一道）、`Pins`（同一主机和端口第一次通过的应答固定下来，之后的解析一律返回它，被拒的不保存，`Example.Test.` 与 `example.test` 共用一个）。**reqwest 钩子已核对**：0.13.5 的 `ClientBuilder::dns_resolver` 收自定义 `Resolve`，返回的地址即拨号地址，不二次解析，不需要新依赖，接入在 T87。`check-deps.py` 不用改：`serux-network` 仍零依赖，`reqwest` 的使用在 T84 起的 `serux-web`（T84 再把它加进 `NETWORK_ALLOWED`）。`cargo test -p serux-network` 48 个（新增 20 个）通过；`cargo test --workspace`、clippy、fmt、`cargo deny check licenses`、`check-deps.py` 通过。变异检查：让 `Pins` 不返回已固定的应答，两个用例失败，已还原。
 
 - [ ] **T84 `serux-web` 骨架：服务枚举、`searxng` 适配器、mock 搜索服务（§4.10.4）**
   - 验收：新 crate `serux-web`（依赖 types、network），登记进 `tools/check-deps.py`，不依赖 `serux-agent`、`serux-console`、`serux-transport`；枚举分发的搜索服务；`searxng` 适配器；统一结果类型（`title` 截 150 字符、`url`、`snippet` 截 400 字符）；总计超过 `<WEB_SEARCH_RESULT_BYTES>` 时丢弃末尾条目；遇 429 或 5xx 重试 1 次并遵守 `retry-after`；mock 搜索服务（测试用，回环地址）。
