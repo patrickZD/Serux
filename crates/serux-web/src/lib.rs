@@ -7,6 +7,9 @@
 
 mod brave;
 mod deepseek;
+mod fetch;
+mod fetch_body;
+mod fetch_net;
 mod html;
 mod html_text;
 mod http;
@@ -16,6 +19,7 @@ mod searxng;
 
 use std::fmt;
 
+pub use fetch::{FetchOptions, FetchPage, Fetched, Fetcher, Resolver, SystemResolver};
 pub use html_text::{html_to_text, PageText, MAX_DEPTH};
 pub use http::Options;
 pub use page::{cut_from, wrap_web_page, Part};
@@ -99,6 +103,16 @@ pub enum WebError {
     BadResponse(&'static str),
     /// The service settings are not usable.
     BadConfig(&'static str),
+    /// Not an address that can be read: not `http` or `https`, user and password in
+    /// it, no host, port 0, or too long.
+    InvalidUrl,
+    /// The name resolves to this machine, the local network or a reserved address,
+    /// and the user did not list that host and port.
+    PrivateAddress,
+    /// A content type or encoding that is not read.
+    Unsupported(&'static str),
+    /// The site answered with this status. Not retried.
+    HttpStatus(u16),
 }
 
 impl fmt::Display for WebError {
@@ -111,6 +125,12 @@ impl fmt::Display for WebError {
             WebError::Unreachable => f.write_str("the search service could not be reached"),
             WebError::BadResponse(why) => write!(f, "unexpected search response: {why}"),
             WebError::BadConfig(why) => write!(f, "bad search service settings: {why}"),
+            WebError::InvalidUrl => f.write_str("not an address that can be read"),
+            WebError::PrivateAddress => {
+                f.write_str("the address is on this machine or a private network")
+            }
+            WebError::Unsupported(what) => write!(f, "unsupported {what}"),
+            WebError::HttpStatus(code) => write!(f, "the site answered {code}"),
         }
     }
 }

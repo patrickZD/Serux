@@ -163,6 +163,13 @@ impl Pins {
         Self::default()
     }
 
+    /// The answer already pinned for this host and port, if any: a caller that
+    /// has it need not resolve the name again.
+    pub fn get(&self, host: &str, port: u16) -> Option<Vec<SocketAddr>> {
+        let key = (pin_key(&place_of(host)?), port);
+        self.pinned.get(&key).cloned()
+    }
+
     pub fn pin(
         &mut self,
         mode: Mode,
@@ -443,6 +450,40 @@ mod tests {
         let second = pins.pin(Mode::Limited, "example.test", 443, &[ip("8.8.8.8")], &[]);
 
         assert_eq!(second, first);
+    }
+
+    #[test]
+    fn a_pinned_answer_can_be_read_back_without_asking_again() {
+        let mut pins = Pins::new();
+        assert_eq!(pins.get("Example.Test.", 443), None);
+
+        pins.pin(
+            Mode::Limited,
+            "example.test",
+            443,
+            &[ip("93.184.216.34")],
+            &[],
+        )
+        .unwrap();
+
+        assert_eq!(
+            pins.get("EXAMPLE.test", 443),
+            Some(vec![sock("93.184.216.34", 443)])
+        );
+        assert_eq!(
+            pins.get("example.test", 80),
+            None,
+            "another port is another place"
+        );
+    }
+
+    #[test]
+    fn a_refused_answer_leaves_nothing_to_read_back() {
+        let mut pins = Pins::new();
+
+        let _ = pins.pin(Mode::Limited, "example.test", 443, &[ip("10.0.0.1")], &[]);
+
+        assert_eq!(pins.get("example.test", 443), None);
     }
 
     #[test]

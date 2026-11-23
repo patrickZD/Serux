@@ -14,6 +14,15 @@ use crate::{Io, SecretKey, WebError};
 
 static INSTALL_PROVIDER: Once = Once::new();
 
+/// reqwest is built with `rustls-no-provider`: without a process-wide provider the
+/// first TLS use panics. An error here only means another provider was installed
+/// first, which is fine.
+pub(crate) fn ensure_crypto_provider() {
+    INSTALL_PROVIDER.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
+
 /// A server-sent `retry-after` longer than this is not waited for.
 const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 
@@ -72,12 +81,7 @@ enum Failure {
 
 impl Http {
     pub(crate) fn new(options: &Options) -> Result<Self, WebError> {
-        // reqwest is built with `rustls-no-provider`: without a process-wide
-        // provider the first TLS use panics. An error here only means another
-        // provider was installed first, which is fine.
-        INSTALL_PROVIDER.call_once(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        });
+        ensure_crypto_provider();
         let client = Client::builder()
             // A redirect would carry the request to a host that was never checked.
             .redirect(reqwest::redirect::Policy::none())
@@ -183,8 +187,14 @@ fn check_egress(io: &Io<'_>, url: &Url) -> Result<(), WebError> {
     }
 }
 
-fn transport_error(error: &reqwest::Error) -> WebError {
-    if error.is_timeout() {
+/// `Unreachable` when the connection could not be made, `Timeout` when it was made
+/// and the other end then said nothing in time. A connection to a closed port is
+/// not refused at once on every system (Windows waits out the connect timeout), and
+/// reqwest calls that a timeout too, so `is_connect` is looked at first.
+pub(crate) fn transport_error(error: &reqwest::Error) -> WebError {
+    if error.is_connect() {
+        WebError::Unreachable
+    } else if error.is_timeout() {
         WebError::Timeout
     } else {
         WebError::Unreachable

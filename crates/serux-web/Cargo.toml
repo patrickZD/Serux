@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-network = { path = "../serux-network" }
 # Same pins and features as `serux-llm` (ADR-0043 D-F): no default features, so
 # no system proxy; the `ring` provider is installed once when a client is built.
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }

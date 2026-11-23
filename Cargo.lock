@@ -4779,6 +4779,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "serux-network",
  "tokio",
 ]
 

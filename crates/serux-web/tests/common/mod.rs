@@ -40,6 +40,32 @@ impl MockReply {
         }
     }
 
+    /// A 200 with a content type and a body of any bytes.
+    pub fn page(content_type: &str, body: &[u8]) -> Self {
+        Self {
+            status: 200,
+            headers: vec![format!("content-type: {content_type}")],
+            body: body.to_vec(),
+            stall: false,
+        }
+    }
+
+    /// A redirect. `{base}` in `location` becomes this server's own address.
+    pub fn redirect(status: u16, location: &str) -> Self {
+        Self::status(status).with_header(&format!("location: {location}"))
+    }
+
+    /// The reply with `{base}` in its headers replaced by `base`.
+    fn at(&self, base: &str) -> Self {
+        let mut copy = self.clone();
+        copy.headers = copy
+            .headers
+            .iter()
+            .map(|h| h.replace("{base}", base))
+            .collect();
+        copy
+    }
+
     /// Accepts the request and then says nothing.
     pub fn stall() -> Self {
         Self {
@@ -91,7 +117,7 @@ impl MockServer {
                     return;
                 };
                 let n = h.fetch_add(1, Ordering::SeqCst);
-                let reply = replies[n.min(replies.len() - 1)].clone();
+                let reply = replies[n.min(replies.len() - 1)].at(&format!("http://{addr}"));
                 let seen = read_request(&mut sock).await;
                 r.lock().expect("lock").push(seen);
                 if reply.stall {
