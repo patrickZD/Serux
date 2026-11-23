@@ -1025,5 +1025,110 @@ fn consent_a_conversation_without_a_device_records_it_in_the_conversation_only()
     assert!(r.until(|e| completed_turns(e) == 1));
 }
 
+// ---- reference cards belong to the device they were taken from (T60) --------
+
+/// Write `lines` as the record of `connection` in the open session of `device`.
+fn write_record(r: &Rig, device: &str, connection: &NewConnection, lines: &[&str]) {
+    use serux_store::frame_codec::data_frame;
+    use serux_types::frame::Direction;
+    let dir = r.env.sessions.dir_of(device).unwrap();
+    let mut text = Vec::new();
+    for l in lines {
+        let bytes = format!("{l}\n");
+        let frame = data_frame(
+            Direction::Rx,
+            datetime!(2026-11-22 10:01:00 UTC),
+            bytes.as_bytes(),
+        );
+        text.extend(serde_json::to_vec(&frame).unwrap());
+        text.push(b'\n');
+    }
+    let name = serux_store::session_dir::conn_log_file_name(&connection.id);
+    std::fs::write(dir.join(name), text).unwrap();
+}
+
+fn two_devices_with_records(r: &Rig) {
+    add_device_b(r);
+    write_record(r, "thor-a", &conn(), &["alpha-a", "beta-a"]);
+    write_record(r, "thor-b", &conn_b(), &["alpha-b", "beta-b"]);
+}
+
+fn card(device: Option<&str>, connection: &str) -> Reference {
+    Reference {
+        device: device.map(str::to_owned),
+        connection: connection.into(),
+        from_line: 0,
+        count: 2,
+    }
+}
+
+fn outbound(r: &Rig) -> AppOutbound {
+    let env: Arc<dyn Env> = r.env.clone();
+    AppOutbound::new(env)
+}
+
+#[test]
+fn refs_a_card_of_tab_a_is_read_from_a_when_the_send_comes_from_tab_b() {
+    let r = rig(vec![]);
+    two_devices_with_records(&r);
+
+    let text = outbound(&r).read_ref(Some("thor-b"), &card(Some("thor-a"), "ssh:10-0-0-1"));
+
+    assert_eq!(text.as_deref(), Ok("0: alpha-a\n1: beta-a"));
+}
+
+#[test]
+fn refs_a_card_whose_device_has_no_session_is_unavailable() {
+    let r = rig(vec![]);
+    two_devices_with_records(&r);
+
+    for device in ["thor-zzz", "../thor-a", ""] {
+        let got = outbound(&r).read_ref(Some("thor-b"), &card(Some(device), "ssh:10-0-0-1"));
+        assert_eq!(got, Err(RefError::Unavailable), "device {device:?}");
+    }
+}
+
+#[test]
+fn refs_a_card_without_a_device_is_read_from_the_device_of_the_send() {
+    let r = rig(vec![]);
+    two_devices_with_records(&r);
+
+    let text = outbound(&r).read_ref(Some("thor-b"), &card(None, "ssh:10-0-0-2"));
+
+    assert_eq!(text.as_deref(), Ok("0: alpha-b\n1: beta-b"));
+}
+
+#[test]
+fn refs_a_card_names_its_own_device_even_when_the_connection_is_the_senders() {
+    let r = rig(vec![]);
+    two_devices_with_records(&r);
+
+    // The connection id exists only in B, the card says A: nothing is read.
+    let got = outbound(&r).read_ref(Some("thor-b"), &card(Some("thor-a"), "ssh:10-0-0-2"));
+
+    assert_eq!(got, Err(RefError::Unavailable));
+}
+
+#[test]
+fn refs_the_device_of_a_card_is_listed_in_the_conversation_meta() {
+    let r = rig(vec![answer()]);
+    private_endpoint(&r);
+    two_devices_with_records(&r);
+
+    r.ai.conversation()
+        .send(
+            "what is this".into(),
+            vec![card(Some("thor-a"), "ssh:10-0-0-1")],
+            Some("thor-b".into()),
+            false,
+        )
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let meta = serux_store::conversation::read_meta(&r.conversation_dir().unwrap()).unwrap();
+    let ids: Vec<&str> = meta.device_ids.iter().map(|d| d.as_str()).collect();
+    assert_eq!(ids, ["thor-b", "thor-a"]);
+}
+
 #[path = "conversation_e2e.rs"]
 mod conversation_e2e;

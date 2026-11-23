@@ -11,6 +11,8 @@ import { endpointList } from "../settings/endpointsApi";
 export type ItemId = number;
 
 export interface Reference {
+  /** The device the card belongs to; the backend falls back to the sending device when absent. */
+  device?: string;
   connection: string;
   fromLine: number;
   count: number;

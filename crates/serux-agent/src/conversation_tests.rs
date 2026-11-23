@@ -635,6 +635,7 @@ fn conversation_same_protocol_switch_keeps_the_history_and_another_protocol_star
 fn conversation_a_reference_is_read_by_the_backend_and_wrapped_as_untrusted() {
     let e = env(vec![answer("ok")]);
     let r = Reference {
+        device: None,
         connection: "ssh:lab".into(),
         from_line: 5,
         count: 2,

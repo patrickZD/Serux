@@ -13,6 +13,10 @@ pub type ItemId = u64;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reference {
+    /// The device the card belongs to. Absent on older callers: then the device
+    /// of the send is used (DESIGN.md 4.9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     pub connection: String,
     pub from_line: u64,
     pub count: u64,

@@ -209,6 +209,7 @@ mod tests {
     fn a_message_is_context_then_words_then_each_reference() {
         let r = ResolvedRef {
             reference: Reference {
+                device: None,
                 connection: "ssh:lab".into(),
                 from_line: 10,
                 count: 3,

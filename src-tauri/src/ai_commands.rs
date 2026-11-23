@@ -488,7 +488,17 @@ impl Outbound for AppOutbound {
     }
 
     fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError> {
-        let device = device.ok_or(RefError::Unavailable)?;
+        // The card's own device wins; an older caller sends none. The id is only
+        // a key into the profiles and the open sessions, never joined into a path.
+        let device = reference
+            .device
+            .as_deref()
+            .or(device)
+            .ok_or(RefError::Unavailable)?;
+        self.env
+            .catalog()
+            .snapshot_of(device)
+            .map_err(|_| RefError::Unavailable)?;
         let dir = self
             .env
             .sessions()
@@ -511,6 +521,7 @@ impl Outbound for AppOutbound {
             .iter()
             .zip(reference.from_line..)
             .map(|(l, n)| format!("{n}: {}", l.text));
+        self.env.conversation().stage_device(device);
         Ok(numbered.collect::<Vec<_>>().join("\n"))
     }
 }

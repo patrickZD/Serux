@@ -106,6 +106,7 @@ describe("locateSelection", () => {
       return;
     }
     expect(out.card).toMatchObject({
+      deviceId: "thor",
       deviceName: "Thor",
       connection: CONN,
       fromLine: 1,
@@ -203,5 +204,10 @@ describe("toRefs", () => {
   it("sends connection, first line and count only; no text", () => {
     const card = { id: "k", connection: CONN, fromLine: 4, count: 2, lines: ["secret-ish"] } as unknown as ReferenceCard;
     expect(toRefs([card])).toEqual([{ connection: CONN, fromLine: 4, count: 2 }]);
+  });
+
+  it("carries the device the card belongs to, so a send from another tab reads the right record", () => {
+    const card = { id: "k", deviceId: "thor", connection: CONN, fromLine: 4, count: 2 } as unknown as ReferenceCard;
+    expect(toRefs([card])).toEqual([{ device: "thor", connection: CONN, fromLine: 4, count: 2 }]);
   });
 });

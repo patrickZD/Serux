@@ -19,6 +19,8 @@ const MAX_CANDIDATES = 8;
 export interface ReferenceCard {
   /** Window-local key; never sent. */
   id: string;
+  /** The device whose record this quotes. Cards from `locateSelection` always have it. */
+  deviceId?: string;
   deviceName: string;
   connection: string;
   /** Record line number of the first quoted line. */
@@ -130,6 +132,7 @@ function cardOf(
   const last = used[used.length - 1];
   return {
     id: `${connection}#${first?.line ?? 0}#${Date.now()}`,
+    deviceId: session.deviceId,
     deviceName: session.deviceName,
     connection,
     fromLine: first?.line ?? 0,
@@ -212,7 +215,15 @@ export async function locateSelection(
   }
 }
 
-/** What `ai_send` takes: numbers only. The backend reads the text from the record. */
+/**
+ * What `ai_send` takes: ids and numbers only. The backend reads the text from the record.
+ * The device is the card's own, which may differ from the tab the message is sent from.
+ */
 export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
-  return cards.map((c) => ({ connection: c.connection, fromLine: c.fromLine, count: c.count }));
+  return cards.map((c) => ({
+    ...(c.deviceId === undefined ? {} : { device: c.deviceId }),
+    connection: c.connection,
+    fromLine: c.fromLine,
+    count: c.count,
+  }));
 }

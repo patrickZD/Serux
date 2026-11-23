@@ -34,6 +34,9 @@ pub(crate) struct Active {
     started: bool,
     /// `cloud` endpoints agreed to for this conversation without a device.
     consented: HashSet<String>,
+    /// Devices of reference cards read for the request being built. Merged into
+    /// `meta.device_ids` when the request goes out (DESIGN.md 4.9.13).
+    staged_devices: Vec<DeviceId>,
 }
 
 impl Active {
@@ -53,6 +56,7 @@ impl Active {
             meta,
             started,
             consented,
+            staged_devices: Vec::new(),
         })
     }
 }
@@ -117,6 +121,20 @@ impl ConversationFiles {
         Ok(())
     }
 
+    /// A reference card of `device` was read for the request being built. The
+    /// device joins `meta.device_ids` once the request goes out, so a request
+    /// that is refused leaves the list alone.
+    pub fn stage_device(&self, device: &str) {
+        let Ok(device) = DeviceId::new(device) else {
+            return;
+        };
+        let mut guard = self.lock();
+        let Some(a) = guard.as_mut() else { return };
+        if !a.staged_devices.contains(&device) {
+            a.staged_devices.push(device);
+        }
+    }
+
     /// Update `meta.json` after a request went out (DESIGN.md 4.9.13). A write
     /// failure only warns: resume reads `chat.jsonl`, not this file.
     pub fn note_request(&self, req: &RequestNote<'_>) {
@@ -132,6 +150,9 @@ impl ConversationFiles {
         a.meta.last_endpoint_id = Some(req.endpoint_id.to_owned());
         a.meta.last_model = Some(req.model.to_owned());
         if let Ok(device) = DeviceId::new(req.device) {
+            a.meta.add_device(&device);
+        }
+        for device in std::mem::take(&mut a.staged_devices) {
             a.meta.add_device(&device);
         }
         let _ = write_meta(&a.dir, &a.meta);
