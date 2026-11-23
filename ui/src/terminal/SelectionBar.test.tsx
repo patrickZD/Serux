@@ -100,3 +100,32 @@ describe("SelectionBar", () => {
     expect(screen.getByRole("status").textContent).toContain("Cannot place");
   });
 });
+
+describe("SelectionBar looks like prototype figure 5", () => {
+  it("puts an icon in front of the name of each of the three buttons", () => {
+    setup();
+    const icons = [...document.querySelectorAll(".srx-selbar__btn svg")].map((i) => i.getAttribute("data-icon"));
+    expect(icons).toEqual(["askAi", "toChat", "copy"]);
+  });
+
+  it("makes Ask AI the solid button and the other two the plain outlined ones", () => {
+    setup();
+    const buttons = [...document.querySelectorAll(".srx-selbar__btn")];
+    expect(buttons.map((b) => b.classList.contains("srx-selbar__btn--main"))).toEqual([true, false, false]);
+  });
+
+  it.each([
+    ["right", "right"],
+    ["above", "above"],
+    ["below", "below"],
+  ] as const)("points its arrow at the selection from the %s side", (side, expected) => {
+    render(<SelectionBar left={0} top={0} side={side} canAsk hint={null} onAsk={vi.fn()} onSend={vi.fn()} onCopy={vi.fn()} />);
+    expect(document.querySelector(".srx-selbar")?.getAttribute("data-side")).toBe(expected);
+  });
+
+  it("tells placeBar's three places apart", () => {
+    expect(placeBar(GEO).side).toBe("right");
+    expect(placeBar({ ...GEO, boxW: 30 + 20 * 8 + BAR_WIDTH_PX - 1 }).side).toBe("above");
+    expect(placeBar({ ...GEO, startRow: 0, endRow: 1, boxW: 100 }).side).toBe("below");
+  });
+});

@@ -301,6 +301,19 @@ describe("AiPanel: conversation", () => {
   });
 });
 
+describe("AiPanel: an endpoint that cannot be used", () => {
+  it("says it cannot be used, keeps the box and the draft, and does not claim there is no endpoint", async () => {
+    const { api } = await mount();
+    api.failNext("endpoint_unusable");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+
+    expect(await screen.findByText(/cannot be used right now/)).toBeTruthy();
+    expect(screen.queryByText(/No model endpoint is set up/)).toBeNull();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("hello");
+  });
+});
+
 describe("AiPanel: no connection open (AC-89)", () => {
   const info = /No device connection available/;
 

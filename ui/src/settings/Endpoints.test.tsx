@@ -207,7 +207,9 @@ describe("adding an endpoint", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Not saved");
-    expect(alert.textContent).toContain("base_url must be https://host");
+    // The reason is said in the window's words, not in the backend's English sentence.
+    expect(alert.textContent).toContain("The address must be https://host");
+    expect(alert.textContent).not.toContain("base_url must be");
     expect(screen.getByLabelText("Name")).toBeTruthy();
   });
 

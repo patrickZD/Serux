@@ -25,10 +25,26 @@ function block(css: string, selector: string): string {
 }
 
 describe("S1: AI sidebar width", () => {
-  it("is 440px", () => {
+  it("defaults to 440px, taken from a variable the window can set (DESIGN.md 3.6)", () => {
     const body = block(aiCss, ".srx-ai");
-    expect(body).toMatch(/flex:\s*0 0 440px/);
-    expect(body).toMatch(/width:\s*440px/);
+    expect(body).toMatch(/flex:\s*0 0 var\(--srx-ai-w,\s*440px\)/);
+    expect(body).toMatch(/width:\s*var\(--srx-ai-w,\s*440px\)/);
+  });
+
+  it("gives the device bar the same treatment, default 220px", () => {
+    const body = block(shellCss, ".srx-devbar");
+    expect(body).toMatch(/flex:\s*0 0 var\(--srx-devbar-w,\s*220px\)/);
+    expect(body).toMatch(/width:\s*var\(--srx-devbar-w,\s*220px\)/);
+  });
+
+  it("paints the separator over its neighbours without taking layout width", () => {
+    const body = block(shellCss, ".srx-splitter");
+    expect(body).toMatch(/width:\s*6px/);
+    expect(body).toMatch(/cursor:\s*col-resize/);
+    expect(body).toMatch(/margin:\s*0 -3px/);
+    expect(body).toMatch(/flex:\s*none/);
+    expect(shellCss).toMatch(/\.srx-splitter:hover[^{]*\{[^}]*--srx-accent-primary/);
+    expect(shellCss).toMatch(/\.srx-resizing[^{]*\{[^}]*user-select:\s*none/);
   });
 });
 
@@ -134,5 +150,31 @@ describe("pane header height: the device bar, the tab bar and the AI panel line 
     const body = block(css, selector);
     expect(body).toMatch(/height:\s*var\(--srx-pane-head-h\)/);
     expect(body).toMatch(/box-sizing:\s*border-box/);
+  });
+});
+
+describe("the selection bar (prototype figure 5, .sel-popover)", () => {
+  const termCss = read("../terminal/terminal.css");
+
+  it("is a small card with a border, a corner radius and a shadow", () => {
+    const body = block(termCss, ".srx-selbar");
+    expect(body).toMatch(/border:\s*1px solid var\(--srx-line\)/);
+    expect(body).toMatch(/box-shadow:/);
+  });
+
+  it("has Ask AI as a solid accent button with the accent's own text color", () => {
+    const body = block(termCss, ".srx-selbar__btn--main");
+    expect(body).toMatch(/background:\s*var\(--srx-accent-primary\)/);
+    expect(body).toMatch(/color:\s*var\(--srx-accent-on\)/);
+  });
+
+  it("has the other buttons as plain outlined ones on the raised ground", () => {
+    const body = block(termCss, ".srx-selbar__btn");
+    expect(body).toMatch(/background:\s*var\(--srx-bg-raised\)/);
+    expect(body).toMatch(/border:\s*1px solid var\(--srx-line\)/);
+  });
+
+  it.each(["right", "above", "below"])("draws the arrow for the %s side", (side) => {
+    expect(termCss).toContain(`.srx-selbar[data-side="${side}"]::before`);
   });
 });

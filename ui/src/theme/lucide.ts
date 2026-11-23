@@ -95,6 +95,9 @@ export const LUCIDE_NAMES = {
   // The two toolstrip icons are the prototype's own drawings (figure 2), not Lucide shapes.
   newSession: "prototype:new-session",
   deviceHost: "prototype:device-host",
+  // The two chat bubbles of the selection bar, as figure 5 draws them.
+  askAi: "prototype:ask-ai",
+  toChat: "prototype:to-chat",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -253,6 +256,12 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M6 11v4"}],
     ["path", {"d":"M10 11v4"}],
     ["circle", {"cx":"17","cy":"13","r":"1.5"}],
+  ],
+  askAi: [
+    ["path", {"d":"M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"}],
+  ],
+  toChat: [
+    ["path", {"d":"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"}],
   ],
   eye: [
     ["path", {"d":"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"}],

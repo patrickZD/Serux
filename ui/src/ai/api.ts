@@ -153,6 +153,7 @@ export type OpErrorCode =
   | "busy"
   | "no_session"
   | "no_endpoint"
+  | "endpoint_unusable"
   | "closed"
   | "too_large"
   | "not_retryable"
@@ -165,6 +166,7 @@ const OP_CODES: readonly OpErrorCode[] = [
   "busy",
   "no_session",
   "no_endpoint",
+  "endpoint_unusable",
   "closed",
   "too_large",
   "not_retryable",

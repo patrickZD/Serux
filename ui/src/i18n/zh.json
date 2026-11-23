@@ -239,7 +239,9 @@
     "closeFailed": "无法关闭这个会话，请重试。",
     "loadFailed": "无法读取已打开的会话。",
     "offline": "离线",
-    "current": "当前：{{device}} · {{target}}"
+    "current": "当前：{{device}} · {{target}}",
+    "resizeDeviceBar": "调整设备栏宽度",
+    "resizeAiSidebar": "调整 AI 侧栏宽度"
   },
   "ssh": {
     "authKey": "私钥",
@@ -662,6 +664,20 @@
       "notPersistent": "系统凭据库不能跨重启保存密钥，所以密钥没有保存。",
       "storage": "端点设置无法读取或写入。",
       "unknown": "出了点问题，没有做任何改动。"
+    },
+    "reasons": {
+      "model": "模型名不能为空。",
+      "name": "名称要 {{a}} 个字符以内，且不能为空。",
+      "baseUrl": "地址要写成 https://主机；只有本机地址可以用 http://；不能带 ?、# 或用户信息。",
+      "proxy": "代理要写成 http://主机:端口，不能带路径或用户信息。",
+      "effort": "“思考强度”只对 Anthropic 端点有效。",
+      "compat": "“兼容模式”只对 Anthropic 端点有效。",
+      "fallbacks": "“自动退回”只对 Anthropic 端点有效。",
+      "contextOnly": "“上下文长度”只对 OpenAI 兼容端点有效。",
+      "contextRange": "“上下文长度”要在 {{a}} 到 {{b}} 之间。",
+      "keyRef": "密钥引用与这个端点不符。",
+      "unknownKey": "“{{key}}”的取值不合法。",
+      "other": "设置里有不合法的内容。"
     }
   },
   "aiEgress": {
@@ -788,7 +804,8 @@
       "not_paused": "现在没有需要继续的回合。",
       "not_waiting": "现在没有等待的确认。",
       "consent_not_saved": "确认没能保存，这一轮没有发出。",
-      "unknown": "操作没有成功。"
+      "unknown": "操作没有成功。",
+      "endpoint_unusable": "已经配置了端点，但现在用不了。请到“设置 → 模型”检查端点设置、密钥和网络设置。"
     },
     "history": "对话历史",
     "slash": {

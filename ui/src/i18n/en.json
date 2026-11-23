@@ -239,7 +239,9 @@
     "closeFailed": "This session could not be closed. Try again.",
     "loadFailed": "The open sessions could not be read.",
     "offline": "Offline",
-    "current": "Current: {{device}} · {{target}}"
+    "current": "Current: {{device}} · {{target}}",
+    "resizeDeviceBar": "Resize device bar",
+    "resizeAiSidebar": "Resize AI sidebar"
   },
   "ssh": {
     "authKey": "Private key",
@@ -662,6 +664,20 @@
       "notPersistent": "The system credential store cannot keep a key across restarts, so the key was not saved.",
       "storage": "The endpoint settings could not be read or written.",
       "unknown": "Something went wrong. Nothing was changed."
+    },
+    "reasons": {
+      "model": "The model name cannot be empty.",
+      "name": "The name must be 1 to {{a}} characters.",
+      "baseUrl": "The address must be https://host; only a local address may use http://; it cannot carry ?, # or user info.",
+      "proxy": "The proxy must be http://host:port, without a path or user info.",
+      "effort": "Effort only applies to Anthropic endpoints.",
+      "compat": "Compatibility mode only applies to Anthropic endpoints.",
+      "fallbacks": "Fallbacks only apply to Anthropic endpoints.",
+      "contextOnly": "Context length only applies to OpenAI-compatible endpoints.",
+      "contextRange": "Context length must be between {{a}} and {{b}}.",
+      "keyRef": "The key reference does not belong to this endpoint.",
+      "unknownKey": "The value of \"{{key}}\" is not valid.",
+      "other": "Something in the settings is not valid."
     }
   },
   "aiEgress": {
@@ -788,7 +804,8 @@
       "not_paused": "No turn is waiting to continue.",
       "not_waiting": "Nothing is waiting for approval.",
       "consent_not_saved": "The approval could not be saved, so nothing was sent.",
-      "unknown": "The action did not work."
+      "unknown": "The action did not work.",
+      "endpoint_unusable": "An endpoint is set up but cannot be used right now. Check it under Settings, Models: the settings file, the key and the network settings."
     },
     "history": "Conversation history",
     "slash": {

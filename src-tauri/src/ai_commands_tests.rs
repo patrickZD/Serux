@@ -1288,3 +1288,100 @@ mod ai_resilience;
 
 #[path = "ai_canary.rs"]
 mod ai_canary;
+
+// ---- which endpoint a conversation uses ------------------------------------
+
+fn resolve_with(
+    r: &Rig,
+    device: Option<&str>,
+    wanted: Option<&str>,
+) -> Result<Resolved, ResolveError> {
+    AppProviders::new(r.env.clone()).resolve(device, wanted)
+}
+
+fn save_device_endpoint(r: &Rig, id: &str) {
+    let settings = serux_store::device::AiSettings {
+        endpoint: Some(EndpointId::new(id).unwrap()),
+        redaction_off: vec![],
+        custom_terms: vec![],
+    };
+    r.env.catalog.set_device_ai("thor-a", settings).unwrap();
+}
+
+#[test]
+fn which_endpoint_the_default_is_used_when_nothing_else_is_asked() {
+    let r = rig(vec![]);
+
+    let got = resolve_with(&r, Some("thor-a"), None).unwrap();
+
+    assert_eq!(got.endpoint.id, "main");
+}
+
+#[test]
+fn which_endpoint_a_device_whose_saved_endpoint_was_deleted_uses_the_default() {
+    // The person deleted the endpoint the device remembered and made a new one: the
+    // device must not stay stuck on an id that no longer exists.
+    let r = rig(vec![]);
+    save_device_endpoint(&r, "deleted-long-ago");
+
+    let got = resolve_with(&r, Some("thor-a"), None).unwrap();
+
+    assert_eq!(got.endpoint.id, "main");
+}
+
+#[test]
+fn which_endpoint_a_conversation_that_chose_a_deleted_endpoint_uses_the_next_choice() {
+    let r = rig(vec![]);
+
+    let got = resolve_with(&r, Some("thor-a"), Some("deleted-long-ago")).unwrap();
+
+    assert_eq!(got.endpoint.id, "main");
+}
+
+#[test]
+fn which_endpoint_a_choice_that_exists_still_wins_over_the_default() {
+    let r = rig(vec![]);
+    std::fs::write(
+        r.env.home().join("endpoints.toml"),
+        format!(
+            "{ENDPOINTS}\n[[endpoint]]\nid = \"second\"\nname = \"Second\"\nprotocol = \"anthropic\"\nbase_url = \"https://example.invalid\"\nmodel = \"m2\"\nlocation = \"cloud\"\nkey_ref = \"cred://endpoint/second\"\n"
+        ),
+    )
+    .unwrap();
+    save_device_endpoint(&r, "second");
+
+    assert_eq!(
+        resolve_with(&r, Some("thor-a"), None).unwrap().endpoint.id,
+        "second"
+    );
+    assert_eq!(
+        resolve_with(&r, Some("thor-a"), Some("main"))
+            .unwrap()
+            .endpoint
+            .id,
+        "main"
+    );
+}
+
+#[test]
+fn which_endpoint_none_configured_is_told_apart_from_a_file_that_is_not_used() {
+    let r = rig(vec![]);
+    // No file, and a file that holds no endpoint: nothing is set up.
+    std::fs::remove_file(r.env.home().join("endpoints.toml")).unwrap();
+    assert_eq!(
+        resolve_with(&r, None, None).err(),
+        Some(ResolveError::NoEndpoint)
+    );
+    std::fs::write(r.env.home().join("endpoints.toml"), "schema_version = 1").unwrap();
+    assert_eq!(
+        resolve_with(&r, None, None).err(),
+        Some(ResolveError::NoEndpoint)
+    );
+    // A file that is there but is not accepted: the person has something to fix.
+
+    std::fs::write(r.env.home().join("endpoints.toml"), "schema_version = 99\n").unwrap();
+    assert_eq!(
+        resolve_with(&r, None, None).err(),
+        Some(ResolveError::Unusable)
+    );
+}

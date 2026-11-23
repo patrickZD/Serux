@@ -167,6 +167,18 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     await waitFor(() => expect(hook.result.current.noEndpoint).toBe(true));
   });
 
+  it("keeps the panel when an endpoint exists but cannot be used, and says that instead of 'none set up'", async () => {
+    const { api, hook } = await mount();
+
+    api.failNext("endpoint_unusable");
+    await act(async () => {
+      await hook.result.current.send("hi");
+    });
+
+    expect(hook.result.current.noEndpoint).toBe(false);
+    expect(hook.result.current.opError).toBe("endpoint_unusable");
+  });
+
   it("shows the empty state at once when no endpoint is configured", async () => {
     const api = createFakeAi();
     api.setEndpoint(null);

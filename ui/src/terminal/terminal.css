@@ -483,38 +483,74 @@
 .srx-selbar {
   position: absolute;
   z-index: 5;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 28px;
   padding: 2px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
-  border-radius: 6px;
-  box-shadow: 0 4px 14px var(--srx-scrim);
+  border-radius: 5px;
+  box-shadow: 0 4px 16px var(--srx-scrim);
   white-space: nowrap;
 }
 
+/* The arrow: a rotated square on the side that faces the selection (figure 5, .sel-popover::before). */
+.srx-selbar::before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--srx-bg-panel);
+  border: 0 solid var(--srx-line);
+  transform: rotate(45deg);
+}
+
+.srx-selbar[data-side="right"]::before {
+  top: 50%;
+  left: -5px;
+  margin-top: -4px;
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.srx-selbar[data-side="above"]::before {
+  bottom: -5px;
+  left: 16px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.srx-selbar[data-side="below"]::before {
+  top: -5px;
+  left: 16px;
+  border-left-width: 1px;
+  border-top-width: 1px;
+}
+
 .srx-selbar__btn {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
   font: inherit;
-  line-height: 20px;
   color: var(--srx-fg-primary);
-  background: transparent;
-  border: 0;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
   border-radius: 4px;
   cursor: pointer;
 }
 
 .srx-selbar__btn--main {
-  color: var(--srx-accent-primary);
-  font-weight: 600;
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  border-color: var(--srx-accent-primary);
 }
 
 .srx-selbar__btn:hover {
-  background: var(--srx-bg-sunken);
+  filter: brightness(1.12);
 }
 
 .srx-selbar__btn:focus-visible {

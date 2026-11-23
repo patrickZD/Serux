@@ -1,7 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { useCallback, useRef, useState } from "react";
 
-import { placeBar } from "./SelectionBar";
+import { placeBar, type BarSide } from "./SelectionBar";
 
 /** What the bar needs to know about a selection. Short-lived: cleared when the selection goes. */
 export interface BarSelection {
@@ -10,6 +10,7 @@ export interface BarSelection {
   firstLine: number;
   left: number;
   top: number;
+  side: BarSide;
 }
 
 /** Where the selection is on screen, from xterm's own boxes. `null` when it cannot be measured. */
@@ -39,7 +40,7 @@ function measure(term: Terminal, panel: HTMLElement | null): BarSelection | null
     boxH: box?.height ?? 0,
   });
   const dy = rect !== undefined && box !== undefined ? rect.top - box.top : 0;
-  return { text, firstLine: pos.start.y, left: placed.left, top: placed.top + dy };
+  return { text, firstLine: pos.start.y, left: placed.left, top: placed.top + dy, side: placed.side };
 }
 
 function viewportY(term: Terminal): number {

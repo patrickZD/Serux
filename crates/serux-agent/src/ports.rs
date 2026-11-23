@@ -126,8 +126,12 @@ pub struct Resolved {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolveError {
-    /// No endpoint is configured, or the one asked for does not exist.
+    /// No endpoint is configured.
     NoEndpoint,
+    /// There is an endpoint file, but nothing from it can be used now: the file is not
+    /// accepted, or the adapter for the endpoint could not be made. The person has
+    /// something to fix, which is not "set up an endpoint".
+    Unusable,
 }
 
 pub trait Providers: Send + Sync {

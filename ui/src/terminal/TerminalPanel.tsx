@@ -652,6 +652,7 @@ export function TerminalPanel({
         <SelectionBar
           left={bar.selection.left}
           top={bar.selection.top}
+          side={bar.selection.side}
           canAsk={onReference !== undefined}
           hint={bar.hint}
           onAsk={quote.ask}

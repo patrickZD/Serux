@@ -639,15 +639,20 @@ impl AppProviders {
     }
 }
 
+/// The endpoint to use: what the conversation chose, else what the device remembers, else
+/// the default. A choice that names an endpoint which is gone (deleted, or made again
+/// under another id) is passed over and the next one is tried, so a stale id left in a
+/// device profile or an open conversation never leaves the person with no endpoint.
 fn chosen<'a>(
     all: &'a Endpoints,
     wanted: Option<&str>,
     device: Option<&EndpointId>,
 ) -> Option<&'a Endpoint> {
-    let id = wanted
-        .or(device.map(EndpointId::as_str))
-        .or(all.default.as_ref().map(EndpointId::as_str))?;
-    all.endpoints.iter().find(|e| e.id.as_str() == id)
+    let find = |id: &str| all.endpoints.iter().find(|e| e.id.as_str() == id);
+    wanted
+        .and_then(find)
+        .or_else(|| device.and_then(|d| find(d.as_str())))
+        .or_else(|| all.default.as_ref().and_then(|d| find(d.as_str())))
 }
 
 fn adapter_for(
@@ -680,9 +685,9 @@ impl Providers for AppProviders {
         wanted: Option<&str>,
     ) -> Result<Resolved, ResolveError> {
         let home = self.env.home();
-        let loaded = endpoints::load(home).map_err(|_| ResolveError::NoEndpoint)?;
+        let loaded = endpoints::load(home).map_err(|_| ResolveError::Unusable)?;
         if loaded.problem.is_some() {
-            return Err(ResolveError::NoEndpoint);
+            return Err(ResolveError::Unusable);
         }
         let all = loaded.endpoints;
         let own = device
@@ -691,7 +696,7 @@ impl Providers for AppProviders {
         let e = chosen(&all, wanted, own.as_ref()).ok_or(ResolveError::NoEndpoint)?;
         let mode = mode_in(home);
         let (adapter, protocol, context_tokens) =
-            adapter_for(e, mode).map_err(|_| ResolveError::NoEndpoint)?;
+            adapter_for(e, mode).map_err(|_| ResolveError::Unusable)?;
         let keys = match self.env.vault() {
             Ok(vault) => VaultKeys::new(vault),
             Err(_) => VaultKeys::empty(),

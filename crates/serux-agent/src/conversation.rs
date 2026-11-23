@@ -15,7 +15,7 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::events::{AiEvent, Item, Reference};
-use crate::ports::{EventSink, Outbound, Protocol, Providers, Resolved};
+use crate::ports::{EventSink, Outbound, Protocol, Providers, ResolveError, Resolved};
 use crate::reduce::reduce;
 use crate::resume::{rebuild, ResumeError as RebuildError, Target};
 use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
@@ -35,6 +35,9 @@ pub enum OpError {
     /// Not returned any more: a conversation needs no connection (AC-89).
     NoSession,
     NoEndpoint,
+    /// An endpoint is configured but cannot be used (settings file not accepted, adapter
+    /// not made). Not the same as having none.
+    EndpointUnusable,
     /// Not returned any more: a conversation does not end with a connection.
     Closed,
     TooLarge,
@@ -483,9 +486,10 @@ impl Conversation {
 
     fn resolve(&self, device: Option<&str>, wanted: Option<&str>) -> Result<Resolved, OpError> {
         let providers = &self.shared.providers;
-        providers
-            .resolve(device, wanted)
-            .map_err(|_| OpError::NoEndpoint)
+        providers.resolve(device, wanted).map_err(|e| match e {
+            ResolveError::NoEndpoint => OpError::NoEndpoint,
+            ResolveError::Unusable => OpError::EndpointUnusable,
+        })
     }
 
     fn check_idle(&self) -> Result<(), OpError> {

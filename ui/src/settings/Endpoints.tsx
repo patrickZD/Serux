@@ -1,3 +1,4 @@
+import { endpointReason } from "./endpointReason";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -39,7 +40,8 @@ const KNOWN_CODES = new Set([
  */
 export function failureText(t: TFunction, failure: EndpointFailure): string {
   if (failure.code === "invalid" || failure.code === "fileProblem") {
-    return t(`endpoints.errors.${failure.code}`, { message: failure.message });
+    // The backend's reason is an English sentence; the window says it in its own words.
+    return t(`endpoints.errors.${failure.code}`, { message: endpointReason(t, failure.message) });
   }
   return t(`endpoints.errors.${KNOWN_CODES.has(failure.code) ? failure.code : "unknown"}`);
 }
