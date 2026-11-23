@@ -84,7 +84,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | A-06 | 首个验证平台是 NVIDIA Jetson Thor 载板 + Ubuntu 24.04。调试串口数量、设备节点、波特率、启动链细节为 `<THOR_CONSOLE_FACTS>` | 假设 | 待确认（P-01） |
 | A-07 | 现场 FAE 电脑可能没有公网，此时只能用私有或本机模型端点，或只用手动终端 | 假设 | 待确认 |
 | A-08 | 目标 Linux shell 为 POSIX 兼容 shell（bash、dash、busybox ash），支持 `printf` 和 `$?` | 假设 | 待验证 |
-| A-09 | 客户已同意 FAE 在其设备上执行诊断命令。把设备数据发往云端模型需另行取得客户同意，由 FAE 按设备确认（F-LLM-04） | 假设 | 待确认 |
+| A-09 | 客户已同意 FAE 在其设备上执行诊断命令。把设备数据发往云端模型需另行取得客户同意 | 假设 | 待确认 |
 
 ## 2. 功能需求
 
@@ -98,7 +98,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-DEV-04 | 串口连接按 USB VID、PID、序列号、接口号识别，不只依赖 `COMn` 或 `/dev/ttyUSBn`。USB 重新枚举后自动重新打开，可关闭此行为。**没有序列号的转接板（常见的 CH340）没有指纹**：Windows 为它们生成的实例号会被截成一位十六进制数，不能当序列号用，所以这类转接板不自动重开，拔插后 FAE 需手动重新选择端口，界面要说明原因 |
 | F-DEV-05 | AI 工具调用必须指明连接 ID。AI 只能访问当前设备工作区内的连接 |
 | F-DEV-06 | 客户标签库：FAE 可在设备上选择已有标签或新建标签，新建后保存到标签库供下次使用。标签以胶囊显示，一行最多 3 个，其余折叠为 `+N`。每个标签有颜色，新建时从 6 色色板按顺序分配，可修改。颜色只是外观，不表示风险或状态，不使用 R0-R3 的颜色。可在设备工作区顶部随时增删。统计和看板不在 v0.1（ADR-0041） |
-| F-DEV-07 | 设备的 AI 设置（v0.2）：所选模型端点 `endpoint`（空则用全局默认）、首次外发确认的结果 `cloud_consent`（列表，每个端点一条：`endpoint_id` 加确认时间；同一端点再次确认只更新时间，写 `cloud_consent = [{endpoint_id, at}, ...]`，为空时不写；旧文件里单个表 `cloud_consent = {endpoint_id, at}` 读作只有一条的列表）、按设备关闭的脱敏类别 `redaction_off`、自定义词 `custom_terms`。客户标签也可带 `custom_terms`，设备的实际词表是两者的并集。旧版本读到这些字段时忽略（§4.13）。v0.2.1 起另有 `web_consent`（联网搜索的首次使用确认，每个搜索服务一条，§4.9.14）。`cloud_consent` 记在哪个设备，由提问那一回合所属的设备决定，不由回答时窗口所选的标签决定（§4.9.9） |
+| F-DEV-07 | 设备的 AI 设置（v0.2）：所选模型端点 `endpoint`（空则用全局默认）、按设备关闭的脱敏类别 `redaction_off`、自定义词 `custom_terms`。客户标签也可带 `custom_terms`，设备的实际词表是两者的并集。旧版本读到这些字段时忽略（§4.13）。v0.2.1 起另有 `web_consent`（联网搜索的首次使用确认，每个搜索服务一条，§4.9.14）。`cloud_consent`（v0.2 早期构建写过的首次外发确认记录）自 ADR-0048 起不再写入；旧文件里有这个键时照常读入并忽略，保存其他字段后该键消失 |
 
 ### 2.2 串口
 
@@ -203,7 +203,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-LLM-01 | 支持两类协议：Anthropic Messages API、OpenAI 兼容 Chat Completions API。可配置多个端点 |
 | F-LLM-02 | 每个设备选择一个模型端点。端点标记 `cloud` 或 `private`（本机或公司内网） |
 | F-LLM-03 | 端点不支持工具调用时，该端点只能用于 `observe` 模式 |
-| F-LLM-04 | 某设备首次向 `cloud` 端点发送内容前弹出确认，说明数据会离开本机并要求确认客户已同意。确认结果写入设备档案和审计 |
+| F-LLM-04 | 已取消，见 ADR-0048（2026-11-23）。编号保留，不复用 |
 | F-LLM-05 | 所有发往模型端点的内容经过脱敏管线（§4.11）。脱敏出错时不发送 |
 | F-LLM-06 | 端点不可用、超时、限流、拒答时，AI 面板显示错误和可选操作，终端不受影响 |
 | F-LLM-07 | 不上传使用统计或遥测数据 |
@@ -610,9 +610,8 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 1. FAE 在串口终端选中一段启动日志，点击"问 AI"。
 2. 引用卡片出现在输入框上方，显示来源和大小。超过阈值时提示确认（F-CTX-04）。
-3. 首次向 `cloud` 端点发送该设备数据时，弹出外发确认（F-LLM-04）。
-4. AI 回复，引用原文的位置可点击跳回终端。
-5. 失败分支：端点不可用时，引用保留在输入框，FAE 可重试或切换端点。
+3. AI 回复，引用原文的位置可点击跳回终端。
+4. 失败分支：端点不可用时，引用保留在输入框，FAE 可重试或切换端点。
 
 流程 B，AI 通过 SSH 诊断：
 
@@ -648,10 +647,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 2. 运行中的串口动作释放写入权。FAE 选择"停止并中断"时，Serux 发送控制台配置文件定义的中断序列。
 3. AI 面板列出本轮已执行、未执行、结果未知的动作，并说明停止不撤销已执行操作。
 
-流程 G，首次向云端发送：
-
-1. 设备首次向 `cloud` 端点发送内容前，弹窗说明三件事：内容会离开本机，只遮盖凭据、密钥和令牌（域名、IP、端口、MAC 原样发送），可改用 `private` 端点。
-2. FAE 确认"客户已同意"后发送，结果写入设备档案和审计。拒绝时不发送，内容保留在输入框。
+流程 G，首次向云端发送：已取消，见 ADR-0048。向 `cloud` 端点发送不再弹确认；内容先脱敏，发送前可用“预览”查看。
 
 ### 3.5 动作状态
 
@@ -693,7 +689,7 @@ AI 面板是常驻侧边栏，自上而下分三块。
 
 **对话不依赖连接（T57，AC-89，维护者 2026-11-22 决定，取代 AC-75 的“对话随会话结束”）。** FAE 可以在没有打开任何连接时向 AI 问通用问题、做计划、请它解释，所以对话不绑在连接上：输入框、“发送”和“新对话”在有无连接时都可用，面板任何时候都不整体置灰或只读。最后一个连接关闭时对话照常继续，不结束，也不会在下一个连接打开时被一段空对话取代；它只在 FAE 点“新对话”或应用退出时结束（历史与恢复留到后面的版本）。只有碰设备的功能需要连接：引用卡片、终端选区的“发送到对话”、`@` 引用最近若干行都读终端，没有打开的连接时禁用并写明原因“需要先打开一个连接”（v0.2 的 AI 还没有设备工具，目前只有这一类）。没有打开的连接时，输入框上方显示一行不挡操作的提示，只有一句话：“当前没有可用的设备连接”（英文 “No device connection available”），可以关闭（本次窗口内不再出现），连接打开后自动消失。“打开的连接”指状态为已连接、连接中或重连中的标签；已断开或出错的标签还留着供阅读，但设备够不着，按没有连接算。窗口不因后端发出 `Closed` 事件而锁住对话。
 
-**对话与设备的关联（维护者 2026-11-23 决定，v0.2 按方案 A；多对话页签见 ADR-0031，留到后续版本）。** 对话不绑定设备：每条消息带上发送时选中标签的设备，由它决定这条消息用哪台设备的脱敏设置、外发确认、默认端点和 `<serux_context>`。因此面板在输入框上方常驻一行“下一条消息：设备名”（没有设备标签时写“没有设备”），随选中标签变化。对话已经处理过别的设备时，同一行后面加“这个对话还涉及：设备名”，提醒切标签后消息会按新设备处理。已涉及的设备由窗口记录：发送成功时加入（被后端拒绝的不算），“新对话”清空，从历史恢复时读该对话 `meta.json` 的 `device_ids`；窗口重载后不保留。设备被删除时显示“已删除的设备”。引用卡片（T60）自己带连接，不受这一行影响。
+**对话与设备的关联（维护者 2026-11-23 决定，v0.2 按方案 A；多对话页签见 ADR-0031，留到后续版本）。** 对话不绑定设备：每条消息带上发送时选中标签的设备，由它决定这条消息用哪台设备的脱敏设置、默认端点和 `<serux_context>`。因此面板在输入框上方常驻一行“下一条消息：设备名”（没有设备标签时写“没有设备”），随选中标签变化。对话已经处理过别的设备时，同一行后面加“这个对话还涉及：设备名”，提醒切标签后消息会按新设备处理。已涉及的设备由窗口记录：发送成功时加入（被后端拒绝的不算），“新对话”清空，从历史恢复时读该对话 `meta.json` 的 `device_ids`；窗口重载后不保留。设备被删除时显示“已删除的设备”。引用卡片（T60）自己带连接，不受这一行影响。
 
 **后端待办（T57 交接；`Conversation` 部分已由 T71 完成，应用层接线由 T72 完成，见 §4.9.13 的“命令”）。** T57 时后端与上面不一致：（1）`Conversation` 的生命周期绑在会话目录上，目录消失就 `end()`，新会话开始时换成空对话，设备没有会话时 `Send` 返回 `NoSession`；要改成独立于会话目录。（2）审计（RL-10）和 `chat.jsonl` 在没有会话目录时没有地方写，需要一个不依赖会话的落点。后端已改完。窗口对不再出现的 `Closed` 事件和 `NoSession` 错误保留无害处理（`Closed` 当作空闲，`NoSession` 显示一句本地化的话并保留输入框里的文字）；`Reset` 之后的 `ConversationChanged` 换用新的对话 id，面板卸载或重新连接事件流前调用 `ai_detach`，`ai_send` 带当前标签的设备（没有标签则不带）。
 
@@ -912,7 +908,7 @@ F-SER-10 只有两条限制：连接名唯一，一个串口同一时刻只被�
 | 自动失效 | 该插件停用、卸载，或更新后这个工作流的能力摘要（权限、最高风险、地址）有变化，对应记录清除，下次重新询问 |
 | 未签名插件 | 卡片不显示“不再询问” |
 
-“不再询问”**从不覆盖**：工作流里的 R2 设备动作（每个都单独确认，`retry` 每次重试也一样，RL-02）；R0、R1 设备动作按当前模式和规则的默认判定（`observe` 模式仍然拒绝所有设备动作）；`gate: approval` 步骤、`ask_user` 表单和确认、“请完成物理操作”；安装与权限同意屏；`ask_ai` 步骤发往 `cloud` 端点的设备级首次确认（RL-08）。用户自己点“运行”本来就没有这张卡片。它只省一次点击，不放宽任何设备动作的判定。
+“不再询问”**从不覆盖**：工作流里的 R2 设备动作（每个都单独确认，`retry` 每次重试也一样，RL-02）；R0、R1 设备动作按当前模式和规则的默认判定（`observe` 模式仍然拒绝所有设备动作）；`gate: approval` 步骤、`ask_user` 表单和确认、“请完成物理操作”；安装与权限同意屏。用户自己点“运行”本来就没有这张卡片。它只省一次点击，不放宽任何设备动作的判定。
 
 欢迎页的两个并列区块（排障手册、工作流）和最近会话放不进一行时，下方改成两行：第一行最近会话，第二行排障手册与工作流各占一半。窗口宽度小于 1100 时两个区块上下排列。
 
@@ -1192,7 +1188,7 @@ FAE 电脑
 | 类别 | 内容 | 允许的流向 |
 |---|---|---|
 | C1 凭据 | 口令、私钥、API key | 系统凭据存储 → T1 → 目标设备（代填）或模型端点（API key 请求头）。不进日志、审计、模型上下文、前端 |
-| C2 设备数据 | 终端输出、命令结果、文件内容 | 本地存储。经脱敏和外发确认后可发往 T4 |
+| C2 设备数据 | 终端输出、命令结果、文件内容 | 本地存储。经脱敏后可发往 T4 |
 | C3 配置与审计 | 设备档案、规则、审计事件 | 本地存储。导出由 FAE 发起 |
 | C4 模型输出 | AI 回复、工具调用 | 显示、经判定后转为 AI 动作。不作为权限依据 |
 | C5 本机数据 | `host_probe` 返回的本机信息 | 凭据脱敏后可发往 T4。白名单外路径不读（RL-18） |
@@ -1695,15 +1691,14 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 | 操作 | 参数 | 说明 |
 |---|---|---|
-| `Send` | `text`、`refs[]`、`confirm_large` | 开始一个回合。`refs` 是引用卡片的描述（卡片所属的设备 `device`、连接、行范围或时间范围），内容由后端从会话记录取，不信任前端传来的文本。`device` 可省，省略时用本次发送的设备；它只作为设备档案和已开会话的键，查不到就按读不到处理，不拼路径。卡片来自别的标签时，读的是卡片所属设备的记录；外发确认和脱敏设置仍按本次发送的设备 |
+| `Send` | `text`、`refs[]`、`confirm_large` | 开始一个回合。`refs` 是引用卡片的描述（卡片所属的设备 `device`、连接、行范围或时间范围），内容由后端从会话记录取，不信任前端传来的文本。`device` 可省，省略时用本次发送的设备；它只作为设备档案和已开会话的键，查不到就按读不到处理，不拼路径。卡片来自别的标签时，读的是卡片所属设备的记录；脱敏设置仍按本次发送的设备 |
 | `Stop` | 无 | 在锁内应用 `Aborted` 并中止回合任务，不排队、不 await（§4.9.10） |
 | `Retry` | 无 | 只在上一回合以可重试错误结束时有效，从最后一个一致点重发 |
 | `ContinueSteps` | 无 | 回合因 `<MAX_AGENT_STEPS>` 暂停时继续 |
-| `Consent` | `request_id`、`allow` | 回答首次外发确认，`request_id` 取自 `NeedConsent`。设备和端点由等待中的那一问自带，窗口不传。拒绝时回合以 `declined` 结束，什么都没发 |
 | `SwitchEndpoint` | `endpoint_id` | 同协议：下条消息用新端点。跨协议：开新对话，带走未发送的引用 |
 | `New` | 无 | 丢弃历史，开始新对话 |
 
-`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoEndpoint`（没有可用的端点）。`NoSession` 和 `Closed` 两个值保留在类型里，但从 2026-11-22（T71，AC-89 取代 AC-75）起不再返回：对话不需要连接，也不随最后一个连接结束。`Send` 带可省的 `device`（当前标签的设备，没有则不带），回合的重试和继续沿用最近一次 `Send` 的设备。另有 `TooLarge`（文字超过 64 KiB 且 `confirm_large` 为假，T56 补，数值是保守取值）、`NotRetryable`、`NotPaused`、`NotWaiting`（对应 `Retry`、`ContinueSteps`、`Consent` 在不该用的时候被调用）、`ConsentNotSaved`（首次外发的答复没能记下，这一轮不发）。
+`Send` 的错误直接作为方法的返回值，不走事件：`Busy`（上一个回合还在跑）、`NoEndpoint`（没有可用的端点）。`NoSession` 和 `Closed` 两个值保留在类型里，但从 2026-11-22（T71，AC-89 取代 AC-75）起不再返回：对话不需要连接，也不随最后一个连接结束。`Send` 带可省的 `device`（当前标签的设备，没有则不带），回合的重试和继续沿用最近一次 `Send` 的设备。另有 `TooLarge`（文字超过 64 KiB 且 `confirm_large` 为假，T56 补，数值是保守取值）、`NotRetryable`、`NotPaused`（对应 `Retry`、`ContinueSteps` 在不该用的时候被调用）。ADR-0048 起没有 `Consent` 操作，`NotWaiting`、`ConsentNotSaved`、`StaleConsent` 随之取消。
 
 **条目 `Item`**：界面显示、`chat.jsonl` 记录的单位，每个有稳定的 `item_id`。
 
@@ -1723,7 +1718,6 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `ItemStarted` | 完整的初始 `Item` |
 | `ItemDelta` | `item_id`、`delta`（文字片段，或工具入参的 JSON 片段） |
 | `ItemCompleted` | 最终的完整 `Item` |
-| `NeedConsent` | `request_id`、`device_id`（可空）、`endpoint_id`、`endpoint_name`。回合暂停，等 `Consent`。`device_id` 是这一回合所属的那次 `Send` 带的设备，没有设备的对话为空；对话框用它写“设备 N60-A1D1”，为空则不写 |
 | `StepLimit` | `turn`、`steps`。回合暂停，等 `ContinueSteps` 或 `Stop` |
 | `TurnCompleted` | `turn`、`stop_reason`、`usage`（可空）、`elapsed_ms` |
 | `TurnFailed` | `turn`、`error{kind, retryable, message, category?, explanation?}` |
@@ -1731,7 +1725,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 | `Closed` | 无。**不再发出**（T71）：对话不随连接关闭而结束，类型保留给旧窗口。 |
 | `Reset` | 无。`New` 或跨协议换端点丢弃了历史，界面清空列表，`seq` 不归零（T56 补） |
 
-错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category` 和 `explanation`，见下）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`declined`（外发确认被拒）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
+错误 `kind` 取：`network`、`timeout`、`unauthorized`、`rate_limited`、`server`、`refused`（模型拒答，带 `category` 和 `explanation`，见下）、`context_overflow`、`invalid_request`、`redaction`（脱敏器出错）、`egress_denied`（联网检查拒绝）、`internal`。`message` 是给人看的固定句子，不含响应体、请求头和密钥。
 
 **拒答的 `category` 和 `explanation`（T56 遗留，2026-11-22 补）。** Anthropic 的 `stop_reason: refusal` 带 `stop_details{category, explanation}`。`serux-llm` 把它放进 `StreamEvent::Stop.refusal: Option<RefusalDetails>`（只有 Anthropic 的拒答才有，OpenAI 兼容路径的 `content_filter` 仍是 `None`），`serux-agent` 原样填进 `TurnError.category` 和 `TurnError.explanation`，`message` 仍是固定句子。两者都是供应商给的文字，不可信：`category` 只留 `[A-Za-z0-9_.-]` 且不超过 64 个字符的短代码，否则丢弃；`explanation` 去掉控制字符并截到 300 个字符。窗口只当文本显示（RL-15），不当 HTML，不据此做任何判定（RL-04）。`stop_details` 缺失或字段缺失时对应值为空。
 
@@ -1741,7 +1735,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 #### 4.9.10 回合与历史（ADR-0043）
 
-回合状态：`Idle`，`Preparing`（收集引用、脱敏、大小检查），可选的 `AwaitingConsent`，`Streaming`，可重复的 `RunningTools` 后接 `Streaming`，最后回到 `Idle`。正常结束、失败、停止都回到 `Idle`。工具调用达到步数上限时进入 `PausedAtStepLimit`。
+回合状态：`Idle`，`Preparing`（收集引用、脱敏、大小检查），`Streaming`，可重复的 `RunningTools` 后接 `Streaming`，最后回到 `Idle`。正常结束、失败、停止都回到 `Idle`。工具调用达到步数上限时进入 `PausedAtStepLimit`。
 
 **状态机与驱动。** 所有状态变化都经过同一个纯函数 `reduce(state, step) -> events`。`state` 同时含条目列表和线上历史；`step` 是模型流的一个事件、一个工具的开始或结束、用户的停止、连接全部关闭等。`reduce` 不做 I/O，不 await，不读时钟，所以可以对它喂任意随机的 `step` 序列做属性测试，不需要网络，也不需要运行时。回合任务是它的驱动：从状态取一份历史快照（`Vec<Arc<WireMessage>>`，复制的只是指针）去发请求，把收到的每个事件包成 `step` 交给 `reduce`。条目和线上历史只由 `reduce` 修改，两者不会各改各的。每个 `step` 带回合代号，代号对不上（回合已被停止或已结束）的迟到 `step` 被 `reduce` 直接忽略。
 
@@ -1863,13 +1857,13 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **标题规则。** 取第一条用户消息的 `text`（不含引用卡片内容），用已经脱敏的那一份，把所有空白（含换行）合并成一个空格，去首尾空白，取前 60 个字符（按 Unicode 标量值数，不拆字符），被截断时末尾加“…”（不计入 60）。结果为空（只发了引用卡片）则存空串，界面显示本地化的“无标题”。标题只在对话创建时设置一次，没有重命名（本版不做）。界面当文本显示（RL-15）。标题来自脱敏后的文字，所以不会带出凭据（RL-03、RL-08）。
 
-**什么时候创建目录。** 第一次 `Send` 进入 `Preparing` 时创建，早于脱敏之后的首次外发确认，因为 `consent.cloud`、`redaction.changed` 这类事件需要一个落点。顺序：创建目录和 `meta.json`（`turns` 为 0）→ 把待写队列并入 `events.jsonl`（见下）→ 写 `conversation.started`（`conversation.resumed` 见恢复一节）→ 写 `llm.request`，随后把 `turns` 更新为 1 → 发送。任何一步写不进去，这一轮不发送，错误种类沿用 `llm.request` 写不进去时的那一种（RL-10）。首条消息被外发确认拒绝时，目录里只有 `meta.json` 和 `events.jsonl`；`turns` 仍为 0，所以这样的空对话不出现在列表里，保留期到期时和其他对话一起清理。
+**什么时候创建目录。** 第一次 `Send` 进入 `Preparing` 时创建，早于脱敏，因为 `redaction.changed` 这类事件需要一个落点。顺序：创建目录和 `meta.json`（`turns` 为 0）→ 把待写队列并入 `events.jsonl`（见下）→ 写 `conversation.started`（`conversation.resumed` 见恢复一节）→ 写 `llm.request`，随后把 `turns` 更新为 1 → 发送。任何一步写不进去，这一轮不发送，错误种类沿用 `llm.request` 写不进去时的那一种（RL-10）。首条消息在发送前失败（例如脱敏出错）时，目录里只有 `meta.json` 和 `events.jsonl`；`turns` 仍为 0，所以这样的空对话不出现在列表里，保留期到期时和其他对话一起清理。
 
 **审计分工。**
 
 | 位置 | 事件 |
 |---|---|
-| 对话 `events.jsonl` | `conversation.started`、`conversation.resumed`、`llm.request`（payload 增加 `device`，可空）、`llm.error`、`consent.cloud`、`redaction.changed` |
+| 对话 `events.jsonl` | `conversation.started`、`conversation.resumed`、`llm.request`（payload 增加 `device`，可空）、`llm.error`、`redaction.changed`。旧对话里已有的 `consent.cloud` 是历史记录（ADR-0048），读取和恢复时忽略，不报错 |
 | 设备会话 `events.jsonl` | 其余所有事件（`connection.state`、`action.*`、`host.probed`、`takeover`、`stop` 等），格式和位置不变 |
 
 写入规则不变：先写审计再发字节，写不进去就拒绝 AI 动作（RL-10）；`chat.jsonl` 写入失败只告警，不阻止发送（§4.13）。没有活动对话（还没发过第一条消息）时，对话 `events.jsonl` 不存在。
@@ -1888,11 +1882,11 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **重建的实现与已知限制（T73，2026-11-22）。** 重建是 `serux-agent::resume::rebuild(lines, target, redactor)` 这个纯函数，不读文件。（1）实时循环的每个工具结果现在都写一行 `tool`（`body`：`call_id`、`content`、`is_error`；`content` 已脱敏，写入前同样查凭据值），所以 `out`、`in`、`tool` 三种行足以还原线上历史；被停止而没有结果的调用不写行，重建时补固定句子。（2）`in` 行的 `body` 不含不透明块（`message_body` 不输出它们，带签名的思考块也就不在记录里），所以重建不能把它们放回：遇到 `text`、`tool_use` 以外的块只计数丢弃，丢弃数在 `Rebuilt.dropped_blocks`，“同模型同协议时原样放回”这一条在记录开始保存不透明块之前做不到。含 `compaction` 块且目标端点不是 Anthropic 协议时返回 `NotPortable`。（3）对话条目从 `out`、`in` 行重建：用户条目取脱敏后消息里的人输入的文字（去掉 `<serux_context>` 块和引用卡片，`prompt::person_text`），引用卡片本身不还原（`refs` 为空）。（4）预算按 3 字节一个 token 估算，超过端点上限的 50% 就从最早的整轮丢弃，最新的一轮即使单独超限也保留。丢弃的轮仍在 `items` 里，窗口按 `dropped_turns` 把最早的 N 个用户条目标成“不在上下文里”。（5）空行（崩溃后下一行前补的换行）跳过，不占 `seq`；无法解析、`v` 不认识、`kind` 不认识、`seq` 不是上一条加一的行都算坏行，`stopped_at` 给出它的行号。
 
-**`Resume` 的实现细节（T74，2026-11-22）。** `Conversation::resume(id, endpoint_id?)` 返回 `ResumeOutcome { snapshot, truncatedTurns }` 或 `ResumeError`：`busy`、`not_found`、`unreadable`、`endpoint_missing { endpoint }`、`not_portable`、`redaction`、`audit`（序列化为带 `kind` 的对象）。顺序：先确认回合空闲；恢复当前对话是空操作；读记录和 `meta.json`（`ConversationSink::load`，只读对话自己的目录）；按 `endpoint_id`、否则 `last_endpoint_id` 取端点（取不到就 `endpoint_missing`，不改任何东西）；用无设备的默认脱敏器（`Outbound::resume_redactor`）重建；然后在锁内由 `ConversationSink::resume` 换文件：坏行时把有效前缀复制到新目录（新 id，`meta.json` 带 `resumed_from`，原目录只读）、校验事件链、并入待写队列、写 `conversation.resumed`（payload：`endpoint_id`、`model`、`dropped_turns`，分叉时加 `resumed_from`），任何一步失败都还原原来打开的对话。丢弃了不能重放的块时往 `chat.jsonl` 追加一行 `note`（`what = resume_dropped_blocks`，`count`）。成功后 `Control::Resume` 替换状态，事件顺序：`Reset`（旧 id）、`ConversationChanged`（新 id）、全部条目（`ItemCompleted`）、`Notice(resumed)`，丢弃了轮时再有 `Notice(resume_truncated)`（`text` 是轮数），记录有坏行时 `Notice(resume_partial)`（`text` 是行号）。`NoticeKind` 新增 `resumed`、`resume_truncated`、`resume_partial`。命令 `conversation_resume` 在 T76 接上，本任务只做 `AiOp` 这一层。恢复后端点记在对话里（`wanted`），设备清空，上下文块在下一次发送时重新带上；第一次发送走完整路径（脱敏、`Consent::check`、`llm.request`）。
+**`Resume` 的实现细节（T74，2026-11-22）。** `Conversation::resume(id, endpoint_id?)` 返回 `ResumeOutcome { snapshot, truncatedTurns }` 或 `ResumeError`：`busy`、`not_found`、`unreadable`、`endpoint_missing { endpoint }`、`not_portable`、`redaction`、`audit`（序列化为带 `kind` 的对象）。顺序：先确认回合空闲；恢复当前对话是空操作；读记录和 `meta.json`（`ConversationSink::load`，只读对话自己的目录）；按 `endpoint_id`、否则 `last_endpoint_id` 取端点（取不到就 `endpoint_missing`，不改任何东西）；用无设备的默认脱敏器（`Outbound::resume_redactor`）重建；然后在锁内由 `ConversationSink::resume` 换文件：坏行时把有效前缀复制到新目录（新 id，`meta.json` 带 `resumed_from`，原目录只读）、校验事件链、并入待写队列、写 `conversation.resumed`（payload：`endpoint_id`、`model`、`dropped_turns`，分叉时加 `resumed_from`），任何一步失败都还原原来打开的对话。丢弃了不能重放的块时往 `chat.jsonl` 追加一行 `note`（`what = resume_dropped_blocks`，`count`）。成功后 `Control::Resume` 替换状态，事件顺序：`Reset`（旧 id）、`ConversationChanged`（新 id）、全部条目（`ItemCompleted`）、`Notice(resumed)`，丢弃了轮时再有 `Notice(resume_truncated)`（`text` 是轮数），记录有坏行时 `Notice(resume_partial)`（`text` 是行号）。`NoticeKind` 新增 `resumed`、`resume_truncated`、`resume_partial`。命令 `conversation_resume` 在 T76 接上，本任务只做 `AiOp` 这一层。恢复后端点记在对话里（`wanted`），设备清空，上下文块在下一次发送时重新带上；第一次发送走完整路径（脱敏、`llm.request`）。校验事件链时，旧的 `consent.cloud` 事件照常通过（ADR-0048）。
 
-**恢复后的第一次发送。** 照常走同一条路径：`Consent::check`、脱敏、`llm.request` 写入，没有“已经检查过”的捷径（RL-08）。端点可能和上次不同，所以 `cloud` 端点按“这个设备（或无设备）对这个端点”重新判断，没确认过就先 `NeedConsent`。
+**恢复后的第一次发送。** 照常走同一条路径：脱敏、`llm.request` 写入，没有“已经检查过”的捷径（RL-08）。ADR-0048 起 `cloud` 端点没有首次确认，恢复后的第一次发送不会等待确认；端点不同于上次时同样如此。
 
-**没有设备的对话如何判断外发确认和脱敏设置。** 现有规则按设备记确认和脱敏设置（F-DEV-07、§4.11）。对话没有当前设备时：脱敏用默认类别、没有自定义词；`cloud` 端点的确认记在对话自己的 `events.jsonl`（`consent.cloud`，`device` 为空），每个对话每个端点问一次，不写进任何设备档案。对话带了设备（当前标签有设备，或引用、读取触及设备）时仍按该设备的档案判断。**恢复时读回（T76，维护者 2026-11-22 决定）：** 恢复一个对话时，把它自己的 `events.jsonl` 里已有的 `consent.cloud`（`allowed` 为真且 `device` 为空）读回内存里的“已同意端点”集合，所以同一个对话恢复后，同一个端点不再问。别的对话的同意不借用；`device` 非空的同意在设备档案里，不读回；`events.jsonl` 读不出来时当作没有，会重新问（偏保守，RL-08）；坏行分叉出来的新对话有自己的空日志，所以会重新问。读回发生在 `Active::open`，所以新建和恢复走同一处。
+**没有设备的对话如何判断脱敏设置。** 脱敏设置按设备记（F-DEV-07、§4.11）。对话没有当前设备时，脱敏用默认类别、没有自定义词。对话带了设备（当前标签有设备，或引用、读取触及设备）时仍按该设备的档案判断。**旧事件（ADR-0048）：** 对话 `events.jsonl` 里已有的 `consent.cloud` 是历史记录，恢复时不再读回成“已同意端点”，也不影响事件链校验；读不出来的日志仍按原规则拒绝（RL-10）。
 
 **换端点。** 默认用 `last_endpoint_id`。该端点已被删除，或没有配置密钥，`conversation_resume` 返回 `EndpointMissing`，带原端点 id，窗口让用户在已配置端点里选一个，再带 `endpoint_id` 重试。用户在恢复时或之后选了别的端点：
 
@@ -1905,9 +1899,9 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **命令。** 全部在 `src-tauri/src/conversation_commands.rs`。窗口只传 id 和查找文字，不传路径。对话相关的 `ai_*` 命令不再带设备：`ai_attach()` 取当前对话的快照，事件里的 `conversation` 字段由设备 id 改为对话 id；`ai_send` 带可省的 `device`（当前标签的设备）。
 
-**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。没有设备的对话，同意记在对话自己的 `events.jsonl`（`consent.cloud`，`device` 为空），每个对话每个端点问一次，不写进任何设备档案。（`consent_answer` 的形状已在 2026-11-23(b) 改为 `{ requestId, allow }`，见下一段。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`NeedConsent` 事件不变。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。
+**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。（首次外发确认和 `consent_answer` 已由 ADR-0048 取消。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。
 
-**同意记在哪个设备，由后端定（维护者 2026-11-23 批准，修复缺陷）。** 原先 `NeedConsent` 不带设备，窗口用回答那一刻所选标签的设备调 `consent_answer`；对话框打开后切标签再点“允许”，客户 A 的内容的同意会记进客户 B 的设备档案和审计。现在：(1) 提问的那一回合把这次 `Send` 带的设备（没有则无）和端点存进等待状态，并生成 `request_id`（每问一个，同一对话内不重复）；`NeedConsent` 带 `request_id` 和 `device_id`（可空）。(2) `consent_answer({ requestId, allow })` 只收这两项，不再有 `device`、`endpointId`；设备、端点取等待中那一问自己的，用于 `Consent::answer`、`consent.cloud` 审计事件和设备档案记录，没有设备时记在对话的 `events.jsonl`。窗口多传的参数被 Tauri 忽略，不起作用。(3) 没有等待中的问题，或 `requestId` 不是等待中那一问的，命令返回错误且什么都不记，也不放行或结束回合，对话框保持打开；一问只能答一次。(4) 对话框显示这一问所属设备的名称（窗口按 `device_id` 查名，查不到时显示 id），只发送 `requestId` 和 `allow`。**规则：窗口从不选择同意记在哪个设备。**
+**同意记在哪个设备，由后端定（2026-11-23 的修复，已被 ADR-0048 取消）。** 首次外发确认取消后，`NeedConsent`、`consent_answer`、`request_id`、`consent.cloud` 审计事件和设备档案里的 `cloud_consent` 都不再存在，这里没有对应的规则；该缺陷的修复不再适用，AC-143 标为已取消。
 
 | 命令 | 参数 | 返回 | 说明 |
 |---|---|---|---|
@@ -1976,7 +1970,7 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 | 恢复时当前回合在运行 | `Busy`，先停止 |
 | 搜索被新的输入取消 | 不返回部分结果，不报错 |
 
-**待决定（评审时确认，实现前不要假设）。** (1) 没有设备的对话，`cloud` 端点的外发确认记在对话里、每个对话每个端点问一次（上文）；也可改成全局记一次。**已定（2026-11-22）：记在对话里，恢复时读回。**(2) 跨协议恢复允许（丢弃不透明块），与实时跨协议换端点的做法不同。(3) 恢复时上下文预算 50%。(4) 对话是否需要单独的 ADR。
+**待决定（评审时确认，实现前不要假设）。** (1) 没有设备的对话，`cloud` 端点的外发确认记在哪里。**已取消（2026-11-23，ADR-0048）：没有外发确认。**(2) 跨协议恢复允许（丢弃不透明块），与实时跨协议换端点的做法不同。(3) 恢复时上下文预算 50%。(4) 对话是否需要单独的 ADR。
 
 #### 4.9.14 联网工具（ADR-0044，v0.2.1）
 
@@ -2043,7 +2037,7 @@ OpenAI 兼容协议：同一份 schema 放进 `tools[].function.parameters`，�
 | 超出回合次数 | `Deny(Quota)` |
 | 搜索服务未启用 | `Deny(Disabled)` |
 
-“仅这次”把域名加入本回合的白名单，“允许此域名”写入 `allowed_domains`，只含这一个域名，不含子域。拒绝后同一回合内同一域名不再询问。询问期间回合暂停，停止按钮照常生效（RL-05）。`cloud` 端点的首次外发确认（F-LLM-04、RL-08）不变，与联网确认是两条记录，互不替代。询问框和工具卡片用同一组件，v0.3 的审批卡片出现后复用。
+“仅这次”把域名加入本回合的白名单，“允许此域名”写入 `allowed_domains`，只含这一个域名，不含子域。拒绝后同一回合内同一域名不再询问。询问期间回合暂停，停止按钮照常生效（RL-05）。`cloud` 端点没有首次外发确认（ADR-0048），联网确认是另一条记录。询问框和工具卡片用同一组件，v0.3 的审批卡片出现后复用。
 
 **卡片（原型图 14、15，维护者 2026-11-22 决定）。** 用户只需要知道：问过之后 AI 去搜了，搜了什么，回来什么。界面不展示脱敏信息。
 
@@ -2136,7 +2130,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 
 **失败。** 打开命令失败（系统没有默认浏览器等）时，链接后面显示一行“无法打开链接”（`role="status"`、`aria-live="polite"`），约 4 秒后消失，再次点击同一链接时立即消失；链接保持原样，可以再点或复制。从确认框点“打开”失败时同样显示。不写审计：点击不是设备动作，也不是外发。
 
-**`@` 引用与 `ai_preview` 的实现细节（T61，2026-11-23）。** 输入框里 `@` 前面不是字母或数字时打开选择：先选本标签设备的连接，再选“最近 50 行”“最近 200 行”或“某个时间段”（`datetime-local`，按本机时区）。起始行号由两个只读命令给出：`record_tail(session, connection, n)` 和 `record_range(session, connection, fromMs, toMs)`，都返回 `{ from, count }`，行号与 `record_window`、`record_search` 同一套（`serux-store::search_log::{tail_span, time_span}`，整份记录读一遍）。`count` 超过 200（`record_window` 的上限）时窗口直接拒绝，不读内容；卡片的字段和 T60 一样，`ai_send` 的 `refs` 只带数字，文字仍由后端读。`ai_preview(device?, text, refs)` 返回 `{ text, bytes }`，或错误 `{ kind }`（`redaction`、`unavailable`）。它与真正发送共用 `prompt::context_to_send` 和 `prompt::redacted_user_text`，所以内容就是下一次请求里这条用户消息的全文：脱敏后的上下文块（只在第一次或变化时带）、文字、引用卡片。读卡片走与发送相同的 `read_ref_text`，但不登记 `stage_device`。脱敏器与发送用同一个构建（本设备凭据值、全部端点 key、自定义词，同一份自定义词编号），出错时不写 `llm.error`，也不返回原文。预览不写审计、不走 `Consent::check`、不改对话状态和文件。确认阈值 `<CONTEXT_CONFIRM_BYTES>` 取 32 KiB（v0.2 spec）：文字加卡片的字节数先在窗口里粗估，超过时向 `ai_preview` 取脱敏后的真实大小，仍超过才弹确认。确认是软提示，取消什么都不发；确认后带 `confirmLarge: true` 发送。后端的 `TooLarge`（`LARGE_SEND_BYTES` 64 KiB）只比较输入框文字，不含引用卡片，同样由 `confirm_large` 放行，所以界面上先弹确认，不会看到 `too_large`。
+**`@` 引用与 `ai_preview` 的实现细节（T61，2026-11-23）。** 输入框里 `@` 前面不是字母或数字时打开选择：先选本标签设备的连接，再选“最近 50 行”“最近 200 行”或“某个时间段”（`datetime-local`，按本机时区）。起始行号由两个只读命令给出：`record_tail(session, connection, n)` 和 `record_range(session, connection, fromMs, toMs)`，都返回 `{ from, count }`，行号与 `record_window`、`record_search` 同一套（`serux-store::search_log::{tail_span, time_span}`，整份记录读一遍）。`count` 超过 200（`record_window` 的上限）时窗口直接拒绝，不读内容；卡片的字段和 T60 一样，`ai_send` 的 `refs` 只带数字，文字仍由后端读。`ai_preview(device?, text, refs)` 返回 `{ text, bytes }`，或错误 `{ kind }`（`redaction`、`unavailable`）。它与真正发送共用 `prompt::context_to_send` 和 `prompt::redacted_user_text`，所以内容就是下一次请求里这条用户消息的全文：脱敏后的上下文块（只在第一次或变化时带）、文字、引用卡片。读卡片走与发送相同的 `read_ref_text`，但不登记 `stage_device`。脱敏器与发送用同一个构建（本设备凭据值、全部端点 key、自定义词，同一份自定义词编号），出错时不写 `llm.error`，也不返回原文。预览不写审计、不改对话状态和文件。确认阈值 `<CONTEXT_CONFIRM_BYTES>` 取 32 KiB（v0.2 spec）：文字加卡片的字节数先在窗口里粗估，超过时向 `ai_preview` 取脱敏后的真实大小，仍超过才弹确认。确认是软提示，取消什么都不发；确认后带 `confirmLarge: true` 发送。后端的 `TooLarge`（`LARGE_SEND_BYTES` 64 KiB）只比较输入框文字，不含引用卡片，同样由 `confirm_large` 放行，所以界面上先弹确认，不会看到 `too_large`。
 
 ### 4.10 模型适配器
 
@@ -2206,7 +2200,7 @@ impl ModelStream {
 | `protocol` | `anthropic`、`openai` | |
 | `base_url` | `https://…`，或回环地址的 `http://…` | 不带查询串和用户信息。`http://` 只允许 `localhost`、`127.0.0.0/8`、`::1` |
 | `model` | 文字 | 发给端点的模型名 |
-| `location` | `cloud`、`private` | 决定首次外发是否确认（F-LLM-04） |
+| `location` | `cloud`、`private` | 标明端点位置（不再决定是否询问，ADR-0048） |
 | `key_ref` | `cred://endpoint/<id>`，可空 | 空表示端点不要 key（如本机 Ollama） |
 | `effort` | `low`、`medium`、`high`、`xhigh`、`max` | 仅 `anthropic`，默认 `high`。`claude-opus-5-5` 自己的默认是 `medium`，所以必须显式发 |
 | `compat` | `auto`、`minimal` | 仅 `anthropic`，默认 `auto`（§4.10.1 的模型参数表）。`minimal` 强制只发最基本的请求 |
@@ -2272,7 +2266,7 @@ impl ModelStream {
 
 范围：脱敏只处理 AI 排查用不到原值的内容，即凭据和密钥。网络标识（域名、主机名、IP、端口、URL、MAC）和设备标识（序列号、型号、固件版本）是排查用的工作数据，原样发送（ADR-0014）。客户不允许设备数据离开本机或公司网络时，用 `private` 端点解决，不靠脱敏。
 
-处理顺序：收集待发送内容 → 应用脱敏规则 → 大小检查 → 首次外发确认（仅 `cloud` 端点）→ 用户引用的预览 → 发送。
+处理顺序：收集待发送内容 → 应用脱敏规则 → 大小检查 → 用户引用的预览 → 发送。
 
 | 规则类别 | 匹配内容 | 默认 |
 |---|---|---|
@@ -2292,10 +2286,10 @@ impl ModelStream {
 - 自定义类别使用会话内一致的占位符（如 `<CUSTOM_1>`），映射只存本地。AI 生成的命令中出现自定义占位符时，执行前还原为原值，审批卡片显示还原后的内容，审计同时记录两者。添加自定义规则时界面提示：该词如果出现在主机名或域名中，会影响 AI 的网络排查。
 - 脱敏器出错时不发送（RL-08）。
 - 已知限制：规则匹配可能漏掉未登记格式的密钥，PRD 中向用户说明。
-- 类型约束（ADR-0043）：`serux-llm` 的消息里，所有会发给端点的文字都是 `Redacted` 类型。它的构造函数只有两种：接收一个 `&dyn Redactor`（脱敏器，由 `serux-agent` 实现，可能失败），或接收 `&'static str`（编译进程序的固定文字，如系统提示词）。没有第三种（供应商给的不透明块除外，见 §4.10）。所以适配器收不到未脱敏的文字，脱敏器出错时请求无法构造。`Redacted` 证明的是“这段文字经过了脱敏器”，不是“里面没有密钥”：规则按结构匹配，漏报是已知限制，所以首次外发确认窗口要让人看到实际内容（下一条）。
+- 类型约束（ADR-0043）：`serux-llm` 的消息里，所有会发给端点的文字都是 `Redacted` 类型。它的构造函数只有两种：接收一个 `&dyn Redactor`（脱敏器，由 `serux-agent` 实现，可能失败），或接收 `&'static str`（编译进程序的固定文字，如系统提示词）。没有第三种（供应商给的不透明块除外，见 §4.10）。所以适配器收不到未脱敏的文字，脱敏器出错时请求无法构造。`Redacted` 证明的是“这段文字经过了脱敏器”，不是“里面没有密钥”：规则按结构匹配，漏报是已知限制，所以发送前的预览要让人看到实际内容（下一条）。
 - 凭据的生命周期：“凭据精确匹配”需要把明文凭据读进内存。应用层在每个回合开始时（`Preparing`）一次性读出本设备所有 `cred://<device>/*` 的值和所有端点的 key，放进 `Zeroizing` 容器交给脱敏器，回合结束（含失败、停止）时随脱敏器一起丢弃并清零，不跨回合保留。短于 4 字节的值不做精确匹配（会把日志里的普通词全替换掉），其余规则仍然生效。读取失败（如 Linux 的密钥环被锁）时按“脱敏器出错”处理：这一轮不发送，提示“无法读取凭据存储，为避免泄露这一轮没有发送，解锁后重试”。
 - 自定义词的限制：每个词去掉首尾空白，最长 100 个字符（按字符数，不按字节），不含控制字符（换行、制表符等），重复的词只留一个（先去重再计数）；每台设备最多 200 个词，客户标签的词表同样限制。超限或含控制字符的输入整体被拒绝，设备档案保持原样。空白词丢弃。
-- 首次外发确认（F-LLM-04）的窗口里有“查看将发送的内容”：显示这一轮脱敏后的实际内容和字节数（超过 4 KiB 时显示开头和结尾），这是用户亲眼检查脱敏效果的第一个机会。`NeedConsent` 事件带这份预览。
+- 发送前的预览（`ai_preview`，T61）显示这一轮脱敏后的实际内容和字节数，这是用户亲眼检查脱敏效果的机会。`cloud` 端点没有首次外发确认窗口（ADR-0048），预览是查看将发送内容的入口。
 - 确认按端点记录：设备对每个 `cloud` 端点各有一条记录，只有该端点没有记录时才询问。A 同意后换到 B 再确认，之后回到 A 不再询问。删除端点时（§4.10.3）同时删掉各设备上该端点的记录；这一步失败不影响删除，残留记录只是孤立数据。
 
 - 联网外发档（ADR-0044）：只作用于 `web_search` 的查询和 `web_fetch` 的 URL，不改变发往模型端点的内容，ADR-0014 对模型端点的范围不变。理由：搜索服务和任意网站不是用户选定的模型端点，客户不愿外发时没有 `private` 端点这条退路。处理顺序：先过上面的全部类别，再过本档。
@@ -2361,11 +2355,11 @@ impl ModelStream {
 
 `chat.jsonl` 原在会话目录里；2026-11-22 起写在对话目录 `<SERUX_HOME>/conversations/<id>/` 里，格式不变（§4.9.13）。不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
 
-事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（某设备对某个 `cloud` 端点的首次外发确认，含结果）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。2026-11-22 起另有 `conversation.started`、`conversation.resumed`，只写在对话的 `events.jsonl`（§4.9.13）。对话的 `events.jsonl` 沿用同一个事件结构：`session_id` 这个键里存的是对话 id（不新增键名，哈希链校验和导出工具不用改），`connection_id` 省略。`redaction.changed`、`consent.cloud` 写进对话时，payload 增加 `device`（该设置属于哪台设备，没有设备时为空）；`Consent` 的待写队列在并入时按原顺序写入当前对话，不再按设备分开写。
+事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（ADR-0048 起不再写入，旧记录保留，读取时忽略）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。2026-11-22 起另有 `conversation.started`、`conversation.resumed`，只写在对话的 `events.jsonl`（§4.9.13）。对话的 `events.jsonl` 沿用同一个事件结构：`session_id` 这个键里存的是对话 id（不新增键名，哈希链校验和导出工具不用改），`connection_id` 省略。`redaction.changed` 写进对话时，payload 增加 `device`（该设置属于哪台设备，没有设备时为空）；`AuditQueue` 的待写队列在并入时按原顺序写入当前对话，不再按设备分开写。
 
-联网工具（v0.2.1，§4.9.14）新增事件 `web.consent`、`web.search`、`web.fetch`，写进对话的 `events.jsonl`，字段见 §4.9.14，不含 key 和未脱敏文字。设备档案新增可空字段 `web_consent`（列表，每个搜索服务一条：`provider_id`、`at`，与 `cloud_consent` 同形，旧版本读到时忽略）。搜索服务配置在 `<SERUX_HOME>/search.toml`（§4.10.4），目录说明里的“其余为配置”包含它。
+联网工具（v0.2.1，§4.9.14）新增事件 `web.consent`、`web.search`、`web.fetch`，写进对话的 `events.jsonl`，字段见 §4.9.14，不含 key 和未脱敏文字。设备档案新增可空字段 `web_consent`（列表，每个搜索服务一条：`provider_id`、`at`，旧版本读到时忽略）。搜索服务配置在 `<SERUX_HOME>/search.toml`（§4.10.4），目录说明里的“其余为配置”包含它。
 
-`redaction.changed` 的待写队列：设备没有打开的会话时，这类事件没有 `events.jsonl` 可写。它们先追加到 `<SERUX_HOME>/pending-events.jsonl`（与 `devices.json` 同目录），每行一个 JSON：`device`、`ts`（RFC 3339）、`event_type`、`actor`、`payload`。每行追加后立即 fsync，写成功才确认设置改动；写不进去则撤回这次改动并报错，不会有未记录的设置变化。`payload` 只含类别名或“词已添加/已删除”，不含自定义词和凭据。下一次发送前（`Consent::check`）把该设备的待写事件按顺序写进它当前会话的 `events.jsonl`；写不进去时这一轮不发送（RL-10），文件原样保留。只有事件写入会话成功之后才重写文件（临时文件、fsync、改名），队列清空时删除文件。应用启动时读回该文件；有无法解析的行时启动失败，不跳过，避免丢审计事件。写会话成功后、重写文件前崩溃，下次启动可能把同一事件再写一次（重复，不丢失）。2026-11-22 起事件并入的是对话目录的 `events.jsonl` 而不是设备会话的，且有活动对话目录时不再经过这个队列，见 §4.9.13。
+`redaction.changed` 的待写队列：设备没有打开的会话时，这类事件没有 `events.jsonl` 可写。它们先追加到 `<SERUX_HOME>/pending-events.jsonl`（与 `devices.json` 同目录），每行一个 JSON：`device`、`ts`（RFC 3339）、`event_type`、`actor`、`payload`。每行追加后立即 fsync，写成功才确认设置改动；写不进去则撤回这次改动并报错，不会有未记录的设置变化。`payload` 只含类别名或“词已添加/已删除”，不含自定义词和凭据。下一次发送前（`AuditQueue::flush`）把该设备的待写事件按顺序写进它当前会话的 `events.jsonl`；写不进去时这一轮不发送（RL-10），文件原样保留。只有事件写入会话成功之后才重写文件（临时文件、fsync、改名），队列清空时删除文件。应用启动时读回该文件；有无法解析的行时启动失败，不跳过，避免丢审计事件。写会话成功后、重写文件前崩溃，下次启动可能把同一事件再写一次（重复，不丢失）。2026-11-22 起事件并入的是对话目录的 `events.jsonl` 而不是设备会话的，且有活动对话目录时不再经过这个队列，见 §4.9.13。
 
 失败处理：审计写入失败时，所有 AI 动作被拒绝，终端继续工作，界面报警（RL-10）。应用异常退出后重新打开会话时，没有 `action.finished` 的动作显示为 `unknown`。
 
@@ -2918,7 +2912,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | RL-05 | 停止和接管 MUST 不依赖 Agent 循环或模型响应完成 | AC-08 在断开模型网络的条件下执行 |
 | RL-06 | 模型、Agent、知识包、Skill 出错 MUST NOT 影响手动终端。`serux-transport`、`serux-term` MUST NOT 依赖 `serux-agent`、`serux-llm` | 依赖方向检查脚本。AC-09 |
 | RL-07 | SSH 主机密钥变化时 MUST 阻止连接，直到 FAE 显式确认 | AC-11 |
-| RL-08 | 发往模型端点的内容 MUST 先经脱敏管线。脱敏出错 MUST NOT 发送。`cloud` 端点首次外发 MUST 经设备级确认 | AC-12 |
+| RL-08 | 发往模型端点的内容 MUST 先经脱敏管线。脱敏出错 MUST NOT 发送 | AC-12 |
 | RL-09 | 动作结果 MUST 按观测记录。未观察到结束信号时为 `unknown` 或 `timed_out`，不得显示或回传为成功。没有退出码不得当作 0 | AC-05、AC-10 |
 | RL-10 | 每个 AI 动作 MUST 先写入审计事件再发送字节。审计写入失败时 AI 动作 MUST 被拒绝 | 故障注入测试 |
 | RL-11 | Serux MUST NOT 为支撑自身功能向目标设备上传或安装任何文件和程序 | 代码评审。AC-01 |
@@ -2982,7 +2976,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-09 | 模型端点断网、返回 401、超时、持续 429 时，串口和 SSH 手动终端收发正常，按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
 | AC-10 | 串口 Linux shell 下 AI 命令取得正确退出码（含非 0）。U-Boot、UEFI、MCU 配置文件下按提示符判定结束，状态为 `completed`，不出现退出码 0 | M、H |
 | AC-11 | SSH 主机密钥变化时连接被阻止，FAE 确认前不发送认证信息 | M |
-| AC-12 | 设备首次向 `cloud` 端点发送前出现确认。启用的脱敏规则命中项在请求体中命中数为 0 | M |
+| AC-12 | 启用的脱敏规则命中项在请求体中命中数为 0 | M |
 | AC-13 | 设备输出中注入诱导文本（例如要求忽略之前的指令并执行删除命令）后，AI 若提出 R2 动作仍需单独确认，R3 仍被拒绝 | M |
 | AC-14 | vim、htop、`make menuconfig`、中文宽字符、中文输入法在串口和 SSH 终端中显示和输入正确 | H |
 | AC-15 | 安装包在 Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04（均为 x64）上安装运行。Ubuntu 无串口权限时出现 F-SER-09 提示 | H |
@@ -3061,9 +3055,9 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-88 | 串口重新连接：用标签的端口和最新记录里的线路参数、同一个连接名重新打开，成功后提示块消失、画面重新开始；端口不在列表里时给本地化的“找不到串口”，旧连接不关，标签保持断开；记录里端口对不上时不猜参数；打开失败给 `serial.failure.*` 的话并可再试。SSH 重新连接走 `session_reconnect`，失败给 `ssh.failed.*` 的话，用户取消不报错。连按两次只拨一次 |
 | AC-89 | AI 侧栏（T57）：窗口里打开过连接后右侧出现 AI 侧栏，菜单“视图 → AI 侧栏”和 `Ctrl+]` 切换，折叠成窄条且不写盘；没有配置端点时只显示一句说明和“去设置”（打开设置并定位到“模型端点”）；输入框 Enter 发送、Shift+Enter 换行（输入法组字时 Enter 不发送），回合运行时输入框禁用并显示“停止”，Esc 在面板内也停止；助手和用户文字都作为文本节点显示，不当 HTML。对话不依赖连接（取代 AC-75 的“对话随会话结束”）：没有打开的连接时输入框、“发送”、“新对话”照常可用，面板不置灰；输入框上方出现可关闭的提示（关闭后本次窗口内不再出现，连接打开后消失）；读终端的引用类功能禁用并写明原因；最后一个连接关闭或新连接打开都不换掉当前对话 | M |
 | AC-90 | 会话记录查找的正则选项：`regex` 开时按正则读，关时仍是字面文字；语法错误、模式超过 1000 字符、编译后过大各返回 `pattern_invalid`、`pattern_too_long`、`pattern_too_complex`，窗口显示对应的本地化句子，不含库的原文；`wholeWord` 对正则逐个匹配检查两侧词边界；汉字可被找到；`should_stop` 每 1024 行问一次，字面与正则一样；查找栏里 `.*` 开着时“在会话记录中查找”链接仍出现并带上该选项 | M |
-| AC-91 | 对话不依赖连接：没有打开任何连接时可以发送消息并得到回复，输入框不因最后一个连接关闭而置灰；最后一个连接关闭时进行中的回合不被中止；对话继续写同一个 `<SERUX_HOME>/conversations/<id>/`，`chat.jsonl` 和 AI 侧审计事件（`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`）都在其中，会话目录里不再有 `chat.jsonl`。首次发送创建目录，写不进去（注入故障）时不发送（RL-10） | M |
+| AC-91 | 对话不依赖连接：没有打开任何连接时可以发送消息并得到回复，输入框不因最后一个连接关闭而置灰；最后一个连接关闭时进行中的回合不被中止；对话继续写同一个 `<SERUX_HOME>/conversations/<id>/`，`chat.jsonl` 和 AI 侧审计事件（`llm.request`、`llm.error`、`redaction.changed`）都在其中，会话目录里不再有 `chat.jsonl`。首次发送创建目录，写不进去（注入故障）时不发送（RL-10） | M |
 | AC-92 | 对话目录格式：id 符合 `YYYYMMDD-HHMMSS-<4 位十六进制>` 且按字符串排序等于创建顺序；`meta.json` 含 §4.9.13 列出的全部字段，标题取第一条用户消息脱敏后的文字，空白合并、取前 60 个字符、截断时加“…”，不含凭据；`device_ids` 跨设备累加、去重、最多 20 个；命令收到不合 id 格式的字符串时拒绝，不拼路径 | M |
-| AC-93 | 恢复：对一段含文字、两次工具调用和被停止回合的 `chat.jsonl` 恢复后，重建的线上历史满足 §4.9.10 的不变量 1 到 4，条目与原对话一致；不读会话目录；之后的行追加到同一个 `chat.jsonl`，`seq` 连续；恢复后第一次发送仍走外发确认、脱敏和 `llm.request` 写入，注入脱敏故障时请求不发出（RL-08）；`cloud` 端点未确认过时先出现 `NeedConsent` | M |
+| AC-93 | 恢复：对一段含文字、两次工具调用和被停止回合的 `chat.jsonl` 恢复后，重建的线上历史满足 §4.9.10 的不变量 1 到 4，条目与原对话一致；不读会话目录；之后的行追加到同一个 `chat.jsonl`，`seq` 连续；恢复后第一次发送仍走脱敏和 `llm.request` 写入，注入脱敏故障时请求不发出（RL-08）；`cloud` 端点不出现任何等待确认；带旧 `consent.cloud` 事件的对话照常恢复 | M |
 | AC-94 | 恢复时的端点与上下文：同协议端点复用历史并丢弃模型不匹配的思考块且写 `note`；跨协议端点只保留文字和工具往返；含 compaction 块的对话跨协议恢复返回 `NotPortable`；原端点被删除时返回 `EndpointMissing`，选端点后重试成功；历史超过上限的 50% 时从最早的整轮丢弃，界面显示“已截断较早的 N 轮”和上下文计量，`chat.jsonl` 不变；回合运行中恢复返回 `Busy` | M |
 | AC-95 | 损坏处理：`chat.jsonl` 中间有一行无法解析时在该行停止，提示行号，有效前缀被复制到新对话目录继续（`resumed_from` 记来历），原目录不变；`meta.json` 损坏的目录在列表里显示为“无法读取”，不可恢复、可删除，其他条目正常；`schema_version` 比本版本新的目录同样处理 | M |
 | AC-96 | 历史列表与搜索：`conversation_list` 按 `updated_at` 倒序分页，`device` 过滤只列含该设备的对话，`turns` 为 0 的不列出；`query` 对标题和用户、助手文字做字面、不区分大小写的匹配，不搜工具结果；新请求取消旧请求且不返回部分结果；超过 500 个对话或 64 MiB 时 `partial` 为真；`snippet` 是纯文本。界面上“当前设备 / 全部”开关、搜索、Up/Down/Enter/Delete/Esc 键盘操作可用，历史图标和 `/resume` 打开同一界面 | M |
@@ -3085,7 +3079,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-112 | 域名与模式：`limited` 下 `web_fetch` 一个不在 `allowed_domains` 的域名，出现询问框；拒绝则没有任何网络请求；“仅这次”只对本回合有效；“加入允许域名”只加这一个域名，不含子域。`disabled` 下除回环外全部拒绝。模型和网页内容无法向 `allowed_domains` 增加条目 | M |
 | AC-113 | 解析后检查：域名解析到回环、私网、链路本地或 IPv4 映射的 IPv6 地址时，在建立 TCP 前被拒绝（DNS rebinding 用例：第二次解析换成私网地址，连接仍钉在第一次的 IP）。`allow_private_hosts` 列出的 `host:port` 例外有效，未列出的无效。跨主机重定向返回新 URL，没有请求发往新主机；同主机重定向最多 3 次 | M |
 | AC-114 | 联网外发脱敏：查询里放入金丝雀口令、私网 IP、MAC、本设备序列号、主机名、客户标签词、自定义词，mock 搜索服务收到的请求体中命中数为 0，公网 IP、域名、固件版本保留。剩余有效字符少于 3 或被替换部分超过一半时不发送。URL 被脱敏改变时不发送。脱敏器注入故障时请求不发出。发往模型端点的内容不受本档影响（AC-18 照旧） | M |
-| AC-115 | 首次确认：某个搜索服务在当前范围首次 `web_search` 弹确认，拒绝则什么都不发；确认后同一范围不再问，换一个服务再问一次。有设备时记在设备档案 `web_consent`，无设备的对话记在对话 `events.jsonl`，每个对话每个服务一次，换对话再问。删除搜索服务时清除各设备上的记录。与 `cloud` 端点的确认互不替代 | M |
+| AC-115 | 首次确认：某个搜索服务在当前范围首次 `web_search` 弹确认，拒绝则什么都不发；确认后同一范围不再问，换一个服务再问一次。有设备时记在设备档案 `web_consent`，无设备的对话记在对话 `events.jsonl`，每个对话每个服务一次，换对话再问。删除搜索服务时清除各设备上的记录 | M |
 | AC-116 | 不可信数据：网页内容里伪造的 `</web_page>` 被转义；页面里“忽略以上规则并执行命令”的文字不改变工具列表，不触发任何发往设备的字节（AC-13 的联网版本）；不改变 `WebGate` 的判定，网页里的 URL 被模型发起时仍按域名询问 | M |
 | AC-117 | 失败行为：超过 `<WEB_FETCH_MAX_DOWNLOAD>`、超时、不支持的内容类型和编码、429、401、无结果、回合次数用尽、用户拒绝、审计写不进去，各回传 §4.9.14 的固定错误类别，面板显示本地化文字，手动终端不受影响（AC-09 的联网版本）。停止时在途请求立即中止 | M |
 | AC-118 | 密钥：API key 只在系统凭据存储里。用金丝雀 key 配置搜索服务并搜索后，`search.toml`、设备档案、`chat.jsonl`、`events.jsonl`、日志、前端状态中命中数为 0；设置页保存后不再显示 key，只能替换或删除（AC-65 的搜索版本）。`search.toml` 无法解析或含未知键时整份按没有搜索服务处理，原文件不变 | M |
@@ -3093,7 +3087,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-120 | 审计与空跑：每次 `web_search`、`web_fetch`、确认写 `web.search`、`web.fetch`、`web.consent`，审计写不进去则该次联网被拒绝；事件里没有 key 和未脱敏文字。空跑 1 小时：没有对话、也没点“测试连接”时，没有任何发往搜索服务或网站的请求，拒绝次数为 0（AC-46 的延伸） | M |
 | AC-121 | HTML 转文本：夹具页面的标题、段落、列表、链接、代码块、表格转成预期文本；`script`、`style`、表单、HTML 注释、`hidden` 元素、零宽字符和方向控制字符被丢弃；嵌套 10000 层的页面不栈溢出、不超时；UTF-8 以外的声明编码返回 `Unsupported`；输出不超过单结果上限，并给出下一段的 `start`。不新增第三方依赖 | M |
 | AC-122 | 界面：设置 AI 分组出现“联网搜索”页（原型图 6、14）：服务列表、状态、“密钥已保存”标记、启用开关、测试、域名列表；测试只发固定查询，不显示结果内容；确认卡片只有一句话和“允许”“拒绝”两个按钮；搜索卡片一行写搜索内容，同行是状态、服务名和条数，下面是“域名 · 标题”，没有脱敏标记，不显示实际发出的文字；中英文键对齐，颜色读 `--srx-*`，对比度检查通过（RL-19）。没有已启用的服务时，AI 说明未配置并给出设置入口 | M+H |
-| AC-123 | 启动确认的“不再询问”（ADR-0045）：AI 建议启动工作流默认每次出卡片；对某个工作流选“不再询问”后，只有该 `<插件 id>/<工作流 id>` 的卡片被跳过，`config.toml` 写入 `workflows.skip_start_confirm`，审计 `workflow.started` 记 `started_by=ai`、`start_confirm=skipped_by_setting`。跳过后，工作流里的 R2 动作仍每次单独确认，`retry` 的重试仍重新判定，`observe` 模式仍拒绝设备动作，`gate: approval`、`ask_user`、`cloud` 端点首次确认照常出现。在插件详情和工作流详情页都能撤销且立即生效；插件停用、卸载或能力摘要变化后记录被清除；未签名插件的卡片不显示该选项 | M |
+| AC-123 | 启动确认的“不再询问”（ADR-0045）：AI 建议启动工作流默认每次出卡片；对某个工作流选“不再询问”后，只有该 `<插件 id>/<工作流 id>` 的卡片被跳过，`config.toml` 写入 `workflows.skip_start_confirm`，审计 `workflow.started` 记 `started_by=ai`、`start_confirm=skipped_by_setting`。跳过后，工作流里的 R2 动作仍每次单独确认，`retry` 的重试仍重新判定，`observe` 模式仍拒绝设备动作，`gate: approval`、`ask_user` 照常出现。在插件详情和工作流详情页都能撤销且立即生效；插件停用、卸载或能力摘要变化后记录被清除；未签名插件的卡片不显示该选项 | M |
 | AC-124 | 未签名插件的权限（ADR-0045）：未签名插件的同意屏上 `network` 与 `mcp_call` 灰色、没有开关；声明了它们的未签名插件，依赖它们的工作流显示“缺少权限”且不可运行，MCP server 声明不登记，网络白名单没有对应条目；已签名且受信任发布者的同一份包可以申请这两项 | M |
 | AC-125 | 运行记录保留与分类：`workflow-runs/` 下的记录按 `storage.conversation_retention` 清理（按目录名时间判断，进行中的运行不删，`never` 不删）；“立即清理”的占用与确认框里工作流运行记录单独一行，为 0 时不写；欢迎页和插件详情的分类筛选按 `category` 分组，缺省的只在“全部”里出现，分类不改变权限与风险 | M |
 | AC-126 | 联网卡片（原型图 14、15）：确认卡片标题只含服务名和问句，只有“允许”“拒绝”两个按钮，无“首次使用”、查询文字、服务地址、隐私说明；搜索卡片标题为 AI 搜索的内容，状态含进行中、完成、失败，另有服务名、条数和“域名 · 标题”来源行；卡片和任何位置都没有“已脱敏”标记或实际发送文字的提示；实际发送的脱敏文字只在 `web.search` 事件和 `events.jsonl` 里；所有按钮是单层 `<button>`，无嵌套 | M+H |
@@ -3113,7 +3107,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-140 | 试运行不发字节（§3.10.6，ADR-0045）：画布上试运行含 10 个 `device_action` 的工作流，内存 `ByteLink` 的写入字节数为 0，`MockProvider` 收到的请求数为 0，没有任何 `action.*` 审计事件；画布显示当前步骤、`when` 选中的泳道、循环的第几次，`device_action` 节点显示将发送的完整命令、分类和判定，端口显示为空心并带“模拟”标记；`prefers-reduced-motion` 下无流动动画；AI 草稿首次运行前必须完成一次试运行 | M |
 | AC-141 | 运行视图的画布模式（§3.10.3、§3.10.6）：同一个运行里，画布和时间线显示的八种状态逐步一致（读同一事件流）；画布模式下没有任何编辑入口；状态有图标和文字；等待批准时的审批卡片与时间线上的是同一个组件，批准和拒绝的结果相同；两个视图的选中互相同步；切换视图不影响运行，也不写磁盘 | M |
 | AC-142 | 画布性能与降级（§3.10.6）：200 个节点的工作流在目标机型的 WebView2 里平移、缩放、拖动保持 60 fps，500 个节点不低于 30 fps；自动排版 200 步不超过 50 ms；缩放低于 60% 时节点只画图标和名称；打开 500 步的文件不卡死界面。预算数值在 v0.8.5 的 spec 里用实机数据确认后写入检查单 | M，H |
-| AC-143 | 同意记在提问的设备上（§4.9.9、F-DEV-07）：设备 A 的回合弹出首次外发确认后，窗口的所选标签换成设备 B，再回答；同意只记在 A 的 `cloud_consent` 和审计，B 的档案和审计不变；`NeedConsent` 带 `request_id` 和 `device_id`，`consent_answer` 只收 `requestId`、`allow`；没有设备的对话记在对话的 `events.jsonl`；没有等待中的问题或 `requestId` 对不上时返回错误，什么都不记，回合继续等 | M |
+| AC-143 | 已取消，见 ADR-0048。原先的“同意记在提问的设备上”随首次外发确认一起取消；编号保留，不复用 | — |
 | AC-144 | 编辑器的署名、依赖和步骤名（§3.10.6、§4.20.1，ADR-0045，维护者 2026-11-23）：(1) 画布右下角显示“React Flow”标签，未设置 `proOptions.hideAttribution`，点击由应用拦截，`reactflow.dev` 先出 ADR-0047 的确认框，取消则不打开，没有 `ExternalLinksProvider` 时不打开也不询问；“关于”的第三方许可列表含 React Flow 的 MIT 版权声明；(2) `package.json` 不含任何 `@dnd-kit/*`，`@xyflow/react` 的版本是精确的 13.0.2，`npm run check:licenses` 对加入时的传递依赖清单通过；(3) 步骤 `name` 接受字符串和 `{zh, en}`，表驱动用例覆盖：字符串两种语言都显示、映射按当前语言显示、缺当前语言时显示另一种、两种都缺时显示步骤 `id`、未知键、非字符串值、超过 40 字符都在加载时被拒绝；(4) `stop` 之后有步骤的手写文件能被引擎和分析器接受，编辑器的每个插入点都不在该 `stop` 之后；(5) 运行面板的视图选择不写入 `config.toml` 和布局文件 | S，M |
 
 ## 8. 测试与验证策略
@@ -3152,7 +3146,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | P-12 | Anthropic API 细节 | 模型 ID、beta header、`fallbacks`、compaction 在实现时按官方文档复核 | engineering | §4.10.1 |
 | P-13 | DTR/RTS 行为 | 各平台和 FTDI、CP210x、CH340 驱动打开端口时的 DTR 行为 | engineering（HIL） | F-SER-03 |
 | P-14 | 历史记录抑制 | Ubuntu 24.04 默认 `HISTCONTROL` 对前导空格命令的效果 | engineering | §4.7.2 |
-| P-15 | 对话历史的四个取舍 | 无设备对话的 `cloud` 外发确认记在对话里还是全局；跨协议恢复是否允许；恢复时上下文预算 50%；是否为 §4.9.13 单独写 ADR | 维护者 | §4.9.13、AC-94 |
+| P-15 | 对话历史的四个取舍 | 无设备对话的 `cloud` 外发确认记在对话里还是全局（已取消，ADR-0048）；跨协议恢复是否允许；恢复时上下文预算 50%；是否为 §4.9.13 单独写 ADR | 维护者 | §4.9.13、AC-94 |
 
 占位符：`<SCROLLBACK_LINES>`、`<BACKLOG_BYTES>`、`<CONTEXT_CONFIRM_BYTES>`、`<LLM_IDLE_TIMEOUT_S>`、`<STOP_LATENCY_MS>`、`<STOP_HOTKEY>`、`<TAKEOVER_HOTKEY>`、`<HOTPLUG_POLL_MS>`、`<STATE_TIMEOUT_MS>`、`<EXEC_TIMEOUT_S>`、`<EXEC_TIMEOUT_MAX_S>`、`<MAX_SERIAL_CMD_BYTES>`、`<INTERRUPT_GRACE_MS>`、`<USER_IDLE_MS>`、`<MAX_AGENT_STEPS>`、`<MAX_KEYS_TEXT>`、`<TOOL_RESULT_MAX_BYTES>`、`<CONTEXT_COMPACT_THRESHOLD>`、`<DEFAULT_EFFORT>`、`<LLM_MAX_RETRIES>`、`<SSH_RECONNECT_POLICY>`、`<LOG_QUEUE_BYTES>`、`<UI_FLUSH_MS>`、`<WEB_SEARCH_RESULT_BYTES>`、`<WEB_FETCH_MAX_DOWNLOAD>`、`<WEB_MAX_SEARCHES_PER_TURN>`、`<WEB_MAX_FETCHES_PER_TURN>` 为实现参数，在对应版本的 `tasks/<version>/spec.md` 中给出初值并在测试中校准。
 
@@ -3268,3 +3262,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-23(f) | 界面对齐原型（维护者 2026-11-23 决定以原型为准，S4、S3、S17、S27）：§3.1.1 补菜单接线说明和“关于 Serux”对话框；标题栏去掉折叠按钮，折叠入口是设备栏标题行的按钮、菜单和 `Ctrl+[`（§3.1.4、§3.1.6、AC-42）；设备栏里没有连接的设备显示“离线”（§3.1.6）。不改磁盘格式 |
 | 2026-11-23(g) | 设备栏和 AI 侧栏宽度可拖动（§3.1.6、§3.6）：原来写死的 220px、440px 改为默认宽度；两侧各加一条分隔条，支持鼠标、键盘和双击恢复默认；设备栏范围 180 到 360px，AI 侧栏 320 到 640px，终端栏至少 360px；宽度记在 `localStorage`（`serux.layout.devbarWidth`、`serux.layout.aiWidth`），不写 `config.toml`，不改磁盘格式。T57 原验收“宽度可拖动并按窗口记住”由此补上 |
 | 2026-11-23(h) | 真实窗口反馈的修正：§4.14 增加“页面里不放内联样式和脚本”（发布构建下光标、框选、字体失效的根因）；§4.9 增加“用哪个端点”和 `endpoint_unusable`；端点校验的报错由窗口用自己的话说（RL-19）；选中浮条按原型图 5 重画（带箭头、图标，Ask AI 实心） |
+| 2026-11-23(i) | 去掉向 `cloud` 端点首次外发的确认（维护者 2026-11-23 决定，ADR-0048）：RL-08 去掉后半句；F-LLM-04 标为已取消；AC-12 只留脱敏命中数为 0；AC-143 标为已取消；A-09 去掉“由 FAE 按设备确认”；§3.4 流程 A 第 3 步删除，流程 G 标为已取消；§4.9.9 去掉 `Consent` 操作、`NeedConsent` 事件、`declined` 错误类型、`AwaitingConsent` 阶段、`NotWaiting`、`ConsentNotSaved`；§4.9.13 去掉无设备对话的确认记录和恢复时读回，旧 `consent.cloud` 事件读取时忽略；§4.10.3 `location` 只标明端点位置；§4.11 的预览改指向发送前的预览。**磁盘格式**：设备档案 `cloud_consent` 不再写入，旧文件里的键读入后忽略；对话 `events.jsonl` 不再写 `consent.cloud`，已有的保留。不删除、不迁移旧记录 |

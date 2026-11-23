@@ -30,9 +30,9 @@ ADR-0043 把对话绑在设备的会话目录上：设备最后一个连接关�
 
 **D-B 对话自己的目录。** `<SERUX_HOME>/conversations/<id>/` 下放 `meta.json`、`chat.jsonl`、`events.jsonl`，不受 `storage.sessions_dir` 影响。id 是 `YYYYMMDD-HHMMSS-<4 位十六进制>`（UTC），用 `create_dir` 创建，重名换后缀重试最多 8 次。理由：对话可以跨设备也可以不涉及设备，放进任何一个设备的会话目录都是错的归属；固定在家目录下，删除和保留不会碰会话记录。
 
-**D-C 对话自己的审计。** AI 侧的审计事件（`conversation.started`、`conversation.resumed`、`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`）写进对话的 `events.jsonl`，沿用哈希链格式。设备相关的事件仍写设备会话。RL-10（先写审计再发字节）不变：对话目录或事件写不进去，这一轮不发送。
+**D-C 对话自己的审计。** AI 侧的审计事件（`conversation.started`、`conversation.resumed`、`llm.request`、`llm.error`、`consent.cloud`、`redaction.changed`）写进对话的 `events.jsonl`，沿用哈希链格式。`consent.cloud` 自 ADR-0048 起不再写入，见 ADR-0048。设备相关的事件仍写设备会话。RL-10（先写审计再发字节）不变：对话目录或事件写不进去，这一轮不发送。
 
-**D-D 无设备对话的外发确认。** 没有当前设备时：脱敏用默认类别、没有自定义词；`cloud` 端点的确认记在对话自己的 `events.jsonl`，每个对话每个端点问一次，不写进任何设备档案。（维护者 2026-11-22 确认。）
+**D-D 无设备对话的外发确认。** 没有当前设备时：脱敏用默认类别、没有自定义词；`cloud` 端点的确认记在对话自己的 `events.jsonl`，每个对话每个端点问一次，不写进任何设备档案。（维护者 2026-11-22 确认。）这一条的确认部分已由 ADR-0048 取消，见 ADR-0048；脱敏部分不变。
 
 **D-E 恢复只读 `chat.jsonl`。** 从已经脱敏的 `out`、`in`、`tool` 行重建线上历史，不读设备会话和原始字节，所以不会重放任何未脱敏内容（RL-08、RL-16）。重建出的文字再过当前脱敏器。遇到坏行就在该行停止，把有效前缀复制到新对话目录继续，原目录不动。
 

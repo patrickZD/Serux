@@ -66,3 +66,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0045](0045-plugin-and-workflow-extension.md) | 插件与工作流扩展体系：声明式插件包、封闭步骤类型的工作流、经权限引擎的设备动作 | proposed | 2026-11-22 |
 | [ADR-0046](0046-conversation-history-and-resume.md) | 对话历史与恢复：对话不绑连接，独立目录，从 chat.jsonl 重建 | proposed | 2026-11-22 |
 | [ADR-0047](0047-open-links-in-system-browser.md) | 在系统浏览器里打开链接：窄命令、双端校验、陌生域名先确认 | accepted | 2026-11-22 |
+| [ADR-0048](0048-drop-first-send-consent.md) | 去掉向 cloud 端点首次外发的确认框，脱敏、预览和审计保留（修订 RL-08） | accepted | 2026-11-23 |

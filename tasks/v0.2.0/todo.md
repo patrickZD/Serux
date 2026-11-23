@@ -105,6 +105,7 @@ product_version: v0.2.0
   - 格式取值（DESIGN 只给了字段名，plan §3 给了形状）：`cloud_consent` 是列表 `[{endpoint_id, at}, ...]`，每个端点一条，再次确认只更新 `at`，为空不写，旧的单表文件读作一条的列表（维护者 2026-11-22 决定，所以 A 到 B 再回 A 不再询问；删除端点时同步删除各设备上的记录）；`redaction_off` 是类别名列表（`credential`、`private_key`、`auth_header`、`url_password`、`sensitive_key`、`known_token`），写入时拒绝未知类别和不可关闭的两类，读取时 `effective_redaction_off` 滤掉它们，手改文件也关不掉；`custom_terms` 每个词去空白和重复，最长 100 字符、最多 200 个、不含控制字符。新字段为空时不写出，旧文件照常读。
   - 审计：`consent.cloud` 载荷 `{endpoint_id, allowed}`；`redaction.changed` 载荷只记类别名或“词被增删”，不记词本身（词常是客户名，审计会被导出）。先写审计再改档案（RL-10）。设备没有打开的会话时，`redaction.changed` 先追加到 `<SERUX_HOME>/pending-events.jsonl` 并 fsync（`src-tauri/src/pending_events.rs`，格式见 DESIGN §4.13），写成功才确认设置改动，写不进去就撤回改动并报错；崩溃后启动时读回，下次 `check`（发送前）先写入会话，写不进去就不发，写成功后才重写文件。（2026-11-22 维护者决定，替换原先的内存队列。）自定义词限制已写进 DESIGN §4.11，测试 `custom_term_limits_are_the_documented_numbers` 固定数字。标签的词变更写进每台带该标签的设备的会话。
   - 本任务只提供门禁和命令：`NeedConsent` 事件的发出和“同意后继续回合”由 T56 的对话循环接上，`Consent::check` 返回 `Gate::Need` 时回合暂停。`DeviceView`、`TagView` 的新字段在前端类型里是可选的，免得改别的会话在改的夹具。`cargo test`：`serux-store` 359 个、`serux-app` 332 个（`consent` 17 个）通过；`npm test` 1475 个通过。变异检查：不可关闭类别改成可关闭、同意判断改成“有任何记录就算”、拒绝也写入同意、拒绝按钮改成同意，各有测试失败，已还原。
+  - 2026-11-23 起首次外发确认已由 ADR-0048 取消。
 
 - [x] **T55 `chat.jsonl` 与 `llm.*` 事件（§4.13、AC-71）**
   - 验收：`serux-store` 新增 `ChatWriter`，按 T47 的行格式写会话目录下的 `chat.jsonl`：每轮一条 `out`（脱敏后发出的新消息，不重复写历史）和一条 `in`（收到的内容块和用量）。写入前再检查一遍：行里出现本设备凭据值时拒绝写入并报错。每次请求写 `llm.request` 事件（端点 id、模型、字节数，不含内容），失败写 `llm.error`（错误类别，不含响应体）。脱敏器出错时：不发请求，不写 `out` 行，写 `llm.error`（类别 `redaction`）。
