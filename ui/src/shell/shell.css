@@ -902,7 +902,8 @@
 .srx-devbar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 220px;
+  flex: 0 0 var(--srx-devbar-w, 220px);
+  width: var(--srx-devbar-w, 220px);
   min-height: 0;
   overflow-y: auto;
   background: var(--srx-bg-panel);
@@ -1077,6 +1078,51 @@
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+/*
+ * Drag handle between a side bar and the terminal column (DESIGN.md 3.1.6, 3.6).
+ * 6 px of hit area with -3 px margins on both sides: it takes no layout width,
+ * so the panes still touch. The 2 px line is drawn in the middle.
+ */
+.srx-splitter {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.srx-splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: transparent;
+}
+
+.srx-splitter:hover::after,
+.srx-splitter:focus-visible::after,
+.srx-resizing .srx-splitter::after {
+  background: var(--srx-accent-primary);
+}
+
+.srx-splitter:focus-visible {
+  outline: none;
+}
+
+/* While dragging: no text selection, and nothing under the pointer takes the events. */
+.srx-resizing,
+.srx-resizing * {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.srx-resizing iframe,
+.srx-resizing canvas {
+  pointer-events: none;
 }
 
 /*

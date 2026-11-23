@@ -77,6 +77,8 @@ import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { CloseConfirm } from "./shell/CloseConfirm";
 import { DeviceBar } from "./shell/DeviceBar";
+import { usePaneLayout } from "./shell/paneLayout";
+import { Splitter } from "./shell/Splitter";
 import { listRecent, type RecentEntry } from "./shell/recent";
 import { liveEndpointsApi } from "./settings/endpointsApi";
 import { storageClean, storageUsage } from "./settings/storageApi";
@@ -157,6 +159,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   });
   // Set once a connection has been opened: from then on the AI sidebar is shown (AC-89).
   const [aiDevice, setAiDevice] = useState<string | null>(null);
+  const paneLayout = usePaneLayout({
+    devbarCollapsed: barCollapsed,
+    aiVisible: aiDevice !== null,
+    aiCollapsed,
+  });
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
   // Why the dialog opened instead of the last connection (F-SER-11); none when it needs no reason.
@@ -705,7 +712,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               }
         }
       />
-      <div className="srx-shell__body">
+      <div className="srx-shell__body" style={paneLayout.style}>
       <DeviceBar
         devices={catalog?.devices ?? EMPTY_CATALOG.devices}
         tags={catalog?.tags ?? EMPTY_CATALOG.tags}
@@ -723,6 +730,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         }}
         onOpenLast={(deviceId) => void openLastSerial(deviceId)}
       />
+      {paneLayout.devbar !== null && <Splitter {...paneLayout.devbar} label={t("shell.resizeDeviceBar")} />}
       <div className="srx-shell__main">
         <TabBar
           tabs={shell.tabs}
@@ -844,6 +852,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           onShowTimesChange={(on) => shell.selected !== null && viewPrefs.setShowTimes(shell.selected, on)}
         />
       </div>
+      {paneLayout.ai !== null && <Splitter {...paneLayout.ai} label={t("shell.resizeAiSidebar")} />}
       {aiDevice !== null && (
         <AiPanel
           api={liveAiApi}

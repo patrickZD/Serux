@@ -1,8 +1,8 @@
 /* The AI sidebar (DESIGN.md 3.6). Colors come from --srx-* variables only (RL-19). */
 .srx-ai {
   position: relative;
-  flex: 0 0 440px;
-  width: 440px;
+  flex: 0 0 var(--srx-ai-w, 440px);
+  width: var(--srx-ai-w, 440px);
   min-height: 0;
   display: flex;
   flex-direction: column;

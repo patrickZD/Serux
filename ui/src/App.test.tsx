@@ -3026,3 +3026,103 @@ describe("App AI keys (T65, ADR-0032, RL-27, AC-39)", () => {
     expect(fake.calls).not.toContain("stop");
   });
 });
+
+describe("App side bar widths (DESIGN.md 3.1.6, 3.6)", () => {
+  const boot = async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await screen.findByRole("textbox");
+  };
+  const bodyVar = (name: string) =>
+    (document.querySelector(".srx-shell__body") as HTMLElement).style.getPropertyValue(name);
+  const resizeTo = (width: number) => {
+    window.innerWidth = width;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+  };
+  const drag = (name: string, from: number, to: number) => {
+    const sep = screen.getByRole("separator", { name });
+    fireEvent.pointerDown(sep, { pointerId: 1, clientX: from, button: 0 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: to });
+    fireEvent.pointerUp(sep, { pointerId: 1 });
+  };
+  afterEach(() => {
+    window.innerWidth = 1440;
+  });
+
+  it("starts at 220 px and 440 px with a separator between each bar and the terminal", async () => {
+    await boot();
+
+    expect(bodyVar("--srx-devbar-w")).toBe("220px");
+    expect(bodyVar("--srx-ai-w")).toBe("440px");
+    expect(screen.getByRole("separator", { name: "Resize device bar" }).getAttribute("aria-valuenow")).toBe("220");
+    expect(screen.getByRole("separator", { name: "Resize AI sidebar" }).getAttribute("aria-valuenow")).toBe("440");
+  });
+
+  it("widens the device bar when dragged right and the AI sidebar when dragged left, and remembers both", async () => {
+    await boot();
+
+    drag("Resize device bar", 220, 280);
+    drag("Resize AI sidebar", 900, 850);
+
+    expect(bodyVar("--srx-devbar-w")).toBe("280px");
+    expect(bodyVar("--srx-ai-w")).toBe("490px");
+    expect(localStorage.getItem("serux.layout.devbarWidth")).toBe("280");
+    expect(localStorage.getItem("serux.layout.aiWidth")).toBe("490");
+  });
+
+  it("uses stored widths on the next start", async () => {
+    localStorage.setItem("serux.layout.devbarWidth", "300");
+    localStorage.setItem("serux.layout.aiWidth", "500");
+    // ready() does not clear storage, only beforeEach does, so the values survive.
+    await boot();
+
+    expect(bodyVar("--srx-devbar-w")).toBe("300px");
+    expect(bodyVar("--srx-ai-w")).toBe("500px");
+  });
+
+  it.each(["abc", "", "50", "9999", "-200", "NaN", "300px"])("falls back to the default for the stored value %j", async (raw) => {
+    localStorage.setItem("serux.layout.devbarWidth", raw);
+    localStorage.setItem("serux.layout.aiWidth", raw);
+    await boot();
+
+    expect(bodyVar("--srx-devbar-w")).toBe("220px");
+    expect(bodyVar("--srx-ai-w")).toBe("440px");
+  });
+
+  it("keeps the terminal column at 360 px or more, without shrinking the stored value", async () => {
+    localStorage.setItem("serux.layout.aiWidth", "640");
+    window.innerWidth = 1000;
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    // The sidebar starts folded below 1200 px; unfold it.
+    fireEvent.click(await screen.findByRole("button", { name: "Unfold AI sidebar" }));
+
+    expect(bodyVar("--srx-ai-w")).toBe("420px");
+    expect(localStorage.getItem("serux.layout.aiWidth")).toBe("640");
+
+    resizeTo(1440);
+
+    expect(bodyVar("--srx-ai-w")).toBe("640px");
+  });
+
+  it("shows no separator for a folded bar and brings the width back when unfolded", async () => {
+    localStorage.setItem("serux.layout.aiWidth", "500");
+    await boot();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse device bar" }));
+    expect(screen.queryByRole("separator", { name: "Resize device bar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fold AI sidebar" }));
+    expect(screen.queryByRole("separator", { name: "Resize AI sidebar" })).toBeNull();
+    expect(document.querySelectorAll('[role="separator"]').length).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand device bar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unfold AI sidebar" }));
+
+    expect(bodyVar("--srx-ai-w")).toBe("500px");
+    expect(screen.getByRole("separator", { name: "Resize AI sidebar" }).getAttribute("aria-valuenow")).toBe("500");
+  });
+});
