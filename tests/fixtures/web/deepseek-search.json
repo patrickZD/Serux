@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "rerank_score": 2.4,
+      "title": "Device Tree Overlays - Example Docs",
+      "url": "https://docs.example.test/dt-overlays",
+      "snippet": "How a device tree overlay is applied at boot and at run time.",
+      "summary": "A long summary meant for a model, not shown here.",
+      "content": "",
+      "site_name": "Example Docs",
+      "site_icon": null,
+      "date": "2026-03-04T08:00:00Z",
+      "authority": 3
+    },
+    {
+      "rerank_score": 1.1,
+      "title": "Debugging overlay failures",
+      "url": "https://forum.example.test/t/overlay-fails",
+      "snippet": "Common reasons an overlay is rejected by the kernel.",
+      "summary": "",
+      "content": "",
+      "site_name": null,
+      "site_icon": null,
+      "date": null,
+      "authority": -1
+    },
+    {
+      "rerank_score": 0.9,
+      "title": "dtc manual",
+      "url": "https://man.example.test/dtc",
+      "snippet": "Compile and decompile device tree sources.",
+      "summary": "",
+      "content": "",
+      "site_name": null,
+      "site_icon": null,
+      "date": null,
+      "authority": 2
+    }
+  ]
+}

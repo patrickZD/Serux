@@ -1,0 +1,29 @@
+{
+  "type": "search",
+  "query": {
+    "original": "linux kernel device tree overlay",
+    "more_results_available": true
+  },
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "Device Tree Overlays - Example Docs",
+        "url": "https://docs.example.test/dt-overlays",
+        "description": "How a device tree overlay is applied at boot and at run time.",
+        "extra_snippets": ["Overlays are merged into the live tree."]
+      },
+      {
+        "title": "Debugging overlay failures",
+        "url": "https://forum.example.test/t/overlay-fails",
+        "description": "Common reasons an overlay is rejected by the kernel."
+      },
+      {
+        "title": "dtc manual",
+        "url": "https://man.example.test/dtc",
+        "description": "Compile and decompile device tree sources."
+      }
+    ]
+  },
+  "mixed": { "type": "mixed", "main": [] }
+}

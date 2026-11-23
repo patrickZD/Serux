@@ -136,9 +136,23 @@ async fn read_request(sock: &mut tokio::net::TcpStream) -> String {
             break;
         }
         buf.extend_from_slice(&chunk[..n]);
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        if request_complete(&buf) {
             break;
         }
     }
     String::from_utf8_lossy(&buf).to_string()
+}
+
+/// The headers have ended and, for a POST, the whole body has arrived.
+fn request_complete(buf: &[u8]) -> bool {
+    let Some(split) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&buf[..split]).to_ascii_lowercase();
+    let len = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    buf.len() >= split + 4 + len
 }

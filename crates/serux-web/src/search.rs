@@ -3,7 +3,7 @@
 //! each service is a visible variant.
 
 use crate::http::{Http, Options};
-use crate::{searxng, Io, WebError};
+use crate::{brave, deepseek, searxng, Io, WebError};
 
 /// `<WEB_SEARCH_RESULT_BYTES>`: the whole result of one search (DESIGN.md 4.9.14).
 pub const WEB_SEARCH_RESULT_BYTES: usize = 6 * 1024;
@@ -102,10 +102,19 @@ pub struct SearxngConfig {
     pub key_ref: Option<String>,
 }
 
+/// A service at a fixed address that always needs a key (`deepseek`, `brave`).
+#[derive(Debug, Clone)]
+pub struct KeyedConfig {
+    /// `cred://search/<id>`.
+    pub key_ref: String,
+}
+
 /// A configured search service. One variant per `kind`.
 #[derive(Debug, Clone)]
 pub enum SearchService {
     Searxng(searxng::Searxng),
+    Deepseek(deepseek::Deepseek),
+    Brave(brave::Brave),
 }
 
 impl SearchService {
@@ -120,16 +129,62 @@ impl SearchService {
         Ok(Self::Searxng(searxng::Searxng::new(config, http)?))
     }
 
+    /// DeepSeek Search API at `api.deepseek.com:443`.
+    pub fn deepseek(config: &KeyedConfig) -> Result<Self, WebError> {
+        Self::deepseek_at(deepseek::BASE_URL, config, &Options::default())
+    }
+
+    /// Brave Search API at `api.search.brave.com:443`.
+    pub fn brave(config: &KeyedConfig) -> Result<Self, WebError> {
+        Self::brave_at(brave::BASE_URL, config, &Options::default())
+    }
+
+    /// `deepseek` at another address. Only tests use it: the app always calls
+    /// [`SearchService::deepseek`], and the egress check sees whatever host this
+    /// is given.
+    #[doc(hidden)]
+    pub fn deepseek_at(
+        base_url: &str,
+        config: &KeyedConfig,
+        options: &Options,
+    ) -> Result<Self, WebError> {
+        let http = Http::new(options)?;
+        Ok(Self::Deepseek(deepseek::Deepseek::new(
+            base_url,
+            &config.key_ref,
+            http,
+        )?))
+    }
+
+    /// `brave` at another address. Only tests use it, like `deepseek_at`.
+    #[doc(hidden)]
+    pub fn brave_at(
+        base_url: &str,
+        config: &KeyedConfig,
+        options: &Options,
+    ) -> Result<Self, WebError> {
+        let http = Http::new(options)?;
+        Ok(Self::Brave(brave::Brave::new(
+            base_url,
+            &config.key_ref,
+            http,
+        )?))
+    }
+
     /// The `host:port` this service connects to, for the egress whitelist.
     pub fn target(&self) -> (String, u16) {
         match self {
             Self::Searxng(s) => s.target(),
+            Self::Deepseek(s) => s.target(),
+            Self::Brave(s) => s.target(),
         }
     }
 
     pub async fn search(&self, io: &Io<'_>, q: &SearchQuery) -> Result<SearchResults, WebError> {
         match self {
             Self::Searxng(s) => s.search(io, q).await,
+            Self::Deepseek(s) => s.search(io, q).await,
+            Self::Brave(s) => s.search(io, q).await,
         }
     }
 }

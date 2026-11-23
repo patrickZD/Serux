@@ -5,7 +5,7 @@
 use reqwest::Url;
 use serde::Deserialize;
 
-use crate::http::{Get, Http};
+use crate::http::{Call, Http, KeyHeader};
 use crate::search::{Lang, Recency, WEB_SEARCH_RESULT_BYTES};
 use crate::search::{SearchHit, SearchQuery, SearchResults, SearxngConfig, MAX_RESPONSE_BYTES};
 use crate::{Io, WebError};
@@ -66,11 +66,13 @@ impl Searxng {
         q: &SearchQuery,
     ) -> Result<SearchResults, WebError> {
         let url = self.request_url(q)?;
-        let get = Get {
+        let call = Call {
             url: &url,
+            body: None,
             key_ref: self.key_ref.as_deref(),
+            key_header: KeyHeader::Bearer,
         };
-        let body = self.http.get(io, &get, MAX_RESPONSE_BYTES).await?;
+        let body = self.http.send(io, &call, MAX_RESPONSE_BYTES).await?;
         parse(&body, q.count)
     }
 

@@ -43,10 +43,23 @@ pub(crate) struct Http {
     retry_backoff: Duration,
 }
 
-/// One GET. The key, when there is one, is fetched inside for each attempt.
-pub(crate) struct Get<'a> {
+/// Where a service wants its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyHeader {
+    /// `Authorization: Bearer <key>`.
+    Bearer,
+    /// `X-Subscription-Token: <key>` (Brave).
+    SubscriptionToken,
+}
+
+/// One request: a GET, or a POST when `body` is set. The key, when there is
+/// one, is fetched inside for each attempt.
+pub(crate) struct Call<'a> {
     pub url: &'a Url,
+    /// A JSON body. `Some` makes this a POST.
+    pub body: Option<&'a [u8]>,
     pub key_ref: Option<&'a str>,
+    pub key_header: KeyHeader,
 }
 
 enum Failure {
@@ -81,17 +94,17 @@ impl Http {
         })
     }
 
-    /// GETs and returns the body of a 2xx answer, at most `max_bytes` of it.
+    /// Sends and returns the body of a 2xx answer, at most `max_bytes` of it.
     /// 429 and 5xx are retried once; 4xx and redirects are not.
-    pub(crate) async fn get(
+    pub(crate) async fn send(
         &self,
         io: &Io<'_>,
-        get: &Get<'_>,
+        call: &Call<'_>,
         max_bytes: usize,
     ) -> Result<Vec<u8>, WebError> {
         let mut attempt = 0;
         loop {
-            let (error, wait) = match self.try_once(io, get, max_bytes).await {
+            let (error, wait) = match self.try_once(io, call, max_bytes).await {
                 Ok(body) => return Ok(body),
                 Err(Failure::Final(error)) => return Err(error),
                 Err(Failure::Retry { error, wait }) => (error, wait),
@@ -108,11 +121,11 @@ impl Http {
     async fn try_once(
         &self,
         io: &Io<'_>,
-        get: &Get<'_>,
+        call: &Call<'_>,
         max_bytes: usize,
     ) -> Result<Vec<u8>, Failure> {
-        check_egress(io, get.url)?;
-        let request = self.build(io, get)?;
+        check_egress(io, call.url)?;
+        let request = self.build(io, call)?;
         let response = request.send().await.map_err(|e| Failure::Retry {
             error: transport_error(&e),
             wait: None,
@@ -121,20 +134,29 @@ impl Http {
         read_capped(response, max_bytes).await
     }
 
-    fn build(&self, io: &Io<'_>, get: &Get<'_>) -> Result<reqwest::RequestBuilder, WebError> {
-        let mut request = self
-            .client
-            .get(get.url.clone())
-            .header("accept", "application/json");
-        if let Some(key_ref) = get.key_ref {
+    fn build(&self, io: &Io<'_>, call: &Call<'_>) -> Result<reqwest::RequestBuilder, WebError> {
+        let mut request = match call.body {
+            Some(body) => self
+                .client
+                .post(call.url.clone())
+                .header("content-type", "application/json")
+                .body(body.to_vec()),
+            None => self.client.get(call.url.clone()),
+        }
+        .header("accept", "application/json");
+        if let Some(key_ref) = call.key_ref {
             // No key means no request: an unauthenticated call would only fail later.
             let key = io.keys.key(key_ref).ok_or(WebError::Auth)?;
+            let (name, bytes) = match call.key_header {
+                KeyHeader::Bearer => ("authorization", [b"Bearer ", key.expose()].concat()),
+                KeyHeader::SubscriptionToken => ("x-subscription-token", key.expose().to_vec()),
+            };
             // The header bytes are a second copy of the key: wipe it too.
-            let copy = SecretKey::new([b"Bearer ", key.expose()].concat());
+            let copy = SecretKey::new(bytes);
             let mut value = HeaderValue::from_bytes(copy.expose())
                 .map_err(|_| WebError::BadConfig("key is not a valid header"))?;
             value.set_sensitive(true);
-            request = request.header(HeaderName::from_static("authorization"), value);
+            request = request.header(HeaderName::from_static(name), value);
         }
         Ok(request)
     }
@@ -192,7 +214,13 @@ fn classify(response: Response) -> Result<Response, Failure> {
             },
             wait,
         },
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => WebError::Auth.into(),
+        // 402 is "insufficient balance" (DeepSeek): the account refused the call,
+        // which the user fixes the same way as a bad key.
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::PAYMENT_REQUIRED => {
+            WebError::Auth.into()
+        }
+        // The service gave up reading our request. Not retried (DESIGN 4.9.14).
+        StatusCode::REQUEST_TIMEOUT => WebError::Timeout.into(),
         _ => WebError::BadResponse("request rejected").into(),
     })
 }

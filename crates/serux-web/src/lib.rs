@@ -5,6 +5,8 @@
 //! built on `serux-network::check`. It depends on neither `serux-agent` nor
 //! `serux-llm`, so the small traits below live here.
 
+mod brave;
+mod deepseek;
 mod http;
 mod search;
 mod searxng;
@@ -13,8 +15,8 @@ use std::fmt;
 
 pub use http::Options;
 pub use search::{
-    Lang, Recency, SearchHit, SearchQuery, SearchResults, SearchService, SearxngConfig,
-    WEB_SEARCH_RESULT_BYTES,
+    KeyedConfig, Lang, Recency, SearchHit, SearchQuery, SearchResults, SearchService,
+    SearxngConfig, WEB_SEARCH_RESULT_BYTES,
 };
 
 /// Timeouts for tests and tools: the retry wait and the total timeout, in

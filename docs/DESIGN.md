@@ -2251,6 +2251,8 @@ impl ModelStream {
 
 **联网检查。** 已启用服务的 `host:port` 加入白名单（用途 `web_search`），删除或停用即移出。`web_search` 的请求出口、超时、TLS、不读系统代理的规则同 §4.10.3 的出口规则；`web_fetch` 直连目标站，不走代理（§4.18.2）。
 
+**适配器的请求格式（T84、T85，按各家官方文档，2026-11-23 核对）。** `searxng`：`GET {base_url}/search?q=…&format=json`，`recency` 对应 `time_range`，`lang` 对应 `language`，结果在 `results[]` 的 `title`、`url`、`content`。`brave`：`GET https://api.search.brave.com/res/v1/web/search`，key 放 `X-Subscription-Token`（不是 `Authorization`），`recency` 对应 `freshness`（`pd`、`pw`、`pm`、`py`），`lang` 对应 `search_lang`（`zh` 写 `zh-hans`），结果在 `web.results[]` 的 `title`、`url`、`description`，无命中时没有 `web` 对象。`deepseek`：`POST https://api.deepseek.com/v1/tools/search`，JSON 体 `{query, count}`，`Authorization: Bearer`；该接口没有时间和语言字段，`recency` 写成 `query` 里的 `after:YYYY-MM-DD`（UTC 当天往前推：日 1、周 7、月 30、年 365），`lang` 写成 `lang:zh` 或 `lang:en`；`query` 总长限 128 字符，超长时先去掉 `lang:` 再去掉 `after:`，查询原文不截；不发 `need_content`，网页正文只经 `web_fetch`。结果在 `results[]` 的 `title`、`url`、`snippet`。三家共同的规则：401、403、402（余额不足）读作 `Auth`，408 读作 `Timeout`，都不重试；429 和 5xx 重试 1 次；`searxng` 实例没有开 `json` 格式时返回 403，同样读作 `Auth`。`deepseek` 和 `brave` 的地址固定，不接受用户填的地址，key 必填。
+
 **设置页。** 设置窗口 AI 分组里，“模型端点”之后新增“联网搜索”页（原型图 6 左栏、图 14），文字走 `t()`，颜色读 `--srx-*`（RL-19）：
 
 | 区域 | 内容 |
@@ -3264,3 +3266,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-23(h) | 真实窗口反馈的修正：§4.14 增加“页面里不放内联样式和脚本”（发布构建下光标、框选、字体失效的根因）；§4.9 增加“用哪个端点”和 `endpoint_unusable`；端点校验的报错由窗口用自己的话说（RL-19）；选中浮条按原型图 5 重画（带箭头、图标，Ask AI 实心） |
 | 2026-11-23(i) | 去掉向 `cloud` 端点首次外发的确认（维护者 2026-11-23 决定，ADR-0048）：RL-08 去掉后半句；F-LLM-04 标为已取消；AC-12 只留脱敏命中数为 0；AC-143 标为已取消；A-09 去掉“由 FAE 按设备确认”；§3.4 流程 A 第 3 步删除，流程 G 标为已取消；§4.9.9 去掉 `Consent` 操作、`NeedConsent` 事件、`declined` 错误类型、`AwaitingConsent` 阶段、`NotWaiting`、`ConsentNotSaved`；§4.9.13 去掉无设备对话的确认记录和恢复时读回，旧 `consent.cloud` 事件读取时忽略；§4.10.3 `location` 只标明端点位置；§4.11 的预览改指向发送前的预览。**磁盘格式**：设备档案 `cloud_consent` 不再写入，旧文件里的键读入后忽略；对话 `events.jsonl` 不再写 `consent.cloud`，已有的保留。不删除、不迁移旧记录 |
 | 2026-11-23(j) | §4.18.2 补 `serux-network::dial` 的实现说明（T83）：`Purpose` 增加 `WebSearch`、`WebFetch`（审计写作 `web_search`、`web_fetch`），解析后地址判定与钉连接；不新增依赖 |
+| 2026-11-23(k) | §4.10.4 补各搜索服务的请求格式（T84、T85）：`brave` 的 key 在 `X-Subscription-Token`；`deepseek` 没有时间和语言字段，`recency`、`lang` 写成查询操作符，总长 128 字符；402 读作 `Auth`，408 读作 `Timeout`。不新增依赖，不改磁盘格式 |
