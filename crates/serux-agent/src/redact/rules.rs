@@ -8,19 +8,40 @@ use zeroize::Zeroizing;
 
 use super::Category;
 
+/// What the web tier replaces (DESIGN.md 4.11). Never produced for a model request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WebKind {
+    PrivateIp,
+    Mac,
+    DeviceId,
+}
+
+impl WebKind {
+    pub(super) fn placeholder(self) -> &'static str {
+        match self {
+            WebKind::PrivateIp => "<PRIVATE_IP>",
+            WebKind::Mac => "<MAC>",
+            WebKind::DeviceId => "<DEVICE_ID>",
+        }
+    }
+}
+
 /// What produced a span.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Builtin(Category),
+    Web(WebKind),
     /// Index into the redactor's normalized custom word list.
     Custom(usize),
 }
 
 impl Kind {
-    /// Lower value wins when spans overlap. Custom words rank last.
+    /// Lower value wins when spans overlap: the ordinary categories first, then
+    /// the web tier, custom words last.
     pub(super) fn priority(self) -> usize {
         match self {
             Kind::Builtin(category) => category as usize,
+            Kind::Web(kind) => Category::ALL.len() + kind as usize,
             Kind::Custom(_) => usize::MAX,
         }
     }

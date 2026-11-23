@@ -15,6 +15,10 @@ mod rules;
 use rules::{Kind, Span};
 #[cfg(test)]
 mod tests;
+pub mod web;
+mod web_rules;
+#[cfg(test)]
+mod web_tests;
 
 /// Built-in rule categories, in match priority order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -121,6 +125,14 @@ impl RedactStats {
     }
 }
 
+/// What one pass of the pipeline produced.
+struct Redacted {
+    text: String,
+    stats: RedactStats,
+    /// The byte ranges of the original that were replaced.
+    ranges: Vec<(usize, usize)>,
+}
+
 /// The redactor. Credential values are zeroed when it is dropped.
 pub struct TextRedactor {
     secrets: Vec<Zeroizing<String>>,
@@ -191,11 +203,22 @@ impl TextRedactor {
 
     /// Redacts `raw` and reports what was replaced.
     pub fn redact_with_stats(&self, raw: &str) -> Result<(String, RedactStats), RedactError> {
+        let done = self.redact_spans(raw, Vec::new())?;
+        Ok((done.text, done.stats))
+    }
+
+    /// The pipeline with `extra` spans added before they are merged: the web tier
+    /// uses it, so the ordinary categories, the fault switch and the numbering of
+    /// custom words are the same ones. Also returns the original ranges that were
+    /// replaced, for the share-of-text rule.
+    fn redact_spans(&self, raw: &str, extra: Vec<Span>) -> Result<Redacted, RedactError> {
         #[cfg(any(test, feature = "testing"))]
         if self.fault.as_ref().is_some_and(FaultSwitch::is_set) {
             return Err(RedactError("injected fault".into()));
         }
-        let groups = merge(self.find_all(raw));
+        let mut spans = self.find_all(raw);
+        spans.extend(extra);
+        let groups = merge(spans);
         let mut stats = RedactStats::default();
         let mut out = String::with_capacity(raw.len());
         let mut pos = 0;
@@ -205,7 +228,12 @@ impl TextRedactor {
             pos = group.end;
         }
         out.push_str(&raw[pos..]);
-        Ok((out, stats))
+        let ranges = groups.iter().map(|g| (g.start, g.end)).collect();
+        Ok(Redacted {
+            text: out,
+            stats,
+            ranges,
+        })
     }
 
     fn find_all(&self, raw: &str) -> Vec<Span> {
@@ -234,6 +262,7 @@ impl TextRedactor {
                 out.push_str(category.label());
                 out.push('>');
             }
+            Kind::Web(kind) => out.push_str(kind.placeholder()),
             Kind::Custom(index) => {
                 stats.custom += 1;
                 let number = self.map.number_for(&self.words[index]);
