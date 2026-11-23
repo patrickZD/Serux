@@ -17,6 +17,7 @@ use crate::events::{AiEvent, Reference};
 use crate::prompt::ContextInfo;
 use crate::state::EndpointRef;
 use crate::tools::ToolEnv;
+use crate::web::WebEnv;
 
 /// Which turn of which conversation (and device, when there is one), to which
 /// endpoint and model.
@@ -65,6 +66,12 @@ pub trait TurnPort: Send + Sync {
     /// built from this turn's credential values, and the turn's stop flag.
     /// A failure means no tool runs (RL-08). The default has no tools.
     fn tool_env(&self, _cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
+        Err(Refusal::Unavailable)
+    }
+    /// What the web tools of this turn use: the settings and the backend, the
+    /// web tier of the redactor, and the counts of the whole turn (DESIGN.md
+    /// 4.9.14). A failure or the default means no web tool runs.
+    fn web_env(&self, _cancel: Arc<AtomicBool>) -> Result<WebEnv, Refusal> {
         Err(Refusal::Unavailable)
     }
     /// `llm.error`: a category, never the response body.

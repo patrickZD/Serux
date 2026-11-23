@@ -19,6 +19,8 @@ use crate::ports::{
     TurnPort,
 };
 use crate::prompt::ContextInfo;
+use crate::redact::web::WebRedactor;
+use crate::redact::{CustomMap, RedactorConfig, TextRedactor};
 use crate::reduce::STOPPED_TOOL_TEXT;
 use crate::sink::ConversationSink;
 use crate::state::{EndpointRef, Phase};
@@ -26,6 +28,8 @@ use crate::tools::{
     ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchSpec, SearchText, TermLine,
     TerminalReader, ToolEnv,
 };
+use crate::web::gate::Consent;
+use crate::web::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
 
 struct AllowAll;
 impl Egress for AllowAll {
@@ -120,7 +124,56 @@ impl Redactor for Mask {
     }
 }
 
+/// The web side of the rig: answers and remembers what it was asked.
+#[derive(Default)]
+struct WebFake {
+    queries: Mutex<Vec<String>>,
+    urls: Mutex<Vec<String>>,
+    page_text: Mutex<String>,
+}
+
+impl WebBackend for WebFake {
+    fn search<'a>(
+        &'a self,
+        query: &'a serux_web::SearchQuery,
+    ) -> BoxFuture<'a, Result<serux_web::SearchResults, serux_web::WebError>> {
+        self.queries.lock().unwrap().push(query.query.clone());
+        Box::pin(async {
+            Ok(serux_web::SearchResults {
+                hits: vec![serux_web::SearchHit {
+                    title: "Kernel docs".into(),
+                    url: "https://docs.example.test/kernel".into(),
+                    snippet: "about oops".into(),
+                }],
+                dropped: 0,
+            })
+        })
+    }
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+    ) -> BoxFuture<'a, Result<serux_web::Fetched, serux_web::WebError>> {
+        self.urls.lock().unwrap().push(url.to_owned());
+        let text = self.page_text.lock().unwrap().clone();
+        let url = url.to_owned();
+        Box::pin(async move {
+            Ok(serux_web::Fetched::Page(serux_web::FetchPage {
+                url,
+                title: "Page".into(),
+                bytes: text.len(),
+                text,
+                status: 200,
+                content_type: "text/html".into(),
+                truncated: false,
+            }))
+        })
+    }
+}
+
 struct Rig {
+    web: AtomicBool,
+    consent: Mutex<Consent>,
+    web_fake: Arc<WebFake>,
     adapter: ScriptedAdapter,
     reader: Arc<Reader>,
     chat: Mutex<Vec<(String, Value)>>,
@@ -141,7 +194,8 @@ impl ConversationSink for Arc<Rig> {
     fn release(&self) {}
 }
 
-struct Port(Arc<Rig>);
+/// One turn: the rig, and what the turn has used of the web tools.
+struct Port(Arc<Rig>, Arc<WebTurn>);
 
 impl TurnPort for Port {
     fn redactor(&self) -> &dyn Redactor {
@@ -163,6 +217,28 @@ impl TurnPort for Port {
         self.0.note("tool", body);
     }
     fn record_error(&self, _error: &LlmError) {}
+    fn web_env(&self, cancel: Arc<AtomicBool>) -> Result<WebEnv, Refusal> {
+        if !self.0.web.load(Ordering::SeqCst) {
+            return Err(Refusal::Unavailable);
+        }
+        let inner = TextRedactor::new(Vec::new(), RedactorConfig::default(), CustomMap::new())
+            .map_err(|_| Refusal::Redaction)?;
+        let settings = WebSettings {
+            provider_id: "brave".into(),
+            provider_name: "Brave".into(),
+            enabled_providers: vec!["brave".into()],
+            allowed_domains: vec!["docs.example.test".into()],
+            consent: *self.0.consent.lock().unwrap(),
+        };
+        Ok(WebEnv::new(
+            settings,
+            self.0.web_fake.clone(),
+            Arc::new(WebRedactor::new(inner, None)),
+            Arc::new(Mask),
+            self.1.clone(),
+            cancel,
+        ))
+    }
     fn tool_env(&self, cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
         *self.0.cancel.lock().unwrap() = Some(cancel.clone());
         Ok(ToolEnv {
@@ -191,7 +267,7 @@ impl Rig {
 
 impl Outbound for Arc<Rig> {
     fn begin_turn(&self, _ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
-        Ok(Box::new(Port(self.clone())))
+        Ok(Box::new(Port(self.clone(), Arc::new(WebTurn::default()))))
     }
     fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal> {
         Ok(Box::new(Mask))
@@ -246,6 +322,9 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        web: AtomicBool::new(false),
+        consent: Mutex::new(Consent::Granted),
+        web_fake: Arc::new(WebFake::default()),
         adapter: ScriptedAdapter::sequence(replies),
         reader: Arc::new(Reader::default()),
         chat: Mutex::new(Vec::new()),
@@ -646,6 +725,36 @@ fn web_tools_appear_only_with_a_search_service_enabled() {
 }
 
 #[test]
+fn web_tools_the_web_rules_are_in_the_system_prompt_only_with_the_web_tools() {
+    let e = env(vec![answer("one"), answer("two"), answer("three")]);
+    let system = |i: usize| e.requests()[i].system.as_ref().unwrap().as_str().to_owned();
+
+    e.rig.tools.store(true, Ordering::SeqCst);
+    e.rig.web_tools.store(false, Ordering::SeqCst);
+    e.send("hi");
+    assert!(e.until_event(completed));
+    assert_eq!(system(0), crate::prompt::SYSTEM_PROMPT);
+
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+    e.send("again");
+    assert!(e.until(|| e.requests().len() == 2));
+    assert_eq!(system(1), crate::prompt::SYSTEM_PROMPT_WEB);
+}
+
+#[test]
+fn web_tools_an_analysis_only_endpoint_gets_no_web_rules() {
+    let e = env(vec![answer("one")]);
+    e.rig.tools.store(false, Ordering::SeqCst);
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+
+    e.send("hi");
+
+    assert!(e.until_event(completed));
+    let system = e.requests()[0].system.as_ref().unwrap().as_str().to_owned();
+    assert_eq!(system, crate::prompt::SYSTEM_PROMPT);
+}
+
+#[test]
 fn web_tools_an_analysis_only_endpoint_gets_no_web_tools_either() {
     let e = env(vec![answer("one")]);
     e.rig.tools.store(false, Ordering::SeqCst);
@@ -736,4 +845,153 @@ fn tool_loop_the_total_counts_what_earlier_answers_of_the_turn_read() {
     again.send("two");
     assert!(again.until(|| again.requests().len() == 4));
     assert_eq!(again.rig.reader.calls.load(Ordering::SeqCst), 3);
+}
+
+// --- web tools in the loop (DESIGN.md 4.9.14, T89c). Names start with `web_loop_`. ---
+
+const SEARCH: &str = r#"{"query":"kernel oops arm64"}"#;
+
+fn web_env_on(e: &Env) {
+    e.rig.web.store(true, Ordering::SeqCst);
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn web_loop_a_search_runs_and_its_wrapped_result_goes_back_to_the_model() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert_eq!(results.len(), 1);
+    assert!(!results[0].2, "{}", results[0].1);
+    assert!(results[0]
+        .1
+        .starts_with("<web_page source=\"search\" provider=\"brave\""));
+    assert!(results[0].1.contains("https://docs.example.test/kernel"));
+    assert_eq!(
+        *e.rig.web_fake.queries.lock().unwrap(),
+        ["kernel oops arm64"]
+    );
+}
+
+#[test]
+fn web_loop_a_search_needs_no_device() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+
+    e.conv.send("why".into(), vec![], None, false).unwrap();
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(
+        !results[0].2 && results[0].1.contains("<web_page"),
+        "{}",
+        results[0].1
+    );
+}
+
+#[test]
+fn web_loop_a_web_call_with_no_web_environment_is_refused_as_disabled() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    e.rig.web.store(false, Ordering::SeqCst);
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(results[0].2);
+    assert_eq!(results[0].1, crate::web::text::DISABLED);
+    assert!(e.rig.web_fake.queries.lock().unwrap().is_empty());
+}
+
+#[test]
+fn web_loop_a_call_that_needs_an_answer_does_not_run() {
+    let e = env(vec![
+        calls(&[
+            ("a", "web_search", SEARCH),
+            (
+                "b",
+                "web_fetch",
+                r#"{"url":"https://elsewhere.example.test/x"}"#,
+            ),
+        ]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(results
+        .iter()
+        .all(|r| r.2 && r.1 == crate::web::text::NEEDS_ANSWER));
+    assert!(e.rig.web_fake.queries.lock().unwrap().is_empty());
+    assert!(e.rig.web_fake.urls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn web_loop_the_seventh_search_of_a_turn_is_over_quota() {
+    let seven: Vec<(String, &str, &str)> = (0..7)
+        .map(|i| (format!("s{i}"), "web_search", SEARCH))
+        .collect();
+    let list: Vec<(&str, &str, &str)> =
+        seven.iter().map(|(a, b, c)| (a.as_str(), *b, *c)).collect();
+    let e = env(vec![calls(&list), answer("done")]);
+    web_env_on(&e);
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert_eq!(results.iter().filter(|r| !r.2).count(), 6);
+    assert_eq!(results[6].1, crate::web::text::QUOTA);
+    assert_eq!(e.rig.web_fake.queries.lock().unwrap().len(), 6);
+}
+
+#[test]
+fn web_loop_web_results_count_against_the_turns_byte_budget() {
+    // 1000 tokens of context: 1200 bytes for the whole turn's tool results.
+    let e = env_with(
+        vec![
+            calls(&[("a", "web_search", SEARCH), ("b", "web_search", SEARCH)]),
+            answer("done"),
+        ],
+        1000,
+    );
+    web_env_on(&e);
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(!results[0].2);
+    assert_eq!(results[1].1, BUDGET_EXHAUSTED);
+}
+
+#[test]
+fn web_loop_a_page_is_redacted_again_before_it_enters_the_history() {
+    let e = env(vec![
+        calls(&[("a", "web_fetch", r#"{"url":"https://docs.example.test/x"}"#)]),
+        answer("done"),
+    ]);
+    web_env_on(&e);
+    *e.rig.web_fake.page_text.lock().unwrap() = "the key is sk-secret here".to_owned();
+
+    e.send("why");
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(
+        results[0].1.contains("<REDACTED:credential>"),
+        "{}",
+        results[0].1
+    );
+    assert!(!results[0].1.contains("sk-secret"));
+    let lines = e.rig.tool_lines();
+    assert!(!lines[0]["content"].as_str().unwrap().contains("sk-secret"));
 }

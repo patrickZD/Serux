@@ -4,10 +4,18 @@
 //! `serux-transport`, no way to write a byte to a target (RL-01). What they bring
 //! back is untrusted reference text (RL-04).
 
+pub(crate) mod admit;
 pub mod args;
 #[cfg(test)]
 mod args_tests;
+pub mod env;
 pub mod gate;
 #[cfg(test)]
 mod gate_tests;
+pub(crate) mod run;
+#[cfg(test)]
+mod run_tests;
 pub mod schema;
+pub mod text;
+
+pub use env::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
