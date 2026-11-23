@@ -238,7 +238,8 @@
     },
     "closeFailed": "无法关闭这个会话，请重试。",
     "loadFailed": "无法读取已打开的会话。",
-    "offline": "离线"
+    "offline": "离线",
+    "current": "当前：{{device}} · {{target}}"
   },
   "ssh": {
     "authKey": "私钥",

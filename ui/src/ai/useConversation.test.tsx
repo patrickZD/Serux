@@ -76,6 +76,37 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     expect(api.attaches).toBe(2);
   });
 
+  it("keeps the time and model of the items it already showed when it attaches again", async () => {
+    const { api, hook } = await mount(true, blankSnapshot({ seq: 1 }));
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "qwen" });
+      api.emit({ type: "item_completed", item: assistant(2, "pong") });
+    });
+    const before = hook.result.current.chat?.meta[2];
+    expect(before?.model).toBe("qwen");
+    api.setSnapshot(blankSnapshot({ seq: 9, items: [assistant(2, "pong")] }));
+
+    act(() => api.emitRaw({ seq: 12, conversation: "c1", type: "reset" }));
+
+    await waitFor(() => expect(api.attaches).toBe(2));
+    await waitFor(() => expect(hook.result.current.chat?.seq).toBe(9));
+    expect(hook.result.current.chat?.meta[2]).toEqual(before);
+  });
+
+  it("does not carry them into another conversation, whose items may reuse the numbers", async () => {
+    const { api, hook } = await mount(true, blankSnapshot({ seq: 1, conversation: "c1" }));
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "qwen" });
+      api.emit({ type: "item_completed", item: assistant(2, "pong") });
+    });
+    api.setSnapshot(blankSnapshot({ seq: 9, conversation: "c2", items: [assistant(2, "other")] }));
+
+    act(() => api.emitRaw({ seq: 12, conversation: "c1", type: "reset" }));
+
+    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("c2"));
+    expect(hook.result.current.chat?.meta[2]).toBeUndefined();
+  });
+
   it("sends the text and reports whether it was taken", async () => {
     const { api, hook } = await mount();
 

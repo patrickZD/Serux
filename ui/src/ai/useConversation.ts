@@ -54,6 +54,26 @@ function useDefaultEndpoint(api: AiApi, version: number) {
 }
 
 /**
+ * A snapshot has no times or models: those were noted by the window when the items
+ * arrived. When it attaches again to the same conversation, what it knew about
+ * the items still there is kept. Another conversation may reuse the item numbers,
+ * so nothing is carried into it.
+ */
+function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatState {
+  if (known === null || known.conversation === null || known.conversation !== fresh.conversation) {
+    return fresh;
+  }
+  const meta = { ...fresh.meta };
+  for (const item of fresh.items) {
+    const old = known.meta[item.itemId];
+    if (old !== undefined && meta[item.itemId] === undefined) {
+      meta[item.itemId] = old;
+    }
+  }
+  return { ...fresh, meta };
+}
+
+/**
  * The stream of the app's conversation: attach, buffer what comes before the
  * snapshot, then apply events in order. A gap in `seq` attaches again for a new
  * snapshot. The attach does not depend on a device or a connection; it is
@@ -99,7 +119,7 @@ function useStream(api: AiApi, generation: number, resync: () => void) {
         const first = buffered.reduce<ChatState>((s, e) => {
           const next = applyEvent(s, e);
           return next === "resync" ? s : next;
-        }, fromSnapshot(a.snapshot));
+        }, withKnownMeta(fromSnapshot(a.snapshot), latest.current));
         ready = true;
         commit(first);
       })

@@ -87,6 +87,9 @@ import { Welcome } from "./shell/Welcome";
 
 type Dialog = "serial" | "ssh" | null;
 
+/** The AI panel starts folded in a window narrower than this (DESIGN.md 3.6). */
+const AI_FOLD_BELOW_PX = 1200;
+
 const EMPTY_CATALOG: Catalog = { devices: [], tags: [], modelSuggestions: [], softwareVersionSuggestions: [] };
 
 const settingsApi = { get: getSettings, set: setSettings, setSessionsDir };
@@ -139,7 +142,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The left bar is open at start. Only the window knows it: not written to disk.
   const [barCollapsed, setBarCollapsed] = useState(false);
   // The AI sidebar on the right folds the same way (DESIGN.md 3.6).
-  const [aiCollapsed, setAiCollapsed] = useState(false);
+  // Below 1200 px the terminal would be left too narrow beside a 440 px panel (DESIGN.md 3.6).
+  const [aiCollapsed, setAiCollapsed] = useState(() => window.innerWidth < AI_FOLD_BELOW_PX);
   // Changes when the settings close, so the panel looks again for a model endpoint.
   const [endpointsVersion, setEndpointsVersion] = useState(0);
   // Quoted terminal text for the next AI message; it stays when the tab changes (T60).
@@ -676,6 +680,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         newRef={toolNewRef}
         onDevices={() => setDevicesOpen(true)}
         onSearch={menuActions["tools.palette"]}
+        current={
+          devicesOpen || selectedTab === undefined
+            ? undefined
+            : {
+                device: catalog?.devices.find((d) => d.id === selectedTab.deviceId)?.name ?? selectedTab.name,
+                target: selectedTab.target,
+              }
+        }
       />
       <div className="srx-shell__body">
       <DeviceBar

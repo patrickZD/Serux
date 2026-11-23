@@ -238,7 +238,8 @@
     },
     "closeFailed": "This session could not be closed. Try again.",
     "loadFailed": "The open sessions could not be read.",
-    "offline": "Offline"
+    "offline": "Offline",
+    "current": "Current: {{device}} · {{target}}"
   },
   "ssh": {
     "authKey": "Private key",

@@ -63,7 +63,7 @@ describe("S14: status bar icon colors and spacing", () => {
 
   it.each([
     ["dark", { view: "#b088ff", encoding: "#199e70", toggle: "#f5c07a", sessions: "#3987e5" }],
-    ["light", { view: "#6940d6", encoding: "#1baf7a", toggle: "#a36810", sessions: "#2a78d6" }],
+    ["light", { view: "#6940d6", encoding: "#14946a", toggle: "#a36810", sessions: "#2a78d6" }],
   ] as const)("defines the %s values from the mockup", (theme, want) => {
     const tokens = parseTokens(tokensCss, theme);
     expect(tokens.get("sb-view")).toBe(want.view);
@@ -71,6 +71,17 @@ describe("S14: status bar icon colors and spacing", () => {
     expect(tokens.get("sb-toggle")).toBe(want.toggle);
     expect(tokens.get("sb-sessions")).toBe(want.sessions);
   });
+
+  it.each(["dark", "light"] as const)(
+    "keeps every %s status bar icon at 3:1 or more against the bar (WCAG non-text contrast)",
+    (theme) => {
+      const tokens = parseTokens(tokensCss, theme);
+      const bar = tokens.get("bg-raised") ?? "";
+      for (const name of ["sb-view", "sb-encoding", "sb-toggle", "sb-sessions"]) {
+        expect(contrastRatio(tokens.get(name) ?? "", bar), name).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
 
   it("spaces the bar and its groups by 10px", () => {
     expect(block(shellCss, ".srx-statusbar")).toMatch(/gap:\s*10px/);

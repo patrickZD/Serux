@@ -2622,6 +2622,24 @@ describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
     expect(await screen.findByRole("textbox")).toBeTruthy();
   });
 
+  it("starts with the sidebar folded when the window is narrower than 1200 px, and open otherwise", async () => {
+    const before = window.innerWidth;
+    try {
+      window.innerWidth = 1100;
+      await boot([view()]);
+      await screen.findByRole("complementary", { name: "AI" });
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.getByRole("button", { name: "Unfold AI sidebar" })).toBeTruthy();
+      cleanup();
+
+      window.innerWidth = 1280;
+      await boot([view()]);
+      expect(await screen.findByRole("textbox")).toBeTruthy();
+    } finally {
+      window.innerWidth = before;
+    }
+  });
+
   it("puts the status bar under the terminal column only, so the sidebar runs down to the bottom (figure 5)", async () => {
     await boot([view()]);
     await screen.findByRole("complementary", { name: "AI" });

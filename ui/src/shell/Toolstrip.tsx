@@ -18,6 +18,7 @@ export function Toolstrip({
   newRef,
   onDevices,
   onSearch,
+  current,
 }: {
   /** Opens the session type dialog, and gets the button to return the focus to (DESIGN.md 3.1.17). */
   onNew: (anchor: HTMLElement) => void;
@@ -26,6 +27,11 @@ export function Toolstrip({
   onDevices: () => void;
   /** Opens the search (the command palette). The field is shown only when there is one. */
   onSearch?: () => void;
+  /**
+   * The device and target of the selected tab (prototype figure 5). The field says
+   * what is current and is still the way into the search, so its name stays "Search sessions".
+   */
+  current?: { device: string; target: string };
 }) {
   const { t } = useTranslation();
   return (
@@ -48,9 +54,17 @@ export function Toolstrip({
       {onSearch !== undefined && (
         <>
           <span className="srx-toolstrip__grow" />
-          <button type="button" className="srx-toolstrip__search" onClick={onSearch}>
+          <button
+            type="button"
+            className="srx-toolstrip__search"
+            aria-label={t("shell.searchSessions")}
+            title={t("shell.searchSessions")}
+            onClick={onSearch}
+          >
             <Icon name="search" size={12} />
-            {t("shell.searchSessions")}
+            {current === undefined
+              ? t("shell.searchSessions")
+              : t("shell.current", { device: current.device, target: current.target })}
           </button>
         </>
       )}
