@@ -261,6 +261,55 @@ pub fn window<R: BufRead>(source: R, from: u64, count: usize) -> Result<Vec<Text
     Ok(out)
 }
 
+/// A run of consecutive record lines: where it starts and how many there are.
+/// Numbered the same way as `window` and `search`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub from: u64,
+    pub count: u64,
+}
+
+/// The last `n` lines of the record (all of them when it is shorter). Reads the
+/// whole record once, since a line number needs the line count.
+pub fn tail_span<R: BufRead>(source: R, n: u64) -> Result<Span, StoreError> {
+    let mut total = 0u64;
+    read_lines(source, |_| {
+        total += 1;
+        Ok(true)
+    })?;
+    let count = n.min(total);
+    Ok(Span {
+        from: total - count,
+        count,
+    })
+}
+
+/// The lines received or sent between `from_ms` and `to_ms` (milliseconds since
+/// the Unix epoch, both ends included): from the first such line to the last.
+/// `count` is 0 when no line falls inside or the range is reversed.
+pub fn time_span<R: BufRead>(source: R, from_ms: i64, to_ms: i64) -> Result<Span, StoreError> {
+    let mut number = 0u64;
+    let mut first: Option<u64> = None;
+    let mut last = 0u64;
+    read_lines(source, |line| {
+        let at = number;
+        number += 1;
+        let ms = line.at.unix_timestamp_nanos().div_euclid(1_000_000);
+        if ms >= i128::from(from_ms) && ms <= i128::from(to_ms) {
+            first.get_or_insert(at);
+            last = at;
+        }
+        Ok(true)
+    })?;
+    Ok(match first {
+        Some(from) => Span {
+            from,
+            count: last - from + 1,
+        },
+        None => Span { from: 0, count: 0 },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,6 +526,101 @@ mod tests {
         let w = window(&bytes[..], hit.line, 1).expect("w");
 
         assert_eq!(w[0].text, "needle");
+    }
+
+    /// One received line per entry, each at the given second of 2026-11-20 00:00:00 UTC.
+    fn timed(seconds: &[i64]) -> Vec<u8> {
+        let base = datetime!(2026-11-20 00:00:00 UTC);
+        let mut out = Vec::new();
+        for (i, s) in seconds.iter().enumerate() {
+            let at = base + time::Duration::seconds(*s);
+            let text = format!("l{i}\n");
+            out.extend(
+                serde_json::to_vec(&data_frame(Direction::Rx, at, text.as_bytes())).expect("json"),
+            );
+            out.push(b'\n');
+        }
+        out
+    }
+
+    fn ms_at(second: i64) -> i64 {
+        datetime!(2026-11-20 00:00:00 UTC).unix_timestamp() * 1000 + second * 1000
+    }
+
+    #[test]
+    fn the_last_n_lines_start_at_total_minus_n() {
+        let bytes = rx(&["a\n", "b\n", "c\n", "d\n", "e\n"]);
+
+        assert_eq!(
+            tail_span(&bytes[..], 2).expect("span"),
+            Span { from: 3, count: 2 }
+        );
+        assert_eq!(
+            tail_span(&bytes[..], 5).expect("span"),
+            Span { from: 0, count: 5 }
+        );
+    }
+
+    #[test]
+    fn asking_for_more_lines_than_there_are_gives_all_of_them() {
+        let bytes = rx(&["a\n", "b\n"]);
+
+        assert_eq!(
+            tail_span(&bytes[..], 50).expect("span"),
+            Span { from: 0, count: 2 }
+        );
+        assert_eq!(
+            tail_span(&rx(&[])[..], 5).expect("span"),
+            Span { from: 0, count: 0 }
+        );
+        assert_eq!(
+            tail_span(&bytes[..], 0).expect("span"),
+            Span { from: 2, count: 0 }
+        );
+    }
+
+    #[test]
+    fn a_time_span_is_the_first_to_the_last_line_inside_it_both_ends_included() {
+        let bytes = timed(&[0, 10, 20, 30, 40]);
+
+        let span = time_span(&bytes[..], ms_at(10), ms_at(30)).expect("span");
+
+        assert_eq!(span, Span { from: 1, count: 3 });
+    }
+
+    #[test]
+    fn a_time_span_with_no_line_inside_is_empty() {
+        let bytes = timed(&[0, 10, 20]);
+
+        assert_eq!(
+            time_span(&bytes[..], ms_at(11), ms_at(19))
+                .expect("span")
+                .count,
+            0
+        );
+        assert_eq!(
+            time_span(&bytes[..], ms_at(50), ms_at(60))
+                .expect("span")
+                .count,
+            0
+        );
+        assert_eq!(
+            time_span(&bytes[..], ms_at(30), ms_at(10))
+                .expect("span")
+                .count,
+            0
+        );
+    }
+
+    #[test]
+    fn a_time_span_and_a_window_number_lines_the_same_way() {
+        let bytes = timed(&[0, 10, 20, 30]);
+
+        let span = time_span(&bytes[..], ms_at(20), ms_at(30)).expect("span");
+        let w = window(&bytes[..], span.from, span.count as usize).expect("w");
+
+        let texts: Vec<&str> = w.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(texts, ["l2", "l3"]);
     }
 
     fn lines_found(bytes: &[u8], query: &str, options: Options) -> Vec<String> {

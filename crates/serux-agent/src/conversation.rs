@@ -236,6 +236,12 @@ impl Conversation {
         self.shared.lock().sinks.retain(|s| s.id() != Some(id));
     }
 
+    /// The context block the last request carried, so a preview can tell
+    /// whether the next message will carry one (T61).
+    pub fn last_context(&self) -> Option<String> {
+        self.shared.lock().last_context.clone()
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         snapshot_of(&self.shared.lock().state)
     }

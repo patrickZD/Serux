@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { asOpError, type AiApi, type AiEvent, type EndpointBrief, type OpErrorCode, type Reference } from "./api";
+import { asOpError, type AiApi, type AiEvent, type EndpointBrief, type OpErrorCode, type Reference, type SendPreview } from "./api";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
 
 /** What `useConversation` gives the panel. */
@@ -18,7 +18,10 @@ export interface Conversation {
   noEndpoint: boolean;
   /** Why the last operation was refused; cleared by the next one. */
   opError: OpErrorCode | null;
-  send: (text: string, refs?: Reference[]) => Promise<boolean>;
+  /** `confirmLarge` is the person's second yes to a big message (T61). */
+  send: (text: string, refs?: Reference[], confirmLarge?: boolean) => Promise<boolean>;
+  /** What `send` would carry, redacted; rejects with `PreviewFailure`. Sends nothing. */
+  preview: (text: string, refs?: Reference[]) => Promise<SendPreview>;
   stop: () => Promise<void>;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
@@ -190,11 +193,12 @@ export function useConversation(
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
-    send: async (text, refs = []) => {
+    preview: (text, refs = []) => api.preview(device, text, refs),
+    send: async (text, refs = [], confirmLarge = false) => {
       if (text.trim() === "") {
         return false;
       }
-      const sent = await run(() => api.send(device, text, refs));
+      const sent = await run(() => api.send(device, text, refs, confirmLarge));
       if (sent && device !== null) {
         setDevicesUsed((ids) => (ids.includes(device) ? ids : [...ids, device]));
       }

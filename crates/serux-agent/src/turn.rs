@@ -213,11 +213,11 @@ fn prepare(
         .outbound
         .context(device.as_deref())
         .map(|info| prompt::context_block(&info));
-    let changed = block.is_some() && shared.lock().last_context != block;
-    let context = block.filter(|_| changed);
-    let raw = prompt::user_text(context.as_deref(), &input.text, &refs);
+    let last = shared.lock().last_context.clone();
+    let context = prompt::context_to_send(block, last.as_deref());
     let redacted =
-        Redacted::through(port.redactor(), &raw).map_err(|_| refusal_error(Refusal::Redaction))?;
+        prompt::redacted_user_text(port.redactor(), context.as_deref(), &input.text, &refs)
+            .map_err(|_| refusal_error(Refusal::Redaction))?;
     let text = redacted.as_str().to_owned();
     let message = WireMessage {
         role: Role::User,

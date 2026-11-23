@@ -794,6 +794,38 @@
       "none": "no device",
       "also": "This conversation also covered: {{names}}",
       "tip": "Each message is handled for the device of the selected tab. Change the tab to change the device."
+    },
+    "mention": {
+      "label": "Quote terminal text",
+      "hint": "Up/Down select, Enter choose, Esc close",
+      "noDevice": "Open a device tab first.",
+      "noRecord": "This device has no session record to quote yet.",
+      "last": "Last {{n}} lines",
+      "range": "A time range…",
+      "from": "From",
+      "to": "To",
+      "quote": "Quote",
+      "timeHint": "Times are in this computer's time zone.",
+      "tooLong": "That is more than {{max}} lines. Pick a shorter range.",
+      "empty": "There are no lines in that range.",
+      "badTime": "Fill in a start and an end, and the start must not be later.",
+      "failed": "The session record could not be read."
+    },
+    "preview": {
+      "open": "Preview",
+      "close": "Close preview",
+      "title": "What will be sent",
+      "bytes": "{{count}} bytes",
+      "cut": "Showing the first and last part.",
+      "loading": "Preparing the preview…",
+      "redaction": "Redaction failed, so nothing can be shown. This message would not be sent.",
+      "unavailable": "The quoted terminal text could not be read, so there is nothing to show."
+    },
+    "large": {
+      "title": "This message is large",
+      "body": "It is {{bytes}} bytes after redaction, over the {{limit}} byte limit for sending without asking. It goes to the model endpoint.",
+      "send": "Send anyway",
+      "cancel": "Cancel"
     }
   },
   "consent": {

@@ -100,3 +100,23 @@ export const recordApi: RecordApi = {
   window: (session, connection, from, count) =>
     invoke<RecordLine[]>("record_window", { session, connection, from, count }),
 };
+
+/** A run of consecutive record lines, numbered as `window` numbers them (T61). */
+export interface RecordSpan {
+  from: number;
+  count: number;
+}
+
+/** Turning "the last N lines" and "between two times" into line numbers. Read only. */
+export interface RecordSpanApi {
+  /** The last `n` lines of the record, or all of it when shorter. */
+  tail: (session: string, connection: string, n: number) => Promise<RecordSpan>;
+  /** The lines received or sent from `fromMs` to `toMs` (epoch milliseconds, both included); `count` 0 when none. */
+  range: (session: string, connection: string, fromMs: number, toMs: number) => Promise<RecordSpan>;
+}
+
+export const recordSpanApi: RecordSpanApi = {
+  tail: (session, connection, n) => invoke<RecordSpan>("record_tail", { session, connection, n }),
+  range: (session, connection, fromMs, toMs) =>
+    invoke<RecordSpan>("record_range", { session, connection, fromMs, toMs }),
+};

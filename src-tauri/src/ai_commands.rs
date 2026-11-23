@@ -14,7 +14,7 @@ use serux_agent::ports::{
     EventSink, Gate, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved,
     TurnCtx, TurnPort,
 };
-use serux_agent::prompt::{ConnectionInfo, ContextInfo};
+use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, Category, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::{
     AiEvent, Conversation, EndpointRef, OpError, Preview, Reference, Snapshot, TextRedactor,
@@ -488,6 +488,91 @@ impl Outbound for AppOutbound {
     }
 
     fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError> {
+        let (device, text) = self.read_ref_text(device, reference)?;
+        self.env.conversation().stage_device(&device);
+        Ok(text)
+    }
+}
+
+/// The user message a send would carry, after redaction, and its size in bytes.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PreviewText {
+    pub text: String,
+    pub bytes: usize,
+}
+
+/// Why there is nothing to preview. Fixed codes: never the text, never a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PreviewError {
+    /// Redaction could not run or failed: the send would be refused (RL-08).
+    Redaction,
+    /// A card, the endpoint list or the device could not be read.
+    Unavailable,
+}
+
+impl AppOutbound {
+    /// The redacted message of a send, built by the code the turn uses
+    /// (`prompt::redacted_user_text`), without the audit, consent or
+    /// conversation side of a turn.
+    pub fn preview(
+        &self,
+        last_context: Option<&str>,
+        device: Option<&str>,
+        text: &str,
+        refs: &[Reference],
+    ) -> Result<PreviewText, PreviewError> {
+        let redactor = self.preview_redactor(device)?;
+        let mut resolved = Vec::new();
+        for reference in refs {
+            let (_, body) = self
+                .read_ref_text(device, reference)
+                .map_err(|_| PreviewError::Unavailable)?;
+            resolved.push(ResolvedRef {
+                reference: reference.clone(),
+                text: body,
+            });
+        }
+        let block = self.context(device).map(|i| prompt::context_block(&i));
+        let context = prompt::context_to_send(block, last_context);
+        let redacted = prompt::redacted_user_text(&redactor, context.as_deref(), text, &resolved)
+            .map_err(|_| PreviewError::Redaction)?;
+        Ok(PreviewText {
+            text: redacted.as_str().to_owned(),
+            bytes: redacted.as_str().len(),
+        })
+    }
+
+    /// The redactor a turn for `device` would use, without logging a failure
+    /// as `llm.error`: nothing was going to be sent.
+    fn preview_redactor(&self, device: Option<&str>) -> Result<TextRedactor, PreviewError> {
+        let env: &dyn Env = &*self.env;
+        let loaded = endpoints::load(env.home()).map_err(|_| PreviewError::Unavailable)?;
+        if loaded.problem.is_some() {
+            return Err(PreviewError::Unavailable);
+        }
+        let config = self
+            .config_for(device)
+            .map_err(|_| PreviewError::Unavailable)?;
+        let secrets =
+            load_secrets(env, device, &loaded.endpoints).map_err(|_| PreviewError::Redaction)?;
+        let inner = build_redactor(&Preloaded(secrets), config, self.map_for(device))
+            .map_err(|_| PreviewError::Redaction)?;
+        #[cfg(test)]
+        let inner = match env.redactor_fault() {
+            Some(fault) => inner.with_fault(fault),
+            None => inner,
+        };
+        Ok(inner)
+    }
+
+    /// The numbered lines of a card and the device they were read for. Reads
+    /// only: staging the device for the request is the sender's business.
+    fn read_ref_text(
+        &self,
+        device: Option<&str>,
+        reference: &Reference,
+    ) -> Result<(String, String), RefError> {
         // The card's own device wins; an older caller sends none. The id is only
         // a key into the profiles and the open sessions, never joined into a path.
         let device = reference
@@ -521,8 +606,7 @@ impl Outbound for AppOutbound {
             .iter()
             .zip(reference.from_line..)
             .map(|(l, n)| format!("{n}: {}", l.text));
-        self.env.conversation().stage_device(device);
-        Ok(numbered.collect::<Vec<_>>().join("\n"))
+        Ok((device.to_owned(), numbered.collect::<Vec<_>>().join("\n")))
     }
 }
 
@@ -628,6 +712,9 @@ impl EventSink for ChannelSink {
 /// The one conversation of the running app.
 pub struct AiState {
     conversation: Conversation,
+    /// The same outbound the conversation sends through: the preview must share
+    /// its custom word numbering to show the bytes that would go out.
+    outbound: Arc<AppOutbound>,
 }
 
 impl AiState {
@@ -640,13 +727,32 @@ impl AiState {
     pub fn with_parts(
         env: Arc<dyn Env>,
         handle: Handle,
-        outbound: Arc<dyn Outbound>,
+        outbound: Arc<AppOutbound>,
         providers: Arc<dyn Providers>,
     ) -> Self {
         let sink = Arc::new(AppSink::new(env));
         Self {
-            conversation: Conversation::new(handle, outbound, providers, sink),
+            conversation: Conversation::new(handle, outbound.clone(), providers, sink),
+            outbound,
         }
+    }
+
+    /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
+    /// writes no audit event, asks no consent, touches no conversation file.
+    /// Blocking (credential store, record file).
+    pub fn preview(
+        &self,
+        device: Option<&str>,
+        text: &str,
+        refs: &[Reference],
+    ) -> Result<PreviewText, PreviewError> {
+        let last = self.conversation.last_context();
+        self.outbound.preview(last.as_deref(), device, text, refs)
+    }
+
+    /// The pieces a command needs to run `preview` on a blocking thread.
+    fn preview_parts(&self) -> (Arc<AppOutbound>, Option<String>) {
+        (self.outbound.clone(), self.conversation.last_context())
     }
 
     /// The conversation. It does not depend on connections or sessions: a
@@ -731,6 +837,24 @@ mod commands {
     ) -> Result<(), OpError> {
         let device = device.filter(|d| !d.is_empty());
         ai.conversation().send(text, refs, device, confirm_large)
+    }
+
+    /// What the next `ai_send` with the same arguments would carry, redacted.
+    /// Sends nothing and records nothing (F-CTX-04, RL-08).
+    #[tauri::command]
+    pub async fn ai_preview(
+        device: Option<String>,
+        text: String,
+        refs: Vec<Reference>,
+        ai: State<'_, AiState>,
+    ) -> Result<PreviewText, PreviewError> {
+        let device = device.filter(|d| !d.is_empty());
+        let (outbound, last) = ai.preview_parts();
+        tauri::async_runtime::spawn_blocking(move || {
+            outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
+        })
+        .await
+        .map_err(|_| PreviewError::Unavailable)?
     }
 
     #[tauri::command]

@@ -190,6 +190,32 @@ export function asOpError(reason: unknown): AiOpError {
   return new AiOpError(code ?? "unknown");
 }
 
+/** The redacted user message of a send and its size in bytes (`PreviewText` in the backend). */
+export interface SendPreview {
+  text: string;
+  bytes: number;
+}
+
+/** Why there is nothing to preview: redaction failed (so a send would be refused), or a card could not be read. */
+export class PreviewFailure extends Error {
+  readonly kind: "redaction" | "unavailable";
+
+  constructor(kind: "redaction" | "unavailable") {
+    super(kind);
+    this.name = "PreviewFailure";
+    this.kind = kind;
+  }
+}
+
+/** The backend rejects with `{ kind }`; anything it does not know is `unavailable`, never text. */
+export function asPreviewFailure(reason: unknown): PreviewFailure {
+  if (reason instanceof PreviewFailure) {
+    return reason;
+  }
+  const kind = typeof reason === "object" && reason !== null ? (reason as { kind?: unknown }).kind : undefined;
+  return new PreviewFailure(kind === "redaction" ? "redaction" : "unavailable");
+}
+
 /** The stream of one attach: the snapshot, then events, until `detach`. */
 export interface Attachment {
   snapshot: Snapshot;
@@ -204,7 +230,12 @@ export interface AiApi {
    * `device` is the device of the selected tab, or `null` when there is no tab. `refs` are the
    * numbers of the reference cards; the backend reads their text from the session record.
    */
-  send: (device: string | null, text: string, refs: Reference[]) => Promise<void>;
+  send: (device: string | null, text: string, refs: Reference[], confirmLarge?: boolean) => Promise<void>;
+  /**
+   * The message `send` would carry, after redaction, and its size (T61). Sends nothing and records
+   * nothing. Rejects with a `PreviewFailure`.
+   */
+  preview: (device: string | null, text: string, refs: Reference[]) => Promise<SendPreview>;
   stop: () => Promise<void>;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
@@ -273,8 +304,15 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 
 export const liveAiApi: AiApi = {
   attach,
-  send: (device, text, refs) =>
-    op("ai_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge: false }),
+  send: (device, text, refs, confirmLarge = false) =>
+    op("ai_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  preview: async (device, text, refs) => {
+    try {
+      return await invoke<SendPreview>("ai_preview", { ...(device === null ? {} : { device }), text, refs });
+    } catch (reason) {
+      throw asPreviewFailure(reason);
+    }
+  },
   stop: () => op("ai_stop", {}),
   retry: () => op("ai_retry", {}),
   continueSteps: () => op("ai_continue", {}),

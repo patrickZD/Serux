@@ -119,7 +119,7 @@ function ordered(hits: readonly RecordLine[], ms: number | null): RecordLine[] {
   return ms === null ? rx : [...rx].sort((a, b) => distance(a, ms) - distance(b, ms) || a.line - b.line);
 }
 
-function cardOf(
+export function cardOf(
   session: ExportSession,
   connection: string,
   rows: readonly string[],

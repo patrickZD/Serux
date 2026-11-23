@@ -191,6 +191,42 @@ pub fn window_in(
         .collect())
 }
 
+/// A run of record lines, numbered as `record_window` numbers them.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordSpan {
+    pub from: u64,
+    pub count: u64,
+}
+
+impl From<serux_store::search_log::Span> for RecordSpan {
+    fn from(s: serux_store::search_log::Span) -> Self {
+        Self {
+            from: s.from,
+            count: s.count,
+        }
+    }
+}
+
+pub fn tail_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    n: u64,
+) -> Result<RecordSpan, ExportError> {
+    Ok(export_files::record_tail(home, session, connection, n)?.into())
+}
+
+pub fn range_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from_ms: i64,
+    to_ms: i64,
+) -> Result<RecordSpan, ExportError> {
+    Ok(export_files::record_range(home, session, connection, from_ms, to_ms)?.into())
+}
+
 fn view(e: Exportable, in_use: bool) -> ExportableView {
     let session = e.session_name.clone();
     ExportableView {
@@ -297,6 +333,36 @@ pub async fn record_window(
     let home = home()?;
     tauri::async_runtime::spawn_blocking(move || {
         window_in(&home, &session, &connection, from, count)
+    })
+    .await
+    .map_err(|_| ExportError::new("could not export the record"))?
+}
+
+/// Where the last `n` lines of a record start (T61, the `@` menu). Read only.
+#[tauri::command]
+pub async fn record_tail(
+    session: String,
+    connection: String,
+    n: u64,
+) -> Result<RecordSpan, ExportError> {
+    let home = home()?;
+    tauri::async_runtime::spawn_blocking(move || tail_in(&home, &session, &connection, n))
+        .await
+        .map_err(|_| ExportError::new("could not export the record"))?
+}
+
+/// The lines of a record between two instants, in milliseconds since the Unix
+/// epoch (T61, the `@` menu). Read only.
+#[tauri::command]
+pub async fn record_range(
+    session: String,
+    connection: String,
+    from_ms: i64,
+    to_ms: i64,
+) -> Result<RecordSpan, ExportError> {
+    let home = home()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        range_in(&home, &session, &connection, from_ms, to_ms)
     })
     .await
     .map_err(|_| ExportError::new("could not export the record"))?
@@ -584,6 +650,23 @@ mod tests {
         assert!(window_in(&d.0, &s.name.to_string(), "ssh:x", 7, 5)
             .expect("w")
             .is_empty());
+    }
+
+    #[test]
+    fn a_tail_and_a_time_range_are_line_ranges_of_the_record() {
+        let d = Dir::new("span");
+        let s = make(&d.0);
+        let name = s.name.to_string();
+
+        let tail = tail_in(&d.0, &name, "ssh:x", 5).expect("tail");
+        let all = range_in(&d.0, &name, "ssh:x", 0, i64::MAX / 2).expect("range");
+        let none = range_in(&d.0, &name, "ssh:x", 0, 1).expect("range");
+
+        assert_eq!(tail.count, 1);
+        assert_eq!(tail.from, 0);
+        assert_eq!((all.from, all.count), (0, 1));
+        assert_eq!(none.count, 0);
+        assert!(tail_in(&d.0, &name, "ssh:nope", 5).is_err());
     }
 
     #[test]

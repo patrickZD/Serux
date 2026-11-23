@@ -20,7 +20,9 @@ mod resume_tests;
 pub mod sink;
 pub mod state;
 #[cfg(test)]
+#[cfg(test)]
 mod testkit;
+pub mod tools;
 mod turn;
 
 pub use conversation::{

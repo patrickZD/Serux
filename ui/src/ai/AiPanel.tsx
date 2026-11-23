@@ -17,6 +17,7 @@ import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
 import type { ChatState } from "./chatState";
+import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
 
@@ -48,6 +49,8 @@ export interface AiPanelProps {
   /** The person asked to put the cursor in the box (Ask AI). */
   focusInput?: boolean;
   onFocusDone?: () => void;
+  /** Reads session records for the `@` menu (T61); the app's own commands when not given. */
+  mentionApi?: MentionApi;
 }
 
 /**
@@ -333,6 +336,8 @@ export function AiPanel(props: AiPanelProps) {
             onJump={props.onJumpReference}
             focusInput={props.focusInput}
             onFocusDone={props.onFocusDone}
+            device={props.device}
+            mentionApi={props.mentionApi}
             actions={{
               openHistory: setHistoryQuery,
               openModels: () => setPickerOpen(true),

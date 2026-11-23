@@ -1130,5 +1130,151 @@ fn refs_the_device_of_a_card_is_listed_in_the_conversation_meta() {
     assert_eq!(ids, ["thor-b", "thor-a"]);
 }
 
+// ---- the preview shows what the next message will carry (T61) ---------------
+
+/// The text of the user message the model endpoint received in request `n`.
+fn user_text_of_request(r: &Rig, n: usize) -> String {
+    use serux_llm::{ContentBlock, Role};
+    let req = &r.adapter.requests()[n];
+    let message = req
+        .history
+        .iter()
+        .rev()
+        .find(|m| m.role == Role::User)
+        .expect("a user message");
+    match &message.blocks[0] {
+        ContentBlock::Text(t) => t.as_str().to_owned(),
+        other => panic!("not text: {other:?}"),
+    }
+}
+
+fn secret_ref() -> Reference {
+    Reference {
+        device: Some("thor-a".into()),
+        connection: "ssh:10-0-0-1".into(),
+        from_line: 0,
+        count: 2,
+    }
+}
+
+#[test]
+fn ai_preview_is_byte_for_byte_the_user_message_the_endpoint_receives() {
+    let r = rig(vec![answer()]);
+    private_endpoint(&r);
+    write_record(&r, "thor-a", &conn(), &["login ok", "key sk-live-123456"]);
+    let words = "why? my key is sk-live-123456";
+
+    let shown =
+        r.ai.preview(Some("thor-a"), words, &[secret_ref()])
+            .unwrap();
+    r.ai.conversation()
+        .send(
+            words.into(),
+            vec![secret_ref()],
+            Some("thor-a".into()),
+            false,
+        )
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let sent = user_text_of_request(&r, 0);
+    assert_eq!(shown.text, sent);
+    assert_eq!(shown.bytes, sent.len());
+    assert!(!shown.text.contains("sk-live-123456"), "{}", shown.text);
+    assert!(shown.text.contains("login ok"));
+}
+
+#[test]
+fn ai_preview_of_a_later_message_has_no_context_block_just_like_the_request() {
+    let r = rig(vec![answer(), answer()]);
+    private_endpoint(&r);
+    r.send("first").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let shown = r.ai.preview(Some("thor-a"), "second", &[]).unwrap();
+    r.send("second").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    assert_eq!(shown.text, user_text_of_request(&r, 1));
+    assert!(!shown.text.contains("<serux_context>"));
+}
+
+#[test]
+fn ai_preview_sends_nothing_asks_nothing_and_leaves_the_conversation_alone() {
+    let r = rig(vec![answer()]);
+    write_record(&r, "thor-a", &conn(), &["a", "b"]);
+    let before = r.ai.conversation().snapshot();
+
+    r.ai.preview(Some("thor-a"), "hello", &[secret_ref()])
+        .unwrap();
+
+    assert!(r.adapter.requests().is_empty());
+    assert!(!has(&r.events.0.lock().unwrap(), |b| matches!(
+        b,
+        EventBody::NeedConsent { .. }
+    )));
+    assert!(
+        r.conversation_dir().is_none(),
+        "no conversation file opened"
+    );
+    assert_eq!(consent_questions(&r), 0);
+    let after = r.ai.conversation().snapshot();
+    assert_eq!(before.seq, after.seq);
+    assert_eq!(before.items.len(), after.items.len());
+    // The card's device is not staged for a request that never goes out.
+    let later = r.ai.conversation().snapshot();
+    assert!(later.items.is_empty());
+}
+
+#[test]
+fn ai_preview_when_redaction_fails_is_an_error_and_never_the_raw_text() {
+    let r = rig(vec![]);
+    write_record(&r, "thor-a", &conn(), &["key sk-live-123456", "b"]);
+    r.env.fault.set(true);
+
+    let got =
+        r.ai.preview(Some("thor-a"), "my key sk-live-123456", &[secret_ref()]);
+
+    assert_eq!(got, Err(PreviewError::Redaction));
+    let json = serde_json::to_string(&got).unwrap();
+    assert!(!json.contains("sk-live"), "{json}");
+}
+
+#[test]
+fn ai_preview_when_the_credential_store_is_locked_is_a_redaction_error() {
+    let r = rig(vec![]);
+    r.env
+        .locked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let got = r.ai.preview(Some("thor-a"), "hello", &[]);
+
+    assert_eq!(got, Err(PreviewError::Redaction));
+}
+
+#[test]
+fn ai_preview_of_a_card_that_cannot_be_read_says_unavailable() {
+    let r = rig(vec![]);
+    write_record(&r, "thor-a", &conn(), &["a", "b"]);
+    let gone = Reference {
+        device: Some("thor-zzz".into()),
+        ..secret_ref()
+    };
+
+    let got = r.ai.preview(Some("thor-a"), "hello", &[gone]);
+
+    assert_eq!(got, Err(PreviewError::Unavailable));
+}
+
+#[test]
+fn ai_preview_without_a_device_has_no_context_block() {
+    let r = rig(vec![]);
+
+    let shown = r.ai.preview(None, "plain words", &[]).unwrap();
+
+    assert_eq!(shown.text, "plain words");
+    assert_eq!(shown.bytes, 11);
+}
+
 #[path = "conversation_e2e.rs"]
 mod conversation_e2e;

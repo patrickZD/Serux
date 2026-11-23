@@ -1,6 +1,7 @@
 //! Serux desktop shell. Wires Tauri to the library crates (DESIGN.md 4.2).
 
 pub mod ai_commands;
+pub mod ai_reader;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
 pub mod bench;
@@ -64,6 +65,8 @@ macro_rules! app_handler {
             external_link::open_external_url,
             export_commands::record_search,
             export_commands::record_window,
+            export_commands::record_tail,
+            export_commands::record_range,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
@@ -97,6 +100,7 @@ macro_rules! app_handler {
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,
+            ai_commands::ai_preview,
             ai_commands::ai_stop,
             ai_commands::ai_retry,
             ai_commands::ai_continue,

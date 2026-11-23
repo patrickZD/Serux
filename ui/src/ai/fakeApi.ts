@@ -1,4 +1,4 @@
-import { AiOpError, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
+import { AiOpError, PreviewFailure, type SendPreview, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
 
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
 export interface FakeAi extends AiApi {
@@ -11,6 +11,12 @@ export interface FakeAi extends AiApi {
   sentDevices: (string | null)[];
   /** The `refs` of every send, in order. */
   sentRefs: Reference[][];
+  /** The `confirmLarge` of every send, in order. */
+  sentConfirm: boolean[];
+  /** The `[text, refs]` of every preview call, in order. */
+  previewCalls: Array<{ text: string; refs: Reference[] }>;
+  /** What `preview` answers: a result, or a failure kind to reject with. */
+  setPreview: (answer: SendPreview | PreviewFailure) => void;
   /** Deliver an event to the newest attach. `seq` and `conversation` follow the snapshot. */
   emit: (body: AiEventBody) => void;
   /** Deliver a whole event as is (a lost or foreign one). */
@@ -46,6 +52,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
   let seq = initial.seq;
   let conversation = initial.conversation;
   let failure: OpErrorCode | null = null;
+  let previewAnswer: SendPreview | PreviewFailure | null = null;
   let options: EndpointOption[] = [];
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
 
@@ -64,6 +71,11 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     detaches: 0,
     sentDevices: [],
     sentRefs: [],
+    sentConfirm: [],
+    previewCalls: [],
+    setPreview: (answer) => {
+      previewAnswer = answer;
+    },
     early: [],
     emit: (body) => {
       seq += 1;
@@ -104,10 +116,18 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
         },
       };
     },
-    send: (device, text, refs) => {
+    send: (device, text, refs, confirmLarge = false) => {
       fake.sentDevices.push(device);
       fake.sentRefs.push(refs);
+      fake.sentConfirm.push(confirmLarge);
       return call(`send:${text}`);
+    },
+    preview: async (_device, text, refs) => {
+      fake.previewCalls.push({ text, refs });
+      if (previewAnswer instanceof PreviewFailure) {
+        throw previewAnswer;
+      }
+      return previewAnswer ?? { text: `redacted:${text}`, bytes: text.length };
     },
     stop: () => call("stop"),
     retry: () => call("retry"),

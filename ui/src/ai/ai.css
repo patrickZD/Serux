@@ -825,3 +825,68 @@
 .srx-ai__device-warn {
   color: var(--srx-risk-r1);
 }
+
+/* The `@` menu, the time form and the send preview (T61). */
+.srx-ai__mention .srx-ai__slashitem span {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__mentionnote {
+  padding: 6px 10px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__mentionfield {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+}
+
+.srx-ai__mentionfield span {
+  min-width: 72px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__mentionfield input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ai__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-ai__previewhd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.srx-ai__previewhd h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.srx-ai__previewtext {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 12px;
+}

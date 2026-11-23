@@ -1589,6 +1589,8 @@ decide(action, ctx):
 
 工具集在会话内固定，与模式无关。模式只影响判定结果。
 
+**实现细节（T63）。** 三个只读工具在 `serux-agent::tools`：`ReadTool::parse` 手写校验入参（多余字段、范围外、类型不对一律拒绝，原因只含字段名，不回显取值），`ReadTool::run`（`async`，读取、脱敏、转义、截断、包装都在 `spawn_blocking` 里）返回 `ToolOutput { text, is_error, summary, truncated_bytes }`。定义给出 Anthropic（`strict: true`）和 OpenAI 两种形式，快照在 `tools/snapshots/`。数值范围写在描述里而不用 `minimum`/`maximum`，因为 strict 模式不接受数值边界。应用层实现 `TerminalReader`（`src-tauri/src/ai_reader.rs`，读 T62 的 `TermModels` 和会话记录），工具的脱敏器由 `ai_reader::tool_env` 用本设备的凭据值和全部端点 key 构建。`<TOOL_RESULT_MAX_BYTES>` 取 16 KiB（`budget::TOOL_RESULT_MAX_BYTES`，v0.2 spec 已定）。
+
 联网工具 `web_search`、`web_fetch`（v0.2.1，不发送字节，不经 `serux-policy`，经 `WebGate`）见 §4.9.14。只有配置并启用了搜索服务时它们才进工具集。
 
 #### 4.9.3 上下文组装
@@ -1598,6 +1600,7 @@ decide(action, ctx):
 - 设备内容一律包在 `<device_output connection="..." source="..." untrusted="true">` 定界符中，内容里出现的结束标签做转义。
 - FAE 的引用随用户消息发送，附来源元数据。
 - 工具结果超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头尾，注明省略字节数，AI 可用 `read_action_output` 继续读取。
+- 实现细节（T63）：转义和截断都在脱敏之后，顺序是脱敏、转义、截断到“允许字节数减去包装长度”、再包装，所以包装在内的总长不超过允许字节数。不属于本设备的连接和不存在的连接返回同一条固定结果（“该连接不属于本设备。”）。脱敏器出错返回固定的 `is_error` 结果，不带任何设备内容。`search_terminal` 带时间范围时，先按 200 条上限在记录里查再按时间过滤，命中很多时“还有更多”可能偏宽。
 - 历史只追加，不改写已发送的消息。上下文接近 `<CONTEXT_COMPACT_THRESHOLD>` 时，Anthropic 适配器使用服务端 compaction，OpenAI 兼容适配器由 Serux 生成摘要并开启新对话。
 
 #### 4.9.4 平台知识包
@@ -2123,6 +2126,8 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 
 **失败。** 打开命令失败（系统没有默认浏览器等）时，链接后面显示一行“无法打开链接”（`role="status"`、`aria-live="polite"`），约 4 秒后消失，再次点击同一链接时立即消失；链接保持原样，可以再点或复制。从确认框点“打开”失败时同样显示。不写审计：点击不是设备动作，也不是外发。
 
+**`@` 引用与 `ai_preview` 的实现细节（T61，2026-11-23）。** 输入框里 `@` 前面不是字母或数字时打开选择：先选本标签设备的连接，再选“最近 50 行”“最近 200 行”或“某个时间段”（`datetime-local`，按本机时区）。起始行号由两个只读命令给出：`record_tail(session, connection, n)` 和 `record_range(session, connection, fromMs, toMs)`，都返回 `{ from, count }`，行号与 `record_window`、`record_search` 同一套（`serux-store::search_log::{tail_span, time_span}`，整份记录读一遍）。`count` 超过 200（`record_window` 的上限）时窗口直接拒绝，不读内容；卡片的字段和 T60 一样，`ai_send` 的 `refs` 只带数字，文字仍由后端读。`ai_preview(device?, text, refs)` 返回 `{ text, bytes }`，或错误 `{ kind }`（`redaction`、`unavailable`）。它与真正发送共用 `prompt::context_to_send` 和 `prompt::redacted_user_text`，所以内容就是下一次请求里这条用户消息的全文：脱敏后的上下文块（只在第一次或变化时带）、文字、引用卡片。读卡片走与发送相同的 `read_ref_text`，但不登记 `stage_device`。脱敏器与发送用同一个构建（本设备凭据值、全部端点 key、自定义词，同一份自定义词编号），出错时不写 `llm.error`，也不返回原文。预览不写审计、不走 `Consent::check`、不改对话状态和文件。确认阈值 `<CONTEXT_CONFIRM_BYTES>` 取 32 KiB（v0.2 spec）：文字加卡片的字节数先在窗口里粗估，超过时向 `ai_preview` 取脱敏后的真实大小，仍超过才弹确认。确认是软提示，取消什么都不发；确认后带 `confirmLarge: true` 发送。后端的 `TooLarge`（`LARGE_SEND_BYTES` 64 KiB）只比较输入框文字，不含引用卡片，同样由 `confirm_large` 放行，所以界面上先弹确认，不会看到 `too_large`。
+
 ### 4.10 模型适配器
 
 `serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明块）和适配器接口。适配器只有三种（Anthropic、OpenAI 兼容、脚本化的 `MockProvider`），是封闭集合，所以用枚举分发，不用 trait 对象，也就不需要装箱的 `Stream` 和 `futures-util`（ADR-0043 D-J）：
@@ -2294,6 +2299,8 @@ impl ModelStream {
   | 公网 IP、域名、端口、固件版本 | 保留（查文档需要） |
 
   没有设备的对话只用默认类别，没有主机名、序列号和自定义词（§4.9.13）。替换后剩余有效字符少于 3 个，或被替换部分超过一半，返回 `Redacted`，不发送。`web_fetch` 的 URL 路径和查询串过同一档，URL 被改变就不发送。脱敏器出错不发（RL-08）。残余风险：模型可以把已进入对话的设备信息写进查询或 URL，规则只能替换已知类别，所以另有长度上限、回合次数上限、卡片显示全文和审计（§4.9.14）。
+
+**预览的实现细节（T61，2026-11-23）。** F-CTX-04 的预览由 `ai_preview` 提供（见 §4.9 的 T61 条）。预览与请求使用同一个脱敏器配置和同一个组装函数，所以显示的字节与请求体里这条用户消息逐字节相同；脱敏器不可用或出错时命令返回 `redaction`，窗口显示“脱敏失败”，不显示草稿。窗口把预览文字当文本节点显示（RL-15）；超过 8000 个字符时只显示开头和结尾各 4000 个字符并标明，字节数始终是整段的。
 
 ### 4.12 凭据存储
 

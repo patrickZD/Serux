@@ -145,6 +145,27 @@ pub fn search_record_with(
     crate::search_log::search_with(file, query, limit, options)
 }
 
+/// [`search_record_with`] that asks `should_stop` after every 1024 lines read and
+/// ends with `StoreError::SearchCancelled` when it answers true (T63). Read only.
+pub fn search_record_cancelable(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    query: &str,
+    limit: usize,
+    should_stop: &mut dyn FnMut() -> bool,
+) -> Result<crate::search_log::Found, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::search_log::search_cancelable(
+        file,
+        query,
+        limit,
+        crate::search_log::Options::default(),
+        should_stop,
+    )
+}
+
 /// The lines of one connection's record from line `from`. Read only.
 pub fn record_window(
     home: &Path,
@@ -156,6 +177,32 @@ pub fn record_window(
     let dir = open(home, session)?;
     let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
     crate::search_log::window(file, from, count)
+}
+
+/// The last `n` lines of one connection's record, as a line range. Read only.
+pub fn record_tail(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    n: u64,
+) -> Result<crate::search_log::Span, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::search_log::tail_span(file, n)
+}
+
+/// The line range of one connection's record that falls between two instants
+/// (milliseconds since the Unix epoch, both included). Read only.
+pub fn record_range(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from_ms: i64,
+    to_ms: i64,
+) -> Result<crate::search_log::Span, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::search_log::time_span(file, from_ms, to_ms)
 }
 
 /// Write the text log of one connection to `dest`. The file is written beside
@@ -604,6 +651,24 @@ mod tests {
 
         assert_eq!(w.len(), 2);
         assert_eq!(w[0].text, "b");
+    }
+
+    #[test]
+    fn the_tail_and_the_time_range_of_a_record_are_read_by_session_and_connection() {
+        let home = TempDir::new();
+        let dir = session(home.path(), "thor", "x", &[b"a\n", b"b\n", b"c\n"], true);
+        let name = dir.name.to_string();
+        let at_ms = AT.unix_timestamp() * 1000;
+
+        let tail = record_tail(home.path(), &name, "com:x", 2).expect("tail");
+        let inside = record_range(home.path(), &name, "com:x", at_ms - 1, at_ms + 1).expect("in");
+        let outside = record_range(home.path(), &name, "com:x", at_ms + 1, at_ms + 9).expect("out");
+
+        assert_eq!((tail.from, tail.count), (1, 2));
+        assert_eq!((inside.from, inside.count), (0, 3));
+        assert_eq!(outside.count, 0);
+        assert!(record_tail(home.path(), &name, "com:nope", 2).is_err());
+        assert!(record_range(home.path(), "no-such-session", "com:x", 0, 1).is_err());
     }
 
     #[test]

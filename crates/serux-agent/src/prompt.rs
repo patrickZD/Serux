@@ -138,6 +138,24 @@ pub fn user_text(context: Option<&str>, text: &str, refs: &[ResolvedRef]) -> Str
     parts.join("\n\n")
 }
 
+/// The context block a message carries: `block` when there is one and it
+/// differs from the one the conversation sent last, else nothing. One rule for
+/// the request and for the preview (T61).
+pub fn context_to_send(block: Option<String>, last_sent: Option<&str>) -> Option<String> {
+    block.filter(|b| Some(b.as_str()) != last_sent)
+}
+
+/// The user message after redaction. The request and the preview both build it
+/// here, so what the person is shown is what the endpoint receives (RL-08).
+pub fn redacted_user_text(
+    redactor: &dyn serux_llm::Redactor,
+    context: Option<&str>,
+    text: &str,
+    refs: &[ResolvedRef],
+) -> Result<serux_llm::Redacted, serux_llm::RedactError> {
+    serux_llm::Redacted::through(redactor, &user_text(context, text, refs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

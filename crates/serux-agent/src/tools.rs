@@ -1,0 +1,215 @@
+//! The three read tools: `list_connections`, `read_terminal`, `search_terminal`
+//! (DESIGN.md 4.9.2, 4.9.3, AC-69, AC-70).
+//!
+//! They read; they never send a byte to a device (RL-01). Device text is
+//! untrusted data (RL-04): it is redacted first (RL-03, RL-08), then escaped,
+//! cut to the byte budget and wrapped in `<device_output ...>`. A redactor
+//! failure returns a fixed error and no content.
+//!
+//! The app implements [`TerminalReader`]; this crate does no I/O of its own.
+
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use serde_json::Value;
+use serux_llm::Redactor;
+
+mod args;
+mod run;
+mod schema;
+#[cfg(test)]
+mod tests;
+mod wrap;
+
+pub use args::ArgError;
+pub use schema::{anthropic_tools, openai_tools, tool_defs};
+
+/// Longest `connection` value accepted, in characters.
+pub const MAX_CONNECTION_CHARS: usize = 128;
+/// Longest `pattern`, in characters (DESIGN.md 4.9.11).
+pub const MAX_PATTERN_CHARS: usize = 200;
+/// `last_n`: allowed range and default.
+pub const MAX_LAST_N: usize = 2000;
+pub const DEFAULT_LAST_N: usize = 200;
+/// `max_hits`: allowed range and default.
+pub const MAX_MAX_HITS: usize = 50;
+pub const DEFAULT_MAX_HITS: usize = 20;
+
+/// Fixed results. None of them contains device or model text.
+pub const NOT_THIS_DEVICE: &str = "该连接不属于本设备。";
+pub const REDACTION_FAILED: &str = "脱敏失败，内容未返回。";
+pub const READ_FAILED: &str = "读取失败，没有可返回的内容。";
+pub const READ_CANCELLED: &str = "读取已取消。";
+
+/// What `read_terminal` reads with `view = lines`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinesWanted {
+    /// The newest `n` lines.
+    Last(usize),
+    /// Lines at or after this time, Unix milliseconds.
+    Since(i64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum View {
+    Screen,
+    Lines(LinesWanted),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadTerminal {
+    pub connection: String,
+    pub view: View,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchTerminal {
+    pub connection: String,
+    /// Literal text, not a pattern.
+    pub pattern: String,
+    pub since_ms: Option<i64>,
+    pub until_ms: Option<i64>,
+    pub max_hits: usize,
+}
+
+/// A validated call. Built only by [`ReadTool::parse`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadTool {
+    ListConnections,
+    ReadTerminal(ReadTerminal),
+    SearchTerminal(SearchTerminal),
+}
+
+/// What a tool hands back. `text` is what the model sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutput {
+    pub text: String,
+    pub is_error: bool,
+    /// One line for the action card ("128 lines", "3 hits", "truncated").
+    pub summary: String,
+    /// Bytes left out by the budget; 0 when nothing was cut.
+    pub truncated_bytes: u64,
+}
+
+/// What the tools need from the app. Methods are synchronous and may read
+/// files; the tools call them inside `spawn_blocking`. A connection of another
+/// device and one that does not exist both answer `NotThisDevice`.
+pub trait TerminalReader: Send + Sync + 'static {
+    fn list(&self, device: &str) -> Vec<ConnectionRow>;
+    fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail>;
+    fn lines(
+        &self,
+        device: &str,
+        connection: &str,
+        wanted: LinesWanted,
+    ) -> Result<LinesText, ReadFail>;
+    /// Looks in the session record. Asks `should_stop` now and then and ends
+    /// with `ReadFail::Cancelled` when it answers true.
+    fn search(
+        &self,
+        device: &str,
+        connection: &str,
+        spec: &SearchSpec,
+        should_stop: &mut dyn FnMut() -> bool,
+    ) -> Result<SearchText, ReadFail>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadFail {
+    NotThisDevice,
+    Cancelled,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectionRow {
+    pub id: String,
+    pub rows: u16,
+    pub cols: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenText {
+    pub text: String,
+    /// A full-screen program owns the screen.
+    pub alt_screen: bool,
+    /// Received chunks the model of the screen never saw.
+    pub lagged_chunks: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermLine {
+    pub seq: u64,
+    pub text: String,
+    /// Unix milliseconds.
+    pub at_ms: i64,
+    /// False for the unfinished last line (a prompt).
+    pub complete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinesText {
+    pub lines: Vec<TermLine>,
+    /// The request reaches back past what memory holds.
+    pub out_of_range: bool,
+    pub lagged_chunks: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchSpec {
+    pub pattern: String,
+    pub since_ms: Option<i64>,
+    pub until_ms: Option<i64>,
+    pub max_hits: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHit {
+    /// Line number in the session record, from 0.
+    pub line: u64,
+    pub at_ms: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchText {
+    pub hits: Vec<SearchHit>,
+    /// More lines matched than `hits` holds.
+    pub more: bool,
+}
+
+/// Everything one run needs. Cheap to clone.
+#[derive(Clone)]
+pub struct ToolEnv {
+    /// The device the conversation is about. A tool reads nothing else.
+    pub device: String,
+    pub reader: Arc<dyn TerminalReader>,
+    /// Built with this device's credential values and every endpoint key.
+    pub redactor: Arc<dyn Redactor + Send + Sync>,
+    /// Set by stop; a running search ends soon after.
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl ReadTool {
+    /// Checks the model's input by hand. `Err` carries the reason for an
+    /// `is_error` result; nothing runs.
+    pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
+        args::parse(name, input)
+    }
+
+    /// Runs the tool and returns at most `max_bytes` bytes of text.
+    pub async fn run(&self, env: &ToolEnv, max_bytes: u64) -> ToolOutput {
+        run::run(self, env, max_bytes).await
+    }
+}
+
+impl ToolOutput {
+    pub fn error(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            is_error: true,
+            summary: text.to_owned(),
+            truncated_bytes: 0,
+        }
+    }
+}
