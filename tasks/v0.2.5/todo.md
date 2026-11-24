@@ -14,7 +14,7 @@ product_version: v0.2.5
 
 # Serux v0.2.5 本机终端 todo
 
-> 评审稿。任务编号 T95 到 T108，接 v0.2.1 的 T94，下一版本从 T109 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
+> 评审稿。任务编号 T95 到 T109，接 v0.2.1 的 T94，下一版本从 T110 起。T109 是 plan P4 补加的，依赖 T95，排在 C0 之后，不占后面阶段的顺序。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
 >
 > 通用 verify 记作 `GATE`，同 v0.2.1：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`cargo deny check licenses`、`python -I tools/check-deps.py`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run check:contrast`、`npm run check:licenses`。M 层的 PTY 是真实的：Linux 用 `/bin/sh`，Windows 用 `cmd.exe`；模型用 `MockProvider`。
 
@@ -28,6 +28,13 @@ product_version: v0.2.5
 ### 检查点 C0（T95 之后）
 
 - [ ] ADR-0049、DESIGN、`CLAUDE.md`、原型的改动已提交，你评审通过。
+
+- [ ] **T109 会话记录写入 TX 方向（RL-16）**
+  - 背景：`recording_pump.rs` 只记 `Direction::Rx`，`terminal_input` 等发送路径没有调用 `DeviceSessions::record`，正式运行时会话记录里没有 `tx` 帧。v0.1 起如此。v0.2.1 检查单 H-121-01 用 `dir=tx` 的帧数做对比，因此量不出结果。
+  - 验收：先写复现测试（`MemLink` 上经 `terminal_input` 发 `root
+`，会话记录里没有 `tx` 帧，确认失败），再修；FAE 键入和粘贴的字节原样记为 `tx`，凭据字节只记 `secret_redacted` 标记，不记内容和长度（`WriteBytes::secret`，§4.3）；AI 动作的发送路径不在本任务内，RL-10 的审计不变；本机终端不记（RL-20）；磁盘格式不改，`tx` 帧是已有的帧方向；H-121-01 的检查单说明同步。
+  - Verify：`cargo test -p serux-app tx_is_recorded`（键入、粘贴、凭据三种；本机终端不产生记录）；`cargo test -p serux-store`；金丝雀测试 AC-04 仍通过；`GATE`。
+  - 依赖：T95。文件：`src-tauri/src/terminal.rs`、`src-tauri/src/open_serial.rs`、`tests/hil/v0.2.1-checklist.md`、测试。规模：S 到 M，开工时先确认所有发送路径。
 
 ## 阶段 1 PTY 底座
 
