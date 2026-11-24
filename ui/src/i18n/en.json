@@ -180,12 +180,22 @@
     "newSession": "New session",
     "newSessionClose": "Close",
     "newSessionDesc": {
+      "local": "PowerShell, cmd, WSL, bash",
       "serial": "COM ports, USB serial adapters, Bluetooth serial",
       "ssh": "user@host, password or private key"
     },
     "newSessionKind": {
+      "local": "Local terminal",
       "serial": "Serial",
       "ssh": "SSH"
+    },
+    "newLocal": "Open local terminal",
+    "localNone": "No shell was found on this computer",
+    "localList": "Shells on this computer",
+    "localFailure": {
+      "other": "The local terminal could not be opened.",
+      "spawnFailed": "Could not start the shell. It may have been moved or removed.",
+      "unknownItem": "This shell is no longer available."
     },
     "newSsh": "New SSH session",
     "noSession": "No session is open",
@@ -378,6 +388,7 @@
       "session.break": "Send Break",
       "session.close-tab": "Close tab",
       "session.new": "New session…",
+      "session.new-local": "New local terminal…",
       "session.new-serial": "New serial session…",
       "session.new-ssh": "New SSH session…",
       "session.next-tab": "Next tab",
@@ -499,6 +510,7 @@
       "recent": "Recent"
     },
     "commands": {
+      "session.new-local": "New local terminal",
       "session.new-serial": "New serial session",
       "session.new-ssh": "New SSH session",
       "file.export": "Export session log",

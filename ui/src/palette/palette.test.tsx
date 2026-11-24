@@ -70,6 +70,7 @@ describe("CommandPalette shape (DESIGN.md 3.1.5)", () => {
     expect(names()).toEqual([
       "command:session.new-serial",
       "command:session.new-ssh",
+      "command:session.new-local",
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
@@ -205,6 +206,7 @@ describe("CommandPalette search", () => {
     expect(names()).toEqual([
       "command:session.new-serial",
       "command:session.new-ssh",
+      "command:session.new-local",
       "command:file.export",
       "command:file.settings",
       "command:device.manager",
@@ -261,16 +263,34 @@ describe("CommandPalette running an entry", () => {
   it("runs the entry that was clicked", () => {
     const p = setup();
 
-    fireEvent.click(options()[3] as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: /^Settings/ }));
 
     expect(p.onCommand).toHaveBeenCalledWith("file.settings");
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("runs the local terminal command when it is clicked", () => {
+    const p = setup();
+
+    fireEvent.click(screen.getByRole("option", { name: /^New local terminal/ }));
+
+    expect(p.onCommand).toHaveBeenCalledWith("session.new-local");
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds the local terminal command by typing a few letters of it", () => {
+    const p = setup();
+    type("local");
+
+    key("Enter");
+
+    expect(p.onCommand).toHaveBeenCalledWith("session.new-local");
+  });
+
   it("runs the export command when it is clicked", () => {
     const p = setup();
 
-    fireEvent.click(options()[2] as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: /^Export session log/ }));
 
     expect(p.onCommand).toHaveBeenCalledWith("file.export");
     expect(p.onClose).toHaveBeenCalledTimes(1);

@@ -88,3 +88,16 @@ export async function openLocalShell(
     throw asOpenFailure(reason);
   }
 }
+
+const FAILURE_KEYS: Readonly<Record<string, string>> = {
+  spawnFailed: "shell.localFailure.spawnFailed",
+  unknownItem: "shell.localFailure.unknownItem",
+};
+
+/**
+ * The sentence for a failed open in the person's language. The backend's
+ * `message` is English and is never shown; an unknown kind gets a generic line.
+ */
+export function localFailureWords(kind: string, t: (key: string) => string): string {
+  return t(FAILURE_KEYS[kind] ?? "shell.localFailure.other");
+}

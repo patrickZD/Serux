@@ -180,12 +180,22 @@
     "newSession": "新建会话",
     "newSessionClose": "关闭",
     "newSessionDesc": {
+      "local": "PowerShell、cmd、WSL、bash",
       "serial": "COM 口、USB 转串口、蓝牙串口",
       "ssh": "user@host，密码或私钥"
     },
     "newSessionKind": {
+      "local": "本机终端",
       "serial": "串口",
       "ssh": "SSH"
+    },
+    "newLocal": "打开本机终端",
+    "localNone": "这台电脑上没有找到可用的 shell",
+    "localList": "这台电脑上的 shell",
+    "localFailure": {
+      "other": "无法打开本机终端。",
+      "spawnFailed": "无法启动这个 shell，程序可能已被移动或删除。",
+      "unknownItem": "这个 shell 已不可用。"
     },
     "newSsh": "新建 SSH 会话",
     "noSession": "没有打开的会话",
@@ -378,6 +388,7 @@
       "session.break": "发送 Break",
       "session.close-tab": "关闭标签",
       "session.new": "新建会话…",
+      "session.new-local": "新建本机终端…",
       "session.new-serial": "新建串口会话…",
       "session.new-ssh": "新建 SSH 会话…",
       "session.next-tab": "下一个标签",
@@ -499,6 +510,7 @@
       "recent": "最近"
     },
     "commands": {
+      "session.new-local": "新建本机终端",
       "session.new-serial": "新建串口会话",
       "session.new-ssh": "新建 SSH 会话",
       "file.export": "导出会话日志",

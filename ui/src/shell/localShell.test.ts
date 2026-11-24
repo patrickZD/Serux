@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { listLaunchItems, openLocalShell } from "./localShell";
+import { initI18n } from "../i18n";
+import i18n from "i18next";
+import { listLaunchItems, localFailureWords, openLocalShell } from "./localShell";
 
 const { calls, state } = vi.hoisted(() => ({
   calls: [] as Array<{ cmd: string; args: Record<string, unknown> }>,
@@ -110,5 +112,20 @@ describe("openLocalShell", () => {
     frame[8] = 0x41;
     channel.onmessage(frame);
     expect(stray).not.toHaveBeenCalled();
+  });
+});
+
+describe("localFailureWords", () => {
+  it.each([
+    ["en", "spawnFailed", "Could not start the shell. It may have been moved or removed."],
+    ["en", "unknownItem", "This shell is no longer available."],
+    ["en", "something-new", "The local terminal could not be opened."],
+    ["zh", "spawnFailed", "无法启动这个 shell，程序可能已被移动或删除。"],
+    ["zh", "unknownItem", "这个 shell 已不可用。"],
+    ["zh", "something-new", "无法打开本机终端。"],
+  ])("says %s %s in the person's language, never the backend's English", async (language, kind, words) => {
+    localStorage.setItem("serux.language", language);
+    await initI18n({ navigatorLanguages: [language === "zh" ? "zh-CN" : "en-US"] });
+    expect(localFailureWords(kind, i18n.t.bind(i18n))).toBe(words);
   });
 });

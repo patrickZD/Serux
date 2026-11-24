@@ -44,7 +44,8 @@ import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
 import { aiConnectionOpen, aiDeviceOf } from "./shell/sessions";
-import { listLaunchItems, openLocalShell } from "./shell/localShell";
+import { localFailureWords, openLocalShell } from "./shell/localShell";
+import { useLaunchItems } from "./shell/useLaunchItems";
 import { useShell } from "./shell/useShell";
 import { useWhatsNew } from "./shell/useWhatsNew";
 import { WhatsNew } from "./shell/WhatsNew";
@@ -175,6 +176,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   // Said when a recent session's device is gone; cleared by the next thing opened.
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
+  // The shells this computer can start, for every entry that opens a local terminal (v0.2.5).
+  const launch = useLaunchItems();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Where the settings open when something sends the person to one section.
   const [settingsAt, setSettingsAt] = useState<"endpoints" | "keys" | "search" | undefined>(undefined);
@@ -267,6 +270,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     chooser?.opener?.focus();
     setChooser(null);
   }, [chooser]);
+  // The dialog's own list: it shows a failure itself, and closes only once the shell is open.
+  const openLocalFromChooser = async (itemId: string) => {
+    await openLocalFrom(itemId);
+    setChooser(null);
+  };
   const pickSessionKind = useCallback(
     (kind: NewSessionKind) => {
       setChooser(null);
@@ -432,11 +440,18 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       "",
     );
   };
-  // The first shell on the list. Showing why one did not open is T103's.
+  // An entry that has no list of its own opens the first shell. A failure is told on
+  // the page in the person's language; the backend's English is never shown.
   const openFirstLocal = async () => {
-    const [first] = await listLaunchItems();
-    if (first !== undefined) {
-      await openLocalFrom(first.id).catch(() => undefined);
+    const [first] = launch.items.length > 0 ? launch.items : await launch.refresh();
+    if (first === undefined) {
+      return;
+    }
+    setRecentNotice(null);
+    try {
+      await openLocalFrom(first.id);
+    } catch (reason) {
+      setRecentNotice(localFailureWords(asOpenFailure(reason).kind, t));
     }
   };
 
@@ -846,6 +861,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
+            onLocal={() => void openFirstLocal()}
+            localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
             onOpenDevice={(deviceId) => {
               openDialog("serial");
@@ -865,6 +882,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             error={shell.loadError === null ? null : t("shell.loadFailed")}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
+            onLocal={() => void openFirstLocal()}
+            localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
           />
         )}
@@ -915,7 +934,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         />
       )}
       </div>
-      {chooser !== null && <NewSessionDialog onPick={pickSessionKind} onClose={closeChooser} />}
+      {chooser !== null && (
+        <NewSessionDialog
+          localItems={launch.items}
+          onPick={pickSessionKind}
+          onOpenLocal={openLocalFromChooser}
+          onClose={closeChooser}
+        />
+      )}
       {paletteDevices !== null && (
         <CommandPalette
           devices={paletteDevices}

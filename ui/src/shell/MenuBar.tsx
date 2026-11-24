@@ -17,6 +17,7 @@ export const MENUS = [
       "session.new",
       "session.new-serial",
       "session.new-ssh",
+      "session.new-local",
       "session.next-tab",
       "session.close-tab",
       "session.break",

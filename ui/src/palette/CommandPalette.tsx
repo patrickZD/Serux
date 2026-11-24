@@ -32,6 +32,7 @@ export interface PaletteRecent {
 const COMMANDS = [
   "session.new-serial",
   "session.new-ssh",
+  "session.new-local",
   "file.export",
   "file.settings",
   "device.manager",

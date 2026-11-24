@@ -38,6 +38,12 @@ const h = vi.hoisted(() => {
     catalogTags: [] as unknown[],
     catalogFails: false,
     openSerialResult: null as unknown,
+    launchItems: [
+      { id: "pwsh", label: "Local pwsh" },
+      { id: "cmd", label: "Local cmd" },
+    ] as Array<{ id: string; label: string }>,
+    openedLocal: [] as string[],
+    openLocalFails: null as unknown,
     openSerialFails: null as unknown,
     lastSerial: null as unknown,
     closeHandlers: [] as Array<(prevent: () => void) => void | Promise<void>>,
@@ -225,6 +231,28 @@ vi.mock("./ssh/api", async (orig) => {
         throw h.reconnectFails;
       }
     }),
+  };
+});
+vi.mock("./shell/localShell", async (orig) => {
+  const real = await orig<typeof import("./shell/localShell")>();
+  return {
+    ...real,
+    listLaunchItems: async () => h.launchItems,
+    openLocalShell: async (id: string) => {
+      h.openedLocal.push(id);
+      if (h.openLocalFails !== null) {
+        throw h.openLocalFails;
+      }
+      const label = h.launchItems.find((i) => i.id === id)?.label ?? id;
+      return {
+        connectionId: `pty:${id}-1`,
+        label,
+        target: `${id}.exe`,
+        bytes: { channel: {}, stop: () => {}, handler: () => {} },
+        early: [],
+        takeOver: () => {},
+      };
+    },
   };
 });
 vi.mock("./serial/api", async (orig) => {
@@ -480,6 +508,12 @@ beforeEach(() => {
   h.settingsRelease = () => {};
   h.openSerialResult = null;
   h.openSerialFails = null;
+  h.launchItems = [
+    { id: "pwsh", label: "Local pwsh" },
+    { id: "cmd", label: "Local cmd" },
+  ];
+  h.openedLocal = [];
+  h.openLocalFails = null;
   h.lastSerial = null;
   h.closeHandlers = [];
   h.ports = [];
@@ -3291,5 +3325,92 @@ describe("App with a local terminal (v0.2.5)", () => {
     // The tab is there, and no device in the device bar claims it.
     expect(screen.getByRole("tab", { name: /Local pwsh/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Close n60/ })).toBeNull();
+  });
+});
+
+// DESIGN.md 3.1.17, 3.7, AC-84: every entry opens a terminal on this computer, with or without a device.
+describe("App local terminal entries (v0.2.5)", () => {
+  const start = async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+  };
+  const tab = () => screen.findByRole("tab", { name: /Local pwsh/ });
+
+  it("opens the first shell from the welcome page, with no device in the catalog", async () => {
+    await start();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open local terminal" }));
+
+    expect(await tab()).toBeTruthy();
+    expect(h.openedLocal).toEqual(["pwsh"]);
+  });
+
+  it("opens the first shell from the Session menu", async () => {
+    await start();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "New local terminal…" }));
+
+    expect(await tab()).toBeTruthy();
+    expect(h.openedLocal).toEqual(["pwsh"]);
+  });
+
+  it("opens a shell chosen in the New session dialog, and closes the dialog", async () => {
+    await start();
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Local terminal/ }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Shells on this computer" })).getByRole("button", { name: "Local cmd" }));
+
+    expect(await screen.findByRole("tab", { name: /Local cmd/ })).toBeTruthy();
+    expect(h.openedLocal).toEqual(["cmd"]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull());
+  });
+
+  it("keeps the dialog open and says why in words when the shell would not start", async () => {
+    h.openLocalFails = { kind: "spawnFailed", message: "cannot start cmd.exe: not found" };
+    await start();
+
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Local terminal/ }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Shells on this computer" })).getByRole("button", { name: "Local cmd" }));
+
+    const alert = await within(screen.getByRole("dialog", { name: "New session" })).findByRole("alert");
+    expect(alert.textContent).toBe("Could not start the shell. It may have been moved or removed.");
+    expect(screen.queryByRole("tab", { name: /Local cmd/ })).toBeNull();
+  });
+
+  it("says why on the page when a direct entry cannot start the shell, and shows nothing of the backend's text", async () => {
+    h.openLocalFails = { kind: "spawnFailed", message: "cannot start pwsh.exe: not found" };
+    await start();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open local terminal" }));
+
+    const alert = await screen.findByText("Could not start the shell. It may have been moved or removed.");
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(document.body.textContent).not.toContain("cannot start pwsh.exe");
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("disables the entries and says why when no shell was found", async () => {
+    h.launchItems = [];
+    await start();
+
+    const entry = (await screen.findByRole("button", { name: /Open local terminal/ })) as HTMLButtonElement;
+    await waitFor(() => expect(entry.disabled).toBe(true));
+    expect(entry.textContent).toContain("No shell was found on this computer");
+    fireEvent.click(entry);
+    expect(h.openedLocal).toEqual([]);
+  });
+
+  it("runs the palette command, which opens the first shell", async () => {
+    await start();
+
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    fireEvent.click(await screen.findByRole("option", { name: /^New local terminal/ }));
+
+    expect(await tab()).toBeTruthy();
+    expect(h.openedLocal).toEqual(["pwsh"]);
   });
 });

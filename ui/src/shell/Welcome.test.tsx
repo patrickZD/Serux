@@ -31,6 +31,8 @@ const setup = (over: Partial<Parameters<typeof Welcome>[0]> = {}) => {
     error: null as string | null,
     onSerial: vi.fn(),
     onSsh: vi.fn(),
+    onLocal: vi.fn(),
+    localAvailable: true,
     onOpenRecent: vi.fn(),
     version: "0.2.0",
     ...over,
@@ -50,10 +52,31 @@ describe("Welcome quick entries (DESIGN.md 3.7)", () => {
     expect(p.onSsh).toHaveBeenCalledTimes(1);
   });
 
-  it("does not offer a local terminal, which does not exist in v0.1", () => {
-    setup({ recent: [recent(1)] });
+  it("opens a local terminal from its own entry, between SSH and resume (DESIGN.md 3.7, v0.2.5)", () => {
+    const p = setup();
 
-    expect(screen.queryByText(/local terminal|PowerShell|本机终端/i)).toBeNull();
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.slice(0, 3)).toEqual(["New serial session", "New SSH session", "Open local terminal"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open local terminal" }));
+
+    expect(p.onLocal).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the local entry with the terminal icon", () => {
+    setup();
+
+    const icon = screen.getByRole("button", { name: "Open local terminal" }).querySelector("[data-icon]");
+    expect(icon?.getAttribute("data-icon")).toBe("terminal");
+  });
+
+  it("disables the local entry and says why when no shell was found", () => {
+    const p = setup({ localAvailable: false });
+
+    const entry = screen.getByRole("button", { name: /Open local terminal/ }) as HTMLButtonElement;
+    expect(entry.disabled).toBe(true);
+    expect(entry.textContent).toContain("No shell was found on this computer");
+    fireEvent.click(entry);
+    expect(p.onLocal).not.toHaveBeenCalled();
   });
 
   it("offers to resume the last session by its name, and opens that one", () => {

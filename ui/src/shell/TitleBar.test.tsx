@@ -228,6 +228,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
       "New session…",
       "New serial session…",
       "New SSH session…",
+      "New local terminal…",
       "Next tab",
       "Close tab",
       "Send Break",

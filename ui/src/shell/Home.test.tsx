@@ -26,6 +26,8 @@ function homeProps(over: Partial<Parameters<typeof Home>[0]> = {}) {
     keys: { palette: "Ctrl+K", newSession: "Ctrl+T" },
     onSerial: vi.fn(),
     onSsh: vi.fn(),
+    onLocal: vi.fn(),
+    localAvailable: true,
     onOpenRecent: vi.fn(),
     onOpenDevice: vi.fn(),
     ...over,
@@ -56,6 +58,24 @@ describe("Home (DESIGN.md 3.1.11)", () => {
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Serux");
     expect(screen.getByText(/v0\.1\.0/)).toBeTruthy();
+  });
+
+  it("opens a local terminal from a third button (v0.2.5)", () => {
+    const p = setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open local terminal" }));
+
+    expect(p.onLocal).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables that button and says why when no shell was found", () => {
+    const p = setup({ localAvailable: false });
+
+    const button = screen.getByRole("button", { name: /Open local terminal/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("title")).toBe("No shell was found on this computer");
+    fireEvent.click(button);
+    expect(p.onLocal).not.toHaveBeenCalled();
   });
 
   it("starts a serial or an SSH session from its two buttons", () => {
@@ -133,6 +153,8 @@ describe("Home (DESIGN.md 3.1.11)", () => {
         keys={{}}
         onSerial={vi.fn()}
         onSsh={vi.fn()}
+        onLocal={vi.fn()}
+        localAvailable
         onOpenRecent={vi.fn()}
         onOpenDevice={vi.fn()}
       />,

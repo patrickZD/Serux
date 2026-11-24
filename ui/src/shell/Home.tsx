@@ -22,8 +22,8 @@ type Result =
 /**
  * The page shown once every session is closed (DESIGN.md 3.1.11). The first start
  * shows the welcome page; after that the person knows the app, so this one is
- * quieter: the mark, the two ways to start, a search over devices and recent
- * sessions, and the recent sessions themselves.
+ * quieter: the mark, the ways to start (serial, SSH, a local terminal), a search
+ * over devices and recent sessions, and the recent sessions themselves.
  *
  * Names come from disk and are shown as text only (RL-15).
  */
@@ -34,6 +34,8 @@ export function Home({
   keys,
   onSerial,
   onSsh,
+  onLocal,
+  localAvailable,
   onOpenRecent,
   onOpenDevice,
 }: {
@@ -44,6 +46,10 @@ export function Home({
   keys: { palette?: string; newSession?: string; settings?: string };
   onSerial: () => void;
   onSsh: () => void;
+  /** Open the first shell on the list. */
+  onLocal: () => void;
+  /** False when no shell was found, so the button is disabled and says why. */
+  localAvailable: boolean;
   onOpenRecent: (id: string) => void;
   onOpenDevice: (deviceId: string) => void;
 }) {
@@ -108,6 +114,16 @@ export function Home({
           <button type="button" className="srx-home__btn" onClick={onSsh}>
             <Icon name="ssh" size={18} />
             {t("shell.newSsh")}
+          </button>
+          <button
+            type="button"
+            className="srx-home__btn"
+            disabled={!localAvailable}
+            title={localAvailable ? undefined : t("shell.localNone")}
+            onClick={onLocal}
+          >
+            <Icon name="terminal" size={18} />
+            {t("shell.newLocal")}
           </button>
         </div>
 

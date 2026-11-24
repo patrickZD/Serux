@@ -17,8 +17,9 @@ const MAX_RECENT = 5;
 
 /**
  * The welcome page (DESIGN.md 3.7): quick entries on top, recent sessions below
- * beside a troubleshooting block that is not available until AI ships. No local
- * terminal entry (not in v0.1) and no explanatory text: an entry that needs a
+ * beside a troubleshooting block that is not available until AI ships. The local
+ * terminal entry opens the first shell on the list; with none found it is
+ * disabled and says so. No other explanatory text: an entry that needs a
  * sentence to be understood should be renamed instead.
  *
  * Names come from disk and are shown as text only (RL-15).
@@ -28,6 +29,8 @@ export function Welcome({
   error,
   onSerial,
   onSsh,
+  onLocal,
+  localAvailable,
   onOpenRecent,
   version,
 }: {
@@ -35,6 +38,10 @@ export function Welcome({
   error: string | null;
   onSerial: () => void;
   onSsh: () => void;
+  /** Open the first shell on the list. */
+  onLocal: () => void;
+  /** False when no shell was found, so the entry is disabled. */
+  localAvailable: boolean;
   onOpenRecent: (id: string) => void;
   /** The app version, shown beside the name. */
   version: string;
@@ -72,6 +79,13 @@ export function Welcome({
             <Icon name="ssh" size={20} />
           </span>
           <span className="srx-card__title">{t("shell.newSsh")}</span>
+        </button>
+        <button type="button" className="srx-card" disabled={!localAvailable} onClick={onLocal}>
+          <span className="srx-card__icon">
+            <Icon name="terminal" size={20} />
+          </span>
+          <span className="srx-card__title">{t("shell.newLocal")}</span>
+          {!localAvailable && <span className="srx-card__desc">{t("shell.localNone")}</span>}
         </button>
         <button
           type="button"

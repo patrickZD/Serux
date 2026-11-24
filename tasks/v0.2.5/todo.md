@@ -85,7 +85,7 @@ product_version: v0.2.5
   - Verify：`npm test -- DeviceBar CloseConfirm`；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
   - 依赖：T101。文件：`ui/src/shell/DeviceBar.tsx`、`ui/src/shell/CloseConfirm.tsx`、`ui/src/i18n/{zh,en}.json`、测试。规模：S。
 
-- [ ] **T103 入口：新建会话对话框、欢迎页、主页、菜单、命令面板（AC-84、AC-85 新口径）**
+- [x] **T103 入口：新建会话对话框、欢迎页、主页、菜单、命令面板（AC-84、AC-85 新口径）**
   - 验收：“新建会话”对话框有三张卡片，数字 1、2、3 分别选中；“本机终端”选中后列出启动项，选一项即打开；欢迎页和主页的“打开本机终端”直接打开第一个启动项；菜单“会话”有“新建本机终端…”，命令面板有同名命令；没有设备时也能打开；没有任何启动项时入口禁用并说明原因。原来断言“没有本机终端入口”的测试改为新口径。
   - Verify：`npm test -- NewSessionDialog Welcome Home MenuBar CommandPalette`；`npm run check:i18n`；`GATE`。
   - 依赖：T101（命令来自 T99）。文件：`ui/src/shell/NewSessionDialog.tsx`、`ui/src/shell/Welcome.tsx`、`ui/src/shell/Home.tsx`、`ui/src/shell/MenuBar.tsx`、`ui/src/palette/CommandPalette.tsx`，以及 i18n 和测试。规模：M。
