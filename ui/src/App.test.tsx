@@ -156,6 +156,7 @@ vi.mock("./settings/endpointsApi", async (importOriginal) => ({
     remove: async () => undefined,
     setDefault: async () => undefined,
     test: async () => undefined,
+    efforts: async () => [],
   },
 }));
 vi.mock("./settings/searchApi", async (importOriginal) => ({
@@ -373,8 +374,13 @@ vi.mock("./terminal/TerminalPanel", async () => {
   };
 });
 vi.mock("./device/DevicePanel", () => ({
-  DevicePanel: ({ startNew = false }: { startNew?: boolean }) => (
-    <div data-testid="device-panel" data-start-new={String(startNew)} />
+  // The page's own header has the close button (DESIGN.md 3.7, 2026-11-24).
+  DevicePanel: ({ startNew = false, onClose }: { startNew?: boolean; onClose?: () => void }) => (
+    <div data-testid="device-panel" data-start-new={String(startNew)}>
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
+    </div>
   ),
 }));
 vi.mock("./serial/NewSerialDialog", () => ({
@@ -3070,13 +3076,13 @@ describe("App side bar widths (DESIGN.md 3.1.6, 3.6)", () => {
     window.innerWidth = 1440;
   });
 
-  it("starts at 220 px and 440 px with a separator between each bar and the terminal", async () => {
+  it("starts at 220 px and 380 px with a separator between each bar and the terminal", async () => {
     await boot();
 
     expect(bodyVar("--srx-devbar-w")).toBe("220px");
-    expect(bodyVar("--srx-ai-w")).toBe("440px");
+    expect(bodyVar("--srx-ai-w")).toBe("380px");
     expect(screen.getByRole("separator", { name: "Resize device bar" }).getAttribute("aria-valuenow")).toBe("220");
-    expect(screen.getByRole("separator", { name: "Resize AI sidebar" }).getAttribute("aria-valuenow")).toBe("440");
+    expect(screen.getByRole("separator", { name: "Resize AI sidebar" }).getAttribute("aria-valuenow")).toBe("380");
   });
 
   it("widens the device bar when dragged right and the AI sidebar when dragged left, and remembers both", async () => {
@@ -3086,9 +3092,20 @@ describe("App side bar widths (DESIGN.md 3.1.6, 3.6)", () => {
     drag("Resize AI sidebar", 900, 850);
 
     expect(bodyVar("--srx-devbar-w")).toBe("280px");
-    expect(bodyVar("--srx-ai-w")).toBe("490px");
+    expect(bodyVar("--srx-ai-w")).toBe("430px");
     expect(localStorage.getItem("serux.layout.devbarWidth")).toBe("280");
-    expect(localStorage.getItem("serux.layout.aiWidth")).toBe("490");
+    expect(localStorage.getItem("serux.layout.aiWidth")).toBe("430");
+  });
+
+  it("goes back to 380 px on a double-click of the AI separator, and stores that", async () => {
+    localStorage.setItem("serux.layout.aiWidth", "520");
+    await boot();
+    expect(bodyVar("--srx-ai-w")).toBe("520px");
+
+    fireEvent.doubleClick(screen.getByRole("separator", { name: "Resize AI sidebar" }));
+
+    expect(bodyVar("--srx-ai-w")).toBe("380px");
+    expect(localStorage.getItem("serux.layout.aiWidth")).toBe("380");
   });
 
   it("uses stored widths on the next start", async () => {
@@ -3107,7 +3124,7 @@ describe("App side bar widths (DESIGN.md 3.1.6, 3.6)", () => {
     await boot();
 
     expect(bodyVar("--srx-devbar-w")).toBe("220px");
-    expect(bodyVar("--srx-ai-w")).toBe("440px");
+    expect(bodyVar("--srx-ai-w")).toBe("380px");
   });
 
   it("keeps the terminal column at 360 px or more, without shrinking the stored value", async () => {

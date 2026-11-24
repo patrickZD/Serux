@@ -230,8 +230,9 @@ impl CatalogState {
             .ok_or_else(|| CatalogError::new(format!("device {id} is not in the list")))
     }
 
-    /// The words to redact for one device: its own plus its customer tags'
-    /// (F-DEV-07), without repeats.
+    /// The custom words stored for one device: its own plus its customer
+    /// tags' (F-DEV-07), without repeats. Kept on disk only: since 2026-11-24
+    /// the redactor does not use them (DESIGN.md 4.11).
     pub fn custom_terms_of(&self, id: &str) -> Result<Vec<String>, CatalogError> {
         let id = parse_device(id)?;
         let books = self.lock();

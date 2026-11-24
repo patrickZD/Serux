@@ -5,28 +5,41 @@ const STEP_PX = 16;
 const BIG_STEP_PX = 64;
 
 export interface SplitterProps {
-  /** Current width of the bar this splitter resizes, in px. */
+  /** Current size of the pane this splitter resizes, in px: a width, or a height when horizontal. */
   value: number;
   min: number;
   max: number;
   defaultValue: number;
-  /** 1 when moving right widens the bar (left bar), -1 when it narrows it (right bar). */
+  /**
+   * 1 when moving right (or down) grows the pane, -1 when it shrinks it: a left
+   * bar is 1, a right bar or a pane below the splitter is -1.
+   */
   direction: 1 | -1;
   onChange: (value: number) => void;
   /** Accessible name; the caller passes a translated string (RL-19). */
   label?: string;
+  /** `vertical` (default) sits between columns; `horizontal` between rows. */
+  orientation?: "vertical" | "horizontal";
 }
 
 const clampTo = (v: number, min: number, max: number) => Math.min(Math.max(v, min), Math.max(min, max));
 
+/** The key that grows the pane by one step when `direction` is 1, and the one that shrinks it. */
+const KEYS = {
+  vertical: { forward: "ArrowRight", back: "ArrowLeft", axis: "clientX" },
+  horizontal: { forward: "ArrowDown", back: "ArrowUp", axis: "clientY" },
+} as const;
+
 /**
- * A vertical drag handle between two panes. It takes no room in the layout:
- * the hit area and highlight are painted over the neighbours (shell.css).
- * Pointer Events with capture, keyboard steps and double-click to reset.
+ * A drag handle between two panes. It takes no room in the layout: the hit
+ * area and highlight are painted over the neighbours (shell.css). Pointer
+ * Events with capture, keyboard steps and double-click to reset.
  */
 export function Splitter(props: SplitterProps) {
   const { value, min, max, defaultValue, direction, onChange, label } = props;
-  const drag = useRef<{ x: number; start: number } | null>(null);
+  const orientation = props.orientation ?? "vertical";
+  const keys = KEYS[orientation];
+  const drag = useRef<{ at: number; start: number } | null>(null);
   const frame = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
 
@@ -66,7 +79,7 @@ export function Splitter(props: SplitterProps) {
     if (e.button !== 0) {
       return;
     }
-    drag.current = { x: e.clientX, start: value };
+    drag.current = { at: e[keys.axis], start: value };
     // jsdom and some webviews lack pointer capture.
     e.currentTarget.setPointerCapture?.(e.pointerId);
     document.documentElement.classList.add(RESIZING_CLASS);
@@ -77,7 +90,7 @@ export function Splitter(props: SplitterProps) {
     if (d === null) {
       return;
     }
-    pending.current = clampTo(d.start + direction * (e.clientX - d.x), min, max);
+    pending.current = clampTo(d.start + direction * (e[keys.axis] - d.at), min, max);
     // One layout per frame, so the terminals are not refit for every pixel.
     frame.current ??= requestAnimationFrame(() => {
       frame.current = null;
@@ -87,9 +100,9 @@ export function Splitter(props: SplitterProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? BIG_STEP_PX : STEP_PX;
     let next: number | null = null;
-    if (e.key === "ArrowRight") {
+    if (e.key === keys.forward) {
       next = value + direction * step;
-    } else if (e.key === "ArrowLeft") {
+    } else if (e.key === keys.back) {
       next = value - direction * step;
     } else if (e.key === "Home") {
       next = min;
@@ -105,13 +118,13 @@ export function Splitter(props: SplitterProps) {
   return (
     <div
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={orientation}
       aria-label={label}
       aria-valuenow={Math.round(value)}
       aria-valuemin={min}
       aria-valuemax={max}
       tabIndex={0}
-      className="srx-splitter"
+      className={orientation === "horizontal" ? "srx-splitter srx-splitter--h" : "srx-splitter"}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

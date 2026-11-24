@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { createFakeHistory, listItem, type FakeHistory } from "./fakeHistory";
-import { HUE_COUNT, hueOf } from "./history";
+import { HUE_COUNT, agoLabel, hueOf } from "./history";
 import { HistoryView } from "./HistoryView";
 
 beforeEach(async () => {
@@ -63,16 +64,106 @@ describe("hueOf", () => {
   });
 });
 
+describe("agoLabel: the time column (DESIGN.md 4.9.13, 2026-11-24)", () => {
+  const now = new Date(2026, 10, 24, 12, 0, 0);
+  const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  const say = (iso: string) => {
+    const label = agoLabel(iso, now);
+    return label === null ? null : i18next.t(label.key, label.options);
+  };
+
+  it.each([
+    ["30 s", before(30_000), "just now", "刚刚"],
+    ["59 s", before(59_000), "just now", "刚刚"],
+    ["1 min", before(MIN), "1m ago", "1 分钟前"],
+    ["5 min", before(5 * MIN), "5m ago", "5 分钟前"],
+    ["59 min", before(59 * MIN + 59_000), "59m ago", "59 分钟前"],
+    ["1 h", before(HOUR), "1h ago", "1 小时前"],
+    ["3 h", before(3 * HOUR + 20 * MIN), "3h ago", "3 小时前"],
+    ["23 h", before(23 * HOUR + 59 * MIN), "23h ago", "23 小时前"],
+    ["1 day", before(DAY), "1d ago", "1 天前"],
+    ["2 days", before(2 * DAY + 5 * HOUR), "2d ago", "2 天前"],
+    ["30 days", before(30 * DAY + HOUR), "30d ago", "30 天前"],
+  ])("writes %s ago in both languages", async (_name, iso, en, zh) => {
+    expect(say(iso)).toBe(en);
+    await i18next.changeLanguage("zh");
+    expect(say(iso)).toBe(zh);
+  });
+
+  it("writes month and day once it is older than 30 days", () => {
+    expect(say(new Date(2026, 9, 24, 11, 0).toISOString())).toBe("10-24");
+  });
+
+  it("adds the year when it is not this year's", () => {
+    expect(say(new Date(2025, 10, 18, 9, 30).toISOString())).toBe("2025-11-18");
+  });
+
+  it("counts elapsed time across a new year, so last week of December stays relative", () => {
+    const january = new Date(2026, 0, 5, 12, 0);
+    const label = agoLabel(new Date(2025, 11, 31, 12, 0).toISOString(), january);
+    expect(label === null ? null : i18next.t(label.key, label.options)).toBe("5d ago");
+  });
+
+  it("writes a time later than now (a wrong clock) as just now", () => {
+    expect(say(new Date(now.getTime() + 5 * MIN).toISOString())).toBe("just now");
+  });
+
+  it("gives nothing for a stamp it cannot read", () => {
+    expect(agoLabel("not a time", now)).toBeNull();
+  });
+});
+
 describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
-  it("lists a conversation with its title, first device, extra devices and model", async () => {
-    const api = createFakeHistory([
-      listItem({ id: "a", title: "eth0 keeps dropping", deviceIds: ["d1", "d2"], lastModel: "qwen2.5-32b" }),
-    ]);
-    await mount(api);
+  const at = new Date("2026-11-22T10:09:00Z");
+
+  it("lists a conversation on one line: the time on the left, then the title", async () => {
+    const api = createFakeHistory([listItem({ id: "a", title: "eth0 keeps dropping" })]);
+    await mount(api, { now: at });
     const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
-    expect(within(row).getByText("eth0 keeps dropping")).toBeTruthy();
-    expect(within(row).getByText("thor-dev +1")).toBeTruthy();
-    expect(within(row).getByText("qwen2.5-32b")).toBeTruthy();
+    const time = row.querySelector(".srx-hist__time") as HTMLElement;
+    const title = within(row).getByText("eth0 keeps dropping");
+
+    expect(time.textContent).toBe("5m ago");
+    expect(time.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("writes the time column in Chinese", async () => {
+    localStorage.setItem("serux.language", "zh");
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    const api = createFakeHistory([listItem({ id: "a", title: "以太网不通" })]);
+    await mount(api, { now: at });
+    const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
+
+    expect(row.querySelector(".srx-hist__time")?.textContent).toBe("5 分钟前");
+  });
+
+  it("keeps devices and model off the row and puts them in its tooltip and accessible name", async () => {
+    const api = createFakeHistory([
+      listItem({ id: "a", title: "eth0 keeps dropping", deviceIds: ["d1", "gone"], lastModel: "qwen2.5-32b" }),
+    ]);
+    await mount(api, { now: at });
+    const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
+
+    expect(within(row).queryByText(/thor-dev/)).toBeNull();
+    expect(within(row).queryByText(/qwen2\.5-32b/)).toBeNull();
+    const tip = row.getAttribute("title") ?? "";
+    expect(tip).toContain("eth0 keeps dropping");
+    expect(tip).toContain("Devices: thor-dev, Deleted device");
+    expect(tip).toContain("Model: qwen2.5-32b");
+    expect(screen.getByRole("option", { name: tip })).toBe(row);
+  });
+
+  it("leaves the device and model lines out of the tooltip when there are none", async () => {
+    const api = createFakeHistory([listItem({ id: "a", title: "general question" })]);
+    await mount(api, { now: at });
+    const tip = (await screen.findAllByRole("option"))[0]?.getAttribute("title") ?? "";
+
+    expect(tip.startsWith("general question")).toBe(true);
+    expect(tip).not.toContain("Devices:");
+    expect(tip).not.toContain("Model:");
   });
 
   it("writes a title in the hue of its device: the same device always the same hue", async () => {
@@ -282,6 +373,7 @@ describe("resume from the list", () => {
     await mount(api);
     const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
     expect(within(row).getByText("20260101-000000-abcd")).toBeTruthy();
+    expect(within(row).getByText("Cannot be read")).toBeTruthy();
     fireEvent.click(row);
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     expect(api.resumed).toEqual([]);

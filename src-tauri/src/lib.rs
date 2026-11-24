@@ -97,6 +97,7 @@ macro_rules! app_handler {
             endpoint_commands::endpoint_save,
             endpoint_commands::endpoint_delete,
             endpoint_commands::endpoint_set_default,
+            endpoint_commands::endpoint_efforts,
             endpoint_test::endpoint_test,
             search_commands::search_list,
             search_commands::search_save,

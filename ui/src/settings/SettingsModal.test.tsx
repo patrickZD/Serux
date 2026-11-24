@@ -68,6 +68,7 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
       remove: vi.fn(),
       setDefault: vi.fn(),
       test: vi.fn(),
+      efforts: vi.fn(async () => []),
     },
     search: {
       list: vi.fn(async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null })),

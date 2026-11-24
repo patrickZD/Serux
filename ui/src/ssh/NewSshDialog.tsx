@@ -169,7 +169,7 @@ export function NewSshDialog({
   };
 
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <form
         className="srx-nf"
         ref={drag.cardRef}

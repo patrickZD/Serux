@@ -1,6 +1,6 @@
 import "../theme/dialog.css";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -8,9 +8,78 @@ import { Icon } from "../theme/Icon";
 import type { EndpointView } from "../settings/endpointsApi";
 import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
-import type { Catalog, DeviceForm as DeviceFormData, DeviceView } from "./api";
+import type {
+  AiSettingsForm,
+  Catalog,
+  DeviceForm as DeviceFormData,
+  DeviceView,
+  TagView,
+} from "./api";
 import { useDraggable } from "../theme/useDraggable";
-import { AiEgress, type AiValue } from "./AiEgress";
+import { AiEgress } from "./AiEgress";
+
+/**
+ * The AI settings a save sends: the chosen endpoint, and the stored redaction
+ * fields exactly as they came. The window no longer edits those (DESIGN.md
+ * F-DEV-07, 2026-11-24), so a save neither wipes them nor reports a change.
+ */
+function aiToSave(device: DeviceView, endpoint: string | null): AiSettingsForm {
+  return {
+    endpoint,
+    redactionOff: device.redactionOff ?? [],
+    customTerms: device.customTerms ?? [],
+  };
+}
+
+/** The tags row: the pills, "+ Add", and the picker under them (DESIGN.md 3.7). */
+function TagField({
+  catalog,
+  tags,
+  onChange,
+}: {
+  catalog: Catalog;
+  tags: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [picking, setPicking] = useState(false);
+  // Tags created in the picker since the form opened: `catalog` predates them.
+  const [created, setCreated] = useState<TagView[]>([]);
+  const add = useRef<HTMLButtonElement>(null);
+  const tagById = new Map([...catalog.tags, ...created].map((tag) => [tag.id, tag]));
+
+  const pick = (id: string, tag: TagView) => {
+    if (!tagById.has(id)) {
+      setCreated([...created, tag]);
+    }
+    onChange(tags.includes(id) ? tags : [...tags, id]);
+  };
+
+  return (
+    <>
+      <span className="srx-nf__lb">
+        {t("device.tagsLabel")}
+        <span className="srx-nf__opt">{t("device.optional")}</span>
+      </span>
+      <div className="srx-nf__tags">
+        {tags.map((id) => {
+          const tag = tagById.get(id);
+          return tag === undefined ? null : (
+            <TagPill key={id} tag={tag} onRemove={(removed) => onChange(tags.filter((x) => x !== removed))} />
+          );
+        })}
+        <button type="button" ref={add} className="srx-nf__add" onClick={() => setPicking(!picking)}>
+          + {t("device.addTag")}
+        </button>
+      </div>
+      {picking && (
+        <div className="srx-nf__picker">
+          <TagPicker exclude={tags} anchor={add} onClose={() => setPicking(false)} onPick={pick} />
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * New or edit device (mockup figure 8, F-DEV-01, AC-60). Only the name is
@@ -41,16 +110,9 @@ export function DeviceForm({
     initial?.softwareVersion ?? "",
   );
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
-  const [ai, setAi] = useState<AiValue>({
-    endpoint: initial?.endpoint ?? null,
-    redactionOff: initial?.redactionOff ?? [],
-    customTerms: initial?.customTerms ?? [],
-  });
-  const [picking, setPicking] = useState(false);
+  const [endpoint, setEndpoint] = useState<string | null>(initial?.endpoint ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const tagById = new Map(catalog.tags.map((tag) => [tag.id, tag]));
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,7 +132,7 @@ export function DeviceForm({
       softwareVersion: softwareVersion.trim() === "" ? null : softwareVersion,
       tags,
       // A new device has no id yet, so its AI settings start empty and are edited later.
-      ...(initial === undefined ? {} : { ai }),
+      ...(initial === undefined ? {} : { ai: aiToSave(initial, endpoint) }),
     })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -147,48 +209,11 @@ export function DeviceForm({
               ))}
             </datalist>
 
-            <span className="srx-nf__lb">
-              {t("device.tagsLabel")}
-              <span className="srx-nf__opt">{t("device.optional")}</span>
-            </span>
-            <div className="srx-nf__tags">
-              {tags.map((id) => {
-                const tag = tagById.get(id);
-                return tag === undefined ? null : (
-                  <TagPill
-                    key={id}
-                    tag={tag}
-                    onRemove={(removed) =>
-                      setTags(tags.filter((x) => x !== removed))
-                    }
-                  />
-                );
-              })}
-              <button
-                type="button"
-                className="srx-nf__add"
-                onClick={() => setPicking(!picking)}
-              >
-                + {t("device.addTag")}
-              </button>
-            </div>
+            <TagField catalog={catalog} tags={tags} onChange={setTags} />
           </div>
 
-          {picking && (
-            <div className="srx-nf__picker">
-              <TagPicker
-                exclude={tags}
-                onClose={() => setPicking(false)}
-                onPick={(id) => {
-                  setTags(tags.includes(id) ? tags : [...tags, id]);
-                  setPicking(false);
-                }}
-              />
-            </div>
-          )}
-
           {initial !== undefined && (
-            <AiEgress value={ai} endpoints={endpoints} onChange={setAi} />
+            <AiEgress endpoint={endpoint} endpoints={endpoints} onChange={setEndpoint} />
           )}
 
           {error !== null && (

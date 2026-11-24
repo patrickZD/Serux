@@ -21,9 +21,7 @@ export interface EndpointView {
   /** A key is saved. The key itself never comes back. */
   hasKey: boolean;
   effort: string | null;
-  compat: string | null;
   proxy: string | null;
-  fallbacks: boolean | null;
   contextTokens: number | null;
   tools: ToolsState;
   isDefault: boolean;
@@ -48,9 +46,7 @@ export interface EndpointInput {
   model: string;
   location: Location;
   effort: string | null;
-  compat: string | null;
   proxy: string | null;
-  fallbacks: boolean | null;
   contextTokens: number | null;
   key: KeyChange;
 }
@@ -89,6 +85,10 @@ export const endpointDelete = (id: string): Promise<void> => invoke<void>("endpo
 export const endpointSetDefault = (id: string): Promise<void> =>
   invoke<void>("endpoint_set_default", { id });
 
+/** Thinking-effort levels an Anthropic model accepts, lowest first; empty when it takes none. */
+export const endpointEfforts = (model: string): Promise<string[]> =>
+  invoke<string[]>("endpoint_efforts", { model });
+
 function isTestEvent(frame: unknown): frame is TestEvent {
   if (typeof frame !== "object" || frame === null || !("kind" in frame)) {
     return false;
@@ -123,6 +123,7 @@ export interface EndpointsApi {
   remove: (id: string) => Promise<void>;
   setDefault: (id: string) => Promise<void>;
   test: (id: string, onEvent: (event: TestEvent) => void) => Promise<void>;
+  efforts: (model: string) => Promise<string[]>;
 }
 
 export const liveEndpointsApi: EndpointsApi = {
@@ -131,4 +132,5 @@ export const liveEndpointsApi: EndpointsApi = {
   remove: endpointDelete,
   setDefault: endpointSetDefault,
   test: endpointTest,
+  efforts: endpointEfforts,
 };

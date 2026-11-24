@@ -28,9 +28,7 @@ const seed: EndpointView[] = [
     location: "cloud",
     hasKey: true,
     effort: null,
-    compat: null,
     proxy: null,
-    fallbacks: null,
     contextTokens: null,
     tools: "yes",
     isDefault: true,
@@ -44,9 +42,7 @@ const seed: EndpointView[] = [
     location: "private",
     hasKey: false,
     effort: null,
-    compat: null,
     proxy: null,
-    fallbacks: null,
     contextTokens: 32768,
     tools: "unknown",
     isDefault: false,
@@ -98,6 +94,14 @@ function fakeApi(): EndpointsApi {
         onEvent({ kind: "text", text: piece });
       }
       onEvent({ kind: "done", inputTokens: 12, outputTokens: 2 });
+    },
+    // A rough copy of the backend's model table, enough to see the field change.
+    efforts: async (model) => {
+      if (/^claude-(opus|sonnet)-4-6/.test(model)) {
+        return ["low", "medium", "high", "max"];
+      }
+      const known = model.startsWith("claude-") && !model.startsWith("claude-haiku-4-5");
+      return known ? ["low", "medium", "high", "xhigh", "max"] : [];
     },
   };
 }

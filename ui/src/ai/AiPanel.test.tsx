@@ -80,12 +80,17 @@ describe("AiPanel: empty state (F-AI-01)", () => {
 });
 
 describe("AiPanel: conversation", () => {
-  it("shows the read-only mark and the endpoint name", async () => {
+  it("has the title, the read-only mark and the icon buttons in the header, and no endpoint name (figure 5)", async () => {
     await mount();
+    const head = document.querySelector(".srx-ai__head") as HTMLElement;
 
-    expect(screen.getByText("Read-only")).toBeTruthy();
-    // The header names the endpoint; the picker above the box names the model with it.
-    expect(document.querySelector(".srx-ai__endpoint")?.textContent).toBe("Lab vLLM");
+    expect(within(head).getByText("AI")).toBeTruthy();
+    expect(within(head).getByText("Read-only")).toBeTruthy();
+    // The model picker above the box names the model; the header does not repeat it.
+    expect(within(head).queryByText("Lab vLLM")).toBeNull();
+    expect(head.querySelector(".srx-ai__endpoint")).toBeNull();
+    const buttons = [...(head.querySelector(".srx-ai__acts")?.children ?? [])].map((b) => b.getAttribute("aria-label"));
+    expect(buttons).toEqual(["Conversation history", "New chat", "Fold AI sidebar"]);
   });
 
   it("shows messages as text, never as markup (RL-15)", async () => {
@@ -143,6 +148,20 @@ describe("AiPanel: conversation", () => {
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(api.calls).toEqual(["stop"]));
+  });
+
+  it("lets the input box be made taller from a splitter on its top edge (DESIGN.md 3.6)", async () => {
+    await mount();
+
+    const sep = screen.getByRole("separator", { name: "Resize input box" });
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(sep.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(box.style.height).toBe("88px");
+
+    fireEvent.keyDown(sep, { key: "ArrowUp" });
+
+    expect(box.style.height).toBe("104px");
+    expect(localStorage.getItem("serux.layout.composerHeight")).toBe("104");
   });
 
   it("marks the panel and its input box as places for the keys (RL-27)", async () => {

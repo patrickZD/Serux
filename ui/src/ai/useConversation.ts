@@ -39,10 +39,6 @@ export interface Conversation {
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
-  /** Devices this conversation has been handled for, in the order they first came. */
-  devicesUsed: readonly string[];
-  /** Replaces them, for a conversation that was opened from the history. */
-  setDevicesUsed: (ids: readonly string[]) => void;
 }
 
 /** The default endpoint, read again whenever `version` changes. */
@@ -163,10 +159,6 @@ export function useConversation(
   const [opError, setOpError] = useState<OpErrorCode | null>(null);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
   const resync = useCallback(() => setGeneration((g) => g + 1), []);
-  // The devices this conversation was handled for (DESIGN.md 3.6). Kept here and not
-  // read back from the backend after every turn; a conversation opened from the
-  // history gets them from its record instead.
-  const [devicesUsed, setDevicesUsed] = useState<readonly string[]>([]);
   const { chat } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
@@ -194,27 +186,18 @@ export function useConversation(
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
     preview: (text, refs = []) => api.preview(device, text, refs),
+    // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
     send: async (text, refs = [], confirmLarge = false) => {
       if (text.trim() === "") {
         return false;
       }
-      const sent = await run(() => api.send(device, text, refs, confirmLarge));
-      if (sent && device !== null) {
-        setDevicesUsed((ids) => (ids.includes(device) ? ids : [...ids, device]));
-      }
-      return sent;
+      return run(() => api.send(device, text, refs, confirmLarge));
     },
     stop: async () => void (await run(() => api.stop())),
     retry: async () => void (await run(() => api.retry())),
     continueSteps: async () => void (await run(() => api.continueSteps())),
-    newChat: async () => {
-      if (await run(() => api.newChat())) {
-        setDevicesUsed([]);
-      }
-    },
+    newChat: async () => void (await run(() => api.newChat())),
     answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
     switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
-    devicesUsed,
-    setDevicesUsed,
   };
 }

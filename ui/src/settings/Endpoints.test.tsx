@@ -24,14 +24,15 @@ const view = (over: Partial<EndpointView> = {}): EndpointView => ({
   location: "cloud",
   hasKey: true,
   effort: null,
-  compat: null,
   proxy: null,
-  fallbacks: null,
   contextTokens: null,
   tools: "yes",
   isDefault: true,
   ...over,
 });
+
+const ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const BEFORE_XHIGH = ["low", "medium", "high", "max"];
 
 const lab = (over: Partial<EndpointView> = {}): EndpointView =>
   view({
@@ -61,6 +62,7 @@ const setup = (endpoints: EndpointView[] = [view(), lab()], over: Partial<Endpoi
     remove: vi.fn(async () => undefined),
     setDefault: vi.fn(async () => undefined),
     test: vi.fn(async () => undefined),
+    efforts: vi.fn(async (model: string) => (model === "" ? [] : ALL_EFFORTS)),
     ...over,
   };
   render(<Endpoints api={api} />);
@@ -114,6 +116,7 @@ describe("Endpoints section", () => {
       remove: vi.fn(),
       setDefault: vi.fn(),
       test: vi.fn(),
+      efforts: vi.fn(),
     };
     render(<Endpoints api={api} />);
     const alert = await screen.findByRole("alert");
@@ -169,11 +172,21 @@ describe("adding an endpoint", () => {
 
   it("offers thinking effort for Anthropic and the context size for an OpenAI-compatible endpoint", async () => {
     await open();
-    expect(screen.getByLabelText("Thinking effort")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    expect(await screen.findByLabelText("Thinking effort")).toBeTruthy();
     expect(screen.queryByLabelText("Context size (tokens)")).toBeNull();
     fireEvent.change(screen.getByLabelText("Protocol"), { target: { value: "openai" } });
     expect(screen.getByLabelText("Context size (tokens)")).toBeTruthy();
     expect(screen.queryByLabelText("Thinking effort")).toBeNull();
+  });
+
+  it("has no compatibility or refusal-fallback setting", async () => {
+    await open();
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    await screen.findByLabelText("Thinking effort");
+    expect(screen.queryByLabelText(/compatib/i)).toBeNull();
+    expect(screen.queryByLabelText(/fallback|refused/i)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("sends no Anthropic-only setting for an OpenAI-compatible endpoint", async () => {
@@ -189,12 +202,13 @@ describe("adding an endpoint", () => {
       expect.objectContaining({
         protocol: "openai",
         effort: null,
-        compat: null,
-        fallbacks: null,
         contextTokens: 32768,
         key: { kind: "keep" },
       }),
     );
+    const sent = vi.mocked(api.save).mock.calls[0]?.[0];
+    expect(sent).not.toHaveProperty("compat");
+    expect(sent).not.toHaveProperty("fallbacks");
   });
 
   it("keeps the form open and shows the reason when the save is refused", async () => {
@@ -268,6 +282,102 @@ describe("editing an endpoint", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.save).toHaveBeenCalled());
     expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ key: { kind: "remove" } }));
+  });
+});
+
+describe("thinking effort follows the model (DESIGN.md 4.10.3)", () => {
+  const editClaude = async (over: Partial<EndpointView>, efforts: EndpointsApi["efforts"]) => {
+    const api = setup([view(over), lab()], { efforts });
+    const claude = within(await screen.findByRole("listitem", { name: "Claude" }));
+    fireEvent.click(claude.getByRole("button", { name: "Edit" }));
+    return api;
+  };
+  const optionsOf = (select: HTMLElement) =>
+    Array.from((select as HTMLSelectElement).options).map((o) => o.textContent);
+  const save = async (api: EndpointsApi) => {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    return vi.mocked(api.save).mock.calls[0]?.[0];
+  };
+
+  it("lists only the levels the model accepts, after the default", async () => {
+    const efforts = vi.fn(async () => BEFORE_XHIGH);
+    await editClaude({ model: "claude-opus-4-6" }, efforts);
+    const select = await screen.findByLabelText("Thinking effort");
+    expect(optionsOf(select)).toEqual(["Default (high)", "Low", "Medium", "High", "Maximum"]);
+    expect(efforts).toHaveBeenCalledWith("claude-opus-4-6");
+  });
+
+  it("hides thinking effort when the model accepts none", async () => {
+    const efforts = vi.fn(async (model: string) => (model === "claude-haiku-4-5" ? [] : ALL_EFFORTS));
+    await editClaude({}, efforts);
+    await screen.findByLabelText("Thinking effort");
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-haiku-4-5" } });
+    await waitFor(() => expect(screen.queryByLabelText("Thinking effort")).toBeNull());
+  });
+
+  it("saves the default when the saved level is not one the model accepts", async () => {
+    const api = await editClaude({ model: "claude-opus-4-6", effort: "xhigh" }, vi.fn(async () => BEFORE_XHIGH));
+    const select = (await screen.findByLabelText("Thinking effort")) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    expect(await save(api)).toMatchObject({ effort: null });
+  });
+
+  it("saves the default when the model accepts no level at all", async () => {
+    const efforts = vi.fn(async () => []);
+    const api = await editClaude({ model: "claude-haiku-4-5", effort: "high" }, efforts);
+    await waitFor(() => expect(efforts).toHaveBeenCalledWith("claude-haiku-4-5"));
+    await act(async () => {});
+    expect(await save(api)).toMatchObject({ effort: null });
+  });
+
+  it("keeps a saved level the model accepts and sends a chosen one", async () => {
+    const api = await editClaude({ effort: "max" }, vi.fn(async () => ALL_EFFORTS));
+    const select = (await screen.findByLabelText("Thinking effort")) as HTMLSelectElement;
+    expect(select.value).toBe("max");
+    fireEvent.change(select, { target: { value: "low" } });
+    expect(await save(api)).toMatchObject({ effort: "low" });
+  });
+
+  it("asks once typing pauses, about 300 ms later, and drops an answer for a name no longer in the field", async () => {
+    const pending = new Map<string, (levels: string[]) => void>();
+    const askedAt = new Map<string, number>();
+    const efforts = vi.fn((model: string) => {
+      askedAt.set(model, performance.now());
+      if (model === "claude-opus-5-5") {
+        return Promise.resolve(ALL_EFFORTS);
+      }
+      return new Promise<string[]>((resolve) => pending.set(model, resolve));
+    });
+    await editClaude({}, efforts);
+    await screen.findByLabelText("Thinking effort");
+    const model = screen.getByLabelText("Model");
+
+    const typedAt = performance.now();
+    fireEvent.change(model, { target: { value: "claude-o" } });
+    fireEvent.change(model, { target: { value: "claude-opus-4-6" } });
+    expect(efforts).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(pending.has("claude-opus-4-6")).toBe(true));
+    expect(efforts.mock.calls.map(([name]) => name)).toEqual(["claude-opus-5-5", "claude-opus-4-6"]);
+    expect((askedAt.get("claude-opus-4-6") ?? 0) - typedAt).toBeGreaterThanOrEqual(250);
+
+    fireEvent.change(model, { target: { value: "claude-haiku-4-5" } });
+    await waitFor(() => expect(pending.has("claude-haiku-4-5")).toBe(true));
+    await act(async () => pending.get("claude-haiku-4-5")?.([]));
+    expect(screen.queryByLabelText("Thinking effort")).toBeNull();
+    // The answer for the earlier name arrives late and must not bring the field back.
+    await act(async () => pending.get("claude-opus-4-6")?.(BEFORE_XHIGH));
+    expect(screen.queryByLabelText("Thinking effort")).toBeNull();
+  });
+
+  it("does not ask about an OpenAI-compatible endpoint's model", async () => {
+    const api = setup();
+    const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
+    fireEvent.click(labRow.getByRole("button", { name: "Edit" }));
+    await screen.findByLabelText("Context size (tokens)");
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(api.efforts).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Thinking effort")).toBeNull();
   });
 });
 
@@ -353,5 +463,14 @@ describe("delete, default and test", () => {
     const alert = await within(row("Claude")).findByRole("alert");
     expect(alert.textContent).toMatch(/network access is turned off/i);
     expect(alert.textContent).not.toContain("RAW-INTERNAL-TEXT");
+  });
+
+  it("says a 400 is the endpoint rejecting the request settings, with no setting to switch", async () => {
+    const test = vi.fn(async () => Promise.reject({ code: "invalidRequest", message: "x" }));
+    setup([view(), lab()], { test });
+    const claude = within(await screen.findByRole("listitem", { name: "Claude" }));
+    fireEvent.click(claude.getByRole("button", { name: "Test connection" }));
+    const alert = await within(row("Claude")).findByRole("alert");
+    expect(alert.textContent).toBe("The endpoint rejected the request settings.");
   });
 });

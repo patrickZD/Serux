@@ -53,6 +53,7 @@ vi.mock("../settings/endpointsApi", async (importOriginal) => ({
     remove: async () => undefined,
     setDefault: async () => undefined,
     test: async () => undefined,
+    efforts: async () => [],
   },
 }));
 vi.mock("../settings/storageApi", () => ({
@@ -332,9 +333,7 @@ describe("the canary endpoint key in the settings form (AC-65)", () => {
     location: "cloud",
     hasKey: true,
     effort: null,
-    compat: null,
     proxy: null,
-    fallbacks: null,
     contextTokens: null,
     tools: "yes",
     isDefault: true,
@@ -347,6 +346,7 @@ describe("the canary endpoint key in the settings form (AC-65)", () => {
       remove: vi.fn(async () => undefined),
       setDefault: vi.fn(async () => undefined),
       test: vi.fn(async () => undefined),
+      efforts: vi.fn(async () => ["low", "medium", "high", "xhigh", "max"]),
     };
     render(<Endpoints api={api} />);
     fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));

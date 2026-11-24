@@ -291,6 +291,73 @@ fn ai_commands_a_cloud_endpoint_sends_at_once_with_the_secret_redacted() {
         .contains("cloud_consent"));
 }
 
+/// A known-format token next to a device word and a tag word.
+const OLD_SETTINGS_TEXT: &str = "use AKIAIOSFODNN7EXAMPLE for Falcon and Osprey";
+
+/// What an earlier build let the person store: a category switched off on the
+/// device, a device word and a word on one of its tags. The fields stay on disk.
+fn store_old_redaction_settings(r: &Rig) {
+    let catalog = &r.env.catalog;
+    let settings = serux_store::device::AiSettings {
+        endpoint: None,
+        redaction_off: vec!["known_token".into()],
+        custom_terms: vec!["Falcon".into()],
+    };
+    catalog.set_device_ai("thor-a", settings).unwrap();
+    catalog.create_tag("Acme", None).unwrap();
+    catalog
+        .set_tag_terms("acme", vec!["Osprey".into()])
+        .unwrap();
+    let form = DeviceForm {
+        name: "Thor A".into(),
+        tags: vec!["acme".into()],
+        ..DeviceForm::default()
+    };
+    catalog.update_device("thor-a", form).unwrap();
+    assert_eq!(
+        catalog.custom_terms_of("thor-a").unwrap(),
+        ["Falcon", "Osprey"]
+    );
+}
+
+/// DESIGN.md F-DEV-07, 4.11 (2026-11-24): every category stays on and custom
+/// words are not applied, whatever the device and its tags have stored.
+#[test]
+fn redaction_stored_device_settings_neither_switch_a_category_off_nor_add_words() {
+    let r = rig(vec![answer()]);
+    store_old_redaction_settings(&r);
+
+    r.send(OLD_SETTINGS_TEXT).unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let sent = format!("{:?}", r.adapter.requests()[0].history);
+    assert!(!sent.contains("AKIAIOSFODNN7EXAMPLE"), "{sent}");
+    assert!(sent.contains("<REDACTED:known_token>"), "{sent}");
+    assert!(sent.contains("Falcon") && sent.contains("Osprey"), "{sent}");
+    assert!(!sent.contains("<CUSTOM_"), "{sent}");
+    let device = r.env.catalog.device("thor-a").unwrap();
+    assert_eq!(device.redaction_off, ["known_token"], "kept on disk");
+    assert_eq!(device.custom_terms, ["Falcon"], "kept on disk");
+}
+
+#[test]
+fn redaction_stored_device_settings_are_not_read_by_the_preview_either() {
+    let r = rig(vec![]);
+    store_old_redaction_settings(&r);
+
+    let shown = outbound(&r)
+        .preview(None, Some("thor-a"), OLD_SETTINGS_TEXT, &[])
+        .unwrap();
+
+    assert!(
+        shown.text.contains("<REDACTED:known_token>"),
+        "{}",
+        shown.text
+    );
+    assert!(shown.text.contains("Falcon and Osprey"), "{}", shown.text);
+    assert!(!shown.text.contains("<CUSTOM_"), "{}", shown.text);
+}
+
 #[test]
 fn ai_commands_a_redactor_failure_sends_nothing_and_audits_the_redaction_error() {
     let r = rig(vec![answer()]);

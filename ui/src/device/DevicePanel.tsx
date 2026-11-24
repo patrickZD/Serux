@@ -1,6 +1,6 @@
 import "./device.css";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { endpointList, type EndpointView } from "../settings/endpointsApi";
@@ -33,23 +33,62 @@ function aiChanged(device: DeviceView, ai: AiSettingsForm): boolean {
 type Mode =
   { kind: "list" } | { kind: "new" } | { kind: "edit"; device: DeviceView };
 
+type Tab = "devices" | "tags";
+
+function messageOf(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
 /**
- * Device management: the list, the new and edit form, and the tag library
- * (mockup figure 8, F-DEV-01, F-DEV-06). A load failure is shown as an error and
- * never as an empty list, because an empty list looks like "no data" and invites
- * the user to create what is already there. `startNew` opens on the new-device
- * form, for Device, New device in the menu.
+ * Escape for the page: calls `run` (cancel the delete question, or close the
+ * page) unless something inside already used the key.
  */
-export function DevicePanel({ startNew = false }: { startNew?: boolean }) {
-  const { t } = useTranslation();
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>(startNew ? { kind: "new" } : { kind: "list" });
-  const [tab, setTab] = useState<"devices" | "tags">("devices");
+function escapeKey(run: (() => void) | undefined) {
+  return (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" && !e.defaultPrevented && run !== undefined) {
+      e.preventDefault();
+      run();
+    }
+  };
+}
+
+/**
+ * Focus `page` each time it becomes shown (on open, and when the device form
+ * closes), so Escape reaches it without a click first.
+ */
+function useFocusWhenShown(page: React.RefObject<HTMLElement | null>, shown: boolean) {
+  useEffect(() => {
+    if (shown) page.current?.focus();
+  }, [page, shown]);
+}
+
+/** Saving the form and deleting a device. Each answer replaces the catalog. */
+function useDeviceActions(mode: Mode, setMode: (mode: Mode) => void, setCatalog: (next: Catalog) => void) {
   const [deleting, setDeleting] = useState<DeviceView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
+  const save = async (form: DeviceFormData) => {
+    const editing = mode.kind === "edit" ? mode.device : null;
+    let next = editing !== null ? await updateDevice(editing.id, form) : await createDevice(form);
+    if (editing !== null && form.ai !== undefined && aiChanged(editing, form.ai)) {
+      next = await setDeviceAi(editing.id, form.ai);
+    }
+    setCatalog(next);
+    setMode({ kind: "list" });
+  };
+  const confirmDelete = (device: DeviceView) => {
+    setError(null);
+    deleteDevice(device.id)
+      .then(setCatalog)
+      .catch((reason: unknown) => setError(messageOf(reason)))
+      .finally(() => setDeleting(null));
+  };
+  return { deleting, setDeleting, error, save, confirmDelete };
+}
 
+/** The catalog, read once. A failure is kept as its message, never as an empty list. */
+function useCatalog() {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     getCatalog()
@@ -57,19 +96,21 @@ export function DevicePanel({ startNew = false }: { startNew?: boolean }) {
         if (alive) setCatalog(value);
       })
       .catch((reason: unknown) => {
-        if (alive)
-          setLoadError(
-            reason instanceof Error ? reason.message : String(reason),
-          );
+        if (alive) setLoadError(messageOf(reason));
       });
     return () => {
       alive = false;
     };
   }, []);
+  return { catalog, setCatalog, loadError };
+}
 
-  // The AI egress section of the edit window lists the endpoints. A failure
-  // leaves the list empty; the section still shows the other settings.
-  const editing = mode.kind === "edit";
+/**
+ * The endpoints the edit window's AI egress section lists. A failure leaves
+ * the list empty; the section still offers the default.
+ */
+function useEndpoints(editing: boolean): EndpointView[] {
+  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
   useEffect(() => {
     if (!editing) {
       return;
@@ -86,163 +127,219 @@ export function DevicePanel({ startNew = false }: { startNew?: boolean }) {
       alive = false;
     };
   }, [editing]);
+  return endpoints;
+}
 
-  if (loadError !== null) {
+/**
+ * The page's one header row (DESIGN.md 3.7, 2026-11-24): the title, the
+ * devices / tags switch, New device, and the close button at the right end,
+ * as in the conversation history header (DESIGN.md 4.9.13).
+ */
+function PanelHead(props: {
+  titleId: string;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  onNew?: () => void;
+  onClose?: () => void;
+}) {
+  const { t } = useTranslation();
+  const tabButton = (tab: Tab, label: string) => (
+    <button type="button" role="tab" aria-selected={props.tab === tab} onClick={() => props.onTab(tab)}>
+      {label}
+    </button>
+  );
+  return (
+    <header className="srx-panel__hd">
+      <h2 id={props.titleId}>{t("device.panelTitle")}</h2>
+      <div role="tablist" className="srx-panel__tabs">
+        {tabButton("devices", t("device.tabDevices"))}
+        {tabButton("tags", t("device.tabTags"))}
+      </div>
+      <div className="srx-panel__end">
+        {props.onNew !== undefined && (
+          <button type="button" className="srx-panel__primary" onClick={props.onNew}>
+            {t("device.newDevice")}
+          </button>
+        )}
+        {props.onClose !== undefined && (
+          <button
+            type="button"
+            className="srx-panel__icon"
+            title={t("app.close")}
+            aria-label={t("app.close")}
+            onClick={props.onClose}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/** One row per device: name, model and version, tags, edit and delete. */
+function DeviceList(props: {
+  catalog: Catalog;
+  onEdit: (device: DeviceView) => void;
+  onDelete: (device: DeviceView) => void;
+}) {
+  const { t } = useTranslation();
+  const tagById = new Map(props.catalog.tags.map((tag) => [tag.id, tag]));
+  return (
+    <ul className="srx-panel__list">
+      {props.catalog.devices.map((device) => (
+        <li key={device.id} className="srx-panel__row">
+          <div className="srx-panel__main">
+            <strong>{device.name}</strong>
+            {(device.modelNo !== null || device.softwareVersion !== null) && (
+              <span className="srx-panel__meta">
+                {[device.modelNo, device.softwareVersion].filter((v) => v !== null).join(" · ")}
+              </span>
+            )}
+          </div>
+          <TagPillRow tags={device.tags.flatMap((id) => tagById.get(id) ?? [])} />
+          <div className="srx-panel__actions">
+            <button
+              type="button"
+              className="srx-panel__icon"
+              aria-label={t("device.editDevice", { name: device.name })}
+              onClick={() => props.onEdit(device)}
+            >
+              <Icon name="edit" />
+            </button>
+            <button
+              type="button"
+              className="srx-panel__icon"
+              aria-label={t("device.deleteDevice", { name: device.name })}
+              onClick={() => props.onDelete(device)}
+            >
+              <Icon name="trash" />
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Asks before a device is deleted. Escape cancels it (handled by the page). */
+function DeleteQuestion({ device, act }: { device: DeviceView; act: ReturnType<typeof useDeviceActions> }) {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-dialog-backdrop">
+      <DraggableCard role="alertdialog" aria-modal="true" className="srx-panel__confirm">
+        <p>{t("device.deleteQuestion", { name: device.name })}</p>
+        <div className="srx-panel__confirm-actions">
+          <button type="button" onClick={() => act.setDeleting(null)}>
+            {t("device.cancel")}
+          </button>
+          <button type="button" className="srx-panel__danger" onClick={() => act.confirmDelete(device)}>
+            {t("device.confirmDelete")}
+          </button>
+        </div>
+      </DraggableCard>
+    </div>
+  );
+}
+
+/** What is under the header: the load state, then the device list or the tag library. */
+function PanelBody(props: {
+  catalog: Catalog | null;
+  loadError: string | null;
+  error: string | null;
+  tab: Tab;
+  onCatalog: (next: Catalog) => void;
+  onEdit: (device: DeviceView) => void;
+  onDelete: (device: DeviceView) => void;
+}) {
+  const { t } = useTranslation();
+  const { catalog } = props;
+  if (props.loadError !== null) {
     return (
       <div role="alert" className="srx-panel__alert">
-        {t("device.loadFailed")} {loadError}
+        {t("device.loadFailed")} {props.loadError}
       </div>
     );
   }
   if (catalog === null) {
     return <p className="srx-panel__empty">{t("device.loading")}</p>;
   }
+  return (
+    <>
+      {props.error !== null && (
+        <div role="alert" className="srx-panel__alert">
+          {props.error}
+        </div>
+      )}
+      {props.tab === "tags" ? (
+        <TagManager catalog={catalog} onChange={props.onCatalog} />
+      ) : catalog.devices.length === 0 ? (
+        <p className="srx-panel__empty">{t("device.noDevices")}</p>
+      ) : (
+        <DeviceList catalog={catalog} onEdit={props.onEdit} onDelete={props.onDelete} />
+      )}
+    </>
+  );
+}
 
-  const tagById = new Map(catalog.tags.map((tag) => [tag.id, tag]));
+/**
+ * Device management: the list, the new and edit form, and the tag library
+ * (mockup figure 8, F-DEV-01, F-DEV-06). A load failure is shown as an error and
+ * never as an empty list, because an empty list looks like "no data" and invites
+ * the user to create what is already there. `startNew` opens on the new-device
+ * form, for Device, New device in the menu.
+ *
+ * Escape closes the page unless something inside used it; with the delete
+ * question open it only cancels the question (DESIGN.md 3.7, 2026-11-24). The
+ * page takes the focus when it shows, so Escape works without a click first.
+ */
+export function DevicePanel({ startNew = false, onClose }: { startNew?: boolean; onClose?: () => void }) {
+  const titleId = useId();
+  const { catalog, setCatalog, loadError } = useCatalog();
+  const [mode, setMode] = useState<Mode>(startNew ? { kind: "new" } : { kind: "list" });
+  const [tab, setTab] = useState<Tab>("devices");
+  const act = useDeviceActions(mode, setMode, setCatalog);
+  const endpoints = useEndpoints(mode.kind === "edit");
+  const page = useRef<HTMLElement>(null);
+  useFocusWhenShown(page, mode.kind === "list" || catalog === null);
+  const { deleting } = act;
 
-  const save = async (form: DeviceFormData) => {
-    let next =
-      mode.kind === "edit"
-        ? await updateDevice(mode.device.id, form)
-        : await createDevice(form);
-    if (mode.kind === "edit" && form.ai !== undefined && aiChanged(mode.device, form.ai)) {
-      next = await setDeviceAi(mode.device.id, form.ai);
-    }
-    setCatalog(next);
-    setMode({ kind: "list" });
-  };
-
-  const confirmDelete = (device: DeviceView) => {
-    setError(null);
-    deleteDevice(device.id)
-      .then(setCatalog)
-      .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      })
-      .finally(() => setDeleting(null));
-  };
-
-  if (mode.kind !== "list") {
+  if (mode.kind !== "list" && catalog !== null) {
     return (
       <DeviceForm
         catalog={catalog}
         initial={mode.kind === "edit" ? mode.device : undefined}
         endpoints={endpoints}
-        onSubmit={save}
+        onSubmit={act.save}
         onCancel={() => setMode({ kind: "list" })}
       />
     );
   }
-
   return (
-    <section className="srx-panel">
-      <header className="srx-panel__hd">
-        <h2>{t("device.panelTitle")}</h2>
-        <div role="tablist" className="srx-panel__tabs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "devices"}
-            onClick={() => setTab("devices")}
-          >
-            {t("device.tabDevices")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "tags"}
-            onClick={() => setTab("tags")}
-          >
-            {t("device.tabTags")}
-          </button>
-        </div>
-        {tab === "devices" && (
-          <button
-            type="button"
-            className="srx-panel__primary"
-            onClick={() => setMode({ kind: "new" })}
-          >
-            {t("device.newDevice")}
-          </button>
-        )}
-      </header>
-      {error !== null && (
-        <div role="alert" className="srx-panel__alert">
-          {error}
-        </div>
-      )}
-
-      {tab === "tags" ? (
-        <TagManager catalog={catalog} onChange={setCatalog} />
-      ) : catalog.devices.length === 0 ? (
-        <p className="srx-panel__empty">{t("device.noDevices")}</p>
-      ) : (
-        <ul className="srx-panel__list">
-          {catalog.devices.map((device) => (
-            <li key={device.id} className="srx-panel__row">
-              <div className="srx-panel__main">
-                <strong>{device.name}</strong>
-                {(device.modelNo !== null ||
-                  device.softwareVersion !== null) && (
-                  <span className="srx-panel__meta">
-                    {[device.modelNo, device.softwareVersion]
-                      .filter((v) => v !== null)
-                      .join(" · ")}
-                  </span>
-                )}
-              </div>
-              <TagPillRow
-                tags={device.tags.flatMap((id) => {
-                  const tag = tagById.get(id);
-                  return tag === undefined ? [] : [tag];
-                })}
-              />
-              <div className="srx-panel__actions">
-                <button
-                  type="button"
-                  className="srx-panel__icon"
-                  aria-label={t("device.editDevice", { name: device.name })}
-                  onClick={() => setMode({ kind: "edit", device })}
-                >
-                  <Icon name="edit" />
-                </button>
-                <button
-                  type="button"
-                  className="srx-panel__icon"
-                  aria-label={t("device.deleteDevice", { name: device.name })}
-                  onClick={() => setDeleting(device)}
-                >
-                  <Icon name="trash" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {deleting !== null && (
-        <div className="srx-dialog-backdrop">
-          <DraggableCard
-            role="alertdialog"
-            aria-modal="true"
-            className="srx-panel__confirm"
-          >
-            <p>{t("device.deleteQuestion", { name: deleting.name })}</p>
-            <div className="srx-panel__confirm-actions">
-              <button type="button" onClick={() => setDeleting(null)}>
-                {t("device.cancel")}
-              </button>
-              <button
-                type="button"
-                className="srx-panel__danger"
-                onClick={() => confirmDelete(deleting)}
-              >
-                {t("device.confirmDelete")}
-              </button>
-            </div>
-          </DraggableCard>
-        </div>
-      )}
+    <section
+      className="srx-panel"
+      ref={page}
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      onKeyDown={escapeKey(deleting === null ? onClose : () => act.setDeleting(null))}
+    >
+      <PanelHead
+        titleId={titleId}
+        tab={tab}
+        onTab={setTab}
+        onNew={catalog !== null && tab === "devices" ? () => setMode({ kind: "new" }) : undefined}
+        onClose={onClose}
+      />
+      <PanelBody
+        catalog={catalog}
+        loadError={loadError}
+        error={act.error}
+        tab={tab}
+        onCatalog={setCatalog}
+        onEdit={(device) => setMode({ kind: "edit", device })}
+        onDelete={act.setDeleting}
+      />
+      {deleting !== null && <DeleteQuestion device={deleting} act={act} />}
     </section>
   );
 }

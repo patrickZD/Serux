@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use serux_llm::{AnthropicConfig, Compat, Effort, Egress, KeyProvider, OpenAiConfig, SecretKey};
+use serux_llm::{AnthropicConfig, Effort, Egress, KeyProvider, OpenAiConfig, SecretKey};
 use serux_network::{Mode, Purpose, Target};
 use serux_store::credential::CredentialVault;
 use serux_store::endpoints::{self as store, Endpoint, Endpoints};
@@ -89,21 +89,12 @@ fn effort(e: store::Effort) -> Effort {
     }
 }
 
-fn compat(c: store::Compat) -> Compat {
-    match c {
-        store::Compat::Auto => Compat::Auto,
-        store::Compat::Minimal => Compat::Minimal,
-    }
-}
-
 pub fn anthropic_config(e: &Endpoint, mode: Mode) -> AnthropicConfig {
     AnthropicConfig {
         base_url: e.base_url.clone(),
         model: e.model.clone(),
         key_ref: e.key_ref.as_ref().map(ToString::to_string),
         effort: effort(e.effort_or_default()),
-        compat: compat(e.compat_or_default()),
-        fallbacks: e.fallbacks_or_default(),
         proxy: e.proxy.clone(),
         loopback_only: mode == Mode::Disabled,
         max_retries: MAX_RETRIES,
@@ -143,7 +134,6 @@ model = "claude-opus-5-5"
 location = "cloud"
 key_ref = "cred://endpoint/main"
 effort = "xhigh"
-fallbacks = false
 
 [[endpoint]]
 id = "lab"
@@ -220,7 +210,6 @@ proxy = "http://127.0.0.1:3128"
         assert_eq!(cfg.model, "claude-opus-5-5");
         assert_eq!(cfg.key_ref.as_deref(), Some("cred://endpoint/main"));
         assert_eq!(cfg.effort, serux_llm::Effort::Xhigh);
-        assert!(!cfg.fallbacks);
         assert!(!cfg.loopback_only);
         assert_eq!(cfg.max_retries, 3);
         assert_eq!(cfg.backoff_base, std::time::Duration::from_secs(1));

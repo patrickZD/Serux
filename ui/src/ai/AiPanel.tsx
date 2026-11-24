@@ -30,7 +30,7 @@ export interface AiPanelProps {
   deviceEndpoint?: string | null;
   /** Saves the endpoint the person picked as that device's own. Not called without a device. */
   onRememberEndpoint?: (device: string, endpointId: string) => Promise<void>;
-  /** The name of a device id, for the device tag and the history; `null` when unknown. */
+  /** The name of a device id, for the history list; `null` when unknown. */
   deviceName?: (id: string) => string | null;
   /** At least one connection is open. */
   connectionOpen: boolean;
@@ -56,37 +56,6 @@ export interface AiPanelProps {
    * the window decides when the key counts, so a changed key in the settings works (T65, RL-27).
    */
   registerStop?: (stop: (() => boolean) | null) => void;
-}
-
-/**
- * Which device the next message is handled for, and which others this conversation
- * already covered (DESIGN.md 3.6). The conversation itself is not tied to a device:
- * every message goes with the device of the selected tab, so a change of tab changes
- * what redaction and the device context apply to.
- */
-function DeviceTag({
-  device,
-  used,
-  nameOf,
-}: {
-  device: string | null;
-  used: readonly string[];
-  nameOf: (id: string) => string | null;
-}) {
-  const { t } = useTranslation();
-  const others = used.filter((id) => id !== device).map((id) => nameOf(id) ?? t("history.deletedDevice"));
-  return (
-    <div className="srx-ai__device" title={t("ai.device.tip")}>
-      <span>
-        {t("ai.device.next", {
-          name: device === null ? t("ai.device.none") : (nameOf(device) ?? t("history.deletedDevice")),
-        })}
-      </span>
-      {others.length > 0 && (
-        <span className="srx-ai__device-warn">{t("ai.device.also", { names: others.join(", ") })}</span>
-      )}
-    </div>
-  );
 }
 
 /** The line above the box: what the turn is doing, or how it ended. */
@@ -145,42 +114,39 @@ function Header({
   onHistory: () => void;
 }) {
   const { t } = useTranslation();
+  // Figure 5: title, mode, then history, new and fold at the right end. The model is
+  // named by the picker above the box, so the header does not repeat it.
   return (
     <div className="srx-ai__head">
       <span className="srx-ai__title">{t("ai.title")}</span>
       <span className="srx-ai__mode" title={t("ai.readOnlyTip")}>
         {t("ai.readOnly")}
       </span>
-      <span className="srx-ai__endpoint">{conv.endpoint?.name ?? ""}</span>
       <ChatTag conv={conv} />
-      <button
-        type="button"
-        className="srx-ai__icon"
-        title={t("ai.newChat")}
-        aria-label={t("ai.newChat")}
-        disabled={conv.chat === null}
-        onClick={() => void conv.newChat()}
-      >
-        <Icon name="plus" size={14} />
-      </button>
-      <button
-        type="button"
-        className="srx-ai__icon"
-        title={t("ai.history")}
-        aria-label={t("ai.history")}
-        onClick={onHistory}
-      >
-        <Icon name="history" size={14} />
-      </button>
-      <button
-        type="button"
-        className="srx-ai__icon"
-        title={t("ai.fold")}
-        aria-label={t("ai.fold")}
-        onClick={onToggle}
-      >
-        <Icon name="aiPanelClose" size={14} />
-      </button>
+      <div className="srx-ai__acts">
+        <button
+          type="button"
+          className="srx-ai__icon"
+          title={t("ai.history")}
+          aria-label={t("ai.history")}
+          onClick={onHistory}
+        >
+          <Icon name="history" size={14} />
+        </button>
+        <button
+          type="button"
+          className="srx-ai__icon"
+          title={t("ai.newChat")}
+          aria-label={t("ai.newChat")}
+          disabled={conv.chat === null}
+          onClick={() => void conv.newChat()}
+        >
+          <Icon name="plus" size={14} />
+        </button>
+        <button type="button" className="srx-ai__icon" title={t("ai.fold")} aria-label={t("ai.fold")} onClick={onToggle}>
+          <Icon name="aiPanelClose" size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -330,6 +296,7 @@ export function AiPanel(props: AiPanelProps) {
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
+  const panelRef = useRef<HTMLElement>(null);
   const { registerStop } = props;
   useEffect(() => {
     registerStop?.(() => {
@@ -379,7 +346,7 @@ export function AiPanel(props: AiPanelProps) {
   return (
     // `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
     // terminal Esc goes to the device.
-    <aside className="srx-ai" aria-label={t("ai.title")} data-focus-scope="ai">
+    <aside ref={panelRef} className="srx-ai" aria-label={t("ai.title")} data-focus-scope="ai">
       <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryQuery("")} />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
@@ -390,6 +357,7 @@ export function AiPanel(props: AiPanelProps) {
           <NoConnection show={!conv.hasConnection} />
           <Composer
             conv={conv}
+            panelRef={panelRef}
             references={props.references}
             onReferencesChange={props.onReferencesChange}
             onJump={props.onJumpReference}
@@ -402,7 +370,6 @@ export function AiPanel(props: AiPanelProps) {
               openModels: () => setPickerOpen(true),
               showHelp: () => setHelp(true),
             }}
-            deviceTag={<DeviceTag device={props.device} used={conv.devicesUsed} nameOf={(id) => props.deviceName?.(id) ?? null} />}
             picker={
               <ModelPicker
                 options={options}
@@ -424,13 +391,7 @@ export function AiPanel(props: AiPanelProps) {
           deviceName={props.deviceName}
           running={conv.running}
           activeId={conv.chat?.conversation ?? null}
-          onResumed={(outcome) => {
-            setHistoryQuery(null);
-            // The record says which devices the old conversation covered.
-            void historyApi
-              .meta(outcome.snapshot.conversation)
-              .then((m) => conv.setDevicesUsed(m.deviceIds), () => conv.setDevicesUsed([]));
-          }}
+          onResumed={() => setHistoryQuery(null)}
           onClose={() => setHistoryQuery(null)}
         />
       )}

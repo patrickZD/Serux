@@ -1,8 +1,8 @@
 /* The AI sidebar (DESIGN.md 3.6). Colors come from --srx-* variables only (RL-19). */
 .srx-ai {
   position: relative;
-  flex: 0 0 var(--srx-ai-w, 440px);
-  width: var(--srx-ai-w, 440px);
+  flex: 0 0 var(--srx-ai-w, 380px);
+  width: var(--srx-ai-w, 380px);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -46,17 +46,17 @@
   letter-spacing: 0;
 }
 
-.srx-ai__endpoint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: 0;
+/* History, new and fold sit at the right end, as `.pane-title .act` in figure 5. */
+.srx-ai__acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
-/* The open conversation as a tag with a close button. It gives way to nothing but
-   the endpoint name, which shrinks first. */
+/* The open conversation as a tag with a close button, after the mode. It shrinks
+   with an ellipsis before the icon buttons give way. */
 .srx-ai__chat {
   display: inline-flex;
   flex: 0 1 auto;
@@ -258,8 +258,9 @@
 .srx-ai__input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 64px;
-  max-height: 160px;
+  /* The height comes from the splitter above the composer (DESIGN.md 3.6); text past it scrolls. */
+  flex: none;
+  overflow-y: auto;
   resize: none;
   padding: 8px 10px;
   font: inherit;
@@ -735,6 +736,15 @@
   position: relative;
 }
 
+/* The height splitter lies on the composer's top border and takes no room (DESIGN.md 3.6). */
+.srx-ai__composer > .srx-splitter--h {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  margin: 0;
+}
+
 .srx-ai__slash {
   position: absolute;
   left: 8px;
@@ -941,25 +951,12 @@
   border-radius: 3px;
 }
 
-/* Model picker and device tag share the row above the box (DESIGN.md 3.6). */
+/* The model picker in the row above the box (DESIGN.md 3.6). */
 .srx-ai__above {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-}
-
-.srx-ai__device {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  padding: 4px 8px 0;
-  color: var(--srx-fg-muted);
-  font-size: 11px;
-}
-
-.srx-ai__device-warn {
-  color: var(--srx-risk-r1);
 }
 
 /* The `@` menu, the time form and the send preview (T61). */

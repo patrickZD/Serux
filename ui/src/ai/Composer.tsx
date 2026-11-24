@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Splitter } from "../shell/Splitter";
 import { Icon } from "../theme/Icon";
+import { useComposerHeight } from "./composerHeight";
 import { LargeSendConfirm } from "./LargeSendConfirm";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
@@ -75,7 +77,6 @@ export function Composer({
   conv,
   actions,
   picker,
-  deviceTag,
   references = [],
   onReferencesChange,
   onJump,
@@ -83,7 +84,10 @@ export function Composer({
   onFocusDone,
   device = null,
   mentionApi = liveMentionApi,
+  panelRef,
 }: {
+  /** The AI panel: the input box is never taller than 60 % of it (DESIGN.md 3.6). */
+  panelRef?: RefObject<HTMLElement | null>;
   /** The device of the selected tab: `@` quotes this device's connections (T61). */
   device?: string | null;
   mentionApi?: MentionApi;
@@ -91,8 +95,6 @@ export function Composer({
   actions: ComposerActions;
   /** The model picker, drawn above the box. */
   picker?: ReactNode;
-  /** Which device the next message is handled for, drawn with the picker. */
-  deviceTag?: ReactNode;
   /** Quoted terminal text waiting to be sent with the next message (T60). */
   references?: readonly Card[];
   onReferencesChange?: (next: Card[]) => void;
@@ -112,6 +114,8 @@ export function Composer({
   const [unknown, setUnknown] = useState<string | null>(null);
   const [jumpFailed, setJumpFailed] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const noPanel = useRef<HTMLElement | null>(null);
+  const boxHeight = useComposerHeight(panelRef ?? noPanel);
   useEffect(() => {
     if (focusInput) {
       inputRef.current?.focus();
@@ -216,6 +220,7 @@ export function Composer({
   };
   return (
     <div className="srx-ai__composer" data-focus-scope="composer">
+      <Splitter {...boxHeight.splitter} label={t("ai.resizeInput")} />
       {items !== null && (
         <SlashMenu
           idPrefix={ids}
@@ -248,10 +253,7 @@ export function Composer({
           {t("ref.closed")}
         </p>
       )}
-      <div className="srx-ai__above">
-        {picker}
-        {deviceTag}
-      </div>
+      <div className="srx-ai__above">{picker}</div>
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}
@@ -281,6 +283,7 @@ export function Composer({
         ref={inputRef}
         className="srx-ai__input"
         rows={3}
+        style={{ height: boxHeight.height }}
         value={draft}
         disabled={locked}
         placeholder={t("ai.placeholder")}

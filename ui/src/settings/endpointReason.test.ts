@@ -25,8 +25,6 @@ describe("the reason an endpoint was refused, in the window's own words (RL-19)"
       "代理要写成 http://主机:端口，不能带路径或用户信息。",
     ],
     ["effort applies to anthropic endpoints only", "“思考强度”只对 Anthropic 端点有效。"],
-    ["compat applies to anthropic endpoints only", "“兼容模式”只对 Anthropic 端点有效。"],
-    ["fallbacks applies to anthropic endpoints only", "“自动退回”只对 Anthropic 端点有效。"],
     ["context_tokens applies to openai endpoints only", "“上下文长度”只对 OpenAI 兼容端点有效。"],
     ["context_tokens must be 4096 to 2000000", "“上下文长度”要在 4096 到 2000000 之间。"],
     ["key_ref must be cred://endpoint/lab for this endpoint", "密钥引用与这个端点不符。"],

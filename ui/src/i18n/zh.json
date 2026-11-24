@@ -323,9 +323,7 @@
     "remove": "移除标签 {{name}}",
     "renameTag": "重命名标签 {{name}}",
     "searchLabel": "搜索标签",
-    "searchPlaceholder": "搜索或新建标签",
-    "words": "自定义词（{{count}}）",
-    "wordsOf": "{{name}} 的自定义词"
+    "searchPlaceholder": "搜索或新建标签"
   },
   "terminal": {
     "unavailable": "无法打开终端"
@@ -630,10 +628,6 @@
         "xhigh": "很高",
         "max": "最高"
       },
-      "compat": "兼容模式",
-      "compatAuto": "自动",
-      "compatMinimal": "只发基本请求",
-      "fallbacks": "请求被拒绝时改用备用模型重试",
       "contextTokens": "上下文长度（token）",
       "proxy": "代理（可选）",
       "save": "保存",
@@ -656,7 +650,7 @@
       "server": "端点返回了服务器错误。",
       "timeout": "端点没有在规定时间内回答。",
       "rateLimited": "端点在限制请求，稍后再试。",
-      "invalidRequest": "端点拒绝了请求设置。Anthropic 端点可以试试把兼容模式改成“只发基本请求”。",
+      "invalidRequest": "端点拒绝了请求设置。",
       "addressNotFound": "端点上找不到这个地址或模型。",
       "protocol": "端点的回答 Serux 读不懂。",
       "refusal": "模型拒绝了这次测试请求。",
@@ -672,8 +666,6 @@
       "baseUrl": "地址要写成 https://主机；只有本机地址可以用 http://；不能带 ?、# 或用户信息。",
       "proxy": "代理要写成 http://主机:端口，不能带路径或用户信息。",
       "effort": "“思考强度”只对 Anthropic 端点有效。",
-      "compat": "“兼容模式”只对 Anthropic 端点有效。",
-      "fallbacks": "“自动退回”只对 Anthropic 端点有效。",
       "contextOnly": "“上下文长度”只对 OpenAI 兼容端点有效。",
       "contextRange": "“上下文长度”要在 {{a}} 到 {{b}} 之间。",
       "keyRef": "密钥引用与这个端点不符。",
@@ -684,23 +676,7 @@
   "aiEgress": {
     "title": "AI 外发",
     "endpoint": "端点",
-    "defaultEndpoint": "使用默认端点",
-    "cloudNotice": "该端点在云端运行。发给模型的内容会离开这台电脑，用在客户的设备上之前请先取得客户同意。",
-    "categoriesTitle": "发送前遮蔽",
-    "locked": "始终开启",
-    "categories": {
-      "credential": "凭据原值",
-      "private_key": "私钥块",
-      "auth_header": "认证头",
-      "url_password": "URL 中的口令",
-      "sensitive_key": "敏感键值",
-      "known_token": "已知格式令牌"
-    },
-    "words": "自定义词",
-    "wordInput": "添加自定义词",
-    "addWord": "添加",
-    "removeWord": "删除词 {{word}}",
-    "wordHint": "词若出现在主机名或域名里，AI 也看不到它，会影响网络排查。"
+    "defaultEndpoint": "使用默认端点"
   },
   "ai": {
     "title": "AI",
@@ -717,6 +693,7 @@
     "noEndpoint": "还没有配置模型端点，AI 暂时不能用。",
     "goSettings": "去设置",
     "placeholder": "输入问题",
+    "resizeInput": "调整输入框高度",
     "hint": "Enter 发送，Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",
@@ -822,12 +799,6 @@
       "newConversation": "会开新对话"
     },
     "contextNew": "开始新对话",
-    "device": {
-      "next": "下一条消息：{{name}}",
-      "none": "没有设备",
-      "also": "这个对话还涉及：{{names}}",
-      "tip": "每条消息按当前选中标签的设备处理。换标签就换设备。"
-    },
     "mention": {
       "label": "引用终端内容",
       "hint": "上下键选择，Enter 确定，Esc 关闭",
@@ -923,9 +894,18 @@
     "untitled": "无标题",
     "deletedDevice": "已删除的设备",
     "unreadable": "无法读取",
-    "today": "今天 {{time}}",
-    "yesterday": "昨天 {{time}}",
+    "ago": {
+      "now": "刚刚",
+      "minutes_one": "{{count}} 分钟前",
+      "minutes_other": "{{count}} 分钟前",
+      "hours_one": "{{count}} 小时前",
+      "hours_other": "{{count}} 小时前",
+      "days_one": "{{count}} 天前",
+      "days_other": "{{count}} 天前"
+    },
     "date": "{{date}}",
+    "tipDevices": "设备：{{names}}",
+    "tipModel": "模型：{{model}}",
     "delete": "删除",
     "cancel": "取消",
     "loadMore": "加载更多",

@@ -16,6 +16,12 @@
   line-height: 1.5;
 }
 
+/* The page takes the focus when it opens so Escape works; the whole page is
+   not outlined for that. Its buttons keep their own focus ring. */
+.srx-panel:focus {
+  outline: none;
+}
+
 .srx-panel__hd {
   display: flex;
   align-items: center;
@@ -54,8 +60,16 @@
   color: var(--srx-accent-on);
 }
 
-.srx-panel__primary {
+/* New device and the close button, pushed to the right end of the header row
+   (DESIGN.md 3.7, 2026-11-24). The close button stays there on the tag tab too. */
+.srx-panel__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
+}
+
+.srx-panel__primary {
   padding: 5px 14px;
   font: inherit;
   color: var(--srx-accent-on);
@@ -209,100 +223,4 @@
   border: 1px solid var(--srx-line);
   border-radius: 5px;
   padding: 2px 6px;
-}
-
-/* AI egress section of the device window (T54). */
-.srx-ai__notice {
-  margin: 10px 0 0;
-}
-
-.srx-ai__sub {
-  margin: 14px 0 6px;
-  color: var(--srx-fg-muted);
-}
-
-.srx-ai__list,
-.srx-ai__words {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.srx-ai__list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.srx-ai__list label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.srx-ai__locked {
-  color: var(--srx-fg-muted);
-  font-size: 11px;
-}
-
-.srx-ai__add {
-  display: flex;
-  gap: 6px;
-}
-
-.srx-ai__add input {
-  flex: 1;
-  min-width: 0;
-}
-
-.srx-ai__words {
-  flex-direction: row;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-
-.srx-ai__word {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 4px 1px 8px;
-  border: 1px solid var(--srx-line);
-  border-radius: 999px;
-}
-
-.srx-ai__word button {
-  all: unset;
-  display: inline-flex;
-  padding: 3px;
-  cursor: pointer;
-  color: var(--srx-fg-muted);
-}
-
-.srx-ai__word button:hover,
-.srx-ai__word button:focus-visible {
-  color: var(--srx-accent-primary);
-}
-
-/* Custom words of a customer tag, opened under its row (T54). */
-.srx-tagmgr__row {
-  flex-wrap: wrap;
-}
-
-.srx-tagmgr__words {
-  all: unset;
-  cursor: pointer;
-  color: var(--srx-fg-muted);
-  font-size: 12px;
-}
-
-.srx-tagmgr__words:hover,
-.srx-tagmgr__words:focus-visible {
-  color: var(--srx-accent-primary);
-}
-
-.srx-tagmgr__editor {
-  flex-basis: 100%;
 }

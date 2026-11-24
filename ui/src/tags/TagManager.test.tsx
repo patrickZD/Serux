@@ -11,7 +11,6 @@ const { api } = vi.hoisted(() => ({
     deleteTag: vi.fn(),
     renameTag: vi.fn(),
     setTagColor: vi.fn(),
-    setTagTerms: vi.fn(),
   },
 }));
 
@@ -48,39 +47,29 @@ describe("TagManager", () => {
     expect(screen.getByText("Globex")).toBeTruthy();
   });
 
-  it("adds a custom word to a tag and saves it at once", async () => {
-    const next = { ...catalog };
-    api.setTagTerms.mockResolvedValue(next);
-    const onChange = vi.fn();
-    render(<TagManager catalog={catalog} onChange={onChange} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Custom words of ACME" }));
-    fireEvent.change(screen.getByLabelText("Add a custom word"), { target: { value: "osprey" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
-
-    await waitFor(() => expect(api.setTagTerms).toHaveBeenCalledWith("acme", ["falcon", "osprey"]));
-    expect(onChange).toHaveBeenCalledWith(next);
-  });
-
-  it("removes a custom word from a tag", async () => {
-    api.setTagTerms.mockResolvedValue(catalog);
+  // DESIGN.md 4.11 (2026-11-24): a tag's custom words are no longer applied,
+  // so the library offers no way to edit them. Stored words stay on disk.
+  it("offers no custom words for a tag, even one that has some stored", () => {
     render(<TagManager catalog={catalog} onChange={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Custom words of ACME" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove word falcon" }));
-
-    await waitFor(() => expect(api.setTagTerms).toHaveBeenCalledWith("acme", []));
+    expect(screen.queryByText("falcon")).toBeNull();
+    expect(screen.queryByRole("button", { name: /falcon|words/i })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("shows the backend's refusal of a word", async () => {
-    api.setTagTerms.mockRejectedValue(new Error("a custom word is longer than 100 characters"));
-    render(<TagManager catalog={catalog} onChange={() => {}} />);
+  it("marks Escape in the rename field as used, so the page around it stays open", () => {
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={(e) => outer(e.defaultPrevented)}>
+        <TagManager catalog={catalog} onChange={() => {}} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Rename tag ACME" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Custom words of Globex" }));
-    fireEvent.change(screen.getByLabelText("Add a custom word"), { target: { value: "x" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Rename tag ACME" }), { key: "Escape" });
 
-    expect((await screen.findByRole("alert")).textContent).toContain("longer than 100");
+    expect(outer).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("says so when the library is empty", () => {

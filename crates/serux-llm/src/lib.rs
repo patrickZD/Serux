@@ -18,7 +18,7 @@ mod record;
 mod sse;
 
 pub use adapter::{Adapter, AdapterCapabilities, Io, ModelStream, TurnRequest};
-pub use anthropic::{AnthropicAdapter, AnthropicConfig, Compat};
+pub use anthropic::{AnthropicAdapter, AnthropicConfig};
 pub use http::{HttpTransport, TransportOptions};
 pub use mock::{Reply, ScriptedAdapter};
 pub use model::{
@@ -26,5 +26,5 @@ pub use model::{
     RefusalDetails, Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
 };
 pub use openai::{OpenAiAdapter, OpenAiConfig, ToolSupport};
-pub use profile::Effort;
+pub use profile::{supported_efforts, Effort};
 pub use record::sanitize_recording;

@@ -56,9 +56,13 @@
 
 .srx-tagpick {
   width: 260px;
+  /* Never wider than the column it opens in (the device form's field column). */
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
   border-radius: 6px;
+  box-shadow: var(--srx-shadow-md);
   overflow: hidden;
   font-size: 12px;
   color: var(--srx-fg-primary);

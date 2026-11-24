@@ -145,7 +145,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The left bar is open at start. Only the window knows it: not written to disk.
   const [barCollapsed, setBarCollapsed] = useState(false);
   // The AI sidebar on the right folds the same way (DESIGN.md 3.6).
-  // Below 1200 px the terminal would be left too narrow beside a 440 px panel (DESIGN.md 3.6).
+  // Below 1200 px the terminal would be left too narrow beside the AI panel (DESIGN.md 3.6).
   const [aiCollapsed, setAiCollapsed] = useState(() => window.innerWidth < AI_FOLD_BELOW_PX);
   // Changes when the settings close, so the panel looks again for a model endpoint.
   const [endpointsVersion, setEndpointsVersion] = useState(0);
@@ -830,18 +830,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         )}
         {devicesOpen && (
           <div className="srx-shell__pane">
-            <div className="srx-shell__bar">
-              <button
-                type="button"
-                onClick={() => {
-                  setDevicesOpen(false);
-                  reloadCatalog();
-                }}
-              >
-                {t("app.close")}
-              </button>
-            </div>
-            <DevicePanel key={newDeviceKey} startNew={newDeviceKey > 0} />
+            {/* The close button is in the page's own header row (DESIGN.md 3.7, 2026-11-24). */}
+            <DevicePanel
+              key={newDeviceKey}
+              startNew={newDeviceKey > 0}
+              onClose={() => {
+                setDevicesOpen(false);
+                reloadCatalog();
+              }}
+            />
           </div>
         )}
         <StatusBar

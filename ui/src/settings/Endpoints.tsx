@@ -1,5 +1,5 @@
 import { endpointReason } from "./endpointReason";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -182,6 +182,8 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const apiRef = useRef(api);
   apiRef.current = api;
+  // Stable, so the form does not ask about the same model on every render.
+  const efforts = useCallback((model: string) => apiRef.current.efforts(model), []);
 
   const reload = async () => {
     try {
@@ -239,6 +241,7 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
         saved={editing === "new" ? null : editing}
         failure={formFailure === null ? null : failureText(t, formFailure)}
         busy={saving}
+        efforts={efforts}
         onSave={(input) => void save(input)}
         onCancel={() => {
           setEditing(null);

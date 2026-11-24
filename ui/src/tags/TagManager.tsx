@@ -8,14 +8,12 @@ import {
   deleteTag,
   renameTag,
   setTagColor,
-  setTagTerms,
   tagDeleteImpact,
   TAG_COLORS,
   type Catalog,
   type TagColor,
   type TagView,
 } from "../device/api";
-import { CustomWords } from "../device/CustomWords";
 import { Icon } from "../theme/Icon";
 import { DraggableCard } from "../theme/DraggableCard";
 import { Select } from "../theme/Select";
@@ -23,7 +21,9 @@ import { TagPill } from "./TagPill";
 
 /**
  * The tag library: rename, recolour, delete (F-DEV-06, AC-54). Deleting a tag
- * that devices still carry asks first and says how many are affected.
+ * that devices still carry asks first and says how many are affected. A tag's
+ * custom words are not shown: they are no longer applied (DESIGN.md 4.11,
+ * 2026-11-24) and stay on disk untouched.
  */
 export function TagManager({
   catalog,
@@ -35,7 +35,6 @@ export function TagManager({
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
-  const [wordsOf, setWordsOf] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ tag: TagView; count: number } | null>(null);
 
   const run = (action: Promise<Catalog>) => {
@@ -85,6 +84,8 @@ export function TagManager({
                     run(renameTag(tag.id, renaming.name));
                     setRenaming(null);
                   } else if (e.key === "Escape") {
+                    // Used here: the device page around this closes on an unused Escape.
+                    e.preventDefault();
                     setRenaming(null);
                   }
                 }}
@@ -118,29 +119,12 @@ export function TagManager({
             </span>
             <button
               type="button"
-              className="srx-tagmgr__words"
-              aria-label={t("tags.wordsOf", { name: tag.name })}
-              aria-expanded={wordsOf === tag.id}
-              onClick={() => setWordsOf(wordsOf === tag.id ? null : tag.id)}
-            >
-              {t("tags.words", { count: (tag.customTerms ?? []).length })}
-            </button>
-            <button
-              type="button"
               className="srx-panel__icon"
               aria-label={t("tags.deleteTag", { name: tag.name })}
               onClick={() => askDelete(tag)}
             >
               <Icon name="trash" />
             </button>
-            {wordsOf === tag.id && (
-              <div className="srx-tagmgr__editor">
-                <CustomWords
-                  terms={tag.customTerms ?? []}
-                  onChange={(terms) => run(setTagTerms(tag.id, terms))}
-                />
-              </div>
-            )}
           </li>
         ))}
       </ul>

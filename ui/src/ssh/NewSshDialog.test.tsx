@@ -24,6 +24,21 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
+describe("NewSshDialog placement", () => {
+  it("opens in the middle of the window, not at the top (DESIGN.md 3.1.12)", () => {
+    const { container } = render(
+      <NewSshDialog
+        catalog={catalog}
+        takenNames={{}}
+        size={{ cols: 80, rows: 24 }}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(container.querySelector(".srx-dialog-backdrop.srx-dialog-backdrop--center")).not.toBeNull();
+  });
+});
+
 describe("NewSshDialog initial device", () => {
   const start = (initialDeviceId?: string) =>
     render(

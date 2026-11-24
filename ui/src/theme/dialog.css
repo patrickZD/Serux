@@ -26,6 +26,11 @@
   z-index: 110;
 }
 
+/* Opens in the middle of the window instead of near the top (DESIGN.md 3.1.12). */
+.srx-dialog-backdrop.srx-dialog-backdrop--center {
+  align-items: center;
+}
+
 .srx-nf {
   width: 100%;
   max-width: 780px;
@@ -381,11 +386,29 @@
   grid-template-columns: 96px 1fr;
 }
 
+/* A grid item's automatic minimum is its content width, so one wide field (a
+   long endpoint name, a long tag) would widen the column and scroll the 400px
+   card sideways. With 0 the field takes the column's width and its text wraps. */
+.srx-nf__g--one > * {
+  min-width: 0;
+}
+
 .srx-nf__tags {
   display: flex;
   gap: 6px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+/* A tag name of up to 40 characters wraps inside its pill rather than
+   widening the form. Short names still sit on one 18px line. */
+.srx-nf__tags .srx-tagpill {
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
+  min-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .srx-nf__add {
@@ -411,6 +434,11 @@
 .srx-nf__picker {
   display: flex;
   justify-content: flex-start;
+}
+
+/* In the device form the picker opens under the tags, in the field column. */
+.srx-nf__g--one > .srx-nf__picker {
+  grid-column: 2;
 }
 
 /*

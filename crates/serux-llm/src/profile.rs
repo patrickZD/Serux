@@ -36,8 +36,6 @@ pub(crate) struct Profile {
     pub efforts: &'static [Effort],
     pub strict_tools: bool,
     pub eager_input: bool,
-    /// Server-side refusal `fallbacks` (beta header `server-side-fallback-2026-07-01`).
-    pub fallbacks: bool,
     /// Server-side compaction (beta header `compact-2026-01-12`).
     pub compaction: bool,
 }
@@ -60,7 +58,6 @@ impl Profile {
             efforts: &[],
             strict_tools: false,
             eager_input: false,
-            fallbacks: false,
             compaction: false,
         }
     }
@@ -72,22 +69,19 @@ impl Profile {
         let id = strip_snapshot_date(model);
         // Values from the claude-api reference cached 2026-11-03. T49d's recorded
         // response from a real endpoint is the check against the live API (P-12).
-        let full = |efforts, fallbacks| Self {
+        let full = |efforts| Self {
             adaptive_thinking: true,
             efforts,
             strict_tools: true,
             eager_input: true,
-            fallbacks,
             compaction: true,
         };
         match id {
-            "claude-fable-5-2" | "claude-opus-5-5" | "claude-opus-5" | "claude-sonnet-5-5" => {
-                full(ALL_EFFORTS, true)
+            "claude-fable-5-2" | "claude-opus-5-5" | "claude-opus-5" | "claude-sonnet-5-5"
+            | "claude-sonnet-5" | "claude-haiku-5-5" | "claude-opus-4-8" | "claude-opus-4-7" => {
+                full(ALL_EFFORTS)
             }
-            "claude-sonnet-5" | "claude-haiku-5-5" | "claude-opus-4-8" | "claude-opus-4-7" => {
-                full(ALL_EFFORTS, false)
-            }
-            "claude-opus-4-6" | "claude-sonnet-4-6" => full(EFFORTS_BEFORE_XHIGH, false),
+            "claude-opus-4-6" | "claude-sonnet-4-6" => full(EFFORTS_BEFORE_XHIGH),
             "claude-haiku-4-5" => Self {
                 strict_tools: true,
                 eager_input: true,
@@ -102,6 +96,14 @@ impl Profile {
     pub(crate) fn clamp_effort(&self, wanted: Effort) -> Option<Effort> {
         self.efforts.iter().copied().filter(|e| *e <= wanted).max()
     }
+}
+
+/// Effort levels `model` accepts, lowest first, from the same table the adapter
+/// uses (a snapshot date is ignored). Empty when the model takes no effort,
+/// including any model the table does not know. The settings window lists
+/// only these (DESIGN.md 4.10.3 `effort`).
+pub fn supported_efforts(model: &str) -> Vec<Effort> {
+    Profile::for_model(model).efforts.to_vec()
 }
 
 fn strip_snapshot_date(model: &str) -> &str {
@@ -139,26 +141,46 @@ mod tests {
             let p = Profile::for_model(id);
             assert!(p.adaptive_thinking, "{id}");
             assert_eq!(p.efforts, ALL, "{id}");
-            assert!(
-                p.strict_tools && p.eager_input && p.fallbacks && p.compaction,
-                "{id}"
-            );
+            assert!(p.strict_tools && p.eager_input && p.compaction, "{id}");
+        }
+    }
+
+    /// The settings window lists exactly these levels (DESIGN.md 4.10.3 `effort`).
+    #[test]
+    fn supported_efforts_follow_the_model_table() {
+        const BEFORE_XHIGH: &[Effort] = &[Effort::Low, Effort::Medium, Effort::High, Effort::Max];
+        let cases: &[(&str, &[Effort])] = &[
+            ("claude-fable-5-2", ALL),
+            ("claude-opus-5-5", ALL),
+            ("claude-opus-5", ALL),
+            ("claude-sonnet-5-5", ALL),
+            ("claude-sonnet-5", ALL),
+            ("claude-haiku-5-5", ALL),
+            ("claude-opus-4-8", ALL),
+            ("claude-opus-4-7", ALL),
+            ("claude-opus-4-6", BEFORE_XHIGH),
+            ("claude-sonnet-4-6", BEFORE_XHIGH),
+            ("claude-haiku-4-5", &[]),
+            ("claude-opus-5-6", &[]),
+            ("qwen3", &[]),
+            ("", &[]),
+        ];
+        for (id, want) in cases {
+            let got = supported_efforts(id);
+            assert_eq!(got, want.to_vec(), "{id}");
+            // The window's "default (high)" label relies on this.
+            assert!(got.is_empty() || got.contains(&Effort::High), "{id}");
         }
     }
 
     #[test]
-    fn models_without_server_side_fallbacks_do_not_get_them() {
-        for id in [
-            "claude-sonnet-5",
-            "claude-haiku-5-5",
-            "claude-opus-4-8",
-            "claude-opus-4-7",
-            "claude-opus-4-6",
-            "claude-sonnet-4-6",
-            "claude-haiku-4-5",
-        ] {
-            assert!(!Profile::for_model(id).fallbacks, "{id}");
-        }
+    fn supported_efforts_ignore_a_snapshot_date() {
+        assert_eq!(supported_efforts("claude-opus-5-5-20260401"), ALL.to_vec());
+        assert_eq!(
+            supported_efforts("claude-sonnet-4-6@20260101"),
+            supported_efforts("claude-sonnet-4-6")
+        );
+        assert!(supported_efforts("claude-haiku-4-5-20251001").is_empty());
     }
 
     #[test]
@@ -210,7 +232,7 @@ mod tests {
     fn minimal_sends_nothing_optional() {
         let p = Profile::minimal();
         assert!(!p.adaptive_thinking && !p.strict_tools && !p.eager_input);
-        assert!(!p.fallbacks && !p.compaction && p.efforts.is_empty());
+        assert!(!p.compaction && p.efforts.is_empty());
     }
 
     #[test]

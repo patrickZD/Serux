@@ -13,9 +13,8 @@ use std::time::Duration;
 
 use serde_json::json;
 use serux_llm::{
-    Adapter, AnthropicAdapter, AnthropicConfig, Compat, ContentBlock, Effort, Egress, Io,
-    KeyProvider, Redacted, Role, SecretKey, StopReason, StreamEvent, ToolDef, TurnRequest,
-    WireMessage,
+    Adapter, AnthropicAdapter, AnthropicConfig, ContentBlock, Effort, Egress, Io, KeyProvider,
+    Redacted, Role, SecretKey, StopReason, StreamEvent, ToolDef, TurnRequest, WireMessage,
 };
 
 struct AllowAll;
@@ -45,8 +44,6 @@ fn adapter() -> Adapter {
         model: std::env::var("SERUX_LIVE_MODEL").unwrap_or_else(|_| "claude-opus-5-5".into()),
         key_ref: Some("cred://endpoint/live".into()),
         effort: Effort::Low,
-        compat: Compat::Auto,
-        fallbacks: true,
         proxy: None,
         loopback_only: false,
         max_retries: 1,

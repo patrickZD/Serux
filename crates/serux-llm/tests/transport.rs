@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serux_llm::{
-    Adapter, AnthropicAdapter, AnthropicConfig, Compat, Effort, Egress, Io, KeyProvider, LlmError,
+    Adapter, AnthropicAdapter, AnthropicConfig, Effort, Egress, Io, KeyProvider, LlmError,
     OpenAiAdapter, OpenAiConfig, SecretKey, StopReason, StreamEvent, ToolSupport, TurnRequest,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -148,8 +148,6 @@ fn config(base_url: String) -> AnthropicConfig {
         model: "claude-opus-5-5".into(),
         key_ref: Some("cred://endpoint/main".into()),
         effort: Effort::High,
-        compat: Compat::Auto,
-        fallbacks: true,
         proxy: None,
         loopback_only: false,
         max_retries: 2,
@@ -206,7 +204,11 @@ fn a_turn_streams_events_and_sends_the_expected_request() {
         assert!(req.starts_with("post /v1/messages "), "{req}");
         assert!(req.contains(&format!("x-api-key: {}", SECRET.to_ascii_lowercase())));
         assert!(req.contains("anthropic-version: "));
-        assert!(req.contains("anthropic-beta: server-side-fallback-2026-07-01,compact-2026-01-12"));
+        assert!(
+            req.contains("anthropic-beta: compact-2026-01-12\r\n"),
+            "{req}"
+        );
+        assert!(!req.contains("server-side-fallback"), "{req}");
         assert!(req.contains("\"stream\":true"));
         // The key goes in a header only, never in the body.
         let body = req.split("\r\n\r\n").nth(1).unwrap_or("");

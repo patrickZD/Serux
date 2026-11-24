@@ -57,11 +57,6 @@ text_enum!(
     Effort { Low => "low", Medium => "medium", High => "high", Xhigh => "xhigh", Max => "max" }
 );
 text_enum!(
-    /// `auto` follows the model parameter table, `minimal` sends the basic
-    /// request only (DESIGN.md 4.10.1). `anthropic` endpoints only.
-    Compat { Auto => "auto", Minimal => "minimal" }
-);
-text_enum!(
     /// Whether the endpoint calls tools. An `openai` endpoint starts `unknown`
     /// and is probed by "test connection" (F-LLM-03); `unknown` counts as `no`.
     ToolSupport { Unknown => "unknown", Yes => "yes", No => "no" }
@@ -77,9 +72,7 @@ pub struct Endpoint {
     pub location: Location,
     pub key_ref: Option<CredentialRef>,
     pub effort: Option<Effort>,
-    pub compat: Option<Compat>,
     pub proxy: Option<String>,
-    pub fallbacks: Option<bool>,
     pub context_tokens: Option<u32>,
     pub tools: ToolSupport,
 }
@@ -89,14 +82,6 @@ impl Endpoint {
     /// value must always be sent (DESIGN.md 4.10.3).
     pub fn effort_or_default(&self) -> Effort {
         self.effort.unwrap_or(Effort::High)
-    }
-
-    pub fn compat_or_default(&self) -> Compat {
-        self.compat.unwrap_or(Compat::Auto)
-    }
-
-    pub fn fallbacks_or_default(&self) -> bool {
-        self.fallbacks.unwrap_or(true)
     }
 }
 
@@ -154,7 +139,8 @@ pub struct LoadedEndpoints {
 }
 
 /// The file as text. Every field a person can mistype is a plain string here,
-/// so a refusal can name the key.
+/// so a refusal can name the key. Unknown keys are ignored, which includes the
+/// removed `compat` and `fallbacks` (DESIGN.md 4.10.3): no `deny_unknown_fields`.
 #[derive(Serialize, Deserialize)]
 struct RawFile {
     schema_version: Option<u32>,
@@ -177,11 +163,7 @@ struct RawEndpoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    compat: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     proxy: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    fallbacks: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     context_tokens: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -199,9 +181,7 @@ impl From<&Endpoint> for RawEndpoint {
             location: e.location.as_str().to_owned(),
             key_ref: e.key_ref.as_ref().map(ToString::to_string),
             effort: e.effort.map(|v| v.as_str().to_owned()),
-            compat: e.compat.map(|v| v.as_str().to_owned()),
             proxy: e.proxy.clone(),
-            fallbacks: e.fallbacks,
             context_tokens: e.context_tokens.map(i64::from),
             tools: Some(e.tools.as_str().to_owned()),
         }
@@ -249,12 +229,6 @@ impl TryFrom<RawEndpoint> for Endpoint {
                 Effort::parse,
                 Effort::choices(),
             )?,
-            compat: opt_choice(
-                "compat",
-                raw.compat.as_deref(),
-                Compat::parse,
-                Compat::choices(),
-            )?,
             tools: match raw.tools.as_deref() {
                 Some(text) => choice("tools", text, ToolSupport::parse, ToolSupport::choices())?,
                 None if protocol == Protocol::Anthropic => ToolSupport::Yes,
@@ -266,7 +240,6 @@ impl TryFrom<RawEndpoint> for Endpoint {
             base_url: raw.base_url,
             model: raw.model,
             proxy: raw.proxy,
-            fallbacks: raw.fallbacks,
         };
         endpoint.validate()?;
         Ok(endpoint)
@@ -321,19 +294,12 @@ impl Endpoint {
         self.check_protocol_fields()
     }
 
-    /// `effort`, `compat` and `fallbacks` mean something to `anthropic` only,
-    /// `context_tokens` to `openai` only. A value on the wrong side would have
-    /// no reader, so it is refused instead of silently ignored.
+    /// `effort` means something to `anthropic` only, `context_tokens` to
+    /// `openai` only. A value on the wrong side would have no reader, so it is
+    /// refused instead of silently ignored.
     fn check_protocol_fields(&self) -> Result<(), String> {
-        let anthropic_only = [
-            ("effort", self.effort.is_some()),
-            ("compat", self.compat.is_some()),
-            ("fallbacks", self.fallbacks.is_some()),
-        ];
-        if self.protocol == Protocol::Openai {
-            if let Some((key, _)) = anthropic_only.iter().find(|(_, set)| *set) {
-                return Err(format!("{key} applies to anthropic endpoints only"));
-            }
+        if self.protocol == Protocol::Openai && self.effort.is_some() {
+            return Err("effort applies to anthropic endpoints only".to_owned());
         }
         if self.protocol == Protocol::Anthropic && self.context_tokens.is_some() {
             return Err("context_tokens applies to openai endpoints only".to_owned());
@@ -555,8 +521,6 @@ model = "claude-opus-5-5"
 location = "cloud"
 key_ref = "cred://endpoint/main"
 effort = "xhigh"
-compat = "auto"
-fallbacks = false
 "#;
 
     const OPENAI: &str = r#"
@@ -609,7 +573,6 @@ proxy = "http://127.0.0.1:3128"
             Some("cred://endpoint/main")
         );
         assert_eq!(e.effort, Some(Effort::Xhigh));
-        assert_eq!(e.fallbacks, Some(false));
         assert_eq!(
             loaded.endpoints.default.as_ref().map(|d| d.as_str()),
             Some("main")
@@ -619,14 +582,9 @@ proxy = "http://127.0.0.1:3128"
     #[test]
     fn defaults_apply_when_optional_keys_are_absent() {
         let dir = TempDir::new();
-        let text = ANTHROPIC
-            .replace("effort = \"xhigh\"\n", "")
-            .replace("compat = \"auto\"\n", "")
-            .replace("fallbacks = false\n", "");
+        let text = ANTHROPIC.replace("effort = \"xhigh\"\n", "");
         let e = doc(&dir, &text).endpoints.endpoints.remove(0);
         assert_eq!(e.effort_or_default(), Effort::High);
-        assert_eq!(e.compat_or_default(), Compat::Auto);
-        assert!(e.fallbacks_or_default());
         assert_eq!(
             e.tools,
             ToolSupport::Yes,
@@ -674,6 +632,31 @@ proxy = "http://127.0.0.1:3128"
         assert_eq!(doc(&dir, &text).problem, None);
     }
 
+    /// `compat` and `fallbacks` were removed on 2026-11-24 (DESIGN.md 4.10.3).
+    /// A file written before then still loads, whatever the value or protocol,
+    /// and a save drops the keys.
+    #[test]
+    fn an_old_file_with_compat_or_fallbacks_still_loads_and_a_save_drops_them() {
+        let dir = TempDir::new();
+        // Both endpoints in one file; the second one's own version line would
+        // be a TOML error.
+        let lab = OPENAI.replace("schema_version = 1\n", "");
+        let current = doc(&dir, &format!("{ANTHROPIC}{lab}")).endpoints;
+        let old = format!(
+            "{ANTHROPIC}compat = \"minimal\"\nfallbacks = false\n\
+             {lab}compat = \"loose\"\nfallbacks = true\n"
+        );
+        let loaded = doc(&dir, &old);
+        assert_eq!(loaded.problem, None);
+        assert_eq!(loaded.endpoints, current);
+        save(dir.path(), &loaded.endpoints).unwrap();
+        let text = file_text(&dir);
+        assert!(
+            !text.contains("compat") && !text.contains("fallbacks"),
+            "{text}"
+        );
+    }
+
     /// Each case breaks one rule of DESIGN.md 4.10.3. The whole file is then
     /// refused and the reason names the key, so a typo does not silently
     /// shrink the list.
@@ -709,10 +692,6 @@ proxy = "http://127.0.0.1:3128"
         refused(
             |t| t.replace("effort = \"xhigh\"", "effort = \"ultra\""),
             "effort",
-        );
-        refused(
-            |t| t.replace("compat = \"auto\"", "compat = \"loose\""),
-            "compat",
         );
         refused(|t| t.replace("name = \"Anthropic\"", "name = \"\""), "name");
         refused(

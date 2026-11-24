@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use serux_llm::{
-    AnthropicAdapter, AnthropicConfig, Compat, Effort, OpenAiAdapter, OpenAiConfig, ToolDef,
-    TurnRequest,
+    AnthropicAdapter, AnthropicConfig, Effort, OpenAiAdapter, OpenAiConfig, ToolDef, TurnRequest,
 };
 
 use crate::tools::tool_defs;
@@ -27,8 +26,6 @@ fn anthropic() -> AnthropicAdapter {
         model: "claude-opus-5-5".into(),
         key_ref: None,
         effort: Effort::High,
-        compat: Compat::Auto,
-        fallbacks: true,
         proxy: None,
         loopback_only: false,
         max_retries: 0,

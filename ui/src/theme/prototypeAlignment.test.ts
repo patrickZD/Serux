@@ -25,10 +25,10 @@ function block(css: string, selector: string): string {
 }
 
 describe("S1: AI sidebar width", () => {
-  it("defaults to 440px, taken from a variable the window can set (DESIGN.md 3.6)", () => {
+  it("defaults to 380px, taken from a variable the window can set (DESIGN.md 3.6, 2026-11-24)", () => {
     const body = block(aiCss, ".srx-ai");
-    expect(body).toMatch(/flex:\s*0 0 var\(--srx-ai-w,\s*440px\)/);
-    expect(body).toMatch(/width:\s*var\(--srx-ai-w,\s*440px\)/);
+    expect(body).toMatch(/flex:\s*0 0 var\(--srx-ai-w,\s*380px\)/);
+    expect(body).toMatch(/width:\s*var\(--srx-ai-w,\s*380px\)/);
   });
 
   it("gives the device bar the same treatment, default 220px", () => {
@@ -176,5 +176,56 @@ describe("the selection bar (prototype figure 5, .sel-popover)", () => {
 
   it.each(["right", "above", "below"])("draws the arrow for the %s side", (side) => {
     expect(termCss).toContain(`.srx-selbar[data-side="${side}"]::before`);
+  });
+});
+
+describe("the AI panel header (prototype figure 5, .pane-title .act)", () => {
+  it("puts the icon buttons at the right end, 6px apart", () => {
+    const body = block(aiCss, ".srx-ai__acts");
+    expect(body).toMatch(/margin-left:\s*auto/);
+    expect(body).toMatch(/gap:\s*6px/);
+  });
+
+  it("has no endpoint name rule any more", () => {
+    expect(aiCss).not.toContain(".srx-ai__endpoint");
+  });
+});
+
+describe("the history list (DESIGN.md 4.9.13, 2026-11-24): one dense line per conversation", () => {
+  const historyCss = read("../ai/history.css");
+
+  it("gives the time a fixed, muted column on the left", () => {
+    const body = block(historyCss, ".srx-hist__time");
+    expect(body).toMatch(/flex:\s*none/);
+    expect(body).toMatch(/width:\s*64px/);
+    expect(body).toMatch(/color:\s*var\(--srx-fg-muted\)/);
+    expect(body).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("lets the title fill the rest on one line with an ellipsis", () => {
+    const body = block(historyCss, ".srx-hist__title");
+    expect(body).toMatch(/flex:\s*1/);
+    expect(body).toMatch(/text-overflow:\s*ellipsis/);
+    expect(body).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("highlights the selected row across its full width with the accent tint", () => {
+    expect(block(historyCss, ".srx-hist__row--sel")).toMatch(
+      /background:\s*color-mix\(in srgb, var\(--srx-accent-primary\) 14%, transparent\)/,
+    );
+  });
+
+  it("writes the muted parts of the selected row in the primary colour, so they keep 4.5:1 on the tint", () => {
+    const body = block(
+      historyCss,
+      ".srx-hist__row--sel .srx-hist__time,\n.srx-hist__row--sel .srx-hist__flag,\n.srx-hist__row--sel .srx-hist__snippet",
+    );
+    expect(body).toMatch(/color:\s*var\(--srx-fg-primary\)/);
+  });
+
+  it("shows the delete icon only on the hovered or selected row, or when it has the focus", () => {
+    expect(block(historyCss, ".srx-hist__del")).toMatch(/opacity:\s*0/);
+    const shown = block(historyCss, ".srx-hist__row:hover .srx-hist__del,\n.srx-hist__row--sel .srx-hist__del,\n.srx-hist__del:focus-visible");
+    expect(shown).toMatch(/opacity:\s*1/);
   });
 });

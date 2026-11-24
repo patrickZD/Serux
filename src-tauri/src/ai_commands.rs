@@ -16,7 +16,7 @@ use serux_agent::ports::{
     TurnPort,
 };
 use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
-use serux_agent::redact::{build_redactor, Category, CustomMap, RedactorConfig, RedactorSource};
+use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::ToolEnv;
 use serux_agent::{
     AiEvent, Conversation, EndpointRef, OpError, Reference, Snapshot, TextRedactor, Zeroizing,
@@ -362,29 +362,21 @@ impl AppOutbound {
         }
     }
 
+    /// The one place device settings would reach the redactor; the turn, the
+    /// read tools, the web tools, the preview and resume all take it from here.
+    /// DESIGN.md F-DEV-07, 4.11 (2026-11-24): every category is on and no
+    /// custom words are used, with or without a device. The device's stored
+    /// `redaction_off` and `custom_terms`, and its tags' words, stay on disk and
+    /// are not read.
     fn config_for(&self, device: Option<&str>) -> Result<RedactorConfig, Refusal> {
-        // No device: default categories and no custom words (DESIGN.md 4.9.13).
-        let Some(device) = device else {
-            return Ok(RedactorConfig {
-                disabled: Default::default(),
-                custom_words: Vec::new(),
-            });
-        };
-        let catalog = self.env.catalog();
-        let settings = catalog.device(device).map_err(|_| Refusal::Unavailable)?;
-        let custom_words = catalog
-            .custom_terms_of(device)
-            .map_err(|_| Refusal::Unavailable)?;
-        // A name that is not a category switches nothing off.
-        let disabled = settings
-            .redaction_off
-            .iter()
-            .filter_map(|name| Category::ALL.into_iter().find(|c| c.label() == name))
-            .collect();
-        Ok(RedactorConfig {
-            disabled,
-            custom_words,
-        })
+        if let Some(device) = device {
+            // A device that is not in the list still refuses the turn, as before.
+            self.env
+                .catalog()
+                .device(device)
+                .map_err(|_| Refusal::Unavailable)?;
+        }
+        Ok(RedactorConfig::default())
     }
 
     fn map_for(&self, device: Option<&str>) -> Arc<CustomMap> {

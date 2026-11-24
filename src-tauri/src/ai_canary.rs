@@ -188,9 +188,7 @@ fn input_for_main() -> EndpointInput {
         model: "m1".into(),
         location: "private".into(),
         effort: None,
-        compat: None,
         proxy: None,
-        fallbacks: None,
         context_tokens: None,
         key: KeyChange::Set(KEY.into()),
     }

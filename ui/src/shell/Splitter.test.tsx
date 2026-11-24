@@ -167,3 +167,43 @@ describe("Splitter pointer drag", () => {
     expect(onChange).toHaveBeenCalledWith(230);
   });
 });
+
+describe("Splitter, horizontal (AI composer height, DESIGN.md 3.6)", () => {
+  // The composer sits at the bottom: dragging up (smaller clientY) makes it taller.
+  const horizontal = {
+    orientation: "horizontal" as const,
+    direction: -1 as const,
+    value: 88,
+    min: 64,
+    max: 480,
+    defaultValue: 88,
+  };
+
+  it("is a horizontal separator with its own class", () => {
+    const { sep } = setup(horizontal);
+
+    expect(sep.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(sep.classList.contains("srx-splitter--h")).toBe(true);
+  });
+
+  it("grows when dragged up and follows the vertical pointer only", () => {
+    const { sep, onChange } = setup(horizontal);
+
+    fireEvent.pointerDown(sep, { pointerId: 1, clientX: 10, clientY: 500, button: 0 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 400, clientY: 460 });
+    runFrames();
+
+    expect(onChange).toHaveBeenCalledWith(128);
+  });
+
+  it("steps with the up and down keys and ignores left and right", () => {
+    const { sep, onChange } = setup(horizontal);
+
+    fireEvent.keyDown(sep, { key: "ArrowUp" });
+    fireEvent.keyDown(sep, { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(sep, { key: "ArrowLeft" });
+    fireEvent.keyDown(sep, { key: "ArrowRight" });
+
+    expect(onChange.mock.calls.map((c) => c[0])).toEqual([104, 64]);
+  });
+});

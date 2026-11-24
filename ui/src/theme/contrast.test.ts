@@ -85,6 +85,13 @@ describe.each(["dark", "light"] as const)("%s theme tokens", (theme) => {
     expect(contrastRatio(color, selected), `${tag} on a selected row`).toBeGreaterThanOrEqual(MIN_RATIO);
   });
 
+  // The history time column is muted, which falls just under 4.5:1 on the dark selected
+  // tint; history.css writes it in fg-primary on the selected row instead (2026-11-24).
+  it("fg-primary reaches 4.5:1 on a selected history row", () => {
+    const selected = mixColors(tokens.get("accent-primary") ?? "", tokens.get("bg-panel") ?? "", 0.14);
+    expect(contrastRatio(tokens.get("fg-primary") ?? "", selected)).toBeGreaterThanOrEqual(MIN_RATIO);
+  });
+
   it.each(TAGS)("%s text reaches 4.5:1 on its own tinted capsule", (tag) => {
     const color = tokens.get(tag) ?? "";
     for (const surface of SURFACES) {

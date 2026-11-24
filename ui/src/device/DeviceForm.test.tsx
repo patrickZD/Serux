@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Catalog, DeviceView } from "../device/api";
+import type { Catalog, DeviceView, TagView } from "../device/api";
+import type { EndpointView } from "../settings/endpointsApi";
 import { initI18n } from "../i18n";
 import { DeviceForm } from "./DeviceForm";
 
@@ -11,12 +12,39 @@ vi.mock("./api", async (importOriginal) => {
   const real = await importOriginal<typeof import("./api")>();
   return { ...real, searchTags: api.searchTags, createTag: api.createTag };
 });
+// The picker's own behaviour is tested in TagPicker.test.tsx. This stand-in
+// keeps its contract: a pick or a create is followed by onClose.
+const picker = vi.hoisted(() => ({
+  anchor: undefined as { current: HTMLElement | null } | undefined,
+  acme: { id: "acme", name: "ACME", color: "violet", devicesUsing: 1 } as TagView,
+  // Not in the catalog the form was given: the picker has just created it.
+  initech: { id: "initech", name: "Initech", color: "pink", devicesUsing: 0 } as TagView,
+}));
 vi.mock("../tags/TagPicker", () => ({
-  TagPicker: ({ onPick }: { onPick: (id: string) => void }) => (
-    <button type="button" data-testid="picker-pick-acme" onClick={() => onPick("acme")}>
-      pick acme
-    </button>
-  ),
+  TagPicker: (props: {
+    onPick: (id: string, tag: TagView) => void;
+    onClose?: () => void;
+    anchor?: { current: HTMLElement | null };
+  }) => {
+    picker.anchor = props.anchor;
+    const pick = (tag: TagView) => {
+      props.onPick(tag.id, tag);
+      props.onClose?.();
+    };
+    return (
+      <>
+        <button type="button" data-testid="picker-pick-acme" onClick={() => pick(picker.acme)}>
+          pick acme
+        </button>
+        <button type="button" data-testid="picker-create" onClick={() => pick(picker.initech)}>
+          create
+        </button>
+        <button type="button" data-testid="picker-escape" onClick={() => props.onClose?.()}>
+          escape
+        </button>
+      </>
+    );
+  },
 }));
 
 const catalog: Catalog = {
@@ -118,6 +146,39 @@ describe("DeviceForm", () => {
     expect(screen.getByText("ACME")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove tag ACME" })).toBeTruthy();
     expect(screen.queryByTestId("picker-pick-acme")).toBeNull();
+  });
+
+  it("gives the picker its + Add button, so the focus can go back there", () => {
+    render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
+    const add = screen.getByRole("button", { name: "+ Add" });
+
+    fireEvent.click(add);
+
+    expect(picker.anchor?.current).toBe(add);
+  });
+
+  it("closes the picker when it asks to, on Escape or a press outside it", () => {
+    render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+
+    fireEvent.click(screen.getByTestId("picker-escape"));
+
+    expect(screen.queryByTestId("picker-escape")).toBeNull();
+  });
+
+  it("shows a tag the picker has just created, though the catalog it was given is older", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
+    fireEvent.change(name(), { target: { value: "A" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
+
+    fireEvent.click(screen.getByTestId("picker-create"));
+
+    expect(screen.getByRole("button", { name: "Remove tag Initech" })).toBeTruthy();
+    expect(screen.queryByTestId("picker-create")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]?.[0].tags).toEqual(["initech"]);
   });
 
   it("removes a tag again and submits without it", async () => {
@@ -237,26 +298,34 @@ describe("DeviceForm header (figure 8)", () => {
     expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("ai");
   });
 
-  it("shows the AI egress section when editing and submits the changes with the device", async () => {
+  // DESIGN.md F-DEV-07 (2026-11-24): the window sets only the endpoint. The
+  // stored redaction fields go back as they came, so a save neither wipes them
+  // nor reports a redaction change.
+  const lab = { id: "lab", name: "Lab", location: "private", isDefault: false } as EndpointView;
+  const stored = { ...thor, customTerms: ["falcon"], redactionOff: ["auth_header"] };
+
+  it("sends the stored redaction fields back untouched with the chosen endpoint", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
-      <DeviceForm
-        catalog={catalog}
-        initial={{ ...thor, customTerms: ["falcon"], redactionOff: ["auth_header"] }}
-        onSubmit={onSubmit}
-        onCancel={() => {}}
-      />,
+      <DeviceForm catalog={catalog} initial={stored} endpoints={[lab]} onSubmit={onSubmit} onCancel={() => {}} />,
     );
 
     expect(screen.getByRole("group", { name: "AI egress" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove word falcon" }));
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "lab" } });
     fireEvent.click(save());
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0]?.[0].ai).toEqual({
-      endpoint: null,
+      endpoint: "lab",
       redactionOff: ["auth_header"],
-      customTerms: [],
+      customTerms: ["falcon"],
     });
+  });
+
+  it("offers no redaction switches and no custom words when editing", () => {
+    render(<DeviceForm catalog={catalog} initial={stored} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByText("falcon")).toBeNull();
   });
 });

@@ -323,9 +323,7 @@
     "remove": "Remove tag {{name}}",
     "renameTag": "Rename tag {{name}}",
     "searchLabel": "Search tags",
-    "searchPlaceholder": "Search or create a tag",
-    "words": "Words ({{count}})",
-    "wordsOf": "Custom words of {{name}}"
+    "searchPlaceholder": "Search or create a tag"
   },
   "terminal": {
     "unavailable": "The terminal could not be opened"
@@ -630,10 +628,6 @@
         "xhigh": "Extra high",
         "max": "Maximum"
       },
-      "compat": "Compatibility",
-      "compatAuto": "Automatic",
-      "compatMinimal": "Basic requests only",
-      "fallbacks": "Retry a refused request on a fallback model",
       "contextTokens": "Context size (tokens)",
       "proxy": "Proxy (optional)",
       "save": "Save",
@@ -656,7 +650,7 @@
       "server": "The endpoint returned a server error.",
       "timeout": "The endpoint did not answer in time.",
       "rateLimited": "The endpoint is limiting requests. Try again in a moment.",
-      "invalidRequest": "The endpoint rejected the request settings. For an Anthropic endpoint, try Compatibility: Basic requests only.",
+      "invalidRequest": "The endpoint rejected the request settings.",
       "addressNotFound": "The address or the model was not found on the endpoint.",
       "protocol": "The endpoint answered in a way Serux cannot read.",
       "refusal": "The model declined the test request.",
@@ -672,8 +666,6 @@
       "baseUrl": "The address must be https://host; only a local address may use http://; it cannot carry ?, # or user info.",
       "proxy": "The proxy must be http://host:port, without a path or user info.",
       "effort": "Effort only applies to Anthropic endpoints.",
-      "compat": "Compatibility mode only applies to Anthropic endpoints.",
-      "fallbacks": "Fallbacks only apply to Anthropic endpoints.",
       "contextOnly": "Context length only applies to OpenAI-compatible endpoints.",
       "contextRange": "Context length must be between {{a}} and {{b}}.",
       "keyRef": "The key reference does not belong to this endpoint.",
@@ -684,23 +676,7 @@
   "aiEgress": {
     "title": "AI egress",
     "endpoint": "Endpoint",
-    "defaultEndpoint": "Use the default endpoint",
-    "cloudNotice": "This endpoint runs in the cloud. Content sent to the model leaves this computer. Get the customer's agreement before using it with their devices.",
-    "categoriesTitle": "Redact before sending",
-    "locked": "Always on",
-    "categories": {
-      "credential": "Credential values",
-      "private_key": "Private key blocks",
-      "auth_header": "Authorization headers",
-      "url_password": "Passwords in URLs",
-      "sensitive_key": "Sensitive key-value pairs",
-      "known_token": "Known token formats"
-    },
-    "words": "Custom words",
-    "wordInput": "Add a custom word",
-    "addWord": "Add word",
-    "removeWord": "Remove word {{word}}",
-    "wordHint": "A word that is part of a host name or domain also hides it from the AI, which makes network troubleshooting harder."
+    "defaultEndpoint": "Use the default endpoint"
   },
   "ai": {
     "title": "AI",
@@ -717,6 +693,7 @@
     "noEndpoint": "No model endpoint is set up, so AI is not available yet.",
     "goSettings": "Open settings",
     "placeholder": "Ask a question",
+    "resizeInput": "Resize input box",
     "hint": "Enter to send, Shift+Enter for a new line",
     "send": "Send",
     "stop": "Stop",
@@ -822,12 +799,6 @@
       "newConversation": "Opens a new conversation"
     },
     "contextNew": "Start a new conversation",
-    "device": {
-      "next": "Next message: {{name}}",
-      "none": "no device",
-      "also": "This conversation also covered: {{names}}",
-      "tip": "Each message is handled for the device of the selected tab. Change the tab to change the device."
-    },
     "mention": {
       "label": "Quote terminal text",
       "hint": "Up/Down select, Enter choose, Esc close",
@@ -923,9 +894,18 @@
     "untitled": "Untitled",
     "deletedDevice": "Deleted device",
     "unreadable": "Cannot be read",
-    "today": "Today {{time}}",
-    "yesterday": "Yesterday {{time}}",
+    "ago": {
+      "now": "just now",
+      "minutes_one": "{{count}}m ago",
+      "minutes_other": "{{count}}m ago",
+      "hours_one": "{{count}}h ago",
+      "hours_other": "{{count}}h ago",
+      "days_one": "{{count}}d ago",
+      "days_other": "{{count}}d ago"
+    },
     "date": "{{date}}",
+    "tipDevices": "Devices: {{names}}",
+    "tipModel": "Model: {{model}}",
     "delete": "Delete",
     "cancel": "Cancel",
     "loadMore": "Load more",

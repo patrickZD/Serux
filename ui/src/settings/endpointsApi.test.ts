@@ -27,6 +27,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import {
   asEndpointFailure,
   endpointDelete,
+  endpointEfforts,
   endpointList,
   endpointSave,
   endpointSetDefault,
@@ -60,9 +61,7 @@ const input = (): EndpointInput => ({
   model: "qwen3",
   location: "private",
   effort: null,
-  compat: null,
   proxy: null,
-  fallbacks: null,
   contextTokens: 32768,
   key: { kind: "keep" },
 });
@@ -89,6 +88,12 @@ describe("endpoints api", () => {
     expect(callAt(1).args).toEqual({ input: input() });
     expect(callAt(2).args).toEqual({ id: "lab" });
     expect(callAt(3).args).toEqual({ id: "lab" });
+  });
+
+  it("asks the backend which effort levels a model accepts", async () => {
+    state.reply = ["low", "medium", "high", "max"];
+    expect(await endpointEfforts("claude-opus-4-6")).toEqual(["low", "medium", "high", "max"]);
+    expect(callAt(0)).toEqual({ cmd: "endpoint_efforts", args: { model: "claude-opus-4-6" } });
   });
 
   it("sends the key only in the save call, as a set change", async () => {

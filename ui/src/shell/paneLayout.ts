@@ -5,7 +5,7 @@ import type { SplitterProps } from "./Splitter";
 // DESIGN.md 3.1.6 and 3.6: widths are defaults the person can drag, kept in
 // localStorage like the language and theme caches. No disk config is involved.
 export const DEVBAR_RANGE = { min: 180, max: 360, def: 220 } as const;
-export const AI_RANGE = { min: 320, max: 640, def: 440 } as const;
+export const AI_RANGE = { min: 320, max: 640, def: 380 } as const;
 export const DEVBAR_WIDTH_KEY = "serux.layout.devbarWidth";
 export const AI_WIDTH_KEY = "serux.layout.aiWidth";
 /** The terminal column never gets narrower than this because of a drag. */

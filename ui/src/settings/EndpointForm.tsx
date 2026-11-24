@@ -1,10 +1,22 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Select } from "../theme/Select";
 import type { EndpointInput, EndpointView, KeyChange, Location, Protocol } from "./endpointsApi";
 
+/** Every level the window has words for, lowest first. */
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+/** How long the model field stays unchanged before the backend is asked again. */
+const EFFORT_LOOKUP_DELAY_MS = 300;
+
+/** Asks the backend which effort levels a model name accepts (`endpoint_efforts`). */
+export type EffortLookup = (model: string) => Promise<string[]>;
+
+/** What the backend said about one model name. */
+interface EffortAnswer {
+  model: string;
+  levels: readonly string[];
+}
 
 /** What the person is typing. The key lives here only until Save or Cancel. */
 interface Draft {
@@ -14,8 +26,6 @@ interface Draft {
   model: string;
   location: Location;
   effort: string;
-  compat: string;
-  fallbacksOn: boolean;
   contextTokens: string;
   proxy: string;
   /** For a saved endpoint with a key: what to do with it. */
@@ -31,8 +41,6 @@ function draftOf(e: EndpointView | null): Draft {
     model: e?.model ?? "",
     location: e?.location ?? "cloud",
     effort: e?.effort ?? "",
-    compat: e?.compat ?? "",
-    fallbacksOn: e?.fallbacks ?? true,
     contextTokens: e?.contextTokens === null || e?.contextTokens === undefined ? "" : String(e.contextTokens),
     proxy: e?.proxy ?? "",
     keyMode: "keep",
@@ -54,12 +62,33 @@ function keyChange(draft: Draft, hadKey: boolean): KeyChange {
   return typed === "" ? { kind: "keep" } : { kind: "set", value: typed };
 }
 
+/** The levels to offer: the ones the model accepts that the window has words for. */
+function offeredEfforts(answer: EffortAnswer | null): string[] {
+  return EFFORTS.filter((level) => answer?.levels.includes(level) ?? false);
+}
+
+/**
+ * The effort to save (DESIGN.md 4.10.3 `effort`). A level the model does not
+ * accept becomes the default. While the answer for the name now in the field
+ * is still on its way the draft is kept: a quick Save must not lose a saved
+ * level, and the adapter steps an unsupported one down anyway (`clamp_effort`).
+ */
+function effortToSend(draft: Draft, answer: EffortAnswer | null): string | null {
+  if (draft.effort === "") {
+    return null;
+  }
+  if (answer === null || answer.model !== draft.model.trim()) {
+    return draft.effort;
+  }
+  return offeredEfforts(answer).includes(draft.effort) ? draft.effort : null;
+}
+
 /**
  * Turns the draft into what the backend takes. Settings that mean something to
  * the other protocol only are sent as null, so a switch of protocol does not
  * carry them along.
  */
-function toInput(draft: Draft, saved: EndpointView | null): EndpointInput {
+function toInput(draft: Draft, saved: EndpointView | null, answer: EffortAnswer | null): EndpointInput {
   const anthropic = draft.protocol === "anthropic";
   return {
     id: saved?.id ?? null,
@@ -68,10 +97,8 @@ function toInput(draft: Draft, saved: EndpointView | null): EndpointInput {
     baseUrl: draft.baseUrl,
     model: draft.model,
     location: draft.location,
-    effort: anthropic && draft.effort !== "" ? draft.effort : null,
-    compat: anthropic && draft.compat !== "" ? draft.compat : null,
+    effort: anthropic ? effortToSend(draft, answer) : null,
     proxy: draft.proxy.trim() === "" ? null : draft.proxy.trim(),
-    fallbacks: anthropic && !draft.fallbacksOn ? false : null,
     contextTokens: anthropic ? null : wholeNumber(draft.contextTokens),
     key: keyChange(draft, saved?.hasKey ?? false),
   };
@@ -121,8 +148,81 @@ function KeyField({
   );
 }
 
+/**
+ * Asks which effort levels the model in the field accepts. The first question
+ * goes at once; after that, `EFFORT_LOOKUP_DELAY_MS` after the field last
+ * changed. An answer for a name that is no longer in the field is dropped. A
+ * failed lookup counts as "no levels". `null` until the first answer.
+ */
+function useEffortAnswer(model: string, enabled: boolean, lookup: EffortLookup): EffortAnswer | null {
+  const [answer, setAnswer] = useState<EffortAnswer | null>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const name = model.trim();
+    let current = true;
+    const ask = () => {
+      asked.current = true;
+      const settle = (levels: readonly string[]) => {
+        if (current) {
+          setAnswer({ model: name, levels });
+        }
+      };
+      void lookup(name).then(settle, () => settle([]));
+    };
+    const timer = setTimeout(ask, asked.current ? EFFORT_LOOKUP_DELAY_MS : 0);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [model, enabled, lookup]);
+  return answer;
+}
+
+/** Thinking effort: only the levels the model accepts, and nothing when it accepts none. */
+function EffortField({
+  draft,
+  levels,
+  set,
+}: {
+  draft: Draft;
+  levels: readonly string[];
+  set: (patch: Partial<Draft>) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  if (levels.length === 0) {
+    return null;
+  }
+  // A saved level the model does not accept shows, and is saved, as the default.
+  const value = levels.includes(draft.effort) ? draft.effort : "";
+  return (
+    <>
+      <label htmlFor={`${id}-effort`}>{t("endpoints.form.effort")}</label>
+      <Select id={`${id}-effort`} value={value} onChange={(e) => set({ effort: e.target.value })}>
+        <option value="">{t("endpoints.form.effortDefault")}</option>
+        {levels.map((level) => (
+          <option key={level} value={level}>
+            {t(`endpoints.form.efforts.${level}`)}
+          </option>
+        ))}
+      </Select>
+    </>
+  );
+}
+
 /** Settings that only one protocol reads. */
-function ProtocolFields({ draft, set }: { draft: Draft; set: (patch: Partial<Draft>) => void }) {
+function ProtocolFields({
+  draft,
+  levels,
+  set,
+}: {
+  draft: Draft;
+  levels: readonly string[];
+  set: (patch: Partial<Draft>) => void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   if (draft.protocol === "openai") {
@@ -139,31 +239,7 @@ function ProtocolFields({ draft, set }: { draft: Draft; set: (patch: Partial<Dra
       </>
     );
   }
-  return (
-    <>
-      <label htmlFor={`${id}-effort`}>{t("endpoints.form.effort")}</label>
-      <Select id={`${id}-effort`} value={draft.effort} onChange={(e) => set({ effort: e.target.value })}>
-        <option value="">{t("endpoints.form.effortDefault")}</option>
-        {EFFORTS.map((level) => (
-          <option key={level} value={level}>
-            {t(`endpoints.form.efforts.${level}`)}
-          </option>
-        ))}
-      </Select>
-      <label htmlFor={`${id}-compat`}>{t("endpoints.form.compat")}</label>
-      <Select id={`${id}-compat`} value={draft.compat} onChange={(e) => set({ compat: e.target.value })}>
-        <option value="">{t("endpoints.form.compatAuto")}</option>
-        <option value="minimal">{t("endpoints.form.compatMinimal")}</option>
-      </Select>
-      <label htmlFor={`${id}-fb`}>{t("endpoints.form.fallbacks")}</label>
-      <input
-        id={`${id}-fb`}
-        type="checkbox"
-        checked={draft.fallbacksOn}
-        onChange={(e) => set({ fallbacksOn: e.target.checked })}
-      />
-    </>
-  );
+  return <EffortField draft={draft} levels={levels} set={set} />;
 }
 
 /**
@@ -175,6 +251,7 @@ export function EndpointForm({
   saved,
   failure,
   busy,
+  efforts,
   onSave,
   onCancel,
 }: {
@@ -182,12 +259,15 @@ export function EndpointForm({
   saved: EndpointView | null;
   failure: string | null;
   busy: boolean;
+  /** Keep it the same function between renders, or the model is asked about again. */
+  efforts: EffortLookup;
   onSave: (input: EndpointInput) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => draftOf(saved));
+  const answer = useEffortAnswer(draft.model, draft.protocol === "anthropic", efforts);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const text = (key: "name" | "baseUrl" | "model" | "proxy", label: string) => (
     <>
@@ -200,7 +280,7 @@ export function EndpointForm({
       className="srx-ep__form"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(toInput(draft, saved));
+        onSave(toInput(draft, saved, answer));
       }}
     >
       <div className="srx-set__grid">
@@ -226,7 +306,7 @@ export function EndpointForm({
           <option value="private">{t("endpoints.location.private")}</option>
         </Select>
         <KeyField draft={draft} saved={saved} set={set} />
-        <ProtocolFields draft={draft} set={set} />
+        <ProtocolFields draft={draft} levels={offeredEfforts(answer)} set={set} />
         {text("proxy", t("endpoints.form.proxy"))}
       </div>
       {failure !== null && (

@@ -10,7 +10,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serux_store::credential::{CredentialError, CredentialVault};
 use serux_store::endpoints::{
-    self, suggest_id, Compat, Effort, Endpoint, Endpoints, Location, Protocol, ToolSupport,
+    self, suggest_id, Effort, Endpoint, Endpoints, Location, Protocol, ToolSupport,
 };
 use serux_store::meta::CredentialRef;
 use serux_store::StoreError;
@@ -71,9 +71,7 @@ pub struct EndpointInput {
     pub model: String,
     pub location: String,
     pub effort: Option<String>,
-    pub compat: Option<String>,
     pub proxy: Option<String>,
-    pub fallbacks: Option<bool>,
     pub context_tokens: Option<u32>,
     pub key: KeyChange,
 }
@@ -111,9 +109,7 @@ pub struct EndpointView {
     pub location: String,
     pub has_key: bool,
     pub effort: Option<String>,
-    pub compat: Option<String>,
     pub proxy: Option<String>,
-    pub fallbacks: Option<bool>,
     pub context_tokens: Option<u32>,
     /// `unknown`, `yes` or `no`. `unknown` counts as `no` until probed.
     pub tools: String,
@@ -131,9 +127,7 @@ impl EndpointView {
             location: e.location.as_str().to_owned(),
             has_key: e.key_ref.is_some(),
             effort: e.effort.map(|v| v.as_str().to_owned()),
-            compat: e.compat.map(|v| v.as_str().to_owned()),
             proxy: e.proxy.clone(),
-            fallbacks: e.fallbacks,
             context_tokens: e.context_tokens,
             tools: e.tools.as_str().to_owned(),
             is_default: default == Some(&e.id),
@@ -151,9 +145,7 @@ impl EndpointView {
             location: "cloud".into(),
             has_key: true,
             effort: None,
-            compat: None,
             proxy: None,
-            fallbacks: None,
             context_tokens: None,
             tools: "yes".into(),
             is_default: true,
@@ -236,7 +228,6 @@ fn build(
     let endpoint = Endpoint {
         key_ref: previous.and_then(|p| p.key_ref.clone()),
         effort: optional("effort", &input.effort, Effort::parse)?,
-        compat: optional("compat", &input.compat, Compat::parse)?,
         id,
         name: input.name.trim().to_owned(),
         protocol,
@@ -244,7 +235,6 @@ fn build(
         model: input.model.trim().to_owned(),
         location: parse("location", &input.location, Location::parse)?,
         proxy: input.proxy.clone().filter(|p| !p.trim().is_empty()),
-        fallbacks: input.fallbacks,
         context_tokens: input.context_tokens,
         tools,
     };
@@ -401,6 +391,18 @@ pub fn endpoint_set_default(id: String) -> Result<(), EndpointError> {
     set_default_in(&home()?, &id)
 }
 
+/// The thinking-effort levels the settings window may offer for an Anthropic
+/// endpoint's `model`, lowest first; empty when the model takes none (DESIGN.md
+/// 4.10.3 `effort`). The model parameter table in `serux-llm` decides. Pure
+/// lookup: no file, key or network is touched.
+#[tauri::command]
+pub fn endpoint_efforts(model: String) -> Vec<String> {
+    serux_llm::supported_efforts(model.trim())
+        .into_iter()
+        .map(|e| e.as_str().to_owned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,9 +419,7 @@ mod tests {
             model: "claude-opus-5-5".into(),
             location: "cloud".into(),
             effort: Some("high".into()),
-            compat: None,
             proxy: None,
-            fallbacks: None,
             context_tokens: None,
             key: KeyChange::Set(CANARY.into()),
         }
@@ -434,9 +434,7 @@ mod tests {
             model: "qwen3".into(),
             location: "private".into(),
             effort: None,
-            compat: None,
             proxy: None,
-            fallbacks: None,
             context_tokens: Some(32768),
             key: KeyChange::Keep,
         }
@@ -665,6 +663,28 @@ mod tests {
             save_in(dir.path(), None, edit).unwrap_err().code,
             "credentialStore"
         );
+    }
+
+    #[test]
+    fn the_effort_levels_offered_follow_the_model() {
+        assert_eq!(
+            endpoint_efforts("claude-opus-5-5".into()),
+            ["low", "medium", "high", "xhigh", "max"]
+        );
+        assert_eq!(
+            endpoint_efforts(" claude-sonnet-4-6@20260101 ".into()),
+            ["low", "medium", "high", "max"]
+        );
+        assert!(endpoint_efforts("claude-haiku-4-5".into()).is_empty());
+        assert!(endpoint_efforts("qwen3".into()).is_empty());
+        assert!(endpoint_efforts(String::new()).is_empty());
+    }
+
+    #[test]
+    fn every_effort_level_offered_can_be_saved() {
+        for level in endpoint_efforts("claude-opus-5-5".into()) {
+            assert!(Effort::parse(&level).is_some(), "{level}");
+        }
     }
 
     #[test]

@@ -14,7 +14,8 @@ use crate::http::{open_endpoint, EndpointSettings, HttpTransport, KeyHeader, Pos
 use crate::profile::{Effort, Profile};
 use crate::{ContentBlock, Io, LlmError, ModelStream, Role, ToolDef, TurnRequest, WireMessage};
 
-const BETA_FALLBACKS: &str = "server-side-fallback-2026-07-01";
+// No `server-side-fallback-*` beta and no `fallbacks` field: a refusal ends the
+// turn with `stop_reason: refusal` (maintainer decision 2026-11-24, DESIGN.md 4.10.1).
 const BETA_COMPACTION: &str = "compact-2026-01-12";
 /// API version header. One line to change if an endpoint or gateway wants
 /// another; Serux sends none of the fields the newer versions reject.
@@ -22,16 +23,8 @@ const ANTHROPIC_VERSION: &str = "2026-10-21";
 /// Upper bound for a recorded response.
 const MAX_RECORDING_BYTES: usize = 8 * 1024 * 1024;
 
-/// `compat` of an endpoint (DESIGN.md section 4.10.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Compat {
-    /// Send what the model parameter table allows.
-    #[default]
-    Auto,
-    /// Send only the basic request, whatever the model.
-    Minimal,
-}
-
+/// What goes into each request always follows the model parameter table
+/// (`profile.rs`); there is no per-endpoint override (DESIGN.md 4.10.1).
 #[derive(Debug, Clone)]
 pub struct AnthropicConfig {
     pub base_url: String,
@@ -39,9 +32,6 @@ pub struct AnthropicConfig {
     /// `cred://endpoint/<id>`; `None` when the endpoint needs no key.
     pub key_ref: Option<String>,
     pub effort: Effort,
-    pub compat: Compat,
-    /// Endpoint setting: allow server-side refusal fallbacks.
-    pub fallbacks: bool,
     /// `http://host:port` CONNECT proxy, or `None` for a direct connection.
     pub proxy: Option<String>,
     /// `network.enabled = disabled`: only loopback targets and proxies.
@@ -145,23 +135,13 @@ impl AnthropicAdapter {
     }
 
     fn profile(&self) -> Profile {
-        match self.state.config.compat {
-            Compat::Minimal => Profile::minimal(),
-            Compat::Auto => Profile::for_model(&self.state.config.model),
-        }
-    }
-
-    fn sends_fallbacks(&self) -> bool {
-        self.profile().fallbacks && self.state.config.fallbacks
+        Profile::for_model(&self.state.config.model)
     }
 
     /// Value of the `anthropic-beta` header, `None` when no beta is used.
     pub(crate) fn beta_header(&self) -> Option<String> {
         let profile = self.profile();
         let mut betas = Vec::new();
-        if self.sends_fallbacks() {
-            betas.push(BETA_FALLBACKS);
-        }
         if profile.compaction {
             betas.push(BETA_COMPACTION);
         }
@@ -205,9 +185,6 @@ impl AnthropicAdapter {
         }
         if let Some(effort) = profile.clamp_effort(self.state.config.effort) {
             body.insert("output_config".into(), json!({"effort": effort.as_str()}));
-        }
-        if self.sends_fallbacks() {
-            body.insert("fallbacks".into(), json!("default"));
         }
         if profile.compaction {
             body.insert(
@@ -286,8 +263,6 @@ mod tests {
             model: model.into(),
             key_ref: Some("cred://endpoint/main".into()),
             effort: Effort::High,
-            compat: Compat::Auto,
-            fallbacks: true,
             proxy: None,
             loopback_only: false,
             max_retries: 0,
@@ -336,7 +311,7 @@ mod tests {
         assert_eq!(b["tool_choice"], json!({"type": "auto"}));
         assert_eq!(b["tools"][0]["strict"], true);
         assert_eq!(b["tools"][0]["eager_input_streaming"], true);
-        assert_eq!(b["fallbacks"], "default");
+        assert!(b.get("fallbacks").is_none());
         assert_eq!(
             b["context_management"],
             json!({"edits": [{"type": "compact_20260112"}]})
@@ -372,40 +347,34 @@ mod tests {
         assert_eq!(b["tool_choice"], json!({"type": "auto"}));
     }
 
+    /// Maintainer decision 2026-11-24 (DESIGN.md 4.10.1): no model, not even
+    /// the ones the API offers server-side fallbacks for, gets them.
     #[test]
-    fn compat_minimal_overrides_a_known_model() {
-        let mut cfg = config("claude-opus-5-5");
-        cfg.compat = Compat::Minimal;
-        let adapter = AnthropicAdapter::new(cfg).expect("new");
-        let b = adapter.request_body(&request());
-        for key in [
-            "thinking",
-            "output_config",
-            "fallbacks",
-            "context_management",
+    fn refusal_fallbacks_are_never_sent_in_the_body_or_the_beta_header() {
+        for model in [
+            "claude-fable-5-2",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-haiku-5-5",
+            "claude-opus-4-8",
+            "claude-opus-4-6",
+            "claude-haiku-4-5",
+            "some-future-model",
         ] {
-            assert!(b.get(key).is_none(), "{key} must not be sent");
+            let adapter = AnthropicAdapter::new(config(model)).expect("new");
+            let body = adapter.request_body(&request());
+            assert!(body.get("fallbacks").is_none(), "{model}");
+            let betas = adapter.beta_header().unwrap_or_default();
+            assert!(!betas.contains("server-side-fallback"), "{model}: {betas}");
         }
-        assert!(b["tools"][0].get("strict").is_none());
-        assert_eq!(adapter.beta_header(), None);
-    }
-
-    #[test]
-    fn the_endpoint_can_turn_fallbacks_off() {
-        let mut cfg = config("claude-opus-5-5");
-        cfg.fallbacks = false;
-        let adapter = AnthropicAdapter::new(cfg).expect("new");
-        assert!(adapter.request_body(&request()).get("fallbacks").is_none());
-        assert_eq!(adapter.beta_header().as_deref(), Some("compact-2026-01-12"));
     }
 
     #[test]
     fn beta_header_lists_exactly_the_features_the_body_uses() {
         let adapter = AnthropicAdapter::new(config("claude-opus-5-5")).expect("new");
-        assert_eq!(
-            adapter.beta_header().as_deref(),
-            Some("server-side-fallback-2026-07-01,compact-2026-01-12")
-        );
+        assert_eq!(adapter.beta_header().as_deref(), Some("compact-2026-01-12"));
         assert_eq!(
             AnthropicAdapter::new(config("claude-haiku-4-5"))
                 .expect("new")

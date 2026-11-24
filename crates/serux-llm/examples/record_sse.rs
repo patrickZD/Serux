@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use serde_json::json;
 use serux_llm::{
-    sanitize_recording, AnthropicAdapter, AnthropicConfig, Compat, ContentBlock, Effort, Egress,
-    Io, KeyProvider, Redacted, Role, SecretKey, ToolDef, TurnRequest, WireMessage,
+    sanitize_recording, AnthropicAdapter, AnthropicConfig, ContentBlock, Effort, Egress, Io,
+    KeyProvider, Redacted, Role, SecretKey, ToolDef, TurnRequest, WireMessage,
 };
 
 struct AllowHost(String);
@@ -83,8 +83,6 @@ fn main() -> Result<(), String> {
         model,
         key_ref: Some("cred://endpoint/live".into()),
         effort: Effort::Low,
-        compat: Compat::Auto,
-        fallbacks: true,
         proxy: None,
         loopback_only: false,
         max_retries: 1,

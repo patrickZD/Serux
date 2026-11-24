@@ -135,13 +135,6 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
       }
       return usage;
     },
-    meta: async (id) => {
-      const found = items.find((i) => i.id === id);
-      if (found === undefined) {
-        throw { kind: "not_found" };
-      }
-      return { ...found, lastEndpointId: found.lastEndpointId, resumedFrom: undefined, bytes: 0 };
-    },
   };
   return fake;
 }

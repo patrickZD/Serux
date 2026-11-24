@@ -38,9 +38,9 @@ function Harness(props: { api: FakeAi; history: FakeHistory; start: string | nul
   );
 }
 
-async function mount(start: string | null = "thor", items = [listItem({ id: "old", deviceIds: ["nano"] })]) {
+async function mount(start: string | null = "thor") {
   const api = createFakeAi(blankSnapshot());
-  const history = createFakeHistory(items);
+  const history = createFakeHistory([listItem({ id: "old", deviceIds: ["nano"] })]);
   render(<Harness api={api} history={history} start={start} />);
   await screen.findByRole("textbox");
   return { api, history };
@@ -52,85 +52,52 @@ const say = async (text: string) => {
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
 };
 
-describe("device tag of the conversation (T57 follow-up, DESIGN.md 3.6)", () => {
-  it("names the device the next message is handled for", async () => {
+// DESIGN.md 3.6 "对话与设备的关联", 2026-11-24: the row above the box is gone; each
+// message still goes with the device of the selected tab.
+describe("the device of a message, without a device row (DESIGN.md 3.6)", () => {
+  it("shows no device row above the box, with or without a device tab", async () => {
     await mount();
+    expect(screen.queryByText(/Next message/)).toBeNull();
+    expect(document.querySelector(".srx-ai__device")).toBeNull();
 
-    expect(screen.getByText("Next message: Thor A")).toBeTruthy();
+    fireEvent.click(screen.getByText("to-none"));
+
+    expect(screen.queryByText(/Next message|no device/)).toBeNull();
   });
 
-  it("says so when there is no device tab", async () => {
-    await mount(null);
-
-    expect(screen.getByText("Next message: no device")).toBeTruthy();
-  });
-
-  it("follows the selected tab", async () => {
-    await mount();
-
-    fireEvent.click(screen.getByText("to-nano"));
-
-    expect(screen.getByText("Next message: Nano B")).toBeTruthy();
-  });
-
-  it("says nothing more while the conversation has only used the device of the tab", async () => {
-    await mount();
-    await say("first");
-
-    expect(screen.queryByText(/This conversation also covered/)).toBeNull();
-  });
-
-  it("warns once the tab changes to a device the conversation did not cover, naming the earlier one", async () => {
+  it("names no earlier device after the tab changes", async () => {
     await mount();
     await say("first");
 
     fireEvent.click(screen.getByText("to-nano"));
 
-    expect(screen.getByText("This conversation also covered: Thor A")).toBeTruthy();
-    expect(screen.getByText("Next message: Nano B")).toBeTruthy();
+    expect(screen.queryByText(/also covered/)).toBeNull();
+    expect(screen.queryByText("Thor A")).toBeNull();
   });
 
-  it("does not count a message the backend refused", async () => {
+  it("sends each message with the device of the tab selected at that moment", async () => {
     const { api } = await mount();
-    api.failNext("busy");
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "first" } });
-    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
-    await screen.findByText("The previous turn is still running.");
-
-    fireEvent.click(screen.getByText("to-nano"));
-
-    expect(screen.queryByText(/This conversation also covered/)).toBeNull();
-  });
-
-  it("forgets the earlier devices on a new conversation", async () => {
-    await mount();
     await say("first");
+
     fireEvent.click(screen.getByText("to-nano"));
-    expect(screen.getByText(/This conversation also covered/)).toBeTruthy();
+    await say("second");
+    fireEvent.click(screen.getByText("to-none"));
+    await say("third");
 
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-
-    await waitFor(() => expect(screen.queryByText(/This conversation also covered/)).toBeNull());
+    expect(api.sentDevices).toEqual(["thor", "nano", null]);
   });
 
-  it("learns the devices of a resumed conversation from its record", async () => {
-    await mount("thor");
+  it("resumes a conversation from the history and sends with the tab's device after it", async () => {
+    const { api, history } = await mount("thor");
     fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
     // The list starts on the current device; this conversation belongs to another one.
     fireEvent.click(await screen.findByRole("radio", { name: "All" }));
     fireEvent.click(await screen.findByText("old"));
+    await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+    expect(history.resumed).toEqual([{ id: "old" }]);
 
-    await screen.findByRole("textbox");
-    await waitFor(() => expect(screen.getByText("This conversation also covered: Nano B")).toBeTruthy());
-  });
+    await say("after resume");
 
-  it("shows a device that no longer exists as a deleted one, not as an id", async () => {
-    await mount("thor", [listItem({ id: "old", deviceIds: ["gone-1234"] })]);
-    fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
-    // The list starts on the current device; this conversation belongs to another one.
-    fireEvent.click(await screen.findByRole("radio", { name: "All" }));
-    fireEvent.click(await screen.findByText("old"));
-
-    expect(await screen.findByText("This conversation also covered: Deleted device")).toBeTruthy();
+    expect(api.sentDevices).toEqual(["thor"]);
   });
 });

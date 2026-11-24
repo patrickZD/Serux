@@ -87,7 +87,7 @@ fn explain(e: &LlmError, mode: Mode) -> EndpointError {
         ),
         LlmError::InvalidRequest => err(
             "invalidRequest",
-            "the endpoint rejected the request settings; for an Anthropic endpoint, try compat = minimal",
+            "the endpoint rejected the request settings",
         ),
         LlmError::RateLimited { .. } => {
             err("rateLimited", "the endpoint is rate limiting requests")

@@ -7,12 +7,10 @@ import { storageUsage } from "../settings/storageApi";
 import {
   conversationClearAll,
   conversationDelete,
-  conversationGetMeta,
   conversationList,
   conversationResume,
   type ClearResult,
   type ConversationListItem,
-  type ConversationMeta,
   type ConversationPage,
   type ConversationQuery,
   type EndpointBrief,
@@ -25,8 +23,6 @@ export interface HistoryApi {
   resume: (id: string, endpointId?: string) => Promise<ResumeOutcome>;
   remove: (id: string) => Promise<{ removed: boolean }>;
   clearAll: () => Promise<ClearResult>;
-  /** The summary of one stored conversation; its `deviceIds` say which devices it covered. */
-  meta: (id: string) => Promise<ConversationMeta>;
   /** How many conversations are stored and how much room they take, for the clear question. */
   usage: () => Promise<{ count: number; bytes: number }>;
   /** The configured endpoints, for the choice when the conversation's own is gone. */
@@ -38,7 +34,6 @@ export const liveHistoryApi: HistoryApi = {
   resume: conversationResume,
   remove: conversationDelete,
   clearAll: conversationClearAll,
-  meta: conversationGetMeta,
   usage: async () => {
     const u = await storageUsage();
     return { count: u.conversations, bytes: u.conversationBytes };
@@ -54,34 +49,49 @@ export const DEFAULT_PAGE_SIZE = 30;
 
 export type Scope = "device" | "all";
 
-/** How a timestamp is shown: today and yesterday by name, older days by month and day. */
-export type WhenLabel =
-  | { key: "history.today" | "history.yesterday"; time: string }
-  | { key: "history.date"; date: string };
+/** The time column of a history row: hand `key` and `options` to `t()`, which picks the plural form. */
+export interface AgoLabel {
+  key: "history.ago.now" | "history.ago.minutes" | "history.ago.hours" | "history.ago.days" | "history.date";
+  options: { count?: number; date?: string };
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+/** Up to this many days the column counts days; older ones show the date. */
+const MAX_RELATIVE_DAYS = 30;
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function dayNumber(d: Date): number {
-  return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
-}
-
-/** Local time, so "today" is the person's today. An unparseable stamp gives `null`. */
-export function whenLabel(iso: string, now: Date): WhenLabel | null {
+/**
+ * How long ago `iso` was, seen from `now` (DESIGN.md 4.9.13): elapsed time, so a
+ * conversation from 23 hours ago is "23h ago" even across midnight. Dates are local.
+ * A time after `now` (a wrong clock) is "just now"; an unparseable stamp gives `null`.
+ */
+export function agoLabel(iso: string, now: Date): AgoLabel | null {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) {
     return null;
   }
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  const days = dayNumber(now) - dayNumber(at);
-  if (days === 0) {
-    return { key: "history.today", time };
+  const elapsed = now.getTime() - at.getTime();
+  if (elapsed < MINUTE_MS) {
+    return { key: "history.ago.now", options: {} };
   }
-  if (days === 1) {
-    return { key: "history.yesterday", time };
+  if (elapsed < HOUR_MS) {
+    return { key: "history.ago.minutes", options: { count: Math.floor(elapsed / MINUTE_MS) } };
   }
-  return { key: "history.date", date: `${pad(at.getMonth() + 1)}-${pad(at.getDate())}` };
+  if (elapsed < DAY_MS) {
+    return { key: "history.ago.hours", options: { count: Math.floor(elapsed / HOUR_MS) } };
+  }
+  const days = Math.floor(elapsed / DAY_MS);
+  if (days <= MAX_RELATIVE_DAYS) {
+    return { key: "history.ago.days", options: { count: days } };
+  }
+  const day = `${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+  const date = at.getFullYear() === now.getFullYear() ? day : `${at.getFullYear()}-${day}`;
+  return { key: "history.date", options: { date } };
 }
 
 /** How many hues the list has: the six `--srx-tag-*` colours, checked on both themes. */
@@ -98,19 +108,6 @@ export function hueOf(deviceId: string): number {
     hash = Math.imul(hash ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
   }
   return hash % HUE_COUNT;
-}
-
-/** The first device id of a row and how many more it touched. */
-export function deviceChip(
-  item: ConversationListItem,
-  nameOf: (id: string) => string | null,
-  deleted: string,
-): { label: string; more: number } | null {
-  const first = item.deviceIds[0];
-  if (first === undefined) {
-    return null;
-  }
-  return { label: nameOf(first) ?? deleted, more: item.deviceIds.length - 1 };
 }
 
 export interface HistoryList {

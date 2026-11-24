@@ -113,6 +113,8 @@ export function NewSerialDialog({
   const [customBaud, setCustomBaud] = useState("");
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  // The tag picker gives the focus back here and leaves presses on it alone (DESIGN.md 3.7).
+  const addTag = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   // A connection name is unique among all open connections (F-SER-10): the id
@@ -385,7 +387,7 @@ export function NewSerialDialog({
                   />
                 ))}
                 {onTagsChange !== undefined && device !== undefined && (
-                  <button type="button" className="srx-nf__add" onClick={() => setPicking(!picking)}>
+                  <button type="button" ref={addTag} className="srx-nf__add" onClick={() => setPicking(!picking)}>
                     + {t("device.addTag")}
                   </button>
                 )}
@@ -394,6 +396,7 @@ export function NewSerialDialog({
                 <div className="srx-nf__picker srx-nf__span">
                   <TagPicker
                     exclude={deviceTags.map((x) => x.id)}
+                    anchor={addTag}
                     onClose={() => setPicking(false)}
                     onPick={(id) => {
                       setPicking(false);

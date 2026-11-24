@@ -65,7 +65,7 @@ describe("TagPicker", () => {
 
     fireEvent.click(await screen.findByText("Globex"));
 
-    expect(onPick).toHaveBeenCalledWith("globex");
+    expect(onPick).toHaveBeenCalledWith("globex", globex);
   });
 
   it("hides tags the device already has", async () => {
@@ -106,7 +106,10 @@ describe("TagPicker", () => {
 
     fireEvent.click(await screen.findByText('+ Create "Initech"'));
 
-    await waitFor(() => expect(onPick).toHaveBeenCalledWith("initech"));
+    // The tag comes along, so a form whose tag list is older can still show it.
+    await waitFor(() =>
+      expect(onPick).toHaveBeenCalledWith("initech", expect.objectContaining({ name: "Initech" })),
+    );
     expect(api.createTag).toHaveBeenCalledWith("Initech");
   });
 
@@ -156,9 +159,117 @@ describe("TagPicker", () => {
 
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
 
-    expect(onPick).toHaveBeenCalledWith("acme");
+    expect(onPick).toHaveBeenCalledWith("acme", acme);
+  });
+});
+
+/** The picker as a form shows it: under a "+ Add" button, with other content around. */
+function inForm(props: { onPick?: () => void; onClose?: () => void } = {}) {
+  const anchor: { current: HTMLButtonElement | null } = { current: null };
+  render(
+    <form>
+      <button type="button" ref={(el) => void (anchor.current = el)}>
+        + Add
+      </button>
+      <p>Somewhere else</p>
+      <TagPicker onPick={props.onPick ?? (() => {})} onClose={props.onClose ?? (() => {})} anchor={anchor} />
+    </form>,
+  );
+  return anchor;
+}
+
+describe("TagPicker closing (DESIGN.md 3.7, 2026-11-24)", () => {
+  it("closes after a tag is picked and gives the focus back to the button that opened it", async () => {
+    const onClose = vi.fn();
+    const anchor = inForm({ onClose });
+
+    fireEvent.click(await screen.findByText("Globex"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(anchor.current);
   });
 
+  it("closes after a tag is created and gives the focus back", async () => {
+    api.searchTags.mockResolvedValue(reply([], true));
+    api.createTag.mockResolvedValue({
+      devices: [],
+      tags: [{ id: "initech", name: "Initech", color: "pink", devicesUsing: 0 }],
+      modelSuggestions: [],
+      softwareVersionSuggestions: [],
+    });
+    const onPick = vi.fn();
+    const onClose = vi.fn();
+    const anchor = inForm({ onPick, onClose });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Initech" } });
+
+    fireEvent.click(await screen.findByText('+ Create "Initech"'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onPick).toHaveBeenCalledWith("initech", expect.objectContaining({ name: "Initech" }));
+    expect(document.activeElement).toBe(anchor.current);
+  });
+
+  it("closes on Escape from a row as well as from the search, and gives the focus back", async () => {
+    const onClose = vi.fn();
+    const anchor = inForm({ onClose });
+    const row = await screen.findByText("ACME");
+
+    fireEvent.keyDown(row, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(anchor.current);
+  });
+
+  it("marks Escape as used, so the page around it does not close as well", async () => {
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={(e) => outer(e.defaultPrevented)}>
+        <TagPicker onPick={() => {}} onClose={() => {}} />
+      </div>,
+    );
+    await screen.findByText("ACME");
+
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+
+    expect(outer).toHaveBeenCalledWith(true);
+  });
+
+  it("closes on a press outside it and leaves the focus where the press put it", async () => {
+    const onClose = vi.fn();
+    const anchor = inForm({ onClose });
+    await screen.findByText("ACME");
+
+    fireEvent.mouseDown(screen.getByText("Somewhere else"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(anchor.current);
+  });
+
+  it("leaves a press on its own button to that button, which opens and closes it", async () => {
+    const onClose = vi.fn();
+    const anchor = inForm({ onClose });
+    await screen.findByText("ACME");
+
+    fireEvent.mouseDown(anchor.current as HTMLButtonElement);
+    fireEvent.mouseDown(screen.getByRole("searchbox"));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not submit the form around it when Enter picks the first row", async () => {
+    const onPick = vi.fn();
+    inForm({ onPick });
+    await screen.findByText("ACME");
+
+    // fireEvent returns false when the handler cancelled the key's default action.
+    const enter = fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+
+    expect(onPick).toHaveBeenCalledWith("acme", acme);
+    expect(enter).toBe(false);
+  });
+});
+
+describe("TagPicker labels", () => {
   it("uses the query as a label for screen readers, not only a placeholder", async () => {
     render(<TagPicker onPick={() => {}} />);
     await screen.findByText("ACME");

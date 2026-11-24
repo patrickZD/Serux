@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
+import { endpointList, type EndpointView } from "../settings/endpointsApi";
 import type { Catalog } from "./api";
 import { DevicePanel } from "./DevicePanel";
 
@@ -49,6 +50,7 @@ beforeEach(async () => {
   await initI18n({ navigatorLanguages: ["en-US"] });
   for (const fn of Object.values(api)) fn.mockReset();
   api.getCatalog.mockResolvedValue(withDevices);
+  vi.mocked(endpointList).mockResolvedValue({ endpoints: [], default: null, problem: null });
 });
 
 afterEach(() => cleanup());
@@ -114,9 +116,16 @@ describe("DevicePanel", () => {
     expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("N60");
   });
 
-  it("saves changed AI settings after the device, and skips them when unchanged", async () => {
-    api.updateDevice.mockResolvedValue(withDevices);
-    api.setDeviceAi.mockResolvedValue(withDevices);
+  // DESIGN.md F-DEV-07 (2026-11-24): only the endpoint is edited; the stored
+  // redaction fields go back as they are, so nothing about them changes.
+  it("saves a changed endpoint after the device with the stored redaction fields untouched", async () => {
+    const orin = { ...withDevices.devices[1]!, endpoint: null, redactionOff: ["auth_header"], customTerms: ["falcon"] };
+    const stored: Catalog = { ...withDevices, devices: [withDevices.devices[0]!, orin] };
+    const lab = { id: "lab", name: "Lab", location: "private", isDefault: false } as EndpointView;
+    vi.mocked(endpointList).mockResolvedValue({ endpoints: [lab], default: null, problem: null });
+    api.getCatalog.mockResolvedValue(stored);
+    api.updateDevice.mockResolvedValue(stored);
+    api.setDeviceAi.mockResolvedValue(stored);
     render(<DevicePanel />);
     await screen.findByText("Orin B");
     fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
@@ -124,16 +133,15 @@ describe("DevicePanel", () => {
     await waitFor(() => expect(api.updateDevice).toHaveBeenCalledTimes(1));
     expect(api.setDeviceAi).not.toHaveBeenCalled();
 
-    await screen.findByText("Orin B");
-    fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
-    fireEvent.change(screen.getByLabelText("Add a custom word"), { target: { value: "falcon" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit device Orin B" }));
+    await screen.findByRole("option", { name: "Lab" });
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "lab" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(api.setDeviceAi).toHaveBeenCalledTimes(1));
     expect(api.setDeviceAi).toHaveBeenCalledWith("orin-b", {
-      endpoint: null,
-      redactionOff: [],
+      endpoint: "lab",
+      redactionOff: ["auth_header"],
       customTerms: ["falcon"],
     });
   });
@@ -201,5 +209,89 @@ describe("DevicePanel", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("could not read");
     expect(screen.queryByText("No devices yet")).toBeNull();
+  });
+});
+
+describe("DevicePanel header (DESIGN.md 3.7, 2026-11-24)", () => {
+  const page = () => screen.getByRole("region", { name: "Devices" });
+
+  it("is one row: the title, the switch, New device, and a close button at the end", async () => {
+    const onClose = vi.fn();
+    render(<DevicePanel onClose={onClose} />);
+    await screen.findByText("Thor A");
+    const header = page().querySelector("header") as HTMLElement;
+
+    const parts = [...header.querySelectorAll("h2, button")].map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    expect(parts).toEqual(["Devices", "Devices", "Tags", "New device", "Close"]);
+    fireEvent.click(within(header).getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the close button on the tag tab, where there is no New device", async () => {
+    render(<DevicePanel onClose={() => {}} />);
+    await screen.findByText("Thor A");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tags" }));
+
+    expect(screen.queryByRole("button", { name: "New device" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+  });
+
+  it("takes the focus when it opens, so Escape closes it at once", async () => {
+    const onClose = vi.fn();
+    render(<DevicePanel onClose={onClose} />);
+    await screen.findByText("Thor A");
+
+    expect(document.activeElement).toBe(page());
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the focus back when the device form closes", async () => {
+    render(<DevicePanel onClose={() => {}} />);
+    await screen.findByText("Thor A");
+    fireEvent.click(screen.getByRole("button", { name: "New device" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(document.activeElement).toBe(page());
+  });
+
+  it("lets Escape only cancel the delete question while it is open", async () => {
+    const onClose = vi.fn();
+    render(<DevicePanel onClose={onClose} />);
+    await screen.findByText("Thor A");
+    fireEvent.click(screen.getByRole("button", { name: "Delete device Thor A" }));
+
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(api.deleteDevice).not.toHaveBeenCalled();
+  });
+
+  it("leaves an Escape that a field inside already used", async () => {
+    const onClose = vi.fn();
+    render(<DevicePanel onClose={onClose} />);
+    await screen.findByText("Thor A");
+    fireEvent.click(screen.getByRole("tab", { name: "Tags" }));
+    const library = screen.getByTestId("tag-manager");
+    library.addEventListener("keydown", (e) => e.preventDefault());
+
+    fireEvent.keyDown(library, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("can be closed while the list is loading and after it failed to load", async () => {
+    const onClose = vi.fn();
+    api.getCatalog.mockRejectedValue(new Error("could not read or save the device list"));
+    render(<DevicePanel onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

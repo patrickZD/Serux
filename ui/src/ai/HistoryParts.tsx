@@ -1,5 +1,6 @@
 import "../theme/dialog.css";
 
+import type { TFunction } from "i18next";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -7,9 +8,39 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import { useDraggable } from "../theme/useDraggable";
 import type { ConversationListItem, EndpointBrief } from "./api";
-import { deviceChip, hueOf, whenLabel } from "./history";
+import { agoLabel, hueOf } from "./history";
 
-/** One conversation. Title, snippet and names are text nodes only (RL-15). */
+/**
+ * What the row's tooltip and its accessible name say (DESIGN.md 4.9.13): the title, every
+ * device, the model and the full local time, one per line. The visible row has only the
+ * time and the title, so this is where a reader finds the rest.
+ */
+function rowDetails(
+  item: ConversationListItem,
+  title: string,
+  deviceName: (id: string) => string | null,
+  t: TFunction,
+): string {
+  const lines = [title];
+  if (item.unreadable) {
+    lines.push(t("history.unreadable"));
+  } else {
+    if (item.deviceIds.length > 0) {
+      const names = item.deviceIds.map((id) => deviceName(id) ?? t("history.deletedDevice"));
+      lines.push(t("history.tipDevices", { names: names.join(", ") }));
+    }
+    if (item.lastModel !== null) {
+      lines.push(t("history.tipModel", { model: item.lastModel }));
+    }
+  }
+  const at = new Date(item.updatedAt);
+  if (!Number.isNaN(at.getTime())) {
+    lines.push(at.toLocaleString());
+  }
+  return lines.join("\n");
+}
+
+/** One conversation on one line: time, then title. Title, snippet and names are text nodes only (RL-15). */
 export function HistoryRow(props: {
   id: string;
   item: ConversationListItem;
@@ -21,9 +52,9 @@ export function HistoryRow(props: {
 }) {
   const { t } = useTranslation();
   const { item } = props;
-  const when = whenLabel(item.updatedAt, props.now);
-  const chip = deviceChip(item, props.deviceName, t("history.deletedDevice"));
+  const ago = agoLabel(item.updatedAt, props.now);
   const title = item.unreadable ? item.id : item.title === "" ? t("history.untitled") : item.title;
+  const details = rowDetails(item, title, props.deviceName, t);
   // A row without a device, or one that cannot be read, keeps the plain text colour.
   const first = item.unreadable ? undefined : item.deviceIds[0];
   const titleClass = first === undefined ? "srx-hist__title" : `srx-hist__title srx-hist__hue-${hueOf(first)}`;
@@ -32,13 +63,14 @@ export function HistoryRow(props: {
       id={props.id}
       role="option"
       aria-selected={props.selected}
+      aria-label={details}
+      title={details}
       className={props.selected ? "srx-hist__row srx-hist__row--sel" : "srx-hist__row"}
       onClick={props.onOpen}
     >
+      <span className="srx-hist__time">{ago === null ? "" : t(ago.key, ago.options)}</span>
       <span className={titleClass}>{title}</span>
-      <span className="srx-hist__time" title={new Date(item.updatedAt).toLocaleString()}>
-        {when === null ? "" : t(when.key, { time: "time" in when ? when.time : "", date: "date" in when ? when.date : "" })}
-      </span>
+      {item.unreadable && <span className="srx-hist__flag">{t("history.unreadable")}</span>}
       <button
         type="button"
         className="srx-hist__del"
@@ -51,20 +83,6 @@ export function HistoryRow(props: {
       >
         <Icon name="trash" size={14} />
       </button>
-      <span className="srx-hist__meta">
-        {item.unreadable ? (
-          <span>{t("history.unreadable")}</span>
-        ) : (
-          <>
-            {chip !== null && (
-              <span className={first === undefined ? "srx-hist__chip" : `srx-hist__chip srx-hist__hue-${hueOf(first)}`}>
-                {chip.more > 0 ? `${chip.label} +${chip.more}` : chip.label}
-              </span>
-            )}
-            {item.lastModel !== null && <span>{item.lastModel}</span>}
-          </>
-        )}
-      </span>
       {item.snippet !== undefined && <span className="srx-hist__snippet">{item.snippet}</span>}
     </div>
   );

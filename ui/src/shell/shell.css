@@ -186,16 +186,6 @@
   color: var(--srx-fg-primary);
 }
 
-.srx-shell__bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: var(--srx-bg-panel);
-  border-bottom: 1px solid var(--srx-line);
-}
-
-.srx-shell__bar button,
 .srx-empty__go {
   padding: 4px 12px;
   font-size: 12px;
@@ -206,12 +196,10 @@
   cursor: pointer;
 }
 
-.srx-shell__bar button:hover,
 .srx-empty__go:hover {
   border-color: var(--srx-accent-primary);
 }
 
-.srx-shell__bar button:focus-visible,
 .srx-empty__go:focus-visible {
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
@@ -1111,6 +1099,18 @@
 
 .srx-splitter:focus-visible {
   outline: none;
+}
+
+/* Between rows (the AI composer's top edge, DESIGN.md 3.6): same idea turned 90 degrees. */
+.srx-splitter.srx-splitter--h {
+  width: auto;
+  height: 6px;
+  margin: -3px 0;
+  cursor: row-resize;
+}
+
+.srx-splitter.srx-splitter--h::after {
+  inset: 2px 0;
 }
 
 /* While dragging: no text selection, and nothing under the pointer takes the events. */
