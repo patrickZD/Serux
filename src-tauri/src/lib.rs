@@ -42,6 +42,7 @@ pub mod startup;
 pub mod storage_commands;
 pub mod term_model;
 pub mod terminal;
+pub mod tx_record;
 pub mod web_runtime;
 
 /// The commands the UI may call. One list, so a release build and a debug

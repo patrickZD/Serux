@@ -29,7 +29,7 @@ product_version: v0.2.5
 
 - [ ] ADR-0049、DESIGN、`CLAUDE.md`、原型的改动已提交，你评审通过。
 
-- [ ] **T109 会话记录写入 TX 方向（RL-16）**
+- [x] **T109 会话记录写入 TX 方向（RL-16）**
   - 背景：`recording_pump.rs` 只记 `Direction::Rx`，`terminal_input` 等发送路径没有调用 `DeviceSessions::record`，正式运行时会话记录里没有 `tx` 帧。v0.1 起如此。v0.2.1 检查单 H-121-01 用 `dir=tx` 的帧数做对比，因此量不出结果。
   - 验收：先写复现测试（`MemLink` 上经 `terminal_input` 发 `root
 `，会话记录里没有 `tx` 帧，确认失败），再修；FAE 键入和粘贴的字节原样记为 `tx`，凭据字节只记 `secret_redacted` 标记，不记内容和长度（`WriteBytes::secret`，§4.3）；AI 动作的发送路径不在本任务内，RL-10 的审计不变；本机终端不记（RL-20）；磁盘格式不改，`tx` 帧是已有的帧方向；H-121-01 的检查单说明同步。

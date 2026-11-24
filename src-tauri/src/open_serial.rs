@@ -97,6 +97,24 @@ pub fn open_serial(
     }
 }
 
+/// `open_serial`, with everything written to the returned link also recorded as
+/// TX (RL-16, T109). The app opens ports by this one, so typing and pasting are
+/// recorded however they reach the link.
+pub fn open_serial_recorded(
+    sessions: &Arc<DeviceSessions>,
+    opener: &dyn ClosingOpener,
+    req: Request<'_>,
+    now: OffsetDateTime,
+) -> Result<Opened, OpenError> {
+    let device = req.device.id.as_str().to_owned();
+    let id = req.id.clone();
+    let opened = open_serial(sessions, opener, req, now)?;
+    Ok(Opened {
+        link: crate::tx_record::record_tx(opened.link, Arc::clone(sessions), device, id),
+        close: opened.close,
+    })
+}
+
 /// Close a connection: queued bytes are written first, the session records the
 /// disconnect, then the link is closed.
 pub fn close_serial(
@@ -332,5 +350,45 @@ mod tests {
             1,
             "hardware is released whatever happened to the log"
         );
+    }
+
+    /// T109, RL-16: the link the window types into records what it sends. This
+    /// is the path the app opens a port by, so it is the one tested here.
+    #[test]
+    fn tx_the_link_a_serial_open_returns_records_what_is_sent() {
+        let home = Home::new("tx");
+        let sessions = Arc::new(DeviceSessions::new(home.0.clone()));
+        let opener = Opener::new();
+        let d = device();
+
+        let opened = open_serial_recorded(&sessions, &opener, request(&d, "COM5"), now()).unwrap();
+        opened
+            .link
+            .write(WriteBytes::Plain(b"root\n".to_vec()))
+            .unwrap();
+        opened
+            .link
+            .write(WriteBytes::secret(b"CANARY-open-9e41".to_vec()))
+            .unwrap();
+        let dir = sessions.dir_of("thor-a").unwrap();
+        sessions.flush("thor-a", now()).unwrap();
+
+        let log = std::fs::read_to_string(dir.join("conn-com-com5.jsonl")).unwrap();
+        assert!(log.contains("\"tx\"") && log.contains("root"), "{log}");
+        assert!(log.contains("secret_redacted"), "{log}");
+        assert!(!log.contains("CANARY-open-9e41"), "{log}");
+    }
+
+    #[test]
+    fn tx_a_failed_serial_open_leaves_nothing_recorded_or_wrapped() {
+        let home = Home::new("txfail");
+        let sessions = Arc::new(DeviceSessions::new(home.0.clone()));
+        let opener = Opener::failing(SerialError::InUse);
+        let d = device();
+
+        let result = open_serial_recorded(&sessions, &opener, request(&d, "COM5"), now());
+
+        assert!(matches!(result, Err(OpenError::Port(_))));
+        assert!(sessions.dir_of("thor-a").is_none());
     }
 }

@@ -303,7 +303,13 @@ pub async fn session_open_serial(
                 settings,
                 monitor: slot,
             };
-            open_serial::open_serial(&sessions, &opener, request, OffsetDateTime::now_utc())
+            // The recorded variant: what the person types is recorded as TX (RL-16).
+            open_serial::open_serial_recorded(
+                &sessions,
+                &opener,
+                request,
+                OffsetDateTime::now_utc(),
+            )
         }
     })
     .await

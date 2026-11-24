@@ -510,9 +510,16 @@ pub async fn session_open_ssh(
 
     let switch = SwitchLink::new();
     switch.set_inner(Some(Arc::clone(&dialed.link)));
-    let link: Arc<dyn ByteLink> = Arc::clone(&switch) as Arc<dyn ByteLink>;
-    let stop = Arc::new(AtomicBool::new(false));
     let device_id = device.id.as_str().to_owned();
+    // Typed and pasted bytes are recorded as TX (RL-16). The monitor keeps the
+    // switch itself, so a reconnect still swaps the link underneath.
+    let link: Arc<dyn ByteLink> = crate::tx_record::record_tx(
+        Arc::clone(&switch) as Arc<dyn ByteLink>,
+        Arc::clone(&sessions),
+        device_id.clone(),
+        id.clone(),
+    );
+    let stop = Arc::new(AtomicBool::new(false));
     tauri::async_runtime::spawn(recording_pump::run(
         Arc::clone(&link),
         Target {
