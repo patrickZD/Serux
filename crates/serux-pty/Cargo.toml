@@ -1,0 +1,16 @@
+[package]
+name = "serux-pty"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+serux-types = { path = "../serux-types" }
+serux-transport = { path = "../serux-transport" }
+# Local terminal PTY (ADR-0049 D2, approved 2026-11-24): ConPTY on Windows,
+# openpty on Linux. Only serux-app may depend on this crate (RL-20).
+portable-pty = "=0.9.0"
+# Already in the lock through serux-transport, same versions. `sync` gives the
+# `broadcast` channel that `ByteLink::subscribe` returns.
+tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+time = "=0.3.55"

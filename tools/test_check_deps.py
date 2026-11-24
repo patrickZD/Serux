@@ -22,6 +22,7 @@ LIBRARY_CRATES = [
     "serux-web",
     "serux-agent",
     "serux-store",
+    "serux-pty",
 ]
 
 # Every edge the DESIGN.md 4.2 table allows, written out by hand.
@@ -35,6 +36,7 @@ DESIGN_TABLE_EDGES = {
     "serux-web": ["serux-types", "serux-network"],
     "serux-agent": ["serux-types", "serux-llm", "serux-term", "serux-store", "serux-web"],
     "serux-store": ["serux-types"],
+    "serux-pty": ["serux-types", "serux-transport"],
 }
 
 
@@ -106,6 +108,19 @@ class CheckDepsTest(unittest.TestCase):
         edges = {"serux-transport": [("serux-agent", "dev")]}
         errors = check_deps.check(metadata(edges))
         self.assert_violation(errors, "serux-transport", "serux-agent")
+
+    def test_only_the_app_may_depend_on_the_pty_crate(self):
+        # DESIGN.md 4.17.3 (RL-20): no other crate can reach a local terminal.
+        for crate in LIBRARY_CRATES:
+            if crate == "serux-pty":
+                continue
+            with self.subTest(crate=crate):
+                errors = check_deps.check(metadata({crate: normal("serux-pty")}))
+                self.assert_violation(errors, crate, "serux-pty")
+
+    def test_the_pty_crate_may_not_depend_on_the_agent(self):
+        errors = check_deps.check(metadata({"serux-pty": normal("serux-agent")}))
+        self.assert_violation(errors, "serux-pty", "serux-agent")
 
     def test_external_dependencies_are_ignored(self):
         edges = {"serux-types": normal("serde", "thiserror")}

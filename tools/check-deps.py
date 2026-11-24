@@ -20,6 +20,9 @@ ALLOWED = {
     "serux-web": {"serux-types", "serux-network"},
     "serux-agent": {"serux-types", "serux-llm", "serux-term", "serux-store", "serux-web"},
     "serux-store": {"serux-types"},
+    # DESIGN.md 4.2, ADR-0049: no other crate lists serux-pty, so only serux-app
+    # may depend on it.
+    "serux-pty": {"serux-types", "serux-transport"},
 }
 
 # The Tauri wiring crate may depend on every library crate and holds no logic.

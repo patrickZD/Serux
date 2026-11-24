@@ -38,7 +38,7 @@ product_version: v0.2.5
 
 ## 阶段 1 PTY 底座
 
-- [ ] **T96 `serux-pty`：加依赖，起 shell，读写和尺寸**
+- [x] **T96 `serux-pty`：加依赖，起 shell，读写和尺寸**
   - 验收：第一步加 `portable-pty`（钉版本），跑 `cargo deny check licenses` 和 `check-deps.py`，不通过就停下问。新 crate `serux-pty`（依赖 `serux-types`、`serux-transport`），登记进 `tools/check-deps.py`，没有别的 crate 能依赖它；`PtyLink` 实现 `ByteLink`：按给定程序、参数、起始目录（用户主目录）起进程，环境继承 Serux 进程，不注入任何变量或脚本；读取在独立线程，经 `Batcher` 送出；`resize(cols, rows)`；错误枚举 `PtyError`，文字不含路径以外的环境信息。
   - Verify：`cargo test -p serux-pty`（Linux `/bin/sh`、Windows `cmd.exe`：写入 `echo` 收到回显；`resize` 后 Linux `stty size` 读到新值；程序不存在时返回 `PtyError`，不 panic）；`python -I tools/check-deps.py` 及其测试；`GATE`。
   - 依赖：T95。文件：`Cargo.toml`、`crates/serux-pty/`、`tools/check-deps.py`、`tools/test_check_deps.py`。规模：M。
