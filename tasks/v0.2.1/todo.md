@@ -116,10 +116,15 @@ product_version: v0.2.1
 
 ## 阶段 4 界面与收尾
 
-- [ ] **T92 设置“联网搜索”页、询问框、工具卡片（§4.10.4，AC-122，原型图 6、14）**
+- [x] **T92 设置“联网搜索”页、询问框、工具卡片（§4.10.4，AC-122，原型图 6、14）**
   - 验收：设置 AI 分组加“联网搜索”页：服务列表（状态、“密钥已保存”标记、启用开关、编辑、删除）、添加与编辑、测试连接（固定查询，只显示状态、耗时、条数）、允许读取的域名列表、允许读取的内网地址高级项；key 保存后不再显示；首次使用确认卡片和域名询问框（“仅这次”“加入允许域名”“拒绝”）；工具卡片显示查询原文、状态和来源域名；没有已启用服务时 AI 说明并给出设置入口；文字走 `t()`，中英键对齐，颜色读 `--srx-*`；网页文字只当文本渲染（RL-15）。
   - Verify：`npm test -- web`（列表、测试按钮、key 不回显、询问框三个选项、卡片内容、HTML 不被渲染、键盘与读屏）；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
   - 依赖：T89、T90。文件：`ui/src/settings/`、`ui/src/ai/`、`ui/src/i18n/{zh,en}.json`、`src-tauri/src/`（命令）。规模：L。
+  - 进度 T92（2026-11-24）：完成。**后端**：`src-tauri/src/search_commands.rs`（`search_list`、`search_save`、`search_delete`、`search_set_enabled`、`search_set_domains`、`search_set_private_hosts`、`search_test`）和 `ai_answer_web`；`serux-store::search::suggest_id`；key 只进不出，被拒绝的保存不留 key，测试连接只发一次固定查询、只回状态耗时条数。**前端**：设置“AI”分组加“联网搜索”页（`Search.tsx`、`SearchForm.tsx`、`searchApi.ts`、`searchReason.ts`）：服务列表（名称、类型、已启用、密钥已保存、启用开关、测试、编辑、删除并确认）、添加编辑（自建 SearXNG 填地址，另两种固定地址，类型保存后不可改）、允许读取的域名、允许读取的内网地址（折叠的高级项，带风险说明）；工具卡片 `WebToolCard.tsx`（搜索：查询原文、状态、服务名、条数、每条“域名 · 标题”；读取：域名、字符数；询问中：问题与按钮，按下后按钮失效）；`ToolState` 加 `asking`，`Item` 加 `ask`，`AiApi.answerWeb`；失败文字按 `ai.web.error.*` 本地化。文案键 `webSearch.*`、`ai.web.*`，中英对齐；样式只用 `--srx-*`。搜索摘要后端改为“N 条结果 · 服务名”，让卡片能显示服务名。细节见 DESIGN §4.10.4 “设置页与卡片的实现”，变更记录 (h)。
+    - 测试：`serux-app` 新增 `search_commands` 15 个（含对回环 mock 服务的连接测试）；前端新增 `Search.test.tsx` 14 个、`WebToolCard.test.tsx`、`webTool.test.ts` 共 20 个；`serux-agent` 新增文案对照测试（`every_fixed_text_is_in_the_windows_table`，保证 UI 的失败文字表与后端常量一致）。变异检查：后端命令 7 个、前端 8 个，一个存活（切类型后带着旧地址）已补测试，现在全部被抓到。
+    - 全量：`cargo test --workspace` 1999 个通过，clippy、fmt、`cargo deny check licenses`、`check-deps.py` 通过；前端 `npm run lint`、`typecheck`、`check:i18n`、`check:contrast`、`check:licenses` 通过，`npm test` 2430 个通过。**一个失败**：`ui/src/ai/Markdown.test.tsx` 的“50 KB 消息在宽松时限内解析”在整套并行时超时（两次整套里的耗时分别是 17 秒和 23.6 秒，限制 10 秒），单独运行通过。它测的是 Markdown 解析，与这次改动无关，但我没有在改动前的代码上整套跑过，所以不能证明它以前就会这样；整套并行时 jsdom 要建 121 次，机器忙时很慢，我怀疑是这个原因。
+    - **AC-122（没有已启用服务时 AI 说明未配置并给出设置入口）**：新增 `SYSTEM_PROMPT_NO_WEB`，端点带工具但没有已启用的搜索服务时用它，让模型在被要求联网时说明没有设置，并指出设置里名为“Web search”（“联网搜索”）的页；仅分析端点不带这条。入口是回答里的文字路径，不是按钮，设计没有写按钮出现在哪里，要做成按钮请告诉我位置。`serux-agent` 299 个通过。
+    - **没做的**：设置页在凭据存储不可用时只显示错误文案，没有单独的引导。
 
 - [ ] **T93 端到端与安全测试（AC-112 到 AC-122）**
   - 验收：`MockProvider` 加 mock 搜索服务和 mock 网站，在无设备的对话里完成“搜索、读取、带来源作答”；换 OpenAI 兼容 mock 行为一致；注入夹具（页面和搜索结果里的诱导文字）不产生设备字节；金丝雀口令、私网 IP、MAC、序列号不出现在 mock 服务收到的请求里；金丝雀 key 不出现在任何文件、日志、前端状态；空跑 1 小时脚本无任何联网请求；AI 故障下终端不受影响。

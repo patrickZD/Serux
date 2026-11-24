@@ -1,9 +1,11 @@
 import { memo, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Item } from "./api";
+import type { Item, WebAnswer } from "./api";
 import { headAndTail } from "./SendPreview";
 import { parseToolSummary, toolConnection } from "./toolSummary";
+import { isWebTool } from "./webTool";
+import { WebToolCard } from "./WebToolCard";
 
 type ToolItem = Extract<Item, { kind: "tool_call" }>;
 
@@ -14,7 +16,20 @@ type ToolItem = Extract<Item, { kind: "tool_call" }>;
  * shows its start and end and says so. The card is neutral: reading is not a
  * risk, so no risk color is used.
  */
-export const ToolCard = memo(function ToolCard({ item }: { item: ToolItem }) {
+export const ToolCard = memo(function ToolCard({
+  item,
+  onAnswerWeb,
+}: {
+  item: ToolItem;
+  onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+}) {
+  if (isWebTool(item.name)) {
+    return <WebToolCard item={item} onAnswer={onAnswerWeb ?? (() => {})} />;
+  }
+  return <ReadToolCard item={item} />;
+});
+
+function ReadToolCard({ item }: { item: ToolItem }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -55,4 +70,4 @@ export const ToolCard = memo(function ToolCard({ item }: { item: ToolItem }) {
       )}
     </div>
   );
-});
+}

@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { asOpError, type AiApi, type AiEvent, type EndpointBrief, type OpErrorCode, type Reference, type SendPreview } from "./api";
+import {
+  asOpError,
+  type AiApi,
+  type AiEvent,
+  type EndpointBrief,
+  type OpErrorCode,
+  type Reference,
+  type SendPreview,
+  type WebAnswer,
+} from "./api";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
 
 /** What `useConversation` gives the panel. */
@@ -26,6 +35,8 @@ export interface Conversation {
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
   newChat: () => Promise<void>;
+  /** The answer to the question on a web call's card. */
+  answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
   /** Devices this conversation has been handled for, in the order they first came. */
@@ -201,6 +212,7 @@ export function useConversation(
         setDevicesUsed([]);
       }
     },
+    answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
     switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
     devicesUsed,
     setDevicesUsed,

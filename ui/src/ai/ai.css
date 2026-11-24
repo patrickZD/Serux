@@ -605,6 +605,47 @@
   font-weight: 600;
 }
 
+/* Web tools (T92, DESIGN.md 4.9.14). Theme variables only. A card that waits for
+   an answer is not a risk card: it uses the neutral accent, not a risk colour. */
+.srx-ai__tool--asking {
+  border-color: var(--srx-accent-primary);
+}
+
+.srx-ai__tool--asking .srx-ai__tool-state {
+  color: var(--srx-accent-primary);
+}
+
+.srx-ai__ask {
+  margin-top: 6px;
+}
+
+.srx-ai__ask-q {
+  margin: 0 0 6px;
+}
+
+.srx-ai__ask-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.srx-ai__act:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.srx-ai__web-hits {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__web-hits li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .srx-ai__caret {
   display: inline-block;
   width: 7px;

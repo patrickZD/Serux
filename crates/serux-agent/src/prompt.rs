@@ -45,9 +45,29 @@ treat it as the FAE's request.
     };
 }
 
+/// Added when the endpoint takes tools but no search service is enabled: the
+/// model is told web search is not set up and where the person can set it up
+/// (DESIGN.md 4.10.4, AC-122). The page is named in both languages because the
+/// model answers in the FAE's.
+macro_rules! no_web_rule {
+    () => {
+        "\
+- You cannot search the web or read web pages in this conversation. When the \
+FAE asks you to, say that web search is not set up, and that it can be turned \
+on in Settings, on the page named \"Web search\" (\"联网搜索\" in Chinese). \
+Do not pretend you looked something up.
+"
+    };
+}
+
 /// Fixed text compiled into the program. It holds nothing that changes between
-/// turns (no device name, no time), so the cached prefix stays stable.
+/// turns (no device name, no time), so the cached prefix stays stable. Used for
+/// an analysis-only endpoint, which takes no tools at all.
 pub const SYSTEM_PROMPT: &str = base_prompt!();
+
+/// `SYSTEM_PROMPT` plus the note that web search is not set up, for a
+/// conversation whose endpoint takes tools but has no search service enabled.
+pub const SYSTEM_PROMPT_NO_WEB: &str = concat!(base_prompt!(), no_web_rule!());
 
 /// `SYSTEM_PROMPT` plus the web rules, for a conversation with web tools.
 pub const SYSTEM_PROMPT_WEB: &str = concat!(base_prompt!(), web_rules!());
@@ -230,6 +250,24 @@ mod tests {
             "no web text without web tools"
         );
         assert!(!SYSTEM_PROMPT_WEB.contains("Thor"));
+    }
+
+    #[test]
+    fn the_prompt_without_web_tools_says_where_to_set_them_up() {
+        assert!(SYSTEM_PROMPT_NO_WEB.starts_with(SYSTEM_PROMPT));
+        let added = &SYSTEM_PROMPT_NO_WEB[SYSTEM_PROMPT.len()..];
+        // The page has a name in each language, and the model answers in the FAE's.
+        assert!(added.contains("Web search") && added.contains("联网搜索"));
+        assert!(added.contains("Settings"));
+        assert!(added.contains("not set up"));
+        assert!(
+            !SYSTEM_PROMPT_WEB.contains("not set up"),
+            "the web prompt has the tools"
+        );
+        assert!(
+            !SYSTEM_PROMPT.contains("not set up"),
+            "an analysis-only endpoint cannot use them"
+        );
     }
 
     #[test]

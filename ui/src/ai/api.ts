@@ -18,7 +18,17 @@ export interface Reference {
   count: number;
 }
 
-export type ToolState = "generating" | "running" | "done" | "failed";
+export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
+
+/** The question on a web call that waits for the person (DESIGN.md 4.9.14). */
+export interface WebAsk {
+  kind: "first_use" | "domain";
+  /** The service name or the domain. Nothing else: no query, no address. */
+  subject: string;
+}
+
+/** `allow` and `deny` answer the first-use question; the other three the domain one. */
+export type WebAnswer = "allow" | "allow_once" | "allow_domain" | "deny";
 export type NoticeKind =
   | "stopped"
   | "compacted"
@@ -44,6 +54,8 @@ export type Item =
       summary: string;
       /** What went back to the model, redacted. Absent while the call runs. */
       result?: string;
+      /** Present while `state` is `asking`. */
+      ask?: WebAsk;
     }
   | { kind: "notice"; itemId: ItemId; notice: NoticeKind; text: string };
 
@@ -224,6 +236,8 @@ export interface AiApi {
   continueSteps: () => Promise<void>;
   switchEndpoint: (endpointId: string) => Promise<void>;
   newChat: () => Promise<void>;
+  /** The person's answer to the question on the card of `callId`. */
+  answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
   /** Every configured endpoint, for the model picker. */
@@ -301,6 +315,7 @@ export const liveAiApi: AiApi = {
   continueSteps: () => op("ai_continue", {}),
   switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),
   newChat: () => op("ai_new", {}),
+  answerWeb: (callId, answer) => op("ai_answer_web", { callId, answer }),
   defaultEndpoint,
   endpointOptions,
 };

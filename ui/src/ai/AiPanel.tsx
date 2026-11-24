@@ -1,10 +1,10 @@
 import "./ai.css";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi, EndpointOption } from "./api";
+import type { AiApi, EndpointOption, WebAnswer } from "./api";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
@@ -230,6 +230,13 @@ function List({ conv, help }: { conv: Conversation; help: boolean }) {
   const said = useAnnouncement(chat);
   const lastUser = [...(chat?.items ?? [])].reverse().find((x) => x.kind === "user")?.itemId ?? null;
   const stick = useStickToBottom(chat, lastUser);
+  // One function for the life of the list, so the cards are not drawn again with each render.
+  const convRef = useRef(conv);
+  convRef.current = conv;
+  const answerWeb = useCallback(
+    (callId: string, answer: WebAnswer) => void convRef.current.answerWeb(callId, answer),
+    [],
+  );
   return (
     <div className="srx-ai__listwrap">
       <div
@@ -243,7 +250,12 @@ function List({ conv, help }: { conv: Conversation; help: boolean }) {
       >
         {chat !== null && (
           <ExternalLinksProvider>
-            <MessageList chat={chat} onRetry={() => void conv.retry()} onNewChat={() => void conv.newChat()} />
+            <MessageList
+              chat={chat}
+              onRetry={() => void conv.retry()}
+              onAnswerWeb={answerWeb}
+              onNewChat={() => void conv.newChat()}
+            />
           </ExternalLinksProvider>
         )}
         {help && <HelpNote />}

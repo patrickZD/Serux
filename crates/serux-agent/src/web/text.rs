@@ -55,3 +55,44 @@ pub fn web_error(error: WebError) -> &'static str {
         WebError::HttpStatus(_) => HTTP_STATUS,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window turns a failed card into its own words by matching these texts
+    /// (`ui/src/ai/webTool.ts`). A text that changes here and not there would
+    /// show as a plain "failed", so the two files are checked against each other.
+    #[test]
+    fn every_fixed_text_is_in_the_windows_table() {
+        let table = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ui/src/ai/webTool.ts"
+        ))
+        .expect("the window's table");
+        let texts = [
+            DISABLED,
+            NOT_ALLOWED,
+            PRIVATE,
+            INVALID,
+            USER_DENIED,
+            QUOTA,
+            REDACTED,
+            REDACTOR_FAILED,
+            AUTH,
+            RATE_LIMITED,
+            TIMEOUT,
+            UNREACHABLE,
+            UNSUPPORTED,
+            HTTP_STATUS,
+            AUDIT_FAILED,
+            STOPPED,
+            crate::reduce::STOPPED_TOOL_TEXT,
+            crate::budget::BUDGET_EXHAUSTED,
+            crate::tools::REDACTION_FAILED,
+        ];
+        for text in texts {
+            assert!(table.contains(text), "{text} is missing from webTool.ts");
+        }
+    }
+}

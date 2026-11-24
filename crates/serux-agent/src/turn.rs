@@ -12,7 +12,9 @@ use crate::assistant::message_body;
 use crate::conversation::Shared;
 use crate::events::{ErrorKind, TurnError};
 use crate::ports::{Refusal, Resolved, TurnCtx, TurnPort};
-use crate::prompt::{self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_WEB};
+use crate::prompt::{
+    self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
+};
 use crate::state::{Phase, TurnStep, UserInput};
 use crate::tool_loop;
 use crate::tools::tool_defs;
@@ -231,11 +233,12 @@ fn build_request(
     let mut req = shared.lock().state.request_with(user);
     // The web rules go with the web tools, so a chat without them keeps the same
     // cached prefix, and one with them keeps its own for the whole chat.
-    let web = res.tools && res.web_tools;
-    req.system = Some(Redacted::fixed(if web {
-        SYSTEM_PROMPT_WEB
-    } else {
-        SYSTEM_PROMPT
+    // An analysis-only endpoint takes no tools, so web search is not something
+    // that could be set up for it and the prompt says nothing about it.
+    req.system = Some(Redacted::fixed(match (res.tools, res.web_tools) {
+        (true, true) => SYSTEM_PROMPT_WEB,
+        (true, false) => SYSTEM_PROMPT_NO_WEB,
+        (false, _) => SYSTEM_PROMPT,
     }));
     req.max_tokens = MAX_OUTPUT_TOKENS;
     // The tool set is fixed (DESIGN.md 4.9.2); an analysis-only endpoint gets none.

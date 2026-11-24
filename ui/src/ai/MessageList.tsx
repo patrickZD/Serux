@@ -1,7 +1,7 @@
 import { Fragment, memo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Item } from "./api";
+import type { Item, WebAnswer } from "./api";
 import type { ChatState } from "./chatState";
 import { Markdown } from "./Markdown";
 import { ThinkingBlock } from "./ThinkingBlock";
@@ -35,6 +35,8 @@ interface ViewProps {
   /** Primitives, not the meta object, so a new item's record does not redraw the others. */
   at: number | null;
   model: string | null;
+  /** Answers a web question. A stable function, so the memo holds. */
+  onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
 }
 
 /**
@@ -42,7 +44,7 @@ interface ViewProps {
  * the item an event touched, so a long message above the growing one is not
  * drawn again. Text goes in as text nodes or through the safe renderer (RL-15).
  */
-const MessageView = memo(function MessageView({ item, growing, at, model }: ViewProps) {
+const MessageView = memo(function MessageView({ item, growing, at, model, onAnswerWeb }: ViewProps) {
   const { t } = useTranslation();
   switch (item.kind) {
     case "user":
@@ -69,7 +71,7 @@ const MessageView = memo(function MessageView({ item, growing, at, model }: View
         </div>
       );
     case "tool_call":
-      return <ToolCard item={item} />;
+      return <ToolCard item={item} onAnswerWeb={onAnswerWeb} />;
     case "notice":
       // A switch of endpoint needs no line: the picker above the box shows the one in use.
       if (item.notice === "switched") {
@@ -110,12 +112,14 @@ function TurnEnd({ chat, onRetry }: { chat: ChatState; onRetry: () => void }) {
 export interface MessageListProps {
   chat: ChatState;
   onRetry: () => void;
+  /** Answers the question on a web call's card. */
+  onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
   /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
   onNewChat?: () => void;
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
-export function MessageList({ chat, onRetry, onNewChat }: MessageListProps) {
+export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat }: MessageListProps) {
   const { t } = useTranslation();
   return (
     <>
@@ -126,6 +130,7 @@ export function MessageList({ chat, onRetry, onNewChat }: MessageListProps) {
             growing={chat.growing === item.itemId}
             at={chat.meta[item.itemId]?.at ?? null}
             model={chat.meta[item.itemId]?.model ?? null}
+            onAnswerWeb={onAnswerWeb}
           />
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.

@@ -8,10 +8,12 @@ import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import { SessionsPath } from "./SessionsPath";
 import { Endpoints } from "./Endpoints";
+import { Search } from "./Search";
 import { Shortcuts } from "./Shortcuts";
 import { Storage } from "./Storage";
 import { TerminalFont } from "./TerminalFont";
 import type { EndpointsApi } from "./endpointsApi";
+import type { SearchApi } from "./searchApi";
 import type { CleanedView, UsageView } from "./storageApi";
 import {
   asSettingsError,
@@ -30,7 +32,7 @@ import { useDraggable } from "../theme/useDraggable";
 // section, so the later ones (Skill, Hook, MCP, updates) are not reserved.
 const GROUPS = [
   { id: "general", sections: ["appearance", "storage", "terminal", "keys"] },
-  { id: "ai", sections: ["endpoints"] },
+  { id: "ai", sections: ["endpoints", "search"] },
 ] as const;
 type Section = (typeof GROUPS)[number]["sections"][number];
 
@@ -62,6 +64,7 @@ export function SettingsModal({
   availableCommands,
   storage,
   endpoints,
+  search,
   initialSection,
   onChange,
   onClose,
@@ -81,8 +84,10 @@ export function SettingsModal({
   storage: { readUsage: () => Promise<UsageView>; clean: () => Promise<CleanedView> };
   /** The model endpoints and what can be done with them (DESIGN.md 4.10.3). */
   endpoints: EndpointsApi;
+  /** The web search services and what can be done with them (DESIGN.md 4.10.4). */
+  search: SearchApi;
   /** Opens scrolled to this section, when something sends the person there. */
-  initialSection?: "endpoints" | "keys";
+  initialSection?: "endpoints" | "keys" | "search";
   /** Why the file was not used, when it was not. */
   problem: string | null;
   sessionsPath: string;
@@ -350,6 +355,11 @@ export function SettingsModal({
             <section ref={section("endpoints")} aria-labelledby={`${ids}-s-endpoints`}>
               <h3 id={`${ids}-s-endpoints`}>{t("settings.sections.endpoints")}</h3>
               <Endpoints api={endpoints} />
+            </section>
+
+            <section ref={section("search")} aria-labelledby={`${ids}-s-search`}>
+              <h3 id={`${ids}-s-search`}>{t("settings.sections.search")}</h3>
+              <Search api={search} />
             </section>
           </div>
         </div>

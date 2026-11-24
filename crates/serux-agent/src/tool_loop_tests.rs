@@ -785,7 +785,7 @@ fn web_tools_the_web_rules_are_in_the_system_prompt_only_with_the_web_tools() {
     e.rig.web_tools.store(false, Ordering::SeqCst);
     e.send("hi");
     assert!(e.until_event(completed));
-    assert_eq!(system(0), crate::prompt::SYSTEM_PROMPT);
+    assert_eq!(system(0), crate::prompt::SYSTEM_PROMPT_NO_WEB);
 
     e.rig.web_tools.store(true, Ordering::SeqCst);
     e.conv.new_chat();

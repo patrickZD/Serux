@@ -409,7 +409,8 @@
       "storage": "Logs and storage",
       "terminal": "Terminal",
       "keys": "Keyboard shortcuts",
-      "endpoints": "Models"
+      "endpoints": "Models",
+      "search": "Web search"
     },
     "groups": {
       "general": "General",
@@ -858,6 +859,44 @@
       "body": "It is {{bytes}} bytes after redaction, over the {{limit}} byte limit for sending without asking. It goes to the model endpoint.",
       "send": "Send anyway",
       "cancel": "Cancel"
+    },
+    "web": {
+      "ask": {
+        "firstUse": "Use {{name}} to search the web?",
+        "domain": "Read {{domain}}?",
+        "allow": "Allow",
+        "deny": "Deny",
+        "once": "Just this once",
+        "always": "Allow this domain"
+      },
+      "tool": {
+        "search": "Web search",
+        "fetch": "Read page",
+        "asking": "Waiting for you",
+        "results": "Results: {{count}}",
+        "chars": "Characters: {{count}}",
+        "cut": "cut",
+        "noResults": "No results"
+      },
+      "error": {
+        "disabled": "No search service is enabled.",
+        "notAllowed": "The network settings do not allow this.",
+        "private": "Local and private addresses cannot be read.",
+        "invalid": "The address is not valid.",
+        "userDenied": "You declined this.",
+        "quota": "The limit for this turn is used up.",
+        "redacted": "Nothing was left to send after hiding private details.",
+        "redactorFailed": "Hiding private details failed; nothing was sent.",
+        "auditFailed": "The record could not be written; nothing was sent.",
+        "auth": "The service refused the key.",
+        "rateLimited": "The service is busy.",
+        "timeout": "No answer in time.",
+        "unreachable": "The request did not go through.",
+        "unsupported": "This kind of page cannot be read.",
+        "httpStatus": "The site returned an error.",
+        "stopped": "Stopped.",
+        "other": "Failed."
+      }
     }
   },
   "closeConfirm": {
@@ -992,5 +1031,92 @@
     "close": "Close",
     "version": "Version {{version}}",
     "tagline": "A serial and SSH terminal for FAEs, with a built-in AI assistant."
+  },
+  "webSearch": {
+    "listLabel": "Search services",
+    "intro": "Lets the AI look things up on the web. Each search sends its words to the service you pick. A key is kept in the system credential store and is never shown again.",
+    "empty": "No search service yet. Add one to let the AI search the web.",
+    "add": "Add search service",
+    "edit": "Edit",
+    "remove": "Delete",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "toggle": "Enable {{name}}",
+    "keySaved": "Key saved",
+    "noKey": "No key",
+    "keyWillGo": "The saved key will be deleted",
+    "entryRemove": "Remove {{item}}",
+    "removeTitle": "Delete this search service?",
+    "removeBody": "{{name}} and its saved key will be deleted. Conversations that used it keep their records.",
+    "removeKeep": "Keep",
+    "removeConfirm": "Delete",
+    "kinds": {
+      "searxng": "SearXNG (self-hosted)",
+      "deepseek": "DeepSeek",
+      "brave": "Brave Search"
+    },
+    "fixedAddress": {
+      "deepseek": "api.deepseek.com",
+      "brave": "api.search.brave.com"
+    },
+    "form": {
+      "name": "Name",
+      "kind": "Type",
+      "baseUrl": "Address",
+      "address": "Address",
+      "key": "Key",
+      "keyOptional": "A self-hosted service may need no key.",
+      "replaceKey": "Replace key",
+      "deleteKey": "Delete key",
+      "enabled": "Enabled",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "test": {
+      "button": "Test connection",
+      "running": "Testing…",
+      "ok": "Reachable. {{ms}} ms, {{count}} results.",
+      "notAllowed": "The network settings do not allow this service.",
+      "auth": "The service refused the key.",
+      "rateLimited": "The service is busy. Try again later.",
+      "timeout": "No answer in time ({{ms}} ms).",
+      "unreachable": "Could not reach the service."
+    },
+    "domains": {
+      "title": "Pages the AI may read",
+      "intro": "The AI reads these sites without asking. Any other site asks you first. One domain at a time, without the address after it.",
+      "placeholder": "docs.example.com",
+      "add": "Add domain",
+      "label": "Allowed domains"
+    },
+    "hosts": {
+      "title": "Private addresses the AI may reach (advanced)",
+      "warning": "Only for a service or page on your own network. Anything listed here can be reached by what the AI reads. Leave it empty if unsure.",
+      "placeholder": "192.168.1.20:8080",
+      "add": "Add address",
+      "label": "Allowed private addresses"
+    },
+    "errors": {
+      "invalid": "Not saved: {{message}}",
+      "fileProblem": "The search settings file cannot be read. It was left as it is; fix or delete it by hand.",
+      "notFound": "That search service is gone.",
+      "credentialStore": "The system credential store could not be used.",
+      "notPersistent": "The system credential store cannot keep a key across restarts.",
+      "storage": "Could not read or write the search settings.",
+      "unknown": "Something went wrong."
+    },
+    "reasons": {
+      "name": "the name must be 1 to {{a}} characters",
+      "baseUrlRequired": "a self-hosted service needs an address",
+      "baseUrlFixed": "this type has a fixed address",
+      "baseUrl": "the address must be https://, or http:// on this computer or a listed private address",
+      "keyRequired": "this type needs a key",
+      "keyRef": "the key does not belong to this service",
+      "domain": "a domain must be lower case, with no port, path or *",
+      "host": "a private address must look like host:port",
+      "duplicate": "an entry appears twice",
+      "duplicateId": "two services have the same id",
+      "other": "check the settings"
+    }
   }
 }

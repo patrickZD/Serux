@@ -183,7 +183,7 @@ fn web_run_a_search_returns_wrapped_results_with_the_provider_and_the_count() {
         .starts_with("<web_page source=\"search\" provider=\"brave\""));
     assert!(out.text.contains("untrusted=\"true\""));
     assert!(out.text.contains("Result 0") && out.text.contains("https://docs.example.test/page1"));
-    assert_eq!(out.summary, "2 条结果");
+    assert_eq!(out.summary, "2 条结果 · Brave");
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn web_run_no_results_is_an_answer_and_not_an_error() {
 
     assert!(!out.is_error);
     assert!(out.text.contains("没有结果"));
-    assert_eq!(out.summary, "0 条结果");
+    assert_eq!(out.summary, "0 条结果 · Brave");
 }
 
 #[test]

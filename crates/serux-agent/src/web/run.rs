@@ -46,7 +46,8 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
     };
     match env.backend().search(&wanted).await {
         Ok(results) => {
-            let out = search_output(&results.hits, &provider, max);
+            let name = &env.settings().provider_name;
+            let out = search_output(&results.hits, (&provider, name), max);
             let status = if results.hits.is_empty() {
                 "empty"
             } else {
@@ -94,7 +95,9 @@ fn outcome_of(e: WebError) -> (&'static str, &'static str) {
 }
 
 /// The hits as numbered entries, the last ones dropped until the whole fits.
-fn search_output(hits: &[SearchHit], provider: &str, max: usize) -> ToolOutput {
+/// `provider` is the service id (for the wrapper) and its name (for the card).
+fn search_output(hits: &[SearchHit], provider: (&str, &str), max: usize) -> ToolOutput {
+    let (provider, name) = provider;
     let attrs = [("provider", provider)];
     let entry = |i: usize, h: &SearchHit| {
         format!("{}. {}\n   {}\n   {}\n", i + 1, h.title, h.url, h.snippet)
@@ -123,7 +126,7 @@ fn search_output(hits: &[SearchHit], provider: &str, max: usize) -> ToolOutput {
             return ToolOutput {
                 text: wrapped,
                 is_error: false,
-                summary: format!("{shown} 条结果"),
+                summary: format!("{shown} 条结果 · {name}"),
                 truncated_bytes: left_out as u64,
             };
         }

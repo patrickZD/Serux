@@ -134,6 +134,19 @@ export function EndpointsPreview() {
         clean: async () => ({ removed: 0, freedBytes: 0, failed: [], removedConversations: 0, freedConversationBytes: 0 }),
       }}
       endpoints={api}
+      search={{
+        list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null }),
+        save: async () => {
+          throw new Error("preview");
+        },
+        remove: async () => {},
+        setEnabled: async () => {
+          throw new Error("preview");
+        },
+        setDomains: async (d) => d,
+        setPrivateHosts: async (h) => h,
+        test: async () => ({ status: "ok", ms: 120, count: 3 }),
+      }}
       onChange={async () => {}}
       onClose={() => {}}
     />
