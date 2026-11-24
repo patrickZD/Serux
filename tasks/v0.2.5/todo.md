@@ -20,7 +20,7 @@ product_version: v0.2.5
 
 ## 阶段 0 设计闸门
 
-- [ ] **T95 把本机终端的设计写进 DESIGN.md 和 ADR-0049**
+- [x] **T95 把本机终端的设计写进 DESIGN.md 和 ADR-0049**
   - 验收：plan §3 表中每一项都写进对应位置；ADR-0049 写明 spec D1 到 D4、Q1、Q3 的决定，以及对 ADR-0021、ADR-0033、ADR-0038 被修订条目的说明；RL-18 加限定句（约束 AI 读取本机环境的路径，不约束 FAE 自己驱动的本机终端），RL-20、RL-26 的措辞在 DESIGN §5 和 `CLAUDE.md` 同步；AC-145 到 AC-153 写进 §7，AC-37、AC-38、AC-84、AC-85 改为 spec §4.1 的口径，编号不变；原型图 10 画出三张卡片。
   - Verify：文档检查三件套 0 错误；`grep` 确认 AC-145 到 AC-153 各出现一次；人工对照 plan §3 逐项勾。
   - 依赖：无。文件：`docs/DESIGN.md`、`docs/decisions/0049-local-terminal-isolation.md`、`docs/decisions/README.md`、`docs/mockups/serux-design.html`、`CLAUDE.md`。规模：M（全是文档）。
