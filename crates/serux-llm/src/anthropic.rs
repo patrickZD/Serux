@@ -168,6 +168,12 @@ impl AnthropicAdapter {
         (!betas.is_empty()).then(|| betas.join(","))
     }
 
+    /// The request body as it goes on the wire, for other crates' tests (AC-119).
+    #[cfg(feature = "testing")]
+    pub fn wire_body(&self, req: &TurnRequest) -> Value {
+        self.request_body(req)
+    }
+
     /// The request body. Never carries `temperature`, `top_p` or `top_k`: the
     /// current API version rejects them and no Serux feature needs them.
     pub(crate) fn request_body(&self, req: &TurnRequest) -> Value {

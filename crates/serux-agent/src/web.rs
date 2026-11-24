@@ -18,6 +18,8 @@ pub(crate) mod run;
 mod run_tests;
 pub mod schema;
 pub mod text;
+#[cfg(test)]
+mod wire_tests;
 
 pub use env::{
     AuditFailed, BoxFuture, WebAudit, WebBackend, WebEnv, WebEventKind, WebSettings, WebTurn,

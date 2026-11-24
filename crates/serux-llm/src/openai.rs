@@ -148,6 +148,12 @@ impl OpenAiAdapter {
         Ok(ToolSupport::No)
     }
 
+    /// The request body as it goes on the wire, for other crates' tests (AC-119).
+    #[cfg(feature = "testing")]
+    pub fn wire_body(&self, req: &TurnRequest) -> Value {
+        self.request_body(req)
+    }
+
     pub(crate) fn request_body(&self, req: &TurnRequest) -> Value {
         let mut body = Map::new();
         body.insert("model".into(), json!(self.state.config.model));
