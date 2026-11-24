@@ -14,3 +14,9 @@ portable-pty = "=0.9.0"
 # `broadcast` channel that `ByteLink::subscribe` returns.
 tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
 time = "=0.3.55"
+
+# Windows only: the installed WSL distributions are listed in the registry
+# (approved 2026-11-21 for serux-transport, same version, so the lock gains no
+# entry). Safe API, no `unsafe` here.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "=0.6.1"

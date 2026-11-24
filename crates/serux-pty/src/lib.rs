@@ -5,7 +5,9 @@
 //! writes to disk, and only `serux-app` may depend on this crate (RL-20).
 
 mod error;
+mod launch;
 mod link;
 
 pub use error::PtyError;
+pub use launch::{launch_items, LaunchEnv, LaunchItem, Os, SystemEnv};
 pub use link::{PtyExit, PtyLink, PtySpec};

@@ -48,7 +48,7 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-pty`（`exit 3` 得到 3；Linux 起 `sleep 600`、Windows 起 `ping -t 127.0.0.1` 后关闭，2 秒内 shell 和该进程都不在系统进程表里；关闭两次不出错）；`GATE`。
   - 依赖：T96。文件：`crates/serux-pty/src/`、测试。规模：M。
 
-- [ ] **T98 启动项探测（AC-145）**
+- [x] **T98 启动项探测（AC-145）**
   - 验收：纯函数 `launch_items(env)`，`env` 是可替换的 trait（`PATH` 查找、文件是否存在、WSL 发行版列表、`$SHELL`）；Windows 依次为 pwsh（在 `PATH` 上才有）、Windows PowerShell、cmd、Git Bash（`Program Files\Git\bin\bash.exe` 存在才有，spec Q2）、每个 WSL 发行版 `WSL (<distro>)`（读注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss`，复用 `windows-registry =0.6.1`，不起进程）；Ubuntu 为 `$SHELL`，为空时依次 `/bin/bash`、`/bin/sh`；找不到的不列出；每项有稳定 id 和默认标签名（`Local pwsh` 等）。
   - Verify：`cargo test -p serux-pty launch`（表驱动：没有 pwsh、两个 WSL 发行版、有和没有 Git Bash、`$SHELL` 为空、`$SHELL` 指向不存在的文件）；`GATE`。
   - 依赖：T95。文件：`crates/serux-pty/src/launch.rs`、测试。规模：S。
