@@ -261,6 +261,24 @@ impl CatalogState {
         })
     }
 
+    /// The person agreed to use a search service on this device (DESIGN.md
+    /// 4.9.14). One record per service; asking again replaces it.
+    pub fn record_web_consent(
+        &self,
+        id: &str,
+        provider: &str,
+        at: &str,
+    ) -> Result<Catalog, CatalogError> {
+        let id = parse_device(id)?;
+        let provider = serux_types::ids::SearchId::new(provider)
+            .map_err(|e| CatalogError::new(e.to_string()))?;
+        self.change(|b| {
+            b.devices
+                .record_web_consent(&id, &provider, at)
+                .map_err(Into::into)
+        })
+    }
+
     /// Replace one customer tag's custom words.
     pub fn set_tag_terms(&self, id: &str, terms: Vec<String>) -> Result<Catalog, CatalogError> {
         let id = parse_tag(id)?;

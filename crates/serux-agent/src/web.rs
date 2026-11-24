@@ -19,4 +19,6 @@ mod run_tests;
 pub mod schema;
 pub mod text;
 
-pub use env::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
+pub use env::{
+    AuditFailed, BoxFuture, WebAudit, WebBackend, WebEnv, WebEventKind, WebSettings, WebTurn,
+};

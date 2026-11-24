@@ -22,6 +22,7 @@ pub const TIMEOUT: &str = "联网请求超时，没有结果。";
 pub const UNREACHABLE: &str = "联网请求没有成功：连接失败或对方没有给出可用的回答。";
 pub const UNSUPPORTED: &str = "这个页面的内容类型或编码不支持读取（只读文本和 UTF-8）。";
 pub const HTTP_STATUS: &str = "网站返回了错误状态，没有可返回的内容。";
+pub const AUDIT_FAILED: &str = "审计记录写不进去，没有发出请求。";
 pub const STOPPED: &str = "已停止，没有发出请求。";
 
 pub fn deny(reason: DenyReason) -> &'static str {

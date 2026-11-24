@@ -93,6 +93,11 @@ impl ConversationFiles {
         Ok(dir.id)
     }
 
+    /// The directory of the open conversation, if any.
+    pub fn active_dir(&self) -> Option<PathBuf> {
+        self.lock().as_ref().map(|a| a.dir.clone())
+    }
+
     /// `conversation.started`, once per conversation.
     pub fn write_started(&self, device: &str, now: OffsetDateTime) -> Result<(), Refusal> {
         let entry = AuditEntry {

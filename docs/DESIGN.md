@@ -2065,6 +2065,8 @@ OpenAI 兼容协议：同一份 schema 放进 `tools[].function.parameters`，�
 
 - 实现（T89d）：询问是回合内的一次等待，不是新的阶段（`Phase` 仍是 `RunningTools`）。一次回答里的调用先逐个规划，结果是 `Ask` 的调用排到最后，按顺序一个一个问：每问之前先把调用再过一遍闸门（同一回答里更早的回答可能已经解决它，例如同一域名的第二次读取、同一服务的第二次搜索），仍是 `Ask` 才问。问的过程：在会话里登记这个问题（`open_ask`，先于卡片显示，回答不会早到），再发 `TurnStep::WebAsking`，工具卡片进入新状态 `asking`，卡片上带 `ask { kind: first_use | domain, subject }`（`subject` 是服务名或域名，不含查询和地址）；回合在这里等待，同一回答里已经开始的其他调用照常运行。窗口调用 `Conversation::answer_web(call_id, answer)`：`first_use` 只接受 `allow`、`deny`，`domain` 接受 `allow_once`、`allow_domain`、`deny`；没有这个问题返回 `NoSuchAsk`，答案与问题不符返回 `WrongAnswer`，两种情况都不改变状态，问题仍在。收到答案后发 `TurnStep::WebAnswered`，卡片回到 `running`，再过一遍闸门，通过才计数、发请求。答案的效果：`allow`（首次使用）记为本回合已同意，并通过 `TurnPort::web_decision(ConsentGranted)` 请应用记住（设备档案 `web_consent`，或无设备对话的 `web.consent` 事件）；`deny`（首次使用）只在本回合内算拒绝，下一回合会再问，没有把拒绝写进磁盘；`allow_once` 只把域名加入本回合的允许列表；`allow_domain` 同时加入本回合列表并通过 `web_decision(DomainAdded)` 请应用写入 `allowed_domains`，应用写不进去时这一回合仍然允许，只是不被记住；`deny`（域名）把域名记入本回合的拒绝列表，之后同一域名的调用直接得到 `UserDenied`，不再询问。停止（`stop`、新对话、恢复）清空所有未答的问题，等待随回合任务一起结束，所以停止立即生效（RL-05），没有答案也没有请求发出；这时卡片按停止处理，结果是“已被用户停止，未执行”。窗口脱离（通道关闭）时问题得不到答案，回合会一直停在等待上，直到用户停止或新对话。命令层（`ai_answer_web`）和询问框在 T92 接线。
 
+- 实现（T91）：**事件**。`web.consent`、`web.search`、`web.fetch` 是新的事件类型，只写进对话的 `events.jsonl`（`serux-store::conversation_events` 的白名单），不进设备会话。设计的表里一次搜索只有一条记录，但结果（条数、状态）要等响应回来才知道，而 RL-10 要求先写再发，所以每次请求写两条：发出前一条（`status = sent`，带脱敏后的 `query` 和 `count`），写不进去就不发，返回 `AuditFailed`；结束后一条带 `status`（`ok`、`empty`、`denied`、`rate_limited`、`error`）、`results`、`bytes` 和 `reason`，这一条写失败只警告，因为请求已经发出。`web.consent` 在答案生效之前写，写不进去则不发请求，也不让应用记住这个答案。**范围**：`web.consent` 的 `scope` 是 `device` 或 `conversation`。有设备时同意另存在设备档案的 `web_consent`；没有设备时，同意就是这个对话日志里 `result = granted` 的 `web.consent` 记录，新一轮开始时从日志读回（`granted_providers`），日志读不了就当没同意，会再问一次，不会在没问的情况下使用服务。拒绝只在本回合有效，日志里记 `denied`，不影响下一回合。**联网工具列表**在对话内固定：对话的第一次请求决定 `web_tools`，之后不变；新对话和恢复对话重新决定（`Inner.web_tools`）。对话中途启用或停用服务，模型在下一个对话才看到变化；中途停用后模型若仍调用，闸门回传 `Disabled`。**应用层**：`src-tauri/src/web_runtime.rs` 为每个回合建 `WebEnv`：读 `search.toml`（读不了或没有已启用的服务就不提供，调用得到 `Disabled`），用默认服务建 `SearchService`；两道出口检查是 `SearchEgress`（白名单是已启用服务的 `host:port`，用途 `WebSearch`）和 `FetchEgress`（白名单是 `allowed_domains` 加本回合用户批准的域名，端口 80 和 443，用途 `WebFetch`，每次请求时现查，所以批准立即生效）；`disabled` 模式下只通回环，`full` 全放行；`SearchKeys` 只读 `cred://search/<id>`，端点 key 和设备凭据读不到这里；`Fetcher` 每回合新建，缓存只在回合内。`WebDecision::ConsentGranted` 写设备档案，`DomainAdded` 写 `search.toml` 的 `allowed_domains`（文件读不了就不动它）。停止：回合任务被中止时，在途的请求随任务一起被丢弃（`JoinSet` 丢弃时中止所属任务），已置位的停止标志在发请求前检查。**与设计不一致、需要你知道的一处**：联网外发档要替换“本设备档案里的主机名、序列号”，但设备档案目前没有这两个字段（只有名称、型号、软件版本），所以 `DeviceIdentity` 传空，这两类现在不会被替换；私网 IP、MAC、凭据和自定义词不受影响。要补，需要先给设备档案加字段，那是磁盘格式改动，要你批准。
+
 **预算。** 初值待用录制的对话校准（§9）。联网结果计入 §4.9.12 的回合总额和 `<MAX_AGENT_STEPS>`，小上下文的端点会先用完额度，工具返回 `Quota`。
 
 | 项 | 初值 | 说明 |
@@ -2082,8 +2084,8 @@ OpenAI 兼容协议：同一份 schema 放进 `tools[].function.parameters`，�
 | 事件 | `payload` |
 |---|---|
 | `web.consent` | `provider`（id）、`scope`（设备 id 或 `conversation`）、`result`（`granted`、`denied`） |
-| `web.search` | `provider`、脱敏后的 `query`、`count`、`results`（条数）、`bytes`、`status`（`ok`、`empty`、`error`、`rate_limited`、`denied`）、`reason`（错误类别，可空） |
-| `web.fetch` | 脱敏后的 `url`、`decision`（`allowlist`、`once`、`added`、`denied`）、`http_status`、`content_type`、`bytes`、`truncated`、`reason`（错误类别，可空） |
+| `web.search` | `provider`、脱敏后的 `query`、`count`、`results`（条数）、`bytes`、`status`（`sent`、`ok`、`empty`、`error`、`rate_limited`、`denied`）、`reason`（错误类别，可空）。每次搜索写两条：发出前一条 `status = sent`（带 `query` 和 `count`），结束后一条带结果，见“实现（T91）” |
+| `web.fetch` | 脱敏后的 `url`、`decision`（`allowlist`、`once`、`added`、`denied`）、`status`（`sent` 或结果）、`http_status`、`content_type`、`bytes`、`truncated`、`reason`（错误类别，可空）。同样每次读取写两条 |
 
 `check` 的拒绝仍写 `network.rejected`（§4.18）。`chat.jsonl` 照常记录发往模型的文字和工具结果（脱敏后），网页正文不另存。
 
@@ -3288,3 +3290,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-24(d) | §4.10.4 补加载与校验的实现说明（T90）：`default` 未启用时回落到第一个已启用的服务；校验规则、删除顺序、`web_consent` 的格式。不改磁盘格式，不新增依赖 |
 | 2026-11-24(e) | §4.9.14 补联网工具接入对话的实现说明（T89c）：`WebBackend`、`WebEnv`、规划顺序、系统提示词的联网规则；错误表增加 `HttpStatus` 一类。不改磁盘格式，不新增依赖 |
 | 2026-11-24(f) | §4.9.14 补询问的实现说明（T89d）：等待在回合内、不新增阶段；卡片状态 `asking` 和 `ask` 字段；`answer_web` 的规则与错误；各答案的效果，首次使用的拒绝只在本回合有效；停止清空未答的问题。不改磁盘格式，不新增依赖 |
+| 2026-11-24(g) | §4.9.14 补审计与应用接线的实现说明（T91）：每次请求写两条事件（`sent` 加结果），`web.consent` 先于答案生效；无设备对话的同意从对话日志读回；联网工具列表在对话内固定；`web_runtime` 的出口检查与 key 隔离；指出设备档案没有主机名、序列号字段。不改磁盘格式，不新增依赖 |

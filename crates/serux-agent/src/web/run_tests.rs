@@ -11,7 +11,9 @@ use zeroize::Zeroizing;
 
 use super::admit::Admission;
 use super::args::{self, WebCall};
-use super::env::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
+use super::env::{
+    AuditFailed, BoxFuture, WebAudit, WebBackend, WebEnv, WebEventKind, WebSettings, WebTurn,
+};
 use super::gate::AskKind;
 use super::gate::{Consent, MAX_FETCHES_PER_TURN, MAX_SEARCHES_PER_TURN};
 use super::{admit, run, text};
@@ -94,6 +96,7 @@ fn settings(consent: Consent) -> WebSettings {
         enabled_providers: vec!["brave".to_owned()],
         allowed_domains: vec!["docs.example.test".to_owned()],
         consent,
+        has_device: true,
     }
 }
 
@@ -107,7 +110,34 @@ fn web_redactor() -> WebRedactor {
     WebRedactor::new(inner, None)
 }
 
-fn env_with(fake: &Arc<Fake>, consent: Consent) -> WebEnv {
+/// Remembers the events; can be told to fail.
+#[derive(Default)]
+struct Journal {
+    events: Mutex<Vec<(WebEventKind, serde_json::Value)>>,
+    fail: AtomicBool,
+}
+
+impl WebAudit for Journal {
+    fn record(&self, kind: WebEventKind, payload: serde_json::Value) -> Result<(), AuditFailed> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(AuditFailed);
+        }
+        self.events.lock().unwrap().push((kind, payload));
+        Ok(())
+    }
+}
+
+impl Journal {
+    fn of(&self, kind: WebEventKind) -> Vec<serde_json::Value> {
+        let all = self.events.lock().unwrap();
+        all.iter()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, p)| p.clone())
+            .collect()
+    }
+}
+
+fn env_audited(fake: &Arc<Fake>, consent: Consent, journal: &Arc<Journal>) -> WebEnv {
     WebEnv::new(
         settings(consent),
         fake.clone(),
@@ -116,6 +146,11 @@ fn env_with(fake: &Arc<Fake>, consent: Consent) -> WebEnv {
         Arc::new(WebTurn::default()),
         Arc::new(AtomicBool::new(false)),
     )
+    .with_audit(journal.clone())
+}
+
+fn env_with(fake: &Arc<Fake>, consent: Consent) -> WebEnv {
+    env_audited(fake, consent, &Arc::new(Journal::default()))
 }
 
 fn search_call(query: &str) -> WebCall {
@@ -495,4 +530,161 @@ fn web_run_no_enabled_service_means_disabled() {
         admit::admit(&fetch_call("https://docs.example.test/a"), &env),
         Admission::Refuse(text::DISABLED)
     );
+}
+
+// --- audit (DESIGN.md 4.9.14, AC-115, AC-117, AC-120). Names start with `web_audit_`. ---
+
+#[test]
+fn web_audit_a_search_is_written_before_it_is_sent_and_again_with_its_outcome() {
+    let fake = Fake::new();
+    let journal = Arc::new(Journal::default());
+    let env = env_audited(&fake, Consent::Granted, &journal);
+
+    block_on(run::run(
+        &search_call("uboot env at 192.168.1.20 ping fails"),
+        &env,
+        ROOMY,
+    ));
+
+    let events = journal.of(WebEventKind::Search);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["status"], "sent");
+    assert_eq!(events[0]["provider"], "brave");
+    assert_eq!(events[1]["status"], "ok");
+    assert_eq!(events[1]["results"], 2);
+    assert!(events[1]["bytes"].as_u64().unwrap() > 0);
+    // What was sent, not what the model wrote.
+    let query = events[0]["query"].as_str().unwrap();
+    assert!(
+        query.contains("<PRIVATE_IP>") && !query.contains("192.168.1.20"),
+        "{query}"
+    );
+}
+
+#[test]
+fn web_audit_a_failed_write_means_no_request() {
+    let fake = Fake::new();
+    let journal = Arc::new(Journal::default());
+    journal.fail.store(true, Ordering::SeqCst);
+    let env = env_audited(&fake, Consent::Granted, &journal);
+
+    let s = block_on(run::run(&search_call("kernel oops arm64"), &env, ROOMY));
+    let f = block_on(run::run(
+        &fetch_call("https://docs.example.test/a"),
+        &env,
+        ROOMY,
+    ));
+
+    for out in [s, f] {
+        assert!(out.is_error);
+        assert_eq!(out.text, text::AUDIT_FAILED);
+    }
+    assert!(fake.queries.lock().unwrap().is_empty());
+    assert!(fake.urls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn web_audit_every_outcome_has_its_own_status_and_reason() {
+    let cases = [
+        (WebError::Auth, "error", "auth"),
+        (
+            WebError::RateLimited {
+                retry_after_s: None,
+            },
+            "rate_limited",
+            "rate_limited",
+        ),
+        (WebError::Timeout, "error", "timeout"),
+        (WebError::Unreachable, "error", "unreachable"),
+        (WebError::EgressDenied, "denied", "not_allowed"),
+    ];
+    for (error, status, reason) in cases {
+        let fake = Fake::new();
+        *fake.search.lock().unwrap() = Err(error);
+        let journal = Arc::new(Journal::default());
+        let env = env_audited(&fake, Consent::Granted, &journal);
+
+        block_on(run::run(&search_call("some query text"), &env, ROOMY));
+
+        let last = journal.of(WebEventKind::Search).pop().unwrap();
+        assert_eq!(
+            (last["status"].as_str(), last["reason"].as_str()),
+            (Some(status), Some(reason))
+        );
+    }
+    let fake = Fake::new();
+    *fake.search.lock().unwrap() = Ok(results(0));
+    let journal = Arc::new(Journal::default());
+    block_on(run::run(
+        &search_call("nothing here at all"),
+        &env_audited(&fake, Consent::Granted, &journal),
+        ROOMY,
+    ));
+    assert_eq!(
+        journal.of(WebEventKind::Search).pop().unwrap()["status"],
+        "empty"
+    );
+}
+
+#[test]
+fn web_audit_a_fetch_records_the_address_decision_status_and_size() {
+    let fake = Fake::new();
+    let journal = Arc::new(Journal::default());
+    let env = env_audited(&fake, Consent::Granted, &journal);
+
+    block_on(run::run(
+        &fetch_call("https://docs.example.test/a"),
+        &env,
+        ROOMY,
+    ));
+
+    let events = journal.of(WebEventKind::Fetch);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["url"], "https://docs.example.test/a");
+    assert_eq!(events[0]["decision"], "allowlist");
+    assert_eq!(events[1]["http_status"], 200);
+    assert_eq!(events[1]["content_type"], "text/html");
+    assert_eq!(events[1]["truncated"], false);
+    assert!(events[1]["bytes"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn web_audit_the_decision_tells_once_from_added_from_the_list() {
+    let fake = Fake::new();
+    let journal = Arc::new(Journal::default());
+    let env = env_audited(&fake, Consent::Granted, &journal);
+    env.turn().allow_once("once.example.test");
+    env.turn().allow_added("added.example.test");
+
+    for host in ["once.example.test", "added.example.test"] {
+        block_on(run::run(
+            &fetch_call(&format!("https://{host}/a")),
+            &env,
+            ROOMY,
+        ));
+    }
+
+    let decisions: Vec<String> = journal
+        .of(WebEventKind::Fetch)
+        .iter()
+        .filter(|e| e["status"] == "sent")
+        .map(|e| e["decision"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(decisions, ["once", "added"]);
+}
+
+#[test]
+fn web_audit_no_event_holds_a_key_or_the_raw_text() {
+    let fake = Fake::new();
+    let journal = Arc::new(Journal::default());
+    let env = env_audited(&fake, Consent::Granted, &journal);
+
+    block_on(run::run(
+        &search_call(&format!("{CANARY} kernel oops on boot")),
+        &env,
+        ROOMY,
+    ));
+
+    let all = format!("{:?}", journal.events.lock().unwrap());
+    assert!(!all.contains(CANARY), "{all}");
 }

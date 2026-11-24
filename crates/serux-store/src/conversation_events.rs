@@ -31,7 +31,38 @@ pub fn is_conversation_event(t: EventType) -> bool {
             // History only (ADR-0048): older logs hold it, nothing writes it now.
             | EventType::ConsentCloud
             | EventType::RedactionChanged
+            // Web tools (ADR-0044): they work with no device, so their events
+            // belong to the conversation.
+            | EventType::WebConsent
+            | EventType::WebSearch
+            | EventType::WebFetch
     )
+}
+
+/// The search services this conversation's own log says were agreed to
+/// (`web.consent` with `result = granted`), in the order they were granted. A
+/// conversation with no device keeps its consent here (DESIGN.md 4.9.14). A log
+/// that is missing or cannot be read grants nothing, so the person is asked
+/// again rather than a service being used unasked.
+pub fn granted_providers(dir: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(dir.join(EVENTS_FILE)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let payload = &value["payload"];
+        if value["type"] == "web.consent" && payload["result"] == "granted" {
+            if let Some(provider) = payload["provider"].as_str() {
+                if !out.iter().any(|p| p == provider) {
+                    out.push(provider.to_owned());
+                }
+            }
+        }
+    }
+    out
 }
 
 pub struct ConversationEvents {
@@ -198,6 +229,65 @@ mod tests {
             ConversationEvents::open(&dir.path, &dir.id),
             Err(StoreError::BrokenChain { .. })
         ));
+    }
+
+    #[test]
+    fn web_events_chain_in_a_conversation_log() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        for t in [
+            EventType::WebConsent,
+            EventType::WebSearch,
+            EventType::WebFetch,
+        ] {
+            w.append(draft(t, serde_json::json!({"provider": "brave"})))
+                .unwrap();
+        }
+        let log = text(&dir);
+
+        assert_eq!(log.lines().count(), 3);
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"web.consent\""));
+        assert!(log.contains("\"type\":\"web.search\""));
+        assert!(log.contains("\"type\":\"web.fetch\""));
+    }
+
+    fn consent(provider: &str, result: &str) -> EventDraft {
+        draft(
+            EventType::WebConsent,
+            serde_json::json!({"provider": provider, "scope": "conversation", "result": result}),
+        )
+    }
+
+    #[test]
+    fn the_services_a_conversation_was_granted_are_read_back_from_its_log() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(consent("brave", "granted")).unwrap();
+        w.append(consent("lab", "denied")).unwrap();
+        w.append(consent("ds", "granted")).unwrap();
+        w.append(draft(
+            EventType::WebSearch,
+            serde_json::json!({"provider": "other", "result": "granted"}),
+        ))
+        .unwrap();
+        drop(w);
+
+        assert_eq!(granted_providers(&dir.path), ["brave", "ds"]);
+    }
+
+    #[test]
+    fn a_missing_or_unreadable_log_grants_nothing() {
+        let home = TempDir::new();
+        let (dir, _w) = fresh(&home);
+        assert!(granted_providers(&dir.path).is_empty());
+        assert!(granted_providers(&dir.path.join("gone")).is_empty());
+        std::fs::write(
+            dir.path.join(EVENTS_FILE),
+            "not json\n{\"type\":\"web.consent\"}\n",
+        )
+        .unwrap();
+        assert!(granted_providers(&dir.path).is_empty());
     }
 
     // ADR-0048: `consent.cloud` is history. A log written before the first-send

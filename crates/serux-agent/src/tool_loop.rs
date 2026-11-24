@@ -9,7 +9,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use serux_llm::{Redacted, Redactor};
 use tokio::task::JoinSet;
 
@@ -24,7 +24,7 @@ use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
 use crate::web::gate::{AskKind, Consent};
 use crate::web::run::run as web_run;
 use crate::web::text as web_text;
-use crate::web::WebEnv;
+use crate::web::{AuditFailed, WebEnv, WebEventKind};
 
 /// Result for a call made in a conversation that has no device.
 pub(crate) const NO_DEVICE_TEXT: &str = "当前对话没有关联设备，没有可读取的终端。";
@@ -224,7 +224,12 @@ async fn ask_then_start(
     let mut admission = admit_work(&run.work, web);
     if let (Admission::Ask(kind), Some(env_web)) = (&admission, web) {
         let answer = ask(ctx, env_web, &run.call_id, kind).await;
-        apply_answer(ctx.port, env_web, kind, answer);
+        if apply_answer(ctx.port, env_web, kind, answer).is_err() {
+            // The answer cannot be written down: nothing goes out (RL-10).
+            let failed = refused(ctx.port, web_text::AUDIT_FAILED);
+            finish(ctx.shared, ctx.gen, ctx.port, run.call_id, failed);
+            return;
+        }
         admission = admit_work(&run.work, web);
     }
     match admission {
@@ -279,24 +284,45 @@ async fn ask(ctx: &Ctx<'_>, web: &WebEnv, call_id: &str, kind: &AskKind) -> WebA
 
 /// What the answer changes for the rest of the turn, and what the app is asked
 /// to remember. Refusing a service lasts for this turn only.
-fn apply_answer(port: &dyn TurnPort, web: &WebEnv, kind: &AskKind, answer: WebAnswer) {
+fn apply_answer(
+    port: &dyn TurnPort,
+    web: &WebEnv,
+    kind: &AskKind,
+    answer: WebAnswer,
+) -> Result<(), AuditFailed> {
     let turn = web.turn();
     match (kind, answer) {
-        (AskKind::FirstUse, WebAnswer::Allow) => {
-            turn.set_consent(Consent::Granted);
+        (AskKind::FirstUse, answer) => {
+            let granted = answer == WebAnswer::Allow;
             let id = web.settings().provider_id.clone();
-            let _ = port.web_decision(WebDecision::ConsentGranted { provider_id: id });
+            // The answer goes into the log before anything depends on it.
+            let result = if granted { "granted" } else { "denied" };
+            let scope = if web.settings().has_device {
+                "device"
+            } else {
+                "conversation"
+            };
+            web.audit().record(
+                WebEventKind::Consent,
+                json!({ "provider": id, "scope": scope, "result": result }),
+            )?;
+            if granted {
+                turn.set_consent(Consent::Granted);
+                let _ = port.web_decision(WebDecision::ConsentGranted { provider_id: id });
+            } else {
+                turn.set_consent(Consent::Denied);
+            }
         }
-        (AskKind::FirstUse, _) => turn.set_consent(Consent::Denied),
         (AskKind::Domain { domain }, WebAnswer::AllowOnce) => turn.allow_once(domain),
         (AskKind::Domain { domain }, WebAnswer::AllowDomain) => {
             // Allowed now whether or not the app could write it down.
-            turn.allow_once(domain);
+            turn.allow_added(domain);
             let domain = domain.clone();
             let _ = port.web_decision(WebDecision::DomainAdded { domain });
         }
         (AskKind::Domain { domain }, _) => turn.deny(domain),
     }
+    Ok(())
 }
 
 fn start(set: &mut Task, env: &Result<ToolEnv, Refusal>, web: Option<&WebEnv>, run: Run) {

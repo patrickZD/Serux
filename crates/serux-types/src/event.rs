@@ -79,6 +79,15 @@ pub enum EventType {
     /// A stored conversation was opened again (DESIGN.md 4.9.13).
     #[serde(rename = "conversation.resumed")]
     ConversationResumed,
+    /// The person agreed to, or refused, a search service (DESIGN.md 4.9.14).
+    #[serde(rename = "web.consent")]
+    WebConsent,
+    /// A web search: what was sent (redacted) and how it ended.
+    #[serde(rename = "web.search")]
+    WebSearch,
+    /// A page read: the address (redacted), the decision and how it ended.
+    #[serde(rename = "web.fetch")]
+    WebFetch,
 }
 
 /// One line of `events.jsonl`.
@@ -212,6 +221,9 @@ mod tests {
             "redaction.changed",
             "conversation.started",
             "conversation.resumed",
+            "web.consent",
+            "web.search",
+            "web.fetch",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

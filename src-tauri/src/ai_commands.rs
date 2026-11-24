@@ -111,7 +111,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Hands the redactor the values it must find: this device's credentials (from
 /// the connections of its session) and every endpoint key. Read at the start of
 /// each turn and dropped, zeroed, with the redactor (ADR-0043 D-P).
-struct Preloaded(Vec<Zeroizing<String>>);
+pub(crate) struct Preloaded(pub(crate) Vec<Zeroizing<String>>);
 
 impl RedactorSource for Preloaded {
     fn load_secrets(&self) -> Result<Vec<Zeroizing<String>>, String> {
@@ -221,6 +221,8 @@ struct AppPort {
     /// What the read tools' own redactor is built from (same as `redactor`).
     config: RedactorConfig,
     map: Arc<CustomMap>,
+    /// What the web tools used in this turn; the whole turn shares it.
+    web_turn: Arc<serux_agent::web::WebTurn>,
 }
 
 impl AppPort {
@@ -318,6 +320,23 @@ impl TurnPort for AppPort {
         let (config, map) = (self.config.clone(), self.map.clone());
         let secrets = self.secrets.clone();
         tool_env(device, reader, secrets, config, map, cancel).map_err(|_| Refusal::Redaction)
+    }
+
+    fn web_env(&self, cancel: Arc<AtomicBool>) -> Result<serux_agent::web::WebEnv, Refusal> {
+        let inputs = crate::web_runtime::WebInputs {
+            env: self.env.clone(),
+            device: self.ids.device().map(str::to_owned),
+            secrets: self.secrets.clone(),
+            config: self.config.clone(),
+            map: self.map.clone(),
+            turn: self.web_turn.clone(),
+            cancel,
+        };
+        crate::web_runtime::build_web_env(inputs)
+    }
+
+    fn web_decision(&self, decision: serux_agent::ports::WebDecision) -> Result<(), Refusal> {
+        crate::web_runtime::remember(&*self.env, self.ids.device(), decision)
     }
 
     fn record_error(&self, error: &LlmError) {
@@ -434,6 +453,7 @@ impl Outbound for AppOutbound {
             secrets,
             config,
             map,
+            web_turn: Arc::default(),
         }))
     }
 
@@ -697,9 +717,9 @@ impl Providers for AppProviders {
             idle_timeout: IDLE_TIMEOUT,
             // `tools = "no"` marks an analysis-only endpoint (F-LLM-03).
             tools: e.tools != endpoints::ToolSupport::No,
-            // Off until `search.toml` is read (T90): without an enabled search
-            // service the model must not see the web tools (DESIGN.md 4.9.14).
-            web_tools: false,
+            // Without an enabled search service the model must not see the web
+            // tools (DESIGN.md 4.9.14). The conversation fixes this at its start.
+            web_tools: crate::web_runtime::web_tools_on(home),
         })
     }
 }

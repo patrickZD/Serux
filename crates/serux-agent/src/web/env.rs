@@ -15,6 +15,33 @@ use crate::redact::web::WebRedactor;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// The events the web tools write (DESIGN.md 4.9.14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebEventKind {
+    Consent,
+    Search,
+    Fetch,
+}
+
+/// The event could not be written. Nothing is sent then (RL-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuditFailed;
+
+/// Where the web events go: the conversation's `events.jsonl`. A payload never
+/// holds a key or text that was not redacted.
+pub trait WebAudit: Send + Sync {
+    fn record(&self, kind: WebEventKind, payload: serde_json::Value) -> Result<(), AuditFailed>;
+}
+
+/// For a rig that has no log. The app always sets a real one.
+struct NoAudit;
+
+impl WebAudit for NoAudit {
+    fn record(&self, _: WebEventKind, _: serde_json::Value) -> Result<(), AuditFailed> {
+        Ok(())
+    }
+}
+
 /// The requests themselves. Both take text that is already redacted.
 pub trait WebBackend: Send + Sync {
     fn search<'a>(
@@ -36,6 +63,9 @@ pub struct WebSettings {
     pub allowed_domains: Vec<String>,
     /// For `provider_id`, on this device or in this conversation.
     pub consent: Consent,
+    /// A device is attached to the conversation: consent is per device. Without
+    /// one it is per conversation (DESIGN.md 4.9.14).
+    pub has_device: bool,
 }
 
 /// What this turn has used. Shared by every answer of the turn, so the limits
@@ -47,6 +77,8 @@ pub struct WebTurn {
     /// Domains the person allowed "this time" and refused, and the answer to
     /// the first-use question, all for this turn only.
     allowed_once: Mutex<Vec<String>>,
+    /// Allowed for good this turn (and written to `allowed_domains` by the app).
+    added: Mutex<Vec<String>>,
     denied: Mutex<Vec<String>>,
     consent: Mutex<Option<Consent>>,
 }
@@ -60,8 +92,16 @@ impl WebTurn {
         self.fetches.load(Ordering::SeqCst)
     }
 
+    /// Every domain allowed this turn, by either answer.
     pub fn allowed_once(&self) -> Vec<String> {
-        lock(&self.allowed_once).clone()
+        let mut all = lock(&self.allowed_once).clone();
+        all.extend(lock(&self.added).iter().cloned());
+        all
+    }
+
+    /// Whether `domain` was allowed for good in this turn.
+    pub fn was_added(&self, domain: &str) -> bool {
+        lock(&self.added).iter().any(|d| d == domain)
     }
 
     pub fn denied(&self) -> Vec<String> {
@@ -75,6 +115,10 @@ impl WebTurn {
 
     pub fn allow_once(&self, domain: &str) {
         lock(&self.allowed_once).push(domain.to_owned());
+    }
+
+    pub fn allow_added(&self, domain: &str) {
+        lock(&self.added).push(domain.to_owned());
     }
 
     pub fn deny(&self, domain: &str) {
@@ -108,6 +152,7 @@ pub struct WebEnv {
     seal: Arc<dyn Redactor + Send + Sync>,
     turn: Arc<WebTurn>,
     cancel: Arc<AtomicBool>,
+    audit: Arc<dyn WebAudit>,
 }
 
 impl WebEnv {
@@ -128,7 +173,18 @@ impl WebEnv {
             seal,
             turn,
             cancel,
+            audit: Arc::new(NoAudit),
         }
+    }
+
+    /// Where the events go. Without this a rig writes none.
+    pub fn with_audit(mut self, audit: Arc<dyn WebAudit>) -> Self {
+        self.audit = audit;
+        self
+    }
+
+    pub fn audit(&self) -> &dyn WebAudit {
+        &*self.audit
     }
 
     pub fn settings(&self) -> &WebSettings {

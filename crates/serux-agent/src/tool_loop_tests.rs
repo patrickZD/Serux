@@ -30,7 +30,9 @@ use crate::tools::{
 };
 use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
 use crate::web::gate::Consent;
-use crate::web::{BoxFuture, WebBackend, WebEnv, WebSettings, WebTurn};
+use crate::web::{
+    AuditFailed, BoxFuture, WebAudit, WebBackend, WebEnv, WebEventKind, WebSettings, WebTurn,
+};
 
 struct AllowAll;
 impl Egress for AllowAll {
@@ -126,8 +128,21 @@ impl Redactor for Mask {
 }
 
 /// The web side of the rig: answers and remembers what it was asked.
+/// Counts the requests that were dropped before they finished.
+struct DropGuard(Arc<AtomicUsize>);
+
+impl Drop for DropGuard {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 #[derive(Default)]
 struct WebFake {
+    /// A search that never answers (it is waiting on a slow service).
+    hang: AtomicBool,
+    started: AtomicBool,
+    dropped: Arc<AtomicUsize>,
     queries: Mutex<Vec<String>>,
     urls: Mutex<Vec<String>>,
     page_text: Mutex<String>,
@@ -139,6 +154,14 @@ impl WebBackend for WebFake {
         query: &'a serux_web::SearchQuery,
     ) -> BoxFuture<'a, Result<serux_web::SearchResults, serux_web::WebError>> {
         self.queries.lock().unwrap().push(query.query.clone());
+        if self.hang.load(Ordering::SeqCst) {
+            self.started.store(true, Ordering::SeqCst);
+            let guard = DropGuard(self.dropped.clone());
+            return Box::pin(async move {
+                let _guard = guard;
+                std::future::pending().await
+            });
+        }
         Box::pin(async {
             Ok(serux_web::SearchResults {
                 hits: vec![serux_web::SearchHit {
@@ -171,7 +194,25 @@ impl WebBackend for WebFake {
     }
 }
 
+/// The web events of the rig, and whether writing them fails.
+#[derive(Default)]
+struct Journal {
+    events: Mutex<Vec<(WebEventKind, Value)>>,
+    fail: AtomicBool,
+}
+
+impl WebAudit for Journal {
+    fn record(&self, kind: WebEventKind, payload: Value) -> Result<(), AuditFailed> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(AuditFailed);
+        }
+        self.events.lock().unwrap().push((kind, payload));
+        Ok(())
+    }
+}
+
 struct Rig {
+    journal: Arc<Journal>,
     decisions: Mutex<Vec<WebDecision>>,
     web: AtomicBool,
     consent: Mutex<Consent>,
@@ -235,6 +276,7 @@ impl TurnPort for Port {
             enabled_providers: vec!["brave".into()],
             allowed_domains: vec!["docs.example.test".into()],
             consent: *self.0.consent.lock().unwrap(),
+            has_device: true,
         };
         Ok(WebEnv::new(
             settings,
@@ -243,7 +285,8 @@ impl TurnPort for Port {
             Arc::new(Mask),
             self.1.clone(),
             cancel,
-        ))
+        )
+        .with_audit(self.0.journal.clone()))
     }
     fn tool_env(&self, cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
         *self.0.cancel.lock().unwrap() = Some(cancel.clone());
@@ -328,6 +371,7 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         .build()
         .unwrap();
     let rig = Arc::new(Rig {
+        journal: Arc::new(Journal::default()),
         decisions: Mutex::new(Vec::new()),
         web: AtomicBool::new(false),
         consent: Mutex::new(Consent::Granted),
@@ -715,6 +759,7 @@ fn web_tools_appear_only_with_a_search_service_enabled() {
     );
 
     e.rig.web_tools.store(true, Ordering::SeqCst);
+    e.conv.new_chat();
     e.send("again");
     assert!(e.until(|| e.requests().len() == 2));
     let with: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
@@ -743,6 +788,7 @@ fn web_tools_the_web_rules_are_in_the_system_prompt_only_with_the_web_tools() {
     assert_eq!(system(0), crate::prompt::SYSTEM_PROMPT);
 
     e.rig.web_tools.store(true, Ordering::SeqCst);
+    e.conv.new_chat();
     e.send("again");
     assert!(e.until(|| e.requests().len() == 2));
     assert_eq!(system(1), crate::prompt::SYSTEM_PROMPT_WEB);
@@ -1154,5 +1200,122 @@ fn web_ask_stop_while_asking_ends_the_turn_and_nothing_is_read() {
         panic!("a tool item");
     };
     assert_ne!(*state, ToolState::Asking);
+    assert_eq!(result, STOPPED_TOOL_TEXT);
+}
+
+#[test]
+fn web_tools_the_list_stays_the_same_for_the_whole_conversation() {
+    let e = env(vec![answer("one"), answer("two"), answer("three")]);
+    e.rig.tools.store(true, Ordering::SeqCst);
+    let names =
+        |i: usize| -> Vec<&'static str> { e.requests()[i].tools.iter().map(|t| t.name).collect() };
+
+    // Switched on in the middle of a chat that began without it: no change.
+    e.rig.web_tools.store(false, Ordering::SeqCst);
+    e.send("one");
+    assert!(e.until_event(completed));
+    e.rig.web_tools.store(true, Ordering::SeqCst);
+    e.send("two");
+    assert!(e.until(|| e.requests().len() == 2));
+    assert_eq!(names(1), names(0), "the cached prefix is the same");
+    assert!(!names(1).contains(&"web_search"));
+
+    // A new chat picks the change up, and keeps it when it is switched off again.
+    assert!(e.until(|| e.conv.snapshot().phase == Phase::Idle));
+    e.conv.new_chat();
+    e.send("three");
+    assert!(e.until(|| e.requests().len() == 3));
+    assert!(names(2).contains(&"web_search"));
+}
+
+// --- consent events and failure behaviour (T91). Names start with `web_audit_`. ---
+
+fn consents(e: &Env) -> Vec<Value> {
+    let all = e.rig.journal.events.lock().unwrap();
+    all.iter()
+        .filter(|(k, _)| *k == WebEventKind::Consent)
+        .map(|(_, p)| p.clone())
+        .collect()
+}
+
+#[test]
+fn web_audit_the_answer_to_first_use_is_written_before_the_search_goes() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
+
+    e.send("why");
+    wait_asking(&e);
+    e.conv.answer_web("a", WebAnswer::Allow).unwrap();
+
+    assert!(e.until_event(completed));
+    let events = consents(&e);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["provider"], "brave");
+    assert_eq!(events[0]["result"], "granted");
+    // The consent comes before the search in the log.
+    let all = e.rig.journal.events.lock().unwrap();
+    assert_eq!(all[0].0, WebEventKind::Consent);
+    assert_eq!(all[1].0, WebEventKind::Search);
+}
+
+#[test]
+fn web_audit_a_refusal_is_written_too() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
+
+    e.send("why");
+    wait_asking(&e);
+    e.conv.answer_web("a", WebAnswer::Deny).unwrap();
+
+    assert!(e.until_event(completed));
+    assert_eq!(consents(&e)[0]["result"], "denied");
+    assert!(e.rig.web_fake.queries.lock().unwrap().is_empty());
+}
+
+#[test]
+fn web_audit_when_the_consent_cannot_be_written_the_search_does_not_go() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+    *e.rig.consent.lock().unwrap() = Consent::NotAsked;
+
+    e.send("why");
+    wait_asking(&e);
+    e.rig.journal.fail.store(true, Ordering::SeqCst);
+    e.conv.answer_web("a", WebAnswer::Allow).unwrap();
+
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert!(results[0].2);
+    assert_eq!(results[0].1, crate::web::text::AUDIT_FAILED);
+    assert!(e.rig.web_fake.queries.lock().unwrap().is_empty());
+    assert!(
+        e.rig.decisions.lock().unwrap().is_empty(),
+        "nothing is remembered either"
+    );
+}
+
+#[test]
+fn web_audit_stop_drops_the_request_that_is_on_its_way() {
+    let e = env(vec![calls(&[("a", "web_search", SEARCH)]), answer("done")]);
+    web_env_on(&e);
+    e.rig.web_fake.hang.store(true, Ordering::SeqCst);
+
+    e.send("why");
+    assert!(
+        e.until(|| e.rig.web_fake.started.load(Ordering::SeqCst)),
+        "the request began"
+    );
+    e.conv.stop();
+
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnStopped { .. })));
+    assert!(
+        e.until(|| e.rig.web_fake.dropped.load(Ordering::SeqCst) == 1),
+        "the request is dropped, not left running"
+    );
+    let Item::ToolCall { result, .. } = &e.tool_items()[0] else {
+        panic!("a tool item");
+    };
     assert_eq!(result, STOPPED_TOOL_TEXT);
 }

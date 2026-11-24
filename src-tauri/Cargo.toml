@@ -24,6 +24,7 @@ serux-types = { path = "../crates/serux-types" }
 serux-store = { path = "../crates/serux-store" }
 serux-llm = { path = "../crates/serux-llm" }
 serux-agent = { path = "../crates/serux-agent" }
+serux-web = { path = "../crates/serux-web" }
 time = "=0.3.55"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
 serde = { version = "=1.0.229", features = ["derive"] }

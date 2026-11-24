@@ -4684,6 +4684,7 @@ dependencies = [
  "serux-term",
  "serux-transport",
  "serux-types",
+ "serux-web",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

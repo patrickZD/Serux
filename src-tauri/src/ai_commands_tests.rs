@@ -2,6 +2,7 @@
 //! queued events, redactor, credential store. Only the model is scripted.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -1158,5 +1159,306 @@ fn which_endpoint_none_configured_is_told_apart_from_a_file_that_is_not_used() {
     assert_eq!(
         resolve_with(&r, None, None).err(),
         Some(ResolveError::Unusable)
+    );
+}
+
+// --- the web tools in the app (DESIGN.md 4.9.14, 4.10.4, T91). Names start with `web_wiring_`. ---
+
+const SEARCH_ON: &str = r#"
+schema_version = 1
+default = "brave"
+
+[[provider]]
+id = "brave"
+name = "Brave"
+kind = "brave"
+key_ref = "cred://search/brave"
+enabled = true
+"#;
+
+fn write_search(r: &Rig, text: &str) {
+    std::fs::write(r.env.home().join("search.toml"), text).unwrap();
+}
+
+fn web_port(r: &Rig, device: Option<&str>) -> Box<dyn TurnPort> {
+    let ctx = TurnCtx {
+        conversation: "20261122-100000-abcd".into(),
+        device: device.map(str::to_owned),
+        endpoint_id: "main".into(),
+        model: "m1".into(),
+        turn: 1,
+        prompt_version: "p",
+    };
+    outbound(r).begin_turn(&ctx).unwrap()
+}
+
+fn web_env_of(r: &Rig, device: Option<&str>) -> Result<serux_agent::web::WebEnv, Refusal> {
+    web_port(r, device).web_env(Arc::new(AtomicBool::new(false)))
+}
+
+#[test]
+fn web_wiring_without_an_enabled_service_there_is_no_web_environment_and_no_tools() {
+    let r = rig(vec![answer()]);
+    assert!(web_env_of(&r, Some("thor-a")).is_err());
+    assert!(!crate::web_runtime::web_tools_on(r.env.home()));
+    assert!(!resolve_with(&r, Some("thor-a"), None).unwrap().web_tools);
+
+    let off = SEARCH_ON.replace("enabled = true", "enabled = false");
+    write_search(&r, &off);
+    assert!(web_env_of(&r, Some("thor-a")).is_err());
+    assert!(!resolve_with(&r, Some("thor-a"), None).unwrap().web_tools);
+
+    write_search(&r, "schema_version = 1\nsurprise = 1\n");
+    assert!(
+        web_env_of(&r, Some("thor-a")).is_err(),
+        "a broken file is no service"
+    );
+    assert!(!resolve_with(&r, Some("thor-a"), None).unwrap().web_tools);
+}
+
+#[test]
+fn web_wiring_an_enabled_service_gives_the_tools_and_an_environment() {
+    let r = rig(vec![answer()]);
+    write_search(&r, SEARCH_ON);
+
+    assert!(resolve_with(&r, Some("thor-a"), None).unwrap().web_tools);
+    let env = web_env_of(&r, Some("thor-a")).unwrap();
+    let s = env.settings();
+    assert_eq!(
+        (s.provider_id.as_str(), s.provider_name.as_str()),
+        ("brave", "Brave")
+    );
+    assert_eq!(s.enabled_providers, ["brave"]);
+    assert!(s.has_device);
+    assert_eq!(s.consent, serux_agent::web::gate::Consent::NotAsked);
+}
+
+#[test]
+fn web_wiring_a_service_that_needs_a_key_it_does_not_have_gives_no_environment() {
+    let r = rig(vec![answer()]);
+    write_search(
+        &r,
+        &SEARCH_ON.replace("key_ref = \"cred://search/brave\"\n", ""),
+    );
+    // Not a valid file (a hosted service needs a key): the whole file is refused.
+    assert!(web_env_of(&r, Some("thor-a")).is_err());
+}
+
+#[test]
+fn web_wiring_a_consent_is_kept_on_the_device_profile_and_read_back() {
+    let r = rig(vec![answer()]);
+    write_search(&r, SEARCH_ON);
+    let decision = serux_agent::ports::WebDecision::ConsentGranted {
+        provider_id: "brave".into(),
+    };
+
+    crate::web_runtime::remember(&*r.env, Some("thor-a"), decision).unwrap();
+
+    let device = r.env.catalog().device("thor-a").unwrap();
+    assert_eq!(device.web_consent.len(), 1);
+    let env = web_env_of(&r, Some("thor-a")).unwrap();
+    assert_eq!(
+        env.settings().consent,
+        serux_agent::web::gate::Consent::Granted
+    );
+}
+
+#[test]
+fn web_wiring_with_no_device_the_consent_lives_in_the_conversation_log() {
+    let r = rig(vec![answer()]);
+    write_search(&r, SEARCH_ON);
+    r.env
+        .files
+        .activate("20261122-100000-abcd", datetime!(2026-11-22 10:00:00 UTC))
+        .unwrap();
+    let env = web_env_of(&r, None).unwrap();
+    assert!(!env.settings().has_device);
+    assert_eq!(
+        env.settings().consent,
+        serux_agent::web::gate::Consent::NotAsked
+    );
+
+    let payload =
+        serde_json::json!({"provider": "brave", "scope": "conversation", "result": "granted"});
+    env.audit()
+        .record(serux_agent::web::WebEventKind::Consent, payload)
+        .unwrap();
+
+    let again = web_env_of(&r, None).unwrap();
+    assert_eq!(
+        again.settings().consent,
+        serux_agent::web::gate::Consent::Granted
+    );
+    assert!(r.audit_types().contains(&"web.consent".to_owned()));
+    // A device-less consent is not a device's: the profile has none.
+    assert!(r
+        .env
+        .catalog()
+        .device("thor-a")
+        .unwrap()
+        .web_consent
+        .is_empty());
+}
+
+#[test]
+fn web_wiring_an_allowed_domain_is_written_to_the_search_file_once() {
+    let r = rig(vec![answer()]);
+    write_search(&r, SEARCH_ON);
+    let add = || serux_agent::ports::WebDecision::DomainAdded {
+        domain: "docs.kernel.org".into(),
+    };
+
+    crate::web_runtime::remember(&*r.env, Some("thor-a"), add()).unwrap();
+    crate::web_runtime::remember(&*r.env, None, add()).unwrap();
+
+    let loaded = serux_store::search::load(r.env.home()).unwrap();
+    assert_eq!(loaded.config.allowed_domains, ["docs.kernel.org"]);
+    assert_eq!(
+        web_env_of(&r, None).unwrap().settings().allowed_domains,
+        ["docs.kernel.org"]
+    );
+}
+
+#[test]
+fn web_wiring_a_domain_cannot_be_added_to_a_file_that_cannot_be_read() {
+    let r = rig(vec![answer()]);
+    let broken = "schema_version = 1\nsurprise = 1\n";
+    write_search(&r, broken);
+    let add = serux_agent::ports::WebDecision::DomainAdded {
+        domain: "docs.kernel.org".into(),
+    };
+
+    assert!(crate::web_runtime::remember(&*r.env, None, add).is_err());
+    assert_eq!(
+        std::fs::read_to_string(r.env.home().join("search.toml")).unwrap(),
+        broken
+    );
+}
+
+#[test]
+fn web_wiring_the_events_go_to_the_open_conversation_and_fail_without_one() {
+    let r = rig(vec![answer()]);
+    write_search(&r, SEARCH_ON);
+    let env = web_env_of(&r, Some("thor-a")).unwrap();
+    let payload = || serde_json::json!({"provider": "brave", "status": "sent", "query": "q"});
+
+    // No conversation directory yet: the event cannot be written (RL-10).
+    assert!(env
+        .audit()
+        .record(serux_agent::web::WebEventKind::Search, payload())
+        .is_err());
+
+    r.env
+        .files
+        .activate("20261122-100000-abcd", datetime!(2026-11-22 10:00:00 UTC))
+        .unwrap();
+    env.audit()
+        .record(serux_agent::web::WebEventKind::Search, payload())
+        .unwrap();
+    let line = r.lines("events.jsonl").pop().unwrap();
+    assert_eq!(line["type"], "web.search");
+    assert_eq!(line["actor"], "ai");
+    assert_eq!(line["payload"]["device"], "thor-a");
+    assert_eq!(line["payload"]["status"], "sent");
+}
+
+fn web_call(query: &str) -> Reply {
+    Reply::Events(vec![
+        Ok(StreamEvent::ToolCallStart {
+            id: "w1".into(),
+            name: "web_search".into(),
+        }),
+        Ok(StreamEvent::ToolCallInputDelta {
+            id: "w1".into(),
+            json_fragment: serde_json::json!({ "query": query }).to_string(),
+        }),
+        Ok(StreamEvent::Stop {
+            reason: StopReason::ToolUse,
+            usage: None,
+            refusal: None,
+        }),
+    ])
+}
+
+/// The network is off, so nothing can leave; the point is what is written.
+fn offline_with_a_consented_service(r: &Rig) {
+    std::fs::write(
+        r.env.home().join("config.toml"),
+        "schema_version = 1\n[network]\nenabled = \"disabled\"\n",
+    )
+    .unwrap();
+    write_search(r, SEARCH_ON);
+    let at = "2026-11-22T10:00:00Z";
+    r.env
+        .catalog()
+        .record_web_consent("thor-a", "brave", at)
+        .unwrap();
+}
+
+#[test]
+fn ai_decoupled_a_web_search_is_audited_in_the_conversation_and_never_in_the_device_session() {
+    let r = rig(vec![web_call("kernel oops at 192.168.1.20"), answer()]);
+    private_endpoint(&r);
+    offline_with_a_consented_service(&r);
+
+    r.send("look it up").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let events: Vec<serde_json::Value> = r
+        .lines("events.jsonl")
+        .into_iter()
+        .filter(|l| l["type"] == "web.search")
+        .collect();
+    assert_eq!(events.len(), 2, "written before the request and after it");
+    assert_eq!(events[0]["payload"]["status"], "sent");
+    assert_eq!(events[1]["payload"]["status"], "denied");
+    assert_eq!(events[1]["payload"]["reason"], "not_allowed");
+    // What was sent is the redacted query, not the model's words.
+    let sent = events[0]["payload"]["query"].as_str().unwrap();
+    assert!(
+        sent.contains("<PRIVATE_IP>") && !sent.contains("192.168.1.20"),
+        "{sent}"
+    );
+    let session = std::fs::read_to_string(r.session.join("events.jsonl")).unwrap();
+    assert!(
+        !session.contains("web."),
+        "no web event in the device session"
+    );
+    let tool = r
+        .lines("chat.jsonl")
+        .into_iter()
+        .find(|l| l["kind"] == "tool")
+        .unwrap();
+    assert_eq!(tool["body"]["is_error"], true);
+    assert_eq!(tool["body"]["content"], serux_agent::web::text::NOT_ALLOWED);
+}
+
+#[test]
+fn ai_decoupled_a_broken_search_file_refuses_the_call_and_the_terminal_is_untouched() {
+    let r = rig(vec![web_call("kernel oops"), answer()]);
+    private_endpoint(&r);
+    write_search(&r, "schema_version = 1\nsurprise = 1\n");
+    let before = session_files(&r);
+    let events_before = std::fs::read_to_string(r.session.join("events.jsonl")).unwrap();
+
+    r.send("look it up").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1), "the turn goes on");
+
+    let tool = r
+        .lines("chat.jsonl")
+        .into_iter()
+        .find(|l| l["kind"] == "tool")
+        .unwrap();
+    assert_eq!(tool["body"]["is_error"], true);
+    assert_eq!(tool["body"]["content"], serux_agent::web::text::DISABLED);
+    assert!(
+        r.audit_types().iter().all(|t| t != "web.search"),
+        "no request, no event"
+    );
+    // The manual side is not touched by anything the AI did (RL-06).
+    assert_eq!(session_files(&r), before);
+    assert_eq!(
+        std::fs::read_to_string(r.session.join("events.jsonl")).unwrap(),
+        events_before
     );
 }

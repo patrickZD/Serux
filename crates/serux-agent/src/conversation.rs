@@ -119,6 +119,10 @@ pub(crate) struct Inner {
     /// Web questions waiting for an answer, by call id. Dropped by stop, which
     /// ends the wait.
     web_asks: HashMap<String, (WebAskKind, oneshot::Sender<WebAnswer>)>,
+    /// Whether this conversation offers the web tools, fixed by its first
+    /// request so the tool list (and the cached prefix) does not change mid-chat
+    /// (DESIGN.md 4.9.14). Cleared by a new chat and by a resume.
+    web_tools: Option<bool>,
 }
 
 impl Inner {
@@ -193,6 +197,7 @@ impl Conversation {
             protocol: None,
             last_context: None,
             web_asks: HashMap::new(),
+            web_tools: None,
         };
         Self {
             shared: Arc::new(Shared {
@@ -379,6 +384,7 @@ impl Conversation {
         g.protocol = Some(res.protocol);
         g.device = None;
         g.last_context = None;
+        g.web_tools = None;
         let truncated_turns = rebuilt.dropped_turns;
         // In item order, so the event is the same every time for the same record.
         let mut times: Vec<ItemTime> = rebuilt
@@ -450,6 +456,7 @@ impl Conversation {
         let id = self.shared.sink.fresh_id();
         self.control(g, Control::Reset { id });
         g.last_context = None;
+        g.web_tools = None;
     }
 
     /// The endpoint the person chose and the device of the last message.
@@ -488,7 +495,9 @@ impl Conversation {
         }
     }
 
-    fn launch(&self, g: &mut Inner, res: Resolved) {
+    fn launch(&self, g: &mut Inner, mut res: Resolved) {
+        // The first request of a conversation decides; later ones keep it.
+        res.web_tools = *g.web_tools.get_or_insert(res.web_tools);
         let gen = g.state.gen();
         g.cancel = Arc::new(AtomicBool::new(false));
         let task = turn::run(self.shared.clone(), gen, res, g.cancel.clone());

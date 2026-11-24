@@ -5,10 +5,11 @@
 
 use std::sync::atomic::Ordering;
 
-use serux_web::{cut_from, wrap_web_page, FetchPage, Fetched, SearchHit, SearchQuery};
+use serde_json::{json, Value};
+use serux_web::{cut_from, wrap_web_page, FetchPage, Fetched, SearchHit, SearchQuery, WebError};
 
 use super::args::{FetchArgs, SearchArgs, WebCall};
-use super::env::WebEnv;
+use super::env::{WebEnv, WebEventKind};
 use super::text;
 use crate::tools::ToolOutput;
 
@@ -29,6 +30,14 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         Ok(query) => query,
         Err(e) => return ToolOutput::error(text::redact_error(e)),
     };
+    let provider = env.settings().provider_id.clone();
+    // Written before the request goes out; if it cannot be, nothing is sent (RL-10).
+    let sent = json!({
+        "provider": provider, "status": "sent", "query": query, "count": args.count,
+    });
+    if env.audit().record(WebEventKind::Search, sent).is_err() {
+        return ToolOutput::error(text::AUDIT_FAILED);
+    }
     let wanted = SearchQuery {
         query,
         count: args.count,
@@ -36,8 +45,51 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         lang: args.lang,
     };
     match env.backend().search(&wanted).await {
-        Ok(results) => search_output(&results.hits, &env.settings().provider_id, max),
-        Err(e) => ToolOutput::error(text::web_error(e)),
+        Ok(results) => {
+            let out = search_output(&results.hits, &provider, max);
+            let status = if results.hits.is_empty() {
+                "empty"
+            } else {
+                "ok"
+            };
+            let done = json!({
+                "provider": provider, "status": status, "count": args.count,
+                "results": results.hits.len(), "bytes": out.text.len(),
+            });
+            note(env, WebEventKind::Search, done);
+            out
+        }
+        Err(e) => {
+            let (status, reason) = outcome_of(e);
+            let done = json!({
+                "provider": provider, "status": status, "count": args.count, "reason": reason,
+            });
+            note(env, WebEventKind::Search, done);
+            ToolOutput::error(text::web_error(e))
+        }
+    }
+}
+
+/// The record of how a request ended. The request already happened, so a failure
+/// to write it only warns.
+fn note(env: &WebEnv, kind: WebEventKind, payload: Value) {
+    let _ = env.audit().record(kind, payload);
+}
+
+/// `status` and `reason` of an error, as the audit event words them.
+fn outcome_of(e: WebError) -> (&'static str, &'static str) {
+    match e {
+        WebError::EgressDenied => ("denied", "not_allowed"),
+        WebError::Auth => ("error", "auth"),
+        WebError::RateLimited { .. } => ("rate_limited", "rate_limited"),
+        WebError::Timeout => ("error", "timeout"),
+        WebError::InvalidUrl => ("error", "invalid"),
+        WebError::PrivateAddress => ("denied", "private"),
+        WebError::Unsupported(_) => ("error", "unsupported"),
+        WebError::HttpStatus(_) => ("error", "http_status"),
+        WebError::Unreachable | WebError::BadResponse(_) | WebError::BadConfig(_) => {
+            ("error", "unreachable")
+        }
     }
 }
 
@@ -84,10 +136,49 @@ async fn fetch(args: &FetchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         Ok(url) => url,
         Err(e) => return ToolOutput::error(text::redact_error(e)),
     };
+    let decision = decision_of(env, &url);
+    let sent = json!({ "url": url, "status": "sent", "decision": decision });
+    if env.audit().record(WebEventKind::Fetch, sent).is_err() {
+        return ToolOutput::error(text::AUDIT_FAILED);
+    }
     match env.backend().fetch(&url).await {
-        Ok(Fetched::Page(page)) => page_output(&page, &url, args.start, max),
-        Ok(Fetched::Moved { url: to }) => moved_output(&url, &to),
-        Err(e) => ToolOutput::error(text::web_error(e)),
+        Ok(Fetched::Page(page)) => {
+            let out = page_output(&page, &url, args.start, max);
+            let done = json!({
+                "url": url, "status": "ok", "decision": decision,
+                "http_status": page.status, "content_type": page.content_type,
+                "bytes": page.bytes, "truncated": page.truncated,
+            });
+            note(env, WebEventKind::Fetch, done);
+            out
+        }
+        Ok(Fetched::Moved { url: to }) => {
+            let done = json!({
+                "url": url, "status": "ok", "decision": decision, "reason": "redirect",
+            });
+            note(env, WebEventKind::Fetch, done);
+            moved_output(&url, &to)
+        }
+        Err(e) => {
+            let (status, reason) = outcome_of(e);
+            let done = json!({
+                "url": url, "status": status, "decision": decision, "reason": reason,
+            });
+            note(env, WebEventKind::Fetch, done);
+            ToolOutput::error(text::web_error(e))
+        }
+    }
+}
+
+/// How the domain came to be readable: on the list, once, or added just now.
+fn decision_of(env: &WebEnv, url: &str) -> &'static str {
+    let host = super::gate::host_of(url).unwrap_or_default();
+    if env.turn().was_added(&host) {
+        "added"
+    } else if env.turn().allowed_once().iter().any(|d| d == &host) {
+        "once"
+    } else {
+        "allowlist"
     }
 }
 
