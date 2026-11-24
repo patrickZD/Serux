@@ -212,6 +212,7 @@
     "tabs": "会话",
     "toolstrip": "工具条",
     "deviceBar": "设备栏",
+    "localGroup": "本机",
     "noDevices": "还没有设备",
     "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话。",
     "ended": {

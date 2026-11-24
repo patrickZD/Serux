@@ -21,7 +21,8 @@ export function targetLine(
   target: string,
   ports: readonly { name: string; description: string }[],
 ): string {
-  if (kind === "ssh") {
+  // An SSH target and a local terminal's program are shown as they are: neither is a port.
+  if (kind === "ssh" || kind === "local") {
     return target;
   }
   const description = ports.find((p) => p.name.toLowerCase() === target.toLowerCase())?.description ?? "";

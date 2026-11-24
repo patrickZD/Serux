@@ -212,6 +212,7 @@
     "tabs": "Sessions",
     "toolstrip": "Toolbar",
     "deviceBar": "Device bar",
+    "localGroup": "Local",
     "noDevices": "No devices yet",
     "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",
     "ended": {

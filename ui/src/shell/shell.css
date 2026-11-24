@@ -966,6 +966,16 @@
   border-radius: 6px;
 }
 
+/* The terminals on this computer, after the devices (ADR-0049 D4). */
+.srx-devbar__local {
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-devbar__local .srx-devbar__conn[aria-current="true"] {
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+}
+
 .srx-devbar__dev[aria-current="true"] {
   background: color-mix(in srgb, var(--srx-accent-primary) 22%, transparent);
 }

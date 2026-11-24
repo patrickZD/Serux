@@ -8,6 +8,7 @@ import type { ConnectionStatus } from "../ssh/api";
 import { TagPillRow, type PillTag } from "../tags/TagPill";
 import { Icon } from "../theme/Icon";
 import type { SessionView } from "./api";
+import { kindIcon } from "./kindIcon";
 import { StatusDot } from "./StatusDot";
 
 // Worst first (DESIGN.md 3.1.6).
@@ -41,6 +42,10 @@ export const DOUBLE_CLICK_MS = 250;
  * last serial connection straight away (F-SER-11). Collapsed it is a 48 px rail with one dot per
  * device, coloured by the worst state of its connections.
  *
+ * A terminal on this computer belongs to no device (ADR-0049 D4), so it is not
+ * under one: all of them are listed in a group of their own after the devices,
+ * and the collapsed rail has one dot for the group.
+ *
  * Names are text in text nodes (RL-15).
  */
 export function DeviceBar({
@@ -68,6 +73,7 @@ export function DeviceBar({
   const { t } = useTranslation();
   const selectedDevice = connections.find((c) => c.connectionId === selectedConnectionId)?.deviceId ?? null;
   const open = (deviceId: string) => connections.filter((c) => c.deviceId === deviceId);
+  const locals = connections.filter((c) => c.kind === "local");
   const pending = useRef<number | null>(null);
   const cancelPending = () => {
     if (pending.current !== null) {
@@ -132,6 +138,20 @@ export function DeviceBar({
             </button>
           );
         })}
+        {locals.length > 0 && (
+          <button
+            type="button"
+            data-testid="rail-local"
+            data-status={worstStatus(locals.map((c) => c.status)) ?? "none"}
+            className="srx-rail__dot"
+            title={t("shell.localGroup")}
+            aria-label={t("shell.localGroup")}
+            aria-current={locals.some((c) => c.connectionId === selectedConnectionId) ? "true" : undefined}
+            onClick={() => locals[0] !== undefined && onSelectConnection(locals[0].connectionId)}
+          >
+            <Icon name="terminal" size={14} />
+          </button>
+        )}
       </nav>
     );
   }
@@ -182,7 +202,7 @@ export function DeviceBar({
                         onClick={() => onSelectConnection(c.connectionId)}
                       >
                         <StatusDot status={c.status} />
-                        <Icon name={c.kind === "ssh" ? "ssh" : "serial"} size={13} />
+                        <Icon name={kindIcon(c.kind)} size={13} />
                         <span className="srx-devbar__cname">{c.name}</span>
                         <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
                       </button>
@@ -192,6 +212,26 @@ export function DeviceBar({
               </li>
             );
           })}
+        </ul>
+      )}
+      {locals.length > 0 && (
+        <ul className="srx-devbar__list srx-devbar__local" aria-label={t("shell.localGroup")}>
+          {locals.map((c) => (
+            <li key={c.connectionId} className="srx-devbar__dev">
+              <button
+                type="button"
+                className="srx-devbar__conn"
+                aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
+                aria-current={c.connectionId === selectedConnectionId ? "true" : undefined}
+                onClick={() => onSelectConnection(c.connectionId)}
+              >
+                <StatusDot status={c.status} />
+                <Icon name={kindIcon(c.kind)} size={13} />
+                <span className="srx-devbar__cname">{c.name}</span>
+                <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </nav>

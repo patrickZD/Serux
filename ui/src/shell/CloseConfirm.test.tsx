@@ -46,6 +46,11 @@ describe("targetLine", () => {
     expect(targetLine("serial", "COM9", [])).toBe("COM9");
   });
 
+  it("gives a local terminal's program as it is, even when a port happens to have that name", () => {
+    expect(targetLine("local", "pwsh.exe", [])).toBe("pwsh.exe");
+    expect(targetLine("local", "COM9", [{ name: "COM9", description: "USB-SERIAL CH340" }])).toBe("COM9");
+  });
+
   it("gives an SSH target as it is", () => {
     expect(targetLine("ssh", "root@10.0.0.5:22", [])).toBe("root@10.0.0.5:22");
   });

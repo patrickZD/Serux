@@ -80,7 +80,7 @@ product_version: v0.2.5
   - Verify：`npm test -- shell terminal`（标签渲染、状态栏只有两项、`hasOpenConnection`、选中本机终端时 `ai_send` 不带设备、重载恢复）；`npm run typecheck`；`GATE`。
   - 依赖：T99。文件：`ui/src/shell/api.ts`、`ui/src/shell/sessions.ts`、`ui/src/shell/StatusBar.tsx`、`ui/src/App.tsx`、`ui/src/terminal/TerminalPanel.tsx`，以及 `tsc` 报出的类型联合。规模：M。
 
-- [ ] **T102 设备栏“本机”一组与关闭确认（§3.1.16）**
+- [x] **T102 设备栏“本机”一组与关闭确认（§3.1.16）**
   - 验收：设备栏在设备列表之外单列“本机”一组，列出打开的本机终端，点击切到该标签；没有本机终端时这一组不显示；关闭运行中的本机终端前按 §3.1.16 询问，目标一行写程序名；退出窗口的询问也列出本机终端。文字走 `t()`，颜色读 `--srx-*`。
   - Verify：`npm test -- DeviceBar CloseConfirm`；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
   - 依赖：T101。文件：`ui/src/shell/DeviceBar.tsx`、`ui/src/shell/CloseConfirm.tsx`、`ui/src/i18n/{zh,en}.json`、测试。规模：S。

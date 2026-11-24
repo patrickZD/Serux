@@ -366,3 +366,95 @@ describe("DeviceBar tag placement (ui-gaps S5)", () => {
     expect(row?.contains(capsule)).toBe(true);
   });
 });
+
+// ADR-0049 D4: the device bar lists a local terminal in a group of its own, not under a device.
+describe("DeviceBar local terminals", () => {
+  const local = (over: Partial<SessionView> = {}): SessionView => ({
+    connectionId: "pty:local-pwsh-1",
+    kind: "local",
+    name: "Local pwsh",
+    status: "connected",
+    reason: null,
+    target: "pwsh.exe",
+    ...over,
+  });
+  const group = () => screen.getByRole("list", { name: "Local" });
+
+  it("has no Local group while no local terminal is open", () => {
+    setup();
+    expect(screen.queryByRole("list", { name: "Local" })).toBeNull();
+  });
+
+  it("lists each local terminal in one Local group, after the devices", () => {
+    setup({
+      connections: [conn(), local(), local({ connectionId: "pty:local-cmd-2", name: "Local cmd" })],
+    });
+
+    const items = within(group()).getAllByRole("button");
+    expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(["Local pwsh Local", "Local cmd Local"]);
+    const nav = screen.getByRole("navigation", { name: "Device bar" });
+    const lists = Array.from(nav.querySelectorAll("ul")).map((u) => u.getAttribute("aria-label"));
+    expect(lists).toEqual(["Device list", "Local"]);
+  });
+
+  it("does not put a local terminal under any device", () => {
+    setup({ connections: [conn(), local()] });
+
+    expect(within(row("N60-A1D1")).queryByText("Local pwsh")).toBeNull();
+    expect(within(row("T80-A3D1")).queryByText("Local pwsh")).toBeNull();
+    expect(within(row("Idle board")).getByText("Offline")).toBeTruthy();
+  });
+
+  it("selects the terminal on a click", () => {
+    const props = setup({ connections: [local()] });
+
+    fireEvent.click(within(group()).getByRole("button", { name: /Local pwsh/ }));
+
+    expect(props.onSelectConnection).toHaveBeenCalledWith("pty:local-pwsh-1");
+  });
+
+  it("shows its status dot and the terminal icon, and keeps the word Local for screen readers", () => {
+    setup({ connections: [local({ status: "disconnected" })] });
+
+    const button = within(group()).getByRole("button", { name: "Local pwsh Local" });
+    expect(within(button).getByLabelText("Disconnected")).toBeTruthy();
+    expect(button.querySelector("[data-icon='terminal']")).not.toBeNull();
+  });
+
+  it("marks the shown local terminal as current", () => {
+    setup({ connections: [local()], selectedConnectionId: "pty:local-pwsh-1" });
+
+    expect(within(group()).getByRole("button", { name: /Local pwsh/ }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("is listed even when there is no device at all", () => {
+    setup({ devices: [], connections: [local()] });
+
+    expect(screen.getByText("No devices yet")).toBeTruthy();
+    expect(within(group()).getByRole("button", { name: /Local pwsh/ })).toBeTruthy();
+  });
+
+  it("is one dot on the collapsed rail, coloured by the worst state of the local terminals", () => {
+    setup({
+      collapsed: true,
+      connections: [local(), local({ connectionId: "pty:local-cmd-2", name: "Local cmd", status: "error" })],
+    });
+
+    const dot = screen.getByTestId("rail-local");
+    expect(dot.getAttribute("data-status")).toBe("error");
+    expect(dot.getAttribute("aria-label")).toBe("Local");
+  });
+
+  it("has no dot on the collapsed rail without a local terminal", () => {
+    setup({ collapsed: true });
+    expect(screen.queryByTestId("rail-local")).toBeNull();
+  });
+
+  it("selects the first local terminal from the rail", () => {
+    const props = setup({ collapsed: true, connections: [local(), local({ connectionId: "pty:local-cmd-2" })] });
+
+    fireEvent.click(screen.getByTestId("rail-local"));
+
+    expect(props.onSelectConnection).toHaveBeenCalledWith("pty:local-pwsh-1");
+  });
+});
