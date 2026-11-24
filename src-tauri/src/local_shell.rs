@@ -258,6 +258,18 @@ fn home_dir() -> Option<PathBuf> {
     std::env::var_os(var).map(PathBuf::from)
 }
 
+/// A shell every test machine has, for tests in other modules: `cmd.exe` on
+/// Windows, `/bin/sh` elsewhere.
+#[cfg(test)]
+pub(crate) fn test_item() -> LaunchItem {
+    LaunchItem {
+        id: "test".into(),
+        label: "Local test".into(),
+        program: if cfg!(windows) { "cmd.exe" } else { "/bin/sh" }.into(),
+        args: vec![],
+    }
+}
+
 /// One entry of the launch item list as the window draws it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

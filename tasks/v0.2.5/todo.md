@@ -64,7 +64,7 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-app local_shell`（打开 `/bin/sh` 或 `cmd.exe` 后输入得到回显；改尺寸转给 PTY；关闭后不在 `session_list` 里；重新 attach 能拿到之前的输出；`exit 3` 产生带 3 的状态事件；用不存在的 item 打开返回固定错误）；`ids.rs` 的 `pty:` 拒绝用例仍通过；`GATE`。
   - 依赖：T97、T98。文件：`crates/serux-types/src/ids.rs`、`src-tauri/src/local_shell.rs`（新）、`src-tauri/src/terminal.rs`、`src-tauri/src/serial_commands.rs`（`session_close` 一处分支）、`src-tauri/src/session_list.rs`、`src-tauri/src/lib.rs`。规模：M（后三个文件各加一个分支）。
 
-- [ ] **T100 隔离测试（AC-148 的后端部分、AC-13、AC-37 的不写盘部分，RL-20、RL-26）**
+- [x] **T100 隔离测试（AC-148 的后端部分、AC-13、AC-37 的不写盘部分，RL-20、RL-26）**
   - 验收：同时开一个本机终端和一个设备连接（`MemLink`）时：`list_connections` 只列设备连接；`<serux_context>` 没有本机终端；`read_terminal`、`search_terminal` 收到 `pty:` 开头的 id 时，返回的错误和不存在的 id 一样；`record_tail`、`record_range`、`export_list`、`session_recent` 里都没有本机终端；两种协议的工具列表字节快照不变。本机终端里 `echo` 一个金丝雀值并关闭后，在 `SERUX_HOME` 下全文搜索命中 0。`check-deps.py` 的测试断言没有别的 crate 依赖 `serux-pty`。
   - Verify：`cargo test -p serux-app local_shell_isolation`；`cargo test -p serux-agent the_tool_set_is_exactly`；`python -I tools/test_check_deps.py`；`GATE`。
   - 依赖：T99。文件：`src-tauri/src/local_shell_isolation_tests.rs`（新）、`src-tauri/src/ai_reader_tests.rs`、`tools/test_check_deps.py`。规模：M。

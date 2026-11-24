@@ -1534,3 +1534,80 @@ fn ai_decoupled_a_broken_search_file_refuses_the_call_and_the_terminal_is_untouc
         events_before
     );
 }
+
+/// ADR-0049, RL-20, AC-13, AC-148: with a local terminal open, the request the
+/// model gets names no local terminal, in the context block, the messages or the
+/// tools. A local terminal's id and its tab name are searched for in all of them.
+#[test]
+fn local_shell_isolation_the_model_request_never_names_a_local_terminal() {
+    let shells = crate::local_shell::LocalShells::default();
+    let terminals = crate::terminal::Sessions::default();
+    let opened = shells
+        .open(
+            &terminals,
+            &[crate::local_shell::test_item()],
+            "test",
+            (80, 24),
+            None,
+        )
+        .expect("open a local shell");
+
+    let r = rig(vec![answer()]);
+    r.send("why does the link drop?").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let req = &r.adapter.requests()[0];
+    let history = format!("{:?}", req.history);
+    assert!(
+        history.contains("<serux_context>") && history.contains("ssh:10-0-0-1"),
+        "control: the context block names the device's connection"
+    );
+    for needle in [opened.id.as_str(), "pty:", "Local test"] {
+        assert!(!history.contains(needle), "`{needle}` is in the messages");
+    }
+    // The tool set is the three read tools, whatever else is open (AC-13).
+    let names: Vec<_> = req.tools.iter().map(|t| t.name).collect();
+    assert_eq!(
+        names,
+        ["list_connections", "read_terminal", "search_terminal"]
+    );
+    let tools = format!("{:?}", req.tools);
+    for needle in ["pty:", "local", "Local"] {
+        assert!(!tools.contains(needle), "`{needle}` is in the tools");
+    }
+    shells.close_all();
+}
+
+/// The two wire formats of the tool list are byte for byte what the snapshots in
+/// `serux-agent` hold, with a local terminal open (AC-13).
+#[test]
+fn local_shell_isolation_the_tool_list_bytes_do_not_change() {
+    let shells = crate::local_shell::LocalShells::default();
+    let terminals = crate::terminal::Sessions::default();
+    shells
+        .open(
+            &terminals,
+            &[crate::local_shell::test_item()],
+            "test",
+            (80, 24),
+            None,
+        )
+        .expect("open a local shell");
+
+    let snapshot = |text: &str| text.replace("\r\n", "\n").trim_end().to_owned();
+    let anthropic = serde_json::to_string_pretty(&serux_agent::tools::anthropic_tools()).unwrap();
+    let openai = serde_json::to_string_pretty(&serux_agent::tools::openai_tools()).unwrap();
+    assert_eq!(
+        anthropic.trim_end(),
+        snapshot(include_str!(
+            "../../crates/serux-agent/src/tools/snapshots/anthropic.json"
+        ))
+    );
+    assert_eq!(
+        openai.trim_end(),
+        snapshot(include_str!(
+            "../../crates/serux-agent/src/tools/snapshots/openai.json"
+        ))
+    );
+    shells.close_all();
+}

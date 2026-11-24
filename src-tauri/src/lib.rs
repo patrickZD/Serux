@@ -20,6 +20,8 @@ pub mod export_commands;
 pub mod external_link;
 pub mod keymap_commands;
 pub mod local_shell;
+#[cfg(test)]
+mod local_shell_isolation_tests;
 pub mod open_serial;
 pub mod pending_events;
 pub mod recent_commands;

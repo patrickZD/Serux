@@ -298,3 +298,103 @@ async fn a_cancelled_search_stops_and_returns_the_cancel_result() {
     assert!(stopped.is_error);
     assert_eq!(stopped.text, READ_CANCELLED);
 }
+
+/// ADR-0049, RL-20: a local terminal is not on any read path. One is opened for
+/// real, with the same code the app uses, and the tools are asked about it.
+struct LocalRig {
+    shells: crate::local_shell::LocalShells,
+    terminals: crate::terminal::Sessions,
+    id: String,
+}
+
+impl LocalRig {
+    fn open() -> Self {
+        let shells = crate::local_shell::LocalShells::default();
+        let terminals = crate::terminal::Sessions::default();
+        let item = crate::local_shell::test_item();
+        let opened = shells
+            .open(&terminals, &[item], "test", (80, 24), None)
+            .expect("open a local shell");
+        Self {
+            shells,
+            terminals,
+            id: opened.id,
+        }
+    }
+}
+
+impl Drop for LocalRig {
+    fn drop(&mut self) {
+        self.shells.close_all();
+    }
+}
+
+#[tokio::test]
+async fn local_shell_isolation_list_connections_names_only_device_connections() {
+    let local = LocalRig::open();
+    let (env, _) = env_for(source(), &[]);
+    let out = call(&env, "list_connections", json!({})).await;
+    assert!(!out.is_error);
+    assert!(out.text.contains(CONN), "{}", out.text);
+    assert!(!out.text.contains("pty:"), "{}", out.text);
+    assert!(!out.text.contains(&local.id), "{}", out.text);
+}
+
+#[tokio::test]
+async fn local_shell_isolation_the_read_tools_refuse_a_local_id_like_a_missing_one() {
+    let local = LocalRig::open();
+    let (env, _) = env_for(source(), &[]);
+    let missing = "com:no-such-connection";
+    let inputs = |connection: &str| {
+        [
+            (
+                "read_terminal",
+                json!({"connection": connection, "view": "screen"}),
+            ),
+            (
+                "read_terminal",
+                json!({"connection": connection, "view": "lines", "last_n": 5}),
+            ),
+            (
+                "search_terminal",
+                json!({"connection": connection, "pattern": "x"}),
+            ),
+        ]
+    };
+    for ((tool, for_local), (_, for_missing)) in inputs(&local.id).into_iter().zip(inputs(missing))
+    {
+        let a = call(&env, tool, for_local).await;
+        let b = call(&env, tool, for_missing).await;
+        assert!(a.is_error, "{tool}: {}", a.text);
+        assert_eq!(a, b, "{tool}: a local id must look like a missing one");
+        assert!(!a.text.contains(&local.id), "{tool}: {}", a.text);
+    }
+}
+
+#[test]
+fn local_shell_isolation_no_model_is_made_for_a_local_terminal() {
+    let local = LocalRig::open();
+    let reader = AiReader::new(source());
+    // `TermModels` is where the read tools look; a local terminal never gets one.
+    assert!(reader.list(DEV).iter().all(|c| c.id == CONN));
+    assert!(reader.list("no-device").is_empty());
+    assert!(local.terminals.get(&local.id).is_some(), "it is open");
+}
+
+/// Control for the test above: if a model were ever made for a local terminal,
+/// the same call would read it. So the refusal there comes from the missing
+/// model, and the test would fail on the day someone adds one.
+#[tokio::test]
+async fn local_shell_isolation_control_a_registered_model_would_be_readable() {
+    let local = LocalRig::open();
+    let source = source();
+    source.models.insert(TermModel::new(DEV, &local.id));
+    let (env, _) = env_for(source, &[]);
+    let out = call(
+        &env,
+        "read_terminal",
+        json!({"connection": local.id, "view": "screen"}),
+    )
+    .await;
+    assert!(!out.is_error, "{}", out.text);
+}
