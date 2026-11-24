@@ -232,7 +232,10 @@
       },
       "keyClose": "Press <k>Enter</k> to close this tab",
       "keyReconnect": "Press <k>R</k> to reconnect",
+      "keyRestart": "Press <k>R</k> to start it again",
       "keySave": "Press <k>S</k> to save the terminal output",
+      "localExited": "Exited",
+      "localExitedCode": "Exited, exit code {{code}}",
       "reason": {
         "ambiguous": "More than one port matches this adapter. Choose the port by hand.",
         "closed": "The device closed the connection.",
@@ -245,6 +248,8 @@
       },
       "reconnect": "Reconnect",
       "reconnecting": "Reconnecting",
+      "restart": "Restart",
+      "restarting": "Restarting",
       "save": "Save terminal output",
       "title": "Session disconnected"
     },

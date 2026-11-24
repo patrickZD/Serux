@@ -76,6 +76,8 @@ export interface StateEvent {
   connectionId: string;
   status: ConnectionStatus;
   reason: string | null;
+  /** Only a local terminal's shell that ended by itself sends one; `null` when the system gave none. */
+  exitCode?: number | null;
 }
 
 export const PORT_MIN = 1;

@@ -97,19 +97,39 @@ export function closeTab(state: ShellState, connectionId: string): ShellState {
 
 /**
  * Apply a `connection-state` event. An event for a connection with no tab is
- * ignored: a late event must not bring a closed tab back.
+ * ignored: a late event must not bring a closed tab back. `exitCode` is only
+ * for a local terminal that ended by itself: an event without one leaves the
+ * tab's as it is, and `null` says the system gave none.
  */
 export function setStatus(
   state: ShellState,
   connectionId: string,
   status: ConnectionStatus,
   reason: string | null,
+  exitCode?: number | null,
 ): ShellState {
   const tab = state.byId[connectionId];
   if (tab === undefined) {
     return state;
   }
-  return { ...state, byId: { ...state.byId, [connectionId]: { ...tab, status, reason } } };
+  const next = { ...tab, status, reason, ...(exitCode === undefined ? {} : { exitCode }) };
+  return { ...state, byId: { ...state.byId, [connectionId]: next } };
+}
+
+/**
+ * Put `view` where the tab `oldId` is, and show it: a local terminal started
+ * again takes the place of the one that ended. With no such tab it is added at
+ * the end, like a new one.
+ */
+export function replaceTab(state: ShellState, oldId: string, view: SessionView): ShellState {
+  const at = state.order.indexOf(oldId);
+  if (at < 0) {
+    return openTab(state, view);
+  }
+  const order = state.order.map((id) => (id === oldId ? view.connectionId : id));
+  const { [oldId]: _gone, ...rest } = state.byId;
+  void _gone;
+  return { order, byId: { ...rest, [view.connectionId]: view }, selected: view.connectionId };
 }
 
 /**

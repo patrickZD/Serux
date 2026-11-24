@@ -90,7 +90,7 @@ product_version: v0.2.5
   - Verify：`npm test -- NewSessionDialog Welcome Home MenuBar CommandPalette`；`npm run check:i18n`；`GATE`。
   - 依赖：T101（命令来自 T99）。文件：`ui/src/shell/NewSessionDialog.tsx`、`ui/src/shell/Welcome.tsx`、`ui/src/shell/Home.tsx`、`ui/src/shell/MenuBar.tsx`、`ui/src/palette/CommandPalette.tsx`，以及 i18n 和测试。规模：M。
 
-- [ ] **T104 本机终端结束提示块（AC-151 的窗口部分，§3.1.18）**
+- [x] **T104 本机终端结束提示块（AC-151 的窗口部分，§3.1.18）**
   - 验收：shell 退出后标签里出现提示块，写“已退出，退出码 N”（退出码未知时只写“已退出”）；R 用同一启动项重新启动，Enter 关闭标签，没有“保存终端输出”；启动失败（探测之后程序被删）时显示本地化原因，标签保持关闭状态。
   - Verify：`npm test -- SessionEnded`（退出码 3、退出码未知、R 重启只调一次、Enter 关闭、启动失败的文字）；`GATE`。
   - 依赖：T101、T97。文件：`ui/src/shell/SessionEnded.tsx`、`ui/src/shell/ended.ts`、i18n、测试。规模：S。

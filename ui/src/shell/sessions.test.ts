@@ -8,6 +8,7 @@ import {
   emptyShell,
   hasOpenConnection,
   openTab,
+  replaceTab,
   selectTab,
   setStatus,
   syncFrom,
@@ -335,5 +336,85 @@ describe("aiConnectionOpen", () => {
   it("is true again once a device tab is shown", () => {
     const s = selectTab(openTab(openTab(emptyShell(), view()), local()), "com:n60-com");
     expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(true);
+  });
+});
+
+// DESIGN.md 3.1.18 (v0.2.5): a local terminal that ended says how, and starts again in its place.
+describe("a local terminal that ended", () => {
+  const shell = () => openTab(openTab(emptyShell(), view()), local());
+
+  it("keeps the exit code the event brought", () => {
+    const s = setStatus(shell(), "pty:local-pwsh-1", "disconnected", "the shell exited", 3);
+
+    expect(s.byId["pty:local-pwsh-1"]).toMatchObject({ status: "disconnected", exitCode: 3 });
+  });
+
+  it("keeps an exit code of 0 as 0, not as none", () => {
+    const s = setStatus(shell(), "pty:local-pwsh-1", "disconnected", "the shell exited", 0);
+
+    expect(s.byId["pty:local-pwsh-1"]?.exitCode).toBe(0);
+  });
+
+  it("has no exit code when the event gave none, whatever an earlier one said", () => {
+    const first = setStatus(shell(), "pty:local-pwsh-1", "disconnected", "the shell exited", 3);
+
+    const again = setStatus(first, "pty:local-pwsh-1", "disconnected", "the shell exited", null);
+
+    expect(again.byId["pty:local-pwsh-1"]?.exitCode).toBeNull();
+  });
+
+  it("is not given an exit code by a plain device event", () => {
+    const s = setStatus(shell(), "com:n60-com", "disconnected", "unplugged");
+
+    expect(s.byId["com:n60-com"]).not.toHaveProperty("exitCode");
+  });
+});
+
+describe("replaceTab", () => {
+  const three = () =>
+    openTab(
+      openTab(openTab(emptyShell(), view()), local()),
+      view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" }),
+    );
+  const fresh = local({ connectionId: "pty:local-pwsh-2" });
+
+  it("puts the new tab where the old one was and drops the old one", () => {
+    const s = replaceTab(three(), "pty:local-pwsh-1", fresh);
+
+    expect(s.order).toEqual(["com:n60-com", "pty:local-pwsh-2", "ssh:n60-ssh"]);
+    expect(s.byId["pty:local-pwsh-1"]).toBeUndefined();
+    expect(s.byId["pty:local-pwsh-2"]).toBe(fresh);
+  });
+
+  it("shows the new tab", () => {
+    const s = replaceTab(selectTab(three(), "com:n60-com"), "pty:local-pwsh-1", fresh);
+
+    expect(s.selected).toBe("pty:local-pwsh-2");
+  });
+
+  it("adds the tab at the end when the old one is already gone", () => {
+    const s = replaceTab(three(), "pty:local-gone", fresh);
+
+    expect(s.order).toEqual(["com:n60-com", "pty:local-pwsh-1", "ssh:n60-ssh", "pty:local-pwsh-2"]);
+    expect(s.selected).toBe("pty:local-pwsh-2");
+  });
+
+  it("does not change the state it was given", () => {
+    const before = three();
+    const order = [...before.order];
+
+    replaceTab(before, "pty:local-pwsh-1", fresh);
+
+    expect(before.order).toEqual(order);
+  });
+});
+
+describe("syncFrom with a local terminal that ended", () => {
+  it("takes the exit code and the launch item from the backend", () => {
+    const s = syncFrom(emptyShell(), [
+      local({ status: "disconnected", reason: "the shell exited", exitCode: 3, launchItem: "pwsh" }),
+    ]);
+
+    expect(s.byId["pty:local-pwsh-1"]).toMatchObject({ exitCode: 3, launchItem: "pwsh" });
   });
 });

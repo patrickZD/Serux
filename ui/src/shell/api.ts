@@ -18,6 +18,13 @@ export interface SessionView {
   status: ConnectionStatus;
   /** Why it is not connected, for the tab and the reconnect strip. */
   reason: string | null;
+  /**
+   * A local terminal whose shell ended by itself: its exit code. Absent while it
+   * runs; `null` when the system gave none, which is never read as 0 (RL-09).
+   */
+  exitCode?: number | null;
+  /** The shell a local terminal was started from, so it can be started again. */
+  launchItem?: string;
   /** Where it goes: the port of a serial connection, `user@host:port` of an SSH one, the program of a local terminal. */
   target: string;
 }

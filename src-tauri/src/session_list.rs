@@ -41,6 +41,14 @@ pub struct SessionView {
     pub name: String,
     pub status: &'static str,
     pub reason: Option<String>,
+    /// The shell a local terminal was started from, so the window can start it
+    /// again. Only a local terminal has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch_item: Option<String>,
+    /// The exit code of a local terminal whose shell ended by itself. Absent while
+    /// it runs and when the system gave none: never read as 0 (RL-09).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<u32>,
     /// Where the connection goes, for the close confirmation: the port name of
     /// a serial connection, `user@host:port` of an SSH one.
     pub target: String,
@@ -62,6 +70,8 @@ impl SessionView {
             name: name.to_owned(),
             status: status_name(current.status),
             reason: current.reason.clone(),
+            launch_item: None,
+            exit_code: None,
             target: target.to_owned(),
         }
     }
@@ -73,6 +83,8 @@ impl SessionView {
         target: &str,
         status: ConnectionStatus,
         reason: Option<String>,
+        launch_item: &str,
+        exit_code: Option<u32>,
     ) -> Self {
         Self {
             connection_id: connection_id.to_owned(),
@@ -81,6 +93,8 @@ impl SessionView {
             name: name.to_owned(),
             status: status_name(status),
             reason,
+            launch_item: Some(launch_item.to_owned()),
+            exit_code,
             target: target.to_owned(),
         }
     }

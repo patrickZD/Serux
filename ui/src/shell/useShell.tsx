@@ -6,6 +6,7 @@ import {
   closeTab,
   emptyShell,
   openTab,
+  replaceTab,
   selectTab,
   setStatus,
   syncFrom,
@@ -59,7 +60,7 @@ export function useShell(deps: ShellDeps) {
     // the tab the list then creates, not lost.
     void depsRef.current
       .onConnectionState((e) => {
-        setState((s) => setStatus(s, e.connectionId, e.status, e.reason));
+        setState((s) => setStatus(s, e.connectionId, e.status, e.reason, e.exitCode));
       })
       .then((unlisten) => {
         if (alive) {
@@ -97,6 +98,11 @@ export function useShell(deps: ShellDeps) {
     setState((s) => openTab(s, view));
   }, []);
 
+  /** Put a new tab in the place of `oldId`: a local terminal started again. */
+  const replace = useCallback((oldId: string, view: SessionView) => {
+    setState((s) => replaceTab(s, oldId, view));
+  }, []);
+
   const select = useCallback((connectionId: string) => {
     setState((s) => selectTab(s, connectionId));
   }, []);
@@ -124,6 +130,7 @@ export function useShell(deps: ShellDeps) {
     loadError,
     closeError,
     open,
+    replace,
     select,
     close,
   };

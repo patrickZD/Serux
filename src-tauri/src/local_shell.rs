@@ -35,6 +35,8 @@ const SLUG_PREFIX_MAX: usize = 24;
 pub struct Shell {
     id: String,
     label: String,
+    /// The launch item it was started from, for starting it again.
+    item_id: String,
     /// File name of the program, shown under the tab name in the close prompt.
     program: String,
     pty: Arc<PtyLink>,
@@ -142,6 +144,7 @@ impl LocalShells {
         let shell = Arc::new(Shell {
             id: id.clone(),
             label: item.label.clone(),
+            item_id: item.id.clone(),
             program: file_name(&item.program),
             pty: Arc::clone(pty),
             removed: AtomicBool::new(false),
@@ -201,12 +204,20 @@ impl LocalShells {
         self.lock()
             .values()
             .map(|s| {
-                let status = if s.is_running() {
+                let running = s.is_running();
+                let status = if running {
                     ConnectionStatus::Connected
                 } else {
                     ConnectionStatus::Disconnected
                 };
-                SessionView::local(&s.id, &s.label, &s.program, status, None)
+                let reason = (!running).then(|| "the shell exited".to_owned());
+                let exit_code = match s.pty.exit() {
+                    Some(PtyExit::Code(code)) => Some(code),
+                    _ => None,
+                };
+                SessionView::local(
+                    &s.id, &s.label, &s.program, status, reason, &s.item_id, exit_code,
+                )
             })
             .collect()
     }
@@ -600,6 +611,55 @@ mod tests {
         assert_eq!(json["name"], "Local test");
         assert_eq!(json["status"], "connected");
         assert!(json.get("deviceId").is_none(), "no device: {json}");
+        fx.shells.close_all();
+    }
+
+    #[test]
+    fn local_shell_the_list_entry_names_the_launch_item_so_the_window_can_start_it_again() {
+        let fx = Fixture::new();
+        fx.open(&Arc::new(Collect::default()));
+        let json = serde_json::to_value(&fx.shells.views()[0]).unwrap();
+        assert_eq!(json["launchItem"], "test");
+        assert!(json.get("exitCode").is_none(), "it still runs: {json}");
+        fx.shells.close_all();
+    }
+
+    #[test]
+    fn local_shell_an_ended_shell_is_listed_disconnected_with_its_exit_code() {
+        let fx = Fixture::new();
+        let window = Arc::new(Collect::default());
+        let opened = fx.open(&window);
+        fx.type_text(&opened.id, &format!("exit 3{ENTER}"));
+
+        let deadline = Instant::now() + PATIENCE;
+        let mut answered = false;
+        let json = loop {
+            if !answered && window.text().contains("\x1b[6n") {
+                answered = true;
+                fx.type_text(&opened.id, "\x1b[1;1R");
+            }
+            let json = serde_json::to_value(&fx.shells.views()[0]).unwrap();
+            if json["status"] == "disconnected" || Instant::now() > deadline {
+                break json;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        assert_eq!(json["status"], "disconnected", "{json}");
+        assert_eq!(json["exitCode"], 3, "{json}");
+        assert_eq!(json["reason"], "the shell exited", "{json}");
+        fx.shells.close_all();
+    }
+
+    #[test]
+    fn local_shell_a_shell_closed_from_outside_has_no_exit_code_in_the_list() {
+        let fx = Fixture::new();
+        let opened = fx.open(&Arc::new(Collect::default()));
+        let shell = fx.shells.get(&opened.id).expect("registered");
+        shell.pty.close();
+        let json = serde_json::to_value(&fx.shells.views()[0]).unwrap();
+        assert_eq!(json["status"], "disconnected");
+        assert!(json.get("exitCode").is_none(), "no code was given: {json}");
         fx.shells.close_all();
     }
 

@@ -3414,3 +3414,156 @@ describe("App local terminal entries (v0.2.5)", () => {
     expect(h.openedLocal).toEqual(["pwsh"]);
   });
 });
+
+// DESIGN.md 3.1.18, AC-151: a local terminal whose shell ended says so, and R starts it again.
+describe("App local terminal that ended (v0.2.5)", () => {
+  const ended = (over: Partial<SessionView> = {}): SessionView => ({
+    connectionId: "pty:pwsh-1",
+    kind: "local",
+    name: "Local pwsh",
+    status: "disconnected",
+    reason: "the shell exited",
+    exitCode: 3,
+    launchItem: "pwsh",
+    target: "pwsh.exe",
+    ...over,
+  });
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    return screen.findByRole("tab", { name: /Local pwsh/ });
+  };
+  const block = () => screen.findByRole("alert", { name: /Exited/ });
+  const pressInTerminal = (key: string) => {
+    const scope = document.querySelector('[data-focus-scope="terminal"]') as HTMLElement;
+    fireEvent.keyDown(scope, { key });
+  };
+
+  it("says Exited, exit code 3 over the terminal, found again after a reload", async () => {
+    await boot([ended()]);
+
+    expect((await block()).textContent).toContain("Exited, exit code 3");
+  });
+
+  it("says only Exited when the system gave no code", async () => {
+    await boot([ended({ exitCode: null })]);
+
+    const text = (await block()).textContent ?? "";
+    expect(text).toContain("Exited");
+    expect(text).not.toMatch(/exit code/i);
+  });
+
+  it("follows the event that tells the shell ended, with its code", async () => {
+    await boot([ended({ status: "connected", reason: null, exitCode: undefined })]);
+    expect(screen.queryByRole("alert", { name: /Exited/ })).toBeNull();
+
+    act(() =>
+      h.stateHandlers.forEach((fn) =>
+        fn({ connectionId: "pty:pwsh-1", status: "disconnected", reason: "the shell exited", exitCode: 3 }),
+      ),
+    );
+
+    expect((await block()).textContent).toContain("Exited, exit code 3");
+  });
+
+  it("offers no way to save the output", async () => {
+    await boot([ended()]);
+    await block();
+
+    expect(screen.queryByRole("button", { name: /Save terminal output/ })).toBeNull();
+    expect(screen.queryByText(/save/i)).toBeNull();
+  });
+
+  it("starts the same shell again on R, once, in the place of the tab that ended", async () => {
+    await boot([ended()]);
+    await block();
+
+    pressInTerminal("r");
+
+    await waitFor(() => expect(h.openedLocal).toEqual(["pwsh"]));
+    await waitFor(() => expect(screen.queryByRole("alert", { name: /Exited/ })).toBeNull());
+    expect(h.closed).toContain("pty:pwsh-1");
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: /Local pwsh/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("starts it again from the Restart button too", async () => {
+    await boot([ended()]);
+    await block();
+
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+
+    await waitFor(() => expect(h.openedLocal).toEqual(["pwsh"]));
+  });
+
+  it("starts it only once however often R is pressed while it starts", async () => {
+    await boot([ended()]);
+    await block();
+
+    pressInTerminal("r");
+    pressInTerminal("r");
+    pressInTerminal("R");
+
+    await waitFor(() => expect(h.openedLocal).toEqual(["pwsh"]));
+  });
+
+  it("closes the tab on Enter, with no question since nothing runs", async () => {
+    await boot([ended()]);
+    await block();
+
+    pressInTerminal("Enter");
+
+    await waitFor(() => expect(h.closed).toContain("pty:pwsh-1"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves S to the terminal: nothing opens", async () => {
+    await boot([ended()]);
+    await block();
+
+    pressInTerminal("s");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the tab and says why in words when the shell would not start again", async () => {
+    await boot([ended()]);
+    await block();
+    h.openLocalFails = { kind: "spawnFailed", message: "cannot start pwsh.exe: gone" };
+
+    pressInTerminal("r");
+
+    const alert = await screen.findByRole("alert", { name: /Exited/ });
+    await waitFor(() =>
+      expect(alert.textContent).toContain("Could not start the shell. It may have been moved or removed."),
+    );
+    expect(document.body.textContent).not.toContain("cannot start pwsh.exe");
+    expect(screen.getByRole("tab", { name: /Local pwsh/ })).toBeTruthy();
+    expect(h.closed).not.toContain("pty:pwsh-1");
+  });
+
+  it("can start again after a failure, and the failure is gone", async () => {
+    await boot([ended()]);
+    await block();
+    h.openLocalFails = { kind: "spawnFailed", message: "x" };
+    pressInTerminal("r");
+    await screen.findByText(/Could not start the shell/);
+    h.openLocalFails = null;
+
+    pressInTerminal("r");
+
+    await waitFor(() => expect(screen.queryByRole("alert", { name: /Exited/ })).toBeNull());
+  });
+
+  it("says it cannot be started again when the backend no longer names a shell for it", async () => {
+    await boot([ended({ launchItem: undefined })]);
+    await block();
+
+    pressInTerminal("r");
+
+    await screen.findByText("This shell is no longer available.");
+    expect(h.openedLocal).toEqual([]);
+  });
+});

@@ -232,7 +232,10 @@
       },
       "keyClose": "按 <k>Enter</k> 关闭此标签",
       "keyReconnect": "按 <k>R</k> 重新连接",
+      "keyRestart": "按 <k>R</k> 重新启动",
       "keySave": "按 <k>S</k> 保存终端输出",
+      "localExited": "已退出",
+      "localExitedCode": "已退出，退出码 {{code}}",
       "reason": {
         "ambiguous": "有多个端口符合这个适配器，请手动选择端口。",
         "closed": "设备关闭了连接。",
@@ -245,6 +248,8 @@
       },
       "reconnect": "重新连接",
       "reconnecting": "正在重新连接",
+      "restart": "重新启动",
+      "restarting": "正在重新启动",
       "save": "保存终端输出",
       "title": "会话已断开"
     },

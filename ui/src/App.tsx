@@ -44,6 +44,7 @@ import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
 import { aiConnectionOpen, aiDeviceOf } from "./shell/sessions";
+import { LocalEnded } from "./shell/LocalEnded";
 import { localFailureWords, openLocalShell } from "./shell/localShell";
 import { useLaunchItems } from "./shell/useLaunchItems";
 import { useShell } from "./shell/useShell";
@@ -375,6 +376,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     opened: { connectionId: string; bytes: Parameters<typeof attachTerminal>[1]; early: readonly { bytes: Uint8Array; receivedAtMs: number }[]; takeOver: (s: ByteSink) => void },
     view: SessionView,
     banner: string,
+    /** The tab this one takes the place of: a local terminal started again. */
+    replacing?: string,
   ) => {
     // The panel takes the stream once: first what arrived while the open call was
     // returning, then everything live.
@@ -389,7 +392,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       },
     );
     setBanners((b) => ({ ...b, [opened.connectionId]: banner }));
-    shell.open(view);
+    if (replacing === undefined) {
+      shell.open(view);
+    } else {
+      shell.replace(replacing, view);
+    }
     setDialog(null);
   };
 
@@ -425,7 +432,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
 
   // A terminal on this computer (ADR-0049). It has no device, no banner and no
   // record: the tab is the whole of it.
-  const openLocalFrom = async (itemId: string) => {
+  const openLocalFrom = async (itemId: string, replacing?: string) => {
     const opened = await openLocalShell(itemId);
     connected(
       opened,
@@ -436,9 +443,26 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         status: "connected",
         reason: null,
         target: opened.target,
+        launchItem: itemId,
       },
       "",
+      replacing,
     );
+  };
+  // R on a local terminal that ended: the same shell again, in the same place. The new
+  // one is opened first, so a shell that will not start leaves the old tab as it was;
+  // the old one is closed in the backend after. Resolves with a sentence when it failed.
+  const restartLocal = async (tab: SessionView): Promise<string | null> => {
+    if (tab.launchItem === undefined) {
+      return localFailureWords("unknownItem", t);
+    }
+    try {
+      await openLocalFrom(tab.launchItem, tab.connectionId);
+    } catch (reason) {
+      return localFailureWords(asOpenFailure(reason).kind, t);
+    }
+    await closeSession(tab.connectionId).catch(() => undefined);
+    return null;
   };
   // An entry that has no list of its own opens the first shell. A failure is told on
   // the page in the person's language; the backend's English is never shown.
@@ -545,8 +569,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // a sentence in the user's language when it did not work.
   const reconnectTab = async (connectionId: string): Promise<string | null> => {
     const tab = shell.tabs.find((x) => x.connectionId === connectionId);
-    // A local terminal is started again from its own prompt (DESIGN.md 3.1.18), not here.
-    if (tab === undefined || tab.kind === "local" || tab.deviceId === undefined) {
+    if (tab === undefined) {
+      return null;
+    }
+    // A local terminal starts its shell again; it has no device and no port to find (DESIGN.md 3.1.18).
+    if (tab.kind === "local") {
+      return restartLocal(tab);
+    }
+    if (tab.deviceId === undefined) {
       return null;
     }
     if (tab.kind === "ssh") {
@@ -574,12 +604,13 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   };
   const reconnect = useReconnect(reconnectTab);
   // R, Enter and S on a disconnected tab, caught before the terminal can send them.
-  const endedKeys = (connectionId: string) => (e: React.KeyboardEvent) => {
+  const endedKeys = (connectionId: string, local: boolean) => (e: React.KeyboardEvent) => {
     if (!(e.target instanceof Element) || e.target.closest('[data-focus-scope="terminal"]') === null) {
       return;
     }
     const action = endedKeyAction(e.nativeEvent);
-    if (action === null) {
+    // A local terminal has no record to save: S is left to the terminal.
+    if (action === null || (local && action === "save")) {
       return;
     }
     e.preventDefault();
@@ -807,7 +838,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             key={tab.connectionId}
             className="srx-shell__pane"
             hidden={devicesOpen || tab.connectionId !== shell.selected}
-            onKeyDownCapture={ended && tab.kind !== "local" ? endedKeys(tab.connectionId) : undefined}
+            onKeyDownCapture={ended ? endedKeys(tab.connectionId, tab.kind === "local") : undefined}
           >
             <TerminalPanel
               key={`${tab.connectionId}#${reopened[tab.connectionId] ?? 0}`}
@@ -829,6 +860,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               onReference={refs.add}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
             />
+            {ended && tab.kind === "local" && (
+              <LocalEnded
+                exitCode={tab.exitCode ?? null}
+                busy={reconnect.busy.has(tab.connectionId)}
+                failure={reconnect.failures[tab.connectionId] ?? null}
+                onRestart={() => reconnect.run(tab.connectionId)}
+                onClose={() => void closing.request(tab.connectionId)}
+              />
+            )}
             {ended && tab.kind !== "local" && (
               <SessionEnded
                 kind={tab.kind}
