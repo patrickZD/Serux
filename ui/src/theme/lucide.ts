@@ -67,6 +67,7 @@ export const LUCIDE_NAMES = {
   panelOpen: "panel-left-open",
   serial: "cable",
   ssh: "square-terminal",
+  terminal: "terminal",
   search: "search",
   copy: "copy",
   paste: "clipboard-paste",
@@ -145,6 +146,10 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"m7 11 2-2-2-2"}],
     ["path", {"d":"M11 13h4"}],
     ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2","ry":"2"}],
+  ],
+  terminal: [
+    ["path", {"d":"M12 19h8"}],
+    ["path", {"d":"m4 17 6-6-6-6"}],
   ],
   search: [
     ["path", {"d":"m21 21-4.34-4.34"}],

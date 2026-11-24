@@ -124,7 +124,10 @@ export function StatusBar({
     <footer className="srx-statusbar" role="contentinfo" aria-label={t("shell.statusBar")}>
       <Facts stats={facts} />
       <div className="srx-statusbar__right">
-        <ViewControls prefs={prefs} onViewChange={onViewChange} onShowTimesChange={onShowTimesChange} />
+        {/* A local terminal is shown as UTF-8 text: no HEX view, no encoding, no time column. */}
+        {tab.kind !== "local" && (
+          <ViewControls prefs={prefs} onViewChange={onViewChange} onShowTimesChange={onShowTimesChange} />
+        )}
         {sessionsView}
       </div>
     </footer>

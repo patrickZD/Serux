@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionView } from "./api";
 import {
+  aiConnectionOpen,
+  aiDeviceOf,
   closeTab,
   emptyShell,
   hasOpenConnection,
@@ -266,5 +268,72 @@ describe("hasOpenConnection", () => {
   it("is true as soon as one of several tabs is alive", () => {
     const s = openTab(openTab(emptyShell(), view({ status: "error" })), view({ connectionId: "b", status: "connected" }));
     expect(hasOpenConnection(tabsOf(s))).toBe(true);
+  });
+});
+
+// ADR-0049 D4: a local terminal belongs to no device.
+const local = (over: Partial<SessionView> = {}): SessionView => ({
+  connectionId: "pty:local-pwsh-1",
+  kind: "local",
+  name: "Local pwsh",
+  status: "connected",
+  reason: null,
+  target: "pwsh.exe",
+  ...over,
+});
+
+describe("a local terminal tab", () => {
+  it("is not an open device connection, whatever its status", () => {
+    for (const status of ["connected", "connecting", "reconnecting", "disconnected", "error"] as const) {
+      expect(hasOpenConnection(tabsOf(openTab(emptyShell(), local({ status }))))).toBe(false);
+    }
+  });
+
+  it("does not hide a device connection that is open next to it", () => {
+    const s = openTab(openTab(emptyShell(), view()), local());
+    expect(hasOpenConnection(tabsOf(s))).toBe(true);
+  });
+
+  it("is opened, selected and closed like any other tab", () => {
+    const opened = openTab(emptyShell(), local());
+    expect(opened.selected).toBe("pty:local-pwsh-1");
+    expect(closeTab(opened, "pty:local-pwsh-1").selected).toBeNull();
+  });
+});
+
+describe("aiDeviceOf", () => {
+  it("is the device of a device tab", () => {
+    expect(aiDeviceOf(view())).toBe("n60");
+  });
+
+  it("is null for a local terminal, so a message goes with no device", () => {
+    expect(aiDeviceOf(local())).toBeNull();
+  });
+
+  it("is null with no tab", () => {
+    expect(aiDeviceOf(undefined)).toBeNull();
+  });
+});
+
+describe("aiConnectionOpen", () => {
+  it("is true on a device tab while a device connection is up", () => {
+    const s = openTab(emptyShell(), view());
+    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(true);
+  });
+
+  it("is false when a local terminal is shown, even with a device connection open next to it", () => {
+    const s = openTab(openTab(emptyShell(), view()), local());
+    expect(s.selected).toBe("pty:local-pwsh-1");
+    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(false);
+  });
+
+  it("is false with only a local terminal", () => {
+    const s = openTab(emptyShell(), local());
+    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(false);
+  });
+
+  it("is true again once a device tab is shown", () => {
+    const s = selectTab(openTab(openTab(emptyShell(), view()), local()), "com:n60-com");
+    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(true);
   });
 });

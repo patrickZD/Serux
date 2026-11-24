@@ -43,7 +43,8 @@ import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
-import { hasOpenConnection } from "./shell/sessions";
+import { aiConnectionOpen, aiDeviceOf } from "./shell/sessions";
+import { listLaunchItems, openLocalShell } from "./shell/localShell";
 import { useShell } from "./shell/useShell";
 import { useWhatsNew } from "./shell/useWhatsNew";
 import { WhatsNew } from "./shell/WhatsNew";
@@ -158,11 +159,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       shell.select(id);
     },
   });
-  // Set once a connection has been opened: from then on the AI sidebar is shown (AC-89).
-  const [aiDevice, setAiDevice] = useState<string | null>(null);
+  // Set once a tab has been opened: from then on the AI sidebar is shown (AC-89).
+  // A local terminal counts, so its selection can be asked about (AC-150).
+  const [aiShown, setAiShown] = useState(false);
   const paneLayout = usePaneLayout({
     devbarCollapsed: barCollapsed,
-    aiVisible: aiDevice !== null,
+    aiVisible: aiShown,
     aiCollapsed,
   });
   // The device a new serial session starts on, when it was opened from the bar.
@@ -413,6 +415,31 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     );
   };
 
+  // A terminal on this computer (ADR-0049). It has no device, no banner and no
+  // record: the tab is the whole of it.
+  const openLocalFrom = async (itemId: string) => {
+    const opened = await openLocalShell(itemId);
+    connected(
+      opened,
+      {
+        connectionId: opened.connectionId,
+        kind: "local",
+        name: opened.label,
+        status: "connected",
+        reason: null,
+        target: opened.target,
+      },
+      "",
+    );
+  };
+  // The first shell on the list. Showing why one did not open is T103's.
+  const openFirstLocal = async () => {
+    const [first] = await listLaunchItems();
+    if (first !== undefined) {
+      await openLocalFrom(first.id).catch(() => undefined);
+    }
+  };
+
   // Double-click on a device in the bar: reopen its last serial connection with
   // the saved port and line (F-SER-11). Anything that stops that opens the
   // dialog on the device instead, with the reason when there is one.
@@ -503,7 +530,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // a sentence in the user's language when it did not work.
   const reconnectTab = async (connectionId: string): Promise<string | null> => {
     const tab = shell.tabs.find((x) => x.connectionId === connectionId);
-    if (tab === undefined) {
+    // A local terminal is started again from its own prompt (DESIGN.md 3.1.18), not here.
+    if (tab === undefined || tab.kind === "local" || tab.deviceId === undefined) {
       return null;
     }
     if (tab.kind === "ssh") {
@@ -580,12 +608,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     },
   };
   const keymap = useKeymap(keymapApi, commandHandlers);
-  const selectedDeviceId = selectedTab?.deviceId;
+  const hasSelectedTab = selectedTab !== undefined;
   useEffect(() => {
-    if (selectedDeviceId !== undefined) {
-      setAiDevice(selectedDeviceId);
+    if (hasSelectedTab) {
+      setAiShown(true);
     }
-  }, [selectedDeviceId]);
+  }, [hasSelectedTab]);
 
   if (!config.loaded) {
     return null;
@@ -613,11 +641,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
 
   const takenNames: Record<string, string[]> = {};
   for (const tab of shell.tabs) {
-    (takenNames[tab.deviceId] ??= []).push(tab.name);
+    if (tab.deviceId !== undefined) {
+      (takenNames[tab.deviceId] ??= []).push(tab.name);
+    }
   }
   const serialConnections: Record<string, { name: string; state: SessionView["status"] }[]> = {};
   for (const tab of shell.tabs.filter((x) => x.kind === "serial")) {
-    (serialConnections[tab.deviceId] ??= []).push({ name: tab.name, state: tab.status });
+    if (tab.deviceId !== undefined) {
+      (serialConnections[tab.deviceId] ??= []).push({ name: tab.name, state: tab.status });
+    }
   }
 
   // What acts on the shown terminal needs one: not on the welcome page, not under the device list.
@@ -656,6 +688,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     "file.settings": () => setSettingsOpen(true),
     "session.new": openChooserFromKey,
     "session.new-serial": () => openDialog("serial"),
+    "session.new-local": () => void openFirstLocal(),
     "session.new-ssh": () => openDialog("ssh"),
     "device.manager": () => {
       setNewDeviceKey(0);
@@ -673,13 +706,20 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     ...(selectedTab === undefined ? {} : { "session.close-tab": () => void closing.request(selectedTab.connectionId) }),
   };
 
-  const paletteConnections: PaletteConnection[] = shell.tabs.map((tab) => ({
-    connectionId: tab.connectionId,
-    deviceId: tab.deviceId,
-    name: tab.name,
-    kind: tab.kind,
-    deviceName: paletteDevices?.find((d) => d.id === tab.deviceId)?.name ?? "",
-  }));
+  // The palette lists device connections; a local terminal has no device to group it under.
+  const paletteConnections: PaletteConnection[] = shell.tabs.flatMap((tab) =>
+    tab.deviceId === undefined || tab.kind === "local"
+      ? []
+      : [
+          {
+            connectionId: tab.connectionId,
+            deviceId: tab.deviceId,
+            name: tab.name,
+            kind: tab.kind,
+            deviceName: paletteDevices?.find((d) => d.id === tab.deviceId)?.name ?? "",
+          },
+        ],
+  );
 
   // The keys of the commands that work, shown beside the menu items that run them.
   const hints: Record<string, string> = {};
@@ -752,7 +792,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             key={tab.connectionId}
             className="srx-shell__pane"
             hidden={devicesOpen || tab.connectionId !== shell.selected}
-            onKeyDownCapture={ended ? endedKeys(tab.connectionId) : undefined}
+            onKeyDownCapture={ended && tab.kind !== "local" ? endedKeys(tab.connectionId) : undefined}
           >
             <TerminalPanel
               key={`${tab.connectionId}#${reopened[tab.connectionId] ?? 0}`}
@@ -774,7 +814,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               onReference={refs.add}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
             />
-            {ended && (
+            {ended && tab.kind !== "local" && (
               <SessionEnded
                 kind={tab.kind}
                 reason={tab.reason}
@@ -851,14 +891,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         />
       </div>
       {paneLayout.ai !== null && <Splitter {...paneLayout.ai} label={t("shell.resizeAiSidebar")} />}
-      {aiDevice !== null && (
+      {aiShown && (
         <AiPanel
           api={liveAiApi}
-          device={selectedTab?.deviceId ?? null}
+          device={aiDeviceOf(selectedTab)}
           deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
           onRememberEndpoint={rememberEndpoint}
           deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
-          connectionOpen={hasOpenConnection(shell.tabs)}
+          connectionOpen={aiConnectionOpen(shell.tabs, shell.selected)}
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}

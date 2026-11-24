@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SessionView } from "./api";
 import { Icon } from "../theme/Icon";
+import { kindIcon } from "./kindIcon";
 import { StatusDot } from "./StatusDot";
 
 /**
@@ -68,7 +69,7 @@ export function TabBar({
           >
             <StatusDot status={tab.status} />
             <span className="srx-tab__kind" title={t(`shell.kind.${tab.kind}`)}>
-              <Icon name={tab.kind === "ssh" ? "ssh" : "serial"} size={14} />
+              <Icon name={kindIcon(tab.kind)} size={14} />
               <span className="srx-vh">{t(`shell.kind.${tab.kind}`)}</span>
             </span>
             <span className="srx-tab__name">{tab.name}</span>

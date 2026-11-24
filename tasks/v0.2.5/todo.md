@@ -75,7 +75,7 @@ product_version: v0.2.5
 
 ## 阶段 3 界面
 
-- [ ] **T101 窗口：本机终端标签、状态栏、AI 面板按没有设备处理（AC-150 的面板部分，AC-152 的窗口部分）**
+- [x] **T101 窗口：本机终端标签、状态栏、AI 面板按没有设备处理（AC-150 的面板部分，AC-152 的窗口部分）**
   - 验收：标签类型加 `"local"`（plan PD7），`tsc` 报出的每处都处理；本机终端标签用现有 `TerminalPanel` 显示，键入、粘贴、`Ctrl+C`、尺寸照常；状态栏只显示收发字节数和会话数（§3.1.15）；`hasOpenConnection` 不把本机终端算进去；选中本机终端标签时 AI 面板按没有设备处理，`@` 引用不可用；窗口重载后本机终端标签恢复，输出回放。
   - Verify：`npm test -- shell terminal`（标签渲染、状态栏只有两项、`hasOpenConnection`、选中本机终端时 `ai_send` 不带设备、重载恢复）；`npm run typecheck`；`GATE`。
   - 依赖：T99。文件：`ui/src/shell/api.ts`、`ui/src/shell/sessions.ts`、`ui/src/shell/StatusBar.tsx`、`ui/src/App.tsx`、`ui/src/terminal/TerminalPanel.tsx`，以及 `tsc` 报出的类型联合。规模：M。

@@ -170,6 +170,7 @@
     "guideSoon": "AI 上线后可用",
     "guideTitle": "排障手册",
     "kind": {
+      "local": "本机",
       "serial": "COM",
       "ssh": "SSH"
     },

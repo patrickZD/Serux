@@ -32,7 +32,26 @@ export function tabsOf(state: ShellState): SessionView[] {
  * the AI panel treats it as no connection (DESIGN.md 3.6, AC-89).
  */
 export function hasOpenConnection(tabs: readonly SessionView[]): boolean {
-  return tabs.some((t) => t.status !== "disconnected" && t.status !== "error");
+  return tabs.some((t) => t.kind !== "local" && t.status !== "disconnected" && t.status !== "error");
+}
+
+/**
+ * The device a message goes with: the device of the shown tab. A local terminal
+ * has none, so a message sent while it is shown carries no device (ADR-0049 D4,
+ * AC-150).
+ */
+export function aiDeviceOf(tab: SessionView | undefined): string | null {
+  return tab?.deviceId ?? null;
+}
+
+/**
+ * Whether the AI panel may offer what touches a device (`@` references, the
+ * no-connection notice). A shown local terminal is not one, even when a device
+ * connection is open in another tab: the panel then works as with no device.
+ */
+export function aiConnectionOpen(tabs: readonly SessionView[], selected: string | null): boolean {
+  const shown = tabs.find((t) => t.connectionId === selected);
+  return shown?.kind !== "local" && hasOpenConnection(tabs);
 }
 
 /**

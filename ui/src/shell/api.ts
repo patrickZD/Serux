@@ -4,19 +4,21 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { ConnectionStatus } from "../ssh/api";
 
-export type ConnectionKind = "serial" | "ssh";
+/** `local` is a terminal on this computer (ADR-0049). It is not a connection to a device. */
+export type ConnectionKind = "serial" | "ssh" | "local";
 
 /** One open connection, as the window draws a tab and a status dot for it. */
 export interface SessionView {
   connectionId: string;
-  deviceId: string;
+  /** Absent for a local terminal, which belongs to no device (ADR-0049 D4). */
+  deviceId?: string;
   kind: ConnectionKind;
   /** The name the person typed in the dialog. */
   name: string;
   status: ConnectionStatus;
   /** Why it is not connected, for the tab and the reconnect strip. */
   reason: string | null;
-  /** Where it goes: the port of a serial connection, `user@host:port` of an SSH one. */
+  /** Where it goes: the port of a serial connection, `user@host:port` of an SSH one, the program of a local terminal. */
   target: string;
 }
 

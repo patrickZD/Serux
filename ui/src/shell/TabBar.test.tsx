@@ -138,6 +138,18 @@ describe("TabBar", () => {
     expect(screen.getByText("COM").className).toBe("srx-vh");
   });
 
+  it("draws a local terminal with its own icon and says Local to screen readers (ADR-0049)", () => {
+    setup(
+      [tab(), tab({ connectionId: "pty:local-pwsh-1", deviceId: undefined, kind: "local", name: "Local pwsh" })],
+      null,
+    );
+
+    const icons = screen.getAllByRole("tab").map((x) => x.querySelector("[data-icon]")?.getAttribute("data-icon"));
+    expect(icons).toEqual(["serial", "terminal"]);
+    expect(screen.getByText("Local").className).toBe("srx-vh");
+    expect(screen.getByRole("button", { name: "Close Local pwsh" })).toBeTruthy();
+  });
+
   it("shows each tab's own status dot", () => {
     setup(
       [tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", status: "disconnected" })],

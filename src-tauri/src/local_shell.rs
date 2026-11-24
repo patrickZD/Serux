@@ -54,6 +54,8 @@ impl Shell {
 pub struct Opened {
     pub id: String,
     pub label: String,
+    /// File name of the program, for the close prompt.
+    pub target: String,
     pub token: u64,
     pub link: Arc<PtyLink>,
     pub stop: Arc<AtomicBool>,
@@ -148,6 +150,7 @@ impl LocalShells {
         Ok(Opened {
             token: terminals.token_of(&id).unwrap_or(0),
             label: item.label.clone(),
+            target: file_name(&item.program),
             link: Arc::clone(pty),
             stop,
             id,
@@ -284,7 +287,19 @@ pub struct ItemView {
 pub struct OpenedShell {
     pub connection_id: String,
     pub label: String,
+    pub target: String,
     pub token: u64,
+}
+
+impl From<&Opened> for OpenedShell {
+    fn from(opened: &Opened) -> Self {
+        Self {
+            connection_id: opened.id.clone(),
+            label: opened.label.clone(),
+            target: opened.target.clone(),
+            token: opened.token,
+        }
+    }
 }
 
 /// The shells this machine can start. Looking starts no process.
@@ -312,19 +327,16 @@ pub async fn local_shell_open(
 ) -> Result<OpenedShell, OpenFailure> {
     let items = launch_items(&SystemEnv);
     let opened = shells.open(&terminals, &items, &item, (cols, rows), home_dir())?;
+    let reply = OpenedShell::from(&opened);
     let batcher = Batcher::new(opened.link.subscribe());
     stream_to_ui(batcher, terminals.get(&opened.id), opened.stop, on_data);
-    if let Some(shell) = shells.get(&opened.id) {
+    if let Some(shell) = shells.get(&reply.connection_id) {
         watch_exit(shell, move |event| {
             // Best effort: a window that is gone has nothing to update.
             let _ = app.emit(CONNECTION_STATE_EVENT, event);
         });
     }
-    Ok(OpenedShell {
-        connection_id: opened.id,
-        label: opened.label,
-        token: opened.token,
-    })
+    Ok(reply)
 }
 
 #[cfg(test)]
@@ -588,6 +600,20 @@ mod tests {
         assert_eq!(json["name"], "Local test");
         assert_eq!(json["status"], "connected");
         assert!(json.get("deviceId").is_none(), "no device: {json}");
+        fx.shells.close_all();
+    }
+
+    #[test]
+    fn local_shell_the_open_reply_names_the_program_for_the_tab() {
+        let fx = Fixture::new();
+        let opened = fx.open(&Arc::new(Collect::default()));
+        let expected = if cfg!(windows) { "cmd.exe" } else { "sh" };
+        assert_eq!(opened.target, expected);
+        assert_eq!(opened.label, "Local test");
+        let json = serde_json::to_value(OpenedShell::from(&opened)).expect("json");
+        assert_eq!(json["connectionId"], opened.id);
+        assert_eq!(json["target"], expected);
+        assert_eq!(json["label"], "Local test");
         fx.shells.close_all();
     }
 

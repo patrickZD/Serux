@@ -183,3 +183,36 @@ describe("StatusBar view controls", () => {
     }
   });
 });
+
+// DESIGN.md 3.1.15 (v0.2.5): a local terminal shows only the byte totals and the
+// session count. It is shown as UTF-8 text, with no HEX view and no time column.
+describe("StatusBar for a local terminal", () => {
+  const local = () =>
+    tab({ connectionId: "pty:local-pwsh-1", deviceId: undefined, kind: "local", name: "Local pwsh", target: "pwsh.exe" });
+
+  it("shows the byte totals and the session count", () => {
+    const stats = new StatsStore();
+    stats.noteStatus("pty:local-pwsh-1", "connected", NOW);
+    stats.rx("pty:local-pwsh-1", 2048);
+    stats.tx("pty:local-pwsh-1", 12);
+    setup({ tab: local(), stats, count: 2 });
+    expect(screen.getByRole("img", { name: "Received 2.0 KB" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Sent 12 B" })).toBeTruthy();
+    expect(screen.getByText("2 sessions")).toBeTruthy();
+  });
+
+  it("has no view, encoding or time control", () => {
+    setup({ tab: local() });
+    const bar = screen.getByRole("contentinfo");
+    expect(within(bar).queryByRole("combobox")).toBeNull();
+    expect(within(bar).queryByRole("button")).toBeNull();
+    expect(bar.querySelector("svg[data-icon='eye']")).toBeNull();
+    expect(bar.querySelector("svg[data-icon='type']")).toBeNull();
+    expect(bar.querySelector("svg[data-icon='clock']")).toBeNull();
+  });
+
+  it("still has them for a device connection next to it", () => {
+    setup({ tab: tab() });
+    expect(screen.getByRole("combobox", { name: "View" })).toBeTruthy();
+  });
+});

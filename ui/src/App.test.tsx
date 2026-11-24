@@ -3221,3 +3221,75 @@ describe("App opening an SSH session", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: /n60-ssh/ })).toBeTruthy());
   });
 });
+
+// ADR-0049 D4, AC-150, AC-152: a local terminal belongs to no device.
+describe("App with a local terminal (v0.2.5)", () => {
+  const fake = liveAiApi as FakeAi;
+  const hint = /No device connection available/;
+  const local = (over: Partial<SessionView> = {}): SessionView => ({
+    connectionId: "pty:local-pwsh-1",
+    kind: "local",
+    name: "Local pwsh",
+    status: "connected",
+    reason: null,
+    target: "pwsh.exe",
+    ...over,
+  });
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await screen.findByRole("textbox");
+  };
+  const say = (text: string) => {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+
+  it("is found again after a reload, with its screen attached", async () => {
+    await boot([local()]);
+
+    expect(await screen.findByRole("tab", { name: /Local pwsh/ })).toBeTruthy();
+    await waitFor(() => {
+      const attached = h.panelProps.filter((p) => p.hasAttach).map((p) => p.connectionId);
+      expect(attached).toContain("pty:local-pwsh-1");
+    });
+  });
+
+  it("shows the AI sidebar with the no-device notice when it is the only tab", async () => {
+    await boot([local()]);
+
+    expect(screen.getByRole("complementary", { name: "AI" })).toBeTruthy();
+    expect(await screen.findByText(hint)).toBeTruthy();
+  });
+
+  it("sends a message with no device while it is shown", async () => {
+    fake.sentDevices.length = 0;
+    await boot([local()]);
+
+    say("hello");
+
+    await waitFor(() => expect(fake.sentDevices).toEqual([null]));
+  });
+
+  it("sends the device's name again once the device tab is shown, and none for the local tab", async () => {
+    fake.sentDevices.length = 0;
+    await boot([view(), local()]);
+    // After a reload the first tab, the device's, is shown.
+    say("one");
+    await waitFor(() => expect(fake.sentDevices).toEqual(["n60"]));
+
+    fireEvent.click(screen.getByRole("tab", { name: /Local pwsh/ }));
+    say("two");
+
+    await waitFor(() => expect(fake.sentDevices).toEqual(["n60", null]));
+  });
+
+  it("does not count as an open connection: its tab alone leaves the device bar with no connection dot", async () => {
+    await boot([local()]);
+
+    // The tab is there, and no device in the device bar claims it.
+    expect(screen.getByRole("tab", { name: /Local pwsh/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Close n60/ })).toBeNull();
+  });
+});
