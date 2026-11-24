@@ -62,6 +62,36 @@ fn with_provider(extra: &str) -> String {
     format!("schema_version = 1\n\n[[provider]]\n{extra}\n")
 }
 
+fn provider_named(id: &str) -> Provider {
+    Provider {
+        id: sid(id),
+        name: id.to_owned(),
+        kind: Kind::Searxng,
+        base_url: Some("https://s.test".to_owned()),
+        key_ref: None,
+        enabled: false,
+    }
+}
+
+#[test]
+fn a_new_id_comes_from_the_name_and_skips_reserved_words_and_ids_in_use() {
+    let taken = [provider_named("brave"), provider_named("brave-2")];
+    assert_eq!(suggest_id("Brave", &taken).as_str(), "brave-3");
+    assert_eq!(suggest_id("Lab SearXNG", &taken).as_str(), "lab-searxng");
+    assert_eq!(
+        suggest_id("Search", &[]).as_str(),
+        "search-2",
+        "the word is reserved"
+    );
+    assert_eq!(
+        suggest_id("内网搜索", &[]).as_str(),
+        "search-service",
+        "no ASCII letters at all"
+    );
+    let long = "x".repeat(60);
+    assert!(suggest_id(&long, &[]).as_str().len() <= 32);
+}
+
 #[test]
 fn a_missing_file_is_no_services_without_a_problem() {
     let dir = TempDir::new();

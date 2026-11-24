@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serux_types::ids::SearchId;
+use serux_types::ids::{is_reserved_id_word, SearchId};
 
 use crate::credential::CredentialVault;
 use crate::device::DeviceBook;
@@ -111,6 +111,26 @@ impl Provider {
             _ => Ok(()),
         }
     }
+}
+
+/// An id for a new service, from its name. Reserved words and ids in use are
+/// skipped with a numeric suffix; a name with no ASCII letters or digits gets
+/// `search-service`.
+pub fn suggest_id(name: &str, existing: &[Provider]) -> SearchId {
+    let slug = crate::device::slugify(name);
+    // `slugify` answers "device" for a name it cannot use, which is wrong here.
+    let base = if slug == "device" {
+        "search-service"
+    } else {
+        slug.as_str()
+    };
+    let id = crate::device::unique_slug(base, |candidate| {
+        is_reserved_id_word(candidate) || existing.iter().any(|p| p.id.as_str() == candidate)
+    });
+    // `unique_slug` only returns slugs, and a reserved word is never returned.
+    SearchId::new(&id).unwrap_or_else(|_| {
+        SearchId::new("search-service").expect("search-service is a valid search id")
+    })
 }
 
 /// The whole file.

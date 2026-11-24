@@ -861,6 +861,16 @@ mod commands {
         ai.conversation().switch_endpoint(&endpoint_id)
     }
 
+    /// The person's answer to the web question on the card of `call_id`.
+    #[tauri::command]
+    pub fn ai_answer_web(
+        call_id: String,
+        answer: serux_agent::web::ask::WebAnswer,
+        ai: State<'_, AiState>,
+    ) -> Result<(), OpError> {
+        ai.conversation().answer_web(&call_id, answer)
+    }
+
     #[tauri::command]
     pub fn ai_new(ai: State<'_, AiState>) {
         ai.conversation().new_chat();

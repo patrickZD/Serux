@@ -24,6 +24,7 @@ pub mod pending_events;
 pub mod recent_commands;
 pub mod recording_pump;
 pub mod screen_stream;
+pub mod search_commands;
 pub mod serial;
 pub mod serial_commands;
 pub mod serial_monitor;
@@ -97,6 +98,13 @@ macro_rules! app_handler {
             endpoint_commands::endpoint_delete,
             endpoint_commands::endpoint_set_default,
             endpoint_test::endpoint_test,
+            search_commands::search_list,
+            search_commands::search_save,
+            search_commands::search_delete,
+            search_commands::search_set_enabled,
+            search_commands::search_set_domains,
+            search_commands::search_set_private_hosts,
+            search_commands::search_test,
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,
@@ -106,6 +114,7 @@ macro_rules! app_handler {
             ai_commands::ai_continue,
             ai_commands::ai_switch_endpoint,
             ai_commands::ai_new,
+            ai_commands::ai_answer_web,
             conversation_commands::conversation_list,
             conversation_commands::conversation_get_meta,
             conversation_commands::conversation_resume,
