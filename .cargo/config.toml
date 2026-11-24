@@ -1,0 +1,5 @@
+# Incremental compilation is off: `serux_app` left 0.5 to 1 GB of cache for every
+# build, and dozens of them filled a 200 GB drive. Day-to-day rebuilds are
+# slower in exchange. Set CARGO_INCREMENTAL=1 for one shell if you want it back.
+[build]
+incremental = false
