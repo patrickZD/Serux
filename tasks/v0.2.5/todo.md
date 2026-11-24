@@ -43,7 +43,7 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-pty`（Linux `/bin/sh`、Windows `cmd.exe`：写入 `echo` 收到回显；`resize` 后 Linux `stty size` 读到新值；程序不存在时返回 `PtyError`，不 panic）；`python -I tools/check-deps.py` 及其测试；`GATE`。
   - 依赖：T95。文件：`Cargo.toml`、`crates/serux-pty/`、`tools/check-deps.py`、`tools/test_check_deps.py`。规模：M。
 
-- [ ] **T97 `serux-pty`：退出码与关闭清理（AC-146，AC-151 的后端部分）**
+- [x] **T97 `serux-pty`：退出码与关闭清理（AC-146，AC-151 的后端部分）**
   - 验收：shell 自己退出时，链路进入 `Closed` 并给出退出码（取不到时是“未知”，不当作 0，RL-09）；`close()` 先关 PTY，2 秒内 shell 没退出再强制结束；按 plan PD4 不写 `unsafe`。关闭 ConPTY 不足以结束附着的进程时停下问（plan P2）。
   - Verify：`cargo test -p serux-pty`（`exit 3` 得到 3；Linux 起 `sleep 600`、Windows 起 `ping -t 127.0.0.1` 后关闭，2 秒内 shell 和该进程都不在系统进程表里；关闭两次不出错）；`GATE`。
   - 依赖：T96。文件：`crates/serux-pty/src/`、测试。规模：M。

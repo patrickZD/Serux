@@ -5,8 +5,9 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serux_transport::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 use serux_types::secret::WriteBytes;
 use time::OffsetDateTime;
@@ -40,19 +41,39 @@ impl PtySpec {
 /// Largest piece read in one call.
 const READ_BUFFER: usize = 16 * 1024;
 
+/// How long `close` waits for the shell to leave after the terminal is closed,
+/// before it ends the shell by force (spec 6, AC-146).
+const CLOSE_GRACE: Duration = Duration::from_secs(2);
+
+/// How long `close` waits after a forced kill. The kill is immediate; this only
+/// covers the operating system reporting it.
+const KILL_GRACE: Duration = Duration::from_millis(500);
+
 /// Lock a mutex, recovering the data if another thread panicked while holding
 /// it. The guarded values are plain handles, so they stay usable.
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// How a shell ended. A missing status is `Unknown`, never 0 (RL-09).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtyExit {
+    Code(u32),
+    Unknown,
+}
+
 pub struct PtyLink {
     tx: broadcast::Sender<RxChunk>,
     open: Arc<AtomicBool>,
+    /// Set by `close` before anything is torn down, so the waiter knows the
+    /// end was ours and the status it sees is not the shell's own.
+    closing: Arc<AtomicBool>,
+    exit: Arc<Mutex<Option<PtyExit>>>,
+    pid: Option<u32>,
     /// Dropped by `close`, which closes the pseudo terminal.
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Option<Box<dyn Write + Send>>>,
-    child: Mutex<Box<dyn Child + Send + Sync>>,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
 
 impl PtyLink {
@@ -83,13 +104,20 @@ impl PtyLink {
 
         let (tx, _) = broadcast::channel(RX_CHANNEL_CAPACITY);
         let open = Arc::new(AtomicBool::new(true));
+        let closing = Arc::new(AtomicBool::new(false));
+        let exit = Arc::new(Mutex::new(None));
+        let (pid, killer) = (child.process_id(), child.clone_killer());
         start_reader(reader, tx.clone(), open.clone())?;
+        start_waiter(child, open.clone(), closing.clone(), exit.clone())?;
         Ok(Arc::new(Self {
             tx,
             open,
+            closing,
+            exit,
+            pid,
             master: Mutex::new(Some(pair.master)),
             writer: Mutex::new(Some(writer)),
-            child: Mutex::new(child),
+            killer: Mutex::new(killer),
         }))
     }
 
@@ -103,16 +131,72 @@ impl PtyLink {
         }
     }
 
-    /// End the shell and release the pseudo terminal. Safe to call twice.
-    /// T97 refines this: wait for a clean exit, then force.
+    /// How the shell ended: `None` while it runs. A shell that ends by itself
+    /// gives its exit code. One that `close` ended, or whose status the system
+    /// does not give, is `Unknown`: no code is never read as 0 (RL-09).
+    pub fn exit(&self) -> Option<PtyExit> {
+        *lock(&self.exit)
+    }
+
+    /// Process id of the shell, for tests and diagnostics.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    fn wait_for_exit(&self, grace: Duration) -> bool {
+        let deadline = Instant::now() + grace;
+        while self.exit().is_none() {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    /// End the shell and what runs in it, and release the pseudo terminal.
+    /// Safe to call twice.
+    ///
+    /// Closing the terminal comes first: Windows tells the attached console
+    /// processes the console is gone, Linux hangs up the session. A shell that
+    /// has not left after `CLOSE_GRACE` is killed. No `unsafe` and no process
+    /// group are involved (plan PD4).
     pub fn close(&self) {
+        self.closing.store(true, Ordering::SeqCst);
         self.open.store(false, Ordering::SeqCst);
-        // Child first, then the terminal: the reader ends when the terminal
-        // closes, and it is not joined because a blocked read may outlive us.
-        let _ = lock(&self.child).kill();
         lock(&self.writer).take();
         lock(&self.master).take();
+        if !self.wait_for_exit(CLOSE_GRACE) {
+            let _ = lock(&self.killer).kill();
+            self.wait_for_exit(KILL_GRACE);
+        }
     }
+}
+
+/// A thread per terminal waits for the shell to end and records how. The read
+/// thread cannot do it: on Windows the reader sees no end of file until the
+/// terminal is closed, even after the shell is gone.
+fn start_waiter(
+    mut child: Box<dyn Child + Send + Sync>,
+    open: Arc<AtomicBool>,
+    closing: Arc<AtomicBool>,
+    exit: Arc<Mutex<Option<PtyExit>>>,
+) -> Result<(), PtyError> {
+    std::thread::Builder::new()
+        .name("pty-wait".into())
+        .spawn(move || {
+            let status = child.wait();
+            let ended = match status {
+                Ok(s) if s.signal().is_none() && !closing.load(Ordering::SeqCst) => {
+                    PtyExit::Code(s.exit_code())
+                }
+                _ => PtyExit::Unknown,
+            };
+            *lock(&exit) = Some(ended);
+            open.store(false, Ordering::SeqCst);
+        })
+        .map(|_| ())
+        .map_err(|e| PtyError::Io(e.to_string()))
 }
 
 impl Drop for PtyLink {
@@ -248,6 +332,123 @@ mod tests {
     fn send(link: &PtyLink, text: &str) {
         link.write(WriteBytes::Plain(text.as_bytes().to_vec()))
             .expect("write to the shell");
+    }
+
+    /// Keep answering the terminal's queries until `done` is true, up to
+    /// `PATIENCE`. Returns whether `done` became true.
+    fn pump_until(
+        link: &PtyLink,
+        rx: &mut broadcast::Receiver<RxChunk>,
+        mut done: impl FnMut() -> bool,
+    ) -> bool {
+        let deadline = Instant::now() + PATIENCE;
+        while Instant::now() < deadline {
+            if done() {
+                return true;
+            }
+            match rx.try_recv() {
+                Ok(chunk) => {
+                    if String::from_utf8_lossy(&chunk.bytes).contains("\x1b[6n") {
+                        send(link, "\x1b[1;1R");
+                    }
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        false
+    }
+
+    /// Ids of the direct children of `pid`.
+    fn children_of(pid: u32) -> Vec<u32> {
+        #[cfg(windows)]
+        let out = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"
+                ),
+            ])
+            .output();
+        #[cfg(not(windows))]
+        let out = std::process::Command::new("pgrep")
+            .args(["-P", &pid.to_string()])
+            .output();
+        let out = out.expect("list child processes");
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .filter_map(|t| t.parse().ok())
+            .collect()
+    }
+
+    fn is_alive(pid: u32) -> bool {
+        #[cfg(windows)]
+        {
+            let out = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+                .output()
+                .expect("run tasklist");
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .any(|t| t == pid.to_string())
+        }
+        #[cfg(not(windows))]
+        {
+            std::path::Path::new(&format!("/proc/{pid}")).exists()
+        }
+    }
+
+    #[test]
+    fn the_exit_code_of_a_shell_that_ends_by_itself_is_reported() {
+        let link = PtyLink::spawn(&shell()).expect("start the shell");
+        let mut rx = link.subscribe();
+        assert_eq!(link.exit(), None);
+        send(&link, &format!("exit 3{ENTER}"));
+        assert!(pump_until(&link, &mut rx, || link.exit().is_some()));
+        assert_eq!(link.exit(), Some(PtyExit::Code(3)));
+        assert_eq!(link.state(), LinkState::Closed);
+    }
+
+    #[test]
+    fn a_shell_closed_from_outside_has_no_exit_code() {
+        let link = PtyLink::spawn(&shell()).expect("start the shell");
+        link.close();
+        assert_eq!(link.exit(), Some(PtyExit::Unknown));
+    }
+
+    #[test]
+    fn closing_twice_is_harmless() {
+        let link = PtyLink::spawn(&shell()).expect("start the shell");
+        link.close();
+        link.close();
+        assert_eq!(link.state(), LinkState::Closed);
+    }
+
+    #[test]
+    fn closing_ends_the_shell_and_what_runs_in_it_within_two_seconds() {
+        let link = PtyLink::spawn(&shell()).expect("start the shell");
+        let mut rx = link.subscribe();
+        #[cfg(windows)]
+        send(&link, &format!("ping -t 127.0.0.1{ENTER}"));
+        #[cfg(not(windows))]
+        send(&link, &format!("sleep 600{ENTER}"));
+        let shell_pid = link.pid().expect("shell pid");
+        let mut kids = Vec::new();
+        assert!(pump_until(&link, &mut rx, || {
+            kids = children_of(shell_pid);
+            !kids.is_empty()
+        }));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        link.close();
+        while Instant::now() < deadline
+            && (is_alive(shell_pid) || kids.iter().any(|k| is_alive(*k)))
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!is_alive(shell_pid), "the shell is still running");
+        for kid in kids {
+            assert!(!is_alive(kid), "process {kid} is still running");
+        }
     }
 
     #[test]

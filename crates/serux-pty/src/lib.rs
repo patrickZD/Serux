@@ -8,4 +8,4 @@ mod error;
 mod link;
 
 pub use error::PtyError;
-pub use link::{PtyLink, PtySpec};
+pub use link::{PtyExit, PtyLink, PtySpec};
