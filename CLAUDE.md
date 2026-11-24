@@ -59,6 +59,7 @@ crates/
     serux-agent/ : agent loop, tools, context, redaction, knowledge packs
     serux-store/ : config, device profiles, sessions, audit, keyring wrapper
     serux-network/ : single egress check and whitelist for all network access
+    serux-pty/ : local terminal PTY (ByteLink); only serux-app may depend on it
 src-tauri/ : serux-app, Tauri wiring only, no business logic
 ui/ : React + TypeScript + Vite frontend
 profiles/ : built-in console profiles (TOML)
@@ -130,7 +131,8 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-15 WebView 不把设备输出或模型输出当 HTML 渲染。前端不持有凭据。
 - RL-16 原始收发字节原样保存（凭据字节除外）。
 - RL-17 Skill 里的脚本不在本地自动运行。Skill 只能读已登记根目录内的文件。`risk_hint` 不能降低本地分类结果。已启用插件的目录是已登记根目录，规则同其他根目录；插件携带的 Skill 的 `risk_hint` 同样不降低本地分类。
-- RL-18 本机环境读取只走 `host_probe` 的固定 topic，不新增任意本机 shell。目录和文件读取走白名单，不跟符号链接。
+- RL-18 本机环境读取只走 `host_probe` 的固定 topic，不新增任意本机 shell。目录和文件读取走白名单，不跟符号链接。本条约束 AI 读取本机环境的路径，FAE 自己驱动的本机终端不在其内，AI 看不到它。
+- RL-20 本机终端不暴露给 AI 工具、`<serux_context>`、Hook、MCP。键入和输出不写 `SERUX_HOME`，不进审计、会话记录、导出。只有 FAE 选中发送的选区，作为用户消息脱敏后发出（ADR-0049）。
 - RL-19 用户可见字符串必须走 `t()`。颜色读 `--srx-*` 变量，不写死色值。
 
 ## 边界
@@ -149,7 +151,7 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。v1.0 只有个人记忆（ADR-0026）。
 - RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。`web_fetch` 在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里。
 - RL-25 Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。
-- RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户显式"发送到对话"后入上下文。审计 `source=human-pty`。
+- RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户选中并点“问 AI”或“发送到对话”后，作为文字引用进入用户消息，来源标 `human-pty`，先脱敏。`human-pty` 指对话记录里的来源标记，本机终端自己没有审计事件。
 - RL-27 快捷键按作用域分派。同作用域内键位唯一；跨作用域可复用。`keymap.toml` 损坏时回落默认。
 - RL-28 模型适配器只做协议转换，禁止直接触碰执行器、审计、脱敏。供应商托管的执行、搜索、网页读取能力一律不启用，联网只能经客户端工具 `web_search`、`web_fetch`（ADR-0044）。
 - RL-29 插件和工作流不在 Serux 进程内运行第三方代码。插件包只含声明式文件和静态资源，步骤类型是 Serux 定义的封闭集合。

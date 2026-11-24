@@ -67,3 +67,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0046](0046-conversation-history-and-resume.md) | 对话历史与恢复：对话不绑连接，独立目录，从 chat.jsonl 重建 | proposed | 2026-11-22 |
 | [ADR-0047](0047-open-links-in-system-browser.md) | 在系统浏览器里打开链接：窄命令、双端校验、陌生域名先确认 | accepted | 2026-11-22 |
 | [ADR-0048](0048-drop-first-send-consent.md) | 去掉向 cloud 端点首次外发的确认框，脱敏、预览和审计保留（修订 RL-08） | accepted | 2026-11-23 |
+| [ADR-0049](0049-local-terminal-isolation.md) | 本机终端的隔离、审计口径与独立标识（修订 ADR-0021、ADR-0033、ADR-0034、ADR-0038） | accepted | 2026-11-24 |
