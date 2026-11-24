@@ -45,6 +45,22 @@ const READ_BUFFER: usize = 16 * 1024;
 /// before it ends the shell by force (spec 6, AC-146).
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
 
+/// Most bytes kept for a first subscriber that has not come yet. A shell prints
+/// a prompt, not megabytes, before the window attaches; the cap only stops a
+/// runaway program from growing it without end.
+const EARLY_LIMIT: usize = 1024 * 1024;
+
+/// What the shell printed before anyone subscribed. The window attaches after
+/// `spawn` returns, and ConPTY's first cursor query (`ESC [ 6 n`) would be lost
+/// otherwise: the shell then waits for an answer that never comes.
+#[derive(Default)]
+struct Early {
+    held: Vec<RxChunk>,
+    held_bytes: usize,
+    /// True once a subscriber took what was held; chunks then go straight out.
+    handed_over: bool,
+}
+
 /// How long `close` waits after a forced kill. The kill is immediate; this only
 /// covers the operating system reporting it.
 const KILL_GRACE: Duration = Duration::from_millis(500);
@@ -64,6 +80,7 @@ pub enum PtyExit {
 
 pub struct PtyLink {
     tx: broadcast::Sender<RxChunk>,
+    early: Arc<Mutex<Early>>,
     open: Arc<AtomicBool>,
     /// Set by `close` before anything is torn down, so the waiter knows the
     /// end was ours and the status it sees is not the shell's own.
@@ -107,10 +124,12 @@ impl PtyLink {
         let closing = Arc::new(AtomicBool::new(false));
         let exit = Arc::new(Mutex::new(None));
         let (pid, killer) = (child.process_id(), child.clone_killer());
-        start_reader(reader, tx.clone(), open.clone())?;
+        let early = Arc::new(Mutex::new(Early::default()));
+        start_reader(reader, tx.clone(), early.clone(), open.clone())?;
         start_waiter(child, open.clone(), closing.clone(), exit.clone())?;
         Ok(Arc::new(Self {
             tx,
+            early,
             open,
             closing,
             exit,
@@ -229,6 +248,7 @@ fn command(spec: &PtySpec) -> CommandBuilder {
 fn start_reader(
     mut reader: Box<dyn Read + Send>,
     tx: broadcast::Sender<RxChunk>,
+    early: Arc<Mutex<Early>>,
     open: Arc<AtomicBool>,
 ) -> Result<(), PtyError> {
     std::thread::Builder::new()
@@ -239,11 +259,18 @@ fn start_reader(
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        // `send` fails only when nobody is subscribed.
-                        let _ = tx.send(RxChunk {
+                        let chunk = RxChunk {
                             ts: OffsetDateTime::now_utc(),
                             bytes: Arc::from(&buf[..n]),
-                        });
+                        };
+                        let mut early = lock(&early);
+                        if early.handed_over {
+                            // `send` fails only when nobody is subscribed.
+                            let _ = tx.send(chunk);
+                        } else if early.held_bytes + n <= EARLY_LIMIT {
+                            early.held_bytes += n;
+                            early.held.push(chunk);
+                        }
                     }
                 }
             }
@@ -269,7 +296,18 @@ impl ByteLink for PtyLink {
     }
 
     fn subscribe(&self) -> broadcast::Receiver<RxChunk> {
-        self.tx.subscribe()
+        // The reader needs this lock to send, so the held chunks reach the new
+        // receiver before any later one.
+        let mut early = lock(&self.early);
+        let rx = self.tx.subscribe();
+        if !early.handed_over {
+            early.handed_over = true;
+            early.held_bytes = 0;
+            for chunk in std::mem::take(&mut early.held) {
+                let _ = self.tx.send(chunk);
+            }
+        }
+        rx
     }
 
     fn state(&self) -> LinkState {
@@ -449,6 +487,27 @@ mod tests {
         for kid in kids {
             assert!(!is_alive(kid), "process {kid} is still running");
         }
+    }
+
+    /// The window subscribes after `spawn` returns. What the shell printed in
+    /// between must still arrive, including ConPTY's first cursor query, which
+    /// holds back all other output until it is answered.
+    #[test]
+    fn output_printed_before_the_first_subscriber_is_not_lost() {
+        let mut spec = shell();
+        #[cfg(windows)]
+        {
+            spec.args = vec!["/c".into(), "echo early-marker".into()];
+        }
+        #[cfg(not(windows))]
+        {
+            spec.args = vec!["-c".into(), "echo early-marker".into()];
+        }
+        let link = PtyLink::spawn(&spec).expect("start the shell");
+        std::thread::sleep(Duration::from_millis(500));
+        let mut rx = link.subscribe();
+        wait_for(&link, &mut rx, "early-marker");
+        link.close();
     }
 
     #[test]

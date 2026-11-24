@@ -4753,6 +4753,7 @@ dependencies = [
  "serux-agent",
  "serux-llm",
  "serux-network",
+ "serux-pty",
  "serux-store",
  "serux-term",
  "serux-transport",

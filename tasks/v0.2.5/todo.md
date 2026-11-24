@@ -59,7 +59,7 @@ product_version: v0.2.5
 
 ## 阶段 2 接入应用
 
-- [ ] **T99 后端命令：列出、打开、输入、尺寸、关闭、找回（AC-151、AC-152 的后端部分）**
+- [x] **T99 后端命令：列出、打开、输入、尺寸、关闭、找回（AC-151、AC-152 的后端部分）**
   - 验收：`serux-types` 新增 `LocalShellId`（`pty:<slug>`），`ConnectionId` 仍拒绝 `pty:`；命令 `local_shell_items`（T98 的列表）、`local_shell_open(item, cols, rows, channel)`；打开只接 `Sessions::attach` 和 `stream_to_ui`（plan PD3）；`terminal_input`、`terminal_resize`、`session_close` 认识本机终端；`session_list` 返回本机终端（`kind` 为 `local`，没有 `deviceId`），`session_reattach` 从后端缓冲回放；shell 退出时发 `connection-state`，带退出码；应用退出时关闭全部本机终端。
   - Verify：`cargo test -p serux-app local_shell`（打开 `/bin/sh` 或 `cmd.exe` 后输入得到回显；改尺寸转给 PTY；关闭后不在 `session_list` 里；重新 attach 能拿到之前的输出；`exit 3` 产生带 3 的状态事件；用不存在的 item 打开返回固定错误）；`ids.rs` 的 `pty:` 拒绝用例仍通过；`GATE`。
   - 依赖：T97、T98。文件：`crates/serux-types/src/ids.rs`、`src-tauri/src/local_shell.rs`（新）、`src-tauri/src/terminal.rs`、`src-tauri/src/serial_commands.rs`（`session_close` 一处分支）、`src-tauri/src/session_list.rs`、`src-tauri/src/lib.rs`。规模：M（后三个文件各加一个分支）。

@@ -19,6 +19,7 @@ pub mod endpoint_test;
 pub mod export_commands;
 pub mod external_link;
 pub mod keymap_commands;
+pub mod local_shell;
 pub mod open_serial;
 pub mod pending_events;
 pub mod recent_commands;
@@ -57,6 +58,8 @@ macro_rules! app_handler {
             serial_commands::session_open_serial,
             serial_commands::session_close,
             session_list::session_list,
+            local_shell::local_shell_items,
+            local_shell::local_shell_open,
             recent_commands::session_recent,
             recent_commands::session_last_serial,
             storage_commands::storage_usage,
@@ -157,6 +160,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(terminal::Sessions::default())
+        .manage(local_shell::LocalShells::default())
         .manage(serial_commands::LiveConnections::default())
         .manage(ssh_commands::SshConnections::default())
         .manage(std::sync::Arc::new(ssh_prompt::Prompts::default()))
@@ -194,8 +198,16 @@ pub fn run() {
     #[cfg(debug_assertions)]
     let builder = builder.invoke_handler(app_handler!(bench::bench_stream, bench::bench_report));
     builder
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         // The only place a generic failure is acceptable: the process cannot
         // continue without a window runtime (CLAUDE.md error rules).
-        .expect("failed to run the Serux application");
+        .expect("failed to build the Serux application")
+        .run(|app, event| {
+            // The shells of local terminals are child processes: end them with
+            // the app, so none is left running (AC-146).
+            if let tauri::RunEvent::Exit = event {
+                use tauri::Manager;
+                app.state::<local_shell::LocalShells>().close_all();
+            }
+        });
 }

@@ -63,7 +63,7 @@ impl OpenFailure {
         Self::of("error", message)
     }
 
-    fn of(kind: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn of(kind: &'static str, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),
@@ -401,7 +401,12 @@ pub async fn session_close(
     live: State<'_, LiveConnections>,
     ssh: State<'_, crate::ssh_commands::SshConnections>,
     prompts: State<'_, Arc<crate::ssh_prompt::Prompts>>,
+    local: State<'_, crate::local_shell::LocalShells>,
 ) -> Result<(), OpenFailure> {
+    // A local terminal is not a connection: its shell and its stream end here.
+    if local.close(&terminals, &connection_id) {
+        return Ok(());
+    }
     // An SSH connection ends its own way: its waiting questions are refused first.
     let was_ssh = crate::ssh_commands::close_ssh(&ssh, &prompts, &device_sessions, &connection_id)
         .map_err(|e| OpenFailure::plain(e.to_string()))?;

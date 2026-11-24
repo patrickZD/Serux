@@ -24,6 +24,8 @@ use crate::ssh_commands::SshConnections;
 pub enum Kind {
     Serial,
     Ssh,
+    /// A local terminal (ADR-0049). It belongs to no device.
+    Local,
 }
 
 /// One open connection, camelCase as in `ui/src/shell/api.ts`.
@@ -31,7 +33,9 @@ pub enum Kind {
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
     pub connection_id: String,
-    pub device_id: String,
+    /// `None` for a local terminal, which belongs to no device (ADR-0049 D4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
     pub kind: Kind,
     /// The name the person gave the connection, as typed in the dialog.
     pub name: String,
@@ -53,11 +57,30 @@ impl SessionView {
     ) -> Self {
         Self {
             connection_id: connection_id.to_owned(),
-            device_id: device_id.to_owned(),
+            device_id: Some(device_id.to_owned()),
             kind,
             name: name.to_owned(),
             status: status_name(current.status),
             reason: current.reason.clone(),
+            target: target.to_owned(),
+        }
+    }
+
+    /// A local terminal: no device. `target` is the program name.
+    pub fn local(
+        connection_id: &str,
+        name: &str,
+        target: &str,
+        status: ConnectionStatus,
+        reason: Option<String>,
+    ) -> Self {
+        Self {
+            connection_id: connection_id.to_owned(),
+            device_id: None,
+            kind: Kind::Local,
+            name: name.to_owned(),
+            status: status_name(status),
+            reason,
             target: target.to_owned(),
         }
     }
@@ -76,12 +99,25 @@ pub fn list(serial: &LiveConnections, ssh: &SshConnections) -> Vec<SessionView> 
     all
 }
 
+/// `list` plus the local terminals, in one order.
+pub fn list_all(
+    serial: &LiveConnections,
+    ssh: &SshConnections,
+    local: &crate::local_shell::LocalShells,
+) -> Vec<SessionView> {
+    let mut all = list(serial, ssh);
+    all.extend(local.views());
+    all.sort_by(|a, b| a.connection_id.cmp(&b.connection_id));
+    all
+}
+
 #[tauri::command]
 pub async fn session_list(
     serial: tauri::State<'_, LiveConnections>,
     ssh: tauri::State<'_, SshConnections>,
+    local: tauri::State<'_, crate::local_shell::LocalShells>,
 ) -> Result<Vec<SessionView>, ()> {
-    Ok(list(&serial, &ssh))
+    Ok(list_all(&serial, &ssh, &local))
 }
 
 #[cfg(test)]
@@ -318,7 +354,7 @@ mod tests {
 
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].connection_id, "ssh:thor-ssh");
-        assert_eq!(got[0].device_id, "thor");
+        assert_eq!(got[0].device_id.as_deref(), Some("thor"));
         assert_eq!(got[0].kind, Kind::Ssh);
         assert_eq!(got[0].name, "thor-ssh");
         assert_eq!(got[0].status, "connected");

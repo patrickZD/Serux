@@ -164,7 +164,7 @@ impl Sessions {
         Ok((link, stop))
     }
 
-    fn write_input(&self, id: &str, bytes: Vec<u8>) -> Result<(), TerminalError> {
+    pub(crate) fn write_input(&self, id: &str, bytes: Vec<u8>) -> Result<(), TerminalError> {
         let session = self
             .get(id)
             .ok_or_else(|| TerminalError::new("session is not open"))?;
@@ -333,12 +333,22 @@ impl Sink for ChannelSink {
 /// The `Screen` it feeds is stored on the session, so `session_reattach` can
 /// find it and bring a new window up to date.
 pub fn stream_to_ui(
-    mut batcher: Batcher,
+    batcher: Batcher,
     session: Option<Arc<Session>>,
     stop: Arc<AtomicBool>,
     on_data: Channel<InvokeResponseBody>,
 ) {
-    let screen = Arc::new(Screen::new(Arc::new(ChannelSink(on_data)), Ring::default()));
+    stream_to_sink(batcher, session, stop, Arc::new(ChannelSink(on_data)));
+}
+
+/// `stream_to_ui` for any way to a window. Tests give it a sink they can read.
+pub fn stream_to_sink(
+    mut batcher: Batcher,
+    session: Option<Arc<Session>>,
+    stop: Arc<AtomicBool>,
+    sink: Arc<dyn Sink>,
+) {
+    let screen = Arc::new(Screen::new(sink, Ring::default()));
     if let Some(s) = &session {
         *s.screen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&screen));
     }
@@ -383,19 +393,28 @@ pub async fn session_reattach(
     let session = sessions
         .get(&connection_id)
         .ok_or_else(|| TerminalError::new("session is not open"))?;
+    let sink: Arc<dyn Sink> = Arc::new(ChannelSink(on_data));
+    tauri::async_runtime::spawn_blocking(move || reattach_session(&session, sink))
+        .await
+        .map_err(|_| TerminalError::new("the replay was interrupted"))?
+}
+
+/// Bring `sink` up to date with what `session` showed before, then make it the
+/// window. Replayed bytes are shown the way the window sees them now. Blocks
+/// while the history is sent.
+pub(crate) fn reattach_session(
+    session: &Session,
+    sink: Arc<dyn Sink>,
+) -> Result<bool, TerminalError> {
     let screen = session
         .screen
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
         .ok_or_else(|| TerminalError::new("the connection has no screen yet"))?;
-    // Replayed bytes are shown the way the window sees them now.
-    let backlog = tauri::async_runtime::spawn_blocking(move || {
-        screen.reattach(Arc::new(ChannelSink(on_data)), &|raw| session.show(raw))
-    })
-    .await
-    .map_err(|_| TerminalError::new("the replay was interrupted"))?
-    .map_err(|e| TerminalError::new(e.to_string()))?;
+    let backlog = screen
+        .reattach(sink, &|raw| session.show(raw))
+        .map_err(|e| TerminalError::new(e.to_string()))?;
     Ok(backlog.truncated)
 }
 
@@ -441,8 +460,16 @@ pub async fn terminal_resize(
     cols: u16,
     sessions: State<'_, Sessions>,
     ssh: State<'_, crate::ssh_commands::SshConnections>,
+    local: State<'_, crate::local_shell::LocalShells>,
 ) -> Result<(), TerminalError> {
     sessions.check_resize(&connection_id, rows, cols)?;
+    // A local terminal sends the size to its own pseudo terminal.
+    if local
+        .resize(&connection_id, cols, rows)
+        .map_err(|e| TerminalError::new(e.message))?
+    {
+        return Ok(());
+    }
     // `ssh` only knows connections of its own kind; for any other id this is a no-op.
     ssh.resize(&connection_id, cols, rows)
         .map_err(TerminalError::new)

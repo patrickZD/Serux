@@ -155,7 +155,8 @@ slug_id!(
     TagId
 );
 
-/// Transport of a connection. `pty` is added with the local terminal (ADR-0038).
+/// Transport of a connection. A local terminal is not a connection, so `pty` is
+/// not a kind: it has its own `LocalShellId` (ADR-0049, DESIGN.md 4.17.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ConnectionKind {
     Com,
@@ -224,6 +225,61 @@ impl serde::Serialize for ConnectionId {
 }
 
 impl<'de> serde::Deserialize<'de> for ConnectionId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// One local terminal, `pty:<slug>` (ADR-0049 Q3, DESIGN.md 4.17.3).
+///
+/// A different type from `ConnectionId` on purpose. Every path the AI reads a
+/// terminal through takes a `ConnectionId`, which refuses `pty:`, so a local
+/// terminal's id cannot be passed to it: the isolation of RL-20 is in the type,
+/// not in a check at run time.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LocalShellId {
+    slug: String,
+}
+
+impl LocalShellId {
+    pub fn new(slug: &str) -> Result<Self, IdError> {
+        validate_slug(slug)?;
+        Ok(Self {
+            slug: slug.to_owned(),
+        })
+    }
+
+    pub fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+impl FromStr for LocalShellId {
+    type Err = IdError;
+
+    fn from_str(s: &str) -> Result<Self, IdError> {
+        let (kind, slug) = s.split_once(':').ok_or(IdError::MissingSeparator)?;
+        if kind != "pty" {
+            return Err(IdError::UnknownKind(kind.to_owned()));
+        }
+        Self::new(slug)
+    }
+}
+
+impl fmt::Display for LocalShellId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "pty:{}", self.slug)
+    }
+}
+
+impl serde::Serialize for LocalShellId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for LocalShellId {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
         raw.parse().map_err(serde::de::Error::custom)
@@ -386,5 +442,48 @@ mod tests {
     fn other_ids_do_not_reserve_the_word() {
         assert!(SessionId::new("endpoint").is_ok());
         assert!(TagId::new("endpoint").is_ok());
+    }
+
+    // ADR-0049 Q3: a local terminal has its own id type, so an AI read path
+    // that takes a `ConnectionId` cannot be handed one.
+
+    #[test]
+    fn a_local_shell_id_is_pty_and_a_slug() {
+        let id: LocalShellId = "pty:local-pwsh".parse().unwrap();
+        assert_eq!(id.slug(), "local-pwsh");
+        assert_eq!(id.to_string(), "pty:local-pwsh");
+    }
+
+    #[test]
+    fn a_local_shell_id_refuses_every_other_kind_and_bad_slugs() {
+        let long = format!("pty:{}", "x".repeat(33));
+        let cases: [(&str, IdError); 7] = [
+            ("", IdError::MissingSeparator),
+            ("local-pwsh", IdError::MissingSeparator),
+            ("com:thor", IdError::UnknownKind("com".into())),
+            ("ssh:thor", IdError::UnknownKind("ssh".into())),
+            ("pty:", IdError::Empty),
+            ("pty:Local", IdError::InvalidChar { ch: 'L', index: 0 }),
+            (&long, IdError::TooLong { len: 33 }),
+        ];
+        for (input, want) in cases {
+            assert_eq!(input.parse::<LocalShellId>(), Err(want), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn the_two_id_types_never_accept_each_others_text() {
+        assert!("pty:local-pwsh".parse::<ConnectionId>().is_err());
+        assert!("com:thor".parse::<LocalShellId>().is_err());
+        assert!(serde_json::from_str::<ConnectionId>("\"pty:local-pwsh\"").is_err());
+    }
+
+    #[test]
+    fn a_local_shell_id_serializes_as_a_plain_string() {
+        let id: LocalShellId = "pty:local-cmd-2".parse().unwrap();
+        let json = serde_json::to_string(&id).unwrap();
+        assert_eq!(json, "\"pty:local-cmd-2\"");
+        assert_eq!(serde_json::from_str::<LocalShellId>(&json).unwrap(), id);
+        assert!(serde_json::from_str::<LocalShellId>("\"com:x\"").is_err());
     }
 }
