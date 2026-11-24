@@ -998,7 +998,29 @@
       "history2Time": "昨天 09:41",
       "history3": "启动卡在 U-Boot",
       "history3Time": "11-18 17:20",
-      "kept": "口令、令牌、私钥先替换；地址、主机名、序列号原样保留"
+      "kept": "口令、令牌、私钥先替换；地址、主机名、序列号原样保留",
+      "webQuery": "uboot env mmc timeout",
+      "webHit1": "MMC 与 SD 卡支持",
+      "webSite1": "docs.u-boot.org",
+      "webHit2": "eMMC 上的环境变量",
+      "webSite2": "forum.example.com",
+      "webAnswer": "先检查板级配置里的 env 偏移。出处：docs.u-boot.org",
+      "chooseBefore": "tftp 从",
+      "chooseNote": "内网地址在搜索词离开这台电脑之前就被替换"
+    },
+    "entry": {
+      "endpoints": "设置模型端点",
+      "search": "设置联网搜索"
+    },
+    "v021": {
+      "web": {
+        "title": "AI 可以上网查资料",
+        "body": "在设置里添加一个搜索服务，AI 就能上网搜索、读取网页，比如查厂商文档，然后连同出处一起回答你。没有连接设备的对话里也能用。每次搜索会把搜索词发给你选的服务。"
+      },
+      "choose": {
+        "title": "读什么由你决定",
+        "body": "第一次用某个搜索服务时会问你一次。要读不在你名单里的网站，读之前也会先问：只允许这一次、一直允许，或者拒绝。密码、内网地址和 MAC 地址在发出前会先隐藏，但规则只认写进去的格式，所以请看一眼卡片上的搜索词。PDF 文件暂时读不了。"
+      }
     }
   },
   "selbar": {

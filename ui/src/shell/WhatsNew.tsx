@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import { WhatsNewArt } from "./WhatsNewArt";
-import { PAGE_MS, pageTextKeys, whatsNewFor, type WhatsNewPage } from "./whatsNewContent";
+import { PAGE_MS, pageTextKeys, whatsNewFor, type WhatsNewEntry, type WhatsNewPage } from "./whatsNewContent";
 
 /** The name of the key on its cap. */
 const ESC_KEY = "Esc";
@@ -152,12 +152,12 @@ function trapTab(e: React.KeyboardEvent<HTMLElement>) {
 export function WhatsNew({
   version,
   onClose,
-  onOpenEndpoints,
+  onOpenSettings,
 }: {
   version: string;
   onClose: () => void;
-  /** Opens the model endpoints in the settings, from the last page. */
-  onOpenEndpoints?: () => void;
+  /** Opens a part of the settings, from the last page: the one the release names. */
+  onOpenSettings?: (section: WhatsNewEntry) => void;
 }) {
   const { t } = useTranslation();
   const pages = whatsNewFor(version)?.pages ?? [];
@@ -201,7 +201,8 @@ export function WhatsNew({
           dots={c.dots}
           go={(i) => c.go(i, true)}
           onClose={onClose}
-          onOpenEndpoints={last ? onOpenEndpoints : undefined}
+          entry={last ? whatsNewFor(version)?.entry : undefined}
+          onOpenSettings={onOpenSettings}
         />
         <div className="srx-wn__hint">
           <kbd>{"←"}</kbd> <kbd>{"→"}</kbd> {t("whatsNew.hintFlip")}
@@ -255,14 +256,17 @@ function Footer({
   dots,
   go,
   onClose,
-  onOpenEndpoints,
+  entry,
+  onOpenSettings,
 }: {
   titles: readonly string[];
   at: number;
   dots: RefObject<HTMLDivElement | null>;
   go: (index: number) => void;
   onClose: () => void;
-  onOpenEndpoints: (() => void) | undefined;
+  /** Set on the last page only. */
+  entry: WhatsNewEntry | undefined;
+  onOpenSettings: ((section: WhatsNewEntry) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const last = at === titles.length - 1;
@@ -290,16 +294,16 @@ function Footer({
           {t("whatsNew.prev")}
         </button>
       )}
-      {onOpenEndpoints !== undefined && (
+      {entry !== undefined && onOpenSettings !== undefined && (
         <button
           type="button"
           className="srx-wn__btn"
           onClick={() => {
             onClose();
-            onOpenEndpoints();
+            onOpenSettings(entry);
           }}
         >
-          {t("whatsNew.endpoints")}
+          {t(`whatsNew.entry.${entry}`)}
         </button>
       )}
       <button

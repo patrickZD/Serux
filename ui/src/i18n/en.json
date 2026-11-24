@@ -998,7 +998,29 @@
       "history2Time": "Yesterday 09:41",
       "history3": "Boot stuck in U-Boot",
       "history3Time": "11-18 17:20",
-      "kept": "Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay"
+      "kept": "Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay",
+      "webQuery": "uboot env mmc timeout",
+      "webHit1": "MMC and SD card support",
+      "webSite1": "docs.u-boot.org",
+      "webHit2": "Environment variables on eMMC",
+      "webSite2": "forum.example.com",
+      "webAnswer": "Check the env offset in the board config. Source: docs.u-boot.org",
+      "chooseBefore": "tftp from",
+      "chooseNote": "Local addresses are replaced before the words leave this computer"
+    },
+    "entry": {
+      "endpoints": "Set the model endpoint",
+      "search": "Set up web search"
+    },
+    "v021": {
+      "web": {
+        "title": "The AI can look things up on the web",
+        "body": "Add a search service in Settings and the AI can search the web and read pages, for example a vendor's documentation, then answer with where it found the answer. It works in a conversation with no device, too. Each search sends its words to the service you picked."
+      },
+      "choose": {
+        "title": "You decide what it reads",
+        "body": "The first search with a service asks you once. A site that is not on your list asks before it is read: allow it this once, allow it for good, or refuse. Passwords, local addresses and MAC addresses are hidden before anything is sent, but the rules only know the formats they were written for, so look at the search words on the card. PDF files cannot be read yet."
+      }
     }
   },
   "selbar": {

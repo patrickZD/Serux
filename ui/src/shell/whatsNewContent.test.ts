@@ -35,9 +35,18 @@ describe("whatsNewFor", () => {
     expect(new Set(release?.pages.map((p) => p.art)).size).toBe(4);
   });
 
+  it("has two pages for 0.2.1, each with its own picture, and sends the last page to web search", () => {
+    const release = whatsNewFor("0.2.1");
+
+    expect(release?.pages.map((p) => p.id)).toEqual(["web", "choose"]);
+    expect(new Set(release?.pages.map((p) => p.art)).size).toBe(2);
+    expect(release?.entry).toBe("search");
+    expect(whatsNewFor("0.2.0")?.entry).toBe("endpoints");
+  });
+
   it("has nothing for a version that has no prepared content", () => {
     expect(whatsNewFor("0.1.0")).toBeUndefined();
-    expect(whatsNewFor("0.2.1")).toBeUndefined();
+    expect(whatsNewFor("0.2.2")).toBeUndefined();
     expect(whatsNewFor("")).toBeUndefined();
   });
 
@@ -50,12 +59,21 @@ describe("whatsNewFor", () => {
 
   it.each(["zh.json", "en.json"])("has a title and a body in %s for every page", (file) => {
     const tree = read(file);
-    for (const page of whatsNewFor("0.2.0")?.pages ?? []) {
-      const { title, body } = pageTextKeys("0.2.0", page.id);
+    for (const version of ["0.2.0", "0.2.1"]) {
+      for (const page of whatsNewFor(version)?.pages ?? []) {
+        const { title, body } = pageTextKeys(version, page.id);
 
-      expect(typeof lookup(tree, title), title).toBe("string");
-      expect((lookup(tree, title) as string).length, title).toBeGreaterThan(0);
-      expect((lookup(tree, body) as string).length, body).toBeGreaterThan(0);
+        expect(typeof lookup(tree, title), title).toBe("string");
+        expect((lookup(tree, title) as string).length, title).toBeGreaterThan(0);
+        expect((lookup(tree, body) as string).length, body).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it.each(["zh.json", "en.json"])("has words in %s for the button each release ends with", (file) => {
+    const tree = read(file);
+    for (const entry of ["endpoints", "search"]) {
+      expect((lookup(tree, `whatsNew.entry.${entry}`) as string).length, entry).toBeGreaterThan(0);
     }
   });
 });
@@ -66,6 +84,8 @@ describe("shouldShowWhatsNew", () => {
     ["0.2.0", undefined, true],
     ["0.2.0", "0.1.0", true],
     ["0.2.0", "0.2.0", false],
+    ["0.2.1", "0.2.0", true],
+    ["0.2.1", "0.2.1", false],
     ["0.1.0", null, false],
     ["0.3.0", "0.2.0", false],
   ])("for version %s with %s recorded gives %s", (version, seen, expected) => {

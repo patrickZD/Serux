@@ -140,10 +140,16 @@ product_version: v0.2.1
     - 全量：`cargo test --workspace` 2007 个通过（连跑两遍都是 0 失败），clippy、fmt、`cargo deny check licenses`、`check-deps.py` 通过；前端 lint、typecheck、`check:i18n`、`check:contrast`、`check:licenses` 通过，`npm test` 2434 个通过，1 个失败仍是 `Markdown.test.tsx` 的 50 KB 计时用例（整套并行时 18.6 秒，限制 10 秒，单独跑通过）。**一次偶发失败**：整套里的第一次 Rust 全量跑中，`ai_resilience_a_429_that_never_stops_leaves_the_terminal_alone`（断言按键没有在 AI 一侧后面排队，对延迟敏感）失败过一次；单独跑 4 次、`serux-app` 库跑 4 次、整个工作区再跑 2 次都通过，没有重现。我同一轮把测试台的运行时从 `enable_time` 改成了 `enable_all`，不能排除有关系，但没有证据，也没有别的解释，再出现时先看这条。
     - 变异检查（端到端）3 个：查询不脱敏、把询问当作允许、域名答案不记住，全部被抓到。“key 泄漏到站点”没有做变异（没找到一个自然的改法），由测试 (5) 的断言直接核对。
 
-- [ ] **T94 版本号、发布说明、轮播内容、实机检查单**
+- [x] **T94 版本号、发布说明、轮播内容、实机检查单**
   - 验收：版本号 0.2.1；发布说明写清用户能做什么和限制（搜索词会发给所选服务，规则可能漏掉未登记的格式，不读 PDF）；版本更新轮播加联网搜索一页（§3.1.13）；`docs/PRD.md` 加联网功能的用户说明和已知限制；实机检查单：用一个真实搜索服务试一次，记录大陆网络下的可达性和中文结果质量（spec Q1、Q3）。
   - Verify：`npm test -- whatsNew`；`GATE`；检查单由你在真实窗口里跑。
   - 依赖：T93。文件：`src-tauri/tauri.conf.json`、`Cargo.toml`、`ui/src/`（轮播）、`docs/PRD.md`、`tests/hil/v0.2.1-checklist.md`。规模：S。
+  - 进度 T94（2026-11-24）：完成，**检查单由你在真实窗口里跑，没有执行**。
+    - 版本号：`Cargo.toml`（工作区）、`package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 改为 0.2.1，`Cargo.lock` 里 11 个 serux 自己的包随之改动，第三方包没变。
+    - 轮播：`whatsNewContent.ts` 的内容表加 `entry`（0.2.0 指向“模型端点”，0.2.1 指向“联网搜索”）和 0.2.1 的两页（`web`、`choose`，各有一张图，文字在 `whatsNew.v021.*`）；`WhatsNew` 的 `onOpenEndpoints` 改为 `onOpenSettings(section)`，`App` 把 `settingsAt` 开到对应部分。任务写的是“加一页”，但设计要求每版 2 到 5 页，所以加了两页：一页讲能做什么，一页讲读什么由你决定。
+    - 文档：`docs/release-notes/v0.2.1.md`（草稿，安装包和空跑一节明确写“未构建”“未验证”）、`docs/PRD.md`（数据与隐私、已知限制、范围里加联网）、`tests/hil/v0.2.1-checklist.md`（H-Q 记录 spec 的 Q1、Q3，H-112 到 H-122、H-UI3、H-PK3）、`docs/ROADMAP.md`（“尚未排入”加设备档案补主机名和序列号字段，需要你批准）、DESIGN 变更记录 (j)。
+    - 全量（升版本之后）：Rust 2007 通过、0 失败；前端 2442 项里 2441 通过，失败的仍是 `Markdown.test.tsx` 的 50 KB 计时用例（14.2 秒对 10 秒限制，单独跑通过，v0.2.0 的发布说明也记过它）；clippy、fmt、`cargo deny`、`check-deps.py`（含它的 27 个用例）、`test_tauri_config.py`、lint、typecheck、`check:i18n`、`check:contrast`、`check:licenses` 通过。
+    - **没做**：安装包没有构建（没有真实窗口可以冒烟，构建要几十分钟和 release 配置，发布说明的“安装”一节留空，注明待构建）；一小时空跑脚本没有跑。
 
 ### 检查点 C4（T94 之后）
 

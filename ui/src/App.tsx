@@ -175,7 +175,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Where the settings open when something sends the person to one section.
-  const [settingsAt, setSettingsAt] = useState<"endpoints" | "keys" | undefined>(undefined);
+  const [settingsAt, setSettingsAt] = useState<"endpoints" | "keys" | "search" | undefined>(undefined);
   // Once a session has been open in this window, closing the last one leads to
   // the home page and not back to the first-start welcome (DESIGN.md 3.1.11).
   const [everOpened, setEverOpened] = useState(false);
@@ -895,8 +895,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         <WhatsNew
           version={whatsNewVersion}
           onClose={whatsNew.close}
-          onOpenEndpoints={() => {
-            setSettingsAt("endpoints");
+          onOpenSettings={(section) => {
+            setSettingsAt(section);
             setSettingsOpen(true);
           }}
         />

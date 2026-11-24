@@ -3,7 +3,10 @@
 // the carousel opens. Nothing here is fetched: it ships inside the app.
 
 /** The picture drawn for a page, one per page. */
-export type ArtId = "ai" | "ask" | "history" | "redact";
+export type ArtId = "ai" | "ask" | "history" | "redact" | "web" | "choose";
+
+/** Which part of the settings the last page's button opens. */
+export type WhatsNewEntry = "endpoints" | "search";
 
 export interface WhatsNewPage {
   id: string;
@@ -17,6 +20,8 @@ export interface WhatsNewRelease {
   textKey: string;
   /** Two to five pages; the last one ends with "Get started". */
   pages: readonly WhatsNewPage[];
+  /** The settings part the last page offers: the thing this version most needs set up. */
+  entry: WhatsNewEntry;
 }
 
 /** How long a page stays before the next one, when nothing stops the turning. */
@@ -26,11 +31,21 @@ const RELEASES: readonly WhatsNewRelease[] = [
   {
     version: "0.2.0",
     textKey: "v02",
+    entry: "endpoints",
     pages: [
       { id: "ai", art: "ai" },
       { id: "ask", art: "ask" },
       { id: "history", art: "history" },
       { id: "redact", art: "redact" },
+    ],
+  },
+  {
+    version: "0.2.1",
+    textKey: "v021",
+    entry: "search",
+    pages: [
+      { id: "web", art: "web" },
+      { id: "choose", art: "choose" },
     ],
   },
 ];

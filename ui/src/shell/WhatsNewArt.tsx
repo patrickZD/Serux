@@ -16,6 +16,7 @@ const LOG_HIT = 1;
 // Sample secrets and identifiers, made up. They are device data, not interface text.
 const KEY_VALUE = { name: "DB_PASSWORD=", secret: "hunter2", mask: "<REDACTED:secret_kv>" };
 const BEARER = { name: "Authorization: Bearer ", secret: "eyJhbGciOi…", mask: "<REDACTED:auth_header>" };
+const PRIVATE_ADDRESS = { value: "192.0.2.17", mask: "<PRIVATE_IP>" };
 const KEPT_LINE = "ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123";
 
 function Log({ tail }: { tail?: boolean }) {
@@ -97,11 +98,49 @@ function RedactArt() {
   );
 }
 
+function WebArt() {
+  const { t } = useTranslation();
+  const rows = [1, 2] as const;
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__search">{t("whatsNew.art.webQuery")}</div>
+      {rows.map((n) => (
+        <div key={n} className="srx-wn-art__row">
+          <span>{t(`whatsNew.art.webHit${n}`)}</span>
+          <small>{t(`whatsNew.art.webSite${n}`)}</small>
+        </div>
+      ))}
+      <div className="srx-wn-art__bub">{t("whatsNew.art.webAnswer")}</div>
+    </div>
+  );
+}
+
+function ChooseArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__bub">{t("ai.web.ask.domain", { domain: "docs.example.com" })}</div>
+      <div>
+        <span className="srx-wn-art__ask">{t("ai.web.ask.once")}</span>{" "}
+        <span className="srx-wn-art__ask">{t("ai.web.ask.always")}</span>{" "}
+        <span className="srx-wn-art__ask">{t("ai.web.ask.deny")}</span>
+      </div>
+      <div className="srx-wn-art__mono">
+        {t("whatsNew.art.chooseBefore")} <s>{PRIVATE_ADDRESS.value}</s>{" "}
+        <span className="srx-wn-art__mask">{PRIVATE_ADDRESS.mask}</span>
+      </div>
+      <small className="srx-wn-art__note">{t("whatsNew.art.chooseNote")}</small>
+    </div>
+  );
+}
+
 const ARTS: Record<ArtId, () => React.JSX.Element> = {
   ai: AiArt,
   ask: AskArt,
   history: HistoryArt,
   redact: RedactArt,
+  web: WebArt,
+  choose: ChooseArt,
 };
 
 /** The picture for one page. All of it is decoration; the page text says the same. */

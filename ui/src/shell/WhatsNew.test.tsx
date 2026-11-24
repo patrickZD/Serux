@@ -26,7 +26,7 @@ function reduceMotion(on: boolean) {
 }
 
 const setup = (over: Partial<Parameters<typeof WhatsNew>[0]> = {}) => {
-  const props = { version: "0.2.0", onClose: vi.fn(), onOpenEndpoints: vi.fn(), ...over };
+  const props = { version: "0.2.0", onClose: vi.fn(), onOpenSettings: vi.fn(), ...over };
   render(<WhatsNew {...props} />);
   return props;
 };
@@ -135,7 +135,7 @@ describe("WhatsNew closing", () => {
 
   it("offers the model endpoint on the last page and closes before it opens", () => {
     const order: string[] = [];
-    setup({ onClose: () => order.push("close"), onOpenEndpoints: () => order.push("endpoints") });
+    setup({ onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });
     expect(screen.queryByRole("button", { name: "Set the model endpoint" })).toBeNull();
     toLastPage();
 
@@ -144,11 +144,30 @@ describe("WhatsNew closing", () => {
     expect(order).toEqual(["close", "endpoints"]);
   });
 
+  it("offers web search on the last page of 0.2.1 and opens that part of the settings", () => {
+    const order: string[] = [];
+    setup({ version: "0.2.1", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });
+    expect(screen.queryByRole("button", { name: "Set up web search" })).toBeNull();
+    click("Next");
+
+    click("Set up web search");
+
+    expect(order).toEqual(["close", "search"]);
+    expect(screen.queryByRole("button", { name: "Set the model endpoint" })).toBeNull();
+  });
+
+  it("shows the two pages of 0.2.1 in order", () => {
+    setup({ version: "0.2.1" });
+    expect(heading()).toBe("The AI can look things up on the web");
+    click("Next");
+    expect(heading()).toBe("You decide what it reads");
+  });
+
   it("gives the focus back to what had it when it goes away", () => {
     const opener = document.createElement("button");
     document.body.append(opener);
     opener.focus();
-    const { unmount } = render(<WhatsNew version="0.2.0" onClose={() => {}} onOpenEndpoints={() => {}} />);
+    const { unmount } = render(<WhatsNew version="0.2.0" onClose={() => {}} onOpenSettings={() => {}} />);
     expect(document.activeElement).not.toBe(opener);
 
     unmount();
