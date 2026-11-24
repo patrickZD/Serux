@@ -185,7 +185,9 @@ fn rig(replies: Vec<Reply>) -> Rig {
         locked: Default::default(),
     });
     let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_time()
+        // The web tools open real sockets (to a listener on this machine), so the
+        // runtime needs its IO driver as well as its timer.
+        .enable_all()
         .build()
         .unwrap();
     let adapter = ScriptedAdapter::sequence(replies);
@@ -1064,6 +1066,9 @@ mod ai_resilience;
 
 #[path = "ai_canary.rs"]
 mod ai_canary;
+
+#[path = "web_e2e.rs"]
+mod web_e2e;
 
 // ---- which endpoint a conversation uses ------------------------------------
 

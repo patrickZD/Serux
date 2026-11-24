@@ -39,6 +39,14 @@
   arrive there and be counted. Nothing is typed into the window: the expected
   count is 0 (RL-13, no telemetry, nothing is sent to an endpoint unasked).
 
+.PARAMETER ConfiguredSearch
+  The "search service enabled, no conversation" case (T93, AC-120). Before Serux
+  starts, a search.toml is written to the clean data folder with an enabled
+  SearXNG service whose address is a listener this script opens on 127.0.0.1, and
+  one allowed domain. Any request Serux made to the service on its own, a
+  heartbeat, a probe, a "test connection", would arrive there and be counted.
+  Nothing is typed into the window: the expected count is 0 (RL-13, RL-24).
+
 .PARAMETER Pktmon
   Also run `pktmon` for the same period (needs an elevated PowerShell) and leave
   the capture next to the report.
@@ -54,6 +62,9 @@
 
 .EXAMPLE
   .\tools\soak\idle-network.ps1 -Minutes 1 -IntervalSeconds 1 -ConfiguredEndpoint  # one minute try
+
+.EXAMPLE
+  .\tools\soak\idle-network.ps1 -Minutes 60 -ConfiguredEndpoint -ConfiguredSearch  # AC-120, service enabled
 #>
 [CmdletBinding()]
 param(
@@ -61,7 +72,8 @@ param(
   [string]$ExePath = "",
   [int]$IntervalSeconds = 5,
   [switch]$Pktmon,
-  [switch]$ConfiguredEndpoint
+  [switch]$ConfiguredEndpoint,
+  [switch]$ConfiguredSearch
 )
 
 $ErrorActionPreference = "Stop"
@@ -112,6 +124,30 @@ if ($ConfiguredEndpoint) {
   Write-Host "Endpoint configured at 127.0.0.1:$endpointPort (counting connections to it)"
 }
 
+# The stand-in for a search service: the same, for web search (DESIGN.md 4.10.4).
+$searchListener = $null
+$searchPort = 0
+$searchHits = 0
+if ($ConfiguredSearch) {
+  $searchListener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+  $searchListener.Start()
+  $searchPort = ([System.Net.IPEndPoint]$searchListener.LocalEndpoint).Port
+  $searchToml = @(
+    'schema_version = 1',
+    'default = "idle"',
+    'allowed_domains = ["docs.example.test"]',
+    '',
+    '[[provider]]',
+    'id = "idle"',
+    'name = "Idle check"',
+    'kind = "searxng"',
+    "base_url = `"http://127.0.0.1:$searchPort`"",
+    'enabled = true'
+  ) -join "`n"
+  [System.IO.File]::WriteAllText((Join-Path $home_ "search.toml"), $searchToml + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host "Search service enabled at 127.0.0.1:$searchPort (counting connections to it)"
+}
+
 function Get-FamilyIds([int]$RootId) {
   # The process and everything it started (WebView2 runs as child processes).
   $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId
@@ -155,6 +191,10 @@ try {
       $listener.AcceptTcpClient().Close()
       $endpointHits += 1
     }
+    while ($searchListener -and $searchListener.Pending()) {
+      $searchListener.AcceptTcpClient().Close()
+      $searchHits += 1
+    }
     foreach ($c in Get-NetTCPConnection -ErrorAction SilentlyContinue) {
       if ($ids.Contains([int]$c.OwningProcess)) {
         $key = "{0}|{1}:{2}|{3}:{4}|{5}" -f "tcp", $c.LocalAddress, $c.LocalPort, $c.RemoteAddress, $c.RemotePort, $c.OwningProcess
@@ -195,6 +235,10 @@ finally {
     while ($listener.Pending()) { $listener.AcceptTcpClient().Close(); $endpointHits += 1 }
     $listener.Stop()
   }
+  if ($searchListener) {
+    while ($searchListener.Pending()) { $searchListener.AcceptTcpClient().Close(); $searchHits += 1 }
+    $searchListener.Stop()
+  }
   if ($pktmonOn) { pktmon stop | Out-Null }
   if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
 }
@@ -219,6 +263,11 @@ if ($ConfiguredEndpoint) {
   $toEndpoint = @($rows | Where-Object { $_.Protocol -eq "tcp" -and $_.Remote -eq "127.0.0.1:$endpointPort" })
   $lines += "  endpoint configured      : 127.0.0.1:$endpointPort, no conversation started"
   $lines += "  connections to endpoint  : $endpointHits accepted, $($toEndpoint.Count) seen in samples (AC-46 expects 0 and 0)"
+}
+if ($ConfiguredSearch) {
+  $toSearch = @($rows | Where-Object { $_.Protocol -eq "tcp" -and $_.Remote -eq "127.0.0.1:$searchPort" })
+  $lines += "  search service enabled   : 127.0.0.1:$searchPort, no conversation started"
+  $lines += "  connections to the service : $searchHits accepted, $($toSearch.Count) seen in samples (AC-120 expects 0 and 0)"
 }
 $lines += ""
 if ($external.Count -gt 0) {

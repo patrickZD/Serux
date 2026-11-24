@@ -7,6 +7,8 @@ import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
 import { createFakeHistory, listItem } from "../ai/fakeHistory";
 import { initI18n } from "../i18n";
 import { Endpoints } from "../settings/Endpoints";
+import { Search } from "../settings/Search";
+import type { ProviderView, SearchApi } from "../settings/searchApi";
 import type { EndpointsApi, EndpointView } from "../settings/endpointsApi";
 
 // AC-50 (RL-03), window side (T43): a password typed for an SSH login must leave
@@ -381,5 +383,88 @@ describe("the canary endpoint key in the settings form (AC-65)", () => {
 
     expect(keyHits(snapshot())).toEqual([]);
     expect(api.save).not.toHaveBeenCalled();
+  });
+});
+
+// AC-115 (RL-03), window side (T93): a search service key typed into the settings
+// form is held by the form until Save or Cancel and by nothing else. The backend
+// side is `src-tauri/src/web_e2e.rs` and `crates/serux-store/tests/canary.rs`.
+describe("the canary search service key in the settings form (AC-115)", () => {
+  const KEY = "CANARY-t93-S3arch-4e0c-b6a1";
+  const keyHits = (text: string) => {
+    const bytes = new TextEncoder().encode(KEY);
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const all = [KEY, KEY.toLowerCase(), btoa(KEY), hex, hex.toUpperCase(), encodeURIComponent(KEY)];
+    return all.filter((x) => text.includes(x));
+  };
+  const saved: ProviderView = {
+    id: "brave",
+    name: "Brave",
+    kind: "brave",
+    baseUrl: null,
+    hasKey: true,
+    enabled: true,
+  };
+
+  async function typeKey() {
+    const api: SearchApi = {
+      list: vi.fn(async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null })),
+      save: vi.fn(async () => saved),
+      remove: vi.fn(async () => undefined),
+      setEnabled: vi.fn(async () => saved),
+      setDomains: vi.fn(async (d) => d),
+      setPrivateHosts: vi.fn(async (h) => h),
+      test: vi.fn(async () => ({ status: "ok" as const, ms: 1, count: 0 })),
+    };
+    render(<Search api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add search service" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Brave" } });
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "brave" } });
+    fireEvent.change(screen.getByLabelText("Key"), { target: { value: KEY } });
+    return api;
+  }
+
+  it("is found by the snapshot while it is in the field, so a zero count later means something", async () => {
+    await typeKey();
+
+    expect(keyHits(snapshot())).toContain(KEY);
+  });
+
+  it("is in no part of the window once the service was saved, and went to the backend once", async () => {
+    const api = await typeKey();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+
+    expect(keyHits(snapshot())).toEqual([]);
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify((api.save as ReturnType<typeof vi.fn>).mock.calls[0])).toContain(KEY);
+    expect(snapshot()).toContain("Add search service");
+  });
+
+  it("is in no part of the window once the form was cancelled", async () => {
+    const api = await typeKey();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+
+    expect(keyHits(snapshot())).toEqual([]);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it("is not in the window when the list is shown with a saved key, only that one is saved", async () => {
+    const api: SearchApi = {
+      list: vi.fn(async () => ({ providers: [saved], allowedDomains: [], allowPrivateHosts: [], problem: null })),
+      save: vi.fn(),
+      remove: vi.fn(),
+      setEnabled: vi.fn(),
+      setDomains: vi.fn(),
+      setPrivateHosts: vi.fn(),
+      test: vi.fn(),
+    };
+    render(<Search api={api} />);
+    await screen.findByText("Key saved");
+
+    expect(keyHits(snapshot())).toEqual([]);
   });
 });

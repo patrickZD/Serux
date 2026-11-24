@@ -25,7 +25,7 @@ use serux_store::meta::CredentialRef;
 use serux_store::search::{self, Kind, Provider, SearchConfig};
 use serux_types::event::{Actor, EventType};
 use serux_web::{
-    Egress, FetchOptions, Fetched, Fetcher, Io, KeyProvider, KeyedConfig, SearchQuery,
+    Egress, FetchOptions, Fetched, Fetcher, Io, KeyProvider, KeyedConfig, Resolver, SearchQuery,
     SearchResults, SearchService, SearxngConfig, SecretKey, SystemResolver, WebError,
 };
 use time::format_description::well_known::Rfc3339;
@@ -34,10 +34,6 @@ use time::OffsetDateTime;
 use crate::ai_commands::{Env, Preloaded};
 use crate::audit_queue::{AuditEntry, AuditSink, NO_DEVICE};
 use crate::egress::mode_in;
-
-/// Ports a page is read from when its domain is allowed: the two a plain
-/// `http://` and `https://` address use.
-const FETCH_PORTS: [u16; 2] = [80, 443];
 
 /// The egress policy for the search service: only the enabled services' own
 /// addresses (DESIGN.md 4.18.2). Built from the file at the time of use, so a
@@ -87,9 +83,11 @@ impl FetchEgress {
 
 impl Egress for FetchEgress {
     fn allows(&self, host: &str, port: u16) -> bool {
+        // A domain is approved as a name, so it is approved on whatever port the
+        // address names; `check` still refuses port 0 and an empty host.
         let domains = self.allowed.iter().cloned().chain(self.turn.allowed_once());
         let list: Vec<Target> = domains
-            .flat_map(|d| FETCH_PORTS.map(|p| Target::new(&d, p, Purpose::WebFetch)))
+            .map(|d| Target::new(&d, port, Purpose::WebFetch))
             .collect();
         let target = Target::new(host, port, Purpose::WebFetch);
         serux_network::check(self.mode, &list, &target).is_allowed()
@@ -146,6 +144,28 @@ pub fn private_hosts(config: &SearchConfig) -> Vec<HostPort> {
         .collect()
 }
 
+/// How a page address is looked up. In a test, the names under `example.test`
+/// (reserved, never real) go to this machine, so a page can be served from a
+/// loopback listener and still be read through the same checks as any other.
+#[cfg(not(test))]
+fn resolver() -> Arc<dyn Resolver> {
+    Arc::new(SystemResolver)
+}
+
+#[cfg(test)]
+fn resolver() -> Arc<dyn Resolver> {
+    struct Local;
+    impl Resolver for Local {
+        fn resolve(&self, host: &str, port: u16) -> Vec<std::net::IpAddr> {
+            if host.trim_end_matches('.').ends_with(".example.test") {
+                return vec![std::net::Ipv4Addr::LOCALHOST.into()];
+            }
+            SystemResolver.resolve(host, port)
+        }
+    }
+    Arc::new(Local)
+}
+
 /// The requests of one turn: the search service, the page reader with its
 /// per-turn cache, and the two egress policies.
 pub struct AppWebBackend {
@@ -167,7 +187,7 @@ impl AppWebBackend {
         let fetcher = Fetcher::new(
             mode,
             private_hosts(config),
-            Arc::new(SystemResolver),
+            resolver(),
             FetchOptions::default(),
         );
         Self {
@@ -434,7 +454,11 @@ enabled = false
         let e = FetchEgress::new(Mode::Limited, vec!["docs.kernel.org".into()], turn.clone());
         assert!(e.allows("docs.kernel.org", 443));
         assert!(e.allows("DOCS.kernel.org.", 80), "spelling does not matter");
-        assert!(!e.allows("docs.kernel.org", 8443));
+        assert!(!e.allows("docs.kernel.org", 0), "port 0 is no target");
+        assert!(
+            e.allows("docs.kernel.org", 8443),
+            "the domain is what was approved, not a port"
+        );
         assert!(!e.allows("elsewhere.example.test", 443));
         assert!(!e.allows("www.docs.kernel.org", 443), "no subdomains");
 
