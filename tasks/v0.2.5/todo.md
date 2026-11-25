@@ -14,7 +14,7 @@ product_version: v0.2.5
 
 # Serux v0.2.5 本机终端 todo
 
-> 评审稿。任务编号 T95 到 T109，接 v0.2.1 的 T94，下一版本从 T110 起。T109 是 plan P4 补加的，依赖 T95，排在 C0 之后，不占后面阶段的顺序。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
+> 评审稿。任务编号 T95 到 T111，接 v0.2.1 的 T94，下一版本从 T112 起。T109 是 plan P4 补加的，依赖 T95，排在 C0 之后。T110、T111 是 ADR-0050（SSH 口令保存，维护者 2026-11-25 决定）补加的，T105 依赖 T110。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
 >
 > 通用 verify 记作 `GATE`，同 v0.2.1：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`cargo deny check licenses`、`python -I tools/check-deps.py`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run check:contrast`、`npm run check:licenses`。M 层的 PTY 是真实的：Linux 用 `/bin/sh`，Windows 用 `cmd.exe`；模型用 `MockProvider`。
 
@@ -110,10 +110,20 @@ product_version: v0.2.5
 
 ## 阶段 4 选区引用
 
+- [ ] **T110 SSH 口令保存的后端（F-CRED-04，AC-154 到 AC-157 的后端部分，ADR-0050）**
+  - 验收：`serux-store` 计算引用名 `cred://<device_id>/ssh-<hash>`（表驱动：大小写、末尾点、端口、用户名区分大小写、结果是合法 slug）；`devices.json` 新字段 `ssh_passwords`（为空不写出，旧文件照常读，更新设备时原样带回）；`config.toml` 新表 `[ssh] offer_save_password`（缺省 `true`）。`ssh_session::connect` 返回这次当场询问得到的口令副本（只在“口令”方式）；`session_open_ssh` 和手动重连先读已保存的口令，有就不问；读出的口令被拒绝时失败种类是 `savedRejected`；认证成功后按 §4.14.2 的条件发 `savePassword` 询问，不阻塞连接；`session_answer` 接受 `{ promptId, save }`，保存时先写凭据库再写索引，索引写失败删掉凭据库条目；连接关闭时未答的保存询问释放、口令副本清零。新增 `device_ssh_passwords`、`device_ssh_password_delete`；删除设备时先删它的口令，删不掉不删设备。
+  - Verify：`cargo test -p serux-store ssh_password`；`cargo test -p serux-app ssh_password`（测试 SSH 服务器：保存后重连不问、换 user/host/port/设备会问、被拒绝报 `savedRejected`、各种不问的条件、关闭连接后回答失败、索引写失败回滚、删除顺序、删除设备）；金丝雀：保存后 `SERUX_HOME` 全文命中 0，询问事件和命令返回值命中 0；`GATE`。
+  - 依赖：T95。文件：`crates/serux-store/src/ssh_password.rs`（新）、`crates/serux-store/src/device.rs`、`crates/serux-store/src/config.rs`、`src-tauri/src/ssh_session.rs`、`src-tauri/src/ssh_commands.rs`、`src-tauri/src/ssh_prompt.rs`、`src-tauri/src/catalog.rs`、测试。规模：M 到 L，开工时如超过一天就拆成存储层和连接层两步提交。
+
+- [ ] **T111 SSH 口令保存的界面（AC-154、AC-156 的窗口部分）**
+  - 验收：`savePassword` 询问框按 §4.14.2：标题、两个按钮、焦点在“不保存”、Esc 等于不保存、“不再询问”两个按钮都生效并写 `ssh.offer_save_password`；保存失败时一句本地化原因；设备窗口“已保存的 SSH 口令”一节按 §3.7；设置窗口“SSH”一节的复选框；`ssh.failed.savedRejected` 文案。字符串走 `t()`，颜色读 `--srx-*`。
+  - Verify：`npm test -- SavePasswordPrompt DevicePanel Settings`；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
+  - 依赖：T110。文件：`ui/src/ssh/SavePasswordPrompt.tsx`（新）、`ui/src/ssh/api.ts`、`ui/src/device/`、`ui/src/settings/`、i18n、测试。规模：M。
+
 - [ ] **T105 文字引用的后端：`Send.refs` 新变体、提示词包装、脱敏（AC-149、AC-37 的发送部分，spec D3、Q1）**
   - 验收：`Send.refs` 加文字引用变体（标签名、文字），来源由后端固定为 `human-pty`；上限 200 行、64 KiB，超过返回固定错误；去掉换行和制表符以外的控制字符；提示词里放进不可信数据块，带 `source="human-pty"`，与 `<device_output>` 一样转义结束标签；发送前预览和 `confirm_large` 的大小计算把它算在内；带文字引用的消息，脱敏器额外装入所有设备已存的凭据值（plan PD6），只在内存里用；脱敏出错整条不发（RL-08）。**第一步**确认“所有设备已存的凭据”从哪里枚举（plan §7），找不到可靠来源就停下问。
   - Verify：`cargo test -p serux-agent text_ref`（上限、控制字符、包装与转义、窗口给的来源被忽略）；`cargo test -p serux-app text_ref`（另一台设备的金丝雀口令出现在文字引用里时被替换；不带文字引用的消息不读其他设备的凭据；凭据库读取失败时不发；预览与发送内容一致；`chat.jsonl` 里是脱敏后的文字）；`GATE`。
-  - 依赖：T95。文件：`crates/serux-agent/src/events.rs`、`crates/serux-agent/src/prompt.rs`、`crates/serux-agent/src/turn.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。
+  - 依赖：T95、T110（Q1 的凭据来源是 `ssh_passwords`，ADR-0050 S8）。文件：`crates/serux-agent/src/events.rs`、`crates/serux-agent/src/prompt.rs`、`crates/serux-agent/src/turn.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。
 
 - [ ] **T106 窗口：本机终端选区的“问 AI”和“发送到对话”（AC-38、AC-39、AC-149 的窗口部分，AC-150）**
   - 验收：本机终端选区的浮条和 `Ctrl+I`、`Ctrl+L` 直接用选中的文字生成文字引用卡片，不走 `locateSelection`；卡片显示“Local pwsh · N 行”；超过上限时浮条提示选区过大，不生成卡片；去重按标签名加文字；“跳回原文”沿用按文字在终端缓冲里查找；没有选区时 `Ctrl+L` 照常清屏（AC-39）；只开本机终端、没有设备时这两个按钮也可用；侧栏输入框里选中文字不出现浮条。
