@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, "ai.css"), "utf8");
 
 function rule(selector: string): string {
-  const start = css.search(new RegExp(String.raw`(^|\n)${selector.replace(/[.[\]+]/g, (c) => "\\" + c)}\s*\{`));
+  const start = css.search(new RegExp(String.raw`(^|\n)${selector.replace(/[.[\]+*>]/g, (c) => "\\" + c)}\s*\{`));
   if (start < 0) {
     throw new Error(`rule not found: ${selector}`);
   }
@@ -17,7 +17,9 @@ function rule(selector: string): string {
 
 describe("user message style (mockup figure 5)", () => {
   it("has no frame, background or radius on the message itself", () => {
-    expect(css).not.toMatch(/\.srx-ai__msg--user\s*\{/);
+    // No rule for the user message alone; the line above a new question (below)
+    // is the separator between turns, not a frame of the message.
+    expect(css).not.toMatch(/(^|\n)\.srx-ai__msg--user\s*\{/);
     expect(rule(".srx-ai__msg")).not.toMatch(/border|background/);
   });
 
@@ -27,8 +29,9 @@ describe("user message style (mockup figure 5)", () => {
     expect(bar).toMatch(/var\(--srx-risk-r0\)/);
   });
 
-  it("separates consecutive messages with a 1px line", () => {
-    const sep = rule(".srx-ai__msg + .srx-ai__msg");
+  // Figure 15: a turn is one block; only a new FAE question gets the 1px line.
+  it("separates a new FAE question from what came before with a 1px line", () => {
+    const sep = rule(".srx-ai__list > * + .srx-ai__msg--user");
     expect(sep).toMatch(/border-top:\s*1px solid var\(--srx-line\)/);
   });
 });

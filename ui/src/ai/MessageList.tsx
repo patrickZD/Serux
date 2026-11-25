@@ -77,8 +77,9 @@ const MessageView = memo(function MessageView({
         </div>
       );
     case "reasoning":
+      // Figure 15: a line of its own, not a message block, so it gets no line above it.
       return (
-        <div className="srx-ai__msg" data-item={item.itemId}>
+        <div className="srx-ai__thinkrow" data-item={item.itemId}>
           <ThinkingBlock summary={item.summary} growing={growing} />
           {item.interrupted && <div className="srx-ai__flag">{t("ai.interrupted")}</div>}
         </div>
