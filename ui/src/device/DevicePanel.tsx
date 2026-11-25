@@ -1,6 +1,7 @@
 import "./device.css";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type HTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { endpointList, type EndpointView } from "../settings/endpointsApi";
@@ -45,6 +46,10 @@ function messageOf(reason: unknown): string {
  */
 function escapeKey(run: (() => void) | undefined) {
   return (e: React.KeyboardEvent) => {
+    // The device form is portaled out of the page; its keys bubble here through React only.
+    if (!e.currentTarget.contains(e.target as Node)) {
+      return;
+    }
     if (e.key === "Escape" && !e.defaultPrevented && run !== undefined) {
       e.preventDefault();
       run();
@@ -141,6 +146,7 @@ function PanelHead(props: {
   onTab: (tab: Tab) => void;
   onNew?: () => void;
   onClose?: () => void;
+  handleProps?: HTMLAttributes<HTMLElement>;
 }) {
   const { t } = useTranslation();
   const tabButton = (tab: Tab, label: string) => (
@@ -149,7 +155,7 @@ function PanelHead(props: {
     </button>
   );
   return (
-    <header className="srx-panel__hd">
+    <header className="srx-panel__hd" {...props.handleProps}>
       <h2 id={props.titleId}>{t("device.panelTitle")}</h2>
       <div role="tablist" className="srx-panel__tabs">
         {tabButton("devices", t("device.tabDevices"))}
@@ -293,7 +299,16 @@ function PanelBody(props: {
  * question open it only cancels the question (DESIGN.md 3.7, 2026-11-24). The
  * page takes the focus when it shows, so Escape works without a click first.
  */
-export function DevicePanel({ startNew = false, onClose }: { startNew?: boolean; onClose?: () => void }) {
+export function DevicePanel({
+  startNew = false,
+  onClose,
+  handleProps,
+}: {
+  startNew?: boolean;
+  onClose?: () => void;
+  /** Spread on the header when the panel sits in a window that is moved by it (AC-183). */
+  handleProps?: HTMLAttributes<HTMLElement>;
+}) {
   const titleId = useId();
   const { catalog, setCatalog, loadError } = useCatalog();
   const [mode, setMode] = useState<Mode>(startNew ? { kind: "new" } : { kind: "list" });
@@ -304,17 +319,19 @@ export function DevicePanel({ startNew = false, onClose }: { startNew?: boolean;
   useFocusWhenShown(page, mode.kind === "list" || catalog === null);
   const { deleting } = act;
 
-  if (mode.kind !== "list" && catalog !== null) {
-    return (
-      <DeviceForm
-        catalog={catalog}
-        initial={mode.kind === "edit" ? mode.device : undefined}
-        endpoints={endpoints}
-        onSubmit={act.save}
-        onCancel={() => setMode({ kind: "list" })}
-      />
-    );
-  }
+  const form =
+    mode.kind !== "list" && catalog !== null
+      ? createPortal(
+          <DeviceForm
+            catalog={catalog}
+            initial={mode.kind === "edit" ? mode.device : undefined}
+            endpoints={endpoints}
+            onSubmit={act.save}
+            onCancel={() => setMode({ kind: "list" })}
+          />,
+          document.body,
+        )
+      : null;
   return (
     <section
       className="srx-panel"
@@ -329,6 +346,7 @@ export function DevicePanel({ startNew = false, onClose }: { startNew?: boolean;
         onTab={setTab}
         onNew={catalog !== null && tab === "devices" ? () => setMode({ kind: "new" }) : undefined}
         onClose={onClose}
+        handleProps={handleProps}
       />
       <PanelBody
         catalog={catalog}
@@ -340,6 +358,7 @@ export function DevicePanel({ startNew = false, onClose }: { startNew?: boolean;
         onDelete={act.setDeleting}
       />
       {deleting !== null && <DeleteQuestion device={deleting} act={act} />}
+      {form}
     </section>
   );
 }

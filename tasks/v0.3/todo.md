@@ -60,7 +60,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-web fetch_guard`（`198.18.0.1`、`10.0.0.1` 两个用例）；`cargo test -p serux-agent web`；`npm test -- webTool steps`；`GATE`。
   - 依赖：C0。文件：`crates/serux-web/src/`、`crates/serux-agent/src/web/text.rs`、`ui/src/ai/webTool.ts`、`ui/src/i18n/*.json`、测试。规模：S。
 
-- [ ] **T119 设备管理改为弹窗（AC-183）**
+- [x] **T119 设备管理改为弹窗（AC-183）**
   - 验收：工具条“设备”打开居中模态窗口，带遮罩、能拖动（`useDraggable`）、`Esc` 关闭后焦点回到“设备”按钮；“设备 | 标签”两页和现在的内容相同；终端标签和 AI 侧栏在打开前后不重挂载，终端里的输出还在；按图 8 的新画面实现，和原型不同处在任务完成时说明。
   - Verify：`npm test -- DevicePanel App dialogs`（`dialogs.test.ts` 的弹窗规则覆盖新窗口）；浏览器截图对照图 8；`GATE`（前端）。
   - 依赖：C0（T114 的图 8）。文件：`ui/src/device/`、`ui/src/App.tsx`、`ui/src/theme/dialog.css`、测试。规模：M。

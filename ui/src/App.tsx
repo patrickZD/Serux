@@ -8,7 +8,7 @@ import { getCatalog, setDeviceAi, updateDevice, type Catalog } from "./device/ap
 import { AiPanel } from "./ai/AiPanel";
 import { useReferences } from "./ai/useReferences";
 import { liveAiApi } from "./ai/api";
-import { DevicePanel } from "./device/DevicePanel";
+import { DeviceModal } from "./device/DeviceModal";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
 import { ExportDialog } from "./export/ExportDialog";
@@ -127,6 +127,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The session type dialog: open or not, and the control to give the focus back to (DESIGN.md 3.1.17).
   const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
   const toolNewRef = useRef<HTMLButtonElement>(null);
+  const toolDevicesRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   // The model picked in the AI panel becomes the device's own endpoint (F-DEV-07). The other
   // AI settings are sent back as they are, so nothing else about the device changes.
@@ -788,6 +789,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       <Toolstrip
         onNew={openChooser}
         newRef={toolNewRef}
+        devicesRef={toolDevicesRef}
         onDevices={() => setDevicesOpen(true)}
       />
       <div className="srx-shell__body" style={paneLayout.style}>
@@ -829,7 +831,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           <div
             key={tab.connectionId}
             className="srx-shell__pane"
-            hidden={devicesOpen || tab.connectionId !== shell.selected}
+            hidden={tab.connectionId !== shell.selected}
             onKeyDownCapture={ended ? endedKeys(tab.connectionId, tab.kind === "local") : undefined}
           >
             <TerminalPanel
@@ -877,7 +879,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           </div>
           );
         })}
-        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (everOpened || config.settings.skipWelcome) && (
+        {shell.loaded && shell.tabs.length === 0 && (everOpened || config.settings.skipWelcome) && (
           <Home
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -903,7 +905,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
           />
         )}
-        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && !config.settings.skipWelcome && (
+        {shell.loaded && shell.tabs.length === 0 && !everOpened && !config.settings.skipWelcome && (
           <Welcome
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -924,17 +926,16 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           />
         )}
         {devicesOpen && (
-          <div className="srx-shell__pane">
-            {/* The close button is in the page's own header row (DESIGN.md 3.7, 2026-11-24). */}
-            <DevicePanel
-              key={newDeviceKey}
-              startNew={newDeviceKey > 0}
-              onClose={() => {
-                setDevicesOpen(false);
-                reloadCatalog();
-              }}
-            />
-          </div>
+          <DeviceModal
+            key={newDeviceKey}
+            startNew={newDeviceKey > 0}
+            onClose={() => {
+              setDevicesOpen(false);
+              reloadCatalog();
+              // The window closes with the focus inside it; the button that opened it is the way back.
+              requestAnimationFrame(() => toolDevicesRef.current?.focus());
+            }}
+          />
         )}
         <StatusBar
           count={shell.tabs.length}

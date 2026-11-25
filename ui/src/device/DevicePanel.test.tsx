@@ -257,6 +257,26 @@ describe("DevicePanel header (DESIGN.md 3.7, 2026-11-24)", () => {
     expect(document.activeElement).toBe(page());
   });
 
+  // AC-183: the form is portaled out of the window; its keys must not close the window.
+  it("keeps the list behind the device form, and an Escape in the form does not close the window", async () => {
+    const onClose = vi.fn();
+    render(<DevicePanel onClose={onClose} />);
+    await screen.findByText("Thor A");
+    fireEvent.click(screen.getByRole("button", { name: "New device" }));
+
+    expect(screen.getByText("Thor A")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /name/i }), { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("puts the window's drag handle props on the header", async () => {
+    render(<DevicePanel onClose={() => {}} handleProps={{ "data-drag-handle": "" } as never} />);
+    await screen.findByText("Thor A");
+
+    expect(document.querySelector("header.srx-panel__hd")?.hasAttribute("data-drag-handle")).toBe(true);
+  });
+
   it("lets Escape only cancel the delete question while it is open", async () => {
     const onClose = vi.fn();
     render(<DevicePanel onClose={onClose} />);

@@ -17,12 +17,15 @@ export function Toolstrip({
   onNew,
   newRef,
   onDevices,
+  devicesRef,
 }: {
   /** Opens the session type dialog, and gets the button to return the focus to (DESIGN.md 3.1.17). */
   onNew: (anchor: HTMLElement) => void;
   /** The New session button: where the focus goes back to when a key opened the dialog from nowhere. */
   newRef?: Ref<HTMLButtonElement>;
   onDevices: () => void;
+  /** The Devices button: where the focus goes back to when the device manager closes (AC-183). */
+  devicesRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation();
   return (
@@ -38,7 +41,7 @@ export function Toolstrip({
         <Icon name="newSession" size={22} />
         <span className="srx-tool__label">{t("shell.newSession")}</span>
       </button>
-      <button type="button" className="srx-tool" aria-label={t("app.devices")} onClick={onDevices}>
+      <button ref={devicesRef} type="button" className="srx-tool" aria-label={t("app.devices")} onClick={onDevices}>
         <Icon name="deviceHost" size={22} />
         <span className="srx-tool__label">{t("app.devices")}</span>
       </button>

@@ -860,7 +860,50 @@ describe("App device panel", () => {
     expect(screen.queryByTestId("device-panel")).toBeNull();
   });
 
-  it("keeps the open terminals mounted underneath, so their sessions are not restarted", async () => {
+  // AC-183: the device manager is a centered modal window, not a page that replaces the terminal.
+  it("opens as a modal dialog over the workspace, with a backdrop", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Device manager" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.closest(".srx-dialog-backdrop--center")).not.toBeNull();
+    expect(within(dialog).getByTestId("device-panel")).toBeTruthy();
+  });
+
+  it("leaves the terminal shown and the same node behind the window", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    const before = screen.getByTestId("terminal-com:n60-com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Devices" }));
+
+    const after = screen.getByTestId("terminal-com:n60-com");
+    expect(after).toBe(before);
+    expect(after.closest("[hidden]")).toBeNull();
+  });
+
+  it("closes on Escape and puts the focus back on the Devices button", async () => {
+    await ready();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "New SSH session" })).toBeTruthy());
+    const button = screen.getByRole("button", { name: "Devices" });
+    button.focus();
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Device manager" });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "Device manager" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Devices" })));
+  });
+
+  it("keeps the terminals mounted underneath, so their sessions are not restarted", async () => {
     await ready();
     h.sessions = [view()];
     render(<App />);

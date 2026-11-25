@@ -274,3 +274,25 @@
   outline: none;
   border-color: var(--srx-risk-r3);
 }
+
+/* The device manager window (AC-183): a card in the middle, scrolling inside itself. */
+.srx-nf.srx-devmodal {
+  display: flex;
+  flex-direction: column;
+  max-width: 820px;
+  max-height: calc(100vh - 56px);
+}
+
+.srx-devmodal .srx-panel {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.srx-devmodal .srx-panel__hd {
+  cursor: move;
+}
