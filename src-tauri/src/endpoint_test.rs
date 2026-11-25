@@ -43,6 +43,9 @@ pub enum TestEvent {
     Done {
         input_tokens: Option<u64>,
         output_tokens: Option<u64>,
+        /// From sending the request to the end of the answer, as the search test
+        /// reports its time. The tools probe before it is not counted.
+        elapsed_ms: u64,
     },
 }
 
@@ -163,6 +166,7 @@ async fn stream_turn(
     mode: Mode,
     emit: &mut (dyn FnMut(TestEvent) + Send),
 ) -> Result<(), EndpointError> {
+    let began = std::time::Instant::now();
     let mut stream = adapter
         .start(user_turn(), io)
         .await
@@ -174,6 +178,8 @@ async fn stream_turn(
                 emit(TestEvent::Done {
                     input_tokens: usage.map(|u| u.input_tokens),
                     output_tokens: usage.map(|u| u.output_tokens),
+                    // A test that ran for more than u64 milliseconds is not one.
+                    elapsed_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
                 });
             }
             // Thinking, tool calls and the rest are not part of a connection test.
@@ -393,6 +399,14 @@ mod tests {
             assert_eq!(result, Ok(()));
             assert_eq!(text_of(&events), "The port is up.");
             assert!(matches!(events.last(), Some(TestEvent::Done { .. })));
+            // How long the request took, as the search test reports it.
+            let Some(TestEvent::Done { elapsed_ms, .. }) = events.last() else {
+                unreachable!()
+            };
+            assert!(
+                *elapsed_ms < 10_000,
+                "a local fake answers at once: {elapsed_ms}"
+            );
             let request = fake.seen.lock().unwrap()[0].to_ascii_lowercase();
             assert!(request.contains(&format!("x-api-key: {}", KEY.to_ascii_lowercase())));
             assert_eq!(
@@ -539,9 +553,13 @@ mod tests {
         let done = serde_json::to_string(&TestEvent::Done {
             input_tokens: Some(3),
             output_tokens: Some(4),
+            elapsed_ms: 120,
         })
         .unwrap();
-        assert_eq!(done, r#"{"kind":"done","inputTokens":3,"outputTokens":4}"#);
+        assert_eq!(
+            done,
+            r#"{"kind":"done","inputTokens":3,"outputTokens":4,"elapsedMs":120}"#
+        );
         let probed = serde_json::to_string(&TestEvent::ToolsProbed { tools: "no".into() }).unwrap();
         assert_eq!(probed, r#"{"kind":"toolsProbed","tools":"no"}"#);
     }

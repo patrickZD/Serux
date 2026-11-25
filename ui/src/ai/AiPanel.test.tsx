@@ -347,7 +347,7 @@ describe("AiPanel: a quoted selection the backend rejects (v0.2.5)", () => {
 });
 
 describe("AiPanel: no connection open (AC-89)", () => {
-  const info = /No device connection available/;
+  const info = /No device connected/;
 
   it("never greys the chat out: box, Send and New chat work, and an info line explains", async () => {
     const { api } = await mount({ open: false, snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
@@ -369,20 +369,18 @@ describe("AiPanel: no connection open (AC-89)", () => {
     expect(screen.queryByText(info)).toBeNull();
   });
 
-  it("lets the person dismiss the line, and keeps it away for the rest of the window session", async () => {
-    const { view } = await mount({ open: false });
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText(info)).toBeNull();
+  // Maintainer 2026-11-25: the full-width bar above the box looked like an alert.
+  // It is a small state chip beside the model now, with nothing to close.
+  it("is a small chip beside the model picker above the box, not a bar, with no close button", async () => {
+    await mount({ open: false });
 
-    view.rerender(
-      <AiPanel api={createFakeAi()} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
-        onToggle={() => {}} onOpenSettings={() => {}} />,
-    );
-    view.rerender(
-      <AiPanel api={createFakeAi()} device="thor" connectionOpen={false} endpointsVersion={0} collapsed={false}
-        onToggle={() => {}} onOpenSettings={() => {}} />,
-    );
-    expect(screen.queryByText(info)).toBeNull();
+    const chip = screen.getByText(info).closest(".srx-ai__nodev") as HTMLElement;
+    expect(chip).not.toBeNull();
+    expect(chip.closest(".srx-ai__above")).not.toBeNull();
+    expect(chip.querySelector("svg[data-icon='unplug']")).not.toBeNull();
+    expect(chip.getAttribute("role")).toBe("status");
+    expect(document.querySelector(".srx-ai__info")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
   it("goes away when a connection opens", async () => {

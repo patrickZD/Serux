@@ -93,7 +93,7 @@ function fakeApi(): EndpointsApi {
         await pause(400);
         onEvent({ kind: "text", text: piece });
       }
-      onEvent({ kind: "done", inputTokens: 12, outputTokens: 2 });
+      onEvent({ kind: "done", inputTokens: 12, outputTokens: 2, elapsedMs: 820 });
     },
     // A rough copy of the backend's model table, enough to see the field change.
     efforts: async (model) => {

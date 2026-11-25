@@ -407,12 +407,13 @@ describe("delete, default and test", () => {
       on({ kind: "toolsProbed", tools: "no" });
       on({ kind: "text", text: "po" });
       on({ kind: "text", text: "ng" });
-      on({ kind: "done", inputTokens: 5, outputTokens: 2 });
+      on({ kind: "done", inputTokens: 5, outputTokens: 2, elapsedMs: 840 });
     });
     const api = setup([view(), lab()], { test });
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
     fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
-    const ok = await within(row("Lab vLLM")).findByText("Test connected");
+    // Like the search test, the time it took is said (maintainer 2026-11-25).
+    const ok = await within(row("Lab vLLM")).findByText("Test connected in 840 ms.");
     expect(api.test).toHaveBeenCalledWith("lab", expect.any(Function));
     expect(ok.classList.contains("srx-ep__ok")).toBe(true);
     expect(row("Lab vLLM").textContent).not.toMatch(/pong/);

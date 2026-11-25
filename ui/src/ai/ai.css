@@ -220,22 +220,22 @@
   line-height: 1.5;
 }
 
-.srx-ai__info {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 12px;
-  padding: 6px 4px 6px 8px;
-  font-size: 11.5px;
+/* No device connection open: a ghost chip beside the model picker, as the
+   mockup draws the chips above the box (`.chip.ghost`). A state, not an alert. */
+.srx-ai__nodev {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 9px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--srx-fg-muted);
-  background: var(--srx-bg-raised);
-  border-left: 3px solid var(--srx-accent-primary);
-  border-radius: 4px;
-}
-
-.srx-ai__info span {
-  flex: 1;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 14px;
+  cursor: default;
 }
 
 .srx-ai__status,

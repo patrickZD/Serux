@@ -52,10 +52,12 @@ interface TestState {
   text: string;
   tools: "yes" | "no" | null;
   done: boolean;
+  /** How long the request took, from the backend's `done`. */
+  elapsedMs: number | null;
   failure: EndpointFailure | null;
 }
 
-const IDLE: TestState = { running: false, text: "", tools: null, done: false, failure: null };
+const IDLE: TestState = { running: false, text: "", tools: null, done: false, elapsedMs: null, failure: null };
 
 function applyEvent(state: TestState, event: TestEvent): TestState {
   switch (event.kind) {
@@ -64,7 +66,7 @@ function applyEvent(state: TestState, event: TestEvent): TestState {
     case "toolsProbed":
       return { ...state, tools: event.tools };
     case "done":
-      return { ...state, done: true };
+      return { ...state, done: true, elapsedMs: event.elapsedMs };
   }
 }
 
@@ -82,7 +84,13 @@ function TestResult({ state }: { state: TestState }) {
   }
   return (
     <div className="srx-ep__result" aria-live="polite">
-      {state.done && <p className="srx-ep__ok">{t("endpoints.test.connected")}</p>}
+      {state.done && (
+        <p className="srx-ep__ok">
+          {state.elapsedMs === null
+            ? t("endpoints.test.connected")
+            : t("endpoints.test.connectedIn", { ms: state.elapsedMs })}
+        </p>
+      )}
       {state.tools === "yes" && <p>{t("endpoints.test.toolsYes")}</p>}
       {state.tools === "no" && <p>{t("endpoints.test.toolsNo")}</p>}
     </div>
