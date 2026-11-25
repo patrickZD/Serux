@@ -902,6 +902,7 @@
         "disabled": "No search service is enabled.",
         "notAllowed": "The network settings do not allow this.",
         "private": "Local and private addresses cannot be read.",
+        "privateResolved": "The domain resolved to a private address, so it cannot be read. Is a proxy running?",
         "invalid": "The address is not valid.",
         "userDenied": "You declined this.",
         "quota": "The limit for this turn is used up.",

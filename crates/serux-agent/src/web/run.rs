@@ -86,6 +86,7 @@ fn outcome_of(e: WebError) -> (&'static str, &'static str) {
         WebError::Timeout => ("error", "timeout"),
         WebError::InvalidUrl => ("error", "invalid"),
         WebError::PrivateAddress => ("denied", "private"),
+        WebError::PrivateResolved => ("denied", "private_resolved"),
         WebError::Unsupported(_) => ("error", "unsupported"),
         WebError::HttpStatus(_) => ("error", "http_status"),
         WebError::Unreachable | WebError::BadResponse(_) | WebError::BadConfig(_) => {

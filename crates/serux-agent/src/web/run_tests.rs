@@ -378,6 +378,7 @@ fn web_run_every_service_error_has_its_own_fixed_text_and_no_detail() {
         (WebError::BadConfig("secret detail"), text::UNREACHABLE),
         (WebError::InvalidUrl, text::INVALID),
         (WebError::PrivateAddress, text::PRIVATE),
+        (WebError::PrivateResolved, text::PRIVATE_RESOLVED),
         (WebError::Unsupported("pdf"), text::UNSUPPORTED),
         (WebError::HttpStatus(404), text::HTTP_STATUS),
     ];

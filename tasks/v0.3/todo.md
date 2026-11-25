@@ -55,7 +55,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-store config`；`npm test -- Welcome App settings`；`GATE`。
   - 依赖：C0。文件：`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`、`ui/src/shell/Welcome.tsx`、`ui/src/settings/`、测试。规模：M。
 
-- [ ] **T118 域名解析到内网时提示代理（AC-175）**
+- [x] **T118 域名解析到内网时提示代理（AC-175）**
   - 验收：新增固定错误类别，只用于没填代理、域名在本机解析后落在回环、私网、链路本地或保留地址；卡片文字“域名解析到了内网地址，不能读取。是否开着代理？”，回传模型的固定文字按 spec §3.1；URL 里直接写内网地址时仍是原来的文字；新文字进 `ui/src/ai/webTool.ts` 的对照表（`text.rs` 的测试会检查）。
   - Verify：`cargo test -p serux-web fetch_guard`（`198.18.0.1`、`10.0.0.1` 两个用例）；`cargo test -p serux-agent web`；`npm test -- webTool steps`；`GATE`。
   - 依赖：C0。文件：`crates/serux-web/src/`、`crates/serux-agent/src/web/text.rs`、`ui/src/ai/webTool.ts`、`ui/src/i18n/*.json`、测试。规模：S。

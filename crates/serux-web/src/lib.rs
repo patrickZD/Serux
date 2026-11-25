@@ -109,6 +109,11 @@ pub enum WebError {
     /// The name resolves to this machine, the local network or a reserved address,
     /// and the user did not list that host and port.
     PrivateAddress,
+    /// A name that was looked up on this machine and came back as a loopback,
+    /// private, link-local or reserved address (AC-175). Only without a proxy: a
+    /// proxy's fake-ip mode answers every name this way, so the person is asked
+    /// whether one is running instead of being told the page is private.
+    PrivateResolved,
     /// A content type or encoding that is not read.
     Unsupported(&'static str),
     /// The site answered with this status. Not retried.
@@ -128,6 +133,9 @@ impl fmt::Display for WebError {
             WebError::InvalidUrl => f.write_str("not an address that can be read"),
             WebError::PrivateAddress => {
                 f.write_str("the address is on this machine or a private network")
+            }
+            WebError::PrivateResolved => {
+                f.write_str("the name resolved to this machine or a private network")
             }
             WebError::Unsupported(what) => write!(f, "unsupported {what}"),
             WebError::HttpStatus(code) => write!(f, "the site answered {code}"),

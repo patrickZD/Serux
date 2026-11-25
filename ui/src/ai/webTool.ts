@@ -19,6 +19,7 @@ export const WEB_ERROR_TEXTS: ReadonlyArray<readonly [string, string]> = [
   ["没有已启用的联网搜索服务，联网工具不可用。请 FAE 在设置里添加并启用。", "disabled"],
   ["网络策略不允许访问这个目标，没有发出请求。", "notAllowed"],
   ["目标是本机或内网地址，不能读取。", "private"],
+  ["域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。", "privateResolved"],
   ["地址无效：只能读取不含用户名和口令的 http 或 https 地址。", "invalid"],
   ["用户拒绝了这次联网，本回合不再询问。请基于已有信息回答。", "userDenied"],
   ["本回合的联网次数已用完。请基于已读到的内容给出结论。", "quota"],

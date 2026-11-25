@@ -209,9 +209,12 @@ impl Fetcher {
             Ok(ip) => vec![ip],
             Err(_) => self.lookup(host, port).await,
         };
+        let literal = host.parse::<IpAddr>().is_ok();
         pins.pin(self.mode, host, port, &resolved, &self.private_hosts)
             .map_err(|deny| match deny {
                 DialDeny::NoAddress => WebError::Unreachable,
+                // A name that came back non-public may be a proxy's fake-ip answer.
+                DialDeny::Private if !literal => WebError::PrivateResolved,
                 DialDeny::Private | DialDeny::Offline => WebError::PrivateAddress,
             })
     }

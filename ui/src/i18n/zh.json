@@ -902,6 +902,7 @@
         "disabled": "没有已启用的搜索服务。",
         "notAllowed": "网络设置不允许这样做。",
         "private": "不能读取本机和内网地址。",
+        "privateResolved": "域名解析到了内网地址，不能读取。是否开着代理？",
         "invalid": "地址无效。",
         "userDenied": "你拒绝了这次联网。",
         "quota": "本回合的次数已用完。",

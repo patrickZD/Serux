@@ -19,6 +19,18 @@ describe("webTool", () => {
     expect(isWebTool("read_terminal") || isWebTool("web_search_20250305")).toBe(false);
   });
 
+  // AC-175: a name that resolved to a private address asks about a proxy; a literal private address keeps the old words.
+  it("tells a resolved private name from a private address written in the URL", () => {
+    const resolved = "域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。";
+    const literal = "目标是本机或内网地址，不能读取。";
+
+    expect(webErrorKey(resolved)).toBe("privateResolved");
+    expect(webErrorKey(literal)).toBe("private");
+    expect(zh.ai.web.error.privateResolved).toBe("域名解析到了内网地址，不能读取。是否开着代理？");
+    expect(en.ai.web.error.privateResolved).toMatch(/proxy/i);
+    expect(zh.ai.web.error.private).toBe("不能读取本机和内网地址。");
+  });
+
   it("reads the query and the host from the arguments, and nothing from a half-written one", () => {
     expect(searchQuery('{"query":"kernel oops"}')).toBe("kernel oops");
     expect(searchQuery('{"query":"  "}')).toBeNull();

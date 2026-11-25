@@ -233,7 +233,7 @@ fn a_name_that_resolves_to_a_private_address_is_refused_before_any_connection() 
 
         let got = get(&f, &format!("http://docs.example.test:{}/", server.port())).await;
 
-        assert_eq!(got.unwrap_err(), WebError::PrivateAddress);
+        assert_eq!(got.unwrap_err(), WebError::PrivateResolved);
         assert_eq!(server.hits(), 0);
     });
 }
@@ -263,7 +263,7 @@ fn every_kind_of_non_public_address_is_refused() {
 
             let got = get(&f, "http://docs.example.test:9/").await;
 
-            assert_eq!(got.unwrap_err(), WebError::PrivateAddress, "{ip}");
+            assert_eq!(got.unwrap_err(), WebError::PrivateResolved, "{ip}");
         }
     });
 }
@@ -280,7 +280,26 @@ fn a_mixed_answer_with_one_private_address_is_refused_whole() {
 
         let got = get(&f, "http://docs.example.test:9/").await;
 
-        assert_eq!(got.unwrap_err(), WebError::PrivateAddress);
+        assert_eq!(got.unwrap_err(), WebError::PrivateResolved);
+    });
+}
+
+// AC-175: a proxy's fake-ip mode resolves every name to an address like these.
+#[test]
+fn a_name_that_resolves_to_a_fake_ip_or_private_address_says_so_for_the_proxy_hint() {
+    run(async {
+        for ip in ["198.18.0.1", "10.0.0.1"] {
+            let f = Fetcher::new(
+                Mode::Limited,
+                vec![],
+                Script::new(vec![vec![ip]]),
+                options(),
+            );
+
+            let got = get(&f, "http://docs.example.test:9/").await;
+
+            assert_eq!(got.unwrap_err(), WebError::PrivateResolved, "{ip}");
+        }
     });
 }
 
@@ -331,8 +350,8 @@ fn a_host_and_port_the_user_listed_may_be_private_and_only_that_one() {
         .await;
 
         assert!(matches!(listed, Ok(Fetched::Page(_))), "{listed:?}");
-        assert_eq!(other_name.unwrap_err(), WebError::PrivateAddress);
-        assert_eq!(other_port.unwrap_err(), WebError::PrivateAddress);
+        assert_eq!(other_name.unwrap_err(), WebError::PrivateResolved);
+        assert_eq!(other_port.unwrap_err(), WebError::PrivateResolved);
     });
 }
 
@@ -560,7 +579,7 @@ fn a_refused_target_is_asked_about_again_each_time() {
         for _ in 0..2 {
             assert_eq!(
                 get(&f, "http://docs.example.test:9/").await.unwrap_err(),
-                WebError::PrivateAddress
+                WebError::PrivateResolved
             );
         }
     });

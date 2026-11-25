@@ -10,6 +10,10 @@ use crate::redact::web::WebRedactError;
 pub const DISABLED: &str = "没有已启用的联网搜索服务，联网工具不可用。请 FAE 在设置里添加并启用。";
 pub const NOT_ALLOWED: &str = "网络策略不允许访问这个目标，没有发出请求。";
 pub const PRIVATE: &str = "目标是本机或内网地址，不能读取。";
+/// AC-175: only when no proxy is set and a name was looked up here and came back
+/// non-public. Written to be acted on: it names the one thing for the FAE to check.
+pub const PRIVATE_RESOLVED: &str =
+    "域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。";
 pub const INVALID: &str = "地址无效：只能读取不含用户名和口令的 http 或 https 地址。";
 pub const USER_DENIED: &str = "用户拒绝了这次联网，本回合不再询问。请基于已有信息回答。";
 pub const QUOTA: &str = "本回合的联网次数已用完。请基于已读到的内容给出结论。";
@@ -51,6 +55,7 @@ pub fn web_error(error: WebError) -> &'static str {
         WebError::Unreachable | WebError::BadResponse(_) | WebError::BadConfig(_) => UNREACHABLE,
         WebError::InvalidUrl => INVALID,
         WebError::PrivateAddress => PRIVATE,
+        WebError::PrivateResolved => PRIVATE_RESOLVED,
         WebError::Unsupported(_) => UNSUPPORTED,
         WebError::HttpStatus(_) => HTTP_STATUS,
     }
@@ -74,6 +79,7 @@ mod tests {
             DISABLED,
             NOT_ALLOWED,
             PRIVATE,
+            PRIVATE_RESOLVED,
             INVALID,
             USER_DENIED,
             QUOTA,
