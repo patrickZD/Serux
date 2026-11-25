@@ -214,6 +214,14 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 use tauri::Manager;
                 app.state::<local_shell::LocalShells>().close_all();
+                // End the record of every open serial and SSH session, or the next
+                // start reports this quit as an interrupted run. Best effort: the
+                // app is going away and a failure here has nowhere to be shown.
+                if let Some(sessions) =
+                    app.try_state::<std::sync::Arc<device_session::DeviceSessions>>()
+                {
+                    let _ = sessions.close_all(time::OffsetDateTime::now_utc());
+                }
             }
         });
 }

@@ -231,6 +231,24 @@ impl DeviceSessions {
         Ok(())
     }
 
+    /// Close every open connection of every device, so each session ends with a
+    /// `session.ended` event. Called when the app quits: without it the next start
+    /// reports a normal quit as an interrupted run. A connection that cannot be
+    /// closed is skipped and counted, so one bad file does not leave the others open.
+    pub fn close_all(&self, now: OffsetDateTime) -> usize {
+        let open: Vec<(String, ConnectionId)> = lock(&self.inner)
+            .iter()
+            .flat_map(|(device, s)| {
+                s.open
+                    .values()
+                    .map(|o| (device.clone(), o.snapshot.id.clone()))
+            })
+            .collect();
+        open.iter()
+            .filter(|(device, id)| self.close(device, id, now).is_err())
+            .count()
+    }
+
     /// Record a connection state change (F-DEV-03).
     pub fn state_changed(
         &self,
@@ -520,6 +538,34 @@ mod tests {
 
     fn kinds(dir: &Path) -> Vec<EventType> {
         events(dir).iter().map(|e| e.event_type).collect()
+    }
+
+    /// Prove-It: quitting the app with a serial or SSH tab open left the session
+    /// without `session.ended`, so the next start said "last run did not close
+    /// properly" after a normal quit.
+    #[test]
+    fn closing_all_ends_every_open_session_so_the_next_start_finds_none_interrupted() {
+        let home = Home::new("close-all");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
+
+        let failed = sessions.close_all(at(5));
+
+        assert_eq!(failed, 0);
+        assert!(sessions.is_idle());
+        assert_eq!(kinds(&dir).last(), Some(&EventType::SessionEnded));
+        let report = serux_store::recover::recover_all(&home.0, at(10)).unwrap();
+        assert!(report.newly_interrupted.is_empty());
+    }
+
+    #[test]
+    fn closing_all_with_nothing_open_does_nothing() {
+        let home = Home::new("close-all-idle");
+        let sessions = DeviceSessions::new(home.0.clone());
+
+        assert_eq!(sessions.close_all(at(1)), 0);
+        assert!(!home.0.join("sessions").exists());
     }
 
     #[test]
