@@ -2943,8 +2943,9 @@ FAE 在本机终端选中一段输出，点浮条的“问 AI”或“发送到�
 
 - `limited` 下未批准的域名返回 `Deny(NotAllowed)`，由 `WebGate` 决定是否询问用户（§4.9.14）。`disabled` 下只放行回环：本机 SearXNG 可用，`web_fetch` 全部拒绝。
 - `web_fetch` 与 SSH 一样做两道检查。第一道在 `serux-agent`，按 URL 里的名字调用 `check`，在解析之前。第二道在 `serux-network` 提供的拨号器里：解析后的地址若是回环、私网（RFC 1918、`fc00::/7`）、链路本地（`169.254.0.0/16`、`fe80::/10`）、保留地址（含 IPv4 映射的 IPv6），在建立 TCP 前拒绝；通过后连接钉在检查过的 IP 上，防 DNS rebinding。`search.toml` 的 `allow_private_hosts` 里逐个列出的 `host:port` 是例外，它是列表，不是开关。实现：`serux-network::dial` 提供 `classify_addr`、`vet`、`Pins`，只做判定，不解析不连接，不引入依赖。判定对解析结果整体生效，混合应答里有一个非公网地址就整体拒绝；携带 IPv4 的 IPv6（映射、NAT64 `64:ff9b::/96`、6to4 `2002::/16`）按所携带的 IPv4 判定；`full` 模式也不关闭这一道；`disabled` 只放回环，例外列表不放宽它。`Pins` 按主机和端口保存本次读取的第一个通过判定的应答，之后的解析一律返回它，被拒的应答不保存。HTTP 客户端经 `reqwest::ClientBuilder::dns_resolver` 接入（reqwest 0.13，已核对源码：返回的地址即拨号地址，不再二次解析），接入在 T87。
+- 经代理的请求（v0.3，ADR-0052）：`check` 对目标和代理的 `host:port` 各判定一次，代理地址视为用户已配置，`disabled` 下代理必须是回环地址。第一道检查（按 URL 里的名字）照做；第二道（解析后地址）不在本机做，目标域名原样交给代理，由代理解析和检查，所以 DNS rebinding 防护不适用于这条路径。目标是回环地址或 `allow_private_hosts` 里的 `host:port` 时不经代理，两道检查照旧。没填代理而解析后地址落在内网段时，错误类别是 `PrivateResolved`（§4.9.14）。
 - 重定向不自动跟随。跨主机重定向（只增减 `www.` 除外）返回新 URL 和一句说明，模型再发一次 `web_fetch`，新域名重新走询问。同主机重定向最多跟随 3 次。
-- 请求头固定为 `User-Agent: Serux/<版本>`，不带 Cookie，不读系统代理和环境变量代理，`web_fetch` 直连。
+- 请求头固定为 `User-Agent: Serux/<版本>`，不带 Cookie，不读系统代理和环境变量代理。`search.toml` 没填 `proxy` 时 `web_fetch` 直连；填了 `proxy`（v0.3，ADR-0052）时 `web_search` 和 `web_fetch` 都经该代理。
 - 拒绝时向模型回传固定文字，不带目标；`check` 的拒绝写 `network.rejected`。会话记录的限制同 §4.18.1：事件写进对话的 `events.jsonl`。
 - 没有对话时不向任何搜索服务或网站发请求，没有心跳和后台探测，设置页的“测试连接”只在点击时发一次（AC-120）。
 
@@ -3184,7 +3185,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | RL-21 | Hook 只能升风险不能降。 | AC-27（ADR-0023） |
 | RL-22 | MCP 工具默认 R2，不绕过权限引擎。 | AC-28（ADR-0024） |
 | RL-23 | 记忆不含凭据，R2 结果和失败动作不入记忆候选。v1.0 只有个人记忆（ADR-0026）。 | AC-29 |
-| RL-24 | 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。`web_fetch` 在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里 | AC-46、AC-66、AC-108、AC-113（ADR-0029、ADR-0044） |
+| RL-24 | 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。直连的 `web_fetch` 请求在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里。经用户在 `search.toml` 配置的代理出去的请求，不在本机解析目标域名，这一道检查交给代理；代理地址和目标各过一次 `check`。 | AC-46、AC-66、AC-108、AC-113（ADR-0029、ADR-0044） |
 | RL-25 | Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。 | AC-30（ADR-0030） |
 | RL-26 | 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户选中并点“问 AI”或“发送到对话”后，作为文字引用进入用户消息，来源标 `human-pty`，先经 RL-08 脱敏。`human-pty` 指对话记录里的来源标记，本机终端自己没有审计事件 | AC-37、AC-149（ADR-0033、ADR-0049） |
 | RL-27 | 快捷键按作用域分派。同作用域内键位唯一；跨作用域可复用。`keymap.toml` 损坏时回落默认。 | AC-34（ADR-0032） |

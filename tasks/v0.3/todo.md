@@ -25,7 +25,7 @@ product_version: v0.3
   - Verify：`DOCS`；`grep -c "AC-1[5-8][0-9]"` 对照 spec §4.2 逐条；人工对照 plan §3 逐项勾。
   - 依赖：无。文件：`docs/DESIGN.md`。规模：L（全是文档）。
 
-- [ ] **T113 新增 ADR：串口登录口令、联网经代理、标签色相；更新 ADR-0030、ADR-0034、ADR-0042**
+- [x] **T113 新增 ADR：串口登录口令、联网经代理、标签色相；更新 ADR-0030、ADR-0034、ADR-0042**
   - 验收：三条新 ADR 写明 scope、决策、被修订的条目、失败情况和验证方式；代理 ADR 写明 RL-24 的新措辞（直连的请求做解析后检查并钉住连接，经代理的请求这一道交给代理），并在 DESIGN §5 和 `CLAUDE.md` 同步；ADR-0030 改为 `accepted`，限定 `conv` 作用域；ADR-0034 的内联对话按 spec Q14 到 Q16；索引 `docs/decisions/README.md` 更新。
   - Verify：`DOCS`；`grep` 确认 `CLAUDE.md` 和 DESIGN §5 的 RL-24 一字不差。
   - 依赖：T112。文件：`docs/decisions/`、`docs/DESIGN.md`、`CLAUDE.md`。规模：M。

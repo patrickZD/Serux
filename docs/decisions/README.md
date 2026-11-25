@@ -48,24 +48,27 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0027](0027-risk-ui-and-command-palette.md) | 风险等级 UI 内部化 + 命令面板 | proposed | 2026-11-15 |
 | [ADR-0028](0028-title-bar-and-window-chrome.md) | 自绘标题栏与窗口外壳 | proposed | 2026-11-15 |
 | [ADR-0029](0029-network-capability.md) | 联网能力分层与未来扩展口子 | proposed | 2026-11-15 |
-| [ADR-0030](0030-checkpoint-rollback.md) | 对话 Checkpoint 与回退（三级作用域） | proposed | 2026-11-16 |
+| [ADR-0030](0030-checkpoint-rollback.md) | 对话 Checkpoint 与回退（三级作用域；`conv` 作用域 accepted，`local`、`full` 仍 proposed） | accepted | 2026-11-26 |
 | [ADR-0031](0031-concurrent-sidebar-chats.md) | 侧栏多并发 AI 会话（chat-tabs） | proposed | 2026-11-16 |
 | [ADR-0032](0032-keyboard-shortcuts.md) | 快捷键机制（命令注册表 + 作用域分派） | proposed | 2026-11-16 |
 | [ADR-0033](0033-pwsh-native-embed.md) | PowerShell 本机终端走原生 PTY，不自制输入 | proposed | 2026-11-16 |
-| [ADR-0034](0034-selection-ask-ai-scope.md) | 选中即问 AI 的作用范围（终端输出类区域，非输入框） | proposed | 2026-11-16 |
+| [ADR-0034](0034-selection-ask-ai-scope.md) | 选中即问 AI 的作用范围（终端输出类区域，非输入框；v0.3 内联对话口径） | accepted | 2026-11-26 |
 | [ADR-0035](0035-welcome-and-session-hub.md) | 首次启动欢迎屏与会话工具条 | proposed | 2026-11-16 |
 | [ADR-0036](0036-titlebar-button-order.md) | 标题栏按钮顺序与设置入口位置（修订 ADR-0028） | proposed | 2026-11-16 |
 | [ADR-0037](0037-ai-end-to-end-automation.md) | AI 端到端自动化操作串口和 SSH（否决建议级） | proposed | 2026-11-16 |
 | [ADR-0038](0038-connection-naming.md) | 连接与串口命名规则 | proposed | 2026-11-16 |
 | [ADR-0039](0039-no-telemetry.md) | 遥测立场：零外发 | proposed | 2026-11-16 |
 | [ADR-0040](0040-sandbox-independent-of-model-provider.md) | 使用第三方 API 不等于把沙盒也外包 | proposed | 2026-11-16 |
-| [ADR-0041](0041-customer-tags-and-local-stats.md) | 客户标签与本地月度统计 | proposed | 2026-11-17 |
-| [ADR-0042](0042-observe-execute-button.md) | 只读模式下建议命令的"执行"按钮 | proposed | 2026-11-17 |
+| [ADR-0041](0041-customer-tags-and-local-stats.md) | 客户标签与本地月度统计（6 色色板由 ADR-0053 修订） | proposed | 2026-11-17 |
+| [ADR-0042](0042-observe-execute-button.md) | 只读模式下建议命令的"执行"按钮 | accepted | 2026-11-26 |
 | [ADR-0043](0043-ai-backend-architecture.md) | AI 后端架构：操作与事件协议、只读工具的类型保证、受类型约束的出口 | proposed | 2026-11-21 |
-| [ADR-0044](0044-ai-web-tools.md) | AI 联网搜索与网页读取：客户端工具与外发约束 | accepted | 2026-11-22 |
+| [ADR-0044](0044-ai-web-tools.md) | AI 联网搜索与网页读取：客户端工具与外发约束（`web_fetch` 直连一条由 ADR-0052 修订） | accepted | 2026-11-22 |
 | [ADR-0045](0045-plugin-and-workflow-extension.md) | 插件与工作流扩展体系：声明式插件包、封闭步骤类型的工作流、经权限引擎的设备动作 | proposed | 2026-11-22 |
 | [ADR-0046](0046-conversation-history-and-resume.md) | 对话历史与恢复：对话不绑连接，独立目录，从 chat.jsonl 重建 | proposed | 2026-11-22 |
 | [ADR-0047](0047-open-links-in-system-browser.md) | 在系统浏览器里打开链接：窄命令、双端校验、陌生域名先确认 | accepted | 2026-11-22 |
 | [ADR-0048](0048-drop-first-send-consent.md) | 去掉向 cloud 端点首次外发的确认框，脱敏、预览和审计保留（修订 RL-08） | accepted | 2026-11-23 |
 | [ADR-0049](0049-local-terminal-isolation.md) | 本机终端的隔离、审计口径与独立标识（修订 ADR-0021、ADR-0033、ADR-0034、ADR-0038） | accepted | 2026-11-24 |
 | [ADR-0050](0050-save-ssh-password.md) | SSH 登录成功后询问是否保存口令，并作为本机终端文字引用的脱敏比对来源 | accepted | 2026-11-25 |
+| [ADR-0051](0051-serial-login-password.md) | 串口 login 的口令来源与保存 | proposed | 2026-11-26 |
+| [ADR-0052](0052-web-tools-via-proxy.md) | 联网工具经用户配置的 HTTP 代理，修订 RL-24 | proposed | 2026-11-26 |
+| [ADR-0053](0053-tag-hue-palette.md) | 客户标签改用 24 色相色盘，磁盘存色相编号（修订 ADR-0041） | proposed | 2026-11-26 |

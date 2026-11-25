@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,9 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-11-16。
+`accepted`（只限 `conv` 作用域），2026-11-26。原 `proposed`，2026-11-16。v0.3 只做 `conv`（spec Q21，维护者 2026-11-25）。`local`、`full` 依赖 host-work 目录、Skill 草稿和记忆，这些功能未实现，两个作用域保持 `proposed`，随对应功能版本再评审。
+
+**v0.3 对 `conv` 的补充。** Checkpoint 存在对话目录 `<SERUX_HOME>/conversations/<conversation_id>/checkpoints/<checkpoint_id>.json`（字段见 DESIGN §4.13.3），不在会话目录，因为对话不绑连接（ADR-0046）。每个对话最多保留 50 个。`checkpoint.rollback` 写进对话的 `events.jsonl`。回退弹层写明之后的消息数、工具调用数、发往设备的字节数、是否有待审批动作，并写明“设备上已经执行的命令不会撤销”。回退后之后的消息折叠成“已跳过 N 条”，可展开还原，也可以从这里改写后重发；之后发的新消息里模型看不到被跳过的消息。手动 `Ctrl+Shift+Z` 随 `local`、`full` 一起做，不在本版。
 
 ## 上下文
 

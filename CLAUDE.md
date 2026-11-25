@@ -149,7 +149,7 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-21 Hook 只能升风险不能降。
 - RL-22 MCP 工具默认 R2，不绕过权限引擎。
 - RL-23 记忆不含凭据，R2 结果和失败动作不入记忆候选。v1.0 只有个人记忆（ADR-0026）。
-- RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。`web_fetch` 在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里。
+- RL-24 所有联网走 `serux-network::check`，`limited` 模式白名单外拒绝。用途为 `ssh`、`model`、`web_search`、`web_fetch`，新增用途先改本条。直连的 `web_fetch` 请求在解析后的地址上再检查一次并钉住连接，回环、私网、链路本地地址在建立连接前拒绝，除非该 `host:port` 在用户配置的 `allow_private_hosts` 里。经用户在 `search.toml` 配置的代理出去的请求，不在本机解析目标域名，这一道检查交给代理；代理地址和目标各过一次 `check`。
 - RL-25 Checkpoint 回退不撤销已发出的设备字节、不改审计。审计只追加。
 - RL-26 本机 PTY（PowerShell / bash tab）的键入不进 AI 上下文；输出仅在用户选中并点“问 AI”或“发送到对话”后，作为文字引用进入用户消息，来源标 `human-pty`，先脱敏。`human-pty` 指对话记录里的来源标记，本机终端自己没有审计事件。
 - RL-27 快捷键按作用域分派。同作用域内键位唯一；跨作用域可复用。`keymap.toml` 损坏时回落默认。

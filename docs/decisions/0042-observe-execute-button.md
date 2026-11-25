@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-11-17。维护者决定：只读（`observe`）模式下，AI 建议命令旁加"执行"按钮，FAE 点击后命令发送到串口或 SSH。本 ADR 取代 ADR-0037 中"按此执行"按钮的部分，按钮名改为"执行"。同日维护者确认分级处理方式（低风险点击即放行，高风险二次确认，R3 禁用）和 `UserClickedSuggestion` 判定来源，DESIGN.md §4.8.4 已同步。
+`accepted`，2026-11-26（v0.3 随执行引擎和权限引擎实现，AC-07）。原 `proposed`，2026-11-17。维护者决定：只读（`observe`）模式下，AI 建议命令旁加"执行"按钮，FAE 点击后命令发送到串口或 SSH。本 ADR 取代 ADR-0037 中"按此执行"按钮的部分，按钮名改为"执行"。同日维护者确认分级处理方式（低风险点击即放行，高风险二次确认，R3 禁用）和 `UserClickedSuggestion` 判定来源，DESIGN.md §4.8.4 已同步。
 
 ## 上下文
 

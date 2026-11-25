@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-11-16。修订 ADR-0027 "终端选中即问 AI" 一节的按钮命名和快捷键。
+`accepted`，2026-11-26（v0.3 内联对话按下面的口径实现）。原 `proposed`，2026-11-16。修订 ADR-0027 "终端选中即问 AI" 一节的按钮命名和快捷键。
 
 ## 上下文
 
@@ -40,6 +40,13 @@ superseded_by: null
 | AI 侧栏输入框 | 否 | 草稿本来就要发给 AI |
 | AI 消息、问题确认卡片、审批卡片 | 否 | 内容已在会话上下文里。需要引用某条消息时，后续单独设计"引用回复" |
 | 设置面板等其他界面 | 否 | |
+
+### v0.3 内联对话的口径（spec Q14 到 Q16，2026-11-26）
+
+- 内联对话是一个新对话，照常存进对话历史。“转到侧栏”时它成为侧栏的当前对话，侧栏原来的对话留在历史里，能从历史找回。同一时刻只开一个内联对话。
+- 只给读取工具和联网工具，不给执行工具。AI 想执行时在回复里写建议，FAE 点“转到侧栏”后在侧栏执行。转到侧栏时按侧栏的工具集重新开始下一回合。
+- 实现用 xterm.js 6.0.0 的 `registerMarker` 加 `registerDecoration`（proposed API，需开 `allowProposedApi`），把内联对话盖在选中行的下一行，最多 10 行，上下各留一条阴影。盖在后面几行上面，关闭后才看得见被盖住的行，不往终端缓冲区插空行，所以不会打乱设备发来的光标定位序列。内联对话的内容在固定高度内滚动。
+- 选区来自本机终端时内容先脱敏，来源标 `human-pty`（RL-26）。设备输出和模型输出按纯文本显示（RL-15）。
 
 ### 三个按钮
 
