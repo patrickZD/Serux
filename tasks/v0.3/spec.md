@@ -14,7 +14,7 @@ product_version: v0.3
 
 # Serux v0.3 AI 在 SSH 和串口上执行 spec
 
-> 评审稿。§7 的 Q1 到 Q6 维护者 2026-11-25 按倾向批准，Q6 的方案按维护者的追问改过（见 §7）。范围来源是 `docs/ROADMAP.md` 的 v0.3 和 v0.4，两版由维护者 2026-11-25 合并为本版（§2 D1）。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.2.5 的 T111，从 T112 起。新增验收编号从 AC-159 起。本版按 `DESIGN.md` §3.2 到 §3.5、§4.6 到 §4.8 的现有设计实现，只写版本边界、验收和需要评审的取舍，设计正文不在这里重写。
+> 评审稿。§7 的 Q1 到 Q6 维护者 2026-11-25 按倾向批准，Q6 的方案按维护者的追问改过（见 §7）。范围来源是 `docs/ROADMAP.md` 的 v0.3 和 v0.4，两版由维护者 2026-11-25 合并为本版（§2 D1）。同日维护者把联网工具经代理、域名解析到内网地址时的提示并入本版（§2 D3、D4，§7 Q7、Q8），这两项 ROADMAP 里没有，由 T112 补上。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.2.5 的 T111，从 T112 起。新增验收编号从 AC-159 起。本版按 `DESIGN.md` §3.2 到 §3.5、§4.6 到 §4.8 的现有设计实现，只写版本边界、验收和需要评审的取舍，设计正文不在这里重写。
 
 ## 1. 目标
 
@@ -24,6 +24,8 @@ FAE 在 AI 侧栏描述现象，AI 能在 SSH 和串口上的 Linux shell 里执
 
 FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Agent 循环或模型（RL-05）。设备重启后，AI 能等到登录提示，由 Serux 代填用户名和口令登录，模型看不到口令（RL-03）。
 
+开着代理的 FAE 可以在设置里填本机代理地址，AI 的联网搜索和网页读取经这个代理出去。没填代理、域名解析到本机或内网地址时（代理的 fake-ip 模式会这样），卡片问 FAE 是否开着代理。
+
 用户是 FAE。平台按 PRD：Windows 10 1809 及以上和 Windows 11，Ubuntu 22.04 和 24.04，只支持 x64。
 
 ## 2. 已定的取舍（维护者 2026-11-25）
@@ -32,6 +34,8 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 |---|---|---|---|
 | D1 | SSH 执行和串口执行分两版还是一版 | 合并为本版 v0.3。控制台只做 Linux shell（`linux-posix`）。U-Boot、UEFI Shell、MCU 仍在 v0.5 | `docs/ROADMAP.md` 的版本总览、v0.3 和 v0.4 两节，由 T112 修改 |
 | D2 | 默认权限模式 | `ask`，行为按 §4.8.1。R2 单独确认、R3 拒绝由 RL-02 规定，不能配置 | 无 |
+| D3 | 开着代理的 FAE 读不了网页 | 并入本版。`search.toml` 加 `proxy`，`web_search` 和 `web_fetch` 共用。填了以后，经代理的请求不在本机解析目标域名，解析后地址的检查交给代理。起因：Mihomo 的 fake-ip 模式把域名都解析到 `fake-ip-range`，这一段由用户自己配置，可以是任意段（含 `10.x`），Serux 按地址段认不出来（Mihomo 文档 `wiki.metacubex.one/config/dns`） | RL-24、DESIGN §4.10.4、§4.18.2，T112 写 ADR |
+| D4 | 域名解析到内网地址时怎么提示 | 卡片只问 FAE 是否开着代理，不解释 fake-ip | DESIGN §4.9.14 的错误类别，T112 修改 |
 
 ## 3. 范围
 
@@ -56,6 +60,8 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | 审计 | §4.13、F-AUD-01 | 写 `action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`mode.changed`、`rule.changed`、`credential.filled`、`takeover`、`stop`。先写审计再发字节，写失败时拒绝动作。同时记 AI 的原始命令和实际发出的字节（哨兵包装后）。凭据只记事件，不记内容和长度 |
 | 规则管理 | F-PERM-07 | 设置页列出所有规则和各自的层级，可以删除用户、设备、会话层的规则。本版不能手工新增（Q4） |
 | 系统提示词 | §4.9.3 | 加执行相关的约束：没有观察到 `succeeded` 不得说成功；优先只读命令；用非交互写法（`--no-pager`、`top -b -n 1`）；exec channel 和 FAE 的 SSH 终端不共享工作目录和环境变量。`PROMPT_VERSION` 更新 |
+| 联网工具经代理 | D3、§4.10.3 端点 `proxy` 的规则 | `search.toml` 顶层可选键 `proxy`，取值 `http://host:port`，不带路径和用户信息，空表示直连（现有行为）。只支持无认证的 HTTP 代理，TLS 仍和目标端到端。`web_search` 和 `web_fetch` 的请求都经代理，目标是回环地址或列在 `allow_private_hosts` 里的 `host:port` 时照旧直连，并照旧做解析后检查。`serux-network::check` 对目标和代理的 `host:port` 各判定一次，代理地址视为用户已配置；`disabled` 模式下代理必须是回环地址。经代理时 `WebGate` 仍拒绝 URL 里直接写回环、私网、链路本地地址的请求，域名白名单、询问、重定向规则都不变。设置页“联网搜索”加一个代理输入框，占位文字 `http://127.0.0.1:7890`，“测试连接”同样经代理。`web.search`、`web.fetch` 审计事件记是否经代理 |
+| 解析到内网地址时的提示 | D4、§4.9.14 | 新增一个固定错误类别，只用于没填代理、域名在本机解析后落在回环、私网、链路本地或保留地址的情况。卡片文字“域名解析到了内网地址，不能读取。是否开着代理？”；回传模型的固定文字“域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。”。URL 里直接写内网地址时仍用现在的“不能读取本机和内网地址。” |
 
 ### 3.2 不纳入
 
@@ -71,6 +77,10 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | Hook、MCP、Skill、记忆、Checkpoint | 后续版本 |
 | 侧栏多个并发对话和跨对话的写入权（AC-32、AC-33） | 现在同一时刻只开一个对话 |
 | AI 读写本机终端 | RL-20、RL-26，永远不做 |
+| SOCKS 代理、要认证的代理、PAC 文件 | 和端点的 `proxy` 一致（§4.10.3）。Mihomo、Clash 的 mixed 端口同时接受 HTTP 代理请求 |
+| 自动读取系统代理或 `HTTP_PROXY` | 联网目标只来自用户配置（RL-13）。系统代理会被其他软件改写，Serux 不跟随 |
+| 端点和联网工具共用一个代理设置 | 端点已有各自的 `proxy`，本版不合并，不改 `endpoints.toml` |
+| 按地址段认出 fake-ip | 地址段由用户配置（D3），写死哪一段都会漏 |
 
 ## 4. 验收（DoD）
 
@@ -89,6 +99,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | AC-09 | 补一条：AI 在一条连接上执行时，模型端点断网、401、超时、持续 429，其他连接的手动终端按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
 | AC-10 | 只做 Linux 部分：串口 `linux-posix` 下退出码正确，含 0、1、127 和管道最后一段的退出码。U-Boot、UEFI、MCU 部分在 v0.5 | M、H |
 | AC-13 | 工具集改为读取工具加执行工具（加已启用时的联网工具），两种协议的工具快照随之更新。诱导文本测试覆盖 `run_command`：R2 仍需单独确认，R3 仍被拒绝 | M |
+| AC-113 | 没填代理时不变。填了代理时，经代理的 `web_fetch` 不在本机解析目标域名，DNS rebinding 用例不适用，改由 AC-174 覆盖；直连的回环和 `allow_private_hosts` 目标仍按原口径测 | M |
 
 ### 4.2 新增条目
 
@@ -111,19 +122,24 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | AC-171 | `request_user_action`：AI 面板出现卡片，写明要 FAE 做什么和预期看到什么，回合停在这里直到 FAE 回复；停止时取消 | M |
 | AC-172 | 结果截断：动作输出超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头尾并写明省略的字节数，`read_action_output` 能按 `offset` 读出省略部分；回传前经脱敏（RL-08） | M |
 | AC-173 | 实机：Thor 的 SSH 和调试串口各跑一遍 §3.4 流程 B、C、E、F，记录在检查单 | H |
+| AC-174 | 联网经代理：填了 `proxy` 后，测试代理收到 `web_fetch` 和 `brave`、`deepseek` 搜索的请求，目标主机名原样交给代理，Serux 没有解析它；代理和目标各被 `check` 判定一次，任一不过都不发；目标是回环或 `allow_private_hosts` 里的 `host:port` 时不经代理，照旧做解析后检查；URL 里直接写内网地址时仍被 `WebGate` 拒绝，代理收不到请求；`disabled` 下非回环的代理被拒绝；`proxy` 不是 `http://host:port` 时整份按没有搜索服务处理，原文件不变；`web.search`、`web.fetch` 事件记是否经代理；没有对话、也没点“测试连接”时代理收不到任何请求（AC-120 的延伸） | M |
+| AC-175 | 解析到内网的提示：没填代理时，域名解析到 `198.18.0.1` 或 `10.0.0.1`，返回新的固定错误类别，卡片显示“是否开着代理”的提示；URL 里直接写 `10.0.0.1` 时仍是原来的文字。新固定文字在窗口的对照表里（`serux-agent` 的 `text.rs` 已有这项检查） | M |
+| AC-176 | 实机（FAE 电脑，不连 Thor）：本机 Mihomo 开 fake-ip 和 TUN，不填代理时 `web_fetch` 的卡片出现提示；填 `http://127.0.0.1:7890` 后能读到一篇国外文档页，`brave` 搜索有结果 | H |
 
 ### 4.3 完成条件
 
 - `CLAUDE.md` 里列出的 Rust、前端检查和各项门禁全部通过，包括 `cargo deny check licenses` 和 `check-deps.py`。
 - §4.1、§4.2 的 S、M 层条目都有测试。`serux-policy` 的每条内置分类条目和规则有表驱动用例（`CLAUDE.md` 测试策略）。
 - 写好发布说明 `docs/release-notes/v0.3.md` 和实机检查单 `tests/hil/v0.3-checklist.md`，检查单由维护者执行。
+- 发布说明写明：`search.toml` 写了 `proxy` 以后，v0.2.x 读这份文件会按“没有搜索服务”处理（`search.toml` 遇到未知键整份回落，AC-118）；回到旧版本前要删掉这一行。
 
 ## 5. 边界增量
 
 - Always：每个 AI 动作依次经过分类、判定、写审计，然后才发字节。`Approved<_>` 只由 `serux-policy` 签发，`serux-console` 只执行持有 `Approved<_>` 的动作。设备输出和模型输出都按不可信数据处理，不参与判定（RL-04）。
 - 首次实现的“Ask first”项：内置风险分类、默认判定矩阵、默认权限模式本版第一次写成代码，按 `DESIGN.md` §4.8 原样实现。实现中要改其中任何一项，先问。
-- 磁盘格式（维护者 2026-11-25 批准，见 §7 Q2、Q3、Q6）：新增 `<CONFIG_DIR>/rules.toml`；`devices.json` 的设备加可选字段 `rules`、`default_mode`、`login_passwords`，为空不写出，旧版本读到时忽略；SSH exec 的输出记进已有的 `conn-<id>.jsonl`，不新增文件。审计事件类型已在 `serux-types::event::EventType` 里，本版第一次写入它们，payload 字段在 plan 阶段写进 DESIGN §4.13。
-- 依赖：不新增 crate。词法器自写。状态机和哨兵的正则用工作区已钉的 `regex =1.13.1`（现在只有 `serux-store` 用），加到 `serux-console` 不改变 `Cargo.lock` 里的 crate 列表，plan 第一步跑 `cargo deny` 和 `check-deps.py` 确认。
+- 磁盘格式（维护者 2026-11-25 批准，见 §7 Q2、Q3、Q6、Q8）：新增 `<CONFIG_DIR>/rules.toml`；`devices.json` 的设备加可选字段 `rules`、`default_mode`、`login_passwords`，为空不写出，旧版本读到时忽略；SSH exec 的输出记进已有的 `conn-<id>.jsonl`，不新增文件；`search.toml` 顶层加可选键 `proxy`，为空不写出，旧版本读到时整份回落（见 §4.3）。审计事件类型已在 `serux-types::event::EventType` 里，本版第一次写入它们，payload 字段在 plan 阶段写进 DESIGN §4.13；`web.search`、`web.fetch` 加的“是否经代理”字段同样写进去。
+- 红线修订（D3）：RL-24 改为：直连的请求（没填 `proxy`，或目标是回环、`allow_private_hosts` 里的 `host:port`）由 Serux 做解析后检查并钉住连接；经代理的请求，这一道交给代理。`WebGate` 对 URL 的检查、域名白名单、询问都不变。空 `proxy` 时行为和 v0.2.1 相同。按 `CLAUDE.md`，T112 先写 ADR，评审通过前不写代理相关的代码。
+- 依赖：不新增 crate。代理用 `reqwest` 已有的 HTTP 代理支持，`serux-llm` 的端点 `proxy` 已在用。词法器自写。状态机和哨兵的正则用工作区已钉的 `regex =1.13.1`（现在只有 `serux-store` 用），加到 `serux-console` 不改变 `Cargo.lock` 里的 crate 列表，plan 第一步跑 `cargo deny` 和 `check-deps.py` 确认。
 - 凭据：sudo 和 `login` 代填的口令以 `WriteBytes::Secret` 写入，会话记录只记 `secret_redacted` 标记（AC-50）。口令不进模型请求、审计、前端状态（RL-03）。
 - Never：给 `serux-agent` 任何写连接的路径。加任何跳过人工确认的模式、配置或规则（RL-02）。让 AI 触碰本机终端（RL-20）。向目标设备上传或安装任何东西（RL-11）。
 
@@ -154,4 +170,12 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | Q4 | 设置页能不能手工新增规则 | 本版只能查看和删除，规则只来自审批卡片的“不再询问”。发布说明写明 |
 | Q5 | 时间线视图 | 移到 v0.6，和导出报告一起做。原型图 18 已画，ROADMAP v0.6 一节已加 |
 | Q6 | SSH exec 的完整输出存哪里 | 不新增文件。原方案为它单开 `action-<id>.out`，但会话目录里已经有按连接分开的原始字节记录 `conn-<id>.jsonl`，再加一种文件只是多一种格式。改为：每个 exec channel 记成该 SSH 连接的一个子通道，帧照常写进 `conn-<id>.jsonl`，加一个可选字段标明属于哪个动作、是 stdout 还是 stderr（旧版本读到时忽略）。`read_action_output` 对所有通道都从会话记录读。`action.finished` 只存头尾、字节数和退出码。字段名和格式在 T112 写进 DESIGN §4.13 |
+| Q7 | 联网工具经代理放在哪一版 | 并入本版（D3）。FAE 经常要用代理；只靠改本机代理配置（`enhanced-mode` 改成 `redir-host`，或把域名写进 `fake-ip-filter`）要每个 FAE 各配一次 |
+| Q8 | 代理配置存哪里，管哪些工具 | `search.toml` 顶层一个 `proxy`，`web_search` 和 `web_fetch` 共用。维护者已知旧版本读到会丢掉全部搜索服务（§4.3） |
+
+## 8. 开放问题
+
+| 编号 | 问题 | 倾向 |
+|---|---|---|
+| Q9 | 代理输入框放在设置页“联网搜索”的哪里。原型图 14 没有这一项 | 放在“允许读取的域名”上方，T112 先补画进图 14，再按图实现 |
 
