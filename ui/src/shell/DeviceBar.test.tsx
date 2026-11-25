@@ -241,6 +241,41 @@ describe("DeviceBar clicks", () => {
     expect(p.onSelectConnection).toHaveBeenCalledWith("ssh:n60");
   });
 
+  it("takes a click anywhere on the row, as figure 5's whole row is the target", () => {
+    const p = setup();
+
+    fireEvent.click(row("T80-A3D1"));
+
+    expect(p.onSelectConnection).toHaveBeenCalledWith("com:t80");
+  });
+
+  it("does not also run the row when a connection inside it is clicked", () => {
+    const p = setup();
+
+    fireEvent.click(within(row("N60-A1D1")).getByRole("button", { name: /n60-ssh/ }));
+
+    expect(p.onSelectConnection).toHaveBeenCalledTimes(1);
+    expect(p.onSelectConnection).toHaveBeenCalledWith("ssh:n60");
+  });
+
+  it("lights a row under the pointer and the current one, as figure 5 does", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const hover = css.match(/\.srx-devbar__dev:not\(\[aria-current="true"\]\):hover\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(hover).toMatch(/background:\s*color-mix\(in srgb, var\(--srx-fg-primary\) 6%, transparent\)/);
+    const rowRule = css.match(/\.srx-devbar__dev\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rowRule).toMatch(/cursor:\s*pointer/);
+  });
+
+  it("lights the local terminal row that is shown, like a device row", () => {
+    setup({
+      connections: [conn({ connectionId: "pty:local-1", deviceId: undefined, kind: "local", name: "Local pwsh" })],
+      selectedConnectionId: "pty:local-1",
+    });
+
+    const local = within(screen.getByRole("list", { name: "Local" })).getByRole("listitem");
+    expect(local.getAttribute("aria-current")).toBe("true");
+  });
+
   it("can be reached and used with the keyboard", () => {
     setup();
 

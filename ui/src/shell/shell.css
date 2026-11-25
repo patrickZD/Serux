@@ -1060,10 +1060,16 @@
   list-style: none;
 }
 
+/* Figure 5 (.dev): the whole row is the target and lights up under the pointer. */
 .srx-devbar__dev {
   margin-bottom: 4px;
   padding: 8px 10px;
   border-radius: 6px;
+  cursor: pointer;
+}
+
+.srx-devbar__dev:not([aria-current="true"]):hover {
+  background: color-mix(in srgb, var(--srx-fg-primary) 6%, transparent);
 }
 
 /* The terminals on this computer, after the devices (ADR-0049 D4). */

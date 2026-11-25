@@ -1,8 +1,59 @@
 import { describe, expect, it } from "vitest";
 
-import { findMatches, nextIndex } from "./search";
+import { cellRange, findMatches, nextIndex } from "./search";
 
 const lines = ["boot ok", "Error: timeout", "retry error 2", "", "done"];
+
+describe("cellRange (string offsets to terminal cells)", () => {
+  /** Cells as xterm.js keeps them: a wide character, then an empty width-0 cell. */
+  const cellsOf = (text: string) =>
+    [...text].flatMap((ch) =>
+      /[一-鿿　-〿＀-￯]/.test(ch)
+        ? [
+            { chars: ch, width: 2 },
+            { chars: "", width: 0 },
+          ]
+        : [{ chars: ch, width: 1 }],
+    );
+
+  it("puts a match after Chinese text on the cells where it is drawn (maintainer report 2026-11-25)", () => {
+    const text = "加载个人及系统配置文件用了 1262 毫秒。";
+    const hit = text.indexOf("1262");
+
+    // 13 wide characters take 26 cells, the space one more: "1262" starts at cell 27.
+    expect(cellRange(cellsOf(text), hit, hit + 4)).toEqual({ start: 27, length: 4 });
+  });
+
+  it("covers both cells of a wide character inside the match", () => {
+    const text = "ab配置cd";
+
+    expect(cellRange(cellsOf(text), 2, 4)).toEqual({ start: 2, length: 4 });
+  });
+
+  it("is the identity for plain ASCII", () => {
+    expect(cellRange(cellsOf("boot ok"), 5, 7)).toEqual({ start: 5, length: 2 });
+  });
+
+  it("counts an empty cell as the space it reads as", () => {
+    const cells = [
+      { chars: "a", width: 1 },
+      { chars: "", width: 1 },
+      { chars: "b", width: 1 },
+    ];
+
+    expect(cellRange(cells, 2, 3)).toEqual({ start: 2, length: 1 });
+  });
+
+  it("counts a character outside the basic plane as one cell, though it is two UTF-16 units", () => {
+    const cells = [
+      { chars: "\u{1F600}", width: 2 },
+      { chars: "", width: 0 },
+      { chars: "x", width: 1 },
+    ];
+
+    expect(cellRange(cells, 2, 3)).toEqual({ start: 2, length: 1 });
+  });
+});
 
 describe("findMatches", () => {
   it("finds plain text ignoring case by default", () => {

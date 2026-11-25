@@ -19,7 +19,7 @@ import { PasteGuard, needsConfirmation } from "./PasteGuard";
 import { SearchBar } from "./SearchBar";
 import type { SearchOptionsState } from "./SearchToggles";
 import { TimeGutter } from "./TimeGutter";
-import type { Match } from "./search";
+import { cellRange, type CellLike, type Match } from "./search";
 import { readTerminalTheme } from "./theme";
 import { useQuoteActions } from "./useQuoteActions";
 import { useSelectionBar } from "./useSelectionBar";
@@ -63,6 +63,20 @@ function bufferLines(term: Terminal): string[] {
   const out: string[] = [];
   for (let y = 0; y < buffer.length; y += 1) {
     out.push(buffer.getLine(y)?.translateToString(true) ?? "");
+  }
+  return out;
+}
+
+/** The cells of one buffer line, to map a search match onto them. */
+function lineCells(term: Terminal, y: number): CellLike[] {
+  const line = term.buffer.active.getLine(y);
+  const out: CellLike[] = [];
+  if (line === undefined) {
+    return out;
+  }
+  for (let x = 0; x < line.length; x += 1) {
+    const cell = line.getCell(x);
+    out.push({ chars: cell?.getChars() ?? "", width: cell?.getWidth() ?? 1 });
   }
   return out;
 }
@@ -445,9 +459,13 @@ export function TerminalPanel({
       return;
     }
     term.scrollToLine(match.line);
+    // The match is in string offsets; the selection is in cells, which differ
+    // after a wide character such as Chinese text.
+    const cells = lineCells(term, match.line);
+    const at = cellRange(cells, match.start, match.end);
     // The hit is shown by selecting it, which is not the person's selection: no
     // bar with Ask AI, Send to chat and Copy over it.
-    bar.withoutBar(() => term.select(match.start, match.line, match.end - match.start));
+    bar.withoutBar(() => term.select(at.start, match.line, at.length));
   };
 
   const confirmPaste = () => {

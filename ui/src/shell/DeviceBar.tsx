@@ -172,18 +172,28 @@ export function DeviceBar({
               .map((id) => tags.find((x) => x.id === id))
               .filter((x): x is TagView => x !== undefined);
             return (
+              // Figure 5: the whole row is the target. The name and each connection
+              // stay buttons for the keyboard; a click on them stops here.
               <li
                 key={d.id}
                 className="srx-devbar__dev"
                 aria-label={d.name}
                 aria-current={selectedDevice === d.id ? "true" : undefined}
+                onClick={() => go(d.id)}
+                onDoubleClick={() => goLast(d.id)}
               >
                 <div className="srx-devbar__title">
                   <button
                     type="button"
                     className="srx-devbar__name"
-                    onClick={() => go(d.id)}
-                    onDoubleClick={() => goLast(d.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      go(d.id);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      goLast(d.id);
+                    }}
                   >
                     {d.name}
                   </button>
@@ -199,7 +209,11 @@ export function DeviceBar({
                         type="button"
                         className="srx-devbar__conn"
                         aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
-                        onClick={() => onSelectConnection(c.connectionId)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectConnection(c.connectionId);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
                       >
                         <StatusDot status={c.status} />
                         <Icon name={kindIcon(c.kind)} size={13} />
@@ -217,13 +231,21 @@ export function DeviceBar({
       {locals.length > 0 && (
         <ul className="srx-devbar__list srx-devbar__local" aria-label={t("shell.localGroup")}>
           {locals.map((c) => (
-            <li key={c.connectionId} className="srx-devbar__dev">
+            <li
+              key={c.connectionId}
+              className="srx-devbar__dev"
+              aria-current={c.connectionId === selectedConnectionId ? "true" : undefined}
+              onClick={() => onSelectConnection(c.connectionId)}
+            >
               <button
                 type="button"
                 className="srx-devbar__conn"
                 aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
                 aria-current={c.connectionId === selectedConnectionId ? "true" : undefined}
-                onClick={() => onSelectConnection(c.connectionId)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectConnection(c.connectionId);
+                }}
               >
                 <StatusDot status={c.status} />
                 <Icon name={kindIcon(c.kind)} size={13} />

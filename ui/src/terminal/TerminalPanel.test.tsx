@@ -33,7 +33,18 @@ const h = vi.hoisted(() => {
     markers: Array<{ line: number; dispose: () => void }>;
     decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }>;
     screen: { baseY: number; cursorY: number; viewportY: number; alternate: boolean };
-    buffer: { active: { length: number; getLine: (y: number) => { translateToString: () => string } | undefined } };
+    buffer: {
+      active: {
+        length: number;
+        getLine: (y: number) =>
+          | {
+              translateToString: () => string;
+              length: number;
+              getCell: (x: number) => { getChars: () => string; getWidth: () => number };
+            }
+          | undefined;
+      };
+    };
     select: (column: number, row: number, length: number) => void;
     hasSelection: () => boolean;
     getSelection: () => string;
@@ -80,7 +91,16 @@ const h = vi.hoisted(() => {
         },
         getLine: (y: number) => {
           const text = this.lines[y];
-          return text === undefined ? undefined : { translateToString: () => text };
+          if (text === undefined) {
+            return undefined;
+          }
+          // Cells as xterm.js keeps them; the fixtures are ASCII, one cell per character.
+          const chars = [...text];
+          return {
+            translateToString: () => text,
+            length: chars.length,
+            getCell: (x: number) => ({ getChars: () => chars[x] ?? "", getWidth: () => 1 }),
+          };
         },
       },
     };
