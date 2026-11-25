@@ -8,8 +8,7 @@ import { LargeSendConfirm } from "./LargeSendConfirm";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
-import { sameCard, toRefs, type ReferenceCard as Card } from "./references";
-import { SendPreview } from "./SendPreview";
+import { sameCard, type ReferenceCard as Card } from "./references";
 import { SlashMenu, slashOptionId } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName, type SlashCommand } from "./slashCommands";
 import type { Conversation } from "./useConversation";
@@ -134,8 +133,6 @@ export function Composer({
     setUnknown(null);
   };
   const guard = useGuardedSend(conv);
-  // The draft and cards as they were when the preview was opened (T61).
-  const [previewing, setPreviewing] = useState<{ text: string; cards: readonly Card[] } | null>(null);
   const mention = useMention({
     api: mentionApi,
     device,
@@ -152,7 +149,6 @@ export function Composer({
     // The cards go with the message; a refused send keeps both the text and the cards.
     edit("", 0);
     onReferencesChange?.([]);
-    setPreviewing(null);
   };
   const run = (name: CommandName, arg: string) => {
     edit("", 0);
@@ -263,13 +259,6 @@ export function Composer({
           {t(guard.problem === "redaction" ? "ai.preview.redaction" : "ai.preview.unavailable")}
         </p>
       )}
-      {previewing !== null && (
-        <SendPreview
-          key={`${previewing.text}\n${previewing.cards.length}`}
-          load={() => conv.preview(previewing.text, toRefs(previewing.cards))}
-          onClose={() => setPreviewing(null)}
-        />
-      )}
       {guard.pending !== null && (
         <LargeSendConfirm
           bytes={guard.pending.bytes}
@@ -303,15 +292,6 @@ export function Composer({
         <span className="srx-ai__hint">
           {t(items !== null ? "ai.slash.hint" : mention.view.kind === "list" ? "ai.mention.hint" : "ai.hint")}
         </span>
-        <button
-          type="button"
-          className="srx-ai__act"
-          disabled={locked || (draft.trim() === "" && references.length === 0)}
-          aria-expanded={previewing !== null}
-          onClick={() => setPreviewing(previewing === null ? { text: draft.trimStart(), cards: references } : null)}
-        >
-          {t("ai.preview.open")}
-        </button>
         <Actions conv={conv} locked={locked} canSend={draft.trim() !== ""} onSend={() => void submit()} />
       </div>
     </div>

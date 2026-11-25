@@ -59,97 +59,19 @@ async function mount(start: ReferenceCard[] = []) {
 
 const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(box(), { target: { value: text, selectionStart: text.length } });
-const previewButton = () => screen.getByRole("button", { name: "Preview" });
 const sendButton = () => screen.getByRole("button", { name: "Send" });
-const region = () => screen.getByRole("region", { name: "What will be sent" });
 
-describe("the preview of what will be sent (F-CTX-04)", () => {
-  it("has nothing to preview in an empty box without cards", async () => {
-    await mount();
+// Maintainer 2026-11-25: the Preview button is gone. What goes out is still
+// redacted (RL-08) and is in the conversation record; the size check below uses
+// the same backend sizing.
+describe("the composer without a preview", () => {
+  it("has no Preview button and no preview panel", async () => {
+    await mount([card(10)]);
+    type("hello");
 
-    expect((previewButton() as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("asks the backend with the draft and the cards and shows its answer with the size", async () => {
-    const api = await mount([card(100)]);
-    api.setPreview({ text: "why <REDACTED:KEY>\n\n12: row", bytes: 26 });
-    type("why");
-
-    fireEvent.click(previewButton());
-
-    await waitFor(() => expect(region().textContent).toContain("26 bytes"));
-    expect(api.previewCalls).toEqual([
-      { text: "why", refs: [{ device: "thor", connection: "ssh:lab", fromLine: 10, count: 2 }] },
-    ]);
-    expect(region().querySelector("pre")?.textContent).toBe("why <REDACTED:KEY>\n\n12: row");
-    expect(api.calls).toEqual([]);
-  });
-
-  it("shows the text as text: markup in it does not become elements (RL-15)", async () => {
-    const api = await mount();
-    api.setPreview({ text: '<img src=x onerror="alert(1)"><b>bold</b>', bytes: 41 });
-    type("x");
-
-    fireEvent.click(previewButton());
-
-    await waitFor(() => expect(region().querySelector("pre")).not.toBeNull());
-    const pre = region().querySelector("pre") as HTMLElement;
-    expect(pre.children).toHaveLength(0);
-    expect(pre.textContent).toBe('<img src=x onerror="alert(1)"><b>bold</b>');
-  });
-
-  it("shows head and tail of a long text and says it is cut, with the size of the whole", async () => {
-    const api = await mount();
-    api.setPreview({ text: `HEAD${"m".repeat(30000)}TAIL`, bytes: 30008 });
-    type("x");
-
-    fireEvent.click(previewButton());
-
-    await waitFor(() => expect(region().textContent).toContain("30008 bytes"));
-    const shown = region().querySelector("pre")?.textContent ?? "";
-    expect(shown.startsWith("HEAD")).toBe(true);
-    expect(shown.endsWith("TAIL")).toBe(true);
-    expect(shown.length).toBeLessThan(10000);
-    expect(region().textContent).toContain("Showing the first and last part.");
-  });
-
-  it("says redaction failed and shows no text when the backend cannot redact", async () => {
-    const api = await mount();
-    api.setPreview(new PreviewFailure("redaction"));
-    type("my key is sk-live-123456");
-
-    fireEvent.click(previewButton());
-
-    const alert = await within(region()).findByRole("alert");
-    expect(alert.textContent).toBe("Redaction failed, so nothing can be shown. This message would not be sent.");
-    expect(region().textContent).not.toContain("sk-live-123456");
-    expect(region().querySelector("pre")).toBeNull();
-  });
-
-  it("says a quoted record cannot be read when the backend cannot find it", async () => {
-    const api = await mount([card(10)]);
-    api.setPreview(new PreviewFailure("unavailable"));
-    type("x");
-
-    fireEvent.click(previewButton());
-
-    expect((await within(region()).findByRole("alert")).textContent).toBe(
-      "The quoted terminal text could not be read, so there is nothing to show.",
-    );
-  });
-
-  it("closes and leaves the draft and the cards alone", async () => {
-    const api = await mount([card(10)]);
-    type("keep me");
-    fireEvent.click(previewButton());
-    await waitFor(() => expect(region().querySelector("pre")).not.toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
-
+    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
     expect(screen.queryByRole("region", { name: "What will be sent" })).toBeNull();
-    expect(box().value).toBe("keep me");
-    expect(screen.getByRole("list", { name: "Quoted terminal text" })).toBeTruthy();
-    expect(api.calls).toEqual([]);
+    expect(sendButton()).toBeTruthy();
   });
 });
 
@@ -242,7 +164,7 @@ describe("a large message needs a second yes", () => {
     fireEvent.click(sendButton());
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Redaction failed, so nothing can be shown. This message would not be sent.",
+      "Redaction failed, so this message was not sent.",
     );
     expect(api.sentConfirm).toEqual([]);
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -255,8 +177,6 @@ describe("a large message needs a second yes", () => {
     const api = await mount([card(CONTEXT_CONFIRM_BYTES + 1)]);
     api.setPreview({ text: "x", bytes: 40000 });
     type("hello");
-    fireEvent.click(previewButton());
-    await waitFor(() => expect(region().querySelector("pre")).not.toBeNull());
     fireEvent.click(sendButton());
     await screen.findByRole("alertdialog");
 

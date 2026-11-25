@@ -2,7 +2,7 @@ import { memo, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Item, WebAnswer } from "./api";
-import { headAndTail } from "./SendPreview";
+import { headAndTail } from "./headAndTail";
 import { parseToolSummary, toolConnection } from "./toolSummary";
 import { isWebTool } from "./webTool";
 import { WebToolCard } from "./WebToolCard";

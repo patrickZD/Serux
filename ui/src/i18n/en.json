@@ -857,14 +857,8 @@
       "failed": "The session record could not be read."
     },
     "preview": {
-      "open": "Preview",
-      "close": "Close preview",
-      "title": "What will be sent",
-      "bytes": "{{count}} bytes",
-      "cut": "Showing the first and last part.",
-      "loading": "Preparing the preview…",
-      "redaction": "Redaction failed, so nothing can be shown. This message would not be sent.",
-      "unavailable": "The quoted terminal text could not be read, so there is nothing to show."
+      "redaction": "Redaction failed, so this message was not sent.",
+      "unavailable": "The quoted terminal text could not be read, so this message was not sent."
     },
     "large": {
       "title": "This message is large",
