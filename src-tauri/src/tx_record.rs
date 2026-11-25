@@ -217,7 +217,22 @@ mod tests {
         assert!(!log.contains(CANARY), "{log}");
         let hex: String = CANARY.bytes().map(|b| format!("{b:02x}")).collect();
         assert!(!log.contains(&hex), "{log}");
-        assert!(!log.contains(&CANARY.len().to_string()), "{log}");
+        // No length either: the marker frame has no field beyond these four. A
+        // search of the whole log for "23" would also hit the timestamps.
+        let marker = log
+            .lines()
+            .find(|l| l.contains("secret_redacted"))
+            .expect("a marker frame");
+        let frame: serde_json::Value = serde_json::from_str(marker).expect("a JSON frame");
+        let mut keys: Vec<_> = frame
+            .as_object()
+            .expect("an object")
+            .keys()
+            .cloned()
+            .collect();
+        keys.sort();
+        assert_eq!(keys, ["dir", "kind", "ts", "v"], "{marker}");
+        assert_eq!(frame["dir"], "tx");
     }
 
     #[test]

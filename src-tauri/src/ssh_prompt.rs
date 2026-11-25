@@ -40,6 +40,13 @@ pub enum PromptBody {
     },
     /// Carries a label only. Never a credential, never a credential reference.
     Secret { label: &'static str },
+    /// Whether to save the password just used (ADR-0050). The target only:
+    /// never the password, never its reference.
+    SavePassword {
+        user: String,
+        host: String,
+        port: u16,
+    },
 }
 
 /// The event the UI receives.
@@ -61,6 +68,9 @@ pub struct Answer {
     pub prompt_id: String,
     pub decision: Option<Decision>,
     pub secret: Option<String>,
+    /// The answer to a `savePassword` offer.
+    #[serde(default)]
+    pub save: Option<bool>,
     #[serde(default)]
     pub cancel: bool,
 }
@@ -72,6 +82,7 @@ impl fmt::Debug for Answer {
             .field("prompt_id", &self.prompt_id)
             .field("decision", &self.decision)
             .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("save", &self.save)
             .field("cancel", &self.cancel)
             .finish()
     }
@@ -91,11 +102,19 @@ pub enum AnswerError {
     Unknown,
     /// The answer is not the kind the question asked for.
     WrongKind,
+    /// The person said save and the save did not work. The text is for the log.
+    SaveFailed(String),
 }
+
+/// What happens when a save offer is answered: `true` to save, `false` when
+/// the person said no or the offer was dropped. It owns the password copy, so
+/// the copy is zeroed when the action is used or dropped.
+pub type SaveAction = Box<dyn FnOnce(bool) -> Result<(), String> + Send>;
 
 enum Waiter {
     HostKey(oneshot::Sender<HostKeyDecision>),
     Secret(oneshot::Sender<Option<WriteBytes>>),
+    SavePassword(SaveAction),
 }
 
 struct Pending {
@@ -157,6 +176,26 @@ impl Prompts {
         (event(id, connection, PromptBody::Secret { label }), rx)
     }
 
+    /// Offer to save the password of `user@host:port`. Nothing waits on it: the
+    /// connection is already up. `action` runs once, when it is answered or
+    /// when the connection closes.
+    pub fn offer_save_password(
+        &self,
+        connection: &str,
+        user: &str,
+        host: &str,
+        port: u16,
+        action: SaveAction,
+    ) -> PromptEvent {
+        let id = self.register(connection, Waiter::SavePassword(action));
+        let body = PromptBody::SavePassword {
+            user: user.to_owned(),
+            host: host.to_owned(),
+            port,
+        };
+        event(id, connection, body)
+    }
+
     /// Deliver an answer. The question is gone afterwards, so a second answer
     /// to it is `Unknown`.
     pub fn answer(&self, mut answer: Answer) -> Result<(), AnswerError> {
@@ -173,10 +212,16 @@ impl Prompts {
         };
         // A wrong kind leaves the question open: a mistaken call must not
         // cancel the question the person is still looking at.
+        let only = |decision: bool, secret_given: bool, save: bool| {
+            answer.decision.is_some() == decision
+                && secret.is_some() == secret_given
+                && answer.save.is_some() == save
+        };
         let fits = match (&pending.waiter, answer.cancel) {
             (_, true) => true,
-            (Waiter::HostKey(_), false) => answer.decision.is_some() && secret.is_none(),
-            (Waiter::Secret(_), false) => secret.is_some() && answer.decision.is_none(),
+            (Waiter::HostKey(_), false) => only(true, false, false),
+            (Waiter::Secret(_), false) => only(false, true, false),
+            (Waiter::SavePassword(_), false) => only(false, false, true),
         };
         if !fits {
             return Err(AnswerError::WrongKind);
@@ -196,6 +241,10 @@ impl Prompts {
             Waiter::Secret(tx) => {
                 let _ = tx.send(secret.filter(|_| !answer.cancel));
             }
+            Waiter::SavePassword(action) => {
+                let yes = !answer.cancel && answer.save == Some(true);
+                action(yes).map_err(AnswerError::SaveFailed)?;
+            }
         }
         Ok(())
     }
@@ -212,6 +261,7 @@ impl Prompts {
                 prompt_id,
                 decision: None,
                 secret: None,
+                save: None,
                 cancel: true,
             });
         }
@@ -261,6 +311,7 @@ mod tests {
             prompt_id: id.into(),
             decision: Some(Decision::Trust),
             secret: None,
+            save: None,
             cancel: false,
         }
     }
@@ -270,6 +321,7 @@ mod tests {
             prompt_id: id.into(),
             decision: None,
             secret: Some(text.into()),
+            save: None,
             cancel: false,
         }
     }
@@ -362,6 +414,7 @@ mod tests {
                 prompt_id: ev.prompt_id,
                 decision: None,
                 secret: None,
+                save: None,
                 cancel: true,
             })
             .unwrap();
@@ -380,6 +433,7 @@ mod tests {
                 prompt_id: ev.prompt_id,
                 decision: None,
                 secret: Some("typed-then-cancelled".into()),
+                save: None,
                 cancel: true,
             })
             .unwrap();
@@ -441,5 +495,156 @@ mod tests {
         drop(prompts);
 
         assert!(rx.await.is_err());
+    }
+
+    // ADR-0050: the offer to save a password. It carries the target, never the
+    // password, and the connection does not wait for it.
+
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Arc;
+
+    fn save(id: &str, yes: bool) -> Answer {
+        Answer {
+            prompt_id: id.into(),
+            decision: None,
+            secret: None,
+            save: Some(yes),
+            cancel: false,
+        }
+    }
+
+    /// An action that counts how it was called and can be told to fail.
+    fn action(fails: bool) -> (SaveAction, Arc<Mutex<Vec<bool>>>) {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&calls);
+        let act: SaveAction = Box::new(move |yes| {
+            seen.lock().unwrap().push(yes);
+            if fails && yes {
+                Err("the store is locked".into())
+            } else {
+                Ok(())
+            }
+        });
+        (act, calls)
+    }
+
+    #[test]
+    fn ssh_password_the_offer_names_the_target_and_holds_no_password() {
+        let prompts = Prompts::default();
+        let (act, _) = action(false);
+
+        let ev = prompts.offer_save_password("ssh:thor", "root", "10.0.0.5", 22, act);
+
+        let v = serde_json::to_value(&ev).unwrap();
+        assert_eq!(v["kind"], "savePassword");
+        assert_eq!(v["connectionId"], "ssh:thor");
+        assert_eq!(v["user"], "root");
+        assert_eq!(v["host"], "10.0.0.5");
+        assert_eq!(v["port"], 22);
+        let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            ["connectionId", "host", "kind", "port", "promptId", "user"]
+        );
+    }
+
+    #[test]
+    fn ssh_password_saying_yes_runs_the_save_and_saying_no_runs_nothing() {
+        for (yes, want) in [(true, vec![true]), (false, vec![false])] {
+            let prompts = Prompts::default();
+            let (act, calls) = action(false);
+            let ev = prompts.offer_save_password("ssh:t", "root", "h", 22, act);
+
+            prompts.answer(save(&ev.prompt_id, yes)).unwrap();
+
+            assert_eq!(*calls.lock().unwrap(), want);
+            assert_eq!(prompts.waiting(), 0);
+        }
+    }
+
+    #[test]
+    fn ssh_password_a_save_that_fails_is_reported_and_the_offer_is_gone() {
+        let prompts = Prompts::default();
+        let (act, _) = action(true);
+        let ev = prompts.offer_save_password("ssh:t", "root", "h", 22, act);
+
+        let result = prompts.answer(save(&ev.prompt_id, true));
+
+        assert!(
+            matches!(result, Err(AnswerError::SaveFailed(_))),
+            "{result:?}"
+        );
+        assert_eq!(
+            prompts.answer(save(&ev.prompt_id, true)),
+            Err(AnswerError::Unknown)
+        );
+    }
+
+    #[test]
+    fn ssh_password_a_secret_or_a_decision_is_not_an_answer_to_the_offer() {
+        let prompts = Prompts::default();
+        let (act, calls) = action(false);
+        let ev = prompts.offer_save_password("ssh:t", "root", "h", 22, act);
+
+        assert_eq!(
+            prompts.answer(typed(&ev.prompt_id, "x")),
+            Err(AnswerError::WrongKind)
+        );
+        assert_eq!(
+            prompts.answer(trust(&ev.prompt_id)),
+            Err(AnswerError::WrongKind)
+        );
+        assert!(calls.lock().unwrap().is_empty());
+        assert_eq!(prompts.waiting(), 1, "the offer is still open");
+    }
+
+    #[test]
+    fn ssh_password_a_save_answer_is_not_an_answer_to_a_secret_question() {
+        let prompts = Prompts::default();
+        let (ev, _rx) = prompts.ask_secret("ssh:t", "password");
+
+        assert_eq!(
+            prompts.answer(save(&ev.prompt_id, true)),
+            Err(AnswerError::WrongKind)
+        );
+    }
+
+    #[test]
+    fn ssh_password_closing_the_connection_drops_the_offer_without_saving() {
+        let prompts = Prompts::default();
+        let (act, calls) = action(false);
+        let ev = prompts.offer_save_password("ssh:t", "root", "h", 22, act);
+
+        prompts.cancel_connection("ssh:t");
+
+        assert_eq!(*calls.lock().unwrap(), [false]);
+        assert_eq!(
+            prompts.answer(save(&ev.prompt_id, true)),
+            Err(AnswerError::Unknown)
+        );
+    }
+
+    #[test]
+    fn ssh_password_the_password_is_dropped_with_the_offer() {
+        // The action owns the password copy; dropping the registry must drop it.
+        let dropped = Arc::new(AtomicUsize::new(0));
+        struct Guard(Arc<AtomicUsize>);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let guard = Guard(Arc::clone(&dropped));
+        let prompts = Prompts::default();
+        let act: SaveAction = Box::new(move |_| {
+            let _keep = &guard;
+            Ok(())
+        });
+        prompts.offer_save_password("ssh:t", "root", "h", 22, act);
+
+        drop(prompts);
+
+        assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

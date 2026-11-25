@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serux_store::device::{AiSettings, Device, DeviceBook, DeviceInput};
 use serux_store::meta::{DeviceSnapshot, TagSnapshot};
+use serux_store::ssh_password::SshTarget;
 use serux_store::tags::{Tag, TagBook, TagColor};
 use serux_types::ids::{DeviceId, TagId};
 use time::OffsetDateTime;
@@ -304,6 +305,48 @@ impl CatalogState {
             .collect())
     }
 
+    /// The targets whose SSH password was saved on this device (ADR-0050).
+    pub fn ssh_passwords_of(&self, id: &DeviceId) -> Result<Vec<SshTarget>, CatalogError> {
+        self.lock()
+            .devices
+            .get(id)
+            .map(|d| d.ssh_passwords.clone())
+            .ok_or_else(|| CatalogError::new("device not found"))
+    }
+
+    /// Whether the password for `target` was saved on this device.
+    pub fn has_ssh_password(&self, id: &DeviceId, target: &SshTarget) -> bool {
+        self.lock().devices.has_ssh_password(id, target)
+    }
+
+    /// Note a saved password in `devices.json`. Written before it is kept, so a
+    /// failed write leaves the index as it was.
+    pub fn add_ssh_password(&self, id: &DeviceId, target: &SshTarget) -> Result<(), CatalogError> {
+        self.change(|books| {
+            books.devices.add_ssh_password(id, target)?;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
+    /// Forget a saved password in `devices.json`.
+    pub fn remove_ssh_password(
+        &self,
+        id: &DeviceId,
+        target: &SshTarget,
+    ) -> Result<(), CatalogError> {
+        self.change(|books| {
+            books.devices.remove_ssh_password(id, target)?;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
+    /// Every saved target of every device, with its device.
+    pub fn all_ssh_passwords(&self) -> Vec<(DeviceId, SshTarget)> {
+        self.lock().devices.all_ssh_passwords()
+    }
+
     /// Apply `edit` to a copy, save the copy, and only then keep it. If the edit
     /// is refused or the disk write fails, the list on screen stays what it was
     /// and nothing half-saved is shown.
@@ -426,6 +469,15 @@ mod commands {
         id: String,
         state: State<'_, CatalogState>,
     ) -> Result<Catalog, CatalogError> {
+        // Its saved SSH passwords go first; one that cannot be deleted keeps the
+        // device, so no password is left behind without an entry (ADR-0050 S7).
+        let device = parse_device(&id)?;
+        if !state.ssh_passwords_of(&device)?.is_empty() {
+            let store = crate::ssh_password::system_store()
+                .ok_or_else(|| CatalogError::new("no credential store"))?;
+            crate::ssh_password::delete_device_passwords(&state, &*store, &device)
+                .map_err(CatalogError::new)?;
+        }
         state.delete_device(&id)
     }
 

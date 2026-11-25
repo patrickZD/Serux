@@ -2,8 +2,9 @@
 //! DESIGN.md 4.14.2). Wiring only: the order of questions is in `ssh_session`,
 //! the state watching in `ssh_monitor`, the questions in `ssh_prompt`.
 //!
-//! v0.1 does not save SSH connection parameters or credentials (t35-split §5),
-//! so every open asks for the secret it needs.
+//! Connection parameters are not saved (t35-split §5). Since v0.2.5 a password
+//! can be: a login with a typed password offers to save it, and the next login
+//! to the same `user@host:port` on the device uses it (ADR-0050).
 
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
@@ -31,11 +32,13 @@ use crate::recording_pump::{self, Target};
 use crate::serial_commands::{StateEvent, CONNECTION_STATE_EVENT};
 use crate::serial_monitor::SwitchLink;
 use crate::ssh_monitor::{self, Observed, Redial, RedialFuture, SshMonitor, SSH_POLL};
+use crate::ssh_password;
 use crate::ssh_prompt::{Answer, AnswerError, Prompts, PROMPT_EVENT};
 use crate::ssh_session::{
     self, AuthChoice, ConnectError, Dialed, Dialer, SecretAsker, SecretFuture,
 };
 use crate::terminal::{stream_to_ui, Sessions};
+use serux_store::ssh_password::SshTarget;
 
 /// What the SSH dialog submits, camelCase as in `ui/src/ssh/api.ts`. No
 /// credential is in it: secrets are asked for separately (DESIGN.md 4.14.2).
@@ -114,6 +117,7 @@ pub fn failure_of(e: &ConnectError) -> SshFailure {
     let kind = match e {
         ConnectError::Cancelled => "cancelled",
         ConnectError::SavedCredential(_) => "credentialStore",
+        ConnectError::SavedRejected => "savedRejected",
         ConnectError::Ssh(SshError::AuthFailed) => "authFailed",
         ConnectError::Ssh(SshError::HostKeyRejected) => "hostKeyRejected",
         ConnectError::Ssh(SshError::HostKeyChanged) => "hostKeyChanged",
@@ -329,7 +333,19 @@ impl Redial for Reconnector {
             connection: self.connection.clone(),
         };
         let choice = self.form.auth.choice();
-        Box::pin(async move { ssh_session::connect(&dialer, &asker, None, &choice).await })
+        // A saved password is used on a reconnect too; nothing is offered here.
+        let login = {
+            use tauri::Manager;
+            ssh_password::for_login(
+                &self.app.state::<CatalogState>(),
+                &self.form.device_id,
+                matches!(self.form.auth, AuthForm::Password),
+                SshTarget::new(&self.form.user, &self.form.host, self.form.port),
+            )
+        };
+        Box::pin(async move {
+            ssh_session::connect(&dialer, &asker, login.loader.as_ref(), &choice).await
+        })
     }
 }
 
@@ -479,10 +495,19 @@ pub async fn session_open_ssh(
         prompts: Arc::clone(&prompts),
         connection: connection.clone(),
     };
-    // No saved credentials in v0.1 (t35-split section 5): every open asks.
-    let dialed = ssh_session::connect(&dialer, &asker, None, &form.auth.choice())
+    let login = ssh_password::for_login(
+        &catalog,
+        &form.device_id,
+        matches!(form.auth, AuthForm::Password),
+        SshTarget::new(&form.user, &form.host, form.port),
+    );
+    let ssh_session::Connected {
+        dialed,
+        typed_password,
+    } = ssh_session::connect_reporting(&dialer, &asker, login.loader.as_ref(), &form.auth.choice())
         .await
         .map_err(|e| failure_of(&e))?;
+    let offer_prompts = Arc::clone(&prompts);
 
     let sessions = Arc::clone(&device_sessions);
     let registered = sessions.open(
@@ -578,6 +603,8 @@ pub async fn session_open_ssh(
         monitor,
         stop,
     }));
+    // Last, once the connection is fully up: the person may answer at once.
+    ssh_password::offer_after_login(&app, &offer_prompts, &connection, login, typed_password);
     Ok(SshOpened {
         connection_id: connection,
         token,
@@ -611,12 +638,27 @@ pub async fn session_answer(
     answer: Answer,
     prompts: State<'_, Arc<Prompts>>,
 ) -> Result<(), SshFailure> {
-    prompts.answer(answer).map_err(|e| {
-        SshFailure::plain(match e {
-            AnswerError::Unknown => "that question is no longer waiting",
-            AnswerError::WrongKind => "that is not the kind of answer the question asked for",
-        })
-    })
+    // Saving a password writes the credential store, which may block briefly.
+    let prompts = Arc::clone(&prompts);
+    tauri::async_runtime::spawn_blocking(move || prompts.answer(answer))
+        .await
+        .map_err(|_| SshFailure::plain("the answer was interrupted"))?
+        .map_err(answer_failure)
+}
+
+fn answer_failure(e: AnswerError) -> SshFailure {
+    match e {
+        AnswerError::Unknown => SshFailure::plain("that question is no longer waiting"),
+        AnswerError::WrongKind => {
+            SshFailure::plain("that is not the kind of answer the question asked for")
+        }
+        // The kind lets the window say it in the person's language. The text names
+        // the store's failure, never the password (RL-03).
+        AnswerError::SaveFailed(why) => SshFailure {
+            kind: "saveFailed",
+            message: why,
+        },
+    }
 }
 
 /// Close an SSH connection. Every question it still has waiting is refused.

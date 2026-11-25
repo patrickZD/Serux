@@ -17,6 +17,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use serux_agent::Zeroizing;
 use serux_transport::ssh::SshError;
 use serux_transport::ByteLink;
 use serux_types::secret::WriteBytes;
@@ -61,6 +62,9 @@ pub enum ConnectError {
     Cancelled,
     /// A saved credential was chosen but the store could not give it.
     SavedCredential(String),
+    /// The saved password was read and the server refused it. Nothing else was
+    /// tried (F-CRED-03); the person deletes it in the device window.
+    SavedRejected,
     Ssh(SshError),
 }
 
@@ -71,6 +75,7 @@ impl fmt::Display for ConnectError {
             ConnectError::SavedCredential(why) => {
                 write!(f, "cannot read the saved credential: {why}")
             }
+            ConnectError::SavedRejected => write!(f, "the saved password was refused"),
             ConnectError::Ssh(e) => write!(f, "{e}"),
         }
     }
@@ -108,6 +113,66 @@ pub trait Dialer: Send + Sync {
     fn dial(&self, auth: AuthChoice, secret: Option<WriteBytes>) -> DialFuture;
 }
 
+/// A connection that is up, and the password the person typed for it, if the
+/// method was "password" and it was typed rather than read. That copy is only
+/// for the offer to save it (ADR-0050); it is zeroed when dropped.
+pub struct Connected {
+    pub dialed: Dialed,
+    pub typed_password: Option<Zeroizing<Vec<u8>>>,
+}
+
+// Prints neither the password nor its length (RL-03).
+impl fmt::Debug for Connected {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Connected")
+            .field(
+                "typed_password",
+                &self.typed_password.as_ref().map(|_| "<redacted>"),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+/// Where the secret came from.
+enum Source {
+    None,
+    Saved,
+    Typed,
+}
+
+/// `connect`, also saying what the open path needs: the typed password for
+/// the offer to save it, and `SavedRejected` when a saved password was refused.
+pub async fn connect_reporting(
+    dialer: &dyn Dialer,
+    asker: &dyn SecretAsker,
+    saved: Option<&SavedLoader>,
+    auth: &AuthChoice,
+) -> Result<Connected, ConnectError> {
+    let (secret, source) = match auth.secret_label() {
+        None => (None, Source::None),
+        Some(label) => {
+            let (secret, source) = secret_with_source(asker, saved, label).await?;
+            (Some(secret), source)
+        }
+    };
+    let typed_password = match (&source, auth, &secret) {
+        (Source::Typed, AuthChoice::Password, Some(s)) => {
+            Some(Zeroizing::new(s.as_slice().to_vec()))
+        }
+        _ => None,
+    };
+    match dialer.dial(auth.clone(), secret).await {
+        Ok(dialed) => Ok(Connected {
+            dialed,
+            typed_password,
+        }),
+        Err(SshError::AuthFailed) if matches!(source, Source::Saved) => {
+            Err(ConnectError::SavedRejected)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Decide where the secret comes from, then connect.
 ///
 /// `saved` reads a saved credential; pass `None` when none was chosen. A read
@@ -119,28 +184,27 @@ pub async fn connect(
     saved: Option<&SavedLoader>,
     auth: &AuthChoice,
 ) -> Result<Dialed, ConnectError> {
-    let secret = match auth.secret_label() {
-        None => None,
-        Some(label) => Some(secret_for(asker, saved, label).await?),
-    };
-    Ok(dialer.dial(auth.clone(), secret).await?)
+    connect_reporting(dialer, asker, saved, auth)
+        .await
+        .map(|c| c.dialed)
 }
 
-async fn secret_for(
+async fn secret_with_source(
     asker: &dyn SecretAsker,
     saved: Option<&SavedLoader>,
     label: &'static str,
-) -> Result<WriteBytes, ConnectError> {
+) -> Result<(WriteBytes, Source), ConnectError> {
     if let Some(load) = saved {
         match load() {
-            Ok(Some(secret)) => return Ok(secret),
+            Ok(Some(secret)) => return Ok((secret, Source::Saved)),
             // Nothing saved under that name: ask, as if none had been chosen.
             Ok(None) => {}
             // The store is there but failed. Asking now would hide that.
             Err(why) => return Err(ConnectError::SavedCredential(why)),
         }
     }
-    asker.ask(label).await.ok_or(ConnectError::Cancelled)
+    let typed = asker.ask(label).await.ok_or(ConnectError::Cancelled)?;
+    Ok((typed, Source::Typed))
 }
 
 #[cfg(test)]
@@ -401,5 +465,108 @@ mod tests {
         assert_eq!(err, ConnectError::Ssh(SshError::AuthFailed));
         assert_eq!(dialer.count(), 1, "tried once (F-CRED-03)");
         assert_eq!(asker.asked().len(), 1, "not asked a second time");
+    }
+
+    // ADR-0050: what the open path needs to offer saving, and to tell a saved
+    // password that was refused from one the person typed wrong.
+
+    #[tokio::test]
+    async fn ssh_password_a_typed_password_is_handed_back_for_the_save_offer() {
+        let (asker, dialer) = (Asker::answering("typed-pass"), FakeDialer::ok());
+
+        let connected = connect_reporting(&dialer, &asker, None, &AuthChoice::Password)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            connected.typed_password.as_deref().map(Vec::as_slice),
+            Some(&b"typed-pass"[..])
+        );
+        assert_eq!(dialer.last().secret.as_deref(), Some(&b"typed-pass"[..]));
+    }
+
+    #[tokio::test]
+    async fn ssh_password_a_saved_password_is_not_handed_back_so_it_is_not_offered_again() {
+        let (asker, dialer) = (Asker::answering("typed"), FakeDialer::ok());
+        let (load, _) = loader(Some(b"saved-pass"));
+
+        let connected = connect_reporting(&dialer, &asker, Some(&load), &AuthChoice::Password)
+            .await
+            .unwrap();
+
+        assert!(connected.typed_password.is_none());
+    }
+
+    #[tokio::test]
+    async fn ssh_password_a_reference_with_nothing_behind_it_hands_back_what_was_typed() {
+        let (asker, dialer) = (Asker::answering("typed"), FakeDialer::ok());
+        let (load, _) = loader(None);
+
+        let connected = connect_reporting(&dialer, &asker, Some(&load), &AuthChoice::Password)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            connected.typed_password.as_deref().map(Vec::as_slice),
+            Some(&b"typed"[..])
+        );
+    }
+
+    #[tokio::test]
+    async fn ssh_password_only_a_password_is_handed_back_never_a_passphrase_or_a_keyboard_answer() {
+        for auth in [encrypted_key(), AuthChoice::KeyboardInteractive] {
+            let (asker, dialer) = (Asker::answering("typed"), FakeDialer::ok());
+
+            let connected = connect_reporting(&dialer, &asker, None, &auth)
+                .await
+                .unwrap();
+
+            assert!(connected.typed_password.is_none(), "{auth:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn ssh_password_a_saved_password_the_server_refuses_is_reported_as_such_and_nothing_is_asked(
+    ) {
+        let (asker, dialer) = (
+            Asker::answering("typed"),
+            FakeDialer::failing(SshError::AuthFailed),
+        );
+        let (load, _) = loader(Some(b"stale"));
+
+        let err = connect_reporting(&dialer, &asker, Some(&load), &AuthChoice::Password)
+            .await
+            .expect_err("refused");
+
+        assert_eq!(err, ConnectError::SavedRejected);
+        assert!(asker.asked().is_empty(), "F-CRED-03: no second try");
+        assert_eq!(dialer.count(), 1);
+    }
+
+    #[tokio::test]
+    async fn ssh_password_a_typed_password_the_server_refuses_stays_a_plain_auth_failure() {
+        let (asker, dialer) = (
+            Asker::answering("wrong"),
+            FakeDialer::failing(SshError::AuthFailed),
+        );
+
+        let err = connect_reporting(&dialer, &asker, None, &AuthChoice::Password)
+            .await
+            .expect_err("refused");
+
+        assert_eq!(err, ConnectError::Ssh(SshError::AuthFailed));
+    }
+
+    #[tokio::test]
+    async fn ssh_password_the_handed_back_password_does_not_show_in_debug_output() {
+        let (asker, dialer) = (Asker::answering("CANARY-dbg-1f"), FakeDialer::ok());
+        let connected = connect_reporting(&dialer, &asker, None, &AuthChoice::Password)
+            .await
+            .unwrap();
+
+        let text = format!("{connected:?}");
+
+        assert!(!text.contains("CANARY"), "{text}");
+        assert!(text.contains("redacted"), "{text}");
     }
 }

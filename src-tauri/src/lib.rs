@@ -36,6 +36,7 @@ pub mod session_list;
 pub mod settings;
 pub mod ssh_commands;
 pub mod ssh_monitor;
+pub mod ssh_password;
 pub mod ssh_prompt;
 pub mod ssh_session;
 pub mod startup;
@@ -61,6 +62,8 @@ macro_rules! app_handler {
             serial_commands::session_open_serial,
             serial_commands::session_close,
             session_list::session_list,
+            ssh_password::device_ssh_passwords,
+            ssh_password::device_ssh_password_delete,
             local_shell::local_shell_items,
             local_shell::local_shell_open,
             recent_commands::session_recent,

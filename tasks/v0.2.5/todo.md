@@ -110,7 +110,7 @@ product_version: v0.2.5
 
 ## 阶段 4 选区引用
 
-- [ ] **T110 SSH 口令保存的后端（F-CRED-04，AC-154 到 AC-157 的后端部分，ADR-0050）**
+- [x] **T110 SSH 口令保存的后端（F-CRED-04，AC-154 到 AC-157 的后端部分，ADR-0050）**
   - 验收：`serux-store` 计算引用名 `cred://<device_id>/ssh-<hash>`（表驱动：大小写、末尾点、端口、用户名区分大小写、结果是合法 slug）；`devices.json` 新字段 `ssh_passwords`（为空不写出，旧文件照常读，更新设备时原样带回）；`config.toml` 新表 `[ssh] offer_save_password`（缺省 `true`）。`ssh_session::connect` 返回这次当场询问得到的口令副本（只在“口令”方式）；`session_open_ssh` 和手动重连先读已保存的口令，有就不问；读出的口令被拒绝时失败种类是 `savedRejected`；认证成功后按 §4.14.2 的条件发 `savePassword` 询问，不阻塞连接；`session_answer` 接受 `{ promptId, save }`，保存时先写凭据库再写索引，索引写失败删掉凭据库条目；连接关闭时未答的保存询问释放、口令副本清零。新增 `device_ssh_passwords`、`device_ssh_password_delete`；删除设备时先删它的口令，删不掉不删设备。
   - Verify：`cargo test -p serux-store ssh_password`；`cargo test -p serux-app ssh_password`（测试 SSH 服务器：保存后重连不问、换 user/host/port/设备会问、被拒绝报 `savedRejected`、各种不问的条件、关闭连接后回答失败、索引写失败回滚、删除顺序、删除设备）；金丝雀：保存后 `SERUX_HOME` 全文命中 0，询问事件和命令返回值命中 0；`GATE`。
   - 依赖：T95。文件：`crates/serux-store/src/ssh_password.rs`（新）、`crates/serux-store/src/device.rs`、`crates/serux-store/src/config.rs`、`src-tauri/src/ssh_session.rs`、`src-tauri/src/ssh_commands.rs`、`src-tauri/src/ssh_prompt.rs`、`src-tauri/src/catalog.rs`、测试。规模：M 到 L，开工时如超过一天就拆成存储层和连接层两步提交。
