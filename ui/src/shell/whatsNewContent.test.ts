@@ -44,9 +44,18 @@ describe("whatsNewFor", () => {
     expect(whatsNewFor("0.2.0")?.entry).toBe("endpoints");
   });
 
+  it("has one page for 0.2.5 about the local terminal, and no settings button on it", () => {
+    const release = whatsNewFor("0.2.5");
+
+    expect(release?.pages.map((p) => p.id)).toEqual(["local"]);
+    expect(release?.pages[0]?.art).toBe("local");
+    expect(release?.entry).toBeUndefined();
+  });
+
   it("has nothing for a version that has no prepared content", () => {
     expect(whatsNewFor("0.1.0")).toBeUndefined();
     expect(whatsNewFor("0.2.2")).toBeUndefined();
+    expect(whatsNewFor("0.2.6")).toBeUndefined();
     expect(whatsNewFor("")).toBeUndefined();
   });
 
@@ -59,7 +68,7 @@ describe("whatsNewFor", () => {
 
   it.each(["zh.json", "en.json"])("has a title and a body in %s for every page", (file) => {
     const tree = read(file);
-    for (const version of ["0.2.0", "0.2.1"]) {
+    for (const version of ["0.2.0", "0.2.1", "0.2.5"]) {
       for (const page of whatsNewFor(version)?.pages ?? []) {
         const { title, body } = pageTextKeys(version, page.id);
 
@@ -86,6 +95,8 @@ describe("shouldShowWhatsNew", () => {
     ["0.2.0", "0.2.0", false],
     ["0.2.1", "0.2.0", true],
     ["0.2.1", "0.2.1", false],
+    ["0.2.5", "0.2.1", true],
+    ["0.2.5", "0.2.5", false],
     ["0.1.0", null, false],
     ["0.3.0", "0.2.0", false],
   ])("for version %s with %s recorded gives %s", (version, seen, expected) => {

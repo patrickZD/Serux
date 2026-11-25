@@ -1027,7 +1027,8 @@
       "webSite2": "forum.example.com",
       "webAnswer": "Check the env offset in the board config. Source: docs.u-boot.org",
       "chooseBefore": "tftp from",
-      "chooseNote": "Local addresses are replaced before the words leave this computer"
+      "chooseNote": "Local addresses are replaced before the words leave this computer",
+      "localNote": "The AI cannot see this terminal. Only the text you select and send goes to it"
     },
     "entry": {
       "endpoints": "Set the model endpoint",
@@ -1041,6 +1042,12 @@
       "choose": {
         "title": "You decide what it reads",
         "body": "The first search with a service asks you once. A site that is not on your list asks before it is read: allow it this once, allow it for good, or refuse. Passwords, local addresses and MAC addresses are hidden before anything is sent, but the rules only know the formats they were written for, so look at the search words on the card. PDF files cannot be read yet."
+      }
+    },
+    "v025": {
+      "local": {
+        "title": "A local terminal next to your devices",
+        "body": "Open PowerShell, cmd, WSL or bash in a tab beside your serial and SSH tabs, and run ping, ipconfig or arp -a without leaving Serux. The AI cannot see or use this terminal, and Serux does not save what you type there or what it prints. Select some output and click Ask AI, and only that text goes to the model, with passwords and keys masked first."
       }
     }
   },

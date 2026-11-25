@@ -163,6 +163,20 @@ describe("WhatsNew closing", () => {
     expect(heading()).toBe("You decide what it reads");
   });
 
+  it("shows the one page of 0.2.5, ends it with Get started and offers no settings button", () => {
+    const order: string[] = [];
+    setup({ version: "0.2.5", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });
+
+    expect(heading()).toBe("A local terminal next to your devices");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set the model endpoint" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set up web search" })).toBeNull();
+
+    click("Get started");
+
+    expect(order).toEqual(["close"]);
+  });
+
   it("gives the focus back to what had it when it goes away", () => {
     const opener = document.createElement("button");
     document.body.append(opener);

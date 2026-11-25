@@ -17,6 +17,12 @@ const LOG_HIT = 1;
 const KEY_VALUE = { name: "DB_PASSWORD=", secret: "hunter2", mask: "<REDACTED:secret_kv>" };
 const BEARER = { name: "Authorization: Bearer ", secret: "eyJhbGciOi…", mask: "<REDACTED:auth_header>" };
 const PRIVATE_ADDRESS = { value: "192.0.2.17", mask: "<PRIVATE_IP>" };
+// What the sample local terminal shows. Shell input and output, not interface text.
+const LOCAL_LINES = [
+  { id: "cmd", text: "PS C:\> ping 192.0.2.1" },
+  { id: "first", text: "Reply from 192.0.2.1: time<1ms" },
+  { id: "second", text: "Reply from 192.0.2.1: time<1ms" },
+];
 const KEPT_LINE = "ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123";
 
 function Log({ tail }: { tail?: boolean }) {
@@ -134,6 +140,25 @@ function ChooseArt() {
   );
 }
 
+function LocalArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__pick">
+        <div className="srx-wn-art__term">
+          {LOCAL_LINES.map((line) => (
+            <div key={line.id} className={line.id === "first" ? "srx-wn-art__hit" : undefined}>
+              {line.text}
+            </div>
+          ))}
+        </div>
+        <span className="srx-wn-art__ask">{t("whatsNew.art.ask")}</span>
+      </div>
+      <small className="srx-wn-art__note">{t("whatsNew.art.localNote")}</small>
+    </div>
+  );
+}
+
 const ARTS: Record<ArtId, () => React.JSX.Element> = {
   ai: AiArt,
   ask: AskArt,
@@ -141,6 +166,7 @@ const ARTS: Record<ArtId, () => React.JSX.Element> = {
   redact: RedactArt,
   web: WebArt,
   choose: ChooseArt,
+  local: LocalArt,
 };
 
 /** The picture for one page. All of it is decoration; the page text says the same. */

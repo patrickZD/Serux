@@ -148,7 +148,7 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-app local_shell_e2e`；`npm test -- canary`；`GATE`。
   - 依赖：T100、T102、T103、T104、T106。文件：`src-tauri/src/local_shell_e2e.rs`（新）、`ui/src/test/canary.test.tsx`。规模：M。
 
-- [ ] **T108 版本号、发布说明、轮播、实机检查单**
+- [x] **T108 版本号、发布说明、轮播、实机检查单**
   - 验收：版本号 0.2.5；发布说明写清用户能做什么和限制（AI 看不到本机终端；选中发送的内容会脱敏后发给模型；Windows 上 bash 来自 WSL 或 Git Bash；没有会话记录和导出）；版本更新轮播加本机终端的页（§3.1.13）；`docs/PRD.md` 加本机终端的用户说明；`docs/ROADMAP.md` 标 v0.2.5 完成；实机检查单覆盖 Windows 11 + pwsh 7、Windows 10 + Windows PowerShell、Ubuntu 24.04 + bash、一个 WSL 发行版、Git Bash，以及中文 Windows 上的 `ping`、`ipconfig` 显示。
   - Verify：`npm test -- whatsNew`；文档检查三件套 0 错误；`GATE`；检查单由你在真实窗口里跑。
   - 依赖：T107。文件：`Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json`、`ui/src/shell/whatsNewContent.ts`、`docs/release-notes/v0.2.5.md`、`docs/PRD.md`、`docs/ROADMAP.md`、`tests/hil/v0.2.5-checklist.md`。规模：S（文件多，改动小）。
