@@ -19,7 +19,7 @@ use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::ToolEnv;
 use serux_agent::{
-    AiEvent, Conversation, EndpointRef, OpError, Reference, Snapshot, TextRedactor, Zeroizing,
+    AiEvent, Card, Conversation, EndpointRef, OpError, Reference, Snapshot, TextRedactor, Zeroizing,
 };
 use serux_llm::{Adapter, AnthropicAdapter, LlmError, OpenAiAdapter, RedactError, Redactor};
 use serux_store::credential::{CredentialError, CredentialVault};
@@ -139,14 +139,19 @@ fn secret_refs(
 }
 
 /// Read every credential value. A value that is not stored is skipped; a store
-/// that cannot be read means nothing is sent (RL-08).
+/// that cannot be read means nothing is sent (RL-08). A message that quotes a
+/// local terminal also gets every saved SSH password of every device
+/// (ADR-0049 Q1, ADR-0050 S8): a quote may hold one, and it has no device to
+/// narrow them down. Without a quote they are not read.
 fn load_secrets(
     env: &dyn Env,
     device: Option<&str>,
     all: &Endpoints,
+    quotes: bool,
 ) -> Result<Vec<Zeroizing<String>>, CredentialError> {
     let refs = secret_refs(env, device, all);
-    if refs.is_empty() {
+    let saved = quotes && !env.catalog().all_ssh_passwords().is_empty();
+    if refs.is_empty() && !saved {
         return Ok(Vec::new());
     }
     let vault = env.vault()?;
@@ -159,6 +164,12 @@ fn load_secrets(
             Err(CredentialError::NotFound) => {}
             Err(other) => return Err(other),
         }
+    }
+    if saved {
+        out.extend(crate::ssh_password::all_saved_passwords(
+            env.catalog(),
+            &vault,
+        )?);
     }
     Ok(out)
 }
@@ -422,8 +433,8 @@ impl Outbound for AppOutbound {
             return Err(Refusal::Unavailable);
         }
         let config = self.config_for(ids.device())?;
-        let secrets =
-            load_secrets(env, ids.device(), &loaded.endpoints).map_err(|_| refuse(env, &ids))?;
+        let secrets = load_secrets(env, ids.device(), &loaded.endpoints, ctx.quotes)
+            .map_err(|_| refuse(env, &ids))?;
         let source = Preloaded(secrets.clone());
         let map = self.map_for(ids.device());
         let built = build_redactor(&source, config.clone(), map.clone());
@@ -452,7 +463,8 @@ impl Outbound for AppOutbound {
     fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal> {
         let env: &dyn Env = &*self.env;
         let loaded = endpoints::load(env.home()).map_err(|_| Refusal::Unavailable)?;
-        let secrets = load_secrets(env, None, &loaded.endpoints).map_err(|_| Refusal::Redaction)?;
+        let secrets =
+            load_secrets(env, None, &loaded.endpoints, false).map_err(|_| Refusal::Redaction)?;
         let built = build_redactor(
             &Preloaded(secrets),
             self.config_for(None)?,
@@ -519,6 +531,8 @@ pub enum PreviewError {
     Redaction,
     /// A card, the endpoint list or the device could not be read.
     Unavailable,
+    /// A local terminal quote that is empty or over 200 lines or 64 KiB.
+    Quote,
 }
 
 impl AppOutbound {
@@ -530,17 +544,25 @@ impl AppOutbound {
         last_context: Option<&str>,
         device: Option<&str>,
         text: &str,
-        refs: &[Reference],
+        refs: &[Card],
     ) -> Result<PreviewText, PreviewError> {
-        let redactor = self.preview_redactor(device)?;
+        let quotes = refs.iter().any(Card::is_quote);
+        let redactor = self.preview_redactor(device, quotes)?;
         let mut resolved = Vec::new();
-        for reference in refs {
-            let (_, body) = self
-                .read_ref_text(device, reference)
-                .map_err(|_| PreviewError::Unavailable)?;
-            resolved.push(ResolvedRef {
-                reference: reference.clone(),
-                text: body,
+        for card in refs {
+            resolved.push(match card {
+                Card::Record(reference) => {
+                    let (_, text) = self
+                        .read_ref_text(device, reference)
+                        .map_err(|_| PreviewError::Unavailable)?;
+                    ResolvedRef::Record {
+                        reference: reference.clone(),
+                        text,
+                    }
+                }
+                Card::Text(quote) => ResolvedRef::Quote(
+                    serux_agent::text_ref::check(quote).map_err(|_| PreviewError::Quote)?,
+                ),
             });
         }
         let block = self.context(device).map(|i| prompt::context_block(&i));
@@ -555,7 +577,11 @@ impl AppOutbound {
 
     /// The redactor a turn for `device` would use, without logging a failure
     /// as `llm.error`: nothing was going to be sent.
-    fn preview_redactor(&self, device: Option<&str>) -> Result<TextRedactor, PreviewError> {
+    fn preview_redactor(
+        &self,
+        device: Option<&str>,
+        quotes: bool,
+    ) -> Result<TextRedactor, PreviewError> {
         let env: &dyn Env = &*self.env;
         let loaded = endpoints::load(env.home()).map_err(|_| PreviewError::Unavailable)?;
         if loaded.problem.is_some() {
@@ -564,8 +590,8 @@ impl AppOutbound {
         let config = self
             .config_for(device)
             .map_err(|_| PreviewError::Unavailable)?;
-        let secrets =
-            load_secrets(env, device, &loaded.endpoints).map_err(|_| PreviewError::Redaction)?;
+        let secrets = load_secrets(env, device, &loaded.endpoints, quotes)
+            .map_err(|_| PreviewError::Redaction)?;
         let inner = build_redactor(&Preloaded(secrets), config, self.map_for(device))
             .map_err(|_| PreviewError::Redaction)?;
         #[cfg(test)]
@@ -764,7 +790,7 @@ impl AiState {
         &self,
         device: Option<&str>,
         text: &str,
-        refs: &[Reference],
+        refs: &[Card],
     ) -> Result<PreviewText, PreviewError> {
         let last = self.conversation.last_context();
         self.outbound.preview(last.as_deref(), device, text, refs)
@@ -807,7 +833,7 @@ mod commands {
     pub fn ai_send(
         device: Option<String>,
         text: String,
-        refs: Vec<Reference>,
+        refs: Vec<Card>,
         confirm_large: bool,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
@@ -821,7 +847,7 @@ mod commands {
     pub async fn ai_preview(
         device: Option<String>,
         text: String,
-        refs: Vec<Reference>,
+        refs: Vec<Card>,
         ai: State<'_, AiState>,
     ) -> Result<PreviewText, PreviewError> {
         let device = device.filter(|d| !d.is_empty());

@@ -22,6 +22,7 @@ pub mod state;
 #[cfg(test)]
 #[cfg(test)]
 mod testkit;
+pub mod text_ref;
 mod tool_loop;
 #[cfg(test)]
 mod tool_loop_tests;
@@ -32,7 +33,7 @@ pub mod web;
 pub use conversation::{
     Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
 };
-pub use events::{AiEvent, EventBody, Item, Reference};
+pub use events::{AiEvent, Card, EventBody, Item, Reference};
 pub use redact::{
     build_redactor, is_vault_error, Category, CustomMap, RedactStats, RedactorConfig,
     RedactorSource, TextRedactor,

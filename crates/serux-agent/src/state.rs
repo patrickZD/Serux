@@ -8,7 +8,7 @@ use serux_llm::{History, Opaque, RedactError, Redacted, Redactor, WireMessage};
 use serux_llm::{StreamEvent, TurnRequest};
 
 use crate::budget::ContextMeter;
-use crate::events::{AiEvent, EventBody, Item, ItemId, ItemTime, Reference, TurnError};
+use crate::events::{AiEvent, Card, EventBody, Item, ItemId, ItemTime, TurnError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +38,7 @@ impl Phase {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserInput {
     pub text: String,
-    pub refs: Vec<Reference>,
+    pub refs: Vec<Card>,
 }
 
 /// The endpoint a turn goes to.

@@ -54,9 +54,14 @@ struct Rig {
     log: Mutex<Vec<String>>,
     flags: Flags,
     adapter: ScriptedAdapter,
+    /// `TurnCtx::quotes` of each turn begun, in order.
+    quotes: Mutex<Vec<bool>>,
 }
 
 impl Rig {
+    fn quotes_seen(&self) -> Vec<bool> {
+        self.quotes.lock().unwrap().clone()
+    }
     fn note(&self, what: &str) {
         self.log.lock().unwrap().push(what.to_owned());
     }
@@ -164,8 +169,9 @@ impl TurnPort for Port {
 }
 
 impl Outbound for Arc<Rig> {
-    fn begin_turn(&self, _ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
+    fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
         self.note("begin");
+        self.quotes.lock().unwrap().push(ctx.quotes);
         Ok(Box::new(Port {
             rig: self.clone(),
             mask: Mask(self.clone()),
@@ -187,6 +193,7 @@ impl Outbound for Arc<Rig> {
         })
     }
     fn read_ref(&self, _device: Option<&str>, r: &Reference) -> Result<String, RefError> {
+        self.note("read_ref");
         Ok(format!("lines from {}", r.connection))
     }
 }
@@ -265,6 +272,7 @@ fn env(replies: Vec<Reply>) -> Env {
         log: Mutex::new(Vec::new()),
         flags: Flags::default(),
         adapter: ScriptedAdapter::sequence(replies),
+        quotes: Mutex::default(),
     });
     let conv = Conversation::new(
         rt.handle().clone(),
@@ -577,12 +585,12 @@ fn conversation_same_protocol_switch_keeps_the_history_and_another_protocol_star
 #[test]
 fn conversation_a_reference_is_read_by_the_backend_and_wrapped_as_untrusted() {
     let e = env(vec![answer("ok")]);
-    let r = Reference {
+    let r = crate::events::Card::Record(Reference {
         device: None,
         connection: "ssh:lab".into(),
         from_line: 5,
         count: 2,
-    };
+    });
     e.conv
         .send("look".into(), vec![r], Some("thor-a".into()), false)
         .unwrap();
@@ -955,4 +963,135 @@ fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record
         e.conv.resume("squeezed", Some("other")),
         Err(crate::ResumeError::NotPortable)
     );
+}
+
+// ---- local terminal quotes (T105, DESIGN.md 4.17.4, ADR-0049 D3) ------------
+
+fn quote(label: &str, text: &str) -> crate::events::Card {
+    crate::events::Card::Text(crate::text_ref::TextRef::new(label, text))
+}
+
+#[test]
+fn text_ref_a_quote_goes_in_the_message_wrapped_as_untrusted_human_pty() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send(
+            "why?".into(),
+            vec![quote("Local pwsh", "TcpTestSucceeded : False")],
+            None,
+            false,
+        )
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let text = request_text(&e.rig.adapter.requests()[0], 0);
+    assert!(
+        text.contains(
+            "<local_output label=\"Local pwsh\" source=\"human-pty\" untrusted=\"true\">"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("TcpTestSucceeded : False"));
+    assert!(
+        text.find("why?") < text.find("<local_output"),
+        "words first, then the quote"
+    );
+}
+
+#[test]
+fn text_ref_a_quote_is_not_read_through_the_record() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("x".into(), vec![quote("Local pwsh", "hello")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+    assert!(
+        !e.rig.log().iter().any(|l| l.starts_with("read_ref")),
+        "{:?}",
+        e.rig.log()
+    );
+}
+
+#[test]
+fn text_ref_a_record_card_and_a_quote_keep_their_order() {
+    let e = env(vec![answer("ok")]);
+    let record = crate::events::Card::Record(Reference {
+        device: None,
+        connection: "ssh:lab".into(),
+        from_line: 5,
+        count: 2,
+    });
+    e.conv
+        .send(
+            "look".into(),
+            vec![quote("Local cmd", "first"), record],
+            Some("thor-a".into()),
+            false,
+        )
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let text = request_text(&e.rig.adapter.requests()[0], 0);
+    let (q, r) = (text.find("<local_output"), text.find("<device_output"));
+    assert!(q.is_some() && r.is_some() && q < r, "{text}");
+}
+
+#[test]
+fn text_ref_an_oversized_quote_is_refused_and_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    let lines = vec!["x"; crate::text_ref::MAX_QUOTE_LINES + 1].join("\n");
+
+    let result = e
+        .conv
+        .send("x".into(), vec![quote("L", &lines)], None, true);
+
+    assert_eq!(result, Err(OpError::QuoteTooLarge));
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn text_ref_an_empty_quote_is_refused() {
+    let e = env(vec![answer("ok")]);
+    assert_eq!(
+        e.conv
+            .send("x".into(), vec![quote("L", "\u{7}")], None, false),
+        Err(OpError::QuoteEmpty)
+    );
+}
+
+#[test]
+fn text_ref_the_size_check_counts_the_quotes() {
+    let e = env(vec![answer("ok")]);
+    let words = "w".repeat(crate::conversation::LARGE_SEND_BYTES - 10);
+    let quoted = "q".repeat(100);
+
+    assert_eq!(
+        e.conv
+            .send(words.clone(), vec![quote("L", &quoted)], None, false),
+        Err(OpError::TooLarge)
+    );
+    assert!(e
+        .conv
+        .send(words, vec![quote("L", &quoted)], None, true)
+        .is_ok());
+}
+
+#[test]
+fn text_ref_the_turn_is_told_a_quote_is_in_it_and_only_then() {
+    let e = env(vec![answer("one"), answer("two")]);
+    e.conv
+        .send("x".into(), vec![quote("L", "q")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+    e.send("plain").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 2));
+
+    let quotes: Vec<bool> = e.rig.quotes_seen();
+    assert_eq!(quotes, [true, false]);
+}
+
+#[test]
+fn text_ref_the_person_text_shown_again_after_a_resume_leaves_the_quote_out() {
+    let sent = "why?\n\n<local_output label=\"L\" source=\"human-pty\" untrusted=\"true\">\nx\n</local_output>";
+    assert_eq!(crate::prompt::person_text(sent), "why?");
 }

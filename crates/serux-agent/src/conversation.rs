@@ -15,7 +15,7 @@ use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
-use crate::events::{AiEvent, Item, ItemTime, Reference};
+use crate::events::{AiEvent, Card, Item, ItemTime};
 use crate::ports::{EventSink, Outbound, Protocol, Providers, ResolveError, Resolved};
 use crate::reduce::reduce;
 use crate::resume::{rebuild, ResumeError as RebuildError, Target};
@@ -27,6 +27,22 @@ use crate::web::ask::{WebAnswer, WebAskKind};
 /// A message longer than this needs `confirm_large` (the "size check" of
 /// DESIGN.md 4.11; the design gives no number, this is the conservative one).
 pub const LARGE_SEND_BYTES: usize = 64 * 1024;
+
+/// The bytes the quotes of a message add, once cleaned. A quote that is empty
+/// or over the limits refuses the send before anything starts.
+pub fn quoted_bytes(refs: &[Card]) -> Result<usize, OpError> {
+    let mut total = 0;
+    for card in refs {
+        if let Card::Text(quote) = card {
+            let clean = crate::text_ref::check(quote).map_err(|e| match e {
+                crate::text_ref::QuoteError::Empty => OpError::QuoteEmpty,
+                _ => OpError::QuoteTooLarge,
+            })?;
+            total += clean.text.len();
+        }
+    }
+    Ok(total)
+}
 
 /// What a method returns instead of an event (DESIGN.md 4.9.9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -43,6 +59,10 @@ pub enum OpError {
     /// Not returned any more: a conversation does not end with a connection.
     Closed,
     TooLarge,
+    /// A local terminal quote over 200 lines or 64 KiB (DESIGN.md 4.17.4).
+    QuoteTooLarge,
+    /// A local terminal quote with nothing left once cleaned.
+    QuoteEmpty,
     /// `Retry` after something that cannot be retried.
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
@@ -241,14 +261,16 @@ impl Conversation {
     pub fn send(
         &self,
         text: String,
-        refs: Vec<Reference>,
+        refs: Vec<Card>,
         device: Option<String>,
         confirm_large: bool,
     ) -> Result<(), OpError> {
         self.check_idle()?;
         let wanted = self.shared.lock().wanted.clone();
         let res = self.resolve(device.as_deref(), wanted.as_deref())?;
-        if text.len() > LARGE_SEND_BYTES && !confirm_large {
+        // A quote counts like typed text: it is what the model will get.
+        let quoted = quoted_bytes(&refs)?;
+        if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }
         let mut g = self.shared.lock();

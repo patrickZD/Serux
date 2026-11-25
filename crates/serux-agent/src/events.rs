@@ -23,6 +23,23 @@ pub struct Reference {
     pub count: u64,
 }
 
+/// One card the person attached to a message: a line range of a record, or
+/// (v0.2.5) a quote of a local terminal's selection (DESIGN.md 4.17.4). A
+/// quote has `kind: "text"`; a record card has no `kind`, which is how windows
+/// before v0.2.5 still send theirs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Card {
+    Text(crate::text_ref::TextRef),
+    Record(Reference),
+}
+
+impl Card {
+    pub fn is_quote(&self) -> bool {
+        matches!(self, Card::Text(_))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolState {
@@ -61,7 +78,7 @@ pub enum Item {
     User {
         item_id: ItemId,
         text: String,
-        refs: Vec<Reference>,
+        refs: Vec<Card>,
     },
     Assistant {
         item_id: ItemId,

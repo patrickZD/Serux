@@ -120,7 +120,7 @@ product_version: v0.2.5
   - Verify：`npm test -- SavePasswordPrompt DevicePanel Settings`；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
   - 依赖：T110。文件：`ui/src/ssh/SavePasswordPrompt.tsx`（新）、`ui/src/ssh/api.ts`、`ui/src/device/`、`ui/src/settings/`、i18n、测试。规模：M。
 
-- [ ] **T105 文字引用的后端：`Send.refs` 新变体、提示词包装、脱敏（AC-149、AC-37 的发送部分，spec D3、Q1）**
+- [x] **T105 文字引用的后端：`Send.refs` 新变体、提示词包装、脱敏（AC-149、AC-37 的发送部分，spec D3、Q1）**
   - 验收：`Send.refs` 加文字引用变体（标签名、文字），来源由后端固定为 `human-pty`；上限 200 行、64 KiB，超过返回固定错误；去掉换行和制表符以外的控制字符；提示词里放进不可信数据块，带 `source="human-pty"`，与 `<device_output>` 一样转义结束标签；发送前预览和 `confirm_large` 的大小计算把它算在内；带文字引用的消息，脱敏器额外装入所有设备已存的凭据值（plan PD6），只在内存里用；脱敏出错整条不发（RL-08）。**第一步**确认“所有设备已存的凭据”从哪里枚举（plan §7），找不到可靠来源就停下问。
   - Verify：`cargo test -p serux-agent text_ref`（上限、控制字符、包装与转义、窗口给的来源被忽略）；`cargo test -p serux-app text_ref`（另一台设备的金丝雀口令出现在文字引用里时被替换；不带文字引用的消息不读其他设备的凭据；凭据库读取失败时不发；预览与发送内容一致；`chat.jsonl` 里是脱敏后的文字）；`GATE`。
   - 依赖：T95、T110（Q1 的凭据来源是 `ssh_passwords`，ADR-0050 S8）。文件：`crates/serux-agent/src/events.rs`、`crates/serux-agent/src/prompt.rs`、`crates/serux-agent/src/turn.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。

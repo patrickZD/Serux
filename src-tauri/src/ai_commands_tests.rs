@@ -545,6 +545,7 @@ fn ai_commands_a_request_body_that_still_holds_a_credential_is_refused_before_th
         model: "m1".into(),
         turn: 1,
         prompt_version: "p",
+        quotes: false,
     };
     let port = outbound.begin_turn(&ctx).unwrap();
     let leaked = serde_json::json!({"messages": [{"role": "user", "content": "sk-live-123456"}]});
@@ -969,7 +970,7 @@ fn refs_the_device_of_a_card_is_listed_in_the_conversation_meta() {
     r.ai.conversation()
         .send(
             "what is this".into(),
-            vec![card(Some("thor-a"), "ssh:10-0-0-1")],
+            vec![Card::Record(card(Some("thor-a"), "ssh:10-0-0-1"))],
             Some("thor-b".into()),
             false,
         )
@@ -1016,12 +1017,12 @@ fn ai_preview_is_byte_for_byte_the_user_message_the_endpoint_receives() {
     let words = "why? my key is sk-live-123456";
 
     let shown =
-        r.ai.preview(Some("thor-a"), words, &[secret_ref()])
+        r.ai.preview(Some("thor-a"), words, &[Card::Record(secret_ref())])
             .unwrap();
     r.ai.conversation()
         .send(
             words.into(),
-            vec![secret_ref()],
+            vec![Card::Record(secret_ref())],
             Some("thor-a".into()),
             false,
         )
@@ -1056,7 +1057,7 @@ fn ai_preview_sends_nothing_and_leaves_the_conversation_alone() {
     write_record(&r, "thor-a", &conn(), &["a", "b"]);
     let before = r.ai.conversation().snapshot();
 
-    r.ai.preview(Some("thor-a"), "hello", &[secret_ref()])
+    r.ai.preview(Some("thor-a"), "hello", &[Card::Record(secret_ref())])
         .unwrap();
 
     assert!(r.adapter.requests().is_empty());
@@ -1078,8 +1079,11 @@ fn ai_preview_when_redaction_fails_is_an_error_and_never_the_raw_text() {
     write_record(&r, "thor-a", &conn(), &["key sk-live-123456", "b"]);
     r.env.fault.set(true);
 
-    let got =
-        r.ai.preview(Some("thor-a"), "my key sk-live-123456", &[secret_ref()]);
+    let got = r.ai.preview(
+        Some("thor-a"),
+        "my key sk-live-123456",
+        &[Card::Record(secret_ref())],
+    );
 
     assert_eq!(got, Err(PreviewError::Redaction));
     let json = serde_json::to_string(&got).unwrap();
@@ -1107,7 +1111,7 @@ fn ai_preview_of_a_card_that_cannot_be_read_says_unavailable() {
         ..secret_ref()
     };
 
-    let got = r.ai.preview(Some("thor-a"), "hello", &[gone]);
+    let got = r.ai.preview(Some("thor-a"), "hello", &[Card::Record(gone)]);
 
     assert_eq!(got, Err(PreviewError::Unavailable));
 }
@@ -1260,6 +1264,7 @@ fn web_port(r: &Rig, device: Option<&str>) -> Box<dyn TurnPort> {
         model: "m1".into(),
         turn: 1,
         prompt_version: "p",
+        quotes: false,
     };
     outbound(r).begin_turn(&ctx).unwrap()
 }
@@ -1611,3 +1616,154 @@ fn local_shell_isolation_the_tool_list_bytes_do_not_change() {
     );
     shells.close_all();
 }
+
+// ---- local terminal quotes (T105, ADR-0049 Q1, ADR-0050 S8, AC-149, AC-158) --
+
+const SAVED_CANARY: &str = "CANARY-saved-ssh-5e09d1";
+
+fn quote(text: &str) -> serux_agent::Card {
+    serux_agent::Card::Text(serux_agent::text_ref::TextRef::new("Local pwsh", text))
+}
+
+/// A second device with an SSH password saved for it, as ADR-0050 saves one.
+fn save_on_another_device(r: &Rig) {
+    r.env
+        .catalog
+        .create_device(DeviceForm {
+            name: "Thor B".into(),
+            ..DeviceForm::default()
+        })
+        .unwrap();
+    crate::ssh_password::save_password(
+        &r.env.catalog,
+        &r.env.vault,
+        &serux_types::ids::DeviceId::new("thor-b").unwrap(),
+        &serux_store::ssh_password::SshTarget::new("root", "10.0.0.9", 22),
+        SAVED_CANARY.as_bytes(),
+    )
+    .unwrap();
+}
+
+fn send_quote(r: &Rig, words: &str, quoted: &str) -> Result<(), OpError> {
+    r.ai.conversation()
+        .send(words.into(), vec![quote(quoted)], None, false)
+}
+
+#[test]
+fn text_ref_another_devices_saved_password_in_a_quote_is_replaced() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+
+    send_quote(
+        &r,
+        "why?",
+        &format!("$ sshpass -p {SAVED_CANARY} ssh root@board"),
+    )
+    .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let sent = user_text_of_request(&r, 0);
+    assert!(!sent.contains(SAVED_CANARY), "{sent}");
+    assert!(
+        sent.contains("sshpass -p "),
+        "the rest of the quote is there: {sent}"
+    );
+    assert!(sent.contains("source=\"human-pty\""), "{sent}");
+}
+
+#[test]
+fn text_ref_a_message_without_a_quote_does_not_read_the_saved_passwords() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+
+    // Typed, not quoted: the saved passwords are not loaded, so nothing matches it.
+    r.send(&format!("is {SAVED_CANARY} right?")).unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    assert!(user_text_of_request(&r, 0).contains(SAVED_CANARY));
+}
+
+#[test]
+fn text_ref_a_store_that_cannot_be_read_refuses_a_quoted_message() {
+    let r = rig(vec![answer(), answer()]);
+    save_on_another_device(&r);
+    // An endpoint without a key, so only the saved passwords need the store.
+    std::fs::write(r.env.home().join("endpoints.toml"), KEYLESS_ENDPOINTS).unwrap();
+    r.env
+        .locked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    send_quote(&r, "why?", "anything").unwrap();
+    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnFailed { .. }))));
+    assert!(r.adapter.requests().is_empty(), "RL-08: nothing was sent");
+
+    // Without a quote the store is not needed, and the message goes.
+    r.send("plain").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+}
+
+#[test]
+fn text_ref_the_preview_is_what_is_sent_and_counts_the_quote() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+    let quoted = format!("pass {SAVED_CANARY}");
+
+    let shown = r.ai.preview(None, "why?", &[quote(&quoted)]).unwrap();
+    send_quote(&r, "why?", &quoted).unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    assert_eq!(shown.text, user_text_of_request(&r, 0));
+    assert!(!shown.text.contains(SAVED_CANARY));
+    assert_eq!(shown.bytes, shown.text.len());
+}
+
+#[test]
+fn text_ref_an_oversized_quote_has_no_preview() {
+    let r = rig(vec![answer()]);
+    let lines = vec!["x"; serux_agent::text_ref::MAX_QUOTE_LINES + 1].join("\n");
+
+    assert_eq!(
+        r.ai.preview(None, "why?", &[quote(&lines)]),
+        Err(PreviewError::Quote)
+    );
+}
+
+#[test]
+fn text_ref_the_conversation_record_holds_the_redacted_quote_only() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+
+    send_quote(&r, "why?", &format!("pass {SAVED_CANARY}")).unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let dir = r.conversation_dir().expect("a conversation");
+    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+        let bytes = std::fs::read(entry.path()).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            !text.contains(SAVED_CANARY),
+            "in {}",
+            entry.path().display()
+        );
+    }
+    let chat = std::fs::read_to_string(dir.join("chat.jsonl")).unwrap();
+    assert!(
+        chat.contains("human-pty"),
+        "the quote is in the request body"
+    );
+}
+
+/// One endpoint that needs no key, so a send reads the credential store only for
+/// what a quote adds.
+const KEYLESS_ENDPOINTS: &str = r#"
+schema_version = 1
+default = "main"
+
+[[endpoint]]
+id = "main"
+name = "Lab"
+protocol = "anthropic"
+base_url = "https://example.invalid"
+model = "m1"
+location = "private"
+"#;

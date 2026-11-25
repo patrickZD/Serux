@@ -10,7 +10,7 @@ use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, 
 
 use crate::assistant::message_body;
 use crate::conversation::Shared;
-use crate::events::{ErrorKind, TurnError};
+use crate::events::{Card, ErrorKind, TurnError};
 use crate::ports::{Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{
     self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
@@ -105,7 +105,7 @@ async fn request(
     if let Err(refusal) = open_files(shared, gen).await {
         return fail(shared, gen, refusal_error(refusal));
     }
-    let ctx = turn_ctx(shared, res);
+    let ctx = turn_ctx(shared, res, input.as_ref());
     let port = match begin(shared, ctx).await {
         Ok(port) => port,
         Err(refusal) => return fail(shared, gen, refusal_error(refusal)),
@@ -156,7 +156,8 @@ async fn open_files(shared: &Arc<Shared>, gen: u64) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn turn_ctx(shared: &Shared, res: &Resolved) -> TurnCtx {
+fn turn_ctx(shared: &Shared, res: &Resolved, input: Option<&UserInput>) -> TurnCtx {
+    let quotes = input.is_some_and(|i| i.refs.iter().any(Card::is_quote));
     let g = shared.lock();
     TurnCtx {
         conversation: g.state.conversation().to_owned(),
@@ -165,6 +166,7 @@ fn turn_ctx(shared: &Shared, res: &Resolved) -> TurnCtx {
         model: res.endpoint.model.clone(),
         turn: g.state.turn(),
         prompt_version: PROMPT_VERSION,
+        quotes,
     }
 }
 
@@ -176,24 +178,38 @@ async fn begin(shared: &Shared, ctx: TurnCtx) -> Result<Box<dyn TurnPort>, Refus
         .unwrap_or(Err(Refusal::Unavailable))
 }
 
-/// The lines of each reference card, read from the record by the backend.
+/// The content of each card: a record card's lines read from the record by
+/// the backend, a quote cleaned as typed text (DESIGN.md 4.17.4).
 async fn read_refs(
     shared: &Shared,
     input: Option<&UserInput>,
 ) -> Result<Vec<ResolvedRef>, TurnError> {
     let mut refs = Vec::new();
-    for reference in input.map_or(&[][..], |i| &i.refs[..]) {
-        let outbound = shared.outbound.clone();
-        let (device, card) = (shared.lock().device.clone(), reference.clone());
-        let read =
-            tokio::task::spawn_blocking(move || outbound.read_ref(device.as_deref(), &card)).await;
-        let text = read.ok().and_then(Result::ok).ok_or_else(|| {
-            TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
-        })?;
-        refs.push(ResolvedRef {
-            reference: reference.clone(),
-            text,
-        });
+    for card in input.map_or(&[][..], |i| &i.refs[..]) {
+        let resolved = match card {
+            Card::Text(quote) => {
+                let clean = crate::text_ref::check(quote).map_err(|_| {
+                    TurnError::new(ErrorKind::Internal, false, "a quote could not be used")
+                })?;
+                ResolvedRef::Quote(clean)
+            }
+            Card::Record(reference) => {
+                let outbound = shared.outbound.clone();
+                let (device, card) = (shared.lock().device.clone(), reference.clone());
+                let read = tokio::task::spawn_blocking(move || {
+                    outbound.read_ref(device.as_deref(), &card)
+                })
+                .await;
+                let text = read.ok().and_then(Result::ok).ok_or_else(|| {
+                    TurnError::new(ErrorKind::Internal, false, "a reference could not be read")
+                })?;
+                ResolvedRef::Record {
+                    reference: reference.clone(),
+                    text,
+                }
+            }
+        };
+        refs.push(resolved);
     }
     Ok(refs)
 }

@@ -29,6 +29,9 @@ pub struct TurnCtx {
     pub model: String,
     pub turn: u64,
     pub prompt_version: &'static str,
+    /// The message of this turn quotes a local terminal (DESIGN.md 4.17.4). The
+    /// app then also redacts every saved device password (ADR-0050 S8).
+    pub quotes: bool,
 }
 
 /// Why a request must not go out.
