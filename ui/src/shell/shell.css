@@ -1101,9 +1101,11 @@
   background: transparent;
 }
 
+/* Only the splitter under the pointer or being dragged is lit. The page-wide
+   `.srx-resizing` class lit every splitter in the window during a drag. */
 .srx-splitter:hover::after,
 .srx-splitter:focus-visible::after,
-.srx-resizing .srx-splitter::after {
+.srx-splitter[data-dragging="true"]::after {
   background: var(--srx-accent-primary);
 }
 

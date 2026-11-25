@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 export const RESIZING_CLASS = "srx-resizing";
 const STEP_PX = 16;
@@ -40,6 +40,8 @@ export function Splitter(props: SplitterProps) {
   const orientation = props.orientation ?? "vertical";
   const keys = KEYS[orientation];
   const drag = useRef<{ at: number; start: number } | null>(null);
+  // State, not the ref above: the highlight of this one splitter has to redraw.
+  const [dragging, setDragging] = useState(false);
   const frame = useRef<number | null>(null);
   const pending = useRef<number | null>(null);
 
@@ -60,6 +62,7 @@ export function Splitter(props: SplitterProps) {
     }
     flush();
     drag.current = null;
+    setDragging(false);
     document.documentElement.classList.remove(RESIZING_CLASS);
     // The terminals also watch their own box; this resize event covers the window listener.
     window.dispatchEvent(new Event("resize"));
@@ -80,6 +83,7 @@ export function Splitter(props: SplitterProps) {
       return;
     }
     drag.current = { at: e[keys.axis], start: value };
+    setDragging(true);
     // jsdom and some webviews lack pointer capture.
     e.currentTarget.setPointerCapture?.(e.pointerId);
     document.documentElement.classList.add(RESIZING_CLASS);
@@ -124,6 +128,7 @@ export function Splitter(props: SplitterProps) {
       aria-valuemin={min}
       aria-valuemax={max}
       tabIndex={0}
+      data-dragging={dragging ? "true" : undefined}
       className={orientation === "horizontal" ? "srx-splitter srx-splitter--h" : "srx-splitter"}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

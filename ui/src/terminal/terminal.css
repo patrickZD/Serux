@@ -496,10 +496,15 @@
   white-space: nowrap;
 }
 
-/* The arrow: a rotated square on the side that faces the selection (figure 5, .sel-popover::before). */
+/* The arrow: a rotated square on the side that faces the selection (figure 5, .sel-popover::before).
+   Painted under the buttons: a positioned box is drawn over plain ones, so it cut a
+   notch in "Ask AI" until hover gave the button a filter and lifted it back on top.
+   The bar is its own stacking context (absolute with a z-index), so -1 still puts the
+   arrow over the bar's background and border. */
 .srx-selbar::before {
   content: "";
   position: absolute;
+  z-index: -1;
   width: 8px;
   height: 8px;
   background: var(--srx-bg-panel);

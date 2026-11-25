@@ -155,6 +155,28 @@ describe("Splitter pointer drag", () => {
     expect(document.documentElement.classList.contains(RESIZING_CLASS)).toBe(false);
   });
 
+  // Prove-It: dragging one bar lit up every splitter in the window, because the
+  // highlight followed the document-wide state class.
+  it("marks only the splitter being dragged, not the others in the window", () => {
+    render(
+      <>
+        <Splitter value={220} min={180} max={360} defaultValue={220} direction={1} onChange={vi.fn()} label="left" />
+        <Splitter value={380} min={320} max={640} defaultValue={380} direction={-1} onChange={vi.fn()} label="right" />
+      </>,
+    );
+    const left = screen.getByRole("separator", { name: "left" });
+    const right = screen.getByRole("separator", { name: "right" });
+
+    fireEvent.pointerDown(left, { pointerId: 1, clientX: 100, button: 0 });
+
+    expect(left.getAttribute("data-dragging")).toBe("true");
+    expect(right.hasAttribute("data-dragging")).toBe(false);
+
+    fireEvent.pointerUp(left, { pointerId: 1 });
+
+    expect(left.hasAttribute("data-dragging")).toBe(false);
+  });
+
   it("works where setPointerCapture does not exist", () => {
     // @ts-expect-error simulating an environment without pointer capture
     delete HTMLElement.prototype.setPointerCapture;
