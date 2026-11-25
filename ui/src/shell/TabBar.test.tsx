@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { initI18n } from "../i18n";
 import type { SessionView } from "./api";
@@ -96,13 +96,14 @@ describe("StatusDot (DESIGN.md 3.1.2)", () => {
 });
 
 describe("TabBar", () => {
-  const setup = (tabs: SessionView[], selected: string | null, extra = {}) => {
+  const setup = (tabs: SessionView[], selected: string | null, extra: { onMove?: Mock } = {}) => {
     const props = {
       tabs,
       selected,
       onSelect: vi.fn(),
       onClose: vi.fn(),
       onNew: vi.fn(),
+      onMove: undefined as Mock | undefined,
       ...extra,
     };
     render(<TabBar {...props} />);
@@ -234,6 +235,93 @@ describe("TabBar", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: /n60-ssh/ }), { key: "ArrowRight" });
 
     expect(p.onSelect).toHaveBeenCalledWith("com:n60-com");
+  });
+
+  describe("moving a tab (DESIGN.md 3.1.19)", () => {
+    const three = () => [
+      tab(),
+      tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" }),
+      tab({ connectionId: "pty:local-pwsh-1", deviceId: undefined, kind: "local", name: "Local pwsh" }),
+    ];
+    /** jsdom lays nothing out: give tab i the box [i*100, i*100+100). */
+    const layOut = () => {
+      document.querySelectorAll<HTMLElement>(".srx-tab").forEach((el, i) => {
+        el.getBoundingClientRect = () =>
+          ({ left: i * 100, right: i * 100 + 100, width: 100, top: 0, bottom: 30, height: 30, x: i * 100, y: 0 }) as DOMRect;
+      });
+    };
+    const drag = (name: RegExp, fromX: number, toX: number) => {
+      const el = screen.getByRole("tab", { name });
+      fireEvent.pointerDown(el, { button: 0, clientX: fromX, pointerId: 1 });
+      fireEvent.pointerMove(el, { clientX: (fromX + toX) / 2, pointerId: 1 });
+      fireEvent.pointerMove(el, { clientX: toX, pointerId: 1 });
+      fireEvent.pointerUp(el, { clientX: toX, pointerId: 1 });
+    };
+
+    it("drops a dragged tab where the pointer lets go", () => {
+      const p = setup(three(), "com:n60-com", { onMove: vi.fn() });
+      layOut();
+
+      drag(/Local pwsh/, 250, 20);
+
+      expect(p.onMove).toHaveBeenCalledWith("pty:local-pwsh-1", 0);
+    });
+
+    it("moves to the right past the middle of the next tab, not before", () => {
+      const p = setup(three(), "com:n60-com", { onMove: vi.fn() });
+      layOut();
+
+      drag(/n60-com/, 50, 140);
+      expect(p.onMove).not.toHaveBeenCalled();
+
+      drag(/n60-com/, 50, 160);
+      expect(p.onMove).toHaveBeenCalledWith("com:n60-com", 1);
+    });
+
+    it("treats a small wobble as a click: it selects and does not move", () => {
+      const p = setup(three(), "com:n60-com", { onMove: vi.fn() });
+      layOut();
+
+      drag(/n60-ssh/, 150, 152);
+      fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+
+      expect(p.onMove).not.toHaveBeenCalled();
+      expect(p.onSelect).toHaveBeenCalledWith("ssh:n60-ssh");
+    });
+
+    it("does not select the tab when a drag ends on it", () => {
+      const p = setup(three(), "com:n60-com", { onMove: vi.fn() });
+      layOut();
+
+      drag(/Local pwsh/, 250, 20);
+      fireEvent.click(screen.getByRole("tab", { name: /Local pwsh/ }));
+
+      expect(p.onSelect).not.toHaveBeenCalled();
+    });
+
+    it("moves the focused tab with Ctrl+Shift+Left and Right, stopping at the ends", () => {
+      const p = setup(three(), "ssh:n60-ssh", { onMove: vi.fn() });
+
+      fireEvent.keyDown(screen.getByRole("tab", { name: /n60-ssh/ }), { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
+      expect(p.onMove).toHaveBeenLastCalledWith("ssh:n60-ssh", 0);
+      fireEvent.keyDown(screen.getByRole("tab", { name: /n60-ssh/ }), { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+      expect(p.onMove).toHaveBeenLastCalledWith("ssh:n60-ssh", 2);
+      expect(p.onSelect).not.toHaveBeenCalled();
+
+      p.onMove?.mockClear();
+      fireEvent.keyDown(screen.getByRole("tab", { name: /n60-com/ }), { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
+      expect(p.onMove).not.toHaveBeenCalled();
+    });
+
+    it("does not offer to move when there is nothing to move it with", () => {
+      const p = setup(three(), "com:n60-com");
+      layOut();
+
+      drag(/Local pwsh/, 250, 20);
+      fireEvent.click(screen.getByRole("tab", { name: /Local pwsh/ }));
+
+      expect(p.onSelect).toHaveBeenCalledWith("pty:local-pwsh-1");
+    });
   });
 
   it("shows a name as text, never as markup (RL-15)", () => {

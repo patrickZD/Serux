@@ -5,6 +5,7 @@ import type { SessionView } from "./api";
 import {
   closeTab,
   emptyShell,
+  moveTab,
   openTab,
   replaceTab,
   selectTab,
@@ -107,6 +108,10 @@ export function useShell(deps: ShellDeps) {
     setState((s) => selectTab(s, connectionId));
   }, []);
 
+  const move = useCallback((connectionId: string, toIndex: number) => {
+    setState((s) => moveTab(s, connectionId, toIndex));
+  }, []);
+
   const close = useCallback(async (connectionId: string) => {
     if (closing.current.has(connectionId)) {
       return;
@@ -132,6 +137,7 @@ export function useShell(deps: ShellDeps) {
     open,
     replace,
     select,
+    move,
     close,
   };
 }

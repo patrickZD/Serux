@@ -7,6 +7,7 @@ import {
   closeTab,
   emptyShell,
   hasOpenConnection,
+  moveTab,
   openTab,
   replaceTab,
   selectTab,
@@ -69,6 +70,34 @@ describe("openTab", () => {
     openTab(before, view());
 
     expect(tabsOf(before)).toEqual([]);
+  });
+});
+
+describe("moveTab (drag a tab, or Ctrl+Shift+arrow)", () => {
+  const three = (): ShellState =>
+    openTab(two(), view({ connectionId: "pty:local-pwsh-1", deviceId: undefined, kind: "local", name: "Local pwsh" }));
+  const ids = (s: ShellState) => tabsOf(s).map((t) => t.connectionId);
+
+  it("puts the tab at the new place and shifts the others", () => {
+    expect(ids(moveTab(three(), "pty:local-pwsh-1", 0))).toEqual(["pty:local-pwsh-1", "com:n60-com", "ssh:n60-ssh"]);
+    expect(ids(moveTab(three(), "com:n60-com", 2))).toEqual(["ssh:n60-ssh", "pty:local-pwsh-1", "com:n60-com"]);
+  });
+
+  it("keeps the selection on the same connection", () => {
+    const s = selectTab(three(), "ssh:n60-ssh");
+    expect(moveTab(s, "com:n60-com", 2).selected).toBe("ssh:n60-ssh");
+  });
+
+  it("clamps a place past either end and ignores an unknown tab", () => {
+    expect(ids(moveTab(three(), "com:n60-com", 9))).toEqual(["ssh:n60-ssh", "pty:local-pwsh-1", "com:n60-com"]);
+    expect(ids(moveTab(three(), "com:n60-com", -3))).toEqual(["com:n60-com", "ssh:n60-ssh", "pty:local-pwsh-1"]);
+    const s = three();
+    expect(moveTab(s, "com:nope", 0)).toBe(s);
+  });
+
+  it("returns the same state when the tab is already there", () => {
+    const s = three();
+    expect(moveTab(s, "ssh:n60-ssh", 1)).toBe(s);
   });
 });
 

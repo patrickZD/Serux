@@ -121,6 +121,25 @@ export function setStatus(
  * again takes the place of the one that ended. With no such tab it is added at
  * the end, like a new one.
  */
+/**
+ * Move a tab to `toIndex`, clamped to the ends; the others shift to make room.
+ * Only the window's order changes: nothing is sent to the backend, and a reload
+ * gets the backend's order back (DESIGN.md 3.1.19).
+ */
+export function moveTab(state: ShellState, connectionId: string, toIndex: number): ShellState {
+  const from = state.order.indexOf(connectionId);
+  if (from < 0) {
+    return state;
+  }
+  const to = Math.min(Math.max(0, toIndex), state.order.length - 1);
+  if (to === from) {
+    return state;
+  }
+  const order = state.order.filter((id) => id !== connectionId);
+  order.splice(to, 0, connectionId);
+  return { ...state, order };
+}
+
 export function replaceTab(state: ShellState, oldId: string, view: SessionView): ShellState {
   const at = state.order.indexOf(oldId);
   if (at < 0) {

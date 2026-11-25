@@ -823,6 +823,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           tabs={shell.tabs}
           selected={shell.selected}
           onSelect={shell.select}
+          onMove={shell.move}
           onClose={(id) => void closing.request(id)}
           onNew={openChooser}
         />

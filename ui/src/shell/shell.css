@@ -79,6 +79,8 @@
   border-bottom: none;
   border-radius: 7px 7px 0 0;
   white-space: nowrap;
+  /* Holds the drop line of a tab being moved. */
+  position: relative;
 }
 
 .srx-tab:hover {
@@ -163,6 +165,29 @@
   opacity: 1;
   color: var(--srx-fg-primary);
   background: color-mix(in srgb, var(--srx-fg-primary) 14%, transparent);
+}
+
+/* Moving a tab (DESIGN.md 3.1.19): the held tab fades, a line marks where it lands. */
+.srx-tab[data-dragging="true"] {
+  opacity: 0.55;
+}
+
+.srx-tab[data-drop]::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--srx-accent-primary);
+  border-radius: 1px;
+}
+
+.srx-tab[data-drop="before"]::before {
+  left: -2px;
+}
+
+.srx-tab[data-drop="after"]::before {
+  right: -2px;
 }
 
 /* Same height as a tab and on its centre line, so "+" and "x" line up. */

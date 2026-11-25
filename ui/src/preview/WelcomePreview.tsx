@@ -1,7 +1,36 @@
 import "../shell/shell.css";
+import { useState } from "react";
+
+import type { SessionView } from "../shell/api";
+import { moveTab, openTab, emptyShell, selectTab, tabsOf } from "../shell/sessions";
+import { TabBar } from "../shell/TabBar";
 import { Welcome, type RecentSession } from "../shell/Welcome";
 import { Toolstrip } from "../shell/Toolstrip";
 import { applyTheme } from "../theme/useTheme";
+
+const views: SessionView[] = [
+  { connectionId: "com:n1100", deviceId: "n1100", kind: "serial", name: "COM5", status: "connected", reason: null, target: "COM5" },
+  { connectionId: "ssh:n60", deviceId: "n60", kind: "ssh", name: "n60-ssh", status: "reconnecting", reason: null, target: "10.0.0.2" },
+  { connectionId: "pty:local-1", kind: "local", name: "Local powershell", status: "connected", reason: null, target: "powershell.exe" },
+];
+
+/** `#tabs`: the tab bar alone, to try dragging a tab. */
+export function TabsPreview() {
+  applyTheme("dark");
+  const [state, setState] = useState(() => views.reduce(openTab, emptyShell()));
+  return (
+    <div className="srx-shell">
+      <TabBar
+        tabs={tabsOf(state)}
+        selected={state.selected}
+        onSelect={(id) => setState((s) => selectTab(s, id))}
+        onMove={(id, to) => setState((s) => moveTab(s, id, to))}
+        onClose={() => {}}
+        onNew={() => {}}
+      />
+    </div>
+  );
+}
 
 // Development preview of the welcome page (mockup figure 2) with fixed recent
 // sessions, so it can be compared with the figure in a browser. `#welcome?theme=light`

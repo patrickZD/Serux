@@ -59,6 +59,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { WelcomePreview } = await import("./preview/WelcomePreview");
     createRoot(rootElement).render(<WelcomePreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#tabs")) {
+  // The tab bar with three tabs, to try moving them. Development builds only.
+  void initI18n().then(async () => {
+    const { TabsPreview } = await import("./preview/WelcomePreview");
+    createRoot(rootElement).render(<TabsPreview />);
+  });
 } else {
   mountApp(rootElement);
 }
