@@ -18,7 +18,17 @@ ALLOWED = {
     "serux-console": {"serux-types", "serux-transport", "serux-term", "serux-policy"},
     "serux-llm": {"serux-types", "serux-network"},
     "serux-web": {"serux-types", "serux-network"},
-    "serux-agent": {"serux-types", "serux-llm", "serux-term", "serux-store", "serux-web"},
+    # DESIGN.md 4.2 (v0.3): serux-console is allowed for the execution engine, but
+    # serux-transport and serux-policy stay off the list so the agent has no
+    # direct write path to a connection (RL-01, AC-161).
+    "serux-agent": {
+        "serux-types",
+        "serux-llm",
+        "serux-term",
+        "serux-store",
+        "serux-web",
+        "serux-console",
+    },
     "serux-store": {"serux-types"},
     # DESIGN.md 4.2, ADR-0049: no other crate lists serux-pty, so only serux-app
     # may depend on it.

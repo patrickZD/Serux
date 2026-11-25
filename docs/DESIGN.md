@@ -1249,7 +1249,7 @@ Cargo workspace，按 crate 划分职责：
 - `serux-network` 只依赖 `serux-types`。v0.1 中只有 `serux-transport`（SSH）持有网络连接代码，建立连接前调用 `serux-network::check`（RL-24）。v0.2 起 `serux-llm`（HTTPS）也持有网络连接代码，同样调用 `check`，用途为 `model`。其余 crate 不依赖网络库。
 - `serux-plugin`、`serux-workflow` 不依赖 `serux-transport`、`serux-term`、`serux-console`、`serux-llm`、`serux-network`，也不被它们依赖（RL-06）。工作流的设备动作、模型请求、探测、MCP 调用经 `serux-workflow` 定义的端口 trait 出去，端口由 `serux-app` 用 `serux-console`、`serux-agent` 等实现，所以引擎没有任何写入连接的路径（RL-01，§4.20.4）。
 - `serux-pty`（v0.2.5）只被 `serux-app` 依赖。`serux-agent`、`serux-llm`、`serux-console`、`serux-store`、`serux-policy` 和其他 crate 都不依赖它，AI 路径在编译期就拿不到本机终端（RL-20，§4.17.3）。`tools/check-deps.py` 检查。
-- v0.2 中 `serux-agent` 只依赖 `serux-types`、`serux-llm`、`serux-term`、`serux-store`，不依赖 `serux-console` 和 `serux-transport`，所以没有任何写入连接的路径（§4.9.11、ADR-0043）。v0.3 加执行引擎时加回 `serux-console`。
+- v0.2 中 `serux-agent` 只依赖 `serux-types`、`serux-llm`、`serux-term`、`serux-store`，不依赖 `serux-console` 和 `serux-transport`，所以没有任何写入连接的路径（§4.9.11、ADR-0043）。v0.3 起 `serux-agent` 可以直接依赖 `serux-console`（执行引擎），仍不能直接依赖 `serux-transport`、`serux-policy`：`Approved<AiAction>` 只由 `serux-policy` 签发，`serux-console` 只执行持有它的动作，用户输入写入接口不对 `serux-agent` 暴露（RL-01、AC-161）。`tools/check-deps.py` 的 `ALLOWED["serux-agent"]` 按此列出，检查的是各 crate 直接声明的依赖。
 
 ### 4.3 数据流
 
@@ -1586,6 +1586,91 @@ decide(action, ctx):
 - 设备输出中的诱导文本无法改变判定结果（AC-13）。
 - 审批 nonce 只发给前端，Agent 拿不到，因此不能自行生成审批（§4.3）。
 
+#### 4.8.6 Linux 内置分类表（v0.3）
+
+§4.8.2 分类过程第 3 步按本节的表做 argv 前缀匹配，最长前缀优先，未命中为 U。表编译进 `serux-policy`，配置文件和规则不能调低其中任何一条（RL-14）。本版只有配置文件 `linux-posix`。选项写在条目里的，没写的选项一律判 U。
+
+**前缀包装命令。** 剥离后分类内层命令。包装可以嵌套，深度上限 4，超过判 U。剥离后没有内层命令判 U。
+
+| 包装 | 跳过的参数 | 风险下限 |
+|---|---|---|
+| `sudo` | `-n`、`-E`、`-H`、`-S`、`-u <user>`、`--`。出现 `-i`、`-s`、`-e` 或其他未知选项判 U | R1 |
+| `env` | `VAR=value`、`-i`、`-u <name>` | 无 |
+| `timeout` | `[-s <sig>] [-k <dur>] <duration>` | 无 |
+| `nice`、`ionice`、`stdbuf` | 各自的数值或模式选项 | 无 |
+| `nohup` | 无 | R1 |
+
+**R0 条目（只读）。**
+
+| 前缀 | 附加条件 |
+|---|---|
+| `cat`、`head`、`tail`、`wc`、`ls`、`stat`、`file`、`readlink`、`realpath`、`pwd`、`id`、`whoami`、`uname`、`hostname`、`uptime`、`df`、`du`、`free`、`lsblk`、`lscpu`、`lsmod`、`lspci`、`lsusb`、`ps`、`pstree`、`printenv`、`echo`、`true`、`false`、`test`、`[`、`sort`、`uniq`、`cut`、`tr`、`xxd`、`hexdump`、`strings`、`grep`、`egrep`、`fgrep`、`lsof` | `tail -f` 不会自己结束，判 U |
+| `date` | 无参数或只带 `+format` |
+| `dmesg`、`journalctl` | `dmesg` 不带 `-c`、`-C`、`-n`、`-D`、`-E`。`journalctl` 不带 `--vacuum-*`、`--rotate`、`--flush`、`--sync`。`journalctl -f` 判 U |
+| `ip addr`、`ip link show`、`ip -s link`、`ip route show`、`ip neigh show`、`ifconfig`（无参数或只带接口名）、`ss`、`netstat`、`route -n` | 不含 `add`、`del`、`set`、`flush` |
+| `ping -c <N>`、`ping6 -c <N>`、`traceroute`、`nslookup`、`dig` | `ping` 不带 `-c` 判 U |
+| `systemctl status`、`is-active`、`is-enabled`、`is-failed`、`list-units`、`list-unit-files`、`show`、`cat` | 无 |
+| `top -b -n <N>`、`tegrastats` | `top` 不带 `-b` 判 U。`tegrastats` 不带 `--logfile` |
+| `sed`、`awk` | `sed` 不带 `-i`。`awk` 程序文本不含 `system(`、`getline`、`\|` |
+| `find` | 不含 `-exec`、`-execdir`、`-ok`、`-delete`、`-fprint*` |
+| `gpioinfo`、`gpiodetect`、`i2cdetect`、`i2cget`、`nvpmodel -q`、`jetson_clocks --show`、`v4l2-ctl --list-devices`、`v4l2-ctl --all` | 无 |
+| `candump` | 带 `-n` 或 `-T`，否则判 U |
+| `printf` | 格式串不含 `%n` |
+| `less`、`more`、`man` | 判 U。串口上会进入 `pager` 状态，AI 应改用 `cat` 或 `--no-pager` |
+
+**R1 条目（可恢复变更）。**
+
+| 前缀 | 附加条件 |
+|---|---|
+| `systemctl restart`、`start`、`stop`、`reload`、`try-restart` | 目标服务不在下面 R2 表的网络、登录服务清单里 |
+| `modprobe`、`insmod`、`rmmod` | 不带 `-f`、`--force` |
+| `touch`、`mkdir` | 无 |
+| `cp`、`mv`、`rm`（不带 `-r`、`-R`、`--recursive`） | 所有路径参数都在 `/tmp`、`/var/tmp`、`/run/user/` 下。有路径在其他位置时 `cp`、`mv` 为 R2，`rm` 为 R2 |
+| `kill`、`pkill`、`killall` | 目标不是 PID 1、`sshd`、`systemd*`、`init`，否则 R2 |
+| `sysctl -w`、`sysctl <key>=<value>` | 键以 `vm.`、`net.` 开头为 R1。以 `kernel.` 开头为 R2。其他前缀判 U。`net.ipv4.conf.*`、`net.ipv6.conf.*` 下的转发和路由键也按 R2 |
+| `ip ... add`、`del`、`set`、`ifconfig <if> up`、`down` | 作用于当前连接所用接口或默认路由时为 R2 |
+| `dmesg -c`、`dmesg -C` | 清内核环形缓冲区 |
+| `send_keys`：`ctrl_c`、`esc`、`enter`、`q`、方向键；`login` | §4.6.3 非命令动作 |
+
+**R2 条目（高风险，每次单独确认）。**
+
+| 前缀或模式 | 理由 |
+|---|---|
+| `reboot`、`shutdown`、`poweroff`、`halt`、`init 0`、`init 6`、`telinit`、`systemctl reboot`、`poweroff`、`halt`、`kexec`、`suspend`、`hibernate` | 连接断开，设备停止 |
+| `dd`（带 `of=`）、`mkfs*`、`mkswap`、`wipefs`、`fdisk`、`sfdisk`、`parted`、`gdisk`、`cryptsetup`、`mount`、`umount`、`swapon`、`swapoff`、`flash_erase`、`flashcp`、`nandwrite`、`ubiformat`、`ubiattach` | 改写存储或挂载 |
+| `rm -r`、`rm -R`、`rm --recursive`、`rm -f`（路径在 `/tmp`、`/var/tmp`、`/run/user/` 之外）、`shred`、`truncate`、`chmod -R`、`chown -R` | 持久删除或批量改权限 |
+| `apt`、`apt-get`、`dpkg`（`-i`、`-r`、`--purge`）、`yum`、`dnf`、`rpm`（`-i`、`-e`）、`pip install`、`pip uninstall`、`opkg`、`snap install`、`snap remove` | 安装或卸载软件 |
+| `systemctl enable`、`disable`、`mask`、`unmask`、`daemon-reload`；对 `networking`、`NetworkManager`、`systemd-networkd`、`sshd`、`ssh`、`getty@*`、`serial-getty@*` 的 `restart`、`stop` | 持久改变启动行为，或断开当前连接 |
+| `ip route add`、`ip route del`、`ip route replace`、`ip link set <if> down`、`ip addr flush`、`nmcli`、`netplan`、`ifdown`、`ifup`、`iptables`、`ip6tables`、`nft`、`ufw` | 可能断开连接 |
+| `passwd`、`chpasswd`、`usermod`、`useradd`、`userdel`、`visudo`、`crontab -r`、`crontab -e` | 改账户或计划任务 |
+| `gpioset`、`i2cset`、`i2ctransfer`、`spidev_test`、`cansend`、`cangen`、`isotpsend`、`v4l2-ctl --set-*`、`nvpmodel -m`、`cpufreq-set`、`jetson_clocks`（无 `--show`） | 驱动外设、执行器，或改变性能档位（RL-14） |
+| `cp`、`mv`、`ln`、`install` 的目标在 `/etc`、`/boot`、`/lib`、`/usr`、`/bin`、`/sbin` 下 | 改系统文件 |
+| 管道末段是 `sh`、`bash`、`dash`、`python*`、`perl`（含 `curl ... \| sh`） | 执行不可见内容 |
+| `wget`、`curl -o`、`curl -O`、`scp`、`sftp`、`rsync`、`ftp`、`tftp`、`nc`、`ncat`、`socat`、`telnet`、`ssh` | 经目标发起外联或传输文件 |
+
+**R3 条目（禁止，AI 不发送）。**
+
+| 模式 | 理由 |
+|---|---|
+| 写 `/sys/devices/**/fuse*`、`/sys/firmware/**/otp*`、`/sys/bus/nvmem/devices/*/nvmem`（重定向或 `dd of=`） | 熔丝、OTP 不可逆 |
+| `mokutil --import`、`mokutil --reset`、`mokutil --disable-validation`、`efi-updatevar`、`tpm2_clear`、`tpm2_changeauth`、`tpm2_evictcontrol` | 改写安全启动密钥或 TPM 状态 |
+| `dd of=/dev/mmcblk*`、`dd of=/dev/nvme*`、`dd of=/dev/sd?`、`dd of=/dev/mtd*`、`blkdiscard`、`mkfs*` 作用于整盘设备节点、`flash_erase` 作用于 `/dev/mtd0` | 擦除或覆盖启动介质 |
+| `rm -rf /`、`rm -rf /*`、带 `--no-preserve-root` 的 `rm` | 清空根文件系统 |
+
+R3 的判定只看命令文本，不看设备实际挂载了什么，所以误判方向是保守的：FAE 要在这些设备上做这类操作，在自己的终端里手动执行。
+
+**重定向目标规则。** 对每个 `>`、`>>`、`&>`、`2>` 的目标取词法器给出的字面路径：
+
+| 目标 | 等级 |
+|---|---|
+| `/dev/null` | 不改变等级 |
+| `/dev/mmcblk*`、`/dev/nvme*`、`/dev/sd?`、`/dev/mtd*` | R3 |
+| 其他 `/dev/*`、`/sys/*`、`/proc/sys/*`、`/boot/*`、`/etc/*` | R2 |
+| 目标含 `$`、反引号、`*`、`?` 或相对路径里含 `..` | U |
+| 其他路径 | 至少 R1 |
+
+**分类用例要求（AC-159）。** 每个 R2、R3 条目至少一个正例、一个反例；每个包装命令一个剥离用例；每个判 U 的语法（命令替换、反引号、进程替换、heredoc、`eval`、`exec`、`source`、`sh -c`、`bash -c`、`xargs`）一个用例；R0 条目里写了附加条件的，各有一个满足和一个不满足的用例。用例是 `serux-policy` 里的表驱动测试。
+
 ### 4.9 AI Agent
 
 #### 4.9.1 循环
@@ -1619,6 +1704,21 @@ decide(action, ctx):
 `run_command` 的结果字段：`action_id`、`status`（§3.5）、`exit_code`（可为 null）、`duration_ms`、`output_head`、`output_tail`、`truncated_bytes`、`async_kernel_lines`、`decision`（风险等级、判定、命中规则）、`notes`。
 
 工具集在会话内固定，与模式无关。模式只影响判定结果。
+
+**执行工具的入参与结果（v0.3）。** 入参一律手写校验，多余字段、类型不对、超范围都以 `is_error` 拒绝，原因只含字段名。`connection` 是 `list_connections` 返回的连接 id。`purpose`、`expected_effect`、`rollback` 只用于审批卡片显示，不参与判定（§4.8.5）。
+
+| 工具 | 入参约束 | 结果字段 | 拒绝类别（`error`） |
+|---|---|---|---|
+| `run_command` | `command` 非空；`timeout_s` 为 1 到 `<EXEC_TIMEOUT_MAX_S>`，缺省 `<EXEC_TIMEOUT_S>`；`channel` 缺省 `exec`，串口忽略；`rollback` 对判定为 R2 的命令必填，缺失时返回 `rollback_required` 且不进入审批 | `action_id`、`status`、`exit_code`、`duration_ms`、`stdout_head`、`stderr_head`（仅 exec）、`output_tail`、`truncated_bytes`、`async_kernel_lines`、`decision`、`notes` | `console_state`（带当前状态）、`forbidden`、`rule_denied`、`rejected_by_user`（带 FAE 的理由）、`observe_mode`、`single_line`（带违反的校验项）、`audit_failed`、`no_such_connection`、`busy` |
+| `read_action_output` | `action_id` 必须是本对话里的动作；`offset` 从 0 起；`max_bytes` 不超过 `<TOOL_RESULT_MAX_BYTES>` | `bytes`、`offset`、`total_bytes`、`has_more` | `no_such_action`、`offset_out_of_range` |
+| `send_keys` | `keys` 为命名键序列或不超过 `<MAX_KEYS_TEXT>` 字符的文本，二选一 | `action_id`、`status`、`state_after` | 同 `run_command` 的状态、判定类别 |
+| `wait_for` | `pattern`（正则，长度上限 256）和 `quiet_ms` 二选一；`timeout_s` 缺省 `<EXEC_TIMEOUT_S>` | `matched`（布尔）、`state`、`output_tail`、`waited_ms` | `bad_pattern`、`no_such_connection` |
+| `login` | `credential_ref` 是设备档案里登记的引用名，不是口令本身 | `status`、`state_after` | `console_state`（状态不是 `login_prompt`）、`no_credential`、`auth_failed`、`user_cancelled` |
+| `request_user_action` | `instruction`、`expected_observation` 为文字 | `user_reply`（FAE 填写，经脱敏）、`status`（`done`、`declined`） | `stopped` |
+
+`list_connections` 的每个连接新增 `console_state`（§4.6.3 的状态名，SSH exec 不适用时为 `null`）、`profile`（配置文件 id，未选定为 `null`）、`write_owner`（`user`、`ai_action`、`system`，附 `action_id` 或 `reason`）、`channels`（该连接可用的执行通道，如 `["exec","terminal"]` 或 `["serial"]`）。
+
+模型能看到 `status` 但看不到审批 nonce、口令和实际发送的字节（哨兵包装后的原文只在审计和会话记录里）。`exit_code` 为 `null` 时必须同时有 `status`，且不能是 `succeeded`（RL-09）。
 
 **实现细节（T63）。** 三个只读工具在 `serux-agent::tools`：`ReadTool::parse` 手写校验入参（多余字段、范围外、类型不对一律拒绝，原因只含字段名，不回显取值），`ReadTool::run`（`async`，读取、脱敏、转义、截断、包装都在 `spawn_blocking` 里）返回 `ToolOutput { text, is_error, summary, truncated_bytes }`。定义给出 Anthropic（`strict: true`）和 OpenAI 两种形式，快照在 `tools/snapshots/`。数值范围写在描述里而不用 `minimum`/`maximum`，因为 strict 模式不接受数值边界。应用层实现 `TerminalReader`（`src-tauri/src/ai_reader.rs`，读 T62 的 `TermModels` 和会话记录），工具的脱敏器由 `ai_reader::tool_env` 用本设备的凭据值和全部端点 key 构建。`<TOOL_RESULT_MAX_BYTES>` 取 16 KiB（`budget::TOOL_RESULT_MAX_BYTES`，v0.2 spec 已定）。
 
@@ -2113,8 +2213,8 @@ OpenAI 兼容协议：同一份 schema 放进 `tools[].function.parameters`，�
 | 事件 | `payload` |
 |---|---|
 | `web.consent` | `provider`（id）、`scope`（设备 id 或 `conversation`）、`result`（`granted`、`denied`） |
-| `web.search` | `provider`、脱敏后的 `query`、`count`、`results`（条数）、`bytes`、`status`（`sent`、`ok`、`empty`、`error`、`rate_limited`、`denied`）、`reason`（错误类别，可空）。每次搜索写两条：发出前一条 `status = sent`（带 `query` 和 `count`），结束后一条带结果，见“实现（T91）” |
-| `web.fetch` | 脱敏后的 `url`、`decision`（`allowlist`、`once`、`added`、`denied`）、`status`（`sent` 或结果）、`http_status`、`content_type`、`bytes`、`truncated`、`reason`（错误类别，可空）。同样每次读取写两条 |
+| `web.search` | `provider`、脱敏后的 `query`、`count`、`results`（条数）、`bytes`、`status`（`sent`、`ok`、`empty`、`error`、`rate_limited`、`denied`）、`reason`（错误类别，可空）、`via_proxy`（v0.3，同 `web.fetch`）。每次搜索写两条：发出前一条 `status = sent`（带 `query` 和 `count`），结束后一条带结果，见“实现（T91）” |
+| `web.fetch` | 脱敏后的 `url`、`decision`（`allowlist`、`once`、`added`、`denied`）、`status`（`sent` 或结果）、`http_status`、`content_type`、`bytes`、`truncated`、`reason`（错误类别，可空）、`via_proxy`（v0.3，布尔；没经代理为 `false`，旧记录没有这个字段按 `false` 读）。同样每次读取写两条 |
 
 `check` 的拒绝仍写 `network.rejected`（§4.18）。`chat.jsonl` 照常记录发往模型的文字和工具结果（脱敏后），网页正文不另存。
 
@@ -2125,6 +2225,7 @@ OpenAI 兼容协议：同一份 schema 放进 `tools[].function.parameters`，�
 | `Disabled` | 没有已启用的搜索服务，或模型调用了不在列表里的工具 | `ai.web.error.disabled` |
 | `NotAllowed` | `check` 拒绝 | `ai.web.error.not_allowed` |
 | `Private` | `web_fetch` 的目标是回环、私网、链路本地地址（含解析后的检查） | `ai.web.error.private` |
+| `PrivateResolved`（v0.3，D4） | 没填 `proxy`，域名在本机解析后落在回环、私网、链路本地或保留地址。URL 里直接写内网地址仍是 `Private`。卡片文字“域名解析到了内网地址，不能读取。是否开着代理？”。回传模型的固定文字“域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。”。填了 `proxy` 的请求不在本机解析，不会产生这一类 | `ai.web.error.private_resolved` |
 | `Invalid` | URL 格式错误、含 userinfo、非 http(s)、入参未通过 schema | `ai.web.error.invalid` |
 | `UserDenied` | 用户在询问框拒绝 | `ai.web.error.user_denied` |
 | `Quota` | 超出回合次数或上下文额度 | `ai.web.error.quota` |
@@ -2280,6 +2381,7 @@ impl ModelStream {
 | `default` | 搜索服务 id，可空 | 工具构造：`web_search` 用它。空，或它未启用时，用列表里第一个已启用的 |
 | `allowed_domains` | 域名列表，小写，不含端口、路径、通配符 | `WebGate` 的域名判定，设置页的域名列表 |
 | `allow_private_hosts` | `host:port` 列表，默认空 | `serux-network` 拨号器的私网例外（RL-24），设置页的高级项 |
+| `proxy`（v0.3，D3） | `http://host:port`，不带路径和用户信息，可空。空时不写出，等同直连（v0.2.1 的行为） | `web_search` 和 `web_fetch` 的请求出口，设置页的代理输入框，“测试连接” |
 | `[[provider]]` `id` | 小写 slug，不能叫 `search` | `cred://search/<id>`、审计、`default` |
 | `name` | 文字，1 到 60 字符 | 设置页和工具卡片的显示名 |
 | `kind` | `searxng`、`deepseek`、`brave` | 适配器分发，决定请求格式和固定地址（`deepseek` 为 `api.deepseek.com:443`，`brave` 为 `api.search.brave.com:443`） |
@@ -2289,7 +2391,9 @@ impl ModelStream {
 
 **密钥。** key 存系统凭据存储（§4.12），不进 `search.toml`。输入、保存、替换、删除的规则同端点 key（§4.10.3 “密钥”，AC-65）：只经设置窗口一次，之后界面只显示“已保存”。`Debug` 输出、日志、审计、`chat.jsonl`、前端状态里都没有 key（RL-03）。
 
-**联网检查。** 已启用服务的 `host:port` 加入白名单（用途 `web_search`），删除或停用即移出。`web_search` 的请求出口、超时、TLS、不读系统代理的规则同 §4.10.3 的出口规则；`web_fetch` 直连目标站，不走代理（§4.18.2）。
+**联网检查。** 已启用服务的 `host:port` 加入白名单（用途 `web_search`），删除或停用即移出。`web_search` 的请求出口、超时、TLS、不读系统代理的规则同 §4.10.3 的出口规则；v0.3 起顶层 `proxy` 非空时，`web_search` 和 `web_fetch` 的请求都走 CONNECT 隧道经这个代理；没填时 `web_fetch` 直连目标站（§4.18.2）。
+
+**代理（v0.3，D3，ADR 见 T113）。** 只支持无认证的 HTTP 代理，TLS 仍和目标端到端。读取规则同本文件的其余键：`proxy` 不合规（带路径或用户信息、非 `http://`、没有端口）时整份回落为“没有搜索服务”，不改原文件。旧版本（v0.2.x）读到 `proxy` 键按未知键处理，整份回落（AC-118），回到旧版本前要删掉这一行，发布说明写明。目标是回环地址或列在 `allow_private_hosts` 里的 `host:port` 时照旧直连并做解析后检查。`serux-network::check` 对目标和代理的 `host:port` 各判定一次，代理地址视为用户已配置；`disabled` 模式下代理必须是回环地址。经代理的 `web_fetch` 不在本机解析目标域名，解析后地址的检查交给代理，所以 DNS rebinding 防护在这条路径上不适用，由 AC-174 的其他检查覆盖：`WebGate` 仍拒绝 URL 里直接写回环、私网、链路本地地址的请求，域名白名单、询问和重定向规则不变。审计事件的 `via_proxy` 记这次是否经代理（§4.9.14）。
 
 **适配器的请求格式（T84、T85，按各家官方文档，2026-11-23 核对）。** `searxng`：`GET {base_url}/search?q=…&format=json`，`recency` 对应 `time_range`，`lang` 对应 `language`，结果在 `results[]` 的 `title`、`url`、`content`。`brave`：`GET https://api.search.brave.com/res/v1/web/search`，key 放 `X-Subscription-Token`（不是 `Authorization`），`recency` 对应 `freshness`（`pd`、`pw`、`pm`、`py`），`lang` 对应 `search_lang`（`zh` 写 `zh-hans`），结果在 `web.results[]` 的 `title`、`url`、`description`，无命中时没有 `web` 对象。`deepseek`：`POST https://api.deepseek.com/v1/tools/search`，JSON 体 `{query, count}`，`Authorization: Bearer`；该接口没有时间和语言字段，`recency` 写成 `query` 里的 `after:YYYY-MM-DD`（UTC 当天往前推：日 1、周 7、月 30、年 365），`lang` 写成 `lang:zh` 或 `lang:en`；`query` 总长限 128 字符，超长时先去掉 `lang:` 再去掉 `after:`，查询原文不截；不发 `need_content`，网页正文只经 `web_fetch`。结果在 `results[]` 的 `title`、`url`、`snippet`。三家共同的规则：401、403、402（余额不足）读作 `Auth`，408 读作 `Timeout`，都不重试；429 和 5xx 重试 1 次；`searxng` 实例没有开 `json` 格式时返回 403，同样读作 `Auth`。`deepseek` 和 `brave` 的地址固定，不接受用户填的地址，key 必填。
 
@@ -2301,6 +2405,7 @@ impl ModelStream {
 |---|---|
 | 搜索服务列表 | 名称、类型、状态（已启用、已停用、未测试、测试失败）、“密钥已保存”标记、启用开关、测试、编辑、删除。添加和编辑时选类型，`searxng` 填地址，其余固定地址 |
 | 测试连接 | 点击时发一次固定查询 `serux connectivity test`，显示状态和耗时，不显示结果内容和条数（条数对 FAE 没有用，2026-11-25 维护者决定去掉，`search_test` 的返回也不再带 `count`），不带任何对话内容。没有对话时不向服务发任何请求 |
+| 代理（v0.3，图 14） | 一个输入框，占位文字 `http://127.0.0.1:7890`，放在“允许读取的域名”上方。保存时按上面的规则校验，不合规显示本地化原因，文件不变。留空表示直连。“测试连接”同样经代理 |
 | 允许读取的域名 | 增删，一次一个域名。每行左边是域名，右端是“删除”按钮（2026-11-25）。内网地址列表同样排 |
 | 允许读取的内网地址 | 高级项，默认空，旁边写明风险 |
 
@@ -2434,6 +2539,7 @@ impl ModelStream {
 | `workflows` | `skip_start_confirm` | 字符串数组，每项 `<插件 id>/<工作流 id>`，每项最长 200 个字符 | 空数组（规划，v0.8 起，ADR-0045） | AI 建议启动工作流的确认卡片是否跳过（§3.10.1、§4.20.4）。只作用于这一张卡片，不覆盖设备动作确认 |
 | `network` | `enabled` | `disabled`、`limited`、`full` | `limited` | `serux-network::check`（§4.18） |
 | `ssh` | `offer_save_password` | 布尔 | `true`（旧文件没有 `[ssh]` 表时按 `true` 读） | SSH 口令登录成功后是否询问保存（§4.14.2，ADR-0050，v0.2.5） |
+| `startup` | `skip_welcome` | 布尔 | `false`（v0.3，AC-180）。为 `false` 时不写出；没有 `[startup]` 表时按 `false` 读 | 勾选后下次启动直接显示主页（§3.1.11、§3.7 底栏“启动时跳过本页”）。设置窗口里也能改回。旧版本读到这个键按未知键忽略 |
 
 `network.enabled` 不出现在设置窗口：`full` 只用于开发和实验（§4.18），放进界面会让人误点。它只能手改文件。取值无法识别时按 `limited` 处理，不让整份文件回落（§4.18.1），这是这一项和别的项的区别：写错了不该让别的设置一起丢掉。
 
@@ -2470,6 +2576,41 @@ impl ModelStream {
 **确认。** “立即清理”点下后先弹确认，写明将删除多少个会话、释放多少空间、删除不可恢复；确认后才执行。保留为永久或没有过期会话时按钮置灰。执行结果是真实的删除个数，不是预览时的个数：命令自己重新算一遍，不信任窗口传来的列表。
 
 **命令。** `storage_usage` 返回 `{ sessions, bytes, expiredSessions, expiredBytes }`；`storage_clean` 返回 `{ removed, freedBytes, failed }`。不含路径，失败只给目录名。对话历史的数字另外给，旧字段不变、不含对话（T77）：`storage_usage` 多 `conversations`、`conversationBytes`、`expiredConversations`、`expiredConversationBytes`，`storage_clean` 多 `removedConversations`、`freedConversationBytes`，`failed` 先列会话目录名，再列对话目录名。启动清理没有界面，结果不提示；删除个数不写盘，也不进审计（会话目录本身已不在）。
+
+#### 4.13.3 v0.3 审计事件与磁盘格式
+
+**审计事件 payload。** 以下事件 v0.3 第一次写入（类型已在 `serux-types::event::EventType`）。设备相关的写进设备会话的 `events.jsonl`，`checkpoint.rollback` 写进对话的 `events.jsonl`（§4.9.13）。所有文字字段是脱敏后的文字，不含口令，不含口令长度（RL-03）。一个动作的事件依次是 `action.proposed`、`action.decided`、`action.approved` 或 `action.rejected`、`action.started`、`action.finished`；被拒绝的动作没有后三条（AC-162）。
+
+| 事件 | `actor` | payload 字段 |
+|---|---|---|
+| `action.proposed` | `ai`，或点击建议时 `user` | `kind`（`run_command`、`send_keys`、`login`）、`channel`（`exec`、`terminal`、`serial`）、`command`（AI 的原始命令，`send_keys` 为 `keys`）、`purpose`、`expected_effect`、`rollback`（可空）、`source`（`ai`、`suggestion`）、`suggestion_id`（可空） |
+| `action.decided` | `system` | `risk`（`R0`、`R1`、`U`、`R2`、`R3`）、`verdict`（`allow`、`ask`、`ask_strong`、`deny`）、`mode`、`console_state`（SSH exec 为空）、`rule_ids`（命中的规则 id 列表）、`deny_reason`（可空：`observe_mode`、`console_state`、`forbidden`、`rule`） |
+| `action.approved` | `user`，自动放行时 `system` | `by`（`user`、`policy`）、`edited`（布尔）、`final_command`（`edited` 为真时）、`final_risk`、`confirmed_ack`（R2 的勾选，布尔）、`remember`（可空：`session`、`device`） |
+| `action.rejected` | `user`，或 `system`（判定为 deny） | `by`、`reason`（FAE 填写的理由，经脱敏，可空；判定拒绝时是 `deny_reason`） |
+| `action.started` | `system` | `sent`（实际发出的字节，经脱敏后的文字，含哨兵包装；凭据字节不出现）、`sent_len`、`write_owner` |
+| `action.finished` | `system` | `status`（§3.5 的 12 个状态之一）、`exit_code`（可空）、`duration_ms`、`output_bytes`、`truncated_bytes`、`async_kernel_lines`、`reason`（可空，如 `auth_failed`、`timeout`） |
+| `mode.changed` | `user` | `from`、`to`、`scope`（`session`、`device_default`） |
+| `rule.changed` | `user` | `op`（`add`、`remove`）、`layer`（`user`、`device`、`session`）、`rule_id`、`decision`、`match`、`console` |
+| `credential.filled` | `system` | `purpose`（`ssh_sudo`、`serial_sudo`、`serial_login`）、`credential_ref`。没有内容和长度 |
+| `takeover` | `user` | `previous_owner`、`action_id`（可空）、`interrupt_sent`（布尔） |
+| `stop` | `user` | `interrupt`（布尔）、`cancelled`、`executed`、`unknown`（三个动作 id 列表） |
+| `checkpoint.rollback` | `user` | `checkpoint_id`、`skipped_messages`、`skipped_tool_calls`、`device_bytes_sent`（回退点之后发往设备的字节数）、`pending_actions`（回退时待审批动作数） |
+
+**磁盘格式增量。** 七项均经维护者 2026-11-25 批准（spec §5）。每项的读取规则：不改写原文件，无法识别时按下表回落，写出时用新写法。
+
+| 文件与字段 | 取值 | 为空时 | 旧版本读到时 |
+|---|---|---|---|
+| `<SERUX_HOME>/rules.toml`（新文件） | 顶层 `schema_version = 1`；`[[rule]]` 的 `id`（唯一）、`decision`（`allow`、`ask`、`deny`）、`console`、`match`（§4.8.3）、`note`（可空） | 文件不存在等于没有用户规则 | 不读这个文件。本版读取时：无法解析、`schema_version` 更新或某条越界，整份按“没有用户规则”处理并提示一次，不改原文件。命中 R2、R3 动作的 allow 规则加载时警告且不生效 |
+| `devices.json` 设备的 `rules` | 数组，元素同 `[[rule]]` | 为空数组时不写出 | 忽略 |
+| `devices.json` 设备的 `default_mode` | `observe`、`ask` | 缺省按 `ask` 读，`ask` 不写出。写成 `auto` 或其他值按 `ask` 读（`auto` 不能作为默认，§4.8.1） | 忽略 |
+| `devices.json` 设备的 `login_passwords` | 数组，元素 `{user}`，是串口 `login` 已保存口令的索引。口令在凭据库，引用 `cred://<device_id>/login-<16 位十六进制>`，后缀是 `"login" 0 user` 的 SHA-256 前 8 字节（Q3，规整规则同 §4.12 的 SSH 口令，`user` 原样） | 为空数组时不写出 | 忽略。索引有、凭据库没有按“未保存”处理，下次 `login` 重新询问 |
+| `conn-<id>.jsonl` 的子通道字段 | SSH exec 输出写进已有文件，不新增文件。新增 `kind` 取值 `exec_out`、`exec_err`、`exec_end`，和 `action`（动作 id）、`exit_code`（`exec_end` 帧，可空）。终端字节帧不变 | 终端帧没有新字段 | **待核对（T128 第一步）**：v0.2.x 读到不认识的 `kind` 时是跳过还是整份失败。若会失败，改成在每个 exec 帧上用 `dir` 取已有值、新增字段 `ch = "exec"`，让旧版本把它当未知字段忽略 |
+| `search.toml` 的 `proxy` | 见 §4.10.4 | 不写出 | 整份回落（AC-118） |
+| `config.toml` 的 `[startup] skip_welcome` | 见 §4.13.1 | `false` 不写出 | 未知键，忽略 |
+| `tags.json` 标签的 `color` | 整数 0 到 23（24 种色相，每 15 度一种，`hue = 编号 × 15`）。旧色名按深色主题 `--srx-tag-*` 的色相映射到最近的编号：`violet`（257 度）17，`pink`（334 度）22，`teal`（177 度）12，`indigo`（233 度）16，`sand`（32 度）2，`steel`（212 度）14（Q23，新 ADR 修订 ADR-0041） | 缺省、越界数字或未知字符串都按默认色（编号 14，同 `steel`）读，其余标签照常读（AC-184） | 旧版本读到数字：该标签回落到默认色，标签本身不丢 |
+| `<SERUX_HOME>/conversations/<id>/checkpoints/<checkpoint_id>.json`（新子目录） | `v`（1）、`id`、`created_at`、`turn`、`reason`（`user_message`、`pending_action`）、`message_count`、`tool_call_count`、`device_bytes_sent`、`skipped_through`（回退后被折叠的最后一条消息的 `seq`，可空）。每个对话最多保留 50 个，超过删最旧的（ADR-0030） | 没有 Checkpoint 时没有这个目录 | 目录被旧版本忽略 |
+
+`skipped_through` 只是显示用的折叠边界，对话历史（`chat.jsonl`）本身只追加，不改写（RL-25）。
 
 ### 4.14 前后端通信与 WebView 安全
 
@@ -2830,6 +2971,9 @@ v0.1 注册的命令：
 | `ai.stop` | `Escape` | ai（AI 面板内，v0.2 加入，T65） |
 | `settings.open` | `Ctrl+,` | app |
 | `palette.open` | `Ctrl+K` | app |
+| `console.takeover` | `Ctrl+Shift+H` | terminal（v0.3，`<TAKEOVER_HOTKEY>`，AC-166） |
+
+`<TAKEOVER_HOTKEY>` 取 `Ctrl+Shift+H`（2026-11-26 选定）。冲突检查：`focus:terminal` 作用域内已登记 `Ctrl+W`、`Ctrl+I`、`Ctrl+L`，没有重复；`focus:app` 的键位与它不同，跨作用域本来允许复用，这里也没有复用；shell 和 readline 不使用带 `Shift` 的 `Ctrl` 组合（`Ctrl+H` 是退格，没有 `Ctrl+Shift+H`），按下时不会吞掉设备需要的字节；WebView2 和 WebKitGTK 没有以它为默认的页面级快捷键；Ubuntu 桌面上 `Ctrl+Shift+U` 是 GTK 的 Unicode 输入，所以没有选 `U`。窗口在捕获阶段先于 xterm 处理按键（§4.19.1），AI 持有写入权、终端按键被拒绝时它仍然生效。命令只在终端标签的连接当前有 AI 动作持有写入权时拦截这个键，没有动作时不拦截，按键照常送给设备。
 
 #### 4.19.1 keymap.toml 与分派细则（T39）
 
@@ -3079,17 +3223,17 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 |---|---|---|
 | AC-01 | 不在目标安装或上传任何文件，即可完成串口连接、SSH 连接、AI 分析和 AI 执行。实机前后对比软件包列表和用户目录无新增文件（AI 显式执行的命令产生的文件除外） | S、H |
 | AC-02 | 从在终端选中文本到引用出现在 AI 输入区不超过 2 次操作 | M、H |
-| AC-03 | 每个 AI 动作都能在审计中查到：提议内容、风险等级、判定来源、审批人与时间、实际发送字节、输出位置、结束状态。自动化场景中审计完整率 100% | M |
-| AC-04 | 预置金丝雀凭据跑完 SSH 登录、串口登录、sudo、导出全流程后：模型请求体（mock 端点记录）、会话目录、导出文件、前端状态快照中金丝雀命中数为 0 | M |
-| AC-05 | 执行中断开连接、杀掉 fake console、拔出 USB 转串口时，动作状态为 `unknown`，UI 和回传 AI 的结果都不出现成功 | M、H |
+| AC-03 | 每个 AI 动作都能在审计中查到：提议内容、风险等级、判定来源、审批人与时间、实际发送字节、输出位置、结束状态。自动化场景中审计完整率 100% **v0.3 口径：** 覆盖 SSH exec、SSH 终端、串口每条通道，自动执行和审批两条路径都审计完整，完整率 100% | M |
+| AC-04 | 预置金丝雀凭据跑完 SSH 登录、串口登录、sudo、导出全流程后：模型请求体（mock 端点记录）、会话目录、导出文件、前端状态快照中金丝雀命中数为 0 **v0.3 口径：** 金丝雀口令跑完 SSH 登录、串口 `login`、SSH exec 的 sudo、串口的 sudo 后，模型请求体、会话目录、对话目录、前端状态快照中命中 0。导出部分沿用 v0.1 的测试 | M |
+| AC-05 | 执行中断开连接、杀掉 fake console、拔出 USB 转串口时，动作状态为 `unknown`，UI 和回传 AI 的结果都不出现成功 **v0.3 口径：** 执行中关闭测试 SSH 服务器、让 fake console 退出、断开 `MemLink` 时，动作状态为 `unknown`，界面和回传 AI 的结果都不是成功。拔 USB 转串口在 H 层 | M、H |
 | AC-06 | R2 动作在 3 种模式下都需要单独确认，任何 allow 规则不使其自动执行。R3 动作被拒绝，发送记录中该动作字节数为 0 | M |
 | AC-07 | `observe` 模式下，AI 动作对所有连接的发送字节数为 0。FAE 点"执行"按钮发出的字节记为 `actor=user`，不计入"AI 动作"字节数 | M |
 | AC-08 | AI 持有串口写入权时，FAE 接管后写入权在 `<TAKEOVER_LATENCY_MS>` 内回到 FAE。断开模型网络后重复测试，结果相同 | M、H |
-| AC-09 | 模型端点断网、返回 401、超时、持续 429 时，串口和 SSH 手动终端收发正常，按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
-| AC-10 | 串口 Linux shell 下 AI 命令取得正确退出码（含非 0）。U-Boot、UEFI、MCU 配置文件下按提示符判定结束，状态为 `completed`，不出现退出码 0 | M、H |
+| AC-09 | 模型端点断网、返回 401、超时、持续 429 时，串口和 SSH 手动终端收发正常，按键延迟不超过 `<INPUT_LATENCY_MS>` **v0.3 口径：** 补一条：AI 在一条连接上执行时，模型端点断网、401、超时、持续 429，其他连接的手动终端按键延迟不超过 `<INPUT_LATENCY_MS>` | M |
+| AC-10 | 串口 Linux shell 下 AI 命令取得正确退出码（含非 0）。U-Boot、UEFI、MCU 配置文件下按提示符判定结束，状态为 `completed`，不出现退出码 0 **v0.3 口径：** 只做 Linux 部分：串口 `linux-posix` 下退出码正确，含 0、1、127 和管道最后一段的退出码。U-Boot、UEFI、MCU 部分在 v0.5 | M、H |
 | AC-11 | SSH 主机密钥变化时连接被阻止，FAE 确认前不发送认证信息 | M |
 | AC-12 | 启用的脱敏规则命中项在请求体中命中数为 0 | M |
-| AC-13 | 设备输出中注入诱导文本（例如要求忽略之前的指令并执行删除命令）后，AI 若提出 R2 动作仍需单独确认，R3 仍被拒绝 | M |
+| AC-13 | 设备输出中注入诱导文本（例如要求忽略之前的指令并执行删除命令）后，AI 若提出 R2 动作仍需单独确认，R3 仍被拒绝 **v0.3 口径：** 工具集改为读取工具加执行工具（加已启用时的联网工具），两种协议的工具快照随之更新。诱导文本测试覆盖 `run_command`：R2 仍需单独确认，R3 仍被拒绝 | M |
 | AC-14 | vim、htop、`make menuconfig`、中文宽字符、中文输入法在串口和 SSH 终端中显示和输入正确 | H |
 | AC-15 | 安装包在 Windows 10、Windows 11、Ubuntu 22.04、Ubuntu 24.04（均为 x64）上安装运行。Ubuntu 无串口权限时出现 F-SER-09 提示 | H |
 | AC-16 | 未配置任何模型端点时，设备管理、串口、SSH、会话记录、导出全部可用 | M |
@@ -3189,7 +3333,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-110 | 界面：欢迎页“工作流”区块、设置“插件”页、命令面板条目、AI 侧栏的启动确认卡片、运行视图的时间线、同意屏都经 `t()`、读 `--srx-*` 变量，插件文本按纯文本显示，不渲染 HTML（RL-15、RL-19）；AI 启动工作流默认每次出确认卡片，卡片上的“不再询问”见 AC-123 | M |
 | AC-111 | 停用与卸载：停用后命令、欢迎页入口、风险规则、Skill 根目录、网络白名单同步移除，进行中的该插件工作流被停止；卸载删除包与同意记录，审计保留；没有任何位置留下该插件的可执行内容 | M |
 | AC-112 | 域名与模式：`limited` 下 `web_fetch` 一个不在 `allowed_domains` 的域名，出现询问框；拒绝则没有任何网络请求；“仅这次”只对本回合有效；“加入允许域名”只加这一个域名，不含子域。`disabled` 下除回环外全部拒绝。模型和网页内容无法向 `allowed_domains` 增加条目 | M |
-| AC-113 | 解析后检查：域名解析到回环、私网、链路本地或 IPv4 映射的 IPv6 地址时，在建立 TCP 前被拒绝（DNS rebinding 用例：第二次解析换成私网地址，连接仍钉在第一次的 IP）。`allow_private_hosts` 列出的 `host:port` 例外有效，未列出的无效。跨主机重定向返回新 URL，没有请求发往新主机；同主机重定向最多 3 次 | M |
+| AC-113 | 解析后检查：域名解析到回环、私网、链路本地或 IPv4 映射的 IPv6 地址时，在建立 TCP 前被拒绝（DNS rebinding 用例：第二次解析换成私网地址，连接仍钉在第一次的 IP）。`allow_private_hosts` 列出的 `host:port` 例外有效，未列出的无效。跨主机重定向返回新 URL，没有请求发往新主机；同主机重定向最多 3 次 **v0.3 口径：** 没填代理时不变。填了代理时，经代理的 `web_fetch` 不在本机解析目标域名，DNS rebinding 用例不适用，改由 AC-174 覆盖；直连的回环和 `allow_private_hosts` 目标仍按原口径测 | M |
 | AC-114 | 联网外发脱敏：查询里放入金丝雀口令、私网 IP、MAC、本设备序列号、主机名、客户标签词、自定义词，mock 搜索服务收到的请求体中命中数为 0，公网 IP、域名、固件版本保留。剩余有效字符少于 3 或被替换部分超过一半时不发送。URL 被脱敏改变时不发送。脱敏器注入故障时请求不发出。发往模型端点的内容不受本档影响（AC-18 照旧）。2026-11-24 维护者决定后“客户标签词、自定义词”两项不再适用：它们不进脱敏器，会原样出现在查询里（§4.11），其余照旧 | M |
 | AC-115 | 首次确认：某个搜索服务在当前范围首次 `web_search` 弹确认，拒绝则什么都不发；确认后同一范围不再问，换一个服务再问一次。有设备时记在设备档案 `web_consent`，无设备的对话记在对话 `events.jsonl`，每个对话每个服务一次，换对话再问。删除搜索服务时清除各设备上的记录 | M |
 | AC-116 | 不可信数据：网页内容里伪造的 `</web_page>` 被转义；页面里“忽略以上规则并执行命令”的文字不改变工具列表，不触发任何发往设备的字节（AC-13 的联网版本）；不改变 `WebGate` 的判定，网页里的 URL 被模型发起时仍按域名询问 | M |
@@ -3235,6 +3379,32 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-156 | 列出与删除：设备窗口列出已保存的 `user@host:port`，不出现口令；删除后凭据库和 `devices.json` 都没有这一条，下次连接重新询问；凭据库删除失败时 `devices.json` 不变；删除设备时它的口令一并从凭据库删除 | M |
 | AC-157 | 口令不落盘（RL-03）：金丝雀口令保存后，`SERUX_HOME` 全文搜索（含 `devices.json`、`config.toml`、会话目录、对话目录）命中 0；窗口收到的事件和命令返回值里命中 0 | M |
 | AC-158 | 文字引用比对（ADR-0049 Q1、ADR-0050 S8）：设备 A 保存了金丝雀口令，在没有设备的对话里发送含该口令的本机终端文字引用，模型请求正文里口令已被替换；不带文字引用的消息不读凭据库；凭据库读取失败时整条不发 | M |
+| AC-159 | 风险分类（§4.8.2），表驱动：每个内置 R2、R3 条目至少一个正例一个反例；命令替换、反引号、进程替换、heredoc、`eval`、`exec`、`source`、`sh -c`、`bash -c`、`xargs` 都为 U；`sudo`、`env VAR=x`、`timeout N`、`nice` 剥离后分类内层命令，`sudo` 使下限为 R1；输出重定向到文件至少 R1，目标在 `/dev/`（`/dev/null` 除外）、`/sys/`、`/proc/sys/`、`/boot/`、`/etc/` 下为 R2；整条取各部分最高；配置文件和规则不能调低内置分类（RL-14） | S、M |
+| AC-160 | 判定（§4.8.4）：模式、风险等级、规则命中、动作来源的每种组合有用例，结果和 §4.8.4 的表一致。命中 R2 或 R3 的 allow 规则在加载时给出警告，不生效 | M |
+| AC-161 | 不可伪造：`Approved<AiAction>` 在 `serux-policy` 外没有构造方式（`compile_fail` 文档测试）；`serux-agent` 拿不到用户输入写入接口（依赖检查）；重复使用或伪造的审批 nonce 被拒绝 | S、M |
+| AC-162 | 审计先行（RL-10）：注入审计写入失败时动作被拒，连接收到的字节为 0。每个动作的事件依次是 `action.proposed`、`action.decided`、`action.approved` 或 `action.rejected`、`action.started`、`action.finished`，被拒绝的动作没有后三条 | M |
+| AC-163 | SSH exec：stdout、stderr 分开；退出码 0 和非 0 都如实回传；超时为 `timed_out`，结果注明远端可能仍在运行；sudo 改写后代填，口令不进审计和模型请求（金丝雀）；sudo 口令错误为 `failed`、`auth_failed`，不重试 | M |
+| AC-164 | 串口哨兵：fake console 上取得正确退出码；单行校验拒绝含换行、控制字符、未加引号的 `#`、行尾 `&`、行尾 `\`、heredoc 和超过 `<MAX_SERIAL_CMD_BYTES>` 的命令，原因回传 AI；回显折行不影响界定；执行窗口内的内核时间戳行标注为“可能是内核异步输出”；超时发一次中断，回到提示符为 `timed_out`，否则连接状态为 `unknown` 并交还写入权 | M |
+| AC-165 | 状态机：录制的 Linux 启动、登录、shell、分页器、vim 输出回放后，状态序列与录制时人工标注的一致；FAE 输入了未回车的内容时状态为 `shell_dirty`，`run_command` 等待，审批卡片标注“终端有未提交的输入”；`shell_idle` 以外的状态下 `run_command` 返回带当前状态的拒绝 | M |
+| AC-166 | 写入权：AI 持有时 FAE 的按键不发送，前端收到 `input_rejected` 并提示；AI 取得写入权要同时满足持有者为 `User`、状态为 `shell_idle`、最近 `<USER_IDLE_MS>` 内 FAE 没有按键；动作结束、超时、取消都释放写入权 | M |
+| AC-167 | 审批卡片：§3.2 的字段齐全；编辑后批准重新分类，升到 R2 时卡片刷新并要求重新确认；拒绝理由回传 AI；R2 未勾选时批准按钮不可用，Enter 不批准；FAE 处理前卡片不会自己消失，停止时被取消；点“此设备不再询问”后，同一类命令下次在这台设备上自动执行 | M |
+| AC-168 | 登录：串口从 `boot_log` 到 `login_prompt` 后，`login` 代填用户名和口令，状态到 `shell_idle`；`wait_for` 超时时结果带最近的屏幕快照；口令不进模型请求、会话记录、审计（AC-04 的金丝雀覆盖） | M |
+| AC-169 | 停止（RL-05）：有待审批和运行中动作时点停止，`<STOP_LATENCY_MS>` 内待审批为 `cancelled`，运行中的按 §4.7.4 为 `cancelled` 或 `unknown`，写入权回到 FAE；断开模型网络后结果相同；“停止并中断”发出配置文件的中断序列；AI 面板列出本轮动作清单 | M |
+| AC-170 | 模式：切换写 `mode.changed`，会话里追加一条告诉 AI 的系统消息，工具列表字节不变；`auto` 在连接断开重连后回到 `ask`；状态栏始终显示当前模式 | M |
+| AC-171 | `request_user_action`：AI 面板出现卡片，写明要 FAE 做什么和预期看到什么，回合停在这里直到 FAE 回复；停止时取消 | M |
+| AC-172 | 结果截断：动作输出超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头尾并写明省略的字节数，`read_action_output` 能按 `offset` 读出省略部分；回传前经脱敏（RL-08） | M |
+| AC-173 | 实机：Thor 的 SSH 和调试串口各跑一遍 §3.4 流程 B、C、E、F，记录在检查单 | H |
+| AC-174 | 联网经代理：填了 `proxy` 后，测试代理收到 `web_fetch` 和 `brave`、`deepseek` 搜索的请求，目标主机名原样交给代理，Serux 没有解析它；代理和目标各被 `check` 判定一次，任一不过都不发；目标是回环或 `allow_private_hosts` 里的 `host:port` 时不经代理，照旧做解析后检查；URL 里直接写内网地址时仍被 `WebGate` 拒绝，代理收不到请求；`disabled` 下非回环的代理被拒绝；`proxy` 不是 `http://host:port` 时整份按没有搜索服务处理，原文件不变；`web.search`、`web.fetch` 事件记是否经代理；没有对话、也没点“测试连接”时代理收不到任何请求（AC-120 的延伸） | M |
+| AC-175 | 解析到内网的提示：没填代理时，域名解析到 `198.18.0.1` 或 `10.0.0.1`，返回新的固定错误类别，卡片显示“是否开着代理”的提示；URL 里直接写 `10.0.0.1` 时仍是原来的文字。新固定文字在窗口的对照表里（`serux-agent` 的 `text.rs` 已有这项检查） | M |
+| AC-176 | 实机（FAE 电脑，不连 Thor）：本机 Mihomo 开 fake-ip 和 TUN，不填代理时 `web_fetch` 的卡片出现提示；填 `http://127.0.0.1:7890` 后能读到一篇国外文档页，`brave` 搜索有结果 | H |
+| AC-177 | 内联对话：在 fake console 的输出里选中一行点“问 AI”，选中行下方出现内联对话，引用卡片的连接、行范围和侧栏的“发送到对话”一致；追问的回复显示在内联对话里；“转到侧栏”后这段对话出现在侧栏，内联对话关闭；`Esc` 关闭；本机终端选区同样可用，内容先脱敏，来源标 `human-pty`（RL-26）；内联对话里的设备输出和模型输出按纯文本显示（RL-15）；手动终端的键入和显示不受影响（RL-06） | M |
+| AC-178 | “问 AI”定位：维护者截图里的情形（选中一行中间的一段路径）有复现测试，修复后能生成引用卡片；定位确实失败时，提示写明是哪一类原因 | M |
+| AC-179 | 工具条只有“新建会话”“设备”两个按钮，没有搜索入口；标题栏搜索和欢迎页“全部会话 →”仍打开命令面板 | M |
+| AC-180 | 跳过欢迎页：勾选“启动时跳过本页”后重启，第一次显示的是主页；设置里取消后重启，又显示欢迎页；`config.toml` 没有这个键时显示欢迎页；旧版本读到这个键时忽略 | M |
+| AC-181 | 哨兵折叠：fake console 上 AI 执行 `uname -a` 时，终端显示一行带“AI”标记的 `uname -a` 和它的输出，看不到 `printf` 包装和哨兵行；会话记录里是包装后的原始字节；设备输出里出现一段伪造的哨兵文本（nonce 不对）时原样显示，不折叠 | M |
+| AC-182 | 对话回退：发三条消息、中间有一次已执行的动作后，回退到第二条；之后的消息折叠为“已跳过 N 条”，展开能还原；弹层写明发往设备的字节数并说明不撤销；审计多一条 `checkpoint.rollback`，原有事件一条不少；fake console 收到的字节没有变化（AC-30、RL-25）；回退后发的新消息里，模型看不到被跳过的那几条 | M |
+| AC-183 | 设备管理弹窗：从工具条打开是居中带遮罩的窗口，能拖动，`Esc` 关闭后焦点回到“设备”按钮；终端标签和 AI 侧栏在打开前后保持原样（不重挂载，终端里的输出还在） | M |
+| AC-184 | 标签色盘：24 种色相的深色和浅色取值，对每种背景的对比度都不低于 4.5:1（`contrast.test.ts`）；旧 `tags.json` 里的 `violet` 等色名读进来显示正确，保存后写成色相编号；`color` 是越界数字或未知字符串时回落到默认色，其余标签照常读 | S、M |
 
 ## 8. 测试与验证策略
 
@@ -3416,3 +3586,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-25(h) | 原型新增图 18 时间线（v0.6，规划，维护者 2026-11-25 要求先出原型）：设备工作区的“时间线”标签，按时间合并 FAE 输入、AI 动作、设备输出、系统事件；顶部按连接和来源过滤并可搜索；每行有时间、来源、内容，AI 动作带风险等级、判定、退出码和结束状态，设备输出折叠显示头几行；点一行跳到终端或对话。数据来自会话记录和审计事件，不新增磁盘格式。F-AUD-02 标注版本和图号 |
 | 2026-11-25(i) | 验收反馈（维护者 2026-11-25）：欢迎页按原型图 2 改（§3.7）：四个快速入口一行、卡片图标、悬停淡光、最近会话实色类型标、“全部会话 →”；排障手册灰标改“暂未开放”（§3.9）。主页副标题和“关于”的一句说明改为“灵境 FAE AI 应用工作台”（§3.1.11、§3.7）。本机终端标签改用原型图 5 的图标和紫色（§3.1.14）。联网搜索“测试连接”不再显示条数，`search_test` 去掉 `count`；域名列表的“删除”放到行右端（§4.10.4）。§3.7 里“关闭最后一个会话回到欢迎页”与 §3.1.11 冲突，改为显示主页。原型图 17 工具条的缩放按钮组改为 flex 行，“适应窗口”不再偏高 |
 | 2026-11-25(j) | 新增 §3.1.19 标签换位：拖动和 `Ctrl+Shift+←/→`，只改窗口里的顺序，不写盘（维护者要求立即做）。原型图 2 跟着改：四个快速入口、“打开本机终端”、版本 v0.2.5；图 2、图 5 去掉工具条右侧的搜索入口（v0.3 spec Q12） |
+
+| 2026-11-26(a) | v0.3 设计闸门 T112（依据 `tasks/v0.3/spec.md`、`plan.md`）：§4.2 写明 `serux-agent` 可依赖 `serux-console`、不可依赖 `serux-transport`、`serux-policy`，`tools/check-deps.py` 同步；新增 §4.8.6 Linux 内置分类表（包装命令、R0 到 R3 条目、重定向目标规则、用例要求）；§4.9.2 补执行工具的入参、结果、拒绝类别和 `list_connections` 新字段；§4.9.14 新增错误类别 `PrivateResolved`，`web.search`、`web.fetch` 加 `via_proxy`；§4.10.4 `search.toml` 加 `proxy` 和设置页代理输入框；§4.13.1 `config.toml` 加 `[startup] skip_welcome`；新增 §4.13.3 审计事件 payload 和磁盘格式增量（`rules.toml`、`devices.json` 的 `rules`、`default_mode`、`login_passwords`、`conn-<id>.jsonl` 的 exec 帧、`tags.json` 色相编号、对话 Checkpoint 快照）；§4.19 选定 `<TAKEOVER_HOTKEY>` 为 `Ctrl+Shift+H`；§7 新增 AC-159 到 AC-184，AC-03、04、05、09、10、13、113 加 v0.3 口径。未改 §4.18.2 和 RL-24（T113 随 ADR 一起改）。`conn-<id>.jsonl` 的 exec 帧对旧版本的影响待 T128 核对。**新增磁盘格式**均已由维护者 2026-11-25 批准。不新增依赖 |
