@@ -42,7 +42,6 @@ export function ThinkingBlock({ summary, growing }: ThinkingBlockProps) {
     seconds !== null && seconds >= 1
       ? t(growing ? "ai.think.runningFor" : "ai.think.doneFor", { seconds })
       : t(growing ? "ai.think.running" : "ai.think.done");
-  const firstLine = summary.split("\n").find((l) => l.trim() !== "") ?? "";
   const cls = `srx-ai__think${growing ? " srx-ai__think--live" : ""}`;
   if (summary.trim() === "") {
     return (
@@ -53,10 +52,13 @@ export function ThinkingBlock({ summary, growing }: ThinkingBlockProps) {
   }
   return (
     <div className={cls}>
+      {/* Figure 15: an arrow and "Thought" only. The first line of the text used to
+          sit beside it, which made every folded block a line of grey model text. */}
       <button type="button" className="srx-ai__think-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon name={open ? "chevronUp" : "chevronDown"} size={12} />
+        <span className={open ? "srx-ai__think-chev srx-ai__think-chev--open" : "srx-ai__think-chev"}>
+          <Icon name="stepChevron" size={12} />
+        </span>
         <span className="srx-ai__think-label">{label}</span>
-        {!open && <span className="srx-ai__think-line">{firstLine}</span>}
       </button>
       {open && <div className="srx-ai__think-body">{summary}</div>}
     </div>

@@ -154,6 +154,11 @@ function eraseReaches(term: BannerHost, top: number, mode: number | number[] | u
  * buffer text, so a copy takes only what the device sent.
  */
 export function showBanner(term: BannerHost, text: string): void {
+  // A local terminal has no banner and is handed an empty one: the plain-lines
+  // form of nothing is still three blank lines, so the shell started low.
+  if (text.trim() === "") {
+    return;
+  }
   const parts = parseBanner(text);
   if (parts !== null && registerCard(term, parts)) {
     term.write(new TextEncoder().encode(reserveRows()));

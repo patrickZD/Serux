@@ -107,11 +107,12 @@ describe("MessageList items", () => {
 });
 
 describe("thinking block", () => {
-  it("is collapsed by default with a one-line summary and a toggle", () => {
+  // Figure 15: folded, it is the arrow and the label only, no line of the text.
+  it("is collapsed by default to a toggle with no part of the text", () => {
     show(chat([reasoning(1, "First idea\nsecond line of thought")]));
     const toggle = screen.getByRole("button", { name: /Thinking|Thought/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("First idea")).toBeTruthy();
+    expect(screen.queryByText(/First idea/)).toBeNull();
     expect(screen.queryByText(/second line of thought/)).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");

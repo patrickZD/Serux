@@ -94,6 +94,17 @@ function fakeTerm(over: Partial<{ marker: unknown; decoration: unknown; throws: 
 }
 
 describe("showBanner", () => {
+  // Prove-It: a local terminal has no banner, but the app hands the panel an empty
+  // one, and three blank lines were written before the shell's first line.
+  it.each(["", "\r\n", "   "])("writes nothing at all for a banner with no text (%j)", (text) => {
+    const t = fakeTerm();
+
+    showBanner(t.term, text);
+
+    expect(t.write).not.toHaveBeenCalled();
+    expect(t.registerMarker).not.toHaveBeenCalled();
+  });
+
   it("reserves blank rows and puts the card decoration over them, centered", () => {
     const t = fakeTerm();
 

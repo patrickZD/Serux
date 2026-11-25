@@ -54,7 +54,7 @@ export interface EndpointInput {
 export type TestEvent =
   | { kind: "text"; text: string }
   | { kind: "toolsProbed"; tools: "yes" | "no" }
-  | { kind: "done"; inputTokens: number | null; outputTokens: number | null };
+  | { kind: "done"; inputTokens: number | null; outputTokens: number | null; elapsedMs: number };
 
 /** The backend rejects with a code the window translates and a message for the log. */
 export interface EndpointFailure {

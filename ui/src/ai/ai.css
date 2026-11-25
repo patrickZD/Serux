@@ -38,8 +38,11 @@
   text-transform: uppercase;
 }
 
+/* Never shrinks or wraps: a long conversation title squeezed it onto two lines. */
 .srx-ai__mode {
+  flex: none;
   padding: 1px 8px;
+  white-space: nowrap;
   border: 1px solid var(--srx-line);
   border-radius: 10px;
   color: var(--srx-risk-r0);
@@ -171,8 +174,11 @@
   line-height: 1.6;
 }
 
-/* Mockup figure 5: no frame; a 3px green bar on the left, a 1px line between messages. */
-.srx-ai__msg + .srx-ai__msg {
+/* Mockup figures 5 and 15: no frame; a 3px green bar on the left. A turn is one
+   block, so only a new FAE question is set off by a line. The line used to be
+   drawn between any two messages, which put one under every question and above
+   every thinking line and answer. */
+.srx-ai__list > * + .srx-ai__msg--user {
   margin-top: 10px;
   padding-top: 12px;
   border-top: 1px solid var(--srx-line);
@@ -220,26 +226,33 @@
   line-height: 1.5;
 }
 
-.srx-ai__info {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 12px;
-  padding: 6px 4px 6px 8px;
-  font-size: 11.5px;
+/* No device connection open: a ghost chip beside the model picker, as the
+   mockup draws the chips above the box (`.chip.ghost`). A state, not an alert. */
+.srx-ai__nodev {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 9px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--srx-fg-muted);
-  background: var(--srx-bg-raised);
-  border-left: 3px solid var(--srx-accent-primary);
-  border-radius: 4px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 14px;
+  cursor: default;
 }
 
-.srx-ai__info span {
-  flex: 1;
+.srx-ai__status {
+  color: var(--srx-fg-muted);
 }
 
-.srx-ai__status,
+/* Small and dim at the end of a turn, set in like the messages above it. */
 .srx-ai__usage {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 11px;
   color: var(--srx-fg-muted);
 }
 
@@ -486,7 +499,7 @@
 
 /* Streaming view: thinking block, tool placeholder, caret, turn end (MessageList.tsx). */
 .srx-ai__think {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--srx-fg-muted);
 }
 
@@ -514,13 +527,26 @@
   flex: none;
 }
 
-.srx-ai__think-line {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.8;
+/* Figure 15 `.th`: a right-pointing arrow that turns down when open. */
+.srx-ai__think-chev {
+  display: inline-flex;
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.srx-ai__think-chev--open {
+  transform: rotate(90deg);
+}
+
+/* Figure 15: the thinking line sits in the turn like the steps, set in and spaced as they are. */
+.srx-ai__thinkrow {
+  padding-left: 14px;
+}
+
+.srx-ai__thinkrow + .srx-ai__step,
+.srx-ai__step + .srx-ai__thinkrow,
+.srx-ai__thinkrow + .srx-ai__msg--assistant {
+  margin-top: -4px;
 }
 
 .srx-ai__think-body {
@@ -782,7 +808,8 @@ button.srx-ai__stp:hover {
     animation: none;
   }
 
-  .srx-ai__stp-chev {
+  .srx-ai__stp-chev,
+  .srx-ai__think-chev {
     transition: none;
   }
 }

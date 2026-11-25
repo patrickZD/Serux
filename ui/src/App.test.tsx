@@ -2811,7 +2811,7 @@ describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
     await confirmTabClose();
 
-    expect(await screen.findByText(/No device connection available/)).toBeTruthy();
+    expect(await screen.findByText(/No device connected/)).toBeTruthy();
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false);
   });
 });
@@ -2824,7 +2824,7 @@ describe("App AI sidebar without a connection (AC-89, T72)", () => {
     render(<App />);
     await screen.findByRole("textbox");
   };
-  const hint = /No device connection available/;
+  const hint = /No device connected/;
   const say = (text: string) => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -3296,7 +3296,7 @@ describe("App opening an SSH session", () => {
 // ADR-0049 D4, AC-150, AC-152: a local terminal belongs to no device.
 describe("App with a local terminal (v0.2.5)", () => {
   const fake = liveAiApi as FakeAi;
-  const hint = /No device connection available/;
+  const hint = /No device connected/;
   const local = (over: Partial<SessionView> = {}): SessionView => ({
     connectionId: "pty:local-pwsh-1",
     kind: "local",

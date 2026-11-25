@@ -169,26 +169,18 @@ function Notes({ conv }: { conv: Conversation }) {
   );
 }
 
-/** Said once per window session while no connection is open; the person can dismiss it. */
-function NoConnection({ show }: { show: boolean }) {
+/**
+ * A state, not a message (maintainer 2026-11-25): a small chip beside the model
+ * picker while no device connection is open. It goes when one opens, so there is
+ * nothing to close. The chat works either way.
+ */
+function NoDevice() {
   const { t } = useTranslation();
-  const [dismissed, setDismissed] = useState(false);
-  if (!show || dismissed) {
-    return null;
-  }
   return (
-    <div className="srx-ai__info" role="status">
-      <span>{t("ai.noConnection")}</span>
-      <button
-        type="button"
-        className="srx-ai__icon"
-        title={t("ai.dismiss")}
-        aria-label={t("ai.dismiss")}
-        onClick={() => setDismissed(true)}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </div>
+    <span className="srx-ai__nodev" role="status" title={t("ai.noConnectionTip")}>
+      <Icon name="unplug" size={12} />
+      {t("ai.noConnection")}
+    </span>
   );
 }
 
@@ -371,7 +363,6 @@ export function AiPanel(props: AiPanelProps) {
         <>
           <List conv={conv} help={help} connectionName={props.connectionName} />
           <Notes conv={conv} />
-          <NoConnection show={!conv.hasConnection} />
           <Composer
             conv={conv}
             panelRef={panelRef}
@@ -388,14 +379,17 @@ export function AiPanel(props: AiPanelProps) {
               showHelp: () => setHelp(true),
             }}
             picker={
-              <ModelPicker
-                options={options}
-                current={current}
-                open={pickerOpen}
-                disabled={conv.running}
-                onOpenChange={setPickerOpen}
-                onPick={pick}
-              />
+              <>
+                <ModelPicker
+                  options={options}
+                  current={current}
+                  open={pickerOpen}
+                  disabled={conv.running}
+                  onOpenChange={setPickerOpen}
+                  onPick={pick}
+                />
+                {!conv.hasConnection && <NoDevice />}
+              </>
             }
           />
         </>

@@ -658,6 +658,7 @@
       "button": "测试连接",
       "running": "正在测试…",
       "connected": "测试已连接",
+      "connectedIn": "测试已连接，用时 {{ms}} 毫秒。",
       "toolsYes": "这个端点支持调用工具。",
       "toolsNo": "这个端点不调用工具，只能分析你发给它的内容。"
     },
@@ -721,8 +722,8 @@
     "title": "AI",
     "readOnly": "只读",
     "readOnlyTip": "这一版 AI 只读终端内容，不会向设备发送任何字节",
-    "noConnection": "当前没有可用的设备连接",
-    "dismiss": "关闭提示",
+    "noConnection": "未连接设备",
+    "noConnectionTip": "打开串口或 SSH 连接后，AI 才能读取设备。对话照常可用。",
     "refNeedsConnection": "需要先打开一个连接",
     "newChat": "新对话",
     "closeChat": "关闭对话",
