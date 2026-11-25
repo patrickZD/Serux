@@ -1,76 +1,96 @@
 /*
- * Help, About. Icon on the left, the name and what the app is on the right, the
- * facts under them, the buttons in the footer. Only --srx-* variables (RL-19).
+ * Help, About, laid out like Cursor's (maintainer 2026-11-25): one centered
+ * column, no title bar, the close button in the corner. Only --srx-* variables
+ * (RL-19).
  */
 
-.srx-about {
-  max-width: 460px;
+.srx-nf.srx-about {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 400px;
+  padding: 40px 36px 22px;
+  text-align: center;
+  cursor: default;
 }
 
-.srx-about__body {
-  display: flex;
-  align-items: flex-start;
-  gap: 22px;
-  padding: 26px 28px 22px;
+.srx-about__x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
 
 .srx-about__mark {
-  flex: none;
   line-height: 0;
+  margin-bottom: 18px;
 }
 
-.srx-about__text {
-  min-width: 0;
-  flex: 1;
-}
-
-.srx-about__text p {
+.srx-about p {
   margin: 0;
 }
 
 .srx-about__name {
-  font-size: 22px;
+  margin: 0;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   color: var(--srx-fg-primary);
 }
 
 .srx-about__version {
-  margin-top: 4px;
-  font-size: 13px;
+  margin-top: 8px;
+  font-size: 14px;
   color: var(--srx-fg-primary);
 }
 
 .srx-about__tagline {
-  margin-top: 12px;
+  max-width: 300px;
+  margin-top: 10px;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--srx-fg-muted);
 }
 
-.srx-about__facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 14px;
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--srx-line);
-  font-size: 12.5px;
+.srx-about__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+  padding: 9px 20px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
-.srx-about__facts dt {
-  color: var(--srx-fg-muted);
+.srx-about__main:hover {
+  filter: brightness(1.08);
 }
 
-.srx-about__facts dd {
-  margin: 0;
-  color: var(--srx-fg-primary);
+.srx-about__main:focus-visible,
+.srx-about__x:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 2px;
 }
 
-/* Takes the space left of the buttons, so they stay on the right. */
+/* Keeps its height when empty, so the line under it does not jump after a copy. */
 .srx-about__note {
-  margin-right: auto;
-  align-self: center;
+  min-height: 18px;
+  margin-top: 8px;
   font-size: 12px;
   color: var(--srx-fg-muted);
+}
+
+.srx-about__credit {
+  align-self: stretch;
+  margin-top: 14px;
+  padding-top: 14px;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+  border-top: 1px solid var(--srx-line);
 }

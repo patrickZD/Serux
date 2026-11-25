@@ -41,10 +41,25 @@ describe("AboutDialog", () => {
     expect(screen.getByText(/serial and SSH terminal for FAEs/)).toBeTruthy();
   });
 
-  it("draws the app icon beside the name", () => {
+  // Maintainer 2026-11-25: laid out like Cursor's About. Icon, name and version
+  // centered, no title bar, one main button, the close button in the corner.
+  it("is laid out like Cursor's: the icon and the name centered, no title bar", () => {
+    setup();
+    const dialog = screen.getByRole("dialog", { name: "About Serux" });
+
+    expect(dialog.querySelector("[data-app-mark]")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Serux" })).toBeTruthy();
+    expect(dialog.querySelector(".srx-nf__hd")).toBeNull();
+    expect(dialog.classList.contains("srx-about")).toBe(true);
+  });
+
+  it("has one main button, Copy version info, and a close button with no text in the corner", () => {
     setup();
 
-    expect(screen.getByRole("dialog").querySelector("[data-app-mark]")).not.toBeNull();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Close", "Copy version info"]);
+    expect(screen.getByRole("button", { name: "Copy version info" }).classList.contains("srx-about__main")).toBe(true);
+    expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
   it("copies the name and version, and nothing about this machine or its user", async () => {
