@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 
 /**
- * The strip under the title bar (DESIGN.md 3.7). v0.1 has two buttons and no
- * others: session management, split view, broadcast input, recording, export,
+ * The strip under the title bar (DESIGN.md 3.7). It has two buttons and no
+ * others (AC-179; the search lives in the title bar only): session management, split view, broadcast input, recording, export,
  * Skills and AI are not here because they do not exist yet.
  *
  * Below 1200px the stylesheet hides the text and keeps the icon. The accessible
@@ -17,21 +17,12 @@ export function Toolstrip({
   onNew,
   newRef,
   onDevices,
-  onSearch,
-  current,
 }: {
   /** Opens the session type dialog, and gets the button to return the focus to (DESIGN.md 3.1.17). */
   onNew: (anchor: HTMLElement) => void;
   /** The New session button: where the focus goes back to when a key opened the dialog from nowhere. */
   newRef?: Ref<HTMLButtonElement>;
   onDevices: () => void;
-  /** Opens the search (the command palette). The field is shown only when there is one. */
-  onSearch?: () => void;
-  /**
-   * The device and target of the selected tab (prototype figure 5). The field says
-   * what is current and is still the way into the search, so its name stays "Search sessions".
-   */
-  current?: { device: string; target: string };
 }) {
   const { t } = useTranslation();
   return (
@@ -51,23 +42,6 @@ export function Toolstrip({
         <Icon name="deviceHost" size={22} />
         <span className="srx-tool__label">{t("app.devices")}</span>
       </button>
-      {onSearch !== undefined && (
-        <>
-          <span className="srx-toolstrip__grow" />
-          <button
-            type="button"
-            className="srx-toolstrip__search"
-            aria-label={t("shell.searchSessions")}
-            title={t("shell.searchSessions")}
-            onClick={onSearch}
-          >
-            <Icon name="search" size={12} />
-            {current === undefined
-              ? t("shell.searchSessions")
-              : t("shell.current", { device: current.device, target: current.target })}
-          </button>
-        </>
-      )}
     </div>
   );
 }

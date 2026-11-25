@@ -164,7 +164,6 @@
     "devicesPanel": "Devices",
     "expand": "Expand device bar",
     "version": "v{{version}}",
-    "searchSessions": "Search sessions",
     "tagline": "FAE AI workbench",
     "guideSearch": "Search playbooks",
     "guideSoon": "Not available yet",
@@ -257,7 +256,6 @@
     "closeFailed": "This session could not be closed. Try again.",
     "loadFailed": "The open sessions could not be read.",
     "offline": "Offline",
-    "current": "Current: {{device}} · {{target}}",
     "resizeDeviceBar": "Resize device bar",
     "resizeAiSidebar": "Resize AI sidebar"
   },

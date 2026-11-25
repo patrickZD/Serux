@@ -789,15 +789,6 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         onNew={openChooser}
         newRef={toolNewRef}
         onDevices={() => setDevicesOpen(true)}
-        onSearch={menuActions["tools.palette"]}
-        current={
-          devicesOpen || selectedTab === undefined
-            ? undefined
-            : {
-                device: catalog?.devices.find((d) => d.id === selectedTab.deviceId)?.name ?? selectedTab.name,
-                target: selectedTab.target,
-              }
-        }
       />
       <div className="srx-shell__body" style={paneLayout.style}>
       <DeviceBar

@@ -164,7 +164,6 @@
     "devicesPanel": "设备",
     "expand": "展开设备栏",
     "version": "v{{version}}",
-    "searchSessions": "搜索会话",
     "tagline": "灵境 FAE AI 应用工作台",
     "guideSearch": "搜索手册",
     "guideSoon": "暂未开放",
@@ -257,7 +256,6 @@
     "closeFailed": "无法关闭这个会话，请重试。",
     "loadFailed": "无法读取已打开的会话。",
     "offline": "离线",
-    "current": "当前：{{device}} · {{target}}",
     "resizeDeviceBar": "调整设备栏宽度",
     "resizeAiSidebar": "调整 AI 侧栏宽度"
   },

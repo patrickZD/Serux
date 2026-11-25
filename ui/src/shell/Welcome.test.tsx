@@ -284,16 +284,7 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     );
   });
 
-  it("has a Search sessions field at the right end that opens the same search as the title bar", () => {
-    const onSearch = vi.fn();
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} onSearch={onSearch} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Search sessions" }));
-
-    expect(onSearch).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows no search field when there is nothing for it to open", () => {
+  it("has no search field at the right end: the title bar search is the only entry (AC-179)", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
 
     expect(screen.queryByRole("button", { name: "Search sessions" })).toBeNull();

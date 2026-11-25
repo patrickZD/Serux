@@ -52,7 +52,7 @@ export function Welcome({
   /** False when no shell was found, so the entry is disabled. */
   localAvailable: boolean;
   onOpenRecent: (id: string) => void;
-  /** "All sessions": the command palette, the same way in as the toolstrip's search. Absent, the link is not drawn. */
+  /** "All sessions": the command palette, the same palette the title bar search opens. Absent, the link is not drawn. */
   onAllSessions?: () => void;
   /** The app version, shown beside the name. */
   version: string;

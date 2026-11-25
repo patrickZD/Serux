@@ -90,7 +90,7 @@ export function WelcomePreview() {
   const noop = () => {};
   return (
     <div className="srx-shell">
-      <Toolstrip onNew={noop} onDevices={noop} onSearch={noop} />
+      <Toolstrip onNew={noop} onDevices={noop} />
       <Welcome
         recent={recent}
         error={null}

@@ -45,7 +45,7 @@ product_version: v0.3
   - Verify：`npm test -- references useQuoteActions TerminalPanel`；`GATE`（前端）。
   - 依赖：C0。文件：`ui/src/ai/references.ts`、`ui/src/terminal/useQuoteActions.ts`、`ui/src/i18n/*.json`、测试。规模：M（原因未知，开工先查）。
 
-- [ ] **T116 去掉工具条右侧的搜索入口（AC-179）**
+- [x] **T116 去掉工具条右侧的搜索入口（AC-179）**
   - 验收：工具条只有“新建会话”“设备”；“当前：设备 · 目标”一行去掉；标题栏搜索和欢迎页“全部会话 →”仍打开命令面板；相关 i18n 键删掉，`check:i18n` 不报多余键。
   - Verify：`npm test -- Welcome Toolstrip App`；`GATE`（前端）。
   - 依赖：C0。文件：`ui/src/shell/Toolstrip.tsx`、`ui/src/App.tsx`、`ui/src/i18n/*.json`、测试。规模：S。
