@@ -110,6 +110,37 @@ describe("locateSelection", () => {
     expect(api.calls[0]).toContain('"caseSensitive":false,"wholeWord":false,"regex":false');
   });
 
+  // AC-178: the maintainer selected a path in the middle of a row and got "cannot locate".
+  it("locates a selection that is only a piece in the middle of one row", async () => {
+    const api = fakeRecords(
+      record(["boot", "[  1.2] loading /usr/lib/firmware/nvidia/tegra.bin now", "done"]),
+    );
+    const out = await locateSelection(api, CONN, "/usr/lib/firmware/nvidia/tegra.bin", null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 1, count: 1 } });
+    if (out.ok) {
+      // The card quotes the whole record line, not the clipped piece.
+      expect(out.card.lines).toEqual(["[  1.2] loading /usr/lib/firmware/nvidia/tegra.bin now"]);
+    }
+  });
+
+  it("locates a piece after Chinese text in a row", async () => {
+    const api = fakeRecords(record(["启动完成", "加载固件 /lib/firmware/a.bin 成功"]));
+    const out = await locateSelection(api, CONN, "/lib/firmware/a.bin", null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 1, count: 1 } });
+  });
+
+  it("locates rows where the first is the tail of a line and the last is the head of a line", async () => {
+    const api = fakeRecords(record(["boot", "eth0: link down, retry in 3s", "eth0: link up", "eth0: carrier lost again"]));
+    const out = await locateSelection(api, CONN, "retry in 3s\neth0: link up\neth0: carrier", null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 1, count: 3 } });
+  });
+
+  it("does not take a middle row that is only part of a line", async () => {
+    const api = fakeRecords(record(["a start", "mid line extra", "end b"]));
+    const out = await locateSelection(api, CONN, "start\nmid line\nend", null);
+    expect(out).toEqual({ ok: false, reason: "mismatch" });
+  });
+
   it("counts bytes as UTF-8", async () => {
     const api = fakeRecords(record(["温度 高"]));
     const out = await locateSelection(api, CONN, "温度 高", null);

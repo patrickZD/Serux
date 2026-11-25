@@ -40,7 +40,7 @@ product_version: v0.3
 - [ ] DESIGN、ADR、`CLAUDE.md`、原型的改动已提交，你评审通过。阶段 1 到 8 在此之后开工。
 ## 阶段 1 第一批界面
 
-- [ ] **T115 修“问 AI”定位失败（AC-178）**
+- [x] **T115 修“问 AI”定位失败（AC-178）**
   - 验收：先按维护者截图写复现测试：串口终端里选中一行中间的一段路径，点“问 AI”，确认现在得到“无法在会话记录里定位这段选区”；查出是 `locateSelection` 的哪一步失败（取消折叠、搜索词、`verify` 比对还是时间定位），修好后能生成引用卡片；7 种失败原因按类分开写提示（定位不到、匹配太多、读取失败各一句，文案走 `t()`）。
   - Verify：`npm test -- references useQuoteActions TerminalPanel`；`GATE`（前端）。
   - 依赖：C0。文件：`ui/src/ai/references.ts`、`ui/src/terminal/useQuoteActions.ts`、`ui/src/i18n/*.json`、测试。规模：M（原因未知，开工先查）。

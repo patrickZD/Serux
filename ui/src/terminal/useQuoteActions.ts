@@ -43,10 +43,10 @@ const REASON_KEY: Record<LocateFailure, string> = {
   empty: "selbar.cannotLocate",
   no_session: "selbar.cannotLocate",
   no_hit: "selbar.cannotLocate",
-  too_many: "selbar.cannotLocate",
+  too_many: "selbar.tooManyMatches",
   mismatch: "selbar.cannotLocate",
-  ambiguous: "selbar.cannotLocate",
-  failed: "selbar.cannotLocate",
+  ambiguous: "selbar.tooManyMatches",
+  failed: "selbar.readFailed",
 };
 
 /**

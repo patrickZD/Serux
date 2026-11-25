@@ -146,6 +146,25 @@ function normalizeRow(row: string): string {
 }
 
 /**
+ * How a selected row may sit in its record line (AC-178). A drag can start or
+ * end in the middle of a line, so the first row of several is the tail of its
+ * line and the last is the head of its line; a lone row is a piece anywhere in
+ * the line. Rows in between are whole lines.
+ */
+function rowFits(line: string, row: string, index: number, total: number): boolean {
+  if (total === 1) {
+    return row !== "" && line.includes(row);
+  }
+  if (index === 0) {
+    return row !== "" && line.endsWith(row);
+  }
+  if (index === total - 1) {
+    return row !== "" && line.startsWith(row);
+  }
+  return line === row;
+}
+
+/**
  * How many record lines, from the first, the rows cover; `null` when they do not
  * all match. The first line must be received text. Typed (tx) lines between
  * received ones are not on the screen, so they are skipped and counted in.
@@ -155,12 +174,12 @@ export function matchRange(rows: readonly string[], lines: readonly RecordLine[]
     return null;
   }
   let at = 0;
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     while (lines[at]?.dir === "tx") {
       at += 1;
     }
     const candidate = lines[at];
-    if (candidate === undefined || normalizeRecord(candidate.text) !== normalizeRow(row)) {
+    if (candidate === undefined || !rowFits(normalizeRecord(candidate.text), normalizeRow(row), index, rows.length)) {
       return null;
     }
     at += 1;
