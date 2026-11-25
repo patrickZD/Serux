@@ -815,6 +815,8 @@
       "no_endpoint": "No model endpoint is available yet.",
       "closed": "The session has ended.",
       "too_large": "This message is too long.",
+      "quote_too_large": "A quoted selection is over 200 lines or 64 KB. Quote less and send again.",
+      "quote_empty": "A quoted selection has no text left to send. Remove it and send again.",
       "not_retryable": "This turn cannot be retried.",
       "not_paused": "No turn is waiting to continue.",
       "unknown": "The action did not work.",
@@ -1049,6 +1051,8 @@
     "copy": "Copy",
     "cannotLocate": "Cannot place this selection in the session record",
     "tooLong": "The selection is over 200 lines. Select less to quote it.",
+    "tooBig": "The selection is over 64 KB. Select less to quote it.",
+    "emptyQuote": "There is no text in this selection to quote.",
     "notOnScreen": "This text is no longer on the screen. You can find it in the session record.",
     "copyFailed": "Nothing was copied."
   },
@@ -1065,6 +1069,8 @@
     "remove": "Remove reference",
     "jump": "Go to terminal",
     "previewOf": "Quoted text",
+    "quoteLines_one": "{{count}} line",
+    "quoteLines_other": "{{count}} lines",
     "closed": "This connection is closed. You can find the text in the session record."
   },
   "about": {

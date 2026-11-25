@@ -108,6 +108,12 @@ product_version: v0.2.5
   - 下一步：下次它变红时保留完整输出；或把这条测试的等待上限加大做对照；或把 v0.2.5 新增的 App 测试分批去掉，看哪一批让它变红。
   - 影响：`GATE` 的“整套 `npm test` 全绿”在这条上不稳定。每次提交前整套重跑，把结果如实写出，不当作通过。
 
+- [ ] **K2 `Markdown.test.tsx` 的 “parses and renders a 50 KB message within a loose time limit” 在整套 `npm test` 里超时**（2026-11-25 记录）
+  - 现象：T106 提交前的整套运行里耗时 11.5 秒，超过 10 秒上限；单独跑整个文件 21 项全过，该用例约 0.3 秒。测试注释写明上限放宽是因为整套并行运行时机器繁忙。
+  - 已知：v0.2.5 没有改 Markdown 的代码和这个测试。和 K1 一样，是整套并行运行时的负载问题，表现为计时类断言超时。
+  - 未知：为什么整套运行会慢到单独运行的约 38 倍。没有测量各测试文件的耗时分布，也没有确认 v0.2.5 新增的测试是否让整套变慢。
+  - 下一步：和 K1 一起查。可以先用 `--reporter=verbose` 记下整套里各文件的耗时，看是否有新增测试拖慢了整体；或者把计时类测试放到单独的运行里。
+
 ## 阶段 4 选区引用
 
 - [x] **T110 SSH 口令保存的后端（F-CRED-04，AC-154 到 AC-157 的后端部分，ADR-0050）**
@@ -125,7 +131,7 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-agent text_ref`（上限、控制字符、包装与转义、窗口给的来源被忽略）；`cargo test -p serux-app text_ref`（另一台设备的金丝雀口令出现在文字引用里时被替换；不带文字引用的消息不读其他设备的凭据；凭据库读取失败时不发；预览与发送内容一致；`chat.jsonl` 里是脱敏后的文字）；`GATE`。
   - 依赖：T95、T110（Q1 的凭据来源是 `ssh_passwords`，ADR-0050 S8）。文件：`crates/serux-agent/src/events.rs`、`crates/serux-agent/src/prompt.rs`、`crates/serux-agent/src/turn.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。
 
-- [ ] **T106 窗口：本机终端选区的“问 AI”和“发送到对话”（AC-38、AC-39、AC-149 的窗口部分，AC-150）**
+- [x] **T106 窗口：本机终端选区的“问 AI”和“发送到对话”（AC-38、AC-39、AC-149 的窗口部分，AC-150）**
   - 验收：本机终端选区的浮条和 `Ctrl+I`、`Ctrl+L` 直接用选中的文字生成文字引用卡片，不走 `locateSelection`；卡片显示“Local pwsh · N 行”；超过上限时浮条提示选区过大，不生成卡片；去重按标签名加文字；“跳回原文”沿用按文字在终端缓冲里查找；没有选区时 `Ctrl+L` 照常清屏（AC-39）；只开本机终端、没有设备时这两个按钮也可用；侧栏输入框里选中文字不出现浮条。
   - Verify：`npm test -- useQuoteActions references ReferenceCard`（文字卡片内容、上限提示、去重、`Ctrl+L` 有无选区两种情况、无设备可用）；`GATE`。
   - 依赖：T101、T105。文件：`ui/src/terminal/useQuoteActions.ts`、`ui/src/ai/references.ts`、`ui/src/ai/ReferenceCard.tsx`、`ui/src/ai/useReferences.ts`、`ui/src/ai/api.ts`。规模：M。

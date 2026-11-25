@@ -858,6 +858,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
                 }
               }}
               onReference={refs.add}
+              localLabel={tab.kind === "local" ? tab.name : undefined}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
             />
             {ended && tab.kind === "local" && (

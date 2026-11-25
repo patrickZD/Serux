@@ -17,6 +17,9 @@ function endOf(from: string, to: string): string {
  * with the quoted lines on demand. The lines are the record's text and are shown
  * as text only (RL-15); the text that goes out is redacted and read by the
  * backend, not taken from here (RL-03, RL-08).
+ *
+ * A local terminal quote (DESIGN.md 4.17.4) has no record and no time: it is
+ * named by its tab and its number of lines, `Local pwsh · 3 lines`.
  */
 export function ReferenceCard({
   card,
@@ -34,7 +37,9 @@ export function ReferenceCard({
     <li className="srx-ref">
       <div className="srx-ref__head">
         <span className="srx-ref__src">
-          {card.deviceName} · {card.connection}
+          {card.quote !== undefined
+            ? `${card.quote.label} · ${t("ref.quoteLines", { count: card.count })}`
+            : `${card.deviceName} · ${card.connection}`}
         </span>
         <button
           type="button"
@@ -59,12 +64,16 @@ export function ReferenceCard({
         </button>
       </div>
       <div className="srx-ref__meta">
-        <span>
-          {full(card.fromTime)} {t("ref.to")} {endOf(card.fromTime, card.toTime)}
-        </span>
-        <span>
-          {t("ref.lines")} {card.count}
-        </span>
+        {card.quote === undefined && (
+          <>
+            <span>
+              {full(card.fromTime)} {t("ref.to")} {endOf(card.fromTime, card.toTime)}
+            </span>
+            <span>
+              {t("ref.lines")} {card.count}
+            </span>
+          </>
+        )}
         <span>
           {t("ref.bytes")} {card.bytes}
         </span>

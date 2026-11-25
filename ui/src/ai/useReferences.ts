@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { ReferenceCard } from "./references";
+import { sameCard, type ReferenceCard } from "./references";
 
 /** A request to a terminal to show a quoted row; `nonce` makes a repeat of the same card a new request. */
 export interface JumpRequest {
@@ -11,9 +11,8 @@ export interface JumpRequest {
   nonce: number;
 }
 
-/** The same piece of the record, quoted twice, is one card. */
-const same = (a: ReferenceCard, b: ReferenceCard) =>
-  a.connection === b.connection && a.fromLine === b.fromLine && a.count === b.count;
+/** The same piece, quoted twice, is one card (`sameCard`). */
+const same = sameCard;
 
 /**
  * The cards waiting for the next message, kept by the app so they stay when the

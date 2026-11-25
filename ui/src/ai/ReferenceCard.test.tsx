@@ -76,3 +76,53 @@ describe("ReferenceCard (F-CTX-03)", () => {
     expect(on.onRemove).toHaveBeenCalledWith("k1");
   });
 });
+
+// DESIGN.md 4.17.4 (v0.2.5): a local terminal quote has no record, no device and no time.
+describe("ReferenceCard for a local terminal quote", () => {
+  const quote = (): Card => ({
+    id: "q1",
+    deviceName: "Local pwsh",
+    connection: "pty:pwsh-1",
+    fromLine: 0,
+    count: 2,
+    fromTime: "",
+    toTime: "",
+    bytes: 46,
+    lines: ["TcpTestSucceeded : False", "PingSucceeded : True"],
+    firstRow: "TcpTestSucceeded : False",
+    quote: { label: "Local pwsh", text: "TcpTestSucceeded : False\nPingSucceeded : True" },
+  });
+
+  it("names the tab and the number of lines, and no device or connection id", () => {
+    setup(quote());
+
+    expect(screen.getByText("Local pwsh · 2 lines")).toBeTruthy();
+    expect(screen.queryByText(/pty:pwsh-1/)).toBeNull();
+  });
+
+  it("shows no time, because the text has none", () => {
+    setup(quote());
+
+    const text = screen.getByRole("listitem").textContent ?? "";
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(text).not.toContain("Lines 2");
+  });
+
+  it("still shows the text and the size, and can go back to the terminal", () => {
+    const on = setup(quote());
+
+    fireEvent.click(screen.getByRole("button", { name: "Show text" }));
+    expect(screen.getByLabelText("Quoted text").textContent).toBe("TcpTestSucceeded : False\nPingSucceeded : True");
+    expect(screen.getByRole("listitem").textContent).toContain("Bytes 46");
+    fireEvent.click(screen.getByRole("button", { name: "Go to terminal" }));
+    expect(on.onJump).toHaveBeenCalledTimes(1);
+  });
+
+  it("words the line count in Chinese", async () => {
+    localStorage.setItem("serux.language", "zh");
+    await initI18n({ navigatorLanguages: ["zh-CN"] });
+    setup(quote());
+
+    expect(screen.getByText("Local pwsh · 2 行")).toBeTruthy();
+  });
+});

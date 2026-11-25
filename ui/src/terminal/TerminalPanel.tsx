@@ -80,6 +80,7 @@ export function TerminalPanel({
   scrollbackLines = SCROLLBACK_LINES,
   fontSize = DEFAULT_FONT_SIZE,
   records = recordApi,
+  localLabel,
   fontFamily = "",
   view = DEFAULT_VIEW_PREFS.view,
   showTimes = DEFAULT_VIEW_PREFS.showTimes,
@@ -135,6 +136,11 @@ export function TerminalPanel({
   onCommands?: (commands: TerminalCommands | null) => void;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
+  /**
+   * The tab name when this is a local terminal (DESIGN.md 4.17). It has no session record:
+   * a selection is quoted as its text, and there is no search in a record.
+   */
+  localLabel?: string;
   /** The person's font list for the terminal (settings). Empty means the built-in list. */
   fontFamily?: string;
 }) {
@@ -159,7 +165,7 @@ export function TerminalPanel({
   const termRef = useRef<Terminal | null>(null);
   const connectionRef = useRef<TerminalConnection | null>(null);
   // Only a connection the app opened is being recorded; the demo one is not.
-  const recording = attach !== undefined;
+  const recording = attach !== undefined && localLabel === undefined;
   const time = useTimeColumn(timestamps);
   const bar = useSelectionBar();
   // The effect below runs once per connection, so it reads the newest `write`
@@ -485,6 +491,7 @@ export function TerminalPanel({
     connectionId,
     records,
     recording,
+    localLabel,
     stamps: time.column.stamps,
     selection: bar.selection,
     onReference,

@@ -5,6 +5,7 @@ import pkg from "../../package.json";
 import { App } from "./App";
 import { liveAiApi } from "./ai/api";
 import type { FakeAi } from "./ai/fakeApi";
+import { quoteCard } from "./ai/references";
 import { initI18n } from "./i18n";
 import { openSerial } from "./serial/api";
 import { DEFAULT_SETTINGS } from "./settings/api";
@@ -25,8 +26,11 @@ const h = vi.hoisted(() => {
     shown: [] as Array<[string, number[]]>,
     termCalls: [] as string[],
     answered: [] as unknown[],
+    /** Each panel's `onReference`, so a test can quote a selection the way the panel would. */
+    references: {} as Record<string, (card: unknown, focus: boolean) => void>,
     panelProps: [] as Array<{
       connectionId: string;
+      localLabel?: string;
       banner?: string;
       hasAttach: boolean;
       scrollbackLines?: number;
@@ -344,6 +348,8 @@ vi.mock("./terminal/TerminalPanel", async () => {
       attach?: (id: string, sink: (b: Uint8Array, at: number) => void) => Promise<unknown>;
       view?: { mode: string; charset: string };
       showTimes?: boolean;
+      localLabel?: string;
+      onReference?: (card: unknown, focus: boolean) => void;
       onCommands?: (
         c: {
           copy: () => void;
@@ -354,8 +360,12 @@ vi.mock("./terminal/TerminalPanel", async () => {
         } | null,
       ) => void;
     }) => {
+      if (props.onReference !== undefined) {
+        h.references[props.connectionId] = props.onReference;
+      }
       h.panelProps.push({
         connectionId: props.connectionId,
+        localLabel: props.localLabel,
         banner: props.banner,
         hasAttach: props.attach !== undefined,
         scrollbackLines: props.scrollbackLines,
@@ -3565,5 +3575,50 @@ describe("App local terminal that ended (v0.2.5)", () => {
 
     await screen.findByText("This shell is no longer available.");
     expect(h.openedLocal).toEqual([]);
+  });
+});
+
+// DESIGN.md 4.17.4, AC-149, AC-150: with only a local terminal, a quote of it goes to the chat with no device.
+describe("App quoting a local terminal (v0.2.5)", () => {
+  const fake = liveAiApi as FakeAi;
+  const local: SessionView = {
+    connectionId: "pty:pwsh-1",
+    kind: "local",
+    name: "Local pwsh",
+    status: "connected",
+    reason: null,
+    target: "pwsh.exe",
+  };
+
+  it("tells the panel it is a local terminal by its tab name", async () => {
+    await ready();
+    h.sessions = [local, view()];
+    render(<App />);
+    await screen.findByRole("tab", { name: /Local pwsh/ });
+
+    await waitFor(() => {
+      const props = h.panelProps.filter((p) => p.connectionId === "pty:pwsh-1").at(-1);
+      expect(props?.localLabel).toBe("Local pwsh");
+    });
+    expect(h.panelProps.filter((p) => p.connectionId === "com:n60-com").at(-1)?.localLabel).toBeUndefined();
+  });
+
+  it("sends the quote as text with no device, when no device is open", async () => {
+    fake.sentDevices.length = 0;
+    fake.sentRefs.length = 0;
+    await ready();
+    h.sessions = [local];
+    render(<App />);
+    await screen.findByRole("textbox");
+    await waitFor(() => expect(h.references["pty:pwsh-1"]).toBeDefined());
+
+    act(() => h.references["pty:pwsh-1"]?.(quoteCard("pty:pwsh-1", "Local pwsh", "TcpTestSucceeded : False"), true));
+    expect(await screen.findByText("Local pwsh · 1 line")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "why?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(fake.sentRefs).toHaveLength(1));
+    expect(fake.sentDevices).toEqual([null]);
+    expect(fake.sentRefs[0]).toEqual([{ kind: "text", label: "Local pwsh", text: "TcpTestSucceeded : False" }]);
   });
 });

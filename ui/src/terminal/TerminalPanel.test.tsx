@@ -1663,3 +1663,131 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     });
   });
 });
+
+// DESIGN.md 4.17.4, AC-38, AC-39, AC-149: a local terminal has no record, so its card is made from the text.
+describe("selection on a local terminal (v0.2.5)", () => {
+  const connection = {
+    input: async () => {},
+    paste: async () => false,
+    resize: async () => {},
+    setView: async () => {},
+    close: async () => {},
+  };
+  let keys: TerminalCommands | null = null;
+
+  async function mount() {
+    const api = {
+      list: vi.fn(async () => []),
+      search: vi.fn(async () => ({ hits: [], truncated: false })),
+      window: vi.fn(async () => []),
+    };
+    const onReference = vi.fn();
+    render(
+      <TerminalPanel
+        connectionId="pty:pwsh-1"
+        localLabel="Local pwsh"
+        attach={async () => ({ connection, truncated: false })}
+        records={api}
+        onReference={onReference}
+        onCommands={(c) => {
+          keys = c;
+        }}
+      />,
+    );
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    return { api, onReference, term: () => h.terms[0] as (typeof h.terms)[number] };
+  }
+
+  const select = (term: (typeof h.terms)[number], text: string) =>
+    act(() => term.selectText(text, { x: 0, y: 1 }, { x: text.length, y: 1 }));
+
+  it("Ask AI makes a quote card from the selected text, without reading any record", async () => {
+    const { term, onReference, api } = await mount();
+
+    select(term(), "TcpTestSucceeded : False");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    const [card, focus] = onReference.mock.calls[0] as [{ quote?: { label: string; text: string }; connection: string }, boolean];
+    expect(card.quote).toEqual({ label: "Local pwsh", text: "TcpTestSucceeded : False" });
+    expect(card.connection).toBe("pty:pwsh-1");
+    expect(focus).toBe(true);
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.search).not.toHaveBeenCalled();
+    await waitFor(() => expect(term().hasSelection()).toBe(false));
+  });
+
+  it("Send to chat makes the same card without asking for the cursor", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "ping 10.0.0.1");
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    expect(onReference.mock.calls[0]?.[1]).toBe(false);
+  });
+
+  it("Ctrl+I and Ctrl+L quote the selection, and leave the key to the shell without one", async () => {
+    const { term, onReference } = await mount();
+    let took = true;
+
+    act(() => {
+      took = keys?.send() ?? true;
+    });
+    expect(took).toBe(false);
+    expect(onReference).not.toHaveBeenCalled();
+
+    select(term(), "x");
+    act(() => {
+      took = keys?.ask() ?? false;
+    });
+    expect(took).toBe(true);
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a selection over 200 lines and says why, with no card", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), Array.from({ length: 201 }, (_, n) => `r${n}`).join("\n"));
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("over 200 lines");
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("refuses a selection over 64 KB and says why, with no card", async () => {
+    const { term, onReference } = await mount();
+
+    select(term(), "x".repeat(64 * 1024 + 1));
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("over 64 KB");
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("offers no search of a session record, because there is none", async () => {
+    const { term } = await mount();
+
+    select(term(), "x");
+
+    expect(screen.queryByRole("button", { name: /session record/i })).toBeNull();
+  });
+
+  // AC-38: the bar follows the terminal's own selection, not text selected elsewhere in the window.
+  it("shows no bar for text selected in the chat box", async () => {
+    await mount();
+    const box = document.createElement("textarea");
+    box.value = "TcpTestSucceeded : False";
+    document.body.appendChild(box);
+
+    act(() => {
+      box.focus();
+      box.setSelectionRange(0, box.value.length);
+      fireEvent.select(box);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+    box.remove();
+  });
+});

@@ -10,13 +10,29 @@ import { endpointList } from "../settings/endpointsApi";
 
 export type ItemId = number;
 
-export interface Reference {
+/** A line range of a connection's record. The backend reads the text itself. */
+export interface RecordReference {
   /** The device the card belongs to; the backend falls back to the sending device when absent. */
   device?: string;
   connection: string;
   fromLine: number;
   count: number;
 }
+
+/**
+ * A quote of a local terminal's selection (DESIGN.md 4.17.4). A local terminal has
+ * no record, so the text goes with it; the backend cleans, limits and redacts it,
+ * and fixes its source as `human-pty`.
+ */
+export interface QuoteReference {
+  kind: "text";
+  /** The tab name, such as `Local pwsh`. */
+  label: string;
+  text: string;
+}
+
+/** One card of `Send.refs` (`Card` in the backend). */
+export type Reference = RecordReference | QuoteReference;
 
 export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
 
@@ -151,6 +167,8 @@ export type OpErrorCode =
   | "endpoint_unusable"
   | "closed"
   | "too_large"
+  | "quote_too_large"
+  | "quote_empty"
   | "not_retryable"
   | "not_paused"
   | "unknown";
@@ -162,6 +180,8 @@ const OP_CODES: readonly OpErrorCode[] = [
   "endpoint_unusable",
   "closed",
   "too_large",
+  "quote_too_large",
+  "quote_empty",
   "not_retryable",
   "not_paused",
 ];

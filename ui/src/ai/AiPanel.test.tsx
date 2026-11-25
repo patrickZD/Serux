@@ -330,6 +330,22 @@ describe("AiPanel: an endpoint that cannot be used", () => {
   });
 });
 
+// DESIGN.md 4.17.4: the backend's own limits on a quoted selection get a sentence, not a raw code.
+describe("AiPanel: a quoted selection the backend rejects (v0.2.5)", () => {
+  it.each([
+    ["quote_too_large", /over 200 lines or 64 KB/],
+    ["quote_empty", /no text left to send/],
+  ] as const)("explains %s", async (code, text) => {
+    const { api } = await mount();
+    api.failNext(code);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByText(`ai.op.${code}`)).toBeNull();
+  });
+});
+
 describe("AiPanel: no connection open (AC-89)", () => {
   const info = /No device connection available/;
 

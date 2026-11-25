@@ -815,6 +815,8 @@
       "no_endpoint": "还没有可用的模型端点。",
       "closed": "会话已结束。",
       "too_large": "这条消息太长。",
+      "quote_too_large": "引用的选区超过 200 行或 64 KB，请少选一些再发送。",
+      "quote_empty": "引用的选区里没有可以发送的文字，请移除后再发送。",
       "not_retryable": "这一轮不能重试。",
       "not_paused": "现在没有需要继续的回合。",
       "unknown": "操作没有成功。",
@@ -1049,6 +1051,8 @@
     "copy": "复制",
     "cannotLocate": "无法在会话记录里定位这段选区",
     "tooLong": "选区超过 200 行，请缩小范围后再引用",
+    "tooBig": "选区超过 64 KB，请缩小范围后再引用",
+    "emptyQuote": "选区里没有可以引用的文字",
     "notOnScreen": "这段内容已不在屏幕上，可在会话记录里查看",
     "copyFailed": "没有复制任何内容。"
   },
@@ -1065,6 +1069,8 @@
     "remove": "移除引用",
     "jump": "跳到终端",
     "previewOf": "引用的原文",
+    "quoteLines_one": "{{count}} 行",
+    "quoteLines_other": "{{count}} 行",
     "closed": "这个连接已关闭，可在会话记录里查看"
   },
   "about": {

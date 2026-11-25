@@ -8,7 +8,7 @@ import { LargeSendConfirm } from "./LargeSendConfirm";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
-import { toRefs, type ReferenceCard as Card } from "./references";
+import { sameCard, toRefs, type ReferenceCard as Card } from "./references";
 import { SendPreview } from "./SendPreview";
 import { SlashMenu, slashOptionId } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName, type SlashCommand } from "./slashCommands";
@@ -145,8 +145,7 @@ export function Composer({
     onCard: (card, at) => {
       const next = stripMention(draft, cursor, at.start);
       edit(next.draft, next.cursor);
-      const same = (c: Card) => c.connection === card.connection && c.fromLine === card.fromLine && c.count === card.count;
-      onReferencesChange?.([...references.filter((c) => !same(c)), card]);
+      onReferencesChange?.([...references.filter((c) => !sameCard(c, card)), card]);
     },
   });
   const sent = () => {
