@@ -1,3 +1,4 @@
+import { Terminal, type IDecoration } from "@xterm/xterm";
 import { describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -179,5 +180,85 @@ describe("showBanner", () => {
 
     expect(t.registerMarker).not.toHaveBeenCalled();
     expect(decode(t.write.mock.calls[0]?.[0] as Uint8Array)).toBe(placeBanner("BANNER-TEXT\r\n", 100));
+  });
+});
+
+// Prove-It: after `clear` on the device the card stayed where it was and sat on
+// top of the new output. The card hangs on a marker, and erasing the screen does
+// not release markers.
+describe("the card and a screen that is erased (DESIGN.md 3.1.10)", () => {
+  async function shown() {
+    const term = new Terminal({ cols: 80, rows: 14, scrollback: 100, allowProposedApi: true });
+    const made: IDecoration[] = [];
+    const real = term.registerDecoration.bind(term);
+    term.registerDecoration = (options) => {
+      const decoration = real(options);
+      if (decoration !== undefined) {
+        made.push(decoration);
+      }
+      return decoration;
+    };
+    showBanner(term, bannerFor(serial));
+    await write(term, "");
+    return { term, made };
+  }
+  const write = (term: Terminal, data: string) => new Promise<void>((done) => term.write(data, done));
+  const CLEAR = "\x1b[H\x1b[2J\x1b[3J";
+
+  it("is on screen after the reserved rows were written", async () => {
+    const { term, made } = await shown();
+
+    expect(made).toHaveLength(1);
+    expect(made[0]?.isDisposed).toBe(false);
+    term.dispose();
+  });
+
+  it("goes when the device clears the screen, so the new output is not covered", async () => {
+    const { term, made } = await shown();
+    await write(term, "user@board:~$ ip -br a\r\nlo   UNKNOWN\r\n");
+
+    await write(term, CLEAR + "user@board:~$ ip -br a\r\nlo   UNKNOWN\r\neth0  UP\r\n");
+
+    expect(made.every((d) => d.isDisposed)).toBe(true);
+    term.dispose();
+  });
+
+  it("goes for an erase from the cursor to the end made at the top, which clears the card rows", async () => {
+    const { term, made } = await shown();
+
+    await write(term, "\x1b[H\x1b[J" + "prompt$ ");
+
+    expect(made.every((d) => d.isDisposed)).toBe(true);
+    term.dispose();
+  });
+
+  it("stays when the device erases only below the card, as a shell redrawing its prompt does", async () => {
+    const { term, made } = await shown();
+    await write(term, "prompt$ ls\r\nfile1\r\n");
+
+    await write(term, "\x1b[J" + "more");
+
+    expect(made.every((d) => !d.isDisposed)).toBe(true);
+    term.dispose();
+  });
+
+  it("stays through ordinary output and a line erase", async () => {
+    const { term, made } = await shown();
+
+    await write(term, "boot ok\r\n\x1b[2Kline\r\nnext");
+
+    expect(made.every((d) => !d.isDisposed)).toBe(true);
+    term.dispose();
+  });
+
+  it("is not made again by a resize once it was cleared away", async () => {
+    const { term, made } = await shown();
+    await write(term, CLEAR + "x");
+
+    term.resize(60, 14);
+    await write(term, "");
+
+    expect(made).toHaveLength(1);
+    term.dispose();
   });
 });

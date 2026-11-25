@@ -1,7 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { FrameStamps, type Stamp } from "./lineTimes";
+import { FrameStamps, type Stamp, type StampTerminal } from "./lineTimes";
 
 export interface TimeColumn {
   /** What the column draws now. */
@@ -56,6 +56,8 @@ export function useTimeColumn(enabled: boolean) {
   const write = useCallback(
     (term: Terminal, bytes: Uint8Array, receivedAtMs: number) => {
       if (enabled) {
+        // A terminal stand-in without a parser (a test) is simply not watched.
+        stamps.current.watch(term as unknown as StampTerminal);
         term.write(new Uint8Array(0), () => stamps.current.record(term, receivedAtMs));
       }
       term.write(bytes, () => {

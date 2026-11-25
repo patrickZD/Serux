@@ -12,6 +12,9 @@ import {
 /** The part of xterm the card needs; a test can stand in for it. */
 export type BannerHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "write" | "cols" | "onResize"> & {
   options: { fontSize?: number };
+  /** Where erase sequences are seen. A stand-in without them never retires the card. */
+  parser?: Pick<Terminal["parser"], "registerCsiHandler">;
+  buffer?: { readonly active: { readonly baseY: number; readonly cursorY: number } };
 };
 
 const DEFAULT_FONT_SIZE = 14;
@@ -93,11 +96,53 @@ function registerCard(term: BannerHost, parts: BannerParts): boolean {
     marker.dispose();
     return false;
   }
-  term.onResize(() => {
-    decoration?.dispose();
-    decoration = place();
+  let gone = false;
+  const resize = term.onResize(() => {
+    if (!gone) {
+      decoration?.dispose();
+      decoration = place();
+    }
+  });
+  const erase = term.parser?.registerCsiHandler({ final: "J" }, (params) => {
+    if (!gone && eraseReaches(term, marker.line, params[0])) {
+      // The card is only a drawing over reserved rows. Once those rows were wiped
+      // it would sit on whatever the device prints there next.
+      gone = true;
+      decoration?.dispose();
+      marker.dispose();
+      resize.dispose();
+      erase?.dispose();
+    }
+    // Not handled here: xterm still does the erase.
+    return false;
   });
   return true;
+}
+
+/**
+ * Whether an erase in display (`CSI n J`) wipes any of the rows the card is drawn
+ * over. xterm releases markers on rows it clears whole, so a full-screen erase
+ * takes the card with it; an erase from the cursor to the end (`clear` on a
+ * `TERM=linux` console) leaves the marker on the cursor's own row, which is the
+ * card's first row when the cursor is at the top.
+ */
+function eraseReaches(term: BannerHost, top: number, mode: number | number[] | undefined): boolean {
+  const active = term.buffer?.active;
+  if (active === undefined || top < 0) {
+    return false;
+  }
+  const cursor = active.baseY + active.cursorY;
+  const bottom = top + CARD_ROWS - 1;
+  switch (typeof mode === "number" ? mode : 0) {
+    case 0:
+      return cursor <= bottom;
+    case 1:
+      return cursor >= top;
+    case 2:
+      return bottom >= active.baseY;
+    default:
+      return false;
+  }
 }
 
 /**

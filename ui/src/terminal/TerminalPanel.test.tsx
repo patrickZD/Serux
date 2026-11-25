@@ -536,6 +536,21 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.scrolledTo.length).toBeGreaterThan(0);
   });
 
+  // Prove-It: a search hit is highlighted by selecting it, and the bar with
+  // Ask AI, Send to chat and Copy came up on every hit.
+  it("does not float the selection bar over a search hit", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+    act(() => {
+      h.terms[0]?.keyHandler?.(new KeyboardEvent("keydown", { key: "f", ctrlKey: true }));
+    });
+
+    fireEvent.change(screen.getByLabelText("Find"), { target: { value: "timeout" } });
+
+    expect(h.terms[0]?.selections.at(-1)).toEqual([7, 1, 7]);
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
   it("closes the search bar on Escape and returns focus to the terminal", async () => {
     render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));

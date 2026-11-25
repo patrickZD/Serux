@@ -86,8 +86,21 @@ export interface StampTerminal {
        * that did not fit the width: it is the same line, so it has no time of its
        * own. Absent in a terminal that does not say, which then counts as not wrapped.
        */
-      getLine?(y: number): { readonly isWrapped?: boolean } | undefined;
+      getLine?(y: number):
+        | {
+            readonly isWrapped?: boolean;
+            /** The text of the row. With `trimRight`, the trailing blanks are cut. */
+            translateToString?(trimRight?: boolean): string;
+          }
+        | undefined;
     };
+  };
+  /** Where the recorder hears about the screen being erased. Absent in a stand-in. */
+  readonly parser?: {
+    registerCsiHandler(
+      id: { final: string },
+      callback: (params: ReadonlyArray<number | number[]>) => boolean,
+    ): { dispose(): void };
   };
   /** `offset` is relative to the cursor row: 0 is the cursor's own line. */
   registerMarker(offset?: number): StampMarker | undefined;
@@ -103,6 +116,51 @@ export class FrameStamps {
   private start: StampMarker | undefined;
   /** True when `start` is also one of the stamps, so `settle` must keep it. */
   private startIsStamp = false;
+  /** Terminals whose erase sequences are already listened to. */
+  private readonly watched = new WeakSet<object>();
+  /** The screen was erased while the batch being written was parsed. */
+  private erasedInBatch = false;
+
+  /**
+   * Listens for "erase the whole screen" (`CSI 2 J`, which `clear` sends) on `term`.
+   * The rows wiped keep their markers, so without this their old times would stay
+   * on empty rows. Safe to call on every write: a terminal is hooked once.
+   */
+  watch(term: StampTerminal): void {
+    if (this.watched.has(term) || term.parser === undefined) {
+      return;
+    }
+    this.watched.add(term);
+    term.parser.registerCsiHandler({ final: "J" }, (params) => {
+      // ED 2 wipes the screen. ED 0 and 1 wipe part of it, and ED 3 only the
+      // scrollback, which xterm already releases the markers of.
+      if (params[0] === 2) {
+        this.eraseScreen(term);
+      }
+      // Not handled here: xterm still does the erase.
+      return false;
+    });
+  }
+
+  /**
+   * Drops the stamps of the rows on the screen. A stamp above the screen belongs to
+   * a line in the scrollback, which the erase does not touch, so it stays.
+   */
+  private eraseScreen(term: StampTerminal): void {
+    const top = term.buffer.active.baseY;
+    this.dropStart();
+    const kept: Array<{ marker: StampMarker; ms: number }> = [];
+    for (const entry of this.markers) {
+      if (entry.marker.line >= top) {
+        entry.marker.dispose();
+      } else {
+        kept.push(entry);
+      }
+    }
+    this.markers.length = 0;
+    this.markers.push(...kept);
+    this.erasedInBatch = true;
+  }
 
   /** Call before writing a batch. `ms` is the host time of its first chunk. */
   record(term: StampTerminal, ms: number): void {
@@ -132,6 +190,11 @@ export class FrameStamps {
   settle(term: StampTerminal, ms: number): void {
     const start = this.start;
     const active = term.buffer.active;
+    if (this.erasedInBatch) {
+      this.erasedInBatch = false;
+      this.stampTextAfterErase(term, ms);
+      return;
+    }
     if (start === undefined || active.type === "alternate") {
       this.dropStart();
       return;
@@ -151,6 +214,34 @@ export class FrameStamps {
     for (let line = from + 1; line <= last; line += 1) {
       // The rest of a line that wrapped is not a new line, so it gets no time.
       if (active.getLine?.(line)?.isWrapped === true) {
+        continue;
+      }
+      const marker = term.registerMarker(line - to);
+      if (marker !== undefined) {
+        this.markers.push({ marker, ms });
+      }
+    }
+  }
+
+  /**
+   * The screen was wiped in this batch, so the row the batch started on says
+   * nothing about where its text went: the cursor may have been moved home. Every
+   * row below the newest stamp that now holds text was written after the wipe,
+   * so it gets this batch's time. Blank rows get none.
+   */
+  private stampTextAfterErase(term: StampTerminal, ms: number): void {
+    const active = term.buffer.active;
+    this.dropStart();
+    this.prune();
+    if (active.type === "alternate") {
+      return;
+    }
+    const to = active.baseY + active.cursorY;
+    const from = (this.newest()?.line ?? -1) + 1;
+    for (let line = from; line <= to; line += 1) {
+      const row = active.getLine?.(line);
+      const text = row?.translateToString?.(true) ?? "";
+      if (row?.isWrapped === true || text.length === 0) {
         continue;
       }
       const marker = term.registerMarker(line - to);

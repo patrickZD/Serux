@@ -445,7 +445,9 @@ export function TerminalPanel({
       return;
     }
     term.scrollToLine(match.line);
-    term.select(match.start, match.line, match.end - match.start);
+    // The hit is shown by selecting it, which is not the person's selection: no
+    // bar with Ask AI, Send to chat and Copy over it.
+    bar.withoutBar(() => term.select(match.start, match.line, match.end - match.start));
   };
 
   const confirmPaste = () => {

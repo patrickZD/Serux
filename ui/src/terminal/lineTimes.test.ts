@@ -274,6 +274,7 @@ describe("FrameStamps", () => {
 describe("per-line times with a real terminal (F-SER-05)", () => {
   /** Write one batch the way the panel does: mark first, then the bytes, then settle. */
   function put(term: Terminal, stamps: FrameStamps, bytes: string, ms: number): Promise<void> {
+    stamps.watch(term as unknown as StampTerminal);
     term.write(new Uint8Array(0), () => stamps.record(term as unknown as StampTerminal, ms));
     return new Promise((resolve) =>
       term.write(bytes, () => {
@@ -433,5 +434,88 @@ describe("per-line times with a real terminal (F-SER-05)", () => {
     expect(stamps.live()).toHaveLength(before);
     expect(term.buffer.active.type).toBe("alternate");
     term.dispose();
+  });
+
+  // Prove-It: `clear` in PowerShell wiped the screen but the times of the old rows
+  // stayed on the now empty rows.
+  describe("clearing the screen", () => {
+    const CLEAR = "\x1b[H\x1b[2J\x1b[3J";
+
+    it("drops the times of the rows that were wiped", async () => {
+      const term = make();
+      const stamps = new FrameStamps();
+      await put(term, stamps, "a\r\nb\r\nc\r\nd", 1000);
+      expect(stamps.live()).toHaveLength(4);
+
+      await put(term, stamps, CLEAR, 2000);
+
+      expect(stamps.live()).toEqual([]);
+      term.dispose();
+    });
+
+    it("gives the prompt printed with the clear the time of that batch, and nothing below it", async () => {
+      const term = make();
+      const stamps = new FrameStamps();
+      await put(term, stamps, "a\r\nb\r\nc\r\nd", 1000);
+
+      await put(term, stamps, CLEAR + "PS> ", 2000);
+
+      expect(stamps.live()).toEqual([{ line: 0, ms: 2000 }]);
+      term.dispose();
+    });
+
+    it("stamps every text row of a clear that is followed by several lines in the same batch", async () => {
+      const term = make();
+      const stamps = new FrameStamps();
+      await put(term, stamps, "old1\r\nold2\r\nold3", 1000);
+
+      await put(term, stamps, CLEAR + "line1\r\n\r\nline3", 2000);
+
+      // The blank row between the two lines holds no text, so it has no time.
+      expect(stamps.live()).toEqual([
+        { line: 0, ms: 2000 },
+        { line: 2, ms: 2000 },
+      ]);
+      term.dispose();
+    });
+
+    it("keeps working after the clear: the next batch stamps the row it starts on", async () => {
+      const term = make();
+      const stamps = new FrameStamps();
+      await put(term, stamps, "a\r\nb", 1000);
+      await put(term, stamps, CLEAR + "PS> ", 2000);
+
+      await put(term, stamps, "ls\r\nfile", 3000);
+
+      expect(stamps.live().map((s) => s.ms)).toEqual([2000, 3000]);
+      term.dispose();
+    });
+
+    it("keeps the times of the lines in the scrollback when only the screen is erased", async () => {
+      const term = make(3);
+      const stamps = new FrameStamps();
+      await put(term, stamps, "one\r\ntwo\r\nthree\r\nfour\r\nfive", 1000);
+      expect(stamps.live()).toHaveLength(5);
+
+      await put(term, stamps, "\x1b[H\x1b[2J", 2000);
+
+      // Two lines were pushed into the scrollback and are still there.
+      const kept = stamps.live();
+      expect(kept.length).toBeGreaterThan(0);
+      expect(kept.every((s) => s.ms === 1000)).toBe(true);
+      expect(kept.every((s) => s.line < term.buffer.active.baseY)).toBe(true);
+      term.dispose();
+    });
+
+    it("leaves the times alone for an erase that is not of the whole screen", async () => {
+      const term = make();
+      const stamps = new FrameStamps();
+      await put(term, stamps, "a\r\nb", 1000);
+
+      await put(term, stamps, "\x1b[0J", 2000);
+
+      expect(stamps.live().map((s) => s.ms)).toEqual([1000, 1000]);
+      term.dispose();
+    });
   });
 });
