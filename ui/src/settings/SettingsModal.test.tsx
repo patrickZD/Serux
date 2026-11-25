@@ -601,6 +601,23 @@ describe("SettingsModal gaps found by mutation", () => {
   });
 });
 
+describe("SettingsModal skip welcome (AC-180)", () => {
+  const check = () => screen.getByLabelText("Skip the welcome page at start-up") as HTMLInputElement;
+
+  it("shows the stored choice and saves a change either way", () => {
+    const off = setup({ skipWelcome: false });
+    expect(check().checked).toBe(false);
+    fireEvent.click(check());
+    expect(off.onChange).toHaveBeenCalledWith({ skipWelcome: true });
+    cleanup();
+
+    const on = setup({ skipWelcome: true });
+    expect(check().checked).toBe(true);
+    fireEvent.click(check());
+    expect(on.onChange).toHaveBeenCalledWith({ skipWelcome: false });
+  });
+});
+
 describe("SettingsModal SSH password offer (ADR-0050)", () => {
   const check = () =>
     screen.getByLabelText("After an SSH password login, offer to save the password") as HTMLInputElement;

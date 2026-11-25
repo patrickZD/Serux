@@ -218,7 +218,8 @@ describe("the canary password in the window (AC-50)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
-    await waitFor(() => expect(document.querySelector("input")).toBeNull());
+    // The secret field is shown as text now; the welcome page's checkbox is not it.
+    await waitFor(() => expect(document.querySelector('input[type="text"], input[type="password"]')).toBeNull());
 
     expect(hits(snapshot())).toEqual([]);
   });

@@ -342,6 +342,15 @@ export function SettingsModal({
                   />
                   {t("settings.offerSavePassword")}
                 </label>
+                <span aria-hidden="true" />
+                <label className="srx-set__check">
+                  <input
+                    type="checkbox"
+                    checked={settings.skipWelcome}
+                    onChange={(e) => void save({ skipWelcome: e.target.checked })}
+                  />
+                  {t("settings.skipWelcome")}
+                </label>
               </div>
             </section>
 

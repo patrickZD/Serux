@@ -104,6 +104,25 @@ pub struct Config {
     pub terminal: TerminalSettings,
     pub network: Network,
     pub ssh: SshSettings,
+    /// `[startup]` (DESIGN.md 4.13.1, v0.3). Left out of the file while it is the
+    /// default, so an older version never sees an unknown table it has to skip.
+    #[serde(skip_serializing_if = "Startup::is_default")]
+    pub startup: Startup,
+}
+
+/// `[startup]` (DESIGN.md 4.13.1, AC-180). A file without the table shows the
+/// welcome page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Startup {
+    /// Open straight on the home page at start-up instead of the welcome page.
+    pub skip_welcome: bool,
+}
+
+impl Startup {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// `[ssh]` (DESIGN.md 4.13.1, ADR-0050). A file without the table reads as the
@@ -193,6 +212,7 @@ impl Default for Config {
             terminal: TerminalSettings::default(),
             network: Network::default(),
             ssh: SshSettings::default(),
+            startup: Startup::default(),
         }
     }
 }
@@ -759,6 +779,71 @@ scrollback_lines = 5000
                 .terminal
                 .confirm_close
         );
+    }
+
+    // AC-180, DESIGN.md 4.13.1: `[startup] skip_welcome`.
+    #[test]
+    fn the_welcome_page_is_shown_by_default() {
+        assert!(!Config::default().startup.skip_welcome);
+    }
+
+    #[test]
+    fn a_file_without_the_startup_table_shows_the_welcome_page() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[appearance]
+font_size = 15
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert!(!loaded.config.startup.skip_welcome);
+    }
+
+    #[test]
+    fn skipping_the_welcome_page_is_written_and_read_back() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.startup.skip_welcome = true;
+
+        save(dir.path(), &c).expect("save");
+
+        let text = read(&dir);
+        assert!(text.contains("[startup]"), "{text}");
+        assert!(text.contains("skip_welcome = true"), "{text}");
+        assert!(load(dir.path()).expect("load").config.startup.skip_welcome);
+    }
+
+    #[test]
+    fn showing_the_welcome_page_leaves_no_startup_table_in_the_file() {
+        let dir = TempDir::new();
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        let text = read(&dir);
+        assert!(!text.contains("startup"), "{text}");
+        assert!(!text.contains("skip_welcome"), "{text}");
+    }
+
+    #[test]
+    fn a_skip_welcome_that_is_not_a_boolean_makes_the_file_fall_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1
+[startup]
+skip_welcome = \"yes\"
+",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert!(!loaded.config.startup.skip_welcome);
     }
 
     #[test]

@@ -2057,6 +2057,33 @@ describe("App recent sessions (DESIGN.md 4.14.4)", () => {
     expect(screen.queryByRole("searchbox", { name: /Find a device/ })).toBeNull();
   });
 
+  // AC-180: "Skip this page at start-up".
+  it("starts on the home page when the setting skips the welcome page", async () => {
+    h.settingsState = {
+      settings: { ...DEFAULT_SETTINGS, whatsNewSeen: pkg.version, skipWelcome: true },
+      problem: null,
+      sessionsPath: "/h/sessions",
+    };
+    await boot();
+
+    expect(await screen.findByRole("searchbox", { name: /Find a device/ })).toBeTruthy();
+    expect(document.querySelector(".srx-welcome")).toBeNull();
+  });
+
+  it("starts on the welcome page when the setting is absent or off", async () => {
+    await boot();
+
+    expect(document.querySelector(".srx-welcome")).not.toBeNull();
+  });
+
+  it("stores the choice when the box on the welcome page is ticked", async () => {
+    await boot();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Skip this page at start-up" }));
+
+    await waitFor(() => expect(h.settingsWrites.some((w) => (w as { skipWelcome?: boolean }).skipWelcome === true)).toBe(true));
+  });
+
   it("reads them once at start, not again on every redraw", async () => {
     await boot();
     await screen.findByRole("button", { name: "New SSH session" });

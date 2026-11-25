@@ -877,7 +877,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           </div>
           );
         })}
-        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && everOpened && (
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && (everOpened || config.settings.skipWelcome) && (
           <Home
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -903,7 +903,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
           />
         )}
-        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && (
+        {shell.loaded && shell.tabs.length === 0 && !devicesOpen && !everOpened && !config.settings.skipWelcome && (
           <Welcome
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -919,6 +919,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
             onAllSessions={menuActions["tools.palette"]}
+            skipWelcome={config.settings.skipWelcome}
+            onSkipWelcomeChange={(skip) => config.update({ skipWelcome: skip })}
           />
         )}
         {devicesOpen && (

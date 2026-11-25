@@ -201,6 +201,7 @@
     "reattachFailed": "Could not reconnect to this connection's screen.",
     "recentTitle": "Recent sessions",
     "allSessions": "All sessions",
+    "skipWelcome": "Skip this page at start-up",
     "resume": "Resume last session",
     "sessions": "{{count}} sessions",
     "sessionsOne": "1 session",
@@ -467,6 +468,7 @@
     "pvWide": "Wide characters: 中文 你好 0Oo 1lI",
     "confirmClose": "Confirm before closing a running session",
     "offerSavePassword": "After an SSH password login, offer to save the password",
+    "skipWelcome": "Skip the welcome page at start-up",
     "keepConversations": "Keep conversation history for"
   },
   "shortcuts": {

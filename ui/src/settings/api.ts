@@ -28,6 +28,8 @@ export interface Settings {
   whatsNewSeen: string | null;
   /** Ask after an SSH password login whether to save the password (ADR-0050). */
   offerSavePassword: boolean;
+  /** Open on the home page at start-up instead of the welcome page (AC-180). */
+  skipWelcome: boolean;
 }
 
 export interface SettingsState {
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confirmClose: true,
   whatsNewSeen: null,
   offerSavePassword: true,
+  skipWelcome: false,
 };
 
 export const FONT_FAMILY_MAX = 200;

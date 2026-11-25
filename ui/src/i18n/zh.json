@@ -201,6 +201,7 @@
     "reattachFailed": "无法接回这条连接的屏幕。",
     "recentTitle": "最近会话",
     "allSessions": "全部会话",
+    "skipWelcome": "启动时跳过本页",
     "resume": "恢复上次会话",
     "sessions": "{{count}} 个会话",
     "sessionsOne": "1 个会话",
@@ -467,6 +468,7 @@
     "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI",
     "confirmClose": "关闭运行中的会话前确认",
     "offerSavePassword": "SSH 口令登录成功后询问是否保存口令",
+    "skipWelcome": "启动时跳过欢迎页",
     "keepConversations": "对话历史保留"
   },
   "shortcuts": {

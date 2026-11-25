@@ -237,6 +237,31 @@ describe("Welcome recent sessions", () => {
     expect(screen.queryByRole("button", { name: /All sessions/ })).toBeNull();
   });
 
+  // AC-180, DESIGN.md 3.7 footer: "Skip this page at start-up" at the right end.
+  it("has a skip checkbox in the footer that reports the new choice", () => {
+    const onSkipWelcomeChange = vi.fn();
+    setup({ skipWelcome: false, onSkipWelcomeChange });
+
+    const box = screen.getByRole("checkbox", { name: "Skip this page at start-up" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+
+    expect(onSkipWelcomeChange).toHaveBeenCalledWith(true);
+  });
+
+  it("shows the checkbox ticked when the page is already skipped", () => {
+    setup({ skipWelcome: true, onSkipWelcomeChange: vi.fn() });
+
+    const box = screen.getByRole("checkbox", { name: "Skip this page at start-up" }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+  });
+
+  it("leaves the checkbox out when nothing can store the choice", () => {
+    setup();
+
+    expect(screen.queryByRole("checkbox", { name: "Skip this page at start-up" })).toBeNull();
+  });
+
   it("reserves the troubleshooting block as unavailable, with no entry in it", () => {
     setup();
 

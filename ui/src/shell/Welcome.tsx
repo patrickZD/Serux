@@ -41,6 +41,8 @@ export function Welcome({
   localAvailable,
   onOpenRecent,
   onAllSessions,
+  skipWelcome,
+  onSkipWelcomeChange,
   version,
 }: {
   recent: readonly RecentSession[];
@@ -54,6 +56,9 @@ export function Welcome({
   onOpenRecent: (id: string) => void;
   /** "All sessions": the command palette, the same palette the title bar search opens. Absent, the link is not drawn. */
   onAllSessions?: () => void;
+  /** "Skip this page at start-up" (AC-180). The footer is drawn only when something can store the choice. */
+  skipWelcome?: boolean;
+  onSkipWelcomeChange?: (skip: boolean) => void;
   /** The app version, shown beside the name. */
   version: string;
 }) {
@@ -134,6 +139,18 @@ export function Welcome({
           </div>
         </section>
       </div>
+      {onSkipWelcomeChange !== undefined && (
+        <div className="srx-welcome__foot">
+          <label className="srx-welcome__skip">
+            <input
+              type="checkbox"
+              checked={skipWelcome === true}
+              onChange={(e) => onSkipWelcomeChange(e.target.checked)}
+            />
+            {t("shell.skipWelcome")}
+          </label>
+        </div>
+      )}
     </div>
   );
 }

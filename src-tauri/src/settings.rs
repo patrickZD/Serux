@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serux_store::config::{
-    self, Appearance, Config, Language, Retention, SshSettings, Storage, TerminalSettings, Theme,
+    self, Appearance, Config, Language, Retention, SshSettings, Startup, Storage, TerminalSettings,
+    Theme,
 };
 use serux_store::session_dir;
 
@@ -54,6 +55,10 @@ pub struct SettingsView {
     /// A window that does not send it leaves the stored value as it is.
     #[serde(default)]
     pub offer_save_password: Option<bool>,
+    /// Open on the home page at start-up instead of the welcome page (AC-180).
+    /// A window that does not send it leaves the stored value as it is.
+    #[serde(default)]
+    pub skip_welcome: Option<bool>,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -90,6 +95,7 @@ impl From<&Config> for SettingsView {
             confirm_close: c.terminal.confirm_close,
             whats_new_seen: c.appearance.whats_new_seen.clone(),
             offer_save_password: Some(c.ssh.offer_save_password),
+            skip_welcome: Some(c.startup.skip_welcome),
         }
     }
 }
@@ -108,6 +114,7 @@ impl SettingsView {
         let offer_save_password = v
             .offer_save_password
             .unwrap_or(base.ssh.offer_save_password);
+        let skip_welcome = v.skip_welcome.unwrap_or(base.startup.skip_welcome);
         Config {
             appearance: Appearance {
                 language: v.language,
@@ -129,6 +136,7 @@ impl SettingsView {
             ssh: SshSettings {
                 offer_save_password,
             },
+            startup: Startup { skip_welcome },
             ..base
         }
     }
@@ -245,7 +253,46 @@ mod tests {
             confirm_close: false,
             whats_new_seen: None,
             offer_save_password: Some(false),
+            skip_welcome: Some(true),
         }
+    }
+
+    #[test]
+    fn skip_welcome_is_camel_case_and_survives_a_save() {
+        let d = Dir::new("skip-welcome");
+
+        set_in(&d.0, view()).expect("set");
+        let json = serde_json::to_value(get_in(&d.0).expect("get").settings).expect("json");
+
+        assert_eq!(json["skipWelcome"], true);
+        let text = std::fs::read_to_string(d.0.join("config.toml")).expect("read");
+        assert!(text.contains("skip_welcome = true"), "{text}");
+    }
+
+    #[test]
+    fn skip_welcome_a_window_that_does_not_send_it_keeps_what_is_on_disk() {
+        let d = Dir::new("skip-welcome-keep");
+        set_in(&d.0, view()).expect("set");
+
+        set_in(
+            &d.0,
+            SettingsView {
+                skip_welcome: None,
+                ..view()
+            },
+        )
+        .expect("set again");
+
+        assert_eq!(get_in(&d.0).expect("get").settings.skip_welcome, Some(true));
+    }
+
+    #[test]
+    fn skip_welcome_with_no_file_the_welcome_page_is_shown() {
+        let d = Dir::new("skip-welcome-default");
+        assert_eq!(
+            get_in(&d.0).expect("get").settings.skip_welcome,
+            Some(false)
+        );
     }
 
     #[test]

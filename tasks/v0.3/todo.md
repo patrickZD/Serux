@@ -50,7 +50,7 @@ product_version: v0.3
   - Verify：`npm test -- Welcome Toolstrip App`；`GATE`（前端）。
   - 依赖：C0。文件：`ui/src/shell/Toolstrip.tsx`、`ui/src/App.tsx`、`ui/src/i18n/*.json`、测试。规模：S。
 
-- [ ] **T117 启动时跳过欢迎页（AC-180）**
+- [x] **T117 启动时跳过欢迎页（AC-180）**
   - 验收：欢迎页底栏右端“启动时跳过本页”；勾选后写 `config.toml` 的可选键（键名按 T112），下次启动直接显示主页；设置窗口里能改回；没有这个键时显示欢迎页；旧版本读到时忽略。
   - Verify：`cargo test -p serux-store config`；`npm test -- Welcome App settings`；`GATE`。
   - 依赖：C0。文件：`crates/serux-store/src/config.rs`、`src-tauri/src/settings.rs`、`ui/src/shell/Welcome.tsx`、`ui/src/settings/`、测试。规模：M。
