@@ -53,6 +53,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { EndpointsPreview } = await import("./preview/EndpointsPreview");
     createRoot(rootElement).render(<EndpointsPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#welcome")) {
+  // The welcome page with fixed recent sessions (mockup figure 2). Development builds only.
+  void initI18n().then(async () => {
+    const { WelcomePreview } = await import("./preview/WelcomePreview");
+    createRoot(rootElement).render(<WelcomePreview />);
+  });
 } else {
   mountApp(rootElement);
 }

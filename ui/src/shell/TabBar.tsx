@@ -48,7 +48,7 @@ export function TabBar({
       {tabs.map((tab, index) => (
         <span
           key={tab.connectionId}
-          className="srx-tab"
+          className={tab.kind === "local" ? "srx-tab srx-tab--local" : "srx-tab"}
           data-selected={tab.connectionId === selected ? "true" : undefined}
         >
           <span

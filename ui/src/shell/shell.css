@@ -128,6 +128,13 @@
   color: var(--srx-fg-primary);
 }
 
+/* Figure 5 (.tab.local): a local terminal tab keeps its own color, selected or not. */
+.srx-tab--local .srx-tab__kind,
+.srx-tab--local .srx-tab__name,
+.srx-tab--local[data-selected="true"] .srx-tab__kind {
+  color: var(--srx-kind-local);
+}
+
 /* Read by screen readers, not drawn. */
 .srx-vh {
   position: absolute;
@@ -471,14 +478,16 @@
   color: var(--srx-fg-muted);
 }
 
+/* Four quick entries since v0.2.5, all on one row (DESIGN.md 3.7). */
 .srx-welcome__cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
 
 .srx-card {
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -496,6 +505,29 @@
     border-color 0.22s,
     box-shadow 0.22s,
     background 0.22s;
+}
+
+/* The glow under the pointer (figure 2, .qcard::before); Welcome.tsx moves it. */
+.srx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    260px 160px at var(--srx-mx, 50%) var(--srx-my, 0%),
+    color-mix(in srgb, var(--srx-accent-primary) 22%, transparent),
+    transparent 60%
+  );
+  opacity: 0;
+  transition: opacity 0.22s;
+  pointer-events: none;
+}
+
+.srx-card:hover:not(:disabled)::before {
+  opacity: 1;
+}
+
+.srx-card > * {
+  position: relative;
 }
 
 .srx-card__icon {
@@ -647,6 +679,49 @@
 
 .srx-recent:hover {
   background: var(--srx-bg-raised);
+}
+
+/* The colored type mark of a recent session: COM blue, SSH green (DESIGN.md 3.7, figure 2 .ritem .tag). */
+.srx-recent__kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--srx-accent-on);
+  border-radius: 3px;
+}
+
+.srx-recent__kind--serial {
+  background: var(--srx-accent-primary);
+}
+
+.srx-recent__kind--ssh {
+  background: var(--srx-risk-r0);
+}
+
+/* "All sessions ->" at the right end of the heading (figure 2, .more). */
+.srx-welcome__more {
+  margin-left: auto;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-welcome__more:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-welcome__more:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 2px;
 }
 
 .srx-recent__name {

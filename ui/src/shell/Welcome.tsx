@@ -1,9 +1,10 @@
 import "./shell.css";
 
+import type { PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppMark } from "../theme/AppMark";
-import { Icon } from "../theme/Icon";
+import { Icon, type IconName } from "../theme/Icon";
 
 export type RecentSession = {
   id: string;
@@ -14,6 +15,13 @@ export type RecentSession = {
 };
 
 const MAX_RECENT = 5;
+
+/** Moves a card's glow to the pointer, as figure 2 does (.qcard::before). */
+function followPointer(e: PointerEvent<HTMLButtonElement>) {
+  const box = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--srx-mx", `${e.clientX - box.left}px`);
+  e.currentTarget.style.setProperty("--srx-my", `${e.clientY - box.top}px`);
+}
 
 /**
  * The welcome page (DESIGN.md 3.7): quick entries on top, recent sessions below
@@ -32,6 +40,7 @@ export function Welcome({
   onLocal,
   localAvailable,
   onOpenRecent,
+  onAllSessions,
   version,
 }: {
   recent: readonly RecentSession[];
@@ -43,6 +52,8 @@ export function Welcome({
   /** False when no shell was found, so the entry is disabled. */
   localAvailable: boolean;
   onOpenRecent: (id: string) => void;
+  /** "All sessions": the command palette, the same way in as the toolstrip's search. Absent, the link is not drawn. */
+  onAllSessions?: () => void;
   /** The app version, shown beside the name. */
   version: string;
 }) {
@@ -67,55 +78,42 @@ export function Welcome({
         </div>
       </div>
       {error !== null && <p role="alert">{error}</p>}
+      {/* DESIGN.md 3.7: the four quick entries share one row; icons as figure 2 draws them. */}
       <div className="srx-welcome__cards">
-        <button type="button" className="srx-card" onClick={onSerial}>
-          <span className="srx-card__icon">
-            <Icon name="serial" size={20} />
-          </span>
-          <span className="srx-card__title">{t("shell.newSerial")}</span>
-        </button>
-        <button type="button" className="srx-card" onClick={onSsh}>
-          <span className="srx-card__icon">
-            <Icon name="ssh" size={20} />
-          </span>
-          <span className="srx-card__title">{t("shell.newSsh")}</span>
-        </button>
-        <button type="button" className="srx-card" disabled={!localAvailable} onClick={onLocal}>
-          <span className="srx-card__icon">
-            <Icon name="terminal" size={20} />
-          </span>
-          <span className="srx-card__title">{t("shell.newLocal")}</span>
-          {!localAvailable && <span className="srx-card__desc">{t("shell.localNone")}</span>}
-        </button>
-        <button
-          type="button"
-          className="srx-card"
+        <Card icon="deviceHost" title={t("shell.newSerial")} onClick={onSerial} />
+        <Card icon="sshLock" title={t("shell.newSsh")} onClick={onSsh} />
+        <Card
+          icon="terminal"
+          title={t("shell.newLocal")}
+          desc={localAvailable ? undefined : t("shell.localNone")}
+          disabled={!localAvailable}
+          onClick={onLocal}
+        />
+        <Card
+          icon="restore"
+          title={t("shell.resume")}
+          desc={last === undefined ? undefined : `${last.name} · ${t(`shell.kind.${last.kind}`)} · ${when(last.usedAtMs)}`}
           disabled={last === undefined}
           onClick={() => last !== undefined && onOpenRecent(last.id)}
-        >
-          <span className="srx-card__icon">
-            <Icon name="restore" size={20} />
-          </span>
-          <span className="srx-card__title">{t("shell.resume")}</span>
-          {last !== undefined && (
-            <span className="srx-card__desc">
-              {last.name} · {t(`shell.kind.${last.kind}`)} · {when(last.usedAtMs)}
-            </span>
-          )}
-        </button>
+        />
       </div>
       <div className="srx-welcome__cols">
         <section className="srx-welcome__recent" aria-label={t("shell.recentTitle")}>
           <h2>
             <Icon name="clock" size={14} />
             {t("shell.recentTitle")}
+            {onAllSessions !== undefined && (
+              <button type="button" className="srx-welcome__more" onClick={onAllSessions}>
+                {t("shell.allSessions")} →
+              </button>
+            )}
           </h2>
           {newest.length > 0 && (
             <ul aria-label={t("shell.recentTitle")}>
               {newest.map((s) => (
                 <li key={s.id}>
                   <button type="button" className="srx-recent" onClick={() => onOpenRecent(s.id)}>
-                    <span className={`srx-tab__kind srx-tab__kind--${s.kind}`}>{t(`shell.kind.${s.kind}`)}</span>
+                    <span className={`srx-recent__kind srx-recent__kind--${s.kind}`}>{t(`shell.kind.${s.kind}`)}</span>
                     <span className="srx-recent__name">{s.name}</span>
                     <time dateTime={new Date(s.usedAtMs).toISOString()}>{when(s.usedAtMs)}</time>
                   </button>
@@ -137,5 +135,30 @@ export function Welcome({
         </section>
       </div>
     </div>
+  );
+}
+
+/** One quick entry: an icon, a name and, for some, one line under it. */
+function Card({
+  icon,
+  title,
+  desc,
+  disabled = false,
+  onClick,
+}: {
+  icon: IconName;
+  title: string;
+  desc?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="srx-card" disabled={disabled} onClick={onClick} onPointerMove={followPointer}>
+      <span className="srx-card__icon">
+        <Icon name={icon} size={20} />
+      </span>
+      <span className="srx-card__title">{title}</span>
+      {desc !== undefined && <span className="srx-card__desc">{desc}</span>}
+    </button>
   );
 }

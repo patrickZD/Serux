@@ -144,8 +144,11 @@ describe("TabBar", () => {
       null,
     );
 
+    // Figure 5: square-terminal, told apart from SSH by the local color on the whole tab.
     const icons = screen.getAllByRole("tab").map((x) => x.querySelector("[data-icon]")?.getAttribute("data-icon"));
-    expect(icons).toEqual(["serial", "terminal"]);
+    expect(icons).toEqual(["serial", "localTab"]);
+    const tabs = screen.getAllByRole("tab").map((x) => x.parentElement?.className);
+    expect(tabs).toEqual(["srx-tab", "srx-tab srx-tab--local"]);
     expect(screen.getByText("Local").className).toBe("srx-vh");
     expect(screen.getByRole("button", { name: "Close Local pwsh" })).toBeTruthy();
   });

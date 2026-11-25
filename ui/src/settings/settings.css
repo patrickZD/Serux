@@ -374,6 +374,19 @@
   border-radius: 6px;
 }
 
+/* A domain or private address: the entry on the left, its Remove button at the right end (2026-11-25). */
+.srx-ep__row--entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.srx-ep__entry {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .srx-ep__head {
   display: flex;
   flex-wrap: wrap;

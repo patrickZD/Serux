@@ -1698,6 +1698,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 .wfe .seg button+button{border-left:1px solid var(--line)}
 .wfe .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,var(--panel2));color:var(--accent);font-weight:600}
 .wfe .zv{min-width:42px;text-align:center;color:var(--muted)}
+/* The zoom group is one flex row like the toolbar: as inline content the icon-only Fit button sat on the text baseline, higher than − and +. */
+.wfe .tb [data-canvas-tools]{display:inline-flex;align-items:center;gap:6px}
 .wfe .vsep{width:1px;height:18px;background:var(--line);margin:0 2px}
 .wfe .bd{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr) 280px}
 .wfe .pal{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px}

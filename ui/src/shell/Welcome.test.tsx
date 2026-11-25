@@ -125,6 +125,21 @@ describe("Welcome as the prototype draws it (figure 2)", () => {
     }
   });
 
+  it("draws serial as the slotted host and SSH as the lock, as figure 2 does", () => {
+    setup({ recent: [recent(1)] });
+
+    const icons = [...document.querySelectorAll(".srx-card .srx-card__icon [data-icon]")].map((i) =>
+      i.getAttribute("data-icon"),
+    );
+    expect(icons).toEqual(["deviceHost", "sshLock", "terminal", "restore"]);
+  });
+
+  it("keeps the four quick entries on one row instead of wrapping the fourth", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = css.match(/\.srx-welcome__cards\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toMatch(/grid-template-columns:\s*repeat\(4,\s*1fr\)/);
+  });
+
   it("names what resume opens on a second line: the session, its type and when", () => {
     setup({ recent: [recent(1)] });
     const card = screen.getByRole("button", { name: /Resume last session/ });
@@ -202,10 +217,31 @@ describe("Welcome recent sessions", () => {
     expect(screen.getAllByText(/<img src=x/).length).toBeGreaterThan(0);
   });
 
+  it("marks each type with its own colored badge, as figure 2 does", () => {
+    setup({ recent: [recent(1), recent(2)] });
+
+    const marks = within(screen.getByRole("list", { name: "Recent sessions" }))
+      .getAllByText(/^(COM|SSH)$/)
+      .map((m) => m.className);
+    expect(marks).toEqual(["srx-recent__kind srx-recent__kind--ssh", "srx-recent__kind srx-recent__kind--serial"]);
+  });
+
+  it("opens the search from All sessions, and leaves the link out when there is nothing to open", () => {
+    const onAllSessions = vi.fn();
+    setup({ onAllSessions });
+    fireEvent.click(screen.getByRole("button", { name: "All sessions →" }));
+    expect(onAllSessions).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    setup();
+    expect(screen.queryByRole("button", { name: /All sessions/ })).toBeNull();
+  });
+
   it("reserves the troubleshooting block as unavailable, with no entry in it", () => {
     setup();
 
-    expect(screen.getByText("Available when AI ships")).toBeTruthy();
+    // AI shipped in v0.2; the playbooks themselves have not, so the mark no longer mentions AI.
+    expect(screen.getByText("Not available yet")).toBeTruthy();
   });
 });
 

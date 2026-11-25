@@ -167,7 +167,7 @@
     "searchSessions": "搜索会话",
     "tagline": "灵境 FAE AI 应用工作台",
     "guideSearch": "搜索手册",
-    "guideSoon": "AI 上线后可用",
+    "guideSoon": "暂未开放",
     "guideTitle": "排障手册",
     "kind": {
       "local": "本机",
@@ -201,6 +201,7 @@
     "noSession": "没有打开的会话",
     "reattachFailed": "无法接回这条连接的屏幕。",
     "recentTitle": "最近会话",
+    "allSessions": "全部会话",
     "resume": "恢复上次会话",
     "sessions": "{{count}} 个会话",
     "sessionsOne": "1 个会话",
@@ -594,7 +595,7 @@
     "pasteBlocked": "读不到剪贴板，请用 Ctrl+V 粘贴。"
   },
   "home": {
-    "subtitle": "串口与 SSH 终端 · v{{version}}",
+    "subtitle": "灵境 FAE AI 应用工作台 · v{{version}}",
     "search": "查找设备或最近会话",
     "results": "查找结果",
     "noMatch": "没有匹配的设备或会话。",
@@ -1091,7 +1092,7 @@
     "title": "关于 Serux",
     "close": "关闭",
     "version": "版本 {{version}}",
-    "tagline": "在 FAE 电脑上运行的串口和 SSH 终端，内置 AI 助手。",
+    "tagline": "灵境 FAE AI 应用工作台",
     "developer": "开发者",
     "copy": "复制版本信息",
     "copied": "已复制",
@@ -1140,7 +1141,7 @@
     "test": {
       "button": "测试连接",
       "running": "测试中…",
-      "ok": "连接正常，用时 {{ms}} 毫秒，返回 {{count}} 条结果。",
+      "ok": "连接正常，用时 {{ms}} 毫秒。",
       "notAllowed": "网络设置不允许访问这个服务。",
       "auth": "服务拒绝了密钥。",
       "rateLimited": "服务繁忙，请稍后再试。",

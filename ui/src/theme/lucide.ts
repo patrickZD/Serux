@@ -67,6 +67,8 @@ export const LUCIDE_NAMES = {
   panelOpen: "panel-left-open",
   serial: "cable",
   ssh: "square-terminal",
+  // Figure 5 draws the local terminal tab with the SSH tab's shape; its color tells them apart.
+  localTab: "square-terminal",
   terminal: "terminal",
   search: "search",
   copy: "copy",
@@ -97,6 +99,8 @@ export const LUCIDE_NAMES = {
   // The two toolstrip icons are the prototype's own drawings (figure 2), not Lucide shapes.
   newSession: "prototype:new-session",
   deviceHost: "prototype:device-host",
+  // The welcome page's SSH card, as figure 2 draws it.
+  sshLock: "prototype:ssh-lock",
   // The two chat bubbles of the selection bar, as figure 5 draws them.
   askAi: "prototype:ask-ai",
   toChat: "prototype:to-chat",
@@ -147,6 +151,11 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M7 5V3"}],
   ],
   ssh: [
+    ["path", {"d":"m7 11 2-2-2-2"}],
+    ["path", {"d":"M11 13h4"}],
+    ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2","ry":"2"}],
+  ],
+  localTab: [
     ["path", {"d":"m7 11 2-2-2-2"}],
     ["path", {"d":"M11 13h4"}],
     ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2","ry":"2"}],
@@ -266,6 +275,10 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M6 11v4"}],
     ["path", {"d":"M10 11v4"}],
     ["circle", {"cx":"17","cy":"13","r":"1.5"}],
+  ],
+  sshLock: [
+    ["rect", {"x":"3","y":"11","width":"18","height":"10","rx":"2"}],
+    ["path", {"d":"M7 11V7a5 5 0 0 1 10 0v4"}],
   ],
   askAi: [
     ["path", {"d":"M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"}],

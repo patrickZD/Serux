@@ -926,6 +926,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             onLocal={() => void openFirstLocal()}
             localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
+            onAllSessions={menuActions["tools.palette"]}
           />
         )}
         {devicesOpen && (

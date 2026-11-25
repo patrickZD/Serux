@@ -413,12 +413,12 @@ describe("DeviceBar local terminals", () => {
     expect(props.onSelectConnection).toHaveBeenCalledWith("pty:local-pwsh-1");
   });
 
-  it("shows its status dot and the terminal icon, and keeps the word Local for screen readers", () => {
+  it("shows its status dot and the local tab icon, and keeps the word Local for screen readers", () => {
     setup({ connections: [local({ status: "disconnected" })] });
 
     const button = within(group()).getByRole("button", { name: "Local pwsh Local" });
     expect(within(button).getByLabelText("Disconnected")).toBeTruthy();
-    expect(button.querySelector("[data-icon='terminal']")).not.toBeNull();
+    expect(button.querySelector("[data-icon='localTab']")).not.toBeNull();
   });
 
   it("marks the shown local terminal as current", () => {

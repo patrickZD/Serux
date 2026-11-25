@@ -51,7 +51,7 @@ const setup = (list: SearchList = listOf([brave(), lab()]), over: Partial<Search
     setEnabled: vi.fn(async () => brave()),
     setDomains: vi.fn(async (d) => d),
     setPrivateHosts: vi.fn(async (h) => h),
-    test: vi.fn(async (): Promise<TestResult> => ({ status: "ok", ms: 120, count: 3 })),
+    test: vi.fn(async (): Promise<TestResult> => ({ status: "ok", ms: 120 })),
     ...over,
   };
   render(<Search api={api} />);
@@ -150,15 +150,15 @@ describe("Search section", () => {
     expect(alert.textContent).not.toContain("loopback");
   });
 
-  it("tests a connection and shows the status, the time and the count only", async () => {
+  it("tests a connection and shows the status and the time only, not how many results", async () => {
     const api = setup();
     fireEvent.click(within(await screen.findByRole("listitem", { name: "Brave" })).getByRole("button", { name: "Test connection" }));
-    expect(await screen.findByText("Reachable. 120 ms, 3 results.")).toBeTruthy();
+    expect(await screen.findByText("Reachable. 120 ms.")).toBeTruthy();
     expect(api.test).toHaveBeenCalledWith("brave");
   });
 
   it("names what went wrong with a test without any detail", async () => {
-    setup(listOf([brave()]), { test: vi.fn(async (): Promise<TestResult> => ({ status: "auth", ms: 40, count: 0 })) });
+    setup(listOf([brave()]), { test: vi.fn(async (): Promise<TestResult> => ({ status: "auth", ms: 40 })) });
     fireEvent.click(await screen.findByRole("button", { name: "Test connection" }));
     expect((await screen.findByRole("alert")).textContent).toBe("The service refused the key.");
   });

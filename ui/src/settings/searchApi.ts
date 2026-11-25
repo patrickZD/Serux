@@ -47,7 +47,6 @@ export type TestStatus = "ok" | "notAllowed" | "auth" | "rateLimited" | "timeout
 export interface TestResult {
   status: TestStatus;
   ms: number;
-  count: number;
 }
 
 export const searchList = (): Promise<SearchList> => invoke<SearchList>("search_list");

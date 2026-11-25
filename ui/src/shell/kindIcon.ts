@@ -6,5 +6,6 @@ export function kindIcon(kind: ConnectionKind): IconName {
   if (kind === "ssh") {
     return "ssh";
   }
-  return kind === "local" ? "terminal" : "serial";
+  // DESIGN.md 3.1.14: figure 5 draws a local terminal tab as square-terminal in the local color.
+  return kind === "local" ? "localTab" : "serial";
 }

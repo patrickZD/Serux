@@ -57,6 +57,8 @@
   --srx-tag-steel: #a3b4c8;
 
   /* Status bar icons and window close button (mockup .sb-f-view, .sb-ses, .wbtn.close). */
+  /* A local terminal tab's text and icon (mockup .tab.local, --host). */
+  --srx-kind-local: #b088ff;
   --srx-sb-view: #b088ff;
   --srx-sb-encoding: #199e70;
   --srx-sb-toggle: #f5c07a;
@@ -116,6 +118,7 @@
   --srx-tag-sand: #7a4f18;
   --srx-tag-steel: #3f5269;
 
+  --srx-kind-local: #6940d6;
   --srx-sb-view: #6940d6;
   --srx-sb-encoding: #14946a;
   --srx-sb-toggle: #a36810;

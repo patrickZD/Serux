@@ -38,7 +38,8 @@ describe("AboutDialog", () => {
   it("says what the app is", () => {
     setup();
 
-    expect(screen.getByText(/serial and SSH terminal for FAEs/)).toBeTruthy();
+    // The same line as the welcome page (figure 2): a workbench, not only a terminal (2026-11-25).
+    expect(screen.getByText("FAE AI workbench")).toBeTruthy();
   });
 
   // Maintainer 2026-11-25: laid out like Cursor's About. Icon, name and version

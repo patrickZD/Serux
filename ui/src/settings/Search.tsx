@@ -41,12 +41,12 @@ function TestLine({ state }: { state: TestState }) {
   if (state.result === null) {
     return null;
   }
-  const { status, ms, count } = state.result;
-  // Only the status, the time and the count: what came back is not shown.
+  const { status, ms } = state.result;
+  // Only the status and the time: what came back, and how much, is not shown.
   return (
     <div className="srx-ep__result" aria-live="polite">
       {status === "ok" ? (
-        <p className="srx-ep__ok">{t("webSearch.test.ok", { ms, count })}</p>
+        <p className="srx-ep__ok">{t("webSearch.test.ok", { ms })}</p>
       ) : (
         <p role="alert" className="srx-set__err">
           {t(`webSearch.test.${status}`, { ms })}
@@ -166,8 +166,8 @@ function EntryList({
     <div>
       <ul className="srx-ep__list" aria-label={label}>
         {items.map((item) => (
-          <li key={item} className="srx-ep__row">
-            <span>{item}</span>{" "}
+          <li key={item} className="srx-ep__row srx-ep__row--entry">
+            <span className="srx-ep__entry">{item}</span>
             <button
               type="button"
               className="srx-set__btn"

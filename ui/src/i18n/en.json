@@ -167,7 +167,7 @@
     "searchSessions": "Search sessions",
     "tagline": "FAE AI workbench",
     "guideSearch": "Search playbooks",
-    "guideSoon": "Available when AI ships",
+    "guideSoon": "Not available yet",
     "guideTitle": "Troubleshooting guides",
     "kind": {
       "local": "Local",
@@ -201,6 +201,7 @@
     "noSession": "No session is open",
     "reattachFailed": "Could not reconnect to this connection's screen.",
     "recentTitle": "Recent sessions",
+    "allSessions": "All sessions",
     "resume": "Resume last session",
     "sessions": "{{count}} sessions",
     "sessionsOne": "1 session",
@@ -594,7 +595,7 @@
     "pasteBlocked": "The clipboard could not be read. Paste with Ctrl+V."
   },
   "home": {
-    "subtitle": "Serial and SSH terminal · v{{version}}",
+    "subtitle": "FAE AI workbench · v{{version}}",
     "search": "Find a device or a recent session",
     "results": "Search results",
     "noMatch": "No device or session matches.",
@@ -1091,7 +1092,7 @@
     "title": "About Serux",
     "close": "Close",
     "version": "Version {{version}}",
-    "tagline": "A serial and SSH terminal for FAEs, with a built-in AI assistant.",
+    "tagline": "FAE AI workbench",
     "developer": "Developer",
     "copy": "Copy version info",
     "copied": "Copied",
@@ -1140,7 +1141,7 @@
     "test": {
       "button": "Test connection",
       "running": "Testing…",
-      "ok": "Reachable. {{ms}} ms, {{count}} results.",
+      "ok": "Reachable. {{ms}} ms.",
       "notAllowed": "The network settings do not allow this service.",
       "auth": "The service refused the key.",
       "rateLimited": "The service is busy. Try again later.",

@@ -289,14 +289,13 @@ pub fn set_private_hosts_in(home: &Path, hosts: Vec<String>) -> Result<Vec<Strin
     Ok(config.allow_private_hosts)
 }
 
-/// How "test connection" went: a status word, how long it took and how many
-/// results came back. Never the results themselves.
+/// How "test connection" went: a status word and how long it took. Never the
+/// results, nor how many came back: the count told the person nothing (2026-11-25).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TestResult {
     pub status: &'static str,
     pub ms: u64,
-    pub count: usize,
 }
 
 fn status_of(e: WebError) -> &'static str {
@@ -351,15 +350,10 @@ pub async fn test_in(
         .await;
     let ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(match outcome {
-        Ok(found) => TestResult {
-            status: "ok",
-            ms,
-            count: found.hits.len(),
-        },
+        Ok(_) => TestResult { status: "ok", ms },
         Err(e) => TestResult {
             status: status_of(e),
             ms,
-            count: 0,
         },
     })
 }
@@ -730,7 +724,7 @@ mod tests {
     const ONE_HIT: &str = r#"{"results":[{"title":"T","url":"https://x.test/a","content":"c"}]}"#;
 
     #[test]
-    fn search_commands_test_connection_sends_the_fixed_query_and_reports_only_the_counts() {
+    fn search_commands_test_connection_sends_the_fixed_query_and_reports_only_the_status() {
         let dir = TempDir::new();
         let (port, seen) = serve(ONE_HIT);
         let vault = mock_vault();
@@ -744,7 +738,7 @@ mod tests {
         // The service is switched off: the test still reaches it, once.
         let result = block_on(test_in(dir.path(), Some(vault), "lab")).unwrap();
 
-        assert_eq!((result.status, result.count), ("ok", 1));
+        assert_eq!(result.status, "ok");
         let request = seen.lock().unwrap().clone();
         // Exactly the fixed words, nothing before or after them in the query.
         let line = request.lines().next().unwrap_or_default().to_owned();
@@ -787,7 +781,7 @@ mod tests {
         .unwrap();
 
         let result = block_on(test_in(dir.path(), Some(vault.clone()), "lab")).unwrap();
-        assert_eq!((result.status, result.count), ("unreachable", 0));
+        assert_eq!(result.status, "unreachable");
 
         let missing = block_on(test_in(dir.path(), Some(vault), "nope"));
         assert_eq!(missing.unwrap_err().code, "notFound");
