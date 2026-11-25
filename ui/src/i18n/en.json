@@ -274,6 +274,7 @@
       "authFailed": "The server refused this credential.",
       "cancelled": "Cancelled.",
       "credentialStore": "The saved credential could not be read.",
+      "savedRejected": "The server refused the saved password. Delete it in the device window, then connect again.",
       "error": "The connection failed.",
       "hostKeyChanged": "This host's key changed, so the connection was blocked.",
       "hostKeyRejected": "The host was not trusted, so the connection was cancelled.",
@@ -466,6 +467,7 @@
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
     "pvWide": "Wide characters: 中文 你好 0Oo 1lI",
     "confirmClose": "Confirm before closing a running session",
+    "offerSavePassword": "After an SSH password login, offer to save the password",
     "keepConversations": "Keep conversation history for"
   },
   "shortcuts": {
@@ -691,6 +693,24 @@
       "unknownKey": "The value of \"{{key}}\" is not valid.",
       "other": "Something in the settings is not valid."
     }
+  },
+  "sshSave": {
+    "dontAsk": "Do not ask again",
+    "failed": "The password was not saved: the system credential store could not be used. You will be asked again next time.",
+    "save": "Save",
+    "skip": "Do not save",
+    "title": "Save the password for {{target}}?",
+    "where": "The password is kept in the system credential store. Serux keeps no copy of its own."
+  },
+  "savedPasswords": {
+    "delete": "Delete",
+    "deleteFailed": "The password could not be deleted: the system credential store could not be used.",
+    "deleteLabel": "Delete the saved password for {{target}}",
+    "listFailed": "The saved passwords could not be read: the system credential store could not be used.",
+    "loading": "Reading…",
+    "none": "No saved passwords",
+    "notStored": "Not saved",
+    "title": "Saved SSH passwords"
   },
   "aiEgress": {
     "title": "AI egress",

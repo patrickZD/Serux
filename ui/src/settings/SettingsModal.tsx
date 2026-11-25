@@ -333,6 +333,15 @@ export function SettingsModal({
                   />
                   {t("settings.confirmClose")}
                 </label>
+                <span aria-hidden="true" />
+                <label className="srx-set__check">
+                  <input
+                    type="checkbox"
+                    checked={settings.offerSavePassword}
+                    onChange={(e) => void save({ offerSavePassword: e.target.checked })}
+                  />
+                  {t("settings.offerSavePassword")}
+                </label>
               </div>
             </section>
 

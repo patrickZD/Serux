@@ -600,3 +600,28 @@ describe("SettingsModal gaps found by mutation", () => {
     expect(screen.getByRole("alert").textContent).not.toContain("config.toml: broken");
   });
 });
+
+describe("SettingsModal SSH password offer (ADR-0050)", () => {
+  const check = () =>
+    screen.getByLabelText("After an SSH password login, offer to save the password") as HTMLInputElement;
+
+  it("is in the Terminal section and shows the saved choice", () => {
+    setup({ offerSavePassword: true });
+
+    expect(check().checked).toBe(true);
+    const terminal = screen.getByRole("heading", { name: "Terminal" }).closest("section");
+    expect(terminal?.contains(check())).toBe(true);
+  });
+
+  it("saves turning it off and back on", () => {
+    const off = setup({ offerSavePassword: true });
+    fireEvent.click(check());
+    expect(off.onChange).toHaveBeenCalledWith({ offerSavePassword: false });
+    cleanup();
+
+    const on = setup({ offerSavePassword: false });
+    expect(check().checked).toBe(false);
+    fireEvent.click(check());
+    expect(on.onChange).toHaveBeenCalledWith({ offerSavePassword: true });
+  });
+});

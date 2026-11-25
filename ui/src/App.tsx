@@ -1031,7 +1031,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       {/* The backend asks here, in the middle of opening or reconnecting an SSH
           connection: the host key, and a password or passphrase when none is saved.
           Without it the connection waits for an answer nobody can give. */}
-      <PromptHost listen={onPrompt} answer={answerPrompt} />
+      <PromptHost
+        listen={onPrompt}
+        answer={answerPrompt}
+        onTurnOffSaveOffer={() => config.update({ offerSavePassword: false })}
+      />
       {closing.pending !== null && (
         <CloseConfirm
           scope={closing.pending.scope}

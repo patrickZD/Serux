@@ -133,6 +133,26 @@ export function setDeviceAi(id: string, form: AiSettingsForm): Promise<Catalog> 
 }
 
 /** Replace the custom words of one customer tag. */
+/** One saved SSH password as the device window lists it (ADR-0050). Never the password. */
+export interface SavedPasswordView {
+  user: string;
+  host: string;
+  port: number;
+  /** False when the credential store no longer has it; the entry can still be deleted. */
+  stored: boolean;
+}
+
+export function listSshPasswords(deviceId: string): Promise<SavedPasswordView[]> {
+  return invoke<SavedPasswordView[]>("device_ssh_passwords", { deviceId });
+}
+
+export function deleteSshPassword(
+  deviceId: string,
+  target: { user: string; host: string; port: number },
+): Promise<void> {
+  return invoke<void>("device_ssh_password_delete", { deviceId, ...target });
+}
+
 export function setTagTerms(id: string, terms: string[]): Promise<Catalog> {
   return call<Catalog>("tag_terms_set", { id, terms });
 }

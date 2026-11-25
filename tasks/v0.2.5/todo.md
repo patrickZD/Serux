@@ -115,8 +115,8 @@ product_version: v0.2.5
   - Verify：`cargo test -p serux-store ssh_password`；`cargo test -p serux-app ssh_password`（测试 SSH 服务器：保存后重连不问、换 user/host/port/设备会问、被拒绝报 `savedRejected`、各种不问的条件、关闭连接后回答失败、索引写失败回滚、删除顺序、删除设备）；金丝雀：保存后 `SERUX_HOME` 全文命中 0，询问事件和命令返回值命中 0；`GATE`。
   - 依赖：T95。文件：`crates/serux-store/src/ssh_password.rs`（新）、`crates/serux-store/src/device.rs`、`crates/serux-store/src/config.rs`、`src-tauri/src/ssh_session.rs`、`src-tauri/src/ssh_commands.rs`、`src-tauri/src/ssh_prompt.rs`、`src-tauri/src/catalog.rs`、测试。规模：M 到 L，开工时如超过一天就拆成存储层和连接层两步提交。
 
-- [ ] **T111 SSH 口令保存的界面（AC-154、AC-156 的窗口部分）**
-  - 验收：`savePassword` 询问框按 §4.14.2：标题、两个按钮、焦点在“不保存”、Esc 等于不保存、“不再询问”两个按钮都生效并写 `ssh.offer_save_password`；保存失败时一句本地化原因；设备窗口“已保存的 SSH 口令”一节按 §3.7；设置窗口“SSH”一节的复选框；`ssh.failed.savedRejected` 文案。字符串走 `t()`，颜色读 `--srx-*`。
+- [x] **T111 SSH 口令保存的界面（AC-154、AC-156 的窗口部分）**
+  - 验收：`savePassword` 询问框按 §4.14.2：标题、两个按钮、焦点在“不保存”、Esc 等于不保存、“不再询问”两个按钮都生效并写 `ssh.offer_save_password`；保存失败时一句本地化原因；设备窗口“已保存的 SSH 口令”一节按 §3.7；设置窗口“终端”一节的复选框“SSH 口令登录成功后询问是否保存口令”；`ssh.failed.savedRejected` 文案。字符串走 `t()`，颜色读 `--srx-*`。
   - Verify：`npm test -- SavePasswordPrompt DevicePanel Settings`；`npm run check:i18n`、`npm run check:contrast`；`GATE`。
   - 依赖：T110。文件：`ui/src/ssh/SavePasswordPrompt.tsx`（新）、`ui/src/ssh/api.ts`、`ui/src/device/`、`ui/src/settings/`、i18n、测试。规模：M。
 

@@ -241,3 +241,83 @@ describe("PromptHost when an answer cannot be delivered", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });
+
+// ADR-0050: the offer to save a password after a login.
+describe("PromptHost save offer", () => {
+  const offer: Prompt = {
+    kind: "savePassword",
+    promptId: "p9",
+    connectionId: "ssh:thor",
+    user: "root",
+    host: "10.0.0.5",
+    port: 22,
+  };
+
+  it("shows the offer and sends the answer, without a password", async () => {
+    const w = world();
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+    act(() => w.ask(offer));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(w.answers).toEqual([{ promptId: "p9", save: true }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("turns the offer off when Do not ask again was ticked", async () => {
+    const w = world();
+    const turnOff = vi.fn(async () => {});
+    render(<PromptHost {...w.props} onTurnOffSaveOffer={turnOff} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+    act(() => w.ask(offer));
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Do not ask again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Do not save" }));
+
+    await waitFor(() => expect(w.answers).toEqual([{ promptId: "p9", save: false }]));
+    expect(turnOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not turn the offer off without the tick", async () => {
+    const w = world();
+    const turnOff = vi.fn(async () => {});
+    render(<PromptHost {...w.props} onTurnOffSaveOffer={turnOff} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+    act(() => w.ask(offer));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(w.answers).toHaveLength(1));
+    expect(turnOff).not.toHaveBeenCalled();
+  });
+
+  it("says so in words when the password could not be saved", async () => {
+    const w = world();
+    w.answer.mockRejectedValueOnce({ kind: "saveFailed", message: "the store is locked" });
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+    act(() => w.ask(offer));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The password was not saved");
+    expect(alert.textContent).not.toContain("locked");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says nothing when the offer was already gone, because the connection closed", async () => {
+    const w = world();
+    w.answer.mockRejectedValueOnce({ kind: "error", message: "that question is no longer waiting" });
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+    act(() => w.ask(offer));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(w.answers).toHaveLength(0));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

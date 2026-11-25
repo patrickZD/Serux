@@ -8,6 +8,24 @@
   max-width: 420px;
 }
 
+/* A short note after a save offer, e.g. "the password was not saved" (ADR-0050). */
+.srx-ssh__toast {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 420px;
+  padding: 10px 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  box-shadow: var(--srx-shadow-lg);
+}
+
 .srx-ssh__secret {
   display: grid;
   grid-template-columns: 96px 1fr;

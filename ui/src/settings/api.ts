@@ -26,6 +26,8 @@ export interface Settings {
   confirmClose: boolean;
   /** The version whose what's-new pages were seen; `null` for none yet (DESIGN.md 3.1.13). */
   whatsNewSeen: string | null;
+  /** Ask after an SSH password login whether to save the password (ADR-0050). */
+  offerSavePassword: boolean;
 }
 
 export interface SettingsState {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontFamily: "",
   confirmClose: true,
   whatsNewSeen: null,
+  offerSavePassword: true,
 };
 
 export const FONT_FAMILY_MAX = 200;

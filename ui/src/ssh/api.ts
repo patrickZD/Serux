@@ -25,6 +25,10 @@ export interface SshSessionForm {
 export type FailureKind =
   | "cancelled"
   | "credentialStore"
+  /** A saved password was read and the server refused it (ADR-0050). */
+  | "savedRejected"
+  /** The person said save and the credential store refused (ADR-0050). */
+  | "saveFailed"
   | "authFailed"
   | "hostKeyRejected"
   | "hostKeyChanged"
@@ -62,11 +66,21 @@ export type Prompt =
       connectionId: string;
       /** A name for what is asked, never a value. */
       label: "password" | "passphrase" | "keyboard-interactive";
+    }
+  | {
+      /** Whether to save the password just used (ADR-0050). The target only, never the password. */
+      kind: "savePassword";
+      promptId: string;
+      connectionId: string;
+      user: string;
+      host: string;
+      port: number;
     };
 
 export type Answer =
   | { promptId: string; decision: "trust" | "reject" }
   | { promptId: string; secret: string }
+  | { promptId: string; save: boolean }
   | { promptId: string; cancel: true };
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "reconnecting" | "error";

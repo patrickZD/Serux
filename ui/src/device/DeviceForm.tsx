@@ -17,6 +17,7 @@ import type {
 } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 import { AiEgress } from "./AiEgress";
+import { SavedPasswords, type SavedPasswordsApi } from "./SavedPasswords";
 
 /**
  * The AI settings a save sends: the chosen endpoint, and the stored redaction
@@ -91,6 +92,7 @@ export function DeviceForm({
   catalog,
   initial,
   endpoints = [],
+  savedPasswordsApi,
   onSubmit,
   onCancel,
 }: {
@@ -98,6 +100,8 @@ export function DeviceForm({
   initial?: DeviceView;
   /** Endpoints to choose from in the AI egress section (edit only). */
   endpoints?: EndpointView[];
+  /** Where the saved SSH passwords come from (edit only). Tests put in their own. */
+  savedPasswordsApi?: SavedPasswordsApi;
   onSubmit: (form: DeviceFormData) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -214,6 +218,9 @@ export function DeviceForm({
 
           {initial !== undefined && (
             <AiEgress endpoint={endpoint} endpoints={endpoints} onChange={setEndpoint} />
+          )}
+          {initial !== undefined && (
+            <SavedPasswords deviceId={initial.id} api={savedPasswordsApi} />
           )}
 
           {error !== null && (

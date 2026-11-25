@@ -224,3 +224,53 @@
   border-radius: 5px;
   padding: 2px 6px;
 }
+
+/* Saved SSH passwords in the device window (DESIGN.md 3.7, ADR-0050). */
+.srx-saved {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-saved__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.srx-saved__row > .srx-nf__mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-saved__gone {
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-saved__del {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-saved__del:hover,
+.srx-saved__del:focus-visible {
+  outline: none;
+  border-color: var(--srx-risk-r3);
+}
