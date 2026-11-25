@@ -32,25 +32,25 @@ use crate::term_model::{run, TermModel};
 const DEVICE: &str = "thor-a";
 const CONSOLE: &str = "com:com5";
 /// v0.1 spec, AC-56. The v0.2 spec uses the same placeholder without a value.
-const INPUT_LATENCY_MS: u64 = 50;
+pub(super) const INPUT_LATENCY_MS: u64 = 50;
 /// A key must reach the model within this many scheduler rounds. One write, one
 /// wake-up of the model task: the measured value is 1.
 const ROUND_BUDGET: u32 = 3;
 
 /// What one keystroke cost.
 #[derive(Debug, Clone, Copy)]
-struct Cost {
-    rounds: u32,
-    wall: Duration,
+pub(super) struct Cost {
+    pub(super) rounds: u32,
+    pub(super) wall: Duration,
 }
 
 /// The console under test: the link, the stop flag of the model task, and the
 /// keys typed so far.
-struct Terminal {
-    link: Arc<MemLink>,
+pub(super) struct Terminal {
+    pub(super) link: Arc<MemLink>,
     stop: Arc<AtomicBool>,
     typed: String,
-    costs: Vec<Cost>,
+    pub(super) costs: Vec<Cost>,
 }
 
 impl Drop for Terminal {
@@ -59,7 +59,7 @@ impl Drop for Terminal {
     }
 }
 
-fn connect(r: &Rig) -> Terminal {
+pub(super) fn connect(r: &Rig) -> Terminal {
     let link = MemLink::new(ConsoleMode::Echo);
     let model = TermModel::new(DEVICE, CONSOLE);
     r.env.sessions.models().insert(Arc::clone(&model));
@@ -89,7 +89,7 @@ fn last_line(r: &Rig) -> String {
 }
 
 /// Type `n` more keys, one at a time, and wait for each echo to reach the model.
-async fn press(r: &Rig, t: &mut Terminal, n: usize) {
+pub(super) async fn press(r: &Rig, t: &mut Terminal, n: usize) {
     for _ in 0..n {
         let key = char::from(b'a' + (t.typed.len() % 26) as u8);
         t.typed.push(key);
@@ -131,7 +131,7 @@ async fn type_until_failed(r: &Rig, t: &mut Terminal, n: usize) {
 /// The manual terminal after the AI side went wrong: every key reached the
 /// device, nothing else did, the screen shows exactly the keys, and no key
 /// waited behind the AI side.
-fn assert_terminal_unharmed(r: &Rig, t: &Terminal) {
+pub(super) fn assert_terminal_unharmed(r: &Rig, t: &Terminal) {
     assert!(t.typed.len() <= 60, "the line must not wrap");
     assert_eq!(
         t.link.written(),

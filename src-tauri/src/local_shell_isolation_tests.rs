@@ -84,8 +84,8 @@ fn contains(haystack: &[u8], needle: &str) -> bool {
 }
 
 /// Read the shell's output until `needle` shows, answering ConPTY's cursor
-/// query the way xterm.js does in the app.
-fn wait_for_output(link: &dyn ByteLink, needle: &str) {
+/// query the way xterm.js does in the app. Returns everything read so far.
+pub(crate) fn wait_for_output(link: &dyn ByteLink, needle: &str) -> String {
     let mut rx = link.subscribe();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut seen = String::new();
@@ -98,7 +98,7 @@ fn wait_for_output(link: &dyn ByteLink, needle: &str) {
                 }
                 seen.push_str(&text);
                 if seen.contains(needle) {
-                    return;
+                    return seen;
                 }
             }
             Err(_) => std::thread::sleep(Duration::from_millis(10)),

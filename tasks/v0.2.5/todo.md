@@ -107,6 +107,7 @@ product_version: v0.2.5
   - 未知：根因。没有抓到失败时的错误信息。推测是整套并行时机器负载造成的超时，没有验证。
   - 下一步：下次它变红时保留完整输出；或把这条测试的等待上限加大做对照；或把 v0.2.5 新增的 App 测试分批去掉，看哪一批让它变红。
   - 影响：`GATE` 的“整套 `npm test` 全绿”在这条上不稳定。每次提交前整套重跑，把结果如实写出，不当作通过。
+  - 2026-11-25 T107 时的对照（没有解决，不改配置）：现象不限于这一条，整套里每次红的用例不同（`AiPanel`、`TerminalPanel`、`App`、`Markdown` 都出现过），单文件跑都通过。把 `@testing-library` 的 `asyncUtilTimeout` 从 1 秒提到 5 秒，三次整套里两次仍红，失败用例等满 5 到 6.5 秒才超时，已还原。`--maxWorkers=8` 三次里一次红，正是本条的 `App.test.tsx` 用例。结论：不是 1 秒上限太紧，也不是只靠减少并行就能消除；用例在整套里被饿住很久，原因未知。机器 22 个逻辑核，空闲 CPU 占用约 21%。
 
 - [ ] **K2 `Markdown.test.tsx` 的 “parses and renders a 50 KB message within a loose time limit” 在整套 `npm test` 里超时**（2026-11-25 记录）
   - 现象：T106 提交前的整套运行里耗时 11.5 秒，超过 10 秒上限；单独跑整个文件 21 项全过，该用例约 0.3 秒。测试注释写明上限放宽是因为整套并行运行时机器繁忙。
@@ -142,7 +143,7 @@ product_version: v0.2.5
 
 ## 阶段 5 收尾
 
-- [ ] **T107 端到端与安全测试（AC-37、AC-148、AC-149、AC-153）**
+- [x] **T107 端到端与安全测试（AC-37、AC-148、AC-149、AC-153）**
   - 验收：一个对话里同时有本机终端和 `MemLink` 设备连接，`MockProvider` 依次调用三个读取工具，结果里都没有本机终端的内容；把本机终端选区发送一次，请求正文里只有脱敏后的这段文字；本机终端持续大量输出（Linux `yes`、Windows `dir /s`）时，设备终端的按键延迟不超过 `<INPUT_LATENCY_MS>`；AI 回合运行时本机终端照常响应；前端 canary：本机终端的输出不进 React state，只写 xterm。
   - Verify：`cargo test -p serux-app local_shell_e2e`；`npm test -- canary`；`GATE`。
   - 依赖：T100、T102、T103、T104、T106。文件：`src-tauri/src/local_shell_e2e.rs`（新）、`ui/src/test/canary.test.tsx`。规模：M。

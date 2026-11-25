@@ -1141,6 +1141,9 @@ mod ai_canary;
 #[path = "web_e2e.rs"]
 mod web_e2e;
 
+#[path = "local_shell_e2e.rs"]
+mod local_shell_e2e;
+
 // ---- which endpoint a conversation uses ------------------------------------
 
 fn resolve_with(
