@@ -7,7 +7,9 @@
 //! settings (DESIGN.md F-DEV-07): the chosen endpoint, the redaction categories
 //! switched off and the custom words. Files written before v0.2 read as "no AI
 //! settings". A `cloud_consent` key left by v0.2 builds before ADR-0048 is
-//! ignored on read and not written again.
+//! ignored on read and not written again. Since v0.2.5 a device also keeps the
+//! index of its saved SSH passwords, `ssh_passwords` (ADR-0050): targets only,
+//! the passwords are in the system credential store.
 
 use std::path::Path;
 
@@ -15,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, SearchId, TagId, SLUG_MAX_LEN};
 
 use crate::json_file::{read_json, write_json};
+use crate::ssh_password::SshTarget;
 use crate::StoreError;
 
 /// File name under `<SERUX_HOME>`.
@@ -81,6 +84,10 @@ pub struct Device {
     /// Search services this device's user has confirmed, one record each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub web_consent: Vec<WebConsent>,
+    /// The `user@host:port` targets whose SSH password was saved, in their
+    /// normal form (ADR-0050). No password is here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ssh_passwords: Vec<SshTarget>,
 }
 
 /// The AI settings the device window edits. Replaces the stored values as a whole.
@@ -241,6 +248,7 @@ impl DeviceBook {
             redaction_off: Vec::new(),
             custom_terms: Vec::new(),
             web_consent: Vec::new(),
+            ssh_passwords: Vec::new(),
         });
         self.devices
             .last()
@@ -308,6 +316,52 @@ impl DeviceBook {
             }
         }
         changed
+    }
+
+    /// Note that the password for `target` was saved on this device. Returns
+    /// false when it was already noted, so it is never listed twice.
+    pub fn add_ssh_password(
+        &mut self,
+        id: &DeviceId,
+        target: &SshTarget,
+    ) -> Result<bool, StoreError> {
+        let target = target.normalized();
+        let device = self.find_mut(id)?;
+        if device.ssh_passwords.contains(&target) {
+            return Ok(false);
+        }
+        device.ssh_passwords.push(target);
+        Ok(true)
+    }
+
+    /// Forget that the password for `target` was saved. Returns false when it
+    /// was not noted.
+    pub fn remove_ssh_password(
+        &mut self,
+        id: &DeviceId,
+        target: &SshTarget,
+    ) -> Result<bool, StoreError> {
+        let target = target.normalized();
+        let device = self.find_mut(id)?;
+        let before = device.ssh_passwords.len();
+        device.ssh_passwords.retain(|t| t != &target);
+        Ok(device.ssh_passwords.len() != before)
+    }
+
+    /// Whether the password for `target` was saved on this device. An unknown
+    /// device has none.
+    pub fn has_ssh_password(&self, id: &DeviceId, target: &SshTarget) -> bool {
+        let target = target.normalized();
+        self.get(id)
+            .is_some_and(|d| d.ssh_passwords.contains(&target))
+    }
+
+    /// Every saved target of every device, with its device, in device order.
+    pub fn all_ssh_passwords(&self) -> Vec<(DeviceId, SshTarget)> {
+        self.devices
+            .iter()
+            .flat_map(|d| d.ssh_passwords.iter().map(|t| (d.id.clone(), t.clone())))
+            .collect()
     }
 
     fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
@@ -1060,5 +1114,160 @@ mod tests {
             book.record_web_consent(&missing, &sid("brave"), "2026-11-24T08:00:00Z"),
             Err(StoreError::NotFound(_))
         ));
+    }
+
+    // ADR-0050: the index of saved SSH passwords. It holds targets, never a password.
+
+    fn target(user: &str, host: &str, port: u16) -> crate::ssh_password::SshTarget {
+        crate::ssh_password::SshTarget::new(user, host, port)
+    }
+
+    #[test]
+    fn ssh_password_a_saved_target_is_added_once_in_its_normal_form() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+
+        assert!(book
+            .add_ssh_password(&id, &target("root", " Thor.Lab. ", 22))
+            .unwrap());
+        assert!(
+            !book
+                .add_ssh_password(&id, &target("root", "thor.lab", 22))
+                .unwrap(),
+            "the same one"
+        );
+
+        assert_eq!(
+            book.get(&id).unwrap().ssh_passwords,
+            [target("root", "thor.lab", 22)]
+        );
+    }
+
+    #[test]
+    fn ssh_password_has_says_whether_a_target_is_saved_in_any_spelling_of_its_host() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.add_ssh_password(&id, &target("root", "thor.lab", 22))
+            .unwrap();
+
+        assert!(book.has_ssh_password(&id, &target("root", "THOR.LAB.", 22)));
+        assert!(!book.has_ssh_password(&id, &target("Root", "thor.lab", 22)));
+        assert!(!book.has_ssh_password(&id, &target("root", "thor.lab", 2222)));
+    }
+
+    #[test]
+    fn ssh_password_removing_takes_out_only_that_target() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.add_ssh_password(&id, &target("root", "10.0.0.5", 22))
+            .unwrap();
+        book.add_ssh_password(&id, &target("admin", "10.0.0.5", 22))
+            .unwrap();
+
+        assert!(book
+            .remove_ssh_password(&id, &target("root", "10.0.0.5", 22))
+            .unwrap());
+        assert!(
+            !book
+                .remove_ssh_password(&id, &target("root", "10.0.0.5", 22))
+                .unwrap(),
+            "already gone"
+        );
+
+        assert_eq!(
+            book.get(&id).unwrap().ssh_passwords,
+            [target("admin", "10.0.0.5", 22)]
+        );
+    }
+
+    #[test]
+    fn ssh_password_an_unknown_device_is_not_found() {
+        let mut book = DeviceBook::default();
+        let missing = DeviceId::new("nobody").unwrap();
+        assert!(matches!(
+            book.add_ssh_password(&missing, &target("root", "h", 22)),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            book.remove_ssh_password(&missing, &target("root", "h", 22)),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(!book.has_ssh_password(&missing, &target("root", "h", 22)));
+    }
+
+    #[test]
+    fn ssh_password_the_index_is_written_and_read_back_and_left_out_when_empty() {
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Thor B")).unwrap();
+        let id = device_id(&book);
+        book.add_ssh_password(&id, &target("root", "10.0.0.5", 22))
+            .unwrap();
+
+        book.save(dir.path()).unwrap();
+
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["schema_version"], 1, "the version does not change");
+        assert_eq!(
+            json["devices"][0]["ssh_passwords"],
+            serde_json::json!([{ "user": "root", "host": "10.0.0.5", "port": 22 }])
+        );
+        assert!(json["devices"][1].get("ssh_passwords").is_none());
+        assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
+    }
+
+    #[test]
+    fn ssh_password_a_file_from_before_reads_as_none_saved() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"thor-a","name":"Thor A"}]}"#,
+        )
+        .unwrap();
+        assert!(DeviceBook::load(dir.path()).unwrap().list()[0]
+            .ssh_passwords
+            .is_empty());
+    }
+
+    #[test]
+    fn ssh_password_form_edits_and_ai_settings_keep_the_index() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.add_ssh_password(&id, &target("root", "10.0.0.5", 22))
+            .unwrap();
+
+        book.update(&id, name_only("Thor A2")).unwrap();
+        book.set_ai_settings(&id, AiSettings::default()).unwrap();
+
+        assert_eq!(book.get(&id).unwrap().ssh_passwords.len(), 1);
+    }
+
+    #[test]
+    fn ssh_password_every_saved_target_of_every_device_is_listed_with_its_device() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Thor B")).unwrap();
+        let ids: Vec<DeviceId> = book.list().iter().map(|d| d.id.clone()).collect();
+        book.add_ssh_password(&ids[0], &target("root", "10.0.0.5", 22))
+            .unwrap();
+        book.add_ssh_password(&ids[1], &target("admin", "10.0.0.6", 22))
+            .unwrap();
+
+        let all = book.all_ssh_passwords();
+
+        assert_eq!(
+            all,
+            [
+                (ids[0].clone(), target("root", "10.0.0.5", 22)),
+                (ids[1].clone(), target("admin", "10.0.0.6", 22)),
+            ]
+        );
     }
 }

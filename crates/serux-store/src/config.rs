@@ -103,6 +103,25 @@ pub struct Config {
     pub storage: Storage,
     pub terminal: TerminalSettings,
     pub network: Network,
+    pub ssh: SshSettings,
+}
+
+/// `[ssh]` (DESIGN.md 4.13.1, ADR-0050). A file without the table reads as the
+/// defaults.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SshSettings {
+    /// Ask after a successful password login whether to save the password.
+    /// Passwords already saved are used either way.
+    pub offer_save_password: bool,
+}
+
+impl Default for SshSettings {
+    fn default() -> Self {
+        Self {
+            offer_save_password: true,
+        }
+    }
 }
 
 /// `network.enabled` (DESIGN.md 4.18). Kept as the text that was written: reading
@@ -173,6 +192,7 @@ impl Default for Config {
             storage: Storage::default(),
             terminal: TerminalSettings::default(),
             network: Network::default(),
+            ssh: SshSettings::default(),
         }
     }
 }
@@ -936,5 +956,47 @@ whats_new_seen = 2
         save(dir.path(), &Config::default()).expect("save");
 
         assert!(read(&dir).contains("schema_version = 1"));
+    }
+
+    // ADR-0050: whether a successful password login asks to save the password.
+
+    #[test]
+    fn ssh_password_offering_to_save_is_on_by_default() {
+        assert!(Config::default().ssh.offer_save_password);
+    }
+
+    #[test]
+    fn ssh_password_a_file_without_an_ssh_table_reads_as_offering() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\n[terminal]\nscrollback_lines = 5000\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert!(loaded.config.ssh.offer_save_password);
+        assert_eq!(loaded.config.terminal.scrollback_lines, 5000);
+    }
+
+    #[test]
+    fn ssh_password_turning_the_offer_off_is_kept_when_written() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.ssh.offer_save_password = false;
+
+        save(dir.path(), &c).expect("save");
+
+        let text = read(&dir);
+        assert!(text.contains("[ssh]"), "{text}");
+        assert!(text.contains("offer_save_password = false"), "{text}");
+        assert!(
+            !load(dir.path())
+                .expect("load")
+                .config
+                .ssh
+                .offer_save_password
+        );
     }
 }

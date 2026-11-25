@@ -26,6 +26,7 @@ pub mod retention;
 pub mod search;
 pub mod search_log;
 pub mod session_dir;
+pub mod ssh_password;
 pub mod tags;
 
 #[cfg(any(test, feature = "testing"))]
