@@ -1084,12 +1084,16 @@
     "title": "关于 Serux",
     "close": "关闭",
     "version": "版本 {{version}}",
-    "tagline": "在 FAE 电脑上运行的串口和 SSH 终端，内置 AI 助手。"
+    "tagline": "在 FAE 电脑上运行的串口和 SSH 终端，内置 AI 助手。",
+    "developer": "开发者",
+    "copy": "复制版本信息",
+    "copied": "已复制",
+    "copyFailed": "无法复制"
   },
   "webSearch": {
     "listLabel": "搜索服务",
-    "intro": "让 AI 可以上网查资料。每次搜索会把搜索词发给你选的服务。密钥保存在系统凭据库里，保存后不再显示。",
-    "empty": "还没有搜索服务。添加一个，AI 才能上网搜索。",
+    "intro": "添加搜索服务，让 AI 能访问互联网，密钥保存在系统凭据库，保存后不再显示。",
+    "empty": "还没有搜索服务。",
     "add": "添加搜索服务",
     "edit": "编辑",
     "remove": "删除",
@@ -1137,8 +1141,8 @@
       "unreachable": "连不上这个服务。"
     },
     "domains": {
-      "title": "AI 可以直接读取的网站",
-      "intro": "这些网站 AI 读取时不再问你，其他网站会先问你。一次填一个域名，不要带后面的路径。",
+      "title": "网站白名单",
+      "intro": "位于白名单的域名，AI 不再请求权限。",
       "placeholder": "docs.example.com",
       "add": "添加域名",
       "label": "允许读取的域名"

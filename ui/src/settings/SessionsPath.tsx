@@ -72,16 +72,18 @@ export function SessionsPath({
     });
 
   return (
-    <div>
-      <input id={id} className="srx-set__path" readOnly value={path} />
-      <button type="button" className="srx-set__btn" disabled={busy} onClick={() => void browse()}>
-        {t("settings.pathBrowse")}
-      </button>
-      {custom && (
-        <button type="button" className="srx-set__btn" disabled={busy} onClick={() => void run(() => apply(null))}>
-          {t("settings.pathReset")}
+    <div className="srx-set__stack">
+      <div className="srx-set__row">
+        <input id={id} className="srx-set__path" readOnly value={path} />
+        <button type="button" className="srx-set__btn" disabled={busy} onClick={() => void browse()}>
+          {t("settings.pathBrowse")}
         </button>
-      )}
+        {custom && (
+          <button type="button" className="srx-set__btn" disabled={busy} onClick={() => void run(() => apply(null))}>
+            {t("settings.pathReset")}
+          </button>
+        )}
+      </div>
       {changed && <p className="srx-set__hint">{t("settings.pathKept")}</p>}
       {error !== null && (
         <p className="srx-set__err" role="alert">

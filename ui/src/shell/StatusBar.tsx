@@ -9,6 +9,22 @@ import type { Charset, ViewChoice } from "../terminal/ViewSwitch";
 import type { ViewPrefs } from "../terminal/viewPrefs";
 import type { SessionView } from "./api";
 
+/** The switch for the time column. A device connection and a local terminal both have one. */
+function TimesSwitch({ showTimes, onChange }: { showTimes: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className="srx-statusbar__btn srx-statusbar__toggle"
+      aria-pressed={showTimes}
+      onClick={() => onChange(!showTimes)}
+    >
+      <Icon name="clock" size={13} />
+      {t("view.times")}
+    </button>
+  );
+}
+
 function ViewControls({
   prefs,
   onViewChange,
@@ -49,15 +65,7 @@ function ViewControls({
           <option value="gbk">{t("view.gbk")}</option>
         </Select>
       </label>
-      <button
-        type="button"
-        className="srx-statusbar__btn srx-statusbar__toggle"
-        aria-pressed={showTimes}
-        onClick={() => onShowTimesChange(!showTimes)}
-      >
-        <Icon name="clock" size={13} />
-        {t("view.times")}
-      </button>
+      <TimesSwitch showTimes={showTimes} onChange={onShowTimesChange} />
     </>
   );
 }
@@ -124,8 +132,11 @@ export function StatusBar({
     <footer className="srx-statusbar" role="contentinfo" aria-label={t("shell.statusBar")}>
       <Facts stats={facts} />
       <div className="srx-statusbar__right">
-        {/* A local terminal is shown as UTF-8 text: no HEX view, no encoding, no time column. */}
-        {tab.kind !== "local" && (
+        {/* A local terminal is shown as UTF-8 text: no HEX view and no encoding to choose.
+            Its time column is drawn like a device's, so it has the same switch. */}
+        {tab.kind === "local" ? (
+          <TimesSwitch showTimes={prefs.showTimes} onChange={onShowTimesChange} />
+        ) : (
           <ViewControls prefs={prefs} onViewChange={onViewChange} onShowTimesChange={onShowTimesChange} />
         )}
         {sessionsView}

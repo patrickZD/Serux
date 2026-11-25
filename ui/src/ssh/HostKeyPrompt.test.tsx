@@ -141,6 +141,6 @@ describe("HostKeyPrompt, layering", () => {
   it("sits above any dialog that is already open, because the backend asked it", () => {
     const { container } = render(<HostKeyPrompt prompt={prompt()} onDecide={vi.fn()} />);
 
-    expect(container.querySelector(".srx-dialog-backdrop--top")).not.toBeNull();
+    expect(container.querySelector(".srx-dialog-backdrop.srx-dialog-backdrop--top.srx-dialog-backdrop--center")).not.toBeNull();
   });
 });

@@ -184,6 +184,6 @@ describe("SecureInput", () => {
       <SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />,
     );
 
-    expect(container.querySelector(".srx-dialog-backdrop--top")).not.toBeNull();
+    expect(container.querySelector(".srx-dialog-backdrop.srx-dialog-backdrop--top.srx-dialog-backdrop--center")).not.toBeNull();
   });
 });

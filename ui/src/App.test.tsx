@@ -2762,6 +2762,33 @@ describe("App AI sidebar (DESIGN.md 3.6, AC-89)", () => {
     expect(await screen.findByRole("textbox")).toBeTruthy();
   });
 
+  // Prove-It: clicking the time switch in the status bar made the AI sidebar open
+  // again each time.
+  it("stays folded when the time switch in the status bar is clicked", async () => {
+    await boot([view()]);
+    await screen.findByRole("textbox");
+    await waitFor(() => expect(ctrl("]")).toBe(false));
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Times" }));
+    fireEvent.click(screen.getByRole("button", { name: "Times" }));
+
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Unfold AI sidebar" })).toBeTruthy();
+  });
+
+  it("keeps the same sidebar element, and what is typed in it, when the time switch is clicked", async () => {
+    await boot([view()]);
+    const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+    const aside = screen.getByRole("complementary", { name: "AI" });
+    fireEvent.change(box, { target: { value: "a half written question" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Times" }));
+
+    expect(screen.getByRole("complementary", { name: "AI" })).toBe(aside);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("a half written question");
+  });
+
   it("folds from View, AI sidebar, which shows the key and its state", async () => {
     await boot([view()]);
     await screen.findByRole("textbox");

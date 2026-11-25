@@ -66,7 +66,7 @@ export function SecureInput({
   };
 
   return (
-    <div className="srx-dialog-backdrop srx-dialog-backdrop--top">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--top srx-dialog-backdrop--center">
       <form
         className="srx-nf srx-ssh__small"
         ref={drag.cardRef}

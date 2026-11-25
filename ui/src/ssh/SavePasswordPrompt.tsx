@@ -47,7 +47,7 @@ export function SavePasswordPrompt({
   const target = `${prompt.user}@${where}`;
 
   return (
-    <div className="srx-dialog-backdrop srx-dialog-backdrop--top">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--top srx-dialog-backdrop--center">
       <div
         className="srx-nf srx-ssh__small"
         ref={drag.cardRef}

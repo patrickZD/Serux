@@ -184,8 +184,9 @@ describe("StatusBar view controls", () => {
   });
 });
 
-// DESIGN.md 3.1.15 (v0.2.5): a local terminal shows only the byte totals and the
-// session count. It is shown as UTF-8 text, with no HEX view and no time column.
+// DESIGN.md 3.1.15 (v0.2.5): a local terminal shows the byte totals, the session
+// count and the time switch. It is shown as UTF-8 text, so it has no HEX view and
+// no encoding choice. The time column is drawn for it, so the switch is there.
 describe("StatusBar for a local terminal", () => {
   const local = () =>
     tab({ connectionId: "pty:local-pwsh-1", deviceId: undefined, kind: "local", name: "Local pwsh", target: "pwsh.exe" });
@@ -201,14 +202,22 @@ describe("StatusBar for a local terminal", () => {
     expect(screen.getByText("2 sessions")).toBeTruthy();
   });
 
-  it("has no view, encoding or time control", () => {
+  it("has no view or encoding control, only the time switch", () => {
     setup({ tab: local() });
     const bar = screen.getByRole("contentinfo");
     expect(within(bar).queryByRole("combobox")).toBeNull();
-    expect(within(bar).queryByRole("button")).toBeNull();
     expect(bar.querySelector("svg[data-icon='eye']")).toBeNull();
     expect(bar.querySelector("svg[data-icon='type']")).toBeNull();
-    expect(bar.querySelector("svg[data-icon='clock']")).toBeNull();
+    expect(within(bar).getAllByRole("button")).toHaveLength(1);
+    expect(within(bar).getByRole("button", { name: "Times" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("tells the app when the time switch is clicked", () => {
+    const { onShowTimesChange } = setup({ tab: local() });
+
+    fireEvent.click(screen.getByRole("button", { name: "Times" }));
+
+    expect(onShowTimesChange).toHaveBeenCalledWith(false);
   });
 
   it("still has them for a device connection next to it", () => {

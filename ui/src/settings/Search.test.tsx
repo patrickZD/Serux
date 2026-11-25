@@ -186,6 +186,61 @@ describe("Search section", () => {
     await waitFor(() => expect(api.setDomains).toHaveBeenLastCalledWith([]));
   });
 
+  // Prove-It: pasting a whole address was refused by the backend, the field was
+  // emptied, and the reason showed only at the top of the page: it looked as if
+  // the button did nothing.
+  describe("a domain the backend refuses", () => {
+    const refuse = (list: string[]) =>
+      Promise.reject({ code: "invalid", message: `allowed_domains: ${JSON.stringify(list[list.length - 1])} is not accepted` });
+
+    it("says why next to the field, keeps what was typed and does not list it", async () => {
+      const api = setup(listOf([], { allowedDomains: ["docs.kernel.org"] }), { setDomains: vi.fn(refuse) });
+      await screen.findByText("docs.kernel.org");
+      const field = screen.getAllByLabelText("Allowed domains").find((e) => e.tagName === "INPUT") as HTMLInputElement;
+      fireEvent.change(field, { target: { value: "https://docs.example.com/guide" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Add domain" }));
+
+      await waitFor(() => expect(api.setDomains).toHaveBeenCalled());
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain("domain");
+      expect(field.value).toBe("https://docs.example.com/guide");
+      expect(screen.queryByText("https://docs.example.com/guide", { selector: "span" })).toBeNull();
+    });
+
+    it("takes the message away once an entry is accepted", async () => {
+      const setDomains = vi.fn().mockImplementationOnce(refuse).mockImplementation(async (d: string[]) => d);
+      setup(listOf([]), { setDomains });
+      await screen.findByText(/No search service yet/);
+      const field = screen.getAllByLabelText("Allowed domains").find((e) => e.tagName === "INPUT") as HTMLInputElement;
+      fireEvent.change(field, { target: { value: "https://bad.example.com/x" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add domain" }));
+      await screen.findByRole("alert");
+
+      fireEvent.change(field, { target: { value: "good.example.com" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add domain" }));
+
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(field.value).toBe("");
+    });
+  });
+
+  it("does not offer to add an empty entry", async () => {
+    const api = setup(listOf([]));
+    await screen.findByText(/No search service yet/);
+    const add = screen.getByRole("button", { name: "Add domain" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+
+    fireEvent.click(add);
+    expect(api.setDomains).not.toHaveBeenCalled();
+
+    const field = screen.getAllByLabelText("Allowed domains").find((e) => e.tagName === "INPUT") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "  " } });
+    expect(add.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "docs.example.com" } });
+    expect(add.disabled).toBe(false);
+  });
+
   it("keeps the private addresses under an advanced heading with the risk written next to them", async () => {
     const api = setup(listOf([], { allowPrivateHosts: ["10.0.0.5:8080"] }));
     const summary = await screen.findByText("Private addresses the AI may reach (advanced)");

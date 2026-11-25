@@ -1,0 +1,76 @@
+/*
+ * Help, About. Icon on the left, the name and what the app is on the right, the
+ * facts under them, the buttons in the footer. Only --srx-* variables (RL-19).
+ */
+
+.srx-about {
+  max-width: 460px;
+}
+
+.srx-about__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+  padding: 26px 28px 22px;
+}
+
+.srx-about__mark {
+  flex: none;
+  line-height: 0;
+}
+
+.srx-about__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.srx-about__text p {
+  margin: 0;
+}
+
+.srx-about__name {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--srx-fg-primary);
+}
+
+.srx-about__version {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--srx-fg-primary);
+}
+
+.srx-about__tagline {
+  margin-top: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--srx-fg-muted);
+}
+
+.srx-about__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--srx-line);
+  font-size: 12.5px;
+}
+
+.srx-about__facts dt {
+  color: var(--srx-fg-muted);
+}
+
+.srx-about__facts dd {
+  margin: 0;
+  color: var(--srx-fg-primary);
+}
+
+/* Takes the space left of the buttons, so they stay on the right. */
+.srx-about__note {
+  margin-right: auto;
+  align-self: center;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}

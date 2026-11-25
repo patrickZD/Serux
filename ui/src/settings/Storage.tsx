@@ -167,7 +167,12 @@ export function Storage({
           </>
         )}
         {usage !== null && (
-          <button type="button" className="srx-set__btn" disabled={!canClean} onClick={() => setAsking(true)}>
+          <button
+            type="button"
+            className="srx-set__btn srx-set__btn--below"
+            disabled={!canClean}
+            onClick={() => setAsking(true)}
+          >
             {t("storage.cleanNow")}
           </button>
         )}

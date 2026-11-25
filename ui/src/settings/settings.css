@@ -153,6 +153,7 @@
 .srx-set__path {
   width: 100%;
   max-width: 420px;
+  box-sizing: border-box;
 }
 
 .srx-set__num {
@@ -189,8 +190,9 @@
   color: var(--srx-fg-muted);
 }
 
+/* A button is spaced by the box it sits in, never by a margin of its own: with a
+   margin on the left it was pushed in by 12px whenever it wrapped under a field. */
 .srx-set__btn {
-  margin-left: 12px;
   padding: 4px 10px;
   font: inherit;
   color: var(--srx-fg-primary);
@@ -203,6 +205,73 @@
 .srx-set__btn:disabled {
   color: var(--srx-fg-muted);
   cursor: default;
+}
+
+/* A field and its buttons on one line, with the same gap between each. When the
+   line is too narrow the buttons go under the field, left aligned with it. */
+.srx-set__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.srx-set__row > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* A field with its buttons and the notes under it, one under the other, all
+   starting at the same left edge. */
+.srx-set__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.srx-set__stack > .srx-set__row {
+  align-self: stretch;
+}
+
+.srx-set__stack > p {
+  margin: 0;
+}
+
+/* The add row under a list of entries: a field and its button, set off from the list above. */
+.srx-set__add {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.srx-set__add > input {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-set__add > input:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-set__add > input[aria-invalid="true"] {
+  border-color: var(--srx-risk-r3);
+}
+
+/* The warning above the private address list keeps clear of the list under it. */
+.srx-set__alert + .srx-ep__list,
+.srx-set__alert + div {
+  margin-top: 12px;
+}
+
+/* A button that follows text or a list in the same cell. */
+.srx-set__btn--below {
+  margin-top: 10px;
 }
 
 .srx-set__ask {

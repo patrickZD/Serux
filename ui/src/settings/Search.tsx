@@ -139,17 +139,28 @@ function EntryList({
   items: string[];
   placeholder: string;
   addLabel: string;
-  onChange: (next: string[]) => Promise<void>;
+  /** Resolves to why the list was refused, or null when it was saved. */
+  onChange: (next: string[]) => Promise<EndpointFailure | null>;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
+  // The reason is shown here, next to the field: at the top of the page it was out
+  // of sight and the button looked as if it did nothing.
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (next: string[]): Promise<boolean> => {
+    const failure = await onChange(next);
+    setError(failure === null ? null : failureText(t, failure));
+    return failure === null;
+  };
   const add = async () => {
     const entry = text.trim();
     if (entry === "") {
       return;
     }
-    await onChange([...items, entry]);
-    setText("");
+    // What was typed stays when it is refused, so it can be corrected.
+    if (await submit([...items, entry])) {
+      setText("");
+    }
   };
   return (
     <div>
@@ -161,18 +172,19 @@ function EntryList({
               type="button"
               className="srx-set__btn"
               aria-label={t("webSearch.entryRemove", { item })}
-              onClick={() => void onChange(items.filter((i) => i !== item))}
+              onClick={() => void submit(items.filter((i) => i !== item))}
             >
               {t("webSearch.remove")}
             </button>
           </li>
         ))}
       </ul>
-      <div className="srx-ep__form">
+      <div className="srx-set__row srx-set__add">
         <input
           aria-label={label}
           placeholder={placeholder}
           value={text}
+          aria-invalid={error !== null}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -181,10 +193,15 @@ function EntryList({
             }
           }}
         />
-        <button type="button" className="srx-set__btn" onClick={() => void add()}>
+        <button type="button" className="srx-set__btn" disabled={text.trim() === ""} onClick={() => void add()}>
           {addLabel}
         </button>
       </div>
+      {error !== null && (
+        <p role="alert" className="srx-set__err">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -227,6 +244,18 @@ export function Search({ api }: { api: SearchApi }) {
       setFailure(asEndpointFailure(reason));
     }
     await reload();
+  };
+
+  /** Like `attempt`, for a list with its own message: the reason goes back to it. */
+  const attemptList = async (work: () => Promise<unknown>): Promise<EndpointFailure | null> => {
+    let failure: EndpointFailure | null = null;
+    try {
+      await work();
+    } catch (reason) {
+      failure = asEndpointFailure(reason);
+    }
+    await reload();
+    return failure;
   };
 
   const save = async (input: ProviderInput) => {
@@ -319,7 +348,7 @@ export function Search({ api }: { api: SearchApi }) {
         items={list?.allowedDomains ?? []}
         placeholder={t("webSearch.domains.placeholder")}
         addLabel={t("webSearch.domains.add")}
-        onChange={(next) => attempt(() => apiRef.current.setDomains(next))}
+        onChange={(next) => attemptList(() => apiRef.current.setDomains(next))}
       />
       <details>
         <summary>{t("webSearch.hosts.title")}</summary>
@@ -329,7 +358,7 @@ export function Search({ api }: { api: SearchApi }) {
           items={list?.allowPrivateHosts ?? []}
           placeholder={t("webSearch.hosts.placeholder")}
           addLabel={t("webSearch.hosts.add")}
-          onChange={(next) => attempt(() => apiRef.current.setPrivateHosts(next))}
+          onChange={(next) => attemptList(() => apiRef.current.setPrivateHosts(next))}
         />
       </details>
     </div>

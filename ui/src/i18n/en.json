@@ -1084,12 +1084,16 @@
     "title": "About Serux",
     "close": "Close",
     "version": "Version {{version}}",
-    "tagline": "A serial and SSH terminal for FAEs, with a built-in AI assistant."
+    "tagline": "A serial and SSH terminal for FAEs, with a built-in AI assistant.",
+    "developer": "Developer",
+    "copy": "Copy version info",
+    "copied": "Copied",
+    "copyFailed": "Could not copy"
   },
   "webSearch": {
     "listLabel": "Search services",
-    "intro": "Lets the AI look things up on the web. Each search sends its words to the service you pick. A key is kept in the system credential store and is never shown again.",
-    "empty": "No search service yet. Add one to let the AI search the web.",
+    "intro": "Add a search service so the AI can reach the internet. The key is kept in the system credential store and is not shown again after saving.",
+    "empty": "No search service yet.",
     "add": "Add search service",
     "edit": "Edit",
     "remove": "Delete",
@@ -1137,8 +1141,8 @@
       "unreachable": "Could not reach the service."
     },
     "domains": {
-      "title": "Pages the AI may read",
-      "intro": "The AI reads these sites without asking. Any other site asks you first. One domain at a time, without the address after it.",
+      "title": "Website allowlist",
+      "intro": "For domains on the allowlist, the AI no longer asks for permission.",
       "placeholder": "docs.example.com",
       "add": "Add domain",
       "label": "Allowed domains"
