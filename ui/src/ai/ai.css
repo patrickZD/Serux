@@ -538,113 +538,253 @@
   animation: srx-ai-pulse 1.4s ease-in-out infinite;
 }
 
-.srx-ai__tool {
+/*
+ * One tool call as one step row (DESIGN.md 3.6.1, mockup figure 15, AC-127). The
+ * row is one line: the kind's icon, the label, the figures, then a spinner and
+ * Stop, a tick, or the fold arrow. Theme variables only (RL-19). Reading is not a
+ * risk, so the row has no risk colour; the kinds differ by their icon's colour.
+ */
+.srx-ai__step {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px 8px;
-  font-size: 12px;
+}
+
+/* Steps of one turn sit 4px apart, closer than the 10px between messages. */
+.srx-ai__step + .srx-ai__step {
+  margin-top: -6px;
+}
+
+.srx-ai__stp {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  text-align: left;
+  white-space: nowrap;
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
   border-radius: 6px;
 }
 
-.srx-ai__tool-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+button.srx-ai__stp {
+  cursor: pointer;
 }
 
-.srx-ai__tool-conn,
-.srx-ai__tool-count {
+button.srx-ai__stp:hover {
+  background: var(--srx-bg-sunken);
+}
+
+.srx-ai__stp:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-ai__stp-ic,
+.srx-ai__stp-ok,
+.srx-ai__stp-chev {
+  display: inline-flex;
+  flex: none;
+}
+
+.srx-ai__stp--term .srx-ai__stp-ic {
+  color: var(--srx-tag-teal);
+}
+
+.srx-ai__stp--srch .srx-ai__stp-ic {
+  color: var(--srx-tag-violet);
+}
+
+.srx-ai__stp--page .srx-ai__stp-ic {
+  color: var(--srx-tag-sand);
+}
+
+.srx-ai__stp-lb {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--srx-fg-muted);
 }
 
-.srx-ai__tool-state {
+.srx-ai__stp-gap {
   margin-left: auto;
 }
 
-.srx-ai__tool-toggle {
+.srx-ai__stp-mt {
   flex: none;
-  padding: 0 4px;
-  font: inherit;
+  font-size: 10.5px;
   color: var(--srx-fg-muted);
-  background: transparent;
+}
+
+.srx-ai__stp-mt--fail {
+  color: var(--srx-risk-r3);
+}
+
+.srx-ai__stp-ok {
+  color: var(--srx-risk-r0);
+}
+
+.srx-ai__stp-chev {
+  color: var(--srx-fg-muted);
+  transition: transform 0.15s;
+}
+
+.srx-ai__stp-chev--open {
+  transform: rotate(90deg);
+}
+
+.srx-ai__stp-spin {
+  box-sizing: border-box;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--srx-line);
+  border-top-color: var(--srx-accent-primary);
+  border-radius: 50%;
+  animation: srx-ai-spin 1s linear infinite;
+}
+
+.srx-ai__stp--running {
+  border-color: color-mix(in srgb, var(--srx-accent-primary) 45%, var(--srx-line));
+}
+
+.srx-ai__stp-stop {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
   border-radius: 4px;
   cursor: pointer;
 }
 
-.srx-ai__tool-body {
+/* Over the turn's limit: a note, drawn grey. */
+.srx-ai__stp--muted .srx-ai__stp-ic,
+.srx-ai__stp--muted .srx-ai__stp-lb {
+  color: var(--srx-fg-muted);
+}
+
+/* What an open row shows, set in under its icon with a line in the kind's colour. */
+.srx-ai__stp-hits,
+.srx-ai__stp-body {
+  margin: 2px 0 2px 21px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+  border-left: 2px solid var(--srx-line);
+}
+
+.srx-ai__stp-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  border-left-color: var(--srx-tag-violet);
+}
+
+.srx-ai__stp-hits li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__stp-host {
+  color: var(--srx-fg-primary);
+  font-weight: 500;
+}
+
+.srx-ai__stp--term + .srx-ai__stp-body {
+  border-left-color: var(--srx-tag-teal);
+}
+
+.srx-ai__stp--page + .srx-ai__stp-body {
+  border-left-color: var(--srx-tag-sand);
+}
+
+.srx-ai__stp-body pre {
   max-height: 200px;
   margin: 0;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--srx-font-mono, monospace);
-}
-
-.srx-ai__tool-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--srx-font-mono, monospace);
-}
-
-.srx-ai__tool-state {
-  flex: none;
-  color: var(--srx-fg-muted);
-}
-
-.srx-ai__tool--failed .srx-ai__tool-state {
   color: var(--srx-fg-primary);
+}
+
+/* The question of a step, right under its row. Waiting is not a risk: warn-tinted line. */
+.srx-ai__stp-ask {
+  margin: 4px 0;
+  padding: 8px 10px;
+  background: var(--srx-bg-raised);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 55%, var(--srx-line));
+  border-radius: 8px;
+}
+
+.srx-ai__stp-q {
+  margin: 0;
+  font-size: 12px;
   font-weight: 600;
 }
 
-/* Web tools (T92, DESIGN.md 4.9.14). Theme variables only. A card that waits for
-   an answer is not a risk card: it uses the neutral accent, not a risk colour. */
-.srx-ai__tool--asking {
-  border-color: var(--srx-accent-primary);
-}
-
-.srx-ai__tool--asking .srx-ai__tool-state {
-  color: var(--srx-accent-primary);
-}
-
-.srx-ai__ask {
-  margin-top: 6px;
-}
-
-.srx-ai__ask-q {
-  margin: 0 0 6px;
-}
-
-.srx-ai__ask-act {
+.srx-ai__stp-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  margin-top: 8px;
 }
 
+.srx-ai__stp-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srx-ai__stp-btn--main {
+  font-weight: 500;
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  border-color: transparent;
+}
+
+.srx-ai__stp-btn:disabled,
 .srx-ai__act:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-.srx-ai__web-hits {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  color: var(--srx-fg-muted);
+@keyframes srx-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.srx-ai__web-hits li {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .srx-ai__stp-spin {
+    animation: none;
+  }
+
+  .srx-ai__stp-chev {
+    transition: none;
+  }
 }
 
 .srx-ai__caret {

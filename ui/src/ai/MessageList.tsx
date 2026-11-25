@@ -35,8 +35,12 @@ interface ViewProps {
   /** Primitives, not the meta object, so a new item's record does not redraw the others. */
   at: number | null;
   model: string | null;
-  /** Answers a web question. A stable function, so the memo holds. */
+  /** The turn is still going; only a tool step reads it. */
+  live: boolean;
+  /** Stable functions, so the memo holds. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  onStop?: () => void;
+  connectionName?: (id: string) => string | null;
 }
 
 /**
@@ -44,7 +48,16 @@ interface ViewProps {
  * the item an event touched, so a long message above the growing one is not
  * drawn again. Text goes in as text nodes or through the safe renderer (RL-15).
  */
-const MessageView = memo(function MessageView({ item, growing, at, model, onAnswerWeb }: ViewProps) {
+const MessageView = memo(function MessageView({
+  item,
+  growing,
+  at,
+  model,
+  live,
+  onAnswerWeb,
+  onStop,
+  connectionName,
+}: ViewProps) {
   const { t } = useTranslation();
   switch (item.kind) {
     case "user":
@@ -71,7 +84,9 @@ const MessageView = memo(function MessageView({ item, growing, at, model, onAnsw
         </div>
       );
     case "tool_call":
-      return <ToolCard item={item} onAnswerWeb={onAnswerWeb} />;
+      return (
+        <ToolCard item={item} live={live} onStop={onStop} onAnswerWeb={onAnswerWeb} connectionName={connectionName} />
+      );
     case "notice":
       // A switch of endpoint needs no line: the picker above the box shows the one in use.
       if (item.notice === "switched") {
@@ -116,11 +131,16 @@ export interface MessageListProps {
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
   /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
   onNewChat?: () => void;
+  /** Ends the turn: the Stop of a running step row. */
+  onStop?: () => void;
+  /** The tab name of a connection, for the step rows. */
+  connectionName?: (id: string) => string | null;
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
-export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat }: MessageListProps) {
+export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat, onStop, connectionName }: MessageListProps) {
   const { t } = useTranslation();
+  const live = chat.phase !== "idle";
   return (
     <>
       {chat.items.map((item) => (
@@ -130,7 +150,11 @@ export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat }: MessageLi
             growing={chat.growing === item.itemId}
             at={chat.meta[item.itemId]?.at ?? null}
             model={chat.meta[item.itemId]?.model ?? null}
+            // Only a tool step uses it, so the other items are not drawn again when a turn ends.
+            live={item.kind === "tool_call" && live}
             onAnswerWeb={onAnswerWeb}
+            onStop={onStop}
+            connectionName={connectionName}
           />
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.

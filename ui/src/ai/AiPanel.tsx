@@ -56,6 +56,8 @@ export interface AiPanelProps {
    * the window decides when the key counts, so a changed key in the settings works (T65, RL-27).
    */
   registerStop?: (stop: (() => boolean) | null) => void;
+  /** The tab name of a connection, for the step rows; `null` when it has no open tab. */
+  connectionName?: (id: string) => string | null;
 }
 
 /** The line above the box: what the turn is doing, or how it ended. */
@@ -190,19 +192,32 @@ function NoConnection({ show }: { show: boolean }) {
   );
 }
 
-function List({ conv, help }: { conv: Conversation; help: boolean }) {
+function List({
+  conv,
+  help,
+  connectionName,
+}: {
+  conv: Conversation;
+  help: boolean;
+  connectionName?: (id: string) => string | null;
+}) {
   const { t } = useTranslation();
   const chat = useFrameCoalesced(conv.chat);
   const said = useAnnouncement(chat);
   const lastUser = [...(chat?.items ?? [])].reverse().find((x) => x.kind === "user")?.itemId ?? null;
   const stick = useStickToBottom(chat, lastUser);
-  // One function for the life of the list, so the cards are not drawn again with each render.
+  // One function each for the life of the list, so the cards are not drawn again with each render.
   const convRef = useRef(conv);
   convRef.current = conv;
+  const namesRef = useRef(connectionName);
+  namesRef.current = connectionName;
   const answerWeb = useCallback(
     (callId: string, answer: WebAnswer) => void convRef.current.answerWeb(callId, answer),
     [],
   );
+  // The Stop of a running step is the same action as the button under the box and Esc (RL-05).
+  const stop = useCallback(() => void convRef.current.stop(), []);
+  const nameOf = useCallback((id: string) => namesRef.current?.(id) ?? null, []);
   return (
     <div className="srx-ai__listwrap">
       <div
@@ -221,6 +236,8 @@ function List({ conv, help }: { conv: Conversation; help: boolean }) {
               onRetry={() => void conv.retry()}
               onAnswerWeb={answerWeb}
               onNewChat={() => void conv.newChat()}
+              onStop={stop}
+              connectionName={nameOf}
             />
           </ExternalLinksProvider>
         )}
@@ -352,7 +369,7 @@ export function AiPanel(props: AiPanelProps) {
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List conv={conv} help={help} />
+          <List conv={conv} help={help} connectionName={props.connectionName} />
           <Notes conv={conv} />
           <NoConnection show={!conv.hasConnection} />
           <Composer

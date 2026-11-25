@@ -759,19 +759,37 @@
       "doneFor": "已思考 · {{seconds}} 秒"
     },
     "tool": {
-      "generating": "生成中",
-      "running": "执行中",
-      "done": "完成",
-      "failed": "失败",
-      "count": {
-        "lines": "行数：{{count}}",
-        "hits": "命中：{{count}}",
-        "connections": "连接：{{count}}"
-      },
-      "cut": "已截断",
-      "expand": "展开",
-      "collapse": "收起",
       "longCut": "内容较长，只显示开头和结尾"
+    },
+    "step": {
+      "readLines": "读取终端 · {{name}} · 最近 {{count}} 行",
+      "readScreen": "读取终端 · {{name}} · 当前屏幕",
+      "readBare": "读取终端",
+      "readRunning": "正在读取终端 · {{name}}",
+      "search": "搜索终端 · {{name}} · {{pattern}}",
+      "searchBare": "搜索终端",
+      "searchRunning": "正在搜索终端 · {{name}}",
+      "list": "列出连接",
+      "listRunning": "正在列出连接",
+      "webSearchBare": "联网搜索",
+      "webSearchRunning": "正在搜索 {{query}}",
+      "webFetch": "读取 {{host}}",
+      "webFetchBare": "读取网页",
+      "webFetchRunning": "正在读取 {{host}}",
+      "hits_one": "{{count}} 条命中",
+      "hits_other": "{{count}} 条命中",
+      "connections_one": "{{count}} 个连接",
+      "connections_other": "{{count}} 个连接",
+      "chars_one": "{{size}} 字符",
+      "chars_other": "{{size}} 字符",
+      "cut": "已截断",
+      "noResults": "没有结果",
+      "stop": "停止",
+      "interrupted": "已中断",
+      "denied": "已拒绝",
+      "quota": "本回合联网次数已用完",
+      "failed": "失败",
+      "failedWhy": "失败 · {{why}}"
     },
     "link": {
       "title": "打开此链接？",
@@ -876,13 +894,7 @@
         "always": "允许此域名"
       },
       "tool": {
-        "search": "联网搜索",
-        "fetch": "读取网页",
-        "asking": "等你确认",
-        "results": "结果：{{count}} 条",
-        "chars": "字符：{{count}}",
-        "cut": "已截断",
-        "noResults": "没有结果"
+        "asking": "等你确认"
       },
       "error": {
         "disabled": "没有已启用的搜索服务。",

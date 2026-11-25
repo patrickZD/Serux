@@ -759,19 +759,37 @@
       "doneFor": "Thought · {{seconds}} s"
     },
     "tool": {
-      "generating": "Generating",
-      "running": "Running",
-      "done": "Done",
-      "failed": "Failed",
-      "count": {
-        "lines": "Lines: {{count}}",
-        "hits": "Hits: {{count}}",
-        "connections": "Connections: {{count}}"
-      },
-      "cut": "cut",
-      "expand": "Show",
-      "collapse": "Hide",
       "longCut": "Long; showing the start and the end"
+    },
+    "step": {
+      "readLines": "Read terminal · {{name}} · last {{count}} lines",
+      "readScreen": "Read terminal · {{name}} · screen",
+      "readBare": "Read terminal",
+      "readRunning": "Reading terminal · {{name}}",
+      "search": "Search terminal · {{name}} · {{pattern}}",
+      "searchBare": "Search terminal",
+      "searchRunning": "Searching terminal · {{name}}",
+      "list": "List connections",
+      "listRunning": "Listing connections",
+      "webSearchBare": "Web search",
+      "webSearchRunning": "Searching {{query}}",
+      "webFetch": "Read {{host}}",
+      "webFetchBare": "Read page",
+      "webFetchRunning": "Reading {{host}}",
+      "hits_one": "{{count}} hit",
+      "hits_other": "{{count}} hits",
+      "connections_one": "{{count}} connection",
+      "connections_other": "{{count}} connections",
+      "chars_one": "{{size}} char",
+      "chars_other": "{{size}} chars",
+      "cut": "cut",
+      "noResults": "No results",
+      "stop": "Stop",
+      "interrupted": "Interrupted",
+      "denied": "Denied",
+      "quota": "Web limit for this turn used up",
+      "failed": "Failed",
+      "failedWhy": "Failed · {{why}}"
     },
     "link": {
       "title": "Open this link?",
@@ -876,13 +894,7 @@
         "always": "Allow this domain"
       },
       "tool": {
-        "search": "Web search",
-        "fetch": "Read page",
-        "asking": "Waiting for you",
-        "results": "Results: {{count}}",
-        "chars": "Characters: {{count}}",
-        "cut": "cut",
-        "noResults": "No results"
+        "asking": "Waiting for you"
       },
       "error": {
         "disabled": "No search service is enabled.",

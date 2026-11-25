@@ -103,7 +103,7 @@ describe("AC-63: a recorded turn through the event path", () => {
     expect(order()).toEqual([1, 2, 3, 4, 5, 6]);
     expect(screen.getByText("Let me look.")).toBeTruthy();
     expect(document.querySelector('[data-item="2"] .srx-ai__think-toggle')?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelectorAll(".srx-ai__tool")).toHaveLength(2);
+    expect(document.querySelectorAll(".srx-ai__stp")).toHaveLength(2);
     expect(document.querySelector('[data-item="6"] strong')?.textContent).toBe("busy");
     expect(document.querySelector('[data-item="6"]')?.textContent).toContain("and the stre");
     expect(screen.getByRole("alert").textContent).toContain("Could not reach the model endpoint.");

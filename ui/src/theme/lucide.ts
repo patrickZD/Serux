@@ -100,6 +100,10 @@ export const LUCIDE_NAMES = {
   // The two chat bubbles of the selection bar, as figure 5 draws them.
   askAi: "prototype:ask-ai",
   toChat: "prototype:to-chat",
+  // The tick, the fold arrow and the page of the step rows, as figure 15 draws them.
+  stepCheck: "prototype:step-check",
+  stepChevron: "prototype:step-chevron",
+  stepPage: "prototype:step-page",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -268,6 +272,16 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   ],
   toChat: [
     ["path", {"d":"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"}],
+  ],
+  stepCheck: [
+    ["path", {"d":"M20 6 9 17l-5-5"}],
+  ],
+  stepChevron: [
+    ["path", {"d":"m9 6 6 6-6 6"}],
+  ],
+  stepPage: [
+    ["path", {"d":"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"}],
+    ["path", {"d":"M14 3v5h5"}],
   ],
   eye: [
     ["path", {"d":"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"}],

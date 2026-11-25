@@ -958,6 +958,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
           onRememberEndpoint={rememberEndpoint}
           deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
+          connectionName={(id) => shell.tabs.find((tab) => tab.connectionId === id)?.name ?? null}
           connectionOpen={aiConnectionOpen(shell.tabs, shell.selected)}
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}

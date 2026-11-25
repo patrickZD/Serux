@@ -72,13 +72,15 @@ describe("MessageList items", () => {
     expect(screen.getByText("Interrupted")).toBeTruthy();
   });
 
-  it("draws a neutral card for a tool call with its name and a state label", () => {
-    show(chat([tool(1, "read_terminal", "generating"), tool(2, "host_probe", "done")]));
-    const cards = document.querySelectorAll(".srx-ai__tool");
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0] as HTMLElement).getByText("read_terminal")).toBeTruthy();
-    expect(within(cards[0] as HTMLElement).getByText("Generating")).toBeTruthy();
-    expect(within(cards[1] as HTMLElement).getByText("Done")).toBeTruthy();
+  // The rows themselves are tested in steps.test.tsx (DESIGN.md 3.6.1, figure 15).
+  it("draws one step row per tool call, running or done", () => {
+    show(chat([tool(1, "read_terminal", "generating"), tool(2, "host_probe", "done")], { phase: "streaming" }));
+    const rows = document.querySelectorAll(".srx-ai__stp");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText("Read terminal")).toBeTruthy();
+    expect(rows[0]?.querySelector(".srx-ai__stp-spin")).not.toBeNull();
+    expect(within(rows[1] as HTMLElement).getByText("host_probe")).toBeTruthy();
+    expect(rows[1]?.querySelector("svg[data-icon='stepCheck']")).not.toBeNull();
   });
 
   it("shows the notice lines", () => {
