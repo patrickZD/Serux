@@ -1,6 +1,9 @@
 import "../shell/shell.css";
 import { useState } from "react";
 
+import "../settings/settings.css";
+import { Search } from "../settings/Search";
+import type { ProviderView, SearchApi, SearchList } from "../settings/searchApi";
 import type { SessionView } from "../shell/api";
 import { moveTab, openTab, emptyShell, selectTab, tabsOf } from "../shell/sessions";
 import { TabBar } from "../shell/TabBar";
@@ -13,6 +16,43 @@ const views: SessionView[] = [
   { connectionId: "ssh:n60", deviceId: "n60", kind: "ssh", name: "n60-ssh", status: "reconnecting", reason: null, target: "10.0.0.2" },
   { connectionId: "pty:local-1", kind: "local", name: "Local powershell", status: "connected", reason: null, target: "powershell.exe" },
 ];
+
+const providers: ProviderView[] = [
+  { id: "lab", name: "SearXNG", kind: "searxng", baseUrl: "http://127.0.0.1:8080", hasKey: false, enabled: true },
+  { id: "ds", name: "DeepSeek", kind: "deepseek", baseUrl: null, hasKey: true, enabled: true },
+  { id: "brave", name: "Brave", kind: "brave", baseUrl: null, hasKey: false, enabled: false },
+];
+
+/** `#search`: the web search page with fixed services, to compare with figure 14. */
+export function SearchPreview() {
+  applyTheme(window.location.hash.includes("theme=light") ? "light" : "dark");
+  const [list, setList] = useState<SearchList>({
+    providers,
+    allowedDomains: ["docs.nvidia.com", "developer.nvidia.com", "man7.org"],
+    allowPrivateHosts: [],
+    problem: null,
+  });
+  const api: SearchApi = {
+    list: async () => list,
+    save: async () => providers[0] as ProviderView,
+    remove: async () => undefined,
+    setEnabled: async (id, enabled) => {
+      setList((l) => ({ ...l, providers: l.providers.map((p) => (p.id === id ? { ...p, enabled } : p)) }));
+      return { ...(providers.find((p) => p.id === id) as ProviderView), enabled };
+    },
+    setDomains: async (d) => {
+      setList((l) => ({ ...l, allowedDomains: d }));
+      return d;
+    },
+    setPrivateHosts: async (h) => h,
+    test: async () => ({ status: "ok", ms: 420 }),
+  };
+  return (
+    <div className="srx-set" style={{ width: 560, padding: 16 }}>
+      <Search api={api} />
+    </div>
+  );
+}
 
 /** `#tabs`: the tab bar alone, to try dragging a tab. */
 export function TabsPreview() {

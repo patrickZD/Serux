@@ -59,6 +59,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { WelcomePreview } = await import("./preview/WelcomePreview");
     createRoot(rootElement).render(<WelcomePreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#search")) {
+  // The web search settings page with fixed services (mockup figure 14). Development builds only.
+  void initI18n().then(async () => {
+    const { SearchPreview } = await import("./preview/WelcomePreview");
+    createRoot(rootElement).render(<SearchPreview />);
+  });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#tabs")) {
   // The tab bar with three tabs, to try moving them. Development builds only.
   void initI18n().then(async () => {

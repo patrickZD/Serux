@@ -1,7 +1,10 @@
+import "./search.css";
+
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
+import { Icon } from "../theme/Icon";
 import { asEndpointFailure, type EndpointFailure } from "./endpointsApi";
 import { SearchForm } from "./SearchForm";
 import { searchReason } from "./searchReason";
@@ -29,30 +32,60 @@ interface TestState {
 
 const IDLE: TestState = { running: false, result: null, failure: null };
 
-function TestLine({ state }: { state: TestState }) {
+/** A failed test, under the row: it is an alert, so it gets its own line. */
+function TestFailure({ state }: { state: TestState }) {
   const { t } = useTranslation();
   if (state.failure !== null) {
     return (
-      <p role="alert" className="srx-set__err">
+      <p role="alert" className="srx-set__err srx-ws__err">
         {failureText(t, state.failure)}
       </p>
     );
   }
-  if (state.result === null) {
+  if (state.result === null || state.result.status === "ok") {
     return null;
   }
-  const { status, ms } = state.result;
-  // Only the status and the time: what came back, and how much, is not shown.
   return (
-    <div className="srx-ep__result" aria-live="polite">
-      {status === "ok" ? (
-        <p className="srx-ep__ok">{t("webSearch.test.ok", { ms })}</p>
-      ) : (
-        <p role="alert" className="srx-set__err">
-          {t(`webSearch.test.${status}`, { ms })}
-        </p>
+    <p role="alert" className="srx-set__err srx-ws__err">
+      {t(`webSearch.test.${state.result.status}`, { ms: state.result.ms })}
+    </p>
+  );
+}
+
+/** Figure 14: the address in monospace, then " · " and a passed test. Only status and time. */
+function AddressLine({ provider, state }: { provider: ProviderView; state: TestState }) {
+  const { t } = useTranslation();
+  const address = provider.baseUrl ?? (provider.kind === "searxng" ? "" : t(`webSearch.fixedAddress.${provider.kind}`));
+  const ok = state.result?.status === "ok" ? t("webSearch.test.ok", { ms: state.result.ms }) : null;
+  return (
+    <div className="srx-ws__ds" aria-live="polite">
+      <span className="srx-ws__addr">{address}</span>
+      {ok !== null && (
+        <>
+          <span aria-hidden="true"> · </span>
+          <span className="srx-ws__ok">{ok}</span>
+        </>
       )}
     </div>
+  );
+}
+
+/** The pills after the name: on or off, and the key (figure 14 `.pill`). */
+function Pills({ provider }: { provider: ProviderView }) {
+  const { t } = useTranslation();
+  const key = provider.hasKey
+    ? { text: t("webSearch.keySaved"), tone: "ok" }
+    : provider.kind === "searxng"
+      ? { text: t("webSearch.noKeyNeeded"), tone: "" }
+      : { text: t("webSearch.noKeySaved"), tone: "warn" };
+  const pill = (tone: string) => (tone === "" ? "srx-ws__pill" : `srx-ws__pill srx-ws__pill--${tone}`);
+  return (
+    <>
+      <span className={pill(provider.enabled ? "ok" : "")}>
+        {provider.enabled ? t("webSearch.enabled") : t("webSearch.disabled")}
+      </span>
+      <span className={pill(key.tone)}>{key.text}</span>
+    </>
   );
 }
 
@@ -75,34 +108,40 @@ function Row({
   };
 }) {
   const { t } = useTranslation();
+  // Figure 14 `.prow`: name and pills, the address line under them, actions at the right.
   return (
-    <li className="srx-ep__row" aria-label={provider.name}>
-      <div className="srx-ep__head">
+    <li className="srx-ws__row" aria-label={provider.name}>
+      <div className="srx-ws__nm">
         <b>{provider.name}</b>
-        <span className="srx-ep__badges">
-          <span className="srx-ep__badge">{t(`webSearch.kinds.${provider.kind}`)}</span>
-          <span className="srx-ep__badge">{provider.hasKey ? t("webSearch.keySaved") : t("webSearch.noKey")}</span>
-          <span className="srx-ep__badge">{provider.enabled ? t("webSearch.enabled") : t("webSearch.disabled")}</span>
-        </span>
+        <Pills provider={provider} />
       </div>
-      <label className="srx-set__check">
-        <input
-          type="checkbox"
-          checked={provider.enabled}
+      <AddressLine provider={provider} state={state} />
+      <div className="srx-ws__ac">
+        <button
+          type="button"
+          className="srx-ws__btn"
+          disabled={state.running}
+          aria-label={t("webSearch.test.button")}
+          onClick={actions.test}
+        >
+          {state.running ? t("webSearch.test.running") : t("webSearch.test.short")}
+        </button>
+        <button
+          type="button"
+          role="switch"
+          className="srx-ws__sw"
+          aria-checked={provider.enabled}
           aria-label={t("webSearch.toggle", { name: provider.name })}
-          onChange={(e) => actions.toggle(e.target.checked)}
-        />{" "}
-        {t("webSearch.enabled")}
-      </label>
-      <div className="srx-ep__act">
-        <button type="button" className="srx-set__btn" disabled={state.running} onClick={actions.test}>
-          {state.running ? t("webSearch.test.running") : t("webSearch.test.button")}
+          onClick={() => actions.toggle(!provider.enabled)}
+        >
+          <i />
         </button>
-        <button type="button" className="srx-set__btn" onClick={actions.edit}>
-          {t("webSearch.edit")}
+        {/* Not in figure 14, which draws no way to edit or delete: kept as two quiet icons. */}
+        <button type="button" className="srx-ws__icon" aria-label={t("webSearch.edit")} title={t("webSearch.edit")} onClick={actions.edit}>
+          <Icon name="edit" size={14} />
         </button>
-        <button type="button" className="srx-set__btn" onClick={actions.ask}>
-          {t("webSearch.remove")}
+        <button type="button" className="srx-ws__icon" aria-label={t("webSearch.remove")} title={t("webSearch.remove")} onClick={actions.ask}>
+          <Icon name="trash" size={14} />
         </button>
       </div>
       {asking && (
@@ -118,7 +157,7 @@ function Row({
           </div>
         </div>
       )}
-      <TestLine state={state} />
+      <TestFailure state={state} />
     </li>
   );
 }
@@ -162,41 +201,51 @@ function EntryList({
       setText("");
     }
   };
+  // Figure 14 `.dom`: each entry a chip with its cross, then one chip to add.
   return (
     <div>
-      <ul className="srx-ep__list" aria-label={label}>
+      <ul className="srx-ws__chips" aria-label={label}>
         {items.map((item) => (
-          <li key={item} className="srx-ep__row srx-ep__row--entry">
-            <span className="srx-ep__entry">{item}</span>
+          <li key={item} className="srx-ws__chip">
+            <span>{item}</span>
             <button
               type="button"
-              className="srx-set__btn"
+              className="srx-ws__chip-x"
               aria-label={t("webSearch.entryRemove", { item })}
+              title={t("webSearch.entryRemove", { item })}
               onClick={() => void submit(items.filter((i) => i !== item))}
             >
-              {t("webSearch.remove")}
+              <Icon name="close" size={10} />
             </button>
           </li>
         ))}
+        <li className="srx-ws__chip srx-ws__chip--add">
+          <button
+            type="button"
+            className="srx-ws__chip-plus"
+            aria-label={addLabel}
+            title={addLabel}
+            disabled={text.trim() === ""}
+            onClick={() => void add()}
+          >
+            <Icon name="plus" size={11} />
+          </button>
+          <input
+            aria-label={label}
+            placeholder={placeholder}
+            value={text}
+            size={Math.min(32, Math.max(text.length, placeholder.length) + 1)}
+            aria-invalid={error !== null}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void add();
+              }
+            }}
+          />
+        </li>
       </ul>
-      <div className="srx-set__row srx-set__add">
-        <input
-          aria-label={label}
-          placeholder={placeholder}
-          value={text}
-          aria-invalid={error !== null}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void add();
-            }
-          }}
-        />
-        <button type="button" className="srx-set__btn" disabled={text.trim() === ""} onClick={() => void add()}>
-          {addLabel}
-        </button>
-      </div>
       {error !== null && (
         <p role="alert" className="srx-set__err">
           {error}
@@ -299,7 +348,7 @@ export function Search({ api }: { api: SearchApi }) {
     );
   }
   return (
-    <div className="srx-ep">
+    <div className="srx-ws">
       <p className="srx-set__soon">{t("webSearch.intro")}</p>
       {(failure !== null || list?.problem) && (
         <p role="alert" className="srx-set__alert">
@@ -307,7 +356,7 @@ export function Search({ api }: { api: SearchApi }) {
         </p>
       )}
       {list !== null && list.providers.length === 0 && <p className="srx-set__soon">{t("webSearch.empty")}</p>}
-      <ul className="srx-ep__list" aria-label={t("webSearch.listLabel")}>
+      <ul className="srx-ws__list" aria-label={t("webSearch.listLabel")}>
         {(list?.providers ?? []).map((provider) => (
           <Row
             key={provider.id}
@@ -331,17 +380,19 @@ export function Search({ api }: { api: SearchApi }) {
           />
         ))}
       </ul>
-      <button
-        type="button"
-        className="srx-set__btn"
-        onClick={() => {
-          setFormFailure(null);
-          setEditing("new");
-        }}
-      >
-        {t("webSearch.add")}
-      </button>
-      <h4>{t("webSearch.domains.title")}</h4>
+      <div>
+        <button
+          type="button"
+          className="srx-ws__btn srx-ws__btn--pri"
+          onClick={() => {
+            setFormFailure(null);
+            setEditing("new");
+          }}
+        >
+          {t("webSearch.add")}
+        </button>
+      </div>
+      <h4 className="srx-ws__sec">{t("webSearch.domains.title")}</h4>
       <p className="srx-set__soon">{t("webSearch.domains.intro")}</p>
       <EntryList
         label={t("webSearch.domains.label")}

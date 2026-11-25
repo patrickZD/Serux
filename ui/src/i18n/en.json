@@ -1110,6 +1110,8 @@
     "toggle": "Enable {{name}}",
     "keySaved": "Key saved",
     "noKey": "No key",
+    "noKeyNeeded": "No key needed",
+    "noKeySaved": "No key saved",
     "keyWillGo": "The saved key will be deleted",
     "entryRemove": "Remove {{item}}",
     "removeTitle": "Delete this search service?",
@@ -1140,6 +1142,7 @@
     },
     "test": {
       "button": "Test connection",
+      "short": "Test",
       "running": "Testing…",
       "ok": "Reachable. {{ms}} ms.",
       "notAllowed": "The network settings do not allow this service.",

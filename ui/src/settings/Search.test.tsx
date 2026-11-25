@@ -65,21 +65,41 @@ describe("Search section", () => {
     expect(screen.getByRole("button", { name: "Add search service" })).toBeTruthy();
   });
 
-  it("lists each service with its type, whether a key is saved and whether it is on", async () => {
+  it("lists each service with whether it is on and whether a key is saved, as figure 14's pills", async () => {
     setup();
     const braveRow = within(await screen.findByRole("listitem", { name: "Brave" }));
-    expect(braveRow.getByText("Key saved")).toBeTruthy();
-    expect(braveRow.getAllByText("Enabled").length).toBeGreaterThan(0);
+    expect(braveRow.getByText("Key saved").className).toContain("srx-ws__pill--ok");
+    expect(braveRow.getByText("Enabled").className).toContain("srx-ws__pill--ok");
     const labRow = within(screen.getByRole("listitem", { name: "Lab SearXNG" }));
-    expect(labRow.getByText("No key")).toBeTruthy();
-    expect(labRow.getByText("Disabled")).toBeTruthy();
+    // A self-hosted service may need no key: that is not a warning.
+    expect(labRow.getByText("No key needed").className).not.toContain("srx-ws__pill--warn");
+    expect(labRow.getByText("Disabled").className).not.toContain("srx-ws__pill--ok");
   });
 
-  it("switches a service on and off with a checkbox that names it", async () => {
+  it("warns when a hosted service has no key saved", async () => {
+    setup(listOf([{ ...brave(), hasKey: false, enabled: false }]));
+    const row = within(await screen.findByRole("listitem", { name: "Brave" }));
+    expect(row.getByText("No key saved").className).toContain("srx-ws__pill--warn");
+  });
+
+  it("writes each service's address under its name: the fixed one, or the one typed", async () => {
+    setup();
+    const braveRow = within(await screen.findByRole("listitem", { name: "Brave" }));
+    expect(braveRow.getByText("api.search.brave.com").className).toContain("srx-ws__addr");
+  });
+
+  it("switches a service on and off with a switch that names it (figure 14)", async () => {
     const api = setup();
-    const box = await screen.findByRole("checkbox", { name: "Enable Lab SearXNG" });
-    fireEvent.click(box);
+    const toggle = await screen.findByRole("switch", { name: "Enable Lab SearXNG" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
     await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith("lab", true));
+  });
+
+  it("draws Add search service as the page's primary button", async () => {
+    setup(listOf([]));
+    const add = await screen.findByRole("button", { name: "Add search service" });
+    expect(add.className).toContain("srx-ws__btn--pri");
   });
 
   it("sends a typed key once, with Save, and never shows a saved one", async () => {
@@ -153,7 +173,9 @@ describe("Search section", () => {
   it("tests a connection and shows the status and the time only, not how many results", async () => {
     const api = setup();
     fireEvent.click(within(await screen.findByRole("listitem", { name: "Brave" })).getByRole("button", { name: "Test connection" }));
-    expect(await screen.findByText("Reachable. 120 ms.")).toBeTruthy();
+    const ok = await screen.findByText("Reachable. 120 ms.");
+    // Figure 14 writes the result on the address line, after the address.
+    expect(ok.closest(".srx-ws__ds")).not.toBeNull();
     expect(api.test).toHaveBeenCalledWith("brave");
   });
 
@@ -173,6 +195,15 @@ describe("Search section", () => {
     fireEvent.click(braveRow.getByRole("button", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith("brave"));
+  });
+
+  it("shows the allowed domains as chips with their remove cross inside, and the add field as one more chip", async () => {
+    setup(listOf([], { allowedDomains: ["docs.kernel.org", "man7.org"] }));
+    const chip = (await screen.findByText("docs.kernel.org")).closest(".srx-ws__chip");
+    expect(chip).not.toBeNull();
+    expect(chip?.querySelector("button[aria-label='Remove docs.kernel.org']")).not.toBeNull();
+    const field = screen.getAllByLabelText("Allowed domains").find((e) => e.tagName === "INPUT");
+    expect(field?.closest(".srx-ws__chip--add")).not.toBeNull();
   });
 
   it("adds and removes allowed domains by sending the whole list", async () => {

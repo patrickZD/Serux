@@ -1110,6 +1110,8 @@
     "toggle": "启用 {{name}}",
     "keySaved": "密钥已保存",
     "noKey": "无密钥",
+    "noKeyNeeded": "无需密钥",
+    "noKeySaved": "未保存密钥",
     "keyWillGo": "已保存的密钥将被删除",
     "entryRemove": "移除 {{item}}",
     "removeTitle": "删除这个搜索服务？",
@@ -1140,6 +1142,7 @@
     },
     "test": {
       "button": "测试连接",
+      "short": "测试",
       "running": "测试中…",
       "ok": "连接正常，用时 {{ms}} 毫秒。",
       "notAllowed": "网络设置不允许访问这个服务。",
