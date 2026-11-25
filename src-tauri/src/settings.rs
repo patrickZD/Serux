@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serux_store::config::{
-    self, Appearance, Config, Language, Retention, Storage, TerminalSettings, Theme,
+    self, Appearance, Config, Language, Retention, SshSettings, Storage, TerminalSettings, Theme,
 };
 use serux_store::session_dir;
 
@@ -50,6 +50,10 @@ pub struct SettingsView {
     /// that does not send it leaves the stored value as it is.
     #[serde(default)]
     pub whats_new_seen: Option<String>,
+    /// Ask after an SSH password login whether to save the password (ADR-0050).
+    /// A window that does not send it leaves the stored value as it is.
+    #[serde(default)]
+    pub offer_save_password: Option<bool>,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -85,6 +89,7 @@ impl From<&Config> for SettingsView {
             font_family: c.terminal.font_family.clone(),
             confirm_close: c.terminal.confirm_close,
             whats_new_seen: c.appearance.whats_new_seen.clone(),
+            offer_save_password: Some(c.ssh.offer_save_password),
         }
     }
 }
@@ -100,6 +105,9 @@ impl SettingsView {
         let whats_new_seen = v
             .whats_new_seen
             .or_else(|| base.appearance.whats_new_seen.clone());
+        let offer_save_password = v
+            .offer_save_password
+            .unwrap_or(base.ssh.offer_save_password);
         Config {
             appearance: Appearance {
                 language: v.language,
@@ -117,6 +125,9 @@ impl SettingsView {
                 scrollback_lines: v.scrollback_lines,
                 font_family: v.font_family,
                 confirm_close: v.confirm_close,
+            },
+            ssh: SshSettings {
+                offer_save_password,
             },
             ..base
         }
@@ -233,7 +244,50 @@ mod tests {
             font_family: "MesloLGM Nerd Font".to_owned(),
             confirm_close: false,
             whats_new_seen: None,
+            offer_save_password: Some(false),
         }
+    }
+
+    #[test]
+    fn ssh_password_the_offer_setting_is_camel_case_and_survives_a_save() {
+        let d = Dir::new("offer");
+
+        set_in(&d.0, view()).expect("set");
+        let state = get_in(&d.0).expect("get");
+        let json = serde_json::to_value(&state.settings).expect("json");
+
+        assert_eq!(json["offerSavePassword"], false);
+        let text = std::fs::read_to_string(d.0.join("config.toml")).expect("read");
+        assert!(text.contains("offer_save_password = false"), "{text}");
+    }
+
+    #[test]
+    fn ssh_password_a_window_that_does_not_send_the_setting_keeps_what_is_on_disk() {
+        let d = Dir::new("offer-keep");
+        set_in(&d.0, view()).expect("set");
+
+        set_in(
+            &d.0,
+            SettingsView {
+                offer_save_password: None,
+                ..view()
+            },
+        )
+        .expect("set again");
+
+        assert_eq!(
+            get_in(&d.0).expect("get").settings.offer_save_password,
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn ssh_password_with_no_file_the_offer_is_on() {
+        let d = Dir::new("offer-default");
+        assert_eq!(
+            get_in(&d.0).expect("get").settings.offer_save_password,
+            Some(true)
+        );
     }
 
     #[test]
