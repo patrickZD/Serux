@@ -15,8 +15,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, SearchId, TagId, SLUG_MAX_LEN};
+use serux_types::permission::Mode;
 
 use crate::json_file::{read_json, write_json};
+use crate::rules::StoredRule;
 use crate::ssh_password::SshTarget;
 use crate::StoreError;
 
@@ -88,6 +90,45 @@ pub struct Device {
     /// normal form (ADR-0050). No password is here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ssh_passwords: Vec<SshTarget>,
+    /// Rules this device keeps, from "do not ask again for this device" (DESIGN.md
+    /// 4.8.3). Written only when there are some. A rule that is out of range is
+    /// left out when the file is read.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient_rules"
+    )]
+    pub rules: Vec<StoredRule>,
+    /// The mode a connection to this device starts in, when it is not `ask`. Only
+    /// `observe` is stored: `ask` is what absence means and `auto` is never a
+    /// default (DESIGN.md 4.8.1).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_mode"
+    )]
+    pub default_mode: Option<Mode>,
+}
+
+/// Read the rules of a device one by one: a rule that does not parse or is out of
+/// range is dropped, so one bad rule does not make the whole device book unreadable.
+fn lenient_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<StoredRule>, D::Error> {
+    let raw: Vec<serde_json::Value> = Vec::deserialize(d)?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(raw
+        .into_iter()
+        .filter_map(|v| serde_json::from_value::<StoredRule>(v).ok())
+        .filter(|r| r.check().is_ok() && seen.insert(r.id.clone()))
+        .collect())
+}
+
+/// `default_mode` as the file says it, or nothing: `auto` and anything unknown read
+/// as the default `ask`, never as a refusal to open the file.
+fn lenient_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Mode>, D::Error> {
+    let raw: Option<serde_json::Value> = Option::deserialize(d)?;
+    Ok(raw
+        .and_then(|v| serde_json::from_value::<Mode>(v).ok())
+        .filter(|m| m.can_be_default() && *m != Mode::Ask))
 }
 
 /// The AI settings the device window edits. Replaces the stored values as a whole.
@@ -249,6 +290,8 @@ impl DeviceBook {
             custom_terms: Vec::new(),
             web_consent: Vec::new(),
             ssh_passwords: Vec::new(),
+            rules: Vec::new(),
+            default_mode: None,
         });
         self.devices
             .last()
@@ -362,6 +405,41 @@ impl DeviceBook {
             .iter()
             .flat_map(|d| d.ssh_passwords.iter().map(|t| (d.id.clone(), t.clone())))
             .collect()
+    }
+
+    /// Keep a rule on this device (DESIGN.md 4.8.3). A second rule with the same id
+    /// replaces the first, so asking to stop asking twice leaves one rule.
+    pub fn add_rule(&mut self, id: &DeviceId, rule: StoredRule) -> Result<(), StoreError> {
+        rule.check().map_err(StoreError::InvalidInput)?;
+        let device = self.find_mut(id)?;
+        device.rules.retain(|r| r.id != rule.id);
+        device.rules.push(rule);
+        Ok(())
+    }
+
+    /// Drop a rule of this device by its id. `Ok(false)` when it has no such rule.
+    pub fn remove_rule(&mut self, id: &DeviceId, rule_id: &str) -> Result<bool, StoreError> {
+        let device = self.find_mut(id)?;
+        let before = device.rules.len();
+        device.rules.retain(|r| r.id != rule_id);
+        Ok(device.rules.len() != before)
+    }
+
+    /// Set the mode this device starts in. `None` and `Ask` both mean the default and
+    /// store nothing. `Auto` is refused: it lasts one session and is never a default.
+    pub fn set_default_mode(
+        &mut self,
+        id: &DeviceId,
+        mode: Option<Mode>,
+    ) -> Result<(), StoreError> {
+        if mode.is_some_and(|m| !m.can_be_default()) {
+            return Err(StoreError::InvalidInput(
+                "auto cannot be the default mode of a device".to_owned(),
+            ));
+        }
+        let device = self.find_mut(id)?;
+        device.default_mode = mode.filter(|m| *m != Mode::Ask);
+        Ok(())
     }
 
     fn find_mut(&mut self, id: &DeviceId) -> Result<&mut Device, StoreError> {
@@ -479,6 +557,7 @@ mod tests {
     use super::*;
     use crate::testutil::TempDir;
     use serux_types::ids::validate_slug;
+    use serux_types::permission::RuleDecision;
 
     fn name_only(name: &str) -> DeviceInput {
         DeviceInput {
@@ -1269,5 +1348,174 @@ mod tests {
                 (ids[1].clone(), target("admin", "10.0.0.6", 22)),
             ]
         );
+    }
+
+    // --- rules and the default mode (T124, DESIGN.md 4.8.3, 4.13.3) --------------
+
+    fn stored(id: &str, decision: RuleDecision, pattern: &str) -> StoredRule {
+        StoredRule {
+            id: id.to_owned(),
+            decision,
+            console: None,
+            pattern: pattern.to_owned(),
+            note: None,
+        }
+    }
+
+    fn book_with_one() -> (DeviceBook, DeviceId) {
+        let mut book = DeviceBook::default();
+        let id = book.create(name_only("Thor")).unwrap().id.clone();
+        (book, id)
+    }
+
+    fn device_json(extra: &str) -> String {
+        format!(r#"{{"schema_version":1,"devices":[{{"id":"thor","name":"Thor"{extra}}}]}}"#)
+    }
+
+    fn load_text(text: &str) -> DeviceBook {
+        let dir = TempDir::new();
+        std::fs::write(dir.path().join(DEVICES_FILE), text).unwrap();
+        DeviceBook::load(dir.path()).unwrap()
+    }
+
+    #[test]
+    fn a_device_has_no_rules_and_no_default_mode_until_given() {
+        let (book, id) = book_with_one();
+        let device = book.get(&id).unwrap();
+        assert!(device.rules.is_empty());
+        assert_eq!(device.default_mode, None);
+    }
+
+    #[test]
+    fn nothing_is_written_for_an_empty_set_of_rules_or_the_default_mode() {
+        let dir = TempDir::new();
+        let (book, _) = book_with_one();
+        book.save(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+        assert!(!text.contains("\"rules\""), "{text}");
+        assert!(!text.contains("default_mode"), "{text}");
+    }
+
+    #[test]
+    fn rules_and_the_default_mode_are_written_and_read_back() {
+        let dir = TempDir::new();
+        let (mut book, id) = book_with_one();
+        book.add_rule(&id, stored("dev-allow-ls", RuleDecision::Allow, "ls *"))
+            .unwrap();
+        book.set_default_mode(&id, Some(Mode::Observe)).unwrap();
+        book.save(dir.path()).unwrap();
+
+        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+        assert!(text.contains("\"default_mode\": \"observe\""), "{text}");
+        assert!(text.contains("\"match\": \"ls *\""), "{text}");
+
+        let back = DeviceBook::load(dir.path()).unwrap();
+        let device = back.get(&id).unwrap();
+        assert_eq!(device.default_mode, Some(Mode::Observe));
+        assert_eq!(
+            device.rules,
+            vec![stored("dev-allow-ls", RuleDecision::Allow, "ls *")]
+        );
+    }
+
+    #[test]
+    fn a_file_from_before_these_fields_reads_without_them() {
+        let book = load_text(&device_json(""));
+        let device = &book.list()[0];
+        assert!(device.rules.is_empty());
+        assert_eq!(device.default_mode, None);
+    }
+
+    #[test]
+    fn a_default_mode_that_is_not_observe_reads_as_the_default_and_does_not_fail_the_file() {
+        for value in ["\"ask\"", "\"auto\"", "\"yolo\"", "7", "null", "[]"] {
+            let book = load_text(&device_json(&format!(",\"default_mode\":{value}")));
+            assert_eq!(book.list()[0].default_mode, None, "{value}");
+        }
+        let book = load_text(&device_json(",\"default_mode\":\"observe\""));
+        assert_eq!(book.list()[0].default_mode, Some(Mode::Observe));
+    }
+
+    #[test]
+    fn a_rule_that_is_out_of_range_is_left_out_and_the_others_are_kept() {
+        let rules = r#","rules":[
+            {"id":"ok","decision":"ask","match":"ls *"},
+            {"id":"bad-decision","decision":"yolo","match":"ls"},
+            {"id":"no-match","decision":"ask"},
+            {"id":"star-in-the-middle","decision":"ask","match":"ls * x"},
+            {"id":"ok","decision":"deny","match":"cat"},
+            {"id":"fine-too","decision":"deny","match":"reboot"}]"#;
+        let book = load_text(&device_json(rules));
+        let ids: Vec<&str> = book.list()[0].rules.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["ok", "fine-too"]);
+    }
+
+    #[test]
+    fn asking_not_to_ask_twice_keeps_one_rule() {
+        let (mut book, id) = book_with_one();
+        book.add_rule(&id, stored("a", RuleDecision::Allow, "ls *"))
+            .unwrap();
+        book.add_rule(&id, stored("a", RuleDecision::Allow, "ls *"))
+            .unwrap();
+        assert_eq!(book.get(&id).unwrap().rules.len(), 1);
+    }
+
+    #[test]
+    fn a_rule_out_of_range_is_refused_and_the_device_is_untouched() {
+        let (mut book, id) = book_with_one();
+        for bad in [
+            stored("", RuleDecision::Ask, "ls"),
+            stored("a", RuleDecision::Ask, ""),
+            stored("a", RuleDecision::Ask, "ls * x"),
+        ] {
+            assert!(matches!(
+                book.add_rule(&id, bad),
+                Err(StoreError::InvalidInput(_))
+            ));
+        }
+        assert!(book.get(&id).unwrap().rules.is_empty());
+    }
+
+    #[test]
+    fn a_rule_is_removed_by_id() {
+        let (mut book, id) = book_with_one();
+        book.add_rule(&id, stored("a", RuleDecision::Ask, "ls *"))
+            .unwrap();
+        assert!(book.remove_rule(&id, "a").unwrap());
+        assert!(!book.remove_rule(&id, "a").unwrap());
+        assert!(book.get(&id).unwrap().rules.is_empty());
+    }
+
+    #[test]
+    fn rules_and_the_default_mode_of_an_unknown_device_are_refused() {
+        let mut book = DeviceBook::default();
+        let ghost = DeviceId::new("ghost").unwrap();
+        assert!(matches!(
+            book.add_rule(&ghost, stored("a", RuleDecision::Ask, "ls")),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            book.remove_rule(&ghost, "a"),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            book.set_default_mode(&ghost, Some(Mode::Observe)),
+            Err(StoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn auto_cannot_be_the_default_and_ask_stores_nothing() {
+        let (mut book, id) = book_with_one();
+        assert!(matches!(
+            book.set_default_mode(&id, Some(Mode::Auto)),
+            Err(StoreError::InvalidInput(_))
+        ));
+        book.set_default_mode(&id, Some(Mode::Observe)).unwrap();
+        book.set_default_mode(&id, Some(Mode::Ask)).unwrap();
+        assert_eq!(book.get(&id).unwrap().default_mode, None);
+        book.set_default_mode(&id, Some(Mode::Observe)).unwrap();
+        book.set_default_mode(&id, None).unwrap();
+        assert_eq!(book.get(&id).unwrap().default_mode, None);
     }
 }

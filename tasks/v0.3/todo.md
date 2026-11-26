@@ -90,7 +90,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-policy decide`（表驱动覆盖矩阵的每一格）；`GATE`。
   - 依赖：T122。文件：`crates/serux-policy/src/rules.rs`、`crates/serux-policy/src/decide.rs`、测试。规模：M。
 
-- [ ] **T124 `serux-store`：`rules.toml` 与设备档案的 `rules`、`default_mode`**
+- [x] **T124 `serux-store`：`rules.toml` 与设备档案的 `rules`、`default_mode`**
   - 验收：`<CONFIG_DIR>/rules.toml` 按 §4.8.3 格式读写，未知键和越界值的处理按 T112 写进 §4.13 的规则；`devices.json` 的设备加可选 `rules`、`default_mode`（只能是 `observe` 或 `ask`），为空不写出，旧版本读到时忽略；写入走临时文件加改名；规则变化写 `rule.changed`。
   - Verify：`cargo test -p serux-store rules device`（旧文件、新文件、坏文件）；`GATE`。
   - 依赖：C0。文件：`crates/serux-store/src/rules.rs`、`crates/serux-store/src/device.rs`、测试。规模：M。
