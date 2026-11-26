@@ -283,6 +283,33 @@ impl AuditSink for crate::device_session::DeviceSessions {
     }
 }
 
+/// Feeds the events of an AI action to a device's audit log (T126, RL-10).
+/// `NoSession` counts as a failure: with no log to write to, the action is refused.
+pub struct ActionAudit<'a> {
+    pub sink: &'a dyn AuditSink,
+    pub device: &'a str,
+}
+
+impl serux_console::ActionLog for ActionAudit<'_> {
+    fn append(&self, event: serux_console::ActionEvent) -> Result<(), serux_console::AuditFailure> {
+        let mut payload = event.payload;
+        if let Some(map) = payload.as_object_mut() {
+            // The store keeps `action_id` in the payload until the sinks take it as a field.
+            map.insert("action_id".into(), serde_json::json!(event.action_id));
+            map.insert("connection".into(), serde_json::json!(event.connection));
+        }
+        let entry = AuditEntry {
+            ts: OffsetDateTime::now_utc(),
+            event_type: event.event_type,
+            actor: event.actor,
+            payload,
+        };
+        self.sink
+            .append(self.device, entry)
+            .map_err(|_| serux_console::AuditFailure)
+    }
+}
+
 /// What the device window sends for the "AI egress" section. camelCase on the wire.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -767,5 +794,78 @@ mod tests {
             .collect();
 
         assert_eq!(from_redactor, REDACTION_CATEGORIES.to_vec());
+    }
+
+    fn approved_ls() -> serux_policy::Approved<serux_policy::AiAction> {
+        use serux_policy::{ConsoleAccepts, Context, Nonce, Outcome, Source};
+        let ctx = Context {
+            mode: serux_types::permission::Mode::Auto,
+            console: ConsoleAccepts::Yes,
+            console_kind: serux_policy::LINUX_SHELL,
+            rules: &[],
+            profile: &[],
+        };
+        let action = serux_policy::AiAction {
+            id: "act-1".into(),
+            connection: "ssh:thor".into(),
+            command: "ls".into(),
+        };
+        let mut book = serux_policy::ApprovalBook::default();
+        match book
+            .submit(action, Source::Ai, &ctx, Nonce::from_random([1; 16]))
+            .unwrap()
+            .1
+        {
+            Outcome::Approved(a) => a,
+            other => panic!("wanted approved, got {other:?}"),
+        }
+    }
+
+    fn plan_ls() -> serux_console::SendPlan {
+        serux_console::SendPlan {
+            channel: serux_console::Channel::Serial,
+            wire: b"ls\n".to_vec(),
+            sent_text: "ls\n".into(),
+            write_owner: "ai".into(),
+        }
+    }
+
+    #[test]
+    fn audit_action_events_reach_the_device_log_with_the_action_id() {
+        use serux_transport::mem_link::ConsoleMode;
+        let sink = FakeSink::default();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let log = ActionAudit {
+            sink: &sink,
+            device: "thor",
+        };
+
+        serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
+
+        assert_eq!(
+            sink.types(),
+            vec![EventType::ActionApproved, EventType::ActionStarted]
+        );
+        assert_eq!(sink.payload(1)["action_id"], "act-1");
+        assert_eq!(link.written(), b"ls\n");
+    }
+
+    #[test]
+    fn audit_action_refused_when_the_log_cannot_be_written() {
+        use serux_transport::mem_link::ConsoleMode;
+        for e in [AuditError::Failed, AuditError::NoSession] {
+            let sink = FakeSink::default();
+            sink.fail_with(Some(e));
+            let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+            let log = ActionAudit {
+                sink: &sink,
+                device: "thor",
+            };
+
+            let r = serux_console::execute(approved_ls(), plan_ls(), &*link, &log);
+
+            assert!(matches!(r, Err(serux_console::ExecError::Audit)));
+            assert!(link.written().is_empty());
+        }
     }
 }

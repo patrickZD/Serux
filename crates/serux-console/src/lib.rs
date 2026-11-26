@@ -1,8 +1,10 @@
 //! Console profiles, state machine, executor, writer lease. See DESIGN.md section 4.2.
 
+mod execute;
+
 #[cfg(test)]
-mod tests {
-    /// Smoke test: the crate compiles and the test harness runs.
-    #[test]
-    fn crate_builds_and_tests_run() {}
-}
+mod execute_tests;
+
+pub use execute::{
+    execute, ActionEvent, ActionLog, AuditFailure, Channel, ExecError, Finish, SendPlan, Started,
+};

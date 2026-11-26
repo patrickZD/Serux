@@ -4751,8 +4751,10 @@ dependencies = [
  "serde",
  "serde_json",
  "serux-agent",
+ "serux-console",
  "serux-llm",
  "serux-network",
+ "serux-policy",
  "serux-pty",
  "serux-store",
  "serux-term",
@@ -4770,6 +4772,12 @@ dependencies = [
 [[package]]
 name = "serux-console"
 version = "0.2.5"
+dependencies = [
+ "serde_json",
+ "serux-policy",
+ "serux-transport",
+ "serux-types",
+]
 
 [[package]]
 name = "serux-llm"

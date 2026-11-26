@@ -5,3 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+serux-types = { path = "../serux-types" }
+serux-transport = { path = "../serux-transport" }
+serux-policy = { path = "../serux-policy" }
+serde_json = "=1.0.154"

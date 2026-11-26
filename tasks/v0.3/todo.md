@@ -105,7 +105,7 @@ product_version: v0.3
 - [ ] 分类表和判定矩阵交给你单独评审；`GATE` 通过。
 ## 阶段 3 审计与 SSH exec
 
-- [ ] **T126 先写审计再发字节（AC-162）**
+- [x] **T126 先写审计再发字节（AC-162）**
   - 验收：`serux-console` 的唯一执行入口只接受 `Approved<AiAction>`，先写 `action.approved`、`action.started` 并确认落盘，再调用传输层；注入审计写入失败时动作被拒，连接收到的字节为 0；每个动作的事件依次是 `action.proposed`、`action.decided`、`action.approved` 或 `action.rejected`、`action.started`、`action.finished`，被拒绝的没有后三条；payload 字段按 T112 写进 §4.13 的内容；凭据只记事件，不记内容和长度。
   - Verify：`cargo test -p serux-console audit_first`（`MemLink` 统计收到的字节）；`cargo test -p serux-app audit`；`GATE`。
   - 依赖：T125。文件：`crates/serux-console/src/execute.rs`、`crates/serux-console/Cargo.toml`、`src-tauri/src/audit_queue.rs`、测试。规模：M。
