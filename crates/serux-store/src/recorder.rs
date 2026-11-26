@@ -11,12 +11,13 @@ use std::io::Write;
 use std::sync::Mutex;
 
 use serux_types::event::{Actor, EventType};
-use serux_types::frame::Direction;
+use serux_types::frame::{Direction, Stream};
 use serux_types::ids::ConnectionId;
 use serux_types::secret::WriteBytes;
 use time::OffsetDateTime;
 
 use crate::events::{EventDraft, EventWriter};
+use crate::frame_codec::exec_frame;
 use crate::frame_writer::FrameWriter;
 use crate::StoreError;
 
@@ -72,6 +73,14 @@ enum Item {
     },
     /// Only the fact that a credential went through. Its bytes are never held here.
     Secret { dir: Direction, ts: OffsetDateTime },
+    /// Output of one SSH exec action. It shares the queue and the file with the
+    /// terminal bytes, so the log keeps one order (T128).
+    Exec {
+        action: String,
+        stream: Stream,
+        ts: OffsetDateTime,
+        bytes: Vec<u8>,
+    },
 }
 
 impl Recorder {
@@ -119,6 +128,35 @@ impl Recorder {
         Submit::Queued
     }
 
+    /// Queue a chunk of exec output. Same limits as `submit`: it never waits for
+    /// the disk, and a chunk that does not fit is dropped and counted in the gap.
+    pub fn submit_exec(
+        &self,
+        action: &str,
+        stream: Stream,
+        ts: OffsetDateTime,
+        bytes: &[u8],
+    ) -> Submit {
+        if bytes.is_empty() {
+            return Submit::Queued;
+        }
+        let mut state = lock(&self.state);
+        if state.queued_bytes.saturating_add(bytes.len()) > self.limit {
+            state.dropped_bytes += bytes.len() as u64;
+            state.dropped_chunks += 1;
+            return Submit::Dropped;
+        }
+        state.queued_bytes += bytes.len();
+        state.items.push_back(Item::Exec {
+            action: action.to_owned(),
+            stream,
+            ts,
+            bytes: bytes.to_vec(),
+        });
+        Submit::Queued
+    }
+
+    /// Write everything queued, then one `log.gap` event if bytes were dropped
     /// Write everything queued, then one `log.gap` event if bytes were dropped
     /// since the last drain. The event marks that the log is missing bytes in
     /// this window. It does not say exactly where.
@@ -190,7 +228,7 @@ impl Recorder {
 
 fn item_len(item: &Item) -> usize {
     match item {
-        Item::Data { bytes, .. } => bytes.len(),
+        Item::Data { bytes, .. } | Item::Exec { bytes, .. } => bytes.len(),
         Item::Secret { .. } => 0,
     }
 }
@@ -209,6 +247,12 @@ fn write_items(
             Item::Secret { dir, ts } => {
                 frames.write_bytes(*dir, *ts, &WriteBytes::secret(Vec::new()))
             }
+            Item::Exec {
+                action,
+                stream,
+                ts,
+                bytes,
+            } => frames.write_frame(&exec_frame(action, *stream, *ts, bytes)),
         };
         if let Err(e) = result {
             // Hand the unwritten item back to the caller's queue.
@@ -260,6 +304,51 @@ mod tests {
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn recording_exec_output_is_kept_in_order_among_terminal_frames() {
+        let dir = TempDir::new();
+        let path = dir.path().join("conn.jsonl");
+        let mut frames = FrameWriter::open(&path).unwrap();
+        let mut buf = Vec::new();
+        let rec = Recorder::with_limit(conn(), 1000);
+        rec.submit(Direction::Rx, ts(), &WriteBytes::Plain(b"term".to_vec()));
+        rec.submit_exec("a1", Stream::Stdout, ts(), b"out");
+        rec.submit_exec("a1", Stream::Stderr, ts(), b"err");
+        rec.submit(Direction::Rx, ts(), &WriteBytes::Plain(b"more".to_vec()));
+
+        rec.drain(&mut frames, &mut events_into(&mut buf), ts())
+            .unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let got = read_frames(&text).unwrap().frames;
+        let tags: Vec<_> = got.iter().map(|f| f.stream).collect();
+        assert_eq!(
+            tags,
+            [None, Some(Stream::Stdout), Some(Stream::Stderr), None]
+        );
+        let output =
+            crate::action_output::read_action_output(text.as_bytes(), "a1", 0, 100).unwrap();
+        assert_eq!(output.bytes, b"outerr");
+    }
+
+    #[test]
+    fn exec_output_that_does_not_fit_is_dropped_and_counted_like_terminal_bytes() {
+        let dir = TempDir::new();
+        let mut frames = FrameWriter::open(&dir.path().join("conn.jsonl")).unwrap();
+        let mut buf = Vec::new();
+        let rec = Recorder::with_limit(conn(), 4);
+        assert_eq!(
+            rec.submit_exec("a1", Stream::Stdout, ts(), b"abcdef"),
+            Submit::Dropped
+        );
+
+        let report = rec
+            .drain(&mut frames, &mut events_into(&mut buf), ts())
+            .unwrap();
+
+        assert_eq!(report.gap.map(|g| g.dropped_bytes), Some(6));
     }
 
     #[test]

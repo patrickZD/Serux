@@ -20,11 +20,11 @@ use serux_store::frame_writer::FrameWriter;
 use serux_store::meta::{
     write_meta, ConnectionConfig, ConnectionSnapshot, DeviceSnapshot, SessionMeta, SCHEMA_VERSION,
 };
-use serux_store::recorder::Recorder;
+use serux_store::recorder::{Recorder, Submit};
 use serux_store::session_dir::{self, SessionDir};
 use serux_transport::ByteLink;
 use serux_types::event::{connection_state_payload, Actor, EventType};
-use serux_types::frame::Direction;
+use serux_types::frame::{Direction, Stream};
 use serux_types::ids::ConnectionId;
 use serux_types::secret::WriteBytes;
 use serux_types::status::ConnectionStatus;
@@ -284,6 +284,31 @@ impl DeviceSessions {
         }
     }
 
+    /// Queue a chunk of exec output for the connection's log (T128). Unlike
+    /// terminal bytes it must not be lost to a burst: when the queue is full the
+    /// queue is written out and the chunk is tried once more.
+    pub fn record_exec(
+        &self,
+        device: &str,
+        connection: &ConnectionId,
+        action: &str,
+        stream: Stream,
+        ts: OffsetDateTime,
+        bytes: &[u8],
+    ) {
+        let recorder = lock(&self.inner)
+            .get(device)
+            .and_then(|s| s.open.get(&connection.to_string()))
+            .map(|o| Arc::clone(&o.recorder));
+        let Some(recorder) = recorder else { return };
+        if recorder.submit_exec(action, stream, ts, bytes) == Submit::Dropped {
+            // A failed flush leaves the queue as it was; the retry then drops and
+            // counts the chunk in a `log.gap` event, as for any other bytes.
+            let _ = self.flush(device, ts);
+            recorder.submit_exec(action, stream, ts, bytes);
+        }
+    }
+
     /// Append one audit event to the device's open session (T54: redaction
     /// change events). Fails when the device has no open session.
     pub fn append_event(
@@ -294,15 +319,21 @@ impl DeviceSessions {
         use crate::audit_queue::AuditError;
         let mut map = lock(&self.inner);
         let session = map.get_mut(device).ok_or(AuditError::NoSession)?;
+        let mut payload = entry.payload;
+        // An action event names its action in the payload; the log keeps it as a
+        // field of its own so the events of one action can be found (T126).
+        let action_id = take_string(&mut payload, "action_id");
+        let connection_id =
+            take_string(&mut payload, "connection").and_then(|c| c.parse::<ConnectionId>().ok());
         session
             .events
             .append(EventDraft {
                 ts: entry.ts,
                 event_type: entry.event_type,
                 actor: entry.actor,
-                connection_id: None,
-                action_id: None,
-                payload: entry.payload,
+                connection_id,
+                action_id,
+                payload,
             })
             .map(|_| ())
             .map_err(|_| AuditError::Failed)
@@ -347,6 +378,12 @@ impl DeviceSessions {
             None => Ok(()),
         }
     }
+}
+
+/// Remove `key` from a JSON object and return it when it was a string.
+fn take_string(payload: &mut serde_json::Value, key: &str) -> Option<String> {
+    let removed = payload.as_object_mut()?.remove(key)?;
+    removed.as_str().map(str::to_owned)
 }
 
 impl DeviceSession {
@@ -956,6 +993,72 @@ mod tests {
             assert!(!text.contains(&hex), "hex in a session file");
         }
         assert_eq!(searched, 3, "meta, events and one connection log");
+    }
+
+    #[test]
+    fn exec_output_lands_in_the_connection_log_and_can_be_read_back() {
+        let home = Home::new("exec-output");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+        let id = ssh("10.0.0.5").id;
+
+        sessions.record_exec("thor-a", &id, "act-1", Stream::Stdout, at(1), b"hello ");
+        sessions.record_exec("thor-a", &id, "act-1", Stream::Stderr, at(2), b"world");
+        sessions.flush("thor-a", at(3)).unwrap();
+
+        let log = std::fs::read(dir.join("conn-ssh-10-0-0-5.jsonl")).unwrap();
+        let got = serux_store::action_output::read_action_output(log.as_slice(), "act-1", 0, 100)
+            .unwrap();
+        assert_eq!(got.bytes, b"hello world");
+    }
+
+    #[test]
+    fn a_full_queue_is_written_out_so_exec_output_is_not_lost_in_a_burst() {
+        let home = Home::new("exec-burst");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+        let id = ssh("10.0.0.5").id;
+        let chunk = vec![b'x'; 1024 * 1024];
+
+        for _ in 0..20 {
+            sessions.record_exec("thor-a", &id, "act-1", Stream::Stdout, at(1), &chunk);
+        }
+        sessions.flush("thor-a", at(2)).unwrap();
+
+        let log = std::fs::read(dir.join("conn-ssh-10-0-0-5.jsonl")).unwrap();
+        let got =
+            serux_store::action_output::read_action_output(log.as_slice(), "act-1", 0, 1).unwrap();
+        assert_eq!(got.total_bytes, 20 * 1024 * 1024);
+    }
+
+    #[test]
+    fn an_action_event_keeps_its_action_id_as_a_field_of_the_log() {
+        use crate::audit_queue::AuditEntry;
+        let home = Home::new("action-field");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let dir = sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+
+        sessions
+            .append_event(
+                "thor-a",
+                AuditEntry {
+                    ts: at(1),
+                    event_type: EventType::ActionStarted,
+                    actor: serux_types::event::Actor::System,
+                    payload: serde_json::json!({"action_id": "act-1", "connection": "ssh:10.0.0.5", "sent": "ls"}),
+                },
+            )
+            .unwrap();
+
+        let events = std::fs::read_to_string(dir.join("events.jsonl")).unwrap();
+        let line = events
+            .lines()
+            .find(|l| l.contains("action.started"))
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(v["action_id"], "act-1");
+        assert!(v["payload"].get("action_id").is_none());
+        assert_eq!(v["payload"]["sent"], "ls");
     }
 
     #[test]
