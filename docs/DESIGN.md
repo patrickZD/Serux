@@ -1371,6 +1371,7 @@ credential_prompts = [
   { kind = "sudo_password", pattern = '\[sudo\] password for [^:]+: $' },
 ]
 pager_patterns = ['--More--', '\(END\)']
+boot_patterns = ['^\[\s*\d+\.\d+\]', '^Booting Linux', '^Starting kernel', '^\[\s*(OK|FAILED)\s*\]']
 interrupt = "\u0003"
 
 [completion]
@@ -1394,7 +1395,10 @@ flags = ["--vacuum-size", "--vacuum-time", "--rotate", "--flush"]
 
 字段约束：
 
-- 正则在加载时编译，失败则整个文件被拒绝，内置版本继续生效。
+- 正则在加载时编译，失败则整个文件被拒绝，内置版本继续生效。`completion` 里的 `template` 必须同时含 `{cmd}` 和 `{nonce}`，`begin_pattern`、`end_pattern` 必须含 `{nonce}`，并在代入一个样例值后能编译。`schema_version` 高于本版本认识的值时整份拒绝。
+- `boot_patterns`（可选，默认为空）：对已完成的行匹配，匹配则状态机判为启动输出（`boot_log`）。只在状态为 `unknown` 或 `boot_log` 时生效，所以一页分页器输出里的内核时间戳不会被当成启动。
+- `credential_prompts` 按书写顺序取第一个匹配，更具体的（`sudo_password`）要写在通用的（`password`）前面。
+- `classify` 条目本版（T130）还不读取，写了也被忽略；T137 把它们接进 `serux-policy` 的 `ProfileRule`。内置风险表已覆盖 Linux 命令。
 - `classify` 条目：`commands` 按 argv 前缀匹配。`flags_of` 加 `flags` 表示该命令带任一所列参数时取此等级。
 - `classify` 只能把风险调高，不能把内置分类调低（RL-14）。
 - 内置配置文件随程序发布（编译进二进制）。FAE 自定义文件放在 `<CONFIG_DIR>/profiles/`，按 `id` 覆盖内置文件中允许覆盖的字段。

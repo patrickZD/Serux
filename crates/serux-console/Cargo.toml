@@ -4,11 +4,24 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+# The fake console, for the tests of other crates (plan PD1). Never enabled in a release.
+testkit = []
+
 [dependencies]
 serux-types = { path = "../serux-types" }
 serux-transport = { path = "../serux-transport" }
 serux-policy = { path = "../serux-policy" }
+serux-term = { path = "../serux-term" }
 serde_json = "=1.0.154"
+# `sync` for the `broadcast` receiver the fake console hands out.
+tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+# Same versions as serux-store; no new crate in the lock (approved 2026-11-26). The
+# console profiles are TOML data files (ADR-0006).
+serde = { version = "=1.0.229", features = ["derive"] }
+toml = "=1.2.1"
+# Same version and features as serux-store; no new crate in the lock (T130).
+regex = { version = "=1.13.1", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
 
 [dev-dependencies]
 # Test only: `#[tokio::test]` for the async exec path. Same version as the other crates.

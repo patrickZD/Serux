@@ -1,0 +1,11 @@
+{"note":"Sanitized. The first page of `dmesg | more` is full of kernel timestamps, which must not read as boot output while a pager prompt is on the last line."}
+{"rx":"root@thor:~# "}
+{"expect":"shell_idle"}
+{"rx":"dmesg | more\r\n"}
+{"expect":"busy"}
+{"rx":"[    0.000000] Linux version 6.1.0\r\n[    0.000001] CPU: ARMv8 Processor\r\n--More--"}
+{"expect":"pager"}
+{"rx":"\r        \r[    0.200000] later line\r\n--More--"}
+{"expect":"pager"}
+{"rx":"\r\nroot@thor:~# "}
+{"expect":"shell_idle"}

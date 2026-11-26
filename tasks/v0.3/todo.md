@@ -130,7 +130,7 @@ product_version: v0.3
 - [ ] 测试 SSH 服务器上一条批准的命令端到端：审计、执行、会话记录、`read_action_output`、sudo。贴出测试输出。
 ## 阶段 4 串口控制台
 
-- [ ] **T130 fake console、`linux-posix` 配置文件与状态机（AC-165 前半）**
+- [x] **T130 fake console、`linux-posix` 配置文件与状态机（AC-165 前半）**
   - 验收：第一步给 `serux-console` 加 `regex =1.13.1`，跑 `cargo deny check licenses` 和 `check-deps.py`，`Cargo.lock` 的 crate 列表不变，否则停下问；`testkit` 模块提供 fake console（plan §2、PD1）；`linux-posix` 编译进二进制，正则加载时编译，失败整份拒绝；状态机实现 spec §3.1 列出的 9 个状态；录制的启动、登录、shell、分页器、vim 输出（已脱敏）回放后，状态序列和人工标注一致；`shell_idle` 以外的状态下 `run_command` 返回带当前状态的拒绝。
   - Verify：`cargo test -p serux-console state`（回放用例）；`cargo deny check licenses`；`python -I tools/check-deps.py`；`GATE`。
   - 依赖：T125。文件：`crates/serux-console/`、`tests/fixtures/`（新的回放录制）。规模：L。

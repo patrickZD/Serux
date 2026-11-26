@@ -1,0 +1,23 @@
+{"note":"Sanitized: invented host `thor`, no real address or serial number. A bootloader banner is not a Linux boot line, so the state stays unknown."}
+{"rx":"U-Boot SPL 2024.01 (Jan 01 2024 - 00:00:00 +0000)\r\n"}
+{"expect":"unknown"}
+{"rx":"Starting kernel ...\r\n\r\n"}
+{"expect":"boot_log"}
+{"rx":"[    0.000000] Booting Linux on physical CPU 0x0\r\n[    0.000000] Linux version 6.1.0 (build@host)\r\n"}
+{"expect":"boot_log"}
+{"rx":"[  OK  ] Reached target Multi-User System.\r\n"}
+{"expect":"boot_log"}
+{"rx":"\r\nthor login: "}
+{"expect":"login_prompt"}
+{"rx":"root\r\n"}
+{"expect":"busy"}
+{"rx":"Password: "}
+{"expect":"credential_prompt"}
+{"rx":"\r\n"}
+{"expect":"busy"}
+{"rx":"Last login: Mon Nov 24 09:00:00 on ttyS0\r\nroot@thor:~# "}
+{"expect":"shell_idle"}
+{"rx":"ls\r\n"}
+{"expect":"busy"}
+{"rx":"bin  etc  home\r\nroot@thor:~# "}
+{"expect":"shell_idle"}

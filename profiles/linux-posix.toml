@@ -1,0 +1,41 @@
+# Built-in console profile for a POSIX shell on Linux (DESIGN.md 4.6.1, ADR-0006).
+# Compiled into the binary. Every pattern is compiled when the file is loaded, and
+# one that does not compile rejects the whole file.
+
+schema_version = 1
+id = "linux-posix"
+kind = "linux_shell"
+display_name = "Linux shell (POSIX)"
+line_ending = "\r"
+char_delay_ms = 0
+
+# Matched against the last, unfinished line of output.
+prompt_patterns = ['[$#] $']
+
+# Matched against each finished line. Kernel timestamps, the boot loader's hand-over
+# and init's status lines show that the board is still booting.
+boot_patterns = [
+  '^\[\s*\d+\.\d+\]',
+  '^Booting Linux',
+  '^Starting kernel',
+  '^\[\s*(OK|FAILED)\s*\]',
+]
+
+# The first match wins, so the specific sudo prompt comes before the general one.
+credential_prompts = [
+  { kind = "login_user", pattern = 'login: $' },
+  { kind = "sudo_password", pattern = '\[sudo\] password for [^:]+: $' },
+  { kind = "password", pattern = '(?i)password[^:\n]*: $' },
+]
+
+pager_patterns = ['--More--', '\(END\)']
+interrupt = "\u0003"
+
+[completion]
+strategy = "sentinel"
+# {cmd}: approved command. {nonce}: per-action random hex.
+template = " printf '\\n__SRX_B_%s__\\n' {nonce}; {cmd}; printf '\\n__SRX_E_%s_%d__\\n' {nonce} $?"
+begin_pattern = '__SRX_B_{nonce}__'
+end_pattern = '__SRX_E_{nonce}_(\d+)__'
+fallback = "prompt"
+quiet_ms = 1500
