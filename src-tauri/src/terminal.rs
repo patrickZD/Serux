@@ -9,9 +9,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use serux_console::{ConsoleState, Profile, StateMachine};
 use serux_term::encoding::{DisplayFilter, View};
 use serux_term::line_log::Charset;
 use serux_transport::mem_link::ConsoleMode;
@@ -74,9 +75,44 @@ pub struct Session {
     /// The backend's own line log and screen of this connection (T62). It
     /// follows the window's size and view; set once the connection is open.
     model: Mutex<Option<Arc<TermModel>>>,
+    /// What the console is doing, read from its output and from what the person
+    /// types (DESIGN.md 4.6.3). Not from anything a model said (RL-04).
+    console: Mutex<StateMachine>,
+    opened: Instant,
 }
 
 impl Session {
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.opened.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Show the state machine what the device sent. The raw bytes, before any
+    /// display filter.
+    pub fn note_output(&self, bytes: &[u8]) {
+        let now = self.now_ms();
+        self.console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .feed(bytes, now);
+    }
+
+    /// Show the state machine what the person typed. Called before the bytes are
+    /// written, so it knows before the echo comes back.
+    fn note_input(&self, bytes: &[u8]) {
+        self.console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .user_input(bytes);
+    }
+
+    /// The console state now (`shell_idle`, `shell_dirty`, `busy`, ...).
+    pub fn console_state(&self) -> ConsoleState {
+        self.console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .state()
+    }
+
     fn model(&self) -> Option<Arc<TermModel>> {
         self.model
             .lock()
@@ -133,6 +169,9 @@ impl Sessions {
         if id.is_empty() {
             return Err(TerminalError::new("connection_id must not be empty"));
         }
+        // The built-in profile is part of the binary; failing to load is a bug.
+        let profile = Profile::linux_posix()
+            .map_err(|e| TerminalError::new(format!("built-in console profile: {e}")))?;
         let stop = Arc::new(AtomicBool::new(false));
         // Replace under one lock, so no stream of the old session can outlive
         // the new one and overwrite its bytes.
@@ -150,6 +189,8 @@ impl Sessions {
                 filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
                 screen: Mutex::new(None),
                 model: Mutex::new(None),
+                console: Mutex::new(StateMachine::new(profile)),
+                opened: Instant::now(),
             }),
         );
         Ok(stop)
@@ -170,6 +211,7 @@ impl Sessions {
             .ok_or_else(|| TerminalError::new("session is not open"))?;
         // Typed input is plain. Credentials never come through here: they go
         // from the keyring to the link as `WriteBytes::Secret` (RL-03).
+        session.note_input(&bytes);
         session.link.write(WriteBytes::Plain(bytes))?;
         Ok(())
     }
@@ -365,6 +407,9 @@ pub fn stream_to_sink(
                 continue;
             }
             let batch = batcher.take(MAX_BATCH_BYTES);
+            if let Some(s) = &session {
+                s.note_output(&batch.bytes);
+            }
             let shown = match &session {
                 Some(s) => s.show(&batch.bytes),
                 None => batch.bytes.clone(),
@@ -768,6 +813,21 @@ mod any_link_tests {
         Box::new(move || {
             link.closed.fetch_add(1, Ordering::SeqCst);
         })
+    }
+
+    #[test]
+    fn dirty_a_person_typing_without_enter_makes_the_session_dirty_until_enter() {
+        let s = Sessions::default();
+        let link = fake();
+        s.attach("com:thor", link.clone(), closer(&link)).unwrap();
+        let session = s.get("com:thor").unwrap();
+
+        session.note_output(b"root@thor:~# ");
+        assert_eq!(session.console_state(), ConsoleState::ShellIdle);
+        s.write_input("com:thor", b"ls".to_vec()).unwrap();
+        assert_eq!(session.console_state(), ConsoleState::ShellDirty);
+        s.write_input("com:thor", b"\r".to_vec()).unwrap();
+        assert_eq!(session.console_state(), ConsoleState::ShellIdle);
     }
 
     #[test]

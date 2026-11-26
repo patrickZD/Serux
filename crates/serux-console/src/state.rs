@@ -87,6 +87,14 @@ impl fmt::Display for NotIdle {
 
 impl std::error::Error for NotIdle {}
 
+impl NotIdle {
+    /// The command should wait and be tried again, not be refused for good: a
+    /// person is in the middle of typing.
+    pub fn waits(&self) -> bool {
+        self.state == ConsoleState::ShellDirty
+    }
+}
+
 pub struct StateMachine {
     profile: Profile,
     state: ConsoleState,
@@ -99,6 +107,8 @@ pub struct StateMachine {
     /// A carriage return came and the next character starts the line over.
     cr_pending: bool,
     last_output_ms: u64,
+    /// Characters a person typed at the prompt that have not been sent with Enter.
+    pending_input: usize,
 }
 
 /// What one chunk did, before the state is chosen.
@@ -120,6 +130,7 @@ impl StateMachine {
             line: Vec::new(),
             cr_pending: false,
             last_output_ms: 0,
+            pending_input: 0,
         }
     }
 
@@ -153,7 +164,38 @@ impl StateMachine {
         None
     }
 
+    /// A person has typed something at the prompt that was not sent (`shell_dirty`).
+    /// The approval card shows this as "the terminal has uncommitted input".
+    pub fn uncommitted_input(&self) -> bool {
+        self.state == ConsoleState::ShellDirty
+    }
+
+    /// Take what a person typed at `now`, before the device echoes it. Only the
+    /// person's own bytes count, never anything an AI sent. Returns the new state
+    /// when it changed.
+    pub fn user_input(&mut self, bytes: &[u8]) -> Option<ConsoleState> {
+        if !matches!(
+            self.state,
+            ConsoleState::ShellIdle | ConsoleState::ShellDirty
+        ) {
+            // Keys for a running program, a pager or a full-screen editor.
+            return None;
+        }
+        self.pending_input = count_pending(self.pending_input, bytes);
+        let next = match (self.pending_input, self.state) {
+            (0, ConsoleState::ShellDirty) => ConsoleState::ShellIdle,
+            (n, _) if n > 0 => ConsoleState::ShellDirty,
+            (_, state) => state,
+        };
+        self.change_to(next)
+    }
+
     fn change_to(&mut self, next: ConsoleState) -> Option<ConsoleState> {
+        if next != ConsoleState::ShellDirty {
+            // A prompt from the device, or any other state, means the line is not
+            // being typed any more.
+            self.pending_input = 0;
+        }
         (next != self.state).then(|| {
             self.state = next;
             next
@@ -261,5 +303,50 @@ impl StateMachine {
             }
             state => state,
         }
+    }
+}
+
+/// `pending` characters on the line, after a person sent `bytes`.
+fn count_pending(mut pending: usize, bytes: &[u8]) -> usize {
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        i += 1;
+        match b {
+            // Enter sends the line; Ctrl+C and Ctrl+U throw it away.
+            b'\r' | b'\n' | 0x03 | 0x15 => pending = 0,
+            0x08 | 0x7f => pending = pending.saturating_sub(1),
+            0x1b => {
+                let (recalled, used) = escape_sequence(&bytes[i..]);
+                // Up and down bring a line back from the history: text of unknown length.
+                if recalled {
+                    pending = pending.max(1);
+                }
+                i += used;
+            }
+            // The first byte of a character counts; its continuation bytes do not.
+            0x20..=0x7e | 0xc0..=0xff => pending += 1,
+            _ => {}
+        }
+    }
+    pending
+}
+
+/// For the bytes after an ESC: whether it was an up or down arrow, and how many
+/// bytes the sequence used.
+fn escape_sequence(rest: &[u8]) -> (bool, usize) {
+    match rest {
+        [b'[' | b'O', last @ ..] => {
+            // CSI parameters, then a final byte in 0x40..=0x7e.
+            let params = last
+                .iter()
+                .take_while(|b| !(0x40..=0x7e).contains(*b))
+                .count();
+            let used = 1 + params + usize::from(params < last.len());
+            let arrow = last.get(params).is_some_and(|f| matches!(f, b'A' | b'B'));
+            (arrow, used)
+        }
+        [] => (false, 0),
+        _ => (false, 1),
     }
 }

@@ -9,6 +9,8 @@ mod sudo;
 pub mod testkit;
 
 #[cfg(test)]
+mod dirty_tests;
+#[cfg(test)]
 mod execute_tests;
 #[cfg(test)]
 mod profile_tests;

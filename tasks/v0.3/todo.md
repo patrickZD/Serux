@@ -135,7 +135,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console state`（回放用例）；`cargo deny check licenses`；`python -I tools/check-deps.py`；`GATE`。
   - 依赖：T125。文件：`crates/serux-console/`、`tests/fixtures/`（新的回放录制）。规模：L。
 
-- [ ] **T131 未提交输入与 `shell_dirty`（AC-165 后半）**
+- [x] **T131 未提交输入与 `shell_dirty`（AC-165 后半）**
   - 验收：FAE 输入了字符没按回车时状态为 `shell_dirty`，`run_command` 等待而不是直接发送，审批卡片能拿到“终端有未提交的输入”的标记；FAE 按回车或清掉输入后回到 `shell_idle`；判定只看 FAE 自己发出的字节和设备回显，不看模型。
   - Verify：`cargo test -p serux-console dirty`；`GATE`。
   - 依赖：T130。文件：`crates/serux-console/src/state.rs`、`src-tauri/src/terminal.rs`、测试。规模：M。

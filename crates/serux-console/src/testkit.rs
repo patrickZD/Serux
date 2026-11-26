@@ -93,10 +93,15 @@ impl FakeConsole {
 
     /// Print the prompt the console is waiting at, as after a reconnect.
     pub fn show_entry_prompt(&self) {
-        let text = match self.inner().phase {
-            Phase::Shell => self.inner().prompt.clone(),
-            Phase::LoginUser => "\r\nthor login: ".to_owned(),
-            Phase::LoginPassword => "Password: ".to_owned(),
+        // One lock for both reads: a second `self.inner()` inside the match would wait
+        // for the first, which lives until the end of the statement.
+        let text = {
+            let inner = self.inner();
+            match inner.phase {
+                Phase::Shell => inner.prompt.clone(),
+                Phase::LoginUser => "\r\nthor login: ".to_owned(),
+                Phase::LoginPassword => "Password: ".to_owned(),
+            }
         };
         self.link.push_rx(text.as_bytes());
     }
