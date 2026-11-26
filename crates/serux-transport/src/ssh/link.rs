@@ -84,7 +84,7 @@ impl SshSettings {
 
 /// The client side of the connection. It asks `HostKeys` about the server key
 /// during the key exchange, before any authentication request is sent.
-struct Client {
+pub(super) struct Client {
     host_keys: HostKeys,
     host: String,
     port: u16,
@@ -214,6 +214,8 @@ pub struct SshLink {
     open: Arc<AtomicBool>,
     failure: Failure,
     stop: Arc<Notify>,
+    /// Kept so `exec` can open a channel next to the shell (T127).
+    session: Arc<client::Handle<Client>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -275,6 +277,7 @@ impl SshLink {
         let (out_tx, out_rx) = mpsc::unbounded_channel();
         let (resize_tx, resize_rx) = mpsc::unbounded_channel();
 
+        let session = Arc::new(session);
         let (read_half, write_half) = channel.split();
         tokio::spawn(read_loop(
             read_half,
@@ -290,7 +293,7 @@ impl SshLink {
             open.clone(),
             failure.clone(),
             stop.clone(),
-            session,
+            session.clone(),
         ));
 
         Ok(Arc::new(Self {
@@ -300,6 +303,7 @@ impl SshLink {
             open,
             failure,
             stop,
+            session,
         }))
     }
 
@@ -312,6 +316,14 @@ impl SshLink {
         self.resize
             .send((cols, rows))
             .map_err(|_| SshError::Disconnected)
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn session_handle(&self) -> &client::Handle<Client> {
+        &self.session
     }
 
     /// End the connection. Safe to call twice.
@@ -429,7 +441,7 @@ async fn write_loop(
     open: Arc<AtomicBool>,
     failure: Failure,
     stop: Arc<Notify>,
-    session: client::Handle<Client>,
+    session: Arc<client::Handle<Client>>,
 ) {
     loop {
         tokio::select! {

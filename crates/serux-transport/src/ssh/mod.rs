@@ -4,6 +4,7 @@
 pub mod auth;
 pub mod egress;
 pub mod error;
+pub mod exec;
 mod forwarding;
 pub mod host_key;
 pub mod keepalive;
@@ -12,6 +13,7 @@ pub mod link;
 pub use auth::SshAuth;
 pub use egress::EgressGuard;
 pub use error::SshError;
+pub use exec::{Captured, ExecLimits, ExecOutcome, ExecResult};
 pub use host_key::{
     HostKeyChallenge, HostKeyDecision, HostKeyKind, HostKeyVerifier, HostKeys, KnownHosts,
 };

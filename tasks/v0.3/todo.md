@@ -110,7 +110,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console audit_first`（`MemLink` 统计收到的字节）；`cargo test -p serux-app audit`；`GATE`。
   - 依赖：T125。文件：`crates/serux-console/src/execute.rs`、`crates/serux-console/Cargo.toml`、`src-tauri/src/audit_queue.rs`、测试。规模：M。
 
-- [ ] **T127 `serux-transport`：SSH exec channel**
+- [x] **T127 `serux-transport`：SSH exec channel**
   - 验收：在已认证的连接上开 exec channel，不请求 PTY；stdout、stderr 分开；读到 `exit-status` 才有退出码，没有就是 `unknown`；超时关 channel，结果写明远端可能仍在运行；连接断开时在途的 exec 为 `unknown`；FAE 的终端通道不受影响（RL-06）；输出超过上限时只保留头尾并记下省略的字节数。
   - Verify：`cargo test -p serux-transport ssh_exec`（测试服务器上：退出码 0、1、127，信号结束，10 MB 输出，超时，中途断连，同时开着 PTY 通道）；`GATE`。
   - 依赖：C0。文件：`crates/serux-transport/src/ssh/exec.rs`、`crates/serux-transport/src/ssh/link.rs`、`crates/serux-transport/tests/ssh_exec.rs`、`crates/serux-transport/tests/ssh_server.rs`。规模：L。
