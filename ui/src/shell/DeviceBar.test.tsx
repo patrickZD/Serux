@@ -24,7 +24,7 @@ const dev = (id: string, name: string, tags: string[] = []): DeviceView => ({
   softwareVersion: null,
   tags,
 });
-const tag = (id: string, name: string): TagView => ({ id, name, color: "violet", devicesUsing: 1 });
+const tag = (id: string, name: string): TagView => ({ id, name, color: 17, devicesUsing: 1 });
 const conn = (over: Partial<SessionView> = {}): SessionView => ({
   connectionId: "com:n60",
   deviceId: "n60",

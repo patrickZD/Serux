@@ -111,3 +111,64 @@
   color: var(--srx-accent-primary);
   border-top: 1px solid var(--srx-line);
 }
+
+/* The hue palette (ADR-0053): 24 swatches on a ring, 15 degrees apart. */
+.srx-huepick {
+  position: relative;
+  display: inline-flex;
+}
+
+.srx-huepick__current {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--srx-line);
+  background: var(--tc);
+  cursor: pointer;
+}
+
+.srx-huepick__current:hover,
+.srx-huepick__current[aria-expanded='true'] {
+  border-color: var(--srx-fg-primary);
+}
+
+.srx-huepick__current:focus-visible,
+.srx-huepick__swatch:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 2px;
+}
+
+.srx-huepick__ring {
+  --r: 66px;
+  /* In the page's body, placed from the button's rectangle: no list clips it. */
+  position: fixed;
+  z-index: 120;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  box-shadow: var(--srx-shadow-lg);
+}
+
+.srx-huepick__swatch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--tc);
+  cursor: pointer;
+  /* Angle 0 at the top, clockwise. */
+  transform: rotate(var(--angle)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--angle)));
+}
+
+.srx-huepick__swatch[aria-checked='true'] {
+  border-color: var(--srx-fg-primary);
+  box-shadow: 0 0 0 2px var(--srx-bg-raised), 0 0 0 4px var(--srx-fg-primary);
+}

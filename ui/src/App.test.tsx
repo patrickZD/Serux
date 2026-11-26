@@ -1693,7 +1693,7 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
       { id: "n60", name: "N60", modelNo: "NX-60", softwareVersion: null, tags: ["t1"] },
       { id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] },
     ];
-    h.catalogTags = [{ id: "t1", name: "Acme", color: "violet", devicesUsing: 1 }];
+    h.catalogTags = [{ id: "t1", name: "Acme", color: 17, devicesUsing: 1 }];
     await boot();
     await openWithKey();
     const box = screen.getByRole("combobox");
@@ -1810,7 +1810,7 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
       { id: "n60", name: "N60", modelNo: null, softwareVersion: null, tags: ["t1"] },
       { id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] },
     ];
-    h.catalogTags = [{ id: "t1", name: "Acme", color: "violet", devicesUsing: 1 }];
+    h.catalogTags = [{ id: "t1", name: "Acme", color: 17, devicesUsing: 1 }];
     render(<App />);
     await waitFor(() => expect(screen.getByRole("navigation", { name: "Device bar" })).toBeTruthy());
   };

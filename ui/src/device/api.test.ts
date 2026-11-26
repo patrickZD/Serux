@@ -71,10 +71,10 @@ describe("catalog api", () => {
   it("creates a tag with an optional colour", async () => {
     control.reply = empty;
     await createTag("ACME");
-    await createTag("Globex", "steel");
+    await createTag("Globex", 14);
 
     expect(calls[0]?.args).toEqual({ name: "ACME", color: null });
-    expect(calls[1]?.args).toEqual({ name: "Globex", color: "steel" });
+    expect(calls[1]?.args).toEqual({ name: "Globex", color: 14 });
   });
 
   it("asks for the delete impact before deleting, and deletes by id", async () => {

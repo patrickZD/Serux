@@ -26,7 +26,7 @@ export function TagPill({
   return (
     <span
       className="srx-tagpill"
-      style={{ "--tc": `var(--srx-tag-${tag.color})` } as React.CSSProperties}
+      style={{ "--tc": `var(--srx-tag-h${tag.color})` } as React.CSSProperties}
     >
       {tag.name}
       {onRemove !== undefined && (

@@ -2607,7 +2607,7 @@ impl ModelStream {
 | `conn-<id>.jsonl` 的子通道字段 | SSH exec 输出写进已有文件，不新增文件。新增 `kind` 取值 `exec_out`、`exec_err`、`exec_end`，和 `action`（动作 id）、`exit_code`（`exec_end` 帧，可空）。终端字节帧不变 | 终端帧没有新字段 | **待核对（T128 第一步）**：v0.2.x 读到不认识的 `kind` 时是跳过还是整份失败。若会失败，改成在每个 exec 帧上用 `dir` 取已有值、新增字段 `ch = "exec"`，让旧版本把它当未知字段忽略 |
 | `search.toml` 的 `proxy` | 见 §4.10.4 | 不写出 | 整份回落（AC-118） |
 | `config.toml` 的 `[startup] skip_welcome` | 见 §4.13.1 | `false` 不写出 | 未知键，忽略 |
-| `tags.json` 标签的 `color` | 整数 0 到 23（24 种色相，每 15 度一种，`hue = 编号 × 15`）。旧色名按深色主题 `--srx-tag-*` 的色相映射到最近的编号：`violet`（257 度）17，`pink`（334 度）22，`teal`（177 度）12，`indigo`（233 度）16，`sand`（32 度）2，`steel`（212 度）14（Q23，新 ADR 修订 ADR-0041） | 缺省、越界数字或未知字符串都按默认色（编号 14，同 `steel`）读，其余标签照常读（AC-184） | 旧版本读到数字：该标签回落到默认色，标签本身不丢 |
+| `tags.json` 标签的 `hue` 和 `color` | `hue`：整数 0 到 23（24 种色相，每 15 度一种，角度为编号乘 15）。`color` 保留，写成与该色相最近的旧色名（`violet`、`pink`、`teal`、`indigo`、`sand`、`steel`），只给旧版本读（维护者 2026-11-26 选定，Q23 原写“color 改存数字”，那样 v0.2.x 会判整份文件无效）。旧色名读成最近的编号：`violet`（257 度）17，`pink`（334 度）22，`teal`（177 度）12，`indigo`（233 度）16，`sand`（32 度）2，`steel`（212 度）14（深色主题 `--srx-tag-*` 的色相）。读取顺序：`hue` 在 0 到 23 内就用它，否则用 `color` 里的旧色名（或 0 到 23 的数字，早期构建可能这么写），都不行按默认色（编号 14，同 `steel`）。越界数字或未知字符串只影响这一个标签，其余标签照常读（AC-184）。写出时两个键都写 | 缺省按默认色 | 旧版本只认 `color`，显示最近的旧色，标签本身不丢，未知键 `hue` 被忽略 |
 | `<SERUX_HOME>/conversations/<id>/checkpoints/<checkpoint_id>.json`（新子目录） | `v`（1）、`id`、`created_at`、`turn`、`reason`（`user_message`、`pending_action`）、`message_count`、`tool_call_count`、`device_bytes_sent`、`skipped_through`（回退后被折叠的最后一条消息的 `seq`，可空）。每个对话最多保留 50 个，超过删最旧的（ADR-0030） | 没有 Checkpoint 时没有这个目录 | 目录被旧版本忽略 |
 
 `skipped_through` 只是显示用的折叠边界，对话历史（`chat.jsonl`）本身只追加，不改写（RL-25）。

@@ -2,10 +2,11 @@
 // `src-tauri/src/catalog.rs`.
 import { invoke } from "@tauri-apps/api/core";
 
-export type TagColor = "violet" | "pink" | "teal" | "indigo" | "sand" | "steel";
+/** A tag colour: a hue number 0 to 23, the angle being 15 degrees times it (ADR-0053). */
+export type TagColor = number;
 
-/** Palette in the order new tags receive their colours (ADR-0041). */
-export const TAG_COLORS: readonly TagColor[] = ["violet", "pink", "teal", "indigo", "sand", "steel"];
+/** How many hues the palette has. */
+export const HUE_COUNT = 24;
 
 export interface DeviceView {
   id: string;

@@ -16,9 +16,9 @@ vi.mock("./api", async (importOriginal) => {
 // keeps its contract: a pick or a create is followed by onClose.
 const picker = vi.hoisted(() => ({
   anchor: undefined as { current: HTMLElement | null } | undefined,
-  acme: { id: "acme", name: "ACME", color: "violet", devicesUsing: 1 } as TagView,
+  acme: { id: "acme", name: "ACME", color: 17, devicesUsing: 1 } as TagView,
   // Not in the catalog the form was given: the picker has just created it.
-  initech: { id: "initech", name: "Initech", color: "pink", devicesUsing: 0 } as TagView,
+  initech: { id: "initech", name: "Initech", color: 22, devicesUsing: 0 } as TagView,
 }));
 vi.mock("../tags/TagPicker", () => ({
   TagPicker: (props: {
@@ -50,8 +50,8 @@ vi.mock("../tags/TagPicker", () => ({
 const catalog: Catalog = {
   devices: [],
   tags: [
-    { id: "acme", name: "ACME", color: "violet", devicesUsing: 1 },
-    { id: "globex", name: "Globex", color: "teal", devicesUsing: 0 },
+    { id: "acme", name: "ACME", color: 17, devicesUsing: 1 },
+    { id: "globex", name: "Globex", color: 12, devicesUsing: 0 },
   ],
   modelSuggestions: ["N60", "N1100"],
   softwareVersionSuggestions: ["JetPack 7.1"],

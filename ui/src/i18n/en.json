@@ -325,14 +325,7 @@
   "tags": {
     "cancel": "Cancel",
     "colorOf": "Colour of {{name}}",
-    "colors": {
-      "violet": "Violet",
-      "pink": "Pink",
-      "teal": "Teal",
-      "indigo": "Indigo",
-      "sand": "Sand",
-      "steel": "Steel"
-    },
+    "hue": "Hue {{degrees}}°",
     "confirmDelete": "Delete",
     "create": "+ Create \"{{name}}\"",
     "deleteTag": "Delete tag {{name}}",

@@ -12,7 +12,11 @@ const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "token
 const MIN_RATIO = 4.5;
 const SURFACES = ["bg-base", "bg-panel", "bg-raised", "bg-sunken"] as const;
 const RISKS = ["risk-r0", "risk-r1", "risk-r2", "risk-r3", "warn"] as const;
-const TAGS = ["violet", "pink", "teal", "indigo", "sand", "steel"].map((n) => `tag-${n}`);
+const TAGS = [
+  ...["violet", "pink", "teal", "indigo", "sand", "steel"].map((n) => `tag-${n}`),
+  // ADR-0053, AC-184: the 24 hues of the tag palette, in both themes.
+  ...Array.from({ length: 24 }, (_, n) => `tag-h${n}`),
+];
 
 describe("contrastRatio", () => {
   it("is 21 for black on white", () => {

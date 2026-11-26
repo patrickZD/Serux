@@ -65,7 +65,7 @@ product_version: v0.3
   - Verify：`npm test -- DevicePanel App dialogs`（`dialogs.test.ts` 的弹窗规则覆盖新窗口）；浏览器截图对照图 8；`GATE`（前端）。
   - 依赖：C0（T114 的图 8）。文件：`ui/src/device/`、`ui/src/App.tsx`、`ui/src/theme/dialog.css`、测试。规模：M。
 
-- [ ] **T120 标签 24 色色盘（AC-184）**
+- [x] **T120 标签 24 色色盘（AC-184）**
   - 验收：`tokens.css` 给出 24 种色相在深浅两个主题下的取值，`contrast.test.ts` 对每种背景检查不低于 4.5:1；`tags.json` 的 `color` 存 0 到 23，旧色名照读并映射到最近的色相，写出时用新写法，越界或未知值回落默认色且其余标签照常读；新建和修改标签时弹出色盘，键盘能选（方向键加 `Enter`）；按 T114 的色盘画面实现。
   - Verify：`cargo test -p serux-store tags`（旧文件、新文件、越界值三种）；`npm test -- tags contrast`；`npm run check:contrast`；浏览器截图两个主题；`GATE`。
   - 依赖：C0、T113。文件：`crates/serux-store/src/tags.rs`、`ui/src/theme/tokens.css`、`ui/src/device/`、`ui/src/theme/contrast.test.ts`、测试。规模：M。

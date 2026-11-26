@@ -22,8 +22,8 @@ vi.mock("../device/api", async (importOriginal) => {
 const catalog: Catalog = {
   devices: [],
   tags: [
-    { id: "acme", name: "ACME", color: "violet", devicesUsing: 2, customTerms: ["falcon"] },
-    { id: "globex", name: "Globex", color: "teal", devicesUsing: 0 },
+    { id: "acme", name: "ACME", color: 17, devicesUsing: 2, customTerms: ["falcon"] },
+    { id: "globex", name: "Globex", color: 12, devicesUsing: 0 },
   ],
   modelSuggestions: [],
   softwareVersionSuggestions: [],
@@ -146,25 +146,60 @@ describe("TagManager", () => {
     api.setTagColor.mockResolvedValue(catalog);
     render(<TagManager catalog={catalog} onChange={() => {}} />);
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Colour of ACME" }), {
-      target: { value: "sand" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Hue 30°" }));
 
-    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", "sand"));
+    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 2));
+    // Choosing closes the palette.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("offers exactly the six palette colours", () => {
+  it("offers all 24 hues, with the current one checked", () => {
     render(<TagManager catalog={catalog} onChange={() => {}} />);
-    const select = screen.getByRole("combobox", { name: "Colour of ACME" }) as HTMLSelectElement;
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
 
-    expect([...select.options].map((o) => o.value)).toEqual([
-      "violet",
-      "pink",
-      "teal",
-      "indigo",
-      "sand",
-      "steel",
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(24);
+    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(
+      Array.from({ length: 24 }, (_, n) => `Hue ${n * 15}°`),
+    );
+    expect(radios.filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Hue 255°",
     ]);
+  });
+
+  it("is chosen from the keyboard: arrows move, Enter picks, Escape closes", async () => {
+    api.setTagColor.mockResolvedValue(catalog);
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+    const group = screen.getByRole("radiogroup");
+
+    // The checked hue (17) has the focus; Right goes to 18, Left twice to 16.
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 255°");
+    fireEvent.keyDown(group, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 270°");
+    fireEvent.keyDown(group, { key: "ArrowLeft" });
+    fireEvent.keyDown(group, { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 240°");
+    fireEvent.keyDown(group, { key: "Enter" });
+
+    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 16));
+
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "Escape" });
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(api.setTagColor).toHaveBeenCalledTimes(1);
+  });
+
+  it("wraps from the last hue to the first", () => {
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+    const group = screen.getByRole("radiogroup");
+
+    for (let i = 0; i < 7; i += 1) {
+      fireEvent.keyDown(group, { key: "ArrowRight" });
+    }
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 0°");
   });
 
   it("shows the backend's message when a change is refused", async () => {

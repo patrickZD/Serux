@@ -33,7 +33,7 @@ const catalog: Catalog = {
     { id: "n60-a1d1", name: "N60-A1D1", modelNo: "N60", softwareVersion: null, tags: ["acme"] },
     { id: "t80-a3d1", name: "T80-A3D1", modelNo: "T80", softwareVersion: null, tags: [] },
   ],
-  tags: [{ id: "acme", name: "ACME", color: "violet", devicesUsing: 1 }],
+  tags: [{ id: "acme", name: "ACME", color: 17, devicesUsing: 1 }],
   modelSuggestions: [],
   softwareVersionSuggestions: [],
 };

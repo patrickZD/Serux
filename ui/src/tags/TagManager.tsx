@@ -9,14 +9,13 @@ import {
   renameTag,
   setTagColor,
   tagDeleteImpact,
-  TAG_COLORS,
   type Catalog,
   type TagColor,
   type TagView,
 } from "../device/api";
 import { Icon } from "../theme/Icon";
 import { DraggableCard } from "../theme/DraggableCard";
-import { Select } from "../theme/Select";
+import { TagColorPalette } from "./TagColorPalette";
 import { TagPill } from "./TagPill";
 
 /**
@@ -103,17 +102,11 @@ export function TagManager({
                 </button>
               </>
             )}
-            <Select
-              aria-label={t("tags.colorOf", { name: tag.name })}
+            <TagColorPalette
+              label={t("tags.colorOf", { name: tag.name })}
               value={tag.color}
-              onChange={(e) => run(setTagColor(tag.id, e.target.value as TagColor))}
-            >
-              {TAG_COLORS.map((color) => (
-                <option key={color} value={color}>
-                  {t(`tags.colors.${color}`)}
-                </option>
-              ))}
-            </Select>
+              onPick={(color: TagColor) => run(setTagColor(tag.id, color))}
+            />
             <span className="srx-tagpick__count srx-tagmgr__count">
               {t("tags.devices", { count: tag.devicesUsing })}
             </span>

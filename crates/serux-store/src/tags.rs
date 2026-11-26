@@ -1,6 +1,6 @@
 //! Customer tag library in `<SERUX_HOME>/tags.json` (F-DEV-06, ADR-0041, AC-54).
 //!
-//! A tag has a name and a colour from a fixed palette of six. The colour is
+//! A tag has a name and a colour, one of 24 hues (ADR-0053). The colour is
 //! only a look: it never stands for risk or state. A device stores tag ids, and
 //! a session's `meta.json` stores the name it had at that time, so renaming a
 //! tag later does not rewrite history.
@@ -22,28 +22,115 @@ pub const TAGS_SCHEMA: u32 = 1;
 /// Longest accepted tag name, in characters.
 pub const TAG_NAME_MAX_CHARS: usize = 40;
 
-/// The six colours of ADR-0041, in the order new tags receive them. The names
-/// match the `--srx-tag-*` variables in `tokens.css`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TagColor {
-    Violet,
-    Pink,
-    Teal,
-    Indigo,
-    Sand,
-    Steel,
-}
+/// Number of hues in the palette (ADR-0053): one every 15 degrees round the wheel.
+pub const HUE_COUNT: u8 = 24;
+
+/// A tag colour: a hue number 0 to 23, the angle being `hue * 15` degrees. The
+/// look of each hue is in `tokens.css` (`--srx-tag-h<N>`, both themes).
+///
+/// On disk a tag has `hue` and also `color`, the old name nearest to that hue,
+/// so a v0.2.x reader that knows only the six names still shows a colour and
+/// does not refuse the file (ADR-0053).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TagColor(u8);
+
+/// The six names of ADR-0041 with the hue each maps to, measured on the dark
+/// theme's `--srx-tag-*` values.
+const LEGACY: [(&str, u8); 6] = [
+    ("violet", 17),
+    ("pink", 22),
+    ("teal", 12),
+    ("indigo", 16),
+    ("sand", 2),
+    ("steel", 14),
+];
 
 impl TagColor {
-    pub const PALETTE: [TagColor; 6] = [
-        TagColor::Violet,
-        TagColor::Pink,
-        TagColor::Teal,
-        TagColor::Indigo,
-        TagColor::Sand,
-        TagColor::Steel,
+    pub const VIOLET: TagColor = TagColor(17);
+    pub const PINK: TagColor = TagColor(22);
+    pub const TEAL: TagColor = TagColor(12);
+    pub const INDIGO: TagColor = TagColor(16);
+    pub const SAND: TagColor = TagColor(2);
+    pub const STEEL: TagColor = TagColor(14);
+
+    /// The order new tags receive colours in: the six old ones first, then the
+    /// other eighteen by hue.
+    pub const PALETTE: [TagColor; 24] = [
+        TagColor(17),
+        TagColor(22),
+        TagColor(12),
+        TagColor(16),
+        TagColor(2),
+        TagColor(14),
+        TagColor(0),
+        TagColor(1),
+        TagColor(3),
+        TagColor(4),
+        TagColor(5),
+        TagColor(6),
+        TagColor(7),
+        TagColor(8),
+        TagColor(9),
+        TagColor(10),
+        TagColor(11),
+        TagColor(13),
+        TagColor(15),
+        TagColor(18),
+        TagColor(19),
+        TagColor(20),
+        TagColor(21),
+        TagColor(23),
     ];
+
+    pub fn from_hue(hue: u8) -> Option<Self> {
+        (hue < HUE_COUNT).then_some(Self(hue))
+    }
+
+    pub fn hue(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_legacy_name(name: &str) -> Option<Self> {
+        LEGACY
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, h)| Self(*h))
+    }
+
+    /// The old name nearest to this hue by distance round the wheel.
+    pub fn legacy_name(self) -> &'static str {
+        let away = |h: u8| {
+            let d = self.0.abs_diff(h);
+            d.min(HUE_COUNT - d)
+        };
+        LEGACY
+            .iter()
+            .min_by_key(|(_, h)| away(*h))
+            .map_or("steel", |(name, _)| name)
+    }
+}
+
+/// The colour a tag has when the file gives none that can be read.
+impl Default for TagColor {
+    fn default() -> Self {
+        Self::STEEL
+    }
+}
+
+/// To the window: the hue number.
+impl Serialize for TagColor {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.0)
+    }
+}
+
+/// From the window: only a hue number in range. The tolerant reading of a file
+/// is `Tag`'s own, not this one.
+impl<'de> Deserialize<'de> for TagColor {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let n = u8::deserialize(deserializer)?;
+        Self::from_hue(n).ok_or_else(|| serde::de::Error::custom("hue must be 0 to 23"))
+    }
 }
 
 /// v0.1 has one kind. Others (platform, project) come with later versions.
@@ -54,6 +141,7 @@ pub enum TagKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "TagRepr", into = "TagRepr")]
 pub struct Tag {
     pub id: TagId,
     pub name: String,
@@ -64,6 +152,70 @@ pub struct Tag {
     /// Words that must not leave this computer for any device with this tag (F-DEV-07).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_terms: Vec<String>,
+}
+
+/// A tag as it is in the file. The colour is read leniently: a value that
+/// cannot be used gives the default colour and never fails the file, so one bad
+/// tag does not take the library with it (AC-184, ADR-0053).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct TagRepr {
+    id: TagId,
+    name: String,
+    kind: TagKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    color: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hue: Option<serde_json::Value>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    custom_terms: Vec<String>,
+}
+
+/// `hue` if it is a whole number in range, else the old name in `color` (or a
+/// number there, which an early build of this version may have written), else
+/// the default.
+fn color_of(color: Option<&serde_json::Value>, hue: Option<&serde_json::Value>) -> TagColor {
+    let number = |v: &serde_json::Value| {
+        v.as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .and_then(TagColor::from_hue)
+    };
+    hue.and_then(number)
+        .or_else(|| {
+            color.and_then(|c| match c {
+                serde_json::Value::String(name) => TagColor::from_legacy_name(name),
+                other => number(other),
+            })
+        })
+        .unwrap_or_default()
+}
+
+impl From<TagRepr> for Tag {
+    fn from(r: TagRepr) -> Self {
+        Self {
+            color: color_of(r.color.as_ref(), r.hue.as_ref()),
+            id: r.id,
+            name: r.name,
+            kind: r.kind,
+            created_at: r.created_at,
+            custom_terms: r.custom_terms,
+        }
+    }
+}
+
+impl From<Tag> for TagRepr {
+    fn from(t: Tag) -> Self {
+        Self {
+            color: Some(serde_json::Value::from(t.color.legacy_name())),
+            hue: Some(serde_json::Value::from(t.color.hue())),
+            id: t.id,
+            name: t.name,
+            kind: t.kind,
+            created_at: t.created_at,
+            custom_terms: t.custom_terms,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,7 +269,7 @@ impl TagBook {
         self.tags.iter().find(|t| &t.id == id)
     }
 
-    /// The first palette colour no tag uses. When all six are in use, start over.
+    /// The first palette colour no tag uses. When all 24 are in use, start over.
     fn next_color(&self) -> TagColor {
         TagColor::PALETTE
             .iter()
@@ -370,23 +522,141 @@ mod tests {
     }
 
     #[test]
-    fn colours_follow_the_palette_in_order_and_wrap_after_six() {
-        let book = book_with(&["a", "b", "c", "d", "e", "f", "g"]);
+    fn colours_follow_the_palette_in_order_and_wrap_after_all_24() {
+        let names: Vec<String> = (0..25).map(|n| format!("t{n}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let book = book_with(&refs);
         let colors: Vec<TagColor> = book.list().iter().map(|t| t.color).collect();
 
-        assert_eq!(colors[..6], TagColor::PALETTE);
-        assert_eq!(colors[6], TagColor::Violet);
+        assert_eq!(colors[..24], TagColor::PALETTE);
+        assert_eq!(colors[24], TagColor::VIOLET);
+    }
+
+    #[test]
+    fn the_palette_has_every_hue_once_and_starts_with_the_six_old_colours() {
+        let mut hues: Vec<u8> = TagColor::PALETTE.iter().map(|c| c.hue()).collect();
+        assert_eq!(hues[..6], [17, 22, 12, 16, 2, 14]);
+        hues.sort_unstable();
+        assert_eq!(hues, (0..24).collect::<Vec<u8>>());
+    }
+
+    // AC-184: the old colour names read as the nearest hue and write back as a hue.
+    #[test]
+    fn the_six_old_names_map_to_the_nearest_hue() {
+        for (name, hue) in [
+            ("violet", 17),
+            ("pink", 22),
+            ("teal", 12),
+            ("indigo", 16),
+            ("sand", 2),
+            ("steel", 14),
+        ] {
+            assert_eq!(
+                TagColor::from_legacy_name(name).map(TagColor::hue),
+                Some(hue),
+                "{name}"
+            );
+            // And back: the name an old reader is given is the one it came from.
+            assert_eq!(TagColor::from_hue(hue).unwrap().legacy_name(), name);
+        }
+        assert_eq!(TagColor::from_legacy_name("red"), None);
+    }
+
+    #[test]
+    fn every_hue_has_an_old_name_for_an_old_reader_to_show() {
+        let known = ["violet", "pink", "teal", "indigo", "sand", "steel"];
+        for hue in 0..24 {
+            let name = TagColor::from_hue(hue).unwrap().legacy_name();
+            assert!(known.contains(&name), "{hue} -> {name}");
+        }
+        assert!(TagColor::from_hue(24).is_none());
+    }
+
+    /// Reads a file of two tags; `color_json` is what tag `a` has for its colour.
+    fn read_one(color_json: &str) -> Result<Tag, StoreError> {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(TAGS_FILE),
+            format!(
+                r#"{{"schema_version":1,"tags":[
+                  {{"id":"a","name":"A","kind":"customer",{color_json},"created_at":"2026-11-01T00:00:00Z"}},
+                  {{"id":"b","name":"B","kind":"customer","color":"teal","hue":3,"created_at":"2026-11-01T00:00:00Z"}}]}}"#
+            ),
+        )
+        .unwrap();
+        let book = TagBook::load(dir.path())?;
+        // The other tag is always read as written.
+        assert_eq!(book.get(&id("b")).unwrap().color.hue(), 3);
+        Ok(book.get(&id("a")).unwrap().clone())
+    }
+
+    #[test]
+    fn a_file_from_before_hues_reads_the_old_name_as_the_nearest_hue() {
+        assert_eq!(read_one(r#""color":"violet""#).unwrap().color.hue(), 17);
+    }
+
+    #[test]
+    fn the_hue_wins_over_the_old_name_when_both_are_there() {
+        assert_eq!(
+            read_one(r#""color":"violet","hue":5"#).unwrap().color.hue(),
+            5
+        );
+    }
+
+    #[test]
+    fn an_out_of_range_hue_falls_back_to_the_old_name() {
+        assert_eq!(
+            read_one(r#""color":"sand","hue":99"#).unwrap().color.hue(),
+            2
+        );
+    }
+
+    #[test]
+    fn nothing_usable_falls_back_to_the_default_and_the_file_still_loads() {
+        for bad in [
+            r#""color":"red""#,
+            r#""color":"red","hue":24"#,
+            r#""color":"red","hue":-1"#,
+            r#""color":"red","hue":"x""#,
+            r#""color":24"#,
+            r#""hue":1.5"#,
+            r#""color":null"#,
+            r#""color":[1]"#,
+            r#""note":"no colour key""#,
+        ] {
+            let got = read_one(bad).unwrap_or_else(|e| panic!("{bad}: {e}"));
+            assert_eq!(got.color, TagColor::default(), "{bad}");
+        }
+        assert_eq!(TagColor::default().hue(), 14);
+    }
+
+    #[test]
+    fn a_hue_number_in_the_colour_key_is_read_too() {
+        // An early build of this version may have written the number there.
+        assert_eq!(read_one(r#""color":7"#).unwrap().color.hue(), 7);
+    }
+
+    #[test]
+    fn the_colour_goes_to_the_window_as_the_hue_number() {
+        assert_eq!(
+            serde_json::to_string(&TagColor::from_hue(7).unwrap()).unwrap(),
+            "7"
+        );
+        let back: TagColor = serde_json::from_str("7").unwrap();
+        assert_eq!(back.hue(), 7);
+        assert!(serde_json::from_str::<TagColor>("24").is_err());
+        assert!(serde_json::from_str::<TagColor>(r#""violet""#).is_err());
     }
 
     #[test]
     fn a_colour_can_be_chosen_at_creation_and_changed_later() {
         let mut book = TagBook::default();
-        book.create("acme", Some(TagColor::Steel), t(0)).unwrap();
-        assert_eq!(book.get(&id("acme")).unwrap().color, TagColor::Steel);
+        book.create("acme", Some(TagColor::STEEL), t(0)).unwrap();
+        assert_eq!(book.get(&id("acme")).unwrap().color, TagColor::STEEL);
 
-        book.set_color(&id("acme"), TagColor::Pink).unwrap();
+        book.set_color(&id("acme"), TagColor::PINK).unwrap();
 
-        assert_eq!(book.get(&id("acme")).unwrap().color, TagColor::Pink);
+        assert_eq!(book.get(&id("acme")).unwrap().color, TagColor::PINK);
     }
 
     #[test]
@@ -397,7 +667,7 @@ mod tests {
         book.delete(&id("b")).unwrap();
         book.create("d", None, t(5)).unwrap();
 
-        assert_eq!(book.get(&id("d")).unwrap().color, TagColor::Pink);
+        assert_eq!(book.get(&id("d")).unwrap().color, TagColor::PINK);
     }
 
     #[test]
@@ -488,7 +758,7 @@ mod tests {
             Err(StoreError::NotFound(_))
         ));
         assert!(matches!(
-            book.set_color(&ghost, TagColor::Sand),
+            book.set_color(&ghost, TagColor::SAND),
             Err(StoreError::NotFound(_))
         ));
         assert!(matches!(book.delete(&ghost), Err(StoreError::NotFound(_))));
@@ -586,13 +856,13 @@ mod tests {
         // with its colour.
         let dir = TempDir::new();
         let mut book = TagBook::default();
-        book.create("ACME", Some(TagColor::Teal), t(1)).unwrap();
+        book.create("ACME", Some(TagColor::TEAL), t(1)).unwrap();
         book.save(dir.path()).unwrap();
 
         let reopened = TagBook::load(dir.path()).unwrap();
 
         assert_eq!(reopened, book);
-        assert_eq!(reopened.get(&id("acme")).unwrap().color, TagColor::Teal);
+        assert_eq!(reopened.get(&id("acme")).unwrap().color, TagColor::TEAL);
     }
 
     #[test]
@@ -610,7 +880,9 @@ mod tests {
         assert_eq!(tag["id"], "acme");
         assert_eq!(tag["name"], "ACME");
         assert_eq!(tag["kind"], "customer");
+        // An old reader shows the old name nearest to the hue; a new one reads the hue.
         assert_eq!(tag["color"], "violet");
+        assert_eq!(tag["hue"], 17);
         assert!(tag["created_at"]
             .as_str()
             .unwrap()
@@ -636,7 +908,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             TagBook::load(dir.path()).unwrap().list()[0].color,
-            TagColor::Sand
+            TagColor::SAND
         );
 
         std::fs::write(
@@ -647,22 +919,6 @@ mod tests {
         assert!(matches!(
             TagBook::load(dir.path()),
             Err(StoreError::UnsupportedSchema { found: 2, .. })
-        ));
-    }
-
-    #[test]
-    fn a_colour_outside_the_palette_makes_the_file_invalid() {
-        let dir = TempDir::new();
-        std::fs::write(
-            dir.path().join(TAGS_FILE),
-            r#"{"schema_version":1,"tags":[{"id":"a","name":"A","kind":"customer",
-               "color":"red","created_at":"2026-11-01T00:00:00Z"}]}"#,
-        )
-        .unwrap();
-
-        assert!(matches!(
-            TagBook::load(dir.path()),
-            Err(StoreError::InvalidDocument { .. })
         ));
     }
 

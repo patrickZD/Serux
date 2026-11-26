@@ -29,10 +29,10 @@ const seed: Catalog = {
     },
   ],
   tags: [
-    { id: "acme", name: "ACME", color: "violet", devicesUsing: 2 },
-    { id: "globex", name: "Globex", color: "teal", devicesUsing: 1 },
-    { id: "initech", name: "Initech", color: "sand", devicesUsing: 1 },
-    { id: "umbrella", name: "Umbrella", color: "indigo", devicesUsing: 1 },
+    { id: "acme", name: "ACME", color: 17, devicesUsing: 2 },
+    { id: "globex", name: "Globex", color: 12, devicesUsing: 1 },
+    { id: "initech", name: "Initech", color: 2, devicesUsing: 1 },
+    { id: "umbrella", name: "Umbrella", color: 16, devicesUsing: 1 },
   ],
   modelSuggestions: ["N60", "N1100", "T80"],
   softwareVersionSuggestions: ["JetPack 7.1"],
@@ -42,14 +42,7 @@ type Args = Record<string, unknown>;
 
 export function installFakeBackend(): void {
   const state: Catalog = structuredClone(seed);
-  const colors: TagColor[] = [
-    "violet",
-    "pink",
-    "teal",
-    "indigo",
-    "sand",
-    "steel",
-  ];
+  const colors: TagColor[] = [17, 22, 12, 16, 2, 14];
   const reply = (): Catalog => structuredClone(state);
 
   const commands: Record<string, (args: Args) => unknown> = {
@@ -67,7 +60,7 @@ export function installFakeBackend(): void {
       state.tags.push({
         id: name.toLowerCase(),
         name,
-        color: colors[state.tags.length % colors.length] ?? "steel",
+        color: colors[state.tags.length % colors.length] ?? 14,
         devicesUsing: 0,
       });
       return reply();

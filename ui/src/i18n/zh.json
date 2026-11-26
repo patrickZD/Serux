@@ -325,14 +325,7 @@
   "tags": {
     "cancel": "取消",
     "colorOf": "{{name}} 的颜色",
-    "colors": {
-      "violet": "紫",
-      "pink": "粉",
-      "teal": "青",
-      "indigo": "靛",
-      "sand": "沙",
-      "steel": "钢"
-    },
+    "hue": "色相 {{degrees}}°",
     "confirmDelete": "删除",
     "create": "+ 新建标签 \"{{name}}\"",
     "deleteTag": "删除标签 {{name}}",

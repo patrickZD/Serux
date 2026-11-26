@@ -12,7 +12,7 @@ beforeEach(async () => {
 
 afterEach(() => cleanup());
 
-const tag = (id: string, name: string, color: "violet" | "pink" | "teal" | "indigo" | "sand" | "steel" = "violet") => ({
+const tag = (id: string, name: string, color = 17) => ({
   id,
   name,
   color,
@@ -26,10 +26,10 @@ describe("TagPill", () => {
   });
 
   it("takes its colour from the matching --srx-tag variable, never a literal colour", () => {
-    const { container } = render(<TagPill tag={tag("acme", "ACME", "teal")} />);
+    const { container } = render(<TagPill tag={tag("acme", "ACME", 12)} />);
     const el = container.firstElementChild as HTMLElement;
 
-    expect(el.style.getPropertyValue("--tc")).toBe("var(--srx-tag-teal)");
+    expect(el.style.getPropertyValue("--tc")).toBe("var(--srx-tag-h12)");
     // RL-19: no colour value may be written into the component.
     expect(el.getAttribute("style")).not.toMatch(/#[0-9a-f]{3,8}|rgb|hsl/i);
   });

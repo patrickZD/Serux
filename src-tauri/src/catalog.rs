@@ -708,10 +708,10 @@ mod tests {
     fn the_tag_colour_survives_a_restart() {
         let home = Home::new("colour");
         let s = state(&home);
-        s.create_tag("ACME", Some(TagColor::Steel)).unwrap();
-        s.set_tag_color("acme", TagColor::Sand).unwrap();
+        s.create_tag("ACME", Some(TagColor::STEEL)).unwrap();
+        s.set_tag_color("acme", TagColor::SAND).unwrap();
 
-        assert_eq!(state(&home).catalog().tags[0].color, TagColor::Sand);
+        assert_eq!(state(&home).catalog().tags[0].color, TagColor::SAND);
     }
 
     #[test]

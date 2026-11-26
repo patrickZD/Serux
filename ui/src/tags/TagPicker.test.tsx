@@ -17,8 +17,8 @@ vi.mock("../device/api", async (importOriginal) => {
   return { ...real, searchTags: api.searchTags, createTag: api.createTag };
 });
 
-const acme: TagView = { id: "acme", name: "ACME", color: "violet", devicesUsing: 3 };
-const globex: TagView = { id: "globex", name: "Globex", color: "teal", devicesUsing: 0 };
+const acme: TagView = { id: "acme", name: "ACME", color: 17, devicesUsing: 3 };
+const globex: TagView = { id: "globex", name: "Globex", color: 12, devicesUsing: 0 };
 
 function reply(tags: TagView[], offerCreate = false): TagSearch {
   return { tags, offerCreate };
@@ -96,7 +96,7 @@ describe("TagPicker", () => {
     api.searchTags.mockResolvedValue(reply([], true));
     api.createTag.mockResolvedValue({
       devices: [],
-      tags: [{ id: "initech", name: "Initech", color: "pink", devicesUsing: 0 }],
+      tags: [{ id: "initech", name: "Initech", color: 22, devicesUsing: 0 }],
       modelSuggestions: [],
       softwareVersionSuggestions: [],
     });
@@ -193,7 +193,7 @@ describe("TagPicker closing (DESIGN.md 3.7, 2026-11-24)", () => {
     api.searchTags.mockResolvedValue(reply([], true));
     api.createTag.mockResolvedValue({
       devices: [],
-      tags: [{ id: "initech", name: "Initech", color: "pink", devicesUsing: 0 }],
+      tags: [{ id: "initech", name: "Initech", color: 22, devicesUsing: 0 }],
       modelSuggestions: [],
       softwareVersionSuggestions: [],
     });
