@@ -160,7 +160,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-app ssh_terminal_channel`（测试服务器上跑通 T132 的退出码用例）；`GATE`。
   - 依赖：T133、T128。文件：`crates/serux-console/src/`、`src-tauri/src/`、测试。规模：M。
 
-- [ ] **T136 终端里折叠哨兵（AC-181）**
+- [x] **T136 终端里折叠哨兵（AC-181）**
   - 验收：按 plan §5.3 实现；fake console 上执行 `uname -a` 时，终端显示一行带“AI”标记的 `uname -a` 和输出，看不到 `printf` 包装和哨兵行；会话记录是包装后的原始字节；nonce 对不上的伪造哨兵原样显示；“AI”标记的文字走 `t()`，颜色读 `--srx-*`。
   - Verify：`cargo test -p serux-app sentinel_fold`；`npm test -- TerminalPanel`；`GATE`。
   - 依赖：T132。文件：`src-tauri/src/screen_stream.rs`、`ui/src/terminal/`、测试。规模：M。

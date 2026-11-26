@@ -1,0 +1,315 @@
+//! What the window shows of an AI command on a Linux shell (T136, AC-181, plan 5.3).
+//!
+//! The wrapped line the shell echoes (`printf ...; cmd; printf ...`) and the two
+//! marker lines are noise to a person reading the terminal. While an action runs,
+//! the bytes on their way to the window pass through this fold: the echo becomes
+//! one line, an AI mark and the command as the model wrote it; the begin marker line
+//! and the end marker line go; the output between them is untouched.
+//!
+//! This is the display path only. The recording keeps the raw bytes, wrapped line
+//! and markers included (RL-16), and the AI reads the raw screen. A marker with
+//! another nonce is not ours and is shown like any other text, so a program cannot
+//! hide its output by printing something marker-shaped.
+//!
+//! The mark: `ESC ] 7701 ; ai BEL`, then three spaces the window covers with its
+//! chip (the window owns the words and the colors, RL-19), then the command.
+
+use regex::bytes::Regex;
+
+use crate::profile::Profile;
+use crate::sentinel::{wrap, WrapError};
+
+/// The private OSC number of the AI mark. The window registers a handler for it.
+pub const OSC_AI: u16 = 7701;
+
+/// Cells the window covers with the chip: the width of "AI" and a gap.
+pub const CHIP_CELLS: usize = 3;
+
+/// Most bytes a marker line can have between its start and its end.
+const MARKER_LINE_SLACK: usize = 24;
+
+/// The line the window shows for an AI command: the mark, room for the chip, the
+/// command, and a line break. Control characters of the command are replaced.
+pub fn ai_line(command: &str) -> Vec<u8> {
+    let mut line = format!("\x1b]{OSC_AI};ai\x07{}", " ".repeat(CHIP_CELLS)).into_bytes();
+    let shown: String = command
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    line.extend_from_slice(shown.as_bytes());
+    line.extend_from_slice(b"\r\n");
+    line
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Matching the echo of the wrapped line.
+    Echo,
+    /// Echo done; waiting for the begin marker line.
+    Begin,
+    /// Between the markers.
+    Output,
+    /// Folded, or given up: everything passes through.
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Esc {
+    None,
+    /// Saw ESC, waiting for what kind of sequence follows.
+    Start,
+    Csi,
+    Osc,
+}
+
+impl Esc {
+    /// The state after `b`, inside an escape sequence.
+    fn next(self, b: u8) -> Self {
+        match self {
+            Self::Start if b == b'[' => Self::Csi,
+            Self::Start if b == b']' => Self::Osc,
+            Self::Start => Self::None,
+            Self::Csi if (0x40..=0x7e).contains(&b) => Self::None,
+            Self::Csi => Self::Csi,
+            Self::Osc if b == 0x07 => Self::None,
+            Self::Osc if b == 0x1b => Self::Start,
+            Self::Osc => Self::Osc,
+            Self::None => Self::None,
+        }
+    }
+}
+
+pub struct SentinelFold {
+    phase: Phase,
+    command: String,
+    wire: Vec<u8>,
+    begin: Vec<u8>,
+    /// `__SRX_E_<nonce>_`: the fixed start of the end marker line.
+    end_head: Vec<u8>,
+    /// A break, the end marker line with its number, and its break.
+    end: Regex,
+    /// Bytes matched in the echo so far.
+    pos: usize,
+    esc: Esc,
+    /// Bytes held back: the echo being matched, or what may still become a marker.
+    held: Vec<u8>,
+    /// The last byte shown ended a line (or nothing has been shown yet).
+    at_line_start: bool,
+}
+
+impl SentinelFold {
+    /// A fold for `command` wrapped with `nonce`. The nonce must be the one that
+    /// went into the wrapped line.
+    pub fn new(profile: &Profile, command: &str, nonce: &str) -> Result<Self, WrapError> {
+        let wire = wrap(profile, command, nonce)?.into_bytes();
+        let end_text = profile.completion.end_pattern.replace("{nonce}", nonce);
+        let end_head = end_text.split('(').next().unwrap_or_default().to_owned();
+        let end = Regex::new(&format!(r"(?:\r?\n){end_text}(?:\r?\n)")).map_err(|_| WrapError)?;
+        Ok(Self {
+            phase: Phase::Echo,
+            command: command.to_owned(),
+            wire,
+            begin: profile
+                .completion
+                .begin_pattern
+                .replace("{nonce}", nonce)
+                .into_bytes(),
+            end_head: end_head.into_bytes(),
+            end,
+            pos: 0,
+            esc: Esc::None,
+            held: Vec::new(),
+            at_line_start: true,
+        })
+    }
+
+    /// The fold is over: the end marker was seen, or it gave up.
+    pub fn is_done(&self) -> bool {
+        self.phase == Phase::Off
+    }
+
+    /// The bytes to show for `bytes` that came from the device.
+    pub fn apply(&mut self, bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            rest = match self.phase {
+                Phase::Echo => self.in_echo(rest, &mut out),
+                Phase::Begin => self.in_begin(rest, &mut out),
+                Phase::Output => self.in_output(rest, &mut out),
+                Phase::Off => {
+                    out.extend_from_slice(rest);
+                    &rest[rest.len()..]
+                }
+            };
+        }
+        out
+    }
+
+    /// The action is over: the bytes still held back, and the fold is off.
+    pub fn finish(&mut self) -> Vec<u8> {
+        self.phase = Phase::Off;
+        std::mem::take(&mut self.held)
+    }
+
+    /// Match the echo of the wrapped line. A break the console inserts when it wraps
+    /// the line, and escape sequences it draws, do not count as characters.
+    fn in_echo<'a>(&mut self, rest: &'a [u8], out: &mut Vec<u8>) -> &'a [u8] {
+        for (i, &b) in rest.iter().enumerate() {
+            if self.esc != Esc::None {
+                self.held.push(b);
+                self.esc = self.esc.next(b);
+            } else if self.pos == 0 && b != self.wire[0] {
+                // Not the echo yet: something the device printed on its own.
+                self.shown(&[b], out);
+            } else if b == 0x1b {
+                self.held.push(b);
+                self.esc = Esc::Start;
+            } else if b == self.wire[self.pos] {
+                self.held.push(b);
+                self.pos += 1;
+                if self.pos == self.wire.len() {
+                    self.held.clear();
+                    self.shown(&ai_line(&self.command), out);
+                    self.phase = Phase::Begin;
+                    return &rest[i + 1..];
+                }
+            } else if self.pos > 0 && (b == b'\r' || b == b'\n') {
+                self.held.push(b);
+            } else {
+                // Not the echo after all: show everything, give up.
+                let held = std::mem::take(&mut self.held);
+                self.shown(&held, out);
+                self.shown(&[b], out);
+                self.phase = Phase::Off;
+                return &rest[i + 1..];
+            }
+        }
+        &rest[rest.len()..]
+    }
+
+    /// After the echo: breaks, escape sequences, then the begin marker line. Anything
+    /// else means the command did not start as wrapped; show what was held.
+    fn in_begin<'a>(&mut self, rest: &'a [u8], out: &mut Vec<u8>) -> &'a [u8] {
+        self.held.extend_from_slice(rest);
+        let visible = visible(&self.held);
+        let text: Vec<u8> = visible.iter().map(|&(_, b)| b).collect();
+        let body_at = text
+            .iter()
+            .position(|b| !matches!(b, b'\r' | b'\n'))
+            .unwrap_or(text.len());
+        let body = &text[body_at..];
+        if body.is_empty() || (self.begin.starts_with(body)) {
+            return &rest[rest.len()..];
+        }
+        let Some(after) = body.strip_prefix(self.begin.as_slice()) else {
+            let held = std::mem::take(&mut self.held);
+            self.shown(&held, out);
+            self.phase = Phase::Off;
+            return &rest[rest.len()..];
+        };
+        match after {
+            [] | [b'\r'] => {}
+            _ => {
+                // The marker line is whole: its break is the byte after the marker.
+                let line_end =
+                    body_at + self.begin.len() + after.iter().take_while(|b| **b == b'\r').count();
+                let raw_end = visible[line_end].0 + 1;
+                let remainder = self.held.split_off(raw_end);
+                self.held.clear();
+                self.phase = Phase::Output;
+                let _ = self.in_output(&remainder, out);
+            }
+        }
+        &rest[rest.len()..]
+    }
+
+    /// Between the markers: show the output, but keep back a trailing break and a
+    /// line that may turn out to be the end marker.
+    fn in_output<'a>(&mut self, rest: &'a [u8], out: &mut Vec<u8>) -> &'a [u8] {
+        self.held.extend_from_slice(rest);
+        if let Some(found) = self.end.find(&self.held) {
+            let (start, end) = (found.start(), found.end());
+            let before = self.held[..start].to_vec();
+            let after = self.held[end..].to_vec();
+            self.held.clear();
+            self.shown(&before, out);
+            // The break before the marker belongs to the wrapping when the output
+            // already ended its line; when it did not, it is the one that ends it.
+            if !self.at_line_start {
+                self.shown(b"\r\n", out);
+            }
+            self.phase = Phase::Off;
+            self.shown(&after, out);
+            return &rest[rest.len()..];
+        }
+        let keep = self.tail_to_keep();
+        let emit = self.held.len() - keep;
+        let ready: Vec<u8> = self.held.drain(..emit).collect();
+        self.shown(&ready, out);
+        &rest[rest.len()..]
+    }
+
+    /// How many bytes at the end of `held` may still become a break and the end
+    /// marker line: the break before the last line, and that line if it can still be
+    /// the marker.
+    fn tail_to_keep(&self) -> usize {
+        let held = &self.held;
+        let Some(nl) = held.iter().rposition(|&b| b == b'\n') else {
+            return usize::from(held.last() == Some(&b'\r'));
+        };
+        // A lone carriage return may be the first half of the break before the marker.
+        if &held[nl + 1..] == b"\r" {
+            return 1;
+        }
+        if !self.could_be_marker(&held[nl + 1..]) {
+            return 0;
+        }
+        let break_at = if nl > 0 && held[nl - 1] == b'\r' {
+            nl - 1
+        } else {
+            nl
+        };
+        held.len() - break_at
+    }
+
+    /// `line` is the start of an end marker line, or a whole one still without its
+    /// break.
+    fn could_be_marker(&self, line: &[u8]) -> bool {
+        if self.end_head.starts_with(line) {
+            return true;
+        }
+        let Some(rest) = line.strip_prefix(self.end_head.as_slice()) else {
+            return false;
+        };
+        rest.len() <= MARKER_LINE_SLACK
+            && rest
+                .iter()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'_' | b'\r'))
+    }
+
+    /// Bytes handed to the window; remember whether the line is at its start.
+    fn shown(&mut self, bytes: &[u8], out: &mut Vec<u8>) {
+        if let Some(last) = bytes.last() {
+            self.at_line_start = *last == b'\n';
+        }
+        out.extend_from_slice(bytes);
+    }
+}
+
+/// The bytes of `raw` that are not part of an escape sequence, each with its place
+/// in `raw`.
+fn visible(raw: &[u8]) -> Vec<(usize, u8)> {
+    let mut esc = Esc::None;
+    let mut out = Vec::new();
+    for (i, &b) in raw.iter().enumerate() {
+        if esc != Esc::None {
+            esc = esc.next(b);
+        } else if b == 0x1b {
+            esc = Esc::Start;
+        } else {
+            out.push((i, b));
+        }
+    }
+    out
+}

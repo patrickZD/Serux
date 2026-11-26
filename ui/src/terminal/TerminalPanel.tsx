@@ -12,6 +12,7 @@ import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
+import { registerAiMark } from "./aiMark";
 import { LeaseBanner } from "./LeaseBanner";
 import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
@@ -234,6 +235,8 @@ export function TerminalPanel({
     term.open(container);
     fit.fit();
     term.focus();
+    // The chip over the line of a command the AI ran (AC-181).
+    const aiMark = registerAiMark(term);
 
     let disposed = false;
     let connection: TerminalConnection | null = null;
@@ -410,6 +413,7 @@ export function TerminalPanel({
       dataListener.dispose();
       resizeListener.dispose();
       scrollListener.dispose();
+      aiMark.dispose();
       if (owned) {
         void connection?.close();
       }

@@ -25,6 +25,8 @@ const h = vi.hoisted(() => {
     disposers: number;
     options: { theme?: unknown; scrollback?: number; fontSize?: number };
     pasted: string[];
+    oscHandlers: Map<number, (data: string) => boolean>;
+    oscDisposed: number[];
     keyHandler: ((e: KeyboardEvent) => boolean) | null;
     selections: Array<[number, number, number]>;
     scrolledTo: number[];
@@ -109,6 +111,18 @@ const h = vi.hoisted(() => {
       this.options = { ...options };
       terms.push(this);
     }
+
+    /** The OSC handlers the panel registered, by number. */
+    oscHandlers = new Map<number, (data: string) => boolean>();
+    oscDisposed: number[] = [];
+    parser = {
+      registerOscHandler: (id: number, handler: (data: string) => boolean) => {
+        this.oscHandlers.set(id, handler);
+        return { dispose: () => this.oscDisposed.push(id) };
+      },
+      // The banner card watches erase sequences; nothing here sends one.
+      registerCsiHandler: () => ({ dispose: () => undefined }),
+    };
 
     paste(text: string): void {
       this.pasted.push(text);
@@ -356,6 +370,18 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.disposed).toBe(true);
     expect(h.terms[0]?.dataListeners).toHaveLength(0);
     expect(h.terms[0]?.resizeListeners).toHaveLength(0);
+  });
+
+  it("draws the AI chip for the sequence the backend writes before an AI command, and stops with the terminal (AC-181)", async () => {
+    const { unmount } = render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    const term = h.terms[0];
+
+    expect(term?.oscHandlers.get(7701)?.("ai")).toBe(true);
+    expect(term?.decorations.length).toBeGreaterThan(0);
+
+    unmount();
+    expect(term?.oscDisposed).toContain(7701);
   });
 
   it("takes the connection back from a running AI action with the hotkey, and leaves the key to the device otherwise (AC-166)", async () => {

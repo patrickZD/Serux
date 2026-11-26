@@ -1,0 +1,213 @@
+//! Tests of the sentinel fold (T136, AC-181, plan 5.3): what the window shows of an
+//! AI command on a Linux shell. The echo of the wrapped line and the two marker lines
+//! are folded into one line with an AI mark; the output between them is untouched;
+//! a marker with the wrong nonce is only text.
+
+use crate::fold::{ai_line, SentinelFold};
+use crate::sentinel::wrap;
+use crate::Profile;
+
+const NONCE: &str = "a1b2c3d4";
+
+fn profile() -> Profile {
+    Profile::linux_posix().expect("profile")
+}
+
+fn fold(command: &str) -> SentinelFold {
+    SentinelFold::new(&profile(), command, NONCE).expect("fold")
+}
+
+/// What the console prints for `command` with `output`: the echo, the Enter, the
+/// begin marker, the output, the end marker with `status`, then the prompt.
+fn stream(command: &str, output: &str, status: i32) -> String {
+    let echo = wrap(&profile(), command, NONCE).expect("wrap");
+    format!(
+        "{echo}\r\n\r\n__SRX_B_{NONCE}__\r\n{output}\r\n__SRX_E_{NONCE}_{status}__\r\nroot@thor:~# "
+    )
+}
+
+/// The bytes the window gets, with `chunks` fed one after the other.
+fn shown(mut f: SentinelFold, chunks: &[&[u8]]) -> String {
+    let mut out = Vec::new();
+    for chunk in chunks {
+        out.extend(f.apply(chunk));
+    }
+    out.extend(f.finish());
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn whole(command: &str, text: &str) -> String {
+    shown(fold(command), &[text.as_bytes()])
+}
+
+fn want(command: &str, rest: &str) -> String {
+    format!("{}{rest}", String::from_utf8(ai_line(command)).unwrap())
+}
+
+#[test]
+fn fold_the_echo_and_both_markers_become_one_ai_line_and_the_output() {
+    let got = whole("uname -a", &stream("uname -a", "Linux thor\r\n", 0));
+    assert_eq!(got, want("uname -a", "Linux thor\r\nroot@thor:~# "));
+}
+
+#[test]
+fn fold_nothing_of_the_wrapping_is_left_to_see() {
+    let got = whole("uname -a", &stream("uname -a", "Linux thor\r\n", 0));
+    for hidden in ["printf", "__SRX_", NONCE, "%s"] {
+        assert!(!got.contains(hidden), "{hidden:?} in {got:?}");
+    }
+}
+
+#[test]
+fn fold_the_result_is_the_same_however_the_bytes_are_cut() {
+    let text = stream("uname -a", "Linux thor\r\nsecond line\r\n", 0);
+    let expect = whole("uname -a", &text);
+    let bytes = text.as_bytes();
+    for cut in 1..bytes.len() {
+        let got = shown(fold("uname -a"), &[&bytes[..cut], &bytes[cut..]]);
+        assert_eq!(got, expect, "cut at {cut}");
+    }
+    let singles: Vec<&[u8]> = bytes.chunks(1).collect();
+    assert_eq!(
+        shown(fold("uname -a"), &singles),
+        expect,
+        "one byte at a time"
+    );
+}
+
+#[test]
+fn fold_an_echo_that_the_console_wraps_is_still_folded() {
+    let echo = wrap(&profile(), "uname -a", NONCE).unwrap();
+    let wrapped: String = echo
+        .as_bytes()
+        .chunks(20)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    let text = format!(
+        "{wrapped}\r\n\r\n__SRX_B_{NONCE}__\r\nLinux\r\n\r\n__SRX_E_{NONCE}_0__\r\nroot@thor:~# "
+    );
+    assert_eq!(
+        whole("uname -a", &text),
+        want("uname -a", "Linux\r\nroot@thor:~# ")
+    );
+}
+
+#[test]
+fn fold_escape_sequences_in_the_echo_and_after_it_do_not_break_it() {
+    let echo = wrap(&profile(), "uname -a", NONCE).unwrap();
+    // A readline that redraws, and bracketed paste turned off after Enter.
+    let text = format!(
+        "{}\x1b[K{}\r\n\x1b[?2004l\r\r\n__SRX_B_{NONCE}__\r\nLinux\r\n\r\n__SRX_E_{NONCE}_0__\r\nroot@thor:~# ",
+        &echo[..30],
+        &echo[30..]
+    );
+    assert_eq!(
+        whole("uname -a", &text),
+        want("uname -a", "Linux\r\nroot@thor:~# ")
+    );
+}
+
+#[test]
+fn fold_output_without_a_final_newline_still_ends_its_line_before_the_prompt() {
+    let got = whole("echo -n hi", &stream("echo -n hi", "hi", 0));
+    assert_eq!(got, want("echo -n hi", "hi\r\nroot@thor:~# "));
+}
+
+#[test]
+fn fold_a_command_with_no_output_shows_the_line_and_the_prompt() {
+    let got = whole("true", &stream("true", "", 0));
+    assert_eq!(got, want("true", "root@thor:~# "));
+}
+
+#[test]
+fn fold_blank_lines_inside_the_output_are_kept() {
+    let got = whole("x", &stream("x", "a\r\n\r\nb\r\n", 0));
+    assert_eq!(got, want("x", "a\r\n\r\nb\r\nroot@thor:~# "));
+}
+
+#[test]
+fn fold_a_marker_with_another_nonce_is_shown_as_the_text_it_is() {
+    let evil = "__SRX_E_deadbeef_0__\r\n__SRX_B_deadbeef__\r\n";
+    let got = whole("cat evil", &stream("cat evil", evil, 1));
+    assert_eq!(got, want("cat evil", &format!("{evil}root@thor:~# ")));
+}
+
+#[test]
+fn fold_a_marker_that_comes_before_the_command_was_echoed_is_not_folded() {
+    // A device that prints a marker-shaped line of its own, before any echo.
+    let text = format!("__SRX_E_{NONCE}_0__\r\nroot@thor:~# ");
+    assert_eq!(whole("uname -a", &text), text);
+}
+
+#[test]
+fn fold_something_else_in_the_middle_of_the_echo_gives_up_and_shows_all_of_it() {
+    let echo = wrap(&profile(), "uname -a", NONCE).unwrap();
+    let text = format!("{}[ 12.3] kernel noise{}", &echo[..25], &echo[25..]);
+    let got = whole("uname -a", &text);
+    assert_eq!(got, text, "nothing is lost, nothing is folded");
+}
+
+#[test]
+fn fold_a_begin_marker_that_never_comes_gives_up_and_shows_what_it_held() {
+    let echo = wrap(&profile(), "ls", NONCE).unwrap();
+    let text = format!("{echo}\r\nbash: syntax error\r\nroot@thor:~# ");
+    // The echo was folded into the AI line before the surprise; the rest is shown.
+    let got = whole("ls", &text);
+    assert!(
+        got.ends_with("bash: syntax error\r\nroot@thor:~# "),
+        "{got:?}"
+    );
+    assert!(got.starts_with(&String::from_utf8(ai_line("ls")).unwrap()));
+}
+
+#[test]
+fn fold_ending_without_the_end_marker_hands_back_what_was_held_back() {
+    let mut f = fold("sleep 9");
+    let mut out = f.apply(
+        stream("sleep 9", "", 0)
+            .split("\r\n__SRX_E")
+            .next()
+            .unwrap()
+            .as_bytes(),
+    );
+    out.extend(f.apply(b"partial\r\n"));
+    out.extend(f.finish());
+    let text = String::from_utf8_lossy(&out).into_owned();
+    assert!(text.ends_with("partial\r\n"), "{text:?}");
+    assert!(
+        f.apply(b"after").eq(b"after"),
+        "once finished, bytes pass through"
+    );
+}
+
+#[test]
+fn fold_after_the_end_marker_everything_passes_through_untouched() {
+    let mut f = fold("true");
+    f.apply(stream("true", "", 0).as_bytes());
+    assert!(f.is_done());
+    assert_eq!(
+        f.apply(b"\x1b[31mred\x1b[0m\r\n"),
+        b"\x1b[31mred\x1b[0m\r\n"
+    );
+}
+
+#[test]
+fn fold_colored_output_goes_through_with_its_colors() {
+    let got = whole("ls", &stream("ls", "\x1b[34mdir\x1b[0m  file\r\n", 0));
+    assert_eq!(got, want("ls", "\x1b[34mdir\x1b[0m  file\r\nroot@thor:~# "));
+}
+
+#[test]
+fn fold_the_command_shown_is_the_original_with_no_control_characters() {
+    let line = String::from_utf8(ai_line("echo\x1b[31m hi\x07")).unwrap();
+    assert!(!line.contains("\x1b[31m"), "{line:?}");
+    assert!(line.contains("echo"));
+    // The one escape that remains is the mark for the window.
+    assert_eq!(line.matches('\x1b').count(), 1, "{line:?}");
+}
+
+#[test]
+fn fold_a_nonce_that_is_not_safe_makes_no_fold() {
+    assert!(SentinelFold::new(&profile(), "ls", "bad nonce").is_err());
+}

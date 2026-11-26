@@ -345,6 +345,10 @@
     "searchPlaceholder": "搜索或新建标签"
   },
   "terminal": {
+    "aiMark": {
+      "label": "AI 执行的命令",
+      "text": "AI"
+    },
     "lease": {
       "elapsed": "（已用 {{seconds}} 秒）",
       "keyNotSent": "AI 正在使用此连接，按键没有发送。",

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serux_console::{
-    ConsoleState, Denied, Holder, Profile, StateMachine, TakeoverFlag, WriteLease,
+    ConsoleState, Denied, Holder, Profile, SentinelFold, StateMachine, TakeoverFlag, WriteLease,
 };
 use serux_term::encoding::{DisplayFilter, View};
 use serux_term::line_log::Charset;
@@ -85,6 +85,11 @@ pub struct Session {
     lease: Mutex<WriteLease>,
     /// What the AI holder is running, for the banner.
     ai_run: Mutex<Option<AiRun>>,
+    /// Folds the wrapped line and the markers of an AI command out of what the window
+    /// shows (AC-181). Only while an action runs; the record is never touched.
+    fold: Mutex<Option<SentinelFold>>,
+    /// The console profile this session reads its output with.
+    profile: Profile,
 }
 
 /// The command an AI action runs and when it began.
@@ -172,11 +177,41 @@ impl Session {
         }
     }
 
+    /// What the window shows for received `bytes`: the display filter, then the
+    /// fold of an AI command if one is on. A hex dump is not folded: it does not
+    /// read as text.
     fn show(&self, bytes: &[u8]) -> Vec<u8> {
-        self.filter
+        let (shown, text) = {
+            let mut filter = self.filter.lock().unwrap_or_else(PoisonError::into_inner);
+            (filter.apply(bytes), matches!(filter.view(), View::Text(_)))
+        };
+        let mut fold = self.fold.lock().unwrap_or_else(PoisonError::into_inner);
+        match fold.as_mut() {
+            Some(fold) if text => fold.apply(&shown),
+            _ => shown,
+        }
+    }
+
+    /// Start folding the wrapped line and markers of `command`, which the AI is
+    /// about to run with `nonce`. `false` when the nonce cannot be used: nothing is
+    /// folded and the window shows everything.
+    pub fn begin_fold(&self, command: &str, nonce: &str) -> bool {
+        let Ok(fold) = SentinelFold::new(&self.profile, command, nonce) else {
+            return false;
+        };
+        *self.fold.lock().unwrap_or_else(PoisonError::into_inner) = Some(fold);
+        true
+    }
+
+    /// The action is over. Returns what the fold still held back (an echo that
+    /// never completed), for the caller to show; empty when it ended normally.
+    pub fn end_fold(&self) -> Vec<u8> {
+        self.fold
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .apply(bytes)
+            .take()
+            .map(|mut f| f.finish())
+            .unwrap_or_default()
     }
 }
 
@@ -228,10 +263,12 @@ impl Sessions {
                 filter: Mutex::new(DisplayFilter::new(View::Text(Charset::Utf8))),
                 screen: Mutex::new(None),
                 model: Mutex::new(None),
-                console: Mutex::new(StateMachine::new(profile)),
+                console: Mutex::new(StateMachine::new(profile.clone())),
                 opened: Instant::now(),
                 lease: Mutex::new(WriteLease::new()),
                 ai_run: Mutex::new(None),
+                fold: Mutex::new(None),
+                profile,
             }),
         );
         Ok(stop)
@@ -1175,3 +1212,7 @@ mod lease_tests;
 #[cfg(test)]
 #[path = "ssh_terminal_tests.rs"]
 mod ssh_terminal_tests;
+
+#[cfg(test)]
+#[path = "terminal_fold_tests.rs"]
+mod fold_tests;
