@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use russh::ChannelMsg;
+use serux_types::frame::Stream;
 use tokio::time::Instant;
 
 use super::error::SshError;
@@ -110,6 +111,18 @@ impl SshLink {
     /// `Err` means the channel could not be opened or started, so nothing ran.
     /// Once the command has been sent, every ending is an `Ok` with what was seen.
     pub async fn exec(&self, command: &str, limits: ExecLimits) -> Result<ExecResult, SshError> {
+        self.exec_with(command, limits, &mut |_, _| {}).await
+    }
+
+    /// As `exec`, and `on_output` gets every chunk as it arrives, whole and in
+    /// order, so the caller can keep all of the output while the result keeps only
+    /// the head and the tail.
+    pub async fn exec_with(
+        &self,
+        command: &str,
+        limits: ExecLimits,
+        on_output: &mut (dyn FnMut(Stream, &[u8]) + Send),
+    ) -> Result<ExecResult, SshError> {
         if !self.is_open() {
             return Err(SshError::Disconnected);
         }
@@ -134,8 +147,12 @@ impl SshLink {
                     break ExecOutcome::TimedOut;
                 }
                 Ok(None | Some(ChannelMsg::Close)) => break exit.unwrap_or(ExecOutcome::Unknown),
-                Ok(Some(ChannelMsg::Data { data })) => out.push(&data),
+                Ok(Some(ChannelMsg::Data { data })) => {
+                    on_output(Stream::Stdout, &data);
+                    out.push(&data);
+                }
                 Ok(Some(ChannelMsg::ExtendedData { data, ext })) if ext == STDERR => {
+                    on_output(Stream::Stderr, &data);
                     err.push(&data);
                 }
                 Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {

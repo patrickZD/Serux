@@ -15,6 +15,7 @@ use serux_transport::ssh::{
     SshAuth, SshLink, SshSettings,
 };
 use serux_transport::ByteLink;
+use serux_types::frame::Stream;
 use serux_types::secret::WriteBytes;
 use tokio::net::TcpListener;
 
@@ -298,6 +299,23 @@ async fn ssh_exec_ten_megabytes_keeps_head_and_tail_and_counts_the_rest() {
     assert_eq!(kept + r.stdout.omitted, 10 * CHUNK as u64);
     assert!(r.stdout.head.iter().all(|b| *b == b'a'));
     assert!(r.stdout.tail.iter().all(|b| *b == b'j'));
+}
+
+#[tokio::test]
+async fn ssh_exec_with_hands_over_every_chunk_while_the_result_keeps_the_ends() {
+    let rig = start().await;
+    let link = connect(&rig).await;
+    let mut seen = Vec::new();
+    let r = link
+        .exec_with("big", limits(), &mut |stream, bytes| {
+            seen.push((stream, bytes.len()));
+        })
+        .await
+        .expect("exec");
+    let delivered: usize = seen.iter().map(|(_, n)| n).sum();
+    assert_eq!(delivered, 10 * CHUNK);
+    assert!(seen.iter().all(|(s, _)| *s == Stream::Stdout));
+    assert!(r.stdout.head.len() + r.stdout.tail.len() <= 64 * 1024);
 }
 
 #[tokio::test]
