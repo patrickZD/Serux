@@ -135,6 +135,14 @@ fn secret_refs(
     for connection in meta.iter().flat_map(|m| &m.connections) {
         refs.extend(connection.credential_ref.clone());
     }
+    // The passwords saved for serial logins of this device (ADR-0051): a console
+    // that echoed one must not show it to the model.
+    if let Some(device) = device {
+        refs.extend(crate::serial_login::device_login_refs(
+            env.catalog(),
+            device,
+        ));
+    }
     refs
 }
 

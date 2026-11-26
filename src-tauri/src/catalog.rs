@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serux_store::device::{AiSettings, Device, DeviceBook, DeviceInput};
+use serux_store::login_password::LoginTarget;
 use serux_store::meta::{DeviceSnapshot, TagSnapshot};
 use serux_store::ssh_password::SshTarget;
 use serux_store::tags::{Tag, TagBook, TagColor};
@@ -347,6 +348,57 @@ impl CatalogState {
         self.lock().devices.all_ssh_passwords()
     }
 
+    /// The users whose serial login password was saved on this device (ADR-0051).
+    pub fn login_passwords_of(&self, id: &DeviceId) -> Result<Vec<LoginTarget>, CatalogError> {
+        self.lock()
+            .devices
+            .get(id)
+            .map(|d| d.login_passwords.clone())
+            .ok_or_else(|| CatalogError::new("device not found"))
+    }
+
+    /// Whether the login password of `target` was saved on this device.
+    pub fn has_login_password(&self, id: &DeviceId, target: &LoginTarget) -> bool {
+        self.lock().devices.has_login_password(id, target)
+    }
+
+    /// Note a saved login password in `devices.json`. Written before it is kept, so
+    /// a failed write leaves the index as it was.
+    pub fn add_login_password(
+        &self,
+        id: &DeviceId,
+        target: &LoginTarget,
+    ) -> Result<(), CatalogError> {
+        self.change(|books| {
+            books.devices.add_login_password(id, target)?;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
+    /// Forget a saved login password in `devices.json`.
+    pub fn remove_login_password(
+        &self,
+        id: &DeviceId,
+        target: &LoginTarget,
+    ) -> Result<(), CatalogError> {
+        self.change(|books| {
+            books.devices.remove_login_password(id, target)?;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
+    /// Every saved login target of every device, with its device.
+    pub fn all_login_passwords(&self) -> Vec<(DeviceId, LoginTarget)> {
+        self.lock()
+            .devices
+            .list()
+            .iter()
+            .flat_map(|d| d.login_passwords.iter().map(|t| (d.id.clone(), t.clone())))
+            .collect()
+    }
+
     /// Apply `edit` to a copy, save the copy, and only then keep it. If the edit
     /// is refused or the disk write fails, the list on screen stays what it was
     /// and nothing half-saved is shown.
@@ -476,6 +528,13 @@ mod commands {
             let store = crate::ssh_password::system_store()
                 .ok_or_else(|| CatalogError::new("no credential store"))?;
             crate::ssh_password::delete_device_passwords(&state, &*store, &device)
+                .map_err(CatalogError::new)?;
+        }
+        // The same for the saved serial logins (ADR-0051 L6).
+        if !state.login_passwords_of(&device)?.is_empty() {
+            let store = crate::ssh_password::system_store()
+                .ok_or_else(|| CatalogError::new("no credential store"))?;
+            crate::serial_login::delete_device_logins(&state, &*store, &device)
                 .map_err(CatalogError::new)?;
         }
         state.delete_device(&id)

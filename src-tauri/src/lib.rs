@@ -32,6 +32,7 @@ pub mod screen_stream;
 pub mod search_commands;
 pub mod serial;
 pub mod serial_commands;
+pub mod serial_login;
 pub mod serial_monitor;
 pub mod serial_session;
 pub mod session_list;
