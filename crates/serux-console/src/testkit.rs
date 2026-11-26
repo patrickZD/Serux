@@ -25,9 +25,21 @@ enum Phase {
     LoginPassword,
 }
 
+/// A command that never ends on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hang {
+    /// Ctrl+C ends it and the prompt comes back.
+    Interruptible,
+    /// Ctrl+C does nothing.
+    Stuck,
+}
+
 struct Command {
     line: String,
     output: String,
+    /// What `$?` is after it.
+    status: u8,
+    hang: Option<Hang>,
 }
 
 struct Inner {
@@ -36,6 +48,12 @@ struct Inner {
     password: String,
     line: Vec<u8>,
     commands: Vec<Command>,
+    /// A hung command is running.
+    running: Option<Hang>,
+    /// Break the echo with a new line every this many characters, as a console
+    /// that redraws a long line does.
+    echo_wrap: Option<usize>,
+    col: usize,
 }
 
 pub struct FakeConsole {
@@ -59,6 +77,9 @@ impl FakeConsole {
                 password: "pw".to_owned(),
                 line: Vec::new(),
                 commands: Vec::new(),
+                running: None,
+                echo_wrap: None,
+                col: 0,
             }),
         })
     }
@@ -67,12 +88,42 @@ impl FakeConsole {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Teach the console a command: what it prints.
+    /// Teach the console a command: what it prints. Its exit status is 0.
     pub fn with_command(self: Arc<Self>, line: &str, output: &str) -> Arc<Self> {
+        self.with_status(line, output, 0)
+    }
+
+    /// As `with_command`, with the exit status `$?` has afterwards.
+    pub fn with_status(self: Arc<Self>, line: &str, output: &str, status: u8) -> Arc<Self> {
         self.inner().commands.push(Command {
             line: line.to_owned(),
             output: output.to_owned(),
+            status,
+            hang: None,
         });
+        self
+    }
+
+    /// A command that prints nothing and does not end. With `ignores_interrupt`
+    /// even Ctrl+C does not stop it.
+    pub fn with_hang(self: Arc<Self>, line: &str, ignores_interrupt: bool) -> Arc<Self> {
+        let hang = if ignores_interrupt {
+            Hang::Stuck
+        } else {
+            Hang::Interruptible
+        };
+        self.inner().commands.push(Command {
+            line: line.to_owned(),
+            output: String::new(),
+            status: 130,
+            hang: Some(hang),
+        });
+        self
+    }
+
+    /// Echo with a line break every `cols` characters.
+    pub fn with_echo_wrap(self: Arc<Self>, cols: usize) -> Arc<Self> {
+        self.inner().echo_wrap = Some(cols);
         self
     }
 
@@ -134,12 +185,23 @@ impl FakeConsole {
         let mut inner = self.inner();
         match b {
             b'\r' | b'\n' => {
+                inner.col = 0;
+                if inner.running.is_some() {
+                    // A running program gets the line; the shell does not.
+                    return b"\r\n".to_vec();
+                }
                 let line = String::from_utf8_lossy(&std::mem::take(&mut inner.line)).into_owned();
                 finish_line(&mut inner, &line).into_bytes()
             }
             0x03 => {
                 inner.line.clear();
-                format!("^C\r\n{}", inner.prompt).into_bytes()
+                match inner.running {
+                    Some(Hang::Stuck) => Vec::new(),
+                    _ => {
+                        inner.running = None;
+                        format!("^C\r\n{}", inner.prompt).into_bytes()
+                    }
+                }
             }
             0x08 | 0x7f => match inner.line.pop() {
                 Some(_) if inner.phase != Phase::LoginPassword => b"\x08 \x08".to_vec(),
@@ -149,10 +211,17 @@ impl FakeConsole {
                 inner.line.push(b);
                 // A password is not echoed.
                 if inner.phase == Phase::LoginPassword {
-                    Vec::new()
-                } else {
-                    vec![b]
+                    return Vec::new();
                 }
+                let mut echo = vec![b];
+                inner.col += 1;
+                if inner
+                    .echo_wrap
+                    .is_some_and(|cols| inner.col.is_multiple_of(cols))
+                {
+                    echo.extend_from_slice(b"\r\n");
+                }
+                echo
             }
         }
     }
@@ -176,6 +245,7 @@ fn finish_line(inner: &mut Inner, line: &str) -> String {
             inner.phase = Phase::LoginUser;
             "\r\nLogin incorrect\r\n\r\nthor login: ".to_owned()
         }
+        Phase::Shell if sentinel_parts(line).is_some() => run_wrapped(inner, line),
         Phase::Shell => {
             let output = match inner.commands.iter().find(|c| c.line == line) {
                 Some(c) => c.output.clone(),
@@ -185,6 +255,40 @@ fn finish_line(inner: &mut Inner, line: &str) -> String {
             format!("\r\n{output}{}", inner.prompt)
         }
     }
+}
+
+/// The nonce and the command of a line made from the Linux profile's template, if
+/// `line` is one: ` printf '\n__SRX_B_%s__\n' N; CMD; printf '\n__SRX_E_%s_%d__\n' N $?`.
+fn sentinel_parts(line: &str) -> Option<(String, String)> {
+    let re = regex::Regex::new(
+        r"^ printf '\\n__SRX_B_%s__\\n' (\w+); (.*); printf '\\n__SRX_E_%s_%d__\\n' (\w+) \$\?$",
+    )
+    .ok()?;
+    let caps = re.captures(line)?;
+    (caps[1] == caps[3]).then(|| (caps[1].to_owned(), caps[2].to_owned()))
+}
+
+/// What a shell prints for a wrapped command: the begin marker, the output, the
+/// end marker with `$?`, then the prompt. A hung command prints only the begin
+/// marker and stays running.
+fn run_wrapped(inner: &mut Inner, line: &str) -> String {
+    let Some((nonce, command)) = sentinel_parts(line) else {
+        return String::new();
+    };
+    let begin = format!("\r\n\r\n__SRX_B_{nonce}__\r\n");
+    let found = inner.commands.iter().find(|c| c.line == command);
+    if let Some(hang) = found.and_then(|c| c.hang) {
+        inner.running = Some(hang);
+        return begin;
+    }
+    let (output, status) = match found {
+        Some(c) => (c.output.clone(), c.status),
+        None => (format!("sh: {command}: not found\r\n"), 127),
+    };
+    format!(
+        "{begin}{output}\r\n__SRX_E_{nonce}_{status}__\r\n{}",
+        inner.prompt
+    )
 }
 
 impl ByteLink for FakeConsole {

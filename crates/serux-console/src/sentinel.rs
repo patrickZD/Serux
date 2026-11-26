@@ -1,0 +1,411 @@
+//! Running a command on a serial Linux shell (DESIGN.md 4.7.2, AC-164, T132).
+//!
+//! The command is wrapped into one line: print a begin marker, run the command,
+//! print an end marker with `$?`. What lies between the markers is the output, and
+//! the number in the end marker is the exit code. The markers carry a per-action
+//! nonce, and the echo of the line shows `%s` where the nonce goes, so the echo
+//! never looks like a marker, however the console wraps it.
+//!
+//! The result is what was observed (RL-09): no end marker means no exit code.
+
+use std::time::{Duration, Instant};
+
+use regex::bytes::Regex as BytesRegex;
+use regex::Regex;
+use serux_policy::{AiAction, Approved};
+use serux_term::ansi::Stripper;
+use serux_transport::{ByteLink, LinkState};
+use serux_types::secret::WriteBytes;
+use serux_types::status::ActionStatus;
+use tokio::sync::broadcast::error::RecvError;
+
+use crate::execute::{authorize, ActionLog, Channel, ExecError, Finish, SendPlan};
+use crate::line_check::{self, Reject, MAX_SERIAL_CMD_BYTES};
+use crate::profile::Profile;
+use crate::state::{ConsoleState, NotIdle};
+
+/// Added to the end of a line that looks like a kernel message in the output, so
+/// the model knows it may not belong to the command.
+pub const ASYNC_KERNEL_NOTE: &str = "（可能是内核异步输出）";
+
+/// Most output kept for one command. A serial line cannot fill this inside the
+/// longest timeout at 115200 baud; a faster one is cut off and reported.
+const MAX_WINDOW_BYTES: usize = 4 * 1024 * 1024;
+
+/// How often the link is looked at while waiting for output.
+const POLL: Duration = Duration::from_millis(50);
+
+const MAX_NONCE: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrapError;
+
+fn nonce_ok(nonce: &str) -> bool {
+    !nonce.is_empty()
+        && nonce.len() <= MAX_NONCE
+        && nonce.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// The line to type for `command`, from the profile's template, without the line
+/// ending. The nonce is letters and digits only, so it is safe in a shell word.
+pub fn wrap(profile: &Profile, command: &str, nonce: &str) -> Result<String, WrapError> {
+    if !nonce_ok(nonce) {
+        return Err(WrapError);
+    }
+    Ok(profile
+        .completion
+        .template
+        .replace("{cmd}", command)
+        .replace("{nonce}", nonce))
+}
+
+/// What reading the output has found so far.
+#[derive(Debug)]
+pub enum Progress {
+    Waiting,
+    Finished {
+        /// The raw bytes between the markers, one trailing line break removed.
+        output: Vec<u8>,
+        /// `None` when the end marker has no number that fits.
+        exit_code: Option<i32>,
+    },
+    /// More output than `MAX_WINDOW_BYTES`.
+    Overflow,
+}
+
+/// Finds the output of one command in what the console prints.
+pub struct Window {
+    begin: BytesRegex,
+    end: BytesRegex,
+    stripper: Stripper,
+    raw: Vec<u8>,
+    /// Where the output starts: just after the begin marker.
+    from: Option<usize>,
+    /// Where the interrupt was sent, to look for the prompt after it.
+    interrupted_at: Option<usize>,
+}
+
+impl Window {
+    pub fn new(profile: &Profile, nonce: &str) -> Result<Self, WrapError> {
+        if !nonce_ok(nonce) {
+            return Err(WrapError);
+        }
+        let compile = |pattern: &str| {
+            BytesRegex::new(&pattern.replace("{nonce}", nonce)).map_err(|_| WrapError)
+        };
+        Ok(Self {
+            begin: compile(&profile.completion.begin_pattern)?,
+            end: compile(&profile.completion.end_pattern)?,
+            stripper: Stripper::new(),
+            raw: Vec::new(),
+            from: None,
+            interrupted_at: None,
+        })
+    }
+
+    pub fn push(&mut self, bytes: &[u8]) -> Progress {
+        self.raw.extend(self.stripper.strip(bytes));
+        if self.raw.len() > MAX_WINDOW_BYTES {
+            return Progress::Overflow;
+        }
+        if self.from.is_none() {
+            self.from = self.begin.find(&self.raw).map(|m| m.end());
+        }
+        let Some(from) = self.from else {
+            return Progress::Waiting;
+        };
+        let Some(caps) = self.end.captures(&self.raw[from..]) else {
+            return Progress::Waiting;
+        };
+        let (whole, number) = (caps.get(0), caps.get(1));
+        let stop = from + whole.map_or(0, |m| m.start());
+        let exit_code = number
+            .and_then(|m| std::str::from_utf8(m.as_bytes()).ok())
+            .and_then(|n| n.parse::<i32>().ok());
+        Progress::Finished {
+            output: trim_one_break(&self.raw[from..stop]).to_vec(),
+            exit_code,
+        }
+    }
+
+    /// Note that an interrupt was just sent.
+    pub fn mark_interrupt(&mut self) {
+        self.interrupted_at = Some(self.raw.len());
+    }
+
+    /// The text after the interrupt ends in a shell prompt.
+    pub fn back_at_prompt(&self, profile: &Profile) -> bool {
+        let Some(at) = self.interrupted_at else {
+            return false;
+        };
+        let after = String::from_utf8_lossy(&self.raw[at..]);
+        let last = after.rsplit('\n').next().unwrap_or_default();
+        profile.is_prompt(last)
+    }
+}
+
+/// The output starts after the begin marker's line break and ends before the line
+/// break that the end marker's `printf` printed first.
+fn trim_one_break(bytes: &[u8]) -> &[u8] {
+    let bytes = bytes
+        .strip_prefix(b"\r\n")
+        .or_else(|| bytes.strip_prefix(b"\n"))
+        .unwrap_or(bytes);
+    bytes
+        .strip_suffix(b"\r\n")
+        .or_else(|| bytes.strip_suffix(b"\n"))
+        .unwrap_or(bytes)
+}
+
+/// The output as text for the model: line breaks as `\n`, and lines that look like
+/// kernel messages marked. Returns the text and how many lines were marked.
+fn present(output: &[u8]) -> (String, usize) {
+    let text = String::from_utf8_lossy(output).replace("\r\n", "\n");
+    let Ok(kernel) = Regex::new(r"^\[\s*\d+\.\d+\]") else {
+        return (text, 0);
+    };
+    let mut marked = 0;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            if kernel.is_match(line) {
+                marked += 1;
+                format!("{line}{ASYNC_KERNEL_NOTE}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    (lines.join("\n"), marked)
+}
+
+/// Why a serial command was not sent.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SerialError {
+    /// The console is not at an idle prompt. Nothing was recorded or sent.
+    NotIdle(NotIdle),
+    /// The command cannot be sent as one line. Nothing was recorded or sent.
+    Rejected(Reject),
+    BadNonce,
+    /// An audit record could not be written, so no byte was sent (RL-10).
+    Audit,
+}
+
+/// What a serial run needs besides the command.
+#[derive(Debug, Clone, Copy)]
+pub struct SerialRun<'a> {
+    pub profile: &'a Profile,
+    /// A fresh random value for this action; letters and digits only.
+    pub nonce: &'a str,
+    /// How long the command may run before it is interrupted.
+    pub timeout: Duration,
+    /// How long to wait for the prompt after the interrupt (`<INTERRUPT_GRACE_MS>`).
+    pub grace: Duration,
+}
+
+/// What came of a command that was sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SerialReport {
+    pub action_id: String,
+    pub status: ActionStatus,
+    /// Set only when the end marker was seen with a number in it.
+    pub exit_code: Option<i32>,
+    /// `timeout`, `no_prompt_after_interrupt`, `link_closed`,
+    /// `output_limit`.
+    pub reason: Option<String>,
+    /// The output between the markers, as text, kernel lines marked.
+    pub output: String,
+    pub async_kernel_lines: usize,
+    pub duration: Duration,
+    pub finish_audited: bool,
+    /// The console may be in a state nobody can describe: the write lease goes
+    /// back to the person and they are told.
+    pub release_write_lease: bool,
+}
+
+/// How the wait for the end of a command ended.
+enum Ended {
+    Marker {
+        output: Vec<u8>,
+        exit_code: Option<i32>,
+    },
+    TimedOut,
+    NoPrompt,
+    LinkClosed,
+    Overflow,
+}
+
+/// Wraps `approved`'s command into one line, records `action.approved` and
+/// `action.started`, types it, and waits for the end marker.
+///
+/// `sent_text` is the command as it may be recorded: redacted by the caller. The
+/// audit holds it wrapped (what went on the wire) and the original command.
+/// `state` must be `shell_idle`. A command that fails the one-line check, and a
+/// console that is not idle, are refused before anything is recorded or sent.
+pub async fn run_serial(
+    approved: Approved<AiAction>,
+    sent_text: &str,
+    state: ConsoleState,
+    link: &dyn ByteLink,
+    log: &dyn ActionLog,
+    run: SerialRun<'_>,
+) -> Result<SerialReport, SerialError> {
+    state.check_run_command().map_err(SerialError::NotIdle)?;
+    let original = approved.action().command.clone();
+    line_check::check(&original, MAX_SERIAL_CMD_BYTES).map_err(SerialError::Rejected)?;
+    let mut window = Window::new(run.profile, run.nonce).map_err(|_| SerialError::BadNonce)?;
+    let wire = wrap(run.profile, &original, run.nonce).map_err(|_| SerialError::BadNonce)?;
+    let shown = wrap(run.profile, sent_text, run.nonce).map_err(|_| SerialError::BadNonce)?;
+    let plan = SendPlan {
+        channel: Channel::Serial,
+        wire: format!("{wire}{}", run.profile.line_ending).into_bytes(),
+        sent_text: shown,
+        write_owner: "ai".to_owned(),
+    };
+    let mut rx = link.subscribe();
+    let started = authorize(approved, &plan, Some(&original), log).map_err(|e| match e {
+        ExecError::Audit => SerialError::Audit,
+        _ => SerialError::BadNonce,
+    })?;
+    let begun = Instant::now();
+    let ended = match type_line(link, &plan.wire, run.profile).await {
+        Ok(()) => wait_for_end(&mut rx, link, &mut window, &run, begun).await,
+        Err(()) => Ended::LinkClosed,
+    };
+    let duration = begun.elapsed();
+    let report = report_of(started.action_id(), ended, duration);
+    let finish = Finish {
+        status: report.status,
+        exit_code: report.exit_code,
+        duration_ms: u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+        output_bytes: report.output.len() as u64,
+        truncated_bytes: 0,
+        async_kernel_lines: u32::try_from(report.async_kernel_lines).unwrap_or(u32::MAX),
+        reason: report.reason.clone(),
+    };
+    let finish_audited = started.finish(log, finish).is_ok();
+    Ok(SerialReport {
+        finish_audited,
+        ..report
+    })
+}
+
+/// Send the line, one character at a time when the profile asks for a delay.
+async fn type_line(link: &dyn ByteLink, wire: &[u8], profile: &Profile) -> Result<(), ()> {
+    if profile.char_delay_ms == 0 {
+        return link.write(WriteBytes::Plain(wire.to_vec())).map_err(|_| ());
+    }
+    for byte in wire {
+        link.write(WriteBytes::Plain(vec![*byte])).map_err(|_| ())?;
+        tokio::time::sleep(Duration::from_millis(profile.char_delay_ms)).await;
+    }
+    Ok(())
+}
+
+async fn wait_for_end(
+    rx: &mut tokio::sync::broadcast::Receiver<serux_transport::RxChunk>,
+    link: &dyn ByteLink,
+    window: &mut Window,
+    run: &SerialRun<'_>,
+    begun: Instant,
+) -> Ended {
+    let deadline = begun + run.timeout;
+    let mut grace_ends: Option<Instant> = None;
+    loop {
+        let wake = (Instant::now() + POLL).min(grace_ends.unwrap_or(deadline));
+        match tokio::time::timeout_at(wake.into(), rx.recv()).await {
+            Ok(Ok(chunk)) => match window.push(&chunk.bytes) {
+                Progress::Finished { output, exit_code } => {
+                    return Ended::Marker { output, exit_code };
+                }
+                Progress::Overflow => {
+                    // Best effort: stop whatever is flooding the line.
+                    let _ = link.write(WriteBytes::Plain(
+                        run.profile.interrupt.clone().into_bytes(),
+                    ));
+                    return Ended::Overflow;
+                }
+                Progress::Waiting if grace_ends.is_some() && window.back_at_prompt(run.profile) => {
+                    return Ended::TimedOut;
+                }
+                Progress::Waiting => {}
+            },
+            // Chunks were dropped because this reader fell behind: keep reading, the
+            // end marker is still ahead. The recording has the whole output.
+            Ok(Err(RecvError::Lagged(_))) => {}
+            Ok(Err(RecvError::Closed)) => return Ended::LinkClosed,
+            Err(_) => {
+                if link.state() == LinkState::Closed {
+                    return Ended::LinkClosed;
+                }
+                let now = Instant::now();
+                match grace_ends {
+                    None if now >= deadline => {
+                        window.mark_interrupt();
+                        let sent = link.write(WriteBytes::Plain(
+                            run.profile.interrupt.clone().into_bytes(),
+                        ));
+                        if sent.is_err() {
+                            return Ended::LinkClosed;
+                        }
+                        grace_ends = Some(now + run.grace);
+                    }
+                    Some(end) if now >= end => return Ended::NoPrompt,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+fn report_of(action_id: &str, ended: Ended, duration: Duration) -> SerialReport {
+    let base = SerialReport {
+        action_id: action_id.to_owned(),
+        status: ActionStatus::Unknown,
+        exit_code: None,
+        reason: None,
+        output: String::new(),
+        async_kernel_lines: 0,
+        duration,
+        finish_audited: false,
+        release_write_lease: false,
+    };
+    match ended {
+        Ended::Marker { output, exit_code } => {
+            let (output, async_kernel_lines) = present(&output);
+            let status = match exit_code {
+                Some(0) => ActionStatus::Succeeded,
+                Some(_) => ActionStatus::Failed,
+                // The end marker came without a number: finished, code unreadable.
+                None => ActionStatus::Completed,
+            };
+            SerialReport {
+                status,
+                exit_code,
+                output,
+                async_kernel_lines,
+                ..base
+            }
+        }
+        Ended::TimedOut => SerialReport {
+            status: ActionStatus::TimedOut,
+            reason: Some("timeout".to_owned()),
+            ..base
+        },
+        Ended::NoPrompt => SerialReport {
+            reason: Some("no_prompt_after_interrupt".to_owned()),
+            release_write_lease: true,
+            ..base
+        },
+        Ended::LinkClosed => SerialReport {
+            reason: Some("link_closed".to_owned()),
+            release_write_lease: true,
+            ..base
+        },
+        Ended::Overflow => SerialReport {
+            reason: Some("output_limit".to_owned()),
+            release_write_lease: true,
+            ..base
+        },
+    }
+}

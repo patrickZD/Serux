@@ -140,7 +140,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console dirty`；`GATE`。
   - 依赖：T130。文件：`crates/serux-console/src/state.rs`、`src-tauri/src/terminal.rs`、测试。规模：M。
 
-- [ ] **T132 串口哨兵执行（AC-164、AC-10 的 Linux 部分）**
+- [x] **T132 串口哨兵执行（AC-164、AC-10 的 Linux 部分）**
   - 验收：§4.7.2 的 9 步全做；fake console 上退出码 0、1、127 和管道最后一段的退出码正确；单行校验拒绝换行、控制字符、未加引号的 `#`、行尾 `&`、行尾 `\`、heredoc 和超过 `<MAX_SERIAL_CMD_BYTES>` 的命令，原因回传 AI；回显折行不影响界定；执行窗口内的内核时间戳行标注“可能是内核异步输出”；超时发一次中断，回到提示符为 `timed_out`，否则连接 `unknown` 并交还写入权；审计记原始命令和实际发出的字节。
   - Verify：`cargo test -p serux-console sentinel`；`GATE`。
   - 依赖：T126、T131。文件：`crates/serux-console/src/sentinel.rs`、测试。规模：L。

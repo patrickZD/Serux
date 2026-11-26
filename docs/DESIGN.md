@@ -1465,6 +1465,14 @@ flags = ["--vacuum-size", "--vacuum-time", "--rotate", "--flush"]
 8. 超时：发送一次配置文件定义的中断序列，等待 `<INTERRUPT_GRACE_MS>`。回到提示符时状态为 `timed_out`。仍未回到提示符时连接状态置为 `unknown`，写入权交还 FAE 并提示。
 9. 副作用：命令以修改后的形式出现在目标 shell 中。审计同时记录 AI 原始命令和实际发送的字节。
 
+实现细节（T132，`serux-console::sentinel`）：
+
+- 执行入口 `run_serial` 先查状态（非 `shell_idle` 直接拒绝）、再做单行校验、再校验 nonce（只允许字母和数字），三者任一不过都在写任何审计事件之前返回，不发字节。通过后经 `authorize` 写 `action.approved`、`action.started`（`sent` 是包装后的文字，`rewritten_from` 是原始命令），再发送。
+- 回显里的模板行写的是 `%s`，不是展开后的哨兵，所以回显不会被当成标记，回显折行也不影响界定。起始标记之前和之后的内容都按去掉控制序列的文字匹配，标记可以被拆在两个数据块里。
+- 输出是两个标记之间的字节，去掉起始标记后的一个换行和结束标记 `printf` 开头的那个换行。结束标记里的数字无法解析时退出码为空，状态为 `completed`，不当作 0（RL-09）。
+- 窗口上限 4 MiB（串口在最长超时内到不了这个量），超过则发一次中断，状态 `unknown`，原因 `output_limit`。完整输出以会话记录为准。
+- `unknown` 的原因：`no_prompt_after_interrupt`（中断后 `<INTERRUPT_GRACE_MS>` 内没回到提示符）、`link_closed`（链路断开，发送失败也归此）、`output_limit`。三者都让调用方把写入权交还 FAE（`release_write_lease`）。超时后回到了提示符是 `timed_out`，原因 `timeout`，不交还。
+
 #### 4.7.3 提示符与静默判定
 
 适用于 Bootloader、UEFI Shell、MCU 控制台。

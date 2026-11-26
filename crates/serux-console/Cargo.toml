@@ -14,8 +14,8 @@ serux-transport = { path = "../serux-transport" }
 serux-policy = { path = "../serux-policy" }
 serux-term = { path = "../serux-term" }
 serde_json = "=1.0.154"
-# `sync` for the `broadcast` receiver the fake console hands out.
-tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+# `sync` for the `broadcast` receiver of a link, `time` for the waits of a serial run.
+tokio = { version = "=1.54.1", default-features = false, features = ["sync", "time"] }
 # Same versions as serux-store; no new crate in the lock (approved 2026-11-26). The
 # console profiles are TOML data files (ADR-0006).
 serde = { version = "=1.0.229", features = ["derive"] }

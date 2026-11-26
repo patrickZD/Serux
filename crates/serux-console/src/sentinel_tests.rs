@@ -1,0 +1,478 @@
+//! Tests of the serial sentinel (T132, AC-164, AC-10 Linux part, DESIGN.md 4.7.2):
+//! the wrapping of a command, finding its output and exit code in what the shell
+//! prints, and a run against the fake console.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serux_transport::ByteLink;
+use serux_types::event::EventType;
+use serux_types::status::ActionStatus;
+
+use crate::sentinel::{wrap, Progress, Window, ASYNC_KERNEL_NOTE};
+use crate::test_support::{approved, FakeLog};
+use crate::testkit::FakeConsole;
+use crate::{
+    run_serial, ConsoleState, Profile, Reject, SerialError, SerialReport, SerialRun,
+    MAX_SERIAL_CMD_BYTES,
+};
+
+const NONCE: &str = "a1b2c3d4";
+
+fn profile() -> Profile {
+    Profile::linux_posix().expect("profile")
+}
+
+// ---- the wrapped line -------------------------------------------------------
+
+#[test]
+fn sentinel_wrap_puts_the_command_between_two_printf_and_keeps_the_leading_space() {
+    let line = wrap(&profile(), "uname -a", NONCE).expect("wrap");
+    assert!(
+        line.starts_with(' '),
+        "a leading space keeps it out of the history"
+    );
+    assert!(line.contains("; uname -a; "));
+    assert!(line.contains("__SRX_B_%s__"));
+    assert!(line.ends_with("$?"));
+}
+
+#[test]
+fn sentinel_wrap_never_shows_the_expanded_markers_in_the_echo() {
+    let line = wrap(&profile(), "uname -a", NONCE).expect("wrap");
+    assert!(!line.contains(&format!("__SRX_B_{NONCE}__")));
+    assert!(!line.contains(&format!("__SRX_E_{NONCE}_")));
+}
+
+#[test]
+fn sentinel_wrap_refuses_a_nonce_that_is_not_letters_and_digits() {
+    for bad in ["", "a b", "a'b", "a;b", "a\n"] {
+        assert!(wrap(&profile(), "ls", bad).is_err(), "{bad:?}");
+    }
+}
+
+// ---- finding the output -----------------------------------------------------
+
+fn window() -> Window {
+    Window::new(&profile(), NONCE).expect("window")
+}
+
+fn finished(w: &mut Window, chunks: &[&str]) -> Option<(String, Option<i32>)> {
+    let mut last = Progress::Waiting;
+    for chunk in chunks {
+        last = w.push(chunk.as_bytes());
+    }
+    match last {
+        Progress::Finished { output, exit_code } => {
+            Some((String::from_utf8_lossy(&output).into_owned(), exit_code))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn sentinel_window_output_is_what_lies_between_the_markers() {
+    let mut w = window();
+    let got = finished(
+        &mut w,
+        &[&format!(
+            " printf '..%s' {NONCE}; ls; printf '..%s' {NONCE} $?\r\n\
+             \r\n__SRX_B_{NONCE}__\r\nbin\r\netc\r\n\r\n__SRX_E_{NONCE}_0__\r\nroot@thor:~# "
+        )],
+    );
+    assert_eq!(got, Some(("bin\r\netc\r\n".to_owned(), Some(0))));
+}
+
+#[test]
+fn sentinel_window_output_without_a_final_newline_loses_nothing() {
+    let mut w = window();
+    let got = finished(
+        &mut w,
+        &[&format!(
+            "\r\n__SRX_B_{NONCE}__\r\nx\r\n__SRX_E_{NONCE}_0__\r\n"
+        )],
+    );
+    assert_eq!(got.map(|g| g.0), Some("x".to_owned()));
+}
+
+#[test]
+fn sentinel_window_markers_split_across_chunks_are_found() {
+    let mut w = window();
+    let whole = format!("\r\n__SRX_B_{NONCE}__\r\nout\r\n\r\n__SRX_E_{NONCE}_7__\r\n");
+    let (a, b) = whole.split_at(whole.len() / 2);
+    let (c, d) = b.split_at(b.len() / 2);
+    let got = finished(&mut w, &[a, c, d]);
+    assert_eq!(got, Some(("out\r\n".to_owned(), Some(7))));
+}
+
+#[test]
+fn sentinel_window_terminal_control_sequences_do_not_hide_the_markers() {
+    let mut w = window();
+    let got = finished(
+        &mut w,
+        &[&format!(
+            "\x1b[0m\r\n__SRX_B_{NONCE}__\r\n\x1b[32mok\x1b[0m\r\n\r\n__SRX_E_{NONCE}_0__\r\n"
+        )],
+    );
+    assert_eq!(got.map(|g| g.0), Some("ok\r\n".to_owned()));
+}
+
+#[test]
+fn sentinel_window_a_marker_with_another_nonce_is_only_output() {
+    let mut w = window();
+    let fake = "\r\n__SRX_E_deadbeef_0__\r\n";
+    let got = finished(
+        &mut w,
+        &[&format!(
+            "\r\n__SRX_B_{NONCE}__\r\n{fake}\r\n__SRX_E_{NONCE}_1__\r\n"
+        )],
+    )
+    .expect("finished");
+    assert_eq!(got.1, Some(1), "the real end marker decides");
+    assert!(
+        got.0.contains("deadbeef"),
+        "the fake one stays in the output"
+    );
+}
+
+#[test]
+fn sentinel_window_an_end_marker_before_the_begin_marker_is_ignored() {
+    let mut w = window();
+    assert!(matches!(
+        w.push(format!("__SRX_E_{NONCE}_0__\r\n").as_bytes()),
+        Progress::Waiting
+    ));
+}
+
+#[test]
+fn sentinel_window_waits_while_the_end_is_missing() {
+    let mut w = window();
+    assert!(matches!(
+        w.push(format!("\r\n__SRX_B_{NONCE}__\r\npartial").as_bytes()),
+        Progress::Waiting
+    ));
+}
+
+#[test]
+fn sentinel_window_an_exit_code_that_is_not_a_number_is_not_invented() {
+    let mut w = window();
+    let got = finished(
+        &mut w,
+        &[&format!(
+            "\r\n__SRX_B_{NONCE}__\r\n\r\n__SRX_E_{NONCE}_99999999999999999999__\r\n"
+        )],
+    );
+    assert_eq!(got.map(|g| g.1), Some(None));
+}
+
+#[test]
+fn sentinel_window_output_without_bound_is_cut_off() {
+    let mut w = window();
+    let big = vec![b'x'; 1024 * 1024];
+    let mut last = Progress::Waiting;
+    for _ in 0..6 {
+        last = w.push(&big);
+    }
+    assert!(matches!(last, Progress::Overflow));
+}
+
+// ---- a run against the fake console -----------------------------------------
+
+fn run_options() -> SerialRun<'static> {
+    // A second profile is not needed: leak one for the test's static lifetime.
+    let profile: &'static Profile = Box::leak(Box::new(profile()));
+    SerialRun {
+        profile,
+        nonce: NONCE,
+        timeout: Duration::from_secs(5),
+        grace: Duration::from_millis(400),
+    }
+}
+
+async fn run(
+    console: &Arc<FakeConsole>,
+    log: &FakeLog,
+    command: &str,
+    options: SerialRun<'_>,
+) -> Result<SerialReport, SerialError> {
+    run_in_state(console, log, command, ConsoleState::ShellIdle, options).await
+}
+
+async fn run_in_state(
+    console: &Arc<FakeConsole>,
+    log: &FakeLog,
+    command: &str,
+    state: ConsoleState,
+    options: SerialRun<'_>,
+) -> Result<SerialReport, SerialError> {
+    run_serial(
+        approved("act-1", command),
+        command,
+        state,
+        &**console,
+        log,
+        options,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn sentinel_exit_codes_zero_one_and_127_are_read_from_the_end_marker() {
+    let console = FakeConsole::new()
+        .with_status("true", "", 0)
+        .with_status("false", "", 1);
+    for (command, status, code) in [
+        ("true", ActionStatus::Succeeded, 0),
+        ("false", ActionStatus::Failed, 1),
+        ("no-such-command", ActionStatus::Failed, 127),
+    ] {
+        let log = FakeLog::new(None);
+        let report = run(&console, &log, command, run_options())
+            .await
+            .expect(command);
+        assert_eq!(report.status, status, "{command}");
+        assert_eq!(report.exit_code, Some(code), "{command}");
+    }
+}
+
+#[tokio::test]
+async fn sentinel_a_pipeline_has_the_exit_code_of_its_last_part() {
+    let console = FakeConsole::new()
+        .with_status("false | true", "", 0)
+        .with_status("true | false", "", 1);
+    let log = FakeLog::new(None);
+    let last_ok = run(&console, &log, "false | true", run_options())
+        .await
+        .expect("run");
+    assert_eq!(last_ok.exit_code, Some(0));
+    let last_bad = run(&console, &log, "true | false", run_options())
+        .await
+        .expect("run");
+    assert_eq!(last_bad.exit_code, Some(1));
+}
+
+#[tokio::test]
+async fn sentinel_the_output_of_the_command_is_returned_clean() {
+    let console = FakeConsole::new().with_command("uname -a", "Linux thor 6.1.0 aarch64\r\n");
+    let log = FakeLog::new(None);
+    let report = run(&console, &log, "uname -a", run_options())
+        .await
+        .expect("run");
+    assert_eq!(report.output, "Linux thor 6.1.0 aarch64\n");
+    assert_eq!(report.async_kernel_lines, 0);
+}
+
+#[tokio::test]
+async fn sentinel_a_wrapped_echo_does_not_confuse_the_markers() {
+    let console = FakeConsole::new()
+        .with_command("uname -a", "Linux thor\r\n")
+        .with_echo_wrap(20);
+    let log = FakeLog::new(None);
+    let report = run(&console, &log, "uname -a", run_options())
+        .await
+        .expect("run");
+    assert_eq!(report.status, ActionStatus::Succeeded);
+    assert_eq!(report.output, "Linux thor\n");
+}
+
+#[tokio::test]
+async fn sentinel_kernel_timestamp_lines_in_the_window_are_marked() {
+    let output = "before\r\n[  123.456789] usb 1-1: new device\r\nafter\r\n";
+    let console = FakeConsole::new().with_command("lsusb", output);
+    let log = FakeLog::new(None);
+    let report = run(&console, &log, "lsusb", run_options())
+        .await
+        .expect("run");
+    assert_eq!(report.async_kernel_lines, 1);
+    assert!(report.output.contains(&format!(
+        "[  123.456789] usb 1-1: new device{ASYNC_KERNEL_NOTE}"
+    )));
+    assert!(!report
+        .output
+        .contains(&format!("before{ASYNC_KERNEL_NOTE}")));
+    let finished = log
+        .events
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("finished");
+    assert_eq!(finished.payload["async_kernel_lines"], 1);
+}
+
+#[tokio::test]
+async fn sentinel_the_audit_holds_the_original_and_the_bytes_that_were_sent() {
+    let console = FakeConsole::new().with_command("uname -a", "Linux\r\n");
+    let log = FakeLog::new(None);
+    run(&console, &log, "uname -a", run_options())
+        .await
+        .expect("run");
+    assert_eq!(
+        log.types(),
+        vec![
+            EventType::ActionApproved,
+            EventType::ActionStarted,
+            EventType::ActionFinished
+        ]
+    );
+    let events = log.events.lock().unwrap();
+    let sent = events[1].payload["sent"].as_str().expect("sent");
+    assert!(sent.contains("; uname -a; ") && sent.contains("__SRX_B_%s__"));
+    assert_eq!(events[1].payload["rewritten_from"], "uname -a");
+    assert_eq!(events[2].payload["status"], "succeeded");
+    // What went on the wire is that text plus the profile's line ending.
+    let wire = String::from_utf8(console.written()).expect("utf8");
+    assert_eq!(wire, format!("{sent}\r"));
+}
+
+#[tokio::test]
+async fn sentinel_a_console_that_is_not_idle_is_refused_before_anything_is_recorded_or_sent() {
+    let console = FakeConsole::new();
+    for state in [
+        ConsoleState::Busy,
+        ConsoleState::ShellDirty,
+        ConsoleState::Pager,
+        ConsoleState::LoginPrompt,
+        ConsoleState::Unknown,
+    ] {
+        let log = FakeLog::new(None);
+        let refused = run_in_state(&console, &log, "ls", state, run_options())
+            .await
+            .expect_err("refused");
+        assert!(
+            matches!(&refused, SerialError::NotIdle(n) if n.state == state),
+            "{refused:?}"
+        );
+        assert!(log.types().is_empty());
+    }
+    assert!(console.written().is_empty());
+}
+
+#[tokio::test]
+async fn sentinel_a_command_that_fails_the_line_check_is_refused_with_its_reason() {
+    let console = FakeConsole::new();
+    let cases = [
+        ("ls # all", Reject::Comment),
+        ("sleep 5 &", Reject::Background),
+        ("cat <<EOF", Reject::Heredoc),
+        ("echo \\", Reject::Continuation),
+        (&*"a".repeat(MAX_SERIAL_CMD_BYTES + 1), Reject::TooLong),
+    ];
+    for (command, why) in cases {
+        let log = FakeLog::new(None);
+        let refused = run(&console, &log, command, run_options())
+            .await
+            .expect_err("refused");
+        assert!(
+            matches!(&refused, SerialError::Rejected(r) if *r == why),
+            "{refused:?}"
+        );
+        assert!(log.types().is_empty());
+    }
+    assert!(console.written().is_empty());
+}
+
+#[tokio::test]
+async fn sentinel_an_unusable_nonce_sends_nothing() {
+    let console = FakeConsole::new();
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        nonce: "bad nonce",
+        ..run_options()
+    };
+    let refused = run(&console, &log, "ls", options)
+        .await
+        .expect_err("refused");
+    assert!(matches!(refused, SerialError::BadNonce));
+    assert!(console.written().is_empty());
+}
+
+#[tokio::test]
+async fn sentinel_without_an_audit_record_the_console_receives_no_byte() {
+    for fail_at in [1, 2] {
+        let console = FakeConsole::new();
+        let log = FakeLog::new(Some(fail_at));
+        let refused = run(&console, &log, "ls", run_options())
+            .await
+            .expect_err("refused");
+        assert!(matches!(refused, SerialError::Audit));
+        assert!(console.written().is_empty(), "fail_at {fail_at}");
+    }
+}
+
+#[tokio::test]
+async fn sentinel_a_command_that_runs_too_long_is_interrupted_once_and_is_timed_out() {
+    let console = FakeConsole::new().with_hang("sleep 600", false);
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_millis(200),
+        ..run_options()
+    };
+    let report = run(&console, &log, "sleep 600", options)
+        .await
+        .expect("run");
+    assert_eq!(report.status, ActionStatus::TimedOut);
+    assert_eq!(report.reason.as_deref(), Some("timeout"));
+    assert_eq!(
+        report.exit_code, None,
+        "no end marker, no exit code (RL-09)"
+    );
+    assert!(!report.release_write_lease);
+    let wire = console.written();
+    assert_eq!(
+        wire.iter().filter(|b| **b == 0x03).count(),
+        1,
+        "one interrupt"
+    );
+}
+
+#[tokio::test]
+async fn sentinel_a_console_that_does_not_come_back_is_unknown_and_gives_the_lease_back() {
+    let console = FakeConsole::new().with_hang("stuck", true);
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_millis(150),
+        grace: Duration::from_millis(250),
+        ..run_options()
+    };
+    let report = run(&console, &log, "stuck", options).await.expect("run");
+    assert_eq!(report.status, ActionStatus::Unknown);
+    assert_eq!(report.reason.as_deref(), Some("no_prompt_after_interrupt"));
+    assert!(report.release_write_lease);
+    let finished = log
+        .events
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("finished");
+    assert_eq!(finished.payload["status"], "unknown");
+}
+
+#[tokio::test]
+async fn sentinel_a_cable_pulled_during_the_run_is_unknown() {
+    let console = FakeConsole::new().with_hang("slow", false);
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_secs(5),
+        ..run_options()
+    };
+    let pull = {
+        let console = console.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            console.disconnect();
+        })
+    };
+    let report = run(&console, &log, "slow", options).await.expect("run");
+    pull.await.expect("task");
+    assert_eq!(report.status, ActionStatus::Unknown);
+    assert_eq!(report.reason.as_deref(), Some("link_closed"));
+    assert!(report.release_write_lease);
+}
+
+#[test]
+fn sentinel_the_link_trait_is_all_the_executor_needs() {
+    fn takes(_: &dyn ByteLink) {}
+    takes(&*FakeConsole::new());
+}
