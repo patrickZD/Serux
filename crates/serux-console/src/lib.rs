@@ -3,6 +3,7 @@
 mod execute;
 mod lease;
 mod line_check;
+mod login;
 mod profile;
 mod sentinel;
 mod ssh_exec;
@@ -12,6 +13,7 @@ mod sudo;
 mod test_support;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+mod wait;
 
 #[cfg(test)]
 mod dirty_tests;
@@ -21,6 +23,8 @@ mod execute_tests;
 mod lease_tests;
 #[cfg(test)]
 mod line_check_tests;
+#[cfg(test)]
+mod login_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]
@@ -35,8 +39,10 @@ pub use execute::{
 };
 pub use lease::{Denied, Holder, TakeoverFlag, WriteLease, TAKEOVER_LATENCY_MS, USER_IDLE_MS};
 pub use line_check::{check as check_serial_line, Reject, MAX_SERIAL_CMD_BYTES};
+pub use login::{run_login, LoginAnswer, LoginError, LoginReport, LoginRun, LoginSecrets};
 pub use profile::{Completion, CredentialKind, Profile, ProfileError, ProfileKind, Strategy};
 pub use sentinel::{run_serial, SerialError, SerialReport, SerialRun, ASYNC_KERNEL_NOTE};
 pub use ssh_exec::{run_ssh_exec, ExecChannel, ExecReport, SudoSupport};
 pub use state::{ConsoleState, NotIdle, StateMachine, STATE_TIMEOUT_MS};
 pub use sudo::password_line;
+pub use wait::{wait_for, WaitEnd, WaitError, WaitFor, WaitRequest, Waited, MAX_PATTERN_CHARS};
