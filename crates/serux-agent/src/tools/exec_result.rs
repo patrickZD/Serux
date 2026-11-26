@@ -87,8 +87,20 @@ fn status_line(o: &ExecOutcome) -> String {
 
 /// The result of a command, for the model. `max` is the budget of the whole text.
 pub fn exec_output(o: &ExecOutcome, redactor: &dyn Redactor, max: u64) -> ToolOutput {
+    exec_output_noted(o, "", redactor, max)
+}
+
+/// As `exec_output`, with `extra` (lines Serux wrote itself, each ending in a
+/// line break) after the status line. They count against `max`.
+pub fn exec_output_noted(
+    o: &ExecOutcome,
+    extra: &str,
+    redactor: &dyn Redactor,
+    max: u64,
+) -> ToolOutput {
     let omitted = o.stdout.omitted + o.stderr.omitted;
     let mut notes = status_line(o);
+    notes.push_str(extra);
     if omitted > 0 {
         notes.push_str(&format!(
             "输出共 {} 字节，中间有省略；用 read_action_output（action_id={}）从 offset 0 读取完整输出。\n",

@@ -1,5 +1,6 @@
 //! Agent loop, tools, context, redaction, knowledge packs. See DESIGN.md section 4.2.
 
+pub mod actions;
 mod assistant;
 pub mod budget;
 pub mod conversation;

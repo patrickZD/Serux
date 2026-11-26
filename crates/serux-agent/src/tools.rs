@@ -28,7 +28,9 @@ pub use exec_args::{
     parse as parse_exec, ExecTool, ReadActionOutput, RunChannel, RunCommand, EXEC_TIMEOUT_MAX_S,
     EXEC_TIMEOUT_S, MAX_CARD_TEXT_CHARS,
 };
-pub use exec_result::{action_output_window, exec_output, ExecOutcome, OutputWindow, StreamEnds};
+pub use exec_result::{
+    action_output_window, exec_output, exec_output_noted, ExecOutcome, OutputWindow, StreamEnds,
+};
 pub use schema::{anthropic_tools, openai_tools, tool_defs};
 
 /// Longest `connection` value accepted, in characters.

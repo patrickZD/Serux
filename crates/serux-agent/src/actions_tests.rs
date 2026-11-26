@@ -1,0 +1,116 @@
+use serux_llm::{RedactError, Redactor};
+use serux_types::status::ActionStatus;
+
+use super::{ran_output, rejection_output, Ran, Rejection};
+use crate::tools::{ExecOutcome, StreamEnds};
+
+/// Replaces the word `SECRET`; fails on `BOOM`.
+struct Fake;
+
+impl Redactor for Fake {
+    fn redact(&self, raw: &str) -> Result<String, RedactError> {
+        if raw.contains("BOOM") {
+            return Err(RedactError("scripted".into()));
+        }
+        Ok(raw.replace("SECRET", "[已脱敏]"))
+    }
+}
+
+fn ran(status: ActionStatus, code: Option<i32>) -> Ran {
+    Ran {
+        outcome: ExecOutcome {
+            action_id: "act-1".into(),
+            connection: "ssh:thor".into(),
+            status,
+            exit_code: code,
+            reason: None,
+            stdout: StreamEnds {
+                head: b"hello\n".to_vec(),
+                ..StreamEnds::default()
+            },
+            stderr: StreamEnds::default(),
+        },
+        duration_ms: 1200,
+        decision: "R1，允许（规则 allow-uname）".into(),
+        notes: vec!["串口日志有异步内核输出 2 行".into()],
+    }
+}
+
+#[test]
+fn a_ran_command_reports_status_duration_decision_and_notes() {
+    let out = ran_output(&ran(ActionStatus::Succeeded, Some(0)), &Fake, 16 * 1024);
+    assert!(!out.is_error);
+    assert!(out.text.contains("状态：succeeded，退出码：0"));
+    assert!(out.text.contains("耗时：1200 ms"));
+    assert!(out.text.contains("判定：R1，允许（规则 allow-uname）"));
+    assert!(out.text.contains("串口日志有异步内核输出 2 行"));
+    assert!(out.text.contains("hello"));
+}
+
+#[test]
+fn success_without_an_exit_code_is_never_reported_as_succeeded() {
+    // RL-09: no exit code is not a zero.
+    let out = ran_output(&ran(ActionStatus::Succeeded, None), &Fake, 16 * 1024);
+    assert!(!out.text.contains("状态：succeeded"));
+    assert!(out.text.contains("状态：unknown"));
+}
+
+#[test]
+fn the_notes_stay_inside_the_budget() {
+    let out = ran_output(&ran(ActionStatus::Succeeded, Some(0)), &Fake, 400);
+    assert!(out.text.len() <= 400, "{} bytes", out.text.len());
+}
+
+#[test]
+fn a_failing_redactor_returns_no_command_output() {
+    let mut r = ran(ActionStatus::Succeeded, Some(0));
+    r.outcome.stdout.head = b"BOOM".to_vec();
+    let out = ran_output(&r, &Fake, 16 * 1024);
+    assert!(out.is_error && !out.text.contains("BOOM"));
+}
+
+#[test]
+fn every_rejection_is_an_error_named_by_its_kind() {
+    let cases = [
+        (
+            Rejection::ConsoleState("login_prompt".into()),
+            "console_state",
+        ),
+        (Rejection::Forbidden, "forbidden"),
+        (Rejection::RuleDenied("no-reboot".into()), "rule_denied"),
+        (
+            Rejection::RejectedByUser("not now".into()),
+            "rejected_by_user",
+        ),
+        (Rejection::ObserveMode, "observe_mode"),
+        (Rejection::SingleLine("含换行".into()), "single_line"),
+        (Rejection::AuditFailed, "audit_failed"),
+        (Rejection::NoSuchConnection, "no_such_connection"),
+        (Rejection::Busy, "busy"),
+        (Rejection::RollbackRequired, "rollback_required"),
+    ];
+    for (rejection, kind) in cases {
+        let out = rejection_output(&rejection);
+        assert!(out.is_error, "{kind}");
+        assert!(
+            out.text.starts_with(&format!("错误：{kind}")),
+            "{kind}: {}",
+            out.text
+        );
+    }
+}
+
+#[test]
+fn a_rejection_carries_only_its_detail() {
+    let out = rejection_output(&Rejection::ConsoleState("login_prompt".into()));
+    assert!(out.text.contains("login_prompt"));
+    let out = rejection_output(&Rejection::RejectedByUser("not now".into()));
+    assert!(out.text.contains("not now"));
+    let out = rejection_output(&Rejection::RejectedByUser(String::new()));
+    assert!(out.text.contains("未给理由"));
+    // The refusal of a forbidden command says it was not sent, and nothing else.
+    let out = rejection_output(&Rejection::Forbidden);
+    assert!(out.text.contains("不会发送"));
+    let out = rejection_output(&Rejection::AuditFailed);
+    assert!(out.text.contains("未发送"));
+}
