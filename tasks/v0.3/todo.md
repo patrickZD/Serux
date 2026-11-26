@@ -80,7 +80,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-policy lexer`（表驱动，每类至少一个正例一个反例）；`cargo clippy -p serux-policy -- -D warnings`；`GATE`。
   - 依赖：C0。文件：`crates/serux-policy/src/lexer.rs`、`crates/serux-policy/src/lib.rs`、测试。规模：M。
 
-- [ ] **T122 `serux-policy`：风险分类（AC-159）**
+- [x] **T122 `serux-policy`：风险分类（AC-159）**
   - 验收：内置分类表按 T112 写进 DESIGN 的内容实现，是 `const` 数据；每个内置 R2、R3 条目至少一个正例一个反例；`sudo` 下限 R1；重定向写文件至少 R1，`/dev/`（`/dev/null` 除外）、`/sys/`、`/proc/sys/`、`/boot/`、`/etc/` 下为 R2；整条取各段最高；配置文件的 `classify` 只能调高，构造调低的用例被忽略（RL-14）；未知命令为 U。完成后单独请你评审分类表（plan P2）。
   - Verify：`cargo test -p serux-policy classify`；用例数和 DESIGN 里内置条目数对得上（测试里断言）；`GATE`。
   - 依赖：T121。文件：`crates/serux-policy/src/classify.rs`、`crates/serux-policy/src/table.rs`、测试。规模：L。

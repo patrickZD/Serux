@@ -99,9 +99,11 @@ impl Lexer {
             // A substitution leaves no text of its own, but the word and what it
             // is marked with must not be lost.
             if !cur.text.is_empty() || cur.quoted || !cur.marks.is_empty() {
+                // A bare `[` is the `test` program, not the start of a glob.
+                let dynamic = cur.dynamic && (cur.text != "[" || cur.quoted);
                 let word = Word {
                     text: cur.text,
-                    dynamic: cur.dynamic,
+                    dynamic,
                 };
                 self.tokens.push(Token::Word {
                     word,

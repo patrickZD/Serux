@@ -5,16 +5,28 @@
 //! other wrappers, and marks what it does not understand. Classification and
 //! the decision build on it.
 
+mod classify;
 mod command;
+mod entries;
 mod error;
 mod lexer;
 mod parse;
+mod paths;
+mod table;
 mod wrappers;
 
 #[cfg(test)]
+mod classify_cases;
+#[cfg(test)]
+mod classify_tests;
+#[cfg(test)]
 mod lexer_tests;
 
+pub use classify::{
+    classify, classify_command, classify_with, Classification, CommandRisk, ProfileRule,
+};
 pub use command::{Command, Connector, RedirOp, Redirect, Word, Wrapper};
+pub use entries::count as table_entry_count;
 pub use error::PolicyError;
 pub use wrappers::MAX_WRAPPER_DEPTH;
 
