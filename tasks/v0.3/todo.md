@@ -120,7 +120,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-store recording`（新字段读写、旧读取器忽略）；`cargo test -p serux-app exec_e2e`（测试服务器）；`GATE`。
   - 依赖：T126、T127。文件：`crates/serux-store/src/`、`crates/serux-console/src/`、`src-tauri/src/`、测试。规模：M。
 
-- [ ] **T129 SSH exec 的 sudo 代填（AC-163 后半）**
+- [x] **T129 SSH exec 的 sudo 代填（AC-163 后半）**
   - 验收：命令以 `sudo` 开头时改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 看到带 nonce 的提示时用 `WriteBytes::Secret` 写入口令；第二次出现提示即判 `failed`、`auth_failed`，关闭 channel，不重试；口令来源按 ADR-0050；口令不进审计、模型请求、会话记录（金丝雀）；审计同时记原始命令和改写后的命令。
   - Verify：`cargo test -p serux-app sudo`（口令对、口令错、没有保存的口令时弹安全输入框）；金丝雀测试 AC-04 的 SSH sudo 部分；`GATE`。
   - 依赖：T128。文件：`crates/serux-console/src/sudo.rs`、`src-tauri/src/`、测试。规模：M。

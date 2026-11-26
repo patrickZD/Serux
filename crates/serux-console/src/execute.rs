@@ -61,6 +61,9 @@ pub enum ExecError {
     Link(LinkError),
     /// The command is not text, so it cannot be an exec command. Nothing was recorded.
     NotText,
+    /// The sudo nonce is empty, too long, or holds more than letters and digits.
+    /// Nothing was recorded.
+    BadNonce,
 }
 
 /// The result of an action, as `action.finished` records it (DESIGN.md 4.13).
@@ -117,7 +120,7 @@ pub fn execute(
     link: &dyn ByteLink,
     log: &dyn ActionLog,
 ) -> Result<Started, ExecError> {
-    let started = authorize(approved, &plan, log)?;
+    let started = authorize(approved, &plan, None, log)?;
     link.write(WriteBytes::Plain(plan.wire))
         .map_err(ExecError::Link)?;
     Ok(started)
@@ -125,9 +128,12 @@ pub fn execute(
 
 /// Writes `action.approved` and `action.started`. Not public: the code that sends
 /// bytes calls it first, so no path sends without the records (RL-10).
+/// `rewritten_from` is the command as the model wrote it, when what is sent is a
+/// rewrite of it (sudo); the audit then holds both.
 pub(crate) fn authorize(
     approved: Approved<AiAction>,
     plan: &SendPlan,
+    rewritten_from: Option<&str>,
     log: &dyn ActionLog,
 ) -> Result<Started, ExecError> {
     let approved_event = approved_event(&approved);
@@ -137,7 +143,7 @@ pub(crate) fn authorize(
         connection: action.connection.clone(),
     };
     log.append(approved_event).map_err(|_| ExecError::Audit)?;
-    log.append(started_event(&started, plan))
+    log.append(started_event(&started, plan, rewritten_from))
         .map_err(|_| ExecError::Audit)?;
     Ok(started)
 }
@@ -168,16 +174,20 @@ fn approved_event(approved: &Approved<AiAction>) -> ActionEvent {
     }
 }
 
-fn started_event(started: &Started, plan: &SendPlan) -> ActionEvent {
+fn started_event(started: &Started, plan: &SendPlan, rewritten_from: Option<&str>) -> ActionEvent {
+    let mut payload = json!({
+        "sent": plan.sent_text,
+        "sent_len": plan.wire.len(),
+        "write_owner": plan.write_owner,
+    });
+    if let Some(original) = rewritten_from {
+        payload["rewritten_from"] = json!(original);
+    }
     ActionEvent {
         action_id: started.action_id.clone(),
         connection: started.connection.clone(),
         event_type: EventType::ActionStarted,
         actor: Actor::System,
-        payload: json!({
-            "sent": plan.sent_text,
-            "sent_len": plan.wire.len(),
-            "write_owner": plan.write_owner,
-        }),
+        payload,
     }
 }

@@ -13,7 +13,7 @@ pub mod link;
 pub use auth::SshAuth;
 pub use egress::EgressGuard;
 pub use error::SshError;
-pub use exec::{Captured, ExecLimits, ExecOutcome, ExecResult};
+pub use exec::{Captured, ExecControl, ExecLimits, ExecOutcome, ExecResult, SecretFuture};
 pub use host_key::{
     HostKeyChallenge, HostKeyDecision, HostKeyKind, HostKeyVerifier, HostKeys, KnownHosts,
 };

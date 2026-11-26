@@ -11,8 +11,8 @@ use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{self, Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId, Pty, Sig};
 use serux_transport::ssh::{
-    EgressGuard, ExecLimits, ExecOutcome, HostKeyDecision, HostKeyVerifier, HostKeys, KnownHosts,
-    SshAuth, SshLink, SshSettings,
+    EgressGuard, ExecControl, ExecLimits, ExecOutcome, HostKeyDecision, HostKeyVerifier, HostKeys,
+    KnownHosts, SecretFuture, SshAuth, SshLink, SshSettings,
 };
 use serux_transport::ByteLink;
 use serux_types::frame::Stream;
@@ -26,6 +26,10 @@ struct Seen {
     /// `(command, pty was requested before it)` of every exec request.
     exec_requests: Vec<(String, bool)>,
     pty_requests: usize,
+    /// Channels opened for a command; what they receive is stdin, not shell input.
+    exec_channels: Vec<ChannelId>,
+    /// Everything the client wrote to those channels.
+    stdin: Vec<u8>,
 }
 
 #[derive(Clone)]
@@ -86,14 +90,20 @@ impl server::Handler for Handler {
         Ok(())
     }
 
-    // The shell channel echoes, so a test can see it still works.
+    // The shell channel echoes, so a test can see it still works. A command's
+    // channel keeps what it receives as stdin.
     async fn data(
         &mut self,
         channel: ChannelId,
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        session.data(channel, data.to_vec())?;
+        let mut seen = lock(&self.seen);
+        if seen.exec_channels.contains(&channel) {
+            seen.stdin.extend_from_slice(data);
+        } else {
+            session.data(channel, data.to_vec())?;
+        }
         Ok(())
     }
 
@@ -108,16 +118,18 @@ impl server::Handler for Handler {
             let mut seen = lock(&self.seen);
             let had_pty = seen.pty_requests > 0;
             seen.exec_requests.push((command.clone(), had_pty));
+            seen.exec_channels.push(channel);
         }
         session.channel_success(channel)?;
         let handle = session.handle();
-        tokio::spawn(async move { script(&command, channel, handle).await });
+        let seen = self.seen.clone();
+        tokio::spawn(async move { script(&command, channel, handle, seen).await });
         Ok(())
     }
 }
 
 /// What the server does for each command text.
-async fn script(command: &str, id: ChannelId, handle: server::Handle) {
+async fn script(command: &str, id: ChannelId, handle: server::Handle, seen: Arc<Mutex<Seen>>) {
     let say = |text: &'static str| handle.data(id, text.as_bytes().to_vec());
     match command {
         "ok" | "code1" | "code127" => {
@@ -153,6 +165,21 @@ async fn script(command: &str, id: ChannelId, handle: server::Handle) {
             let _ = handle.eof(id).await;
             let _ = handle.close(id).await;
         }
+        "ask" => {
+            // Like `sudo -S -p`: a prompt on stderr, then a line on stdin.
+            let _ = handle.extended_data(id, 1, PROMPT.to_vec()).await;
+            let line = wait_for_stdin_line(&seen).await;
+            if line.as_deref() == Some(b"right\n".as_slice()) {
+                let _ = say("granted\n").await;
+                let _ = handle.exit_status_request(id, 0).await;
+            } else {
+                // A wrong password: ask again, as sudo does.
+                let _ = handle.extended_data(id, 1, PROMPT.to_vec()).await;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+            let _ = handle.eof(id).await;
+            let _ = handle.close(id).await;
+        }
         "hang" => {
             let _ = say("partial").await;
             tokio::time::sleep(Duration::from_secs(30)).await;
@@ -166,6 +193,20 @@ async fn script(command: &str, id: ChannelId, handle: server::Handle) {
         }
         _ => {}
     }
+}
+
+const PROMPT: &[u8] = b"<SRX_SUDO_t1>";
+
+/// The first complete line the client wrote as stdin, within three seconds.
+async fn wait_for_stdin_line(seen: &Arc<Mutex<Seen>>) -> Option<Vec<u8>> {
+    for _ in 0..150 {
+        let stdin = lock(seen).stdin.clone();
+        if let Some(end) = stdin.iter().position(|b| *b == b'\n') {
+            return Some(stdin[..=end].to_vec());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    None
 }
 
 struct Rig {
@@ -361,4 +402,106 @@ async fn ssh_exec_on_a_closed_link_is_refused() {
     let link = connect(&rig).await;
     link.close().await;
     assert!(link.exec("ok", limits()).await.is_err());
+}
+
+/// Asks for the secret at the first prompt and stops at the second one.
+fn answer_first_prompt_only(
+    prompts: &mut u32,
+) -> impl FnMut(Stream, &[u8]) -> ExecControl + Send + '_ {
+    move |stream, bytes| {
+        if stream != Stream::Stderr || !bytes.windows(PROMPT.len()).any(|w| w == PROMPT) {
+            return ExecControl::Continue;
+        }
+        *prompts += 1;
+        if *prompts == 1 {
+            ExecControl::NeedSecret
+        } else {
+            ExecControl::Stop
+        }
+    }
+}
+
+fn secret_after(delay: Duration, text: &'static [u8]) -> impl FnMut() -> SecretFuture + Send {
+    move || {
+        Box::pin(async move {
+            tokio::time::sleep(delay).await;
+            Some(WriteBytes::secret(text.to_vec()))
+        })
+    }
+}
+
+#[tokio::test]
+async fn ssh_exec_driven_writes_the_secret_to_stdin_when_asked() {
+    let rig = start().await;
+    let link = connect(&rig).await;
+    let mut prompts = 0;
+    let r = link
+        .exec_driven(
+            "ask",
+            limits(),
+            &mut answer_first_prompt_only(&mut prompts),
+            &mut secret_after(Duration::ZERO, b"right\n"),
+        )
+        .await
+        .expect("exec");
+    assert_eq!(r.outcome, ExecOutcome::Exited(0));
+    assert_eq!(r.stdout.head, b"granted\n");
+    assert_eq!(lock(&rig.seen).stdin, b"right\n");
+}
+
+#[tokio::test]
+async fn ssh_exec_driven_stop_closes_the_channel_and_says_it_was_stopped() {
+    let rig = start().await;
+    let link = connect(&rig).await;
+    let mut prompts = 0;
+    let r = link
+        .exec_driven(
+            "ask",
+            limits(),
+            &mut answer_first_prompt_only(&mut prompts),
+            &mut secret_after(Duration::ZERO, b"wrong\n"),
+        )
+        .await
+        .expect("exec");
+    assert_eq!(r.outcome, ExecOutcome::Stopped);
+    assert_eq!(prompts, 2);
+}
+
+#[tokio::test]
+async fn ssh_exec_driven_without_a_secret_stops_and_writes_nothing() {
+    let rig = start().await;
+    let link = connect(&rig).await;
+    let mut prompts = 0;
+    let r = link
+        .exec_driven(
+            "ask",
+            limits(),
+            &mut answer_first_prompt_only(&mut prompts),
+            &mut || Box::pin(async { None }),
+        )
+        .await
+        .expect("exec");
+    assert_eq!(r.outcome, ExecOutcome::Stopped);
+    assert!(lock(&rig.seen).stdin.is_empty());
+}
+
+#[tokio::test]
+async fn ssh_exec_driven_time_spent_waiting_for_the_secret_does_not_count_against_the_timeout() {
+    let rig = start().await;
+    let link = connect(&rig).await;
+    let short = ExecLimits {
+        timeout: Duration::from_millis(400),
+        max_output: 1024,
+    };
+    let mut prompts = 0;
+    let r = link
+        .exec_driven(
+            "ask",
+            short,
+            &mut answer_first_prompt_only(&mut prompts),
+            &mut secret_after(Duration::from_millis(700), b"right\n"),
+        )
+        .await
+        .expect("exec");
+    assert_eq!(r.outcome, ExecOutcome::Exited(0));
 }

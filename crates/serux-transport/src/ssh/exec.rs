@@ -7,10 +7,13 @@
 //! without one is `Unknown`, never 0 (RL-09).
 
 use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 
 use russh::ChannelMsg;
 use serux_types::frame::Stream;
+use serux_types::secret::WriteBytes;
 use tokio::time::Instant;
 
 use super::error::SshError;
@@ -53,7 +56,25 @@ pub enum ExecOutcome {
     Unknown,
     /// The time ran out and the channel was closed. The remote process may still be running.
     TimedOut,
+    /// The caller ended it (`ExecControl::Stop`, or no secret to give) and the
+    /// channel was closed. The remote process may still be running.
+    Stopped,
 }
+
+/// What the caller wants after seeing a chunk of output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecControl {
+    Continue,
+    /// Write a secret to the command's stdin; the transport asks for it with the
+    /// `secret` function and waits for the answer.
+    NeedSecret,
+    /// Close the channel now.
+    Stop,
+}
+
+/// The answer to a request for a secret. `None` means there is none to give, and
+/// the command is stopped.
+pub type SecretFuture = Pin<Box<dyn Future<Output = Option<WriteBytes>> + Send>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecResult {
@@ -123,10 +144,29 @@ impl SshLink {
         limits: ExecLimits,
         on_output: &mut (dyn FnMut(Stream, &[u8]) + Send),
     ) -> Result<ExecResult, SshError> {
+        let mut watch = |stream: Stream, bytes: &[u8]| {
+            on_output(stream, bytes);
+            ExecControl::Continue
+        };
+        let mut no_secret = || -> SecretFuture { Box::pin(async { None }) };
+        self.exec_driven(command, limits, &mut watch, &mut no_secret)
+            .await
+    }
+
+    /// As `exec_with`, and the caller steers the run: after each chunk
+    /// `on_output` says whether to go on, to write a secret to stdin, or to stop.
+    /// Time spent waiting for `secret` does not count against the timeout.
+    pub async fn exec_driven(
+        &self,
+        command: &str,
+        limits: ExecLimits,
+        on_output: &mut (dyn FnMut(Stream, &[u8]) -> ExecControl + Send),
+        secret: &mut (dyn FnMut() -> SecretFuture + Send),
+    ) -> Result<ExecResult, SshError> {
         if !self.is_open() {
             return Err(SshError::Disconnected);
         }
-        let deadline = Instant::now() + limits.timeout;
+        let mut deadline = Instant::now() + limits.timeout;
         let mut channel = self
             .session_handle()
             .channel_open_session()
@@ -141,29 +181,43 @@ impl SshLink {
         let mut err = HeadTail::new(limits.max_output);
         let mut exit = None;
         let outcome = loop {
-            match tokio::time::timeout_at(deadline, channel.wait()).await {
+            let control = match tokio::time::timeout_at(deadline, channel.wait()).await {
                 Err(_) => {
                     let _ = channel.close().await;
                     break ExecOutcome::TimedOut;
                 }
                 Ok(None | Some(ChannelMsg::Close)) => break exit.unwrap_or(ExecOutcome::Unknown),
                 Ok(Some(ChannelMsg::Data { data })) => {
-                    on_output(Stream::Stdout, &data);
                     out.push(&data);
+                    on_output(Stream::Stdout, &data)
                 }
                 Ok(Some(ChannelMsg::ExtendedData { data, ext })) if ext == STDERR => {
-                    on_output(Stream::Stderr, &data);
                     err.push(&data);
+                    on_output(Stream::Stderr, &data)
                 }
                 Ok(Some(ChannelMsg::ExitStatus { exit_status })) => {
                     // A code above `i32::MAX` is not a real exit code; keep it unknown.
                     exit = i32::try_from(exit_status).ok().map(ExecOutcome::Exited);
+                    ExecControl::Continue
                 }
                 Ok(Some(ChannelMsg::ExitSignal { signal_name, .. })) => {
                     exit = Some(ExecOutcome::Signaled(format!("{signal_name:?}")));
+                    ExecControl::Continue
                 }
                 // Eof is not the end: `exit-status` may still follow, and Close ends it.
-                Ok(Some(_)) => {}
+                Ok(Some(_)) => ExecControl::Continue,
+            };
+            match control {
+                ExecControl::Continue => {}
+                ExecControl::Stop => {
+                    let _ = channel.close().await;
+                    break ExecOutcome::Stopped;
+                }
+                ExecControl::NeedSecret => {
+                    if let Some(stopped) = answer(&mut channel, secret, &mut deadline).await {
+                        break stopped;
+                    }
+                }
             }
         };
         Ok(ExecResult {
@@ -172,6 +226,28 @@ impl SshLink {
             outcome,
         })
     }
+}
+
+/// Fetches the secret and writes it to the command's stdin. Returns the outcome
+/// when the run ends here: no secret, or the write failed. The wait for the
+/// answer is added to `deadline`, so a person typing is not a timeout.
+async fn answer(
+    channel: &mut russh::Channel<russh::client::Msg>,
+    secret: &mut (dyn FnMut() -> SecretFuture + Send),
+    deadline: &mut Instant,
+) -> Option<ExecOutcome> {
+    let asked = Instant::now();
+    let given = secret().await;
+    *deadline += asked.elapsed();
+    let Some(bytes) = given else {
+        let _ = channel.close().await;
+        return Some(ExecOutcome::Stopped);
+    };
+    // The bytes are dropped (and zeroed) right after the write; nothing here logs them.
+    if channel.data(bytes.as_slice()).await.is_err() {
+        return Some(ExecOutcome::Unknown);
+    }
+    None
 }
 
 #[cfg(test)]

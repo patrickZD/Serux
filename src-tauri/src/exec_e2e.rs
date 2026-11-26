@@ -46,7 +46,13 @@ const LINE_BYTES: usize = 19;
 #[derive(Default)]
 struct Seen {
     exec_requests: Vec<String>,
+    exec_channels: Vec<ChannelId>,
+    /// What the client wrote to a command's channel (its stdin).
+    stdin: Vec<u8>,
 }
+
+/// The password the test server accepts for `sudo`.
+const SUDO_PASSWORD: &str = "CANARY-sudo-pw-5d2e";
 
 #[derive(Clone)]
 struct Handler {
@@ -105,6 +111,19 @@ impl server::Handler for Handler {
         Ok(())
     }
 
+    async fn data(
+        &mut self,
+        channel: ChannelId,
+        data: &[u8],
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        let mut seen = lock(&self.seen);
+        if seen.exec_channels.contains(&channel) {
+            seen.stdin.extend_from_slice(data);
+        }
+        Ok(())
+    }
+
     async fn exec_request(
         &mut self,
         channel: ChannelId,
@@ -112,11 +131,18 @@ impl server::Handler for Handler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         let command = String::from_utf8_lossy(data).into_owned();
-        lock(&self.seen).exec_requests.push(command.clone());
+        {
+            let mut seen = lock(&self.seen);
+            seen.exec_requests.push(command.clone());
+            seen.exec_channels.push(channel);
+        }
         session.channel_success(channel)?;
         let handle = session.handle();
+        let seen = self.seen.clone();
         tokio::spawn(async move {
-            if command == "dump" {
+            if command.starts_with("sudo -S -p ") {
+                play_sudo(&command, channel, &handle, &seen).await;
+            } else if command == "dump" {
                 for i in 0..LINES {
                     let line = if i == LINES / 2 {
                         format!("token={CANARY}\n")
@@ -135,6 +161,41 @@ impl server::Handler for Handler {
         });
         Ok(())
     }
+}
+
+/// Plays `sudo -S -p '<prompt>' -- cmd`: asks on stderr, reads a line, and asks
+/// again when it is not the password, as sudo does.
+async fn play_sudo(
+    command: &str,
+    channel: ChannelId,
+    handle: &server::Handle,
+    seen: &Arc<Mutex<Seen>>,
+) {
+    let prompt = command
+        .split('\'')
+        .nth(1)
+        .unwrap_or_default()
+        .as_bytes()
+        .to_vec();
+    let _ = handle.extended_data(channel, 1, prompt.clone()).await;
+    let mut line = None;
+    for _ in 0..150 {
+        let stdin = lock(seen).stdin.clone();
+        if let Some(end) = stdin.iter().position(|b| *b == b'\n') {
+            line = Some(stdin[..end].to_vec());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if line.as_deref() == Some(SUDO_PASSWORD.as_bytes()) {
+        let _ = handle.data(channel, b"restarted\n".to_vec()).await;
+        let _ = handle.exit_status_request(channel, 0).await;
+    } else {
+        let _ = handle.extended_data(channel, 1, prompt).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+    let _ = handle.eof(channel).await;
+    let _ = handle.close(channel).await;
 }
 
 struct Server {
@@ -228,6 +289,10 @@ fn connection() -> NewConnection {
 }
 
 fn approved(command: &str) -> serux_policy::Approved<AiAction> {
+    approved_as("act-1", command)
+}
+
+fn approved_as(id: &str, command: &str) -> serux_policy::Approved<AiAction> {
     let ctx = Context {
         mode: Mode::Auto,
         console: ConsoleAccepts::Yes,
@@ -236,7 +301,7 @@ fn approved(command: &str) -> serux_policy::Approved<AiAction> {
         profile: &[],
     };
     let action = AiAction {
-        id: "act-1".into(),
+        id: id.into(),
         connection: "ssh:127-0-0-1".into(),
         command: command.into(),
     };
@@ -324,6 +389,7 @@ fn exec_e2e_an_approved_command_is_audited_run_recorded_and_readable() {
             &mut |stream, bytes| {
                 sessions.record_exec("thor-a", &id, "act-1", stream, at(1), bytes);
             },
+            None,
         )
         .await
         .expect("run");
@@ -434,11 +500,111 @@ fn exec_e2e_without_an_audit_record_the_server_gets_no_command() {
             &audit,
             limits(),
             &mut |_, _| {},
+            None,
         )
         .await;
 
         assert!(matches!(outcome, Err(serux_console::ExecError::Audit)));
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(lock(&server.seen).exec_requests.is_empty());
+    });
+}
+
+/// Runs `sudo systemctl restart ssh` against the test server with `password`.
+async fn run_sudo_against_server(
+    password: &'static str,
+    audit: &ActionAudit<'_>,
+    server: &Server,
+    home: &TempHome,
+) -> ExecReport {
+    let link = SshLink::connect(&settings(server.addr, home.0.join("kh")), 80, 24)
+        .await
+        .expect("connect");
+    let mut ask = move || -> serux_transport::ssh::SecretFuture {
+        Box::pin(async move { Some(serux_console::password_line(password.as_bytes())) })
+    };
+    run_ssh_exec(
+        approved_as("act-sudo", "sudo systemctl restart ssh"),
+        plan("sudo systemctl restart ssh"),
+        &*link,
+        audit,
+        limits(),
+        &mut |_, _| {},
+        Some(serux_console::SudoSupport {
+            nonce: "n0nce1",
+            password: &mut ask,
+        }),
+    )
+    .await
+    .expect("run")
+}
+
+/// Every file of the session, as text, for the canary search.
+fn session_text(dir: &std::path::Path) -> String {
+    std::fs::read_dir(dir)
+        .expect("session dir")
+        .map(|e| std::fs::read_to_string(e.expect("entry").path()).unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn exec_e2e_sudo_with_the_right_password_succeeds_and_the_password_leaves_no_trace() {
+    let home = TempHome::new("sudo-ok");
+    let rt = runtime();
+    rt.block_on(async {
+        let server = start_server().await;
+        let sessions = Arc::new(DeviceSessions::new(home.0.clone()));
+        let dir = sessions.open(&device(), connection(), at(0)).expect("open");
+        let audit = ActionAudit {
+            sink: &*sessions,
+            device: "thor-a",
+        };
+
+        let report = run_sudo_against_server(SUDO_PASSWORD, &audit, &server, &home).await;
+        sessions.flush("thor-a", at(2)).expect("flush");
+
+        assert_eq!(report.status, ActionStatus::Succeeded);
+        assert_eq!(
+            lock(&server.seen).stdin,
+            format!("{SUDO_PASSWORD}\n").as_bytes()
+        );
+        let events = std::fs::read_to_string(dir.join("events.jsonl")).expect("events");
+        assert!(events.contains("rewritten_from"));
+        assert!(events.contains("sudo systemctl restart ssh"));
+        assert!(events.contains("sudo -S -p '<SRX_SUDO_n0nce1>' -- systemctl restart ssh"));
+        // AC-04, SSH sudo part: the password is in no file of the session.
+        let hex: String = SUDO_PASSWORD.bytes().map(|b| format!("{b:02x}")).collect();
+        let all = session_text(&dir);
+        assert!(!all.contains(SUDO_PASSWORD), "plain text in a session file");
+        assert!(!all.contains(&hex), "hex in a session file");
+        let model = format!("{report:?}");
+        assert!(!model.contains(SUDO_PASSWORD));
+    });
+}
+
+#[test]
+fn exec_e2e_sudo_with_a_wrong_password_fails_with_auth_failed_and_asks_only_once() {
+    let home = TempHome::new("sudo-wrong");
+    let rt = runtime();
+    rt.block_on(async {
+        let server = start_server().await;
+        let sessions = Arc::new(DeviceSessions::new(home.0.clone()));
+        let dir = sessions.open(&device(), connection(), at(0)).expect("open");
+        let audit = ActionAudit {
+            sink: &*sessions,
+            device: "thor-a",
+        };
+
+        let report = run_sudo_against_server("CANARY-wrong-pw-0b7a", &audit, &server, &home).await;
+        sessions.flush("thor-a", at(2)).expect("flush");
+
+        assert_eq!(report.status, ActionStatus::Failed);
+        assert_eq!(report.reason.as_deref(), Some("auth_failed"));
+        assert_eq!(report.exit_code, None);
+        // One attempt, no retry.
+        assert_eq!(lock(&server.seen).stdin, b"CANARY-wrong-pw-0b7a\n");
+        assert!(!session_text(&dir).contains("CANARY-wrong-pw-0b7a"));
+        let events = std::fs::read_to_string(dir.join("events.jsonl")).expect("events");
+        assert!(events.contains("auth_failed"));
     });
 }
