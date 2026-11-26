@@ -166,6 +166,10 @@ impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
     }
 
     fn frame(&mut self, frame: &LogFrame) -> Result<(), StoreError> {
+        // Exec output is not terminal text: it has its own reader (`action_output`).
+        if frame.ch.is_some() {
+            return Ok(());
+        }
         match &frame.body {
             FrameBody::SecretRedacted => {
                 // The text so far is still given out, then the credential line.
@@ -290,6 +294,19 @@ mod tests {
 
     fn tx(sec: u8, bytes: &[u8]) -> LogFrame {
         data_frame(Direction::Tx, t(sec, 5), bytes)
+    }
+
+    #[test]
+    fn exec_output_frames_are_not_part_of_the_terminal_text() {
+        let exec = crate::frame_codec::exec_frame(
+            "a1",
+            serux_types::frame::Stream::Stdout,
+            t(2, 5),
+            b"from exec\n",
+        );
+        let (text, _) = run(&log(&[rx(1, b"before\n"), exec, rx(3, b"after\n")]));
+        assert!(text.contains("before") && text.contains("after"));
+        assert!(!text.contains("from exec"));
     }
 
     fn collect(bytes: &[u8]) -> Vec<TextLine> {

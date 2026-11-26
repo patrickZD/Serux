@@ -6,7 +6,7 @@
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use serux_types::frame::{Direction, Encoding, FrameBody, LogFrame};
+use serux_types::frame::{Direction, Encoding, FrameBody, LogFrame, Stream, SubChannel};
 use time::OffsetDateTime;
 
 use crate::StoreError;
@@ -49,7 +49,21 @@ pub fn data_frame(dir: Direction, ts: OffsetDateTime, bytes: &[u8]) -> LogFrame 
         v: FRAME_VERSION,
         ts,
         dir,
+        ch: None,
+        action: None,
+        stream: None,
         body: FrameBody::Data { enc, data },
+    }
+}
+
+/// One data frame of the output of an SSH exec action. It sits in the connection's
+/// log among the terminal frames; `ch`, `action` and `stream` tell them apart.
+pub fn exec_frame(action: &str, stream: Stream, ts: OffsetDateTime, bytes: &[u8]) -> LogFrame {
+    LogFrame {
+        ch: Some(SubChannel::Exec),
+        action: Some(action.to_owned()),
+        stream: Some(stream),
+        ..data_frame(Direction::Rx, ts, bytes)
     }
 }
 
@@ -59,6 +73,9 @@ pub fn secret_frame(dir: Direction, ts: OffsetDateTime) -> LogFrame {
         v: FRAME_VERSION,
         ts,
         dir,
+        ch: None,
+        action: None,
+        stream: None,
         body: FrameBody::SecretRedacted,
     }
 }

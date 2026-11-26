@@ -32,7 +32,27 @@ pub enum FrameBody {
     SecretRedacted,
 }
 
+/// The sub-channel a frame belongs to. A frame without one is terminal bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SubChannel {
+    /// Output of one SSH exec channel (DESIGN.md 4.13, T128).
+    Exec,
+}
+
+/// Which output stream of an exec channel the bytes came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stream {
+    Stdout,
+    Stderr,
+}
+
 /// One line of a `conn-<id>.jsonl` file.
+///
+/// `ch`, `action` and `stream` are only set on a sub-channel frame. They are plain
+/// optional fields and `kind` stays `data`, because a reader that meets an unknown
+/// `kind` rejects the whole log, while it ignores an unknown field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogFrame {
     /// Format version of this line.
@@ -41,6 +61,13 @@ pub struct LogFrame {
     #[serde(with = "time::serde::rfc3339")]
     pub ts: OffsetDateTime,
     pub dir: Direction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ch: Option<SubChannel>,
+    /// The id of the AI action whose output this is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<Stream>,
     #[serde(flatten)]
     pub body: FrameBody,
 }
@@ -60,6 +87,9 @@ mod tests {
             v: 1,
             ts: ts(),
             dir: Direction::Rx,
+            ch: None,
+            action: None,
+            stream: None,
             body: FrameBody::Data {
                 enc: Encoding::Utf8,
                 data: "login: ".into(),
@@ -81,12 +111,64 @@ mod tests {
     }
 
     #[test]
+    fn an_exec_frame_adds_three_optional_fields_and_keeps_kind_data() {
+        let frame = LogFrame {
+            v: 1,
+            ts: ts(),
+            dir: Direction::Rx,
+            ch: Some(SubChannel::Exec),
+            action: Some("act-1".into()),
+            stream: Some(Stream::Stderr),
+            body: FrameBody::Data {
+                enc: Encoding::Utf8,
+                data: "oops\n".into(),
+            },
+        };
+        let json = serde_json::to_value(&frame).unwrap();
+
+        assert_eq!(json["ch"], "exec");
+        assert_eq!(json["action"], "act-1");
+        assert_eq!(json["stream"], "stderr");
+        assert_eq!(json["kind"], "data");
+        assert_eq!(serde_json::from_value::<LogFrame>(json).unwrap(), frame);
+    }
+
+    #[test]
+    fn a_v0_2_reader_ignores_the_new_fields() {
+        // The frame shape of v0.2.x, copied here: no `ch`, `action` or `stream`.
+        #[derive(Deserialize)]
+        struct OldFrame {
+            v: u32,
+            dir: Direction,
+            #[serde(flatten)]
+            body: FrameBody,
+        }
+        let line = r#"{"v":1,"ts":"2026-11-17T13:04:05Z","dir":"rx","ch":"exec","action":"a","stream":"stdout","kind":"data","enc":"utf8","data":"x"}"#;
+
+        let old: OldFrame = serde_json::from_str(line).unwrap();
+
+        assert_eq!((old.v, old.dir), (1, Direction::Rx));
+        assert!(matches!(old.body, FrameBody::Data { .. }));
+    }
+
+    #[test]
+    fn an_unknown_kind_is_not_a_frame_so_exec_output_cannot_use_a_new_kind() {
+        // Why exec output stays `kind = "data"`: the reader fails on a new kind.
+        let line = r#"{"v":1,"ts":"2026-11-17T13:04:05Z","dir":"rx","kind":"exec_out","data":"x"}"#;
+
+        assert!(serde_json::from_str::<LogFrame>(line).is_err());
+    }
+
+    #[test]
     fn secret_frame_has_no_data_enc_or_length() {
         // AC-50, RL-03: a credential frame carries nothing about the secret.
         let frame = LogFrame {
             v: 1,
             ts: ts(),
             dir: Direction::Tx,
+            ch: None,
+            action: None,
+            stream: None,
             body: FrameBody::SecretRedacted,
         };
         let json = serde_json::to_value(&frame).unwrap();
@@ -104,6 +186,9 @@ mod tests {
                 v: 1,
                 ts: ts(),
                 dir: Direction::Tx,
+                ch: None,
+                action: None,
+                stream: None,
                 body: FrameBody::Data {
                     enc: Encoding::B64,
                     data: "/+8=".into(),
@@ -113,6 +198,9 @@ mod tests {
                 v: 1,
                 ts: ts(),
                 dir: Direction::Tx,
+                ch: None,
+                action: None,
+                stream: None,
                 body: FrameBody::SecretRedacted,
             },
         ];
