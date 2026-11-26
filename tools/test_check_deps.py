@@ -147,6 +147,20 @@ class CheckDepsTest(unittest.TestCase):
         errors = check_deps.check(metadata(edges))
         self.assert_violation(errors, "serux-transport", "serux-agent")
 
+    def test_the_app_may_use_russh_only_as_a_dev_dependency(self):
+        dev = {"serux-app": [("russh", "dev")]}
+        self.assertEqual(check_deps.check(metadata(extra=dev)), [])
+        normal_dep = {"serux-app": [("russh", None)]}
+        errors = check_deps.check(metadata(extra=normal_dep))
+        self.assert_violation(errors, "serux-app", "russh")
+
+    def test_the_dev_exception_is_for_russh_in_the_app_only(self):
+        other_crate = check_deps.check(metadata({"serux-agent": [("russh", "dev")]}))
+        self.assert_violation(other_crate, "serux-agent", "russh")
+        other_dep = {"serux-app": [("reqwest", "dev")]}
+        errors = check_deps.check(metadata(extra=other_dep))
+        self.assert_violation(errors, "serux-app", "reqwest")
+
     def test_only_the_app_may_depend_on_the_pty_crate(self):
         # DESIGN.md 4.17.3 (RL-20): no other crate can reach a local terminal.
         for crate in LIBRARY_CRATES:

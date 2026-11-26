@@ -16,6 +16,8 @@ pub mod egress;
 pub mod endpoint_commands;
 pub mod endpoint_runtime;
 pub mod endpoint_test;
+#[cfg(test)]
+mod exec_e2e;
 pub mod export_commands;
 pub mod external_link;
 pub mod keymap_commands;

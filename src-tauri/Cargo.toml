@@ -45,6 +45,10 @@ tauri-plugin-dialog = { version = "=2.8.4", default-features = false }
 tauri-plugin-opener = { version = "=2.7.3", default-features = false }
 
 [dev-dependencies]
+# Test only (approved 2026-11-26): the in-process SSH server of `exec_e2e`. Same
+# versions and features as `serux-transport`; no new crate in the lock.
+russh = { version = "=0.65.2", default-features = false, features = ["ring", "rsa"] }
+rand = "=0.10.4"
 serux-store = { path = "../crates/serux-store", features = ["testing"] }
 # `testing` adds the redactor fault switch (AC-71) and scripted-model helpers.
 serux-agent = { path = "../crates/serux-agent", features = ["testing"] }

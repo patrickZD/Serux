@@ -4749,6 +4749,8 @@ dependencies = [
 name = "serux-app"
 version = "0.2.5"
 dependencies = [
+ "rand",
+ "russh",
  "serde",
  "serde_json",
  "serux-agent",

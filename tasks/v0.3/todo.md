@@ -115,7 +115,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-transport ssh_exec`（测试服务器上：退出码 0、1、127，信号结束，10 MB 输出，超时，中途断连，同时开着 PTY 通道）；`GATE`。
   - 依赖：C0。文件：`crates/serux-transport/src/ssh/exec.rs`、`crates/serux-transport/src/ssh/link.rs`、`crates/serux-transport/tests/ssh_exec.rs`、`crates/serux-transport/tests/ssh_server.rs`。规模：L。
 
-- [ ] **T128 exec 接审计、会话记录和 `read_action_output`（AC-163 前半、AC-172）**
+- [x] **T128 exec 接审计、会话记录和 `read_action_output`（AC-163 前半、AC-172）**
   - 验收：一条批准的命令经 T126 的入口在 exec channel 上执行；输出帧写进该连接的 `conn-<id>.jsonl`，带动作 id 和流字段（spec Q6），旧版本读到时忽略；`action.finished` 只存头尾、字节数和退出码；工具结果超过 `<TOOL_RESULT_MAX_BYTES>` 时保留头尾并写明省略的字节数；`read_action_output` 按 `offset` 从会话记录读出省略部分；回传前经脱敏（RL-08）。
   - Verify：`cargo test -p serux-store recording`（新字段读写、旧读取器忽略）；`cargo test -p serux-app exec_e2e`（测试服务器）；`GATE`。
   - 依赖：T126、T127。文件：`crates/serux-store/src/`、`crates/serux-console/src/`、`src-tauri/src/`、测试。规模：M。

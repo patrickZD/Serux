@@ -46,6 +46,10 @@ APP_CRATE = "serux-app"
 # any socket. What turns it into a network client is its `net` feature, which is
 # a feature of the library, not a crate of its own.
 NETWORK_ALLOWED = {"serux-network", "serux-transport", "serux-llm", "serux-web"}
+# Test-only exceptions (approved 2026-11-26): the app's `exec_e2e` test runs an
+# in-process SSH server, so the app may list `russh` as a dev-dependency. A normal
+# dependency still fails: no network code ships outside the crates above.
+DEV_NETWORK_ALLOWED = {"serux-app": {"russh"}}
 NETWORK_CRATES = {
     "reqwest",
     "hyper",
@@ -87,7 +91,8 @@ def check(metadata):
             continue
         for dep in pkg["dependencies"]:
             dep_name = dep["name"]
-            if dep_name in NETWORK_CRATES and name not in NETWORK_ALLOWED:
+            dev_only = dep.get("kind") == "dev" and dep_name in DEV_NETWORK_ALLOWED.get(name, ())
+            if dep_name in NETWORK_CRATES and name not in NETWORK_ALLOWED and not dev_only:
                 errors.append(
                     f"{name} -> {dep_name}: network crate outside serux-network "
                     "and serux-transport (DESIGN.md 4.18.1, RL-24)"
