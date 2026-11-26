@@ -85,7 +85,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-policy classify`；用例数和 DESIGN 里内置条目数对得上（测试里断言）；`GATE`。
   - 依赖：T121。文件：`crates/serux-policy/src/classify.rs`、`crates/serux-policy/src/table.rs`、测试。规模：L。
 
-- [ ] **T123 `serux-policy`：规则匹配与判定（AC-160）**
+- [x] **T123 `serux-policy`：规则匹配与判定（AC-160）**
   - 验收：四层规则（内置、用户、设备、会话）按 §4.8.3 匹配；`decide` 按 §4.8.4 伪代码逐行实现；模式、风险等级、规则命中、动作来源（AI 发起、点击建议）的每种组合有用例，期望值抄 §4.8.4 的表；命中 R2、R3 的 allow 规则加载时给警告、不生效；`observe` 下 AI 发起的动作一律拒绝；判定不读模型给出的理由（RL-04）。
   - Verify：`cargo test -p serux-policy decide`（表驱动覆盖矩阵的每一格）；`GATE`。
   - 依赖：T122。文件：`crates/serux-policy/src/rules.rs`、`crates/serux-policy/src/decide.rs`、测试。规模：M。

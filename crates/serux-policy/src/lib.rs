@@ -7,11 +7,13 @@
 
 mod classify;
 mod command;
+mod decide;
 mod entries;
 mod error;
 mod lexer;
 mod parse;
 mod paths;
+mod rules;
 mod table;
 mod wrappers;
 
@@ -20,14 +22,18 @@ mod classify_cases;
 #[cfg(test)]
 mod classify_tests;
 #[cfg(test)]
+mod decide_tests;
+#[cfg(test)]
 mod lexer_tests;
 
 pub use classify::{
     classify, classify_command, classify_with, Classification, CommandRisk, ProfileRule,
 };
 pub use command::{Command, Connector, RedirOp, Redirect, Word, Wrapper};
+pub use decide::{decide, ConsoleAccepts, Context, Decision, DenyReason, Source, Verdict};
 pub use entries::count as table_entry_count;
 pub use error::PolicyError;
+pub use rules::{check_rules, match_rules, Rule, RuleHit, RuleWarning, LINUX_SHELL};
 pub use wrappers::MAX_WRAPPER_DEPTH;
 
 /// Cuts `input` into commands (DESIGN.md 4.8.2).
