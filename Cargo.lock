@@ -4792,6 +4792,9 @@ version = "0.2.5"
 [[package]]
 name = "serux-policy"
 version = "0.2.5"
+dependencies = [
+ "serux-types",
+]
 
 [[package]]
 name = "serux-pty"
