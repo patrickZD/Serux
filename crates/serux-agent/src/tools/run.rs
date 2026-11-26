@@ -6,9 +6,9 @@
 use std::sync::atomic::Ordering;
 
 use super::{
-    wrap, LinesText, LinesWanted, ReadFail, ReadTerminal, ReadTool, ScreenText, SearchHit,
-    SearchSpec, SearchTerminal, SearchText, TermLine, ToolEnv, ToolOutput, View, NOT_THIS_DEVICE,
-    READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
+    wrap, ConnectionRow, LinesText, LinesWanted, ReadFail, ReadTerminal, ReadTool, ScreenText,
+    SearchHit, SearchSpec, SearchTerminal, SearchText, TermLine, ToolEnv, ToolOutput, View,
+    WriteOwner, NOT_THIS_DEVICE, READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
 };
 
 pub async fn run(tool: &ReadTool, env: &ToolEnv, max_bytes: u64) -> ToolOutput {
@@ -69,6 +69,33 @@ fn output(text: String, count: usize, unit: &str, omitted: usize) -> ToolOutput 
     }
 }
 
+/// One line of `list_connections`. The values are Serux's own words, except
+/// ids, names and profile ids, which the whole text passes through the
+/// redactor with.
+fn row_line(row: &ConnectionRow) -> String {
+    let owner = match &row.write_owner {
+        None => "不适用".to_owned(),
+        Some(WriteOwner::User) => "user".to_owned(),
+        Some(WriteOwner::AiAction(id)) => format!("ai_action（{id}）"),
+        Some(WriteOwner::System(why)) => format!("system（{why}）"),
+    };
+    let channels = if row.channels.is_empty() {
+        "无".to_owned()
+    } else {
+        row.channels.join("、")
+    };
+    format!(
+        "\n- {}（{} 行 x {} 列），控制台状态：{}，配置文件：{}，写入权：{}，通道：{}",
+        row.id,
+        row.rows,
+        row.cols,
+        row.console_state.as_deref().unwrap_or("不适用"),
+        row.profile.as_deref().unwrap_or("未选定"),
+        owner,
+        channels
+    )
+}
+
 fn list(env: &ToolEnv, max: u64) -> ToolOutput {
     let rows = env.reader.list(&env.device);
     let mut text = if rows.is_empty() {
@@ -77,10 +104,7 @@ fn list(env: &ToolEnv, max: u64) -> ToolOutput {
         "本设备的连接：".to_owned()
     };
     for row in &rows {
-        text.push_str(&format!(
-            "\n- {}（{} 行 x {} 列）",
-            row.id, row.rows, row.cols
-        ));
+        text.push_str(&row_line(row));
     }
     let Ok(redacted) = env.redactor.redact(&text) else {
         return ToolOutput::error(REDACTION_FAILED);

@@ -78,11 +78,7 @@ impl Reader {
 impl TerminalReader for Reader {
     fn list(&self, _device: &str) -> Vec<ConnectionRow> {
         self.enter();
-        vec![ConnectionRow {
-            id: "ssh:lab".into(),
-            rows: 24,
-            cols: 80,
-        }]
+        vec![ConnectionRow::new("ssh:lab", 24, 80)]
     }
     fn screen(&self, _device: &str, _connection: &str) -> Result<ScreenText, ReadFail> {
         self.enter();

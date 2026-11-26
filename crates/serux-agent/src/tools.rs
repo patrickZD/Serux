@@ -135,6 +135,41 @@ pub struct ConnectionRow {
     pub id: String,
     pub rows: u16,
     pub cols: u16,
+    /// A name of DESIGN.md 4.6.3; `None` where there is no state machine (an
+    /// SSH connection that only runs exec channels).
+    pub console_state: Option<String>,
+    /// Id of the console profile; `None` until one is chosen.
+    pub profile: Option<String>,
+    /// `None` where there is no write lease.
+    pub write_owner: Option<WriteOwner>,
+    /// The execution channels this connection offers: `exec`, `terminal`,
+    /// `serial`.
+    pub channels: Vec<String>,
+}
+
+impl ConnectionRow {
+    /// A row without console information.
+    pub fn new(id: &str, rows: u16, cols: u16) -> Self {
+        Self {
+            id: id.to_owned(),
+            rows,
+            cols,
+            console_state: None,
+            profile: None,
+            write_owner: None,
+            channels: Vec::new(),
+        }
+    }
+}
+
+/// Who may write to a connection now (DESIGN.md 4.7.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteOwner {
+    User,
+    /// The id of the action that holds it.
+    AiAction(String),
+    /// Why Serux holds it, for example `login`.
+    System(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

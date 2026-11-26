@@ -93,11 +93,7 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
     fn list(&self, device: &str) -> Vec<ConnectionRow> {
         let rows = self.source.models().list(device);
         rows.into_iter()
-            .map(|c| ConnectionRow {
-                id: c.id,
-                rows: c.rows,
-                cols: c.cols,
-            })
+            .map(|c| ConnectionRow::new(&c.id, c.rows, c.cols))
             .collect()
     }
 

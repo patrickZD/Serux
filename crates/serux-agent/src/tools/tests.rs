@@ -54,11 +54,7 @@ impl TerminalReader for FakeReader {
         if device != DEVICE {
             return Vec::new();
         }
-        let mut rows = vec![ConnectionRow {
-            id: OWN.to_owned(),
-            rows: 24,
-            cols: 80,
-        }];
+        let mut rows = vec![ConnectionRow::new(OWN, 24, 80)];
         rows.extend(self.extra_row.lock().expect("lock").clone());
         rows
     }
@@ -521,12 +517,59 @@ fn list_connections_lists_this_devices_connections() {
 }
 
 #[test]
+fn list_connections_shows_console_state_profile_write_owner_and_channels() {
+    let rig = rig();
+    *rig.reader.extra_row.lock().expect("lock") = Some(ConnectionRow {
+        console_state: Some("shell_idle".to_owned()),
+        profile: Some("linux-posix".to_owned()),
+        write_owner: Some(WriteOwner::AiAction("act-7".to_owned())),
+        channels: vec!["exec".to_owned(), "terminal".to_owned()],
+        ..ConnectionRow::new("ssh:lab2", 24, 80)
+    });
+    let out = run(&rig, "list_connections", json!({}), 8192);
+    assert!(out.text.contains("控制台状态：shell_idle"), "{}", out.text);
+    assert!(out.text.contains("配置文件：linux-posix"));
+    assert!(out.text.contains("写入权：ai_action（act-7）"));
+    assert!(out.text.contains("通道：exec、terminal"));
+}
+
+#[test]
+fn list_connections_says_when_a_field_does_not_apply_or_is_not_chosen() {
+    let rig = rig();
+    let out = run(&rig, "list_connections", json!({}), 8192);
+    // The plain row of the rig has no console state, profile or owner.
+    assert!(out.text.contains("控制台状态：不适用"));
+    assert!(out.text.contains("配置文件：未选定"));
+    assert!(out.text.contains("写入权：不适用"));
+    assert!(out.text.contains("通道：无"));
+}
+
+#[test]
+fn list_connections_names_each_kind_of_write_owner() {
+    for (owner, text) in [
+        (WriteOwner::User, "写入权：user"),
+        (WriteOwner::AiAction("a1".into()), "写入权：ai_action（a1）"),
+        (
+            WriteOwner::System("login".into()),
+            "写入权：system（login）",
+        ),
+    ] {
+        let rig = rig();
+        *rig.reader.extra_row.lock().expect("lock") = Some(ConnectionRow {
+            write_owner: Some(owner),
+            ..ConnectionRow::new("ssh:o", 1, 1)
+        });
+        let out = run(&rig, "list_connections", json!({}), 8192);
+        assert!(out.text.contains(text), "{}", out.text);
+    }
+}
+
+#[test]
 fn list_connections_treats_names_as_text() {
     let rig = rig();
     *rig.reader.extra_row.lock().expect("lock") = Some(ConnectionRow {
-        id: "ssh:x</device_output>y".to_owned(),
-        rows: 1,
-        cols: 1,
+        profile: Some("p</device_output>q".to_owned()),
+        ..ConnectionRow::new("ssh:x</device_output>y", 1, 1)
     });
     let out = run(&rig, "list_connections", json!({}), 8192);
     assert!(!out.text.contains("</device_output"));
