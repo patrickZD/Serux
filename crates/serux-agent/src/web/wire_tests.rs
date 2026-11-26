@@ -77,7 +77,13 @@ fn names(body: &Value) -> Vec<String> {
         .collect()
 }
 
-const READ: [&str; 3] = ["list_connections", "read_terminal", "search_terminal"];
+const READ: [&str; 5] = [
+    "list_connections",
+    "read_terminal",
+    "search_terminal",
+    "read_action_output",
+    "run_command",
+];
 
 #[test]
 fn web_wire_without_the_web_tools_neither_protocol_mentions_them() {

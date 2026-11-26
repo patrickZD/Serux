@@ -663,11 +663,17 @@ fn names(defs: &[serux_llm::ToolDef]) -> Vec<&'static str> {
 }
 
 #[test]
-fn the_tool_set_is_exactly_the_three_read_tools() {
+fn the_tool_set_is_the_three_read_tools_and_the_two_execution_tools() {
     let defs = tool_defs();
     assert_eq!(
         names(&defs),
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_action_output",
+            "run_command"
+        ]
     );
     for def in &defs {
         assert_eq!(def.input_schema["type"], "object");
@@ -679,12 +685,20 @@ fn the_tool_set_is_exactly_the_three_read_tools() {
 fn every_defined_tool_has_a_parser() {
     // A tool the model can see must be one `parse` knows, and nothing else.
     for name in names(&tool_defs()) {
-        let minimal = match name {
-            "list_connections" => json!({}),
-            "read_terminal" => json!({"connection": OWN, "view": "screen"}),
-            _ => json!({"connection": OWN, "pattern": "x"}),
-        };
-        ok(name, minimal);
+        match name {
+            "list_connections" => drop(ok(name, json!({}))),
+            "read_terminal" => drop(ok(name, json!({"connection": OWN, "view": "screen"}))),
+            "search_terminal" => drop(ok(name, json!({"connection": OWN, "pattern": "x"}))),
+            "read_action_output" => {
+                crate::tools::parse_exec(name, &json!({"action_id": "act-1"}))
+                    .expect("read_action_output parses");
+            }
+            _ => {
+                let run = json!({"connection": OWN, "command": "ls", "purpose": "p",
+                    "expected_effect": "e"});
+                crate::tools::parse_exec(name, &run).expect("run_command parses");
+            }
+        }
     }
 }
 
@@ -723,4 +737,34 @@ fn openai_definitions_are_byte_stable() {
 fn definitions_are_the_same_every_time() {
     assert_eq!(anthropic_tools().to_string(), anthropic_tools().to_string());
     assert_eq!(openai_tools().to_string(), openai_tools().to_string());
+}
+
+#[test]
+fn execution_tools_are_defined_with_their_required_fields() {
+    let defs = tool_defs();
+    let names: Vec<&str> = defs.iter().map(|d| d.name).collect();
+    assert_eq!(
+        names,
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_action_output",
+            "run_command"
+        ]
+    );
+    let run = defs.iter().find(|d| d.name == "run_command").expect("run");
+    let required: Vec<&str> = run.input_schema["required"]
+        .as_array()
+        .expect("required")
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert_eq!(
+        required,
+        ["connection", "command", "purpose", "expected_effect"]
+    );
+    // No numeric bounds: strict tool use does not accept them.
+    assert!(!run.input_schema.to_string().contains("\"maximum\""));
+    assert_eq!(run.input_schema["additionalProperties"], false);
 }

@@ -739,11 +739,16 @@ fn tool_loop_an_analysis_only_endpoint_gets_no_tools_and_others_get_the_three() 
     e.send("again");
     assert!(e.until(|| e.requests().len() == 2));
     let names: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
-    assert_eq!(
-        names,
-        ["list_connections", "read_terminal", "search_terminal"]
-    );
+    assert_eq!(names, FIVE);
 }
+
+const FIVE: [&str; 5] = [
+    "list_connections",
+    "read_terminal",
+    "search_terminal",
+    "read_action_output",
+    "run_command",
+];
 
 #[test]
 fn web_tools_appear_only_with_a_search_service_enabled() {
@@ -753,10 +758,7 @@ fn web_tools_appear_only_with_a_search_service_enabled() {
     e.send("hi");
     assert!(e.until_event(completed));
     let without: Vec<&str> = e.requests()[0].tools.iter().map(|t| t.name).collect();
-    assert_eq!(
-        without,
-        ["list_connections", "read_terminal", "search_terminal"]
-    );
+    assert_eq!(without, FIVE);
 
     e.rig.web_tools.store(true, Ordering::SeqCst);
     e.conv.new_chat();
@@ -769,6 +771,8 @@ fn web_tools_appear_only_with_a_search_service_enabled() {
             "list_connections",
             "read_terminal",
             "search_terminal",
+            "read_action_output",
+            "run_command",
             "web_search",
             "web_fetch"
         ],
