@@ -10,6 +10,7 @@ publish = false
 testing = []
 
 [dependencies]
+serux-types = { path = "../serux-types" }
 serux-llm = { path = "../serux-llm" }
 # The search adapters, page reading and their types (DESIGN.md 4.2, ADR-0044).
 serux-web = { path = "../serux-web" }

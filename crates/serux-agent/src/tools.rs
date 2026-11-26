@@ -15,6 +15,7 @@ use serde_json::Value;
 use serux_llm::Redactor;
 
 mod args;
+mod exec_result;
 mod run;
 mod schema;
 #[cfg(test)]
@@ -22,6 +23,7 @@ mod tests;
 mod wrap;
 
 pub use args::ArgError;
+pub use exec_result::{action_output_window, exec_output, ExecOutcome, OutputWindow, StreamEnds};
 pub use schema::{anthropic_tools, openai_tools, tool_defs};
 
 /// Longest `connection` value accepted, in characters.
