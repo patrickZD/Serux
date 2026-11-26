@@ -4777,6 +4777,7 @@ dependencies = [
  "serux-policy",
  "serux-transport",
  "serux-types",
+ "tokio",
 ]
 
 [[package]]

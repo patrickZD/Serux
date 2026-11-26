@@ -10,6 +10,7 @@ use serux_transport::mem_link::ConsoleMode;
 use serux_transport::MemLink;
 use serux_types::event::{Actor, EventType};
 use serux_types::permission::Mode;
+use serux_types::status::ActionStatus;
 
 use crate::{execute, ActionEvent, ActionLog, AuditFailure, Channel, ExecError, Finish, SendPlan};
 
@@ -132,7 +133,7 @@ fn audit_first_finish_appends_the_last_event_with_its_fields() {
     let log = FakeLog::new(None);
     let started = run(&log, &link).expect("run");
     let finish = Finish {
-        status: "ok".to_owned(),
+        status: ActionStatus::Succeeded,
         exit_code: Some(0),
         duration_ms: 12,
         output_bytes: 5,
@@ -158,6 +159,7 @@ fn audit_first_finish_appends_the_last_event_with_its_fields() {
     assert_eq!(events[1].payload["sent_len"], 9);
     assert_eq!(events[1].payload["write_owner"], "ai");
     assert_eq!(events[2].payload["exit_code"], 0);
+    assert_eq!(events[2].payload["status"], "succeeded");
 }
 
 #[test]

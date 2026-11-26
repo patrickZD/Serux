@@ -9,6 +9,7 @@ use serux_policy::{AiAction, Approved, Approver};
 use serux_transport::{ByteLink, LinkError};
 use serux_types::event::{Actor, EventType};
 use serux_types::secret::WriteBytes;
+use serux_types::status::ActionStatus;
 
 /// One audit event of an action. The caller maps it to the session's log.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,13 +59,14 @@ pub enum ExecError {
     Audit,
     /// The records are written but the link refused the bytes.
     Link(LinkError),
+    /// The command is not text, so it cannot be an exec command. Nothing was recorded.
+    NotText,
 }
 
 /// The result of an action, as `action.finished` records it (DESIGN.md 4.13).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finish {
-    /// One of the 12 states of DESIGN.md 3.5.
-    pub status: String,
+    pub status: ActionStatus,
     pub exit_code: Option<i32>,
     pub duration_ms: u64,
     pub output_bytes: u64,
@@ -93,7 +95,7 @@ impl Started {
             event_type: EventType::ActionFinished,
             actor: Actor::System,
             payload: json!({
-                "status": finish.status,
+                "status": finish.status.as_str(),
                 "exit_code": finish.exit_code,
                 "duration_ms": finish.duration_ms,
                 "output_bytes": finish.output_bytes,
@@ -115,6 +117,19 @@ pub fn execute(
     link: &dyn ByteLink,
     log: &dyn ActionLog,
 ) -> Result<Started, ExecError> {
+    let started = authorize(approved, &plan, log)?;
+    link.write(WriteBytes::Plain(plan.wire))
+        .map_err(ExecError::Link)?;
+    Ok(started)
+}
+
+/// Writes `action.approved` and `action.started`. Not public: the code that sends
+/// bytes calls it first, so no path sends without the records (RL-10).
+pub(crate) fn authorize(
+    approved: Approved<AiAction>,
+    plan: &SendPlan,
+    log: &dyn ActionLog,
+) -> Result<Started, ExecError> {
     let approved_event = approved_event(&approved);
     let action = approved.into_action();
     let started = Started {
@@ -122,10 +137,8 @@ pub fn execute(
         connection: action.connection.clone(),
     };
     log.append(approved_event).map_err(|_| ExecError::Audit)?;
-    log.append(started_event(&started, &plan))
+    log.append(started_event(&started, plan))
         .map_err(|_| ExecError::Audit)?;
-    link.write(WriteBytes::Plain(plan.wire))
-        .map_err(ExecError::Link)?;
     Ok(started)
 }
 

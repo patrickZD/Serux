@@ -9,3 +9,7 @@ serux-types = { path = "../serux-types" }
 serux-transport = { path = "../serux-transport" }
 serux-policy = { path = "../serux-policy" }
 serde_json = "=1.0.154"
+
+[dev-dependencies]
+# Test only: `#[tokio::test]` for the async exec path. Same version as the other crates.
+tokio = { version = "=1.54.1", default-features = false, features = ["macros", "rt"] }
