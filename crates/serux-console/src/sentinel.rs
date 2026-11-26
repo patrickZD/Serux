@@ -8,6 +8,7 @@
 //!
 //! The result is what was observed (RL-09): no end marker means no exit code.
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use regex::bytes::Regex as BytesRegex;
@@ -20,6 +21,7 @@ use serux_types::status::ActionStatus;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::execute::{authorize, ActionLog, Channel, ExecError, Finish, SendPlan};
+use crate::lease::TakeoverFlag;
 use crate::line_check::{self, Reject, MAX_SERIAL_CMD_BYTES};
 use crate::profile::Profile;
 use crate::state::{ConsoleState, NotIdle};
@@ -189,10 +191,12 @@ pub enum SerialError {
     BadNonce,
     /// An audit record could not be written, so no byte was sent (RL-10).
     Audit,
+    /// The person took over before any byte was sent. Nothing was recorded.
+    Cancelled,
 }
 
 /// What a serial run needs besides the command.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SerialRun<'a> {
     pub profile: &'a Profile,
     /// A fresh random value for this action; letters and digits only.
@@ -201,6 +205,17 @@ pub struct SerialRun<'a> {
     pub timeout: Duration,
     /// How long to wait for the prompt after the interrupt (`<INTERRUPT_GRACE_MS>`).
     pub grace: Duration,
+    /// Set when the person takes over (`WriteLease::takeover`). Polled every
+    /// `POLL`, so a takeover ends the run within 50 ms (RL-05, AC-08).
+    pub takeover: Option<TakeoverFlag>,
+}
+
+impl SerialRun<'_> {
+    fn taken_over(&self) -> bool {
+        self.takeover
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+    }
 }
 
 /// What came of a command that was sent.
@@ -210,8 +225,8 @@ pub struct SerialReport {
     pub status: ActionStatus,
     /// Set only when the end marker was seen with a number in it.
     pub exit_code: Option<i32>,
-    /// `timeout`, `no_prompt_after_interrupt`, `link_closed`,
-    /// `output_limit`.
+    /// `timeout`, `no_prompt_after_interrupt`, `link_closed`, `output_limit`,
+    /// `taken_over`.
     pub reason: Option<String>,
     /// The output between the markers, as text, kernel lines marked.
     pub output: String,
@@ -233,6 +248,7 @@ enum Ended {
     NoPrompt,
     LinkClosed,
     Overflow,
+    TakenOver,
 }
 
 /// Wraps `approved`'s command into one line, records `action.approved` and
@@ -251,6 +267,9 @@ pub async fn run_serial(
     run: SerialRun<'_>,
 ) -> Result<SerialReport, SerialError> {
     state.check_run_command().map_err(SerialError::NotIdle)?;
+    if run.taken_over() {
+        return Err(SerialError::Cancelled);
+    }
     let original = approved.action().command.clone();
     line_check::check(&original, MAX_SERIAL_CMD_BYTES).map_err(SerialError::Rejected)?;
     let mut window = Window::new(run.profile, run.nonce).map_err(|_| SerialError::BadNonce)?;
@@ -312,6 +331,9 @@ async fn wait_for_end(
     let deadline = begun + run.timeout;
     let mut grace_ends: Option<Instant> = None;
     loop {
+        if run.taken_over() {
+            return Ended::TakenOver;
+        }
         let wake = (Instant::now() + POLL).min(grace_ends.unwrap_or(deadline));
         match tokio::time::timeout_at(wake.into(), rx.recv()).await {
             Ok(Ok(chunk)) => match window.push(&chunk.bytes) {
@@ -405,6 +427,11 @@ fn report_of(action_id: &str, ended: Ended, duration: Duration) -> SerialReport 
         Ended::Overflow => SerialReport {
             reason: Some("output_limit".to_owned()),
             release_write_lease: true,
+            ..base
+        },
+        // The person has the lease already; what the command did is not known.
+        Ended::TakenOver => SerialReport {
+            reason: Some("taken_over".to_owned()),
             ..base
         },
     }

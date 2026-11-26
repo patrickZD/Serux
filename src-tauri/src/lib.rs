@@ -55,6 +55,8 @@ macro_rules! app_handler {
         tauri::generate_handler![
             terminal::terminal_open,
             terminal::terminal_input,
+            terminal::terminal_lease,
+            terminal::terminal_takeover,
             terminal::terminal_resize,
             terminal::terminal_set_view,
             terminal::terminal_close,

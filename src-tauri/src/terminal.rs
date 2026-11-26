@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serux_console::{ConsoleState, Profile, StateMachine};
+use serux_console::{
+    ConsoleState, Denied, Holder, Profile, StateMachine, TakeoverFlag, WriteLease,
+};
 use serux_term::encoding::{DisplayFilter, View};
 use serux_term::line_log::Charset;
 use serux_transport::mem_link::ConsoleMode;
@@ -23,7 +25,7 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use crate::backlog::Ring;
 use crate::screen_stream::{Screen, Sink, WindowGone};
 use crate::term_model::TermModel;
-use tauri::{command, State};
+use tauri::{command, Emitter, State};
 use time::OffsetDateTime;
 
 /// How often the stream loop looks at its stop flag while the port is silent.
@@ -79,6 +81,43 @@ pub struct Session {
     /// types (DESIGN.md 4.6.3). Not from anything a model said (RL-04).
     console: Mutex<StateMachine>,
     opened: Instant,
+    /// Who may write to this connection (DESIGN.md 4.7.4).
+    lease: Mutex<WriteLease>,
+    /// What the AI holder is running, for the banner.
+    ai_run: Mutex<Option<AiRun>>,
+}
+
+/// The command an AI action runs and when it began.
+struct AiRun {
+    command: String,
+    since: Instant,
+}
+
+/// What happened to a key of the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InputOutcome {
+    Sent,
+    /// The AI or the system holds the connection; nothing was sent.
+    Rejected(Holder),
+}
+
+/// Why the AI did not get the lease.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseError {
+    NoSession,
+    Denied(Denied),
+}
+
+/// The lease as the window shows it (the banner and its button). camelCase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaseView {
+    /// `user`, `ai_action` or `system`.
+    pub holder: &'static str,
+    pub action_id: Option<String>,
+    pub command: Option<String>,
+    pub elapsed_ms: Option<u64>,
+    pub reason: Option<String>,
 }
 
 impl Session {
@@ -191,6 +230,8 @@ impl Sessions {
                 model: Mutex::new(None),
                 console: Mutex::new(StateMachine::new(profile)),
                 opened: Instant::now(),
+                lease: Mutex::new(WriteLease::new()),
+                ai_run: Mutex::new(None),
             }),
         );
         Ok(stop)
@@ -205,15 +246,141 @@ impl Sessions {
         Ok((link, stop))
     }
 
-    pub(crate) fn write_input(&self, id: &str, bytes: Vec<u8>) -> Result<(), TerminalError> {
+    pub(crate) fn write_input(
+        &self,
+        id: &str,
+        bytes: Vec<u8>,
+    ) -> Result<InputOutcome, TerminalError> {
         let session = self
             .get(id)
             .ok_or_else(|| TerminalError::new("session is not open"))?;
+        let now = session.now_ms();
+        let allowed = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .user_key(now);
+        if let Err(holder) = allowed {
+            // The AI or the system holds the connection: the key is not sent.
+            return Ok(InputOutcome::Rejected(holder));
+        }
         // Typed input is plain. Credentials never come through here: they go
         // from the keyring to the link as `WriteBytes::Secret` (RL-03).
         session.note_input(&bytes);
         session.link.write(WriteBytes::Plain(bytes))?;
-        Ok(())
+        Ok(InputOutcome::Sent)
+    }
+
+    /// The AI asks to write to `id` for `action_id` running `command`. Granted only
+    /// when the person holds it, the console is idle and the person has stopped
+    /// typing. The flag it returns is set by a takeover.
+    pub fn acquire_ai(
+        &self,
+        id: &str,
+        action_id: &str,
+        command: &str,
+    ) -> Result<TakeoverFlag, LeaseError> {
+        let session = self.get(id).ok_or(LeaseError::NoSession)?;
+        let (state, now) = (session.console_state(), session.now_ms());
+        let flag = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .acquire_ai(action_id, state, now)
+            .map_err(LeaseError::Denied)?;
+        *session
+            .ai_run
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(AiRun {
+            command: command.to_owned(),
+            since: Instant::now(),
+        });
+        Ok(flag)
+    }
+
+    /// The action ended, timed out or was cancelled. Only its own holder lets go.
+    pub fn release_ai(&self, id: &str, action_id: &str) -> bool {
+        let Some(session) = self.get(id) else {
+            return false;
+        };
+        let released = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .release_ai(action_id);
+        if released {
+            *session
+                .ai_run
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+        }
+        released
+    }
+
+    /// The person takes the connection back now, and optionally sends Ctrl-C. It
+    /// needs nobody's answer: not the Agent loop, not the model (RL-05). Returns
+    /// whether someone else held it.
+    pub fn takeover(&self, id: &str, send_interrupt: bool) -> Result<bool, TerminalError> {
+        let session = self
+            .get(id)
+            .ok_or_else(|| TerminalError::new("session is not open"))?;
+        let displaced = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .takeover();
+        *session
+            .ai_run
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        let Some(holder) = displaced else {
+            return Ok(false);
+        };
+        // The person asked for the interrupt, so it only goes when an action ran.
+        if send_interrupt && matches!(holder, Holder::AiAction(_)) {
+            session.link.write(WriteBytes::Plain(vec![0x03]))?;
+        }
+        Ok(true)
+    }
+
+    /// What the banner shows for `id`, or `None` for a connection that is not open.
+    pub fn lease_view(&self, id: &str) -> Option<LeaseView> {
+        let session = self.get(id)?;
+        let holder = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .holder()
+            .clone();
+        let run = session
+            .ai_run
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Some(match holder {
+            Holder::User => LeaseView {
+                holder: "user",
+                action_id: None,
+                command: None,
+                elapsed_ms: None,
+                reason: None,
+            },
+            Holder::AiAction(action_id) => LeaseView {
+                holder: "ai_action",
+                action_id: Some(action_id),
+                command: run.as_ref().map(|r| r.command.clone()),
+                elapsed_ms: run
+                    .as_ref()
+                    .map(|r| u64::try_from(r.since.elapsed().as_millis()).unwrap_or(u64::MAX)),
+                reason: None,
+            },
+            Holder::System(reason) => LeaseView {
+                holder: "system",
+                action_id: None,
+                command: None,
+                elapsed_ms: None,
+                reason: Some(reason),
+            },
+        })
     }
 
     /// Switch how this session's received bytes are shown from now on.
@@ -484,14 +651,70 @@ pub async fn terminal_open(
     Ok(token)
 }
 
-/// Bytes the user typed in the terminal, to be written to the device.
+/// Event: a key of the person was not sent because the AI or the system holds the
+/// connection (AC-166). The window says so instead of dropping the key silently.
+pub const INPUT_REJECTED_EVENT: &str = "input-rejected";
+
+/// Event: who holds a connection changed. The window shows or hides the banner.
+pub const LEASE_CHANGED_EVENT: &str = "write-lease-changed";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LeaseEvent {
+    connection_id: String,
+    lease: LeaseView,
+}
+
+/// Bytes the user typed in the terminal, to be written to the device. When the AI
+/// holds the connection nothing is written and the window gets `input-rejected`.
 #[command]
 pub async fn terminal_input(
     connection_id: String,
     bytes: Vec<u8>,
     sessions: State<'_, Sessions>,
+    app: tauri::AppHandle,
 ) -> Result<(), TerminalError> {
-    sessions.write_input(&connection_id, bytes)
+    if let InputOutcome::Rejected(_) = sessions.write_input(&connection_id, bytes)? {
+        if let Some(lease) = sessions.lease_view(&connection_id) {
+            let event = LeaseEvent {
+                connection_id,
+                lease,
+            };
+            let _ = app.emit(INPUT_REJECTED_EVENT, event);
+        }
+    }
+    Ok(())
+}
+
+/// The window asks who holds a connection, for example after it reloads.
+#[command]
+pub async fn terminal_lease(
+    connection_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<Option<LeaseView>, TerminalError> {
+    Ok(sessions.lease_view(&connection_id))
+}
+
+/// The person takes the connection back (the banner's button or the hotkey).
+/// `send_interrupt` also sends Ctrl-C to the running command.
+#[command]
+pub async fn terminal_takeover(
+    connection_id: String,
+    send_interrupt: bool,
+    sessions: State<'_, Sessions>,
+    app: tauri::AppHandle,
+) -> Result<bool, TerminalError> {
+    let took = sessions.takeover(&connection_id, send_interrupt)?;
+    if let Some(lease) = sessions.lease_view(&connection_id) {
+        let _ = app.emit(
+            LEASE_CHANGED_EVENT,
+            LeaseEvent {
+                connection_id,
+                lease,
+            },
+        );
+    }
+    Ok(took)
 }
 
 /// The on-screen terminal changed size. It is validated here; an SSH connection
@@ -944,3 +1167,7 @@ mod frame_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "terminal_lease_tests.rs"]
+mod lease_tests;

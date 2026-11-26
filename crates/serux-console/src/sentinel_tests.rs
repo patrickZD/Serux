@@ -13,8 +13,8 @@ use crate::sentinel::{wrap, Progress, Window, ASYNC_KERNEL_NOTE};
 use crate::test_support::{approved, FakeLog};
 use crate::testkit::FakeConsole;
 use crate::{
-    run_serial, ConsoleState, Profile, Reject, SerialError, SerialReport, SerialRun,
-    MAX_SERIAL_CMD_BYTES,
+    run_serial, ConsoleState, Holder, Profile, Reject, SerialError, SerialReport, SerialRun,
+    WriteLease, MAX_SERIAL_CMD_BYTES, USER_IDLE_MS,
 };
 
 const NONCE: &str = "a1b2c3d4";
@@ -186,6 +186,7 @@ fn run_options() -> SerialRun<'static> {
         nonce: NONCE,
         timeout: Duration::from_secs(5),
         grace: Duration::from_millis(400),
+        takeover: None,
     }
 }
 
@@ -475,4 +476,72 @@ async fn sentinel_a_cable_pulled_during_the_run_is_unknown() {
 fn sentinel_the_link_trait_is_all_the_executor_needs() {
     fn takes(_: &dyn ByteLink) {}
     takes(&*FakeConsole::new());
+}
+
+#[tokio::test]
+async fn sentinel_takeover_ends_the_run_at_once_without_sending_anything_more() {
+    let console = FakeConsole::new().with_hang("sleep 600", false);
+    let log = FakeLog::new(None);
+    let mut lease = WriteLease::new();
+    let flag = lease
+        .acquire_ai("act-1", ConsoleState::ShellIdle, 10 * USER_IDLE_MS)
+        .expect("lease");
+    let lease = std::sync::Arc::new(std::sync::Mutex::new(lease));
+    let options = SerialRun {
+        takeover: Some(flag),
+        ..run_options()
+    };
+    let take = {
+        let lease = lease.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            lease.lock().unwrap().takeover()
+        })
+    };
+    let begun = std::time::Instant::now();
+    let report = run(&console, &log, "sleep 600", options)
+        .await
+        .expect("run");
+    let took = begun.elapsed();
+    assert_eq!(
+        take.await.expect("task"),
+        Some(Holder::AiAction("act-1".to_owned()))
+    );
+    assert!(
+        took < Duration::from_millis(100 + 200),
+        "takeover took {took:?} to end the run"
+    );
+    assert_eq!(report.status, ActionStatus::Unknown);
+    assert_eq!(report.reason.as_deref(), Some("taken_over"));
+    assert_eq!(report.exit_code, None);
+    assert!(!report.release_write_lease, "the person already has it");
+    assert!(
+        !console.written().contains(&0x03),
+        "no interrupt unless the person asks"
+    );
+    let finished = log
+        .events
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("finished");
+    assert_eq!(finished.payload["status"], "unknown");
+}
+
+#[tokio::test]
+async fn sentinel_a_takeover_before_the_first_byte_cancels_the_action() {
+    let console = FakeConsole::new();
+    let log = FakeLog::new(None);
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let options = SerialRun {
+        takeover: Some(flag),
+        ..run_options()
+    };
+    let refused = run(&console, &log, "ls", options)
+        .await
+        .expect_err("cancelled");
+    assert!(matches!(refused, SerialError::Cancelled));
+    assert!(console.written().is_empty());
+    assert!(log.types().is_empty());
 }

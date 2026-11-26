@@ -1,6 +1,7 @@
 //! Console profiles, state machine, executor, writer lease. See DESIGN.md section 4.2.
 
 mod execute;
+mod lease;
 mod line_check;
 mod profile;
 mod sentinel;
@@ -17,6 +18,8 @@ mod dirty_tests;
 #[cfg(test)]
 mod execute_tests;
 #[cfg(test)]
+mod lease_tests;
+#[cfg(test)]
 mod line_check_tests;
 #[cfg(test)]
 mod profile_tests;
@@ -30,6 +33,7 @@ mod state_tests;
 pub use execute::{
     execute, ActionEvent, ActionLog, AuditFailure, Channel, ExecError, Finish, SendPlan, Started,
 };
+pub use lease::{Denied, Holder, TakeoverFlag, WriteLease, TAKEOVER_LATENCY_MS, USER_IDLE_MS};
 pub use line_check::{check as check_serial_line, Reject, MAX_SERIAL_CMD_BYTES};
 pub use profile::{Completion, CredentialKind, Profile, ProfileError, ProfileKind, Strategy};
 pub use sentinel::{run_serial, SerialError, SerialReport, SerialRun, ASYNC_KERNEL_NOTE};
