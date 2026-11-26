@@ -1,0 +1,170 @@
+//! Input checks of the execution tools (DESIGN.md 4.9.2, T137). Same rules as
+//! the read tools: by hand, every unknown field refused, no value echoed back.
+
+use serde_json::{Map, Value};
+
+use super::args::{connection, only, refuse, ArgError};
+use crate::budget::TOOL_RESULT_MAX_BYTES;
+
+#[cfg(test)]
+#[path = "exec_args_tests.rs"]
+mod tests;
+
+/// `<EXEC_TIMEOUT_S>` and `<EXEC_TIMEOUT_MAX_S>` (tasks/v0.3/spec.md).
+pub const EXEC_TIMEOUT_S: u64 = 30;
+pub const EXEC_TIMEOUT_MAX_S: u64 = 600;
+/// Longest `purpose`, `expected_effect`, `rollback`, in characters. They only
+/// feed the approval card, so a long one is refused rather than cut.
+pub const MAX_CARD_TEXT_CHARS: usize = 1000;
+/// Longest `action_id`, in characters.
+const MAX_ACTION_ID_CHARS: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunChannel {
+    Exec,
+    Terminal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunCommand {
+    pub connection: String,
+    pub command: String,
+    pub purpose: String,
+    pub expected_effect: String,
+    pub rollback: Option<String>,
+    pub timeout_s: u64,
+    pub channel: RunChannel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadActionOutput {
+    pub action_id: String,
+    pub offset: u64,
+    pub max_bytes: u64,
+}
+
+/// A validated call. Built only by [`parse`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExecTool {
+    RunCommand(RunCommand),
+    ReadActionOutput(ReadActionOutput),
+}
+
+pub fn parse(name: &str, input: &Value) -> Result<ExecTool, ArgError> {
+    let fields = input
+        .as_object()
+        .ok_or_else(|| ArgError("参数无效：入参必须是 JSON 对象".to_owned()))?;
+    match name {
+        "run_command" => parse_run(fields).map(ExecTool::RunCommand),
+        "read_action_output" => parse_read(fields).map(ExecTool::ReadActionOutput),
+        _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
+    }
+}
+
+/// A string of 1 to `max` characters, not blank, with no control characters
+/// other than line breaks and tabs (a NUL never reaches the policy or a wire).
+fn check_text(field: &str, value: &str, max: usize) -> Result<String, ArgError> {
+    let bad = value.trim().is_empty()
+        || value.chars().count() > max
+        || value
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'));
+    if bad {
+        return Err(refuse(
+            field,
+            &format!("不能为空，不超过 {max} 个字符，不含控制字符"),
+        ));
+    }
+    Ok(value.to_owned())
+}
+
+fn text(fields: &Map<String, Value>, field: &str, max: usize) -> Result<String, ArgError> {
+    let value = fields
+        .get(field)
+        .and_then(Value::as_str)
+        .ok_or_else(|| refuse(field, "必填，字符串"))?;
+    check_text(field, value, max)
+}
+
+fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
+    const ALLOWED: [&str; 7] = [
+        "connection",
+        "command",
+        "purpose",
+        "expected_effect",
+        "rollback",
+        "timeout_s",
+        "channel",
+    ];
+    only(fields, &ALLOWED)?;
+    let rollback = match fields.get("rollback") {
+        None => None,
+        Some(v) => {
+            let s = v
+                .as_str()
+                .ok_or_else(|| refuse("rollback", "必须是字符串"))?;
+            Some(check_text("rollback", s, MAX_CARD_TEXT_CHARS)?)
+        }
+    };
+    Ok(RunCommand {
+        connection: connection(fields)?,
+        // Judged and sent as it is; line breaks are the policy's business
+        // (DESIGN.md 4.8.2), so the length is not limited here.
+        command: text(fields, "command", usize::MAX)?,
+        purpose: text(fields, "purpose", MAX_CARD_TEXT_CHARS)?,
+        expected_effect: text(fields, "expected_effect", MAX_CARD_TEXT_CHARS)?,
+        rollback,
+        timeout_s: timeout(fields)?,
+        channel: channel(fields)?,
+    })
+}
+
+fn timeout(fields: &Map<String, Value>) -> Result<u64, ArgError> {
+    let Some(value) = fields.get("timeout_s") else {
+        return Ok(EXEC_TIMEOUT_S);
+    };
+    value
+        .as_u64()
+        .filter(|n| (1..=EXEC_TIMEOUT_MAX_S).contains(n))
+        .ok_or_else(|| {
+            refuse(
+                "timeout_s",
+                &format!("必须是 1 到 {EXEC_TIMEOUT_MAX_S} 的整数"),
+            )
+        })
+}
+
+fn channel(fields: &Map<String, Value>) -> Result<RunChannel, ArgError> {
+    match fields.get("channel").map(Value::as_str) {
+        None | Some(Some("exec")) => Ok(RunChannel::Exec),
+        Some(Some("terminal")) => Ok(RunChannel::Terminal),
+        Some(_) => Err(refuse("channel", "只能是 exec 或 terminal")),
+    }
+}
+
+fn parse_read(fields: &Map<String, Value>) -> Result<ReadActionOutput, ArgError> {
+    only(fields, &["action_id", "offset", "max_bytes"])?;
+    let offset = match fields.get("offset") {
+        None => 0,
+        Some(v) => v
+            .as_u64()
+            .ok_or_else(|| refuse("offset", "必须是不小于 0 的整数"))?,
+    };
+    let max_bytes = match fields.get("max_bytes") {
+        None => TOOL_RESULT_MAX_BYTES,
+        Some(v) => v
+            .as_u64()
+            .filter(|n| (1..=TOOL_RESULT_MAX_BYTES).contains(n))
+            .ok_or_else(|| {
+                refuse(
+                    "max_bytes",
+                    &format!("必须是 1 到 {TOOL_RESULT_MAX_BYTES} 的整数"),
+                )
+            })?,
+    };
+    Ok(ReadActionOutput {
+        action_id: text(fields, "action_id", MAX_ACTION_ID_CHARS)?,
+        offset,
+        max_bytes,
+    })
+}

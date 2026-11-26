@@ -13,7 +13,7 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgError(pub String);
 
-fn refuse(field: &str, why: &str) -> ArgError {
+pub(super) fn refuse(field: &str, why: &str) -> ArgError {
     ArgError(format!("参数无效：{field}：{why}"))
 }
 
@@ -33,7 +33,7 @@ pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
 }
 
 /// Refuses any field outside `allowed`.
-fn only(fields: &Map<String, Value>, allowed: &[&str]) -> Result<(), ArgError> {
+pub(super) fn only(fields: &Map<String, Value>, allowed: &[&str]) -> Result<(), ArgError> {
     match fields.keys().find(|k| !allowed.contains(&k.as_str())) {
         Some(extra) => Err(refuse(&clip(extra), "这个字段不存在")),
         None => Ok(()),
@@ -41,11 +41,11 @@ fn only(fields: &Map<String, Value>, allowed: &[&str]) -> Result<(), ArgError> {
 }
 
 /// A field name sent by the model, shortened so it cannot flood the result.
-fn clip(name: &str) -> String {
+pub(super) fn clip(name: &str) -> String {
     name.chars().take(32).filter(|c| !c.is_control()).collect()
 }
 
-fn connection(fields: &Map<String, Value>) -> Result<String, ArgError> {
+pub(super) fn connection(fields: &Map<String, Value>) -> Result<String, ArgError> {
     let text = fields
         .get("connection")
         .and_then(Value::as_str)
