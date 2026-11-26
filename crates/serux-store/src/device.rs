@@ -18,6 +18,7 @@ use serux_types::ids::{is_reserved_id_word, DeviceId, EndpointId, SearchId, TagI
 use serux_types::permission::Mode;
 
 use crate::json_file::{read_json, write_json};
+use crate::login_password::LoginTarget;
 use crate::rules::StoredRule;
 use crate::ssh_password::SshTarget;
 use crate::StoreError;
@@ -90,6 +91,10 @@ pub struct Device {
     /// normal form (ADR-0050). No password is here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ssh_passwords: Vec<SshTarget>,
+    /// The users whose serial login password was saved (ADR-0051). No password is
+    /// here. Written only when there are some; an older reader ignores it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub login_passwords: Vec<LoginTarget>,
     /// Rules this device keeps, from "do not ask again for this device" (DESIGN.md
     /// 4.8.3). Written only when there are some. A rule that is out of range is
     /// left out when the file is read.
@@ -290,6 +295,7 @@ impl DeviceBook {
             custom_terms: Vec::new(),
             web_consent: Vec::new(),
             ssh_passwords: Vec::new(),
+            login_passwords: Vec::new(),
             rules: Vec::new(),
             default_mode: None,
         });
@@ -397,6 +403,41 @@ impl DeviceBook {
         let target = target.normalized();
         self.get(id)
             .is_some_and(|d| d.ssh_passwords.contains(&target))
+    }
+
+    /// Note that the serial login password of `target` was saved on this device.
+    /// Returns false when it was already noted, so it is never listed twice.
+    pub fn add_login_password(
+        &mut self,
+        id: &DeviceId,
+        target: &LoginTarget,
+    ) -> Result<bool, StoreError> {
+        let device = self.find_mut(id)?;
+        if device.login_passwords.contains(target) {
+            return Ok(false);
+        }
+        device.login_passwords.push(target.clone());
+        Ok(true)
+    }
+
+    /// Forget that the serial login password of `target` was saved. Returns false
+    /// when it was not noted.
+    pub fn remove_login_password(
+        &mut self,
+        id: &DeviceId,
+        target: &LoginTarget,
+    ) -> Result<bool, StoreError> {
+        let device = self.find_mut(id)?;
+        let before = device.login_passwords.len();
+        device.login_passwords.retain(|t| t != target);
+        Ok(device.login_passwords.len() != before)
+    }
+
+    /// Whether the serial login password of `target` was saved on this device. An
+    /// unknown device has none.
+    pub fn has_login_password(&self, id: &DeviceId, target: &LoginTarget) -> bool {
+        self.get(id)
+            .is_some_and(|d| d.login_passwords.contains(target))
     }
 
     /// Every saved target of every device, with its device, in device order.
@@ -1193,6 +1234,107 @@ mod tests {
             book.record_web_consent(&missing, &sid("brave"), "2026-11-24T08:00:00Z"),
             Err(StoreError::NotFound(_))
         ));
+    }
+
+    // ADR-0051: the index of saved serial login passwords. Users only, never a password.
+
+    fn login(user: &str) -> crate::login_password::LoginTarget {
+        crate::login_password::LoginTarget::new(user)
+    }
+
+    #[test]
+    fn login_password_a_saved_user_is_added_once_and_found_by_the_exact_name() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+
+        assert!(book.add_login_password(&id, &login("root")).unwrap());
+        assert!(!book.add_login_password(&id, &login("root")).unwrap());
+
+        assert_eq!(book.get(&id).unwrap().login_passwords, [login("root")]);
+        assert!(book.has_login_password(&id, &login("root")));
+        assert!(
+            !book.has_login_password(&id, &login("Root")),
+            "case sensitive"
+        );
+    }
+
+    #[test]
+    fn login_password_removing_takes_out_only_that_user() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.add_login_password(&id, &login("root")).unwrap();
+        book.add_login_password(&id, &login("admin")).unwrap();
+
+        assert!(book.remove_login_password(&id, &login("root")).unwrap());
+        assert!(!book.remove_login_password(&id, &login("root")).unwrap());
+
+        assert_eq!(book.get(&id).unwrap().login_passwords, [login("admin")]);
+    }
+
+    #[test]
+    fn login_password_an_unknown_device_is_not_found() {
+        let mut book = DeviceBook::default();
+        let missing = DeviceId::new("nobody").unwrap();
+        assert!(matches!(
+            book.add_login_password(&missing, &login("root")),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            book.remove_login_password(&missing, &login("root")),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(!book.has_login_password(&missing, &login("root")));
+    }
+
+    #[test]
+    fn login_password_the_index_is_written_without_a_password_and_left_out_when_empty() {
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.create(name_only("Thor B")).unwrap();
+        let id = device_id(&book);
+        book.add_login_password(&id, &login("root")).unwrap();
+
+        book.save(dir.path()).unwrap();
+
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(json["schema_version"], 1, "the version does not change");
+        assert_eq!(
+            json["devices"][0]["login_passwords"],
+            serde_json::json!([{ "user": "root" }])
+        );
+        assert!(json["devices"][1].get("login_passwords").is_none());
+        assert_eq!(DeviceBook::load(dir.path()).unwrap(), book);
+    }
+
+    #[test]
+    fn login_password_a_file_from_before_reads_as_none_saved() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.path().join(DEVICES_FILE),
+            r#"{"schema_version":1,"devices":[{"id":"thor-a","name":"Thor A"}]}"#,
+        )
+        .unwrap();
+        assert!(DeviceBook::load(dir.path()).unwrap().list()[0]
+            .login_passwords
+            .is_empty());
+    }
+
+    #[test]
+    fn login_password_form_edits_and_ai_settings_keep_the_index() {
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        let id = device_id(&book);
+        book.add_login_password(&id, &login("root")).unwrap();
+
+        book.update(&id, name_only("Thor A2")).unwrap();
+        book.set_ai_settings(&id, AiSettings::default()).unwrap();
+
+        assert_eq!(book.get(&id).unwrap().login_passwords.len(), 1);
     }
 
     // ADR-0050: the index of saved SSH passwords. It holds targets, never a password.

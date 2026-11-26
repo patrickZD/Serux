@@ -19,6 +19,7 @@ pub mod hash_chain;
 pub mod home;
 pub mod json_file;
 pub mod keymap;
+pub mod login_password;
 pub mod meta;
 pub mod recent;
 pub mod recorder;
