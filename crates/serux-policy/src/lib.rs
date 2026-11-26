@@ -1,8 +1,30 @@
 //! Risk classification, rules and mode decisions; pure, no I/O. See DESIGN.md section 4.2.
+//!
+//! `analyze` is the first step (DESIGN.md 4.8.2): it cuts a command line into
+//! commands, takes redirects out of the arguments, strips `sudo`, `env` and the
+//! other wrappers, and marks what it does not understand. Classification and
+//! the decision build on it.
+
+mod command;
+mod error;
+mod lexer;
+mod parse;
+mod wrappers;
 
 #[cfg(test)]
-mod tests {
-    /// Smoke test: the crate compiles and the test harness runs.
-    #[test]
-    fn crate_builds_and_tests_run() {}
+mod lexer_tests;
+
+pub use command::{Command, Connector, RedirOp, Redirect, Word, Wrapper};
+pub use error::PolicyError;
+pub use wrappers::MAX_WRAPPER_DEPTH;
+
+/// Cuts `input` into commands (DESIGN.md 4.8.2).
+///
+/// `Err` means the text cannot be cut at all (an open quote, a parenthesis):
+/// the whole line is risk `U`. `Ok` lists every command, including the ones
+/// inside `$(...)`, in line order; a command that is not understood has
+/// `unclassifiable` set and is `U` on its own, so the commands next to it are
+/// still judged and a forbidden one is never hidden behind an unclear one.
+pub fn analyze(input: &str) -> Result<Vec<Command>, PolicyError> {
+    parse::commands(input, 0)
 }

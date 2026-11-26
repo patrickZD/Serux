@@ -75,7 +75,7 @@ product_version: v0.3
 - [ ] 第一批界面交给你验收：截图对照图 2、图 8、图 14 和色盘。
 ## 阶段 2 权限引擎
 
-- [ ] **T121 `serux-policy`：POSIX 子集词法器与包装剥离**
+- [x] **T121 `serux-policy`：POSIX 子集词法器与包装剥离**
   - 验收：按 plan §5.1 切出命令段、连接符和重定向；引号、转义、空白的边界有用例；命令替换、反引号、进程替换、heredoc、`eval`、`exec`、`source`、`.`、`sh -c`、`bash -c`、`xargs` 都标为 U；`sudo`、`env VAR=x`、`timeout N`、`nice` 剥离后给出内层命令并记下“经过 sudo”；剥离深度上限超出为 U；解析失败为 U；纯函数，没有 I/O；错误枚举 `PolicyError`。
   - Verify：`cargo test -p serux-policy lexer`（表驱动，每类至少一个正例一个反例）；`cargo clippy -p serux-policy -- -D warnings`；`GATE`。
   - 依赖：C0。文件：`crates/serux-policy/src/lexer.rs`、`crates/serux-policy/src/lib.rs`、测试。规模：M。
