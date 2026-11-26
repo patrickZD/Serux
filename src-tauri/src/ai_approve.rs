@@ -1,0 +1,351 @@
+//! Decision and approval of one AI command (T137, DESIGN.md 4.8.4, 4.8.5,
+//! 4.13.3, AC-161, AC-162).
+//!
+//! The order is the contract: `action.proposed` and `action.decided` are written
+//! first (a failed write refuses the action and nobody is asked), then the
+//! decision stands: refused, allowed, or put to the person on a card. What comes
+//! out is an `Approved<AiAction>` and nothing else (RL-01). No answer of the
+//! person lowers a decision (RL-02): the book decides again when it redeems.
+
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde_json::{json, Value};
+use serux_agent::actions::Rejection;
+use serux_agent::tools::RunCommand;
+use serux_agent::web::BoxFuture;
+use serux_console::{ActionEvent, ActionLog};
+use serux_llm::Redactor;
+use serux_policy::{
+    decide, AiAction, ApprovalBook, ApprovalError, Approved, ConsoleAccepts, Context, Decision,
+    DenyReason, Nonce, Outcome, PendingCard, ProfileRule, Rule, RuleHit, Source, Verdict,
+};
+use serux_types::event::{Actor, EventType};
+use serux_types::permission::Mode;
+use serux_types::risk::Risk;
+
+#[cfg(test)]
+#[path = "ai_approve_tests.rs"]
+mod tests;
+
+/// What the decision reads about the connection and the person's settings.
+pub struct Gate<'a> {
+    pub mode: Mode,
+    /// A name of DESIGN.md 4.6.3; `None` for an SSH exec channel, which has no
+    /// state machine.
+    pub console_state: Option<&'a str>,
+    pub accepts: ConsoleAccepts,
+    pub console_kind: &'a str,
+    pub rules: &'a [Rule],
+    pub profile: &'a [ProfileRule],
+}
+
+impl Gate<'_> {
+    fn context(&self) -> Context<'_> {
+        Context {
+            mode: self.mode,
+            console: self.accepts,
+            console_kind: self.console_kind,
+            rules: self.rules,
+            profile: self.profile,
+        }
+    }
+}
+
+/// What the person is shown. The nonce goes to the window alone and comes back
+/// with the answer; it is never part of anything the model sees (DESIGN.md 4.8.5).
+#[derive(Debug, Clone)]
+pub struct Card {
+    pub action: AiAction,
+    pub risk: Risk,
+    /// Needs the acknowledgement ticked (R2).
+    pub strong: bool,
+    pub nonce: String,
+    pub purpose: String,
+    pub expected_effect: String,
+    pub rollback: Option<String>,
+}
+
+/// What the person answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Approve {
+        nonce: String,
+        acknowledged: bool,
+        /// The command as the person changed it.
+        edited: Option<String>,
+    },
+    Reject {
+        reason: String,
+    },
+}
+
+/// Where a card is shown and its answer comes from. The future ends when the
+/// person answers or when it is dropped (stop, RL-05).
+pub trait Approvals: Send + Sync {
+    fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer>;
+}
+
+/// A command that may be sent, with the decision it was based on.
+#[derive(Debug)]
+pub struct Approval {
+    pub approved: Approved<AiAction>,
+    pub decision: Decision,
+}
+
+/// The audit side of one action: every text is redacted before it is written
+/// (RL-03), and a write that fails is a refusal.
+struct Trail<'a> {
+    log: &'a dyn ActionLog,
+    redactor: &'a dyn Redactor,
+    action_id: &'a str,
+    connection: &'a str,
+}
+
+impl Trail<'_> {
+    fn text(&self, raw: &str) -> Result<String, Rejection> {
+        self.redactor
+            .redact(raw)
+            .map_err(|_| Rejection::AuditFailed)
+    }
+
+    fn write(&self, event_type: EventType, actor: Actor, payload: Value) -> Result<(), Rejection> {
+        self.log
+            .append(ActionEvent {
+                action_id: self.action_id.to_owned(),
+                connection: self.connection.to_owned(),
+                event_type,
+                actor,
+                payload,
+            })
+            .map_err(|_| Rejection::AuditFailed)
+    }
+
+    fn proposed(&self, call: &RunCommand) -> Result<(), Rejection> {
+        let channel = match call.channel {
+            serux_agent::tools::RunChannel::Exec => "exec",
+            serux_agent::tools::RunChannel::Terminal => "terminal",
+        };
+        let rollback = call.rollback.as_deref().map(|r| self.text(r)).transpose()?;
+        self.write(
+            EventType::ActionProposed,
+            Actor::Ai,
+            json!({
+                "kind": "run_command",
+                "channel": channel,
+                "command": self.text(&call.command)?,
+                "purpose": self.text(&call.purpose)?,
+                "expected_effect": self.text(&call.expected_effect)?,
+                "rollback": rollback,
+                "source": "ai",
+                "suggestion_id": Value::Null,
+            }),
+        )
+    }
+
+    fn decided(&self, gate: &Gate<'_>, d: &Decision) -> Result<(), Rejection> {
+        let rule_ids: Vec<&str> = match &d.hit {
+            RuleHit::None => Vec::new(),
+            RuleHit::Allow(id) | RuleHit::Ask(id) | RuleHit::Deny(id) => vec![id.as_str()],
+        };
+        let deny = match &d.verdict {
+            Verdict::Deny(why) => Some(deny_label(why)),
+            _ => None,
+        };
+        self.write(
+            EventType::ActionDecided,
+            Actor::System,
+            json!({
+                "risk": d.risk.label(),
+                "verdict": verdict_label(&d.verdict),
+                "mode": mode_label(gate.mode),
+                "console_state": gate.console_state,
+                "rule_ids": rule_ids,
+                "deny_reason": deny,
+            }),
+        )
+    }
+
+    /// Best effort: the action is refused whether or not this lands, and a
+    /// refusal sends nothing.
+    fn rejected(&self, actor: Actor, by: &str, reason: Option<&str>) {
+        let reason = reason.and_then(|r| self.text(r).ok());
+        let _ = self.write(
+            EventType::ActionRejected,
+            actor,
+            json!({"by": by, "reason": reason}),
+        );
+    }
+}
+
+fn verdict_label(v: &Verdict) -> &'static str {
+    match v {
+        Verdict::Allow => "allow",
+        Verdict::Ask => "ask",
+        Verdict::AskStrong => "ask_strong",
+        Verdict::Deny(_) => "deny",
+    }
+}
+
+fn deny_label(why: &DenyReason) -> &'static str {
+    match why {
+        DenyReason::ObserveMode => "observe_mode",
+        DenyReason::ConsoleState => "console_state",
+        DenyReason::Forbidden => "forbidden",
+        DenyReason::Rule(_) => "rule",
+    }
+}
+
+fn mode_label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Observe => "observe",
+        Mode::Ask => "ask",
+        Mode::Auto => "auto",
+    }
+}
+
+/// What the model is told when the decision refuses.
+fn rejection_for(why: &DenyReason, gate: &Gate<'_>) -> Rejection {
+    match why {
+        DenyReason::ObserveMode => Rejection::ObserveMode,
+        DenyReason::ConsoleState => {
+            Rejection::ConsoleState(gate.console_state.unwrap_or("unknown").to_owned())
+        }
+        DenyReason::Forbidden => Rejection::Forbidden,
+        DenyReason::Rule(id) => Rejection::RuleDenied(id.clone()),
+    }
+}
+
+/// Cancels the pending token when the wait ends any way at all, including when
+/// the future is dropped by a stop.
+struct PendingGuard<'a> {
+    book: &'a Mutex<ApprovalBook>,
+    id: &'a str,
+}
+
+impl Drop for PendingGuard<'_> {
+    fn drop(&mut self) {
+        let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
+        book.cancel(self.id);
+    }
+}
+
+fn card_of(card: &PendingCard, call: &RunCommand) -> Card {
+    Card {
+        action: card.action.clone(),
+        risk: card.risk,
+        strong: card.strong,
+        nonce: card.nonce.as_str().to_owned(),
+        purpose: call.purpose.clone(),
+        expected_effect: call.expected_effect.clone(),
+        rollback: call.rollback.clone(),
+    }
+}
+
+/// Decide the command and, when the decision says so, put it to the person.
+#[allow(clippy::too_many_arguments)]
+pub async fn approve(
+    book: &Mutex<ApprovalBook>,
+    gate: &Gate<'_>,
+    action_id: &str,
+    call: &RunCommand,
+    log: &dyn ActionLog,
+    redactor: &dyn Redactor,
+    approvals: &dyn Approvals,
+    nonces: &mut dyn FnMut() -> Nonce,
+    cancel: Arc<AtomicBool>,
+) -> Result<Approval, Rejection> {
+    let trail = Trail {
+        log,
+        redactor,
+        action_id,
+        connection: &call.connection,
+    };
+    let ctx = gate.context();
+    let decision = decide(&call.command, Source::Ai, &ctx);
+    trail.proposed(call)?;
+    trail.decided(gate, &decision)?;
+    if let Verdict::Deny(why) = &decision.verdict {
+        trail.rejected(Actor::System, "system", Some(deny_label(why)));
+        return Err(rejection_for(why, gate));
+    }
+    if decision.risk == Risk::R2 && call.rollback.is_none() {
+        trail.rejected(Actor::System, "system", Some("rollback_required"));
+        return Err(Rejection::RollbackRequired);
+    }
+    let action = AiAction {
+        id: action_id.to_owned(),
+        connection: call.connection.clone(),
+        command: call.command.clone(),
+    };
+    let outcome = {
+        let mut guard = book.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.submit(action, Source::Ai, &ctx, nonces())
+    };
+    let outcome = outcome.map_err(|_| Rejection::AuditFailed)?.1;
+    match outcome {
+        Outcome::Approved(approved) => Ok(Approval { approved, decision }),
+        Outcome::Denied(why) => Err(rejection_for(&why, gate)),
+        Outcome::Pending(card) => {
+            let _guard = PendingGuard {
+                book,
+                id: action_id,
+            };
+            let approved =
+                ask_person(book, gate, call, &trail, approvals, nonces, cancel, card).await?;
+            Ok(Approval { approved, decision })
+        }
+    }
+}
+
+/// Show the card and wait. A card shown again (an edit that raised the risk)
+/// is a new card with a new token.
+#[allow(clippy::too_many_arguments)]
+async fn ask_person(
+    book: &Mutex<ApprovalBook>,
+    gate: &Gate<'_>,
+    call: &RunCommand,
+    trail: &Trail<'_>,
+    approvals: &dyn Approvals,
+    nonces: &mut dyn FnMut() -> Nonce,
+    cancel: Arc<AtomicBool>,
+    mut card: PendingCard,
+) -> Result<Approved<AiAction>, Rejection> {
+    let ctx = gate.context();
+    loop {
+        let answer = approvals.ask(card_of(&card, call), cancel.clone()).await;
+        let (nonce, acknowledged, edited) = match answer {
+            Answer::Reject { reason } => {
+                trail.rejected(Actor::User, "user", Some(&reason));
+                return Err(Rejection::RejectedByUser(reason));
+            }
+            Answer::Approve {
+                nonce,
+                acknowledged,
+                edited,
+            } => (nonce, acknowledged, edited),
+        };
+        let id = card.action.id.clone();
+        let redeemed = {
+            let mut guard = book.lock().unwrap_or_else(PoisonError::into_inner);
+            match &edited {
+                Some(text) => guard.redeem_edited(&id, &nonce, text, acknowledged, &ctx, nonces()),
+                None => guard.redeem(&id, &nonce, acknowledged, &ctx),
+            }
+        };
+        match redeemed {
+            Ok(approved) => return Ok(approved),
+            Err(ApprovalError::Reconfirm(next)) => card = next,
+            Err(ApprovalError::Denied(why)) => {
+                trail.rejected(Actor::System, "system", Some(deny_label(&why)));
+                return Err(rejection_for(&why, gate));
+            }
+            // A window cannot produce these: the approve button is disabled
+            // until the tick. They count as a refusal, never as an approval.
+            Err(_) => {
+                trail.rejected(Actor::User, "user", None);
+                return Err(Rejection::RejectedByUser("未确认".to_owned()));
+            }
+        }
+    }
+}

@@ -34,6 +34,9 @@ serde = { version = "=1.0.229", features = ["derive"] }
 # Already a dev-dependency of this crate at the same version; the session writer
 # builds audit event payloads with it (T35a).
 serde_json = "=1.0.154"
+# Approval and sentinel nonces of AI actions (T137, approved 2026-11-27). Was a
+# dev-dependency at the same version; no new crate in the lock.
+rand = "=0.10.4"
 
 # Save-file dialog for the log export (T41, approved 2026-11-20). Only the Rust
 # side opens it; no capability is granted, so the window cannot call it itself.
@@ -50,7 +53,6 @@ serux-console = { path = "../crates/serux-console", features = ["testkit"] }
 # Test only (approved 2026-11-26): the in-process SSH server of `exec_e2e`. Same
 # versions and features as `serux-transport`; no new crate in the lock.
 russh = { version = "=0.65.2", default-features = false, features = ["ring", "rsa"] }
-rand = "=0.10.4"
 serux-store = { path = "../crates/serux-store", features = ["testing"] }
 # `testing` adds the redactor fault switch (AC-71) and scripted-model helpers.
 serux-agent = { path = "../crates/serux-agent", features = ["testing"] }
