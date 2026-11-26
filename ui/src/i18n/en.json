@@ -299,6 +299,13 @@
       "warnChanged": "The device may have been reinstalled, or someone may be impersonating it. No password is sent until you decide."
     },
     "keyChoose": "Choose file",
+    "login": {
+      "needUser": "Enter a user name.",
+      "password": "Password",
+      "submit": "Log in",
+      "title": "Serial login",
+      "user": "User name"
+    },
     "keyFile": "Key file",
     "keyHasPassphrase": "The key has a passphrase",
     "keyNone": "None chosen",
@@ -702,10 +709,16 @@
   "sshSave": {
     "dontAsk": "Do not ask again",
     "failed": "The password was not saved: the system credential store could not be used. You will be asked again next time.",
+    "loginTitle": "Save the serial login password for {{user}}?",
     "save": "Save",
     "skip": "Do not save",
     "title": "Save the password for {{target}}?",
     "where": "The password is kept in the system credential store. Serux keeps no copy of its own."
+  },
+  "savedLogins": {
+    "deleteLabel": "Delete the saved login password of {{user}}",
+    "none": "No saved serial login passwords",
+    "title": "Saved serial login passwords"
   },
   "savedPasswords": {
     "delete": "Delete",

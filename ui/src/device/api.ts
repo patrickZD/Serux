@@ -154,6 +154,21 @@ export function deleteSshPassword(
   return invoke<void>("device_ssh_password_delete", { deviceId, ...target });
 }
 
+/** One saved serial login password as the device window lists it (ADR-0051). Never the password. */
+export interface SavedLoginView {
+  user: string;
+  /** False when the credential store no longer has it; the entry can still be deleted. */
+  stored: boolean;
+}
+
+export function listLoginPasswords(deviceId: string): Promise<SavedLoginView[]> {
+  return invoke<SavedLoginView[]>("device_login_passwords", { deviceId });
+}
+
+export function deleteLoginPassword(deviceId: string, user: string): Promise<void> {
+  return invoke<void>("device_login_password_delete", { deviceId, user });
+}
+
 export function setTagTerms(id: string, terms: string[]): Promise<Catalog> {
   return call<Catalog>("tag_terms_set", { id, terms });
 }

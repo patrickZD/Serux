@@ -299,6 +299,13 @@
       "warnChanged": "这可能是设备重装或换了系统，也可能是有人冒充这台主机。确认前不会发送任何密码。"
     },
     "keyChoose": "选择文件",
+    "login": {
+      "needUser": "请填写用户名。",
+      "password": "口令",
+      "submit": "登录",
+      "title": "串口登录",
+      "user": "用户名"
+    },
     "keyFile": "私钥文件",
     "keyHasPassphrase": "私钥有口令",
     "keyNone": "尚未选择",
@@ -702,10 +709,16 @@
   "sshSave": {
     "dontAsk": "不再询问",
     "failed": "口令没有保存：无法使用系统凭据库。下次登录时会再问。",
+    "loginTitle": "要保存 {{user}} 的串口登录口令吗？",
     "save": "保存",
     "skip": "不保存",
     "title": "要保存 {{target}} 的口令吗？",
     "where": "口令存在系统凭据库里，Serux 不另存。"
+  },
+  "savedLogins": {
+    "deleteLabel": "删除 {{user}} 的已保存登录口令",
+    "none": "没有保存的串口登录口令",
+    "title": "已保存的串口登录口令"
   },
   "savedPasswords": {
     "delete": "删除",

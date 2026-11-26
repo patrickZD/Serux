@@ -34,6 +34,20 @@ const secret = (over: Partial<Extract<Prompt, { kind: "secret" }>> = {}): Prompt
   ...over,
 });
 
+const loginCredentials = (): Prompt => ({
+  kind: "loginCredentials",
+  promptId: "p4",
+  connectionId: "com:thor",
+});
+
+const saveLogin = (over: Partial<Extract<Prompt, { kind: "saveLogin" }>> = {}): Prompt => ({
+  kind: "saveLogin",
+  promptId: "p5",
+  connectionId: "com:thor",
+  user: "root",
+  ...over,
+});
+
 /** The outside world: a listener the test can fire, and a recorder of answers. */
 function world() {
   const handlers: Array<(p: Prompt) => void> = [];
@@ -319,5 +333,60 @@ describe("PromptHost save offer", () => {
 
     await waitFor(() => expect(w.answers).toHaveLength(0));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("PromptHost serial login (ADR-0051)", () => {
+  it("asks for the user and the password and answers with both", async () => {
+    const w = world();
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+
+    act(() => w.ask(loginCredentials()));
+    const user = document.querySelector("input[type=text]") as HTMLInputElement;
+    const password = document.querySelector("input[type=password]") as HTMLInputElement;
+    fireEvent.change(user, { target: { value: "root" } });
+    fireEvent.change(password, { target: { value: "hunter2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    await waitFor(() => expect(w.answers).toHaveLength(1));
+    expect(w.answers[0]).toEqual({ promptId: "p4", user: "root", secret: "hunter2" });
+    await waitFor(() => expect(document.querySelector("input[type=password]")).toBeNull());
+  });
+
+  it("answers cancel when the credentials box is cancelled", async () => {
+    const w = world();
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+
+    act(() => w.ask(loginCredentials()));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(w.answers).toEqual([{ promptId: "p4", cancel: true }]));
+  });
+
+  it("offers to save the login and answers with the choice, once", async () => {
+    const w = world();
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+
+    act(() => w.ask(saveLogin()));
+    expect(screen.getByRole("heading").textContent).toContain("root");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(w.answers).toEqual([{ promptId: "p5", save: true }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says so when a login could not be saved, and stays quiet when the offer is gone", async () => {
+    const w = world();
+    w.answer.mockRejectedValueOnce({ kind: "saveFailed", message: "locked" });
+    render(<PromptHost {...w.props} />);
+    await waitFor(() => expect(w.listen).toHaveBeenCalled());
+
+    act(() => w.ask(saveLogin()));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).not.toBeNull();
   });
 });

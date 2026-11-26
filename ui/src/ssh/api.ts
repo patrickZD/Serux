@@ -75,11 +75,25 @@ export type Prompt =
       user: string;
       host: string;
       port: number;
+    }
+  | {
+      /** A serial login needs a user name and a password (ADR-0051 L1). Carries nothing. */
+      kind: "loginCredentials";
+      promptId: string;
+      connectionId: string;
+    }
+  | {
+      /** Whether to save the password of this serial login user (ADR-0051 L2). The user only. */
+      kind: "saveLogin";
+      promptId: string;
+      connectionId: string;
+      user: string;
     };
 
 export type Answer =
   | { promptId: string; decision: "trust" | "reject" }
   | { promptId: string; secret: string }
+  | { promptId: string; user: string; secret: string }
   | { promptId: string; save: boolean }
   | { promptId: string; cancel: true };
 

@@ -5,6 +5,8 @@ import { Icon } from "../theme/Icon";
 import { asFailure, type Answer, type Prompt } from "./api";
 import { HostKeyPrompt } from "./HostKeyPrompt";
 import { SavePasswordPrompt } from "./SavePasswordPrompt";
+import { SaveLoginPrompt } from "./SaveLoginPrompt";
+import { LoginInput } from "./LoginInput";
 import { SecureInput } from "./SecureInput";
 
 /**
@@ -118,6 +120,27 @@ export function PromptHost({
           onDecide={(save, dontAsk) => void decideSave(current.promptId, save, dontAsk)}
         />
       </>
+    );
+  }
+  if (current.kind === "saveLogin") {
+    return (
+      <>
+        {shown}
+        <SaveLoginPrompt
+          key={current.promptId}
+          user={current.user}
+          onDecide={(save) => void decideSave(current.promptId, save, false)}
+        />
+      </>
+    );
+  }
+  if (current.kind === "loginCredentials") {
+    return (
+      <LoginInput
+        key={current.promptId}
+        onSubmit={(user, secret) => finish(current.promptId, { promptId: current.promptId, user, secret })}
+        onCancel={() => void finish(current.promptId, { promptId: current.promptId, cancel: true })}
+      />
     );
   }
   if (current.kind === "hostKey") {

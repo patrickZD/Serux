@@ -17,6 +17,7 @@ import type {
 } from "./api";
 import { useDraggable } from "../theme/useDraggable";
 import { AiEgress } from "./AiEgress";
+import { SavedLogins, type SavedLoginsApi } from "./SavedLogins";
 import { SavedPasswords, type SavedPasswordsApi } from "./SavedPasswords";
 
 /**
@@ -93,6 +94,7 @@ export function DeviceForm({
   initial,
   endpoints = [],
   savedPasswordsApi,
+  savedLoginsApi,
   onSubmit,
   onCancel,
 }: {
@@ -102,6 +104,7 @@ export function DeviceForm({
   endpoints?: EndpointView[];
   /** Where the saved SSH passwords come from (edit only). Tests put in their own. */
   savedPasswordsApi?: SavedPasswordsApi;
+  savedLoginsApi?: SavedLoginsApi;
   onSubmit: (form: DeviceFormData) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -222,6 +225,7 @@ export function DeviceForm({
           {initial !== undefined && (
             <SavedPasswords deviceId={initial.id} api={savedPasswordsApi} />
           )}
+          {initial !== undefined && <SavedLogins deviceId={initial.id} api={savedLoginsApi} />}
 
           {error !== null && (
             <p role="alert" className="srx-nf__alert">

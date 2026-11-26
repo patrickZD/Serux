@@ -150,7 +150,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console lease`；`cargo test -p serux-app takeover_latency`；`npm test -- TerminalPanel`；`GATE`。
   - 依赖：T132。文件：`crates/serux-console/src/lease.rs`、`src-tauri/src/terminal.rs`、`ui/src/terminal/`、测试。规模：M。
 
-- [ ] **T134 `wait_for`、`login` 代填与保存口令（AC-168）**
+- [x] **T134 `wait_for`、`login` 代填与保存口令（AC-168）**
   - 验收：`wait_for` 等提示符或静默，超时结果带最近的屏幕快照；`login` 只在 `login_prompt` 受理，代填用户名和口令后状态到 `shell_idle`；`credential_prompt` 状态下 AI 没有可用动作；口令第一次弹安全输入框，登录成功后问是否保存，引用名和 `devices.json` 的 `login_passwords` 按 T113 的 ADR；设备窗口能删除；口令不进模型请求、会话记录、审计（金丝雀）；写 `credential.filled`。
   - Verify：`cargo test -p serux-console login`；`cargo test -p serux-store device`；`cargo test -p serux-app login_canary`；`GATE`。
   - 依赖：T133、T113。文件：`crates/serux-console/src/`、`crates/serux-store/src/device.rs`、`src-tauri/src/`、`ui/src/device/`、测试。规模：L。

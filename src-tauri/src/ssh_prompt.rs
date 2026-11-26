@@ -47,6 +47,12 @@ pub enum PromptBody {
         host: String,
         port: u16,
     },
+    /// A serial login needs a user name and a password (ADR-0051 L1). Asks for
+    /// both; carries nothing.
+    LoginCredentials,
+    /// Whether to save the password of this serial login user (ADR-0051 L2). The
+    /// user only: never the password, never its reference.
+    SaveLogin { user: String },
 }
 
 /// The event the UI receives.
@@ -68,7 +74,10 @@ pub struct Answer {
     pub prompt_id: String,
     pub decision: Option<Decision>,
     pub secret: Option<String>,
-    /// The answer to a `savePassword` offer.
+    /// The user name typed with a `loginCredentials` answer. Not a secret.
+    #[serde(default)]
+    pub user: Option<String>,
+    /// The answer to a `savePassword` or `saveLogin` offer.
     #[serde(default)]
     pub save: Option<bool>,
     #[serde(default)]
@@ -81,6 +90,7 @@ impl fmt::Debug for Answer {
         f.debug_struct("Answer")
             .field("prompt_id", &self.prompt_id)
             .field("decision", &self.decision)
+            .field("user", &self.user)
             .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
             .field("save", &self.save)
             .field("cancel", &self.cancel)
@@ -115,6 +125,9 @@ enum Waiter {
     HostKey(oneshot::Sender<HostKeyDecision>),
     Secret(oneshot::Sender<Option<WriteBytes>>),
     SavePassword(SaveAction),
+    /// The user and the password of a serial login; `None` when cancelled.
+    Login(oneshot::Sender<Option<(String, WriteBytes)>>),
+    SaveLogin(SaveAction),
 }
 
 struct Pending {
@@ -176,6 +189,32 @@ impl Prompts {
         (event(id, connection, PromptBody::Secret { label }), rx)
     }
 
+    /// Ask for the user name and the password of a serial login. The receiver gives
+    /// `None` when the person cancels or the connection closes.
+    pub fn ask_login(
+        &self,
+        connection: &str,
+    ) -> (PromptEvent, oneshot::Receiver<Option<(String, WriteBytes)>>) {
+        let (tx, rx) = oneshot::channel();
+        let id = self.register(connection, Waiter::Login(tx));
+        (event(id, connection, PromptBody::LoginCredentials), rx)
+    }
+
+    /// Offer to save the password of the serial login `user`. Nothing waits on it.
+    /// `action` runs once, when it is answered or when the connection closes.
+    pub fn offer_save_login(
+        &self,
+        connection: &str,
+        user: &str,
+        action: SaveAction,
+    ) -> PromptEvent {
+        let id = self.register(connection, Waiter::SaveLogin(action));
+        let body = PromptBody::SaveLogin {
+            user: user.to_owned(),
+        };
+        (event(id, connection, body)).clone()
+    }
+
     /// Offer to save the password of `user@host:port`. Nothing waits on it: the
     /// connection is already up. `action` runs once, when it is answered or
     /// when the connection closes.
@@ -216,12 +255,20 @@ impl Prompts {
             answer.decision.is_some() == decision
                 && secret.is_some() == secret_given
                 && answer.save.is_some() == save
+                && answer.user.is_none()
         };
         let fits = match (&pending.waiter, answer.cancel) {
             (_, true) => true,
             (Waiter::HostKey(_), false) => only(true, false, false),
             (Waiter::Secret(_), false) => only(false, true, false),
             (Waiter::SavePassword(_), false) => only(false, false, true),
+            (Waiter::Login(_), false) => {
+                answer.decision.is_none()
+                    && answer.save.is_none()
+                    && secret.is_some()
+                    && answer.user.is_some()
+            }
+            (Waiter::SaveLogin(_), false) => only(false, false, true),
         };
         if !fits {
             return Err(AnswerError::WrongKind);
@@ -241,9 +288,16 @@ impl Prompts {
             Waiter::Secret(tx) => {
                 let _ = tx.send(secret.filter(|_| !answer.cancel));
             }
-            Waiter::SavePassword(action) => {
+            Waiter::SavePassword(action) | Waiter::SaveLogin(action) => {
                 let yes = !answer.cancel && answer.save == Some(true);
                 action(yes).map_err(AnswerError::SaveFailed)?;
+            }
+            Waiter::Login(tx) => {
+                let given = match (answer.cancel, answer.user.clone(), secret) {
+                    (false, Some(user), Some(secret)) => Some((user, secret)),
+                    _ => None,
+                };
+                let _ = tx.send(given);
             }
         }
         Ok(())
@@ -262,6 +316,7 @@ impl Prompts {
                 decision: None,
                 secret: None,
                 save: None,
+                user: None,
                 cancel: true,
             });
         }
@@ -312,6 +367,7 @@ mod tests {
             decision: Some(Decision::Trust),
             secret: None,
             save: None,
+            user: None,
             cancel: false,
         }
     }
@@ -322,6 +378,7 @@ mod tests {
             decision: None,
             secret: Some(text.into()),
             save: None,
+            user: None,
             cancel: false,
         }
     }
@@ -415,6 +472,7 @@ mod tests {
                 decision: None,
                 secret: None,
                 save: None,
+                user: None,
                 cancel: true,
             })
             .unwrap();
@@ -434,6 +492,7 @@ mod tests {
                 decision: None,
                 secret: Some("typed-then-cancelled".into()),
                 save: None,
+                user: None,
                 cancel: true,
             })
             .unwrap();
@@ -509,6 +568,7 @@ mod tests {
             decision: None,
             secret: None,
             save: Some(yes),
+            user: None,
             cancel: false,
         }
     }
@@ -646,5 +706,125 @@ mod tests {
         drop(prompts);
 
         assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    // ADR-0051: the serial login questions.
+
+    fn login_answer(id: &str, user: &str, password: &str) -> Answer {
+        Answer {
+            prompt_id: id.into(),
+            decision: None,
+            secret: Some(password.into()),
+            user: Some(user.into()),
+            save: None,
+            cancel: false,
+        }
+    }
+
+    #[test]
+    fn login_the_credentials_question_carries_nothing_and_is_answered_with_user_and_password() {
+        let prompts = Prompts::default();
+        let (ev, mut rx) = prompts.ask_login("com:thor");
+
+        let v = serde_json::to_value(&ev).unwrap();
+        assert_eq!(v["kind"], "loginCredentials");
+        assert_eq!(v["connectionId"], "com:thor");
+        assert_eq!(
+            v.as_object().unwrap().len(),
+            3,
+            "kind, prompt id, connection: {v}"
+        );
+
+        prompts
+            .answer(login_answer(&ev.prompt_id, "root", "pw"))
+            .unwrap();
+        let (user, secret) = rx.try_recv().unwrap().expect("given");
+        assert_eq!(user, "root");
+        assert!(secret.is_secret());
+        assert_eq!(secret.as_slice(), b"pw");
+    }
+
+    #[test]
+    fn login_the_credentials_question_needs_both_a_user_and_a_secret() {
+        let prompts = Prompts::default();
+        let (ev, _rx) = prompts.ask_login("com:thor");
+        let no_user = Answer {
+            user: None,
+            ..login_answer(&ev.prompt_id, "x", "pw")
+        };
+        assert_eq!(prompts.answer(no_user), Err(AnswerError::WrongKind));
+        let no_secret = Answer {
+            secret: None,
+            ..login_answer(&ev.prompt_id, "root", "x")
+        };
+        assert_eq!(prompts.answer(no_secret), Err(AnswerError::WrongKind));
+        assert_eq!(
+            prompts.waiting(),
+            1,
+            "a wrong answer leaves the question open"
+        );
+    }
+
+    #[test]
+    fn login_cancelling_the_credentials_question_gives_nothing() {
+        let prompts = Prompts::default();
+        let (ev, mut rx) = prompts.ask_login("com:thor");
+        prompts
+            .answer(Answer {
+                prompt_id: ev.prompt_id,
+                decision: None,
+                secret: None,
+                user: None,
+                save: None,
+                cancel: true,
+            })
+            .unwrap();
+        assert!(rx.try_recv().unwrap().is_none());
+    }
+
+    #[test]
+    fn login_closing_the_connection_cancels_its_credentials_question() {
+        let prompts = Prompts::default();
+        let (_ev, mut rx) = prompts.ask_login("com:thor");
+        prompts.cancel_connection("com:thor");
+        assert!(rx.try_recv().unwrap().is_none());
+        assert_eq!(prompts.waiting(), 0);
+    }
+
+    #[test]
+    fn login_a_user_name_is_refused_on_the_other_kinds_of_question() {
+        let prompts = Prompts::default();
+        let (ev, _rx) = prompts.ask_secret("ssh:t", "password");
+        let with_user = Answer {
+            user: Some("root".into()),
+            ..typed(&ev.prompt_id, "pw")
+        };
+        assert_eq!(prompts.answer(with_user), Err(AnswerError::WrongKind));
+    }
+
+    #[test]
+    fn login_the_save_offer_names_the_user_only_and_runs_once_with_the_answer() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&calls);
+        let prompts = Prompts::default();
+        let ev = prompts.offer_save_login(
+            "com:thor",
+            "root",
+            Box::new(move |yes| {
+                log.lock().unwrap().push(yes);
+                Ok(())
+            }),
+        );
+
+        let v = serde_json::to_value(&ev).unwrap();
+        assert_eq!(v["kind"], "saveLogin");
+        assert_eq!(v["user"], "root");
+
+        prompts.answer(save(&ev.prompt_id, true)).unwrap();
+        assert_eq!(*calls.lock().unwrap(), [true]);
+        assert_eq!(
+            prompts.answer(save(&ev.prompt_id, true)),
+            Err(AnswerError::Unknown)
+        );
     }
 }

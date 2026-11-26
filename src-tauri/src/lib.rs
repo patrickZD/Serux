@@ -24,6 +24,8 @@ pub mod keymap_commands;
 pub mod local_shell;
 #[cfg(test)]
 mod local_shell_isolation_tests;
+#[cfg(test)]
+mod login_canary;
 pub mod open_serial;
 pub mod pending_events;
 pub mod recent_commands;
@@ -68,6 +70,8 @@ macro_rules! app_handler {
             serial_commands::session_close,
             session_list::session_list,
             ssh_password::device_ssh_passwords,
+            serial_login::device_login_passwords,
+            serial_login::device_login_password_delete,
             ssh_password::device_ssh_password_delete,
             local_shell::local_shell_items,
             local_shell::local_shell_open,

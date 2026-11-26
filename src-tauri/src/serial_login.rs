@@ -6,8 +6,11 @@
 //! `devices.json` holds the index of users, never a password (RL-03). What goes to
 //! the window is a user name and whether the store still has it (RL-15).
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use serux_agent::Zeroizing;
+use serux_console::{LoginAnswer, LoginSecrets};
 use serux_store::credential::CredentialError;
 use serux_store::login_password::LoginTarget;
 use serux_types::ids::DeviceId;
@@ -15,6 +18,7 @@ use serux_types::secret::WriteBytes;
 
 use crate::catalog::CatalogState;
 use crate::ssh_password::PasswordStore;
+use crate::ssh_prompt::{PromptEvent, Prompts, SaveAction};
 
 /// Save the password of `target` on `device`: the store first, then the index. An
 /// index that cannot be written takes the stored password back out, so neither is
@@ -139,6 +143,195 @@ pub fn all_saved_logins(
         }
     }
     Ok(out)
+}
+
+// ---- the secrets of one login ---------------------------------------------------
+
+/// Saves a typed password after a login that worked: the user, then the password.
+/// Production gives one that writes through the app's catalog and the system store.
+pub type SaveLogin = Arc<dyn Fn(&LoginTarget, &[u8]) -> Result<(), String> + Send + Sync>;
+
+/// Shows a question to the window. Best effort: a window that is gone cannot answer.
+pub type Emit = Arc<dyn Fn(PromptEvent) + Send + Sync>;
+
+/// Where the user name and the password of one serial login come from (ADR-0051):
+/// the saved password the model named, or else the person at a secure input box.
+///
+/// A password typed this time is kept here, zeroed on drop, only so that a login
+/// that worked can offer to save it. The model sees neither the user's answer nor
+/// the password; it gets the result of `login` (RL-03).
+pub struct AppLoginSecrets {
+    catalog: Arc<CatalogState>,
+    store: Arc<dyn PasswordStore>,
+    prompts: Arc<Prompts>,
+    emit: Emit,
+    device: DeviceId,
+    connection: String,
+    credential_ref: Option<String>,
+    save: SaveLogin,
+    typed: Option<(String, WriteBytes)>,
+}
+
+impl AppLoginSecrets {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        catalog: Arc<CatalogState>,
+        store: Arc<dyn PasswordStore>,
+        prompts: Arc<Prompts>,
+        emit: Emit,
+        device: DeviceId,
+        connection: &str,
+        credential_ref: Option<String>,
+        save: SaveLogin,
+    ) -> Self {
+        Self {
+            catalog,
+            store,
+            prompts,
+            emit,
+            device,
+            connection: connection.to_owned(),
+            credential_ref,
+            save,
+            typed: None,
+        }
+    }
+
+    /// The saved user the model named, if the reference names one of this device's.
+    fn named_user(&self) -> Option<LoginTarget> {
+        let wanted = self.credential_ref.as_deref()?;
+        self.catalog
+            .login_passwords_of(&self.device)
+            .ok()?
+            .into_iter()
+            .find(|t| t.credential_ref(&self.device).to_string() == wanted)
+    }
+
+    /// After a login that worked with a typed password, ask whether to save it
+    /// (ADR-0051 L2). The terminal does not wait. Only when the store keeps what it
+    /// is given and this user is not saved already. The password copy moves into the
+    /// answer's action and is zeroed when it runs or is dropped.
+    pub fn offer_save(&mut self, succeeded: bool) {
+        let Some((user, password)) = self.typed.take() else {
+            return;
+        };
+        let target = LoginTarget::new(&user);
+        if !succeeded
+            || !self.store.persistent()
+            || self.catalog.has_login_password(&self.device, &target)
+        {
+            return;
+        }
+        let save = Arc::clone(&self.save);
+        let action: SaveAction = Box::new(move |yes| {
+            if !yes {
+                return Ok(());
+            }
+            save(&target, password.as_slice())
+        });
+        let event = self
+            .prompts
+            .offer_save_login(&self.connection, &user, action);
+        (self.emit)(event);
+    }
+}
+
+impl LoginSecrets for AppLoginSecrets {
+    async fn ask(&mut self) -> LoginAnswer {
+        if let Some(target) = self.named_user() {
+            match self.store.load(&target.credential_ref(&self.device)) {
+                Ok(password) => {
+                    return LoginAnswer::Credentials {
+                        user: target.user,
+                        password,
+                        saved: true,
+                    }
+                }
+                // The index has it and the store does not: as if never saved.
+                Err(CredentialError::NotFound) => {}
+                // A store that cannot be read stops the login instead of asking
+                // (DESIGN.md 4.14.2); the model is told there is no credential.
+                Err(_) => return LoginAnswer::NoCredential,
+            }
+        }
+        let (event, answer) = self.prompts.ask_login(&self.connection);
+        (self.emit)(event);
+        match answer.await {
+            Ok(Some((user, password))) => {
+                self.typed = Some((
+                    user.clone(),
+                    WriteBytes::secret(password.as_slice().to_vec()),
+                ));
+                LoginAnswer::Credentials {
+                    user,
+                    password,
+                    saved: false,
+                }
+            }
+            _ => LoginAnswer::Cancelled,
+        }
+    }
+}
+
+// ---- commands of the device window --------------------------------------------
+
+/// Why a list or a delete did not work. Text for the log; the window says it in the
+/// person's language.
+#[derive(Debug, Serialize)]
+pub struct LoginFailure {
+    pub message: String,
+}
+
+fn failure(message: impl Into<String>) -> LoginFailure {
+    LoginFailure {
+        message: message.into(),
+    }
+}
+
+/// The saved serial login passwords of a device, for the device window.
+#[tauri::command]
+pub async fn device_login_passwords(
+    device_id: String,
+    app: tauri::AppHandle,
+) -> Result<Vec<LoginView>, LoginFailure> {
+    let device = DeviceId::new(&device_id).map_err(|e| failure(e.to_string()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let catalog = app.state::<CatalogState>();
+        // Nothing saved: answer without opening the store.
+        if catalog
+            .login_passwords_of(&device)
+            .map_err(|e| failure(e.message))?
+            .is_empty()
+        {
+            return Ok(Vec::new());
+        }
+        let store =
+            crate::ssh_password::system_store().ok_or_else(|| failure("no credential store"))?;
+        list_logins(&catalog, &*store, &device).map_err(failure)
+    })
+    .await
+    .map_err(|_| failure("the list was interrupted"))?
+}
+
+/// Delete one saved serial login password, from the device window.
+#[tauri::command]
+pub async fn device_login_password_delete(
+    device_id: String,
+    user: String,
+    app: tauri::AppHandle,
+) -> Result<(), LoginFailure> {
+    let device = DeviceId::new(&device_id).map_err(|e| failure(e.to_string()))?;
+    let target = LoginTarget::new(&user);
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let catalog = app.state::<CatalogState>();
+        let store =
+            crate::ssh_password::system_store().ok_or_else(|| failure("no credential store"))?;
+        delete_login(&catalog, &*store, &device, &target).map_err(failure)
+    })
+    .await
+    .map_err(|_| failure("the delete was interrupted"))?
 }
 
 #[cfg(test)]
