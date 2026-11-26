@@ -121,6 +121,7 @@ fn rig() -> Rig {
         reader: reader.clone(),
         redactor: redactor(&fault),
         cancel: Arc::new(AtomicBool::new(false)),
+        actions: None,
     };
     Rig { reader, env, fault }
 }

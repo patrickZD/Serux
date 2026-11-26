@@ -13,11 +13,17 @@ use serde_json::{json, Value};
 use serux_llm::{Redacted, Redactor};
 use tokio::task::JoinSet;
 
+use crate::actions::{
+    output_fail_text, ran_output, rejection_output, RunReply, RunRequest, EXEC_UNAVAILABLE,
+};
 use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
 use crate::conversation::Shared;
 use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::state::{Phase, TurnStep};
-use crate::tools::{ReadTool, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED};
+use crate::tools::{
+    action_output_window, parse_exec, ExecTool, ReadActionOutput, ReadTool, RunCommand, ToolEnv,
+    ToolOutput, READ_FAILED, REDACTION_FAILED,
+};
 use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
 use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
@@ -35,7 +41,13 @@ type Call = (String, String, Value);
 /// What a call does once it is checked.
 enum Work {
     Read(ReadTool),
+    Exec(ExecTool),
     Web(WebCall),
+}
+
+/// `run_command` and `read_action_output`: checked by `parse_exec`.
+fn is_exec_tool(name: &str) -> bool {
+    matches!(name, "run_command" | "read_action_output")
 }
 
 /// A call that is going to run, with the bytes its result may take.
@@ -62,11 +74,15 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     if is_web_tool(name) {
         return web_args::parse(name, input).map(Work::Web).map_err(|e| e.0);
     }
-    let tool = ReadTool::parse(name, input).map_err(|e| e.0)?;
+    let work = if is_exec_tool(name) {
+        Work::Exec(parse_exec(name, input).map_err(|e| e.0)?)
+    } else {
+        Work::Read(ReadTool::parse(name, input).map_err(|e| e.0)?)
+    };
     if !has_device {
         return Err(NO_DEVICE_TEXT.to_owned());
     }
-    Ok(Work::Read(tool))
+    Ok(work)
 }
 
 /// A web call counts against the turn's limits once it may run; without a web
@@ -75,7 +91,7 @@ fn admit_work(work: &Work, web: Option<&WebEnv>) -> Admission {
     match (work, web) {
         (Work::Web(call), Some(env)) => admit(call, env),
         (Work::Web(_), None) => Admission::Refuse(web_text::DISABLED),
-        (Work::Read(_), _) => Admission::Run,
+        (Work::Read(_) | Work::Exec(_), _) => Admission::Run,
     }
 }
 
@@ -164,6 +180,16 @@ pub(crate) async fn run_pending(
             Plan::Refuse { call_id, text } => {
                 finish(shared, gen, port, call_id, refused(port, &text));
             }
+            // A command that sends bytes runs here, one at a time and in the
+            // order of the calls; the turn waits for it (DESIGN.md 4.9.1).
+            Plan::Run(Run {
+                call_id,
+                work: Work::Exec(ExecTool::RunCommand(call)),
+                max_bytes,
+            }) => {
+                let outcome = run_command(&env, &call_id, call, max_bytes).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
             Plan::Run(run) => start(&mut set, &env, web.as_ref(), run),
             Plan::Ask(run) => {
                 let ctx = Ctx { shared, gen, port };
@@ -189,7 +215,7 @@ fn tool_env(
         matches!(
             p,
             Plan::Run(Run {
-                work: Work::Read(_),
+                work: Work::Read(_) | Work::Exec(_),
                 ..
             })
         )
@@ -339,6 +365,13 @@ fn start(set: &mut Task, env: &Result<ToolEnv, Refusal>, web: Option<&WebEnv>, r
                 (call_id, sealed(&*env.redactor, output))
             });
         }
+        (Work::Exec(ExecTool::ReadActionOutput(call)), Ok(env), _) => {
+            let env = env.clone();
+            set.spawn(async move {
+                let output = read_output(&env, call, max_bytes).await;
+                (call_id, sealed(&*env.redactor, output))
+            });
+        }
         (Work::Web(call), _, Some(env)) => {
             let env = env.clone();
             set.spawn(async move {
@@ -351,6 +384,59 @@ fn start(set: &mut Task, env: &Result<ToolEnv, Refusal>, web: Option<&WebEnv>, r
         _ => {
             set.spawn(async move { (call_id, failed()) });
         }
+    }
+}
+
+/// Hand a validated command to the app and wait for what came of it. This
+/// crate holds no way to send bytes: the runner classifies, decides, asks the
+/// person, writes the audit record and sends (RL-01, RL-02, RL-10).
+async fn run_command(
+    env: &Result<ToolEnv, Refusal>,
+    call_id: &str,
+    call: RunCommand,
+    max_bytes: u64,
+) -> Outcome {
+    let Ok(env) = env else {
+        return failed();
+    };
+    let Some(runner) = env.actions.clone() else {
+        return Outcome {
+            content: Redacted::fixed(EXEC_UNAVAILABLE),
+            is_error: true,
+            summary: EXEC_UNAVAILABLE.to_owned(),
+        };
+    };
+    let request = RunRequest {
+        call_id: call_id.to_owned(),
+        device: env.device.clone(),
+        call,
+        cancel: env.cancel.clone(),
+    };
+    let output = match runner.run(request).await {
+        RunReply::Ran(ran) => ran_output(&ran, &*env.redactor, max_bytes),
+        RunReply::Rejected(why) => rejection_output(&why),
+    };
+    sealed(&*env.redactor, output)
+}
+
+/// A window of the saved output of an earlier action, read on a blocking
+/// thread (it reads a file).
+async fn read_output(env: &ToolEnv, call: ReadActionOutput, max_bytes: u64) -> ToolOutput {
+    let Some(runner) = env.actions.clone() else {
+        return ToolOutput::error(EXEC_UNAVAILABLE);
+    };
+    let (device, redactor) = (env.device.clone(), env.redactor.clone());
+    let max = call.max_bytes.min(max_bytes);
+    let read = tokio::task::spawn_blocking(move || {
+        runner
+            .read_output(&device, &call)
+            .map(|window| action_output_window(&window, &*redactor, max))
+    })
+    .await;
+    match read {
+        Ok(Ok(output)) => output,
+        Ok(Err(fail)) => output_fail_text(fail),
+        Err(_) => ToolOutput::error(READ_FAILED),
     }
 }
 

@@ -8,9 +8,15 @@
 
 use serux_llm::Redactor;
 
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
 use serux_types::status::ActionStatus;
 
-use crate::tools::{exec_output_noted, ExecOutcome, ToolOutput};
+use crate::tools::{
+    exec_output_noted, ExecOutcome, OutputWindow, ReadActionOutput, RunCommand, ToolOutput,
+};
+use crate::web::BoxFuture;
 
 #[cfg(test)]
 #[path = "actions_tests.rs"]
@@ -40,6 +46,62 @@ pub enum Rejection {
     NoSuchConnection,
     Busy,
     RollbackRequired,
+}
+
+/// Result when the app offers no execution for this turn.
+pub const EXEC_UNAVAILABLE: &str = "执行功能当前不可用，命令未发送。";
+
+/// One validated `run_command` call, handed to the app.
+#[derive(Debug, Clone)]
+pub struct RunRequest {
+    /// The model's id of the call; the card of the call is found by it.
+    pub call_id: String,
+    pub device: String,
+    pub call: RunCommand,
+    /// Set by stop. The runner must give up waiting for the person and release
+    /// the connection soon after it is set (RL-05).
+    pub cancel: Arc<AtomicBool>,
+}
+
+/// What came of a `run_command` call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunReply {
+    Ran(Box<Ran>),
+    Rejected(Rejection),
+}
+
+/// Why a window of saved output could not be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFail {
+    /// Not an action of this conversation (or of this device).
+    NoSuchAction,
+    OffsetOutOfRange,
+    Unavailable,
+}
+
+/// The app side of the execution tools. Whatever implements this decides, asks
+/// the person, writes the audit record and only then sends (RL-01, RL-02,
+/// RL-10); this crate cannot tell which of those happened, only what came back.
+pub trait ActionRunner: Send + Sync + 'static {
+    /// Runs one command to its end. Calls on one connection arrive one after
+    /// the other: the loop does not start the next before this returns.
+    fn run<'a>(&'a self, request: RunRequest) -> BoxFuture<'a, RunReply>;
+    /// A window of the saved output of an earlier action. Reads a file, so the
+    /// loop calls it on a blocking thread.
+    fn read_output(
+        &self,
+        device: &str,
+        call: &ReadActionOutput,
+    ) -> Result<OutputWindow, OutputFail>;
+}
+
+/// The result of `read_action_output` that did not read anything.
+pub fn output_fail_text(fail: OutputFail) -> ToolOutput {
+    ToolOutput::error(match fail {
+        OutputFail::NoSuchAction => "错误：no_such_action。本对话里没有这个动作。",
+        OutputFail::OffsetOutOfRange => "错误：offset_out_of_range。offset 超过了输出的总长度。",
+        OutputFail::Unavailable => "错误：读取失败，没有可返回的内容。",
+    })
 }
 
 /// The result of a command for the model. The output is device text and goes

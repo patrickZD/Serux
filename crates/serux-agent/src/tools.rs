@@ -197,6 +197,9 @@ pub struct ToolEnv {
     pub redactor: Arc<dyn Redactor + Send + Sync>,
     /// Set by stop; a running search ends soon after.
     pub cancel: Arc<AtomicBool>,
+    /// The execution tools. `None` when the app offers none for this turn: a
+    /// `run_command` call then gets a fixed refusal and nothing runs.
+    pub actions: Option<Arc<dyn crate::actions::ActionRunner>>,
 }
 
 impl ReadTool {

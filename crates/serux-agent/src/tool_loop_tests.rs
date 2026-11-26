@@ -1,6 +1,7 @@
 //! The tool loop against a scripted model, a fake reader and fake ports
 //! (DESIGN.md 4.9.1, 4.9.12). No network, no real device.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -10,7 +11,9 @@ use serux_llm::{
     Adapter, ContentBlock, Egress, KeyProvider, LlmError, RedactError, Redactor, Reply,
     ScriptedAdapter, SecretKey, StopReason, StreamEvent, Usage,
 };
+use serux_types::status::ActionStatus;
 
+use crate::actions::{ActionRunner, OutputFail, Ran, Rejection, RunReply, RunRequest};
 use crate::budget::BUDGET_EXHAUSTED;
 use crate::conversation::Conversation;
 use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
@@ -25,8 +28,8 @@ use crate::reduce::STOPPED_TOOL_TEXT;
 use crate::sink::ConversationSink;
 use crate::state::{EndpointRef, Phase};
 use crate::tools::{
-    ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchSpec, SearchText, TermLine,
-    TerminalReader, ToolEnv,
+    ConnectionRow, ExecOutcome, LinesText, LinesWanted, OutputWindow, ReadActionOutput, ReadFail,
+    RunChannel, ScreenText, SearchSpec, SearchText, StreamEnds, TermLine, TerminalReader, ToolEnv,
 };
 use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
 use crate::web::gate::Consent;
@@ -225,6 +228,68 @@ struct Rig {
     tools: AtomicBool,
     web_tools: AtomicBool,
     context_tokens: AtomicU64,
+    /// The turn's environment carries the execution tools.
+    actions_on: AtomicBool,
+    runner: Arc<FakeRunner>,
+}
+
+/// Answers `run_command` from a script and notes what it was asked.
+#[derive(Default)]
+struct FakeRunner {
+    requests: Mutex<Vec<RunRequest>>,
+    replies: Mutex<VecDeque<RunReply>>,
+    delay_ms: AtomicU64,
+    inflight: AtomicUsize,
+    max_inflight: AtomicUsize,
+    window: Mutex<Option<Result<OutputWindow, OutputFail>>>,
+}
+
+impl ActionRunner for FakeRunner {
+    fn run<'a>(&'a self, request: RunRequest) -> BoxFuture<'a, RunReply> {
+        Box::pin(async move {
+            self.requests.lock().unwrap().push(request);
+            let now = self.inflight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_inflight.fetch_max(now, Ordering::SeqCst);
+            let delay = self.delay_ms.load(Ordering::SeqCst);
+            if delay > 0 {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            self.inflight.fetch_sub(1, Ordering::SeqCst);
+            let scripted = self.replies.lock().unwrap().pop_front();
+            scripted.unwrap_or_else(|| RunReply::Ran(Box::new(ran("hello\n"))))
+        })
+    }
+    fn read_output(
+        &self,
+        _device: &str,
+        _call: &ReadActionOutput,
+    ) -> Result<OutputWindow, OutputFail> {
+        self.window
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or(Err(OutputFail::Unavailable))
+    }
+}
+
+fn ran(stdout: &str) -> Ran {
+    Ran {
+        outcome: ExecOutcome {
+            action_id: "act-1".into(),
+            connection: "ssh:lab".into(),
+            status: ActionStatus::Succeeded,
+            exit_code: Some(0),
+            reason: None,
+            stdout: StreamEnds {
+                head: stdout.as_bytes().to_vec(),
+                ..StreamEnds::default()
+            },
+            stderr: StreamEnds::default(),
+        },
+        duration_ms: 5,
+        decision: "R0，允许".into(),
+        notes: Vec::new(),
+    }
 }
 
 impl ConversationSink for Arc<Rig> {
@@ -295,6 +360,10 @@ impl TurnPort for Port {
             reader: self.0.reader.clone(),
             redactor: Arc::new(Mask),
             cancel,
+            actions: self.0.actions_on.load(Ordering::SeqCst).then(|| {
+                let runner: Arc<dyn ActionRunner> = self.0.runner.clone();
+                runner
+            }),
         })
     }
 }
@@ -383,6 +452,8 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         tools: AtomicBool::new(true),
         web_tools: AtomicBool::new(false),
         context_tokens: AtomicU64::new(context_tokens),
+        actions_on: AtomicBool::new(true),
+        runner: Arc::new(FakeRunner::default()),
     });
     let conv = Conversation::new(
         rt.handle().clone(),
@@ -1323,3 +1394,6 @@ fn web_audit_stop_drops_the_request_that_is_on_its_way() {
     };
     assert_eq!(result, STOPPED_TOOL_TEXT);
 }
+
+#[path = "tool_loop_exec_tests.rs"]
+mod exec;

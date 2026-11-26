@@ -218,6 +218,8 @@ pub fn tool_env(
         reader,
         redactor: Arc::new(redactor),
         cancel,
+        // The app attaches its runner where the turn is set up (T137).
+        actions: None,
     })
 }
 
