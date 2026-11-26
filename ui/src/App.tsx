@@ -641,6 +641,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const commandHandlers: Record<string, KeyHandler> = {
     "ai.ask_on_selection": () => shownTerminal()?.ask() ?? false,
     "ai.send_to_chat": () => shownTerminal()?.send() ?? false,
+    // Only while an AI action holds the connection; otherwise the key goes to the device.
+    "console.takeover": () => shownTerminal()?.takeover() ?? false,
     "ai.stop": () => stopAiTurn.current?.() ?? false,
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,

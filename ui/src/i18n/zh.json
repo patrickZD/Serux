@@ -338,6 +338,14 @@
     "searchPlaceholder": "搜索或新建标签"
   },
   "terminal": {
+    "lease": {
+      "elapsed": "（已用 {{seconds}} 秒）",
+      "keyNotSent": "AI 正在使用此连接，按键没有发送。",
+      "running": "AI 正在执行：",
+      "stopping": "正在停止 AI 的命令……",
+      "takeover": "接管",
+      "takeoverInterrupt": "接管并中断"
+    },
     "unavailable": "无法打开终端"
   },
   "theme": {
@@ -473,6 +481,7 @@
       "ai.toggle_sidebar": "AI 侧栏",
       "ai.ask_on_selection": "选中内容问 AI",
       "ai.send_to_chat": "选中内容发到对话",
+      "console.takeover": "接管 AI 正在执行的命令",
       "ai.stop": "停止 AI 回复",
       "device.toggle_sidebar": "设备栏",
       "settings.open": "设置",

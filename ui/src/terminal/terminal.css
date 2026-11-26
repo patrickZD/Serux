@@ -380,6 +380,62 @@
   color: var(--srx-fg-muted);
 }
 
+/*
+ * The strip above the screen while an AI action holds the connection (DESIGN.md 3.3):
+ * the command, the time, and the way back. Same raised surface and line as the
+ * other bars of the panel; only --srx-* variables (RL-19).
+ */
+.srx-lease {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-lease__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-lease__cmd {
+  font-family: var(--srx-font-mono, monospace);
+  color: var(--srx-fg-primary);
+}
+
+.srx-lease__notice {
+  color: var(--srx-fg-muted);
+  white-space: nowrap;
+}
+
+.srx-lease__btn {
+  padding: 2px 10px;
+  font: inherit;
+  line-height: 18px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-lease__btn:hover {
+  background: var(--srx-bg-sunken);
+}
+
+.srx-lease__btn:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
 /* A short note at the bottom right of the screen, such as a refused paste. */
 .srx-term__note {
   position: absolute;

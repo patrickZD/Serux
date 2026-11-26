@@ -2,7 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal.css";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { showBanner } from "./bannerDraw";
@@ -12,6 +12,8 @@ import { recordApi, type RecordApi } from "../export/api";
 import { RecordViewer } from "../export/RecordViewer";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
+import { LeaseBanner } from "./LeaseBanner";
+import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
 import { SelectionBar } from "./SelectionBar";
 import { TerminalMenu, type MenuAction } from "./TerminalMenu";
@@ -54,6 +56,11 @@ export interface TerminalCommands {
    */
   ask: () => boolean;
   send: () => boolean;
+  /**
+   * Take the connection back from the AI action that holds it (Ctrl+Shift+H, AC-166). Returns
+   * `false`, doing nothing, when no action holds it, so the key goes on to the device.
+   */
+  takeover: () => boolean;
 }
 const DEFAULT_FONT_SIZE = 13;
 
@@ -94,6 +101,7 @@ export function TerminalPanel({
   scrollbackLines = SCROLLBACK_LINES,
   fontSize = DEFAULT_FONT_SIZE,
   records = recordApi,
+  lease = leaseApi,
   localLabel,
   fontFamily = "",
   view = DEFAULT_VIEW_PREFS.view,
@@ -150,6 +158,8 @@ export function TerminalPanel({
   onCommands?: (commands: TerminalCommands | null) => void;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
+  /** Who holds the connection, and the way to take it back. Tests give a fake. */
+  lease?: LeaseApi;
   /**
    * The tab name when this is a local terminal (DESIGN.md 4.17). It has no session record:
    * a selection is quoted as its text, and there is no search in a record.
@@ -594,6 +604,11 @@ export function TerminalPanel({
   // The menu bar calls the latest runMenu, so what it does never works from a stale render.
   const runMenuRef = useRef(runMenu);
   runMenuRef.current = runMenu;
+  // Set by the banner while an AI action holds the connection, `null` otherwise.
+  const takeoverRef = useRef<(() => void) | null>(null);
+  const setTakeover = useCallback((take: (() => void) | null) => {
+    takeoverRef.current = take;
+  }, []);
   const onCommandsRef = useRef(onCommands);
   onCommandsRef.current = onCommands;
   useEffect(() => {
@@ -603,6 +618,11 @@ export function TerminalPanel({
       find: () => runMenuRef.current("find"),
       ask: () => quoteKeysRef.current(true),
       send: () => quoteKeysRef.current(false),
+      takeover: () => {
+        const take = takeoverRef.current;
+        take?.();
+        return take !== null;
+      },
     });
     return () => onCommandsRef.current?.(null);
   }, []);
@@ -650,6 +670,11 @@ export function TerminalPanel({
           initialOptions={recordQuery.options}
           onClose={closeRecord} />
       )}
+      <LeaseBanner
+        connectionId={connectionId}
+        api={lease}
+        onTakeover={setTakeover}
+      />
       <div className="srx-termrow">
         {timestamps && showTimes && (
           <TimeGutter

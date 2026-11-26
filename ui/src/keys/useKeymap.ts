@@ -18,6 +18,12 @@ export const BUILT_IN: readonly Binding[] = [
   { command: "ai.toggle_sidebar", keys: "Ctrl+]", when: "focus:app", defaultKeys: "Ctrl+]" },
   { command: "ai.ask_on_selection", keys: "Ctrl+I", when: "focus:terminal", defaultKeys: "Ctrl+I" },
   { command: "ai.send_to_chat", keys: "Ctrl+L", when: "focus:terminal", defaultKeys: "Ctrl+L" },
+  {
+    command: "console.takeover",
+    keys: "Ctrl+Shift+H",
+    when: "focus:terminal",
+    defaultKeys: "Ctrl+Shift+H",
+  },
   { command: "ai.stop", keys: "Escape", when: "focus:ai", defaultKeys: "Escape" },
   { command: "settings.open", keys: "Ctrl+,", when: "focus:app", defaultKeys: "Ctrl+," },
   { command: "palette.open", keys: "Ctrl+K", when: "focus:app", defaultKeys: "Ctrl+K" },

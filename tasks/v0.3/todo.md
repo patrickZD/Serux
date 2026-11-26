@@ -145,7 +145,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console sentinel`；`GATE`。
   - 依赖：T126、T131。文件：`crates/serux-console/src/sentinel.rs`、测试。规模：L。
 
-- [ ] **T133 写入权与接管（AC-166、AC-08）**
+- [x] **T133 写入权与接管（AC-166、AC-08）**
   - 验收：每条连接一个写入权，持有者 `User`、`AiAction(id)`、`System(reason)`；AI 取得写入权要同时满足三个条件（plan §5.3）；AI 持有时 FAE 的按键不发送，前端收到 `input_rejected` 并提示；动作结束、超时、取消都释放写入权；接管在 `serux-console` 内完成，`<TAKEOVER_LATENCY_MS>` 内生效，不等 Agent 循环和模型（RL-05）；`<TAKEOVER_HOTKEY>` 按 T112 选定；终端顶部的横幅和“接管”按钮。
   - Verify：`cargo test -p serux-console lease`；`cargo test -p serux-app takeover_latency`；`npm test -- TerminalPanel`；`GATE`。
   - 依赖：T132。文件：`crates/serux-console/src/lease.rs`、`src-tauri/src/terminal.rs`、`ui/src/terminal/`、测试。规模：M。

@@ -65,7 +65,7 @@ describe("useKeymap loading", () => {
     press(document.body, { key: "t", ctrlKey: true });
 
     expect(run).toHaveBeenCalledTimes(1);
-    expect(result.current.bindings).toHaveLength(10);
+    expect(result.current.bindings).toHaveLength(11);
   });
 
   it("exposes the reason the file was not used", async () => {

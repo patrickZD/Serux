@@ -358,12 +358,49 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.resizeListeners).toHaveLength(0);
   });
 
+  it("takes the connection back from a running AI action with the hotkey, and leaves the key to the device otherwise (AC-166)", async () => {
+    const leaseView = (holder: "user" | "ai_action") => ({
+      holder,
+      actionId: holder === "user" ? null : "act-1",
+      command: holder === "user" ? null : "uname -a",
+      elapsedMs: holder === "user" ? null : 1000,
+      reason: null,
+    });
+    const handlers: Array<(e: { connectionId: string; lease: ReturnType<typeof leaseView> }) => void> = [];
+    const takeover = vi.fn(async () => true);
+    const lease = {
+      get: vi.fn(async () => leaseView("user")),
+      takeover,
+      onChanged: vi.fn(async (cb: (typeof handlers)[number]) => {
+        handlers.push(cb);
+        return () => undefined;
+      }),
+      onRejected: vi.fn(async () => () => undefined),
+    };
+    const seen: Array<{ takeover: () => boolean } | null> = [];
+    render(<TerminalPanel connectionId="a" lease={lease} onCommands={(c) => seen.push(c)} />);
+    await waitFor(() => expect(handlers).toHaveLength(1));
+    const commands = seen[0];
+
+    expect(commands?.takeover()).toBe(false);
+    expect(takeover).not.toHaveBeenCalled();
+
+    act(() => handlers.forEach((cb) => cb({ connectionId: "a", lease: leaseView("ai_action") })));
+    await screen.findByText(/uname -a/);
+    expect(commands?.takeover()).toBe(true);
+    expect(takeover).toHaveBeenCalledWith("a", false);
+
+    act(() => handlers.forEach((cb) => cb({ connectionId: "a", lease: leaseView("user") })));
+    await waitFor(() => expect(screen.queryByText(/uname -a/)).toBeNull());
+    expect(commands?.takeover()).toBe(false);
+  });
+
   it("hands the menu bar its copy, paste and find, opens the find bar from it, and takes them back on unmount (S4)", async () => {
     const seen: Array<{ find: () => void } | null> = [];
     const { unmount } = render(<TerminalPanel connectionId="a" onCommands={(c) => seen.push(c)} />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     const commands = seen[0];
-    expect(Object.keys(commands ?? {}).sort()).toEqual(["ask", "copy", "find", "paste", "send"]);
+    expect(Object.keys(commands ?? {}).sort()).toEqual(["ask", "copy", "find", "paste", "send", "takeover"]);
 
     act(() => commands?.find());
 

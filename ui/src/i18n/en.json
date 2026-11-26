@@ -338,6 +338,14 @@
     "searchPlaceholder": "Search or create a tag"
   },
   "terminal": {
+    "lease": {
+      "elapsed": " ({{seconds}} s so far)",
+      "keyNotSent": "The AI is using this connection. Your key was not sent.",
+      "running": "The AI is running: ",
+      "stopping": "Stopping the AI's command...",
+      "takeover": "Take over",
+      "takeoverInterrupt": "Take over and interrupt"
+    },
     "unavailable": "The terminal could not be opened"
   },
   "theme": {
@@ -473,6 +481,7 @@
       "ai.toggle_sidebar": "AI sidebar",
       "ai.ask_on_selection": "Ask AI about selection",
       "ai.send_to_chat": "Send selection to chat",
+      "console.takeover": "Take over the command the AI is running",
       "ai.stop": "Stop AI reply",
       "device.toggle_sidebar": "Device bar",
       "settings.open": "Settings",

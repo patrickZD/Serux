@@ -40,7 +40,7 @@ pub struct CommandDef {
 }
 
 /// The commands with a default key (DESIGN.md 4.19).
-pub const COMMANDS: [CommandDef; 10] = [
+pub const COMMANDS: [CommandDef; 11] = [
     CommandDef {
         id: "terminal.next_tab",
         default_keys: "Ctrl+Tab",
@@ -74,6 +74,13 @@ pub const COMMANDS: [CommandDef; 10] = [
     CommandDef {
         id: "ai.send_to_chat",
         default_keys: "Ctrl+L",
+        scope: Scope::Terminal,
+    },
+    // The person takes the connection back from a running AI action (DESIGN.md 3.3,
+    // 4.19, AC-166). The window only grabs this key while an action holds the lease.
+    CommandDef {
+        id: "console.takeover",
+        default_keys: "Ctrl+Shift+H",
         scope: Scope::Terminal,
     },
     // A bare Esc is allowed only here: in the terminal it belongs to the device.
@@ -405,6 +412,7 @@ mod tests {
                 ("ai.toggle_sidebar", "Ctrl+]", Scope::App),
                 ("ai.ask_on_selection", "Ctrl+I", Scope::Terminal),
                 ("ai.send_to_chat", "Ctrl+L", Scope::Terminal),
+                ("console.takeover", "Ctrl+Shift+H", Scope::Terminal),
                 ("ai.stop", "Escape", Scope::Ai),
                 ("settings.open", "Ctrl+,", Scope::App),
                 ("palette.open", "Ctrl+K", Scope::App),
