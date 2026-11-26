@@ -5,6 +5,7 @@
 //! other wrappers, and marks what it does not understand. Classification and
 //! the decision build on it.
 
+mod approved;
 mod classify;
 mod command;
 mod decide;
@@ -18,6 +19,8 @@ mod table;
 mod wrappers;
 
 #[cfg(test)]
+mod approved_tests;
+#[cfg(test)]
 mod classify_cases;
 #[cfg(test)]
 mod classify_tests;
@@ -26,6 +29,9 @@ mod decide_tests;
 #[cfg(test)]
 mod lexer_tests;
 
+pub use approved::{
+    AiAction, ApprovalBook, ApprovalError, Approved, Approver, Nonce, Outcome, PendingCard,
+};
 pub use classify::{
     classify, classify_command, classify_with, Classification, CommandRisk, ProfileRule,
 };

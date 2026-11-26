@@ -34,7 +34,14 @@ DESIGN_TABLE_EDGES = {
     "serux-console": ["serux-types", "serux-transport", "serux-term", "serux-policy"],
     "serux-llm": ["serux-types", "serux-network"],
     "serux-web": ["serux-types", "serux-network"],
-    "serux-agent": ["serux-types", "serux-llm", "serux-term", "serux-store", "serux-web"],
+    "serux-agent": [
+        "serux-types",
+        "serux-llm",
+        "serux-term",
+        "serux-store",
+        "serux-web",
+        "serux-console",
+    ],
     "serux-store": ["serux-types"],
     "serux-pty": ["serux-types", "serux-transport"],
 }
@@ -103,6 +110,37 @@ class CheckDepsTest(unittest.TestCase):
     def test_network_may_only_depend_on_types(self):
         errors = check_deps.check(metadata({"serux-network": normal("serux-transport")}))
         self.assert_violation(errors, "serux-network", "serux-transport")
+
+    # RL-01, AC-161: the agent can reach the execution engine, and nothing that
+    # writes to a connection or signs an approval.
+    def test_agent_may_depend_on_the_console_engine(self):
+        errors = check_deps.check(metadata({"serux-agent": normal("serux-console")}))
+        self.assertEqual(errors, [])
+
+    def test_agent_must_not_depend_on_the_transport_that_writes_bytes(self):
+        errors = check_deps.check(metadata({"serux-agent": normal("serux-transport")}))
+        self.assert_violation(errors, "serux-agent", "serux-transport")
+
+    def test_agent_must_not_depend_on_the_policy_that_signs_approvals(self):
+        errors = check_deps.check(metadata({"serux-agent": normal("serux-policy")}))
+        self.assert_violation(errors, "serux-agent", "serux-policy")
+
+    def test_agent_must_not_depend_on_the_local_terminal(self):
+        errors = check_deps.check(metadata({"serux-agent": normal("serux-pty")}))
+        self.assert_violation(errors, "serux-agent", "serux-pty")
+
+    def test_agent_must_not_reach_the_writers_even_as_a_dev_dependency(self):
+        for dep in ("serux-transport", "serux-policy"):
+            errors = check_deps.check(metadata({"serux-agent": [(dep, "dev")]}))
+            self.assert_violation(errors, "serux-agent", dep)
+
+    def test_only_the_app_and_the_engine_may_depend_on_the_policy(self):
+        for crate in ("serux-llm", "serux-web", "serux-store", "serux-term", "serux-transport"):
+            errors = check_deps.check(metadata({crate: normal("serux-policy")}))
+            self.assert_violation(errors, crate, "serux-policy")
+        self.assertEqual(
+            check_deps.check(metadata({"serux-console": normal("serux-policy")})), []
+        )
 
     def test_dev_dependency_violation_is_reported(self):
         edges = {"serux-transport": [("serux-agent", "dev")]}

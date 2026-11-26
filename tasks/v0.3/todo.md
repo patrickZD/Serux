@@ -95,7 +95,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-store rules device`（旧文件、新文件、坏文件）；`GATE`。
   - 依赖：C0。文件：`crates/serux-store/src/rules.rs`、`crates/serux-store/src/device.rs`、测试。规模：M。
 
-- [ ] **T125 `Approved<AiAction>` 与审批 nonce（AC-161）**
+- [x] **T125 `Approved<AiAction>` 与审批 nonce（AC-161）**
   - 验收：`Approved<AiAction>` 字段私有，只有 `serux-policy` 内部能构造；`compile_fail` 文档测试证明外部构造不了；nonce 一次性：用过、伪造、属于另一个动作的都被拒绝；随机数由调用方传入（plan PD2）；`check-deps.py` 确认 `serux-agent` 拿不到用户输入写入接口。
   - Verify：`cargo test -p serux-policy approved`；`cargo test --doc -p serux-policy`；`python -I tools/check-deps.py` 及其测试；`GATE`。
   - 依赖：T123。文件：`crates/serux-policy/src/approved.rs`、`tools/check-deps.py`、`tools/test_check_deps.py`、测试。规模：M。
