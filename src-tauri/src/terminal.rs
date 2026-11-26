@@ -1171,3 +1171,7 @@ mod frame_tests {
 #[cfg(test)]
 #[path = "terminal_lease_tests.rs"]
 mod lease_tests;
+
+#[cfg(test)]
+#[path = "ssh_terminal_tests.rs"]
+mod ssh_terminal_tests;

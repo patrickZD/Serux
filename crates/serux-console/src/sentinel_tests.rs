@@ -13,8 +13,8 @@ use crate::sentinel::{wrap, Progress, Window, ASYNC_KERNEL_NOTE};
 use crate::test_support::{approved, FakeLog};
 use crate::testkit::FakeConsole;
 use crate::{
-    run_serial, ConsoleState, Holder, Profile, Reject, SerialError, SerialReport, SerialRun,
-    WriteLease, MAX_SERIAL_CMD_BYTES, USER_IDLE_MS,
+    run_serial, Channel, ConsoleState, Holder, Profile, Reject, SerialError, SerialReport,
+    SerialRun, WriteLease, MAX_SERIAL_CMD_BYTES, USER_IDLE_MS,
 };
 
 const NONCE: &str = "a1b2c3d4";
@@ -187,6 +187,7 @@ fn run_options() -> SerialRun<'static> {
         timeout: Duration::from_secs(5),
         grace: Duration::from_millis(400),
         takeover: None,
+        channel: Channel::Serial,
     }
 }
 
@@ -544,4 +545,32 @@ async fn sentinel_a_takeover_before_the_first_byte_cancels_the_action() {
     assert!(matches!(refused, SerialError::Cancelled));
     assert!(console.written().is_empty());
     assert!(log.types().is_empty());
+}
+
+#[tokio::test]
+async fn sentinel_the_report_says_which_channel_the_command_ran_on() {
+    let console = FakeConsole::new().with_command("uname -a", "Linux\r\n");
+    let log = FakeLog::new(None);
+    let serial = run(&console, &log, "uname -a", run_options())
+        .await
+        .expect("run");
+    assert_eq!(
+        serial.channel,
+        Channel::Serial,
+        "the default is the serial line"
+    );
+
+    let terminal = SerialRun {
+        channel: Channel::Terminal,
+        ..run_options()
+    };
+    let on_ssh = run(&console, &log, "uname -a", terminal)
+        .await
+        .expect("run");
+    assert_eq!(on_ssh.channel, Channel::Terminal);
+    assert_eq!(on_ssh.status, ActionStatus::Succeeded);
+    assert_eq!(
+        on_ssh.output, "Linux\n",
+        "same markers, same output on either channel"
+    );
 }

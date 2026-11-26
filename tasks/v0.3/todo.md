@@ -155,7 +155,7 @@ product_version: v0.3
   - Verify：`cargo test -p serux-console login`；`cargo test -p serux-store device`；`cargo test -p serux-app login_canary`；`GATE`。
   - 依赖：T133、T113。文件：`crates/serux-console/src/`、`crates/serux-store/src/device.rs`、`src-tauri/src/`、`ui/src/device/`、测试。规模：L。
 
-- [ ] **T135 SSH 终端通道（spec Q1）**
+- [x] **T135 SSH 终端通道（spec Q1）**
   - 验收：AI 可以选在 FAE 正在用的 SSH 终端里执行，走同一套状态机、哨兵、写入权，字节链路换成 SSH 的 PTY shell 通道；默认仍是 exec channel；结果里注明执行的通道。
   - Verify：`cargo test -p serux-app ssh_terminal_channel`（测试服务器上跑通 T132 的退出码用例）；`GATE`。
   - 依赖：T133、T128。文件：`crates/serux-console/src/`、`src-tauri/src/`、测试。规模：M。

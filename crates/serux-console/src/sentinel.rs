@@ -208,6 +208,9 @@ pub struct SerialRun<'a> {
     /// Set when the person takes over (`WriteLease::takeover`). Polled every
     /// `POLL`, so a takeover ends the run within 50 ms (RL-05, AC-08).
     pub takeover: Option<TakeoverFlag>,
+    /// What carries the bytes: `Serial`, or `Terminal` for the PTY shell of an SSH
+    /// connection the person is also using (T135). The steps are the same.
+    pub channel: Channel,
 }
 
 impl SerialRun<'_> {
@@ -222,6 +225,8 @@ impl SerialRun<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SerialReport {
     pub action_id: String,
+    /// The channel the command ran on, so the result can say so.
+    pub channel: Channel,
     pub status: ActionStatus,
     /// Set only when the end marker was seen with a number in it.
     pub exit_code: Option<i32>,
@@ -276,7 +281,7 @@ pub async fn run_serial(
     let wire = wrap(run.profile, &original, run.nonce).map_err(|_| SerialError::BadNonce)?;
     let shown = wrap(run.profile, sent_text, run.nonce).map_err(|_| SerialError::BadNonce)?;
     let plan = SendPlan {
-        channel: Channel::Serial,
+        channel: run.channel,
         wire: format!("{wire}{}", run.profile.line_ending).into_bytes(),
         sent_text: shown,
         write_owner: "ai".to_owned(),
@@ -292,7 +297,7 @@ pub async fn run_serial(
         Err(()) => Ended::LinkClosed,
     };
     let duration = begun.elapsed();
-    let report = report_of(started.action_id(), ended, duration);
+    let report = report_of(started.action_id(), run.channel, ended, duration);
     let finish = Finish {
         status: report.status,
         exit_code: report.exit_code,
@@ -380,9 +385,10 @@ async fn wait_for_end(
     }
 }
 
-fn report_of(action_id: &str, ended: Ended, duration: Duration) -> SerialReport {
+fn report_of(action_id: &str, channel: Channel, ended: Ended, duration: Duration) -> SerialReport {
     let base = SerialReport {
         action_id: action_id.to_owned(),
+        channel,
         status: ActionStatus::Unknown,
         exit_code: None,
         reason: None,
