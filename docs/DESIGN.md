@@ -1671,7 +1671,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **分类用例要求（AC-159）。** 每个 R2、R3 条目至少一个正例、一个反例；每个包装命令一个剥离用例；每个判 U 的语法（命令替换、反引号、进程替换、heredoc、`eval`、`exec`、`source`、`sh -c`、`bash -c`、`xargs`）一个用例；R0 条目里写了附加条件的，各有一个满足和一个不满足的用例。用例是 `serux-policy` 里的表驱动测试。
 
-**实现（T122，v0.3）。** 表是 `serux-policy::entries` 里的 `const` 数据，分 R3、R2、R1、R0 四个文件；内置条目共 224 条（一个条目是“程序加子命令加条件”的一行，同一程序的不同用法各算一条）。测试读本节这句话的数字，和表里实际条数比对，两边不一致测试失败（AC-159）。
+**实现（T122，v0.3）。** 表是 `serux-policy::entries` 里的 `const` 数据，分 R3、R2、R1、R0 四个文件；内置条目共 326 条（一个条目是“程序加子命令加条件”的一行，同一程序的不同用法各算一条）。测试读本节这句话的数字，和表里实际条数比对，两边不一致测试失败（AC-159）。
 
 - **匹配顺序。** 条目的程序名和后面的子命令词都对得上、条件成立时才适用。适用的条目里，子命令词多的优先（`systemctl restart` 优于 `systemctl`），再是带条件的优先于不带条件的（`cp` 在 `/tmp` 里优于一般的 `cp`），再按表里的先后。表里 R3 在 R2 前、R2 在 R1 前、R1 在 R0 前，所以同时满足两条时取高的。没有适用条目为 U。
 - **条件只看字面参数。** 参数里有 `$` 或通配符时，“要看全才能放心”的条件（`Lacks`、`PathsUnder`、`Fn`）不成立，命令落到更保守的条目或 U。“找危险”的条件（`Sees`，用在 R2、R3）不受别的参数影响：`rm -rf /*` 里的 `/*` 是通配符，也照样判 R3。
@@ -1680,13 +1680,24 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **整行。** 取各命令最高。管道的后一段是 `sh`、`bash`、`dash`、`zsh`、`ksh`、`ash`、`python*`、`perl`、`ruby` 时，这一段至少 R2。`sudo`、`nohup` 使这条命令至少 R1。空行是 U，不是 R0。
 - **配置文件。** 控制台配置文件（§4.6.1）的 `classify` 条目只能取最大值，没有调低的代码路径；这里不读任何配置文件，调用方传入规则（RL-14）。
 
+**对照参考手册补充的条目（维护者 2026-11-26 指定参考 `Linux常用命令.md`）。** 手册的代码块里有约 50 个程序原表没有，补了 102 条。原则不变：只有能确认只读的用法进 R0，会改状态的按后果归 R1、R2、R3，说不准的留在 U。
+
+| 等级 | 补进的内容 |
+|---|---|
+| R0 | `lshw`、`last`、`lastb`、`lastlog`、`pidof`、`pgrep`、`diff`、`readelf`、`objdump`、`lsinitramfs`、`sync`；`ldconfig -p`、`fuser`（不带 `-k`）、`vnstat`（只查询）、`systemd-analyze`；`udevadm info`、`test`、`test-builtin`、`verify`、`settle`；`udisksctl status`、`info`、`dump`；`efibootmgr`（不带参数或 `-v`）、`ethtool`（只带显示类选项）、`iw dev`（不带 set、connect 等）、`iw reg get`、`rfkill list`；`amixer` 读、`pactl` 的 `info`、`list`、`get-*`、`aplay -l`、`arecord -l`、`wpctl status`、`inspect`、`get-volume`；`mtr -r -c`、对本机的 `curl`（`127.0.0.1`、`localhost`，不带 `-X`、`-d`、`-o` 等）、`tar -t`、`taskset -p <pid>`、`chrt -p <pid>`、`chrt -m`；`sysctl` 读、`dpkg -l`、`-L`、`-s`、`rpm -q*`、`pip list`、`snap list`、`crontab -l`；`mount`（无参数）、`fdisk -l`、`parted -l` 与 `parted <盘> print`、`sgdisk -p`；`tee`（无文件，或只写 `/dev/null`）；`systemctl list-timers`、`list-sockets`、`list-dependencies`、`get-default`、`is-system-running`；`nmcli device status`、`device show`、`connection show`、`general status` |
+| R1 | `udevadm trigger`、`udevadm control -R`、`rfkill unblock`、`amixer set`、`pactl set-*`、`aplay`、`arecord`、`speaker-test -l N`、`wpctl set-volume`、`set-mute`、`set-default`、`tcpdump -c N`（不带 `-w`）、`iperf3 -c`、`taskset -p <掩码> <pid>`、`chrt` 设策略、`renice`、`tee` 写普通文件 |
+| R2 | `tee` 写系统目录；`efibootmgr` 其余用法；`ethtool` 其余用法（含写 EEPROM）；`sgdisk` 其余用法；`udisksctl mount`、`unmount`、`power-off`、`loop-setup`、`loop-delete`、`unlock`、`lock`；`rfkill block`；`iw dev` 的 set、connect、disconnect；`iw reg set`；`tar` 的创建和解包；`update-initramfs`、`resize2fs`、`dhclient`、`dhcpcd`、`wpa_supplicant`、`slcand`、`canplayer` |
+| R3 | `tee` 写启动介质或熔丝节点；`sgdisk` 清除或改写启动介质的分区表（`-Z`、`-z`、`-o`、`-g`、`-m`） |
+
+手册里有、仍判 U 的：`ldd`（会运行被检查程序的加载器）、`watch`（重复执行任意命令）、`htop`、`iftop`、`nload`、`vim`（交互界面）、`perf`、`make`、`patch`、`wpa_cli`、`taskset` 或 `chrt` 直接启动程序、`iperf3 -s`、`mtr` 不带 `-r -c`、不限包数的 `tcpdump`、`curl` 访问非本机地址、`iw ... scan`、`udevadm monitor`、`pactl load-module`、`sysctl -p`、`EepromAccessTool` 等厂商工具。
+
 **与上表措辞的差别（评审时看）。**
 
 1. `rm $FILE`、`rm /tmp/*.log` 判 R2：路径不是字面文本，验证不了在 `/tmp` 里，按一般 `rm` 处理。`kill $PID`、`systemctl restart $SVC` 判 U：变量可能是 `1` 或 `sshd`。
 2. `sed` 的脚本只认打印、删除、不带 `w`、`e` 标志的替换，且不带 `-i`、`-f`、`-s`；`awk` 程序里出现 `>`、`|`、`system`、`getline`、`ENVIRON`、`close` 就不算读。因此 `awk '$1 > 5'` 也会询问。
 3. `ip link set <if> down`、`ip addr flush`、各种 `ip route` 修改一律 R2。设计原文写“作用于当前连接所用接口或默认路由时为 R2”，纯函数认不出当前接口，所以按最保守的取。`ifconfig <if> down` 仍按原表判 R1。
 4. `ln`、`install`：任一路径在 `/etc`、`/boot`、`/lib`、`/usr`、`/bin`、`/sbin` 就 R2，其他位置没有条目，判 U。
-5. 读取类命令里本表没有列、因而判 U 的有：`sysctl -a`、`crontab -l`、`mount`（无参数列出时仍是 R2）、`fdisk -l`（R2）、`curl` 不带 `-o`、`dpkg -l`、`rpm -qa`、`pip list`。这些在 FAE 手里很常用，是否要补进 R0 由评审定，补条目要同时改本节的条目数。
+5. 原来判 U 或 R2 的常用读取命令（`sysctl -a`、`crontab -l`、`mount`、`fdisk -l`、`parted -l`、`dpkg -l`、`rpm -qa`、`pip list`）已按手册补进 R0。`tcpdump` 判 R1 而不是 R0：抓包会让网卡进入混杂模式，改变运行状态。`tar` 的创建和解包一律 R2，不分路径，因为解包可以覆盖系统文件；只列内容（`-t`）是 R0。
 
 ### 4.9 AI Agent
 

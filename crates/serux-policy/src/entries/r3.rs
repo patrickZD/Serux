@@ -3,7 +3,7 @@
 
 use serux_types::risk::Risk;
 
-use super::{always, checks};
+use super::{always, checks, more_checks};
 use crate::table::{Cond, Entry};
 
 const fn never(program: &'static str) -> Entry {
@@ -32,4 +32,6 @@ pub(super) const R3: &[Entry] = &[
     never("tpm2_clear"),
     never("tpm2_changeauth"),
     never("tpm2_evictcontrol"),
+    when("tee", Cond::Sees(more_checks::tee_writes_forbidden)),
+    when("sgdisk", Cond::Sees(more_checks::sgdisk_wipes_boot_medium)),
 ];

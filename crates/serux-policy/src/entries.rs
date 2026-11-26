@@ -6,6 +6,7 @@
 //! `lookup` explains the rest of the rule.
 
 mod checks;
+mod more_checks;
 mod r0;
 mod r1;
 mod r2;

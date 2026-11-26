@@ -2,7 +2,7 @@
 
 use serux_types::risk::Risk;
 
-use super::{always, checks};
+use super::{always, checks, more_checks};
 use crate::table::{Cond, Entry};
 
 const fn change(program: &'static str) -> Entry {
@@ -67,4 +67,22 @@ pub(super) const R1: &[Entry] = &[
     sub("ip", &["neighbor"], Cond::Has(IP_CHANGES)),
     when("ifconfig", Cond::Has(&["up", "down"])),
     when("dmesg", Cond::Has(&["-c", "-C", "--clear"])),
+    // From the reference list of Linux commands (T122).
+    sub("udevadm", &["trigger"], Cond::Always),
+    sub("udevadm", &["control"], Cond::Has(&["-R", "--reload"])),
+    sub("rfkill", &["unblock"], Cond::Always),
+    when("amixer", Cond::Fn(more_checks::amixer_sets)),
+    when("pactl", Cond::Fn(more_checks::pactl_sets)),
+    change("aplay"),
+    change("arecord"),
+    when("speaker-test", Cond::Fn(more_checks::speaker_test_bounded)),
+    sub("wpctl", &["set-volume"], Cond::Always),
+    sub("wpctl", &["set-mute"], Cond::Always),
+    sub("wpctl", &["set-default"], Cond::Always),
+    when("tcpdump", Cond::Fn(more_checks::tcpdump_counted)),
+    when("iperf3", Cond::Fn(more_checks::iperf_client)),
+    when("taskset", Cond::Fn(more_checks::taskset_sets)),
+    when("chrt", Cond::Fn(more_checks::chrt_sets)),
+    change("renice"),
+    when("tee", Cond::Fn(more_checks::tee_writes_files)),
 ];

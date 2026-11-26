@@ -3,7 +3,7 @@
 
 use serux_types::risk::Risk;
 
-use super::{always, checks};
+use super::{always, checks, more_checks};
 use crate::table::{Cond, Entry};
 
 const fn high(program: &'static str) -> Entry {
@@ -168,4 +168,27 @@ pub(super) const R2: &[Entry] = &[
     when("pkill", Cond::Sees(checks::kills_the_system)),
     when("killall", Cond::Sees(checks::kills_the_system)),
     when("sysctl", Cond::Sees(checks::sysctl_sets_kernel)),
+    // From the reference list of Linux commands (T122).
+    when("tee", Cond::Sees(more_checks::tee_writes_system)),
+    high("efibootmgr"),
+    high("ethtool"),
+    high("sgdisk"),
+    sub("udisksctl", &["mount"], Cond::Always),
+    sub("udisksctl", &["unmount"], Cond::Always),
+    sub("udisksctl", &["power-off"], Cond::Always),
+    sub("udisksctl", &["loop-setup"], Cond::Always),
+    sub("udisksctl", &["loop-delete"], Cond::Always),
+    sub("udisksctl", &["unlock"], Cond::Always),
+    sub("udisksctl", &["lock"], Cond::Always),
+    sub("rfkill", &["block"], Cond::Always),
+    sub("iw", &["dev"], Cond::Sees(more_checks::iw_dev_changes)),
+    sub("iw", &["reg", "set"], Cond::Always),
+    high("tar"),
+    high("update-initramfs"),
+    high("resize2fs"),
+    high("dhclient"),
+    high("dhcpcd"),
+    high("wpa_supplicant"),
+    high("slcand"),
+    high("canplayer"),
 ];
