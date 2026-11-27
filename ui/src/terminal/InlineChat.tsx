@@ -109,7 +109,6 @@ export function InlineChat({
         <div className="srx-inline__head">
           <Icon name="askAi" size={14} />
           <span className="srx-inline__label">{t("inline.title")}</span>
-          <Chip card={card} />
           <button
             type="button"
             className="srx-inline__close"
@@ -120,6 +119,7 @@ export function InlineChat({
             <Icon name="close" size={12} />
           </button>
         </div>
+        <Chip card={card} />
         <div ref={replyRef} className="srx-inline__reply" tabIndex={-1}>
           {reply}
         </div>

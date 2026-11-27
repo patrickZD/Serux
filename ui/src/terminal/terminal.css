@@ -676,8 +676,8 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: 100%;
-  margin: 0 14px;
+  height: calc(100% - 20px);
+  margin: 10px 14px;
   overflow: hidden;
   color: var(--srx-fg-primary);
   background: color-mix(in srgb, var(--srx-accent-primary) 7%, var(--srx-bg-panel));
@@ -696,7 +696,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 6px 10px 0;
+  padding: 12px 14px 0;
 }
 
 /* Takes what the head, the input and the footer leave; scrolls when the reply is longer. */
@@ -745,7 +745,8 @@
 /* The selection: one rounded chip, the first row cut short; the lines appear on hover. */
 .srx-inline__chip {
   position: relative;
-  display: inline-flex;
+  display: flex;
+  margin-top: 8px;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -812,8 +813,8 @@
 .srx-inline__input {
   flex: 0 0 auto;
   box-sizing: border-box;
-  width: calc(100% - 20px);
-  margin: 6px 10px 8px;
+  width: calc(100% - 28px);
+  margin: 8px 14px 10px;
   padding: 5px 8px;
   resize: none;
   color: var(--srx-fg-primary);

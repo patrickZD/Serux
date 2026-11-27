@@ -59,11 +59,14 @@ describe("InlineChat", () => {
     expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
   });
 
-  it("puts the chip in the header row, so the box is two rows tall: the chip row and the input", () => {
+  it("puts the chip on a row of its own under the header, as figure 5 draws it", () => {
     mount();
-    const head = screen.getByRole("dialog").querySelector(".srx-inline__head");
-    expect(head?.querySelector(".srx-inline__chip")).not.toBeNull();
+    const dialog = screen.getByRole("dialog");
+    const head = dialog.querySelector(".srx-inline__head");
+    expect(head?.querySelector(".srx-inline__chip")).toBeNull();
     expect(head?.querySelector(".srx-inline__close")).not.toBeNull();
+    const chip = dialog.querySelector(".srx-inline__chip");
+    expect(head?.nextElementSibling).toBe(chip);
   });
 
   it("shows the chip of a local terminal selection with its tab name and line count", () => {
