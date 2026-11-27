@@ -1773,14 +1773,11 @@ fn text_ref_the_conversation_record_holds_the_redacted_quote_only() {
     assert!(r.until(|e| completed_turns(e) == 1));
 
     let dir = r.conversation_dir().expect("a conversation");
-    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
-        let bytes = std::fs::read(entry.path()).unwrap();
+    // Every file under the conversation, the checkpoint folder too.
+    for path in files_under(&dir) {
+        let bytes = std::fs::read(&path).unwrap();
         let text = String::from_utf8_lossy(&bytes);
-        assert!(
-            !text.contains(SAVED_CANARY),
-            "in {}",
-            entry.path().display()
-        );
+        assert!(!text.contains(SAVED_CANARY), "in {}", path.display());
     }
     let chat = std::fs::read_to_string(dir.join("chat.jsonl")).unwrap();
     assert!(
@@ -1803,3 +1800,17 @@ base_url = "https://example.invalid"
 model = "m1"
 location = "private"
 "#;
+
+/// Every file below `dir`, in folders of any depth.
+fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
