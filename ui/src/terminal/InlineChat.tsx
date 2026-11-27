@@ -123,7 +123,7 @@ export function InlineChat({
       <div className="srx-inline__foot">
         <span>{coversRows === undefined ? "" : t("inline.covers", { count: coversRows })}</span>
         <span>
-          <kbd>Esc</kbd> {t("inline.closeKey")}
+          <kbd>{t("inline.escKey")}</kbd> {t("inline.closeKey")}
         </span>
       </div>
     </div>

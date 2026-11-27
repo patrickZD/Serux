@@ -1203,6 +1203,7 @@
     "close": "Close",
     "input": "Message",
     "covers": "Covers the {{count}} rows below; they return on close",
+    "escKey": "Esc",
     "closeKey": "close",
     "placeholder": "Ask a question"
   },
