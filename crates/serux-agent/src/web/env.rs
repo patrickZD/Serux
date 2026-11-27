@@ -49,6 +49,17 @@ pub trait WebBackend: Send + Sync {
         query: &'a SearchQuery,
     ) -> BoxFuture<'a, Result<SearchResults, WebError>>;
     fn fetch<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<Fetched, WebError>>;
+
+    /// Whether a search goes through the user's proxy. Written to the audit event
+    /// as `via_proxy` (ADR-0052 P7).
+    fn search_via_proxy(&self) -> bool {
+        false
+    }
+
+    /// Whether reading `url` goes through the user's proxy.
+    fn fetch_via_proxy(&self, _url: &str) -> bool {
+        false
+    }
 }
 
 /// The settings a turn works with, read from `search.toml` and the profile when

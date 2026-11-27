@@ -131,12 +131,22 @@ impl SearchService {
 
     /// DeepSeek Search API at `api.deepseek.com:443`.
     pub fn deepseek(config: &KeyedConfig) -> Result<Self, WebError> {
-        Self::deepseek_at(deepseek::BASE_URL, config, &Options::default())
+        Self::deepseek_with(config, &Options::default())
+    }
+
+    /// Same, with the options of the caller (the proxy, or test timeouts).
+    pub fn deepseek_with(config: &KeyedConfig, options: &Options) -> Result<Self, WebError> {
+        Self::deepseek_at(deepseek::BASE_URL, config, options)
     }
 
     /// Brave Search API at `api.search.brave.com:443`.
     pub fn brave(config: &KeyedConfig) -> Result<Self, WebError> {
-        Self::brave_at(brave::BASE_URL, config, &Options::default())
+        Self::brave_with(config, &Options::default())
+    }
+
+    /// Same, with the options of the caller (the proxy, or test timeouts).
+    pub fn brave_with(config: &KeyedConfig, options: &Options) -> Result<Self, WebError> {
+        Self::brave_at(brave::BASE_URL, config, options)
     }
 
     /// `deepseek` at another address. Only tests use it: the app always calls
@@ -177,6 +187,15 @@ impl SearchService {
             Self::Searxng(s) => s.target(),
             Self::Deepseek(s) => s.target(),
             Self::Brave(s) => s.target(),
+        }
+    }
+
+    /// Whether a request of this service goes through the user's proxy.
+    pub fn via_proxy(&self) -> bool {
+        match self {
+            Self::Searxng(s) => s.via_proxy(),
+            Self::Deepseek(s) => s.via_proxy(),
+            Self::Brave(s) => s.via_proxy(),
         }
     }
 

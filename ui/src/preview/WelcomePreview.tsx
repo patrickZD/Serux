@@ -29,7 +29,7 @@ export function SearchPreview() {
   const [list, setList] = useState<SearchList>({
     providers,
     allowedDomains: ["docs.nvidia.com", "developer.nvidia.com", "man7.org"],
-    allowPrivateHosts: [],
+    allowPrivateHosts: [], proxy: null,
     problem: null,
   });
   const api: SearchApi = {
@@ -45,6 +45,7 @@ export function SearchPreview() {
       return d;
     },
     setPrivateHosts: async (h) => h,
+    setProxy: async (p: string) => (p === "" ? null : p),
     test: async () => ({ status: "ok", ms: 420 }),
   };
   return (

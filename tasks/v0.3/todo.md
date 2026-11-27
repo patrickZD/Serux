@@ -228,10 +228,11 @@ product_version: v0.3
 - [ ] 窗口里用 `MockProvider` 跑通 spec §1 的目标（SSH 和 fake console 各一遍），截图交给你；按进度决定阶段 6、7 留在本版还是移到 v0.3.x（plan P1、PD4）。
 ## 阶段 6 联网代理
 
-- [ ] **T145 联网工具经代理（AC-174，AC-113 本版口径）**
+- [x] **T145 联网工具经代理（AC-174，AC-113 本版口径）**
   - 验收：`search.toml` 顶层可选 `proxy`，取值规则同端点的 `proxy`（§4.10.3），不合规时整份按没有搜索服务处理，原文件不变；`web_search` 和 `web_fetch` 都经代理，目标是回环或 `allow_private_hosts` 里的 `host:port` 时直连并照旧做解析后检查；经代理时不在本机解析目标域名；`check` 对目标和代理各判定一次，`disabled` 下非回环代理被拒绝；URL 里直接写内网地址仍被 `WebGate` 拒绝；“测试连接”同样经代理；设置页“联网搜索”的代理输入框按 T114 的图 14；`web.search`、`web.fetch` 记是否经代理；没有对话、也没点“测试连接”时代理收不到请求。
   - Verify：`cargo test -p serux-web proxy`（本地 HTTP CONNECT 测试代理，断言目标主机名原样交给代理）；`cargo test -p serux-store search`；`cargo test -p serux-network`；`npm test -- Search`；`GATE`。
   - 依赖：T113、T118。文件：`crates/serux-store/src/search.rs`、`crates/serux-web/src/`、`src-tauri/src/web_runtime.rs`、`src-tauri/src/search_commands.rs`、`ui/src/settings/Search.tsx`、测试。规模：L。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T145）”。与验收的差异：（1）设置页代理输入框下没有图 14 画的那行说明文字，按维护者“界面不放说明文字”的反馈省去，输入框、标题、占位符照图；（2）规模超出文件范围：动了 `serux-network`（新增 `check_proxy`、`is_loopback_host`）和 `serux-agent/src/web/`（`WebBackend` 加 `search_via_proxy`、`fetch_via_proxy`，两个审计事件加 `via_proxy`），另外 `endpoints.rs` 里的 `check_proxy` 改为 crate 内可见，供 `search.rs` 复用；（3）`serux-web` 的 `Egress` 多一个 `allows_proxy`，默认拒绝；（4）经代理的 `http://` 目标，reqwest 发的是带完整地址的请求行，只有 `https://` 才发 `CONNECT`，两种情况目标名都原样交给代理，测试各覆盖一种；（5）本机代理连不上或隧道失败，对模型和卡片都是 `Unreachable`，没有单独的类别。未做：真实代理上的实机验证（AC-176，Mihomo fake-ip 和 TUN），由你手动做；`PrivateResolved` 的卡片文字在 T118 已有，这里没动。
 
 ## 阶段 7 对话功能
 

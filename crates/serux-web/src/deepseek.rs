@@ -53,6 +53,10 @@ impl Deepseek {
         })
     }
 
+    pub(crate) fn via_proxy(&self) -> bool {
+        self.http.via_proxy()
+    }
+
     pub(crate) fn target(&self) -> (String, u16) {
         (
             self.url.host_str().unwrap_or_default().to_owned(),

@@ -173,7 +173,7 @@ vi.mock("./settings/searchApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./settings/searchApi")>()),
   // The real commands need Tauri, which a test window does not have.
   liveSearchApi: {
-    list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null }),
+    list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], proxy: null, problem: null }),
     save: async () => {
       throw new Error("not used in this test");
     },
@@ -183,6 +183,7 @@ vi.mock("./settings/searchApi", async (importOriginal) => ({
     },
     setDomains: async (d: string[]) => d,
     setPrivateHosts: async (h: string[]) => h,
+    setProxy: async (p: string) => (p === "" ? null : p),
     test: async () => ({ status: "ok", ms: 1, count: 0 }),
   },
 }));

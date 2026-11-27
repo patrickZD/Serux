@@ -150,7 +150,7 @@ export function EndpointsPreview() {
         remove: async () => ({ rows: [], builtin: 112, problem: null }),
       }}
       search={{
-        list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null }),
+        list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], proxy: null, problem: null }),
         save: async () => {
           throw new Error("preview");
         },
@@ -160,6 +160,7 @@ export function EndpointsPreview() {
         },
         setDomains: async (d) => d,
         setPrivateHosts: async (h) => h,
+        setProxy: async (p: string) => (p === "" ? null : p),
         test: async () => ({ status: "ok", ms: 120, count: 3 }),
       }}
       onChange={async () => {}}

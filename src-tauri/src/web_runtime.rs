@@ -18,15 +18,16 @@ use serux_agent::web::{
     AuditFailed, BoxFuture, WebAudit, WebBackend, WebEnv, WebEventKind, WebSettings, WebTurn,
 };
 use serux_agent::Zeroizing;
-use serux_network::{HostPort, Mode, Purpose, Target};
+use serux_network::{check_proxy, is_loopback_host, HostPort, Mode, Purpose, Target};
 use serux_store::conversation_events;
 use serux_store::credential::CredentialVault;
 use serux_store::meta::CredentialRef;
 use serux_store::search::{self, Kind, Provider, SearchConfig};
 use serux_types::event::{Actor, EventType};
 use serux_web::{
-    Egress, FetchOptions, Fetched, Fetcher, Io, KeyProvider, KeyedConfig, Resolver, SearchQuery,
-    SearchResults, SearchService, SearxngConfig, SecretKey, SystemResolver, WebError,
+    Egress, FetchOptions, Fetched, Fetcher, Io, KeyProvider, KeyedConfig, Options, ProxyAddr,
+    Resolver, SearchQuery, SearchResults, SearchService, SearxngConfig, SecretKey, SystemResolver,
+    WebError,
 };
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -61,6 +62,10 @@ impl Egress for SearchEgress {
         let target = Target::new(host, port, Purpose::WebSearch);
         serux_network::check(self.mode, &self.list, &target).is_allowed()
     }
+
+    fn allows_proxy(&self, host: &str, port: u16) -> bool {
+        check_proxy(self.mode, host, port, Purpose::WebSearch).is_allowed()
+    }
 }
 
 /// The egress policy for page reads: the allowed domains, and the ones the
@@ -92,6 +97,10 @@ impl Egress for FetchEgress {
         let target = Target::new(host, port, Purpose::WebFetch);
         serux_network::check(self.mode, &list, &target).is_allowed()
     }
+
+    fn allows_proxy(&self, host: &str, port: u16) -> bool {
+        check_proxy(self.mode, host, port, Purpose::WebFetch).is_allowed()
+    }
 }
 
 /// Reads search service keys from the credential store, one request at a time. A
@@ -118,17 +127,43 @@ impl KeyProvider for SearchKeys {
 
 /// The service `web_search` uses, from its settings. A hosted service has a
 /// fixed address and needs its key; `searxng` takes the address from the file.
-pub fn service_for(provider: &Provider) -> Result<SearchService, WebError> {
+/// With a proxy in `config`, the service goes through it unless it is on this
+/// machine or at a `host:port` listed as private (ADR-0052 P3).
+pub fn service_for(provider: &Provider, config: &SearchConfig) -> Result<SearchService, WebError> {
+    let options = Options {
+        proxy: proxy_for(provider, config)?,
+        ..Options::default()
+    };
     let key_ref = provider.key_ref.as_ref().map(ToString::to_string);
     match (provider.kind, key_ref) {
-        (Kind::Searxng, key_ref) => SearchService::searxng(&SearxngConfig {
-            base_url: provider.base_url.clone().unwrap_or_default(),
-            key_ref,
-        }),
-        (Kind::Deepseek, Some(key_ref)) => SearchService::deepseek(&KeyedConfig { key_ref }),
-        (Kind::Brave, Some(key_ref)) => SearchService::brave(&KeyedConfig { key_ref }),
+        (Kind::Searxng, key_ref) => SearchService::searxng_with(
+            &SearxngConfig {
+                base_url: provider.base_url.clone().unwrap_or_default(),
+                key_ref,
+            },
+            &options,
+        ),
+        (Kind::Deepseek, Some(key_ref)) => {
+            SearchService::deepseek_with(&KeyedConfig { key_ref }, &options)
+        }
+        (Kind::Brave, Some(key_ref)) => {
+            SearchService::brave_with(&KeyedConfig { key_ref }, &options)
+        }
         (_, None) => Err(WebError::BadConfig("the service needs a key")),
     }
+}
+
+fn proxy_for(provider: &Provider, config: &SearchConfig) -> Result<Option<ProxyAddr>, WebError> {
+    let Some(raw) = &config.proxy else {
+        return Ok(None);
+    };
+    let (host, port) = provider.target();
+    let direct =
+        is_loopback_host(&host) || private_hosts(config).contains(&HostPort::new(&host, port));
+    if direct {
+        return Ok(None);
+    }
+    ProxyAddr::parse(raw).map(Some)
 }
 
 /// `host:port` entries of `allow_private_hosts`, as the dialer wants them.
@@ -177,26 +212,30 @@ pub struct AppWebBackend {
 }
 
 impl AppWebBackend {
+    /// A proxy in `config` that cannot be read is an error, not a direct
+    /// connection: nothing goes out that the person meant to send through it.
     pub fn new(
         search: SearchService,
         config: &SearchConfig,
         mode: Mode,
         turn: Arc<WebTurn>,
         keys: SearchKeys,
-    ) -> Self {
+    ) -> Result<Self, WebError> {
+        let proxy = config.proxy.as_deref().map(ProxyAddr::parse).transpose()?;
         let fetcher = Fetcher::new(
             mode,
             private_hosts(config),
             resolver(),
             FetchOptions::default(),
-        );
-        Self {
+        )
+        .with_proxy(proxy);
+        Ok(Self {
             search,
             fetcher,
             search_egress: SearchEgress::new(mode, config),
             fetch_egress: FetchEgress::new(mode, config.allowed_domains.clone(), turn),
             keys,
-        }
+        })
     }
 }
 
@@ -222,6 +261,14 @@ impl WebBackend for AppWebBackend {
             };
             self.fetcher.fetch(&io, url).await
         })
+    }
+
+    fn search_via_proxy(&self) -> bool {
+        self.search.via_proxy()
+    }
+
+    fn fetch_via_proxy(&self, url: &str) -> bool {
+        self.fetcher.via_proxy(url)
     }
 }
 
@@ -327,10 +374,11 @@ pub fn build_web_env(i: WebInputs) -> Result<WebEnv, Refusal> {
         .default_provider()
         .ok_or(Refusal::Unavailable)?
         .clone();
-    let service = service_for(&provider).map_err(|_| Refusal::Unavailable)?;
+    let service = service_for(&provider, &config).map_err(|_| Refusal::Unavailable)?;
     let mode = mode_in(home);
     let keys = SearchKeys::new(i.env.vault().ok());
-    let backend = AppWebBackend::new(service, &config, mode, i.turn.clone(), keys);
+    let backend = AppWebBackend::new(service, &config, mode, i.turn.clone(), keys)
+        .map_err(|_| Refusal::Unavailable)?;
     let consent = consent_for(&*i.env, i.device.as_deref(), provider.id.as_str());
     let settings = settings_of(&config, &provider, consent, i.device.is_some());
     // Two redactors built from the same values: the web tier for what goes out,
@@ -528,14 +576,118 @@ enabled = false
     #[test]
     fn web_wiring_a_service_is_made_from_its_settings_and_needs_its_key() {
         let c = config();
-        assert!(service_for(&c.providers[0]).is_ok());
-        assert!(service_for(&c.providers[1]).is_ok());
+        assert!(service_for(&c.providers[0], &c).is_ok());
+        assert!(service_for(&c.providers[1], &c).is_ok());
         let mut keyless = c.providers[0].clone();
         keyless.key_ref = None;
-        assert!(service_for(&keyless).is_err());
+        assert!(service_for(&keyless, &c).is_err());
         assert_eq!(
-            service_for(&c.providers[0]).unwrap().target().0,
+            service_for(&c.providers[0], &c).unwrap().target().0,
             "api.search.brave.com"
         );
+    }
+
+    // --- the proxy (ADR-0052). Names start with `web_proxy_`. ---
+
+    fn proxied() -> SearchConfig {
+        let mut c = config();
+        c.proxy = Some("http://127.0.0.1:7890".to_owned());
+        c
+    }
+
+    fn backend(c: &SearchConfig, mode: Mode) -> AppWebBackend {
+        let service = service_for(&c.providers[0], c).unwrap();
+        let keys = SearchKeys::new(None);
+        AppWebBackend::new(service, c, mode, Arc::new(WebTurn::default()), keys).unwrap()
+    }
+
+    #[test]
+    fn web_proxy_a_hosted_service_goes_through_it_and_without_one_goes_direct() {
+        let c = proxied();
+        assert!(service_for(&c.providers[0], &c).unwrap().via_proxy());
+        assert!(!service_for(&c.providers[0], &config()).unwrap().via_proxy());
+    }
+
+    #[test]
+    fn web_proxy_a_loopback_or_listed_private_service_goes_direct() {
+        let mut c = proxied();
+        let mut local = c.providers[1].clone();
+        local.base_url = Some("http://127.0.0.1:8080".to_owned());
+        let mut lan = c.providers[1].clone();
+        lan.base_url = Some("https://10.0.0.5:8080".to_owned());
+        let mut other = c.providers[1].clone();
+        other.base_url = Some("https://lab.example.test:8443".to_owned());
+        c.providers
+            .extend([local.clone(), lan.clone(), other.clone()]);
+
+        assert!(!service_for(&local, &c).unwrap().via_proxy());
+        assert!(!service_for(&lan, &c).unwrap().via_proxy());
+        assert!(service_for(&other, &c).unwrap().via_proxy());
+        // The same host on a port that was not listed is not exempt.
+        lan.base_url = Some("https://10.0.0.5:9999".to_owned());
+        assert!(service_for(&lan, &c).unwrap().via_proxy());
+    }
+
+    #[test]
+    fn web_proxy_a_page_goes_through_it_except_loopback_and_listed_hosts() {
+        let b = backend(&proxied(), Mode::Limited);
+        assert!(b.fetch_via_proxy("https://docs.kernel.org/a"));
+        assert!(!b.fetch_via_proxy("http://127.0.0.1:8000/a"));
+        assert!(!b.fetch_via_proxy("http://localhost/a"));
+        assert!(!b.fetch_via_proxy("http://10.0.0.5:8080/a"), "listed host");
+        assert!(b.fetch_via_proxy("http://10.0.0.5:8081/a"));
+        assert!(b.search_via_proxy());
+
+        let direct = backend(&config(), Mode::Limited);
+        assert!(!direct.fetch_via_proxy("https://docs.kernel.org/a"));
+        assert!(!direct.search_via_proxy());
+    }
+
+    #[test]
+    fn web_proxy_both_egress_policies_judge_the_proxy_by_the_network_mode() {
+        let turn = Arc::new(WebTurn::default());
+        for mode in [Mode::Limited, Mode::Full] {
+            let c = proxied();
+            assert!(SearchEgress::new(mode, &c).allows_proxy("proxy.corp.test", 3128));
+            assert!(FetchEgress::new(mode, vec![], turn.clone()).allows_proxy("10.0.0.9", 3128));
+        }
+        let c = proxied();
+        let search = SearchEgress::new(Mode::Disabled, &c);
+        let fetch = FetchEgress::new(Mode::Disabled, vec![], turn);
+        for e in [&search as &dyn Egress, &fetch] {
+            assert!(e.allows_proxy("127.0.0.1", 7890));
+            assert!(e.allows_proxy("localhost", 7890));
+            assert!(!e.allows_proxy("proxy.corp.test", 3128));
+            assert!(!e.allows_proxy("10.0.0.9", 3128));
+        }
+    }
+
+    #[test]
+    fn web_proxy_building_the_backend_does_not_connect_to_it() {
+        let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        proxy.set_nonblocking(true).unwrap();
+        let mut c = config();
+        c.proxy = Some(format!(
+            "http://127.0.0.1:{}",
+            proxy.local_addr().unwrap().port()
+        ));
+
+        let b = backend(&c, Mode::Limited);
+        assert!(b.search_via_proxy() && b.fetch_via_proxy("https://docs.kernel.org/a"));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+
+        let accepted = proxy.accept();
+        assert!(
+            matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "the proxy was connected to: {accepted:?}"
+        );
+    }
+
+    #[test]
+    fn web_proxy_listing_the_proxy_does_not_open_it_as_a_target() {
+        let c = proxied();
+        assert!(!SearchEgress::new(Mode::Limited, &c).allows("127.0.0.1", 7890));
+        let turn = Arc::new(WebTurn::default());
+        assert!(!FetchEgress::new(Mode::Limited, vec![], turn).allows("127.0.0.1", 7890));
     }
 }

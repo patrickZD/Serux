@@ -274,3 +274,30 @@
   outline: 1px solid var(--srx-accent-primary);
   outline-offset: 1px;
 }
+
+/* .pxy: the heading and one field, close together. */
+.srx-ws__proxy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.srx-ws__proxy-in {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
+  font: 11.5px "Cascadia Mono", "Consolas", monospace;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  outline: none;
+}
+
+.srx-ws__proxy-in::placeholder {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ws__proxy-in:focus-visible {
+  border-color: var(--srx-accent-primary);
+}

@@ -134,6 +134,7 @@ macro_rules! app_handler {
             search_commands::search_set_enabled,
             search_commands::search_set_domains,
             search_commands::search_set_private_hosts,
+            search_commands::search_set_proxy,
             search_commands::search_test,
             ai_commands::ai_attach,
             ai_commands::ai_detach,

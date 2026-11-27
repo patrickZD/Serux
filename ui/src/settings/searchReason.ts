@@ -15,6 +15,7 @@ const RULES: readonly Rule[] = [
   { pattern: /^base_url must be /, key: "baseUrl" },
   { pattern: /^key_ref is required/, key: "keyRequired" },
   { pattern: /^key_ref must be /, key: "keyRef" },
+  { pattern: /^proxy must look like /, key: "proxy" },
   { pattern: /^allowed_domains: .* is not accepted$/, key: "domain" },
   { pattern: /^allow_private_hosts: .* is not accepted$/, key: "host" },
   { pattern: /^(allowed_domains|allow_private_hosts): .* appears twice$/, key: "duplicate" },

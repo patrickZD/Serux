@@ -31,6 +31,7 @@ struct Fake {
     fetch: Mutex<Fetch>,
     queries: Mutex<Vec<SearchQuery>>,
     urls: Mutex<Vec<String>>,
+    proxied: AtomicBool,
 }
 
 impl Fake {
@@ -40,6 +41,7 @@ impl Fake {
             fetch: Mutex::new(Ok(page("Title", "body text"))),
             queries: Mutex::default(),
             urls: Mutex::default(),
+            proxied: AtomicBool::new(false),
         })
     }
 }
@@ -54,6 +56,12 @@ impl WebBackend for Fake {
         self.urls.lock().unwrap().push(url.to_owned());
         let answer = self.fetch.lock().unwrap().clone();
         Box::pin(async move { answer })
+    }
+    fn search_via_proxy(&self) -> bool {
+        self.proxied.load(Ordering::SeqCst)
+    }
+    fn fetch_via_proxy(&self, _url: &str) -> bool {
+        self.proxied.load(Ordering::SeqCst)
     }
 }
 
@@ -560,6 +568,31 @@ fn web_audit_a_search_is_written_before_it_is_sent_and_again_with_its_outcome() 
         query.contains("<PRIVATE_IP>") && !query.contains("192.168.1.20"),
         "{query}"
     );
+}
+
+#[test]
+fn web_audit_every_event_says_whether_the_proxy_was_used() {
+    for proxied in [false, true] {
+        let fake = Fake::new();
+        fake.proxied.store(proxied, Ordering::SeqCst);
+        let journal = Arc::new(Journal::default());
+        let env = env_audited(&fake, Consent::Granted, &journal);
+
+        block_on(run::run(&search_call("kernel oops arm64"), &env, ROOMY));
+        block_on(run::run(
+            &fetch_call("https://docs.example.test/a"),
+            &env,
+            ROOMY,
+        ));
+
+        for kind in [WebEventKind::Search, WebEventKind::Fetch] {
+            let events = journal.of(kind);
+            assert_eq!(events.len(), 2);
+            for event in events {
+                assert_eq!(event["via_proxy"], proxied, "{kind:?} {event}");
+            }
+        }
+    }
 }
 
 #[test]

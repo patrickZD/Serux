@@ -421,3 +421,56 @@ fn a_hand_broken_file_is_never_rewritten_by_a_delete() {
     assert!(matches!(result, Err(StoreError::InvalidDocument { .. })));
     assert_eq!(file_text(&dir), "schema_version = 1\nsurprise = 1\n");
 }
+
+#[test]
+fn a_proxy_is_read_saved_and_named_for_the_egress_check() {
+    let dir = TempDir::new();
+    let text = "schema_version = 1\nproxy = \"http://127.0.0.1:7890\"\n";
+    let config = read(&dir, text).config;
+    assert_eq!(config.proxy.as_deref(), Some("http://127.0.0.1:7890"));
+    assert_eq!(config.proxy_target(), Some(("127.0.0.1".to_owned(), 7890)));
+    let out = TempDir::new();
+    save(out.path(), &config).unwrap();
+    assert!(file_text(&out).contains("proxy = \"http://127.0.0.1:7890\""));
+    assert_eq!(load(out.path()).unwrap().config, config);
+}
+
+#[test]
+fn an_empty_or_missing_proxy_means_direct_and_is_not_written() {
+    let dir = TempDir::new();
+    let empty = read(&dir, "schema_version = 1\nproxy = \"\"\n").config;
+    assert_eq!(empty.proxy, None);
+    assert_eq!(empty.proxy_target(), None);
+    let out = TempDir::new();
+    save(out.path(), &empty).unwrap();
+    assert!(!file_text(&out).contains("proxy"));
+    assert_eq!(read(&dir, FULL).config.proxy, None);
+}
+
+#[test]
+fn a_proxy_that_is_not_http_host_port_makes_the_whole_file_unusable() {
+    for proxy in [
+        "https://127.0.0.1:7890",
+        "socks5://127.0.0.1:1080",
+        "127.0.0.1:7890",
+        "http://127.0.0.1",
+        "http://127.0.0.1:7890/",
+        "http://user:pw@127.0.0.1:7890",
+        "http://:7890",
+        "http://127.0.0.1:7890?x=1",
+    ] {
+        let text = format!("schema_version = 1\nproxy = \"{proxy}\"\n");
+        let why = problem_of(&text);
+        assert!(why.contains("proxy"), "{proxy}: {why}");
+    }
+}
+
+#[test]
+fn a_save_with_a_bad_proxy_is_refused_and_keeps_the_old_file() {
+    let dir = TempDir::new();
+    write(&dir, FULL);
+    let mut config = load(dir.path()).unwrap().config;
+    config.proxy = Some("socks5://127.0.0.1:1080".to_owned());
+    assert!(save(dir.path(), &config).is_err());
+    assert_eq!(file_text(&dir), FULL);
+}

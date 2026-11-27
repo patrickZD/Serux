@@ -112,6 +112,8 @@ pub struct SearchList {
     pub providers: Vec<ProviderView>,
     pub allowed_domains: Vec<String>,
     pub allow_private_hosts: Vec<String>,
+    /// `http://host:port` the web tools go through, if one is set.
+    pub proxy: Option<String>,
     /// Why `search.toml` was not used, when it was not. The file is left as it is.
     pub problem: Option<String>,
 }
@@ -133,6 +135,7 @@ pub fn list_in(home: &Path) -> Result<SearchList, SearchError> {
         providers: c.providers.iter().map(ProviderView::of).collect(),
         allowed_domains: c.allowed_domains,
         allow_private_hosts: c.allow_private_hosts,
+        proxy: c.proxy,
         problem: loaded.problem,
     })
 }
@@ -289,6 +292,16 @@ pub fn set_private_hosts_in(home: &Path, hosts: Vec<String>) -> Result<Vec<Strin
     Ok(config.allow_private_hosts)
 }
 
+/// The proxy of the web tools (ADR-0052). Empty text clears it; anything that is
+/// not `http://host:port` is refused and the file is left as it was.
+pub fn set_proxy_in(home: &Path, proxy: &str) -> Result<Option<String>, SearchError> {
+    let mut config = load_usable(home)?;
+    let proxy = proxy.trim();
+    config.proxy = (!proxy.is_empty()).then(|| proxy.to_owned());
+    search::save(home, &config)?;
+    Ok(config.proxy)
+}
+
 /// How "test connection" went: a status word and how long it took. Never the
 /// results, nor how many came back: the count told the person nothing (2026-11-25).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -325,9 +338,14 @@ pub async fn test_in(
         .cloned()
         .ok_or_else(|| err("notFound", "no such search service"))?;
     provider.enabled = true;
-    let service = service_for(&provider).map_err(|_| err("invalid", "the service settings"))?;
+    let service =
+        service_for(&provider, &config).map_err(|_| err("invalid", "the service settings"))?;
+    // The proxy and the private hosts go with it: the request is made the way a
+    // conversation would make it (ADR-0052 P8).
     let only = SearchConfig {
         providers: vec![provider],
+        allow_private_hosts: config.allow_private_hosts.clone(),
+        proxy: config.proxy.clone(),
         ..SearchConfig::default()
     };
     let egress = SearchEgress::new(mode_in(home), &only);
@@ -397,6 +415,11 @@ pub fn search_set_domains(domains: Vec<String>) -> Result<Vec<String>, SearchErr
 #[tauri::command]
 pub fn search_set_private_hosts(hosts: Vec<String>) -> Result<Vec<String>, SearchError> {
     set_private_hosts_in(&home()?, hosts)
+}
+
+#[tauri::command]
+pub fn search_set_proxy(proxy: String) -> Result<Option<String>, SearchError> {
+    set_proxy_in(&home()?, &proxy)
 }
 
 #[tauri::command]
@@ -785,6 +808,79 @@ mod tests {
 
         let missing = block_on(test_in(dir.path(), Some(vault), "nope"));
         assert_eq!(missing.unwrap_err().code, "notFound");
+    }
+
+    #[test]
+    fn search_commands_the_proxy_is_set_listed_cleared_and_a_bad_one_changes_nothing() {
+        let dir = TempDir::new();
+        assert_eq!(list_in(dir.path()).unwrap().proxy, None);
+
+        let set = set_proxy_in(dir.path(), " http://127.0.0.1:7890 ").unwrap();
+        assert_eq!(set.as_deref(), Some("http://127.0.0.1:7890"));
+        assert_eq!(
+            list_in(dir.path()).unwrap().proxy.as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+
+        let before = file(&dir);
+        for bad in ["socks5://127.0.0.1:1080", "127.0.0.1:7890", "http://h"] {
+            assert_eq!(set_proxy_in(dir.path(), bad).unwrap_err().code, "invalid");
+            assert_eq!(file(&dir), before, "{bad}");
+        }
+
+        assert_eq!(set_proxy_in(dir.path(), "").unwrap(), None);
+        assert_eq!(list_in(dir.path()).unwrap().proxy, None);
+        assert!(!file(&dir).contains("proxy"));
+    }
+
+    #[test]
+    fn search_commands_test_connection_goes_through_the_proxy_with_the_name_as_given() {
+        let dir = TempDir::new();
+        let (port, seen) = serve("");
+        let vault = mock_vault();
+        save_in(
+            dir.path(),
+            Some(&vault),
+            brave("Brave", KeyChange::Set("k".into())),
+        )
+        .unwrap();
+        set_proxy_in(dir.path(), &format!("http://127.0.0.1:{port}")).unwrap();
+
+        // The one-shot proxy answers 200 and the tunnel then carries no TLS, so
+        // the test fails; what matters is where it went.
+        let result = block_on(test_in(dir.path(), Some(vault), "brave")).unwrap();
+
+        // Slow machines may report a timeout here; only a success would be wrong.
+        assert_ne!(result.status, "ok");
+        let request = seen.lock().unwrap().clone();
+        assert!(
+            request.starts_with("CONNECT api.search.brave.com:443 HTTP/1.1"),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn search_commands_test_connection_to_a_loopback_service_skips_the_proxy() {
+        let dir = TempDir::new();
+        let (proxy_port, proxy_seen) = serve("");
+        let (port, seen) = serve(ONE_HIT);
+        let vault = mock_vault();
+        save_in(
+            dir.path(),
+            Some(&vault),
+            searxng("Lab", &format!("http://127.0.0.1:{port}")),
+        )
+        .unwrap();
+        set_proxy_in(dir.path(), &format!("http://127.0.0.1:{proxy_port}")).unwrap();
+
+        let result = block_on(test_in(dir.path(), Some(vault), "lab")).unwrap();
+
+        assert_eq!(result.status, "ok");
+        assert!(!seen.lock().unwrap().is_empty());
+        assert!(
+            proxy_seen.lock().unwrap().is_empty(),
+            "the proxy got nothing"
+        );
     }
 
     #[test]

@@ -1285,6 +1285,11 @@
       "add": "Add domain",
       "label": "Allowed domains"
     },
+    "proxy": {
+      "title": "Proxy",
+      "placeholder": "http://127.0.0.1:7890",
+      "label": "Proxy address"
+    },
     "hosts": {
       "title": "Private addresses the AI may reach (advanced)",
       "warning": "Only addresses on your own network. Leave it empty if unsure.",
@@ -1310,6 +1315,7 @@
       "keyRef": "the key does not belong to this service",
       "domain": "a domain must be lower case, with no port, path or *",
       "host": "a private address must look like host:port",
+      "proxy": "the proxy must look like http://host:port",
       "duplicate": "an entry appears twice",
       "duplicateId": "two services have the same id",
       "other": "check the settings"

@@ -140,9 +140,18 @@ pub struct SearchConfig {
     pub allowed_domains: Vec<String>,
     pub allow_private_hosts: Vec<String>,
     pub providers: Vec<Provider>,
+    /// `http://host:port` CONNECT proxy for `web_search` and `web_fetch`
+    /// (ADR-0052 P1). `None` means direct; an empty text in the file is `None`.
+    pub proxy: Option<String>,
 }
 
 impl SearchConfig {
+    /// Host and port of the proxy, which the egress check judges next to the
+    /// target (ADR-0052 P4).
+    pub fn proxy_target(&self) -> Option<(String, u16)> {
+        crate::endpoints::proxy_host_port(self.proxy.as_deref()?)
+    }
+
     pub fn enabled(&self) -> impl Iterator<Item = &Provider> {
         self.providers.iter().filter(|p| p.enabled)
     }
@@ -158,6 +167,9 @@ impl SearchConfig {
 
     /// Unique ids, a `default` that names one of them, and the list rules.
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(proxy) = &self.proxy {
+            crate::endpoints::check_proxy(proxy)?;
+        }
         check_list("allowed_domains", &self.allowed_domains, check_domain)?;
         check_list(
             "allow_private_hosts",
@@ -262,6 +274,9 @@ struct RawFile {
     allowed_domains: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     allow_private_hosts: Vec<String>,
+    // Top-level keys come before the `[[provider]]` tables in the written file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proxy: Option<String>,
     #[serde(default, rename = "provider")]
     providers: Vec<RawProvider>,
 }
@@ -345,6 +360,7 @@ fn parse_file(text: &str) -> Result<SearchConfig, String> {
             .map_err(|e| format!("default: {e}"))?,
         allowed_domains: raw.allowed_domains,
         allow_private_hosts: raw.allow_private_hosts,
+        proxy: raw.proxy.filter(|p| !p.is_empty()),
         providers: raw
             .providers
             .into_iter()
@@ -390,6 +406,7 @@ pub fn save(home: &Path, config: &SearchConfig) -> Result<(), StoreError> {
         default: config.default.as_ref().map(ToString::to_string),
         allowed_domains: config.allowed_domains.clone(),
         allow_private_hosts: config.allow_private_hosts.clone(),
+        proxy: config.proxy.clone(),
         providers: config.providers.iter().map(RawProvider::from).collect(),
     };
     let text = toml::to_string_pretty(&raw).map_err(|e| StoreError::InvalidDocument {

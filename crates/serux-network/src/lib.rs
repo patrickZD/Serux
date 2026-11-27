@@ -181,6 +181,21 @@ pub fn check(mode: Mode, whitelist: &[Target], target: &Target) -> Verdict {
     }
 }
 
+/// Decide whether the proxy the user configured may be connected to (ADR-0052 P4,
+/// DESIGN.md 4.18.2). The target is judged by [`check`] and the proxy here, once
+/// each. A proxy is something the user typed, so `Limited` lets it through;
+/// `Disabled` allows loopback only, like any other connection.
+pub fn check_proxy(mode: Mode, host: &str, port: u16, purpose: Purpose) -> Verdict {
+    let proxy = Target::new(host, port, purpose);
+    check(mode, std::slice::from_ref(&proxy), &proxy)
+}
+
+/// Whether `host` is this machine, as [`check`] reads it: `localhost`, a
+/// `127.0.0.0/8` address or `::1`. A name that only looks like one is not.
+pub fn is_loopback_host(host: &str) -> bool {
+    place_of(host).is_some_and(|place| is_loopback(&place))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,5 +559,68 @@ mod tests {
             &[],
             &model("api.example.com", 443)
         ));
+    }
+
+    fn proxy_ok(mode: Mode, host: &str, port: u16) -> bool {
+        check_proxy(mode, host, port, Purpose::WebFetch).is_allowed()
+    }
+
+    #[test]
+    fn a_configured_proxy_is_allowed_in_limited_and_full_mode() {
+        assert!(proxy_ok(Mode::Limited, "proxy.corp.test", 3128));
+        assert!(proxy_ok(Mode::Limited, "127.0.0.1", 7890));
+        assert!(proxy_ok(Mode::Full, "10.0.0.9", 3128));
+    }
+
+    #[test]
+    fn in_disabled_mode_only_a_loopback_proxy_is_allowed() {
+        assert!(proxy_ok(Mode::Disabled, "127.0.0.1", 7890));
+        assert!(proxy_ok(Mode::Disabled, "localhost", 7890));
+        assert!(proxy_ok(Mode::Disabled, "[::1]", 7890));
+        assert!(!proxy_ok(Mode::Disabled, "proxy.corp.test", 3128));
+        assert!(!proxy_ok(Mode::Disabled, "10.0.0.9", 3128));
+        assert_eq!(
+            check_proxy(Mode::Disabled, "10.0.0.9", 3128, Purpose::WebSearch),
+            Verdict::Deny(DenyReason::Offline)
+        );
+    }
+
+    #[test]
+    fn a_proxy_that_is_not_an_address_is_refused_in_every_mode() {
+        for mode in [Mode::Disabled, Mode::Limited, Mode::Full] {
+            assert!(!proxy_ok(mode, "", 3128));
+            assert!(!proxy_ok(mode, "127.0.0.1", 0));
+        }
+    }
+
+    #[test]
+    fn a_proxy_entry_does_not_open_the_proxy_as_a_target() {
+        // The proxy is judged on its own; it does not join the target whitelist.
+        let target = Target::new("proxy.corp.test", 3128, Purpose::WebFetch);
+        assert!(!check(Mode::Limited, &[], &target).is_allowed());
+    }
+
+    #[test]
+    fn loopback_hosts_are_named_the_way_check_reads_them() {
+        for host in [
+            "localhost",
+            "LOCALHOST.",
+            "127.0.0.1",
+            "127.8.9.1",
+            "[::1]",
+            "::1",
+        ] {
+            assert!(is_loopback_host(host), "{host}");
+        }
+        for host in [
+            "",
+            "0.0.0.0",
+            "10.0.0.1",
+            "example.com",
+            "[::2]",
+            "127.0.0.1.evil",
+        ] {
+            assert!(!is_loopback_host(host), "{host}");
+        }
     }
 }
