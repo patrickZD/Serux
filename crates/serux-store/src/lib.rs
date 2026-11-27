@@ -2,6 +2,7 @@
 
 pub mod action_output;
 pub mod chat;
+pub mod checkpoint;
 pub mod config;
 pub mod conversation;
 pub mod conversation_events;

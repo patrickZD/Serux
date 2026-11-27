@@ -235,10 +235,11 @@ product_version: v0.3
 
 ## 阶段 7 对话功能
 
-- [ ] **T146 Checkpoint 存储（AC-30 的 `conv` 部分）**
+- [x] **T146 Checkpoint 存储（AC-30 的 `conv` 部分）**
   - 验收：每条用户消息发送前、每个需要审批的动作前自动打一个 Checkpoint；存放位置和格式按 T112 写进 §4.13 的内容，每个对话最多 50 个，超出按时间裁剪；只存对话状态，不存凭据（RL-03、RL-23）；回退的后端操作把之后的条目标为“已跳过”，不删除，写 `checkpoint.rollback`，审计只追加（RL-25）；重建历史（`resume::rebuild`）时跳过的条目不进模型请求。
   - Verify：`cargo test -p serux-agent resume checkpoint`；`cargo test -p serux-store conversation`；`GATE`。
   - 依赖：C0。文件：`crates/serux-agent/src/`、`crates/serux-store/src/`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T146）”，命令和返回形状见 §4.13.3。与验收的差异：（1）验收写“类型已在 `EventType`”不符：`checkpoint.rollback` 当时不存在，T146 在 `serux-types` 加了 `CheckpointRollback`，并允许它写进对话日志；（2）设备动作的审计事件写在设备会话里，对话看不到，所以给 `DeviceSessions` 加了观察者（`set_action_observer`，改了 `device_session.rs`、`audit_queue.rs`、`lib.rs`），用来在审批卡片出现前打 `pending_action` 并累计发往设备的字节数；（3）规模超出 M：动了 `serux-types`、`serux-agent` 的 `conversation.rs` 和 `sink.rs`（`Loaded.skipped`、`Conversation::rewind`），新增 `checkpoint.rs`、`checkpoint_state.rs`、`checkpoint_commands.rs`；（4）`message_count` 取 `chat.jsonl` 行数，§4.13.3 没写清，按最简读法；（5）新增三个命令 `checkpoint_list`、`checkpoint_impact`、`checkpoint_rollback`。未做：`checkpoint_rollback` 的整条路径（`Conversation::rewind` 加磁盘折叠）没有端到端用例，`rollback_e2e` 归 T147（需要 `ai_commands` 的测试夹具，不在本任务可改范围）；对话重新打开后设备字节数只从最新 Checkpoint 起算；折叠掉的条目不再出现在重建的 `items` 里，窗口要“展开还原”需要 T147 另行读取；待审批动作的取消归 T147。
 
 - [ ] **T147 回退界面（AC-182）**
   - 验收：用户消息左上角的绿点按图 5（`.msg.user .cp`）；点开“回退到此”，弹层写明之后的消息数、工具调用数、发往设备的字节数、有没有待审批动作，并写“设备上已经执行的命令不会撤销”；回退后之后的消息折叠成“已跳过 N 条”，展开能还原；可以从回退点改写后重发；待审批的动作在回退时被取消。

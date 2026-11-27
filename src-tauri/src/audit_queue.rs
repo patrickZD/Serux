@@ -297,7 +297,18 @@ impl AuditSink for crate::device_session::DeviceSessions {
         if seen == crate::action_ledger::Observed::Skip {
             return Ok(());
         }
-        self.append_event(device, entry)
+        // Checkpoints (T146): the observer hears an action event before it is
+        // written, so a checkpoint comes before the approval card, and after.
+        let Some(observer) = self.action_observer() else {
+            return self.append_event(device, entry);
+        };
+        let (event_type, payload) = (entry.event_type, entry.payload.clone());
+        observer.before(event_type, &payload);
+        let done = self.append_event(device, entry);
+        if done.is_ok() {
+            observer.after(event_type, &payload);
+        }
+        done
     }
 }
 

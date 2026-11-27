@@ -64,6 +64,11 @@ impl ChatWriter {
         })
     }
 
+    /// The `seq` the next line gets, which is also how many lines there are.
+    pub fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
     /// The `out` line of a turn: the new redacted messages, not the history.
     pub fn append_out(
         &mut self,
@@ -221,6 +226,18 @@ mod tests {
     fn open(dir: &TempDir) -> (ChatWriter, std::path::PathBuf) {
         let path = dir.path().join("chat.jsonl");
         (ChatWriter::open(&path).unwrap(), path)
+    }
+
+    #[test]
+    fn next_seq_counts_the_lines_before_and_after_a_reopen() {
+        let dir = TempDir::new();
+        let (mut w, path) = open(&dir);
+        assert_eq!(w.next_seq(), 0);
+        w.append_out(&turn(1), "p1", &json!({"messages": []}), &[])
+            .unwrap();
+
+        assert_eq!(w.next_seq(), 1);
+        assert_eq!(ChatWriter::open(&path).unwrap().next_seq(), 1);
     }
 
     #[test]

@@ -34,6 +34,8 @@ pub enum CommandError {
     Unreadable,
     /// The conversation is the open one: start a new one first.
     InUse,
+    /// The command works on the open conversation and this is another one.
+    NotOpen,
     /// The disk refused. The window shows one general sentence.
     Failed,
 }
@@ -125,9 +127,10 @@ fn invalid(field: &str) -> CommandError {
     }
 }
 
-fn from_store(e: StoreError) -> CommandError {
+pub(crate) fn from_store(e: StoreError) -> CommandError {
     match e {
         StoreError::InvalidInput(field) => CommandError::InvalidInput { field },
+        StoreError::NotFound(_) => CommandError::NotFound,
         _ => CommandError::Failed,
     }
 }
