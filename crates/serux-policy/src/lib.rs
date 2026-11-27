@@ -11,6 +11,7 @@ mod command;
 mod decide;
 mod entries;
 mod error;
+mod keys;
 mod lexer;
 mod parse;
 mod paths;
@@ -36,9 +37,12 @@ pub use classify::{
     classify, classify_command, classify_with, Classification, CommandRisk, ProfileRule,
 };
 pub use command::{Command, Connector, RedirOp, Redirect, Word, Wrapper};
-pub use decide::{decide, ConsoleAccepts, Context, Decision, DenyReason, Source, Verdict};
+pub use decide::{
+    decide, decide_fixed, ConsoleAccepts, Context, Decision, DenyReason, Source, Verdict,
+};
 pub use entries::count as table_entry_count;
 pub use error::PolicyError;
+pub use keys::{classify_keys, parse_key, Key, KeyInput, KeyRefusal, KeyState, MAX_FUNCTION_KEY};
 pub use rules::{check_rules, match_rules, Rule, RuleHit, RuleWarning, LINUX_SHELL};
 pub use wrappers::MAX_WRAPPER_DEPTH;
 

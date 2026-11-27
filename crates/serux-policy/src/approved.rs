@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use serux_types::risk::Risk;
 
-use crate::decide::{decide, Context, Decision, DenyReason, Source, Verdict};
+use crate::decide::{decide, decide_fixed, Context, Decision, DenyReason, Source, Verdict};
 
 /// An action the model asked for: a command for a connection. The text is what the
 /// model wrote; what is sent is only ever what `Approved` carries.
@@ -166,6 +166,8 @@ pub enum ApprovalError {
     Reconfirm(PendingCard),
     /// The token is already the one of another pending action.
     NonceInUse,
+    /// The action is keys, not a command line: there is no text to edit.
+    NotEditable,
 }
 
 struct Pending {
@@ -176,6 +178,9 @@ struct Pending {
     risk: Risk,
     strong: bool,
     nonce: Nonce,
+    /// The level was given, not read from the text (keys). It is decided again
+    /// at this level when the person approves, and the text cannot be edited.
+    fixed: Option<Risk>,
 }
 
 /// The pending actions and the tokens that approve them.
@@ -199,6 +204,35 @@ impl ApprovalBook {
         nonce: Nonce,
     ) -> Result<(Decision, Outcome), ApprovalError> {
         let decision = decide(&action.command, source, ctx);
+        self.outcome_of(decision, action, source, None, nonce)
+    }
+
+    /// As `submit`, for an action whose level is known without reading text
+    /// (keys, DESIGN.md 4.8.2). `action.command` is only what the card and the
+    /// audit show; no rule is matched against it.
+    pub fn submit_fixed(
+        &mut self,
+        action: AiAction,
+        risk: Risk,
+        source: Source,
+        ctx: &Context<'_>,
+        nonce: Nonce,
+    ) -> Result<(Decision, Outcome), ApprovalError> {
+        let decision = decide_fixed(risk, source, ctx);
+        self.outcome_of(decision, action, source, Some(risk), nonce)
+    }
+
+    fn outcome_of(
+        &mut self,
+        decision: Decision,
+        action: AiAction,
+        source: Source,
+        fixed: Option<Risk>,
+        nonce: Nonce,
+    ) -> Result<(Decision, Outcome), ApprovalError> {
+        let held = |book: &mut Self, action, strong, nonce| {
+            book.hold(action, (source, decision.risk, fixed), strong, nonce)
+        };
         let outcome = match decision.verdict.clone() {
             Verdict::Allow => Outcome::Approved(Approved::new(
                 action,
@@ -207,12 +241,8 @@ impl ApprovalBook {
                 false,
             )),
             Verdict::Deny(why) => Outcome::Denied(why),
-            Verdict::Ask => {
-                Outcome::Pending(self.hold(action, source, decision.risk, false, nonce)?)
-            }
-            Verdict::AskStrong => {
-                Outcome::Pending(self.hold(action, source, decision.risk, true, nonce)?)
-            }
+            Verdict::Ask => Outcome::Pending(held(self, action, false, nonce)?),
+            Verdict::AskStrong => Outcome::Pending(held(self, action, true, nonce)?),
         };
         Ok((decision, outcome))
     }
@@ -220,8 +250,7 @@ impl ApprovalBook {
     fn hold(
         &mut self,
         action: AiAction,
-        source: Source,
-        risk: Risk,
+        (source, risk, fixed): (Source, Risk, Option<Risk>),
         strong: bool,
         nonce: Nonce,
     ) -> Result<PendingCard, ApprovalError> {
@@ -243,6 +272,7 @@ impl ApprovalBook {
                 risk,
                 strong,
                 nonce,
+                fixed,
             },
         );
         Ok(card)
@@ -260,13 +290,16 @@ impl ApprovalBook {
         ctx: &Context<'_>,
     ) -> Result<Approved<AiAction>, ApprovalError> {
         self.check(action_id, nonce, acknowledged)?;
-        let (command, source) = match self.pending.get(action_id) {
-            Some(p) => (p.action.command.clone(), p.source),
+        let (command, source, fixed) = match self.pending.get(action_id) {
+            Some(p) => (p.action.command.clone(), p.source, p.fixed),
             None => return Err(ApprovalError::UnknownAction),
         };
         // Decided again, and judged before the token is used up: a refusal ends the
         // pending action, a missing acknowledgement leaves it for the right answer.
-        let now = decide(&command, source, ctx);
+        let now = match fixed {
+            Some(risk) => decide_fixed(risk, source, ctx),
+            None => decide(&command, source, ctx),
+        };
         match now.verdict {
             Verdict::Deny(why) => {
                 self.pending.remove(action_id);
@@ -303,6 +336,9 @@ impl ApprovalBook {
             .ok_or(ApprovalError::UnknownAction)?;
         if !shown.nonce.matches(nonce) {
             return Err(ApprovalError::BadNonce);
+        }
+        if shown.fixed.is_some() {
+            return Err(ApprovalError::NotEditable);
         }
         let (shown_risk, was_strong, source) = (shown.risk, shown.strong, shown.source);
         let now = decide(edited_command, source, ctx);

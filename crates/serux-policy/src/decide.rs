@@ -9,6 +9,7 @@ use serux_types::risk::Risk;
 
 use crate::analyze;
 use crate::classify::{classify_with, Classification, ProfileRule};
+use crate::command::Command;
 use crate::rules::{match_rules, Rule, RuleHit};
 
 /// Where an action comes from.
@@ -78,7 +79,8 @@ pub struct Decision {
 pub fn decide(command: &str, source: Source, ctx: &Context<'_>) -> Decision {
     let classification = classify_with(command, ctx.profile);
     let risk = classification.risk;
-    let (verdict, hit) = verdict_for(command, source, risk, ctx);
+    let commands = analyze(command).unwrap_or_default();
+    let (verdict, hit) = verdict_for(&commands, source, risk, ctx);
     Decision {
         verdict,
         risk,
@@ -87,7 +89,29 @@ pub fn decide(command: &str, source: Source, ctx: &Context<'_>) -> Decision {
     }
 }
 
-fn verdict_for(command: &str, source: Source, risk: Risk, ctx: &Context<'_>) -> (Verdict, RuleHit) {
+/// Decide an action whose level is already known, such as keys (DESIGN.md
+/// 4.8.2): the same matrix as a command, with no rules, because rules are
+/// written about command lines and a key has none.
+pub fn decide_fixed(risk: Risk, source: Source, ctx: &Context<'_>) -> Decision {
+    let (verdict, hit) = verdict_for(&[], source, risk, ctx);
+    Decision {
+        verdict,
+        risk,
+        hit,
+        classification: Classification {
+            risk,
+            commands: Vec::new(),
+            unparsed: None,
+        },
+    }
+}
+
+fn verdict_for(
+    commands: &[Command],
+    source: Source,
+    risk: Risk,
+    ctx: &Context<'_>,
+) -> (Verdict, RuleHit) {
     // observe mode refuses every action the model sends; a click is another source.
     if ctx.mode == Mode::Observe && source != Source::UserClickedSuggestion {
         return (Verdict::Deny(DenyReason::ObserveMode), RuleHit::None);
@@ -98,8 +122,7 @@ fn verdict_for(command: &str, source: Source, risk: Risk, ctx: &Context<'_>) -> 
     if risk == Risk::R3 {
         return (Verdict::Deny(DenyReason::Forbidden), RuleHit::None);
     }
-    let commands = analyze(command).unwrap_or_default();
-    let hit = match_rules(ctx.rules, ctx.console_kind, &commands);
+    let hit = match_rules(ctx.rules, ctx.console_kind, commands);
     if let RuleHit::Deny(id) = &hit {
         return (Verdict::Deny(DenyReason::Rule(id.clone())), hit);
     }

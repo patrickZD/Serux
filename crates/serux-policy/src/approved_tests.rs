@@ -436,3 +436,117 @@ fn proposing_an_action_id_again_replaces_it_and_the_old_token_stops_working() {
         .expect("approved");
     assert_eq!(approved.action().command, "touch /tmp/y");
 }
+
+// --- actions whose level is already known (keys) ---------------------------------
+
+fn fixed(
+    book: &mut ApprovalBook,
+    risk: serux_types::risk::Risk,
+    mode: Mode,
+    rules: &[Rule],
+    byte: u8,
+) -> Outcome {
+    let (_, outcome) = book
+        .submit_fixed(
+            action("k1", "ctrl_c"),
+            risk,
+            Source::Ai,
+            &ctx(mode, rules),
+            nonce(byte),
+        )
+        .expect("submit");
+    outcome
+}
+
+#[test]
+fn a_fixed_level_goes_through_the_same_matrix_as_a_command() {
+    use serux_types::risk::Risk::{R3, U};
+    let mut book = ApprovalBook::new();
+    assert!(matches!(
+        fixed(&mut book, R0, Mode::Ask, &[], 40),
+        Outcome::Approved(_)
+    ));
+    assert!(matches!(
+        fixed(&mut book, R1, Mode::Ask, &[], 41),
+        Outcome::Pending(_)
+    ));
+    assert!(matches!(
+        fixed(&mut book, R1, Mode::Auto, &[], 42),
+        Outcome::Approved(_)
+    ));
+    assert!(matches!(
+        fixed(&mut book, U, Mode::Auto, &[], 43),
+        Outcome::Pending(_)
+    ));
+    assert!(matches!(
+        fixed(&mut book, R3, Mode::Auto, &[], 44),
+        Outcome::Denied(DenyReason::Forbidden)
+    ));
+    assert!(matches!(
+        fixed(&mut book, R0, Mode::Observe, &[], 45),
+        Outcome::Denied(DenyReason::ObserveMode)
+    ));
+    match fixed(&mut book, R2, Mode::Auto, &[], 46) {
+        Outcome::Pending(card) => assert!(card.strong, "no mode skips R2"),
+        other => panic!("wanted a strong card, got {other:?}"),
+    }
+}
+
+#[test]
+fn rules_are_about_command_lines_and_do_not_apply_to_keys() {
+    // The text of the action is `ctrl_c`; a rule that matches it as a command
+    // must not deny a key.
+    let rules = [deny_rule("ctrl_c")];
+    let mut book = ApprovalBook::new();
+    assert!(matches!(
+        fixed(&mut book, R0, Mode::Ask, &rules, 47),
+        Outcome::Approved(_)
+    ));
+}
+
+#[test]
+fn a_fixed_action_is_approved_at_its_level_and_decided_again_on_redeeming() {
+    let mut book = ApprovalBook::new();
+    let Outcome::Pending(card) = fixed(&mut book, R1, Mode::Ask, &[], 48) else {
+        panic!("wanted a card");
+    };
+    // The mode changed to observe while the card was open.
+    let err = book
+        .redeem("k1", card.nonce.as_str(), false, &ctx(Mode::Observe, &[]))
+        .unwrap_err();
+    assert_eq!(err, ApprovalError::Denied(DenyReason::ObserveMode));
+
+    let Outcome::Pending(card) = fixed(&mut book, R1, Mode::Ask, &[], 49) else {
+        panic!("wanted a card");
+    };
+    let approved = book
+        .redeem("k1", card.nonce.as_str(), false, &ctx(Mode::Ask, &[]))
+        .expect("approved");
+    assert_eq!(approved.risk(), R1);
+    assert_eq!(approved.approver(), Approver::Person);
+}
+
+#[test]
+fn a_fixed_action_cannot_be_edited_into_a_command() {
+    let mut book = ApprovalBook::new();
+    let Outcome::Pending(card) = fixed(&mut book, R1, Mode::Ask, &[], 50) else {
+        panic!("wanted a card");
+    };
+    let err = book
+        .redeem_edited(
+            "k1",
+            card.nonce.as_str(),
+            "reboot",
+            true,
+            &ctx(Mode::Ask, &[]),
+            nonce(51),
+        )
+        .unwrap_err();
+    assert_eq!(err, ApprovalError::NotEditable);
+    // Still pending, and the command text was not replaced.
+    assert!(book.is_pending("k1"));
+    let approved = book
+        .redeem("k1", card.nonce.as_str(), false, &ctx(Mode::Ask, &[]))
+        .expect("approved");
+    assert_eq!(approved.action().command, "ctrl_c");
+}
