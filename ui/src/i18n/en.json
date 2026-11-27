@@ -750,7 +750,7 @@
     "save": "Save",
     "skip": "Do not save",
     "title": "Save the password for {{target}}?",
-    "where": "The password is kept in the system credential store. Serux keeps no copy of its own."
+    "where": "The password is kept in the system credential store."
   },
   "savedLogins": {
     "deleteLabel": "Delete the saved login password of {{user}}",
@@ -983,7 +983,7 @@
         "R0": "Read only, changes nothing",
         "R1": "Changes the device, can be undone",
         "R2": "May not be undoable, or drops the connection",
-        "U": "Risk unknown, treated with care"
+        "U": "Risk unknown"
       },
       "command": "Command",
       "purpose": "Purpose",

@@ -16,6 +16,51 @@ function md(text: string) {
   return render(<Markdown text={text} />).container;
 }
 
+describe("addresses an answer writes without link syntax", () => {
+  const links = (c: HTMLElement) => [...c.querySelectorAll("a[role=link]")].map((a) => a.textContent);
+
+  it("a bare address in a sentence is a link, without the full stop that ends the sentence", () => {
+    const c = md("See https://docs.example.org/guide/start. Then reboot.");
+    expect(links(c)).toEqual(["https://docs.example.org/guide/start"]);
+    expect(c.textContent).toContain("start. Then reboot.");
+  });
+
+  it("an address alone in backticks is a link and keeps the look of code", () => {
+    const c = md("Open `https://docs.example.org/a` first.");
+    expect(links(c)).toEqual(["https://docs.example.org/a"]);
+    expect(c.querySelector("a code")).not.toBeNull();
+  });
+
+  it("code that is more than an address stays code", () => {
+    const c = md("Run `curl https://docs.example.org/a` now.");
+    expect(links(c)).toEqual([]);
+    expect(c.querySelector("code")?.textContent).toBe("curl https://docs.example.org/a");
+  });
+
+  it("an address that may not be opened stays text with its address visible", () => {
+    const c = md("Try http://127.0.0.1:8080/ and `file:///etc/passwd` and https://user:pw@example.org/x");
+    expect(links(c)).toEqual([]);
+    expect(c.textContent).toContain("127.0.0.1:8080");
+  });
+
+  it("an address inside a link keeps the link's own text", () => {
+    const c = md("[the guide](https://docs.example.org/guide)");
+    // The host is added after text that does not name it (DESIGN.md 4.9.15).
+    expect(links(c)).toEqual(["the guide (docs.example.org)"]);
+  });
+
+  it("an address in the text of a link does not make a second link inside it", () => {
+    const c = md("[see https://docs.example.org/a](https://docs.example.org/a)");
+    expect(c.querySelectorAll("a a")).toHaveLength(0);
+    expect(links(c)).toHaveLength(1);
+  });
+
+  it("an address inside a fenced block is not a link", () => {
+    const c = md("```\nhttps://docs.example.org/a\n```");
+    expect(links(c)).toEqual([]);
+  });
+});
+
 describe("Markdown blocks", () => {
   it("makes paragraphs and keeps single line breaks", () => {
     const c = md("one\ntwo\n\nthree");

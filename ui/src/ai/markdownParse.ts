@@ -238,7 +238,8 @@ function bracket(s: string, at: number, depth: number): { node: Inline; next: nu
   }
   const link = s[at] === "[" ? matchAt(LINK, s, at) : null;
   if (link !== null) {
-    const c = parseInline(link[1] ?? "", depth + 1);
+    // No second link inside the text of a link.
+    const c = parseInlineNodes(link[1] ?? "", depth + 1);
     return { node: { t: "link", c, url: link[2] ?? "" }, next: at + link[0].length };
   }
   return null;
@@ -259,8 +260,52 @@ function special(s: string, at: number, depth: number): { node: Inline; next: nu
   }
 }
 
+const BARE_URL = /https?:\/\/[^\s<>"'`()[\]]+/g;
+/** What ends a sentence, and is not part of the address in front of it. */
+const URL_TAIL = /[.,;:!?，。；：！？、）)]+$/;
+
+/** A whole code span that is only an address. */
+function onlyAddress(s: string): boolean {
+  return /^https?:\/\/[^\s<>"'`]+$/.test(s);
+}
+
+/**
+ * The addresses in plain text become links; the rest stays text. A link whose
+ * address may not be opened is drawn as text with the address by the renderer
+ * (DESIGN.md 4.9.15), so nothing here decides what is safe.
+ */
+function autolink(nodes: Inline[]): Inline[] {
+  const out: Inline[] = [];
+  for (const node of nodes) {
+    if (node.t === "code" && onlyAddress(node.s)) {
+      out.push({ t: "link", c: [node], url: node.s });
+    } else if (node.t !== "text") {
+      out.push(node);
+    } else {
+      let from = 0;
+      for (const hit of node.s.matchAll(BARE_URL)) {
+        const url = hit[0].replace(URL_TAIL, "");
+        const at = hit.index ?? 0;
+        if (at > from) {
+          out.push({ t: "text", s: node.s.slice(from, at) });
+        }
+        out.push({ t: "link", c: [{ t: "text", s: url }], url });
+        from = at + url.length;
+      }
+      if (from < node.s.length) {
+        out.push({ t: "text", s: node.s.slice(from) });
+      }
+    }
+  }
+  return out;
+}
+
 /** Inline nodes of one line (or of text with newlines kept as characters). */
 export function parseInline(s: string, depth: number): Inline[] {
+  return autolink(parseInlineNodes(s, depth));
+}
+
+function parseInlineNodes(s: string, depth: number): Inline[] {
   const out: Inline[] = [];
   let buf = "";
   const flush = () => {

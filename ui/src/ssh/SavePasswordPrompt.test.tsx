@@ -45,7 +45,7 @@ describe("SavePasswordPrompt (DESIGN.md 4.14.2, AC-154)", () => {
   it("says where the password goes and shows no password", () => {
     setup();
     expect(dialog().textContent).toContain(
-      "The password is kept in the system credential store. Serux keeps no copy of its own.",
+      "The password is kept in the system credential store.",
     );
     expect(dialog().querySelector("input[type='password']")).toBeNull();
   });
