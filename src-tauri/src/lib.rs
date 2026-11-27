@@ -28,6 +28,7 @@ pub mod endpoint_test;
 mod exec_e2e;
 pub mod export_commands;
 pub mod external_link;
+pub mod host_stats;
 pub mod keymap_commands;
 pub mod local_shell;
 #[cfg(test)]
@@ -100,6 +101,7 @@ macro_rules! app_handler {
             ssh_commands::session_open_ssh,
             ssh_commands::session_reconnect,
             ssh_commands::session_answer,
+            host_stats::host_sample,
             keymap_commands::keymap_get,
             keymap_commands::keymap_set,
             settings::settings_get,
@@ -190,6 +192,7 @@ pub fn run() {
         .manage(ssh_commands::SshConnections::default())
         .manage(std::sync::Arc::new(ssh_prompt::Prompts::default()))
         .manage(pending)
+        .manage(host_stats::HostSamplerState::default())
         .setup(|app| {
             use tauri::Manager;
             // A device list that cannot be read stops the app instead of

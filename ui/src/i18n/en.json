@@ -214,6 +214,12 @@
       "reconnecting": "Reconnecting"
     },
     "statusBar": "Status",
+    "host": {
+      "title": "This computer · the one running Serux",
+      "cpu": "CPU",
+      "gpu": "GPU",
+      "memory": "RAM"
+    },
     "bar": {
       "rxShort": "RX {{size}}",
       "txShort": "TX {{size}}",

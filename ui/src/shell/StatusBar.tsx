@@ -8,6 +8,7 @@ import { formatBytes, type ConnectionStats, type StatsStore } from "../terminal/
 import type { Charset, ViewChoice } from "../terminal/ViewSwitch";
 import type { ViewPrefs } from "../terminal/viewPrefs";
 import type { SessionView } from "./api";
+import { HostStats } from "./HostStats";
 
 /** The switch for the time column. A device connection and a local terminal both have one. */
 function TimesSwitch({ showTimes, onChange }: { showTimes: boolean; onChange: (on: boolean) => void }) {
@@ -123,6 +124,7 @@ export function StatusBar({
   if (tab === undefined) {
     return (
       <footer className="srx-statusbar" role="contentinfo" aria-label={t("shell.statusBar")}>
+        <HostStats />
         <div className="srx-statusbar__right">{sessionsView}</div>
       </footer>
     );
@@ -131,6 +133,7 @@ export function StatusBar({
   return (
     <footer className="srx-statusbar" role="contentinfo" aria-label={t("shell.statusBar")}>
       <Facts stats={facts} />
+      <HostStats />
       <div className="srx-statusbar__right">
         {/* A local terminal is shown as UTF-8 text: no HEX view and no encoding to choose.
             Its time column is drawn like a device's, so it has the same switch. */}
