@@ -30,7 +30,11 @@ use time::OffsetDateTime;
 
 #[path = "terminal_exec.rs"]
 mod exec;
-pub(crate) use exec::{TermError, TermRun};
+pub(crate) use exec::{KeysError, KeysReport, KeysRun, TermError, TermRun};
+
+#[cfg(test)]
+#[path = "terminal_keys_tests.rs"]
+mod keys_tests;
 
 /// How often the stream loop looks at its stop flag while the port is silent.
 const STOP_CHECK: Duration = Duration::from_millis(50);
@@ -334,6 +338,32 @@ impl Sessions {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(AiRun {
             command: command.to_owned(),
+            since: Instant::now(),
+        });
+        Ok(flag)
+    }
+
+    /// As `acquire_ai`, for keys: no shell prompt is needed, only that the person
+    /// holds the lease and has stopped typing. `label` is what the banner shows.
+    pub fn acquire_ai_keys(
+        &self,
+        id: &str,
+        action_id: &str,
+        label: &str,
+    ) -> Result<TakeoverFlag, LeaseError> {
+        let session = self.get(id).ok_or(LeaseError::NoSession)?;
+        let now = session.now_ms();
+        let flag = session
+            .lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .acquire_ai_keys(action_id, now)
+            .map_err(LeaseError::Denied)?;
+        *session
+            .ai_run
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(AiRun {
+            command: label.to_owned(),
             since: Instant::now(),
         });
         Ok(flag)

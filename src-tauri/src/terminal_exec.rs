@@ -6,18 +6,73 @@
 //! and lets both go again, whatever happens, including when the future is
 //! dropped by a stop (RL-05).
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serux_console::{
-    run_serial, ActionLog, Channel as WireChannel, Denied, SerialError, SerialReport, SerialRun,
+    execute, run_serial, ActionLog, Channel as WireChannel, ConsoleState, Denied, ExecError,
+    Finish, SendPlan, SerialError, SerialReport, SerialRun, TakeoverFlag,
 };
 use serux_policy::{AiAction, Approved};
+use serux_types::status::ActionStatus;
 
 use super::{LeaseError, Session, Sessions};
 
 /// `<INTERRUPT_GRACE_MS>` (tasks/v0.3/spec.md).
 const INTERRUPT_GRACE: Duration = Duration::from_millis(2000);
+
+/// What typing keys needs besides the approval.
+pub struct KeysRun<'a> {
+    pub id: &'a str,
+    pub approved: Approved<AiAction>,
+    /// The bytes of the keys, as a terminal sends them.
+    pub bytes: Vec<u8>,
+    /// What the audit and the banner say: the key names, or the text.
+    pub sent_text: String,
+    pub channel: WireChannel,
+    /// How long the console is given to answer before the keys are called done.
+    pub settle: Duration,
+    pub log: &'a dyn ActionLog,
+}
+
+/// What came of typing keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeysReport {
+    pub action_id: String,
+    /// Always `unknown`: keys have no end signal (DESIGN.md 3.5, RL-09).
+    pub status: ActionStatus,
+    pub taken_over: bool,
+    /// `false` when `action.finished` could not be written. The keys were sent.
+    pub finish_audited: bool,
+    /// The console state once it had settled.
+    pub state_after: ConsoleState,
+}
+
+/// Why nothing was typed.
+#[derive(Debug)]
+pub enum KeysError {
+    NoSession,
+    /// Someone else holds the connection, or the person is typing.
+    Denied(Denied),
+    /// The audit could not be written (nothing was sent), or the link refused.
+    Exec(ExecError),
+}
+
+/// How often a takeover is looked for while the console settles (RL-05).
+const SETTLE_POLL: Duration = Duration::from_millis(20);
+
+/// Wait `settle`, or less when the person takes over. `true` for a takeover.
+async fn wait_or_takeover(flag: &TakeoverFlag, settle: Duration) -> bool {
+    let end = Instant::now() + settle;
+    while Instant::now() < end {
+        if flag.load(Ordering::SeqCst) {
+            return true;
+        }
+        tokio::time::sleep(SETTLE_POLL.min(end - Instant::now())).await;
+    }
+    flag.load(Ordering::SeqCst)
+}
 
 /// What a terminal run needs besides the approval.
 pub struct TermRun<'a> {
@@ -63,6 +118,67 @@ impl Drop for Cleanup<'_> {
 }
 
 impl Sessions {
+    /// Type approved keys into the terminal `run.id` (T138). The audit is written
+    /// before the bytes (`serux_console::execute`, RL-10), the lease is the same
+    /// one a command takes, and it is let go however this ends, including when the
+    /// future is dropped by a stop (RL-05).
+    ///
+    /// A key has no end signal, so the result is only what was observed: bytes were
+    /// sent and then the console was given `run.settle` to answer, so the status is
+    /// `unknown` and never `succeeded` (RL-09). The caller reads the console state
+    /// afterwards to say what the keys did.
+    pub(crate) async fn type_ai(&self, run: KeysRun<'_>) -> Result<KeysReport, KeysError> {
+        let session = self.get(run.id).ok_or(KeysError::NoSession)?;
+        let action_id = run.approved.action().id.clone();
+        let flag = self
+            .acquire_ai_keys(run.id, &action_id, &run.sent_text)
+            .map_err(|e| match e {
+                LeaseError::NoSession => KeysError::NoSession,
+                LeaseError::Denied(d) => KeysError::Denied(d),
+            })?;
+        let _cleanup = Cleanup {
+            sessions: self,
+            session: Arc::clone(&session),
+            id: run.id,
+            action_id,
+            folding: false,
+        };
+        let plan = SendPlan {
+            channel: run.channel,
+            wire: run.bytes,
+            sent_text: run.sent_text,
+            write_owner: "ai".to_owned(),
+        };
+        let began = Instant::now();
+        let started =
+            execute(run.approved, plan, &*session.link, run.log).map_err(KeysError::Exec)?;
+        let action_id = started.action_id().to_owned();
+        let taken_over = wait_or_takeover(&flag, run.settle).await;
+        let status = ActionStatus::Unknown;
+        let reason = taken_over.then(|| "taken_over".to_owned());
+        let finish_audited = started
+            .finish(
+                run.log,
+                Finish {
+                    status,
+                    exit_code: None,
+                    duration_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    output_bytes: 0,
+                    truncated_bytes: 0,
+                    async_kernel_lines: 0,
+                    reason,
+                },
+            )
+            .is_ok();
+        Ok(KeysReport {
+            action_id,
+            status,
+            taken_over,
+            finish_audited,
+            state_after: session.console_state(),
+        })
+    }
+
     /// Run one approved command on the terminal `run.id`.
     pub(crate) async fn run_ai(&self, run: TermRun<'_>) -> Result<SerialReport, TermError> {
         let session = self.get(run.id).ok_or(TermError::NoSession)?;

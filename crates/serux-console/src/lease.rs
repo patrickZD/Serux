@@ -91,6 +91,26 @@ impl WriteLease {
             return Err(Denied::Held(self.holder.clone()));
         }
         state.check_run_command().map_err(Denied::NotIdle)?;
+        self.take_for_ai(action_id, now_ms)
+    }
+
+    /// The AI asks for the lease to type keys. A command waits for a shell prompt;
+    /// keys are for what is not at one (a pager, a boot log, a menu), so only the
+    /// other two conditions hold: nobody else has it and the person has stopped
+    /// typing. Whether the keys fit the state is the policy's to judge.
+    pub fn acquire_ai_keys(
+        &mut self,
+        action_id: &str,
+        now_ms: u64,
+    ) -> Result<TakeoverFlag, Denied> {
+        if self.holder != Holder::User {
+            return Err(Denied::Held(self.holder.clone()));
+        }
+        self.take_for_ai(action_id, now_ms)
+    }
+
+    /// The person must have stopped typing; then the AI holds it.
+    fn take_for_ai(&mut self, action_id: &str, now_ms: u64) -> Result<TakeoverFlag, Denied> {
         if let Some(last) = self.last_key_ms {
             let quiet_since = now_ms.saturating_sub(last);
             if quiet_since < USER_IDLE_MS {

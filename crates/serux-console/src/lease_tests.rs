@@ -183,3 +183,49 @@ fn lease_the_system_holds_it_to_send_the_interrupt_of_a_stop() {
     assert!(lease.release_system("stop"));
     assert_eq!(lease.holder(), &Holder::User);
 }
+
+// --- keys: the same lease, without the shell prompt (T138) ------------------------
+
+#[test]
+fn lease_keys_are_taken_in_any_state_the_policy_accepts_them_in() {
+    for state in [
+        ConsoleState::Unknown,
+        ConsoleState::BootLog,
+        ConsoleState::ShellIdle,
+        ConsoleState::Pager,
+        ConsoleState::Busy,
+        ConsoleState::FullscreenTui,
+    ] {
+        let mut lease = quiet();
+        assert!(lease.acquire_ai_keys("k1", LATER).is_ok(), "{state:?}");
+        assert_eq!(lease.holder(), &ai("k1"));
+    }
+}
+
+#[test]
+fn lease_keys_still_wait_for_the_person_and_for_other_holders() {
+    let mut lease = WriteLease::new();
+    lease.user_key(100).expect("the person holds it");
+    assert!(matches!(
+        lease.acquire_ai_keys("k1", 100 + USER_IDLE_MS - 1),
+        Err(Denied::UserTyping { .. })
+    ));
+    let mut lease = quiet();
+    lease
+        .acquire_ai("a1", ConsoleState::ShellIdle, LATER)
+        .expect("a command holds it");
+    assert_eq!(
+        lease.acquire_ai_keys("k1", LATER).unwrap_err(),
+        Denied::Held(ai("a1"))
+    );
+}
+
+#[test]
+fn lease_a_takeover_stops_keys_like_any_action() {
+    let mut lease = quiet();
+    let flag = lease.acquire_ai_keys("k1", LATER).expect("keys");
+    assert!(!flag.load(Ordering::SeqCst));
+    assert_eq!(lease.takeover(), Some(ai("k1")));
+    assert!(flag.load(Ordering::SeqCst));
+    assert_eq!(lease.holder(), &Holder::User);
+}
