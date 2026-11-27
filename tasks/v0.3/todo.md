@@ -203,6 +203,7 @@ product_version: v0.3
   - 验收：状态栏常驻显示模式，点击切换，对下一个动作生效；写 `mode.changed`，会话里追加一条系统消息，工具列表字节不变；`auto` 在连接断开重连后回到 `ask`；设备默认模式取 `default_mode`（T124）；`observe` 下 AI 建议的命令旁有“执行”按钮，前端只传 `suggestion_id`，点击后照常分类和判定（ADR-0042）。
   - Verify：`npm test -- StatusBar AiPanel`；`cargo test -p serux-app mode`；`GATE`。
   - 依赖：T139、T124。文件：`ui/src/shell/StatusBar.tsx`、`ui/src/ai/`、`src-tauri/src/`、测试。规模：M。
+  - 待维护者批准后再做（2026-11-27）：（1）`serux-policy::decide` 增加来源 `UserClickedSuggestion`，`observe` 下 AI 来源仍拒绝，点击来源按风险等级判定（ADR-0042 写明需要评审，CLAUDE.md 列为 Ask first）；（2）建议命令由后端从助手消息的围栏代码块取出并分配 `suggestion_id`，对话记录要多一种条目，属于磁盘格式变更；（3）`mode.changed` 的系统消息也是对话记录里的新条目，同上。
 
 - [x] **T142 停止与本轮动作清单（AC-169）**
   - 验收：有待审批和运行中的动作时点停止，`<STOP_LATENCY_MS>` 内待审批为 `cancelled`，运行中的按 §4.7.4 为 `cancelled` 或 `unknown`，写入权回到 FAE；断开模型网络后结果相同；“停止并中断”发配置文件的中断序列；AI 面板列出本轮已执行、未执行、结果未知的动作；写 `stop`。
