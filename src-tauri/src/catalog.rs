@@ -330,6 +330,20 @@ impl CatalogState {
         .map(|_| ())
     }
 
+    /// Keep a rule on a device, in `devices.json` (DESIGN.md 4.8.3). Written before
+    /// it is kept, so a failed write leaves the rules as they were.
+    pub fn add_device_rule(
+        &self,
+        id: &DeviceId,
+        rule: serux_store::rules::StoredRule,
+    ) -> Result<(), CatalogError> {
+        self.change(|books| {
+            books.devices.add_rule(id, rule)?;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
     /// Forget a saved password in `devices.json`.
     pub fn remove_ssh_password(
         &self,
@@ -869,6 +883,30 @@ mod tests {
             (after.devices[0].id.as_str(), after.devices[0].name.as_str()),
             ("thor-a", "Orin B")
         );
+    }
+
+    #[test]
+    fn a_device_rule_is_kept_on_disk_and_a_second_one_replaces_it() {
+        use serux_store::rules::StoredRule;
+        use serux_types::permission::RuleDecision;
+        let home = Home::new("dev-rule");
+        let s = state(&home);
+        s.create_device(form("Thor A")).unwrap();
+        let rule = |pattern: &str| StoredRule {
+            id: "device-allow-mkdir".to_owned(),
+            decision: RuleDecision::Allow,
+            console: Some("linux_shell".to_owned()),
+            pattern: pattern.to_owned(),
+            note: None,
+        };
+        let id = DeviceId::new("thor-a").unwrap();
+        s.add_device_rule(&id, rule("mkdir *")).unwrap();
+        s.add_device_rule(&id, rule("mkdir *")).unwrap();
+
+        let reopened = state(&home);
+        let rules = reopened.device("thor-a").unwrap().rules;
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].pattern, "mkdir *");
     }
 
     #[test]

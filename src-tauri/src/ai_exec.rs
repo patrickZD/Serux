@@ -52,6 +52,9 @@ pub struct AiExec {
     redactor: Arc<dyn Redactor + Send + Sync>,
     approvals: Arc<dyn Approvals>,
     book: Mutex<ApprovalBook>,
+    /// Rules from "don't ask again this session": memory only, gone with the app
+    /// (DESIGN.md 4.8.3, session layer).
+    session_rules: Mutex<Vec<Rule>>,
 }
 
 impl AiExec {
@@ -65,6 +68,7 @@ impl AiExec {
             redactor,
             approvals,
             book: Mutex::new(ApprovalBook::default()),
+            session_rules: Mutex::new(Vec::new()),
         }
     }
 
@@ -166,6 +170,13 @@ impl AiExec {
         if let Ok(loaded) = serux_store::rules::load(self.env.home()) {
             rules.extend(loaded.rules.iter().map(|r| to_rule(r, RuleLayer::User)));
         }
+        rules.extend(
+            self.session_rules
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .cloned(),
+        );
         let mut mode = Mode::Ask;
         if let Ok(d) = self.env.catalog().device(device) {
             rules.extend(d.rules.iter().map(|r| to_rule(r, RuleLayer::Device)));
@@ -213,7 +224,42 @@ impl AiExec {
             req.cancel.clone(),
         )
         .await?;
+        self.keep_choice(&req, &approval, &audit);
         self.execute(&req, route, approval, &audit).await
+    }
+
+    /// What the person asked to remember on the card. A rule that cannot be made
+    /// or written is dropped: the command they approved still runs.
+    fn keep_choice(&self, req: &RunRequest, approval: &Approval, audit: &ActionAudit<'_>) {
+        let Some(scope) = approval.remember else {
+            return;
+        };
+        let action = approval.approved.action();
+        let _ = crate::ai_remember::remember(
+            scope,
+            &action.command,
+            audit,
+            &action.id,
+            &action.connection,
+            |stored, layer| match layer {
+                RuleLayer::Device => {
+                    let id = serux_types::ids::DeviceId::new(&req.device).map_err(|_| ())?;
+                    self.env
+                        .catalog()
+                        .add_device_rule(&id, stored)
+                        .map_err(|_| ())
+                }
+                _ => {
+                    let mut rules = self
+                        .session_rules
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    rules.retain(|r| r.id != stored.id);
+                    rules.push(to_rule(&stored, layer));
+                    Ok(())
+                }
+            },
+        );
     }
 
     async fn execute(

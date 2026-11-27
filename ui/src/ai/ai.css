@@ -1267,6 +1267,12 @@ button.srx-ai__stp:hover {
   --srx-ap: var(--srx-risk-r2);
 }
 
+/* The main button takes the colour of its card. */
+.srx-ai__ap .srx-ai__stp-btn--main {
+  color: var(--srx-bg-base);
+  background: var(--srx-ap);
+}
+
 .srx-ai__ap-rk {
   margin-left: auto;
   padding: 1px 6px;
@@ -1335,25 +1341,4 @@ button.srx-ai__stp:hover {
   background: var(--srx-bg-base);
   border: 1px solid var(--srx-line);
   border-radius: 4px;
-}
-
-.srx-ai__ap-rem {
-  display: flex;
-  gap: 14px;
-  margin-top: 6px;
-}
-
-.srx-ai__ap-rem button {
-  padding: 0;
-  font-size: 11px;
-  color: var(--srx-fg-muted);
-  background: none;
-  border: 0;
-  border-bottom: 1px dotted var(--srx-fg-muted);
-  cursor: pointer;
-}
-
-.srx-ai__ap-rem button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }

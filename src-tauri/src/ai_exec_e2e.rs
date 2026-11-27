@@ -439,3 +439,6 @@ mod console_e2e;
 
 #[path = "ai_login_e2e.rs"]
 mod login_e2e;
+
+#[path = "ai_remember_e2e.rs"]
+mod remember_e2e;
