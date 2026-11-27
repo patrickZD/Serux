@@ -1577,7 +1577,13 @@ fn local_shell_isolation_the_model_request_never_names_a_local_terminal() {
     let names: Vec<_> = req.tools.iter().map(|t| t.name).collect();
     assert_eq!(
         names,
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_action_output",
+            "run_command"
+        ]
     );
     let tools = format!("{:?}", req.tools);
     for needle in ["pty:", "local", "Local"] {

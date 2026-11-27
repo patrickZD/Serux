@@ -86,6 +86,20 @@ pub trait Approvals: Send + Sync {
     fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer>;
 }
 
+/// The approver until the card exists (T139): every command that needs the
+/// person is refused, so nothing is approved without them (RL-02).
+pub struct RefuseAll;
+
+impl Approvals for RefuseAll {
+    fn ask<'a>(&'a self, _card: Card, _cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
+        Box::pin(async {
+            Answer::Reject {
+                reason: "审批界面还不可用，这条命令需要用户确认，请用户在终端里手动执行".to_owned(),
+            }
+        })
+    }
+}
+
 /// A command that may be sent, with the decision it was based on.
 #[derive(Debug)]
 pub struct Approval {
@@ -97,7 +111,7 @@ pub struct Approval {
 /// (RL-03), and a write that fails is a refusal.
 struct Trail<'a> {
     log: &'a dyn ActionLog,
-    redactor: &'a dyn Redactor,
+    redactor: &'a (dyn Redactor + Sync),
     action_id: &'a str,
     connection: &'a str,
 }
@@ -250,9 +264,9 @@ pub async fn approve(
     action_id: &str,
     call: &RunCommand,
     log: &dyn ActionLog,
-    redactor: &dyn Redactor,
+    redactor: &(dyn Redactor + Sync),
     approvals: &dyn Approvals,
-    nonces: &mut dyn FnMut() -> Nonce,
+    nonces: &mut (dyn FnMut() -> Nonce + Send),
     cancel: Arc<AtomicBool>,
 ) -> Result<Approval, Rejection> {
     let trail = Trail {
@@ -307,7 +321,7 @@ async fn ask_person(
     call: &RunCommand,
     trail: &Trail<'_>,
     approvals: &dyn Approvals,
-    nonces: &mut dyn FnMut() -> Nonce,
+    nonces: &mut (dyn FnMut() -> Nonce + Send),
     cancel: Arc<AtomicBool>,
     mut card: PendingCard,
 ) -> Result<Approved<AiAction>, Rejection> {

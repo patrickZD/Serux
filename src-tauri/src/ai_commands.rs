@@ -30,6 +30,8 @@ use tauri::ipc::Channel;
 use time::OffsetDateTime;
 use tokio::runtime::Handle;
 
+use crate::ai_approve::{Approvals, RefuseAll};
+use crate::ai_exec::AiExec;
 use crate::ai_reader::{tool_env, AiReader, EnvSource};
 use crate::audit_queue::{AuditQueue, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
@@ -58,6 +60,15 @@ pub trait Env: Send + Sync + 'static {
     /// The files of the active conversation (audit, `chat.jsonl`, `meta.json`).
     fn conversation(&self) -> &ConversationFiles;
     fn vault(&self) -> Result<CredentialVault, CredentialError>;
+    /// The open terminals (serial ports and the shell of an SSH connection). An
+    /// environment without them cannot run a command (T137).
+    fn terminals(&self) -> Option<&crate::terminal::Sessions> {
+        None
+    }
+    /// The open SSH connections, to run a command on an exec channel (T137).
+    fn ssh(&self) -> Option<&crate::ssh_commands::SshConnections> {
+        None
+    }
     /// Makes the redactor fail on purpose (AC-71). Tests only.
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
@@ -99,6 +110,18 @@ impl Env for TauriEnv {
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         CredentialVault::os()
+    }
+    fn terminals(&self) -> Option<&crate::terminal::Sessions> {
+        use tauri::Manager;
+        Some(self.app.state::<crate::terminal::Sessions>().inner())
+    }
+    fn ssh(&self) -> Option<&crate::ssh_commands::SshConnections> {
+        use tauri::Manager;
+        Some(
+            self.app
+                .state::<crate::ssh_commands::SshConnections>()
+                .inner(),
+        )
     }
 }
 
@@ -242,6 +265,7 @@ struct AppPort {
     map: Arc<CustomMap>,
     /// What the web tools used in this turn; the whole turn shares it.
     web_turn: Arc<serux_agent::web::WebTurn>,
+    approvals: Arc<dyn Approvals>,
 }
 
 impl AppPort {
@@ -338,7 +362,17 @@ impl TurnPort for AppPort {
         let reader = Arc::new(AiReader::new(EnvSource(self.env.clone())));
         let (config, map) = (self.config.clone(), self.map.clone());
         let secrets = self.secrets.clone();
-        tool_env(device, reader, secrets, config, map, cancel).map_err(|_| Refusal::Redaction)
+        let mut tools = tool_env(device, reader, secrets, config, map, cancel)
+            .map_err(|_| Refusal::Redaction)?;
+        // The execution tools share this turn's redactor, so what a command
+        // printed is redacted the same way as everything else (RL-08).
+        let exec = AiExec::new(
+            self.env.clone(),
+            tools.redactor.clone(),
+            self.approvals.clone(),
+        );
+        tools.actions = Some(Arc::new(exec));
+        Ok(tools)
     }
 
     fn web_env(&self, cancel: Arc<AtomicBool>) -> Result<serux_agent::web::WebEnv, Refusal> {
@@ -371,6 +405,9 @@ pub struct AppOutbound {
     env: Arc<dyn Env>,
     /// Numbering of custom words, stable for a device while the app runs.
     words: Mutex<HashMap<String, Arc<CustomMap>>>,
+    /// Where the approval card of a command goes. Until the card exists (T139)
+    /// it is `RefuseAll`: a command that needs the person is refused.
+    approvals: Arc<dyn Approvals>,
 }
 
 impl AppOutbound {
@@ -378,7 +415,14 @@ impl AppOutbound {
         Self {
             env,
             words: Mutex::new(HashMap::new()),
+            approvals: Arc::new(RefuseAll),
         }
+    }
+
+    /// The same, with `approvals` answering the cards of this app's commands.
+    pub fn with_approvals(mut self, approvals: Arc<dyn Approvals>) -> Self {
+        self.approvals = approvals;
+        self
     }
 
     /// The one place device settings would reach the redactor; the turn, the
@@ -465,6 +509,7 @@ impl Outbound for AppOutbound {
             config,
             map,
             web_turn: Arc::default(),
+            approvals: self.approvals.clone(),
         }))
     }
 

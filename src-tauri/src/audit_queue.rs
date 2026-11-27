@@ -286,7 +286,7 @@ impl AuditSink for crate::device_session::DeviceSessions {
 /// Feeds the events of an AI action to a device's audit log (T126, RL-10).
 /// `NoSession` counts as a failure: with no log to write to, the action is refused.
 pub struct ActionAudit<'a> {
-    pub sink: &'a dyn AuditSink,
+    pub sink: &'a (dyn AuditSink + Sync),
     pub device: &'a str,
 }
 

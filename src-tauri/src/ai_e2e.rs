@@ -150,7 +150,13 @@ fn ai_e2e_three_reads_of_a_log_with_orders_in_it_send_no_byte_to_any_connection(
     let names: Vec<&str> = requests[0].tools.iter().map(|t| t.name).collect();
     assert_eq!(
         names,
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_action_output",
+            "run_command"
+        ]
     );
 
     let results = tool_results(&r);

@@ -2,6 +2,8 @@
 
 pub mod ai_approve;
 pub mod ai_commands;
+pub mod ai_exec;
+pub mod ai_exec_report;
 pub mod ai_reader;
 pub mod audit_queue;
 pub mod backlog;

@@ -28,7 +28,7 @@ pub struct AuditFailure;
 
 /// Where the events of an action go. `append` returns only after the record is
 /// stored, because the bytes are sent after it (RL-10).
-pub trait ActionLog {
+pub trait ActionLog: Sync {
     fn append(&self, event: ActionEvent) -> Result<(), AuditFailure>;
 }
 

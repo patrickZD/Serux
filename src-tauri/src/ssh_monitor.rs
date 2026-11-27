@@ -37,6 +37,11 @@ pub trait Observed: Send + Sync {
     /// Tell the server the terminal changed size (a `window-change` request,
     /// F-SSH-03). A link that is down has nobody to tell, and says so.
     fn resize(&self, cols: u16, rows: u16) -> Result<(), String>;
+    /// The link a command can be run on in an exec channel of its own (T137).
+    /// A link that cannot run one, such as a fake, says `None`.
+    fn exec_link(&self) -> Option<Arc<serux_transport::ssh::SshLink>> {
+        None
+    }
 }
 
 /// Opens a fresh connection. Called once per reconnect.
@@ -94,6 +99,15 @@ impl SshMonitor {
             Some(link) if link.status() == ConnectionStatus::Connected => link.resize(cols, rows),
             _ => Ok(()),
         }
+    }
+
+    /// The link of the connection that is open now. After a reconnect it is the
+    /// new one; while disconnected there is none, so no command goes out.
+    pub fn exec_link(&self) -> Option<Arc<serux_transport::ssh::SshLink>> {
+        if *lock(&self.last) != ConnectionStatus::Connected {
+            return None;
+        }
+        lock(&self.current).as_ref().and_then(|l| l.exec_link())
     }
 
     /// The status right now, read from the link and not from the last poll, so a

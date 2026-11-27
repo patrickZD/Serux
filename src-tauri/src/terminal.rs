@@ -28,6 +28,10 @@ use crate::term_model::TermModel;
 use tauri::{command, Emitter, State};
 use time::OffsetDateTime;
 
+#[path = "terminal_exec.rs"]
+mod exec;
+pub(crate) use exec::{TermError, TermRun};
+
 /// How often the stream loop looks at its stop flag while the port is silent.
 const STOP_CHECK: Duration = Duration::from_millis(50);
 
