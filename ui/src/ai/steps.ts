@@ -5,12 +5,16 @@ import type { TFunction } from "i18next";
 import type { IconName } from "../theme/Icon";
 import type { Item } from "./api";
 import { parseToolSummary, toolConnection } from "./toolSummary";
+import { userReplyOf } from "./userAction";
 import { fetchHost, parseFetchSummary, parseSearchSummary, searchHits, searchQuery, webErrorKey } from "./webTool";
 
 export type ToolItem = Extract<Item, { kind: "tool_call" }>;
 
-/** Which of the three kinds of step: terminal, web search, page read. Each has its icon and color. */
-export type StepKind = "term" | "srch" | "page";
+/**
+ * Which kind of step: terminal, web search, page read, or a request for the
+ * person to act (mockup figure 19). Each has its icon and color.
+ */
+export type StepKind = "term" | "srch" | "page" | "user";
 
 /** How the row stands. A call that never ended because the turn was stopped is `interrupted`. */
 export type RowPhase = "running" | "asking" | "done" | "failed" | "interrupted";
@@ -21,7 +25,12 @@ export interface StepMeta {
   tone: "plain" | "muted" | "fail";
 }
 
-export const STEP_ICON: Record<StepKind, IconName> = { term: "terminal", srch: "search", page: "stepPage" };
+export const STEP_ICON: Record<StepKind, IconName> = {
+  term: "terminal",
+  srch: "search",
+  page: "stepPage",
+  user: "userAction",
+};
 
 /** The default of `read_terminal`'s `last_n` (the tool schema). */
 const DEFAULT_LINES = 200;
@@ -29,6 +38,9 @@ const DEFAULT_LINES = 200;
 export function stepKind(name: string): StepKind {
   if (name === "web_search") {
     return "srch";
+  }
+  if (name === "request_user_action") {
+    return "user";
   }
   return name === "web_fetch" ? "page" : "term";
 }
@@ -113,11 +125,24 @@ function webLabel(t: TFunction, item: ToolItem, running: boolean): string {
 /** The label: what the step reads or looks for, and "Reading …" style words while it runs. */
 export function stepLabel(t: TFunction, item: ToolItem, phase: RowPhase, lookup?: (id: string) => string | null): string {
   const running = phase === "running";
-  return stepKind(item.name) === "term" ? terminalLabel(t, item, running, lookup) : webLabel(t, item, running);
+  const kind = stepKind(item.name);
+  if (kind === "user") {
+    return userActionLabel(t, item);
+  }
+  return kind === "term" ? terminalLabel(t, item, running, lookup) : webLabel(t, item, running);
+}
+
+/** "Action needed · what to do", or the bare words while the arguments still stream in. */
+function userActionLabel(t: TFunction, item: ToolItem): string {
+  const what = argument(item.input, "instruction");
+  if (typeof what !== "string" || what.trim() === "") {
+    return t("ai.userAction.title");
+  }
+  return t("ai.userAction.row", { what: what.trim() });
 }
 
 function failedMeta(t: TFunction, item: ToolItem): StepMeta {
-  if (stepKind(item.name) === "term") {
+  if (stepKind(item.name) !== "srch" && stepKind(item.name) !== "page") {
     return { text: t("ai.step.failed"), tone: "fail" };
   }
   const key = webErrorKey(item.summary, item.result);
@@ -136,6 +161,10 @@ function failedMeta(t: TFunction, item: ToolItem): StepMeta {
 }
 
 function doneText(t: TFunction, item: ToolItem, language: string): string | null {
+  if (item.name === "request_user_action") {
+    const reply = userReplyOf(item.result);
+    return reply === null ? null : t(reply.done ? "ai.userAction.rowDone" : "ai.userAction.rowNotDone");
+  }
   if (item.name === "web_search") {
     const found = parseSearchSummary(item.summary);
     if (found === null) {
@@ -186,6 +215,10 @@ export function canOpen(item: ToolItem, phase: RowPhase): boolean {
   if (phase !== "done" && phase !== "failed") {
     return false;
   }
+  // The reply is drawn under the row; there is nothing else to open.
+  if (item.name === "request_user_action") {
+    return false;
+  }
   if (item.name === "web_search" && phase === "done") {
     return searchHits(item.result ?? "").length > 0;
   }
@@ -194,5 +227,6 @@ export function canOpen(item: ToolItem, phase: RowPhase): boolean {
 
 /** Over the turn's limit: drawn grey, as a note and not as a failure. */
 export function isMuted(item: ToolItem, phase: RowPhase): boolean {
-  return phase === "failed" && stepKind(item.name) !== "term" && webErrorKey(item.summary, item.result) === "quota";
+  const web = stepKind(item.name) === "srch" || stepKind(item.name) === "page";
+  return phase === "failed" && web && webErrorKey(item.summary, item.result) === "quota";
 }

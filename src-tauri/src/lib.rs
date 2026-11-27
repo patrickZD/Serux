@@ -137,6 +137,7 @@ macro_rules! app_handler {
             ai_commands::ai_switch_endpoint,
             ai_commands::ai_new,
             ai_commands::ai_answer_web,
+            ai_commands::ai_answer_user_action,
             conversation_commands::conversation_list,
             conversation_commands::conversation_get_meta,
             conversation_commands::conversation_resume,

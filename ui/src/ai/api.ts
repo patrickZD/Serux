@@ -36,11 +36,16 @@ export type Reference = RecordReference | QuoteReference;
 
 export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
 
-/** The question on a web call that waits for the person (DESIGN.md 4.9.14). */
+/**
+ * The question on a call that waits for the person: a web call's (DESIGN.md
+ * 4.9.14), or a `request_user_action` card (4.9.2).
+ */
 export interface WebAsk {
-  kind: "first_use" | "domain";
-  /** The service name or the domain. Nothing else: no query, no address. */
+  kind: "first_use" | "domain" | "user_action";
+  /** The service name or the domain, with no query and no address; for `user_action`, what to do. */
   subject: string;
+  /** For `user_action`: what the person should see afterwards. */
+  detail?: string;
 }
 
 /** `allow` and `deny` answer the first-use question; the other three the domain one. */
@@ -258,6 +263,8 @@ export interface AiApi {
   newChat: () => Promise<void>;
   /** The person's answer to the question on the card of `callId`. */
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
+  /** The person's reply to the `request_user_action` card of `callId`. */
+  answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
   /** Every configured endpoint, for the model picker. */
@@ -336,6 +343,7 @@ export const liveAiApi: AiApi = {
   switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),
   newChat: () => op("ai_new", {}),
   answerWeb: (callId, answer) => op("ai_answer_web", { callId, answer }),
+  answerUserAction: (callId, done, text) => op("ai_answer_user_action", { callId, done, text }),
   defaultEndpoint,
   endpointOptions,
 };

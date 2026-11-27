@@ -942,6 +942,18 @@ mod commands {
         ai.conversation().answer_web(&call_id, answer)
     }
 
+    /// The person's reply to the `request_user_action` card of `call_id`.
+    #[tauri::command]
+    pub fn ai_answer_user_action(
+        call_id: String,
+        done: bool,
+        text: String,
+        ai: State<'_, AiState>,
+    ) -> Result<(), OpError> {
+        let reply = serux_agent::web::ask::UserReply { done, text };
+        ai.conversation().answer_user_action(&call_id, reply)
+    }
+
     #[tauri::command]
     pub fn ai_new(ai: State<'_, AiState>) {
         ai.conversation().new_chat();

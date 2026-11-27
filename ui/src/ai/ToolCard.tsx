@@ -5,7 +5,86 @@ import { Icon } from "../theme/Icon";
 import type { WebAnswer } from "./api";
 import { headAndTail } from "./headAndTail";
 import { STEP_ICON, canOpen, isMuted, rowPhase, stepKind, stepLabel, stepMeta, type RowPhase, type ToolItem } from "./steps";
+import { userReplyOf } from "./userAction";
 import { searchHits } from "./webTool";
+
+/** The most the person can add to a reply; the backend passes on the same many characters. */
+const MAX_REPLY_CHARS = 2000;
+
+/**
+ * What a `request_user_action` asks the person to do (mockup figure 19): what to
+ * do, what to see afterwards, a box for what they saw, and Done or Can't do it.
+ * After one button is pressed the box and both buttons are off, so a reply is sent
+ * once. The words are text nodes, never markup (RL-15).
+ */
+function UserActionCard({
+  item,
+  onAnswer,
+}: {
+  item: ToolItem;
+  onAnswer: (callId: string, done: boolean, text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [sent, setSent] = useState(false);
+  const [text, setText] = useState("");
+  const ask = item.ask;
+  if (ask === undefined) {
+    return null;
+  }
+  const reply = (done: boolean) => {
+    if (sent) {
+      return;
+    }
+    setSent(true);
+    onAnswer(item.callId, done, text.trim());
+  };
+  return (
+    <div className="srx-ai__ua" role="group" aria-label={t("ai.userAction.title")}>
+      <div className="srx-ai__ua-hd">
+        <Icon name="userAction" size={14} />
+        <span>{t("ai.userAction.title")}</span>
+      </div>
+      <p className="srx-ai__ua-ins">{ask.subject}</p>
+      {ask.detail !== undefined && ask.detail !== "" && (
+        <p className="srx-ai__ua-exp">
+          <b>{t("ai.userAction.expect")}</b> · {ask.detail}
+        </p>
+      )}
+      <input
+        type="text"
+        className="srx-ai__ua-in"
+        value={text}
+        maxLength={MAX_REPLY_CHARS}
+        disabled={sent}
+        placeholder={t("ai.userAction.placeholder")}
+        aria-label={t("ai.userAction.placeholder")}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="srx-ai__stp-acts">
+        <button type="button" className="srx-ai__stp-btn srx-ai__stp-btn--main" disabled={sent} onClick={() => reply(true)}>
+          {t("ai.userAction.done")}
+        </button>
+        <button type="button" className="srx-ai__stp-btn" disabled={sent} onClick={() => reply(false)}>
+          {t("ai.userAction.cannot")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What the person wrote, under the row of an answered request. Nothing when they added nothing. */
+function UserActionReply({ item }: { item: ToolItem }) {
+  const { t } = useTranslation();
+  const reply = userReplyOf(item.result);
+  if (reply === null || reply.text === "") {
+    return null;
+  }
+  return (
+    <div className="srx-ai__ua-reply">
+      <b>{t("ai.userAction.reply")}</b> · {reply.text}
+    </div>
+  );
+}
 
 /**
  * The question of a step that waits for the person (DESIGN.md 4.9.14), right
@@ -101,6 +180,7 @@ export interface ToolCardProps {
   /** Ends the whole turn, as the Stop button under the box and `Esc` do (RL-05). */
   onStop?: () => void;
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   /** The name of a connection's tab, or null when it is not open. */
   connectionName?: (id: string) => string | null;
 }
@@ -112,7 +192,14 @@ export interface ToolCardProps {
  * spins and has its own Stop beside the label, not inside a button. A question
  * sits right under its row. Neutral colors: reading is not a risk.
  */
-export const ToolCard = memo(function ToolCard({ item, live, onStop, onAnswerWeb, connectionName }: ToolCardProps) {
+export const ToolCard = memo(function ToolCard({
+  item,
+  live,
+  onStop,
+  onAnswerWeb,
+  onAnswerUserAction,
+  connectionName,
+}: ToolCardProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -129,6 +216,15 @@ export const ToolCard = memo(function ToolCard({ item, live, onStop, onAnswerWeb
       <RowEnd item={item} phase={phase} open={open && openable} onStop={onStop} />
     </>
   );
+  // A request for the person to act is the card alone while it waits, as figure 19
+  // draws it; the row appears when it is answered.
+  if (phase === "asking" && item.ask?.kind === "user_action") {
+    return (
+      <div className="srx-ai__step" data-item={item.itemId}>
+        <UserActionCard item={item} onAnswer={onAnswerUserAction ?? (() => {})} />
+      </div>
+    );
+  }
   return (
     <div className="srx-ai__step" data-item={item.itemId}>
       {openable ? (
@@ -145,6 +241,7 @@ export const ToolCard = memo(function ToolCard({ item, live, onStop, onAnswerWeb
         <div className={className}>{inner}</div>
       )}
       {phase === "asking" && <StepAsk item={item} onAnswer={onAnswerWeb ?? (() => {})} />}
+      {phase === "done" && kind === "user" && <UserActionReply item={item} />}
       {open && openable && <StepBody item={item} id={bodyId} />}
     </div>
   );

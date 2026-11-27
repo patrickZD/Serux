@@ -135,6 +135,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     switchEndpoint: (id) => call(`switch:${id}`),
     newChat: () => call("new"),
     answerWeb: (callId, answer) => call(`answer:${callId}:${answer}`),
+    answerUserAction: (callId, done, text) => call(`reply:${callId}:${done ? "done" : "declined"}:${text}`),
     defaultEndpoint: async () => endpoint,
     endpointOptions: async () => options,
   };

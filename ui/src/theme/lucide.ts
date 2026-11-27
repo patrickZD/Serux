@@ -108,6 +108,8 @@ export const LUCIDE_NAMES = {
   stepCheck: "prototype:step-check",
   stepChevron: "prototype:step-chevron",
   stepPage: "prototype:step-page",
+  // The power mark of a request for the person to act, as figure 19 draws it.
+  userAction: "prototype:user-action",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -295,6 +297,10 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   stepPage: [
     ["path", {"d":"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"}],
     ["path", {"d":"M14 3v5h5"}],
+  ],
+  userAction: [
+    ["path", {"d":"M12 2v10"}],
+    ["path", {"d":"M18.4 6.6a9 9 0 1 1-12.77.04"}],
   ],
   eye: [
     ["path", {"d":"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"}],

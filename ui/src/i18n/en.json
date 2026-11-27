@@ -906,6 +906,17 @@
       "send": "Send anyway",
       "cancel": "Cancel"
     },
+    "userAction": {
+      "title": "Action needed",
+      "row": "Action needed · {{what}}",
+      "expect": "You should see",
+      "placeholder": "Add what you saw (optional)",
+      "done": "Done",
+      "cannot": "Can't do it",
+      "reply": "Your reply",
+      "rowDone": "Done",
+      "rowNotDone": "Not done"
+    },
     "web": {
       "ask": {
         "firstUse": "Use {{name}} to search the web?",

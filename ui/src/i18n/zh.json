@@ -906,6 +906,17 @@
       "send": "仍然发送",
       "cancel": "取消"
     },
+    "userAction": {
+      "title": "请你操作",
+      "row": "请你操作 · {{what}}",
+      "expect": "做完应该看到",
+      "placeholder": "补充你看到的情况（可选）",
+      "done": "已完成",
+      "cannot": "无法完成",
+      "reply": "你的回复",
+      "rowDone": "已完成",
+      "rowNotDone": "没有完成"
+    },
     "web": {
       "ask": {
         "firstUse": "使用 {{name}} 联网搜索？",

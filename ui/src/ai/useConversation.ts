@@ -37,6 +37,8 @@ export interface Conversation {
   newChat: () => Promise<void>;
   /** The answer to the question on a web call's card. */
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
+  /** The reply to a `request_user_action` card. */
+  answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
 }
@@ -198,6 +200,8 @@ export function useConversation(
     continueSteps: async () => void (await run(() => api.continueSteps())),
     newChat: async () => void (await run(() => api.newChat())),
     answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
+    answerUserAction: async (callId, done, text) =>
+      void (await run(() => api.answerUserAction(callId, done, text))),
     switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
   };
 }

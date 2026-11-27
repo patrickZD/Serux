@@ -207,6 +207,10 @@ function List({
     (callId: string, answer: WebAnswer) => void convRef.current.answerWeb(callId, answer),
     [],
   );
+  const answerUserAction = useCallback(
+    (callId: string, done: boolean, text: string) => void convRef.current.answerUserAction(callId, done, text),
+    [],
+  );
   // The Stop of a running step is the same action as the button under the box and Esc (RL-05).
   const stop = useCallback(() => void convRef.current.stop(), []);
   const nameOf = useCallback((id: string) => namesRef.current?.(id) ?? null, []);
@@ -227,6 +231,7 @@ function List({
               chat={chat}
               onRetry={() => void conv.retry()}
               onAnswerWeb={answerWeb}
+              onAnswerUserAction={answerUserAction}
               onNewChat={() => void conv.newChat()}
               onStop={stop}
               connectionName={nameOf}

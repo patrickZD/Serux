@@ -39,6 +39,7 @@ interface ViewProps {
   live: boolean;
   /** Stable functions, so the memo holds. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   onStop?: () => void;
   connectionName?: (id: string) => string | null;
 }
@@ -55,6 +56,7 @@ const MessageView = memo(function MessageView({
   model,
   live,
   onAnswerWeb,
+  onAnswerUserAction,
   onStop,
   connectionName,
 }: ViewProps) {
@@ -86,7 +88,14 @@ const MessageView = memo(function MessageView({
       );
     case "tool_call":
       return (
-        <ToolCard item={item} live={live} onStop={onStop} onAnswerWeb={onAnswerWeb} connectionName={connectionName} />
+        <ToolCard
+          item={item}
+          live={live}
+          onStop={onStop}
+          onAnswerWeb={onAnswerWeb}
+          onAnswerUserAction={onAnswerUserAction}
+          connectionName={connectionName}
+        />
       );
     case "notice":
       // A switch of endpoint needs no line: the picker above the box shows the one in use.
@@ -130,6 +139,8 @@ export interface MessageListProps {
   onRetry: () => void;
   /** Answers the question on a web call's card. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  /** Answers a `request_user_action` card: Done or Can't do it, and what the person typed. */
+  onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
   onNewChat?: () => void;
   /** Ends the turn: the Stop of a running step row. */
@@ -139,7 +150,15 @@ export interface MessageListProps {
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
-export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat, onStop, connectionName }: MessageListProps) {
+export function MessageList({
+  chat,
+  onRetry,
+  onAnswerWeb,
+  onAnswerUserAction,
+  onNewChat,
+  onStop,
+  connectionName,
+}: MessageListProps) {
   const { t } = useTranslation();
   const live = chat.phase !== "idle";
   return (
@@ -154,6 +173,7 @@ export function MessageList({ chat, onRetry, onAnswerWeb, onNewChat, onStop, con
             // Only a tool step uses it, so the other items are not drawn again when a turn ends.
             live={item.kind === "tool_call" && live}
             onAnswerWeb={onAnswerWeb}
+            onAnswerUserAction={onAnswerUserAction}
             onStop={onStop}
             connectionName={connectionName}
           />
