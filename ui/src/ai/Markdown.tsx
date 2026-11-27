@@ -6,6 +6,7 @@ import { copyText } from "../terminal/clipboard";
 import { checkExternalUrl } from "./externalLink";
 import { useExternalLinks } from "./ExternalLinks";
 import { parseMarkdown, type Block, type Inline } from "./markdownParse";
+import { SuggestRun } from "./suggestRun";
 
 // Safe Markdown view (DESIGN.md 3.6.1, 4.9.15, RL-15). Every string reaches the DOM as a
 // React text node; there is no HTML string and no image element. A link that
@@ -161,10 +162,13 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
     <div className="srx-md__codeblock">
       <div className="srx-md__codebar">
         <span className="srx-md__lang">{lang}</span>
-        <button type="button" className="srx-md__copy" aria-label={label} onClick={() => void copy()}>
-          <Icon name="copy" size={12} />
-          <span aria-hidden="true">{label}</span>
-        </button>
+        <span className="srx-md__acts">
+          <SuggestRun blockText={text} />
+          <button type="button" className="srx-md__copy" aria-label={label} onClick={() => void copy()}>
+            <Icon name="copy" size={12} />
+            <span aria-hidden="true">{label}</span>
+          </button>
+        </span>
       </div>
       <pre className="srx-md__pre">
         <code>{text}</code>

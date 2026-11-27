@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import pkg from "../../package.json";
 import { getCatalog, setDeviceAi, updateDevice, type Catalog } from "./device/api";
 import { AiPanel } from "./ai/AiPanel";
+import { liveModeApi } from "./ai/modeApi";
+import { useMode } from "./ai/useMode";
 import { useReferences } from "./ai/useReferences";
 import { liveAiApi } from "./ai/api";
 import { DeviceModal } from "./device/DeviceModal";
@@ -581,6 +583,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The commands that have something to run today (DESIGN.md 4.19.1). A command
   // missing here does not take its key, so the terminal still gets it.
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
+  const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
   const closing = useCloseConfirm({
     tabs: shell.tabs,
     confirmClose: config.settings.confirmClose,
@@ -811,6 +815,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       />
       <RecoveryNotice />
       <Toolstrip
+        mode={permission.mode}
+        onMode={permission.choose}
         onNew={openChooser}
         newRef={toolNewRef}
         devicesRef={toolDevicesRef}
@@ -972,6 +978,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         <AiPanel
           api={liveAiApi}
           device={aiDeviceOf(selectedTab)}
+          modeApi={liveModeApi}
+          mode={permission.mode}
+          connectionId={shell.selected}
           deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
           onRememberEndpoint={rememberEndpoint}
           deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}

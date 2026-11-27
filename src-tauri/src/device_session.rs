@@ -280,11 +280,17 @@ impl DeviceSessions {
         reason: Option<&str>,
         now: OffsetDateTime,
     ) -> Result<(), SessionError> {
-        let mut map = lock(&self.inner);
-        let session = map
-            .get_mut(device)
-            .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
-        session.state(connection, status, reason, now)
+        let written = {
+            let mut map = lock(&self.inner);
+            let session = map
+                .get_mut(device)
+                .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
+            session.state(connection, status, reason, now)
+        };
+        if let Some(observer) = self.action_observer() {
+            observer.connection_state(device);
+        }
+        written
     }
 
     /// Queue bytes for the log. Never blocks on the disk and never fails; a

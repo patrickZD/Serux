@@ -538,6 +538,16 @@ mod tests {
     }
 
     #[test]
+    fn conversation_search_skips_the_note_of_a_mode_switch() {
+        // An older reader knows `note` lines only as lines to skip (T141).
+        let note = json!({
+            "v": 1, "kind": "note",
+            "body": {"what": "mode_changed", "from": "ask", "to": "observe", "scope": "session"},
+        });
+        assert!(words(&note).is_empty());
+    }
+
+    #[test]
     fn conversation_list_sorts_by_updated_at_not_by_creation() {
         let home = TempDir::new();
         let old_but_used = make(home.path(), 1, 0, 9, "used lately");

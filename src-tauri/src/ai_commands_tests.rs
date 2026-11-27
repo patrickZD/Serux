@@ -1167,6 +1167,9 @@ mod ai_resilience;
 #[path = "ai_canary.rs"]
 mod ai_canary;
 
+#[path = "ai_suggest_e2e.rs"]
+mod ai_suggest_e2e;
+
 #[path = "web_e2e.rs"]
 mod web_e2e;
 

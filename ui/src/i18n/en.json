@@ -159,6 +159,13 @@
     "relogin": "Then log out and back in for the change to apply."
   },
   "shell": {
+    "mode": {
+      "label": "Mode",
+      "button": "Permission mode: {{mode}}",
+      "observe": "observe",
+      "ask": "ask",
+      "auto": "auto"
+    },
     "closeTab": "Close {{name}}",
     "collapse": "Collapse device bar",
     "deviceList": "Device list",
@@ -865,6 +872,28 @@
       "copy": "Copy",
       "copied": "Copied",
       "copyFailed": "Copy failed"
+    },
+    "suggest": {
+      "run": "Run",
+      "done": "Done",
+      "blocked": {
+        "forbidden": "Never sent. Type it in the terminal yourself.",
+        "busy": "The connection is in use",
+        "console_state": "The console is not at a prompt",
+        "no_connection": "No open connection"
+      },
+      "failed": {
+        "unknown": "Not available any more",
+        "used": "Already run",
+        "forbidden": "Never sent",
+        "rule": "A rule refuses it",
+        "console_state": "The console is not at a prompt",
+        "busy": "The connection is in use",
+        "audit": "Not sent: the record could not be written",
+        "no_connection": "No open connection",
+        "stopped": "Stopped",
+        "unavailable": "Not run"
+      }
     },
     "notice": {
       "stopped": "Stopped",

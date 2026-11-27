@@ -159,6 +159,13 @@
     "relogin": "然后注销并重新登录，改动才会生效。"
   },
   "shell": {
+    "mode": {
+      "label": "权限",
+      "button": "权限模式：{{mode}}",
+      "observe": "只读",
+      "ask": "单次确认",
+      "auto": "自动"
+    },
     "closeTab": "关闭 {{name}}",
     "collapse": "收起设备栏",
     "deviceList": "设备列表",
@@ -865,6 +872,28 @@
       "copy": "复制",
       "copied": "已复制",
       "copyFailed": "复制失败"
+    },
+    "suggest": {
+      "run": "执行",
+      "done": "已执行",
+      "blocked": {
+        "forbidden": "不会发送，请自己在终端输入",
+        "busy": "连接正在使用",
+        "console_state": "控制台不在提示符处",
+        "no_connection": "没有打开的连接"
+      },
+      "failed": {
+        "unknown": "已失效",
+        "used": "已执行过",
+        "forbidden": "不会发送",
+        "rule": "被规则拒绝",
+        "console_state": "控制台不在提示符处",
+        "busy": "连接正在使用",
+        "audit": "未发送：记录写不进去",
+        "no_connection": "没有打开的连接",
+        "stopped": "已停止",
+        "unavailable": "没有执行"
+      }
     },
     "notice": {
       "stopped": "已停止",

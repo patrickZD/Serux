@@ -467,6 +467,17 @@ impl AppOutbound {
         self
     }
 
+    /// The executor for the click on a suggestion (T141): the redactor of the
+    /// device and the cards of this app. `None` when the redactor cannot be made.
+    pub(crate) fn click_exec(&self, device: &str) -> Option<Arc<AiExec>> {
+        let redactor = self.preview_redactor(Some(device), false).ok()?;
+        Some(Arc::new(AiExec::new(
+            self.env.clone(),
+            Arc::new(redactor),
+            self.approvals.clone(),
+        )))
+    }
+
     /// The one place device settings would reach the redactor; the turn, the
     /// read tools, the web tools, the preview and resume all take it from here.
     /// DESIGN.md F-DEV-07, 4.11 (2026-11-24): every category is on and no
@@ -923,6 +934,8 @@ impl AiState {
             }
         }
         self.conversation.stop();
+        // A click that waits for its card or runs ends with Stop too (T141).
+        self.env.conversation().suggestions().abort_all();
         crate::ai_stop::finish(&report, interrupt, &|device, entry| {
             let _ = sessions.append_event(device, entry);
         });
@@ -952,6 +965,14 @@ impl AiState {
     /// The pieces a command needs to run `preview` on a blocking thread.
     fn preview_parts(&self) -> (Arc<AppOutbound>, Option<String>) {
         (self.outbound.clone(), self.conversation.last_context())
+    }
+
+    pub(crate) fn env(&self) -> &Arc<dyn Env> {
+        &self.env
+    }
+
+    pub(crate) fn outbound(&self) -> &Arc<AppOutbound> {
+        &self.outbound
     }
 
     /// The conversation. It does not depend on connections or sessions: a

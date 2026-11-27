@@ -179,6 +179,30 @@ pub fn context_block(info: &ContextInfo) -> String {
     out
 }
 
+/// What the model is told when the person switches the permission mode (T141,
+/// DESIGN.md 4.8.1). Fixed texts, so nothing the window sends reaches the
+/// model, and they are not part of the system prompt or the tool list.
+pub fn mode_notice(to: &str) -> Option<&'static str> {
+    match to {
+        "observe" => Some(
+            "<serux_context>
+The FAE switched the permission mode to observe. Every tool call that would send to a device is refused. The FAE may run a command you suggest in a fenced code block with one command line.
+</serux_context>",
+        ),
+        "ask" => Some(
+            "<serux_context>
+The FAE switched the permission mode to ask. Reads run alone; other commands are put to the FAE on a card.
+</serux_context>",
+        ),
+        "auto" => Some(
+            "<serux_context>
+The FAE switched the permission mode to auto. Reads and recoverable changes run without a card; unknown and high-risk commands are still put to the FAE.
+</serux_context>",
+        ),
+        _ => None,
+    }
+}
+
 /// What the person typed, out of a message as sent (redacted): without the
 /// leading `<serux_context>` block and without the reference cards after the words.
 pub fn person_text(message: &str) -> &str {

@@ -10,6 +10,7 @@ pub mod ai_exec_report;
 pub mod ai_reader;
 pub mod ai_remember;
 pub mod ai_stop;
+pub mod ai_suggest;
 pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
@@ -37,6 +38,7 @@ pub mod local_shell;
 mod local_shell_isolation_tests;
 #[cfg(test)]
 mod login_canary;
+pub mod mode_state;
 pub mod open_serial;
 pub mod pending_events;
 pub mod recent_commands;
@@ -58,6 +60,7 @@ pub mod ssh_prompt;
 pub mod ssh_session;
 pub mod startup;
 pub mod storage_commands;
+pub mod suggestions;
 pub mod term_model;
 pub mod terminal;
 pub mod tx_record;
@@ -147,6 +150,10 @@ macro_rules! app_handler {
             ai_commands::ai_continue,
             ai_commands::ai_switch_endpoint,
             ai_commands::ai_new,
+            ai_suggest::ai_mode_get,
+            ai_suggest::ai_mode_set,
+            ai_suggest::ai_suggestions,
+            ai_suggest::ai_run_suggestion,
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_approval,
@@ -216,6 +223,12 @@ pub fn run() {
             let sessions = std::sync::Arc::new(device_session::DeviceSessions::new(home.clone()));
             let files =
                 std::sync::Arc::new(conversation_sink::ConversationFiles::new(home.clone()));
+            // The window reads the permission mode again when it changes (T141).
+            let mode_emitter = app.handle().clone();
+            files.modes().set_notifier(std::sync::Arc::new(move || {
+                use tauri::Emitter;
+                let _ = mode_emitter.emit("ai-mode", ());
+            }));
             // Checkpoints before an approval and the bytes sent to devices (T146).
             sessions.set_action_observer(files.clone());
             app.manage(sessions);

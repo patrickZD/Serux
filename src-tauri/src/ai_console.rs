@@ -188,6 +188,7 @@ impl AiExec {
             expected_effect: "",
             rollback: None,
             fixed: Some(risk),
+            suggestion: None,
         };
         let approval = approve(
             self.book(),
@@ -289,6 +290,7 @@ impl AiExec {
             expected_effect: "",
             rollback: None,
             fixed: Some(Risk::R1),
+            suggestion: None,
         };
         let approval = approve(
             self.book(),

@@ -62,16 +62,23 @@ pub struct Approved<T> {
     risk: Risk,
     by: Approver,
     edited: bool,
+    source: Source,
 }
 
 impl<T> Approved<T> {
-    fn new(action: T, risk: Risk, by: Approver, edited: bool) -> Self {
+    fn new(action: T, risk: Risk, by: Approver, edited: bool, source: Source) -> Self {
         Self {
             action,
             risk,
             by,
             edited,
+            source,
         }
+    }
+
+    /// Where the action came from: the model, or a click on its suggestion.
+    pub fn source(&self) -> Source {
+        self.source
     }
 
     pub fn action(&self) -> &T {
@@ -234,11 +241,17 @@ impl ApprovalBook {
             book.hold(action, (source, decision.risk, fixed), strong, nonce)
         };
         let outcome = match decision.verdict.clone() {
+            // The click on a suggestion is the person's own approval of R0 and R1.
             Verdict::Allow => Outcome::Approved(Approved::new(
                 action,
                 decision.risk,
-                Approver::Policy,
+                if source == Source::UserClickedSuggestion {
+                    Approver::Person
+                } else {
+                    Approver::Policy
+                },
                 false,
+                source,
             )),
             Verdict::Deny(why) => Outcome::Denied(why),
             Verdict::Ask => Outcome::Pending(held(self, action, false, nonce)?),
@@ -314,6 +327,7 @@ impl ApprovalBook {
             now.risk,
             Approver::Person,
             false,
+            source,
         ))
     }
 
@@ -365,6 +379,7 @@ impl ApprovalBook {
             now.risk,
             Approver::Person,
             true,
+            source,
         ))
     }
 

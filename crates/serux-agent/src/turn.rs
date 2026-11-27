@@ -122,7 +122,10 @@ async fn request(
         return fail(shared, gen, refusal_error(refusal));
     }
     let user = prepared.as_ref().map(|p| p.message.clone());
-    let req = build_request(shared, res, user.as_ref());
+    // What the model gets has the mode notices in front; the record keeps the
+    // message as typed and the notices as their own `note` lines (T141).
+    let wire_user = user.as_ref().map(|m| with_mode_notices(shared, m));
+    let req = build_request(shared, res, wire_user.as_ref());
     let body = json!({ "messages": user.iter().map(message_body).collect::<Vec<_>>() });
     if let Err(refusal) = port.start_request(&body, request_bytes(&req)) {
         return fail(shared, gen, refusal_error(refusal));
@@ -130,8 +133,28 @@ async fn request(
     if let Some(block) = prepared.as_ref().and_then(|p| p.context.clone()) {
         shared.lock().last_context = Some(block);
     }
-    shared.turn_step(gen, TurnStep::Sent { user });
+    let sent_user = wire_user.is_some();
+    shared.turn_step(gen, TurnStep::Sent { user: wire_user });
+    if sent_user {
+        shared.lock().mode_notices.clear();
+    }
     stream(shared, gen, res, &*port, cancel, req).await
+}
+
+/// `message` with the notices of the permission modes the person switched to
+/// since the last user message in front of it, as text blocks.
+fn with_mode_notices(shared: &Shared, message: &WireMessage) -> WireMessage {
+    let notices = shared.lock().mode_notices.clone();
+    let mut blocks: Vec<ContentBlock> = notices
+        .iter()
+        .filter_map(|to| prompt::mode_notice(to))
+        .map(|text| ContentBlock::Text(Redacted::fixed(text)))
+        .collect();
+    blocks.extend(message.blocks.iter().cloned());
+    WireMessage {
+        role: message.role,
+        blocks,
+    }
 }
 
 /// The first request of a conversation creates its files, before anything is

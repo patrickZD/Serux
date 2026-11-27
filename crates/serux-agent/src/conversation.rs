@@ -146,6 +146,9 @@ pub(crate) struct Inner {
     /// request so the tool list (and the cached prefix) does not change mid-chat
     /// (DESIGN.md 4.9.14). Cleared by a new chat and by a resume.
     web_tools: Option<bool>,
+    /// Permission modes the person switched to since the last user message
+    /// (T141). They go in front of the next user message, then are cleared.
+    pub mode_notices: Vec<String>,
 }
 
 impl Inner {
@@ -230,6 +233,7 @@ impl Conversation {
             web_asks: HashMap::new(),
             user_asks: HashMap::new(),
             web_tools: None,
+            mode_notices: Vec::new(),
         };
         Self {
             shared: Arc::new(Shared {
@@ -262,6 +266,29 @@ impl Conversation {
     /// whether the next message will carry one (T61).
     pub fn last_context(&self) -> Option<String> {
         self.shared.lock().last_context.clone()
+    }
+
+    /// Tell the model, with the next user message, that the person switched the
+    /// permission mode to `to` (T141, DESIGN.md 4.8.1). It adds a message and
+    /// touches neither the system prompt nor the tool list. `false` for a name
+    /// that is not a mode.
+    pub fn note_mode(&self, to: &str) -> bool {
+        if crate::prompt::mode_notice(to).is_none() {
+            return false;
+        }
+        self.shared.lock().mode_notices.push(to.to_owned());
+        true
+    }
+
+    /// The text of an assistant item, for the commands it suggests (T141).
+    pub fn assistant_text(&self, item_id: u64) -> Option<String> {
+        let g = self.shared.lock();
+        g.state.items().iter().find_map(|i| match i {
+            Item::Assistant {
+                item_id: id, text, ..
+            } if *id == item_id => Some(text.clone()),
+            _ => None,
+        })
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -466,6 +493,7 @@ impl Conversation {
         g.device = None;
         g.last_context = None;
         g.web_tools = None;
+        g.mode_notices = rebuilt.mode_notices.clone();
         let truncated_turns = rebuilt.dropped_turns;
         // In item order, so the event is the same every time for the same record.
         let mut times: Vec<ItemTime> = rebuilt
@@ -540,6 +568,7 @@ impl Conversation {
         self.control(g, Control::Reset { id });
         g.last_context = None;
         g.web_tools = None;
+        g.mode_notices.clear();
     }
 
     /// The endpoint the person chose and the device of the last message.

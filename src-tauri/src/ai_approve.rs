@@ -138,9 +138,29 @@ pub struct Proposal<'a> {
     /// The level the policy gave it without reading text (keys). `None` for a
     /// command, which is classified and matched against the rules.
     pub fixed: Option<Risk>,
+    /// The id of the suggestion the person clicked (ADR-0042). `None` for what
+    /// the model asked for itself.
+    pub suggestion: Option<&'a str>,
 }
 
 impl<'a> Proposal<'a> {
+    fn source(&self) -> Source {
+        if self.suggestion.is_some() {
+            Source::UserClickedSuggestion
+        } else {
+            Source::Ai
+        }
+    }
+
+    /// The command of a clicked suggestion: no purpose and no rollback, the
+    /// person reads the whole command on the card.
+    pub fn suggestion(call: &'a RunCommand, id: &'a str) -> Self {
+        Self {
+            suggestion: Some(id),
+            ..Self::command(call, id)
+        }
+    }
+
     pub fn command(call: &'a RunCommand, call_id: &'a str) -> Self {
         let channel = match call.channel {
             serux_agent::tools::RunChannel::Exec => "exec",
@@ -156,6 +176,7 @@ impl<'a> Proposal<'a> {
             expected_effect: &call.expected_effect,
             rollback: call.rollback.as_deref(),
             fixed: None,
+            suggestion: None,
         }
     }
 }
@@ -201,7 +222,11 @@ impl Trail<'_> {
         let rollback = p.rollback.map(|r| self.text(r)).transpose()?;
         self.write(
             EventType::ActionProposed,
-            Actor::Ai,
+            if p.suggestion.is_some() {
+                Actor::User
+            } else {
+                Actor::Ai
+            },
             json!({
                 "kind": p.kind,
                 "channel": p.channel,
@@ -209,8 +234,8 @@ impl Trail<'_> {
                 "purpose": self.text(p.purpose)?,
                 "expected_effect": self.text(p.expected_effect)?,
                 "rollback": rollback,
-                "source": "ai",
-                "suggestion_id": Value::Null,
+                "source": if p.suggestion.is_some() { "suggestion" } else { "ai" },
+                "suggestion_id": p.suggestion,
             }),
         )
     }
@@ -311,7 +336,7 @@ fn card_of(card: &PendingCard, p: &Proposal<'_>, gate: &Gate<'_>) -> Card {
         call_id: p.call_id.to_owned(),
         channel: p.channel.to_owned(),
         dirty: gate.console_state == Some("shell_dirty"),
-        can_remember: p.kind == "run_command" && !card.strong,
+        can_remember: p.kind == "run_command" && p.suggestion.is_none() && !card.strong,
         purpose: p.purpose.to_owned(),
         expected_effect: p.expected_effect.to_owned(),
         rollback: p.rollback.map(str::to_owned),
@@ -338,9 +363,10 @@ pub async fn approve(
         connection: proposal.connection,
     };
     let ctx = gate.context();
+    let source = proposal.source();
     let decision = match proposal.fixed {
-        Some(risk) => decide_fixed(risk, Source::Ai, &ctx),
-        None => decide(proposal.text, Source::Ai, &ctx),
+        Some(risk) => decide_fixed(risk, source, &ctx),
+        None => decide(proposal.text, source, &ctx),
     };
     trail.proposed(proposal)?;
     trail.decided(gate, &decision)?;
@@ -348,7 +374,8 @@ pub async fn approve(
         trail.rejected(Actor::System, "system", Some(deny_label(why)));
         return Err(rejection_for(why, gate));
     }
-    if decision.risk == Risk::R2 && proposal.rollback.is_none() && proposal.fixed.is_none() {
+    let needs_rollback = proposal.fixed.is_none() && proposal.suggestion.is_none();
+    if decision.risk == Risk::R2 && proposal.rollback.is_none() && needs_rollback {
         trail.rejected(Actor::System, "system", Some("rollback_required"));
         return Err(Rejection::RollbackRequired);
     }
@@ -360,8 +387,8 @@ pub async fn approve(
     let outcome = {
         let mut guard = book.lock().unwrap_or_else(PoisonError::into_inner);
         match proposal.fixed {
-            Some(risk) => guard.submit_fixed(action, risk, Source::Ai, &ctx, nonces()),
-            None => guard.submit(action, Source::Ai, &ctx, nonces()),
+            Some(risk) => guard.submit_fixed(action, risk, source, &ctx, nonces()),
+            None => guard.submit(action, source, &ctx, nonces()),
         }
     };
     let outcome = outcome.map_err(|_| Rejection::AuditFailed)?.1;
@@ -430,7 +457,9 @@ async fn ask_person(
         };
         match redeemed {
             Ok(approved) => {
-                let allowed = card.risk < Risk::R2 && proposal.kind == "run_command";
+                let allowed = card.risk < Risk::R2
+                    && proposal.kind == "run_command"
+                    && proposal.suggestion.is_none();
                 return Ok((approved, remember.filter(|_| allowed)));
             }
             Err(ApprovalError::Reconfirm(next)) => card = next,

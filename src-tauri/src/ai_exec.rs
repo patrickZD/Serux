@@ -99,6 +99,11 @@ impl AiExec {
         self.env.sessions()
     }
 
+    /// The suggested commands of the open conversation (T141).
+    pub(crate) fn suggestions(&self) -> &crate::suggestions::SuggestionBook {
+        self.env.conversation().suggestions()
+    }
+
     pub(crate) fn book(&self) -> &Mutex<ApprovalBook> {
         &self.book
     }
@@ -159,23 +164,59 @@ impl AiExec {
         })
     }
 
-    /// The person's mode for the device (`ask` unless the device says otherwise;
-    /// the session switch is T141) and the rules of the user and the device.
+    /// The person's mode for the device (their switch of this conversation, else
+    /// the device's `default_mode`, else `ask`; T141) and the rules of the user,
+    /// the device and the session.
     pub(crate) fn settings(&self, device: &str) -> (Mode, Vec<Rule>) {
         let mut rules = Vec::new();
         if let Ok(loaded) = serux_store::rules::load(self.env.home()) {
             rules.extend(loaded.rules.iter().map(|r| to_rule(r, RuleLayer::User)));
         }
         rules.extend(self.env.conversation().session_rules());
-        let mut mode = Mode::Ask;
+        let mut default = Mode::Ask;
         if let Ok(d) = self.env.catalog().device(device) {
             rules.extend(d.rules.iter().map(|r| to_rule(r, RuleLayer::Device)));
-            mode = d.default_mode.unwrap_or(Mode::Ask);
+            default = d.default_mode.unwrap_or(Mode::Ask);
         }
+        let mode = self.env.conversation().modes().current(device, default);
         (mode, rules)
     }
 
+    /// The person clicked "run" on a command the model suggested (ADR-0042).
+    /// `command` is the text the backend kept for `suggestion`, never text from
+    /// the window. It goes through the same classification, decision, card and
+    /// audit as a command of the model, with its own source.
+    pub async fn run_suggestion(
+        &self,
+        device: &str,
+        connection: &str,
+        suggestion: (&str, &str),
+        cancel: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Ran, Rejection> {
+        let (id, command) = suggestion;
+        let call = serux_agent::tools::RunCommand {
+            connection: connection.to_owned(),
+            command: command.to_owned(),
+            purpose: String::new(),
+            expected_effect: String::new(),
+            rollback: None,
+            timeout_s: serux_agent::tools::EXEC_TIMEOUT_S,
+            channel: RunChannel::Exec,
+        };
+        let req = RunRequest {
+            call_id: id.to_owned(),
+            device: device.to_owned(),
+            call,
+            cancel,
+        };
+        self.run_with(req, Some(id)).await
+    }
+
     async fn run_inner(&self, req: RunRequest) -> Result<Ran, Rejection> {
+        self.run_with(req, None).await
+    }
+
+    async fn run_with(&self, req: RunRequest, suggestion: Option<&str>) -> Result<Ran, Rejection> {
         let route = self.route(&req)?;
         let (mode, rules) = self.settings(&req.device);
         let (accepts, state_name) = match &route {
@@ -206,7 +247,10 @@ impl AiExec {
             &self.book,
             &gate,
             &action_id,
-            &Proposal::command(&req.call, &req.call_id),
+            &match suggestion {
+                Some(id) => Proposal::suggestion(&req.call, id),
+                None => Proposal::command(&req.call, &req.call_id),
+            },
             &audit,
             &*self.redactor,
             &*self.approvals,
@@ -405,6 +449,33 @@ impl ActionRunner for AiExec {
         }
         found
     }
+}
+
+/// Why a suggestion cannot be run on `connection` now, if it cannot: the
+/// write lease is held by an action, or the console is not at a prompt. An SSH
+/// connection that has an exec channel has neither limit.
+pub(crate) fn suggestion_block(
+    env: &dyn Env,
+    device: &str,
+    connection: &str,
+) -> Option<&'static str> {
+    let own = env.sessions().models().list(device);
+    if !own.iter().any(|c| c.id == connection) {
+        return Some("no_connection");
+    }
+    let ssh = env.ssh();
+    if ssh.is_some_and(|s| s.is_ssh(connection) && s.exec_link(connection).is_some()) {
+        return None;
+    }
+    let terminals = env.terminals()?;
+    let Some(view) = terminals.lease_view(connection) else {
+        return Some("no_connection");
+    };
+    if view.holder != "user" {
+        return Some("busy");
+    }
+    let state = terminals.get(connection)?.console_state();
+    (state != ConsoleState::ShellIdle).then_some("console_state")
 }
 
 fn to_rule(stored: &StoredRule, layer: RuleLayer) -> Rule {
