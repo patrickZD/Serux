@@ -16,9 +16,42 @@ use serux_store::login_password::LoginTarget;
 use serux_types::ids::DeviceId;
 use serux_types::secret::WriteBytes;
 
-use crate::catalog::CatalogState;
+use crate::catalog::{CatalogError, CatalogState};
 use crate::ssh_password::PasswordStore;
 use crate::ssh_prompt::{PromptEvent, Prompts, SaveAction};
+
+/// The part of the device catalog a login needs: which users are saved on the
+/// device. The catalog is a Tauri managed state, not an `Arc`, so a login that
+/// outlives the call that made it reads it through this instead of owning it.
+pub trait LoginCatalog: Send + Sync {
+    fn login_passwords_of(&self, device: &DeviceId) -> Result<Vec<LoginTarget>, CatalogError>;
+    fn has_login_password(&self, device: &DeviceId, target: &LoginTarget) -> bool;
+}
+
+impl LoginCatalog for CatalogState {
+    fn login_passwords_of(&self, device: &DeviceId) -> Result<Vec<LoginTarget>, CatalogError> {
+        CatalogState::login_passwords_of(self, device)
+    }
+    fn has_login_password(&self, device: &DeviceId, target: &LoginTarget) -> bool {
+        CatalogState::has_login_password(self, device, target)
+    }
+}
+
+/// The catalog of the running app, found again on each call through the handle.
+pub struct AppCatalog(pub tauri::AppHandle);
+
+impl LoginCatalog for AppCatalog {
+    fn login_passwords_of(&self, device: &DeviceId) -> Result<Vec<LoginTarget>, CatalogError> {
+        use tauri::Manager;
+        self.0.state::<CatalogState>().login_passwords_of(device)
+    }
+    fn has_login_password(&self, device: &DeviceId, target: &LoginTarget) -> bool {
+        use tauri::Manager;
+        self.0
+            .state::<CatalogState>()
+            .has_login_password(device, target)
+    }
+}
 
 /// Save the password of `target` on `device`: the store first, then the index. An
 /// index that cannot be written takes the stored password back out, so neither is
@@ -161,7 +194,7 @@ pub type Emit = Arc<dyn Fn(PromptEvent) + Send + Sync>;
 /// that worked can offer to save it. The model sees neither the user's answer nor
 /// the password; it gets the result of `login` (RL-03).
 pub struct AppLoginSecrets {
-    catalog: Arc<CatalogState>,
+    catalog: Arc<dyn LoginCatalog>,
     store: Arc<dyn PasswordStore>,
     prompts: Arc<Prompts>,
     emit: Emit,
@@ -175,7 +208,7 @@ pub struct AppLoginSecrets {
 impl AppLoginSecrets {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        catalog: Arc<CatalogState>,
+        catalog: Arc<dyn LoginCatalog>,
         store: Arc<dyn PasswordStore>,
         prompts: Arc<Prompts>,
         emit: Emit,
