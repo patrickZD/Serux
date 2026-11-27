@@ -7,7 +7,7 @@ use serux_console::{Denied, ExecError, ExecReport, Holder, SerialError, SerialRe
 use serux_policy::{Approver, Decision, RuleHit, Verdict};
 use serux_transport::ssh::Captured;
 
-use crate::terminal::TermError;
+use crate::terminal::{KeysError, TermError};
 
 #[cfg(test)]
 #[path = "ai_exec_report_tests.rs"]
@@ -115,6 +115,16 @@ pub fn reject_exec(e: &ExecError) -> Rejection {
         ExecError::NotText | ExecError::BadNonce => {
             Rejection::SingleLine("命令不是可发送的文本".to_owned())
         }
+    }
+}
+
+/// Why keys were not typed.
+pub fn reject_keys(e: &KeysError) -> Rejection {
+    match e {
+        KeysError::NoSession => Rejection::NoSuchConnection,
+        KeysError::Denied(Denied::NotIdle(n)) => Rejection::ConsoleState(n.state.as_str().into()),
+        KeysError::Denied(_) => Rejection::Busy,
+        KeysError::Exec(e) => reject_exec(e),
     }
 }
 

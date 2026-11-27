@@ -111,6 +111,18 @@ fn every_executor_refusal_has_a_named_kind() {
         reject_term(&TermError::NoSession),
         Rejection::NoSuchConnection
     );
+    assert_eq!(
+        reject_keys(&KeysError::NoSession),
+        Rejection::NoSuchConnection
+    );
+    assert_eq!(
+        reject_keys(&KeysError::Denied(Denied::Held(Holder::User))),
+        Rejection::Busy
+    );
+    assert_eq!(
+        reject_keys(&KeysError::Exec(ExecError::Audit)),
+        Rejection::AuditFailed
+    );
     assert!(matches!(
         reject_term(&TermError::Run(SerialError::Cancelled)),
         Rejection::RejectedByUser(_)

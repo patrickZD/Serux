@@ -433,3 +433,6 @@ impl Redactor for Plain {
         Ok(raw.to_owned())
     }
 }
+
+#[path = "ai_console_e2e.rs"]
+mod console_e2e;

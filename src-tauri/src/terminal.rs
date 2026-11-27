@@ -30,7 +30,7 @@ use time::OffsetDateTime;
 
 #[path = "terminal_exec.rs"]
 mod exec;
-pub(crate) use exec::{KeysError, KeysReport, KeysRun, TermError, TermRun};
+pub(crate) use exec::{KeysError, KeysRun, TermError, TermRun};
 
 #[cfg(test)]
 #[path = "terminal_keys_tests.rs"]
@@ -412,6 +412,18 @@ impl Sessions {
             session.link.write(WriteBytes::Plain(vec![0x03]))?;
         }
         Ok(true)
+    }
+
+    /// The console state of `id`, or `None` for a connection that is not open.
+    pub fn state_of(&self, id: &str) -> Option<ConsoleState> {
+        Some(self.get(id)?.console_state())
+    }
+
+    /// The link of `id`, for `wait_for` to subscribe to. It is the whole link, so
+    /// it can also write; the one caller reads only (RL-01), and a test of
+    /// `wait_for` on a fake console checks that nothing reaches the device.
+    pub fn wait_link(&self, id: &str) -> Option<Arc<dyn ByteLink>> {
+        Some(Arc::clone(&self.get(id)?.link))
     }
 
     /// What the banner shows for `id`, or `None` for a connection that is not open.

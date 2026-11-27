@@ -68,6 +68,58 @@ impl AiExec {
         }
     }
 
+    /// The connection must be one of this device's.
+    pub(crate) fn own_connection(&self, device: &str, id: &str) -> Result<(), Rejection> {
+        let own = self.env.sessions().models().list(device);
+        if own.iter().any(|c| c.id == id) {
+            Ok(())
+        } else {
+            Err(Rejection::NoSuchConnection)
+        }
+    }
+
+    pub(crate) fn terminals(&self) -> Result<&crate::terminal::Sessions, Rejection> {
+        self.env.terminals().ok_or(Rejection::NoSuchConnection)
+    }
+
+    pub(crate) fn is_ssh(&self, id: &str) -> bool {
+        self.env.ssh().is_some_and(|s| s.is_ssh(id))
+    }
+
+    pub(crate) fn sessions_sink(&self) -> &crate::device_session::DeviceSessions {
+        self.env.sessions()
+    }
+
+    pub(crate) fn book(&self) -> &Mutex<ApprovalBook> {
+        &self.book
+    }
+
+    pub(crate) fn redactor(&self) -> &(dyn Redactor + Sync) {
+        &*self.redactor
+    }
+
+    pub(crate) fn approvals(&self) -> &dyn Approvals {
+        &*self.approvals
+    }
+
+    /// `text` as the audit may keep it. A redactor that fails refuses the action.
+    pub(crate) fn redact(&self, text: &str) -> Result<String, Rejection> {
+        self.redactor
+            .redact(text)
+            .map_err(|_| Rejection::AuditFailed)
+    }
+
+    /// The newest text of the connection's screen, so a pattern that is already
+    /// there matches at once.
+    pub(crate) fn screen_tail(&self, device: &str, id: &str) -> String {
+        self.env
+            .sessions()
+            .models()
+            .screen(device, id)
+            .map(|read| read.snapshot.text())
+            .unwrap_or_default()
+    }
+
     /// Finds how the command gets to `connection`, or why it cannot.
     fn route(&self, req: &RunRequest) -> Result<Route, Rejection> {
         let id = req.call.connection.as_str();
@@ -100,7 +152,7 @@ impl AiExec {
 
     /// The person's mode for the device (`ask` unless the device says otherwise;
     /// the session switch is T141) and the rules of the user and the device.
-    fn settings(&self, device: &str) -> (Mode, Vec<Rule>) {
+    pub(crate) fn settings(&self, device: &str) -> (Mode, Vec<Rule>) {
         let mut rules = Vec::new();
         if let Ok(loaded) = serux_store::rules::load(self.env.home()) {
             rules.extend(loaded.rules.iter().map(|r| to_rule(r, RuleLayer::User)));
@@ -236,14 +288,24 @@ impl AiExec {
 }
 
 impl ActionRunner for AiExec {
-    /// Not wired yet (T138): each of the three says so, and sends nothing.
+    /// `send_keys` and `wait_for` run here. `login` handles a credential and is
+    /// not wired yet: it says so and sends nothing.
     fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply> {
-        let what = match request.call {
-            ConsoleCall::SendKeys(_) => "send_keys",
-            ConsoleCall::WaitFor(_) => "wait_for",
-            ConsoleCall::Login(_) => "login",
-        };
-        Box::pin(async move { ConsoleReply::Rejected(Rejection::Unavailable(what.to_owned())) })
+        Box::pin(async move {
+            let ConsoleRequest {
+                device,
+                call,
+                cancel,
+                ..
+            } = request;
+            match call {
+                ConsoleCall::SendKeys(keys) => self.send_keys(&device, &keys, cancel).await,
+                ConsoleCall::WaitFor(wait) => self.wait(&device, &wait, cancel).await,
+                ConsoleCall::Login(_) => {
+                    ConsoleReply::Rejected(Rejection::Unavailable("login".to_owned()))
+                }
+            }
+        })
     }
 
     fn run<'a>(&'a self, request: RunRequest) -> BoxFuture<'a, RunReply> {
@@ -320,13 +382,13 @@ fn random_bytes() -> [u8; 16] {
 
 /// `act-` and 12 hex digits. Not a secret, but not guessable either, so one
 /// device's `read_action_output` cannot be pointed at another action by counting.
-fn fresh_action_id() -> String {
+pub(crate) fn fresh_action_id() -> String {
     let bytes = random_bytes();
     let hex: String = bytes[..6].iter().map(|b| format!("{b:02x}")).collect();
     format!("act-{hex}")
 }
 
-fn fresh_nonce() -> Nonce {
+pub(crate) fn fresh_nonce() -> Nonce {
     Nonce::from_random(random_bytes())
 }
 

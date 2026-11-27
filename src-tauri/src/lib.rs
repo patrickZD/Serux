@@ -2,6 +2,7 @@
 
 pub mod ai_approve;
 pub mod ai_commands;
+pub mod ai_console;
 pub mod ai_exec;
 pub mod ai_exec_report;
 pub mod ai_reader;
