@@ -61,6 +61,9 @@ pub struct Card {
     /// Needs the acknowledgement ticked (R2).
     pub strong: bool,
     pub nonce: String,
+    /// The model's id of the call the card belongs to, so the step row of that
+    /// call can say it waits for the person. Not a secret and not the nonce.
+    pub call_id: String,
     /// `exec`, `terminal` or `serial`.
     pub channel: String,
     /// The terminal holds input the person typed and has not sent.
@@ -122,6 +125,8 @@ impl Approvals for RefuseAll {
 pub struct Proposal<'a> {
     /// `run_command` or `send_keys` (DESIGN.md 4.13.3).
     pub kind: &'a str,
+    /// The model's id of the call.
+    pub call_id: &'a str,
     pub connection: &'a str,
     /// `exec`, `terminal` or `serial`.
     pub channel: &'a str,
@@ -136,13 +141,14 @@ pub struct Proposal<'a> {
 }
 
 impl<'a> Proposal<'a> {
-    pub fn command(call: &'a RunCommand) -> Self {
+    pub fn command(call: &'a RunCommand, call_id: &'a str) -> Self {
         let channel = match call.channel {
             serux_agent::tools::RunChannel::Exec => "exec",
             serux_agent::tools::RunChannel::Terminal => "terminal",
         };
         Self {
             kind: "run_command",
+            call_id,
             connection: &call.connection,
             channel,
             text: &call.command,
@@ -302,6 +308,7 @@ fn card_of(card: &PendingCard, p: &Proposal<'_>, gate: &Gate<'_>) -> Card {
         risk: card.risk,
         strong: card.strong,
         nonce: card.nonce.as_str().to_owned(),
+        call_id: p.call_id.to_owned(),
         channel: p.channel.to_owned(),
         dirty: gate.console_state == Some("shell_dirty"),
         can_remember: p.kind == "run_command" && !card.strong,

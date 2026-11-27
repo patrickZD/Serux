@@ -28,6 +28,7 @@ pub enum ApprovalEvent {
     Open {
         action_id: String,
         nonce: String,
+        call_id: String,
         connection: String,
         channel: String,
         dirty: bool,
@@ -142,6 +143,7 @@ impl Approvals for ApprovalDesk {
         (self.emit)(ApprovalEvent::Open {
             action_id: id.clone(),
             nonce: card.nonce.clone(),
+            call_id: card.call_id.clone(),
             connection: card.action.connection.clone(),
             channel: card.channel.clone(),
             dirty: card.dirty,

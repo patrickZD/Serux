@@ -137,7 +137,7 @@ impl Rig {
     }
 
     fn run(&self, gate: &Gate<'_>, c: &RunCommand) -> Result<super::Approval, Rejection> {
-        self.propose(gate, &Proposal::command(c))
+        self.propose(gate, &Proposal::command(c, "call-1"))
     }
 
     /// Keys, with the level the policy gave them.
@@ -149,6 +149,7 @@ impl Rig {
     ) -> Result<super::Approval, Rejection> {
         let proposal = Proposal {
             kind: "send_keys",
+            call_id: "call-1",
             connection: "ssh:lab",
             channel: "terminal",
             text,
@@ -434,7 +435,7 @@ fn a_stopped_wait_leaves_no_token_behind() {
     let mut next = || Nonce::from_random([7; 16]);
     let g = gate(Mode::Ask, &[]);
     let c = call("mkdir /tmp/x", None);
-    let proposal = Proposal::command(&c);
+    let proposal = Proposal::command(&c, "call-1");
     let waited = rt.block_on(async {
         let ask = approve(
             &rig.book,
@@ -464,6 +465,7 @@ fn the_card_names_its_channel_and_says_when_the_terminal_has_unsent_input() {
     rig.run(&g, &call("mkdir /tmp/x", None)).unwrap();
     let card = rig.script.cards.lock().unwrap()[0].clone();
     assert_eq!(card.channel, "exec");
+    assert_eq!(card.call_id, "call-1");
     assert!(card.dirty);
     assert!(card.can_remember);
 }

@@ -286,7 +286,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .toolstrip{display:flex;align-items:stretch;gap:0;background:var(--panel);border-bottom:1px solid var(--line);padding:0 8px;overflow-x:auto;overflow-y:hidden}
 .ts-pmode{display:inline-flex;align-items:center;gap:6px;padding:0 10px;margin-left:8px;border-left:1px solid var(--line);font-size:11.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .ts-pmode .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 22%,transparent)}
-.ts-pmode:hover{color:var(--text)}
+.ts-pmode:hover,.ts-pmode.open{color:var(--text)}
+.dd .it .mk{display:inline-flex;width:12px;margin-right:-6px}.dd .it .mk svg{width:12px;height:12px}.dd .it.on{color:var(--text)}
 .ts-pmode b{color:var(--warn);font-weight:600}
 .toolstrip .tbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 12px;min-width:68px;color:var(--text);cursor:pointer;border-right:1px solid var(--line);font-size:11px}
 .toolstrip .tbtn:hover{background:var(--panel2);color:var(--accent)}
@@ -955,7 +956,7 @@ build();
     <div class="tbtn" title="新建会话 (Ctrl+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m8 8 3 3-3 3"/><path d="M13 14h4"/></svg><span class="lbl"><span class="zh">新建会话</span></span></div>
     <div class="tbtn" title="设备"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="lbl"><span class="zh">设备</span></span></div>
     <div class="grow"></div>
-    <div class="ts-pmode" title="权限模式 · 当前为 单次确认（ask），点击切换"><span class="dot"></span><span class="zh">权限</span><span class="en" style="display:none">Mode</span><b><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></div>
+    <div class="ts-pmode" title="权限模式 · 当前为 单次确认（ask），点击选择" aria-haspopup="menu"><span class="dot"></span><span class="zh">权限</span><span class="en" style="display:none">Mode</span><b><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></div>
   </div>
 
   <div class="grid">
@@ -1726,8 +1727,8 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   </div>
 </div>
 
-<h1><span class="zh">图 15  一轮排查中的联网步骤</span><span class="en" style="display:none">Figure 15  Web steps inside one troubleshooting turn</span></h1>
-<p class="caption"><span class="zh">AI 侧栏：一轮排查从上到下依次出现的内容。</span><span class="en" style="display:none">The AI sidebar: what appears, top to bottom, during one troubleshooting turn.</span></p>
+<h1><span class="zh">图 15  一轮排查中的步骤</span><span class="en" style="display:none">Figure 15  Steps inside one troubleshooting turn</span></h1>
+<p class="caption"><span class="zh">AI 侧栏：一轮排查里依次出现的步骤。第一个窗口是联网读取，第二个是 AI 暂停等你操作，第三个是你回复后折成一行。</span><span class="en" style="display:none">The AI sidebar: the steps of one troubleshooting turn. The first window reads the web, the second waits for the person to act, the third is the row it folds into after the reply.</span></p>
 <div class="window agl">
   <div class="col sidebar">
     <div class="conv">
@@ -1745,6 +1746,34 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <ol><li><span class="zh">终端里 ip macsec show 没有任何输出，说明还没有创建 MACsec 接口</span><span class="en" style="display:none">ip macsec show prints nothing, so no MACsec interface has been created</span><sup>[1]</sup></li><li><span class="zh">MACsec（IEEE 802.1AE）在以太网二层对帧做加密和完整性校验，防止链路上被窃听或篡改</span><span class="en" style="display:none">MACsec (IEEE 802.1AE) encrypts and authenticates Ethernet frames at layer 2, so the link cannot be tapped or tampered with</span><sup>[2]</sup></li></ol>
         <div class="refs"><div><span class="zh">来源</span><span class="en" style="display:none">Sources</span></div><div>[1] <a href="#"><b>docs.nvidia.com</b> · Jetson AGX Thor 开发者指南：MACsec</a></div><div>[2] <a href="#"><b>standards.ieee.org</b> · IEEE 802.1AE MAC 安全标准</a></div></div>
       </div></div>
+    </div>
+  </div>
+</div>
+
+<div class="window agl">
+  <div class="col sidebar">
+    <div class="conv">
+      <div class="msg user"><div class="who">FAE 2026-11-27 10:12:05</div><div><span class="zh">Thor 接上电以后串口一直没有输出，帮我看看。</span><span class="en" style="display:none">Nothing comes out of the serial port after I power the Thor. Please take a look.</span></div></div>
+      <div class="msg"><div class="body"><span class="zh">先看串口现在有没有输出，再等它出现登录提示。</span><span class="en" style="display:none">I will check whether the port prints anything, then wait for a login prompt.</span></div></div>
+      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      <button class="stp wait" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span class="lb"><span class="zh">等待 · thor-com · login:</span><span class="en" style="display:none">Wait · thor-com · login:</span></span><span class="mt gap warn"><span class="zh">超时 30 秒</span><span class="en" style="display:none">timed out, 30 s</span></span></button>
+      <div class="msg"><div class="body"><span class="zh">30 秒内串口没有任何输出，我这边无法判断是没供电还是线缆松了，需要你看一下。</span><span class="en" style="display:none">Nothing came out of the port for 30 s. I cannot tell whether the board has no power or a cable is loose, so I need you to check.</span></div></div>
+      <div class="ua">
+        <div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="zh">请你操作</span><span class="en" style="display:none">Action needed</span></div>
+        <div class="ins"><span class="zh">给 Thor 重新上电：先拔掉电源 5 秒，再接上，并确认电源指示灯亮了。</span><span class="en" style="display:none">Power-cycle the Thor: unplug the supply for 5 s, plug it in again, and check that the power LED is on.</span></div>
+        <div class="exp"><b><span class="zh">做完应该看到</span><span class="en" style="display:none">You should see</span></b> · <span class="zh">串口开始滚出启动日志，以 “Starting kernel” 之类的字样开头。</span><span class="en" style="display:none">The port starts printing boot logs, beginning with something like “Starting kernel”.</span></div>
+        <input placeholder="补充你看到的情况（可选）" aria-label="补充你看到的情况" />
+        <div class="ap"><button class="btn pri"><span class="zh">已完成</span><span class="en" style="display:none">Done</span></button><button class="btn"><span class="zh">无法完成</span><span class="en" style="display:none">Can't do it</span></button></div>      </div>
+    </div>
+  </div>
+</div>
+<div class="window agl">
+  <div class="col sidebar">
+    <div class="conv">
+      <button class="stp uarow" type="button" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="lb"><span class="zh">请你操作 · 给 Thor 重新上电</span><span class="en" style="display:none">Action needed · power-cycle the Thor</span></span><span class="mt gap"><span class="zh">已完成 · 41 秒</span><span class="en" style="display:none">done · 41 s</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="reply"><b><span class="zh">你的回复</span><span class="en" style="display:none">Your reply</span></b> · <span class="zh">灯亮了，串口开始有输出。</span><span class="en" style="display:none">The LED is on and the port is printing.</span></div>
+      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      <div class="msg"><div class="who">AI 2026-11-27 10:13:02</div><div class="ans"><span class="zh">上电后启动日志正常滚出，停在登录提示。之前没有输出是供电问题，不是串口配置。</span><span class="en" style="display:none">After the power cycle the boot log scrolls normally and stops at the login prompt. The silence was a power problem, not the serial settings.</span></div></div>
     </div>
   </div>
 </div>
@@ -2536,9 +2565,6 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 .tlv .foot .sp{flex:1}
 .tlv .foot .btn{border:1px solid var(--line);border-radius:5px;padding:2px 10px;color:var(--text);background:var(--panel2)}
 </style>
-<h1><span class="zh">图 18  时间线（v0.6，规划）</span><span class="en" style="display:none">Figure 18  Timeline (v0.6, planned)</span></h1>
-<p class="caption"><span class="zh">已并入图 5 的“时间线”标签：在图 5 里点“时间线”标签查看，点其他标签回到终端。同一台设备的 FAE 输入、AI 动作、设备输出和系统事件按时间排成一列，顶部按连接和来源过滤，点一行跳到终端或对话里对应的位置。数据来自会话记录和审计事件，不另存。</span><span class="en" style="display:none">Merged into the Timeline tab of Figure 5: click the Timeline tab there, and any other tab to go back. FAE input, AI actions, device output and system events of one device in time order, filtered by connection and source; a row jumps to the matching place in the terminal or chat. The data comes from the session record and audit events and is not stored again.</span></p>
-
 <style id="ua-css">
 /* Figure 19: the card of request_user_action, and the step row it folds into. Same family as .dp (figure 15). */
 .agl .stp.wait .ic{color:var(--tag-sand)}
@@ -2555,36 +2581,6 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 .agl .reply{margin:-1px 0 6px 21px;padding:4px 8px;border-left:2px solid var(--warn);color:var(--muted);font-size:11.5px}
 .agl .reply b{color:var(--text);font-weight:500}
 </style>
-
-<h1><span class="zh">图 19  请你操作：AI 暂停等你回复</span><span class="en" style="display:none">Figure 19  Asking the person to act: the turn waits for a reply</span></h1>
-<p class="caption"><span class="zh">AI 需要你做它做不了的物理操作（上电、插拔线缆、按恢复键）时，在对话里出现这张卡片，这一轮在此暂停。卡片写明要做什么、做完应该看到什么，你可以补一句看到的情况。回复后卡片折叠成一行，你的话原样交给 AI；点停止会取消。</span><span class="en" style="display:none">When the AI needs a physical action it cannot do (power, a cable, a recovery button), this card appears and the turn waits. It says what to do and what you should see afterwards; you may add what you saw. After you reply it folds into one row and your words go to the AI as written; Stop cancels it.</span></p>
-<div class="window agl">
-  <div class="col sidebar">
-    <div class="conv">
-      <div class="msg user"><div class="who">FAE 2026-11-27 10:12:05</div><div><span class="zh">Thor 接上电以后串口一直没有输出，帮我看看。</span><span class="en" style="display:none">Nothing comes out of the serial port after I power the Thor. Please take a look.</span></div></div>
-      <div class="msg"><div class="body"><span class="zh">先看串口现在有没有输出，再等它出现登录提示。</span><span class="en" style="display:none">I will check whether the port prints anything, then wait for a login prompt.</span></div></div>
-      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
-      <button class="stp wait" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span class="lb"><span class="zh">等待 · thor-com · login:</span><span class="en" style="display:none">Wait · thor-com · login:</span></span><span class="mt gap warn"><span class="zh">超时 30 秒</span><span class="en" style="display:none">timed out, 30 s</span></span></button>
-      <div class="msg"><div class="body"><span class="zh">30 秒内串口没有任何输出，我这边无法判断是没供电还是线缆松了，需要你看一下。</span><span class="en" style="display:none">Nothing came out of the port for 30 s. I cannot tell whether the board has no power or a cable is loose, so I need you to check.</span></div></div>
-      <div class="ua">
-        <div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="zh">请你操作</span><span class="en" style="display:none">Action needed</span></div>
-        <div class="ins"><span class="zh">给 Thor 重新上电：先拔掉电源 5 秒，再接上，并确认电源指示灯亮了。</span><span class="en" style="display:none">Power-cycle the Thor: unplug the supply for 5 s, plug it in again, and check that the power LED is on.</span></div>
-        <div class="exp"><b><span class="zh">做完应该看到</span><span class="en" style="display:none">You should see</span></b> · <span class="zh">串口开始滚出启动日志，以 “Starting kernel” 之类的字样开头。</span><span class="en" style="display:none">The port starts printing boot logs, beginning with something like “Starting kernel”.</span></div>
-        <input placeholder="补充你看到的情况（可选）" aria-label="补充你看到的情况" />
-        <div class="ap"><button class="btn pri"><span class="zh">已完成</span><span class="en" style="display:none">Done</span></button><button class="btn"><span class="zh">无法完成</span><span class="en" style="display:none">Can't do it</span></button></div>      </div>
-    </div>
-  </div>
-</div>
-<div class="window agl">
-  <div class="col sidebar">
-    <div class="conv">
-      <button class="stp uarow" type="button" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="lb"><span class="zh">请你操作 · 给 Thor 重新上电</span><span class="en" style="display:none">Action needed · power-cycle the Thor</span></span><span class="mt gap"><span class="zh">已完成 · 41 秒</span><span class="en" style="display:none">done · 41 s</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-      <div class="reply"><b><span class="zh">你的回复</span><span class="en" style="display:none">Your reply</span></b> · <span class="zh">灯亮了，串口开始有输出。</span><span class="en" style="display:none">The LED is on and the port is printing.</span></div>
-      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
-      <div class="msg"><div class="who">AI 2026-11-27 10:13:02</div><div class="ans"><span class="zh">上电后启动日志正常滚出，停在登录提示。之前没有输出是供电问题，不是串口配置。</span><span class="en" style="display:none">After the power cycle the boot log scrolls normally and stops at the login prompt. The silence was a power problem, not the serial settings.</span></div></div>
-    </div>
-  </div>
-</div>
 
 <style id="proto-interactions-css">
 /* Prototype interactions: hover/active/focus states, overlays, toasts. Static figures render the same without scripts. */
@@ -2765,6 +2761,10 @@ button:disabled{opacity:.6}
   });
   addEventListener('scroll', closeMenu, true);
   function menuItem(it) {
+    if (it.hasAttribute('data-pm')) {
+      var win = it.__win, pm = $$('.pmode .pm', win)[Number(it.getAttribute('data-pm'))];
+      closeMenu(); if (pm) setMode(pm); return;
+    }
     var key = ($('.k', it) || {}).textContent || '', label = ($('.zh', it) || it).textContent;
     closeMenu();
     if (key === 'Ctrl+,') openSettings();
@@ -2830,6 +2830,25 @@ button:disabled{opacity:.6}
     pick(pm, 'on');
     var b = $('.ts-pmode b', pm.closest('.window'));
     if (b) b.innerHTML = $$('.zh,.en', pm).map(function (s) { return s.outerHTML; }).join('');
+  }
+  /* The permission button of the toolstrip: a list of the three modes, the current one ticked */
+  function openModeMenu(ts) {
+    closeMenu();
+    var win = ts.closest('.window'), pms = $$('.pmode .pm', win); if (!pms.length) return;
+    menu = doc.createElement('div'); menu.className = 'popmenu'; menu.setAttribute('role', 'menu');
+    var dd = doc.createElement('div'); dd.className = 'dd';
+    pms.forEach(function (pm, i) {
+      var on = pm.classList.contains('on'), it = doc.createElement('div');
+      it.className = 'it' + (on ? ' on' : ''); it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(on));
+      it.setAttribute('data-pm', String(i)); it.tabIndex = 0; it.__win = win;
+      it.innerHTML = '<span class="mk">' + (on ? CHECK : '') + '</span>' + $$('.zh,.en', pm).map(function (s) { return s.outerHTML; }).join('');
+      dd.appendChild(it);
+    });
+    menu.appendChild(dd); doc.body.appendChild(menu);
+    var r = ts.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4)) + 'px';
+    menu.style.top = r.bottom + 'px';
+    ts.classList.add('open'); menuBtn = ts;
   }
   function cycleMode(ts) {
     var pms = $$('.pmode .pm', ts.closest('.window')), i = pms.findIndex(function (p) { return p.classList.contains('on'); });
@@ -2931,7 +2950,7 @@ button:disabled{opacity:.6}
     if ((c = t.closest('.tabs .tab,.chat-tabs .ctab'))) { activate(c); return; }
     if ((c = t.closest('.pane-title .iconbtn[title^="折叠"]'))) { foldPane(c); return; }
     if ((c = t.closest('.pmode .pm'))) { setMode(c); return; }
-    if ((c = t.closest('.ts-pmode'))) { cycleMode(c); return; }
+    if ((c = t.closest('.ts-pmode'))) { openModeMenu(c); return; }
     if ((c = t.closest('.devlist .dev,.dev'))) { pick(c, 'active'); return; }
     if ((c = t.closest('.fbar .tg'))) { c.setAttribute('aria-pressed', c.classList.toggle('on')); return; }
     if ((c = t.closest('.iconbtn[title^="复制"]'))) { toast(T('已复制', 'Copied')); return; }

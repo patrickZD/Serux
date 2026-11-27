@@ -12,7 +12,7 @@ import { searchHits } from "./webTool";
 const MAX_REPLY_CHARS = 2000;
 
 /**
- * What a `request_user_action` asks the person to do (mockup figure 19): what to
+ * What a `request_user_action` asks the person to do (mockup figure 15): what to
  * do, what to see afterwards, a box for what they saw, and Done or Can't do it.
  * After one button is pressed the box and both buttons are off, so a reply is sent
  * once. The words are text nodes, never markup (RL-15).
@@ -216,7 +216,7 @@ export const ToolCard = memo(function ToolCard({
       <RowEnd item={item} phase={phase} open={open && openable} onStop={onStop} />
     </>
   );
-  // A request for the person to act is the card alone while it waits, as figure 19
+  // A request for the person to act is the card alone while it waits, as figure 15
   // draws it; the row appears when it is answered.
   if (phase === "asking" && item.ask?.kind === "user_action") {
     return (

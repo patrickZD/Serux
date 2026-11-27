@@ -19,6 +19,7 @@ fn card(id: &str) -> Card {
         risk: Risk::R1,
         strong: false,
         nonce: "n-1".to_owned(),
+        call_id: "call-1".to_owned(),
         channel: "exec".to_owned(),
         dirty: false,
         can_remember: true,

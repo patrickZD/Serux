@@ -206,7 +206,7 @@ impl AiExec {
             &self.book,
             &gate,
             &action_id,
-            &Proposal::command(&req.call),
+            &Proposal::command(&req.call, &req.call_id),
             &audit,
             &*self.redactor,
             &*self.approvals,
@@ -336,15 +336,17 @@ impl ActionRunner for AiExec {
     fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply> {
         Box::pin(async move {
             let ConsoleRequest {
+                call_id,
                 device,
                 call,
                 cancel,
-                ..
             } = request;
             match call {
-                ConsoleCall::SendKeys(keys) => self.send_keys(&device, &keys, cancel).await,
+                ConsoleCall::SendKeys(keys) => {
+                    self.send_keys(&device, &call_id, &keys, cancel).await
+                }
                 ConsoleCall::WaitFor(wait) => self.wait(&device, &wait, cancel).await,
-                ConsoleCall::Login(login) => self.login(&device, &login, cancel).await,
+                ConsoleCall::Login(login) => self.login(&device, &call_id, &login, cancel).await,
             }
         })
     }

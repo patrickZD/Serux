@@ -1,5 +1,5 @@
 // What the person answered to a `request_user_action` card (DESIGN.md 4.9.2,
-// mockup figure 19). Pure. The backend's own result is the record, so a resumed
+// mockup figure 15). Pure. The backend's own result is the record, so a resumed
 // conversation shows the same row without keeping anything else.
 
 /** The mark the backend writes for "the person added nothing". */

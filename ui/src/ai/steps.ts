@@ -12,7 +12,7 @@ export type ToolItem = Extract<Item, { kind: "tool_call" }>;
 
 /**
  * Which kind of step: terminal, web search, page read, or a request for the
- * person to act (mockup figure 19). Each has its icon and color.
+ * person to act (mockup figure 15). Each has its icon and color.
  */
 export type StepKind = "term" | "srch" | "page" | "user";
 

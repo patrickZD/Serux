@@ -7,7 +7,7 @@ import { emptyChat, type ChatState } from "./chatState";
 import { MessageList } from "./MessageList";
 import { userReplyOf } from "./userAction";
 
-// DESIGN.md 4.9.2, AC-171, mockup figure 19: `request_user_action` is a card that
+// DESIGN.md 4.9.2, AC-171, mockup figure 15: `request_user_action` is a card that
 // says what to do and what to expect, and one row once it is answered.
 
 type Tool = Extract<Item, { kind: "tool_call" }>;

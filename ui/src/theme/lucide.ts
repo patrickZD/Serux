@@ -108,7 +108,7 @@ export const LUCIDE_NAMES = {
   stepCheck: "prototype:step-check",
   stepChevron: "prototype:step-chevron",
   stepPage: "prototype:step-page",
-  // The power mark of a request for the person to act, as figure 19 draws it.
+  // The power mark of a request for the person to act, as figure 15 draws it.
   userAction: "prototype:user-action",
 } as const;
 

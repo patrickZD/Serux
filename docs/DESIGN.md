@@ -1790,7 +1790,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **`login`。** 固定 R1，走同一条审批。控制台不在 `login_prompt` 时直接返回 `console_state`，不弹卡片、不询问。用户名和口令来自 `credential_ref` 指到的已保存登录，没有匹配时由 FAE 在安全输入框里输入（ADR-0051）。口令只以 `WriteBytes::Secret` 到达链路，不进模型、审计、会话记录（RL-03）。口令错误返回 `auth_failed`，不重试。FAE 输入的口令登录成功后，在输入框之外另行询问是否保存。
   - 现状：模型拿不到任何已保存登录的引用名（引用名只用于脱敏，`<serux_context>` 不列出），所以它传的名字通常匹配不上，实际走安全输入框这一支。把可用的引用名告诉模型是另一件事，需要决定是否把用户名放进上下文。
   - `LoginSecrets` 的 `ask` 返回 `impl Future`，不能直接做 trait object。`serial_login::LoginSource` 是它的装箱版本，由 `Env::login_source` 递出；生产环境的 `TauriEnv` 在系统没有凭据存储时返回 `None`，此时 `login` 返回 `unavailable`。`AppLoginSecrets` 通过 `LoginCatalog` 读设备目录，生产用 `AppCatalog(AppHandle)`，不要求目录状态是 `Arc`。
-- **`request_user_action`。** 卡片只显示要做什么、做完应该看到什么、一个可选的输入框和两个按钮（图 19）。回答用 `ai_answer_user_action(call_id, done, text)`。回复文字最多 2000 个字符，经本回合的脱敏器后作为结果的 `用户回复` 交给模型；没有补充时写 `（没有补充）`。停止时卡片关闭，没有结果的调用由 `reduce` 补“已被用户停止，未执行”。不需要连接，没有设备的对话也能用。回答后的一行和下面的回复由结果文字还原，所以恢复的对话显示一样。
+- **`request_user_action`。** 卡片只显示要做什么、做完应该看到什么、一个可选的输入框和两个按钮（图 15）。回答用 `ai_answer_user_action(call_id, done, text)`。回复文字最多 2000 个字符，经本回合的脱敏器后作为结果的 `用户回复` 交给模型；没有补充时写 `（没有补充）`。停止时卡片关闭，没有结果的调用由 `reduce` 补“已被用户停止，未执行”。不需要连接，没有设备的对话也能用。回答后的一行和下面的回复由结果文字还原，所以恢复的对话显示一样。
 - **已知缺口。** `shell_dirty` 时 `send_keys` 和 `run_command` 一样直接拒绝，不等待（AC-165 后半）。`profile` 分类规则仍为空。T139 之前生产环境的审批者是 `RefuseAll`，所有需要人确认的按键和登录一律返回 `rejected_by_user`。
 
 **实现细节（T139）。** 审批卡片由 `ai_approval.rs` 的 `ApprovalDesk` 送到窗口：它实现 `Approvals`，把卡片作为事件 `ai-approval`（`open` 或 `closed`）发出，再等 `ai_answer_approval` 的回答，没有超时。
@@ -3668,3 +3668,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 
 | 2026-11-26(a) | v0.3 设计闸门 T112（依据 `tasks/v0.3/spec.md`、`plan.md`）：§4.2 写明 `serux-agent` 可依赖 `serux-console`、不可依赖 `serux-transport`、`serux-policy`，`tools/check-deps.py` 同步；新增 §4.8.6 Linux 内置分类表（包装命令、R0 到 R3 条目、重定向目标规则、用例要求）；§4.9.2 补执行工具的入参、结果、拒绝类别和 `list_connections` 新字段；§4.9.14 新增错误类别 `PrivateResolved`，`web.search`、`web.fetch` 加 `via_proxy`；§4.10.4 `search.toml` 加 `proxy` 和设置页代理输入框；§4.13.1 `config.toml` 加 `[startup] skip_welcome`；新增 §4.13.3 审计事件 payload 和磁盘格式增量（`rules.toml`、`devices.json` 的 `rules`、`default_mode`、`login_passwords`、`conn-<id>.jsonl` 的 exec 帧、`tags.json` 色相编号、对话 Checkpoint 快照）；§4.19 选定 `<TAKEOVER_HOTKEY>` 为 `Ctrl+Shift+H`；§7 新增 AC-159 到 AC-184，AC-03、04、05、09、10、13、113 加 v0.3 口径。未改 §4.18.2 和 RL-24（T113 随 ADR 一起改）。`conn-<id>.jsonl` 的 exec 帧对旧版本的影响待 T128 核对。**新增磁盘格式**均已由维护者 2026-11-25 批准。不新增依赖 |
 | 2026-11-27(a) | 原型图 18（时间线）并入图 5 的“时间线”标签：点标签切换到时间线，点其他标签回到终端；图 18 保留编号，只留一段指向图 5 的说明（维护者 2026-11-27 决定）。 |
+| 2026-11-27(b) | 原型图 19（请你操作）并入图 15，图 15 改名“一轮排查中的步骤”，图 19 不再单独出现；图 18 的占位说明删除；工具条“权限”按钮点击改为弹出三项列表（当前项带勾），不再循环切换（维护者 2026-11-27 决定）。 |

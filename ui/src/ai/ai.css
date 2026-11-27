@@ -791,7 +791,7 @@ button.srx-ai__stp:hover {
   border-color: transparent;
 }
 
-/* A request for the person to act (mockup figure 19): same family as the question above. */
+/* A request for the person to act (mockup figure 15): same family as the question above. */
 .srx-ai__stp--user .srx-ai__stp-ic {
   color: var(--srx-warn);
 }

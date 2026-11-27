@@ -131,10 +131,11 @@ impl AiExec {
     pub(crate) async fn send_keys(
         &self,
         device: &str,
+        call_id: &str,
         call: &SendKeys,
         cancel: Arc<AtomicBool>,
     ) -> ConsoleReply {
-        match self.keys_inner(device, call, cancel).await {
+        match self.keys_inner(device, call_id, call, cancel).await {
             Ok(done) => ConsoleReply::Keys(done),
             Err(why) => ConsoleReply::Rejected(why),
         }
@@ -143,6 +144,7 @@ impl AiExec {
     async fn keys_inner(
         &self,
         device: &str,
+        call_id: &str,
         call: &SendKeys,
         cancel: Arc<AtomicBool>,
     ) -> Result<KeysDone, Rejection> {
@@ -175,6 +177,7 @@ impl AiExec {
         };
         let proposal = Proposal {
             kind: "send_keys",
+            call_id,
             connection: id,
             channel: match channel {
                 WireChannel::Serial => "serial",
@@ -230,10 +233,11 @@ impl AiExec {
     pub(crate) async fn login(
         &self,
         device: &str,
+        call_id: &str,
         call: &Login,
         cancel: Arc<AtomicBool>,
     ) -> ConsoleReply {
-        match self.login_inner(device, call, cancel).await {
+        match self.login_inner(device, call_id, call, cancel).await {
             Ok(done) => ConsoleReply::LoggedIn(done),
             Err(why) => ConsoleReply::Rejected(why),
         }
@@ -242,6 +246,7 @@ impl AiExec {
     async fn login_inner(
         &self,
         device: &str,
+        call_id: &str,
         call: &Login,
         cancel: Arc<AtomicBool>,
     ) -> Result<LoggedIn, Rejection> {
@@ -272,6 +277,7 @@ impl AiExec {
         };
         let proposal = Proposal {
             kind: "login",
+            call_id,
             connection: id,
             channel: if self.is_ssh(id) {
                 "terminal"
