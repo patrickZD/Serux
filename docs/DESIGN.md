@@ -1762,6 +1762,15 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **实现细节（T63）。** 三个只读工具在 `serux-agent::tools`：`ReadTool::parse` 手写校验入参（多余字段、范围外、类型不对一律拒绝，原因只含字段名，不回显取值），`ReadTool::run`（`async`，读取、脱敏、转义、截断、包装都在 `spawn_blocking` 里）返回 `ToolOutput { text, is_error, summary, truncated_bytes }`。定义给出 Anthropic（`strict: true`）和 OpenAI 两种形式，快照在 `tools/snapshots/`。数值范围写在描述里而不用 `minimum`/`maximum`，因为 strict 模式不接受数值边界。应用层实现 `TerminalReader`（`src-tauri/src/ai_reader.rs`，读 T62 的 `TermModels` 和会话记录），工具的脱敏器由 `ai_reader::tool_env` 用本设备的凭据值和全部端点 key 构建。`<TOOL_RESULT_MAX_BYTES>` 取 16 KiB（`budget::TOOL_RESULT_MAX_BYTES`，v0.2 spec 已定）。
 
+**实现细节（T137）。** `run_command` 和 `read_action_output` 进入工具集后，`serux-agent` 仍然拿不到任何发字节的接口：它只定义 `actions::ActionRunner`（纯数据，不依赖 `serux-console`、`serux-policy`），由应用层实现，`check-deps.py` 的依赖方向不变。
+
+- **循环。** 同一条助手消息里的 `run_command` 按调用顺序逐条执行，上一条返回后才启动下一条；只读工具仍并行。停止时 `ToolEnv.cancel` 先置位再中止回合，不等 runner（RL-05），runner 在 `RunRequest.cancel` 上看到停止。入参校验在 `tools::parse_exec`，`purpose`、`expected_effect`、`rollback` 各不超过 1000 个字符，因为它们只给审批卡片显示。
+- **判定与审批（`ai_approve.rs`）。** 顺序固定：先写 `action.proposed`、`action.decided`（写不进去就返回 `audit_failed`，不问人）；判定为 `Deny` 直接返回对应类别；R2 缺 `rollback` 返回 `rollback_required`，不进入审批；其余经 `ApprovalBook` 取得 `Approved<AiAction>`。R2 要勾选确认，编辑后风险升高会重新出卡片，`NeedsAcknowledgement`、令牌不符一律按拒绝处理。审批令牌只在 `Card` 里，不进模型上下文。T139 之前生产环境的审批者是 `RefuseAll`：需要人确认的命令返回 `rejected_by_user`，不会发出。
+- **执行（`ai_exec.rs`）。** 连接必须属于本对话的设备，否则 `no_such_connection`。SSH 默认走 exec channel（`SshMonitor::exec_link`，重连后指向新链路，断开时没有链路），`channel=terminal` 和串口走 `Sessions::run_ai`（`terminal_exec.rs`），后者取写入权、开始折叠哨兵，结束或被丢弃时都释放。终端状态不是 `shell_idle`（含 `shell_dirty`）时返回 `console_state`，不等待。模式取设备的 `default_mode`，缺省 `ask`，规则取 `rules.toml` 加设备规则；会话内模式切换属于 T141。
+- **结果。** `Ran` 带 `action_id`、状态、退出码、耗时、判定一行（风险等级、谁放行、命中的规则）和说明；`Succeeded` 但没有退出码时按 `unknown` 显示（RL-09）。每条拒绝是 `错误：<类别>`，只带该类别的细节（控制台状态名、规则 id、FAE 的理由）。输出和 FAE 的理由都经本回合的脱敏器。
+- **`read_action_output`。** 在设备当前会话目录的各 `conn-*.jsonl` 里按 `action_id` 查，只有 exec channel 的输出有按动作分帧的记录；串口和终端通道的输出在原始字节流里，没有这类帧，返回 `no_such_action`。范围是本设备的当前会话，不是“本对话”：`action_id` 是随机的 `act-` 加 12 位十六进制，跨设备不可读，但同一设备的另一个对话在同一会话内能读到。
+- **已知缺口。** sudo 密码代填没有接（`run_ssh_exec` 的 `sudo` 参数传 `None`），`sudo` 命令会等到超时；`shell_dirty` 不等待也不在卡片上标注（AC-165 的后半）；`profile` 分类规则传空。三项都不降低判定，只让部分命令被拒或超时。
+
 联网工具 `web_search`、`web_fetch`（v0.2.1，不发送字节，不经 `serux-policy`，经 `WebGate`）见 §4.9.14。只有配置并启用了搜索服务时它们才进工具集。
 
 #### 4.9.3 上下文组装

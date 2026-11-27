@@ -47,9 +47,17 @@ struct TestEnv {
     vault: CredentialVault,
     fault: FaultSwitch,
     locked: std::sync::atomic::AtomicBool,
+    terminals: crate::terminal::Sessions,
+    ssh: crate::ssh_commands::SshConnections,
 }
 
 impl Env for TestEnv {
+    fn terminals(&self) -> Option<&crate::terminal::Sessions> {
+        Some(&self.terminals)
+    }
+    fn ssh(&self) -> Option<&crate::ssh_commands::SshConnections> {
+        Some(&self.ssh)
+    }
     fn home(&self) -> &Path {
         self.dir.path()
     }
@@ -153,6 +161,11 @@ fn conn() -> NewConnection {
 }
 
 fn rig(replies: Vec<Reply>) -> Rig {
+    rig_with(replies, Arc::new(crate::ai_approve::RefuseAll))
+}
+
+/// As `rig`, with `approvals` answering the cards of the model's commands.
+fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals>) -> Rig {
     let dir = TempDir::new();
     std::fs::write(dir.path().join("endpoints.toml"), ENDPOINTS).unwrap();
     let catalog = CatalogState::open(dir.path().to_path_buf()).unwrap();
@@ -183,6 +196,8 @@ fn rig(replies: Vec<Reply>) -> Rig {
         vault,
         fault: FaultSwitch::new(),
         locked: Default::default(),
+        terminals: Default::default(),
+        ssh: Default::default(),
     });
     let rt = tokio::runtime::Builder::new_current_thread()
         // The web tools open real sockets (to a listener on this machine), so the
@@ -195,7 +210,7 @@ fn rig(replies: Vec<Reply>) -> Rig {
     let ai = AiState::with_parts(
         dynenv.clone(),
         rt.handle().clone(),
-        Arc::new(AppOutbound::new(dynenv)),
+        Arc::new(AppOutbound::new(dynenv).with_approvals(approvals)),
         Arc::new(Scripted(adapter.clone())),
     );
     let events = Collect::default();
@@ -1143,6 +1158,9 @@ mod web_e2e;
 
 #[path = "local_shell_e2e.rs"]
 mod local_shell_e2e;
+
+#[path = "ai_exec_e2e.rs"]
+mod ai_exec_e2e;
 
 // ---- which endpoint a conversation uses ------------------------------------
 
