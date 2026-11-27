@@ -89,6 +89,10 @@
   --srx-sb-encoding: #199e70;
   --srx-sb-toggle: #f5c07a;
   --srx-sb-sessions: #3987e5;
+  /* The host load group (mockup .sb-cpu, .sb-gpu, .sb-ram). */
+  --srx-sb-cpu: #d95926;
+  --srx-sb-gpu: #b088ff;
+  --srx-sb-ram: #199e70;
   --srx-win-close-bg: #c83030;
   --srx-win-close-fg: #ffffff;
 
@@ -175,6 +179,10 @@
   --srx-sb-encoding: #14946a;
   --srx-sb-toggle: #a36810;
   --srx-sb-sessions: #2a78d6;
+  /* Darker than the mockup's orange and green, which are under 3:1 on the light bar. */
+  --srx-sb-cpu: #d95926;
+  --srx-sb-gpu: #6940d6;
+  --srx-sb-ram: #14946a;
   --srx-win-close-bg: #c83030;
   --srx-win-close-fg: #ffffff;
 

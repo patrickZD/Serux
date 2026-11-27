@@ -267,11 +267,12 @@ product_version: v0.3
   - Verify：`cargo test -p serux-store tags`；`npm test -- contrast TagPalette`；`npm run check:contrast`；`GATE`。
   - 依赖：T120，ADR-0054 评审通过。文件：`ui/src/theme/tokens.css`、`ui/src/theme/contrast.test.ts`、`ui/src/device/`、`crates/serux-store/src/tags.rs`、`docs/mockups/serux-design.html`、`docs/DESIGN.md` §4.13.3 和 §3.7、测试。规模：M。
 
-- [ ] **T153 状态栏本机资源占用（CPU、内存、GPU）**
+- [x] **T153 状态栏本机资源占用（CPU、内存、GPU）**
   - 验收：状态栏在中间组和右侧组之间有一组“本机”指标，`CPU 23%`、`GPU 8%`、`内存 35%`，每项后面一条 28 px 宽、4 px 高的细进度条，颜色读 `--srx-*`（RL-19）；悬停提示写明“本机，运行 Serux 的电脑”；每 2 秒刷新一次，窗口不可见时暂停；GPU 取不到时隐藏该项，其余照常；指标只给状态栏看，不进 AI 工具、`<serux_context>`、审计和日志（RL-18、RL-20 的精神）；采样失败不影响终端和状态栏的其他内容（RL-06）；读取能力放在 trait 后面，测试用假实现，CI 不依赖真实硬件。
   - Verify：`npm test -- StatusBar`；`cargo test -p serux-app host_stats`；`GATE`。
   - 依赖：无。文件：`ui/src/shell/StatusBar.tsx`、`ui/src/shell/`、`src-tauri/src/host_stats.rs`、`ui/src/i18n/*.json`、`docs/DESIGN.md` §3.1.15、测试。规模：M。
   - 备注：本版真实采样器要不要新增依赖（`sysinfo`、`windows-sys` 等）按 CLAUDE.md 先问维护者；采样器之外的部分先做完，真实采样器等依赖决定后接上。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §3.1.15` 的“实现细节（T153）”。已做：`host_stats.rs` 的 `HostSampler` trait、`host_sample` 命令（取值限制在 0 到 100，采样器 panic 时返回空读数）、假采样器测试；前端 `useHostStats` 每 2 秒读一次，窗口不可见时暂停，读失败或无值时整组不画，GPU 为空时只隐藏 GPU；颜色走新增的 `--srx-sb-cpu`、`--srx-sb-gpu`、`--srx-sb-ram`，图标新增 `cpu`、`gpu`、`memory`。未做：真实采样器。现在生产环境用 `UnavailableSampler`，不返回任何值，所以运行时这一组不显示。依赖决定后只需实现 `HostSampler` 并在 `lib.rs` 换掉 `HostSamplerState::default()`。浅色主题的 CPU 和内存颜色比原型图深，原因是原型图的值在浅色状态栏上低于 3:1。
 
 - [ ] **T151 版本号、发布说明、实机检查单**
   - 验收：版本号改为 0.3.0（`package.json`、`Cargo.toml`、`tauri.conf.json`）；`docs/release-notes/v0.3.md` 按混合文档的写法，写明 `search.toml` 写了 `proxy` 后旧版本会丢掉全部搜索服务、设置页规则只能查看和删除（spec §4.3、Q4）；“新版本介绍”轮播加本版页面；`tests/hil/v0.3-checklist.md` 覆盖 AC-173（Thor 的 SSH 和调试串口各跑流程 B、C、E、F）和 AC-176（FAE 电脑上 Mihomo fake-ip），由你执行。

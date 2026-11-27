@@ -322,6 +322,48 @@
   color: var(--srx-warn);
 }
 
+/* The load of this computer (T153): one colour per item, a 28 by 4 bar after each value. */
+.srx-host {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-left: 10px;
+}
+
+.srx-host__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.srx-host__item--cpu {
+  color: var(--srx-sb-cpu);
+}
+
+.srx-host__item--gpu {
+  color: var(--srx-sb-gpu);
+}
+
+.srx-host__item--memory {
+  color: var(--srx-sb-ram);
+}
+
+.srx-host__bar {
+  display: inline-block;
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--srx-line);
+  overflow: hidden;
+}
+
+.srx-host__bar > i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
 .srx-statusbar__field--view > svg {
   color: var(--srx-sb-view);
 }
