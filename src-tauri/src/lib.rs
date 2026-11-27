@@ -1,5 +1,6 @@
 //! Serux desktop shell. Wires Tauri to the library crates (DESIGN.md 4.2).
 
+pub mod ai_approval;
 pub mod ai_approve;
 pub mod ai_commands;
 pub mod ai_console;
@@ -139,6 +140,7 @@ macro_rules! app_handler {
             ai_commands::ai_new,
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
+            ai_commands::ai_answer_approval,
             conversation_commands::conversation_list,
             conversation_commands::conversation_get_meta,
             conversation_commands::conversation_resume,
@@ -206,9 +208,18 @@ pub fn run() {
                 conversation_commands::SearchRegistry::default(),
             ));
             let env = ai_commands::TauriEnv::new(app.handle().clone(), home);
-            app.manage(ai_commands::AiState::new(
+            let emitter = app.handle().clone();
+            let desk = std::sync::Arc::new(ai_approval::ApprovalDesk::new(std::sync::Arc::new(
+                move |event| {
+                    use tauri::Emitter;
+                    let _ = emitter.emit(ai_approval::APPROVAL_EVENT, event);
+                },
+            )));
+            app.manage(std::sync::Arc::clone(&desk));
+            app.manage(ai_commands::AiState::with_approvals(
                 std::sync::Arc::new(env),
                 tauri::async_runtime::handle().inner().clone(),
+                desk,
             ));
             open_main_window(app)?;
             Ok(())

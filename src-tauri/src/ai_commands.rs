@@ -865,6 +865,18 @@ impl AiState {
         Self::with_parts(env, handle, outbound, providers)
     }
 
+    /// The same, with `approvals` showing the cards of commands that need the
+    /// person (T139).
+    pub fn with_approvals(
+        env: Arc<dyn Env>,
+        handle: Handle,
+        approvals: Arc<dyn Approvals>,
+    ) -> Self {
+        let outbound = Arc::new(AppOutbound::new(env.clone()).with_approvals(approvals));
+        let providers = Arc::new(AppProviders::new(env.clone()));
+        Self::with_parts(env, handle, outbound, providers)
+    }
+
     pub fn with_parts(
         env: Arc<dyn Env>,
         handle: Handle,
@@ -994,6 +1006,18 @@ mod commands {
     ) -> Result<(), OpError> {
         let reply = serux_agent::web::ask::UserReply { done, text };
         ai.conversation().answer_user_action(&call_id, reply)
+    }
+
+    /// The person's answer to the approval card of `action_id` (T139). The card
+    /// stays until this arrives or the turn is stopped.
+    #[tauri::command]
+    pub fn ai_answer_approval(
+        action_id: String,
+        answer: crate::ai_approval::AnswerIn,
+        desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
+    ) -> Result<(), OpError> {
+        desk.answer(&action_id, answer)
+            .map_err(|_| OpError::NoSuchAsk)
     }
 
     #[tauri::command]
