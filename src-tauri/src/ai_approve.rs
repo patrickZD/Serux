@@ -17,8 +17,8 @@ use serux_agent::web::BoxFuture;
 use serux_console::{ActionEvent, ActionLog};
 use serux_llm::Redactor;
 use serux_policy::{
-    decide, AiAction, ApprovalBook, ApprovalError, Approved, ConsoleAccepts, Context, Decision,
-    DenyReason, Nonce, Outcome, PendingCard, ProfileRule, Rule, RuleHit, Source, Verdict,
+    decide, decide_fixed, AiAction, ApprovalBook, ApprovalError, Approved, ConsoleAccepts, Context,
+    Decision, DenyReason, Nonce, Outcome, PendingCard, ProfileRule, Rule, RuleHit, Source, Verdict,
 };
 use serux_types::event::{Actor, EventType};
 use serux_types::permission::Mode;
@@ -100,6 +100,43 @@ impl Approvals for RefuseAll {
     }
 }
 
+/// What the model asked to send, in the words the audit and the card use. It is
+/// built from a command or from keys; the approval does not care which.
+pub struct Proposal<'a> {
+    /// `run_command` or `send_keys` (DESIGN.md 4.13.3).
+    pub kind: &'a str,
+    pub connection: &'a str,
+    /// `exec`, `terminal` or `serial`.
+    pub channel: &'a str,
+    /// The command line, or the keys as written. What the card shows.
+    pub text: &'a str,
+    pub purpose: &'a str,
+    pub expected_effect: &'a str,
+    pub rollback: Option<&'a str>,
+    /// The level the policy gave it without reading text (keys). `None` for a
+    /// command, which is classified and matched against the rules.
+    pub fixed: Option<Risk>,
+}
+
+impl<'a> Proposal<'a> {
+    pub fn command(call: &'a RunCommand) -> Self {
+        let channel = match call.channel {
+            serux_agent::tools::RunChannel::Exec => "exec",
+            serux_agent::tools::RunChannel::Terminal => "terminal",
+        };
+        Self {
+            kind: "run_command",
+            connection: &call.connection,
+            channel,
+            text: &call.command,
+            purpose: &call.purpose,
+            expected_effect: &call.expected_effect,
+            rollback: call.rollback.as_deref(),
+            fixed: None,
+        }
+    }
+}
+
 /// A command that may be sent, with the decision it was based on.
 #[derive(Debug)]
 pub struct Approval {
@@ -135,21 +172,17 @@ impl Trail<'_> {
             .map_err(|_| Rejection::AuditFailed)
     }
 
-    fn proposed(&self, call: &RunCommand) -> Result<(), Rejection> {
-        let channel = match call.channel {
-            serux_agent::tools::RunChannel::Exec => "exec",
-            serux_agent::tools::RunChannel::Terminal => "terminal",
-        };
-        let rollback = call.rollback.as_deref().map(|r| self.text(r)).transpose()?;
+    fn proposed(&self, p: &Proposal<'_>) -> Result<(), Rejection> {
+        let rollback = p.rollback.map(|r| self.text(r)).transpose()?;
         self.write(
             EventType::ActionProposed,
             Actor::Ai,
             json!({
-                "kind": "run_command",
-                "channel": channel,
-                "command": self.text(&call.command)?,
-                "purpose": self.text(&call.purpose)?,
-                "expected_effect": self.text(&call.expected_effect)?,
+                "kind": p.kind,
+                "channel": p.channel,
+                "command": self.text(p.text)?,
+                "purpose": self.text(p.purpose)?,
+                "expected_effect": self.text(p.expected_effect)?,
                 "rollback": rollback,
                 "source": "ai",
                 "suggestion_id": Value::Null,
@@ -244,15 +277,15 @@ impl Drop for PendingGuard<'_> {
     }
 }
 
-fn card_of(card: &PendingCard, call: &RunCommand) -> Card {
+fn card_of(card: &PendingCard, p: &Proposal<'_>) -> Card {
     Card {
         action: card.action.clone(),
         risk: card.risk,
         strong: card.strong,
         nonce: card.nonce.as_str().to_owned(),
-        purpose: call.purpose.clone(),
-        expected_effect: call.expected_effect.clone(),
-        rollback: call.rollback.clone(),
+        purpose: p.purpose.to_owned(),
+        expected_effect: p.expected_effect.to_owned(),
+        rollback: p.rollback.map(str::to_owned),
     }
 }
 
@@ -262,7 +295,7 @@ pub async fn approve(
     book: &Mutex<ApprovalBook>,
     gate: &Gate<'_>,
     action_id: &str,
-    call: &RunCommand,
+    proposal: &Proposal<'_>,
     log: &dyn ActionLog,
     redactor: &(dyn Redactor + Sync),
     approvals: &dyn Approvals,
@@ -273,28 +306,34 @@ pub async fn approve(
         log,
         redactor,
         action_id,
-        connection: &call.connection,
+        connection: proposal.connection,
     };
     let ctx = gate.context();
-    let decision = decide(&call.command, Source::Ai, &ctx);
-    trail.proposed(call)?;
+    let decision = match proposal.fixed {
+        Some(risk) => decide_fixed(risk, Source::Ai, &ctx),
+        None => decide(proposal.text, Source::Ai, &ctx),
+    };
+    trail.proposed(proposal)?;
     trail.decided(gate, &decision)?;
     if let Verdict::Deny(why) = &decision.verdict {
         trail.rejected(Actor::System, "system", Some(deny_label(why)));
         return Err(rejection_for(why, gate));
     }
-    if decision.risk == Risk::R2 && call.rollback.is_none() {
+    if decision.risk == Risk::R2 && proposal.rollback.is_none() && proposal.fixed.is_none() {
         trail.rejected(Actor::System, "system", Some("rollback_required"));
         return Err(Rejection::RollbackRequired);
     }
     let action = AiAction {
         id: action_id.to_owned(),
-        connection: call.connection.clone(),
-        command: call.command.clone(),
+        connection: proposal.connection.to_owned(),
+        command: proposal.text.to_owned(),
     };
     let outcome = {
         let mut guard = book.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.submit(action, Source::Ai, &ctx, nonces())
+        match proposal.fixed {
+            Some(risk) => guard.submit_fixed(action, risk, Source::Ai, &ctx, nonces()),
+            None => guard.submit(action, Source::Ai, &ctx, nonces()),
+        }
     };
     let outcome = outcome.map_err(|_| Rejection::AuditFailed)?.1;
     match outcome {
@@ -305,8 +344,10 @@ pub async fn approve(
                 book,
                 id: action_id,
             };
-            let approved =
-                ask_person(book, gate, call, &trail, approvals, nonces, cancel, card).await?;
+            let approved = ask_person(
+                book, gate, proposal, &trail, approvals, nonces, cancel, card,
+            )
+            .await?;
             Ok(Approval { approved, decision })
         }
     }
@@ -318,7 +359,7 @@ pub async fn approve(
 async fn ask_person(
     book: &Mutex<ApprovalBook>,
     gate: &Gate<'_>,
-    call: &RunCommand,
+    proposal: &Proposal<'_>,
     trail: &Trail<'_>,
     approvals: &dyn Approvals,
     nonces: &mut (dyn FnMut() -> Nonce + Send),
@@ -327,7 +368,9 @@ async fn ask_person(
 ) -> Result<Approved<AiAction>, Rejection> {
     let ctx = gate.context();
     loop {
-        let answer = approvals.ask(card_of(&card, call), cancel.clone()).await;
+        let answer = approvals
+            .ask(card_of(&card, proposal), cancel.clone())
+            .await;
         let (nonce, acknowledged, edited) = match answer {
             Answer::Reject { reason } => {
                 trail.rejected(Actor::User, "user", Some(&reason));

@@ -26,7 +26,7 @@ use serux_types::ids::ConnectionId;
 use serux_types::permission::{Mode, RuleLayer};
 use time::OffsetDateTime;
 
-use crate::ai_approve::{approve, Approval, Approvals, Gate};
+use crate::ai_approve::{approve, Approval, Approvals, Gate, Proposal};
 use crate::ai_commands::Env;
 use crate::ai_exec_report::{
     decision_line, ran_from_exec, ran_from_serial, reject_exec, reject_term,
@@ -144,7 +144,7 @@ impl AiExec {
             &self.book,
             &gate,
             &action_id,
-            &req.call,
+            &Proposal::command(&req.call),
             &audit,
             &*self.redactor,
             &*self.approvals,

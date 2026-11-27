@@ -15,7 +15,7 @@ use serux_policy::{ApprovalBook, ConsoleAccepts, Nonce, Rule, LINUX_SHELL};
 use serux_types::event::EventType;
 use serux_types::permission::{Mode, RuleDecision, RuleLayer};
 
-use super::{approve, Answer, Approvals, Card, Gate};
+use super::{approve, Answer, Approvals, Card, Gate, Proposal};
 
 /// Answers from a script. An approval echoes the nonce of the card it was shown.
 #[derive(Default)]
@@ -129,6 +129,34 @@ impl Rig {
     }
 
     fn run(&self, gate: &Gate<'_>, c: &RunCommand) -> Result<super::Approval, Rejection> {
+        self.propose(gate, &Proposal::command(c))
+    }
+
+    /// Keys, with the level the policy gave them.
+    fn run_keys(
+        &self,
+        gate: &Gate<'_>,
+        text: &str,
+        risk: serux_types::risk::Risk,
+    ) -> Result<super::Approval, Rejection> {
+        let proposal = Proposal {
+            kind: "send_keys",
+            connection: "ssh:lab",
+            channel: "terminal",
+            text,
+            purpose: "leave the pager",
+            expected_effect: "",
+            rollback: None,
+            fixed: Some(risk),
+        };
+        self.propose(gate, &proposal)
+    }
+
+    fn propose(
+        &self,
+        gate: &Gate<'_>,
+        proposal: &Proposal<'_>,
+    ) -> Result<super::Approval, Rejection> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -141,7 +169,7 @@ impl Rig {
             &self.book,
             gate,
             "act-1",
-            c,
+            proposal,
             &self.log,
             &Mask,
             &self.script,
@@ -149,6 +177,85 @@ impl Rig {
             Arc::new(AtomicBool::new(false)),
         ))
     }
+}
+
+#[test]
+fn keys_that_need_a_person_are_asked_about_and_audited_as_keys() {
+    use serux_types::risk::Risk::R1;
+    let rig = Rig::new(vec![Reply::Approve {
+        ack: false,
+        edited: None,
+    }]);
+    let got = rig
+        .run_keys(&gate(Mode::Ask, &[]), "ctrl_c", R1)
+        .expect("approved");
+    assert_eq!(got.approved.action().command, "ctrl_c");
+    assert_eq!(got.approved.risk(), R1);
+    assert_eq!(rig.script.asked.load(Ordering::SeqCst), 1);
+    let card = rig.script.cards.lock().unwrap()[0].clone();
+    assert!(!card.strong);
+
+    let events = rig.log.events.lock().unwrap();
+    assert_eq!(events[0].event_type, EventType::ActionProposed);
+    assert_eq!(events[0].payload["kind"], "send_keys");
+    assert_eq!(events[0].payload["command"], "ctrl_c");
+    assert_eq!(events[0].payload["channel"], "terminal");
+    assert_eq!(events[1].payload["risk"], "R1");
+    assert_eq!(events[1].payload["verdict"], "ask");
+}
+
+#[test]
+fn keys_at_r0_go_without_asking_and_auto_mode_lets_r1_through() {
+    use serux_types::risk::Risk::{R0, R1};
+    let rig = Rig::new(vec![]);
+    rig.run_keys(&gate(Mode::Ask, &[]), "q", R0).expect("R0");
+    rig.run_keys(&gate(Mode::Auto, &[]), "enter", R1)
+        .expect("R1 in auto");
+    assert_eq!(rig.script.asked.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn forbidden_keys_and_observe_mode_refuse_before_anyone_is_asked() {
+    use serux_types::risk::Risk::{R1, R3};
+    let rig = Rig::new(vec![]);
+    let why = rig
+        .run_keys(&gate(Mode::Auto, &[]), "rm -rf /", R3)
+        .expect_err("forbidden");
+    assert_eq!(why, Rejection::Forbidden);
+    let why = rig
+        .run_keys(&gate(Mode::Observe, &[]), "enter", R1)
+        .expect_err("observe");
+    assert_eq!(why, Rejection::ObserveMode);
+    assert_eq!(rig.script.asked.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn keys_cannot_be_edited_into_a_command_on_the_card() {
+    use serux_types::risk::Risk::R1;
+    let rig = Rig::new(vec![Reply::Approve {
+        ack: false,
+        edited: Some("reboot".into()),
+    }]);
+    let why = rig
+        .run_keys(&gate(Mode::Ask, &[]), "enter", R1)
+        .expect_err("not editable");
+    assert!(matches!(why, Rejection::RejectedByUser(_)));
+}
+
+#[test]
+fn a_deny_rule_does_not_reach_keys() {
+    use serux_types::risk::Risk::R0;
+    let rules = [Rule {
+        id: "no-q".into(),
+        decision: RuleDecision::Deny,
+        console: None,
+        pattern: "q".into(),
+        note: String::new(),
+        layer: RuleLayer::User,
+    }];
+    let rig = Rig::new(vec![]);
+    rig.run_keys(&gate(Mode::Ask, &rules), "q", R0)
+        .expect("rules are about command lines");
 }
 
 #[test]
@@ -319,12 +426,13 @@ fn a_stopped_wait_leaves_no_token_behind() {
     let mut next = || Nonce::from_random([7; 16]);
     let g = gate(Mode::Ask, &[]);
     let c = call("mkdir /tmp/x", None);
+    let proposal = Proposal::command(&c);
     let waited = rt.block_on(async {
         let ask = approve(
             &rig.book,
             &g,
             "act-1",
-            &c,
+            &proposal,
             &rig.log,
             &Mask,
             &rig.script,
