@@ -335,7 +335,7 @@ describe("SettingsModal logs and storage", () => {
     const path = screen.getByLabelText("Save location") as HTMLInputElement;
     expect(path.value).toBe("C:\\Users\\x\\.serux\\sessions");
     expect(path.readOnly).toBe(true);
-    expect(screen.getByRole("button", { name: "Browse…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Browse" })).toBeTruthy();
   });
 
   it("offers 7, 30 and 90 days and never, and saves the choice", () => {

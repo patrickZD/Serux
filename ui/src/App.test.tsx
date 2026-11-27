@@ -2254,6 +2254,74 @@ describe("App storage", () => {
   });
 });
 
+describe("App: an offline device in the bar opens the kind of session it was last used with", () => {
+  const recent = (kind: "serial" | "ssh", deviceId = "thor") => ({
+    sessionName: `s-${kind}`,
+    deviceId,
+    deviceName: "Thor",
+    kind,
+    startedAt: "2026-11-26T10:00:00+08:00",
+  });
+
+  const boot = async () => {
+    await ready();
+    h.sessions = [];
+    h.catalogDevices = [{ id: "thor", name: "Thor", modelNo: null, softwareVersion: null, tags: [] }];
+    render(<App />);
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Device bar" })).getAllByRole("listitem")).toHaveLength(1));
+  };
+  const button = () => within(screen.getByRole("listitem", { name: "Thor" })).getByRole("button", { name: "Thor" });
+
+  it("a click opens the SSH dialog on the device when it was last used over SSH", async () => {
+    h.recent = [recent("ssh")];
+    await boot();
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog").getAttribute("data-initial-device")).toBe("thor"));
+    expect(screen.queryByTestId("serial-dialog")).toBeNull();
+  });
+
+  it("a double-click does the same, and does not try to reopen a serial port", async () => {
+    h.recent = [recent("ssh")];
+    await boot();
+
+    fireEvent.click(button());
+    fireEvent.click(button());
+    fireEvent.doubleClick(button());
+
+    await waitFor(() => expect(screen.getByTestId("ssh-dialog")).toBeTruthy());
+    expect(vi.mocked(openSerial)).not.toHaveBeenCalled();
+  });
+
+  it("the newest session decides: SSH used before a serial one still opens the serial dialog", async () => {
+    h.recent = [recent("serial"), recent("ssh")];
+    await boot();
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog").getAttribute("data-initial-device")).toBe("thor"));
+  });
+
+  it("a device with no history opens the serial dialog, as before", async () => {
+    h.recent = [];
+    await boot();
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+  });
+
+  it("another device's SSH session does not decide for this one", async () => {
+    h.recent = [recent("ssh", "someone-else")];
+    await boot();
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(screen.getByTestId("serial-dialog")).toBeTruthy());
+  });
+});
+
 describe("App double-click on a device in the bar (F-SER-11)", () => {
   const last = { port: "COM5", baudRate: 921_600, dataBits: 7, parity: "even", stopBits: 2, flowControl: "none" };
   const listed = [{ name: "COM5", kind: "usb", description: "CH340", vidPid: null, serialNumber: null }];

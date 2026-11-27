@@ -402,7 +402,7 @@ describe("delete, default and test", () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
 
-  it("says only that the test connected, in green, and never shows what the model answered", async () => {
+  it("says only that the test connected, in the quiet text of the address line like a search service, and never shows what the model answered", async () => {
     const test = vi.fn(async (_id: string, on: (e: TestEvent) => void) => {
       on({ kind: "toolsProbed", tools: "no" });
       on({ kind: "text", text: "po" });
@@ -415,7 +415,9 @@ describe("delete, default and test", () => {
     // Like the search test, the time it took is said (maintainer 2026-11-25).
     const ok = await within(row("Lab vLLM")).findByText("Test connected in 840 ms.");
     expect(api.test).toHaveBeenCalledWith("lab", expect.any(Function));
-    expect(ok.classList.contains("srx-ep__ok")).toBe(true);
+    // The same place and look as the search services (maintainer 2026-11-27): after the address, not a green line of its own.
+    expect(ok.closest(".srx-ws__ds")).not.toBeNull();
+    expect(ok.classList.contains("srx-ws__ok")).toBe(true);
     expect(row("Lab vLLM").textContent).not.toMatch(/pong/);
     // What was learned about tools is still told.
     expect(within(row("Lab vLLM")).getByText(/does not call tools/)).toBeTruthy();

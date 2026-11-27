@@ -166,7 +166,7 @@ describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
     expect(tip).not.toContain("Model:");
   });
 
-  it("writes a title in the hue of its device: the same device always the same hue", async () => {
+  it("writes a title in the hue of its device: the same device always the same hue, and a conversation with none still has one", async () => {
     const api = createFakeHistory([
       listItem({ id: "a", title: "first on d1", deviceIds: ["d1"] }),
       listItem({ id: "b", title: "second on d1", deviceIds: ["d1", "d2"] }),
@@ -179,7 +179,16 @@ describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
 
     expect(hue(a)).toMatch(/^srx-hist__hue-[0-5]$/);
     expect(hue(b)).toBe(hue(a));
-    expect(hue(c)).toBeUndefined();
+    // Every row is marked; one without a device takes its hue from its own id (maintainer 2026-11-27).
+    expect(hue(c)).toMatch(/^srx-hist__hue-[0-5]$/);
+  });
+
+  it("gives a conversation with no device the same hue every time", async () => {
+    const api = createFakeHistory([listItem({ id: "same-id", title: "no device", deviceIds: [] })]);
+    await mount(api);
+    const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
+    const hue = [...(row.querySelector(".srx-hist__title")?.classList ?? [])].find((n) => n.startsWith("srx-hist__hue-"));
+    expect(hue).toBe(`srx-hist__hue-${hueOf("same-id")}`);
   });
 
   it("starts on the current device when there is one, and on all conversations otherwise", async () => {

@@ -529,6 +529,27 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     }
   };
 
+  // The dialog a device in the bar opens: the kind of its newest session, so a
+  // device last used over SSH is not offered a serial port. No history: serial.
+  const kindFor = async (deviceId: string): Promise<"serial" | "ssh"> => {
+    const recent = await listRecent().catch(() => []);
+    return recent.find((r) => r.deviceId === deviceId)?.kind === "ssh" ? "ssh" : "serial";
+  };
+  const openNewFor = async (deviceId: string) => {
+    const kind = await kindFor(deviceId);
+    openDialog(kind);
+    setDialogDevice(deviceId);
+  };
+  // Double-click: a serial device reopens its last port; an SSH one has no saved
+  // address to reopen, so it gets the same dialog as a click.
+  const openLast = async (deviceId: string) => {
+    if ((await kindFor(deviceId)) === "ssh") {
+      await openNewFor(deviceId);
+      return;
+    }
+    await openLastSerial(deviceId);
+  };
+
   const openSshFrom = async (form: SshSessionForm) => {
     let opened;
     try {
@@ -807,11 +828,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           setDevicesOpen(false);
           shell.select(id);
         }}
-        onNewForDevice={(deviceId) => {
-          openDialog("serial");
-          setDialogDevice(deviceId);
-        }}
-        onOpenLast={(deviceId) => void openLastSerial(deviceId)}
+        onNewForDevice={(deviceId) => void openNewFor(deviceId)}
+        onOpenLast={(deviceId) => void openLast(deviceId)}
       />
       {paneLayout.devbar !== null && <Splitter {...paneLayout.devbar} label={t("shell.resizeDeviceBar")} />}
       <div className="srx-shell__main">

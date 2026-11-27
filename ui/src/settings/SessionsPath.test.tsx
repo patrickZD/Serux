@@ -37,14 +37,14 @@ describe("SessionsPath (DESIGN.md 4.13.1)", () => {
     const input = screen.getByLabelText("Save location") as HTMLInputElement;
     expect(input.value).toBe("/h/sessions");
     expect(input.readOnly).toBe(true);
-    expect(screen.getByRole("button", { name: "Browse…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Browse" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reset to default" })).toBeNull();
   });
 
   it("saves the folder the picker returns and then says the old records stay", async () => {
     const p = setup();
 
-    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
 
     await waitFor(() => expect(p.choose).toHaveBeenCalledWith("/data/rec"));
     expect(await screen.findByText("Existing records stay where they are and are not moved.")).toBeTruthy();
@@ -53,7 +53,7 @@ describe("SessionsPath (DESIGN.md 4.13.1)", () => {
   it("does nothing when the picker is closed", async () => {
     const p = setup({ pick: vi.fn(async () => null) });
 
-    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
 
     await waitFor(() => expect(p.pick).toHaveBeenCalled());
     expect(p.choose).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe("SessionsPath (DESIGN.md 4.13.1)", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("That folder is not writable.");
     expect(p.choose).toHaveBeenCalledTimes(1);
@@ -81,7 +81,7 @@ describe("SessionsPath (DESIGN.md 4.13.1)", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("could not read or save the settings");
   });

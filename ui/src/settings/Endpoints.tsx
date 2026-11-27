@@ -73,6 +73,22 @@ function applyEvent(state: TestState, event: TestEvent): TestState {
   }
 }
 
+/** After the address, like a web search service: how the last test went, in the same quiet text. */
+function ConnectedIn({ state }: { state: TestState }) {
+  const { t } = useTranslation();
+  if (!state.done || state.failure !== null) {
+    return null;
+  }
+  return (
+    <span aria-live="polite">
+      <span aria-hidden="true"> · </span>
+      <span className="srx-ws__ok">
+        {state.elapsedMs === null ? t("endpoints.test.connected") : t("endpoints.test.connectedIn", { ms: state.elapsedMs })}
+      </span>
+    </span>
+  );
+}
+
 function TestResult({ state }: { state: TestState }) {
   const { t } = useTranslation();
   if (state.failure !== null) {
@@ -87,13 +103,6 @@ function TestResult({ state }: { state: TestState }) {
   }
   return (
     <div className="srx-ep__result" aria-live="polite">
-      {state.done && (
-        <p className="srx-ep__ok">
-          {state.elapsedMs === null
-            ? t("endpoints.test.connected")
-            : t("endpoints.test.connectedIn", { ms: state.elapsedMs })}
-        </p>
-      )}
       {state.tools === "yes" && <p>{t("endpoints.test.toolsYes")}</p>}
       {state.tools === "no" && <p>{t("endpoints.test.toolsNo")}</p>}
     </div>
@@ -143,6 +152,7 @@ function Row({
         <span className="srx-ws__addr">
           <span>{endpoint.model}</span> · <span>{endpoint.baseUrl}</span>
         </span>
+        <ConnectedIn state={state} />
       </div>
       <div className="srx-ws__ac">
         <button

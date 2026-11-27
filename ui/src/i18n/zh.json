@@ -458,7 +458,7 @@
     "theme": "主题",
     "fontSize": "字号",
     "path": "保存路径",
-    "pathBrowse": "选择…",
+    "pathBrowse": "选择",
     "pathReset": "恢复默认",
     "pathKept": "已有记录留在原位置，不会移动",
     "sessionsDirError": {

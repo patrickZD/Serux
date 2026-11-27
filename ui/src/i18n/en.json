@@ -458,7 +458,7 @@
     "theme": "Theme",
     "fontSize": "Font size",
     "path": "Save location",
-    "pathBrowse": "Browse…",
+    "pathBrowse": "Browse",
     "pathReset": "Reset to default",
     "pathKept": "Existing records stay where they are and are not moved.",
     "sessionsDirError": {
