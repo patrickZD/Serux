@@ -199,11 +199,11 @@ product_version: v0.3
   - 依赖：T137。文件：`ui/src/ai/steps.ts`、`ui/src/i18n/*.json`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T140）”。与验收的差异：（1）`queued` 没有数据来源，目前不会出现；（2）审批卡片事件加了 `callId` 才能让步骤行知道自己在等批准，后端 `Proposal` 和 `Card` 都带了 `call_id`（这是计划外的后端改动）；（3）读屏朗读按每行一个 `aria-live` 区域做，不并进对话区的那一个。
 
-- [ ] **T141 模式切换与 `observe` 下的“执行”按钮（AC-170、AC-07）**
+- [x] **T141 模式切换与 `observe` 下的“执行”按钮（AC-170、AC-07）**
   - 验收：状态栏常驻显示模式，点击切换，对下一个动作生效；写 `mode.changed`，会话里追加一条系统消息，工具列表字节不变；`auto` 在连接断开重连后回到 `ask`；设备默认模式取 `default_mode`（T124）；`observe` 下 AI 建议的命令旁有“执行”按钮，前端只传 `suggestion_id`，点击后照常分类和判定（ADR-0042）。
   - Verify：`npm test -- StatusBar AiPanel`；`cargo test -p serux-app mode`；`GATE`。
   - 依赖：T139、T124。文件：`ui/src/shell/StatusBar.tsx`、`ui/src/ai/`、`src-tauri/src/`、测试。规模：M。
-  - 待维护者批准后再做（2026-11-27）：（1）`serux-policy::decide` 增加来源 `UserClickedSuggestion`，`observe` 下 AI 来源仍拒绝，点击来源按风险等级判定（ADR-0042 写明需要评审，CLAUDE.md 列为 Ask first）；（2）建议命令由后端从助手消息的围栏代码块取出并分配 `suggestion_id`，对话记录要多一种条目，属于磁盘格式变更；（3）`mode.changed` 的系统消息也是对话记录里的新条目，同上。
+  - 完成记录（2026-11-28）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T141）”和 §4.13.3。三件待批准的事维护者已批准，按下面做：（1）`Source::UserClickedSuggestion` 早已在 `serux-policy::decide` 里，这次补的是 `Approved` 带上来源，点击放行的 R0、R1 记为用户批准，`action.approved` 才有 `actor=user` 和 `suggested_by=ai`；判定矩阵没改；（2）建议命令由 `serux-agent::suggest` 从围栏代码块取出（只取一行命令的块），文本和 `suggestion_id` 只在内存，**没有**新增对话记录条目，对话恢复后重新取、得到新 id；（3）模式切换在 `chat.jsonl` 里是一行 `kind = "note"`（`what = mode_changed`），不是新的 `kind`：旧版本本来就把 `note` 当提示行跳过，所以没有新的 `kind`，也不会触发分叉。与验收的差异：（a）模式只存在内存，按设备记，随对话清空；设备上任一连接状态变化就结束 `auto`，不单独区分“断开”和“重连”；（b）`mode.changed` 只写 `scope=session`，设备默认值的修改没有接审计；（c）`auto` 因重连回落时不写审计、不通知模型；（d）通知模型的方式是下一条用户消息前面多一个固定文字块，不是独立的一条消息（Anthropic 和 OpenAI 协议都不接受中途插入系统消息），回合进行中切换要等下一条用户消息才通知；（e）“执行”按钮只在 `observe` 下画，`ask`、`auto` 下建议命令仍只有“复制”；（f）AI 面板头部的“只读”标记在接了模式的窗口里不再显示；（g）规模超出 M：动了 `serux-policy`、`serux-console`、`serux-agent`、`src-tauri`、`ui/`。测试：`Approved.source` 和 `suggest.rs` 是先写实现再补测试，`action.approved` 的 `suggested_by` 先看到测试失败再实现，其余是测试和实现一起写。未做：点击后的输出不回传给模型；真实窗口里的目视检查。`serux-policy::decide` 增加来源 `UserClickedSuggestion`，`observe` 下 AI 来源仍拒绝，点击来源按风险等级判定（ADR-0042 写明需要评审，CLAUDE.md 列为 Ask first）；（2）建议命令由后端从助手消息的围栏代码块取出并分配 `suggestion_id`，对话记录要多一种条目，属于磁盘格式变更；（3）`mode.changed` 的系统消息也是对话记录里的新条目，同上。
 
 - [x] **T142 停止与本轮动作清单（AC-169）**
   - 验收：有待审批和运行中的动作时点停止，`<STOP_LATENCY_MS>` 内待审批为 `cancelled`，运行中的按 §4.7.4 为 `cancelled` 或 `unknown`，写入权回到 FAE；断开模型网络后结果相同；“停止并中断”发配置文件的中断序列；AI 面板列出本轮已执行、未执行、结果未知的动作；写 `stop`。

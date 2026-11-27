@@ -174,3 +174,49 @@ fn audit_first_started_records_the_text_not_the_wire_bytes() {
     assert_eq!(events[1].payload["sent"], "echo <redacted>\n");
     assert!(!events[1].payload.to_string().contains("echo hi"));
 }
+
+#[test]
+fn a_clicked_suggestion_is_approved_by_the_user_who_names_who_suggested_it() {
+    let ctx = Context {
+        mode: Mode::Observe,
+        console: ConsoleAccepts::Yes,
+        console_kind: LINUX_SHELL,
+        rules: &[],
+        profile: &[],
+    };
+    let action = AiAction {
+        id: "act-2".to_owned(),
+        connection: "com:thor".to_owned(),
+        command: "uname -a".to_owned(),
+    };
+    let approved = match ApprovalBook::default()
+        .submit(
+            action,
+            Source::UserClickedSuggestion,
+            &ctx,
+            Nonce::from_random([8; 16]),
+        )
+        .expect("submit")
+        .1
+    {
+        Outcome::Approved(a) => a,
+        other => panic!("wanted approved, got {other:?}"),
+    };
+    let link = MemLink::new(ConsoleMode::Silent);
+    let log = FakeLog::new(None);
+    execute(approved, plan("uname -a\n"), &*link, &log).expect("execute");
+    let events = log.events.lock().unwrap();
+    assert_eq!(events[0].event_type, EventType::ActionApproved);
+    assert_eq!(events[0].actor, Actor::User);
+    assert_eq!(events[0].payload["by"], "user");
+    assert_eq!(events[0].payload["suggested_by"], "ai");
+    assert_eq!(events[0].payload["confirmed_ack"], false);
+    drop(events);
+    // An action the model asked for carries no such field.
+    let log = FakeLog::new(None);
+    run(&log, &link).expect("run");
+    assert!(log.events.lock().unwrap()[0]
+        .payload
+        .get("suggested_by")
+        .is_none());
+}

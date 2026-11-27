@@ -70,6 +70,10 @@ pub struct ConversationFiles {
     /// Rules of "don't ask again this session" (DESIGN.md 4.8.3). They belong to
     /// the open conversation: a new or resumed one starts without them.
     session_rules: Mutex<Vec<serux_policy::Rule>>,
+    /// The modes the person switched to (T141). Same life as the session rules.
+    modes: crate::mode_state::ModeBook,
+    /// The commands the model suggested in this conversation (T141).
+    suggestions: crate::suggestions::SuggestionBook,
 }
 
 impl ConversationFiles {
@@ -78,7 +82,45 @@ impl ConversationFiles {
             home,
             active: Mutex::new(None),
             session_rules: Mutex::new(Vec::new()),
+            modes: crate::mode_state::ModeBook::default(),
+            suggestions: crate::suggestions::SuggestionBook::default(),
         }
+    }
+
+    pub fn suggestions(&self) -> &crate::suggestions::SuggestionBook {
+        &self.suggestions
+    }
+
+    /// The `note` line that tells a reader of `chat.jsonl` the person switched
+    /// the permission mode (T141, DESIGN.md 4.13.3). `false` when there is no
+    /// open conversation or the line could not be written: the model is then
+    /// not told either, so the record and the live history stay the same.
+    pub fn note_mode_change(&self, now: OffsetDateTime, from: &str, to: &str) -> bool {
+        let (turn, endpoint, model) = {
+            let guard = self.lock();
+            let Some(a) = guard.as_ref() else {
+                return false;
+            };
+            (
+                a.meta.turns,
+                a.meta.last_endpoint_id.clone().unwrap_or_default(),
+                a.meta.last_model.clone().unwrap_or_default(),
+            )
+        };
+        let body = json!({"what": "mode_changed", "from": from, "to": to, "scope": "session"});
+        let turn = serux_store::chat::ChatTurn {
+            ts: now,
+            turn,
+            endpoint: &endpoint,
+            model: &model,
+        };
+        self.put_chat(NO_DEVICE, &turn, &ChatRecord::Note { body: &body }, &[])
+            .is_ok()
+    }
+
+    /// The permission mode switches of the running conversation (T141).
+    pub fn modes(&self) -> &crate::mode_state::ModeBook {
+        &self.modes
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Active>> {
@@ -254,6 +296,8 @@ impl ConversationFiles {
     /// failed step can restore them.
     pub(crate) fn swap(&self, new: Option<Active>) -> Option<Active> {
         self.clear_session_rules();
+        self.modes.clear();
+        self.suggestions.clear();
         std::mem::replace(&mut *self.lock(), new)
     }
 
@@ -308,6 +352,8 @@ impl ConversationFiles {
     /// `New`: forget the open conversation. Its files stay as they are.
     pub fn release(&self) {
         self.clear_session_rules();
+        self.modes.clear();
+        self.suggestions.clear();
         *self.lock() = None;
     }
 }

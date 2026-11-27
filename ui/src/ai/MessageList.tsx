@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 
 import type { Item, WebAnswer } from "./api";
 import type { ChatState } from "./chatState";
-import { Markdown } from "./Markdown";
 import { RollbackPopover } from "./RollbackPopover";
 import type { SkippedGroup } from "./skipped";
+import { AssistantText } from "./suggest";
 import type { Rollback } from "./useRollback";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
@@ -95,7 +95,7 @@ const MessageView = memo(function MessageView({
       return (
         <div className="srx-ai__msg srx-ai__msg--assistant" data-item={item.itemId}>
           <div className="srx-ai__who">{whoText(t("ai.assistant"), at, model)}</div>
-          <Markdown text={item.text} />
+          <AssistantText itemId={item.itemId} text={item.text} growing={growing} />
           {growing && <Caret />}
           {item.interrupted && <div className="srx-ai__flag">{t("ai.interrupted")}</div>}
         </div>

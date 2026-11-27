@@ -1,0 +1,253 @@
+//! The mode switch and the "run" button of suggested commands (T141, ADR-0042,
+//! DESIGN.md 4.8.1, 4.9.2).
+//!
+//! The window asks for the offers of an answer, and gets ids and the commands
+//! to show. A click sends only the id. What runs is the text the backend kept,
+//! decided like any command (`UserClickedSuggestion`), with its own card and its
+//! own audit records.
+
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use serde::Serialize;
+use serux_agent::actions::Rejection;
+use serux_agent::suggest::commands_in;
+use serux_agent::Conversation;
+use serux_policy::classify;
+use serux_types::permission::Mode;
+use time::OffsetDateTime;
+
+use crate::ai_commands::Env;
+use crate::ai_exec::{fresh_action_id, suggestion_block, AiExec};
+use crate::audit_queue::QueueError;
+use crate::mode_state::{label, switch};
+use crate::suggestions::ClaimError;
+
+/// The mode for the next action of `device`.
+pub fn mode_of(env: &dyn Env, device: &str) -> Mode {
+    let default = env
+        .catalog()
+        .device(device)
+        .ok()
+        .and_then(|d| d.default_mode)
+        .unwrap_or(Mode::Ask);
+    env.conversation().modes().current(device, default)
+}
+
+/// Switch the mode of `device`: `mode.changed` first, then the mode, then the
+/// notice for the model (one `note` line and one message with the next user
+/// message). Returns the mode now in force. When the audit event cannot be
+/// written nothing changes (RL-10).
+pub fn set_mode(
+    env: &dyn Env,
+    conversation: &Conversation,
+    device: &str,
+    to: Mode,
+) -> Result<Mode, QueueError> {
+    let default = env
+        .catalog()
+        .device(device)
+        .ok()
+        .and_then(|d| d.default_mode)
+        .unwrap_or(Mode::Ask);
+    let files = env.conversation();
+    let done = switch(
+        files.modes(),
+        env.audit_queue(),
+        env.sessions(),
+        device,
+        default,
+        to,
+    )?;
+    if let Some(done) = done {
+        let wrote = files.note_mode_change(OffsetDateTime::now_utc(), label(done.from), label(to));
+        if wrote {
+            conversation.note_mode(label(to));
+        }
+    }
+    Ok(to)
+}
+
+/// One command of an answer, as the window draws its button.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferView {
+    pub id: String,
+    /// What the window matches against its code block. It is never sent back.
+    pub command: String,
+    /// The local level of the command, for the person to read.
+    pub risk: &'static str,
+    /// The button can be clicked: the id is unused and the command is not R3.
+    pub open: bool,
+    /// Why it cannot run now: `forbidden`, `busy`, `console_state`,
+    /// `no_connection`.
+    pub blocked: Option<&'static str>,
+}
+
+/// The offers of the assistant item `item_id`, cut out of its text by the
+/// backend. Asked again it gives the same ids.
+pub fn offers(
+    env: &dyn Env,
+    conversation: &Conversation,
+    item_id: u64,
+    device: &str,
+    connection: Option<&str>,
+) -> Vec<OfferView> {
+    let Some(text) = conversation.assistant_text(item_id) else {
+        return Vec::new();
+    };
+    let commands = commands_in(&text);
+    let mut fresh = fresh_suggestion_id;
+    let offered = env
+        .conversation()
+        .suggestions()
+        .offer(item_id, &commands, &mut fresh);
+    let lease = connection.and_then(|c| suggestion_block(env, device, c));
+    offered
+        .into_iter()
+        .map(|o| {
+            let risk = classify(&o.command).risk;
+            let forbidden = risk == serux_types::risk::Risk::R3;
+            OfferView {
+                risk: risk.label(),
+                open: o.open && !forbidden,
+                blocked: if forbidden { Some("forbidden") } else { lease },
+                id: o.id,
+                command: o.command,
+            }
+        })
+        .collect()
+}
+
+fn fresh_suggestion_id() -> String {
+    format!("sug-{}", &fresh_action_id()[4..])
+}
+
+/// What a click came to, for the window.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickReply {
+    pub ok: bool,
+    /// `ran`, or why not: `unknown`, `used`, `forbidden`, `rule`, `rejected`,
+    /// `console_state`, `busy`, `audit`, `no_connection`, `stopped`,
+    /// `unavailable`.
+    pub code: &'static str,
+}
+
+fn refused(code: &'static str) -> ClickReply {
+    ClickReply { ok: false, code }
+}
+
+fn code_of(why: &Rejection) -> &'static str {
+    match why {
+        Rejection::Forbidden => "forbidden",
+        Rejection::RuleDenied(_) => "rule",
+        Rejection::RejectedByUser(_) => "rejected",
+        Rejection::ConsoleState(_) => "console_state",
+        Rejection::Busy => "busy",
+        Rejection::AuditFailed => "audit",
+        Rejection::NoSuchConnection => "no_connection",
+        _ => "unavailable",
+    }
+}
+
+/// Run the suggestion `id` on `connection`. Only the id comes from the window.
+pub async fn run_click(
+    exec: Arc<AiExec>,
+    device: String,
+    connection: String,
+    id: String,
+) -> ClickReply {
+    let book = exec.suggestions();
+    let command = match book.claim(&id) {
+        Ok(command) => command,
+        Err(ClaimError::Unknown) => return refused("unknown"),
+        Err(ClaimError::Used) => return refused("used"),
+    };
+    let task = {
+        let (exec, id) = (exec.clone(), id.clone());
+        tokio::spawn(async move {
+            let cancel = Arc::new(AtomicBool::new(false));
+            exec.run_suggestion(&device, &connection, (&id, &command), cancel)
+                .await
+        })
+    };
+    book.register(&id, task.abort_handle());
+    match task.await {
+        Ok(Ok(_)) => {
+            book.settle(&id, true);
+            ClickReply {
+                ok: true,
+                code: "ran",
+            }
+        }
+        Ok(Err(why)) => {
+            book.settle(&id, false);
+            refused(code_of(&why))
+        }
+        Err(_) => {
+            book.settle(&id, false);
+            refused("stopped")
+        }
+    }
+}
+
+mod commands {
+    use tauri::State;
+
+    use super::*;
+    use crate::ai_commands::AiState;
+
+    /// The mode for the next action of `device`.
+    #[tauri::command]
+    pub fn ai_mode_get(device: String, ai: State<'_, AiState>) -> &'static str {
+        label(mode_of(&**ai.env(), &device))
+    }
+
+    /// Switch the mode of `device` (F-PERM-01). `Err` when the audit event could
+    /// not be written: the mode is as it was.
+    #[tauri::command]
+    pub fn ai_mode_set(
+        device: String,
+        mode: Mode,
+        ai: State<'_, AiState>,
+    ) -> Result<&'static str, String> {
+        set_mode(&**ai.env(), &ai.conversation(), &device, mode)
+            .map(label)
+            .map_err(|_| "audit".to_owned())
+    }
+
+    /// The commands of an assistant item the person may run.
+    #[tauri::command]
+    pub fn ai_suggestions(
+        item_id: u64,
+        device: String,
+        connection: Option<String>,
+        ai: State<'_, AiState>,
+    ) -> Vec<OfferView> {
+        offers(
+            &**ai.env(),
+            &ai.conversation(),
+            item_id,
+            &device,
+            connection.as_deref(),
+        )
+    }
+
+    /// The click on a suggestion. Only the id comes from the window.
+    #[tauri::command]
+    pub async fn ai_run_suggestion(
+        id: String,
+        device: String,
+        connection: String,
+        ai: State<'_, AiState>,
+    ) -> Result<ClickReply, String> {
+        let exec = ai
+            .outbound()
+            .click_exec(&device)
+            .ok_or_else(|| "unavailable".to_owned())?;
+        Ok(run_click(exec, device, connection, id).await)
+    }
+}
+
+pub use commands::*;

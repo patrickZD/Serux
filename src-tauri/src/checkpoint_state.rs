@@ -97,6 +97,9 @@ pub trait ActionObserver: Send + Sync {
     fn before(&self, event_type: EventType, payload: &Value);
     /// After it was written.
     fn after(&self, event_type: EventType, payload: &Value);
+    /// A connection of `device` changed state (T141): `auto` does not outlive
+    /// a link going away or coming back.
+    fn connection_state(&self, _device: &str) {}
 }
 
 fn action_id(payload: &Value) -> Option<String> {
@@ -104,6 +107,10 @@ fn action_id(payload: &Value) -> Option<String> {
 }
 
 impl ActionObserver for ConversationFiles {
+    fn connection_state(&self, device: &str) {
+        self.modes().connection_changed(device);
+    }
+
     fn before(&self, event_type: EventType, payload: &Value) {
         let asks = matches!(payload["verdict"].as_str(), Some("ask" | "ask_strong"));
         if event_type != EventType::ActionDecided || !asks {

@@ -161,6 +161,10 @@ fn approved_event(approved: &Approved<AiAction>) -> ActionEvent {
     if approved.was_edited() {
         payload["final_command"] = json!(action.command);
     }
+    // The person clicked a command the model suggested (ADR-0042).
+    if approved.source() == serux_policy::Source::UserClickedSuggestion {
+        payload["suggested_by"] = json!("ai");
+    }
     ActionEvent {
         action_id: action.id.clone(),
         connection: action.connection.clone(),

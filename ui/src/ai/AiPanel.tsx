@@ -24,6 +24,8 @@ import type { ChatState } from "./chatState";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
+import type { ModeApi, ModeName } from "./modeApi";
+import { SuggestHostProvider } from "./suggest";
 
 export interface AiPanelProps {
   api: AiApi;
@@ -65,6 +67,14 @@ export interface AiPanelProps {
   registerStop?: (stop: (() => boolean) | null) => void;
   /** The tab name of a connection, for the step rows; `null` when it has no open tab. */
   connectionName?: (id: string) => string | null;
+  /**
+   * The permission mode of the device and the commands behind the "run" button (T141). Without
+   * them the panel shows no buttons and keeps the read-only tag of v0.2.
+   */
+  modeApi?: ModeApi;
+  mode?: ModeName | null;
+  /** The selected tab's connection: where a suggested command would run. */
+  connectionId?: string | null;
 }
 
 /** The line above the box: what the turn is doing, or how it ended. */
@@ -117,8 +127,10 @@ function Header({
   conv,
   onToggle,
   onHistory,
+  showReadOnly,
 }: {
   conv: Conversation;
+  showReadOnly: boolean;
   onToggle: () => void;
   onHistory: () => void;
 }) {
@@ -128,9 +140,11 @@ function Header({
   return (
     <div className="srx-ai__head">
       <span className="srx-ai__title">{t("ai.title")}</span>
-      <span className="srx-ai__mode" title={t("ai.readOnlyTip")}>
-        {t("ai.readOnly")}
-      </span>
+      {showReadOnly && (
+        <span className="srx-ai__mode" title={t("ai.readOnlyTip")}>
+          {t("ai.readOnly")}
+        </span>
+      )}
       <ChatTag conv={conv} />
       <div className="srx-ai__acts">
         <button
@@ -373,11 +387,21 @@ export function AiPanel(props: AiPanelProps) {
       </aside>
     );
   }
+  const host =
+    props.modeApi === undefined
+      ? null
+      : { api: props.modeApi, mode: props.mode ?? null, device: props.device, connection: props.connectionId ?? null };
   return (
-    // `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
-    // terminal Esc goes to the device.
+    <SuggestHostProvider host={host}>
+    {/* `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
+        terminal Esc goes to the device. */}
     <aside ref={panelRef} className="srx-ai" aria-label={t("ai.title")} data-focus-scope="ai">
-      <Header conv={conv} onToggle={props.onToggle} onHistory={() => setHistoryQuery("")} />
+      <Header
+        conv={conv}
+        onToggle={props.onToggle}
+        onHistory={() => setHistoryQuery("")}
+        showReadOnly={props.modeApi === undefined}
+      />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
@@ -430,5 +454,6 @@ export function AiPanel(props: AiPanelProps) {
         />
       )}
     </aside>
+    </SuggestHostProvider>
   );
 }

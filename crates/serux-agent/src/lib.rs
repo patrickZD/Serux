@@ -21,6 +21,7 @@ pub mod resume;
 mod resume_tests;
 pub mod sink;
 pub mod state;
+pub mod suggest;
 #[cfg(test)]
 #[cfg(test)]
 mod testkit;

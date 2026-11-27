@@ -14,7 +14,7 @@ use crate::assistant::text_bytes;
 use crate::budget::BYTES_PER_TOKEN;
 use crate::events::{Item, ToolState};
 use crate::ports::Protocol;
-use crate::prompt::person_text;
+use crate::prompt::{mode_notice, person_text};
 use crate::reduce::STOPPED_TOOL_TEXT;
 
 /// The line format version this code reads (`CHAT_LINE_VERSION` in the store).
@@ -59,6 +59,9 @@ pub struct Rebuilt {
     /// `ts` of the line it came from. An item whose line had no readable time is
     /// left out, and the window shows no time for it.
     pub times: HashMap<u64, i64>,
+    /// Modes the person switched to after the last user message: they go in
+    /// front of the next one (T141).
+    pub mode_notices: Vec<String>,
 }
 
 /// Read the `ts` the chat log writes, `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC), as
@@ -159,6 +162,8 @@ struct Builder<'a> {
     /// The time of the line being fed; every item it makes gets it.
     line_at_ms: Option<i64>,
     times: HashMap<u64, i64>,
+    /// `note` lines of a mode switch not yet placed in front of a user message.
+    notices: Vec<String>,
 }
 
 impl<'a> Builder<'a> {
@@ -173,6 +178,7 @@ impl<'a> Builder<'a> {
             compaction: false,
             line_at_ms: None,
             times: HashMap::new(),
+            notices: Vec::new(),
         }
     }
 
@@ -208,7 +214,22 @@ impl<'a> Builder<'a> {
                 self.tool(&line.body);
                 Ok(())
             }
+            "note" => {
+                self.note(&line.body);
+                Ok(())
+            }
             _ => Ok(()),
+        }
+    }
+
+    /// A `note` is read for what it says it is: a mode switch waits for the next
+    /// user message. A note of a kind this code does not know is skipped, as an
+    /// older reader skips this one (T141, DESIGN.md 4.13.3).
+    fn note(&mut self, body: &Value) {
+        if body["what"] == "mode_changed" {
+            if let Some(to) = body["to"].as_str().filter(|t| mode_notice(t).is_some()) {
+                self.notices.push(to.to_owned());
+            }
         }
     }
 
@@ -233,6 +254,12 @@ impl Builder<'_> {
             }
             let mut blocks = Vec::new();
             let mut shown = None;
+            for to in std::mem::take(&mut self.notices) {
+                if let Some(text) = mode_notice(&to) {
+                    blocks.push(ContentBlock::Text(Redacted::fixed(text)));
+                }
+            }
+            let notices = blocks.len();
             for block in message["content"].as_array().into_iter().flatten() {
                 let Some(raw) = block["text"].as_str().filter(|_| block["type"] == "text") else {
                     continue;
@@ -241,7 +268,7 @@ impl Builder<'_> {
                 shown.get_or_insert_with(|| person_text(text.as_str()).to_owned());
                 blocks.push(ContentBlock::Text(text));
             }
-            if blocks.is_empty() {
+            if blocks.len() == notices {
                 continue;
             }
             let item = Item::User {
@@ -448,6 +475,7 @@ fn finish(
     }
     let dropped_blocks = b.dropped_blocks;
     let times = b.times;
+    let mode_notices = b.notices;
     let mut history = Vec::new();
     let mut items = Vec::new();
     for (i, turn) in b.turns.into_iter().enumerate() {
@@ -467,5 +495,6 @@ fn finish(
         last_model,
         used_tokens: tokens(total),
         times,
+        mode_notices,
     }
 }

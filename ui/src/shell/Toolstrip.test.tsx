@@ -26,6 +26,48 @@ describe("Toolstrip (AC-179, DESIGN.md 3.7)", () => {
     expect(screen.queryByText(/^Current:/)).toBeNull();
   });
 
+  it("shows no permission button without a device", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode={null} onMode={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
+  });
+
+  it("shows the permission mode all the time and opens a list of the three modes with the current one ticked", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={() => {}} />);
+
+    const button = screen.getByRole("button", { name: "Permission mode: ask" });
+    expect(button.textContent).toContain("ask");
+    fireEvent.click(button);
+
+    const items = screen.getAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).toEqual(["observe", "ask", "auto"]);
+    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("sets the mode that was picked, closes the list, and ignores a pick of the current one", () => {
+    const onMode = vi.fn();
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={onMode} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "ask" }));
+    expect(onMode).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "observe" }));
+    expect(onMode).toHaveBeenCalledWith("observe");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes the list on Escape", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="auto" onMode={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Permission mode: auto" }));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("calls back for both buttons", () => {
     const onNew = vi.fn();
     const onDevices = vi.fn();

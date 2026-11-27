@@ -550,3 +550,64 @@ fn a_fixed_action_cannot_be_edited_into_a_command() {
         .expect("approved");
     assert_eq!(approved.action().command, "ctrl_c");
 }
+
+// --- the click on a suggestion (ADR-0042) ----------------------------------------
+
+fn submit_as(source: Source, command: &str, mode: Mode) -> Outcome {
+    let mut book = ApprovalBook::new();
+    book.submit(action("a", command), source, &ctx(mode, &[]), nonce(1))
+        .expect("submit")
+        .1
+}
+
+#[test]
+fn a_click_on_a_read_is_approved_by_the_person_and_remembers_its_source() {
+    for mode in [Mode::Observe, Mode::Ask, Mode::Auto] {
+        match submit_as(Source::UserClickedSuggestion, "ls /tmp", mode) {
+            Outcome::Approved(a) => {
+                assert_eq!(a.approver(), Approver::Person, "{mode:?}");
+                assert_eq!(a.source(), Source::UserClickedSuggestion);
+            }
+            other => panic!("{mode:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_model_asking_for_the_same_read_is_still_approved_by_policy() {
+    match submit_as(Source::Ai, "ls /tmp", Mode::Ask) {
+        Outcome::Approved(a) => {
+            assert_eq!(a.approver(), Approver::Policy);
+            assert_eq!(a.source(), Source::Ai);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_redeemed_click_keeps_its_source_and_r2_still_needs_the_tick() {
+    let c = ctx(Mode::Observe, &[]);
+    let mut book = ApprovalBook::new();
+    let card = match book
+        .submit(
+            action("a", "reboot"),
+            Source::UserClickedSuggestion,
+            &c,
+            nonce(2),
+        )
+        .expect("submit")
+        .1
+    {
+        Outcome::Pending(card) => card,
+        other => panic!("{other:?}"),
+    };
+    assert!(card.strong);
+    assert!(matches!(
+        book.redeem("a", card.nonce.as_str(), false, &c),
+        Err(ApprovalError::NeedsAcknowledgement)
+    ));
+    let approved = book
+        .redeem("a", card.nonce.as_str(), true, &c)
+        .expect("redeem");
+    assert_eq!(approved.source(), Source::UserClickedSuggestion);
+}

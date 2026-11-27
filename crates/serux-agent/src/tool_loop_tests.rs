@@ -1406,6 +1406,9 @@ mod console;
 #[path = "tool_loop_user_action_tests.rs"]
 mod user_action;
 
+#[path = "tool_loop_mode_tests.rs"]
+mod mode;
+
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {
     let text = crate::tool_loop::NO_DEVICE_TEXT;

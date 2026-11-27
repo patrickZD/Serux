@@ -487,6 +487,33 @@
   cursor: pointer;
 }
 
+.srx-md__acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The "run" button of a suggested command (T141): the same look as copy, in the accent colour. */
+.srx-md__run {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--srx-accent-primary);
+  background: transparent;
+  border: 1px solid var(--srx-accent-primary);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-md__run:disabled {
+  color: var(--srx-fg-muted);
+  border-color: var(--srx-line);
+  cursor: default;
+}
+
+.srx-md__sugnote {
+  color: var(--srx-warn);
+}
+
 .srx-md__copy:hover,
 .srx-md__copy:focus-visible {
   color: var(--srx-fg-primary);

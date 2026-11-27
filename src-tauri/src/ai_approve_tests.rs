@@ -157,6 +157,7 @@ impl Rig {
             expected_effect: "",
             rollback: None,
             fixed: Some(risk),
+            suggestion: None,
         };
         self.propose(gate, &proposal)
     }

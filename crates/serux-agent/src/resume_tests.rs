@@ -483,3 +483,108 @@ fn resume_checkpoint_a_skipped_line_with_a_bad_sequence_still_stops_the_read() {
 
     assert_eq!(r.stopped_at, Some(3));
 }
+
+// --- the note of a permission mode switch (T141, DESIGN.md 4.13.3) ----------------
+
+fn chat_line(seq: u64, kind: &str, body: serde_json::Value) -> String {
+    json!({
+        "v": 1, "seq": seq, "ts": "2026-11-27T10:00:00.000Z", "turn": 1, "kind": kind,
+        "endpoint": "lab", "model": "model-x", "body": body,
+    })
+    .to_string()
+}
+
+fn user_line(seq: u64, text: &str) -> String {
+    chat_line(
+        seq,
+        "out",
+        json!({"messages": [{"role": "user", "content": [{"type": "text", "text": text}]}]}),
+    )
+}
+
+fn answer_line(seq: u64) -> String {
+    chat_line(
+        seq,
+        "in",
+        json!({"role": "assistant", "content": [{"type": "text", "text": "ok"}]}),
+    )
+}
+
+fn mode_note(seq: u64, to: &str) -> String {
+    chat_line(
+        seq,
+        "note",
+        json!({"what": "mode_changed", "from": "ask", "to": to, "scope": "session"}),
+    )
+}
+
+fn rebuilt(owned: &[String]) -> crate::resume::Rebuilt {
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    rebuild(&refs, &anthropic(200_000), &Identity).unwrap()
+}
+
+#[test]
+fn resume_mode_note_puts_the_notice_in_front_of_the_next_user_message() {
+    let l = [
+        user_line(0, "first"),
+        answer_line(1),
+        mode_note(2, "observe"),
+        user_line(3, "second"),
+        answer_line(4),
+    ];
+    let r = rebuilt(&l);
+    assert_eq!(r.history.len(), 4);
+    let parts = texts(&r.history[2]);
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0], crate::prompt::mode_notice("observe").unwrap());
+    assert_eq!(parts[1], "second");
+    // The window still shows what the person typed, and no extra item.
+    let shown: Vec<&str> = r
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::User { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shown, ["first", "second"]);
+    assert!(r.mode_notices.is_empty());
+}
+
+#[test]
+fn resume_mode_note_after_the_last_message_waits_for_the_next_one() {
+    let l = [user_line(0, "first"), answer_line(1), mode_note(2, "auto")];
+    let r = rebuilt(&l);
+    assert_eq!(r.history.len(), 2);
+    assert_eq!(r.mode_notices, ["auto"]);
+    assert!(r.stopped_at.is_none());
+}
+
+#[test]
+fn resume_a_note_this_code_does_not_know_is_skipped_not_a_bad_line() {
+    let l = [
+        user_line(0, "first"),
+        chat_line(1, "note", json!({"what": "from_the_future", "x": 1})),
+        mode_note(2, "yolo"),
+        answer_line(3),
+    ];
+    let r = rebuilt(&l);
+    assert!(r.stopped_at.is_none());
+    assert_eq!(r.valid_lines, 4);
+    assert_eq!(r.history.len(), 2);
+    assert!(r.mode_notices.is_empty());
+}
+
+#[test]
+fn resume_a_rolled_back_mode_note_is_left_out_with_its_lines() {
+    let l = [
+        user_line(0, "first"),
+        answer_line(1),
+        mode_note(2, "observe"),
+        user_line(3, "second"),
+    ];
+    let refs: Vec<&str> = l.iter().map(String::as_str).collect();
+    let r = rebuild_skipping(&refs, &anthropic(200_000), &Identity, &[(2, 3)]).unwrap();
+    assert_eq!(r.history.len(), 2);
+    assert!(r.mode_notices.is_empty());
+}
