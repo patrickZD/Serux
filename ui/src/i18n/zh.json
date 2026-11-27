@@ -446,7 +446,8 @@
       "terminal": "终端设置",
       "keys": "快捷键",
       "endpoints": "模型",
-      "search": "联网搜索"
+      "search": "联网搜索",
+      "rules": "规则"
     },
     "groups": {
       "general": "通用",
@@ -525,6 +526,32 @@
     "defaultKeys": "默认：{{keys}}",
     "conflict": "{{keys}} 已被「{{name}}」使用。",
     "needsModifier": "请配合 Ctrl、Alt 或 Meta 使用，或使用 F1 到 F12。"
+  },
+  "rules": {
+    "layer": {
+      "user": "用户",
+      "device": "设备",
+      "session": "会话"
+    },
+    "decision": {
+      "allow": "允许",
+      "ask": "询问",
+      "deny": "拒绝"
+    },
+    "builtin": "内置 · {{count}} 条",
+    "delete": "删除 {{pattern}}",
+    "confirm": "确认删除 {{pattern}}",
+    "confirmShort": "确认删除",
+    "cancel": "取消",
+    "problem": "规则文件无法使用，按没有用户规则处理",
+    "unread": "读不到规则",
+    "errors": {
+      "audit": "审计记录写不进去，规则没有删除",
+      "store": "规则文件写不进去，规则没有删除",
+      "not_found": "这条规则已经不在了",
+      "not_removable": "这一层的规则不能删除",
+      "unknown": "没有删除"
+    }
   },
   "palette": {
     "title": "命令面板",

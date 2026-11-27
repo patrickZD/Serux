@@ -210,10 +210,11 @@ product_version: v0.3
   - 依赖：T139、T140。文件：`src-tauri/src/`、`crates/serux-console/src/`、`ui/src/ai/`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T142）”。与验收的差异：（1）没有改 `crates/serux-console`，接管和写入权释放沿用已有的 `Sessions::takeover` 和 `Cleanup`；（2）“已执行、未执行、结果未知”由新的 `ActionLedger` 从审计事件得出，不改 `serux-agent`；（3）清单只在窗口里显示，不写进对话记录，没有改磁盘格式；（4）一个回合没有动作时不写 `stop`；（5）模型网络断开的情形没有单独的用例，用“停止不产生新的模型请求”代替。
 
-- [ ] **T143 设置页的规则管理（F-PERM-07，spec Q4）**
+- [x] **T143 设置页的规则管理（F-PERM-07，spec Q4）**
   - 验收：设置页列出所有规则和各自的层级；可以删除用户、设备、会话层的规则，内置层不能删；不能手工新增；删除写 `rule.changed`；按设置窗口的现有样式（Cursor 风格，没有图时按 `feedback-ui-match-mockups`）。
   - Verify：`npm test -- settings Rules`；`cargo test -p serux-app rules`；`GATE`。
   - 依赖：T124、T139。文件：`ui/src/settings/Rules.tsx`、`src-tauri/src/`、测试。规模：M。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T143）”。与验收的差异：（1）没有原型图，样式沿用联网搜索一节的列表行；（2）删除要二次确认，验收没写，是我加的；（3）内置层只显示条数；（4）新增 `CatalogState::remove_device_rule`、`ConversationFiles::remove_session_rule`、`AuditQueue::record_change`。
 
 - [ ] **T144 系统提示词加执行约束**
   - 验收：按 spec §3.1“系统提示词”一行加四条约束；`PROMPT_VERSION` 更新；提示词里没有设备名、时间等会变的内容。

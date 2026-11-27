@@ -8,11 +8,13 @@ import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import { SessionsPath } from "./SessionsPath";
 import { Endpoints } from "./Endpoints";
+import { Rules } from "./Rules";
 import { Search } from "./Search";
 import { Shortcuts } from "./Shortcuts";
 import { Storage } from "./Storage";
 import { TerminalFont } from "./TerminalFont";
 import type { EndpointsApi } from "./endpointsApi";
+import type { RulesApi } from "./rulesApi";
 import type { SearchApi } from "./searchApi";
 import type { CleanedView, UsageView } from "./storageApi";
 import {
@@ -32,7 +34,7 @@ import { useDraggable } from "../theme/useDraggable";
 // section, so the later ones (Skill, Hook, MCP, updates) are not reserved.
 const GROUPS = [
   { id: "general", sections: ["appearance", "storage", "terminal", "keys"] },
-  { id: "ai", sections: ["endpoints", "search"] },
+  { id: "ai", sections: ["endpoints", "search", "rules"] },
 ] as const;
 type Section = (typeof GROUPS)[number]["sections"][number];
 
@@ -65,6 +67,7 @@ export function SettingsModal({
   storage,
   endpoints,
   search,
+  rules,
   initialSection,
   onChange,
   onClose,
@@ -86,6 +89,8 @@ export function SettingsModal({
   endpoints: EndpointsApi;
   /** The web search services and what can be done with them (DESIGN.md 4.10.4). */
   search: SearchApi;
+  /** The rules that can be deleted, by layer (DESIGN.md 4.8.3). */
+  rules: RulesApi;
   /** Opens scrolled to this section, when something sends the person there. */
   initialSection?: "endpoints" | "keys" | "search";
   /** Why the file was not used, when it was not. */
@@ -378,6 +383,11 @@ export function SettingsModal({
             <section ref={section("search")} aria-labelledby={`${ids}-s-search`}>
               <h3 id={`${ids}-s-search`}>{t("settings.sections.search")}</h3>
               <Search api={search} />
+            </section>
+
+            <section ref={section("rules")} aria-labelledby={`${ids}-s-rules`}>
+              <h3 id={`${ids}-s-rules`}>{t("settings.sections.rules")}</h3>
+              <Rules api={rules} />
             </section>
           </div>
         </div>

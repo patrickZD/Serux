@@ -39,6 +39,7 @@ pub mod open_serial;
 pub mod pending_events;
 pub mod recent_commands;
 pub mod recording_pump;
+pub mod rules_commands;
 pub mod screen_stream;
 pub mod search_commands;
 pub mod serial;
@@ -146,6 +147,8 @@ macro_rules! app_handler {
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_approval,
+            rules_commands::rules_list,
+            rules_commands::rules_remove,
             conversation_commands::conversation_list,
             conversation_commands::conversation_get_meta,
             conversation_commands::conversation_resume,

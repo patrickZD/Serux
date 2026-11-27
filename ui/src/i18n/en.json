@@ -446,7 +446,8 @@
       "terminal": "Terminal",
       "keys": "Keyboard shortcuts",
       "endpoints": "Models",
-      "search": "Web search"
+      "search": "Web search",
+      "rules": "Rules"
     },
     "groups": {
       "general": "General",
@@ -525,6 +526,32 @@
     "defaultKeys": "Default: {{keys}}",
     "conflict": "{{keys}} is already used by {{name}}.",
     "needsModifier": "Use Ctrl, Alt or Meta with the key, or an F1 to F12 key."
+  },
+  "rules": {
+    "layer": {
+      "user": "User",
+      "device": "Device",
+      "session": "Session"
+    },
+    "decision": {
+      "allow": "Allow",
+      "ask": "Ask",
+      "deny": "Deny"
+    },
+    "builtin": "Built-in · {{count}}",
+    "delete": "Delete {{pattern}}",
+    "confirm": "Confirm delete {{pattern}}",
+    "confirmShort": "Delete",
+    "cancel": "Cancel",
+    "problem": "The rules file cannot be used and is treated as no user rules",
+    "unread": "Rules could not be read",
+    "errors": {
+      "audit": "The audit record could not be written, so the rule was not deleted",
+      "store": "The rules file could not be written, so the rule was not deleted",
+      "not_found": "That rule is already gone",
+      "not_removable": "Rules of this layer cannot be deleted",
+      "unknown": "Not deleted"
+    }
   },
   "palette": {
     "title": "Command palette",

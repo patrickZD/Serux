@@ -344,6 +344,17 @@ impl CatalogState {
         .map(|_| ())
     }
 
+    /// Drop a rule of a device, in `devices.json`. `Ok(false)` when it has no
+    /// such rule.
+    pub fn remove_device_rule(&self, id: &DeviceId, rule_id: &str) -> Result<bool, CatalogError> {
+        let mut gone = false;
+        self.change(|books| {
+            gone = books.devices.remove_rule(id, rule_id)?;
+            Ok(())
+        })?;
+        Ok(gone)
+    }
+
     /// Forget a saved password in `devices.json`.
     pub fn remove_ssh_password(
         &self,

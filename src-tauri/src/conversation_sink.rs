@@ -266,6 +266,17 @@ impl ConversationFiles {
         rules.push(rule);
     }
 
+    /// Drop a session rule. `false` when there is none with this id.
+    pub fn remove_session_rule(&self, id: &str) -> bool {
+        let mut rules = self
+            .session_rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let before = rules.len();
+        rules.retain(|r| r.id != id);
+        rules.len() != before
+    }
+
     fn clear_session_rules(&self) {
         self.session_rules
             .lock()

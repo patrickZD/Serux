@@ -84,6 +84,7 @@ import { usePaneLayout } from "./shell/paneLayout";
 import { Splitter } from "./shell/Splitter";
 import { listRecent, type RecentEntry } from "./shell/recent";
 import { liveEndpointsApi } from "./settings/endpointsApi";
+import { liveRulesApi } from "./settings/rulesApi";
 import { liveSearchApi } from "./settings/searchApi";
 import { storageClean, storageUsage } from "./settings/storageApi";
 import { StatusBar } from "./shell/StatusBar";
@@ -1019,6 +1020,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           storage={storageApi}
           endpoints={liveEndpointsApi}
           search={liveSearchApi}
+          rules={liveRulesApi}
           onChange={config.update}
           initialSection={settingsAt}
           onClose={() => {

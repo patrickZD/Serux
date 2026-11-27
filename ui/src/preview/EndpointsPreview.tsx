@@ -138,6 +138,17 @@ export function EndpointsPreview() {
         clean: async () => ({ removed: 0, freedBytes: 0, failed: [], removedConversations: 0, freedConversationBytes: 0 }),
       }}
       endpoints={api}
+      rules={{
+        list: async () => ({
+          rows: [
+            { id: "user-allow-ls", layer: "user", decision: "allow", console: "linux_shell", pattern: "ls *", note: null, device: null, deviceName: null },
+            { id: "dev-ask-df", layer: "device", decision: "ask", console: "linux_shell", pattern: "df *", note: null, device: "thor-a", deviceName: "Thor A" },
+          ],
+          builtin: 112,
+          problem: null,
+        }),
+        remove: async () => ({ rows: [], builtin: 112, problem: null }),
+      }}
       search={{
         list: async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null }),
         save: async () => {

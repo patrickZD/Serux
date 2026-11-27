@@ -126,6 +126,17 @@ impl AuditQueue {
         Ok(())
     }
 
+    /// The audit event of a change made outside a turn (a rule deleted in the
+    /// settings): written now, or queued when the device has no open session.
+    pub fn record_change(
+        &self,
+        sink: &dyn AuditSink,
+        device: &str,
+        entry: AuditEntry,
+    ) -> Result<(), QueueError> {
+        self.record(sink, device, entry)
+    }
+
     /// Append now, or queue on disk when the device has no open session.
     /// Fails when the queue cannot be written: the change must not be
     /// acknowledged without an audit trail (RL-10).

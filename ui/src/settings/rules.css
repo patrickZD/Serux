@@ -1,0 +1,107 @@
+/*
+ * The rules section of the settings. Only --srx-* variables (RL-19); the rows
+ * follow the list rows of the web search section.
+ */
+
+.srx-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.srx-rules__layer h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--srx-fg-muted);
+}
+
+.srx-rules__layer ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-rules__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.srx-rules__dec {
+  flex: none;
+  padding: 0 7px;
+  font-size: 11px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+}
+
+.srx-rules__dec--allow {
+  color: var(--srx-risk-r0);
+}
+
+.srx-rules__dec--ask {
+  color: var(--srx-warn);
+}
+
+.srx-rules__dec--deny {
+  color: var(--srx-risk-r3);
+}
+
+.srx-rules__pat {
+  min-width: 0;
+  font: 11.5px "Cascadia Mono", "Consolas", monospace;
+  overflow-wrap: anywhere;
+}
+
+.srx-rules__dev {
+  flex: none;
+  color: var(--srx-fg-muted);
+}
+
+.srx-rules__gap {
+  flex: 1;
+}
+
+.srx-rules__del,
+.srx-rules__yes,
+.srx-rules__no {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srx-rules__del {
+  color: var(--srx-fg-muted);
+}
+
+.srx-rules__del:hover {
+  color: var(--srx-risk-r3);
+}
+
+.srx-rules__yes {
+  color: var(--srx-risk-r3);
+  border-color: currentColor;
+}
+
+.srx-rules__builtin {
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+}

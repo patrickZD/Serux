@@ -79,6 +79,7 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
       setPrivateHosts: vi.fn(),
       test: vi.fn(),
     },
+    rules: { list: vi.fn(async () => ({ rows: [], builtin: 0, problem: null })), remove: vi.fn() },
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
@@ -99,7 +100,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
   });
 
-  it("lists the six sections and none of the later ones", () => {
+  it("lists the seven sections and none of the later ones", () => {
     setup();
 
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
@@ -114,6 +115,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Keyboard shortcuts",
       "Models",
       "Web search",
+      "Rules",
     ]);
     expect(document.body.textContent).not.toMatch(/skill|hook|mcp|update/i);
   });
@@ -131,7 +133,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Terminal",
       "Keyboard shortcuts",
     ]);
-    expect(within(ai).getAllByRole("button").map((b) => b.textContent)).toEqual(["Models", "Web search"]);
+    expect(within(ai).getAllByRole("button").map((b) => b.textContent)).toEqual(["Models", "Web search", "Rules"]);
     expect(within(nav).getAllByRole("group")).toHaveLength(2);
   });
 
@@ -147,6 +149,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Keyboard shortcuts",
       "Models",
       "Web search",
+      "Rules",
     ]);
   });
 
