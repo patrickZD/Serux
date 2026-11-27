@@ -3,6 +3,7 @@
 pub mod actions;
 mod assistant;
 pub mod budget;
+pub mod console_actions;
 pub mod conversation;
 #[cfg(test)]
 mod conversation_tests;

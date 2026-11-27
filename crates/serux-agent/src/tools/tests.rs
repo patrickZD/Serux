@@ -707,7 +707,9 @@ fn names(defs: &[serux_llm::ToolDef]) -> Vec<&'static str> {
 }
 
 #[test]
-fn the_tool_set_is_the_three_read_tools_and_the_two_execution_tools() {
+fn the_tool_set_is_the_read_tools_then_the_execution_tools_in_a_fixed_order() {
+    // The one place the whole set is written out; every other test takes it from
+    // `tool_defs()`.
     let defs = tool_defs();
     assert_eq!(
         names(&defs),
@@ -716,7 +718,11 @@ fn the_tool_set_is_the_three_read_tools_and_the_two_execution_tools() {
             "read_terminal",
             "search_terminal",
             "read_action_output",
-            "run_command"
+            "run_command",
+            "send_keys",
+            "wait_for",
+            "login",
+            "request_user_action"
         ]
     );
     for def in &defs {
@@ -733,14 +739,21 @@ fn every_defined_tool_has_a_parser() {
             "list_connections" => drop(ok(name, json!({}))),
             "read_terminal" => drop(ok(name, json!({"connection": OWN, "view": "screen"}))),
             "search_terminal" => drop(ok(name, json!({"connection": OWN, "pattern": "x"}))),
-            "read_action_output" => {
-                crate::tools::parse_exec(name, &json!({"action_id": "act-1"}))
-                    .expect("read_action_output parses");
-            }
-            _ => {
-                let run = json!({"connection": OWN, "command": "ls", "purpose": "p",
-                    "expected_effect": "e"});
-                crate::tools::parse_exec(name, &run).expect("run_command parses");
+            other => {
+                let input = match other {
+                    "read_action_output" => json!({"action_id": "act-1"}),
+                    "run_command" => json!({"connection": OWN, "command": "ls", "purpose": "p",
+                        "expected_effect": "e"}),
+                    "send_keys" => json!({"connection": OWN, "purpose": "p", "keys": ["enter"]}),
+                    "wait_for" => json!({"connection": OWN, "pattern": "x"}),
+                    "login" => json!({"connection": OWN, "credential_ref": "r"}),
+                    "request_user_action" => {
+                        json!({"instruction": "i", "expected_observation": "o"})
+                    }
+                    unknown => panic!("{unknown} has no parser case in this test"),
+                };
+                crate::tools::parse_exec(other, &input)
+                    .unwrap_or_else(|e| panic!("{other} does not parse: {e:?}"));
             }
         }
     }
@@ -786,17 +799,6 @@ fn definitions_are_the_same_every_time() {
 #[test]
 fn execution_tools_are_defined_with_their_required_fields() {
     let defs = tool_defs();
-    let names: Vec<&str> = defs.iter().map(|d| d.name).collect();
-    assert_eq!(
-        names,
-        [
-            "list_connections",
-            "read_terminal",
-            "search_terminal",
-            "read_action_output",
-            "run_command"
-        ]
-    );
     let run = defs.iter().find(|d| d.name == "run_command").expect("run");
     let required: Vec<&str> = run.input_schema["required"]
         .as_array()

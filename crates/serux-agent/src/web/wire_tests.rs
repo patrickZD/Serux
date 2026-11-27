@@ -77,13 +77,10 @@ fn names(body: &Value) -> Vec<String> {
         .collect()
 }
 
-const READ: [&str; 5] = [
-    "list_connections",
-    "read_terminal",
-    "search_terminal",
-    "read_action_output",
-    "run_command",
-];
+/// The tools of every request, as `tool_defs()` lists them.
+fn read() -> Vec<&'static str> {
+    tool_defs().iter().map(|d| d.name).collect()
+}
 
 #[test]
 fn web_wire_without_the_web_tools_neither_protocol_mentions_them() {
@@ -91,7 +88,7 @@ fn web_wire_without_the_web_tools_neither_protocol_mentions_them() {
         anthropic().wire_body(&request(tool_defs())),
         openai().wire_body(&request(tool_defs())),
     ] {
-        assert_eq!(names(&body), READ);
+        assert_eq!(names(&body), read());
         let text = body.to_string();
         assert!(
             !text.contains("web_search") && !text.contains("web_fetch"),
@@ -106,7 +103,7 @@ fn web_wire_with_the_web_tools_only_the_two_client_functions_are_added() {
         anthropic().wire_body(&request(with_web())),
         openai().wire_body(&request(with_web())),
     ] {
-        let mut expected: Vec<&str> = READ.to_vec();
+        let mut expected: Vec<&str> = read();
         expected.extend(["web_search", "web_fetch"]);
         assert_eq!(names(&body), expected, "read tools first");
         let text = body.to_string();

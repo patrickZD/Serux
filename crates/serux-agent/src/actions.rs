@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use serux_types::status::ActionStatus;
 
+use crate::console_actions::{ConsoleReply, ConsoleRequest};
 use crate::tools::{
     exec_output_noted, ExecOutcome, OutputWindow, ReadActionOutput, RunCommand, ToolOutput,
 };
@@ -46,6 +47,12 @@ pub enum Rejection {
     NoSuchConnection,
     Busy,
     RollbackRequired,
+    /// `wait_for`: the pattern is not a regular expression.
+    BadPattern,
+    /// `login`: no saved login of this device has that name.
+    NoCredential,
+    /// `login`: the person cancelled the secure input.
+    UserCancelled,
 }
 
 /// Result when the app offers no execution for this turn.
@@ -86,6 +93,9 @@ pub trait ActionRunner: Send + Sync + 'static {
     /// Runs one command to its end. Calls on one connection arrive one after
     /// the other: the loop does not start the next before this returns.
     fn run<'a>(&'a self, request: RunRequest) -> BoxFuture<'a, RunReply>;
+    /// `send_keys`, `wait_for` or `login`, to its end. One after the other on a
+    /// connection, like `run`.
+    fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply>;
     /// A window of the saved output of an earlier action. Reads a file, so the
     /// loop calls it on a blocking thread.
     fn read_output(
@@ -150,6 +160,13 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         Rejection::RollbackRequired => {
             "错误：rollback_required。这条命令会改动设备，必须填写 rollback，命令未发送。"
                 .to_owned()
+        }
+        Rejection::BadPattern => "错误：bad_pattern。pattern 不是有效的正则表达式。".to_owned(),
+        Rejection::NoCredential => {
+            "错误：no_credential。本设备没有这个名字的已保存登录，未发送任何内容。".to_owned()
+        }
+        Rejection::UserCancelled => {
+            "错误：user_cancelled。用户取消了登录，未发送任何内容。".to_owned()
         }
     };
     ToolOutput::error(&text)

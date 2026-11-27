@@ -4,6 +4,7 @@
 use serde_json::{Map, Value};
 
 use super::args::{connection, only, refuse, ArgError};
+use super::console_args;
 use crate::budget::TOOL_RESULT_MAX_BYTES;
 
 #[cfg(test)]
@@ -43,11 +44,20 @@ pub struct ReadActionOutput {
     pub max_bytes: u64,
 }
 
+pub use super::console_args::{
+    KeysArg, Login, RequestUserAction, SendKeys, WaitArg, WaitFor, KEY_NAMES, MAX_KEYS_TEXT,
+    MAX_KEY_SEQUENCE, MAX_QUIET_MS, MAX_WAIT_PATTERN_CHARS,
+};
+
 /// A validated call. Built only by [`parse`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExecTool {
     RunCommand(RunCommand),
     ReadActionOutput(ReadActionOutput),
+    SendKeys(SendKeys),
+    WaitFor(WaitFor),
+    Login(Login),
+    RequestUserAction(RequestUserAction),
 }
 
 pub fn parse(name: &str, input: &Value) -> Result<ExecTool, ArgError> {
@@ -57,13 +67,19 @@ pub fn parse(name: &str, input: &Value) -> Result<ExecTool, ArgError> {
     match name {
         "run_command" => parse_run(fields).map(ExecTool::RunCommand),
         "read_action_output" => parse_read(fields).map(ExecTool::ReadActionOutput),
+        "send_keys" => console_args::parse_send_keys(fields).map(ExecTool::SendKeys),
+        "wait_for" => console_args::parse_wait_for(fields).map(ExecTool::WaitFor),
+        "login" => console_args::parse_login(fields).map(ExecTool::Login),
+        "request_user_action" => {
+            console_args::parse_request_user_action(fields).map(ExecTool::RequestUserAction)
+        }
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
 }
 
 /// A string of 1 to `max` characters, not blank, with no control characters
 /// other than line breaks and tabs (a NUL never reaches the policy or a wire).
-fn check_text(field: &str, value: &str, max: usize) -> Result<String, ArgError> {
+pub(super) fn check_text(field: &str, value: &str, max: usize) -> Result<String, ArgError> {
     let bad = value.trim().is_empty()
         || value.chars().count() > max
         || value
@@ -78,7 +94,11 @@ fn check_text(field: &str, value: &str, max: usize) -> Result<String, ArgError> 
     Ok(value.to_owned())
 }
 
-fn text(fields: &Map<String, Value>, field: &str, max: usize) -> Result<String, ArgError> {
+pub(super) fn text(
+    fields: &Map<String, Value>,
+    field: &str,
+    max: usize,
+) -> Result<String, ArgError> {
     let value = fields
         .get(field)
         .and_then(Value::as_str)
@@ -119,7 +139,7 @@ fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
     })
 }
 
-fn timeout(fields: &Map<String, Value>) -> Result<u64, ArgError> {
+pub(super) fn timeout(fields: &Map<String, Value>) -> Result<u64, ArgError> {
     let Some(value) = fields.get("timeout_s") else {
         return Ok(EXEC_TIMEOUT_S);
     };

@@ -132,6 +132,45 @@ pub fn exec_output_noted(
     }
 }
 
+/// What a `wait_for` found (DESIGN.md 4.9.2). Plain data, like the rest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitOutcome {
+    pub connection: String,
+    pub matched: bool,
+    /// `matched`, `quiet`, `timed_out`, `taken_over`, `link_closed`.
+    pub ended: String,
+    /// The console state, a name of DESIGN.md 4.6.3.
+    pub state: String,
+    /// The newest text the console printed. Device text: untrusted.
+    pub output_tail: String,
+    pub waited_ms: u64,
+}
+
+/// The result of a `wait_for`, for the model.
+pub fn wait_output(w: &WaitOutcome, redactor: &dyn Redactor, max: u64) -> ToolOutput {
+    let notes = format!(
+        "匹配：{}\n结束原因：{}\n控制台状态：{}\n等待：{} ms\n",
+        if w.matched { "是" } else { "否" },
+        w.ended,
+        w.state,
+        w.waited_ms
+    );
+    let Ok(body) = redactor.redact(&w.output_tail) else {
+        return ToolOutput::error(REDACTION_FAILED);
+    };
+    let (text, cut) = wrap::seal(&w.connection, "screen", &notes, &body, max);
+    ToolOutput {
+        text,
+        is_error: false,
+        summary: if w.matched {
+            "已匹配".to_owned()
+        } else {
+            format!("未匹配，{}", w.ended)
+        },
+        truncated_bytes: cut as u64,
+    }
+}
+
 /// A window of the saved output, for the model.
 pub fn action_output_window(w: &OutputWindow, redactor: &dyn Redactor, max: u64) -> ToolOutput {
     let end = w.offset + w.bytes.len() as u64;

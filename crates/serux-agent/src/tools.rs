@@ -15,6 +15,7 @@ use serde_json::Value;
 use serux_llm::Redactor;
 
 mod args;
+mod console_args;
 mod exec_args;
 mod exec_result;
 mod run;
@@ -25,11 +26,13 @@ mod wrap;
 
 pub use args::ArgError;
 pub use exec_args::{
-    parse as parse_exec, ExecTool, ReadActionOutput, RunChannel, RunCommand, EXEC_TIMEOUT_MAX_S,
-    EXEC_TIMEOUT_S, MAX_CARD_TEXT_CHARS,
+    parse as parse_exec, ExecTool, KeysArg, Login, ReadActionOutput, RequestUserAction, RunChannel,
+    RunCommand, SendKeys, WaitArg, WaitFor, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S, KEY_NAMES,
+    MAX_CARD_TEXT_CHARS, MAX_KEYS_TEXT, MAX_KEY_SEQUENCE, MAX_QUIET_MS, MAX_WAIT_PATTERN_CHARS,
 };
 pub use exec_result::{
-    action_output_window, exec_output, exec_output_noted, ExecOutcome, OutputWindow, StreamEnds,
+    action_output_window, exec_output, exec_output_noted, wait_output, ExecOutcome, OutputWindow,
+    StreamEnds, WaitOutcome,
 };
 pub use schema::{anthropic_tools, openai_tools, tool_defs};
 

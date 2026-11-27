@@ -1,6 +1,9 @@
 use serde_json::{json, Value};
 
-use super::{parse, ExecTool, RunChannel, RunCommand, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S};
+use super::{
+    parse, ExecTool, KeysArg, RunChannel, RunCommand, WaitArg, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S,
+    MAX_CARD_TEXT_CHARS, MAX_KEYS_TEXT, MAX_KEY_SEQUENCE, MAX_QUIET_MS, MAX_WAIT_PATTERN_CHARS,
+};
 
 fn base() -> Value {
     json!({
@@ -123,4 +126,149 @@ fn read_action_output_defaults_and_bounds() {
 fn only_the_execution_tools_are_known_here() {
     assert!(refused("read_terminal", &base()).contains("没有这个工具"));
     assert!(refused("run_command", &json!([])).contains("JSON 对象"));
+}
+
+// ---- send_keys ---------------------------------------------------------------
+
+fn keys_call(extra: Value) -> Value {
+    let mut v = json!({"connection": "com:thor", "purpose": "leave the pager"});
+    v.as_object_mut()
+        .expect("object")
+        .extend(extra.as_object().expect("object").clone());
+    v
+}
+
+#[test]
+fn send_keys_takes_named_keys_or_text_and_never_both() {
+    let named = keys_call(json!({"keys": ["up", "enter", "f5"]}));
+    let Ok(ExecTool::SendKeys(k)) = parse("send_keys", &named) else {
+        panic!("expected send_keys");
+    };
+    assert_eq!(
+        k.input,
+        KeysArg::Named(vec!["up".into(), "enter".into(), "f5".into()])
+    );
+    let text = keys_call(json!({"text": "root"}));
+    let Ok(ExecTool::SendKeys(k)) = parse("send_keys", &text) else {
+        panic!("expected send_keys");
+    };
+    assert_eq!(k.input, KeysArg::Text("root".into()));
+
+    let both = keys_call(json!({"keys": ["enter"], "text": "x"}));
+    assert!(refused("send_keys", &both).contains("keys"));
+    let neither = keys_call(json!({}));
+    assert!(refused("send_keys", &neither).contains("keys"));
+}
+
+#[test]
+fn send_keys_refuses_unknown_names_empty_input_and_too_much_text() {
+    for (field, extra) in [
+        ("keys", json!({"keys": ["ctrl_d"]})),
+        ("keys", json!({"keys": ["Enter"]})),
+        ("keys", json!({"keys": []})),
+        ("keys", json!({"keys": "enter"})),
+        ("keys", json!({"keys": vec!["q"; MAX_KEY_SEQUENCE + 1]})),
+        ("text", json!({"text": ""})),
+        ("text", json!({"text": "x".repeat(MAX_KEYS_TEXT + 1)})),
+        ("text", json!({"text": 5})),
+    ] {
+        let why = refused("send_keys", &keys_call(extra));
+        assert!(why.contains(field), "{field}: {why}");
+    }
+    // The edge is accepted.
+    let edge = keys_call(json!({"text": "x".repeat(MAX_KEYS_TEXT)}));
+    assert!(parse("send_keys", &edge).is_ok());
+    let mut no_purpose = keys_call(json!({"keys": ["enter"]}));
+    no_purpose
+        .as_object_mut()
+        .expect("object")
+        .remove("purpose");
+    assert!(refused("send_keys", &no_purpose).contains("purpose"));
+}
+
+// ---- wait_for ----------------------------------------------------------------
+
+#[test]
+fn wait_for_takes_a_pattern_or_a_quiet_time_and_never_both() {
+    let p = json!({"connection": "com:thor", "pattern": "login:"});
+    let Ok(ExecTool::WaitFor(w)) = parse("wait_for", &p) else {
+        panic!("expected wait_for");
+    };
+    assert_eq!(w.what, WaitArg::Pattern("login:".into()));
+    assert_eq!(w.timeout_s, EXEC_TIMEOUT_S);
+    let q = json!({"connection": "com:thor", "quiet_ms": 500, "timeout_s": 60});
+    let Ok(ExecTool::WaitFor(w)) = parse("wait_for", &q) else {
+        panic!("expected wait_for");
+    };
+    assert_eq!(w.what, WaitArg::QuietMs(500));
+    assert_eq!(w.timeout_s, 60);
+
+    let both = json!({"connection": "c", "pattern": "x", "quiet_ms": 500});
+    assert!(refused("wait_for", &both).contains("pattern"));
+    assert!(refused("wait_for", &json!({"connection": "c"})).contains("pattern"));
+}
+
+#[test]
+fn wait_for_refuses_values_out_of_range() {
+    for (field, extra) in [
+        ("pattern", json!({"pattern": ""})),
+        (
+            "pattern",
+            json!({"pattern": "x".repeat(MAX_WAIT_PATTERN_CHARS + 1)}),
+        ),
+        ("quiet_ms", json!({"quiet_ms": 0})),
+        ("quiet_ms", json!({"quiet_ms": MAX_QUIET_MS + 1})),
+        ("timeout_s", json!({"pattern": "x", "timeout_s": 0})),
+        (
+            "timeout_s",
+            json!({"pattern": "x", "timeout_s": EXEC_TIMEOUT_MAX_S + 1}),
+        ),
+    ] {
+        let mut v = json!({"connection": "c"});
+        v.as_object_mut()
+            .expect("object")
+            .extend(extra.as_object().expect("object").clone());
+        let why = refused("wait_for", &v);
+        assert!(why.contains(field), "{field}: {why}");
+    }
+}
+
+// ---- login and request_user_action ---------------------------------------------
+
+#[test]
+fn login_names_a_credential_reference_and_nothing_else() {
+    let ok = json!({"connection": "com:thor", "credential_ref": "thor-root"});
+    let Ok(ExecTool::Login(l)) = parse("login", &ok) else {
+        panic!("expected login");
+    };
+    assert_eq!(l.credential_ref, "thor-root");
+    for bad in [
+        json!({"connection": "c"}),
+        json!({"connection": "c", "credential_ref": ""}),
+    ] {
+        assert!(refused("login", &bad).contains("credential_ref"));
+    }
+    let extra = json!({"connection": "c", "credential_ref": "r", "password": "hunter2"});
+    let why = refused("login", &extra);
+    assert!(why.contains("password") && !why.contains("hunter2"));
+}
+
+#[test]
+fn request_user_action_needs_both_texts_and_no_connection() {
+    let ok = json!({
+        "instruction": "Power-cycle the board.",
+        "expected_observation": "The boot log starts again.",
+    });
+    let Ok(ExecTool::RequestUserAction(r)) = parse("request_user_action", &ok) else {
+        panic!("expected request_user_action");
+    };
+    assert_eq!(r.instruction, "Power-cycle the board.");
+    for field in ["instruction", "expected_observation"] {
+        let mut v = ok.clone();
+        v.as_object_mut().expect("object").remove(field);
+        assert!(refused("request_user_action", &v).contains(field));
+        let mut v = ok.clone();
+        v[field] = json!("x".repeat(MAX_CARD_TEXT_CHARS + 1));
+        assert!(refused("request_user_action", &v).contains(field));
+    }
 }

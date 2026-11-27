@@ -17,6 +17,7 @@ use crate::actions::{
     output_fail_text, ran_output, rejection_output, RunReply, RunRequest, EXEC_UNAVAILABLE,
 };
 use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
+use crate::console_actions::{console_output, ConsoleCall, ConsoleRequest};
 use crate::conversation::Shared;
 use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::state::{Phase, TurnStep};
@@ -45,9 +46,20 @@ enum Work {
     Web(WebCall),
 }
 
-/// `run_command` and `read_action_output`: checked by `parse_exec`.
+/// The tools `parse_exec` checks: the ones that run through the app's runner.
 fn is_exec_tool(name: &str) -> bool {
-    matches!(name, "run_command" | "read_action_output")
+    matches!(
+        name,
+        "run_command" | "read_action_output" | "send_keys" | "wait_for" | "login"
+    )
+}
+
+/// A call that sends, waits or logs in on a connection, one at a time.
+fn is_console_call(tool: &ExecTool) -> bool {
+    matches!(
+        tool,
+        ExecTool::SendKeys(_) | ExecTool::WaitFor(_) | ExecTool::Login(_)
+    )
 }
 
 /// A call that is going to run, with the bytes its result may take.
@@ -188,6 +200,14 @@ pub(crate) async fn run_pending(
                 max_bytes,
             }) => {
                 let outcome = run_command(&env, &call_id, call, max_bytes).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
+            Plan::Run(Run {
+                call_id,
+                work: Work::Exec(tool),
+                max_bytes,
+            }) if is_console_call(&tool) => {
+                let outcome = console_call(&env, &call_id, tool, max_bytes).await;
                 finish(shared, gen, port, call_id, outcome);
             }
             Plan::Run(run) => start(&mut set, &env, web.as_ref(), run),
@@ -417,6 +437,43 @@ async fn run_command(
         RunReply::Rejected(why) => rejection_output(&why),
     };
     sealed(&*env.redactor, output)
+}
+
+/// `send_keys`, `wait_for` or `login`, handed to the app like a command. The
+/// answer is what the model reads; this crate cannot tell what was sent.
+async fn console_call(
+    env: &Result<ToolEnv, Refusal>,
+    call_id: &str,
+    tool: ExecTool,
+    max_bytes: u64,
+) -> Outcome {
+    let Ok(env) = env else {
+        return failed();
+    };
+    let Some(runner) = env.actions.clone() else {
+        return Outcome {
+            content: Redacted::fixed(EXEC_UNAVAILABLE),
+            is_error: true,
+            summary: EXEC_UNAVAILABLE.to_owned(),
+        };
+    };
+    let call = match tool {
+        ExecTool::SendKeys(k) => ConsoleCall::SendKeys(k),
+        ExecTool::WaitFor(w) => ConsoleCall::WaitFor(w),
+        ExecTool::Login(l) => ConsoleCall::Login(l),
+        _ => return failed(),
+    };
+    let request = ConsoleRequest {
+        call_id: call_id.to_owned(),
+        device: env.device.clone(),
+        call,
+        cancel: env.cancel.clone(),
+    };
+    let reply = runner.console(request).await;
+    sealed(
+        &*env.redactor,
+        console_output(&reply, &*env.redactor, max_bytes),
+    )
 }
 
 /// A window of the saved output of an earlier action, read on a blocking

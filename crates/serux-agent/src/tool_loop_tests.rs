@@ -15,6 +15,7 @@ use serux_types::status::ActionStatus;
 
 use crate::actions::{ActionRunner, OutputFail, Ran, Rejection, RunReply, RunRequest};
 use crate::budget::BUDGET_EXHAUSTED;
+use crate::console_actions::{ConsoleReply, ConsoleRequest, KeysDone};
 use crate::conversation::Conversation;
 use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
 use crate::ports::{
@@ -238,6 +239,8 @@ struct FakeRunner {
     inflight: AtomicUsize,
     max_inflight: AtomicUsize,
     window: Mutex<Option<Result<OutputWindow, OutputFail>>>,
+    console_requests: Mutex<Vec<ConsoleRequest>>,
+    console_replies: Mutex<VecDeque<ConsoleReply>>,
 }
 
 impl ActionRunner for FakeRunner {
@@ -253,6 +256,27 @@ impl ActionRunner for FakeRunner {
             self.inflight.fetch_sub(1, Ordering::SeqCst);
             let scripted = self.replies.lock().unwrap().pop_front();
             scripted.unwrap_or_else(|| RunReply::Ran(Box::new(ran("hello\n"))))
+        })
+    }
+    fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply> {
+        Box::pin(async move {
+            self.console_requests.lock().unwrap().push(request);
+            let now = self.inflight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_inflight.fetch_max(now, Ordering::SeqCst);
+            let delay = self.delay_ms.load(Ordering::SeqCst);
+            if delay > 0 {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            self.inflight.fetch_sub(1, Ordering::SeqCst);
+            let scripted = self.console_replies.lock().unwrap().pop_front();
+            scripted.unwrap_or_else(|| {
+                ConsoleReply::Keys(KeysDone {
+                    action_id: "act-k".into(),
+                    status: ActionStatus::Completed,
+                    state_after: "shell_idle".into(),
+                    decision: "R1，用户批准".into(),
+                })
+            })
         })
     }
     fn read_output(
@@ -806,16 +830,13 @@ fn tool_loop_an_analysis_only_endpoint_gets_no_tools_and_others_get_the_three() 
     e.send("again");
     assert!(e.until(|| e.requests().len() == 2));
     let names: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
-    assert_eq!(names, FIVE);
+    assert_eq!(names, builtin_tools());
 }
 
-const FIVE: [&str; 5] = [
-    "list_connections",
-    "read_terminal",
-    "search_terminal",
-    "read_action_output",
-    "run_command",
-];
+/// The tools every request carries, as `tool_defs()` lists them.
+fn builtin_tools() -> Vec<&'static str> {
+    crate::tools::tool_defs().iter().map(|d| d.name).collect()
+}
 
 #[test]
 fn web_tools_appear_only_with_a_search_service_enabled() {
@@ -825,31 +846,16 @@ fn web_tools_appear_only_with_a_search_service_enabled() {
     e.send("hi");
     assert!(e.until_event(completed));
     let without: Vec<&str> = e.requests()[0].tools.iter().map(|t| t.name).collect();
-    assert_eq!(without, FIVE);
+    assert_eq!(without, builtin_tools());
 
     e.rig.web_tools.store(true, Ordering::SeqCst);
     e.conv.new_chat();
     e.send("again");
     assert!(e.until(|| e.requests().len() == 2));
     let with: Vec<&str> = e.requests()[1].tools.iter().map(|t| t.name).collect();
-    assert_eq!(
-        with,
-        [
-            "list_connections",
-            "read_terminal",
-            "search_terminal",
-            "read_action_output",
-            "run_command",
-            "web_search",
-            "web_fetch"
-        ],
-        "read tools first, so the cached prefix of a chat without web tools is the same"
-    );
-}
-
-#[test]
-fn web_tools_the_web_rules_are_in_the_system_prompt_only_with_the_web_tools() {
-    let e = env(vec![answer("one"), answer("two"), answer("three")]);
+    let mut expected = builtin_tools();
+    expected.extend(["web_search", "web_fetch"]);
+    assert_eq!(with, expected);
     let system = |i: usize| e.requests()[i].system.as_ref().unwrap().as_str().to_owned();
 
     e.rig.tools.store(true, Ordering::SeqCst);
@@ -1393,3 +1399,6 @@ fn web_audit_stop_drops_the_request_that_is_on_its_way() {
 
 #[path = "tool_loop_exec_tests.rs"]
 mod exec;
+
+#[path = "tool_loop_console_tests.rs"]
+mod console;
