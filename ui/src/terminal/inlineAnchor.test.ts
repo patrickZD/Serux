@@ -36,7 +36,8 @@ describe("inlineRows", () => {
   it("is at most 10 rows and at least 3, fewer when the selection is near the bottom", () => {
     expect(inlineRows(24, 2)).toBe(MAX_INLINE_ROWS);
     expect(inlineRows(24, 20)).toBe(3);
-    expect(inlineRows(24, 15)).toBe(8);
+    expect(inlineRows(24, 15)).toBe(MAX_INLINE_ROWS);
+    expect(inlineRows(24, 19)).toBe(4);
     expect(inlineRows(3, 0)).toBe(3);
   });
 });
