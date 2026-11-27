@@ -223,7 +223,9 @@ impl AiExec {
         approval: Approval,
         audit: &ActionAudit<'_>,
     ) -> Result<Ran, Rejection> {
-        let Approval { approved, decision } = approval;
+        let Approval {
+            approved, decision, ..
+        } = approval;
         let line = decision_line(&decision, approved.approver(), approved.was_edited());
         let command = approved.action().command.clone();
         let timeout = Duration::from_secs(req.call.timeout_s);

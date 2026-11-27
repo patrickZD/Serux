@@ -38,6 +38,7 @@ impl Approvals for Person {
                     nonce,
                     acknowledged: false,
                     edited: None,
+                    remember: None,
                 }
             } else {
                 Answer::Reject {

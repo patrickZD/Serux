@@ -908,6 +908,19 @@
     },
     "approval": {
       "title": "待批准",
+      "target": "目标",
+      "risk": "风险",
+      "channel": {
+        "exec": "SSH exec",
+        "terminal": "SSH 终端",
+        "serial": "串口"
+      },
+      "level": {
+        "R0": "只读，不改变设备",
+        "R1": "会改变设备状态，可以恢复",
+        "R2": "可能无法撤销，或会中断连接",
+        "U": "无法判断风险，按谨慎处理"
+      },
       "command": "命令",
       "purpose": "目的",
       "expected": "预期",

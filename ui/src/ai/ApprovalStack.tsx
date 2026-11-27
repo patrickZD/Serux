@@ -10,7 +10,14 @@ import { applyApproval, type ApprovalAnswer, type ApprovalCardData } from "./app
  * is the nonce, so a card shown again after an edit raised the risk starts with
  * a fresh tick box (DESIGN.md 3.2).
  */
-export function ApprovalStack({ api }: { api: AiApi }) {
+export function ApprovalStack({
+  api,
+  connectionName,
+}: {
+  api: AiApi;
+  /** The tab name of a connection; `null` when it has no open tab. */
+  connectionName?: (id: string) => string | null;
+}) {
   const [cards, setCards] = useState<ApprovalCardData[]>([]);
   useEffect(() => {
     let off: (() => void) | null = null;
@@ -40,7 +47,12 @@ export function ApprovalStack({ api }: { api: AiApi }) {
   return (
     <div className="srx-ai__ap-stack">
       {cards.map((card) => (
-        <ApprovalCard key={`${card.actionId}:${card.nonce}`} card={card} onAnswer={answer} />
+        <ApprovalCard
+          key={`${card.actionId}:${card.nonce}`}
+          card={card}
+          target={connectionName?.(card.connection) ?? undefined}
+          onAnswer={answer}
+        />
       ))}
     </div>
   );

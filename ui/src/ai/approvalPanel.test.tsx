@@ -13,6 +13,8 @@ const open = (over: Partial<Extract<ApprovalEvent, { kind: "open" }>> = {}): App
   kind: "open",
   actionId: "a1",
   nonce: "n-1",
+  connection: "c1",
+  channel: "serial",
   risk: "R1",
   strong: false,
   command: "systemctl restart unbound",
@@ -61,5 +63,13 @@ describe("ApprovalStack", () => {
     act(() => fake.emitApproval(open({ strong: true, risk: "R2", nonce: "n-2" })));
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
     expect(screen.getAllByRole("group")).toHaveLength(1);
+  });
+
+  it("names the target by the tab of its connection", async () => {
+    const fake = createFakeAi();
+    render(<ApprovalStack api={fake} connectionName={(id) => (id === "c1" ? "thor-dev · COM5" : null)} />);
+    await act(async () => {});
+    act(() => fake.emitApproval(open()));
+    expect(screen.getByText(/thor-dev · COM5/)).toBeTruthy();
   });
 });

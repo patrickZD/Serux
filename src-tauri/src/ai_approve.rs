@@ -61,9 +61,21 @@ pub struct Card {
     /// Needs the acknowledgement ticked (R2).
     pub strong: bool,
     pub nonce: String,
+    /// `exec`, `terminal` or `serial`.
+    pub channel: String,
+    /// The terminal holds input the person typed and has not sent.
+    pub dirty: bool,
     pub purpose: String,
     pub expected_effect: String,
     pub rollback: Option<String>,
+}
+
+/// How far a "don't ask again" reaches (DESIGN.md 3.2, 4.8.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Remember {
+    Session,
+    Device,
 }
 
 /// What the person answered.
@@ -74,6 +86,9 @@ pub enum Answer {
         acknowledged: bool,
         /// The command as the person changed it.
         edited: Option<String>,
+        /// Ask no more about this kind of command. Taken only when the card
+        /// was not R2 (RL-02): a strong card has no such choice.
+        remember: Option<Remember>,
     },
     Reject {
         reason: String,
@@ -142,6 +157,8 @@ impl<'a> Proposal<'a> {
 pub struct Approval {
     pub approved: Approved<AiAction>,
     pub decision: Decision,
+    /// What the person asked to remember, for a card that allowed it.
+    pub remember: Option<Remember>,
 }
 
 /// The audit side of one action: every text is redacted before it is written
@@ -277,12 +294,14 @@ impl Drop for PendingGuard<'_> {
     }
 }
 
-fn card_of(card: &PendingCard, p: &Proposal<'_>) -> Card {
+fn card_of(card: &PendingCard, p: &Proposal<'_>, gate: &Gate<'_>) -> Card {
     Card {
         action: card.action.clone(),
         risk: card.risk,
         strong: card.strong,
         nonce: card.nonce.as_str().to_owned(),
+        channel: p.channel.to_owned(),
+        dirty: gate.console_state == Some("shell_dirty"),
         purpose: p.purpose.to_owned(),
         expected_effect: p.expected_effect.to_owned(),
         rollback: p.rollback.map(str::to_owned),
@@ -337,18 +356,26 @@ pub async fn approve(
     };
     let outcome = outcome.map_err(|_| Rejection::AuditFailed)?.1;
     match outcome {
-        Outcome::Approved(approved) => Ok(Approval { approved, decision }),
+        Outcome::Approved(approved) => Ok(Approval {
+            approved,
+            decision,
+            remember: None,
+        }),
         Outcome::Denied(why) => Err(rejection_for(&why, gate)),
         Outcome::Pending(card) => {
             let _guard = PendingGuard {
                 book,
                 id: action_id,
             };
-            let approved = ask_person(
+            let (approved, remember) = ask_person(
                 book, gate, proposal, &trail, approvals, nonces, cancel, card,
             )
             .await?;
-            Ok(Approval { approved, decision })
+            Ok(Approval {
+                approved,
+                decision,
+                remember,
+            })
         }
     }
 }
@@ -365,13 +392,13 @@ async fn ask_person(
     nonces: &mut (dyn FnMut() -> Nonce + Send),
     cancel: Arc<AtomicBool>,
     mut card: PendingCard,
-) -> Result<Approved<AiAction>, Rejection> {
+) -> Result<(Approved<AiAction>, Option<Remember>), Rejection> {
     let ctx = gate.context();
     loop {
         let answer = approvals
-            .ask(card_of(&card, proposal), cancel.clone())
+            .ask(card_of(&card, proposal, gate), cancel.clone())
             .await;
-        let (nonce, acknowledged, edited) = match answer {
+        let (nonce, acknowledged, edited, remember) = match answer {
             Answer::Reject { reason } => {
                 trail.rejected(Actor::User, "user", Some(&reason));
                 return Err(Rejection::RejectedByUser(reason));
@@ -380,7 +407,8 @@ async fn ask_person(
                 nonce,
                 acknowledged,
                 edited,
-            } => (nonce, acknowledged, edited),
+                remember,
+            } => (nonce, acknowledged, edited, remember),
         };
         let id = card.action.id.clone();
         let redeemed = {
@@ -391,7 +419,7 @@ async fn ask_person(
             }
         };
         match redeemed {
-            Ok(approved) => return Ok(approved),
+            Ok(approved) => return Ok((approved, remember.filter(|_| !card.strong))),
             Err(ApprovalError::Reconfirm(next)) => card = next,
             Err(ApprovalError::Denied(why)) => {
                 trail.rejected(Actor::System, "system", Some(deny_label(&why)));

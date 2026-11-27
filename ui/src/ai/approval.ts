@@ -1,11 +1,18 @@
 // The approval card of a command that needs the person (DESIGN.md 3.2, AC-167).
 // Mirrors `ApprovalEvent` and `AnswerIn` of `src-tauri/src/ai_approval.rs`.
 
+/** The levels a card can carry; anything else is shown as `U`. */
+export const LEVELS = ["R0", "R1", "R2", "U"] as const;
+
 /** What one card shows. The nonce is for the backend only and is never displayed. */
 export interface ApprovalCardData {
   actionId: string;
   nonce: string;
-  /** `R0`, `R1`, `R2` or `U`; only R2 is shown to the person. */
+  /** The connection id; the window turns it into the tab name. */
+  connection: string;
+  /** `exec`, `terminal` or `serial`. */
+  channel: string;
+  /** `R0`, `R1`, `R2` or `U`. */
   risk: string;
   /** Needs the acknowledgement ticked (R2). */
   strong: boolean;
@@ -43,6 +50,8 @@ export function applyApproval(cards: readonly ApprovalCardData[], event: Approva
   const card: ApprovalCardData = {
     actionId: event.actionId,
     nonce: event.nonce,
+    connection: event.connection,
+    channel: event.channel,
     risk: event.risk,
     strong: event.strong,
     command: event.command,

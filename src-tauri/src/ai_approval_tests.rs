@@ -19,6 +19,8 @@ fn card(id: &str) -> Card {
         risk: Risk::R1,
         strong: false,
         nonce: "n-1".to_owned(),
+        channel: "exec".to_owned(),
+        dirty: false,
         purpose: "p".to_owned(),
         expected_effect: "e".to_owned(),
         rollback: None,
@@ -54,6 +56,7 @@ async fn card_is_opened_then_answer_resolves_the_wait() {
             nonce: "n-1".to_owned(),
             acknowledged: false,
             edited: None,
+            remember: None,
         },
     )
     .unwrap();

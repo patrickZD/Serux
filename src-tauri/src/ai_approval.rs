@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serux_agent::web::BoxFuture;
 use tokio::sync::oneshot;
 
-use crate::ai_approve::{Answer, Approvals, Card};
+use crate::ai_approve::{Answer, Approvals, Card, Remember};
 
 pub const APPROVAL_EVENT: &str = "ai-approval";
 
@@ -28,6 +28,9 @@ pub enum ApprovalEvent {
     Open {
         action_id: String,
         nonce: String,
+        connection: String,
+        channel: String,
+        dirty: bool,
         risk: String,
         strong: bool,
         command: String,
@@ -49,6 +52,8 @@ pub enum AnswerIn {
         nonce: String,
         acknowledged: bool,
         edited: Option<String>,
+        #[serde(default)]
+        remember: Option<Remember>,
     },
     Reject {
         reason: String,
@@ -94,10 +99,12 @@ impl ApprovalDesk {
                 nonce,
                 acknowledged,
                 edited,
+                remember,
             } => Answer::Approve {
                 nonce,
                 acknowledged,
                 edited,
+                remember,
             },
             AnswerIn::Reject { reason } => Answer::Reject { reason },
         };
@@ -134,6 +141,9 @@ impl Approvals for ApprovalDesk {
         (self.emit)(ApprovalEvent::Open {
             action_id: id.clone(),
             nonce: card.nonce.clone(),
+            connection: card.action.connection.clone(),
+            channel: card.channel.clone(),
+            dirty: card.dirty,
             risk: card.risk.label().to_owned(),
             strong: card.strong,
             command: card.action.command.clone(),

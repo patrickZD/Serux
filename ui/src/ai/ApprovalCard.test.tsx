@@ -11,6 +11,8 @@ import type { ApprovalCardData } from "./approval";
 const card = (over: Partial<ApprovalCardData> = {}): ApprovalCardData => ({
   actionId: "a1",
   nonce: "n-1",
+  connection: "c1",
+  channel: "serial",
   risk: "R1",
   strong: false,
   command: "systemctl restart systemd-resolved",
@@ -29,12 +31,31 @@ afterEach(cleanup);
 
 describe("ApprovalCard", () => {
   it("shows the command, purpose and expected effect, and nothing about rules", () => {
-    render(<ApprovalCard card={card()} onAnswer={vi.fn()} />);
+    render(<ApprovalCard card={card()} target="thor-dev · COM5" onAnswer={vi.fn()} />);
     expect(screen.getByText("systemctl restart systemd-resolved")).toBeTruthy();
     expect(screen.getByText(/DNS lookups fail/)).toBeTruthy();
     expect(screen.getByText(/about 1 s/)).toBeTruthy();
-    expect(screen.queryByText("R1")).toBeNull();
     expect(screen.queryByText(/规则/)).toBeNull();
+  });
+
+  it("shows the target and the level with a fixed one-line meaning", () => {
+    render(<ApprovalCard card={card()} target="thor-dev · COM5" onAnswer={vi.fn()} />);
+    expect(screen.getByText(/thor-dev · COM5/)).toBeTruthy();
+    expect(screen.getByText(/串口/)).toBeTruthy();
+    expect(screen.getByText("R1")).toBeTruthy();
+    expect(screen.getByText("会改变设备状态，可以恢复")).toBeTruthy();
+  });
+
+  it("tells R0, R1 and R2 apart by level, one data-risk each", () => {
+    const risks = ["R0", "R1", "R2"].map((risk) => {
+      const { container, unmount } = render(
+        <ApprovalCard card={card({ risk, strong: risk === "R2" })} target="x" onAnswer={vi.fn()} />,
+      );
+      const found = container.querySelector(".srx-ai__ap")?.getAttribute("data-risk");
+      unmount();
+      return found;
+    });
+    expect(risks).toEqual(["R0", "R1", "R2"]);
   });
 
   it("approve sends the nonce of the card back", () => {

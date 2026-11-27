@@ -1238,10 +1238,11 @@ button.srx-ai__stp:hover {
 
 /* Approval card (DESIGN.md 3.2, figure 5). R2 is told apart by the level colour. */
 .srx-ai__ap {
+  --srx-ap: var(--srx-warn);
   margin: 6px 12px;
   padding: 8px 10px;
   background: var(--srx-bg-raised);
-  border-left: 3px solid var(--srx-warn);
+  border-left: 3px solid var(--srx-ap);
   border-radius: 0 6px 6px 0;
 }
 
@@ -1251,7 +1252,27 @@ button.srx-ai__stp:hover {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--srx-warn);
+  color: var(--srx-ap);
+}
+
+.srx-ai__ap[data-risk="R0"] {
+  --srx-ap: var(--srx-risk-r0);
+}
+
+.srx-ai__ap[data-risk="R1"] {
+  --srx-ap: var(--srx-risk-r1);
+}
+
+.srx-ai__ap[data-risk="R2"] {
+  --srx-ap: var(--srx-risk-r2);
+}
+
+.srx-ai__ap-rk {
+  margin-left: auto;
+  padding: 1px 6px;
+  font: 700 10.5px/1.4 var(--srx-font-mono, monospace);
+  border: 1px solid currentColor;
+  border-radius: 3px;
 }
 
 .srx-ai__ap-kv {

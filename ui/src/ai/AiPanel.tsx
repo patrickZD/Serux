@@ -369,7 +369,7 @@ export function AiPanel(props: AiPanelProps) {
         <>
           <List conv={conv} help={help} connectionName={props.connectionName} />
           <Notes conv={conv} />
-          <ApprovalStack api={props.api} />
+          <ApprovalStack api={props.api} connectionName={props.connectionName} />
           <Composer
             conv={conv}
             panelRef={panelRef}

@@ -38,6 +38,7 @@ impl Approvals for Person {
                     nonce,
                     acknowledged,
                     edited,
+                    remember: None,
                 },
                 Some(reject) => reject,
                 None => std::future::pending().await,
@@ -57,6 +58,7 @@ fn yes() -> Answer {
         nonce: String::new(),
         acknowledged: false,
         edited: None,
+        remember: None,
     }
 }
 

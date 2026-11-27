@@ -908,6 +908,19 @@
     },
     "approval": {
       "title": "Pending approval",
+      "target": "Target",
+      "risk": "Risk",
+      "channel": {
+        "exec": "SSH exec",
+        "terminal": "SSH terminal",
+        "serial": "Serial"
+      },
+      "level": {
+        "R0": "Read only, changes nothing",
+        "R1": "Changes the device, can be undone",
+        "R2": "May not be undoable, or drops the connection",
+        "U": "Risk unknown, treated with care"
+      },
       "command": "Command",
       "purpose": "Purpose",
       "expected": "Expected",

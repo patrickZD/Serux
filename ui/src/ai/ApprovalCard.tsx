@@ -2,10 +2,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { ApprovalAnswer, ApprovalCardData, Remember } from "./approval";
+import { LEVELS, type ApprovalAnswer, type ApprovalCardData, type Remember } from "./approval";
 
 export interface ApprovalCardProps {
   card: ApprovalCardData;
+  /** The tab name of the connection; the connection id when not given. */
+  target?: string;
   onAnswer: (actionId: string, answer: ApprovalAnswer) => void;
 }
 
@@ -15,7 +17,7 @@ export interface ApprovalCardProps {
  * level, the matched rule and the mode are not shown; they are in the audit.
  * R2 needs the tick first and no key approves it. Text is always text (RL-15).
  */
-export function ApprovalCard({ card, onAnswer }: ApprovalCardProps) {
+export function ApprovalCard({ card, target, onAnswer }: ApprovalCardProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(card.command);
@@ -40,19 +42,27 @@ export function ApprovalCard({ card, onAnswer }: ApprovalCardProps) {
       ...(remember === undefined ? {} : { remember }),
     });
   };
+  const level = (LEVELS as readonly string[]).includes(card.risk) ? card.risk : "U";
+  const channel = ["exec", "terminal", "serial"].includes(card.channel) ? card.channel : "terminal";
   const blocked = sent || (card.strong && !acknowledged);
 
   return (
     <div
       className="srx-ai__ap"
+      data-risk={level}
       role="group"
       aria-label={t("ai.approval.title")}
     >
       <div className="srx-ai__ap-hd">
         <Icon name="warning" size={14} />
         <span>{t("ai.approval.title")}</span>
+        <span className="srx-ai__ap-rk">{level}</span>
       </div>
       <dl className="srx-ai__ap-kv">
+        <dt>{t("ai.approval.target")}</dt>
+        <dd>
+          {target ?? card.connection} · {t(`ai.approval.channel.${channel}`)}
+        </dd>
         <dt>{t("ai.approval.command")}</dt>
         <dd>
           {editing ? (
@@ -68,6 +78,8 @@ export function ApprovalCard({ card, onAnswer }: ApprovalCardProps) {
             <div className="srx-ai__ap-cmd">{card.command}</div>
           )}
         </dd>
+        <dt>{t("ai.approval.risk")}</dt>
+        <dd>{t(`ai.approval.level.${level}`)}</dd>
         <dt>{t("ai.approval.purpose")}</dt>
         <dd>{card.purpose}</dd>
         <dt>{t("ai.approval.expected")}</dt>

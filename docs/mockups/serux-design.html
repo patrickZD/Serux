@@ -173,9 +173,11 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .r button{padding:4px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .approval .r button.primary{background:var(--warn);color:var(--on-warn);border-color:transparent;font-weight:500}
 /* v0.3 approval card (DESIGN 3.2): field list, risk chip, R2 acknowledgement */
+.approval[data-risk="r1"]{border-left-color:var(--r1)}.approval[data-risk="r1"] .h{color:var(--r1)}
+.approval[data-risk="r2"]{border-left-color:var(--r2)}.approval[data-risk="r2"] .h{color:var(--r2)}
+.approval .h .rk{margin-left:auto}
 .approval .rk{font:700 10.5px/1 "Cascadia Mono","Consolas",monospace;padding:2px 6px;border-radius:3px;border:1px solid currentColor}
 .approval .rk.r1{color:var(--r1)}.approval .rk.r2{color:var(--r2)}.approval .rk.u{color:var(--warn)}
-.approval .h .ch{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px}
 .approval .kv{display:grid;grid-template-columns:62px 1fr;gap:3px 8px;margin:6px 0 0;font-size:11.5px}
 .approval .kv dt{color:var(--muted)}.approval .kv dd{margin:0;min-width:0}
 .approval .kv .cmd-line{margin-top:0;white-space:pre-wrap;word-break:break-all}
@@ -1094,9 +1096,11 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           </div>
         </div>
       <div class="approval" data-risk="r1">
-        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span> </div>
+        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span> <span class="rk r1">R1</span> </div>
         <dl class="kv">
+          <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-dev · COM5 · 串口</dd>
           <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">systemctl restart systemd-resolved</div></dd>
+          <dt><span class="zh">风险</span><span class="en" style="display:none">Risk</span></dt><dd><span class="zh">会改变设备状态，可以恢复</span><span class="en" style="display:none">Changes the device, can be undone</span></dd>
           <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">DNS 解析失败，重启解析服务后再试</span><span class="en" style="display:none">DNS lookups fail; restart the resolver and retry</span></dd>
           <dt><span class="zh">预期</span><span class="en" style="display:none">Expected</span></dt><dd><span class="zh">解析服务重启约 1 秒，连接不受影响</span><span class="en" style="display:none">Resolver restarts in about 1 s; the connection stays up</span></dd>
         </dl>
@@ -1106,9 +1110,11 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="rem"><span><span class="zh">本会话不再询问</span><span class="en" style="display:none">Don't ask again this session</span></span><span><span class="zh">此设备不再询问</span><span class="en" style="display:none">Don't ask again on this device</span></span></div>
       </div>
       <div class="approval" data-risk="r2">
-        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span></div>
+        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span> <span class="rk r2">R2</span></div>
         <dl class="kv">
+          <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-lab · SSH exec</dd>
           <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">sudo reboot</div></dd>
+          <dt><span class="zh">风险</span><span class="en" style="display:none">Risk</span></dt><dd><span class="zh">可能无法撤销，或会中断连接</span><span class="en" style="display:none">May not be undoable, or drops the connection</span></dd>
           <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">验证新网卡驱动重启后能否自动加载</span><span class="en" style="display:none">Check that the new NIC driver loads after reboot</span></dd>
           <dt><span class="zh">预期</span><span class="en" style="display:none">Expected</span></dt><dd><span class="zh">约 40 秒内设备重新上线</span><span class="en" style="display:none">Device is back in about 40 s</span></dd>
           <dt><span class="zh">回退</span><span class="en" style="display:none">Rollback</span></dt><dd><span class="zh">无法撤销；启动失败时用串口恢复</span><span class="en" style="display:none">Cannot be undone; use the serial console if boot fails</span></dd>

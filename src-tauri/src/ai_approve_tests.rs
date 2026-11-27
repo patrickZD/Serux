@@ -27,6 +27,7 @@ struct Script {
 
 enum Reply {
     Approve { ack: bool, edited: Option<String> },
+    Remember(super::Remember),
     Reject(&'static str),
 }
 
@@ -42,6 +43,13 @@ impl Approvals for Script {
                     nonce,
                     acknowledged: ack,
                     edited,
+                    remember: None,
+                },
+                Some(Reply::Remember(scope)) => Answer::Approve {
+                    nonce,
+                    acknowledged: true,
+                    edited: None,
+                    remember: Some(scope),
                 },
                 Some(Reply::Reject(reason)) => Answer::Reject {
                     reason: reason.to_owned(),
@@ -443,4 +451,38 @@ fn a_stopped_wait_leaves_no_token_behind() {
     });
     assert!(waited.is_err(), "still waiting for the person");
     assert!(!rig.book.lock().unwrap().is_pending("act-1"));
+}
+
+#[test]
+fn the_card_names_its_channel_and_says_when_the_terminal_has_unsent_input() {
+    let rig = Rig::new(vec![Reply::Approve {
+        ack: false,
+        edited: None,
+    }]);
+    let mut g = gate(Mode::Ask, &[]);
+    g.console_state = Some("shell_dirty");
+    rig.run(&g, &call("mkdir /tmp/x", None)).unwrap();
+    let card = rig.script.cards.lock().unwrap()[0].clone();
+    assert_eq!(card.channel, "exec");
+    assert!(card.dirty);
+}
+
+#[test]
+fn a_plain_card_keeps_what_the_person_asked_to_remember() {
+    use super::Remember;
+    let rig = Rig::new(vec![Reply::Remember(Remember::Device)]);
+    let got = rig
+        .run(&gate(Mode::Ask, &[]), &call("mkdir /tmp/x", None))
+        .unwrap();
+    assert_eq!(got.remember, Some(Remember::Device));
+}
+
+#[test]
+fn a_strong_card_never_remembers() {
+    use super::Remember;
+    let rig = Rig::new(vec![Reply::Remember(Remember::Session)]);
+    let got = rig
+        .run(&gate(Mode::Ask, &[]), &call("reboot", Some("serial")))
+        .unwrap();
+    assert_eq!(got.remember, None);
 }
