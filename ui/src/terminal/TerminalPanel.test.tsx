@@ -1538,8 +1538,9 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     expect(term().decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top" });
     drawInline(term());
     const dialog = screen.getByRole("dialog", { name: "AI" });
-    expect(dialog.textContent).toContain("Thor · com:a");
-    expect(dialog.textContent).toContain("Lines 2");
+    // The chip of figure 5: where it came from and how many lines.
+    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("Thor");
+    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("2 lines");
     expect(onReference).not.toHaveBeenCalled();
     expect(api.window).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
@@ -1557,8 +1558,9 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     await waitFor(() => expect(term().decorations).toHaveLength(1));
     drawInline(term());
     const dialog = screen.getByRole("dialog", { name: "AI" });
-    expect(dialog.textContent).toContain(`${sent.deviceName} · com:a`);
-    expect(dialog.textContent).toContain(`Lines ${sent.count}`);
+    const chip = dialog.querySelector(".srx-inline__chip")?.textContent ?? "";
+    expect(chip).toContain(sent.deviceName);
+    expect(chip).toContain(`${sent.count} lines`);
   });
 
   it("Esc in the inline chat closes it and frees the pin; the terminal gets no key", async () => {
@@ -1937,7 +1939,8 @@ describe("selection on a local terminal (v0.2.5)", () => {
     document.body.append(el);
     act(() => term().renderers[0]?.(el));
     const dialog = screen.getByRole("dialog", { name: "AI" });
-    expect(dialog.textContent).toContain("Local pwsh · 1 line");
+    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("Local pwsh");
+    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("1 line");
     expect(onReference).not.toHaveBeenCalled();
     expect(api.list).not.toHaveBeenCalled();
     expect(api.search).not.toHaveBeenCalled();

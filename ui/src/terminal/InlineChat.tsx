@@ -1,13 +1,42 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ReferenceCard } from "../ai/ReferenceCard";
 import type { ReferenceCard as Card } from "../ai/references";
 import { Icon } from "../theme/Icon";
 
+/** The tab or device the selection came from. */
+function sourceOf(card: Card): string {
+  return card.quote?.label ?? card.deviceName;
+}
+
+/** The selected lines as one text, as the card holds them. Shown as text only (RL-15). */
+function textOf(card: Card): string {
+  return card.quote?.text ?? card.lines.join("\n");
+}
+
+/**
+ * The selection as figure 5 draws it: one chip with where it came from, how many
+ * lines, and the first row. Hovering or focusing it shows the lines. It is small
+ * on purpose: the box covers the rows under it, so every row it takes is one the
+ * person cannot see.
+ */
+function Chip({ card }: { card: Card }) {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-inline__chip" tabIndex={0}>
+      <b>{sourceOf(card)}</b>
+      <span className="srx-inline__meta">{t("ref.quoteLines", { count: card.quote === undefined ? card.count : textOf(card).split("\n").length })}</span>
+      <span className="srx-inline__preview">{card.firstRow}</span>
+      <pre className="srx-inline__pop" aria-label={t("ref.previewOf")}>
+        {textOf(card)}
+      </pre>
+    </div>
+  );
+}
+
 /**
  * The inline chat box under a selected terminal row (AC-177, DESIGN.md 4.14.7,
- * figure 5). This is the shell: the reference card of the selection, a text input
+ * figure 5). This is the shell: the selection as a chip, a text input
  * and a way to close. The turn, the reply and "move to the sidebar" are T149 and
  * come in through `onSubmit`; while it is not given, Enter does nothing.
  *
@@ -67,6 +96,7 @@ export function InlineChat({
         <div className="srx-inline__head">
           <Icon name="askAi" size={14} />
           <span className="srx-inline__label">{t("inline.title")}</span>
+          <Chip card={card} />
           <button
             type="button"
             className="srx-inline__close"
@@ -77,9 +107,6 @@ export function InlineChat({
             <Icon name="close" size={12} />
           </button>
         </div>
-        <ul className="srx-inline__refs">
-          <ReferenceCard card={card} onRemove={onClose} onJump={onClose} />
-        </ul>
       </div>
       <textarea
         ref={inputRef}

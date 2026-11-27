@@ -686,16 +686,13 @@
 .srx-inline__body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 10px 4px;
-  overflow: auto;
-  scrollbar-width: thin;
+  padding: 6px 10px 0;
 }
 
 .srx-inline__head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
   color: var(--srx-accent-primary);
 }
 
@@ -724,17 +721,78 @@
   background: var(--srx-bg-raised);
 }
 
-.srx-inline__refs {
+/* The selection: one rounded chip, the first row cut short; the lines appear on hover. */
+.srx-inline__chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 10px 1px 8px;
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 10%, var(--srx-bg-panel));
+  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 28%, var(--srx-line));
+  border-radius: 999px;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.srx-inline__chip b {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.srx-inline__meta {
+  flex: none;
+  color: var(--srx-fg-muted);
+  font-size: 10.5px;
+}
+
+.srx-inline__preview {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--srx-fg-muted);
+  font: 11px "Cascadia Mono", "Consolas", monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-inline__pop {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1;
+  min-width: 240px;
+  max-width: 480px;
+  max-height: 160px;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 6px 8px;
+  overflow: auto;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: 0 6px 14px var(--srx-scrim);
+  font: 11px/1.5 "Cascadia Mono", "Consolas", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.srx-inline__chip:hover .srx-inline__pop,
+.srx-inline__chip:focus .srx-inline__pop,
+.srx-inline__chip:focus-within .srx-inline__pop {
+  display: block;
 }
 
 .srx-inline__input {
   flex: 0 0 auto;
   box-sizing: border-box;
   width: calc(100% - 20px);
-  margin: 4px 10px 8px;
+  margin: 6px 10px 8px;
   padding: 5px 8px;
   resize: none;
   color: var(--srx-fg-primary);

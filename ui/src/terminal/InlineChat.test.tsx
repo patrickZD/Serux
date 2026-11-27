@@ -46,23 +46,35 @@ function mount(over: Partial<React.ComponentProps<typeof InlineChat>> = {}) {
 }
 
 describe("InlineChat", () => {
-  it("shows the reference card of a record selection at the top, with the same source line", () => {
+  it("shows the selection as one compact chip, as figure 5 draws it, not the sidebar's card", () => {
     mount();
     const dialog = screen.getByRole("dialog");
-    const card = dialog.querySelector(".srx-ref");
-    expect(card).not.toBeNull();
-    expect(card?.textContent).toContain("Thor · serial:COM5");
-    expect(dialog.firstElementChild?.contains(card)).toBe(true);
+    const chip = dialog.querySelector(".srx-inline__chip");
+    expect(chip).not.toBeNull();
+    expect(chip?.textContent).toContain("Thor");
+    expect(chip?.textContent).toContain("2 lines");
+    expect(chip?.textContent).toContain("first");
+    expect(dialog.querySelector(".srx-ref")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show text" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
   });
 
-  it("shows the text card of a local terminal selection", () => {
-    mount({ card: localCard });
-    expect(screen.getByRole("dialog").textContent).toContain("Local pwsh · 3 lines");
-  });
-
-  it("shows the quoted lines as text, not markup (RL-15)", () => {
+  it("puts the chip in the header row, so the box is two rows tall: the chip row and the input", () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Show text" }));
+    const head = screen.getByRole("dialog").querySelector(".srx-inline__head");
+    expect(head?.querySelector(".srx-inline__chip")).not.toBeNull();
+    expect(head?.querySelector(".srx-inline__close")).not.toBeNull();
+  });
+
+  it("shows the chip of a local terminal selection with its tab name and line count", () => {
+    mount({ card: localCard });
+    const chip = screen.getByRole("dialog").querySelector(".srx-inline__chip");
+    expect(chip?.textContent).toContain("Local pwsh");
+    expect(chip?.textContent).toContain("3 lines");
+  });
+
+  it("holds the quoted lines as text, not markup, for the hover (RL-15)", () => {
+    mount();
     const pre = screen.getByLabelText("Quoted text");
     expect(pre.textContent).toBe("<b>first</b>\nsecond");
     expect(pre.querySelector("b")).toBeNull();
@@ -80,12 +92,6 @@ describe("InlineChat", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it("closes when the card is removed", () => {
-    const { onClose } = mount();
-    fireEvent.click(screen.getByRole("button", { name: "Remove reference" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("keeps keys typed in the input from bubbling to the terminal or the window", () => {
