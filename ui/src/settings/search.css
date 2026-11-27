@@ -82,26 +82,21 @@
 .srx-ws__err {
   margin: 2px 0 0;
 }
-/* .pill, .pill.ok, .pill.ask */
+/* The pills (default, key saved, enabled) are all yellow, and what a test says is green
+   (maintainer 2026-11-27); the modifiers only keep their names for the markup. */
 .srx-ws__pill {
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
   font-size: 10px;
   font-weight: 400;
-  color: var(--srx-fg-muted);
-  border: 1px solid var(--srx-line);
+  color: var(--srx-warn);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 50%, transparent);
   border-radius: 10px;
 }
 
-.srx-ws__pill--ok {
+.srx-ws__ok {
   color: var(--srx-risk-r0);
-  border-color: color-mix(in srgb, var(--srx-risk-r0) 50%, transparent);
-}
-
-.srx-ws__pill--warn {
-  color: var(--srx-warn);
-  border-color: color-mix(in srgb, var(--srx-warn) 50%, transparent);
 }
 
 /* .btn, .btn.pri */
