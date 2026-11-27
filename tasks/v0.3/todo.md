@@ -182,10 +182,16 @@ product_version: v0.3
   - 依赖：T134、T137。文件：`crates/serux-agent/src/tools/`、`ui/src/ai/`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T138）”。与验收的差异：（1）`send_keys` 的入参拆成 `keys`（按键名数组）和 `text`，必须且只能给一个，避免模型想输入字母 `up` 时被当成方向键；（2）`send_keys` 的等级矩阵由维护者 2026-11-27 确认，写在 `serux-policy/keys.rs`；（3）规模超出 M：动了 `serux-policy`（固定等级的判定）、`serux-console`（按键写入权）、`serux-agent`、`src-tauri` 和 `ui/`；（4）`request_user_action` 的卡片图是新增的图 19，样式沿用图 15 的询问卡片，维护者确认；（5）T139 之前生产环境的审批者是 `RefuseAll`，需要人确认的按键和登录一律返回 `rejected_by_user`。未做：`shell_dirty` 时按键和命令不等待、不在卡片上标注（AC-165 后半）；模型看不到可用的已保存登录引用名，`login` 实际多走安全输入框。
 
-- [ ] **T139 审批卡片（AC-167）**
+- [x] **T139 审批卡片（AC-167）**
   - 验收：§3.2 的字段齐全，按 T114 的图 5 画面；批准、编辑后批准（重新分类，升到 R2 时卡片刷新并要求重新确认）、拒绝并附理由（理由回传 AI）、“本会话不再询问”“此设备不再询问”（只对 R0、R1、U）；R2 先勾“我已了解此操作的影响”，未勾时批准按钮不可用，`Enter` 不批准；没有超时自动批准；“终端有未提交的输入”标记（T131）；nonce 只在前端和后端之间，不进模型上下文。
   - Verify：`npm test -- ApprovalCard AiPanel`；`cargo test -p serux-app approval`；`GATE`。
   - 依赖：T137。文件：`ui/src/ai/ApprovalCard.tsx`、`ui/src/ai/`、`src-tauri/src/ai_commands.rs`、`ui/src/i18n/*.json`、测试。规模：L。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T139）”和 §3.2。与验收的差异：（1）卡片字段按维护者当天的决定收窄：显示标题加等级标签、目标（标签页名和通道）、命令、一句固定的风险说明、目的、预期、回退（R2），不显示分类条目、规则 ID、判定来源、控制台配置文件和凭据引用名（这些写审计）；所有卡片同一个标题“待批准”，R0、R1、R2、U 只用颜色和等级标签区分，R1 改用紫色（`--srx-risk-r1`，原型图 5 同步）；（2）“不再询问”只给 `run_command` 的 R0、R1、U 卡片，`send_keys` 和 `login` 没有；设备层写设备档案并先写 `rule.changed`，会话层只在内存；（3）规模超出 L 的文件范围：动了 `serux-policy`（`remember_pattern`）、`serux-app` 的 `catalog.rs`、`ai_exec.rs`、`ai_approve.rs`，新增 `ai_approval.rs`、`ai_remember.rs`；（4）`ApprovalDesk` 是独立的事件和命令（`ai-approval`、`ai_answer_approval`），没有放进 `AiEvent`。未做：`shell_dirty` 时命令仍被直接拒绝，卡片的“终端有未提交的输入”提示还不会出现（AC-165 后半）；停止时的端到端时延归 T142；会话层规则不随“新对话”清空。
+
+### 审核点（T139 之后，2026-11-27）
+
+- [ ] 审批卡片交给你验收：对照原型图 5 的两张卡（R1 紫色、R2 橙色）。验证结果：`cargo test --workspace` 2713 通过，`npm test` 2924 通过，clippy、`cargo fmt --check`、`check-deps.py`、`check:contrast`、`check:i18n`、typecheck、lint 均无问题。
+- [ ] 需要你定：（1）会话层的“不再询问”要不要随“新对话”清空，现在是本次运行内有效；（2）标签色盘 24 色在超过 24 个客户时会重复，是否改成加“自定义色相”滑块（要改 `tags.json` 的 `hue` 范围并新增 ADR 修订 ADR-0053）；（3）原型图 18（时间线）并进图 2 的“时间线”标签，是否作为 T114 的补图单独做。
 
 - [ ] **T140 动作状态与步骤行**
   - 验收：§3.5 的 12 个状态，只有 `succeeded` 用绿色；执行类动作沿用 v0.2.5 的步骤行，展开后显示命令原文、输出头尾、退出码、耗时、风险等级和判定来源；读屏朗读按 §3.6.1。
