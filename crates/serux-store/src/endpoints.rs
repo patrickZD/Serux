@@ -99,10 +99,15 @@ impl Endpoint {
 
     /// Host and port of the proxy, which is checked as well as the target.
     pub fn proxy_target(&self) -> Option<(String, u16)> {
-        let rest = self.proxy.as_deref()?.strip_prefix("http://")?;
-        let (host, port) = host_and_port(rest)?;
-        Some((host.to_owned(), port?))
+        proxy_host_port(self.proxy.as_deref()?)
     }
+}
+
+/// Host and port of an `http://host:port` proxy address.
+pub(crate) fn proxy_host_port(proxy: &str) -> Option<(String, u16)> {
+    let rest = proxy.strip_prefix("http://")?;
+    let (host, port) = host_and_port(rest)?;
+    Some((host.to_owned(), port?))
 }
 
 /// An id for a new endpoint, from its name. Reserved words and ids in use are
@@ -376,7 +381,7 @@ fn check_base_url(raw: &str) -> Result<(), String> {
 }
 
 /// `http://host:port` and nothing else: a CONNECT proxy without authentication.
-fn check_proxy(raw: &str) -> Result<(), String> {
+pub(crate) fn check_proxy(raw: &str) -> Result<(), String> {
     let bad = || "proxy must look like http://host:port, with no path or user info".to_owned();
     let rest = raw.strip_prefix("http://").ok_or_else(bad)?;
     if rest.contains(['/', '?', '#', '@']) {

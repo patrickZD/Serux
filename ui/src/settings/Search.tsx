@@ -256,6 +256,67 @@ function EntryList({
 }
 
 /**
+ * Figure 14 `.pxy`: the proxy the web tools go through, one field. It is saved on
+ * Enter and when the field is left, and only when the text changed; empty means
+ * direct. A refused value stays in the field with the reason under it.
+ */
+function ProxyField({
+  value,
+  onSave,
+}: {
+  value: string | null;
+  /** Resolves to why the proxy was refused, or null when it was saved. */
+  onSave: (next: string) => Promise<EndpointFailure | null>;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(value ?? "");
+  // What the backend holds as far as this field knows: the list may reload later.
+  const [saved, setSaved] = useState(value ?? "");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setText(value ?? "");
+    setSaved(value ?? "");
+  }, [value]);
+  const commit = async () => {
+    const next = text.trim();
+    if (next === saved) {
+      return;
+    }
+    const failure = await onSave(next);
+    setError(failure === null ? null : failureText(t, failure));
+    if (failure === null) {
+      setSaved(next);
+    }
+  };
+  return (
+    <div className="srx-ws__proxy">
+      <h4 className="srx-ws__sec">{t("webSearch.proxy.title")}</h4>
+      <input
+        className="srx-ws__proxy-in"
+        aria-label={t("webSearch.proxy.label")}
+        placeholder={t("webSearch.proxy.placeholder")}
+        value={text}
+        spellCheck={false}
+        aria-invalid={error !== null}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void commit();
+          }
+        }}
+      />
+      {error !== null && (
+        <p role="alert" className="srx-set__err">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * The "web search" part of the settings (DESIGN.md 4.10.4, T92): the services,
  * an add and edit form, test connection, the domains `web_fetch` may read, and
  * the private addresses it may reach. A key is typed once, sent with Save, and
@@ -392,6 +453,7 @@ export function Search({ api }: { api: SearchApi }) {
           {t("webSearch.add")}
         </button>
       </div>
+      <ProxyField value={list?.proxy ?? null} onSave={(next) => attemptList(() => apiRef.current.setProxy(next))} />
       <h4 className="srx-ws__sec">{t("webSearch.domains.title")}</h4>
       <p className="srx-set__soon">{t("webSearch.domains.intro")}</p>
       <EntryList

@@ -39,6 +39,7 @@ const listOf = (providers: ProviderView[], over: Partial<SearchList> = {}): Sear
   providers,
   allowedDomains: [],
   allowPrivateHosts: [],
+  proxy: null,
   problem: null,
   ...over,
 });
@@ -51,6 +52,7 @@ const setup = (list: SearchList = listOf([brave(), lab()]), over: Partial<Search
     setEnabled: vi.fn(async () => brave()),
     setDomains: vi.fn(async (d) => d),
     setPrivateHosts: vi.fn(async (h) => h),
+    setProxy: vi.fn(async (p) => (p === "" ? null : p)),
     test: vi.fn(async (): Promise<TestResult> => ({ status: "ok", ms: 120 })),
     ...over,
   };
@@ -290,5 +292,74 @@ describe("Search section", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("cannot be read");
     expect(alert.textContent).not.toContain("surprise");
+  });
+
+  describe("proxy", () => {
+    const field = () => screen.getByRole("textbox", { name: "Proxy address" });
+
+    it("draws the proxy as a heading and one field between the add button and the domains, with no explanation", async () => {
+      setup(listOf([brave()], { proxy: "http://127.0.0.1:7890" }));
+      await screen.findByText("Brave");
+
+      expect(screen.getByRole("heading", { name: "Proxy" })).toBeTruthy();
+      await waitFor(() => expect((field() as HTMLInputElement).value).toBe("http://127.0.0.1:7890"));
+      const add = screen.getByRole("button", { name: "Add search service" });
+      const domains = screen.getByRole("heading", { name: "Website allowlist" });
+      expect(add.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(field().compareDocumentPosition(domains) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByText(/HTTP proxy only/i)).toBeNull();
+    });
+
+    it("shows the example as the placeholder when none is set", async () => {
+      setup();
+      await screen.findByText("Brave");
+
+      expect((field() as HTMLInputElement).value).toBe("");
+      expect(field().getAttribute("placeholder")).toBe("http://127.0.0.1:7890");
+    });
+
+    it("saves what was typed on Enter and on leaving the field, and only when it changed", async () => {
+      const api = setup();
+      await screen.findByText("Brave");
+
+      fireEvent.change(field(), { target: { value: "http://127.0.0.1:7890" } });
+      fireEvent.keyDown(field(), { key: "Enter" });
+      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith("http://127.0.0.1:7890"));
+
+      fireEvent.change(field(), { target: { value: "http://127.0.0.1:1080" } });
+      fireEvent.blur(field());
+      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith("http://127.0.0.1:1080"));
+      const calls = vi.mocked(api.setProxy).mock.calls.length;
+
+      fireEvent.blur(field());
+      expect(vi.mocked(api.setProxy).mock.calls.length).toBe(calls);
+    });
+
+    it("clears the proxy when the field is emptied", async () => {
+      const api = setup(listOf([brave()], { proxy: "http://127.0.0.1:7890" }));
+      await screen.findByText("Brave");
+
+      fireEvent.change(field(), { target: { value: "" } });
+      fireEvent.blur(field());
+
+      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith(""));
+    });
+
+    it("keeps what was typed and says why when the proxy is refused", async () => {
+      const refused = Object.assign(new Error("x"), {
+        code: "invalid",
+        message: "proxy must look like http://host:port, with no path or user info",
+      });
+      const api = setup(listOf([brave()]), { setProxy: vi.fn(async () => Promise.reject(refused)) });
+      await screen.findByText("Brave");
+
+      fireEvent.change(field(), { target: { value: "socks5://127.0.0.1:1080" } });
+      fireEvent.keyDown(field(), { key: "Enter" });
+
+      const alert = await screen.findByText(/the proxy must look like http:\/\/host:port/);
+      expect(alert.getAttribute("role")).toBe("alert");
+      expect((field() as HTMLInputElement).value).toBe("socks5://127.0.0.1:1080");
+      expect(api.setProxy).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -1,13 +1,14 @@
 //! One request of `web_fetch`: the connection goes to the addresses that were
-//! checked and nowhere else (DESIGN.md 4.18.2).
+//! checked and nowhere else (DESIGN.md 4.18.2), or to the user's proxy with the
+//! name as it is (ADR-0052).
 
 use std::net::SocketAddr;
 
-use reqwest::{redirect, Client, Response, Url};
+use reqwest::{redirect, Client, ClientBuilder, Proxy, Response, Url};
 
 use crate::fetch::FetchOptions;
 use crate::http::{ensure_crypto_provider, transport_error};
-use crate::WebError;
+use crate::{ProxyAddr, WebError};
 
 /// What one request came back with.
 pub(crate) enum Hop {
@@ -25,10 +26,8 @@ pub(crate) enum Hop {
 
 const REDIRECTS: [u16; 5] = [301, 302, 303, 307, 308];
 
-/// The client for one request. `host` is pinned to `addrs` (the port comes from
-/// the URL), so no second lookup can send it somewhere the check did not see.
 /// No redirects, no system proxy, no cookies, one fixed `User-Agent`.
-fn client(options: &FetchOptions, host: &str, addrs: &[SocketAddr]) -> Result<Client, WebError> {
+fn builder(options: &FetchOptions) -> ClientBuilder {
     ensure_crypto_provider();
     Client::builder()
         .redirect(redirect::Policy::none())
@@ -36,7 +35,24 @@ fn client(options: &FetchOptions, host: &str, addrs: &[SocketAddr]) -> Result<Cl
         .connect_timeout(options.connect_timeout)
         .timeout(options.total_timeout)
         .user_agent(concat!("Serux/", env!("CARGO_PKG_VERSION")))
+}
+
+/// The client for one direct request. `host` is pinned to `addrs` (the port comes
+/// from the URL), so no second lookup can send it somewhere the check did not see.
+fn client(options: &FetchOptions, host: &str, addrs: &[SocketAddr]) -> Result<Client, WebError> {
+    builder(options)
         .resolve_to_addrs(host, addrs)
+        .build()
+        .map_err(|_| WebError::BadConfig("http client could not be built"))
+}
+
+/// The client for a request through the user's proxy. Nothing is pinned: the name
+/// goes to the proxy as it is and this machine never looks it up (ADR-0052 P3).
+fn client_via(options: &FetchOptions, proxy: &ProxyAddr) -> Result<Client, WebError> {
+    let proxy =
+        Proxy::all(proxy.url()).map_err(|_| WebError::BadConfig("proxy could not be used"))?;
+    builder(options)
+        .proxy(proxy)
         .build()
         .map_err(|_| WebError::BadConfig("http client could not be built"))
 }
@@ -47,7 +63,18 @@ pub(crate) async fn request(
     host: &str,
     addrs: &[SocketAddr],
 ) -> Result<Hop, WebError> {
-    let client = client(options, host, addrs)?;
+    send(client(options, host, addrs)?, options, url).await
+}
+
+pub(crate) async fn request_via(
+    options: &FetchOptions,
+    url: &Url,
+    proxy: &ProxyAddr,
+) -> Result<Hop, WebError> {
+    send(client_via(options, proxy)?, options, url).await
+}
+
+async fn send(client: Client, options: &FetchOptions, url: &Url) -> Result<Hop, WebError> {
     let response = client
         .get(url.clone())
         .header(

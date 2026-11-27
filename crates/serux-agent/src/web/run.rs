@@ -31,9 +31,11 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         Err(e) => return ToolOutput::error(text::redact_error(e)),
     };
     let provider = env.settings().provider_id.clone();
+    let via_proxy = env.backend().search_via_proxy();
     // Written before the request goes out; if it cannot be, nothing is sent (RL-10).
     let sent = json!({
         "provider": provider, "status": "sent", "query": query, "count": args.count,
+        "via_proxy": via_proxy,
     });
     if env.audit().record(WebEventKind::Search, sent).is_err() {
         return ToolOutput::error(text::AUDIT_FAILED);
@@ -55,7 +57,7 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
             };
             let done = json!({
                 "provider": provider, "status": status, "count": args.count,
-                "results": results.hits.len(), "bytes": out.text.len(),
+                "results": results.hits.len(), "bytes": out.text.len(), "via_proxy": via_proxy,
             });
             note(env, WebEventKind::Search, done);
             out
@@ -64,6 +66,7 @@ async fn search(args: &SearchArgs, env: &WebEnv, max: usize) -> ToolOutput {
             let (status, reason) = outcome_of(e);
             let done = json!({
                 "provider": provider, "status": status, "count": args.count, "reason": reason,
+                "via_proxy": via_proxy,
             });
             note(env, WebEventKind::Search, done);
             ToolOutput::error(text::web_error(e))
@@ -141,7 +144,10 @@ async fn fetch(args: &FetchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         Err(e) => return ToolOutput::error(text::redact_error(e)),
     };
     let decision = decision_of(env, &url);
-    let sent = json!({ "url": url, "status": "sent", "decision": decision });
+    let via_proxy = env.backend().fetch_via_proxy(&url);
+    let sent = json!({
+        "url": url, "status": "sent", "decision": decision, "via_proxy": via_proxy,
+    });
     if env.audit().record(WebEventKind::Fetch, sent).is_err() {
         return ToolOutput::error(text::AUDIT_FAILED);
     }
@@ -151,7 +157,7 @@ async fn fetch(args: &FetchArgs, env: &WebEnv, max: usize) -> ToolOutput {
             let done = json!({
                 "url": url, "status": "ok", "decision": decision,
                 "http_status": page.status, "content_type": page.content_type,
-                "bytes": page.bytes, "truncated": page.truncated,
+                "bytes": page.bytes, "truncated": page.truncated, "via_proxy": via_proxy,
             });
             note(env, WebEventKind::Fetch, done);
             out
@@ -159,6 +165,7 @@ async fn fetch(args: &FetchArgs, env: &WebEnv, max: usize) -> ToolOutput {
         Ok(Fetched::Moved { url: to }) => {
             let done = json!({
                 "url": url, "status": "ok", "decision": decision, "reason": "redirect",
+                "via_proxy": via_proxy,
             });
             note(env, WebEventKind::Fetch, done);
             moved_output(&url, &to)
@@ -167,6 +174,7 @@ async fn fetch(args: &FetchArgs, env: &WebEnv, max: usize) -> ToolOutput {
             let (status, reason) = outcome_of(e);
             let done = json!({
                 "url": url, "status": status, "decision": decision, "reason": reason,
+                "via_proxy": via_proxy,
             });
             note(env, WebEventKind::Fetch, done);
             ToolOutput::error(text::web_error(e))

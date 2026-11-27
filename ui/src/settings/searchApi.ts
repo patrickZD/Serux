@@ -27,6 +27,8 @@ export interface SearchList {
   allowedDomains: string[];
   /** `host:port` of private addresses the person listed. */
   allowPrivateHosts: string[];
+  /** `http://host:port` the web tools go through; `null` means direct. */
+  proxy: string | null;
   /** Why `search.toml` was not used, when it was not. */
   problem: string | null;
 }
@@ -65,7 +67,10 @@ export const searchSetDomains = (domains: string[]): Promise<string[]> =>
 export const searchSetPrivateHosts = (hosts: string[]): Promise<string[]> =>
   invoke<string[]>("search_set_private_hosts", { hosts });
 
-export const searchTest = (id: string): Promise<TestResult> => invoke<TestResult>("search_test", { id });
+export const searchSetProxy = (proxy: string): Promise<string | null> =>
+  invoke<string | null>("search_set_proxy", { proxy });
+
+export const searchTest =(id: string): Promise<TestResult> => invoke<TestResult>("search_test", { id });
 
 /** What the settings section calls. Injected, so tests need no Tauri. */
 export interface SearchApi {
@@ -75,6 +80,8 @@ export interface SearchApi {
   setEnabled: (id: string, enabled: boolean) => Promise<ProviderView>;
   setDomains: (domains: string[]) => Promise<string[]>;
   setPrivateHosts: (hosts: string[]) => Promise<string[]>;
+  /** An empty text clears the proxy. Resolves to the saved value. */
+  setProxy: (proxy: string) => Promise<string | null>;
   test: (id: string) => Promise<TestResult>;
 }
 
@@ -85,5 +92,6 @@ export const liveSearchApi: SearchApi = {
   setEnabled: searchSetEnabled,
   setDomains: searchSetDomains,
   setPrivateHosts: searchSetPrivateHosts,
+  setProxy: searchSetProxy,
   test: searchTest,
 };

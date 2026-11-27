@@ -14,6 +14,7 @@ mod html;
 mod html_text;
 mod http;
 mod page;
+mod proxy;
 mod search;
 mod searxng;
 
@@ -23,6 +24,7 @@ pub use fetch::{FetchOptions, FetchPage, Fetched, Fetcher, Resolver, SystemResol
 pub use html_text::{html_to_text, PageText, MAX_DEPTH};
 pub use http::Options;
 pub use page::{cut_from, wrap_web_page, Part};
+pub use proxy::ProxyAddr;
 pub use search::{
     KeyedConfig, Lang, Recency, SearchHit, SearchQuery, SearchResults, SearchService,
     SearxngConfig, WEB_SEARCH_RESULT_BYTES,
@@ -43,6 +45,13 @@ pub fn http_options(retry_backoff: std::time::Duration, total_timeout_ms: u64) -
 pub trait Egress: Send + Sync {
     /// `true` when a connection to `host:port` for a web search is allowed.
     fn allows(&self, host: &str, port: u16) -> bool;
+
+    /// `true` when a connection to the user's proxy at `host:port` is allowed.
+    /// Asked once per request that goes through it, next to [`Egress::allows`]
+    /// for the target (ADR-0052 P4). Refuses unless the app says otherwise.
+    fn allows_proxy(&self, _host: &str, _port: u16) -> bool {
+        false
+    }
 }
 
 /// Supplies the service key per request. A key is never stored in an adapter.

@@ -13,11 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use reqwest::Url;
-use serux_network::{DialDeny, HostPort, Mode, Pins};
+use serux_network::{is_loopback_host, DialDeny, HostPort, Mode, Pins};
 
 use crate::fetch_body::{essence, to_text};
-use crate::fetch_net::{request, Hop};
-use crate::{Io, WebError};
+use crate::fetch_net::{request, request_via, Hop};
+use crate::{Io, ProxyAddr, WebError};
 
 /// Longest address worth asking for.
 const MAX_URL_CHARS: usize = 2048;
@@ -93,6 +93,8 @@ pub struct Fetcher {
     private_hosts: Vec<HostPort>,
     resolver: Arc<dyn Resolver>,
     options: FetchOptions,
+    /// The user's proxy, if any (ADR-0052). Not used for loopback or listed hosts.
+    proxy: Option<ProxyAddr>,
     /// Pages read in this turn, by normalized address. Memory only.
     cache: Mutex<HashMap<String, FetchPage>>,
 }
@@ -109,8 +111,33 @@ impl Fetcher {
             private_hosts,
             resolver,
             options,
+            proxy: None,
             cache: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Reads pages through the user's proxy (ADR-0052). The name of a target is then not
+    /// looked up on this machine; a loopback target and a `host:port` the person
+    /// listed as private still go direct, with the usual check.
+    pub fn with_proxy(mut self, proxy: Option<ProxyAddr>) -> Self {
+        self.proxy = proxy;
+        self
+    }
+
+    /// Whether a request for `address` goes through the proxy (for the audit).
+    pub fn via_proxy(&self, address: &str) -> bool {
+        let Ok(url) = parse_url(address) else {
+            return false;
+        };
+        let port = url.port_or_known_default().unwrap_or(0);
+        self.proxy_for(&host_of(&url), port).is_some()
+    }
+
+    fn proxy_for(&self, host: &str, port: u16) -> Option<&ProxyAddr> {
+        let proxy = self.proxy.as_ref()?;
+        let direct =
+            is_loopback_host(host) || self.private_hosts.contains(&HostPort::new(host, port));
+        (!direct).then_some(proxy)
     }
 
     /// A new turn starts with nothing remembered.
@@ -191,8 +218,30 @@ impl Fetcher {
         if !io.egress.allows(&host, port) {
             return Err(WebError::EgressDenied);
         }
+        if let Some(proxy) = self.proxy_for(&host, port) {
+            return self.hop_via(io, url, (&host, port), proxy, pins).await;
+        }
         let addrs = self.pinned(&host, port, pins).await?;
         request(&self.options, url, &host, &addrs).await
+    }
+
+    async fn hop_via(
+        &self,
+        io: &Io<'_>,
+        url: &Url,
+        (host, port): (&str, u16),
+        proxy: &ProxyAddr,
+        pins: &mut Pins,
+    ) -> Result<Hop, WebError> {
+        // An address in the URL is judged here and not left to the proxy: a private
+        // one is refused before anything is sent (ADR-0052 P5).
+        if host.parse::<IpAddr>().is_ok() {
+            self.pinned(host, port, pins).await?;
+        }
+        if !io.egress.allows_proxy(proxy.host(), proxy.port()) {
+            return Err(WebError::EgressDenied);
+        }
+        request_via(&self.options, url, proxy).await
     }
 
     /// The addresses `host` may be connected to: looked up once, judged, kept.

@@ -8,9 +8,9 @@ use std::sync::Once;
 use std::time::Duration;
 
 use reqwest::header::{HeaderName, HeaderValue};
-use reqwest::{Client, Response, StatusCode, Url};
+use reqwest::{Client, Proxy, Response, StatusCode, Url};
 
-use crate::{Io, SecretKey, WebError};
+use crate::{Io, ProxyAddr, SecretKey, WebError};
 
 static INSTALL_PROVIDER: Once = Once::new();
 
@@ -28,12 +28,14 @@ const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 
 /// Timeouts and the retry wait. The defaults are DESIGN.md 4.9.14: connect 5 s,
 /// 20 s in all, and one retry.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Options {
     pub connect_timeout: Duration,
     pub total_timeout: Duration,
     /// Wait before the retry when the service sent no `retry-after`.
     pub retry_backoff: Duration,
+    /// The user's proxy (ADR-0052). `None` connects to the service directly.
+    pub proxy: Option<ProxyAddr>,
 }
 
 impl Default for Options {
@@ -42,6 +44,7 @@ impl Default for Options {
             connect_timeout: Duration::from_secs(5),
             total_timeout: Duration::from_secs(20),
             retry_backoff: Duration::from_secs(1),
+            proxy: None,
         }
     }
 }
@@ -50,6 +53,7 @@ impl Default for Options {
 pub(crate) struct Http {
     client: Client,
     retry_backoff: Duration,
+    proxy: Option<ProxyAddr>,
 }
 
 /// Where a service wants its key.
@@ -82,20 +86,32 @@ enum Failure {
 impl Http {
     pub(crate) fn new(options: &Options) -> Result<Self, WebError> {
         ensure_crypto_provider();
-        let client = Client::builder()
+        let mut builder = Client::builder()
             // A redirect would carry the request to a host that was never checked.
             .redirect(reqwest::redirect::Policy::none())
             // Never read HTTP_PROXY or the system proxy.
             .no_proxy()
             .connect_timeout(options.connect_timeout)
             .timeout(options.total_timeout)
-            .user_agent(concat!("Serux/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Serux/", env!("CARGO_PKG_VERSION")));
+        if let Some(proxy) = &options.proxy {
+            let proxy = Proxy::all(proxy.url())
+                .map_err(|_| WebError::BadConfig("proxy could not be used"))?;
+            builder = builder.proxy(proxy);
+        }
+        let client = builder
             .build()
             .map_err(|_| WebError::BadConfig("http client could not be built"))?;
         Ok(Self {
             client,
             retry_backoff: options.retry_backoff,
+            proxy: options.proxy.clone(),
         })
+    }
+
+    /// Whether requests of this client go through the user's proxy.
+    pub(crate) fn via_proxy(&self) -> bool {
+        self.proxy.is_some()
     }
 
     /// Sends and returns the body of a 2xx answer, at most `max_bytes` of it.
@@ -128,7 +144,7 @@ impl Http {
         call: &Call<'_>,
         max_bytes: usize,
     ) -> Result<Vec<u8>, Failure> {
-        check_egress(io, call.url)?;
+        check_egress(io, call.url, self.proxy.as_ref())?;
         let request = self.build(io, call)?;
         let response = request.send().await.map_err(|e| Failure::Retry {
             error: transport_error(&e),
@@ -172,7 +188,8 @@ impl From<WebError> for Failure {
     }
 }
 
-fn check_egress(io: &Io<'_>, url: &Url) -> Result<(), WebError> {
+/// The target and, when there is one, the proxy are each judged once.
+fn check_egress(io: &Io<'_>, url: &Url, proxy: Option<&ProxyAddr>) -> Result<(), WebError> {
     let port = url
         .port_or_known_default()
         .ok_or(WebError::BadConfig("url without a port"))?;
@@ -180,10 +197,12 @@ fn check_egress(io: &Io<'_>, url: &Url) -> Result<(), WebError> {
         .host_str()
         .map(|h| h.trim_start_matches('[').trim_end_matches(']'))
         .unwrap_or_default();
-    if io.egress.allows(host, port) {
-        Ok(())
-    } else {
-        Err(WebError::EgressDenied)
+    if !io.egress.allows(host, port) {
+        return Err(WebError::EgressDenied);
+    }
+    match proxy {
+        Some(p) if !io.egress.allows_proxy(p.host(), p.port()) => Err(WebError::EgressDenied),
+        _ => Ok(()),
     }
 }
 

@@ -409,12 +409,13 @@ describe("the canary search service key in the settings form (AC-115)", () => {
 
   async function typeKey() {
     const api: SearchApi = {
-      list: vi.fn(async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], problem: null })),
+      list: vi.fn(async () => ({ providers: [], allowedDomains: [], allowPrivateHosts: [], proxy: null, problem: null })),
       save: vi.fn(async () => saved),
       remove: vi.fn(async () => undefined),
       setEnabled: vi.fn(async () => saved),
       setDomains: vi.fn(async (d) => d),
       setPrivateHosts: vi.fn(async (h) => h),
+      setProxy: async (p: string) => (p === "" ? null : p),
       test: vi.fn(async () => ({ status: "ok" as const, ms: 1, count: 0 })),
     };
     render(<Search api={api} />);
@@ -455,12 +456,13 @@ describe("the canary search service key in the settings form (AC-115)", () => {
 
   it("is not in the window when the list is shown with a saved key, only that one is saved", async () => {
     const api: SearchApi = {
-      list: vi.fn(async () => ({ providers: [saved], allowedDomains: [], allowPrivateHosts: [], problem: null })),
+      list: vi.fn(async () => ({ providers: [saved], allowedDomains: [], allowPrivateHosts: [], proxy: null, problem: null })),
       save: vi.fn(),
       remove: vi.fn(),
       setEnabled: vi.fn(),
       setDomains: vi.fn(),
       setPrivateHosts: vi.fn(),
+      setProxy: async (p: string) => (p === "" ? null : p),
       test: vi.fn(),
     };
     render(<Search api={api} />);

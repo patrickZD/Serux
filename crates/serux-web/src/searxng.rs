@@ -51,6 +51,10 @@ impl Searxng {
         })
     }
 
+    pub(crate) fn via_proxy(&self) -> bool {
+        self.http.via_proxy()
+    }
+
     pub(crate) fn target(&self) -> (String, u16) {
         let host = self
             .base
