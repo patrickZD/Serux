@@ -1533,8 +1533,8 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" })); // operation 2
 
     await waitFor(() => expect(term().decorations).toHaveLength(1));
-    // The selection ends on buffer line 1, so the pin is line 2, the row under it; the cursor is on line 0.
-    expect(term().markers.at(-1)?.line).toBe(2);
+    // The selection ends on buffer line 1, so the pin is line 1 itself; the gap opens after that row.
+    expect(term().markers.at(-1)?.line).toBe(1);
     expect(term().decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top" });
     drawInline(term());
     const dialog = screen.getByRole("dialog", { name: "AI" });

@@ -283,6 +283,12 @@
   color: color-mix(in srgb, var(--srx-fg-muted) 60%, var(--srx-term-bg));
 }
 
+/* Holds the cells, so the inline chat's gap can slide them all up at once. */
+.srx-gutter__slide {
+  display: flex;
+  flex-direction: column;
+}
+
 .srx-gutter--hidden {
   display: none;
 }
@@ -655,12 +661,14 @@
 
 /*
  * The inline chat under a selected row (AC-177, figure 5). Its host is an xterm
- * decoration: as tall as the rows xterm gave it, drawn over the rows below the
- * selection. The host lets the mouse through; only the box catches it. Shadow
- * above and below show that the rows under it are covered, not gone.
+ * decoration: as tall as the gap that inlineGap.ts opens in the rows, so it sits
+ * between two rows and covers none. The host lets the mouse through; only the box
+ * catches it. The box has the host's height, always; a longer reply scrolls inside it.
  */
 .srx-inline-host {
   pointer-events: none;
+  /* xterm sets the width in columns once, when the box opens; follow the terminal instead. */
+  width: 100% !important;
 }
 
 .srx-inline {
@@ -668,7 +676,7 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-height: 100%;
+  height: 100%;
   margin: 0 14px;
   overflow: hidden;
   color: var(--srx-fg-primary);
@@ -684,9 +692,22 @@
 }
 
 .srx-inline__body {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   padding: 6px 10px 0;
+}
+
+/* Takes what the head, the input and the footer leave; scrolls when the reply is longer. */
+.srx-inline__reply {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 4px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
 }
 
 .srx-inline__head {
@@ -807,10 +828,10 @@
   border-color: var(--srx-accent-primary);
 }
 
-/* What the box hides, and the key that closes it (figure 5, `.ia-foot`). */
+/* The key that closes the box (figure 5, `.ia-foot`). */
 .srx-inline__foot {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   padding: 3px 12px;
   color: var(--srx-fg-muted);

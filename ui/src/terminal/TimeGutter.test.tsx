@@ -337,4 +337,41 @@ describe("TimeGutter", () => {
 
     expect((screen.getByTestId("gutter-cell") as HTMLElement).style.height).toBe("");
   });
+
+  it("opens the inline chat's gap after the cell it sits before, and slides the cells up with the rows", () => {
+    render(
+      <TimeGutter
+        rows={4}
+        firstLine={10}
+        stamps={[{ line: 10, ms: noon }]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+        rowHeightPx={20}
+        gap={{ line: 12, rows: 3, slidePx: 40 }}
+      />,
+    );
+
+    const column = screen.getByTestId("time-gutter");
+    const slide = column.querySelector(".srx-gutter__slide") as HTMLElement;
+    const kinds = Array.from(slide.children).map((k) => (k as HTMLElement).dataset.testid);
+    // Two cells, then the gap of 3 rows, then the other two cells.
+    expect(kinds).toEqual(["gutter-cell", "gutter-cell", "gutter-gap", "gutter-cell", "gutter-cell"]);
+    expect((screen.getByTestId("gutter-gap") as HTMLElement).style.height).toBe("60px");
+    expect(slide.style.marginTop).toBe("-40px");
+  });
+
+  it("opens no gap when its row is not on the screen", () => {
+    render(
+      <TimeGutter
+        rows={4}
+        firstLine={10}
+        stamps={[]}
+        zoneOffsetMinutes={0}
+        hidden={false}
+        rowHeightPx={20}
+        gap={{ line: 30, rows: 3, slidePx: 40 }}
+      />,
+    );
+    expect(screen.queryByTestId("gutter-gap")).toBeNull();
+  });
 });

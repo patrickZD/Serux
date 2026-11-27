@@ -9,6 +9,10 @@ interface SpikeApi {
   open: (row: number) => Promise<void>;
   copy: () => Promise<string[]>;
   info: () => unknown;
+  /** Every position the layout is made of, to compare before and after. */
+  layout: () => number[];
+  /** Appends a line to the box every `everyMs`, `count` times; reports how far anything moved. */
+  stream: (everyMs: number, count: number) => Promise<{ moved: number; samples: number; boxScroll: number }>;
   textAt: (y: number) => string | null;
 }
 
@@ -79,6 +83,33 @@ export function installSpikeHelpers(): void {
       const rows = Array.from(document.querySelector(".xterm-rows")?.children ?? []);
       const hit = rows.find((r) => r.getBoundingClientRect().top <= y && y < r.getBoundingClientRect().bottom);
       return hit?.textContent ?? null;
+    },
+    layout: () => {
+      const tops = (sel: string) => Array.from(document.querySelectorAll(sel)).map((e) => e.getBoundingClientRect().top);
+      return [
+        ...tops(".xterm-rows > div"),
+        ...tops(".srx-gutter__slide > span"),
+        ...tops(".xterm-selection div"),
+        ...tops(".xterm-decoration-container > div"),
+        ...tops(".srx-inline"),
+        document.querySelector(".srx-inline")?.getBoundingClientRect().height ?? -1,
+      ];
+    },
+    stream: async (everyMs, count) => {
+      const set = (window as unknown as { __setReply?: (text: string) => void }).__setReply;
+      const base = api.layout();
+      let moved = 0;
+      let text = "";
+      for (let i = 1; i <= count; i += 1) {
+        text += `streamed reply line ${i}\n`;
+        set?.(text);
+        await sleep(everyMs);
+        const now = api.layout();
+        if (now.length !== base.length || now.some((v, k) => Math.abs(v - (base[k] ?? NaN)) > 0.01)) {
+          moved += 1;
+        }
+      }
+      return { moved, samples: count, boxScroll: document.querySelector(".srx-inline__reply")?.scrollTop ?? -1 };
     },
     info: () => {
       const rows = Array.from(document.querySelector(".xterm-rows")?.children ?? []);

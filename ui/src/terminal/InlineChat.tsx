@@ -46,13 +46,13 @@ function Chip({ card }: { card: Card }) {
  */
 export function InlineChat({
   card,
-  coversRows,
+  reply,
   onClose,
   onSubmit,
 }: {
   card: Card;
-  /** How many terminal rows under the box it hides while it is open (figure 5 says so). */
-  coversRows?: number;
+  /** The model's reply so far. The box keeps its size; a longer text scrolls inside it. Shown as text only (RL-15). */
+  reply?: string;
   onClose: () => void;
   /** T149 seam: the person's question. Not given until a turn can be made. */
   onSubmit?: (text: string, card: Card) => void;
@@ -61,9 +61,19 @@ export function InlineChat({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
 
+  const replyRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // Follow the end of a growing reply.
+  useEffect(() => {
+    const el = replyRef.current;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [reply]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     event.stopPropagation();
@@ -110,6 +120,9 @@ export function InlineChat({
             <Icon name="close" size={12} />
           </button>
         </div>
+        <div ref={replyRef} className="srx-inline__reply" tabIndex={-1}>
+          {reply}
+        </div>
       </div>
       <textarea
         ref={inputRef}
@@ -121,7 +134,6 @@ export function InlineChat({
         onChange={(event) => setText(event.target.value)}
       />
       <div className="srx-inline__foot">
-        <span>{coversRows === undefined ? "" : t("inline.covers", { count: coversRows })}</span>
         <span>
           <kbd>{t("inline.escKey")}</kbd> {t("inline.closeKey")}
         </span>

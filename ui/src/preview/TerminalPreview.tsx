@@ -107,6 +107,11 @@ export function TerminalPreview() {
       void import("./spikeHelpers").then((m) => m.installSpikeHelpers());
     }
   }, [hash]);
+  // A growing reply for the inline box, set from the browser checks (spikeHelpers.stream).
+  const [reply, setReply] = useState("");
+  useEffect(() => {
+    (window as unknown as { __setReply: (text: string) => void }).__setReply = setReply;
+  }, []);
   const [theme] = useState<ResolvedTheme>(hash.includes("light") ? "light" : "dark");
   useEffect(() => applyTheme(theme), [theme]);
   return (
@@ -115,6 +120,7 @@ export function TerminalPreview() {
         <TerminalPanel
           connectionId="com:preview"
           onReference={hash.includes("inline") ? () => {} : undefined}
+          inlineReply={reply}
           localLabel={hash.includes("inline") ? "Preview" : undefined}
           attach={makeAttach(hash.includes("vim"))}
           banner={bannerFor({
