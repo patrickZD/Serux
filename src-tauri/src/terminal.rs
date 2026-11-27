@@ -30,11 +30,15 @@ use time::OffsetDateTime;
 
 #[path = "terminal_exec.rs"]
 mod exec;
-pub(crate) use exec::{KeysError, KeysRun, TermError, TermRun};
+pub(crate) use exec::{KeysError, KeysRun, LoginFail, LoginTry, TermError, TermRun};
 
 #[cfg(test)]
 #[path = "terminal_keys_tests.rs"]
 mod keys_tests;
+
+#[cfg(test)]
+#[path = "terminal_login_tests.rs"]
+mod login_tests;
 
 /// How often the stream loop looks at its stop flag while the port is silent.
 const STOP_CHECK: Duration = Duration::from_millis(50);

@@ -37,6 +37,32 @@ impl LoginCatalog for CatalogState {
     }
 }
 
+/// Where one login gets its user name and password, as an `Env` hands it over.
+/// `LoginSecrets` is not object safe; this is its boxed face, plus the one thing
+/// the caller does after the login: offer to save a password the person typed.
+pub trait LoginSource: Send {
+    fn ask<'a>(&'a mut self) -> serux_agent::web::BoxFuture<'a, LoginAnswer>;
+    /// The login ended; `succeeded` is whether the shell was reached.
+    fn finished(&mut self, succeeded: bool);
+}
+
+impl LoginSource for AppLoginSecrets {
+    fn ask<'a>(&'a mut self) -> serux_agent::web::BoxFuture<'a, LoginAnswer> {
+        Box::pin(LoginSecrets::ask(self))
+    }
+    fn finished(&mut self, succeeded: bool) {
+        self.offer_save(succeeded);
+    }
+}
+
+// `'a` and not the default `'static`: the compiler asks for the impl at every
+// lifetime when it checks that the future of a call is `Send`.
+impl<'a> LoginSecrets for Box<dyn LoginSource + 'a> {
+    fn ask(&mut self) -> impl std::future::Future<Output = LoginAnswer> + Send {
+        (**self).ask()
+    }
+}
+
 /// The catalog of the running app, found again on each call through the handle.
 pub struct AppCatalog(pub tauri::AppHandle);
 

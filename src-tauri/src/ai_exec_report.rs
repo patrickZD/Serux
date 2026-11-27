@@ -3,11 +3,11 @@
 
 use serux_agent::actions::{Ran, Rejection};
 use serux_agent::tools::{ExecOutcome, StreamEnds};
-use serux_console::{Denied, ExecError, ExecReport, Holder, SerialError, SerialReport};
+use serux_console::{Denied, ExecError, ExecReport, Holder, LoginError, SerialError, SerialReport};
 use serux_policy::{Approver, Decision, RuleHit, Verdict};
 use serux_transport::ssh::Captured;
 
-use crate::terminal::{KeysError, TermError};
+use crate::terminal::{KeysError, LoginFail, TermError};
 
 #[cfg(test)]
 #[path = "ai_exec_report_tests.rs"]
@@ -114,6 +114,24 @@ pub fn reject_exec(e: &ExecError) -> Rejection {
         ExecError::Link(_) => Rejection::ConsoleState("disconnected".to_owned()),
         ExecError::NotText | ExecError::BadNonce => {
             Rejection::SingleLine("命令不是可发送的文本".to_owned())
+        }
+    }
+}
+
+/// Why a login was not tried or typed nothing.
+pub fn reject_login(e: &LoginFail) -> Rejection {
+    match e {
+        LoginFail::NoSession => Rejection::NoSuchConnection,
+        LoginFail::Denied(Denied::NotIdle(n)) => Rejection::ConsoleState(n.state.as_str().into()),
+        LoginFail::Denied(_) => Rejection::Busy,
+        LoginFail::Login(LoginError::NotLoginPrompt(state)) => {
+            Rejection::ConsoleState(state.as_str().into())
+        }
+        LoginFail::Login(LoginError::NoCredential) => Rejection::NoCredential,
+        LoginFail::Login(LoginError::UserCancelled) => Rejection::UserCancelled,
+        LoginFail::Login(LoginError::Audit) => Rejection::AuditFailed,
+        LoginFail::Login(LoginError::Cancelled) => {
+            Rejection::RejectedByUser("用户接管了终端".to_owned())
         }
     }
 }

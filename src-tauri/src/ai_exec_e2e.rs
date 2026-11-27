@@ -436,3 +436,6 @@ impl Redactor for Plain {
 
 #[path = "ai_console_e2e.rs"]
 mod console_e2e;
+
+#[path = "ai_login_e2e.rs"]
+mod login_e2e;

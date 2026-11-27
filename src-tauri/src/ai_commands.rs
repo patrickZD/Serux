@@ -69,6 +69,17 @@ pub trait Env: Send + Sync + 'static {
     fn ssh(&self) -> Option<&crate::ssh_commands::SshConnections> {
         None
     }
+    /// Where a serial login of `device` gets its user and password: the saved one
+    /// the model named, or the person at the secure input box (ADR-0051). `None`
+    /// where there is no credential store to ask, so `login` is unavailable.
+    fn login_source(
+        &self,
+        _device: &str,
+        _connection: &str,
+        _credential_ref: &str,
+    ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
+        None
+    }
     /// Makes the redactor fail on purpose (AC-71). Tests only.
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
@@ -122,6 +133,37 @@ impl Env for TauriEnv {
                 .state::<crate::ssh_commands::SshConnections>()
                 .inner(),
         )
+    }
+    fn login_source(
+        &self,
+        device: &str,
+        connection: &str,
+        credential_ref: &str,
+    ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
+        use tauri::{Emitter, Manager};
+        let device = serux_types::ids::DeviceId::new(device).ok()?;
+        let store = crate::ssh_password::system_store()?;
+        let prompts = Arc::clone(self.app.state::<Arc<crate::ssh_prompt::Prompts>>().inner());
+        let app = self.app.clone();
+        let emit: crate::serial_login::Emit = Arc::new(move |event| {
+            let _ = app.emit(crate::ssh_prompt::PROMPT_EVENT, event);
+        });
+        let (save_app, save_store, save_device) =
+            (self.app.clone(), Arc::clone(&store), device.clone());
+        let save: crate::serial_login::SaveLogin = Arc::new(move |target, password| {
+            let catalog = save_app.state::<CatalogState>();
+            crate::serial_login::save_login(&catalog, &*save_store, &save_device, target, password)
+        });
+        Some(Box::new(crate::serial_login::AppLoginSecrets::new(
+            Arc::new(crate::serial_login::AppCatalog(self.app.clone())),
+            store,
+            prompts,
+            emit,
+            device,
+            connection,
+            Some(credential_ref.to_owned()),
+            save,
+        )))
     }
 }
 

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serux_agent::actions::Rejection;
 use serux_console::{
-    Channel, ConsoleState, Denied, ExecError, ExecReport, Holder, NotIdle, SerialError,
+    Channel, ConsoleState, Denied, ExecError, ExecReport, Holder, LoginError, NotIdle, SerialError,
     SerialReport,
 };
 use serux_policy::{decide, Approver, ConsoleAccepts, Context, Source, LINUX_SHELL};
@@ -110,6 +110,25 @@ fn every_executor_refusal_has_a_named_kind() {
     assert_eq!(
         reject_term(&TermError::NoSession),
         Rejection::NoSuchConnection
+    );
+    for (error, want) in [
+        (LoginError::NoCredential, Rejection::NoCredential),
+        (LoginError::UserCancelled, Rejection::UserCancelled),
+        (LoginError::Audit, Rejection::AuditFailed),
+        (
+            LoginError::NotLoginPrompt(ConsoleState::ShellIdle),
+            Rejection::ConsoleState("shell_idle".into()),
+        ),
+    ] {
+        assert_eq!(reject_login(&LoginFail::Login(error)), want);
+    }
+    assert_eq!(
+        reject_login(&LoginFail::NoSession),
+        Rejection::NoSuchConnection
+    );
+    assert_eq!(
+        reject_login(&LoginFail::Denied(Denied::Held(Holder::User))),
+        Rejection::Busy
     );
     assert_eq!(
         reject_keys(&KeysError::NoSession),

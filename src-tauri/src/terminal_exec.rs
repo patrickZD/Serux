@@ -11,8 +11,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serux_console::{
-    execute, run_serial, ActionLog, Channel as WireChannel, ConsoleState, Denied, ExecError,
-    Finish, SendPlan, SerialError, SerialReport, SerialRun, TakeoverFlag,
+    execute, run_login, run_serial, ActionLog, Channel as WireChannel, ConsoleState, Denied,
+    ExecError, Finish, LoginError, LoginReport, LoginRun, LoginSecrets, SendPlan, SerialError,
+    SerialReport, SerialRun, TakeoverFlag,
 };
 use serux_policy::{AiAction, Approved};
 use serux_types::status::ActionStatus;
@@ -117,7 +118,73 @@ impl Drop for Cleanup<'_> {
     }
 }
 
+/// What a login needs besides the approval and where the secrets come from.
+pub struct LoginTry<'a> {
+    pub id: &'a str,
+    pub approved: Approved<AiAction>,
+    /// The name the model gave, for the audit. Never the password.
+    pub credential_ref: &'a str,
+    /// For the whole login, both prompts together.
+    pub timeout: Duration,
+    pub log: &'a dyn ActionLog,
+}
+
+/// Why no login was tried.
+#[derive(Debug)]
+pub enum LoginFail {
+    NoSession,
+    /// Someone else holds the connection, or the person is typing.
+    Denied(Denied),
+    /// Not at a login prompt, no credential, the box was cancelled, or the audit
+    /// could not be written. Nothing was typed.
+    Login(LoginError),
+}
+
 impl Sessions {
+    /// Log in on the terminal `try.id` (T138, ADR-0051). Same lease as keys: nobody
+    /// else holds it and the person has stopped typing; whether the console is at a
+    /// login prompt is for `run_login` to judge. The password goes from `secrets`
+    /// to the link as a secret and nowhere else (RL-03), after the audit is written
+    /// (RL-10), and the lease is let go however this ends, including when the future
+    /// is dropped by a stop (RL-05).
+    pub(crate) async fn login_ai<S: LoginSecrets + Send>(
+        &self,
+        attempt: LoginTry<'_>,
+        secrets: &mut S,
+    ) -> Result<LoginReport, LoginFail> {
+        let session = self.get(attempt.id).ok_or(LoginFail::NoSession)?;
+        let action_id = attempt.approved.action().id.clone();
+        let flag = self
+            .acquire_ai_keys(attempt.id, &action_id, "login")
+            .map_err(|e| match e {
+                LeaseError::NoSession => LoginFail::NoSession,
+                LeaseError::Denied(d) => LoginFail::Denied(d),
+            })?;
+        let _cleanup = Cleanup {
+            sessions: self,
+            session: Arc::clone(&session),
+            id: attempt.id,
+            action_id,
+            folding: false,
+        };
+        let profile = session.profile.clone();
+        run_login(
+            attempt.approved,
+            session.console_state(),
+            &*session.link,
+            attempt.log,
+            secrets,
+            LoginRun {
+                profile: &profile,
+                credential_ref: attempt.credential_ref,
+                timeout: attempt.timeout,
+                takeover: Some(flag),
+            },
+        )
+        .await
+        .map_err(LoginFail::Login)
+    }
+
     /// Type approved keys into the terminal `run.id` (T138). The audit is written
     /// before the bytes (`serux_console::execute`, RL-10), the lease is the same
     /// one a command takes, and it is let go however this ends, including when the

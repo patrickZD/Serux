@@ -86,6 +86,15 @@ impl AiExec {
         self.env.ssh().is_some_and(|s| s.is_ssh(id))
     }
 
+    pub(crate) fn env_login_source(
+        &self,
+        device: &str,
+        connection: &str,
+        credential_ref: &str,
+    ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
+        self.env.login_source(device, connection, credential_ref)
+    }
+
     pub(crate) fn sessions_sink(&self) -> &crate::device_session::DeviceSessions {
         self.env.sessions()
     }
@@ -288,8 +297,7 @@ impl AiExec {
 }
 
 impl ActionRunner for AiExec {
-    /// `send_keys` and `wait_for` run here. `login` handles a credential and is
-    /// not wired yet: it says so and sends nothing.
+    /// `send_keys`, `wait_for` and `login`.
     fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply> {
         Box::pin(async move {
             let ConsoleRequest {
@@ -301,9 +309,7 @@ impl ActionRunner for AiExec {
             match call {
                 ConsoleCall::SendKeys(keys) => self.send_keys(&device, &keys, cancel).await,
                 ConsoleCall::WaitFor(wait) => self.wait(&device, &wait, cancel).await,
-                ConsoleCall::Login(_) => {
-                    ConsoleReply::Rejected(Rejection::Unavailable("login".to_owned()))
-                }
+                ConsoleCall::Login(login) => self.login(&device, &login, cancel).await,
             }
         })
     }

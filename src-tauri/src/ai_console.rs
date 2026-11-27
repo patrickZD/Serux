@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serux_agent::actions::Rejection;
-use serux_agent::console_actions::{ConsoleReply, KeysDone};
-use serux_agent::tools::{KeysArg, SendKeys, WaitArg, WaitFor as WaitCall, WaitOutcome};
+use serux_agent::console_actions::{ConsoleReply, KeysDone, LoggedIn};
+use serux_agent::tools::{KeysArg, Login, SendKeys, WaitArg, WaitFor as WaitCall, WaitOutcome};
 use serux_console::{
     wait_for, Channel as WireChannel, ConsoleState, WaitEnd, WaitError, WaitFor, WaitRequest,
 };
@@ -20,12 +20,13 @@ use serux_policy::{
     classify_keys, parse_key, ConsoleAccepts, Key, KeyInput, KeyRefusal, KeyState, LINUX_SHELL,
 };
 use serux_types::risk::Risk;
+use serux_types::status::ActionStatus;
 
 use crate::ai_approve::{approve, Gate, Proposal};
 use crate::ai_exec::AiExec;
-use crate::ai_exec_report::{decision_line, reject_keys};
+use crate::ai_exec_report::{decision_line, reject_keys, reject_login};
 use crate::audit_queue::ActionAudit;
-use crate::terminal::KeysRun;
+use crate::terminal::{KeysRun, LoginTry};
 
 #[cfg(test)]
 #[path = "ai_console_tests.rs"]
@@ -34,6 +35,10 @@ mod tests;
 /// How long the console is given to answer keys before they are called done. A key
 /// has no end signal, so this is the only thing that can be observed.
 const KEYS_SETTLE: Duration = Duration::from_millis(600);
+
+/// How long a login may take, both prompts together. The person may be typing
+/// into the secure input box in this time, so it is longer than a command's.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The key names as typed bytes, in order, and the words the audit and the card use.
 /// `None` for a name the policy does not know.
@@ -214,6 +219,107 @@ impl AiExec {
             action_id: report.action_id,
             status: report.status,
             state_after: report.state_after.as_str().to_owned(),
+            decision: line,
+        })
+    }
+
+    /// `login`: judged and asked about like keys (R1, DESIGN.md 4.8.2); the user and
+    /// the password come from the saved login the model named or from the person at
+    /// the secure input box, and go to the console as a secret. The model gets the
+    /// state afterwards and nothing of what was typed (RL-03, ADR-0051).
+    pub(crate) async fn login(
+        &self,
+        device: &str,
+        call: &Login,
+        cancel: Arc<AtomicBool>,
+    ) -> ConsoleReply {
+        match self.login_inner(device, call, cancel).await {
+            Ok(done) => ConsoleReply::LoggedIn(done),
+            Err(why) => ConsoleReply::Rejected(why),
+        }
+    }
+
+    async fn login_inner(
+        &self,
+        device: &str,
+        call: &Login,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<LoggedIn, Rejection> {
+        let id = call.connection.as_str();
+        self.own_connection(device, id)?;
+        let terminals = self.terminals()?;
+        let state = terminals.state_of(id).ok_or(Rejection::NoSuchConnection)?;
+        // Nothing is asked and no card is shown away from a login prompt.
+        if state != ConsoleState::LoginPrompt {
+            return Err(Rejection::ConsoleState(state.as_str().to_owned()));
+        }
+        let mut source = self
+            .env_login_source(device, id, &call.credential_ref)
+            .ok_or_else(|| Rejection::Unavailable("login".to_owned()))?;
+        let (mode, rules) = self.settings(device);
+        let gate = Gate {
+            mode,
+            console_state: Some(state.as_str()),
+            accepts: ConsoleAccepts::Yes,
+            console_kind: LINUX_SHELL,
+            rules: &rules,
+            profile: &[],
+        };
+        let action_id = crate::ai_exec::fresh_action_id();
+        let audit = ActionAudit {
+            sink: self.sessions_sink(),
+            device,
+        };
+        let proposal = Proposal {
+            kind: "login",
+            connection: id,
+            channel: if self.is_ssh(id) {
+                "terminal"
+            } else {
+                "serial"
+            },
+            text: &call.credential_ref,
+            purpose: "log in",
+            expected_effect: "",
+            rollback: None,
+            fixed: Some(Risk::R1),
+        };
+        let approval = approve(
+            self.book(),
+            &gate,
+            &action_id,
+            &proposal,
+            &audit,
+            self.redactor(),
+            self.approvals(),
+            &mut crate::ai_exec::fresh_nonce,
+            cancel,
+        )
+        .await?;
+        let line = decision_line(
+            &approval.decision,
+            approval.approved.approver(),
+            approval.approved.was_edited(),
+        );
+        let report = terminals
+            .login_ai(
+                LoginTry {
+                    id,
+                    approved: approval.approved,
+                    credential_ref: &call.credential_ref,
+                    timeout: LOGIN_TIMEOUT,
+                    log: &audit,
+                },
+                &mut source,
+            )
+            .await
+            .map_err(|e| reject_login(&e))?;
+        source.finished(report.status == ActionStatus::Succeeded);
+        Ok(LoggedIn {
+            action_id: report.action_id,
+            status: report.status,
+            state_after: report.state_after.as_str().to_owned(),
+            reason: report.reason,
             decision: line,
         })
     }

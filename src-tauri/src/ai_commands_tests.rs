@@ -49,9 +49,22 @@ struct TestEnv {
     locked: std::sync::atomic::AtomicBool,
     terminals: crate::terminal::Sessions,
     ssh: crate::ssh_commands::SshConnections,
+    /// What a serial login asks for its user and password, when a test sets one.
+    login: Mutex<Option<LoginMaker>>,
 }
 
+/// Makes the source of one login. Called once per `login` call.
+type LoginMaker = Box<dyn Fn() -> Box<dyn crate::serial_login::LoginSource> + Send + Sync>;
+
 impl Env for TestEnv {
+    fn login_source(
+        &self,
+        _device: &str,
+        _connection: &str,
+        _credential_ref: &str,
+    ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
+        self.login.lock().unwrap().as_ref().map(|make| make())
+    }
     fn terminals(&self) -> Option<&crate::terminal::Sessions> {
         Some(&self.terminals)
     }
@@ -198,6 +211,7 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         locked: Default::default(),
         terminals: Default::default(),
         ssh: Default::default(),
+        login: Mutex::new(None),
     });
     let rt = tokio::runtime::Builder::new_current_thread()
         // The web tools open real sockets (to a listener on this machine), so the
