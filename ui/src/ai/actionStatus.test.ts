@@ -84,6 +84,16 @@ describe("actionState", () => {
     expect(actionState(call({ state: "running" }), { live: false, awaiting: false })).toBe("unknown");
   });
 
+  it("a call that failed without a code did not run: it is denied, not unknown", () => {
+    const item = call({ state: "failed", result: "当前对话没有关联设备，没有可读取的终端。" });
+    expect(actionState(item, live)).toBe("denied");
+  });
+
+  it("a refusal for want of a device is denied", () => {
+    const item = call({ state: "failed", result: "错误：no_device。这条消息发送时没有选中设备的标签页。" });
+    expect(actionState(item, live)).toBe("denied");
+  });
+
   it("an unreadable status is unknown, never succeeded", () => {
     expect(actionState(call({ result: "something else" }), live)).toBe("unknown");
   });

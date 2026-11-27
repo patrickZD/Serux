@@ -34,7 +34,8 @@ use crate::web::text as web_text;
 use crate::web::{AuditFailed, WebEnv, WebEventKind};
 
 /// Result for a call made in a conversation that has no device.
-pub(crate) const NO_DEVICE_TEXT: &str = "当前对话没有关联设备，没有可读取的终端。";
+pub(crate) const NO_DEVICE_TEXT: &str =
+    "错误：no_device。这条消息发送时没有选中设备的标签页，所以没有可用的连接。请用户切到设备的标签页后再发一次，不要说连接断开了。";
 
 /// One pending call: id, tool name, parsed arguments.
 type Call = (String, String, Value);

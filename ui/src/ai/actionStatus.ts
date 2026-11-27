@@ -91,10 +91,8 @@ function finished(item: ToolItem): ActionState {
     if (code === "auth_failed") {
       return "failed";
     }
-    if (code !== null) {
-      return REJECTED_CODES.has(code) ? "rejected" : "denied";
-    }
-    return "unknown";
+    // An error result is a call that did not run; one that ran has a status line.
+    return code !== null && REJECTED_CODES.has(code) ? "rejected" : "denied";
   }
   const word = statusWord(result);
   if (word === null || !isState(word)) {

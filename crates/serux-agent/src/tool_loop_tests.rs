@@ -1405,3 +1405,13 @@ mod console;
 
 #[path = "tool_loop_user_action_tests.rs"]
 mod user_action;
+
+#[test]
+fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {
+    let text = crate::tool_loop::NO_DEVICE_TEXT;
+    assert!(text.starts_with("错误：no_device。"), "{text}");
+    assert!(
+        text.contains("标签页"),
+        "it says which tab is meant: {text}"
+    );
+}
