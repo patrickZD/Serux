@@ -906,6 +906,21 @@
       "send": "仍然发送",
       "cancel": "取消"
     },
+    "approval": {
+      "title": "待批准",
+      "command": "命令",
+      "purpose": "目的",
+      "expected": "预期",
+      "rollback": "回退",
+      "dirty": "终端有未提交的输入，批准后会等它清空再执行",
+      "ack": "我已了解此操作的影响",
+      "approve": "批准",
+      "edit": "编辑后批准",
+      "reject": "拒绝并附理由",
+      "reason": "拒绝理由",
+      "rememberSession": "本会话不再询问",
+      "rememberDevice": "此设备不再询问"
+    },
     "userAction": {
       "title": "请你操作",
       "row": "请你操作 · {{what}}",

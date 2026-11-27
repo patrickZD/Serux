@@ -1235,3 +1235,104 @@ button.srx-ai__stp:hover {
   border-radius: 4px;
 }
 
+
+/* Approval card (DESIGN.md 3.2, figure 5). R2 is told apart by the level colour. */
+.srx-ai__ap {
+  margin: 6px 12px;
+  padding: 8px 10px;
+  background: var(--srx-bg-raised);
+  border-left: 3px solid var(--srx-warn);
+  border-radius: 0 6px 6px 0;
+}
+
+.srx-ai__ap-hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--srx-warn);
+}
+
+.srx-ai__ap-kv {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 3px 8px;
+  margin: 6px 0 0;
+  font-size: 11.5px;
+}
+
+.srx-ai__ap-kv dt {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__ap-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.srx-ai__ap-cmd,
+.srx-ai__ap-edit {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  font: 11.5px var(--srx-font-mono, monospace);
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.srx-ai__ap-note {
+  margin-top: 6px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: var(--srx-warn);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 40%, transparent);
+  border-radius: 4px;
+}
+
+.srx-ai__ap-ack {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.srx-ai__ap-why {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 7px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ai__ap-rem {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.srx-ai__ap-rem button {
+  padding: 0;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted var(--srx-fg-muted);
+  cursor: pointer;
+}
+
+.srx-ai__ap-rem button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

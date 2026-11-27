@@ -5,8 +5,10 @@
 // here carries a credential (RL-03), and `message` fields are not shown: the
 // window translates by `kind` or code (RL-19).
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import { endpointList } from "../settings/endpointsApi";
+import type { ApprovalAnswer, ApprovalEvent } from "./approval";
 
 export type ItemId = number;
 
@@ -265,6 +267,10 @@ export interface AiApi {
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
   answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
+  /** Cards of commands that wait for the person (DESIGN.md 3.2). Resolves to the unsubscribe. */
+  onApproval: (handler: (event: ApprovalEvent) => void) => Promise<() => void>;
+  /** The person's answer to the approval card of `actionId`. */
+  answerApproval: (actionId: string, answer: ApprovalAnswer) => Promise<void>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
   /** Every configured endpoint, for the model picker. */
@@ -344,6 +350,8 @@ export const liveAiApi: AiApi = {
   newChat: () => op("ai_new", {}),
   answerWeb: (callId, answer) => op("ai_answer_web", { callId, answer }),
   answerUserAction: (callId, done, text) => op("ai_answer_user_action", { callId, done, text }),
+  onApproval: (handler) => listen<ApprovalEvent>("ai-approval", (e) => handler(e.payload)),
+  answerApproval: (actionId, answer) => op("ai_answer_approval", { actionId, answer }),
   defaultEndpoint,
   endpointOptions,
 };

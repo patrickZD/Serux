@@ -176,7 +176,6 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .rk{font:700 10.5px/1 "Cascadia Mono","Consolas",monospace;padding:2px 6px;border-radius:3px;border:1px solid currentColor}
 .approval .rk.r1{color:var(--r1)}.approval .rk.r2{color:var(--r2)}.approval .rk.u{color:var(--warn)}
 .approval .h .ch{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px}
-.approval.r2{border-left-color:var(--r2)}.approval.r2 .h{color:var(--r2)}
 .approval .kv{display:grid;grid-template-columns:62px 1fr;gap:3px 8px;margin:6px 0 0;font-size:11.5px}
 .approval .kv dt{color:var(--muted)}.approval .kv dd{margin:0;min-width:0}
 .approval .kv .cmd-line{margin-top:0;white-space:pre-wrap;word-break:break-all}
@@ -185,7 +184,6 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .ack{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px}
 .approval .ack input{accent-color:var(--r2)}
 .approval .r button:disabled{opacity:.45;cursor:not-allowed}
-.approval.r2 .r button.primary{background:var(--r2);color:var(--on-warn)}
 .approval .why{display:flex;gap:6px;margin-top:6px}
 .approval .why .in{flex:1;height:24px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--muted);display:flex;align-items:center;padding:0 7px;font-size:11.5px}
 .approval .rem{display:flex;gap:14px;margin-top:6px;font-size:11px;color:var(--muted)}
@@ -1096,7 +1094,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           </div>
         </div>
       <div class="approval" data-risk="r1">
-        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">需要批准</span><span class="en" style="display:none">Approval needed</span> </div>
+        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span> </div>
         <dl class="kv">
           <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">systemctl restart systemd-resolved</div></dd>
           <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">DNS 解析失败，重启解析服务后再试</span><span class="en" style="display:none">DNS lookups fail; restart the resolver and retry</span></dd>
@@ -1104,22 +1102,17 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </dl>
         <div class="dirty"><span class="zh">终端有未提交的输入，批准后会等它清空再执行</span><span class="en" style="display:none">The terminal has uncommitted input; the command waits until it is cleared</span></div>
         <div class="r"><button class="primary"><span class="zh">批准</span><span class="en" style="display:none">Approve</span></button><button><span class="zh">编辑后批准</span><span class="en" style="display:none">Edit and approve</span></button><button><span class="zh">拒绝并附理由</span><span class="en" style="display:none">Reject with reason</span></button></div>
-        <div class="why"><div class="in"><span class="zh">拒绝理由（会告诉 AI）</span><span class="en" style="display:none">Reason (sent to the AI)</span></div></div>
+        <div class="why"><div class="in"><span class="zh">拒绝理由</span><span class="en" style="display:none">Reason</span></div></div>
         <div class="rem"><span><span class="zh">本会话不再询问</span><span class="en" style="display:none">Don't ask again this session</span></span><span><span class="zh">此设备不再询问</span><span class="en" style="display:none">Don't ask again on this device</span></span></div>
       </div>
-      <div class="approval r2" data-risk="r2">
-        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">高风险，需要单独确认</span><span class="en" style="display:none">High risk, confirm on its own</span> <span class="rk r2">R2</span><span class="ch">SSH exec</span></div>
+      <div class="approval" data-risk="r2">
+        <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span></div>
         <dl class="kv">
-          <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-lab · ssh:root@thor-lab:22 · <code>linux-posix</code></dd>
           <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">sudo reboot</div></dd>
-          <dt><span class="zh">风险</span><span class="en" style="display:none">Risk</span></dt><dd>R2 · <span class="zh">重启设备，命中 <code>reboot</code>，当前连接会断开</span><span class="en" style="display:none">reboots the device, matched <code>reboot</code>; this connection drops</span></dd>
-          <dt><span class="zh">判定</span><span class="en" style="display:none">Decision</span></dt><dd><span class="zh">内置规则，不能被模式或规则调低</span><span class="en" style="display:none">built-in rule; no mode or rule lowers it</span></dd>
           <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">验证新网卡驱动重启后能否自动加载</span><span class="en" style="display:none">Check that the new NIC driver loads after reboot</span></dd>
           <dt><span class="zh">预期</span><span class="en" style="display:none">Expected</span></dt><dd><span class="zh">约 40 秒内设备重新上线</span><span class="en" style="display:none">Device is back in about 40 s</span></dd>
           <dt><span class="zh">回退</span><span class="en" style="display:none">Rollback</span></dt><dd><span class="zh">无法撤销；启动失败时用串口恢复</span><span class="en" style="display:none">Cannot be undone; use the serial console if boot fails</span></dd>
-          <dt><span class="zh">凭据</span><span class="en" style="display:none">Credential</span></dt><dd><span class="zh">sudo 口令由 Serux 代填</span><span class="en" style="display:none">Serux fills the sudo password</span> <code>cred://thor-lab/ssh-3f9a1c02d4e87b11</code></dd>
         </dl>
-        <div class="dirty"><span class="zh">sudo 口令由 Serux 代填</span><span class="en" style="display:none">Serux fills the sudo password</span></div>
         <label class="ack"><input type="checkbox"> <span class="zh">我已了解此操作的影响</span><span class="en" style="display:none">I understand what this does</span></label>
         <div class="r"><button class="primary" disabled><span class="zh">批准</span><span class="en" style="display:none">Approve</span></button><button><span class="zh">编辑后批准</span><span class="en" style="display:none">Edit and approve</span></button><button><span class="zh">拒绝并附理由</span><span class="en" style="display:none">Reject with reason</span></button></div>
       </div>

@@ -906,6 +906,21 @@
       "send": "Send anyway",
       "cancel": "Cancel"
     },
+    "approval": {
+      "title": "Pending approval",
+      "command": "Command",
+      "purpose": "Purpose",
+      "expected": "Expected",
+      "rollback": "Rollback",
+      "dirty": "The terminal has uncommitted input; the command waits until it is cleared",
+      "ack": "I understand what this does",
+      "approve": "Approve",
+      "edit": "Edit and approve",
+      "reject": "Reject with reason",
+      "reason": "Reason",
+      "rememberSession": "Don't ask again this session",
+      "rememberDevice": "Don't ask again on this device"
+    },
     "userAction": {
       "title": "Action needed",
       "row": "Action needed · {{what}}",

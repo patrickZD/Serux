@@ -15,6 +15,7 @@ mod keys;
 mod lexer;
 mod parse;
 mod paths;
+mod remember;
 mod rules;
 mod table;
 mod wrappers;
@@ -43,6 +44,7 @@ pub use decide::{
 pub use entries::count as table_entry_count;
 pub use error::PolicyError;
 pub use keys::{classify_keys, parse_key, Key, KeyInput, KeyRefusal, KeyState, MAX_FUNCTION_KEY};
+pub use remember::remember_pattern;
 pub use rules::{check_rules, match_rules, Rule, RuleHit, RuleWarning, LINUX_SHELL};
 pub use wrappers::MAX_WRAPPER_DEPTH;
 

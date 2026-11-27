@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { AiApi, EndpointOption, WebAnswer } from "./api";
+import { ApprovalStack } from "./ApprovalStack";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
@@ -368,6 +369,7 @@ export function AiPanel(props: AiPanelProps) {
         <>
           <List conv={conv} help={help} connectionName={props.connectionName} />
           <Notes conv={conv} />
+          <ApprovalStack api={props.api} />
           <Composer
             conv={conv}
             panelRef={panelRef}

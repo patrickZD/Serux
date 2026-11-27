@@ -1,3 +1,4 @@
+import type { ApprovalAnswer, ApprovalEvent } from "./approval";
 import { AiOpError, PreviewFailure, type SendPreview, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
 
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
@@ -28,6 +29,10 @@ export interface FakeAi extends AiApi {
   setEndpoint: (endpoint: EndpointBrief | null) => void;
   /** The endpoints the model picker lists. */
   setOptions: (options: EndpointOption[]) => void;
+  /** Deliver an approval event to every subscriber. */
+  emitApproval: (event: ApprovalEvent) => void;
+  /** The answers given to approval cards, in order. */
+  approvalAnswers: Array<{ actionId: string; answer: ApprovalAnswer }>;
   /** Events delivered before the attach call resolves, to test the buffering. */
   early: AiEventBody[];
 }
@@ -54,6 +59,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
   let failure: OpErrorCode | null = null;
   let previewAnswer: SendPreview | PreviewFailure | null = null;
   let options: EndpointOption[] = [];
+  const approvalHandlers = new Set<(event: ApprovalEvent) => void>();
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
 
   const call = async (name: string): Promise<void> => {
@@ -77,6 +83,8 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
       previewAnswer = answer;
     },
     early: [],
+    approvalAnswers: [],
+    emitApproval: (event) => approvalHandlers.forEach((h) => h(event)),
     emit: (body) => {
       seq += 1;
       if (body.type === "conversation_changed") {
@@ -136,6 +144,14 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     newChat: () => call("new"),
     answerWeb: (callId, answer) => call(`answer:${callId}:${answer}`),
     answerUserAction: (callId, done, text) => call(`reply:${callId}:${done ? "done" : "declined"}:${text}`),
+    onApproval: async (handler) => {
+      approvalHandlers.add(handler);
+      return () => void approvalHandlers.delete(handler);
+    },
+    answerApproval: (actionId, answer) => {
+      fake.approvalAnswers.push({ actionId, answer });
+      return call(`approval:${actionId}:${answer.kind}`);
+    },
     defaultEndpoint: async () => endpoint,
     endpointOptions: async () => options,
   };

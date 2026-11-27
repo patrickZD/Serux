@@ -63,3 +63,15 @@ fn rest<'a>(entry: &Entry, args: &Args<'a>) -> Args<'a> {
 const fn always(program: &'static str, risk: Risk) -> Entry {
     Entry::new(program, &[], crate::table::Cond::Always, risk)
 }
+
+/// The words of entry `index` of `all()` as a person reads them, such as
+/// `systemctl restart`. What a "don't ask again" rule is made from.
+pub fn label(index: usize) -> Option<String> {
+    let entry = all().nth(index)?;
+    let mut text = entry.program.to_owned();
+    for word in entry.sub {
+        text.push(' ');
+        text.push_str(word);
+    }
+    Some(text)
+}
