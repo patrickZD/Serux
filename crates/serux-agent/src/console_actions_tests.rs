@@ -133,6 +133,7 @@ fn the_new_refusals_are_named_by_their_kind() {
         (Rejection::BadPattern, "bad_pattern"),
         (Rejection::NoCredential, "no_credential"),
         (Rejection::UserCancelled, "user_cancelled"),
+        (Rejection::Unavailable("按键".into()), "unavailable"),
     ] {
         let out = console_output(&super::ConsoleReply::Rejected(rejection), &Fake, 16 * 1024);
         assert!(out.is_error);

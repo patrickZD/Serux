@@ -1591,18 +1591,13 @@ fn local_shell_isolation_the_model_request_never_names_a_local_terminal() {
     for needle in [opened.id.as_str(), "pty:", "Local test"] {
         assert!(!history.contains(needle), "`{needle}` is in the messages");
     }
-    // The tool set is the three read tools, whatever else is open (AC-13).
+    // The tool set is the built-in one, whatever else is open (AC-13).
     let names: Vec<_> = req.tools.iter().map(|t| t.name).collect();
-    assert_eq!(
-        names,
-        [
-            "list_connections",
-            "read_terminal",
-            "search_terminal",
-            "read_action_output",
-            "run_command"
-        ]
-    );
+    let built: Vec<&str> = serux_agent::tools::tool_defs()
+        .iter()
+        .map(|d| d.name)
+        .collect();
+    assert_eq!(names, built);
     let tools = format!("{:?}", req.tools);
     for needle in ["pty:", "local", "Local"] {
         assert!(!tools.contains(needle), "`{needle}` is in the tools");

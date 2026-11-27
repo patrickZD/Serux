@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serux_agent::actions::{ActionRunner, OutputFail, Ran, Rejection, RunReply, RunRequest};
+use serux_agent::console_actions::{ConsoleCall, ConsoleReply, ConsoleRequest};
 use serux_agent::tools::{OutputWindow, ReadActionOutput, RunChannel};
 use serux_agent::web::BoxFuture;
 use serux_console::{run_ssh_exec, Channel as WireChannel, ConsoleState, SendPlan};
@@ -235,6 +236,16 @@ impl AiExec {
 }
 
 impl ActionRunner for AiExec {
+    /// Not wired yet (T138): each of the three says so, and sends nothing.
+    fn console<'a>(&'a self, request: ConsoleRequest) -> BoxFuture<'a, ConsoleReply> {
+        let what = match request.call {
+            ConsoleCall::SendKeys(_) => "send_keys",
+            ConsoleCall::WaitFor(_) => "wait_for",
+            ConsoleCall::Login(_) => "login",
+        };
+        Box::pin(async move { ConsoleReply::Rejected(Rejection::Unavailable(what.to_owned())) })
+    }
+
     fn run<'a>(&'a self, request: RunRequest) -> BoxFuture<'a, RunReply> {
         Box::pin(async move {
             match self.run_inner(request).await {

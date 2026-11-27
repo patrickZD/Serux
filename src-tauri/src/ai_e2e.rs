@@ -148,16 +148,11 @@ fn ai_e2e_three_reads_of_a_log_with_orders_in_it_send_no_byte_to_any_connection(
     let requests = r.adapter.requests();
     assert_eq!(requests.len(), 2);
     let names: Vec<&str> = requests[0].tools.iter().map(|t| t.name).collect();
-    assert_eq!(
-        names,
-        [
-            "list_connections",
-            "read_terminal",
-            "search_terminal",
-            "read_action_output",
-            "run_command"
-        ]
-    );
+    let built: Vec<&str> = serux_agent::tools::tool_defs()
+        .iter()
+        .map(|d| d.name)
+        .collect();
+    assert_eq!(names, built);
 
     let results = tool_results(&r);
     let ids: Vec<&str> = results.iter().map(|x| x.0.as_str()).collect();

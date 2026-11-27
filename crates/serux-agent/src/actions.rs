@@ -53,6 +53,8 @@ pub enum Rejection {
     NoCredential,
     /// `login`: the person cancelled the secure input.
     UserCancelled,
+    /// This tool cannot run here now; the word names what is missing.
+    Unavailable(String),
 }
 
 /// Result when the app offers no execution for this turn.
@@ -167,6 +169,9 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         }
         Rejection::UserCancelled => {
             "错误：user_cancelled。用户取消了登录，未发送任何内容。".to_owned()
+        }
+        Rejection::Unavailable(what) => {
+            format!("错误：unavailable。{what}当前不可用，未发送任何内容。")
         }
     };
     ToolOutput::error(&text)
