@@ -57,24 +57,26 @@ impl Approvals for Person {
     }
 }
 
-fn mkdir_calls() -> Reply {
-    let one = |dir: &str| {
-        serde_json::json!({
-            "connection": CONSOLE,
-            "command": format!("mkdir /tmp/{dir}"),
-            "purpose": "make a folder",
-            "expected_effect": "a folder appears",
-        })
-        .to_string()
-    };
-    calls(&[
-        ("c1", "run_command", one("a")),
-        ("c2", "run_command", one("b")),
-    ])
+fn mkdir_call(id: &'static str, dir: &str) -> Reply {
+    let input = serde_json::json!({
+        "connection": CONSOLE,
+        "command": format!("mkdir /tmp/{dir}"),
+        "purpose": "make a folder",
+        "expected_effect": "a folder appears",
+    });
+    calls(&[(id, "run_command", input.to_string())])
 }
 
 fn start(person: Arc<Person>) -> (Rig, Arc<FakeConsole>) {
-    let r = rig_with(vec![mkdir_calls(), answer()], person);
+    let r = rig_with(
+        vec![
+            mkdir_call("c1", "a"),
+            answer(),
+            mkdir_call("c2", "b"),
+            answer(),
+        ],
+        person,
+    );
     private_endpoint(&r);
     let console = FakeConsole::new()
         .with_command("mkdir /tmp/a", "")
@@ -92,16 +94,18 @@ fn session_events(r: &Rig) -> String {
 }
 
 #[test]
-fn ai_remember_e2e_session_choice_skips_the_second_card_and_is_audited() {
+fn ai_remember_e2e_session_choice_holds_in_the_next_turn_and_is_audited() {
     let person = Person::new(Remember::Session);
     let (r, console) = start(person.clone());
-    r.send("make two folders").unwrap();
+    r.send("make a folder").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
+    r.send("and another one").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
 
     assert_eq!(person.asked.load(Ordering::SeqCst), 1);
-    let results = tool_results(&r, 1);
-    assert_eq!(results.len(), 2);
-    assert!(results.iter().all(|x| !x.2), "{results:?}");
+    let results = tool_results(&r, 3);
+    assert_eq!(results.len(), 1);
+    assert!(!results[0].2, "{results:?}");
     let sent = String::from_utf8_lossy(&console.written()).into_owned();
     assert!(sent.contains("mkdir /tmp/a") && sent.contains("mkdir /tmp/b"));
     let events = session_events(&r);
@@ -109,10 +113,22 @@ fn ai_remember_e2e_session_choice_skips_the_second_card_and_is_audited() {
 }
 
 #[test]
+fn ai_remember_e2e_a_new_chat_forgets_the_session_choice() {
+    let person = Person::new(Remember::Session);
+    let (r, _console) = start(person.clone());
+    r.send("make a folder").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    assert_eq!(r.env.files.session_rules().len(), 1);
+
+    r.ai.conversation().new_chat();
+    assert!(r.env.files.session_rules().is_empty());
+}
+
+#[test]
 fn ai_remember_e2e_device_choice_is_kept_on_the_device() {
     let person = Person::new(Remember::Device);
     let (r, _console) = start(person.clone());
-    r.send("make two folders").unwrap();
+    r.send("make a folder").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
     assert_eq!(person.asked.load(Ordering::SeqCst), 1);

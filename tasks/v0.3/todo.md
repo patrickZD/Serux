@@ -186,12 +186,12 @@ product_version: v0.3
   - 验收：§3.2 的字段齐全，按 T114 的图 5 画面；批准、编辑后批准（重新分类，升到 R2 时卡片刷新并要求重新确认）、拒绝并附理由（理由回传 AI）、“本会话不再询问”“此设备不再询问”（只对 R0、R1、U）；R2 先勾“我已了解此操作的影响”，未勾时批准按钮不可用，`Enter` 不批准；没有超时自动批准；“终端有未提交的输入”标记（T131）；nonce 只在前端和后端之间，不进模型上下文。
   - Verify：`npm test -- ApprovalCard AiPanel`；`cargo test -p serux-app approval`；`GATE`。
   - 依赖：T137。文件：`ui/src/ai/ApprovalCard.tsx`、`ui/src/ai/`、`src-tauri/src/ai_commands.rs`、`ui/src/i18n/*.json`、测试。规模：L。
-  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T139）”和 §3.2。与验收的差异：（1）卡片字段按维护者当天的决定收窄：显示标题加等级标签、目标（标签页名和通道）、命令、一句固定的风险说明、目的、预期、回退（R2），不显示分类条目、规则 ID、判定来源、控制台配置文件和凭据引用名（这些写审计）；所有卡片同一个标题“待批准”，R0、R1、R2、U 只用颜色和等级标签区分，R1 改用紫色（`--srx-risk-r1`，原型图 5 同步）；（2）“不再询问”只给 `run_command` 的 R0、R1、U 卡片，`send_keys` 和 `login` 没有；设备层写设备档案并先写 `rule.changed`，会话层只在内存；（3）规模超出 L 的文件范围：动了 `serux-policy`（`remember_pattern`）、`serux-app` 的 `catalog.rs`、`ai_exec.rs`、`ai_approve.rs`，新增 `ai_approval.rs`、`ai_remember.rs`；（4）`ApprovalDesk` 是独立的事件和命令（`ai-approval`、`ai_answer_approval`），没有放进 `AiEvent`。未做：`shell_dirty` 时命令仍被直接拒绝，卡片的“终端有未提交的输入”提示还不会出现（AC-165 后半）；停止时的端到端时延归 T142；会话层规则不随“新对话”清空。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T139）”和 §3.2。与验收的差异：（1）卡片字段按维护者当天的决定收窄：显示标题加等级标签、目标（标签页名和通道）、命令、一句固定的风险说明、目的、预期、回退（R2），不显示分类条目、规则 ID、判定来源、控制台配置文件和凭据引用名（这些写审计）；所有卡片同一个标题“待批准”，R0、R1、R2、U 只用颜色和等级标签区分，R1 改用紫色（`--srx-risk-r1`，原型图 5 同步）；（2）“不再询问”只给 `run_command` 的 R0、R1、U 卡片，`send_keys` 和 `login` 没有；设备层写设备档案并先写 `rule.changed`，会话层只在内存；（3）规模超出 L 的文件范围：动了 `serux-policy`（`remember_pattern`）、`serux-app` 的 `catalog.rs`、`ai_exec.rs`、`ai_approve.rs`，新增 `ai_approval.rs`、`ai_remember.rs`；（4）`ApprovalDesk` 是独立的事件和命令（`ai-approval`、`ai_answer_approval`），没有放进 `AiEvent`。未做：`shell_dirty` 时命令仍被直接拒绝，卡片的“终端有未提交的输入”提示还不会出现（AC-165 后半）；停止时的端到端时延归 T142。会话层规则随新对话清空（维护者 2026-11-27 决定）。
 
 ### 审核点（T139 之后，2026-11-27）
 
 - [ ] 审批卡片交给你验收：对照原型图 5 的两张卡（R1 紫色、R2 橙色）。验证结果：`cargo test --workspace` 2713 通过，`npm test` 2924 通过，clippy、`cargo fmt --check`、`check-deps.py`、`check:contrast`、`check:i18n`、typecheck、lint 均无问题。
-- [ ] 需要你定：（1）会话层的“不再询问”要不要随“新对话”清空，现在是本次运行内有效；（2）标签色盘 24 色在超过 24 个客户时会重复，是否改成加“自定义色相”滑块（要改 `tags.json` 的 `hue` 范围并新增 ADR 修订 ADR-0053）；（3）原型图 18（时间线）并进图 2 的“时间线”标签，是否作为 T114 的补图单独做。
+- [ ] 已定（2026-11-27）：（1）会话层规则随新对话清空，已做；（2）标签色相改为 0 到 359 度并加滑块，已写 ADR-0054（proposed），实现排在 T152；（3）原型图 18（时间线）并进图 2 的“时间线”标签，是否作为 T114 的补图单独做。
 
 - [ ] **T140 动作状态与步骤行**
   - 验收：§3.5 的 12 个状态，只有 `succeeded` 用绿色；执行类动作沿用 v0.2.5 的步骤行，展开后显示命令原文、输出头尾、退出码、耗时、风险等级和判定来源；读屏朗读按 §3.6.1。
@@ -261,10 +261,15 @@ product_version: v0.3
   - Verify：`cargo test -p serux-app e2e canary resilience`；`GATE`。
   - 依赖：阶段 2 到 7。文件：`src-tauri/src/*_e2e.rs`、测试。规模：L。
 
+- [ ] **T152 标签色相 0 到 359 度和滑块（ADR-0054，AC-184 口径改）**
+  - 验收：弹窗里 24 个色块保留，下面加 0 到 359 的色相滑块，点色块即把滑块放到该角度；`tags.json` 的 `hue` 存 0 到 359 的度数，`color` 写最近的旧色名，旧色名和越界值的读取按 ADR-0054 A5；颜色用 `--srx-tag-l`、`--srx-tag-c` 加色相变量经 `oklch()` 合成，删除 `--srx-tag-h0` 到 `--srx-tag-h23`；`contrast.test.ts` 对每个整数色相、两个主题、每种背景不低于 4.5:1；原型图 8 的色盘加滑块。
+  - Verify：`cargo test -p serux-store tags`；`npm test -- contrast TagPalette`；`npm run check:contrast`；`GATE`。
+  - 依赖：T120，ADR-0054 评审通过。文件：`ui/src/theme/tokens.css`、`ui/src/theme/contrast.test.ts`、`ui/src/device/`、`crates/serux-store/src/tags.rs`、`docs/mockups/serux-design.html`、`docs/DESIGN.md` §4.13.3 和 §3.7、测试。规模：M。
+
 - [ ] **T151 版本号、发布说明、实机检查单**
   - 验收：版本号改为 0.3.0（`package.json`、`Cargo.toml`、`tauri.conf.json`）；`docs/release-notes/v0.3.md` 按混合文档的写法，写明 `search.toml` 写了 `proxy` 后旧版本会丢掉全部搜索服务、设置页规则只能查看和删除（spec §4.3、Q4）；“新版本介绍”轮播加本版页面；`tests/hil/v0.3-checklist.md` 覆盖 AC-173（Thor 的 SSH 和调试串口各跑流程 B、C、E、F）和 AC-176（FAE 电脑上 Mihomo fake-ip），由你执行。
   - Verify：`DOCS`；`npm test -- WhatsNew`；`GATE`。
-  - 依赖：T150。文件：`package.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.3.md`、`tests/hil/v0.3-checklist.md`、`ui/src/shell/WhatsNew*.tsx`。规模：M。
+  - 依赖：T150、T152。文件：`package.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.3.md`、`tests/hil/v0.3-checklist.md`、`ui/src/shell/WhatsNew*.tsx`。规模：M。
 
 ### 检查点 C7（T151 之后）
 

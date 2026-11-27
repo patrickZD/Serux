@@ -62,6 +62,9 @@ pub struct InUse;
 pub struct ConversationFiles {
     home: PathBuf,
     active: Mutex<Option<Active>>,
+    /// Rules of "don't ask again this session" (DESIGN.md 4.8.3). They belong to
+    /// the open conversation: a new or resumed one starts without them.
+    session_rules: Mutex<Vec<serux_policy::Rule>>,
 }
 
 impl ConversationFiles {
@@ -69,6 +72,7 @@ impl ConversationFiles {
         Self {
             home,
             active: Mutex::new(None),
+            session_rules: Mutex::new(Vec::new()),
         }
     }
 
@@ -240,7 +244,33 @@ impl ConversationFiles {
     /// Put another conversation's files in place; the old ones come back so a
     /// failed step can restore them.
     pub(crate) fn swap(&self, new: Option<Active>) -> Option<Active> {
+        self.clear_session_rules();
         std::mem::replace(&mut *self.lock(), new)
+    }
+
+    /// The session rules, for the decision of the next command.
+    pub fn session_rules(&self) -> Vec<serux_policy::Rule> {
+        self.session_rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Keep a session rule; one with the same id is replaced.
+    pub fn add_session_rule(&self, rule: serux_policy::Rule) {
+        let mut rules = self
+            .session_rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        rules.retain(|r| r.id != rule.id);
+        rules.push(rule);
+    }
+
+    fn clear_session_rules(&self) {
+        self.session_rules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
     }
 
     /// Run `f` while `id` is not the open conversation, and keep it so: the
@@ -257,6 +287,7 @@ impl ConversationFiles {
 
     /// `New`: forget the open conversation. Its files stay as they are.
     pub fn release(&self) {
+        self.clear_session_rules();
         *self.lock() = None;
     }
 }
@@ -307,6 +338,28 @@ impl ConversationSink for AppSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn session_rule(id: &str) -> serux_policy::Rule {
+        serux_policy::Rule {
+            id: id.to_owned(),
+            decision: serux_types::permission::RuleDecision::Allow,
+            console: None,
+            pattern: "mkdir *".to_owned(),
+            note: String::new(),
+            layer: serux_types::permission::RuleLayer::Session,
+        }
+    }
+
+    #[test]
+    fn session_rules_replace_by_id_and_go_when_the_conversation_is_released() {
+        let files = ConversationFiles::new(std::env::temp_dir());
+        files.add_session_rule(session_rule("a"));
+        files.add_session_rule(session_rule("a"));
+        files.add_session_rule(session_rule("b"));
+        assert_eq!(files.session_rules().len(), 2);
+        files.release();
+        assert!(files.session_rules().is_empty());
+    }
 
     #[test]
     fn a_body_without_a_user_message_has_no_user_text() {

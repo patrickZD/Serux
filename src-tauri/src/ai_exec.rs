@@ -52,9 +52,6 @@ pub struct AiExec {
     redactor: Arc<dyn Redactor + Send + Sync>,
     approvals: Arc<dyn Approvals>,
     book: Mutex<ApprovalBook>,
-    /// Rules from "don't ask again this session": memory only, gone with the app
-    /// (DESIGN.md 4.8.3, session layer).
-    session_rules: Mutex<Vec<Rule>>,
 }
 
 impl AiExec {
@@ -68,7 +65,6 @@ impl AiExec {
             redactor,
             approvals,
             book: Mutex::new(ApprovalBook::default()),
-            session_rules: Mutex::new(Vec::new()),
         }
     }
 
@@ -170,13 +166,7 @@ impl AiExec {
         if let Ok(loaded) = serux_store::rules::load(self.env.home()) {
             rules.extend(loaded.rules.iter().map(|r| to_rule(r, RuleLayer::User)));
         }
-        rules.extend(
-            self.session_rules
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .iter()
-                .cloned(),
-        );
+        rules.extend(self.env.conversation().session_rules());
         let mut mode = Mode::Ask;
         if let Ok(d) = self.env.catalog().device(device) {
             rules.extend(d.rules.iter().map(|r| to_rule(r, RuleLayer::Device)));
@@ -250,12 +240,9 @@ impl AiExec {
                         .map_err(|_| ())
                 }
                 _ => {
-                    let mut rules = self
-                        .session_rules
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    rules.retain(|r| r.id != stored.id);
-                    rules.push(to_rule(&stored, layer));
+                    self.env
+                        .conversation()
+                        .add_session_rule(to_rule(&stored, layer));
                     Ok(())
                 }
             },
