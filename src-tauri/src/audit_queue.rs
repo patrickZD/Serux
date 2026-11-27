@@ -279,6 +279,13 @@ fn term_changes(old: &[String], new: &[String], tag: Option<&str>) -> Vec<serde_
 
 impl AuditSink for crate::device_session::DeviceSessions {
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError> {
+        // An end Stop already wrote for an action is not written a second time.
+        let seen = self
+            .actions()
+            .observe_entry(device, entry.event_type, &entry.payload);
+        if seen == crate::action_ledger::Observed::Skip {
+            return Ok(());
+        }
         self.append_event(device, entry)
     }
 }

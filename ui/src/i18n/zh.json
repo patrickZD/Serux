@@ -758,6 +758,13 @@
     "hint": "Enter 发送，Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",
+    "stopInterrupt": "停止并中断",
+    "stopList": {
+      "title": "本轮动作",
+      "executed": "已执行",
+      "not_executed": "未执行",
+      "unknown": "结果未知"
+    },
     "retry": "重试",
     "continue": "继续",
     "you": "FAE",

@@ -94,6 +94,8 @@ pub struct DeviceSessions {
     inner: Mutex<HashMap<String, DeviceSession>>,
     /// The line log and screen of each open connection (T62).
     models: TermModels,
+    /// The actions of the running turn, seen from their audit events (T142).
+    ledger: crate::action_ledger::ActionLedger,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -136,7 +138,13 @@ impl DeviceSessions {
             home,
             inner: Mutex::new(HashMap::new()),
             models: TermModels::default(),
+            ledger: crate::action_ledger::ActionLedger::default(),
         }
+    }
+
+    /// The actions of the running turn, for Stop (T142).
+    pub fn actions(&self) -> &crate::action_ledger::ActionLedger {
+        &self.ledger
     }
 
     /// What each open connection shows, read per device (T62).

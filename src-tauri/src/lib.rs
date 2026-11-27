@@ -1,5 +1,6 @@
 //! Serux desktop shell. Wires Tauri to the library crates (DESIGN.md 4.2).
 
+pub mod action_ledger;
 pub mod ai_approval;
 pub mod ai_approve;
 pub mod ai_commands;
@@ -8,6 +9,7 @@ pub mod ai_exec;
 pub mod ai_exec_report;
 pub mod ai_reader;
 pub mod ai_remember;
+pub mod ai_stop;
 pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]

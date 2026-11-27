@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { Splitter } from "../shell/Splitter";
 import { Icon } from "../theme/Icon";
+import { isAction } from "./actionStatus";
+import type { ChatState } from "./chatState";
 import { useComposerHeight } from "./composerHeight";
 import { LargeSendConfirm } from "./LargeSendConfirm";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
@@ -43,6 +45,11 @@ function Actions({
       {chat?.phase === "paused_at_step_limit" && (
         <button type="button" className="srx-ai__act" onClick={() => void conv.continueSteps()}>
           {t("ai.continue")}
+        </button>
+      )}
+      {conv.running && commandRunning(chat) && (
+        <button type="button" className="srx-ai__act srx-ai__act--stop" onClick={() => void conv.stop(true)}>
+          {t("ai.stopInterrupt")}
         </button>
       )}
       {conv.running ? (
@@ -296,4 +303,9 @@ export function Composer({
       </div>
     </div>
   );
+}
+
+/** A command or keys are on a connection now: Ctrl-C has something to stop. */
+function commandRunning(chat: ChatState | null): boolean {
+  return (chat?.items ?? []).some((i) => i.kind === "tool_call" && isAction(i.name) && i.state === "running");
 }

@@ -758,6 +758,13 @@
     "hint": "Enter to send, Shift+Enter for a new line",
     "send": "Send",
     "stop": "Stop",
+    "stopInterrupt": "Stop and interrupt",
+    "stopList": {
+      "title": "This turn's actions",
+      "executed": "Executed",
+      "not_executed": "Not executed",
+      "unknown": "Result unknown"
+    },
     "retry": "Retry",
     "continue": "Continue",
     "you": "FAE",

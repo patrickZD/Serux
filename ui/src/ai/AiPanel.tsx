@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import type { AiApi, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
+import { StopSummary } from "./StopSummary";
 import { useApprovals, type Approvals } from "./useApprovals";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
@@ -243,6 +244,7 @@ function List({
             />
           </ExternalLinksProvider>
         )}
+        {conv.stopList !== null && <StopSummary items={conv.stopList} />}
         {help && <HelpNote />}
       </div>
       {/* Said when an item completes, never per token; the list above is not a live region. */}

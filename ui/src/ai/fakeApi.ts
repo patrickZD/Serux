@@ -1,5 +1,5 @@
 import type { ApprovalAnswer, ApprovalEvent } from "./approval";
-import { AiOpError, PreviewFailure, type SendPreview, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
+import { AiOpError, type StopItem, PreviewFailure, type SendPreview, type AiApi, type AiEvent, type AiEventBody, type EndpointBrief, type EndpointOption, type OpErrorCode, type Reference, type Snapshot } from "./api";
 
 /** An in-memory `AiApi` for tests and the preview: records calls, lets the test push events. */
 export interface FakeAi extends AiApi {
@@ -29,6 +29,8 @@ export interface FakeAi extends AiApi {
   setEndpoint: (endpoint: EndpointBrief | null) => void;
   /** The endpoints the model picker lists. */
   setOptions: (options: EndpointOption[]) => void;
+  /** What the next `stop` resolves to. */
+  setStopList: (list: StopItem[]) => void;
   /** Deliver an approval event to every subscriber. */
   emitApproval: (event: ApprovalEvent) => void;
   /** The answers given to approval cards, in order. */
@@ -59,6 +61,7 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
   let failure: OpErrorCode | null = null;
   let previewAnswer: SendPreview | PreviewFailure | null = null;
   let options: EndpointOption[] = [];
+  let stopList: StopItem[] = [];
   const approvalHandlers = new Set<(event: ApprovalEvent) => void>();
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
 
@@ -84,6 +87,9 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
     },
     early: [],
     approvalAnswers: [],
+    setStopList: (list) => {
+      stopList = list;
+    },
     emitApproval: (event) => approvalHandlers.forEach((h) => h(event)),
     emit: (body) => {
       seq += 1;
@@ -137,7 +143,10 @@ export function createFakeAi(initial: Snapshot = blankSnapshot()): FakeAi {
       }
       return previewAnswer ?? { text: `redacted:${text}`, bytes: text.length };
     },
-    stop: () => call("stop"),
+    stop: async (interrupt = false) => {
+      await call(interrupt ? "stop:interrupt" : "stop");
+      return stopList;
+    },
     retry: () => call("retry"),
     continueSteps: () => call("continue"),
     switchEndpoint: (id) => call(`switch:${id}`),

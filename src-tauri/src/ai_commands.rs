@@ -850,8 +850,17 @@ impl EventSink for ChannelSink {
     }
 }
 
+/// One line of the list of a turn's actions, as the panel shows it (T142).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct StopItem {
+    /// `executed`, `not_executed` or `unknown`.
+    pub group: &'static str,
+    pub command: String,
+}
+
 /// The one conversation of the running app.
 pub struct AiState {
+    env: Arc<dyn Env>,
     conversation: Conversation,
     /// The same outbound the conversation sends through: the preview must share
     /// its custom word numbering to show the bytes that would go out.
@@ -883,11 +892,48 @@ impl AiState {
         outbound: Arc<AppOutbound>,
         providers: Arc<dyn Providers>,
     ) -> Self {
-        let sink = Arc::new(AppSink::new(env));
+        let sink = Arc::new(AppSink::new(env.clone()));
         Self {
             conversation: Conversation::new(handle, outbound.clone(), providers, sink),
             outbound,
+            env,
         }
+    }
+
+    /// A new turn starts: the list of this turn's actions starts empty (T142).
+    pub fn begin_turn(&self) {
+        self.env.sessions().actions().begin_turn();
+    }
+
+    /// Stop (RL-05, DESIGN.md 4.7.5). Nothing here waits on the model or on the
+    /// loop. The ledger closes the actions that never ended first, so what a
+    /// dropped executor might still write for them is dropped. With `interrupt`
+    /// the person takes the running connections back and Ctrl-C goes to the
+    /// command; that has to happen before the turn task is dropped, because
+    /// dropping it lets go of the lease and there would be nothing to interrupt.
+    /// The audit is written last. Returns the list the panel shows.
+    pub fn stop(&self, interrupt: bool) -> Vec<StopItem> {
+        let sessions = self.env.sessions();
+        let report = sessions.actions().stop();
+        if interrupt {
+            if let Some(terminals) = self.env.terminals() {
+                for connection in &report.running_connections {
+                    let _ = terminals.takeover(connection, true);
+                }
+            }
+        }
+        self.conversation.stop();
+        crate::ai_stop::finish(&report, interrupt, &|device, entry| {
+            let _ = sessions.append_event(device, entry);
+        });
+        report
+            .list
+            .iter()
+            .map(|i| StopItem {
+                group: i.group,
+                command: i.command.clone(),
+            })
+            .collect()
     }
 
     /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
@@ -945,6 +991,7 @@ mod commands {
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let device = device.filter(|d| !d.is_empty());
+        ai.begin_turn();
         ai.conversation().send(text, refs, device, confirm_large)
     }
 
@@ -966,13 +1013,17 @@ mod commands {
         .map_err(|_| PreviewError::Unavailable)?
     }
 
+    /// Stop the turn. With `interrupt` the running command also gets Ctrl-C.
+    /// Returns the list of this turn's actions: what ran, what did not, what is
+    /// unknown (T142).
     #[tauri::command]
-    pub fn ai_stop(ai: State<'_, AiState>) {
-        ai.conversation().stop();
+    pub fn ai_stop(interrupt: Option<bool>, ai: State<'_, AiState>) -> Vec<StopItem> {
+        ai.stop(interrupt.unwrap_or(false))
     }
 
     #[tauri::command]
     pub fn ai_retry(ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.begin_turn();
         ai.conversation().retry()
     }
 

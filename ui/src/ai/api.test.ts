@@ -70,7 +70,7 @@ describe("live AI commands (T72 signatures)", () => {
     await liveAiApi.switchEndpoint("lab");
 
     expect(invoke.mock.calls).toEqual([
-      ["ai_stop", {}],
+      ["ai_stop", { interrupt: false }],
       ["ai_new", {}],
       ["ai_switch_endpoint", { endpointId: "lab" }],
     ]);

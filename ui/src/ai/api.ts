@@ -36,6 +36,12 @@ export interface QuoteReference {
 /** One card of `Send.refs` (`Card` in the backend). */
 export type Reference = RecordReference | QuoteReference;
 
+/** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
+export interface StopItem {
+  group: "executed" | "not_executed" | "unknown";
+  command: string;
+}
+
 export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
 
 /**
@@ -258,7 +264,11 @@ export interface AiApi {
    * nothing. Rejects with a `PreviewFailure`.
    */
   preview: (device: string | null, text: string, refs: Reference[]) => Promise<SendPreview>;
-  stop: () => Promise<void>;
+  /**
+   * Stop the turn. With `interrupt` the running command also gets Ctrl-C. Resolves to the list
+   * of the turn's actions, empty when it had none (T142).
+   */
+  stop: (interrupt?: boolean) => Promise<StopItem[]>;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
   switchEndpoint: (endpointId: string) => Promise<void>;
@@ -343,7 +353,13 @@ export const liveAiApi: AiApi = {
       throw asPreviewFailure(reason);
     }
   },
-  stop: () => op("ai_stop", {}),
+  stop: async (interrupt = false) => {
+    try {
+      return await invoke<StopItem[]>("ai_stop", { interrupt });
+    } catch (reason) {
+      throw asOpError(reason);
+    }
+  },
   retry: () => op("ai_retry", {}),
   continueSteps: () => op("ai_continue", {}),
   switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),

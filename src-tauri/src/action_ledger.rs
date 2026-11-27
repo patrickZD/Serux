@@ -1,0 +1,243 @@
+//! The actions of the running turn, seen from the audit events they write (T142,
+//! DESIGN.md 4.7.5, 4.13.3, AC-169).
+//!
+//! The ledger does not decide anything. It watches the `action.*` events as they
+//! go to the audit log, so what Stop reports (what ran, what did not, what is
+//! unknown) is what the audit says and not a second opinion. Stop closes the
+//! actions that never ended: a stop kills the turn task, so a dropped executor
+//! writes no `action.finished` of its own. What an executor still writes for an
+//! action Stop has closed is dropped, so an action ends once.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use serde_json::Value;
+use serux_console::ActionEvent;
+use serux_types::event::EventType;
+
+#[cfg(test)]
+#[path = "action_ledger_tests.rs"]
+mod tests;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stage {
+    /// Proposed; no byte has gone out.
+    Proposed,
+    /// `action.started`: bytes went out, no end signal yet.
+    Started,
+    /// `action.finished` with this status.
+    Ended(String),
+    /// Refused by the policy or by the person.
+    Rejected,
+    /// Closed by Stop; the status is what Stop wrote.
+    Closed(&'static str),
+}
+
+#[derive(Debug, Clone)]
+struct Entry {
+    action_id: String,
+    device: String,
+    connection: String,
+    command: String,
+    stage: Stage,
+}
+
+/// What the audit sink should do with an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Observed {
+    Keep,
+    /// Stop already ended this action; a second end would contradict it.
+    Skip,
+}
+
+/// An action Stop ended, and the event to write for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Closed {
+    pub action_id: String,
+    pub device: String,
+    pub connection: String,
+    /// `cancelled` (nothing was sent) or `unknown` (something was).
+    pub status: &'static str,
+}
+
+/// One line of the list in the panel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListItem {
+    /// `executed`, `not_executed` or `unknown`.
+    pub group: &'static str,
+    pub command: String,
+}
+
+/// What Stop found.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct StopReport {
+    pub executed: Vec<String>,
+    pub cancelled: Vec<String>,
+    pub unknown: Vec<String>,
+    pub closed: Vec<Closed>,
+    /// Connections that had an action running: where an interrupt would go.
+    pub running_connections: Vec<String>,
+    pub list: Vec<ListItem>,
+    /// The same ids with their device, so each device's log gets only its own.
+    pub rows: Vec<Row>,
+}
+
+/// An action id that counts in the `stop` event of its device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub device: String,
+    pub action_id: String,
+    /// `executed`, `cancelled` or `unknown`.
+    pub kind: &'static str,
+}
+
+#[derive(Default)]
+pub struct ActionLedger {
+    entries: Mutex<Vec<Entry>>,
+}
+
+fn text(payload: &Value, key: &str) -> String {
+    payload
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+impl ActionLedger {
+    fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A new turn: the list is about this turn's actions.
+    pub fn begin_turn(&self) {
+        self.lock().clear();
+    }
+
+    /// Note an event on its way to the audit log.
+    pub fn observe(&self, device: &str, event: &ActionEvent) -> Observed {
+        self.note(
+            device,
+            event.event_type,
+            &event.action_id,
+            &event.connection,
+            &event.payload,
+        )
+    }
+
+    /// As `observe`, for the entry the audit sink is handed: `action_id` and
+    /// `connection` are in its payload (see `ActionAudit`). An entry without an
+    /// `action_id` is not an action event and passes.
+    pub fn observe_entry(&self, device: &str, event_type: EventType, payload: &Value) -> Observed {
+        let action_id = text(payload, "action_id");
+        if action_id.is_empty() {
+            return Observed::Keep;
+        }
+        self.note(
+            device,
+            event_type,
+            &action_id,
+            &text(payload, "connection"),
+            payload,
+        )
+    }
+
+    fn note(
+        &self,
+        device: &str,
+        event_type: EventType,
+        action_id: &str,
+        connection: &str,
+        payload: &Value,
+    ) -> Observed {
+        let mut entries = self.lock();
+        if event_type == EventType::ActionProposed {
+            entries.push(Entry {
+                action_id: action_id.to_owned(),
+                device: device.to_owned(),
+                connection: connection.to_owned(),
+                command: text(payload, "command"),
+                stage: Stage::Proposed,
+            });
+            return Observed::Keep;
+        }
+        let Some(entry) = entries.iter_mut().find(|e| e.action_id == action_id) else {
+            return Observed::Keep;
+        };
+        match event_type {
+            EventType::ActionStarted => entry.stage = Stage::Started,
+            EventType::ActionRejected => entry.stage = Stage::Rejected,
+            EventType::ActionFinished => {
+                if matches!(entry.stage, Stage::Closed(_)) {
+                    return Observed::Skip;
+                }
+                entry.stage = Stage::Ended(text(payload, "status"));
+            }
+            _ => {}
+        }
+        Observed::Keep
+    }
+
+    /// Close every action that has not ended and say what the turn did.
+    pub fn stop(&self) -> StopReport {
+        let mut entries = self.lock();
+        let mut report = StopReport::default();
+        for e in entries.iter_mut() {
+            match e.stage {
+                Stage::Proposed => close(e, "cancelled", &mut report),
+                Stage::Started => {
+                    report.running_connections.push(e.connection.clone());
+                    close(e, "unknown", &mut report);
+                }
+                _ => {}
+            }
+            report_group(e, &mut report);
+        }
+        report.running_connections.sort();
+        report.running_connections.dedup();
+        report
+    }
+}
+
+fn close(e: &mut Entry, status: &'static str, report: &mut StopReport) {
+    e.stage = Stage::Closed(status);
+    report.closed.push(Closed {
+        action_id: e.action_id.clone(),
+        device: e.device.clone(),
+        connection: e.connection.clone(),
+        status,
+    });
+}
+
+/// Where an action goes in the list: it ran, it did not run, or nobody knows.
+fn report_group(e: &Entry, report: &mut StopReport) {
+    let (group, ids): (&'static str, Option<&mut Vec<String>>) = match &e.stage {
+        Stage::Ended(s)
+            if matches!(
+                s.as_str(),
+                "succeeded" | "failed" | "completed" | "timed_out"
+            ) =>
+        {
+            ("executed", Some(&mut report.executed))
+        }
+        Stage::Ended(s) if s == "cancelled" => ("not_executed", None),
+        Stage::Ended(_) | Stage::Closed("unknown") => ("unknown", Some(&mut report.unknown)),
+        Stage::Closed(_) => ("not_executed", Some(&mut report.cancelled)),
+        Stage::Rejected | Stage::Proposed | Stage::Started => ("not_executed", None),
+    };
+    if let Some(ids) = ids {
+        ids.push(e.action_id.clone());
+        report.rows.push(Row {
+            device: e.device.clone(),
+            action_id: e.action_id.clone(),
+            kind: match group {
+                "executed" => "executed",
+                "unknown" => "unknown",
+                _ => "cancelled",
+            },
+        });
+    }
+    report.list.push(ListItem {
+        group,
+        command: e.command.clone(),
+    });
+}

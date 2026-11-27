@@ -442,3 +442,6 @@ mod login_e2e;
 
 #[path = "ai_remember_e2e.rs"]
 mod remember_e2e;
+
+#[path = "ai_stop_e2e.rs"]
+mod stop_e2e;

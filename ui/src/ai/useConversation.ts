@@ -8,6 +8,7 @@ import {
   type OpErrorCode,
   type Reference,
   type SendPreview,
+  type StopItem,
   type WebAnswer,
 } from "./api";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
@@ -31,7 +32,10 @@ export interface Conversation {
   send: (text: string, refs?: Reference[], confirmLarge?: boolean) => Promise<boolean>;
   /** What `send` would carry, redacted; rejects with `PreviewFailure`. Sends nothing. */
   preview: (text: string, refs?: Reference[]) => Promise<SendPreview>;
-  stop: () => Promise<void>;
+  /** With `interrupt` the running command also gets Ctrl-C. */
+  stop: (interrupt?: boolean) => Promise<void>;
+  /** What the turn did, from the last Stop; `null` until a Stop, and again after the next message. */
+  stopList: StopItem[] | null;
   retry: () => Promise<void>;
   continueSteps: () => Promise<void>;
   newChat: () => Promise<void>;
@@ -160,6 +164,7 @@ export function useConversation(
   const [generation, setGeneration] = useState(0);
   const [opError, setOpError] = useState<OpErrorCode | null>(null);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
+  const [stopList, setStopList] = useState<StopItem[] | null>(null);
   const resync = useCallback(() => setGeneration((g) => g + 1), []);
   const { chat } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
@@ -193,12 +198,25 @@ export function useConversation(
       if (text.trim() === "") {
         return false;
       }
+      setStopList(null);
       return run(() => api.send(device, text, refs, confirmLarge));
     },
-    stop: async () => void (await run(() => api.stop())),
-    retry: async () => void (await run(() => api.retry())),
+    stopList,
+    stop: async (interrupt = false) => {
+      await run(async () => {
+        const list = await api.stop(interrupt);
+        setStopList(list.length > 0 ? list : null);
+      });
+    },
+    retry: async () => {
+      setStopList(null);
+      await run(() => api.retry());
+    },
     continueSteps: async () => void (await run(() => api.continueSteps())),
-    newChat: async () => void (await run(() => api.newChat())),
+    newChat: async () => {
+      setStopList(null);
+      await run(() => api.newChat());
+    },
     answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
     answerUserAction: async (callId, done, text) =>
       void (await run(() => api.answerUserAction(callId, done, text))),
