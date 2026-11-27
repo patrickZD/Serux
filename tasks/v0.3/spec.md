@@ -79,7 +79,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | AI 切换 DTR、RTS | 属于 R2 的非命令动作，和多控制台一起做（v0.5） |
 | 组织策略层和“禁用 `auto`” | `<ORG_POLICY_PATH>` 的位置和下发方式未定（P-05）。代码里保留层级，本版不读任何组织文件 |
 | FAE 自定义控制台配置文件 `<CONFIG_DIR>/profiles/` | 只有 `linux-posix` 一个配置文件，内置即可。自定义要新增磁盘格式，等 v0.5 有多个配置文件时再做 |
-| 合并显示的时间线视图（F-AUD-02） | Q5，移到 v0.6，原型已画（`docs/mockups/serux-design.html` 图 18） |
+| 合并显示的时间线视图（F-AUD-02） | Q5，移到 v0.6，原型已画（`docs/mockups/serux-design.html` 图 5 的“时间线”标签） |
 | `host_shell`、`host_probe` | ADR-0022、ADR-0018，v0.5 |
 | Hook、MCP、Skill、记忆，以及 Checkpoint 的 `local`、`full` 作用域 | 后续版本。对话回退的 `conv` 作用域在本版（Q21） |
 | 侧栏多个对话页签和跨对话的写入权（ADR-0031、AC-32、AC-33，原型图 5 的 `chat-tabs`） | 维护者 2026-11-25 定在 v0.3 之后。多个对话要和写入权一起设计：两个对话同时要写同一个串口时谁先谁后。本版侧栏同一时刻只开一个对话，T112 把它写进 ROADMAP“尚未排入”，图 5 的页签旁标“v0.3 之后” |
@@ -185,7 +185,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | Q2 | 规则和设备默认模式存在哪里 | 用户层规则存 `<CONFIG_DIR>/rules.toml`，格式按 §4.8.3。设备档案加可选字段 `rules`（来自“此设备不再询问”）和 `default_mode`（`observe` 或 `ask`）。会话层只在内存里。T112 写进 DESIGN §4.13.1 |
 | Q3 | 串口 `login` 的口令从哪来 | 按 ADR-0050 的做法：第一次弹安全输入框，登录成功后问是否保存，引用名 `cred://<device_id>/login-<hash>`，设备档案加可选字段 `login_passwords` 记索引，设备窗口可删除。T112 写一条新 ADR |
 | Q4 | 设置页能不能手工新增规则 | 本版只能查看和删除，规则只来自审批卡片的“不再询问”。发布说明写明 |
-| Q5 | 时间线视图 | 移到 v0.6，和导出报告一起做。原型图 18 已画，ROADMAP v0.6 一节已加 |
+| Q5 | 时间线视图 | 移到 v0.6，和导出报告一起做。原型图 5 的“时间线”标签已画，ROADMAP v0.6 一节已加 |
 | Q6 | SSH exec 的完整输出存哪里 | 不新增文件。原方案为它单开 `action-<id>.out`，但会话目录里已经有按连接分开的原始字节记录 `conn-<id>.jsonl`，再加一种文件只是多一种格式。改为：每个 exec channel 记成该 SSH 连接的一个子通道，帧照常写进 `conn-<id>.jsonl`，加一个可选字段标明属于哪个动作、是 stdout 还是 stderr（旧版本读到时忽略）。`read_action_output` 对所有通道都从会话记录读。`action.finished` 只存头尾、字节数和退出码。字段名和格式在 T112 写进 DESIGN §4.13 |
 | Q7 | 联网工具经代理放在哪一版 | 并入本版（D3）。FAE 经常要用代理；只靠改本机代理配置（`enhanced-mode` 改成 `redir-host`，或把域名写进 `fake-ip-filter`）要每个 FAE 各配一次 |
 | Q8 | 代理配置存哪里，管哪些工具 | `search.toml` 顶层一个 `proxy`，`web_search` 和 `web_fetch` 共用。维护者已知旧版本读到会丢掉全部搜索服务（§4.3） |
