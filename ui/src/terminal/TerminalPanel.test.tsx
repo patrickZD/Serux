@@ -34,6 +34,9 @@ const h = vi.hoisted(() => {
     events: string[];
     markers: Array<{ line: number; dispose: () => void }>;
     decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }>;
+    /** What xterm would call when it draws each decoration: gives it an element to fill. */
+    renderers: Array<(el: HTMLElement) => void>;
+    decorationsDisposed: number;
     screen: { baseY: number; cursorY: number; viewportY: number; alternate: boolean };
     buffer: {
       active: {
@@ -189,23 +192,37 @@ const h = vi.hoisted(() => {
       this.events.push(bytes.length > 0 ? "write" : "mark");
       callback?.();
     }
-    registerMarker(): { line: number; dispose: () => void } | undefined {
+    registerMarker(offset = 0): { line: number; dispose: () => void; onDispose: () => { dispose: () => void } } | undefined {
       if (this.screen.alternate) {
         return undefined;
       }
       const marker = {
-        line: this.screen.baseY + this.screen.cursorY,
+        line: this.screen.baseY + this.screen.cursorY + offset,
         dispose: () => {
           marker.line = -1;
         },
+        onDispose: () => ({ dispose: () => undefined }),
       };
       this.markers.push(marker);
       return marker;
     }
     decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }> = [];
-    registerDecoration(options: { x?: number; width?: number; height?: number }): { onRender: () => void } {
+    renderers: Array<(el: HTMLElement) => void> = [];
+    decorationsDisposed = 0;
+    registerDecoration(options: { x?: number; width?: number; height?: number }): {
+      onRender: (fn: (el: HTMLElement) => void) => { dispose: () => void };
+      dispose: () => void;
+    } {
       this.decorations.push(options);
-      return { onRender: () => undefined };
+      return {
+        onRender: (fn) => {
+          this.renderers.push(fn);
+          return { dispose: () => undefined };
+        },
+        dispose: () => {
+          this.decorationsDisposed += 1;
+        },
+      };
     }
     onWriteParsed(fn: () => void): { dispose: () => void } {
       this.parsedListeners.push(fn);
@@ -1360,6 +1377,14 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
   const select = (term: (typeof h.terms)[number], text: string, y = 1) =>
     act(() => term.selectText(text, { x: 0, y }, { x: text.length, y }));
 
+  /** Plays xterm drawing the last decoration: it hands the box an element to fill. */
+  const drawInline = (term: (typeof h.terms)[number]) => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    act(() => term.renderers[term.renderers.length - 1]?.(el));
+    return el;
+  };
+
   it("floats Ask AI, Send to chat and Copy by a serial or SSH selection", async () => {
     const { term } = await mount();
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -1402,8 +1427,9 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
       took = keys?.ask() ?? false;
     });
     expect(took).toBe(true);
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
-    expect(onReference.mock.calls[0]?.[1]).toBe(true);
+    // Ask AI opens the inline chat; the sidebar gets nothing.
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    expect(onReference).not.toHaveBeenCalled();
     await waitFor(() => expect(term().hasSelection()).toBe(false));
 
     select(term(), "Error: timeout");
@@ -1411,8 +1437,8 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
       took = keys?.send() ?? false;
     });
     expect(took).toBe(true);
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(2));
-    expect(onReference.mock.calls[1]?.[1]).toBe(false);
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    expect(onReference.mock.calls[0]?.[1]).toBe(false);
   });
 
   it("Ctrl+I and Ctrl+L do nothing and say so when nothing is selected, so the key goes to the device", async () => {
@@ -1500,26 +1526,127 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     expect(screen.getByRole("toolbar")).toBeTruthy();
   });
 
-  it("Ask AI makes a card from the record in two operations and asks for the cursor", async () => {
+  it("Ask AI makes a card from the record in two operations and opens the inline chat under the last row", async () => {
     const { term, onReference, api } = await mount();
 
     select(term(), "Error: timeout\nretry 2"); // operation 1
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" })); // operation 2
 
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
-    const [card, focus] = onReference.mock.calls[0] ?? [];
-    expect(focus).toBe(true);
-    expect(card).toMatchObject({
-      deviceName: "Thor",
-      connection: "com:a",
-      fromLine: 1,
-      count: 2,
-      fromTime: at(1),
-      toTime: at(2),
-      lines: ["Error: timeout", "retry 2"],
-    });
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    // The selection ends on buffer line 1, so the pin is line 2, the row under it; the cursor is on line 0.
+    expect(term().markers.at(-1)?.line).toBe(2);
+    expect(term().decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top" });
+    drawInline(term());
+    const dialog = screen.getByRole("dialog", { name: "AI" });
+    expect(dialog.textContent).toContain("Thor · com:a");
+    expect(dialog.textContent).toContain("Lines 2");
+    expect(onReference).not.toHaveBeenCalled();
     expect(api.window).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("toolbar")).toBeNull());
+  });
+
+  it("the inline chat card is the one Send to chat makes", async () => {
+    const { term, onReference } = await mount();
+    select(term(), "Error: timeout\nretry 2");
+    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
+    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    const sent = onReference.mock.calls[0]?.[0] as { fromLine: number; count: number; deviceName: string };
+
+    select(term(), "Error: timeout\nretry 2");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    drawInline(term());
+    const dialog = screen.getByRole("dialog", { name: "AI" });
+    expect(dialog.textContent).toContain(`${sent.deviceName} · com:a`);
+    expect(dialog.textContent).toContain(`Lines ${sent.count}`);
+  });
+
+  it("Esc in the inline chat closes it and frees the pin; the terminal gets no key", async () => {
+    const { term } = await mount();
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    drawInline(term());
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "AI" })).toBeNull());
+    expect(term().decorationsDisposed).toBe(1);
+    expect(term().markers.at(-1)?.line).toBe(-1);
+  });
+
+  it("Esc in the terminal closes the inline chat before anything else", async () => {
+    const { term } = await mount();
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    drawInline(term());
+
+    let passed = true;
+    act(() => {
+      passed = term().keyHandler?.(new KeyboardEvent("keydown", { key: "Escape" })) ?? true;
+    });
+
+    expect(passed).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "AI" })).toBeNull());
+  });
+
+  it("text typed in the inline chat is not sent to the device", async () => {
+    const { term } = await mount();
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    drawInline(term());
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const sent = vi.spyOn(connection, "input");
+
+    fireEvent.change(input, { target: { value: "rm -rf /" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input.value).toBe("rm -rf /");
+    expect(sent).not.toHaveBeenCalled();
+    sent.mockRestore();
+  });
+
+  it("a second Ask AI replaces the first inline chat", async () => {
+    const { term } = await mount();
+    select(term(), "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    drawInline(term());
+
+    select(term(), "retry 2", 2);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(term().decorations).toHaveLength(2));
+    drawInline(term());
+
+    expect(term().decorationsDisposed).toBe(1);
+    expect(screen.getAllByRole("dialog", { name: "AI" })).toHaveLength(1);
+  });
+
+  it("hands the question to onInlineSubmit when the owner gives one", async () => {
+    const onInlineSubmit = vi.fn();
+    render(
+      <TerminalPanel
+        connectionId="com:a"
+        attach={async () => ({ connection, truncated: false })}
+        records={records(rec(["boot", "Error: timeout", "retry 2"]))}
+        onReference={vi.fn()}
+        onInlineSubmit={onInlineSubmit}
+      />,
+    );
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    const t0 = h.terms[0] as (typeof h.terms)[number];
+    select(t0, "Error: timeout");
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    await waitFor(() => expect(t0.decorations).toHaveLength(1));
+    drawInline(t0);
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "why" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+
+    expect(onInlineSubmit).toHaveBeenCalledTimes(1);
+    expect(onInlineSubmit.mock.calls[0]?.[0]).toBe("why");
   });
 
   it("Send to chat makes the same card without asking for the cursor", async () => {
@@ -1710,17 +1837,15 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
 
     const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 
-    it("Ask AI: the card is above the box, the cursor is in the box, the draft is kept", async () => {
+    it("Ask AI opens the inline chat and puts nothing in the sidebar, the draft stays", async () => {
       const { term } = await mountBoth();
       fireEvent.change(box(), { target: { value: "my draft" } });
 
       select(term(), "Error: timeout\nretry 2");
       fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
 
-      const list = await screen.findByRole("list", { name: "Quoted terminal text" });
-      expect(list.textContent).toContain("Thor");
-      expect(list.textContent).toContain("Lines 2");
-      expect(document.activeElement).toBe(box());
+      await waitFor(() => expect(term().decorations).toHaveLength(1));
+      expect(screen.queryByRole("list", { name: "Quoted terminal text" })).toBeNull();
       expect(box().value).toBe("my draft");
     });
 
@@ -1801,17 +1926,19 @@ describe("selection on a local terminal (v0.2.5)", () => {
   const select = (term: (typeof h.terms)[number], text: string) =>
     act(() => term.selectText(text, { x: 0, y: 1 }, { x: text.length, y: 1 }));
 
-  it("Ask AI makes a quote card from the selected text, without reading any record", async () => {
+  it("Ask AI opens the inline chat with a quote card of the selected text, without reading any record", async () => {
     const { term, onReference, api } = await mount();
 
     select(term(), "TcpTestSucceeded : False");
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
 
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
-    const [card, focus] = onReference.mock.calls[0] as [{ quote?: { label: string; text: string }; connection: string }, boolean];
-    expect(card.quote).toEqual({ label: "Local pwsh", text: "TcpTestSucceeded : False" });
-    expect(card.connection).toBe("pty:pwsh-1");
-    expect(focus).toBe(true);
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    const el = document.createElement("div");
+    document.body.append(el);
+    act(() => term().renderers[0]?.(el));
+    const dialog = screen.getByRole("dialog", { name: "AI" });
+    expect(dialog.textContent).toContain("Local pwsh · 1 line");
+    expect(onReference).not.toHaveBeenCalled();
     expect(api.list).not.toHaveBeenCalled();
     expect(api.search).not.toHaveBeenCalled();
     await waitFor(() => expect(term().hasSelection()).toBe(false));
@@ -1842,7 +1969,7 @@ describe("selection on a local terminal (v0.2.5)", () => {
       took = keys?.ask() ?? false;
     });
     expect(took).toBe(true);
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(term().decorations).toHaveLength(1));
   });
 
   it("refuses a selection over 200 lines and says why, with no card", async () => {

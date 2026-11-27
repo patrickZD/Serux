@@ -103,3 +103,56 @@ describe("useQuoteActions (AC-178)", () => {
     expect(setHint.mock.calls[0]?.[0]).toMatch(/Could not read the session record/);
   });
 });
+
+describe("useQuoteActions with an inline chat (AC-177)", () => {
+  function inlineSetup(over: { localLabel?: string; text?: string } = {}) {
+    const onReference = vi.fn<(card: ReferenceCard, focusInput: boolean) => void>();
+    const onInline = vi.fn<(card: ReferenceCard, endLine: number) => void>();
+    const hide = vi.fn();
+    const term = { clearSelection: vi.fn() } as unknown as Terminal;
+    const rows = lines(["root@thor:~# ls", "drwxr-xr-x 2 root root 4096 ok"]);
+    const { result } = renderHook(() =>
+      useQuoteActions({
+        termRef: { current: term },
+        connectionId: CONN,
+        records: api({ rows }),
+        recording: true,
+        localLabel: over.localLabel,
+        stamps: [],
+        selection: { text: over.text ?? "drwxr-xr-x 2 root root 4096 ok", firstLine: 1, lastLine: 4 } as never,
+        onReference,
+        onInline,
+        setHint: vi.fn(),
+        hide,
+        note: vi.fn(),
+      }),
+    );
+    return { result, onReference, onInline, hide, term };
+  }
+
+  it("Ask AI opens the inline chat with the card and the last selected line, and leaves the sidebar alone", async () => {
+    const { result, onReference, onInline, hide, term } = inlineSetup();
+    await act(async () => result.current.ask());
+    expect(onInline).toHaveBeenCalledTimes(1);
+    expect(onInline.mock.calls[0]?.[0]).toMatchObject({ fromLine: 1, count: 1 });
+    expect(onInline.mock.calls[0]?.[1]).toBe(4);
+    expect(onReference).not.toHaveBeenCalled();
+    expect(hide).toHaveBeenCalled();
+    expect(term.clearSelection).toHaveBeenCalled();
+  });
+
+  it("Send to chat still goes to the sidebar, without the cursor request", async () => {
+    const { result, onReference, onInline } = inlineSetup();
+    await act(async () => result.current.send());
+    expect(onReference).toHaveBeenCalledTimes(1);
+    expect(onReference.mock.calls[0]?.[1]).toBe(false);
+    expect(onInline).not.toHaveBeenCalled();
+  });
+
+  it("a local terminal's Ask AI opens the inline chat with the text card", async () => {
+    const { result, onInline, onReference } = inlineSetup({ localLabel: "Local pwsh", text: "Get-Date" });
+    await act(async () => result.current.ask());
+    expect(onInline.mock.calls[0]?.[0].quote).toEqual({ label: "Local pwsh", text: "Get-Date" });
+    expect(onReference).not.toHaveBeenCalled();
+  });
+});

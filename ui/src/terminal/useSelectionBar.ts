@@ -8,6 +8,8 @@ export interface BarSelection {
   text: string;
   /** Buffer line of the first selected row, for the receive time of the selection. */
   firstLine: number;
+  /** Buffer line of the last selected row, where the inline chat goes under (AC-177). */
+  lastLine: number;
   left: number;
   top: number;
   side: BarSide;
@@ -40,7 +42,9 @@ function measure(term: Terminal, panel: HTMLElement | null): BarSelection | null
     boxH: box?.height ?? 0,
   });
   const dy = rect !== undefined && box !== undefined ? rect.top - box.top : 0;
-  return { text, firstLine: pos.start.y, left: placed.left, top: placed.top + dy, side: placed.side };
+  // A selection that ends at the start of a row (a whole-line drag) does not include that row.
+  const lastLine = pos.end.x === 0 && pos.end.y > pos.start.y ? pos.end.y - 1 : pos.end.y;
+  return { text, firstLine: pos.start.y, lastLine, left: placed.left, top: placed.top + dy, side: placed.side };
 }
 
 function viewportY(term: Terminal): number {

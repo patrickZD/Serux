@@ -652,3 +652,99 @@
   width: max-content;
   max-width: 260px;
 }
+
+/*
+ * The inline chat under a selected row (AC-177, figure 5). Its host is an xterm
+ * decoration: as tall as the rows xterm gave it, drawn over the rows below the
+ * selection. The host lets the mouse through; only the box catches it. Shadow
+ * above and below show that the rows under it are covered, not gone.
+ */
+.srx-inline-host {
+  pointer-events: none;
+}
+
+.srx-inline {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: 100%;
+  margin: 0 14px;
+  overflow: hidden;
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 7%, var(--srx-bg-panel));
+  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 36%, transparent);
+  border-left: 3px solid var(--srx-accent-primary);
+  border-radius: 6px;
+  box-shadow:
+    0 -7px 10px -6px var(--srx-scrim),
+    0 9px 12px -4px var(--srx-scrim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.srx-inline__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.srx-inline__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--srx-accent-primary);
+}
+
+.srx-inline__label {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.srx-inline__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-inline__close:hover {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+}
+
+.srx-inline__refs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-inline__input {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: calc(100% - 20px);
+  margin: 4px 10px 8px;
+  padding: 5px 8px;
+  resize: none;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-base);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  font: inherit;
+  outline: none;
+}
+
+.srx-inline__input:focus {
+  border-color: var(--srx-accent-primary);
+}
