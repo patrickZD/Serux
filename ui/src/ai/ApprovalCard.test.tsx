@@ -20,6 +20,7 @@ const card = (over: Partial<ApprovalCardData> = {}): ApprovalCardData => ({
   expectedEffect: "Resolver restarts in about 1 s",
   rollback: null,
   dirty: false,
+  canRemember: true,
   ...over,
 });
 
@@ -111,7 +112,7 @@ describe("ApprovalCard", () => {
     const { rerender } = render(<ApprovalCard card={card({ dirty: true })} onAnswer={vi.fn()} />);
     expect(screen.getByText(/终端有未提交的输入/)).toBeTruthy();
     expect(screen.getByText("本会话不再询问")).toBeTruthy();
-    rerender(<ApprovalCard card={card({ risk: "R2", strong: true })} onAnswer={vi.fn()} />);
+    rerender(<ApprovalCard card={card({ risk: "R2", strong: true, canRemember: false })} onAnswer={vi.fn()} />);
     expect(screen.queryByText("本会话不再询问")).toBeNull();
   });
 

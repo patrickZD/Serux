@@ -22,6 +22,7 @@ const open = (over: Partial<Extract<ApprovalEvent, { kind: "open" }>> = {}): App
   expectedEffect: "e",
   rollback: null,
   dirty: false,
+  canRemember: true,
   ...over,
 });
 

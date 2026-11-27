@@ -21,6 +21,7 @@ fn card(id: &str) -> Card {
         nonce: "n-1".to_owned(),
         channel: "exec".to_owned(),
         dirty: false,
+        can_remember: true,
         purpose: "p".to_owned(),
         expected_effect: "e".to_owned(),
         rollback: None,

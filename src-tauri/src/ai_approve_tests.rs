@@ -465,6 +465,7 @@ fn the_card_names_its_channel_and_says_when_the_terminal_has_unsent_input() {
     let card = rig.script.cards.lock().unwrap()[0].clone();
     assert_eq!(card.channel, "exec");
     assert!(card.dirty);
+    assert!(card.can_remember);
 }
 
 #[test]
@@ -485,4 +486,16 @@ fn a_strong_card_never_remembers() {
         .run(&gate(Mode::Ask, &[]), &call("reboot", Some("serial")))
         .unwrap();
     assert_eq!(got.remember, None);
+}
+
+#[test]
+fn keys_never_offer_or_keep_a_rule() {
+    use super::Remember;
+    use serux_types::risk::Risk::R1;
+    let rig = Rig::new(vec![Reply::Remember(Remember::Device)]);
+    let got = rig
+        .run_keys(&gate(Mode::Ask, &[]), "ctrl_c", R1)
+        .expect("approved");
+    assert_eq!(got.remember, None);
+    assert!(!rig.script.cards.lock().unwrap()[0].can_remember);
 }

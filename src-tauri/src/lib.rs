@@ -7,6 +7,7 @@ pub mod ai_console;
 pub mod ai_exec;
 pub mod ai_exec_report;
 pub mod ai_reader;
+pub mod ai_remember;
 pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]

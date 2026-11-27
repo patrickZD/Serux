@@ -22,6 +22,8 @@ export interface ApprovalCardData {
   rollback: string | null;
   /** The terminal holds input the person has not sent. */
   dirty: boolean;
+  /** Offer the "ask no more" choices: a command that is not R2. */
+  canRemember: boolean;
 }
 
 export type ApprovalEvent =
@@ -59,6 +61,7 @@ export function applyApproval(cards: readonly ApprovalCardData[], event: Approva
     expectedEffect: event.expectedEffect,
     rollback: event.rollback,
     dirty: event.dirty,
+    canRemember: event.canRemember,
   };
   const at = cards.findIndex((c) => c.actionId === card.actionId);
   if (at < 0) {

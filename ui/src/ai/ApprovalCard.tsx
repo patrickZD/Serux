@@ -125,7 +125,7 @@ export function ApprovalCard({ card, target, onAnswer }: ApprovalCardProps) {
         aria-label={t("ai.approval.reason")}
         onChange={(e) => setReason(e.target.value)}
       />
-      {!card.strong && (
+      {card.canRemember && (
         <div className="srx-ai__stp-acts">
           <button type="button" className="srx-ai__stp-btn" disabled={sent} onClick={() => approve("session")}>
             {t("ai.approval.rememberSession")}

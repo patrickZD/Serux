@@ -65,6 +65,8 @@ pub struct Card {
     pub channel: String,
     /// The terminal holds input the person typed and has not sent.
     pub dirty: bool,
+    /// The card may offer "don't ask again": a command that is not R2.
+    pub can_remember: bool,
     pub purpose: String,
     pub expected_effect: String,
     pub rollback: Option<String>,
@@ -302,6 +304,7 @@ fn card_of(card: &PendingCard, p: &Proposal<'_>, gate: &Gate<'_>) -> Card {
         nonce: card.nonce.as_str().to_owned(),
         channel: p.channel.to_owned(),
         dirty: gate.console_state == Some("shell_dirty"),
+        can_remember: p.kind == "run_command" && !card.strong,
         purpose: p.purpose.to_owned(),
         expected_effect: p.expected_effect.to_owned(),
         rollback: p.rollback.map(str::to_owned),
@@ -419,7 +422,10 @@ async fn ask_person(
             }
         };
         match redeemed {
-            Ok(approved) => return Ok((approved, remember.filter(|_| !card.strong))),
+            Ok(approved) => {
+                let allowed = card.risk < Risk::R2 && proposal.kind == "run_command";
+                return Ok((approved, remember.filter(|_| allowed)));
+            }
             Err(ApprovalError::Reconfirm(next)) => card = next,
             Err(ApprovalError::Denied(why)) => {
                 trail.rejected(Actor::System, "system", Some(deny_label(&why)));
