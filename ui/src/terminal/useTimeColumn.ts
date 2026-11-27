@@ -41,7 +41,7 @@ export function useTimeColumn(enabled: boolean) {
       const active = term.buffer.active;
       // `element` is undefined before the terminal is opened and after it is
       // disposed, and the first row is missing until something is drawn.
-      const row = term.element?.querySelector<HTMLElement>(".xterm-rows > div");
+      const row = term.element?.querySelector<HTMLElement>(".xterm-rows > div:not(.srx-inline-gap)");
       const rowHeightPx = row ? row.getBoundingClientRect().height : 0;
       setColumn({
         rows: term.rows,

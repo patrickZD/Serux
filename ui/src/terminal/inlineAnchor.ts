@@ -1,29 +1,36 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
 
+import { openGap, type GapHost } from "./inlineGap";
+
 // The one place that uses xterm's proposed decoration API for the inline chat
 // (plan 5.5, spec Q16). A marker pins the box to the row under the selected one;
-// the decoration draws over the rows below it without pushing them down, hides
-// itself when the row scrolls off and keeps its content when it comes back. If a
-// later xterm changes the API, this is the only file to look at.
+// the decoration holds the box, hides itself when the row scrolls off and keeps its
+// content when it comes back. The rows below move down to make room: that part reaches
+// into xterm's DOM renderer and lives in `inlineGap.ts`. If a later xterm changes
+// either, these two files are the only ones to look at.
 
-/** The box is at most this many terminal rows tall (spec Q16). */
-export const MAX_INLINE_ROWS = 10;
+/** The gap opened under the selected row, in terminal rows. Fixed: the box scrolls inside it. */
+export const INLINE_ROWS = 10;
 const MIN_INLINE_ROWS = 3;
 
 /** The part of xterm the anchor needs; a test can stand in for it. */
-export type AnchorHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "rows" | "cols"> & {
-  buffer: { active: Pick<Terminal["buffer"]["active"], "baseY" | "cursorY" | "viewportY"> };
-};
+export type AnchorHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "rows" | "cols"> &
+  GapHost & {
+    buffer: { active: Pick<Terminal["buffer"]["active"], "baseY" | "cursorY" | "viewportY"> };
+  };
 
 export interface InlineAnchor extends IDisposable {
   /** True when the box went away by itself: its row left the scrollback. */
   readonly lost: boolean;
+  /** Rows of the gap. */
+  readonly rows: number;
+  /** Pixels the row area was slid up when the gap opened, to keep the newest rows in view. */
+  readonly slidePx: number;
 }
 
-/** Rows the box takes: the room under the selected row, within 3 and 10. */
-export function inlineRows(totalRows: number, rowInViewport: number): number {
-  const below = totalRows - rowInViewport - 1;
-  return Math.min(MAX_INLINE_ROWS, Math.max(MIN_INLINE_ROWS, below));
+/** Rows the gap takes: 10, less on a very short terminal so a few rows are left. */
+export function inlineRows(totalRows: number): number {
+  return Math.min(INLINE_ROWS, Math.max(MIN_INLINE_ROWS, totalRows - MIN_INLINE_ROWS));
 }
 
 /**
@@ -37,28 +44,27 @@ export function anchorBelow(
   line: number,
   onElement: (el: HTMLElement) => void,
   onLost?: () => void,
+  onSlide?: (slidePx: number) => void,
 ): InlineAnchor | null {
-  const { baseY, cursorY, viewportY } = term.buffer.active;
+  const { baseY, cursorY } = term.buffer.active;
   const cursorLine = baseY + cursorY;
-  // The row under the selection; on the last row of the buffer there is none, so the
-  // box starts at the selected row itself.
-  const marker = term.registerMarker(line + 1 - cursorLine) ?? term.registerMarker(line - cursorLine);
+  // The marker is on the selected row itself, which is always on the screen: xterm draws
+  // no decoration whose row is off it, and the row under the last one is. The gap opens
+  // after that row and the box is moved down one row onto it (below).
+  const marker = term.registerMarker(line - cursorLine);
   if (marker === undefined) {
     return null;
   }
-  const decoration = term.registerDecoration({
-    marker,
-    x: 0,
-    width: term.cols,
-    height: inlineRows(term.rows, line - viewportY),
-    layer: "top",
-  });
+  const rows = inlineRows(term.rows);
+  const decoration = term.registerDecoration({ marker, x: 0, width: term.cols, height: rows, layer: "top" });
   if (decoration === undefined) {
     marker.dispose();
     return null;
   }
   const state = { lost: false };
   const rendered = decoration.onRender((el) => {
+    // The element is `rows` rows tall, so one row is its height over `rows`.
+    el.style.transform = `translateY(${parseFloat(el.style.height) / rows}px)`;
     seal(el);
     onElement(el);
   });
@@ -66,12 +72,18 @@ export function anchorBelow(
     state.lost = true;
     onLost?.();
   });
+  const gap = openGap(term, marker, decoration, rows, onSlide);
   return {
     get lost() {
       return state.lost;
     },
+    rows,
+    get slidePx() {
+      return gap.slidePx;
+    },
     dispose: () => {
       gone.dispose();
+      gap.dispose();
       rendered.dispose();
       decoration.dispose();
       marker.dispose();

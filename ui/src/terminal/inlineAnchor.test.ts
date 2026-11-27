@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { anchorBelow, inlineRows, MAX_INLINE_ROWS, type AnchorHost } from "./inlineAnchor";
+import { anchorBelow, inlineRows, INLINE_ROWS, type AnchorHost } from "./inlineAnchor";
 
 function host(over: { baseY?: number; cursorY?: number; rows?: number; viewportY?: number; refuse?: number[] | "all" } = {}) {
   const offsets: number[] = [];
@@ -33,32 +33,41 @@ function host(over: { baseY?: number; cursorY?: number; rows?: number; viewportY
 }
 
 describe("inlineRows", () => {
-  it("is at most 10 rows and at least 3, fewer when the selection is near the bottom", () => {
-    expect(inlineRows(24, 2)).toBe(MAX_INLINE_ROWS);
-    expect(inlineRows(24, 20)).toBe(3);
-    expect(inlineRows(24, 15)).toBe(8);
-    expect(inlineRows(3, 0)).toBe(3);
+  it("is a fixed 10 rows, fewer only on a very short terminal, never under 3", () => {
+    expect(inlineRows(24)).toBe(INLINE_ROWS);
+    expect(inlineRows(34)).toBe(INLINE_ROWS);
+    expect(inlineRows(8)).toBe(5);
+    expect(inlineRows(3)).toBe(3);
   });
 });
 
 describe("anchorBelow", () => {
-  it("puts the marker on the row under the selected one, counted from the cursor line", () => {
+  it("puts the marker on the selected row itself, counted from the cursor line", () => {
     const h = host({ baseY: 100, cursorY: 10 });
     anchorBelow(h.term, 105, () => undefined);
-    // Buffer line 106 is the row under line 105; the cursor is on line 110.
-    expect(h.offsets).toEqual([-4]);
+    // The cursor is on line 110, so line 105 is 5 above it. The gap opens after that row.
+    expect(h.offsets).toEqual([-5]);
+  });
+
+  it("moves the drawn element down one row, onto the gap under the marker's row", () => {
+    const h = host();
+    anchorBelow(h.term, 2, () => undefined);
+    const el = document.createElement("div");
+    el.style.height = `${INLINE_ROWS * 20}px`;
+    h.paint(el);
+    expect(el.style.transform).toBe("translateY(20px)");
   });
 
   it("covers the full width from column 0 in the top layer, at most 10 rows high", () => {
     const h = host({ baseY: 0, cursorY: 5 });
     anchorBelow(h.term, 2, () => undefined);
-    expect(h.decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top", height: MAX_INLINE_ROWS });
+    expect(h.decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top", height: INLINE_ROWS });
   });
 
-  it("limits the height to the rows left under the selection", () => {
-    const h = host({ baseY: 0, cursorY: 5, viewportY: 0 });
-    anchorBelow(h.term, 15, () => undefined);
-    expect(h.decorations[0]?.height).toBe(inlineRows(24, 15));
+  it("keeps the height the same wherever the selected row is: the gap is fixed", () => {
+    const near = host({ baseY: 0, cursorY: 5, viewportY: 0 });
+    anchorBelow(near.term, 22, () => undefined);
+    expect(near.decorations[0]?.height).toBe(INLINE_ROWS);
   });
 
   it("hands over the element each time it is drawn", () => {
@@ -84,12 +93,6 @@ describe("anchorBelow", () => {
       el.dispatchEvent(new Event(type, { bubbles: true }));
     }
     expect(outer).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the selected row itself when there is no row under it", () => {
-    const h = host({ baseY: 0, cursorY: 3, refuse: [0] });
-    expect(anchorBelow(h.term, 2, () => undefined)).not.toBeNull();
-    expect(h.offsets).toEqual([0, -1]);
   });
 
   it("returns null when no marker can be made, as on the alternate screen", () => {

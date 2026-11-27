@@ -2,6 +2,7 @@ import type { Terminal } from "@xterm/xterm";
 import { useCallback, useRef, useState } from "react";
 
 import { placeBar, type BarSide } from "./SelectionBar";
+import { activeGap } from "./inlineGap";
 
 /** What the bar needs to know about a selection. Short-lived: cleared when the selection goes. */
 export interface BarSelection {
@@ -27,7 +28,9 @@ function measure(term: Terminal, panel: HTMLElement | null): BarSelection | null
   const rect = screen?.getBoundingClientRect();
   const top = viewportY(term);
   const rows = Math.max(0, term.rows - 1);
-  const clampRow = (y: number) => Math.min(Math.max(y - top, 0), rows);
+  // Rows under the inline chat's gap are drawn that many rows lower.
+  const gap = activeGap(term);
+  const clampRow = (y: number) => Math.min(Math.max(y - top, 0), rows) + (gap !== null && y >= gap.line ? gap.rows : 0);
   const cellW = rect !== undefined && term.cols > 0 ? rect.width / term.cols : 0;
   const cellH = rect !== undefined && term.rows > 0 ? rect.height / term.rows : 0;
   const placed = placeBar({

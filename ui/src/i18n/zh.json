@@ -1214,7 +1214,6 @@
     "title": "AI",
     "close": "关闭",
     "input": "输入框",
-    "covers": "盖住了下面 {{count}} 行，关闭后恢复",
     "escKey": "Esc",
     "closeKey": "关闭",
     "placeholder": "提问"

@@ -15,6 +15,7 @@ export function TimeGutter({
   zoneOffsetMinutes,
   hidden,
   rowHeightPx,
+  gap,
 }: {
   rows: number;
   /** Buffer line of the top row of the viewport. */
@@ -24,6 +25,12 @@ export function TimeGutter({
   hidden: boolean;
   /** Height of one terminal row in pixels, or undefined before it is measured. */
   rowHeightPx?: number;
+  /**
+   * The inline chat's gap in the rows: the buffer line it sits before, its height in rows,
+   * and how far the rows were slid up. The column opens the same gap, so a time stays on
+   * its row.
+   */
+  gap?: { line: number; rows: number; slidePx: number };
 }) {
   const h =
     typeof rowHeightPx === "number" && Number.isFinite(rowHeightPx) && rowHeightPx > 0
@@ -65,19 +72,32 @@ export function TimeGutter({
     lastMs = ms;
     return { text, same };
   });
+  // The gap is before the cell at `at`; none when that row is not on the screen.
+  const at = gap === undefined ? -1 : gap.line - firstLine;
+  const open = gap !== undefined && typeof rowHeightPx === "number" && rowHeightPx > 0 && at >= 0 && at <= rows;
+  const spacer = open ? (
+    <span key="gap" data-testid="gutter-gap" style={{ height: gap.rows * rowHeightPx, flex: "none" }} />
+  ) : null;
+  // The rows slid up with the terminal's: the first element starts above the column.
+  const lead = open ? { marginTop: -gap.slidePx } : undefined;
+  const items = cells.map((ms, i) => (
+    <span
+      key={i}
+      data-testid="gutter-cell"
+      className={`srx-gutter__cell${labels[i]?.same === true ? " srx-gutter__cell--same" : ""}`}
+      style={{ height: h }}
+      title={ms === null ? undefined : formatFull(ms, zoneOffsetMinutes)}
+    >
+      {labels[i]?.text}
+    </span>
+  ));
   return (
     <div aria-hidden="true" data-testid="time-gutter" className="srx-gutter">
-      {cells.map((ms, i) => (
-        <span
-          key={i}
-          data-testid="gutter-cell"
-          className={`srx-gutter__cell${labels[i]?.same === true ? " srx-gutter__cell--same" : ""}`}
-          style={{ height: h }}
-          title={ms === null ? undefined : formatFull(ms, zoneOffsetMinutes)}
-        >
-          {labels[i]?.text}
-        </span>
-      ))}
+      <div className="srx-gutter__slide" style={lead}>
+        {items.slice(0, open ? at : items.length)}
+        {spacer}
+        {open ? items.slice(at) : null}
+      </div>
     </div>
   );
 }

@@ -15,7 +15,8 @@ import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { registerAiMark } from "./aiMark";
 import { InlineChat } from "./InlineChat";
-import { anchorBelow, inlineRows } from "./inlineAnchor";
+import { anchorBelow } from "./inlineAnchor";
+import { activeGap } from "./inlineGap";
 import { LeaseBanner } from "./LeaseBanner";
 import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
@@ -114,6 +115,7 @@ export function TerminalPanel({
   jumpTo = null,
   onCommands,
   onInlineSubmit,
+  inlineReply,
 }: {
   connectionId: string;
   /**
@@ -166,6 +168,8 @@ export function TerminalPanel({
    * with the card it is about. Without it the box takes text and does nothing with it.
    */
   onInlineSubmit?: (text: string, card: ReferenceCard) => void;
+  /** The reply so far, shown in the inline box (T149). The box keeps its size while it grows. */
+  inlineReply?: string;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
   /** Who holds the connection, and the way to take it back. Tests give a fake. */
@@ -204,8 +208,10 @@ export function TerminalPanel({
   const bar = useSelectionBar();
   // The inline chat under a selection (AC-177): the card and the buffer line it hangs under,
   // and the element xterm gave it. Only the card is state; no terminal byte is.
-  const [inline, setInline] = useState<{ card: ReferenceCard; line: number; rows: number } | null>(null);
+  const [inline, setInline] = useState<{ card: ReferenceCard; line: number } | null>(null);
   const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null);
+  // The gap the box opened in the rows, for the time column to open the same one.
+  const [gapSlide, setGapSlide] = useState<number | null>(null);
   const inlineOpen = useRef(false);
   inlineOpen.current = inline !== null;
   // The effect below runs once per connection, so it reads the newest `write`
@@ -548,7 +554,7 @@ export function TerminalPanel({
     stamps: time.column.stamps,
     selection: bar.selection,
     onReference,
-    onInline: (card, line) => setInline({ card, line, rows: rowsCovered(termRef.current, line) }),
+    onInline: (card, line) => setInline({ card, line }),
     setHint: bar.setHint,
     hide: bar.hide,
     note: showNote,
@@ -560,7 +566,7 @@ export function TerminalPanel({
     if (inline === null || term === null) {
       return;
     }
-    const anchor = anchorBelow(term, inline.line, setInlineHost, () => setInline(null));
+    const anchor = anchorBelow(term, inline.line, setInlineHost, () => setInline(null), setGapSlide);
     if (anchor === null) {
       setInline(null);
       return;
@@ -568,6 +574,7 @@ export function TerminalPanel({
     return () => {
       anchor.dispose();
       setInlineHost(null);
+      setGapSlide(null);
     };
   }, [inline]);
 
@@ -730,6 +737,7 @@ export function TerminalPanel({
             rowHeightPx={time.column.rowHeightPx}
             zoneOffsetMinutes={-new Date().getTimezoneOffset()}
             hidden={time.column.alternate || time.column.rows === 0}
+            gap={gutterGap(termRef.current, gapSlide)}
           />
         )}
         {/* Where the focus is in the terminal, for the key bindings (DESIGN.md 4.19.1). */}
@@ -762,7 +770,7 @@ export function TerminalPanel({
         createPortal(
           <InlineChat
             card={inline.card}
-            coversRows={inline.rows}
+            reply={inlineReply}
             onClose={closeInline}
             onSubmit={onInlineSubmit}
           />,
@@ -780,7 +788,9 @@ export function TerminalPanel({
   );
 }
 
-/** The rows the inline box hides under the selected row, as the anchor will give it. */
-function rowsCovered(term: Terminal | null, line: number): number {
-  return term === null ? 0 : inlineRows(term.rows, line - term.buffer.active.viewportY);
+/** What the time column needs to open the same gap as the rows: where, how tall, how far it slid. */
+function gutterGap(term: Terminal | null, slidePx: number | null) {
+  const gap = term === null || slidePx === null ? null : activeGap(term);
+  return gap === null || slidePx === null ? undefined : { line: gap.line, rows: gap.rows, slidePx };
 }
+

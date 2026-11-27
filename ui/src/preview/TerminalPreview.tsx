@@ -52,11 +52,32 @@ const VIM = [
   "\u001b[1;10H",
 ].join("");
 
+/** Many numbered lines, some coloured, some longer than the screen is wide (inline spike). */
+function longLines(): string {
+  const out: string[] = [];
+  for (let i = 1; i <= 120; i++) {
+    const tag = `row-${String(i).padStart(3, "0")}`;
+    if (i % 7 === 0) {
+      out.push(`\u001b[32m${tag}\u001b[0m ${"long text ".repeat(25)}end`);
+    } else if (i % 5 === 0) {
+      out.push(`\u001b[31m${tag}\u001b[0m alpha beta gamma delta epsilon`);
+    } else {
+      out.push(`${tag} alpha beta gamma delta epsilon zeta`);
+    }
+  }
+  return `${out.join("\r\n")}\r\n`;
+}
+
 function makeAttach(withVim: boolean): AttachConnection {
   return async (_id, sink) => {
     const at = Date.now();
     // One burst, as a device answers `ls`: every line arrives in the same batch.
     window.setTimeout(() => sink(ENC.encode(`${LS.join("\r\n")}\r\n`), at), 50);
+    if (window.location.hash.includes("long")) {
+      window.setTimeout(() => sink(ENC.encode(longLines()), Date.now()), 100);
+      // Exposed for the browser checks: a later burst of output.
+      (window as unknown as { __emit: (text: string) => void }).__emit = (text) => sink(ENC.encode(text), Date.now());
+    }
     if (withVim) {
       window.setTimeout(() => sink(ENC.encode(VIM), Date.now()), 600);
     }
@@ -81,6 +102,16 @@ function makeAttach(withVim: boolean): AttachConnection {
 
 export function TerminalPreview() {
   const hash = window.location.hash;
+  useEffect(() => {
+    if (hash.includes("inline")) {
+      void import("./spikeHelpers").then((m) => m.installSpikeHelpers());
+    }
+  }, [hash]);
+  // A growing reply for the inline box, set from the browser checks (spikeHelpers.stream).
+  const [reply, setReply] = useState("");
+  useEffect(() => {
+    (window as unknown as { __setReply: (text: string) => void }).__setReply = setReply;
+  }, []);
   const [theme] = useState<ResolvedTheme>(hash.includes("light") ? "light" : "dark");
   useEffect(() => applyTheme(theme), [theme]);
   return (
@@ -88,6 +119,9 @@ export function TerminalPreview() {
       <div style={{ flex: 1, minHeight: 0 }}>
         <TerminalPanel
           connectionId="com:preview"
+          onReference={hash.includes("inline") ? () => {} : undefined}
+          inlineReply={reply}
+          localLabel={hash.includes("inline") ? "Preview" : undefined}
           attach={makeAttach(hash.includes("vim"))}
           banner={bannerFor({
             kind: "serial",
