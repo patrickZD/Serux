@@ -216,10 +216,11 @@ product_version: v0.3
   - 依赖：T124、T139。文件：`ui/src/settings/Rules.tsx`、`src-tauri/src/`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T143）”。与验收的差异：（1）没有原型图，样式沿用联网搜索一节的列表行；（2）删除要二次确认，验收没写，是我加的；（3）内置层只显示条数；（4）新增 `CatalogState::remove_device_rule`、`ConversationFiles::remove_session_rule`、`AuditQueue::record_change`。
 
-- [ ] **T144 系统提示词加执行约束**
+- [x] **T144 系统提示词加执行约束**
   - 验收：按 spec §3.1“系统提示词”一行加四条约束；`PROMPT_VERSION` 更新；提示词里没有设备名、时间等会变的内容。
   - Verify：`cargo test -p serux-agent prompt`（快照）；`GATE`。
   - 依赖：T138。文件：`crates/serux-agent/src/prompt.rs`、测试。规模：S。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.3`。与验收的差异：（1）基础提示词里原有的“这一版只能读”一句对带工具的会话是错的，所以拆成三个变体，带工具的会话用四条执行约束取代它，分析端点保留；（2）因此 `SYSTEM_PROMPT_WEB`、`SYSTEM_PROMPT_NO_WEB` 不再以 `SYSTEM_PROMPT` 开头，改为都以公共部分开头，对应的两条测试已改；（3）没有做“快照”文件比对，用对关键句和不含会变内容的断言代替。
 
 ### 检查点 C5（T144 之后）
 

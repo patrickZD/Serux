@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.2.5-1";
+pub const PROMPT_VERSION: &str = "0.3.0-1";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -24,12 +24,45 @@ connection of the device and cannot be read with a tool.
 and its connections.
 - Do not invent what you have not seen. When you draw a conclusion, name the \
 line numbers or the time it rests on.
-- In this version you can only read. You cannot send anything to the device. \
-Write what the FAE should do as advice.
 - A tool may answer that the read budget for this turn is used up. When it \
 does, give your conclusion from what you already have.
 - Answer in the language the FAE used. Keep commands and log lines exactly as \
 they are, untranslated.
+"
+    };
+}
+
+/// For an endpoint that takes no tools: it cannot run anything.
+macro_rules! read_only_rule {
+    () => {
+        "\
+- In this version you can only read. You cannot send anything to the device. \
+Write what the FAE should do as advice.
+"
+    };
+}
+
+/// For a conversation with tools (DESIGN.md 4.9.2, 4.9.3, T144): the rules for
+/// `run_command`, `send_keys` and `login`. Serux judges each of them and may ask
+/// the FAE first or refuse; these are the rules the model follows besides that.
+macro_rules! exec_rules {
+    () => {
+        "\
+- You may run commands and type keys on the device with run_command, send_keys \
+and login. Serux judges each one by its own rules, and may ask the FAE or \
+refuse. A refusal is final for that command: do not try to get around it.
+- Call a command a success only when its result says the status is succeeded \
+and gives an exit code. Any other status (failed, completed, timed_out, \
+cancelled, unknown) is not a success. Say what the status is. After timed_out \
+or unknown the command may still be running or may have taken effect.
+- Prefer read-only commands. Change the device only when the problem needs it, \
+and say in purpose and expected_effect what the change does. For a change, \
+also give rollback.
+- Write commands that never wait for input: use --no-pager, top -b -n 1 and \
+similar, and do not open editors or pagers.
+- A command on an SSH exec channel runs in a session of its own. It shares no \
+working directory and no environment variables with the FAE's SSH terminal or \
+with your other commands, so give full paths and set what each command needs.
 "
     };
 }
@@ -66,14 +99,14 @@ Do not pretend you looked something up.
 /// Fixed text compiled into the program. It holds nothing that changes between
 /// turns (no device name, no time), so the cached prefix stays stable. Used for
 /// an analysis-only endpoint, which takes no tools at all.
-pub const SYSTEM_PROMPT: &str = base_prompt!();
+pub const SYSTEM_PROMPT: &str = concat!(base_prompt!(), read_only_rule!());
 
 /// `SYSTEM_PROMPT` plus the note that web search is not set up, for a
 /// conversation whose endpoint takes tools but has no search service enabled.
-pub const SYSTEM_PROMPT_NO_WEB: &str = concat!(base_prompt!(), no_web_rule!());
+pub const SYSTEM_PROMPT_NO_WEB: &str = concat!(base_prompt!(), exec_rules!(), no_web_rule!());
 
 /// `SYSTEM_PROMPT` plus the web rules, for a conversation with web tools.
-pub const SYSTEM_PROMPT_WEB: &str = concat!(base_prompt!(), web_rules!());
+pub const SYSTEM_PROMPT_WEB: &str = concat!(base_prompt!(), exec_rules!(), web_rules!());
 
 /// One connection of the device, as the model is told about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -254,8 +287,8 @@ mod tests {
 
     #[test]
     fn the_web_prompt_adds_fixed_rules_and_leaves_the_plain_prompt_alone() {
-        assert!(SYSTEM_PROMPT_WEB.starts_with(SYSTEM_PROMPT));
-        let added = &SYSTEM_PROMPT_WEB[SYSTEM_PROMPT.len()..];
+        assert!(SYSTEM_PROMPT_WEB.starts_with(base_prompt!()));
+        let added = &SYSTEM_PROMPT_WEB[base_prompt!().len()..];
         assert!(added.contains("<web_page"));
         assert!(added.contains("untrusted"));
         assert!(added.contains("URL"), "sources are cited by address");
@@ -268,8 +301,8 @@ mod tests {
 
     #[test]
     fn the_prompt_without_web_tools_says_where_to_set_them_up() {
-        assert!(SYSTEM_PROMPT_NO_WEB.starts_with(SYSTEM_PROMPT));
-        let added = &SYSTEM_PROMPT_NO_WEB[SYSTEM_PROMPT.len()..];
+        assert!(SYSTEM_PROMPT_NO_WEB.starts_with(base_prompt!()));
+        let added = &SYSTEM_PROMPT_NO_WEB[base_prompt!().len()..];
         // The page has a name in each language, and the model answers in the FAE's.
         assert!(added.contains("Web search") && added.contains("联网搜索"));
         assert!(added.contains("Settings"));
@@ -285,8 +318,51 @@ mod tests {
     }
 
     #[test]
-    fn the_prompt_version_names_the_release_of_the_local_output_rule() {
-        assert_eq!(PROMPT_VERSION, "0.2.5-1");
+    fn the_prompt_version_names_the_release_of_the_execution_rules() {
+        assert_eq!(PROMPT_VERSION, "0.3.0-1");
+    }
+
+    // T144, DESIGN.md 4.9.3: the four rules for a model that can run commands.
+
+    #[test]
+    fn a_conversation_with_tools_gets_the_execution_rules_and_not_the_read_only_line() {
+        for prompt in [SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB] {
+            assert!(prompt.contains("succeeded"), "success only when observed");
+            assert!(prompt.contains("exit code"));
+            assert!(prompt.contains("read-only commands"));
+            assert!(prompt.contains("--no-pager"));
+            assert!(prompt.contains("top -b -n 1"));
+            assert!(prompt.contains("working directory"));
+            assert!(prompt.contains("environment variables"));
+            assert!(
+                !prompt.contains("you can only read"),
+                "it can run commands now"
+            );
+            assert!(!prompt.contains("cannot send anything"));
+        }
+    }
+
+    #[test]
+    fn an_analysis_only_endpoint_keeps_the_read_only_line_and_gets_no_execution_rules() {
+        assert!(SYSTEM_PROMPT.contains("you can only read"));
+        assert!(SYSTEM_PROMPT.contains("cannot send anything"));
+        assert!(!SYSTEM_PROMPT.contains("run_command"));
+        assert!(!SYSTEM_PROMPT.contains("--no-pager"));
+    }
+
+    #[test]
+    fn the_execution_rules_name_the_statuses_that_are_not_success() {
+        for status in ["failed", "completed", "timed_out", "cancelled", "unknown"] {
+            assert!(SYSTEM_PROMPT_WEB.contains(status), "{status}");
+        }
+    }
+
+    #[test]
+    fn nothing_in_any_prompt_changes_between_turns() {
+        for prompt in [SYSTEM_PROMPT, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB] {
+            assert!(!prompt.contains("Thor"));
+            assert!(!prompt.contains("202"), "no date");
+        }
     }
 
     #[test]
