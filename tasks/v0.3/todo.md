@@ -176,10 +176,11 @@ product_version: v0.3
   - 依赖：T129、T133、T135。文件：`crates/serux-agent/src/tools/`、`crates/serux-agent/Cargo.toml`、`src-tauri/src/ai_commands.rs`、测试。规模：L。
   - 完成记录（2026-11-27）：与验收的差异见 `DESIGN.md §4.9.2` 的“实现细节（T137）”。`serux-agent` 没有依赖 `serux-console`，改为只定义 `actions::ActionRunner`，由应用层实现，所以 `check-deps.py` 的依赖方向没变。审批卡片属于 T139，在它之前生产环境的审批者是 `RefuseAll`，R2 一律返回 `rejected_by_user`，诱导文本用例用这个审批者验证“R2 不发出、R3 被拒”。未接：sudo 密码代填、`shell_dirty` 的等待与卡片标注（AC-165 后半）、`profile` 分类规则。
 
-- [ ] **T138 `send_keys`、`wait_for`、`login`、`request_user_action` 工具（AC-171）**
+- [x] **T138 `send_keys`、`wait_for`、`login`、`request_user_action` 工具（AC-171）**
   - 验收：四个工具按 §4.9.2；`send_keys` 一次不超过 `<MAX_KEYS_TEXT>`，按 §4.6.3 各状态的规则分类；`request_user_action` 在 AI 面板出卡片，写明要 FAE 做什么和预期看到什么，回合停住直到 FAE 回复，停止时取消。
   - Verify：`cargo test -p serux-agent tools`；`npm test -- AiPanel`；`GATE`。
   - 依赖：T134、T137。文件：`crates/serux-agent/src/tools/`、`ui/src/ai/`、测试。规模：M。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T138）”。与验收的差异：（1）`send_keys` 的入参拆成 `keys`（按键名数组）和 `text`，必须且只能给一个，避免模型想输入字母 `up` 时被当成方向键；（2）`send_keys` 的等级矩阵由维护者 2026-11-27 确认，写在 `serux-policy/keys.rs`；（3）规模超出 M：动了 `serux-policy`（固定等级的判定）、`serux-console`（按键写入权）、`serux-agent`、`src-tauri` 和 `ui/`；（4）`request_user_action` 的卡片图是新增的图 19，样式沿用图 15 的询问卡片，维护者确认；（5）T139 之前生产环境的审批者是 `RefuseAll`，需要人确认的按键和登录一律返回 `rejected_by_user`。未做：`shell_dirty` 时按键和命令不等待、不在卡片上标注（AC-165 后半）；模型看不到可用的已保存登录引用名，`login` 实际多走安全输入框。
 
 - [ ] **T139 审批卡片（AC-167）**
   - 验收：§3.2 的字段齐全，按 T114 的图 5 画面；批准、编辑后批准（重新分类，升到 R2 时卡片刷新并要求重新确认）、拒绝并附理由（理由回传 AI）、“本会话不再询问”“此设备不再询问”（只对 R0、R1、U）；R2 先勾“我已了解此操作的影响”，未勾时批准按钮不可用，`Enter` 不批准；没有超时自动批准；“终端有未提交的输入”标记（T131）；nonce 只在前端和后端之间，不进模型上下文。

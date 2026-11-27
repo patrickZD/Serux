@@ -1731,7 +1731,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 | `search_terminal` | 否 | `connection`、`pattern`、时间范围、`max_hits` | 在行日志中检索 |
 | `read_action_output` | 否 | `action_id`、`offset`、`max_bytes` | 读取被截断的动作输出 |
 | `run_command` | 是 | `connection`、`command`、`purpose`、`expected_effect`、`rollback`、`timeout_s`、`channel` | `rollback` 对 R2 必填。`channel` 仅 SSH 有效：`exec`（默认）或 `terminal` |
-| `send_keys` | 是 | `connection`、`keys`、`purpose` | `keys` 为命名键序列（`enter`、`ctrl_c`、`esc`、`q`、方向键、功能键）或不超过 `<MAX_KEYS_TEXT>` 字符的文本 |
+| `send_keys` | 是 | `connection`、`purpose`，以及 `keys` 或 `text` 之一 | `keys` 是命名键数组（`enter`、`ctrl_c`、`esc`、`q`、`up`、`down`、`left`、`right`、`f1` 到 `f12`），`text` 是不超过 `<MAX_KEYS_TEXT>` 字符的文本，不含换行和控制字符 |
 | `wait_for` | 否 | `connection`、`pattern` 或 `quiet_ms`、`timeout_s` | 例如等待登录提示 |
 | `login` | 是 | `connection`、`credential_ref` | Serux 代填用户名和口令 |
 | `request_user_action` | 否 | `instruction`、`expected_observation` | 阻塞到 FAE 回复 |
@@ -1751,7 +1751,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 |---|---|---|---|
 | `run_command` | `command` 非空；`timeout_s` 为 1 到 `<EXEC_TIMEOUT_MAX_S>`，缺省 `<EXEC_TIMEOUT_S>`；`channel` 缺省 `exec`，串口忽略；`rollback` 对判定为 R2 的命令必填，缺失时返回 `rollback_required` 且不进入审批 | `action_id`、`status`、`exit_code`、`duration_ms`、`stdout_head`、`stderr_head`（仅 exec）、`output_tail`、`truncated_bytes`、`async_kernel_lines`、`decision`、`notes` | `console_state`（带当前状态）、`forbidden`、`rule_denied`、`rejected_by_user`（带 FAE 的理由）、`observe_mode`、`single_line`（带违反的校验项）、`audit_failed`、`no_such_connection`、`busy` |
 | `read_action_output` | `action_id` 必须是本对话里的动作；`offset` 从 0 起；`max_bytes` 不超过 `<TOOL_RESULT_MAX_BYTES>` | `bytes`、`offset`、`total_bytes`、`has_more` | `no_such_action`、`offset_out_of_range` |
-| `send_keys` | `keys` 为命名键序列或不超过 `<MAX_KEYS_TEXT>` 字符的文本，二选一 | `action_id`、`status`、`state_after` | 同 `run_command` 的状态、判定类别 |
+| `send_keys` | `keys`（1 到 32 个按键名）和 `text`（1 到 `<MAX_KEYS_TEXT>` 字符）必须给出且只能给出一个；`text` 里的换行和控制字符被拒绝，换行用 `enter` | `action_id`、`status`、`state_after` | `console_state`（`login_prompt`、`credential_prompt`、`shell_dirty` 不接受按键）、`forbidden`、`rule_denied`、`rejected_by_user`、`observe_mode`、`single_line`、`audit_failed`、`no_such_connection`、`busy` |
 | `wait_for` | `pattern`（正则，长度上限 256）和 `quiet_ms` 二选一；`timeout_s` 缺省 `<EXEC_TIMEOUT_S>` | `matched`（布尔）、`state`、`output_tail`、`waited_ms` | `bad_pattern`、`no_such_connection` |
 | `login` | `credential_ref` 是设备档案里登记的引用名，不是口令本身 | `status`、`state_after` | `console_state`（状态不是 `login_prompt`）、`no_credential`、`auth_failed`、`user_cancelled` |
 | `request_user_action` | `instruction`、`expected_observation` 为文字 | `user_reply`（FAE 填写，经脱敏）、`status`（`done`、`declined`） | `stopped` |
@@ -1770,6 +1770,25 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **结果。** `Ran` 带 `action_id`、状态、退出码、耗时、判定一行（风险等级、谁放行、命中的规则）和说明；`Succeeded` 但没有退出码时按 `unknown` 显示（RL-09）。每条拒绝是 `错误：<类别>`，只带该类别的细节（控制台状态名、规则 id、FAE 的理由）。输出和 FAE 的理由都经本回合的脱敏器。
 - **`read_action_output`。** 在设备当前会话目录的各 `conn-*.jsonl` 里按 `action_id` 查，只有 exec channel 的输出有按动作分帧的记录；串口和终端通道的输出在原始字节流里，没有这类帧，返回 `no_such_action`。范围是本设备的当前会话，不是“本对话”：`action_id` 是随机的 `act-` 加 12 位十六进制，跨设备不可读，但同一设备的另一个对话在同一会话内能读到。
 - **已知缺口。** sudo 密码代填没有接（`run_ssh_exec` 的 `sudo` 参数传 `None`），`sudo` 命令会等到超时；`shell_dirty` 不等待也不在卡片上标注（AC-165 的后半）；`profile` 分类规则传空。三项都不降低判定，只让部分命令被拒或超时。
+
+**实现细节（T138）。** `send_keys`、`wait_for`、`login` 经同一个 `ActionRunner`（`actions.rs`），`request_user_action` 不经过它，由循环自己停住等回答。四个工具和 `run_command` 一样，同一条助手消息里按调用顺序逐条执行。
+
+- **`send_keys` 的等级（`serux-policy/keys.rs`，2026-11-27 经维护者确认）。** 等级由控制台状态和按键决定，不读文本，也不匹配规则（规则是写给命令行的）：
+
+| 状态 | 命名键（`enter`、`ctrl_c`、`esc`、`q`、方向键） | 功能键 | 文本 |
+|---|---|---|---|
+| `unknown`、`boot_log`、`shell_idle`、`busy`（以及尚未出现的 `bootloader_idle`、`uefi_shell_idle`、`mcu_idle`） | R1 | U | 不低于 U，也不低于同样文本作为命令的等级 |
+| `pager` | `q` 为 R0，其余 R1 | U | 同上 |
+| `fullscreen_tui` | U | U | 同上 |
+| `login_prompt`、`credential_prompt`、`shell_dirty` | 拒绝 | 拒绝 | 拒绝 |
+
+  一次发多个键取其中最高的等级。判定走 `decide_fixed` 和 `ApprovalBook::submit_fixed`：模式矩阵、审批令牌、批准时重新判定都和命令相同，卡片上的内容不能改成命令（`NotEditable`）。按键没有结束信号，所以结果状态是 `unknown`，不是 `succeeded`（RL-09），模型看 `state_after` 判断效果。写入权用 `acquire_ai_keys`：要求持有者是用户且用户已停止输入，不要求 `shell_idle`。审计先于字节（`action.proposed` 的 `kind` 为 `send_keys`，`command` 为按键名或文本）。
+- **`wait_for`。** 只读，不取写入权、不审批、不审计（和读取工具一致）。`quiet_ms` 为 1 到 60000，`timeout_s` 为 1 到 `<EXEC_TIMEOUT_MAX_S>`，缺省 `<EXEC_TIMEOUT_S>`。停止结束它；接管不结束它，因为它不持有用户要收回的东西。结果里的输出按不可信设备输出处理。`pattern` 不是正则时返回 `bad_pattern`。
+- **`login`。** 固定 R1，走同一条审批。控制台不在 `login_prompt` 时直接返回 `console_state`，不弹卡片、不询问。用户名和口令来自 `credential_ref` 指到的已保存登录，没有匹配时由 FAE 在安全输入框里输入（ADR-0051）。口令只以 `WriteBytes::Secret` 到达链路，不进模型、审计、会话记录（RL-03）。口令错误返回 `auth_failed`，不重试。FAE 输入的口令登录成功后，在输入框之外另行询问是否保存。
+  - 现状：模型拿不到任何已保存登录的引用名（引用名只用于脱敏，`<serux_context>` 不列出），所以它传的名字通常匹配不上，实际走安全输入框这一支。把可用的引用名告诉模型是另一件事，需要决定是否把用户名放进上下文。
+  - `LoginSecrets` 的 `ask` 返回 `impl Future`，不能直接做 trait object。`serial_login::LoginSource` 是它的装箱版本，由 `Env::login_source` 递出；生产环境的 `TauriEnv` 在系统没有凭据存储时返回 `None`，此时 `login` 返回 `unavailable`。`AppLoginSecrets` 通过 `LoginCatalog` 读设备目录，生产用 `AppCatalog(AppHandle)`，不要求目录状态是 `Arc`。
+- **`request_user_action`。** 卡片只显示要做什么、做完应该看到什么、一个可选的输入框和两个按钮（图 19）。回答用 `ai_answer_user_action(call_id, done, text)`。回复文字最多 2000 个字符，经本回合的脱敏器后作为结果的 `用户回复` 交给模型；没有补充时写 `（没有补充）`。停止时卡片关闭，没有结果的调用由 `reduce` 补“已被用户停止，未执行”。不需要连接，没有设备的对话也能用。回答后的一行和下面的回复由结果文字还原，所以恢复的对话显示一样。
+- **已知缺口。** `shell_dirty` 时 `send_keys` 和 `run_command` 一样直接拒绝，不等待（AC-165 后半）。`profile` 分类规则仍为空。T139 之前生产环境的审批者是 `RefuseAll`，所有需要人确认的按键和登录一律返回 `rejected_by_user`。
 
 联网工具 `web_search`、`web_fetch`（v0.2.1，不发送字节，不经 `serux-policy`，经 `WebGate`）见 §4.9.14。只有配置并启用了搜索服务时它们才进工具集。
 
