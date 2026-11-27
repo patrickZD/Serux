@@ -27,6 +27,12 @@ export interface QuoteDeps {
   stamps: readonly Stamp[];
   selection: BarSelection | null;
   onReference?: (card: ReferenceCard, focusInput: boolean) => void;
+  /**
+   * "Ask AI" opens the inline chat under the selection instead of putting the card in the
+   * sidebar (AC-177). `endLine` is the buffer line of the last selected row. Without it,
+   * "Ask AI" hands the card to `onReference` as before.
+   */
+  onInline?: (card: ReferenceCard, endLine: number) => void;
   setHint: (text: string | null) => void;
   hide: () => void;
   note: (text: string) => void;
@@ -59,7 +65,7 @@ const REASON_KEY: Record<LocateFailure, string> = {
  */
 export function useQuoteActions(d: QuoteDeps) {
   const { t } = useTranslation();
-  const { termRef, connectionId, records, recording, localLabel, stamps, selection, onReference, setHint, hide, note } =
+  const { termRef, connectionId, records, recording, localLabel, stamps, selection, onReference, onInline, setHint, hide, note } =
     d;
 
   const quote = useCallback(
@@ -68,13 +74,15 @@ export function useQuoteActions(d: QuoteDeps) {
       if (selection === null || term === null || onReference === undefined) {
         return;
       }
+      const deliver = (card: ReferenceCard) =>
+        focusInput && onInline !== undefined ? onInline(card, selection.lastLine) : onReference(card, focusInput);
       if (localLabel !== undefined) {
         const failure = checkQuote(selection.text);
         if (failure !== null) {
           setHint(t(QUOTE_KEY[failure]));
           return;
         }
-        onReference(quoteCard(connectionId, localLabel, selection.text), focusInput);
+        deliver(quoteCard(connectionId, localLabel, selection.text));
         hide();
         term.clearSelection();
         return;
@@ -89,11 +97,11 @@ export function useQuoteActions(d: QuoteDeps) {
         setHint(t(REASON_KEY[found.reason]));
         return;
       }
-      onReference(found.card, focusInput);
+      deliver(found.card);
       hide();
       term.clearSelection();
     },
-    [termRef, selection, onReference, recording, localLabel, stamps, records, connectionId, setHint, hide, t],
+    [termRef, selection, onReference, onInline, recording, localLabel, stamps, records, connectionId, setHint, hide, t],
   );
 
   /** Same as the right-click menu: copy, then drop the selection. */

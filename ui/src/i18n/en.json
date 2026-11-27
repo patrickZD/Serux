@@ -1198,6 +1198,12 @@
     "notOnScreen": "This text is no longer on the screen. You can find it in the session record.",
     "copyFailed": "Nothing was copied."
   },
+  "inline": {
+    "title": "AI",
+    "close": "Close",
+    "input": "Message",
+    "placeholder": "Ask a question"
+  },
   "ref": {
     "list": "Quoted terminal text",
     "device": "Device",

@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import "./terminal.css";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { showBanner } from "./bannerDraw";
@@ -13,6 +14,8 @@ import { RecordViewer } from "../export/RecordViewer";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { registerAiMark } from "./aiMark";
+import { InlineChat } from "./InlineChat";
+import { anchorBelow } from "./inlineAnchor";
 import { LeaseBanner } from "./LeaseBanner";
 import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
@@ -110,6 +113,7 @@ export function TerminalPanel({
   onReference,
   jumpTo = null,
   onCommands,
+  onInlineSubmit,
 }: {
   connectionId: string;
   /**
@@ -157,6 +161,11 @@ export function TerminalPanel({
    * `null` when the panel goes away.
    */
   onCommands?: (commands: TerminalCommands | null) => void;
+  /**
+   * The seam for the inline chat's turn (T149): the question typed in the box under a selection,
+   * with the card it is about. Without it the box takes text and does nothing with it.
+   */
+  onInlineSubmit?: (text: string, card: ReferenceCard) => void;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
   /** Who holds the connection, and the way to take it back. Tests give a fake. */
@@ -193,6 +202,12 @@ export function TerminalPanel({
   const recording = attach !== undefined && localLabel === undefined;
   const time = useTimeColumn(timestamps);
   const bar = useSelectionBar();
+  // The inline chat under a selection (AC-177): the card and the buffer line it hangs under,
+  // and the element xterm gave it. Only the card is state; no terminal byte is.
+  const [inline, setInline] = useState<{ card: ReferenceCard; line: number } | null>(null);
+  const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null);
+  const inlineOpen = useRef(false);
+  inlineOpen.current = inline !== null;
   // The effect below runs once per connection, so it reads the newest `write`
   // through a ref instead of being rebuilt when the setting changes.
   const writeRef = useRef(time.write);
@@ -250,6 +265,10 @@ export function TerminalPanel({
       // Copy and paste (DESIGN.md 3.1.10). A paste key is left to the browser, which
       // fires a paste event on xterm's input: the same path as any paste, so the
       // multi-line confirmation below still sees it.
+      if (event.type === "keydown" && event.key === "Escape" && inlineOpen.current) {
+        setInline(null);
+        return false;
+      }
       if (event.type === "keydown" && event.key === "Escape" && bar.dismissOnEscape(term)) {
         return false;
       }
@@ -529,10 +548,33 @@ export function TerminalPanel({
     stamps: time.column.stamps,
     selection: bar.selection,
     onReference,
+    onInline: (card, line) => setInline({ card, line }),
     setHint: bar.setHint,
     hide: bar.hide,
     note: showNote,
   });
+
+  // Pins the inline chat under its row. Closing, or the row leaving the scrollback, takes it away.
+  useEffect(() => {
+    const term = termRef.current;
+    if (inline === null || term === null) {
+      return;
+    }
+    const anchor = anchorBelow(term, inline.line, setInlineHost, () => setInline(null));
+    if (anchor === null) {
+      setInline(null);
+      return;
+    }
+    return () => {
+      anchor.dispose();
+      setInlineHost(null);
+    };
+  }, [inline]);
+
+  const closeInline = () => {
+    setInline(null);
+    termRef.current?.focus();
+  };
 
   // A new request to show a quoted row: find it by its text, scroll, highlight. A row that
   // left the scrollback is said so, not an error.
@@ -716,6 +758,8 @@ export function TerminalPanel({
           onCopy={quote.copy}
         />
       )}
+      {inline !== null && inlineHost !== null &&
+        createPortal(<InlineChat card={inline.card} onClose={closeInline} onSubmit={onInlineSubmit} />, inlineHost)}
       {menu !== null && (
         <TerminalMenu x={menu.x} y={menu.y} canCopy={menu.canCopy} onAction={runMenu} onClose={closeMenu} />
       )}

@@ -245,10 +245,11 @@ product_version: v0.3
   - Verify：`npm test -- AiPanel checkpoint`；`cargo test -p serux-app rollback_e2e`（fake console 收到的字节不变）；`GATE`。
   - 依赖：T146、T140。文件：`ui/src/ai/`、`ui/src/i18n/*.json`、测试。规模：M。
 
-- [ ] **T148 内联对话外壳（AC-177 前半）**
+- [x] **T148 内联对话外壳（AC-177 前半）**
   - 验收：串口、SSH、本机终端里点“问 AI”或按 `Ctrl+I`，按 plan §5.5 在选中行下方展开，最多 10 行，上下有阴影，按 T114 的图 5；顶部是选区的引用卡片，和“发送到对话”生成的卡片相同；`Esc` 关闭；输入框里的按键不进终端；开 `allowProposedApi` 后现有的终端测试全部通过；手动终端的键入和显示不受影响（RL-06）。
   - Verify：`npm test -- TerminalPanel InlineChat`；`GATE`（前端）。
   - 依赖：T115、C0。文件：`ui/src/terminal/InlineChat.tsx`、`ui/src/terminal/TerminalPanel.tsx`、测试。规模：M。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T148）”。与验收的差异：（1）`allowProposedApi` 早已开启，没有新增；（2）文件范围多了 `useQuoteActions.ts`、`useSelectionBar.ts`、`inlineAnchor.ts`、`terminal.css`、`ui/src/i18n/*.json`；（3）卡片上的“移除”和“跳到终端”在内联对话里只是关闭它；（4）选中行已是缓冲区最后一行时，没有“下一行”可钉，内联对话从选中行本身开始，会盖住它；（5）选中行靠近屏幕底部时高度缩到剩余行数，最少 3 行，超出屏幕的部分被裁掉。未做：回合、追问回复、模型切换、“转到侧栏”、对话历史（T149）；`onInlineSubmit` 是留给 T149 的接缝，现在 Enter 不提交。xterm 在 jsdom 里不能渲染，测试用假终端检查 marker、decoration 的参数和内容的挂载；真实窗口里的位置、阴影、滚出屏幕再滚回的表现需要看一眼。
 
 - [ ] **T149 内联对话的回合与“转到侧栏”（AC-177 后半）**
   - 验收：内联对话是一个新对话，照常存进对话历史；头部可以切换模型；只给读取和联网工具（spec Q15）；追问的回复显示在内联对话里，模型输出和设备输出按纯文本显示（RL-15）；“转到侧栏”后它成为侧栏的当前对话，侧栏原来的对话留在历史里；同一时刻只开一个内联对话；本机终端选区的内容先脱敏，来源标 `human-pty`（RL-26）。

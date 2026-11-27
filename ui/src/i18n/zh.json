@@ -1198,6 +1198,12 @@
     "notOnScreen": "这段内容已不在屏幕上，可在会话记录里查看",
     "copyFailed": "没有复制任何内容。"
   },
+  "inline": {
+    "title": "AI",
+    "close": "关闭",
+    "input": "输入框",
+    "placeholder": "提问"
+  },
   "ref": {
     "list": "引用的终端内容",
     "device": "设备",
