@@ -46,10 +46,13 @@ function Chip({ card }: { card: Card }) {
  */
 export function InlineChat({
   card,
+  coversRows,
   onClose,
   onSubmit,
 }: {
   card: Card;
+  /** How many terminal rows under the box it hides while it is open (figure 5 says so). */
+  coversRows?: number;
   onClose: () => void;
   /** T149 seam: the person's question. Not given until a turn can be made. */
   onSubmit?: (text: string, card: Card) => void;
@@ -111,12 +114,18 @@ export function InlineChat({
       <textarea
         ref={inputRef}
         className="srx-inline__input"
-        rows={1}
+        rows={2}
         value={text}
         aria-label={t("inline.input")}
         placeholder={t("inline.placeholder")}
         onChange={(event) => setText(event.target.value)}
       />
+      <div className="srx-inline__foot">
+        <span>{coversRows === undefined ? "" : t("inline.covers", { count: coversRows })}</span>
+        <span>
+          <kbd>Esc</kbd> {t("inline.closeKey")}
+        </span>
+      </div>
     </div>
   );
 }

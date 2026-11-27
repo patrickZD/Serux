@@ -80,6 +80,18 @@ describe("InlineChat", () => {
     expect(pre.querySelector("b")).toBeNull();
   });
 
+  it("says how many rows it covers and how to close it, in a footer line like figure 5", () => {
+    mount({ coversRows: 6 });
+    const foot = screen.getByRole("dialog").querySelector(".srx-inline__foot");
+    expect(foot?.textContent).toContain("Covers the 6 rows below");
+    expect(foot?.textContent).toContain("Esc");
+  });
+
+  it("has a two-row text box, as the prototype draws it", () => {
+    mount();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).rows).toBe(2);
+  });
+
   it("has a text input and no send button", () => {
     mount();
     expect(screen.getByRole("textbox")).toBeTruthy();

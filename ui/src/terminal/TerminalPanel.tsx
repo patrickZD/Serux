@@ -15,7 +15,7 @@ import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { registerAiMark } from "./aiMark";
 import { InlineChat } from "./InlineChat";
-import { anchorBelow } from "./inlineAnchor";
+import { anchorBelow, inlineRows } from "./inlineAnchor";
 import { LeaseBanner } from "./LeaseBanner";
 import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
@@ -204,7 +204,7 @@ export function TerminalPanel({
   const bar = useSelectionBar();
   // The inline chat under a selection (AC-177): the card and the buffer line it hangs under,
   // and the element xterm gave it. Only the card is state; no terminal byte is.
-  const [inline, setInline] = useState<{ card: ReferenceCard; line: number } | null>(null);
+  const [inline, setInline] = useState<{ card: ReferenceCard; line: number; rows: number } | null>(null);
   const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null);
   const inlineOpen = useRef(false);
   inlineOpen.current = inline !== null;
@@ -548,7 +548,7 @@ export function TerminalPanel({
     stamps: time.column.stamps,
     selection: bar.selection,
     onReference,
-    onInline: (card, line) => setInline({ card, line }),
+    onInline: (card, line) => setInline({ card, line, rows: rowsCovered(termRef.current, line) }),
     setHint: bar.setHint,
     hide: bar.hide,
     note: showNote,
@@ -759,7 +759,15 @@ export function TerminalPanel({
         />
       )}
       {inline !== null && inlineHost !== null &&
-        createPortal(<InlineChat card={inline.card} onClose={closeInline} onSubmit={onInlineSubmit} />, inlineHost)}
+        createPortal(
+          <InlineChat
+            card={inline.card}
+            coversRows={inline.rows}
+            onClose={closeInline}
+            onSubmit={onInlineSubmit}
+          />,
+          inlineHost,
+        )}
       {menu !== null && (
         <TerminalMenu x={menu.x} y={menu.y} canCopy={menu.canCopy} onAction={runMenu} onClose={closeMenu} />
       )}
@@ -770,4 +778,9 @@ export function TerminalPanel({
       )}
     </div>
   );
+}
+
+/** The rows the inline box hides under the selected row, as the anchor will give it. */
+function rowsCovered(term: Terminal | null, line: number): number {
+  return term === null ? 0 : inlineRows(term.rows, line - term.buffer.active.viewportY);
 }

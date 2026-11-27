@@ -806,3 +806,22 @@
 .srx-inline__input:focus {
   border-color: var(--srx-accent-primary);
 }
+
+/* What the box hides, and the key that closes it (figure 5, `.ia-foot`). */
+.srx-inline__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 12px;
+  color: var(--srx-fg-muted);
+  background: color-mix(in srgb, var(--srx-bg-panel) 88%, var(--srx-bg-base));
+  border-top: 1px solid var(--srx-line);
+  font-size: 10.5px;
+}
+
+.srx-inline__foot kbd {
+  padding: 0 4px;
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+  font: 10px "Cascadia Mono", "Consolas", monospace;
+}
