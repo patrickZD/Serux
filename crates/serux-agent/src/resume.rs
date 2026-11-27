@@ -377,6 +377,21 @@ pub fn rebuild(
     target: &Target,
     redactor: &dyn Redactor,
 ) -> Result<Rebuilt, ResumeError> {
+    rebuild_skipping(lines, target, redactor, &[])
+}
+
+/// A `seq` range of lines a rollback folded away, both ends included.
+pub type SkippedRange = (u64, u64);
+
+/// As `rebuild`, but the lines in `skipped` (T146, RL-25) are read and checked
+/// like the others and then left out: they are not in the history, the items or
+/// the times. `chat.jsonl` itself is never changed, so the record stays whole.
+pub fn rebuild_skipping(
+    lines: &[&str],
+    target: &Target,
+    redactor: &dyn Redactor,
+    skipped: &[SkippedRange],
+) -> Result<Rebuilt, ResumeError> {
     let mut b = Builder::new(redactor);
     let mut stopped_at = None;
     let mut valid = 0usize;
@@ -390,10 +405,14 @@ pub fn rebuild(
             stopped_at = Some(index as u64 + 1);
             break;
         };
-        b.feed(&line)?;
-        if line.kind == "out" {
-            endpoint = Some(line.endpoint);
-            model = Some(line.model);
+        // `parse_line` made sure the `seq` of this line is `parsed`.
+        let folded = skipped.iter().any(|(a, z)| (*a..=*z).contains(&parsed));
+        if !folded {
+            b.feed(&line)?;
+            if line.kind == "out" {
+                endpoint = Some(line.endpoint);
+                model = Some(line.model);
+            }
         }
         parsed += 1;
         valid = index + 1;

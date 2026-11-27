@@ -47,6 +47,8 @@ struct Flags {
 struct Rig {
     /// Stored conversations by id, as `chat.jsonl` lines.
     convs: Mutex<std::collections::HashMap<String, Vec<String>>>,
+    /// Lines a rollback folded away, for every stored conversation.
+    skipped: Mutex<Vec<(u64, u64)>>,
     last_endpoint: Mutex<Option<String>>,
     /// What the app would write to `chat.jsonl`, line by line.
     chat: Mutex<Vec<String>>,
@@ -102,6 +104,7 @@ impl ConversationSink for Arc<Rig> {
         Ok(Loaded {
             lines,
             last_endpoint: self.last_endpoint.lock().unwrap().clone(),
+            skipped: self.skipped.lock().unwrap().clone(),
         })
     }
     fn resume(&self, id: &str, note: &ResumeNote) -> Result<String, Refusal> {
@@ -266,6 +269,7 @@ fn env(replies: Vec<Reply>) -> Env {
         .unwrap();
     let rig = Arc::new(Rig {
         convs: Mutex::default(),
+        skipped: Mutex::default(),
         last_endpoint: Mutex::default(),
         chat: Mutex::new(Vec::new()),
         ids: std::sync::atomic::AtomicU32::new(1),
@@ -821,6 +825,64 @@ fn resume_op_replaces_the_conversation_and_the_next_send_carries_the_old_history
         !e.rig.log().iter().any(|l| l.starts_with("open(")),
         "the files are already open"
     );
+}
+
+#[test]
+fn resume_checkpoint_the_folded_lines_do_not_reach_the_next_request() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+    e.rig.skipped.lock().unwrap().push((6, 7));
+
+    e.conv.resume("old", None).unwrap();
+    e.send("and now?").unwrap();
+
+    assert!(e.until_event(completed));
+    let req = &e.rig.adapter.requests()[0];
+    assert_eq!(req.history.len(), 5, "four kept messages and the new one");
+}
+
+#[test]
+fn resume_checkpoint_rewind_folds_then_reads_the_open_conversation_again() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+    e.conv.resume("old", None).unwrap();
+    let rig = e.rig.clone();
+
+    let out = e
+        .conv
+        .rewind(|| {
+            rig.skipped.lock().unwrap().push((6, 7));
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(out.snapshot.conversation, "old");
+    assert!(
+        e.rig
+            .log()
+            .iter()
+            .filter(|l| l.starts_with("resume("))
+            .count()
+            == 1,
+        "only the first resume opened files"
+    );
+    e.send("and now?").unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.adapter.requests()[0].history.len(), 5);
+}
+
+#[test]
+fn resume_checkpoint_rewind_refused_by_fold_changes_nothing() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+    e.conv.resume("old", None).unwrap();
+
+    let out = e.conv.rewind(|| Err(Refusal::Audit));
+
+    assert!(matches!(out, Err(crate::ResumeError::Audit)));
+    e.send("and now?").unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.adapter.requests()[0].history.len(), 7);
 }
 
 #[test]

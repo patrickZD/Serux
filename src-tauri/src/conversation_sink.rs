@@ -21,19 +21,22 @@ use time::OffsetDateTime;
 use crate::ai_commands::Env;
 use crate::audit_queue::{AuditEntry, AuditError, AuditSink, NO_DEVICE};
 use crate::chat_log::{ChatRecord, ChatSink, ChatWriteError};
+use crate::checkpoint_state::CheckpointState;
 
 /// The files of the conversation that is open.
 pub(crate) struct Active {
-    id: String,
-    dir: PathBuf,
-    events: ConversationEvents,
-    chat: Option<ChatWriter>,
+    pub(crate) id: String,
+    pub(crate) dir: PathBuf,
+    pub(crate) events: ConversationEvents,
+    pub(crate) chat: Option<ChatWriter>,
     meta: ConversationMeta,
     /// `conversation.started` (or `.resumed`) is written.
     started: bool,
     /// Devices of reference cards read for the request being built. Merged into
     /// `meta.device_ids` when the request goes out (DESIGN.md 4.9.13).
     staged_devices: Vec<DeviceId>,
+    /// What checkpoints count (T146): tool results, device bytes, open approvals.
+    pub(crate) checkpoint: CheckpointState,
 }
 
 impl Active {
@@ -42,6 +45,7 @@ impl Active {
     pub(crate) fn open(dir: PathBuf, id: &str, started: bool) -> Result<Self, Refusal> {
         let events = ConversationEvents::open(&dir, id).map_err(|_| Refusal::Audit)?;
         let meta = conversation::read_meta(&dir).map_err(|_| Refusal::Audit)?;
+        let checkpoint = CheckpointState::load(&dir);
         Ok(Self {
             id: id.to_owned(),
             dir,
@@ -50,6 +54,7 @@ impl Active {
             meta,
             started,
             staged_devices: Vec::new(),
+            checkpoint,
         })
     }
 }
@@ -76,7 +81,7 @@ impl ConversationFiles {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Active>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Active>> {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -172,7 +177,7 @@ pub struct RequestNote<'a> {
 }
 
 /// The text of the new user message in an `out` body, if it carries one.
-fn user_text_of(body: &Value) -> Option<String> {
+pub(crate) fn user_text_of(body: &Value) -> Option<String> {
     let messages = body.get("messages")?.as_array()?;
     let user = messages.iter().find(|m| m["role"] == "user")?;
     user["content"]
@@ -219,6 +224,7 @@ impl ChatSink for ConversationFiles {
             let writer = ChatWriter::open(&a.dir.join(CHAT_FILE));
             a.chat = Some(writer.map_err(|_| ChatWriteError::Failed)?);
         }
+        a.checkpoint_before_line(turn, record);
         let writer = a.chat.as_mut().ok_or(ChatWriteError::Failed)?;
         let done = match record {
             ChatRecord::Out {
@@ -229,6 +235,9 @@ impl ChatSink for ConversationFiles {
             ChatRecord::Tool { body } => writer.append_tool(turn, body, secrets),
             ChatRecord::Note { body } => writer.append_note(turn, body, secrets),
         };
+        if done.is_ok() && matches!(record, ChatRecord::Tool { .. }) {
+            a.checkpoint.tool_calls += 1;
+        }
         done.map(|_| ()).map_err(|e| match e {
             serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,
             _ => ChatWriteError::Failed,

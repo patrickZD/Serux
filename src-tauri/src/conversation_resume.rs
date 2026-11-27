@@ -9,6 +9,7 @@ use serde_json::json;
 use serux_agent::ports::Refusal;
 use serux_agent::sink::{Fork, LoadError, Loaded, ResumeNote};
 use serux_store::chat::ChatTurn;
+use serux_store::checkpoint;
 use serux_store::conversation::{self, ConversationDir, ResumedFrom, CHAT_FILE};
 use serux_types::event::{Actor, EventType};
 use time::OffsetDateTime;
@@ -28,9 +29,12 @@ pub(crate) fn load(files: &ConversationFiles, id: &str) -> Result<Loaded, LoadEr
     }
     let meta = conversation::read_meta(&dir).map_err(|_| LoadError::Unreadable)?;
     let lines = read_lines(&dir)?;
+    // Lines a rollback folded stay in the record and out of the history (T146).
+    let skipped = checkpoint::skipped_ranges(&checkpoint::list(&dir));
     Ok(Loaded {
         lines,
         last_endpoint: meta.last_endpoint_id,
+        skipped,
     })
 }
 
@@ -146,6 +150,8 @@ fn fork_of(
         text.push('\n');
     }
     std::fs::write(dir.path.join(CHAT_FILE), text).map_err(|_| Refusal::Audit)?;
+    // The folds go along, or the folded lines would come back in the fork.
+    checkpoint::copy_all(src, &dir.path).map_err(|_| Refusal::Audit)?;
     meta.id = dir.id.clone();
     meta.created_at = now;
     meta.updated_at = now;

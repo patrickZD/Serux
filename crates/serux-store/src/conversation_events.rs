@@ -36,6 +36,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::WebConsent
             | EventType::WebSearch
             | EventType::WebFetch
+            // Rollback is a change of the conversation, whatever devices it touched.
+            | EventType::CheckpointRollback
     )
 }
 
@@ -250,6 +252,21 @@ mod tests {
         assert!(log.contains("\"type\":\"web.consent\""));
         assert!(log.contains("\"type\":\"web.search\""));
         assert!(log.contains("\"type\":\"web.fetch\""));
+    }
+
+    #[test]
+    fn a_checkpoint_rollback_chains_in_a_conversation_log() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::CheckpointRollback,
+            serde_json::json!({"checkpoint_id": "cp-000001"}),
+        ))
+        .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"checkpoint.rollback\""));
     }
 
     fn consent(provider: &str, result: &str) -> EventDraft {

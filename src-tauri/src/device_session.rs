@@ -96,6 +96,8 @@ pub struct DeviceSessions {
     models: TermModels,
     /// The actions of the running turn, seen from their audit events (T142).
     ledger: crate::action_ledger::ActionLedger,
+    /// Told about action events, for checkpoints (T146).
+    observer: Mutex<Option<Arc<dyn crate::checkpoint_state::ActionObserver>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -139,7 +141,19 @@ impl DeviceSessions {
             inner: Mutex::new(HashMap::new()),
             models: TermModels::default(),
             ledger: crate::action_ledger::ActionLedger::default(),
+            observer: Mutex::new(None),
         }
+    }
+
+    /// Who hears the action events (T146). Set once at start-up.
+    pub fn set_action_observer(&self, observer: Arc<dyn crate::checkpoint_state::ActionObserver>) {
+        *lock(&self.observer) = Some(observer);
+    }
+
+    pub(crate) fn action_observer(
+        &self,
+    ) -> Option<Arc<dyn crate::checkpoint_state::ActionObserver>> {
+        lock(&self.observer).clone()
     }
 
     /// The actions of the running turn, for Stop (T142).
@@ -1037,6 +1051,55 @@ mod tests {
         let got =
             serux_store::action_output::read_action_output(log.as_slice(), "act-1", 0, 1).unwrap();
         assert_eq!(got.total_bytes, 20 * 1024 * 1024);
+    }
+
+    /// Remembers what it was told, in order, as `before:` and `after:` entries.
+    #[derive(Default)]
+    struct Heard(Mutex<Vec<String>>);
+
+    impl crate::checkpoint_state::ActionObserver for Heard {
+        fn before(&self, t: EventType, _: &serde_json::Value) {
+            self.0.lock().unwrap().push(format!("before:{t:?}"));
+        }
+        fn after(&self, t: EventType, _: &serde_json::Value) {
+            self.0.lock().unwrap().push(format!("after:{t:?}"));
+        }
+    }
+
+    fn entry(t: EventType) -> crate::audit_queue::AuditEntry {
+        crate::audit_queue::AuditEntry {
+            ts: at(1),
+            event_type: t,
+            actor: serux_types::event::Actor::System,
+            payload: serde_json::json!({"action_id": "act-1"}),
+        }
+    }
+
+    #[test]
+    fn checkpoint_the_observer_hears_an_action_event_before_and_after_it_is_written() {
+        use crate::audit_queue::AuditSink;
+        let home = Home::new("observer");
+        let sessions = DeviceSessions::new(home.0.clone());
+        let seen = Arc::new(Heard::default());
+        sessions.set_action_observer(seen.clone());
+        sessions.open(&device(), ssh("10.0.0.5"), at(0)).unwrap();
+
+        sessions
+            .append("thor-a", entry(EventType::ActionDecided))
+            .unwrap();
+        // No open session for this device: the event is not written, so no "after".
+        assert!(sessions
+            .append("nobody", entry(EventType::ActionStarted))
+            .is_err());
+
+        assert_eq!(
+            *seen.0.lock().unwrap(),
+            [
+                "before:ActionDecided",
+                "after:ActionDecided",
+                "before:ActionStarted"
+            ]
+        );
     }
 
     #[test]

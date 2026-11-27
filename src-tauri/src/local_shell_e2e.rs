@@ -171,6 +171,8 @@ fn local_shell_e2e_a_sent_selection_reaches_the_request_redacted() {
     for entry in std::fs::read_dir(r.conversation_dir().unwrap())
         .unwrap()
         .flatten()
+        // `checkpoints/` holds counters only (T146); the files are text.
+        .filter(|e| e.path().is_file())
     {
         let text = String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap()).into_owned();
         assert!(!text.contains(SAVED_CANARY), "{}", entry.path().display());

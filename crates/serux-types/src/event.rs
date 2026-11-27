@@ -88,6 +88,10 @@ pub enum EventType {
     /// A page read: the address (redacted), the decision and how it ended.
     #[serde(rename = "web.fetch")]
     WebFetch,
+    /// The person rolled the conversation back to a checkpoint (DESIGN.md
+    /// 4.13.3, RL-25).
+    #[serde(rename = "checkpoint.rollback")]
+    CheckpointRollback,
 }
 
 /// One line of `events.jsonl`.
@@ -224,6 +228,7 @@ mod tests {
             "web.consent",
             "web.search",
             "web.fetch",
+            "checkpoint.rollback",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

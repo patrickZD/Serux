@@ -8,7 +8,7 @@ use serux_llm::{ContentBlock, RedactError, Redactor, Role, WireMessage};
 use crate::events::{Item, ToolState};
 use crate::ports::Protocol;
 use crate::reduce::STOPPED_TOOL_TEXT;
-use crate::resume::{rebuild, ResumeError, Target};
+use crate::resume::{rebuild, rebuild_skipping, ResumeError, Target};
 
 const TEXT_AND_TOOLS: &str =
     include_str!("../../../tests/fixtures/conversations/text-and-tools.jsonl");
@@ -439,4 +439,47 @@ proptest! {
         prop_assert_eq!(r.stopped_at.is_some(), bad.is_some_and(|i| i < all.len()));
         prop_assert!(r.valid_lines <= all.len());
     }
+}
+
+#[test]
+fn resume_checkpoint_skipped_lines_are_not_in_the_history_or_the_items() {
+    let all = rebuild(&lines(TEXT_AND_TOOLS), &anthropic(200_000), &Identity).unwrap();
+
+    let r = rebuild_skipping(
+        &lines(TEXT_AND_TOOLS),
+        &anthropic(200_000),
+        &Identity,
+        &[(6, 7)],
+    )
+    .unwrap();
+
+    assert_eq!(all.history.len(), 6);
+    assert_eq!(r.history.len(), 4);
+    assert_eq!(r.items.len(), all.items.len() - 2);
+    assert!(!format!("{:?}", r.history).contains("thanks, what next?"));
+    assert_eq!(r.valid_lines, 8, "the lines are still read and checked");
+    assert_eq!(r.stopped_at, None);
+}
+
+#[test]
+fn resume_checkpoint_skipping_everything_leaves_an_empty_history() {
+    let r = rebuild_skipping(
+        &lines(TEXT_AND_TOOLS),
+        &anthropic(200_000),
+        &Identity,
+        &[(0, 3), (4, 7)],
+    )
+    .unwrap();
+
+    assert!(r.history.is_empty() && r.items.is_empty());
+}
+
+#[test]
+fn resume_checkpoint_a_skipped_line_with_a_bad_sequence_still_stops_the_read() {
+    let mut l = lines(TEXT_AND_TOOLS);
+    l[2] = l[3];
+
+    let r = rebuild_skipping(&l, &anthropic(200_000), &Identity, &[(2, 3)]).unwrap();
+
+    assert_eq!(r.stopped_at, Some(3));
 }

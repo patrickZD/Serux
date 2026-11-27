@@ -8,6 +8,9 @@ use crate::ports::Refusal;
 pub struct Loaded {
     pub lines: Vec<String>,
     pub last_endpoint: Option<String>,
+    /// `seq` ranges of lines a rollback folded away (T146, RL-25). They stay in
+    /// `lines` and are left out of the history.
+    pub skipped: Vec<(u64, u64)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

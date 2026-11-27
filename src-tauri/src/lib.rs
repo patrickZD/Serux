@@ -16,6 +16,8 @@ pub mod backlog;
 pub mod bench;
 pub mod catalog;
 pub mod chat_log;
+pub mod checkpoint_commands;
+pub mod checkpoint_state;
 pub mod conversation_commands;
 pub mod conversation_resume;
 pub mod conversation_sink;
@@ -154,6 +156,9 @@ macro_rules! app_handler {
             conversation_commands::conversation_resume,
             conversation_commands::conversation_delete,
             conversation_commands::conversation_clear_all,
+            checkpoint_commands::checkpoint_list,
+            checkpoint_commands::checkpoint_impact,
+            checkpoint_commands::checkpoint_rollback,
             $($extra),*
         ]
     };
@@ -207,12 +212,13 @@ pub fn run() {
             // A queue file that cannot be read stops the app: skipping it would drop audit events.
             let queue = audit_queue::AuditQueue::open(&home).map_err(|e| e.to_string())?;
             app.manage(queue);
-            app.manage(std::sync::Arc::new(device_session::DeviceSessions::new(
-                home.clone(),
-            )));
-            app.manage(std::sync::Arc::new(
-                conversation_sink::ConversationFiles::new(home.clone()),
-            ));
+            let sessions = std::sync::Arc::new(device_session::DeviceSessions::new(home.clone()));
+            let files =
+                std::sync::Arc::new(conversation_sink::ConversationFiles::new(home.clone()));
+            // Checkpoints before an approval and the bytes sent to devices (T146).
+            sessions.set_action_observer(files.clone());
+            app.manage(sessions);
+            app.manage(files);
             app.manage(std::sync::Arc::new(
                 conversation_commands::SearchRegistry::default(),
             ));

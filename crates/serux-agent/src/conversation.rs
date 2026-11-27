@@ -16,9 +16,9 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::events::{AiEvent, Card, Item, ItemTime};
-use crate::ports::{EventSink, Outbound, Protocol, Providers, ResolveError, Resolved};
+use crate::ports::{EventSink, Outbound, Protocol, Providers, Refusal, ResolveError, Resolved};
 use crate::reduce::reduce;
-use crate::resume::{rebuild, ResumeError as RebuildError, Target};
+use crate::resume::{rebuild_skipping, ResumeError as RebuildError, Target};
 use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
 use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
 use crate::turn;
@@ -423,7 +423,44 @@ impl Conversation {
             .sink
             .resume(id, &note)
             .map_err(|_| ResumeError::Audit)?;
-        self.cut(&mut g);
+        Ok(self.install(&mut g, new_id, res, rebuilt))
+    }
+
+    /// Read the open conversation again after a rollback (T146, RL-25): `fold`
+    /// marks the lines to leave out, then the record is rebuilt without them and
+    /// takes the place of the history. The files stay open and nothing is written
+    /// to them here. The endpoint, the device and the web tools stay as they were.
+    /// Only an idle conversation can be rewound; `fold` is not called otherwise.
+    pub fn rewind(
+        &self,
+        fold: impl FnOnce() -> Result<(), Refusal>,
+    ) -> Result<ResumeOutcome, ResumeError> {
+        let (id, wanted) = {
+            let g = self.shared.lock();
+            check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
+            (g.state.conversation().to_owned(), g.wanted.clone())
+        };
+        fold().map_err(|_| ResumeError::Audit)?;
+        let (res, rebuilt) = self.prepare_resume(&id, wanted.as_deref())?;
+        let mut g = self.shared.lock();
+        check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
+        let (device, web_tools) = (g.device.clone(), g.web_tools);
+        let outcome = self.install(&mut g, id, res, rebuilt);
+        g.device = device;
+        g.web_tools = web_tools;
+        Ok(outcome)
+    }
+
+    /// Put a rebuilt conversation in place of the running one. The caller holds
+    /// the lock and has checked the phase.
+    fn install(
+        &self,
+        g: &mut Inner,
+        new_id: String,
+        res: Resolved,
+        rebuilt: crate::resume::Rebuilt,
+    ) -> ResumeOutcome {
+        self.cut(g);
         g.wanted = Some(res.endpoint.id.clone());
         g.protocol = Some(res.protocol);
         g.device = None;
@@ -447,11 +484,11 @@ impl Conversation {
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,
         };
-        self.control(&mut g, Control::Resume(Box::new(data)));
-        Ok(ResumeOutcome {
+        self.control(g, Control::Resume(Box::new(data)));
+        ResumeOutcome {
             snapshot: snapshot_of(&g.state),
             truncated_turns,
-        })
+        }
     }
 
     /// Everything of a resume that can fail before anything is changed.
@@ -478,10 +515,12 @@ impl Conversation {
             protocol: res.protocol,
             context_tokens: res.endpoint.context_tokens,
         };
-        let rebuilt = rebuild(&lines, &target, &*redactor).map_err(|e| match e {
-            RebuildError::NotPortable => ResumeError::NotPortable,
-            RebuildError::Redaction(_) => ResumeError::Redaction,
-        })?;
+        let rebuilt = rebuild_skipping(&lines, &target, &*redactor, &loaded.skipped).map_err(
+            |e| match e {
+                RebuildError::NotPortable => ResumeError::NotPortable,
+                RebuildError::Redaction(_) => ResumeError::Redaction,
+            },
+        )?;
         Ok((res, rebuilt))
     }
 

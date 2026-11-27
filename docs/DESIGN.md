@@ -1825,6 +1825,14 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **实现细节（T148）。** 内联对话的外壳，不含回合（回合和“转到侧栏”是 T149）。（1）入口：选区条的“问 AI”和 `Ctrl+I` 现在打开内联对话，不再把卡片放进侧栏；“发送到对话”和 `Ctrl+L` 不变。`useQuoteActions` 多一个 `onInline(card, endLine)`，卡片的生成和失败提示与“发送到对话”是同一段代码，所以连接、行范围、文字一致；本机终端是 RL-26 的文字卡片。`BarSelection` 多一个 `lastLine`（选区最后一行的缓冲区行号；选区止于下一行行首时取上一行）。（2）定位：`inlineAnchor.ts` 是唯一用到 xterm proposed API 的文件，`registerMarker` 钉在选中行的下一行（已是缓冲区最后一行时钉在选中行本身），`registerDecoration` 宽度为整行、置于顶层，高度为选中行下方剩余的行数，限制在 3 到 10 行；备用屏没有 marker，此时不打开。行滚出缓冲区时 marker 释放，内联对话随之关闭。`allowProposedApi` 在 v0.2 起就已开启（横幅卡片用它），本任务没有新增。（3）内容：顶部是和侧栏相同的 `ReferenceCard`（移除和“跳到终端”都只是关闭内联对话），下面是一个文字输入框，没有发送按钮；头部只有“AI”和关闭按钮，模型切换归 T149。样式在 `terminal.css` 的 `.srx-inline*`，颜色全部读 `--srx-*`，上下各一道阴影。（4）按键：`Esc` 在输入框里或在终端里都关闭内联对话并让终端取回焦点；输入框和 decoration 元素把键盘、鼠标、滚轮事件挡在自己这一层，既不进 xterm，也不进窗口的快捷键和“已断开标签页”的 R/Enter/S 处理；输入法组合输入中的 Enter 不算提交。（5）接缝：`TerminalPanel` 的 `onInlineSubmit(text, card)` 和 `InlineChat` 的 `onSubmit`，Enter 提交；没有传入时 Enter 不做任何事，文字保留。同一时刻只有一个内联对话，再按“问 AI”替换前一个。内联对话的状态只有卡片和它挂在哪一行，终端字节不进 React state（RL-06）；卡片文字按纯文本显示（RL-15）。
 
+**实现细节（T146）。** Checkpoint 只存计数，不存消息文字（RL-03、RL-23）。
+- **字段含义。** `message_count` 是打点时 `chat.jsonl` 的行数，也就是打点后第一行的 `seq`；`tool_call_count` 是当时的 `tool` 行数；`device_bytes_sent` 是 AI 动作 `action.started` 的 `sent_len` 之和。
+- **打点时机。** `ConversationFiles` 在写含用户文字的 `out` 行之前打 `user_message`；`action.decided` 的 `verdict` 为 `ask` 或 `ask_strong` 时，在审批卡片出现前打 `pending_action`。设备动作的事件写在设备会话里，所以后者经 `DeviceSessions` 的观察者（`ActionObserver`）拿到。打点是尽力而为，写不进去不阻止消息或动作。
+- **折叠。** 回退到某个 Checkpoint 时，`seq` 在 `message_count` 到 `skipped_through` 之间的行被折叠。`resume::rebuild_skipping` 照常读取并校验这些行，但不放进历史、条目和时间表（`rebuild` 等于不折叠）。折叠范围是所有 Checkpoint 的 `[message_count, skipped_through]` 的并集。回退到落在折叠范围内的 Checkpoint 被拒绝。`ConversationSink::load` 的 `Loaded.skipped` 把范围交给 `serux-agent`。
+- **回退的顺序。** 先看对话是否空闲，再写 `checkpoint.rollback`，最后设 `skipped_through`；事件写不进去就不折叠（RL-10）。之后 `Conversation::rewind` 按折叠后的记录重建运行中的历史：文件不重开，端点、设备、联网工具不变，不写 `conversation.resumed`。不在空闲状态时拒绝（`busy`），此时不折叠。
+- **裁剪。** 超过 50 个时先删最旧的、没有折叠过的；折叠过的最后才删，否则被折叠的行会回到请求里。分叉受损记录时 Checkpoint 随之复制。
+- **已知局限。** 对话重新打开后，设备字节数从最新 Checkpoint 记录的值起算，上次运行最后一个 Checkpoint 之后发出的字节不再计入。待审批数是内存里的计数，回退后清零；取消待审批动作归 T147。`rewind` 先检查再折叠再重建，两次检查之间若开始了新回合，磁盘已折叠而内存历史未更新，下次恢复时会一致。
+
 联网工具 `web_search`、`web_fetch`（v0.2.1，不发送字节，不经 `serux-policy`，经 `WebGate`）见 §4.9.14。只有配置并启用了搜索服务时它们才进工具集。
 
 #### 4.9.3 上下文组装
@@ -2714,7 +2722,17 @@ impl ModelStream {
 | `tags.json` 标签的 `hue` 和 `color` | `hue`：整数 0 到 23（24 种色相，每 15 度一种，角度为编号乘 15）。`color` 保留，写成与该色相最近的旧色名（`violet`、`pink`、`teal`、`indigo`、`sand`、`steel`），只给旧版本读（维护者 2026-11-26 选定，Q23 原写“color 改存数字”，那样 v0.2.x 会判整份文件无效）。旧色名读成最近的编号：`violet`（257 度）17，`pink`（334 度）22，`teal`（177 度）12，`indigo`（233 度）16，`sand`（32 度）2，`steel`（212 度）14（深色主题 `--srx-tag-*` 的色相）。读取顺序：`hue` 在 0 到 23 内就用它，否则用 `color` 里的旧色名（或 0 到 23 的数字，早期构建可能这么写），都不行按默认色（编号 14，同 `steel`）。越界数字或未知字符串只影响这一个标签，其余标签照常读（AC-184）。写出时两个键都写 | 缺省按默认色 | 旧版本只认 `color`，显示最近的旧色，标签本身不丢，未知键 `hue` 被忽略 |
 | `<SERUX_HOME>/conversations/<id>/checkpoints/<checkpoint_id>.json`（新子目录） | `v`（1）、`id`、`created_at`、`turn`、`reason`（`user_message`、`pending_action`）、`message_count`、`tool_call_count`、`device_bytes_sent`、`skipped_through`（回退后被折叠的最后一条消息的 `seq`，可空）。每个对话最多保留 50 个，超过删最旧的（ADR-0030） | 没有 Checkpoint 时没有这个目录 | 目录被旧版本忽略 |
 
-`skipped_through` 只是显示用的折叠边界，对话历史（`chat.jsonl`）本身只追加，不改写（RL-25）。
+`skipped_through` 是折叠边界，对话历史（`chat.jsonl`）本身只追加，不改写（RL-25）。重建历史时折叠的行不进模型请求（§4.9.2 实现细节（T146））。`checkpoint.rollback` 的类型 `EventType::CheckpointRollback` 在 T146 才加进 `serux-types`，属于对话的 `events.jsonl`。
+
+**Checkpoint 命令（T146）。** 三个命令都只作用于已打开的对话，窗口传 id，不传路径；别的对话返回 `{ kind: "not_open" }`。字段名都是 camelCase。
+
+| 命令 | 参数 | 返回 |
+|---|---|---|
+| `checkpoint_list` | `conversationId` | 数组，最旧在前。元素：`id`、`createdAt`（RFC 3339）、`turn`、`reason`（`user_message`、`pending_action`）、`messageCount`、`toolCallCount`、`deviceBytesSent`、`skippedThrough`（可空）、`skipped`（落在别的回退折叠范围内，不能作为回退点） |
+| `checkpoint_impact` | `conversationId`、`checkpointId` | `{ messages, toolCalls, deviceBytesSent, pendingActions }`：回退点之后（已折叠的不再算）的消息数（用户消息加模型回复）、工具调用数、发往设备的字节数、待审批动作数（AC-182） |
+| `checkpoint_rollback` | `conversationId`、`checkpointId` | `{ impact, outcome }`，`impact` 同上，`outcome` 与 `conversation_resume` 的返回相同（`snapshot`、`truncatedTurns`） |
+
+错误是带 `kind` 的对象。对话文件一侧：`invalid_id`、`invalid_input`（`field`，`checkpoint` 表示在折叠范围内）、`not_found`、`not_open`、`failed`。重建一侧（只有 `checkpoint_rollback`）：`busy`（有回合在跑或有待审批，先停止；此时不折叠）、`unreadable`、`endpoint_missing`、`redaction` 等，同 `conversation_resume`。`pending_action` 的 Checkpoint 在审批卡片出现前打；窗口在回退前要先停止并取消待审批动作（T147）。
 
 ### 4.14 前后端通信与 WebView 安全
 
