@@ -26,6 +26,24 @@
   z-index: 110;
 }
 
+/* A field with a list of suggestions: the engine's own triangle is hidden and the
+   chevron of the other lists is drawn in its place. A mask, so the colour is a
+   --srx-* variable like everything else (RL-19). */
+.srx-nf input[list]::-webkit-calendar-picker-indicator {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  opacity: 1;
+  background-color: var(--srx-fg-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
+  cursor: pointer;
+}
+
+.srx-nf input[list]::-webkit-calendar-picker-indicator:hover {
+  background-color: var(--srx-fg-primary);
+}
+
 /* Opens in the middle of the window instead of near the top (DESIGN.md 3.1.12). */
 .srx-dialog-backdrop.srx-dialog-backdrop--center {
   align-items: center;

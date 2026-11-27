@@ -59,8 +59,24 @@
 }
 
 .srx-ws__err,
+.srx-ws__note,
+.srx-ws__row > .srx-ep__result,
 .srx-ws__row .srx-set__ask {
   grid-column: 1 / -1;
+}
+
+.srx-ws__note {
+  margin: 0;
+}
+
+/* The section's own texts sit close to what they describe, like the model list above. */
+.srx-ws > p,
+.srx-ws details > p {
+  margin: 0;
+}
+
+.srx-ws details > p.srx-set__alert {
+  margin: 8px 0 10px;
 }
 
 .srx-ws__err {

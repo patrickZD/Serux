@@ -148,7 +148,7 @@ export function DeviceForm({
   };
 
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <form
         className="srx-nf srx-nf--narrow"
         ref={drag.cardRef}

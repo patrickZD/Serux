@@ -89,8 +89,13 @@ function KeyField({
             )}
           </>
         )}
-        {draft.kind === "searxng" && <p className="srx-set__soon">{t("webSearch.form.keyOptional")}</p>}
       </div>
+      {draft.kind === "searxng" && (
+        <>
+          <span aria-hidden="true" />
+          <p className="srx-set__soon srx-set__gridnote">{t("webSearch.form.keyOptional")}</p>
+        </>
+      )}
     </>
   );
 }

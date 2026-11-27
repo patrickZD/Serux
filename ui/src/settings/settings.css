@@ -123,6 +123,11 @@
   color: var(--srx-fg-muted);
 }
 
+/* A note under a field: in the field's column, close to it. */
+.srx-set__gridnote {
+  margin: -6px 0 0;
+}
+
 .srx-set__grid label.srx-set__check {
   display: flex;
   align-items: center;

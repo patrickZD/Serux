@@ -704,6 +704,7 @@
     },
     "test": {
       "button": "Test connection",
+      "short": "Test",
       "running": "Testing…",
       "connected": "Test connected",
       "connectedIn": "Test connected in {{ms}} ms.",
@@ -1286,7 +1287,7 @@
     },
     "hosts": {
       "title": "Private addresses the AI may reach (advanced)",
-      "warning": "Only for a service or page on your own network. Anything listed here can be reached by what the AI reads. Leave it empty if unsure.",
+      "warning": "Only addresses on your own network. Leave it empty if unsure.",
       "placeholder": "192.168.1.20:8080",
       "add": "Add address",
       "label": "Allowed private addresses"

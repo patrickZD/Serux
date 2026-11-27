@@ -329,3 +329,10 @@ describe("DeviceForm header (figure 8)", () => {
     expect(screen.queryByText("falcon")).toBeNull();
   });
 });
+
+describe("DeviceForm placement", () => {
+  it("opens in the middle of the window, like the other dialogs", () => {
+    const { container } = render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
+    expect(container.querySelector(".srx-dialog-backdrop--center")).not.toBeNull();
+  });
+});

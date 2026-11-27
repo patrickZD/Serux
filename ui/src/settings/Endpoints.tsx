@@ -1,8 +1,11 @@
+import "./search.css";
+
 import { endpointReason } from "./endpointReason";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
+import { Icon } from "../theme/Icon";
 import { EndpointForm } from "./EndpointForm";
 import {
   asEndpointFailure,
@@ -100,11 +103,13 @@ function TestResult({ state }: { state: TestState }) {
 function Badges({ endpoint }: { endpoint: EndpointView }) {
   const { t } = useTranslation();
   return (
-    <span className="srx-ep__badges">
-      {endpoint.isDefault && <span className="srx-ep__badge">{t("endpoints.defaultBadge")}</span>}
-      {endpoint.tools === "no" && <span className="srx-ep__badge">{t("endpoints.analysisOnly")}</span>}
-      <span className="srx-ep__badge">{endpoint.hasKey ? t("endpoints.keySaved") : t("endpoints.noKey")}</span>
-    </span>
+    <>
+      {endpoint.isDefault && <span className="srx-ws__pill">{t("endpoints.defaultBadge")}</span>}
+      {endpoint.tools === "no" && <span className="srx-ws__pill">{t("endpoints.analysisOnly")}</span>}
+      <span className={`srx-ws__pill${endpoint.hasKey ? " srx-ws__pill--ok" : ""}`}>
+        {endpoint.hasKey ? t("endpoints.keySaved") : t("endpoints.noKey")}
+      </span>
+    </>
   );
 }
 
@@ -127,34 +132,43 @@ function Row({
   };
 }) {
   const { t } = useTranslation();
+  // The row of the web search services: name and pills, the address line under them, actions at the right.
   return (
-    <li className="srx-ep__row" aria-label={endpoint.name}>
-      <div className="srx-ep__head">
+    <li className="srx-ws__row" aria-label={endpoint.name}>
+      <div className="srx-ws__nm">
         <b>{endpoint.name}</b>
         <Badges endpoint={endpoint} />
       </div>
-      <div className="srx-set__soon">
-        <span>{endpoint.model}</span> · <span>{endpoint.baseUrl}</span>
+      <div className="srx-ws__ds">
+        <span className="srx-ws__addr">
+          <span>{endpoint.model}</span> · <span>{endpoint.baseUrl}</span>
+        </span>
       </div>
-      {endpoint.protocol === "openai" && endpoint.tools === "unknown" && (
-        <p className="srx-set__soon">{t("endpoints.toolsUnknownHint")}</p>
-      )}
-      <div className="srx-ep__act">
-        <button type="button" className="srx-set__btn" disabled={state.running} onClick={actions.test}>
-          {state.running ? t("endpoints.test.running") : t("endpoints.test.button")}
-        </button>
-        <button type="button" className="srx-set__btn" onClick={actions.edit}>
-          {t("endpoints.edit")}
+      <div className="srx-ws__ac">
+        <button
+          type="button"
+          className="srx-ws__btn"
+          disabled={state.running}
+          aria-label={state.running ? undefined : t("endpoints.test.button")}
+          onClick={actions.test}
+        >
+          {state.running ? t("endpoints.test.running") : t("endpoints.test.short")}
         </button>
         {!endpoint.isDefault && (
-          <button type="button" className="srx-set__btn" onClick={actions.makeDefault}>
+          <button type="button" className="srx-ws__btn" onClick={actions.makeDefault}>
             {t("endpoints.makeDefault")}
           </button>
         )}
-        <button type="button" className="srx-set__btn" onClick={actions.ask}>
-          {t("endpoints.remove")}
+        <button type="button" className="srx-ws__icon" aria-label={t("endpoints.edit")} title={t("endpoints.edit")} onClick={actions.edit}>
+          <Icon name="edit" size={14} />
+        </button>
+        <button type="button" className="srx-ws__icon" aria-label={t("endpoints.remove")} title={t("endpoints.remove")} onClick={actions.ask}>
+          <Icon name="trash" size={14} />
         </button>
       </div>
+      {endpoint.protocol === "openai" && endpoint.tools === "unknown" && (
+        <p className="srx-set__soon srx-ws__note">{t("endpoints.toolsUnknownHint")}</p>
+      )}
       {asking && (
         <div className="srx-set__ask" role="alertdialog" aria-label={t("endpoints.removeTitle")}>
           <p>{t("endpoints.removeBody", { name: endpoint.name })}</p>
