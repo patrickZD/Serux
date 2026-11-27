@@ -1402,3 +1402,6 @@ mod exec;
 
 #[path = "tool_loop_console_tests.rs"]
 mod console;
+
+#[path = "tool_loop_user_action_tests.rs"]
+mod user_action;

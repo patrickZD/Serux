@@ -22,7 +22,7 @@ use crate::resume::{rebuild, ResumeError as RebuildError, Target};
 use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
 use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
 use crate::turn;
-use crate::web::ask::{WebAnswer, WebAskKind};
+use crate::web::ask::{UserReply, WebAnswer, WebAskKind};
 
 /// A message longer than this needs `confirm_large` (the "size check" of
 /// DESIGN.md 4.11; the design gives no number, this is the conservative one).
@@ -139,6 +139,9 @@ pub(crate) struct Inner {
     /// Web questions waiting for an answer, by call id. Dropped by stop, which
     /// ends the wait.
     web_asks: HashMap<String, (WebAskKind, oneshot::Sender<WebAnswer>)>,
+    /// `request_user_action` cards waiting for the person, by call id. Dropped
+    /// by stop like the web questions.
+    user_asks: HashMap<String, oneshot::Sender<UserReply>>,
     /// Whether this conversation offers the web tools, fixed by its first
     /// request so the tool list (and the cached prefix) does not change mid-chat
     /// (DESIGN.md 4.9.14). Cleared by a new chat and by a resume.
@@ -186,6 +189,14 @@ impl Shared {
         rx
     }
 
+    /// Open a `request_user_action` card: the reply arrives on the returned
+    /// receiver. Done before the card shows, so a reply cannot come too early.
+    pub fn open_user_ask(&self, call_id: &str) -> oneshot::Receiver<UserReply> {
+        let (tx, rx) = oneshot::channel();
+        self.lock().user_asks.insert(call_id.to_owned(), tx);
+        rx
+    }
+
     /// A step of the running turn. Returns the phase it left the state in.
     pub fn turn_step(&self, gen: u64, step: TurnStep) -> Phase {
         let at_ms = self.now_ms();
@@ -217,6 +228,7 @@ impl Conversation {
             protocol: None,
             last_context: None,
             web_asks: HashMap::new(),
+            user_asks: HashMap::new(),
             web_tools: None,
         };
         Self {
@@ -302,6 +314,16 @@ impl Conversation {
         let (_, tx) = g.web_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
         // A closed receiver means the turn ended first; the answer is moot.
         let _ = tx.send(answer);
+        Ok(())
+    }
+
+    /// The person's reply to the `request_user_action` card of `call_id`. The
+    /// turn is waiting for exactly this.
+    pub fn answer_user_action(&self, call_id: &str, reply: UserReply) -> Result<(), OpError> {
+        let mut g = self.shared.lock();
+        let tx = g.user_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
+        // A closed receiver means the turn ended first; the reply is moot.
+        let _ = tx.send(reply);
         Ok(())
     }
 
@@ -512,6 +534,7 @@ impl Conversation {
     fn cut(&self, g: &mut Inner) {
         g.cancel.store(true, Ordering::SeqCst);
         g.web_asks.clear();
+        g.user_asks.clear();
         if let Some(handle) = g.abort.take() {
             handle.abort();
         }

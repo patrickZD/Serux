@@ -22,12 +22,12 @@ use crate::conversation::Shared;
 use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{
-    action_output_window, parse_exec, ExecTool, ReadActionOutput, ReadTool, RunCommand, ToolEnv,
-    ToolOutput, READ_FAILED, REDACTION_FAILED,
+    action_output_window, parse_exec, ExecTool, ReadActionOutput, ReadTool, RequestUserAction,
+    RunCommand, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED,
 };
 use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
-use crate::web::ask::{WebAnswer, WebAsk, WebAskKind};
+use crate::web::ask::{UserReply, WebAnswer, WebAsk, WebAskKind};
 use crate::web::gate::{AskKind, Consent};
 use crate::web::run::run as web_run;
 use crate::web::text as web_text;
@@ -50,7 +50,12 @@ enum Work {
 fn is_exec_tool(name: &str) -> bool {
     matches!(
         name,
-        "run_command" | "read_action_output" | "send_keys" | "wait_for" | "login"
+        "run_command"
+            | "read_action_output"
+            | "send_keys"
+            | "wait_for"
+            | "login"
+            | "request_user_action"
     )
 }
 
@@ -91,7 +96,9 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     } else {
         Work::Read(ReadTool::parse(name, input).map_err(|e| e.0)?)
     };
-    if !has_device {
+    // Asking the person to do something needs no connection.
+    let needs_device = !matches!(work, Work::Exec(ExecTool::RequestUserAction(_)));
+    if needs_device && !has_device {
         return Err(NO_DEVICE_TEXT.to_owned());
     }
     Ok(work)
@@ -204,6 +211,15 @@ pub(crate) async fn run_pending(
             }
             Plan::Run(Run {
                 call_id,
+                work: Work::Exec(ExecTool::RequestUserAction(call)),
+                ..
+            }) => {
+                let ctx = Ctx { shared, gen, port };
+                let outcome = user_action(&ctx, &call_id, call).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
+            Plan::Run(Run {
+                call_id,
                 work: Work::Exec(tool),
                 max_bytes,
             }) if is_console_call(&tool) => {
@@ -303,10 +319,12 @@ async fn ask(ctx: &Ctx<'_>, web: &WebEnv, call_id: &str, kind: &AskKind) -> WebA
         AskKind::FirstUse => WebAsk {
             kind: WebAskKind::FirstUse,
             subject: web.settings().provider_name.clone(),
+            detail: None,
         },
         AskKind::Domain { domain } => WebAsk {
             kind: WebAskKind::Domain,
             subject: domain.clone(),
+            detail: None,
         },
     };
     let waiting = ctx.shared.open_ask(call_id, view.kind);
@@ -437,6 +455,60 @@ async fn run_command(
         RunReply::Rejected(why) => rejection_output(&why),
     };
     sealed(&*env.redactor, output)
+}
+
+/// Longest reply of the person passed on to the model, in characters.
+const MAX_REPLY_CHARS: usize = 2000;
+
+/// `request_user_action`: put the card on the call, wait for the person, and hand
+/// their words back. The turn waits here; a stop ends the task, which ends the
+/// wait (RL-05). Nothing is sent to a device, and the reply is the person's own
+/// words, redacted like everything else that goes to the model (RL-08).
+async fn user_action(ctx: &Ctx<'_>, call_id: &str, call: RequestUserAction) -> Outcome {
+    // Opened before the card shows the question, so a reply cannot come too early.
+    let waiting = ctx.shared.open_user_ask(call_id);
+    let ask = WebAsk {
+        kind: WebAskKind::UserAction,
+        subject: call.instruction,
+        detail: Some(call.expected_observation),
+    };
+    ctx.shared.turn_step(
+        ctx.gen,
+        TurnStep::WebAsking {
+            call_id: call_id.to_owned(),
+            ask,
+        },
+    );
+    // A dropped card (the window went away, a stop) counts as "can't do it".
+    let reply = waiting.await.unwrap_or(UserReply {
+        done: false,
+        text: String::new(),
+    });
+    ctx.shared.turn_step(
+        ctx.gen,
+        TurnStep::WebAnswered {
+            call_id: call_id.to_owned(),
+        },
+    );
+    let status = if reply.done { "done" } else { "declined" };
+    let said: String = reply.text.trim().chars().take(MAX_REPLY_CHARS).collect();
+    let said = if said.is_empty() {
+        "（没有补充）".to_owned()
+    } else {
+        said
+    };
+    let text = format!("状态：{status}\n用户回复：{said}");
+    let content = Redacted::through(ctx.port.redactor(), &text)
+        .unwrap_or_else(|_| Redacted::fixed(REDACTION_FAILED));
+    Outcome {
+        content,
+        is_error: false,
+        summary: if reply.done {
+            "已完成".to_owned()
+        } else {
+            "无法完成".to_owned()
+        },
+    }
 }
 
 /// `send_keys`, `wait_for` or `login`, handed to the app like a command. The

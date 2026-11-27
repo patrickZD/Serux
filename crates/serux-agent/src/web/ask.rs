@@ -12,6 +12,9 @@ pub enum WebAskKind {
     FirstUse,
     /// "Read <domain>?"
     Domain,
+    /// `request_user_action` (DESIGN.md 4.9.2): the person is asked to do
+    /// something physical. `subject` is what to do, `detail` what to expect.
+    UserAction,
 }
 
 /// What a tool card says while it waits. `subject` is the service name or the
@@ -20,6 +23,19 @@ pub enum WebAskKind {
 pub struct WebAsk {
     pub kind: WebAskKind,
     pub subject: String,
+    /// What the person should see afterwards. Only `UserAction` has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The person's answer to a `UserAction` card: which button, and what they
+/// typed. The text goes to the model, redacted, as the person wrote it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct UserReply {
+    /// `true` for "done", `false` for "can't do it".
+    pub done: bool,
+    #[serde(default)]
+    pub text: String,
 }
 
 /// The buttons. `Allow` and `Deny` answer the first-use question; `AllowOnce`,
@@ -39,6 +55,8 @@ impl WebAnswer {
         match kind {
             WebAskKind::FirstUse => matches!(self, WebAnswer::Allow | WebAnswer::Deny),
             WebAskKind::Domain => !matches!(self, WebAnswer::Allow),
+            // Answered with a `UserReply`, never with one of the four buttons.
+            WebAskKind::UserAction => false,
         }
     }
 }
