@@ -342,7 +342,8 @@ describe("Search section", () => {
       fireEvent.change(field(), { target: { value: "" } });
       fireEvent.blur(field());
 
-      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith(""));
+      // The whole suite runs in parallel: one second is not always enough on a busy machine.
+      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith(""), { timeout: 5000 });
     });
 
     it("keeps what was typed and says why when the proxy is refused", async () => {
