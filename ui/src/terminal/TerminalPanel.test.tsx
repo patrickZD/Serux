@@ -1308,8 +1308,10 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
           connections: [{ id: "com:a", kind: "serial" as const, displayName: "COM5", defaultFileName: "x" }],
         },
       ]),
-      search: vi.fn(async (_s: string, _c: string, query: string) => ({
-        hits: lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase())),
+      search: vi.fn(async (_s: string, _c: string, query: string, options?: { regex?: boolean }) => ({
+        hits: lines.filter((l) =>
+          options?.regex === true ? new RegExp(query, "i").test(l.text) : l.text.toLowerCase().includes(query.toLowerCase()),
+        ),
         truncated: false,
       })),
       window: vi.fn(async (_s: string, _c: string, from: number, count: number) =>

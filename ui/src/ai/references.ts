@@ -129,13 +129,37 @@ export function searchQuery(rows: readonly string[]): string {
   return (rows.find((r) => r !== "") ?? "").trim().slice(0, MAX_QUERY_CHARS).trim();
 }
 
+/** One colour or cursor sequence, as the record keeps it: the characters `\x1B[01;32m`. */
+const ESCAPE = String.raw`\\x1B\[[0-9;?]*[ -/]*[@-~]`;
+/** The most runs of the first row the search pattern spells out; the rest is checked by `matchRange`. */
+const MAX_PATTERN_RUNS = 18;
+
 /**
- * A record line made comparable with a screen row: color and cursor sequences,
- * which the record keeps as `\x1B[...` text, are dropped and runs of white space
- * (a tab is spread over spaces on screen) become one space.
+ * What is looked up in the record for a selection: a pattern for the first row
+ * that lets colour sequences sit anywhere between its words. A shell prompt is
+ * drawn in colour, so its record line has escapes inside `user@host:~$` and a
+ * plain text search never finds it. The pattern only has to find the candidates;
+ * `matchRange` then compares every row exactly.
+ */
+export function searchPattern(rows: readonly string[]): string {
+  const first = (rows.find((r) => r !== "") ?? "").trim().slice(0, MAX_QUERY_CHARS);
+  const runs = first.match(/\s+|[A-Za-z0-9_]+|[^\sA-Za-z0-9_]/g) ?? [];
+  const between = `(?:${ESCAPE})*`;
+  return runs
+    .slice(0, MAX_PATTERN_RUNS)
+    .map((run) => (/^\s/.test(run) ? String.raw`\s+` : run.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .join(between);
+}
+
+/**
+ * A record line made comparable with a screen row: color and cursor sequences
+ * and the window title a prompt sets, which the record keeps as `\x1B...` text,
+ * are dropped and runs of white space (a tab is spread over spaces on screen)
+ * become one space.
  */
 export function normalizeRecord(text: string): string {
   return text
+    .replace(/\\x1B\].*?(?:\\x07|\\x1B\\\\)/g, "")
     .replace(/\\x1B\[[0-9;?]*[ -/]*[@-~]/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -268,8 +292,8 @@ export async function locateSelection(
     if (session === undefined) {
       return { ok: false, reason: "no_session" };
     }
-    const options = { caseSensitive: false, wholeWord: false, regex: false };
-    const found = await api.search(session.sessionName, connection, searchQuery(rows), options);
+    const options = { caseSensitive: false, wholeWord: false, regex: true };
+    const found = await api.search(session.sessionName, connection, searchPattern(rows), options);
     const candidates = ordered(found.hits, selectionMs);
     if (candidates.length === 0) {
       return { ok: false, reason: "no_hit" };

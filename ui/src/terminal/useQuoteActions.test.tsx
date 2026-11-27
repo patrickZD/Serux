@@ -26,8 +26,10 @@ function api(over: Partial<RecordApi> & { rows?: RecordLine[] } = {}): RecordApi
   const rows = over.rows ?? [];
   return {
     list: async () => [SESSION],
-    search: async (_s, _c, query) => ({
-      hits: rows.filter((l) => l.text.toLowerCase().includes(query.toLowerCase())),
+    search: async (_s, _c, query, options) => ({
+      hits: rows.filter((l) =>
+        options.regex ? new RegExp(query, "i").test(l.text) : l.text.toLowerCase().includes(query.toLowerCase()),
+      ),
       truncated: false,
     }),
     window: async (_s, _c, from, count) => rows.filter((l) => l.line >= from).slice(0, count),

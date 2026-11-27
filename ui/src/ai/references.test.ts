@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ExportSession, RecordApi, RecordLine } from "../export/api";
-import { MAX_SELECTION_ROWS, locateSelection, matchRange, normalizeRecord, searchQuery, selectionRows, toRefs, type ReferenceCard, checkQuote, quoteCard, sameCard } from "./references";
+import { MAX_SELECTION_ROWS, locateSelection, matchRange, normalizeRecord, searchPattern, searchQuery, selectionRows, toRefs, type ReferenceCard, checkQuote, quoteCard, sameCard } from "./references";
 
 const CONN = "serial:COM5";
 
@@ -31,7 +31,9 @@ function fakeRecords(lines: RecordLine[], sessions: ExportSession[] = [SESSION])
     list: async () => sessions,
     search: async (session, connection, query, options) => {
       calls.push(`search:${query}:${JSON.stringify(options)}`);
-      const hits = lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase()));
+      const hits = options.regex
+        ? lines.filter((l) => new RegExp(query, "i").test(l.text))
+        : lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase()));
       return { hits: hits.slice(0, 200), truncated: hits.length > 200 };
     },
     window: async (session, connection, from, count) => {
@@ -60,6 +62,52 @@ describe("searchQuery", () => {
 describe("normalizeRecord", () => {
   it("drops color escapes as the record writes them and folds white space", () => {
     expect(normalizeRecord("\\x1B[0;32mOK\\x1B[0m   done\t.")).toBe("OK done .");
+  });
+});
+
+describe("a prompt the shell draws in colour, as the record keeps it", () => {
+  // Ubuntu's default prompt: a window title, then green user@host, blue path.
+  const PROMPT =
+    "\\x1B[?2004h\\x1B]0;astribot@rk3588: ~\\x07\\x1B[01;32mastribot@rk3588\\x1B[00m:\\x1B[01;34m~\\x1B[00m$ ip -br a";
+  const OUTPUT = [
+    "lo               UNKNOWN        127.0.0.1/8 ::1/128 ",
+    "eno1             DOWN           ",
+    "wlan0            UP             10.12.111.90/22 ",
+  ];
+
+  it("drops a window title as well as colours", () => {
+    expect(normalizeRecord(PROMPT)).toBe("astribot@rk3588:~$ ip -br a");
+  });
+
+  it("is found by a pattern that lets escapes sit between the words, and by nothing plainer", () => {
+    const re = new RegExp(searchPattern(["astribot@rk3588:~$ ip -br a"]), "i");
+    expect(re.test(PROMPT)).toBe(true);
+    expect(re.test("astribot@rk3588:~$ ls")).toBe(false);
+    expect(PROMPT.toLowerCase().includes("astribot@rk3588:~$ ip -br a")).toBe(false);
+  });
+
+  it("a selection that starts on the prompt row is located (the bar said it could not)", async () => {
+    const api = fakeRecords(record([PROMPT, ...OUTPUT, "astribot@rk3588:~$ "]));
+    const selected = ["astribot@rk3588:~$ ip -br a", "lo UNKNOWN 127.0.0.1/8 ::1/128", "eno1 DOWN", "wlan0 UP 10.12.111.90/22"];
+    const out = await locateSelection(api, CONN, selected.join("\n"), null);
+    expect(out.ok).toBe(true);
+    if (out.ok) {
+      expect([out.card.fromLine, out.card.count]).toEqual([0, 4]);
+    }
+  });
+
+  it("a single prompt row is located too", async () => {
+    const api = fakeRecords(record(["boot", PROMPT, OUTPUT[0] ?? ""]));
+    const out = await locateSelection(api, CONN, "astribot@rk3588:~$ ip -br a", null);
+    expect(out.ok).toBe(true);
+  });
+
+  it("the pattern stays inside the limit of the search and does not read a dot as any character", () => {
+    const long = searchPattern(["a".repeat(150) + " b.c " + "d".repeat(150)]);
+    expect(long.length).toBeLessThanOrEqual(1000);
+    const re = new RegExp(searchPattern(["a.b"]), "i");
+    expect(re.test("axb")).toBe(false);
+    expect(re.test("a.b")).toBe(true);
   });
 });
 
@@ -107,7 +155,7 @@ describe("locateSelection", () => {
       lines: ["Error: timeout", "retry 2"],
       bytes: "Error: timeout\nretry 2".length,
     });
-    expect(api.calls[0]).toContain('"caseSensitive":false,"wholeWord":false,"regex":false');
+    expect(api.calls[0]).toContain('"caseSensitive":false,"wholeWord":false,"regex":true');
   });
 
   // AC-178: the maintainer selected a path in the middle of a row and got "cannot locate".
