@@ -1800,6 +1800,14 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **“不再询问”（`ai_remember.rs`，`serux-policy/remember.rs`）。** 规则从批准的命令生成，不读模型文字：表内命令得到条目词加 `*`（`systemctl restart *`），表外的 U 命令只得到批准时的完整词（不带 `*`）。含多个命令、重定向、动态词（`$`、通配符）的行不生成规则，R2、R3 也不生成。规则 ID 由模式决定，重复选择只会替换。先写 `rule.changed`，写不进去就不生成规则，已批准的命令照常执行。设备层写入 `devices.json` 的设备档案（`CatalogState::add_device_rule`）；会话层只在内存里，放在 `ConversationFiles`，跨回合保留，新对话、恢复别的对话和应用退出时清空（维护者 2026-11-27 决定）。
 - **已知缺口。** `shell_dirty` 时命令仍直接被拒绝，所以卡片上的 `dirty` 提示目前不会出现，等 AC-165 后半（等待输入清空）做完才有用。停止到卡片消失的端到端时延由 T142 测。
 
+**实现细节（T140）。** `run_command`、`send_keys`、`login` 在对话里是一行步骤行（`actionRow.ts`、`actionStatus.ts`、`ActionBody.tsx`），状态按 §3.5 的 12 个，窗口只读后端写进工具结果的内容，不读模型的文字。
+- **状态怎么读。** 结果里的 `状态：<词>` 行（`exec_result.rs` 和 `console_actions.rs` 写，两处有测试钉住格式）给出 `succeeded`、`failed`、`completed`、`timed_out`、`cancelled`、`unknown`；`成功` 但没有退出码的按 `unknown` 显示（RL-09）。没发出的命令返回 `错误：<code>`：`rejected_by_user`、`user_cancelled` 是 `rejected`，`auth_failed` 是 `failed`，其余（`observe_mode`、`console_state`、`forbidden`、`rule_denied`、`busy`、`audit_failed` 等）都是 `denied`。读不出状态的一律 `unknown`，不会显示成功。
+- **不是从结果读的。** `proposed` 是入参还在流入；`awaiting_approval` 是这条调用的审批卡片开着（卡片事件带 `callId`，窗口用它对上步骤行）；`running` 是已批准、还没有结果。回合结束时仍没有结果的调用：入参没收齐是 `cancelled`，已经在执行是 `unknown`。`queued` 没有数据来源（后端不暴露“等写入权”），所以目前不会出现，文字已备好。
+- **显示。** 标签是命令原文（超过 120 字符截断，展开后是全文）；`send_keys` 写“按键 …”；`login` 只写“登录”，不显示凭据引用名。右侧是状态词，只有 `succeeded` 是绿色并带勾，`completed` 注明“退出码不可得”，`timed_out` 和 `unknown` 用橙色，`failed` 红色，等待批准黄色，执行中蓝色，其余灰色。运行中仍有“停止”按钮（RL-05）。
+- **展开。** 命令原文、风险等级、判定来源（谁放行，命中规则则带规则 ID）、退出码、耗时、输出的头和尾；没发出的命令没有退出码和耗时，只显示回给模型的那段话。全部是文本（RL-15）。
+- **读屏。** 每个动作行有自己的 `aria-live="polite"` 区域，状态从未结束变成结束时读一句“<命令>：<状态>”，一行出现时就已经结束的不读。
+- **范围外。** `wait_for` 和 `read_action_output` 不是动作，仍按原来的读取步骤显示。
+
 联网工具 `web_search`、`web_fetch`（v0.2.1，不发送字节，不经 `serux-policy`，经 `WebGate`）见 §4.9.14。只有配置并启用了搜索服务时它们才进工具集。
 
 #### 4.9.3 上下文组装

@@ -906,6 +906,30 @@
       "send": "Send anyway",
       "cancel": "Cancel"
     },
+    "action": {
+      "bare": "Command",
+      "keys": "Keys {{keys}}",
+      "login": "Log in",
+      "decision": "Decision",
+      "exit": "Exit code",
+      "time": "Time",
+      "noExit": "No exit code",
+      "said": "{{what}}: {{state}}",
+      "state": {
+        "proposed": "Proposed",
+        "awaiting_approval": "Awaiting approval",
+        "denied": "Denied",
+        "rejected": "Rejected",
+        "queued": "Queued",
+        "running": "Running",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "completed": "Completed",
+        "timed_out": "Timed out",
+        "cancelled": "Cancelled",
+        "unknown": "Unknown"
+      }
+    },
     "approval": {
       "title": "Pending approval",
       "target": "Target",

@@ -18,28 +18,32 @@ use crate::ai_approve::{Answer, Approvals, Card, Remember};
 
 pub const APPROVAL_EVENT: &str = "ai-approval";
 
+/// What the window shows for one card. The nonce goes to the window alone.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenCard {
+    pub action_id: String,
+    pub nonce: String,
+    pub call_id: String,
+    pub connection: String,
+    pub channel: String,
+    pub dirty: bool,
+    pub can_remember: bool,
+    pub risk: String,
+    pub strong: bool,
+    pub command: String,
+    pub purpose: String,
+    pub expected_effect: String,
+    pub rollback: Option<String>,
+}
+
 /// What the window is told, camelCase as in `ui/src/ai/api.ts`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ApprovalEvent {
     /// A card to show. A card with the same `action_id` replaces the old one
     /// (an edit that raised the risk).
-    #[serde(rename_all = "camelCase")]
-    Open {
-        action_id: String,
-        nonce: String,
-        call_id: String,
-        connection: String,
-        channel: String,
-        dirty: bool,
-        can_remember: bool,
-        risk: String,
-        strong: bool,
-        command: String,
-        purpose: String,
-        expected_effect: String,
-        rollback: Option<String>,
-    },
+    Open(Box<OpenCard>),
     /// The card is gone without an answer from the window (stop, cancel).
     #[serde(rename_all = "camelCase")]
     Closed { action_id: String },
@@ -140,7 +144,7 @@ impl Approvals for ApprovalDesk {
         // Registered before the window hears of the card, so an answer cannot
         // come too early.
         lock(&self.waiting).insert(id.clone(), tx);
-        (self.emit)(ApprovalEvent::Open {
+        (self.emit)(ApprovalEvent::Open(Box::new(OpenCard {
             action_id: id.clone(),
             nonce: card.nonce.clone(),
             call_id: card.call_id.clone(),
@@ -154,7 +158,7 @@ impl Approvals for ApprovalDesk {
             purpose: card.purpose.clone(),
             expected_effect: card.expected_effect.clone(),
             rollback: card.rollback.clone(),
-        });
+        })));
         let shown = Shown {
             id,
             waiting: Arc::clone(&self.waiting),

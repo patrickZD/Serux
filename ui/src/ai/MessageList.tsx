@@ -42,6 +42,8 @@ interface ViewProps {
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   onStop?: () => void;
   connectionName?: (id: string) => string | null;
+  /** A card of this call waits for the person. */
+  awaiting: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ const MessageView = memo(function MessageView({
   onAnswerUserAction,
   onStop,
   connectionName,
+  awaiting,
 }: ViewProps) {
   const { t } = useTranslation();
   switch (item.kind) {
@@ -95,6 +98,7 @@ const MessageView = memo(function MessageView({
           onAnswerWeb={onAnswerWeb}
           onAnswerUserAction={onAnswerUserAction}
           connectionName={connectionName}
+          awaiting={awaiting}
         />
       );
     case "notice":
@@ -147,6 +151,8 @@ export interface MessageListProps {
   onStop?: () => void;
   /** The tab name of a connection, for the step rows. */
   connectionName?: (id: string) => string | null;
+  /** The calls a card of which waits for the person; their rows say so. */
+  awaitingCalls?: ReadonlySet<string>;
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
@@ -158,6 +164,7 @@ export function MessageList({
   onNewChat,
   onStop,
   connectionName,
+  awaitingCalls,
 }: MessageListProps) {
   const { t } = useTranslation();
   const live = chat.phase !== "idle";
@@ -176,6 +183,7 @@ export function MessageList({
             onAnswerUserAction={onAnswerUserAction}
             onStop={onStop}
             connectionName={connectionName}
+            awaiting={item.kind === "tool_call" && (awaitingCalls?.has(item.callId) ?? false)}
           />
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.

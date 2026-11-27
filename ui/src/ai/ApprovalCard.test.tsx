@@ -11,6 +11,7 @@ import type { ApprovalCardData } from "./approval";
 const card = (over: Partial<ApprovalCardData> = {}): ApprovalCardData => ({
   actionId: "a1",
   nonce: "n-1",
+  callId: "call-1",
   connection: "c1",
   channel: "serial",
   risk: "R1",

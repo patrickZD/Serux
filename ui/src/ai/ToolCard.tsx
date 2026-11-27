@@ -1,7 +1,10 @@
-import { memo, useId, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
+import { ActionBody } from "./ActionBody";
+import { actionAnnouncement, actionMeta, isFinal } from "./actionRow";
+import { actionState, isAction, type ActionState } from "./actionStatus";
 import type { WebAnswer } from "./api";
 import { headAndTail } from "./headAndTail";
 import { STEP_ICON, canOpen, isMuted, rowPhase, stepKind, stepLabel, stepMeta, type RowPhase, type ToolItem } from "./steps";
@@ -146,9 +149,22 @@ function StepBody({ item, id }: { item: ToolItem; id: string }) {
 }
 
 /** The parts of a row after its label: the figures, then a spinner and Stop, a tick, or the fold arrow. */
-function RowEnd({ item, phase, open, onStop }: { item: ToolItem; phase: RowPhase; open: boolean; onStop?: () => void }) {
+function RowEnd({
+  item,
+  phase,
+  open,
+  onStop,
+  state,
+}: {
+  item: ToolItem;
+  phase: RowPhase;
+  open: boolean;
+  onStop?: () => void;
+  /** The state of an action; `null` for every other step. */
+  state: ActionState | null;
+}) {
   const { t, i18n } = useTranslation();
-  const meta = stepMeta(t, item, phase, i18n.language);
+  const meta = state === null ? stepMeta(t, item, phase, i18n.language) : actionMeta(t, state);
   return (
     <>
       <span className="srx-ai__stp-gap" />
@@ -159,7 +175,7 @@ function RowEnd({ item, phase, open, onStop }: { item: ToolItem; phase: RowPhase
           {t("ai.step.stop")}
         </button>
       )}
-      {phase === "done" && (
+      {(state === null ? phase === "done" : state === "succeeded") && (
         <span className="srx-ai__stp-ok">
           <Icon name="stepCheck" size={12} />
         </span>
@@ -183,6 +199,8 @@ export interface ToolCardProps {
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   /** The name of a connection's tab, or null when it is not open. */
   connectionName?: (id: string) => string | null;
+  /** A card of this call waits for the person (an action row then says so). */
+  awaiting?: boolean;
 }
 
 /**
@@ -199,6 +217,7 @@ export const ToolCard = memo(function ToolCard({
   onAnswerWeb,
   onAnswerUserAction,
   connectionName,
+  awaiting = false,
 }: ToolCardProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -206,6 +225,8 @@ export const ToolCard = memo(function ToolCard({
   const phase = rowPhase(item, live);
   const openable = canOpen(item, phase);
   const kind = stepKind(item.name);
+  const state = isAction(item.name) ? actionState(item, { live, awaiting }) : null;
+  const said = useActionAnnouncement(item, state);
   const className = `srx-ai__stp srx-ai__stp--${kind} srx-ai__stp--${phase}${isMuted(item, phase) ? " srx-ai__stp--muted" : ""}`;
   const inner = (
     <>
@@ -213,7 +234,7 @@ export const ToolCard = memo(function ToolCard({
         <Icon name={STEP_ICON[kind]} size={14} />
       </span>
       <span className="srx-ai__stp-lb">{stepLabel(t, item, phase, connectionName)}</span>
-      <RowEnd item={item} phase={phase} open={open && openable} onStop={onStop} />
+      <RowEnd item={item} phase={phase} open={open && openable} onStop={onStop} state={state} />
     </>
   );
   // A request for the person to act is the card alone while it waits, as figure 15
@@ -242,7 +263,32 @@ export const ToolCard = memo(function ToolCard({
       )}
       {phase === "asking" && <StepAsk item={item} onAnswer={onAnswerWeb ?? (() => {})} />}
       {phase === "done" && kind === "user" && <UserActionReply item={item} />}
-      {open && openable && <StepBody item={item} id={bodyId} />}
+      {open && openable && state === null && <StepBody item={item} id={bodyId} />}
+      {open && openable && state !== null && <ActionBody item={item} id={bodyId} state={state} />}
+      {state !== null && (
+        <span className="srx-ai__sr srx-ai__stp-sr" aria-live="polite">
+          {said}
+        </span>
+      )}
     </div>
   );
 });
+
+/**
+ * The sentence a screen reader hears when an action ends (DESIGN.md 3.6.1). Said
+ * once, on the change from a state that is not final to one that is; an action
+ * that was already over when the row appeared is not announced.
+ */
+function useActionAnnouncement(item: ToolItem, state: ActionState | null): string {
+  const { t } = useTranslation();
+  const [said, setSaid] = useState("");
+  const before = useRef(state);
+  useEffect(() => {
+    const was = before.current;
+    before.current = state;
+    if (state !== null && was !== null && was !== state && !isFinal(was) && isFinal(state)) {
+      setSaid(actionAnnouncement(t, item, state));
+    }
+  }, [state, item, t]);
+  return said;
+}

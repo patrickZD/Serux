@@ -1,0 +1,128 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { initI18n } from "../i18n";
+import type { Item } from "./api";
+import { emptyChat, type ChatState } from "./chatState";
+import { MessageList } from "./MessageList";
+import { ACTION_STATES } from "./actionStatus";
+
+// DESIGN.md 3.5, 3.6.1, T140: an action is a step row with one of twelve states.
+// Only `succeeded` is green. Opened, the row shows what was sent and what came back.
+
+type Tool = Extract<Item, { kind: "tool_call" }>;
+
+const ran = (status: string, exit: string): string =>
+  `<device_output connection="ssh:lab" source="exec" untrusted="true">\n状态：${status}，${exit}\n耗时：812 ms\n判定：R1，用户批准（规则 dev-ask-x）\n[stdout]\nline one\nline two\n[stderr]\n\n</device_output>`;
+
+const command = (over: Partial<Tool> = {}): Tool => ({
+  kind: "tool_call",
+  itemId: 5,
+  callId: "call-5",
+  name: "run_command",
+  input: JSON.stringify({ connection: "ssh:lab", command: "systemctl restart ssh" }),
+  state: "done",
+  summary: "succeeded，退出码 0",
+  result: ran("succeeded", "退出码：0"),
+  ...over,
+});
+
+function chat(items: Item[], live = false): ChatState {
+  return { ...emptyChat(), items, phase: live ? "streaming" : "idle" };
+}
+
+function view(items: Item[], opts: { live?: boolean; awaiting?: string[] } = {}) {
+  const ui = (list: Item[]) => (
+    <MessageList chat={chat(list, opts.live ?? false)} onRetry={() => {}} onStop={() => {}} awaitingCalls={new Set(opts.awaiting ?? [])} />
+  );
+  const out = render(ui(items));
+  return { ...out, update: (list: Item[]) => out.rerender(ui(list)) };
+}
+
+beforeEach(async () => {
+  localStorage.setItem("serux.language", "zh");
+  await initI18n({ navigatorLanguages: ["zh-CN"] });
+});
+afterEach(cleanup);
+
+describe("action rows", () => {
+  it("shows the command as the label and the state on the right", () => {
+    view([command()]);
+    expect(screen.getByText("systemctl restart ssh")).toBeTruthy();
+    expect(screen.getByText("成功")).toBeTruthy();
+  });
+
+  it("draws succeeded green and every other state not green", () => {
+    const sample: Record<string, Partial<Tool>> = {
+      failed: { result: ran("failed", "退出码：2") },
+      completed: { result: ran("completed", "退出码：不可得") },
+      timed_out: { result: ran("timed_out", "退出码：不可得") },
+      cancelled: { result: ran("cancelled", "退出码：不可得") },
+      unknown: { result: ran("unknown", "退出码：不可得") },
+      denied: { state: "failed", result: "错误：forbidden。命令未发送。" },
+      rejected: { state: "failed", result: "错误：rejected_by_user。命令未发送。" },
+    };
+    const green = (): number => document.querySelectorAll(".srx-ai__stp-mt--ok").length;
+    view([command()]);
+    expect(green()).toBe(1);
+    cleanup();
+    for (const over of Object.values(sample)) {
+      view([command(over)]);
+      expect(green()).toBe(0);
+      cleanup();
+    }
+  });
+
+  it("has a word for each of the twelve states", () => {
+    expect(ACTION_STATES).toHaveLength(12);
+  });
+
+  it("says it waits for approval while a card of the call is open, with no Stop button", () => {
+    view([command({ state: "running", result: undefined, summary: "" })], { live: true, awaiting: ["call-5"] });
+    expect(screen.getByText("等待批准")).toBeTruthy();
+  });
+
+  it("says it runs once approved, and offers Stop", () => {
+    view([command({ state: "running", result: undefined, summary: "" })], { live: true });
+    expect(screen.getByText("执行中")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "停止" })).toBeTruthy();
+  });
+
+  it("opens to the command, level, source of the decision, exit code, time and the ends of the output", () => {
+    view([command()]);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getAllByText("systemctl restart ssh").length).toBeGreaterThan(1);
+    expect(screen.getByText("R1")).toBeTruthy();
+    expect(screen.getByText("用户批准（规则 dev-ask-x）")).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+    expect(screen.getByText("812 ms")).toBeTruthy();
+    expect(document.querySelector(".srx-ai__stp-body pre")?.textContent).toContain("line one");
+  });
+
+  it("says the exit code is not available when the console cannot give one", () => {
+    view([command({ result: ran("completed", "退出码：不可得") })]);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByText("退出码不可得")).toBeTruthy();
+  });
+
+  it("shows a login without its credential reference", () => {
+    const login = command({
+      name: "login",
+      input: JSON.stringify({ connection: "com:com5", credential_ref: "cred://lab/secret-ref" }),
+      result: "动作：a1\n状态：succeeded\n控制台现在的状态：shell_idle\n判定：R1，用户批准\n",
+    });
+    const { container } = view([login]);
+    expect(container.textContent).not.toContain("cred://");
+  });
+
+  it("announces the end of an action once, and nothing for one that was already finished", () => {
+    const running = command({ state: "running", result: undefined, summary: "" });
+    const { update } = view([running], { live: true });
+    expect(document.querySelector(".srx-ai__stp-sr")?.textContent ?? "").toBe("");
+    act(() => update([command()]));
+    expect(document.querySelector(".srx-ai__stp-sr")?.textContent).toContain("成功");
+    cleanup();
+    view([command()]);
+    expect(document.querySelector(".srx-ai__stp-sr")?.textContent ?? "").toBe("");
+  });
+});

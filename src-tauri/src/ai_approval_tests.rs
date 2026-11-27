@@ -50,7 +50,7 @@ async fn card_is_opened_then_answer_resolves_the_wait() {
     tokio::task::yield_now().await;
     assert!(matches!(
         seen.lock().unwrap().first(),
-        Some(ApprovalEvent::Open { action_id, nonce, .. }) if action_id == "a1" && nonce == "n-1"
+        Some(ApprovalEvent::Open(c)) if c.action_id == "a1" && c.nonce == "n-1"
     ));
     desk.answer(
         "a1",
@@ -130,4 +130,39 @@ async fn unknown_and_second_answers_are_refused() {
     assert_eq!(desk.answer("a4", reject()), Ok(()));
     assert_eq!(desk.answer("a4", reject()), Err(AnswerError::Unknown));
     let _ = waiter.await;
+}
+
+#[test]
+fn the_event_has_the_names_the_window_reads() {
+    let (desk, seen) = desk();
+    drop(desk.ask(card("a9"), never()));
+    let open = seen.lock().unwrap()[0].clone();
+    let json = serde_json::to_value(&open).unwrap();
+    let mut keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "actionId",
+            "callId",
+            "canRemember",
+            "channel",
+            "command",
+            "connection",
+            "dirty",
+            "expectedEffect",
+            "kind",
+            "nonce",
+            "purpose",
+            "risk",
+            "rollback",
+            "strong"
+        ]
+    );
+    assert_eq!(json["kind"], "open");
 }

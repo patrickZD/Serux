@@ -2,17 +2,25 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
+import type { AiApi } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
+import { useApprovals } from "./useApprovals";
 import { createFakeAi } from "./fakeApi";
 import type { ApprovalEvent } from "./approval";
 
 // AC-167: a card waits until it is answered or stopped; an answer goes to the
 // backend with the nonce of the card shown.
 
+function Stack({ api, connectionName }: { api: AiApi; connectionName?: (id: string) => string | null }) {
+  const approvals = useApprovals(api);
+  return <ApprovalStack approvals={approvals} connectionName={connectionName} />;
+}
+
 const open = (over: Partial<Extract<ApprovalEvent, { kind: "open" }>> = {}): ApprovalEvent => ({
   kind: "open",
   actionId: "a1",
   nonce: "n-1",
+  callId: "call-1",
   connection: "c1",
   channel: "serial",
   risk: "R1",
@@ -35,7 +43,7 @@ afterEach(cleanup);
 describe("ApprovalStack", () => {
   it("shows an opened card and removes it when the backend closes it", async () => {
     const fake = createFakeAi();
-    render(<ApprovalStack api={fake} />);
+    render(<Stack api={fake} />);
     await act(async () => {});
     act(() => fake.emitApproval(open()));
     expect(screen.getByText("systemctl restart unbound")).toBeTruthy();
@@ -45,7 +53,7 @@ describe("ApprovalStack", () => {
 
   it("sends the answer and takes the card away", async () => {
     const fake = createFakeAi();
-    render(<ApprovalStack api={fake} />);
+    render(<Stack api={fake} />);
     await act(async () => {});
     act(() => fake.emitApproval(open()));
     fireEvent.click(screen.getByRole("button", { name: "批准" }));
@@ -57,7 +65,7 @@ describe("ApprovalStack", () => {
 
   it("a card shown again with a new nonce starts unticked", async () => {
     const fake = createFakeAi();
-    render(<ApprovalStack api={fake} />);
+    render(<Stack api={fake} />);
     await act(async () => {});
     act(() => fake.emitApproval(open({ strong: true, risk: "R2" })));
     fireEvent.click(screen.getByRole("checkbox"));
@@ -68,7 +76,7 @@ describe("ApprovalStack", () => {
 
   it("names the target by the tab of its connection", async () => {
     const fake = createFakeAi();
-    render(<ApprovalStack api={fake} connectionName={(id) => (id === "c1" ? "thor-dev · COM5" : null)} />);
+    render(<Stack api={fake} connectionName={(id) => (id === "c1" ? "thor-dev · COM5" : null)} />);
     await act(async () => {});
     act(() => fake.emitApproval(open()));
     expect(screen.getByText(/thor-dev · COM5/)).toBeTruthy();

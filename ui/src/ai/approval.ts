@@ -8,6 +8,8 @@ export const LEVELS = ["R0", "R1", "R2", "U"] as const;
 export interface ApprovalCardData {
   actionId: string;
   nonce: string;
+  /** The model's id of the call the card belongs to; the step row of that call waits on it. */
+  callId: string;
   /** The connection id; the window turns it into the tab name. */
   connection: string;
   /** `exec`, `terminal` or `serial`. */
@@ -52,6 +54,7 @@ export function applyApproval(cards: readonly ApprovalCardData[], event: Approva
   const card: ApprovalCardData = {
     actionId: event.actionId,
     nonce: event.nonce,
+    callId: event.callId,
     connection: event.connection,
     channel: event.channel,
     risk: event.risk,

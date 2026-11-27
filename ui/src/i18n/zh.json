@@ -906,6 +906,30 @@
       "send": "仍然发送",
       "cancel": "取消"
     },
+    "action": {
+      "bare": "命令",
+      "keys": "按键 {{keys}}",
+      "login": "登录",
+      "decision": "判定",
+      "exit": "退出码",
+      "time": "耗时",
+      "noExit": "退出码不可得",
+      "said": "{{what}}：{{state}}",
+      "state": {
+        "proposed": "待判定",
+        "awaiting_approval": "等待批准",
+        "denied": "被拒绝",
+        "rejected": "你已拒绝",
+        "queued": "排队中",
+        "running": "执行中",
+        "succeeded": "成功",
+        "failed": "失败",
+        "completed": "已完成",
+        "timed_out": "超时",
+        "cancelled": "已取消",
+        "unknown": "结果未知"
+      }
+    },
     "approval": {
       "title": "待批准",
       "target": "目标",

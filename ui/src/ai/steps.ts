@@ -4,6 +4,8 @@ import type { TFunction } from "i18next";
 
 import type { IconName } from "../theme/Icon";
 import type { Item } from "./api";
+import { actionLabel } from "./actionRow";
+import { isAction } from "./actionStatus";
 import { parseToolSummary, toolConnection } from "./toolSummary";
 import { userReplyOf } from "./userAction";
 import { fetchHost, parseFetchSummary, parseSearchSummary, searchHits, searchQuery, webErrorKey } from "./webTool";
@@ -14,7 +16,7 @@ export type ToolItem = Extract<Item, { kind: "tool_call" }>;
  * Which kind of step: terminal, web search, page read, or a request for the
  * person to act (mockup figure 15). Each has its icon and color.
  */
-export type StepKind = "term" | "srch" | "page" | "user";
+export type StepKind = "term" | "srch" | "page" | "user" | "act";
 
 /** How the row stands. A call that never ended because the turn was stopped is `interrupted`. */
 export type RowPhase = "running" | "asking" | "done" | "failed" | "interrupted";
@@ -30,12 +32,16 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   srch: "search",
   page: "stepPage",
   user: "userAction",
+  act: "terminal",
 };
 
 /** The default of `read_terminal`'s `last_n` (the tool schema). */
 const DEFAULT_LINES = 200;
 
 export function stepKind(name: string): StepKind {
+  if (isAction(name)) {
+    return "act";
+  }
   if (name === "web_search") {
     return "srch";
   }
@@ -128,6 +134,9 @@ export function stepLabel(t: TFunction, item: ToolItem, phase: RowPhase, lookup?
   const kind = stepKind(item.name);
   if (kind === "user") {
     return userActionLabel(t, item);
+  }
+  if (kind === "act") {
+    return actionLabel(t, item);
   }
   return kind === "term" ? terminalLabel(t, item, running, lookup) : webLabel(t, item, running);
 }

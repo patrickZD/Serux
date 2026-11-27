@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import type { AiApi, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
+import { useApprovals, type Approvals } from "./useApprovals";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
@@ -189,10 +190,12 @@ function List({
   conv,
   help,
   connectionName,
+  awaitingCalls,
 }: {
   conv: Conversation;
   help: boolean;
   connectionName?: (id: string) => string | null;
+  awaitingCalls: Approvals["awaitingCalls"];
 }) {
   const { t } = useTranslation();
   const chat = useFrameCoalesced(conv.chat);
@@ -236,6 +239,7 @@ function List({
               onNewChat={() => void conv.newChat()}
               onStop={stop}
               connectionName={nameOf}
+              awaitingCalls={awaitingCalls}
             />
           </ExternalLinksProvider>
         )}
@@ -308,6 +312,7 @@ export function AiPanel(props: AiPanelProps) {
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
+  const approvals = useApprovals(props.api);
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -367,9 +372,9 @@ export function AiPanel(props: AiPanelProps) {
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List conv={conv} help={help} connectionName={props.connectionName} />
+          <List conv={conv} help={help} connectionName={props.connectionName} awaitingCalls={approvals.awaitingCalls} />
           <Notes conv={conv} />
-          <ApprovalStack api={props.api} connectionName={props.connectionName} />
+          <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
           <Composer
             conv={conv}
             panelRef={panelRef}
