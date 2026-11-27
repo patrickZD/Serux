@@ -88,6 +88,7 @@ export function Composer({
   onJump,
   focusInput = false,
   onFocusDone,
+  prefill = null,
   device = null,
   mentionApi = liveMentionApi,
   panelRef,
@@ -109,6 +110,8 @@ export function Composer({
   /** Put the cursor in the box, once; `onFocusDone` is called after. */
   focusInput?: boolean;
   onFocusDone?: () => void;
+  /** Text to put in the box, such as the message a rollback went back to; a new `id` puts it again. */
+  prefill?: { text: string; id: number } | null;
 }) {
   const { t } = useTranslation();
   const ids = useId();
@@ -122,6 +125,15 @@ export function Composer({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const noPanel = useRef<HTMLElement | null>(null);
   const boxHeight = useComposerHeight(panelRef ?? noPanel);
+  const prefillId = prefill?.id ?? 0;
+  useEffect(() => {
+    if (prefill !== null) {
+      setDraft(prefill.text);
+      setCursor(prefill.text.length);
+      inputRef.current?.focus();
+    }
+    // Only a new id puts the text; the same text again after edits would overwrite them.
+  }, [prefillId]);
   useEffect(() => {
     if (focusInput) {
       inputRef.current?.focus();

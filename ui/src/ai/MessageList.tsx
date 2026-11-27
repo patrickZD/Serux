@@ -1,9 +1,12 @@
-import { Fragment, memo } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Item, WebAnswer } from "./api";
 import type { ChatState } from "./chatState";
 import { Markdown } from "./Markdown";
+import { RollbackPopover } from "./RollbackPopover";
+import type { SkippedGroup } from "./skipped";
+import type { Rollback } from "./useRollback";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { ToolCard } from "./ToolCard";
 
@@ -44,6 +47,10 @@ interface ViewProps {
   connectionName?: (id: string) => string | null;
   /** A card of this call waits for the person. */
   awaiting: boolean;
+  /** A user message with a checkpoint: the green dot opens the rollback question. */
+  onRollback?: (itemId: number) => void;
+  /** The question itself, only on the message it is open for. */
+  popover?: ReactNode;
 }
 
 /**
@@ -62,12 +69,24 @@ const MessageView = memo(function MessageView({
   onStop,
   connectionName,
   awaiting,
+  onRollback,
+  popover,
 }: ViewProps) {
   const { t } = useTranslation();
   switch (item.kind) {
     case "user":
       return (
         <div className="srx-ai__msg srx-ai__msg--user" data-item={item.itemId}>
+          {onRollback !== undefined && (
+            <button
+              type="button"
+              className="srx-ai__cp"
+              title={t("ai.rollback.title")}
+              aria-label={t("ai.rollback.title")}
+              onClick={() => onRollback(item.itemId)}
+            />
+          )}
+          {popover}
           <div className="srx-ai__who">{whoText(t("ai.you"), at, null)}</div>
           <div className="srx-ai__text">{item.text}</div>
         </div>
@@ -153,6 +172,39 @@ export interface MessageListProps {
   connectionName?: (id: string) => string | null;
   /** The calls a card of which waits for the person; their rows say so. */
   awaitingCalls?: ReadonlySet<string>;
+  /** The rollback of the open conversation (T147); without it a message has no dot. */
+  rollback?: Rollback;
+}
+
+/** Entries a rollback folded away: one line, unfolded on request. They are read-only. */
+function SkippedView({ group }: { group: SkippedGroup }) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="srx-ai__skipped">
+      <button
+        type="button"
+        className="srx-ai__skipped-head"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+      >
+        {t("ai.rollback.skipped", { count: group.items.length })}
+      </button>
+      {shown &&
+        group.items.map((item, i) => (
+          <MessageView
+            // The numbers of the folded items may be used again by the rebuilt ones.
+            key={`${item.itemId}-${i}`}
+            item={item}
+            growing={false}
+            at={null}
+            model={null}
+            live={false}
+            awaiting={false}
+          />
+        ))}
+    </div>
+  );
 }
 
 /** The items of the chat in order, then how the turn ended (DESIGN.md 3.6.1). */
@@ -165,13 +217,21 @@ export function MessageList({
   onStop,
   connectionName,
   awaitingCalls,
+  rollback,
 }: MessageListProps) {
   const { t } = useTranslation();
   const live = chat.phase !== "idle";
+  const groups = rollback?.groups ?? [];
+  const open = rollback?.open ?? null;
   return (
     <>
-      {chat.items.map((item) => (
+      {chat.items.map((item, index) => (
         <Fragment key={item.itemId}>
+          {groups
+            .filter((g) => g.at === index)
+            .map((g) => (
+              <SkippedView key={`skipped-${g.items[0]?.itemId ?? 0}-${g.items.length}`} group={g} />
+            ))}
           <MessageView
             item={item}
             growing={chat.growing === item.itemId}
@@ -184,6 +244,12 @@ export function MessageList({
             onStop={onStop}
             connectionName={connectionName}
             awaiting={item.kind === "tool_call" && (awaitingCalls?.has(item.callId) ?? false)}
+            onRollback={item.kind === "user" && rollback?.points.has(item.itemId) ? rollback.show : undefined}
+            popover={
+              open !== null && open.itemId === item.itemId && rollback !== undefined ? (
+                <RollbackPopover open={open} onConfirm={() => void rollback.confirm()} onClose={rollback.close} />
+              ) : undefined
+            }
           />
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.
@@ -193,6 +259,11 @@ export function MessageList({
           )}
         </Fragment>
       ))}
+      {groups
+        .filter((g) => g.at >= chat.items.length)
+        .map((g) => (
+          <SkippedView key={`skipped-${g.items[0]?.itemId ?? 0}-${g.items.length}`} group={g} />
+        ))}
       <TurnEnd chat={chat} onRetry={onRetry} />
     </>
   );

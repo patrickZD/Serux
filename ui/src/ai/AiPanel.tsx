@@ -15,6 +15,8 @@ import { HistoryView } from "./HistoryView";
 import { ModelPicker } from "./ModelPicker";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { MessageList } from "./MessageList";
+import { liveCheckpointApi, type CheckpointApi } from "./checkpointApi";
+import { useRollback, type Rollback } from "./useRollback";
 import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
@@ -27,6 +29,8 @@ export interface AiPanelProps {
   api: AiApi;
   /** The history list and resume; the live commands when not given. */
   history?: HistoryApi;
+  /** The checkpoint commands of the rollback dot (T147); the live commands when not given. */
+  checkpoints?: CheckpointApi;
   /** The device of the selected tab, sent with a message; `null` when there is no tab. */
   device: string | null;
   /** The endpoint saved for that device (F-DEV-07); `null` for the global default. */
@@ -192,8 +196,10 @@ function List({
   help,
   connectionName,
   awaitingCalls,
+  rollback,
 }: {
   conv: Conversation;
+  rollback: Rollback;
   help: boolean;
   connectionName?: (id: string) => string | null;
   awaitingCalls: Approvals["awaitingCalls"];
@@ -241,6 +247,7 @@ function List({
               onStop={stop}
               connectionName={nameOf}
               awaitingCalls={awaitingCalls}
+              rollback={rollback}
             />
           </ExternalLinksProvider>
         )}
@@ -332,6 +339,7 @@ export function AiPanel(props: AiPanelProps) {
   }, [registerStop]);
   const [help, setHelp] = useState(false);
   const historyApi = props.history ?? liveHistoryApi;
+  const rollback = useRollback(props.checkpoints ?? liveCheckpointApi, conv);
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
@@ -374,7 +382,7 @@ export function AiPanel(props: AiPanelProps) {
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List conv={conv} help={help} connectionName={props.connectionName} awaitingCalls={approvals.awaitingCalls} />
+          <List conv={conv} rollback={rollback} help={help} connectionName={props.connectionName} awaitingCalls={approvals.awaitingCalls} />
           <Notes conv={conv} />
           <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
           <Composer
@@ -385,6 +393,7 @@ export function AiPanel(props: AiPanelProps) {
             onJump={props.onJumpReference}
             focusInput={props.focusInput}
             onFocusDone={props.onFocusDone}
+            prefill={rollback.prefill}
             device={props.device}
             mentionApi={props.mentionApi}
             actions={{

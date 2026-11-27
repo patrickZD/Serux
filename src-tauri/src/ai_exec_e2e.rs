@@ -445,3 +445,6 @@ mod remember_e2e;
 
 #[path = "ai_stop_e2e.rs"]
 mod stop_e2e;
+
+#[path = "rollback_e2e.rs"]
+mod rollback_e2e;

@@ -921,6 +921,18 @@
       "newConversation": "Opens a new conversation"
     },
     "contextNew": "Start a new conversation",
+    "rollback": {
+      "title": "Roll back to here",
+      "messages": "{{count}} message(s) after",
+      "toolCalls": "{{count}} tool call(s)",
+      "bytes": "{{count}} byte(s) sent to devices",
+      "pending": "{{count}} action(s) waiting for approval",
+      "kept": "Commands already run on the device are not undone",
+      "confirm": "Roll back",
+      "cancel": "Cancel",
+      "failed": "The rollback did not work.",
+      "skipped": "{{count}} skipped"
+    },
     "mention": {
       "label": "Quote terminal text",
       "hint": "Up/Down select, Enter choose, Esc close",

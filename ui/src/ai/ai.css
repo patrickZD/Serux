@@ -1421,3 +1421,83 @@ button.srx-ai__stp:hover {
   font: 11.5px var(--srx-font-mono, monospace);
   overflow-wrap: anywhere;
 }
+
+/* Rollback (T147, mockup figure 5 `.msg.user .cp`): a green dot at the top left of a
+   user message; it opens the question. The folded entries are one line. */
+.srx-ai__cp {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--srx-risk-r0);
+  border: 2px solid var(--srx-bg-panel);
+  cursor: pointer;
+}
+
+.srx-ai__cp:hover,
+.srx-ai__cp:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--srx-risk-r0) 30%, transparent);
+  outline: none;
+}
+
+.srx-ai__rb {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  top: 14px;
+  width: 244px;
+  max-width: 100%;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 8px;
+  box-shadow: var(--srx-shadow-md);
+  font-size: 12px;
+}
+
+.srx-ai__rb-title {
+  font-weight: 600;
+}
+
+.srx-ai__rb-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__rb-kept {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__rb-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.srx-ai__skipped-head {
+  padding: 2px 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-ai__skipped-head:hover,
+.srx-ai__skipped-head:focus-visible {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__skipped {
+  opacity: 0.7;
+}
