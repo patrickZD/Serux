@@ -242,10 +242,11 @@ product_version: v0.3
   - 依赖：C0。文件：`crates/serux-agent/src/`、`crates/serux-store/src/`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T146）”，命令和返回形状见 §4.13.3。与验收的差异：（1）验收写“类型已在 `EventType`”不符：`checkpoint.rollback` 当时不存在，T146 在 `serux-types` 加了 `CheckpointRollback`，并允许它写进对话日志；（2）设备动作的审计事件写在设备会话里，对话看不到，所以给 `DeviceSessions` 加了观察者（`set_action_observer`，改了 `device_session.rs`、`audit_queue.rs`、`lib.rs`），用来在审批卡片出现前打 `pending_action` 并累计发往设备的字节数；（3）规模超出 M：动了 `serux-types`、`serux-agent` 的 `conversation.rs` 和 `sink.rs`（`Loaded.skipped`、`Conversation::rewind`），新增 `checkpoint.rs`、`checkpoint_state.rs`、`checkpoint_commands.rs`；（4）`message_count` 取 `chat.jsonl` 行数，§4.13.3 没写清，按最简读法；（5）新增三个命令 `checkpoint_list`、`checkpoint_impact`、`checkpoint_rollback`。未做：`checkpoint_rollback` 的整条路径（`Conversation::rewind` 加磁盘折叠）没有端到端用例，`rollback_e2e` 归 T147（需要 `ai_commands` 的测试夹具，不在本任务可改范围）；对话重新打开后设备字节数只从最新 Checkpoint 起算；折叠掉的条目不再出现在重建的 `items` 里，窗口要“展开还原”需要 T147 另行读取；待审批动作的取消归 T147。
 
-- [ ] **T147 回退界面（AC-182）**
+- [x] **T147 回退界面（AC-182）**
   - 验收：用户消息左上角的绿点按图 5（`.msg.user .cp`）；点开“回退到此”，弹层写明之后的消息数、工具调用数、发往设备的字节数、有没有待审批动作，并写“设备上已经执行的命令不会撤销”；回退后之后的消息折叠成“已跳过 N 条”，展开能还原；可以从回退点改写后重发；待审批的动作在回退时被取消。
   - Verify：`npm test -- AiPanel checkpoint`；`cargo test -p serux-app rollback_e2e`（fake console 收到的字节不变）；`GATE`。
   - 依赖：T146、T140。文件：`ui/src/ai/`、`ui/src/i18n/*.json`、测试。规模：M。
+  - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T147）”。与验收的差异：（1）折叠的条目只存在于做回退的窗口会话里，重新载入窗口或重新打开该对话后不再显示“已跳过”（后端重建的条目不含折叠行，T146 留下的“需另行读取”没有做），条目仍在 `chat.jsonl`、不进模型请求；（2）回退点在用户消息之前，被回退的那条消息的文字放回输入框，作为“改写后重发”；（3）待审批动作不是后端取消的，窗口先调 `ai_stop` 再回退，`AiState::stop` 已关闭卡片并补写动作结束；（4）文件范围多了 `ui/src/ai/` 外的 `src-tauri/src/rollback_e2e.rs`、`ai_exec_e2e.rs`（挂子模块），以及 `ui/src/ai/` 里的 `Composer.tsx`（`prefill`）；（5）`rollback_e2e` 是在代码已存在后补写的，四条一次写成，未经历“先失败”，其中一次失败是用例自己的夹具写错（控制台同时设了 with_command 和 with_hang），不是产品缺陷；前端的 `skipped.ts`、`useRollback.ts` 也是先写代码后补测试。未做：弹层的真实窗口外观没有对照图 5 看过（图 5 只有绿点，没有弹层的画面）；用户消息与 Checkpoint 的配对是按顺序从最新端推算，没有后端给出的 `seq`。
 
 - [x] **T148 内联对话外壳（AC-177 前半）**
   - 验收：串口、SSH、本机终端里点“问 AI”或按 `Ctrl+I`，按 plan §5.5 在选中行下方展开，最多 10 行，上下有阴影，按 T114 的图 5；顶部是选区的引用卡片，和“发送到对话”生成的卡片相同；`Esc` 关闭；输入框里的按键不进终端；开 `allowProposedApi` 后现有的终端测试全部通过；手动终端的键入和显示不受影响（RL-06）。

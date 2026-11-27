@@ -921,6 +921,18 @@
       "newConversation": "会开新对话"
     },
     "contextNew": "开始新对话",
+    "rollback": {
+      "title": "回退到此",
+      "messages": "之后的消息 {{count}} 条",
+      "toolCalls": "工具调用 {{count}} 次",
+      "bytes": "发往设备 {{count}} 字节",
+      "pending": "待审批的动作 {{count}} 个",
+      "kept": "设备上已经执行的命令不会撤销",
+      "confirm": "回退",
+      "cancel": "取消",
+      "failed": "回退没有成功。",
+      "skipped": "已跳过 {{count}} 条"
+    },
     "mention": {
       "label": "引用终端内容",
       "hint": "上下键选择，Enter 确定，Esc 关闭",
