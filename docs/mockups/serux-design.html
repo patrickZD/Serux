@@ -2549,6 +2549,53 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
   </div>
 </div>
 
+<style id="ua-css">
+/* Figure 19: the card of request_user_action, and the step row it folds into. Same family as .dp (figure 15). */
+.agl .stp.wait .ic{color:var(--tag-sand)}
+.agl .stp .mt.warn{color:var(--warn)}
+.agl .stp.uarow .ic{color:var(--warn)}
+.agl .ua{margin:4px 0 8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-radius:8px;background:var(--panel2)}
+.agl .ua .hd{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px;color:var(--warn)}
+.agl .ua .hd svg{width:14px;height:14px;flex-shrink:0}
+.agl .ua .ins{margin-top:6px;font-size:12px;line-height:1.6}
+.agl .ua .exp{margin-top:6px;padding:4px 8px;border-left:2px solid var(--tag-teal);color:var(--muted);font-size:11.5px;line-height:1.55}
+.agl .ua .exp b{color:var(--text);font-weight:500}
+.agl .ua input{box-sizing:border-box;font-family:inherit;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:5px 8px;border-radius:5px;font-size:12px;width:100%;margin-top:8px}
+.agl .ua .ap{display:flex;gap:6px;margin-top:8px}
+.agl .reply{margin:-1px 0 6px 21px;padding:4px 8px;border-left:2px solid var(--warn);color:var(--muted);font-size:11.5px}
+.agl .reply b{color:var(--text);font-weight:500}
+</style>
+
+<h1><span class="zh">图 19  请你操作：AI 暂停等你回复</span><span class="en" style="display:none">Figure 19  Asking the person to act: the turn waits for a reply</span></h1>
+<p class="caption"><span class="zh">AI 需要你做它做不了的物理操作（上电、插拔线缆、按恢复键）时，在对话里出现这张卡片，这一轮在此暂停。卡片写明要做什么、做完应该看到什么，你可以补一句看到的情况。回复后卡片折叠成一行，你的话原样交给 AI；点停止会取消。</span><span class="en" style="display:none">When the AI needs a physical action it cannot do (power, a cable, a recovery button), this card appears and the turn waits. It says what to do and what you should see afterwards; you may add what you saw. After you reply it folds into one row and your words go to the AI as written; Stop cancels it.</span></p>
+<div class="window agl">
+  <div class="col sidebar">
+    <div class="conv">
+      <div class="msg user"><div class="who">FAE 2026-11-27 10:12:05</div><div><span class="zh">Thor 接上电以后串口一直没有输出，帮我看看。</span><span class="en" style="display:none">Nothing comes out of the serial port after I power the Thor. Please take a look.</span></div></div>
+      <div class="msg"><div class="body"><span class="zh">先看串口现在有没有输出，再等它出现登录提示。</span><span class="en" style="display:none">I will check whether the port prints anything, then wait for a login prompt.</span></div></div>
+      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      <button class="stp wait" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span class="lb"><span class="zh">等待 · thor-com · login:</span><span class="en" style="display:none">Wait · thor-com · login:</span></span><span class="mt gap warn"><span class="zh">超时 30 秒</span><span class="en" style="display:none">timed out, 30 s</span></span></button>
+      <div class="msg"><div class="body"><span class="zh">30 秒内串口没有任何输出，我这边无法判断是没供电还是线缆松了，需要你看一下。</span><span class="en" style="display:none">Nothing came out of the port for 30 s. I cannot tell whether the board has no power or a cable is loose, so I need you to check.</span></div></div>
+      <div class="ua">
+        <div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="zh">请你操作</span><span class="en" style="display:none">Action needed</span></div>
+        <div class="ins"><span class="zh">给 Thor 重新上电：先拔掉电源 5 秒，再接上，并确认电源指示灯亮了。</span><span class="en" style="display:none">Power-cycle the Thor: unplug the supply for 5 s, plug it in again, and check that the power LED is on.</span></div>
+        <div class="exp"><b><span class="zh">做完应该看到</span><span class="en" style="display:none">You should see</span></b> · <span class="zh">串口开始滚出启动日志，以 “Starting kernel” 之类的字样开头。</span><span class="en" style="display:none">The port starts printing boot logs, beginning with something like “Starting kernel”.</span></div>
+        <input placeholder="补充你看到的情况（可选）" aria-label="补充你看到的情况" />
+        <div class="ap"><button class="btn pri"><span class="zh">已完成</span><span class="en" style="display:none">Done</span></button><button class="btn"><span class="zh">无法完成</span><span class="en" style="display:none">Can't do it</span></button></div>      </div>
+    </div>
+  </div>
+</div>
+<div class="window agl">
+  <div class="col sidebar">
+    <div class="conv">
+      <button class="stp uarow" type="button" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span class="lb"><span class="zh">请你操作 · 给 Thor 重新上电</span><span class="en" style="display:none">Action needed · power-cycle the Thor</span></span><span class="mt gap"><span class="zh">已完成 · 41 秒</span><span class="en" style="display:none">done · 41 s</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="reply"><b><span class="zh">你的回复</span><span class="en" style="display:none">Your reply</span></b> · <span class="zh">灯亮了，串口开始有输出。</span><span class="en" style="display:none">The LED is on and the port is printing.</span></div>
+      <button class="stp term" type="button" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span class="lb"><span class="zh">读取终端 · thor-com · 最近 50 行</span><span class="en" style="display:none">Read terminal · thor-com · last 50 lines</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      <div class="msg"><div class="who">AI 2026-11-27 10:13:02</div><div class="ans"><span class="zh">上电后启动日志正常滚出，停在登录提示。之前没有输出是供电问题，不是串口配置。</span><span class="en" style="display:none">After the power cycle the boot log scrolls normally and stops at the login prompt. The silence was a power problem, not the serial settings.</span></div></div>
+    </div>
+  </div>
+</div>
+
 <style id="proto-interactions-css">
 /* Prototype interactions: hover/active/focus states, overlays, toasts. Static figures render the same without scripts. */
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
