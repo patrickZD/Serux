@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
+import { SuggestInput } from "../theme/SuggestInput";
 
 import type { EndpointView } from "../settings/endpointsApi";
 import { TagPicker } from "../tags/TagPicker";
@@ -186,35 +187,25 @@ export function DeviceForm({
               {t("device.model")}
               <span className="srx-nf__opt">{t("device.optional")}</span>
             </label>
-            <input
+            <SuggestInput
               id={`${ids}-model`}
-              type="text"
-              list={`${ids}-models`}
               value={modelNo}
-              onChange={(e) => setModelNo(e.target.value)}
+              onChange={setModelNo}
+              suggestions={catalog.modelSuggestions}
+              toggleLabel={t("device.suggestions")}
             />
-            <datalist id={`${ids}-models`}>
-              {catalog.modelSuggestions.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
 
             <label className="srx-nf__lb" htmlFor={`${ids}-sw`}>
               {t("device.software")}
               <span className="srx-nf__opt">{t("device.optional")}</span>
             </label>
-            <input
+            <SuggestInput
               id={`${ids}-sw`}
-              type="text"
-              list={`${ids}-sws`}
               value={softwareVersion}
-              onChange={(e) => setSoftwareVersion(e.target.value)}
+              onChange={setSoftwareVersion}
+              suggestions={catalog.softwareVersionSuggestions}
+              toggleLabel={t("device.suggestions")}
             />
-            <datalist id={`${ids}-sws`}>
-              {catalog.softwareVersionSuggestions.map((v) => (
-                <option key={v} value={v} />
-              ))}
-            </datalist>
 
             <TagField catalog={catalog} tags={tags} onChange={setTags} />
           </div>

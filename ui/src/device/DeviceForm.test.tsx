@@ -129,12 +129,16 @@ describe("DeviceForm", () => {
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ modelNo: "N1100", softwareVersion: "JetPack 7.1" });
   });
 
-  it("offers earlier model and software values as suggestions", () => {
+  it("offers earlier model and software values in the app's own list, not the engine's", () => {
     const { container } = render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
-    const options = [...container.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"));
+    const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
+    expect(container.querySelector("datalist")).toBeNull();
 
-    expect(options).toEqual(["N60", "N1100", "JetPack 7.1"]);
-    expect(model().getAttribute("list")).not.toBeNull();
+    fireEvent.click(model());
+    expect(options()).toEqual(["N60", "N1100"]);
+    fireEvent.blur(model());
+    fireEvent.click(version());
+    expect(options()).toEqual(["JetPack 7.1"]);
   });
 
   it("adds a tag through the picker and shows it as a pill with a remove button", () => {

@@ -26,22 +26,80 @@
   z-index: 110;
 }
 
-/* A field with a list of suggestions: the engine's own triangle is hidden and the
-   chevron of the other lists is drawn in its place. A mask, so the colour is a
-   --srx-* variable like everything else (RL-19). */
-.srx-nf input[list]::-webkit-calendar-picker-indicator {
-  width: 14px;
-  height: 14px;
+/* A field with earlier values to pick from (theme/SuggestInput.tsx). The engine's
+   <datalist> list cannot be styled, so the chevron and the list are drawn here;
+   the chevron is a mask, so every colour is a --srx-* variable (RL-19). The list
+   has the look of the model list in the AI panel. */
+.srx-suggest {
+  position: relative;
+  display: block;
+}
+
+.srx-nf .srx-suggest input[type="text"] {
+  padding-right: 28px;
+}
+
+.srx-suggest__toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 28px;
   padding: 0;
-  opacity: 1;
-  background-color: var(--srx-fg-muted);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
+  background: transparent;
+  border: 0;
   cursor: pointer;
 }
 
-.srx-nf input[list]::-webkit-calendar-picker-indicator:hover {
-  background-color: var(--srx-fg-primary);
+.srx-suggest__toggle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--srx-fg-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.srx-suggest__toggle:hover::after {
+  background: var(--srx-fg-primary);
+}
+
+.srx-suggest:focus-within .srx-suggest__toggle::after {
+  background: var(--srx-accent-primary);
+}
+
+.srx-suggest__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  max-height: 180px;
+  padding: 4px 0;
+  overflow-y: auto;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: var(--srx-shadow-lg);
+}
+
+.srx-suggest__item {
+  padding: 5px 10px;
+  overflow: hidden;
+  color: var(--srx-fg-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.srx-suggest__item--on {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
 }
 
 /* Opens in the middle of the window instead of near the top (DESIGN.md 3.1.12). */
