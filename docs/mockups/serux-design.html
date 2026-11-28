@@ -2638,73 +2638,338 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
   </div>
 </div>
 
-<style id="agx-css">
-/* Figure 21 (agents). Mockup only; shares the .fsx rules above. */
-.agx .agrow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;align-items:center}
-.agx .agrow.on{border-color:var(--accent)}
-.agx .agrow .nm{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.agx .agrow .ds{grid-column:1;color:var(--muted);font-size:11px}
-.agx .agrow .ac{grid-column:2;grid-row:1/3;display:flex;gap:6px;align-items:center}
-.agx .agrow .role{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--bg);flex-shrink:0}
-.agx .r-trb{background:var(--tag-teal)}.agx .r-exp{background:var(--tag-violet)}.agx .r-doc{background:var(--tag-sand)}.agx .r-cod{background:var(--accent)}
-.agx .form{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px;display:flex;flex-direction:column;gap:8px}
-.agx .form .ta{min-height:54px;align-items:flex-start;padding:6px 8px;line-height:1.5;height:auto}
-.agx .tools{display:flex;flex-wrap:wrap;gap:6px}
-.agx .tools>span{border:1px solid var(--line);border-radius:12px;padding:1px 9px;background:var(--panel2);font-size:11px;color:var(--muted)}
-.agx .tools>span.on{color:var(--text);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
-.agx .tools>span.no{opacity:.55;text-decoration:line-through}
-.agx .dlg{border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow:hidden}
-.agx .dlg .hd{display:flex;align-items:center;gap:7px;padding:6px 9px;font-size:11.5px}
-.agx .dlg .hd .role{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--bg);flex-shrink:0}
-.agx .dlg .hd .gap{margin-left:auto}
-.agx .dlg .hd .mt{color:var(--muted);font-size:10.5px}
-.agx .dlg .hd .ok{width:12px;height:12px;color:var(--r0)}
-.agx .dlg .hd .spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:agspin 1s linear infinite}
-.agx .dlg .in{border-top:1px solid var(--line);padding:6px 9px 6px 20px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);background:var(--bg)}
-.agx .dlg .in .s{display:flex;align-items:center;gap:6px}
-.agx .dlg .in .s::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--muted);flex-shrink:0}
-.agx .dlg .res{border-top:1px solid var(--line);padding:6px 9px;font-size:11.5px;color:var(--text)}
-.agx .dlg .res b{color:var(--muted);font-weight:500}
-.agx .mention{color:var(--accent);font-weight:500}
+<style id="run-css">
+/* Figures 21 to 23 (agent runs, ADR-0056). Mockup only; theme variables as above. */
+.rvx{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto auto auto 1fr;min-height:600px;font-size:12px;color:var(--text);background:var(--bg)}
+.rvx .tabsbar{grid-row:1}.rvx .head{grid-row:2}.rvx .vtabs{grid-row:3}.rvx .board{grid-row:4}
+.rvx .tabsbar{grid-column:1/3;display:flex;align-items:center;gap:2px;height:34px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.rvx .tabsbar .tb{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:5px 5px 0 0;color:var(--muted);font-size:12px}
+.rvx .tabsbar .tb.on{background:var(--bg);color:var(--text);border:1px solid var(--line);border-bottom-color:var(--bg);margin-bottom:-1px}
+.rvx .tabsbar .tb .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.rvx .tabsbar .tb .dot.ok{background:var(--r0)}
+.rvx .head{grid-column:1/3;display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.rvx .head h3{margin:0;font-size:14px;font-weight:600}
+.rvx .head .st{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:10px;font-size:11px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.rvx .head .st.ok{border-color:color-mix(in srgb,var(--r0) 55%,var(--line));color:var(--r0);background:color-mix(in srgb,var(--r0) 12%,transparent)}
+.rvx .head .meta{color:var(--muted);font-size:11px;display:flex;gap:12px}
+.rvx .head .meta b{color:var(--text);font-weight:500}
+.rvx .head .bud{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}
+.rvx .head .bud i{display:block;width:80px;height:4px;border-radius:2px;background:var(--panel3);position:relative;overflow:hidden}
+.rvx .head .bud i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--accent)}
+.rvx .head .acts{margin-left:auto;display:flex;gap:6px}
+.rvx .head .acts span{padding:3px 10px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);font-size:11.5px}
+.rvx .head .acts span.stop{border-color:color-mix(in srgb,var(--r3) 50%,var(--line));color:var(--r3)}
+.rvx .vtabs{grid-column:1;display:flex;gap:16px;padding:0 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.rvx .vtabs span{padding:7px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.rvx .vtabs span.on{color:var(--text);border-bottom-color:var(--accent)}
+.rvx .board{grid-column:1;display:flex;gap:0;padding:12px 10px 14px;overflow:hidden;align-items:stretch}
+.rvx .stage{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;padding:0 6px;position:relative}
+.rvx .stage+.stage{border-left:1px dashed var(--line)}
+.rvx .stage .sh{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);height:20px}
+.rvx .stage .sh b{color:var(--text);font-weight:600;font-size:11.5px}
+.rvx .stage .sh .par{margin-left:auto;padding:0 6px;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-size:10.5px}
+.rvx .task{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:7px 8px;display:flex;flex-direction:column;gap:4px;position:relative}
+.rvx .task .t1{display:flex;align-items:center;gap:6px}
+.rvx .task .t1 b{font-weight:600;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvx .task .ag{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--bg);flex-shrink:0}
+.rvx .task .t2{color:var(--muted);font-size:10.5px;display:flex;gap:6px;flex-wrap:wrap}
+.rvx .task .t3{font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvx .task .t4{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+.rvx .task .t4 .tm{margin-left:auto}
+.rvx .task .stt{display:inline-flex;align-items:center;gap:4px;font-size:10.5px}
+.rvx .task .stt .sp{width:9px;height:9px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:agspin 1s linear infinite}
+.rvx .task .stt svg{width:11px;height:11px}
+.rvx .task.run{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
+.rvx .task.run .stt{color:var(--accent)}
+.rvx .task.ok .stt{color:var(--r0)}
+.rvx .task.wait .stt{color:var(--muted)}
+.rvx .task.ask{border-color:color-mix(in srgb,var(--warn) 70%,var(--line));background:color-mix(in srgb,var(--warn) 7%,var(--panel))}
+.rvx .task.ask .stt{color:var(--warn)}
+.rvx .task.fail{border-color:color-mix(in srgb,var(--r3) 60%,var(--line))}
+.rvx .task.fail .stt{color:var(--r3)}
+.rvx .task.idle{opacity:.6}
+.rvx .task .dep{position:absolute;left:-13px;top:50%;width:12px;border-top:1px solid var(--line)}
+.rvx .task .apb{display:flex;gap:5px;margin-top:2px}
+.rvx .task .apb>span{padding:1px 8px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);font-size:10.5px}
+.rvx .task .apb>span.pri{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.rvx .task .cmd{font-family:"Cascadia Mono","Consolas",monospace;font-size:10.5px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 6px;color:var(--text)}
+.rvx .task .rk{font-size:10px;font-weight:700;padding:0 5px;border-radius:3px;color:var(--bg)}
+.rvx .task .rk.r1{background:var(--r1)}.rvx .task .rk.r2{background:var(--r2)}
+.rvx .side{grid-column:2;grid-row:3/5;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.rvx .side .stabs{display:flex;gap:14px;padding:0 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.rvx .side .stabs span{padding:7px 0;border-bottom:2px solid transparent;margin-bottom:-1px}
+.rvx .side .stabs span.on{color:var(--text);border-bottom-color:var(--accent)}
+.rvx .side .body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.rvx .fd{border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.rvx .fd .f1{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+.rvx .fd .f1 .ag{width:14px;height:14px;border-radius:4px;font-size:9px;font-weight:700;color:var(--bg);display:inline-flex;align-items:center;justify-content:center}
+.rvx .fd .f1 .cf{margin-left:auto;padding:0 5px;border-radius:3px;font-size:10px}
+.rvx .fd .f1 .cf.hi{color:var(--r0);background:color-mix(in srgb,var(--r0) 14%,transparent)}
+.rvx .fd .f1 .cf.md{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.rvx .fd .ft{font-size:11.5px;line-height:1.45}
+.rvx .fd .src{font-size:10.5px;color:var(--accent);font-family:"Cascadia Mono","Consolas",monospace}
+.rvx .dl{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.rvx .dl .di{display:flex;align-items:center;gap:7px;padding:5px 8px;font-size:11.5px;background:var(--panel2)}
+.rvx .dl .di+.di{border-top:1px solid var(--line)}
+.rvx .dl .di svg{width:12px;height:12px;flex-shrink:0}
+.rvx .dl .di .s{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.rvx .dl .di.ok svg{color:var(--r0)}.rvx .dl .di.pend svg{color:var(--muted)}
+.rvx .sec2{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
+.ag-c1{background:var(--tag-teal)}.ag-c2{background:var(--tag-violet)}.ag-c3{background:var(--tag-sand)}.ag-c4{background:var(--accent)}.ag-c5{background:var(--tag-pink)}.ag-c6{background:var(--tag-steel)}.ag-c7{background:var(--tag-indigo)}
+.rvx .task .t3.mono2{font-family:"Cascadia Mono","Consolas",monospace;font-size:10.5px;color:var(--muted)}
+.rvx .fd .f2{font-size:11.5px;line-height:1.45}
+.rvx .fd .f2 code{font-family:"Cascadia Mono","Consolas",monospace;font-size:10.5px;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.rvx .fd .f3{font-family:"Cascadia Mono","Consolas",monospace;font-size:10px;color:var(--muted)}
+.rvx .fd .f1 .cf{margin-left:auto}
+.rvx .fd .f1 .cf.mid{color:var(--warn)}
+.rvx .fd .f1 .cf.lo{color:var(--muted)}
+.rvx .art{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:5px 8px;font-size:11px;font-family:"Cascadia Mono","Consolas",monospace}
+.rvx .art svg{width:12px;height:12px;color:var(--muted);flex-shrink:0}
+.rvx .art .sz{margin-left:auto;color:var(--muted);font-family:inherit}
 </style>
 
-<h1><span class="zh">图 21  代理：设置页与对话里的“派给专家代理”</span><span class="en" style="display:none">Figure 21  Agents: the settings page and delegation to an expert in chat</span></h1>
-<p class="caption"><span class="zh">左：设置“AI”组里的“代理”页，用户自己配名称、职责、模型、可用工具和权限上限。右：主代理把一部分工作派给专家代理，对话里是一行可展开的步骤，里面是专家自己的步骤和交回的结论；专家的审批卡片也出现在这个对话里，权限不超过主对话当前的模式。输入框里可以用 @ 点名某个代理。多代理整体排在 v0.3 之后，这里先定交互。</span><span class="en" style="display:none">Left: the "Agents" page in the AI group of settings; the user sets name, duty, model, tools and permission ceiling. Right: the main agent hands part of the work to an expert agent; in chat that is one expandable step holding the expert's own steps and the conclusion it hands back. The expert's approval cards also appear in this conversation, and its permissions never exceed the current mode of the conversation. In the box, @ names an agent. Multi-agent as a whole is after v0.3; this fixes the interaction.</span></p>
-<div class="window wsx fsx agx">
+<h1><span class="zh">图 21  代理运行：任务板与案情板</span><span class="en" style="display:none">Figure 21  Agent run: task board and case board</span></h1>
+<p class="caption"><span class="zh">一次请求开一个“运行”标签页，和时间线同级。左：按阶段排的任务板，同一阶段的任务并行，后一阶段等前一阶段交回再开始。每张任务卡写代理、模型、连接、状态和最后一步；串口一次只有一个写入者，第二个串口任务显示“等待 COM5”；需要审批的命令卡在任务卡上，同一张卡也出现在主对话里。右：案情板，专家交回的发现带来源和行号，任务之间共享这些条目而不是对话；“交付物”页列出验收清单。顶部是运行状态、用时、用量和预算。v0.3 之后。</span><span class="en" style="display:none">One request opens a "Run" tab, next to the timeline. Left: the task board by stage; tasks in one stage run in parallel, the next stage starts when the previous one has handed back. Each card shows agent, model, connection, state and last step. A serial port has one writer at a time, so the second serial task shows "Waiting for COM5". A command that needs approval is carried on its task card, and the same card appears in the main conversation. Right: the case board; findings carry their source and line, and tasks share these entries rather than conversations; the "Deliverables" tab lists the acceptance checklist. At the top: run state, time, usage and budget. After v0.3.</span></p>
+<div class="window rvx">
+  <div class="tabsbar"><span class="tb"><span class="zh">N210 · COM5</span><span class="en" style="display:none">N210 · COM5</span></span><span class="tb"><span class="zh">N210 · SSH</span><span class="en" style="display:none">N210 · SSH</span></span><span class="tb"><span class="zh">时间线</span><span class="en" style="display:none">Timeline</span></span><span class="tb on"><span class="dot"></span><span class="zh">运行 · N210 死机排查</span><span class="en" style="display:none">Run · N210 hang</span></span></div>
+  <div class="head">
+    <h3><span class="zh">N210 现场死机排查</span><span class="en" style="display:none">N210 on-site hang</span></h3>
+    <span class="st"><span class="zh">收集证据 · 4 项并行</span><span class="en" style="display:none">Gathering evidence · 4 in parallel</span></span>
+    <span class="meta"><span><span class="zh">用时</span><span class="en" style="display:none">Time</span> <b>2:14</b></span><span><span class="zh">任务</span><span class="en" style="display:none">Tasks</span> <b>2 / 9</b></span><span>token <b>184k</b></span></span>
+    <span class="bud"><span class="zh">预算</span><span class="en" style="display:none">Budget</span><i style="--p:31%"></i>31%</span>
+    <span class="acts"><span><span class="zh">计划</span><span class="en" style="display:none">Plan</span> v1</span><span class="stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></span>
+  </div>
+  <div class="vtabs"><span class="on"><span class="zh">任务板</span><span class="en" style="display:none">Board</span></span><span><span class="zh">追踪</span><span class="en" style="display:none">Trace</span></span><span><span class="zh">计划</span><span class="en" style="display:none">Plan</span></span></div>
+  <div class="board">
+    <div class="stage">
+      <div class="sh"><b>1</b><span class="zh">收集证据</span><span class="en" style="display:none">Gather evidence</span><span class="par"><span class="zh">并行 4</span><span class="en" style="display:none">4 parallel</span></span></div>
+      <div class="task ok"><div class="t1"><span class="ag ag-c1">排</span><b><span class="zh">串口内核日志</span><span class="en" style="display:none">Serial kernel log</span></b></div><div class="t2"><span>qwen2.5-32b</span><span>COM5</span></div><div class="t3"><span class="zh">交回 3 条发现</span><span class="en" style="display:none">Handed back 3 findings</span></div><div class="t4"><span class="stt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">完成</span><span class="en" style="display:none">Done</span></span><span class="tm">0:48</span></div></div>
+      <div class="task run"><div class="t1"><span class="ag ag-c1">排</span><b><span class="zh">SSH 系统日志与看门狗</span><span class="en" style="display:none">SSH system log and watchdog</span></b></div><div class="t2"><span>qwen2.5-32b</span><span>SSH</span></div><div class="t3 mono2">journalctl -b -1 -p warning</div><div class="t4"><span class="stt"><span class="sp"></span><span class="zh">进行中 · 第 4 步</span><span class="en" style="display:none">Running · step 4</span></span><span class="tm">1:32</span></div></div>
+      <div class="task ask"><div class="t1"><span class="ag ag-c5">硬</span><b><span class="zh">温度与风扇</span><span class="en" style="display:none">Temperature and fan</span></b></div><div class="t2"><span>claude-haiku-5-5</span><span>SSH</span></div><div class="cmd"><span class="rk r1">R1</span> echo 255 &gt; /sys/class/hwmon/hwmon2/pwm1</div><div class="t4"><span class="stt"><span class="zh">等待审批</span><span class="en" style="display:none">Awaiting approval</span></span><span class="tm">0:51</span></div><div class="apb"><span class="pri"><span class="zh">批准</span><span class="en" style="display:none">Approve</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Deny</span></span></div></div>
+      <div class="task wait"><div class="t1"><span class="ag ag-c5">硬</span><b><span class="zh">NVMe 状态</span><span class="en" style="display:none">NVMe state</span></b></div><div class="t2"><span>claude-haiku-5-5</span><span>COM5</span></div><div class="t3"><span class="zh">nvme smart-log /dev/nvme0</span><span class="en" style="display:none">nvme smart-log /dev/nvme0</span></div><div class="t4"><span class="stt"><span class="zh">等待 COM5</span><span class="en" style="display:none">Waiting for COM5</span></span><span class="tm">0:12</span></div></div>
+      <div class="task ok"><div class="t1"><span class="ag ag-c2">探</span><b><span class="zh">已知问题检索</span><span class="en" style="display:none">Known issues</span></b></div><div class="t2"><span>deepseek-v3</span><span><span class="zh">联网</span><span class="en" style="display:none">Web</span></span></div><div class="t3"><span class="zh">交回 2 条发现 · 3 个来源</span><span class="en" style="display:none">2 findings · 3 sources</span></div><div class="t4"><span class="stt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">完成</span><span class="en" style="display:none">Done</span></span><span class="tm">1:05</span></div></div>
+    </div>
+    <div class="stage">
+      <div class="sh"><b>2</b><span class="zh">分析</span><span class="en" style="display:none">Analyze</span></div>
+      <div class="task idle"><span class="dep"></span><div class="t1"><span class="ag ag-c1">排</span><b><span class="zh">关联时间线，判断根因</span><span class="en" style="display:none">Correlate and find the cause</span></b></div><div class="t2"><span>claude-opus-5-5</span></div><div class="t3"><span class="zh">依赖 1 的 5 项</span><span class="en" style="display:none">Needs the 5 tasks of 1</span></div><div class="t4"><span class="stt"><span class="zh">排队</span><span class="en" style="display:none">Queued</span></span></div></div>
+    </div>
+    <div class="stage">
+      <div class="sh"><b>3</b><span class="zh">交付</span><span class="en" style="display:none">Deliver</span><span class="par"><span class="zh">并行 2</span><span class="en" style="display:none">2 parallel</span></span></div>
+      <div class="task idle"><span class="dep"></span><div class="t1"><span class="ag ag-c3">文</span><b><span class="zh">排查报告</span><span class="en" style="display:none">Report</span></b></div><div class="t2"><span>claude-opus-5-5</span></div><div class="t3"><span class="zh">云文档草稿</span><span class="en" style="display:none">Doc draft</span></div><div class="t4"><span class="stt"><span class="zh">排队</span><span class="en" style="display:none">Queued</span></span></div></div>
+      <div class="task idle"><span class="dep"></span><div class="t1"><span class="ag ag-c3">文</span><b><span class="zh">任务与缺陷记录</span><span class="en" style="display:none">Task and defect record</span></b></div><div class="t2"><span>qwen2.5-32b</span></div><div class="t3"><span class="zh">按缺陷跟踪表结构填写</span><span class="en" style="display:none">Filled to the defect table's fields</span></div><div class="t4"><span class="stt"><span class="zh">排队</span><span class="en" style="display:none">Queued</span></span></div></div>
+    </div>
+    <div class="stage">
+      <div class="sh"><b>4</b><span class="zh">验收</span><span class="en" style="display:none">Verify</span></div>
+      <div class="task idle"><span class="dep"></span><div class="t1"><span class="ag ag-c4">验</span><b><span class="zh">逐项核对交付物</span><span class="en" style="display:none">Check each deliverable</span></b></div><div class="t2"><span>claude-opus-5-5</span></div><div class="t3"><span class="zh">通过后汇成一张飞书确认卡</span><span class="en" style="display:none">Then one Feishu confirmation card</span></div><div class="t4"><span class="stt"><span class="zh">排队</span><span class="en" style="display:none">Queued</span></span></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="stabs"><span class="on"><span class="zh">案情板</span><span class="en" style="display:none">Case board</span> 5</span><span><span class="zh">交付物</span><span class="en" style="display:none">Deliverables</span> 0 / 4</span></div>
+    <div class="body">
+      <div class="sec2"><span class="zh">发现</span><span class="en" style="display:none">Findings</span></div>
+      <div class="fd"><div class="f1"><span class="ag ag-c1">排</span><span class="zh">串口内核日志</span><span class="en" style="display:none">Serial kernel log</span><span class="cf hi"><span class="zh">确定</span><span class="en" style="display:none">Certain</span></span></div><div class="f2"><span class="zh">14:21:07 内核报 </span><span class="en" style="display:none">At 14:21:07 the kernel logs </span><code>nvme0: controller is down</code></div><div class="f3">COM5 · <span class="zh">行</span><span class="en" style="display:none">line</span> 8412</div></div>
+      <div class="fd"><div class="f1"><span class="ag ag-c1">排</span><span class="zh">串口内核日志</span><span class="en" style="display:none">Serial kernel log</span><span class="cf hi"><span class="zh">确定</span><span class="en" style="display:none">Certain</span></span></div><div class="f2"><span class="zh">14:22:09 看门狗复位，与上一条相隔 62 秒</span><span class="en" style="display:none">Watchdog reset at 14:22:09, 62 s after</span></div><div class="f3">COM5 · <span class="zh">行</span><span class="en" style="display:none">line</span> 8430</div></div>
+      <div class="fd"><div class="f1"><span class="ag ag-c1">排</span><span class="zh">串口内核日志</span><span class="en" style="display:none">Serial kernel log</span><span class="cf mid"><span class="zh">可能</span><span class="en" style="display:none">Likely</span></span></div><div class="f2"><span class="zh">之前 3 分钟出现 4 次 thermal throttling</span><span class="en" style="display:none">4 thermal throttling messages in the 3 minutes before</span></div><div class="f3">COM5 · <span class="zh">行</span><span class="en" style="display:none">lines</span> 8288-8401</div></div>
+      <div class="fd"><div class="f1"><span class="ag ag-c2">探</span><span class="zh">已知问题检索</span><span class="en" style="display:none">Known issues</span><span class="cf mid"><span class="zh">可能</span><span class="en" style="display:none">Likely</span></span></div><div class="f2"><span class="zh">同型号 NVMe 在 85 ℃ 以上有掉盘的已知问题，固件 3.1 修复</span><span class="en" style="display:none">This NVMe model is known to drop out above 85 °C; firmware 3.1 fixes it</span></div><div class="f3">vendor.example.com/kb/2291</div></div>
+      <div class="fd"><div class="f1"><span class="ag ag-c2">探</span><span class="zh">已知问题检索</span><span class="en" style="display:none">Known issues</span><span class="cf lo"><span class="zh">待证实</span><span class="en" style="display:none">Unconfirmed</span></span></div><div class="f2"><span class="zh">现场机柜进风口可能被遮挡</span><span class="en" style="display:none">The cabinet intake may be blocked on site</span></div><div class="f3"><span class="zh">会话 · 你的描述</span><span class="en" style="display:none">Conversation · your description</span></div></div>
+      <div class="sec2"><span class="zh">产物</span><span class="en" style="display:none">Artifacts</span></div>
+      <div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span>dmesg-8288-8430.txt</span><span class="sz">6.2 KB</span></div>
+    </div>
+  </div>
+</div>
+
+<style id="rcx-css">
+/* Figures 22 and 23 (agent runs in chat, agents page). Mockup only. */
+.rcx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--bg);font-size:12px;color:var(--text)}
+.rcx .col{border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.rcx .col:first-child{border-left:0}
+.rcx .hdr{padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel);font-weight:600}
+.rcx .chat{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rcx .um{font-size:12px;line-height:1.5}
+.rcx .um b{color:var(--muted);font-weight:500}
+.rcx .rc,.rcx .acard,.rcx .fcard2{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.rcx .rc.plan,.rcx .fcard2{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
+.rcx .rc.run{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.rcx .rc.done{border-color:color-mix(in srgb,var(--r0) 55%,var(--line))}
+.rcx .acard{border-color:color-mix(in srgb,var(--r1) 60%,var(--line))}
+.rcx .r1,.rcx .a1,.rcx .l1{display:flex;align-items:center;gap:7px}
+.rcx .cnt{margin-left:auto;color:var(--muted);font-size:10.5px}
+.rcx .sp{width:10px;height:10px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:agspin 1s linear infinite;flex-shrink:0}
+.rcx .okc{width:13px;height:13px;color:var(--r0);flex-shrink:0}
+.rcx .stg{margin:0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:4px}
+.rcx .stg li{font-size:11.5px}
+.rcx .stg li .pa{margin-left:6px;padding:0 6px;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-size:10.5px}
+.rcx .stg li .d{display:block;color:var(--muted);font-size:11px}
+.rcx .sub2{color:var(--muted);font-size:10.5px;font-weight:600}
+.rcx .dl2{margin:0;padding:0 0 0 16px;font-size:11.5px;display:flex;flex-direction:column;gap:2px}
+.rcx .wr{font-size:11px;color:var(--warn)}
+.rcx .ap{display:flex;gap:6px}
+.rcx .ap>span{padding:3px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel);font-size:11.5px}
+.rcx .ap>.ok{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.rcx .ap>.stop{color:var(--r3);border-color:color-mix(in srgb,var(--r3) 45%,var(--line))}
+.rcx .bar{height:4px;border-radius:2px;background:var(--panel3);overflow:hidden}
+.rcx .bar i{display:block;height:100%;width:var(--w);background:var(--accent)}
+.rcx .r2{color:var(--muted);font-size:11px}
+.rcx .lanes{display:flex;flex-direction:column;gap:3px}
+.rcx .ln{display:flex;align-items:center;gap:6px;font-size:11px;padding:3px 6px;border-radius:5px;background:var(--panel)}
+.rcx .ln::after{content:"";margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.rcx .ln.ok::after{background:var(--r0)}
+.rcx .ln.run::after{background:var(--accent)}
+.rcx .ln.ask{background:color-mix(in srgb,var(--warn) 10%,var(--panel))}
+.rcx .ln.ask::after{background:var(--warn)}
+.rcx .ln.wait{color:var(--muted)}
+.rcx .ag,.agt .ag{width:16px;height:16px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:var(--bg);flex-shrink:0}
+.rcx .rk{font-size:10px;font-weight:700;padding:0 5px;border-radius:3px;color:var(--bg);background:var(--r1)}
+.rcx .a1 .src{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10.5px}
+.rcx .cmd{font-family:"Cascadia Mono","Consolas",monospace;font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 8px}
+.rcx .kv{display:grid;grid-template-columns:36px 1fr;gap:3px 8px;font-size:11.5px}
+.rcx .kv>span:nth-child(odd){color:var(--muted)}
+.rcx .cause{font-size:11.5px;line-height:1.5}
+.rcx .cause b{display:block;color:var(--muted);font-size:10.5px;font-weight:600}
+.rcx .dl3{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.rcx .dl3 .di{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11.5px;background:var(--panel)}
+.rcx .dl3 .di+.di{border-top:1px solid var(--line)}
+.rcx .dl3 .di svg{width:11px;height:11px;color:var(--r0);flex-shrink:0}
+.rcx .dl3 .di .s{margin-left:auto;color:var(--muted);font-size:10.5px}
+.rcx .its{display:flex;flex-direction:column;gap:2px;font-size:11.5px}
+.wsx.agt{grid-template-columns:1fr}
+.agt .set{grid-template-columns:150px minmax(0,1fr) 340px}
+.agt .atbl{border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:11.5px}
+.agt .atbl .th,.agt .atbl .tr{display:grid;grid-template-columns:1.2fr 1.1fr 82px 1.4fr 52px;gap:8px;align-items:center;padding:5px 10px}
+.agt .atbl .th{background:var(--panel2);color:var(--muted);font-size:11px}
+.agt .atbl .tr{background:var(--panel)}
+.agt .atbl .tr+.tr{border-top:1px solid var(--line)}
+.agt .atbl .tr.on{background:color-mix(in srgb,var(--accent) 12%,var(--panel));box-shadow:inset 2px 0 0 var(--accent)}
+.agt .atbl .nm2{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
+.agt .atbl .mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agt .atbl .tl{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agt .ed{border-left:1px solid var(--line);background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.agt .ed .e1{display:flex;align-items:center;gap:7px;font-size:13px}
+.agt .ed .e1 .cat{margin-left:auto;color:var(--muted);font-size:10.5px;border:1px solid var(--line);border-radius:10px;padding:0 7px}
+.agt .ed .row{display:grid;grid-template-columns:86px 1fr;gap:6px 8px;align-items:center}
+.agt .ed .row.top{align-items:start}
+.agt .ed .row>label{color:var(--muted);font-size:11px}
+.agt .ed .val.ta{height:auto;min-height:52px;align-items:flex-start;padding:6px 8px;line-height:1.5}
+.agt .ed .tools{display:flex;flex-wrap:wrap;gap:5px}
+.agt .ed .tools>span{border:1px solid var(--line);border-radius:12px;padding:1px 8px;background:var(--panel2);font-size:10.5px;color:var(--muted)}
+.agt .ed .tools>span.on{color:var(--text);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.agt .ed .eb{display:flex;gap:6px;margin-top:4px}
+.agt .btn.pri{background:var(--accent);color:var(--bg);border-color:transparent}
+.agt .btn.del{color:var(--r3)}
+.agt .pbar{align-items:center}
+.ag-c5{background:var(--tag-pink)}.ag-c6{background:var(--tag-indigo)}.ag-c7{background:var(--tag-steel)}
+</style>
+
+<h1><span class="zh">图 22  代理运行：在主对话里开始、审批与交付</span><span class="en" style="display:none">Figure 22  Agent run: start, approve and deliver from the main conversation</span></h1>
+<p class="caption"><span class="zh">三个时刻并排。左：主代理把请求拆成计划，计划里有会写设备或对外发送的任务时，先给你看计划和交付清单，确认后开始。中：运行中，主对话只有一张运行卡，写当前阶段、并行数和要你处理的事；专家要执行的命令以审批卡出现在这里，写明哪项任务、哪个代理。右：验收通过后，运行卡变成交付卡，列出交付物，对外发送汇成一张飞书确认卡。v0.3 之后。</span><span class="en" style="display:none">Three moments side by side. Left: the main agent turns the request into a plan; when the plan has tasks that write to a device or send out, you see the plan and the deliverables first and it starts when you confirm. Middle: while it runs, the main conversation holds one run card with the stage, how many run in parallel and what needs you; a command an expert wants to run appears here as an approval card naming the task and the agent. Right: once verified, the run card becomes a delivery card listing the deliverables, and what goes out is one Feishu confirmation card. After v0.3.</span></p>
+<div class="window rcx">
+  <div class="col">
+    <div class="hdr">AI</div>
+    <div class="chat">
+      <div class="um"><b><span class="zh">你</span><span class="en" style="display:none">You</span></b> · <span class="zh">N210 现场又死机了，查清楚原因，整理报告发到乐聚 - 灵境技术支持群并 @Forever，建回归测试任务，记到缺陷跟踪表。</span><span class="en" style="display:none">The N210 hung again on site. Find the cause, post a report to the Leju - Lingjing support group mentioning Forever, create a regression task and log it in the defect table.</span></div>
+      <div class="rc plan">
+        <div class="r1"><b><span class="zh">计划</span><span class="en" style="display:none">Plan</span></b><span class="pill ask"><span class="zh">待确认</span><span class="en" style="display:none">To confirm</span></span><span class="cnt"><span class="zh">4 阶段 · 9 项任务</span><span class="en" style="display:none">4 stages · 9 tasks</span></span></div>
+        <ol class="stg">
+          <li><b><span class="zh">收集证据</span><span class="en" style="display:none">Gather evidence</span></b><span class="pa"><span class="zh">并行 5</span><span class="en" style="display:none">5 parallel</span></span><span class="d"><span class="zh">串口内核日志 · SSH 系统日志 · 温度与风扇 · NVMe · 已知问题</span><span class="en" style="display:none">Serial kernel log · SSH system log · Temperature and fan · NVMe · Known issues</span></span></li>
+          <li><b><span class="zh">分析</span><span class="en" style="display:none">Analyze</span></b><span class="d"><span class="zh">关联时间线，判断根因</span><span class="en" style="display:none">Correlate, find the cause</span></span></li>
+          <li><b><span class="zh">交付</span><span class="en" style="display:none">Deliver</span></b><span class="pa"><span class="zh">并行 2</span><span class="en" style="display:none">2 parallel</span></span><span class="d"><span class="zh">排查报告 · 任务与缺陷记录</span><span class="en" style="display:none">Report · Task and defect record</span></span></li>
+          <li><b><span class="zh">验收</span><span class="en" style="display:none">Verify</span></b><span class="d"><span class="zh">逐项核对交付物</span><span class="en" style="display:none">Check each deliverable</span></span></li>
+        </ol>
+        <div class="sub2"><span class="zh">交付物</span><span class="en" style="display:none">Deliverables</span></div>
+        <ul class="dl2"><li><span class="zh">根因及证据行号</span><span class="en" style="display:none">Cause with evidence lines</span></li><li><span class="zh">飞书文档 · 排障报告 / 2026</span><span class="en" style="display:none">Feishu doc · Troubleshooting reports / 2026</span></li><li><span class="zh">回归测试任务 · Forever</span><span class="en" style="display:none">Regression task · Forever</span></li><li><span class="zh">缺陷跟踪 · 1 条记录</span><span class="en" style="display:none">Defect tracking · 1 record</span></li></ul>
+        <div class="wr"><span class="zh">会写设备：温度与风扇（R1）· 会对外发送：飞书 4 项</span><span class="en" style="display:none">Writes to the device: Temperature and fan (R1) · Sends out: 4 Feishu items</span></div>
+        <div class="ap"><span class="ok"><span class="zh">开始</span><span class="en" style="display:none">Start</span></span><span><span class="zh">修改计划</span><span class="en" style="display:none">Edit plan</span></span><span><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="hdr">AI</div>
+    <div class="chat">
+      <div class="rc run">
+        <div class="r1"><span class="sp"></span><b><span class="zh">运行 · N210 现场死机排查</span><span class="en" style="display:none">Run · N210 on-site hang</span></b><span class="cnt">2:14</span></div>
+        <div class="bar"><i style="--w:22%"></i></div>
+        <div class="r2"><span class="zh">收集证据 · 4 项并行 · 2 / 9 完成</span><span class="en" style="display:none">Gathering evidence · 4 in parallel · 2 / 9 done</span></div>
+        <div class="lanes">
+          <span class="ln ok"><span class="ag ag-c1">排</span><span class="zh">串口内核日志</span><span class="en" style="display:none">Serial kernel log</span></span>
+          <span class="ln run"><span class="ag ag-c1">排</span><span class="zh">SSH 系统日志</span><span class="en" style="display:none">SSH system log</span></span>
+          <span class="ln ask"><span class="ag ag-c5">硬</span><span class="zh">温度与风扇</span><span class="en" style="display:none">Temperature and fan</span></span>
+          <span class="ln wait"><span class="ag ag-c5">硬</span><span class="zh">NVMe · 等待 COM5</span><span class="en" style="display:none">NVMe · waiting for COM5</span></span>
+          <span class="ln ok"><span class="ag ag-c2">探</span><span class="zh">已知问题</span><span class="en" style="display:none">Known issues</span></span>
+        </div>
+        <div class="ap"><span><span class="zh">打开运行</span><span class="en" style="display:none">Open run</span></span><span class="stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div>
+      </div>
+      <div class="acard">
+        <div class="a1"><span class="rk r1">R1</span><b><span class="zh">待批准</span><span class="en" style="display:none">Awaiting approval</span></b><span class="src"><span class="ag ag-c5">硬</span><span class="zh">温度与风扇 · 硬件代理</span><span class="en" style="display:none">Temperature and fan · Hardware agent</span></span></div>
+        <div class="cmd">echo 255 &gt; /sys/class/hwmon/hwmon2/pwm1</div>
+        <div class="kv"><span><span class="zh">目标</span><span class="en" style="display:none">Target</span></span><span>N210 · SSH</span><span><span class="zh">预期</span><span class="en" style="display:none">Expected</span></span><span><span class="zh">风扇满速 60 秒，看温度是否回落</span><span class="en" style="display:none">Fan at full speed for 60 s to see whether the temperature drops</span></span></div>
+        <div class="ap"><span class="ok"><span class="zh">批准</span><span class="en" style="display:none">Approve</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Deny</span></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="hdr">AI</div>
+    <div class="chat">
+      <div class="rc done">
+        <div class="r1"><svg class="okc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><b><span class="zh">运行完成 · N210 现场死机排查</span><span class="en" style="display:none">Run done · N210 on-site hang</span></b><span class="cnt">7:52 · 9 / 9</span></div>
+        <div class="cause"><b><span class="zh">根因</span><span class="en" style="display:none">Cause</span></b><span class="zh">高温下 NVMe 掉盘，60 秒后看门狗复位。SoC 96 ℃，风扇转速偏低；风扇满速后 2 分钟降到 71 ℃。</span><span class="en" style="display:none">The NVMe drops out under heat and the watchdog resets the board 60 s later. SoC at 96 °C, fan slow; at full fan speed it fell to 71 °C in 2 minutes.</span></div>
+        <div class="sub2"><span class="zh">交付物</span><span class="en" style="display:none">Deliverables</span></div>
+        <div class="dl3">
+          <div class="di ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">根因及证据行号</span><span class="en" style="display:none">Cause with evidence lines</span><span class="s">COM5 8288-8430</span></div>
+          <div class="di ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">排查报告</span><span class="en" style="display:none">Report</span><span class="s"><span class="zh">草稿已备</span><span class="en" style="display:none">Draft ready</span></span></div>
+          <div class="di ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">回归测试任务</span><span class="en" style="display:none">Regression task</span><span class="s">Forever · 12-02</span></div>
+          <div class="di ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">缺陷记录</span><span class="en" style="display:none">Defect record</span><span class="s"><span class="zh">9 个字段填 8 个</span><span class="en" style="display:none">8 of 9 fields</span></span></div>
+        </div>
+        <div class="ap"><span><span class="zh">打开运行</span><span class="en" style="display:none">Open run</span></span><span><span class="zh">追踪</span><span class="en" style="display:none">Trace</span></span></div>
+      </div>
+      <div class="fcard2">
+        <div class="l1"><b><span class="zh">写入飞书</span><span class="en" style="display:none">Write to Feishu</span></b><span class="pill ask"><span class="zh">待确认</span><span class="en" style="display:none">To confirm</span></span><span class="cnt"><span class="zh">4 项</span><span class="en" style="display:none">4 items</span></span></div>
+        <div class="its"><span><span class="zh">云文档 · N210 现场死机排查报告</span><span class="en" style="display:none">Doc · N210 on-site hang report</span></span><span><span class="zh">任务 · 回归测试 · Forever</span><span class="en" style="display:none">Task · Regression · Forever</span></span><span><span class="zh">多维表格 · 缺陷跟踪</span><span class="en" style="display:none">Base · Defect tracking</span></span><span><span class="zh">消息 · 乐聚 - 灵境技术支持群 · @Forever</span><span class="en" style="display:none">Message · Leju - Lingjing support · @Forever</span></span></div>
+        <div class="ap"><span class="ok"><span class="zh">全部发送</span><span class="en" style="display:none">Send all</span></span><span><span class="zh">修改</span><span class="en" style="display:none">Edit</span></span><span><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h1><span class="zh">图 23  代理：设置页</span><span class="en" style="display:none">Figure 23  Agents: the settings page</span></h1>
+<p class="caption"><span class="zh">设置“AI”组里的“代理”页，按表格排，支持十个以上：按类别分页签，按名称、模型或工具搜索；选中一行在右侧编辑。“自动选用”关闭的代理只在你用 @ 点名时参与。模板可复制，复制后可改。v0.3 之后。</span><span class="en" style="display:none">The "Agents" page in the AI group of settings, laid out as a table for ten or more agents: category tabs, search by name, model or tool; the selected row is edited on the right. An agent with "Auto-select" off only takes part when you name it with @. Templates can be copied and the copy edited. After v0.3.</span></p>
+<div class="window wsx fsx agt">
   <div class="pane">
     <div class="hdr"><span class="zh">设置</span><span class="en" style="display:none">Settings</span><span class="x" title="关闭"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="set">
       <nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div><span class="zh">终端设置</span><span class="en" style="display:none">Terminal</span></div><div><span class="zh">快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div><div class="on"><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div>Hook</div><div>MCP</div><div><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></div><div class="g"><span class="zh">集成</span><span class="en" style="display:none">Integrations</span></div><div><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div class="g"><span class="zh">系统</span><span class="en" style="display:none">System</span></div><div><span class="zh">更新</span><span class="en" style="display:none">Updates</span></div><div><span class="zh">关于</span><span class="en" style="display:none">About</span></div></nav>
       <div class="sp">
-        <h3><span class="zh">代理</span><span class="en" style="display:none">Agents</span><span class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></span></h3>
-        <div class="sub"><span class="zh">主对话的 AI 可以把任务派给这里的专家代理。每个代理有自己的模型、工具和提示词，权限不超过主对话当前的模式。</span><span class="en" style="display:none">The AI of the main conversation can hand tasks to the experts here. Each has its own model, tools and prompt; its permissions never exceed the current mode of the conversation.</span></div>
-        <div class="agrow on"><div class="nm"><span class="role r-trb">排</span><span class="zh">排障代理</span><span class="en" style="display:none">Troubleshooter</span><span class="pill"><span class="zh">只读</span><span class="en" style="display:none">read only</span></span></div><div class="ds">qwen2.5-32b · <span class="zh">读终端、搜终端、联网</span><span class="en" style="display:none">read, search, web</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
-        <div class="agrow"><div class="nm"><span class="role r-exp">探</span><span class="zh">探索代理</span><span class="en" style="display:none">Explorer</span><span class="pill"><span class="zh">只读</span><span class="en" style="display:none">read only</span></span></div><div class="ds">claude-haiku-5-5 · <span class="zh">读终端、搜终端</span><span class="en" style="display:none">read, search</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
-        <div class="agrow"><div class="nm"><span class="role r-doc">文</span><span class="zh">文档代理</span><span class="en" style="display:none">Writer</span><span class="pill ask"><span class="zh">发飞书需确认</span><span class="en" style="display:none">Feishu needs a check</span></span></div><div class="ds">claude-opus-5-5 · <span class="zh">读终端、飞书文档与消息</span><span class="en" style="display:none">read, Feishu docs and messages</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
-        <div class="agrow"><div class="nm"><span class="role r-cod">编</span><span class="zh">编码代理</span><span class="en" style="display:none">Coder</span><span class="pill ask"><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span></div><div class="ds">claude-opus-5-5 · <span class="zh">读终端、执行命令（逐条确认）</span><span class="en" style="display:none">read, run commands (each confirmed)</span></div><div class="ac"><span class="sw"><i></i></span></div></div>
-        <div><span class="btn pri"><span class="zh">新建代理</span><span class="en" style="display:none">New agent</span></span></div>
-        <div class="form">
-          <div class="row"><label><span class="zh">名称</span><span class="en" style="display:none">Name</span></label><div class="val"><span class="zh">排障代理</span><span class="en" style="display:none">Troubleshooter</span></div></div>
-          <div class="row"><label><span class="zh">职责</span><span class="en" style="display:none">Duty</span></label><div class="val ta"><span class="zh">只负责网络和链路类故障：先看现象，再逐层排查，给出带行号的依据。不改设备。</span><span class="en" style="display:none">Network and link faults only: look at the symptom, then go layer by layer, and give the log lines it rests on. Never changes the device.</span></div></div>
-          <div class="row"><label><span class="zh">模型</span><span class="en" style="display:none">Model</span></label><div class="val">qwen2.5-32b · Lab vLLM<span class="chev">▾</span></div></div>
-          <div class="row"><label><span class="zh">可用工具</span><span class="en" style="display:none">Tools</span></label><div class="tools"><span class="on"><span class="zh">读取终端</span><span class="en" style="display:none">Read terminal</span></span><span class="on"><span class="zh">搜索终端</span><span class="en" style="display:none">Search terminal</span></span><span class="on"><span class="zh">联网</span><span class="en" style="display:none">Web</span></span><span><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></span><span class="no"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span></div></div>
-          <div class="row"><label><span class="zh">权限上限</span><span class="en" style="display:none">Ceiling</span></label><div class="val"><span class="zh">只读</span><span class="en" style="display:none">Read only</span><span class="chev">▾</span></div></div>
+        <h3><span class="zh">代理</span><span class="en" style="display:none">Agents</span></h3>
+        <div class="pbar"><div class="srch2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span class="zh">搜索名称、模型或工具</span><span class="en" style="display:none">Search name, model or tool</span></div><span class="btn pri"><span class="zh">新建代理</span><span class="en" style="display:none">New agent</span></span></div>
+        <div class="ptabs"><span class="on"><span class="zh">全部</span><span class="en" style="display:none">All</span> 12</span><span><span class="zh">排障</span><span class="en" style="display:none">Troubleshooting</span> 4</span><span><span class="zh">探索</span><span class="en" style="display:none">Exploring</span> 3</span><span><span class="zh">文档</span><span class="en" style="display:none">Docs</span> 2</span><span><span class="zh">编码</span><span class="en" style="display:none">Coding</span> 1</span><span><span class="zh">验收</span><span class="en" style="display:none">Verifying</span> 1</span><span><span class="zh">自定义</span><span class="en" style="display:none">Custom</span> 1</span></div>
+        <div class="atbl">
+          <div class="th"><span><span class="zh">名称</span><span class="en" style="display:none">Name</span></span><span><span class="zh">模型</span><span class="en" style="display:none">Model</span></span><span><span class="zh">权限上限</span><span class="en" style="display:none">Ceiling</span></span><span><span class="zh">工具</span><span class="en" style="display:none">Tools</span></span><span><span class="zh">自动选用</span><span class="en" style="display:none">Auto</span></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c1">排</span><span class="zh">排障代理</span><span class="en" style="display:none">Troubleshooter</span></span><span class="mono">qwen2.5-32b</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读终端 · 搜终端 · 联网</span><span class="en" style="display:none">read · search · web</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr on"><span class="nm2"><span class="ag ag-c5">硬</span><span class="zh">硬件代理</span><span class="en" style="display:none">Hardware agent</span></span><span class="mono">claude-haiku-5-5</span><span><span class="zh">单次确认</span><span class="en" style="display:none">Ask each time</span></span><span class="tl"><span class="zh">读终端 · 搜终端 · 执行命令</span><span class="en" style="display:none">read · search · run</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c6">核</span><span class="zh">内核代理</span><span class="en" style="display:none">Kernel agent</span></span><span class="mono">claude-opus-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读终端 · 搜终端</span><span class="en" style="display:none">read · search</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c7">网</span><span class="zh">网络代理</span><span class="en" style="display:none">Network agent</span></span><span class="mono">qwen2.5-32b</span><span><span class="zh">单次确认</span><span class="en" style="display:none">Ask each time</span></span><span class="tl"><span class="zh">读终端 · 执行命令</span><span class="en" style="display:none">read · run</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c2">探</span><span class="zh">已知问题检索</span><span class="en" style="display:none">Known issues</span></span><span class="mono">deepseek-v3</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">联网 · 读网页</span><span class="en" style="display:none">web · pages</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c2">知</span><span class="zh">知识包检索</span><span class="en" style="display:none">Knowledge packs</span></span><span class="mono">qwen2.5-32b</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读知识包</span><span class="en" style="display:none">knowledge</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c2">回</span><span class="zh">会话回顾</span><span class="en" style="display:none">Session review</span></span><span class="mono">claude-haiku-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">搜终端</span><span class="en" style="display:none">search</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c3">文</span><span class="zh">报告撰写</span><span class="en" style="display:none">Report writer</span></span><span class="mono">claude-opus-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读案情板 · 飞书文档</span><span class="en" style="display:none">case board · Feishu doc</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c3">记</span><span class="zh">飞书记录</span><span class="en" style="display:none">Feishu records</span></span><span class="mono">qwen2.5-32b</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">飞书任务 · 多维表格</span><span class="en" style="display:none">Feishu task · Base</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c4">编</span><span class="zh">脚本起草</span><span class="en" style="display:none">Script drafter</span></span><span class="mono">claude-opus-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读终端 · 起草文件</span><span class="en" style="display:none">read · draft files</span></span><span class="sw"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c4">验</span><span class="zh">验收</span><span class="en" style="display:none">Verifier</span></span><span class="mono">claude-opus-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读案情板 · 读交付物</span><span class="en" style="display:none">case board · deliverables</span></span><span class="sw on"><i></i></span></div>
+          <div class="tr"><span class="nm2"><span class="ag ag-c1">客</span><span class="zh">客户回复</span><span class="en" style="display:none">Customer reply</span></span><span class="mono">claude-haiku-5-5</span><span><span class="zh">只读</span><span class="en" style="display:none">Read only</span></span><span class="tl"><span class="zh">读案情板</span><span class="en" style="display:none">case board</span></span><span class="sw"><i></i></span></div>
         </div>
       </div>
-    </div>
-  </div>
-  <div class="pane">
-    <div class="hdr">AI</div>
-    <div class="chat">
-      <div class="um"><b><span class="zh">你</span><span class="en" style="display:none">You</span></b> · <span class="zh">eth0 没链路，<span class="mention">@排障代理</span> 先查一下，查完让文档代理整理成飞书文档。</span><span class="en" style="display:none">eth0 has no link. <span class="mention">@Troubleshooter</span> look first, then have the Writer make a Feishu doc.</span></div>
-      <div class="dlg">
-        <div class="hd"><span class="role r-trb">排</span><b><span class="zh">派给 排障代理</span><span class="en" style="display:none">Handed to Troubleshooter</span></b><span class="mt">qwen2.5-32b</span><span class="gap"></span><span class="mt"><span class="zh">已完成 · 14 秒</span><span class="en" style="display:none">done · 14 s</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
-        <div class="in"><span class="s"><span class="zh">读取终端 · COM5 · 最近 80 行</span><span class="en" style="display:none">Read terminal · COM5 · last 80 lines</span></span><span class="s"><span class="zh">搜索终端 · COM5 · link is not ready</span><span class="en" style="display:none">Search terminal · COM5 · link is not ready</span></span><span class="s"><span class="zh">联网搜索 · eth0 PHY link down</span><span class="en" style="display:none">Web search · eth0 PHY link down</span></span></div>
-        <div class="res"><b><span class="zh">交回的结论</span><span class="en" style="display:none">Conclusion handed back</span></b> · <span class="zh">PHY 报 link down，网线或对端口的可能性大，依据是第 112、118 行。</span><span class="en" style="display:none">The PHY reports link down; cable or peer port is likely, from lines 112 and 118.</span></div>
-      </div>
-      <div class="dlg">
-        <div class="hd"><span class="role r-doc">文</span><b><span class="zh">派给 文档代理</span><span class="en" style="display:none">Handed to Writer</span></b><span class="mt">claude-opus-5-5</span><span class="gap"></span><span class="mt"><span class="zh">进行中</span><span class="en" style="display:none">running</span></span><span class="spin"></span></div>
-        <div class="in"><span class="s"><span class="zh">整理排障摘要，创建飞书文档</span><span class="en" style="display:none">Summarize the run and create a Feishu doc</span></span></div>
+      <div class="ed">
+        <div class="e1"><span class="ag ag-c5">硬</span><b><span class="zh">硬件代理</span><span class="en" style="display:none">Hardware agent</span></b><span class="cat"><span class="zh">排障</span><span class="en" style="display:none">Troubleshooting</span></span></div>
+        <div class="row"><label><span class="zh">名称</span><span class="en" style="display:none">Name</span></label><div class="val"><span class="zh">硬件代理</span><span class="en" style="display:none">Hardware agent</span></div></div>
+        <div class="row"><label><span class="zh">类别</span><span class="en" style="display:none">Category</span></label><div class="val"><span class="zh">排障</span><span class="en" style="display:none">Troubleshooting</span><span class="chev">▾</span></div></div>
+        <div class="row top"><label><span class="zh">职责</span><span class="en" style="display:none">Duty</span></label><div class="val ta"><span class="zh">温度、风扇、电源、存储等硬件状态。只读 sysfs 和工具输出，改设备参数前说明目的和预期。</span><span class="en" style="display:none">Hardware state: temperature, fans, power, storage. Read sysfs and tool output; before changing a device setting, state the purpose and the expected effect.</span></div></div>
+        <div class="row"><label><span class="zh">模型</span><span class="en" style="display:none">Model</span></label><div class="val">claude-haiku-5-5 · Claude<span class="chev">▾</span></div></div>
+        <div class="row top"><label><span class="zh">工具</span><span class="en" style="display:none">Tools</span></label><div class="tools"><span class="on"><span class="zh">读取终端</span><span class="en" style="display:none">Read terminal</span></span><span class="on"><span class="zh">搜索终端</span><span class="en" style="display:none">Search terminal</span></span><span class="on"><span class="zh">执行命令</span><span class="en" style="display:none">Run command</span></span><span><span class="zh">发送按键</span><span class="en" style="display:none">Send keys</span></span><span><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></span><span><span class="zh">读取网页</span><span class="en" style="display:none">Read page</span></span><span><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></span></div></div>
+        <div class="row"><label><span class="zh">权限上限</span><span class="en" style="display:none">Ceiling</span></label><div class="val"><span class="zh">单次确认</span><span class="en" style="display:none">Ask each time</span><span class="chev">▾</span></div></div>
+        <div class="row"><label><span class="zh">连接</span><span class="en" style="display:none">Connections</span></label><div class="val"><span class="zh">全部</span><span class="en" style="display:none">All</span><span class="chev">▾</span></div></div>
+        <div class="row"><label><span class="zh">每项任务预算</span><span class="en" style="display:none">Budget per task</span></label><div class="val"><span class="zh">20 步 · 5 分钟 · 60k token</span><span class="en" style="display:none">20 steps · 5 min · 60k tokens</span></div></div>
+        <div class="row"><label><span class="zh">附带主对话</span><span class="en" style="display:none">Include conversation</span></label><div><span class="sw"><i></i></span></div></div>
+        <div class="row"><label><span class="zh">自动选用</span><span class="en" style="display:none">Auto-select</span></label><div><span class="sw on"><i></i></span></div></div>
+        <div class="eb"><span class="btn pri"><span class="zh">保存</span><span class="en" style="display:none">Save</span></span><span class="btn"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></span><span class="btn del"><span class="zh">删除</span><span class="en" style="display:none">Delete</span></span></div>
       </div>
     </div>
   </div>
