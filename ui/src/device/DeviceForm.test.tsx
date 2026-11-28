@@ -135,10 +135,10 @@ describe("DeviceForm", () => {
     expect(container.querySelector("datalist")).toBeNull();
 
     fireEvent.click(model());
-    expect(options()).toEqual(["N60", "N1100"]);
+    expect(options()).toEqual(["N60", "N1100", "+ New model"]);
     fireEvent.blur(model());
     fireEvent.click(version());
-    expect(options()).toEqual(["JetPack 7.1"]);
+    expect(options()).toEqual(["JetPack 7.1", "+ New software version"]);
   });
 
   it("adds a tag through the picker and shows it as a pill with a remove button", () => {

@@ -193,6 +193,10 @@ export function DeviceForm({
               onChange={setModelNo}
               suggestions={catalog.modelSuggestions}
               toggleLabel={t("device.suggestions")}
+              create={{
+                label: (name) => (name === "" ? t("device.newModel") : t("device.newModelNamed", { name })),
+                placeholder: t("device.newModelHint"),
+              }}
             />
 
             <label className="srx-nf__lb" htmlFor={`${ids}-sw`}>
@@ -205,6 +209,10 @@ export function DeviceForm({
               onChange={setSoftwareVersion}
               suggestions={catalog.softwareVersionSuggestions}
               toggleLabel={t("device.suggestions")}
+              create={{
+                label: (name) => (name === "" ? t("device.newSoftware") : t("device.newSoftwareNamed", { name })),
+                placeholder: t("device.newSoftwareHint"),
+              }}
             />
 
             <TagField catalog={catalog} tags={tags} onChange={setTags} />

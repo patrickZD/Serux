@@ -74,13 +74,15 @@
   background: var(--srx-accent-primary);
 }
 
+/* Fixed, in the body: placed by SuggestInput next to its field, above every dialog. */
 .srx-suggest__list {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 5;
+  position: fixed;
+  z-index: 120;
+  box-sizing: border-box;
   max-height: 180px;
+  /* Outside the dialog, so its text size is set here rather than inherited. */
+  font-size: 12.5px;
+  line-height: 1.5;
   padding: 4px 0;
   overflow-y: auto;
   background: var(--srx-bg-raised);
@@ -100,6 +102,17 @@
 
 .srx-suggest__item--on {
   background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
+/* The row that makes a new value, as the tag picker draws its "+ New tag" row. */
+.srx-suggest__item--new {
+  color: var(--srx-accent-primary);
+}
+
+.srx-suggest__item + .srx-suggest__item--new {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--srx-line);
 }
 
 /* Opens in the middle of the window instead of near the top (DESIGN.md 3.1.12). */

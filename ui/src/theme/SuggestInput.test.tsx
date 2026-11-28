@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SuggestInput } from "./SuggestInput";
+import { placeList, SuggestInput } from "./SuggestInput";
 
 function Field({ suggestions, onKey }: { suggestions: string[]; onKey?: (key: string) => void }) {
   const [value, setValue] = useState("");
@@ -10,7 +10,14 @@ function Field({ suggestions, onKey }: { suggestions: string[]; onKey?: (key: st
     // A dialog's own key handler: Esc here would close the whole form.
     <div onKeyDown={(e) => onKey?.(e.key)}>
       <label htmlFor="sw">Software</label>
-      <SuggestInput id="sw" value={value} onChange={setValue} suggestions={suggestions} toggleLabel="Show suggestions" />
+      <SuggestInput
+        id="sw"
+        value={value}
+        onChange={setValue}
+        suggestions={suggestions}
+        toggleLabel="Show suggestions"
+        create={{ label: (typed) => (typed === "" ? "+ New version" : `+ New version "${typed}"`), placeholder: "Type a new version" }}
+      />
       <output data-testid="value">{value}</output>
     </div>
   );
@@ -35,14 +42,14 @@ describe("SuggestInput", () => {
     render(<Field suggestions={["JetPack 6.2", "JetPack 7.1"]} />);
     fireEvent.click(input());
     expect(input().getAttribute("aria-expanded")).toBe("true");
-    expect(options()).toEqual(["JetPack 6.2", "JetPack 7.1"]);
+    expect(options()).toEqual(["JetPack 6.2", "JetPack 7.1", "+ New version"]);
   });
 
   it("opens and closes from the chevron", () => {
     render(<Field suggestions={["JetPack 7.1"]} />);
     const toggle = screen.getByRole("button", { name: "Show suggestions" });
     fireEvent.mouseDown(toggle);
-    expect(options()).toEqual(["JetPack 7.1"]);
+    expect(options()).toEqual(["JetPack 7.1", "+ New version"]);
     fireEvent.mouseDown(toggle);
     expect(options()).toEqual([]);
   });
@@ -50,14 +57,56 @@ describe("SuggestInput", () => {
   it("keeps the values that contain what was typed, in any case", () => {
     render(<Field suggestions={["JetPack 6.2", "JetPack 7.1", "Yocto 4.0"]} />);
     fireEvent.change(input(), { target: { value: "pack 7" } });
-    expect(options()).toEqual(["JetPack 7.1"]);
+    expect(options()).toEqual(["JetPack 7.1", '+ New version "pack 7"']);
   });
 
-  it("shows no list when nothing matches or there is nothing to suggest", () => {
-    render(<Field suggestions={["JetPack 7.1"]} />);
-    fireEvent.change(input(), { target: { value: "zzz" } });
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(input().getAttribute("aria-expanded")).toBe("false");
+  // Without a way in, a person who sees only old values may not know a new one
+  // can be typed (maintainer 2026-11-28). The last row says so, as the tag picker does.
+  describe("the row that makes a new value", () => {
+    it("is the only row when nothing matches", () => {
+      render(<Field suggestions={["JetPack 7.1"]} />);
+      fireEvent.change(input(), { target: { value: "Yocto 5" } });
+      expect(options()).toEqual(['+ New version "Yocto 5"']);
+    });
+
+    it("is there when there is nothing to suggest yet", () => {
+      render(<Field suggestions={[]} />);
+      fireEvent.click(input());
+      expect(options()).toEqual(["+ New version"]);
+    });
+
+    it("is not there when the text is one of the values already", () => {
+      render(<Field suggestions={["JetPack 7.1"]} />);
+      fireEvent.change(input(), { target: { value: "jetpack 7.1" } });
+      expect(options()).toEqual(["JetPack 7.1"]);
+    });
+
+    it("keeps what was typed and closes the list", () => {
+      render(<Field suggestions={["JetPack 7.1"]} />);
+      fireEvent.change(input(), { target: { value: "Yocto 5" } });
+      fireEvent.mouseDown(screen.getByRole("option", { name: '+ New version "Yocto 5"' }));
+      expect(screen.getByTestId("value").textContent).toBe("Yocto 5");
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("on an empty field closes the list and asks for the new value in the field", () => {
+      render(<Field suggestions={["JetPack 7.1"]} />);
+      fireEvent.click(input());
+      expect(input().getAttribute("placeholder")).toBeNull();
+      fireEvent.mouseDown(screen.getByRole("option", { name: "+ New version" }));
+      expect(screen.queryByRole("listbox")).toBeNull();
+      expect(input().getAttribute("placeholder")).toBe("Type a new version");
+      expect(screen.getByTestId("value").textContent).toBe("");
+    });
+
+    it("is reached with the arrow keys and taken with Enter", () => {
+      render(<Field suggestions={["JetPack 7.1"]} />);
+      fireEvent.change(input(), { target: { value: "Yocto" } });
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      expect(screen.getByTestId("value").textContent).toBe("Yocto");
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
   });
 
   it("picks a value with the mouse and closes the list", () => {
@@ -106,5 +155,35 @@ describe("SuggestInput", () => {
     fireEvent.click(input());
     fireEvent.blur(input());
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+});
+
+describe("where the list opens", () => {
+  afterEach(cleanup);
+
+  // The list is drawn outside the dialog, so the dialog's scrolling body cannot cut
+  // it off (maintainer 2026-11-28: the last row was half hidden).
+  const field = { top: 500, bottom: 530, left: 120, width: 240 };
+
+  it("opens under the field when there is room", () => {
+    expect(placeList(field, 900)).toEqual({ top: 534, left: 120, width: 240, maxHeight: 180 });
+  });
+
+  it("is only as tall as the room under the field", () => {
+    expect(placeList(field, 700)).toEqual({ top: 534, left: 120, width: 240, maxHeight: 158 });
+  });
+
+  it("opens above the field when there is more room there and little under it", () => {
+    expect(placeList(field, 600)).toEqual({ bottom: 104, left: 120, width: 240, maxHeight: 180 });
+  });
+
+  it("is drawn outside the dialog's scrolling body", () => {
+    render(
+      <div style={{ overflow: "auto" }} data-testid="body">
+        <Field suggestions={["JetPack 7.1"]} />
+      </div>,
+    );
+    fireEvent.click(input());
+    expect(screen.getByTestId("body").contains(screen.getByRole("listbox"))).toBe(false);
   });
 });
