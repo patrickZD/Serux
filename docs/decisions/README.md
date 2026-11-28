@@ -74,4 +74,5 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0053](0053-tag-hue-palette.md) | 客户标签改用 24 色相色盘，磁盘存色相编号（修订 ADR-0041） | proposed | 2026-11-26 |
 | [ADR-0054](0054-tag-custom-hue.md) | 客户标签色相改为 0 到 359 度，色盘保留为快捷选择，加滑块（修订 ADR-0053） | proposed | 2026-11-27 |
 | [ADR-0055](0055-feishu-integration.md) | 接入飞书：应用机器人身份，Rust 直接调用开放平台 HTTPS，AI 可自行发送（修订 RL-13、RL-24，新增 RL-31） | proposed | 2026-11-28 |
-| [ADR-0056](0056-multi-agent.md) | 代理运行：主代理按计划把任务派给专家代理并行执行，共享代理看板，按交付物验收（新增 RL-32） | proposed | 2026-11-28 |
+| [ADR-0056](0056-multi-agent.md) | 代理运行：主代理按计划把任务派给专家代理并行执行，共享代理看板，按交付物验收；排查测试先行，代理按职能划分，案例库（新增 RL-32） | proposed | 2026-11-28 |
+| [ADR-0057](0057-team-knowledge-ssot.md) | 团队知识以独立 Git 仓库为唯一来源，问题状态以飞书缺陷表为准，个人数据只在本机（修订 DESIGN §4.9.4） | proposed | 2026-11-28 |
