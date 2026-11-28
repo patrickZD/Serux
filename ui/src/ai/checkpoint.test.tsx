@@ -6,6 +6,7 @@ import { AiPanel } from "./AiPanel";
 import type { Item } from "./api";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 import { createFakeCheckpoints, point } from "./fakeCheckpoint";
+import { checkpointTip } from "./MessageList";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -56,6 +57,22 @@ describe("checkpoint: the rollback dot and question (T147, AC-182)", () => {
   it("shows a dot on each user message that has a checkpoint", async () => {
     await mount();
     expect(await dots()).toHaveLength(2);
+  });
+
+  // Figure 5 `.cp`: the dot carries "checkpoint · 10:04 · 可从此回退" and a ring on hover. A
+  // restored message has no time in this window, so the tip leaves the time out.
+  it("tells what the dot is in a tip of the app's own, not the engine's title", async () => {
+    await mount();
+    const [dot] = await dots();
+    expect(dot?.hasAttribute("title")).toBe(false);
+    const tip = dot?.querySelector(".srx-ai__cp-tip");
+    expect(tip?.textContent).toBe("checkpoint · roll back from here");
+    expect(tip?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("puts the time of the message in the tip when this window saw it arrive", () => {
+    expect(checkpointTip((k, o) => (k === "ai.rollback.tipAt" ? `cp · ${o?.time}` : "cp"), new Date(2026, 10, 16, 10, 4, 8).getTime())).toBe("cp · 10:04");
+    expect(checkpointTip((k) => k, null)).toBe("ai.rollback.tip");
   });
 
   it("has no dot where the backend has no checkpoint", async () => {

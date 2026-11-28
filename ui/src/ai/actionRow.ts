@@ -44,8 +44,14 @@ export interface ActionMeta {
   tone: StateTone;
 }
 
-/** The state on the right of the row. A console without exit codes says so (DESIGN.md 3.5). */
-export function actionMeta(t: TFunction, state: ActionState): ActionMeta {
+/**
+ * The state on the right of the row. A console without exit codes says so (DESIGN.md 3.5).
+ * `succeeded` has no words: figure 15 draws a finished step with only its green tick.
+ */
+export function actionMeta(t: TFunction, state: ActionState): ActionMeta | null {
+  if (state === "succeeded") {
+    return null;
+  }
   const word = t(`ai.action.state.${state}`);
   const text = state === "completed" ? `${word} · ${t("ai.action.noExit")}` : word;
   return { text, tone: stateTone(state) };

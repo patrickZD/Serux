@@ -46,10 +46,20 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("action rows", () => {
-  it("shows the command as the label and the state on the right", () => {
+  // Figure 15 draws a finished step with its label and a green tick, no word for it
+  // (maintainer 2026-11-28: "成功" is not in the figure).
+  it("shows the command as the label and, when it succeeded, only the tick", () => {
     view([command()]);
     expect(screen.getByText("systemctl restart ssh")).toBeTruthy();
-    expect(screen.getByText("成功")).toBeTruthy();
+    expect(screen.queryByText("成功")).toBeNull();
+    expect(document.querySelector(".srx-ai__stp-mt")).toBeNull();
+    expect(document.querySelector(".srx-ai__stp-ok")).not.toBeNull();
+  });
+
+  it("says the state on the right for every other ending", () => {
+    view([command({ result: ran("failed", "退出码：2") })]);
+    expect(screen.getByText("失败")).toBeTruthy();
+    expect(document.querySelector(".srx-ai__stp-ok")).toBeNull();
   });
 
   it("draws succeeded green and every other state not green", () => {
@@ -62,7 +72,7 @@ describe("action rows", () => {
       denied: { state: "failed", result: "错误：forbidden。命令未发送。" },
       rejected: { state: "failed", result: "错误：rejected_by_user。命令未发送。" },
     };
-    const green = (): number => document.querySelectorAll(".srx-ai__stp-mt--ok").length;
+    const green = (): number => document.querySelectorAll(".srx-ai__stp-mt--ok, .srx-ai__stp-ok").length;
     view([command()]);
     expect(green()).toBe(1);
     cleanup();

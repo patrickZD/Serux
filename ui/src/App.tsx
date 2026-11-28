@@ -989,6 +989,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           device={aiDeviceOf(selectedTab)}
           modeApi={liveModeApi}
           mode={permission.mode}
+          onMode={permission.choose}
           connectionId={shell.selected}
           deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
           onRememberEndpoint={rememberEndpoint}

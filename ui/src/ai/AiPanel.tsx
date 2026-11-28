@@ -24,6 +24,7 @@ import type { ChatState } from "./chatState";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
+import { ModePill } from "./ModePill";
 import type { ModeApi, ModeName } from "./modeApi";
 import { SuggestHostProvider } from "./suggest";
 
@@ -73,6 +74,8 @@ export interface AiPanelProps {
    */
   modeApi?: ModeApi;
   mode?: ModeName | null;
+  /** Sets the mode, from the pill in the title row. The toolstrip's button sets the same one. */
+  onMode?: (mode: ModeName) => void;
   /** The selected tab's connection: where a suggested command would run. */
   connectionId?: string | null;
 }
@@ -128,11 +131,16 @@ function Header({
   onToggle,
   onHistory,
   showReadOnly,
+  mode,
+  onMode,
 }: {
   conv: Conversation;
   showReadOnly: boolean;
   onToggle: () => void;
   onHistory: () => void;
+  /** The permission mode of the selected device and how to change it; none without a device. */
+  mode: ModeName | null;
+  onMode?: (mode: ModeName) => void;
 }) {
   const { t } = useTranslation();
   // Figure 5: title, mode, then history, new and fold at the right end. The model is
@@ -145,6 +153,7 @@ function Header({
           {t("ai.readOnly")}
         </span>
       )}
+      {mode !== null && onMode !== undefined && <ModePill mode={mode} onPick={onMode} />}
       <ChatTag conv={conv} />
       <div className="srx-ai__acts">
         <button
@@ -401,6 +410,8 @@ export function AiPanel(props: AiPanelProps) {
         onToggle={props.onToggle}
         onHistory={() => setHistoryQuery("")}
         showReadOnly={props.modeApi === undefined}
+        mode={props.mode ?? null}
+        onMode={props.onMode}
       />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />

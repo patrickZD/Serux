@@ -967,7 +967,9 @@
       "confirm": "回退",
       "cancel": "取消",
       "failed": "回退没有成功。",
-      "skipped": "已跳过 {{count}} 条"
+      "skipped": "已跳过 {{count}} 条",
+      "tip": "checkpoint · 可从此回退",
+      "tipAt": "checkpoint · {{time}} · 可从此回退"
     },
     "mention": {
       "label": "引用终端内容",
@@ -1090,7 +1092,8 @@
         "stopped": "已停止。",
         "other": "失败。"
       }
-    }
+    },
+    "modeTip": "权限模式 · 决定 AI 是否可以直接向设备发字节"
   },
   "closeConfirm": {
     "titleTab": "关闭会话",

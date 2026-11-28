@@ -1451,6 +1451,62 @@ button.srx-ai__stp:hover {
 
 /* Rollback (T147, mockup figure 5 `.msg.user .cp`): a green dot at the top left of a
    user message; it opens the question. The folded entries are one line. */
+/* Figure 5 `.pmode`: the three modes as one pill, the current one in its own colour. */
+.srx-pmode {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 2px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.srx-pmode__pm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.srx-pmode__pm:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-pmode__dot {
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+.srx-pmode__pm--on[data-mode="observe"] {
+  color: var(--srx-risk-r0);
+  background: color-mix(in srgb, var(--srx-risk-r0) 20%, transparent);
+}
+
+.srx-pmode__pm--on[data-mode="ask"] {
+  color: var(--srx-warn);
+  background: color-mix(in srgb, var(--srx-warn) 22%, transparent);
+}
+
+.srx-pmode__pm--on[data-mode="auto"] {
+  color: var(--srx-risk-r2);
+  background: color-mix(in srgb, var(--srx-risk-r2) 22%, transparent);
+}
+
 .srx-ai__cp {
   position: absolute;
   left: -2px;
@@ -1468,6 +1524,32 @@ button.srx-ai__stp:hover {
 .srx-ai__cp:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--srx-risk-r0) 30%, transparent);
   outline: none;
+}
+
+/* The tip of figure 5's dot: one quiet line beside it, in the colours of a menu. */
+.srx-ai__cp-tip {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 18px;
+  padding: 3px 8px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  box-shadow: 0 4px 12px var(--srx-scrim);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.srx-ai__cp:hover .srx-ai__cp-tip,
+.srx-ai__cp:focus-visible .srx-ai__cp-tip {
+  display: block;
 }
 
 .srx-ai__rb {

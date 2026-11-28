@@ -22,6 +22,22 @@ function stampText(at: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+/**
+ * The words on the rollback dot (figure 5 `.cp`): "checkpoint · 10:04 · roll back from here". The
+ * time is when this window saw the message arrive; a restored message has none and the tip
+ * leaves it out.
+ */
+export function checkpointTip(
+  t: (key: string, options?: Record<string, string>) => string,
+  at: number | null,
+): string {
+  if (at === null) {
+    return t("ai.rollback.tip");
+  }
+  const d = new Date(at);
+  return t("ai.rollback.tipAt", { time: `${pad(d.getHours())}:${pad(d.getMinutes())}` });
+}
+
 /** Role, then time and model when this window saw the item arrive (restored items show the role only). */
 function whoText(role: string, at: number | null, model: string | null): string {
   const parts = [role];
@@ -81,10 +97,13 @@ const MessageView = memo(function MessageView({
             <button
               type="button"
               className="srx-ai__cp"
-              title={t("ai.rollback.title")}
               aria-label={t("ai.rollback.title")}
               onClick={() => onRollback(item.itemId)}
-            />
+            >
+              <span className="srx-ai__cp-tip" aria-hidden="true">
+                {checkpointTip(t as never, at)}
+              </span>
+            </button>
           )}
           {popover}
           <div className="srx-ai__who">{whoText(t("ai.you"), at, null)}</div>

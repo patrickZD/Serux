@@ -967,7 +967,9 @@
       "confirm": "Roll back",
       "cancel": "Cancel",
       "failed": "The rollback did not work.",
-      "skipped": "{{count}} skipped"
+      "skipped": "{{count}} skipped",
+      "tip": "checkpoint · roll back from here",
+      "tipAt": "checkpoint · {{time}} · roll back from here"
     },
     "mention": {
       "label": "Quote terminal text",
@@ -1090,7 +1092,8 @@
         "stopped": "Stopped.",
         "other": "Failed."
       }
-    }
+    },
+    "modeTip": "Permission mode · decides whether the AI may send bytes to the device directly"
   },
   "closeConfirm": {
     "titleTab": "Close session",
