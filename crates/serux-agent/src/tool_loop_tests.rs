@@ -455,6 +455,18 @@ struct Env {
 }
 
 fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
+    env_scoped(
+        replies,
+        context_tokens,
+        crate::conversation::ToolScope::Full,
+    )
+}
+
+fn env_scoped(
+    replies: Vec<Reply>,
+    context_tokens: u64,
+    scope: crate::conversation::ToolScope,
+) -> Env {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -475,11 +487,12 @@ fn env_with(replies: Vec<Reply>, context_tokens: u64) -> Env {
         actions_on: AtomicBool::new(true),
         runner: Arc::new(FakeRunner::default()),
     });
-    let conv = Conversation::new(
+    let conv = Conversation::with_scope(
         rt.handle().clone(),
         Arc::new(rig.clone()),
         Arc::new(rig.clone()),
         Arc::new(rig.clone()),
+        scope,
     );
     let events = Collect::default();
     conv.attach(Box::new(events.clone()));
@@ -1408,6 +1421,9 @@ mod user_action;
 
 #[path = "tool_loop_mode_tests.rs"]
 mod mode;
+
+#[path = "tool_loop_scope_tests.rs"]
+mod scope;
 
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {

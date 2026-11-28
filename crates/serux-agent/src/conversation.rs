@@ -165,8 +165,30 @@ impl Inner {
     }
 }
 
+/// Which tools a conversation offers, fixed when it is made (DESIGN.md 4.9.2).
+/// The side panel's conversation has them all; the inline chat under a terminal
+/// selection reads and searches but cannot act on a device (spec Q15, T149).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ToolScope {
+    #[default]
+    Full,
+    ReadAndWeb,
+}
+
+impl ToolScope {
+    /// Whether a tool of this name is offered. A web tool still needs a search
+    /// service, and every tool still needs an endpoint that takes tools.
+    pub fn offers(self, name: &str) -> bool {
+        match self {
+            Self::Full => true,
+            Self::ReadAndWeb => !crate::tool_loop::is_exec_tool(name),
+        }
+    }
+}
+
 pub(crate) struct Shared {
     pub handle: Handle,
+    pub scope: ToolScope,
     pub sink: Arc<dyn ConversationSink>,
     pub outbound: Arc<dyn Outbound>,
     pub providers: Arc<dyn Providers>,
@@ -221,6 +243,17 @@ impl Conversation {
         providers: Arc<dyn Providers>,
         sink: Arc<dyn ConversationSink>,
     ) -> Self {
+        Self::with_scope(handle, outbound, providers, sink, ToolScope::Full)
+    }
+
+    /// The same, offering only the tools of `scope`, for every turn it has.
+    pub fn with_scope(
+        handle: Handle,
+        outbound: Arc<dyn Outbound>,
+        providers: Arc<dyn Providers>,
+        sink: Arc<dyn ConversationSink>,
+        scope: ToolScope,
+    ) -> Self {
         let inner = Inner {
             state: State::new(&sink.fresh_id()),
             sinks: Vec::new(),
@@ -238,6 +271,7 @@ impl Conversation {
         Self {
             shared: Arc::new(Shared {
                 handle,
+                scope,
                 sink,
                 outbound,
                 providers,

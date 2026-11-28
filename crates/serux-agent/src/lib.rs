@@ -34,7 +34,7 @@ mod turn;
 pub mod web;
 
 pub use conversation::{
-    Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, LARGE_SEND_BYTES,
+    Conversation, OpError, ResumeError, ResumeOutcome, Snapshot, ToolScope, LARGE_SEND_BYTES,
 };
 pub use events::{AiEvent, Card, EventBody, Item, Reference};
 pub use redact::{

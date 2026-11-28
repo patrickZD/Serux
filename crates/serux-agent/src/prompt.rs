@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.0-2";
+pub const PROMPT_VERSION: &str = "0.3.0-3";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -70,6 +70,22 @@ with your other commands, so give full paths and set what each command needs.
     };
 }
 
+/// For the inline chat under a terminal selection (T149, spec Q15): it can read
+/// and search but not act on the device, and its box shows a few lines of plain
+/// text (RL-15), so links are bare addresses there.
+macro_rules! inline_rules {
+    () => {
+        "\
+- This conversation is a small box under the FAE's terminal. You can read the \
+device's terminal, but you cannot send anything to the device. When a command \
+would help, write it as advice. The FAE can move this conversation to the side \
+panel and run it there.
+- The box shows plain text and about ten lines. Answer briefly, with no \
+headings, tables or bold, and write an address as the bare URL.
+"
+    };
+}
+
 /// Added when the conversation offers `web_search` and `web_fetch` (DESIGN.md
 /// 4.9.14). Fixed text: the same bytes for the whole conversation.
 macro_rules! web_rules {
@@ -110,6 +126,13 @@ pub const SYSTEM_PROMPT_NO_WEB: &str = concat!(base_prompt!(), exec_rules!(), no
 
 /// `SYSTEM_PROMPT` plus the web rules, for a conversation with web tools.
 pub const SYSTEM_PROMPT_WEB: &str = concat!(base_prompt!(), exec_rules!(), web_rules!());
+
+/// The inline chat with the web tools.
+pub const SYSTEM_PROMPT_INLINE_WEB: &str = concat!(base_prompt!(), inline_rules!(), web_rules!());
+
+/// The inline chat without them: web search is not set up.
+pub const SYSTEM_PROMPT_INLINE_NO_WEB: &str =
+    concat!(base_prompt!(), inline_rules!(), no_web_rule!());
 
 /// One connection of the device, as the model is told about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -346,7 +369,7 @@ mod tests {
 
     #[test]
     fn the_prompt_version_names_the_release_of_the_execution_rules() {
-        assert_eq!(PROMPT_VERSION, "0.3.0-2");
+        assert_eq!(PROMPT_VERSION, "0.3.0-3");
     }
 
     // T144, DESIGN.md 4.9.3: the four rules for a model that can run commands.

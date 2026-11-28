@@ -18,7 +18,7 @@ use crate::actions::{
 };
 use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
 use crate::console_actions::{console_output, ConsoleCall, ConsoleRequest};
-use crate::conversation::Shared;
+use crate::conversation::{Shared, ToolScope};
 use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{
@@ -37,6 +37,11 @@ use crate::web::{AuditFailed, WebEnv, WebEventKind};
 pub(crate) const NO_DEVICE_TEXT: &str =
     "错误：no_device。这条消息发送时没有选中设备的标签页，所以没有可用的连接。请用户切到设备的标签页后再发一次，不要说连接断开了。";
 
+/// Result for a tool the conversation does not offer, named by the model anyway:
+/// an execution tool in the inline chat (T149, spec Q15). Nothing ran.
+pub(crate) const NOT_OFFERED_TEXT: &str =
+    "错误：not_offered。这个对话只能读取终端和联网搜索，不能在设备上执行命令或操作。请把要执行的命令写成建议；FAE 把对话转到侧栏后可以在那里执行。";
+
 /// One pending call: id, tool name, parsed arguments.
 type Call = (String, String, Value);
 
@@ -48,7 +53,7 @@ enum Work {
 }
 
 /// The tools `parse_exec` checks: the ones that run through the app's runner.
-fn is_exec_tool(name: &str) -> bool {
+pub(crate) fn is_exec_tool(name: &str) -> bool {
     matches!(
         name,
         "run_command"
@@ -125,6 +130,7 @@ fn plan(
     budget: (u64, u64, bool),
     has_device: bool,
     web: Option<&WebEnv>,
+    scope: ToolScope,
 ) -> Vec<Plan> {
     let (context_tokens, mut used, near) = budget;
     let mut out = Vec::new();
@@ -134,6 +140,10 @@ fn plan(
             call_id: call_id.clone(),
             text,
         };
+        if !scope.offers(name) {
+            out.push(refuse(NOT_OFFERED_TEXT.to_owned()));
+            continue;
+        }
         let work = match parse_work(name, input, has_device) {
             Ok(work) => work,
             Err(text) => {
@@ -192,7 +202,7 @@ pub(crate) async fn run_pending(
         .any(|c| is_web_tool(&c.1))
         .then(|| port.web_env(cancel.clone()).ok())
         .flatten();
-    let plans = plan(&calls, budget, device.is_some(), web.as_ref());
+    let plans = plan(&calls, budget, device.is_some(), web.as_ref(), shared.scope);
     let env = tool_env(port, cancel, &plans);
     let mut set = JoinSet::new();
     for item in plans {

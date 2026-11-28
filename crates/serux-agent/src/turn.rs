@@ -9,11 +9,12 @@ use serde_json::{json, Value};
 use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, WireMessage};
 
 use crate::assistant::message_body;
-use crate::conversation::Shared;
+use crate::conversation::{Shared, ToolScope};
 use crate::events::{Card, ErrorKind, TurnError};
 use crate::ports::{Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{
-    self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
+    self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_INLINE_NO_WEB,
+    SYSTEM_PROMPT_INLINE_WEB, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
 };
 use crate::state::{Phase, TurnStep, UserInput};
 use crate::tool_loop;
@@ -274,10 +275,13 @@ fn build_request(
     // cached prefix, and one with them keeps its own for the whole chat.
     // An analysis-only endpoint takes no tools, so web search is not something
     // that could be set up for it and the prompt says nothing about it.
-    req.system = Some(Redacted::fixed(match (res.tools, res.web_tools) {
-        (true, true) => SYSTEM_PROMPT_WEB,
-        (true, false) => SYSTEM_PROMPT_NO_WEB,
-        (false, _) => SYSTEM_PROMPT,
+    let inline = shared.scope == ToolScope::ReadAndWeb;
+    req.system = Some(Redacted::fixed(match (res.tools, res.web_tools, inline) {
+        (true, true, false) => SYSTEM_PROMPT_WEB,
+        (true, false, false) => SYSTEM_PROMPT_NO_WEB,
+        (true, true, true) => SYSTEM_PROMPT_INLINE_WEB,
+        (true, false, true) => SYSTEM_PROMPT_INLINE_NO_WEB,
+        (false, _, _) => SYSTEM_PROMPT,
     }));
     req.max_tokens = MAX_OUTPUT_TOKENS;
     // The tool set is fixed (DESIGN.md 4.9.2); an analysis-only endpoint gets none.
@@ -285,6 +289,7 @@ fn build_request(
     // same cached prefix (DESIGN.md 4.9.14).
     if res.tools {
         req.tools = tool_defs();
+        req.tools.retain(|d| shared.scope.offers(d.name));
         if res.web_tools {
             req.tools.extend(web_tool_defs());
         }
