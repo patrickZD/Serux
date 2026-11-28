@@ -2,7 +2,7 @@ import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { anchorBelow } from "./inlineAnchor";
-import { activeGap, XTERM_DOM } from "./inlineGap";
+import { activeGap, shouldSlide, XTERM_DOM } from "./inlineGap";
 
 // The inline chat's push-down reaches into xterm's DOM renderer (inlineGap.ts). These
 // tests open a REAL terminal and check every internal that file relies on, so an xterm
@@ -84,5 +84,24 @@ describe("anchorBelow on a real terminal", () => {
     anchor?.dispose();
     expect(root.querySelector(".srx-inline-gap")).toBeNull();
     expect(activeGap(term)).toBeNull();
+  });
+});
+
+describe("when the rows slide up", () => {
+  // Sliding hides the rows at the top so the newest rows stay in view. That is only
+  // right while the view shows the newest rows. Scrolled up, the rows at the bottom
+  // are old ones, and sliding would make the first lines of the scrollback
+  // unreachable (maintainer 2026-11-28).
+  it("slides while the view is at the newest rows", () => {
+    expect(shouldSlide({ viewportY: 120, baseY: 120 })).toBe(true);
+  });
+
+  it("slides when there is no scrollback at all", () => {
+    expect(shouldSlide({ viewportY: 0, baseY: 0 })).toBe(true);
+  });
+
+  it("does not slide once the view is scrolled up, so the first line of the scrollback can be reached", () => {
+    expect(shouldSlide({ viewportY: 119, baseY: 120 })).toBe(false);
+    expect(shouldSlide({ viewportY: 0, baseY: 120 })).toBe(false);
   });
 });

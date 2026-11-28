@@ -13,10 +13,22 @@ import { openGap, type GapHost } from "./inlineGap";
 export const INLINE_ROWS = 10;
 const MIN_INLINE_ROWS = 3;
 
+/**
+ * The last screen row of the logical line that `line` is on: the rows after it that
+ * continue it. The box goes after that one, so a long line is never cut in two.
+ */
+export function endOfLine(buffer: { getLine?: (y: number) => { isWrapped: boolean } | undefined }, line: number): number {
+  let end = line;
+  while (buffer.getLine?.(end + 1)?.isWrapped === true) {
+    end += 1;
+  }
+  return end;
+}
+
 /** The part of xterm the anchor needs; a test can stand in for it. */
 export type AnchorHost = Pick<Terminal, "registerMarker" | "registerDecoration" | "rows" | "cols"> &
   GapHost & {
-    buffer: { active: Pick<Terminal["buffer"]["active"], "baseY" | "cursorY" | "viewportY"> };
+    buffer: { active: Pick<Terminal["buffer"]["active"], "baseY" | "cursorY" | "viewportY"> & { getLine?: (y: number) => { isWrapped: boolean } | undefined } };
   };
 
 export interface InlineAnchor extends IDisposable {
@@ -51,7 +63,7 @@ export function anchorBelow(
   // The marker is on the selected row itself, which is always on the screen: xterm draws
   // no decoration whose row is off it, and the row under the last one is. The gap opens
   // after that row and the box is moved down one row onto it (below).
-  const marker = term.registerMarker(line - cursorLine);
+  const marker = term.registerMarker(endOfLine(term.buffer.active, line) - cursorLine);
   if (marker === undefined) {
     return null;
   }

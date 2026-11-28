@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { anchorBelow, inlineRows, INLINE_ROWS, type AnchorHost } from "./inlineAnchor";
+import { anchorBelow, endOfLine, inlineRows, INLINE_ROWS, type AnchorHost } from "./inlineAnchor";
 
 function host(over: { baseY?: number; cursorY?: number; rows?: number; viewportY?: number; refuse?: number[] | "all" } = {}) {
   const offsets: number[] = [];
@@ -105,5 +105,31 @@ describe("anchorBelow", () => {
     const anchor = anchorBelow(h.term, 2, () => undefined);
     anchor?.dispose();
     expect(h.disposed).toEqual({ marker: 1, decoration: 1 });
+  });
+});
+
+describe("the row the gap opens after", () => {
+  // A long line wraps over several screen rows. The box must come after the last of them,
+  // not between two of them (maintainer 2026-11-28).
+  const wrapped = (flags: boolean[]) => ({
+    getLine: (y: number) => (y >= 0 && y < flags.length ? { isWrapped: flags[y] === true } : undefined),
+  });
+
+  it("is the row itself for a line that does not wrap", () => {
+    expect(endOfLine(wrapped([false, false, false]), 1)).toBe(1);
+  });
+
+  it("is the last row of a line that wraps over three rows, wherever in it the selection is", () => {
+    const buffer = wrapped([false, false, true, true, false]);
+    expect(endOfLine(buffer, 1)).toBe(3);
+    expect(endOfLine(buffer, 2)).toBe(3);
+  });
+
+  it("stops at the end of the buffer", () => {
+    expect(endOfLine(wrapped([false, true, true]), 0)).toBe(2);
+  });
+
+  it("is the row itself when the terminal cannot say", () => {
+    expect(endOfLine({}, 4)).toBe(4);
   });
 });

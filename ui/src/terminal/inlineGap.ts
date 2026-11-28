@@ -33,7 +33,7 @@ const HOST_CLASS = "srx-inline-host";
 /** The part of the terminal the gap needs; tests stand in for it. */
 export type GapHost = Partial<Pick<Terminal, "element" | "onRender" | "onScroll" | "onResize">> & {
   readonly rows: number;
-  readonly buffer: { active: Pick<Terminal["buffer"]["active"], "viewportY"> };
+  readonly buffer: { active: Pick<Terminal["buffer"]["active"], "viewportY" | "baseY"> };
 };
 
 export interface GapHandle extends IDisposable {
@@ -79,6 +79,15 @@ function slideFor(root: HTMLElement, m: RowMap, termRows: number, gapPx: number,
   return Math.min(missing, Math.max(0, (index - 1) * m.rowH));
 }
 
+/**
+ * Whether to slide the rows up to keep the newest rows in view: only while the view
+ * is at the newest rows. Scrolled up, the bottom rows are old ones and the top rows
+ * must stay reachable.
+ */
+export function shouldSlide(active: { viewportY: number; baseY: number }): boolean {
+  return active.viewportY >= active.baseY;
+}
+
 function setSlide(root: HTMLElement, slide: number): void {
   const screen = root.querySelector<HTMLElement>(XTERM_DOM.screen);
   if (screen !== null) {
@@ -110,7 +119,7 @@ export function openGap(
   const spacer = document.createElement("div");
   spacer.className = GAP_CLASS;
   spacer.setAttribute("aria-hidden", "true");
-  const state = { slide: undefined as number | undefined, gapTop: 0 };
+  const state = { slide: undefined as number | undefined, gapTop: 0, live: true };
   const overlays = root === undefined ? null : watchOverlays(root, spacer, state, own);
   const place = () => {
     const m = root === undefined ? null : readRows(root, spacer);
@@ -129,6 +138,14 @@ export function openGap(
     const before = m.els[index] ?? null;
     if (spacer.parentElement !== m.rowsEl || spacer.nextSibling !== before) {
       m.rowsEl.insertBefore(spacer, before);
+    }
+    if (!shouldSlide(term.buffer.active)) {
+      state.slide = 0;
+      state.live = false;
+    } else if (!state.live) {
+      // Back at the newest rows: work the slide out again.
+      state.slide = undefined;
+      state.live = true;
     }
     state.slide ??= slideFor(root, m, term.rows, rows * m.rowH, index);
     state.gapTop = index * m.rowH;
