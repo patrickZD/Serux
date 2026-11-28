@@ -134,8 +134,8 @@ describe("DevicePanel", () => {
     expect(api.setDeviceAi).not.toHaveBeenCalled();
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit device Orin B" }));
-    await screen.findByRole("option", { name: "Lab" });
-    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "lab" } });
+    fireEvent.click(await screen.findByLabelText("Endpoint"));
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Lab" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(api.setDeviceAi).toHaveBeenCalledTimes(1));

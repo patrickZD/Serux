@@ -83,6 +83,31 @@ describe("TagPicker", () => {
     expect(await screen.findByText('+ Create "Initech"')).toBeTruthy();
   });
 
+  // Without a way in, a person who sees only existing tags may not know a new one can be made
+  // (maintainer 2026-11-28, as for the model and software lists of the device form).
+  it("shows a New tag row before anything is typed, and taking it asks for the name in the search field", async () => {
+    render(<TagPicker onPick={() => {}} />);
+    const row = await screen.findByText("+ New tag");
+    const field = screen.getByRole("searchbox") as HTMLInputElement;
+    expect(field.getAttribute("placeholder")).toBe("Search or create a tag");
+
+    fireEvent.click(row);
+
+    expect(field.getAttribute("placeholder")).toBe("Type the name of the new tag");
+    expect(document.activeElement).toBe(field);
+    expect(api.createTag).not.toHaveBeenCalled();
+  });
+
+  it("swaps the New tag row for the named one as soon as there is text", async () => {
+    api.searchTags.mockResolvedValue(reply([], true));
+    render(<TagPicker onPick={() => {}} />);
+    await screen.findByText("+ New tag");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Initech" } });
+
+    expect(await screen.findByText('+ Create "Initech"')).toBeTruthy();
+    expect(screen.queryByText("+ New tag")).toBeNull();
+  });
+
   it("does not offer Create when the backend says the name already exists", async () => {
     api.searchTags.mockResolvedValue(reply([acme], false));
     render(<TagPicker onPick={() => {}} />);

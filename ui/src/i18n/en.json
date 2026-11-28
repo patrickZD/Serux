@@ -362,7 +362,9 @@
     "remove": "Remove tag {{name}}",
     "renameTag": "Rename tag {{name}}",
     "searchLabel": "Search tags",
-    "searchPlaceholder": "Search or create a tag"
+    "searchPlaceholder": "Search or create a tag",
+    "new": "+ New tag",
+    "newPlaceholder": "Type the name of the new tag"
   },
   "terminal": {
     "aiMark": {

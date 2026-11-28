@@ -3,7 +3,7 @@ import "../theme/dialog.css";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Select } from "../theme/Select";
+import { PickSelect } from "../theme/PickSelect";
 import type { EndpointView } from "../settings/endpointsApi";
 
 /**
@@ -37,18 +37,15 @@ export function AiEgress({
         <label className="srx-nf__lb" htmlFor={`${ids}-endpoint`}>
           {t("aiEgress.endpoint")}
         </label>
-        <Select
+        <PickSelect
           id={`${ids}-endpoint`}
           value={endpoint ?? ""}
-          onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
-        >
-          <option value="">{t("aiEgress.defaultEndpoint")}</option>
-          {endpoints.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name}
-            </option>
-          ))}
-        </Select>
+          onChange={(next) => onChange(next === "" ? null : next)}
+          options={[
+            { value: "", label: t("aiEgress.defaultEndpoint") },
+            ...endpoints.map((e) => ({ value: e.id, label: e.name })),
+          ]}
+        />
       </div>
     </fieldset>
   );

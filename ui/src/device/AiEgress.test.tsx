@@ -45,15 +45,19 @@ describe("AiEgress", () => {
     expect(screen.getByRole("group", { name: "AI egress" })).toBeTruthy();
   });
 
-  it("offers the default and every endpoint, and reports a choice", () => {
+  // The list is the app's own, in the look of the device form's suggestions, not the
+  // engine's grey one (maintainer 2026-11-28).
+  it("offers the default and every endpoint in the app's own list, and reports a choice", () => {
     const { onChange } = show();
-    const select = screen.getByLabelText("Endpoint") as HTMLSelectElement;
+    const field = screen.getByLabelText("Endpoint");
 
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "cloud-1", "lab"]);
-    fireEvent.change(select, { target: { value: "lab" } });
+    fireEvent.click(field);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Use the default endpoint", "Name cloud-1", "Name lab"]);
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Name lab" }));
     expect(onChange).toHaveBeenLastCalledWith("lab");
 
-    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(field);
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Use the default endpoint" }));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
@@ -64,7 +68,8 @@ describe("AiEgress", () => {
     expect(screen.queryByText(/leaves this computer/i)).toBeNull();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(container.querySelectorAll("input")).toHaveLength(0);
-    expect(container.querySelectorAll("select")).toHaveLength(1);
+    expect(container.querySelectorAll("select")).toHaveLength(0);
+    expect(container.querySelectorAll("button[role=combobox]")).toHaveLength(1);
   });
 
   // The section once carried the AI sidebar's root class, whose fixed width

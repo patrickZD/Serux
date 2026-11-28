@@ -80,6 +80,9 @@ export function TagPicker({
 }) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // "New tag" taken with nothing typed: the field asks for the name.
+  const [asking, setAsking] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const found = useTagSearch(query, setError);
   const root = useRef<HTMLDivElement>(null);
   useOutsidePress(root, anchor, onClose);
@@ -117,24 +120,49 @@ export function TagPicker({
 
   return (
     <div className="srx-tagpick" ref={root} onKeyDown={escape}>
-      <QueryBox query={query} onQuery={setQuery} onEnter={() => rows[0] !== undefined && pick(rows[0])} />
+      <QueryBox
+        query={query}
+        onQuery={setQuery}
+        onEnter={() => rows[0] !== undefined && pick(rows[0])}
+        asking={asking && trimmed === ""}
+        inputRef={field}
+      />
       {error !== null && <div role="alert">{error}</div>}
-      <TagRows rows={rows} create={found.offerCreate && trimmed !== "" ? trimmed : null} onPick={pick} onCreate={create} />
+      <TagRows
+        rows={rows}
+        create={trimmed === "" ? "" : found.offerCreate ? trimmed : null}
+        onPick={pick}
+        onCreate={
+          trimmed === ""
+            ? () => {
+                setAsking(true);
+                field.current?.focus();
+              }
+            : create
+        }
+      />
     </div>
   );
 }
 
 /** The search field. Enter picks the first row and never submits a form around the picker. */
-function QueryBox(props: { query: string; onQuery: (q: string) => void; onEnter: () => void }) {
+function QueryBox(props: {
+  query: string;
+  onQuery: (q: string) => void;
+  onEnter: () => void;
+  asking: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
   const { t } = useTranslation();
   return (
     <div className="srx-tagpick__query">
       <input
+        ref={props.inputRef}
         type="search"
         autoFocus
         value={props.query}
         aria-label={t("tags.searchLabel")}
-        placeholder={t("tags.searchPlaceholder")}
+        placeholder={props.asking ? t("tags.newPlaceholder") : t("tags.searchPlaceholder")}
         onChange={(e) => props.onQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -147,7 +175,10 @@ function QueryBox(props: { query: string; onQuery: (q: string) => void; onEnter:
   );
 }
 
-/** The matching tags, then "Create" when the backend offers it (`create` is the name). */
+/**
+ * The matching tags, then "Create" when the backend offers it (`create` is the name). With
+ * nothing typed (`create` is empty) the row reads "New tag", so it is plain where a tag is made.
+ */
 function TagRows(props: {
   rows: TagView[];
   create: string | null;
@@ -172,7 +203,7 @@ function TagRows(props: {
       ))}
       {props.create !== null && (
         <button type="button" className="srx-tagpick__item srx-tagpick__new" onClick={props.onCreate}>
-          {t("tags.create", { name: props.create })}
+          {props.create === "" ? t("tags.new") : t("tags.create", { name: props.create })}
         </button>
       )}
     </div>

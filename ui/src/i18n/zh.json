@@ -362,7 +362,9 @@
     "remove": "移除标签 {{name}}",
     "renameTag": "重命名标签 {{name}}",
     "searchLabel": "搜索标签",
-    "searchPlaceholder": "搜索或新建标签"
+    "searchPlaceholder": "搜索或新建标签",
+    "new": "+ 新建标签",
+    "newPlaceholder": "输入新标签的名称"
   },
   "terminal": {
     "aiMark": {

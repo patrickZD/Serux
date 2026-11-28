@@ -315,7 +315,8 @@ describe("DeviceForm header (figure 8)", () => {
     );
 
     expect(screen.getByRole("group", { name: "AI egress" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "lab" } });
+    fireEvent.click(screen.getByLabelText("Endpoint"));
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Lab" }));
     fireEvent.click(save());
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());

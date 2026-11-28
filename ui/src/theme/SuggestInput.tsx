@@ -29,7 +29,7 @@ export function placeList(field: Box, viewportHeight: number): ListPlace {
 }
 
 /** Keeps the list next to the field while it is open: the dialog may scroll or the window resize. */
-function usePlace(open: boolean, field: RefObject<HTMLInputElement | null>): CSSProperties | undefined {
+export function usePlace(open: boolean, field: RefObject<HTMLElement | null>): CSSProperties | undefined {
   const [place, setPlace] = useState<ListPlace | undefined>(undefined);
   useLayoutEffect(() => {
     const el = field.current;
