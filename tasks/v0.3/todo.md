@@ -254,10 +254,11 @@ product_version: v0.3
   - 依赖：T115、C0。文件：`ui/src/terminal/InlineChat.tsx`、`ui/src/terminal/TerminalPanel.tsx`、测试。规模：M。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T148）”。与验收的差异：（1）`allowProposedApi` 早已开启，没有新增；（2）文件范围多了 `useQuoteActions.ts`、`useSelectionBar.ts`、`inlineAnchor.ts`、`terminal.css`、`ui/src/i18n/*.json`；（3）卡片上的“移除”和“跳到终端”在内联对话里只是关闭它；（4）选中行已是缓冲区最后一行时，没有“下一行”可钉，内联对话从选中行本身开始，会盖住它；（5）选中行靠近屏幕底部时高度缩到剩余行数，最少 3 行，超出屏幕的部分被裁掉。未做：回合、追问回复、模型切换、“转到侧栏”、对话历史（T149）；`onInlineSubmit` 是留给 T149 的接缝，现在 Enter 不提交。xterm 在 jsdom 里不能渲染，测试用假终端检查 marker、decoration 的参数和内容的挂载；真实窗口里的位置、阴影、滚出屏幕再滚回的表现需要看一眼。
 
-- [ ] **T149 内联对话的回合与“转到侧栏”（AC-177 后半）**
+- [x] **T149 内联对话的回合与“转到侧栏”（AC-177 后半）**
   - 验收：内联对话是一个新对话，照常存进对话历史；头部可以切换模型；只给读取和联网工具（spec Q15）；追问的回复显示在内联对话里，模型输出和设备输出按纯文本显示（RL-15）；“转到侧栏”后它成为侧栏的当前对话，侧栏原来的对话留在历史里；同一时刻只开一个内联对话；本机终端选区的内容先脱敏，来源标 `human-pty`（RL-26）。
   - Verify：`cargo test -p serux-agent tools`（内联对话的工具快照里没有执行工具）；`npm test -- InlineChat AiPanel`；`GATE`。
   - 依赖：T148。文件：`ui/src/terminal/InlineChat.tsx`、`ui/src/ai/`、`src-tauri/src/ai_commands.rs`、测试。规模：L。
+  - 完成记录（2026-11-28）：细节见 `DESIGN.md §4.9.2` 的“实现细节（T149）”和 §4.9.3 的提示词变体（`PROMPT_VERSION` 0.3.0-3）。与验收的差异：（1）后端原来只有一个对话槽位，内联对话要和侧栏同时存在，新增了第二个槽位 `InlineChat`（`src-tauri/src/inline_chat.rs`，自己的 `ConversationFiles`），文件范围多了 `inline_chat.rs`、`conversation_commands.rs`（删除和清空跳过两个打开的对话）、`lib.rs`、`serux-agent` 的 `conversation.rs`、`tool_loop.rs`、`turn.rs`、`prompt.rs`，以及 `ui/src/terminal/` 的 `useInlineChat.ts`、`inlineTurns.ts`、`TerminalPanel.tsx`、`terminal.css`、`inlineAnchor.ts`、`App.tsx`、开发预览页；（2）`cargo test -p serux-agent tools` 不覆盖内联工具集，内联工具集的检查在 `tool_loop_scope_tests.rs`（`cargo test -p serux-agent scope`）和 `inline_chat_e2e.rs`（`cargo test -p serux-app inline_`）；（3）框高从 T148 的最多 10 行改为最多 13 行，按图 5 框内十行文字的高度；（4）原型图 5 没有“转到侧栏”，按 Cursor 的做法放在头部模型下拉旁，图 5 已补，图 5 底部“盖住了下面 10 行输出”一句已删（内联对话已改为推开下面的行）；（5）`serux-agent` 的工具范围先写了失败的测试，`src-tauri` 的槽位测试和实现是一起写的，没有经历“先失败”；（6）排队等对话目录的审计事件可能由内联对话先写入。未验证：真实模型下的回答、真实窗口里“转到侧栏”后侧栏跟到这段对话、内联对话里的联网询问，都只在单元测试和开发预览页（脚本化的回答）里看过。
 
 ### 检查点 C6（T149 之后）
 

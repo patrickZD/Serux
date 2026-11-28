@@ -378,6 +378,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .inline-ai .q{color:var(--muted);font-size:11.5px;margin-bottom:2px}
 .inline-ai .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11.5px;margin-bottom:6px}
 .inline-ai .h .label{color:var(--accent);font-weight:700;font-size:13px}
+.inline-ai .ia-move{background:transparent;border:1px solid var(--line);border-radius:4px;color:var(--text);font-size:11.5px;padding:2px 8px;cursor:pointer}
 .inline-ai .model-switch{margin-left:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--text);font-size:11.5px;padding:2px 6px}
 /* v0.3 inline AI (spec Q16): pinned over the lines under the selection, at most 10 terminal rows, scrolls inside */
 .ia-wrap{position:relative;height:0;z-index:6}
@@ -1019,7 +1020,7 @@ build();
 <div class="ia-wrap">
 <div class="inline-ai" role="dialog" aria-label="AI">
 <div class="ia-body">
-  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="label">AI</span><select class="model-switch" title="切换模型"><option>qwen2.5-32b</option><option>claude-opus-5-5</option><option>gpt-4o-mini (local)</option></select></div>
+  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="label">AI</span><select class="model-switch" title="切换模型"><option>qwen2.5-32b</option><option>claude-opus-5-5</option><option>gpt-4o-mini (local)</option></select><button class="ia-move" title="转到侧栏"><span class="zh">转到侧栏</span><span class="en" style="display:none">Move to side panel</span></button></div>
   <div class="refchip" tabindex="0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg><b>COM5</b><span class="rmeta">14.02-17.05 · 3 行</span><span class="rpreview">ping -c3 10.0.12.1 → 100% loss</span><button class="rclose" title="取消引用">×</button><div class="rpop"><div class="rpop-head">COM5 · 14.02-17.05 · 3 行</div><pre class="rpop-body">[  14.020] root@thor-dev:~# ping -c3 10.0.12.1
 PING 10.0.12.1 (10.0.12.1): 56 data bytes
 --- 10.0.12.1 ping statistics ---
@@ -1027,7 +1028,7 @@ PING 10.0.12.1 (10.0.12.1): 56 data bytes
   <div class="q"><span class="zh">10.0.12.1 是板子 eth0 的网关（10.0.12.84 的同网段）。接下来看本机到它的路由和 ARP。</span><span class="en" style="display:none">10.0.12.1 is the gateway for eth0 (10.0.12.84/24). Checking host route + ARP next.</span></div>
   <div class="askbox"><textarea rows="2" placeholder="在这里追问…（Esc 关闭，Shift+Enter 换行）"></textarea><div class="askfoot"><span class="hint">Enter 发送</span><button class="send">发送</button></div></div>
 </div>
-<div class="ia-foot"><span><span class="zh">盖住了下面 10 行输出，关闭后恢复</span><span class="en" style="display:none">Covers the 10 output lines below; they return on close</span></span><span><kbd>Esc</kbd> <span class="zh">关闭</span><span class="en" style="display:none">close</span></span></div>
+<div class="ia-foot"><span></span><span><kbd>Esc</kbd> <span class="zh">关闭</span><span class="en" style="display:none">close</span></span></div>
 </div>
 </div>
 <pre class="term gut"><span class="gt">10:42:12.911</span><span class="dim">[  17.041]</span> <span class="bad">3 packets transmitted, 0 received, 100% packet loss</span>

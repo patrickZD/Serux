@@ -185,3 +185,28 @@ fn inline_the_history_does_not_delete_the_open_inline_conversation() {
     );
     assert!(r.env.home().join("conversations").join(&inline_id).exists());
 }
+
+/// RL-26, AC-177: a local terminal's selection in the inline chat is redacted
+/// before it leaves and is marked as quoted from this computer's terminal.
+#[test]
+fn inline_a_local_terminal_quote_is_redacted_and_marked_human_pty() {
+    let r = rig(vec![]);
+    let i = inline(&r, vec![answer()]);
+    let quote = serux_agent::Card::Text(serux_agent::text_ref::TextRef::new(
+        "Local pwsh",
+        "PS> $env:TOKEN\nsk-live-123456",
+    ));
+    i.chat
+        .conversation()
+        .send("what is this?".into(), vec![quote], None, false)
+        .unwrap();
+    let events = i.events.clone();
+    assert!(r.until(move |_| completed(&events.0.lock().unwrap())));
+
+    let sent = format!("{:?}", i.adapter.requests()[0].history);
+    assert!(
+        !sent.contains("sk-live-123456"),
+        "redacted before it left: {sent}"
+    );
+    assert!(sent.contains("source=\\\"human-pty\\\""), "{sent}");
+}
