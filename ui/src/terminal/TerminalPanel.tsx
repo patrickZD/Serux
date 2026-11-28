@@ -208,6 +208,9 @@ export function TerminalPanel({
   // and the element xterm gave it. Only the card is state; no terminal byte is.
   const [inline, setInline] = useState<{ card: ReferenceCard; line: number } | null>(null);
   const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null);
+  // The open box's gap, to make room as the box grows.
+  const anchorRef = useRef<{ wantPx: (px: number) => void } | null>(null);
+  const fitInline = useCallback((px: number) => anchorRef.current?.wantPx(px), []);
   // The gap the box opened in the rows, for the time column to open the same one.
   const [gapSlide, setGapSlide] = useState<number | null>(null);
   const inlineOpen = useRef(false);
@@ -569,7 +572,9 @@ export function TerminalPanel({
       setInline(null);
       return;
     }
+    anchorRef.current = anchor;
     return () => {
+      anchorRef.current = null;
       anchor.dispose();
       setInlineHost(null);
       setGapSlide(null);
@@ -786,7 +791,7 @@ export function TerminalPanel({
       )}
       {inline !== null && inlineHost !== null &&
         createPortal(
-          <InlineChat card={inline.card} onClose={closeInline} session={inlineChat?.session(inline.card)} />,
+          <InlineChat card={inline.card} onClose={closeInline} session={inlineChat?.session(inline.card)} onFit={fitInline} />,
           inlineHost,
         )}
       {menu !== null && (

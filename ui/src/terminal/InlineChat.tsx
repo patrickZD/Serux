@@ -9,6 +9,9 @@ import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import type { InlineTurn } from "./inlineTurns";
 
+/** The box sits 10px from the gap's top and bottom (`.srx-inline` margin in terminal.css). */
+const BOX_MARGIN = 20;
+
 /** The conversation behind the box (T149). Without one, the box only shows the selection. */
 export interface InlineSession {
   turns: readonly InlineTurn[];
@@ -185,14 +188,38 @@ function AskBox({ session, text, setText, inputRef }: {
  * the window's key handlers, or a letter typed into the box could be sent to the
  * device. Everything is shown as text only (RL-15).
  */
-export function InlineChat({ card, onClose, session }: { card: Card; onClose: () => void; session?: InlineSession }) {
+export function InlineChat({
+  card,
+  onClose,
+  session,
+  onFit,
+}: {
+  card: Card;
+  onClose: () => void;
+  session?: InlineSession;
+  /** The box needs this many pixels: the terminal opens the room for them (it grows, never shrinks). */
+  onFit?: (px: number) => void;
+}) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // After every change of what the box shows: its height as it stands, with the reply taken
+  // at the height of its content. The reply scrolls inside the box while the room is made.
+  const shown = session?.turns;
+  const error = session?.error;
+  useEffect(() => {
+    const box = boxRef.current;
+    const reply = box?.querySelector<HTMLElement>(".srx-inline__reply");
+    if (box != null && reply != null) {
+      onFit?.(box.offsetHeight + BOX_MARGIN - reply.offsetHeight + reply.scrollHeight);
+    }
+  }, [shown, error, onFit]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     event.stopPropagation();
@@ -204,7 +231,7 @@ export function InlineChat({ card, onClose, session }: { card: Card; onClose: ()
   const stop = (event: KeyboardEvent<HTMLElement>) => event.stopPropagation();
 
   return (
-    <div className="srx-inline" role="dialog" aria-label={t("inline.title")} data-focus-scope="inline-chat" onKeyDown={onKeyDown} onKeyUp={stop} onKeyPress={stop}>
+    <div ref={boxRef} className="srx-inline" role="dialog" aria-label={t("inline.title")} data-focus-scope="inline-chat" onKeyDown={onKeyDown} onKeyUp={stop} onKeyPress={stop}>
       <div className="srx-inline__body">
         <Head session={session} onClose={onClose} />
         <Chip card={card} />

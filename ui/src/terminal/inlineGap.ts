@@ -31,17 +31,54 @@ const GAP_CLASS = "srx-inline-gap";
 const HOST_CLASS = "srx-inline-host";
 
 /** The part of the terminal the gap needs; tests stand in for it. */
-export type GapHost = Partial<Pick<Terminal, "element" | "onRender" | "onScroll" | "onResize">> & {
+export type GapHost = Partial<Pick<Terminal, "element" | "onRender" | "onScroll" | "onResize" | "refresh">> & {
   readonly rows: number;
   readonly buffer: { active: Pick<Terminal["buffer"]["active"], "viewportY" | "baseY"> };
 };
 
 export interface GapHandle extends IDisposable {
-  /** Pixels the row area was slid up to keep the newest rows in view; fixed while open. */
+  /** Pixels the row area was slid up to keep the newest rows in view. */
   readonly slidePx: number;
+  /** Rows the gap takes now. */
+  readonly rows: number;
+  /**
+   * The box wants `px` pixels. The gap grows to hold them, never past the most rows and never
+   * more than the rows above can slide away; it does not shrink while the box is open.
+   */
+  wantPx: (px: number) => void;
+}
+
+/** How many rows the gap may take and where it starts. */
+export interface GapSize {
+  start: number;
+  max: number;
 }
 
 const open = new WeakMap<object, { marker: IMarker; rows: number }>();
+
+/**
+ * How many rows the gap takes. It follows what the box wants, between the least and the most
+ * rows. While the view shows the newest rows it also stays within what the rows above can slide
+ * away (the spare pixels plus the rows above the selected one): past that the newest rows would
+ * be pushed off the screen. Near the top of the screen the least rows win, and some rows below
+ * stay hidden then.
+ */
+export function fitRows(a: {
+  wanted: number;
+  min: number;
+  max: number;
+  spare: number;
+  rowH: number;
+  index: number;
+  live: boolean;
+}): number {
+  const wanted = Math.min(a.wanted, a.max);
+  if (!a.live || a.rowH <= 0) {
+    return Math.max(a.min, wanted);
+  }
+  const absorb = Math.floor((a.spare + Math.max(0, a.index - 1) * a.rowH) / a.rowH);
+  return Math.max(a.min, Math.min(wanted, absorb));
+}
 
 /** The gap now open on `term`: the buffer line it sits before and its height in rows. */
 export function activeGap(term: object): { line: number; rows: number } | null {
@@ -104,8 +141,9 @@ export function openGap(
   term: GapHost,
   marker: IMarker,
   own: IDecoration,
-  rows: number,
+  size: GapSize,
   onSlide?: (slidePx: number) => void,
+  onRows?: (rows: number) => void,
 ): GapHandle {
   // Tells the owner (the time column) how far the rows are slid, each time it changes.
   let reported = -1;
@@ -119,8 +157,41 @@ export function openGap(
   const spacer = document.createElement("div");
   spacer.className = GAP_CLASS;
   spacer.setAttribute("aria-hidden", "true");
-  const state = { slide: undefined as number | undefined, gapTop: 0, live: true };
+  const state = {
+    slide: undefined as number | undefined,
+    gapTop: 0,
+    live: true,
+    rows: size.start,
+    wanted: size.start,
+    rowH: 0,
+  };
   const overlays = root === undefined ? null : watchOverlays(root, spacer, state, own);
+  // The rows the gap takes now; the box's element and the owner follow when it changes.
+  const refit = (m: RowMap, index: number) => {
+    const spare = root === undefined ? 0 : Math.max(0, root.getBoundingClientRect().height - m.rowH * term.rows);
+    const next = fitRows({
+      wanted: state.wanted,
+      min: size.start,
+      max: size.max,
+      spare,
+      rowH: m.rowH,
+      index,
+      live: shouldSlide(term.buffer.active),
+    });
+    if (next === state.rows) {
+      return;
+    }
+    state.rows = next;
+    state.slide = undefined;
+    // The renderer reads the height from the options each time it draws the element.
+    (own.options as { height?: number }).height = next;
+    const record = open.get(term);
+    if (record !== undefined) {
+      record.rows = next;
+    }
+    onRows?.(next);
+    term.refresh?.(0, term.rows - 1);
+  };
   const place = () => {
     const m = root === undefined ? null : readRows(root, spacer);
     // Before the row under the marker's row; past the last row it is appended.
@@ -134,7 +205,9 @@ export function openGap(
       overlays?.refresh();
       return;
     }
-    spacer.style.height = `${rows * m.rowH}px`;
+    state.rowH = m.rowH;
+    refit(m, index);
+    spacer.style.height = `${state.rows * m.rowH}px`;
     const before = m.els[index] ?? null;
     if (spacer.parentElement !== m.rowsEl || spacer.nextSibling !== before) {
       m.rowsEl.insertBefore(spacer, before);
@@ -147,7 +220,7 @@ export function openGap(
       state.slide = undefined;
       state.live = true;
     }
-    state.slide ??= slideFor(root, m, term.rows, rows * m.rowH, index);
+    state.slide ??= slideFor(root, m, term.rows, state.rows * m.rowH, index);
     state.gapTop = index * m.rowH;
     setSlide(root, state.slide);
     report(state.slide);
@@ -157,11 +230,20 @@ export function openGap(
   // the next render, when the row elements match the new size.
   const subs = [term.onRender?.(place), term.onScroll?.(place), term.onResize?.(() => (state.slide = undefined))];
   const unmap = root === undefined ? () => {} : correctPointer(root, spacer);
-  open.set(term, { marker, rows });
+  open.set(term, { marker, rows: state.rows });
   place();
   return {
     get slidePx() {
       return state.slide ?? 0;
+    },
+    get rows() {
+      return state.rows;
+    },
+    wantPx: (px) => {
+      if (state.rowH > 0) {
+        state.wanted = Math.max(state.wanted, Math.ceil(px / state.rowH));
+        place();
+      }
     },
     dispose: () => {
       open.delete(term);

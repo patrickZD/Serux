@@ -702,8 +702,8 @@
 /* Takes what the head, the input and the footer leave; scrolls when the reply is longer. */
 .srx-inline__reply {
   flex: 1 1 auto;
-  /* Never squeezed to nothing by the rows around it: about four lines at least. */
-  min-height: 5.5em;
+  /* The box grows with what it holds, so an empty reply reserves nothing. */
+  min-height: 0;
   margin-top: 4px;
   overflow-y: auto;
   white-space: pre-wrap;

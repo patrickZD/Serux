@@ -17,6 +17,8 @@ import { openGap, type GapHost } from "./inlineGap";
  * reply box is too narrow to read"). Eighteen rows leave about eight.
  */
 export const INLINE_ROWS = 18;
+/** The rows the box starts with, before the reply makes it grow: header, selection, the ask box and a few lines. */
+export const START_ROWS = 10;
 const MIN_INLINE_ROWS = 3;
 
 /**
@@ -40,10 +42,12 @@ export type AnchorHost = Pick<Terminal, "registerMarker" | "registerDecoration" 
 export interface InlineAnchor extends IDisposable {
   /** True when the box went away by itself: its row left the scrollback. */
   readonly lost: boolean;
-  /** Rows of the gap. */
+  /** Rows of the gap now; it grows with the box. */
   readonly rows: number;
-  /** Pixels the row area was slid up when the gap opened, to keep the newest rows in view. */
+  /** Pixels the row area is slid up, to keep the newest rows in view. */
   readonly slidePx: number;
+  /** The box wants `px` pixels: the gap grows to hold them, within its limits. */
+  wantPx: (px: number) => void;
 }
 
 /** Rows the gap takes: 10, less on a very short terminal so a few rows are left. */
@@ -73,16 +77,17 @@ export function anchorBelow(
   if (marker === undefined) {
     return null;
   }
-  const rows = inlineRows(term.rows);
-  const decoration = term.registerDecoration({ marker, x: 0, width: term.cols, height: rows, layer: "top" });
+  const most = inlineRows(term.rows);
+  const start = Math.min(START_ROWS, most);
+  const decoration = term.registerDecoration({ marker, x: 0, width: term.cols, height: start, layer: "top" });
   if (decoration === undefined) {
     marker.dispose();
     return null;
   }
-  const state = { lost: false };
+  const state = { lost: false, rows: start };
   const rendered = decoration.onRender((el) => {
-    // The element is `rows` rows tall, so one row is its height over `rows`.
-    el.style.transform = `translateY(${parseFloat(el.style.height) / rows}px)`;
+    // The element is `state.rows` rows tall, so one row is its height over that.
+    el.style.transform = `translateY(${parseFloat(el.style.height) / state.rows}px)`;
     seal(el);
     onElement(el);
   });
@@ -90,12 +95,15 @@ export function anchorBelow(
     state.lost = true;
     onLost?.();
   });
-  const gap = openGap(term, marker, decoration, rows, onSlide);
+  const gap = openGap(term, marker, decoration, { start, max: most }, onSlide, (rows) => (state.rows = rows));
   return {
     get lost() {
       return state.lost;
     },
-    rows,
+    get rows() {
+      return gap.rows;
+    },
+    wantPx: gap.wantPx,
     get slidePx() {
       return gap.slidePx;
     },

@@ -271,3 +271,50 @@ describe("InlineChat turns", () => {
     expect(screen.getByRole("alert").textContent).toBe("Cannot reach the model endpoint.");
   });
 });
+
+// The gap under the box grows with it (maintainer 2026-11-28): the box says how many pixels
+// it needs, the terminal makes the room.
+describe("InlineChat size", () => {
+  function sizes(box: number, reply: number, content: number) {
+    const of = (el: HTMLElement, key: "offset" | "scroll"): number => {
+      if (el.classList.contains("srx-inline")) {
+        return box;
+      }
+      if (el.classList.contains("srx-inline__reply")) {
+        return key === "offset" ? reply : content;
+      }
+      return 0;
+    };
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return of(this, "offset");
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return of(this, "scroll");
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("says how many pixels it needs: its own height and margins, with the reply taken at its content's height", () => {
+    sizes(220, 40, 160);
+    const onFit = vi.fn();
+    mount({ session: session({ turns: [{ kind: "reply", id: 1, text: "long" }] }), onFit });
+    // 220 + 20 (its margins) - 40 + 160
+    expect(onFit).toHaveBeenLastCalledWith(360);
+  });
+
+  it("says it again when a turn is added", () => {
+    sizes(220, 40, 160);
+    const onFit = vi.fn();
+    const { view } = mount({ session: session(), onFit });
+    onFit.mockClear();
+    view.rerender(
+      <InlineChat
+        card={recordCard}
+        onClose={vi.fn()}
+        onFit={onFit}
+        session={session({ turns: [{ kind: "reply", id: 1, text: "more" }] })}
+      />,
+    );
+    expect(onFit).toHaveBeenCalled();
+  });
+});

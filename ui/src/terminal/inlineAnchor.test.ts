@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { anchorBelow, endOfLine, inlineRows, INLINE_ROWS, type AnchorHost } from "./inlineAnchor";
+import { anchorBelow, endOfLine, inlineRows, INLINE_ROWS, START_ROWS, type AnchorHost } from "./inlineAnchor";
 
 function host(over: { baseY?: number; cursorY?: number; rows?: number; viewportY?: number; refuse?: number[] | "all" } = {}) {
   const offsets: number[] = [];
@@ -53,21 +53,29 @@ describe("anchorBelow", () => {
     const h = host();
     anchorBelow(h.term, 2, () => undefined);
     const el = document.createElement("div");
-    el.style.height = `${INLINE_ROWS * 20}px`;
+    el.style.height = `${START_ROWS * 20}px`;
     h.paint(el);
     expect(el.style.transform).toBe("translateY(20px)");
   });
 
-  it("covers the full width from column 0 in the top layer, at most 10 rows high", () => {
+  it("covers the full width from column 0 in the top layer, at the start height", () => {
     const h = host({ baseY: 0, cursorY: 5 });
     anchorBelow(h.term, 2, () => undefined);
-    expect(h.decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top", height: INLINE_ROWS });
+    expect(h.decorations[0]).toMatchObject({ x: 0, width: 80, layer: "top", height: START_ROWS });
   });
 
-  it("keeps the height the same wherever the selected row is: the gap is fixed", () => {
+  // The box starts small and grows with the reply, so no block of empty rows is reserved
+  // before there is anything to show (maintainer 2026-11-28).
+  it("starts at the same height wherever the selected row is", () => {
     const near = host({ baseY: 0, cursorY: 5, viewportY: 0 });
     anchorBelow(near.term, 22, () => undefined);
-    expect(near.decorations[0]?.height).toBe(INLINE_ROWS);
+    expect(near.decorations[0]?.height).toBe(START_ROWS);
+  });
+
+  it("starts with fewer rows on a terminal too small for them", () => {
+    const small = host({ rows: 8 });
+    const anchor = anchorBelow(small.term, 2, () => undefined);
+    expect(anchor?.rows).toBe(inlineRows(8));
   });
 
   it("hands over the element each time it is drawn", () => {

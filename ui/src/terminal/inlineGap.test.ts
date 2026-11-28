@@ -2,7 +2,7 @@ import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { anchorBelow } from "./inlineAnchor";
-import { activeGap, shouldSlide, XTERM_DOM } from "./inlineGap";
+import { activeGap, fitRows, shouldSlide, XTERM_DOM } from "./inlineGap";
 
 // The inline chat's push-down reaches into xterm's DOM renderer (inlineGap.ts). These
 // tests open a REAL terminal and check every internal that file relies on, so an xterm
@@ -103,5 +103,34 @@ describe("when the rows slide up", () => {
   it("does not slide once the view is scrolled up, so the first line of the scrollback can be reached", () => {
     expect(shouldSlide({ viewportY: 119, baseY: 120 })).toBe(false);
     expect(shouldSlide({ viewportY: 0, baseY: 120 })).toBe(false);
+  });
+});
+
+// The gap is as tall as the box needs, no more (maintainer 2026-11-28: a block of empty rows
+// reserved before the reply came looked bad, and a tall gap hid the newest rows).
+describe("how many rows the gap takes", () => {
+  const base = { min: 11, max: 18, spare: 0, rowH: 20, index: 30, live: true };
+
+  it("starts at the least rows and grows with what the box wants, up to the most", () => {
+    expect(fitRows({ ...base, wanted: 11 })).toBe(11);
+    expect(fitRows({ ...base, wanted: 14 })).toBe(14);
+    expect(fitRows({ ...base, wanted: 40 })).toBe(18);
+  });
+
+  it("never takes more than the rows above the selection can slide away", () => {
+    // 13 rows above the selected row, and 20px spare: 13 x 20 + 20 = 280px = 14 rows to give.
+    expect(fitRows({ ...base, wanted: 18, index: 14, spare: 20 })).toBe(14);
+  });
+
+  it("keeps the least rows when the selection is near the top and nothing can slide away", () => {
+    expect(fitRows({ ...base, wanted: 18, index: 2 })).toBe(11);
+  });
+
+  it("does not shrink for the slide when the view is scrolled up, where the rows below are old", () => {
+    expect(fitRows({ ...base, wanted: 18, index: 2, live: false })).toBe(18);
+  });
+
+  it("works without layout, where the row height is zero", () => {
+    expect(fitRows({ ...base, wanted: 14, rowH: 0 })).toBe(14);
   });
 });
