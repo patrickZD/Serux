@@ -1179,6 +1179,9 @@ mod local_shell_e2e;
 #[path = "ai_exec_e2e.rs"]
 mod ai_exec_e2e;
 
+#[path = "inline_chat_e2e.rs"]
+mod inline_chat_e2e;
+
 // ---- which endpoint a conversation uses ------------------------------------
 
 fn resolve_with(

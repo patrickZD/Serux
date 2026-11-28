@@ -210,13 +210,36 @@ pub fn delete_conversation(
     files: &ConversationFiles,
     id: &str,
 ) -> Result<DeleteReply, CommandError> {
-    let dir = match real_dir(files.home(), id) {
+    delete_conversation_in(&[files], id)
+}
+
+/// Run `f` while `id` is open in none of `open`: the side panel's files and the
+/// inline chat's (T149). The locks are taken in the order given, the side panel's
+/// first, everywhere this is called.
+fn with_inactive_in<R>(
+    open: &[&ConversationFiles],
+    id: &str,
+    f: impl FnOnce() -> R,
+) -> Result<R, crate::conversation_sink::InUse> {
+    match open.split_first() {
+        None => Ok(f()),
+        Some((first, rest)) => first.with_inactive(id, || with_inactive_in(rest, id, f))?,
+    }
+}
+
+/// `delete_conversation`, leaving alone a conversation open in any of `open`.
+/// `open` is never empty: its first entry gives the home directory.
+pub fn delete_conversation_in(
+    open: &[&ConversationFiles],
+    id: &str,
+) -> Result<DeleteReply, CommandError> {
+    let home = open.first().ok_or(CommandError::Failed)?.home();
+    let dir = match real_dir(home, id) {
         Ok(dir) => dir,
         Err(CommandError::NotFound) => return Ok(DeleteReply { removed: false }),
         Err(e) => return Err(e),
     };
-    files
-        .with_inactive(id, || std::fs::remove_dir_all(&dir))
+    with_inactive_in(open, id, || std::fs::remove_dir_all(&dir))
         .map_err(|_| CommandError::InUse)?
         .map_err(|_| CommandError::Failed)?;
     Ok(DeleteReply { removed: true })
@@ -225,15 +248,21 @@ pub fn delete_conversation(
 /// Delete every conversation directory except the open one. A directory that
 /// cannot be deleted is named in `failed` and the rest carry on.
 pub fn clear_conversations(files: &ConversationFiles) -> Result<ClearReply, CommandError> {
+    clear_conversations_in(&[files])
+}
+
+/// `clear_conversations`, leaving alone every conversation open in `open`.
+pub fn clear_conversations_in(open: &[&ConversationFiles]) -> Result<ClearReply, CommandError> {
+    let home = open.first().ok_or(CommandError::Failed)?.home();
     let mut reply = ClearReply {
         removed: 0,
         failed: Vec::new(),
     };
-    for id in conversation::all_ids(files.home()).map_err(from_store)? {
-        let Ok(dir) = real_dir(files.home(), &id) else {
+    for id in conversation::all_ids(home).map_err(from_store)? {
+        let Ok(dir) = real_dir(home, &id) else {
             continue;
         };
-        match files.with_inactive(&id, || std::fs::remove_dir_all(&dir)) {
+        match with_inactive_in(open, &id, || std::fs::remove_dir_all(&dir)) {
             Err(_) => {}
             Ok(Ok(())) => reply.removed += 1,
             Ok(Err(_)) => reply.failed.push(id),
@@ -304,13 +333,15 @@ mod commands {
             .unwrap_or(Err(ResumeError::Unreadable))
     }
 
+    /// The side panel's open conversation and the inline chat's are left alone.
     #[tauri::command]
     pub async fn conversation_delete(
         id: String,
         files: State<'_, Arc<ConversationFiles>>,
+        inline: State<'_, crate::inline_chat::InlineChat>,
     ) -> Result<DeleteReply, CommandError> {
-        let files = files.inner().clone();
-        spawn_blocking(move || delete_conversation(&files, &id))
+        let (files, inline) = (files.inner().clone(), inline.inner().clone());
+        spawn_blocking(move || delete_conversation_in(&[&files, inline.files()], &id))
             .await
             .unwrap_or(Err(CommandError::Failed))
     }
@@ -318,9 +349,10 @@ mod commands {
     #[tauri::command]
     pub async fn conversation_clear_all(
         files: State<'_, Arc<ConversationFiles>>,
+        inline: State<'_, crate::inline_chat::InlineChat>,
     ) -> Result<ClearReply, CommandError> {
-        let files = files.inner().clone();
-        spawn_blocking(move || clear_conversations(&files))
+        let (files, inline) = (files.inner().clone(), inline.inner().clone());
+        spawn_blocking(move || clear_conversations_in(&[&files, inline.files()]))
             .await
             .unwrap_or(Err(CommandError::Failed))
     }

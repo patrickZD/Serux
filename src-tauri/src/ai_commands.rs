@@ -850,7 +850,8 @@ impl Providers for AppProviders {
 
 // ---- state and commands ----------------------------------------------------
 
-struct ChannelSink(Channel<AiEvent>);
+/// The window's channel of one conversation (the side panel's or the inline chat's).
+pub(crate) struct ChannelSink(pub(crate) Channel<AiEvent>);
 
 impl EventSink for ChannelSink {
     fn send(&self, event: &AiEvent) -> bool {

@@ -1,0 +1,237 @@
+//! The inline chat under a terminal selection (T149, spec Q14, Q15, DESIGN.md
+//! 4.9.2): a second conversation next to the side panel's. It has files of its
+//! own, so the two never write into each other's directory, and only the read
+//! and web tools. It saves to the history like any conversation; "move to the
+//! side panel" opens it there and leaves the panel's previous one in the history.
+//!
+//! Nothing here touches the turn ledger, the approval desk or the permission
+//! modes of the side panel: an inline turn cannot act on a device, so it has
+//! nothing to list, approve or take over.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serux_agent::ports::Providers;
+use serux_agent::{Conversation, Phase, ResumeError, ResumeOutcome, ToolScope};
+use serux_store::credential::{CredentialError, CredentialVault};
+use tokio::runtime::Handle;
+
+use crate::ai_commands::{AppOutbound, AppProviders, Env};
+use crate::audit_queue::AuditQueue;
+use crate::catalog::CatalogState;
+use crate::conversation_sink::{AppSink, ConversationFiles};
+use crate::device_session::DeviceSessions;
+
+/// The app's environment with a conversation directory of its own. It has no
+/// terminals, SSH connections or login source: even a call the loop let through
+/// would find nothing to run on (defence in depth behind `ToolScope`).
+struct InlineEnv {
+    base: Arc<dyn Env>,
+    files: Arc<ConversationFiles>,
+}
+
+impl Env for InlineEnv {
+    fn home(&self) -> &Path {
+        self.base.home()
+    }
+    fn catalog(&self) -> &CatalogState {
+        self.base.catalog()
+    }
+    fn audit_queue(&self) -> &AuditQueue {
+        self.base.audit_queue()
+    }
+    fn sessions(&self) -> &DeviceSessions {
+        self.base.sessions()
+    }
+    fn conversation(&self) -> &ConversationFiles {
+        &self.files
+    }
+    fn vault(&self) -> Result<CredentialVault, CredentialError> {
+        self.base.vault()
+    }
+    #[cfg(test)]
+    fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
+        self.base.redactor_fault()
+    }
+}
+
+/// Why "move to the side panel" did not happen.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MoveError {
+    /// The inline chat's turn is running: stop it first.
+    InlineBusy,
+    /// Nothing was sent yet, so there is no conversation to move.
+    Empty,
+    /// The side panel's turn is running.
+    PanelBusy,
+    /// The side panel could not open it. It stays in the history.
+    Failed,
+}
+
+/// The one inline chat of the running app.
+#[derive(Clone)]
+pub struct InlineChat {
+    files: Arc<ConversationFiles>,
+    conversation: Conversation,
+}
+
+impl InlineChat {
+    pub fn new(base: Arc<dyn Env>, handle: Handle) -> Self {
+        let files = Arc::new(ConversationFiles::new(base.home().to_path_buf()));
+        let env: Arc<dyn Env> = Arc::new(InlineEnv {
+            base,
+            files: files.clone(),
+        });
+        let providers = Arc::new(AppProviders::new(env.clone()));
+        Self::with_parts(env, files, handle, providers)
+    }
+
+    /// The same with the model scripted. Tests only.
+    #[cfg(test)]
+    pub fn scripted(base: Arc<dyn Env>, handle: Handle, providers: Arc<dyn Providers>) -> Self {
+        let files = Arc::new(ConversationFiles::new(base.home().to_path_buf()));
+        let env: Arc<dyn Env> = Arc::new(InlineEnv {
+            base,
+            files: files.clone(),
+        });
+        Self::with_parts(env, files, handle, providers)
+    }
+
+    fn with_parts(
+        env: Arc<dyn Env>,
+        files: Arc<ConversationFiles>,
+        handle: Handle,
+        providers: Arc<dyn Providers>,
+    ) -> Self {
+        // No approval desk: a command that needs the person is refused, though
+        // none is offered in the first place.
+        let outbound = Arc::new(AppOutbound::new(env.clone()));
+        let sink = Arc::new(AppSink::new(env));
+        let conversation =
+            Conversation::with_scope(handle, outbound, providers, sink, ToolScope::ReadAndWeb);
+        Self {
+            files,
+            conversation,
+        }
+    }
+
+    pub fn conversation(&self) -> Conversation {
+        self.conversation.clone()
+    }
+
+    /// The inline chat's files, so a delete leaves its open conversation alone.
+    pub fn files(&self) -> &ConversationFiles {
+        &self.files
+    }
+
+    /// Open the inline chat's conversation in the side panel (spec Q14). Its files
+    /// are let go first, so the two never write to one directory; then the panel
+    /// resumes it, with the model the inline chat used. The inline chat starts over.
+    pub fn move_to(&self, panel: &Conversation) -> Result<ResumeOutcome, MoveError> {
+        let snapshot = self.conversation.snapshot();
+        if snapshot.phase != Phase::Idle {
+            return Err(MoveError::InlineBusy);
+        }
+        if self.files.active_id().as_deref() != Some(snapshot.conversation.as_str()) {
+            return Err(MoveError::Empty);
+        }
+        if panel.snapshot().phase != Phase::Idle {
+            return Err(MoveError::PanelBusy);
+        }
+        let endpoint = snapshot.endpoint.map(|e| e.id);
+        self.conversation.new_chat();
+        panel
+            .resume(&snapshot.conversation, endpoint.as_deref())
+            .map_err(|e| match e {
+                ResumeError::Busy => MoveError::PanelBusy,
+                _ => MoveError::Failed,
+            })
+    }
+}
+
+mod commands {
+    use super::*;
+    use crate::ai_commands::{AiState, ChannelSink};
+    use serux_agent::{AiEvent, Card, OpError, Snapshot};
+    use tauri::ipc::Channel;
+    use tauri::State;
+
+    /// The snapshot of the inline chat, and the channel its events go to.
+    #[tauri::command]
+    pub fn inline_attach(on_event: Channel<AiEvent>, inline: State<'_, InlineChat>) -> Snapshot {
+        inline
+            .conversation()
+            .attach(Box::new(ChannelSink(on_event)))
+    }
+
+    #[tauri::command]
+    pub fn inline_detach(channel_id: u32, inline: State<'_, InlineChat>) {
+        inline.conversation().detach(channel_id);
+    }
+
+    /// `device` is the device of the tab the selection came from, if any.
+    #[tauri::command]
+    pub fn inline_send(
+        device: Option<String>,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        inline: State<'_, InlineChat>,
+    ) -> Result<(), OpError> {
+        let device = device.filter(|d| !d.is_empty());
+        inline
+            .conversation()
+            .send(text, refs, device, confirm_large)
+    }
+
+    /// Stop the inline turn. Only the conversation: no ledger, no takeover.
+    #[tauri::command]
+    pub fn inline_stop(inline: State<'_, InlineChat>) {
+        inline.conversation().stop();
+    }
+
+    #[tauri::command]
+    pub fn inline_retry(inline: State<'_, InlineChat>) -> Result<(), OpError> {
+        inline.conversation().retry()
+    }
+
+    #[tauri::command]
+    pub fn inline_switch_endpoint(
+        endpoint_id: String,
+        inline: State<'_, InlineChat>,
+    ) -> Result<(), OpError> {
+        inline.conversation().switch_endpoint(&endpoint_id)
+    }
+
+    /// The person's answer to a web question in the inline chat.
+    #[tauri::command]
+    pub fn inline_answer_web(
+        call_id: String,
+        answer: serux_agent::web::ask::WebAnswer,
+        inline: State<'_, InlineChat>,
+    ) -> Result<(), OpError> {
+        inline.conversation().answer_web(&call_id, answer)
+    }
+
+    /// A new inline conversation: the box was opened again, or closed.
+    #[tauri::command]
+    pub fn inline_new(inline: State<'_, InlineChat>) {
+        inline.conversation().new_chat();
+    }
+
+    /// "Move to the side panel" (spec Q14).
+    #[tauri::command]
+    pub async fn inline_to_panel(
+        inline: State<'_, InlineChat>,
+        ai: State<'_, AiState>,
+    ) -> Result<ResumeOutcome, MoveError> {
+        let panel = ai.conversation();
+        let inline = inline.inner().clone();
+        tauri::async_runtime::spawn_blocking(move || inline.move_to(&panel))
+            .await
+            .unwrap_or(Err(MoveError::Failed))
+    }
+}
+
+pub use commands::*;

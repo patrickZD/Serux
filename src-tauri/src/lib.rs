@@ -32,6 +32,7 @@ mod exec_e2e;
 pub mod export_commands;
 pub mod external_link;
 pub mod host_stats;
+pub mod inline_chat;
 pub mod keymap_commands;
 pub mod local_shell;
 #[cfg(test)]
@@ -157,6 +158,15 @@ macro_rules! app_handler {
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_approval,
+            inline_chat::inline_attach,
+            inline_chat::inline_detach,
+            inline_chat::inline_send,
+            inline_chat::inline_stop,
+            inline_chat::inline_retry,
+            inline_chat::inline_switch_endpoint,
+            inline_chat::inline_answer_web,
+            inline_chat::inline_new,
+            inline_chat::inline_to_panel,
             rules_commands::rules_list,
             rules_commands::rules_remove,
             conversation_commands::conversation_list,
@@ -235,6 +245,14 @@ pub fn run() {
             app.manage(files);
             app.manage(std::sync::Arc::new(
                 conversation_commands::SearchRegistry::default(),
+            ));
+            // The inline chat under a terminal selection: a conversation of its own (T149).
+            app.manage(inline_chat::InlineChat::new(
+                std::sync::Arc::new(ai_commands::TauriEnv::new(
+                    app.handle().clone(),
+                    home.clone(),
+                )),
+                tauri::async_runtime::handle().inner().clone(),
             ));
             let env = ai_commands::TauriEnv::new(app.handle().clone(), home);
             let emitter = app.handle().clone();

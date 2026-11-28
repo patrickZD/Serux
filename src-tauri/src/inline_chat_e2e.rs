@@ -1,0 +1,187 @@
+//! T149, spec Q14, Q15, DESIGN.md 4.9.2, AC-177: the inline chat over the real app
+//! pieces next to the side panel's conversation. Only the model is scripted.
+//! The two write to directories of their own; the inline one offers no tool that
+//! acts on a device; "move to the side panel" opens it there and the panel's
+//! previous conversation stays in the history.
+
+use std::sync::Arc;
+
+use serux_agent::{AiEvent, EventBody, Phase};
+use serux_llm::{Reply, ScriptedAdapter};
+
+use super::{answer, has, rig, Collect, Rig, Scripted};
+use crate::ai_commands::Env;
+use crate::conversation_commands::{delete_conversation_in, CommandError};
+use crate::inline_chat::{InlineChat, MoveError};
+
+struct Inline {
+    chat: InlineChat,
+    adapter: ScriptedAdapter,
+    events: Collect,
+}
+
+/// The inline chat on the rig's environment, with a model of its own.
+fn inline(r: &Rig, replies: Vec<Reply>) -> Inline {
+    let adapter = ScriptedAdapter::sequence(replies);
+    let base: Arc<dyn crate::ai_commands::Env> = r.env.clone();
+    let chat = InlineChat::scripted(
+        base,
+        r.rt.handle().clone(),
+        Arc::new(Scripted(adapter.clone())),
+    );
+    let events = Collect::default();
+    chat.conversation().attach(Box::new(events.clone()));
+    Inline {
+        chat,
+        adapter,
+        events,
+    }
+}
+
+fn completed(e: &[AiEvent]) -> bool {
+    has(e, |b| matches!(b, EventBody::TurnCompleted { .. }))
+}
+
+fn ask(r: &Rig, i: &Inline, text: &str) {
+    i.chat
+        .conversation()
+        .send(text.into(), vec![], Some("thor-a".into()), false)
+        .unwrap();
+    let events = i.events.clone();
+    assert!(
+        r.until(move |_| completed(&events.0.lock().unwrap())),
+        "inline turn"
+    );
+}
+
+fn chat_text(r: &Rig, id: &str) -> String {
+    let path = r
+        .env
+        .home()
+        .join("conversations")
+        .join(id)
+        .join("chat.jsonl");
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+#[test]
+fn inline_a_turn_has_a_directory_of_its_own_and_leaves_the_panel_alone() {
+    let r = rig(vec![answer()]);
+    r.send("panel question").unwrap();
+    assert!(r.until(completed));
+    let panel_id = r.env.files.active_id().unwrap();
+
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+
+    assert_ne!(inline_id, panel_id);
+    assert_eq!(
+        r.env.files.active_id().as_deref(),
+        Some(panel_id.as_str()),
+        "the panel keeps its own"
+    );
+    assert!(chat_text(&r, &inline_id).contains("inline question"));
+    assert!(!chat_text(&r, &panel_id).contains("inline question"));
+    assert!(!chat_text(&r, &inline_id).contains("panel question"));
+}
+
+#[test]
+fn inline_the_model_is_offered_no_tool_that_acts_on_a_device() {
+    let r = rig(vec![]);
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "what does this mean?");
+    let names: Vec<&str> = i.adapter.requests()[0]
+        .tools
+        .iter()
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(
+        names,
+        ["list_connections", "read_terminal", "search_terminal"]
+    );
+}
+
+#[test]
+fn inline_moving_to_the_panel_opens_it_there_and_keeps_the_panels_one_in_the_history() {
+    let r = rig(vec![answer()]);
+    r.send("panel question").unwrap();
+    assert!(r.until(completed));
+    let panel_id = r.env.files.active_id().unwrap();
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+
+    let moved = i.chat.move_to(&r.ai.conversation()).unwrap();
+
+    assert_eq!(moved.snapshot.conversation, inline_id);
+    assert_eq!(r.env.files.active_id().as_deref(), Some(inline_id.as_str()));
+    assert_eq!(
+        i.chat.files().active_id(),
+        None,
+        "the inline chat let its files go"
+    );
+    let fresh = i.chat.conversation().snapshot();
+    assert_ne!(fresh.conversation, inline_id, "the inline chat starts over");
+    assert!(fresh.items.is_empty());
+    assert!(
+        chat_text(&r, &panel_id).contains("panel question"),
+        "still in the history"
+    );
+}
+
+#[test]
+fn inline_nothing_to_move_before_the_first_question() {
+    let r = rig(vec![]);
+    let i = inline(&r, vec![]);
+    assert_eq!(i.chat.move_to(&r.ai.conversation()), Err(MoveError::Empty));
+}
+
+#[test]
+fn inline_a_running_inline_turn_is_not_moved() {
+    let r = rig(vec![]);
+    let i = inline(&r, vec![Reply::Hang(vec![])]);
+    i.chat
+        .conversation()
+        .send("q".into(), vec![], Some("thor-a".into()), false)
+        .unwrap();
+    assert_ne!(i.chat.conversation().snapshot().phase, Phase::Idle);
+    assert_eq!(
+        i.chat.move_to(&r.ai.conversation()),
+        Err(MoveError::InlineBusy)
+    );
+}
+
+#[test]
+fn inline_the_panel_running_a_turn_keeps_the_inline_chat_where_it_is() {
+    let r = rig(vec![Reply::Hang(vec![])]);
+    r.send("panel question").unwrap();
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+
+    assert_eq!(
+        i.chat.move_to(&r.ai.conversation()),
+        Err(MoveError::PanelBusy)
+    );
+    assert_eq!(
+        i.chat.files().active_id().as_deref(),
+        Some(inline_id.as_str()),
+        "untouched"
+    );
+}
+
+#[test]
+fn inline_the_history_does_not_delete_the_open_inline_conversation() {
+    let r = rig(vec![]);
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+
+    let open = [&r.env.files, i.chat.files()];
+    assert_eq!(
+        delete_conversation_in(&open, &inline_id),
+        Err(CommandError::InUse)
+    );
+    assert!(r.env.home().join("conversations").join(&inline_id).exists());
+}
