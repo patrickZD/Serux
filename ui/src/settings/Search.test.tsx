@@ -337,13 +337,14 @@ describe("Search section", () => {
 
     it("clears the proxy when the field is emptied", async () => {
       const api = setup(listOf([brave()], { proxy: "http://127.0.0.1:7890" }));
-      await screen.findByText("Brave");
+      // The field takes the saved proxy in an effect after the list renders. Emptying it
+      // before that is no change at all, and nothing is saved: wait for the value first.
+      await waitFor(() => expect((field() as HTMLInputElement).value).toBe("http://127.0.0.1:7890"));
 
       fireEvent.change(field(), { target: { value: "" } });
       fireEvent.blur(field());
 
-      // The whole suite runs in parallel: one second is not always enough on a busy machine.
-      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith(""), { timeout: 5000 });
+      await waitFor(() => expect(api.setProxy).toHaveBeenCalledWith(""));
     });
 
     it("keeps what was typed and says why when the proxy is refused", async () => {
