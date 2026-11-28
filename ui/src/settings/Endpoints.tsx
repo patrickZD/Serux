@@ -320,7 +320,7 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
       </ul>
       <button
         type="button"
-        className="srx-set__btn"
+        className="srx-ws__btn srx-ws__btn--pri"
         onClick={() => {
           setFormFailure(null);
           setEditing("new");

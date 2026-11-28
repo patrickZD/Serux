@@ -1358,7 +1358,7 @@
     },
     "hosts": {
       "title": "Private addresses the AI may reach (advanced)",
-      "warning": "Only addresses on your own network. Leave it empty if unsure.",
+      "warning": "A listed address lets the AI read pages on your internal network. Add only services you trust.",
       "placeholder": "192.168.1.20:8080",
       "add": "Add address",
       "label": "Allowed private addresses"

@@ -76,6 +76,9 @@ describe("Endpoints section", () => {
     setup([]);
     expect(await screen.findByText(/No endpoints yet/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add endpoint" })).toBeTruthy();
+    // The model and web search sections add things the same way, so the button is the same one
+    // (maintainer 2026-11-28: they looked different).
+    expect(screen.getByRole("button", { name: "Add endpoint" }).className).toBe("srx-ws__btn srx-ws__btn--pri");
   });
 
   it("lists each endpoint with its model, whether a key is saved, and which one is the default", async () => {

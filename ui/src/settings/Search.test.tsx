@@ -278,7 +278,7 @@ describe("Search section", () => {
     const api = setup(listOf([], { allowPrivateHosts: ["10.0.0.5:8080"] }));
     const summary = await screen.findByText("Private addresses the AI may reach (advanced)");
     expect(summary.closest("details")).not.toBeNull();
-    expect(screen.getByText(/Only addresses on your own network/)).toBeTruthy();
+    expect(screen.getByText(/lets the AI read pages on your internal network/)).toBeTruthy();
     const field = screen
       .getAllByLabelText("Allowed private addresses")
       .find((e) => e.tagName === "INPUT") as HTMLInputElement;
