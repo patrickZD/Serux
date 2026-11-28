@@ -151,6 +151,19 @@ export function Composer({
     setActive(0);
     setUnknown(null);
   };
+  // The chips of figure 5: `@` goes where the cursor is, `/` only opens a message, because a
+  // command is the first word of it.
+  const startWith = (mark: "@" | "/") => {
+    const box = inputRef.current;
+    const at = box?.selectionStart ?? draft.length;
+    if (mark === "@") {
+      edit(`${draft.slice(0, at)}@${draft.slice(at)}`, at + 1);
+    } else if (draft === "") {
+      edit("/", 1);
+    }
+    box?.focus();
+    window.requestAnimationFrame(() => box?.setSelectionRange(mark === "@" ? at + 1 : 1, mark === "@" ? at + 1 : 1));
+  };
   const guard = useGuardedSend(conv);
   const mention = useMention({
     api: mentionApi,
@@ -267,7 +280,15 @@ export function Composer({
           {t("ref.closed")}
         </p>
       )}
-      <div className="srx-ai__above">{picker}</div>
+      <div className="srx-ai__above">
+        {picker}
+        <button type="button" className="srx-ai__chip" aria-label={t("ai.mention.label")} disabled={locked} onClick={() => startWith("@")}>
+          @
+        </button>
+        <button type="button" className="srx-ai__chip" aria-label={t("ai.slash.label")} disabled={locked} onClick={() => startWith("/")}>
+          /
+        </button>
+      </div>
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}

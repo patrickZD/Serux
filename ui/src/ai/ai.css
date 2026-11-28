@@ -1119,6 +1119,34 @@ button.srx-ai__stp:hover {
   cursor: pointer;
 }
 
+/* The two ghost chips of figure 5 (`.chip.ghost`), on the line of the model. */
+.srx-ai__chip {
+  order: 1;
+  flex: none;
+  padding: 2px 10px;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 1px solid var(--srx-line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.srx-ai__chip:hover:not(:disabled) {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.srx-ai__chip:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
 .srx-ai__pickbtn:hover:not(:disabled) {
   color: var(--srx-fg-primary);
 }
@@ -1267,11 +1295,32 @@ button.srx-ai__stp:hover {
 }
 
 /* The model picker in the row above the box (DESIGN.md 3.6). */
+/*
+ * The row above the box: the model takes what the two chips leave and is cut with an
+ * ellipsis; the chips never leave its line. A status such as "no device" gets the line
+ * under them (figure 5 `.composer .row1`).
+ */
 .srx-ai__above {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
+  padding: 4px 8px 0;
+}
+
+.srx-ai__above > .srx-ai__picker {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.srx-ai__above > .srx-ai__picker .srx-ai__pickbtn {
+  max-width: 100%;
+}
+
+.srx-ai__above > .srx-ai__nodev {
+  order: 2;
+  flex: 1 0 100%;
 }
 
 /* The `@` menu, the time form and the send preview (T61). */
