@@ -73,15 +73,17 @@ function applyEvent(state: TestState, event: TestEvent): TestState {
   }
 }
 
-/** After the address, like a web search service: how the last test went, in the same quiet text. */
+/**
+ * Under model and address: how the last test went, in the quiet text of a web search
+ * service. A line of its own, because after a long address it wrapped mid-sentence.
+ */
 function ConnectedIn({ state }: { state: TestState }) {
   const { t } = useTranslation();
   if (!state.done || state.failure !== null) {
     return null;
   }
   return (
-    <span aria-live="polite">
-      <span aria-hidden="true"> · </span>
+    <span aria-live="polite" className="srx-ws__line">
       <span className="srx-ws__ok">
         {state.elapsedMs === null ? t("endpoints.test.connected") : t("endpoints.test.connectedIn", { ms: state.elapsedMs })}
       </span>

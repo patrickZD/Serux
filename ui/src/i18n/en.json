@@ -735,7 +735,7 @@
       "server": "The endpoint returned a server error.",
       "timeout": "The endpoint did not answer in time.",
       "rateLimited": "The endpoint is limiting requests. Try again in a moment.",
-      "invalidRequest": "The endpoint rejected the request settings.",
+      "invalidRequest": "The endpoint rejected the request.",
       "addressNotFound": "The address or the model was not found on the endpoint.",
       "protocol": "The endpoint answered in a way Serux cannot read.",
       "refusal": "The model declined the test request.",
@@ -921,7 +921,7 @@
       "server": "The endpoint returned a server error.",
       "refused": "The model declined to answer.",
       "context_overflow": "The chat no longer fits the model's context. Start a new chat.",
-      "invalid_request": "The endpoint rejected the request settings. Check the endpoint and model name.",
+      "invalid_request": "The endpoint rejected the request. Check the endpoint and model name.",
       "redaction": "Redaction did not finish, so nothing was sent.",
       "egress_denied": "The network settings do not allow connecting to this model endpoint.",
       "internal": "Something went wrong, and nothing was sent."

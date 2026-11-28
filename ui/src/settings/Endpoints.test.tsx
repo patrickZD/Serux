@@ -415,9 +415,12 @@ describe("delete, default and test", () => {
     // Like the search test, the time it took is said (maintainer 2026-11-25).
     const ok = await within(row("Lab vLLM")).findByText("Test connected in 840 ms.");
     expect(api.test).toHaveBeenCalledWith("lab", expect.any(Function));
-    // The same place and look as the search services (maintainer 2026-11-27): after the address, not a green line of its own.
+    // The quiet green text of the search services (maintainer 2026-11-27), but on a line
+    // of its own under model and address: after them it wrapped mid-sentence (2026-11-28).
     expect(ok.closest(".srx-ws__ds")).not.toBeNull();
     expect(ok.classList.contains("srx-ws__ok")).toBe(true);
+    expect(ok.closest(".srx-ws__line")).not.toBeNull();
+    expect(row("Lab vLLM").querySelector(".srx-ws__ds")?.textContent).not.toMatch(/·\s*Test connected/);
     expect(row("Lab vLLM").textContent).not.toMatch(/pong/);
     // What was learned about tools is still told.
     expect(within(row("Lab vLLM")).getByText(/does not call tools/)).toBeTruthy();
@@ -468,12 +471,12 @@ describe("delete, default and test", () => {
     expect(alert.textContent).not.toContain("RAW-INTERNAL-TEXT");
   });
 
-  it("says a 400 is the endpoint rejecting the request settings, with no setting to switch", async () => {
+  it("says a 400 is the endpoint rejecting the request, with no setting to switch", async () => {
     const test = vi.fn(async () => Promise.reject({ code: "invalidRequest", message: "x" }));
     setup([view(), lab()], { test });
     const claude = within(await screen.findByRole("listitem", { name: "Claude" }));
     fireEvent.click(claude.getByRole("button", { name: "Test connection" }));
     const alert = await within(row("Claude")).findByRole("alert");
-    expect(alert.textContent).toBe("The endpoint rejected the request settings.");
+    expect(alert.textContent).toBe("The endpoint rejected the request.");
   });
 });

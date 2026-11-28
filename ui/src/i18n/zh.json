@@ -735,7 +735,7 @@
       "server": "端点返回了服务器错误。",
       "timeout": "端点没有在规定时间内回答。",
       "rateLimited": "端点在限制请求，稍后再试。",
-      "invalidRequest": "端点拒绝了请求设置。",
+      "invalidRequest": "端点拒绝了请求。",
       "addressNotFound": "端点上找不到这个地址或模型。",
       "protocol": "端点的回答 Serux 读不懂。",
       "refusal": "模型拒绝了这次测试请求。",
@@ -921,7 +921,7 @@
       "server": "端点返回了服务器错误。",
       "refused": "模型拒绝回答。",
       "context_overflow": "对话太长，超过了模型的上下文。请开始新对话。",
-      "invalid_request": "端点拒绝了请求设置，请检查端点和模型名。",
+      "invalid_request": "端点拒绝了请求，请检查端点和模型名。",
       "redaction": "脱敏没有完成，内容没有发出。",
       "egress_denied": "网络设置不允许连接这个模型端点。",
       "internal": "出了点问题，内容没有发出。"
