@@ -19,6 +19,11 @@ export interface InlineChatHost {
   session: (card: ReferenceCard) => InlineSession;
 }
 
+/** What the turn is doing, in words, while it runs; the box shows it under the turns. */
+function statusOf(t: TFunction, chat: Conversation["chat"]): string | null {
+  return chat === null || chat.phase === "idle" || chat.phase === "closed" ? null : t(`ai.status.${chat.phase}`);
+}
+
 /** What went wrong, in words: moving, the last turn, or the last request. */
 function errorOf(t: TFunction, conv: Conversation, move: MoveFailure | null): string | null {
   if (move !== null) {
@@ -96,7 +101,8 @@ export function useInlineChat({
     const items = conv.chat?.items ?? [];
     const asked = items.some((i) => i.kind === "user");
     return {
-      turns: inlineTurns(items),
+      turns: inlineTurns(items, conv.chat?.growing ?? null),
+      status: statusOf(t, conv.chat),
       running: conv.running,
       error: errorOf(t, conv, moveError),
       models: options.map((o) => ({ id: o.id, label: o.model })),

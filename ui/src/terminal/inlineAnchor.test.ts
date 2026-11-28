@@ -33,10 +33,12 @@ function host(over: { baseY?: number; cursorY?: number; rows?: number; viewportY
 }
 
 describe("inlineRows", () => {
-  it("is a fixed 10 rows, fewer only on a very short terminal, never under 3", () => {
-    expect(inlineRows(24)).toBe(INLINE_ROWS);
-    expect(inlineRows(34)).toBe(INLINE_ROWS);
-    expect(inlineRows(8)).toBe(5);
+  it("is at most the most rows, and leaves eight rows of the terminal in view, never under 3", () => {
+    expect(inlineRows(60)).toBe(INLINE_ROWS);
+    expect(inlineRows(36)).toBe(INLINE_ROWS);
+    expect(inlineRows(34)).toBe(26);
+    expect(inlineRows(24)).toBe(16);
+    expect(inlineRows(8)).toBe(3);
     expect(inlineRows(3)).toBe(3);
   });
 });

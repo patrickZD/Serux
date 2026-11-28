@@ -50,6 +50,7 @@ function session(over: Partial<InlineSession> = {}): InlineSession {
   return {
     turns: [],
     running: false,
+    status: null,
     error: null,
     models: [
       { id: "main", label: "claude-opus-5-5" },
@@ -209,7 +210,7 @@ describe("InlineChat turns", () => {
       session: session({
         turns: [
           { kind: "question", id: 1, text: "why <i>this</i>?" },
-          { kind: "reply", id: 2, text: "<b>line</b>\nsecond" },
+          { kind: "reply", id: 2, text: "<b>line</b>\nsecond", growing: false },
         ],
       }),
     });
@@ -275,10 +276,14 @@ describe("InlineChat turns", () => {
 // The gap under the box grows with it (maintainer 2026-11-28): the box says how many pixels
 // it needs, the terminal makes the room.
 describe("InlineChat size", () => {
-  function sizes(box: number, reply: number, content: number) {
+  // `body` is the scroll height of the body (its parts added up), `foot` the footer's height.
+  function sizes(body: number, reply: number, content: number, foot = 24) {
     const of = (el: HTMLElement, key: "offset" | "scroll"): number => {
-      if (el.classList.contains("srx-inline")) {
-        return box;
+      if (el.classList.contains("srx-inline__body")) {
+        return key === "scroll" ? body : 0;
+      }
+      if (el.classList.contains("srx-inline__foot")) {
+        return foot;
       }
       if (el.classList.contains("srx-inline__reply")) {
         return key === "offset" ? reply : content;
@@ -294,12 +299,20 @@ describe("InlineChat size", () => {
   }
   afterEach(() => vi.restoreAllMocks());
 
-  it("says how many pixels it needs: its own height and margins, with the reply taken at its content's height", () => {
-    sizes(220, 40, 160);
+  it("says how many pixels it needs: the body and the footer, the margins, the reply at its content's height", () => {
+    sizes(200, 40, 160);
     const onFit = vi.fn();
-    mount({ session: session({ turns: [{ kind: "reply", id: 1, text: "long" }] }), onFit });
-    // 220 + 20 (its margins) - 40 + 160
-    expect(onFit).toHaveBeenLastCalledWith(360);
+    mount({ session: session({ turns: [{ kind: "reply", id: 1, text: "long", growing: false }] }), onFit });
+    // 200 (body) - 40 + 160 (the reply at its content) + 24 (footer) + 20 (margins)
+    expect(onFit).toHaveBeenLastCalledWith(364);
+  });
+
+  it("counts what a box that is too low cuts off: the body is taller than its room", () => {
+    // The reply has no room (0) and nothing to show; the other parts alone are 230px.
+    sizes(230, 0, 0);
+    const onFit = vi.fn();
+    mount({ session: session(), onFit });
+    expect(onFit).toHaveBeenLastCalledWith(274);
   });
 
   it("says it again when a turn is added", () => {
@@ -312,7 +325,7 @@ describe("InlineChat size", () => {
         card={recordCard}
         onClose={vi.fn()}
         onFit={onFit}
-        session={session({ turns: [{ kind: "reply", id: 1, text: "more" }] })}
+        session={session({ turns: [{ kind: "reply", id: 1, text: "more", growing: false }] })}
       />,
     );
     expect(onFit).toHaveBeenCalled();

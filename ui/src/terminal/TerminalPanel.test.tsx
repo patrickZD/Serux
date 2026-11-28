@@ -1637,6 +1637,7 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
       session: vi.fn((card: ReferenceCard) => ({
         turns: [],
         running: false,
+        status: null,
         error: null,
         models: [],
         model: null,

@@ -892,6 +892,16 @@
   white-space: nowrap;
 }
 
+/* The turn's state while it runs, as the side panel says it ("Answering"). */
+.srx-inline__status {
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-inline__reply .srx-ai__think {
+  margin: 0 0 4px;
+}
+
 .srx-inline__err {
   color: var(--srx-risk-r3);
 }

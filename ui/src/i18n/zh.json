@@ -805,7 +805,7 @@
     "goSettings": "去设置",
     "placeholder": "输入问题",
     "resizeInput": "调整输入框高度",
-    "hint": "Enter 发送，Shift+Enter 换行",
+    "hint": "Enter 发送 · Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",
     "stopInterrupt": "停止并中断",

@@ -79,7 +79,7 @@ describe("anchorBelow on a real terminal", () => {
     made.push(term);
     const anchor = anchorBelow(term, 2, () => undefined);
     expect(anchor).not.toBeNull();
-    expect(activeGap(term)).toMatchObject({ rows: 7 });
+    expect(activeGap(term)).toMatchObject({ rows: 3 });
     expect(root.querySelector(".srx-inline-gap")).not.toBeNull();
     anchor?.dispose();
     expect(root.querySelector(".srx-inline-gap")).toBeNull();

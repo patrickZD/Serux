@@ -21,6 +21,14 @@ export function previewInlineApi(): FakeAi {
     next += 3;
     fake.emit({ type: "turn_started", turn, endpoint: "lab", model: "qwen2.5-32b" });
     fake.emit({ type: "item_completed", item: { kind: "user", itemId: question, text, refs } });
+    // Thinking first, then the reading step, then the reply as it is written.
+    fake.emit({ type: "item_started", item: { kind: "reasoning", itemId: question + 100, summary: "", interrupted: false } });
+    fake.emit({ type: "item_delta", itemId: question + 100, delta: "The user asks about an address; read the terminal first." });
+    await new Promise((r) => setTimeout(r, 900));
+    fake.emit({
+      type: "item_completed",
+      item: { kind: "reasoning", itemId: question + 100, summary: "The user asks about an address; read the terminal first.", interrupted: false },
+    });
     fake.emit({
       type: "item_completed",
       item: {

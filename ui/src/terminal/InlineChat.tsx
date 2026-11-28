@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { WebAnswer } from "../ai/api";
 import type { ReferenceCard as Card } from "../ai/references";
 import { rowPhase, stepLabel } from "../ai/steps";
+import { ThinkingBlock } from "../ai/ThinkingBlock";
 import { StepAsk } from "../ai/ToolCard";
 import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
@@ -16,6 +17,8 @@ const BOX_MARGIN = 20;
 export interface InlineSession {
   turns: readonly InlineTurn[];
   running: boolean;
+  /** What the turn is doing now, already in words ("Answering"); `null` when idle. */
+  status: string | null;
   /** What went wrong, already in words. Shown as text. */
   error: string | null;
   models: readonly { id: string; label: string }[];
@@ -109,8 +112,15 @@ function Turns({ session }: { session?: InlineSession }) {
         switch (turn.kind) {
           case "question":
             return <p key={turn.id} className="srx-inline__q">{turn.text}</p>;
+          case "thinking":
+            return <ThinkingBlock key={turn.id} summary={turn.summary} growing={turn.growing} />;
           case "reply":
-            return <p key={turn.id} className="srx-inline__a">{turn.text}</p>;
+            return (
+              <p key={turn.id} className="srx-inline__a">
+                {turn.text}
+                {turn.growing && <span className="srx-ai__caret" aria-hidden="true" />}
+              </p>
+            );
           case "step":
             return (
               <p key={turn.id} className="srx-inline__step">
@@ -121,6 +131,11 @@ function Turns({ session }: { session?: InlineSession }) {
             return <StepAsk key={turn.id} item={turn.item} onAnswer={(id, a) => session?.onAnswerWeb(id, a)} />;
         }
       })}
+      {session?.status != null && (
+        <p role="status" className="srx-inline__status">
+          {session.status}
+        </p>
+      )}
       {session?.error != null && (
         <p role="alert" className="srx-inline__err">
           {session.error}
@@ -213,13 +228,18 @@ export function InlineChat({
   // at the height of its content. The reply scrolls inside the box while the room is made.
   const shown = session?.turns;
   const error = session?.error;
+  const status = session?.status;
   useEffect(() => {
     const box = boxRef.current;
+    const body = box?.querySelector<HTMLElement>(".srx-inline__body");
+    const foot = box?.querySelector<HTMLElement>(".srx-inline__foot");
     const reply = box?.querySelector<HTMLElement>(".srx-inline__reply");
-    if (box != null && reply != null) {
-      onFit?.(box.offsetHeight + BOX_MARGIN - reply.offsetHeight + reply.scrollHeight);
+    if (body != null && foot != null && reply != null) {
+      // What the body holds if the reply took the room its content needs. The body's scroll
+      // height counts every part of it, also those cut off by a box that is too low.
+      onFit?.(body.scrollHeight - reply.offsetHeight + reply.scrollHeight + foot.offsetHeight + BOX_MARGIN);
     }
-  }, [shown, error, onFit]);
+  }, [shown, error, status, onFit]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     event.stopPropagation();

@@ -805,7 +805,7 @@
     "goSettings": "Open settings",
     "placeholder": "Ask a question",
     "resizeInput": "Resize input box",
-    "hint": "Enter to send, Shift+Enter for a new line",
+    "hint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "stop": "Stop",
     "stopInterrupt": "Stop and interrupt",

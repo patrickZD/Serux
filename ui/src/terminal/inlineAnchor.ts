@@ -14,12 +14,16 @@ import { openGap, type GapHost } from "./inlineGap";
  * Figure 5 draws the box ten lines of its own text high above the ask box (`.ia-wrap`: 10 x
  * 1.55 x 12px + 44px). The header, the chip, the ask box and the footer take about 190px of
  * it, so thirteen terminal rows left two lines for the reply (maintainer 2026-11-28: "the
- * reply box is too narrow to read"). Eighteen rows leave about eight.
+ * reply box is too narrow to read"). The box now starts at twelve rows, which hold the
+ * header, the selection and the ask box whole, and grows to twenty-eight, about fifteen
+ * lines of reply.
  */
-export const INLINE_ROWS = 18;
+export const INLINE_ROWS = 28;
 /** The rows the box starts with, before the reply makes it grow: header, selection, the ask box and a few lines. */
-export const START_ROWS = 10;
+export const START_ROWS = 12;
 const MIN_INLINE_ROWS = 3;
+/** Rows of the terminal that stay in view around the box, so it never takes the whole screen. */
+const KEEP_ROWS = 8;
 
 /**
  * The last screen row of the logical line that `line` is on: the rows after it that
@@ -52,7 +56,7 @@ export interface InlineAnchor extends IDisposable {
 
 /** Rows the gap takes: 10, less on a very short terminal so a few rows are left. */
 export function inlineRows(totalRows: number): number {
-  return Math.min(INLINE_ROWS, Math.max(MIN_INLINE_ROWS, totalRows - MIN_INLINE_ROWS));
+  return Math.min(INLINE_ROWS, Math.max(MIN_INLINE_ROWS, totalRows - KEEP_ROWS));
 }
 
 /**
