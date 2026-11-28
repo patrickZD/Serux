@@ -303,7 +303,12 @@ async function op(cmd: string, args: Record<string, unknown>): Promise<void> {
   }
 }
 
-async function attach(onEvent: (event: AiEvent) => void): Promise<Attachment> {
+/** `attach` through the given commands: the side panel's, or the inline chat's (T149). */
+function attachVia(attachCmd: string, detachCmd: string) {
+  return (onEvent: (event: AiEvent) => void) => attachWith(attachCmd, detachCmd, onEvent);
+}
+
+async function attachWith(attachCmd: string, detachCmd: string, onEvent: (event: AiEvent) => void): Promise<Attachment> {
   let live = true;
   const channel = new Channel<unknown>();
   channel.onmessage = (frame) => {
@@ -311,7 +316,7 @@ async function attach(onEvent: (event: AiEvent) => void): Promise<Attachment> {
       onEvent(frame);
     }
   };
-  const snapshot = await invoke<Snapshot>("ai_attach", { onEvent: channel });
+  const snapshot = await invoke<Snapshot>(attachCmd, { onEvent: channel });
   return {
     snapshot,
     detach: () => {
@@ -320,7 +325,7 @@ async function attach(onEvent: (event: AiEvent) => void): Promise<Attachment> {
       }
       live = false;
       // Best effort: a failed detach leaves the backend sending to a channel nobody reads.
-      void invoke<void>("ai_detach", { channelId: channel.id }).catch(() => undefined);
+      void invoke<void>(detachCmd, { channelId: channel.id }).catch(() => undefined);
     },
   };
 }
@@ -343,7 +348,7 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 }
 
 export const liveAiApi: AiApi = {
-  attach,
+  attach: attachVia("ai_attach", "ai_detach"),
   send: (device, text, refs, confirmLarge = false) =>
     op("ai_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
   preview: async (device, text, refs) => {
@@ -371,6 +376,49 @@ export const liveAiApi: AiApi = {
   defaultEndpoint,
   endpointOptions,
 };
+
+// ---- the inline chat (T149, DESIGN.md 4.9.2) ----------------------------------
+// A conversation of its own under a terminal selection, with the read and web
+// tools only. What it cannot have (approvals, user actions, the preview, the step
+// limit's "continue") is refused here rather than sent to the side panel's commands.
+
+const notInline = async (): Promise<never> => {
+  throw new AiOpError("unknown");
+};
+
+export const liveInlineApi: AiApi = {
+  attach: attachVia("inline_attach", "inline_detach"),
+  send: (device, text, refs, confirmLarge = false) =>
+    op("inline_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  preview: notInline,
+  stop: async () => {
+    await op("inline_stop", {});
+    return [];
+  },
+  retry: () => op("inline_retry", {}),
+  continueSteps: notInline,
+  switchEndpoint: (endpointId) => op("inline_switch_endpoint", { endpointId }),
+  newChat: () => op("inline_new", {}),
+  answerWeb: (callId, answer) => op("inline_answer_web", { callId, answer }),
+  answerUserAction: notInline,
+  onApproval: async () => () => undefined,
+  answerApproval: notInline,
+  defaultEndpoint,
+  endpointOptions,
+};
+
+/** Why "move to the side panel" did not happen (`MoveError` in `inline_chat.rs`). */
+export type MoveFailure = "inline_busy" | "empty" | "panel_busy" | "failed";
+
+/** Open the inline chat's conversation in the side panel. Rejects with a `MoveFailure`. */
+export async function inlineToPanel(): Promise<void> {
+  try {
+    await invoke<unknown>("inline_to_panel", {});
+  } catch (reason) {
+    const kind = (reason as { kind?: unknown } | null)?.kind;
+    throw (["inline_busy", "empty", "panel_busy"].includes(kind as string) ? kind : "failed") as MoveFailure;
+  }
+}
 
 // ---- conversation history (T76, DESIGN.md 4.9.13) ---------------------------
 // Types mirror `src-tauri/src/conversation_commands.rs` and `serux-store`'s

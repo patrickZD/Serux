@@ -10,7 +10,12 @@ import { openGap, type GapHost } from "./inlineGap";
 // either, these two files are the only ones to look at.
 
 /** The gap opened under the selected row, in terminal rows. Fixed: the box scrolls inside it. */
-export const INLINE_ROWS = 10;
+/*
+ * Figure 5 draws the box ten lines of its own text high (`.ia-wrap`: 10 x 1.55 x
+ * 12px + 44px, about 230px). With the question, the reply and the ask box in it
+ * (T149) that is about thirteen terminal rows at the usual row height.
+ */
+export const INLINE_ROWS = 13;
 const MIN_INLINE_ROWS = 3;
 
 /**

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { TerminalPanel, type AttachConnection } from "../terminal/TerminalPanel";
+import { useInlineChat } from "../terminal/useInlineChat";
+import { previewInlineApi } from "./previewInline";
 import { bannerFor } from "../terminal/banner";
 import { applyTheme, type ResolvedTheme } from "../theme/useTheme";
 import htopUrl from "../../../tests/fixtures/transcripts/htop_one_screen.bin?url";
@@ -107,11 +109,20 @@ export function TerminalPreview() {
       void import("./spikeHelpers").then((m) => m.installSpikeHelpers());
     }
   }, [hash]);
-  // A growing reply for the inline box, set from the browser checks (spikeHelpers.stream).
-  const [reply, setReply] = useState("");
+  // A scripted inline chat: each question gets a step and a reply word by word.
+  const [inlineApi] = useState(previewInlineApi);
+  const inlineChat = useInlineChat({
+    api: inlineApi,
+    move: async () => {},
+    deviceOf: () => null,
+    endpointsVersion: 0,
+    onMoved: () => {},
+  });
+  // A long reply at once, set from the browser checks (spikeHelpers.stream).
   useEffect(() => {
-    (window as unknown as { __setReply: (text: string) => void }).__setReply = setReply;
-  }, []);
+    (window as unknown as { __setReply: (text: string) => void }).__setReply = (text) =>
+      inlineApi.emit({ type: "item_completed", item: { kind: "assistant", itemId: 999, text, interrupted: false } });
+  }, [inlineApi]);
   const [theme] = useState<ResolvedTheme>(hash.includes("light") ? "light" : "dark");
   useEffect(() => applyTheme(theme), [theme]);
   return (
@@ -120,7 +131,7 @@ export function TerminalPreview() {
         <TerminalPanel
           connectionId="com:preview"
           onReference={hash.includes("inline") ? () => {} : undefined}
-          inlineReply={reply}
+          inlineChat={hash.includes("inline") ? inlineChat : undefined}
           localLabel={hash.includes("inline") ? "Preview" : undefined}
           attach={makeAttach(hash.includes("vim"))}
           banner={bannerFor({

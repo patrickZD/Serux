@@ -18,7 +18,9 @@ import {
   conversationGetMeta,
   conversationList,
   conversationResume,
+  inlineToPanel,
   liveAiApi,
+  liveInlineApi,
 } from "./api";
 
 beforeEach(() => {
@@ -74,6 +76,49 @@ describe("live AI commands (T72 signatures)", () => {
       ["ai_new", {}],
       ["ai_switch_endpoint", { endpointId: "lab" }],
     ]);
+  });
+});
+
+// T149: the inline chat is a conversation of its own, so it never calls the side
+// panel's commands.
+describe("inline chat commands", () => {
+  it("goes through the inline commands only", async () => {
+    invoke.mockResolvedValueOnce({ conversation: "c", seq: 0, phase: "idle", items: [] });
+    const attachment = await liveInlineApi.attach(() => {});
+    attachment.detach();
+    await liveInlineApi.send("thor", "why", []);
+    await liveInlineApi.stop(true);
+    await liveInlineApi.newChat();
+    await liveInlineApi.switchEndpoint("lab");
+    await liveInlineApi.answerWeb("c1", "deny");
+
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual([
+      "inline_attach",
+      "inline_detach",
+      "inline_send",
+      "inline_stop",
+      "inline_new",
+      "inline_switch_endpoint",
+      "inline_answer_web",
+    ]);
+    expect(invoke.mock.calls[2]?.[1]).toEqual({ device: "thor", text: "why", refs: [], confirmLarge: false });
+  });
+
+  it("refuses what the inline chat cannot have, without calling the backend", async () => {
+    await expect(liveInlineApi.answerApproval("a", { kind: "deny", reason: "" } as never)).rejects.toBeTruthy();
+    await expect(liveInlineApi.answerUserAction("c", true, "")).rejects.toBeTruthy();
+    await expect(liveInlineApi.preview(null, "x", [])).rejects.toBeTruthy();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("moves to the side panel and says why it could not", async () => {
+    await inlineToPanel();
+    expect(invoke).toHaveBeenCalledWith("inline_to_panel", {});
+
+    invoke.mockRejectedValueOnce({ kind: "panel_busy" });
+    await expect(inlineToPanel()).rejects.toBe("panel_busy");
+    invoke.mockRejectedValueOnce("garbage");
+    await expect(inlineToPanel()).rejects.toBe("failed");
   });
 });
 

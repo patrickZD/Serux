@@ -75,6 +75,7 @@ import {
 import { TerminalPanel, type AttachConnection, type TerminalCommands } from "./terminal/TerminalPanel";
 import { StatsStore } from "./terminal/connectionStats";
 import { instrumentAttach } from "./terminal/instrument";
+import { useInlineChat } from "./terminal/useInlineChat";
 import { useViewPrefs } from "./terminal/viewPrefs";
 import { viewMenuActions, viewMenuChecked } from "./shell/viewMenu";
 import { AboutDialog } from "./shell/AboutDialog";
@@ -585,6 +586,13 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
   const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
+  // The inline chat under a terminal selection: one for the window, a conversation of its
+  // own beside the side panel's (T149, spec Q14). Moving it to the side panel opens the panel.
+  const inlineChat = useInlineChat({
+    deviceOf: (id) => aiDeviceOf(shell.tabs.find((tab) => tab.connectionId === id)),
+    endpointsVersion,
+    onMoved: () => setAiCollapsed(false),
+  });
   const closing = useCloseConfirm({
     tabs: shell.tabs,
     confirmClose: config.settings.confirmClose,
@@ -881,6 +889,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               onReference={refs.add}
               localLabel={tab.kind === "local" ? tab.name : undefined}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
+              inlineChat={inlineChat}
             />
             {ended && tab.kind === "local" && (
               <LocalEnded

@@ -1,0 +1,144 @@
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AiApi, AiEvent, Snapshot } from "../ai/api";
+import type { ReferenceCard } from "../ai/references";
+import { initI18n } from "../i18n";
+import { useInlineChat } from "./useInlineChat";
+
+beforeEach(async () => {
+  localStorage.clear();
+  localStorage.setItem("serux.language", "en");
+  await initI18n({ navigatorLanguages: ["en-US"] });
+});
+afterEach(cleanup);
+
+const card: ReferenceCard = {
+  id: "k1",
+  deviceName: "Thor",
+  deviceId: "thor",
+  connection: "serial:COM5",
+  fromLine: 10,
+  count: 2,
+  fromTime: "",
+  toTime: "",
+  bytes: 20,
+  lines: ["a", "b"],
+  firstRow: "a",
+};
+
+const snapshot: Snapshot = {
+  conversation: "c1",
+  seq: 0,
+  phase: "idle",
+  items: [],
+  canRetry: false,
+  endpoint: { id: "main", name: "Cloud", model: "m1" },
+  contextUsed: 0,
+  contextLimit: 0,
+} as unknown as Snapshot;
+
+function fakeApi() {
+  let emit: (e: AiEvent) => void = () => {};
+  const api: AiApi = {
+    attach: vi.fn(async (on) => {
+      emit = on;
+      return { snapshot, detach: () => {} };
+    }),
+    send: vi.fn(async () => {}),
+    preview: vi.fn(async () => Promise.reject(new Error("no"))),
+    stop: vi.fn(async () => []),
+    retry: vi.fn(async () => {}),
+    continueSteps: vi.fn(async () => {}),
+    switchEndpoint: vi.fn(async () => {}),
+    newChat: vi.fn(async () => {}),
+    answerWeb: vi.fn(async () => {}),
+    answerUserAction: vi.fn(async () => {}),
+    onApproval: vi.fn(async () => () => {}),
+    answerApproval: vi.fn(async () => {}),
+    defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
+    endpointOptions: vi.fn(async () => [
+      { id: "main", name: "Cloud", model: "m1", protocol: "anthropic" as const, analysisOnly: false },
+      { id: "lab", name: "Lab", model: "qwen", protocol: "openai" as const, analysisOnly: false },
+    ]),
+  };
+  return { api, emit: (e: AiEvent) => emit(e) };
+}
+
+function setup(move = vi.fn(async () => {})) {
+  const { api, emit } = fakeApi();
+  const onMoved = vi.fn();
+  const hook = renderHook(() =>
+    useInlineChat({ api, move, deviceOf: (id) => (id === "serial:COM5" ? "thor" : null), endpointsVersion: 0, onMoved }),
+  );
+  return { api, emit, move, onMoved, hook };
+}
+
+// T149, spec Q14: one inline chat for the window, a new conversation each time it opens.
+describe("useInlineChat", () => {
+  it("starts a new conversation when a box opens and when it closes", async () => {
+    const { api, hook } = setup();
+    act(() => hook.result.current.open("serial:COM5"));
+    expect(hook.result.current.owner).toBe("serial:COM5");
+    act(() => hook.result.current.close("serial:COM5"));
+    expect(hook.result.current.owner).toBeNull();
+    expect(api.newChat).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a box another tab opened stay when an older one closes", () => {
+    const { api, hook } = setup();
+    act(() => hook.result.current.open("serial:COM5"));
+    act(() => hook.result.current.open("ssh:lab"));
+    act(() => hook.result.current.close("serial:COM5"));
+    expect(hook.result.current.owner).toBe("ssh:lab");
+    expect(api.newChat).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the selection with the first question only, from the device of the box's tab", async () => {
+    const { api, emit, hook } = setup();
+    act(() => hook.result.current.open("serial:COM5"));
+    await act(async () => hook.result.current.session(card).onAsk("why?"));
+    expect(api.send).toHaveBeenLastCalledWith("thor", "why?", [{ device: "thor", connection: "serial:COM5", fromLine: 10, count: 2 }], false);
+
+    act(() =>
+      emit({
+        seq: 1,
+        conversation: "c1",
+        type: "item_completed",
+        item: { kind: "user", itemId: 1, text: "why?", refs: [] },
+      } as unknown as AiEvent),
+    );
+    await waitFor(() => expect(hook.result.current.session(card).turns).toHaveLength(1));
+    await act(async () => hook.result.current.session(card).onAsk("and?"));
+    expect(api.send).toHaveBeenLastCalledWith("thor", "and?", [], false);
+  });
+
+  it("offers every endpoint by model name and switches to the one picked", async () => {
+    const { api, hook } = setup();
+    await waitFor(() => expect(hook.result.current.session(card).models).toHaveLength(2));
+    expect(hook.result.current.session(card).models).toEqual([
+      { id: "main", label: "m1" },
+      { id: "lab", label: "qwen" },
+    ]);
+    await act(async () => hook.result.current.session(card).onModel("lab"));
+    expect(api.switchEndpoint).toHaveBeenCalledWith("lab");
+  });
+
+  it("moves to the side panel, closes the box and shows the panel", async () => {
+    const { move, onMoved, hook } = setup();
+    act(() => hook.result.current.open("serial:COM5"));
+    await act(async () => hook.result.current.session(card).onMove());
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.owner).toBeNull();
+    expect(onMoved).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the box and says why when the side panel is busy", async () => {
+    const { onMoved, hook } = setup(vi.fn(async () => Promise.reject("panel_busy")));
+    act(() => hook.result.current.open("serial:COM5"));
+    await act(async () => hook.result.current.session(card).onMove());
+    expect(hook.result.current.owner).toBe("serial:COM5");
+    expect(onMoved).not.toHaveBeenCalled();
+    expect(hook.result.current.session(card).error).toMatch(/side panel is still answering/);
+  });
+});

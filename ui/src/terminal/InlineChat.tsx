@@ -1,8 +1,30 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { WebAnswer } from "../ai/api";
 import type { ReferenceCard as Card } from "../ai/references";
+import { rowPhase, stepLabel } from "../ai/steps";
+import { StepAsk } from "../ai/ToolCard";
 import { Icon } from "../theme/Icon";
+import { Select } from "../theme/Select";
+import type { InlineTurn } from "./inlineTurns";
+
+/** The conversation behind the box (T149). Without one, the box only shows the selection. */
+export interface InlineSession {
+  turns: readonly InlineTurn[];
+  running: boolean;
+  /** What went wrong, already in words. Shown as text. */
+  error: string | null;
+  models: readonly { id: string; label: string }[];
+  model: string | null;
+  /** There is a finished turn to move to the side panel. */
+  canMove: boolean;
+  onAsk: (text: string) => void;
+  onStop: () => void;
+  onModel: (id: string) => void;
+  onMove: () => void;
+  onAnswerWeb: (callId: string, answer: WebAnswer) => void;
+}
 
 /** The tab or device the selection came from. */
 function sourceOf(card: Card): string {
@@ -16,9 +38,7 @@ function textOf(card: Card): string {
 
 /**
  * The selection as figure 5 draws it: one chip with where it came from, how many
- * lines, and the first row. Hovering or focusing it shows the lines. It is small
- * on purpose: the box covers the rows under it, so every row it takes is one the
- * person cannot see.
+ * lines, and the first row. Hovering or focusing it shows the lines.
  */
 function Chip({ card }: { card: Card }) {
   const { t } = useTranslation();
@@ -34,96 +54,96 @@ function Chip({ card }: { card: Card }) {
   );
 }
 
-/**
- * The inline chat box under a selected terminal row (AC-177, DESIGN.md 4.14.7,
- * figure 5). This is the shell: the selection as a chip, a text input
- * and a way to close. The turn, the reply and "move to the sidebar" are T149 and
- * come in through `onSubmit`; while it is not given, Enter does nothing.
- *
- * Every key typed here stops at this box: it must reach neither the terminal nor
- * the window's key handlers, or a letter typed into the box could be sent to the
- * device. The card text is shown as text only (RL-15).
- */
-export function InlineChat({
-  card,
-  reply,
-  onClose,
-  onSubmit,
-}: {
-  card: Card;
-  /** The model's reply so far. The box keeps its size; a longer text scrolls inside it. Shown as text only (RL-15). */
-  reply?: string;
-  onClose: () => void;
-  /** T149 seam: the person's question. Not given until a turn can be made. */
-  onSubmit?: (text: string, card: Card) => void;
-}) {
+/** Figure 5 `.h`: "AI", the model, and here also "move to the side panel" and close. */
+function Head({ session, onClose }: { session?: InlineSession; onClose: () => void }) {
   const { t } = useTranslation();
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
+  return (
+    <div className="srx-inline__head">
+      <Icon name="askAi" size={14} />
+      <span className="srx-inline__label">{t("inline.title")}</span>
+      {session !== undefined && session.models.length > 0 && (
+        <Select
+          auto
+          className="srx-inline__model"
+          aria-label={t("inline.model")}
+          value={session.model ?? ""}
+          disabled={session.running}
+          onChange={(e) => session.onModel(e.target.value)}
+        >
+          {session.models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </Select>
+      )}
+      {session !== undefined && (
+        <button type="button" className="srx-inline__move" disabled={!session.canMove} onClick={session.onMove}>
+          {t("inline.toPanel")}
+        </button>
+      )}
+      <button type="button" className="srx-inline__close" title={t("inline.close")} aria-label={t("inline.close")} onClick={onClose}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
+}
 
-  const replyRef = useRef<HTMLDivElement>(null);
-
+/** The questions, replies and steps, as text (RL-15). Follows the end while it grows. */
+function Turns({ session }: { session?: InlineSession }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  const turns = session?.turns ?? [];
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  // Follow the end of a growing reply.
-  useEffect(() => {
-    const el = replyRef.current;
+    const el = ref.current;
     if (el !== null) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [reply]);
+  }, [turns]);
+  return (
+    <div ref={ref} className="srx-inline__reply" role="log" tabIndex={-1}>
+      {turns.map((turn) => {
+        switch (turn.kind) {
+          case "question":
+            return <p key={turn.id} className="srx-inline__q">{turn.text}</p>;
+          case "reply":
+            return <p key={turn.id} className="srx-inline__a">{turn.text}</p>;
+          case "step":
+            return (
+              <p key={turn.id} className="srx-inline__step">
+                {stepLabel(t, turn.item, rowPhase(turn.item, session?.running === true))}
+              </p>
+            );
+          case "ask":
+            return <StepAsk key={turn.id} item={turn.item} onAnswer={(id, a) => session?.onAnswerWeb(id, a)} />;
+        }
+      })}
+      {session?.error != null && (
+        <p role="alert" className="srx-inline__err">
+          {session.error}
+        </p>
+      )}
+    </div>
+  );
+}
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    event.stopPropagation();
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    const composing = event.nativeEvent.isComposing || event.key === "Process";
-    if (event.key === "Enter" && !event.shiftKey && !composing && event.target === inputRef.current) {
-      event.preventDefault();
-      const question = text.trim();
-      if (onSubmit !== undefined && question !== "") {
-        onSubmit(question, card);
-        setText("");
-      }
+/** Figure 5 `.askbox`: the text box, "Enter to send" and Send, which is Stop while an answer comes. */
+function AskBox({ session, text, setText, inputRef }: {
+  session?: InlineSession;
+  text: string;
+  setText: (next: string) => void;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const { t } = useTranslation();
+  const ask = () => {
+    const question = text.trim();
+    if (session !== undefined && !session.running && question !== "") {
+      session.onAsk(question);
+      setText("");
     }
   };
-
-  const stop = (event: KeyboardEvent<HTMLElement>) => event.stopPropagation();
-
   return (
-    <div
-      className="srx-inline"
-      role="dialog"
-      aria-label={t("inline.title")}
-      data-focus-scope="inline-chat"
-      onKeyDown={onKeyDown}
-      onKeyUp={stop}
-      onKeyPress={stop}
-    >
-      <div className="srx-inline__body">
-        <div className="srx-inline__head">
-          <Icon name="askAi" size={14} />
-          <span className="srx-inline__label">{t("inline.title")}</span>
-          <button
-            type="button"
-            className="srx-inline__close"
-            title={t("inline.close")}
-            aria-label={t("inline.close")}
-            onClick={onClose}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-        <Chip card={card} />
-        <div ref={replyRef} className="srx-inline__reply" tabIndex={-1}>
-          {reply}
-        </div>
-      </div>
+    <div className="srx-inline__ask">
       <textarea
         ref={inputRef}
         className="srx-inline__input"
@@ -132,7 +152,65 @@ export function InlineChat({
         aria-label={t("inline.input")}
         placeholder={t("inline.placeholder")}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          const composing = event.nativeEvent.isComposing || event.key === "Process";
+          if (event.key === "Enter" && !event.shiftKey && !composing) {
+            event.preventDefault();
+            ask();
+          }
+        }}
       />
+      {session !== undefined && (
+        <div className="srx-inline__askfoot">
+          <span className="srx-inline__hint">{t("inline.enterHint")}</span>
+          {session.running ? (
+            <button type="button" className="srx-inline__send" onClick={session.onStop}>
+              {t("inline.stop")}
+            </button>
+          ) : (
+            <button type="button" className="srx-inline__send" onClick={ask}>
+              {t("inline.send")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The inline chat box under a selected terminal row (AC-177, DESIGN.md 4.9.2 T148
+ * and T149, figure 5): the selection as a chip, the turns, and a box to ask in.
+ * Every key typed here stops at this box: it must reach neither the terminal nor
+ * the window's key handlers, or a letter typed into the box could be sent to the
+ * device. Everything is shown as text only (RL-15).
+ */
+export function InlineChat({ card, onClose, session }: { card: Card; onClose: () => void; session?: InlineSession }) {
+  const { t } = useTranslation();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+    }
+  };
+  const stop = (event: KeyboardEvent<HTMLElement>) => event.stopPropagation();
+
+  return (
+    <div className="srx-inline" role="dialog" aria-label={t("inline.title")} data-focus-scope="inline-chat" onKeyDown={onKeyDown} onKeyUp={stop} onKeyPress={stop}>
+      <div className="srx-inline__body">
+        <Head session={session} onClose={onClose} />
+        <Chip card={card} />
+        <Turns session={session} />
+        <AskBox session={session} text={text} setText={setText} inputRef={inputRef} />
+      </div>
       <div className="srx-inline__foot">
         <span>
           <kbd>{t("inline.escKey")}</kbd> {t("inline.closeKey")}

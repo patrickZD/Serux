@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiPanel } from "../ai/AiPanel";
 import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
 import { useReferences } from "../ai/useReferences";
+import type { ReferenceCard } from "../ai/references";
 import { initI18n } from "../i18n";
 import { CARD_ROWS, bannerFor, placeBanner } from "./banner";
 import { formatClock, formatDate, formatFull } from "./lineTimes";
@@ -1626,15 +1627,38 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     expect(screen.getAllByRole("dialog", { name: "AI" })).toHaveLength(1);
   });
 
-  it("hands the question to onInlineSubmit when the owner gives one", async () => {
-    const onInlineSubmit = vi.fn();
-    render(
+  // T149: the window's one inline chat behind the box.
+  function inlineHost(owner: string | null = null) {
+    const onAsk = vi.fn();
+    const host = {
+      owner,
+      open: vi.fn(),
+      close: vi.fn(),
+      session: vi.fn((card: ReferenceCard) => ({
+        turns: [],
+        running: false,
+        error: null,
+        models: [],
+        model: null,
+        canMove: false,
+        onAsk: (text: string) => onAsk(text, card),
+        onStop: vi.fn(),
+        onModel: vi.fn(),
+        onMove: vi.fn(),
+        onAnswerWeb: vi.fn(),
+      })),
+    };
+    return { host, onAsk };
+  }
+
+  async function openInline(host: ReturnType<typeof inlineHost>["host"]) {
+    const view = render(
       <TerminalPanel
         connectionId="com:a"
         attach={async () => ({ connection, truncated: false })}
         records={records(rec(["boot", "Error: timeout", "retry 2"]))}
         onReference={vi.fn()}
-        onInlineSubmit={onInlineSubmit}
+        inlineChat={host}
       />,
     );
     await waitFor(() => expect(h.terms).toHaveLength(1));
@@ -1643,12 +1667,45 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
     await waitFor(() => expect(t0.decorations).toHaveLength(1));
     drawInline(t0);
+    return { view, t0 };
+  }
+
+  it("asks the window's inline chat, with the card the box was opened on", async () => {
+    const { host, onAsk } = inlineHost();
+    await openInline(host);
+    expect(host.open).toHaveBeenCalledWith("com:a");
 
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "why" } });
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
 
-    expect(onInlineSubmit).toHaveBeenCalledTimes(1);
-    expect(onInlineSubmit.mock.calls[0]?.[0]).toBe("why");
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk.mock.calls[0]?.[0]).toBe("why");
+    expect(onAsk.mock.calls[0]?.[1].connection).toBe("com:a");
+  });
+
+  it("ends the inline conversation when the box closes", async () => {
+    const { host } = inlineHost();
+    await openInline(host);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "AI" })).toBeNull();
+    expect(host.close).toHaveBeenCalledWith("com:a");
+  });
+
+  it("closes its box when one opens in another tab", async () => {
+    const { host } = inlineHost();
+    const { view } = await openInline(host);
+    expect(screen.getByRole("dialog", { name: "AI" })).toBeTruthy();
+
+    view.rerender(
+      <TerminalPanel
+        connectionId="com:a"
+        attach={async () => ({ connection, truncated: false })}
+        records={records(rec(["boot", "Error: timeout", "retry 2"]))}
+        onReference={vi.fn()}
+        inlineChat={{ ...host, owner: "ssh:lab" }}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "AI" })).toBeNull());
   });
 
   it("Send to chat makes the same card without asking for the cursor", async () => {

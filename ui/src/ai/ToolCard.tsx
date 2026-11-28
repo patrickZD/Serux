@@ -95,7 +95,7 @@ function UserActionReply({ item }: { item: ToolItem }) {
  * each its own `<button>`. After one is pressed they are off, so one answer is
  * sent once. No query and no address is shown.
  */
-function StepAsk({ item, onAnswer }: { item: ToolItem; onAnswer: (callId: string, answer: WebAnswer) => void }) {
+export function StepAsk({ item, onAnswer }: { item: ToolItem; onAnswer: (callId: string, answer: WebAnswer) => void }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(false);
   const ask = item.ask;

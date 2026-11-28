@@ -1252,7 +1252,14 @@
     "input": "Message",
     "escKey": "Esc",
     "closeKey": "close",
-    "placeholder": "Ask a question"
+    "placeholder": "Ask a follow-up… (Esc to close, Shift+Enter for a new line)",
+    "model": "Switch model",
+    "toPanel": "Move to side panel",
+    "enterHint": "Enter to send",
+    "send": "Send",
+    "stop": "Stop",
+    "movePanelBusy": "The side panel is still answering. Stop it first, then move this over.",
+    "moveFailed": "Could not move to the side panel. The conversation is in the history and can be opened from there."
   },
   "ref": {
     "list": "Quoted terminal text",

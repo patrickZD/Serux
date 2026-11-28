@@ -17,6 +17,7 @@ import { registerAiMark } from "./aiMark";
 import { InlineChat } from "./InlineChat";
 import { anchorBelow } from "./inlineAnchor";
 import { activeGap } from "./inlineGap";
+import type { InlineChatHost } from "./useInlineChat";
 import { LeaseBanner } from "./LeaseBanner";
 import { leaseApi, type LeaseApi } from "./lease";
 import { findJumpLine } from "./jump";
@@ -114,8 +115,7 @@ export function TerminalPanel({
   onReference,
   jumpTo = null,
   onCommands,
-  onInlineSubmit,
-  inlineReply,
+  inlineChat,
 }: {
   connectionId: string;
   /**
@@ -164,12 +164,10 @@ export function TerminalPanel({
    */
   onCommands?: (commands: TerminalCommands | null) => void;
   /**
-   * The seam for the inline chat's turn (T149): the question typed in the box under a selection,
-   * with the card it is about. Without it the box takes text and does nothing with it.
+   * The window's one inline chat (T149): the conversation behind the box under a selection.
+   * Without it the box shows the selection and takes text, and does nothing with it.
    */
-  onInlineSubmit?: (text: string, card: ReferenceCard) => void;
-  /** The reply so far, shown in the inline box (T149). The box keeps its size while it grows. */
-  inlineReply?: string;
+  inlineChat?: InlineChatHost;
   /** Where the session record is read from, for "search in the session record". */
   records?: RecordApi;
   /** Who holds the connection, and the way to take it back. Tests give a fake. */
@@ -583,6 +581,26 @@ export function TerminalPanel({
     termRef.current?.focus();
   };
 
+  // The window has one inline chat (spec Q14). Each box this panel opens starts a
+  // conversation for it, and however the box goes (closed, its row gone from the
+  // scrollback, another box opened) the conversation ends with it.
+  const hostRef = useRef(inlineChat);
+  hostRef.current = inlineChat;
+  useEffect(() => {
+    if (inline === null) {
+      return;
+    }
+    hostRef.current?.open(connectionId);
+    return () => hostRef.current?.close(connectionId);
+  }, [inline, connectionId]);
+  // A box opened in another tab closes this one.
+  const owner = inlineChat?.owner;
+  useEffect(() => {
+    if (owner !== undefined && owner !== connectionId && inlineOpen.current) {
+      setInline(null);
+    }
+  }, [owner, connectionId]);
+
   // A new request to show a quoted row: find it by its text, scroll, highlight. A row that
   // left the scrollback is said so, not an error.
   const jumpNonce = jumpTo?.nonce;
@@ -768,12 +786,7 @@ export function TerminalPanel({
       )}
       {inline !== null && inlineHost !== null &&
         createPortal(
-          <InlineChat
-            card={inline.card}
-            reply={inlineReply}
-            onClose={closeInline}
-            onSubmit={onInlineSubmit}
-          />,
+          <InlineChat card={inline.card} onClose={closeInline} session={inlineChat?.session(inline.card)} />,
           inlineHost,
         )}
       {menu !== null && (

@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReferenceCard } from "../ai/references";
+import type { ToolItem } from "../ai/steps";
 import { initI18n } from "../i18n";
-import { InlineChat } from "./InlineChat";
+import { InlineChat, type InlineSession } from "./InlineChat";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -45,6 +46,37 @@ function mount(over: Partial<React.ComponentProps<typeof InlineChat>> = {}) {
   return { onClose, view };
 }
 
+function session(over: Partial<InlineSession> = {}): InlineSession {
+  return {
+    turns: [],
+    running: false,
+    error: null,
+    models: [
+      { id: "main", label: "claude-opus-5-5" },
+      { id: "lab", label: "qwen2.5-32b" },
+    ],
+    model: "main",
+    canMove: false,
+    onAsk: vi.fn(),
+    onStop: vi.fn(),
+    onModel: vi.fn(),
+    onMove: vi.fn(),
+    onAnswerWeb: vi.fn(),
+    ...over,
+  };
+}
+
+const toolItem = (over: Partial<ToolItem> = {}): ToolItem => ({
+  kind: "tool_call",
+  itemId: 9,
+  callId: "c9",
+  name: "read_terminal",
+  input: '{"connection":"serial:COM5","lines":40}',
+  state: "done",
+  summary: "40 行",
+  ...over,
+});
+
 describe("InlineChat", () => {
   it("shows the selection as one compact chip, as figure 5 draws it, not the sidebar's card", () => {
     mount();
@@ -83,27 +115,6 @@ describe("InlineChat", () => {
     expect(pre.querySelector("b")).toBeNull();
   });
 
-  it("says only how to close it in the footer, and shows the reply as text in a scrolling area", () => {
-    mount({ reply: "<b>line</b>\nsecond" });
-    const foot = screen.getByRole("dialog").querySelector(".srx-inline__foot");
-    expect(foot?.textContent).toContain("Esc");
-    expect(foot?.textContent).not.toContain("Covers");
-    const reply = screen.getByRole("dialog").querySelector(".srx-inline__reply");
-    expect(reply?.textContent).toBe("<b>line</b>\nsecond");
-    expect(reply?.querySelector("b")).toBeNull();
-  });
-
-  it("has a two-row text box, as the prototype draws it", () => {
-    mount();
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).rows).toBe(2);
-  });
-
-  it("has a text input and no send button", () => {
-    mount();
-    expect(screen.getByRole("textbox")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /send/i })).toBeNull();
-  });
-
   it("closes on Esc typed in the input, and on the close button", () => {
     const { onClose } = mount();
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
@@ -126,42 +137,137 @@ describe("InlineChat", () => {
     expect(outer).not.toHaveBeenCalled();
   });
 
-  it("hands the text to onSubmit on Enter and clears it; Shift+Enter and an empty input do not", () => {
-    const onSubmit = vi.fn();
-    mount({ onSubmit });
-    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
-
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSubmit).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: "why?" } });
-    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
-    expect(onSubmit).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSubmit).toHaveBeenCalledWith("why?", recordCard);
-    expect(input.value).toBe("");
+  it("does not submit while an IME composition is going on", () => {
+    const s = session();
+    mount({ session: s });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "ni" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(s.onAsk).not.toHaveBeenCalled();
   });
 
-  it("does nothing on Enter while no turn is wired yet, and keeps the text", () => {
+  it("takes the focus when it opens", () => {
+    mount();
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  });
+
+  it("has a two-row text box, as the prototype draws it", () => {
+    mount();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).rows).toBe(2);
+  });
+
+  it("does nothing on Enter while no turn can be made, and keeps the text", () => {
     mount();
     const input = screen.getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "why?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(input.value).toBe("why?");
   });
+});
 
-  it("does not submit while an IME composition is going on", () => {
-    const onSubmit = vi.fn();
-    mount({ onSubmit });
-    const input = screen.getByRole("textbox");
-    fireEvent.change(input, { target: { value: "ni" } });
-    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-    expect(onSubmit).not.toHaveBeenCalled();
+// T149, figure 5: the turns of the inline chat.
+describe("InlineChat turns", () => {
+  it("asks on Enter and on Send, and clears the text; Shift+Enter and an empty box do not", () => {
+    const s = session();
+    mount({ session: s });
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(input, { target: { value: "why?" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(s.onAsk).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(s.onAsk).toHaveBeenCalledWith("why?");
+    expect(input.value).toBe("");
+
+    fireEvent.change(input, { target: { value: "and then?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(s.onAsk).toHaveBeenLastCalledWith("and then?");
   });
 
-  it("takes the focus when it opens", () => {
-    mount();
-    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  it("says Enter sends next to the Send button, as figure 5 draws it", () => {
+    mount({ session: session() });
+    const foot = screen.getByRole("dialog").querySelector(".srx-inline__askfoot");
+    expect(foot?.textContent).toContain("Enter to send");
+    expect(foot?.querySelector("button")?.textContent).toBe("Send");
+  });
+
+  it("turns Send into Stop while the answer comes, and Enter does not ask again", () => {
+    const s = session({ running: true });
+    mount({ session: s });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "more" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(s.onAsk).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(s.onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the questions and the replies as text, not markup (RL-15)", () => {
+    mount({
+      session: session({
+        turns: [
+          { kind: "question", id: 1, text: "why <i>this</i>?" },
+          { kind: "reply", id: 2, text: "<b>line</b>\nsecond" },
+        ],
+      }),
+    });
+    const log = screen.getByRole("log");
+    expect(log.textContent).toContain("why <i>this</i>?");
+    expect(log.textContent).toContain("<b>line</b>\nsecond");
+    expect(log.querySelector("b, i")).toBeNull();
+  });
+
+  it("shows a tool call as one line, worded as the side panel words its steps", () => {
+    mount({ session: session({ turns: [{ kind: "step", id: 9, item: toolItem() }] }) });
+    expect(screen.getByRole("log").textContent).toContain("Read terminal");
+  });
+
+  it("asks a web question in the box and passes the answer on", () => {
+    const s = session({
+      turns: [
+        {
+          kind: "ask",
+          id: 9,
+          item: toolItem({ name: "web_fetch", state: "asking", ask: { kind: "domain", subject: "docs.example.com" } }),
+        },
+      ],
+    });
+    mount({ session: s });
+    expect(screen.getByRole("group").textContent).toContain("docs.example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Just this once" }));
+    expect(s.onAnswerWeb).toHaveBeenCalledWith("c9", "allow_once");
+  });
+
+  it("switches the model from the header, but not while an answer comes", () => {
+    const s = session();
+    const { view } = mount({ session: s });
+    const select = screen.getByRole("combobox", { name: "Switch model" }) as HTMLSelectElement;
+    expect(select.closest(".srx-inline__head")).not.toBeNull();
+    expect([...select.options].map((o) => o.textContent)).toEqual(["claude-opus-5-5", "qwen2.5-32b"]);
+    expect(select.value).toBe("main");
+    fireEvent.change(select, { target: { value: "lab" } });
+    expect(s.onModel).toHaveBeenCalledWith("lab");
+
+    view.rerender(<InlineChat card={recordCard} onClose={vi.fn()} session={session({ running: true })} />);
+    expect((screen.getByRole("combobox", { name: "Switch model" }) as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it("moves to the side panel from the header once there is something to move", () => {
+    const { view } = mount({ session: session() });
+    const move = () => screen.getByRole("button", { name: "Move to side panel" }) as HTMLButtonElement;
+    expect(move().disabled).toBe(true);
+
+    const s = session({ canMove: true });
+    view.rerender(<InlineChat card={recordCard} onClose={vi.fn()} session={s} />);
+    expect(move().closest(".srx-inline__head")).not.toBeNull();
+    fireEvent.click(move());
+    expect(s.onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what went wrong in the box", () => {
+    mount({ session: session({ error: "Cannot reach the model endpoint." }) });
+    expect(screen.getByRole("alert").textContent).toBe("Cannot reach the model endpoint.");
   });
 });

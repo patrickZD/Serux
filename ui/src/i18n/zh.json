@@ -1252,7 +1252,14 @@
     "input": "输入框",
     "escKey": "Esc",
     "closeKey": "关闭",
-    "placeholder": "提问"
+    "placeholder": "在这里追问…（Esc 关闭，Shift+Enter 换行）",
+    "model": "切换模型",
+    "toPanel": "转到侧栏",
+    "enterHint": "Enter 发送",
+    "send": "发送",
+    "stop": "停止",
+    "movePanelBusy": "侧栏的对话还在进行，先停止它再转过去。",
+    "moveFailed": "没能转到侧栏。这段对话在历史里，可以从那里打开。"
   },
   "ref": {
     "list": "引用的终端内容",
