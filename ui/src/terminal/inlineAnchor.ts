@@ -11,11 +11,12 @@ import { openGap, type GapHost } from "./inlineGap";
 
 /** The gap opened under the selected row, in terminal rows. Fixed: the box scrolls inside it. */
 /*
- * Figure 5 draws the box ten lines of its own text high (`.ia-wrap`: 10 x 1.55 x
- * 12px + 44px, about 230px). With the question, the reply and the ask box in it
- * (T149) that is about thirteen terminal rows at the usual row height.
+ * Figure 5 draws the box ten lines of its own text high above the ask box (`.ia-wrap`: 10 x
+ * 1.55 x 12px + 44px). The header, the chip, the ask box and the footer take about 190px of
+ * it, so thirteen terminal rows left two lines for the reply (maintainer 2026-11-28: "the
+ * reply box is too narrow to read"). Eighteen rows leave about eight.
  */
-export const INLINE_ROWS = 13;
+export const INLINE_ROWS = 18;
 const MIN_INLINE_ROWS = 3;
 
 /**
