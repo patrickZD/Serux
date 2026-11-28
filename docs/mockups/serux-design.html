@@ -150,7 +150,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .chat-tabs .ctab .x{font-size:14px;line-height:1;color:var(--muted);width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;opacity:.5}
 .chat-tabs .ctab .x:hover{opacity:1;background:color-mix(in srgb,var(--text) 14%,transparent)}
 .chat-tabs .ctab-add{color:var(--muted);font-size:16px;line-height:1;padding:3px 8px;border-radius:4px;cursor:pointer;flex-shrink:0}
-.chat-tabs .vnote{margin-left:auto;font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.chat-tabs .vnote,.composer .vnote{margin-left:auto;font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
 .chat-tabs .ctab-add:hover{color:var(--text);background:color-mix(in srgb,var(--text) 10%,transparent)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .conv{padding:10px 12px;overflow:auto;flex:1;min-height:0}
@@ -1182,7 +1182,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="composer">
         <div class="row1">
           <span class="chip on">qwen2.5-32b · 24 Skills ▾</span>
-          <span class="chip ghost">@</span><span class="chip ghost">/</span>
+          <span class="chip ghost">@</span><span class="chip ghost">/</span><span class="vnote"><span class="zh">24 Skills 为 v0.3 之后</span><span class="en" style="display:none">24 Skills: after v0.3</span></span>
         </div>
         <div class="ibox">
           <div class="text"><span class="zh">继续查链路，本机和板子对比看看</span><span class="en" style="display:none">Keep checking the link; compare host vs device</span></div>
@@ -2528,6 +2528,150 @@ new MutationObserver(function(){if(S.sim)stopDry();var keep=S.mode;M=clone(M);bu
 window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 })();
 </script>
+
+<style id="fsx-css">
+/* Figures 20 and 21 (Feishu, agents). Mockup only; theme variables as above. */
+.fsx .sp .row{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;align-items:center}
+.fsx .sp .row>label{color:var(--muted);font-size:11.5px}
+.fsx .sp .val{height:26px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--text);display:flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px}
+.fsx .sp .val .chev{margin-left:auto;color:var(--muted)}
+.fsx .sp .val.mono{font-family:"Cascadia Mono","Consolas",monospace}
+.fsx .sp .chip2{border:1px solid var(--line);border-radius:12px;padding:1px 8px;background:var(--panel2);font-size:11px}
+.fsx .cap{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:7px 10px}
+.fsx .cap .d{grid-column:1;color:var(--muted);font-size:11px}
+.fsx .cap .sw{grid-column:2;grid-row:1/3}
+.fsx .cap.off{opacity:.62}
+.fsx .vnote{font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap;margin-left:6px}
+.fsx .hint{color:var(--muted);font-size:11px}
+.fsx .stp2{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:11.5px}
+.fsx .stp2 .ic{width:14px;height:14px;color:var(--tag-teal);flex-shrink:0}
+.fsx .stp2 .gap{margin-left:auto}
+.fsx .stp2 .mt{color:var(--muted);font-size:10.5px}
+.fsx .stp2 .ok{width:12px;height:12px;color:var(--r0);flex-shrink:0}
+.fsx .fcard{border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-radius:8px;background:var(--panel2);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.fsx .fcard .l1{display:flex;gap:8px;align-items:center}
+.fsx .fcard .kv{display:grid;grid-template-columns:48px 1fr;gap:3px 8px;font-size:11.5px}
+.fsx .fcard .kv>span:nth-child(odd){color:var(--muted)}
+.fsx .fcard .pv{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 8px;font-size:11.5px;line-height:1.5;color:var(--text)}
+.fsx .fcard .pv b{font-weight:600}
+.fsx .fcard .ap{display:flex;gap:6px}
+.fsx .fcard .ap>span{padding:3px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel)}
+.fsx .fcard .ap>.ok{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.fsx .link{color:var(--accent)}
+</style>
+
+<h1><span class="zh">图 20  飞书：设置页与对话里的飞书动作</span><span class="en" style="display:none">Figure 20  Feishu: the settings page and Feishu actions in chat</span></h1>
+<p class="caption"><span class="zh">左：设置“AI”组里的“飞书”页，用应用机器人身份。右：AI 整理排障摘要后，在对话里建文档、建任务、写多维表格、发到群；“允许 AI 自行发送”关闭时，发群前先出确认卡，内容已脱敏。飞书项目先预留入口，v0.3 之后。</span><span class="en" style="display:none">Left: the "Feishu" page in the AI group of settings, acting as the app bot. Right: after summarizing a troubleshooting run, the AI creates a doc, a task, a table row and posts to the group; with "Let the AI send on its own" off, a confirmation card comes before the post, and the content is redacted. Feishu Project is reserved for after v0.3.</span></p>
+<div class="window wsx fsx">
+  <div class="pane">
+    <div class="hdr"><span class="zh">设置</span><span class="en" style="display:none">Settings</span><span class="x">×</span></div>
+    <div class="set">
+      <nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div class="on"><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div></nav>
+      <div class="sp">
+        <h3><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></h3>
+        <div class="sub"><span class="zh">用应用机器人身份往飞书发消息、建文档、建任务、写多维表格。发出去的内容先脱敏，规则和发给模型的一样。</span><span class="en" style="display:none">Acts as the app bot to post messages and create docs, tasks and table rows. What goes out is redacted first, by the same rules as what goes to a model.</span></div>
+        <div class="prow"><div class="nm"><span class="zh">Serux 排障助手</span><span class="en" style="display:none">Serux troubleshooting bot</span><span class="pill ok"><span class="zh">已连接</span><span class="en" style="display:none">Connected</span></span><span class="pill ok"><span class="zh">密钥已保存</span><span class="en" style="display:none">Secret saved</span></span></div><div class="ds">cli_a1b2c3d4e5 · open.feishu.cn · <span class="zh">测试通过，310 ms</span><span class="en" style="display:none">test passed, 310 ms</span></div><div class="ac"><span class="btn"><span class="zh">测试</span><span class="en" style="display:none">Test</span></span><span class="btn"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></span></div></div>
+        <div class="row"><label><span class="zh">默认群</span><span class="en" style="display:none">Default group</span></label><div class="val"><span class="zh">硬件支持群</span><span class="en" style="display:none">Hardware support</span><span class="chev">▾</span></div></div>
+        <div class="row"><label><span class="zh">默认 @ 的人</span><span class="en" style="display:none">Default mentions</span></label><div class="val"><span class="chip2">张工 ×</span><span class="chip2">李工 ×</span><span class="chip2">+ <span class="zh">添加</span><span class="en" style="display:none">Add</span></span></div></div>
+        <div class="cap"><div class="nm"><b><span class="zh">允许 AI 自行发送</span><span class="en" style="display:none">Let the AI send on its own</span></b></div><span class="sw"><i></i></span><div class="d"><span class="zh">关闭时，AI 只起草，由你在对话里点“发送”。开启后 AI 直接发，每一次仍记在对话和审计里。</span><span class="en" style="display:none">Off: the AI only drafts and you press Send in the chat. On: it sends by itself; every send is still in the chat and the audit.</span></div></div>
+        <div class="sec"><span class="zh">AI 可以做的事</span><span class="en" style="display:none">What the AI may do</span></div>
+        <div class="cap"><div class="nm"><span class="zh">发消息到群、@ 指定的人</span><span class="en" style="display:none">Post to a group, mention people</span></div><span class="sw on"><i></i></span><div class="d">im:message:send_as_bot</div></div>
+        <div class="cap"><div class="nm"><span class="zh">基于会话生成飞书文档</span><span class="en" style="display:none">Create a doc from the conversation</span></div><span class="sw on"><i></i></span><div class="d">docx:document</div></div>
+        <div class="cap"><div class="nm"><span class="zh">创建任务</span><span class="en" style="display:none">Create tasks</span></div><span class="sw on"><i></i></span><div class="d">task:task</div></div>
+        <div class="cap"><div class="nm"><span class="zh">多维表格追加记录行</span><span class="en" style="display:none">Append rows to a table</span></div><span class="sw on"><i></i></span><div class="d">bitable:app</div></div>
+        <div class="cap off"><div class="nm"><span class="zh">飞书项目</span><span class="en" style="display:none">Feishu Project</span><span class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></span></div><span class="sw"><i></i></span><div class="d"><span class="zh">预留，现在不可用</span><span class="en" style="display:none">Reserved, not available yet</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="pane">
+    <div class="hdr">AI</div>
+    <div class="chat">
+      <div class="um"><b><span class="zh">你</span><span class="en" style="display:none">You</span></b> · <span class="zh">把这次 eth0 无链路的排查整理一下，发给硬件支持群，@ 张工。</span><span class="en" style="display:none">Summarize this eth0 no-link investigation, post it to the hardware group and mention Zhang.</span></div>
+      <div class="stp2"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span><span class="zh">创建飞书文档 · eth0 无链路排查</span><span class="en" style="display:none">Create Feishu doc · eth0 no-link investigation</span></span><span class="gap"></span><span class="mt"><span class="zh">已脱敏 3 处</span><span class="en" style="display:none">3 redacted</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div class="stp2"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span><span class="zh">创建任务 · 复测网口 · 张工</span><span class="en" style="display:none">Create task · Retest the port · Zhang</span></span><span class="gap"></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div class="stp2"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg><span><span class="zh">多维表格追加 1 行 · 缺陷跟踪</span><span class="en" style="display:none">Append 1 row · Defect tracking</span></span><span class="gap"></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div class="fcard">
+        <div class="l1"><b><span class="zh">发到飞书群？</span><span class="en" style="display:none">Post to a Feishu group?</span></b><span class="pill ask"><span class="zh">待发送</span><span class="en" style="display:none">To send</span></span></div>
+        <div class="kv"><span><span class="zh">群</span><span class="en" style="display:none">Group</span></span><span><span class="zh">硬件支持群</span><span class="en" style="display:none">Hardware support</span></span><span><span class="zh">提到</span><span class="en" style="display:none">Mention</span></span><span>@<span class="zh">张工</span><span class="en" style="display:none">Zhang</span></span></div>
+        <div class="pv"><b><span class="zh">eth0 无链路：初步判断网线或对端口</span><span class="en" style="display:none">eth0 no link: cable or peer port first</span></b><br><span class="zh">现象 ping 网关 100% 丢包；本机和板子对比，板子 eth0 无载波。详情见文档 </span><span class="en" style="display:none">Symptom: 100% loss to the gateway; host vs board shows no carrier on eth0. Details in the doc </span><span class="link">eth0 无链路排查</span></div>
+        <div class="hint"><span class="zh">已脱敏 3 处（IP、口令）。发出后不能撤回。</span><span class="en" style="display:none">3 items redacted (IPs, password). It cannot be recalled once sent.</span></div>
+        <div class="ap"><span class="ok"><span class="zh">发送</span><span class="en" style="display:none">Send</span></span><span><span class="zh">修改</span><span class="en" style="display:none">Edit</span></span><span><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style id="agx-css">
+/* Figure 21 (agents). Mockup only; shares the .fsx rules above. */
+.agx .agrow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;align-items:center}
+.agx .agrow.on{border-color:var(--accent)}
+.agx .agrow .nm{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.agx .agrow .ds{grid-column:1;color:var(--muted);font-size:11px}
+.agx .agrow .ac{grid-column:2;grid-row:1/3;display:flex;gap:6px;align-items:center}
+.agx .agrow .role{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--bg);flex-shrink:0}
+.agx .r-trb{background:var(--tag-teal)}.agx .r-exp{background:var(--tag-violet)}.agx .r-doc{background:var(--tag-sand)}.agx .r-cod{background:var(--accent)}
+.agx .form{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px;display:flex;flex-direction:column;gap:8px}
+.agx .form .ta{min-height:54px;align-items:flex-start;padding:6px 8px;line-height:1.5;height:auto}
+.agx .tools{display:flex;flex-wrap:wrap;gap:6px}
+.agx .tools>span{border:1px solid var(--line);border-radius:12px;padding:1px 9px;background:var(--panel2);font-size:11px;color:var(--muted)}
+.agx .tools>span.on{color:var(--text);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.agx .tools>span.no{opacity:.55;text-decoration:line-through}
+.agx .dlg{border:1px solid var(--line);border-radius:8px;background:var(--panel2);overflow:hidden}
+.agx .dlg .hd{display:flex;align-items:center;gap:7px;padding:6px 9px;font-size:11.5px}
+.agx .dlg .hd .role{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--bg);flex-shrink:0}
+.agx .dlg .hd .gap{margin-left:auto}
+.agx .dlg .hd .mt{color:var(--muted);font-size:10.5px}
+.agx .dlg .hd .ok{width:12px;height:12px;color:var(--r0)}
+.agx .dlg .hd .spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:agspin 1s linear infinite}
+.agx .dlg .in{border-top:1px solid var(--line);padding:6px 9px 6px 20px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);background:var(--bg)}
+.agx .dlg .in .s{display:flex;align-items:center;gap:6px}
+.agx .dlg .in .s::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.agx .dlg .res{border-top:1px solid var(--line);padding:6px 9px;font-size:11.5px;color:var(--text)}
+.agx .dlg .res b{color:var(--muted);font-weight:500}
+.agx .mention{color:var(--accent);font-weight:500}
+</style>
+
+<h1><span class="zh">图 21  代理：设置页与对话里的“派给专家代理”</span><span class="en" style="display:none">Figure 21  Agents: the settings page and delegation to an expert in chat</span></h1>
+<p class="caption"><span class="zh">左：设置“AI”组里的“代理”页，用户自己配名称、职责、模型、可用工具和权限上限。右：主代理把一部分工作派给专家代理，对话里是一行可展开的步骤，里面是专家自己的步骤和交回的结论；专家的审批卡片也出现在这个对话里，权限不超过主对话当前的模式。输入框里可以用 @ 点名某个代理。多代理整体排在 v0.3 之后，这里先定交互。</span><span class="en" style="display:none">Left: the "Agents" page in the AI group of settings; the user sets name, duty, model, tools and permission ceiling. Right: the main agent hands part of the work to an expert agent; in chat that is one expandable step holding the expert's own steps and the conclusion it hands back. The expert's approval cards also appear in this conversation, and its permissions never exceed the current mode of the conversation. In the box, @ names an agent. Multi-agent as a whole is after v0.3; this fixes the interaction.</span></p>
+<div class="window wsx fsx agx">
+  <div class="pane">
+    <div class="hdr"><span class="zh">设置</span><span class="en" style="display:none">Settings</span><span class="x">×</span></div>
+    <div class="set">
+      <nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div class="on"><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div></nav>
+      <div class="sp">
+        <h3><span class="zh">代理</span><span class="en" style="display:none">Agents</span><span class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></span></h3>
+        <div class="sub"><span class="zh">主对话的 AI 可以把任务派给这里的专家代理。每个代理有自己的模型、工具和提示词，权限不超过主对话当前的模式。</span><span class="en" style="display:none">The AI of the main conversation can hand tasks to the experts here. Each has its own model, tools and prompt; its permissions never exceed the current mode of the conversation.</span></div>
+        <div class="agrow on"><div class="nm"><span class="role r-trb">排</span><span class="zh">排障代理</span><span class="en" style="display:none">Troubleshooter</span><span class="pill"><span class="zh">只读</span><span class="en" style="display:none">read only</span></span></div><div class="ds">qwen2.5-32b · <span class="zh">读终端、搜终端、联网</span><span class="en" style="display:none">read, search, web</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
+        <div class="agrow"><div class="nm"><span class="role r-exp">探</span><span class="zh">探索代理</span><span class="en" style="display:none">Explorer</span><span class="pill"><span class="zh">只读</span><span class="en" style="display:none">read only</span></span></div><div class="ds">claude-haiku-5-5 · <span class="zh">读终端、搜终端</span><span class="en" style="display:none">read, search</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
+        <div class="agrow"><div class="nm"><span class="role r-doc">文</span><span class="zh">文档代理</span><span class="en" style="display:none">Writer</span><span class="pill ask"><span class="zh">发飞书需确认</span><span class="en" style="display:none">Feishu needs a check</span></span></div><div class="ds">claude-opus-5-5 · <span class="zh">读终端、飞书文档与消息</span><span class="en" style="display:none">read, Feishu docs and messages</span></div><div class="ac"><span class="sw on"><i></i></span></div></div>
+        <div class="agrow"><div class="nm"><span class="role r-cod">编</span><span class="zh">编码代理</span><span class="en" style="display:none">Coder</span><span class="pill ask"><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span></div><div class="ds">claude-opus-5-5 · <span class="zh">读终端、执行命令（逐条确认）</span><span class="en" style="display:none">read, run commands (each confirmed)</span></div><div class="ac"><span class="sw"><i></i></span></div></div>
+        <div><span class="btn pri"><span class="zh">新建代理</span><span class="en" style="display:none">New agent</span></span></div>
+        <div class="form">
+          <div class="row"><label><span class="zh">名称</span><span class="en" style="display:none">Name</span></label><div class="val"><span class="zh">排障代理</span><span class="en" style="display:none">Troubleshooter</span></div></div>
+          <div class="row"><label><span class="zh">职责</span><span class="en" style="display:none">Duty</span></label><div class="val ta"><span class="zh">只负责网络和链路类故障：先看现象，再逐层排查，给出带行号的依据。不改设备。</span><span class="en" style="display:none">Network and link faults only: look at the symptom, then go layer by layer, and give the log lines it rests on. Never changes the device.</span></div></div>
+          <div class="row"><label><span class="zh">模型</span><span class="en" style="display:none">Model</span></label><div class="val">qwen2.5-32b · Lab vLLM<span class="chev">▾</span></div></div>
+          <div class="row"><label><span class="zh">可用工具</span><span class="en" style="display:none">Tools</span></label><div class="tools"><span class="on"><span class="zh">读取终端</span><span class="en" style="display:none">Read terminal</span></span><span class="on"><span class="zh">搜索终端</span><span class="en" style="display:none">Search terminal</span></span><span class="on"><span class="zh">联网</span><span class="en" style="display:none">Web</span></span><span><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></span><span class="no"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span></div></div>
+          <div class="row"><label><span class="zh">权限上限</span><span class="en" style="display:none">Ceiling</span></label><div class="val"><span class="zh">只读</span><span class="en" style="display:none">Read only</span><span class="chev">▾</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pane">
+    <div class="hdr">AI</div>
+    <div class="chat">
+      <div class="um"><b><span class="zh">你</span><span class="en" style="display:none">You</span></b> · <span class="zh">eth0 没链路，<span class="mention">@排障代理</span> 先查一下，查完让文档代理整理成飞书文档。</span><span class="en" style="display:none">eth0 has no link. <span class="mention">@Troubleshooter</span> look first, then have the Writer make a Feishu doc.</span></div>
+      <div class="dlg">
+        <div class="hd"><span class="role r-trb">排</span><b><span class="zh">派给 排障代理</span><span class="en" style="display:none">Handed to Troubleshooter</span></b><span class="mt">qwen2.5-32b</span><span class="gap"></span><span class="mt"><span class="zh">已完成 · 14 秒</span><span class="en" style="display:none">done · 14 s</span></span><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <div class="in"><span class="s"><span class="zh">读取终端 · COM5 · 最近 80 行</span><span class="en" style="display:none">Read terminal · COM5 · last 80 lines</span></span><span class="s"><span class="zh">搜索终端 · COM5 · link is not ready</span><span class="en" style="display:none">Search terminal · COM5 · link is not ready</span></span><span class="s"><span class="zh">联网搜索 · eth0 PHY link down</span><span class="en" style="display:none">Web search · eth0 PHY link down</span></span></div>
+        <div class="res"><b><span class="zh">交回的结论</span><span class="en" style="display:none">Conclusion handed back</span></b> · <span class="zh">PHY 报 link down，网线或对端口的可能性大，依据是第 112、118 行。</span><span class="en" style="display:none">The PHY reports link down; cable or peer port is likely, from lines 112 and 118.</span></div>
+      </div>
+      <div class="dlg">
+        <div class="hd"><span class="role r-doc">文</span><b><span class="zh">派给 文档代理</span><span class="en" style="display:none">Handed to Writer</span></b><span class="mt">claude-opus-5-5</span><span class="gap"></span><span class="mt"><span class="zh">进行中</span><span class="en" style="display:none">running</span></span><span class="spin"></span></div>
+        <div class="in"><span class="s"><span class="zh">整理排障摘要，创建飞书文档</span><span class="en" style="display:none">Summarize the run and create a Feishu doc</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <style id="tlv-css">
 /* Figure 18: the merged timeline (F-AUD-02). Mockup only; theme variables as above. */

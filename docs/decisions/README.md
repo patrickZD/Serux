@@ -73,3 +73,5 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0052](0052-web-tools-via-proxy.md) | 联网工具经用户配置的 HTTP 代理，修订 RL-24 | proposed | 2026-11-26 |
 | [ADR-0053](0053-tag-hue-palette.md) | 客户标签改用 24 色相色盘，磁盘存色相编号（修订 ADR-0041） | proposed | 2026-11-26 |
 | [ADR-0054](0054-tag-custom-hue.md) | 客户标签色相改为 0 到 359 度，色盘保留为快捷选择，加滑块（修订 ADR-0053） | proposed | 2026-11-27 |
+| [ADR-0055](0055-feishu-integration.md) | 接入飞书：应用机器人身份，Rust 直接调用开放平台 HTTPS，AI 可自行发送（修订 RL-13、RL-24，新增 RL-31） | proposed | 2026-11-28 |
+| [ADR-0056](0056-multi-agent.md) | 多代理：主代理派活给用户配置的专家代理，权限不超过主对话（新增 RL-32） | proposed | 2026-11-28 |
