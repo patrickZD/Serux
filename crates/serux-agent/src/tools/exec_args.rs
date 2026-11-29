@@ -14,6 +14,9 @@ mod tests;
 /// `<EXEC_TIMEOUT_S>` and `<EXEC_TIMEOUT_MAX_S>` (tasks/v0.3/spec.md).
 pub const EXEC_TIMEOUT_S: u64 = 30;
 pub const EXEC_TIMEOUT_MAX_S: u64 = 600;
+/// `<DIRTY_WAIT_S>` (DESIGN.md 4.6.3, AC-165): how long a command waits for a person
+/// to finish or clear a half-typed line before it is refused.
+pub const DIRTY_WAIT_S: u64 = 60;
 /// Longest `purpose`, `expected_effect`, `rollback`, in characters. They only
 /// feed the approval card, so a long one is refused rather than cut.
 pub const MAX_CARD_TEXT_CHARS: usize = 1000;

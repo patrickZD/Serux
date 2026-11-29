@@ -161,6 +161,16 @@ impl Session {
             .user_input(bytes);
     }
 
+    /// How long until the person has stopped typing, so that the AI may write
+    /// (0 when they have).
+    pub fn typing_quiet_in_ms(&self) -> u64 {
+        let now = self.now_ms();
+        self.lease
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .typing_quiet_in_ms(now)
+    }
+
     /// The classifications of the console profile this session reads with. They
     /// only raise a risk (RL-14).
     pub fn classify_rules(&self) -> &[serux_policy::ProfileRule] {

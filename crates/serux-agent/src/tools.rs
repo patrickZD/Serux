@@ -27,8 +27,9 @@ mod wrap;
 pub use args::ArgError;
 pub use exec_args::{
     parse as parse_exec, ExecTool, KeysArg, Login, ReadActionOutput, RequestUserAction, RunChannel,
-    RunCommand, SendKeys, WaitArg, WaitFor, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S, KEY_NAMES,
-    MAX_CARD_TEXT_CHARS, MAX_KEYS_TEXT, MAX_KEY_SEQUENCE, MAX_QUIET_MS, MAX_WAIT_PATTERN_CHARS,
+    RunCommand, SendKeys, WaitArg, WaitFor, DIRTY_WAIT_S, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S,
+    KEY_NAMES, MAX_CARD_TEXT_CHARS, MAX_KEYS_TEXT, MAX_KEY_SEQUENCE, MAX_QUIET_MS,
+    MAX_WAIT_PATTERN_CHARS,
 };
 pub use exec_result::{
     action_output_window, exec_output, exec_output_noted, wait_output, ExecOutcome, OutputWindow,

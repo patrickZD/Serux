@@ -51,12 +51,19 @@ struct TestEnv {
     ssh: crate::ssh_commands::SshConnections,
     /// What a serial login asks for its user and password, when a test sets one.
     login: Mutex<Option<LoginMaker>>,
+    /// How long a command waits for a half-typed line, in milliseconds.
+    dirty_wait_ms: std::sync::atomic::AtomicU64,
 }
 
 /// Makes the source of one login. Called once per `login` call.
 type LoginMaker = Box<dyn Fn() -> Box<dyn crate::serial_login::LoginSource> + Send + Sync>;
 
 impl Env for TestEnv {
+    fn dirty_wait(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(
+            self.dirty_wait_ms.load(std::sync::atomic::Ordering::SeqCst),
+        )
+    }
     fn login_source(
         &self,
         _device: &str,
@@ -212,6 +219,7 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         terminals: Default::default(),
         ssh: Default::default(),
         login: Mutex::new(None),
+        dirty_wait_ms: std::sync::atomic::AtomicU64::new(400),
     });
     let rt = tokio::runtime::Builder::new_current_thread()
         // The web tools open real sockets (to a listener on this machine), so the

@@ -80,6 +80,11 @@ pub trait Env: Send + Sync + 'static {
     ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
         None
     }
+    /// How long a command waits for a half-typed line to be finished or cleared
+    /// (DESIGN.md 4.6.3). Tests shorten it.
+    fn dirty_wait(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(serux_agent::tools::DIRTY_WAIT_S)
+    }
     /// Makes the redactor fail on purpose (AC-71). Tests only.
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {

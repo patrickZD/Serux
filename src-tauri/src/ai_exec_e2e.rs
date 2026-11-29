@@ -479,5 +479,8 @@ mod stop_e2e;
 #[path = "ai_unknown_e2e.rs"]
 mod unknown_e2e;
 
+#[path = "ai_dirty_e2e.rs"]
+mod dirty_e2e;
+
 #[path = "rollback_e2e.rs"]
 mod rollback_e2e;

@@ -109,6 +109,14 @@ impl WriteLease {
         self.take_for_ai(action_id, now_ms)
     }
 
+    /// How long until the person counts as having stopped typing; 0 when they
+    /// already have. The AI is refused the lease until then.
+    pub fn typing_quiet_in_ms(&self, now_ms: u64) -> u64 {
+        self.last_key_ms.map_or(0, |last| {
+            USER_IDLE_MS.saturating_sub(now_ms.saturating_sub(last))
+        })
+    }
+
     /// The person must have stopped typing; then the AI holds it.
     fn take_for_ai(&mut self, action_id: &str, now_ms: u64) -> Result<TakeoverFlag, Denied> {
         if let Some(last) = self.last_key_ms {

@@ -12,18 +12,20 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::json;
 use serux_agent::actions::{ActionRunner, OutputFail, Ran, Rejection, RunReply, RunRequest};
 use serux_agent::console_actions::{ConsoleCall, ConsoleReply, ConsoleRequest};
 use serux_agent::tools::{OutputWindow, ReadActionOutput, RunChannel};
 use serux_agent::web::BoxFuture;
-use serux_console::{run_ssh_exec, Channel as WireChannel, ConsoleState, SendPlan};
-use serux_llm::Redactor;
-use serux_policy::{
-    AiAction, ApprovalBook, ConsoleAccepts, Nonce, ProfileRule, Rule, LINUX_SHELL,
+use serux_console::{
+    run_ssh_exec, ActionEvent, ActionLog, Channel as WireChannel, ConsoleState, SendPlan,
 };
+use serux_llm::Redactor;
+use serux_policy::{AiAction, ApprovalBook, ConsoleAccepts, Nonce, ProfileRule, Rule, LINUX_SHELL};
 use serux_store::action_output::{read_action_output, ActionOutputError};
 use serux_store::rules::StoredRule;
 use serux_transport::ssh::{ExecLimits, SshLink};
+use serux_types::event::{Actor, EventType};
 use serux_types::ids::ConnectionId;
 use serux_types::permission::{Mode, RuleLayer};
 use time::OffsetDateTime;
@@ -35,6 +37,9 @@ use crate::ai_exec_report::{
 };
 use crate::audit_queue::ActionAudit;
 use crate::terminal::TermRun;
+
+/// How often the wait for a half-typed line looks at the console state.
+const DIRTY_POLL: Duration = Duration::from_millis(50);
 
 /// Bytes kept per stream of an exec channel: the result for the model is cut to
 /// `<TOOL_RESULT_MAX_BYTES>` anyway, and the rest is in the record.
@@ -243,8 +248,9 @@ impl AiExec {
         let (mode, rules) = self.settings(&req.device);
         let (accepts, state_name) = match &route {
             Route::Exec(_) => (ConsoleAccepts::Yes, None),
+            // A half-typed line is waited out after the approval (DESIGN.md 4.6.3).
             Route::Terminal { state, .. } => (
-                if *state == ConsoleState::ShellIdle {
+                if matches!(state, ConsoleState::ShellIdle | ConsoleState::ShellDirty) {
                     ConsoleAccepts::Yes
                 } else {
                     ConsoleAccepts::No
@@ -349,6 +355,8 @@ impl AiExec {
                 Ok(ran_from_exec(&report, connection, line))
             }
             Route::Terminal { channel, .. } => {
+                self.wait_for_prompt(connection, &approved.action().id, &req.cancel, audit)
+                    .await?;
                 let nonce = fresh_sentinel();
                 let terminals = self.env.terminals().ok_or(Rejection::NoSuchConnection)?;
                 let report = terminals
@@ -366,6 +374,57 @@ impl AiExec {
                 Ok(ran_from_serial(&report, connection, line))
             }
         }
+    }
+
+    /// DESIGN.md 4.6.3, AC-165: while the person has typed a line and not
+    /// pressed Enter, the approved command waits, up to `Env::dirty_wait`, for
+    /// them to send or clear it and to stop typing. Another state ends the wait
+    /// with that state. Nothing is sent here; a stop drops this future, and the
+    /// flag is checked as well. Only a serial console or an SSH shell comes here.
+    async fn wait_for_prompt(
+        &self,
+        id: &str,
+        action_id: &str,
+        cancel: &std::sync::atomic::AtomicBool,
+        audit: &ActionAudit<'_>,
+    ) -> Result<(), Rejection> {
+        let session = self
+            .terminals()?
+            .get(id)
+            .ok_or(Rejection::NoSuchConnection)?;
+        let limit = self.env.dirty_wait();
+        let begun = std::time::Instant::now();
+        let mut waited = false;
+        let refused = loop {
+            let state = session.console_state();
+            match state {
+                ConsoleState::ShellIdle if !waited => return Ok(()),
+                ConsoleState::ShellIdle if session.typing_quiet_in_ms() == 0 => return Ok(()),
+                ConsoleState::ShellIdle => {}
+                ConsoleState::ShellDirty => waited = true,
+                other => break Rejection::ConsoleState(other.as_str().to_owned()),
+            }
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                break Rejection::RejectedByUser("stopped".to_owned());
+            }
+            if begun.elapsed() >= limit {
+                break if state == ConsoleState::ShellIdle {
+                    Rejection::Busy
+                } else {
+                    Rejection::ConsoleState(state.as_str().to_owned())
+                };
+            }
+            tokio::time::sleep(DIRTY_POLL).await;
+        };
+        // Best effort: the action is refused whether or not this lands.
+        let _ = audit.append(ActionEvent {
+            action_id: action_id.to_owned(),
+            connection: id.to_owned(),
+            event_type: EventType::ActionRejected,
+            actor: Actor::System,
+            payload: json!({"by": "system", "reason": "console_state_wait"}),
+        });
+        Err(refused)
     }
 
     async fn run_exec(

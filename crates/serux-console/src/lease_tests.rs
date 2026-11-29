@@ -229,3 +229,16 @@ fn lease_a_takeover_stops_keys_like_any_action() {
     assert!(flag.load(Ordering::SeqCst));
     assert_eq!(lease.holder(), &Holder::User);
 }
+
+#[test]
+fn lease_typing_quiet_in_counts_down_to_zero_after_a_key() {
+    let mut lease = WriteLease::new();
+    assert_eq!(lease.typing_quiet_in_ms(0), 0, "no key yet");
+    lease.user_key(100).expect("the person holds it");
+    assert_eq!(lease.typing_quiet_in_ms(100), USER_IDLE_MS);
+    assert_eq!(
+        lease.typing_quiet_in_ms(100 + USER_IDLE_MS / 2),
+        USER_IDLE_MS - USER_IDLE_MS / 2
+    );
+    assert_eq!(lease.typing_quiet_in_ms(100 + USER_IDLE_MS), 0);
+}
