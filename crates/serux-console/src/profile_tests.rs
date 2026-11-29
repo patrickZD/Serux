@@ -185,6 +185,8 @@ fn profile_classify_entries_are_read_into_policy_rules() {
 fn profile_a_bad_classify_entry_rejects_the_whole_file() {
     let bad = [
         // R3 is never named by a profile.
+        // R0 can never take effect, since an entry only raises: it is refused, not ignored.
+        "[[classify]]\nrisk = \"R0\"\ncommands = [\"acme-flash\"]",
         "[[classify]]\nrisk = \"R3\"\ncommands = [\"acme-flash\"]",
         "[[classify]]\nrisk = \"U\"\ncommands = [\"acme-flash\"]",
         "[[classify]]\nrisk = \"R9\"\ncommands = [\"acme-flash\"]",
@@ -209,7 +211,8 @@ fn profile_classify_entries_raise_and_never_lower() {
     use serux_policy::classify_with;
     use serux_types::risk::Risk;
     let p = Profile::parse(&with_classify(&format!(
-        "{TWO_ENTRIES}\n[[classify]]\nrisk = \"R0\"\ncommands = [\"reboot\"]"
+        // An R1 entry on a command the built-in table already makes R2 must not lower it.
+        "{TWO_ENTRIES}\n[[classify]]\nrisk = \"R1\"\ncommands = [\"reboot\"]"
     )))
     .expect("loads");
     let rules = p.classify_rules();

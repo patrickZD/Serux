@@ -176,8 +176,9 @@ fn check_completion(c: &RawCompletion) -> Result<(), ProfileError> {
     Ok(())
 }
 
-/// Turn the `[[classify]]` entries into policy rules. R3 and anything that is
-/// not R0 to R2 is refused; an R0 entry is accepted and can never lower a risk.
+/// Turn the `[[classify]]` entries into policy rules. An entry only raises a risk
+/// (RL-14), so only R1 and R2 are accepted: R0 could never take effect and would
+/// look like a way to mark a command read-only, and R3 and U are not for a file.
 fn classify_rules(entries: &[RawClassify]) -> Result<Vec<ProfileRule>, ProfileError> {
     let invalid = |why: String| ProfileError::Invalid {
         field: "classify",
@@ -186,10 +187,9 @@ fn classify_rules(entries: &[RawClassify]) -> Result<Vec<ProfileRule>, ProfileEr
     let mut rules = Vec::new();
     for entry in entries {
         let risk = match entry.risk.as_str() {
-            "R0" => Risk::R0,
             "R1" => Risk::R1,
             "R2" => Risk::R2,
-            other => return Err(invalid(format!("risk `{other}` is not R0, R1 or R2"))),
+            other => return Err(invalid(format!("risk `{other}` is not R1 or R2"))),
         };
         if entry.commands.is_empty() {
             return Err(invalid("`commands` is empty".to_owned()));
