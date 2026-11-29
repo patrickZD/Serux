@@ -5,14 +5,17 @@
 //! one that is wrong rejects the whole file, so a bad file can never be half in
 //! use. The built-in `linux-posix` is compiled into the binary.
 //!
-//! `classify` entries of a file are not read yet: the built-in table of
-//! `serux-policy` covers the Linux commands, and wiring a profile's own entries in
-//! comes with the tools (T137).
+//! `classify` entries are read into the rules `serux-policy` takes. They can only
+//! raise the risk of a command, never lower it (RL-14), and none names R3. The
+//! `commands` form is read; the `flags_of` form of DESIGN.md 4.6.1 has no
+//! counterpart in the policy rule and rejects the file.
 
 use std::fmt;
 
 use regex::Regex;
 use serde::Deserialize;
+use serux_policy::ProfileRule;
+use serux_types::risk::Risk;
 
 const LINUX_POSIX: &str = include_str!("../../../profiles/linux-posix.toml");
 
@@ -86,6 +89,13 @@ struct RawCompletion {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawClassify {
+    risk: String,
+    commands: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Raw {
     schema_version: u32,
     id: String,
@@ -101,6 +111,8 @@ struct Raw {
     pager_patterns: Vec<String>,
     interrupt: String,
     completion: RawCompletion,
+    #[serde(default)]
+    classify: Vec<RawClassify>,
 }
 
 /// How a command is wrapped and its end found. The two patterns still hold
@@ -129,6 +141,7 @@ pub struct Profile {
     boots: Vec<Regex>,
     credentials: Vec<(CredentialKind, Regex)>,
     pagers: Vec<Regex>,
+    classify: Vec<ProfileRule>,
 }
 
 fn compile(field: &'static str, pattern: &str) -> Result<Regex, ProfileError> {
@@ -163,6 +176,40 @@ fn check_completion(c: &RawCompletion) -> Result<(), ProfileError> {
     Ok(())
 }
 
+/// Turn the `[[classify]]` entries into policy rules. R3 and anything that is
+/// not R0 to R2 is refused; an R0 entry is accepted and can never lower a risk.
+fn classify_rules(entries: &[RawClassify]) -> Result<Vec<ProfileRule>, ProfileError> {
+    let invalid = |why: String| ProfileError::Invalid {
+        field: "classify",
+        why,
+    };
+    let mut rules = Vec::new();
+    for entry in entries {
+        let risk = match entry.risk.as_str() {
+            "R0" => Risk::R0,
+            "R1" => Risk::R1,
+            "R2" => Risk::R2,
+            other => return Err(invalid(format!("risk `{other}` is not R0, R1 or R2"))),
+        };
+        if entry.commands.is_empty() {
+            return Err(invalid("`commands` is empty".to_owned()));
+        }
+        for command in &entry.commands {
+            let mut words = command.split_whitespace();
+            let program = words
+                .next()
+                .filter(|p| !p.contains('/'))
+                .ok_or_else(|| invalid(format!("`{command}` has no plain program name")))?;
+            rules.push(ProfileRule {
+                program: program.to_owned(),
+                sub: words.map(str::to_owned).collect(),
+                risk,
+            });
+        }
+    }
+    Ok(rules)
+}
+
 impl Profile {
     /// Read a profile from TOML text. Any problem rejects the whole file.
     pub fn parse(text: &str) -> Result<Self, ProfileError> {
@@ -188,6 +235,7 @@ impl Profile {
             boots: compile_all("boot_patterns", &raw.boot_patterns)?,
             credentials,
             pagers: compile_all("pager_patterns", &raw.pager_patterns)?,
+            classify: classify_rules(&raw.classify)?,
             completion: Completion {
                 strategy: c.strategy,
                 template: c.template,
@@ -203,6 +251,11 @@ impl Profile {
     /// failure here is a bug that the tests catch.
     pub fn linux_posix() -> Result<Self, ProfileError> {
         Self::parse(LINUX_POSIX)
+    }
+
+    /// The classifications this profile adds. They only raise a risk (RL-14).
+    pub fn classify_rules(&self) -> &[ProfileRule] {
+        &self.classify
     }
 
     /// `line` (the unfinished last line) ends in a shell prompt.

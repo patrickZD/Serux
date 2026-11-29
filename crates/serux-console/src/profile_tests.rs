@@ -137,3 +137,107 @@ fn profile_a_newer_schema_or_a_broken_file_is_refused() {
         Err(ProfileError::Parse(_))
     ));
 }
+
+// DESIGN.md 4.6.1 and 4.8.2 (RL-14): `[[classify]]` entries of a profile.
+
+/// The built-in text plus classify entries at the end.
+fn with_classify(entries: &str) -> String {
+    let text = include_str!("../../../profiles/linux-posix.toml");
+    format!("{text}\n{entries}\n")
+}
+
+const TWO_ENTRIES: &str = r#"
+[[classify]]
+risk = "R2"
+commands = ["acme-flash", "acme-tool erase"]
+
+[[classify]]
+risk = "R1"
+commands = ["acme-probe"]
+"#;
+
+#[test]
+fn profile_the_built_in_file_has_no_classify_entries() {
+    assert!(linux().classify_rules().is_empty());
+}
+
+#[test]
+fn profile_classify_entries_are_read_into_policy_rules() {
+    use serux_policy::ProfileRule;
+    use serux_types::risk::Risk;
+    let p = Profile::parse(&with_classify(TWO_ENTRIES)).expect("loads");
+    let rule = |program: &str, sub: &[&str], risk| ProfileRule {
+        program: program.to_owned(),
+        sub: sub.iter().map(|s| (*s).to_owned()).collect(),
+        risk,
+    };
+    assert_eq!(
+        p.classify_rules(),
+        &[
+            rule("acme-flash", &[], Risk::R2),
+            rule("acme-tool", &["erase"], Risk::R2),
+            rule("acme-probe", &[], Risk::R1),
+        ]
+    );
+}
+
+#[test]
+fn profile_a_bad_classify_entry_rejects_the_whole_file() {
+    let bad = [
+        // R3 is never named by a profile.
+        "[[classify]]\nrisk = \"R3\"\ncommands = [\"acme-flash\"]",
+        "[[classify]]\nrisk = \"U\"\ncommands = [\"acme-flash\"]",
+        "[[classify]]\nrisk = \"R9\"\ncommands = [\"acme-flash\"]",
+        "[[classify]]\ncommands = [\"acme-flash\"]",
+        "[[classify]]\nrisk = \"R2\"",
+        "[[classify]]\nrisk = \"R2\"\ncommands = []",
+        "[[classify]]\nrisk = \"R2\"\ncommands = [\"  \"]",
+        "[[classify]]\nrisk = \"R2\"\ncommands = [\"/usr/bin/acme-flash\"]",
+        // The `flags_of` form of 4.6.1 has no counterpart in the policy rule.
+        "[[classify]]\nrisk = \"R1\"\nflags_of = \"acme-tool\"\nflags = [\"--wipe\"]",
+    ];
+    for entry in bad {
+        let result = Profile::parse(&with_classify(entry));
+        assert!(result.is_err(), "must be refused: {entry}");
+    }
+    // The same file without the bad entry still loads.
+    assert!(Profile::parse(&with_classify(TWO_ENTRIES)).is_ok());
+}
+
+#[test]
+fn profile_classify_entries_raise_and_never_lower() {
+    use serux_policy::classify_with;
+    use serux_types::risk::Risk;
+    let p = Profile::parse(&with_classify(&format!(
+        "{TWO_ENTRIES}\n[[classify]]\nrisk = \"R0\"\ncommands = [\"reboot\"]"
+    )))
+    .expect("loads");
+    let rules = p.classify_rules();
+    // (line, risk without the profile, risk with it)
+    let table = [
+        ("acme-flash --image x.bin", Risk::U, Risk::R2),
+        ("acme-tool erase all", Risk::U, Risk::R2),
+        ("acme-tool status", Risk::U, Risk::U),
+        // U ranks above R1, so an R1 entry cannot pull an unknown command down.
+        ("acme-probe", Risk::U, Risk::U),
+        // The entry names `reboot` as R0; the built-in table keeps it higher.
+        ("reboot", Risk::R2, Risk::R2),
+        ("uname -a", Risk::R0, Risk::R0),
+    ];
+    for (line, before, after) in table {
+        assert_eq!(classify_with(line, &[]).risk, before, "{line}");
+        assert_eq!(classify_with(line, rules).risk, after, "{line}");
+    }
+}
+
+#[test]
+fn profile_with_no_entries_classifies_as_before() {
+    use serux_policy::{classify, classify_with};
+    for line in ["ls -l", "systemctl restart acme", "acme-flash", "rm -rf /"] {
+        assert_eq!(
+            classify_with(line, linux().classify_rules()),
+            classify(line),
+            "{line}"
+        );
+    }
+}

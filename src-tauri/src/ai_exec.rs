@@ -18,7 +18,9 @@ use serux_agent::tools::{OutputWindow, ReadActionOutput, RunChannel};
 use serux_agent::web::BoxFuture;
 use serux_console::{run_ssh_exec, Channel as WireChannel, ConsoleState, SendPlan};
 use serux_llm::Redactor;
-use serux_policy::{AiAction, ApprovalBook, ConsoleAccepts, Nonce, Rule, LINUX_SHELL};
+use serux_policy::{
+    AiAction, ApprovalBook, ConsoleAccepts, Nonce, ProfileRule, Rule, LINUX_SHELL,
+};
 use serux_store::action_output::{read_action_output, ActionOutputError};
 use serux_store::rules::StoredRule;
 use serux_transport::ssh::{ExecLimits, SshLink};
@@ -44,6 +46,8 @@ enum Route {
     Terminal {
         channel: WireChannel,
         state: ConsoleState,
+        /// The `classify` entries of the session's console profile.
+        rules: Vec<ProfileRule>,
     },
 }
 
@@ -178,6 +182,7 @@ impl AiExec {
         Ok(Route::Terminal {
             channel,
             state: session.console_state(),
+            rules: session.classify_rules().to_vec(),
         })
     }
 
@@ -247,13 +252,23 @@ impl AiExec {
                 Some(state.as_str()),
             ),
         };
+        // An exec channel has no session; it is a Linux shell, so the built-in
+        // profile's entries apply to it.
+        let exec_rules;
+        let profile: &[ProfileRule] = match &route {
+            Route::Terminal { rules, .. } => rules,
+            Route::Exec(_) => {
+                exec_rules = builtin_rules();
+                &exec_rules
+            }
+        };
         let gate = Gate {
             mode,
             console_state: state_name,
             accepts,
             console_kind: LINUX_SHELL,
             rules: &rules,
-            profile: &[],
+            profile,
         };
         let action_id = fresh_action_id();
         let audit = ActionAudit {
@@ -506,6 +521,15 @@ fn to_rule(stored: &StoredRule, layer: RuleLayer) -> Rule {
         note: stored.note.clone().unwrap_or_default(),
         layer,
     }
+}
+
+/// The `classify` entries of the built-in Linux profile (none today). A profile
+/// that fails to load is a bug the tests catch; the table of `serux-policy`
+/// still classifies without it.
+fn builtin_rules() -> Vec<ProfileRule> {
+    serux_console::Profile::linux_posix()
+        .map(|p| p.classify_rules().to_vec())
+        .unwrap_or_default()
 }
 
 fn random_bytes() -> [u8; 16] {

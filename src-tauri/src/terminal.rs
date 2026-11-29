@@ -161,6 +161,12 @@ impl Session {
             .user_input(bytes);
     }
 
+    /// The classifications of the console profile this session reads with. They
+    /// only raise a risk (RL-14).
+    pub fn classify_rules(&self) -> &[serux_policy::ProfileRule] {
+        self.profile.classify_rules()
+    }
+
     /// The console state now (`shell_idle`, `shell_dirty`, `busy`, ...).
     pub fn console_state(&self) -> ConsoleState {
         self.console
@@ -1138,6 +1144,15 @@ mod any_link_tests {
         assert_eq!(session.console_state(), ConsoleState::ShellDirty);
         s.write_input("com:thor", b"\r".to_vec()).unwrap();
         assert_eq!(session.console_state(), ConsoleState::ShellIdle);
+    }
+
+    #[test]
+    fn a_session_exposes_the_classify_rules_of_its_profile() {
+        let s = Sessions::default();
+        let link = fake();
+        s.attach("com:thor", link.clone(), closer(&link)).unwrap();
+        // The built-in linux-posix profile has no entries yet.
+        assert!(s.get("com:thor").unwrap().classify_rules().is_empty());
     }
 
     #[test]
