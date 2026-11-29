@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { contrastRatio, mixColors, parseTokens } from "./contrast";
+import { contrastRatio, mixColors, oklchToHex, parseTokens } from "./contrast";
 
 const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf-8");
 
@@ -12,11 +12,7 @@ const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "token
 const MIN_RATIO = 4.5;
 const SURFACES = ["bg-base", "bg-panel", "bg-raised", "bg-sunken"] as const;
 const RISKS = ["risk-r0", "risk-r1", "risk-r2", "risk-r3", "warn"] as const;
-const TAGS = [
-  ...["violet", "pink", "teal", "indigo", "sand", "steel"].map((n) => `tag-${n}`),
-  // ADR-0053, AC-184: the 24 hues of the tag palette, in both themes.
-  ...Array.from({ length: 24 }, (_, n) => `tag-h${n}`),
-];
+const TAGS = ["violet", "pink", "teal", "indigo", "sand", "steel"].map((n) => `tag-${n}`);
 
 describe("contrastRatio", () => {
   it("is 21 for black on white", () => {
@@ -40,6 +36,25 @@ describe("mixColors", () => {
 
   it("blends channel by channel", () => {
     expect(mixColors("#000000", "#ffffff", 0.5)).toBe("#808080");
+  });
+});
+
+describe("oklchToHex", () => {
+  // Reference values from the CSS Color 4 conversion (oklch -> oklab -> linear sRGB -> sRGB).
+  it("turns zero chroma into a grey of the same lightness", () => {
+    expect(oklchToHex(0, 0, 0)).toBe("#000000");
+    expect(oklchToHex(1, 0, 0)).toBe("#ffffff");
+    expect(oklchToHex(0.5, 0, 123)).toBe("#636363");
+  });
+
+  it("matches known colors", () => {
+    expect(oklchToHex(0.628, 0.2577, 29.23)).toBe("#ff0000");
+    expect(oklchToHex(0.452, 0.313, 264.05)).toBe("#0000ff");
+  });
+
+  it("clips a color outside sRGB instead of overflowing a channel", () => {
+    const hex = oklchToHex(0.9, 0.4, 142);
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 
@@ -103,6 +118,44 @@ describe.each(["dark", "light"] as const)("%s theme tokens", (theme) => {
       const capsule = mixColors(color, tokens.get(surface) ?? "", 0.12);
       expect(contrastRatio(color, capsule), `${tag} on ${surface}`).toBeGreaterThanOrEqual(MIN_RATIO);
     }
+  });
+
+  // ADR-0054 A3, A4, AC-184: a tag colour is `oklch(l c hue)` with one lightness and one
+  // chroma per theme, so every whole degree 0 to 359 is checked here in the same four
+  // places as the six named colours: on every surface, on the selected history row, and
+  // on its own 12% capsule. The line of 4.5:1 is not lowered; a failing hue is fixed in
+  // `tag-l` / `tag-c` or in the per-hue table of tokens.css.
+  it("tag-l and tag-c are numbers", () => {
+    expect(Number(tokens.get("tag-l"))).toBeGreaterThan(0);
+    expect(Number(tokens.get("tag-c"))).toBeGreaterThan(0);
+  });
+
+  it("every whole degree of a tag hue reaches 4.5:1 everywhere a tag is drawn", () => {
+    const l = Number(tokens.get("tag-l"));
+    const c = Number(tokens.get("tag-c"));
+    const panel = tokens.get("bg-panel") ?? "";
+    const selected = mixColors(tokens.get("accent-primary") ?? "", panel, 0.14);
+    const failures: string[] = [];
+    for (let hue = 0; hue < 360; hue += 1) {
+      const color = oklchToHex(l, c, hue);
+      const places: Array<[string, string]> = [
+        ["selected row", selected],
+        ...SURFACES.flatMap((s): Array<[string, string]> => {
+          const surface = tokens.get(s) ?? "";
+          return [
+            [s, surface],
+            [`${s} capsule`, mixColors(color, surface, 0.12)],
+          ];
+        }),
+      ];
+      for (const [place, background] of places) {
+        const ratio = contrastRatio(color, background);
+        if (ratio < MIN_RATIO) {
+          failures.push(`${hue} deg on ${place}: ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    expect(failures, failures.slice(0, 8).join("; ")).toEqual([]);
   });
 
   it.each(["fg-primary", "fg-muted", "accent-primary"])("%s reaches 4.5:1 on every surface", (name) => {

@@ -1,6 +1,6 @@
 //! Customer tag library in `<SERUX_HOME>/tags.json` (F-DEV-06, ADR-0041, AC-54).
 //!
-//! A tag has a name and a colour, one of 24 hues (ADR-0053). The colour is
+//! A tag has a name and a colour, a hue of 0 to 359 degrees (ADR-0054). The colour is
 //! only a look: it never stands for risk or state. A device stores tag ids, and
 //! a session's `meta.json` stores the name it had at that time, so renaming a
 //! tag later does not rewrite history.
@@ -22,71 +22,73 @@ pub const TAGS_SCHEMA: u32 = 1;
 /// Longest accepted tag name, in characters.
 pub const TAG_NAME_MAX_CHARS: usize = 40;
 
-/// Number of hues in the palette (ADR-0053): one every 15 degrees round the wheel.
-pub const HUE_COUNT: u8 = 24;
+/// Degrees round the colour wheel (ADR-0054 A2): a hue is 0 to 359.
+pub const HUE_DEGREES: u16 = 360;
 
-/// A tag colour: a hue number 0 to 23, the angle being `hue * 15` degrees. The
-/// look of each hue is in `tokens.css` (`--srx-tag-h<N>`, both themes).
+/// A tag colour: a hue of 0 to 359 degrees. The look comes from `tokens.css`,
+/// which mixes the hue with one lightness and one chroma per theme in
+/// `oklch()` (ADR-0054 A3).
 ///
 /// On disk a tag has `hue` and also `color`, the old name nearest to that hue,
 /// so a v0.2.x reader that knows only the six names still shows a colour and
-/// does not refuse the file (ADR-0053).
+/// does not refuse the file (ADR-0053 H2, ADR-0054 A2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TagColor(u8);
+pub struct TagColor(u16);
 
-/// The six names of ADR-0041 with the hue each maps to, measured on the dark
-/// theme's `--srx-tag-*` values.
-const LEGACY: [(&str, u8); 6] = [
-    ("violet", 17),
-    ("pink", 22),
-    ("teal", 12),
-    ("indigo", 16),
-    ("sand", 2),
-    ("steel", 14),
+/// The six names of ADR-0041 with the angle each maps to (ADR-0054 A5). The
+/// order breaks ties in `legacy_name`.
+const LEGACY: [(&str, u16); 6] = [
+    ("violet", 255),
+    ("pink", 330),
+    ("teal", 180),
+    ("indigo", 240),
+    ("sand", 30),
+    ("steel", 210),
 ];
 
 impl TagColor {
-    pub const VIOLET: TagColor = TagColor(17);
-    pub const PINK: TagColor = TagColor(22);
-    pub const TEAL: TagColor = TagColor(12);
-    pub const INDIGO: TagColor = TagColor(16);
-    pub const SAND: TagColor = TagColor(2);
-    pub const STEEL: TagColor = TagColor(14);
+    pub const VIOLET: TagColor = TagColor(255);
+    pub const PINK: TagColor = TagColor(330);
+    pub const TEAL: TagColor = TagColor(180);
+    pub const INDIGO: TagColor = TagColor(240);
+    pub const SAND: TagColor = TagColor(30);
+    pub const STEEL: TagColor = TagColor(210);
 
-    /// The order new tags receive colours in: the six old ones first, then the
-    /// other eighteen by hue.
+    /// The 24 swatches of the picker, every 15 degrees (ADR-0054 A1), in the
+    /// order new tags receive them: the six old colours first, then the rest
+    /// by angle.
     pub const PALETTE: [TagColor; 24] = [
-        TagColor(17),
-        TagColor(22),
-        TagColor(12),
-        TagColor(16),
-        TagColor(2),
-        TagColor(14),
+        TagColor(255),
+        TagColor(330),
+        TagColor(180),
+        TagColor(240),
+        TagColor(30),
+        TagColor(210),
         TagColor(0),
-        TagColor(1),
-        TagColor(3),
-        TagColor(4),
-        TagColor(5),
-        TagColor(6),
-        TagColor(7),
-        TagColor(8),
-        TagColor(9),
-        TagColor(10),
-        TagColor(11),
-        TagColor(13),
         TagColor(15),
-        TagColor(18),
-        TagColor(19),
-        TagColor(20),
-        TagColor(21),
-        TagColor(23),
+        TagColor(45),
+        TagColor(60),
+        TagColor(75),
+        TagColor(90),
+        TagColor(105),
+        TagColor(120),
+        TagColor(135),
+        TagColor(150),
+        TagColor(165),
+        TagColor(195),
+        TagColor(225),
+        TagColor(270),
+        TagColor(285),
+        TagColor(300),
+        TagColor(315),
+        TagColor(345),
     ];
 
-    pub fn from_hue(hue: u8) -> Option<Self> {
-        (hue < HUE_COUNT).then_some(Self(hue))
+    pub fn from_hue(hue: u16) -> Option<Self> {
+        (hue < HUE_DEGREES).then_some(Self(hue))
     }
 
-    pub fn hue(self) -> u8 {
+    pub fn hue(self) -> u16 {
         self.0
     }
 
@@ -99,9 +101,9 @@ impl TagColor {
 
     /// The old name nearest to this hue by distance round the wheel.
     pub fn legacy_name(self) -> &'static str {
-        let away = |h: u8| {
+        let away = |h: u16| {
             let d = self.0.abs_diff(h);
-            d.min(HUE_COUNT - d)
+            d.min(HUE_DEGREES - d)
         };
         LEGACY
             .iter()
@@ -117,19 +119,19 @@ impl Default for TagColor {
     }
 }
 
-/// To the window: the hue number.
+/// To the window: the hue in degrees.
 impl Serialize for TagColor {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_u8(self.0)
+        serializer.serialize_u16(self.0)
     }
 }
 
-/// From the window: only a hue number in range. The tolerant reading of a file
-/// is `Tag`'s own, not this one.
+/// From the window: only a hue in range. The tolerant reading of a file is
+/// `Tag`'s own, not this one.
 impl<'de> Deserialize<'de> for TagColor {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let n = u8::deserialize(deserializer)?;
-        Self::from_hue(n).ok_or_else(|| serde::de::Error::custom("hue must be 0 to 23"))
+        let n = u16::deserialize(deserializer)?;
+        Self::from_hue(n).ok_or_else(|| serde::de::Error::custom("hue must be 0 to 359"))
     }
 }
 
@@ -178,7 +180,7 @@ struct TagRepr {
 fn color_of(color: Option<&serde_json::Value>, hue: Option<&serde_json::Value>) -> TagColor {
     let number = |v: &serde_json::Value| {
         v.as_u64()
-            .and_then(|n| u8::try_from(n).ok())
+            .and_then(|n| u16::try_from(n).ok())
             .and_then(TagColor::from_hue)
     };
     hue.and_then(number)
@@ -532,24 +534,35 @@ mod tests {
         assert_eq!(colors[24], TagColor::VIOLET);
     }
 
+    // ADR-0054 A2: the 24 swatches are 0, 15, 30 ... 345 degrees, the six old colours first.
     #[test]
-    fn the_palette_has_every_hue_once_and_starts_with_the_six_old_colours() {
-        let mut hues: Vec<u8> = TagColor::PALETTE.iter().map(|c| c.hue()).collect();
-        assert_eq!(hues[..6], [17, 22, 12, 16, 2, 14]);
+    fn the_palette_has_every_15_degree_swatch_once_and_starts_with_the_six_old_colours() {
+        let mut hues: Vec<u16> = TagColor::PALETTE.iter().map(|c| c.hue()).collect();
+        assert_eq!(hues[..6], [255, 330, 180, 240, 30, 210]);
         hues.sort_unstable();
-        assert_eq!(hues, (0..24).collect::<Vec<u8>>());
+        assert_eq!(hues, (0..24).map(|n| n * 15).collect::<Vec<u16>>());
     }
 
-    // AC-184: the old colour names read as the nearest hue and write back as a hue.
+    // ADR-0054 A1: any whole degree 0 to 359 is a colour; 360 and up are not.
     #[test]
-    fn the_six_old_names_map_to_the_nearest_hue() {
+    fn every_whole_degree_is_a_colour_and_360_is_not() {
+        for deg in [0u16, 1, 7, 179, 359] {
+            assert_eq!(TagColor::from_hue(deg).map(TagColor::hue), Some(deg));
+        }
+        assert!(TagColor::from_hue(360).is_none());
+        assert!(TagColor::from_hue(u16::MAX).is_none());
+    }
+
+    // ADR-0054 A5, AC-184: the old colour names read as their angle and write back as a hue.
+    #[test]
+    fn the_six_old_names_map_to_their_angle() {
         for (name, hue) in [
-            ("violet", 17),
-            ("pink", 22),
-            ("teal", 12),
-            ("indigo", 16),
-            ("sand", 2),
-            ("steel", 14),
+            ("violet", 255),
+            ("pink", 330),
+            ("teal", 180),
+            ("indigo", 240),
+            ("sand", 30),
+            ("steel", 210),
         ] {
             assert_eq!(
                 TagColor::from_legacy_name(name).map(TagColor::hue),
@@ -562,14 +575,25 @@ mod tests {
         assert_eq!(TagColor::from_legacy_name("red"), None);
     }
 
+    // ADR-0054 A2: `color` holds the old name nearest to the angle, round the wheel.
     #[test]
-    fn every_hue_has_an_old_name_for_an_old_reader_to_show() {
+    fn every_degree_has_the_nearest_old_name_for_an_old_reader_to_show() {
         let known = ["violet", "pink", "teal", "indigo", "sand", "steel"];
-        for hue in 0..24 {
+        for hue in 0..360 {
             let name = TagColor::from_hue(hue).unwrap().legacy_name();
             assert!(known.contains(&name), "{hue} -> {name}");
         }
-        assert!(TagColor::from_hue(24).is_none());
+        // 0 degrees is 30 from pink (330) going round, and 30 from sand: the tie
+        // goes to the first in the old order, which is pink. 5 degrees is nearer sand.
+        assert_eq!(TagColor::from_hue(0).unwrap().legacy_name(), "pink");
+        assert_eq!(TagColor::from_hue(5).unwrap().legacy_name(), "sand");
+        assert_eq!(TagColor::from_hue(345).unwrap().legacy_name(), "pink");
+        assert_eq!(TagColor::from_hue(20).unwrap().legacy_name(), "sand");
+        assert_eq!(TagColor::from_hue(100).unwrap().legacy_name(), "sand");
+        assert_eq!(TagColor::from_hue(130).unwrap().legacy_name(), "teal");
+        assert_eq!(TagColor::from_hue(218).unwrap().legacy_name(), "steel");
+        // 225 is 15 from both indigo (240) and steel (210): indigo is first in the old order.
+        assert_eq!(TagColor::from_hue(225).unwrap().legacy_name(), "indigo");
     }
 
     /// Reads a file of two tags; `color_json` is what tag `a` has for its colour.
@@ -592,7 +616,7 @@ mod tests {
 
     #[test]
     fn a_file_from_before_hues_reads_the_old_name_as_the_nearest_hue() {
-        assert_eq!(read_one(r#""color":"violet""#).unwrap().color.hue(), 17);
+        assert_eq!(read_one(r#""color":"violet""#).unwrap().color.hue(), 255);
     }
 
     #[test]
@@ -601,13 +625,32 @@ mod tests {
             read_one(r#""color":"violet","hue":5"#).unwrap().color.hue(),
             5
         );
+        assert_eq!(
+            read_one(r#""color":"violet","hue":359"#)
+                .unwrap()
+                .color
+                .hue(),
+            359
+        );
+    }
+
+    // ADR-0054 compatibility: a dev-build value 0 to 23 is read as that many degrees.
+    #[test]
+    fn a_small_hue_from_a_dev_build_is_read_as_degrees() {
+        assert_eq!(
+            read_one(r#""color":"violet","hue":17"#)
+                .unwrap()
+                .color
+                .hue(),
+            17
+        );
     }
 
     #[test]
     fn an_out_of_range_hue_falls_back_to_the_old_name() {
         assert_eq!(
-            read_one(r#""color":"sand","hue":99"#).unwrap().color.hue(),
-            2
+            read_one(r#""color":"sand","hue":360"#).unwrap().color.hue(),
+            30
         );
     }
 
@@ -615,10 +658,10 @@ mod tests {
     fn nothing_usable_falls_back_to_the_default_and_the_file_still_loads() {
         for bad in [
             r#""color":"red""#,
-            r#""color":"red","hue":24"#,
+            r#""color":"red","hue":360"#,
             r#""color":"red","hue":-1"#,
             r#""color":"red","hue":"x""#,
-            r#""color":24"#,
+            r#""color":360"#,
             r#""hue":1.5"#,
             r#""color":null"#,
             r#""color":[1]"#,
@@ -627,13 +670,15 @@ mod tests {
             let got = read_one(bad).unwrap_or_else(|e| panic!("{bad}: {e}"));
             assert_eq!(got.color, TagColor::default(), "{bad}");
         }
-        assert_eq!(TagColor::default().hue(), 14);
+        // ADR-0054 A5: the default is 210 degrees.
+        assert_eq!(TagColor::default().hue(), 210);
     }
 
     #[test]
     fn a_hue_number_in_the_colour_key_is_read_too() {
         // An early build of this version may have written the number there.
         assert_eq!(read_one(r#""color":7"#).unwrap().color.hue(), 7);
+        assert_eq!(read_one(r#""color":300"#).unwrap().color.hue(), 300);
     }
 
     #[test]
@@ -644,7 +689,9 @@ mod tests {
         );
         let back: TagColor = serde_json::from_str("7").unwrap();
         assert_eq!(back.hue(), 7);
-        assert!(serde_json::from_str::<TagColor>("24").is_err());
+        let high: TagColor = serde_json::from_str("359").unwrap();
+        assert_eq!(high.hue(), 359);
+        assert!(serde_json::from_str::<TagColor>("360").is_err());
         assert!(serde_json::from_str::<TagColor>(r#""violet""#).is_err());
     }
 
@@ -882,7 +929,7 @@ mod tests {
         assert_eq!(tag["kind"], "customer");
         // An old reader shows the old name nearest to the hue; a new one reads the hue.
         assert_eq!(tag["color"], "violet");
-        assert_eq!(tag["hue"], 17);
+        assert_eq!(tag["hue"], 255);
         assert!(tag["created_at"]
             .as_str()
             .unwrap()

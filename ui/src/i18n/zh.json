@@ -353,6 +353,7 @@
     "cancel": "取消",
     "colorOf": "{{name}} 的颜色",
     "hue": "色相 {{degrees}}°",
+    "hueSlider": "色相",
     "confirmDelete": "删除",
     "create": "+ 新建标签 \"{{name}}\"",
     "deleteTag": "删除标签 {{name}}",

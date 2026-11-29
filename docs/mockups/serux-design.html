@@ -6,10 +6,10 @@
 <title>Serux 界面原型</title>
 <style>
 :root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
-  --text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a;--r1:#b088ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;--tag-h0:#ec8d8d;--tag-h1:#eca58d;--tag-h2:#ecbd8d;--tag-h3:#ecd58d;--tag-h4:#ecec8d;--tag-h5:#d5ec8d;--tag-h6:#bdec8d;--tag-h7:#a5ec8d;--tag-h8:#8dec8d;--tag-h9:#8deca5;--tag-h10:#8decbd;--tag-h11:#8decd5;--tag-h12:#8decec;--tag-h13:#8dd5ec;--tag-h14:#8dbdec;--tag-h15:#8da5ec;--tag-h16:#9191ed;--tag-h17:#a58dec;--tag-h18:#bd8dec;--tag-h19:#d58dec;--tag-h20:#ec8dec;--tag-h21:#ec8dd5;--tag-h22:#ec8dbd;--tag-h23:#ec8da5;
+  --text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a;--r1:#b088ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-l:0.78;--tag-c:0.12;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;
   --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-cursor:#7cc4ff;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
 :root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
-  --text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a;--r1:#6940d6;--r2:#a84a10;--r3:#c02a2a;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;--tag-h0:#9c1c1c;--tag-h1:#9c3c1c;--tag-h2:#864f18;--tag-h3:#715a14;--tag-h4:#5f5f11;--tag-h5:#4f6412;--tag-h6:#3d6812;--tag-h7:#296c13;--tag-h8:#136c13;--tag-h9:#136c29;--tag-h10:#136c40;--tag-h11:#126853;--tag-h12:#126868;--tag-h13:#16647e;--tag-h14:#1c5c9c;--tag-h15:#1c3c9c;--tag-h16:#1c1c9c;--tag-h17:#3c1c9c;--tag-h18:#5c1c9c;--tag-h19:#7c1c9c;--tag-h20:#9c1c9c;--tag-h21:#9c1c7c;--tag-h22:#9c1c5c;--tag-h23:#9c1c3c;
+  --text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a;--r1:#6940d6;--r2:#a84a10;--r3:#c02a2a;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-l:0.42;--tag-c:0.12;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;
   --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-cursor:#1a62cf;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -415,7 +415,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .tagpill.more{--tc:var(--muted);background:transparent}
 .tagpill.add{--tc:var(--muted);background:transparent;border-style:dashed;cursor:pointer}
 .tagpill .x{opacity:.7;font-size:11px;cursor:pointer}
-/* v0.3 tag palette (spec Q23): 24 hues, 15 degrees apart, each tuned for 4.5:1 in both themes */
+/* v0.3 tag palette (spec Q23, ADR-0054): 24 swatches 15 degrees apart and a 0 to 359 slider; one lightness and chroma per theme, 4.5:1 checked for every whole degree */
 .tpal{width:236px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:10px 12px 12px;font-size:12px}
 .tpal .ttl{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:600}
 .tpal .ttl i{font:400 11px "Cascadia Mono","Consolas",monospace;color:var(--muted)}
@@ -426,6 +426,11 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .tpal .sw.on::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:9px;margin:-6px 0 0 -2px;border:solid var(--panel);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .tpal .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
 .tpal .mid small{color:var(--muted);font-size:10.5px}
+/* ADR-0054 A1: a slider over 0 to 359 degrees under the 24 swatches; both pick the same hue */
+.tpal .hs{display:flex;align-items:center;gap:8px;margin-top:10px}
+.tpal .hs .tr{position:relative;flex:1;height:14px;border-radius:7px;background:linear-gradient(to right,oklch(var(--tag-l) var(--tag-c) 0),oklch(var(--tag-l) var(--tag-c) 60),oklch(var(--tag-l) var(--tag-c) 120),oklch(var(--tag-l) var(--tag-c) 180),oklch(var(--tag-l) var(--tag-c) 240),oklch(var(--tag-l) var(--tag-c) 300),oklch(var(--tag-l) var(--tag-c) 359))}
+.tpal .hs .th{position:absolute;top:-2px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:2px solid var(--text);box-shadow:0 0 0 2px var(--panel);background:var(--c)}
+.tpal .hs i{font:400 11px "Cascadia Mono","Consolas",monospace;color:var(--muted);min-width:34px;text-align:right}
 /* v0.3 device manager as a modal window (spec Q22): same frame as the new session dialog, workspace stays behind */
 .dmm{position:relative;min-height:430px;background:var(--bg);display:grid;grid-template-columns:150px 1fr 190px;overflow:hidden}
 .dmm .ghost{padding:14px;color:var(--muted);font-size:11px;border-right:1px solid var(--line);background:var(--panel2)}
@@ -1406,34 +1411,35 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   <div>
     <div style="color:var(--muted);font-size:11px;margin-bottom:8px"><span class="zh">标签颜色（新建或修改标签时弹出）</span><span class="en" style="display:none">Tag color (opens when creating or editing a tag)</span></div>
     <div class="tpal" role="group" aria-label="color">
-      <div class="ttl"><span class="zh">选择颜色</span><span class="en" style="display:none">Pick a color</span><i>12 · 180°</i></div>
+      <div class="ttl"><span class="zh">选择颜色</span><span class="en" style="display:none">Pick a color</span><i>180°</i></div>
       <div class="ring">
-        <button class="sw" style="left:106.0px;top:18.0px;--c:var(--tag-h0)" title="0" aria-label="0" aria-pressed="false"></button>
-        <button class="sw" style="left:128.8px;top:21.0px;--c:var(--tag-h1)" title="15" aria-label="15" aria-pressed="false"></button>
-        <button class="sw" style="left:150.0px;top:29.8px;--c:var(--tag-h2)" title="30" aria-label="30" aria-pressed="false"></button>
-        <button class="sw" style="left:168.2px;top:43.8px;--c:var(--tag-h3)" title="45" aria-label="45" aria-pressed="false"></button>
-        <button class="sw" style="left:182.2px;top:62.0px;--c:var(--tag-h4)" title="60" aria-label="60" aria-pressed="false"></button>
-        <button class="sw" style="left:191.0px;top:83.2px;--c:var(--tag-h5)" title="75" aria-label="75" aria-pressed="false"></button>
-        <button class="sw" style="left:194.0px;top:106.0px;--c:var(--tag-h6)" title="90" aria-label="90" aria-pressed="false"></button>
-        <button class="sw" style="left:191.0px;top:128.8px;--c:var(--tag-h7)" title="105" aria-label="105" aria-pressed="false"></button>
-        <button class="sw" style="left:182.2px;top:150.0px;--c:var(--tag-h8)" title="120" aria-label="120" aria-pressed="false"></button>
-        <button class="sw" style="left:168.2px;top:168.2px;--c:var(--tag-h9)" title="135" aria-label="135" aria-pressed="false"></button>
-        <button class="sw" style="left:150.0px;top:182.2px;--c:var(--tag-h10)" title="150" aria-label="150" aria-pressed="false"></button>
-        <button class="sw" style="left:128.8px;top:191.0px;--c:var(--tag-h11)" title="165" aria-label="165" aria-pressed="false"></button>
-        <button class="sw on" style="left:106.0px;top:194.0px;--c:var(--tag-h12)" title="180" aria-label="180" aria-pressed="true"></button>
-        <button class="sw" style="left:83.2px;top:191.0px;--c:var(--tag-h13)" title="195" aria-label="195" aria-pressed="false"></button>
-        <button class="sw" style="left:62.0px;top:182.2px;--c:var(--tag-h14)" title="210" aria-label="210" aria-pressed="false"></button>
-        <button class="sw" style="left:43.8px;top:168.2px;--c:var(--tag-h15)" title="225" aria-label="225" aria-pressed="false"></button>
-        <button class="sw" style="left:29.8px;top:150.0px;--c:var(--tag-h16)" title="240" aria-label="240" aria-pressed="false"></button>
-        <button class="sw" style="left:21.0px;top:128.8px;--c:var(--tag-h17)" title="255" aria-label="255" aria-pressed="false"></button>
-        <button class="sw" style="left:18.0px;top:106.0px;--c:var(--tag-h18)" title="270" aria-label="270" aria-pressed="false"></button>
-        <button class="sw" style="left:21.0px;top:83.2px;--c:var(--tag-h19)" title="285" aria-label="285" aria-pressed="false"></button>
-        <button class="sw" style="left:29.8px;top:62.0px;--c:var(--tag-h20)" title="300" aria-label="300" aria-pressed="false"></button>
-        <button class="sw" style="left:43.8px;top:43.8px;--c:var(--tag-h21)" title="315" aria-label="315" aria-pressed="false"></button>
-        <button class="sw" style="left:62.0px;top:29.8px;--c:var(--tag-h22)" title="330" aria-label="330" aria-pressed="false"></button>
-        <button class="sw" style="left:83.2px;top:21.0px;--c:var(--tag-h23)" title="345" aria-label="345" aria-pressed="false"></button>
-        <div class="mid"><span class="tagpill" style="--tc:var(--tag-h12)">星海图</span><small><span class="zh">每 15° 一种，共 24 种</span><span class="en" style="display:none">24 hues, 15° apart</span></small></div>
+        <button class="sw" style="left:106.0px;top:18.0px;--c:oklch(var(--tag-l) var(--tag-c) 0)" title="0" aria-label="0" aria-pressed="false"></button>
+        <button class="sw" style="left:128.8px;top:21.0px;--c:oklch(var(--tag-l) var(--tag-c) 15)" title="15" aria-label="15" aria-pressed="false"></button>
+        <button class="sw" style="left:150.0px;top:29.8px;--c:oklch(var(--tag-l) var(--tag-c) 30)" title="30" aria-label="30" aria-pressed="false"></button>
+        <button class="sw" style="left:168.2px;top:43.8px;--c:oklch(var(--tag-l) var(--tag-c) 45)" title="45" aria-label="45" aria-pressed="false"></button>
+        <button class="sw" style="left:182.2px;top:62.0px;--c:oklch(var(--tag-l) var(--tag-c) 60)" title="60" aria-label="60" aria-pressed="false"></button>
+        <button class="sw" style="left:191.0px;top:83.2px;--c:oklch(var(--tag-l) var(--tag-c) 75)" title="75" aria-label="75" aria-pressed="false"></button>
+        <button class="sw" style="left:194.0px;top:106.0px;--c:oklch(var(--tag-l) var(--tag-c) 90)" title="90" aria-label="90" aria-pressed="false"></button>
+        <button class="sw" style="left:191.0px;top:128.8px;--c:oklch(var(--tag-l) var(--tag-c) 105)" title="105" aria-label="105" aria-pressed="false"></button>
+        <button class="sw" style="left:182.2px;top:150.0px;--c:oklch(var(--tag-l) var(--tag-c) 120)" title="120" aria-label="120" aria-pressed="false"></button>
+        <button class="sw" style="left:168.2px;top:168.2px;--c:oklch(var(--tag-l) var(--tag-c) 135)" title="135" aria-label="135" aria-pressed="false"></button>
+        <button class="sw" style="left:150.0px;top:182.2px;--c:oklch(var(--tag-l) var(--tag-c) 150)" title="150" aria-label="150" aria-pressed="false"></button>
+        <button class="sw" style="left:128.8px;top:191.0px;--c:oklch(var(--tag-l) var(--tag-c) 165)" title="165" aria-label="165" aria-pressed="false"></button>
+        <button class="sw on" style="left:106.0px;top:194.0px;--c:oklch(var(--tag-l) var(--tag-c) 180)" title="180" aria-label="180" aria-pressed="true"></button>
+        <button class="sw" style="left:83.2px;top:191.0px;--c:oklch(var(--tag-l) var(--tag-c) 195)" title="195" aria-label="195" aria-pressed="false"></button>
+        <button class="sw" style="left:62.0px;top:182.2px;--c:oklch(var(--tag-l) var(--tag-c) 210)" title="210" aria-label="210" aria-pressed="false"></button>
+        <button class="sw" style="left:43.8px;top:168.2px;--c:oklch(var(--tag-l) var(--tag-c) 225)" title="225" aria-label="225" aria-pressed="false"></button>
+        <button class="sw" style="left:29.8px;top:150.0px;--c:oklch(var(--tag-l) var(--tag-c) 240)" title="240" aria-label="240" aria-pressed="false"></button>
+        <button class="sw" style="left:21.0px;top:128.8px;--c:oklch(var(--tag-l) var(--tag-c) 255)" title="255" aria-label="255" aria-pressed="false"></button>
+        <button class="sw" style="left:18.0px;top:106.0px;--c:oklch(var(--tag-l) var(--tag-c) 270)" title="270" aria-label="270" aria-pressed="false"></button>
+        <button class="sw" style="left:21.0px;top:83.2px;--c:oklch(var(--tag-l) var(--tag-c) 285)" title="285" aria-label="285" aria-pressed="false"></button>
+        <button class="sw" style="left:29.8px;top:62.0px;--c:oklch(var(--tag-l) var(--tag-c) 300)" title="300" aria-label="300" aria-pressed="false"></button>
+        <button class="sw" style="left:43.8px;top:43.8px;--c:oklch(var(--tag-l) var(--tag-c) 315)" title="315" aria-label="315" aria-pressed="false"></button>
+        <button class="sw" style="left:62.0px;top:29.8px;--c:oklch(var(--tag-l) var(--tag-c) 330)" title="330" aria-label="330" aria-pressed="false"></button>
+        <button class="sw" style="left:83.2px;top:21.0px;--c:oklch(var(--tag-l) var(--tag-c) 345)" title="345" aria-label="345" aria-pressed="false"></button>
+        <div class="mid"><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 180)">星海图</span><small><span class="zh">每 15° 一块</span><span class="en" style="display:none">every 15°</span></small></div>
       </div>
+      <div class="hs"><div class="tr"><span class="th" style="left:50.14%;--c:oklch(var(--tag-l) var(--tag-c) 180)"></span></div><i>180°</i></div>
     </div>
   </div>
 </div>
@@ -1449,7 +1455,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
   <div class="card" role="dialog" aria-modal="true">
     <div class="hd"><span class="grip" aria-hidden="true">&#8942;&#8942;</span><span><span class="zh">设备管理</span><span class="en" style="display:none">Device manager</span></span><span class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="tabs2"><span class="on"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></span><span><span class="zh">标签</span><span class="en" style="display:none">Tags</span></span></div>
-    <div class="rows"><div class="dev active"><div class="name">T80-A3D2 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:var(--tag-h12)">天机</span></div><div class="meta"><span class="dot ok"></span>COM5 · ssh:root@10.0.12.84</div></div><div class="dev"><div class="name">N60-A1D1 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:var(--tag-h12)">天机</span></div><div class="meta"><span class="dot "></span>COM9</div></div><div class="dev"><div class="name">N1100-B2 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:var(--tag-h12)">天机</span></div><div class="meta"><span class="dot "></span>ssh:fae@10.0.12.31</div></div></div>
+    <div class="rows"><div class="dev active"><div class="name">T80-A3D2 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 180)">天机</span></div><div class="meta"><span class="dot ok"></span>COM5 · ssh:root@10.0.12.84</div></div><div class="dev"><div class="name">N60-A1D1 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 180)">天机</span></div><div class="meta"><span class="dot "></span>COM9</div></div><div class="dev"><div class="name">N1100-B2 <span class="tagpill t-violet">帕西尼</span><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 180)">天机</span></div><div class="meta"><span class="dot "></span>ssh:fae@10.0.12.31</div></div></div>
     <div class="ft2"><span><span class="zh">拖动标题栏移动窗口</span><span class="en" style="display:none">Drag the title bar to move</span></span><span><kbd>Esc</kbd> <span class="zh">关闭</span><span class="en" style="display:none">close</span></span></div>
   </div>
 </div>

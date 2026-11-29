@@ -112,7 +112,7 @@
   border-top: 1px solid var(--srx-line);
 }
 
-/* The hue palette (ADR-0053): 24 swatches on a ring, 15 degrees apart. */
+/* The hue palette (ADR-0054): 24 swatches on a ring, 15 degrees apart, and a slider under it. */
 .srx-huepick {
   position: relative;
   display: inline-flex;
@@ -139,17 +139,74 @@
   outline-offset: 2px;
 }
 
-.srx-huepick__ring {
-  --r: 66px;
+.srx-huepick__panel {
   /* In the page's body, placed from the button's rectangle: no list clips it. */
   position: fixed;
   z-index: 120;
   width: 170px;
-  height: 170px;
-  border-radius: 50%;
+  box-sizing: content-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 12px;
+  border-radius: 12px;
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
   box-shadow: var(--srx-shadow-lg);
+}
+
+.srx-huepick__ring {
+  --r: 66px;
+  position: relative;
+  width: 170px;
+  height: 170px;
+  flex: none;
+}
+
+/* The slider of ADR-0054 A1: the track runs through every hue at the theme's own
+   lightness and chroma, so what it shows is what a tag gets. */
+.srx-huepick__slider {
+  --track: linear-gradient(
+    to right,
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 0),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 60),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 120),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 180),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 240),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 300),
+    oklch(var(--srx-tag-l) var(--srx-tag-c) 359)
+  );
+  appearance: none;
+  width: 146px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border-radius: 7px;
+  background: var(--track);
+  cursor: pointer;
+}
+
+.srx-huepick__slider::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--track);
+}
+
+.srx-huepick__slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--srx-fg-primary);
+  background: var(--tc);
+  box-shadow: 0 0 0 2px var(--srx-bg-raised);
+}
+
+.srx-huepick__slider:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 3px;
 }
 
 .srx-huepick__swatch {

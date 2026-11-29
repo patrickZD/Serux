@@ -26,10 +26,11 @@ describe("TagPill", () => {
   });
 
   it("takes its colour from the matching --srx-tag variable, never a literal colour", () => {
-    const { container } = render(<TagPill tag={tag("acme", "ACME", 12)} />);
+    const { container } = render(<TagPill tag={tag("acme", "ACME", 180)} />);
     const el = container.firstElementChild as HTMLElement;
 
-    expect(el.style.getPropertyValue("--tc")).toBe("var(--srx-tag-h12)");
+    // ADR-0054 A3: the theme gives lightness and chroma, the tag gives the hue in degrees.
+    expect(el.style.getPropertyValue("--tc")).toBe("oklch(var(--srx-tag-l) var(--srx-tag-c) 180)");
     // RL-19: no colour value may be written into the component.
     expect(el.getAttribute("style")).not.toMatch(/#[0-9a-f]{3,8}|rgb|hsl/i);
   });

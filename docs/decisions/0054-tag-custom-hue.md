@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-11-27。依据维护者 2026-11-27 的反馈：24 色在客户超过 24 个时必然重复。修订 ADR-0053 的 H1、H2、H3、H4、H5。
+`accepted`，2026-11-29，维护者批准，在 v0.3 由 T152 实现。提出于 2026-11-27，依据维护者当天的反馈：24 色在客户超过 24 个时必然重复。修订 ADR-0053 的 H1、H2、H3、H4、H5。
 
 ## 上下文
 

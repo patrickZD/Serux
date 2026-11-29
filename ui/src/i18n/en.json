@@ -353,6 +353,7 @@
     "cancel": "Cancel",
     "colorOf": "Colour of {{name}}",
     "hue": "Hue {{degrees}}°",
+    "hueSlider": "Hue",
     "confirmDelete": "Delete",
     "create": "+ Create \"{{name}}\"",
     "deleteTag": "Delete tag {{name}}",

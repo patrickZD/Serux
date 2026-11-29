@@ -271,10 +271,11 @@ product_version: v0.3
   - Verify：`cargo test -p serux-app e2e canary resilience`；`GATE`。
   - 依赖：阶段 2 到 7。文件：`src-tauri/src/*_e2e.rs`、测试。规模：L。
 
-- [ ] **T152 标签色相 0 到 359 度和滑块（ADR-0054，AC-184 口径改）**
+- [x] **T152 标签色相 0 到 359 度和滑块（ADR-0054，AC-184 口径改）**
   - 验收：弹窗里 24 个色块保留，下面加 0 到 359 的色相滑块，点色块即把滑块放到该角度；`tags.json` 的 `hue` 存 0 到 359 的度数，`color` 写最近的旧色名，旧色名和越界值的读取按 ADR-0054 A5；颜色用 `--srx-tag-l`、`--srx-tag-c` 加色相变量经 `oklch()` 合成，删除 `--srx-tag-h0` 到 `--srx-tag-h23`；`contrast.test.ts` 对每个整数色相、两个主题、每种背景不低于 4.5:1；原型图 8 的色盘加滑块。
   - Verify：`cargo test -p serux-store tags`；`npm test -- contrast TagPalette`；`npm run check:contrast`；`GATE`。
   - 依赖：T120，ADR-0054 评审通过。文件：`ui/src/theme/tokens.css`、`ui/src/theme/contrast.test.ts`、`ui/src/device/`、`crates/serux-store/src/tags.rs`、`docs/mockups/serux-design.html`、`docs/DESIGN.md` §4.13.3 和 §3.7、测试。规模：M。
+  - 完成记录（2026-11-29）：ADR-0054 经维护者批准（2026-11-29），状态改为 accepted。与验收的差异：（1）亮度和彩度由对 360 个色相的搜索定下：深色主题 `--srx-tag-l` 0.78、`--srx-tag-c` 0.12，浅色主题 0.42、0.12，最差一处约 5.7:1（深色）和 5.1:1（浅色），浅色主题亮度到 0.48 就有色相低于 4.5:1，所以没有用更亮的值；`contrast.test.ts` 加了 `oklchToHex`（标准换算，超出 sRGB 的颜色按通道裁剪，和浏览器一致）和对每个整数色相的检查，检查的位置同原来六个色名：四种界面底色、选中的历史行、标签自己的 12% 底色；（2）读取时，平局取旧色名里靠前的（0 度离 `pink` 和 `sand` 一样近，取 `pink`；225 度取 `indigo`）；（3）滑块的保存时机：色块和 `Enter` 保存后关闭弹窗，滑块在松手时（浏览器的 `change` 事件）保存一次并保持弹窗打开，拖动过程中只改本地显示，不写文件；（4）`HUE_COUNT` 从 `api.ts` 删除，换成 `ui/src/tags/hue.ts` 的 `HUE_DEGREES`、`SWATCH_STEP`、`SWATCH_COUNT`；（5）RED 在 `serux-store`（编译失败，类型是 `u8`）和 `contrast.test.ts`、`TagManager.test.tsx`、`hue.test.ts`、`TagPill.test.tsx` 都先看到失败再实现；（6）我自己写的几条期望值有错（5 度、100 度、225 度该取哪个旧色名），是跑测试时发现并按定义改正的，不是实现的问题。未验证：真实窗口里滑块的拖动手感和键盘操作，只在 jsdom 里测了 `change` 事件；`oklch()` 在 WebView2 里的显示没有实机看过（原型在 Chrome 里看过）。改动文件：`crates/serux-store/src/tags.rs`、`ui/src/theme/tokens.css`、`contrast.ts`、`contrast.test.ts`、`ui/src/tags/`（`hue.ts`、`hue.test.ts`、`TagColorPalette.tsx`、`TagPill.tsx`、`tags.css`、相关测试）、`ui/src/device/api.ts`、`ui/src/i18n/*.json`、`ui/src/preview/`、`docs/DESIGN.md`、`docs/mockups/serux-design.html`。
 
 - [x] **T153 状态栏本机资源占用（CPU、内存、GPU）**
   - 验收：状态栏在中间组和右侧组之间有一组“本机”指标，`CPU 23%`、`GPU 8%`、`内存 35%`，每项后面一条 28 px 宽、4 px 高的细进度条，颜色读 `--srx-*`（RL-19）；悬停提示写明“本机，运行 Serux 的电脑”；每 2 秒刷新一次，窗口不可见时暂停；GPU 取不到时隐藏该项，其余照常；指标只给状态栏看，不进 AI 工具、`<serux_context>`、审计和日志（RL-18、RL-20 的精神）；采样失败不影响终端和状态栏的其他内容（RL-06）；读取能力放在 trait 后面，测试用假实现，CI 不依赖真实硬件。

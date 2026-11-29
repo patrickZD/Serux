@@ -56,31 +56,10 @@
   --srx-tag-sand: #d9b080;
   --srx-tag-steel: #a3b4c8;
 
-  /* ADR-0053: 24 hues, 15 degrees apart. Each reads 4.5:1 on every surface and on its own capsule. */
-  --srx-tag-h0: #ec8d8d;
-  --srx-tag-h1: #eca58d;
-  --srx-tag-h2: #ecbd8d;
-  --srx-tag-h3: #ecd58d;
-  --srx-tag-h4: #ecec8d;
-  --srx-tag-h5: #d5ec8d;
-  --srx-tag-h6: #bdec8d;
-  --srx-tag-h7: #a5ec8d;
-  --srx-tag-h8: #8dec8d;
-  --srx-tag-h9: #8deca5;
-  --srx-tag-h10: #8decbd;
-  --srx-tag-h11: #8decd5;
-  --srx-tag-h12: #8decec;
-  --srx-tag-h13: #8dd5ec;
-  --srx-tag-h14: #8dbdec;
-  --srx-tag-h15: #8da5ec;
-  --srx-tag-h16: #9191ed;
-  --srx-tag-h17: #a58dec;
-  --srx-tag-h18: #bd8dec;
-  --srx-tag-h19: #d58dec;
-  --srx-tag-h20: #ec8dec;
-  --srx-tag-h21: #ec8dd5;
-  --srx-tag-h22: #ec8dbd;
-  --srx-tag-h23: #ec8da5;
+  /* ADR-0054: a tag colour is oklch(var(--srx-tag-l) var(--srx-tag-c) <hue>). One lightness and one
+     chroma per theme; contrast.test.ts checks every whole degree from 0 to 359 at 4.5:1. */
+  --srx-tag-l: 0.78;
+  --srx-tag-c: 0.12;
 
   /* Status bar icons and window close button (mockup .sb-f-view, .sb-ses, .wbtn.close). */
   /* A local terminal tab's text and icon (mockup .tab.local, --host). */
@@ -148,31 +127,10 @@
   --srx-tag-sand: #7a4f18;
   --srx-tag-steel: #3f5269;
 
-  /* ADR-0053: 24 hues, 15 degrees apart. Each reads 4.5:1 on every surface and on its own capsule. */
-  --srx-tag-h0: #9c1c1c;
-  --srx-tag-h1: #9c3c1c;
-  --srx-tag-h2: #864f18;
-  --srx-tag-h3: #715a14;
-  --srx-tag-h4: #5f5f11;
-  --srx-tag-h5: #4f6412;
-  --srx-tag-h6: #3d6812;
-  --srx-tag-h7: #296c13;
-  --srx-tag-h8: #136c13;
-  --srx-tag-h9: #136c29;
-  --srx-tag-h10: #136c40;
-  --srx-tag-h11: #126853;
-  --srx-tag-h12: #126868;
-  --srx-tag-h13: #16647e;
-  --srx-tag-h14: #1c5c9c;
-  --srx-tag-h15: #1c3c9c;
-  --srx-tag-h16: #1c1c9c;
-  --srx-tag-h17: #3c1c9c;
-  --srx-tag-h18: #5c1c9c;
-  --srx-tag-h19: #7c1c9c;
-  --srx-tag-h20: #9c1c9c;
-  --srx-tag-h21: #9c1c7c;
-  --srx-tag-h22: #9c1c5c;
-  --srx-tag-h23: #9c1c3c;
+  /* ADR-0054: a tag colour is oklch(var(--srx-tag-l) var(--srx-tag-c) <hue>). One lightness and one
+     chroma per theme; contrast.test.ts checks every whole degree from 0 to 359 at 4.5:1. */
+  --srx-tag-l: 0.42;
+  --srx-tag-c: 0.12;
 
   --srx-kind-local: #6940d6;
   --srx-sb-view: #6940d6;

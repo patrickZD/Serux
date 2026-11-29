@@ -22,8 +22,8 @@ vi.mock("../device/api", async (importOriginal) => {
 const catalog: Catalog = {
   devices: [],
   tags: [
-    { id: "acme", name: "ACME", color: 17, devicesUsing: 2, customTerms: ["falcon"] },
-    { id: "globex", name: "Globex", color: 12, devicesUsing: 0 },
+    { id: "acme", name: "ACME", color: 255, devicesUsing: 2, customTerms: ["falcon"] },
+    { id: "globex", name: "Globex", color: 100, devicesUsing: 0 },
   ],
   modelSuggestions: [],
   softwareVersionSuggestions: [],
@@ -149,12 +149,12 @@ describe("TagManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
     fireEvent.click(screen.getByRole("radio", { name: "Hue 30°" }));
 
-    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 2));
-    // Choosing closes the palette.
+    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 30));
+    // Choosing a swatch closes the palette.
     expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("offers all 24 hues, with the current one checked", () => {
+  it("offers all 24 swatches, with the current one checked", () => {
     render(<TagManager catalog={catalog} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
 
@@ -174,7 +174,7 @@ describe("TagManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
     const group = screen.getByRole("radiogroup");
 
-    // The checked hue (17) has the focus; Right goes to 18, Left twice to 16.
+    // The checked swatch (255 degrees) has the focus; Right goes to 270, Left twice to 240.
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 255°");
     fireEvent.keyDown(group, { key: "ArrowRight" });
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 270°");
@@ -183,7 +183,7 @@ describe("TagManager", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 240°");
     fireEvent.keyDown(group, { key: "Enter" });
 
-    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 16));
+    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledWith("acme", 240));
 
     fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
     fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "Escape" });
@@ -191,11 +191,54 @@ describe("TagManager", () => {
     expect(api.setTagColor).toHaveBeenCalledTimes(1);
   });
 
-  it("wraps from the last hue to the first", () => {
+  // ADR-0054 A1: under the 24 swatches there is a slider over 0 to 359 degrees.
+  it("has a slider at the current hue, over the whole wheel", () => {
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+
+    const slider = screen.getByRole("slider", { name: "Hue" }) as HTMLInputElement;
+    expect(slider.min).toBe("0");
+    expect(slider.max).toBe("359");
+    expect(slider.step).toBe("1");
+    expect(slider.value).toBe("255");
+  });
+
+  it("saves the hue the slider is left on, once, and keeps the palette open", async () => {
+    api.setTagColor.mockResolvedValue(catalog);
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
+
+    fireEvent.change(screen.getByRole("slider", { name: "Hue" }), { target: { value: "123" } });
+
+    await waitFor(() => expect(api.setTagColor).toHaveBeenCalledTimes(1));
+    expect(api.setTagColor).toHaveBeenCalledWith("acme", 123);
+    expect(screen.queryByRole("radiogroup")).not.toBeNull();
+  });
+
+  it("checks no swatch for a hue between swatches, and the slider shows it", () => {
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Globex" }));
+
+    const checked = screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true");
+    expect(checked).toHaveLength(0);
+    expect((screen.getByRole("slider", { name: "Hue" }) as HTMLInputElement).value).toBe("100");
+  });
+
+  it("starts the arrow keys at the swatch nearest to a hue between swatches", () => {
+    render(<TagManager catalog={catalog} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Globex" }));
+
+    // 100 degrees is nearest to the 105 swatch.
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Hue 120°");
+  });
+
+  it("wraps from the last swatch to the first", () => {
     render(<TagManager catalog={catalog} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Colour of ACME" }));
     const group = screen.getByRole("radiogroup");
 
+    // From 255 degrees (swatch 17), seven steps reach swatch 24, which is swatch 0.
     for (let i = 0; i < 7; i += 1) {
       fireEvent.keyDown(group, { key: "ArrowRight" });
     }

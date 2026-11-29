@@ -2,11 +2,8 @@
 // `src-tauri/src/catalog.rs`.
 import { invoke } from "@tauri-apps/api/core";
 
-/** A tag colour: a hue number 0 to 23, the angle being 15 degrees times it (ADR-0053). */
+/** A tag colour: a hue in degrees, 0 to 359 (ADR-0054). */
 export type TagColor = number;
-
-/** How many hues the palette has. */
-export const HUE_COUNT = 24;
 
 export interface DeviceView {
   id: string;

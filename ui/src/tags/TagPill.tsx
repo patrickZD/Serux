@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { TagColor } from "../device/api";
 import { Icon } from "../theme/Icon";
+import { hueColor } from "./hue";
 
 /** A row shows at most this many tags and folds the rest into "+N" (F-DEV-06). */
 export const MAX_VISIBLE_TAGS = 3;
@@ -26,7 +27,7 @@ export function TagPill({
   return (
     <span
       className="srx-tagpill"
-      style={{ "--tc": `var(--srx-tag-h${tag.color})` } as React.CSSProperties}
+      style={{ "--tc": hueColor(tag.color) } as React.CSSProperties}
     >
       {tag.name}
       {onRemove !== undefined && (
