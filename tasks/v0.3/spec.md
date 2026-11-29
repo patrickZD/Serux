@@ -173,7 +173,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | `<MAX_KEYS_TEXT>` | 256 | `send_keys` 一次发送的文本上限 |
 | `<TAKEOVER_LATENCY_MS>` | 200 | 与 `<STOP_LATENCY_MS>` 相同（v0.2 已定 200） |
 | `<TAKEOVER_HOTKEY>` | plan 阶段按 §4.19 的冲突检查选定，作用域 `focus:terminal` | 终端里常用的 `Ctrl` 组合键已被 shell 占用，需要先查冲突 |
-| `<MAX_AGENT_STEPS>` | 20，沿用 v0.2 | 执行命令后回合会更长，用录制对话回放看是否常被打断，再定是否调整 |
+| `<MAX_AGENT_STEPS>` | 30（维护者 2026-11-29，v0.2 为 20） | 执行命令后回合会更长；用录制对话回放看是否仍常被打断，再定是否调整 |
 
 ## 7. 已定的问题（维护者 2026-11-25）
 

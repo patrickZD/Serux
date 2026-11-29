@@ -3138,6 +3138,93 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
   </div>
 </div>
 
+<style id="mirror-css">
+/* Figure 25: the read-only mirror strip under an SSH terminal (exec channel). Mockup only. */
+.mrx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;font-size:12px;color:var(--text)}
+.mrx .cap{color:var(--muted);font-size:11.5px;margin:0 0 6px}
+.mrx .win{display:flex;flex-direction:column;height:430px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.mrx .tabs{display:flex;gap:2px;height:30px;padding:0 8px;align-items:flex-end;background:var(--panel2);border-bottom:1px solid var(--line)}
+.mrx .tabs span{padding:5px 10px;border-radius:5px 5px 0 0;color:var(--muted);font-size:11.5px}
+.mrx .tabs span.on{background:var(--term-bg);color:var(--text)}
+.mrx .tty{flex:1;min-height:0;margin:0;padding:8px 10px;background:var(--term-bg);font:11.5px/1.55 "Cascadia Mono","Consolas",monospace;white-space:pre-wrap;overflow:hidden;color:var(--text)}
+.mrx .tty .dim{color:var(--muted)}
+.mrx .mir{display:flex;flex-direction:column;border-top:2px solid var(--accent);background:var(--panel2)}
+.mrx .mir .mh{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;font-size:11.5px;border-bottom:1px solid var(--line)}
+.mrx .mir .mh b{font-weight:600}
+.mrx .mir .mh .tag{padding:0 6px;border-radius:999px;background:var(--panel);color:var(--muted);font-size:10.5px}
+.mrx .mir .mh .sp{flex:1}
+.mrx .mir .mh .btn{padding:1px 8px;border:1px solid var(--line);border-radius:4px;background:var(--panel);font-size:11px}
+.mrx .mir .mh .btn.stop{color:var(--r3);border-color:color-mix(in srgb,var(--r3) 50%,var(--line))}
+.mrx .mir .mh .chev{color:var(--muted)}
+.mrx .mir .mb{max-height:132px;overflow:hidden;padding:6px 10px;font:11px/1.5 "Cascadia Mono","Consolas",monospace}
+.mrx .mir .row{display:flex;gap:8px;align-items:baseline}
+.mrx .mir .row .st{flex:none;width:8px;height:8px;border-radius:50%;margin-top:3px;background:var(--muted)}
+.mrx .mir .row .st.run{background:var(--accent)}
+.mrx .mir .row .st.ok{background:var(--r0)}
+.mrx .mir .row .st.ask{background:var(--warn)}
+.mrx .mir .row .cm{color:var(--text)}
+.mrx .mir .row .tm{margin-left:auto;color:var(--muted);flex:none}
+.mrx .mir .out{margin:2px 0 4px 16px;color:var(--muted);white-space:pre-wrap}
+.mrx .mir .out.live::after{content:"\258C";color:var(--accent);margin-left:1px}
+.mrx .mir .wait{margin:2px 0 4px 16px;color:var(--warn);font-family:inherit}
+.mrx .mir.one .mb{max-height:none}
+</style>
+
+<h1><span class="zh">图 25  SSH 终端底部的只读镜像条</span><span class="en" style="display:none">Figure 25  The read-only mirror strip under an SSH terminal</span></h1>
+<p class="caption"><span class="zh">SSH 默认用独立的 exec 通道执行 AI 的命令，不写进你的终端。镜像条把它们的命令和输出实时显示在终端底部，只读，不进你的会话。v0.3 之后。</span><span class="en" style="display:none">The AI's commands run on their own exec channel and are not written to your terminal. The strip shows them with their output as they run. Read-only, outside your session. After v0.3.</span></p>
+<div class="mrx">
+  <div>
+    <p class="cap"><span class="zh">执行中</span><span class="en" style="display:none">Running</span></p>
+    <div class="win">
+      <div class="tabs"><span class="on">n1100-ssh</span><span>COM5</span></div>
+      <pre class="tty">root@n1100:~# <span class="dim">ls</span>
+Documents  logs  scripts
+root@n1100:~# <span class="dim">vi /etc/hostname</span>
+root@n1100:~# </pre>
+      <div class="mir">
+        <div class="mh"><span class="chev">&#9662;</span><b>AI</b><span class="tag"><span class="zh">exec 通道 · 只读</span><span class="en" style="display:none">exec channel · read only</span></span><span class="sp"></span><span class="btn stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div>
+        <div class="mb">
+          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">0.2s</span></div>
+          <div class="out">Linux n1100 5.15.136-tegra aarch64</div>
+          <div class="row"><span class="st run"></span><span class="cm">journalctl -k --no-pager -n 200</span><span class="tm">3.4s</span></div>
+          <div class="out live">Nov 29 09:41:02 n1100 kernel: nvme nvme0: I/O 42 QID 3 timeout
+Nov 29 09:41:02 n1100 kernel: nvme nvme0: Abort status: 0x0
+Nov 29 09:41:03 n1100 kernel: nvme nvme0: resetting controller</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap"><span class="zh">等待批准：命令还没有发出</span><span class="en" style="display:none">Waiting for approval: nothing sent yet</span></p>
+    <div class="win">
+      <div class="tabs"><span class="on">n1100-ssh</span><span>COM5</span></div>
+      <pre class="tty">root@n1100:~# <span class="dim">ls</span>
+Documents  logs  scripts
+root@n1100:~# </pre>
+      <div class="mir">
+        <div class="mh"><span class="chev">&#9662;</span><b>AI</b><span class="tag"><span class="zh">exec 通道 · 只读</span><span class="en" style="display:none">exec channel · read only</span></span><span class="sp"></span></div>
+        <div class="mb">
+          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">0.2s</span></div>
+          <div class="row"><span class="st ask"></span><span class="cm">ip link set eth0 down</span><span class="tm">R1</span></div>
+          <div class="wait"><span class="zh">等待你在侧栏批准，还没有发往设备</span><span class="en" style="display:none">Waiting for your approval in the side panel. Nothing was sent to the device.</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap"><span class="zh">这一轮结束：折叠成一行</span><span class="en" style="display:none">The turn is over: folded to one line</span></p>
+    <div class="win">
+      <div class="tabs"><span class="on">n1100-ssh</span><span>COM5</span></div>
+      <pre class="tty">root@n1100:~# <span class="dim">ls</span>
+Documents  logs  scripts
+root@n1100:~# </pre>
+      <div class="mir one">
+        <div class="mh"><span class="chev">&#9656;</span><b>AI</b><span class="tag"><span class="zh">本轮 4 条命令 · 3 成功 · 1 超时</span><span class="en" style="display:none">4 commands this turn · 3 ok · 1 timed out</span></span><span class="sp"></span><span class="btn"><span class="zh">展开</span><span class="en" style="display:none">Expand</span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <style id="tlv-css">
 /* Figure 18: the merged timeline (F-AUD-02). Mockup only; theme variables as above. */
 .tlv.tlpane{flex:1;min-height:0;height:auto}.tlv.tlpane[hidden]{display:none}

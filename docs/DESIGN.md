@@ -1389,13 +1389,12 @@ fallback = "prompt"
 quiet_ms = 1500
 
 [[classify]]
-risk = "R0"
-commands = ["dmesg", "uname", "uptime", "free", "df", "lsmod", "lsusb", "lspci", "ip addr", "journalctl"]
+risk = "R1"
+commands = ["nvpmodel -m", "jetson_clocks"]
 
 [[classify]]
-risk = "R1"
-flags_of = "journalctl"
-flags = ["--vacuum-size", "--vacuum-time", "--rotate", "--flush"]
+risk = "R2"
+commands = ["fw_setenv"]
 ```
 
 字段约束：
@@ -1774,7 +1773,9 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **执行（`ai_exec.rs`）。** 连接必须属于本对话的设备，否则 `no_such_connection`。SSH 默认走 exec channel（`SshMonitor::exec_link`，重连后指向新链路，断开时没有链路），`channel=terminal` 和串口走 `Sessions::run_ai`（`terminal_exec.rs`），后者取写入权、开始折叠哨兵，结束或被丢弃时都释放。终端状态不是 `shell_idle`（含 `shell_dirty`）时返回 `console_state`，不等待。模式取设备的 `default_mode`，缺省 `ask`，规则取 `rules.toml` 加设备规则；会话内模式切换属于 T141。
 - **结果。** `Ran` 带 `action_id`、状态、退出码、耗时、判定一行（风险等级、谁放行、命中的规则）和说明；`Succeeded` 但没有退出码时按 `unknown` 显示（RL-09）。每条拒绝是 `错误：<类别>`，只带该类别的细节（控制台状态名、规则 id、FAE 的理由）。输出和 FAE 的理由都经本回合的脱敏器。
 - **`read_action_output`。** 在设备当前会话目录的各 `conn-*.jsonl` 里按 `action_id` 查，只有 exec channel 的输出有按动作分帧的记录；串口和终端通道的输出在原始字节流里，没有这类帧，返回 `no_such_action`。范围是本设备的当前会话，不是“本对话”：`action_id` 是随机的 `act-` 加 12 位十六进制，跨设备不可读，但同一设备的另一个对话在同一会话内能读到。
-- **已知缺口。** sudo 密码代填没有接（`run_ssh_exec` 的 `sudo` 参数传 `None`），`sudo` 命令会等到超时；`shell_dirty` 不等待也不在卡片上标注（AC-165 的后半）；`profile` 分类规则传空。三项都不降低判定，只让部分命令被拒或超时。
+- **已知缺口。** sudo 密码代填没有接（`run_ssh_exec` 的 `sudo` 参数传 `None`，串口没有实现），`sudo` 命令会等到超时，由 ADR-0058 负责补上。`shell_dirty` 的等待和 `profile` 的 `[[classify]]` 规则已在 2026-11-29 做完（见下面两条）。缺口不降低判定，只让部分命令超时。
+- **`shell_dirty` 等待（2026-11-29，AC-165）。** 串口和 SSH 终端通道上，终端有未提交的输入时 `run_command` 最多等 `<DIRTY_WAIT_S>`（60 秒），变成 `shell_idle` 且你已停手 `USER_IDLE_MS`（1.5 秒）后放行；等待中变成 `busy`、`pager` 等状态立即拒绝，到时限拒绝并带当前状态名；等待中点停止立即结束，不写任何字节。等待期间审计只有 `action.proposed`、`action.decided`，`action.approved` 和 `action.started` 在字节写出前才写。SSH exec 通道不经过状态机，不受影响。
+- **`profile` 的 `[[classify]]`（2026-11-29，RL-14）。** 加载时转成 `serux_policy::ProfileRule` 并传给判定；只接受 `risk = "R1"` 或 `"R2"`，R0、R3、U、未知值、空 `commands`、带路径的程序名都拒绝整个文件；`flags_of` 不支持，也拒绝整个文件。内置的 `linux-posix` 目前没有条目，条目由你按业务逐步补。
 
 **实现细节（T138）。** `send_keys`、`wait_for`、`login` 经同一个 `ActionRunner`（`actions.rs`），`request_user_action` 不经过它，由循环自己停住等回答。四个工具和 `run_command` 一样，同一条助手消息里按调用顺序逐条执行。
 
