@@ -78,11 +78,23 @@ pub(super) fn run_call(id: &'static str, command: &str, rollback: Option<&str>) 
 /// and waits for the prompt.
 pub(super) fn attach(r: &Rig, console: &Arc<FakeConsole>) {
     let link: Arc<dyn ByteLink> = console.clone();
+    let session = attach_link(r, CONSOLE, link);
+    console.show_entry_prompt();
+    wait_idle(r, &session);
+}
+
+/// Opens `link` as the terminal `id` of the device: its console state and its
+/// terminal model are fed by what the link receives.
+pub(super) fn attach_link(
+    r: &Rig,
+    id: &str,
+    link: Arc<dyn ByteLink>,
+) -> Arc<crate::terminal::Session> {
     r.env
         .terminals
-        .attach(CONSOLE, link.clone(), Box::new(|| {}))
+        .attach(id, link.clone(), Box::new(|| {}))
         .expect("attach");
-    let session = r.env.terminals.get(CONSOLE).expect("session");
+    let session = r.env.terminals.get(id).expect("session");
     let mut rx = link.subscribe();
     let feed = session.clone();
     r.rt.spawn(async move {
@@ -90,10 +102,14 @@ pub(super) fn attach(r: &Rig, console: &Arc<FakeConsole>) {
             feed.note_output(&chunk.bytes);
         }
     });
-    let model = TermModel::new("thor-a", CONSOLE);
+    let model = TermModel::new("thor-a", id);
     r.env.sessions.models().insert(Arc::clone(&model));
     r.rt.spawn(run(link, model, Arc::new(AtomicBool::new(false))));
-    console.show_entry_prompt();
+    session
+}
+
+/// Waits for the shell prompt of a terminal.
+pub(super) fn wait_idle(r: &Rig, session: &crate::terminal::Session) {
     let idle = r.rt.block_on(async {
         for _ in 0..300 {
             if session.console_state() == ConsoleState::ShellIdle {
@@ -319,6 +335,12 @@ fn attach_ssh(r: &Rig) -> Server {
         .sessions
         .models()
         .insert(TermModel::new("thor-a", SSH_ID));
+    register_ssh(r, link);
+    server
+}
+
+/// Registers `link` as the SSH connection `SSH_ID` of the device.
+fn register_ssh(r: &Rig, link: Arc<SshLink>) {
     r.env.ssh.insert_for_test(Arc::new(SshLive {
         device: "thor-a".to_owned(),
         id: SSH_ID.parse().expect("id"),
@@ -331,7 +353,6 @@ fn attach_ssh(r: &Rig) -> Server {
         )),
         stop: Arc::new(AtomicBool::new(false)),
     }));
-    server
 }
 
 fn ssh_call(id: &'static str, command: &str) -> Reply {
@@ -434,8 +455,17 @@ impl Redactor for Plain {
     }
 }
 
+#[path = "ai_audit_e2e.rs"]
+mod audit_e2e;
+
+#[path = "ai_canary_e2e.rs"]
+mod canary_e2e;
+
 #[path = "ai_console_e2e.rs"]
 mod console_e2e;
+
+#[path = "ai_induced_e2e.rs"]
+mod induced_e2e;
 
 #[path = "ai_login_e2e.rs"]
 mod login_e2e;
@@ -445,6 +475,9 @@ mod remember_e2e;
 
 #[path = "ai_stop_e2e.rs"]
 mod stop_e2e;
+
+#[path = "ai_unknown_e2e.rs"]
+mod unknown_e2e;
 
 #[path = "rollback_e2e.rs"]
 mod rollback_e2e;

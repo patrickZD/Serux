@@ -75,7 +75,7 @@ fn base64_alignments(bytes: &[u8]) -> Vec<String> {
 }
 
 /// Every spelling of `secret` a file could hold it in.
-fn spellings(secret: &str) -> Vec<String> {
+pub(super) fn spellings(secret: &str) -> Vec<String> {
     let hex: String = secret.bytes().map(|b| format!("{b:02x}")).collect();
     let mut out = vec![
         secret.to_owned(),
@@ -90,12 +90,12 @@ fn spellings(secret: &str) -> Vec<String> {
 }
 
 /// One piece of text that was sent, shown or written, with a name for failures.
-struct Item {
-    name: String,
-    text: String,
+pub(super) struct Item {
+    pub(super) name: String,
+    pub(super) text: String,
 }
 
-fn files_under(root: &Path) -> Vec<Item> {
+pub(super) fn files_under(root: &Path) -> Vec<Item> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -118,9 +118,14 @@ fn files_under(root: &Path) -> Vec<Item> {
 
 /// Names of the items that hold either canary, with the spelling found.
 fn hits(items: &[Item]) -> Vec<String> {
+    hits_of(&[PASSWORD, KEY], items)
+}
+
+/// Names of the items that hold any of `secrets`, with the spelling found.
+pub(super) fn hits_of(secrets: &[&str], items: &[Item]) -> Vec<String> {
     let mut found = Vec::new();
     for item in items {
-        for secret in [PASSWORD, KEY] {
+        for secret in secrets {
             for s in spellings(secret) {
                 if item.text.contains(&s) {
                     found.push(format!("{} holds {s}", item.name));

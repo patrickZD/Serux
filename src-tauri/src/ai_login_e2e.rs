@@ -65,13 +65,13 @@ impl LoginSource for Source {
     }
 }
 
-fn login_call(id: &'static str) -> Reply {
+pub(super) fn login_call(id: &'static str) -> Reply {
     let input = serde_json::json!({"connection": CONSOLE, "credential_ref": "thor-root"});
     calls(&[(id, "login", input.to_string())])
 }
 
 /// Gives every login the same answer; `ended` says how the last one finished.
-fn give(r: &Rig, password: &str, ended: Arc<Mutex<Option<bool>>>) {
+pub(super) fn give(r: &Rig, password: &str, ended: Arc<Mutex<Option<bool>>>) {
     let password = password.to_owned();
     *r.env.login.lock().unwrap() = Some(Box::new(move || {
         Box::new(Source {

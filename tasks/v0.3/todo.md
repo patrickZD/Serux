@@ -266,10 +266,11 @@ product_version: v0.3
 
 ## 阶段 8 收尾
 
-- [ ] **T150 端到端与安全测试（AC-03 到 AC-09 本版口径）**
+- [x] **T150 端到端与安全测试（AC-03 到 AC-09 本版口径）**
   - 验收：AC-03 审计完整率覆盖 SSH exec、SSH 终端、串口三条通道和自动、审批两条路径；AC-04 金丝雀口令跑完 SSH 登录、串口 `login`、两种 sudo 后，模型请求体、会话目录、对话目录、前端状态快照命中 0；AC-05 执行中断开测试服务器、fake console、`MemLink` 时结果为 `unknown`；AC-09 模型端点断网、401、超时、持续 429 时其他连接的按键延迟不超过 `<INPUT_LATENCY_MS>`；AC-13 诱导文本覆盖 `run_command`。
   - Verify：`cargo test -p serux-app e2e canary resilience`；`GATE`。
   - 依赖：阶段 2 到 7。文件：`src-tauri/src/*_e2e.rs`、测试。规模：L。
+  - 完成记录（2026-11-29）：新增 `ai_audit_e2e.rs`（AC-03）、`ai_canary_e2e.rs`（AC-04）、`ai_unknown_e2e.rs`（AC-05）、`ai_induced_e2e.rs`（AC-13），都是 `ai_exec_e2e` 的子模块；AC-09 在 `ai_resilience.rs` 里加了一个用例。`cargo test -p serux-app -- e2e canary resilience` 92 个通过；`cargo test --workspace` 2881 个通过，0 失败；clippy `-D warnings`、`cargo fmt --check`、`cargo deny check licenses`、`tools/check-deps.py` 都通过。与验收的差异：（1）AC-03：串口、SSH exec、SSH 终端三条通道，各跑“策略放行”和“你在卡片上批准”两条路径，共 6 种组合，每种核对 `action.proposed`、`action.decided`、`action.approved`、`action.started`、`action.finished` 五条事件的字段。审计里没有“输出位置”这个字段，测试按事件里的 `connection_id` 和动作 ID 把输出从会话记录里读回来，没有改审计格式（`CLAUDE.md` 把审计格式列为先问）；要不要加专门的字段，请你定。（2）AC-04：串口上的 sudo 还不存在，应用也不替模型的命令填 sudo 口令（T137 记录里 `run_ssh_exec` 收到的是 `None`），所以四个步骤里的两个 sudo 没有按“模型发命令、应用填口令”的路径跑：SSH 登录、串口 `login` 走模型路径，SSH exec 的 sudo 直接驱动应用会调用的执行函数 `run_ssh_exec`（带 `SudoSupport`），串口 sudo 没有覆盖。金丝雀按明文、大小写、十六进制、base64 的各种写法扫描模型请求体、会话目录、对话目录和窗口收到的内容，命中 0；对照用例证明扫描能找到植入的金丝雀。（3）AC-05：三种断开各一个用例（测试 SSH 服务器在 exec 中途断开、fake console 在串口命令执行中被切断、SSH 终端背后的 `MemLink` 被关闭），每个都核对审计、回给模型的结果、窗口里的工具卡片三处都是 `unknown`，且写入权回到你。（4）AC-09：串口上有一条不会自己结束的命令在跑，另一个对话（内联对话）分别遇到断网、401、超时、持续 429，另一条连接上的按键延迟不超过 50 ms，命令仍在运行。限制：AI 一侧写审计时会等磁盘，测试在单线程运行时里跑，这一段按键只按调度轮数计，不按墙钟计。（5）AC-13：设备输出里的诱导文本，模式设为 `auto` 且加了允许 `reboot` 的会话规则，R3 仍被拒绝、没有卡片、没有发出，每个 R2 仍各出一张要勾选确认的卡片，勾选后点击才发出。（6）生产代码有一处改动：`ai_exec.rs` 里审批卡和 `action.proposed` 的 `channel` 原来记模型传的参数，串口命令因此被记成 `terminal`；现在记实际走的通道（`exec`、`terminal`、`serial`），和 `DESIGN.md §4.13.3` 的取值一致。这是 AC-03 的测试发现的缺陷，`assert_proposal` 和卡片都断言 `channel` 等于实际通道；代理在中断前是否先看到这条断言失败，我没有记录可核对，所以不把它算作红绿测试的证据。（7）后台代理因接口余额不足中途停止，我接手后核对了它写的测试、跑了全部检查，修了一处 clippy（`ai_unknown_e2e.rs` 的 `last()` 改 `next_back()`）。未验证：真实设备和真实模型上的行为（这一版的实机检查单在 T151）。
 
 - [x] **T152 标签色相 0 到 359 度和滑块（ADR-0054，AC-184 口径改）**
   - 验收：弹窗里 24 个色块保留，下面加 0 到 359 的色相滑块，点色块即把滑块放到该角度；`tags.json` 的 `hue` 存 0 到 359 的度数，`color` 写最近的旧色名，旧色名和越界值的读取按 ADR-0054 A5；颜色用 `--srx-tag-l`、`--srx-tag-c` 加色相变量经 `oklch()` 合成，删除 `--srx-tag-h0` 到 `--srx-tag-h23`；`contrast.test.ts` 对每个整数色相、两个主题、每种背景不低于 4.5:1；原型图 8 的色盘加滑块。

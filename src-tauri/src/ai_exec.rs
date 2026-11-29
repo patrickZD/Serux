@@ -47,6 +47,23 @@ enum Route {
     },
 }
 
+impl Route {
+    /// The `channel` of the card and of `action.proposed` (DESIGN.md 4.13.3):
+    /// the way the bytes really go. The model's `channel` argument only picks
+    /// between exec and the shell of an SSH connection; a serial line is
+    /// `serial` whatever it asked for.
+    fn label(&self) -> &'static str {
+        match self {
+            Route::Exec(_) => "exec",
+            Route::Terminal {
+                channel: WireChannel::Serial,
+                ..
+            } => "serial",
+            Route::Terminal { .. } => "terminal",
+        }
+    }
+}
+
 pub struct AiExec {
     env: Arc<dyn Env>,
     redactor: Arc<dyn Redactor + Send + Sync>,
@@ -243,14 +260,16 @@ impl AiExec {
             sink: self.env.sessions(),
             device: &req.device,
         };
+        let mut proposal = match suggestion {
+            Some(id) => Proposal::suggestion(&req.call, id),
+            None => Proposal::command(&req.call, &req.call_id),
+        };
+        proposal.channel = route.label();
         let approval = approve(
             &self.book,
             &gate,
             &action_id,
-            &match suggestion {
-                Some(id) => Proposal::suggestion(&req.call, id),
-                None => Proposal::command(&req.call, &req.call_id),
-            },
+            &proposal,
             &audit,
             &*self.redactor,
             &*self.approvals,

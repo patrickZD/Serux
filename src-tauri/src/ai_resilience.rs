@@ -25,8 +25,14 @@ use serux_transport::mem_link::ConsoleMode;
 use serux_transport::{ByteLink, MemLink};
 use serux_types::secret::WriteBytes;
 
-use super::{private_endpoint, rig, Rig};
+use serux_console::testkit::FakeConsole;
+use serux_llm::ScriptedAdapter;
+
+use super::ai_exec_e2e::{attach, run_call};
+use super::{answer, private_endpoint, rig, Collect, Rig, Scripted};
 use crate::ai_commands::Env;
+use crate::exec_e2e::STREAM;
+use crate::inline_chat::InlineChat;
 use crate::term_model::{run, TermModel};
 
 const DEVICE: &str = "thor-a";
@@ -48,6 +54,8 @@ pub(super) struct Cost {
 /// keys typed so far.
 pub(super) struct Terminal {
     pub(super) link: Arc<MemLink>,
+    /// The connection id of the console.
+    id: &'static str,
     stop: Arc<AtomicBool>,
     typed: String,
     pub(super) costs: Vec<Cost>,
@@ -60,8 +68,13 @@ impl Drop for Terminal {
 }
 
 pub(super) fn connect(r: &Rig) -> Terminal {
+    connect_on(r, CONSOLE)
+}
+
+/// As `connect`, as the connection `id` of the device.
+pub(super) fn connect_on(r: &Rig, id: &'static str) -> Terminal {
     let link = MemLink::new(ConsoleMode::Echo);
-    let model = TermModel::new(DEVICE, CONSOLE);
+    let model = TermModel::new(DEVICE, id);
     r.env.sessions.models().insert(Arc::clone(&model));
     let as_link: Arc<dyn ByteLink> = link.clone();
     let stop = Arc::new(AtomicBool::new(false));
@@ -74,16 +87,18 @@ pub(super) fn connect(r: &Rig) -> Terminal {
     });
     Terminal {
         link,
+        id,
         stop,
         typed: String::new(),
         costs: Vec::new(),
     }
 }
 
-/// The text on the unfinished last line of the console, as the model holds it.
-fn last_line(r: &Rig) -> String {
+/// The text on the unfinished last line of the console `id`, as the model
+/// holds it.
+fn last_line(r: &Rig, id: &str) -> String {
     let models = r.env.sessions.models();
-    let read = models.recent_lines(DEVICE, CONSOLE, 4);
+    let read = models.recent_lines(DEVICE, id, 4);
     let lines = read.map(|l| l.lines).unwrap_or_default();
     lines.last().map(|l| l.text.clone()).unwrap_or_default()
 }
@@ -97,7 +112,7 @@ pub(super) async fn press(r: &Rig, t: &mut Terminal, n: usize) {
         let bytes = WriteBytes::Plain(key.to_string().into_bytes());
         t.link.write(bytes).expect("the console accepts the key");
         let mut rounds = 0;
-        while last_line(r) != t.typed && rounds < 1000 {
+        while last_line(r, t.id) != t.typed && rounds < 1000 {
             tokio::task::yield_now().await;
             rounds += 1;
         }
@@ -118,8 +133,13 @@ fn failures(events: &[AiEvent]) -> Vec<ErrorKind> {
 
 /// Wait until `n` turns have failed, typing keys while the turn is in flight.
 async fn type_until_failed(r: &Rig, t: &mut Terminal, n: usize) {
+    type_until_failed_in(r, t, &r.events, n).await;
+}
+
+/// As `type_until_failed`, for the conversation whose events `events` collects.
+async fn type_until_failed_in(r: &Rig, t: &mut Terminal, events: &Collect, n: usize) {
     for _ in 0..3000 {
-        if failures(&r.events.0.lock().unwrap()).len() >= n {
+        if failures(&events.0.lock().unwrap()).len() >= n {
             return;
         }
         press(r, t, 1).await;
@@ -138,7 +158,11 @@ pub(super) fn assert_terminal_unharmed(r: &Rig, t: &Terminal) {
         t.typed.as_bytes(),
         "the device got the keys and nothing else"
     );
-    assert_eq!(last_line(r), t.typed, "the screen shows what was typed");
+    assert_eq!(
+        last_line(r, t.id),
+        t.typed,
+        "the screen shows what was typed"
+    );
     for (i, c) in t.costs.iter().enumerate() {
         assert!(c.rounds <= ROUND_BUDGET, "key {i} took {} rounds", c.rounds);
         let ms = c.wall.as_millis() as u64;
@@ -233,6 +257,97 @@ fn ai_resilience_an_endpoint_that_never_answers_does_not_hold_the_keys() {
     r.ai.conversation().stop();
     r.rt.block_on(press(&r, &mut t, 5));
     assert_terminal_unharmed(&r, &t);
+}
+
+/// The second console of the device, typed on while the AI works on the first.
+const OTHER: &str = "com:com6";
+
+/// The holder of the write lease of the first console.
+fn holder(r: &Rig) -> Option<&'static str> {
+    r.env.terminals.lease_view(CONSOLE).map(|l| l.holder)
+}
+
+/// T150, AC-09 (v0.3): the side panel's turn has a command running on one
+/// console (it never ends by itself), and the endpoint fails in the four ways
+/// for the inline chat, the other conversation. Keys typed on another console
+/// keep their latency the whole time, and the command is still running after.
+#[test]
+fn ai_resilience_keys_on_another_connection_keep_their_latency_while_an_ai_command_runs() {
+    let console = FakeConsole::new().with_hang(STREAM, false);
+    let r = rig(vec![run_call("c1", STREAM, None), answer()]);
+    private_endpoint(&r);
+    attach(&r, &console);
+    let mut t = connect_on(&r, OTHER);
+    r.send("follow the log").unwrap();
+    r.rt.block_on(async {
+        while !String::from_utf8_lossy(&console.written()).contains(STREAM) {
+            press(&r, &mut t, 1).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    });
+    assert_eq!(
+        holder(&r),
+        Some("ai_action"),
+        "the AI holds the first console"
+    );
+    // Until the command is out, the AI side writes its audit records, each one
+    // stored before the next step (RL-10). On this test's one thread a key then
+    // waits for the disk, which the app's runtime, with more than one thread,
+    // does not make it do; so these keys count in rounds only.
+    let before: Vec<Cost> = std::mem::take(&mut t.costs);
+    assert!(
+        before.iter().all(|c| c.rounds <= ROUND_BUDGET),
+        "{before:?}"
+    );
+
+    let failing = [
+        LlmError::Network,
+        LlmError::Auth,
+        LlmError::Timeout,
+        rate_limited(),
+        rate_limited(),
+        rate_limited(),
+    ];
+    let other = scripted_inline(&r, failing.into_iter().map(Reply::StartError).collect());
+    for n in 1..=4 {
+        other
+            .chat
+            .conversation()
+            .send("why?".into(), vec![], Some(DEVICE.into()), false)
+            .unwrap();
+        r.rt.block_on(type_until_failed_in(&r, &mut t, &other.events, n));
+        r.rt.block_on(press(&r, &mut t, 2));
+    }
+    for n in 5..=6 {
+        // 429 again and again: the retry button against a server that keeps saying no.
+        other.chat.conversation().retry().unwrap();
+        r.rt.block_on(type_until_failed_in(&r, &mut t, &other.events, n));
+        r.rt.block_on(press(&r, &mut t, 2));
+    }
+
+    let mut kinds = script_kinds();
+    kinds.extend([ErrorKind::RateLimited; 2]);
+    assert_eq!(failures(&other.events.0.lock().unwrap()), kinds);
+    assert_eq!(holder(&r), Some("ai_action"), "the command still runs");
+    assert!(failures(&r.events.0.lock().unwrap()).is_empty());
+    assert_terminal_unharmed(&r, &t);
+    assert!(!t.link.written().is_empty() && !console.written().is_empty());
+}
+
+/// The inline chat, the conversation that is not the side panel's, with a model
+/// of its own.
+struct Other {
+    chat: InlineChat,
+    events: Collect,
+}
+
+fn scripted_inline(r: &Rig, replies: Vec<Reply>) -> Other {
+    let base: Arc<dyn Env> = r.env.clone();
+    let adapter = ScriptedAdapter::sequence(replies);
+    let chat = InlineChat::scripted(base, r.rt.handle().clone(), Arc::new(Scripted(adapter)));
+    let events = Collect::default();
+    chat.conversation().attach(Box::new(events.clone()));
+    Other { chat, events }
 }
 
 #[test]
