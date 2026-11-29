@@ -1215,7 +1215,20 @@
       "webAnswer": "Check the env offset in the board config. Source: docs.u-boot.org",
       "chooseBefore": "tftp from",
       "chooseNote": "Local addresses are replaced before the words leave this computer",
-      "localNote": "The AI cannot see this terminal. Only the text you select and send goes to it"
+      "localNote": "The AI cannot see this terminal. Only the text you select and send goes to it",
+      "runCard": "Reboot the board?",
+      "runCommand": "reboot",
+      "runApprove": "Approve",
+      "runDeny": "Deny",
+      "runRead": "uname -a: ran, exit code 0",
+      "stopStop": "Stop",
+      "stopTake": "Take over",
+      "stopRan": "Ran: ip addr, dmesg",
+      "stopNot": "Did not run: ethtool eth0",
+      "stopUnknown": "Unknown: cat /var/log/syslog",
+      "proxyField": "http://127.0.0.1:7890",
+      "proxyNote": "The AI's web access goes through this proxy",
+      "proxyAsk": "Is the proxy on?"
     },
     "entry": {
       "endpoints": "Set the model endpoint",
@@ -1235,6 +1248,20 @@
       "local": {
         "title": "A local terminal next to your devices",
         "body": "Open PowerShell, cmd, WSL or bash in a tab beside your serial and SSH tabs, and run ping, ipconfig or arp -a without leaving Serux. The AI cannot see or use this terminal, and Serux does not save what you type there or what it prints. Select some output and click Ask AI, and only that text goes to the model, with passwords and keys masked first."
+      }
+    },
+    "v03": {
+      "run": {
+        "title": "The AI can run commands on your device",
+        "body": "Describe the problem in the AI panel, and the AI can run commands over SSH or the serial console, read the output and the exit code, and carry on. Commands that only read run at once. Anything that changes the device waits for your approval on a card, and the commands that can do real damage ask you every single time."
+      },
+      "stop": {
+        "title": "Stop it whenever you want",
+        "body": "Stop works at once and does not wait for the model. On a serial console you can take over the keyboard at any moment. After a stop, the panel lists what ran, what did not run and what is unknown. Stopping does not undo what already ran, and a command cut off by a lost connection is shown as unknown, never as done."
+      },
+      "proxy": {
+        "title": "Web access can go through your proxy",
+        "body": "If you use a proxy, enter its address under web search, and the AI's web searches and page reads go through it. If a name resolves to an address on this computer or your network, the card asks whether the proxy is on. Tag colours now have a slider for any shade."
       }
     }
   },

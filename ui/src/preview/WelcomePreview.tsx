@@ -101,7 +101,7 @@ export function WelcomePreview() {
         localAvailable
         onOpenRecent={noop}
         onAllSessions={noop}
-        version="0.2.5"
+        version="0.3.0"
       />
     </div>
   );

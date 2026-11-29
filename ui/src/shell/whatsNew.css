@@ -350,6 +350,46 @@
   font-size: 10.5px;
 }
 
+.srx-wn-art__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 55%, var(--srx-line));
+  border-radius: 8px;
+  background: var(--srx-bg-raised);
+  font-size: 12px;
+}
+
+.srx-wn-art__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.srx-wn-art__buttons .srx-wn-art__ask {
+  position: static;
+}
+
+.srx-wn-art__plain,
+.srx-wn-art__stop {
+  padding: 2px 10px;
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  font-size: 11px;
+}
+
+.srx-wn-art__stop {
+  border-color: color-mix(in srgb, var(--srx-risk-r3) 45%, var(--srx-line));
+  color: var(--srx-risk-r3);
+}
+
+/* A result nobody can confirm reads orange, never green (RL-09). */
+.srx-wn-art__row--unknown {
+  box-shadow: inset 3px 0 0 var(--srx-risk-r2);
+}
+
 .srx-wn-art__note {
   color: var(--srx-fg-muted);
   font-size: 11.5px;

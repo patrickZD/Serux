@@ -52,6 +52,14 @@ describe("whatsNewFor", () => {
     expect(release?.entry).toBeUndefined();
   });
 
+  it("has three pages for 0.3.0, each with its own picture, and sends the last page to web search", () => {
+    const release = whatsNewFor("0.3.0");
+
+    expect(release?.pages.map((p) => p.id)).toEqual(["run", "stop", "proxy"]);
+    expect(release?.pages.map((p) => p.art)).toEqual(["run", "stop", "proxy"]);
+    expect(release?.entry).toBe("search");
+  });
+
   it("has nothing for a version that has no prepared content", () => {
     expect(whatsNewFor("0.1.0")).toBeUndefined();
     expect(whatsNewFor("0.2.2")).toBeUndefined();
@@ -68,7 +76,7 @@ describe("whatsNewFor", () => {
 
   it.each(["zh.json", "en.json"])("has a title and a body in %s for every page", (file) => {
     const tree = read(file);
-    for (const version of ["0.2.0", "0.2.1", "0.2.5"]) {
+    for (const version of ["0.2.0", "0.2.1", "0.2.5", "0.3.0"]) {
       for (const page of whatsNewFor(version)?.pages ?? []) {
         const { title, body } = pageTextKeys(version, page.id);
 
@@ -98,7 +106,9 @@ describe("shouldShowWhatsNew", () => {
     ["0.2.5", "0.2.1", true],
     ["0.2.5", "0.2.5", false],
     ["0.1.0", null, false],
-    ["0.3.0", "0.2.0", false],
+    ["0.3.0", "0.2.5", true],
+    ["0.3.0", "0.3.0", false],
+    ["0.3.1", "0.3.0", false],
   ])("for version %s with %s recorded gives %s", (version, seen, expected) => {
     expect(shouldShowWhatsNew(version, seen)).toBe(expected);
   });

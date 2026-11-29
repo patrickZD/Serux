@@ -1215,7 +1215,20 @@
       "webAnswer": "先检查板级配置里的 env 偏移。出处：docs.u-boot.org",
       "chooseBefore": "tftp 从",
       "chooseNote": "内网地址在搜索词离开这台电脑之前就被替换",
-      "localNote": "AI 看不到这个终端，只有你选中并发送的文字会交给它"
+      "localNote": "AI 看不到这个终端，只有你选中并发送的文字会交给它",
+      "runCard": "重启这块板子？",
+      "runCommand": "reboot",
+      "runApprove": "批准",
+      "runDeny": "拒绝",
+      "runRead": "uname -a：已执行，退出码 0",
+      "stopStop": "停止",
+      "stopTake": "接管",
+      "stopRan": "已执行：ip addr、dmesg",
+      "stopNot": "未执行：ethtool eth0",
+      "stopUnknown": "结果未知：cat /var/log/syslog",
+      "proxyField": "http://127.0.0.1:7890",
+      "proxyNote": "AI 的联网经这个代理出去",
+      "proxyAsk": "代理开着吗？"
     },
     "entry": {
       "endpoints": "设置模型端点",
@@ -1235,6 +1248,20 @@
       "local": {
         "title": "设备旁边的本机终端",
         "body": "在串口和 SSH 标签旁边打开 PowerShell、cmd、WSL 或 bash，直接跑 ping、ipconfig、arp -a，不用切到别的窗口。AI 看不到也用不了这个终端，Serux 不会保存你在里面输入和它显示的内容。选中一段输出点“问 AI”，只有这段文字会发给模型，发出前先脱敏口令和密钥。"
+      }
+    },
+    "v03": {
+      "run": {
+        "title": "AI 可以在你的设备上执行命令",
+        "body": "在 AI 面板里描述问题，AI 就能通过 SSH 或串口在设备上执行命令，读到输出和退出码，再接着分析。只读的命令直接执行；会改变设备的命令先出审批卡片，等你批准；可能造成严重后果的命令，每一次都要单独问你。"
+      },
+      "stop": {
+        "title": "随时可以停下来",
+        "body": "点停止立刻生效，不用等模型。在串口上，你可以随时接过键盘。停止之后，面板会列出已执行、未执行和结果未知的命令。停止不会撤销已经执行的命令；执行时连接断了的命令显示为结果未知，不会显示成已完成。"
+      },
+      "proxy": {
+        "title": "联网可以走你的代理",
+        "body": "如果你在用代理，在联网搜索里填上它的地址，AI 的搜索和读网页就会经它出去。域名解析到本机或内网地址时，卡片会问你代理是否开着。标签颜色也多了一个滑块，可以选任意色调。"
       }
     }
   },

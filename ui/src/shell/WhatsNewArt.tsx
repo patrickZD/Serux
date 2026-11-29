@@ -159,6 +159,63 @@ function LocalArt() {
   );
 }
 
+// The sample command and its address are made up.
+function RunArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__row">
+        <span className="srx-wn-art__ok">{"✓"}</span>
+        <span className="srx-wn-art__mono">{t("whatsNew.art.runRead")}</span>
+      </div>
+      <div className="srx-wn-art__card">
+        <b>{t("whatsNew.art.runCard")}</b>
+        <code className="srx-wn-art__mono">{t("whatsNew.art.runCommand")}</code>
+        <div className="srx-wn-art__buttons">
+          <span className="srx-wn-art__ask">{t("whatsNew.art.runApprove")}</span>
+          <span className="srx-wn-art__plain">{t("whatsNew.art.runDeny")}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StopArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__buttons">
+        <span className="srx-wn-art__stop">{t("whatsNew.art.stopStop")}</span>
+        <span className="srx-wn-art__plain">{t("whatsNew.art.stopTake")}</span>
+      </div>
+      <div className="srx-wn-art__row">
+        <span className="srx-wn-art__ok">{"✓"}</span>
+        <span>{t("whatsNew.art.stopRan")}</span>
+      </div>
+      <div className="srx-wn-art__row">
+        <span>{t("whatsNew.art.stopNot")}</span>
+      </div>
+      <div className="srx-wn-art__row srx-wn-art__row--unknown">
+        <span>{t("whatsNew.art.stopUnknown")}</span>
+      </div>
+    </div>
+  );
+}
+
+// The proxy address is the usual local one, not a real address of anyone.
+function ProxyArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__search srx-wn-art__mono">{t("whatsNew.art.proxyField")}</div>
+      <small className="srx-wn-art__note">{t("whatsNew.art.proxyNote")}</small>
+      <div className="srx-wn-art__row srx-wn-art__row--on">
+        <span>{t("whatsNew.art.proxyAsk")}</span>
+      </div>
+    </div>
+  );
+}
+
 const ARTS: Record<ArtId, () => React.JSX.Element> = {
   ai: AiArt,
   ask: AskArt,
@@ -167,6 +224,9 @@ const ARTS: Record<ArtId, () => React.JSX.Element> = {
   web: WebArt,
   choose: ChooseArt,
   local: LocalArt,
+  run: RunArt,
+  stop: StopArt,
+  proxy: ProxyArt,
 };
 
 /** The picture for one page. All of it is decoration; the page text says the same. */

@@ -163,6 +163,22 @@ describe("WhatsNew closing", () => {
     expect(heading()).toBe("You decide what it reads");
   });
 
+  it("shows the three pages of 0.3.0 in order and offers web search on the last", () => {
+    const order: string[] = [];
+    setup({ version: "0.3.0", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });
+
+    expect(heading()).toBe("The AI can run commands on your device");
+    click("Next");
+    expect(heading()).toBe("Stop it whenever you want");
+    click("Next");
+    expect(heading()).toBe("Web access can go through your proxy");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+
+    click("Set up web search");
+
+    expect(order).toEqual(["close", "search"]);
+  });
+
   it("shows the one page of 0.2.5, ends it with Get started and offers no settings button", () => {
     const order: string[] = [];
     setup({ version: "0.2.5", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });

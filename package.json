@@ -1,6 +1,6 @@
 {
   "name": "serux",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "dev": "vite --config ui/vite.config.mts",

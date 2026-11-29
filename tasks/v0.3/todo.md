@@ -285,10 +285,11 @@ product_version: v0.3
   - 备注：本版真实采样器要不要新增依赖（`sysinfo`、`windows-sys` 等）按 CLAUDE.md 先问维护者；采样器之外的部分先做完，真实采样器等依赖决定后接上。
   - 完成记录（2026-11-27）：细节见 `DESIGN.md §3.1.15` 的“实现细节（T153）”。已做：`host_stats.rs` 的 `HostSampler` trait、`host_sample` 命令（取值限制在 0 到 100，采样器 panic 时返回空读数）、假采样器测试；前端 `useHostStats` 每 2 秒读一次，窗口不可见时暂停，读失败或无值时整组不画，GPU 为空时只隐藏 GPU；颜色走新增的 `--srx-sb-cpu`、`--srx-sb-gpu`、`--srx-sb-ram`，图标新增 `cpu`、`gpu`、`memory`。未做：真实采样器。现在生产环境用 `UnavailableSampler`，不返回任何值，所以运行时这一组不显示。依赖决定后只需实现 `HostSampler` 并在 `lib.rs` 换掉 `HostSamplerState::default()`。浅色主题的 CPU 和内存颜色比原型图深，原因是原型图的值在浅色状态栏上低于 3:1。
 
-- [ ] **T151 版本号、发布说明、实机检查单**
+- [x] **T151 版本号、发布说明、实机检查单**
   - 验收：版本号改为 0.3.0（`package.json`、`Cargo.toml`、`tauri.conf.json`）；`docs/release-notes/v0.3.md` 按混合文档的写法，写明 `search.toml` 写了 `proxy` 后旧版本会丢掉全部搜索服务、设置页规则只能查看和删除（spec §4.3、Q4）；“新版本介绍”轮播加本版页面；`tests/hil/v0.3-checklist.md` 覆盖 AC-173（Thor 的 SSH 和调试串口各跑流程 B、C、E、F）和 AC-176（FAE 电脑上 Mihomo fake-ip），由你执行。
   - Verify：`DOCS`；`npm test -- WhatsNew`；`GATE`。
   - 依赖：T150、T152。文件：`package.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.3.md`、`tests/hil/v0.3-checklist.md`、`ui/src/shell/WhatsNew*.tsx`。规模：M。
+  - 完成记录（2026-11-29）：版本号 0.3.0 已改在 `package.json`、`package-lock.json`、`Cargo.toml`、`src-tauri/tauri.conf.json` 和 `Cargo.lock` 的 12 个 `serux-*` crate（其余 4 个碰巧也是 0.2.5 的第三方包没动）。`docs/release-notes/v0.3.md` 是草稿，`tests/hil/v0.3-checklist.md` 覆盖 AC-173（SSH 和串口各跑流程 B、C、E、F）、AC-176（Mihomo fake-ip）、已知限制的实际表现（H-LIM）、v0.3 界面（H-UI3）和升级（H-UP）。“新版本介绍”加了 v0.3 的三页（执行命令、停止与接管、联网经代理），画了三幅图，末页入口指向联网搜索；`whatsNewContent.test.ts` 里原来的 `["0.3.0", "0.2.0", false]` 因 0.3.0 现在有内容而改成 `["0.3.0", "0.2.5", true]`。验证：`npm test -- WhatsNew` 通过；`cargo test --workspace` 2881 项通过；`npm test` 158 个文件、3060 项通过；clippy、fmt、deny、`check-deps.py`、`lint`、`typecheck`、`check:i18n`、`check:contrast`、`check:licenses` 通过；文档三项检查 0 错误。**发布前需要你决定的三个缺口，发布说明已如实写成限制，但它们影响“AI 在设备上执行命令”这个核心场景：**（1）AI 运行 `sudo` 命令时应用不代填口令（`ai_exec.rs` 调 `run_ssh_exec` 时 `sudo` 参数传 `None`），命令会等到超时；串口上的 `sudo` 代填没有做；（2）终端里有你没回车的输入（`shell_dirty`）时，`run_command` 直接被拒绝，不是 AC-165 后半要求的“等待”，所以卡片上的“终端有未提交的输入”提示也不会出现；（3）控制台配置文件的 `classify` 规则传空。三项都不降低任何命令的风险等级，只让部分命令被拒或超时。这三项在 `DESIGN.md §4.9.2` 里本来就写为“已知缺口”，不是这次发现的。是带着它们发 0.3.0，还是先接 sudo，由你定；我没有擅自改范围。另外未做：真实设备、真实模型、真实代理上的验证（检查单由你执行）；安装包还没有构建，所以发布说明里的安装包文件名和 SHA-256 还是待填。
 
 ### 检查点 C7（T151 之后）
 
