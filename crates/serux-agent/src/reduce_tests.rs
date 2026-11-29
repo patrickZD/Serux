@@ -449,7 +449,7 @@ fn reduce_the_step_limit_pauses_and_continue_starts_the_count_again() {
         } else {
             assert!(matches!(
                 bodies(&events).last(),
-                Some(EventBody::StepLimit { steps: 20, .. })
+                Some(EventBody::StepLimit { steps: MAX_AGENT_STEPS, .. })
             ));
         }
     }

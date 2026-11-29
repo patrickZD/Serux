@@ -14,7 +14,7 @@ use serux_llm::{
 use serux_types::status::ActionStatus;
 
 use crate::actions::{ActionRunner, OutputFail, Ran, Rejection, RunReply, RunRequest};
-use crate::budget::BUDGET_EXHAUSTED;
+use crate::budget::{BUDGET_EXHAUSTED, MAX_AGENT_STEPS};
 use crate::console_actions::{ConsoleReply, ConsoleRequest, KeysDone};
 use crate::conversation::Conversation;
 use crate::events::{AiEvent, EventBody, Item, NoticeKind, Reference, ToolState};
@@ -674,11 +674,13 @@ fn tool_loop_a_card_goes_from_generating_through_running_to_done_with_its_result
 
 #[test]
 fn tool_loop_the_step_limit_pauses_and_continue_goes_on() {
-    let twelve: Vec<(String, &str, &str)> = (0..12)
+    // Two batches of half the limit reach it exactly on the second request.
+    let half = MAX_AGENT_STEPS / 2;
+    let one_batch: Vec<(String, &str, &str)> = (0..half)
         .map(|i| (format!("t{i}"), "list_connections", "{}"))
         .collect();
     let batch = |tag: &str| {
-        let owned: Vec<(String, &str, &str)> = twelve
+        let owned: Vec<(String, &str, &str)> = one_batch
             .iter()
             .map(|(id, n, j)| (format!("{tag}{id}"), *n, *j))
             .collect();
@@ -704,7 +706,7 @@ fn tool_loop_the_step_limit_pauses_and_continue_goes_on() {
     e.conv.continue_steps().unwrap();
     assert!(e.until_event(completed));
     assert_eq!(e.requests().len(), 3);
-    assert_eq!(last_results(&e.requests()[2]).len(), 12);
+    assert_eq!(last_results(&e.requests()[2]).len(), half as usize);
 }
 
 #[test]

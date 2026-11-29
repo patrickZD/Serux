@@ -11,7 +11,7 @@ pub const MIN_REMAINING_BYTES: u64 = 1024;
 /// Bytes per token, the estimate used for text appended since the last report.
 pub const BYTES_PER_TOKEN: u64 = 3;
 /// `<MAX_AGENT_STEPS>`: tool calls in one user turn before the turn pauses.
-pub const MAX_AGENT_STEPS: u32 = 20;
+pub const MAX_AGENT_STEPS: u32 = 30;
 /// `<STOP_LATENCY_MS>`: how fast a stop must show in the event stream.
 pub const STOP_LATENCY_MS: u64 = 200;
 /// Context size of an OpenAI-compatible endpoint that does not say.
