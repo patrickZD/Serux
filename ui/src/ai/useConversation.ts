@@ -12,6 +12,7 @@ import {
   type WebAnswer,
 } from "./api";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
+import { withKnownMeta } from "./conversationStore";
 
 /** What `useConversation` gives the panel. */
 export interface Conversation {
@@ -65,26 +66,6 @@ function useDefaultEndpoint(api: AiApi, version: number) {
     };
   }, [api, version]);
   return state;
-}
-
-/**
- * A snapshot has no times or models: those were noted by the window when the items
- * arrived. When it attaches again to the same conversation, what it knew about
- * the items still there is kept. Another conversation may reuse the item numbers,
- * so nothing is carried into it.
- */
-function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatState {
-  if (known === null || known.conversation === null || known.conversation !== fresh.conversation) {
-    return fresh;
-  }
-  const meta = { ...fresh.meta };
-  for (const item of fresh.items) {
-    const old = known.meta[item.itemId];
-    if (old !== undefined && meta[item.itemId] === undefined) {
-      meta[item.itemId] = old;
-    }
-  }
-  return { ...fresh, meta };
 }
 
 /**
