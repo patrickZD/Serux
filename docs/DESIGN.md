@@ -715,6 +715,8 @@ AI 面板是常驻侧边栏，自上而下分三块。
 
 **绑定后的细则（ADR-0062 B14 到 B18，2026-11-30）。** 执行类工具对绑定之外的连接返回同一句固定结果“该连接不属于本对话。”，与不存在的连接同文，不给模型探测别的连接是否存在的口子。“本会话不再询问”按对话各自记，A 标签里点的不适用于 B 标签；设置里的规则页显示所有打开着的对话的会话规则的并集，按 id 跨对话删除。`read_action_output` 只读本对话自己发起的动作的输出，别的对话的动作 id 与不存在的 id 同一句固定结果。设备设置变更在没有会话目录时排队的审计事件，写进最近用过的打开的对话。
 
+**窗口里的行为（2026-11-30）。** 窗口为每个串口或 SSH 标签持有一条事件流，标签第一次被选中时接上，标签存在期间一直保持，所以没有显示的标签的事件也照常更新它的状态；切换标签只换侧栏画哪一条对话，不重新接、不重新加载，正在运行的回合不受影响。输入框草稿、引用卡片和 Stop 之后的动作清单各标签自己一份，模型选择按对话。没有标签、在欢迎页或当前是本机终端标签时画通用对话（键为 null）。标签名后的圆点：回合运行中是强调色并呼吸（尊重“减少动态效果”），有审批卡片、提问或“请你操作”卡片等你处理时是 R1 的橙色，两者都没有时不显示；选中的标签也显示。审批卡片按键归属，侧栏只列选中标签的卡片，回答时带该卡片的键；Stop 和 `Esc` 只停选中标签的对话。关闭标签时窗口先调用 `ai_close`，再摘掉它的事件流。从历史恢复走 `conversation_resume` 并带当前键，该对话已在另一个标签里打开时（`in_use`）历史列表里用一句话提示，不恢复。
+
 **后端待办（T57 交接；`Conversation` 部分已由 T71 完成，应用层接线由 T72 完成，见 §4.9.13 的“命令”）。** T57 时后端与上面不一致：（1）`Conversation` 的生命周期绑在会话目录上，目录消失就 `end()`，新会话开始时换成空对话，设备没有会话时 `Send` 返回 `NoSession`；要改成独立于会话目录。（2）审计（RL-10）和 `chat.jsonl` 在没有会话目录时没有地方写，需要一个不依赖会话的落点。后端已改完。窗口对不再出现的 `Closed` 事件和 `NoSession` 错误保留无害处理（`Closed` 当作空闲，`NoSession` 显示一句本地化的话并保留输入框里的文字）；`Reset` 之后的 `ConversationChanged` 换用新的对话 id，面板卸载或重新连接事件流前调用 `ai_detach`，`ai_send` 带当前标签的设备（没有标签则不带）。
 
 时间线由 `serux-agent` 的事件流驱动（§4.13），不等待模型输出结束。会话重启、断线重连后，时间线从事件流重建。跨会话打开同一设备时时间线为空，历史查询在导出报告中进行（F-AUD-03）。
@@ -2183,7 +2185,7 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **命令。** 全部在 `src-tauri/src/conversation_commands.rs`。窗口只传 id 和查找文字，不传路径。对话相关的 `ai_*` 命令不再带设备：`ai_attach()` 取当前对话的快照，事件里的 `conversation` 字段由设备 id 改为对话 id；`ai_send` 带可省的 `device`（当前标签的设备）。
 
-**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。（首次外发确认和 `consent_answer` 已由 ADR-0048 取消。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。**按终端标签管理（ADR-0062，2026-11-30）。** 后端在内存里按键管理对话，键是连接 id，通用对话的键为 null。`ai_attach`、`ai_send`、`ai_stop`、`ai_retry`、`ai_continue`、`ai_new`、`ai_switch_endpoint`、`ai_answer_*`、`ai_detach` 和 Checkpoint 命令都带 `key`；没有这个键的对话在第一次 `ai_send` 时创建。`ai-approval` 事件带 `key`，窗口只在该标签的侧栏里显示它的卡片。设备会话目录里 `action.*`、`stop` 事件的 payload 加可选字段 `conversation_id`（旧事件没有，读取方按缺省处理）。
+**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。（首次外发确认和 `consent_answer` 已由 ADR-0048 取消。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。**按终端标签管理（ADR-0062，2026-11-30）。** 后端在内存里按键管理对话，键是连接 id，通用对话的键为 null。`ai_attach`、`ai_send`、`ai_stop`、`ai_retry`、`ai_continue`、`ai_new`、`ai_switch_endpoint`、`ai_answer_*`、`ai_detach` 和 Checkpoint 命令都带 `key`；没有这个键的对话在第一次 `ai_send` 时创建。`ai-approval` 事件带 `key`，窗口只在该标签的侧栏里显示它的卡片。新增 `ai_close({ key })`（停止、摘掉该标签的对话，记录保留，可重复调用）和 `ai_open_approvals({ key })`（该键现有的卡片，窗口重新加载后据此恢复标记）；`ai_answer_approval` 带 `key`，与卡片的键不符时被拒绝；`conversation_resume` 带 `key`，对话已在别的标签里打开时返回 `InUse`；键对应的连接不存在或是本机终端时命令返回 `UnknownConnection`；向已关闭的标签发送返回操作错误 `closed`。设备会话目录里 `action.*`、`stop` 事件的 payload 加可选字段 `conversation_id`（旧事件没有，读取方按缺省处理）。
 
 **同意记在哪个设备，由后端定（2026-11-23 的修复，已被 ADR-0048 取消）。** 首次外发确认取消后，`NeedConsent`、`consent_answer`、`request_id`、`consent.cloud` 审计事件和设备档案里的 `cloud_consent` 都不再存在，这里没有对应的规则；该缺陷的修复不再适用，AC-143 标为已取消。
 
@@ -3797,3 +3799,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-30(f) | 系统提示词加一条：回复里的时间一律用北京时间，引用设备时间时先换算（§4.9.3，`PROMPT_VERSION` 改为 `0.3.0-5`）。不改磁盘格式 |
 | 2026-11-30(g) | AI 对话改为按终端标签绑定（ADR-0062，维护者 2026-11-30 决定，取代 2026-11-23 的方案 A）：F-AI-01、§3.6“对话与终端标签的关联”、AC-70 改写；`list_connections` 和读写工具只对绑定的连接有效；新增 AC-185 到 AC-190；窗口命令带 `key`；设备会话目录里 `action.*`、`stop` 事件加可选字段 `conversation_id`。 |
 | 2026-11-30(j) | ADR-0062 补 B14 到 B18：执行类工具对绑定之外的连接与读取类同一句固定结果；权限模式只在设备最后一个绑定对话关闭时清零；“本会话不再询问”按对话各自记；`read_action_output` 只读本对话的动作；排队的设备设置审计写进最近用过的对话。不改磁盘格式 |
+| 2026-11-30(l) | 窗口按标签持有对话（ADR-0062）：每个串口或 SSH 标签一条事件流，切换标签不中断回合；标签名后的运行中、等你处理圆点；审批卡片按键归属；对话标签的标题前写连接名，通用对话写“通用”；关闭标签调用 `ai_close`；`conversation_resume` 的 `InUse` 在历史列表提示（§3.6、§4.9.13）。不改磁盘格式 |
