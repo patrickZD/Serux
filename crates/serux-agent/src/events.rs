@@ -309,6 +309,11 @@ pub enum EventBody {
     ConversationChanged {
         id: String,
     },
+    /// The next turn goes to this endpoint and model. A switch that keeps the conversation
+    /// (ADR-0060) sends no snapshot, so without this the window's model picker kept the old one.
+    EndpointChanged {
+        endpoint: crate::conversation::EndpointView,
+    },
 }
 
 /// One event of the stream. `seq` rises by one with every event of a conversation.

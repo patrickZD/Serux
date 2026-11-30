@@ -569,8 +569,10 @@ fn conversation_send_errors_are_return_values() {
         .all(|x| !matches!(x.body, EventBody::TurnFailed { .. })));
 }
 
+/// The rig keeps no record of a live conversation, so the switch to another
+/// protocol finds nothing to read and starts over, as it did before ADR-0060.
 #[test]
-fn conversation_same_protocol_switch_keeps_the_history_and_another_protocol_starts_over() {
+fn conversation_same_protocol_switch_keeps_the_history_and_another_without_a_record_starts_over() {
     let e = env(vec![answer("one"), answer("two"), answer("three")]);
     e.send("first").unwrap();
     assert!(e.until_event(completed));
@@ -1025,6 +1027,71 @@ fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record
         e.conv.resume("squeezed", Some("other")),
         Err(crate::ResumeError::NotPortable)
     );
+}
+
+// ---- switching to another protocol keeps the conversation (ADR-0060) --------
+
+#[test]
+fn switch_another_protocol_reads_the_open_conversation_again_and_goes_on_in_it() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+    e.conv.resume("old", None).unwrap();
+    // Notices live in the window only; the record gives back the rest.
+    let talk = |items: &[crate::events::Item]| {
+        items
+            .iter()
+            .filter(|i| !matches!(i, crate::events::Item::Notice { .. }))
+            .count()
+    };
+    let before = talk(&e.conv.snapshot().items);
+
+    e.conv.switch_endpoint("other").unwrap();
+
+    let snap = e.conv.snapshot();
+    assert_eq!(
+        snap.conversation, "old",
+        "the same conversation, not a new one"
+    );
+    assert!(before > 0);
+    assert_eq!(
+        talk(&snap.items),
+        before,
+        "every message and tool call is still there"
+    );
+    let got = bodies(&e);
+    let resumed = got
+        .iter()
+        .filter(|b| is_notice(b, crate::events::NoticeKind::Resumed))
+        .count();
+    assert_eq!(resumed, 1, "the switch is not told as another resume");
+    assert!(got
+        .iter()
+        .any(|b| is_notice(b, crate::events::NoticeKind::Switched)));
+    e.send("and now?").unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(
+        e.rig.adapter.requests()[0].history.len(),
+        7,
+        "six kept messages and the new one"
+    );
+}
+
+#[test]
+fn switch_another_protocol_after_server_compaction_starts_a_new_conversation() {
+    let e = env(vec![answer("ok")]);
+    store(
+        &e,
+        "squeezed",
+        include_str!("../../../tests/fixtures/conversations/compaction.jsonl"),
+    );
+    e.conv.resume("squeezed", None).unwrap();
+
+    e.conv.switch_endpoint("other").unwrap();
+
+    assert_ne!(e.conv.snapshot().conversation, "squeezed");
+    e.send("third").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 1));
+    assert_eq!(e.rig.adapter.requests()[0].history.len(), 1);
 }
 
 // ---- local terminal quotes (T105, DESIGN.md 4.17.4, ADR-0049 D3) ------------

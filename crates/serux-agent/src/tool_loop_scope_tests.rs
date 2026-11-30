@@ -115,5 +115,5 @@ fn scope_a_read_tool_still_runs_in_the_inline_chat() {
 fn scope_the_refusal_names_its_code_and_where_the_command_can_run() {
     let text = crate::tool_loop::NOT_OFFERED_TEXT;
     assert!(text.starts_with("错误：not_offered。"), "{text}");
-    assert!(text.contains("侧栏"), "{text}");
+    assert!(text.contains("转到 AI 对话"), "{text}");
 }

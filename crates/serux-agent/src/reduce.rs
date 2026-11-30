@@ -61,8 +61,10 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
         Control::Switched { endpoint } if s.phase == Phase::Idle => {
             s.meter.set_limit(endpoint.context_tokens);
             let text = endpoint.name.clone();
+            let view = crate::conversation::view_of(&endpoint);
             s.endpoint = Some(endpoint);
             notice(s, NoticeKind::Switched, &text, out);
+            s.emit(out, EventBody::EndpointChanged { endpoint: view });
         }
         _ => {}
     }
@@ -254,7 +256,9 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     s.meter
         .add_text(usize::try_from(bytes).unwrap_or(usize::MAX));
     s.endpoint = Some(d.endpoint);
-    notice(s, NoticeKind::Resumed, "", out);
+    if d.announce {
+        notice(s, NoticeKind::Resumed, "", out);
+    }
     if d.dropped_turns > 0 {
         notice(
             s,

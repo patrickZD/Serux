@@ -35,12 +35,12 @@ use crate::web::{AuditFailed, WebEnv, WebEventKind};
 
 /// Result for a call made in a conversation that has no device.
 pub(crate) const NO_DEVICE_TEXT: &str =
-    "错误：no_device。这条消息发送时没有选中设备的标签页，所以没有可用的连接。请用户切到设备的标签页后再发一次，不要说连接断开了。";
+    "错误：no_device。这条消息发送时当前标签页不是设备（可能是本机终端或主页），没有设备连接，也不能在这台电脑上运行命令。问的是这台电脑本身，就写出命令，请用户在本机终端里运行，选中输出后点“发送到对话”；问的是设备，就请用户切到设备的标签页再发一次。不要说连接断开了。";
 
 /// Result for a tool the conversation does not offer, named by the model anyway:
 /// an execution tool in the inline chat (T149, spec Q15). Nothing ran.
 pub(crate) const NOT_OFFERED_TEXT: &str =
-    "错误：not_offered。这个对话只能读取终端和联网搜索，不能在设备上执行命令或操作。请把要执行的命令写成建议；FAE 把对话转到侧栏后可以在那里执行。";
+    "错误：not_offered。这个对话只能读取终端和联网搜索，不能在设备上执行命令或操作。请把要执行的命令写成建议；FAE 点“转到 AI 对话”后可以在那里执行。";
 
 /// One pending call: id, tool name, parsed arguments.
 type Call = (String, String, Value);

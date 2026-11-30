@@ -1435,4 +1435,7 @@ fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {
         text.contains("标签页"),
         "it says which tab is meant: {text}"
     );
+    // Maintainer 2026-11-29: from a local terminal the question may be about this computer.
+    assert!(text.contains("本机终端"), "{text}");
+    assert!(text.contains("发送到对话"), "{text}");
 }

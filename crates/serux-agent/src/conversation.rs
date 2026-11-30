@@ -425,16 +425,36 @@ impl Conversation {
     }
 
     /// Next messages go to another endpoint. The same protocol keeps the
-    /// history; another protocol starts a new conversation (invariant 6).
+    /// history. Another protocol reads the open conversation again from its
+    /// record for the new protocol, as `rewind` does, and starts over only when
+    /// that fails (invariant 6, ADR-0060).
     pub fn switch_endpoint(&self, endpoint_id: &str) -> Result<(), OpError> {
         self.check_phase_now()?;
         let device = self.choice().1;
         let res = self.resolve(device.as_deref(), Some(endpoint_id))?;
+        let (crosses, id) = {
+            let g = self.shared.lock();
+            check_phase(&g.state)?;
+            let crosses = g.protocol.is_some_and(|p| p != res.protocol);
+            (crosses, g.state.conversation().to_owned())
+        };
+        // Read outside the lock; a record that cannot be carried over is `None`.
+        let carried = if crosses {
+            self.prepare_resume(&id, Some(endpoint_id)).ok()
+        } else {
+            None
+        };
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
-        let crosses = g.protocol.is_some_and(|p| p != res.protocol);
-        if crosses {
-            self.start_over(&mut g);
+        match carried {
+            Some((carry, rebuilt)) => {
+                let (device, web_tools) = (g.device.clone(), g.web_tools);
+                self.install(&mut g, id, carry, rebuilt, false);
+                g.device = device;
+                g.web_tools = web_tools;
+            }
+            None if crosses => self.start_over(&mut g),
+            None => {}
         }
         g.wanted = Some(endpoint_id.to_owned());
         g.protocol = Some(res.protocol);
@@ -484,7 +504,7 @@ impl Conversation {
             .sink
             .resume(id, &note)
             .map_err(|_| ResumeError::Audit)?;
-        Ok(self.install(&mut g, new_id, res, rebuilt))
+        Ok(self.install(&mut g, new_id, res, rebuilt, true))
     }
 
     /// Read the open conversation again after a rollback (T146, RL-25): `fold`
@@ -506,20 +526,22 @@ impl Conversation {
         let mut g = self.shared.lock();
         check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
         let (device, web_tools) = (g.device.clone(), g.web_tools);
-        let outcome = self.install(&mut g, id, res, rebuilt);
+        let outcome = self.install(&mut g, id, res, rebuilt, true);
         g.device = device;
         g.web_tools = web_tools;
         Ok(outcome)
     }
 
     /// Put a rebuilt conversation in place of the running one. The caller holds
-    /// the lock and has checked the phase.
+    /// the lock and has checked the phase. `announce`: the window is told it
+    /// was resumed.
     fn install(
         &self,
         g: &mut Inner,
         new_id: String,
         res: Resolved,
         rebuilt: crate::resume::Rebuilt,
+        announce: bool,
     ) -> ResumeOutcome {
         self.cut(g);
         g.wanted = Some(res.endpoint.id.clone());
@@ -545,6 +567,7 @@ impl Conversation {
             used_tokens: rebuilt.used_tokens,
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,
+            announce,
         };
         self.control(g, Control::Resume(Box::new(data)));
         ResumeOutcome {
@@ -672,7 +695,7 @@ fn snapshot_of(state: &State) -> Snapshot {
     }
 }
 
-fn view_of(e: &EndpointRef) -> EndpointView {
+pub(crate) fn view_of(e: &EndpointRef) -> EndpointView {
     EndpointView {
         id: e.id.clone(),
         name: e.name.clone(),
