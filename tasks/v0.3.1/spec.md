@@ -14,7 +14,7 @@ product_version: v0.3.1
 
 # Serux v0.3.1 补齐原型图 5 的 AI 部分 spec
 
-> 评审稿。范围来自维护者 2026-11-30 的决定（§2），尚未写进 `docs/ROADMAP.md`：ROADMAP 现在的 v0.3.1 是“审批卡片影响预览”，按 D1 顺延为 v0.3.2，由本版第一个任务 T154 改 ROADMAP。本版依赖 v0.3（`release/v0.3`，0.3.0 未发布，sudo 一次授权 ADR-0058 待定）。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.3 的 T153，从 T154 起；新增验收编号接 AC-184，从 AC-185 起。§7 的开放问题评审通过后进 plan。
+> 评审稿。范围来自维护者 2026-11-30 的决定（§2），尚未写进 `docs/ROADMAP.md`：ROADMAP 现在的 v0.3.1 是“审批卡片影响预览”，按 D1 顺延为 v0.3.2，由本版第一个任务 T154 改 ROADMAP。本版依赖 v0.3（`release/v0.3`，0.3.0 未发布，sudo 一次授权 ADR-0058 待定）。命令、目录结构、代码风格、测试策略见 `CLAUDE.md` 和 `DESIGN.md §8`，本文不重复。任务编号接 v0.3 的 T153，从 T154 起；新增验收编号接 AC-184，从 AC-185 起。§7 的 Q1 到 Q15 和 §5 的磁盘格式、依赖，维护者 2026-11-30 按倾向批准。
 
 ## 1. 目标
 
@@ -261,12 +261,12 @@ T154 写进 DESIGN.md §7，之后以 DESIGN 为准。
     - F-AI-01 改为“多个对话”。F-AUD-02 去掉“v0.6”。
     - AC-19、AC-20、AC-32、AC-33、AC-35、AC-44 写进本版口径，AC-185 到 AC-200 写进 §7。
   - 原型：图 5 补三个反馈按钮、全部标签和备注框、“当前任务”一行，去掉页签和 Skill 芯片旁的“v0.3 之后”；图 12 的 Skill 项、图 25 的标题说明去掉“v0.3 之后”。
-- 磁盘格式（`CLAUDE.md`“Ask first”，需要维护者批准）：
+- 磁盘格式（`CLAUDE.md`“Ask first”，维护者 2026-11-30 批准）：
   - `chat.jsonl`：新行类型 `feedback`；`ask_user` 的 `tool` 结果形状。
   - 审计：`action.*`、`stop` 加可选字段 `conversation_id`；新增 `skill.loaded` 载荷。
   - 新的读取位置 `<SERUX_HOME>/skills/<name>/SKILL.md`。Serux 只读，不写。
   - 不改 `devices.json`、`endpoints.toml`、`config.toml`、`rules.toml`、`search.toml`。打开着的页签和底部面板高度存 `localStorage`，同侧栏宽度的做法。
-- 依赖（`CLAUDE.md`“Ask first”）：YAML frontmatter 解析用 `serde-saphyr`，2026-11-22 已为工作流批准（以 `cargo deny` 通过为前提），用在 Skill 要维护者确认（§7 Q7）。不新增其他依赖：SHA-256 用已有的 `sha2`，保存对话框用已有的 `tauri-plugin-dialog`，虚拟滚动和去控制序列自己写。
+- 依赖（`CLAUDE.md`“Ask first”）：YAML frontmatter 解析用 `serde-saphyr`，2026-11-22 已为工作流批准（以 `cargo deny` 通过为前提），2026-11-30 维护者同意也用于 Skill（§7 Q7）。不新增其他依赖：SHA-256 用已有的 `sha2`，保存对话框用已有的 `tauri-plugin-dialog`，虚拟滚动和去控制序列自己写。
 - 红线：不新增、不放宽任何 RL。本版涉及的红线和做法：
   - RL-01：“粘到终端”是 FAE 点按钮发出的输入，按 FAE 键入处理（§7 Q8）。
   - RL-03：问题卡片没有口令输入框。
@@ -296,9 +296,11 @@ T154 写进 DESIGN.md §7，之后以 DESIGN 为准。
 | `<TIMELINE_PERF_ROWS>` | 50000 | 一次带启动日志的长会话 |
 | `<TIMELINE_FIRST_PAINT_MS>` | 500 | 打开标签到首屏画出 |
 
-## 7. 开放问题
+## 7. 已定的问题（维护者 2026-11-30）
 
-| 编号 | 问题 | 倾向 |
+原为开放问题，维护者按倾向批准。
+
+| 编号 | 问题 | 决定 |
 |---|---|---|
 | Q1 | 任务时间线和 v0.3 的步骤行怎么分工。图 5 两个都画了，DESIGN 没写 | 步骤行留在对话里不变。任务时间线是“当前任务”展开后的索引，每行只有摘要，点了跳到步骤行，不重复显示输出 |
 | Q2 | “任务”的范围 | 当前这一轮，从一条用户消息到回合结束。标题带本轮加载的 Skill 名 |
