@@ -14,7 +14,7 @@ use std::sync::Arc;
 use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::{
     ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchHit, SearchSpec, SearchText,
-    TermLine, TerminalReader, ToolEnv,
+    TermLine, TerminalReader, ToolEnv, WriteOwner,
 };
 use serux_agent::Zeroizing;
 use serux_llm::RedactError;
@@ -26,12 +26,30 @@ use time::OffsetDateTime;
 use crate::ai_commands::Env;
 use crate::term_model::{LineRead, ModelLine, ReadError, TermModels};
 
+/// What the console registry knows about one connection, for
+/// `list_connections` (DESIGN.md 4.9.2). `None` and an empty list mean the
+/// connection has no state machine, no lease or no way to run a command.
+#[derive(Debug, Clone, Default)]
+pub struct ConsoleInfo {
+    pub id: String,
+    /// A state name of DESIGN.md 4.6.3.
+    pub state: Option<String>,
+    pub profile: Option<String>,
+    pub write_owner: Option<WriteOwner>,
+    pub channels: Vec<String>,
+}
+
 /// Where the reader finds the live models and the session record.
 pub trait ReaderSource: Send + Sync + 'static {
     fn models(&self) -> &TermModels;
     fn home(&self) -> &Path;
     /// Directory name of the open session of `device`.
     fn session_of(&self, device: &str) -> Option<String>;
+    /// The console state, write owner and channels of the connections of
+    /// `device`. A source without console sessions says nothing.
+    fn console_info(&self, _device: &str) -> Vec<ConsoleInfo> {
+        Vec::new()
+    }
 }
 
 /// The running app's sessions, reached through `Env`.
@@ -49,6 +67,58 @@ impl ReaderSource for EnvSource {
     fn session_of(&self, device: &str) -> Option<String> {
         let dir = self.0.sessions().dir_of(device)?;
         Some(dir.file_name()?.to_str()?.to_owned())
+    }
+
+    fn console_info(&self, device: &str) -> Vec<ConsoleInfo> {
+        let Some(terminals) = self.0.terminals() else {
+            return Vec::new();
+        };
+        let ssh = self.0.ssh();
+        self.0
+            .sessions()
+            .models()
+            .list(device)
+            .iter()
+            .map(|c| {
+                let is_ssh = ssh.is_some_and(|s| s.is_ssh(&c.id));
+                console_info_of(&c.id, is_ssh, terminals)
+            })
+            .collect()
+    }
+}
+
+/// One connection's console information. A serial line is always a terminal
+/// session; an SSH connection has the exec channel and, when its shell is open,
+/// the terminal one (the names `run_command` takes, ai_exec.rs).
+fn console_info_of(id: &str, is_ssh: bool, terminals: &crate::terminal::Sessions) -> ConsoleInfo {
+    let session = terminals.get(id);
+    let mut channels = Vec::new();
+    if is_ssh {
+        channels.push("exec".to_owned());
+    }
+    let Some(session) = session else {
+        return ConsoleInfo {
+            id: id.to_owned(),
+            channels,
+            ..ConsoleInfo::default()
+        };
+    };
+    channels.push(if is_ssh { "terminal" } else { "serial" }.to_owned());
+    ConsoleInfo {
+        id: id.to_owned(),
+        state: Some(session.console_state().as_str().to_owned()),
+        profile: Some(session.profile_id().to_owned()),
+        write_owner: terminals.lease_view(id).map(|v| owner_of(&v)),
+        channels,
+    }
+}
+
+fn owner_of(view: &crate::terminal::LeaseView) -> WriteOwner {
+    let text = |t: &Option<String>| t.clone().unwrap_or_default();
+    match view.holder {
+        "ai_action" => WriteOwner::AiAction(text(&view.action_id)),
+        "system" => WriteOwner::System(text(&view.reason)),
+        _ => WriteOwner::User,
     }
 }
 
@@ -92,8 +162,18 @@ fn lines_text(read: LineRead) -> LinesText {
 impl<S: ReaderSource> TerminalReader for AiReader<S> {
     fn list(&self, device: &str) -> Vec<ConnectionRow> {
         let rows = self.source.models().list(device);
+        let info = self.source.console_info(device);
         rows.into_iter()
-            .map(|c| ConnectionRow::new(&c.id, c.rows, c.cols))
+            .map(|c| {
+                let mut row = ConnectionRow::new(&c.id, c.rows, c.cols);
+                if let Some(i) = info.iter().find(|i| i.id == c.id) {
+                    row.console_state.clone_from(&i.state);
+                    row.profile.clone_from(&i.profile);
+                    row.write_owner.clone_from(&i.write_owner);
+                    row.channels.clone_from(&i.channels);
+                }
+                row
+            })
             .collect()
     }
 

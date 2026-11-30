@@ -84,13 +84,19 @@ fn row_line(row: &ConnectionRow) -> String {
     } else {
         row.channels.join("、")
     };
+    // Only a known profile is named. The FAE cannot choose one in this version,
+    // so an unknown one is left out instead of being called "not chosen".
+    let profile = row
+        .profile
+        .as_deref()
+        .map_or(String::new(), |p| format!("，配置文件：内置 {p}"));
     format!(
-        "\n- {}（{} 行 x {} 列），控制台状态：{}，配置文件：{}，写入权：{}，通道：{}",
+        "\n- {}（{} 行 x {} 列），控制台状态：{}{}，写入权：{}，通道：{}",
         row.id,
         row.rows,
         row.cols,
         row.console_state.as_deref().unwrap_or("不适用"),
-        row.profile.as_deref().unwrap_or("未选定"),
+        profile,
         owner,
         channels
     )
