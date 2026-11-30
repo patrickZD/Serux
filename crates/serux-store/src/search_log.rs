@@ -11,6 +11,7 @@
 use std::io::BufRead;
 
 use crate::export_log::{read_lines, TextLine};
+use crate::screen_log::read_screen_lines;
 use crate::{PatternProblem, StoreError};
 use regex::{Regex, RegexBuilder};
 
@@ -31,6 +32,8 @@ pub const MAX_WINDOW: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
     pub line: u64,
+    /// Record lines the hit covers: 1, or a screen row's span (DESIGN.md 4.14.7).
+    pub count: u64,
     pub text: TextLine,
 }
 
@@ -50,6 +53,8 @@ pub struct Options {
     pub whole_word: bool,
     /// The query is a regular expression (Rust `regex` syntax) instead of text.
     pub regex: bool,
+    /// Search the rows the terminal showed (`screen_log`) instead of record lines.
+    pub screen: bool,
 }
 
 /// The query as it is compared: literal text lowercased unless the search is
@@ -213,12 +218,11 @@ pub fn search_cancelable<R: BufRead>(
         hits: Vec::new(),
         truncated: false,
     };
-    let mut number = 0u64;
+    let mut seen = 0u64;
     let mut cancelled = false;
-    read_lines(source, |line| {
-        let at = number;
-        number += 1;
-        if number.is_multiple_of(STOP_CHECK_LINES) && should_stop() {
+    each_line(source, options.screen, |at, count, line| {
+        seen += 1;
+        if seen.is_multiple_of(STOP_CHECK_LINES) && should_stop() {
             cancelled = true;
             return Ok(false);
         }
@@ -232,6 +236,7 @@ pub fn search_cancelable<R: BufRead>(
         }
         found.hits.push(Hit {
             line: at,
+            count,
             text: line,
         });
         Ok(true)
@@ -240,6 +245,28 @@ pub fn search_cancelable<R: BufRead>(
         return Err(StoreError::SearchCancelled);
     }
     Ok(found)
+}
+
+/// Each line a search looks at: the record lines, or the screen rows when
+/// `screen` is on. `sink` gets the line's number, how many record lines it
+/// covers, and the line, and returns `false` to stop.
+fn each_line<R: BufRead>(
+    source: R,
+    screen: bool,
+    mut sink: impl FnMut(u64, u64, TextLine) -> Result<bool, StoreError>,
+) -> Result<(), StoreError> {
+    if screen {
+        return read_screen_lines(source, 0, u64::MAX, |row| {
+            sink(row.first, row.count, row.line)
+        });
+    }
+    let mut number = 0u64;
+    read_lines(source, |line| {
+        let at = number;
+        number += 1;
+        sink(at, 1, line)
+    })?;
+    Ok(())
 }
 
 /// `count` lines starting at line `from`, for showing a hit with what is around it.
@@ -677,6 +704,7 @@ mod tests {
             whole_word: true,
             case_sensitive: true,
             regex: false,
+            screen: false,
         };
 
         assert_eq!(lines_found(&bytes, "bar", both), ["Bar bar"]);

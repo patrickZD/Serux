@@ -179,6 +179,21 @@ pub fn record_window(
     crate::search_log::window(file, from, count)
 }
 
+/// At most `max` screen rows of one connection's record, made of its record
+/// lines `from..to` (DESIGN.md 4.14.7). Read only.
+pub fn record_screen_window(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from: u64,
+    to: u64,
+    max: usize,
+) -> Result<Vec<crate::screen_log::ScreenLine>, StoreError> {
+    let dir = open(home, session)?;
+    let file = BufReader::new(File::open(log_path(&dir, connection)?)?);
+    crate::screen_log::screen_window(file, from, to, max)
+}
+
 /// The last `n` lines of one connection's record, as a line range. Read only.
 pub fn record_tail(
     home: &Path,
