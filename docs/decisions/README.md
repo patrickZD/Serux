@@ -77,4 +77,6 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0056](0056-multi-agent.md) | 代理运行：主代理按计划把任务派给专家代理并行执行，共享代理看板，按交付物验收；排查测试先行，代理按职能划分，案例库（新增 RL-32） | proposed | 2026-11-28 |
 | [ADR-0057](0057-team-knowledge-ssot.md) | 团队数据以 GitLab 上的一个仓库为唯一来源（知识、产品目录、客户清单），问题状态以飞书缺陷表为准，个人数据只在本机（修订 RL-13、RL-24、DESIGN §4.9.4） | proposed | 2026-11-28 |
 | [ADR-0058](0058-sudo-grant.md) | sudo 一次授权：本对话内对只读命令自动放行并代填口令，串口和 SSH 都做（补 RL-03、RL-02 的落实） | proposed | 2026-11-29 |
-| [ADR-0059](0059-custom-instructions.md) | 自定义指令：内置系统提示词之外，团队、个人、设备三层补充文字，对话内字节固定 | proposed | 2026-11-29 | proposed | 2026-11-29 |
+| [ADR-0059](0059-custom-instructions.md) | 自定义指令：内置系统提示词之外，团队、个人、设备三层补充文字，对话内字节固定 | proposed | 2026-11-29 |
+| [ADR-0060](0060-cross-protocol-switch-keeps-context.md) | 跨协议换端点保留对话上下文：从本对话记录按新协议重建，失败才开新对话（修订 DESIGN §4.9.10 不变量 6） | accepted | 2026-11-29 |
+| [ADR-0061](0061-endpoint-model-list.md) | 端点下挂多个模型：获取模型列表、勾选放行、`/model` 按模型切换（`endpoints.toml` 升到 schema 2） | accepted | 2026-11-29 |
