@@ -16,7 +16,6 @@ use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
 
 use crate::catalog::{Catalog, CatalogError, CatalogState};
-use crate::conversation_sink::ConversationFiles;
 use crate::pending_events::{PendingFile, Queued};
 
 /// One audit event to append to a device's open session.
@@ -43,6 +42,10 @@ pub trait AuditSink {
     /// `device` is empty (`NO_DEVICE`) for a conversation without a device.
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError>;
 }
+
+/// Where the commands that change device settings write their audit events:
+/// the most recently used open conversation (ADR-0062 B18). Managed state.
+pub struct DeviceAuditSink(pub std::sync::Arc<dyn AuditSink + Send + Sync>);
 
 /// The `device` value of a conversation that has none.
 pub const NO_DEVICE: &str = "";
@@ -374,7 +377,6 @@ fn settings_from(form: AiForm) -> Result<AiSettings, CatalogError> {
 
 /// Tauri commands. They only forward to `AuditQueue` and `CatalogState`.
 mod commands {
-    use std::sync::Arc;
 
     use tauri::State;
 
@@ -386,11 +388,11 @@ mod commands {
         form: AiForm,
         catalog: State<'_, CatalogState>,
         queue: State<'_, AuditQueue>,
-        files: State<'_, Arc<ConversationFiles>>,
+        sink: State<'_, DeviceAuditSink>,
     ) -> Result<Catalog, CatalogError> {
         let settings = settings_from(form)?;
         let now = OffsetDateTime::now_utc();
-        Ok(queue.change_settings(&catalog, &**files, &id, settings, now)?)
+        Ok(queue.change_settings(&catalog, &*sink.0, &id, settings, now)?)
     }
 
     #[tauri::command]
@@ -399,10 +401,10 @@ mod commands {
         terms: Vec<String>,
         catalog: State<'_, CatalogState>,
         queue: State<'_, AuditQueue>,
-        files: State<'_, Arc<ConversationFiles>>,
+        sink: State<'_, DeviceAuditSink>,
     ) -> Result<Catalog, CatalogError> {
         let now = OffsetDateTime::now_utc();
-        Ok(queue.change_tag_terms(&catalog, &**files, &id, terms, now)?)
+        Ok(queue.change_tag_terms(&catalog, &*sink.0, &id, terms, now)?)
     }
 }
 

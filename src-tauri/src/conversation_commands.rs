@@ -339,22 +339,34 @@ mod commands {
         id: String,
         files: State<'_, Arc<ConversationFiles>>,
         inline: State<'_, crate::inline_chat::InlineChat>,
+        ai: State<'_, AiState>,
     ) -> Result<DeleteReply, CommandError> {
         let (files, inline) = (files.inner().clone(), inline.inner().clone());
-        spawn_blocking(move || delete_conversation_in(&[&files, inline.files()], &id))
-            .await
-            .unwrap_or(Err(CommandError::Failed))
+        let tabs = ai.tab_files();
+        spawn_blocking(move || {
+            let mut open: Vec<&ConversationFiles> = vec![&files, inline.files()];
+            open.extend(tabs.iter().map(|t| &**t));
+            delete_conversation_in(&open, &id)
+        })
+        .await
+        .unwrap_or(Err(CommandError::Failed))
     }
 
     #[tauri::command]
     pub async fn conversation_clear_all(
         files: State<'_, Arc<ConversationFiles>>,
         inline: State<'_, crate::inline_chat::InlineChat>,
+        ai: State<'_, AiState>,
     ) -> Result<ClearReply, CommandError> {
         let (files, inline) = (files.inner().clone(), inline.inner().clone());
-        spawn_blocking(move || clear_conversations_in(&[&files, inline.files()]))
-            .await
-            .unwrap_or(Err(CommandError::Failed))
+        let tabs = ai.tab_files();
+        spawn_blocking(move || {
+            let mut open: Vec<&ConversationFiles> = vec![&files, inline.files()];
+            open.extend(tabs.iter().map(|t| &**t));
+            clear_conversations_in(&open)
+        })
+        .await
+        .unwrap_or(Err(CommandError::Failed))
     }
 }
 

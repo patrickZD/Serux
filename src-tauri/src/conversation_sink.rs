@@ -131,6 +131,11 @@ impl ConversationFiles {
         &self.modes
     }
 
+    /// The shared book itself, for the files of another tab (ADR-0062).
+    pub(crate) fn modes_arc(&self) -> Arc<crate::mode_state::ModeBook> {
+        Arc::clone(&self.modes)
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, Option<Active>> {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }

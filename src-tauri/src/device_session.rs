@@ -235,6 +235,12 @@ impl DeviceSessions {
         Ok(dir)
     }
 
+    fn is_open(&self, device: &str, connection: &ConnectionId) -> bool {
+        lock(&self.inner)
+            .get(device)
+            .is_some_and(|s| s.open.contains_key(&connection.to_string()))
+    }
+
     /// Close one connection. The session ends with its last connection.
     pub fn close(
         &self,
@@ -242,6 +248,14 @@ impl DeviceSessions {
         connection: &ConnectionId,
         now: OffsetDateTime,
     ) -> Result<(), SessionError> {
+        // The tab bound to the connection ends while its session is still open,
+        // so the stop it writes lands in the log. Never under the `inner` lock:
+        // the stop path appends audit events and would deadlock on it.
+        if self.is_open(device, connection) {
+            if let Some(observer) = self.action_observer() {
+                observer.connection_closed(&connection.to_string());
+            }
+        }
         self.models.remove(&connection.to_string());
         let mut map = lock(&self.inner);
         let session = map

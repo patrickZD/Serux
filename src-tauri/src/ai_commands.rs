@@ -33,10 +33,12 @@ use tokio::runtime::Handle;
 use crate::ai_approve::{Approvals, RefuseAll};
 use crate::ai_exec::AiExec;
 use crate::ai_reader::{tool_env, AiReader, EnvSource};
-use crate::audit_queue::{AuditQueue, QueueError, NO_DEVICE};
+use crate::audit_queue::{AuditQueue, AuditSink, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
-use crate::conversation_sink::{AppSink, ConversationFiles, RequestNote};
+use crate::checkpoint_state::ActionObserver;
+use crate::conversation_hub::{ConversationHub, Key, KeyError, Tab};
+use crate::conversation_sink::{ConversationFiles, RequestNote};
 use crate::device_session::DeviceSessions;
 use crate::egress::mode_in;
 use crate::endpoint_runtime::{
@@ -484,6 +486,12 @@ impl AppOutbound {
         self
     }
 
+    /// The approval desk this outbound shows cards on, for the outbound of
+    /// another tab (ADR-0062).
+    pub(crate) fn approvals(&self) -> Arc<dyn Approvals> {
+        Arc::clone(&self.approvals)
+    }
+
     /// The executor for the click on a suggestion (T141): the redactor of the
     /// device and the cards of this app. `None` when the redactor cannot be made.
     pub(crate) fn click_exec(&self, device: &str) -> Option<Arc<AiExec>> {
@@ -888,13 +896,11 @@ pub struct StopItem {
     pub command: String,
 }
 
-/// The one conversation of the running app.
+/// The conversations of the running app: a thin facade over the hub, which
+/// holds one per terminal tab and the general one (ADR-0062). The methods
+/// without a key are the general conversation, as before.
 pub struct AiState {
-    env: Arc<dyn Env>,
-    conversation: Conversation,
-    /// The same outbound the conversation sends through: the preview must share
-    /// its custom word numbering to show the bytes that would go out.
-    outbound: Arc<AppOutbound>,
+    hub: Arc<ConversationHub>,
 }
 
 impl AiState {
@@ -922,18 +928,35 @@ impl AiState {
         outbound: Arc<AppOutbound>,
         providers: Arc<dyn Providers>,
     ) -> Self {
-        let sink = Arc::new(AppSink::new(env.clone()));
         Self {
-            conversation: Conversation::new(handle, outbound.clone(), providers, sink),
-            outbound,
-            env,
+            hub: Arc::new(ConversationHub::new(env, handle, outbound, providers)),
         }
     }
 
-    /// A new turn starts: the list of this turn's actions starts empty (T142).
+    /// Who the device sessions tell about action events and closed connections.
+    pub fn observer(&self) -> Arc<dyn ActionObserver> {
+        self.hub.clone()
+    }
+
+    /// Where device-setting audit events go (ADR-0062 B18).
+    pub fn audit_sink(&self) -> Arc<dyn AuditSink + Send + Sync> {
+        self.hub.clone()
+    }
+
+    /// The files of the keyed tabs, for the history's delete guard.
+    pub fn tab_files(&self) -> Vec<Arc<ConversationFiles>> {
+        self.hub.tab_files()
+    }
+
+    /// A new turn of the tab starts: the list of this turn's actions starts
+    /// empty (T142).
+    pub(crate) fn begin_turn_of(&self, tab: &Tab) {
+        let conv = tab.files().active_id();
+        self.hub.sessions().actions().begin_turn(conv.as_deref());
+    }
+
     pub fn begin_turn(&self) {
-        let conv = self.env.conversation().active_id();
-        self.env.sessions().actions().begin_turn(conv.as_deref());
+        self.begin_turn_of(self.hub.general());
     }
 
     /// Stop (RL-05, DESIGN.md 4.7.5). Nothing here waits on the model or on the
@@ -944,30 +967,42 @@ impl AiState {
     /// dropping it lets go of the lease and there would be nothing to interrupt.
     /// The audit is written last. Returns the list the panel shows.
     pub fn stop(&self, interrupt: bool) -> Vec<StopItem> {
-        let sessions = self.env.sessions();
-        let conv = self.env.conversation().active_id();
-        let report = sessions.actions().stop(conv.as_deref());
-        if interrupt {
-            if let Some(terminals) = self.env.terminals() {
-                for connection in &report.running_connections {
-                    let _ = terminals.takeover(connection, true);
-                }
-            }
-        }
-        self.conversation.stop();
-        // A click that waits for its card or runs ends with Stop too (T141).
-        self.env.conversation().suggestions().abort_all();
-        crate::ai_stop::finish(&report, interrupt, conv.as_deref(), &|device, entry| {
-            let _ = sessions.append_event(device, entry);
-        });
-        report
-            .list
-            .iter()
-            .map(|i| StopItem {
-                group: i.group,
-                command: i.command.clone(),
-            })
-            .collect()
+        self.stop_for(&None, interrupt)
+    }
+
+    /// Stop the conversation of `key` only. Empty when it is not open.
+    pub fn stop_for(&self, key: &Key, interrupt: bool) -> Vec<StopItem> {
+        self.hub.stop(key, interrupt)
+    }
+
+    /// End the conversation of a tab (idempotent). The record stays.
+    pub fn close(&self, key: &Key) {
+        self.hub.close(key);
+    }
+
+    pub fn detach(&self, channel_id: u32) {
+        self.hub.detach(channel_id);
+    }
+
+    /// The tab's conversation and the channel its events go to. A new key must
+    /// be an open connection (ADR-0062).
+    pub fn attach_tab(&self, key: &Key, sink: Box<dyn EventSink>) -> Result<Snapshot, KeyError> {
+        self.hub.attach(key, sink)
+    }
+
+    /// Send into the tab of `key`, making it when the key is a new open one.
+    /// A refused key is `OpError::Closed`: there is no conversation to send to.
+    pub fn send_tab(
+        &self,
+        key: &Key,
+        text: String,
+        refs: Vec<Card>,
+        device: Option<String>,
+        confirm_large: bool,
+    ) -> Result<(), OpError> {
+        let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
+        self.begin_turn_of(&tab);
+        tab.conversation.send(text, refs, device, confirm_large)
     }
 
     /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
@@ -979,27 +1014,53 @@ impl AiState {
         text: &str,
         refs: &[Card],
     ) -> Result<PreviewText, PreviewError> {
-        let last = self.conversation.last_context();
-        self.outbound.preview(last.as_deref(), device, text, refs)
+        let tab = self.hub.general();
+        let last = tab.conversation.last_context();
+        tab.outbound.preview(last.as_deref(), device, text, refs)
     }
 
     /// The pieces a command needs to run `preview` on a blocking thread.
-    fn preview_parts(&self) -> (Arc<AppOutbound>, Option<String>) {
-        (self.outbound.clone(), self.conversation.last_context())
+    fn preview_parts(&self, key: &Key) -> Option<(Arc<AppOutbound>, Option<String>)> {
+        let tab = self.hub.ensure(key).ok()?;
+        Some((tab.outbound.clone(), tab.conversation.last_context()))
     }
 
     pub(crate) fn env(&self) -> &Arc<dyn Env> {
-        &self.env
+        &self.hub.general().env
     }
 
     pub(crate) fn outbound(&self) -> &Arc<AppOutbound> {
-        &self.outbound
+        &self.hub.general().outbound
     }
 
-    /// The conversation. It does not depend on connections or sessions: a
-    /// closed connection or a new session changes nothing here (AC-89).
+    /// The general conversation. It does not depend on connections or
+    /// sessions: a closed connection or a new session changes nothing here
+    /// (AC-89).
     pub fn conversation(&self) -> Conversation {
-        self.conversation.clone()
+        self.hub.general().conversation.clone()
+    }
+
+    /// The conversation of an open tab; `None` when there is none (never
+    /// opened, or closed).
+    pub fn conversation_for(&self, key: &Key) -> Option<Conversation> {
+        self.hub.get(key).map(|t| t.conversation.clone())
+    }
+
+    /// The id of the conversation the tab has open, if any.
+    pub fn active_id_for(&self, key: &Key) -> Option<String> {
+        self.hub.get(key)?.files().active_id()
+    }
+
+    pub fn open_keys(&self) -> Vec<Key> {
+        self.hub.open_keys()
+    }
+
+    /// An open tab for a command that only makes sense on one: a key with no
+    /// conversation (never opened, or closed) is `OpError::Closed`.
+    pub(crate) fn tab(&self, key: &Key) -> Result<Arc<Tab>, OpError> {
+        let tab = self.hub.get(key).ok_or(OpError::Closed)?;
+        self.hub.touch(key);
+        Ok(tab)
     }
 }
 
@@ -1013,19 +1074,27 @@ mod commands {
     /// The snapshot of the conversation, and the channel its events go to.
     /// The window calls `ai_detach` with the channel's id when it unmounts.
     #[tauri::command]
-    pub fn ai_attach(on_event: Channel<AiEvent>, ai: State<'_, AiState>) -> Snapshot {
-        ai.conversation().attach(Box::new(ChannelSink(on_event)))
+    ///
+    /// `key` is the connection id of the tab, or none for the general
+    /// conversation. A key that is not an open connection is refused.
+    pub fn ai_attach(
+        key: Option<String>,
+        on_event: Channel<AiEvent>,
+        ai: State<'_, AiState>,
+    ) -> Result<Snapshot, KeyError> {
+        ai.attach_tab(&key, Box::new(ChannelSink(on_event)))
     }
 
     /// Stop sending events to a channel the window no longer reads (T72).
     #[tauri::command]
     pub fn ai_detach(channel_id: u32, ai: State<'_, AiState>) {
-        ai.conversation().detach(channel_id);
+        ai.detach(channel_id);
     }
 
     /// `device` is the device of the current tab, if there is one.
     #[tauri::command]
     pub fn ai_send(
+        key: Option<String>,
         device: Option<String>,
         text: String,
         refs: Vec<Card>,
@@ -1033,21 +1102,21 @@ mod commands {
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let device = device.filter(|d| !d.is_empty());
-        ai.begin_turn();
-        ai.conversation().send(text, refs, device, confirm_large)
+        ai.send_tab(&key, text, refs, device, confirm_large)
     }
 
     /// What the next `ai_send` with the same arguments would carry, redacted.
     /// Sends nothing and records nothing (F-CTX-04, RL-08).
     #[tauri::command]
     pub async fn ai_preview(
+        key: Option<String>,
         device: Option<String>,
         text: String,
         refs: Vec<Card>,
         ai: State<'_, AiState>,
     ) -> Result<PreviewText, PreviewError> {
         let device = device.filter(|d| !d.is_empty());
-        let (outbound, last) = ai.preview_parts();
+        let (outbound, last) = ai.preview_parts(&key).ok_or(PreviewError::Unavailable)?;
         tauri::async_runtime::spawn_blocking(move || {
             outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
         })
@@ -1059,46 +1128,66 @@ mod commands {
     /// Returns the list of this turn's actions: what ran, what did not, what is
     /// unknown (T142).
     #[tauri::command]
-    pub fn ai_stop(interrupt: Option<bool>, ai: State<'_, AiState>) -> Vec<StopItem> {
-        ai.stop(interrupt.unwrap_or(false))
+    pub fn ai_stop(
+        key: Option<String>,
+        interrupt: Option<bool>,
+        ai: State<'_, AiState>,
+    ) -> Vec<StopItem> {
+        ai.stop_for(&key, interrupt.unwrap_or(false))
+    }
+
+    /// End the conversation of a tab: stop it, release its files, drop it. The
+    /// record stays in the history. Safe to call again.
+    #[tauri::command]
+    pub fn ai_close(key: Option<String>, ai: State<'_, AiState>) {
+        ai.close(&key);
     }
 
     #[tauri::command]
-    pub fn ai_retry(ai: State<'_, AiState>) -> Result<(), OpError> {
-        ai.begin_turn();
-        ai.conversation().retry()
+    pub fn ai_retry(key: Option<String>, ai: State<'_, AiState>) -> Result<(), OpError> {
+        let tab = ai.tab(&key)?;
+        ai.begin_turn_of(&tab);
+        tab.conversation.retry()
     }
 
     #[tauri::command]
-    pub fn ai_continue(ai: State<'_, AiState>) -> Result<(), OpError> {
-        ai.conversation().continue_steps()
+    pub fn ai_continue(key: Option<String>, ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.tab(&key)?.conversation.continue_steps()
     }
 
     #[tauri::command]
-    pub fn ai_switch_endpoint(endpoint_id: String, ai: State<'_, AiState>) -> Result<(), OpError> {
-        ai.conversation().switch_endpoint(&endpoint_id)
+    pub fn ai_switch_endpoint(
+        key: Option<String>,
+        endpoint_id: String,
+        ai: State<'_, AiState>,
+    ) -> Result<(), OpError> {
+        ai.tab(&key)?.conversation.switch_endpoint(&endpoint_id)
     }
 
     /// The person's answer to the web question on the card of `call_id`.
     #[tauri::command]
     pub fn ai_answer_web(
+        key: Option<String>,
         call_id: String,
         answer: serux_agent::web::ask::WebAnswer,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.conversation().answer_web(&call_id, answer)
+        ai.tab(&key)?.conversation.answer_web(&call_id, answer)
     }
 
     /// The person's reply to the `request_user_action` card of `call_id`.
     #[tauri::command]
     pub fn ai_answer_user_action(
+        key: Option<String>,
         call_id: String,
         done: bool,
         text: String,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let reply = serux_agent::web::ask::UserReply { done, text };
-        ai.conversation().answer_user_action(&call_id, reply)
+        ai.tab(&key)?
+            .conversation
+            .answer_user_action(&call_id, reply)
     }
 
     /// The person's answer to the approval card of `action_id` (T139). The card
@@ -1114,8 +1203,10 @@ mod commands {
     }
 
     #[tauri::command]
-    pub fn ai_new(ai: State<'_, AiState>) {
-        ai.conversation().new_chat();
+    pub fn ai_new(key: Option<String>, ai: State<'_, AiState>) {
+        if let Some(conversation) = ai.conversation_for(&key) {
+            conversation.new_chat();
+        }
     }
 }
 
