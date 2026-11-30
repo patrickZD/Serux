@@ -32,7 +32,7 @@ fn starts_a_delimiter(after_lt: &[u8]) -> bool {
 }
 
 /// A value placed inside a double-quoted attribute.
-fn escape_attr(value: &str) -> String {
+pub(super) fn escape_attr(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('"', "&quot;")

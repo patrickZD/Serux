@@ -216,6 +216,7 @@ pub fn tool_env(
         cancel,
         // The app attaches its runner where the turn is set up (T137).
         actions: None,
+        attachments: None,
     })
 }
 
