@@ -898,7 +898,8 @@ pub struct StopItem {
 
 /// The conversations of the running app: a thin facade over the hub, which
 /// holds one per terminal tab and the general one (ADR-0062). The methods
-/// without a key are the general conversation, as before.
+/// without a key are the general conversation, as before. Cheap to clone.
+#[derive(Clone)]
 pub struct AiState {
     hub: Arc<ConversationHub>,
 }
@@ -1029,10 +1030,6 @@ impl AiState {
         &self.hub.general().env
     }
 
-    pub(crate) fn outbound(&self) -> &Arc<AppOutbound> {
-        &self.hub.general().outbound
-    }
-
     /// The general conversation. It does not depend on connections or
     /// sessions: a closed connection or a new session changes nothing here
     /// (AC-89).
@@ -1061,6 +1058,29 @@ impl AiState {
         let tab = self.hub.get(key).ok_or(OpError::Closed)?;
         self.hub.touch(key);
         Ok(tab)
+    }
+
+    /// Every open tab, the general one first.
+    pub(crate) fn tabs(&self) -> Vec<Arc<Tab>> {
+        self.hub.all()
+    }
+
+    /// The tabs a mode change of `device` is told to: the general conversation
+    /// and every open tab of the device (ADR-0062 B11).
+    pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
+        self.hub.mode_tabs(device)
+    }
+
+    /// Resume `id` into the tab of `key`; see `ConversationHub::resume`.
+    /// Blocking (disk, redactor).
+    pub fn resume(
+        &self,
+        key: &Key,
+        id: &str,
+        endpoint_id: Option<&str>,
+        elsewhere: &[&ConversationFiles],
+    ) -> Result<serux_agent::ResumeOutcome, crate::conversation_commands::ResumeRefusal> {
+        self.hub.resume(key, id, endpoint_id, elsewhere)
     }
 }
 
@@ -1191,15 +1211,27 @@ mod commands {
     }
 
     /// The person's answer to the approval card of `action_id` (T139). The card
-    /// stays until this arrives or the turn is stopped.
+    /// stays until this arrives or the turn is stopped. An answer from another
+    /// tab than the card's gets the refusal of an unknown id (ADR-0062 B7).
     #[tauri::command]
     pub fn ai_answer_approval(
+        key: Option<String>,
         action_id: String,
         answer: crate::ai_approval::AnswerIn,
         desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
     ) -> Result<(), OpError> {
-        desk.answer(&action_id, answer)
+        desk.answer_for(&action_id, &key, answer)
             .map_err(|_| OpError::NoSuchAsk)
+    }
+
+    /// The cards still waiting in the tab `key`, so the window can show them
+    /// again after a reload or a switch of tabs.
+    #[tauri::command]
+    pub fn ai_open_approvals(
+        key: Option<String>,
+        desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
+    ) -> Vec<crate::ai_approval::OpenCard> {
+        desk.open_cards(&key)
     }
 
     #[tauri::command]

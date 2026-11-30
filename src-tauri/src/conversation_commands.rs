@@ -40,6 +40,19 @@ pub enum CommandError {
     Failed,
 }
 
+/// Why `conversation_resume` did not switch the tab's conversation. Every kind
+/// carries a `kind` field, as `RollbackError`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ResumeRefusal {
+    /// `unknown_connection`: the key is not an open serial or SSH connection.
+    Key(crate::conversation_hub::KeyError),
+    /// `in_use`: another tab, or the inline chat, has the conversation open
+    /// (ADR-0062). Two writers would break its event chain.
+    Files(CommandError),
+    Resume(ResumeError),
+}
+
 /// Which `conversation_list` request is the newest. A newer request makes the
 /// older one stop (DESIGN.md 4.9.13), so typing does not pile searches up.
 #[derive(Default)]
@@ -319,18 +332,22 @@ mod commands {
             .unwrap_or(Err(CommandError::Failed))
     }
 
-    /// The conversation switches to `id` (DESIGN.md 4.9.13, resume). The
-    /// window learns of it from the event stream; the reply carries the snapshot.
+    /// The conversation of the tab `key` switches to `id` (DESIGN.md 4.9.13,
+    /// resume; ADR-0062 B10). The window learns of it from the event stream;
+    /// the reply carries the snapshot. A conversation open in another tab or
+    /// in the inline chat is `in_use`.
     #[tauri::command]
     pub async fn conversation_resume(
+        key: Option<String>,
         id: String,
         endpoint_id: Option<String>,
+        inline: State<'_, crate::inline_chat::InlineChat>,
         ai: State<'_, AiState>,
-    ) -> Result<ResumeOutcome, ResumeError> {
-        let conversation = ai.conversation();
-        spawn_blocking(move || conversation.resume(&id, endpoint_id.as_deref()))
+    ) -> Result<ResumeOutcome, ResumeRefusal> {
+        let (ai, inline) = (ai.inner().clone(), inline.inner().clone());
+        spawn_blocking(move || ai.resume(&key, &id, endpoint_id.as_deref(), &[inline.files()]))
             .await
-            .unwrap_or(Err(ResumeError::Unreadable))
+            .unwrap_or(Err(ResumeRefusal::Resume(ResumeError::Unreadable)))
     }
 
     /// The side panel's open conversation and the inline chat's are left alone.
