@@ -14,8 +14,8 @@ export function previewInlineApi(): FakeAi {
   let next = 1;
   let turn = 0;
   const send = fake.send;
-  fake.send = async (device, text, refs, confirm) => {
-    await send(device, text, refs, confirm);
+  fake.send = async (key, device, text, refs, confirm) => {
+    await send(key, device, text, refs, confirm);
     turn += 1;
     const [question, step, answer] = [next, next + 1, next + 2];
     next += 3;

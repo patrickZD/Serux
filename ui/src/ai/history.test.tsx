@@ -30,6 +30,7 @@ async function mount(
       api={api}
       device={null}
       deviceName={(id) => (id === "d1" ? "thor-dev" : null)}
+      convKey={null}
       running={false}
       activeId={null}
       onResumed={onResumed}
@@ -243,7 +244,7 @@ describe("history search", () => {
     vi.useFakeTimers();
     const api = createFakeHistory([listItem({ id: "a", title: "ethernet down" })]);
     render(
-      <HistoryView api={api} device={null} running={false} activeId={null} onResumed={vi.fn()} onClose={vi.fn()} />,
+      <HistoryView api={api} device={null} convKey={null} running={false} activeId={null} onResumed={vi.fn()} onClose={vi.fn()} />,
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -322,6 +323,38 @@ describe("resume from the list", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(onResumed).toHaveBeenCalled());
     expect(api.resumed).toEqual([{ id: "b" }]);
+  });
+
+  it("resumes into the current tab: the tab's key goes with the id", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    const { onResumed } = await mount(api, { convKey: "ssh:n210" });
+
+    fireEvent.click((await screen.findAllByRole("option"))[0] as HTMLElement);
+
+    await waitFor(() => expect(onResumed).toHaveBeenCalled());
+    expect(api.resumedKeys).toEqual(["ssh:n210"]);
+  });
+
+  it("says in the list that the conversation is open in another tab, and does not resume it", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    api.failResume({ kind: "in_use" });
+    const { onResumed } = await mount(api, { convKey: "ssh:n210" });
+
+    fireEvent.click((await screen.findAllByRole("option"))[0] as HTMLElement);
+
+    expect(await screen.findByText("This conversation is open in another tab.")).toBeTruthy();
+    expect(onResumed).not.toHaveBeenCalled();
+  });
+
+  it("says the tab's connection has closed when the backend no longer knows it", async () => {
+    const api = createFakeHistory([listItem({ id: "a" })]);
+    api.failResume({ kind: "unknown_connection" });
+    const { onResumed } = await mount(api, { convKey: "ssh:n210" });
+
+    fireEvent.click((await screen.findAllByRole("option"))[0] as HTMLElement);
+
+    expect(await screen.findByText("This tab's connection has closed.")).toBeTruthy();
+    expect(onResumed).not.toHaveBeenCalled();
   });
 
   it("does not take Enter while an input method is composing", async () => {
@@ -437,14 +470,14 @@ describe("delete and clear", () => {
     expect(api.removed).toEqual([]);
   });
 
-  it("says the same when the backend refuses with in_use", async () => {
+  it("says the conversation is open in another tab when the backend refuses to delete it with in_use", async () => {
     const api = createFakeHistory([listItem({ id: "a" })]);
     api.failRemove({ kind: "in_use" });
     await mount(api);
     const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("This is the open conversation. Start a new one first.")).toBeTruthy();
+    expect(await screen.findByText("This conversation is open in another tab.")).toBeTruthy();
   });
 
   it("clears the history after the confirmation and reports what could not be removed", async () => {

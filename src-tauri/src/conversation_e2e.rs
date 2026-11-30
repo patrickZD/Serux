@@ -40,6 +40,7 @@ struct E2eEnv {
     queue: AuditQueue,
     sessions: DeviceSessions,
     files: ConversationFiles,
+    modes: Arc<crate::mode_state::ModeBook>,
     vault: CredentialVault,
 }
 
@@ -58,6 +59,9 @@ impl Env for E2eEnv {
     }
     fn conversation(&self) -> &ConversationFiles {
         &self.files
+    }
+    fn modes(&self) -> &crate::mode_state::ModeBook {
+        &self.modes
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         Ok(self.vault.clone())
@@ -100,12 +104,14 @@ fn boot(home: &Path, vault: &CredentialVault, replies: Vec<Reply>, first: bool) 
         let now = datetime!(2026-11-22 10:00:00 UTC);
         sessions.open(&snapshot, conn(), now).unwrap();
     }
+    let modes = Arc::new(crate::mode_state::ModeBook::default());
     let env = Arc::new(E2eEnv {
         home: home.to_path_buf(),
         catalog,
         queue: AuditQueue::open(home).unwrap(),
         sessions,
-        files: ConversationFiles::new(home.to_path_buf()),
+        files: ConversationFiles::with_modes(home.to_path_buf(), Arc::clone(&modes)),
+        modes,
         vault: vault.clone(),
     });
     let rt = tokio::runtime::Builder::new_current_thread()

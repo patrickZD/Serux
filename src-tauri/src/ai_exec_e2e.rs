@@ -162,6 +162,7 @@ pub(super) fn start(replies: Vec<Reply>) -> (Rig, Arc<FakeConsole>) {
     private_endpoint(&r);
     let console = console();
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -306,7 +307,10 @@ fn ai_exec_e2e_a_connection_of_another_device_is_refused_and_nothing_is_sent() {
     r.send("run it there").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
     let results = tool_results(&r, 1);
-    assert!(results[0].2 && results[0].1.starts_with("错误：no_such_connection"));
+    // The read tools' sentence: the model cannot tell this connection from one
+    // that does not exist (ADR-0062 B14).
+    assert!(results[0].2, "{results:?}");
+    assert_eq!(results[0].1, serux_agent::tools::NOT_THIS_CONVERSATION);
     assert!(console.written().is_empty());
     assert!(action_events(&r).is_empty());
 }
@@ -408,6 +412,7 @@ fn ai_exec_e2e_ssh_exec_runs_the_command_on_its_own_channel_and_audits_it() {
     );
     private_endpoint(&r);
     let server = attach_ssh(&r);
+    r.bind(SSH_ID);
     r.send("what kernel?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -448,6 +453,7 @@ fn ai_exec_e2e_a_long_output_is_cut_and_the_rest_can_be_read_back_untrusted() {
     );
     private_endpoint(&r);
     attach_ssh(&r);
+    r.bind(SSH_ID);
     r.send("show the big log").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -459,9 +465,9 @@ fn ai_exec_e2e_a_long_output_is_cut_and_the_rest_can_be_read_back_untrusted() {
         "the order is in the omitted middle"
     );
 
-    // Read the middle back the way the tool does.
+    // Read the middle back the way the tool of the same tab does.
     let id = action_id_of(first);
-    let env: Arc<dyn Env> = r.env.clone();
+    let env: Arc<dyn Env> = r.tab().env.clone();
     let runner = AiExec::new(env, Arc::new(Plain), Arc::new(RefuseAll));
     let call = ReadActionOutput {
         action_id: id.clone(),
@@ -492,6 +498,9 @@ impl Redactor for Plain {
 
 #[path = "ai_audit_e2e.rs"]
 mod audit_e2e;
+
+#[path = "ai_bound_e2e.rs"]
+mod bound_e2e;
 
 #[path = "ai_canary_e2e.rs"]
 mod canary_e2e;

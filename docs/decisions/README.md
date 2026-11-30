@@ -80,3 +80,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0059](0059-custom-instructions.md) | 自定义指令：内置系统提示词之外，团队、个人、设备三层补充文字，对话内字节固定 | proposed | 2026-11-29 |
 | [ADR-0060](0060-cross-protocol-switch-keeps-context.md) | 跨协议换端点保留对话上下文：从本对话记录按新协议重建，失败才开新对话（修订 DESIGN §4.9.10 不变量 6） | accepted | 2026-11-29 |
 | [ADR-0061](0061-endpoint-model-list.md) | 端点下挂多个模型：获取模型列表、勾选放行、`/model` 按模型切换（`endpoints.toml` 升到 schema 2） | accepted | 2026-11-29 |
+| [ADR-0062](0062-conversation-bound-to-a-terminal-tab.md) | AI 对话绑定一个终端标签：AI 只读写这一个连接，切换标签侧栏跟着换，没有标签或本机终端用通用对话（修订 DESIGN §3.6 方案 A） | proposed | 2026-11-30 |

@@ -175,6 +175,10 @@
       "ask": "单次确认",
       "auto": "自动"
     },
+    "aiMark": {
+      "running": "运行中",
+      "waiting": "等你处理"
+    },
     "closeTab": "关闭 {{name}}",
     "collapse": "收起设备栏",
     "deviceList": "设备列表",
@@ -798,6 +802,7 @@
     "noConnection": "未连接设备",
     "noConnectionTip": "打开串口或 SSH 连接后，AI 才能读取设备。对话照常可用。",
     "refNeedsConnection": "需要先打开一个连接",
+    "general": "通用",
     "newChat": "新对话",
     "closeChat": "关闭对话",
     "closeChatBusy": "先停止回答",
@@ -1152,6 +1157,8 @@
     "inUse": "这是当前打开的对话，请先开始新对话。",
     "notFound": "这个对话已经不存在。",
     "unreadableError": "这个对话无法读取。",
+    "openElsewhere": "这个对话已在另一个标签里打开。",
+    "connectionClosed": "这个标签的连接已经关闭。",
     "notPortable": "这个对话使用了服务端压缩，只能用同一类端点继续。",
     "resumeFailed": "现在无法恢复，请稍后再试。",
     "deleteFailed": "现在无法删除，请稍后再试。",

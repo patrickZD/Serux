@@ -16,7 +16,6 @@ use serux_types::ids::EndpointId;
 use time::OffsetDateTime;
 
 use crate::catalog::{Catalog, CatalogError, CatalogState};
-use crate::conversation_sink::ConversationFiles;
 use crate::pending_events::{PendingFile, Queued};
 
 /// One audit event to append to a device's open session.
@@ -43,6 +42,10 @@ pub trait AuditSink {
     /// `device` is empty (`NO_DEVICE`) for a conversation without a device.
     fn append(&self, device: &str, entry: AuditEntry) -> Result<(), AuditError>;
 }
+
+/// Where the commands that change device settings write their audit events:
+/// the most recently used open conversation (ADR-0062 B18). Managed state.
+pub struct DeviceAuditSink(pub std::sync::Arc<dyn AuditSink + Send + Sync>);
 
 /// The `device` value of a conversation that has none.
 pub const NO_DEVICE: &str = "";
@@ -317,6 +320,9 @@ impl AuditSink for crate::device_session::DeviceSessions {
 pub struct ActionAudit<'a> {
     pub sink: &'a (dyn AuditSink + Sync),
     pub device: &'a str,
+    /// The conversation that asked; written as the optional `conversation_id`
+    /// payload key (DESIGN.md 4.13.3), omitted when `None`.
+    pub conversation: Option<&'a str>,
 }
 
 impl serux_console::ActionLog for ActionAudit<'_> {
@@ -326,6 +332,9 @@ impl serux_console::ActionLog for ActionAudit<'_> {
             // The store keeps `action_id` in the payload until the sinks take it as a field.
             map.insert("action_id".into(), serde_json::json!(event.action_id));
             map.insert("connection".into(), serde_json::json!(event.connection));
+            if let Some(id) = self.conversation {
+                map.insert("conversation_id".into(), serde_json::json!(id));
+            }
         }
         let entry = AuditEntry {
             ts: OffsetDateTime::now_utc(),
@@ -368,7 +377,6 @@ fn settings_from(form: AiForm) -> Result<AiSettings, CatalogError> {
 
 /// Tauri commands. They only forward to `AuditQueue` and `CatalogState`.
 mod commands {
-    use std::sync::Arc;
 
     use tauri::State;
 
@@ -380,11 +388,11 @@ mod commands {
         form: AiForm,
         catalog: State<'_, CatalogState>,
         queue: State<'_, AuditQueue>,
-        files: State<'_, Arc<ConversationFiles>>,
+        sink: State<'_, DeviceAuditSink>,
     ) -> Result<Catalog, CatalogError> {
         let settings = settings_from(form)?;
         let now = OffsetDateTime::now_utc();
-        Ok(queue.change_settings(&catalog, &**files, &id, settings, now)?)
+        Ok(queue.change_settings(&catalog, &*sink.0, &id, settings, now)?)
     }
 
     #[tauri::command]
@@ -393,10 +401,10 @@ mod commands {
         terms: Vec<String>,
         catalog: State<'_, CatalogState>,
         queue: State<'_, AuditQueue>,
-        files: State<'_, Arc<ConversationFiles>>,
+        sink: State<'_, DeviceAuditSink>,
     ) -> Result<Catalog, CatalogError> {
         let now = OffsetDateTime::now_utc();
-        Ok(queue.change_tag_terms(&catalog, &**files, &id, terms, now)?)
+        Ok(queue.change_tag_terms(&catalog, &*sink.0, &id, terms, now)?)
     }
 }
 
@@ -867,6 +875,7 @@ mod tests {
         let log = ActionAudit {
             sink: &sink,
             device: "thor",
+            conversation: None,
         };
 
         serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
@@ -889,6 +898,7 @@ mod tests {
             let log = ActionAudit {
                 sink: &sink,
                 device: "thor",
+                conversation: None,
             };
 
             let r = serux_console::execute(approved_ls(), plan_ls(), &*link, &log);
@@ -896,5 +906,38 @@ mod tests {
             assert!(matches!(r, Err(serux_console::ExecError::Audit)));
             assert!(link.written().is_empty());
         }
+    }
+
+    #[test]
+    fn audit_action_events_carry_conversation_id() {
+        use serux_transport::mem_link::ConsoleMode;
+        let sink = FakeSink::default();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let log = ActionAudit {
+            sink: &sink,
+            device: "thor",
+            conversation: Some("conv-1"),
+        };
+
+        serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
+
+        assert_eq!(sink.payload(0)["conversation_id"], "conv-1");
+        assert_eq!(sink.payload(1)["conversation_id"], "conv-1");
+    }
+
+    #[test]
+    fn audit_action_events_omit_conversation_id_when_there_is_none() {
+        use serux_transport::mem_link::ConsoleMode;
+        let sink = FakeSink::default();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let log = ActionAudit {
+            sink: &sink,
+            device: "thor",
+            conversation: None,
+        };
+
+        serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
+
+        assert!(sink.payload(1).get("conversation_id").is_none());
     }
 }

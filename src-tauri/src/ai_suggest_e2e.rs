@@ -41,12 +41,13 @@ fn console_with(commands: &[&str]) -> Arc<FakeConsole> {
 }
 
 fn switch_to(r: &Rig, mode: Mode) {
-    set_mode(&*r.env, &r.ai.conversation(), "thor-a", mode).expect("switch");
+    set_mode(&*r.env, &r.ai.mode_tabs("thor-a"), "thor-a", mode).expect("switch");
 }
 
-/// The answer of the model is on screen: the offers cut out of its text.
+/// The answer of the model is on screen: the offers cut out of its text, in
+/// the console's tab.
 fn offers_of_last_answer(r: &Rig) -> Vec<OfferView> {
-    let items = r.ai.conversation().snapshot().items;
+    let items = r.conv().snapshot().items;
     let id = items
         .iter()
         .rev()
@@ -55,11 +56,12 @@ fn offers_of_last_answer(r: &Rig) -> Vec<OfferView> {
             _ => None,
         })
         .expect("an answer");
-    offers(&*r.env, &r.ai.conversation(), id, "thor-a", Some(CONSOLE))
+    let tab = r.tab();
+    offers(&*tab.env, &tab.conversation, id, "thor-a", Some(CONSOLE))
 }
 
 fn click(r: &Rig, id: &str) -> ClickReply {
-    let exec = r.ai.outbound().click_exec("thor-a").expect("executor");
+    let exec = r.tab().outbound.click_exec("thor-a").expect("executor");
     r.rt.block_on(run_click(
         exec,
         "thor-a".into(),
@@ -89,6 +91,7 @@ fn with_answer(reply: Reply, console: &Arc<FakeConsole>, mode: Mode) -> Rig {
     let r = rig_with(vec![reply], Arc::new(RefuseAll));
     private_endpoint(&r);
     attach(&r, console);
+    r.bind(CONSOLE);
     switch_to(&r, mode);
     r.send("what should I run?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));

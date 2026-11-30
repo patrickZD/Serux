@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
   asOpError,
   type AiApi,
-  type AiEvent,
+  type ConvKey,
   type EndpointBrief,
   type OpErrorCode,
   type Reference,
@@ -11,10 +11,15 @@ import {
   type StopItem,
   type WebAnswer,
 } from "./api";
-import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
+import type { ApprovalAnswer, ApprovalCardData } from "./approval";
+import { isRunning, type ChatState } from "./chatState";
+import { createConversationStore, type ConversationStore } from "./conversationStore";
+import type { ReferenceCard } from "./references";
 
 /** What `useConversation` gives the panel. */
 export interface Conversation {
+  /** The key of the conversation drawn: the selected tab's connection id, or `null` (ADR-0062). */
+  convKey: ConvKey;
   /** `null` until the first snapshot arrives. */
   chat: ChatState | null;
   /** The device has an open connection. Only what touches a device needs one (DESIGN.md 3.6). */
@@ -45,6 +50,22 @@ export interface Conversation {
   answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
+  /** The text in the box. Each key has its own, so a switch of tabs and back keeps it. */
+  draft: string;
+  setDraft: (text: string) => void;
+  /** The cards waiting for the next message, each key its own. */
+  references: readonly ReferenceCard[];
+  setReferences: (cards: ReferenceCard[]) => void;
+  /** The approval cards of this conversation's tab that wait for the person (ADR-0062 B7). */
+  approvals: readonly ApprovalCardData[];
+  /** The answer to one of them; it goes with this conversation's key. */
+  answerApproval: (actionId: string, answer: ApprovalAnswer) => void;
+}
+
+/** Which of the window's conversations to draw: its store and the key of the selected tab. */
+export interface ConversationBinding {
+  store: ConversationStore;
+  key: ConvKey;
 }
 
 /** The default endpoint, read again whenever `version` changes. */
@@ -68,91 +89,81 @@ function useDefaultEndpoint(api: AiApi, version: number) {
 }
 
 /**
- * A snapshot has no times or models: those were noted by the window when the items
- * arrived. When it attaches again to the same conversation, what it knew about
- * the items still there is kept. Another conversation may reuse the item numbers,
- * so nothing is carried into it.
+ * The store and key to draw. Without a binding the hook keeps a store of its own with the one
+ * key `null`, as the inline chat does, and releases it when it goes. A bound store belongs to
+ * the window: the hook shows a key (attaching it the first time) and never releases it.
  */
-function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatState {
-  if (known === null || known.conversation === null || known.conversation !== fresh.conversation) {
-    return fresh;
-  }
-  const meta = { ...fresh.meta };
-  for (const item of fresh.items) {
-    const old = known.meta[item.itemId];
-    if (old !== undefined && meta[item.itemId] === undefined) {
-      meta[item.itemId] = old;
-    }
-  }
-  return { ...fresh, meta };
+function useBoundView(api: AiApi, binding: ConversationBinding | undefined) {
+  const own = useMemo(() => createConversationStore(api), [api]);
+  useEffect(() => () => own.dispose(), [own]);
+  const store = binding?.store ?? own;
+  const key = binding === undefined ? null : binding.key;
+  useEffect(() => store.ensure(key), [store, key]);
+  const view = useSyncExternalStore(store.subscribe, () => store.get(key));
+  return { store, key, view };
 }
 
-/**
- * The stream of the app's conversation: attach, buffer what comes before the
- * snapshot, then apply events in order. A gap in `seq` attaches again for a new
- * snapshot. The attach does not depend on a device or a connection; it is
- * released (`ai_detach`) on unmount and before every new attach.
- */
-function useStream(api: AiApi, generation: number, resync: () => void) {
-  const [chat, setChat] = useState<ChatState | null>(null);
-  // The newest state, so an event is applied once and not inside a state updater.
-  const latest = useRef<ChatState | null>(null);
-  const commit = useCallback((next: ChatState | null) => {
-    latest.current = next;
-    setChat(next);
-  }, []);
-  useEffect(() => {
-    let live = true;
-    let detach: (() => void) | null = null;
-    let ready = false;
-    const buffered: AiEvent[] = [];
-    const take = (e: AiEvent) => {
-      const cur = latest.current;
-      if (!live) {
-        return;
+/** Runs one operation of `key`; its refusal is kept with that key, not with the one shown later. */
+type Run = (key: ConvKey, act: () => Promise<void>) => Promise<boolean>;
+
+type Operations =
+  | "preview"
+  | "send"
+  | "stop"
+  | "retry"
+  | "continueSteps"
+  | "newChat"
+  | "answerWeb"
+  | "answerUserAction"
+  | "switchEndpoint"
+  | "setDraft"
+  | "setReferences"
+  | "answerApproval";
+
+/** What the panel can do with the conversation of `key`, through the store's commands. */
+function operations(store: ConversationStore, key: ConvKey, device: string | null, run: Run): Pick<Conversation, Operations> {
+  const api = store.api;
+  const clearStop = () => store.patch(key, { stopList: null });
+  return {
+    preview: (text, refs = []) => api.preview(key, device, text, refs),
+    // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
+    send: async (text, refs = [], confirmLarge = false) => {
+      if (text.trim() === "") {
+        return false;
       }
-      if (!ready || cur === null) {
-        buffered.push(e);
-        return;
-      }
-      const next = applyEvent(cur, e);
-      if (next === "resync") {
-        resync();
-      } else if (next !== cur) {
-        commit(next);
-      }
-    };
-    api
-      .attach(take)
-      .then((a) => {
-        detach = a.detach;
-        if (!live) {
-          a.detach();
-          return;
-        }
-        const first = buffered.reduce<ChatState>((s, e) => {
-          const next = applyEvent(s, e);
-          return next === "resync" ? s : next;
-        }, withKnownMeta(fromSnapshot(a.snapshot), latest.current));
-        ready = true;
-        commit(first);
-      })
-      .catch(() => {
-        // Without a snapshot the panel stays empty; the next attach tries again.
+      clearStop();
+      return run(key, () => api.send(key, device, text, refs, confirmLarge));
+    },
+    stop: async (interrupt = false) => {
+      await run(key, async () => {
+        const list = await api.stop(key, interrupt);
+        store.patch(key, { stopList: list.length > 0 ? list : null });
       });
-    return () => {
-      live = false;
-      detach?.();
-    };
-  }, [api, generation, resync, commit]);
-  return { chat };
+    },
+    retry: async () => {
+      clearStop();
+      await run(key, () => api.retry(key));
+    },
+    continueSteps: async () => void (await run(key, () => api.continueSteps(key))),
+    newChat: async () => {
+      clearStop();
+      await run(key, () => api.newChat(key));
+    },
+    answerWeb: async (callId, answer) => void (await run(key, () => api.answerWeb(key, callId, answer))),
+    answerUserAction: async (callId, done, text) =>
+      void (await run(key, () => api.answerUserAction(key, callId, done, text))),
+    switchEndpoint: (id) => run(key, () => api.switchEndpoint(key, id)),
+    setDraft: (draft) => store.patch(key, { draft }),
+    setReferences: (references) => store.patch(key, { references }),
+    answerApproval: (actionId, answer) => store.answerApproval(key, actionId, answer),
+  };
 }
 
 /**
- * The app's conversation (DESIGN.md 3.6, 4.9.9, 4.9.13), held as chat items fed
- * by the event stream. The conversation does not depend on the connection: it
- * goes on when the last one closes and is not replaced when one opens. Only
- * `hasConnection` changes what the panel offers. Terminal bytes never come here.
+ * A conversation of the window (DESIGN.md 3.6, 4.9.9, 4.9.13), held as chat items fed by its
+ * event stream. With a binding it is the selected tab's conversation in the window's store
+ * (ADR-0062); without one, a single conversation of its own. It does not depend on the
+ * connection: only `hasConnection` changes what the panel offers. Terminal bytes never come here.
  */
 export function useConversation(
   api: AiApi,
@@ -160,66 +171,45 @@ export function useConversation(
   device: string | null,
   connectionOpen: boolean,
   endpointsVersion: number,
+  binding?: ConversationBinding,
 ): Conversation {
-  const [generation, setGeneration] = useState(0);
-  const [opError, setOpError] = useState<OpErrorCode | null>(null);
+  const { store, key, view } = useBoundView(api, binding);
   const [refusedNoEndpoint, setRefusedNoEndpoint] = useState(false);
-  const [stopList, setStopList] = useState<StopItem[] | null>(null);
-  const resync = useCallback(() => setGeneration((g) => g + 1), []);
-  const { chat } = useStream(api, generation, resync);
   const fallback = useDefaultEndpoint(api, endpointsVersion);
 
   useEffect(() => setRefusedNoEndpoint(false), [endpointsVersion]);
 
-  const run = useCallback(async (act: () => Promise<void>): Promise<boolean> => {
-    setOpError(null);
-    try {
-      await act();
-      return true;
-    } catch (reason) {
-      const code = asOpError(reason).code;
-      setOpError(code);
-      setRefusedNoEndpoint(code === "no_endpoint");
-      return false;
-    }
-  }, []);
+  const run = useCallback<Run>(
+    async (at, act) => {
+      store.patch(at, { opError: null });
+      try {
+        await act();
+        return true;
+      } catch (reason) {
+        const code = asOpError(reason).code;
+        store.patch(at, { opError: code });
+        // No endpoint is the window's state, not one conversation's.
+        setRefusedNoEndpoint(code === "no_endpoint");
+        return false;
+      }
+    },
+    [store],
+  );
 
+  const chat = view.chat;
   return {
+    convKey: key,
     chat,
     hasConnection: connectionOpen,
     canRefer: connectionOpen,
     running: chat !== null && isRunning(chat),
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
-    opError,
-    preview: (text, refs = []) => api.preview(device, text, refs),
-    // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
-    send: async (text, refs = [], confirmLarge = false) => {
-      if (text.trim() === "") {
-        return false;
-      }
-      setStopList(null);
-      return run(() => api.send(device, text, refs, confirmLarge));
-    },
-    stopList,
-    stop: async (interrupt = false) => {
-      await run(async () => {
-        const list = await api.stop(interrupt);
-        setStopList(list.length > 0 ? list : null);
-      });
-    },
-    retry: async () => {
-      setStopList(null);
-      await run(() => api.retry());
-    },
-    continueSteps: async () => void (await run(() => api.continueSteps())),
-    newChat: async () => {
-      setStopList(null);
-      await run(() => api.newChat());
-    },
-    answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
-    answerUserAction: async (callId, done, text) =>
-      void (await run(() => api.answerUserAction(callId, done, text))),
-    switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
+    opError: view.opError,
+    stopList: view.stopList,
+    draft: view.draft,
+    references: view.references,
+    approvals: view.approvals,
+    ...operations(store, key, device, run),
   };
 }

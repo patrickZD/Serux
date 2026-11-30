@@ -24,11 +24,12 @@ use crate::conversation_sink::ConversationFiles;
 #[path = "rules_commands_tests.rs"]
 mod tests;
 
-/// Where the rules are kept.
+/// Where the rules are kept. `files` are the files of every open conversation:
+/// each keeps its own session rules (ADR-0062 B16).
 pub struct Stores<'a> {
     pub home: &'a Path,
     pub catalog: &'a CatalogState,
-    pub files: &'a ConversationFiles,
+    pub files: Vec<&'a ConversationFiles>,
     pub queue: &'a AuditQueue,
 }
 
@@ -103,6 +104,18 @@ fn stored_of(rule: &Rule) -> StoredRule {
     }
 }
 
+/// The session rules of every open conversation, one per id: the first
+/// conversation that has an id gives its row (ADR-0062 B16).
+fn session_rules(s: &Stores<'_>) -> Vec<Rule> {
+    let mut rules: Vec<Rule> = Vec::new();
+    for rule in s.files.iter().flat_map(|f| f.session_rules()) {
+        if rules.iter().all(|r| r.id != rule.id) {
+            rules.push(rule);
+        }
+    }
+    rules
+}
+
 /// Every rule a person can delete, by layer: user, then device, then session.
 pub fn list(s: &Stores<'_>) -> RulesView {
     let (user, problem) = match serux_store::rules::load(s.home) {
@@ -122,8 +135,7 @@ pub fn list(s: &Stores<'_>) -> RulesView {
         }
     }
     rows.extend(
-        s.files
-            .session_rules()
+        session_rules(s)
             .iter()
             .map(|r| row_of(&stored_of(r), "session")),
     );
@@ -154,14 +166,22 @@ fn find(
                 .and_then(|d| d.rules.into_iter().find(|r| r.id == id))
                 .map(|r| (r, device.to_owned()))
         }
-        _ => s
-            .files
-            .session_rules()
+        _ => session_rules(s)
             .iter()
             .find(|r| r.id == id)
             .map(|r| (stored_of(r), NO_DEVICE.to_owned())),
     };
     found.ok_or(RuleError::NotFound)
+}
+
+/// Every open conversation that has the id loses it (B16). Not `any`: that
+/// would stop at the first one.
+fn remove_session_rule(s: &Stores<'_>, id: &str) -> bool {
+    let mut gone = false;
+    for files in &s.files {
+        gone |= files.remove_session_rule(id);
+    }
+    gone
 }
 
 fn take_out(s: &Stores<'_>, layer: RuleLayer, device: &str, id: &str) -> Result<(), RuleError> {
@@ -173,7 +193,7 @@ fn take_out(s: &Stores<'_>, layer: RuleLayer, device: &str, id: &str) -> Result<
                 .remove_device_rule(&device, id)
                 .map_err(|_| RuleError::Store)?
         }
-        _ => s.files.remove_session_rule(id),
+        _ => remove_session_rule(s, id),
     };
     if gone {
         Ok(())
@@ -219,47 +239,51 @@ mod commands {
     use tauri::State;
 
     use super::{list, remove, RuleError, RulesView, Stores};
+    use crate::ai_commands::AiState;
     use crate::audit_queue::AuditQueue;
     use crate::catalog::CatalogState;
-    use crate::conversation_sink::ConversationFiles;
     use crate::device_session::DeviceSessions;
 
     fn home() -> Result<std::path::PathBuf, RuleError> {
         serux_store::home::serux_home().map_err(|_| RuleError::Store)
     }
 
-    /// The rules of the user, device and session layers.
+    /// The rules of the user, device and session layers. The session rows are
+    /// those of every open conversation.
     #[tauri::command]
     pub fn rules_list(
         catalog: State<'_, CatalogState>,
-        files: State<'_, Arc<ConversationFiles>>,
+        ai: State<'_, AiState>,
         queue: State<'_, AuditQueue>,
     ) -> Result<RulesView, RuleError> {
         let home = home()?;
+        let tabs = ai.tabs();
         Ok(list(&Stores {
             home: &home,
             catalog: &catalog,
-            files: &files,
+            files: tabs.iter().map(|t| t.files()).collect(),
             queue: &queue,
         }))
     }
 
-    /// Delete a rule of the user, device or session layer (F-PERM-07).
+    /// Delete a rule of the user, device or session layer (F-PERM-07). A
+    /// session rule goes from every open conversation that has its id.
     #[tauri::command]
     pub fn rules_remove(
         layer: String,
         device: Option<String>,
         id: String,
         catalog: State<'_, CatalogState>,
-        files: State<'_, Arc<ConversationFiles>>,
+        ai: State<'_, AiState>,
         queue: State<'_, AuditQueue>,
         sessions: State<'_, Arc<DeviceSessions>>,
     ) -> Result<RulesView, RuleError> {
         let home = home()?;
+        let tabs = ai.tabs();
         let stores = Stores {
             home: &home,
             catalog: &catalog,
-            files: &files,
+            files: tabs.iter().map(|t| t.files()).collect(),
             queue: &queue,
         };
         remove(&stores, &**sessions, &layer, device.as_deref(), &id)

@@ -310,6 +310,7 @@ async fn login(
     let audit = ActionAudit {
         sink: &*rig.sessions,
         device: "thor-a",
+        conversation: None,
     };
     run_login(
         approved(),

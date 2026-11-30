@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi, EndpointOption, WebAnswer } from "./api";
+import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -22,6 +22,7 @@ import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
 import type { ChatState } from "./chatState";
+import type { ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
@@ -31,6 +32,13 @@ import { SuggestHostProvider } from "./suggest";
 
 export interface AiPanelProps {
   api: AiApi;
+  /**
+   * The window's conversations, one per tab (ADR-0062), and the key of the one to draw: the
+   * selected tab's connection id, or `null` for the general conversation. Without a store the
+   * panel keeps the general conversation only.
+   */
+  store?: ConversationStore;
+  convKey?: ConvKey;
   /** The history list and resume; the live commands when not given. */
   history?: HistoryApi;
   /** The checkpoint commands of the rollback dot (T147); the live commands when not given. */
@@ -51,7 +59,10 @@ export interface AiPanelProps {
   onToggle: () => void;
   /** Opens the settings at the model endpoints section. */
   onOpenSettings: () => void;
-  /** Quoted terminal text for the next message. Owned above, so it survives a change of tab (T60). */
+  /**
+   * Quoted terminal text for the next message, when it is owned above (T60). Without it the cards
+   * are the conversation's, kept per key in the store.
+   */
   references?: readonly ReferenceCard[];
   onReferencesChange?: (next: ReferenceCard[]) => void;
   /** Takes the person to the quoted text in its terminal; `false` when there is no such terminal. */
@@ -96,16 +107,21 @@ function statusOf(chat: ChatState): string | null {
  * The open conversation as a tag with a close button, like a tab. Closing is the
  * same call as "New chat": the conversation stays in the history and the panel is
  * empty again. It is not offered while a turn runs, and not for an empty chat.
- * The title is the first message as text (RL-15); reference cards alone give none.
+ * The title is the bound connection's name, then the first message as text (RL-15):
+ * `n210-ssh · 网关 ping 不通`; the general conversation says "General" (ADR-0062).
+ * Reference cards alone give no message. A tab's empty conversation shows the name
+ * only; the general one shows no tag until it has a message.
  */
-function ChatTag({ conv }: { conv: Conversation }) {
+function ChatTag({ conv, place }: { conv: Conversation; place: string | null }) {
   const { t } = useTranslation();
   const first = conv.chat?.items.find((x) => x.kind === "user");
-  if (conv.chat === null || first === undefined) {
+  const empty = conv.chat === null || first === undefined;
+  if (empty && (conv.convKey === null || place === null)) {
     return null;
   }
-  const text = first.kind === "user" ? first.text.trim() : "";
-  const title = text === "" ? t("ai.newChat") : text;
+  const text = first?.kind === "user" ? first.text.trim() : "";
+  const message = empty ? null : text === "" ? t("ai.newChat") : text;
+  const title = [place, message].filter((part) => part !== null).join(" · ");
   const label = conv.running ? t("ai.closeChatBusy") : t("ai.closeChat");
   return (
     <div className="srx-ai__tabs">
@@ -116,16 +132,18 @@ function ChatTag({ conv }: { conv: Conversation }) {
         <span className="srx-ai__chattitle" aria-hidden="true">
           {title}
         </span>
-        <button
-          type="button"
-          className="srx-ai__chatx"
-          title={label}
-          aria-label={t("ai.closeChat")}
-          disabled={conv.running}
-          onClick={() => void conv.newChat()}
-        >
-          <Icon name="close" size={12} />
-        </button>
+        {!empty && (
+          <button
+            type="button"
+            className="srx-ai__chatx"
+            title={label}
+            aria-label={t("ai.closeChat")}
+            disabled={conv.running}
+            onClick={() => void conv.newChat()}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        )}
       </span>
     </div>
   );
@@ -344,12 +362,15 @@ function useEndpointOptions(api: AiApi, version: number): EndpointOption[] {
  */
 export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
-  const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
+  const binding = props.store === undefined ? undefined : { store: props.store, key: props.convKey ?? null };
+  const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion, binding);
+  const references = props.references ?? conv.references;
+  const onReferencesChange = props.references === undefined ? conv.setReferences : props.onReferencesChange;
   // `null` is closed; the text goes into the search box (`/resume words`).
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
-  const approvals = useApprovals(props.api);
+  const approvals = useApprovals(conv);
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -371,15 +392,19 @@ export function AiPanel(props: AiPanelProps) {
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
-  // The cards belong to the conversation they were collected for: a new or resumed one starts without them.
-  const seenId = useRef<string | null>(null);
+  // The cards belong to the conversation they were collected for: a new or resumed one starts
+  // without them. Another tab's conversation is not a replacement (ADR-0062); the store empties
+  // the cards it keeps itself, so this is for cards owned above.
+  const seen = useRef<{ key: ConvKey; id: string | null }>({ key: conv.convKey, id: null });
   useEffect(() => {
-    if (seenId.current !== null && conversationId !== null && conversationId !== seenId.current) {
+    const was = seen.current;
+    const sameKey = was.key === conv.convKey;
+    if (sameKey && was.id !== null && conversationId !== null && conversationId !== was.id) {
       props.onReferencesChange?.([]);
     }
-    seenId.current = conversationId ?? seenId.current;
+    seen.current = { key: conv.convKey, id: conversationId ?? (sameKey ? was.id : null) };
     // Only a change of the conversation clears; the callback is not a trigger.
-  }, [conversationId]);
+  }, [conversationId, conv.convKey]);
   // The endpoint in use: the conversation's, else the one saved for the device, else the default.
   const saved = options.find((o) => o.id === props.deviceEndpoint);
   const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
@@ -404,7 +429,7 @@ export function AiPanel(props: AiPanelProps) {
   const host =
     props.modeApi === undefined
       ? null
-      : { api: props.modeApi, mode: props.mode ?? null, device: props.device, connection: props.connectionId ?? null };
+      : { api: props.modeApi, mode: props.mode ?? null, key: conv.convKey };
   return (
     <SuggestHostProvider host={host}>
     {/* `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
@@ -418,7 +443,10 @@ export function AiPanel(props: AiPanelProps) {
         mode={props.mode ?? null}
         onMode={props.onMode}
       />
-      <ChatTag conv={conv} />
+      <ChatTag
+        conv={conv}
+        place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
+      />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
@@ -429,8 +457,8 @@ export function AiPanel(props: AiPanelProps) {
           <Composer
             conv={conv}
             panelRef={panelRef}
-            references={props.references}
-            onReferencesChange={props.onReferencesChange}
+            references={references}
+            onReferencesChange={onReferencesChange}
             onJump={props.onJumpReference}
             focusInput={props.focusInput}
             onFocusDone={props.onFocusDone}
@@ -464,6 +492,7 @@ export function AiPanel(props: AiPanelProps) {
           initialQuery={historyQuery}
           device={props.device}
           deviceName={props.deviceName}
+          convKey={conv.convKey}
           running={conv.running}
           activeId={conv.chat?.conversation ?? null}
           onResumed={() => setHistoryQuery(null)}

@@ -1,13 +1,18 @@
 //! The checkpoint commands for the rollback dialog (T146, DESIGN.md 4.13.3,
 //! AC-30, AC-182). The window sends ids, never paths. A rollback is the open
-//! conversation's: list, count and roll back all refuse another id.
+//! conversation's: list, count and roll back all refuse another id. Each
+//! command takes the tab `key` and works on that tab's files (ADR-0062).
+
+use std::sync::Arc;
 
 use serde::Serialize;
 use serux_agent::{Conversation, ResumeError, ResumeOutcome};
 use serux_store::checkpoint::Impact;
 
+use crate::ai_commands::AiState;
 use crate::checkpoint_state::CheckpointView;
 use crate::conversation_commands::CommandError;
+use crate::conversation_hub::{Key, Tab};
 use crate::conversation_sink::ConversationFiles;
 use serux_agent::ports::Refusal;
 
@@ -63,22 +68,27 @@ pub fn run_rollback(
     }
 }
 
+/// The tab whose files a checkpoint command reads (ADR-0062): `key` is the
+/// connection id, none for the general conversation. A key with no open
+/// conversation is `NotOpen`, as another conversation's id is.
+pub(crate) fn tab_of(ai: &AiState, key: &Key) -> Result<Arc<Tab>, CommandError> {
+    ai.tab(key).map_err(|_| CommandError::NotOpen)
+}
+
 mod commands {
     use super::*;
-    use std::sync::Arc;
     use tauri::async_runtime::spawn_blocking;
     use tauri::State;
 
-    use crate::ai_commands::AiState;
-
-    /// The checkpoints of the open conversation, oldest first.
+    /// The checkpoints of the tab's open conversation, oldest first.
     #[tauri::command]
     pub async fn checkpoint_list(
+        key: Option<String>,
         conversation_id: String,
-        files: State<'_, Arc<ConversationFiles>>,
+        ai: State<'_, AiState>,
     ) -> Result<Vec<CheckpointView>, CommandError> {
-        let files = files.inner().clone();
-        spawn_blocking(move || files.checkpoint_list(&conversation_id))
+        let tab = tab_of(&ai, &key)?;
+        spawn_blocking(move || tab.files().checkpoint_list(&conversation_id))
             .await
             .unwrap_or(Err(CommandError::Failed))
     }
@@ -87,29 +97,37 @@ mod commands {
     /// dialog (AC-182).
     #[tauri::command]
     pub async fn checkpoint_impact(
+        key: Option<String>,
         conversation_id: String,
         checkpoint_id: String,
-        files: State<'_, Arc<ConversationFiles>>,
+        ai: State<'_, AiState>,
     ) -> Result<Impact, CommandError> {
-        let files = files.inner().clone();
-        spawn_blocking(move || files.checkpoint_impact(&conversation_id, &checkpoint_id))
-            .await
-            .unwrap_or(Err(CommandError::Failed))
+        let tab = tab_of(&ai, &key)?;
+        spawn_blocking(move || {
+            tab.files()
+                .checkpoint_impact(&conversation_id, &checkpoint_id)
+        })
+        .await
+        .unwrap_or(Err(CommandError::Failed))
     }
 
     /// Roll back to a checkpoint. Needs an idle conversation: a running turn or
     /// a pending approval is stopped first (T147).
     #[tauri::command]
     pub async fn checkpoint_rollback(
+        key: Option<String>,
         conversation_id: String,
         checkpoint_id: String,
-        files: State<'_, Arc<ConversationFiles>>,
         ai: State<'_, AiState>,
     ) -> Result<RollbackReply, RollbackError> {
-        let files = files.inner().clone();
-        let conversation = ai.conversation();
+        let tab = tab_of(&ai, &key).map_err(RollbackError::Files)?;
         spawn_blocking(move || {
-            run_rollback(&files, &conversation, &conversation_id, &checkpoint_id)
+            run_rollback(
+                tab.files(),
+                &tab.conversation,
+                &conversation_id,
+                &checkpoint_id,
+            )
         })
         .await
         .unwrap_or(Err(RollbackError::Files(CommandError::Failed)))

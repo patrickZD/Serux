@@ -2,10 +2,11 @@
 //! `TerminalReader` over the live models of T62 and the session record on disk,
 //! and the builder of the tools' redactor.
 //!
-//! Reads are by device: a connection of another device and one that does not
-//! exist give the same answer (AC-70). Nothing here sends a byte to a device
-//! (RL-01). What is read is raw device text; the tools redact it before it
-//! reaches the model (RL-03, RL-08).
+//! Reads are by device, and a conversation bound to a tab reads that one
+//! connection only (ADR-0062 B2): a connection out of scope and one that does
+//! not exist give the same answer (AC-70, AC-185). Nothing here sends a byte
+//! to a device (RL-01). What is read is raw device text; the tools redact it
+//! before it reaches the model (RL-03, RL-08).
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -50,6 +51,11 @@ pub trait ReaderSource: Send + Sync + 'static {
     fn console_info(&self, _device: &str) -> Vec<ConsoleInfo> {
         Vec::new()
     }
+    /// The connection the conversation is bound to (ADR-0062 B2); `None` for
+    /// the general conversation, which reads every connection of its device.
+    fn bound_connection(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// The running app's sessions, reached through `Env`.
@@ -84,6 +90,10 @@ impl ReaderSource for EnvSource {
                 console_info_of(&c.id, is_ssh, terminals)
             })
             .collect()
+    }
+
+    fn bound_connection(&self) -> Option<&str> {
+        self.0.bound_connection()
     }
 }
 
@@ -130,11 +140,21 @@ impl<S: ReaderSource> AiReader<S> {
     pub fn new(source: S) -> Self {
         Self { source }
     }
+
+    /// A bound conversation reads its own connection and no other, not even
+    /// another connection of the same device (ADR-0062 B2). The answer is the
+    /// one an unknown connection gets. The device check still follows.
+    fn in_scope(&self, connection: &str) -> Result<(), ReadFail> {
+        match self.source.bound_connection() {
+            Some(bound) if bound != connection => Err(ReadFail::NotThisConversation),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn denied(error: ReadError) -> ReadFail {
     match error {
-        ReadError::NotThisDevice => ReadFail::NotThisDevice,
+        ReadError::NotThisDevice => ReadFail::NotThisConversation,
     }
 }
 
@@ -164,6 +184,7 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         let rows = self.source.models().list(device);
         let info = self.source.console_info(device);
         rows.into_iter()
+            .filter(|c| self.in_scope(&c.id).is_ok())
             .map(|c| {
                 let mut row = ConnectionRow::new(&c.id, c.rows, c.cols);
                 if let Some(i) = info.iter().find(|i| i.id == c.id) {
@@ -177,7 +198,12 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
             .collect()
     }
 
+    fn is_bound(&self) -> bool {
+        self.source.bound_connection().is_some()
+    }
+
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
+        self.in_scope(connection)?;
         let read = self
             .source
             .models()
@@ -196,6 +222,7 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         connection: &str,
         wanted: LinesWanted,
     ) -> Result<LinesText, ReadFail> {
+        self.in_scope(connection)?;
         let models = self.source.models();
         let read = match wanted {
             LinesWanted::Last(n) => models.recent_lines(device, connection, n),
@@ -216,8 +243,10 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         spec: &SearchSpec,
         should_stop: &mut dyn FnMut() -> bool,
     ) -> Result<SearchText, ReadFail> {
-        // Same door as every other read: the connection must be one of this
-        // device's open connections before its record is touched.
+        // Same door as every other read: the connection must be in the
+        // conversation's scope and one of this device's open connections
+        // before its record is touched.
+        self.in_scope(connection)?;
         self.source
             .models()
             .get(device, connection)

@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 
 use serde_json::json;
 use serux_agent::redact::{CustomMap, RedactorConfig};
-use serux_agent::tools::{ReadTool, ToolOutput, NOT_THIS_DEVICE, READ_CANCELLED};
+use serux_agent::tools::{ReadTool, ToolOutput, NOT_THIS_CONVERSATION, READ_CANCELLED};
 use serux_store::frame_writer::FrameWriter;
 use serux_store::session_dir::{conn_log_file_name, create};
 use serux_store::testutil::TempDir;
@@ -29,9 +29,15 @@ struct Source {
     session: Option<String>,
     /// What the fake registry of consoles says about each connection.
     console: Vec<ConsoleInfo>,
+    /// The tab the conversation is bound to; `None` for the general one.
+    bound: Option<String>,
 }
 
 impl ReaderSource for Source {
+    fn bound_connection(&self) -> Option<&str> {
+        self.bound.as_deref()
+    }
+
     fn models(&self) -> &TermModels {
         &self.models
     }
@@ -63,6 +69,7 @@ fn source() -> Source {
         home: TempDir::new(),
         session: None,
         console: Vec::new(),
+        bound: None,
     }
 }
 
@@ -185,16 +192,73 @@ async fn another_devices_connection_is_refused_and_not_listed() {
     let missing = json!({"connection": "ssh:nowhere", "view": "screen"});
     let read = call(&env, "read_terminal", foreign).await;
     assert!(read.is_error);
-    assert_eq!(read.text, NOT_THIS_DEVICE);
+    assert_eq!(read.text, NOT_THIS_CONVERSATION);
     assert_eq!(read, call(&env, "read_terminal", missing).await);
     let search = json!({"connection": "ssh:10-0-0-2", "pattern": "secret"});
     assert_eq!(
         call(&env, "search_terminal", search).await.text,
-        NOT_THIS_DEVICE
+        NOT_THIS_CONVERSATION
     );
     let list = call(&env, "list_connections", json!({})).await;
     assert!(list.text.contains(CONN));
     assert!(!list.text.contains("10-0-0-2"), "{}", list.text);
+}
+
+// ---- a conversation bound to one tab (ADR-0062 B2) ---------------------------
+
+/// The other connection of `thor-a`. The serial line and the SSH connection are
+/// two tabs, so two conversations.
+const SIBLING: &str = "ssh:10-0-0-1";
+
+/// `source()` with `SIBLING` open too, the conversation bound to `bound`.
+fn bound_to(bound: &str) -> Source {
+    let mut source = source();
+    source.models.insert(TermModel::new(DEV, SIBLING));
+    source.bound = Some(bound.to_owned());
+    source
+}
+
+#[tokio::test]
+async fn bound_list_connections_returns_only_the_bound_connection() {
+    let (env, _) = env_for(bound_to(SIBLING), &[]);
+    let out = call(&env, "list_connections", json!({})).await;
+    assert!(out.text.contains(SIBLING), "{}", out.text);
+    assert!(!out.text.contains(CONN), "{}", out.text);
+    assert_eq!(out.summary, "1 个连接");
+}
+
+#[tokio::test]
+async fn read_terminal_of_the_same_devices_other_connection_is_refused() {
+    let source = bound_to(SIBLING);
+    feed(&source, DEV, CONN, b"text of the serial line\r\n");
+    let (env, _) = env_for(source, &[]);
+    for input in [
+        json!({"connection": CONN, "view": "screen"}),
+        json!({"connection": CONN, "view": "lines"}),
+    ] {
+        let out = call(&env, "read_terminal", input).await;
+        assert!(out.is_error);
+        assert_eq!(out.text, NOT_THIS_CONVERSATION);
+    }
+    let own = json!({"connection": SIBLING, "view": "screen"});
+    let own = call(&env, "read_terminal", own).await;
+    assert!(!own.is_error, "{}", own.text);
+}
+
+#[tokio::test]
+async fn search_terminal_of_another_connection_is_refused_with_the_same_text() {
+    let mut source = bound_to(SIBLING);
+    // The other connection's record really holds the pattern.
+    record(&mut source, &[(t0(), "kernel panic".to_owned())]);
+    let (env, _) = env_for(source, &[]);
+    let search = |connection: &str| json!({"connection": connection, "pattern": "panic"});
+    let other = call(&env, "search_terminal", search(CONN)).await;
+    let missing = call(&env, "search_terminal", search("com:nowhere")).await;
+    let foreign = call(&env, "search_terminal", search("ssh:10-0-0-2")).await;
+    assert!(other.is_error);
+    assert_eq!(other.text, NOT_THIS_CONVERSATION);
+    assert_eq!(other, missing);
+    assert_eq!(other, foreign);
 }
 
 // Maintainer 2026-11-30: a serial console that had printed nothing was listed as

@@ -44,7 +44,11 @@ pub enum Rejection {
     ObserveMode,
     SingleLine(String),
     AuditFailed,
+    /// The connection went away between the check and the send.
     NoSuchConnection,
+    /// Not the connection this conversation is bound to, or no connection at
+    /// all: the two look the same to the model (ADR-0062 B14).
+    NotThisConversation,
     Busy,
     RollbackRequired,
     /// `wait_for`: the pattern is not a regular expression.
@@ -173,6 +177,8 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         Rejection::NoSuchConnection => {
             "错误：no_such_connection。没有这个连接，命令未发送。".to_owned()
         }
+        // Word for word the read tools' answer (ADR-0062 B14).
+        Rejection::NotThisConversation => crate::tools::NOT_THIS_CONVERSATION.to_owned(),
         Rejection::Busy => "错误：busy。这个连接上有动作在执行，命令未发送。".to_owned(),
         Rejection::RollbackRequired => {
             "错误：rollback_required。这条命令会改动设备，必须填写 rollback，命令未发送。"

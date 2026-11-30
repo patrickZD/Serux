@@ -115,7 +115,8 @@ export function Composer({
 }) {
   const { t } = useTranslation();
   const ids = useId();
-  const [draft, setDraft] = useState("");
+  // The draft is the conversation's (one per tab, DESIGN.md 3.6), so a switch of tabs and back keeps it.
+  const { draft, setDraft } = conv;
   const [cursor, setCursor] = useState(0);
   const [active, setActive] = useState(0);
   // The draft the person closed the menu on; any other text opens it again.
@@ -140,6 +141,19 @@ export function Composer({
       onFocusDone?.();
     }
   }, [focusInput, onFocusDone]);
+  const guard = useGuardedSend(conv);
+  const convKey = conv.convKey;
+  useEffect(() => {
+    // Another tab's conversation: the menus, notes and a pending size question were about the last one.
+    setCursor(draft.length);
+    setActive(0);
+    setClosedOn(null);
+    setUnknown(null);
+    setJumpFailed(false);
+    guard.cancel();
+    guard.clearProblem();
+    // Only a change of key resets; the draft read here is the new key's.
+  }, [convKey]);
   const locked = conv.chat === null;
   const found = menuItems(draft, cursor);
   const items = found !== null && closedOn !== draft ? found : null;
@@ -164,7 +178,6 @@ export function Composer({
     box?.focus();
     window.requestAnimationFrame(() => box?.setSelectionRange(mark === "@" ? at + 1 : 1, mark === "@" ? at + 1 : 1));
   };
-  const guard = useGuardedSend(conv);
   const mention = useMention({
     api: mentionApi,
     device,

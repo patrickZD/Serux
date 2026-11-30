@@ -126,6 +126,9 @@ describe("checkpoint: the rollback dot and question (T147, AC-182)", () => {
 
     const fold = await screen.findByRole("button", { name: "2 skipped" });
     expect(checkpoints.rolledBack).toEqual([["c1", "cp-2"]]);
+    // The panel without a tab is the general conversation: every call names it (ADR-0062).
+    expect(checkpoints.keys.every((k) => k === null)).toBe(true);
+    expect(checkpoints.keys.length).toBeGreaterThan(0);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("second answer")).toBeNull();
     expect(fold.getAttribute("aria-expanded")).toBe("false");

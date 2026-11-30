@@ -1,7 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Item } from "./api";
+import type { ConvKey, Item } from "./api";
+import { createConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
 import { useConversation } from "./useConversation";
 
@@ -322,5 +323,91 @@ describe("a conversation does not depend on the connection (DESIGN.md 3.6, AC-89
 
     expect(api.sentDevices).toEqual(["thor", "other", null]);
     expect(api.attaches).toBe(1);
+  });
+});
+
+// ADR-0062, DESIGN.md 3.6 "窗口里的行为": the hook draws the key it is given from the window's store.
+describe("useConversation over the window's store", () => {
+  async function shared() {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", items: [user(1, "in A")] }), "A");
+    api.setSnapshot(blankSnapshot({ conversation: "cb", items: [user(1, "in B")] }), "B");
+    const store = createConversationStore(api);
+    const hook = renderHook((p: { convKey: ConvKey }) => useConversation(api, "thor", true, 0, { store, key: p.convKey }), {
+      initialProps: { convKey: "A" as ConvKey },
+    });
+    await waitFor(() => expect(hook.result.current.chat?.items).toEqual([user(1, "in A")]));
+    return { api, store, hook };
+  }
+
+  it("shows the conversation of the key, and another key's after a switch, attaching each once", async () => {
+    const { api, hook } = await shared();
+
+    hook.rerender({ convKey: "B" });
+    await waitFor(() => expect(hook.result.current.chat?.items).toEqual([user(1, "in B")]));
+    hook.rerender({ convKey: "A" });
+
+    expect(hook.result.current.chat?.items).toEqual([user(1, "in A")]);
+    expect(hook.result.current.convKey).toBe("A");
+    expect(api.attachedKeys).toEqual(["A", "B"]);
+    expect(api.detaches).toBe(0);
+  });
+
+  it("sends, stops and starts anew with the key shown", async () => {
+    const { api, hook } = await shared();
+    hook.rerender({ convKey: "B" });
+    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("cb"));
+
+    await act(async () => {
+      await hook.result.current.send("for B");
+      await hook.result.current.stop();
+      await hook.result.current.newChat();
+    });
+
+    expect(api.sentKeys).toEqual(["B"]);
+    expect(api.keyedCalls).toEqual([
+      { key: "B", call: "send:for B" },
+      { key: "B", call: "stop" },
+      { key: "B", call: "new" },
+    ]);
+  });
+
+  it("keeps the error and the stop list with the key they came from", async () => {
+    const { api, hook } = await shared();
+    api.failNext("busy", "A");
+    api.setStopList([{ group: "executed", command: "ls" }], "A");
+
+    await act(async () => {
+      await hook.result.current.send("refused");
+      await hook.result.current.stop();
+    });
+    expect(hook.result.current.stopList).toHaveLength(1);
+    hook.rerender({ convKey: "B" });
+    await waitFor(() => expect(hook.result.current.chat?.conversation).toBe("cb"));
+
+    expect(hook.result.current.opError).toBeNull();
+    expect(hook.result.current.stopList).toBeNull();
+    hook.rerender({ convKey: "A" });
+    expect(hook.result.current.stopList).toHaveLength(1);
+  });
+
+  it("keeps a draft per key", async () => {
+    const { hook } = await shared();
+
+    act(() => hook.result.current.setDraft("typed in A"));
+    hook.rerender({ convKey: "B" });
+    expect(hook.result.current.draft).toBe("");
+    act(() => hook.result.current.setDraft("typed in B"));
+    hook.rerender({ convKey: "A" });
+
+    expect(hook.result.current.draft).toBe("typed in A");
+  });
+
+  it("does not release the window's streams when it unmounts", async () => {
+    const { api, hook } = await shared();
+
+    hook.unmount();
+
+    expect(api.detaches).toBe(0);
   });
 });

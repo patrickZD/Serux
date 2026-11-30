@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import type { AiApi } from "./api";
-import { applyApproval, type ApprovalAnswer, type ApprovalCardData } from "./approval";
+import type { ApprovalAnswer, ApprovalCardData } from "./approval";
+import type { Conversation } from "./useConversation";
 
 export interface Approvals {
   cards: readonly ApprovalCardData[];
@@ -11,33 +11,13 @@ export interface Approvals {
 }
 
 /**
- * The cards that wait for the person. A card stays until it is answered or the
- * backend closes it (stop); it never leaves by itself (DESIGN.md 3.2).
+ * The cards that wait for the person in the conversation shown. The window's store keeps the
+ * cards of every tab by key (ADR-0062 B7); the panel lists the shown key's only, and an answer
+ * goes with that key. A card stays until it is answered or the backend closes it (stop); it
+ * never leaves by itself (DESIGN.md 3.2).
  */
-export function useApprovals(api: AiApi): Approvals {
-  const [cards, setCards] = useState<ApprovalCardData[]>([]);
-  useEffect(() => {
-    let off: (() => void) | null = null;
-    let gone = false;
-    void api.onApproval((event) => setCards((now) => applyApproval(now, event))).then((un) => {
-      if (gone) {
-        un();
-      } else {
-        off = un;
-      }
-    });
-    return () => {
-      gone = true;
-      off?.();
-    };
-  }, [api]);
-  const answer = useCallback(
-    (actionId: string, a: ApprovalAnswer) => {
-      setCards((now) => now.filter((c) => c.actionId !== actionId));
-      void api.answerApproval(actionId, a).catch(() => undefined);
-    },
-    [api],
-  );
+export function useApprovals(conv: Pick<Conversation, "approvals" | "answerApproval">): Approvals {
+  const cards = conv.approvals;
   const awaitingCalls = useMemo(() => new Set(cards.map((c) => c.callId)), [cards]);
-  return { cards, awaitingCalls, answer };
+  return { cards, awaitingCalls, answer: conv.answerApproval };
 }

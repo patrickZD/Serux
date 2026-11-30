@@ -27,6 +27,9 @@ function statusOf(t: TFunction, chat: Conversation["chat"]): string | null {
 /** What went wrong, in words: moving, the last turn, or the last request. */
 function errorOf(t: TFunction, conv: Conversation, move: MoveFailure | null): string | null {
   if (move !== null) {
+    if (move === "in_use") {
+      return t("history.openElsewhere");
+    }
     return t(move === "panel_busy" ? "inline.movePanelBusy" : "inline.moveFailed");
   }
   if (conv.opError !== null) {
@@ -52,7 +55,8 @@ export function useInlineChat({
   onMoved,
 }: {
   api?: AiApi;
-  move?: () => Promise<void>;
+  /** Moves the conversation into the tab it belongs to: the owner of the box. */
+  move?: (key: string | null) => Promise<void>;
   /** The device of a tab, sent with each question; `null` for a local terminal. */
   deviceOf: (connectionId: string) => string | null;
   endpointsVersion: number;
@@ -82,7 +86,7 @@ export function useInlineChat({
     (connectionId: string) => {
       setOwner(connectionId);
       setMoveError(null);
-      void api.newChat().catch(() => undefined);
+      void api.newChat(null).catch(() => undefined);
     },
     [api],
   );
@@ -92,7 +96,7 @@ export function useInlineChat({
         return;
       }
       setOwner(null);
-      void api.newChat().catch(() => undefined);
+      void api.newChat(null).catch(() => undefined);
     },
     [api],
   );
@@ -117,7 +121,9 @@ export function useInlineChat({
       onModel: (id) => void conv.switchEndpoint(id),
       onMove: async () => {
         try {
-          await move();
+          // A local terminal has no device and no conversation of its own: the general one.
+          const tab = ownerRef.current;
+          await move(tab !== null && deviceOf(tab) !== null ? tab : null);
           setOwner(null);
           onMoved();
         } catch (reason) {

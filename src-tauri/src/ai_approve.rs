@@ -104,6 +104,17 @@ pub enum Answer {
 /// person answers or when it is dropped (stop, RL-05).
 pub trait Approvals: Send + Sync {
     fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer>;
+
+    /// As `ask`, for the card of the tab `key` (`None` is the general
+    /// conversation). An approver that does not tell tabs apart ignores it.
+    fn ask_for<'a>(
+        &'a self,
+        _key: Option<String>,
+        card: Card,
+        cancel: Arc<AtomicBool>,
+    ) -> BoxFuture<'a, Answer> {
+        self.ask(card, cancel)
+    }
 }
 
 /// The approver until the card exists (T139): every command that needs the

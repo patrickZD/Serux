@@ -189,6 +189,9 @@ impl ToolScope {
 pub(crate) struct Shared {
     pub handle: Handle,
     pub scope: ToolScope,
+    /// The conversation has no device whatever a caller hands it (ADR-0062
+    /// B1): the general conversation of the side panel.
+    deviceless: bool,
     pub sink: Arc<dyn ConversationSink>,
     pub outbound: Arc<dyn Outbound>,
     pub providers: Arc<dyn Providers>,
@@ -236,6 +239,14 @@ pub struct Conversation {
     shared: Arc<Shared>,
 }
 
+/// What every conversation is made of.
+type Parts = (
+    Handle,
+    Arc<dyn Outbound>,
+    Arc<dyn Providers>,
+    Arc<dyn ConversationSink>,
+);
+
 impl Conversation {
     pub fn new(
         handle: Handle,
@@ -246,6 +257,20 @@ impl Conversation {
         Self::with_scope(handle, outbound, providers, sink, ToolScope::Full)
     }
 
+    /// The same, with no device for any of its turns, whatever `send` is
+    /// handed (ADR-0062 B1, AC-190): no device tools (each answers
+    /// `no_device`), no `<serux_context>`, files opened without a device. A
+    /// reference card is still read, from the device it carries.
+    pub fn without_device(
+        handle: Handle,
+        outbound: Arc<dyn Outbound>,
+        providers: Arc<dyn Providers>,
+        sink: Arc<dyn ConversationSink>,
+    ) -> Self {
+        let parts = (handle, outbound, providers, sink);
+        Self::make(parts, ToolScope::Full, true)
+    }
+
     /// The same, offering only the tools of `scope`, for every turn it has.
     pub fn with_scope(
         handle: Handle,
@@ -254,6 +279,11 @@ impl Conversation {
         sink: Arc<dyn ConversationSink>,
         scope: ToolScope,
     ) -> Self {
+        Self::make((handle, outbound, providers, sink), scope, false)
+    }
+
+    fn make(parts: Parts, scope: ToolScope, deviceless: bool) -> Self {
+        let (handle, outbound, providers, sink) = parts;
         let inner = Inner {
             state: State::new(&sink.fresh_id()),
             sinks: Vec::new(),
@@ -272,6 +302,7 @@ impl Conversation {
             shared: Arc::new(Shared {
                 handle,
                 scope,
+                deviceless,
                 sink,
                 outbound,
                 providers,
@@ -339,6 +370,7 @@ impl Conversation {
         confirm_large: bool,
     ) -> Result<(), OpError> {
         self.check_idle()?;
+        let device = device.filter(|_| !self.shared.deviceless);
         let wanted = self.shared.lock().wanted.clone();
         let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         // A quote counts like typed text: it is what the model will get.

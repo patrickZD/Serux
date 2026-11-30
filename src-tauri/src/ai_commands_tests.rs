@@ -44,6 +44,7 @@ struct TestEnv {
     queue: AuditQueue,
     sessions: DeviceSessions,
     files: ConversationFiles,
+    modes: Arc<crate::mode_state::ModeBook>,
     vault: CredentialVault,
     fault: FaultSwitch,
     locked: std::sync::atomic::AtomicBool,
@@ -92,6 +93,9 @@ impl Env for TestEnv {
     }
     fn conversation(&self) -> &ConversationFiles {
         &self.files
+    }
+    fn modes(&self) -> &crate::mode_state::ModeBook {
+        &self.modes
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
@@ -154,7 +158,13 @@ struct Rig {
     adapter: ScriptedAdapter,
     events: Collect,
     session: PathBuf,
+    /// The tab `send`, `conv` and `lines` talk to; none is the general
+    /// conversation, which has no device (ADR-0062 B1). See `bind`.
+    key: Mutex<Key>,
 }
+
+/// The connection of `thor-a` every rig opens.
+const SSH: &str = "ssh:10-0-0-1";
 
 fn answer() -> Reply {
     Reply::Events(vec![
@@ -206,13 +216,15 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
     let session = sessions
         .open(&snapshot, conn(), datetime!(2026-11-22 10:00:00 UTC))
         .unwrap();
-    let files = ConversationFiles::new(dir.path().to_path_buf());
+    let modes = Arc::new(crate::mode_state::ModeBook::default());
+    let files = ConversationFiles::with_modes(dir.path().to_path_buf(), Arc::clone(&modes));
     let env = Arc::new(TestEnv {
         dir,
         catalog,
         queue,
         sessions,
         files,
+        modes,
         vault,
         fault: FaultSwitch::new(),
         locked: Default::default(),
@@ -244,10 +256,47 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         adapter,
         events,
         session,
+        key: Mutex::new(None),
     }
 }
 
 impl Rig {
+    /// From now on talk to the tab bound to `connection` of `thor-a`
+    /// (ADR-0062), as a test that reads or acts on a device must: `send`,
+    /// `conv`, `tab`, `lines` and `until` follow it. See `bind_as`.
+    fn bind(&self, connection: &str) -> Key {
+        self.bind_as("thor-a", connection)
+    }
+    /// As `bind`, for a connection of `device`. A connection without a
+    /// terminal model gets one. Binding the same tab again changes nothing,
+    /// so its events are collected once.
+    fn bind_as(&self, device: &str, connection: &str) -> Key {
+        let key = Some(connection.to_owned());
+        if self.key() == key {
+            return key;
+        }
+        let models = self.env.sessions.models();
+        if models.device_of(connection).is_none() {
+            models.insert(crate::term_model::TermModel::new(device, connection));
+        }
+        self.ai
+            .attach_tab(&key, Box::new(self.events.clone()))
+            .expect("an open connection");
+        *self.key.lock().unwrap() = key.clone();
+        key
+    }
+    /// The tab `send` talks to: its files, conversation and outbound.
+    fn tab(&self) -> Arc<crate::conversation_hub::Tab> {
+        self.ai.tab(&self.key()).expect("an open tab")
+    }
+    /// The tab `send` talks to.
+    fn key(&self) -> Key {
+        self.key.lock().unwrap().clone()
+    }
+    /// The conversation `send` talks to.
+    fn conv(&self) -> serux_agent::Conversation {
+        self.ai.conversation_for(&self.key()).expect("an open tab")
+    }
     fn until(&self, f: impl Fn(&[AiEvent]) -> bool) -> bool {
         let events = self.events.clone();
         self.rt.block_on(async move {
@@ -260,14 +309,13 @@ impl Rig {
             false
         })
     }
+    /// Send as the window does, into the tab of `key()`.
     fn send(&self, text: &str) -> Result<(), OpError> {
-        self.ai
-            .conversation()
-            .send(text.into(), vec![], Some("thor-a".into()), false)
+        self.ai.send_tab(&self.key(), text.into(), vec![], false)
     }
-    /// The directory of the open conversation.
+    /// The directory of the open conversation of `key()`.
     fn conversation_dir(&self) -> Option<PathBuf> {
-        let id = self.env.files.active_id()?;
+        let id = self.ai.active_id_for(&self.key())?;
         Some(self.env.home().join("conversations").join(id))
     }
     fn lines(&self, file: &str) -> Vec<serde_json::Value> {
@@ -363,6 +411,8 @@ fn store_old_redaction_settings(r: &Rig) {
 fn redaction_stored_device_settings_neither_switch_a_category_off_nor_add_words() {
     let r = rig(vec![answer()]);
     store_old_redaction_settings(&r);
+    // A tab of the device, so its stored settings are within reach.
+    r.bind(SSH);
 
     r.send(OLD_SETTINGS_TEXT).unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
@@ -471,6 +521,7 @@ fn ai_decoupled_the_conversation_goes_on_after_the_last_connection_closes() {
 #[test]
 fn ai_decoupled_ai_events_go_to_the_conversation_and_none_to_the_device_session() {
     let r = rig(vec![answer()]);
+    let k = r.bind(SSH);
     r.send("hi").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -488,17 +539,18 @@ fn ai_decoupled_ai_events_go_to_the_conversation_and_none_to_the_device_session(
         .find(|l| l["type"] == "llm.request")
         .unwrap();
     assert_eq!(request["payload"]["device"], "thor-a");
-    assert_eq!(request["session_id"], r.env.files.active_id().unwrap());
+    assert_eq!(request["session_id"], r.ai.active_id_for(&k).unwrap());
 }
 
 #[test]
 fn ai_decoupled_the_first_send_announces_the_conversation_and_meta_follows_the_turns() {
     let r = rig(vec![answer()]);
     private_endpoint(&r);
+    let k = r.bind(SSH);
     r.send("why does the\nboot hang?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
-    let id = r.env.files.active_id().unwrap();
+    let id = r.ai.active_id_for(&k).unwrap();
     assert!(has(&r.events.0.lock().unwrap(), |b| matches!(
         b,
         EventBody::ConversationChanged { id: x } if *x == id
@@ -1046,15 +1098,16 @@ fn refs_the_device_of_a_card_is_listed_in_the_conversation_meta() {
     let r = rig(vec![answer()]);
     private_endpoint(&r);
     two_devices_with_records(&r);
+    // Sent from the tab of thor-b, quoting a card of thor-a.
+    let k = r.bind_as("thor-b", "ssh:10-0-0-2");
 
-    r.ai.conversation()
-        .send(
-            "what is this".into(),
-            vec![Card::Record(card(Some("thor-a"), "ssh:10-0-0-1"))],
-            Some("thor-b".into()),
-            false,
-        )
-        .unwrap();
+    r.ai.send_tab(
+        &k,
+        "what is this".into(),
+        vec![Card::Record(card(Some("thor-a"), "ssh:10-0-0-1"))],
+        false,
+    )
+    .unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
     let meta = serux_store::conversation::read_meta(&r.conversation_dir().unwrap()).unwrap();
@@ -1095,17 +1148,12 @@ fn ai_preview_is_byte_for_byte_the_user_message_the_endpoint_receives() {
     private_endpoint(&r);
     write_record(&r, "thor-a", &conn(), &["login ok", "key sk-live-123456"]);
     let words = "why? my key is sk-live-123456";
+    let k = r.bind(SSH);
 
     let shown =
-        r.ai.preview(Some("thor-a"), words, &[Card::Record(secret_ref())])
+        r.ai.preview(&k, words, &[Card::Record(secret_ref())])
             .unwrap();
-    r.ai.conversation()
-        .send(
-            words.into(),
-            vec![Card::Record(secret_ref())],
-            Some("thor-a".into()),
-            false,
-        )
+    r.ai.send_tab(&k, words.into(), vec![Card::Record(secret_ref())], false)
         .unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -1120,10 +1168,12 @@ fn ai_preview_is_byte_for_byte_the_user_message_the_endpoint_receives() {
 fn ai_preview_of_a_later_message_has_no_context_block_just_like_the_request() {
     let r = rig(vec![answer(), answer()]);
     private_endpoint(&r);
+    let k = r.bind(SSH);
     r.send("first").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
+    assert!(user_text_of_request(&r, 0).contains("<serux_context>"));
 
-    let shown = r.ai.preview(Some("thor-a"), "second", &[]).unwrap();
+    let shown = r.ai.preview(&k, "second", &[]).unwrap();
     r.send("second").unwrap();
     assert!(r.until(|e| completed_turns(e) == 2));
 
@@ -1135,9 +1185,10 @@ fn ai_preview_of_a_later_message_has_no_context_block_just_like_the_request() {
 fn ai_preview_sends_nothing_and_leaves_the_conversation_alone() {
     let r = rig(vec![answer()]);
     write_record(&r, "thor-a", &conn(), &["a", "b"]);
-    let before = r.ai.conversation().snapshot();
+    let k = r.bind(SSH);
+    let before = r.conv().snapshot();
 
-    r.ai.preview(Some("thor-a"), "hello", &[Card::Record(secret_ref())])
+    r.ai.preview(&k, "hello", &[Card::Record(secret_ref())])
         .unwrap();
 
     assert!(r.adapter.requests().is_empty());
@@ -1145,11 +1196,11 @@ fn ai_preview_sends_nothing_and_leaves_the_conversation_alone() {
         r.conversation_dir().is_none(),
         "no conversation file opened"
     );
-    let after = r.ai.conversation().snapshot();
+    let after = r.conv().snapshot();
     assert_eq!(before.seq, after.seq);
     assert_eq!(before.items.len(), after.items.len());
     // The card's device is not staged for a request that never goes out.
-    let later = r.ai.conversation().snapshot();
+    let later = r.conv().snapshot();
     assert!(later.items.is_empty());
 }
 
@@ -1158,12 +1209,10 @@ fn ai_preview_when_redaction_fails_is_an_error_and_never_the_raw_text() {
     let r = rig(vec![]);
     write_record(&r, "thor-a", &conn(), &["key sk-live-123456", "b"]);
     r.env.fault.set(true);
+    let k = r.bind(SSH);
 
-    let got = r.ai.preview(
-        Some("thor-a"),
-        "my key sk-live-123456",
-        &[Card::Record(secret_ref())],
-    );
+    let got =
+        r.ai.preview(&k, "my key sk-live-123456", &[Card::Record(secret_ref())]);
 
     assert_eq!(got, Err(PreviewError::Redaction));
     let json = serde_json::to_string(&got).unwrap();
@@ -1176,8 +1225,9 @@ fn ai_preview_when_the_credential_store_is_locked_is_a_redaction_error() {
     r.env
         .locked
         .store(true, std::sync::atomic::Ordering::SeqCst);
+    let k = r.bind(SSH);
 
-    let got = r.ai.preview(Some("thor-a"), "hello", &[]);
+    let got = r.ai.preview(&k, "hello", &[]);
 
     assert_eq!(got, Err(PreviewError::Redaction));
 }
@@ -1190,8 +1240,9 @@ fn ai_preview_of_a_card_that_cannot_be_read_says_unavailable() {
         device: Some("thor-zzz".into()),
         ..secret_ref()
     };
+    let k = r.bind(SSH);
 
-    let got = r.ai.preview(Some("thor-a"), "hello", &[Card::Record(gone)]);
+    let got = r.ai.preview(&k, "hello", &[Card::Record(gone)]);
 
     assert_eq!(got, Err(PreviewError::Unavailable));
 }
@@ -1200,7 +1251,7 @@ fn ai_preview_of_a_card_that_cannot_be_read_says_unavailable() {
 fn ai_preview_without_a_device_has_no_context_block() {
     let r = rig(vec![]);
 
-    let shown = r.ai.preview(None, "plain words", &[]).unwrap();
+    let shown = r.ai.preview(&None, "plain words", &[]).unwrap();
 
     assert_eq!(shown.text, "plain words");
     assert_eq!(shown.bytes, 11);
@@ -1232,6 +1283,9 @@ mod ai_exec_e2e;
 
 #[path = "inline_chat_e2e.rs"]
 mod inline_chat_e2e;
+
+#[path = "conversation_hub_tests.rs"]
+mod conversation_hub_tests;
 
 // ---- which endpoint a conversation uses ------------------------------------
 
@@ -1569,6 +1623,8 @@ fn ai_decoupled_a_web_search_is_audited_in_the_conversation_and_never_in_the_dev
     let r = rig(vec![web_call("kernel oops at 192.168.1.20"), answer()]);
     private_endpoint(&r);
     offline_with_a_consented_service(&r);
+    // The consent is the device's: the search is asked in a tab of it.
+    r.bind(SSH);
 
     r.send("look it up").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
@@ -1650,6 +1706,7 @@ fn local_shell_isolation_the_model_request_never_names_a_local_terminal() {
         .expect("open a local shell");
 
     let r = rig(vec![answer()]);
+    r.bind(SSH);
     r.send("why does the link drop?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -1801,7 +1858,7 @@ fn text_ref_the_preview_is_what_is_sent_and_counts_the_quote() {
     save_on_another_device(&r);
     let quoted = format!("pass {SAVED_CANARY}");
 
-    let shown = r.ai.preview(None, "why?", &[quote(&quoted)]).unwrap();
+    let shown = r.ai.preview(&None, "why?", &[quote(&quoted)]).unwrap();
     send_quote(&r, "why?", &quoted).unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -1816,7 +1873,7 @@ fn text_ref_an_oversized_quote_has_no_preview() {
     let lines = vec!["x"; serux_agent::text_ref::MAX_QUOTE_LINES + 1].join("\n");
 
     assert_eq!(
-        r.ai.preview(None, "why?", &[quote(&lines)]),
+        r.ai.preview(&None, "why?", &[quote(&lines)]),
         Err(PreviewError::Quote)
     );
 }

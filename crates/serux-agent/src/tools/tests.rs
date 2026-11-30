@@ -36,6 +36,7 @@ struct FakeReader {
     more: AtomicBool,
     extra_row: Mutex<Option<ConnectionRow>>,
     calls: AtomicUsize,
+    bound: AtomicBool,
 }
 
 impl FakeReader {
@@ -44,7 +45,7 @@ impl FakeReader {
         if device == DEVICE && connection == OWN {
             Ok(())
         } else {
-            Err(ReadFail::NotThisDevice)
+            Err(ReadFail::NotThisConversation)
         }
     }
 }
@@ -57,6 +58,10 @@ impl TerminalReader for FakeReader {
         let mut rows = vec![ConnectionRow::new(OWN, 24, 80)];
         rows.extend(self.extra_row.lock().expect("lock").clone());
         rows
+    }
+
+    fn is_bound(&self) -> bool {
+        self.bound.load(Ordering::SeqCst)
     }
 
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
@@ -546,7 +551,7 @@ fn another_devices_connection_gets_the_fixed_answer() {
     let a = run(&rig, "read_terminal", foreign, 8192);
     let b = run(&rig, "read_terminal", missing, 8192);
     assert!(a.is_error);
-    assert_eq!(a.text, NOT_THIS_DEVICE);
+    assert_eq!(a.text, NOT_THIS_CONVERSATION);
     assert_eq!(a, b, "a foreign and a missing connection look the same");
     let s = run(
         &rig,
@@ -554,7 +559,14 @@ fn another_devices_connection_gets_the_fixed_answer() {
         json!({"connection": OTHER_DEVICE_CONN, "pattern": "x"}),
         8192,
     );
-    assert_eq!(s.text, NOT_THIS_DEVICE);
+    assert_eq!(s.text, NOT_THIS_CONVERSATION);
+}
+
+// ADR-0062 B2: a conversation is bound to one terminal tab, so the fixed
+// answer names the conversation, not the device.
+#[test]
+fn the_fixed_answer_says_the_connection_is_not_this_conversations() {
+    assert_eq!(NOT_THIS_CONVERSATION, "该连接不属于本对话。");
 }
 
 #[test]
@@ -562,7 +574,7 @@ fn the_tool_reads_only_the_envs_device() {
     let mut rig = rig();
     rig.env.device = "thor-b".to_owned();
     let out = screen_of(&rig, "text of a-side");
-    assert_eq!(out.text, NOT_THIS_DEVICE);
+    assert_eq!(out.text, NOT_THIS_CONVERSATION);
 }
 
 #[test]
@@ -573,6 +585,23 @@ fn list_connections_lists_this_devices_connections() {
     assert!(out.text.contains(OWN) && out.text.contains("24"));
     assert!(!out.text.contains(OTHER_DEVICE_CONN));
     assert!(!out.text.contains("<device_output"));
+}
+
+// ADR-0062 B2: a bound conversation lists its one connection, so the list
+// says whose it is; the inline chat's still lists the device's.
+#[test]
+fn a_bound_list_connections_says_this_conversations_connection() {
+    let rig = rig();
+    let unbound = run(&rig, "list_connections", json!({}), 8192);
+    assert!(
+        unbound.text.starts_with("本设备的连接："),
+        "{}",
+        unbound.text
+    );
+    rig.reader.bound.store(true, Ordering::SeqCst);
+    let bound = run(&rig, "list_connections", json!({}), 8192);
+    assert!(bound.text.starts_with("本对话的连接："), "{}", bound.text);
+    assert!(bound.text.contains(OWN), "{}", bound.text);
 }
 
 #[test]

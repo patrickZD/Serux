@@ -6,8 +6,11 @@
 //! unknown) is what the audit says and not a second opinion. Stop closes the
 //! actions that never ended: a stop kills the turn task, so a dropped executor
 //! writes no `action.finished` of its own. What an executor still writes for an
-//! action Stop has closed is dropped, so an action ends once.
+//! action Stop has closed is dropped, so an action ends once. It also keeps
+//! which conversation proposed each action, so `read_action_output` reads only
+//! a conversation's own (ADR-0062 B17).
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
@@ -38,6 +41,8 @@ struct Entry {
     device: String,
     connection: String,
     command: String,
+    /// The conversation that proposed it; `None` for events without an id.
+    conversation: Option<String>,
     stage: Stage,
 }
 
@@ -93,6 +98,18 @@ pub struct Row {
 #[derive(Default)]
 pub struct ActionLedger {
     entries: Mutex<Vec<Entry>>,
+    /// Action id to the conversation that proposed it, kept until the session
+    /// of its device ends: `begin_turn` starts a new list, it does not make an
+    /// earlier action anyone else's (ADR-0062 B17). Actions without a
+    /// conversation id are not in it. A leaf lock: never held while `entries`
+    /// is taken.
+    owners: Mutex<HashMap<String, Owner>>,
+}
+
+/// Who proposed an action, and on which device's session.
+struct Owner {
+    conversation: String,
+    device: String,
 }
 
 fn text(payload: &Value, key: &str) -> String {
@@ -103,14 +120,54 @@ fn text(payload: &Value, key: &str) -> String {
         .to_owned()
 }
 
+/// The `conversation_id` payload key; absent means the unnamed conversation.
+fn conversation_of(payload: &Value) -> Option<String> {
+    payload
+        .get("conversation_id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
 impl ActionLedger {
     fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A new turn: the list is about this turn's actions.
-    pub fn begin_turn(&self) {
-        self.lock().clear();
+    /// Whether the conversation `conv` proposed the action `action_id`, in
+    /// this or an earlier turn. An unknown id is no one's.
+    pub fn proposed_by(&self, action_id: &str, conv: &str) -> bool {
+        let owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners
+            .get(action_id)
+            .is_some_and(|o| o.conversation == conv)
+    }
+
+    /// The first proposal of an id names its owner; a later event that names
+    /// another conversation does not change it.
+    fn note_owner(&self, device: &str, action_id: &str, payload: &Value) {
+        let Some(conversation) = conversation_of(payload) else {
+            return;
+        };
+        let mut owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.entry(action_id.to_owned()).or_insert(Owner {
+            conversation,
+            device: device.to_owned(),
+        });
+    }
+
+    /// The session of `device` ended: who proposed its actions is forgotten,
+    /// so the map does not grow for the life of the app. A closed session's
+    /// output cannot be read back anyway.
+    pub fn session_ended(&self, device: &str) {
+        let mut owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.retain(|_, o| o.device != device);
+    }
+
+    /// A new turn of one conversation: its list is about this turn's actions.
+    /// Other conversations' actions stay.
+    pub fn begin_turn(&self, conv: Option<&str>) {
+        self.lock().retain(|e| e.conversation.as_deref() != conv);
     }
 
     /// Note an event on its way to the audit log.
@@ -149,6 +206,9 @@ impl ActionLedger {
         connection: &str,
         payload: &Value,
     ) -> Observed {
+        if event_type == EventType::ActionProposed {
+            self.note_owner(device, action_id, payload);
+        }
         let mut entries = self.lock();
         if event_type == EventType::ActionProposed {
             entries.push(Entry {
@@ -156,6 +216,7 @@ impl ActionLedger {
                 device: device.to_owned(),
                 connection: connection.to_owned(),
                 command: text(payload, "command"),
+                conversation: conversation_of(payload),
                 stage: Stage::Proposed,
             });
             return Observed::Keep;
@@ -177,11 +238,15 @@ impl ActionLedger {
         Observed::Keep
     }
 
-    /// Close every action that has not ended and say what the turn did.
-    pub fn stop(&self) -> StopReport {
+    /// Close every action of one conversation that has not ended and say what
+    /// its turn did. Other conversations' actions are not touched.
+    pub fn stop(&self, conv: Option<&str>) -> StopReport {
         let mut entries = self.lock();
         let mut report = StopReport::default();
-        for e in entries.iter_mut() {
+        for e in entries
+            .iter_mut()
+            .filter(|e| e.conversation.as_deref() == conv)
+        {
             match e.stage {
                 Stage::Proposed => close(e, "cancelled", &mut report),
                 Stage::Started => {

@@ -317,7 +317,8 @@ describe("AiPanel: conversation", () => {
 
       const tag = document.querySelector(".srx-ai__chat") as HTMLElement;
       expect(tag.textContent).toContain("why does eth0 keep dropping?");
-      expect(tag.getAttribute("title")).toBe("why does eth0 keep dropping?");
+      // The panel without a store draws the general conversation (ADR-0062).
+      expect(tag.getAttribute("title")).toBe("General · why does eth0 keep dropping?");
     });
 
     it("closes through the same call as New chat, so the conversation stays in the history", async () => {

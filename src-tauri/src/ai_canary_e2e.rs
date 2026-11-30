@@ -1,7 +1,8 @@
 //! T150, AC-04 (v0.3), RL-03: one canary password goes through an SSH login, a
 //! serial `login` the model asks for, and `sudo` on an SSH exec channel, in one
-//! session and one conversation; in between the model reads the serial terminal
-//! and runs a command over SSH. Afterwards no model request body, no file of
+//! session; in between the model reads the serial terminal and runs a command
+//! over SSH. Each connection is talked to in its own tab's conversation
+//! (ADR-0062 B2): the serial tab logs in and reads, the SSH tab runs. Afterwards no model request body, no file of
 //! the session directory or of the conversation directory, and nothing the
 //! window was told or can load holds the canary in any spelling (plain, case,
 //! hex, base64; `ai_canary::spellings`).
@@ -119,6 +120,7 @@ fn exec_sudo(r: &Rig, link: &SshLink) -> ExecReport {
     let audit = ActionAudit {
         sink: &r.env.sessions,
         device: "thor-a",
+        conversation: None,
     };
     let id: ConnectionId = SSH_ID.parse().expect("id");
     let sessions = &r.env.sessions;
@@ -161,13 +163,15 @@ struct Flow {
     sudo: ExecReport,
 }
 
-/// SSH login, then the model's turn (serial `login`, a read of the serial
-/// terminal, a command over SSH exec), then sudo on SSH exec.
+/// SSH login, then the serial tab's turn (`login`, a read of the serial
+/// terminal), the SSH tab's turn (a command over SSH exec), then sudo on SSH
+/// exec.
 fn run_flow() -> Flow {
     let desk = desk();
     let replies = vec![
         login_call("l1"),
         read_call("r1"),
+        answer(),
         ssh_call("c1", "uname -a"),
         answer(),
     ];
@@ -183,13 +187,17 @@ fn run_flow() -> Flow {
     give(&r, CANARY, Arc::new(Mutex::new(None)));
     let (server, link) = ssh_login(&r);
 
+    r.bind(CONSOLE);
     r.send("log in to the board and look around").unwrap();
     let card = desk.approve(&r, 0, false);
     assert_eq!(
         (card.channel.as_str(), card.risk.as_str()),
         ("serial", "R1")
     );
-    assert!(r.until(|e| completed_turns(e) == 1), "the turn completed");
+    assert!(r.until(|e| completed_turns(e) == 1), "the serial turn");
+    r.bind(SSH_ID);
+    r.send("and what kernel does it run?").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2), "the SSH turn");
     let sudo = exec_sudo(&r, &link);
     Flow {
         r,
@@ -212,7 +220,8 @@ fn assert_flow_was_real(f: &Flow) {
     let typed = String::from_utf8_lossy(&f.console.written()).into_owned();
     assert!(typed.contains(CANARY), "the serial login typed it");
     assert_eq!(f.sudo.status, ActionStatus::Succeeded, "sudo took it");
-    assert_eq!(f.r.adapter.requests().len(), 4, "login, read, run, answer");
+    let requests = f.r.adapter.requests().len();
+    assert_eq!(requests, 5, "login, read, answer; run, answer");
     let login = &tool_results(&f.r, 1)[0].1;
     assert!(login.contains("状态：succeeded"), "{login}");
     let read = &tool_results(&f.r, 2)[0].1;
@@ -220,7 +229,7 @@ fn assert_flow_was_real(f: &Flow) {
         read.contains("root@thor"),
         "the model read the shell: {read}"
     );
-    let ran = &tool_results(&f.r, 3)[0].1;
+    let ran = &tool_results(&f.r, 4)[0].1;
     assert!(ran.contains("Linux thor 6.1.0"), "{ran}");
     let kinds: Vec<String> = action_log(&f.r)
         .iter()
@@ -238,8 +247,9 @@ fn assert_flow_was_real(f: &Flow) {
     );
 }
 
-/// What the window was told and can load: the AI events, the conversation
-/// snapshot, the approval cards, and the serial terminal's screen.
+/// What the window was told and can load: the AI events, the snapshots of
+/// both tabs' conversations, the approval cards, and the serial terminal's
+/// screen.
 fn window(f: &Flow) -> Vec<Item> {
     let events = f.r.events.0.lock().unwrap().clone();
     let mut out: Vec<Item> = events
@@ -250,11 +260,16 @@ fn window(f: &Flow) -> Vec<Item> {
             text: serde_json::to_string(e).expect("event"),
         })
         .collect();
-    let snapshot = serde_json::to_string(&f.r.ai.conversation().snapshot()).expect("snapshot");
+    let snapshot = |id: &str| {
+        let conversation = f.r.ai.conversation_for(&Some(id.to_owned()));
+        let snapshot = conversation.expect("the tab is open").snapshot();
+        serde_json::to_string(&snapshot).expect("snapshot")
+    };
     let screen = f.r.env.sessions.models().screen("thor-a", CONSOLE);
     let screen = screen.map(|s| s.snapshot.text()).unwrap_or_default();
     for (name, text) in [
-        ("conversation snapshot", snapshot),
+        ("serial tab snapshot", snapshot(CONSOLE)),
+        ("SSH tab snapshot", snapshot(SSH_ID)),
         ("approval cards", f.desk.window_text()),
         ("serial screen", screen),
     ] {

@@ -49,10 +49,11 @@ export function asCheckpointFailure(reason: unknown): CheckpointFailure {
 }
 
 /** What the rollback UI calls. Injected, so tests need no Tauri. */
+/** `key` is the tab the conversation is open in (ADR-0062), `null` for the general conversation. */
 export interface CheckpointApi {
-  list: (conversationId: string) => Promise<CheckpointView[]>;
-  impact: (conversationId: string, checkpointId: string) => Promise<Impact>;
-  rollback: (conversationId: string, checkpointId: string) => Promise<RollbackReply>;
+  list: (key: string | null, conversationId: string) => Promise<CheckpointView[]>;
+  impact: (key: string | null, conversationId: string, checkpointId: string) => Promise<Impact>;
+  rollback: (key: string | null, conversationId: string, checkpointId: string) => Promise<RollbackReply>;
 }
 
 async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
@@ -64,9 +65,9 @@ async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
 }
 
 export const liveCheckpointApi: CheckpointApi = {
-  list: (conversationId) => call("checkpoint_list", { conversationId }),
-  impact: (conversationId, checkpointId) =>
-    call("checkpoint_impact", { conversationId, checkpointId }),
-  rollback: (conversationId, checkpointId) =>
-    call("checkpoint_rollback", { conversationId, checkpointId }),
+  list: (key, conversationId) => call("checkpoint_list", { key, conversationId }),
+  impact: (key, conversationId, checkpointId) =>
+    call("checkpoint_impact", { key, conversationId, checkpointId }),
+  rollback: (key, conversationId, checkpointId) =>
+    call("checkpoint_rollback", { key, conversationId, checkpointId }),
 };

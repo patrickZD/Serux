@@ -175,6 +175,10 @@
       "ask": "ask",
       "auto": "auto"
     },
+    "aiMark": {
+      "running": "Running",
+      "waiting": "Waiting for you"
+    },
     "closeTab": "Close {{name}}",
     "collapse": "Collapse device bar",
     "deviceList": "Device list",
@@ -798,6 +802,7 @@
     "noConnection": "No device connected",
     "noConnectionTip": "Open a serial or SSH connection so the AI can read the device. The chat works either way.",
     "refNeedsConnection": "Open a connection first",
+    "general": "General",
     "newChat": "New chat",
     "closeChat": "Close conversation",
     "closeChatBusy": "Stop the answer first",
@@ -1152,6 +1157,8 @@
     "inUse": "This is the open conversation. Start a new one first.",
     "notFound": "This conversation no longer exists.",
     "unreadableError": "This conversation cannot be read.",
+    "openElsewhere": "This conversation is open in another tab.",
+    "connectionClosed": "This tab's connection has closed.",
     "notPortable": "This conversation used server-side compaction. Continue it with the same kind of endpoint.",
     "resumeFailed": "Cannot resume now. Try again later.",
     "deleteFailed": "Cannot delete now. Try again later.",

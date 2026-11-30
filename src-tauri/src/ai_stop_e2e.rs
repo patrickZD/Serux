@@ -65,6 +65,7 @@ fn start_with(replies: Vec<Reply>, console: Arc<FakeConsole>, desk: Arc<Approval
     let r = rig_with(replies, desk);
     private_endpoint(&r);
     attach(&r, &console);
+    r.bind(CONSOLE);
     r
 }
 
@@ -87,7 +88,7 @@ fn stop_latency_a_card_that_waits_is_cancelled_and_nothing_is_sent() {
     let asked = r.adapter.requests().len();
 
     let started = Instant::now();
-    let list = r.ai.stop(false);
+    let list = r.ai.stop_for(&r.key(), false);
     assert!(started.elapsed() < STOP_LATENCY, "{:?}", started.elapsed());
 
     wait_for(&r, "the card to close", || {
@@ -133,7 +134,7 @@ fn stop_latency_a_running_command_is_unknown_and_the_connection_goes_back_to_the
     });
 
     let started = Instant::now();
-    let list = r.ai.stop(false);
+    let list = r.ai.stop_for(&r.key(), false);
     assert!(started.elapsed() < STOP_LATENCY, "{:?}", started.elapsed());
 
     assert_eq!(
@@ -177,7 +178,7 @@ fn stop_latency_stop_and_interrupt_sends_ctrl_c_to_the_running_command() {
         String::from_utf8_lossy(&console.written()).contains("uname -a")
     });
 
-    let _ = r.ai.stop(true);
+    let _ = r.ai.stop_for(&r.key(), true);
 
     assert!(
         console.written().contains(&0x03),

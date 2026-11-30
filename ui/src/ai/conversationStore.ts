@@ -1,0 +1,256 @@
+// The conversations of the window, one per key (ADR-0062, DESIGN.md 3.6 "窗口里的行为").
+// A key is the connection id of a serial or SSH tab, or `null` for the general
+// conversation. Each key has its own event stream, attached the first time the
+// key is shown and kept while the tab exists, so a tab that is not shown still
+// follows its turn. Chat items only: terminal bytes never come here.
+import type { AiApi, AiEvent, ConvKey, OpErrorCode, StopItem } from "./api";
+import type { ApprovalAnswer, ApprovalCardData } from "./approval";
+import { createApprovalFeed } from "./approvalFeed";
+import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
+import type { ReferenceCard } from "./references";
+
+/** What the window keeps for one key. */
+export interface ConversationView {
+  /** `null` until the first snapshot arrives. */
+  chat: ChatState | null;
+  /** Why the last operation was refused; cleared by the next one. */
+  opError: OpErrorCode | null;
+  /** What the turn did, from the last Stop; `null` until a Stop, and again after the next message. */
+  stopList: StopItem[] | null;
+  /** The text in the box. */
+  draft: string;
+  /** Quoted terminal text waiting for the next message (T60). */
+  references: readonly ReferenceCard[];
+  /** The approval cards of this key that wait for the person (ADR-0062 B7). */
+  approvals: readonly ApprovalCardData[];
+}
+
+/** What the window may change of a key; the chat and the approval cards come from the backend only. */
+export type ViewChange = Partial<Omit<ConversationView, "chat" | "approvals">>;
+
+export interface ConversationStore {
+  /** The commands the store attaches and closes with; the panel sends through the same ones. */
+  readonly api: AiApi;
+  /** Attach `key` unless it is attached already. */
+  ensure: (key: ConvKey) => void;
+  /** The view of `key`. The same object until it changes, as `useSyncExternalStore` needs. */
+  get: (key: ConvKey) => ConversationView;
+  subscribe: (listener: () => void) => () => void;
+  patch: (key: ConvKey, change: ViewChange) => void;
+  /** The person answered the approval card `actionId` of `key`: it goes, and the answer carries `key`. */
+  answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => void;
+  /** The tab of `key` closed: `ai_close`, then the stream goes, then what the window kept. */
+  close: (key: string) => Promise<void>;
+  /** The window goes away: every stream is released and no conversation is closed. */
+  dispose: () => void;
+}
+
+const EMPTY: ConversationView = {
+  chat: null,
+  opError: null,
+  stopList: null,
+  draft: "",
+  references: [],
+  approvals: [],
+};
+
+/** What the dot after a tab's name says of its conversation; `null` draws no dot. */
+export type ConversationMark = "running" | "waiting" | null;
+
+/**
+ * The state of a tab's conversation for its dot (ADR-0062 B7): `waiting` while an approval card,
+ * a question or a "please act" card of a running turn waits for the person, `running` while a
+ * turn runs, else nothing. Waiting wins over running.
+ */
+export function conversationMark(view: ConversationView): ConversationMark {
+  const running = view.chat !== null && isRunning(view.chat);
+  const asking = running && (view.chat?.items ?? []).some((x) => x.kind === "tool_call" && x.state === "asking");
+  if (view.approvals.length > 0 || asking) {
+    return "waiting";
+  }
+  return running ? "running" : null;
+}
+
+/**
+ * The marks of the window's tabs, for the tab row. A local tab's connection id is never a key, so
+ * it has none. Each tab reads its own mark, so a streamed word draws no tab and no terminal again.
+ */
+export function tabMarks(store: ConversationStore): {
+  subscribe: (listener: () => void) => () => void;
+  markOf: (connectionId: string) => ConversationMark;
+} {
+  return { subscribe: store.subscribe, markOf: (id) => conversationMark(store.get(id)) };
+}
+
+/**
+ * A snapshot has no times or models: those were noted by the window when the items
+ * arrived. When it attaches again to the same conversation, what it knew about
+ * the items still there is kept. Another conversation may reuse the item numbers,
+ * so nothing is carried into it.
+ */
+export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatState {
+  if (known === null || known.conversation === null || known.conversation !== fresh.conversation) {
+    return fresh;
+  }
+  const meta = { ...fresh.meta };
+  for (const item of fresh.items) {
+    const old = known.meta[item.itemId];
+    if (old !== undefined && meta[item.itemId] === undefined) {
+      meta[item.itemId] = old;
+    }
+  }
+  return { ...fresh, meta };
+}
+
+/** The views by key, and who listens to them. */
+function viewBook() {
+  const views = new Map<ConvKey, ConversationView>();
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listener) => listener());
+  const get = (key: ConvKey): ConversationView => views.get(key) ?? EMPTY;
+  const put = (key: ConvKey, next: ConversationView) => {
+    views.set(key, next);
+    notify();
+  };
+  return {
+    get,
+    patch: (key: ConvKey, change: ViewChange) => {
+      const now = get(key);
+      const fields = Object.keys(change) as (keyof ViewChange)[];
+      // Every operation clears the error first; a change that changes nothing draws nothing.
+      if (fields.every((field) => now[field] === change[field])) {
+        return;
+      }
+      put(key, { ...now, ...change });
+    },
+    /** A new or resumed conversation starts without the cards collected for the old one. */
+    setChat: (key: ConvKey, chat: ChatState) => {
+      const now = get(key);
+      const was = now.chat?.conversation ?? null;
+      const replaced = was !== null && chat.conversation !== null && chat.conversation !== was;
+      put(key, { ...now, chat, references: replaced ? EMPTY.references : now.references });
+    },
+    setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => put(key, { ...get(key), approvals }),
+    drop: (key: ConvKey) => {
+      if (views.delete(key)) {
+        notify();
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+type ViewBook = ReturnType<typeof viewBook>;
+
+/** One attach of a key; `live` goes false when it is released, and later events are dropped. */
+interface Stream {
+  live: boolean;
+  detach: (() => void) | null;
+}
+
+/**
+ * Attach `key`: buffer what comes before the snapshot, then apply events in order. A gap in
+ * `seq` calls `resync`; an attach that fails calls `failed`.
+ */
+function openStream(
+  api: AiApi,
+  book: ViewBook,
+  key: ConvKey,
+  on: { resync: () => void; failed: () => void; attached: () => void },
+): Stream {
+  const stream: Stream = { live: true, detach: null };
+  let ready = false;
+  const buffered: AiEvent[] = [];
+  const take = (e: AiEvent) => {
+    const cur = book.get(key).chat;
+    if (!stream.live) {
+      return;
+    }
+    if (!ready || cur === null) {
+      buffered.push(e);
+      return;
+    }
+    const next = applyEvent(cur, e);
+    if (next === "resync") {
+      on.resync();
+    } else if (next !== cur) {
+      book.setChat(key, next);
+    }
+  };
+  api
+    .attach(key, take)
+    .then((a) => {
+      stream.detach = a.detach;
+      if (!stream.live) {
+        a.detach();
+        return;
+      }
+      const first = buffered.reduce<ChatState>((s, e) => {
+        const next = applyEvent(s, e);
+        return next === "resync" ? s : next;
+      }, withKnownMeta(fromSnapshot(a.snapshot), book.get(key).chat));
+      ready = true;
+      book.setChat(key, first);
+      on.attached();
+    })
+    .catch(on.failed);
+  return stream;
+}
+
+export function createConversationStore(api: AiApi): ConversationStore {
+  const book = viewBook();
+  const cards = createApprovalFeed(api, { get: (key) => book.get(key).approvals, set: book.setCards });
+  const streams = new Map<ConvKey, Stream>();
+  const release = (key: ConvKey) => {
+    const stream = streams.get(key);
+    streams.delete(key);
+    if (stream !== undefined) {
+      stream.live = false;
+      stream.detach?.();
+    }
+  };
+  const attach = (key: ConvKey) => {
+    const stream = openStream(api, book, key, {
+      // A missing event: attach again for a new snapshot, releasing the old stream first.
+      resync: () => {
+        release(key);
+        attach(key);
+      },
+      // Without a snapshot the panel stays empty; showing the key again tries again.
+      failed: () => {
+        if (streams.get(key) === stream) {
+          streams.delete(key);
+        }
+      },
+      // The cards still open for the key, so they survive a reload of the window.
+      attached: () => cards.reload(key, () => streams.get(key) === stream),
+    });
+    streams.set(key, stream);
+  };
+  return {
+    api,
+    ensure: (key) => {
+      cards.start();
+      if (!streams.has(key)) {
+        attach(key);
+      }
+    },
+    get: book.get,
+    subscribe: book.subscribe,
+    patch: book.patch,
+    answerApproval: cards.answer,
+    close: async (key) => {
+      // The tab is going either way; a failed close leaves nothing for the window to do.
+      await api.close(key).catch(() => undefined);
+      release(key);
+      book.drop(key);
+    },
+    dispose: () => {
+      cards.stop();
+      [...streams.keys()].forEach(release);
+    },
+  };
+}

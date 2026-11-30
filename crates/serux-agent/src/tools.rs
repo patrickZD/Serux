@@ -50,7 +50,10 @@ pub const MAX_MAX_HITS: usize = 50;
 pub const DEFAULT_MAX_HITS: usize = 20;
 
 /// Fixed results. None of them contains device or model text.
-pub const NOT_THIS_DEVICE: &str = "该连接不属于本设备。";
+/// A connection outside the conversation's scope (another device's, or another
+/// connection than the bound one) and one that does not exist share this
+/// answer (ADR-0062 B2, B14).
+pub const NOT_THIS_CONVERSATION: &str = "该连接不属于本对话。";
 pub const REDACTION_FAILED: &str = "脱敏失败，内容未返回。";
 pub const READ_FAILED: &str = "读取失败，没有可返回的内容。";
 pub const READ_CANCELLED: &str = "读取已取消。";
@@ -106,10 +109,18 @@ pub struct ToolOutput {
 }
 
 /// What the tools need from the app. Methods are synchronous and may read
-/// files; the tools call them inside `spawn_blocking`. A connection of another
-/// device and one that does not exist both answer `NotThisDevice`.
+/// files; the tools call them inside `spawn_blocking`. A connection outside the
+/// conversation's scope and one that does not exist both answer
+/// `NotThisConversation`. The scope is the app's to know: a bound conversation
+/// sees one connection, an unbound one (the inline chat's) every connection
+/// of `device`. The general conversation has no device and no reader.
 pub trait TerminalReader: Send + Sync + 'static {
     fn list(&self, device: &str) -> Vec<ConnectionRow>;
+    /// The conversation is bound to one terminal tab (ADR-0062 B2), so the
+    /// list is of this conversation's connection, not of the device's.
+    fn is_bound(&self) -> bool {
+        false
+    }
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail>;
     fn lines(
         &self,
@@ -130,7 +141,7 @@ pub trait TerminalReader: Send + Sync + 'static {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadFail {
-    NotThisDevice,
+    NotThisConversation,
     Cancelled,
     Unavailable,
 }

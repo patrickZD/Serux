@@ -30,8 +30,9 @@ function fakeApi(offers: Offer[], reply: ClickReply = { ok: true, code: "ran" })
   };
 }
 
-function view(api: ModeApi, mode: ModeName | null, connection: string | null = "ssh:lab") {
-  const host: SuggestHost = { api, mode, device: "thor-a", connection };
+/** `key` is the tab the conversation belongs to (ADR-0062); the backend finds device and connection from it. */
+function view(api: ModeApi, mode: ModeName | null, key: string | null = "ssh:lab") {
+  const host: SuggestHost = { api, mode, key };
   return render(
     <SuggestHostProvider host={host}>
       <AssistantText itemId={7} text={ANSWER} growing={false} />
@@ -57,15 +58,23 @@ describe("the run button of a suggested command (T141, ADR-0042)", () => {
     }
   });
 
-  it("sends the id, the device and the connection, and never the text of the command", async () => {
+  it("sends the tab and the id, and never the text of the command", async () => {
     const api = fakeApi([offer()]);
     view(api, "observe");
 
     fireEvent.click(await screen.findByRole("button", { name: "Run" }));
 
     await waitFor(() => expect(api.run).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(api.run).mock.calls[0]).toEqual(["sug-1", "thor-a", "ssh:lab"]);
+    expect(vi.mocked(api.offers).mock.calls[0]).toEqual(["ssh:lab", 7]);
+    expect(vi.mocked(api.run).mock.calls[0]).toEqual(["ssh:lab", "sug-1"]);
     expect(JSON.stringify(vi.mocked(api.run).mock.calls)).not.toContain("ip addr");
+  });
+
+  it("offers nothing in the general conversation, which has no device", async () => {
+    const api = fakeApi([offer()]);
+    view(api, "observe", null);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Run" })).toBeNull());
+    expect(api.offers).not.toHaveBeenCalled();
   });
 
   it("is greyed with the reason for a command that is never sent", async () => {
