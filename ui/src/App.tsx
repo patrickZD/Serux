@@ -10,7 +10,7 @@ import { liveModeApi } from "./ai/modeApi";
 import { useMode } from "./ai/useMode";
 import { useReferences } from "./ai/useReferences";
 import { liveAiApi, type ConvKey } from "./ai/api";
-import { createConversationStore } from "./ai/conversationStore";
+import { createConversationStore, tabMarks } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
@@ -162,6 +162,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // A tab's stream is attached when the tab is first shown and kept until the tab closes.
   const [aiStore] = useState(() => createConversationStore(liveAiApi));
   useEffect(() => () => aiStore.dispose(), [aiStore]);
+  // The dot after each tab's name (ADR-0062 B7). Each tab reads its own, so the window and the
+  // terminals are not drawn again when a conversation changes.
+  const aiMarks = useMemo(() => tabMarks(aiStore), [aiStore]);
   // The key the sidebar draws, read when a card arrives; set below once the tabs are known.
   const aiKey = useRef<ConvKey>(null);
   // Quoted terminal text for the next AI message goes to the conversation shown and is kept with
@@ -882,6 +885,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           onMove={shell.move}
           onClose={(id) => void closing.request(id)}
           onNew={openChooser}
+          aiMarks={aiMarks}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}

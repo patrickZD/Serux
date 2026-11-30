@@ -175,6 +175,10 @@
       "ask": "单次确认",
       "auto": "自动"
     },
+    "aiMark": {
+      "running": "运行中",
+      "waiting": "等你处理"
+    },
     "closeTab": "关闭 {{name}}",
     "collapse": "收起设备栏",
     "deviceList": "设备列表",

@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { initI18n } from "../i18n";
 import type { SessionView } from "./api";
 import { StatusDot } from "./StatusDot";
-import { TabBar } from "./TabBar";
+import { TabBar, type AiMark, type AiMarks } from "./TabBar";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -345,5 +345,80 @@ describe("TabBar", () => {
 
     expect(screen.getByRole("button", { name: "Close n60-com" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Close n60-ssh" })).toBeTruthy();
+  });
+});
+
+/** Marks the test changes by hand, told to the tabs as the store tells them. */
+function handMarks(initial: Record<string, AiMark>) {
+  const now: Record<string, AiMark> = { ...initial };
+  const listeners = new Set<() => void>();
+  const marks: AiMarks = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    markOf: (id) => now[id] ?? null,
+  };
+  const set = (id: string, mark: AiMark) => {
+    now[id] = mark;
+    act(() => listeners.forEach((l) => l()));
+  };
+  return { marks, set };
+}
+
+const com = tab();
+const ssh = tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" });
+const dotOf = (name: RegExp) => screen.getByRole("tab", { name }).querySelector(".srx-tab__ai");
+
+// ADR-0062 B7, DESIGN.md 3.6 "窗口里的行为": a tab says when its AI conversation runs or waits.
+describe("the AI dot of a tab", () => {
+  const draw = (marks: AiMarks, selected = com.connectionId) =>
+    render(
+      <TabBar tabs={[com, ssh]} selected={selected} aiMarks={marks} onSelect={vi.fn()} onClose={vi.fn()} onNew={vi.fn()} />,
+    );
+
+  it("comes after the name, hidden from readers, and the tab's name says the state; the selected tab has one too", () => {
+    draw(handMarks({ [com.connectionId]: "running", [ssh.connectionId]: "waiting" }).marks);
+
+    const running = dotOf(/n60-com/);
+    expect(running?.getAttribute("data-state")).toBe("running");
+    expect(running?.getAttribute("aria-hidden")).toBe("true");
+    expect(running?.previousElementSibling?.className).toContain("srx-tab__name");
+    expect(dotOf(/n60-ssh/)?.getAttribute("data-state")).toBe("waiting");
+    expect(screen.getByRole("tab", { name: /n60-com.*Running/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /n60-ssh.*Waiting for you/ })).toBeTruthy();
+  });
+
+  it("is not drawn while the conversation neither runs nor waits, and follows a change", () => {
+    const hand = handMarks({});
+    draw(hand.marks);
+    expect(dotOf(/n60-ssh/)).toBeNull();
+
+    hand.set(ssh.connectionId, "waiting");
+    expect(dotOf(/n60-ssh/)?.getAttribute("data-state")).toBe("waiting");
+
+    hand.set(ssh.connectionId, null);
+    expect(dotOf(/n60-ssh/)).toBeNull();
+    expect(screen.getByRole("tab", { name: /n60-ssh/ }).textContent).not.toContain("Waiting");
+  });
+
+  it("pulses in the accent colour while running, takes R1's colour while waiting, and keeps still for reduced motion", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8").replace(/\r\n/g, "\n");
+    /** The last top-level rule whose selector line is exactly `selector`. */
+    const ruleOf = (selector: string) => {
+      const all = css.split("}").filter((r) => r.includes(`\n${selector} {`));
+      return all[all.length - 1] ?? "";
+    };
+    const dot = ruleOf(".srx-tab__ai");
+    expect(dot).toMatch(/width:\s*6px/);
+    expect(dot).toMatch(/height:\s*6px/);
+    expect(dot).toMatch(/border-radius:\s*50%/);
+    const running = ruleOf('.srx-tab__ai[data-state="running"]');
+    expect(running).toContain("background: var(--srx-accent-primary)");
+    expect(running).toMatch(/animation:\s*srx-pulse 1\.4s ease-in-out infinite/);
+    expect(ruleOf('.srx-tab__ai[data-state="waiting"]')).toContain("background: var(--srx-risk-r1)");
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.srx-tab__ai\[data-state="running"\] \{\s*animation: none;/,
+    );
   });
 });

@@ -1,11 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
+import type { SessionView } from "../shell/api";
+import { TabBar } from "../shell/TabBar";
 import { AiPanel } from "./AiPanel";
 import type { ConvKey, Item } from "./api";
 import type { OpenCard } from "./approval";
-import { createConversationStore, type ConversationStore } from "./conversationStore";
+import { createConversationStore, tabMarks, type ConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 import type { ReferenceCard } from "./references";
 
@@ -204,5 +207,60 @@ describe("the AI panel draws the conversation of the selected tab", () => {
 
     await screen.findAllByText("general");
     expect(api.attachedKeys).toEqual([null]);
+  });
+});
+
+const tabOf = (connectionId: string, name: string, kind: SessionView["kind"]): SessionView => ({
+  connectionId,
+  deviceId: "n210",
+  kind,
+  name,
+  status: "connected",
+  reason: null,
+  target: name,
+});
+const tabs = [tabOf("A", "n210-com", "serial"), tabOf("B", "n210-ssh", "ssh")];
+
+/** The tab row and the sidebar over one store, as the window puts them together. */
+function Window({ api, store, shown }: { api: FakeAi; store: ConversationStore; shown: ConvKey }) {
+  const marks = useMemo(() => tabMarks(store), [store]);
+  return (
+    <>
+      <TabBar
+        tabs={tabs}
+        selected={shown}
+        aiMarks={marks}
+        onSelect={() => undefined}
+        onClose={() => undefined}
+        onNew={() => undefined}
+      />
+      <Panel api={api} store={store} convKey={shown} />
+    </>
+  );
+}
+
+// ADR-0062 B7, DESIGN.md 3.6 "窗口里的行为": no turn stops on a card nobody can see.
+describe("the dots on the terminal tabs", () => {
+  it("marks tab A waiting while B is shown, clears it after the answer, and marks B's running turn", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", seq: 1, items: [user(1, "question in A")] }), "A");
+    api.setSnapshot(blankSnapshot({ conversation: "cb", seq: 1, items: [user(1, "question in B")] }), "B");
+    const store = createConversationStore(api);
+    const view = render(<Window api={api} store={store} shown="A" />);
+    await screen.findAllByText("question in A");
+    view.rerender(<Window api={api} store={store} shown="B" />);
+    await screen.findAllByText("question in B");
+    const dot = (name: RegExp) => screen.getByRole("tab", { name }).querySelector(".srx-tab__ai");
+
+    act(() => api.emitApproval({ kind: "open", ...approval("A", "a1") }));
+    expect(dot(/n210-com/)?.getAttribute("data-state")).toBe("waiting");
+    expect(dot(/n210-ssh/)).toBeNull();
+
+    view.rerender(<Window api={api} store={store} shown="A" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(dot(/n210-com/)).toBeNull();
+
+    act(() => api.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, "B"));
+    expect(dot(/n210-ssh/)?.getAttribute("data-state")).toBe("running");
   });
 });

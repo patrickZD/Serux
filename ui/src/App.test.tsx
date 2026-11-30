@@ -3850,6 +3850,37 @@ describe("App AI conversation per tab (ADR-0062)", () => {
     expect(box().value).toBe("half typed");
   });
 
+  it("puts a dot on a hidden tab whose turn waits for the person, and one on the shown tab's running turn", async () => {
+    await boot([view(), sshTab]);
+    await screen.findAllByText("asked on com");
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+    await screen.findAllByText("asked on ssh");
+    const card = {
+      actionId: "a-dot",
+      nonce: "n",
+      callId: "call-dot",
+      connection: com,
+      channel: "serial",
+      risk: "R1",
+      strong: false,
+      command: "ip link",
+      purpose: "p",
+      expectedEffect: "e",
+      rollback: null,
+      dirty: false,
+      canRemember: true,
+    };
+
+    act(() => fake.emitApproval({ kind: "open", key: com, ...card }));
+    act(() => fake.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, ssh));
+
+    expect(screen.getByRole("tab", { name: /n60-com.*Waiting for you/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /n60-ssh.*Running/ })).toBeTruthy();
+    expect(screen.queryByText("ip link")).toBeNull();
+    act(() => fake.emitApproval({ kind: "closed", actionId: "a-dot", key: com }));
+    expect(screen.getByRole("tab", { name: /n60-com/ }).textContent).not.toContain("Waiting");
+  });
+
   it("sends with the selected tab's key, and with the general key from a local tab", async () => {
     await boot([view(), localTab]);
     await screen.findAllByText("asked on com");

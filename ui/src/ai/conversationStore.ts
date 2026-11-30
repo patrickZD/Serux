@@ -6,7 +6,7 @@
 import type { AiApi, AiEvent, ConvKey, OpErrorCode, StopItem } from "./api";
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { createApprovalFeed } from "./approvalFeed";
-import { applyEvent, fromSnapshot, type ChatState } from "./chatState";
+import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
 import type { ReferenceCard } from "./references";
 
 /** What the window keeps for one key. */
@@ -53,6 +53,34 @@ const EMPTY: ConversationView = {
   references: [],
   approvals: [],
 };
+
+/** What the dot after a tab's name says of its conversation; `null` draws no dot. */
+export type ConversationMark = "running" | "waiting" | null;
+
+/**
+ * The state of a tab's conversation for its dot (ADR-0062 B7): `waiting` while an approval card,
+ * a question or a "please act" card of a running turn waits for the person, `running` while a
+ * turn runs, else nothing. Waiting wins over running.
+ */
+export function conversationMark(view: ConversationView): ConversationMark {
+  const running = view.chat !== null && isRunning(view.chat);
+  const asking = running && (view.chat?.items ?? []).some((x) => x.kind === "tool_call" && x.state === "asking");
+  if (view.approvals.length > 0 || asking) {
+    return "waiting";
+  }
+  return running ? "running" : null;
+}
+
+/**
+ * The marks of the window's tabs, for the tab row. A local tab's connection id is never a key, so
+ * it has none. Each tab reads its own mark, so a streamed word draws no tab and no terminal again.
+ */
+export function tabMarks(store: ConversationStore): {
+  subscribe: (listener: () => void) => () => void;
+  markOf: (connectionId: string) => ConversationMark;
+} {
+  return { subscribe: store.subscribe, markOf: (id) => conversationMark(store.get(id)) };
+}
 
 /**
  * A snapshot has no times or models: those were noted by the window when the items

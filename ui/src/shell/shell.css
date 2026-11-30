@@ -1651,3 +1651,27 @@
 .srx-menu__mk svg {
   stroke-width: 2.5;
 }
+
+/* ADR-0062 B7 (mockup figure 5 `.tab .aidot`): after a tab's name, its AI conversation is
+   running (accent, the pulse of `.chat-tabs .ctab .dot.run`) or waits for the person (R1). */
+.srx-tab__ai {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.srx-tab__ai[data-state="running"] {
+  background: var(--srx-accent-primary);
+  animation: srx-pulse 1.4s ease-in-out infinite;
+}
+
+.srx-tab__ai[data-state="waiting"] {
+  background: var(--srx-risk-r1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-tab__ai[data-state="running"] {
+    animation: none;
+  }
+}

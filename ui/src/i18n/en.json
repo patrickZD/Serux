@@ -175,6 +175,10 @@
       "ask": "ask",
       "auto": "auto"
     },
+    "aiMark": {
+      "running": "Running",
+      "waiting": "Waiting for you"
+    },
     "closeTab": "Close {{name}}",
     "collapse": "Collapse device bar",
     "deviceList": "Device list",

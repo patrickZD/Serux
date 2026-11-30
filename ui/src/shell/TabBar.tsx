@@ -1,6 +1,6 @@
 import "./shell.css";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SessionView } from "./api";
@@ -10,6 +10,17 @@ import { StatusDot } from "./StatusDot";
 import { useTabDrag } from "./useTabDrag";
 
 type Drag = ReturnType<typeof useTabDrag>;
+
+/** The state of a tab's AI conversation (ADR-0062 B7); `null` when it neither runs nor waits. */
+export type AiMark = "running" | "waiting" | null;
+
+/** Where the tabs read their AI state: each tab reads its own, so one change draws one tab. */
+export interface AiMarks {
+  subscribe: (listener: () => void) => () => void;
+  markOf: (connectionId: string) => AiMark;
+}
+
+const NO_MARKS: AiMarks = { subscribe: () => () => undefined, markOf: () => null };
 
 /**
  * The tabs of the open connections (mockup figure 5). One tab per connection,
@@ -29,6 +40,7 @@ export function TabBar({
   onClose,
   onNew,
   onMove,
+  aiMarks = NO_MARKS,
 }: {
   tabs: readonly SessionView[];
   selected: string | null;
@@ -38,6 +50,8 @@ export function TabBar({
   onNew: (anchor: HTMLElement) => void;
   /** Put a tab at a new place. Absent, tabs cannot be moved. */
   onMove?: (connectionId: string, toIndex: number) => void;
+  /** The state of each tab's AI conversation, for the dot after its name. Absent, no tab has a dot. */
+  aiMarks?: AiMarks;
 }) {
   const { t } = useTranslation();
   const bar = useRef<HTMLDivElement>(null);
@@ -85,6 +99,7 @@ export function TabBar({
           selected={tab.connectionId === selected}
           drag={drag}
           mark={marks.get(tab.connectionId)}
+          aiMarks={aiMarks}
           onSelect={onSelect}
           onClose={onClose}
           onKey={keys}
@@ -110,6 +125,7 @@ function Tab({
   selected,
   drag,
   mark,
+  aiMarks,
   onSelect,
   onClose,
   onKey,
@@ -120,6 +136,7 @@ function Tab({
   drag: Drag;
   /** Where the drop line is drawn on this tab while another one is dragged. */
   mark: "before" | "after" | undefined;
+  aiMarks: AiMarks;
   onSelect: (connectionId: string) => void;
   onClose: (connectionId: string) => void;
   onKey: (index: number, e: KeyboardEvent<HTMLElement>) => void;
@@ -127,6 +144,7 @@ function Tab({
   const { t } = useTranslation();
   const id = tab.connectionId;
   const dragged = drag.drop?.id === id;
+  const ai = useSyncExternalStore(aiMarks.subscribe, () => aiMarks.markOf(id));
   return (
     <span
       data-id={id}
@@ -153,6 +171,7 @@ function Tab({
           <span className="srx-vh">{t(`shell.kind.${tab.kind}`)}</span>
         </span>
         <span className="srx-tab__name">{tab.name}</span>
+        <AiDot mark={ai} />
       </span>
       <button
         type="button"
@@ -163,6 +182,23 @@ function Tab({
         <Icon name="close" size={12} />
       </button>
     </span>
+  );
+}
+
+/**
+ * The dot after a tab's name (ADR-0062 B7): its conversation runs, or waits for the person. The
+ * dot is drawn only; the word is for screen readers, so the tab's name says the state.
+ */
+function AiDot({ mark }: { mark: AiMark }) {
+  const { t } = useTranslation();
+  if (mark === null) {
+    return null;
+  }
+  return (
+    <>
+      <span className="srx-tab__ai" data-state={mark} aria-hidden="true" />
+      <span className="srx-vh">{t(`shell.aiMark.${mark}`)}</span>
+    </>
   );
 }
 

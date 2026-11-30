@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Item } from "./api";
 import type { OpenCard } from "./approval";
-import { isRunning } from "./chatState";
-import { createConversationStore } from "./conversationStore";
+import { fromSnapshot, isRunning } from "./chatState";
+import { conversationMark, createConversationStore, type ConversationView } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
 import type { ReferenceCard } from "./references";
 
@@ -249,5 +249,53 @@ describe("approval cards in the conversation store", () => {
     await store.close("A");
 
     expect(store.get("A").approvals).toEqual([]);
+  });
+});
+
+const view = (over: Partial<ConversationView>): ConversationView => ({
+  chat: null,
+  opError: null,
+  stopList: null,
+  draft: "",
+  references: [],
+  approvals: [],
+  ...over,
+});
+
+const asking: Item = {
+  kind: "tool_call",
+  itemId: 2,
+  callId: "w1",
+  name: "web_fetch",
+  input: "{}",
+  state: "asking",
+  summary: "",
+  ask: { kind: "domain", subject: "example.org" },
+};
+
+// ADR-0062 B7, DESIGN.md 3.6 "窗口里的行为": the dot after a tab's name.
+describe("the mark of a tab's conversation", () => {
+  const running = fromSnapshot(blankSnapshot({ phase: "running_tools", items: [user(1, "q")] }));
+
+  it("is_none_without_a_conversation_or_while_it_is_idle", () => {
+    expect(conversationMark(view({}))).toBeNull();
+    expect(conversationMark(view({ chat: fromSnapshot(blankSnapshot({ items: [user(1, "q")] })) }))).toBeNull();
+  });
+
+  it("is_running_while_a_turn_runs", () => {
+    expect(conversationMark(view({ chat: running }))).toBe("running");
+  });
+
+  it("is_waiting_while_an_approval_a_question_or_a_request_waits_and_waiting_wins", () => {
+    expect(conversationMark(view({ chat: running, approvals: [openCard("A", "a1")] }))).toBe("waiting");
+    expect(conversationMark(view({ chat: { ...running, items: [user(1, "q"), asking] } }))).toBe("waiting");
+    const request: Item = { ...asking, ask: { kind: "user_action", subject: "press reset" } };
+    expect(conversationMark(view({ chat: { ...running, items: [request] } }))).toBe("waiting");
+    expect(conversationMark(view({ approvals: [openCard("A", "a1")] }))).toBe("waiting");
+  });
+
+  it("does_not_wait_on_a_question_left_in_a_turn_that_ended", () => {
+    const ended = fromSnapshot(blankSnapshot({ items: [user(1, "q"), asking] }));
+    expect(conversationMark(view({ chat: ended }))).toBeNull();
   });
 });
