@@ -97,6 +97,7 @@ export const LUCIDE_NAMES = {
   restore: "rotate-ccw",
   guide: "book-open",
   send: "send",
+  attach: "paperclip",
   stop: "square",
   aiPanelClose: "panel-right-close",
   aiPanelOpen: "panel-right-open",
@@ -372,6 +373,9 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   send: [
     ["path", {"d":"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.5.5 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"}],
     ["path", {"d":"m21.854 2.147-10.94 10.939"}],
+  ],
+  attach: [
+    ["path", {"d":"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"}],
   ],
   stop: [
     ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],

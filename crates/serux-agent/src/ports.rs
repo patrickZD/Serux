@@ -59,6 +59,12 @@ pub trait TurnPort: Send + Sync {
     /// Last step before the bytes leave: `llm.request` first, then the `out`
     /// line. `body` is the new wire content, `bytes` the size of the request.
     fn start_request(&self, body: &Value, bytes: usize) -> Result<(), Refusal>;
+    /// Audit the files this message carries, before its request starts: one
+    /// `attachment.added` per file the first time it goes out in this
+    /// conversation. A failure means nothing is sent (RL-10, DESIGN.md 4.17.5).
+    fn audit_attachments(&self, _files: &[crate::file_ref::AttachHead]) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// The `in` line. A failure only warns.
     fn record_response(&self, body: &Value, usage: Option<&Value>);
     /// A tool result that went into the history: the `tool` line. A failure
@@ -117,6 +123,12 @@ pub trait Outbound: Send + Sync {
     /// backend: the window's own text is never trusted (DESIGN.md 4.9.9).
     /// Blocking (reads the record file).
     fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError>;
+    /// What a file card adds to the message: the app's facts about the file and
+    /// its first lines, by token. A token it does not hold, or a file that
+    /// changed, is `Unavailable` (DESIGN.md 4.17.5). Blocking (reads the file).
+    fn attachment_head(&self, _id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
+        Err(RefError::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

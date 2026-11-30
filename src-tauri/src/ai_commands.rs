@@ -32,7 +32,8 @@ use tokio::runtime::Handle;
 
 use crate::ai_approve::{Approvals, RefuseAll};
 use crate::ai_exec::AiExec;
-use crate::ai_reader::{tool_env, AiReader, EnvSource};
+
+use crate::ai_reader::{tool_env, AiReader, AttachTools, EnvSource};
 use crate::audit_queue::{AuditQueue, AuditSink, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
@@ -327,6 +328,10 @@ struct AppPort {
     /// What the web tools used in this turn; the whole turn shares it.
     web_turn: Arc<serux_agent::web::WebTurn>,
     approvals: Arc<dyn Approvals>,
+    /// The files the FAE attached (ADR-0064).
+    registry: Arc<serux_store::attach::AttachRegistry>,
+    /// The conversation this turn belongs to: a file is audited once in each.
+    conversation: String,
 }
 
 impl AppPort {
@@ -387,6 +392,33 @@ impl TurnPort for AppPort {
         Ok(())
     }
 
+    fn audit_attachments(
+        &self,
+        files: &[serux_agent::file_ref::AttachHead],
+    ) -> Result<(), Refusal> {
+        let now = OffsetDateTime::now_utc();
+        for file in files {
+            if !self.registry.first_audit(&file.id, &self.conversation) {
+                continue;
+            }
+            let written = chat_log::attachment_added(
+                self.env.conversation(),
+                &self.ids.ctx(),
+                now,
+                &file.id,
+                &file.name,
+                file.bytes,
+                file.lines,
+            );
+            if let Err(refusal) = written {
+                // Not written: the next send of this file writes it.
+                self.registry.forget_audit(&file.id, &self.conversation);
+                return Err(refusal_of(refusal));
+            }
+        }
+        Ok(())
+    }
+
     fn record_response(&self, body: &serde_json::Value, usage: Option<&serde_json::Value>) {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
@@ -433,6 +465,7 @@ impl TurnPort for AppPort {
             self.approvals.clone(),
         );
         tools.actions = Some(Arc::new(exec));
+        tools.attachments = Some(Arc::new(AttachTools(self.registry.clone())));
         Ok(tools)
     }
 
@@ -469,6 +502,8 @@ pub struct AppOutbound {
     /// Where the approval card of a command goes. Until the card exists (T139)
     /// it is `RefuseAll`: a command that needs the person is refused.
     approvals: Arc<dyn Approvals>,
+    /// The files the FAE attached while the app runs (ADR-0064).
+    registry: Arc<serux_store::attach::AttachRegistry>,
 }
 
 impl AppOutbound {
@@ -477,7 +512,19 @@ impl AppOutbound {
             env,
             words: Mutex::new(HashMap::new()),
             approvals: Arc::new(RefuseAll),
+            registry: Arc::new(serux_store::attach::AttachRegistry::new()),
         }
+    }
+
+    /// The attachment registry, shared with the commands and the drop handler.
+    pub fn registry(&self) -> Arc<serux_store::attach::AttachRegistry> {
+        self.registry.clone()
+    }
+
+    /// Use `registry` instead of a private one, so tabs share their attachments.
+    pub fn with_registry(mut self, registry: Arc<serux_store::attach::AttachRegistry>) -> Self {
+        self.registry = registry;
+        self
     }
 
     /// The same, with `approvals` answering the cards of this app's commands.
@@ -588,6 +635,8 @@ impl Outbound for AppOutbound {
             map,
             web_turn: Arc::default(),
             approvals: self.approvals.clone(),
+            registry: self.registry.clone(),
+            conversation: ctx.conversation.clone(),
         }))
     }
 
@@ -651,6 +700,20 @@ impl Outbound for AppOutbound {
         self.env.conversation().stage_device(&device);
         Ok(text)
     }
+
+    fn attachment_head(&self, id: &str) -> Result<serux_agent::file_ref::AttachHead, RefError> {
+        let info = self
+            .registry
+            .info(id, serux_store::attach::ONE_CONVERSATION)
+            .map_err(|_| RefError::Unavailable)?;
+        Ok(serux_agent::file_ref::AttachHead {
+            id: info.token,
+            name: info.name,
+            bytes: info.size,
+            lines: info.lines,
+            head: info.head,
+        })
+    }
 }
 
 /// The user message a send would carry, after redaction, and its size in bytes.
@@ -699,6 +762,10 @@ impl AppOutbound {
                 }
                 Card::Text(quote) => ResolvedRef::Quote(
                     serux_agent::text_ref::check(quote).map_err(|_| PreviewError::Quote)?,
+                ),
+                Card::File(file) => ResolvedRef::File(
+                    self.attachment_head(&file.id)
+                        .map_err(|_| PreviewError::Quote)?,
                 ),
             });
         }
@@ -953,6 +1020,12 @@ impl AiState {
     /// The files of the keyed tabs, for the history's delete guard.
     pub fn tab_files(&self) -> Vec<Arc<ConversationFiles>> {
         self.hub.tab_files()
+    }
+
+    /// The attachment registry for the commands and the drag-drop handler. All tabs share the
+    /// general conversation's, so a token from the picker is good in any tab.
+    pub fn attachments(&self) -> Arc<serux_store::attach::AttachRegistry> {
+        self.hub.general().outbound.registry()
     }
 
     /// A new turn of the tab starts: the list of this turn's actions starts

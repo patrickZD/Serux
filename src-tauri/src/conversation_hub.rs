@@ -246,7 +246,11 @@ impl ConversationHub {
         });
         let desk = self.general.outbound.approvals();
         let approvals = Arc::new(ScopedApprovals::new(desk, key.to_owned()));
-        let outbound = Arc::new(AppOutbound::new(env.clone()).with_approvals(approvals));
+        let outbound = Arc::new(
+            AppOutbound::new(env.clone())
+                .with_approvals(approvals)
+                .with_registry(self.general.outbound.registry()),
+        );
         let sink = Arc::new(AppSink::new(env.clone()));
         let conversation = Conversation::new(
             self.handle.clone(),

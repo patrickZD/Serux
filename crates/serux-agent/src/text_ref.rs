@@ -62,7 +62,7 @@ const DEFAULT_LABEL: &str = "Local";
 
 /// Tags whose end a quote must not be able to write. Its own, and the device
 /// wrapper's, so a quote cannot pass for the end of a record card either.
-const GUARDED_ENDS: [&str; 2] = ["</local_output", "</device_output"];
+const GUARDED_ENDS: [&str; 3] = ["</local_output", "</device_output", "</attached_file"];
 
 /// Clean a quote and check its size. The limits apply to the cleaned text,
 /// which is what the model would get.
@@ -106,19 +106,19 @@ pub fn wrap(quote: &CleanQuote) -> String {
     format!(
         "<local_output label=\"{}\" source=\"{QUOTE_SOURCE}\" untrusted=\"true\">\n{}\n</local_output>",
         crate::prompt::escape(&quote.label),
-        escape_ends(&quote.text)
+        escape_ends(&quote.text, &GUARDED_ENDS)
     )
 }
 
-/// `text` with the `<` of every guarded end tag written as `&lt;`, in any
+/// `text` with the `<` of every end tag in `guarded` written as `&lt;`, in any
 /// letter case. The tags are ASCII, so a match always starts on a character
 /// boundary.
-fn escape_ends(text: &str) -> String {
+pub(crate) fn escape_ends(text: &str, guarded: &[&str]) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
     for i in 0..bytes.len() {
-        let hit = GUARDED_ENDS.iter().any(|tag| {
+        let hit = guarded.iter().any(|tag| {
             bytes
                 .get(i..i + tag.len())
                 .is_some_and(|b| b.eq_ignore_ascii_case(tag.as_bytes()))

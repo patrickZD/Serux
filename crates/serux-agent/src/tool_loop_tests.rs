@@ -384,6 +384,7 @@ impl TurnPort for Port {
                 let runner: Arc<dyn ActionRunner> = self.0.runner.clone();
                 runner
             }),
+            attachments: None,
         })
     }
 }
@@ -960,6 +961,20 @@ fn tool_loop_without_a_device_a_tool_call_gets_a_fixed_error() {
     assert_eq!(e.rig.reader.calls.load(Ordering::SeqCst), 0);
     let results = last_results(&e.requests()[1]);
     assert!(results[0].2);
+}
+
+#[test]
+fn file_ref_an_attachment_tool_needs_no_device_and_an_unknown_file_gets_the_fixed_sentence() {
+    let e = env(vec![
+        calls(&[("a", "read_attachment", r#"{"id":"nope"}"#)]),
+        answer("done"),
+    ]);
+    e.conv.send("hi".into(), vec![], None, false).unwrap();
+    assert!(e.until_event(completed));
+    // It reached the tool: the answer is the attachment sentence, not "no device".
+    let results = last_results(&e.requests()[1]);
+    assert!(results[0].2, "an error result");
+    assert_eq!(results[0].1, crate::tools::ATTACH_GONE);
 }
 
 #[test]

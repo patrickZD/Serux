@@ -123,6 +123,7 @@ fn rig() -> Rig {
         redactor: redactor(&fault),
         cancel: Arc::new(AtomicBool::new(false)),
         actions: None,
+        attachments: None,
     };
     Rig { reader, env, fault }
 }
@@ -811,6 +812,8 @@ fn the_tool_set_is_the_read_tools_then_the_execution_tools_in_a_fixed_order() {
             "list_connections",
             "read_terminal",
             "search_terminal",
+            "read_attachment",
+            "search_attachment",
             "read_action_output",
             "run_command",
             "send_keys",
@@ -833,6 +836,8 @@ fn every_defined_tool_has_a_parser() {
             "list_connections" => drop(ok(name, json!({}))),
             "read_terminal" => drop(ok(name, json!({"connection": OWN, "view": "screen"}))),
             "search_terminal" => drop(ok(name, json!({"connection": OWN, "pattern": "x"}))),
+            "read_attachment" => drop(ok(name, json!({"id": "tok"}))),
+            "search_attachment" => drop(ok(name, json!({"id": "tok", "pattern": "x"}))),
             other => {
                 let input = match other {
                     "read_action_output" => json!({"action_id": "act-1"}),

@@ -1928,3 +1928,196 @@ fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     found
 }
+
+// ---- attached files (DESIGN.md 4.17.5, ADR-0064, AC-192) --------------------
+
+/// A text file in the test's home, attached the way a drop does.
+fn attach_file(r: &Rig, name: &str, text: &str) -> serux_agent::Card {
+    let path = r.env.home().join(name);
+    std::fs::write(&path, text).unwrap();
+    let info =
+        r.ai.attachments()
+            .register(&path, serux_store::attach::ONE_CONVERSATION)
+            .expect("attached");
+    serux_agent::Card::File(serux_agent::file_ref::FileRef::new(&info.token))
+}
+
+#[test]
+fn file_ref_the_head_reaches_the_request_redacted_and_inside_the_wrapper() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+    let card = attach_file(
+        &r,
+        "boot.log",
+        &format!("start\npass {SAVED_CANARY}\nend\n"),
+    );
+
+    r.ai.conversation()
+        .send("why?".into(), vec![card], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let sent = user_text_of_request(&r, 0);
+    assert!(sent.contains("<attached_file id=\""), "{sent}");
+    assert!(sent.contains("name=\"boot.log\""), "{sent}");
+    assert!(sent.contains("untrusted=\"true\""), "{sent}");
+    assert!(sent.contains("start") && sent.contains("end"), "{sent}");
+    assert!(!sent.contains(SAVED_CANARY), "{sent}");
+    let home = r.env.home().to_string_lossy().to_string();
+    assert!(!sent.contains(&home), "no path in the request");
+}
+
+#[test]
+fn file_ref_only_the_head_goes_in_the_message_not_the_rest_of_a_big_file() {
+    let r = rig(vec![answer()]);
+    let mut text = String::new();
+    for i in 1..=5000 {
+        text.push_str(&format!("line {i}\n"));
+    }
+    text.push_str("LATE-MARKER-ONLY-IN-THE-TAIL\n");
+    let card = attach_file(&r, "big.log", &text);
+
+    r.ai.conversation()
+        .send("look".into(), vec![card], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let sent = user_text_of_request(&r, 0);
+    assert!(sent.contains("lines=\"5001\""), "{sent}");
+    assert!(sent.contains("shown=\"40\""), "{sent}");
+    assert!(!sent.contains("LATE-MARKER"), "{sent}");
+    assert!(sent.len() < 16 * 1024, "{}", sent.len());
+}
+
+#[test]
+fn file_ref_the_preview_is_what_is_sent_and_a_file_that_changed_has_none() {
+    let r = rig(vec![answer()]);
+    let card = attach_file(&r, "a.log", "one\ntwo\n");
+    let shown =
+        r.ai.preview(&None, "why?", std::slice::from_ref(&card))
+            .unwrap();
+    r.ai.conversation()
+        .send("why?".into(), vec![card.clone()], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    assert_eq!(shown.text, user_text_of_request(&r, 0));
+
+    std::fs::write(r.env.home().join("a.log"), "changed, longer now\n").unwrap();
+    assert_eq!(
+        r.ai.preview(&None, "again", &[card]),
+        Err(PreviewError::Quote)
+    );
+}
+
+#[test]
+fn file_ref_the_conversation_record_holds_the_redacted_head_only() {
+    let r = rig(vec![answer()]);
+    save_on_another_device(&r);
+    let card = attach_file(&r, "c.log", &format!("pass {SAVED_CANARY}\n"));
+
+    r.ai.conversation()
+        .send("why?".into(), vec![card], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let dir = r.conversation_dir().expect("a conversation");
+    for path in files_under(&dir) {
+        let bytes = std::fs::read(&path).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains(SAVED_CANARY), "in {}", path.display());
+    }
+    let chat = std::fs::read_to_string(dir.join("chat.jsonl")).unwrap();
+    assert!(chat.contains("attached_file"));
+}
+
+/// A text file under a directory with a distinctive name, attached like a drop.
+fn attach_in_dir(r: &Rig, dir: &str, name: &str) -> (serux_agent::Card, std::path::PathBuf) {
+    let folder = r.env.home().join(dir);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
+    let info =
+        r.ai.attachments()
+            .register(&path, serux_store::attach::ONE_CONVERSATION)
+            .expect("attached");
+    (
+        serux_agent::Card::File(serux_agent::file_ref::FileRef::new(&info.token)),
+        path,
+    )
+}
+
+#[test]
+fn file_ref_audit_the_file_is_written_once_before_the_request_with_no_path() {
+    let r = rig(vec![answer(), answer()]);
+    let (card, _) = attach_in_dir(&r, "SECRET-DIR-4711", "boot.log");
+
+    r.ai.conversation()
+        .send("one".into(), vec![card.clone()], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    r.ai.conversation()
+        .send("two".into(), vec![card], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    let events = r.lines("events.jsonl");
+    let added: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "attachment.added")
+        .collect();
+    assert_eq!(added.len(), 1, "once per file per conversation: {events:?}");
+    let payload = &added[0]["payload"];
+    assert_eq!(payload["name"], "boot.log");
+    assert_eq!(payload["bytes"], 17);
+    assert_eq!(payload["lines"], 3);
+    assert!(payload["attachment_id"]
+        .as_str()
+        .is_some_and(|t| t.len() == 32));
+    assert_eq!(added[0]["actor"], "user");
+    let types = r.audit_types();
+    let (at, first_request) = (
+        types.iter().position(|t| t == "attachment.added"),
+        types.iter().position(|t| t == "llm.request"),
+    );
+    assert!(at < first_request, "audit first: {types:?}");
+    let all = std::fs::read_to_string(r.conversation_dir().unwrap().join("events.jsonl")).unwrap();
+    assert!(
+        !all.contains("SECRET-DIR-4711"),
+        "no path in the audit: {all}"
+    );
+    assert!(!all.contains(&r.env.home().to_string_lossy().to_string()));
+}
+
+#[test]
+fn file_ref_audit_a_file_attached_and_never_sent_leaves_no_event() {
+    let r = rig(vec![answer()]);
+    let _unsent = attach_in_dir(&r, "d", "never-sent.log");
+
+    r.send("plain").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    assert!(!r.audit_types().contains(&"attachment.added".to_owned()));
+}
+
+#[test]
+fn file_ref_audit_a_new_conversation_audits_the_same_file_again() {
+    let r = rig(vec![answer(), answer()]);
+    let (card, _) = attach_in_dir(&r, "d", "boot.log");
+    r.ai.conversation()
+        .send("one".into(), vec![card.clone()], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    r.ai.conversation().new_chat();
+    r.ai.conversation()
+        .send("two".into(), vec![card], None, false)
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 2));
+
+    // The new conversation's own log has the event again.
+    let added = r
+        .lines("events.jsonl")
+        .iter()
+        .filter(|e| e["type"] == "attachment.added")
+        .count();
+    assert_eq!(added, 1);
+}

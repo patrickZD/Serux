@@ -115,11 +115,22 @@ async fn request(
         Ok(refs) => refs,
         Err(error) => return fail(shared, gen, error),
     };
+    let files: Vec<crate::file_ref::AttachHead> = refs
+        .iter()
+        .filter_map(|r| match r {
+            ResolvedRef::File(file) => Some(file.clone()),
+            _ => None,
+        })
+        .collect();
     let prepared = match prepare(shared, &*port, input.as_ref(), refs) {
         Ok(p) => p,
         Err(error) => return fail(shared, gen, error),
     };
     if let Err(refusal) = port.flush_queued() {
+        return fail(shared, gen, refusal_error(refusal));
+    }
+    // Audit first: the files this message carries, then the request that carries them.
+    if let Err(refusal) = port.audit_attachments(&files) {
         return fail(shared, gen, refusal_error(refusal));
     }
     let user = prepared.as_ref().map(|p| p.message.clone());
@@ -216,6 +227,14 @@ async fn read_refs(
                     TurnError::new(ErrorKind::Internal, false, "a quote could not be used")
                 })?;
                 ResolvedRef::Quote(clean)
+            }
+            Card::File(file) => {
+                let (outbound, id) = (shared.outbound.clone(), file.id.clone());
+                let read = tokio::task::spawn_blocking(move || outbound.attachment_head(&id)).await;
+                let head = read.ok().and_then(Result::ok).ok_or_else(|| {
+                    TurnError::new(ErrorKind::Internal, false, "a file could not be read")
+                })?;
+                ResolvedRef::File(head)
             }
             Card::Record(reference) => {
                 let outbound = shared.outbound.clone();

@@ -1774,3 +1774,21 @@ button.srx-ai__stp:hover {
   font-size: 12px;
   color: var(--srx-fg-muted);
 }
+
+/* Attaching files (DESIGN.md 3.6, 4.17.5): the attach chip and the state while files are dragged over the panel. */
+.srx-ai__chip--icon {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+}
+
+.srx-ai[data-dropping] {
+  outline: 2px dashed var(--srx-accent-primary);
+  outline-offset: -2px;
+}
+
+.srx-ai__drop {
+  margin: 0;
+  font-size: 12px;
+  color: var(--srx-accent-primary);
+}

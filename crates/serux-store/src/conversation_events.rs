@@ -38,6 +38,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::WebFetch
             // Rollback is a change of the conversation, whatever devices it touched.
             | EventType::CheckpointRollback
+            // The files a message carries are the conversation's, with or without a device.
+            | EventType::AttachmentAdded
     )
 }
 
@@ -252,6 +254,41 @@ mod tests {
         assert!(log.contains("\"type\":\"web.consent\""));
         assert!(log.contains("\"type\":\"web.search\""));
         assert!(log.contains("\"type\":\"web.fetch\""));
+    }
+
+    #[test]
+    fn an_attachment_event_belongs_to_the_conversation_and_chains() {
+        assert!(is_conversation_event(EventType::AttachmentAdded));
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::AttachmentAdded,
+            serde_json::json!({"attachment_id": "tok", "name": "boot.log", "bytes": 10, "lines": 2}),
+        ))
+        .unwrap();
+        w.append(draft(EventType::LlmRequest, serde_json::json!({"turn": 1})))
+            .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"attachment.added\""));
+        // A reader that opens the log again continues the chain past the new type.
+        drop(w);
+        assert!(ConversationEvents::open(&dir.path, &dir.id).is_ok());
+    }
+
+    #[test]
+    fn a_log_without_the_attachment_type_still_opens_and_verifies() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(EventType::WebFetch, serde_json::json!({"n": 1})))
+            .unwrap();
+        drop(w);
+        let log = text(&dir);
+
+        assert!(!log.contains("attachment"));
+        assert_eq!(verify(&log), Ok(()));
+        assert!(ConversationEvents::open(&dir.path, &dir.id).is_ok());
     }
 
     #[test]

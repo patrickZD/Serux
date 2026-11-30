@@ -23,6 +23,8 @@ fn run_blocking(tool: &ReadTool, env: &ToolEnv, max: u64) -> ToolOutput {
         ReadTool::ListConnections => list(env, max),
         ReadTool::ReadTerminal(read) => read_terminal(read, env, max),
         ReadTool::SearchTerminal(search) => search_terminal(search, env, max),
+        ReadTool::ReadAttachment(call) => super::attach_run::read(call, env, max),
+        ReadTool::SearchAttachment(call) => super::attach_run::search(call, env, max),
     }
 }
 

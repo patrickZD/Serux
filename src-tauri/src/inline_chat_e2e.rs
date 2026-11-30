@@ -100,7 +100,13 @@ fn inline_the_model_is_offered_no_tool_that_acts_on_a_device() {
         .collect();
     assert_eq!(
         names,
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_attachment",
+            "search_attachment"
+        ]
     );
 }
 

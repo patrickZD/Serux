@@ -43,6 +43,7 @@ struct Flags {
     id_clash: AtomicBool,
     no_endpoint: AtomicBool,
     port_panics: AtomicBool,
+    attach_audit_fails: AtomicBool,
 }
 
 struct Rig {
@@ -157,6 +158,15 @@ impl TurnPort for Port {
         self.rig.chat_line("out", body);
         Ok(())
     }
+    fn audit_attachments(&self, files: &[crate::file_ref::AttachHead]) -> Result<(), Refusal> {
+        for file in files {
+            self.rig.note(&format!("attach_audit({})", file.id));
+        }
+        if self.rig.flags.attach_audit_fails.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        Ok(())
+    }
     fn record_response(&self, body: &Value, _usage: Option<&Value>) {
         self.rig.note("response");
         self.rig.chat_line("in", body);
@@ -199,6 +209,19 @@ impl Outbound for Arc<Rig> {
     fn read_ref(&self, _device: Option<&str>, r: &Reference) -> Result<String, RefError> {
         self.note("read_ref");
         Ok(format!("lines from {}", r.connection))
+    }
+    fn attachment_head(&self, id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
+        self.note("attachment_head");
+        if id != "tok1" {
+            return Err(RefError::Unavailable);
+        }
+        Ok(crate::file_ref::AttachHead {
+            id: "tok1".into(),
+            name: "boot.log".into(),
+            bytes: 5_000_000,
+            lines: 100_000,
+            head: vec!["line one sk-secret".into(), "line two".into()],
+        })
     }
 }
 
@@ -1255,4 +1278,103 @@ fn text_ref_the_turn_is_told_a_quote_is_in_it_and_only_then() {
 fn text_ref_the_person_text_shown_again_after_a_resume_leaves_the_quote_out() {
     let sent = "why?\n\n<local_output label=\"L\" source=\"human-pty\" untrusted=\"true\">\nx\n</local_output>";
     assert_eq!(crate::prompt::person_text(sent), "why?");
+}
+
+// ---- attached files (DESIGN.md 4.17.5, ADR-0064) -----------------------------
+
+fn attached(id: &str) -> crate::events::Card {
+    crate::events::Card::File(crate::file_ref::FileRef::new(id))
+}
+
+#[test]
+fn file_ref_the_message_holds_the_redacted_head_in_an_untrusted_block() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let text = request_text(&e.rig.adapter.requests()[0], 0);
+    assert!(
+        text.contains("<attached_file id=\"tok1\" name=\"boot.log\" bytes=\"5000000\" lines=\"100000\" shown=\"2\" untrusted=\"true\">"),
+        "{text}"
+    );
+    assert!(text.contains("line two"));
+    assert!(
+        !text.contains("sk-secret"),
+        "redacted before it left: {text}"
+    );
+    assert!(text.find("look") < text.find("<attached_file"));
+}
+
+#[test]
+fn file_ref_more_than_four_files_are_refused_and_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    let five = vec![attached("tok1"); crate::file_ref::MAX_FILES + 1];
+    assert_eq!(
+        e.conv.send("x".into(), five, None, false),
+        Err(OpError::FileTooMany)
+    );
+    let four = vec![attached("tok1"); crate::file_ref::MAX_FILES];
+    assert!(e.conv.send("x".into(), four, None, false).is_ok());
+}
+
+#[test]
+fn file_ref_a_file_the_app_no_longer_holds_fails_the_turn_and_sends_nothing() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("x".into(), vec![attached("gone")], None, false)
+        .unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn file_ref_the_turn_is_told_a_file_is_in_it_so_saved_passwords_are_checked() {
+    let e = env(vec![answer("one")]);
+    e.conv
+        .send("x".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.quotes_seen(), [true]);
+}
+
+#[test]
+fn file_ref_the_person_text_shown_again_after_a_resume_leaves_the_file_out() {
+    let sent = "why?\n\n<attached_file id=\"t\" name=\"a\" bytes=\"1\" lines=\"1\" shown=\"1\" untrusted=\"true\">\nx\n</attached_file>";
+    assert_eq!(crate::prompt::person_text(sent), "why?");
+}
+
+#[test]
+fn file_ref_the_files_of_a_message_are_audited_before_its_request_starts() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let log = e.rig.log();
+    let audit = log.iter().position(|l| l == "attach_audit(tok1)");
+    let request = log.iter().position(|l| l.starts_with("start("));
+    assert!(audit.is_some(), "{log:?}");
+    assert!(audit < request, "audit first, then the request: {log:?}");
+}
+
+#[test]
+fn file_ref_a_message_without_a_file_audits_no_attachment() {
+    let e = env(vec![answer("ok")]);
+    e.send("plain").unwrap();
+    assert!(e.until_event(completed));
+    assert!(!e.rig.log().iter().any(|l| l.starts_with("attach_audit")));
+}
+
+#[test]
+fn file_ref_when_the_audit_cannot_be_written_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.attach_audit_fails.store(true, Ordering::SeqCst);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
 }

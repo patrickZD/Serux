@@ -49,6 +49,11 @@ export interface ReferenceCard {
   firstRow: string;
   /** Only for a local terminal's selection: the tab name and the text, sent as they are. */
   quote?: { label: string; text: string };
+  /**
+   * Only for an attached file: the token Rust gave it (DESIGN.md 4.17.5). The name is
+   * `deviceName`, the size `bytes`, the number of lines `count`, the first lines `lines`.
+   */
+  file?: { id: string };
 }
 
 /** The most bytes a local terminal quote may have, as `MAX_QUOTE_BYTES` in the backend. */
@@ -96,6 +101,10 @@ export function quoteCard(connection: string, label: string, text: string): Refe
 
 /** One card per piece: a quote by its tab name and text, a record card by its lines. */
 export function sameCard(a: ReferenceCard, b: ReferenceCard): boolean {
+  if (a.file !== undefined || b.file !== undefined) {
+    // A file is the same when name and size are (the same file attached twice gets two tokens).
+    return a.file !== undefined && b.file !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
+  }
   if (a.quote !== undefined && b.quote !== undefined) {
     return a.quote.label === b.quote.label && a.quote.text === b.quote.text;
   }
@@ -336,9 +345,11 @@ export async function locateSelection(
  */
 export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
   return cards.map((c) =>
-    c.quote !== undefined
-      ? { kind: "text" as const, label: c.quote.label, text: c.quote.text }
-      : {
+    c.file !== undefined
+      ? { kind: "file" as const, id: c.file.id }
+      : c.quote !== undefined
+        ? { kind: "text" as const, label: c.quote.label, text: c.quote.text }
+        : {
           ...(c.deviceId === undefined ? {} : { device: c.deviceId }),
           connection: c.connection,
           fromLine: c.fromLine,

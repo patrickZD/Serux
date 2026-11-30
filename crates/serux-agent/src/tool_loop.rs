@@ -103,7 +103,12 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
         Work::Read(ReadTool::parse(name, input).map_err(|e| e.0)?)
     };
     // Asking the person to do something needs no connection.
-    let needs_device = !matches!(work, Work::Exec(ExecTool::RequestUserAction(_)));
+    // An attachment is the FAE's own file: no device is needed to read it.
+    let needs_device = !matches!(
+        work,
+        Work::Exec(ExecTool::RequestUserAction(_))
+            | Work::Read(ReadTool::ReadAttachment(_) | ReadTool::SearchAttachment(_))
+    );
     if needs_device && !has_device {
         return Err(NO_DEVICE_TEXT.to_owned());
     }

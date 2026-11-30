@@ -325,7 +325,61 @@ pub fn tool_env(
         cancel,
         // The app attaches its runner where the turn is set up (T137).
         actions: None,
+        // The app attaches the registry where the turn is set up.
+        attachments: None,
     })
+}
+
+/// The attached files as the attachment tools read them: the one conversation's
+/// registry entries (ADR-0064). Every failure is the same `Gone`.
+pub struct AttachTools(pub Arc<serux_store::attach::AttachRegistry>);
+
+impl serux_agent::tools::AttachmentReader for AttachTools {
+    fn read(
+        &self,
+        id: &str,
+        from_line: u64,
+        count: usize,
+    ) -> Result<serux_agent::tools::AttachSlice, serux_agent::tools::AttachFail> {
+        use serux_agent::tools::AttachFail;
+        let key = serux_store::attach::ONE_CONVERSATION;
+        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let slice = self
+            .0
+            .read(id, key, from_line, count)
+            .map_err(|_| AttachFail::Gone)?;
+        Ok(serux_agent::tools::AttachSlice {
+            name,
+            first: slice.first,
+            lines: slice.lines,
+            total: slice.total,
+        })
+    }
+
+    fn search(
+        &self,
+        id: &str,
+        pattern: &str,
+        max_hits: usize,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Result<serux_agent::tools::AttachFound, serux_agent::tools::AttachFail> {
+        use serux_agent::tools::AttachFail;
+        use serux_store::attach::ReadError;
+        let key = serux_store::attach::ONE_CONVERSATION;
+        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let found = self
+            .0
+            .search(id, key, pattern, max_hits, stop)
+            .map_err(|e| match e {
+                ReadError::Cancelled => AttachFail::Cancelled,
+                ReadError::Gone => AttachFail::Gone,
+            })?;
+        Ok(serux_agent::tools::AttachFound {
+            name,
+            hits: found.hits.into_iter().map(|h| (h.line, h.text)).collect(),
+            more: found.more,
+        })
+    }
 }
 
 #[cfg(test)]

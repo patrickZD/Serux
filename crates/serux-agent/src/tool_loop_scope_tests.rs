@@ -29,7 +29,13 @@ fn scope_the_inline_chat_offers_only_the_read_tools() {
     assert!(e.until_event(completed));
     assert_eq!(
         names(&e.requests()[0]),
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_attachment",
+            "search_attachment"
+        ]
     );
 }
 
@@ -46,6 +52,8 @@ fn scope_the_inline_chat_adds_the_web_tools_with_a_search_service() {
             "list_connections",
             "read_terminal",
             "search_terminal",
+            "read_attachment",
+            "search_attachment",
             "web_search",
             "web_fetch"
         ]
