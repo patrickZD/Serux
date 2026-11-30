@@ -10,6 +10,7 @@ use serux_llm::{
     Adapter, Egress, KeyProvider, LlmError, RedactError, Redactor, Reply, ScriptedAdapter,
     SecretKey, StopReason, StreamEvent, Usage,
 };
+use tokio::runtime::Handle;
 
 use crate::conversation::{Conversation, OpError};
 use crate::events::{AiEvent, ErrorKind, EventBody, Reference};
@@ -42,6 +43,7 @@ struct Flags {
     id_clash: AtomicBool,
     no_endpoint: AtomicBool,
     port_panics: AtomicBool,
+    attach_audit_fails: AtomicBool,
 }
 
 struct Rig {
@@ -156,6 +158,15 @@ impl TurnPort for Port {
         self.rig.chat_line("out", body);
         Ok(())
     }
+    fn audit_attachments(&self, files: &[crate::file_ref::AttachHead]) -> Result<(), Refusal> {
+        for file in files {
+            self.rig.note(&format!("attach_audit({})", file.id));
+        }
+        if self.rig.flags.attach_audit_fails.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        Ok(())
+    }
     fn record_response(&self, body: &Value, _usage: Option<&Value>) {
         self.rig.note("response");
         self.rig.chat_line("in", body);
@@ -198,6 +209,19 @@ impl Outbound for Arc<Rig> {
     fn read_ref(&self, _device: Option<&str>, r: &Reference) -> Result<String, RefError> {
         self.note("read_ref");
         Ok(format!("lines from {}", r.connection))
+    }
+    fn attachment_head(&self, id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
+        self.note("attachment_head");
+        if id != "tok1" {
+            return Err(RefError::Unavailable);
+        }
+        Ok(crate::file_ref::AttachHead {
+            id: "tok1".into(),
+            name: "boot.log".into(),
+            bytes: 5_000_000,
+            lines: 100_000,
+            head: vec!["line one sk-secret".into(), "line two".into()],
+        })
     }
 }
 
@@ -263,6 +287,14 @@ struct Env {
 }
 
 fn env(replies: Vec<Reply>) -> Env {
+    env_of(replies, Conversation::new)
+}
+
+type Make =
+    fn(Handle, Arc<dyn Outbound>, Arc<dyn Providers>, Arc<dyn ConversationSink>) -> Conversation;
+
+/// As `env`, with the conversation made by `make`.
+fn env_of(replies: Vec<Reply>, make: Make) -> Env {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -278,7 +310,7 @@ fn env(replies: Vec<Reply>) -> Env {
         adapter: ScriptedAdapter::sequence(replies),
         quotes: Mutex::default(),
     });
-    let conv = Conversation::new(
+    let conv = make(
         rt.handle().clone(),
         Arc::new(rig.clone()),
         Arc::new(rig.clone()),
@@ -569,8 +601,10 @@ fn conversation_send_errors_are_return_values() {
         .all(|x| !matches!(x.body, EventBody::TurnFailed { .. })));
 }
 
+/// The rig keeps no record of a live conversation, so the switch to another
+/// protocol finds nothing to read and starts over, as it did before ADR-0060.
 #[test]
-fn conversation_same_protocol_switch_keeps_the_history_and_another_protocol_starts_over() {
+fn conversation_same_protocol_switch_keeps_the_history_and_another_without_a_record_starts_over() {
     let e = env(vec![answer("one"), answer("two"), answer("three")]);
     e.send("first").unwrap();
     assert!(e.until_event(completed));
@@ -703,6 +737,29 @@ fn conversation_lifecycle_new_releases_the_files_and_the_next_send_opens_a_fresh
     e.send("second").unwrap();
     assert!(e.until(|| e.rig.adapter.requests().len() == 2));
     assert!(e.rig.log().contains(&"open(c2,thor-a)".to_owned()));
+}
+
+// ADR-0062 B1: the general conversation touches no device, whatever device a
+// caller hands it: no context block, files opened without one, a retry the same.
+#[test]
+fn conversation_lifecycle_a_conversation_without_device_drops_the_one_it_is_handed() {
+    let e = env_of(
+        vec![Reply::Events(vec![Err(LlmError::Network)]), answer("ok")],
+        Conversation::without_device,
+    );
+    e.send("what is this board?").unwrap();
+    assert!(e.until_event(failed));
+    e.conv.retry().unwrap();
+    assert!(e.until_event(completed));
+    let req = &e.rig.adapter.requests()[0];
+    assert!(!request_text(req, 0).contains("<serux_context>"));
+    let opens: Vec<String> = e
+        .rig
+        .log()
+        .into_iter()
+        .filter(|l| l.starts_with("open"))
+        .collect();
+    assert_eq!(opens, ["open(c1,-)"]);
 }
 
 #[test]
@@ -1027,6 +1084,71 @@ fn resume_op_a_cross_protocol_endpoint_keeps_the_history_and_a_compaction_record
     );
 }
 
+// ---- switching to another protocol keeps the conversation (ADR-0060) --------
+
+#[test]
+fn switch_another_protocol_reads_the_open_conversation_again_and_goes_on_in_it() {
+    let e = env(vec![answer("again")]);
+    store(&e, "old", STORED);
+    e.conv.resume("old", None).unwrap();
+    // Notices live in the window only; the record gives back the rest.
+    let talk = |items: &[crate::events::Item]| {
+        items
+            .iter()
+            .filter(|i| !matches!(i, crate::events::Item::Notice { .. }))
+            .count()
+    };
+    let before = talk(&e.conv.snapshot().items);
+
+    e.conv.switch_endpoint("other").unwrap();
+
+    let snap = e.conv.snapshot();
+    assert_eq!(
+        snap.conversation, "old",
+        "the same conversation, not a new one"
+    );
+    assert!(before > 0);
+    assert_eq!(
+        talk(&snap.items),
+        before,
+        "every message and tool call is still there"
+    );
+    let got = bodies(&e);
+    let resumed = got
+        .iter()
+        .filter(|b| is_notice(b, crate::events::NoticeKind::Resumed))
+        .count();
+    assert_eq!(resumed, 1, "the switch is not told as another resume");
+    assert!(got
+        .iter()
+        .any(|b| is_notice(b, crate::events::NoticeKind::Switched)));
+    e.send("and now?").unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(
+        e.rig.adapter.requests()[0].history.len(),
+        7,
+        "six kept messages and the new one"
+    );
+}
+
+#[test]
+fn switch_another_protocol_after_server_compaction_starts_a_new_conversation() {
+    let e = env(vec![answer("ok")]);
+    store(
+        &e,
+        "squeezed",
+        include_str!("../../../tests/fixtures/conversations/compaction.jsonl"),
+    );
+    e.conv.resume("squeezed", None).unwrap();
+
+    e.conv.switch_endpoint("other").unwrap();
+
+    assert_ne!(e.conv.snapshot().conversation, "squeezed");
+    e.send("third").unwrap();
+    assert!(e.until(|| e.rig.adapter.requests().len() == 1));
+    assert_eq!(e.rig.adapter.requests()[0].history.len(), 1);
+}
+
 // ---- local terminal quotes (T105, DESIGN.md 4.17.4, ADR-0049 D3) ------------
 
 fn quote(label: &str, text: &str) -> crate::events::Card {
@@ -1156,4 +1278,103 @@ fn text_ref_the_turn_is_told_a_quote_is_in_it_and_only_then() {
 fn text_ref_the_person_text_shown_again_after_a_resume_leaves_the_quote_out() {
     let sent = "why?\n\n<local_output label=\"L\" source=\"human-pty\" untrusted=\"true\">\nx\n</local_output>";
     assert_eq!(crate::prompt::person_text(sent), "why?");
+}
+
+// ---- attached files (DESIGN.md 4.17.5, ADR-0064) -----------------------------
+
+fn attached(id: &str) -> crate::events::Card {
+    crate::events::Card::File(crate::file_ref::FileRef::new(id))
+}
+
+#[test]
+fn file_ref_the_message_holds_the_redacted_head_in_an_untrusted_block() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let text = request_text(&e.rig.adapter.requests()[0], 0);
+    assert!(
+        text.contains("<attached_file id=\"tok1\" name=\"boot.log\" bytes=\"5000000\" lines=\"100000\" shown=\"2\" untrusted=\"true\">"),
+        "{text}"
+    );
+    assert!(text.contains("line two"));
+    assert!(
+        !text.contains("sk-secret"),
+        "redacted before it left: {text}"
+    );
+    assert!(text.find("look") < text.find("<attached_file"));
+}
+
+#[test]
+fn file_ref_more_than_four_files_are_refused_and_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    let five = vec![attached("tok1"); crate::file_ref::MAX_FILES + 1];
+    assert_eq!(
+        e.conv.send("x".into(), five, None, false),
+        Err(OpError::FileTooMany)
+    );
+    let four = vec![attached("tok1"); crate::file_ref::MAX_FILES];
+    assert!(e.conv.send("x".into(), four, None, false).is_ok());
+}
+
+#[test]
+fn file_ref_a_file_the_app_no_longer_holds_fails_the_turn_and_sends_nothing() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("x".into(), vec![attached("gone")], None, false)
+        .unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn file_ref_the_turn_is_told_a_file_is_in_it_so_saved_passwords_are_checked() {
+    let e = env(vec![answer("one")]);
+    e.conv
+        .send("x".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(e.rig.quotes_seen(), [true]);
+}
+
+#[test]
+fn file_ref_the_person_text_shown_again_after_a_resume_leaves_the_file_out() {
+    let sent = "why?\n\n<attached_file id=\"t\" name=\"a\" bytes=\"1\" lines=\"1\" shown=\"1\" untrusted=\"true\">\nx\n</attached_file>";
+    assert_eq!(crate::prompt::person_text(sent), "why?");
+}
+
+#[test]
+fn file_ref_the_files_of_a_message_are_audited_before_its_request_starts() {
+    let e = env(vec![answer("ok")]);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    let log = e.rig.log();
+    let audit = log.iter().position(|l| l == "attach_audit(tok1)");
+    let request = log.iter().position(|l| l.starts_with("start("));
+    assert!(audit.is_some(), "{log:?}");
+    assert!(audit < request, "audit first, then the request: {log:?}");
+}
+
+#[test]
+fn file_ref_a_message_without_a_file_audits_no_attachment() {
+    let e = env(vec![answer("ok")]);
+    e.send("plain").unwrap();
+    assert!(e.until_event(completed));
+    assert!(!e.rig.log().iter().any(|l| l.starts_with("attach_audit")));
+}
+
+#[test]
+fn file_ref_when_the_audit_cannot_be_written_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.attach_audit_fails.store(true, Ordering::SeqCst);
+    e.conv
+        .send("look".into(), vec![attached("tok1")], None, false)
+        .unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
 }

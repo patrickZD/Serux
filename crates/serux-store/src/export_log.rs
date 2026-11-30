@@ -132,37 +132,76 @@ impl TextLine {
     }
 }
 
+/// Why a line ended. Only the splitter knows it, and the screen view needs it
+/// (DESIGN.md 4.14.7): a row cut short may go on in the next received line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LineEnd {
+    /// A line feed. A credential line counts as ended this way.
+    Newline,
+    /// The other side sent something, or a credential frame came, first.
+    Cut,
+    /// The record ended.
+    Last,
+}
+
+/// A line as it is cut, before it is escaped.
+pub(crate) struct RawLine {
+    pub(crate) at: OffsetDateTime,
+    pub(crate) dir: Direction,
+    /// Every byte of the line, a `\r` before the line end included. `None` for
+    /// a credential line, which has none.
+    pub(crate) bytes: Option<Vec<u8>>,
+    pub(crate) end: LineEnd,
+}
+
+impl RawLine {
+    /// The line as the text log writes it. A `\r` right before the line end
+    /// belongs to the line end and is not text.
+    pub(crate) fn into_text(self) -> TextLine {
+        let text = match &self.bytes {
+            Some(bytes) => escape(bytes.strip_suffix(b"\r").unwrap_or(bytes)),
+            None => SECRET_LINE.to_owned(),
+        };
+        TextLine {
+            at: self.at,
+            dir: self.dir,
+            text,
+        }
+    }
+}
+
 /// Cuts frames into lines and hands each one to `sink`. The sink may stop the
 /// read early by returning `false`.
-struct Splitter<F: FnMut(TextLine) -> Result<bool, StoreError>> {
+struct Splitter<F: FnMut(RawLine) -> Result<bool, StoreError>> {
     sink: F,
     pending: Option<Pending>,
     lines: u64,
     stopped: bool,
 }
 
-impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
-    fn emit(&mut self, at: OffsetDateTime, dir: Direction, text: String) -> Result<(), StoreError> {
+impl<F: FnMut(RawLine) -> Result<bool, StoreError>> Splitter<F> {
+    fn emit(&mut self, line: RawLine) -> Result<(), StoreError> {
         if self.stopped {
             return Ok(());
         }
         self.lines += 1;
-        if !(self.sink)(TextLine { at, dir, text })? {
+        if !(self.sink)(line)? {
             self.stopped = true;
         }
         Ok(())
     }
 
-    /// Give out the line in progress. A `\r` right before the line end belongs
-    /// to the line end and is not text.
-    fn flush(&mut self) -> Result<(), StoreError> {
-        let Some(mut line) = self.pending.take() else {
+    /// Give out the line in progress, saying why it ended.
+    fn flush(&mut self, end: LineEnd) -> Result<(), StoreError> {
+        let Some(line) = self.pending.take() else {
             return Ok(());
         };
-        if line.bytes.last() == Some(&b'\r') {
-            line.bytes.pop();
-        }
-        self.emit(line.at, line.dir, escape(&line.bytes))
+        self.emit(RawLine {
+            at: line.at,
+            dir: line.dir,
+            bytes: Some(line.bytes),
+            end,
+        })
     }
 
     fn frame(&mut self, frame: &LogFrame) -> Result<(), StoreError> {
@@ -173,8 +212,13 @@ impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
         match &frame.body {
             FrameBody::SecretRedacted => {
                 // The text so far is still given out, then the credential line.
-                self.flush()?;
-                self.emit(frame.ts, frame.dir, SECRET_LINE.to_owned())
+                self.flush(LineEnd::Cut)?;
+                self.emit(RawLine {
+                    at: frame.ts,
+                    dir: frame.dir,
+                    bytes: None,
+                    end: LineEnd::Newline,
+                })
             }
             body => {
                 let bytes = decode_body(body)?.unwrap_or_default();
@@ -185,7 +229,7 @@ impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
 
     fn data(&mut self, frame: &LogFrame, bytes: &[u8]) -> Result<(), StoreError> {
         if self.pending.as_ref().is_some_and(|p| p.dir != frame.dir) {
-            self.flush()?;
+            self.flush(LineEnd::Cut)?;
         }
         for &b in bytes {
             let line = self.pending.get_or_insert_with(|| Pending {
@@ -194,7 +238,7 @@ impl<F: FnMut(TextLine) -> Result<bool, StoreError>> Splitter<F> {
                 dir: frame.dir,
             });
             if b == b'\n' {
-                self.flush()?;
+                self.flush(LineEnd::Newline)?;
             } else {
                 line.bytes.push(b);
             }
@@ -220,6 +264,15 @@ pub fn export_log<R: BufRead, W: Write>(
 /// until the end or until `sink` returns `false`. The same cutting rules as the
 /// export, so a search and an export agree on what a line is.
 pub fn read_lines<R: BufRead, F: FnMut(TextLine) -> Result<bool, StoreError>>(
+    source: R,
+    mut sink: F,
+) -> Result<ExportSummary, StoreError> {
+    read_raw_lines(source, |line| sink(line.into_text()))
+}
+
+/// [`read_lines`] before escaping, with how each line ended. Same cutting
+/// rules, same numbering; the screen view (`screen_log`) is built on it.
+pub(crate) fn read_raw_lines<R: BufRead, F: FnMut(RawLine) -> Result<bool, StoreError>>(
     mut source: R,
     sink: F,
 ) -> Result<ExportSummary, StoreError> {
@@ -252,7 +305,7 @@ pub fn read_lines<R: BufRead, F: FnMut(TextLine) -> Result<bool, StoreError>>(
             }
         }
     }
-    writer.flush()?;
+    writer.flush(LineEnd::Last)?;
     Ok(ExportSummary {
         lines: writer.lines,
         dropped_partial_tail,

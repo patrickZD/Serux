@@ -34,6 +34,25 @@ fn web_tools_a_search_with_only_a_query_gets_the_defaults() {
 }
 
 #[test]
+fn web_tools_blank_optional_fields_are_not_given() {
+    // Models that fill every field send "" or null for what they do not need.
+    let got = search(json!({"query": "q", "count": null, "recency": "", "lang": " "})).unwrap();
+    assert_eq!((got.count, got.recency, got.lang), (5, None, None));
+    assert_eq!(
+        fetch(json!({"url": "https://x.test/", "start": null}))
+            .unwrap()
+            .start,
+        0
+    );
+    // A blank query or address is still refused, and so is an unknown field.
+    assert!(search(json!({"query": ""})).is_err());
+    assert!(fetch(json!({"url": ""})).is_err());
+    assert!(search(json!({"query": "q", "nonce": ""})).is_err());
+    // A value that is given but wrong is still refused.
+    assert!(search(json!({"query": "q", "recency": "decade"})).is_err());
+}
+
+#[test]
 fn web_tools_every_search_field_is_read() {
     let got = search(json!({"query": "q", "count": 10, "recency": "week", "lang": "zh"})).unwrap();
 
@@ -89,14 +108,7 @@ fn web_tools_a_query_with_control_characters_is_refused() {
 
 #[test]
 fn web_tools_count_outside_one_to_ten_or_not_a_whole_number_is_refused() {
-    for count in [
-        json!(0),
-        json!(11),
-        json!(-1),
-        json!(2.5),
-        json!("5"),
-        json!(null),
-    ] {
+    for count in [json!(0), json!(11), json!(-1), json!(2.5), json!("5")] {
         assert!(
             search(json!({"query": "q", "count": count})).is_err(),
             "{count}"
@@ -155,7 +167,7 @@ fn web_tools_a_fetch_can_start_further_on() {
 
 #[test]
 fn web_tools_a_negative_or_fractional_start_is_refused() {
-    for start in [json!(-1), json!(1.5), json!("10"), json!(null)] {
+    for start in [json!(-1), json!(1.5), json!("10")] {
         assert!(
             fetch(json!({"url": "https://x.test/", "start": start})).is_err(),
             "{start}"

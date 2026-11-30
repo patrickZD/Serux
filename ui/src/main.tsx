@@ -65,6 +65,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { SearchPreview } = await import("./preview/WelcomePreview");
     createRoot(rootElement).render(<SearchPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#ai-panel")) {
+  // The AI sidebar with the conversation of mockup figure 5. Development builds only.
+  void initI18n().then(async () => {
+    const { AiPanelPreview } = await import("./preview/AiPanelPreview");
+    createRoot(rootElement).render(<AiPanelPreview />);
+  });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#tabs")) {
   // The tab bar with three tabs, to try moving them. Development builds only.
   void initI18n().then(async () => {

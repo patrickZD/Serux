@@ -88,13 +88,14 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     expect(api.remembered).toEqual([]);
   });
 
-  it("says before the choice that another kind of endpoint opens a new conversation", async () => {
+  // ADR-0060: another kind of endpoint keeps the conversation too, so no option warns of a new one.
+  it("marks no endpoint of another kind as opening a new conversation", async () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
     const list = await screen.findByRole("listbox");
-    expect(within(within(list).getByRole("option", { name: /claude-opus/ })).getByText("Opens a new conversation")).toBeTruthy();
-    expect(within(within(list).getByRole("option", { name: /llama3/ })).queryByText("Opens a new conversation")).toBeNull();
+    expect(within(list).getByRole("option", { name: /claude-opus/ })).toBeTruthy();
+    expect(within(list).queryByText("Opens a new conversation")).toBeNull();
   });
 
   it("does not remember a choice the backend refused", async () => {

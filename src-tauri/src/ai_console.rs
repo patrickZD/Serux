@@ -171,9 +171,11 @@ impl AiExec {
             profile: &[],
         };
         let action_id = crate::ai_exec::fresh_action_id();
+        let conversation = self.conversation_id();
         let audit = ActionAudit {
             sink: self.sessions_sink(),
             device,
+            conversation: conversation.as_deref(),
         };
         let proposal = Proposal {
             kind: "send_keys",
@@ -272,9 +274,11 @@ impl AiExec {
             profile: &[],
         };
         let action_id = crate::ai_exec::fresh_action_id();
+        let conversation = self.conversation_id();
         let audit = ActionAudit {
             sink: self.sessions_sink(),
             device,
+            conversation: conversation.as_deref(),
         };
         let proposal = Proposal {
             kind: "login",

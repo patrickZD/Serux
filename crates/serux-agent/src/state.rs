@@ -91,6 +91,9 @@ pub struct ResumeData {
     pub dropped_turns: usize,
     /// First line that could not be read, when the record is damaged.
     pub partial_at: Option<u64>,
+    /// Tell the window the conversation was resumed. Off when a switch to
+    /// another protocol reads the open conversation again (ADR-0060 X4).
+    pub announce: bool,
 }
 
 /// What a running turn reports. Each is checked against the turn's code.

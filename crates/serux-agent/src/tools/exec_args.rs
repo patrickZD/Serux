@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::args::{connection, only, refuse, ArgError};
+use super::args::{connection, only, refuse, without_blank, ArgError};
 use super::console_args;
 use crate::budget::TOOL_RESULT_MAX_BYTES;
 
@@ -67,11 +67,24 @@ pub fn parse(name: &str, input: &Value) -> Result<ExecTool, ArgError> {
     let fields = input
         .as_object()
         .ok_or_else(|| ArgError("参数无效：入参必须是 JSON 对象".to_owned()))?;
+    // A blank optional field is not given (`without_blank`). For `send_keys` and
+    // `wait_for` the two fields of which exactly one is wanted are both optional
+    // here, so the blank one drops out and the filled one is taken.
     match name {
-        "run_command" => parse_run(fields).map(ExecTool::RunCommand),
-        "read_action_output" => parse_read(fields).map(ExecTool::ReadActionOutput),
-        "send_keys" => console_args::parse_send_keys(fields).map(ExecTool::SendKeys),
-        "wait_for" => console_args::parse_wait_for(fields).map(ExecTool::WaitFor),
+        "run_command" => parse_run(&without_blank(
+            fields,
+            &["rollback", "timeout_s", "channel"],
+        ))
+        .map(ExecTool::RunCommand),
+        "read_action_output" => parse_read(&without_blank(fields, &["offset", "max_bytes"]))
+            .map(ExecTool::ReadActionOutput),
+        "send_keys" => console_args::parse_send_keys(&without_blank(fields, &["keys", "text"]))
+            .map(ExecTool::SendKeys),
+        "wait_for" => console_args::parse_wait_for(&without_blank(
+            fields,
+            &["pattern", "quiet_ms", "timeout_s"],
+        ))
+        .map(ExecTool::WaitFor),
         "login" => console_args::parse_login(fields).map(ExecTool::Login),
         "request_user_action" => {
             console_args::parse_request_user_action(fields).map(ExecTool::RequestUserAction)
@@ -120,15 +133,7 @@ fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
         "channel",
     ];
     only(fields, &ALLOWED)?;
-    let rollback = match fields.get("rollback") {
-        None => None,
-        Some(v) => {
-            let s = v
-                .as_str()
-                .ok_or_else(|| refuse("rollback", "必须是字符串"))?;
-            Some(check_text("rollback", s, MAX_CARD_TEXT_CHARS)?)
-        }
-    };
+    let rollback = rollback(fields)?;
     Ok(RunCommand {
         connection: connection(fields)?,
         // Judged and sent as it is; line breaks are the policy's business
@@ -140,6 +145,19 @@ fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
         timeout_s: timeout(fields)?,
         channel: channel(fields)?,
     })
+}
+
+/// `rollback` is optional. Models that fill every field send `""` or `null` when
+/// there is nothing to undo, so a blank value is taken as not given; whether an
+/// R2 command needs one is checked after classification (`rollback_required`,
+/// DESIGN.md 4.9.2). Text that is given is checked like the other card fields.
+fn rollback(fields: &Map<String, Value>) -> Result<Option<String>, ArgError> {
+    match fields.get("rollback") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => check_text("rollback", s, MAX_CARD_TEXT_CHARS).map(Some),
+        Some(_) => Err(refuse("rollback", "必须是字符串")),
+    }
 }
 
 pub(super) fn timeout(fields: &Map<String, Value>) -> Result<u64, ArgError> {

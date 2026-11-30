@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { ModeName } from "../ai/modeApi";
 import { Icon } from "../theme/Icon";
-import { ModeButton } from "./ModeButton";
+import { ModeButton, NoDeviceModeButton } from "./ModeButton";
 
 /**
  * The strip under the title bar (DESIGN.md 3.7). It has two buttons and, once a
@@ -54,7 +54,8 @@ export function Toolstrip({
         <Icon name="deviceHost" size={22} />
         <span className="srx-tool__label">{t("app.devices")}</span>
       </button>
-      {mode !== null && onMode !== undefined && <ModeButton mode={mode} onPick={onMode} />}
+      {onMode !== undefined &&
+        (mode !== null ? <ModeButton mode={mode} onPick={onMode} /> : <NoDeviceModeButton />)}
     </div>
   );
 }

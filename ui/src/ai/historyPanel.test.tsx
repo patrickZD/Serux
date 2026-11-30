@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
 import { AiPanel } from "./AiPanel";
+import { createConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
 import { createFakeHistory, listItem } from "./fakeHistory";
 
@@ -48,6 +49,31 @@ describe("AiPanel: conversation history (T78)", () => {
     fireEvent.click(await screen.findByText("older chat"));
     await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
     expect(history.resumed).toEqual([{ id: "old-one" }]);
+  });
+
+  it("resumes into the shown tab's conversation: the history gets that tab's key", async () => {
+    const api = createFakeAi();
+    const history = createFakeHistory([listItem({ id: "old-one", title: "older chat", deviceIds: ["n210"] })]);
+    render(
+      <AiPanel
+        api={api}
+        store={createConversationStore(api)}
+        convKey="ssh:n210"
+        history={history}
+        device="n210"
+        connectionOpen
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => {}}
+        onOpenSettings={() => {}}
+      />,
+    );
+    await screen.findByRole("textbox");
+
+    fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
+    fireEvent.click(await screen.findByText("older chat"));
+
+    await waitFor(() => expect(history.resumedKeys).toEqual(["ssh:n210"]));
   });
 
   it("asks to stop first while a turn is running, and keeps the view open", async () => {

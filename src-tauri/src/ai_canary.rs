@@ -273,6 +273,7 @@ fn run_flow() -> Flow {
     record_login(&r);
     play_device(&r);
     let on_screen = model_text(&r);
+    r.bind(CONNECTION);
     r.send("why does the login hang?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1), "the turn completed");
     let requests = r.adapter.requests();
@@ -292,7 +293,7 @@ fn run_flow() -> Flow {
             text,
         });
     }
-    let snapshot = serde_json::to_string(&r.ai.conversation().snapshot()).unwrap();
+    let snapshot = serde_json::to_string(&r.conv().snapshot()).unwrap();
     window.push(Item {
         name: "window snapshot".into(),
         text: snapshot,

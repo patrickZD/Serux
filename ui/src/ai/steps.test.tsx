@@ -342,9 +342,22 @@ describe("a step that failed", () => {
   });
 
   it("says Failed for a terminal read the backend refused", () => {
-    show(chat([read({ state: "failed", summary: "该连接不属于本设备。", result: "该连接不属于本设备。" })]));
+    show(chat([read({ state: "failed", summary: "该连接不属于本对话。", result: "该连接不属于本对话。" })]));
 
     expect(meta()).toBe("Failed");
+  });
+
+  // Maintainer 2026-11-29: asked from a local terminal, the row said only Failed.
+  it("says the tab is not a device when a read had no device, in the words of any build", () => {
+    const words = [
+      "错误：no_device。这条消息发送时当前标签页不是设备（可能是本机终端或主页），没有设备连接。",
+      "错误：no_device。这条消息发送时没有选中设备的标签页，所以没有可用的连接。",
+    ];
+    for (const text of words) {
+      show(chat([read({ name: "list_connections", input: "{}", state: "failed", summary: text, result: text })]));
+      expect(meta()).toBe("Failed · The current tab is not a device");
+      cleanup();
+    }
   });
 });
 
@@ -397,7 +410,7 @@ describe("toolSummary", () => {
     expect(parseToolSummary("3 条命中")).toEqual({ unit: "hits", count: 3, cut: false });
     expect(parseToolSummary("2 个连接")).toEqual({ unit: "connections", count: 2, cut: false });
     expect(parseToolSummary("9 行，已截断，省略 40 字节")).toEqual({ unit: "lines", count: 9, cut: true });
-    expect(parseToolSummary("该连接不属于本设备。")).toBeNull();
+    expect(parseToolSummary("该连接不属于本对话。")).toBeNull();
     expect(parseToolSummary("")).toBeNull();
   });
 

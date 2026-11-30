@@ -122,6 +122,7 @@ fn start(
     assert!(there, "the console never showed its login prompt");
     let ended = Arc::new(Mutex::new(None));
     give(&r, CANARY, ended.clone());
+    r.bind(CONSOLE);
     (r, console, ended)
 }
 

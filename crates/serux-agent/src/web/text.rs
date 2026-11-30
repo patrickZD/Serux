@@ -7,20 +7,19 @@ use serux_web::WebError;
 use super::gate::DenyReason;
 use crate::redact::web::WebRedactError;
 
-pub const DISABLED: &str = "没有已启用的联网搜索服务，联网工具不可用。请 FAE 在设置里添加并启用。";
+pub const DISABLED: &str = "没有已启用的联网搜索服务，联网工具不可用。请在设置里添加并启用。";
 pub const NOT_ALLOWED: &str = "网络策略不允许访问这个目标，没有发出请求。";
 pub const PRIVATE: &str = "目标是本机或内网地址，不能读取。";
 /// AC-175: only when no proxy is set and a name was looked up here and came back
 /// non-public. Written to be acted on: it names the one thing for the FAE to check.
-pub const PRIVATE_RESOLVED: &str =
-    "域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。";
+pub const PRIVATE_RESOLVED: &str = "域名解析到了本机或内网地址，不能读取。请检查是否开着代理。";
 pub const INVALID: &str = "地址无效：只能读取不含用户名和口令的 http 或 https 地址。";
 pub const USER_DENIED: &str = "用户拒绝了这次联网，本回合不再询问。请基于已有信息回答。";
 pub const QUOTA: &str = "本回合的联网次数已用完。请基于已读到的内容给出结论。";
 pub const REDACTED: &str =
     "查询或地址脱敏后没有剩下足够的内容，没有发出请求。请换一种不含本地信息的说法。";
 pub const REDACTOR_FAILED: &str = "脱敏失败，没有发出请求。";
-pub const AUTH: &str = "搜索服务拒绝了密钥，没有结果。请 FAE 检查设置里的密钥。";
+pub const AUTH: &str = "搜索服务拒绝了密钥，没有结果。请检查设置里的密钥。";
 pub const RATE_LIMITED: &str = "搜索服务繁忙或限流，重试后仍失败。";
 pub const TIMEOUT: &str = "联网请求超时，没有结果。";
 pub const UNREACHABLE: &str = "联网请求没有成功：连接失败或对方没有给出可用的回答。";

@@ -55,7 +55,7 @@ export function useRollback(api: CheckpointApi, conv: Conversation): Rollback {
       return;
     }
     try {
-      const list = await api.list(now.conversation);
+      const list = await api.list(latest.current.conv.convKey, now.conversation);
       const cur = latest.current.chat;
       // A newer state may have arrived while the list was read.
       if (cur !== null && cur.conversation === now.conversation) {
@@ -85,7 +85,7 @@ export function useRollback(api: CheckpointApi, conv: Conversation): Rollback {
       }
       setOpen({ itemId, checkpointId, impact: null, busy: false, failed: false });
       api
-        .impact(id, checkpointId)
+        .impact(latest.current.conv.convKey, id, checkpointId)
         .then((impact) =>
           setOpen((o) => (o !== null && o.checkpointId === checkpointId ? { ...o, impact } : o)),
         )
@@ -118,7 +118,7 @@ export function useRollback(api: CheckpointApi, conv: Conversation): Rollback {
       if (from < 0 || message === undefined) {
         throw new Error("message gone");
       }
-      await api.rollback(id, open.checkpointId);
+      await api.rollback(latest.current.conv.convKey, id, open.checkpointId);
       setGroups((g) => foldFrom(g, now.items, from));
       if (message.kind === "user") {
         setPrefill((p) => ({ text: message.text, id: (p?.id ?? 0) + 1 }));

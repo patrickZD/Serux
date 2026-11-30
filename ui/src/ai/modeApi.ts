@@ -33,9 +33,10 @@ export interface ModeApi {
   set: (device: string, mode: ModeName) => Promise<ModeName>;
   /** Told when a mode changed on its own side (a reconnect, a new conversation). */
   onChanged: (handler: () => void) => Promise<() => void>;
-  offers: (itemId: number, device: string, connection: string | null) => Promise<Offer[]>;
-  /** Run the suggestion `id` on `connection`. */
-  run: (id: string, device: string, connection: string) => Promise<ClickReply>;
+  /** The commands offered in the answer `itemId` of the conversation of tab `key` (ADR-0062). */
+  offers: (key: string, itemId: number) => Promise<Offer[]>;
+  /** Run the suggestion `id` on the connection of tab `key`. */
+  run: (key: string, id: string) => Promise<ClickReply>;
 }
 
 function isMode(value: unknown): value is ModeName {
@@ -54,11 +55,10 @@ export const liveModeApi: ModeApi = {
     return isMode(done) ? done : mode;
   },
   onChanged: (handler) => listen<null>("ai-mode", () => handler()),
-  offers: (itemId, device, connection) =>
-    invoke<Offer[]>("ai_suggestions", { itemId, device, ...(connection === null ? {} : { connection }) }),
-  run: async (id, device, connection) => {
+  offers: (key, itemId) => invoke<Offer[]>("ai_suggestions", { key, itemId }),
+  run: async (key, id) => {
     try {
-      return await invoke<ClickReply>("ai_run_suggestion", { id, device, connection });
+      return await invoke<ClickReply>("ai_run_suggestion", { key, id });
     } catch {
       return { ok: false, code: "unavailable" };
     }

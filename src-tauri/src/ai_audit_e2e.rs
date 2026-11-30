@@ -142,8 +142,9 @@ impl Desk {
             edited: None,
             remember: None,
         };
+        // As the window does: from the tab the card belongs to (ADR-0062 B7).
         self.desk
-            .answer(&card.action_id, answer)
+            .answer_for(&card.action_id, &card.key, answer)
             .expect("the card waits for its answer");
         card
     }
@@ -187,6 +188,11 @@ pub(super) fn bench(
         Way::Exec => Some(super::attach_ssh(&r)),
         Way::Terminal => Some(open_shell(&r, &console)),
     };
+    // The model talks in the tab of the connection it runs on (ADR-0062).
+    r.bind(match way {
+        Way::Serial => CONSOLE,
+        Way::Exec | Way::Terminal => SSH_ID,
+    });
     Bench {
         r,
         way,
@@ -248,7 +254,7 @@ pub(super) fn open_serial_line(
 }
 
 /// The SSH connection with the test server's shell as its terminal, recorded.
-fn open_shell(r: &Rig, console: &Arc<FakeConsole>) -> Server {
+pub(super) fn open_shell(r: &Rig, console: &Arc<FakeConsole>) -> Server {
     let server = r.rt.block_on(start_server_with_shell(console.clone()));
     let hosts = r.env.home().join("known_hosts");
     let link =
@@ -494,4 +500,27 @@ fn audit_e2e_ssh_exec_both_paths_leave_a_complete_audit() {
 fn audit_e2e_ssh_terminal_both_paths_leave_a_complete_audit() {
     run_case(Way::Terminal, Path::Policy);
     run_case(Way::Terminal, Path::Person);
+}
+
+/// Every `action.*` event of a real run names the conversation that asked, and
+/// the hash chain of the log still verifies with the added payload key.
+#[test]
+fn audit_e2e_the_events_of_a_run_carry_the_conversation_id() {
+    let way = Way::Serial;
+    let replies = vec![command_call(way, "c1", Path::Policy.command()), answer()];
+    let b = bench(way, replies, Arc::clone(&desk().desk), console());
+    b.r.send("look at the board").unwrap();
+    assert!(b.r.until(|e| completed_turns(e) == 1));
+
+    let id =
+        b.r.ai
+            .active_id_for(&b.r.key())
+            .expect("a conversation is open");
+    let events = action_log(&b.r);
+    assert_eq!(events.len(), 5, "{events:?}");
+    for e in &events {
+        assert_eq!(e["payload"]["conversation_id"], id.as_str(), "{e}");
+    }
+    let text = std::fs::read_to_string(b.r.session.join("events.jsonl")).expect("events");
+    assert_eq!(serux_store::hash_chain::verify(&text), Ok(()));
 }

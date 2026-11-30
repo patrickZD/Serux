@@ -4,7 +4,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    LinesWanted, ReadTerminal, ReadTool, SearchTerminal, View, DEFAULT_LAST_N, DEFAULT_MAX_HITS,
+    LinesWanted, ReadAttachment, ReadTerminal, ReadTool, SearchAttachment, SearchTerminal, View,
+    DEFAULT_ATTACH_LINES, DEFAULT_LAST_N, DEFAULT_MAX_HITS, MAX_ATTACH_ID_CHARS, MAX_ATTACH_LINES,
     MAX_CONNECTION_CHARS, MAX_LAST_N, MAX_MAX_HITS, MAX_PATTERN_CHARS,
 };
 
@@ -26,10 +27,85 @@ pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
             only(fields, &[])?;
             Ok(ReadTool::ListConnections)
         }
-        "read_terminal" => parse_read(fields).map(ReadTool::ReadTerminal),
-        "search_terminal" => parse_search(fields).map(ReadTool::SearchTerminal),
+        "read_terminal" => {
+            parse_read(&without_blank(fields, &["last_n", "since"])).map(ReadTool::ReadTerminal)
+        }
+        "search_terminal" => parse_search(&without_blank(fields, &["since", "until", "max_hits"]))
+            .map(ReadTool::SearchTerminal),
+        "read_attachment" => {
+            parse_read_attachment(&without_blank(fields, &["from_line", "line_count"]))
+                .map(ReadTool::ReadAttachment)
+        }
+        "search_attachment" => parse_search_attachment(&without_blank(fields, &["max_hits"]))
+            .map(ReadTool::SearchAttachment),
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
+}
+
+/// The `id` of an attachment, as the app gave it.
+fn attachment_id(fields: &Map<String, Value>) -> Result<String, ArgError> {
+    let text = fields
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|t| {
+            !t.is_empty()
+                && t.chars().count() <= MAX_ATTACH_ID_CHARS
+                && !t.chars().any(char::is_control)
+        })
+        .ok_or_else(|| refuse("id", "必填，附件的 id"))?;
+    Ok(text.to_owned())
+}
+
+fn parse_read_attachment(fields: &Map<String, Value>) -> Result<ReadAttachment, ArgError> {
+    only(fields, &["id", "from_line", "line_count"])?;
+    let from_line = match fields.get("from_line") {
+        None => 1,
+        Some(v) => v
+            .as_u64()
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| refuse("from_line", "必须是从 1 起的整数"))?,
+    };
+    Ok(ReadAttachment {
+        id: attachment_id(fields)?,
+        from_line,
+        line_count: ranged(fields, "line_count", MAX_ATTACH_LINES, DEFAULT_ATTACH_LINES)?,
+    })
+}
+
+fn parse_search_attachment(fields: &Map<String, Value>) -> Result<SearchAttachment, ArgError> {
+    only(fields, &["id", "pattern", "max_hits"])?;
+    let pattern = fields
+        .get("pattern")
+        .and_then(Value::as_str)
+        .filter(|p| !p.trim().is_empty() && p.chars().count() <= MAX_PATTERN_CHARS)
+        .ok_or_else(|| refuse("pattern", "必填，字面文字，1 到 200 个字符，不是正则"))?;
+    Ok(SearchAttachment {
+        id: attachment_id(fields)?,
+        pattern: pattern.to_owned(),
+        max_hits: ranged(fields, "max_hits", MAX_MAX_HITS, DEFAULT_MAX_HITS)?,
+    })
+}
+
+/// The input without the `optional` fields the model left blank: `null`, text
+/// that is empty or only white space, or an empty list.
+///
+/// A model that fills every field of the schema sends such a value for an
+/// optional field it does not need, and `"since": ""` next to `last_n` was read
+/// as two ranges and refused eight times in a row on a real board. A required
+/// field is not touched (a blank one is still refused by its own check), nor is
+/// a field the schema does not name (`only` refuses it), nor a number such as 0.
+pub(crate) fn without_blank(fields: &Map<String, Value>, optional: &[&str]) -> Map<String, Value> {
+    let blank = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(s) => s.trim().is_empty(),
+        Value::Array(a) => a.is_empty(),
+        _ => false,
+    };
+    fields
+        .iter()
+        .filter(|(name, value)| !(optional.contains(&name.as_str()) && blank(value)))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }
 
 /// Refuses any field outside `allowed`.

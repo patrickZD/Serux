@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import typedSession from "../../../tests/fixtures/screen/typed-session.json";
 import type { ExportSession, RecordApi, RecordLine } from "../export/api";
 import { MAX_SELECTION_ROWS, locateSelection, matchRange, normalizeRecord, searchPattern, searchQuery, selectionRows, toRefs, type ReferenceCard, checkQuote, quoteCard, sameCard } from "./references";
 
@@ -36,12 +37,17 @@ function fakeRecords(lines: RecordLine[], sessions: ExportSession[] = [SESSION])
         : lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase()));
       return { hits: hits.slice(0, 200), truncated: hits.length > 200 };
     },
-    window: async (session, connection, from, count) => {
-      calls.push(`window:${from}:${count}`);
+    window: async (session, connection, from, count, options) => {
+      calls.push(`window:${from}:${count}:${JSON.stringify(options)}`);
       return lines.filter((l) => l.line >= from).slice(0, Math.min(count, 200));
     },
   };
   return api;
+}
+
+/** The screen lines of `tests/fixtures/screen/typed-session.json`, as the backend returns them. */
+function screenLines(): RecordLine[] {
+  return typedSession.screen.map((s) => ({ line: s.line, span: s.span, time: s.time, dir: s.dir === "tx" ? "tx" : "rx", text: s.text }));
 }
 
 describe("selectionRows", () => {
@@ -65,41 +71,64 @@ describe("normalizeRecord", () => {
   });
 });
 
+// A bash session over serial, typed key by key, as `record_window` with `screen: true`
+// returns it. The Rust tests check these rows against the real reader (DESIGN.md 4.14.7).
+describe("a session typed over serial, read as screen lines", () => {
+  const rows = (...texts: string[]) => texts.join("\n");
+  const TYPED = "user@ubuntu:~$ ip -br a";
+  const LO = "lo               UNKNOWN        127.0.0.1/8 ::1/128";
+  const ETH0 = "eth0             UP             192.0.2.10/24 2001:db8::10/64";
+  const WLAN = ["wlan                 8429568  0", "cfg80211              946176  1 wlan", "wlan_cnss_core_pcie   442368  11 wlan"];
+
+  it("asks the backend for screen lines, in the search and in the window", async () => {
+    const api = fakeRecords(screenLines());
+    await locateSelection(api, CONN, WLAN[1] ?? "", null);
+    expect(api.calls[0]).toContain('"screen":true');
+    expect(api.calls[1]).toMatch(/^window:33:200:\{"screen":true\}$/);
+  });
+
+  it("locates three grep rows whose record lines end in a carriage return", async () => {
+    const out = await locateSelection(fakeRecords(screenLines()), CONN, rows(...WLAN), null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 32, count: 3, lines: WLAN } });
+  });
+
+  it("locates a selection that starts on a typed command line, over every record line it covers", async () => {
+    const out = await locateSelection(fakeRecords(screenLines()), CONN, rows(TYPED, LO, ETH0), null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 0, count: 29, lines: [TYPED, LO, ETH0] } });
+    expect(out.ok && out.card.toTime).toBe("2026-11-23T10:00:27.000+08:00");
+  });
+
+  it("locates a typed command row on its own", async () => {
+    const out = await locateSelection(fakeRecords(screenLines()), CONN, TYPED, null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 0, count: 27, lines: [TYPED] } });
+  });
+
+  it("locates a typed command row between output rows", async () => {
+    const selected = rows("192.0.2.10/24 2001:db8::10/64", "user@ubuntu:~$ lsmod | grep wlan", "wlan  8429568");
+    const out = await locateSelection(fakeRecords(screenLines()), CONN, selected, null);
+    expect(out).toMatchObject({ ok: true, card: { fromLine: 28, count: 5 } });
+  });
+
+  it("still makes no card when a row differs from the screen line", async () => {
+    const selected = rows(WLAN[1] ?? "", "wlan_cnss_core_pcie   442368  12 wlan");
+    expect(await locateSelection(fakeRecords(screenLines()), CONN, selected, null)).toEqual({ ok: false, reason: "mismatch" });
+  });
+});
+
 describe("a prompt the shell draws in colour, as the record keeps it", () => {
   // Ubuntu's default prompt: a window title, then green user@host, blue path.
   const PROMPT =
-    "\\x1B[?2004h\\x1B]0;astribot@rk3588: ~\\x07\\x1B[01;32mastribot@rk3588\\x1B[00m:\\x1B[01;34m~\\x1B[00m$ ip -br a";
-  const OUTPUT = [
-    "lo               UNKNOWN        127.0.0.1/8 ::1/128 ",
-    "eno1             DOWN           ",
-    "wlan0            UP             10.12.111.90/22 ",
-  ];
+    "\\x1B[?2004h\\x1B]0;user@ubuntu: ~\\x07\\x1B[01;32muser@ubuntu\\x1B[00m:\\x1B[01;34m~\\x1B[00m$ ip -br a";
 
   it("drops a window title as well as colours", () => {
-    expect(normalizeRecord(PROMPT)).toBe("astribot@rk3588:~$ ip -br a");
+    expect(normalizeRecord(PROMPT)).toBe("user@ubuntu:~$ ip -br a");
   });
 
   it("is found by a pattern that lets escapes sit between the words, and by nothing plainer", () => {
-    const re = new RegExp(searchPattern(["astribot@rk3588:~$ ip -br a"]), "i");
+    const re = new RegExp(searchPattern(["user@ubuntu:~$ ip -br a"]), "i");
     expect(re.test(PROMPT)).toBe(true);
-    expect(re.test("astribot@rk3588:~$ ls")).toBe(false);
-    expect(PROMPT.toLowerCase().includes("astribot@rk3588:~$ ip -br a")).toBe(false);
-  });
-
-  it("a selection that starts on the prompt row is located (the bar said it could not)", async () => {
-    const api = fakeRecords(record([PROMPT, ...OUTPUT, "astribot@rk3588:~$ "]));
-    const selected = ["astribot@rk3588:~$ ip -br a", "lo UNKNOWN 127.0.0.1/8 ::1/128", "eno1 DOWN", "wlan0 UP 10.12.111.90/22"];
-    const out = await locateSelection(api, CONN, selected.join("\n"), null);
-    expect(out.ok).toBe(true);
-    if (out.ok) {
-      expect([out.card.fromLine, out.card.count]).toEqual([0, 4]);
-    }
-  });
-
-  it("a single prompt row is located too", async () => {
-    const api = fakeRecords(record(["boot", PROMPT, OUTPUT[0] ?? ""]));
-    const out = await locateSelection(api, CONN, "astribot@rk3588:~$ ip -br a", null);
-    expect(out.ok).toBe(true);
+    expect(re.test("user@ubuntu:~$ ls")).toBe(false);
+    expect(PROMPT.toLowerCase().includes("user@ubuntu:~$ ip -br a")).toBe(false);
   });
 
   it("the pattern stays inside the limit of the search and does not read a dot as any character", () => {
@@ -133,6 +162,12 @@ describe("matchRange", () => {
 
   it("does not start on a typed line", () => {
     expect(matchRange(["ls"], [line(0, "ls", undefined, "tx")])).toBeNull();
+  });
+
+  it("counts every record line a screen line covers", () => {
+    const lines = [{ ...line(0, "$ ls"), span: 7 }, line(7, "file")];
+    expect(matchRange(["$ ls", "file"], lines)).toBe(8);
+    expect(matchRange(["$ ls"], lines)).toBe(7);
   });
 });
 

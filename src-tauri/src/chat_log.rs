@@ -195,6 +195,33 @@ pub fn start_request(
     }
 }
 
+/// `attachment.added`: a file the person attached goes out with a message for
+/// the first time in this conversation (DESIGN.md 4.17.5). The payload is the
+/// token, the base name, the size and the line count; never a path. Written
+/// before the request, so a failure refuses the send (RL-10).
+pub fn attachment_added(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    id: &str,
+    name: &str,
+    bytes: u64,
+    lines: u64,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::AttachmentAdded,
+        actor: Actor::User,
+        payload: json!({
+            "attachment_id": id,
+            "name": name,
+            "bytes": bytes,
+            "lines": lines,
+        }),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -368,7 +395,9 @@ mod tests {
     struct Fake {
         log: Mutex<Vec<String>>,
         audit_fails: bool,
+        attach_audit_fails: bool,
         chat_fails: bool,
+        payloads: Mutex<Vec<(EventType, Actor, Value)>>,
     }
 
     impl AuditSink for Fake {
@@ -376,10 +405,17 @@ mod tests {
             if self.audit_fails && entry.event_type == EventType::LlmRequest {
                 return Err(AuditError::Failed);
             }
+            if self.attach_audit_fails && entry.event_type == EventType::AttachmentAdded {
+                return Err(AuditError::Failed);
+            }
             self.log
                 .lock()
                 .unwrap()
                 .push(format!("{:?}", entry.event_type));
+            self.payloads
+                .lock()
+                .unwrap()
+                .push((entry.event_type, entry.actor, entry.payload));
             Ok(())
         }
     }
@@ -488,6 +524,34 @@ mod tests {
         start_request(&fake, &ctx(), now(), &body("x"), 1, 0, &[]).unwrap();
 
         assert_eq!(*fake.log.lock().unwrap(), ["LlmRequest", "out"]);
+    }
+
+    #[test]
+    fn chat_log_an_attached_file_is_audited_by_the_person_with_facts_and_no_path() {
+        let fake = Fake::default();
+
+        attachment_added(&fake, &ctx(), now(), "tok-1", "boot.log", 2048, 31).unwrap();
+
+        let (kind, actor, payload) = fake.payloads.lock().unwrap()[0].clone();
+        assert_eq!(kind, EventType::AttachmentAdded);
+        assert_eq!(actor, Actor::User);
+        assert_eq!(
+            payload,
+            json!({"attachment_id": "tok-1", "name": "boot.log", "bytes": 2048, "lines": 31})
+        );
+    }
+
+    #[test]
+    fn chat_log_when_the_attachment_event_cannot_be_written_it_is_refused() {
+        let fake = Fake {
+            attach_audit_fails: true,
+            ..Fake::default()
+        };
+
+        let r = attachment_added(&fake, &ctx(), now(), "t", "a.log", 1, 1);
+
+        assert_eq!(r, Err(Refusal::Audit));
+        assert!(fake.log.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -46,7 +46,7 @@ fn tool_cards(r: &Rig) -> Vec<ToolCard> {
             _ => None,
         })
         .next_back();
-    let snapshot = r.ai.conversation().snapshot().items;
+    let snapshot = r.conv().snapshot().items;
     last.into_iter()
         .chain(snapshot.into_iter().filter_map(card_of))
         .collect()

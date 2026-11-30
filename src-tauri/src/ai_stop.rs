@@ -19,8 +19,20 @@ mod tests;
 /// Write the ends of the closed actions, then the `stop` event of each device
 /// that had actions this turn. A write that fails is not retried: Stop never
 /// waits on the log (RL-05).
-pub fn finish(report: &StopReport, interrupt: bool, write: &dyn Fn(&str, AuditEntry)) {
+pub fn finish(
+    report: &StopReport,
+    interrupt: bool,
+    conv: Option<&str>,
+    write: &dyn Fn(&str, AuditEntry),
+) {
     let now = OffsetDateTime::now_utc();
+    // The key is omitted for the unnamed conversation, so old readers see no change.
+    let tag = |mut payload: serde_json::Value| {
+        if let (Some(id), Some(map)) = (conv, payload.as_object_mut()) {
+            map.insert("conversation_id".to_owned(), json!(id));
+        }
+        payload
+    };
     for c in &report.closed {
         write(
             &c.device,
@@ -28,13 +40,13 @@ pub fn finish(report: &StopReport, interrupt: bool, write: &dyn Fn(&str, AuditEn
                 ts: now,
                 event_type: EventType::ActionFinished,
                 actor: Actor::System,
-                payload: json!({
+                payload: tag(json!({
                     "action_id": c.action_id,
                     "connection": c.connection,
                     "status": c.status,
                     "exit_code": null,
                     "reason": "stopped",
-                }),
+                })),
             },
         );
     }
@@ -56,12 +68,12 @@ pub fn finish(report: &StopReport, interrupt: bool, write: &dyn Fn(&str, AuditEn
                 ts: now,
                 event_type: EventType::Stop,
                 actor: Actor::User,
-                payload: json!({
+                payload: tag(json!({
                     "interrupt": interrupt,
                     "cancelled": ids("cancelled"),
                     "executed": ids("executed"),
                     "unknown": ids("unknown"),
-                }),
+                })),
             },
         );
     }

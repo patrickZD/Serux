@@ -169,9 +169,15 @@
     "mode": {
       "label": "Mode",
       "button": "Permission mode: {{mode}}",
+      "none": "none",
+      "noDevice": "No device for the AI to act on in this tab",
       "observe": "observe",
       "ask": "ask",
       "auto": "auto"
+    },
+    "aiMark": {
+      "running": "Running",
+      "waiting": "Waiting for you"
     },
     "closeTab": "Close {{name}}",
     "collapse": "Collapse device bar",
@@ -725,7 +731,6 @@
       "running": "Testing…",
       "connected": "Test connected",
       "connectedIn": "Test connected in {{ms}} ms.",
-      "toolsYes": "This endpoint can use tools.",
       "toolsNo": "This endpoint does not call tools, so it can only analyse what you send it."
     },
     "errors": {
@@ -797,6 +802,7 @@
     "noConnection": "No device connected",
     "noConnectionTip": "Open a serial or SSH connection so the AI can read the device. The chat works either way.",
     "refNeedsConnection": "Open a connection first",
+    "general": "General",
     "newChat": "New chat",
     "closeChat": "Close conversation",
     "closeChatBusy": "Stop the answer first",
@@ -804,7 +810,12 @@
     "unfold": "Unfold AI sidebar",
     "noEndpoint": "No model endpoint is set up, so AI is not available yet.",
     "goSettings": "Open settings",
+    "platform": {
+      "hint": "No AI service? See AICodeWith"
+    },
     "placeholder": "Ask a question",
+    "attach": "Attach files",
+    "drop": "Drop files to attach",
     "resizeInput": "Resize input box",
     "hint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
@@ -869,7 +880,8 @@
       "denied": "Denied",
       "quota": "Web limit for this turn used up",
       "failed": "Failed",
-      "failedWhy": "Failed · {{why}}"
+      "failedWhy": "Failed · {{why}}",
+      "noDevice": "The current tab is not a device"
     },
     "link": {
       "title": "Open this link?",
@@ -881,7 +893,8 @@
     "md": {
       "copy": "Copy",
       "copied": "Copied",
-      "copyFailed": "Copy failed"
+      "copyFailed": "Copy failed",
+      "table": "Table"
     },
     "suggest": {
       "run": "Run",
@@ -937,6 +950,7 @@
       "too_large": "This message is too long.",
       "quote_too_large": "A quoted selection is over 200 lines or 64 KB. Quote less and send again.",
       "quote_empty": "A quoted selection has no text left to send. Remove it and send again.",
+      "file_too_many": "At most 4 files in one message. Remove one and send again.",
       "not_retryable": "This turn cannot be retried.",
       "not_paused": "No turn is waiting to continue.",
       "unknown": "The action did not work.",
@@ -956,8 +970,7 @@
     },
     "model": {
       "label": "Model",
-      "analysisOnly": "Analysis only",
-      "newConversation": "Opens a new conversation"
+      "analysisOnly": "Analysis only"
     },
     "contextNew": "Start a new conversation",
     "rollback": {
@@ -971,8 +984,8 @@
       "cancel": "Cancel",
       "failed": "The rollback did not work.",
       "skipped": "{{count}} skipped",
-      "tip": "checkpoint · roll back from here",
-      "tipAt": "checkpoint · {{time}} · roll back from here"
+      "tip": "checkpoint",
+      "tipAt": "checkpoint · {{time}}"
     },
     "mention": {
       "label": "Quote terminal text",
@@ -1147,6 +1160,8 @@
     "inUse": "This is the open conversation. Start a new one first.",
     "notFound": "This conversation no longer exists.",
     "unreadableError": "This conversation cannot be read.",
+    "openElsewhere": "This conversation is open in another tab.",
+    "connectionClosed": "This tab's connection has closed.",
     "notPortable": "This conversation used server-side compaction. Continue it with the same kind of endpoint.",
     "resumeFailed": "Cannot resume now. Try again later.",
     "deleteFailed": "Cannot delete now. Try again later.",
@@ -1271,6 +1286,8 @@
     "send": "Send to chat",
     "copy": "Copy",
     "cannotLocate": "Cannot place this selection in the session record",
+    "notInRecord": "This text is not in the session record",
+    "rowsDiffer": "Found in the session record, but the rows do not line up",
     "tooManyMatches": "This text appears too many times in the session record to tell which one you selected. Select a few more lines to quote it.",
     "readFailed": "Could not read the session record. Try again in a moment.",
     "tooLong": "The selection is over 200 lines. Select less to quote it.",
@@ -1287,12 +1304,12 @@
     "closeKey": "close",
     "placeholder": "Ask a follow-up… (Esc to close, Shift+Enter for a new line)",
     "model": "Switch model",
-    "toPanel": "Move to side panel",
+    "toPanel": "Move to the AI chat",
     "enterHint": "Enter to send",
     "send": "Send",
     "stop": "Stop",
-    "movePanelBusy": "The side panel is still answering. Stop it first, then move this over.",
-    "moveFailed": "Could not move to the side panel. The conversation is in the history and can be opened from there."
+    "movePanelBusy": "The AI chat is still answering. Stop it first, then move this over.",
+    "moveFailed": "Could not move to the AI chat. The conversation is in the history and can be opened from there."
   },
   "ref": {
     "list": "Quoted terminal text",
@@ -1309,7 +1326,17 @@
     "previewOf": "Quoted text",
     "quoteLines_one": "{{count}} line",
     "quoteLines_other": "{{count}} lines",
-    "closed": "This connection is closed. You can find the text in the session record."
+    "closed": "This connection is closed. You can find the text in the session record.",
+    "file": {
+      "list": "Attached files",
+      "directory": "{{name}} is a folder, not a file.",
+      "image": "{{name}} is an image. Images are not supported yet.",
+      "binary": "{{name}} is not a text file.",
+      "too_large": "{{name}} is over 128 MiB.",
+      "empty": "{{name}} is empty.",
+      "unreadable": "{{name}} could not be read.",
+      "too_many": "At most 4 files in one message."
+    }
   },
   "about": {
     "title": "About Serux",

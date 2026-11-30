@@ -384,6 +384,7 @@ impl TurnPort for Port {
                 let runner: Arc<dyn ActionRunner> = self.0.runner.clone();
                 runner
             }),
+            attachments: None,
         })
     }
 }
@@ -963,6 +964,20 @@ fn tool_loop_without_a_device_a_tool_call_gets_a_fixed_error() {
 }
 
 #[test]
+fn file_ref_an_attachment_tool_needs_no_device_and_an_unknown_file_gets_the_fixed_sentence() {
+    let e = env(vec![
+        calls(&[("a", "read_attachment", r#"{"id":"nope"}"#)]),
+        answer("done"),
+    ]);
+    e.conv.send("hi".into(), vec![], None, false).unwrap();
+    assert!(e.until_event(completed));
+    // It reached the tool: the answer is the attachment sentence, not "no device".
+    let results = last_results(&e.requests()[1]);
+    assert!(results[0].2, "an error result");
+    assert_eq!(results[0].1, crate::tools::ATTACH_GONE);
+}
+
+#[test]
 fn tool_loop_the_total_counts_what_earlier_answers_of_the_turn_read() {
     // 4096 tokens: 4915 bytes per turn. Two full results use 4096 of it.
     let two = [("a", "read_terminal", READ), ("b", "read_terminal", READ)];
@@ -1435,4 +1450,7 @@ fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {
         text.contains("标签页"),
         "it says which tab is meant: {text}"
     );
+    // Maintainer 2026-11-29: from a local terminal the question may be about this computer.
+    assert!(text.contains("本机终端"), "{text}");
+    assert!(text.contains("发送到对话"), "{text}");
 }

@@ -74,6 +74,69 @@ describe("xterm DOM the inline gap relies on", () => {
 });
 
 describe("anchorBelow on a real terminal", () => {
+  // A tab that is not shown is 0 by 0, so every row reads 0 px tall. The gap must keep its height
+  // then, and work itself out again when the tab is shown: xterm draws only when its content
+  // changes, so without this the gap came back collapsed after a tab switch and the rows were not
+  // pushed down until the person clicked in the box (maintainer 2026-11-29).
+  describe("when the tab is hidden and shown again", () => {
+    const rowHeight = { value: 20 };
+    const sizeObservers: Array<() => void> = [];
+    beforeEach(() => {
+      rowHeight.value = 20;
+      sizeObservers.length = 0;
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(cb: () => void) {
+            sizeObservers.push(cb);
+          }
+          observe() {}
+          disconnect() {}
+          unobserve() {}
+        },
+      );
+      const original = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const rect = original.call(this);
+        const isRow = this.parentElement?.classList.contains("xterm-rows") === true && !this.classList.contains("srx-inline-gap");
+        return isRow ? ({ ...rect, height: rowHeight.value } as DOMRect) : rect;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps the gap height while every row reads 0 px", () => {
+      const { term, root } = open();
+      made.push(term);
+      const anchor = anchorBelow(term, 2, () => undefined);
+      const spacer = root.querySelector<HTMLElement>(".srx-inline-gap");
+      expect(spacer?.style.height).toBe("60px");
+
+      rowHeight.value = 0;
+      term.refresh(0, term.rows - 1);
+
+      expect(spacer?.style.height).toBe("60px");
+      anchor?.dispose();
+    });
+
+    it("works the gap out again when the box gets its size back, with no render in between", () => {
+      const { term, root } = open();
+      made.push(term);
+      const anchor = anchorBelow(term, 2, () => undefined);
+      const spacer = root.querySelector<HTMLElement>(".srx-inline-gap");
+      // The state a tab switch leaves: the spacer was written while hidden.
+      (spacer as HTMLElement).style.height = "0px";
+      Object.defineProperty(term.element, "clientWidth", { configurable: true, value: 400 });
+
+      sizeObservers.forEach((cb) => cb());
+
+      expect(spacer?.style.height).toBe("60px");
+      anchor?.dispose();
+    });
+  });
+
   it("opens a gap, tracks it, and removes the spacer and the record on dispose", () => {
     const { term, root } = open();
     made.push(term);

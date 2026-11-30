@@ -123,11 +123,25 @@ export function TerminalPreview() {
     (window as unknown as { __setReply: (text: string) => void }).__setReply = (text) =>
       inlineApi.emit({ type: "item_completed", item: { kind: "assistant", itemId: 999, text, interrupted: false } });
   }, [inlineApi]);
+  const [shown, setShown] = useState(0);
   const [theme] = useState<ResolvedTheme>(hash.includes("light") ? "light" : "dark");
   useEffect(() => applyTheme(theme), [theme]);
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
-      <div style={{ flex: 1, minHeight: 0 }}>
+      {/* `#terminal-two-tabs`: a second terminal that is hidden like App hides a tab, to try the
+          switch with the inline chat open (dev only). */}
+      {hash.includes("two-tabs") && (
+        <button type="button" id="preview-switch" onClick={() => setShown((n) => (n === 0 ? 1 : 0))}>
+          {/* i18n-ignore */}
+          switch tab
+        </button>
+      )}
+      {hash.includes("two-tabs") && (
+        <div style={{ flex: 1, minHeight: 0 }} hidden={shown !== 1} id="preview-second">
+          <TerminalPanel connectionId="com:preview-2" localLabel="Second" attach={makeAttach(false)} />
+        </div>
+      )}
+      <div style={{ flex: 1, minHeight: 0 }} hidden={shown !== 0}>
         <TerminalPanel
           connectionId="com:preview"
           onReference={hash.includes("inline") ? () => {} : undefined}

@@ -9,7 +9,11 @@
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border-left: 1px solid var(--srx-line);
-  font-size: 12.5px;
+  /* Mockup figure 5: the sidebar reads at 13px in Segoe UI and Microsoft YaHei. The
+     line height is figure 15's answer text (`.ans`, 1.65): 1.5 read too tight. */
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 .srx-ai--rail {
@@ -58,21 +62,45 @@
   margin-left: auto;
 }
 
-/* The open conversation as a tag with a close button, after the mode. It shrinks
-   with an ellipsis before the icon buttons give way. */
+/* The open conversation as a tab in a row of its own under the header, as the `ctab.active`
+   of figure 2: a state dot, the title, a close button, and a bar on the top edge. It shrinks
+   with an ellipsis before the close button gives way. */
+.srx-ai__tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 4px 6px;
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
+}
+
 .srx-ai__chat {
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
-  max-width: 55%;
-  padding: 1px 2px 1px 9px;
+  max-width: 100%;
+  padding: 4px 6px 4px 8px;
+  font-size: 11.5px;
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 45%, transparent);
-  border-radius: 10px;
-  letter-spacing: 0;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  box-shadow: inset 0 2px 0 var(--srx-accent-primary);
+}
+
+.srx-ai__chatdot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--srx-risk-r0);
+  border-radius: 50%;
+}
+
+.srx-ai__chatdot[data-state="running"] {
+  background: var(--srx-accent-primary);
+  animation: srx-ai-pulse 1.4s ease-in-out infinite;
 }
 
 .srx-ai__chattitle {
@@ -87,17 +115,19 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   color: var(--srx-fg-muted);
   background: transparent;
   border: 0;
-  border-radius: 50%;
+  border-radius: 3px;
+  opacity: 0.6;
   cursor: pointer;
 }
 
 .srx-ai__chatx:hover:not(:disabled) {
+  opacity: 1;
   color: var(--srx-fg-primary);
   background: color-mix(in srgb, var(--srx-fg-primary) 16%, transparent);
 }
@@ -150,7 +180,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 10px 12px;
 }
 
 .srx-ai__none p {
@@ -171,7 +201,6 @@
 .srx-ai__msg {
   position: relative;
   padding-left: 14px;
-  line-height: 1.6;
 }
 
 /* Mockup figures 5 and 15: no frame; a 3px green bar on the left. A turn is one
@@ -179,9 +208,21 @@
    drawn between any two messages, which put one under every question and above
    every thinking line and answer. */
 .srx-ai__list > * + .srx-ai__msg--user {
-  margin-top: 10px;
+  /* The list's 10px gap is the space above the line (figure 5 `.msg + .msg`: the
+     margins of two blocks meet in one 10px). A margin here doubled it. */
+  margin-top: 0;
   padding-top: 12px;
   border-top: 1px solid var(--srx-line);
+}
+
+/* Under the line the question is padded 12px. The dot and the bar keep their
+   place beside the sender line, as on the first question, instead of the line. */
+.srx-ai__list > * + .srx-ai__msg--user > .srx-ai__cp {
+  top: 10px;
+}
+
+.srx-ai__list > * + .srx-ai__msg--user::before {
+  top: 16px;
 }
 
 .srx-ai__msg--user::before {
@@ -412,8 +453,16 @@
 }
 
 .srx-md__link--live {
-  text-decoration: underline;
   cursor: pointer;
+}
+
+/* The underline is on the text, not on the anchor: an underline set on the anchor runs under the host too. */
+.srx-md__link--live .srx-md__linktext {
+  text-decoration: underline;
+}
+
+.srx-md__link--live .srx-md__url {
+  font-size: 0.85em;
 }
 
 .srx-md__link--live:focus-visible {
@@ -1106,12 +1155,12 @@ button.srx-ai__stp:hover {
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  padding: 2px 6px;
+  padding: 3px 10px;
   overflow: hidden;
-  color: var(--srx-fg-muted);
-  background: transparent;
-  border: 1px solid var(--srx-line);
-  border-radius: 10px;
+  color: var(--srx-accent-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 40%, transparent);
+  border-radius: 14px;
   font: inherit;
   font-size: 11px;
   white-space: nowrap;
@@ -1148,7 +1197,7 @@ button.srx-ai__stp:hover {
 }
 
 .srx-ai__pickbtn:hover:not(:disabled) {
-  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 26%, transparent);
 }
 
 .srx-ai__pickbtn:disabled {
@@ -1164,12 +1213,12 @@ button.srx-ai__stp:hover {
 
 .srx-ai__picklist {
   position: absolute;
-  left: 8px;
+  left: 0;
   bottom: 100%;
   z-index: 4;
   min-width: 240px;
   margin-bottom: 4px;
-  background: var(--srx-bg-raised);
+  background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
   border-radius: 6px;
   box-shadow: var(--srx-shadow-lg);
@@ -1305,11 +1354,11 @@ button.srx-ai__stp:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  padding: 4px 8px 0;
+  padding: 0;
 }
 
 .srx-ai__above > .srx-ai__picker {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
   padding: 0;
 }
@@ -1320,7 +1369,8 @@ button.srx-ai__stp:hover {
 
 .srx-ai__above > .srx-ai__nodev {
   order: 2;
-  flex: 1 0 100%;
+  flex: 0 1 auto;
+  margin-top: 0;
 }
 
 /* The `@` menu, the time form and the send preview (T61). */
@@ -1529,7 +1579,7 @@ button.srx-ai__stp:hover {
   cursor: pointer;
 }
 
-.srx-pmode__pm:hover {
+.srx-pmode__pm:hover:not(:disabled) {
   color: var(--srx-fg-primary);
 }
 
@@ -1658,4 +1708,87 @@ button.srx-ai__stp:hover {
 
 .srx-ai__skipped {
   opacity: 0.7;
+}
+
+/* Mockup `.dd .it:hover`: the model under the pointer is lit. */
+.srx-ai__pickitem:hover {
+  color: var(--srx-accent-primary);
+  background: var(--srx-bg-raised);
+}
+
+/* No device in the tab: the pill stays, greyed, with nothing lit (maintainer 2026-11-29). */
+.srx-pmode__pm:disabled {
+  color: var(--srx-fg-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Tables in assistant text (Markdown.tsx TableView, DESIGN.md 3.6.1). The box scrolls sideways
+   on its own, so a wide table never widens the message in the narrow sidebar. */
+.srx-md__tablewrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.srx-md__tablewrap:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-md__tablewrap table {
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* `anywhere` from .srx-md would shrink each column to one letter; break only words that cannot fit. */
+.srx-md__tablewrap th,
+.srx-md__tablewrap td {
+  padding: 4px 8px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  border: 1px solid var(--srx-line);
+}
+
+.srx-md__tablewrap th {
+  font-weight: 600;
+  background: var(--srx-bg-sunken);
+}
+
+.srx-md__tablewrap .srx-md__cell--left {
+  text-align: left;
+}
+
+.srx-md__tablewrap .srx-md__cell--center {
+  text-align: center;
+}
+
+.srx-md__tablewrap .srx-md__cell--right {
+  text-align: right;
+}
+
+/* A pointer to a model service where an AI cannot be used yet (PlatformHint.tsx): one quiet line. */
+.srx-ai__platform {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}
+
+/* Attaching files (DESIGN.md 3.6, 4.17.5): the attach chip and the state while files are dragged over the panel. */
+.srx-ai__chip--icon {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+}
+
+.srx-ai[data-dropping] {
+  outline: 2px dashed var(--srx-accent-primary);
+  outline-offset: -2px;
+}
+
+.srx-ai__drop {
+  margin: 0;
+  font-size: 12px;
+  color: var(--srx-accent-primary);
 }

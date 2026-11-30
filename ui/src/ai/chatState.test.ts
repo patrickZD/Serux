@@ -229,6 +229,14 @@ describe("chat state from the event stream (DESIGN.md 4.9.9)", () => {
     expect(s.items).toEqual([user(1, "new")]);
   });
 
+  // Maintainer 2026-11-29: picking another model left the picker on the old one.
+  it("takes the endpoint a switch names, so the model picker shows it", () => {
+    const start = fromSnapshot(snapshot({ seq: 3 }));
+    const to = { id: "gpt", name: "GPT", model: "gpt-6" };
+    const ev: AiEvent = { seq: 4, conversation: "c1", type: "endpoint_changed", endpoint: to };
+    expect(run(start, [ev]).endpoint).toEqual(to);
+  });
+
   it("takes the id of the first send's conversation_changed too, and keeps the items", () => {
     const start = fromSnapshot(snapshot({ seq: 3, items: [user(1, "hi")] }));
 

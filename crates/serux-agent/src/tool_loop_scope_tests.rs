@@ -29,7 +29,13 @@ fn scope_the_inline_chat_offers_only_the_read_tools() {
     assert!(e.until_event(completed));
     assert_eq!(
         names(&e.requests()[0]),
-        ["list_connections", "read_terminal", "search_terminal"]
+        [
+            "list_connections",
+            "read_terminal",
+            "search_terminal",
+            "read_attachment",
+            "search_attachment"
+        ]
     );
 }
 
@@ -46,6 +52,8 @@ fn scope_the_inline_chat_adds_the_web_tools_with_a_search_service() {
             "list_connections",
             "read_terminal",
             "search_terminal",
+            "read_attachment",
+            "search_attachment",
             "web_search",
             "web_fetch"
         ]
@@ -115,5 +123,5 @@ fn scope_a_read_tool_still_runs_in_the_inline_chat() {
 fn scope_the_refusal_names_its_code_and_where_the_command_can_run() {
     let text = crate::tool_loop::NOT_OFFERED_TEXT;
     assert!(text.starts_with("错误：not_offered。"), "{text}");
-    assert!(text.contains("侧栏"), "{text}");
+    assert!(text.contains("转到 AI 对话"), "{text}");
 }

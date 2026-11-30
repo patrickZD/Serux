@@ -5,9 +5,10 @@
 //! connection, decides and (if needed) asks the person (`ai_approve`), and only
 //! with an `Approved<AiAction>` in hand hands the command to an executor: an SSH
 //! exec channel, or the terminal of a serial port or an SSH shell. The audit is
-//! written before the bytes (RL-10) by the executors. The connection must be a
-//! connection of the device the conversation is about, and the result tells the
-//! model what was observed (RL-09).
+//! written before the bytes (RL-10) by the executors. The connection must be the
+//! one the conversation is bound to (ADR-0062 B14; the general conversation: a
+//! connection of its device), and the result tells the model what was observed
+//! (RL-09).
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -94,14 +95,35 @@ impl AiExec {
         }
     }
 
-    /// The connection must be one of this device's.
+    /// The connection must be the one this conversation is bound to, and one of
+    /// this device's; the general conversation may use any of the device's.
+    /// Out of scope and unknown get the same refusal, so the model cannot learn
+    /// which other connections exist (ADR-0062 B14). Checked before anything is
+    /// proposed: no audit event, no card, no byte.
     pub(crate) fn own_connection(&self, device: &str, id: &str) -> Result<(), Rejection> {
+        if self.env.bound_connection().is_some_and(|bound| bound != id) {
+            return Err(Rejection::NotThisConversation);
+        }
         let own = self.env.sessions().models().list(device);
         if own.iter().any(|c| c.id == id) {
             Ok(())
         } else {
-            Err(Rejection::NoSuchConnection)
+            Err(Rejection::NotThisConversation)
         }
+    }
+
+    /// A bound conversation reads only the output of actions it proposed
+    /// (ADR-0062 B17): another conversation's id and an unknown id are the same
+    /// `NoSuchAction`. The general conversation reads its device's, as before.
+    fn may_read(&self, action_id: &str) -> bool {
+        if self.env.bound_connection().is_none() {
+            return true;
+        }
+        let Some(conversation) = self.conversation_id() else {
+            return false;
+        };
+        let ledger = self.env.sessions().actions();
+        ledger.proposed_by(action_id, &conversation)
     }
 
     pub(crate) fn terminals(&self) -> Result<&crate::terminal::Sessions, Rejection> {
@@ -119,6 +141,11 @@ impl AiExec {
         credential_ref: &str,
     ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
         self.env.login_source(device, connection, credential_ref)
+    }
+
+    /// The conversation the audit events of an action are tagged with.
+    pub(crate) fn conversation_id(&self) -> Option<String> {
+        self.env.conversation().active_id()
     }
 
     pub(crate) fn sessions_sink(&self) -> &crate::device_session::DeviceSessions {
@@ -163,10 +190,7 @@ impl AiExec {
     /// Finds how the command gets to `connection`, or why it cannot.
     fn route(&self, req: &RunRequest) -> Result<Route, Rejection> {
         let id = req.call.connection.as_str();
-        let own = self.env.sessions().models().list(&req.device);
-        if !own.iter().any(|c| c.id == id) {
-            return Err(Rejection::NoSuchConnection);
-        }
+        self.own_connection(&req.device, id)?;
         let is_ssh = self.env.ssh().is_some_and(|s| s.is_ssh(id));
         if is_ssh && req.call.channel == RunChannel::Exec {
             let link = self.env.ssh().and_then(|s| s.exec_link(id));
@@ -205,7 +229,7 @@ impl AiExec {
             rules.extend(d.rules.iter().map(|r| to_rule(r, RuleLayer::Device)));
             default = d.default_mode.unwrap_or(Mode::Ask);
         }
-        let mode = self.env.conversation().modes().current(device, default);
+        let mode = self.env.modes().current(device, default);
         (mode, rules)
     }
 
@@ -277,9 +301,11 @@ impl AiExec {
             profile,
         };
         let action_id = fresh_action_id();
+        let conversation = self.conversation_id();
         let audit = ActionAudit {
             sink: self.env.sessions(),
             device: &req.device,
+            conversation: conversation.as_deref(),
         };
         let mut proposal = match suggestion {
             Some(id) => Proposal::suggestion(&req.call, id),
@@ -502,45 +528,54 @@ impl ActionRunner for AiExec {
         device: &str,
         call: &ReadActionOutput,
     ) -> Result<OutputWindow, OutputFail> {
+        if !self.may_read(&call.action_id) {
+            return Err(OutputFail::NoSuchAction);
+        }
         let sessions = self.env.sessions();
         // Output still in the writer's buffer is read too.
         let _ = sessions.flush(device, OffsetDateTime::now_utc());
         let dir = sessions.dir_of(device).ok_or(OutputFail::NoSuchAction)?;
+        let bound = self.env.bound_connection();
         let mut found = Err(OutputFail::NoSuchAction);
         for info in sessions.models().list(device) {
-            let Ok(id) = info.id.parse::<ConnectionId>() else {
+            // A bound conversation reads its own connection's record only.
+            if bound.is_some_and(|b| b != info.id) {
                 continue;
-            };
-            let path = dir.join(serux_store::session_dir::conn_log_file_name(&id));
-            let Ok(file) = std::fs::File::open(path) else {
-                continue;
-            };
-            let max = usize::try_from(call.max_bytes).unwrap_or(usize::MAX);
-            let read = read_action_output(
-                std::io::BufReader::new(file),
-                &call.action_id,
-                call.offset,
-                max,
-            );
-            match read {
-                Ok(w) => {
-                    return Ok(OutputWindow {
-                        action_id: call.action_id.clone(),
-                        connection: info.id,
-                        bytes: w.bytes,
-                        offset: w.offset,
-                        total_bytes: w.total_bytes,
-                        has_more: w.has_more,
-                    })
-                }
-                Err(ActionOutputError::NoSuchAction) => {}
-                Err(ActionOutputError::OffsetOutOfRange { .. }) => {
-                    return Err(OutputFail::OffsetOutOfRange)
-                }
-                Err(ActionOutputError::Store(_)) => found = Err(OutputFail::Unavailable),
+            }
+            match window_in(&dir, &info.id, call) {
+                None => {}
+                Some(Err(OutputFail::Unavailable)) => found = Err(OutputFail::Unavailable),
+                Some(done) => return done,
             }
         }
         found
+    }
+}
+
+/// The window of `call` in the record of `connection`. `None` when the record
+/// cannot be opened or has no such action, so the next record is looked at.
+fn window_in(
+    dir: &std::path::Path,
+    connection: &str,
+    call: &ReadActionOutput,
+) -> Option<Result<OutputWindow, OutputFail>> {
+    let id = connection.parse::<ConnectionId>().ok()?;
+    let path = dir.join(serux_store::session_dir::conn_log_file_name(&id));
+    let file = std::fs::File::open(path).ok()?;
+    let max = usize::try_from(call.max_bytes).unwrap_or(usize::MAX);
+    let reader = std::io::BufReader::new(file);
+    match read_action_output(reader, &call.action_id, call.offset, max) {
+        Ok(w) => Some(Ok(OutputWindow {
+            action_id: call.action_id.clone(),
+            connection: connection.to_owned(),
+            bytes: w.bytes,
+            offset: w.offset,
+            total_bytes: w.total_bytes,
+            has_more: w.has_more,
+        })),
+        Err(ActionOutputError::NoSuchAction) => None,
+        Err(ActionOutputError::OffsetOutOfRange { .. }) => Some(Err(OutputFail::OffsetOutOfRange)),
+        Err(ActionOutputError::Store(_)) => Some(Err(OutputFail::Unavailable)),
     }
 }
 

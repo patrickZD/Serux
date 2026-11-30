@@ -212,7 +212,7 @@ export function TerminalPanel({
   const anchorRef = useRef<{ wantPx: (px: number) => void } | null>(null);
   const fitInline = useCallback((px: number) => anchorRef.current?.wantPx(px), []);
   // The gap the box opened in the rows, for the time column to open the same one.
-  const [gapSlide, setGapSlide] = useState<number | null>(null);
+  const [gapSlide, setGapSlide] = useState<{ px: number } | null>(null);
   const inlineOpen = useRef(false);
   inlineOpen.current = inline !== null;
   // The effect below runs once per connection, so it reads the newest `write`
@@ -350,6 +350,9 @@ export function TerminalPanel({
               fit.fit();
               if (wasHidden) {
                 term.focus();
+                // Output that came while hidden moved the rows; the time column follows now,
+                // not at the next output.
+                time.refresh(term);
               }
             }
             wasHidden = hidden;
@@ -567,7 +570,7 @@ export function TerminalPanel({
     if (inline === null || term === null) {
       return;
     }
-    const anchor = anchorBelow(term, inline.line, setInlineHost, () => setInline(null), setGapSlide);
+    const anchor = anchorBelow(term, inline.line, setInlineHost, () => setInline(null), (px) => setGapSlide({ px }));
     if (anchor === null) {
       setInline(null);
       return;
@@ -760,7 +763,7 @@ export function TerminalPanel({
             rowHeightPx={time.column.rowHeightPx}
             zoneOffsetMinutes={-new Date().getTimezoneOffset()}
             hidden={time.column.alternate || time.column.rows === 0}
-            gap={gutterGap(termRef.current, gapSlide)}
+            gap={gutterGap(termRef.current, gapSlide?.px ?? null)}
           />
         )}
         {/* Where the focus is in the terminal, for the key bindings (DESIGN.md 4.19.1). */}

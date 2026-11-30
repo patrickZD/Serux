@@ -1551,11 +1551,12 @@
   color: var(--srx-fg-primary);
 }
 
-/* The permission button of the toolstrip (T141, figure 5 `ts-pmode`). */
+/* The permission button of the toolstrip (T141, figure 5 `ts-pmode`). `margin-left: auto` is the
+   mockup's `.grow`: it sits at the right end of the strip, not next to the tool buttons. */
 .srx-mode {
   display: flex;
   align-items: stretch;
-  margin-left: 8px;
+  margin-left: auto;
   border-left: 1px solid var(--srx-line);
 }
 
@@ -1595,6 +1596,17 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--srx-mode-color) 22%, transparent);
 }
 
+/* No device in the tab: in place, greyed, nothing to open. */
+.srx-mode__btn:disabled {
+  --srx-mode-color: var(--srx-fg-muted);
+  color: var(--srx-fg-muted);
+  cursor: default;
+}
+
+.srx-mode__btn:disabled b {
+  font-weight: 400;
+}
+
 .srx-mode__btn[data-mode="observe"] {
   --srx-mode-color: var(--srx-fg-muted);
 }
@@ -1609,16 +1621,57 @@
 
 .srx-mode .srx-menu__list {
   min-width: 140px;
+  /* The button is at the right end of the strip: open leftwards so the list stays in the window. */
+  right: 0;
+  left: auto;
+  border-radius: 6px 0 6px 6px;
 }
 
 .srx-mode .srx-menu__item {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
-  gap: 0;
+  gap: 6px;
 }
 
-.srx-mode .srx-menu__item[role="menuitemradio"]:not([aria-checked="true"])::before {
-  content: "";
-  display: inline-block;
-  width: 0.9em;
-  margin-right: 6px;
+/* The tick slot of the mockup's `.dd .it .mk`: 14 px wide, accent colour, a heavier stroke. The
+   text tick of the other menus is not used here: the icon is drawn, so it does not depend on a font. */
+.srx-mode .srx-menu__item[aria-checked="true"]::before {
+  content: none;
+}
+
+.srx-menu__mk {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+  color: var(--srx-accent-primary);
+}
+
+.srx-menu__mk svg {
+  stroke-width: 2.5;
+}
+
+/* ADR-0062 B7 (mockup figure 5 `.tab .aidot`): after a tab's name, its AI conversation is
+   running (accent, the pulse of `.chat-tabs .ctab .dot.run`) or waits for the person (R1). */
+.srx-tab__ai {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.srx-tab__ai[data-state="running"] {
+  background: var(--srx-accent-primary);
+  animation: srx-pulse 1.4s ease-in-out infinite;
+}
+
+.srx-tab__ai[data-state="waiting"] {
+  background: var(--srx-risk-r1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-tab__ai[data-state="running"] {
+    animation: none;
+  }
 }

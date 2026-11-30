@@ -2,10 +2,11 @@
 //! `TerminalReader` over the live models of T62 and the session record on disk,
 //! and the builder of the tools' redactor.
 //!
-//! Reads are by device: a connection of another device and one that does not
-//! exist give the same answer (AC-70). Nothing here sends a byte to a device
-//! (RL-01). What is read is raw device text; the tools redact it before it
-//! reaches the model (RL-03, RL-08).
+//! Reads are by device, and a conversation bound to a tab reads that one
+//! connection only (ADR-0062 B2): a connection out of scope and one that does
+//! not exist give the same answer (AC-70, AC-185). Nothing here sends a byte
+//! to a device (RL-01). What is read is raw device text; the tools redact it
+//! before it reaches the model (RL-03, RL-08).
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::{
     ConnectionRow, LinesText, LinesWanted, ReadFail, ScreenText, SearchHit, SearchSpec, SearchText,
-    TermLine, TerminalReader, ToolEnv,
+    TermLine, TerminalReader, ToolEnv, WriteOwner,
 };
 use serux_agent::Zeroizing;
 use serux_llm::RedactError;
@@ -26,12 +27,35 @@ use time::OffsetDateTime;
 use crate::ai_commands::Env;
 use crate::term_model::{LineRead, ModelLine, ReadError, TermModels};
 
+/// What the console registry knows about one connection, for
+/// `list_connections` (DESIGN.md 4.9.2). `None` and an empty list mean the
+/// connection has no state machine, no lease or no way to run a command.
+#[derive(Debug, Clone, Default)]
+pub struct ConsoleInfo {
+    pub id: String,
+    /// A state name of DESIGN.md 4.6.3.
+    pub state: Option<String>,
+    pub profile: Option<String>,
+    pub write_owner: Option<WriteOwner>,
+    pub channels: Vec<String>,
+}
+
 /// Where the reader finds the live models and the session record.
 pub trait ReaderSource: Send + Sync + 'static {
     fn models(&self) -> &TermModels;
     fn home(&self) -> &Path;
     /// Directory name of the open session of `device`.
     fn session_of(&self, device: &str) -> Option<String>;
+    /// The console state, write owner and channels of the connections of
+    /// `device`. A source without console sessions says nothing.
+    fn console_info(&self, _device: &str) -> Vec<ConsoleInfo> {
+        Vec::new()
+    }
+    /// The connection the conversation is bound to (ADR-0062 B2); `None` for
+    /// the general conversation, which reads every connection of its device.
+    fn bound_connection(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// The running app's sessions, reached through `Env`.
@@ -50,6 +74,62 @@ impl ReaderSource for EnvSource {
         let dir = self.0.sessions().dir_of(device)?;
         Some(dir.file_name()?.to_str()?.to_owned())
     }
+
+    fn console_info(&self, device: &str) -> Vec<ConsoleInfo> {
+        let Some(terminals) = self.0.terminals() else {
+            return Vec::new();
+        };
+        let ssh = self.0.ssh();
+        self.0
+            .sessions()
+            .models()
+            .list(device)
+            .iter()
+            .map(|c| {
+                let is_ssh = ssh.is_some_and(|s| s.is_ssh(&c.id));
+                console_info_of(&c.id, is_ssh, terminals)
+            })
+            .collect()
+    }
+
+    fn bound_connection(&self) -> Option<&str> {
+        self.0.bound_connection()
+    }
+}
+
+/// One connection's console information. A serial line is always a terminal
+/// session; an SSH connection has the exec channel and, when its shell is open,
+/// the terminal one (the names `run_command` takes, ai_exec.rs).
+fn console_info_of(id: &str, is_ssh: bool, terminals: &crate::terminal::Sessions) -> ConsoleInfo {
+    let session = terminals.get(id);
+    let mut channels = Vec::new();
+    if is_ssh {
+        channels.push("exec".to_owned());
+    }
+    let Some(session) = session else {
+        return ConsoleInfo {
+            id: id.to_owned(),
+            channels,
+            ..ConsoleInfo::default()
+        };
+    };
+    channels.push(if is_ssh { "terminal" } else { "serial" }.to_owned());
+    ConsoleInfo {
+        id: id.to_owned(),
+        state: Some(session.console_state().as_str().to_owned()),
+        profile: Some(session.profile_id().to_owned()),
+        write_owner: terminals.lease_view(id).map(|v| owner_of(&v)),
+        channels,
+    }
+}
+
+fn owner_of(view: &crate::terminal::LeaseView) -> WriteOwner {
+    let text = |t: &Option<String>| t.clone().unwrap_or_default();
+    match view.holder {
+        "ai_action" => WriteOwner::AiAction(text(&view.action_id)),
+        "system" => WriteOwner::System(text(&view.reason)),
+        _ => WriteOwner::User,
+    }
 }
 
 pub struct AiReader<S: ReaderSource> {
@@ -60,11 +140,21 @@ impl<S: ReaderSource> AiReader<S> {
     pub fn new(source: S) -> Self {
         Self { source }
     }
+
+    /// A bound conversation reads its own connection and no other, not even
+    /// another connection of the same device (ADR-0062 B2). The answer is the
+    /// one an unknown connection gets. The device check still follows.
+    fn in_scope(&self, connection: &str) -> Result<(), ReadFail> {
+        match self.source.bound_connection() {
+            Some(bound) if bound != connection => Err(ReadFail::NotThisConversation),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn denied(error: ReadError) -> ReadFail {
     match error {
-        ReadError::NotThisDevice => ReadFail::NotThisDevice,
+        ReadError::NotThisDevice => ReadFail::NotThisConversation,
     }
 }
 
@@ -92,12 +182,28 @@ fn lines_text(read: LineRead) -> LinesText {
 impl<S: ReaderSource> TerminalReader for AiReader<S> {
     fn list(&self, device: &str) -> Vec<ConnectionRow> {
         let rows = self.source.models().list(device);
+        let info = self.source.console_info(device);
         rows.into_iter()
-            .map(|c| ConnectionRow::new(&c.id, c.rows, c.cols))
+            .filter(|c| self.in_scope(&c.id).is_ok())
+            .map(|c| {
+                let mut row = ConnectionRow::new(&c.id, c.rows, c.cols);
+                if let Some(i) = info.iter().find(|i| i.id == c.id) {
+                    row.console_state.clone_from(&i.state);
+                    row.profile.clone_from(&i.profile);
+                    row.write_owner.clone_from(&i.write_owner);
+                    row.channels.clone_from(&i.channels);
+                }
+                row
+            })
             .collect()
     }
 
+    fn is_bound(&self) -> bool {
+        self.source.bound_connection().is_some()
+    }
+
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
+        self.in_scope(connection)?;
         let read = self
             .source
             .models()
@@ -116,6 +222,7 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         connection: &str,
         wanted: LinesWanted,
     ) -> Result<LinesText, ReadFail> {
+        self.in_scope(connection)?;
         let models = self.source.models();
         let read = match wanted {
             LinesWanted::Last(n) => models.recent_lines(device, connection, n),
@@ -136,8 +243,10 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         spec: &SearchSpec,
         should_stop: &mut dyn FnMut() -> bool,
     ) -> Result<SearchText, ReadFail> {
-        // Same door as every other read: the connection must be one of this
-        // device's open connections before its record is touched.
+        // Same door as every other read: the connection must be in the
+        // conversation's scope and one of this device's open connections
+        // before its record is touched.
+        self.in_scope(connection)?;
         self.source
             .models()
             .get(device, connection)
@@ -216,7 +325,61 @@ pub fn tool_env(
         cancel,
         // The app attaches its runner where the turn is set up (T137).
         actions: None,
+        // The app attaches the registry where the turn is set up.
+        attachments: None,
     })
+}
+
+/// The attached files as the attachment tools read them: the one conversation's
+/// registry entries (ADR-0064). Every failure is the same `Gone`.
+pub struct AttachTools(pub Arc<serux_store::attach::AttachRegistry>);
+
+impl serux_agent::tools::AttachmentReader for AttachTools {
+    fn read(
+        &self,
+        id: &str,
+        from_line: u64,
+        count: usize,
+    ) -> Result<serux_agent::tools::AttachSlice, serux_agent::tools::AttachFail> {
+        use serux_agent::tools::AttachFail;
+        let key = serux_store::attach::ONE_CONVERSATION;
+        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let slice = self
+            .0
+            .read(id, key, from_line, count)
+            .map_err(|_| AttachFail::Gone)?;
+        Ok(serux_agent::tools::AttachSlice {
+            name,
+            first: slice.first,
+            lines: slice.lines,
+            total: slice.total,
+        })
+    }
+
+    fn search(
+        &self,
+        id: &str,
+        pattern: &str,
+        max_hits: usize,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Result<serux_agent::tools::AttachFound, serux_agent::tools::AttachFail> {
+        use serux_agent::tools::AttachFail;
+        use serux_store::attach::ReadError;
+        let key = serux_store::attach::ONE_CONVERSATION;
+        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let found = self
+            .0
+            .search(id, key, pattern, max_hits, stop)
+            .map_err(|e| match e {
+                ReadError::Cancelled => AttachFail::Cancelled,
+                ReadError::Gone => AttachFail::Gone,
+            })?;
+        Ok(serux_agent::tools::AttachFound {
+            name,
+            hits: found.hits.into_iter().map(|h| (h.line, h.text)).collect(),
+            more: found.more,
+        })
+    }
 }
 
 #[cfg(test)]

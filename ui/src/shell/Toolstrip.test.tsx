@@ -26,10 +26,17 @@ describe("Toolstrip (AC-179, DESIGN.md 3.7)", () => {
     expect(screen.queryByText(/^Current:/)).toBeNull();
   });
 
-  it("shows no permission button without a device", () => {
+  // Maintainer 2026-11-29: with a local terminal or the home page selected the button vanished and
+  // the person could not tell where the permission setting had gone. It stays in place, greyed:
+  // there is no device for the AI to act on, so there is nothing to set.
+  it("keeps the permission button in place but greyed without a device, and it opens nothing", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode={null} onMode={() => {}} />);
 
-    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
+    const button = screen.getByRole("button", { name: /Permission mode/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("No device for the AI to act on in this tab");
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("shows the permission mode all the time and opens a list of the three modes with the current one ticked", () => {
@@ -42,6 +49,16 @@ describe("Toolstrip (AC-179, DESIGN.md 3.7)", () => {
     const items = screen.getAllByRole("menuitemradio");
     expect(items.map((i) => i.textContent)).toEqual(["observe", "ask", "auto"]);
     expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("draws the tick of the current mode as an icon in its own slot, as the mockup's `.mk` does", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
+
+    const items = screen.getAllByRole("menuitemradio");
+    // Every row has the slot, so the names line up; only the current one has the icon in it.
+    expect(items.map((i) => i.querySelector(".srx-menu__mk") !== null)).toEqual([true, true, true]);
+    expect(items.map((i) => i.querySelector(".srx-menu__mk [data-icon='check']") !== null)).toEqual([false, true, false]);
   });
 
   it("sets the mode that was picked, closes the list, and ignores a pick of the current one", () => {

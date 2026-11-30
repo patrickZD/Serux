@@ -100,6 +100,9 @@ pub trait ActionObserver: Send + Sync {
     /// A connection of `device` changed state (T141): `auto` does not outlive
     /// a link going away or coming back.
     fn connection_state(&self, _device: &str) {}
+    /// The connection `connection` was closed (ADR-0062): the conversation
+    /// bound to it ends. Called with no device-session lock held.
+    fn connection_closed(&self, _connection: &str) {}
 }
 
 fn action_id(payload: &Value) -> Option<String> {
@@ -108,7 +111,7 @@ fn action_id(payload: &Value) -> Option<String> {
 
 impl ActionObserver for ConversationFiles {
     fn connection_state(&self, device: &str) {
-        self.modes().connection_changed(device);
+        self.mode_book().connection_changed(device);
     }
 
     fn before(&self, event_type: EventType, payload: &Value) {

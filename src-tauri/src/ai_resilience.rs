@@ -222,7 +222,7 @@ fn ai_resilience_a_429_that_never_stops_leaves_the_terminal_alone() {
     for round in 2..=6 {
         // The retry button, pressed again and again against a server that
         // answers 429 every time.
-        r.ai.conversation().retry().unwrap();
+        r.conv().retry().unwrap();
         r.rt.block_on(type_until_failed(&r, &mut t, round));
         r.rt.block_on(press(&r, &mut t, 2));
     }
@@ -254,7 +254,7 @@ fn ai_resilience_an_endpoint_that_never_answers_does_not_hold_the_keys() {
     assert_terminal_unharmed(&r, &t);
 
     // Stopping does not wait for the model either (RL-05), and the keys go on.
-    r.ai.conversation().stop();
+    r.conv().stop();
     r.rt.block_on(press(&r, &mut t, 5));
     assert_terminal_unharmed(&r, &t);
 }
@@ -277,6 +277,7 @@ fn ai_resilience_keys_on_another_connection_keep_their_latency_while_an_ai_comma
     let r = rig(vec![run_call("c1", STREAM, None), answer()]);
     private_endpoint(&r);
     attach(&r, &console);
+    r.bind(CONSOLE);
     let mut t = connect_on(&r, OTHER);
     r.send("follow the log").unwrap();
     r.rt.block_on(async {

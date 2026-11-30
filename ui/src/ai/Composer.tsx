@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Splitter } from "../shell/Splitter";
 import { Icon } from "../theme/Icon";
 import { isAction } from "./actionStatus";
+import { liveAttachApi, type AttachApi } from "./attachApi";
 import type { ChatState } from "./chatState";
 import { useComposerHeight } from "./composerHeight";
 import { LargeSendConfirm } from "./LargeSendConfirm";
@@ -14,6 +15,7 @@ import { sameCard, type ReferenceCard as Card } from "./references";
 import { SlashMenu, slashOptionId } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName, type SlashCommand } from "./slashCommands";
 import type { Conversation } from "./useConversation";
+import { useAttach } from "./useAttach";
 import { useGuardedSend } from "./useGuardedSend";
 import { useMention } from "./useMention";
 
@@ -91,6 +93,7 @@ export function Composer({
   prefill = null,
   device = null,
   mentionApi = liveMentionApi,
+  attachApi = liveAttachApi,
   panelRef,
 }: {
   /** The AI panel: the input box is never taller than 60 % of it (DESIGN.md 3.6). */
@@ -98,6 +101,8 @@ export function Composer({
   /** The device of the selected tab: `@` quotes this device's connections (T61). */
   device?: string | null;
   mentionApi?: MentionApi;
+  /** Picks files and reports files dropped on the panel (DESIGN.md 4.17.5). */
+  attachApi?: AttachApi;
   conv: Conversation;
   actions: ComposerActions;
   /** The model picker, drawn above the box. */
@@ -115,7 +120,8 @@ export function Composer({
 }) {
   const { t } = useTranslation();
   const ids = useId();
-  const [draft, setDraft] = useState("");
+  // The draft is the conversation's (one per tab, DESIGN.md 3.6), so a switch of tabs and back keeps it.
+  const { draft, setDraft } = conv;
   const [cursor, setCursor] = useState(0);
   const [active, setActive] = useState(0);
   // The draft the person closed the menu on; any other text opens it again.
@@ -140,6 +146,19 @@ export function Composer({
       onFocusDone?.();
     }
   }, [focusInput, onFocusDone]);
+  const guard = useGuardedSend(conv);
+  const convKey = conv.convKey;
+  useEffect(() => {
+    // Another tab's conversation: the menus, notes and a pending size question were about the last one.
+    setCursor(draft.length);
+    setActive(0);
+    setClosedOn(null);
+    setUnknown(null);
+    setJumpFailed(false);
+    guard.cancel();
+    guard.clearProblem();
+    // Only a change of key resets; the draft read here is the new key's.
+  }, [convKey]);
   const locked = conv.chat === null;
   const found = menuItems(draft, cursor);
   const items = found !== null && closedOn !== draft ? found : null;
@@ -164,7 +183,18 @@ export function Composer({
     box?.focus();
     window.requestAnimationFrame(() => box?.setSelectionRange(mark === "@" ? at + 1 : 1, mark === "@" ? at + 1 : 1));
   };
-  const guard = useGuardedSend(conv);
+  const attach = useAttach({
+    api: attachApi,
+    cards: references,
+    onCards: (next) => onReferencesChange?.(next),
+    panelRef: panelRef ?? noPanel,
+  });
+  // The outline of the drop state is drawn on the whole panel (ai.css), which is not this component's element.
+  useEffect(() => {
+    const panel = (panelRef ?? noPanel).current;
+    panel?.toggleAttribute("data-dropping", attach.dropping);
+    return () => panel?.removeAttribute("data-dropping");
+  }, [attach.dropping, panelRef]);
   const mention = useMention({
     api: mentionApi,
     device,
@@ -288,7 +318,29 @@ export function Composer({
         <button type="button" className="srx-ai__chip" aria-label={t("ai.slash.label")} disabled={locked} onClick={() => startWith("/")}>
           /
         </button>
+        <button
+          type="button"
+          className="srx-ai__chip srx-ai__chip--icon"
+          aria-label={t("ai.attach")}
+          title={t("ai.attach")}
+          disabled={locked}
+          onClick={() => void attach.pick()}
+        >
+          <Icon name="attach" size={12} />
+        </button>
       </div>
+      {attach.note !== null && (
+        <p role="status" className="srx-ai__error">
+          {attach.note.kind === "refused"
+            ? t(`ref.file.${attach.note.reason}`, { name: attach.note.name })
+            : t("ref.file.too_many")}
+        </p>
+      )}
+      {attach.dropping && (
+        <div className="srx-ai__drop" role="status">
+          {t("ai.drop")}
+        </div>
+      )}
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}

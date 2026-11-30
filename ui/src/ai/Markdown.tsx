@@ -5,7 +5,7 @@ import { Icon } from "../theme/Icon";
 import { copyText } from "../terminal/clipboard";
 import { checkExternalUrl } from "./externalLink";
 import { useExternalLinks } from "./ExternalLinks";
-import { parseMarkdown, type Block, type Inline } from "./markdownParse";
+import { parseMarkdown, type Align, type Block, type Inline } from "./markdownParse";
 import { SuggestRun } from "./suggestRun";
 
 // Safe Markdown view (DESIGN.md 3.6.1, 4.9.15, RL-15). Every string reaches the DOM as a
@@ -109,7 +109,10 @@ function LinkView({ nodes, url }: { nodes: readonly Inline[]; url: string }) {
           }
         }}
       >
-        <Inlines nodes={nodes} />
+        {/* Only the text is underlined; the host is a note after it, still inside the click target. */}
+        <span className="srx-md__linktext">
+          <Inlines nodes={nodes} />
+        </span>
         {showHost && <span className="srx-md__url"> ({check.host})</span>}
       </a>
       {/* Always present so a screen reader announces the text when it appears. */}
@@ -177,6 +180,49 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
   );
 }
 
+type TableBlock = Extract<Block, { t: "table" }>;
+
+const ALIGN_CLASS: Record<Align, string | undefined> = {
+  left: "srx-md__cell--left",
+  center: "srx-md__cell--center",
+  right: "srx-md__cell--right",
+  none: undefined,
+};
+
+/** A table in its own box that scrolls sideways, so a wide table does not widen the message. */
+function TableView({ block }: { block: TableBlock }) {
+  const { t } = useTranslation();
+  const alignOf = (i: number) => ALIGN_CLASS[block.align[i] ?? "none"];
+  return (
+    <div className="srx-md__tablewrap" role="region" aria-label={t("ai.md.table")} tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            {block.head.map((cell, i) => (
+              <th key={i} scope="col" className={alignOf(i)}>
+                <Inlines nodes={cell} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {block.rows.length > 0 && (
+          <tbody>
+            {block.rows.map((row, j) => (
+              <tr key={j}>
+                {row.map((cell, i) => (
+                  <td key={i} className={alignOf(i)}>
+                    <Inlines nodes={cell} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+    </div>
+  );
+}
+
 function BlockBody({ block }: { block: Block }): ReactNode {
   switch (block.t) {
     case "p":
@@ -196,7 +242,7 @@ function BlockBody({ block }: { block: Block }): ReactNode {
     case "raw":
       return <div className="srx-md__raw">{block.text}</div>;
     case "table":
-      return <pre className="srx-md__table">{block.text}</pre>;
+      return <TableView block={block} />;
     case "hr":
       return <hr className="srx-md__hr" />;
     case "quote":
@@ -224,17 +270,23 @@ function BlockBody({ block }: { block: Block }): ReactNode {
   }
 }
 
-/** A finished block keeps its raw text while the message grows, so it is not drawn again. */
+/**
+ * A finished block keeps its raw text while the message grows, so it is not drawn again. The
+ * kind is compared too: the same lines are a paragraph while growing and a table once ended.
+ */
 const BlockView = memo(
   function BlockView({ block }: { block: Block }) {
     return <BlockBody block={block} />;
   },
-  (a, b) => a.block.raw === b.block.raw,
+  (a, b) => a.block.raw === b.block.raw && a.block.t === b.block.t,
 );
 
-/** The message text as safe Markdown. Only the block still growing is redrawn per update. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+/**
+ * The message text as safe Markdown. Only the block still growing is redrawn per update.
+ * `growing` says the model is still writing the text, so its last line is unfinished.
+ */
+export const Markdown = memo(function Markdown({ text, growing = false }: { text: string; growing?: boolean }) {
+  const blocks = useMemo(() => parseMarkdown(text, { growing }), [text, growing]);
   return (
     <div className="srx-md">
       {blocks.map((b, i) => (

@@ -105,7 +105,7 @@ async fn a_dropped_wait_closes_the_card_and_forgets_it() {
         .lock()
         .unwrap()
         .iter()
-        .any(|e| matches!(e, ApprovalEvent::Closed { action_id } if action_id == "a3")));
+        .any(|e| matches!(e, ApprovalEvent::Closed { action_id, .. } if action_id == "a3")));
     let late = desk.answer(
         "a3",
         AnswerIn::Reject {
@@ -156,6 +156,7 @@ fn the_event_has_the_names_the_window_reads() {
             "connection",
             "dirty",
             "expectedEffect",
+            "key",
             "kind",
             "nonce",
             "purpose",
@@ -165,4 +166,73 @@ fn the_event_has_the_names_the_window_reads() {
         ]
     );
     assert_eq!(json["kind"], "open");
+}
+
+#[test]
+fn approval_event_carries_the_key() {
+    let (desk, seen) = desk();
+    drop(desk.ask_for(Some("tab-1".to_owned()), card("k1"), never()));
+    drop(desk.ask(card("k2"), never()));
+    let events = seen.lock().unwrap().clone();
+    let json = serde_json::to_value(&events[0]).unwrap();
+    assert_eq!(json["key"], "tab-1");
+    let general = serde_json::to_value(&events[2]).unwrap();
+    assert!(general["key"].is_null());
+    // The close of a dropped card names the same tab.
+    let closed = serde_json::to_value(&events[1]).unwrap();
+    assert_eq!(closed["kind"], "closed");
+    assert_eq!(closed["key"], "tab-1");
+}
+
+#[tokio::test]
+async fn an_answer_with_the_wrong_key_is_refused() {
+    let (desk, _seen) = desk();
+    let waiter = {
+        let desk = Arc::clone(&desk);
+        tokio::spawn(async move {
+            desk.ask_for(Some("tab-1".to_owned()), card("w1"), never())
+                .await
+        })
+    };
+    tokio::task::yield_now().await;
+    let reject = || AnswerIn::Reject {
+        reason: String::new(),
+    };
+    let other = Some("tab-2".to_owned());
+    assert_eq!(
+        desk.answer_for("w1", &other, reject()),
+        Err(AnswerError::Unknown)
+    );
+    assert_eq!(desk.answer("w1", reject()), Err(AnswerError::Unknown));
+    // The refusal left the card waiting for its own tab.
+    let own = Some("tab-1".to_owned());
+    assert_eq!(desk.answer_for("w1", &own, reject()), Ok(()));
+    let _ = waiter.await;
+}
+
+#[tokio::test]
+async fn open_cards_lists_only_the_cards_of_that_key() {
+    let (desk, _seen) = desk();
+    let mut waiters = Vec::new();
+    for (key, id) in [(Some("tab-1"), "o1"), (Some("tab-2"), "o2"), (None, "o3")] {
+        let desk = Arc::clone(&desk);
+        let key = key.map(str::to_owned);
+        waiters.push(tokio::spawn(async move {
+            desk.ask_for(key, card(id), never()).await
+        }));
+    }
+    tokio::task::yield_now().await;
+    let ids = |key: Option<&str>| -> Vec<String> {
+        let key = key.map(str::to_owned);
+        desk.open_cards(&key)
+            .into_iter()
+            .map(|c| c.action_id)
+            .collect()
+    };
+    assert_eq!(ids(Some("tab-1")), vec!["o1"]);
+    assert_eq!(ids(None), vec!["o3"]);
+    assert!(ids(Some("tab-3")).is_empty());
+    for w in waiters {
+        w.abort();
+    }
 }

@@ -56,8 +56,10 @@ export interface RecordLine {
   /** RFC 3339 in Beijing time, to the millisecond. */
   time: string;
   dir: "rx" | "tx";
-  /** Escaped text, as the text log writes it. */
+  /** Escaped text, as the text log writes it; a screen row's drawn text. */
   text: string;
+  /** Screen rows only (DESIGN.md 4.14.7): the record lines the row covers, from `line` on. */
+  span?: number;
 }
 
 export interface RecordHits {
@@ -71,6 +73,13 @@ export interface RecordSearchOptions {
   caseSensitive: boolean;
   wholeWord: boolean;
   regex: boolean;
+  /** Search the rows the terminal showed instead of record lines (DESIGN.md 4.14.7). */
+  screen?: boolean;
+}
+
+/** How a window is read: record lines, or screen rows with `screen` on (DESIGN.md 4.14.7). */
+export interface RecordWindowOptions {
+  screen: boolean;
 }
 
 /** Stable codes of a refused pattern; the window shows its own sentence for each. */
@@ -90,15 +99,21 @@ export function patternErrorCode(reason: unknown): PatternErrorCode | null {
 export interface RecordApi {
   list: () => Promise<ExportSession[]>;
   search: (session: string, connection: string, query: string, options: RecordSearchOptions) => Promise<RecordHits>;
-  window: (session: string, connection: string, from: number, count: number) => Promise<RecordLine[]>;
+  window: (
+    session: string,
+    connection: string,
+    from: number,
+    count: number,
+    options?: RecordWindowOptions,
+  ) => Promise<RecordLine[]>;
 }
 
 export const recordApi: RecordApi = {
   list: exportApi.list,
   search: (session, connection, query, options) =>
     invoke<RecordHits>("record_search", { session, connection, query, options }),
-  window: (session, connection, from, count) =>
-    invoke<RecordLine[]>("record_window", { session, connection, from, count }),
+  window: (session, connection, from, count, options) =>
+    invoke<RecordLine[]>("record_window", { session, connection, from, count, options }),
 };
 
 /** A run of consecutive record lines, numbered as `window` numbers them (T61). */

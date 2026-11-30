@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use super::{
     wrap, ConnectionRow, LinesText, LinesWanted, ReadFail, ReadTerminal, ReadTool, ScreenText,
     SearchHit, SearchSpec, SearchTerminal, SearchText, TermLine, ToolEnv, ToolOutput, View,
-    WriteOwner, NOT_THIS_DEVICE, READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
+    WriteOwner, NOT_THIS_CONVERSATION, READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
 };
 
 pub async fn run(tool: &ReadTool, env: &ToolEnv, max_bytes: u64) -> ToolOutput {
@@ -23,6 +23,8 @@ fn run_blocking(tool: &ReadTool, env: &ToolEnv, max: u64) -> ToolOutput {
         ReadTool::ListConnections => list(env, max),
         ReadTool::ReadTerminal(read) => read_terminal(read, env, max),
         ReadTool::SearchTerminal(search) => search_terminal(search, env, max),
+        ReadTool::ReadAttachment(call) => super::attach_run::read(call, env, max),
+        ReadTool::SearchAttachment(call) => super::attach_run::search(call, env, max),
     }
 }
 
@@ -40,7 +42,7 @@ struct Gathered {
 
 fn failure(why: ReadFail) -> ToolOutput {
     ToolOutput::error(match why {
-        ReadFail::NotThisDevice => NOT_THIS_DEVICE,
+        ReadFail::NotThisConversation => NOT_THIS_CONVERSATION,
         ReadFail::Cancelled => READ_CANCELLED,
         ReadFail::Unavailable => READ_FAILED,
     })
@@ -84,13 +86,19 @@ fn row_line(row: &ConnectionRow) -> String {
     } else {
         row.channels.join("、")
     };
+    // Only a known profile is named. The FAE cannot choose one in this version,
+    // so an unknown one is left out instead of being called "not chosen".
+    let profile = row
+        .profile
+        .as_deref()
+        .map_or(String::new(), |p| format!("，配置文件：内置 {p}"));
     format!(
-        "\n- {}（{} 行 x {} 列），控制台状态：{}，配置文件：{}，写入权：{}，通道：{}",
+        "\n- {}（{} 行 x {} 列），控制台状态：{}{}，写入权：{}，通道：{}",
         row.id,
         row.rows,
         row.cols,
         row.console_state.as_deref().unwrap_or("不适用"),
-        row.profile.as_deref().unwrap_or("未选定"),
+        profile,
         owner,
         channels
     )
@@ -98,8 +106,11 @@ fn row_line(row: &ConnectionRow) -> String {
 
 fn list(env: &ToolEnv, max: u64) -> ToolOutput {
     let rows = env.reader.list(&env.device);
+    // A bound conversation lists its one connection (ADR-0062 B2).
     let mut text = if rows.is_empty() {
         "本设备当前没有打开的连接。".to_owned()
+    } else if env.reader.is_bound() {
+        "本对话的连接：".to_owned()
     } else {
         "本设备的连接：".to_owned()
     };

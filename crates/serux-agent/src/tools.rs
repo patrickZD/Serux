@@ -15,6 +15,9 @@ use serde_json::Value;
 use serux_llm::Redactor;
 
 mod args;
+mod attach_run;
+#[cfg(test)]
+mod attach_tests;
 mod console_args;
 mod exec_args;
 mod exec_result;
@@ -24,6 +27,7 @@ mod schema;
 mod tests;
 mod wrap;
 
+pub(crate) use args::without_blank;
 pub use args::ArgError;
 pub use exec_args::{
     parse as parse_exec, ExecTool, KeysArg, Login, ReadActionOutput, RequestUserAction, RunChannel,
@@ -49,10 +53,21 @@ pub const MAX_MAX_HITS: usize = 50;
 pub const DEFAULT_MAX_HITS: usize = 20;
 
 /// Fixed results. None of them contains device or model text.
-pub const NOT_THIS_DEVICE: &str = "该连接不属于本设备。";
+/// A connection outside the conversation's scope (another device's, or another
+/// connection than the bound one) and one that does not exist share this
+/// answer (ADR-0062 B2, B14).
+pub const NOT_THIS_CONVERSATION: &str = "该连接不属于本对话。";
 pub const REDACTION_FAILED: &str = "脱敏失败，内容未返回。";
 pub const READ_FAILED: &str = "读取失败，没有可返回的内容。";
 pub const READ_CANCELLED: &str = "读取已取消。";
+/// The one answer for an attachment that cannot be read: unknown id, an id of
+/// another conversation, a file that changed or is gone (DESIGN.md 4.17.5).
+pub const ATTACH_GONE: &str = "文件已变化或不可读，请重新附上";
+/// `read_attachment`: `line_count` range and default.
+pub const MAX_ATTACH_LINES: usize = 2000;
+pub const DEFAULT_ATTACH_LINES: usize = 200;
+/// Longest attachment `id` accepted, in characters.
+pub const MAX_ATTACH_ID_CHARS: usize = 128;
 
 /// What `read_terminal` reads with `view = lines`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,12 +100,71 @@ pub struct SearchTerminal {
     pub max_hits: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadAttachment {
+    pub id: String,
+    /// First line to return, from 1.
+    pub from_line: u64,
+    pub line_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchAttachment {
+    pub id: String,
+    /// Literal text, not a pattern.
+    pub pattern: String,
+    pub max_hits: usize,
+}
+
 /// A validated call. Built only by [`ReadTool::parse`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadTool {
     ListConnections,
     ReadTerminal(ReadTerminal),
     SearchTerminal(SearchTerminal),
+    ReadAttachment(ReadAttachment),
+    SearchAttachment(SearchAttachment),
+}
+
+/// Why an attachment read gives nothing. Fixed: no path, no file text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachFail {
+    /// Unknown id, another conversation's, changed or gone.
+    Gone,
+    Cancelled,
+}
+
+/// Lines of an attached file, numbered from `first` (1-based).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachSlice {
+    pub name: String,
+    pub first: u64,
+    pub lines: Vec<String>,
+    pub total: u64,
+}
+
+/// The lines of an attached file that hold a text: `(line, text)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachFound {
+    pub name: String,
+    pub hits: Vec<(u64, String)>,
+    /// More lines matched than `hits` holds.
+    pub more: bool,
+}
+
+/// What the attachment tools need from the app: the files the FAE attached.
+/// The app checks that the file is unchanged before every read, reads only a
+/// part of it, and never gives out a path (ADR-0064).
+pub trait AttachmentReader: Send + Sync + 'static {
+    fn read(&self, id: &str, from_line: u64, count: usize) -> Result<AttachSlice, AttachFail>;
+    /// Asks `stop` now and then and ends with `Cancelled` when it answers true.
+    fn search(
+        &self,
+        id: &str,
+        pattern: &str,
+        max_hits: usize,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Result<AttachFound, AttachFail>;
 }
 
 /// What a tool hands back. `text` is what the model sees.
@@ -105,10 +179,18 @@ pub struct ToolOutput {
 }
 
 /// What the tools need from the app. Methods are synchronous and may read
-/// files; the tools call them inside `spawn_blocking`. A connection of another
-/// device and one that does not exist both answer `NotThisDevice`.
+/// files; the tools call them inside `spawn_blocking`. A connection outside the
+/// conversation's scope and one that does not exist both answer
+/// `NotThisConversation`. The scope is the app's to know: a bound conversation
+/// sees one connection, an unbound one (the inline chat's) every connection
+/// of `device`. The general conversation has no device and no reader.
 pub trait TerminalReader: Send + Sync + 'static {
     fn list(&self, device: &str) -> Vec<ConnectionRow>;
+    /// The conversation is bound to one terminal tab (ADR-0062 B2), so the
+    /// list is of this conversation's connection, not of the device's.
+    fn is_bound(&self) -> bool {
+        false
+    }
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail>;
     fn lines(
         &self,
@@ -129,7 +211,7 @@ pub trait TerminalReader: Send + Sync + 'static {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadFail {
-    NotThisDevice,
+    NotThisConversation,
     Cancelled,
     Unavailable,
 }
@@ -239,6 +321,9 @@ pub struct ToolEnv {
     /// The execution tools. `None` when the app offers none for this turn: a
     /// `run_command` call then gets a fixed refusal and nothing runs.
     pub actions: Option<Arc<dyn crate::actions::ActionRunner>>,
+    /// The attached files of this conversation. `None` when the app holds none:
+    /// the attachment tools then answer `ATTACH_GONE`.
+    pub attachments: Option<Arc<dyn AttachmentReader>>,
 }
 
 impl ReadTool {

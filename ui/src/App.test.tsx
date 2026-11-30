@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../../package.json";
 import { App } from "./App";
 import { liveAiApi } from "./ai/api";
-import type { FakeAi } from "./ai/fakeApi";
+import { blankSnapshot, type FakeAi } from "./ai/fakeApi";
 import { quoteCard } from "./ai/references";
 import { initI18n } from "./i18n";
 import { openSerial } from "./serial/api";
@@ -1314,7 +1314,9 @@ describe("App settings", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Export session log…" }));
     await screen.findByText("N60 board");
 
-    const [thor, n60] = screen.getAllByRole("radio") as HTMLInputElement[];
+    // In the export window: the permission pill of the AI panel has radios too.
+    const dlg = screen.getByRole("dialog", { name: "Export session log" });
+    const [thor, n60] = within(dlg).getAllByRole("radio") as HTMLInputElement[];
     expect(thor?.checked).toBe(false);
     expect(n60?.checked).toBe(true);
   });
@@ -1379,7 +1381,7 @@ describe("App settings", () => {
     await ready();
     h.sessions = [view()];
     h.settingsState = {
-      settings: { language: "en", theme: "dark", fontSize: 16, retention: "never", scrollbackLines: 4000 },
+      settings: { language: "en", theme: "dark", fontSize: 16, fontFamily: "", retention: "never", scrollbackLines: 4000 },
       problem: null,
       sessionsPath: "/h/sessions",
     };
@@ -1397,7 +1399,7 @@ describe("App settings", () => {
     localStorage.clear();
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     h.settingsState = {
-      settings: { language: "en", theme: "dark", fontSize: 13, retention: "never", scrollbackLines: 10000 },
+      settings: { language: "en", theme: "dark", fontSize: 13, fontFamily: "", retention: "never", scrollbackLines: 10000 },
       problem: null,
       sessionsPath: "/h/sessions",
     };
@@ -3151,7 +3153,8 @@ describe("App AI keys (T65, ADR-0032, RL-27, AC-39)", () => {
     fireEvent.keyDown(el, { key, ...init });
   const startTurn = async () => {
     await act(async () => {
-      fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
+      // The turn of the shown tab's conversation (ADR-0062).
+      fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, "com:n60-com");
     });
   };
   // The keys are read from the backend after the first render; wait for them.
@@ -3490,6 +3493,8 @@ describe("App with a local terminal (v0.2.5)", () => {
     await waitFor(() => expect(fake.sentDevices).toEqual(["n60"]));
 
     fireEvent.click(screen.getByRole("tab", { name: /Local pwsh/ }));
+    // The general conversation is attached the first time it is shown (ADR-0062).
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
     say("two");
 
     await waitFor(() => expect(fake.sentDevices).toEqual(["n60", null]));
@@ -3786,5 +3791,159 @@ describe("App quoting a local terminal (v0.2.5)", () => {
     await waitFor(() => expect(fake.sentRefs).toHaveLength(1));
     expect(fake.sentDevices).toEqual([null]);
     expect(fake.sentRefs[0]).toEqual([{ kind: "text", label: "Local pwsh", text: "TcpTestSucceeded : False" }]);
+  });
+});
+
+// ADR-0062, DESIGN.md 3.6 "窗口里的行为": each serial or SSH tab has its own conversation.
+describe("App AI conversation per tab (ADR-0062)", () => {
+  const fake = liveAiApi as FakeAi;
+  const com = "com:n60-com";
+  const ssh = "ssh:n60-ssh";
+  const sshTab = view({ connectionId: ssh, kind: "ssh", name: "n60-ssh", target: "root@lab:22" });
+  const localTab: SessionView = {
+    connectionId: "pty:pwsh-1",
+    kind: "local",
+    name: "Local pwsh",
+    status: "connected",
+    reason: null,
+    target: "pwsh.exe",
+  };
+  const asked = (key: string, text: string) =>
+    fake.setSnapshot(blankSnapshot({ conversation: `c-${key}`, seq: 1, items: [{ kind: "user", itemId: 1, text, refs: [] }] }), key);
+  const boot = async (sessions: SessionView[]) => {
+    await ready();
+    h.sessions = sessions;
+    render(<App />);
+    await screen.findByRole("textbox");
+  };
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const say = (text: string) => {
+    fireEvent.change(box(), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+  beforeEach(() => {
+    asked(com, "asked on com");
+    asked(ssh, "asked on ssh");
+    fake.closed.length = 0;
+    fake.sentKeys.length = 0;
+    fake.keyedCalls.length = 0;
+  });
+  afterEach(() => {
+    for (const key of [com, ssh]) {
+      fake.setSnapshot(blankSnapshot({ conversation: `c1-${key}` }), key);
+    }
+  });
+
+  it("switches the sidebar with the tab, keeps the draft, and the hidden tab's turn goes on", async () => {
+    await boot([view(), sshTab]);
+    await screen.findAllByText("asked on com");
+    fireEvent.change(box(), { target: { value: "half typed" } });
+
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+    await screen.findAllByText("asked on ssh");
+    expect(screen.queryAllByText("asked on com")).toEqual([]);
+    expect(box().value).toBe("");
+    act(() => fake.emit({ type: "item_completed", item: { kind: "assistant", itemId: 2, text: "com went on", interrupted: false } }, com));
+    fireEvent.click(screen.getByRole("tab", { name: /n60-com/ }));
+
+    await screen.findAllByText("com went on");
+    expect(box().value).toBe("half typed");
+  });
+
+  it("puts a dot on a hidden tab whose turn waits for the person, and one on the shown tab's running turn", async () => {
+    await boot([view(), sshTab]);
+    await screen.findAllByText("asked on com");
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+    await screen.findAllByText("asked on ssh");
+    const card = {
+      actionId: "a-dot",
+      nonce: "n",
+      callId: "call-dot",
+      connection: com,
+      channel: "serial",
+      risk: "R1",
+      strong: false,
+      command: "ip link",
+      purpose: "p",
+      expectedEffect: "e",
+      rollback: null,
+      dirty: false,
+      canRemember: true,
+    };
+
+    act(() => fake.emitApproval({ kind: "open", key: com, ...card }));
+    act(() => fake.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, ssh));
+
+    expect(screen.getByRole("tab", { name: /n60-com.*Waiting for you/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /n60-ssh.*Running/ })).toBeTruthy();
+    expect(screen.queryByText("ip link")).toBeNull();
+    act(() => fake.emitApproval({ kind: "closed", actionId: "a-dot", key: com }));
+    expect(screen.getByRole("tab", { name: /n60-com/ }).textContent).not.toContain("Waiting");
+  });
+
+  it("sends with the selected tab's key, and with the general key from a local tab", async () => {
+    await boot([view(), localTab]);
+    await screen.findAllByText("asked on com");
+    say("one");
+    await waitFor(() => expect(fake.sentKeys).toEqual([com]));
+
+    fireEvent.click(screen.getByRole("tab", { name: /Local pwsh/ }));
+    await waitFor(() => expect(screen.queryAllByText("asked on com")).toEqual([]));
+    await waitFor(() => expect(box().disabled).toBe(false));
+    say("two");
+
+    await waitFor(() => expect(fake.sentKeys).toEqual([com, null]));
+  });
+
+  it("stops only the selected tab's turn", async () => {
+    await boot([view(), sshTab]);
+    await screen.findAllByText("asked on com");
+    act(() => fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, com));
+    // A tab's stream is attached when the tab is first shown.
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+    await screen.findAllByText("asked on ssh");
+    act(() => fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, ssh));
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    await waitFor(() => expect(fake.keyedCalls).toEqual([{ key: ssh, call: "stop" }]));
+  });
+
+  it("closes the conversation of a serial or SSH tab with its tab, and of a local tab none", async () => {
+    await boot([view(), sshTab, localTab]);
+    await screen.findAllByText("asked on com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+    await waitFor(() => expect(fake.closed).toEqual([com]));
+    fireEvent.click(screen.getByRole("button", { name: "Close Local pwsh" }));
+    await confirmTabClose();
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close Local pwsh" })).toBeNull());
+    expect(fake.closed).toEqual([com]);
+  });
+
+  it("keeps the conversation of a tab whose connection would not close", async () => {
+    await boot([view(), sshTab]);
+    h.closeFails = "port busy";
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+
+    await screen.findByText(/could not be closed|Could not close/i);
+    expect(fake.closed).toEqual([]);
+  });
+
+  it("draws the general conversation once the last tab is gone", async () => {
+    await boot([view()]);
+    await screen.findAllByText("asked on com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close n60-com" }));
+    await confirmTabClose();
+    await waitFor(() => expect(screen.queryAllByText("asked on com")).toEqual([]));
+    await waitFor(() => expect(box().disabled).toBe(false));
+    say("general");
+
+    await waitFor(() => expect(fake.sentKeys).toEqual([null]));
   });
 });

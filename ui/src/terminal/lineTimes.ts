@@ -118,6 +118,12 @@ export class FrameStamps {
   private startIsStamp = false;
   /** Terminals whose erase sequences are already listened to. */
   private readonly watched = new WeakSet<object>();
+  /**
+   * The terminal the markers are in. The panel makes a new terminal when its terminal effect runs
+   * again and replays the record into it; markers of the old one keep their line numbers after it
+   * is disposed, so they are dropped when another terminal is written to.
+   */
+  private owner: object | undefined;
   /** The screen was erased while the batch being written was parsed. */
   private erasedInBatch = false;
 
@@ -164,6 +170,10 @@ export class FrameStamps {
 
   /** Call before writing a batch. `ms` is the host time of its first chunk. */
   record(term: StampTerminal, ms: number): void {
+    if (this.owner !== term) {
+      this.clear();
+      this.owner = term;
+    }
     const active = term.buffer.active;
     // The alternate screen (vim, htop, menuconfig) redraws rows over and over, so
     // a time on a row means nothing there.

@@ -6,9 +6,7 @@ import type { EndpointBrief, EndpointOption } from "./api";
 
 /**
  * The model picker above the chat box (DESIGN.md 3.6, spec Q5): the model and
- * the endpoint in use; it opens a list of the configured endpoints. An endpoint
- * of the other protocol is marked, because choosing it opens a new conversation
- * (the thinking blocks of one protocol cannot be sent to the other). It is off
+ * the endpoint in use; it opens a list of the configured endpoints. It is off
  * while a turn runs: the backend switches only when idle.
  */
 export function ModelPicker(props: {
@@ -23,7 +21,6 @@ export function ModelPicker(props: {
   const ids = useId();
   const root = useRef<HTMLDivElement>(null);
   const { open, onOpenChange } = props;
-  const currentProtocol = props.options.find((o) => o.id === props.current?.id)?.protocol;
 
   useEffect(() => {
     if (!open) {
@@ -81,9 +78,6 @@ export function ModelPicker(props: {
               <b>{o.model}</b>
               <span>{o.name}</span>
               {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
-              {currentProtocol !== undefined && o.protocol !== currentProtocol && (
-                <span className="srx-ai__badge">{t("ai.model.newConversation")}</span>
-              )}
             </div>
           ))}
         </div>

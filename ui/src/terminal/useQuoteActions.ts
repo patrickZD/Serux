@@ -48,9 +48,9 @@ const REASON_KEY: Record<LocateFailure, string> = {
   too_long: "selbar.tooLong",
   empty: "selbar.cannotLocate",
   no_session: "selbar.cannotLocate",
-  no_hit: "selbar.cannotLocate",
+  no_hit: "selbar.notInRecord",
   too_many: "selbar.tooManyMatches",
-  mismatch: "selbar.cannotLocate",
+  mismatch: "selbar.rowsDiffer",
   ambiguous: "selbar.tooManyMatches",
   failed: "selbar.readFailed",
 };

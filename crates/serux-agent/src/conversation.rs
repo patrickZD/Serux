@@ -63,6 +63,8 @@ pub enum OpError {
     QuoteTooLarge,
     /// A local terminal quote with nothing left once cleaned.
     QuoteEmpty,
+    /// More files than a message may carry (DESIGN.md 4.17.5).
+    FileTooMany,
     /// `Retry` after something that cannot be retried.
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
@@ -189,6 +191,9 @@ impl ToolScope {
 pub(crate) struct Shared {
     pub handle: Handle,
     pub scope: ToolScope,
+    /// The conversation has no device whatever a caller hands it (ADR-0062
+    /// B1): the general conversation of the side panel.
+    deviceless: bool,
     pub sink: Arc<dyn ConversationSink>,
     pub outbound: Arc<dyn Outbound>,
     pub providers: Arc<dyn Providers>,
@@ -236,6 +241,14 @@ pub struct Conversation {
     shared: Arc<Shared>,
 }
 
+/// What every conversation is made of.
+type Parts = (
+    Handle,
+    Arc<dyn Outbound>,
+    Arc<dyn Providers>,
+    Arc<dyn ConversationSink>,
+);
+
 impl Conversation {
     pub fn new(
         handle: Handle,
@@ -246,6 +259,20 @@ impl Conversation {
         Self::with_scope(handle, outbound, providers, sink, ToolScope::Full)
     }
 
+    /// The same, with no device for any of its turns, whatever `send` is
+    /// handed (ADR-0062 B1, AC-190): no device tools (each answers
+    /// `no_device`), no `<serux_context>`, files opened without a device. A
+    /// reference card is still read, from the device it carries.
+    pub fn without_device(
+        handle: Handle,
+        outbound: Arc<dyn Outbound>,
+        providers: Arc<dyn Providers>,
+        sink: Arc<dyn ConversationSink>,
+    ) -> Self {
+        let parts = (handle, outbound, providers, sink);
+        Self::make(parts, ToolScope::Full, true)
+    }
+
     /// The same, offering only the tools of `scope`, for every turn it has.
     pub fn with_scope(
         handle: Handle,
@@ -254,6 +281,11 @@ impl Conversation {
         sink: Arc<dyn ConversationSink>,
         scope: ToolScope,
     ) -> Self {
+        Self::make((handle, outbound, providers, sink), scope, false)
+    }
+
+    fn make(parts: Parts, scope: ToolScope, deviceless: bool) -> Self {
+        let (handle, outbound, providers, sink) = parts;
         let inner = Inner {
             state: State::new(&sink.fresh_id()),
             sinks: Vec::new(),
@@ -272,6 +304,7 @@ impl Conversation {
             shared: Arc::new(Shared {
                 handle,
                 scope,
+                deviceless,
                 sink,
                 outbound,
                 providers,
@@ -339,10 +372,15 @@ impl Conversation {
         confirm_large: bool,
     ) -> Result<(), OpError> {
         self.check_idle()?;
+        let device = device.filter(|_| !self.shared.deviceless);
         let wanted = self.shared.lock().wanted.clone();
         let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         // A quote counts like typed text: it is what the model will get.
         let quoted = quoted_bytes(&refs)?;
+        let files = refs.iter().filter(|c| matches!(c, Card::File(_))).count();
+        if files > crate::file_ref::MAX_FILES {
+            return Err(OpError::FileTooMany);
+        }
         if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }
@@ -425,16 +463,36 @@ impl Conversation {
     }
 
     /// Next messages go to another endpoint. The same protocol keeps the
-    /// history; another protocol starts a new conversation (invariant 6).
+    /// history. Another protocol reads the open conversation again from its
+    /// record for the new protocol, as `rewind` does, and starts over only when
+    /// that fails (invariant 6, ADR-0060).
     pub fn switch_endpoint(&self, endpoint_id: &str) -> Result<(), OpError> {
         self.check_phase_now()?;
         let device = self.choice().1;
         let res = self.resolve(device.as_deref(), Some(endpoint_id))?;
+        let (crosses, id) = {
+            let g = self.shared.lock();
+            check_phase(&g.state)?;
+            let crosses = g.protocol.is_some_and(|p| p != res.protocol);
+            (crosses, g.state.conversation().to_owned())
+        };
+        // Read outside the lock; a record that cannot be carried over is `None`.
+        let carried = if crosses {
+            self.prepare_resume(&id, Some(endpoint_id)).ok()
+        } else {
+            None
+        };
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
-        let crosses = g.protocol.is_some_and(|p| p != res.protocol);
-        if crosses {
-            self.start_over(&mut g);
+        match carried {
+            Some((carry, rebuilt)) => {
+                let (device, web_tools) = (g.device.clone(), g.web_tools);
+                self.install(&mut g, id, carry, rebuilt, false);
+                g.device = device;
+                g.web_tools = web_tools;
+            }
+            None if crosses => self.start_over(&mut g),
+            None => {}
         }
         g.wanted = Some(endpoint_id.to_owned());
         g.protocol = Some(res.protocol);
@@ -484,7 +542,7 @@ impl Conversation {
             .sink
             .resume(id, &note)
             .map_err(|_| ResumeError::Audit)?;
-        Ok(self.install(&mut g, new_id, res, rebuilt))
+        Ok(self.install(&mut g, new_id, res, rebuilt, true))
     }
 
     /// Read the open conversation again after a rollback (T146, RL-25): `fold`
@@ -506,20 +564,22 @@ impl Conversation {
         let mut g = self.shared.lock();
         check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
         let (device, web_tools) = (g.device.clone(), g.web_tools);
-        let outcome = self.install(&mut g, id, res, rebuilt);
+        let outcome = self.install(&mut g, id, res, rebuilt, true);
         g.device = device;
         g.web_tools = web_tools;
         Ok(outcome)
     }
 
     /// Put a rebuilt conversation in place of the running one. The caller holds
-    /// the lock and has checked the phase.
+    /// the lock and has checked the phase. `announce`: the window is told it
+    /// was resumed.
     fn install(
         &self,
         g: &mut Inner,
         new_id: String,
         res: Resolved,
         rebuilt: crate::resume::Rebuilt,
+        announce: bool,
     ) -> ResumeOutcome {
         self.cut(g);
         g.wanted = Some(res.endpoint.id.clone());
@@ -545,6 +605,7 @@ impl Conversation {
             used_tokens: rebuilt.used_tokens,
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,
+            announce,
         };
         self.control(g, Control::Resume(Box::new(data)));
         ResumeOutcome {
@@ -672,7 +733,7 @@ fn snapshot_of(state: &State) -> Snapshot {
     }
 }
 
-fn view_of(e: &EndpointRef) -> EndpointView {
+pub(crate) fn view_of(e: &EndpointRef) -> EndpointView {
     EndpointView {
         id: e.id.clone(),
         name: e.name.clone(),

@@ -323,6 +323,12 @@ impl TermModels {
             .collect()
     }
 
+    /// The device of an open connection. `None` for an unknown connection and
+    /// for a local shell, which has no model.
+    pub fn device_of(&self, id: &str) -> Option<String> {
+        lock(&self.map).get(id).map(|m| m.device.clone())
+    }
+
     /// The screen of one connection of `device`.
     pub fn screen(&self, device: &str, id: &str) -> Result<ScreenRead, ReadError> {
         Ok(self.get(device, id)?.read_screen())
@@ -736,5 +742,19 @@ mod tests {
 
         let done = tokio::time::timeout(STOP_CHECK * 10, task).await;
         assert!(done.is_ok(), "stop must end the task without any byte");
+    }
+
+    #[test]
+    fn device_of_names_the_device_of_an_open_connection_only() {
+        let (models, _model) = registry();
+        models.insert(TermModel::new("thor-b", "ssh:10-0-0-2"));
+
+        assert_eq!(models.device_of(CONN).as_deref(), Some(DEV));
+        assert_eq!(models.device_of("ssh:10-0-0-2").as_deref(), Some("thor-b"));
+        assert_eq!(models.device_of("com:unknown"), None);
+        // A local shell has no model, so it has no device.
+        assert_eq!(models.device_of("local:1"), None);
+        models.remove(CONN);
+        assert_eq!(models.device_of(CONN), None);
     }
 }

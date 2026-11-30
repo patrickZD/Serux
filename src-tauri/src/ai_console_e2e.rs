@@ -79,6 +79,7 @@ fn start_with(
     private_endpoint(&r);
     let console = console();
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -298,4 +299,40 @@ fn console_e2e_a_pattern_that_is_not_a_regex_is_the_models_to_fix() {
         result.2 && result.1.starts_with("错误：bad_pattern"),
         "{result:?}"
     );
+}
+
+// Maintainer 2026-11-30, a real board over serial: the shell sat idle at its prompt
+// and printed nothing, so the state stayed `unknown`. The refusal now says what to
+// do; an approved Enter brings the prompt and `run_command` is accepted.
+#[test]
+fn console_e2e_a_silent_console_is_woken_with_enter_and_then_runs_commands() {
+    let p = person(vec![yes(), yes()]);
+    let replies = vec![
+        super::run_call("r1", "uname -a", None),
+        keys_call("k1", &["enter"]),
+        super::run_call("r2", "uname -a", None),
+        answer(),
+    ];
+    let r = rig_with(replies, p);
+    private_endpoint(&r);
+    let console = console();
+    let link: Arc<dyn serux_transport::ByteLink> = console.clone();
+    let session = super::attach_link(&r, CONSOLE, link);
+    assert_eq!(session.console_state(), ConsoleState::Unknown);
+    r.bind(CONSOLE);
+
+    r.send("what is this board").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let refused = &tool_results(&r, 1)[0];
+    assert!(
+        refused.2 && refused.1.starts_with("错误：console_state"),
+        "{refused:?}"
+    );
+    assert!(refused.1.contains("send_keys") && refused.1.contains("enter"));
+    let woke = &tool_results(&r, 2)[0];
+    assert!(!woke.2, "{woke:?}");
+    assert_eq!(session.console_state(), ConsoleState::ShellIdle);
+    let ran = &tool_results(&r, 3)[0];
+    assert!(!ran.2 && ran.1.contains("Linux thor"), "{ran:?}");
 }

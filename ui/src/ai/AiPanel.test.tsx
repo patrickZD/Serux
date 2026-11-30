@@ -77,6 +77,21 @@ describe("AiPanel: empty state (F-AI-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
+
+  it("points to a model service when there is no endpoint, and not once there is one", async () => {
+    const none = createFakeAi();
+    none.setEndpoint(null);
+    const first = render(
+      <AiPanel api={none} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    expect(await screen.findByRole("link", { name: /AICodeWith/ })).toBeTruthy();
+    first.unmount();
+
+    const { api } = await mount();
+    void api;
+    expect(screen.queryByRole("link", { name: /AICodeWith/ })).toBeNull();
+  });
 });
 
 describe("AiPanel: conversation", () => {
@@ -276,12 +291,34 @@ describe("AiPanel: conversation", () => {
       expect(document.querySelector(".srx-ai__chat")).toBeNull();
     });
 
+    it("puts the tag in a row of its own under the header, as figure 2 draws it", async () => {
+      await mount({ snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
+
+      const tag = document.querySelector(".srx-ai__chat") as HTMLElement;
+      const head = document.querySelector(".srx-ai__head") as HTMLElement;
+      const row = document.querySelector(".srx-ai__tabs") as HTMLElement;
+      expect(head.contains(tag)).toBe(false);
+      expect(row.contains(tag)).toBe(true);
+      expect(head.nextElementSibling).toBe(row);
+    });
+
+    it("shows a status dot that follows the turn", async () => {
+      const { api } = await mount({ snapshot: blankSnapshot({ items: [user(1, "ping"), assistant(2, "pong")] }) });
+      const dot = () => document.querySelector(".srx-ai__chat .srx-ai__chatdot") as HTMLElement;
+      expect(dot().dataset.state).toBe("idle");
+
+      await begin(api);
+
+      expect(dot().dataset.state).toBe("running");
+    });
+
     it("names the tag after the first message and keeps it to one line", async () => {
       await mount({ snapshot: blankSnapshot({ items: [user(1, "why does eth0 keep dropping?"), assistant(2, "ok")] }) });
 
       const tag = document.querySelector(".srx-ai__chat") as HTMLElement;
       expect(tag.textContent).toContain("why does eth0 keep dropping?");
-      expect(tag.getAttribute("title")).toBe("why does eth0 keep dropping?");
+      // The panel without a store draws the general conversation (ADR-0062).
+      expect(tag.getAttribute("title")).toBe("General · why does eth0 keep dropping?");
     });
 
     it("closes through the same call as New chat, so the conversation stays in the history", async () => {

@@ -8,7 +8,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { endpointList } from "../settings/endpointsApi";
-import type { ApprovalAnswer, ApprovalEvent } from "./approval";
+import type { ApprovalAnswer, ApprovalEvent, OpenCard } from "./approval";
 
 export type ItemId = number;
 
@@ -33,8 +33,17 @@ export interface QuoteReference {
   text: string;
 }
 
+/**
+ * An attached file (DESIGN.md 4.17.5): only the token Rust gave it. The backend reads the first
+ * lines itself; the window never sends file text or a path.
+ */
+export interface FileReference {
+  kind: "file";
+  id: string;
+}
+
 /** One card of `Send.refs` (`Card` in the backend). */
-export type Reference = RecordReference | QuoteReference;
+export type Reference = RecordReference | QuoteReference | FileReference;
 
 /** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
 export interface StopItem {
@@ -141,7 +150,8 @@ export type AiEventBody =
   | { type: "turn_stopped"; turn: number }
   | { type: "closed" }
   | { type: "reset" }
-  | { type: "conversation_changed"; id: string };
+  | { type: "conversation_changed"; id: string }
+  | { type: "endpoint_changed"; endpoint: EndpointBrief };
 
 /** One event of the stream. `seq` rises by one with every event of a conversation. */
 export type AiEvent = { seq: number; conversation: string } & AiEventBody;
@@ -182,6 +192,7 @@ export type OpErrorCode =
   | "too_large"
   | "quote_too_large"
   | "quote_empty"
+  | "file_too_many"
   | "not_retryable"
   | "not_paused"
   | "unknown";
@@ -195,6 +206,7 @@ const OP_CODES: readonly OpErrorCode[] = [
   "too_large",
   "quote_too_large",
   "quote_empty",
+  "file_too_many",
   "not_retryable",
   "not_paused",
 ];
@@ -251,36 +263,59 @@ export interface Attachment {
   detach: () => void;
 }
 
-/** What the panel calls. Injected, so tests need no Tauri. The conversation is the app's, not a device's. */
+/**
+ * Which conversation a command is for (ADR-0062): the connection id of a serial or SSH tab, or
+ * `null` for the general conversation (no tab, the welcome page, a local terminal).
+ */
+export type ConvKey = string | null;
+
+/**
+ * What the panel calls. Injected, so tests need no Tauri. Every conversation command takes the
+ * key of the conversation first (DESIGN.md 4.9.13, "按终端标签管理").
+ */
 export interface AiApi {
-  attach: (onEvent: (event: AiEvent) => void) => Promise<Attachment>;
+  attach: (key: ConvKey, onEvent: (event: AiEvent) => void) => Promise<Attachment>;
   /**
-   * `device` is the device of the selected tab, or `null` when there is no tab. `refs` are the
-   * numbers of the reference cards; the backend reads their text from the session record.
+   * `device` is the device of the selected tab, or `null` when there is no tab; the backend reads
+   * it for the general conversation only. `refs` are the numbers of the reference cards; the
+   * backend reads their text from the session record.
    */
-  send: (device: string | null, text: string, refs: Reference[], confirmLarge?: boolean) => Promise<void>;
+  send: (key: ConvKey, device: string | null, text: string, refs: Reference[], confirmLarge?: boolean) => Promise<void>;
   /**
    * The message `send` would carry, after redaction, and its size (T61). Sends nothing and records
    * nothing. Rejects with a `PreviewFailure`.
    */
-  preview: (device: string | null, text: string, refs: Reference[]) => Promise<SendPreview>;
+  preview: (key: ConvKey, device: string | null, text: string, refs: Reference[]) => Promise<SendPreview>;
   /**
    * Stop the turn. With `interrupt` the running command also gets Ctrl-C. Resolves to the list
    * of the turn's actions, empty when it had none (T142).
    */
-  stop: (interrupt?: boolean) => Promise<StopItem[]>;
-  retry: () => Promise<void>;
-  continueSteps: () => Promise<void>;
-  switchEndpoint: (endpointId: string) => Promise<void>;
-  newChat: () => Promise<void>;
+  stop: (key: ConvKey, interrupt?: boolean) => Promise<StopItem[]>;
+  retry: (key: ConvKey) => Promise<void>;
+  continueSteps: (key: ConvKey) => Promise<void>;
+  switchEndpoint: (key: ConvKey, endpointId: string) => Promise<void>;
+  newChat: (key: ConvKey) => Promise<void>;
   /** The person's answer to the question on the card of `callId`. */
-  answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
+  answerWeb: (key: ConvKey, callId: string, answer: WebAnswer) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
-  answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
-  /** Cards of commands that wait for the person (DESIGN.md 3.2). Resolves to the unsubscribe. */
+  answerUserAction: (key: ConvKey, callId: string, done: boolean, text: string) => Promise<void>;
+  /**
+   * The tab of `key` closed (`ai_close`): its conversation stops and is dropped; the record stays
+   * in the history. Safe to call again.
+   */
+  close: (key: string) => Promise<void>;
+  /**
+   * Cards of commands that wait for the person (DESIGN.md 3.2), of every tab; each event names
+   * the key of its tab. Resolves to the unsubscribe.
+   */
   onApproval: (handler: (event: ApprovalEvent) => void) => Promise<() => void>;
-  /** The person's answer to the approval card of `actionId`. */
-  answerApproval: (actionId: string, answer: ApprovalAnswer) => Promise<void>;
+  /**
+   * The person's answer to the approval card of `actionId`, with the key of the tab the card
+   * belongs to; another key is refused as an unknown card (ADR-0062 B7).
+   */
+  answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => Promise<void>;
+  /** The cards still waiting in the tab of `key` (`ai_open_approvals`), sorted by action id. */
+  openApprovals: (key: ConvKey) => Promise<OpenCard[]>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
   /** Every configured endpoint, for the model picker. */
@@ -303,12 +338,13 @@ async function op(cmd: string, args: Record<string, unknown>): Promise<void> {
   }
 }
 
-/** `attach` through the given commands: the side panel's, or the inline chat's (T149). */
-function attachVia(attachCmd: string, detachCmd: string) {
-  return (onEvent: (event: AiEvent) => void) => attachWith(attachCmd, detachCmd, onEvent);
-}
-
-async function attachWith(attachCmd: string, detachCmd: string, onEvent: (event: AiEvent) => void): Promise<Attachment> {
+/** `attach` with the given arguments: the side panel's key, or none for the inline chat (T149). */
+async function attachWith(
+  attachCmd: string,
+  detachCmd: string,
+  args: Record<string, unknown>,
+  onEvent: (event: AiEvent) => void,
+): Promise<Attachment> {
   let live = true;
   const channel = new Channel<unknown>();
   channel.onmessage = (frame) => {
@@ -316,7 +352,7 @@ async function attachWith(attachCmd: string, detachCmd: string, onEvent: (event:
       onEvent(frame);
     }
   };
-  const snapshot = await invoke<Snapshot>(attachCmd, { onEvent: channel });
+  const snapshot = await invoke<Snapshot>(attachCmd, { ...args, onEvent: channel });
   return {
     snapshot,
     detach: () => {
@@ -347,32 +383,35 @@ async function endpointOptions(): Promise<EndpointOption[]> {
   }));
 }
 
+// The key goes with every command, `null` included: the backend reads it as the general conversation.
 export const liveAiApi: AiApi = {
-  attach: attachVia("ai_attach", "ai_detach"),
-  send: (device, text, refs, confirmLarge = false) =>
-    op("ai_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
-  preview: async (device, text, refs) => {
+  attach: (key, onEvent) => attachWith("ai_attach", "ai_detach", { key }, onEvent),
+  send: (key, device, text, refs, confirmLarge = false) =>
+    op("ai_send", { key, ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  preview: async (key, device, text, refs) => {
     try {
-      return await invoke<SendPreview>("ai_preview", { ...(device === null ? {} : { device }), text, refs });
+      return await invoke<SendPreview>("ai_preview", { key, ...(device === null ? {} : { device }), text, refs });
     } catch (reason) {
       throw asPreviewFailure(reason);
     }
   },
-  stop: async (interrupt = false) => {
+  stop: async (key, interrupt = false) => {
     try {
-      return await invoke<StopItem[]>("ai_stop", { interrupt });
+      return await invoke<StopItem[]>("ai_stop", { key, interrupt });
     } catch (reason) {
       throw asOpError(reason);
     }
   },
-  retry: () => op("ai_retry", {}),
-  continueSteps: () => op("ai_continue", {}),
-  switchEndpoint: (endpointId) => op("ai_switch_endpoint", { endpointId }),
-  newChat: () => op("ai_new", {}),
-  answerWeb: (callId, answer) => op("ai_answer_web", { callId, answer }),
-  answerUserAction: (callId, done, text) => op("ai_answer_user_action", { callId, done, text }),
+  retry: (key) => op("ai_retry", { key }),
+  continueSteps: (key) => op("ai_continue", { key }),
+  switchEndpoint: (key, endpointId) => op("ai_switch_endpoint", { key, endpointId }),
+  newChat: (key) => op("ai_new", { key }),
+  answerWeb: (key, callId, answer) => op("ai_answer_web", { key, callId, answer }),
+  answerUserAction: (key, callId, done, text) => op("ai_answer_user_action", { key, callId, done, text }),
+  close: (key) => op("ai_close", { key }),
   onApproval: (handler) => listen<ApprovalEvent>("ai-approval", (e) => handler(e.payload)),
-  answerApproval: (actionId, answer) => op("ai_answer_approval", { actionId, answer }),
+  answerApproval: (key, actionId, answer) => op("ai_answer_approval", { key, actionId, answer }),
+  openApprovals: (key) => invoke<OpenCard[]>("ai_open_approvals", { key }),
   defaultEndpoint,
   endpointOptions,
 };
@@ -381,14 +420,15 @@ export const liveAiApi: AiApi = {
 // A conversation of its own under a terminal selection, with the read and web
 // tools only. What it cannot have (approvals, user actions, the preview, the step
 // limit's "continue") is refused here rather than sent to the side panel's commands.
+// It is one conversation for the window, so the key is not sent and `close` does nothing.
 
 const notInline = async (): Promise<never> => {
   throw new AiOpError("unknown");
 };
 
 export const liveInlineApi: AiApi = {
-  attach: attachVia("inline_attach", "inline_detach"),
-  send: (device, text, refs, confirmLarge = false) =>
+  attach: (_key, onEvent) => attachWith("inline_attach", "inline_detach", {}, onEvent),
+  send: (_key, device, text, refs, confirmLarge = false) =>
     op("inline_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
   preview: notInline,
   stop: async () => {
@@ -397,26 +437,31 @@ export const liveInlineApi: AiApi = {
   },
   retry: () => op("inline_retry", {}),
   continueSteps: notInline,
-  switchEndpoint: (endpointId) => op("inline_switch_endpoint", { endpointId }),
+  switchEndpoint: (_key, endpointId) => op("inline_switch_endpoint", { endpointId }),
   newChat: () => op("inline_new", {}),
-  answerWeb: (callId, answer) => op("inline_answer_web", { callId, answer }),
+  answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
   answerUserAction: notInline,
+  close: async () => undefined,
   onApproval: async () => () => undefined,
   answerApproval: notInline,
+  openApprovals: async () => [],
   defaultEndpoint,
   endpointOptions,
 };
 
 /** Why "move to the side panel" did not happen (`MoveError` in `inline_chat.rs`). */
-export type MoveFailure = "inline_busy" | "empty" | "panel_busy" | "failed";
+export type MoveFailure = "inline_busy" | "empty" | "panel_busy" | "in_use" | "failed";
 
-/** Open the inline chat's conversation in the side panel. Rejects with a `MoveFailure`. */
-export async function inlineToPanel(): Promise<void> {
+/**
+ * Open the inline chat's conversation in the side panel, in the tab `key` the selection came
+ * from (ADR-0062 B10; `null` is the general conversation). Rejects with a `MoveFailure`.
+ */
+export async function inlineToPanel(key: string | null): Promise<void> {
   try {
-    await invoke<unknown>("inline_to_panel", {});
+    await invoke<unknown>("inline_to_panel", { key });
   } catch (reason) {
     const kind = (reason as { kind?: unknown } | null)?.kind;
-    throw (["inline_busy", "empty", "panel_busy"].includes(kind as string) ? kind : "failed") as MoveFailure;
+    throw (["inline_busy", "empty", "panel_busy", "in_use"].includes(kind as string) ? kind : "failed") as MoveFailure;
   }
 }
 
@@ -491,7 +536,11 @@ export type ResumeFailure =
   | { kind: "endpoint_missing"; endpoint: string | null }
   | { kind: "not_portable" }
   | { kind: "redaction" }
-  | { kind: "audit" };
+  | { kind: "audit" }
+  /** Another tab, the general conversation or the inline chat has it open (ADR-0062). */
+  | { kind: "in_use" }
+  /** The key is not an open serial or SSH connection. */
+  | { kind: "unknown_connection" };
 
 export interface ResumeOutcome {
   snapshot: Snapshot;
@@ -552,13 +601,18 @@ export function conversationGetMeta(id: string): Promise<ConversationMeta> {
   return history<ConversationMeta>("conversation_get_meta", { id });
 }
 
-/** Switches the conversation. The event stream also carries `reset`, `conversation_changed` and the items. */
+/**
+ * Resumes `id` into the conversation of `key`, the shown tab's (ADR-0062 B10). The event stream
+ * also carries `reset`, `conversation_changed` and the items.
+ */
 export async function conversationResume(
+  key: ConvKey,
   id: string,
   endpointId?: string,
 ): Promise<ResumeOutcome> {
   try {
     return await invoke<ResumeOutcome>("conversation_resume", {
+      key,
       id,
       ...(endpointId === undefined ? {} : { endpointId }),
     });

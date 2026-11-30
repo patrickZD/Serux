@@ -22,6 +22,9 @@ pub const APPROVAL_EVENT: &str = "ai-approval";
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenCard {
+    /// The tab the card belongs to (a connection id); `None` for the general
+    /// conversation. The window shows the card in that tab only (ADR-0062 B7).
+    pub key: Option<String>,
     pub action_id: String,
     pub nonce: String,
     pub call_id: String,
@@ -46,7 +49,10 @@ pub enum ApprovalEvent {
     Open(Box<OpenCard>),
     /// The card is gone without an answer from the window (stop, cancel).
     #[serde(rename_all = "camelCase")]
-    Closed { action_id: String },
+    Closed {
+        action_id: String,
+        key: Option<String>,
+    },
 }
 
 /// What the window sends back, as `ai_answer_approval` receives it.
@@ -75,7 +81,14 @@ pub enum AnswerError {
 
 pub type Emit = Arc<dyn Fn(ApprovalEvent) + Send + Sync>;
 
-type Waiting = HashMap<String, oneshot::Sender<Answer>>;
+/// A card on the desk: whose it is, what the window was shown, who waits.
+struct Entry {
+    key: Option<String>,
+    card: OpenCard,
+    tx: oneshot::Sender<Answer>,
+}
+
+type Waiting = HashMap<String, Entry>;
 
 pub struct ApprovalDesk {
     emit: Emit,
@@ -94,12 +107,40 @@ impl ApprovalDesk {
         }
     }
 
-    /// Hand the person's answer to the wait of `action_id`. An answer takes the
-    /// wait out: a second one is `Unknown`.
+    /// The cards still waiting in the tab `key`, so the window can rebuild its
+    /// markers after a reload. Sorted by action id for a stable order.
+    pub fn open_cards(&self, key: &Option<String>) -> Vec<OpenCard> {
+        let mut cards: Vec<OpenCard> = lock(&self.waiting)
+            .values()
+            .filter(|e| &e.key == key)
+            .map(|e| e.card.clone())
+            .collect();
+        cards.sort_by(|a, b| a.action_id.cmp(&b.action_id));
+        cards
+    }
+
+    /// An answer in the general conversation (no key).
     pub fn answer(&self, action_id: &str, answer: AnswerIn) -> Result<(), AnswerError> {
-        let tx = lock(&self.waiting)
-            .remove(action_id)
-            .ok_or(AnswerError::Unknown)?;
+        self.answer_for(action_id, &None, answer)
+    }
+
+    /// Hand the person's answer to the wait of `action_id`. An answer takes the
+    /// wait out: a second one is `Unknown`. An answer whose `key` is not the
+    /// card's tab is `Unknown` as well and leaves the card waiting.
+    pub fn answer_for(
+        &self,
+        action_id: &str,
+        key: &Option<String>,
+        answer: AnswerIn,
+    ) -> Result<(), AnswerError> {
+        let entry = {
+            let mut waiting = lock(&self.waiting);
+            match waiting.get(action_id) {
+                Some(entry) if &entry.key == key => waiting.remove(action_id),
+                _ => None,
+            }
+        }
+        .ok_or(AnswerError::Unknown)?;
         let answer = match answer {
             AnswerIn::Approve {
                 nonce,
@@ -114,13 +155,33 @@ impl ApprovalDesk {
             },
             AnswerIn::Reject { reason } => Answer::Reject { reason },
         };
-        tx.send(answer).map_err(|_| AnswerError::Unknown)
+        entry.tx.send(answer).map_err(|_| AnswerError::Unknown)
+    }
+}
+
+/// The approver of one tab: stamps the tab's key on every card it opens, so
+/// the window shows the card in that tab and only that tab can answer it.
+pub struct ScopedApprovals {
+    inner: Arc<dyn Approvals>,
+    key: String,
+}
+
+impl ScopedApprovals {
+    pub fn new(inner: Arc<dyn Approvals>, key: String) -> Self {
+        Self { inner, key }
+    }
+}
+
+impl Approvals for ScopedApprovals {
+    fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
+        self.inner.ask_for(Some(self.key.clone()), card, cancel)
     }
 }
 
 /// Takes the card off the desk and out of the window however the wait ends.
 struct Shown {
     id: String,
+    key: Option<String>,
     waiting: Arc<Mutex<Waiting>>,
     emit: Emit,
     answered: bool,
@@ -132,35 +193,59 @@ impl Drop for Shown {
         if !self.answered {
             (self.emit)(ApprovalEvent::Closed {
                 action_id: self.id.clone(),
+                key: self.key.clone(),
             });
         }
     }
 }
 
+fn open_card(card: &Card, key: &Option<String>) -> OpenCard {
+    OpenCard {
+        key: key.clone(),
+        action_id: card.action.id.clone(),
+        nonce: card.nonce.clone(),
+        call_id: card.call_id.clone(),
+        connection: card.action.connection.clone(),
+        channel: card.channel.clone(),
+        dirty: card.dirty,
+        can_remember: card.can_remember,
+        risk: card.risk.label().to_owned(),
+        strong: card.strong,
+        command: card.action.command.clone(),
+        purpose: card.purpose.clone(),
+        expected_effect: card.expected_effect.clone(),
+        rollback: card.rollback.clone(),
+    }
+}
+
 impl Approvals for ApprovalDesk {
-    fn ask<'a>(&'a self, card: Card, _cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
+    fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
+        self.ask_for(None, card, cancel)
+    }
+
+    fn ask_for<'a>(
+        &'a self,
+        key: Option<String>,
+        card: Card,
+        _cancel: Arc<AtomicBool>,
+    ) -> BoxFuture<'a, Answer> {
         let id = card.action.id.clone();
         let (tx, rx) = oneshot::channel();
+        let open = open_card(&card, &key);
         // Registered before the window hears of the card, so an answer cannot
         // come too early.
-        lock(&self.waiting).insert(id.clone(), tx);
-        (self.emit)(ApprovalEvent::Open(Box::new(OpenCard {
-            action_id: id.clone(),
-            nonce: card.nonce.clone(),
-            call_id: card.call_id.clone(),
-            connection: card.action.connection.clone(),
-            channel: card.channel.clone(),
-            dirty: card.dirty,
-            can_remember: card.can_remember,
-            risk: card.risk.label().to_owned(),
-            strong: card.strong,
-            command: card.action.command.clone(),
-            purpose: card.purpose.clone(),
-            expected_effect: card.expected_effect.clone(),
-            rollback: card.rollback.clone(),
-        })));
+        lock(&self.waiting).insert(
+            id.clone(),
+            Entry {
+                key: key.clone(),
+                card: open.clone(),
+                tx,
+            },
+        );
+        (self.emit)(ApprovalEvent::Open(Box::new(open)));
         let shown = Shown {
             id,
+            key,
             waiting: Arc::clone(&self.waiting),
             emit: Arc::clone(&self.emit),
             answered: false,

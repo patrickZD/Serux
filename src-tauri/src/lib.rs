@@ -11,6 +11,7 @@ pub mod ai_reader;
 pub mod ai_remember;
 pub mod ai_stop;
 pub mod ai_suggest;
+pub mod attach_commands;
 pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
@@ -20,6 +21,7 @@ pub mod chat_log;
 pub mod checkpoint_commands;
 pub mod checkpoint_state;
 pub mod conversation_commands;
+pub mod conversation_hub;
 pub mod conversation_resume;
 pub mod conversation_sink;
 pub mod device_session;
@@ -142,6 +144,7 @@ macro_rules! app_handler {
             search_commands::search_set_private_hosts,
             search_commands::search_set_proxy,
             search_commands::search_test,
+            attach_commands::attach_pick,
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,
@@ -158,6 +161,7 @@ macro_rules! app_handler {
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_approval,
+            ai_commands::ai_open_approvals,
             inline_chat::inline_attach,
             inline_chat::inline_detach,
             inline_chat::inline_send,
@@ -196,9 +200,17 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         .find(|w| w.label == "main")
         .ok_or("tauri.conf.json has no main window")?
         .clone();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let webview = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .enable_clipboard_access()
         .build()?;
+    // DESIGN.md 4.14.8: Rust handles OS file drops. The window gets events
+    // with positions and tokens, never paths (ADR-0064).
+    let handle = app.handle().clone();
+    webview.on_window_event(move |event| {
+        if let tauri::WindowEvent::DragDrop(drag) = event {
+            attach_commands::on_drag_drop(&handle, drag);
+        }
+    });
     Ok(())
 }
 
@@ -231,17 +243,22 @@ pub fn run() {
             let queue = audit_queue::AuditQueue::open(&home).map_err(|e| e.to_string())?;
             app.manage(queue);
             let sessions = std::sync::Arc::new(device_session::DeviceSessions::new(home.clone()));
-            let files =
-                std::sync::Arc::new(conversation_sink::ConversationFiles::new(home.clone()));
+            let modes = std::sync::Arc::new(mode_state::ModeBook::default());
+            let files = std::sync::Arc::new(conversation_sink::ConversationFiles::with_modes(
+                home.clone(),
+                modes.clone(),
+            ));
             // The window reads the permission mode again when it changes (T141).
             let mode_emitter = app.handle().clone();
-            files.modes().set_notifier(std::sync::Arc::new(move || {
+            modes.set_notifier(std::sync::Arc::new(move || {
                 use tauri::Emitter;
                 let _ = mode_emitter.emit("ai-mode", ());
             }));
-            // Checkpoints before an approval and the bytes sent to devices (T146).
-            sessions.set_action_observer(files.clone());
+            // Checkpoints before an approval and the bytes sent to devices (T146):
+            // the conversation hub is the observer, set below with `AiState`.
+            let observed = std::sync::Arc::clone(&sessions);
             app.manage(sessions);
+            app.manage(modes);
             app.manage(files);
             app.manage(std::sync::Arc::new(
                 conversation_commands::SearchRegistry::default(),
@@ -263,11 +280,16 @@ pub fn run() {
                 },
             )));
             app.manage(std::sync::Arc::clone(&desk));
-            app.manage(ai_commands::AiState::with_approvals(
+            let ai = ai_commands::AiState::with_approvals(
                 std::sync::Arc::new(env),
                 tauri::async_runtime::handle().inner().clone(),
                 desk,
-            ));
+            );
+            // Action events reach the files of the conversation that owns them,
+            // and a closed connection ends its tab's conversation (ADR-0062).
+            observed.set_action_observer(ai.observer());
+            app.manage(audit_queue::DeviceAuditSink(ai.audit_sink()));
+            app.manage(ai);
             open_main_window(app)?;
             Ok(())
         });

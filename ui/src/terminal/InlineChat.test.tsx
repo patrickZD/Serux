@@ -257,7 +257,7 @@ describe("InlineChat turns", () => {
 
   it("moves to the side panel from the header once there is something to move", () => {
     const { view } = mount({ session: session() });
-    const move = () => screen.getByRole("button", { name: "Move to side panel" }) as HTMLButtonElement;
+    const move = () => screen.getByRole("button", { name: "Move to the AI chat" }) as HTMLButtonElement;
     expect(move().disabled).toBe(true);
 
     const s = session({ canMove: true });

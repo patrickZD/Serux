@@ -31,12 +31,16 @@ pub struct Reference {
 #[serde(untagged)]
 pub enum Card {
     Text(crate::text_ref::TextRef),
+    /// A file the app holds, by its token (DESIGN.md 4.17.5).
+    File(crate::file_ref::FileRef),
     Record(Reference),
 }
 
 impl Card {
+    /// A card whose text comes from the window or the person's own files, not
+    /// from a session record: the turn then also checks the saved passwords.
     pub fn is_quote(&self) -> bool {
-        matches!(self, Card::Text(_))
+        matches!(self, Card::Text(_) | Card::File(_))
     }
 }
 
@@ -308,6 +312,11 @@ pub enum EventBody {
     /// the event's `conversation` field too.
     ConversationChanged {
         id: String,
+    },
+    /// The next turn goes to this endpoint and model. A switch that keeps the conversation
+    /// (ADR-0060) sends no snapshot, so without this the window's model picker kept the old one.
+    EndpointChanged {
+        endpoint: crate::conversation::EndpointView,
     },
 }
 

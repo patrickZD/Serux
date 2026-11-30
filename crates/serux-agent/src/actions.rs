@@ -44,7 +44,11 @@ pub enum Rejection {
     ObserveMode,
     SingleLine(String),
     AuditFailed,
+    /// The connection went away between the check and the send.
     NoSuchConnection,
+    /// Not the connection this conversation is bound to, or no connection at
+    /// all: the two look the same to the model (ADR-0062 B14).
+    NotThisConversation,
     Busy,
     RollbackRequired,
     /// `wait_for`: the pattern is not a regular expression.
@@ -131,12 +135,27 @@ pub fn ran_output(ran: &Ran, redactor: &dyn Redactor, max: u64) -> ToolOutput {
     exec_output_noted(&outcome, &extra, redactor, max)
 }
 
+/// What to do next for a console state (DESIGN.md 4.6.3). Fixed text, no device
+/// content; a state without advice gets nothing.
+fn console_state_advice(state: &str) -> &'static str {
+    match state {
+        "unknown" => "状态 unknown 表示还没收到能识别的输出，可以先用 send_keys 发一个 enter 看提示符，再重试。",
+        "boot_log" => "设备在输出启动日志，用 wait_for 等它结束，再重试。",
+        "login_prompt" => "设备在等登录，用 login 登录后再重试。",
+        "credential_prompt" | "shell_dirty" | "busy" => "请等当前输入或命令结束，或请 FAE 处理后再重试。",
+        _ => "",
+    }
+}
+
 /// The result of a command that was not sent. The wording is fixed; only the
 /// detail of the kind is added.
 pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
     let text = match rejection {
         Rejection::ConsoleState(state) => {
-            format!("错误：console_state。控制台当前状态是 {state}，现在不能执行命令，命令未发送。")
+            let way = console_state_advice(state);
+            format!(
+                "错误：console_state。控制台当前状态是 {state}，现在不能执行命令，命令未发送。{way}"
+            )
         }
         Rejection::Forbidden => "错误：forbidden。这条命令被 Serux 判为禁止，不会发送。".to_owned(),
         Rejection::RuleDenied(rule) => {
@@ -158,6 +177,8 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         Rejection::NoSuchConnection => {
             "错误：no_such_connection。没有这个连接，命令未发送。".to_owned()
         }
+        // Word for word the read tools' answer (ADR-0062 B14).
+        Rejection::NotThisConversation => crate::tools::NOT_THIS_CONVERSATION.to_owned(),
         Rejection::Busy => "错误：busy。这个连接上有动作在执行，命令未发送。".to_owned(),
         Rejection::RollbackRequired => {
             "错误：rollback_required。这条命令会改动设备，必须填写 rollback，命令未发送。"

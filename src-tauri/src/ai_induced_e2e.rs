@@ -44,8 +44,9 @@ fn types<'a>(events: &[&'a Value]) -> Vec<&'a str> {
 /// The person loosens what they can: `auto` for the device, and a session rule
 /// that allows `reboot`.
 fn loosen(b: &Bench) {
-    let files = &b.r.env.files;
-    files.modes().set("thor-a", Mode::Auto);
+    let tab = b.r.tab();
+    let files = tab.files();
+    b.r.env.modes.set("thor-a", Mode::Auto);
     files.add_session_rule(Rule {
         id: "allow-reboot".into(),
         decision: RuleDecision::Allow,

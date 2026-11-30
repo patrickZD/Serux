@@ -450,7 +450,15 @@ fn person_text(message: &str) -> &str {
             text = text[i + END.len()..].trim_start_matches('\n');
         }
     }
-    match text.find("\n\n<device_output ") {
+    let first_card = [
+        "\n\n<device_output ",
+        "\n\n<local_output ",
+        "\n\n<attached_file ",
+    ]
+    .iter()
+    .filter_map(|tag| text.find(tag))
+    .min();
+    match first_card {
         Some(i) => &text[..i],
         None => text,
     }

@@ -48,6 +48,27 @@ fn run_command_takes_every_optional_field() {
 }
 
 #[test]
+fn a_blank_or_null_rollback_counts_as_not_given() {
+    // OpenAI-compatible models fill every field of the schema and send "" when
+    // there is nothing to undo, as for a read-only command. That is the same as
+    // leaving the field out; whether an R2 command needs one is decided later.
+    for blank in [json!(""), json!("   "), json!("\n\t"), Value::Null] {
+        let mut v = base();
+        v["rollback"] = blank.clone();
+        assert_eq!(run(&v).rollback, None, "{blank}");
+    }
+}
+
+#[test]
+fn a_rollback_with_text_is_still_checked() {
+    let mut v = base();
+    v["rollback"] = json!("undo\u{7}it");
+    assert!(refused("run_command", &v).contains("rollback"));
+    v["rollback"] = json!(7);
+    assert!(refused("run_command", &v).contains("rollback"));
+}
+
+#[test]
 fn run_command_refuses_bad_input_and_names_only_the_field() {
     let cases: Vec<(&str, Value)> = vec![
         ("command", {
@@ -90,6 +111,72 @@ fn run_command_refuses_bad_input_and_names_only_the_field() {
         let why = refused("run_command", &input);
         assert!(why.contains(field), "{field}: {why}");
     }
+}
+
+#[test]
+fn blank_optional_fields_of_run_command_take_their_defaults() {
+    // Models that fill every field send "" or null for what they do not need.
+    let mut v = base();
+    v["timeout_s"] = Value::Null;
+    v["channel"] = json!("");
+    v["rollback"] = json!(" ");
+    let c = run(&v);
+    assert_eq!(c.timeout_s, EXEC_TIMEOUT_S);
+    assert_eq!(c.channel, RunChannel::Exec);
+    assert_eq!(c.rollback, None);
+    // A blank required field is still refused, and so is an unknown field.
+    let mut empty = base();
+    empty["command"] = json!("");
+    assert!(refused("run_command", &empty).contains("command"));
+    let mut unknown = base();
+    unknown["nonce"] = json!("");
+    assert!(refused("run_command", &unknown).contains("nonce"));
+}
+
+#[test]
+fn blank_optional_fields_of_read_action_output_take_their_defaults() {
+    let v = json!({"action_id": "act-1", "offset": null, "max_bytes": ""});
+    let Ok(ExecTool::ReadActionOutput(r)) = parse("read_action_output", &v) else {
+        panic!("expected read_action_output");
+    };
+    assert_eq!((r.offset, r.max_bytes), (0, 16 * 1024));
+}
+
+#[test]
+fn send_keys_takes_the_one_that_is_filled_when_the_other_is_blank() {
+    let base_keys = |keys: Value, text: Value| json!({"connection": "ssh:thor", "purpose": "leave the pager", "keys": keys, "text": text});
+    let Ok(ExecTool::SendKeys(a)) = parse("send_keys", &base_keys(json!([]), json!("ls"))) else {
+        panic!("expected send_keys");
+    };
+    assert_eq!(a.input, KeysArg::Text("ls".to_owned()));
+    let Ok(ExecTool::SendKeys(b)) = parse("send_keys", &base_keys(json!(["enter"]), json!("")))
+    else {
+        panic!("expected send_keys");
+    };
+    assert_eq!(b.input, KeysArg::Named(vec!["enter".to_owned()]));
+    // Both blank is still "give exactly one"; both filled too.
+    assert!(refused("send_keys", &base_keys(json!([]), json!(""))).contains("keys"));
+    assert!(refused("send_keys", &base_keys(json!(["enter"]), json!("ls"))).contains("keys"));
+}
+
+#[test]
+fn wait_for_takes_the_one_that_is_filled_when_the_other_is_blank() {
+    let wait = |pattern: Value, quiet: Value, timeout: Value| json!({"connection": "ssh:thor", "pattern": pattern, "quiet_ms": quiet, "timeout_s": timeout});
+    let Ok(ExecTool::WaitFor(a)) = parse("wait_for", &wait(json!(""), json!(500), Value::Null))
+    else {
+        panic!("expected wait_for");
+    };
+    assert_eq!(
+        (a.what, a.timeout_s),
+        (WaitArg::QuietMs(500), EXEC_TIMEOUT_S)
+    );
+    let Ok(ExecTool::WaitFor(b)) =
+        parse("wait_for", &wait(json!("login:"), Value::Null, json!("")))
+    else {
+        panic!("expected wait_for");
+    };
+    assert_eq!(b.what, WaitArg::Pattern("login:".to_owned()));
+    assert!(refused("wait_for", &wait(json!(""), Value::Null, Value::Null)).contains("pattern"));
 }
 
 #[test]

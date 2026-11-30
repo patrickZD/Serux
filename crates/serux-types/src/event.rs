@@ -92,6 +92,10 @@ pub enum EventType {
     /// 4.13.3, RL-25).
     #[serde(rename = "checkpoint.rollback")]
     CheckpointRollback,
+    /// A file the person attached went out with a message for the first time in
+    /// this conversation (DESIGN.md 4.17.5, ADR-0064). Never holds a path.
+    #[serde(rename = "attachment.added")]
+    AttachmentAdded,
 }
 
 /// One line of `events.jsonl`.
@@ -228,6 +232,7 @@ mod tests {
             "web.consent",
             "web.search",
             "web.fetch",
+            "attachment.added",
             "checkpoint.rollback",
         ];
         for name in names {

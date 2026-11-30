@@ -33,7 +33,10 @@ const HOST_CLASS = "srx-inline-host";
 /** The part of the terminal the gap needs; tests stand in for it. */
 export type GapHost = Partial<Pick<Terminal, "element" | "onRender" | "onScroll" | "onResize" | "refresh">> & {
   readonly rows: number;
-  readonly buffer: { active: Pick<Terminal["buffer"]["active"], "viewportY" | "baseY"> };
+  readonly buffer: {
+    active: Pick<Terminal["buffer"]["active"], "viewportY" | "baseY"> &
+      Partial<Pick<Terminal["buffer"]["active"], "cursorY" | "getLine">>;
+  };
 };
 
 export interface GapHandle extends IDisposable {
@@ -105,15 +108,22 @@ function readRows(root: HTMLElement, spacer: HTMLElement): RowMap | null {
 }
 
 /**
- * How far the row area slides up so that the newest rows stay in view: the gap pushes
- * the bottom rows out by its height, less the spare pixels under the last row. It never
- * slides past the selected row (the row above the gap), which would hide it; then the
- * bottom rows that do not fit stay hidden.
+ * How far the gap pushes the rows below and how far the rows slide up (DESIGN.md 3.6, maintainer
+ * 2026-11-30). While the view shows the newest rows the last row with text is never pushed off the
+ * screen and the selected row never slides off the top. The gap pushes by what the empty rows at
+ * the bottom (`free`, in px) and the rows above the selected one can take; a box taller than that
+ * covers the rest of the rows right under it. Scrolled up, nothing slides and the whole box pushes.
  */
-function slideFor(root: HTMLElement, m: RowMap, termRows: number, gapPx: number, index: number): number {
-  const spare = Math.max(0, root.getBoundingClientRect().height - m.rowH * termRows);
-  const missing = Math.max(0, gapPx - spare);
-  return Math.min(missing, Math.max(0, (index - 1) * m.rowH));
+export function pushFor(a: { boxRows: number; rowH: number; index: number; free: number; live: boolean }): {
+  pushRows: number;
+  slide: number;
+} {
+  if (!a.live || a.rowH <= 0) {
+    return { pushRows: a.boxRows, slide: 0 };
+  }
+  const cap = Math.max(0, (a.index - 1) * a.rowH);
+  const pushRows = Math.min(a.boxRows, Math.floor((cap + a.free) / a.rowH));
+  return { pushRows, slide: Math.min(cap, Math.max(0, pushRows * a.rowH - a.free)) };
 }
 
 /**
@@ -123,6 +133,26 @@ function slideFor(root: HTMLElement, m: RowMap, termRows: number, gapPx: number,
  */
 export function shouldSlide(active: { viewportY: number; baseY: number }): boolean {
   return active.viewportY >= active.baseY;
+}
+
+/**
+ * Empty rows at the bottom of the screen, below the cursor and below the last row with text. The
+ * gap can push them off the screen without hiding anything.
+ */
+export function blankBelow(term: GapHost): number {
+  const active = term.buffer.active;
+  if (active.getLine === undefined || active.cursorY === undefined) {
+    return 0;
+  }
+  let n = 0;
+  for (let y = term.rows - 1; y > active.cursorY; y--) {
+    const line = active.getLine(active.viewportY + y);
+    if (line !== undefined && line.translateToString(true).trim() !== "") {
+      break;
+    }
+    n++;
+  }
+  return n;
 }
 
 function setSlide(root: HTMLElement, slide: number): void {
@@ -145,11 +175,11 @@ export function openGap(
   onSlide?: (slidePx: number) => void,
   onRows?: (rows: number) => void,
 ): GapHandle {
-  // Tells the owner (the time column) how far the rows are slid, each time it changes.
-  let reported = -1;
-  const report = (slide: number) => {
-    if (slide !== reported) {
-      reported = slide;
+  // Tells the owner (the time column) when the slide or the pushed rows change; it reads both.
+  let reported = "";
+  const report = (slide: number, pushed: number) => {
+    if (`${slide}|${pushed}` !== reported) {
+      reported = `${slide}|${pushed}`;
       onSlide?.(slide);
     }
   };
@@ -160,20 +190,18 @@ export function openGap(
   const state = {
     slide: undefined as number | undefined,
     gapTop: 0,
-    live: true,
     rows: size.start,
     wanted: size.start,
     rowH: 0,
   };
   const overlays = root === undefined ? null : watchOverlays(root, spacer, state, own);
   // The rows the gap takes now; the box's element and the owner follow when it changes.
-  const refit = (m: RowMap, index: number) => {
-    const spare = root === undefined ? 0 : Math.max(0, root.getBoundingClientRect().height - m.rowH * term.rows);
+  const refit = (m: RowMap, index: number, free: number) => {
     const next = fitRows({
       wanted: state.wanted,
       min: size.start,
       max: size.max,
-      spare,
+      spare: free,
       rowH: m.rowH,
       index,
       live: shouldSlide(term.buffer.active),
@@ -182,18 +210,20 @@ export function openGap(
       return;
     }
     state.rows = next;
-    state.slide = undefined;
     // The renderer reads the height from the options each time it draws the element.
     (own.options as { height?: number }).height = next;
-    const record = open.get(term);
-    if (record !== undefined) {
-      record.rows = next;
-    }
     onRows?.(next);
     term.refresh?.(0, term.rows - 1);
   };
   const place = () => {
     const m = root === undefined ? null : readRows(root, spacer);
+    // A tab that is not shown is 0 by 0 and every row reads 0 px. Once a real row height has been seen,
+    // reading 0 again means hidden: nothing can be worked out, and writing it would collapse the gap and
+    // the slide, so they stay as they were until the tab is shown. Without layout (a test, where no
+    // height was ever seen) the gap is still worked out from the rows asked for.
+    if (m !== null && m.rowH <= 0 && state.rowH > 0) {
+      return;
+    }
     // Before the row under the marker's row; past the last row it is appended.
     const index = marker.line + 1 - term.buffer.active.viewportY;
     if (root === undefined || m === null || marker.isDisposed || index < 0 || index > m.els.length) {
@@ -201,34 +231,48 @@ export function openGap(
       if (root !== undefined) {
         setSlide(root, 0);
       }
-      report(0);
+      report(0, 0);
       overlays?.refresh();
       return;
     }
     state.rowH = m.rowH;
-    refit(m, index);
-    spacer.style.height = `${state.rows * m.rowH}px`;
+    const live = shouldSlide(term.buffer.active);
+    const spare = Math.max(0, root.getBoundingClientRect().height - m.rowH * term.rows);
+    const free = live ? spare + blankBelow(term) * m.rowH : spare;
+    refit(m, index, free);
+    const push = pushFor({ boxRows: state.rows, rowH: m.rowH, index, free, live });
+    spacer.style.height = `${push.pushRows * m.rowH}px`;
     const before = m.els[index] ?? null;
     if (spacer.parentElement !== m.rowsEl || spacer.nextSibling !== before) {
       m.rowsEl.insertBefore(spacer, before);
     }
-    if (!shouldSlide(term.buffer.active)) {
-      state.slide = 0;
-      state.live = false;
-    } else if (!state.live) {
-      // Back at the newest rows: work the slide out again.
-      state.slide = undefined;
-      state.live = true;
+    // Worked out on every draw from what is on the screen now, so opening, a tab switch, scrolling
+    // back and new output all end the same way (maintainer 2026-11-30).
+    state.slide = push.slide;
+    const record = open.get(term);
+    if (record !== undefined) {
+      record.rows = push.pushRows;
     }
-    state.slide ??= slideFor(root, m, term.rows, state.rows * m.rowH, index);
     state.gapTop = index * m.rowH;
     setSlide(root, state.slide);
-    report(state.slide);
+    report(state.slide, push.pushRows);
     overlays?.refresh();
   };
-  // A resize changes the row area and where the rows wrap: work the slide out again on
-  // the next render, when the row elements match the new size.
-  const subs = [term.onRender?.(place), term.onScroll?.(place), term.onResize?.(() => (state.slide = undefined))];
+  // A resize is followed by a render, which places the gap again for the new size.
+  const subs = [term.onRender?.(place), term.onScroll?.(place)];
+  // Shown again after a tab switch: xterm draws only when its content changes, so nothing would call
+  // `place`. The box going from 0 to its size is the signal.
+  const shown =
+    root === undefined || typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => {
+          if (root.clientWidth > 0) {
+            place();
+          }
+        });
+  if (shown !== null && root !== undefined) {
+    shown.observe(root);
+  }
   const unmap = root === undefined ? () => {} : correctPointer(root, spacer);
   open.set(term, { marker, rows: state.rows });
   place();
@@ -249,6 +293,7 @@ export function openGap(
       open.delete(term);
       unmap();
       overlays?.dispose();
+      shown?.disconnect();
       subs.forEach((s) => s?.dispose());
       spacer.remove();
       if (root !== undefined) {

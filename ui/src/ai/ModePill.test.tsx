@@ -41,4 +41,17 @@ describe("ModePill", () => {
     render(<ModePill mode="observe" onPick={() => {}} />);
     expect(screen.getByRole("radiogroup").getAttribute("title")).toBe("权限模式 · 决定 AI 是否可以直接向设备发字节");
   });
+
+  // Maintainer 2026-11-29: without a device the pill stays in place, greyed, as the toolstrip does.
+  it("is greyed with no mode lit and sets nothing without a device", () => {
+    const onPick = vi.fn();
+    render(<ModePill mode={null} onPick={onPick} />);
+    const radios = screen.getAllByRole("radio") as HTMLButtonElement[];
+    expect(radios).toHaveLength(3);
+    expect(radios.every((r) => r.disabled)).toBe(true);
+    expect(radios.some((r) => r.getAttribute("aria-checked") === "true")).toBe(false);
+    fireEvent.click(radios[1] as HTMLButtonElement);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByRole("radiogroup").getAttribute("title")).toBe("这个标签没有 AI 可操作的设备");
+  });
 });

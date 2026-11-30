@@ -81,6 +81,15 @@ describe("Endpoints section", () => {
     expect(screen.getByRole("button", { name: "Add endpoint" }).className).toBe("srx-ws__btn srx-ws__btn--pri");
   });
 
+  it("points to a model service while there is no endpoint, and not once there is one", async () => {
+    setup([]);
+    expect(await screen.findByRole("link", { name: /AICodeWith/ })).toBeTruthy();
+    cleanup();
+    setup();
+    await screen.findByRole("listitem", { name: "Claude" });
+    expect(screen.queryByRole("link", { name: /AICodeWith/ })).toBeNull();
+  });
+
   it("lists each endpoint with its model, whether a key is saved, and which one is the default", async () => {
     setup();
     const claude = within(await screen.findByRole("listitem", { name: "Claude" }));
@@ -428,6 +437,18 @@ describe("delete, default and test", () => {
     // What was learned about tools is still told.
     expect(within(row("Lab vLLM")).getByText(/does not call tools/)).toBeTruthy();
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("says nothing about tools when the endpoint takes them, since that is the usual case (maintainer 2026-11-29)", async () => {
+    const test = vi.fn(async (_id: string, on: (e: TestEvent) => void) => {
+      on({ kind: "toolsProbed", tools: "yes" });
+      on({ kind: "done", inputTokens: 5, outputTokens: 2, elapsedMs: 840 });
+    });
+    setup([view(), lab()], { test });
+    const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
+    fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
+    await within(row("Lab vLLM")).findByText("Test connected in 840 ms.");
+    expect(row("Lab vLLM").textContent).not.toMatch(/tools/i);
   });
 
   it("shows no part of the answer while the test is still running", async () => {

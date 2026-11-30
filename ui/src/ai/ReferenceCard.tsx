@@ -33,13 +33,17 @@ export function ReferenceCard({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
+  // A quote and an attached file have no record and no time (DESIGN.md 4.17.4, 4.17.5).
+  const fromRecord = card.quote === undefined && card.file === undefined;
   return (
     <li className="srx-ref">
       <div className="srx-ref__head">
         <span className="srx-ref__src">
           {card.quote !== undefined
             ? `${card.quote.label} · ${t("ref.quoteLines", { count: card.count })}`
-            : `${card.deviceName} · ${card.connection}`}
+            : card.file !== undefined
+              ? `${card.deviceName} · ${t("ref.quoteLines", { count: card.count })}`
+              : `${card.deviceName} · ${card.connection}`}
         </span>
         <button
           type="button"
@@ -50,9 +54,11 @@ export function ReferenceCard({
         >
           {t(open ? "ref.hidePreview" : "ref.preview")}
         </button>
-        <button type="button" className="srx-ref__btn" onClick={() => onJump(card)}>
-          {t("ref.jump")}
-        </button>
+        {card.file === undefined && (
+          <button type="button" className="srx-ref__btn" onClick={() => onJump(card)}>
+            {t("ref.jump")}
+          </button>
+        )}
         <button
           type="button"
           className="srx-ref__icon"
@@ -64,7 +70,7 @@ export function ReferenceCard({
         </button>
       </div>
       <div className="srx-ref__meta">
-        {card.quote === undefined && (
+        {fromRecord && (
           <>
             <span>
               {full(card.fromTime)} {t("ref.to")} {endOf(card.fromTime, card.toTime)}

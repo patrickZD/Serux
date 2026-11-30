@@ -4,7 +4,14 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { ConversationErrorKind, ConversationListItem, EndpointBrief, ResumeFailure, ResumeOutcome } from "./api";
+import type {
+  ConvKey,
+  ConversationErrorKind,
+  ConversationListItem,
+  EndpointBrief,
+  ResumeFailure,
+  ResumeOutcome,
+} from "./api";
 import {
   DEFAULT_PAGE_SIZE,
   SEARCH_DEBOUNCE_MS,
@@ -20,6 +27,8 @@ export interface HistoryViewProps {
   /** The device of the selected tab; `null` when there is no tab. */
   device: string | null;
   deviceName?: (id: string) => string | null;
+  /** The key of the conversation shown: a resume goes into it (ADR-0062 B10). */
+  convKey: ConvKey;
   /** A turn is running: resuming has to wait for it. */
   running: boolean;
   /** The open conversation, which cannot be deleted. */
@@ -45,6 +54,10 @@ function resumeMessage(failure: ResumeFailure): string {
       return "history.unreadableError";
     case "not_portable":
       return "history.notPortable";
+    case "in_use":
+      return "history.openElsewhere";
+    case "unknown_connection":
+      return "history.connectionClosed";
     default:
       return "history.resumeFailed";
   }
@@ -67,7 +80,7 @@ function useDebounced(value: string): string {
 
 /** What the view does with a row: resume, delete, clear. Each reports in `notice`. */
 function useHistoryActions(props: HistoryViewProps, reload: () => void) {
-  const { api, running, activeId, onResumed } = props;
+  const { api, convKey, running, activeId, onResumed } = props;
   const [notice, setNotice] = useState<string | null>(null);
   const [notRemoved, setNotRemoved] = useState(0);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -77,7 +90,7 @@ function useHistoryActions(props: HistoryViewProps, reload: () => void) {
   const resume = (id: string, endpointId?: string) => {
     setNotice(null);
     api
-      .resume(id, endpointId)
+      .resume(convKey, id, endpointId)
       .then(onResumed)
       .catch(async (reason: unknown) => {
         const failure = reason as ResumeFailure;
@@ -117,7 +130,8 @@ function useHistoryActions(props: HistoryViewProps, reload: () => void) {
         if (kind === "not_found") {
           reload();
         } else {
-          setNotice(kind === "in_use" ? "history.inUse" : "history.deleteFailed");
+          // The window refuses its own open conversation before asking, so this one is open elsewhere.
+          setNotice(kind === "in_use" ? "history.openElsewhere" : "history.deleteFailed");
         }
       })
       .finally(() => {

@@ -100,6 +100,43 @@ fn every_rejection_is_an_error_named_by_its_kind() {
     }
 }
 
+// ADR-0062 B14: an execution tool on a connection outside the conversation
+// answers with the read tools' sentence, so the model cannot tell a connection
+// that exists elsewhere from one that does not.
+#[test]
+fn a_connection_outside_the_conversation_gets_the_read_tools_sentence() {
+    let out = rejection_output(&Rejection::NotThisConversation);
+    assert!(out.is_error);
+    assert_eq!(out.text, crate::tools::NOT_THIS_CONVERSATION);
+    assert_eq!(out.summary, out.text);
+}
+
+// Maintainer 2026-11-30: "unknown" alone left the model with no way forward.
+#[test]
+fn a_console_state_refusal_names_the_way_forward_for_each_state() {
+    let cases = [
+        ("unknown", "send_keys", "enter"),
+        ("boot_log", "wait_for", "启动日志"),
+        ("login_prompt", "login", "login"),
+        ("credential_prompt", "等", "FAE"),
+        ("shell_dirty", "等", "FAE"),
+        ("busy", "等", "FAE"),
+    ];
+    for (state, a, b) in cases {
+        let out = rejection_output(&Rejection::ConsoleState(state.into()));
+        assert!(out.text.contains(state), "{state}: {}", out.text);
+        assert!(
+            out.text.contains(a) && out.text.contains(b),
+            "{state}: {}",
+            out.text
+        );
+        assert!(out.text.contains("命令未发送"), "{state}");
+    }
+    // A state with no advice keeps the plain refusal.
+    let out = rejection_output(&Rejection::ConsoleState("disconnected".into()));
+    assert!(out.text.ends_with("命令未发送。"), "{}", out.text);
+}
+
 #[test]
 fn a_rejection_carries_only_its_detail() {
     let out = rejection_output(&Rejection::ConsoleState("login_prompt".into()));

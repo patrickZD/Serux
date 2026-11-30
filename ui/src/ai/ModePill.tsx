@@ -7,14 +7,15 @@ import { MODE_NAMES, type ModeName } from "./modeApi";
  * three modes in one pill, the current one lit in its own colour. It sets the same thing as the
  * toolstrip's permission button (DESIGN.md 3.7, 4.8.1); picking the current mode does nothing.
  */
-export function ModePill({ mode, onPick }: { mode: ModeName; onPick: (mode: ModeName) => void }) {
+export function ModePill({ mode, onPick }: { mode: ModeName | null; onPick: (mode: ModeName) => void }) {
   const { t } = useTranslation();
   return (
-    <span className="srx-pmode" role="radiogroup" aria-label={t("shell.mode.label")} title={t("ai.modeTip")}>
+    <span className="srx-pmode" role="radiogroup" aria-label={t("shell.mode.label")} title={t(mode === null ? "shell.mode.noDevice" : "ai.modeTip")}>
       {MODE_NAMES.map((m) => (
         <button
           key={m}
           type="button"
+          disabled={mode === null}
           role="radio"
           aria-checked={m === mode}
           data-mode={m}

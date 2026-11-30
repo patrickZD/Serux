@@ -320,6 +320,27 @@ describe("per-line times with a real terminal (F-SER-05)", () => {
     term.dispose();
   });
 
+  // The panel keeps one FrameStamps for its life but makes a new terminal when its terminal effect
+  // runs again (a hot reload in development, a reconnect). The old terminal's markers kept their line
+  // numbers after it was disposed, so the replay into the new terminal stamped the same lines a second
+  // time and the column showed old times under the prompt (maintainer 2026-11-29).
+  it("starts again from no stamps when it is used with a new terminal", async () => {
+    const first = make();
+    const stamps = new FrameStamps();
+    await put(first, stamps, "a\r\nb\r\nc", 1000);
+    first.dispose();
+
+    const second = make();
+    await put(second, stamps, "a\r\nb\r\nc", 2000);
+
+    expect(stamps.live()).toEqual([
+      { line: 0, ms: 2000 },
+      { line: 1, ms: 2000 },
+      { line: 2, ms: 2000 },
+    ]);
+    second.dispose();
+  });
+
   it("does not stamp the continuation of a line that wraps in a later batch", async () => {
     const term = make();
     const stamps = new FrameStamps();

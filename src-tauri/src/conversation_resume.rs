@@ -74,10 +74,14 @@ pub(crate) fn resume(env: &dyn Env, id: &str, note: &ResumeNote) -> Result<Strin
     };
     let active = Active::open(path, &open_id, true)?;
     let previous = files.swap(Some(active));
+    // A conversation switch starts from the device defaults again, except where
+    // another open tab of the device still uses its mode (ADR-0062 B15).
+    env.modes().reset_for(env.bound_connection());
     match announce(env, note, from.as_ref(), now) {
         Ok(()) => Ok(open_id),
         Err(refusal) => {
             files.swap(previous);
+            env.modes().reset_for(env.bound_connection());
             Err(refusal)
         }
     }

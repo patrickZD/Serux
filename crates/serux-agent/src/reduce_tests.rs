@@ -554,6 +554,25 @@ fn reduce_switching_endpoint_adds_a_notice_and_only_when_idle() {
     .is_empty());
 }
 
+// Maintainer 2026-11-29: picking another model did nothing on screen. The window learns the
+// endpoint only from a snapshot, and a switch that keeps the conversation (ADR-0060) sends no
+// snapshot, so the picker kept the old model. The switch now says which endpoint is in use.
+#[test]
+fn reduce_switching_endpoint_tells_the_window_which_one_is_in_use() {
+    let mut s = State::new("thor-a");
+    let events = control(
+        &mut s,
+        Control::Switched {
+            endpoint: endpoint(),
+        },
+    );
+    let to = events.iter().find_map(|e| match &e.body {
+        EventBody::EndpointChanged { endpoint } => Some(endpoint.id.clone()),
+        _ => None,
+    });
+    assert_eq!(to.as_deref(), Some("main"));
+}
+
 #[test]
 fn reduce_seq_rises_by_one_with_every_event() {
     let mut s = State::new("thor-a");
