@@ -1,6 +1,8 @@
 //! Config, device profiles, sessions, audit, credential store wrapper. See DESIGN.md section 4.2.
 
 pub mod action_output;
+pub mod attach;
+mod attach_io;
 pub mod chat;
 pub mod checkpoint;
 pub mod config;
