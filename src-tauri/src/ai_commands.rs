@@ -32,7 +32,7 @@ use tokio::runtime::Handle;
 
 use crate::ai_approve::{Approvals, RefuseAll};
 use crate::ai_exec::AiExec;
-use crate::ai_reader::{tool_env, AiReader, EnvSource};
+use crate::ai_reader::{tool_env, AiReader, AttachTools, EnvSource};
 use crate::audit_queue::{AuditQueue, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
@@ -313,6 +313,8 @@ struct AppPort {
     /// What the web tools used in this turn; the whole turn shares it.
     web_turn: Arc<serux_agent::web::WebTurn>,
     approvals: Arc<dyn Approvals>,
+    /// The files the FAE attached (ADR-0064).
+    registry: Arc<serux_store::attach::AttachRegistry>,
 }
 
 impl AppPort {
@@ -419,6 +421,7 @@ impl TurnPort for AppPort {
             self.approvals.clone(),
         );
         tools.actions = Some(Arc::new(exec));
+        tools.attachments = Some(Arc::new(AttachTools(self.registry.clone())));
         Ok(tools)
     }
 
@@ -455,6 +458,8 @@ pub struct AppOutbound {
     /// Where the approval card of a command goes. Until the card exists (T139)
     /// it is `RefuseAll`: a command that needs the person is refused.
     approvals: Arc<dyn Approvals>,
+    /// The files the FAE attached while the app runs (ADR-0064).
+    registry: Arc<serux_store::attach::AttachRegistry>,
 }
 
 impl AppOutbound {
@@ -463,7 +468,13 @@ impl AppOutbound {
             env,
             words: Mutex::new(HashMap::new()),
             approvals: Arc::new(RefuseAll),
+            registry: Arc::new(serux_store::attach::AttachRegistry::new()),
         }
+    }
+
+    /// The attachment registry, shared with the commands and the drop handler.
+    pub fn registry(&self) -> Arc<serux_store::attach::AttachRegistry> {
+        self.registry.clone()
     }
 
     /// The same, with `approvals` answering the cards of this app's commands.
@@ -568,6 +579,7 @@ impl Outbound for AppOutbound {
             map,
             web_turn: Arc::default(),
             approvals: self.approvals.clone(),
+            registry: self.registry.clone(),
         }))
     }
 
@@ -625,6 +637,20 @@ impl Outbound for AppOutbound {
         self.env.conversation().stage_device(&device);
         Ok(text)
     }
+
+    fn attachment_head(&self, id: &str) -> Result<serux_agent::file_ref::AttachHead, RefError> {
+        let info = self
+            .registry
+            .info(id, serux_store::attach::ONE_CONVERSATION)
+            .map_err(|_| RefError::Unavailable)?;
+        Ok(serux_agent::file_ref::AttachHead {
+            id: info.token,
+            name: info.name,
+            bytes: info.size,
+            lines: info.lines,
+            head: info.head,
+        })
+    }
 }
 
 /// The user message a send would carry, after redaction, and its size in bytes.
@@ -673,6 +699,10 @@ impl AppOutbound {
                 }
                 Card::Text(quote) => ResolvedRef::Quote(
                     serux_agent::text_ref::check(quote).map_err(|_| PreviewError::Quote)?,
+                ),
+                Card::File(file) => ResolvedRef::File(
+                    self.attachment_head(&file.id)
+                        .map_err(|_| PreviewError::Quote)?,
                 ),
             });
         }
@@ -919,6 +949,11 @@ impl AiState {
     }
 
     /// A new turn starts: the list of this turn's actions starts empty (T142).
+    /// The attachment registry for the commands and the drag-drop handler.
+    pub fn attachments(&self) -> std::sync::Arc<serux_store::attach::AttachRegistry> {
+        self.outbound.registry()
+    }
+
     pub fn begin_turn(&self) {
         self.env.sessions().actions().begin_turn();
     }

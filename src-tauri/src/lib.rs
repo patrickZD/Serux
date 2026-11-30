@@ -11,6 +11,7 @@ pub mod ai_reader;
 pub mod ai_remember;
 pub mod ai_stop;
 pub mod ai_suggest;
+pub mod attach_commands;
 pub mod audit_queue;
 pub mod backlog;
 #[cfg(any(debug_assertions, test))]
@@ -142,6 +143,7 @@ macro_rules! app_handler {
             search_commands::search_set_private_hosts,
             search_commands::search_set_proxy,
             search_commands::search_test,
+            attach_commands::attach_pick,
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,
@@ -196,9 +198,17 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         .find(|w| w.label == "main")
         .ok_or("tauri.conf.json has no main window")?
         .clone();
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let webview = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .enable_clipboard_access()
         .build()?;
+    // DESIGN.md 4.14.8: Rust handles OS file drops. The window gets events
+    // with positions and tokens, never paths (ADR-0064).
+    let handle = app.handle().clone();
+    webview.on_window_event(move |event| {
+        if let tauri::WindowEvent::DragDrop(drag) = event {
+            attach_commands::on_drag_drop(&handle, drag);
+        }
+    });
     Ok(())
 }
 

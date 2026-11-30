@@ -148,6 +148,19 @@ class RealConfigTest(unittest.TestCase):
         lib = (SRC_TAURI / "src" / "lib.rs").read_text(encoding="utf-8")
         self.assertIn("enable_clipboard_access()", lib)
 
+    def test_file_drops_are_handled_in_rust_and_the_window_never_gets_a_path(self):
+        # DESIGN.md 4.14.8, ADR-0064: Tauri's drag-drop handler stays on, Rust
+        # registers the dropped paths and gives the window tokens only.
+        lib = (SRC_TAURI / "src" / "lib.rs").read_text(encoding="utf-8")
+        self.assertNotIn("disable_drag_drop_handler", lib)
+        self.assertIn("DragDrop", lib)
+        window = self.load("tauri.conf.json")["app"]["windows"][0]
+        self.assertIsNot(window.get("dragDropEnabled"), False)
+        attach = (SRC_TAURI / "src" / "attach_commands.rs").read_text(encoding="utf-8")
+        # No command of the module takes a path argument from the window.
+        self.assertNotIn("path: String", attach)
+        self.assertNotIn("paths: Vec<String>", attach)
+
     def test_the_window_gets_no_dialog_or_file_permission_of_its_own(self):
         # The save dialog is opened from the Rust side (DESIGN.md 4.14.6); the
         # plugin is linked but the window is granted nothing from it.

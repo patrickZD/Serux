@@ -1,6 +1,5 @@
 //! Tests of `read_attachment` and `search_attachment` (DESIGN.md 4.17.5, AC-192).
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
