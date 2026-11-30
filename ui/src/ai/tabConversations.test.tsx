@@ -121,6 +121,40 @@ describe("the AI panel draws the conversation of the selected tab", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   });
 
+  it("does not empty cards owned above when the tab changes, only when its conversation is replaced", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", seq: 1, items: [user(1, "question in A")] }), "A");
+    api.setSnapshot(blankSnapshot({ conversation: "cb", seq: 1, items: [user(1, "question in B")] }), "B");
+    const store = createConversationStore(api);
+    let owned: ReferenceCard[] = [card];
+    const panel = (key: ConvKey) => (
+      <AiPanel
+        api={api}
+        store={store}
+        convKey={key}
+        device="thor"
+        connectionOpen
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => undefined}
+        onOpenSettings={() => undefined}
+        references={owned}
+        onReferencesChange={(next) => {
+          owned = next;
+        }}
+      />
+    );
+    const view = render(panel("A"));
+    await screen.findAllByText("question in A");
+
+    view.rerender(panel("B"));
+    await screen.findAllByText("question in B");
+    expect(owned).toEqual([card]);
+
+    act(() => api.emit({ type: "conversation_changed", id: "cb2" }, "B"));
+    expect(owned).toEqual([]);
+  });
+
   it("without a store draws the general conversation only", async () => {
     const api = createFakeAi(blankSnapshot({ items: [user(1, "general")] }));
     render(<Panel api={api} />);

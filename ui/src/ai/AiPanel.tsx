@@ -385,15 +385,19 @@ export function AiPanel(props: AiPanelProps) {
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
-  // The cards belong to the conversation they were collected for: a new or resumed one starts without them.
-  const seenId = useRef<string | null>(null);
+  // The cards belong to the conversation they were collected for: a new or resumed one starts
+  // without them. Another tab's conversation is not a replacement (ADR-0062); the store empties
+  // the cards it keeps itself, so this is for cards owned above.
+  const seen = useRef<{ key: ConvKey; id: string | null }>({ key: conv.convKey, id: null });
   useEffect(() => {
-    if (seenId.current !== null && conversationId !== null && conversationId !== seenId.current) {
+    const was = seen.current;
+    const sameKey = was.key === conv.convKey;
+    if (sameKey && was.id !== null && conversationId !== null && conversationId !== was.id) {
       props.onReferencesChange?.([]);
     }
-    seenId.current = conversationId ?? seenId.current;
+    seen.current = { key: conv.convKey, id: conversationId ?? (sameKey ? was.id : null) };
     // Only a change of the conversation clears; the callback is not a trigger.
-  }, [conversationId]);
+  }, [conversationId, conv.convKey]);
   // The endpoint in use: the conversation's, else the one saved for the device, else the default.
   const saved = options.find((o) => o.id === props.deviceEndpoint);
   const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
