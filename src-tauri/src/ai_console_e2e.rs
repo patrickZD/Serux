@@ -79,6 +79,7 @@ fn start_with(
     private_endpoint(&r);
     let console = console();
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -318,6 +319,7 @@ fn console_e2e_a_silent_console_is_woken_with_enter_and_then_runs_commands() {
     let link: Arc<dyn serux_transport::ByteLink> = console.clone();
     let session = super::attach_link(&r, CONSOLE, link);
     assert_eq!(session.console_state(), ConsoleState::Unknown);
+    r.bind(CONSOLE);
 
     r.send("what is this board").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));

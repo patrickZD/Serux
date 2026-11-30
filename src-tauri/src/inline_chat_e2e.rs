@@ -9,10 +9,12 @@ use std::sync::Arc;
 use serux_agent::{AiEvent, EventBody, Phase};
 use serux_llm::{Reply, ScriptedAdapter};
 
-use super::{answer, has, rig, Collect, Rig, Scripted};
+use super::{add_device_b, answer, has, rig, Collect, Rig, Scripted};
 use crate::ai_commands::Env;
 use crate::conversation_commands::{delete_conversation_in, CommandError};
+use crate::conversation_hub::Key;
 use crate::inline_chat::{InlineChat, MoveError};
+use crate::term_model::TermModel;
 
 struct Inline {
     chat: InlineChat,
@@ -112,7 +114,7 @@ fn inline_moving_to_the_panel_opens_it_there_and_keeps_the_panels_one_in_the_his
     ask(&r, &i, "inline question");
     let inline_id = i.chat.files().active_id().unwrap();
 
-    let moved = i.chat.move_to(&r.ai.conversation()).unwrap();
+    let moved = i.chat.move_to(&r.ai, &None).unwrap();
 
     assert_eq!(moved.snapshot.conversation, inline_id);
     assert_eq!(r.env.files.active_id().as_deref(), Some(inline_id.as_str()));
@@ -134,7 +136,7 @@ fn inline_moving_to_the_panel_opens_it_there_and_keeps_the_panels_one_in_the_his
 fn inline_nothing_to_move_before_the_first_question() {
     let r = rig(vec![]);
     let i = inline(&r, vec![]);
-    assert_eq!(i.chat.move_to(&r.ai.conversation()), Err(MoveError::Empty));
+    assert_eq!(i.chat.move_to(&r.ai, &None), Err(MoveError::Empty));
 }
 
 #[test]
@@ -146,10 +148,7 @@ fn inline_a_running_inline_turn_is_not_moved() {
         .send("q".into(), vec![], Some("thor-a".into()), false)
         .unwrap();
     assert_ne!(i.chat.conversation().snapshot().phase, Phase::Idle);
-    assert_eq!(
-        i.chat.move_to(&r.ai.conversation()),
-        Err(MoveError::InlineBusy)
-    );
+    assert_eq!(i.chat.move_to(&r.ai, &None), Err(MoveError::InlineBusy));
 }
 
 #[test]
@@ -160,10 +159,7 @@ fn inline_the_panel_running_a_turn_keeps_the_inline_chat_where_it_is() {
     ask(&r, &i, "inline question");
     let inline_id = i.chat.files().active_id().unwrap();
 
-    assert_eq!(
-        i.chat.move_to(&r.ai.conversation()),
-        Err(MoveError::PanelBusy)
-    );
+    assert_eq!(i.chat.move_to(&r.ai, &None), Err(MoveError::PanelBusy));
     assert_eq!(
         i.chat.files().active_id().as_deref(),
         Some(inline_id.as_str()),
@@ -209,4 +205,59 @@ fn inline_a_local_terminal_quote_is_redacted_and_marked_human_pty() {
         "redacted before it left: {sent}"
     );
     assert!(sent.contains("source=\\\"human-pty\\\""), "{sent}");
+}
+
+// ---- the tab the inline chat belongs to (ADR-0062 B10, B13) ---------------------
+
+const SSH: &str = "ssh:10-0-0-1";
+const SSH_B: &str = "ssh:10-0-0-2";
+
+/// The rig's connection of `thor-a` and one of `thor-b`, each with a terminal
+/// model, so each can have a tab.
+fn two_tabs(r: &Rig) -> (Key, Key) {
+    add_device_b(r);
+    let models = r.env.sessions.models();
+    models.insert(TermModel::new("thor-a", SSH));
+    models.insert(TermModel::new("thor-b", SSH_B));
+    (Some(SSH.to_owned()), Some(SSH_B.to_owned()))
+}
+
+#[test]
+fn going_from_the_inline_chat_lands_in_the_tab_it_belongs_to() {
+    let r = rig(vec![]);
+    let (a, _) = two_tabs(&r);
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+
+    let moved = i.chat.move_to(&r.ai, &a).unwrap();
+
+    assert_eq!(moved.snapshot.conversation, inline_id);
+    assert_eq!(r.ai.active_id_for(&a), Some(inline_id.clone()));
+    assert_ne!(
+        r.env.files.active_id(),
+        Some(inline_id),
+        "not the general conversation"
+    );
+    assert_eq!(i.chat.files().active_id(), None, "the inline chat let go");
+}
+
+#[test]
+fn going_from_the_inline_chat_to_the_panel_respects_in_use() {
+    let r = rig(vec![]);
+    let (a, b) = two_tabs(&r);
+    let i = inline(&r, vec![answer()]);
+    ask(&r, &i, "inline question");
+    let inline_id = i.chat.files().active_id().unwrap();
+    // Tab b opened it behind the inline chat's back, as a resume slipping in
+    // between the inline chat letting go and the move would.
+    r.ai.resume(&b, &inline_id, None, &[]).expect("b opened it");
+
+    assert_eq!(i.chat.move_to(&r.ai, &a), Err(MoveError::InUse));
+    assert_eq!(
+        i.chat.files().active_id(),
+        Some(inline_id.clone()),
+        "the inline chat keeps it"
+    );
+    assert_ne!(r.ai.active_id_for(&a), Some(inline_id));
 }

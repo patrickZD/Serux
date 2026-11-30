@@ -198,6 +198,10 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
             .collect()
     }
 
+    fn is_bound(&self) -> bool {
+        self.source.bound_connection().is_some()
+    }
+
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
         self.in_scope(connection)?;
         let read = self

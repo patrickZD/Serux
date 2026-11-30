@@ -104,8 +104,11 @@ fn row_line(row: &ConnectionRow) -> String {
 
 fn list(env: &ToolEnv, max: u64) -> ToolOutput {
     let rows = env.reader.list(&env.device);
+    // A bound conversation lists its one connection (ADR-0062 B2).
     let mut text = if rows.is_empty() {
         "本设备当前没有打开的连接。".to_owned()
+    } else if env.reader.is_bound() {
+        "本对话的连接：".to_owned()
     } else {
         "本设备的连接：".to_owned()
     };

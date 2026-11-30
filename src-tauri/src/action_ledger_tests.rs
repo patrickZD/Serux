@@ -250,3 +250,19 @@ fn an_action_stays_its_conversations_after_the_next_turn_begins() {
     seen(&l, Some("B"), "a1", EventType::ActionProposed);
     assert!(l.proposed_by("a1", "A") && !l.proposed_by("a1", "B"));
 }
+
+// The owners live as long as the app; a device session that ends takes the
+// owners of its actions with it, so the map does not grow for good. Its
+// action ids cannot be read back from a closed session anyway.
+#[test]
+fn owners_of_a_closed_device_session_are_forgotten() {
+    let l = ActionLedger::default();
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    let other = in_conv(Some("B"), "b1", EventType::ActionProposed, json!({}));
+    l.observe_entry("thor-b", EventType::ActionProposed, &other);
+
+    l.session_ended("thor");
+
+    assert!(!l.proposed_by("a1", "A"), "the ended session's");
+    assert!(l.proposed_by("b1", "B"), "another device's stay");
+}

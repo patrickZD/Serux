@@ -16,9 +16,11 @@ use serux_agent::{Conversation, Phase, ResumeError, ResumeOutcome, ToolScope};
 use serux_store::credential::{CredentialError, CredentialVault};
 use tokio::runtime::Handle;
 
-use crate::ai_commands::{AppOutbound, AppProviders, Env};
+use crate::ai_commands::{AiState, AppOutbound, AppProviders, Env};
 use crate::audit_queue::AuditQueue;
 use crate::catalog::CatalogState;
+use crate::conversation_commands::{CommandError, ResumeRefusal};
+use crate::conversation_hub::Key;
 use crate::conversation_sink::{AppSink, ConversationFiles};
 use crate::device_session::DeviceSessions;
 
@@ -87,6 +89,18 @@ pub enum MoveError {
     PanelBusy,
     /// The side panel could not open it. It stays in the history.
     Failed,
+    /// Another tab has the conversation open (ADR-0062 B10). Nothing moved.
+    InUse,
+}
+
+/// What the hub's refusal means for the move. A key that is no open
+/// connection (the tab closed meanwhile) fails like any other resume error.
+fn move_error(refusal: ResumeRefusal) -> MoveError {
+    match refusal {
+        ResumeRefusal::Files(CommandError::InUse) => MoveError::InUse,
+        ResumeRefusal::Resume(ResumeError::Busy) => MoveError::PanelBusy,
+        _ => MoveError::Failed,
+    }
 }
 
 /// The one inline chat of the running app.
@@ -137,10 +151,15 @@ impl InlineChat {
         &self.files
     }
 
-    /// Open the inline chat's conversation in the side panel (spec Q14). Its files
-    /// are let go first, so the two never write to one directory; then the panel
-    /// resumes it, with the model the inline chat used. The inline chat starts over.
-    pub fn move_to(&self, panel: &Conversation) -> Result<ResumeOutcome, MoveError> {
+    /// Open the inline chat's conversation in the side panel of the tab `key`
+    /// (spec Q14): the tab the selection was made in, or the general
+    /// conversation for a local terminal (ADR-0062 B13). It goes through the
+    /// hub's resume gate: another tab holding it is `InUse`, a running tab is
+    /// `PanelBusy`, and only then are the inline chat's files let go, so the
+    /// two never write to one directory and no tab takes it in between. The
+    /// tab resumes it with the model the inline chat used; the inline chat
+    /// starts over.
+    pub fn move_to(&self, ai: &AiState, key: &Key) -> Result<ResumeOutcome, MoveError> {
         let snapshot = self.conversation.snapshot();
         if snapshot.phase != Phase::Idle {
             return Err(MoveError::InlineBusy);
@@ -148,23 +167,16 @@ impl InlineChat {
         if self.files.active_id().as_deref() != Some(snapshot.conversation.as_str()) {
             return Err(MoveError::Empty);
         }
-        if panel.snapshot().phase != Phase::Idle {
-            return Err(MoveError::PanelBusy);
-        }
         let endpoint = snapshot.endpoint.map(|e| e.id);
-        self.conversation.new_chat();
-        panel
-            .resume(&snapshot.conversation, endpoint.as_deref())
-            .map_err(|e| match e {
-                ResumeError::Busy => MoveError::PanelBusy,
-                _ => MoveError::Failed,
-            })
+        let release = || self.conversation.new_chat();
+        ai.resume_then(key, &snapshot.conversation, endpoint.as_deref(), release)
+            .map_err(move_error)
     }
 }
 
 mod commands {
     use super::*;
-    use crate::ai_commands::{AiState, ChannelSink};
+    use crate::ai_commands::ChannelSink;
     use serux_agent::{AiEvent, Card, OpError, Snapshot};
     use tauri::ipc::Channel;
     use tauri::State;
@@ -232,15 +244,16 @@ mod commands {
         inline.conversation().new_chat();
     }
 
-    /// "Move to the side panel" (spec Q14).
+    /// "Move to the side panel" (spec Q14), into the tab `key` the inline chat
+    /// belongs to; none is the general conversation.
     #[tauri::command]
     pub async fn inline_to_panel(
+        key: Option<String>,
         inline: State<'_, InlineChat>,
         ai: State<'_, AiState>,
     ) -> Result<ResumeOutcome, MoveError> {
-        let panel = ai.conversation();
-        let inline = inline.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || inline.move_to(&panel))
+        let (ai, inline) = (ai.inner().clone(), inline.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || inline.move_to(&ai, &key))
             .await
             .unwrap_or(Err(MoveError::Failed))
     }

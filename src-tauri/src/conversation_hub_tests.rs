@@ -101,8 +101,7 @@ fn watch(r: &Rig, k: &Key) -> Collect {
 }
 
 fn say(r: &Rig, k: &Key, text: &str) {
-    r.ai.send_tab(k, text.into(), vec![], Some("thor-a".into()), false)
-        .unwrap();
+    r.ai.send_tab(k, text.into(), vec![], false).unwrap();
 }
 
 fn say_and_finish(r: &Rig, k: &Key, events: &Collect, text: &str) {
@@ -148,7 +147,7 @@ fn an_unknown_key_is_refused_and_creates_nothing() {
             .unwrap_err();
     assert_eq!(err, KeyError::UnknownConnection);
     let sent =
-        r.ai.send_tab(&key("ssh:99-9-9-9"), "hi".into(), vec![], None, false);
+        r.ai.send_tab(&key("ssh:99-9-9-9"), "hi".into(), vec![], false);
     assert_eq!(sent, Err(serux_agent::OpError::Closed));
     assert!(r.ai.conversation_for(&key("ssh:99-9-9-9")).is_none());
     assert_eq!(r.ai.open_keys(), vec![None]);

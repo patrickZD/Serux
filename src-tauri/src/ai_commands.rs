@@ -999,51 +999,59 @@ impl AiState {
 
     /// Send into the tab of `key`, making it when the key is a new open one.
     /// A refused key is `OpError::Closed`: there is no conversation to send to.
-    /// A tab's device is its connection's, whatever `device` the window sent;
-    /// the general conversation takes the window's.
+    /// The device comes from the key alone (`device_for`).
     pub fn send_tab(
         &self,
         key: &Key,
         text: String,
         refs: Vec<Card>,
-        device: Option<String>,
         confirm_large: bool,
     ) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
-        let device = self.device_for(key, device).ok_or(OpError::Closed)?;
+        let device = self.device_for(key).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
         tab.conversation.send(text, refs, device, confirm_large)
     }
 
-    /// The device a message of `key` is about (ADR-0062 B2): for a tab, the
-    /// device of its connection, read now, so the window's word does not count;
-    /// `None` when that connection is gone. For the general conversation, the
-    /// window's `device`.
-    fn device_for(&self, key: &Key, device: Option<String>) -> Option<Option<String>> {
+    /// The device a message of `key` is about (ADR-0062 B1, B2): for a tab,
+    /// the device of its connection, read now; `None` when that connection is
+    /// gone. The general conversation has no device (`Some(None)`), whatever
+    /// tab the window has selected, so it touches none (AC-190, RL-26).
+    fn device_for(&self, key: &Key) -> Option<Option<String>> {
         match key {
-            None => Some(device),
+            None => Some(None),
             Some(k) => self.hub.sessions().models().device_of(k).map(Some),
         }
     }
 
-    /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
-    /// writes no audit event, touches no conversation file.
+    /// What the next message of `key` would carry, redacted (F-CTX-04). Sends
+    /// nothing, writes no audit event, touches no conversation file.
     /// Blocking (credential store, record file).
     pub fn preview(
         &self,
-        device: Option<&str>,
+        key: &Key,
         text: &str,
         refs: &[Card],
     ) -> Result<PreviewText, PreviewError> {
-        let tab = self.hub.general();
-        let last = tab.conversation.last_context();
-        tab.outbound.preview(last.as_deref(), device, text, refs)
+        let (outbound, last, device) = self.preview_parts(key).ok_or(PreviewError::Unavailable)?;
+        outbound.preview(last.as_deref(), device.as_deref(), text, refs)
     }
 
-    /// The pieces a command needs to run `preview` on a blocking thread.
-    fn preview_parts(&self, key: &Key) -> Option<(Arc<AppOutbound>, Option<String>)> {
+    /// What `preview` needs, so a command can run it on a blocking thread:
+    /// the outbound, the last context block and the device `send_tab` would
+    /// use, so the preview stays the message. `None` for a refused key or a
+    /// tab whose connection is gone.
+    fn preview_parts(
+        &self,
+        key: &Key,
+    ) -> Option<(Arc<AppOutbound>, Option<String>, Option<String>)> {
         let tab = self.hub.ensure(key).ok()?;
-        Some((tab.outbound.clone(), tab.conversation.last_context()))
+        let device = self.device_for(key)?;
+        Some((
+            tab.outbound.clone(),
+            tab.conversation.last_context(),
+            device,
+        ))
     }
 
     pub(crate) fn env(&self) -> &Arc<dyn Env> {
@@ -1085,8 +1093,8 @@ impl AiState {
         self.hub.all()
     }
 
-    /// The tabs a mode change of `device` is told to: the general conversation
-    /// and every open tab of the device (ADR-0062 B11).
+    /// The tabs a mode change of `device` is told to: every open tab of the
+    /// device (ADR-0062 B11). The general conversation has no device.
     pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
         self.hub.mode_tabs(device)
     }
@@ -1101,6 +1109,18 @@ impl AiState {
         elsewhere: &[&ConversationFiles],
     ) -> Result<serux_agent::ResumeOutcome, crate::conversation_commands::ResumeRefusal> {
         self.hub.resume(key, id, endpoint_id, elsewhere)
+    }
+
+    /// Resume `id` into the tab of `key`, calling `release` just before the
+    /// switch; see `ConversationHub::resume_then`. Blocking (disk, redactor).
+    pub fn resume_then(
+        &self,
+        key: &Key,
+        id: &str,
+        endpoint_id: Option<&str>,
+        release: impl FnOnce(),
+    ) -> Result<serux_agent::ResumeOutcome, crate::conversation_commands::ResumeRefusal> {
+        self.hub.resume_then(key, id, endpoint_id, &[], release)
     }
 }
 
@@ -1131,18 +1151,17 @@ mod commands {
         ai.detach(channel_id);
     }
 
-    /// `device` is the device of the current tab, if there is one.
+    /// The device is the tab's connection's; the general conversation has none
+    /// (ADR-0062 B1). A `device` the window still sends is ignored.
     #[tauri::command]
     pub fn ai_send(
         key: Option<String>,
-        device: Option<String>,
         text: String,
         refs: Vec<Card>,
         confirm_large: bool,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        let device = device.filter(|d| !d.is_empty());
-        ai.send_tab(&key, text, refs, device, confirm_large)
+        ai.send_tab(&key, text, refs, confirm_large)
     }
 
     /// What the next `ai_send` with the same arguments would carry, redacted.
@@ -1150,17 +1169,12 @@ mod commands {
     #[tauri::command]
     pub async fn ai_preview(
         key: Option<String>,
-        device: Option<String>,
         text: String,
         refs: Vec<Card>,
         ai: State<'_, AiState>,
     ) -> Result<PreviewText, PreviewError> {
-        let device = device.filter(|d| !d.is_empty());
-        let (outbound, last) = ai.preview_parts(&key).ok_or(PreviewError::Unavailable)?;
-        // The device `ai_send` would use, so the preview stays the message.
-        let device = ai
-            .device_for(&key, device)
-            .ok_or(PreviewError::Unavailable)?;
+        let parts = ai.preview_parts(&key);
+        let (outbound, last, device) = parts.ok_or(PreviewError::Unavailable)?;
         tauri::async_runtime::spawn_blocking(move || {
             outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
         })

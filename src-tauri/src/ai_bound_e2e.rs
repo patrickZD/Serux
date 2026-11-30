@@ -12,14 +12,14 @@ use serde_json::{json, Value};
 use serux_agent::actions::{ActionRunner, OutputFail};
 use serux_agent::ports::Outbound;
 use serux_agent::tools::{ReadActionOutput, NOT_THIS_CONVERSATION};
-use serux_agent::OpError;
+use serux_agent::{Card, OpError};
 use serux_llm::Reply;
 use serux_store::meta::ConnectionConfig as Cfg;
 use time::macros::datetime;
 
 use super::super::{
-    add_device_b, answer, completed_turns, private_endpoint, rig_with, user_text_of_request,
-    Collect, Rig,
+    add_device_b, answer, card, completed_turns, private_endpoint, rig_with,
+    two_devices_with_records, user_text_of_request, Collect, Rig,
 };
 use super::audit_e2e::open_shell;
 use super::{
@@ -55,12 +55,10 @@ fn watch(r: &Rig, k: &Key) -> Collect {
 }
 
 /// Sends `text` into the tab of `k` as the window does and waits for the turn
-/// to end. The window's device is `device`.
-fn turn_in(r: &Rig, k: &Key, events: &Collect, device: Option<&str>, text: &str) {
+/// to end.
+fn turn_in(r: &Rig, k: &Key, events: &Collect, text: &str) {
     let before = completed_turns(&events.0.lock().unwrap());
-    let device = device.map(str::to_owned);
-    r.ai.send_tab(k, text.into(), vec![], device, false)
-        .expect("send");
+    r.ai.send_tab(k, text.into(), vec![], false).expect("send");
     let ended = r.rt.block_on(async {
         for _ in 0..3000 {
             if completed_turns(&events.0.lock().unwrap()) > before {
@@ -135,8 +133,8 @@ fn run_command_send_keys_wait_for_login_refuse_another_connection_and_send_nothi
     let (ev_ssh, ev_com) = (watch(&r, &ssh), watch(&r, &com));
 
     // The SSH tab reaches for the serial line, the serial tab for SSH.
-    turn_in(&r, &ssh, &ev_ssh, Some("thor-a"), "use the serial line");
-    turn_in(&r, &com, &ev_com, Some("thor-a"), "use ssh");
+    turn_in(&r, &ssh, &ev_ssh, "use the serial line");
+    turn_in(&r, &com, &ev_com, "use ssh");
 
     all_refused(&r, 1, 4);
     all_refused(&r, 3, 4);
@@ -194,7 +192,7 @@ fn an_unknown_connection_and_a_foreign_one_get_the_same_refusal() {
     let ssh = key(SSH_ID);
     let events = watch(&r, &ssh);
 
-    turn_in(&r, &ssh, &events, Some("thor-a"), "try them all");
+    turn_in(&r, &ssh, &events, "try them all");
 
     all_refused(&r, 1, 8);
     assert!(serial.written().is_empty(), "{:?}", sent(&serial));
@@ -213,7 +211,7 @@ fn list_connections_of_a_bound_tab_names_its_connection_only() {
     let ssh = key(SSH_ID);
     let events = watch(&r, &ssh);
 
-    turn_in(&r, &ssh, &events, Some("thor-a"), "what is open?");
+    turn_in(&r, &ssh, &events, "what is open?");
 
     let (_, text, is_error) = &tool_results(&r, 1)[0];
     assert!(!is_error, "{text}");
@@ -241,22 +239,23 @@ fn read_action_output_of_another_conversation_is_refused() {
         answer(),
     ]);
     let _server = attach_ssh(&r);
-    // The general conversation and the SSH tab each run the same command.
-    r.send("show the big log").unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-    let general = action_id_of(&tool_results(&r, 1)[0].1);
+    // Two conversations of the SSH tab, one after "new conversation", run the
+    // same command. (The general conversation has no device to run it on.)
     let ssh = key(SSH_ID);
     let events = watch(&r, &ssh);
-    turn_in(&r, &ssh, &events, Some("thor-a"), "show it here too");
+    turn_in(&r, &ssh, &events, "show the big log");
+    let earlier = action_id_of(&tool_results(&r, 1)[0].1);
+    r.ai.conversation_for(&ssh).expect("tab").new_chat();
+    turn_in(&r, &ssh, &events, "show it here too");
     let own = action_id_of(&tool_results(&r, 3)[0].1);
     // A later turn starts a new list of actions; the earlier one stays its own.
-    turn_in(&r, &ssh, &events, Some("thor-a"), "and now?");
+    turn_in(&r, &ssh, &events, "and now?");
 
     let env = r.ai.tab(&ssh).expect("tab").env.clone();
     let runner = AiExec::new(env, Arc::new(Plain), Arc::new(RefuseAll));
     let window = runner.read_output("thor-a", &read_back(&own));
     assert!(window.is_ok(), "{window:?}");
-    let other = runner.read_output("thor-a", &read_back(&general));
+    let other = runner.read_output("thor-a", &read_back(&earlier));
     let missing = runner.read_output("thor-a", &read_back("act-000000000000"));
     assert_eq!(other.unwrap_err(), OutputFail::NoSuchAction);
     assert_eq!(missing.unwrap_err(), OutputFail::NoSuchAction);
@@ -314,8 +313,10 @@ fn context_names_only_the_bound_connection() {
     let events = watch(&r, &ssh);
 
     assert_eq!(context_ids(&r, &ssh), [SSH_ID]);
-    assert_eq!(context_ids(&r, &None).len(), 2, "the general one as before");
-    turn_in(&r, &ssh, &events, Some("thor-a"), "what is this board?");
+    // The general tab's outbound is not scoped to a connection; its
+    // conversation never asks it about a device (`without_device`, B1).
+    assert_eq!(context_ids(&r, &None).len(), 2, "unscoped outbound");
+    turn_in(&r, &ssh, &events, "what is this board?");
     let text = user_text_of_request(&r, 0);
     assert!(text.contains(&format!("connection: id={SSH_ID}")), "{text}");
     assert!(!text.contains(CONSOLE), "{text}");
@@ -330,11 +331,11 @@ fn another_connection_opening_adds_no_context_to_a_bound_tab() {
         .insert(TermModel::new("thor-a", SSH_ID));
     let ssh = key(SSH_ID);
     let events = watch(&r, &ssh);
-    turn_in(&r, &ssh, &events, Some("thor-a"), "first");
+    turn_in(&r, &ssh, &events, "first");
     assert!(user_text_of_request(&r, 0).contains("<serux_context>"));
 
     open_com(&r);
-    turn_in(&r, &ssh, &events, Some("thor-a"), "second");
+    turn_in(&r, &ssh, &events, "second");
 
     let text = user_text_of_request(&r, 1);
     assert!(!text.contains("<serux_context>"), "{text}");
@@ -353,7 +354,7 @@ fn a_bound_send_takes_the_device_of_its_connection_not_the_windows() {
     let ssh = key(SSH_ID);
     let events = watch(&r, &ssh);
 
-    turn_in(&r, &ssh, &events, Some("thor-b"), "which board?");
+    turn_in(&r, &ssh, &events, "which board?");
 
     let text = user_text_of_request(&r, 0);
     assert!(text.contains("device: Thor A"), "{text}");
@@ -372,9 +373,165 @@ fn a_key_naming_a_closed_connection_is_refused_on_send() {
     // The connection is gone; the tab has not been closed yet.
     r.env.sessions.models().remove(CONSOLE);
 
-    let sent =
-        r.ai.send_tab(&com, "hello".into(), vec![], Some("thor-a".into()), false);
+    let sent = r.ai.send_tab(&com, "hello".into(), vec![], false);
 
     assert_eq!(sent, Err(OpError::Closed));
     assert!(r.adapter.requests().is_empty(), "nothing went to the model");
+}
+
+// ---- the general conversation (B1, AC-190) -------------------------------------
+
+/// Every tool that touches a device, once each, on the serial line of `thor-a`.
+fn every_device_tool() -> Reply {
+    let c = CONSOLE;
+    let run =
+        json!({"connection": c, "command": "uname -a", "purpose": "p", "expected_effect": "e"});
+    calls(&[
+        ("list", "list_connections", "{}".to_owned()),
+        (
+            "read",
+            "read_terminal",
+            json!({"connection": c, "view": "screen"}).to_string(),
+        ),
+        (
+            "search",
+            "search_terminal",
+            json!({"connection": c, "pattern": "login"}).to_string(),
+        ),
+        ("run", "run_command", run.to_string()),
+        (
+            "keys",
+            "send_keys",
+            json!({"connection": c, "purpose": "p", "keys": ["enter"]}).to_string(),
+        ),
+        (
+            "wait",
+            "wait_for",
+            json!({"connection": c, "quiet_ms": 50}).to_string(),
+        ),
+        (
+            "login",
+            "login",
+            json!({"connection": c, "credential_ref": "thor-root"}).to_string(),
+        ),
+        (
+            "output",
+            "read_action_output",
+            json!({"action_id": "act-000000000000"}).to_string(),
+        ),
+    ])
+}
+
+#[test]
+fn the_general_conversation_has_no_device_tools_whatever_the_window_sends() {
+    let r = rig(vec![every_device_tool(), answer()]);
+    let serial = console();
+    attach(&r, &serial);
+
+    // A device is named for the general conversation: it must not take it.
+    r.ai.conversation()
+        .send(
+            "look at the board".into(),
+            vec![],
+            Some("thor-a".into()),
+            false,
+        )
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let results = tool_results(&r, 1);
+    assert_eq!(results.len(), 8, "{results:?}");
+    for (id, text, is_error) in &results {
+        assert!(*is_error, "{id}: {text}");
+        assert!(text.starts_with("错误：no_device。"), "{id}: {text}");
+    }
+    assert!(serial.written().is_empty(), "{:?}", sent(&serial));
+    assert!(action_events(&r).is_empty(), "{:?}", action_events(&r));
+    let text = user_text_of_request(&r, 0);
+    assert!(
+        !text.contains("<serux_context>"),
+        "no device to name: {text}"
+    );
+}
+
+#[test]
+fn a_bound_list_connections_says_this_conversations_connection() {
+    let list = calls(&[("list", "list_connections", "{}".to_owned())]);
+    let r = rig(vec![list, answer()]);
+    open_com(&r);
+    let com = key(CONSOLE);
+    let events = watch(&r, &com);
+
+    turn_in(&r, &com, &events, "what is open?");
+
+    let (_, text, is_error) = &tool_results(&r, 1)[0];
+    assert!(!is_error, "{text}");
+    assert!(text.starts_with("本对话的连接："), "{text}");
+}
+
+// ---- reference cards (B6) ------------------------------------------------------
+
+/// Sends `text` with `cards` into the tab of `k` and waits for the turn.
+fn quote_in(r: &Rig, k: &Key, events: &Collect, text: &str, cards: Vec<Card>) {
+    let before = completed_turns(&events.0.lock().unwrap());
+    r.ai.send_tab(k, text.into(), cards, false).expect("send");
+    let ended = r.rt.block_on(async {
+        for _ in 0..3000 {
+            if completed_turns(&events.0.lock().unwrap()) > before {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        false
+    });
+    assert!(ended, "the turn never ended");
+}
+
+#[test]
+fn a_reference_card_still_reaches_the_model_from_the_general_conversation() {
+    let r = rig(vec![answer()]);
+    two_devices_with_records(&r);
+    let quoted = Card::Record(card(Some("thor-a"), "ssh:10-0-0-1"));
+    let events = watch(&r, &None);
+
+    quote_in(&r, &None, &events, "what is this?", vec![quoted]);
+
+    let text = user_text_of_request(&r, 0);
+    assert!(
+        text.contains("alpha-a") && text.contains("beta-a"),
+        "{text}"
+    );
+    assert!(!text.contains("<serux_context>"), "{text}");
+}
+
+#[test]
+fn a_bound_tab_can_quote_another_connection_by_reference() {
+    let r = rig(vec![answer()]);
+    two_devices_with_records(&r);
+    open_com(&r);
+    let com = key(CONSOLE);
+    let events = watch(&r, &com);
+    let cards = vec![
+        // The SSH line of the same device, and a connection of `thor-b`.
+        Card::Record(card(Some("thor-a"), "ssh:10-0-0-1")),
+        Card::Record(card(Some("thor-b"), OTHER_DEVICE)),
+    ];
+
+    quote_in(&r, &com, &events, "compare these", cards);
+
+    let text = user_text_of_request(&r, 0);
+    assert!(
+        text.contains("alpha-a") && text.contains("beta-a"),
+        "{text}"
+    );
+    assert!(
+        text.contains("alpha-b") && text.contains("beta-b"),
+        "{text}"
+    );
+    // The context still names the bound connection only (B3).
+    assert!(
+        text.contains(&format!("connection: id={CONSOLE}")),
+        "{text}"
+    );
+    assert!(!text.contains("connection: id=ssh:"), "{text}");
 }

@@ -13,7 +13,7 @@ use serux_console::testkit::FakeConsole;
 use serux_llm::{ContentBlock, Reply};
 
 use super::super::{answer, completed_turns, private_endpoint, rig_with, Rig};
-use super::{attach, run_call, sent};
+use super::{attach, run_call, sent, CONSOLE};
 use crate::ai_approve::RefuseAll;
 use crate::checkpoint_commands::{run_rollback, RollbackError};
 
@@ -21,6 +21,7 @@ fn start(replies: Vec<Reply>, console: Arc<FakeConsole>) -> (Rig, Arc<FakeConsol
     let r = rig_with(replies, Arc::new(RefuseAll));
     private_endpoint(&r);
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -30,7 +31,7 @@ fn say(r: &Rig, text: &str, turns: usize) {
 }
 
 fn id_of(r: &Rig) -> String {
-    r.env.files.active_id().expect("an open conversation")
+    r.ai.active_id_for(&r.key()).expect("an open conversation")
 }
 
 /// Every text and tool result of one request's history, joined.
@@ -90,14 +91,14 @@ fn chat_text(r: &Rig) -> String {
 fn rollback_e2e_the_console_gets_nothing_more_and_the_audit_only_grows() {
     let (r, console) = three_messages();
     let id = id_of(&r);
-    let list = r.env.files.checkpoint_list(&id).unwrap();
+    let list = r.tab().files().checkpoint_list(&id).unwrap();
     assert!(list.len() >= 3, "a checkpoint per message: {list:?}");
     let written = console.written();
     let device_before = device_types(&r);
     let chat_before = chat_text(&r);
     let conv_before = r.lines("events.jsonl");
 
-    let reply = run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[1].id).unwrap();
+    let reply = run_rollback(r.tab().files(), &r.conv(), &id, &list[1].id).unwrap();
 
     assert!(reply.impact.messages >= 2, "{:?}", reply.impact);
     assert_eq!(console.written(), written, "no byte reached the console");
@@ -123,8 +124,8 @@ fn rollback_e2e_the_console_gets_nothing_more_and_the_audit_only_grows() {
 fn rollback_e2e_the_next_request_does_not_hold_the_folded_entries() {
     let (r, _console) = three_messages();
     let id = id_of(&r);
-    let list = r.env.files.checkpoint_list(&id).unwrap();
-    run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[1].id).unwrap();
+    let list = r.tab().files().checkpoint_list(&id).unwrap();
+    run_rollback(r.tab().files(), &r.conv(), &id, &list[1].id).unwrap();
 
     say(&r, "fourth question", 4);
 
@@ -140,10 +141,10 @@ fn rollback_e2e_the_next_request_does_not_hold_the_folded_entries() {
 fn rollback_e2e_a_point_inside_the_folded_range_is_refused() {
     let (r, _console) = three_messages();
     let id = id_of(&r);
-    let list = r.env.files.checkpoint_list(&id).unwrap();
-    run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[1].id).unwrap();
+    let list = r.tab().files().checkpoint_list(&id).unwrap();
+    run_rollback(r.tab().files(), &r.conv(), &id, &list[1].id).unwrap();
 
-    let again = run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[2].id);
+    let again = run_rollback(r.tab().files(), &r.conv(), &id, &list[2].id);
 
     assert!(matches!(again, Err(RollbackError::Files(_))), "{again:?}");
 }
@@ -168,10 +169,10 @@ fn rollback_e2e_a_running_turn_refuses_with_busy_and_stop_makes_it_possible() {
         false
     });
     assert!(reached, "the command never reached the console");
-    let list = r.env.files.checkpoint_list(&id).unwrap();
+    let list = r.tab().files().checkpoint_list(&id).unwrap();
     let chat_before = chat_text(&r);
 
-    let busy = run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[1].id);
+    let busy = run_rollback(r.tab().files(), &r.conv(), &id, &list[1].id);
     assert!(
         matches!(busy, Err(RollbackError::Resume(ResumeError::Busy))),
         "{busy:?}"
@@ -185,7 +186,7 @@ fn rollback_e2e_a_running_turn_refuses_with_busy_and_stop_makes_it_possible() {
     );
     assert_eq!(chat_text(&r), chat_before, "nothing was folded");
 
-    let _ = r.ai.stop(false);
-    let done = run_rollback(&r.env.files, &r.ai.conversation(), &id, &list[1].id);
+    let _ = r.ai.stop_for(&r.key(), false);
+    let done = run_rollback(r.tab().files(), &r.conv(), &id, &list[1].id);
     assert!(done.is_ok(), "{done:?}");
 }

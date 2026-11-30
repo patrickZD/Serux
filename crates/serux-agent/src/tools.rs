@@ -112,9 +112,15 @@ pub struct ToolOutput {
 /// files; the tools call them inside `spawn_blocking`. A connection outside the
 /// conversation's scope and one that does not exist both answer
 /// `NotThisConversation`. The scope is the app's to know: a bound conversation
-/// sees one connection, the general one every connection of `device`.
+/// sees one connection, an unbound one (the inline chat's) every connection
+/// of `device`. The general conversation has no device and no reader.
 pub trait TerminalReader: Send + Sync + 'static {
     fn list(&self, device: &str) -> Vec<ConnectionRow>;
+    /// The conversation is bound to one terminal tab (ADR-0062 B2), so the
+    /// list is of this conversation's connection, not of the device's.
+    fn is_bound(&self) -> bool {
+        false
+    }
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail>;
     fn lines(
         &self,

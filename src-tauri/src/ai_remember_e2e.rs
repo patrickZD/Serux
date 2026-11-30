@@ -82,6 +82,7 @@ fn start(person: Arc<Person>) -> (Rig, Arc<FakeConsole>) {
         .with_command("mkdir /tmp/a", "")
         .with_command("mkdir /tmp/b", "");
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -118,10 +119,10 @@ fn ai_remember_e2e_a_new_chat_forgets_the_session_choice() {
     let (r, _console) = start(person.clone());
     r.send("make a folder").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
-    assert_eq!(r.env.files.session_rules().len(), 1);
+    assert_eq!(r.tab().files().session_rules().len(), 1);
 
-    r.ai.conversation().new_chat();
-    assert!(r.env.files.session_rules().is_empty());
+    r.conv().new_chat();
+    assert!(r.tab().files().session_rules().is_empty());
 }
 
 #[test]

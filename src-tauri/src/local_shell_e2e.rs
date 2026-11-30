@@ -120,6 +120,8 @@ fn local_shell_e2e_the_read_tools_never_return_the_local_terminal() {
     let device = connect(&r);
     device.link.push_rx(b"device line one\r\n");
     r.rt.block_on(async { tokio::time::sleep(Duration::from_millis(80)).await });
+    // The device's tab: its tools read the device and never the local shell.
+    r.bind(CONSOLE);
 
     r.send("what is on the boards?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
@@ -137,6 +139,40 @@ fn local_shell_e2e_the_read_tools_never_return_the_local_terminal() {
         assert!(!text.contains("Local test"), "{id}: {text}");
     }
     assert!(results[3].2, "a read of the local id is an error");
+    shells.close_all();
+}
+
+/// ADR-0062 B1, RL-20, RL-26: a local terminal tab uses the general
+/// conversation, which has no device. Every read is `no_device` and none
+/// returns the local terminal's text, whatever device the general
+/// conversation is handed.
+#[test]
+fn the_general_conversation_cannot_read_a_local_shell() {
+    let (shells, _terminals, opened, seen) = shell_with_canary();
+    assert!(seen.contains(LOCAL_CANARY), "control: the shell printed it");
+    let r = rig(vec![read_calls(&opened.id), answer()]);
+    private_endpoint(&r);
+    let device = connect(&r);
+    device.link.push_rx(b"device line one\r\n");
+    r.rt.block_on(async { tokio::time::sleep(Duration::from_millis(80)).await });
+
+    r.ai.conversation()
+        .send(
+            "what is on this computer?".into(),
+            vec![],
+            Some("thor-a".into()),
+            false,
+        )
+        .unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let results = tool_results(&r);
+    assert_eq!(results.len(), 4, "{results:?}");
+    for (id, text, is_error) in &results {
+        assert!(*is_error, "{id}: {text}");
+        assert!(text.starts_with("错误：no_device。"), "{id}: {text}");
+        assert!(!text.contains(LOCAL_CANARY), "{id}: {text}");
+    }
     shells.close_all();
 }
 

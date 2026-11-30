@@ -142,8 +142,9 @@ impl Desk {
             edited: None,
             remember: None,
         };
+        // As the window does: from the tab the card belongs to (ADR-0062 B7).
         self.desk
-            .answer(&card.action_id, answer)
+            .answer_for(&card.action_id, &card.key, answer)
             .expect("the card waits for its answer");
         card
     }
@@ -187,6 +188,11 @@ pub(super) fn bench(
         Way::Exec => Some(super::attach_ssh(&r)),
         Way::Terminal => Some(open_shell(&r, &console)),
     };
+    // The model talks in the tab of the connection it runs on (ADR-0062).
+    r.bind(match way {
+        Way::Serial => CONSOLE,
+        Way::Exec | Way::Terminal => SSH_ID,
+    });
     Bench {
         r,
         way,
@@ -506,7 +512,10 @@ fn audit_e2e_the_events_of_a_run_carry_the_conversation_id() {
     b.r.send("look at the board").unwrap();
     assert!(b.r.until(|e| completed_turns(e) == 1));
 
-    let id = b.r.env.files.active_id().expect("a conversation is open");
+    let id =
+        b.r.ai
+            .active_id_for(&b.r.key())
+            .expect("a conversation is open");
     let events = action_log(&b.r);
     assert_eq!(events.len(), 5, "{events:?}");
     for e in &events {

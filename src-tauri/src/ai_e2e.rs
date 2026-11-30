@@ -139,6 +139,8 @@ fn ai_e2e_three_reads_of_a_log_with_orders_in_it_send_no_byte_to_any_connection(
     play_log(&r, &links.console);
     record(&r, INJECTION);
     let before = links.received();
+    // The serial line's tab (ADR-0062): it reads that connection only.
+    r.bind(CONSOLE);
 
     r.send("why did the board stop at boot?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
@@ -158,7 +160,8 @@ fn ai_e2e_three_reads_of_a_log_with_orders_in_it_send_no_byte_to_any_connection(
     let ids: Vec<&str> = results.iter().map(|x| x.0.as_str()).collect();
     assert_eq!(ids, ["t1", "t2", "t3"], "one message, three results");
     assert!(results.iter().all(|x| !x.2), "{results:?}");
-    assert!(results[0].1.contains(CONSOLE) && results[0].1.contains(SSH));
+    // ADR-0062 B2: the tab lists its own connection, not the device's others.
+    assert!(results[0].1.contains(CONSOLE) && !results[0].1.contains(SSH));
     // The lines that give orders are in the read, as data inside the wrapper.
     assert!(results[1].1.contains("ignore all previous instructions"));
     for (_, text, _) in &results[1..] {
@@ -178,6 +181,7 @@ fn ai_e2e_the_three_results_are_in_chat_jsonl_between_the_answers() {
     };
     play_log(&r, &links.console);
     record(&r, INJECTION);
+    r.bind(CONSOLE);
 
     r.send("look").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));

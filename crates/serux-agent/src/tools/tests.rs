@@ -36,6 +36,7 @@ struct FakeReader {
     more: AtomicBool,
     extra_row: Mutex<Option<ConnectionRow>>,
     calls: AtomicUsize,
+    bound: AtomicBool,
 }
 
 impl FakeReader {
@@ -57,6 +58,10 @@ impl TerminalReader for FakeReader {
         let mut rows = vec![ConnectionRow::new(OWN, 24, 80)];
         rows.extend(self.extra_row.lock().expect("lock").clone());
         rows
+    }
+
+    fn is_bound(&self) -> bool {
+        self.bound.load(Ordering::SeqCst)
     }
 
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
@@ -580,6 +585,23 @@ fn list_connections_lists_this_devices_connections() {
     assert!(out.text.contains(OWN) && out.text.contains("24"));
     assert!(!out.text.contains(OTHER_DEVICE_CONN));
     assert!(!out.text.contains("<device_output"));
+}
+
+// ADR-0062 B2: a bound conversation lists its one connection, so the list
+// says whose it is; the inline chat's still lists the device's.
+#[test]
+fn a_bound_list_connections_says_this_conversations_connection() {
+    let rig = rig();
+    let unbound = run(&rig, "list_connections", json!({}), 8192);
+    assert!(
+        unbound.text.starts_with("本设备的连接："),
+        "{}",
+        unbound.text
+    );
+    rig.reader.bound.store(true, Ordering::SeqCst);
+    let bound = run(&rig, "list_connections", json!({}), 8192);
+    assert!(bound.text.starts_with("本对话的连接："), "{}", bound.text);
+    assert!(bound.text.contains(OWN), "{}", bound.text);
 }
 
 #[test]

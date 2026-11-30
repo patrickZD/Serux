@@ -10,6 +10,7 @@ use serux_llm::{
     Adapter, Egress, KeyProvider, LlmError, RedactError, Redactor, Reply, ScriptedAdapter,
     SecretKey, StopReason, StreamEvent, Usage,
 };
+use tokio::runtime::Handle;
 
 use crate::conversation::{Conversation, OpError};
 use crate::events::{AiEvent, ErrorKind, EventBody, Reference};
@@ -263,6 +264,14 @@ struct Env {
 }
 
 fn env(replies: Vec<Reply>) -> Env {
+    env_of(replies, Conversation::new)
+}
+
+type Make =
+    fn(Handle, Arc<dyn Outbound>, Arc<dyn Providers>, Arc<dyn ConversationSink>) -> Conversation;
+
+/// As `env`, with the conversation made by `make`.
+fn env_of(replies: Vec<Reply>, make: Make) -> Env {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -278,7 +287,7 @@ fn env(replies: Vec<Reply>) -> Env {
         adapter: ScriptedAdapter::sequence(replies),
         quotes: Mutex::default(),
     });
-    let conv = Conversation::new(
+    let conv = make(
         rt.handle().clone(),
         Arc::new(rig.clone()),
         Arc::new(rig.clone()),
@@ -705,6 +714,29 @@ fn conversation_lifecycle_new_releases_the_files_and_the_next_send_opens_a_fresh
     e.send("second").unwrap();
     assert!(e.until(|| e.rig.adapter.requests().len() == 2));
     assert!(e.rig.log().contains(&"open(c2,thor-a)".to_owned()));
+}
+
+// ADR-0062 B1: the general conversation touches no device, whatever device a
+// caller hands it: no context block, files opened without one, a retry the same.
+#[test]
+fn conversation_lifecycle_a_conversation_without_device_drops_the_one_it_is_handed() {
+    let e = env_of(
+        vec![Reply::Events(vec![Err(LlmError::Network)]), answer("ok")],
+        Conversation::without_device,
+    );
+    e.send("what is this board?").unwrap();
+    assert!(e.until_event(failed));
+    e.conv.retry().unwrap();
+    assert!(e.until_event(completed));
+    let req = &e.rig.adapter.requests()[0];
+    assert!(!request_text(req, 0).contains("<serux_context>"));
+    let opens: Vec<String> = e
+        .rig
+        .log()
+        .into_iter()
+        .filter(|l| l.starts_with("open"))
+        .collect();
+    assert_eq!(opens, ["open(c1,-)"]);
 }
 
 #[test]

@@ -8,7 +8,9 @@
 //! its conversation). Never call into a tab while the map is held, and never
 //! take the map while holding a tab's lock. Under the map only leaf locks are
 //! taken: the terminal models (`check_key`) and the mode book (`bind`,
-//! `unbind`, so a tab's binding changes with its entry in the map).
+//! `unbind`, so a tab's binding changes with its entry in the map). Under the
+//! gate (not the map) `resume_then` lets the inline chat release its files;
+//! nothing that holds the inline chat's locks takes the gate.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -16,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 use serux_agent::ports::{EventSink, Providers};
-use serux_agent::{Conversation, ResumeOutcome, Snapshot};
+use serux_agent::{Conversation, Phase, ResumeError, ResumeOutcome, Snapshot};
 use serux_store::credential::{CredentialError, CredentialVault};
 use serux_types::event::EventType;
 use serux_types::ids::ConnectionId;
@@ -144,6 +146,10 @@ pub struct ConversationHub {
 
 impl ConversationHub {
     /// The general conversation reuses `base.conversation()` and `outbound`.
+    /// It has no device whatever it is handed (ADR-0062 B1, AC-190, RL-26):
+    /// no device tools (each answers `no_device`), no device credentials, no
+    /// `<serux_context>`; a reference card is still read from the device and
+    /// connection it carries (B6).
     pub fn new(
         base: Arc<dyn Env>,
         handle: Handle,
@@ -152,7 +158,7 @@ impl ConversationHub {
     ) -> Self {
         let sink = Arc::new(AppSink::new(base.clone()));
         let conversation =
-            Conversation::new(handle.clone(), outbound.clone(), providers.clone(), sink);
+            Conversation::without_device(handle.clone(), outbound.clone(), providers.clone(), sink);
         let general = Arc::new(Tab {
             env: base.clone(),
             conversation,
@@ -290,11 +296,11 @@ impl ConversationHub {
         keys
     }
 
-    /// The general conversation and every open tab bound to `device`: who
-    /// hears of a mode change of the device (ADR-0062 B11).
+    /// Every open tab bound to `device`: who hears of a mode change of the
+    /// device (ADR-0062 B11). Not the general conversation: it has no device.
     pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
         let mut tabs = self.all();
-        tabs.retain(|t| t.device.is_none() || t.device() == Some(device));
+        tabs.retain(|t| t.device() == Some(device));
         tabs
     }
 
@@ -309,6 +315,21 @@ impl ConversationHub {
         endpoint_id: Option<&str>,
         elsewhere: &[&ConversationFiles],
     ) -> Result<ResumeOutcome, ResumeRefusal> {
+        self.resume_then(key, id, endpoint_id, elsewhere, || {})
+    }
+
+    /// As `resume`, calling `release` once the checks passed and the tab is
+    /// idle, just before the switch, all under the resume gate. The inline
+    /// chat lets go of `id` there (B13), so no tab can take it in between;
+    /// a refused move leaves the inline chat as it was.
+    pub fn resume_then(
+        &self,
+        key: &Key,
+        id: &str,
+        endpoint_id: Option<&str>,
+        elsewhere: &[&ConversationFiles],
+        release: impl FnOnce(),
+    ) -> Result<ResumeOutcome, ResumeRefusal> {
         let _gate = self.resuming.lock().unwrap_or_else(PoisonError::into_inner);
         let tab = self.ensure(key).map_err(ResumeRefusal::Key)?;
         let holds = |f: &ConversationFiles| f.active_id().as_deref() == Some(id);
@@ -319,6 +340,10 @@ impl ConversationHub {
         if in_a_tab || elsewhere.iter().any(|f| holds(f)) {
             return Err(ResumeRefusal::Files(CommandError::InUse));
         }
+        if tab.conversation.snapshot().phase != Phase::Idle {
+            return Err(ResumeRefusal::Resume(ResumeError::Busy));
+        }
+        release();
         tab.conversation
             .resume(id, endpoint_id)
             .map_err(ResumeRefusal::Resume)

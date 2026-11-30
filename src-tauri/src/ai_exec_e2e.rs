@@ -162,6 +162,7 @@ pub(super) fn start(replies: Vec<Reply>) -> (Rig, Arc<FakeConsole>) {
     private_endpoint(&r);
     let console = console();
     attach(&r, &console);
+    r.bind(CONSOLE);
     (r, console)
 }
 
@@ -411,6 +412,7 @@ fn ai_exec_e2e_ssh_exec_runs_the_command_on_its_own_channel_and_audits_it() {
     );
     private_endpoint(&r);
     let server = attach_ssh(&r);
+    r.bind(SSH_ID);
     r.send("what kernel?").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -451,6 +453,7 @@ fn ai_exec_e2e_a_long_output_is_cut_and_the_rest_can_be_read_back_untrusted() {
     );
     private_endpoint(&r);
     attach_ssh(&r);
+    r.bind(SSH_ID);
     r.send("show the big log").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
 
@@ -462,9 +465,9 @@ fn ai_exec_e2e_a_long_output_is_cut_and_the_rest_can_be_read_back_untrusted() {
         "the order is in the omitted middle"
     );
 
-    // Read the middle back the way the tool does.
+    // Read the middle back the way the tool of the same tab does.
     let id = action_id_of(first);
-    let env: Arc<dyn Env> = r.env.clone();
+    let env: Arc<dyn Env> = r.tab().env.clone();
     let runner = AiExec::new(env, Arc::new(Plain), Arc::new(RefuseAll));
     let call = ReadActionOutput {
         action_id: id.clone(),
