@@ -439,15 +439,18 @@ export const liveInlineApi: AiApi = {
 };
 
 /** Why "move to the side panel" did not happen (`MoveError` in `inline_chat.rs`). */
-export type MoveFailure = "inline_busy" | "empty" | "panel_busy" | "failed";
+export type MoveFailure = "inline_busy" | "empty" | "panel_busy" | "in_use" | "failed";
 
-/** Open the inline chat's conversation in the side panel. Rejects with a `MoveFailure`. */
-export async function inlineToPanel(): Promise<void> {
+/**
+ * Open the inline chat's conversation in the side panel, in the tab `key` the selection came
+ * from (ADR-0062 B10; `null` is the general conversation). Rejects with a `MoveFailure`.
+ */
+export async function inlineToPanel(key: string | null): Promise<void> {
   try {
-    await invoke<unknown>("inline_to_panel", {});
+    await invoke<unknown>("inline_to_panel", { key });
   } catch (reason) {
     const kind = (reason as { kind?: unknown } | null)?.kind;
-    throw (["inline_busy", "empty", "panel_busy"].includes(kind as string) ? kind : "failed") as MoveFailure;
+    throw (["inline_busy", "empty", "panel_busy", "in_use"].includes(kind as string) ? kind : "failed") as MoveFailure;
   }
 }
 

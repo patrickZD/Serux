@@ -159,13 +159,16 @@ describe("inline chat commands", () => {
   });
 
   it("moves to the side panel and says why it could not", async () => {
-    await inlineToPanel();
-    expect(invoke).toHaveBeenCalledWith("inline_to_panel", {});
+    await inlineToPanel("com:n210");
+    // The tab the selection came from: the conversation goes on in that tab (ADR-0062 B10).
+    expect(invoke).toHaveBeenCalledWith("inline_to_panel", { key: "com:n210" });
+    invoke.mockRejectedValueOnce({ kind: "in_use" });
+    await expect(inlineToPanel("com:n210")).rejects.toBe("in_use");
 
     invoke.mockRejectedValueOnce({ kind: "panel_busy" });
-    await expect(inlineToPanel()).rejects.toBe("panel_busy");
+    await expect(inlineToPanel(null)).rejects.toBe("panel_busy");
     invoke.mockRejectedValueOnce("garbage");
-    await expect(inlineToPanel()).rejects.toBe("failed");
+    await expect(inlineToPanel(null)).rejects.toBe("failed");
   });
 });
 

@@ -131,6 +131,7 @@ describe("useInlineChat", () => {
     act(() => hook.result.current.open("serial:COM5"));
     await act(async () => hook.result.current.session(card).onMove());
     expect(move).toHaveBeenCalledTimes(1);
+    expect(move).toHaveBeenCalledWith("serial:COM5");
     expect(hook.result.current.owner).toBeNull();
     expect(onMoved).toHaveBeenCalledTimes(1);
   });
@@ -142,5 +143,21 @@ describe("useInlineChat", () => {
     expect(hook.result.current.owner).toBe("serial:COM5");
     expect(onMoved).not.toHaveBeenCalled();
     expect(hook.result.current.session(card).error).toMatch(/AI chat is still answering/);
+  });
+
+  it("moves a local terminal's box into the general conversation", async () => {
+    const { move, hook } = setup();
+    act(() => hook.result.current.open("pty:local-1"));
+    await act(async () => hook.result.current.session(card).onMove());
+    expect(move).toHaveBeenCalledWith(null);
+  });
+
+  it("keeps the box and says so when the conversation is open in another tab", async () => {
+    const { onMoved, hook } = setup(vi.fn(async () => Promise.reject("in_use")));
+    act(() => hook.result.current.open("serial:COM5"));
+    await act(async () => hook.result.current.session(card).onMove());
+    expect(hook.result.current.owner).toBe("serial:COM5");
+    expect(onMoved).not.toHaveBeenCalled();
+    expect(hook.result.current.session(card).error).toMatch(/open in another tab/);
   });
 });

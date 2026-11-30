@@ -429,7 +429,7 @@ export function AiPanel(props: AiPanelProps) {
   const host =
     props.modeApi === undefined
       ? null
-      : { api: props.modeApi, mode: props.mode ?? null, device: props.device, connection: props.connectionId ?? null };
+      : { api: props.modeApi, mode: props.mode ?? null, key: conv.convKey };
   return (
     <SuggestHostProvider host={host}>
     {/* `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
