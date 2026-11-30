@@ -195,6 +195,41 @@ fn ai_exec_e2e_a_read_command_runs_on_the_console_and_every_step_is_audited() {
 }
 
 #[test]
+fn ai_exec_e2e_a_read_command_with_an_empty_rollback_runs_on_the_first_try() {
+    // What an OpenAI-compatible model sent on a real board (2026-11-30): every
+    // field filled, `rollback` empty. It used to be refused as a bad argument.
+    let (r, console) = start(vec![run_call("c1", "uname -a", Some("")), answer()]);
+    r.send("what kernel is this?").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let results = tool_results(&r, 1);
+    assert!(!results[0].2, "{results:?}");
+    assert!(results[0].1.contains("Linux thor 6.1.0"), "{results:?}");
+    assert!(sent(&console).contains("uname -a"));
+}
+
+#[test]
+fn ai_exec_e2e_a_reboot_with_an_empty_rollback_is_asked_for_one_and_not_sent() {
+    let (r, console) = start(vec![run_call("c1", "reboot", Some("  ")), answer()]);
+    r.send("restart it").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let results = tool_results(&r, 1);
+    assert!(
+        results[0].2 && results[0].1.starts_with("错误：rollback_required"),
+        "{results:?}"
+    );
+    assert!(
+        !sent(&console).contains("reboot"),
+        "R2 is never sent without a card"
+    );
+    assert_eq!(
+        action_events(&r),
+        ["action.proposed", "action.decided", "action.rejected"]
+    );
+}
+
+#[test]
 fn ai_exec_e2e_a_command_that_needs_the_person_is_not_sent_while_there_is_no_card() {
     let (r, console) = start(vec![
         run_call("c1", "reboot", Some("power cycle the board")),

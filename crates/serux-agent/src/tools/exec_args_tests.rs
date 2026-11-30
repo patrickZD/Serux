@@ -48,6 +48,27 @@ fn run_command_takes_every_optional_field() {
 }
 
 #[test]
+fn a_blank_or_null_rollback_counts_as_not_given() {
+    // OpenAI-compatible models fill every field of the schema and send "" when
+    // there is nothing to undo, as for a read-only command. That is the same as
+    // leaving the field out; whether an R2 command needs one is decided later.
+    for blank in [json!(""), json!("   "), json!("\n\t"), Value::Null] {
+        let mut v = base();
+        v["rollback"] = blank.clone();
+        assert_eq!(run(&v).rollback, None, "{blank}");
+    }
+}
+
+#[test]
+fn a_rollback_with_text_is_still_checked() {
+    let mut v = base();
+    v["rollback"] = json!("undo\u{7}it");
+    assert!(refused("run_command", &v).contains("rollback"));
+    v["rollback"] = json!(7);
+    assert!(refused("run_command", &v).contains("rollback"));
+}
+
+#[test]
 fn run_command_refuses_bad_input_and_names_only_the_field() {
     let cases: Vec<(&str, Value)> = vec![
         ("command", {
