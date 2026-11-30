@@ -1157,6 +1157,8 @@
     "inUse": "这是当前打开的对话，请先开始新对话。",
     "notFound": "这个对话已经不存在。",
     "unreadableError": "这个对话无法读取。",
+    "openElsewhere": "这个对话已在另一个标签里打开。",
+    "connectionClosed": "这个标签的连接已经关闭。",
     "notPortable": "这个对话使用了服务端压缩，只能用同一类端点继续。",
     "resumeFailed": "现在无法恢复，请稍后再试。",
     "deleteFailed": "现在无法删除，请稍后再试。",

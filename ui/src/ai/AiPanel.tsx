@@ -492,6 +492,7 @@ export function AiPanel(props: AiPanelProps) {
           initialQuery={historyQuery}
           device={props.device}
           deviceName={props.deviceName}
+          convKey={conv.convKey}
           running={conv.running}
           activeId={conv.chat?.conversation ?? null}
           onResumed={() => setHistoryQuery(null)}

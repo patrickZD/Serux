@@ -522,7 +522,11 @@ export type ResumeFailure =
   | { kind: "endpoint_missing"; endpoint: string | null }
   | { kind: "not_portable" }
   | { kind: "redaction" }
-  | { kind: "audit" };
+  | { kind: "audit" }
+  /** Another tab, the general conversation or the inline chat has it open (ADR-0062). */
+  | { kind: "in_use" }
+  /** The key is not an open serial or SSH connection. */
+  | { kind: "unknown_connection" };
 
 export interface ResumeOutcome {
   snapshot: Snapshot;
@@ -583,13 +587,18 @@ export function conversationGetMeta(id: string): Promise<ConversationMeta> {
   return history<ConversationMeta>("conversation_get_meta", { id });
 }
 
-/** Switches the conversation. The event stream also carries `reset`, `conversation_changed` and the items. */
+/**
+ * Resumes `id` into the conversation of `key`, the shown tab's (ADR-0062 B10). The event stream
+ * also carries `reset`, `conversation_changed` and the items.
+ */
 export async function conversationResume(
+  key: ConvKey,
   id: string,
   endpointId?: string,
 ): Promise<ResumeOutcome> {
   try {
     return await invoke<ResumeOutcome>("conversation_resume", {
+      key,
       id,
       ...(endpointId === undefined ? {} : { endpointId }),
     });

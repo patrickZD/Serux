@@ -4,6 +4,7 @@ import type {
   ConversationListItem,
   ConversationPage,
   ConversationQuery,
+  ConvKey,
   EndpointBrief,
   ResumeFailure,
   ResumeOutcome,
@@ -15,6 +16,8 @@ import type { HistoryApi } from "./history";
 export interface FakeHistory extends HistoryApi {
   queries: ConversationQuery[];
   resumed: { id: string; endpointId?: string }[];
+  /** The key each resume was sent with, in order. */
+  resumedKeys: ConvKey[];
   removed: string[];
   cleared: number;
   setItems: (items: ConversationListItem[]) => void;
@@ -60,6 +63,7 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
   const fake: FakeHistory = {
     queries: [],
     resumed: [],
+    resumedKeys: [],
     removed: [],
     cleared: 0,
     setItems: (next) => {
@@ -104,7 +108,8 @@ export function createFakeHistory(initial: ConversationListItem[] = []): FakeHis
       partial = false;
       return { items: page, ...(next === undefined ? {} : { nextCursor: next }), partial: wasPartial, cancelled: false };
     },
-    resume: async (id, endpointId): Promise<ResumeOutcome> => {
+    resume: async (key, id, endpointId): Promise<ResumeOutcome> => {
+      fake.resumedKeys.push(key);
       fake.resumed.push({ id, ...(endpointId === undefined ? {} : { endpointId }) });
       if (resumeFailure !== null) {
         const failure = resumeFailure;

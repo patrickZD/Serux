@@ -13,6 +13,7 @@ import {
   type ConversationListItem,
   type ConversationPage,
   type ConversationQuery,
+  type ConvKey,
   type EndpointBrief,
   type ResumeOutcome,
 } from "./api";
@@ -20,7 +21,8 @@ import {
 /** What the view calls. Injected, so tests need no Tauri. Rejections are the backend's `{ kind }` objects. */
 export interface HistoryApi {
   list: (q: ConversationQuery) => Promise<ConversationPage>;
-  resume: (id: string, endpointId?: string) => Promise<ResumeOutcome>;
+  /** Into the conversation of `key`, the shown tab's; another tab's open conversation is `in_use`. */
+  resume: (key: ConvKey, id: string, endpointId?: string) => Promise<ResumeOutcome>;
   remove: (id: string) => Promise<{ removed: boolean }>;
   clearAll: () => Promise<ClearResult>;
   /** How many conversations are stored and how much room they take, for the clear question. */

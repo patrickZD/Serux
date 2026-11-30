@@ -190,8 +190,8 @@ describe("conversation history commands (T76)", () => {
   it("sends ids, never paths", async () => {
     await conversationGetMeta("20261122-100000-abcd");
     await conversationDelete("20261122-100000-abcd");
-    await conversationResume("20261122-100000-abcd");
-    await conversationResume("20261122-100000-abcd", "lab");
+    await conversationResume(null, "20261122-100000-abcd");
+    await conversationResume("ssh:n210", "20261122-100000-abcd", "lab");
     await conversationClearAll();
 
     expect(
@@ -199,10 +199,11 @@ describe("conversation history commands (T76)", () => {
     ).toEqual([
       ["conversation_get_meta", ["id"]],
       ["conversation_delete", ["id"]],
-      ["conversation_resume", ["id"]],
-      ["conversation_resume", ["id", "endpointId"]],
+      ["conversation_resume", ["key", "id"]],
+      ["conversation_resume", ["key", "id", "endpointId"]],
       ["conversation_clear_all", []],
     ]);
+    expect(invoke.mock.calls[3]?.[1]).toEqual({ key: "ssh:n210", id: "20261122-100000-abcd", endpointId: "lab" });
   });
 
   it("rejects with the backend's kind object, and with failed for anything else", async () => {
@@ -211,10 +212,12 @@ describe("conversation history commands (T76)", () => {
     invoke.mockRejectedValueOnce("boom");
     await expect(conversationClearAll()).rejects.toEqual({ kind: "failed" });
     invoke.mockRejectedValueOnce({ kind: "endpoint_missing", endpoint: "lab" });
-    await expect(conversationResume("x")).rejects.toEqual({
+    await expect(conversationResume(null, "x")).rejects.toEqual({
       kind: "endpoint_missing",
       endpoint: "lab",
     });
+    invoke.mockRejectedValueOnce({ kind: "unknown_connection" });
+    await expect(conversationResume("ssh:gone", "x")).rejects.toEqual({ kind: "unknown_connection" });
     expect(asConversationError(undefined)).toEqual({ kind: "failed" });
     expect(asResumeFailure(42)).toEqual({ kind: "unreadable" });
   });

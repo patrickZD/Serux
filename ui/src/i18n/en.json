@@ -1157,6 +1157,8 @@
     "inUse": "This is the open conversation. Start a new one first.",
     "notFound": "This conversation no longer exists.",
     "unreadableError": "This conversation cannot be read.",
+    "openElsewhere": "This conversation is open in another tab.",
+    "connectionClosed": "This tab's connection has closed.",
     "notPortable": "This conversation used server-side compaction. Continue it with the same kind of endpoint.",
     "resumeFailed": "Cannot resume now. Try again later.",
     "deleteFailed": "Cannot delete now. Try again later.",
