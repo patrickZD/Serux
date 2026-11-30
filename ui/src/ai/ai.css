@@ -1752,3 +1752,10 @@ button.srx-ai__stp:hover {
 .srx-md__tablewrap .srx-md__cell--right {
   text-align: right;
 }
+
+/* A pointer to a model service where an AI cannot be used yet (PlatformHint.tsx): one quiet line. */
+.srx-ai__platform {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}

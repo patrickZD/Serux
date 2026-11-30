@@ -81,6 +81,15 @@ describe("Endpoints section", () => {
     expect(screen.getByRole("button", { name: "Add endpoint" }).className).toBe("srx-ws__btn srx-ws__btn--pri");
   });
 
+  it("points to a model service while there is no endpoint, and not once there is one", async () => {
+    setup([]);
+    expect(await screen.findByRole("link", { name: /AICodeWith/ })).toBeTruthy();
+    cleanup();
+    setup();
+    await screen.findByRole("listitem", { name: "Claude" });
+    expect(screen.queryByRole("link", { name: /AICodeWith/ })).toBeNull();
+  });
+
   it("lists each endpoint with its model, whether a key is saved, and which one is the default", async () => {
     setup();
     const claude = within(await screen.findByRole("listitem", { name: "Claude" }));

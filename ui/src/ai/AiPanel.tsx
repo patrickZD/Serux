@@ -14,6 +14,7 @@ import { liveHistoryApi, type HistoryApi } from "./history";
 import { HistoryView } from "./HistoryView";
 import { ModelPicker } from "./ModelPicker";
 import { ExternalLinksProvider } from "./ExternalLinks";
+import { PlatformHint } from "./PlatformHint";
 import { MessageList } from "./MessageList";
 import { liveCheckpointApi, type CheckpointApi } from "./checkpointApi";
 import { useRollback, type Rollback } from "./useRollback";
@@ -315,6 +316,7 @@ function NoEndpoint({ onOpenSettings }: { onOpenSettings: () => void }) {
       <button type="button" className="srx-ai__act" onClick={onOpenSettings}>
         {t("ai.goSettings")}
       </button>
+      <PlatformHint />
     </div>
   );
 }
