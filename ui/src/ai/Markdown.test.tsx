@@ -49,6 +49,26 @@ describe("addresses an answer writes without link syntax", () => {
     expect(links(c)).toEqual(["the guide (docs.example.org)"]);
   });
 
+  it("keeps the added host outside the underlined text of the link", () => {
+    // An underline set on the anchor runs under everything inside it, so the host
+    // sat inside the link text visually. Only the text carries the underline now;
+    // the host stays inside the anchor, so a click on it still asks to open.
+    const c = md("[the guide](https://docs.example.org/guide)");
+    const anchor = c.querySelector("a");
+    const text = anchor?.querySelector(".srx-md__linktext");
+    const host = anchor?.querySelector(".srx-md__url");
+    expect(text?.textContent).toBe("the guide");
+    expect(host?.textContent?.trim()).toBe("(docs.example.org)");
+    expect(text?.contains(host ?? null)).toBe(false);
+    expect(anchor?.getAttribute("title")).toBe("https://docs.example.org/guide");
+  });
+
+  it("adds no host after link text that already names it", () => {
+    const c = md("[docs.example.org](https://docs.example.org/guide)");
+    expect(c.querySelector("a .srx-md__url")).toBeNull();
+    expect(c.querySelector("a .srx-md__linktext")?.textContent).toBe("docs.example.org");
+  });
+
   it("an address in the text of a link does not make a second link inside it", () => {
     const c = md("[see https://docs.example.org/a](https://docs.example.org/a)");
     expect(c.querySelectorAll("a a")).toHaveLength(0);

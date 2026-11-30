@@ -412,8 +412,16 @@
 }
 
 .srx-md__link--live {
-  text-decoration: underline;
   cursor: pointer;
+}
+
+/* The underline is on the text, not on the anchor: an underline set on the anchor runs under the host too. */
+.srx-md__link--live .srx-md__linktext {
+  text-decoration: underline;
+}
+
+.srx-md__link--live .srx-md__url {
+  font-size: 0.85em;
 }
 
 .srx-md__link--live:focus-visible {

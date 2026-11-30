@@ -109,7 +109,10 @@ function LinkView({ nodes, url }: { nodes: readonly Inline[]; url: string }) {
           }
         }}
       >
-        <Inlines nodes={nodes} />
+        {/* Only the text is underlined; the host is a note after it, still inside the click target. */}
+        <span className="srx-md__linktext">
+          <Inlines nodes={nodes} />
+        </span>
         {showHost && <span className="srx-md__url"> ({check.host})</span>}
       </a>
       {/* Always present so a screen reader announces the text when it appears. */}
