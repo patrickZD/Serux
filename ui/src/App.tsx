@@ -9,7 +9,8 @@ import { AiPanel } from "./ai/AiPanel";
 import { liveModeApi } from "./ai/modeApi";
 import { useMode } from "./ai/useMode";
 import { useReferences } from "./ai/useReferences";
-import { liveAiApi } from "./ai/api";
+import { liveAiApi, type ConvKey } from "./ai/api";
+import { createConversationStore } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
@@ -45,7 +46,7 @@ import { TabBar } from "./shell/TabBar";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
-import { aiConnectionOpen, aiDeviceOf } from "./shell/sessions";
+import { aiConnectionOpen, aiConversationKey, aiDeviceOf } from "./shell/sessions";
 import { LocalEnded } from "./shell/LocalEnded";
 import { localFailureWords, openLocalShell } from "./shell/localShell";
 import { useLaunchItems } from "./shell/useLaunchItems";
@@ -157,8 +158,19 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [aiCollapsed, setAiCollapsed] = useState(() => window.innerWidth < AI_FOLD_BELOW_PX);
   // Changes when the settings close, so the panel looks again for a model endpoint.
   const [endpointsVersion, setEndpointsVersion] = useState(0);
-  // Quoted terminal text for the next AI message; it stays when the tab changes (T60).
+  // The AI conversations of the window, one per serial or SSH tab and the general one (ADR-0062).
+  // A tab's stream is attached when the tab is first shown and kept until the tab closes.
+  const [aiStore] = useState(() => createConversationStore(liveAiApi));
+  useEffect(() => () => aiStore.dispose(), [aiStore]);
+  // The key the sidebar draws, read when a card arrives; set below once the tabs are known.
+  const aiKey = useRef<ConvKey>(null);
+  // Quoted terminal text for the next AI message goes to the conversation shown and is kept with
+  // it, so a switch of tabs and back finds it again (T60, DESIGN.md 3.6).
   const refs = useReferences({
+    list: {
+      get: () => aiStore.get(aiKey.current).references,
+      set: (next) => aiStore.patch(aiKey.current, { references: next }),
+    },
     reveal: () => setAiCollapsed(false),
     hasConnection: (id) => shell.tabs.some((x) => x.connectionId === id),
     select: (id) => {
@@ -220,7 +232,21 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // Applies the stored theme, or dark on a fresh install, before first paint.
   useTheme();
 
-  const shell = useShell({ listSessions, closeSession, onConnectionState });
+  const tabsNow = useRef<readonly SessionView[]>([]);
+  const shell = useShell({
+    listSessions,
+    // A serial or SSH tab's conversation ends with its tab (ADR-0062 B5): once the connection
+    // closed, so a tab that stays open keeps it. The record stays in the history.
+    closeSession: async (connectionId) => {
+      const key = aiConversationKey(tabsNow.current.find((x) => x.connectionId === connectionId));
+      await closeSession(connectionId);
+      if (key !== null) {
+        void aiStore.close(key);
+      }
+    },
+    onConnectionState,
+  });
+  tabsNow.current = shell.tabs;
   // Text or HEX, the encoding and the time column, per connection (DESIGN.md 3.1.15).
   const viewPrefs = useViewPrefs();
   const prefsOfRef = useRef(viewPrefs.prefsOf);
@@ -584,6 +610,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The commands that have something to run today (DESIGN.md 4.19.1). A command
   // missing here does not take its key, so the terminal still gets it.
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  const shownKey = aiConversationKey(selectedTab);
+  aiKey.current = shownKey;
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
   const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
   // The inline chat under a terminal selection: one for the window, a conversation of its
@@ -986,6 +1014,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       {aiShown && (
         <AiPanel
           api={liveAiApi}
+          store={aiStore}
+          convKey={shownKey}
           device={aiDeviceOf(selectedTab)}
           modeApi={liveModeApi}
           mode={permission.mode}
@@ -999,8 +1029,6 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           endpointsVersion={endpointsVersion}
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}
-          references={refs.cards}
-          onReferencesChange={refs.setCards}
           onJumpReference={refs.goTo}
           focusInput={refs.focusInput}
           onFocusDone={refs.focusDone}

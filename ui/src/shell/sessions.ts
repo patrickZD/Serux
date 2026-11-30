@@ -45,6 +45,14 @@ export function aiDeviceOf(tab: SessionView | undefined): string | null {
 }
 
 /**
+ * The key of the AI conversation a tab draws (ADR-0062 B1): a serial or SSH tab's connection id.
+ * A local terminal and no tab use the general conversation, `null` (AC-89, RL-26).
+ */
+export function aiConversationKey(tab: SessionView | undefined): string | null {
+  return tab === undefined || tab.kind === "local" ? null : tab.connectionId;
+}
+
+/**
  * Whether the AI panel may offer what touches a device (`@` references, the
  * no-connection notice). A shown local terminal is not one, even when a device
  * connection is open in another tab: the panel then works as with no device.

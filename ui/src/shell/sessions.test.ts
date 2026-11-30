@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionView } from "./api";
 import {
   aiConnectionOpen,
+  aiConversationKey,
   aiDeviceOf,
   closeTab,
   emptyShell,
@@ -342,6 +343,19 @@ describe("aiDeviceOf", () => {
 
   it("is null with no tab", () => {
     expect(aiDeviceOf(undefined)).toBeNull();
+  });
+});
+
+// ADR-0062 B1: a serial or SSH tab has its own conversation; the rest share the general one.
+describe("aiConversationKey", () => {
+  it("is the connection id of a serial or an SSH tab", () => {
+    expect(aiConversationKey(view())).toBe("com:n60-com");
+    expect(aiConversationKey(view({ connectionId: "ssh:lab", kind: "ssh" }))).toBe("ssh:lab");
+  });
+
+  it("is null for a local terminal and for no tab", () => {
+    expect(aiConversationKey(local())).toBeNull();
+    expect(aiConversationKey(undefined)).toBeNull();
   });
 });
 
