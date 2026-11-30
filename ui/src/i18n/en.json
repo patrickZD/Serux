@@ -1271,6 +1271,8 @@
     "send": "Send to chat",
     "copy": "Copy",
     "cannotLocate": "Cannot place this selection in the session record",
+    "notInRecord": "This text is not in the session record",
+    "rowsDiffer": "Found in the session record, but the rows do not line up",
     "tooManyMatches": "This text appears too many times in the session record to tell which one you selected. Select a few more lines to quote it.",
     "readFailed": "Could not read the session record. Try again in a moment.",
     "tooLong": "The selection is over 200 lines. Select less to quote it.",

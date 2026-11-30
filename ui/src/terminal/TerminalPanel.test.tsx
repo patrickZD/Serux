@@ -1490,7 +1490,7 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     });
 
     expect(took).toBe(true);
-    expect(await screen.findByText(/cannot|could not|not found/i)).toBeTruthy();
+    expect(await screen.findByText("This text is not in the session record")).toBeTruthy();
     expect(onReference).not.toHaveBeenCalled();
   });
 
@@ -1740,7 +1740,7 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
     select(term(), "not in the record");
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
 
-    expect((await screen.findByRole("status")).textContent).toBe("Cannot place this selection in the session record");
+    expect((await screen.findByRole("status")).textContent).toBe("This text is not in the session record");
     expect(onReference).not.toHaveBeenCalled();
     expect(screen.getByRole("toolbar")).toBeTruthy();
   });

@@ -77,6 +77,19 @@ describe("useQuoteActions (AC-178)", () => {
   it("says the text is not in the record when nothing matches", async () => {
     const { result, setHint } = setup(api({ rows: lines(["other"]) }), "missing text");
     await act(async () => result.current.ask());
+    expect(setHint).toHaveBeenCalledWith("This text is not in the session record");
+  });
+
+  it("says the rows do not line up when the first row is found but the next one differs", async () => {
+    const { result, setHint, onReference } = setup(api({ rows: lines(["boot", "Error: timeout", "retry 2"]) }), "Error: timeout\nretry 3");
+    await act(async () => result.current.ask());
+    expect(setHint).toHaveBeenCalledWith("Found in the session record, but the rows do not line up");
+    expect(onReference).not.toHaveBeenCalled();
+  });
+
+  it("keeps the general sentence when the connection is not being recorded", async () => {
+    const { result, setHint } = setup(api({ list: async () => [{ ...SESSION, inUse: false }] }), "abc");
+    await act(async () => result.current.ask());
     expect(setHint).toHaveBeenCalledWith("Cannot place this selection in the session record");
   });
 
