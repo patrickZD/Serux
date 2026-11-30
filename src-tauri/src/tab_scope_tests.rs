@@ -163,6 +163,23 @@ fn a_mode_change_notifies_every_open_tab_of_that_device_only() {
 }
 
 #[test]
+fn the_general_conversation_is_not_told_of_mode_changes() {
+    let r = two_tabs(vec![answer(), answer(), answer()]);
+    let a = key(SSH);
+    say_in(&r, &a, "hello");
+    say_in(&r, &None, "hello from no tab");
+
+    switch(&r, "thor-a", Mode::Observe);
+
+    assert_eq!(mode_notes(&r, &a), 1, "control: the tab is told");
+    assert_eq!(mode_notes(&r, &None), 0, "the general one has no device");
+    let n = r.adapter.requests().len();
+    say_in(&r, &None, "next");
+    let text = user_text_of_request(&r, n);
+    assert!(!text.contains("switched the permission mode"), "{text}");
+}
+
+#[test]
 fn ai_new_keeps_the_mode_while_another_tab_of_the_device_is_open() {
     let r = two_tabs(vec![]);
     let (a, b) = (key(SSH), key(COM));
@@ -276,6 +293,46 @@ fn resume_into_a_tab_refuses_a_conversation_open_in_another_tab() {
     assert_eq!(r.ai.active_id_for(&None), Some(id_g));
     // Resuming what the tab already has open changes nothing.
     assert!(r.ai.resume(&b, &id(&b), None, &[]).is_ok());
+}
+
+/// A conversation recorded in the SSH tab of `thor-a`, let go of again.
+fn recorded_in_a(r: &Rig) -> String {
+    let a = key(SSH);
+    say_in(r, &a, "on thor-a");
+    let id = r.ai.active_id_for(&a).expect("open");
+    r.ai.conversation_for(&a).expect("tab").new_chat();
+    id
+}
+
+#[test]
+fn resume_into_a_tab_names_that_tabs_connection_in_the_context() {
+    let r = two_tabs(vec![answer(), answer()]);
+    add_tab_b(&r);
+    let id = recorded_in_a(&r);
+    let other = key(SSH_B);
+    let events = watch(&r, &other);
+
+    r.ai.resume(&other, &id, None, &[]).expect("resumed");
+    say_and_finish(&r, &other, &events, "and on this board?");
+
+    let text = user_text_of_request(&r, 1);
+    assert!(text.contains("device: Thor B"), "{text}");
+    assert!(text.contains(&format!("connection: id={SSH_B}")), "{text}");
+    assert!(!text.contains(&format!("id={SSH} ")), "{text}");
+    assert!(!text.contains("Thor A"), "{text}");
+}
+
+#[test]
+fn resume_into_the_general_conversation_names_no_device() {
+    let r = two_tabs(vec![answer(), answer()]);
+    let id = recorded_in_a(&r);
+    let events = watch(&r, &None);
+
+    r.ai.resume(&None, &id, None, &[]).expect("resumed");
+    say_and_finish(&r, &None, &events, "and now?");
+
+    let text = user_text_of_request(&r, 1);
+    assert!(!text.contains("<serux_context>"), "{text}");
 }
 
 #[test]
@@ -481,18 +538,14 @@ fn suggestions_belong_to_the_tab_that_got_the_answer() {
     say_in(&r, &a, "what should I run?");
     say_in(&r, &b, "and here?");
     let item = last_answer(&r, &a);
-    // A keyed tab ignores the device and connection the window sends.
-    let wrong = || (Some("thor-b".to_owned()), Some("com:com9".to_owned()));
-    let (d, c) = wrong();
-    let in_a = target(&r.ai, &a, d, c).expect("a").offers(item);
+    // A tab's device and connection are its own; the window sends none.
+    let in_a = target(&r.ai, &a).expect("a").offers(item);
     assert_eq!(in_a.len(), 1, "{in_a:?}");
     assert_eq!(in_a[0].command, "uname -a");
-    let (d, c) = wrong();
-    assert!(target(&r.ai, &b, d, c).expect("b").offers(item).is_empty());
+    assert!(target(&r.ai, &b).expect("b").offers(item).is_empty());
 
     let click = |k: &Key| {
-        let (d, c) = wrong();
-        let (exec, device, connection) = target(&r.ai, k, d, c).unwrap().click_parts().unwrap();
+        let (exec, device, connection) = target(&r.ai, k).unwrap().click_parts().unwrap();
         assert_eq!(
             (device.as_str(), connection.as_str()),
             ("thor-a", k.as_deref().unwrap())
@@ -501,4 +554,16 @@ fn suggestions_belong_to_the_tab_that_got_the_answer() {
     };
     assert_eq!(click(&b).code, "unknown", "b never offered it");
     assert_ne!(click(&a).code, "unknown");
+}
+
+// ADR-0062 B1: the general conversation has no device, so a command in its
+// answer has nothing to run on.
+#[test]
+fn the_general_conversation_offers_no_suggestion_to_run() {
+    use crate::ai_suggest::target;
+    let r = two_tabs(vec![fenced("uname -a")]);
+    say_in(&r, &None, "what should I run?");
+    assert!(last_answer(&r, &None) > 0, "control: there is an answer");
+
+    assert!(target(&r.ai, &None).is_none());
 }

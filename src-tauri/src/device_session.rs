@@ -263,6 +263,10 @@ impl DeviceSessions {
             .ok_or_else(|| SessionError::UnknownConnection(connection.to_string()))?;
         if session.remove(connection, now)? {
             map.remove(device);
+            // ADR-0062 B17: the owners of its actions go with the session.
+            // Under the map (the ledger's lock is a leaf), so a new session
+            // of the device cannot propose an action in between.
+            self.ledger.session_ended(device);
         }
         Ok(())
     }
@@ -870,6 +874,33 @@ mod tests {
         assert_eq!(last.event_type, EventType::SessionEnded);
         assert_eq!(last.payload["reason"], "closed");
         assert!(sessions.is_idle());
+    }
+
+    // ADR-0062 B17: who proposed an action is kept while the app runs; the end
+    // of the device's session (not of one connection) lets it go.
+    #[test]
+    fn the_end_of_a_session_forgets_who_proposed_its_actions() {
+        let home = Home::new("owners");
+        let sessions = DeviceSessions::new(home.0.clone());
+        sessions.open(&device(), serial("COM5"), at(0)).unwrap();
+        sessions.open(&device(), ssh("10.0.0.5"), at(1)).unwrap();
+        let proposed = serde_json::json!({
+            "action_id": "act-1",
+            "connection": "com:com5",
+            "conversation_id": "c1",
+        });
+        let ledger = sessions.actions();
+        ledger.observe_entry("thor-a", EventType::ActionProposed, &proposed);
+
+        sessions.close("thor-a", &serial("COM5").id, at(2)).unwrap();
+        assert!(
+            ledger.proposed_by("act-1", "c1"),
+            "the session is still open"
+        );
+        sessions
+            .close("thor-a", &ssh("10.0.0.5").id, at(3))
+            .unwrap();
+        assert!(!ledger.proposed_by("act-1", "c1"));
     }
 
     #[test]

@@ -98,11 +98,18 @@ pub struct Row {
 #[derive(Default)]
 pub struct ActionLedger {
     entries: Mutex<Vec<Entry>>,
-    /// Action id to the conversation that proposed it, kept while the app
-    /// runs: `begin_turn` starts a new list, it does not make an earlier action
-    /// anyone else's (ADR-0062 B17). Actions without a conversation id are not
-    /// in it. A leaf lock: never held while `entries` is taken.
-    owners: Mutex<HashMap<String, String>>,
+    /// Action id to the conversation that proposed it, kept until the session
+    /// of its device ends: `begin_turn` starts a new list, it does not make an
+    /// earlier action anyone else's (ADR-0062 B17). Actions without a
+    /// conversation id are not in it. A leaf lock: never held while `entries`
+    /// is taken.
+    owners: Mutex<HashMap<String, Owner>>,
+}
+
+/// Who proposed an action, and on which device's session.
+struct Owner {
+    conversation: String,
+    device: String,
 }
 
 fn text(payload: &Value, key: &str) -> String {
@@ -131,17 +138,30 @@ impl ActionLedger {
     /// this or an earlier turn. An unknown id is no one's.
     pub fn proposed_by(&self, action_id: &str, conv: &str) -> bool {
         let owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
-        owners.get(action_id).is_some_and(|o| o == conv)
+        owners
+            .get(action_id)
+            .is_some_and(|o| o.conversation == conv)
     }
 
     /// The first proposal of an id names its owner; a later event that names
     /// another conversation does not change it.
-    fn note_owner(&self, action_id: &str, payload: &Value) {
-        let Some(conv) = conversation_of(payload) else {
+    fn note_owner(&self, device: &str, action_id: &str, payload: &Value) {
+        let Some(conversation) = conversation_of(payload) else {
             return;
         };
         let mut owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
-        owners.entry(action_id.to_owned()).or_insert(conv);
+        owners.entry(action_id.to_owned()).or_insert(Owner {
+            conversation,
+            device: device.to_owned(),
+        });
+    }
+
+    /// The session of `device` ended: who proposed its actions is forgotten,
+    /// so the map does not grow for the life of the app. A closed session's
+    /// output cannot be read back anyway.
+    pub fn session_ended(&self, device: &str) {
+        let mut owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.retain(|_, o| o.device != device);
     }
 
     /// A new turn of one conversation: its list is about this turn's actions.
@@ -187,7 +207,7 @@ impl ActionLedger {
         payload: &Value,
     ) -> Observed {
         if event_type == EventType::ActionProposed {
-            self.note_owner(action_id, payload);
+            self.note_owner(device, action_id, payload);
         }
         let mut entries = self.lock();
         if event_type == EventType::ActionProposed {

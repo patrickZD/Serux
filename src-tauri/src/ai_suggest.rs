@@ -78,23 +78,16 @@ pub(crate) fn set_mode(
 pub(crate) struct Target {
     tab: Arc<Tab>,
     device: String,
-    connection: Option<String>,
+    connection: String,
 }
 
-/// The tab of `key` with its device and connection. A keyed tab uses its own
-/// device and connection whatever the window sent; the general conversation
-/// uses the window's, as before. `None` when there is no such tab or no device.
-pub(crate) fn target(
-    ai: &AiState,
-    key: &Key,
-    device: Option<String>,
-    connection: Option<String>,
-) -> Option<Target> {
+/// The tab of `key` with its device and connection (the key). `None` when
+/// there is no such tab, and for the general conversation: it has no device
+/// (ADR-0062 B1), so its answers offer nothing to run.
+pub(crate) fn target(ai: &AiState, key: &Key) -> Option<Target> {
+    let connection = key.clone()?;
     let tab = ai.tab(key).ok()?;
-    let (device, connection) = match key {
-        Some(k) => (tab.device()?.to_owned(), Some(k.clone())),
-        None => (device.filter(|d| !d.is_empty())?, connection),
-    };
+    let device = tab.device()?.to_owned();
     Some(Target {
         tab,
         device,
@@ -111,16 +104,15 @@ impl Target {
             &tab.conversation,
             item_id,
             &self.device,
-            self.connection.as_deref(),
+            Some(&self.connection),
         )
     }
 
     /// The executor of this tab's clicks, the device and the connection.
-    /// `None` without a connection or when the redactor cannot be made.
+    /// `None` when the redactor cannot be made.
     pub(crate) fn click_parts(self) -> Option<(Arc<AiExec>, String, String)> {
-        let connection = self.connection?;
         let exec = self.tab.outbound.click_exec(&self.device)?;
-        Some((exec, self.device, connection))
+        Some((exec, self.device, self.connection))
     }
 }
 
@@ -273,18 +265,16 @@ mod commands {
             .map_err(|_| "audit".to_owned())
     }
 
-    /// The commands of an assistant item the person may run. A keyed tab uses
-    /// its own device and connection; `device` and `connection` are read for
-    /// the general conversation only.
+    /// The commands of an assistant item the person may run, on the tab's own
+    /// device and connection. Empty for the general conversation, which has
+    /// no device. A `device` or `connection` the window still sends is ignored.
     #[tauri::command]
     pub fn ai_suggestions(
         key: Option<String>,
         item_id: u64,
-        device: Option<String>,
-        connection: Option<String>,
         ai: State<'_, AiState>,
     ) -> Vec<OfferView> {
-        match target(&ai, &key, device, connection) {
+        match target(&ai, &key) {
             Some(t) => t.offers(item_id),
             None => Vec::new(),
         }
@@ -296,11 +286,9 @@ mod commands {
     pub async fn ai_run_suggestion(
         key: Option<String>,
         id: String,
-        device: Option<String>,
-        connection: Option<String>,
         ai: State<'_, AiState>,
     ) -> Result<ClickReply, String> {
-        let parts = target(&ai, &key, device, connection).and_then(Target::click_parts);
+        let parts = target(&ai, &key).and_then(Target::click_parts);
         let (exec, device, connection) = parts.ok_or_else(|| "unavailable".to_owned())?;
         Ok(run_click(exec, device, connection, id).await)
     }

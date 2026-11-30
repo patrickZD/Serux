@@ -10,7 +10,7 @@ use serux_console::ConsoleState;
 
 use super::super::{answer, completed_turns, private_endpoint, rig_with, Rig};
 use super::{action_events, attach, attach_ssh, console, run_call, sent, ssh_call, start};
-use super::{tool_results, CONSOLE};
+use super::{tool_results, CONSOLE, SSH_ID};
 use crate::ai_approve::RefuseAll;
 
 /// The person typed `ab` and has not pressed Enter.
@@ -151,7 +151,7 @@ fn dirty_wait_a_stop_ends_the_wait_at_once_and_the_action_is_cancelled() {
     r.rt.block_on(async { tokio::time::sleep(Duration::from_millis(100)).await });
 
     let started = Instant::now();
-    r.ai.stop(false);
+    r.ai.stop_for(&r.key(), false);
     assert!(started.elapsed() < Duration::from_millis(200));
     assert_eq!(sent(&console), "ab", "nothing was written for the command");
     let events = audit(&r);
@@ -174,6 +174,8 @@ fn dirty_wait_an_ssh_exec_command_does_not_wait_for_a_dirty_serial_console() {
     let console = console();
     attach(&r, &console);
     let server = attach_ssh(&r);
+    // The SSH tab: its command goes over exec, the serial line is not its own.
+    r.bind(SSH_ID);
     set_wait(&r, 10_000);
     type_unfinished_line(&r);
     r.send("what kernel?").unwrap();
