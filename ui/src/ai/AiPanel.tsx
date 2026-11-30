@@ -107,16 +107,21 @@ function statusOf(chat: ChatState): string | null {
  * The open conversation as a tag with a close button, like a tab. Closing is the
  * same call as "New chat": the conversation stays in the history and the panel is
  * empty again. It is not offered while a turn runs, and not for an empty chat.
- * The title is the first message as text (RL-15); reference cards alone give none.
+ * The title is the bound connection's name, then the first message as text (RL-15):
+ * `n210-ssh · 网关 ping 不通`; the general conversation says "General" (ADR-0062).
+ * Reference cards alone give no message. A tab's empty conversation shows the name
+ * only; the general one shows no tag until it has a message.
  */
-function ChatTag({ conv }: { conv: Conversation }) {
+function ChatTag({ conv, place }: { conv: Conversation; place: string | null }) {
   const { t } = useTranslation();
   const first = conv.chat?.items.find((x) => x.kind === "user");
-  if (conv.chat === null || first === undefined) {
+  const empty = conv.chat === null || first === undefined;
+  if (empty && (conv.convKey === null || place === null)) {
     return null;
   }
-  const text = first.kind === "user" ? first.text.trim() : "";
-  const title = text === "" ? t("ai.newChat") : text;
+  const text = first?.kind === "user" ? first.text.trim() : "";
+  const message = empty ? null : text === "" ? t("ai.newChat") : text;
+  const title = [place, message].filter((part) => part !== null).join(" · ");
   const label = conv.running ? t("ai.closeChatBusy") : t("ai.closeChat");
   return (
     <div className="srx-ai__tabs">
@@ -127,16 +132,18 @@ function ChatTag({ conv }: { conv: Conversation }) {
         <span className="srx-ai__chattitle" aria-hidden="true">
           {title}
         </span>
-        <button
-          type="button"
-          className="srx-ai__chatx"
-          title={label}
-          aria-label={t("ai.closeChat")}
-          disabled={conv.running}
-          onClick={() => void conv.newChat()}
-        >
-          <Icon name="close" size={12} />
-        </button>
+        {!empty && (
+          <button
+            type="button"
+            className="srx-ai__chatx"
+            title={label}
+            aria-label={t("ai.closeChat")}
+            disabled={conv.running}
+            onClick={() => void conv.newChat()}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        )}
       </span>
     </div>
   );
@@ -436,7 +443,10 @@ export function AiPanel(props: AiPanelProps) {
         mode={props.mode ?? null}
         onMode={props.onMode}
       />
-      <ChatTag conv={conv} />
+      <ChatTag
+        conv={conv}
+        place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
+      />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (

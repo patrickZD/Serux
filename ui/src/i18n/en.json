@@ -802,6 +802,7 @@
     "noConnection": "No device connected",
     "noConnectionTip": "Open a serial or SSH connection so the AI can read the device. The chat works either way.",
     "refNeedsConnection": "Open a connection first",
+    "general": "General",
     "newChat": "New chat",
     "closeChat": "Close conversation",
     "closeChatBusy": "Stop the answer first",

@@ -52,12 +52,23 @@ const card: ReferenceCard = {
   firstRow: "first",
 };
 
-function Panel({ api, store, convKey }: { api: FakeAi; store?: ConversationStore; convKey?: ConvKey }) {
+function Panel({
+  api,
+  store,
+  convKey,
+  connectionName,
+}: {
+  api: FakeAi;
+  store?: ConversationStore;
+  convKey?: ConvKey;
+  connectionName?: (id: string) => string | null;
+}) {
   return (
     <AiPanel
       api={api}
       store={store}
       convKey={convKey}
+      connectionName={connectionName}
       device="thor"
       connectionOpen
       endpointsVersion={0}
@@ -262,5 +273,41 @@ describe("the dots on the terminal tabs", () => {
 
     act(() => api.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, "B"));
     expect(dot(/n210-ssh/)?.getAttribute("data-state")).toBe("running");
+  });
+});
+
+// DESIGN.md 3.6 "对话与终端标签的关联": the tag names the bound connection before the title.
+describe("the chat tag of a conversation", () => {
+  const tag = () => document.querySelector(".srx-ai__chat") as HTMLElement | null;
+  const names = (id: string) => (id === "A" ? "n210-ssh" : null);
+
+  it("puts the tab's connection name before the title, in the label and in the full title", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", seq: 1, items: [user(1, "gateway ping fails")] }), "A");
+
+    render(<Panel api={api} store={createConversationStore(api)} convKey="A" connectionName={names} />);
+
+    await screen.findAllByText("gateway ping fails");
+    expect(tag()?.getAttribute("title")).toBe("n210-ssh · gateway ping fails");
+    expect(tag()?.querySelector(".srx-ai__chattitle")?.textContent).toBe("n210-ssh · gateway ping fails");
+  });
+
+  it("calls the general conversation General", async () => {
+    const api = createFakeAi(blankSnapshot({ items: [user(1, "what is ARP")] }));
+
+    render(<Panel api={api} />);
+
+    await screen.findAllByText("what is ARP");
+    expect(tag()?.getAttribute("title")).toBe("General · what is ARP");
+  });
+
+  it("shows only the connection name for a tab's empty conversation, with nothing to close", async () => {
+    const api = createFakeAi();
+
+    render(<Panel api={api} store={createConversationStore(api)} convKey="A" connectionName={names} />);
+
+    await waitFor(() => expect(tag()?.textContent).toBe("n210-ssh"));
+    expect(tag()?.getAttribute("title")).toBe("n210-ssh");
+    expect(screen.queryByRole("button", { name: "Close conversation" })).toBeNull();
   });
 });
