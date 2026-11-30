@@ -49,7 +49,7 @@ fn a_stop_cancels_what_was_not_sent_and_marks_what_was_sent_unknown() {
     step(&l, "c", EventType::ActionApproved);
     step(&l, "c", EventType::ActionStarted);
 
-    let stop = l.stop();
+    let stop = l.stop(None);
 
     assert_eq!(stop.executed, ["a"]);
     assert_eq!(stop.cancelled, ["b"]);
@@ -73,7 +73,7 @@ fn what_the_executor_writes_after_the_stop_closed_an_action_is_dropped() {
     proposed(&l, "c", "sleep 100");
     step(&l, "c", EventType::ActionApproved);
     step(&l, "c", EventType::ActionStarted);
-    let _ = l.stop();
+    let _ = l.stop(None);
     let late = ev(
         "c",
         EventType::ActionFinished,
@@ -86,8 +86,8 @@ fn what_the_executor_writes_after_the_stop_closed_an_action_is_dropped() {
 fn a_second_stop_closes_nothing_again() {
     let l = ActionLedger::default();
     proposed(&l, "b", "reboot");
-    assert_eq!(l.stop().closed.len(), 1);
-    assert!(l.stop().closed.is_empty());
+    assert_eq!(l.stop(None).closed.len(), 1);
+    assert!(l.stop(None).closed.is_empty());
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn the_panel_list_has_what_ran_what_did_not_and_what_is_unknown() {
     );
     proposed(&l, "e", "sleep 9");
     step(&l, "e", EventType::ActionStarted);
-    let stop = l.stop();
+    let stop = l.stop(None);
     let list = &stop.list;
     let pick = |g: &str| -> Vec<&str> {
         list.iter()
@@ -124,8 +124,8 @@ fn the_panel_list_has_what_ran_what_did_not_and_what_is_unknown() {
 fn a_new_turn_starts_with_an_empty_ledger() {
     let l = ActionLedger::default();
     proposed(&l, "a", "uname");
-    l.begin_turn();
-    assert!(l.stop().list.is_empty());
+    l.begin_turn(None);
+    assert!(l.stop(None).list.is_empty());
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn an_entry_of_the_audit_sink_carries_its_ids_in_the_payload() {
         &payload(json!({"command": "uptime"})),
     );
     l.observe_entry("thor", EventType::ActionStarted, &payload(json!({})));
-    let stop = l.stop();
+    let stop = l.stop(None);
     assert_eq!(stop.unknown, ["z"]);
     assert_eq!(stop.running_connections, ["c9"]);
     assert_eq!(
@@ -166,4 +166,69 @@ fn an_entry_of_the_audit_sink_carries_its_ids_in_the_payload() {
         l.observe_entry("thor", EventType::ActionFinished, &json!({"status": "x"})),
         Observed::Keep
     );
+}
+
+fn in_conv(
+    conv: Option<&str>,
+    id: &str,
+    t: EventType,
+    extra: serde_json::Value,
+) -> serde_json::Value {
+    let mut p = json!({"action_id": id, "connection": "c1", "command": id});
+    if let Some(c) = conv {
+        p["conversation_id"] = json!(c);
+    }
+    p.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let _ = t;
+    p
+}
+
+fn seen(l: &ActionLedger, conv: Option<&str>, id: &str, t: EventType) {
+    l.observe_entry("thor", t, &in_conv(conv, id, t, json!({})));
+}
+
+#[test]
+fn begin_turn_clears_only_that_conversations_actions() {
+    let l = ActionLedger::default();
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    seen(&l, Some("B"), "b1", EventType::ActionProposed);
+    l.begin_turn(Some("A"));
+    assert!(l.stop(Some("A")).list.is_empty());
+    assert_eq!(l.stop(Some("B")).cancelled, ["b1"]);
+}
+
+#[test]
+fn stop_closes_only_that_conversations_actions() {
+    let l = ActionLedger::default();
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    seen(&l, Some("B"), "b1", EventType::ActionProposed);
+    seen(&l, Some("B"), "b1", EventType::ActionStarted);
+    let stop = l.stop(Some("A"));
+    assert_eq!(stop.cancelled, ["a1"]);
+    assert!(stop.unknown.is_empty());
+    assert_eq!(stop.closed.len(), 1);
+    // B is untouched: its late end is still kept, then it counts as executed.
+    let end = in_conv(
+        Some("B"),
+        "b1",
+        EventType::ActionFinished,
+        json!({"status": "succeeded"}),
+    );
+    assert_eq!(
+        l.observe_entry("thor", EventType::ActionFinished, &end),
+        Observed::Keep
+    );
+    assert_eq!(l.stop(Some("B")).executed, ["b1"]);
+}
+
+#[test]
+fn an_event_without_conversation_id_counts_as_the_unnamed_conversation() {
+    let l = ActionLedger::default();
+    seen(&l, None, "n1", EventType::ActionProposed);
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    let stop = l.stop(None);
+    assert_eq!(stop.cancelled, ["n1"]);
+    assert_eq!(l.stop(Some("A")).cancelled, ["a1"]);
 }

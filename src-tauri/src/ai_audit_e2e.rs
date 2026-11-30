@@ -495,3 +495,23 @@ fn audit_e2e_ssh_terminal_both_paths_leave_a_complete_audit() {
     run_case(Way::Terminal, Path::Policy);
     run_case(Way::Terminal, Path::Person);
 }
+
+/// Every `action.*` event of a real run names the conversation that asked, and
+/// the hash chain of the log still verifies with the added payload key.
+#[test]
+fn audit_e2e_the_events_of_a_run_carry_the_conversation_id() {
+    let way = Way::Serial;
+    let replies = vec![command_call(way, "c1", Path::Policy.command()), answer()];
+    let b = bench(way, replies, Arc::clone(&desk().desk), console());
+    b.r.send("look at the board").unwrap();
+    assert!(b.r.until(|e| completed_turns(e) == 1));
+
+    let id = b.r.env.files.active_id().expect("a conversation is open");
+    let events = action_log(&b.r);
+    assert_eq!(events.len(), 5, "{events:?}");
+    for e in &events {
+        assert_eq!(e["payload"]["conversation_id"], id.as_str(), "{e}");
+    }
+    let text = std::fs::read_to_string(b.r.session.join("events.jsonl")).expect("events");
+    assert_eq!(serux_store::hash_chain::verify(&text), Ok(()));
+}

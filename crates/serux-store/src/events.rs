@@ -369,4 +369,27 @@ mod tests {
 
         assert_eq!(w.append(d).unwrap().payload["dropped_bytes"], 4096);
     }
+
+    #[test]
+    fn an_event_without_conversation_id_still_verifies_and_reads() {
+        let mut buf = Vec::new();
+        {
+            let mut w = EventWriter::from_parts(&mut buf, sid(), 0, GENESIS_HASH.to_owned());
+            let mut old = draft(EventType::ActionProposed);
+            old.payload = serde_json::json!({ "command": "uname" });
+            w.append(old).unwrap();
+            let mut tagged = draft(EventType::ActionStarted);
+            tagged.payload = serde_json::json!({ "conversation_id": "conv-1" });
+            w.append(tagged).unwrap();
+        }
+        let text = String::from_utf8(buf).unwrap();
+
+        assert_eq!(verify(&text), Ok(()));
+        let read: Vec<AuditEvent> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert!(read[0].payload.get("conversation_id").is_none());
+        assert_eq!(read[1].payload["conversation_id"], "conv-1");
+    }
 }

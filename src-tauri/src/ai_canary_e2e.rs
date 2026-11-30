@@ -119,6 +119,7 @@ fn exec_sudo(r: &Rig, link: &SshLink) -> ExecReport {
     let audit = ActionAudit {
         sink: &r.env.sessions,
         device: "thor-a",
+        conversation: None,
     };
     let id: ConnectionId = SSH_ID.parse().expect("id");
     let sessions = &r.env.sessions;

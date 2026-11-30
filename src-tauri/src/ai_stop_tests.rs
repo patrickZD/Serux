@@ -29,8 +29,12 @@ fn started(l: &ActionLedger, device: &str, id: &str, conn: &str) {
 }
 
 fn written(l: &ActionLedger, interrupt: bool) -> Vec<(String, AuditEntry)> {
+    written_for(l, interrupt, None)
+}
+
+fn written_for(l: &ActionLedger, interrupt: bool, conv: Option<&str>) -> Vec<(String, AuditEntry)> {
     let out = RefCell::new(Vec::new());
-    finish(&l.stop(), interrupt, &|device, entry| {
+    finish(&l.stop(conv), interrupt, conv, &|device, entry| {
         out.borrow_mut().push((device.to_owned(), entry));
     });
     out.into_inner()
@@ -91,4 +95,35 @@ fn the_stop_event_lists_the_actions_of_its_own_device_and_says_whether_it_interr
 fn a_stop_with_no_actions_writes_nothing() {
     let l = ActionLedger::default();
     assert!(written(&l, false).is_empty());
+}
+
+#[test]
+fn stop_and_finished_events_carry_conversation_id() {
+    let l = ActionLedger::default();
+    let p = |id: &str, extra: serde_json::Value| {
+        let mut v =
+            json!({"action_id": id, "connection": "c1", "command": id, "conversation_id": "A"});
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        v
+    };
+    l.observe_entry("thor", EventType::ActionProposed, &p("x", json!({})));
+    l.observe_entry("thor", EventType::ActionStarted, &p("x", json!({})));
+
+    let events = written_for(&l, false, Some("A"));
+
+    assert_eq!(events.len(), 2);
+    for (_, e) in &events {
+        assert_eq!(e.payload["conversation_id"], "A", "{:?}", e.event_type);
+    }
+}
+
+#[test]
+fn an_unnamed_conversation_writes_no_conversation_id_key() {
+    let l = ActionLedger::default();
+    started(&l, "thor", "t1", "c1");
+    for (_, e) in written(&l, false) {
+        assert!(e.payload.get("conversation_id").is_none());
+    }
 }

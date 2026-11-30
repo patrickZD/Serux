@@ -121,6 +121,11 @@ impl AiExec {
         self.env.login_source(device, connection, credential_ref)
     }
 
+    /// The conversation the audit events of an action are tagged with.
+    pub(crate) fn conversation_id(&self) -> Option<String> {
+        self.env.conversation().active_id()
+    }
+
     pub(crate) fn sessions_sink(&self) -> &crate::device_session::DeviceSessions {
         self.env.sessions()
     }
@@ -277,9 +282,11 @@ impl AiExec {
             profile,
         };
         let action_id = fresh_action_id();
+        let conversation = self.conversation_id();
         let audit = ActionAudit {
             sink: self.env.sessions(),
             device: &req.device,
+            conversation: conversation.as_deref(),
         };
         let mut proposal = match suggestion {
             Some(id) => Proposal::suggestion(&req.call, id),

@@ -38,6 +38,8 @@ struct Entry {
     device: String,
     connection: String,
     command: String,
+    /// The conversation that proposed it; `None` for events without an id.
+    conversation: Option<String>,
     stage: Stage,
 }
 
@@ -103,14 +105,24 @@ fn text(payload: &Value, key: &str) -> String {
         .to_owned()
 }
 
+/// The `conversation_id` payload key; absent means the unnamed conversation.
+fn conversation_of(payload: &Value) -> Option<String> {
+    payload
+        .get("conversation_id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
 impl ActionLedger {
     fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A new turn: the list is about this turn's actions.
-    pub fn begin_turn(&self) {
-        self.lock().clear();
+    /// A new turn of one conversation: its list is about this turn's actions.
+    /// Other conversations' actions stay.
+    pub fn begin_turn(&self, conv: Option<&str>) {
+        self.lock().retain(|e| e.conversation.as_deref() != conv);
     }
 
     /// Note an event on its way to the audit log.
@@ -156,6 +168,7 @@ impl ActionLedger {
                 device: device.to_owned(),
                 connection: connection.to_owned(),
                 command: text(payload, "command"),
+                conversation: conversation_of(payload),
                 stage: Stage::Proposed,
             });
             return Observed::Keep;
@@ -177,11 +190,15 @@ impl ActionLedger {
         Observed::Keep
     }
 
-    /// Close every action that has not ended and say what the turn did.
-    pub fn stop(&self) -> StopReport {
+    /// Close every action of one conversation that has not ended and say what
+    /// its turn did. Other conversations' actions are not touched.
+    pub fn stop(&self, conv: Option<&str>) -> StopReport {
         let mut entries = self.lock();
         let mut report = StopReport::default();
-        for e in entries.iter_mut() {
+        for e in entries
+            .iter_mut()
+            .filter(|e| e.conversation.as_deref() == conv)
+        {
             match e.stage {
                 Stage::Proposed => close(e, "cancelled", &mut report),
                 Stage::Started => {

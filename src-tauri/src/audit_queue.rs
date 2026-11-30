@@ -317,6 +317,9 @@ impl AuditSink for crate::device_session::DeviceSessions {
 pub struct ActionAudit<'a> {
     pub sink: &'a (dyn AuditSink + Sync),
     pub device: &'a str,
+    /// The conversation that asked; written as the optional `conversation_id`
+    /// payload key (DESIGN.md 4.13.3), omitted when `None`.
+    pub conversation: Option<&'a str>,
 }
 
 impl serux_console::ActionLog for ActionAudit<'_> {
@@ -326,6 +329,9 @@ impl serux_console::ActionLog for ActionAudit<'_> {
             // The store keeps `action_id` in the payload until the sinks take it as a field.
             map.insert("action_id".into(), serde_json::json!(event.action_id));
             map.insert("connection".into(), serde_json::json!(event.connection));
+            if let Some(id) = self.conversation {
+                map.insert("conversation_id".into(), serde_json::json!(id));
+            }
         }
         let entry = AuditEntry {
             ts: OffsetDateTime::now_utc(),
@@ -867,6 +873,7 @@ mod tests {
         let log = ActionAudit {
             sink: &sink,
             device: "thor",
+            conversation: None,
         };
 
         serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
@@ -889,6 +896,7 @@ mod tests {
             let log = ActionAudit {
                 sink: &sink,
                 device: "thor",
+                conversation: None,
             };
 
             let r = serux_console::execute(approved_ls(), plan_ls(), &*link, &log);
@@ -896,5 +904,38 @@ mod tests {
             assert!(matches!(r, Err(serux_console::ExecError::Audit)));
             assert!(link.written().is_empty());
         }
+    }
+
+    #[test]
+    fn audit_action_events_carry_conversation_id() {
+        use serux_transport::mem_link::ConsoleMode;
+        let sink = FakeSink::default();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let log = ActionAudit {
+            sink: &sink,
+            device: "thor",
+            conversation: Some("conv-1"),
+        };
+
+        serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
+
+        assert_eq!(sink.payload(0)["conversation_id"], "conv-1");
+        assert_eq!(sink.payload(1)["conversation_id"], "conv-1");
+    }
+
+    #[test]
+    fn audit_action_events_omit_conversation_id_when_there_is_none() {
+        use serux_transport::mem_link::ConsoleMode;
+        let sink = FakeSink::default();
+        let link = serux_transport::MemLink::new(ConsoleMode::Silent);
+        let log = ActionAudit {
+            sink: &sink,
+            device: "thor",
+            conversation: None,
+        };
+
+        serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
+
+        assert!(sink.payload(1).get("conversation_id").is_none());
     }
 }

@@ -920,7 +920,8 @@ impl AiState {
 
     /// A new turn starts: the list of this turn's actions starts empty (T142).
     pub fn begin_turn(&self) {
-        self.env.sessions().actions().begin_turn();
+        let conv = self.env.conversation().active_id();
+        self.env.sessions().actions().begin_turn(conv.as_deref());
     }
 
     /// Stop (RL-05, DESIGN.md 4.7.5). Nothing here waits on the model or on the
@@ -932,7 +933,8 @@ impl AiState {
     /// The audit is written last. Returns the list the panel shows.
     pub fn stop(&self, interrupt: bool) -> Vec<StopItem> {
         let sessions = self.env.sessions();
-        let report = sessions.actions().stop();
+        let conv = self.env.conversation().active_id();
+        let report = sessions.actions().stop(conv.as_deref());
         if interrupt {
             if let Some(terminals) = self.env.terminals() {
                 for connection in &report.running_connections {
@@ -943,7 +945,7 @@ impl AiState {
         self.conversation.stop();
         // A click that waits for its card or runs ends with Stop too (T141).
         self.env.conversation().suggestions().abort_all();
-        crate::ai_stop::finish(&report, interrupt, &|device, entry| {
+        crate::ai_stop::finish(&report, interrupt, conv.as_deref(), &|device, entry| {
             let _ = sessions.append_event(device, entry);
         });
         report

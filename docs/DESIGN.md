@@ -2749,8 +2749,10 @@ impl ModelStream {
 | `rule.changed` | `user` | `op`（`add`、`remove`）、`layer`（`user`、`device`、`session`）、`rule_id`、`decision`、`match`、`console` |
 | `credential.filled` | `system` | `purpose`（`ssh_sudo`、`serial_sudo`、`serial_login`）、`credential_ref`。没有内容和长度 |
 | `takeover` | `user` | `previous_owner`、`action_id`（可空）、`interrupt_sent`（布尔） |
-| `stop` | `user` | `interrupt`（布尔）、`cancelled`、`executed`、`unknown`（三个动作 id 列表） |
+| `stop` | `user` | `interrupt`（布尔）、`cancelled`、`executed`、`unknown`（三个动作 id 列表）、`conversation_id`（可选，见表后说明） |
 | `checkpoint.rollback` | `user` | `checkpoint_id`、`skipped_messages`、`skipped_tool_calls`、`device_bytes_sent`（回退点之后发往设备的字节数）、`pending_actions`（回退时待审批动作数） |
+
+`action.*` 事件和 `stop` 的 payload 另有可选键 `conversation_id`：发起这个动作（或被这次停止结束）的对话 id。它是 payload 里的键，不是 `AuditEvent` 的新字段，哈希链和 `EventDraft` 不变；没有对话的事件省略此键，读取方把缺省当作“未指名对话”处理。2026-11-30 之前写的事件没有这个键，仍可读取和校验。台账（§4.7.5）按这个键分对话：开始回合和停止只动同一对话的动作。
 
 **磁盘格式增量。** 七项均经维护者 2026-11-25 批准（spec §5）。每项的读取规则：不改写原文件，无法识别时按下表回落，写出时用新写法。
 
