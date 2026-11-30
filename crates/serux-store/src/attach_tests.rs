@@ -317,3 +317,24 @@ fn attach_a_path_with_dots_is_resolved_before_it_is_kept() {
     let info = reg.register(&roundabout, ONE_CONVERSATION).unwrap();
     assert_eq!(info.name, "a.log");
 }
+
+#[test]
+fn attach_a_file_is_noted_as_audited_once_per_conversation() {
+    let dir = TempDir::new();
+    let (reg, info) = attach(&dir, "a.log", b"x\n");
+    assert!(reg.first_audit(&info.token, "conv-1"));
+    assert!(!reg.first_audit(&info.token, "conv-1"));
+    assert!(
+        reg.first_audit(&info.token, "conv-2"),
+        "another conversation audits it again"
+    );
+    reg.forget_audit(&info.token, "conv-1");
+    assert!(
+        reg.first_audit(&info.token, "conv-1"),
+        "a failed write is tried again"
+    );
+    assert!(
+        !reg.first_audit("unknown-token", "conv-1"),
+        "an unknown token is never audited"
+    );
+}

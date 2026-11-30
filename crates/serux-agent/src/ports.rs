@@ -59,6 +59,12 @@ pub trait TurnPort: Send + Sync {
     /// Last step before the bytes leave: `llm.request` first, then the `out`
     /// line. `body` is the new wire content, `bytes` the size of the request.
     fn start_request(&self, body: &Value, bytes: usize) -> Result<(), Refusal>;
+    /// Audit the files this message carries, before its request starts: one
+    /// `attachment.added` per file the first time it goes out in this
+    /// conversation. A failure means nothing is sent (RL-10, DESIGN.md 4.17.5).
+    fn audit_attachments(&self, _files: &[crate::file_ref::AttachHead]) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// The `in` line. A failure only warns.
     fn record_response(&self, body: &Value, usage: Option<&Value>);
     /// A tool result that went into the history: the `tool` line. A failure

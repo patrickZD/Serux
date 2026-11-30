@@ -95,6 +95,8 @@ struct Entry {
     /// Byte offset of line `k * INDEX_STEP` (0-based) at `index[k]`.
     index: Vec<u64>,
     key: String,
+    /// The conversations in whose audit log the file has been written.
+    audited: std::collections::HashSet<String>,
 }
 
 /// The files attached while the app runs. In memory only.
@@ -164,9 +166,25 @@ impl AttachRegistry {
                 lines: scanned.lines,
                 index: scanned.index,
                 key: key.to_owned(),
+                audited: std::collections::HashSet::new(),
             },
         );
         Ok(info)
+    }
+
+    /// Whether this is the first time `token` goes out in `conversation`, and if
+    /// so, remember it. An unknown token is never first: nothing is audited for it.
+    pub fn first_audit(&self, token: &str, conversation: &str) -> bool {
+        self.entries()
+            .get_mut(token)
+            .is_some_and(|e| e.audited.insert(conversation.to_owned()))
+    }
+
+    /// Take the note back, after the audit write failed, so a retry writes it.
+    pub fn forget_audit(&self, token: &str, conversation: &str) {
+        if let Some(entry) = self.entries().get_mut(token) {
+            entry.audited.remove(conversation);
+        }
     }
 
     /// 128 random bits as hex. `RandomState` is seeded by the operating

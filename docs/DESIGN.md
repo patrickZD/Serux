@@ -2672,7 +2672,7 @@ impl ModelStream {
 
 `chat.jsonl` 原在会话目录里；2026-11-22 起写在对话目录 `<SERUX_HOME>/conversations/<id>/` 里，格式不变（§4.9.13）。不写：API key、请求头、URL 查询串、自定义词的映射、HTTP 原始报文。写入走有界队列，满了写一条 `log.gap`，不阻塞对话。`chat.jsonl` 写入失败只告警，不阻止发送；`llm.request` 审计事件写不进去则不发送这一轮（D-H，ADR-0043）。
 
-事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（ADR-0048 起不再写入，旧记录保留，读取时忽略）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。2026-11-22 起另有 `conversation.started`、`conversation.resumed`，只写在对话的 `events.jsonl`（§4.9.13）。对话的 `events.jsonl` 沿用同一个事件结构：`session_id` 这个键里存的是对话 id（不新增键名，哈希链校验和导出工具不用改），`connection_id` 省略。`redaction.changed` 写进对话时，payload 增加 `device`（该设置属于哪台设备，没有设备时为空）；`AuditQueue` 的待写队列在并入时按原顺序写入当前对话，不再按设备分开写。
+事件类型：`connection.state`、`mode.changed`、`rule.changed`、`skill.loaded`、`skill.step`、`skill_draft.generated`、`skill.saved`、`host.probed`、`action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`credential.filled`、`llm.request`（端点、模型、字节数、脱敏命中数，不含内容）、`llm.error`、`takeover`、`stop`、`log.gap`、`session.started`、`session.ended`、`network.rejected`、`consent.cloud`（ADR-0048 起不再写入，旧记录保留，读取时忽略）、`redaction.changed`（按设备开关脱敏类别、增删自定义词）。2026-11-22 起另有 `conversation.started`、`conversation.resumed`，只写在对话的 `events.jsonl`（§4.9.13）。2026-11-30 起另有 `attachment.added`（文件附件第一次随消息发出，payload 为令牌、基本名、大小、行数，没有路径，规则见 §4.17.5），同样只写在对话的 `events.jsonl`。对话的 `events.jsonl` 沿用同一个事件结构：`session_id` 这个键里存的是对话 id（不新增键名，哈希链校验和导出工具不用改），`connection_id` 省略。`redaction.changed` 写进对话时，payload 增加 `device`（该设置属于哪台设备，没有设备时为空）；`AuditQueue` 的待写队列在并入时按原顺序写入当前对话，不再按设备分开写。
 
 联网工具（v0.2.1，§4.9.14）新增事件 `web.consent`、`web.search`、`web.fetch`，写进对话的 `events.jsonl`，字段见 §4.9.14，不含 key 和未脱敏文字。设备档案新增可空字段 `web_consent`（列表，每个搜索服务一条：`provider_id`、`at`，旧版本读到时忽略）。搜索服务配置在 `<SERUX_HOME>/search.toml`（§4.10.4），目录说明里的“其余为配置”包含它。
 
@@ -3112,7 +3112,14 @@ FAE 用附件按钮或拖放给消息加文本文件（§3.6）。**Rust 持有�
 
 两者的可选字段留空按没给处理（`without_blank`）。结果是 `<attachment_output id="..." name="..." untrusted="true">`，行号从 1 起，文字先过和其他工具结果同一个脱敏器再进模型，脱敏器出错什么也不返回（RL-08、RL-03）。结果受 `TOOL_RESULT_MAX_BYTES` 约束：放不下时停在整行处，写明下一个 `from_line`，不静默截断。每次读之前，Rust 把文件当前的大小和修改时间与登记时比对：不一样、文件没了、读不了、令牌不在登记表里（含别的对话的令牌，以及恢复历史后的旧文件）一律返回同一句固定的话：“文件已变化或不可读，请重新附上”，不带别的内容。读只做定位加顺序读，不把整个文件载入内存。
 
-**审计与记录。** 附上文件时不单独写审计事件：新增事件类型要改 `serux-types` 的事件枚举，属于审计格式的变动，留待维护者决定（待决定）。可查到的记录有两处：消息里的开头 40 行随请求正文记进 `chat.jsonl`（`out` 行，已脱敏，带文件名、大小、行数），工具调用和其他工具一样记 `tool` 行（已脱敏）。路径哪里都不记。消息里的开头 40 行随请求正文记进 `chat.jsonl`，写入的是脱敏后的文字。回给窗口的 `Item::User.refs` 只有令牌。
+**审计与记录（维护者 2026-11-30 决定：平台接入业务系统时，每一条信息流转都必须可审计）。** 新增审计事件 `attachment.added`（`serux-types` 的 `EventType::AttachmentAdded`，写进对话自己的 `events.jsonl`，和 `llm.request` 同一条哈希链）。规则：
+
+- **写入时刻。** 带文件的消息发送时，在这条消息的请求开始之前，对消息里每个文件写一条，该文件在这个对话里第一次发出时才写；同一个对话里再次发送同一个文件不重复写，换了新对话（`/new`）再发同一个文件会在新对话里再写一条。只附上、没发出、被移除的文件不写，因为它没有离开窗口，所以没有孤立事件，也不会丢事件。
+- **没有目录的情况。** 对话目录在第一条消息发出时才创建，所以不需要在内存里排队：写入发生在创建目录和刷新待写队列之后、`llm.request` 之前，顺序固定。
+- **失败。** 写不进去就拒绝这条消息：回合失败，什么也不发给模型，登记表里的“已写”记号撤销，下次发送重试（RL-10，先审计再行动）。
+- **字段。** `actor` 为 `user`，payload 为 `attachment_id`（令牌）、`name`（窗口看到的基本名）、`bytes`、`lines`。没有路径，没有部分路径，也没有路径的哈希；没有文件内容。
+- **读取。** 读文件的工具调用和 `read_terminal`、`search_terminal` 一样，只记 `chat.jsonl` 的 `tool` 行（已脱敏），目前没有任何读类工具写 `events.jsonl` 事件，附件的读取沿用这一条，没有另立规则。
+- **旧读取方。** 含这个类型的 `events.jsonl` 照常通过哈希链校验和重新打开；没有这个类型的旧日志照常读。消息里的开头 40 行随请求正文记进 `chat.jsonl`，写入的是脱敏后的文字。回给窗口的 `Item::User.refs` 只有令牌。
 
 **窗口一侧。** 窗口只持有 `{ token, name, size, lines, head }`，卡片预览显示 `head` 的前 20 行（每行最多显示 200 个字符）。读取是 Rust 异步做的，窗口不解码文件。拖放：窗口收到 `attach://drag`（指针位置）显示放下状态，收到 `attach://drop` 后只在指针落在 AI 面板内时加卡片。拒绝文案各一句，走 `t()`，中英文同步。
 
@@ -3827,4 +3834,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-30(f) | 系统提示词加一条：回复里的时间一律用北京时间，引用设备时间时先换算（§4.9.3，`PROMPT_VERSION` 改为 `0.3.0-5`）。不改磁盘格式 |
 | 2026-11-30(g) | 工具入参里可选字段留空（`null`、空字符串、只有空白、空数组）按没给处理（§4.9.11）。原来 `read_terminal` 带 `"since": ""` 时被当成和 `last_n` 同时给出，连续 8 次被拒绝，AI 读不到终端。必填字段、未知字段、矛盾的真实取值照旧被拒绝。不改磁盘格式 |
 | 2026-11-30(i) | 没配模型端点的人看得到去哪里找：AI 侧栏的空状态和设置里“模型端点”为空时，加一行小字链接，点击用系统浏览器打开 `https://aicodewith.ai/zh`（§3.6）。不预填地址、不做预设、不带参数、不改磁盘格式 |
-| 2026-11-30(j) | AI 面板加文本文件附件（维护者 2026-11-30 决定，ADR-0063、ADR-0064）：文件可以到 128 MiB，所以由 Rust 持有、窗口只拿令牌。§3.6 加“附件”（按钮和拖放，不做粘贴文件）；新增 §4.17.5：`AttachRegistry`、`attach_pick`、`{ kind: "file", id }`、消息里只放开头 40 行的 `<attached_file>` 块、只读工具 `read_attachment` 和 `search_attachment`、固定的“文件已变化或不可读”、错误码；审计事件待维护者决定；§4.14.8 加“文件拖放由 Rust 接收”（拖放处理保持开启）；系统提示词加一条 `<attached_file>` 不可信的规则，`PROMPT_VERSION` 改为 `0.3.0-7`；新增 AC-191 到 AC-194（AC-185 到 AC-190 在另一分支上被占用）。图片不做（ADR-0063，proposed）。不改磁盘格式，不新增依赖 |
+| 2026-11-30(j) | AI 面板加文本文件附件（维护者 2026-11-30 决定，ADR-0063、ADR-0064）：文件可以到 128 MiB，所以由 Rust 持有、窗口只拿令牌。§3.6 加“附件”（按钮和拖放，不做粘贴文件）；新增 §4.17.5：`AttachRegistry`、`attach_pick`、`{ kind: "file", id }`、消息里只放开头 40 行的 `<attached_file>` 块、只读工具 `read_attachment` 和 `search_attachment`、固定的“文件已变化或不可读”、错误码；审计事件 `attachment.added`（§4.17.5、§4.13）；§4.14.8 加“文件拖放由 Rust 接收”（拖放处理保持开启）；系统提示词加一条 `<attached_file>` 不可信的规则，`PROMPT_VERSION` 改为 `0.3.0-7`；新增 AC-191 到 AC-194（AC-185 到 AC-190 在另一分支上被占用）。图片不做（ADR-0063，proposed）。不改磁盘格式，不新增依赖 |
+| 2026-11-30(p) | 文件附件的审计（维护者 2026-11-30 批准：平台接入业务系统后，每一条信息流转都必须可审计）：新增审计事件 `attachment.added`（§4.13 事件类型、§4.17.5），在带文件的消息发出时、这条消息的请求之前，每个文件在每个对话里第一次发出时写一条，写进对话的 `events.jsonl`；字段是令牌、基本名、大小、行数，没有路径；写不进去就拒绝发送；只附上没发出的文件不写。读取附件沿用 `tool` 行，不另立事件。含新类型的日志照常校验和读取。审计事件枚举增加一项，不新增依赖 |

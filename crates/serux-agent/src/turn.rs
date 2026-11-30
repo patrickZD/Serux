@@ -115,11 +115,22 @@ async fn request(
         Ok(refs) => refs,
         Err(error) => return fail(shared, gen, error),
     };
+    let files: Vec<crate::file_ref::AttachHead> = refs
+        .iter()
+        .filter_map(|r| match r {
+            ResolvedRef::File(file) => Some(file.clone()),
+            _ => None,
+        })
+        .collect();
     let prepared = match prepare(shared, &*port, input.as_ref(), refs) {
         Ok(p) => p,
         Err(error) => return fail(shared, gen, error),
     };
     if let Err(refusal) = port.flush_queued() {
+        return fail(shared, gen, refusal_error(refusal));
+    }
+    // Audit first: the files this message carries, then the request that carries them.
+    if let Err(refusal) = port.audit_attachments(&files) {
         return fail(shared, gen, refusal_error(refusal));
     }
     let user = prepared.as_ref().map(|p| p.message.clone());

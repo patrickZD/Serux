@@ -315,6 +315,8 @@ struct AppPort {
     approvals: Arc<dyn Approvals>,
     /// The files the FAE attached (ADR-0064).
     registry: Arc<serux_store::attach::AttachRegistry>,
+    /// The conversation this turn belongs to: a file is audited once in each.
+    conversation: String,
 }
 
 impl AppPort {
@@ -372,6 +374,33 @@ impl TurnPort for AppPort {
             body,
             now,
         });
+        Ok(())
+    }
+
+    fn audit_attachments(
+        &self,
+        files: &[serux_agent::file_ref::AttachHead],
+    ) -> Result<(), Refusal> {
+        let now = OffsetDateTime::now_utc();
+        for file in files {
+            if !self.registry.first_audit(&file.id, &self.conversation) {
+                continue;
+            }
+            let written = chat_log::attachment_added(
+                self.env.conversation(),
+                &self.ids.ctx(),
+                now,
+                &file.id,
+                &file.name,
+                file.bytes,
+                file.lines,
+            );
+            if let Err(refusal) = written {
+                // Not written: the next send of this file writes it.
+                self.registry.forget_audit(&file.id, &self.conversation);
+                return Err(refusal_of(refusal));
+            }
+        }
         Ok(())
     }
 
@@ -580,6 +609,7 @@ impl Outbound for AppOutbound {
             web_turn: Arc::default(),
             approvals: self.approvals.clone(),
             registry: self.registry.clone(),
+            conversation: ctx.conversation.clone(),
         }))
     }
 
