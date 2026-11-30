@@ -202,7 +202,7 @@ fn code_of(why: &Rejection) -> &'static str {
         Rejection::ConsoleState(_) => "console_state",
         Rejection::Busy => "busy",
         Rejection::AuditFailed => "audit",
-        Rejection::NoSuchConnection => "no_connection",
+        Rejection::NoSuchConnection | Rejection::NotThisConversation => "no_connection",
         _ => "unavailable",
     }
 }

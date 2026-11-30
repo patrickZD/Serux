@@ -232,3 +232,21 @@ fn an_event_without_conversation_id_counts_as_the_unnamed_conversation() {
     assert_eq!(stop.cancelled, ["n1"]);
     assert_eq!(l.stop(Some("A")).cancelled, ["a1"]);
 }
+
+// ADR-0062 B17: `read_action_output` asks whose action an id is. A new turn
+// starts a new list; who proposed an earlier action is not forgotten.
+#[test]
+fn an_action_stays_its_conversations_after_the_next_turn_begins() {
+    let l = ActionLedger::default();
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    seen(&l, Some("B"), "b1", EventType::ActionProposed);
+    seen(&l, None, "n1", EventType::ActionProposed);
+    l.begin_turn(Some("A"));
+    assert!(l.proposed_by("a1", "A"));
+    assert!(!l.proposed_by("b1", "A"), "another conversation's");
+    assert!(!l.proposed_by("n1", "A"), "the unnamed conversation's");
+    assert!(!l.proposed_by("act-nope", "A"), "no such action");
+    // A later event that names another conversation changes nothing.
+    seen(&l, Some("B"), "a1", EventType::ActionProposed);
+    assert!(l.proposed_by("a1", "A") && !l.proposed_by("a1", "B"));
+}

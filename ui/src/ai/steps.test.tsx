@@ -342,7 +342,7 @@ describe("a step that failed", () => {
   });
 
   it("says Failed for a terminal read the backend refused", () => {
-    show(chat([read({ state: "failed", summary: "该连接不属于本设备。", result: "该连接不属于本设备。" })]));
+    show(chat([read({ state: "failed", summary: "该连接不属于本对话。", result: "该连接不属于本对话。" })]));
 
     expect(meta()).toBe("Failed");
   });
@@ -410,7 +410,7 @@ describe("toolSummary", () => {
     expect(parseToolSummary("3 条命中")).toEqual({ unit: "hits", count: 3, cut: false });
     expect(parseToolSummary("2 个连接")).toEqual({ unit: "connections", count: 2, cut: false });
     expect(parseToolSummary("9 行，已截断，省略 40 字节")).toEqual({ unit: "lines", count: 9, cut: true });
-    expect(parseToolSummary("该连接不属于本设备。")).toBeNull();
+    expect(parseToolSummary("该连接不属于本对话。")).toBeNull();
     expect(parseToolSummary("")).toBeNull();
   });
 

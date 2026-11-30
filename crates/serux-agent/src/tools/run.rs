@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use super::{
     wrap, ConnectionRow, LinesText, LinesWanted, ReadFail, ReadTerminal, ReadTool, ScreenText,
     SearchHit, SearchSpec, SearchTerminal, SearchText, TermLine, ToolEnv, ToolOutput, View,
-    WriteOwner, NOT_THIS_DEVICE, READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
+    WriteOwner, NOT_THIS_CONVERSATION, READ_CANCELLED, READ_FAILED, REDACTION_FAILED,
 };
 
 pub async fn run(tool: &ReadTool, env: &ToolEnv, max_bytes: u64) -> ToolOutput {
@@ -40,7 +40,7 @@ struct Gathered {
 
 fn failure(why: ReadFail) -> ToolOutput {
     ToolOutput::error(match why {
-        ReadFail::NotThisDevice => NOT_THIS_DEVICE,
+        ReadFail::NotThisConversation => NOT_THIS_CONVERSATION,
         ReadFail::Cancelled => READ_CANCELLED,
         ReadFail::Unavailable => READ_FAILED,
     })

@@ -6,8 +6,11 @@
 //! unknown) is what the audit says and not a second opinion. Stop closes the
 //! actions that never ended: a stop kills the turn task, so a dropped executor
 //! writes no `action.finished` of its own. What an executor still writes for an
-//! action Stop has closed is dropped, so an action ends once.
+//! action Stop has closed is dropped, so an action ends once. It also keeps
+//! which conversation proposed each action, so `read_action_output` reads only
+//! a conversation's own (ADR-0062 B17).
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
@@ -95,6 +98,11 @@ pub struct Row {
 #[derive(Default)]
 pub struct ActionLedger {
     entries: Mutex<Vec<Entry>>,
+    /// Action id to the conversation that proposed it, kept while the app
+    /// runs: `begin_turn` starts a new list, it does not make an earlier action
+    /// anyone else's (ADR-0062 B17). Actions without a conversation id are not
+    /// in it. A leaf lock: never held while `entries` is taken.
+    owners: Mutex<HashMap<String, String>>,
 }
 
 fn text(payload: &Value, key: &str) -> String {
@@ -117,6 +125,23 @@ fn conversation_of(payload: &Value) -> Option<String> {
 impl ActionLedger {
     fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the conversation `conv` proposed the action `action_id`, in
+    /// this or an earlier turn. An unknown id is no one's.
+    pub fn proposed_by(&self, action_id: &str, conv: &str) -> bool {
+        let owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.get(action_id).is_some_and(|o| o == conv)
+    }
+
+    /// The first proposal of an id names its owner; a later event that names
+    /// another conversation does not change it.
+    fn note_owner(&self, action_id: &str, payload: &Value) {
+        let Some(conv) = conversation_of(payload) else {
+            return;
+        };
+        let mut owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.entry(action_id.to_owned()).or_insert(conv);
     }
 
     /// A new turn of one conversation: its list is about this turn's actions.
@@ -161,6 +186,9 @@ impl ActionLedger {
         connection: &str,
         payload: &Value,
     ) -> Observed {
+        if event_type == EventType::ActionProposed {
+            self.note_owner(action_id, payload);
+        }
         let mut entries = self.lock();
         if event_type == EventType::ActionProposed {
             entries.push(Entry {

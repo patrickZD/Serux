@@ -604,6 +604,9 @@ impl Outbound for AppOutbound {
         Ok(Box::new(built.map_err(|_| Refusal::Redaction)?))
     }
 
+    /// The device and its connections. A conversation bound to a tab names its
+    /// own connection only (ADR-0062 B3), so a change of another connection
+    /// leaves the block as it was and nothing is appended for it.
     fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
         let device = device?;
         let snapshot = self.env.catalog().snapshot_of(device).ok();
@@ -612,6 +615,8 @@ impl Outbound for AppOutbound {
             .sessions()
             .dir_of(device)
             .and_then(|d| serux_store::meta::read_meta(&d).ok());
+        let bound = self.env.bound_connection();
+        let in_scope = |id: &str| bound.is_none_or(|b| b == id);
         Some(ContextInfo {
             device_name: snapshot
                 .as_ref()
@@ -626,6 +631,7 @@ impl Outbound for AppOutbound {
             connections: connections
                 .iter()
                 .flat_map(|m| &m.connections)
+                .filter(|c| in_scope(&c.id.to_string()))
                 .map(|c| ConnectionInfo {
                     id: c.id.to_string(),
                     kind: match c.config {
@@ -993,6 +999,8 @@ impl AiState {
 
     /// Send into the tab of `key`, making it when the key is a new open one.
     /// A refused key is `OpError::Closed`: there is no conversation to send to.
+    /// A tab's device is its connection's, whatever `device` the window sent;
+    /// the general conversation takes the window's.
     pub fn send_tab(
         &self,
         key: &Key,
@@ -1002,8 +1010,20 @@ impl AiState {
         confirm_large: bool,
     ) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
+        let device = self.device_for(key, device).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
         tab.conversation.send(text, refs, device, confirm_large)
+    }
+
+    /// The device a message of `key` is about (ADR-0062 B2): for a tab, the
+    /// device of its connection, read now, so the window's word does not count;
+    /// `None` when that connection is gone. For the general conversation, the
+    /// window's `device`.
+    fn device_for(&self, key: &Key, device: Option<String>) -> Option<Option<String>> {
+        match key {
+            None => Some(device),
+            Some(k) => self.hub.sessions().models().device_of(k).map(Some),
+        }
     }
 
     /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
@@ -1137,6 +1157,10 @@ mod commands {
     ) -> Result<PreviewText, PreviewError> {
         let device = device.filter(|d| !d.is_empty());
         let (outbound, last) = ai.preview_parts(&key).ok_or(PreviewError::Unavailable)?;
+        // The device `ai_send` would use, so the preview stays the message.
+        let device = ai
+            .device_for(&key, device)
+            .ok_or(PreviewError::Unavailable)?;
         tauri::async_runtime::spawn_blocking(move || {
             outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
         })

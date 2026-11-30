@@ -100,6 +100,17 @@ fn every_rejection_is_an_error_named_by_its_kind() {
     }
 }
 
+// ADR-0062 B14: an execution tool on a connection outside the conversation
+// answers with the read tools' sentence, so the model cannot tell a connection
+// that exists elsewhere from one that does not.
+#[test]
+fn a_connection_outside_the_conversation_gets_the_read_tools_sentence() {
+    let out = rejection_output(&Rejection::NotThisConversation);
+    assert!(out.is_error);
+    assert_eq!(out.text, crate::tools::NOT_THIS_CONVERSATION);
+    assert_eq!(out.summary, out.text);
+}
+
 // Maintainer 2026-11-30: "unknown" alone left the model with no way forward.
 #[test]
 fn a_console_state_refusal_names_the_way_forward_for_each_state() {
