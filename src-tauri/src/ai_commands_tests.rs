@@ -1937,7 +1937,7 @@ fn attach_file(r: &Rig, name: &str, text: &str) -> serux_agent::Card {
     std::fs::write(&path, text).unwrap();
     let info =
         r.ai.attachments()
-            .register(&path, serux_store::attach::ONE_CONVERSATION)
+            .register(&path, r.ai.attach_owner(&None).as_deref().unwrap())
             .expect("attached");
     serux_agent::Card::File(serux_agent::file_ref::FileRef::new(&info.token))
 }
@@ -2038,7 +2038,7 @@ fn attach_in_dir(r: &Rig, dir: &str, name: &str) -> (serux_agent::Card, std::pat
     std::fs::write(&path, "alpha\nbeta\ngamma\n").unwrap();
     let info =
         r.ai.attachments()
-            .register(&path, serux_store::attach::ONE_CONVERSATION)
+            .register(&path, r.ai.attach_owner(&None).as_deref().unwrap())
             .expect("attached");
     (
         serux_agent::Card::File(serux_agent::file_ref::FileRef::new(&info.token)),

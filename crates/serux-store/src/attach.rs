@@ -32,9 +32,6 @@ pub const MAX_LINE_BYTES: usize = 64 * 1024;
 pub const SNIFF_BYTES: usize = 64 * 1024;
 /// The longest name given out, in characters.
 pub const MAX_NAME_CHARS: usize = 128;
-/// The owner key of the one conversation there is today. The work that binds a
-/// conversation to a terminal tab fills in its own keys later.
-pub const ONE_CONVERSATION: &str = "main";
 
 /// Why a path is not attached. Fixed: never the path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

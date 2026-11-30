@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initI18n } from "../i18n";
 import { AiPanel } from "./AiPanel";
 import { fakeAttachApi, type AttachedFile } from "./attachApi";
+import { createConversationStore, type ConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
 import type { ReferenceCard } from "./references";
 
@@ -23,7 +24,17 @@ const file = (name: string, size = 100): AttachedFile => ({
   head: ["first line", "second line", "third line"],
 });
 
-function Host({ api, attach }: { api: ReturnType<typeof createFakeAi>; attach: ReturnType<typeof fakeAttachApi> }) {
+function Host({
+  api,
+  attach,
+  convKey,
+  store,
+}: {
+  api: ReturnType<typeof createFakeAi>;
+  attach: ReturnType<typeof fakeAttachApi>;
+  convKey?: string | null;
+  store?: ConversationStore;
+}) {
   const [refs, setRefs] = useState<ReferenceCard[]>([]);
   return (
     <AiPanel
@@ -37,6 +48,8 @@ function Host({ api, attach }: { api: ReturnType<typeof createFakeAi>; attach: R
       references={refs}
       onReferencesChange={setRefs}
       attachApi={attach.api}
+      convKey={convKey}
+      store={store}
     />
   );
 }
@@ -52,6 +65,34 @@ async function mount() {
   await act(async () => undefined);
   return { api, attach, panel };
 }
+
+describe("the tab a file belongs to", () => {
+  it("picks for the tab shown and tells Rust that tab as the drop target, and again when the tab changes", async () => {
+    const api = createFakeAi(blankSnapshot());
+    const attach = fakeAttachApi();
+    attach.next = { files: [file("boot.log")], refused: [] };
+    const store = createConversationStore(api);
+    const view = render(<Host api={api} attach={attach} convKey="ssh:lab" store={store} />);
+    await screen.findByRole("textbox");
+
+    await waitFor(() => expect(attach.targets).toEqual(["ssh:lab"]));
+    fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("boot.log · 3 lines");
+    expect(attach.pickedFor).toEqual(["ssh:lab"]);
+
+    view.rerender(<Host api={api} attach={attach} convKey="com:n60" store={store} />);
+    await waitFor(() => expect(attach.targets).toEqual(["ssh:lab", "com:n60"]));
+  });
+
+  it("sends none for the general conversation", async () => {
+    const api = createFakeAi(blankSnapshot());
+    const attach = fakeAttachApi();
+    render(<Host api={api} attach={attach} />);
+    await screen.findByRole("textbox");
+
+    await waitFor(() => expect(attach.targets).toEqual([null]));
+  });
+});
 
 describe("the attach button", () => {
   it("opens the pick and shows a card for each file, with its name and lines, never a path", async () => {

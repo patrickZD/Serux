@@ -38,7 +38,7 @@ use crate::audit_queue::{AuditQueue, AuditSink, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
 use crate::checkpoint_state::ActionObserver;
-use crate::conversation_hub::{ConversationHub, Key, KeyError, Tab};
+use crate::conversation_hub::{ConversationHub, Key, KeyError, Tab, GENERAL_OWNER};
 use crate::conversation_sink::{ConversationFiles, RequestNote};
 use crate::device_session::DeviceSessions;
 use crate::egress::mode_in;
@@ -330,6 +330,8 @@ struct AppPort {
     approvals: Arc<dyn Approvals>,
     /// The files the FAE attached (ADR-0064).
     registry: Arc<serux_store::attach::AttachRegistry>,
+    /// The tab whose files this turn may read (`AppOutbound::owner`).
+    owner: String,
     /// The conversation this turn belongs to: a file is audited once in each.
     conversation: String,
 }
@@ -465,7 +467,10 @@ impl TurnPort for AppPort {
             self.approvals.clone(),
         );
         tools.actions = Some(Arc::new(exec));
-        tools.attachments = Some(Arc::new(AttachTools(self.registry.clone())));
+        tools.attachments = Some(Arc::new(AttachTools::new(
+            self.registry.clone(),
+            &self.owner,
+        )));
         Ok(tools)
     }
 
@@ -502,8 +507,12 @@ pub struct AppOutbound {
     /// Where the approval card of a command goes. Until the card exists (T139)
     /// it is `RefuseAll`: a command that needs the person is refused.
     approvals: Arc<dyn Approvals>,
-    /// The files the FAE attached while the app runs (ADR-0064).
+    /// The files the FAE attached while the app runs (ADR-0064). One registry
+    /// for all tabs; each file belongs to the tab named by `owner`.
     registry: Arc<serux_store::attach::AttachRegistry>,
+    /// The owner key of this tab's files (DESIGN.md 3.6): the tab key, or
+    /// `GENERAL_OWNER` for the general conversation.
+    owner: String,
 }
 
 impl AppOutbound {
@@ -513,7 +522,19 @@ impl AppOutbound {
             words: Mutex::new(HashMap::new()),
             approvals: Arc::new(RefuseAll),
             registry: Arc::new(serux_store::attach::AttachRegistry::new()),
+            owner: GENERAL_OWNER.to_owned(),
         }
+    }
+
+    /// The files this outbound's turns may read belong to `owner`, a tab key.
+    pub fn with_owner(mut self, owner: &str) -> Self {
+        self.owner = owner.to_owned();
+        self
+    }
+
+    /// The owner key of this tab's attached files.
+    pub fn owner(&self) -> &str {
+        &self.owner
     }
 
     /// The attachment registry, shared with the commands and the drop handler.
@@ -636,6 +657,7 @@ impl Outbound for AppOutbound {
             web_turn: Arc::default(),
             approvals: self.approvals.clone(),
             registry: self.registry.clone(),
+            owner: self.owner.clone(),
             conversation: ctx.conversation.clone(),
         }))
     }
@@ -704,7 +726,7 @@ impl Outbound for AppOutbound {
     fn attachment_head(&self, id: &str) -> Result<serux_agent::file_ref::AttachHead, RefError> {
         let info = self
             .registry
-            .info(id, serux_store::attach::ONE_CONVERSATION)
+            .info(id, &self.owner)
             .map_err(|_| RefError::Unavailable)?;
         Ok(serux_agent::file_ref::AttachHead {
             id: info.token,
@@ -975,6 +997,10 @@ pub struct StopItem {
 #[derive(Clone)]
 pub struct AiState {
     hub: Arc<ConversationHub>,
+    /// The tab the window says files dropped on it go to (DESIGN.md 3.6). The OS
+    /// drop event reaches Rust without any word from the window, so the window
+    /// sets this when its shown tab changes. One window, one value.
+    attach_target: Arc<Mutex<Key>>,
 }
 
 impl AiState {
@@ -1004,6 +1030,7 @@ impl AiState {
     ) -> Self {
         Self {
             hub: Arc::new(ConversationHub::new(env, handle, outbound, providers)),
+            attach_target: Arc::default(),
         }
     }
 
@@ -1026,6 +1053,27 @@ impl AiState {
     /// general conversation's, so a token from the picker is good in any tab.
     pub fn attachments(&self) -> Arc<serux_store::attach::AttachRegistry> {
         self.hub.general().outbound.registry()
+    }
+
+    /// The owner key for files attached to the tab `key`; `None` when the tab is
+    /// not open, so a stale or invented key from the window attaches nothing.
+    pub fn attach_owner(&self, key: &Key) -> Option<String> {
+        self.hub.get(key).map(|t| t.outbound.owner().to_owned())
+    }
+
+    /// The window's shown tab, where an OS file drop goes.
+    pub fn set_attach_target(&self, key: Key) {
+        *self.attach_target.lock().unwrap_or_else(|e| e.into_inner()) = key;
+    }
+
+    /// The owner key a drop registers under: the window's shown tab, if open.
+    pub fn drop_owner(&self) -> Option<String> {
+        let key = self
+            .attach_target
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        self.attach_owner(&key)
     }
 
     /// A new turn of the tab starts: the list of this turn's actions starts

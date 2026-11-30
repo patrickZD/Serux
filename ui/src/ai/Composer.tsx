@@ -188,6 +188,7 @@ export function Composer({
     cards: references,
     onCards: (next) => onReferencesChange?.(next),
     panelRef: panelRef ?? noPanel,
+    convKey,
   });
   // The outline of the drop state is drawn on the whole panel (ai.css), which is not this component's element.
   useEffect(() => {

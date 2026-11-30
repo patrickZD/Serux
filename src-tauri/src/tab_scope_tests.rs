@@ -13,7 +13,7 @@ use serux_types::risk::Risk;
 use time::OffsetDateTime;
 
 use super::super::{add_device_b, answer, completed_turns, user_text_of_request, Rig};
-use super::{key, say_and_finish, two_tabs, two_tabs_with, watch, COM, SSH};
+use super::{key, say_and_finish, two_tabs, two_tabs_with, wait, watch, COM, SSH};
 use crate::ai_approval::{AnswerError, AnswerIn, ApprovalDesk, ApprovalEvent, Emit};
 use crate::ai_approve::Card;
 use crate::ai_commands::Env;
@@ -566,4 +566,104 @@ fn the_general_conversation_offers_no_suggestion_to_run() {
     assert!(last_answer(&r, &None) > 0, "control: there is an answer");
 
     assert!(target(&r.ai, &None).is_none());
+}
+
+// ---- attached files (DESIGN.md 3.6, ADR-0064) ----------------------------------------
+
+/// The text file `name` in the test's home, attached for the tab `k` the way a
+/// pick does. Returns the card that sends it.
+fn attach_for(r: &Rig, k: &Key, name: &str) -> (serux_agent::Card, String) {
+    let path = r.env.home().join(name);
+    // Written once: a second write would change the file the first token was made for.
+    if !path.exists() {
+        std::fs::write(&path, "alpha\nbeta\n").unwrap();
+    }
+    let owner = r.ai.attach_owner(k).expect("an open tab");
+    let info =
+        r.ai.attachments()
+            .register(&path, &owner)
+            .expect("attached");
+    let card = serux_agent::Card::File(serux_agent::file_ref::FileRef::new(&info.token));
+    (card, info.token)
+}
+
+/// The `attachment.added` events in the record of the tab `k`.
+fn added_events(r: &Rig, k: &Key) -> Vec<serde_json::Value> {
+    let Some(id) = r.ai.active_id_for(k) else {
+        return Vec::new();
+    };
+    let path = r
+        .env
+        .home()
+        .join("conversations")
+        .join(id)
+        .join("events.jsonl");
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e["type"] == "attachment.added")
+        .collect()
+}
+
+#[test]
+fn attach_the_same_file_in_two_tabs_gives_two_tokens_and_one_audit_event_each() {
+    let r = two_tabs(vec![answer(), answer()]);
+    let (a, b) = (key(SSH), key(COM));
+    let (ev_a, ev_b) = (watch(&r, &a), watch(&r, &b));
+    let (card_a, token_a) = attach_for(&r, &a, "same.log");
+    let (card_b, token_b) = attach_for(&r, &b, "same.log");
+    assert_ne!(token_a, token_b);
+
+    r.ai.send_tab(&a, "one".into(), vec![card_a], false)
+        .unwrap();
+    wait(&r, "turn a", || {
+        completed_turns(&ev_a.0.lock().unwrap()) == 1
+    });
+    r.ai.send_tab(&b, "two".into(), vec![card_b], false)
+        .unwrap();
+    wait(&r, "turn b", || {
+        completed_turns(&ev_b.0.lock().unwrap()) == 1
+    });
+
+    let (in_a, in_b) = (added_events(&r, &a), added_events(&r, &b));
+    assert_eq!((in_a.len(), in_b.len()), (1, 1));
+    assert_eq!(in_a[0]["payload"]["attachment_id"], token_a);
+    assert_eq!(in_b[0]["payload"]["attachment_id"], token_b);
+    let shown = format!("{in_a:?}{in_b:?}");
+    assert!(!shown.contains(&r.env.home().to_string_lossy().to_string()));
+}
+
+#[test]
+fn attach_a_token_of_another_tab_is_refused_and_leaves_no_audit_event() {
+    let r = two_tabs(vec![answer()]);
+    let (a, b) = (key(SSH), key(COM));
+    let _ev_a = watch(&r, &a);
+    let _ev_b = watch(&r, &b);
+    let (card_a, _) = attach_for(&r, &a, "mine.log");
+
+    // The refusal is not an event the model sees; the record has no file in it.
+    let _ = r.ai.send_tab(&b, "steal".into(), vec![card_a], false);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    assert!(added_events(&r, &b).is_empty());
+}
+
+#[test]
+fn attach_a_drop_goes_to_the_tab_the_window_named_and_not_to_a_closed_one() {
+    let r = two_tabs(vec![]);
+    let (a, b) = (key(SSH), key(COM));
+    watch(&r, &a);
+    watch(&r, &b);
+    assert_eq!(
+        r.ai.drop_owner().as_deref(),
+        Some(crate::conversation_hub::GENERAL_OWNER)
+    );
+
+    r.ai.set_attach_target(b.clone());
+    assert_eq!(r.ai.drop_owner(), r.ai.attach_owner(&b));
+    assert_ne!(r.ai.attach_owner(&a), r.ai.attach_owner(&b));
+
+    r.ai.close(&b);
+    assert_eq!(r.ai.drop_owner(), None, "a closed tab takes no drop");
 }

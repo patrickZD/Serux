@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use super::*;
 use crate::testutil::TempDir;
 
+/// An owner key as a tab key looks.
+const OWNER: &str = "ssh:10-0-0-1";
+
 fn file(dir: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.path().join(name);
     std::fs::write(&path, bytes).expect("write");
@@ -21,7 +24,7 @@ fn numbered(n: usize) -> Vec<u8> {
 fn attach(dir: &TempDir, name: &str, bytes: &[u8]) -> (AttachRegistry, Info) {
     let reg = AttachRegistry::new();
     let info = reg
-        .register(&file(dir, name, bytes), ONE_CONVERSATION)
+        .register(&file(dir, name, bytes), OWNER)
         .expect("registered");
     (reg, info)
 }
@@ -48,12 +51,8 @@ fn attach_a_last_line_without_a_line_feed_counts() {
 fn attach_the_token_is_long_and_two_files_get_different_ones() {
     let dir = TempDir::new();
     let reg = AttachRegistry::new();
-    let a = reg
-        .register(&file(&dir, "a.txt", b"x\n"), ONE_CONVERSATION)
-        .unwrap();
-    let b = reg
-        .register(&file(&dir, "a.txt", b"x\n"), ONE_CONVERSATION)
-        .unwrap();
+    let a = reg.register(&file(&dir, "a.txt", b"x\n"), OWNER).unwrap();
+    let b = reg.register(&file(&dir, "a.txt", b"x\n"), OWNER).unwrap();
     assert_eq!(a.token.len(), 32);
     assert!(a.token.chars().all(|c| c.is_ascii_hexdigit()));
     assert_ne!(a.token, b.token);
@@ -82,16 +81,13 @@ fn attach_the_name_is_a_base_name_without_control_characters_and_cut() {
 fn attach_refuses_a_directory_a_missing_path_and_an_empty_file() {
     let dir = TempDir::new();
     let reg = AttachRegistry::new();
+    assert_eq!(reg.register(dir.path(), OWNER), Err(AttachError::Directory));
     assert_eq!(
-        reg.register(dir.path(), ONE_CONVERSATION),
-        Err(AttachError::Directory)
-    );
-    assert_eq!(
-        reg.register(&dir.path().join("none.txt"), ONE_CONVERSATION),
+        reg.register(&dir.path().join("none.txt"), OWNER),
         Err(AttachError::Unreadable)
     );
     assert_eq!(
-        reg.register(&file(&dir, "e.txt", b""), ONE_CONVERSATION),
+        reg.register(&file(&dir, "e.txt", b""), OWNER),
         Err(AttachError::Empty)
     );
 }
@@ -103,7 +99,7 @@ fn attach_refuses_a_nul_byte_in_the_first_64_kib_as_binary() {
     let mut bytes = b"text then ".to_vec();
     bytes.push(0);
     assert_eq!(
-        reg.register(&file(&dir, "b.bin", &bytes), ONE_CONVERSATION),
+        reg.register(&file(&dir, "b.bin", &bytes), OWNER),
         Err(AttachError::Binary)
     );
 }
@@ -114,9 +110,7 @@ fn attach_a_nul_byte_after_the_first_64_kib_does_not_refuse() {
     let mut bytes = vec![b'a'; SNIFF_BYTES];
     bytes.extend_from_slice(b"\n\0 later\n");
     let reg = AttachRegistry::new();
-    assert!(reg
-        .register(&file(&dir, "late.log", &bytes), ONE_CONVERSATION)
-        .is_ok());
+    assert!(reg.register(&file(&dir, "late.log", &bytes), OWNER).is_ok());
 }
 
 #[test]
@@ -133,11 +127,7 @@ fn attach_refuses_image_files_by_their_first_bytes() {
     for (i, head) in heads.iter().enumerate() {
         // The name says text: only the content decides.
         let path = file(&dir, &format!("pic{i}.txt"), head);
-        assert_eq!(
-            reg.register(&path, ONE_CONVERSATION),
-            Err(AttachError::Image),
-            "{i}"
-        );
+        assert_eq!(reg.register(&path, OWNER), Err(AttachError::Image), "{i}");
     }
 }
 
@@ -150,10 +140,7 @@ fn attach_the_size_limit_is_128_mib_exactly() {
         .unwrap()
         .set_len(MAX_ATTACH_BYTES + 1)
         .unwrap();
-    assert_eq!(
-        reg.register(&over, ONE_CONVERSATION),
-        Err(AttachError::TooLarge)
-    );
+    assert_eq!(reg.register(&over, OWNER), Err(AttachError::TooLarge));
     // Exactly at the limit the size passes; the zero bytes of a sparse file
     // are then refused as binary, which shows the size check let it by.
     let at = dir.path().join("at.log");
@@ -161,10 +148,7 @@ fn attach_the_size_limit_is_128_mib_exactly() {
         .unwrap()
         .set_len(MAX_ATTACH_BYTES)
         .unwrap();
-    assert_eq!(
-        reg.register(&at, ONE_CONVERSATION),
-        Err(AttachError::Binary)
-    );
+    assert_eq!(reg.register(&at, OWNER), Err(AttachError::Binary));
 }
 
 #[test]
@@ -172,7 +156,7 @@ fn attach_a_stray_invalid_byte_is_read_lossily_not_refused() {
     let dir = TempDir::new();
     let (reg, info) = attach(&dir, "s.log", b"ok line\nbad \xff byte\nlast\n");
     assert_eq!(info.lines, 3);
-    let got = reg.read(&info.token, ONE_CONVERSATION, 1, 10).unwrap();
+    let got = reg.read(&info.token, OWNER, 1, 10).unwrap();
     assert_eq!(got.lines[1], "bad \u{fffd} byte");
 }
 
@@ -186,7 +170,7 @@ fn attach_counts_the_lines_of_a_multi_mib_file_and_reads_any_part() {
     assert_eq!(info.head.len(), HEAD_LINES);
     assert!(info.head[0].starts_with("line 1 "));
     for from in [1_u64, 999, 1000, 1001, 2000, 77_777, 119_999] {
-        let got = reg.read(&info.token, ONE_CONVERSATION, from, 3).unwrap();
+        let got = reg.read(&info.token, OWNER, from, 3).unwrap();
         assert_eq!(got.first, from);
         assert!(
             got.lines[0].starts_with(&format!("line {from} ")),
@@ -201,9 +185,9 @@ fn attach_counts_the_lines_of_a_multi_mib_file_and_reads_any_part() {
 fn attach_a_read_stops_at_the_end_and_past_it_is_empty() {
     let dir = TempDir::new();
     let (reg, info) = attach(&dir, "a.log", b"1\n2\n3\n");
-    let tail = reg.read(&info.token, ONE_CONVERSATION, 2, 100).unwrap();
+    let tail = reg.read(&info.token, OWNER, 2, 100).unwrap();
     assert_eq!(tail.lines, vec!["2", "3"]);
-    let past = reg.read(&info.token, ONE_CONVERSATION, 4, 5).unwrap();
+    let past = reg.read(&info.token, OWNER, 4, 5).unwrap();
     assert!(past.lines.is_empty());
 }
 
@@ -213,7 +197,7 @@ fn attach_a_long_line_is_cut_with_the_cut_said() {
     let mut bytes = vec![b'x'; MAX_LINE_BYTES + 500];
     bytes.extend_from_slice(b"\nnext\n");
     let (reg, info) = attach(&dir, "long.log", &bytes);
-    let got = reg.read(&info.token, ONE_CONVERSATION, 1, 2).unwrap();
+    let got = reg.read(&info.token, OWNER, 1, 2).unwrap();
     assert!(got.lines[0].starts_with(&"x".repeat(MAX_LINE_BYTES)));
     assert!(got.lines[0].contains("500"), "{}", got.lines[0]);
     assert_eq!(got.lines[1], "next");
@@ -238,7 +222,7 @@ fn attach_search_finds_literal_text_with_line_numbers() {
     text.extend_from_slice(b"ERROR [boot] panic (a+b)\n");
     let (reg, info) = attach(&dir, "e.log", &text);
     let found = reg
-        .search(&info.token, ONE_CONVERSATION, "(a+b)", 20, &mut || false)
+        .search(&info.token, OWNER, "(a+b)", 20, &mut || false)
         .unwrap();
     assert_eq!(found.hits.len(), 1);
     assert_eq!(found.hits[0].line, 5001);
@@ -251,7 +235,7 @@ fn attach_search_stops_at_max_hits_and_says_there_are_more() {
     let dir = TempDir::new();
     let (reg, info) = attach(&dir, "a.log", &numbered(300));
     let found = reg
-        .search(&info.token, ONE_CONVERSATION, "payload", 5, &mut || false)
+        .search(&info.token, OWNER, "payload", 5, &mut || false)
         .unwrap();
     assert_eq!(found.hits.len(), 5);
     assert_eq!(found.hits[4].line, 5);
@@ -262,7 +246,7 @@ fn attach_search_stops_at_max_hits_and_says_there_are_more() {
 fn attach_search_ends_when_asked_to_stop() {
     let dir = TempDir::new();
     let (reg, info) = attach(&dir, "a.log", &numbered(20_000));
-    let got = reg.search(&info.token, ONE_CONVERSATION, "zzz", 5, &mut || true);
+    let got = reg.search(&info.token, OWNER, "zzz", 5, &mut || true);
     assert_eq!(got, Err(ReadError::Cancelled));
 }
 
@@ -271,7 +255,7 @@ fn attach_an_unknown_token_and_another_owner_are_the_same_answer() {
     let dir = TempDir::new();
     let (reg, info) = attach(&dir, "a.log", b"x\n");
     assert_eq!(
-        reg.read("0123456789abcdef0123456789abcdef", ONE_CONVERSATION, 1, 1),
+        reg.read("0123456789abcdef0123456789abcdef", OWNER, 1, 1),
         Err(ReadError::Gone)
     );
     assert_eq!(reg.read(&info.token, "other", 1, 1), Err(ReadError::Gone));
@@ -283,28 +267,19 @@ fn attach_a_file_that_changed_or_is_gone_is_not_read() {
     let dir = TempDir::new();
     let path = file(&dir, "a.log", b"one\ntwo\n");
     let reg = AttachRegistry::new();
-    let info = reg.register(&path, ONE_CONVERSATION).unwrap();
-    assert!(reg.read(&info.token, ONE_CONVERSATION, 1, 1).is_ok());
+    let info = reg.register(&path, OWNER).unwrap();
+    assert!(reg.read(&info.token, OWNER, 1, 1).is_ok());
 
     std::fs::write(&path, b"one\ntwo\nthree, appended\n").unwrap();
+    assert_eq!(reg.read(&info.token, OWNER, 1, 1), Err(ReadError::Gone));
     assert_eq!(
-        reg.read(&info.token, ONE_CONVERSATION, 1, 1),
+        reg.search(&info.token, OWNER, "one", 3, &mut || false),
         Err(ReadError::Gone)
     );
-    assert_eq!(
-        reg.search(&info.token, ONE_CONVERSATION, "one", 3, &mut || false),
-        Err(ReadError::Gone)
-    );
-    assert_eq!(
-        reg.info(&info.token, ONE_CONVERSATION),
-        Err(ReadError::Gone)
-    );
+    assert_eq!(reg.info(&info.token, OWNER), Err(ReadError::Gone));
 
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(
-        reg.read(&info.token, ONE_CONVERSATION, 1, 1),
-        Err(ReadError::Gone)
-    );
+    assert_eq!(reg.read(&info.token, OWNER, 1, 1), Err(ReadError::Gone));
 }
 
 #[test]
@@ -314,7 +289,7 @@ fn attach_a_path_with_dots_is_resolved_before_it_is_kept() {
     std::fs::create_dir_all(dir.path().join("sub")).unwrap();
     let roundabout = dir.path().join("sub").join("..").join("a.log");
     let reg = AttachRegistry::new();
-    let info = reg.register(&roundabout, ONE_CONVERSATION).unwrap();
+    let info = reg.register(&roundabout, OWNER).unwrap();
     assert_eq!(info.name, "a.log");
 }
 
