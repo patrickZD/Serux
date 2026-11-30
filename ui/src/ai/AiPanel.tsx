@@ -8,6 +8,7 @@ import type { AiApi, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { useApprovals, type Approvals } from "./useApprovals";
+import type { AttachApi } from "./attachApi";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
@@ -61,6 +62,8 @@ export interface AiPanelProps {
   onFocusDone?: () => void;
   /** Reads session records for the `@` menu (T61); the app's own commands when not given. */
   mentionApi?: MentionApi;
+  /** Picks files and reports files dropped on the panel (DESIGN.md 4.17.5); the app's own when not given. */
+  attachApi?: AttachApi;
   /**
    * Hands the window a function that stops the running turn (`false` when none runs), or `null`
    * when the panel goes away. The key (`ai.stop`, Esc by default) and the command palette run it;
@@ -437,6 +440,7 @@ export function AiPanel(props: AiPanelProps) {
             prefill={rollback.prefill}
             device={props.device}
             mentionApi={props.mentionApi}
+            attachApi={props.attachApi}
             actions={{
               openHistory: setHistoryQuery,
               openModels: () => setPickerOpen(true),

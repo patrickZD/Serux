@@ -27,11 +27,12 @@ const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 // Figure 5 `.composer .row1`: the model, then the two ghost chips "@" and "/" that start a
 // reference and a command without having to know the characters.
 describe("the chips above the chat box", () => {
-  it("has an @ and a / next to the model", async () => {
+  it("has an @, a / and an attach button next to the model", async () => {
     await mount();
     const row = screen.getByRole("button", { name: "Quote terminal text" }).closest(".srx-ai__above");
     expect(row?.textContent).toContain("qwen2.5-32b");
-    expect(row?.querySelectorAll(".srx-ai__chip")).toHaveLength(2);
+    expect(row?.querySelectorAll(".srx-ai__chip")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Attach files" }).textContent).toBe("");
     expect(screen.getByRole("button", { name: "Quote terminal text" }).textContent).toBe("@");
     expect(screen.getByRole("button", { name: "Commands" }).textContent).toBe("/");
   });

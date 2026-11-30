@@ -809,6 +809,8 @@
       "hint": "没有 AI 服务？看看 AICodeWith"
     },
     "placeholder": "输入问题",
+    "attach": "添加附件",
+    "drop": "松开即可添加文件",
     "resizeInput": "调整输入框高度",
     "hint": "Enter 发送 · Shift+Enter 换行",
     "send": "发送",
@@ -942,6 +944,7 @@
       "closed": "会话已结束。",
       "too_large": "这条消息太长。",
       "quote_too_large": "引用的选区超过 200 行或 64 KB，请少选一些再发送。",
+      "file_too_many": "一条消息最多附 4 个文件，请去掉一个再发送。",
       "quote_empty": "引用的选区里没有可以发送的文字，请移除后再发送。",
       "not_retryable": "这一轮不能重试。",
       "not_paused": "现在没有需要继续的回合。",
@@ -1316,7 +1319,17 @@
     "previewOf": "引用的原文",
     "quoteLines_one": "{{count}} 行",
     "quoteLines_other": "{{count}} 行",
-    "closed": "这个连接已关闭，可在会话记录里查看"
+    "closed": "这个连接已关闭，可在会话记录里查看",
+    "file": {
+      "list": "附件",
+      "directory": "{{name}} 是文件夹，不是文件。",
+      "image": "{{name}} 是图片，暂不支持图片。",
+      "binary": "{{name}} 不是文本文件。",
+      "too_large": "{{name}} 超过 128 MiB。",
+      "empty": "{{name}} 是空文件。",
+      "unreadable": "{{name}} 读取不了。",
+      "too_many": "一条消息最多附 4 个文件。"
+    }
   },
   "about": {
     "title": "关于 Serux",

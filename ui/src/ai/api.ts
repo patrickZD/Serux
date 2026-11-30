@@ -33,8 +33,17 @@ export interface QuoteReference {
   text: string;
 }
 
+/**
+ * An attached file (DESIGN.md 4.17.5): only the token Rust gave it. The backend reads the first
+ * lines itself; the window never sends file text or a path.
+ */
+export interface FileReference {
+  kind: "file";
+  id: string;
+}
+
 /** One card of `Send.refs` (`Card` in the backend). */
-export type Reference = RecordReference | QuoteReference;
+export type Reference = RecordReference | QuoteReference | FileReference;
 
 /** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
 export interface StopItem {
@@ -183,6 +192,7 @@ export type OpErrorCode =
   | "too_large"
   | "quote_too_large"
   | "quote_empty"
+  | "file_too_many"
   | "not_retryable"
   | "not_paused"
   | "unknown";
@@ -196,6 +206,7 @@ const OP_CODES: readonly OpErrorCode[] = [
   "too_large",
   "quote_too_large",
   "quote_empty",
+  "file_too_many",
   "not_retryable",
   "not_paused",
 ];
