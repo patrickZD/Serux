@@ -82,7 +82,7 @@ export function useInlineChat({
     (connectionId: string) => {
       setOwner(connectionId);
       setMoveError(null);
-      void api.newChat().catch(() => undefined);
+      void api.newChat(null).catch(() => undefined);
     },
     [api],
   );
@@ -92,7 +92,7 @@ export function useInlineChat({
         return;
       }
       setOwner(null);
-      void api.newChat().catch(() => undefined);
+      void api.newChat(null).catch(() => undefined);
     },
     [api],
   );

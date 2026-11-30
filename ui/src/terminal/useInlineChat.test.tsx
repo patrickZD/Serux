@@ -41,7 +41,7 @@ const snapshot: Snapshot = {
 function fakeApi() {
   let emit: (e: AiEvent) => void = () => {};
   const api: AiApi = {
-    attach: vi.fn(async (on) => {
+    attach: vi.fn(async (_key, on) => {
       emit = on;
       return { snapshot, detach: () => {} };
     }),
@@ -54,6 +54,7 @@ function fakeApi() {
     newChat: vi.fn(async () => {}),
     answerWeb: vi.fn(async () => {}),
     answerUserAction: vi.fn(async () => {}),
+    close: vi.fn(async () => {}),
     onApproval: vi.fn(async () => () => {}),
     answerApproval: vi.fn(async () => {}),
     defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
@@ -98,7 +99,7 @@ describe("useInlineChat", () => {
     const { api, emit, hook } = setup();
     act(() => hook.result.current.open("serial:COM5"));
     await act(async () => hook.result.current.session(card).onAsk("why?"));
-    expect(api.send).toHaveBeenLastCalledWith("thor", "why?", [{ device: "thor", connection: "serial:COM5", fromLine: 10, count: 2 }], false);
+    expect(api.send).toHaveBeenLastCalledWith(null, "thor", "why?", [{ device: "thor", connection: "serial:COM5", fromLine: 10, count: 2 }], false);
 
     act(() =>
       emit({
@@ -110,7 +111,7 @@ describe("useInlineChat", () => {
     );
     await waitFor(() => expect(hook.result.current.session(card).turns).toHaveLength(1));
     await act(async () => hook.result.current.session(card).onAsk("and?"));
-    expect(api.send).toHaveBeenLastCalledWith("thor", "and?", [], false);
+    expect(api.send).toHaveBeenLastCalledWith(null, "thor", "and?", [], false);
   });
 
   it("offers every endpoint by model name and switches to the one picked", async () => {
@@ -121,7 +122,7 @@ describe("useInlineChat", () => {
       { id: "lab", label: "qwen" },
     ]);
     await act(async () => hook.result.current.session(card).onModel("lab"));
-    expect(api.switchEndpoint).toHaveBeenCalledWith("lab");
+    expect(api.switchEndpoint).toHaveBeenCalledWith(null, "lab");
   });
 
   it("moves to the side panel, closes the box and shows the panel", async () => {

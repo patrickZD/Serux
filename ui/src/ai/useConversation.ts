@@ -123,7 +123,7 @@ function useStream(api: AiApi, generation: number, resync: () => void) {
       }
     };
     api
-      .attach(take)
+      .attach(null, take)
       .then((a) => {
         detach = a.detach;
         if (!live) {
@@ -192,34 +192,34 @@ export function useConversation(
     endpoint: chat?.endpoint ?? fallback.endpoint,
     noEndpoint: refusedNoEndpoint || (fallback.loaded && fallback.endpoint === null),
     opError,
-    preview: (text, refs = []) => api.preview(device, text, refs),
+    preview: (text, refs = []) => api.preview(null, device, text, refs),
     // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
     send: async (text, refs = [], confirmLarge = false) => {
       if (text.trim() === "") {
         return false;
       }
       setStopList(null);
-      return run(() => api.send(device, text, refs, confirmLarge));
+      return run(() => api.send(null, device, text, refs, confirmLarge));
     },
     stopList,
     stop: async (interrupt = false) => {
       await run(async () => {
-        const list = await api.stop(interrupt);
+        const list = await api.stop(null, interrupt);
         setStopList(list.length > 0 ? list : null);
       });
     },
     retry: async () => {
       setStopList(null);
-      await run(() => api.retry());
+      await run(() => api.retry(null));
     },
-    continueSteps: async () => void (await run(() => api.continueSteps())),
+    continueSteps: async () => void (await run(() => api.continueSteps(null))),
     newChat: async () => {
       setStopList(null);
-      await run(() => api.newChat());
+      await run(() => api.newChat(null));
     },
-    answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(callId, answer))),
+    answerWeb: async (callId, answer) => void (await run(() => api.answerWeb(null, callId, answer))),
     answerUserAction: async (callId, done, text) =>
-      void (await run(() => api.answerUserAction(callId, done, text))),
-    switchEndpoint: (id) => run(() => api.switchEndpoint(id)),
+      void (await run(() => api.answerUserAction(null, callId, done, text))),
+    switchEndpoint: (id) => run(() => api.switchEndpoint(null, id)),
   };
 }
