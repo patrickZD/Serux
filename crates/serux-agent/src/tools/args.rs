@@ -26,10 +26,35 @@ pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
             only(fields, &[])?;
             Ok(ReadTool::ListConnections)
         }
-        "read_terminal" => parse_read(fields).map(ReadTool::ReadTerminal),
-        "search_terminal" => parse_search(fields).map(ReadTool::SearchTerminal),
+        "read_terminal" => {
+            parse_read(&without_blank(fields, &["last_n", "since"])).map(ReadTool::ReadTerminal)
+        }
+        "search_terminal" => parse_search(&without_blank(fields, &["since", "until", "max_hits"]))
+            .map(ReadTool::SearchTerminal),
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
+}
+
+/// The input without the `optional` fields the model left blank: `null`, text
+/// that is empty or only white space, or an empty list.
+///
+/// A model that fills every field of the schema sends such a value for an
+/// optional field it does not need, and `"since": ""` next to `last_n` was read
+/// as two ranges and refused eight times in a row on a real board. A required
+/// field is not touched (a blank one is still refused by its own check), nor is
+/// a field the schema does not name (`only` refuses it), nor a number such as 0.
+pub(crate) fn without_blank(fields: &Map<String, Value>, optional: &[&str]) -> Map<String, Value> {
+    let blank = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(s) => s.trim().is_empty(),
+        Value::Array(a) => a.is_empty(),
+        _ => false,
+    };
+    fields
+        .iter()
+        .filter(|(name, value)| !(optional.contains(&name.as_str()) && blank(value)))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }
 
 /// Refuses any field outside `allowed`.

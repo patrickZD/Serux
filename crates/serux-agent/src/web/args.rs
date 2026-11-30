@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use serux_web::{Lang, Recency};
 
 use super::gate::MAX_URL_CHARS;
-use crate::tools::ArgError;
+use crate::tools::{without_blank, ArgError};
 
 /// Longest query, in characters.
 pub const MAX_QUERY_CHARS: usize = 128;
@@ -48,9 +48,12 @@ pub fn parse(name: &str, input: &Value) -> Result<WebCall, ArgError> {
     let fields = input
         .as_object()
         .ok_or_else(|| ArgError("参数无效：入参必须是 JSON 对象".to_owned()))?;
+    // A blank optional field is not given (`tools::without_blank`).
     match name {
-        "web_search" => parse_search(fields).map(WebCall::Search),
-        "web_fetch" => parse_fetch(fields).map(WebCall::Fetch),
+        "web_search" => {
+            parse_search(&without_blank(fields, &["count", "recency", "lang"])).map(WebCall::Search)
+        }
+        "web_fetch" => parse_fetch(&without_blank(fields, &["start"])).map(WebCall::Fetch),
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
 }

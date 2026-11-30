@@ -177,6 +177,11 @@ impl Session {
         self.profile.classify_rules()
     }
 
+    /// Id of the console profile this session reads with.
+    pub fn profile_id(&self) -> &str {
+        &self.profile.id
+    }
+
     /// The console state now (`shell_idle`, `shell_dirty`, `busy`, ...).
     pub fn console_state(&self) -> ConsoleState {
         self.console

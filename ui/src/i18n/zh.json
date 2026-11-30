@@ -805,6 +805,9 @@
     "unfold": "展开 AI 侧栏",
     "noEndpoint": "还没有配置模型端点，AI 暂时不能用。",
     "goSettings": "去设置",
+    "platform": {
+      "hint": "没有 AI 服务？看看 AICodeWith"
+    },
     "placeholder": "输入问题",
     "resizeInput": "调整输入框高度",
     "hint": "Enter 发送 · Shift+Enter 换行",

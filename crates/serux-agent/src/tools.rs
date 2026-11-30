@@ -24,6 +24,7 @@ mod schema;
 mod tests;
 mod wrap;
 
+pub(crate) use args::without_blank;
 pub use args::ArgError;
 pub use exec_args::{
     parse as parse_exec, ExecTool, KeysArg, Login, ReadActionOutput, RequestUserAction, RunChannel,

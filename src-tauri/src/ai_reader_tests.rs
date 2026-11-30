@@ -27,6 +27,8 @@ struct Source {
     models: TermModels,
     home: TempDir,
     session: Option<String>,
+    /// What the fake registry of consoles says about each connection.
+    console: Vec<ConsoleInfo>,
 }
 
 impl ReaderSource for Source {
@@ -40,6 +42,10 @@ impl ReaderSource for Source {
 
     fn session_of(&self, _device: &str) -> Option<String> {
         self.session.clone()
+    }
+
+    fn console_info(&self, _device: &str) -> Vec<ConsoleInfo> {
+        self.console.clone()
     }
 }
 
@@ -56,6 +62,7 @@ fn source() -> Source {
         models,
         home: TempDir::new(),
         session: None,
+        console: Vec::new(),
     }
 }
 
@@ -188,6 +195,67 @@ async fn another_devices_connection_is_refused_and_not_listed() {
     let list = call(&env, "list_connections", json!({})).await;
     assert!(list.text.contains(CONN));
     assert!(!list.text.contains("10-0-0-2"), "{}", list.text);
+}
+
+// Maintainer 2026-11-30: a serial console that had printed nothing was listed as
+// "不适用 / 未选定 / 不适用 / 无", so the model had nothing to act on.
+#[tokio::test]
+async fn list_connections_names_the_console_state_the_write_owner_and_the_channels() {
+    let mut source = source();
+    source.console = vec![ConsoleInfo {
+        id: CONN.to_owned(),
+        state: Some("unknown".to_owned()),
+        profile: Some("linux-posix".to_owned()),
+        write_owner: Some(WriteOwner::AiAction("act-1".to_owned())),
+        channels: vec!["serial".to_owned()],
+    }];
+    let (env, _) = env_for(source, &[]);
+    let out = call(&env, "list_connections", json!({})).await;
+    assert!(out.text.contains("控制台状态：unknown"), "{}", out.text);
+    assert!(
+        out.text.contains("配置文件：内置 linux-posix"),
+        "{}",
+        out.text
+    );
+    assert!(
+        out.text.contains("写入权：ai_action（act-1）"),
+        "{}",
+        out.text
+    );
+    assert!(out.text.contains("通道：serial"), "{}", out.text);
+}
+
+#[tokio::test]
+async fn list_connections_never_says_not_chosen() {
+    // With and without console information.
+    let mut known = source();
+    known.console = vec![ConsoleInfo {
+        id: CONN.to_owned(),
+        state: Some("shell_idle".to_owned()),
+        profile: None,
+        write_owner: Some(WriteOwner::User),
+        channels: vec!["serial".to_owned()],
+    }];
+    for source in [source(), known] {
+        let (env, _) = env_for(source, &[]);
+        let out = call(&env, "list_connections", json!({})).await;
+        assert!(!out.text.contains("未选定"), "{}", out.text);
+    }
+}
+
+#[tokio::test]
+async fn a_connection_without_console_information_keeps_the_not_applicable_values() {
+    let mut source = source();
+    // Information about a connection of the list that is not this one is ignored.
+    source.console = vec![ConsoleInfo {
+        id: "ssh:other".to_owned(),
+        state: Some("busy".to_owned()),
+        ..ConsoleInfo::default()
+    }];
+    let (env, _) = env_for(source, &[]);
+    let out = call(&env, "list_connections", json!({})).await;
+    assert!(out.text.contains("控制台状态：不适用"), "{}", out.text);
+    assert!(!out.text.contains("busy"), "{}", out.text);
 }
 
 /// Gives `source` a session of `thor-a` whose record of `com:com5` holds one
