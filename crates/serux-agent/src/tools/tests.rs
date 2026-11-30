@@ -587,18 +587,24 @@ fn list_connections_shows_console_state_profile_write_owner_and_channels() {
     });
     let out = run(&rig, "list_connections", json!({}), 8192);
     assert!(out.text.contains("控制台状态：shell_idle"), "{}", out.text);
-    assert!(out.text.contains("配置文件：linux-posix"));
+    assert!(
+        out.text.contains("配置文件：内置 linux-posix"),
+        "{}",
+        out.text
+    );
     assert!(out.text.contains("写入权：ai_action（act-7）"));
     assert!(out.text.contains("通道：exec、terminal"));
 }
 
 #[test]
-fn list_connections_says_when_a_field_does_not_apply_or_is_not_chosen() {
+fn list_connections_says_when_a_field_does_not_apply_and_never_says_not_chosen() {
     let rig = rig();
     let out = run(&rig, "list_connections", json!({}), 8192);
     // The plain row of the rig has no console state, profile or owner.
     assert!(out.text.contains("控制台状态：不适用"));
-    assert!(out.text.contains("配置文件：未选定"));
+    // No profile is known: the line leaves it out instead of inventing a choice.
+    assert!(!out.text.contains("未选定"), "{}", out.text);
+    assert!(!out.text.contains("配置文件"), "{}", out.text);
     assert!(out.text.contains("写入权：不适用"));
     assert!(out.text.contains("通道：无"));
 }
