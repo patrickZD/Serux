@@ -971,8 +971,8 @@
       "cancel": "Cancel",
       "failed": "The rollback did not work.",
       "skipped": "{{count}} skipped",
-      "tip": "checkpoint · roll back from here",
-      "tipAt": "checkpoint · {{time}} · roll back from here"
+      "tip": "checkpoint",
+      "tipAt": "checkpoint · {{time}}"
     },
     "mention": {
       "label": "Quote terminal text",

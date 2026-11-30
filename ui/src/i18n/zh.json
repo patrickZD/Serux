@@ -971,8 +971,8 @@
       "cancel": "取消",
       "failed": "回退没有成功。",
       "skipped": "已跳过 {{count}} 条",
-      "tip": "checkpoint · 可从此回退",
-      "tipAt": "checkpoint · {{time}} · 可从此回退"
+      "tip": "checkpoint",
+      "tipAt": "checkpoint · {{time}}"
     },
     "mention": {
       "label": "引用终端内容",
