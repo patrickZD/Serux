@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { Markdown } from "./Markdown";
-import { parseMarkdown } from "./markdownParse";
+import { parseMarkdown, type Block, type Inline } from "./markdownParse";
 
 beforeEach(async () => {
   localStorage.clear();
@@ -95,10 +95,173 @@ describe("Markdown blocks", () => {
     expect(c.querySelector("hr")).not.toBeNull();
   });
 
-  it("shows a table as monospace text, not as a table element", () => {
-    const c = md("| a | b |\n|---|---|\n| 1 | 2 |");
+});
+
+/** Every cell of a table block as plain text, header row first. */
+function tableCells(block: Block | undefined): string[][] {
+  if (block?.t !== "table") {
+    throw new Error(`not a table: ${block?.t ?? "nothing"}`);
+  }
+  const flat = (c: readonly Inline[]): string =>
+    c.map((n) => (n.t === "text" || n.t === "code" ? n.s : n.t === "br" || n.t === "image" ? "" : flat(n.c))).join("");
+  return [block.head, ...block.rows].map((row) => row.map(flat));
+}
+
+describe("Markdown tables: parsing", () => {
+  it("reads the alignment of each column from the delimiter row", () => {
+    const [block] = parseMarkdown("| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |");
+    expect(block?.t === "table" && block.align).toEqual(["left", "center", "right", "none"]);
+    expect(tableCells(block)).toEqual([
+      ["a", "b", "c", "d"],
+      ["1", "2", "3", "4"],
+    ]);
+  });
+
+  it("keeps an escaped pipe in its cell, inside code too", () => {
+    const [block] = parseMarkdown("| a | b |\n|---|---|\n| x \\| y | `p\\|q` |");
+    expect(tableCells(block)[1]).toEqual(["x | y", "p|q"]);
+  });
+
+  it("does not split a cell on a pipe inside a code span", () => {
+    const [block] = parseMarkdown("| cmd | note |\n|---|---|\n| `dmesg | tail` | last lines |");
+    expect(tableCells(block)[1]).toEqual(["dmesg | tail", "last lines"]);
+    expect(block?.t === "table" && block.rows[0]?.[0]).toEqual([{ t: "code", s: "dmesg | tail" }]);
+  });
+
+  it("pads a short row with empty cells and drops extra cells", () => {
+    const [block] = parseMarkdown("| a | b |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |");
+    expect(tableCells(block)).toEqual([
+      ["a", "b"],
+      ["1", ""],
+      ["1", "2"],
+    ]);
+  });
+
+  it("needs no leading or trailing pipes", () => {
+    const [block] = parseMarkdown("a | b\n--- | ---\n1 | 2");
+    expect(tableCells(block)).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ]);
+  });
+
+  it("ends at a blank line and at a line without a pipe", () => {
+    const blank = parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n\n| c | d |");
+    expect(blank.map((b) => b.t)).toEqual(["table", "p"]);
+    expect(tableCells(blank[0])).toHaveLength(2);
+    const plain = parseMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\nafter");
+    expect(plain.map((b) => b.t)).toEqual(["table", "p"]);
+    expect(plain[1]?.raw).toBe("after");
+  });
+
+  it("may follow a paragraph line directly", () => {
+    const blocks = parseMarkdown("The checks:\n| a | b |\n|---|---|\n| 1 | 2 |");
+    expect(blocks.map((b) => b.t)).toEqual(["p", "table"]);
+    expect(blocks[0]?.raw).toBe("The checks:");
+  });
+
+  it.each([
+    ["a line with a pipe alone", "a | b"],
+    ["two rows without a delimiter row", "| a | b |\n| c | d |"],
+    ["a delimiter row with fewer cells than the header", "| a | b |\n|---|"],
+    ["a delimiter row with other text", "| a | b |\n|---|x--|"],
+  ])("is not a table: %s", (_name, text) => {
+    expect(parseMarkdown(text).map((b) => b.t)).toEqual(["p"]);
+  });
+});
+describe("Markdown tables: rendering", () => {
+  const answer = [
+    "| 判断 | 板上证据 |",
+    "|---|:--:|",
+    "| **磁盘上有 `mac80211.ko`** | 模块元数据中的 `filename` |",
+    "| **`vermagic` 匹配** | 它的 `vermagic` 是 `5.15.148-rt-ms` |",
+  ].join("\n");
+
+  it("draws a table with a header row and body rows, not raw pipes", () => {
+    const c = md(answer);
+    expect(c.querySelectorAll("table thead th[scope=col]")).toHaveLength(2);
+    expect(c.querySelectorAll("table tbody tr")).toHaveLength(2);
+    expect(c.querySelector("pre")).toBeNull();
+    expect(c.textContent).not.toContain("|");
+    expect(c.textContent).not.toContain("**");
+  });
+
+  it("parses bold and code inside cells", () => {
+    const c = md(answer);
+    expect(c.querySelector("tbody td strong")?.textContent).toBe("磁盘上有 mac80211.ko");
+    expect(c.querySelector("tbody td strong code")?.textContent).toBe("mac80211.ko");
+    expect([...c.querySelectorAll("tbody tr:last-child td:last-child code")].map((e) => e.textContent)).toEqual([
+      "vermagic",
+      "5.15.148-rt-ms",
+    ]);
+  });
+
+  it("puts the alignment of a column on its cells as a class", () => {
+    const c = md(answer);
+    expect(c.querySelector("thead th:last-child")?.className).toBe("srx-md__cell--center");
+    expect(c.querySelector("tbody td:last-child")?.className).toBe("srx-md__cell--center");
+    expect(c.querySelector("tbody td:first-child")?.getAttribute("class")).toBeNull();
+  });
+
+  it("wraps the table in its own labelled box that scrolls sideways", () => {
+    const box = md(answer).querySelector(".srx-md__tablewrap");
+    expect(box?.getAttribute("role")).toBe("region");
+    expect(box?.getAttribute("aria-label")).toBe("Table");
+    expect(box?.getAttribute("tabindex")).toBe("0");
+    expect(box?.firstElementChild?.tagName).toBe("TABLE");
+  });
+
+  it("gives a link in a cell the usual link check and host rule", () => {
+    const c = md("| doc |\n|---|\n| [the guide](https://docs.example.org/g) |\n| [bad](javascript:alert(1)) |");
+    expect(c.querySelector("td a[role=link]")?.textContent).toBe("the guide (docs.example.org)");
+    expect(c.querySelectorAll("a")).toHaveLength(1);
+    expect(c.querySelector("[href]")).toBeNull();
+  });
+
+  it("shows markup in a cell as text, not as an element", () => {
+    const c = md("| a |\n|---|\n| <b>x</b> |");
+    expect(c.querySelector("td")?.textContent).toBe("<b>x</b>");
+    expect(c.querySelector("td b")).toBeNull();
+  });
+
+  it("has a header and no body when only the delimiter row has arrived", () => {
+    const c = md("| a | b |\n|---|---|");
+    expect(c.querySelectorAll("th")).toHaveLength(2);
+    expect(c.querySelector("tbody")).toBeNull();
+  });
+});
+
+describe("Markdown tables while streaming", () => {
+  const rows = "| a | b |\n|---|---|\n| 1 | 2 |\n";
+
+  it("is text until the delimiter row has ended", () => {
+    const c = render(<Markdown text={"| a | b |\n|---|---|"} growing />).container;
     expect(c.querySelector("table")).toBeNull();
-    expect(c.querySelector("pre.srx-md__table")?.textContent).toBe("| a | b |\n|---|---|\n| 1 | 2 |");
+    expect(c.textContent).toBe("| a | b ||---|---|");
+  });
+
+  it("shows the finished rows and keeps the line being written as text below the table", () => {
+    const c = render(<Markdown text={`${rows}| 3 | **x`} growing />).container;
+    expect(c.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(c.querySelector(".srx-md__tablewrap + p")?.textContent).toBe("| 3 | **x");
+  });
+
+  it("takes the last row into the table once its line ends or the answer ends", () => {
+    const ended = render(<Markdown text={`${rows}| 3 | 4 |\n`} growing />).container;
+    expect(ended.querySelectorAll("tbody tr")).toHaveLength(2);
+    cleanup();
+    const view = render(<Markdown text={`${rows}| 3 | **4**`} growing />);
+    view.rerender(<Markdown text={`${rows}| 3 | **4**`} growing={false} />);
+    expect(view.container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(view.container.querySelector("tbody tr:last-child strong")?.textContent).toBe("4");
+    expect(view.container.querySelector("p")).toBeNull();
+  });
+
+  it("turns the same text into a table when the answer ends on the delimiter row", () => {
+    const view = render(<Markdown text={"| a | b |\n|---|---|"} growing />);
+    view.rerender(<Markdown text={"| a | b |\n|---|---|"} growing={false} />);
+    expect(view.container.querySelector("table")).not.toBeNull();
+    expect(view.container.querySelector("p")).toBeNull();
   });
 });
 

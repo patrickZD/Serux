@@ -23,8 +23,11 @@ export type Block = { raw: string } & (
   | { t: "list"; ordered: boolean; start: number; items: Inline[][] }
   | { t: "quote"; blocks: Block[] }
   | { t: "hr" }
-  | { t: "table"; text: string }
+  | { t: "table"; align: Align[]; head: Inline[][]; rows: Inline[][][] }
 );
+
+/** Column alignment from the delimiter row of a table (GFM). */
+export type Align = "left" | "center" | "right" | "none";
 
 const MAX_DEPTH = 4;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
@@ -32,7 +35,7 @@ const HEADING = /^ {0,3}(#{1,4})\s+(.*?)(?:\s+#+)?\s*$/;
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const QUOTE = /^ {0,3}> ?/;
 const ITEM = /^ {0,3}([-*+]|\d{1,9}[.)])\s+(.*)$/;
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/;
+const DELIMITER_CELL = /^:?-+:?$/;
 const LANG = /^[\w+#.-]{1,20}$/;
 
 function startsBlock(line: string): boolean {
@@ -94,23 +97,100 @@ function itemFollows(lines: string[], from: number, ordered: boolean): boolean {
   return ITEM.test(line) && isItemOrdered(line) === ordered && !RULE.test(line);
 }
 
-function parseTable(lines: string[], at: number): { block: Block; next: number } {
+/**
+ * The cells of one table row, trimmed. `\|` is a literal pipe, and a pipe inside a closed
+ * code span does not split (GFM would split it; a command's pipe stays in its cell here).
+ */
+function splitRow(line: string): string[] {
+  const s = line.trim();
+  const cells: string[] = [];
+  let cell = "";
+  let endsOnPipe = false;
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i] ?? "";
+    endsOnPipe = ch === "|";
+    if (ch === "\\" && i + 1 < s.length) {
+      const next = s[i + 1] ?? "";
+      cell += next === "|" ? "|" : ch + next;
+      i += 2;
+    } else if (ch === "`") {
+      const span = codeSpanAt(s, i);
+      const end = span.close < 0 ? i + span.n : span.close + span.n;
+      cell += span.close < 0 ? s.slice(i, end) : s.slice(i, end).replace(/\\\|/g, "|");
+      i = end;
+    } else if (ch === "|") {
+      cells.push(cell);
+      cell = "";
+      i += 1;
+    } else {
+      cell += ch;
+      i += 1;
+    }
+  }
+  cells.push(cell);
+  if (s.startsWith("|")) {
+    cells.shift();
+  }
+  if (endsOnPipe) {
+    cells.pop();
+  }
+  return cells.map((c) => c.trim());
+}
+
+function alignOf(cell: string): Align {
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  return left && right ? "center" : left ? "left" : right ? "right" : "none";
+}
+
+/**
+ * The column alignments when a table starts at line `at`: a header row with a pipe, then a
+ * delimiter row with as many cells. The delimiter row must be one of the `ended` lines.
+ */
+function tableStart(lines: string[], at: number, ended: number): Align[] | null {
+  const head = lines[at] ?? "";
+  const rule = lines[at + 1] ?? "";
+  if (at + 1 >= ended || !head.includes("|") || !rule.includes("|") || !rule.includes("-")) {
+    return null;
+  }
+  const cells = splitRow(rule);
+  if (cells.length === 0 || !cells.every((c) => DELIMITER_CELL.test(c)) || splitRow(head).length !== cells.length) {
+    return null;
+  }
+  return cells.map(alignOf);
+}
+
+function isTableRow(line: string): boolean {
+  return line.includes("|") && !startsBlock(line);
+}
+
+/** Header, delimiter and body rows; a row still being written (past `ended`) is left for later. */
+function parseTable(lines: string[], at: number, ended: number, align: Align[]): { block: Block; next: number } {
+  const row = (line: string) => {
+    const cells = splitRow(line);
+    return align.map((_, k) => parseInline(cells[k] ?? "", 0));
+  };
+  const rows: Inline[][][] = [];
   let i = at + 2;
-  while (i < lines.length && (lines[i] ?? "").includes("|") && (lines[i] ?? "").trim() !== "") {
+  while (i < ended && isTableRow(lines[i] ?? "")) {
+    rows.push(row(lines[i] ?? ""));
     i += 1;
   }
   const raw = lines.slice(at, i).join("\n");
-  return { block: { t: "table", text: raw, raw }, next: i };
+  return { block: { t: "table", align, head: row(lines[at] ?? ""), rows, raw }, next: i };
 }
 
-function parseQuote(lines: string[], at: number, depth: number): { block: Block; next: number } {
+function parseQuote(lines: string[], at: number, depth: number, ended: number): { block: Block; next: number } {
   let i = at;
   const inner: string[] = [];
   while (i < lines.length && QUOTE.test(lines[i] ?? "")) {
     inner.push((lines[i] ?? "").replace(QUOTE, ""));
     i += 1;
   }
-  const blocks = depth + 1 >= MAX_DEPTH ? [paragraph(inner)] : parseBlocks(inner, depth + 1);
+  // Inner lines map one to one onto lines[at..i), so the unfinished line stays unfinished inside.
+  const innerEnded = Math.min(inner.length, Math.max(0, ended - at));
+  const blocks = depth + 1 >= MAX_DEPTH ? [paragraph(inner)] : parseBlocks(inner, depth + 1, innerEnded);
   return { block: { t: "quote", blocks, raw: lines.slice(at, i).join("\n") }, next: i };
 }
 
@@ -129,20 +209,27 @@ function parseLines(text: string): Inline[] {
   return out;
 }
 
-function parseParagraph(lines: string[], at: number): { block: Block; next: number } {
+function parseParagraph(lines: string[], at: number, ended: number): { block: Block; next: number } {
+  // A table may start right under a paragraph line (GFM), so a table start ends the paragraph.
+  const goesOn = (k: number) => {
+    const line = lines[k] ?? "";
+    return line.trim() !== "" && !startsBlock(line) && tableStart(lines, k, ended) === null;
+  };
   let i = at + 1;
-  while (i < lines.length && (lines[i] ?? "").trim() !== "" && !startsBlock(lines[i] ?? "")) {
+  while (i < lines.length && goesOn(i)) {
     i += 1;
   }
   return { block: paragraph(lines.slice(at, i)), next: i };
 }
 
-function parseBlocks(lines: string[], depth: number): Block[] {
+/** `ended` is how many of `lines` are finished; the rest is the line a stream is still writing. */
+function parseBlocks(lines: string[], depth: number, ended: number): Block[] {
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i] ?? "";
     const heading = HEADING.exec(line);
+    const align = tableStart(lines, i, ended);
     let step: { block: Block; next: number };
     if (line.trim() === "") {
       i += 1;
@@ -155,13 +242,13 @@ function parseBlocks(lines: string[], depth: number): Block[] {
     } else if (RULE.test(line)) {
       step = { block: { t: "hr", raw: line }, next: i + 1 };
     } else if (QUOTE.test(line)) {
-      step = parseQuote(lines, i, depth);
+      step = parseQuote(lines, i, depth, ended);
     } else if (ITEM.test(line)) {
       step = parseList(lines, i);
-    } else if (line.includes("|") && TABLE_RULE.test(lines[i + 1] ?? "")) {
-      step = parseTable(lines, i);
+    } else if (align !== null) {
+      step = parseTable(lines, i, ended, align);
     } else {
-      step = parseParagraph(lines, i);
+      step = parseParagraph(lines, i, ended);
     }
     blocks.push(step.block);
     i = step.next;
@@ -169,9 +256,13 @@ function parseBlocks(lines: string[], depth: number): Block[] {
   return blocks;
 }
 
-/** Blocks of `text`. Never throws and never returns markup. */
-export function parseMarkdown(text: string): Block[] {
-  return parseBlocks(text.replace(/\r\n?/g, "\n").split("\n"), 0);
+/**
+ * Blocks of `text`. Never throws and never returns markup. While `growing`, the last line is
+ * still being written: it does not finish a table's delimiter row or join a table as a row.
+ */
+export function parseMarkdown(text: string, { growing = false }: { growing?: boolean } = {}): Block[] {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  return parseBlocks(lines, 0, growing ? lines.length - 1 : lines.length);
 }
 
 // MARK: inline
@@ -189,8 +280,8 @@ function matchAt(re: RegExp, s: string, at: number): RegExpExecArray | null {
   return re.exec(s);
 }
 
-/** The end of an inline code span opened at `at`, or null while it is unclosed. */
-function codeSpan(s: string, at: number): { node: Inline; next: number } | null {
+/** The backtick run of `n` opening at `at`, and where its closing run starts (-1 while unclosed). */
+function codeSpanAt(s: string, at: number): { n: number; close: number } {
   let n = 1;
   while (s[at + n] === "`") {
     n += 1;
@@ -200,6 +291,12 @@ function codeSpan(s: string, at: number): { node: Inline; next: number } | null 
   while (close >= 0 && s[close + n] === "`") {
     close = s.indexOf(mark, close + n + 1);
   }
+  return { n, close };
+}
+
+/** The end of an inline code span opened at `at`, or null while it is unclosed. */
+function codeSpan(s: string, at: number): { node: Inline; next: number } | null {
+  const { n, close } = codeSpanAt(s, at);
   if (close < 0) {
     return null;
   }
