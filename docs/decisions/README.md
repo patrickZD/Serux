@@ -81,3 +81,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0060](0060-cross-protocol-switch-keeps-context.md) | 跨协议换端点保留对话上下文：从本对话记录按新协议重建，失败才开新对话（修订 DESIGN §4.9.10 不变量 6） | accepted | 2026-11-29 |
 | [ADR-0061](0061-endpoint-model-list.md) | 端点下挂多个模型：获取模型列表、勾选放行、`/model` 按模型切换（`endpoints.toml` 升到 schema 2） | accepted | 2026-11-29 |
 | [ADR-0063](0063-images-in-ai-chat.md) | AI 对话里的图片：本版拒绝；以后只在逐张预览确认、标“未脱敏”、端点声明支持时放开（要改 RL-08 的措辞） | proposed | 2026-11-30 |
+| [ADR-0064](0064-attachment-file-access.md) | 附件文件的访问规则：Rust 持有文件、窗口只拿令牌，大文件按需读（128 MiB 上限，消息里只放开头 40 行） | proposed | 2026-11-30 |
