@@ -8,6 +8,7 @@ pub mod conversation;
 #[cfg(test)]
 mod conversation_tests;
 pub mod events;
+pub mod file_ref;
 #[cfg(test)]
 mod invariants;
 pub mod ports;

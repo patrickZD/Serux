@@ -63,6 +63,8 @@ pub enum OpError {
     QuoteTooLarge,
     /// A local terminal quote with nothing left once cleaned.
     QuoteEmpty,
+    /// More files than a message may carry (DESIGN.md 4.17.5).
+    FileTooMany,
     /// `Retry` after something that cannot be retried.
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
@@ -343,6 +345,10 @@ impl Conversation {
         let res = self.resolve(device.as_deref(), wanted.as_deref())?;
         // A quote counts like typed text: it is what the model will get.
         let quoted = quoted_bytes(&refs)?;
+        let files = refs.iter().filter(|c| matches!(c, Card::File(_))).count();
+        if files > crate::file_ref::MAX_FILES {
+            return Err(OpError::FileTooMany);
+        }
         if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }

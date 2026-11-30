@@ -31,12 +31,16 @@ pub struct Reference {
 #[serde(untagged)]
 pub enum Card {
     Text(crate::text_ref::TextRef),
+    /// A file the app holds, by its token (DESIGN.md 4.17.5).
+    File(crate::file_ref::FileRef),
     Record(Reference),
 }
 
 impl Card {
+    /// A card whose text comes from the window or the person's own files, not
+    /// from a session record: the turn then also checks the saved passwords.
     pub fn is_quote(&self) -> bool {
-        matches!(self, Card::Text(_))
+        matches!(self, Card::Text(_) | Card::File(_))
     }
 }
 

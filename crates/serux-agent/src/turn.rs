@@ -217,6 +217,14 @@ async fn read_refs(
                 })?;
                 ResolvedRef::Quote(clean)
             }
+            Card::File(file) => {
+                let (outbound, id) = (shared.outbound.clone(), file.id.clone());
+                let read = tokio::task::spawn_blocking(move || outbound.attachment_head(&id)).await;
+                let head = read.ok().and_then(Result::ok).ok_or_else(|| {
+                    TurnError::new(ErrorKind::Internal, false, "a file could not be read")
+                })?;
+                ResolvedRef::File(head)
+            }
             Card::Record(reference) => {
                 let outbound = shared.outbound.clone();
                 let (device, card) = (shared.lock().device.clone(), reference.clone());

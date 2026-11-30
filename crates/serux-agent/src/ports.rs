@@ -117,6 +117,12 @@ pub trait Outbound: Send + Sync {
     /// backend: the window's own text is never trusted (DESIGN.md 4.9.9).
     /// Blocking (reads the record file).
     fn read_ref(&self, device: Option<&str>, reference: &Reference) -> Result<String, RefError>;
+    /// What a file card adds to the message: the app's facts about the file and
+    /// its first lines, by token. A token it does not hold, or a file that
+    /// changed, is `Unavailable` (DESIGN.md 4.17.5). Blocking (reads the file).
+    fn attachment_head(&self, _id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
+        Err(RefError::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
