@@ -408,7 +408,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 
 #### 3.1.10 终端的显示与操作（2026-11-21 体验修订）
 
-**字体。** xterm.js 按等宽格子排字，`fontFamily` 必须显式给出，否则系统给中文挑一个非等宽字体，字形压到相邻格子。字体列表（`ui/src/terminal/font.ts`）依次是：用户在设置里指定的字体、`MesloLGM Nerd Font`、`MesloLGM NF`、`Cascadia Mono`、`Consolas`、`DejaVu Sans Mono`、`Noto Sans Mono`、`Liberation Mono`、`Menlo`、`Courier New`，再接中文字体 `Microsoft YaHei UI`、`PingFang SC`、`Noto Sans CJK SC`，最后 `monospace`。没装的字体按顺序跳过，不报错。
+**字体。** xterm.js 按等宽格子排字，`fontFamily` 必须显式给出，否则系统给中文挑一个非等宽字体，字形压到相邻格子。字体列表（`ui/src/terminal/font.ts`）依次是：用户在设置里指定的字体、`MesloLGM Nerd Font`、`MesloLGM NF`、`Cascadia Mono`、`Consolas`、`DejaVu Sans Mono`、`Noto Sans Mono`、`Liberation Mono`、`Menlo`、`Courier New`，再接中文字体 `Microsoft YaHei UI`、`PingFang SC`、`Noto Sans CJK SC`，最后 `monospace`。没装的字体按顺序跳过，不报错。AI 面板里的行内代码、代码块和窗口里其他等宽文字用同一个列表（含用户指定的字体），由窗口写进 `--srx-font-mono`，所以命令在终端和对话里是同一种字体（2026-11-30，原来这个变量没有定义，中文界面下 WebView 回落到新宋体）。
 
 - 设置窗口“终端”一节可选字体（下拉里列常见等宽字体，没装的标“未安装”，也可以手填名字）和字号，下方按所选字体实时预览。手填的名字最长 200 个字符，不能含控制字符和 `; { } < > \`，因为它会进 CSS 值。没装的字体也允许保存（配置可能拷到别的电脑），界面提示一句，终端用列表里的下一个。
 - 是否已安装用 canvas 量宽度判断：同一串字符分别以该字体加三种通用字体回落去量，宽度都和回落相同就是没装。浏览器没有不经授权的已装字体列表，`document.fonts.check` 对不需要下载的字体一律回答 true，不能用。
@@ -3779,3 +3779,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-29(c) | ADR-0060（维护者决定）：跨协议换端点保留上下文。§4.9.10 不变量 6 改为从本对话的 `chat.jsonl` 按新协议重建历史，对话 id 不变，重建失败（compaction 块、记录读不到、脱敏出错）时开新对话；§4.9.9 `SwitchEndpoint` 和 `Reset`、§4.9.13“换端点”、§3.6 面板说明、模型选择器（去掉“会开新对话”）同步修改。`ResumeData` 加 `announce`，换端点的重建不发 `resumed` 提示。不改磁盘格式，不新增依赖。 |
 | 2026-11-29(d) | ADR-0061（accepted，维护者 2026-11-29 提出并评审通过，批准磁盘格式变更）：端点下挂多个模型，“获取模型列表”勾选放行，`/model` 按模型切换。§4.10.3 末尾加要点，正文规则在实现前不变；实现时改 `endpoints.toml` 到 schema 2、设备档案加 `model`、`meta.json` 加 `last_model`。ROADMAP“待排期”里 2026-11-23 的“端点的模型列表”改为指向 ADR-0061。 |
 | 2026-11-30(a) | 选区定位修复（真实串口板子上“问 AI”“发送到对话”常报“无法在会话记录里定位这段选区”）：§4.14.7 新增“屏幕行”：`record_search`、`record_window` 的 `options` 加 `screen`，把方向切换切开的 rx 片段接成一行、跳过其间的 tx 行，并按终端画法渲染（`\r`、`\x08`、`\x1B[K`、`\x1B[nC`/`D`/`P`/`@`，其他序列丢掉），每行带 `span`；选区定位改用屏幕行，行尾 `\r\r\n` 和逐键输入的命令行都能定位；发给模型的记录卡片按屏幕行读，最多 500 行；定位失败时 `no_hit` 与 `mismatch` 各有一句提示（AC-178）。记录文件、文本日志导出、`screen` 关闭时的查找结果不变。不改磁盘格式，不新增依赖 |
+| 2026-11-30(c) | AI 面板的行内代码和代码块改用终端的字体列表（§3.1.10）：窗口按设置里的终端字体写 `--srx-font-mono`，之前这个变量没有定义，中文界面下回落到浏览器默认的等宽字体。不改磁盘格式 |

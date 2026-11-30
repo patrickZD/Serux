@@ -9,6 +9,7 @@ import {
   resolveTheme,
   systemPrefersDarkNow,
 } from "../theme/useTheme";
+import { terminalFontFamily } from "../terminal/font";
 import { DEFAULT_SETTINGS, type SessionsDirView, type Settings, type SettingsState } from "./api";
 
 /** What the hook needs from the backend, so a test can stand in for it. */
@@ -32,6 +33,9 @@ function applyAppearance(next: Settings): void {
     applyTheme(resolveTheme(next.theme, systemPrefersDarkNow()));
   }
   document.documentElement.style.setProperty("--srx-font-size", `${next.fontSize}px`);
+  // Code in the chat and other monospace text use the terminal's font, so a
+  // command looks the same in both places (DESIGN.md 3.1.10).
+  document.documentElement.style.setProperty("--srx-font-mono", terminalFontFamily(next.fontFamily));
 }
 
 /**

@@ -3,6 +3,7 @@ import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
+import { terminalFontFamily } from "../terminal/font";
 import { DEFAULT_SETTINGS, type Settings, type SettingsState } from "./api";
 import { useSettings } from "./useSettings";
 
@@ -10,6 +11,7 @@ beforeEach(async () => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.style.removeProperty("--srx-font-size");
+  document.documentElement.style.removeProperty("--srx-font-mono");
   await initI18n({ navigatorLanguages: ["en-US"] });
 });
 
@@ -150,6 +152,17 @@ describe("useSettings update", () => {
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(localStorage.getItem("serux.theme")).toBe("light");
+  });
+
+  it("gives code in the chat the terminal's font, the person's choice first", async () => {
+    const mono = () => document.documentElement.style.getPropertyValue("--srx-font-mono");
+    const { hook } = await setup(state());
+    expect(mono()).toBe(terminalFontFamily(""));
+
+    await act(async () => hook.result.current.update({ fontFamily: "Fira Code" }));
+
+    expect(mono()).toBe(terminalFontFamily("Fira Code"));
+    expect(mono().startsWith('"Fira Code", ')).toBe(true);
   });
 
   it("applies a font size once it is saved", async () => {

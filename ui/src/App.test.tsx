@@ -1381,7 +1381,7 @@ describe("App settings", () => {
     await ready();
     h.sessions = [view()];
     h.settingsState = {
-      settings: { language: "en", theme: "dark", fontSize: 16, retention: "never", scrollbackLines: 4000 },
+      settings: { language: "en", theme: "dark", fontSize: 16, fontFamily: "", retention: "never", scrollbackLines: 4000 },
       problem: null,
       sessionsPath: "/h/sessions",
     };
@@ -1399,7 +1399,7 @@ describe("App settings", () => {
     localStorage.clear();
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     h.settingsState = {
-      settings: { language: "en", theme: "dark", fontSize: 13, retention: "never", scrollbackLines: 10000 },
+      settings: { language: "en", theme: "dark", fontSize: 13, fontFamily: "", retention: "never", scrollbackLines: 10000 },
       problem: null,
       sessionsPath: "/h/sessions",
     };

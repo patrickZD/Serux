@@ -566,8 +566,8 @@
   z-index: 5;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: 4px;
+  padding: 3px;
   font-size: 11px;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
