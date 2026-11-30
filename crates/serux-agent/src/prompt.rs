@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.0-4";
+pub const PROMPT_VERSION: &str = "0.3.0-5";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -36,6 +36,8 @@ backticks, so the FAE can open it.
 does, give your conclusion from what you already have.
 - Answer in the language the FAE used. Keep commands and log lines exactly as \
 they are, untranslated.
+- Give every time in your answer in Beijing time (UTC+8). When you quote a time \
+from the device, convert it first.
 "
     };
 }
@@ -374,7 +376,8 @@ mod tests {
 
     #[test]
     fn the_prompt_version_names_the_release_of_the_execution_rules() {
-        assert_eq!(PROMPT_VERSION, "0.3.0-4");
+        // 0.3.0-4 added the "FAE's own computer" rule, 0.3.0-5 the Beijing time rule.
+        assert_eq!(PROMPT_VERSION, "0.3.0-5");
     }
 
     // Maintainer 2026-11-29: asked about the FAE's own computer from a local
@@ -395,6 +398,22 @@ mod tests {
             assert!(prompt.contains("FAE's own computer"));
             assert!(prompt.contains("PowerShell"));
             assert!(prompt.contains("Send to chat") && prompt.contains("发送到对话"));
+        }
+    }
+
+    // Maintainer 2026-11-30: the board's clock was in UTC and the answer quoted
+    // "06:57:57 UTC" while every time in the window is Beijing time.
+    #[test]
+    fn every_prompt_gives_times_in_beijing_time() {
+        for prompt in [
+            SYSTEM_PROMPT,
+            SYSTEM_PROMPT_NO_WEB,
+            SYSTEM_PROMPT_WEB,
+            SYSTEM_PROMPT_INLINE_WEB,
+            SYSTEM_PROMPT_INLINE_NO_WEB,
+        ] {
+            assert!(prompt.contains("Beijing time (UTC+8)"), "{prompt}");
+            assert!(prompt.contains("convert it first"), "{prompt}");
         }
     }
 

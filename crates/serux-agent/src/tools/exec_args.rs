@@ -120,15 +120,7 @@ fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
         "channel",
     ];
     only(fields, &ALLOWED)?;
-    let rollback = match fields.get("rollback") {
-        None => None,
-        Some(v) => {
-            let s = v
-                .as_str()
-                .ok_or_else(|| refuse("rollback", "必须是字符串"))?;
-            Some(check_text("rollback", s, MAX_CARD_TEXT_CHARS)?)
-        }
-    };
+    let rollback = rollback(fields)?;
     Ok(RunCommand {
         connection: connection(fields)?,
         // Judged and sent as it is; line breaks are the policy's business
@@ -140,6 +132,19 @@ fn parse_run(fields: &Map<String, Value>) -> Result<RunCommand, ArgError> {
         timeout_s: timeout(fields)?,
         channel: channel(fields)?,
     })
+}
+
+/// `rollback` is optional. Models that fill every field send `""` or `null` when
+/// there is nothing to undo, so a blank value is taken as not given; whether an
+/// R2 command needs one is checked after classification (`rollback_required`,
+/// DESIGN.md 4.9.2). Text that is given is checked like the other card fields.
+fn rollback(fields: &Map<String, Value>) -> Result<Option<String>, ArgError> {
+    match fields.get("rollback") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => check_text("rollback", s, MAX_CARD_TEXT_CHARS).map(Some),
+        Some(_) => Err(refuse("rollback", "必须是字符串")),
+    }
 }
 
 pub(super) fn timeout(fields: &Map<String, Value>) -> Result<u64, ArgError> {
