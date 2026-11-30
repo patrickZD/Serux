@@ -252,7 +252,7 @@ mod tests {
         use serux_agent::tools::{AttachFail, AttachmentReader};
         let (dir, file) = temp("t.log", b"alpha\nbeta\ngamma\n");
         let registry = Arc::new(AttachRegistry::new());
-        let id = register_paths(&registry, &[file.clone()])
+        let id = register_paths(&registry, std::slice::from_ref(&file))
             .files
             .remove(0)
             .id;
