@@ -3,10 +3,12 @@
 //! window had before) and one conversation for each open serial or SSH
 //! connection, so several turns run at the same time.
 //!
-//! Lock order: the hub's tab map is a leaf. Take it, clone the `Arc<Tab>` you
-//! need, release it, and only then touch the tab (its files, its conversation).
-//! Never call into a tab while the map is held, and never take the map while
-//! holding a tab's lock.
+//! Lock order: the resume gate, then the hub's tab map. Take the map, clone
+//! the `Arc<Tab>` you need, release it, and only then touch the tab (its files,
+//! its conversation). Never call into a tab while the map is held, and never
+//! take the map while holding a tab's lock. Under the map only leaf locks are
+//! taken: the terminal models (`check_key`) and the mode book (`bind`,
+//! `unbind`, so a tab's binding changes with its entry in the map).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,16 +16,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 use serux_agent::ports::{EventSink, Providers};
-use serux_agent::{Conversation, Snapshot};
+use serux_agent::{Conversation, ResumeOutcome, Snapshot};
 use serux_store::credential::{CredentialError, CredentialVault};
 use serux_types::event::EventType;
 use serux_types::ids::ConnectionId;
 use tokio::runtime::Handle;
 
+use crate::ai_approval::ScopedApprovals;
 use crate::ai_commands::{AppOutbound, Env, StopItem};
 use crate::audit_queue::{AuditEntry, AuditError, AuditQueue, AuditSink};
 use crate::catalog::CatalogState;
 use crate::checkpoint_state::ActionObserver;
+use crate::conversation_commands::{CommandError, ResumeRefusal};
 use crate::conversation_sink::{AppSink, ConversationFiles};
 use crate::device_session::DeviceSessions;
 
@@ -105,11 +109,18 @@ pub(crate) struct Tab {
     /// The files of a keyed tab, so the history's delete guard can see them.
     /// `None` for the general conversation (the base env owns those).
     files: Option<Arc<ConversationFiles>>,
+    /// The device of the bound connection, read when the tab was made.
+    /// `None` for the general conversation.
+    device: Option<String>,
 }
 
 impl Tab {
     pub(crate) fn files(&self) -> &ConversationFiles {
         self.env.conversation()
+    }
+
+    pub(crate) fn device(&self) -> Option<&str> {
+        self.device.as_deref()
     }
 }
 
@@ -126,6 +137,9 @@ pub struct ConversationHub {
     providers: Arc<dyn Providers>,
     general: Arc<Tab>,
     tabs: Mutex<Tabs>,
+    /// Held from the check to the switch of a resume, so two tabs cannot both
+    /// pass the check for one conversation. Taken before the tab map.
+    resuming: Mutex<()>,
 }
 
 impl ConversationHub {
@@ -144,6 +158,7 @@ impl ConversationHub {
             conversation,
             outbound,
             files: None,
+            device: None,
         });
         let tabs = Tabs {
             map: HashMap::new(),
@@ -155,6 +170,7 @@ impl ConversationHub {
             providers,
             general,
             tabs: Mutex::new(tabs),
+            resuming: Mutex::new(()),
         }
     }
 
@@ -190,8 +206,8 @@ impl ConversationHub {
         let tab = match tabs.map.get(k) {
             Some(tab) => tab.clone(),
             None => {
-                self.check_key(k)?;
-                let tab = self.make_tab(k);
+                let device = self.check_key(k)?;
+                let tab = self.make_tab(k, device);
                 tabs.map.insert(k.clone(), tab.clone());
                 tab
             }
@@ -200,16 +216,20 @@ impl ConversationHub {
         Ok(tab)
     }
 
-    fn check_key(&self, key: &str) -> Result<(), KeyError> {
+    /// The device of the connection `key`, when it is an open one.
+    fn check_key(&self, key: &str) -> Result<String, KeyError> {
         key.parse::<ConnectionId>()
             .map_err(|_| KeyError::UnknownConnection)?;
-        match self.base.sessions().models().device_of(key) {
-            Some(_) => Ok(()),
-            None => Err(KeyError::UnknownConnection),
-        }
+        self.base
+            .sessions()
+            .models()
+            .device_of(key)
+            .ok_or(KeyError::UnknownConnection)
     }
 
-    fn make_tab(&self, key: &str) -> Arc<Tab> {
+    /// A new tab bound to `key`. Its cards carry the key (B7) and the shared
+    /// mode book counts it as an open tab of `device` (B15).
+    fn make_tab(&self, key: &str, device: String) -> Arc<Tab> {
         let home = self.base.home().to_path_buf();
         let modes = self.base.conversation().modes_arc();
         let files = Arc::new(ConversationFiles::with_modes(home, modes));
@@ -218,7 +238,8 @@ impl ConversationHub {
             files: files.clone(),
             key: key.to_owned(),
         });
-        let approvals = self.general.outbound.approvals();
+        let desk = self.general.outbound.approvals();
+        let approvals = Arc::new(ScopedApprovals::new(desk, key.to_owned()));
         let outbound = Arc::new(AppOutbound::new(env.clone()).with_approvals(approvals));
         let sink = Arc::new(AppSink::new(env.clone()));
         let conversation = Conversation::new(
@@ -227,11 +248,13 @@ impl ConversationHub {
             self.providers.clone(),
             sink,
         );
+        self.base.modes().bind(key, &device);
         Arc::new(Tab {
             env,
             conversation,
             outbound,
             files: Some(files),
+            device: Some(device),
         })
     }
 
@@ -265,6 +288,40 @@ impl ConversationHub {
         keys.sort();
         keys.insert(0, None);
         keys
+    }
+
+    /// The general conversation and every open tab bound to `device`: who
+    /// hears of a mode change of the device (ADR-0062 B11).
+    pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
+        let mut tabs = self.all();
+        tabs.retain(|t| t.device.is_none() || t.device() == Some(device));
+        tabs
+    }
+
+    /// Resume `id` into the tab of `key` (ADR-0062 B10), making the tab when
+    /// the key is a new open connection. Refused when another tab or one of
+    /// `elsewhere` (the inline chat) has `id` open: two writers would break the
+    /// event chain of one directory. Blocking (disk, redactor).
+    pub fn resume(
+        &self,
+        key: &Key,
+        id: &str,
+        endpoint_id: Option<&str>,
+        elsewhere: &[&ConversationFiles],
+    ) -> Result<ResumeOutcome, ResumeRefusal> {
+        let _gate = self.resuming.lock().unwrap_or_else(PoisonError::into_inner);
+        let tab = self.ensure(key).map_err(ResumeRefusal::Key)?;
+        let holds = |f: &ConversationFiles| f.active_id().as_deref() == Some(id);
+        let others = self.all();
+        let in_a_tab = others
+            .iter()
+            .any(|t| !Arc::ptr_eq(t, &tab) && holds(t.files()));
+        if in_a_tab || elsewhere.iter().any(|f| holds(f)) {
+            return Err(ResumeRefusal::Files(CommandError::InUse));
+        }
+        tab.conversation
+            .resume(id, endpoint_id)
+            .map_err(ResumeRefusal::Resume)
     }
 
     /// The files of every keyed tab, for the history's delete guard.
@@ -318,7 +375,14 @@ impl ConversationHub {
         let tab = {
             let mut tabs = self.lock();
             tabs.recent.retain(|r| r != key);
-            tabs.map.remove(k)
+            let tab = tabs.map.remove(k);
+            if tab.is_some() {
+                // The last tab of its device takes the device's mode with it
+                // (B15). Under the map, so a new tab of the same key made in
+                // the meantime keeps its own binding.
+                self.base.modes().unbind(k);
+            }
+            tab
         };
         if let Some(tab) = tab {
             self.stop_tab(&tab, false);

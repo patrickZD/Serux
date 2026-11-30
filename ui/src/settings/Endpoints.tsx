@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
+import { PlatformHint } from "../ai/PlatformHint";
 import { Icon } from "../theme/Icon";
 import { EndpointForm } from "./EndpointForm";
 import {
@@ -292,7 +293,12 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
             : t("endpoints.errors.fileProblem", { message: list?.problem ?? "" })}
         </p>
       )}
-      {list !== null && list.endpoints.length === 0 && <p className="srx-set__soon">{t("endpoints.empty")}</p>}
+      {list !== null && list.endpoints.length === 0 && (
+        <>
+          <p className="srx-set__soon">{t("endpoints.empty")}</p>
+          <PlatformHint />
+        </>
+      )}
       <ul className="srx-ep__list" aria-label={t("endpoints.listLabel")}>
         {(list?.endpoints ?? []).map((endpoint) => (
           <Row

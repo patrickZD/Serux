@@ -44,7 +44,7 @@ impl FakeReader {
         if device == DEVICE && connection == OWN {
             Ok(())
         } else {
-            Err(ReadFail::NotThisDevice)
+            Err(ReadFail::NotThisConversation)
         }
     }
 }
@@ -196,6 +196,65 @@ fn last_n_is_checked_at_both_ends() {
     for refused in [json!(0), json!(2001), json!(-1), json!("5"), json!(5.5)] {
         assert!(bad("read_terminal", with(refused.clone())).contains("last_n"));
     }
+}
+
+// A model that fills every field of the schema sends "" or null for an optional
+// one it does not need. Taken as given, `"since": ""` refused every read of the
+// terminal on a real board (2026-11-30: eight calls in a row, "since: 不能和
+// last_n 同时给出"). A blank optional field counts as not given.
+
+#[test]
+fn a_blank_since_is_not_given_so_last_n_is_used() {
+    for blank in [json!(""), json!("   "), Value::Null] {
+        let input = json!({"connection": OWN, "view": "lines", "last_n": 30, "since": blank});
+        let ReadTool::ReadTerminal(r) = ok("read_terminal", input) else {
+            panic!("wrong tool");
+        };
+        assert_eq!(r.view, View::Lines(LinesWanted::Last(30)), "{blank}");
+    }
+}
+
+#[test]
+fn a_blank_last_n_is_not_given_so_since_is_used() {
+    let input = json!({"connection": OWN, "view": "lines", "last_n": null,
+        "since": "2026-11-23T12:00:00+08:00"});
+    let ReadTool::ReadTerminal(r) = ok("read_terminal", input) else {
+        panic!("wrong tool");
+    };
+    assert_eq!(r.view, View::Lines(LinesWanted::Since(T0_MS)));
+}
+
+#[test]
+fn the_screen_view_takes_blank_range_fields_but_not_a_real_one() {
+    let blank = json!({"connection": OWN, "view": "screen", "last_n": null, "since": ""});
+    let ReadTool::ReadTerminal(r) = ok("read_terminal", blank) else {
+        panic!("wrong tool");
+    };
+    assert_eq!(r.view, View::Screen);
+    let real = json!({"connection": OWN, "view": "screen", "last_n": 25, "since": ""});
+    assert!(bad("read_terminal", real).contains("last_n"));
+}
+
+#[test]
+fn blank_optional_fields_of_search_are_not_given() {
+    let input = json!({"connection": OWN, "pattern": "x", "since": "", "until": null,
+        "max_hits": null});
+    let ReadTool::SearchTerminal(s) = ok("search_terminal", input) else {
+        panic!("wrong tool");
+    };
+    assert_eq!((s.since_ms, s.until_ms), (None, None));
+    assert_eq!(s.max_hits, 20);
+}
+
+#[test]
+fn a_blank_required_field_or_an_unknown_field_is_still_refused() {
+    assert!(
+        bad("read_terminal", json!({"connection": "", "view": "lines"})).contains("connection")
+    );
+    assert!(bad("read_terminal", json!({"connection": OWN, "view": ""})).contains("view"));
+    assert!(bad("search_terminal", json!({"connection": OWN, "pattern": ""})).contains("pattern"));
+    let unknown = json!({"connection": OWN, "view": "lines", "nonce": ""});
+    assert!(bad("read_terminal", unknown).contains("nonce"));
 }
 
 #[test]
@@ -487,7 +546,7 @@ fn another_devices_connection_gets_the_fixed_answer() {
     let a = run(&rig, "read_terminal", foreign, 8192);
     let b = run(&rig, "read_terminal", missing, 8192);
     assert!(a.is_error);
-    assert_eq!(a.text, NOT_THIS_DEVICE);
+    assert_eq!(a.text, NOT_THIS_CONVERSATION);
     assert_eq!(a, b, "a foreign and a missing connection look the same");
     let s = run(
         &rig,
@@ -495,7 +554,14 @@ fn another_devices_connection_gets_the_fixed_answer() {
         json!({"connection": OTHER_DEVICE_CONN, "pattern": "x"}),
         8192,
     );
-    assert_eq!(s.text, NOT_THIS_DEVICE);
+    assert_eq!(s.text, NOT_THIS_CONVERSATION);
+}
+
+// ADR-0062 B2: a conversation is bound to one terminal tab, so the fixed
+// answer names the conversation, not the device.
+#[test]
+fn the_fixed_answer_says_the_connection_is_not_this_conversations() {
+    assert_eq!(NOT_THIS_CONVERSATION, "该连接不属于本对话。");
 }
 
 #[test]
@@ -503,7 +569,7 @@ fn the_tool_reads_only_the_envs_device() {
     let mut rig = rig();
     rig.env.device = "thor-b".to_owned();
     let out = screen_of(&rig, "text of a-side");
-    assert_eq!(out.text, NOT_THIS_DEVICE);
+    assert_eq!(out.text, NOT_THIS_CONVERSATION);
 }
 
 #[test]
@@ -528,18 +594,24 @@ fn list_connections_shows_console_state_profile_write_owner_and_channels() {
     });
     let out = run(&rig, "list_connections", json!({}), 8192);
     assert!(out.text.contains("控制台状态：shell_idle"), "{}", out.text);
-    assert!(out.text.contains("配置文件：linux-posix"));
+    assert!(
+        out.text.contains("配置文件：内置 linux-posix"),
+        "{}",
+        out.text
+    );
     assert!(out.text.contains("写入权：ai_action（act-7）"));
     assert!(out.text.contains("通道：exec、terminal"));
 }
 
 #[test]
-fn list_connections_says_when_a_field_does_not_apply_or_is_not_chosen() {
+fn list_connections_says_when_a_field_does_not_apply_and_never_says_not_chosen() {
     let rig = rig();
     let out = run(&rig, "list_connections", json!({}), 8192);
     // The plain row of the rig has no console state, profile or owner.
     assert!(out.text.contains("控制台状态：不适用"));
-    assert!(out.text.contains("配置文件：未选定"));
+    // No profile is known: the line leaves it out instead of inventing a choice.
+    assert!(!out.text.contains("未选定"), "{}", out.text);
+    assert!(!out.text.contains("配置文件"), "{}", out.text);
     assert!(out.text.contains("写入权：不适用"));
     assert!(out.text.contains("通道：无"));
 }

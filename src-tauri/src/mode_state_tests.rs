@@ -185,3 +185,62 @@ fn two_envs_over_one_book_see_the_same_mode() {
     crate::checkpoint_state::ActionObserver::connection_state(&b.files, "thor-a");
     assert_eq!(a.modes().current("thor-a", Mode::Ask), Mode::Ask);
 }
+
+// ---- one book, several tabs (ADR-0062 B15) -----------------------------------
+
+#[test]
+fn mode_a_tab_resets_its_device_only_when_no_other_tab_holds_it() {
+    let book = ModeBook::default();
+    book.bind("ssh:1", "thor-a");
+    book.bind("com:1", "thor-a");
+    book.set("thor-a", Mode::Observe);
+    book.set("thor-b", Mode::Observe);
+
+    book.reset_for(Some("ssh:1"));
+    assert_eq!(book.current("thor-a", Mode::Ask), Mode::Observe);
+    book.unbind("com:1");
+    book.reset_for(Some("ssh:1"));
+    assert_eq!(book.current("thor-a", Mode::Ask), Mode::Ask);
+    assert_eq!(
+        book.current("thor-b", Mode::Ask),
+        Mode::Observe,
+        "a tab resets its own device only"
+    );
+}
+
+#[test]
+fn mode_the_general_reset_keeps_the_devices_a_tab_holds() {
+    let book = ModeBook::default();
+    book.bind("ssh:1", "thor-a");
+    book.set("thor-a", Mode::Observe);
+    book.set("thor-b", Mode::Observe);
+
+    book.reset_for(None);
+
+    assert_eq!(book.current("thor-a", Mode::Ask), Mode::Observe);
+    assert_eq!(book.current("thor-b", Mode::Ask), Mode::Ask);
+}
+
+#[test]
+fn mode_the_last_tab_of_a_device_letting_go_clears_it_and_tells_the_window() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let book = ModeBook::default();
+    let told = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&told);
+    book.set_notifier(Arc::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    book.bind("ssh:1", "thor-a");
+    book.bind("com:1", "thor-a");
+    book.set("thor-a", Mode::Observe);
+    assert_eq!(told.load(Ordering::SeqCst), 1);
+
+    book.unbind("ssh:1");
+    assert_eq!(book.current("thor-a", Mode::Ask), Mode::Observe);
+    assert_eq!(told.load(Ordering::SeqCst), 1, "nothing changed");
+    book.unbind("com:1");
+    assert_eq!(book.current("thor-a", Mode::Ask), Mode::Ask);
+    assert_eq!(told.load(Ordering::SeqCst), 2);
+    book.unbind("com:1");
+    assert_eq!(told.load(Ordering::SeqCst), 2, "a second time is quiet");
+}

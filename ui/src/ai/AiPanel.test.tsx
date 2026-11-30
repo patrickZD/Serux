@@ -77,6 +77,21 @@ describe("AiPanel: empty state (F-AI-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
+
+  it("points to a model service when there is no endpoint, and not once there is one", async () => {
+    const none = createFakeAi();
+    none.setEndpoint(null);
+    const first = render(
+      <AiPanel api={none} device="thor" connectionOpen endpointsVersion={0} collapsed={false}
+        onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    expect(await screen.findByRole("link", { name: /AICodeWith/ })).toBeTruthy();
+    first.unmount();
+
+    const { api } = await mount();
+    void api;
+    expect(screen.queryByRole("link", { name: /AICodeWith/ })).toBeNull();
+  });
 });
 
 describe("AiPanel: conversation", () => {

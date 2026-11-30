@@ -604,6 +604,9 @@ impl Outbound for AppOutbound {
         Ok(Box::new(built.map_err(|_| Refusal::Redaction)?))
     }
 
+    /// The device and its connections. A conversation bound to a tab names its
+    /// own connection only (ADR-0062 B3), so a change of another connection
+    /// leaves the block as it was and nothing is appended for it.
     fn context(&self, device: Option<&str>) -> Option<ContextInfo> {
         let device = device?;
         let snapshot = self.env.catalog().snapshot_of(device).ok();
@@ -612,6 +615,8 @@ impl Outbound for AppOutbound {
             .sessions()
             .dir_of(device)
             .and_then(|d| serux_store::meta::read_meta(&d).ok());
+        let bound = self.env.bound_connection();
+        let in_scope = |id: &str| bound.is_none_or(|b| b == id);
         Some(ContextInfo {
             device_name: snapshot
                 .as_ref()
@@ -626,6 +631,7 @@ impl Outbound for AppOutbound {
             connections: connections
                 .iter()
                 .flat_map(|m| &m.connections)
+                .filter(|c| in_scope(&c.id.to_string()))
                 .map(|c| ConnectionInfo {
                     id: c.id.to_string(),
                     kind: match c.config {
@@ -898,7 +904,8 @@ pub struct StopItem {
 
 /// The conversations of the running app: a thin facade over the hub, which
 /// holds one per terminal tab and the general one (ADR-0062). The methods
-/// without a key are the general conversation, as before.
+/// without a key are the general conversation, as before. Cheap to clone.
+#[derive(Clone)]
 pub struct AiState {
     hub: Arc<ConversationHub>,
 }
@@ -992,6 +999,8 @@ impl AiState {
 
     /// Send into the tab of `key`, making it when the key is a new open one.
     /// A refused key is `OpError::Closed`: there is no conversation to send to.
+    /// A tab's device is its connection's, whatever `device` the window sent;
+    /// the general conversation takes the window's.
     pub fn send_tab(
         &self,
         key: &Key,
@@ -1001,8 +1010,20 @@ impl AiState {
         confirm_large: bool,
     ) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
+        let device = self.device_for(key, device).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
         tab.conversation.send(text, refs, device, confirm_large)
+    }
+
+    /// The device a message of `key` is about (ADR-0062 B2): for a tab, the
+    /// device of its connection, read now, so the window's word does not count;
+    /// `None` when that connection is gone. For the general conversation, the
+    /// window's `device`.
+    fn device_for(&self, key: &Key, device: Option<String>) -> Option<Option<String>> {
+        match key {
+            None => Some(device),
+            Some(k) => self.hub.sessions().models().device_of(k).map(Some),
+        }
     }
 
     /// What the next message would carry, redacted (F-CTX-04). Sends nothing,
@@ -1027,10 +1048,6 @@ impl AiState {
 
     pub(crate) fn env(&self) -> &Arc<dyn Env> {
         &self.hub.general().env
-    }
-
-    pub(crate) fn outbound(&self) -> &Arc<AppOutbound> {
-        &self.hub.general().outbound
     }
 
     /// The general conversation. It does not depend on connections or
@@ -1061,6 +1078,29 @@ impl AiState {
         let tab = self.hub.get(key).ok_or(OpError::Closed)?;
         self.hub.touch(key);
         Ok(tab)
+    }
+
+    /// Every open tab, the general one first.
+    pub(crate) fn tabs(&self) -> Vec<Arc<Tab>> {
+        self.hub.all()
+    }
+
+    /// The tabs a mode change of `device` is told to: the general conversation
+    /// and every open tab of the device (ADR-0062 B11).
+    pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
+        self.hub.mode_tabs(device)
+    }
+
+    /// Resume `id` into the tab of `key`; see `ConversationHub::resume`.
+    /// Blocking (disk, redactor).
+    pub fn resume(
+        &self,
+        key: &Key,
+        id: &str,
+        endpoint_id: Option<&str>,
+        elsewhere: &[&ConversationFiles],
+    ) -> Result<serux_agent::ResumeOutcome, crate::conversation_commands::ResumeRefusal> {
+        self.hub.resume(key, id, endpoint_id, elsewhere)
     }
 }
 
@@ -1117,6 +1157,10 @@ mod commands {
     ) -> Result<PreviewText, PreviewError> {
         let device = device.filter(|d| !d.is_empty());
         let (outbound, last) = ai.preview_parts(&key).ok_or(PreviewError::Unavailable)?;
+        // The device `ai_send` would use, so the preview stays the message.
+        let device = ai
+            .device_for(&key, device)
+            .ok_or(PreviewError::Unavailable)?;
         tauri::async_runtime::spawn_blocking(move || {
             outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
         })
@@ -1191,15 +1235,27 @@ mod commands {
     }
 
     /// The person's answer to the approval card of `action_id` (T139). The card
-    /// stays until this arrives or the turn is stopped.
+    /// stays until this arrives or the turn is stopped. An answer from another
+    /// tab than the card's gets the refusal of an unknown id (ADR-0062 B7).
     #[tauri::command]
     pub fn ai_answer_approval(
+        key: Option<String>,
         action_id: String,
         answer: crate::ai_approval::AnswerIn,
         desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
     ) -> Result<(), OpError> {
-        desk.answer(&action_id, answer)
+        desk.answer_for(&action_id, &key, answer)
             .map_err(|_| OpError::NoSuchAsk)
+    }
+
+    /// The cards still waiting in the tab `key`, so the window can show them
+    /// again after a reload or a switch of tabs.
+    #[tauri::command]
+    pub fn ai_open_approvals(
+        key: Option<String>,
+        desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
+    ) -> Vec<crate::ai_approval::OpenCard> {
+        desk.open_cards(&key)
     }
 
     #[tauri::command]

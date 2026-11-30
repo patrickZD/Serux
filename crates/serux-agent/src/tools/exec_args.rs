@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::args::{connection, only, refuse, ArgError};
+use super::args::{connection, only, refuse, without_blank, ArgError};
 use super::console_args;
 use crate::budget::TOOL_RESULT_MAX_BYTES;
 
@@ -67,11 +67,24 @@ pub fn parse(name: &str, input: &Value) -> Result<ExecTool, ArgError> {
     let fields = input
         .as_object()
         .ok_or_else(|| ArgError("参数无效：入参必须是 JSON 对象".to_owned()))?;
+    // A blank optional field is not given (`without_blank`). For `send_keys` and
+    // `wait_for` the two fields of which exactly one is wanted are both optional
+    // here, so the blank one drops out and the filled one is taken.
     match name {
-        "run_command" => parse_run(fields).map(ExecTool::RunCommand),
-        "read_action_output" => parse_read(fields).map(ExecTool::ReadActionOutput),
-        "send_keys" => console_args::parse_send_keys(fields).map(ExecTool::SendKeys),
-        "wait_for" => console_args::parse_wait_for(fields).map(ExecTool::WaitFor),
+        "run_command" => parse_run(&without_blank(
+            fields,
+            &["rollback", "timeout_s", "channel"],
+        ))
+        .map(ExecTool::RunCommand),
+        "read_action_output" => parse_read(&without_blank(fields, &["offset", "max_bytes"]))
+            .map(ExecTool::ReadActionOutput),
+        "send_keys" => console_args::parse_send_keys(&without_blank(fields, &["keys", "text"]))
+            .map(ExecTool::SendKeys),
+        "wait_for" => console_args::parse_wait_for(&without_blank(
+            fields,
+            &["pattern", "quiet_ms", "timeout_s"],
+        ))
+        .map(ExecTool::WaitFor),
         "login" => console_args::parse_login(fields).map(ExecTool::Login),
         "request_user_action" => {
             console_args::parse_request_user_action(fields).map(ExecTool::RequestUserAction)

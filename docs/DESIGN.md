@@ -701,9 +701,11 @@ AI 面板是常驻侧边栏，自上而下分三块。
   - 引用卡片、`request_user_action` 条目：按 §3.2 显示，可跳到终端对应位置。
 - **当前任务**：显示正在执行的 Skill 名、当前动作、风险等级、停止按钮（§4.7.5）。
 
-**v0.2 的面板。** 只有对话区和输入框两块，没有任务时间线和“当前任务”（后移，spec §2.2）。头部按原型图 5：左边是标题“AI”和“只读”标记，右边是图标按钮“历史”“新对话”“折叠”，没有权限模式切换；头部不显示端点名和模型名，模型由输入框上方的模型选择器显示（维护者 2026-11-24 决定，取代原来的“头部显示当前端点名”）。没有配置端点时，面板只显示一句说明和“去设置”。每台设备一个会话，切换设备标签时面板跟着切（F-AI-01）。`Esc` 只在焦点位于 AI 面板内时停止回合，焦点在终端时照常发给设备（vim 不受影响）。对话区的 Markdown 渲染器自己实现，不引入库：只认标题、段落、有序和无序列表、围栏代码块、行内代码、粗体、斜体、引用和链接（能打开的链接可点击，规则见 §4.9.15；其余显示为带地址的文字），表格按等宽文字原样显示。它直接产出 React 元素，没有 HTML 字符串，也没有 `dangerouslySetInnerHTML`，原始 HTML 当文本显示，图片语法不产生 `<img>`（RL-15）。这也是第二道防线：WebView 的 CSP 是 `default-src 'self'; img-src 'self' data:`，远程图片本来就加载不出来，`tools/test_tauri_config.py` 断言它不被放宽（不含 `*`、`https:`、`http:`）。代码块带“复制”按钮，不带“发送到终端”按钮（v0.2 没有，设备输出可以影响 AI 的建议，一键执行要等 v0.3 的权限引擎）。对话中途换端点的规则见 §4.9.10 不变量 6：同协议复用历史，跨协议从记录重建历史、对话不变，重建失败才开新对话（ADR-0060）。内联对话（ADR-0034 的“原地展开”）本版不做，只用侧栏。
+**v0.2 的面板。** 只有对话区和输入框两块，没有任务时间线和“当前任务”（后移，spec §2.2）。头部按原型图 5：左边是标题“AI”和“只读”标记，右边是图标按钮“历史”“新对话”“折叠”，没有权限模式切换；头部不显示端点名和模型名，模型由输入框上方的模型选择器显示（维护者 2026-11-24 决定，取代原来的“头部显示当前端点名”）。没有配置端点时，面板只显示一句说明和“去设置”。下面一行小字链接“没有 AI 服务？看看 AICodeWith”（维护者 2026-11-30 决定）：点击由系统浏览器打开 `https://aicodewith.ai/zh`，走 ADR-0047 的打开方式；地址是 Serux 自己的，不是模型输出，不弹“未知来源”的确认框；地址不带任何参数，Serux 自己不发请求（RL-13、ADR-0039）。设置里“模型端点”列表为空时同样加这一行。配置端点由用户自己做，不预填地址，也不做预设。配了任何一个端点后这一行不再出现，不记“已关闭”，不改磁盘格式。每台设备一个会话，切换设备标签时面板跟着切（F-AI-01）。`Esc` 只在焦点位于 AI 面板内时停止回合，焦点在终端时照常发给设备（vim 不受影响）。对话区的 Markdown 渲染器自己实现，不引入库：只认标题、段落、有序和无序列表、围栏代码块、行内代码、粗体、斜体、引用和链接（能打开的链接可点击，规则见 §4.9.15；其余显示为带地址的文字），表格按等宽文字原样显示。它直接产出 React 元素，没有 HTML 字符串，也没有 `dangerouslySetInnerHTML`，原始 HTML 当文本显示，图片语法不产生 `<img>`（RL-15）。这也是第二道防线：WebView 的 CSP 是 `default-src 'self'; img-src 'self' data:`，远程图片本来就加载不出来，`tools/test_tauri_config.py` 断言它不被放宽（不含 `*`、`https:`、`http:`）。代码块带“复制”按钮，不带“发送到终端”按钮（v0.2 没有，设备输出可以影响 AI 的建议，一键执行要等 v0.3 的权限引擎）。对话中途换端点的规则见 §4.9.10 不变量 6：同协议复用历史，跨协议从记录重建历史、对话不变，重建失败才开新对话（ADR-0060）。内联对话（ADR-0034 的“原地展开”）本版不做，只用侧栏。
 
 **侧栏的位置与折叠（T57）。** AI 面板在工作区右侧，和左侧设备栏、中间终端并列成三栏。窗口里打开过连接后就有，全部连接关闭后回到主页时仍在；首次启动的欢迎页没有。菜单“视图 → AI 侧栏”和 `Ctrl+]`（命令 `ai.toggle_sidebar`，作用域 app，与 `Ctrl+[` 同一套分派规则，见 §4.19）切换，面板头部也有折叠按钮。展开时默认宽 380px（维护者 2026-11-24 决定，原为 440px），拖动它与终端之间的分隔条可改，范围 320 到 640px，记在窗口的 `localStorage`（键 `serux.layout.aiWidth`），细则见下一段“宽度可拖动”。折叠后是一条 36px 的窄条，只有一个“展开”按钮；折叠状态只在窗口里，不写盘，折叠时对话照常继续、事件照常接收。面板跟着当前标签的设备切换；没有选中标签时（主页）显示最后一次显示的那台设备的对话。
+
+**侧栏的字体与间距（维护者 2026-11-30，按原型图 5 的实测值）。** 侧栏正文是 13px、行高 1.65（维护者 2026-11-30 觉得原型图 5 的 1.5 太紧，改用原型图 15 回答正文 `.ans` 的 1.65），字体 `"Segoe UI", "Microsoft YaHei", system-ui, sans-serif`；提问和回答上方的发送者一行是 11px、行高 1.5、次要文字色，与正文隔 2px；对话区内边距上下 10px、左右 12px，两条之间隔 10px；提问左边的绿条宽 3px，距上下各 4px，不透明度 0.8，左边留 14px。第二条及以后的提问上方有一条 1px 的分隔线：线上方的空隙就是列表的 10px 间距（规则本身不再加外边距，原来加了 10px，线上方成了 20px），线下 12px；回退点的绿点和绿条随之下移 12px，落在“FAE 时间”一行旁边，和第一条提问一样，不贴在线上。这些值在浏览器里量过原型图 5 得出，`ui/src/ai/figure5Style.test.ts` 钉住它们。只有 AI 侧栏按这组值；设备栏、设置、命令面板等其他面板的字号仍是各自的 12.5px，应用没有统一的页面字体，要不要统一另议。
 
 **宽度可拖动（3.1.6 与 3.6 共用）。** 设备栏和 AI 侧栏与中间终端栏之间各有一条竖向分隔条（`role="separator"`，命中区约 6px，不占布局宽度）。鼠标拖动改变相邻侧栏的宽度：设备栏向右拖变宽，AI 侧栏向左拖变宽；拖动按帧合并，松开后终端重新适配大小。分隔条获得焦点后，左右方向键每次 16px，按住 Shift 为 64px，Home、End 到最小、最大值；双击恢复默认宽度。设备栏默认 220px，范围 180 到 360px；AI 侧栏默认 380px（2026-11-24 起，见上一段），范围 320 到 640px。窗口宽度不足时，终端栏至少留 360px，侧栏的上限按此收缩；上限不会低于各自的下限，所以窗口很窄且两栏都展开时（最小宽 720px），终端栏可以小于 360px（AI 侧栏在窗口窄于 1200px 时默认折叠）。宽度存在 `localStorage`（`serux.layout.devbarWidth`、`serux.layout.aiWidth`，数字字符串），属于窗口自己的布局偏好，与语言、主题的缓存同类，不写 `config.toml`；读出时不是数字或超出范围就用默认值。窗口变窄只在显示时钳制，不改存储的值，窗口变大后恢复。侧栏折叠时分隔条不显示，展开后恢复原宽度。
 
@@ -1516,7 +1518,7 @@ commands = ["fw_setenv"]
 | `ask` | R0 自动执行，R1、U 询问，R2 单独确认，R3 拒绝。规则可调整 R0、R1、U 的结果 | 可设为设备默认 |
 | `auto` | R0、R1 自动执行，U 询问，R2 单独确认，R3 拒绝 | 只对当前会话有效，重连后回到 `ask`。组织策略可禁用 |
 
-模式切换写入审计，并以会话中追加的系统消息告知 AI（§4.10.1），不修改系统提示词，不增减工具。
+模式切换写入审计，并以会话中追加的系统消息告知 AI（§4.10.1），不修改系统提示词，不增减工具。模式按设备记，所有标签共用一份；切换时告知通用对话和该设备下所有打开着的标签对话（ADR-0062 B11）。
 
 #### 4.8.2 风险等级
 
@@ -1753,7 +1755,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 工具集在会话内固定，与模式无关。模式只影响判定结果。
 
-**执行工具的入参与结果（v0.3）。** 入参一律手写校验，多余字段、类型不对、超范围都以 `is_error` 拒绝，原因只含字段名。`connection` 是 `list_connections` 返回的连接 id。`purpose`、`expected_effect`、`rollback` 只用于审批卡片显示，不参与判定（§4.8.5）。
+**执行工具的入参与结果（v0.3）。** 入参一律手写校验，多余字段、类型不对、超范围都以 `is_error` 拒绝（可选字段是 `null`、空字符串、只有空白或空数组时按没给处理，见 §4.9.11），原因只含字段名。`connection` 是 `list_connections` 返回的连接 id。`connection` 不是本对话绑定的连接（通用对话：不是本设备的连接）或者不存在时，`run_command`、`send_keys`、`wait_for`、`login` 都返回和读取工具同一句固定结果“该连接不属于本对话。”，不带 `错误：` 和类别名（`Rejection::NotThisConversation`，ADR-0062 B14）；下表里的 `no_such_connection` 只剩一种情况：检查通过之后、发送之前连接没了。`purpose`、`expected_effect`、`rollback` 只用于审批卡片显示，不参与判定（§4.8.5）。
 
 | 工具 | 入参约束 | 结果字段 | 拒绝类别（`error`） |
 |---|---|---|---|
@@ -1764,7 +1766,9 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 | `login` | `credential_ref` 是设备档案里登记的引用名，不是口令本身 | `status`、`state_after` | `console_state`（状态不是 `login_prompt`）、`no_credential`、`auth_failed`、`user_cancelled` |
 | `request_user_action` | `instruction`、`expected_observation` 为文字 | `user_reply`（FAE 填写，经脱敏）、`status`（`done`、`declined`） | `stopped` |
 
-`list_connections` 的每个连接新增 `console_state`（§4.6.3 的状态名，SSH exec 不适用时为 `null`）、`profile`（配置文件 id，未选定为 `null`）、`write_owner`（`user`、`ai_action`、`system`，附 `action_id` 或 `reason`）、`channels`（该连接可用的执行通道，如 `["exec","terminal"]` 或 `["serial"]`）。
+`list_connections` 的每个连接新增 `console_state`（§4.6.3 的状态名，SSH exec 不适用时为 `null`）、`profile`（配置文件 id；v0.3 只有内置的 `linux-posix`，窗口里没有选择配置文件的入口，所以有状态机的连接都是它，没有状态机的连接为 `null`）、`write_owner`（`user`、`ai_action`、`system`，附 `action_id` 或 `reason`）、`channels`（该连接可用的执行通道，如 `["exec","terminal"]` 或 `["serial"]`）。这四个值取自应用里的真实连接：状态来自状态机，写入权来自写入租约，通道由连接种类定（串口 `serial`，SSH 有 `exec`，有终端会话时再加 `terminal`），不是占位。给模型的文字里，配置文件写成“内置 linux-posix”，不知道时整项省略，不写“未选定”；“不适用”只用于没有状态机的连接（2026-11-30，实机反馈：串口连上后四项全是占位，模型让 FAE “选择串口配置”，而这个设置不存在）。
+
+`run_command`、`send_keys`、`login` 因 `console_state` 被拒绝时，回传文字除当前状态外，再带一句固定的下一步（不含设备内容）：`unknown` 指向 `send_keys` 发 `enter` 看提示符再重试；`boot_log` 指向 `wait_for` 等启动日志结束；`login_prompt` 指向 `login`；`credential_prompt`、`shell_dirty`、`busy` 请等待或请 FAE 处理。
 
 模型能看到 `status` 但看不到审批 nonce、口令和实际发送的字节（哨兵包装后的原文只在审计和会话记录里）。`exit_code` 为 `null` 时必须同时有 `status`，且不能是 `succeeded`（RL-09）。
 
@@ -1774,9 +1778,9 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 - **循环。** 同一条助手消息里的 `run_command` 按调用顺序逐条执行，上一条返回后才启动下一条；只读工具仍并行。停止时 `ToolEnv.cancel` 先置位再中止回合，不等 runner（RL-05），runner 在 `RunRequest.cancel` 上看到停止。入参校验在 `tools::parse_exec`，`purpose`、`expected_effect`、`rollback` 各不超过 1000 个字符，因为它们只给审批卡片显示。
 - **判定与审批（`ai_approve.rs`）。** 顺序固定：先写 `action.proposed`、`action.decided`（写不进去就返回 `audit_failed`，不问人）；判定为 `Deny` 直接返回对应类别；R2 缺 `rollback` 返回 `rollback_required`，不进入审批；其余经 `ApprovalBook` 取得 `Approved<AiAction>`。R2 要勾选确认，编辑后风险升高会重新出卡片，`NeedsAcknowledgement`、令牌不符一律按拒绝处理。审批令牌只在 `Card` 里，不进模型上下文。T139 之前生产环境的审批者是 `RefuseAll`：需要人确认的命令返回 `rejected_by_user`，不会发出。
-- **执行（`ai_exec.rs`）。** 连接必须属于本对话的设备，否则 `no_such_connection`。SSH 默认走 exec channel（`SshMonitor::exec_link`，重连后指向新链路，断开时没有链路），`channel=terminal` 和串口走 `Sessions::run_ai`（`terminal_exec.rs`），后者取写入权、开始折叠哨兵，结束或被丢弃时都释放。终端状态不是 `shell_idle`（含 `shell_dirty`）时返回 `console_state`，不等待。模式取设备的 `default_mode`，缺省 `ask`，规则取 `rules.toml` 加设备规则；会话内模式切换属于 T141。
+- **执行（`ai_exec.rs`）。** 绑定标签的对话只能用它绑定的那个连接，同一设备的另一个连接也不行；通用对话只能用本设备的连接。不在范围内和不存在都返回 `NotThisConversation`（“该连接不属于本对话。”，ADR-0062 B14）。四个执行工具都经 `AiExec::own_connection` 检查，`run_command` 的选路（`route`）也调它，检查在提议、审计、审批之前，所以被拒的调用不写 `action.*` 事件、不出卡片、不发字节，结果和其他工具结果一样记在对话的 `chat.jsonl` 里。SSH 默认走 exec channel（`SshMonitor::exec_link`，重连后指向新链路，断开时没有链路），`channel=terminal` 和串口走 `Sessions::run_ai`（`terminal_exec.rs`），后者取写入权、开始折叠哨兵，结束或被丢弃时都释放。终端状态不是 `shell_idle`（含 `shell_dirty`）时返回 `console_state`，不等待。模式取设备的 `default_mode`，缺省 `ask`，规则取 `rules.toml` 加设备规则；会话内模式切换属于 T141。
 - **结果。** `Ran` 带 `action_id`、状态、退出码、耗时、判定一行（风险等级、谁放行、命中的规则）和说明；`Succeeded` 但没有退出码时按 `unknown` 显示（RL-09）。每条拒绝是 `错误：<类别>`，只带该类别的细节（控制台状态名、规则 id、FAE 的理由）。输出和 FAE 的理由都经本回合的脱敏器。
-- **`read_action_output`。** 在设备当前会话目录的各 `conn-*.jsonl` 里按 `action_id` 查，只有 exec channel 的输出有按动作分帧的记录；串口和终端通道的输出在原始字节流里，没有这类帧，返回 `no_such_action`。范围是本设备的当前会话，不是“本对话”：`action_id` 是随机的 `act-` 加 12 位十六进制，跨设备不可读，但同一设备的另一个对话在同一会话内能读到。
+- **`read_action_output`。** 在设备当前会话目录的各 `conn-*.jsonl` 里按 `action_id` 查，只有 exec channel 的输出有按动作分帧的记录；串口和终端通道的输出在原始字节流里，没有这类帧，返回 `no_such_action`。`action_id` 是随机的 `act-` 加 12 位十六进制，跨设备不可读。绑定标签的对话只读本对话发起的动作，并且只查它绑定的连接的记录（ADR-0062 B17）：谁发起了哪个动作由 `ActionLedger::proposed_by` 回答，按 `action.proposed` 的 `conversation_id` 记，应用运行期间一直保留，新回合开始时不清；别的对话的动作 id 与不存在的 id 同为 `no_such_action`。通用对话的范围暂时仍是本设备的当前会话，同一设备的另一个对话在同一会话内的动作它能读到。
 - **已知缺口。** sudo 密码代填没有接（`run_ssh_exec` 的 `sudo` 参数传 `None`，串口没有实现），`sudo` 命令会等到超时，由 ADR-0058 负责补上。`shell_dirty` 的等待和 `profile` 的 `[[classify]]` 规则已在 2026-11-29 做完（见下面两条）。缺口不降低判定，只让部分命令超时。
 - **`shell_dirty` 等待（2026-11-29，AC-165）。** 串口和 SSH 终端通道上，终端有未提交的输入时 `run_command` 最多等 `<DIRTY_WAIT_S>`（60 秒），变成 `shell_idle` 且你已停手 `USER_IDLE_MS`（1.5 秒）后放行；等待中变成 `busy`、`pager` 等状态立即拒绝，到时限拒绝并带当前状态名；等待中点停止立即结束，不写任何字节。等待期间审计只有 `action.proposed`、`action.decided`，`action.approved` 和 `action.started` 在字节写出前才写。SSH exec 通道不经过状态机，不受影响。
 - **`profile` 的 `[[classify]]`（2026-11-29，RL-14）。** 加载时转成 `serux_policy::ProfileRule` 并传给判定；只接受 `risk = "R1"` 或 `"R2"`，R0、R3、U、未知值、空 `commands`、带路径的程序名都拒绝整个文件；`flags_of` 不支持，也拒绝整个文件。内置的 `linux-posix` 目前没有条目，条目由你按业务逐步补。
@@ -1802,9 +1806,9 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **实现细节（T139）。** 审批卡片由 `ai_approval.rs` 的 `ApprovalDesk` 送到窗口：它实现 `Approvals`，把卡片作为事件 `ai-approval`（`open` 或 `closed`）发出，再等 `ai_answer_approval` 的回答，没有超时。
 - **卡片内容。** 事件带命令原文、通道、等级、目的、预期、回退、`strong`、`dirty`、`can_remember` 和 nonce。nonce 只在这条事件和回答里出现，不进模型的上下文、审计和日志。字段取舍见 §3.2。窗口按连接 ID 用标签页名显示目标；风险一句话是窗口按等级给的固定译文，不来自模型。
-- **结束方式。** 回答、停止（等待的 future 被丢弃）都会把卡片从桌面和窗口上拿掉：被丢弃时发 `closed`，已回答的不再发。同一动作再次出现的卡片（编辑后升到 R2）带新的 nonce，窗口按 `动作 ID + nonce` 作 key，勾选框重新开始。第二个回答、已停止动作的回答都返回 `NoSuchAsk`。
+- **结束方式。** 回答、停止（等待的 future 被丢弃）都会把卡片从桌面和窗口上拿掉：被丢弃时发 `closed`，已回答的不再发。同一动作再次出现的卡片（编辑后升到 R2）带新的 nonce，窗口按 `动作 ID + nonce` 作 key，勾选框重新开始。第二个回答、已停止动作的回答、别的标签对这张卡片的回答都返回 `NoSuchAsk`（ADR-0062 B7，见 §4.9.13）。
 - **回答的效力。** 批准只换回 `Approved<AiAction>`，权限仍由 `ApprovalBook` 在兑换时重判（RL-02）。R2 的卡片没有“不再询问”，后端也丢弃 R2 的 `remember`。`send_keys` 和 `login` 的卡片同样不带“不再询问”，因为它们的文本不是命令。
-- **“不再询问”（`ai_remember.rs`，`serux-policy/remember.rs`）。** 规则从批准的命令生成，不读模型文字：表内命令得到条目词加 `*`（`systemctl restart *`），表外的 U 命令只得到批准时的完整词（不带 `*`）。含多个命令、重定向、动态词（`$`、通配符）的行不生成规则，R2、R3 也不生成。规则 ID 由模式决定，重复选择只会替换。先写 `rule.changed`，写不进去就不生成规则，已批准的命令照常执行。设备层写入 `devices.json` 的设备档案（`CatalogState::add_device_rule`）；会话层只在内存里，放在 `ConversationFiles`，跨回合保留，新对话、恢复别的对话和应用退出时清空（维护者 2026-11-27 决定）。
+- **“不再询问”（`ai_remember.rs`，`serux-policy/remember.rs`）。** 规则从批准的命令生成，不读模型文字：表内命令得到条目词加 `*`（`systemctl restart *`），表外的 U 命令只得到批准时的完整词（不带 `*`）。含多个命令、重定向、动态词（`$`、通配符）的行不生成规则，R2、R3 也不生成。规则 ID 由模式决定，重复选择只会替换。先写 `rule.changed`，写不进去就不生成规则，已批准的命令照常执行。设备层写入 `devices.json` 的设备档案（`CatalogState::add_device_rule`）；会话层只在内存里，放在 `ConversationFiles`，跨回合保留，新对话、恢复别的对话和应用退出时清空（维护者 2026-11-27 决定）。每个标签的对话有自己的 `ConversationFiles`，所以会话规则只在点它的那个标签里生效（ADR-0062 B16）。
 - **已知缺口。** `shell_dirty` 时命令仍直接被拒绝，所以卡片上的 `dirty` 提示目前不会出现，等 AC-165 后半（等待输入清空）做完才有用。停止到卡片消失的端到端时延由 T142 测。
 
 **实现细节（T140）。** `run_command`、`send_keys`、`login` 在对话里是一行步骤行（`actionRow.ts`、`actionStatus.ts`、`ActionBody.tsx`），状态按 §3.5 的 12 个，窗口只读后端写进工具结果的内容，不读模型的文字。
@@ -1852,14 +1856,14 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - **端到端。** `src-tauri/src/rollback_e2e.rs`（`ai_exec_e2e` 的子模块）：回退后 fake console 收到的字节不变，设备会话的审计不变，对话审计只多一条 `checkpoint.rollback`，`chat.jsonl` 只追加，下一次模型请求里没有被折叠的消息和命令输出；折叠范围内的点被拒绝；回合运行时 `busy` 且不折叠，停止后可回退。
 
 **实现细节（T141）。** 权限模式的切换，和 `observe` 下建议命令旁的“执行”按钮（ADR-0042）。
-- **模式存在哪里。** 一份 `ModeBook`（`mode_state.rs`），在 `ConversationFiles` 里，只在内存，按设备 id 记人切换过的模式。当前模式 = 切换值，没有就是设备的 `default_mode`（T124），再没有就是 `ask`（`mode_of`、`AiExec::settings`）。它和会话规则（§4.8.3）同生命周期：新对话、恢复对话、“新对话”都清空，回到各设备的默认值；不写盘。（ADR-0062 B15，2026-11-30：对话按终端标签绑定后，只在这台设备最后一个绑定对话关闭时清零；新建对话、恢复历史时，只要这台设备还有别的绑定对话打开着，就不动它的模式。）`auto` 不是默认值，也不跨连接：该设备任一连接的状态变化（`DeviceSessions::state_changed`，经 `ActionObserver::connection_state`）就把 `auto` 清掉，回到默认；`observe`、`ask` 不受影响。`ModeBook` 每次变化都通知窗口（事件 `ai-mode`），窗口重读，所以重连后的回落和新对话后的默认值都会显示出来。
+- **模式存在哪里。** 一份 `ModeBook`（`mode_state.rs`），所有标签的 `ConversationFiles` 和 `Env::modes()` 共用，只在内存，按设备 id 记人切换过的模式。当前模式 = 切换值，没有就是设备的 `default_mode`（T124），再没有就是 `ask`（`mode_of`、`AiExec::settings`）。它和会话规则（§4.8.3）同生命周期：新对话、恢复对话、“新对话”都清空，回到各设备的默认值；不写盘。（ADR-0062 B15，2026-11-30：对话按终端标签绑定后，只在这台设备最后一个绑定对话关闭时清零；新建对话、恢复历史时，只要这台设备还有别的绑定对话打开着，就不动它的模式。）实现：`ModeBook` 同时记每个打开着的标签绑定的设备，`ConversationHub` 建标签时 `bind(key, device)`，`ai_close` 或连接关闭结束标签时 `unbind(key)`，后者在它是该设备最后一个标签时清掉该设备的模式。新建对话（`AppSink::release`）和恢复（`conversation_resume::resume`，失败还原时也一样）调 `reset_for(Env::bound_connection())`：标签只清自己的设备，且只在没有别的标签绑定该设备时清；通用对话清掉所有没有标签绑定的设备，有标签绑定的设备不动。`auto` 不是默认值，也不跨连接：该设备任一连接的状态变化（`DeviceSessions::state_changed`，经 `ActionObserver::connection_state`）就把 `auto` 清掉，回到默认；`observe`、`ask` 不受影响。`ModeBook` 每次变化都通知窗口（事件 `ai-mode`），窗口重读，所以重连后的回落和新对话后的默认值都会显示出来。
 - **切换。** `ai_mode_set(device, mode)` → `mode_state::switch`：先经 `AuditQueue::record_change` 写 `mode.changed`（`actor=user`，`scope=session`），写不进去则返回错误、模式不变（RL-10）；选当前已生效的模式不写任何东西。设备没有打开的会话时事件进待写队列，同 `rule.changed`。`scope=device_default` 这一版没有写：设备默认值在设备设置里改，那条路径没有接审计。
-- **告诉模型。** 模式变化之后：对话已打开时，往 `chat.jsonl` 写一行 `note`（格式见 §4.13.3），并让 `Conversation::note_mode` 记下“下一条用户消息前面要加一条通知”。下一次发送时，`turn::with_mode_notices` 把固定文字的通知块（`prompt::mode_notice`，三种模式各一段，放在 `<serux_context>` 标签里，系统提示词本来就说这类块是 Serux 写的）放在该用户消息的文字块前面，一起进历史和请求。系统提示词和工具列表不动（测试 `tool_loop_tests::mode` 比较两次请求的 `system` 和工具列表字节）。对话还没打开时不写、也不通知：模型第一条消息之前没有历史可改。回合进行中切换，通知等下一条用户消息，不插进工具循环。
+- **告诉模型。** 模式变化之后，对通用对话和该设备下每个打开着的标签对话（`AiState::mode_tabs`）各做一次：对话已打开时，往它的 `chat.jsonl` 写一行 `note`（格式见 §4.13.3），并让它的 `Conversation::note_mode` 记下“下一条用户消息前面要加一条通知”。别的设备的标签不收到。下一次发送时，`turn::with_mode_notices` 把固定文字的通知块（`prompt::mode_notice`，三种模式各一段，放在 `<serux_context>` 标签里，系统提示词本来就说这类块是 Serux 写的）放在该用户消息的文字块前面，一起进历史和请求。系统提示词和工具列表不动（测试 `tool_loop_tests::mode` 比较两次请求的 `system` 和工具列表字节）。对话还没打开时不写、也不通知：模型第一条消息之前没有历史可改。回合进行中切换，通知等下一条用户消息，不插进工具循环。
 - **恢复。** `resume::rebuild` 读到 `what = mode_changed` 的 `note`，把通知块放在其后第一条用户消息的文字块前面，结果和实时循环一致；末尾没有后继用户消息的通知放在 `Rebuilt.mode_notices`，恢复后交给 `Conversation`。`note` 的 `what` 不认识的行跳过，不算坏行；被回退折叠的 `note` 随折叠范围一起不读。对话列表和搜索只读 `out`、`in`，本来就跳过 `note`。
 - **建议命令怎么取。** `serux-agent::suggest::commands_in(text)` 是纯函数：从助手消息的围栏代码块（反引号或波浪线，三个以上，缩进不超过三格，要正常闭合）里取。只算围栏标签为空或 `sh`、`bash`、`shell`、`zsh`、`console`、`terminal`、`text` 的块；块里恰好一行非空行，去掉开头的 `$ `，不以 `#` 开头，不以 `\` 结尾，没有控制字符，不超过 1024 字节。多行块、别的语言的块、没闭合的块、行内代码都不出按钮。同一条命令在一条消息里出现多次只出一个。
-- **id 和文本。** `SuggestionBook`（`suggestions.rs`，在 `ConversationFiles` 里，只在内存）按助手条目号给每条命令一个 `sug-` 加 12 位十六进制的 id，同一条目再问得到同一批 id。点击只传 id；`claim` 取出后端存的文本并把 id 标为占用。id 用一次：批准并发送后为已用，再点返回 `used`；被拒绝（规则、控制台忙、用户在卡片上说不、审计写不进去）则把 id 还回去。文本、不存在的 id 一律 `unknown`。切换对话时清空。窗口传来的命令文本没有入口：`ai_run_suggestion(id, device, connection)` 不收文本。
+- **id 和文本。** `SuggestionBook`（`suggestions.rs`，在 `ConversationFiles` 里，只在内存）按助手条目号给每条命令一个 `sug-` 加 12 位十六进制的 id，同一条目再问得到同一批 id。点击只传 id；`claim` 取出后端存的文本并把 id 标为占用。id 用一次：批准并发送后为已用，再点返回 `used`；被拒绝（规则、控制台忙、用户在卡片上说不、审计写不进去）则把 id 还回去。文本、不存在的 id 一律 `unknown`。切换对话时清空。窗口传来的命令文本没有入口：`ai_run_suggestion(key, id, device, connection)` 不收文本。每个标签的 `SuggestionBook` 在它自己的 `ConversationFiles` 里。
 - **点击怎么判定。** `AiExec::run_suggestion` 走 `run_command` 同一条路径（`run_with`）：同一个分类、同一个 `serux_policy::decide`，来源是 `Source::UserClickedSuggestion`。R0、R1 点击即放行；U 弹确认卡片（整条命令）；R2 弹单独确认，不能预批，卡片没有“不再询问”；R3 拒绝，不发送。`observe` 下点击来源按各自等级判定，模型来源仍是 `Deny(ObserveMode)`。R2 的建议命令不要求回退方法（人在卡片上读完整条命令）。`Approved` 多带一个 `source`，点击放行的 R0、R1 记 `Approver::Person`，所以 `action.approved` 的 `actor` 是用户、`by=user`，另有 `suggested_by=ai`（`serux-console::execute::approved_event`）。需要写入权：串口和 SSH 终端通道照常经 `acquire_ai`，SSH 走 exec 通道则没有写入权。
-- **按钮灰掉。** `ai_suggestions(itemId, device, connection)` 给每条命令的 `risk`（本地分类，只用于显示）、`open`、`blocked`：R3 是 `forbidden`；连接上有动作占着写入权是 `busy`；控制台不在提示符是 `console_state`；连接不属于该设备是 `no_connection`。灰掉的按钮把原因放在悬停提示和读屏名字里，不写说明文字。
+- **按钮灰掉。** `ai_suggestions(key, itemId, device, connection)`（有键时设备和连接取自标签，见 §4.9.13）给每条命令的 `risk`（本地分类，只用于显示）、`open`、`blocked`：R3 是 `forbidden`；连接上有动作占着写入权是 `busy`；控制台不在提示符是 `console_state`；连接不属于该设备是 `no_connection`。灰掉的按钮把原因放在悬停提示和读屏名字里，不写说明文字。
 - **停止。** 点击的任务登记在 `SuggestionBook`，`AiState::stop` 一并终止（卡片随之关闭，id 还回去），RL-05 不变。
 - **界面。** 工具条右端 `ModeButton`（图 5 `ts-pmode`）：`权限 <模式> ▾`，点开三项列表，当前项打勾，选一项即设置（不是循环切换）。选中的标签没有设备时（主页、本机终端），按钮和 AI 面板头部的权限条仍在原位置，置灰，显示“无”，不能点，悬停提示“这个标签没有 AI 可操作的设备”（维护者 2026-11-29）。AI 面板头部原来的“只读”标记在接了模式之后不再显示。按钮只在 `observe` 下画：`AssistantText` 在回答完成后向后端要这条消息的 `offers`，`Markdown` 的代码块把单行命令和 offer 按文字对上（只用来放位置），点击只传 id。
 - **端到端。** `src-tauri/src/ai_suggest_e2e.rs`（`ai_exec_e2e` 的兄弟模块）：`observe` 下模型的 `run_command` 被拒、控制台 0 字节；点 R1 建议执行并写出 `action.proposed`（`source=suggestion`、`suggestion_id`）、`action.approved`（`actor=user`、`suggested_by=ai`）；点 R3 不发送；R2、U 在没有卡片的环境里被拒、不发送；id 只能用一次，文本和未知 id 不执行；审计写不进去时不发送；写入权被占时按钮灰掉、点击被拒；切换模式写 `mode.changed` 和 `note`，下一条消息带通知。
@@ -1884,6 +1888,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 - 实现细节（T149，`PROMPT_VERSION` 为 `0.3.0-3`）：内联对话另有两个变体，带联网工具和不带联网工具，由对话创建时的 `ToolScope::ReadAndWeb` 选定。它们去掉执行约束，换成两条：（1）这个对话只能读取终端，不能向设备发送任何东西，需要执行的命令写成建议，FAE 可以把对话转到 AI 对话后在那里执行；（2）内联对话按纯文本显示（RL-15）、只有十行左右，回答要简短，不用标题、表格、加粗，网址写成原样地址。侧栏的三个变体字节不变，版本号改动只为区分 `chat.jsonl` 里新出现的两种提示词。
 - 实现细节（2026-11-29，维护者反馈，`PROMPT_VERSION` 为 `0.3.0-4`）：五个变体共用的基础部分加一条：没有 `<serux_context>` 块写出设备时，对话没有设备连接，AI 也不能读取或运行 FAE 电脑上的任何东西；问的是 FAE 自己的电脑时，给出在本机终端（Windows 上是 PowerShell）里运行的命令，请 FAE 选中输出后点“发送到对话”。起因是 FAE 在本机终端标签里问“这台电脑有几张网卡”，模型去调设备工具，得到 `no_device`。工具在没有设备时回传的 `no_device` 文字同步改为：当前标签页不是设备（可能是本机终端或主页），没有设备连接，也不能在这台电脑上运行命令；问的是这台电脑就写出命令，请 FAE 在本机终端里运行后选中输出点“发送到对话”；问的是设备就请 FAE 切到设备的标签页再发一次；不要说连接断开了。读本机环境的 `host_probe`（ADR-0018）上线后，这两处随之修改。
 - 时间（2026-11-30，`PROMPT_VERSION` 为 `0.3.0-5`；`0.3.0-4` 是上一条“FAE 自己的电脑”）：所有变体的基础部分加一条规则，回复里的时间一律用北京时间（UTC+8），引用设备时间时先换算。起因：板子的时钟是 UTC，模型照抄了 `date` 的输出，而窗口里的时间都是北京时间。
+- 串口唤醒（2026-11-30，`PROMPT_VERSION` 为 `0.3.0-6`；`0.3.0-5` 是上一条北京时间）：带工具的变体的执行规则加一条：串口控制台读不到任何输出，或 `list_connections` 给出的状态是 `unknown` 时，先调 `send_keys` 发 `enter`（FAE 批准）再读，不要请 FAE 配置控制台配置文件，Serux 自己选。起因：板子停在提示符前不主动输出，模型两次读到 0 行，让 FAE “选择串口配置”，从没试过发回车（§4.6.3 允许）。
 - 设备信息、连接列表、当前模式放在会话的第一条用户消息中。之后的变化以追加消息告知。
 - 设备内容一律包在 `<device_output connection="..." source="..." untrusted="true">` 定界符中，内容里出现的结束标签做转义。
 - FAE 的引用随用户消息发送，附来源元数据。
@@ -2046,6 +2051,8 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 #### 4.9.11 读取工具与类型层面的只读保证（ADR-0043）
 
+**可选字段留空（2026-11-30）。** 读取、执行、联网三类工具的入参，可选字段是 `null`、空字符串、只有空白的字符串或空数组时，一律按没给处理：模型把 schema 里的字段全部填上时，会给不需要的字段填这样的值，实测 `read_terminal` 每次带 `"since": ""`，被当成和 `last_n` 同时给出，连续 8 次被拒绝。必填字段留空照旧被拒绝，schema 里没有的字段照旧被拒绝，`0` 这样的数字是有效值。`send_keys` 的 `keys`、`text` 和 `wait_for` 的 `pattern`、`quiet_ms` 是“只能给一个”，留空的那个视为没给，另一个照常使用。互相矛盾的真实取值照旧被拒绝，例如 `view` 为 `screen` 时给 `last_n`。实现：`serux-agent` 的 `tools::without_blank`，在三处入参解析的入口各调一次，各列出自己的可选字段。
+
 RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 - `serux-agent` 在 v0.2 不依赖 `serux-console`，也不依赖 `serux-transport`（`tools/check-deps.py` 的允许集合去掉 `console`）。agent 里没有任何写入连接的函数，也看不到 `WriteBytes`。v0.3 加执行引擎时才加回 `console`，同时引入 `Approved<_>`（§4.8）。
@@ -2185,7 +2192,15 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
 **命令。** 全部在 `src-tauri/src/conversation_commands.rs`。窗口只传 id 和查找文字，不传路径。对话相关的 `ai_*` 命令不再带设备：`ai_attach()` 取当前对话的快照，事件里的 `conversation` 字段由设备 id 改为对话 id；`ai_send` 带可省的 `device`（当前标签的设备）。
 
-**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。（首次外发确认和 `consent_answer` 已由 ADR-0048 取消。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。**按终端标签管理（ADR-0062，2026-11-30）。** 后端在内存里按键管理对话，键是连接 id，通用对话的键为 null。`ai_attach`、`ai_send`、`ai_stop`、`ai_retry`、`ai_continue`、`ai_new`、`ai_switch_endpoint`、`ai_answer_*`、`ai_detach` 和 Checkpoint 命令都带 `key`；没有这个键的对话在第一次 `ai_send` 时创建。`ai-approval` 事件带 `key`，窗口只在该标签的侧栏里显示它的卡片。新增 `ai_close({ key })`（停止、摘掉该标签的对话，记录保留，可重复调用）和 `ai_open_approvals({ key })`（该键现有的卡片，窗口重新加载后据此恢复标记）；`ai_answer_approval` 带 `key`，与卡片的键不符时被拒绝；`conversation_resume` 带 `key`，对话已在别的标签里打开时返回 `InUse`；键对应的连接不存在或是本机终端时命令返回 `UnknownConnection`；向已关闭的标签发送返回操作错误 `closed`。设备会话目录里 `action.*`、`stop` 事件的 payload 加可选字段 `conversation_id`（旧事件没有，读取方按缺省处理）。
+**已实现的窗口接口（T72，2026-11-22）。** `ai_attach(onEvent)` 不再带设备；`ai_send({ device?, text, refs, confirmLarge })`；`ai_stop`、`ai_retry`、`ai_continue`、`ai_new` 不带参数，`ai_switch_endpoint({ endpointId })`。窗口若仍传 `device`，Tauri 忽略多余的参数，所以旧调用不报错。新增 `ai_detach({ channelId })`：窗口卸载时调用，`channelId` 是 `ai_attach` 所传 `Channel` 的 `id`；后端也会在向通道发送失败时自动移除它。（首次外发确认和 `consent_answer` 已由 ADR-0048 取消。）对话的 `events.jsonl` 里所有事件的 payload 都带 `device`（没有设备时为 null）。`meta.json` 的 `device_ids` 记每次 `Send` 带的设备，以及该条消息里引用卡片所属的设备（请求发出时才加入，被拒绝的不算）；读取工具触及的设备留待工具出现时再加。**按终端标签管理（ADR-0062，2026-11-30）。** 后端在内存里按键管理对话，键是连接 id，通用对话的键为 null。`ai_attach`、`ai_send`、`ai_stop`、`ai_retry`、`ai_continue`、`ai_new`、`ai_switch_endpoint`、`ai_answer_*`、`ai_detach` 和 Checkpoint 命令都带 `key`；没有这个键的对话在第一次 `ai_send` 时创建。`ai-approval` 事件带 `key`，窗口只在该标签的侧栏里显示它的卡片。设备会话目录里 `action.*`、`stop` 事件的 payload 加可选字段 `conversation_id`（旧事件没有，读取方按缺省处理）。各命令的 `key` 细则（2026-11-30）：
+- **关闭标签。** `ai_close({ key })`：先按停止处理（不等模型，RL-05），再摘掉该标签的对话，记录留在历史里；可以重复调用；通用对话（`key` 为 null）不关闭，调用什么也不做。窗口在关闭终端标签时调用它。
+- **发送的设备。** `ai_send({ key?, device?, text, refs, confirmLarge })` 有键时，设备取该连接所属的设备，发送当时由连接 id 查（`TermModels::device_of`），窗口传的 `device` 不读；连接已经不在时返回 `Closed`，什么也不发。`ai_preview` 用同一个设备，所以大小确认算的仍是实际发出的内容；连接不在时它返回 `unavailable`。`<serux_context>` 只写这一个连接和它所属的设备（B3），别的连接变化时块不变，不追加。通用对话仍用窗口传的 `device`。
+- **审批卡片。** 有键的标签，执行和点击用的审批者是 `ScopedApprovals`，它给每张卡片盖上标签的键；通用对话直接用 `ApprovalDesk`，键为 null。`open`、`closed` 两种事件都带 `key`。`ai_answer_approval({ key?, actionId, answer })` 的键与卡片所属标签不符时，返回和不存在的动作 id 同样的 `NoSuchAsk`，卡片继续等它自己的标签回答。新命令 `ai_open_approvals({ key? })` 返回该标签还在等待的卡片（`OpenCard` 数组，按动作 id 排序，字段同 `open` 事件），窗口重载或切回标签时用它重画卡片。
+- **建议命令。** `ai_suggestions({ key?, itemId, device?, connection? })`、`ai_run_suggestion({ key?, id, device?, connection? })`：有键时用该标签自己的对话、`SuggestionBook`、设备（建标签时由连接 id 查到）和连接（即键），窗口传的 `device`、`connection` 不读，所以一个标签的建议 id 在别的标签里是 `unknown`；通用对话仍用窗口传的 `device`、`connection`，没有 `device` 时列表为空、点击返回 `unavailable`。
+- **恢复。** `conversation_resume({ key?, id, endpointId? })` 恢复进该标签自己的文件，键是新的打开着的连接时先建标签。该对话在别的标签（含通用对话）或内联对话里打开着时返回 `{ kind: "in_use" }`，不改任何东西；键不是打开着的串口或 SSH 连接时返回 `{ kind: "unknown_connection" }`。检查和切换在 `ConversationHub` 的同一把锁里，两个标签不能同时通过检查去恢复同一个对话。其余错误同上文 T74。
+- **Checkpoint。** `checkpoint_list`、`checkpoint_impact`、`checkpoint_rollback` 带 `key`，读写该标签的文件、重建该标签的对话；该键没有打开的标签时返回 `not_open`。
+- **规则页。** `rules_list`、`rules_remove` 不带键：会话层列出所有打开着的对话（通用对话在前）的会话规则，同一 id 只列一行；删除会话规则时，每个有该 id 的对话都删掉（B16）。
+- **删除历史。** 对话在任何一个标签、通用对话或内联对话里打开着时，`conversation_delete` 返回 `in_use`，`conversation_clear_all` 跳过它。
 
 **同意记在哪个设备，由后端定（2026-11-23 的修复，已被 ADR-0048 取消）。** 首次外发确认取消后，`NeedConsent`、`consent_answer`、`request_id`、`consent.cloud` 审计事件和设备档案里的 `cloud_consent` 都不再存在，这里没有对应的规则；该缺陷的修复不再适用，AC-143 标为已取消。
 
@@ -2193,7 +2208,7 @@ RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 |---|---|---|---|
 | `conversation_list` | `{ device?, query?, limit, cursor?, requestId? }` | `{ items[], nextCursor?, partial }` | `limit` 1 到 50。按 `updated_at` 倒序，`cursor` 是不透明字符串（上一页最后一条的 `updated_at` 加 id）。`device` 给出时只列 `device_ids` 含它的。`query` 见搜索 |
 | `conversation_get_meta` | `{ id }` | `meta.json` 全部字段加 `bytes`（目录大小） | 列表里的“详情”和删除确认用 |
-| `conversation_resume` | `{ id, endpointId? }` | 快照（同 `ai_attach`）加 `truncatedTurns` | 错误：`NotFound`、`Unreadable`、`Busy`、`EndpointMissing`、`NotPortable` |
+| `conversation_resume` | `{ key?, id, endpointId? }` | 快照（同 `ai_attach`）加 `truncatedTurns` | 错误：`NotFound`、`Unreadable`、`Busy`、`EndpointMissing`、`NotPortable`；ADR-0062 后加 `InUse`（别的标签或内联对话打开着它）、`UnknownConnection`（键不是打开着的连接） |
 | `conversation_delete` | `{ id }` | `{ removed: bool }` | 活动对话返回 `InUse`，要先“新对话” |
 | `conversation_clear_all` | 无 | `{ removed, failed[] }` | 活动对话不删。`failed` 只含目录名 |
 
@@ -2777,13 +2792,13 @@ impl ModelStream {
 
 `skipped_through` 是折叠边界，对话历史（`chat.jsonl`）本身只追加，不改写（RL-25）。重建历史时折叠的行不进模型请求（§4.9.2 实现细节（T146））。`checkpoint.rollback` 的类型 `EventType::CheckpointRollback` 在 T146 才加进 `serux-types`，属于对话的 `events.jsonl`。
 
-**Checkpoint 命令（T146）。** 三个命令都只作用于已打开的对话，窗口传 id，不传路径；别的对话返回 `{ kind: "not_open" }`。字段名都是 camelCase。
+**Checkpoint 命令（T146）。** 三个命令都只作用于已打开的对话，窗口传 id，不传路径；别的对话返回 `{ kind: "not_open" }`。`key` 是终端标签的连接 id，省略为通用对话（ADR-0062，见 §4.9.13“按终端标签管理”）。字段名都是 camelCase。
 
 | 命令 | 参数 | 返回 |
 |---|---|---|
-| `checkpoint_list` | `conversationId` | 数组，最旧在前。元素：`id`、`createdAt`（RFC 3339）、`turn`、`reason`（`user_message`、`pending_action`）、`messageCount`、`toolCallCount`、`deviceBytesSent`、`skippedThrough`（可空）、`skipped`（落在别的回退折叠范围内，不能作为回退点） |
-| `checkpoint_impact` | `conversationId`、`checkpointId` | `{ messages, toolCalls, deviceBytesSent, pendingActions }`：回退点之后（已折叠的不再算）的消息数（用户消息加模型回复）、工具调用数、发往设备的字节数、待审批动作数（AC-182） |
-| `checkpoint_rollback` | `conversationId`、`checkpointId` | `{ impact, outcome }`，`impact` 同上，`outcome` 与 `conversation_resume` 的返回相同（`snapshot`、`truncatedTurns`） |
+| `checkpoint_list` | `key?`、`conversationId` | 数组，最旧在前。元素：`id`、`createdAt`（RFC 3339）、`turn`、`reason`（`user_message`、`pending_action`）、`messageCount`、`toolCallCount`、`deviceBytesSent`、`skippedThrough`（可空）、`skipped`（落在别的回退折叠范围内，不能作为回退点） |
+| `checkpoint_impact` | `key?`、`conversationId`、`checkpointId` | `{ messages, toolCalls, deviceBytesSent, pendingActions }`：回退点之后（已折叠的不再算）的消息数（用户消息加模型回复）、工具调用数、发往设备的字节数、待审批动作数（AC-182） |
+| `checkpoint_rollback` | `key?`、`conversationId`、`checkpointId` | `{ impact, outcome }`，`impact` 同上，`outcome` 与 `conversation_resume` 的返回相同（`snapshot`、`truncatedTurns`） |
 
 错误是带 `kind` 的对象。对话文件一侧：`invalid_id`、`invalid_input`（`field`，`checkpoint` 表示在折叠范围内）、`not_found`、`not_open`、`failed`。重建一侧（只有 `checkpoint_rollback`）：`busy`（有回合在跑或有待审批，先停止；此时不折叠）、`unreadable`、`endpoint_missing`、`redaction` 等，同 `conversation_resume`。`pending_action` 的 Checkpoint 在审批卡片出现前打；窗口在回退前要先停止并取消待审批动作（T147）。
 
@@ -3797,6 +3812,12 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-11-30(d) | §3.6.1 助手文字里的 GFM 管道表格改为渲染成表格（维护者 2026-11-30），原来按等宽原文显示：分隔行的冒号定对齐；转义的竖线和行内代码里的竖线不分格；数据行格数补齐或截断；每格按行内规则解析，链接照常校验并显示主机；表格在自己的横向滚动容器里；生成中的表格只显示已结束的行。不改磁盘格式，不新增依赖 |
 | 2026-11-30(e) | 链接后面补的主机名改样式（§4.9.15）：下划线只画在链接文字上，主机名小一号、次要文字色、不带下划线，仍在可点击元素内，规则不变（链接文字里没有主机名时才补）。不改磁盘格式 |
 | 2026-11-30(f) | 系统提示词加一条：回复里的时间一律用北京时间，引用设备时间时先换算（§4.9.3，`PROMPT_VERSION` 改为 `0.3.0-5`）。不改磁盘格式 |
-| 2026-11-30(g) | AI 对话改为按终端标签绑定（ADR-0062，维护者 2026-11-30 决定，取代 2026-11-23 的方案 A）：F-AI-01、§3.6“对话与终端标签的关联”、AC-70 改写；`list_connections` 和读写工具只对绑定的连接有效；新增 AC-185 到 AC-190；窗口命令带 `key`；设备会话目录里 `action.*`、`stop` 事件加可选字段 `conversation_id`。 |
-| 2026-11-30(j) | ADR-0062 补 B14 到 B18：执行类工具对绑定之外的连接与读取类同一句固定结果；权限模式只在设备最后一个绑定对话关闭时清零；“本会话不再询问”按对话各自记；`read_action_output` 只读本对话的动作；排队的设备设置审计写进最近用过的对话。不改磁盘格式 |
-| 2026-11-30(l) | 窗口按标签持有对话（ADR-0062）：每个串口或 SSH 标签一条事件流，切换标签不中断回合；标签名后的运行中、等你处理圆点；审批卡片按键归属；对话标签的标题前写连接名，通用对话写“通用”；关闭标签调用 `ai_close`；`conversation_resume` 的 `InUse` 在历史列表提示（§3.6、§4.9.13）。不改磁盘格式 |
+| 2026-11-30(g) | 工具入参里可选字段留空（`null`、空字符串、只有空白、空数组）按没给处理（§4.9.11）。原来 `read_terminal` 带 `"since": ""` 时被当成和 `last_n` 同时给出，连续 8 次被拒绝，AI 读不到终端。必填字段、未知字段、矛盾的真实取值照旧被拒绝。不改磁盘格式 |
+| 2026-11-30(h) | 实机串口反馈（维护者 2026-11-30）：`list_connections` 的控制台状态、配置文件、写入权、通道改为取真实值，配置文件不再写“未选定”（§4.9.2）；因控制台状态被拒绝的 `run_command`、`send_keys`、`login` 回传带下一步的固定一句（§4.9.2）；系统提示词加串口唤醒规则，`PROMPT_VERSION` 改为 `0.3.0-6`（§4.9.3）。不改磁盘格式，不新增依赖 |
+| 2026-11-30(i) | 没配模型端点的人看得到去哪里找：AI 侧栏的空状态和设置里“模型端点”为空时，加一行小字链接，点击用系统浏览器打开 `https://aicodewith.ai/zh`（§3.6）。不预填地址、不做预设、不带参数、不改磁盘格式 |
+| 2026-11-30(k) | AI 侧栏的字体和间距改为原型图 5 的实测值（§3.6）：正文 13px/1.5、Segoe UI 和微软雅黑，发送者一行 11px，对话区内边距 10px 12px。原来侧栏没有设字体（落到 WebView 默认的 Noto Sans SC），字号 12.5px、行高 1.6。新增开发用预览页 `#ai-panel`。不改磁盘格式 |
+| 2026-11-30(l) | 第二条及以后的 FAE 提问：分隔线上方的空隙由 20px 改为原型的 10px；回退点绿点和左侧绿条下移到“FAE 时间”一行旁边，原来贴在分隔线上（§3.6）。不改磁盘格式 |
+| 2026-11-30(m) | AI 侧栏正文行高由 1.5 改为 1.65（维护者觉得太紧；1.65 是原型图 15 回答正文 `.ans` 的值）（§3.6）。不改磁盘格式 |
+| 2026-11-30(n) | AI 对话改为按终端标签绑定（ADR-0062，维护者 2026-11-30 决定，取代 2026-11-23 的方案 A）：F-AI-01、§3.6“对话与终端标签的关联”、AC-70 改写；`list_connections` 和读写工具只对绑定的连接有效；新增 AC-185 到 AC-190；窗口命令带 `key`；设备会话目录里 `action.*`、`stop` 事件加可选字段 `conversation_id`。 |
+| 2026-11-30(o) | ADR-0062 补 B14 到 B18：执行类工具对绑定之外的连接与读取类同一句固定结果；权限模式只在设备最后一个绑定对话关闭时清零；“本会话不再询问”按对话各自记；`read_action_output` 只读本对话的动作；排队的设备设置审计写进最近用过的对话。不改磁盘格式 |
+| 2026-11-30(q) | 窗口按标签持有对话（ADR-0062）：每个串口或 SSH 标签一条事件流，切换标签不中断回合；标签名后的运行中、等你处理圆点；审批卡片按键归属；对话标签的标题前写连接名，通用对话写“通用”；关闭标签调用 `ai_close`；`conversation_resume` 的 `InUse` 在历史列表提示（§3.6、§4.9.13）。不改磁盘格式 |

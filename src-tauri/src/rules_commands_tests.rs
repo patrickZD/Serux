@@ -87,7 +87,7 @@ impl World {
         Stores {
             home: self.dir.path(),
             catalog: &self.catalog,
-            files: &self.files,
+            files: vec![&self.files],
             queue: &self.queue,
         }
     }

@@ -306,7 +306,10 @@ fn ai_exec_e2e_a_connection_of_another_device_is_refused_and_nothing_is_sent() {
     r.send("run it there").unwrap();
     assert!(r.until(|e| completed_turns(e) == 1));
     let results = tool_results(&r, 1);
-    assert!(results[0].2 && results[0].1.starts_with("错误：no_such_connection"));
+    // The read tools' sentence: the model cannot tell this connection from one
+    // that does not exist (ADR-0062 B14).
+    assert!(results[0].2, "{results:?}");
+    assert_eq!(results[0].1, serux_agent::tools::NOT_THIS_CONVERSATION);
     assert!(console.written().is_empty());
     assert!(action_events(&r).is_empty());
 }
@@ -492,6 +495,9 @@ impl Redactor for Plain {
 
 #[path = "ai_audit_e2e.rs"]
 mod audit_e2e;
+
+#[path = "ai_bound_e2e.rs"]
+mod bound_e2e;
 
 #[path = "ai_canary_e2e.rs"]
 mod canary_e2e;

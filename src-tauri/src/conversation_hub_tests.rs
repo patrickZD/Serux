@@ -11,7 +11,7 @@ use serux_store::meta::ConnectionConfig as Cfg;
 use time::macros::datetime;
 use time::OffsetDateTime;
 
-use super::{answer, completed_turns, rig, Collect, Rig};
+use super::{answer, completed_turns, rig_with, Collect, Rig};
 use crate::ai_commands::Env;
 use crate::audit_queue::{AuditEntry, AuditSink, NO_DEVICE};
 use crate::conversation_hub::{Key, KeyError};
@@ -55,7 +55,15 @@ fn com_connection() -> NewConnection {
 /// The rig with two open connections of `thor-a`, both with a terminal model,
 /// and the hub heard by the device sessions (as `lib.rs` wires it).
 fn two_tabs(replies: Vec<Reply>) -> Rig {
-    let r = rig(replies);
+    two_tabs_with(replies, std::sync::Arc::new(crate::ai_approve::RefuseAll))
+}
+
+/// As `two_tabs`, with `approvals` answering the cards.
+fn two_tabs_with(
+    replies: Vec<Reply>,
+    approvals: std::sync::Arc<dyn crate::ai_approve::Approvals>,
+) -> Rig {
+    let r = rig_with(replies, approvals);
     let snapshot = r.env.catalog.snapshot_of("thor-a").unwrap();
     r.env
         .sessions
@@ -365,3 +373,6 @@ fn setting_events(r: &Rig, k: &Key) -> usize {
         .filter(|l| l.contains("\"marker\":\"setting\""))
         .count()
 }
+
+#[path = "tab_scope_tests.rs"]
+mod tab_scope_tests;

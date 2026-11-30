@@ -41,7 +41,7 @@ fn console_with(commands: &[&str]) -> Arc<FakeConsole> {
 }
 
 fn switch_to(r: &Rig, mode: Mode) {
-    set_mode(&*r.env, &r.ai.conversation(), "thor-a", mode).expect("switch");
+    set_mode(&*r.env, &r.ai.mode_tabs("thor-a"), "thor-a", mode).expect("switch");
 }
 
 /// The answer of the model is on screen: the offers cut out of its text.
@@ -59,7 +59,8 @@ fn offers_of_last_answer(r: &Rig) -> Vec<OfferView> {
 }
 
 fn click(r: &Rig, id: &str) -> ClickReply {
-    let exec = r.ai.outbound().click_exec("thor-a").expect("executor");
+    let general = r.ai.tab(&None).expect("general");
+    let exec = general.outbound.click_exec("thor-a").expect("executor");
     r.rt.block_on(run_click(
         exec,
         "thor-a".into(),

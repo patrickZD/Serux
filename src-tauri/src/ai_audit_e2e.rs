@@ -248,7 +248,7 @@ pub(super) fn open_serial_line(
 }
 
 /// The SSH connection with the test server's shell as its terminal, recorded.
-fn open_shell(r: &Rig, console: &Arc<FakeConsole>) -> Server {
+pub(super) fn open_shell(r: &Rig, console: &Arc<FakeConsole>) -> Server {
     let server = r.rt.block_on(start_server_with_shell(console.clone()));
     let hosts = r.env.home().join("known_hosts");
     let link =

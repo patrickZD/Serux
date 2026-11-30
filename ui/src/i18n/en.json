@@ -805,6 +805,9 @@
     "unfold": "Unfold AI sidebar",
     "noEndpoint": "No model endpoint is set up, so AI is not available yet.",
     "goSettings": "Open settings",
+    "platform": {
+      "hint": "No AI service? See AICodeWith"
+    },
     "placeholder": "Ask a question",
     "resizeInput": "Resize input box",
     "hint": "Enter to send · Shift+Enter for a new line",

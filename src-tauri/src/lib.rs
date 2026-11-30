@@ -159,6 +159,7 @@ macro_rules! app_handler {
             ai_commands::ai_answer_web,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_approval,
+            ai_commands::ai_open_approvals,
             inline_chat::inline_attach,
             inline_chat::inline_detach,
             inline_chat::inline_send,

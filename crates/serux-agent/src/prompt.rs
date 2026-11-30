@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.0-5";
+pub const PROMPT_VERSION: &str = "0.3.0-6";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -73,6 +73,10 @@ similar, and do not open editors or pagers.
 - A command on an SSH exec channel runs in a session of its own. It shares no \
 working directory and no environment variables with the FAE's SSH terminal or \
 with your other commands, so give full paths and set what each command needs.
+- When a serial console shows nothing, or list_connections gives its console \
+state as unknown, wake it: call send_keys with enter, then read again. The FAE \
+approves that key. Do not ask the FAE to configure a console profile: Serux \
+picks the profile itself.
 "
     };
 }
@@ -376,8 +380,22 @@ mod tests {
 
     #[test]
     fn the_prompt_version_names_the_release_of_the_execution_rules() {
-        // 0.3.0-4 added the "FAE's own computer" rule, 0.3.0-5 the Beijing time rule.
-        assert_eq!(PROMPT_VERSION, "0.3.0-5");
+        // 0.3.0-4 added the "FAE's own computer" rule, 0.3.0-5 the Beijing time rule,
+        // 0.3.0-6 the console wake-up rule.
+        assert_eq!(PROMPT_VERSION, "0.3.0-6");
+    }
+
+    // Maintainer 2026-11-30: a silent serial console read "0 lines", the model told
+    // the FAE to choose a console profile (there is no such setting) and never
+    // sent an Enter to wake the console.
+    #[test]
+    fn the_execution_rules_teach_the_wake_up_and_never_ask_for_a_profile() {
+        for prompt in [SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB] {
+            assert!(prompt.contains("shows nothing"), "{prompt}");
+            assert!(prompt.contains("send_keys with enter"));
+            assert!(prompt.contains("Do not ask the FAE to configure a console profile"));
+            assert!(!prompt.contains("select the serial configuration"));
+        }
     }
 
     // Maintainer 2026-11-29: asked about the FAE's own computer from a local

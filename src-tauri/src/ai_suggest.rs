@@ -17,9 +17,10 @@ use serux_policy::classify;
 use serux_types::permission::Mode;
 use time::OffsetDateTime;
 
-use crate::ai_commands::Env;
+use crate::ai_commands::{AiState, Env};
 use crate::ai_exec::{fresh_action_id, suggestion_block, AiExec};
 use crate::audit_queue::QueueError;
+use crate::conversation_hub::{Key, Tab};
 use crate::mode_state::{label, switch};
 use crate::suggestions::ClaimError;
 
@@ -35,12 +36,12 @@ pub fn mode_of(env: &dyn Env, device: &str) -> Mode {
 }
 
 /// Switch the mode of `device`: `mode.changed` first, then the mode, then the
-/// notice for the model (one `note` line and one message with the next user
-/// message). Returns the mode now in force. When the audit event cannot be
-/// written nothing changes (RL-10).
-pub fn set_mode(
+/// notice for the model in each of `tabs` (one `note` line and one message
+/// with the next user message). Returns the mode now in force. When the audit
+/// event cannot be written nothing changes (RL-10).
+pub(crate) fn set_mode(
     env: &dyn Env,
-    conversation: &Conversation,
+    tabs: &[Arc<Tab>],
     device: &str,
     to: Mode,
 ) -> Result<Mode, QueueError> {
@@ -50,7 +51,6 @@ pub fn set_mode(
         .ok()
         .and_then(|d| d.default_mode)
         .unwrap_or(Mode::Ask);
-    let files = env.conversation();
     let done = switch(
         env.modes(),
         env.audit_queue(),
@@ -60,12 +60,68 @@ pub fn set_mode(
         to,
     )?;
     if let Some(done) = done {
-        let wrote = files.note_mode_change(OffsetDateTime::now_utc(), label(done.from), label(to));
-        if wrote {
-            conversation.note_mode(label(to));
+        let now = OffsetDateTime::now_utc();
+        for tab in tabs {
+            if tab
+                .files()
+                .note_mode_change(now, label(done.from), label(to))
+            {
+                tab.conversation.note_mode(label(to));
+            }
         }
     }
     Ok(to)
+}
+
+/// What a suggestion command works on (ADR-0062): the tab's files, through
+/// which its offers are kept, and the device and connection a click runs on.
+pub(crate) struct Target {
+    tab: Arc<Tab>,
+    device: String,
+    connection: Option<String>,
+}
+
+/// The tab of `key` with its device and connection. A keyed tab uses its own
+/// device and connection whatever the window sent; the general conversation
+/// uses the window's, as before. `None` when there is no such tab or no device.
+pub(crate) fn target(
+    ai: &AiState,
+    key: &Key,
+    device: Option<String>,
+    connection: Option<String>,
+) -> Option<Target> {
+    let tab = ai.tab(key).ok()?;
+    let (device, connection) = match key {
+        Some(k) => (tab.device()?.to_owned(), Some(k.clone())),
+        None => (device.filter(|d| !d.is_empty())?, connection),
+    };
+    Some(Target {
+        tab,
+        device,
+        connection,
+    })
+}
+
+impl Target {
+    /// The offers of the assistant item `item_id` of this tab.
+    pub(crate) fn offers(&self, item_id: u64) -> Vec<OfferView> {
+        let tab = &self.tab;
+        offers(
+            &*tab.env,
+            &tab.conversation,
+            item_id,
+            &self.device,
+            self.connection.as_deref(),
+        )
+    }
+
+    /// The executor of this tab's clicks, the device and the connection.
+    /// `None` without a connection or when the redactor cannot be made.
+    pub(crate) fn click_parts(self) -> Option<(Arc<AiExec>, String, String)> {
+        let connection = self.connection?;
+        let exec = self.tab.outbound.click_exec(&self.device)?;
+        Some((exec, self.device, connection))
+    }
 }
 
 /// One command of an answer, as the window draws its button.
@@ -146,7 +202,7 @@ fn code_of(why: &Rejection) -> &'static str {
         Rejection::ConsoleState(_) => "console_state",
         Rejection::Busy => "busy",
         Rejection::AuditFailed => "audit",
-        Rejection::NoSuchConnection => "no_connection",
+        Rejection::NoSuchConnection | Rejection::NotThisConversation => "no_connection",
         _ => "unavailable",
     }
 }
@@ -196,7 +252,6 @@ mod commands {
     use tauri::State;
 
     use super::*;
-    use crate::ai_commands::AiState;
 
     /// The mode for the next action of `device`.
     #[tauri::command]
@@ -205,47 +260,48 @@ mod commands {
     }
 
     /// Switch the mode of `device` (F-PERM-01). `Err` when the audit event could
-    /// not be written: the mode is as it was.
+    /// not be written: the mode is as it was. Every open conversation of the
+    /// device is told (ADR-0062 B11).
     #[tauri::command]
     pub fn ai_mode_set(
         device: String,
         mode: Mode,
         ai: State<'_, AiState>,
     ) -> Result<&'static str, String> {
-        set_mode(&**ai.env(), &ai.conversation(), &device, mode)
+        set_mode(&**ai.env(), &ai.mode_tabs(&device), &device, mode)
             .map(label)
             .map_err(|_| "audit".to_owned())
     }
 
-    /// The commands of an assistant item the person may run.
+    /// The commands of an assistant item the person may run. A keyed tab uses
+    /// its own device and connection; `device` and `connection` are read for
+    /// the general conversation only.
     #[tauri::command]
     pub fn ai_suggestions(
+        key: Option<String>,
         item_id: u64,
-        device: String,
+        device: Option<String>,
         connection: Option<String>,
         ai: State<'_, AiState>,
     ) -> Vec<OfferView> {
-        offers(
-            &**ai.env(),
-            &ai.conversation(),
-            item_id,
-            &device,
-            connection.as_deref(),
-        )
+        match target(&ai, &key, device, connection) {
+            Some(t) => t.offers(item_id),
+            None => Vec::new(),
+        }
     }
 
-    /// The click on a suggestion. Only the id comes from the window.
+    /// The click on a suggestion. Only the id comes from the window; the device
+    /// and connection as for `ai_suggestions`.
     #[tauri::command]
     pub async fn ai_run_suggestion(
+        key: Option<String>,
         id: String,
-        device: String,
-        connection: String,
+        device: Option<String>,
+        connection: Option<String>,
         ai: State<'_, AiState>,
     ) -> Result<ClickReply, String> {
-        let exec = ai
-            .outbound()
-            .click_exec(&device)
-            .ok_or_else(|| "unavailable".to_owned())?;
+        let parts = target(&ai, &key, device, connection).and_then(Target::click_parts);
+        let (exec, device, connection) = parts.ok_or_else(|| "unavailable".to_owned())?;
         Ok(run_click(exec, device, connection, id).await)
     }
 }
