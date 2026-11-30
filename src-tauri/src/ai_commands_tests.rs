@@ -918,14 +918,26 @@ fn conn_b() -> NewConnection {
 
 /// Write `lines` as the record of `connection` in the open session of `device`.
 fn write_record(r: &Rig, device: &str, connection: &NewConnection, lines: &[&str]) {
-    use serux_store::frame_codec::data_frame;
     use serux_types::frame::Direction;
+    let lines: Vec<String> = lines.iter().map(|l| format!("{l}\n")).collect();
+    let frames: Vec<(Direction, &str)> =
+        lines.iter().map(|l| (Direction::Rx, l.as_str())).collect();
+    write_frames(r, device, connection, &frames);
+}
+
+/// Write `frames`, in order, as the record of `connection` in the open session of `device`.
+fn write_frames(
+    r: &Rig,
+    device: &str,
+    connection: &NewConnection,
+    frames: &[(serux_types::frame::Direction, &str)],
+) {
+    use serux_store::frame_codec::data_frame;
     let dir = r.env.sessions.dir_of(device).unwrap();
     let mut text = Vec::new();
-    for l in lines {
-        let bytes = format!("{l}\n");
+    for (direction, bytes) in frames {
         let frame = data_frame(
-            Direction::Rx,
+            *direction,
             datetime!(2026-11-22 10:01:00 UTC),
             bytes.as_bytes(),
         );
@@ -985,6 +997,37 @@ fn refs_a_card_without_a_device_is_read_from_the_device_of_the_send() {
     let text = outbound(&r).read_ref(Some("thor-b"), &card(None, "ssh:10-0-0-2"));
 
     assert_eq!(text.as_deref(), Ok("0: alpha-b\n1: beta-b"));
+}
+
+// DESIGN.md 4.14.7: a card is read as screen lines, so a command typed key by
+// key reaches the model as the row on screen, numbered by its first record line.
+#[test]
+fn refs_a_typed_command_reaches_the_model_as_one_row_without_colours() {
+    use serux_types::frame::Direction::{Rx, Tx};
+    let r = rig(vec![]);
+    let frames = [
+        (Rx, "\x1b[01;32muser@ubuntu\x1b[00m:~$ "),
+        (Tx, "l"),
+        (Rx, "l"),
+        (Tx, "\x7f"),
+        (Rx, "\x08\x1b[K"),
+        (Tx, "l"),
+        (Rx, "l"),
+        (Tx, "s"),
+        (Rx, "s"),
+        (Tx, "\r"),
+        (Rx, "\r\n"),
+        (Rx, "\x1b[01;34mfirmware\x1b[0m\r\r\n"),
+    ];
+    write_frames(&r, "thor-a", &conn(), &frames);
+    let whole = Reference {
+        count: 12,
+        ..card(Some("thor-a"), "ssh:10-0-0-1")
+    };
+
+    let text = outbound(&r).read_ref(None, &whole);
+
+    assert_eq!(text.as_deref(), Ok("0: user@ubuntu:~$ ls\n11: firmware"));
 }
 
 #[test]

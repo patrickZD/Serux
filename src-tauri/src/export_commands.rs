@@ -99,8 +99,12 @@ pub struct RecordLine {
     pub time: String,
     /// `rx` or `tx`.
     pub dir: &'static str,
-    /// The escaped text, as the text log writes it.
+    /// The escaped text, as the text log writes it; a screen row's drawn text.
     pub text: String,
+    /// Only for screen rows (DESIGN.md 4.14.7): the record lines the row covers,
+    /// from `line` on. Absent on record lines, so their shape is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub span: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -120,6 +124,14 @@ fn record_line(line: u64, l: serux_store::export_log::TextLine) -> RecordLine {
             serux_types::frame::Direction::Tx => "tx",
         },
         text: l.text,
+        span: None,
+    }
+}
+
+fn screen_line(row: serux_store::screen_log::ScreenLine) -> RecordLine {
+    RecordLine {
+        span: Some(row.count),
+        ..record_line(row.first, row.line)
     }
 }
 
@@ -145,6 +157,16 @@ pub struct RecordSearchOptions {
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
+    /// Search screen rows instead of record lines (selection locating only).
+    pub screen: bool,
+}
+
+/// How the window wants a window read (DESIGN.md 4.14.7). Missing fields are off.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecordWindowOptions {
+    /// Screen rows from the given line instead of record lines.
+    pub screen: bool,
 }
 
 pub fn search_in_with(
@@ -164,13 +186,17 @@ pub fn search_in_with(
             case_sensitive: options.case_sensitive,
             whole_word: options.whole_word,
             regex: options.regex,
+            screen: options.screen,
         },
     )?;
     Ok(RecordHits {
         hits: found
             .hits
             .into_iter()
-            .map(|h| record_line(h.line, h.text))
+            .map(|h| RecordLine {
+                span: options.screen.then_some(h.count),
+                ..record_line(h.line, h.text)
+            })
             .collect(),
         truncated: found.truncated,
     })
@@ -189,6 +215,19 @@ pub fn window_in(
         .zip(from..)
         .map(|(l, n)| record_line(n, l))
         .collect())
+}
+
+/// At most `count` screen rows (no more than a window holds) from record line `from`.
+pub fn screen_window_in(
+    home: &Path,
+    session: &str,
+    connection: &str,
+    from: u64,
+    count: usize,
+) -> Result<Vec<RecordLine>, ExportError> {
+    let max = count.min(serux_store::search_log::MAX_WINDOW);
+    let rows = export_files::record_screen_window(home, session, connection, from, u64::MAX, max)?;
+    Ok(rows.into_iter().map(screen_line).collect())
 }
 
 /// A run of record lines, numbered as `record_window` numbers them.
@@ -322,17 +361,24 @@ pub async fn record_search(
     .map_err(|_| ExportError::new("could not export the record"))?
 }
 
-/// A few lines of a record, to show a hit with what is around it.
+/// A few lines of a record, to show a hit with what is around it, or screen
+/// rows when `options.screen` is on (locating a selection).
 #[tauri::command]
 pub async fn record_window(
     session: String,
     connection: String,
     from: u64,
     count: usize,
+    options: Option<RecordWindowOptions>,
 ) -> Result<Vec<RecordLine>, ExportError> {
     let home = home()?;
+    let screen = options.unwrap_or_default().screen;
     tauri::async_runtime::spawn_blocking(move || {
-        window_in(&home, &session, &connection, from, count)
+        if screen {
+            screen_window_in(&home, &session, &connection, from, count)
+        } else {
+            window_in(&home, &session, &connection, from, count)
+        }
     })
     .await
     .map_err(|_| ExportError::new("could not export the record"))?
@@ -583,13 +629,74 @@ mod tests {
 
     #[test]
     fn the_options_arrive_in_camel_case_and_default_to_off() {
-        let all: RecordSearchOptions =
-            serde_json::from_str(r#"{"caseSensitive":true,"wholeWord":true,"regex":true}"#)
-                .expect("options");
+        let all: RecordSearchOptions = serde_json::from_str(
+            r#"{"caseSensitive":true,"wholeWord":true,"regex":true,"screen":true}"#,
+        )
+        .expect("options");
         let none: RecordSearchOptions = serde_json::from_str("{}").expect("empty");
+        let window: RecordWindowOptions =
+            serde_json::from_str(r#"{"screen":true}"#).expect("window options");
 
-        assert!(all.case_sensitive && all.whole_word && all.regex);
+        assert!(all.case_sensitive && all.whole_word && all.regex && all.screen);
         assert_eq!(none, RecordSearchOptions::default());
+        assert!(window.screen);
+        assert_eq!(
+            serde_json::from_str::<RecordWindowOptions>("{}").expect("empty"),
+            RecordWindowOptions::default()
+        );
+    }
+
+    /// The record of `ssh:x` in `s` replaced by `$ ls` typed key by key, then one output line.
+    fn typed(s: &SessionDir) {
+        let at = datetime!(2026-11-20 08:30:00 UTC);
+        let frames: [(Direction, &[u8]); 8] = [
+            (Direction::Rx, b"$ "),
+            (Direction::Tx, b"l"),
+            (Direction::Rx, b"l"),
+            (Direction::Tx, b"s"),
+            (Direction::Rx, b"s"),
+            (Direction::Tx, b"\r"),
+            (Direction::Rx, b"\r\n"),
+            (Direction::Rx, b"file\r\r\n"),
+        ];
+        let mut log = Vec::new();
+        for (dir, bytes) in frames {
+            log.extend(serde_json::to_vec(&data_frame(dir, at, bytes)).expect("json"));
+            log.push(b'\n');
+        }
+        let name = conn_log_file_name(&"ssh:x".parse().expect("cid"));
+        std::fs::write(s.path.join(name), log).expect("log");
+    }
+
+    #[test]
+    fn screen_lines_carry_the_record_lines_they_cover_and_plain_lines_do_not() {
+        let d = Dir::new("screen");
+        let s = make(&d.0);
+        typed(&s);
+        let name = s.name.to_string();
+        let screen = RecordSearchOptions {
+            screen: true,
+            ..RecordSearchOptions::default()
+        };
+
+        let found = search_in_with(&d.0, &name, "ssh:x", "$ ls", screen).expect("screen");
+        let plain = search_in_with(&d.0, &name, "ssh:x", "file", RecordSearchOptions::default())
+            .expect("plain");
+        let rows = screen_window_in(&d.0, &name, "ssh:x", 0, 10).expect("window");
+
+        let hit = serde_json::to_value(&found.hits[0]).expect("json");
+        assert_eq!(
+            (hit["line"].clone(), hit["span"].clone()),
+            (0.into(), 7.into())
+        );
+        assert_eq!(hit["text"], "$ ls");
+        let plain_hit = serde_json::to_value(&plain.hits[0]).expect("json");
+        assert!(plain_hit.get("span").is_none(), "{plain_hit}");
+        let texts: Vec<(u64, Option<u64>, &str)> = rows
+            .iter()
+            .map(|l| (l.line, l.span, l.text.as_str()))
+            .collect();
+        assert_eq!(texts, [(0, Some(7), "$ ls"), (7, Some(1), "file")]);
     }
 
     #[test]

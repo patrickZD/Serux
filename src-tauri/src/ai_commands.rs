@@ -47,8 +47,8 @@ use crate::endpoint_runtime::{
 /// OpenAI-compatible default). Smaller than the real models' size, so the
 /// "context is getting full" notice comes early rather than late.
 const ANTHROPIC_CONTEXT_TOKENS: u64 = 200_000;
-/// Lines of one reference card, at most.
-const MAX_REF_LINES: u64 = 500;
+/// Screen rows of one reference card, at most (DESIGN.md 4.14.7).
+const MAX_REF_LINES: usize = 500;
 
 /// Everything the app side needs, behind one door, so tests can give it a
 /// temporary home and an in-memory credential store.
@@ -740,19 +740,20 @@ impl AppOutbound {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or(RefError::Unavailable)?;
-        let count = usize::try_from(reference.count.min(MAX_REF_LINES)).unwrap_or(0);
-        let lines = serux_store::export_files::record_window(
+        // DESIGN.md 4.14.7: the card's record lines are read as the rows the
+        // terminal showed, so a command typed key by key is one numbered row.
+        let rows = serux_store::export_files::record_screen_window(
             self.env.home(),
             session,
             &reference.connection,
             reference.from_line,
-            count,
+            reference.from_line.saturating_add(reference.count),
+            MAX_REF_LINES,
         )
         .map_err(|_| RefError::Unavailable)?;
-        let numbered = lines
+        let numbered = rows
             .iter()
-            .zip(reference.from_line..)
-            .map(|(l, n)| format!("{n}: {}", l.text));
+            .map(|row| format!("{}: {}", row.first, row.line.text));
         Ok((device.to_owned(), numbered.collect::<Vec<_>>().join("\n")))
     }
 }
