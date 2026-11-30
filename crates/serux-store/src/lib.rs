@@ -27,6 +27,8 @@ pub mod recorder;
 pub mod recover;
 pub mod retention;
 pub mod rules;
+pub mod screen_log;
+pub mod screen_row;
 pub mod search;
 pub mod search_log;
 pub mod session_dir;

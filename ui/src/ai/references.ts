@@ -7,6 +7,10 @@
 // text against the record; when that cannot be done exactly, there is no card
 // and no line number is guessed.
 //
+// The matching runs on screen rows (DESIGN.md 4.14.7): the backend joins the
+// record lines a typed command was cut into and draws them as the terminal
+// did, and says how many record lines each row covers.
+//
 // A local terminal has no record (DESIGN.md 4.17.4). Its card carries the
 // selected text itself, as `quote`; this is the one case where the text comes
 // from the window, and the backend treats it like typed text.
@@ -36,7 +40,10 @@ export interface ReferenceCard {
   toTime: string;
   /** UTF-8 size of `lines` joined by line feeds, which is what the model is given. */
   bytes: number;
-  /** The record's text of the quoted lines, as recorded (escaped). Shown as text only (RL-15). */
+  /**
+   * The text of the quoted lines: the screen rows for a located selection, the record's
+   * escaped lines for an `@` card. Shown as text only (RL-15).
+   */
   lines: string[];
   /** The first selected row, normalized, to find the place again in the terminal. */
   firstRow: string;
@@ -191,13 +198,16 @@ function rowFits(line: string, row: string, index: number, total: number): boole
 /**
  * How many record lines, from the first, the rows cover; `null` when they do not
  * all match. The first line must be received text. Typed (tx) lines between
- * received ones are not on the screen, so they are skipped and counted in.
+ * received ones are not on the screen, so they are skipped and counted in, and
+ * so are the record lines a screen row covers (`span`).
  */
 export function matchRange(rows: readonly string[], lines: readonly RecordLine[]): number | null {
-  if (rows.length === 0 || lines[0]?.dir !== "rx") {
+  const first = lines[0];
+  if (rows.length === 0 || first?.dir !== "rx") {
     return null;
   }
   let at = 0;
+  let last = first;
   for (const [index, row] of rows.entries()) {
     while (lines[at]?.dir === "tx") {
       at += 1;
@@ -206,9 +216,10 @@ export function matchRange(rows: readonly string[], lines: readonly RecordLine[]
     if (candidate === undefined || !rowFits(normalizeRecord(candidate.text), normalizeRow(row), index, rows.length)) {
       return null;
     }
+    last = candidate;
     at += 1;
   }
-  return at;
+  return last.line + (last.span ?? 1) - first.line;
 }
 
 function distance(hit: RecordLine, ms: number): number {
@@ -229,7 +240,8 @@ export function cardOf(
   window: readonly RecordLine[],
   count: number,
 ): ReferenceCard {
-  const used = window.slice(0, count);
+  const start = window[0]?.line ?? 0;
+  const used = window.filter((l) => l.line - start < count);
   const lines = used.map((l) => l.text);
   const first = used[0];
   const last = used[used.length - 1];
@@ -258,7 +270,7 @@ async function verify(
 ): Promise<Array<{ window: RecordLine[]; count: number }>> {
   const found: Array<{ window: RecordLine[]; count: number }> = [];
   for (const hit of candidates.slice(0, MAX_CANDIDATES)) {
-    const window = await api.window(session, connection, hit.line, MAX_SELECTION_ROWS);
+    const window = await api.window(session, connection, hit.line, MAX_SELECTION_ROWS, { screen: true });
     const count = matchRange(rows, window);
     if (count !== null && window[0]?.line === hit.line) {
       found.push({ window, count });
@@ -292,7 +304,7 @@ export async function locateSelection(
     if (session === undefined) {
       return { ok: false, reason: "no_session" };
     }
-    const options = { caseSensitive: false, wholeWord: false, regex: true };
+    const options = { caseSensitive: false, wholeWord: false, regex: true, screen: true };
     const found = await api.search(session.sessionName, connection, searchPattern(rows), options);
     const candidates = ordered(found.hits, selectionMs);
     if (candidates.length === 0) {
