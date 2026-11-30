@@ -169,6 +169,8 @@
     "mode": {
       "label": "权限",
       "button": "权限模式：{{mode}}",
+      "none": "无",
+      "noDevice": "这个标签没有 AI 可操作的设备",
       "observe": "只读",
       "ask": "单次确认",
       "auto": "自动"
@@ -725,7 +727,6 @@
       "running": "正在测试…",
       "connected": "测试已连接",
       "connectedIn": "测试已连接，用时 {{ms}} 毫秒。",
-      "toolsYes": "这个端点支持调用工具。",
       "toolsNo": "这个端点不调用工具，只能分析你发给它的内容。"
     },
     "errors": {
@@ -869,7 +870,8 @@
       "denied": "已拒绝",
       "quota": "本回合联网次数已用完",
       "failed": "失败",
-      "failedWhy": "失败 · {{why}}"
+      "failedWhy": "失败 · {{why}}",
+      "noDevice": "当前标签页不是设备"
     },
     "link": {
       "title": "打开此链接？",
@@ -956,8 +958,7 @@
     },
     "model": {
       "label": "模型",
-      "analysisOnly": "仅分析",
-      "newConversation": "会开新对话"
+      "analysisOnly": "仅分析"
     },
     "contextNew": "开始新对话",
     "rollback": {
@@ -1287,12 +1288,12 @@
     "closeKey": "关闭",
     "placeholder": "在这里追问…（Esc 关闭，Shift+Enter 换行）",
     "model": "切换模型",
-    "toPanel": "转到侧栏",
+    "toPanel": "转到 AI 对话",
     "enterHint": "Enter 发送",
     "send": "发送",
     "stop": "停止",
-    "movePanelBusy": "侧栏的对话还在进行，先停止它再转过去。",
-    "moveFailed": "没能转到侧栏。这段对话在历史里，可以从那里打开。"
+    "movePanelBusy": "AI 对话还在进行，先停止它再转过去。",
+    "moveFailed": "没能转到 AI 对话。这段对话在历史里，可以从那里打开。"
   },
   "ref": {
     "list": "引用的终端内容",

@@ -169,6 +169,8 @@
     "mode": {
       "label": "Mode",
       "button": "Permission mode: {{mode}}",
+      "none": "none",
+      "noDevice": "No device for the AI to act on in this tab",
       "observe": "observe",
       "ask": "ask",
       "auto": "auto"
@@ -725,7 +727,6 @@
       "running": "Testing…",
       "connected": "Test connected",
       "connectedIn": "Test connected in {{ms}} ms.",
-      "toolsYes": "This endpoint can use tools.",
       "toolsNo": "This endpoint does not call tools, so it can only analyse what you send it."
     },
     "errors": {
@@ -869,7 +870,8 @@
       "denied": "Denied",
       "quota": "Web limit for this turn used up",
       "failed": "Failed",
-      "failedWhy": "Failed · {{why}}"
+      "failedWhy": "Failed · {{why}}",
+      "noDevice": "The current tab is not a device"
     },
     "link": {
       "title": "Open this link?",
@@ -956,8 +958,7 @@
     },
     "model": {
       "label": "Model",
-      "analysisOnly": "Analysis only",
-      "newConversation": "Opens a new conversation"
+      "analysisOnly": "Analysis only"
     },
     "contextNew": "Start a new conversation",
     "rollback": {
@@ -1287,12 +1288,12 @@
     "closeKey": "close",
     "placeholder": "Ask a follow-up… (Esc to close, Shift+Enter for a new line)",
     "model": "Switch model",
-    "toPanel": "Move to side panel",
+    "toPanel": "Move to the AI chat",
     "enterHint": "Enter to send",
     "send": "Send",
     "stop": "Stop",
-    "movePanelBusy": "The side panel is still answering. Stop it first, then move this over.",
-    "moveFailed": "Could not move to the side panel. The conversation is in the history and can be opened from there."
+    "movePanelBusy": "The AI chat is still answering. Stop it first, then move this over.",
+    "moveFailed": "Could not move to the AI chat. The conversation is in the history and can be opened from there."
   },
   "ref": {
     "list": "Quoted terminal text",

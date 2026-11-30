@@ -107,22 +107,26 @@ function ChatTag({ conv }: { conv: Conversation }) {
   const title = text === "" ? t("ai.newChat") : text;
   const label = conv.running ? t("ai.closeChatBusy") : t("ai.closeChat");
   return (
-    <span className="srx-ai__chat" title={title}>
-      {/* The message is already in the list; a reader should not hear it twice. */}
-      <span className="srx-ai__chattitle" aria-hidden="true">
-        {title}
+    <div className="srx-ai__tabs">
+      <span className="srx-ai__chat" title={title}>
+        {/* Figure 2: a dot for the state of the turn, the title, then the close button. */}
+        <span className="srx-ai__chatdot" data-state={conv.running ? "running" : "idle"} aria-hidden="true" />
+        {/* The message is already in the list; a reader should not hear it twice. */}
+        <span className="srx-ai__chattitle" aria-hidden="true">
+          {title}
+        </span>
+        <button
+          type="button"
+          className="srx-ai__chatx"
+          title={label}
+          aria-label={t("ai.closeChat")}
+          disabled={conv.running}
+          onClick={() => void conv.newChat()}
+        >
+          <Icon name="close" size={12} />
+        </button>
       </span>
-      <button
-        type="button"
-        className="srx-ai__chatx"
-        title={label}
-        aria-label={t("ai.closeChat")}
-        disabled={conv.running}
-        onClick={() => void conv.newChat()}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </span>
+    </div>
   );
 }
 
@@ -153,8 +157,7 @@ function Header({
           {t("ai.readOnly")}
         </span>
       )}
-      {mode !== null && onMode !== undefined && <ModePill mode={mode} onPick={onMode} />}
-      <ChatTag conv={conv} />
+      {onMode !== undefined && <ModePill mode={mode ?? null} onPick={onMode} />}
       <div className="srx-ai__acts">
         <button
           type="button"
@@ -413,6 +416,7 @@ export function AiPanel(props: AiPanelProps) {
         mode={props.mode ?? null}
         onMode={props.onMode}
       />
+      <ChatTag conv={conv} />
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (

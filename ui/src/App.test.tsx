@@ -1314,7 +1314,9 @@ describe("App settings", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Export session log…" }));
     await screen.findByText("N60 board");
 
-    const [thor, n60] = screen.getAllByRole("radio") as HTMLInputElement[];
+    // In the export window: the permission pill of the AI panel has radios too.
+    const dlg = screen.getByRole("dialog", { name: "Export session log" });
+    const [thor, n60] = within(dlg).getAllByRole("radio") as HTMLInputElement[];
     expect(thor?.checked).toBe(false);
     expect(n60?.checked).toBe(true);
   });

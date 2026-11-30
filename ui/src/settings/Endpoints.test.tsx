@@ -430,6 +430,18 @@ describe("delete, default and test", () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
 
+  it("says nothing about tools when the endpoint takes them, since that is the usual case (maintainer 2026-11-29)", async () => {
+    const test = vi.fn(async (_id: string, on: (e: TestEvent) => void) => {
+      on({ kind: "toolsProbed", tools: "yes" });
+      on({ kind: "done", inputTokens: 5, outputTokens: 2, elapsedMs: 840 });
+    });
+    setup([view(), lab()], { test });
+    const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
+    fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
+    await within(row("Lab vLLM")).findByText("Test connected in 840 ms.");
+    expect(row("Lab vLLM").textContent).not.toMatch(/tools/i);
+  });
+
   it("shows no part of the answer while the test is still running", async () => {
     let on: (e: TestEvent) => void = () => {};
     let finish: () => void = () => {};

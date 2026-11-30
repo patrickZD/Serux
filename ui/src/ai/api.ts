@@ -141,7 +141,8 @@ export type AiEventBody =
   | { type: "turn_stopped"; turn: number }
   | { type: "closed" }
   | { type: "reset" }
-  | { type: "conversation_changed"; id: string };
+  | { type: "conversation_changed"; id: string }
+  | { type: "endpoint_changed"; endpoint: EndpointBrief };
 
 /** One event of the stream. `seq` rises by one with every event of a conversation. */
 export type AiEvent = { seq: number; conversation: string } & AiEventBody;

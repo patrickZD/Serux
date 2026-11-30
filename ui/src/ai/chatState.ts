@@ -170,6 +170,8 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return { ...emptyChat(), conversation: s.conversation, seq: s.seq, endpoint: s.endpoint };
     case "conversation_changed":
       return { ...s, conversation: e.id };
+    case "endpoint_changed":
+      return { ...s, endpoint: e.endpoint };
   }
 }
 

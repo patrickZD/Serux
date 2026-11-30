@@ -72,11 +72,40 @@ export function ModeButton({ mode, onPick }: { mode: ModeName; onPick: (mode: Mo
                 }
               }}
             >
+              {/* The mockup's `.mk`: a slot every row has, so the names line up, with the tick in the current one. */}
+              <span className="srx-menu__mk" aria-hidden="true">
+                {m === mode && <Icon name="check" size={13} />}
+              </span>
               {t(`shell.mode.${m}`)}
             </button>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The permission button in a tab with no device (a local terminal, the home page). It stays where
+ * the real one is, greyed, so the setting does not seem to vanish (maintainer 2026-11-29). There is
+ * no mode to show or set: the AI has no device to act on there (RL-20, RL-26).
+ */
+export function NoDeviceModeButton() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-menu srx-mode">
+      <button
+        type="button"
+        className="srx-mode__btn"
+        disabled
+        title={t("shell.mode.noDevice")}
+        aria-label={t("shell.mode.button", { mode: t("shell.mode.none") })}
+      >
+        <span className="srx-mode__dot" aria-hidden="true" />
+        <span>{t("shell.mode.label")}</span>
+        <b>{t("shell.mode.none")}</b>
+        <Icon name="chevronDown" size={10} />
+      </button>
     </div>
   );
 }

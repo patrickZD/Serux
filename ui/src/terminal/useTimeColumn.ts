@@ -30,6 +30,7 @@ const EMPTY: TimeColumn = { rows: 0, firstLine: 0, stamps: [], alternate: false,
 export function useTimeColumn(enabled: boolean) {
   const stamps = useRef(new FrameStamps());
   const frame = useRef<number | null>(null);
+  const lastHeight = useRef(0);
   const [column, setColumn] = useState<TimeColumn>(EMPTY);
 
   const refresh = useCallback((term: Terminal) => {
@@ -42,7 +43,14 @@ export function useTimeColumn(enabled: boolean) {
       // `element` is undefined before the terminal is opened and after it is
       // disposed, and the first row is missing until something is drawn.
       const row = term.element?.querySelector<HTMLElement>(".xterm-rows > div:not(.srx-inline-gap)");
-      const rowHeightPx = row ? row.getBoundingClientRect().height : 0;
+      const measured = row ? row.getBoundingClientRect().height : 0;
+      // A tab that is not shown is 0 by 0 and its rows read 0 px. Output that reaches it still
+      // refreshes the column; keeping the last real height stops the times from shrinking to the
+      // font's own height and the column's gap from closing until the tab is shown again.
+      if (measured > 0) {
+        lastHeight.current = measured;
+      }
+      const rowHeightPx = measured > 0 ? measured : lastHeight.current;
       setColumn({
         rows: term.rows,
         firstLine: active.viewportY,

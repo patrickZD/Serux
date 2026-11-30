@@ -150,9 +150,15 @@ function userActionLabel(t: TFunction, item: ToolItem): string {
   return t("ai.userAction.row", { what: what.trim() });
 }
 
+/** The code the backend puts first when a call needed a device and the tab had none. */
+const NO_DEVICE_PREFIX = "错误：no_device。";
+
 function failedMeta(t: TFunction, item: ToolItem): StepMeta {
   if (stepKind(item.name) !== "srch" && stepKind(item.name) !== "page") {
-    return { text: t("ai.step.failed"), tone: "fail" };
+    const noDevice = [item.summary, item.result].some((text) => text?.startsWith(NO_DEVICE_PREFIX));
+    return noDevice
+      ? { text: t("ai.step.failedWhy", { why: t("ai.step.noDevice") }), tone: "fail" }
+      : { text: t("ai.step.failed"), tone: "fail" };
   }
   const key = webErrorKey(item.summary, item.result);
   switch (key) {

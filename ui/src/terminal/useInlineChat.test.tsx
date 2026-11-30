@@ -139,6 +139,6 @@ describe("useInlineChat", () => {
     await act(async () => hook.result.current.session(card).onMove());
     expect(hook.result.current.owner).toBe("serial:COM5");
     expect(onMoved).not.toHaveBeenCalled();
-    expect(hook.result.current.session(card).error).toMatch(/side panel is still answering/);
+    expect(hook.result.current.session(card).error).toMatch(/AI chat is still answering/);
   });
 });
