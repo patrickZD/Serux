@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import type { AiApi, EndpointOption, WebAnswer } from "./api";
+import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -22,6 +22,7 @@ import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
 import type { ChatState } from "./chatState";
+import type { ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
@@ -31,6 +32,13 @@ import { SuggestHostProvider } from "./suggest";
 
 export interface AiPanelProps {
   api: AiApi;
+  /**
+   * The window's conversations, one per tab (ADR-0062), and the key of the one to draw: the
+   * selected tab's connection id, or `null` for the general conversation. Without a store the
+   * panel keeps the general conversation only.
+   */
+  store?: ConversationStore;
+  convKey?: ConvKey;
   /** The history list and resume; the live commands when not given. */
   history?: HistoryApi;
   /** The checkpoint commands of the rollback dot (T147); the live commands when not given. */
@@ -51,7 +59,10 @@ export interface AiPanelProps {
   onToggle: () => void;
   /** Opens the settings at the model endpoints section. */
   onOpenSettings: () => void;
-  /** Quoted terminal text for the next message. Owned above, so it survives a change of tab (T60). */
+  /**
+   * Quoted terminal text for the next message, when it is owned above (T60). Without it the cards
+   * are the conversation's, kept per key in the store.
+   */
   references?: readonly ReferenceCard[];
   onReferencesChange?: (next: ReferenceCard[]) => void;
   /** Takes the person to the quoted text in its terminal; `false` when there is no such terminal. */
@@ -344,7 +355,10 @@ function useEndpointOptions(api: AiApi, version: number): EndpointOption[] {
  */
 export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
-  const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion);
+  const binding = props.store === undefined ? undefined : { store: props.store, key: props.convKey ?? null };
+  const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion, binding);
+  const references = props.references ?? conv.references;
+  const onReferencesChange = props.references === undefined ? conv.setReferences : props.onReferencesChange;
   // `null` is closed; the text goes into the search box (`/resume words`).
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -429,8 +443,8 @@ export function AiPanel(props: AiPanelProps) {
           <Composer
             conv={conv}
             panelRef={panelRef}
-            references={props.references}
-            onReferencesChange={props.onReferencesChange}
+            references={references}
+            onReferencesChange={onReferencesChange}
             onJump={props.onJumpReference}
             focusInput={props.focusInput}
             onFocusDone={props.onFocusDone}

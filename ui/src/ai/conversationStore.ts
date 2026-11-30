@@ -73,7 +73,15 @@ function viewBook() {
   };
   return {
     get,
-    patch: (key: ConvKey, change: ViewChange) => put(key, { ...get(key), ...change }),
+    patch: (key: ConvKey, change: ViewChange) => {
+      const now = get(key);
+      const fields = Object.keys(change) as (keyof ViewChange)[];
+      // Every operation clears the error first; a change that changes nothing draws nothing.
+      if (fields.every((field) => now[field] === change[field])) {
+        return;
+      }
+      put(key, { ...now, ...change });
+    },
     /** A new or resumed conversation starts without the cards collected for the old one. */
     setChat: (key: ConvKey, chat: ChatState) => {
       const now = get(key);
