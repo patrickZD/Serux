@@ -28,7 +28,9 @@ describe("the AI sidebar follows figure 5", () => {
     const panel = rule(".srx-ai");
     expect(panel).toMatch(/font-size:\s*13px/);
     expect(panel).toMatch(/font-family:[^;]*"Segoe UI"[^;]*"Microsoft YaHei"/);
-    expect(panel).toMatch(/line-height:\s*1\.5/);
+    // The maintainer found 1.5 too tight (2026-11-30). 1.65 is the line height of
+    // an answer in figure 15 (`.ans`), so it still comes from the mockups.
+    expect(panel).toMatch(/line-height:\s*1\.65/);
   });
 
   it("does not set its own, larger line height on a message", () => {
@@ -44,6 +46,24 @@ describe("the AI sidebar follows figure 5", () => {
 
   it("pads the conversation 10px 12px", () => {
     expect(rule(".srx-ai__list")).toMatch(/padding:\s*10px 12px/);
+  });
+
+  // A later question has a line above it. The list already puts 10px between
+  // items, so the rule adds no margin of its own (it used to add 10px more: 20px
+  // above the line against the figure's 10px). Under the line the question is
+  // padded 12px; the dot and the bar sit beside the sender line, as in figure 5,
+  // so they move down by that padding instead of sticking to the line.
+  it("leaves the list's own gap as the only space above the line of a later question", () => {
+    const later = rule(".srx-ai__list > * + .srx-ai__msg--user");
+    expect(later).toMatch(/margin-top:\s*0/);
+    expect(later).toMatch(/padding-top:\s*12px/);
+    expect(later).toMatch(/border-top:\s*1px solid var\(--srx-line\)/);
+    expect(rule(".srx-ai__list")).toMatch(/gap:\s*10px/);
+  });
+
+  it("puts the dot and the bar of a later question beside its sender line, not on the line", () => {
+    expect(rule(".srx-ai__list > * + .srx-ai__msg--user > .srx-ai__cp")).toMatch(/top:\s*10px/);
+    expect(rule(".srx-ai__list > * + .srx-ai__msg--user::before")).toMatch(/top:\s*16px/);
   });
 
   it("keeps the 3px bar, 4px in from top and bottom, on a question", () => {

@@ -9,10 +9,11 @@
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border-left: 1px solid var(--srx-line);
-  /* Mockup figure 5: the sidebar reads at the page's 13px/1.5 in Segoe UI and Microsoft YaHei. */
+  /* Mockup figure 5: the sidebar reads at 13px in Segoe UI and Microsoft YaHei. The
+     line height is figure 15's answer text (`.ans`, 1.65): 1.5 read too tight. */
   font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.65;
 }
 
 .srx-ai--rail {
@@ -207,9 +208,21 @@
    drawn between any two messages, which put one under every question and above
    every thinking line and answer. */
 .srx-ai__list > * + .srx-ai__msg--user {
-  margin-top: 10px;
+  /* The list's 10px gap is the space above the line (figure 5 `.msg + .msg`: the
+     margins of two blocks meet in one 10px). A margin here doubled it. */
+  margin-top: 0;
   padding-top: 12px;
   border-top: 1px solid var(--srx-line);
+}
+
+/* Under the line the question is padded 12px. The dot and the bar keep their
+   place beside the sender line, as on the first question, instead of the line. */
+.srx-ai__list > * + .srx-ai__msg--user > .srx-ai__cp {
+  top: 10px;
+}
+
+.srx-ai__list > * + .srx-ai__msg--user::before {
+  top: 16px;
 }
 
 .srx-ai__msg--user::before {

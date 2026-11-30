@@ -1,6 +1,11 @@
 import { AiPanel } from "../ai/AiPanel";
 import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
+import { createFakeCheckpoints, point } from "../ai/fakeCheckpoint";
 import { applyTheme } from "../theme/useTheme";
+
+// One checkpoint before each question, so the dots of figure 5 are drawn.
+const checkpoints = createFakeCheckpoints();
+checkpoints.setList([point("cp-1", { messageCount: 0 }), point("cp-2", { messageCount: 2, turn: 2 })]);
 
 /**
  * `#ai-panel`: the real AI sidebar with the conversation of mockup figure 5, to
@@ -21,6 +26,8 @@ export function AiPanelPreview() {
           text: "这是我准备在板子上跑的命令：\n\n```bash\nethtool eth0 # 看物理链路\nip neigh show dev eth0 # ARP 缓存\nss -tnp\n```",
           interrupted: false,
         },
+        // A second question, so the line and the dot above a later question can be compared.
+        { kind: "user", itemId: 3, text: "系统也有 mac80211.ko，它的 vermagic 同样匹配，但没有加载；是怎么判断的？", refs: [] },
       ],
     }),
   );
@@ -28,6 +35,7 @@ export function AiPanelPreview() {
     <div style={{ display: "flex", height: "100vh", justifyContent: "flex-end" }}>
       <AiPanel
         api={api}
+        checkpoints={checkpoints}
         device="thor"
         connectionOpen
         endpointsVersion={0}
