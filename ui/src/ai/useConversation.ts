@@ -11,6 +11,7 @@ import {
   type StopItem,
   type WebAnswer,
 } from "./api";
+import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { isRunning, type ChatState } from "./chatState";
 import { createConversationStore, type ConversationStore } from "./conversationStore";
 import type { ReferenceCard } from "./references";
@@ -55,6 +56,10 @@ export interface Conversation {
   /** The cards waiting for the next message, each key its own. */
   references: readonly ReferenceCard[];
   setReferences: (cards: ReferenceCard[]) => void;
+  /** The approval cards of this conversation's tab that wait for the person (ADR-0062 B7). */
+  approvals: readonly ApprovalCardData[];
+  /** The answer to one of them; it goes with this conversation's key. */
+  answerApproval: (actionId: string, answer: ApprovalAnswer) => void;
 }
 
 /** Which of the window's conversations to draw: its store and the key of the selected tab. */
@@ -112,7 +117,8 @@ type Operations =
   | "answerUserAction"
   | "switchEndpoint"
   | "setDraft"
-  | "setReferences";
+  | "setReferences"
+  | "answerApproval";
 
 /** What the panel can do with the conversation of `key`, through the store's commands. */
 function operations(store: ConversationStore, key: ConvKey, device: string | null, run: Run): Pick<Conversation, Operations> {
@@ -149,6 +155,7 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
     switchEndpoint: (id) => run(key, () => api.switchEndpoint(key, id)),
     setDraft: (draft) => store.patch(key, { draft }),
     setReferences: (references) => store.patch(key, { references }),
+    answerApproval: (actionId, answer) => store.answerApproval(key, actionId, answer),
   };
 }
 
@@ -202,6 +209,7 @@ export function useConversation(
     stopList: view.stopList,
     draft: view.draft,
     references: view.references,
+    approvals: view.approvals,
     ...operations(store, key, device, run),
   };
 }

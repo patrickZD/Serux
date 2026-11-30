@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Item } from "./api";
+import type { OpenCard } from "./approval";
 import { isRunning } from "./chatState";
 import { createConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
@@ -164,5 +165,89 @@ describe("conversation store", () => {
     store.ensure("A");
 
     await vi.waitFor(() => expect(store.get("A").chat?.items).toEqual([user(1, "early")]));
+  });
+});
+
+const openCard = (key: string | null, actionId: string): OpenCard => ({
+  key,
+  actionId,
+  nonce: `n-${actionId}`,
+  callId: `call-${actionId}`,
+  connection: key ?? "com:x",
+  channel: "serial",
+  risk: "R1",
+  strong: false,
+  command: `cmd ${actionId}`,
+  purpose: "p",
+  expectedEffect: "e",
+  rollback: null,
+  dirty: false,
+  canRemember: true,
+});
+
+const ids = (cards: readonly { actionId: string }[]) => cards.map((c) => c.actionId);
+
+// ADR-0062 B7, DESIGN.md 4.9.13 "审批卡片": a card belongs to the tab that raised it.
+describe("approval cards in the conversation store", () => {
+  it("keeps_each_card_with_the_key_of_its_tab", async () => {
+    const { api, store } = await twoKeys();
+
+    api.emitApproval({ kind: "open", ...openCard("A", "a1") });
+    api.emitApproval({ kind: "open", ...openCard("B", "b1") });
+
+    expect(ids(store.get("A").approvals)).toEqual(["a1"]);
+    expect(ids(store.get("B").approvals)).toEqual(["b1"]);
+    api.emitApproval({ kind: "closed", actionId: "a1", key: "A" });
+    expect(store.get("A").approvals).toEqual([]);
+    expect(ids(store.get("B").approvals)).toEqual(["b1"]);
+  });
+
+  it("answers_a_card_with_its_key_and_takes_it_away", async () => {
+    const { api, store } = await twoKeys();
+    api.emitApproval({ kind: "open", ...openCard("A", "a1") });
+
+    store.answerApproval("A", "a1", { kind: "reject", reason: "" });
+
+    expect(store.get("A").approvals).toEqual([]);
+    expect(api.approvalAnswers).toEqual([{ key: "A", actionId: "a1", answer: { kind: "reject", reason: "" } }]);
+  });
+
+  it("reads_the_open_cards_of_a_key_when_its_stream_attaches", async () => {
+    const api = createFakeAi();
+    // Raised before this window's store existed, as after a reload.
+    api.emitApproval({ kind: "open", ...openCard("A", "a1") });
+    api.emitApproval({ kind: "open", ...openCard("B", "b1") });
+    const store = createConversationStore(api);
+
+    store.ensure("A");
+
+    await vi.waitFor(() => expect(ids(store.get("A").approvals)).toEqual(["a1"]));
+    expect(api.openApprovalKeys).toEqual(["A"]);
+    expect(store.get("B").approvals).toEqual([]);
+  });
+
+  it("does_not_bring_back_a_card_closed_or_answered_while_the_open_cards_are_read", async () => {
+    const fake = createFakeAi();
+    let reply: (cards: OpenCard[]) => void = () => undefined;
+    const api = { ...fake, openApprovals: () => new Promise<OpenCard[]>((done) => (reply = done)) };
+    const store = createConversationStore(api);
+    store.ensure("A");
+    await vi.waitFor(() => expect(store.get("A").chat).not.toBeNull());
+
+    fake.emitApproval({ kind: "open", ...openCard("A", "a3") });
+    fake.emitApproval({ kind: "closed", actionId: "a1", key: "A" });
+    store.answerApproval("A", "a3", { kind: "reject", reason: "" });
+    reply([openCard("A", "a1"), openCard("A", "a2"), openCard("A", "a3")]);
+
+    await vi.waitFor(() => expect(ids(store.get("A").approvals)).toEqual(["a2"]));
+  });
+
+  it("drops_the_cards_of_a_closed_tab", async () => {
+    const { api, store } = await twoKeys();
+    api.emitApproval({ kind: "open", ...openCard("A", "a1") });
+
+    await store.close("A");
+
+    expect(store.get("A").approvals).toEqual([]);
   });
 });

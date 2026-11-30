@@ -1,4 +1,4 @@
-import type { ApprovalAnswer, ApprovalEvent } from "./approval";
+import { applyApproval, type ApprovalAnswer, type ApprovalEvent, type OpenCard } from "./approval";
 import {
   AiOpError,
   PreviewFailure,
@@ -59,10 +59,15 @@ export interface FakeAi extends AiApi {
   setOptions: (options: EndpointOption[]) => void;
   /** What the next `stop` of `key` resolves to. */
   setStopList: (list: StopItem[], key?: ConvKey) => void;
-  /** Deliver an approval event to every subscriber. */
+  /**
+   * Deliver an approval event to every subscriber. The fake also keeps the cards still open, per
+   * key, as the backend does: `openApprovals` lists them and an answer takes one away.
+   */
   emitApproval: (event: ApprovalEvent) => void;
-  /** The answers given to approval cards, in order. */
-  approvalAnswers: Array<{ actionId: string; answer: ApprovalAnswer }>;
+  /** The answers given to approval cards, in order, with the key each was sent with. */
+  approvalAnswers: Array<{ key: ConvKey; actionId: string; answer: ApprovalAnswer }>;
+  /** The key of every `openApprovals` call, in order. */
+  openApprovalKeys: ConvKey[];
   /** Events delivered to every attach before it resolves, to test the buffering. */
   early: AiEventBody[];
 }
@@ -109,6 +114,7 @@ type Records = Pick<
   | "sentConfirm"
   | "previewCalls"
   | "approvalAnswers"
+  | "openApprovalKeys"
   | "early"
 >;
 
@@ -129,6 +135,7 @@ function emptyRecords(): Records {
     sentConfirm: [],
     previewCalls: [],
     approvalAnswers: [],
+    openApprovalKeys: [],
     early: [],
   };
 }
@@ -242,7 +249,8 @@ type WindowParts =
   | "endpointOptions"
   | "emitApproval"
   | "onApproval"
-  | "answerApproval";
+  | "answerApproval"
+  | "openApprovals";
 
 /** What is one for the window: the preview answer, the endpoints, the approval cards. */
 function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts> {
@@ -250,7 +258,6 @@ function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts>
   let previewAnswer: SendPreview | PreviewFailure | null = null;
   let options: EndpointOption[] = [];
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
-  const approvalHandlers = new Set<(event: ApprovalEvent) => void>();
   return {
     preview: async (_key, _device, text, refs) => {
       rec.previewCalls.push({ text, refs });
@@ -270,14 +277,42 @@ function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts>
     },
     defaultEndpoint: async () => endpoint,
     endpointOptions: async () => options,
-    emitApproval: (event) => approvalHandlers.forEach((h) => h(event)),
-    onApproval: async (handler) => {
-      approvalHandlers.add(handler);
-      return () => void approvalHandlers.delete(handler);
+    ...approvalPart(rec, call),
+  };
+}
+
+/** The approval cards: every tab's events go to every subscriber; a card answers to its own key. */
+function approvalPart(
+  rec: Records,
+  call: ReturnType<typeof caller>,
+): Pick<FakeAi, "emitApproval" | "onApproval" | "answerApproval" | "openApprovals"> {
+  const handlers = new Set<(event: ApprovalEvent) => void>();
+  let open: OpenCard[] = [];
+  return {
+    emitApproval: (event) => {
+      open = open.filter((c) => c.actionId !== event.actionId);
+      const [card] = applyApproval([], event);
+      if (card !== undefined) {
+        open.push({ key: event.key, ...card });
+      }
+      handlers.forEach((h) => h(event));
     },
-    answerApproval: (actionId, answer) => {
-      rec.approvalAnswers.push({ actionId, answer });
-      return call(null, `approval:${actionId}:${answer.kind}`);
+    onApproval: async (handler) => {
+      handlers.add(handler);
+      return () => void handlers.delete(handler);
+    },
+    answerApproval: async (key, actionId, answer) => {
+      rec.approvalAnswers.push({ key, actionId, answer });
+      // Another tab's answer is refused like an unknown card, and the card keeps waiting.
+      if (!open.some((c) => c.actionId === actionId && c.key === key)) {
+        throw new AiOpError("unknown");
+      }
+      open = open.filter((c) => c.actionId !== actionId);
+      await call(key, `approval:${actionId}:${answer.kind}`);
+    },
+    openApprovals: async (key) => {
+      rec.openApprovalKeys.push(key);
+      return open.filter((c) => c.key === key).sort((a, b) => a.actionId.localeCompare(b.actionId));
     },
   };
 }

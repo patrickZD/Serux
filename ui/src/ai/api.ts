@@ -8,7 +8,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { endpointList } from "../settings/endpointsApi";
-import type { ApprovalAnswer, ApprovalEvent } from "./approval";
+import type { ApprovalAnswer, ApprovalEvent, OpenCard } from "./approval";
 
 export type ItemId = number;
 
@@ -293,10 +293,18 @@ export interface AiApi {
    * in the history. Safe to call again.
    */
   close: (key: string) => Promise<void>;
-  /** Cards of commands that wait for the person (DESIGN.md 3.2). Resolves to the unsubscribe. */
+  /**
+   * Cards of commands that wait for the person (DESIGN.md 3.2), of every tab; each event names
+   * the key of its tab. Resolves to the unsubscribe.
+   */
   onApproval: (handler: (event: ApprovalEvent) => void) => Promise<() => void>;
-  /** The person's answer to the approval card of `actionId`. */
-  answerApproval: (actionId: string, answer: ApprovalAnswer) => Promise<void>;
+  /**
+   * The person's answer to the approval card of `actionId`, with the key of the tab the card
+   * belongs to; another key is refused as an unknown card (ADR-0062 B7).
+   */
+  answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => Promise<void>;
+  /** The cards still waiting in the tab of `key` (`ai_open_approvals`), sorted by action id. */
+  openApprovals: (key: ConvKey) => Promise<OpenCard[]>;
   /** The endpoint a first message would use, or `null` when none is configured. */
   defaultEndpoint: () => Promise<EndpointBrief | null>;
   /** Every configured endpoint, for the model picker. */
@@ -391,7 +399,8 @@ export const liveAiApi: AiApi = {
   answerUserAction: (key, callId, done, text) => op("ai_answer_user_action", { key, callId, done, text }),
   close: (key) => op("ai_close", { key }),
   onApproval: (handler) => listen<ApprovalEvent>("ai-approval", (e) => handler(e.payload)),
-  answerApproval: (actionId, answer) => op("ai_answer_approval", { actionId, answer }),
+  answerApproval: (key, actionId, answer) => op("ai_answer_approval", { key, actionId, answer }),
+  openApprovals: (key) => invoke<OpenCard[]>("ai_open_approvals", { key }),
   defaultEndpoint,
   endpointOptions,
 };
@@ -424,6 +433,7 @@ export const liveInlineApi: AiApi = {
   close: async () => undefined,
   onApproval: async () => () => undefined,
   answerApproval: notInline,
+  openApprovals: async () => [],
   defaultEndpoint,
   endpointOptions,
 };

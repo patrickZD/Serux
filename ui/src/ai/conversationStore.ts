@@ -4,6 +4,8 @@
 // key is shown and kept while the tab exists, so a tab that is not shown still
 // follows its turn. Chat items only: terminal bytes never come here.
 import type { AiApi, AiEvent, ConvKey, OpErrorCode, StopItem } from "./api";
+import type { ApprovalAnswer, ApprovalCardData } from "./approval";
+import { createApprovalFeed } from "./approvalFeed";
 import { applyEvent, fromSnapshot, type ChatState } from "./chatState";
 import type { ReferenceCard } from "./references";
 
@@ -19,10 +21,12 @@ export interface ConversationView {
   draft: string;
   /** Quoted terminal text waiting for the next message (T60). */
   references: readonly ReferenceCard[];
+  /** The approval cards of this key that wait for the person (ADR-0062 B7). */
+  approvals: readonly ApprovalCardData[];
 }
 
-/** What the window may change of a key; the chat comes from the stream only. */
-export type ViewChange = Partial<Omit<ConversationView, "chat">>;
+/** What the window may change of a key; the chat and the approval cards come from the backend only. */
+export type ViewChange = Partial<Omit<ConversationView, "chat" | "approvals">>;
 
 export interface ConversationStore {
   /** The commands the store attaches and closes with; the panel sends through the same ones. */
@@ -33,13 +37,22 @@ export interface ConversationStore {
   get: (key: ConvKey) => ConversationView;
   subscribe: (listener: () => void) => () => void;
   patch: (key: ConvKey, change: ViewChange) => void;
+  /** The person answered the approval card `actionId` of `key`: it goes, and the answer carries `key`. */
+  answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => void;
   /** The tab of `key` closed: `ai_close`, then the stream goes, then what the window kept. */
   close: (key: string) => Promise<void>;
   /** The window goes away: every stream is released and no conversation is closed. */
   dispose: () => void;
 }
 
-const EMPTY: ConversationView = { chat: null, opError: null, stopList: null, draft: "", references: [] };
+const EMPTY: ConversationView = {
+  chat: null,
+  opError: null,
+  stopList: null,
+  draft: "",
+  references: [],
+  approvals: [],
+};
 
 /**
  * A snapshot has no times or models: those were noted by the window when the items
@@ -89,6 +102,7 @@ function viewBook() {
       const replaced = was !== null && chat.conversation !== null && chat.conversation !== was;
       put(key, { ...now, chat, references: replaced ? EMPTY.references : now.references });
     },
+    setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => put(key, { ...get(key), approvals }),
     drop: (key: ConvKey) => {
       if (views.delete(key)) {
         notify();
@@ -117,7 +131,7 @@ function openStream(
   api: AiApi,
   book: ViewBook,
   key: ConvKey,
-  on: { resync: () => void; failed: () => void },
+  on: { resync: () => void; failed: () => void; attached: () => void },
 ): Stream {
   const stream: Stream = { live: true, detach: null };
   let ready = false;
@@ -152,6 +166,7 @@ function openStream(
       }, withKnownMeta(fromSnapshot(a.snapshot), book.get(key).chat));
       ready = true;
       book.setChat(key, first);
+      on.attached();
     })
     .catch(on.failed);
   return stream;
@@ -159,6 +174,7 @@ function openStream(
 
 export function createConversationStore(api: AiApi): ConversationStore {
   const book = viewBook();
+  const cards = createApprovalFeed(api, { get: (key) => book.get(key).approvals, set: book.setCards });
   const streams = new Map<ConvKey, Stream>();
   const release = (key: ConvKey) => {
     const stream = streams.get(key);
@@ -181,12 +197,15 @@ export function createConversationStore(api: AiApi): ConversationStore {
           streams.delete(key);
         }
       },
+      // The cards still open for the key, so they survive a reload of the window.
+      attached: () => cards.reload(key, () => streams.get(key) === stream),
     });
     streams.set(key, stream);
   };
   return {
     api,
     ensure: (key) => {
+      cards.start();
       if (!streams.has(key)) {
         attach(key);
       }
@@ -194,12 +213,16 @@ export function createConversationStore(api: AiApi): ConversationStore {
     get: book.get,
     subscribe: book.subscribe,
     patch: book.patch,
+    answerApproval: cards.answer,
     close: async (key) => {
       // The tab is going either way; a failed close leaves nothing for the window to do.
       await api.close(key).catch(() => undefined);
       release(key);
       book.drop(key);
     },
-    dispose: () => [...streams.keys()].forEach(release),
+    dispose: () => {
+      cards.stop();
+      [...streams.keys()].forEach(release);
+    },
   };
 }

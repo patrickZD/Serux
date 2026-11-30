@@ -28,9 +28,15 @@ export interface ApprovalCardData {
   canRemember: boolean;
 }
 
+/**
+ * A card as the backend sends it (`OpenCard`): with the key of the tab it belongs to, a
+ * connection id, or `null` for the general conversation (ADR-0062 B7).
+ */
+export type OpenCard = { key: string | null } & ApprovalCardData;
+
 export type ApprovalEvent =
-  | ({ kind: "open" } & ApprovalCardData)
-  | { kind: "closed"; actionId: string };
+  | ({ kind: "open" } & OpenCard)
+  | { kind: "closed"; actionId: string; key: string | null };
 
 /** How far a "don't ask again" reaches. Never offered on an R2 card. */
 export type Remember = "session" | "device";

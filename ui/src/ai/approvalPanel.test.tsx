@@ -5,6 +5,7 @@ import { initI18n } from "../i18n";
 import type { AiApi } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { useApprovals } from "./useApprovals";
+import { useConversation } from "./useConversation";
 import { createFakeAi } from "./fakeApi";
 import type { ApprovalEvent } from "./approval";
 
@@ -12,12 +13,14 @@ import type { ApprovalEvent } from "./approval";
 // backend with the nonce of the card shown.
 
 function Stack({ api, connectionName }: { api: AiApi; connectionName?: (id: string) => string | null }) {
-  const approvals = useApprovals(api);
+  const conv = useConversation(api, null, false, 0);
+  const approvals = useApprovals(conv);
   return <ApprovalStack approvals={approvals} connectionName={connectionName} />;
 }
 
 const open = (over: Partial<Extract<ApprovalEvent, { kind: "open" }>> = {}): ApprovalEvent => ({
   kind: "open",
+  key: null,
   actionId: "a1",
   nonce: "n-1",
   callId: "call-1",
@@ -47,7 +50,7 @@ describe("ApprovalStack", () => {
     await act(async () => {});
     act(() => fake.emitApproval(open()));
     expect(screen.getByText("systemctl restart unbound")).toBeTruthy();
-    act(() => fake.emitApproval({ kind: "closed", actionId: "a1" }));
+    act(() => fake.emitApproval({ kind: "closed", actionId: "a1", key: null }));
     expect(screen.queryByText("systemctl restart unbound")).toBeNull();
   });
 
@@ -58,7 +61,7 @@ describe("ApprovalStack", () => {
     act(() => fake.emitApproval(open()));
     fireEvent.click(screen.getByRole("button", { name: "批准" }));
     expect(fake.approvalAnswers).toEqual([
-      { actionId: "a1", answer: { kind: "approve", nonce: "n-1", acknowledged: false, edited: null } },
+      { key: null, actionId: "a1", answer: { kind: "approve", nonce: "n-1", acknowledged: false, edited: null } },
     ]);
     expect(screen.queryByText("systemctl restart unbound")).toBeNull();
   });

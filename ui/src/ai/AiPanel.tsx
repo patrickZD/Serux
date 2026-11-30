@@ -363,7 +363,7 @@ export function AiPanel(props: AiPanelProps) {
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
-  const approvals = useApprovals(props.api);
+  const approvals = useApprovals(conv);
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initI18n } from "../i18n";
 import { AiPanel } from "./AiPanel";
 import type { ConvKey, Item } from "./api";
+import type { OpenCard } from "./approval";
 import { createConversationStore, type ConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 import type { ReferenceCard } from "./references";
@@ -17,6 +18,23 @@ afterEach(cleanup);
 
 const user = (itemId: number, text: string): Item => ({ kind: "user", itemId, text, refs: [] });
 const assistant = (itemId: number, text: string): Item => ({ kind: "assistant", itemId, text, interrupted: false });
+
+const approval = (key: string | null, actionId: string): OpenCard => ({
+  key,
+  actionId,
+  nonce: `n-${actionId}`,
+  callId: `call-${actionId}`,
+  connection: key ?? "com:x",
+  channel: "serial",
+  risk: "R1",
+  strong: false,
+  command: `cmd ${actionId}`,
+  purpose: "p",
+  expectedEffect: "e",
+  rollback: null,
+  dirty: false,
+  canRemember: true,
+});
 
 const card: ReferenceCard = {
   id: "k1",
@@ -153,6 +171,31 @@ describe("the AI panel draws the conversation of the selected tab", () => {
 
     act(() => api.emit({ type: "conversation_changed", id: "cb2" }, "B"));
     expect(owned).toEqual([]);
+  });
+
+  it("shows an approval card of tab A in A only, and answers it with A's key", async () => {
+    const { api, show } = await twoTabs();
+    act(() => api.emitApproval({ kind: "open", ...approval("A", "a1") }));
+    expect(screen.getByText("cmd a1")).toBeTruthy();
+
+    await show("B", "question in B");
+    expect(screen.queryByText("cmd a1")).toBeNull();
+
+    await show("A", "question in A");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(api.approvalAnswers).toEqual([
+      { key: "A", actionId: "a1", answer: { kind: "approve", nonce: "n-a1", acknowledged: false, edited: null } },
+    ]);
+    expect(screen.queryByText("cmd a1")).toBeNull();
+  });
+
+  it("shows the cards of a tab again after the window reloads", async () => {
+    const api = createFakeAi();
+    api.emitApproval({ kind: "open", ...approval("A", "a1") });
+
+    render(<Panel api={api} store={createConversationStore(api)} convKey="A" />);
+
+    expect(await screen.findByText("cmd a1")).toBeTruthy();
   });
 
   it("without a store draws the general conversation only", async () => {

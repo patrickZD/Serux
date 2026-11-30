@@ -101,6 +101,17 @@ describe("live AI commands (T72 signatures, ADR-0062 keys)", () => {
     ]);
   });
 
+  it("answers an approval card and lists the open cards with the key of the card's tab", async () => {
+    invoke.mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
+    await liveAiApi.answerApproval("ssh:lab", "a1", { kind: "reject", reason: "" });
+    await liveAiApi.openApprovals("ssh:lab");
+
+    expect(invoke.mock.calls).toEqual([
+      ["ai_answer_approval", { key: "ssh:lab", actionId: "a1", answer: { kind: "reject", reason: "" } }],
+      ["ai_open_approvals", { key: "ssh:lab" }],
+    ]);
+  });
+
   it("sends the general conversation's operations with a null key", async () => {
     invoke.mockResolvedValueOnce([]);
     await liveAiApi.stop(null);
@@ -140,7 +151,8 @@ describe("inline chat commands", () => {
   });
 
   it("refuses what the inline chat cannot have, without calling the backend", async () => {
-    await expect(liveInlineApi.answerApproval("a", { kind: "deny", reason: "" } as never)).rejects.toBeTruthy();
+    await expect(liveInlineApi.answerApproval(null, "a", { kind: "reject", reason: "" })).rejects.toBeTruthy();
+    await expect(liveInlineApi.openApprovals(null)).resolves.toEqual([]);
     await expect(liveInlineApi.answerUserAction(null, "c", true, "")).rejects.toBeTruthy();
     await expect(liveInlineApi.preview(null, null, "x", [])).rejects.toBeTruthy();
     expect(invoke).not.toHaveBeenCalled();

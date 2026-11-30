@@ -57,6 +57,7 @@ function fakeApi() {
     close: vi.fn(async () => {}),
     onApproval: vi.fn(async () => () => {}),
     answerApproval: vi.fn(async () => {}),
+    openApprovals: vi.fn(async () => []),
     defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
     endpointOptions: vi.fn(async () => [
       { id: "main", name: "Cloud", model: "m1", protocol: "anthropic" as const, analysisOnly: false },
