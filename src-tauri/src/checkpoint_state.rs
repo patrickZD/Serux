@@ -108,7 +108,7 @@ fn action_id(payload: &Value) -> Option<String> {
 
 impl ActionObserver for ConversationFiles {
     fn connection_state(&self, device: &str) {
-        self.modes().connection_changed(device);
+        self.mode_book().connection_changed(device);
     }
 
     fn before(&self, event_type: EventType, payload: &Value) {

@@ -210,7 +210,7 @@ impl AiExec {
             rules.extend(d.rules.iter().map(|r| to_rule(r, RuleLayer::Device)));
             default = d.default_mode.unwrap_or(Mode::Ask);
         }
-        let mode = self.env.conversation().modes().current(device, default);
+        let mode = self.env.modes().current(device, default);
         (mode, rules)
     }
 

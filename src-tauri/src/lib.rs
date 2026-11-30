@@ -231,17 +231,21 @@ pub fn run() {
             let queue = audit_queue::AuditQueue::open(&home).map_err(|e| e.to_string())?;
             app.manage(queue);
             let sessions = std::sync::Arc::new(device_session::DeviceSessions::new(home.clone()));
-            let files =
-                std::sync::Arc::new(conversation_sink::ConversationFiles::new(home.clone()));
+            let modes = std::sync::Arc::new(mode_state::ModeBook::default());
+            let files = std::sync::Arc::new(conversation_sink::ConversationFiles::with_modes(
+                home.clone(),
+                modes.clone(),
+            ));
             // The window reads the permission mode again when it changes (T141).
             let mode_emitter = app.handle().clone();
-            files.modes().set_notifier(std::sync::Arc::new(move || {
+            modes.set_notifier(std::sync::Arc::new(move || {
                 use tauri::Emitter;
                 let _ = mode_emitter.emit("ai-mode", ());
             }));
             // Checkpoints before an approval and the bytes sent to devices (T146).
             sessions.set_action_observer(files.clone());
             app.manage(sessions);
+            app.manage(modes);
             app.manage(files);
             app.manage(std::sync::Arc::new(
                 conversation_commands::SearchRegistry::default(),

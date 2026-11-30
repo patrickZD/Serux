@@ -28,6 +28,23 @@ use crate::device_session::DeviceSessions;
 struct InlineEnv {
     base: Arc<dyn Env>,
     files: Arc<ConversationFiles>,
+    /// Its own book, as its own files had before: the inline chat does not see
+    /// the modes of the side panel.
+    modes: Arc<crate::mode_state::ModeBook>,
+}
+
+impl InlineEnv {
+    fn over(base: Arc<dyn Env>) -> (Arc<ConversationFiles>, Arc<dyn Env>) {
+        let modes = Arc::new(crate::mode_state::ModeBook::default());
+        let home = base.home().to_path_buf();
+        let files = Arc::new(ConversationFiles::with_modes(home, Arc::clone(&modes)));
+        let env: Arc<dyn Env> = Arc::new(InlineEnv {
+            base,
+            files: files.clone(),
+            modes,
+        });
+        (files, env)
+    }
 }
 
 impl Env for InlineEnv {
@@ -45,6 +62,9 @@ impl Env for InlineEnv {
     }
     fn conversation(&self) -> &ConversationFiles {
         &self.files
+    }
+    fn modes(&self) -> &crate::mode_state::ModeBook {
+        &self.modes
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         self.base.vault()
@@ -78,11 +98,7 @@ pub struct InlineChat {
 
 impl InlineChat {
     pub fn new(base: Arc<dyn Env>, handle: Handle) -> Self {
-        let files = Arc::new(ConversationFiles::new(base.home().to_path_buf()));
-        let env: Arc<dyn Env> = Arc::new(InlineEnv {
-            base,
-            files: files.clone(),
-        });
+        let (files, env) = InlineEnv::over(base);
         let providers = Arc::new(AppProviders::new(env.clone()));
         Self::with_parts(env, files, handle, providers)
     }
@@ -90,11 +106,7 @@ impl InlineChat {
     /// The same with the model scripted. Tests only.
     #[cfg(test)]
     pub fn scripted(base: Arc<dyn Env>, handle: Handle, providers: Arc<dyn Providers>) -> Self {
-        let files = Arc::new(ConversationFiles::new(base.home().to_path_buf()));
-        let env: Arc<dyn Env> = Arc::new(InlineEnv {
-            base,
-            files: files.clone(),
-        });
+        let (files, env) = InlineEnv::over(base);
         Self::with_parts(env, files, handle, providers)
     }
 

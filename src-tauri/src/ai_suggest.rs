@@ -31,7 +31,7 @@ pub fn mode_of(env: &dyn Env, device: &str) -> Mode {
         .ok()
         .and_then(|d| d.default_mode)
         .unwrap_or(Mode::Ask);
-    env.conversation().modes().current(device, default)
+    env.modes().current(device, default)
 }
 
 /// Switch the mode of `device`: `mode.changed` first, then the mode, then the
@@ -52,7 +52,7 @@ pub fn set_mode(
         .unwrap_or(Mode::Ask);
     let files = env.conversation();
     let done = switch(
-        files.modes(),
+        env.modes(),
         env.audit_queue(),
         env.sessions(),
         device,

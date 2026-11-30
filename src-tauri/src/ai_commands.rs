@@ -59,6 +59,14 @@ pub trait Env: Send + Sync + 'static {
     fn sessions(&self) -> &DeviceSessions;
     /// The files of the active conversation (audit, `chat.jsonl`, `meta.json`).
     fn conversation(&self) -> &ConversationFiles;
+    /// The permission modes the person switched to. One book for the app, so
+    /// several conversations' files can share it (ADR-0062).
+    fn modes(&self) -> &crate::mode_state::ModeBook;
+    /// The connection id this environment's conversation is bound to; `None`
+    /// for the general conversation (ADR-0062).
+    fn bound_connection(&self) -> Option<&str> {
+        None
+    }
     fn vault(&self) -> Result<CredentialVault, CredentialError>;
     /// The open terminals (serial ports and the shell of an SSH connection). An
     /// environment without them cannot run a command (T137).
@@ -123,6 +131,10 @@ impl Env for TauriEnv {
     fn conversation(&self) -> &ConversationFiles {
         use tauri::Manager;
         self.app.state::<Arc<ConversationFiles>>().inner()
+    }
+    fn modes(&self) -> &crate::mode_state::ModeBook {
+        use tauri::Manager;
+        self.app.state::<Arc<crate::mode_state::ModeBook>>().inner()
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         CredentialVault::os()

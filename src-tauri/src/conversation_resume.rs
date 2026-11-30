@@ -74,10 +74,13 @@ pub(crate) fn resume(env: &dyn Env, id: &str, note: &ResumeNote) -> Result<Strin
     };
     let active = Active::open(path, &open_id, true)?;
     let previous = files.swap(Some(active));
+    // Every conversation switch starts from the device defaults again.
+    env.modes().clear();
     match announce(env, note, from.as_ref(), now) {
         Ok(()) => Ok(open_id),
         Err(refusal) => {
             files.swap(previous);
+            env.modes().clear();
             Err(refusal)
         }
     }

@@ -44,6 +44,7 @@ struct TestEnv {
     queue: AuditQueue,
     sessions: DeviceSessions,
     files: ConversationFiles,
+    modes: Arc<crate::mode_state::ModeBook>,
     vault: CredentialVault,
     fault: FaultSwitch,
     locked: std::sync::atomic::AtomicBool,
@@ -92,6 +93,9 @@ impl Env for TestEnv {
     }
     fn conversation(&self) -> &ConversationFiles {
         &self.files
+    }
+    fn modes(&self) -> &crate::mode_state::ModeBook {
+        &self.modes
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
@@ -206,13 +210,15 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
     let session = sessions
         .open(&snapshot, conn(), datetime!(2026-11-22 10:00:00 UTC))
         .unwrap();
-    let files = ConversationFiles::new(dir.path().to_path_buf());
+    let modes = Arc::new(crate::mode_state::ModeBook::default());
+    let files = ConversationFiles::with_modes(dir.path().to_path_buf(), Arc::clone(&modes));
     let env = Arc::new(TestEnv {
         dir,
         catalog,
         queue,
         sessions,
         files,
+        modes,
         vault,
         fault: FaultSwitch::new(),
         locked: Default::default(),
