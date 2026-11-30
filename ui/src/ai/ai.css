@@ -9,7 +9,10 @@
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border-left: 1px solid var(--srx-line);
-  font-size: 12.5px;
+  /* Mockup figure 5: the sidebar reads at the page's 13px/1.5 in Segoe UI and Microsoft YaHei. */
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .srx-ai--rail {
@@ -176,7 +179,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 10px 12px;
 }
 
 .srx-ai__none p {
@@ -197,7 +200,6 @@
 .srx-ai__msg {
   position: relative;
   padding-left: 14px;
-  line-height: 1.6;
 }
 
 /* Mockup figures 5 and 15: no frame; a 3px green bar on the left. A turn is one
