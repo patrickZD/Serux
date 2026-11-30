@@ -65,7 +65,7 @@ export function AssistantText({ itemId, text, growing }: { itemId: number; text:
   const value = useMemo<Offered | null>(() => (active ? { offers, run } : null), [active, offers, run]);
   return (
     <OffersContext.Provider value={value}>
-      <Markdown text={text} />
+      <Markdown text={text} growing={growing} />
     </OffersContext.Provider>
   );
 }

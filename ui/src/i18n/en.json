@@ -883,7 +883,8 @@
     "md": {
       "copy": "Copy",
       "copied": "Copied",
-      "copyFailed": "Copy failed"
+      "copyFailed": "Copy failed",
+      "table": "Table"
     },
     "suggest": {
       "run": "Run",

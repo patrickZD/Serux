@@ -438,8 +438,16 @@
 }
 
 .srx-md__link--live {
-  text-decoration: underline;
   cursor: pointer;
+}
+
+/* The underline is on the text, not on the anchor: an underline set on the anchor runs under the host too. */
+.srx-md__link--live .srx-md__linktext {
+  text-decoration: underline;
+}
+
+.srx-md__link--live .srx-md__url {
+  font-size: 0.85em;
 }
 
 .srx-md__link--live:focus-visible {
@@ -1698,4 +1706,49 @@ button.srx-ai__stp:hover {
   color: var(--srx-fg-muted);
   opacity: 0.55;
   cursor: default;
+}
+
+/* Tables in assistant text (Markdown.tsx TableView, DESIGN.md 3.6.1). The box scrolls sideways
+   on its own, so a wide table never widens the message in the narrow sidebar. */
+.srx-md__tablewrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.srx-md__tablewrap:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
+.srx-md__tablewrap table {
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* `anywhere` from .srx-md would shrink each column to one letter; break only words that cannot fit. */
+.srx-md__tablewrap th,
+.srx-md__tablewrap td {
+  padding: 4px 8px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  border: 1px solid var(--srx-line);
+}
+
+.srx-md__tablewrap th {
+  font-weight: 600;
+  background: var(--srx-bg-sunken);
+}
+
+.srx-md__tablewrap .srx-md__cell--left {
+  text-align: left;
+}
+
+.srx-md__tablewrap .srx-md__cell--center {
+  text-align: center;
+}
+
+.srx-md__tablewrap .srx-md__cell--right {
+  text-align: right;
 }
