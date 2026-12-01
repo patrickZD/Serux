@@ -37,6 +37,10 @@ use crate::device_session::DeviceSessions;
 /// general conversation (no tab, welcome page, local shell).
 pub type Key = Option<String>;
 
+/// The owner key of the general conversation's attached files. A tab key is a
+/// connection id and never empty, so the two cannot meet.
+pub const GENERAL_OWNER: &str = "";
+
 /// Why a key from the window was not accepted. Nothing was created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -249,7 +253,8 @@ impl ConversationHub {
         let outbound = Arc::new(
             AppOutbound::new(env.clone())
                 .with_approvals(approvals)
-                .with_registry(self.general.outbound.registry()),
+                .with_registry(self.general.outbound.registry())
+                .with_owner(key),
         );
         let sink = Arc::new(AppSink::new(env.clone()));
         let conversation = Conversation::new(

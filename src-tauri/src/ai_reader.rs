@@ -330,9 +330,23 @@ pub fn tool_env(
     })
 }
 
-/// The attached files as the attachment tools read them: the one conversation's
-/// registry entries (ADR-0064). Every failure is the same `Gone`.
-pub struct AttachTools(pub Arc<serux_store::attach::AttachRegistry>);
+/// The attached files as the attachment tools read them: one tab's registry
+/// entries (ADR-0064, DESIGN.md 3.6). A token of another tab is the same `Gone`
+/// as a token that does not exist, so the model cannot tell whether another
+/// tab has that file. Every failure is `Gone`.
+pub struct AttachTools {
+    registry: Arc<serux_store::attach::AttachRegistry>,
+    owner: String,
+}
+
+impl AttachTools {
+    pub fn new(registry: Arc<serux_store::attach::AttachRegistry>, owner: &str) -> Self {
+        Self {
+            registry,
+            owner: owner.to_owned(),
+        }
+    }
+}
 
 impl serux_agent::tools::AttachmentReader for AttachTools {
     fn read(
@@ -342,10 +356,14 @@ impl serux_agent::tools::AttachmentReader for AttachTools {
         count: usize,
     ) -> Result<serux_agent::tools::AttachSlice, serux_agent::tools::AttachFail> {
         use serux_agent::tools::AttachFail;
-        let key = serux_store::attach::ONE_CONVERSATION;
-        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let key = self.owner.as_str();
+        let name = self
+            .registry
+            .info(id, key)
+            .map_err(|_| AttachFail::Gone)?
+            .name;
         let slice = self
-            .0
+            .registry
             .read(id, key, from_line, count)
             .map_err(|_| AttachFail::Gone)?;
         Ok(serux_agent::tools::AttachSlice {
@@ -365,10 +383,14 @@ impl serux_agent::tools::AttachmentReader for AttachTools {
     ) -> Result<serux_agent::tools::AttachFound, serux_agent::tools::AttachFail> {
         use serux_agent::tools::AttachFail;
         use serux_store::attach::ReadError;
-        let key = serux_store::attach::ONE_CONVERSATION;
-        let name = self.0.info(id, key).map_err(|_| AttachFail::Gone)?.name;
+        let key = self.owner.as_str();
+        let name = self
+            .registry
+            .info(id, key)
+            .map_err(|_| AttachFail::Gone)?
+            .name;
         let found = self
-            .0
+            .registry
             .search(id, key, pattern, max_hits, stop)
             .map_err(|e| match e {
                 ReadError::Cancelled => AttachFail::Cancelled,
