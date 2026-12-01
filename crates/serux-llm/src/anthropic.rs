@@ -233,6 +233,14 @@ fn message_json(message: &WireMessage) -> Value {
 fn block_json(block: &ContentBlock) -> Value {
     match block {
         ContentBlock::Text(text) => json!({"type": "text", "text": text.as_str()}),
+        ContentBlock::Image(image) => json!({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": image.media_type,
+                "data": &*image.data,
+            },
+        }),
         ContentBlock::ToolCall { id, name, input } => {
             json!({"type": "tool_use", "id": id, "name": name, "input": input})
         }

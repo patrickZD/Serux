@@ -90,9 +90,32 @@ pub enum Role {
     Assistant,
 }
 
+/// An image the person confirmed for one message (ADR-0063). The bytes are
+/// base64 as the wire formats want them; they are not redacted, because an
+/// image cannot be, and they never reach a record or a log (DESIGN.md 4.17.5).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ImageBlock {
+    /// The attachment token. Audit and record name the image by it.
+    pub id: String,
+    /// The base name the person saw on the card.
+    pub name: String,
+    pub media_type: String,
+    /// The size of the image itself, not of `data`.
+    pub bytes: u64,
+    pub sha256: String,
+    pub data: Arc<str>,
+}
+
+impl fmt::Debug for ImageBlock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "ImageBlock({}, {} bytes)", self.media_type, self.bytes)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContentBlock {
     Text(Redacted),
+    Image(ImageBlock),
     ToolCall {
         id: String,
         name: String,
