@@ -120,7 +120,7 @@ fn boot(home: &Path, vault: &CredentialVault, replies: Vec<Reply>, first: bool) 
         .unwrap();
     let adapter = ScriptedAdapter::sequence(replies);
     let dynenv: Arc<dyn Env> = env.clone();
-    let providers = Arc::new(Scripted(adapter.clone()));
+    let providers = Arc::new(Scripted(adapter.clone(), Default::default()));
     let outbound = Arc::new(AppOutbound::new(dynenv.clone()));
     let ai = AiState::with_parts(dynenv, rt.handle().clone(), outbound, providers);
     let events = Collect::default();

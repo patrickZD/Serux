@@ -121,7 +121,8 @@ impl KeyProvider for NoKeys {
     }
 }
 
-struct Scripted(ScriptedAdapter);
+/// The scripted model; the flag says whether it takes images (ADR-0063).
+struct Scripted(ScriptedAdapter, Arc<AtomicBool>);
 impl Providers for Scripted {
     fn resolve(&self, _: Option<&str>, _: Option<&str>) -> Result<Resolved, ResolveError> {
         Ok(Resolved {
@@ -138,6 +139,7 @@ impl Providers for Scripted {
             idle_timeout: Duration::from_secs(5),
             tools: true,
             web_tools: false,
+            vision: self.1.load(std::sync::atomic::Ordering::SeqCst),
         })
     }
 }
@@ -158,6 +160,8 @@ struct Rig {
     adapter: ScriptedAdapter,
     events: Collect,
     session: PathBuf,
+    /// Whether the scripted model takes images.
+    vision: Arc<AtomicBool>,
     /// The tab `send`, `conv` and `lines` talk to; none is the general
     /// conversation, which has no device (ADR-0062 B1). See `bind`.
     key: Mutex<Key>,
@@ -240,12 +244,13 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         .build()
         .unwrap();
     let adapter = ScriptedAdapter::sequence(replies);
+    let vision = Arc::new(AtomicBool::new(false));
     let dynenv: Arc<dyn Env> = env.clone();
     let ai = AiState::with_parts(
         dynenv.clone(),
         rt.handle().clone(),
         Arc::new(AppOutbound::new(dynenv).with_approvals(approvals)),
-        Arc::new(Scripted(adapter.clone())),
+        Arc::new(Scripted(adapter.clone(), vision.clone())),
     );
     let events = Collect::default();
     ai.conversation().attach(Box::new(events.clone()));
@@ -256,6 +261,7 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         adapter,
         events,
         session,
+        vision,
         key: Mutex::new(None),
     }
 }
@@ -1928,6 +1934,9 @@ fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     found
 }
+
+#[path = "ai_image_tests.rs"]
+mod image;
 
 // ---- attached files (DESIGN.md 4.17.5, ADR-0064, AC-192) --------------------
 

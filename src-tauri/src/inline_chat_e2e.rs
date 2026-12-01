@@ -29,7 +29,7 @@ fn inline(r: &Rig, replies: Vec<Reply>) -> Inline {
     let chat = InlineChat::scripted(
         base,
         r.rt.handle().clone(),
-        Arc::new(Scripted(adapter.clone())),
+        Arc::new(Scripted(adapter.clone(), Default::default())),
     );
     let events = Collect::default();
     chat.conversation().attach(Box::new(events.clone()));

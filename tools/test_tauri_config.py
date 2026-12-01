@@ -23,8 +23,10 @@ def csp_problems(conf):
     for token in ("http:", "https:", "unsafe-eval", "*"):
         if token in csp:
             problems.append(f"csp must not contain {token}")
-    if img_sources(csp) != {"'self'", "data:"}:
-        problems.append("csp img-src must be exactly 'self' data: (T58, DESIGN.md 3.6.1)")
+    # blob: is for the thumbnails and previews of attached images, pixels the
+    # app read from the person's own file (ADR-0063); no remote source.
+    if img_sources(csp) != {"'self'", "data:", "blob:"}:
+        problems.append("csp img-src must be exactly 'self' data: blob: (ADR-0063, DESIGN.md 3.6)")
     return problems
 
 
@@ -54,7 +56,7 @@ def conf_with_csp(csp):
 
 class CspTest(unittest.TestCase):
     def test_strict_csp_passes(self):
-        self.assertEqual(csp_problems(conf_with_csp("default-src 'self'; img-src 'self' data:")), [])
+        self.assertEqual(csp_problems(conf_with_csp("default-src 'self'; img-src 'self' data: blob:")), [])
 
     def test_missing_csp_is_reported(self):
         self.assertTrue(csp_problems({"app": {"security": {"csp": None}}}))
@@ -70,14 +72,14 @@ class CspTest(unittest.TestCase):
 
     def test_img_src_with_extra_sources_is_reported(self):
         # T58: the chat never loads an image from outside; a model cannot make it try.
-        for bad in ("img-src 'self' data: blob:", "img-src 'self' data: https://x.test", "img-src 'self'", "img-src data:"):
+        for bad in ("img-src 'self' data:", "img-src 'self' data: blob: https://x.test", "img-src 'self' blob:", "img-src data: blob:"):
             self.assertTrue(csp_problems(conf_with_csp(f"default-src 'self'; {bad}")), bad)
 
     def test_missing_img_src_is_reported(self):
         self.assertTrue(csp_problems(conf_with_csp("default-src 'self'")))
 
     def test_img_src_order_and_spacing_do_not_matter(self):
-        self.assertEqual(csp_problems(conf_with_csp("default-src 'self';  img-src  data:   'self' ;")), [])
+        self.assertEqual(csp_problems(conf_with_csp("default-src 'self';  img-src  blob: data:   'self' ;")), [])
 
     def test_csp_without_default_src_self_is_reported(self):
         self.assertTrue(csp_problems(conf_with_csp("img-src 'self'")))
