@@ -51,7 +51,9 @@ pub struct AttachResult {
 fn reason(error: AttachError) -> &'static str {
     match error {
         AttachError::Directory => "directory",
-        AttachError::Image => "image",
+        // An image of one of the four types never gets here (it is an image card); any other
+        // image format is just a file that is not text, and has no sentence of its own.
+        AttachError::Image => "binary",
         AttachError::ImageTooLarge => "image_too_large",
         AttachError::Binary => "binary",
         AttachError::TooLarge => "too_large",
@@ -298,7 +300,8 @@ mod tests {
     #[test]
     fn attach_each_refusal_has_its_own_code_and_a_base_name_only() {
         let (dir, text) = temp("a.log", b"x\n");
-        let (_, image) = temp("p.txt", b"\x89PNG\r\n\x1a\n\0\0");
+        // Only four image types are images now; a bitmap is just a binary file.
+        let (_, image) = temp("p.bmp", b"BM\0\0\0\0");
         let (_, binary) = temp("b.bin", b"ab\0cd");
         let (_, empty) = temp("e.log", b"");
         let missing = dir.join("none.log");
@@ -319,7 +322,7 @@ mod tests {
         assert_eq!(
             codes,
             [
-                ("p.txt", "image"),
+                ("p.bmp", "binary"),
                 ("b.bin", "binary"),
                 ("e.log", "empty"),
                 (
@@ -459,7 +462,7 @@ beta
         let registry = AttachRegistry::new();
         let vision = Some(("gpt".to_owned(), true));
 
-        let got = register_paths_for(&registry, "tab-a", &[file.clone()], &vision);
+        let got = register_paths_for(&registry, "tab-a", std::slice::from_ref(&file), &vision);
 
         assert_eq!(got.files.len(), 1, "{got:?}");
         assert_eq!(got.files[0].kind, "image");
@@ -476,7 +479,7 @@ beta
         let registry = AttachRegistry::new();
 
         for vision in [Some(("claude-x".to_owned(), false)), None] {
-            let got = register_paths_for(&registry, "tab-a", &[file.clone()], &vision);
+            let got = register_paths_for(&registry, "tab-a", std::slice::from_ref(&file), &vision);
             assert!(got.files.is_empty());
             assert_eq!(got.refused[0].reason, "no_vision");
             assert_eq!(got.refused[0].name, "shot.png");
