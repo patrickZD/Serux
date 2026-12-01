@@ -54,6 +54,11 @@ export interface ReferenceCard {
    * `deviceName`, the size `bytes`, the number of lines `count`, the first lines `lines`.
    */
   file?: { id: string };
+  /**
+   * Only for an attached image (ADR-0063): the token Rust gave it and its type. The name is
+   * `deviceName` and the size `bytes`; the card shows the name, a thumbnail and Remove only.
+   */
+  image?: { id: string; mediaType: string };
 }
 
 /** The most bytes a local terminal quote may have, as `MAX_QUOTE_BYTES` in the backend. */
@@ -101,6 +106,10 @@ export function quoteCard(connection: string, label: string, text: string): Refe
 
 /** One card per piece: a quote by its tab name and text, a record card by its lines. */
 export function sameCard(a: ReferenceCard, b: ReferenceCard): boolean {
+  if (a.image !== undefined || b.image !== undefined) {
+    // The same picture attached twice gets two tokens: name and size decide.
+    return a.image !== undefined && b.image !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
+  }
   if (a.file !== undefined || b.file !== undefined) {
     // A file is the same when name and size are (the same file attached twice gets two tokens).
     return a.file !== undefined && b.file !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
@@ -345,8 +354,10 @@ export async function locateSelection(
  */
 export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
   return cards.map((c) =>
-    c.file !== undefined
-      ? { kind: "file" as const, id: c.file.id }
+    c.image !== undefined
+      ? { kind: "image" as const, id: c.image.id }
+      : c.file !== undefined
+        ? { kind: "file" as const, id: c.file.id }
       : c.quote !== undefined
         ? { kind: "text" as const, label: c.quote.label, text: c.quote.text }
         : {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Item, WebAnswer } from "./api";
 import type { ChatState } from "./chatState";
+import { SentImages } from "./ImageThumb";
 import { RollbackPopover } from "./RollbackPopover";
 import type { SkippedGroup } from "./skipped";
 import { AssistantText } from "./suggest";
@@ -108,6 +109,7 @@ const MessageView = memo(function MessageView({
           {popover}
           <div className="srx-ai__who">{whoText(t("ai.you"), at, null)}</div>
           <div className="srx-ai__text">{item.text}</div>
+          <SentImages refs={item.refs} />
         </div>
       );
     case "assistant":

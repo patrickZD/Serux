@@ -1,6 +1,6 @@
 import "./ai.css";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -8,7 +8,8 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { useApprovals, type Approvals } from "./useApprovals";
-import type { AttachApi } from "./attachApi";
+import { liveAttachApi, type AttachApi } from "./attachApi";
+import { ImageSourceContext } from "./ImageThumb";
 import { Composer } from "./Composer";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
@@ -208,7 +209,7 @@ function Header({
   );
 }
 
-function Notes({ conv }: { conv: Conversation }) {
+function Notes({ conv, model }: { conv: Conversation; model: string }) {
   const { t } = useTranslation();
   const chat = conv.chat;
   const key = chat === null ? null : statusOf(chat);
@@ -217,7 +218,7 @@ function Notes({ conv }: { conv: Conversation }) {
       {key !== null && <p className="srx-ai__status">{t(key)}</p>}
       {conv.opError !== null && (
         <p role="alert" className="srx-ai__error">
-          {t(`ai.op.${conv.opError}`)}
+          {t(`ai.op.${conv.opError}`, { model: model === "" ? t("ref.file.no_model") : model })}
         </p>
       )}
     </div>
@@ -411,6 +412,10 @@ export function AiPanel(props: AiPanelProps) {
   // The endpoint in use: the conversation's, else the one saved for the device, else the default.
   const saved = options.find((o) => o.id === props.deviceEndpoint);
   const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
+  // Where the thumbnails and previews of this tab's images come from (ADR-0063 I7).
+  const imageApi = props.attachApi ?? liveAttachApi;
+  const imageKey = conv.convKey;
+  const imageSource = useMemo(() => ({ load: (id: string) => imageApi.image(imageKey, id) }), [imageApi, imageKey]);
   const pick = (id: string) => {
     setPickerOpen(false);
     void conv.switchEndpoint(id).then((done) => {
@@ -435,6 +440,7 @@ export function AiPanel(props: AiPanelProps) {
       : { api: props.modeApi, mode: props.mode ?? null, key: conv.convKey };
   return (
     <SuggestHostProvider host={host}>
+    <ImageSourceContext.Provider value={imageSource}>
     {/* `data-focus-scope="ai"`: the window runs `ai.stop` for keys pressed in here only; in the
         terminal Esc goes to the device. */}
     <aside ref={panelRef} className="srx-ai" aria-label={t("ai.title")} data-focus-scope="ai">
@@ -455,7 +461,7 @@ export function AiPanel(props: AiPanelProps) {
       ) : (
         <>
           <List conv={conv} rollback={rollback} help={help} connectionName={props.connectionName} awaitingCalls={approvals.awaitingCalls} />
-          <Notes conv={conv} />
+          <Notes conv={conv} model={current?.model ?? ""} />
           <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
           <Composer
             conv={conv}
@@ -504,6 +510,7 @@ export function AiPanel(props: AiPanelProps) {
         />
       )}
     </aside>
+    </ImageSourceContext.Provider>
     </SuggestHostProvider>
   );
 }

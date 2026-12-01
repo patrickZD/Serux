@@ -7,6 +7,7 @@ import { isAction } from "./actionStatus";
 import { liveAttachApi, type AttachApi } from "./attachApi";
 import type { ChatState } from "./chatState";
 import { useComposerHeight } from "./composerHeight";
+import { ImageConfirm } from "./ImageConfirm";
 import { LargeSendConfirm } from "./LargeSendConfirm";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
@@ -128,6 +129,8 @@ export function Composer({
   const [closedOn, setClosedOn] = useState<string | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
   const [jumpFailed, setJumpFailed] = useState(false);
+  // The message waits for the person's yes to its images (ADR-0063 I2).
+  const [askImages, setAskImages] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const noPanel = useRef<HTMLElement | null>(null);
   const boxHeight = useComposerHeight(panelRef ?? noPanel);
@@ -233,9 +236,29 @@ export function Composer({
       run(what.name, what.arg);
     } else if (what.kind === "unknown") {
       setUnknown(what.word);
-    } else if (what.kind === "text" && !locked && (await guard.request(what.text, references))) {
+    } else if (what.kind === "text" && !locked) {
+      if (references.some((c) => c.image !== undefined)) {
+        setAskImages(what.text);
+      } else if (await guard.request(what.text, references)) {
+        sent();
+      }
+    }
+  };
+  // The yes to the images of this message only; nothing is remembered for the next one.
+  const confirmImages = async () => {
+    const text = askImages;
+    setAskImages(null);
+    const ids = references.flatMap((c) => (c.image === undefined ? [] : [c.image.id]));
+    if (text !== null && (await guard.request(text, references, ids))) {
       sent();
     }
+  };
+  const remove = (id: string) => {
+    const gone = references.find((c) => c.id === id);
+    if (gone?.image !== undefined) {
+      void attachApi.release(convKey, gone.image.id);
+    }
+    onReferencesChange?.(references.filter((c) => c.id !== id));
   };
   const confirmLarge = async () => {
     if (await guard.confirm()) {
@@ -300,7 +323,7 @@ export function Composer({
             <ReferenceCard
               key={card.id}
               card={card}
-              onRemove={(id) => onReferencesChange?.(references.filter((c) => c.id !== id))}
+              onRemove={remove}
               onJump={(c) => setJumpFailed(onJump?.(c) === false)}
             />
           ))}
@@ -333,8 +356,11 @@ export function Composer({
       {attach.note !== null && (
         <p role="status" className="srx-ai__error">
           {attach.note.kind === "refused"
-            ? t(`ref.file.${attach.note.reason}`, { name: attach.note.name })
-            : t("ref.file.too_many")}
+            ? t(`ref.file.${attach.note.reason}`, {
+                name: attach.note.name,
+                model: attach.note.model === "" ? t("ref.file.no_model") : attach.note.model,
+              })
+            : t(attach.note.kind === "too_many" ? "ref.file.too_many" : "ref.file.too_many_images")}
         </p>
       )}
       {attach.dropping && (
@@ -351,6 +377,15 @@ export function Composer({
         <p role="alert" className="srx-ai__error">
           {t(guard.problem === "redaction" ? "ai.preview.redaction" : "ai.preview.unavailable")}
         </p>
+      )}
+      {askImages !== null && (
+        <ImageConfirm
+          images={references.flatMap((c) =>
+            c.image === undefined ? [] : [{ id: c.image.id, name: c.deviceName, mediaType: c.image.mediaType }],
+          )}
+          onSend={() => void confirmImages()}
+          onCancel={() => setAskImages(null)}
+        />
       )}
       {guard.pending !== null && (
         <LargeSendConfirm

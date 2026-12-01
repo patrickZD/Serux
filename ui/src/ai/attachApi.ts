@@ -11,6 +11,10 @@ import type { ConvKey } from "./api";
 export interface AttachedFile {
   /** The token Rust gave the file. */
   id: string;
+  /** An image has no lines and no head; its pixels come from `AttachApi.image`. */
+  kind: "file" | "image";
+  /** Only for an image. */
+  mediaType?: string;
   /** The base name. */
   name: string;
   size: number;
@@ -19,11 +23,20 @@ export interface AttachedFile {
   head: string[];
 }
 
-export type AttachRefusal = "directory" | "image" | "binary" | "too_large" | "empty" | "unreadable";
+export type AttachRefusal =
+  | "directory"
+  | "image_too_large"
+  | "binary"
+  | "too_large"
+  | "empty"
+  | "unreadable"
+  | "no_vision";
 
 export interface AttachRefused {
   name: string;
   reason: AttachRefusal;
+  /** The model that takes no images, for `no_vision`. */
+  model?: string | null;
 }
 
 export interface AttachResult {
@@ -51,6 +64,13 @@ export interface AttachApi {
    * them to the tab named last. One window, one target.
    */
   setTarget: (key: ConvKey) => Promise<void>;
+  /**
+   * The pixels of an image of the tab `key`, or `null` when the app does not hold it (removed, of
+   * another tab, or from before a restart). For the thumbnail and the preview (ADR-0063 I7).
+   */
+  image: (key: ConvKey, id: string) => Promise<ArrayBuffer | null>;
+  /** The person removed an image card: the app lets go of its pixels. */
+  release: (key: ConvKey, id: string) => Promise<void>;
   onDrag: (handler: (point: DragPoint) => void) => Promise<() => void>;
   onDrop: (handler: (drop: DropResult) => void) => Promise<() => void>;
 }
@@ -70,6 +90,20 @@ export const liveAttachApi: AttachApi = {
       await invoke("attach_set_target", { key });
     } catch {
       // No Tauri (a plain browser): there is no drop to route.
+    }
+  },
+  image: async (key, id) => {
+    try {
+      return await invoke<ArrayBuffer>("attach_image_bytes", { key, id });
+    } catch {
+      return null;
+    }
+  },
+  release: async (key, id) => {
+    try {
+      await invoke("attach_release", { key, id });
+    } catch {
+      // Nothing held, or no Tauri.
     }
   },
   onDrag: (handler) => subscribe<DragPoint>("attach-drag", handler),
@@ -96,7 +130,15 @@ export function fakeAttachApi() {
     pickedFor: [] as ConvKey[],
     /** Each drop target the window named, in order. */
     targets: [] as ConvKey[],
+    /** The pixels `image` answers, by token; a token not here is gone. */
+    pixels: new Map<string, ArrayBuffer>(),
+    /** The tokens released, in order. */
+    released: [] as string[],
     api: {
+      image: async (_key, id): Promise<ArrayBuffer | null> => fake.pixels.get(id) ?? null,
+      release: async (_key, id) => {
+        fake.released.push(id);
+      },
       pick: async (key): Promise<AttachResult> => {
         fake.picks += 1;
         fake.pickedFor.push(key);

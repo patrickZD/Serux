@@ -63,6 +63,7 @@ const input = (): EndpointInput => ({
   effort: null,
   proxy: null,
   contextTokens: 32768,
+  vision: false,
   key: { kind: "keep" },
 });
 

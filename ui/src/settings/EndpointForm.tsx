@@ -27,6 +27,7 @@ interface Draft {
   location: Location;
   effort: string;
   contextTokens: string;
+  vision: boolean;
   proxy: string;
   /** For a saved endpoint with a key: what to do with it. */
   keyMode: "keep" | "replace" | "remove";
@@ -42,6 +43,7 @@ function draftOf(e: EndpointView | null): Draft {
     location: e?.location ?? "cloud",
     effort: e?.effort ?? "",
     contextTokens: e?.contextTokens === null || e?.contextTokens === undefined ? "" : String(e.contextTokens),
+    vision: e?.vision ?? false,
     proxy: e?.proxy ?? "",
     keyMode: "keep",
     key: "",
@@ -100,6 +102,7 @@ function toInput(draft: Draft, saved: EndpointView | null, answer: EffortAnswer 
     effort: anthropic ? effortToSend(draft, answer) : null,
     proxy: draft.proxy.trim() === "" ? null : draft.proxy.trim(),
     contextTokens: anthropic ? null : wholeNumber(draft.contextTokens),
+    vision: draft.vision,
     key: keyChange(draft, saved?.hasKey ?? false),
   };
 }
@@ -307,6 +310,13 @@ export function EndpointForm({
         </Select>
         <KeyField draft={draft} saved={saved} set={set} />
         <ProtocolFields draft={draft} levels={offeredEfforts(answer)} set={set} />
+        <label htmlFor={`${id}-vision`}>{t("endpoints.form.vision")}</label>
+        <input
+          id={`${id}-vision`}
+          type="checkbox"
+          checked={draft.vision}
+          onChange={(e) => set({ vision: e.target.checked })}
+        />
         {text("proxy", t("endpoints.form.proxy"))}
       </div>
       {failure !== null && (

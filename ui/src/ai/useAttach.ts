@@ -32,11 +32,17 @@ export function useAttach(opts: {
     (result: AttachResult) => {
       const merged = mergeFiles(latest.current, result);
       setNote(merged.notes[0] ?? null);
+      // An image that got no card (a duplicate, or one too many) is let go.
+      for (const file of result.files) {
+        if (file.kind === "image" && !merged.cards.some((c) => c.image?.id === file.id)) {
+          void api.release(convKey, file.id);
+        }
+      }
       if (merged.cards.length !== latest.current.length) {
         change.current(merged.cards);
       }
     },
-    [],
+    [api, convKey],
   );
 
   const over = useCallback(

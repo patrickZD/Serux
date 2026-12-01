@@ -31,6 +31,7 @@ const seed: EndpointView[] = [
     proxy: null,
     contextTokens: null,
     tools: "yes",
+    vision: false,
     isDefault: true,
   },
   {
@@ -45,6 +46,7 @@ const seed: EndpointView[] = [
     proxy: null,
     contextTokens: 32768,
     tools: "unknown",
+    vision: false,
     isDefault: false,
   },
 ];

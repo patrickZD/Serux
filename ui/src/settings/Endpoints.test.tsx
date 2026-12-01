@@ -27,6 +27,7 @@ const view = (over: Partial<EndpointView> = {}): EndpointView => ({
   proxy: null,
   contextTokens: null,
   tools: "yes",
+  vision: false,
   isDefault: true,
   ...over,
 });
@@ -45,6 +46,7 @@ const lab = (over: Partial<EndpointView> = {}): EndpointView =>
     hasKey: false,
     contextTokens: 32768,
     tools: "unknown",
+    vision: false,
     isDefault: false,
     ...over,
   });
@@ -198,7 +200,20 @@ describe("adding an endpoint", () => {
     await screen.findByLabelText("Thinking effort");
     expect(screen.queryByLabelText(/compatib/i)).toBeNull();
     expect(screen.queryByLabelText(/fallback|refused/i)).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    // The one switch there is: whether the model takes images (ADR-0063).
+    expect(screen.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label") ?? c.id)).toHaveLength(1);
+    expect((screen.getByRole("checkbox", { name: "Takes images" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("saves the image switch with the endpoint", async () => {
+    const api = await open();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Claude" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://api.anthropic.com" } });
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Takes images" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ vision: true }));
   });
 
   it("sends no Anthropic-only setting for an OpenAI-compatible endpoint", async () => {

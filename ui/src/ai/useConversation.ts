@@ -34,7 +34,7 @@ export interface Conversation {
   /** Why the last operation was refused; cleared by the next one. */
   opError: OpErrorCode | null;
   /** `confirmLarge` is the person's second yes to a big message (T61). */
-  send: (text: string, refs?: Reference[], confirmLarge?: boolean) => Promise<boolean>;
+  send: (text: string, refs?: Reference[], confirmLarge?: boolean, confirmedImages?: string[]) => Promise<boolean>;
   /** What `send` would carry, redacted; rejects with `PreviewFailure`. Sends nothing. */
   preview: (text: string, refs?: Reference[]) => Promise<SendPreview>;
   /** With `interrupt` the running command also gets Ctrl-C. */
@@ -127,12 +127,12 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
   return {
     preview: (text, refs = []) => api.preview(key, device, text, refs),
     // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
-    send: async (text, refs = [], confirmLarge = false) => {
+    send: async (text, refs = [], confirmLarge = false, confirmedImages = []) => {
       if (text.trim() === "") {
         return false;
       }
       clearStop();
-      return run(key, () => api.send(key, device, text, refs, confirmLarge));
+      return run(key, () => api.send(key, device, text, refs, confirmLarge, confirmedImages));
     },
     stop: async (interrupt = false) => {
       await run(key, async () => {

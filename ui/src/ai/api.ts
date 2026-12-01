@@ -42,8 +42,14 @@ export interface FileReference {
   id: string;
 }
 
+/** An attached image (ADR-0063): only the token Rust gave it; the pixels stay in the app. */
+export interface ImageReference {
+  kind: "image";
+  id: string;
+}
+
 /** One card of `Send.refs` (`Card` in the backend). */
-export type Reference = RecordReference | QuoteReference | FileReference;
+export type Reference = RecordReference | QuoteReference | FileReference | ImageReference;
 
 /** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
 export interface StopItem {
@@ -193,6 +199,9 @@ export type OpErrorCode =
   | "quote_too_large"
   | "quote_empty"
   | "file_too_many"
+  | "image_too_many"
+  | "image_not_confirmed"
+  | "image_unsupported"
   | "not_retryable"
   | "not_paused"
   | "unknown";
@@ -207,6 +216,9 @@ const OP_CODES: readonly OpErrorCode[] = [
   "quote_too_large",
   "quote_empty",
   "file_too_many",
+  "image_too_many",
+  "image_not_confirmed",
+  "image_unsupported",
   "not_retryable",
   "not_paused",
 ];
@@ -280,7 +292,15 @@ export interface AiApi {
    * it for the general conversation only. `refs` are the numbers of the reference cards; the
    * backend reads their text from the session record.
    */
-  send: (key: ConvKey, device: string | null, text: string, refs: Reference[], confirmLarge?: boolean) => Promise<void>;
+  send: (
+    key: ConvKey,
+    device: string | null,
+    text: string,
+    refs: Reference[],
+    confirmLarge?: boolean,
+    /** The image tokens the person confirmed for this one message (ADR-0063 I2). */
+    confirmedImages?: string[],
+  ) => Promise<void>;
   /**
    * The message `send` would carry, after redaction, and its size (T61). Sends nothing and records
    * nothing. Rejects with a `PreviewFailure`.
@@ -386,8 +406,8 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 // The key goes with every command, `null` included: the backend reads it as the general conversation.
 export const liveAiApi: AiApi = {
   attach: (key, onEvent) => attachWith("ai_attach", "ai_detach", { key }, onEvent),
-  send: (key, device, text, refs, confirmLarge = false) =>
-    op("ai_send", { key, ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  send: (key, device, text, refs, confirmLarge = false, confirmedImages = []) =>
+    op("ai_send", { key, ...(device === null ? {} : { device }), text, refs, confirmLarge, confirmedImages }),
   preview: async (key, device, text, refs) => {
     try {
       return await invoke<SendPreview>("ai_preview", { key, ...(device === null ? {} : { device }), text, refs });
