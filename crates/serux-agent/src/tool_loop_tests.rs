@@ -435,6 +435,7 @@ impl Providers for Arc<Rig> {
             idle_timeout: Duration::from_secs(5),
             tools: self.tools.load(Ordering::SeqCst),
             web_tools: self.web_tools.load(Ordering::SeqCst),
+            vision: false,
         })
     }
 }

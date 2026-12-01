@@ -243,6 +243,9 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// What the model reads where a stored message had an image (ADR-0063 I4).
+pub const IMAGE_NOT_KEPT: &str = "[An image was attached here. It was not saved.]";
+
 impl Builder<'_> {
     /// `out` line: the new user message(s) of a request. A request that only
     /// continues after tool results carries none.
@@ -260,7 +263,16 @@ impl Builder<'_> {
                 }
             }
             let notices = blocks.len();
+            let mut refs = Vec::new();
             for block in message["content"].as_array().into_iter().flatten() {
+                // A stored image is a placeholder: the model gets one fixed
+                // sentence for that spot, never pixels (ADR-0063 I4).
+                if block["kind"] == "image" {
+                    let id = block["id"].as_str().unwrap_or_default();
+                    refs.push(crate::Card::Image(crate::file_ref::ImageRef::new(id)));
+                    blocks.push(ContentBlock::Text(Redacted::fixed(IMAGE_NOT_KEPT)));
+                    continue;
+                }
                 let Some(raw) = block["text"].as_str().filter(|_| block["type"] == "text") else {
                     continue;
                 };
@@ -274,7 +286,7 @@ impl Builder<'_> {
             let item = Item::User {
                 item_id: self.item_id(),
                 text: shown.unwrap_or_default(),
-                refs: Vec::new(),
+                refs,
             };
             self.turns.push(Turn {
                 messages: vec![WireMessage {

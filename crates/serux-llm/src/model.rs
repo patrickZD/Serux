@@ -103,6 +103,8 @@ pub struct ImageBlock {
     /// The size of the image itself, not of `data`.
     pub bytes: u64,
     pub sha256: String,
+    /// What the image counts for in the context budget, in tokens.
+    pub tokens: u64,
     pub data: Arc<str>,
 }
 

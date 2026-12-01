@@ -588,3 +588,35 @@ fn resume_a_rolled_back_mode_note_is_left_out_with_its_lines() {
     assert_eq!(r.history.len(), 2);
     assert!(r.mode_notices.is_empty());
 }
+
+#[test]
+fn resume_rebuild_an_image_placeholder_is_one_fixed_sentence_and_no_pixels() {
+    let out = json!({
+        "v": 1, "seq": 0, "ts": "t", "turn": 1, "kind": "out",
+        "endpoint": "main", "model": "m1",
+        "body": {"messages": [{"role": "user", "content": [
+            {"type": "text", "text": "what is this"},
+            {"kind": "image", "id": "tok", "media_type": "image/png", "bytes": 8, "sha256": "ab"}
+        ]}]}
+    })
+    .to_string();
+    let answer = json!({
+        "v": 1, "seq": 1, "ts": "t", "turn": 1, "kind": "in",
+        "endpoint": "main", "model": "m1",
+        "body": {"role": "assistant", "content": [{"type": "text", "text": "a picture"}]}
+    })
+    .to_string();
+    for target in [anthropic(200_000), Target { protocol: Protocol::OpenAi, context_tokens: 200_000 }] {
+        let r = rebuild(&[out.as_str(), answer.as_str()], &target, &Identity).unwrap();
+        let user = &r.history[0];
+        assert!(user.blocks.iter().all(|b| !matches!(b, ContentBlock::Image(_))));
+        assert_eq!(
+            texts(user),
+            ["what is this", crate::resume::IMAGE_NOT_KEPT]
+        );
+        let Item::User { refs, .. } = &r.items[0] else {
+            panic!("no user item");
+        };
+        assert_eq!(refs.len(), 1);
+    }
+}

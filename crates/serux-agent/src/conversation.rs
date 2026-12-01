@@ -44,6 +44,31 @@ pub fn quoted_bytes(refs: &[Card]) -> Result<usize, OpError> {
     Ok(total)
 }
 
+/// The image cards of a send, checked before anything starts (ADR-0063): not
+/// too many, each one confirmed for this message, and a model that takes images.
+pub fn check_images(refs: &[Card], confirmed: &[String], vision: bool) -> Result<(), OpError> {
+    let images: Vec<&crate::file_ref::ImageRef> = refs
+        .iter()
+        .filter_map(|c| match c {
+            Card::Image(image) => Some(image),
+            _ => None,
+        })
+        .collect();
+    if images.is_empty() {
+        return Ok(());
+    }
+    if images.len() > crate::file_ref::MAX_IMAGES {
+        return Err(OpError::ImageTooMany);
+    }
+    if !vision {
+        return Err(OpError::ImageUnsupported);
+    }
+    if images.iter().any(|i| !confirmed.contains(&i.id)) {
+        return Err(OpError::ImageNotConfirmed);
+    }
+    Ok(())
+}
+
 /// What a method returns instead of an event (DESIGN.md 4.9.9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,6 +90,12 @@ pub enum OpError {
     QuoteEmpty,
     /// More files than a message may carry (DESIGN.md 4.17.5).
     FileTooMany,
+    /// More images than a message may carry (ADR-0063 I1).
+    ImageTooMany,
+    /// An image card whose token is not in the message's confirmed list (ADR-0063 I7).
+    ImageNotConfirmed,
+    /// The model of this send takes no images (ADR-0063 I3).
+    ImageUnsupported,
     /// `Retry` after something that cannot be retried.
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
@@ -371,6 +402,19 @@ impl Conversation {
         device: Option<String>,
         confirm_large: bool,
     ) -> Result<(), OpError> {
+        self.send_with_images(text, refs, device, confirm_large, Vec::new())
+    }
+
+    /// `send` with the image tokens the person confirmed for this message. An
+    /// image card whose token is not in `confirmed_images` refuses the send.
+    pub fn send_with_images(
+        &self,
+        text: String,
+        refs: Vec<Card>,
+        device: Option<String>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+    ) -> Result<(), OpError> {
         self.check_idle()?;
         let device = device.filter(|_| !self.shared.deviceless);
         let wanted = self.shared.lock().wanted.clone();
@@ -381,12 +425,17 @@ impl Conversation {
         if files > crate::file_ref::MAX_FILES {
             return Err(OpError::FileTooMany);
         }
+        check_images(&refs, &confirmed_images, res.vision)?;
         if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
-        let input = UserInput { text, refs };
+        let input = UserInput {
+            text,
+            refs,
+            confirmed_images,
+        };
         let endpoint = res.endpoint.clone();
         g.device = device;
         g.protocol = Some(res.protocol);

@@ -20,6 +20,7 @@ fn image() -> ContentBlock {
         media_type: "image/png".into(),
         bytes: 8,
         sha256: "00".repeat(32),
+        tokens: 100,
         data: Arc::from(B64),
     })
 }

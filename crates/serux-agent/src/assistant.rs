@@ -265,6 +265,14 @@ pub(crate) fn message_body(message: &WireMessage) -> Value {
         .iter()
         .filter_map(|b| match b {
             ContentBlock::Text(t) => Some(json!({"type": "text", "text": t.as_str()})),
+            // The record keeps no pixels: a placeholder with facts only (ADR-0063 I4).
+            ContentBlock::Image(i) => Some(json!({
+                "kind": "image",
+                "id": i.id,
+                "media_type": i.media_type,
+                "bytes": i.bytes,
+                "sha256": i.sha256,
+            })),
             ContentBlock::ToolCall { id, name, input } => {
                 Some(json!({"type": "tool_use", "id": id, "name": name, "input": input}))
             }
@@ -295,6 +303,8 @@ pub(crate) fn text_bytes(message: &WireMessage) -> usize {
             ContentBlock::Text(t) => t.as_str().len(),
             ContentBlock::ToolResult { content, .. } => content.as_str().len(),
             ContentBlock::ToolCall { input, .. } => input.to_string().len(),
+            // The budget counts bytes at 3 per token (DESIGN.md 4.9.8).
+            ContentBlock::Image(i) => usize::try_from(i.tokens.saturating_mul(3)).unwrap_or(usize::MAX),
             ContentBlock::Opaque(_) => 0,
         })
         .sum()

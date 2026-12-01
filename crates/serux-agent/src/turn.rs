@@ -139,6 +139,11 @@ async fn request(
     let wire_user = user.as_ref().map(|m| with_mode_notices(shared, m));
     let req = build_request(shared, res, wire_user.as_ref());
     let body = json!({ "messages": user.iter().map(message_body).collect::<Vec<_>>() });
+    // Every image this request carries, new or from the history, is on record
+    // before the request starts (RL-10, ADR-0063 I5).
+    if let Err(refusal) = port.audit_images(&request_images(&req)) {
+        return fail(shared, gen, refusal_error(refusal));
+    }
     if let Err(refusal) = port.start_request(&body, request_bytes(&req)) {
         return fail(shared, gen, refusal_error(refusal));
     }
@@ -236,6 +241,22 @@ async fn read_refs(
                 })?;
                 ResolvedRef::File(head)
             }
+            Card::Image(image) => {
+                // Defence in depth: `Conversation::send` has checked this already.
+                if !input.is_some_and(|i| i.confirmed_images.contains(&image.id)) {
+                    return Err(TurnError::new(
+                        ErrorKind::Internal,
+                        false,
+                        "an image was not confirmed",
+                    ));
+                }
+                let (outbound, id) = (shared.outbound.clone(), image.id.clone());
+                let read = tokio::task::spawn_blocking(move || outbound.attachment_image(&id)).await;
+                let block = read.ok().and_then(Result::ok).ok_or_else(|| {
+                    TurnError::new(ErrorKind::Internal, false, "an image could not be read")
+                })?;
+                ResolvedRef::Image(block)
+            }
             Card::Record(reference) => {
                 let outbound = shared.outbound.clone();
                 let (device, card) = (shared.lock().device.clone(), reference.clone());
@@ -277,9 +298,16 @@ fn prepare(
     let redacted =
         prompt::redacted_user_text(port.redactor(), context.as_deref(), &input.text, &refs)
             .map_err(|_| refusal_error(Refusal::Redaction))?;
+    // The text first, then the confirmed images: pixels are not redacted
+    // (ADR-0063 I6), they are sent because the person confirmed them.
+    let mut blocks = vec![ContentBlock::Text(redacted)];
+    blocks.extend(refs.iter().filter_map(|r| match r {
+        ResolvedRef::Image(image) => Some(ContentBlock::Image(image.clone())),
+        _ => None,
+    }));
     let message = WireMessage {
         role: Role::User,
-        blocks: vec![ContentBlock::Text(redacted)],
+        blocks,
     };
     Ok(Some(Prepared { message, context }))
 }
@@ -317,6 +345,18 @@ fn build_request(
 }
 
 /// Size of the request body, counted from its text.
+/// The images a request carries, in order.
+fn request_images(req: &serux_llm::TurnRequest) -> Vec<serux_llm::ImageBlock> {
+    req.history
+        .iter()
+        .flat_map(|m| m.blocks.iter())
+        .filter_map(|b| match b {
+            ContentBlock::Image(image) => Some(image.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn request_bytes(req: &serux_llm::TurnRequest) -> usize {
     let system = req.system.as_ref().map_or(0, |s| s.as_str().len());
     system
