@@ -102,5 +102,8 @@ fn image_openai_message_without_images_stays_a_plain_string() {
         blocks: vec![ContentBlock::Text(Redacted::fixed("hi"))],
     })];
     let body = adapter.request_body(&req);
-    assert_eq!(body["messages"][0], json!({"role": "user", "content": "hi"}));
+    assert_eq!(
+        body["messages"][0],
+        json!({"role": "user", "content": "hi"})
+    );
 }

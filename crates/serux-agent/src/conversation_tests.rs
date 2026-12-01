@@ -1451,10 +1451,7 @@ fn image_more_than_four_images_are_refused() {
     let e = env(vec![answer("ok")]);
     e.rig.flags.vision.store(true, Ordering::SeqCst);
     let five = vec![picture("img1"); crate::file_ref::MAX_IMAGES + 1];
-    assert_eq!(
-        send_images(&e, five, &["img1"]),
-        Err(OpError::ImageTooMany)
-    );
+    assert_eq!(send_images(&e, five, &["img1"]), Err(OpError::ImageTooMany));
 }
 
 #[test]

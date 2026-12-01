@@ -393,6 +393,14 @@ impl Conversation {
         snapshot_of(&self.shared.lock().state)
     }
 
+    /// The model a message of `device` would go to now, and whether it takes
+    /// images (ADR-0063 I3). `None` when no endpoint is usable.
+    pub fn current_model(&self, device: Option<&str>) -> Option<(String, bool)> {
+        let wanted = self.shared.lock().wanted.clone();
+        let res = self.resolve(device, wanted.as_deref()).ok()?;
+        Some((res.endpoint.model, res.vision))
+    }
+
     /// Start a turn with the person's message. `device` is the device of the
     /// current tab, if any; there is no need for an open connection.
     pub fn send(

@@ -606,14 +606,20 @@ fn resume_rebuild_an_image_placeholder_is_one_fixed_sentence_and_no_pixels() {
         "body": {"role": "assistant", "content": [{"type": "text", "text": "a picture"}]}
     })
     .to_string();
-    for target in [anthropic(200_000), Target { protocol: Protocol::OpenAi, context_tokens: 200_000 }] {
+    for target in [
+        anthropic(200_000),
+        Target {
+            protocol: Protocol::OpenAi,
+            context_tokens: 200_000,
+        },
+    ] {
         let r = rebuild(&[out.as_str(), answer.as_str()], &target, &Identity).unwrap();
         let user = &r.history[0];
-        assert!(user.blocks.iter().all(|b| !matches!(b, ContentBlock::Image(_))));
-        assert_eq!(
-            texts(user),
-            ["what is this", crate::resume::IMAGE_NOT_KEPT]
-        );
+        assert!(user
+            .blocks
+            .iter()
+            .all(|b| !matches!(b, ContentBlock::Image(_))));
+        assert_eq!(texts(user), ["what is this", crate::resume::IMAGE_NOT_KEPT]);
         let Item::User { refs, .. } = &r.items[0] else {
             panic!("no user item");
         };

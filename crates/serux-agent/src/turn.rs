@@ -251,7 +251,8 @@ async fn read_refs(
                     ));
                 }
                 let (outbound, id) = (shared.outbound.clone(), image.id.clone());
-                let read = tokio::task::spawn_blocking(move || outbound.attachment_image(&id)).await;
+                let read =
+                    tokio::task::spawn_blocking(move || outbound.attachment_image(&id)).await;
                 let block = read.ok().and_then(Result::ok).ok_or_else(|| {
                     TurnError::new(ErrorKind::Internal, false, "an image could not be read")
                 })?;

@@ -22,8 +22,9 @@ pub use anthropic::{AnthropicAdapter, AnthropicConfig};
 pub use http::{HttpTransport, TransportOptions};
 pub use mock::{Reply, ScriptedAdapter};
 pub use model::{
-    ContentBlock, Egress, History, ImageBlock, KeyProvider, LlmError, Opaque, RedactError, Redacted, Redactor,
-    RefusalDetails, Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage, WireMessage,
+    ContentBlock, Egress, History, ImageBlock, KeyProvider, LlmError, Opaque, RedactError,
+    Redacted, Redactor, RefusalDetails, Role, SecretKey, StopReason, StreamEvent, ToolDef, Usage,
+    WireMessage,
 };
 pub use openai::{OpenAiAdapter, OpenAiConfig, ToolSupport};
 pub use profile::{supported_efforts, Effort};

@@ -304,7 +304,9 @@ pub(crate) fn text_bytes(message: &WireMessage) -> usize {
             ContentBlock::ToolResult { content, .. } => content.as_str().len(),
             ContentBlock::ToolCall { input, .. } => input.to_string().len(),
             // The budget counts bytes at 3 per token (DESIGN.md 4.9.8).
-            ContentBlock::Image(i) => usize::try_from(i.tokens.saturating_mul(3)).unwrap_or(usize::MAX),
+            ContentBlock::Image(i) => {
+                usize::try_from(i.tokens.saturating_mul(3)).unwrap_or(usize::MAX)
+            }
             ContentBlock::Opaque(_) => 0,
         })
         .sum()

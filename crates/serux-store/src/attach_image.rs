@@ -135,6 +135,13 @@ pub fn token_estimate(size: Option<(u32, u32)>) -> u64 {
     }
 }
 
+impl ImageInfo {
+    /// What this image counts for in the context budget.
+    pub fn tokens(&self) -> u64 {
+        token_estimate(self.width.zip(self.height))
+    }
+}
+
 /// Lowercase hex SHA-256.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
@@ -252,6 +259,19 @@ impl AttachRegistry {
                 bytes: e.data.clone(),
             })
             .ok_or(ReadError::Gone)
+    }
+
+    /// The image as the request wants it: its facts and the pixels in base64.
+    /// Only the owner tab gets it; anything else is `Gone`.
+    pub fn image_base64(&self, token: &str, key: &str) -> Result<(ImageInfo, String), ReadError> {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine as _;
+        let map = self.images();
+        let entry = map
+            .get(token)
+            .filter(|e| e.key == key)
+            .ok_or(ReadError::Gone)?;
+        Ok((entry.info.clone(), STANDARD.encode(entry.data.as_slice())))
     }
 
     /// Drop an image the person removed from the message.

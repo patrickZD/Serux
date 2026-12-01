@@ -75,8 +75,15 @@ fn image_the_four_formats_are_detected_by_their_first_bytes() {
 fn image_sizes_come_from_each_header() {
     assert_eq!(dimensions(ImageKind::Png, &png(640, 480)), Some((640, 480)));
     assert_eq!(dimensions(ImageKind::Gif, &gif(30, 20)), Some((30, 20)));
-    assert_eq!(dimensions(ImageKind::Jpeg, &jpeg(800, 600)), Some((800, 600)));
-    let kinds = [webp_vp8x(1024, 768), webp_vp8l(1024, 768), webp_vp8(1024, 768)];
+    assert_eq!(
+        dimensions(ImageKind::Jpeg, &jpeg(800, 600)),
+        Some((800, 600))
+    );
+    let kinds = [
+        webp_vp8x(1024, 768),
+        webp_vp8l(1024, 768),
+        webp_vp8(1024, 768),
+    ];
     for bytes in kinds {
         assert_eq!(dimensions(ImageKind::Webp, &bytes), Some((1024, 768)));
     }
@@ -175,14 +182,17 @@ fn image_pixels_are_read_only_by_the_owner_tab() {
     let got = reg.image_data(&info.token, OWNER).expect("own pixels");
     assert_eq!(got.media_type, "image/png");
     assert_eq!(*got.bytes, png(3, 3));
-    assert_eq!(reg.image_data(&info.token, "ssh:other"), Err(ReadError::Gone));
-    assert_eq!(reg.image_info(&info.token, "ssh:other"), Err(ReadError::Gone));
+    assert_eq!(
+        reg.image_data(&info.token, "ssh:other"),
+        Err(ReadError::Gone)
+    );
+    assert_eq!(
+        reg.image_info(&info.token, "ssh:other"),
+        Err(ReadError::Gone)
+    );
     assert_eq!(reg.image_data("nope", OWNER), Err(ReadError::Gone));
     // The same answer as for an unknown token: nothing says the token exists.
-    assert_eq!(
-        reg.image_data(&info.token, ""),
-        reg.image_data("nope", "")
-    );
+    assert_eq!(reg.image_data(&info.token, ""), reg.image_data("nope", ""));
 }
 
 #[test]

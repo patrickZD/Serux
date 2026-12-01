@@ -568,8 +568,11 @@ proxy = "http://127.0.0.1:3128"
         let old = doc(&dir, ANTHROPIC);
         assert!(old.problem.is_none());
         assert!(!old.endpoints.endpoints[0].vision);
-        let on = ANTHROPIC.replace("effort = \"xhigh\"", "effort = \"xhigh\"
-vision = true");
+        let on = ANTHROPIC.replace(
+            "effort = \"xhigh\"",
+            "effort = \"xhigh\"
+vision = true",
+        );
         let mut loaded = doc(&dir, &on);
         assert!(loaded.endpoints.endpoints[0].vision);
         save(dir.path(), &loaded.endpoints).expect("save");
