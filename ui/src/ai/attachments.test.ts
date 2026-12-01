@@ -5,7 +5,7 @@ import { fileCard, MAX_FILES, mergeFiles, PREVIEW_CHARS, PREVIEW_LINES } from ".
 import { sameCard, toRefs } from "./references";
 
 function file(name: string, size = 100, extra: Partial<AttachedFile> = {}): AttachedFile {
-  return { id: `tok-${name}-${size}`, name, size, lines: 3, head: ["a", "b", "c"], ...extra };
+  return { id: `tok-${name}-${size}`, kind: "file", name, size, lines: 3, head: ["a", "b", "c"], ...extra };
 }
 
 const result = (files: AttachedFile[], refused: AttachResult["refused"] = []): AttachResult => ({ files, refused });
@@ -68,7 +68,7 @@ describe("adding files", () => {
       result(
         [file("ok.log")],
         [
-          { name: "pic.png", reason: "image" },
+          { name: "pic.png", reason: "image_too_large" },
           { name: "dir", reason: "directory" },
           { name: "x.bin", reason: "binary" },
           { name: "huge.log", reason: "too_large" },
@@ -77,7 +77,7 @@ describe("adding files", () => {
     );
     expect(merged.cards).toHaveLength(1);
     expect(merged.notes.map((n) => (n.kind === "refused" ? n.reason : n.kind))).toEqual([
-      "image",
+      "image_too_large",
       "directory",
       "binary",
       "too_large",

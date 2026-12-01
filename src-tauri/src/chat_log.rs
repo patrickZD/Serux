@@ -222,6 +222,64 @@ pub fn attachment_added(
     AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// What an image audit says about one image. No path, no pixels.
+pub struct ImageFacts<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub bytes: u64,
+    pub sha256: &'a str,
+}
+
+fn image_payload(image: &ImageFacts<'_>) -> Value {
+    json!({
+        "attachment_id": image.id,
+        "name": image.name,
+        "kind": "image",
+        "media_type": image.media_type,
+        "bytes": image.bytes,
+        "sha256": image.sha256,
+    })
+}
+
+/// `attachment.added` for an image: the first time it goes out in this
+/// conversation (DESIGN.md 4.17.5, ADR-0063 I5).
+pub fn image_added(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    image: &ImageFacts<'_>,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::AttachmentAdded,
+        actor: Actor::User,
+        payload: image_payload(image),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
+/// `attachment.sent`: this image is in the request that is about to go to this
+/// endpoint and model. Written before the request, so a failure refuses the
+/// send (RL-10).
+pub fn image_sent(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    image: &ImageFacts<'_>,
+) -> Result<(), Refusal> {
+    let mut payload = image_payload(image);
+    payload["endpoint_id"] = json!(ctx.endpoint_id);
+    payload["model"] = json!(ctx.model);
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::AttachmentSent,
+        actor: Actor::User,
+        payload,
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -405,7 +463,11 @@ mod tests {
             if self.audit_fails && entry.event_type == EventType::LlmRequest {
                 return Err(AuditError::Failed);
             }
-            if self.attach_audit_fails && entry.event_type == EventType::AttachmentAdded {
+            let attach = matches!(
+                entry.event_type,
+                EventType::AttachmentAdded | EventType::AttachmentSent
+            );
+            if self.attach_audit_fails && attach {
                 return Err(AuditError::Failed);
             }
             self.log
@@ -551,6 +613,51 @@ mod tests {
         let r = attachment_added(&fake, &ctx(), now(), "t", "a.log", 1, 1);
 
         assert_eq!(r, Err(Refusal::Audit));
+        assert!(fake.log.lock().unwrap().is_empty());
+    }
+
+    fn facts() -> ImageFacts<'static> {
+        ImageFacts {
+            id: "tok-2",
+            name: "shot.png",
+            media_type: "image/png",
+            bytes: 4096,
+            sha256: "ab",
+        }
+    }
+
+    #[test]
+    fn chat_log_an_image_is_audited_as_added_and_as_sent_to_that_model() {
+        let fake = Fake::default();
+
+        image_added(&fake, &ctx(), now(), &facts()).unwrap();
+        image_sent(&fake, &ctx(), now(), &facts()).unwrap();
+
+        let rows = fake.payloads.lock().unwrap().clone();
+        assert_eq!(rows[0].0, EventType::AttachmentAdded);
+        assert_eq!(rows[1].0, EventType::AttachmentSent);
+        assert_eq!(rows[0].2["kind"], "image");
+        assert_eq!(rows[0].2["sha256"], "ab");
+        assert_eq!(rows[1].2["endpoint_id"], "lab");
+        assert_eq!(rows[1].2["model"], "model-x");
+        assert!(rows[0].2.get("endpoint_id").is_none());
+    }
+
+    #[test]
+    fn chat_log_when_an_image_event_cannot_be_written_it_is_refused() {
+        let fake = Fake {
+            attach_audit_fails: true,
+            ..Fake::default()
+        };
+
+        assert_eq!(
+            image_added(&fake, &ctx(), now(), &facts()),
+            Err(Refusal::Audit)
+        );
+        assert_eq!(
+            image_sent(&fake, &ctx(), now(), &facts()),
+            Err(Refusal::Audit)
+        );
         assert!(fake.log.lock().unwrap().is_empty());
     }
 

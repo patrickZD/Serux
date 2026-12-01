@@ -277,6 +277,9 @@ pub enum ResolvedRef {
     Quote(crate::text_ref::CleanQuote),
     /// The start of an attached file, read by the app (DESIGN.md 4.17.5).
     File(crate::file_ref::AttachHead),
+    /// An image the person confirmed. It adds no text to the message: the
+    /// pixels go as their own block (ADR-0063).
+    Image(serux_llm::ImageBlock),
 }
 
 /// Everything of one user message, before redaction: the context block when
@@ -289,6 +292,7 @@ pub fn user_text(context: Option<&str>, text: &str, refs: &[ResolvedRef]) -> Str
     parts.push(text.to_owned());
     for r in refs {
         parts.push(match r {
+            ResolvedRef::Image(_) => continue,
             ResolvedRef::Record { reference, text } => {
                 let source = format!(
                     "reference lines {}-{}",

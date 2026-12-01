@@ -41,6 +41,8 @@ export interface FakeAi extends AiApi {
   sentRefs: Reference[][];
   /** The `confirmLarge` of every send, in order. */
   sentConfirm: boolean[];
+  /** The confirmed image tokens of every send, in order. */
+  sentImages: string[][];
   /** The `[text, refs]` of every preview call, in order. */
   previewCalls: Array<{ text: string; refs: Reference[] }>;
   /** What `preview` answers: a result, or a failure kind to reject with. */
@@ -112,6 +114,7 @@ type Records = Pick<
   | "sentKeys"
   | "sentRefs"
   | "sentConfirm"
+  | "sentImages"
   | "previewCalls"
   | "approvalAnswers"
   | "openApprovalKeys"
@@ -133,6 +136,7 @@ function emptyRecords(): Records {
     sentKeys: [],
     sentRefs: [],
     sentConfirm: [],
+    sentImages: [],
     previewCalls: [],
     approvalAnswers: [],
     openApprovalKeys: [],
@@ -210,7 +214,8 @@ type ConversationOps =
 function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void): Pick<FakeAi, ConversationOps> {
   const call = caller(rec, of);
   return {
-    send: (key, device, text, refs, confirmLarge = false) => {
+    send: (key, device, text, refs, confirmLarge = false, confirmedImages = []) => {
+      rec.sentImages.push(confirmedImages);
       rec.sentKeys.push(key);
       rec.sentDevices.push(device);
       rec.sentRefs.push(refs);

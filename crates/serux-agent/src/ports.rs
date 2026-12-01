@@ -65,6 +65,13 @@ pub trait TurnPort: Send + Sync {
     fn audit_attachments(&self, _files: &[crate::file_ref::AttachHead]) -> Result<(), Refusal> {
         Ok(())
     }
+    /// Audit the images this request carries, before the request is built:
+    /// `attachment.added` the first time an image goes out in this conversation,
+    /// and `attachment.sent` for each image in this request. A failure means
+    /// nothing is sent (RL-10, ADR-0063 I5).
+    fn audit_images(&self, _images: &[serux_llm::ImageBlock]) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// The `in` line. A failure only warns.
     fn record_response(&self, body: &Value, usage: Option<&Value>);
     /// A tool result that went into the history: the `tool` line. A failure
@@ -129,6 +136,11 @@ pub trait Outbound: Send + Sync {
     fn attachment_head(&self, _id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
         Err(RefError::Unavailable)
     }
+    /// What an image card adds to the message: the pixels of an image the app
+    /// holds for this tab, by token. A token it does not hold is `Unavailable`.
+    fn attachment_image(&self, _id: &str) -> Result<serux_llm::ImageBlock, RefError> {
+        Err(RefError::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +164,8 @@ pub struct Resolved {
     /// A search service is enabled, so `web_search` and `web_fetch` are offered
     /// (DESIGN.md 4.9.14). Has no effect when `tools` is false.
     pub web_tools: bool,
+    /// The model takes images (ADR-0063 I3).
+    pub vision: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

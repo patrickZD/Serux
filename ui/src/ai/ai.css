@@ -1792,3 +1792,93 @@ button.srx-ai__stp:hover {
   font-size: 12px;
   color: var(--srx-accent-primary);
 }
+
+/* Attached images (ADR-0063, figure 27): thumbnail, name, Remove; the confirm dialog lists the same thumbnails. */
+.srx-ref--image {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.srx-ref__thumb {
+  display: inline-flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.srx-ref__thumb--wait {
+  cursor: default;
+}
+
+.srx-ref__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.srx-ref__gone {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__sentimgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-imgcfm {
+  width: min(420px, 92vw);
+}
+
+.srx-imgcfm__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+}
+
+.srx-imgcfm__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.srx-imgcfm__item .srx-ref__thumb {
+  width: 96px;
+  height: 72px;
+}
+
+.srx-imgcfm__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-imgprev {
+  width: min(720px, 94vw);
+}
+
+.srx-imgprev__bd {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+}
+
+.srx-imgprev__img {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}

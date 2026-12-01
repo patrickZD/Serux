@@ -25,6 +25,7 @@ pub fn begin(s: &mut State, text: &str) -> Vec<AiEvent> {
     let input = UserInput {
         text: text.into(),
         refs: vec![],
+        confirmed_images: vec![],
     };
     control(
         s,

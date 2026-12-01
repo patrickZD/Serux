@@ -345,7 +345,11 @@ struct Other {
 fn scripted_inline(r: &Rig, replies: Vec<Reply>) -> Other {
     let base: Arc<dyn Env> = r.env.clone();
     let adapter = ScriptedAdapter::sequence(replies);
-    let chat = InlineChat::scripted(base, r.rt.handle().clone(), Arc::new(Scripted(adapter)));
+    let chat = InlineChat::scripted(
+        base,
+        r.rt.handle().clone(),
+        Arc::new(Scripted(adapter, Default::default())),
+    );
     let events = Collect::default();
     chat.conversation().attach(Box::new(events.clone()));
     Other { chat, events }

@@ -146,6 +146,8 @@ macro_rules! app_handler {
             search_commands::search_test,
             attach_commands::attach_pick,
             attach_commands::attach_set_target,
+            attach_commands::attach_image_bytes,
+            attach_commands::attach_release,
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,

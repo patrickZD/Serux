@@ -195,6 +195,7 @@ fn messages_json(req: &TurnRequest) -> Vec<Value> {
 /// Tool results first, each its own `tool` message, then any plain text.
 fn push_user(message: &WireMessage, out: &mut Vec<Value>) {
     let mut texts = Vec::new();
+    let mut images = Vec::new();
     for block in &message.blocks {
         match block {
             ContentBlock::ToolResult {
@@ -211,12 +212,26 @@ fn push_user(message: &WireMessage, out: &mut Vec<Value>) {
                 out.push(json!({"role": "tool", "tool_call_id": id, "content": text}));
             }
             ContentBlock::Text(text) => texts.push(text.as_str()),
+            ContentBlock::Image(image) => images.push(image),
             ContentBlock::ToolCall { .. } | ContentBlock::Opaque(_) => {}
         }
     }
-    if !texts.is_empty() {
-        out.push(json!({"role": "user", "content": texts.join("\n\n")}));
+    if images.is_empty() {
+        if !texts.is_empty() {
+            out.push(json!({"role": "user", "content": texts.join("\n\n")}));
+        }
+        return;
     }
+    // Content parts: the text first, then each image as a `data:` URL.
+    let mut parts = Vec::new();
+    if !texts.is_empty() {
+        parts.push(json!({"type": "text", "text": texts.join("\n\n")}));
+    }
+    for image in images {
+        let url = format!("data:{};base64,{}", image.media_type, image.data);
+        parts.push(json!({"type": "image_url", "image_url": {"url": url}}));
+    }
+    out.push(json!({"role": "user", "content": parts}));
 }
 
 fn push_assistant(message: &WireMessage, out: &mut Vec<Value>) {
@@ -231,7 +246,7 @@ fn push_assistant(message: &WireMessage, out: &mut Vec<Value>) {
                 "function": {"name": name, "arguments": input.to_string()},
             })),
             // Provider blocks (signed thinking and the like) are meaningless here.
-            ContentBlock::Opaque(_) | ContentBlock::ToolResult { .. } => {}
+            ContentBlock::Opaque(_) | ContentBlock::ToolResult { .. } | ContentBlock::Image(_) => {}
         }
     }
     if texts.is_empty() && calls.is_empty() {

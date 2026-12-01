@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
+use crate::attach_image::{detect, read_header, ImageEntry, ImageInfo};
 use crate::attach_io::{self as attach_io, Lines};
 
 /// The most bytes one file may have (`<ATTACH_MAX_BYTES>`, 128 MiB).
@@ -38,6 +39,8 @@ pub const MAX_NAME_CHARS: usize = 128;
 pub enum AttachError {
     Directory,
     Image,
+    /// More than `MAX_IMAGE_BYTES`, found before the image was read.
+    ImageTooLarge,
     Binary,
     TooLarge,
     Empty,
@@ -100,6 +103,7 @@ struct Entry {
 #[derive(Default)]
 pub struct AttachRegistry {
     entries: Mutex<HashMap<String, Entry>>,
+    pub(crate) images: Mutex<HashMap<String, ImageEntry>>,
     serial: AtomicU64,
 }
 
@@ -115,9 +119,35 @@ struct Located {
     skip: u64,
 }
 
+/// What registering a path made: a text file or an image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Attached {
+    File(Info),
+    Image(ImageInfo),
+}
+
 impl AttachRegistry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn images(&self) -> std::sync::MutexGuard<'_, HashMap<String, ImageEntry>> {
+        self.images.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Attach the path as an image when its first bytes say so, else as a text
+    /// file. The type is decided by the bytes, never by the name.
+    pub fn register_attachment(&self, path: &Path, key: &str) -> Result<Attached, AttachError> {
+        let real = std::fs::canonicalize(path).map_err(|_| AttachError::Unreadable)?;
+        let kind = std::fs::metadata(&real)
+            .ok()
+            .filter(|m| m.is_file())
+            .and_then(|_| read_header(&real))
+            .and_then(|head| detect(&head));
+        match kind {
+            Some(kind) => self.register_image(&real, key, kind).map(Attached::Image),
+            None => self.register(path, key).map(Attached::File),
+        }
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
@@ -172,6 +202,9 @@ impl AttachRegistry {
     /// Whether this is the first time `token` goes out in `conversation`, and if
     /// so, remember it. An unknown token is never first: nothing is audited for it.
     pub fn first_audit(&self, token: &str, conversation: &str) -> bool {
+        if let Some(image) = self.images().get_mut(token) {
+            return image.audited.insert(conversation.to_owned());
+        }
         self.entries()
             .get_mut(token)
             .is_some_and(|e| e.audited.insert(conversation.to_owned()))
@@ -179,6 +212,9 @@ impl AttachRegistry {
 
     /// Take the note back, after the audit write failed, so a retry writes it.
     pub fn forget_audit(&self, token: &str, conversation: &str) {
+        if let Some(image) = self.images().get_mut(token) {
+            image.audited.remove(conversation);
+        }
         if let Some(entry) = self.entries().get_mut(token) {
             entry.audited.remove(conversation);
         }
@@ -187,7 +223,7 @@ impl AttachRegistry {
     /// 128 random bits as hex. `RandomState` is seeded by the operating
     /// system; the counter, the clock and the process id are mixed in so two
     /// tokens never repeat. Nothing else is needed to make one unguessable.
-    fn new_token(&self) -> String {
+    pub(crate) fn new_token(&self) -> String {
         use std::hash::{BuildHasher, Hasher};
         let n = self.serial.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()

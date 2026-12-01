@@ -39,6 +39,8 @@ impl Phase {
 pub struct UserInput {
     pub text: String,
     pub refs: Vec<Card>,
+    /// The image tokens the person confirmed for this one message (ADR-0063 I2, I7).
+    pub confirmed_images: Vec<String>,
 }
 
 /// The endpoint a turn goes to.

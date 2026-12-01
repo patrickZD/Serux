@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
+import { ImagePreview, ImageThumb } from "./ImageThumb";
 import type { ReferenceCard as Card } from "./references";
 
 /** `2026-11-20T16:30:00.123+08:00` as `2026-11-20 16:30:00.123`. */
@@ -33,6 +34,9 @@ export function ReferenceCard({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
+  if (card.image !== undefined) {
+    return <ImageCard card={card} image={card.image} onRemove={onRemove} />;
+  }
   // A quote and an attached file have no record and no time (DESIGN.md 4.17.4, 4.17.5).
   const fromRecord = card.quote === undefined && card.file === undefined;
   return (
@@ -88,6 +92,41 @@ export function ReferenceCard({
         <pre id={bodyId} className="srx-ref__text" aria-label={t("ref.previewOf")}>
           {card.lines.join("\n")}
         </pre>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The card of an attached image (ADR-0063, figure 27): the thumbnail, the name and Remove. Nothing
+ * else is written on it. Clicking the thumbnail opens the large preview.
+ */
+function ImageCard({
+  card,
+  image,
+  onRemove,
+}: {
+  card: Card;
+  image: { id: string; mediaType: string };
+  onRemove: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [large, setLarge] = useState(false);
+  return (
+    <li className="srx-ref srx-ref--image">
+      <ImageThumb id={image.id} name={card.deviceName} mediaType={image.mediaType} onOpen={() => setLarge(true)} />
+      <span className="srx-ref__src">{card.deviceName}</span>
+      <button
+        type="button"
+        className="srx-ref__icon"
+        title={t("ref.remove")}
+        aria-label={t("ref.remove")}
+        onClick={() => onRemove(card.id)}
+      >
+        <Icon name="close" size={12} />
+      </button>
+      {large && (
+        <ImagePreview id={image.id} name={card.deviceName} mediaType={image.mediaType} onClose={() => setLarge(false)} />
       )}
     </li>
   );

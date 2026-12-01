@@ -6,9 +6,28 @@ import type { ReferenceCard } from "./references";
 
 /** The most files one message may carry, as `MAX_FILES` in the backend. */
 export const MAX_FILES = 4;
+/** The most images one message may carry, as `MAX_IMAGES` in the backend. */
+export const MAX_IMAGES = 4;
 /** The lines of the preview, and the most characters shown of one line. */
 export const PREVIEW_LINES = 20;
 export const PREVIEW_CHARS = 200;
+
+/** A card for an image Rust registered: a thumbnail, the name and Remove; no lines, no size shown. */
+export function imageCard(file: AttachedFile): ReferenceCard {
+  return {
+    id: `image#${file.id}`,
+    deviceName: file.name,
+    connection: "",
+    fromLine: 0,
+    count: 0,
+    fromTime: "",
+    toTime: "",
+    bytes: file.size,
+    lines: [],
+    firstRow: "",
+    image: { id: file.id, mediaType: file.mediaType ?? "" },
+  };
+}
 
 /** A card for a file Rust registered. */
 export function fileCard(file: AttachedFile): ReferenceCard {
@@ -28,7 +47,10 @@ export function fileCard(file: AttachedFile): ReferenceCard {
 }
 
 /** What the person is told after an attempt; the first one is shown. */
-export type AttachNote = { kind: "refused"; name: string; reason: AttachRefusal } | { kind: "too_many" };
+export type AttachNote =
+  | { kind: "refused"; name: string; reason: AttachRefusal; model: string }
+  | { kind: "too_many" }
+  | { kind: "too_many_images" };
 
 export interface Merged {
   cards: ReferenceCard[];
@@ -45,8 +67,17 @@ function sameFile(a: ReferenceCard, b: ReferenceCard): boolean {
  */
 export function mergeFiles(existing: readonly ReferenceCard[], result: AttachResult): Merged {
   const cards = [...existing];
-  const notes: AttachNote[] = result.refused.map((r) => ({ kind: "refused", name: r.name, reason: r.reason }));
+  const notes: AttachNote[] = result.refused.map((r) => ({
+    kind: "refused",
+    name: r.name,
+    reason: r.reason,
+    model: r.model ?? "",
+  }));
   for (const file of result.files) {
+    if (file.kind === "image") {
+      addImage(cards, notes, file);
+      continue;
+    }
     const card = fileCard(file);
     const files = cards.filter((c) => c.file !== undefined);
     if (files.some((c) => sameFile(c, card))) {
@@ -59,4 +90,18 @@ export function mergeFiles(existing: readonly ReferenceCard[], result: AttachRes
     cards.push(card);
   }
   return { cards, notes };
+}
+
+/** An image is not added twice (same name and size), and a fifth one is refused. */
+function addImage(cards: ReferenceCard[], notes: AttachNote[], file: AttachedFile): void {
+  const card = imageCard(file);
+  const images = cards.filter((c) => c.image !== undefined);
+  if (images.some((c) => sameFile(c, card))) {
+    return;
+  }
+  if (images.length >= MAX_IMAGES) {
+    notes.push({ kind: "too_many_images" });
+    return;
+  }
+  cards.push(card);
 }

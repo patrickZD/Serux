@@ -9,6 +9,8 @@ interface Pending {
   bytes: number;
   text: string;
   cards: readonly ReferenceCard[];
+  /** The image tokens the person confirmed for this message. */
+  images: string[];
 }
 
 /**
@@ -23,18 +25,22 @@ export function useGuardedSend(conv: Conversation) {
   const [problem, setProblem] = useState<PreviewFailure["kind"] | null>(null);
 
   /** `true` when the backend took the message. */
-  const request = async (text: string, cards: readonly ReferenceCard[]): Promise<boolean> => {
+  const request = async (
+    text: string,
+    cards: readonly ReferenceCard[],
+    images: string[] = [],
+  ): Promise<boolean> => {
     setProblem(null);
     const refs = toRefs(cards);
     if (estimateBytes(text, cards) <= CONTEXT_CONFIRM_BYTES) {
-      return conv.send(text, refs);
+      return conv.send(text, refs, false, images);
     }
     try {
       const { bytes } = await conv.preview(text, refs);
       if (bytes <= CONTEXT_CONFIRM_BYTES) {
-        return await conv.send(text, refs);
+        return await conv.send(text, refs, false, images);
       }
-      setPending({ bytes, text, cards });
+      setPending({ bytes, text, cards, images });
     } catch (reason) {
       setProblem(asPreviewFailure(reason).kind);
     }
@@ -45,7 +51,7 @@ export function useGuardedSend(conv: Conversation) {
   const confirm = async (): Promise<boolean> => {
     const ask = pending;
     setPending(null);
-    return ask === null ? false : conv.send(ask.text, toRefs(ask.cards), true);
+    return ask === null ? false : conv.send(ask.text, toRefs(ask.cards), true, ask.images);
   };
 
   const cancel = () => setPending(null);

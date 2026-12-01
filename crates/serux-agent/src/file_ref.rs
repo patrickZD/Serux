@@ -9,11 +9,37 @@ use serde::{Deserialize, Serialize};
 /// The most files one message may carry (`<ATTACH_MAX_FILES>`).
 pub const MAX_FILES: usize = 4;
 
+/// The most images one message may carry (`<IMAGE_MAX_COUNT>`).
+pub const MAX_IMAGES: usize = 4;
+
 /// The `kind` that tells a file from a quote and from a record card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileKind {
     File,
+}
+
+/// The `kind` of an image card (ADR-0063).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageKind {
+    Image,
+}
+
+/// An image card: the token only. The pixels stay in the app (ADR-0063 I7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageRef {
+    pub kind: ImageKind,
+    pub id: String,
+}
+
+impl ImageRef {
+    pub fn new(id: &str) -> Self {
+        Self {
+            kind: ImageKind::Image,
+            id: id.to_owned(),
+        }
+    }
 }
 
 /// What the window sends: the token. Any other field, such as a path, is ignored.

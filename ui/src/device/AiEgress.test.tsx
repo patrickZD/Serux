@@ -18,6 +18,7 @@ function endpoint(id: string, location: "cloud" | "private", isDefault = false):
     proxy: null,
     contextTokens: null,
     tools: "yes",
+    vision: false,
     isDefault,
   };
 }

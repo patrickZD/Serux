@@ -75,6 +75,8 @@ pub struct Endpoint {
     pub proxy: Option<String>,
     pub context_tokens: Option<u32>,
     pub tools: ToolSupport,
+    /// The model takes images (ADR-0063 I3). An optional key: absent is false.
+    pub vision: bool,
 }
 
 impl Endpoint {
@@ -173,6 +175,8 @@ struct RawEndpoint {
     context_tokens: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tools: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    vision: bool,
 }
 
 impl From<&Endpoint> for RawEndpoint {
@@ -189,6 +193,7 @@ impl From<&Endpoint> for RawEndpoint {
             proxy: e.proxy.clone(),
             context_tokens: e.context_tokens.map(i64::from),
             tools: Some(e.tools.as_str().to_owned()),
+            vision: e.vision,
         }
     }
 }
@@ -240,6 +245,7 @@ impl TryFrom<RawEndpoint> for Endpoint {
                 None => ToolSupport::Unknown,
             },
             context_tokens: raw.context_tokens.map(context_tokens).transpose()?,
+            vision: raw.vision,
             id,
             name: raw.name,
             base_url: raw.base_url,
@@ -554,6 +560,28 @@ proxy = "http://127.0.0.1:3128"
     fn doc(dir: &TempDir, text: &str) -> LoadedEndpoints {
         write(dir, text);
         load(dir.path()).expect("load never fails on content")
+    }
+
+    #[test]
+    fn vision_is_off_when_the_key_is_absent_and_round_trips_when_set() {
+        let dir = TempDir::new();
+        let old = doc(&dir, ANTHROPIC);
+        assert!(old.problem.is_none());
+        assert!(!old.endpoints.endpoints[0].vision);
+        let on = ANTHROPIC.replace(
+            "effort = \"xhigh\"",
+            "effort = \"xhigh\"
+vision = true",
+        );
+        let mut loaded = doc(&dir, &on);
+        assert!(loaded.endpoints.endpoints[0].vision);
+        save(dir.path(), &loaded.endpoints).expect("save");
+        assert!(file_text(&dir).contains("vision = true"));
+        loaded = load(dir.path()).expect("load");
+        assert!(loaded.endpoints.endpoints[0].vision);
+        loaded.endpoints.endpoints[0].vision = false;
+        save(dir.path(), &loaded.endpoints).expect("save");
+        assert!(!file_text(&dir).contains("vision"), "false is not written");
     }
 
     #[test]

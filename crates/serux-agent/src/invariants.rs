@@ -90,6 +90,7 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
             let input = crate::state::UserInput {
                 text: "q".into(),
                 refs: vec![],
+                confirmed_images: vec![],
             };
             control(
                 s,

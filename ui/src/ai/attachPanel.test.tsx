@@ -18,6 +18,7 @@ afterEach(cleanup);
 
 const file = (name: string, size = 100): AttachedFile => ({
   id: `tok-${name}`,
+  kind: "file",
   name,
   size,
   lines: 3,
@@ -150,13 +151,13 @@ describe("the attach button", () => {
     attach.next = {
       files: [],
       refused: [
-        { name: "pic.png", reason: "image" },
+        { name: "pic.png", reason: "image_too_large" },
         { name: "dir", reason: "directory" },
       ],
     };
     fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
 
-    expect(await screen.findByText("pic.png is an image. Images are not supported yet.")).toBeTruthy();
+    expect(await screen.findByText("pic.png is over 5 MiB.")).toBeTruthy();
     expect(screen.queryByRole("listitem")).toBeNull();
   });
 

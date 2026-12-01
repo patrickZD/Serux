@@ -33,6 +33,8 @@ pub enum Card {
     Text(crate::text_ref::TextRef),
     /// A file the app holds, by its token (DESIGN.md 4.17.5).
     File(crate::file_ref::FileRef),
+    /// An image the app holds, by its token (ADR-0063).
+    Image(crate::file_ref::ImageRef),
     Record(Reference),
 }
 

@@ -44,6 +44,8 @@ struct Flags {
     no_endpoint: AtomicBool,
     port_panics: AtomicBool,
     attach_audit_fails: AtomicBool,
+    image_audit_fails: AtomicBool,
+    vision: AtomicBool,
 }
 
 struct Rig {
@@ -167,6 +169,15 @@ impl TurnPort for Port {
         }
         Ok(())
     }
+    fn audit_images(&self, images: &[serux_llm::ImageBlock]) -> Result<(), Refusal> {
+        for image in images {
+            self.rig.note(&format!("image_audit({})", image.id));
+        }
+        if self.rig.flags.image_audit_fails.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        Ok(())
+    }
     fn record_response(&self, body: &Value, _usage: Option<&Value>) {
         self.rig.note("response");
         self.rig.chat_line("in", body);
@@ -209,6 +220,21 @@ impl Outbound for Arc<Rig> {
     fn read_ref(&self, _device: Option<&str>, r: &Reference) -> Result<String, RefError> {
         self.note("read_ref");
         Ok(format!("lines from {}", r.connection))
+    }
+    fn attachment_image(&self, id: &str) -> Result<serux_llm::ImageBlock, RefError> {
+        self.note("attachment_image");
+        if id != "img1" && id != "img2" {
+            return Err(RefError::Unavailable);
+        }
+        Ok(serux_llm::ImageBlock {
+            id: id.into(),
+            name: "shot.png".into(),
+            media_type: "image/png".into(),
+            bytes: 8,
+            sha256: "ab".repeat(32),
+            tokens: 100,
+            data: Arc::from("QUJDREVGR0g="),
+        })
     }
     fn attachment_head(&self, id: &str) -> Result<crate::file_ref::AttachHead, RefError> {
         self.note("attachment_head");
@@ -255,6 +281,7 @@ impl Providers for Arc<Rig> {
             // This rig has no reader: its endpoint is analysis-only.
             tools: false,
             web_tools: false,
+            vision: self.flags.vision.load(Ordering::SeqCst),
         })
     }
 }
@@ -1375,6 +1402,115 @@ fn file_ref_when_the_audit_cannot_be_written_nothing_is_sent() {
     e.conv
         .send("look".into(), vec![attached("tok1")], None, false)
         .unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+// ---- attached images (DESIGN.md 4.17.5, ADR-0063) ----------------------------
+
+fn picture(id: &str) -> crate::events::Card {
+    crate::events::Card::Image(crate::file_ref::ImageRef::new(id))
+}
+
+fn confirmed(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn send_images(e: &Env, cards: Vec<crate::events::Card>, ok: &[&str]) -> Result<(), OpError> {
+    e.conv
+        .send_with_images("look".into(), cards, None, false, confirmed(ok))
+}
+
+#[test]
+fn image_an_unconfirmed_image_refuses_the_send_and_nothing_is_sent() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    assert_eq!(
+        send_images(&e, vec![picture("img1")], &[]),
+        Err(OpError::ImageNotConfirmed)
+    );
+    assert_eq!(
+        send_images(&e, vec![picture("img1"), picture("img2")], &["img1"]),
+        Err(OpError::ImageNotConfirmed)
+    );
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn image_a_model_without_vision_refuses_the_send() {
+    let e = env(vec![answer("ok")]);
+    assert_eq!(
+        send_images(&e, vec![picture("img1")], &["img1"]),
+        Err(OpError::ImageUnsupported)
+    );
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn image_more_than_four_images_are_refused() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    let five = vec![picture("img1"); crate::file_ref::MAX_IMAGES + 1];
+    assert_eq!(send_images(&e, five, &["img1"]), Err(OpError::ImageTooMany));
+}
+
+#[test]
+fn image_a_confirmed_image_goes_in_the_request_after_the_text_and_is_audited_first() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    send_images(&e, vec![picture("img1")], &["img1"]).unwrap();
+    assert!(e.until_event(completed));
+
+    let req = &e.rig.adapter.requests()[0];
+    let blocks = &req.history[0].blocks;
+    assert!(matches!(blocks[0], serux_llm::ContentBlock::Text(_)));
+    assert!(matches!(&blocks[1], serux_llm::ContentBlock::Image(i) if i.id == "img1"));
+    let log = e.rig.log();
+    let audit = log.iter().position(|n| n == "image_audit(img1)").unwrap();
+    let start = log.iter().position(|n| n.starts_with("start(")).unwrap();
+    assert!(audit < start, "{log:?}");
+}
+
+#[test]
+fn image_the_record_keeps_a_placeholder_and_no_pixels() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    send_images(&e, vec![picture("img1")], &["img1"]).unwrap();
+    assert!(e.until_event(completed));
+
+    let lines: Vec<Value> = e
+        .rig
+        .chat
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let out = lines.iter().find(|l| l["kind"] == "out").expect("out line");
+    let text = out.to_string();
+    assert!(!text.contains("QUJDREVGR0g="), "{text}");
+    let block = &out["body"]["messages"][0]["content"][1];
+    assert_eq!(block["kind"], "image");
+    assert_eq!(block["media_type"], "image/png");
+    assert_eq!(block["bytes"], 8);
+    assert_eq!(block["sha256"], "ab".repeat(32));
+}
+
+#[test]
+fn image_a_failed_image_audit_sends_nothing() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    e.rig.flags.image_audit_fails.store(true, Ordering::SeqCst);
+    send_images(&e, vec![picture("img1")], &["img1"]).unwrap();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
+    assert!(e.rig.adapter.requests().is_empty());
+}
+
+#[test]
+fn image_a_token_the_app_does_not_hold_fails_the_turn() {
+    let e = env(vec![answer("ok")]);
+    e.rig.flags.vision.store(true, Ordering::SeqCst);
+    send_images(&e, vec![picture("nope")], &["nope"]).unwrap();
     assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
     assert!(e.rig.adapter.requests().is_empty());
 }

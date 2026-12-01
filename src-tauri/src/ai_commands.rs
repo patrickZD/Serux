@@ -421,6 +421,30 @@ impl TurnPort for AppPort {
         Ok(())
     }
 
+    fn audit_images(&self, images: &[serux_llm::ImageBlock]) -> Result<(), Refusal> {
+        let now = OffsetDateTime::now_utc();
+        for image in images {
+            let facts = chat_log::ImageFacts {
+                id: &image.id,
+                name: &image.name,
+                media_type: &image.media_type,
+                bytes: image.bytes,
+                sha256: &image.sha256,
+            };
+            let ctx = self.ids.ctx();
+            if self.registry.first_audit(&image.id, &self.conversation) {
+                let added = chat_log::image_added(self.env.conversation(), &ctx, now, &facts);
+                if let Err(refusal) = added {
+                    // Not written: the next send of this image writes it.
+                    self.registry.forget_audit(&image.id, &self.conversation);
+                    return Err(refusal_of(refusal));
+                }
+            }
+            chat_log::image_sent(self.env.conversation(), &ctx, now, &facts).map_err(refusal_of)?;
+        }
+        Ok(())
+    }
+
     fn record_response(&self, body: &serde_json::Value, usage: Option<&serde_json::Value>) {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
@@ -723,6 +747,22 @@ impl Outbound for AppOutbound {
         Ok(text)
     }
 
+    fn attachment_image(&self, id: &str) -> Result<serux_llm::ImageBlock, RefError> {
+        let (info, data) = self
+            .registry
+            .image_base64(id, &self.owner)
+            .map_err(|_| RefError::Unavailable)?;
+        Ok(serux_llm::ImageBlock {
+            id: info.token.clone(),
+            name: info.name.clone(),
+            media_type: info.media_type.to_owned(),
+            bytes: info.bytes,
+            sha256: info.sha256.clone(),
+            tokens: info.tokens(),
+            data: Arc::from(data),
+        })
+    }
+
     fn attachment_head(&self, id: &str) -> Result<serux_agent::file_ref::AttachHead, RefError> {
         let info = self
             .registry
@@ -789,6 +829,8 @@ impl AppOutbound {
                     self.attachment_head(&file.id)
                         .map_err(|_| PreviewError::Quote)?,
                 ),
+                // An image adds no text: the preview is of the redacted words.
+                Card::Image(_) => continue,
             });
         }
         let block = self.context(device).map(|i| prompt::context_block(&i));
@@ -965,6 +1007,7 @@ impl Providers for AppProviders {
             // Without an enabled search service the model must not see the web
             // tools (DESIGN.md 4.9.14). The conversation fixes this at its start.
             web_tools: crate::web_runtime::web_tools_on(home),
+            vision: e.vision,
         })
     }
 }
@@ -1061,6 +1104,22 @@ impl AiState {
         self.hub.get(key).map(|t| t.outbound.owner().to_owned())
     }
 
+    /// The model of the tab `key` and whether it takes images, for the check
+    /// when an image is added (ADR-0063 I3). `None`: no usable model.
+    pub fn vision_of(&self, key: &Key) -> Option<(String, bool)> {
+        let tab = self.hub.get(key)?;
+        let device = self.device_for(key)?;
+        tab.conversation.current_model(device.as_deref())
+    }
+
+    /// The tab the window last said it shows.
+    pub fn attach_target_key(&self) -> Key {
+        self.attach_target
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     /// The window's shown tab, where an OS file drop goes.
     pub fn set_attach_target(&self, key: Key) {
         *self.attach_target.lock().unwrap_or_else(|e| e.into_inner()) = key;
@@ -1128,10 +1187,24 @@ impl AiState {
         refs: Vec<Card>,
         confirm_large: bool,
     ) -> Result<(), OpError> {
+        self.send_tab_with_images(key, text, refs, confirm_large, Vec::new())
+    }
+
+    /// `send_tab` with the image tokens the person confirmed for this one
+    /// message. The app refuses an image card whose token is not in the list.
+    pub fn send_tab_with_images(
+        &self,
+        key: &Key,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+    ) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
         let device = self.device_for(key).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
-        tab.conversation.send(text, refs, device, confirm_large)
+        tab.conversation
+            .send_with_images(text, refs, device, confirm_large, confirmed_images)
     }
 
     /// The device a message of `key` is about (ADR-0062 B1, B2): for a tab,
@@ -1280,9 +1353,11 @@ mod commands {
         text: String,
         refs: Vec<Card>,
         confirm_large: bool,
+        confirmed_images: Option<Vec<String>>,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.send_tab(&key, text, refs, confirm_large)
+        let confirmed = confirmed_images.unwrap_or_default();
+        ai.send_tab_with_images(&key, text, refs, confirm_large, confirmed)
     }
 
     /// What the next `ai_send` with the same arguments would carry, redacted.

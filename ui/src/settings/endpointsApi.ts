@@ -24,6 +24,8 @@ export interface EndpointView {
   proxy: string | null;
   contextTokens: number | null;
   tools: ToolsState;
+  /** The model takes images (ADR-0063). */
+  vision: boolean;
   isDefault: boolean;
 }
 
@@ -48,6 +50,7 @@ export interface EndpointInput {
   effort: string | null;
   proxy: string | null;
   contextTokens: number | null;
+  vision: boolean;
   key: KeyChange;
 }
 
