@@ -30,7 +30,7 @@ product_version: v0.3.1
   - Verify：`DOCS`；`grep` 确认 ADR-0031 不再出现 `sessions/<session-id>/chats/` 和 `multi_chat`。
   - 依赖：T154。文件：`docs/decisions/`。规模：M。
 
-- [ ] **T156 原型：图 5 反馈与当前任务，图 12、图 25 去掉“v0.3 之后”**
+- [x] **T156 原型：图 5 反馈与当前任务，图 12、图 25 去掉“v0.3 之后”**
   - 验收：图 5 的回答下画三个反馈按钮、五个标签和备注框，输入框上方画“当前任务”一行（命令、目标、风险等级、已用时间、停止）和展开后的任务时间线；页签和 Skill 芯片旁的“v0.3 之后”去掉；图 12 的 Skill 项、图 25 的标题说明去掉“v0.3 之后”；深浅两个主题都画；颜色只用原型里的变量；说明文字只写要看什么（维护者“界面不放说明文字”的反馈）。
   - Verify：浏览器打开 `docs/mockups/serux-design.html`，两个主题各截一张图交给你；`DOCS`。
   - 依赖：T154、T155。文件：`docs/mockups/serux-design.html`。规模：M。

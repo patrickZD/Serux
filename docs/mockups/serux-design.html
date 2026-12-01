@@ -179,6 +179,23 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .feedback .fbtn.on{color:var(--r0);background:color-mix(in srgb,var(--r0) 14%,transparent)}
 .feedback .fbtn.no.on{color:var(--r3);background:color-mix(in srgb,var(--r3) 14%,transparent)}
 .feedback .ftag{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:1px 8px;font-size:10.5px;cursor:pointer}
+.feedback .fbtn.key.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.feedback .ftag.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.feedback .fb-br{flex-basis:100%;height:0}
+.feedback .fnote{flex:1 1 100%;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11.5px;color:var(--text);min-width:0}
+.feedback .fnote .cnt{margin-left:auto;color:var(--muted);font-size:10px;flex-shrink:0}
+.chat-tabs .ctab .dot.wait{background:var(--r2)}
+.curtask{display:flex;flex-direction:column;gap:4px;padding:6px 12px;border-top:1px solid var(--line);background:var(--panel2);font-size:11.5px;min-width:0}
+.curtask .l1,.curtask .l2{display:flex;align-items:center;gap:8px;min-width:0}
+.curtask .chev{color:var(--muted);flex-shrink:0;display:inline-flex}
+.curtask .nm{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.curtask .nm b{color:var(--accent);font-weight:600}
+.curtask .el{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.curtask .stopb{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;padding:2px 8px;border-radius:4px;border:1px solid color-mix(in srgb,var(--r3) 50%,transparent);color:var(--r3);background:transparent;font-size:11px;cursor:pointer}
+.curtask .cmd{font-family:"Cascadia Mono","Consolas",monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.curtask .cmd .k{color:var(--accent)} .curtask .cmd .n{color:var(--num)}
+.curtask .tg{color:var(--muted);flex-shrink:0}
+.curtask .rk{font:700 10.5px/1 "Cascadia Mono","Consolas",monospace;padding:2px 6px;border-radius:3px;border:1px solid currentColor;color:var(--r1);flex-shrink:0}
 .msg{margin-bottom:10px}
 .msg .who{color:var(--muted);font-size:11px;margin-bottom:2px}
 .cite{background:var(--cite);border-left:3px solid var(--accent);padding:6px 8px;margin:4px 0;font-size:12px;position:relative}
@@ -1101,11 +1118,11 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <div class="iconbtn" title="折叠 (Ctrl+])"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/></svg></div>
         </div>
       </div>
-      <div class="chat-tabs" title="v0.3 之后">
+      <div class="chat-tabs">
         <div class="ctab active" title="COM5 · eth 排查"><span class="dot ok"></span><span class="t"><span class="zh">COM5 · eth 排查</span><span class="en" style="display:none">COM5 · eth triage</span></span><span class="x">×</span></div>
         <div class="ctab" title="COM5 · BSP 固件升级"><span class="dot run"></span><span class="t"><span class="zh">COM5 · BSP 升级</span><span class="en" style="display:none">COM5 · BSP update</span></span><span class="x">×</span></div>
-        <div class="ctab" title="COM5 · 内核 panic 分析"><span class="dot"></span><span class="t">COM5 · panic #214</span><span class="x">×</span></div>
-        <div class="ctab-add" title="新建会话 (Ctrl+N)">+</div><div class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></div>
+        <div class="ctab" title="COM5 · 内核 panic 分析"><span class="dot wait"></span><span class="t">COM5 · panic</span><span class="x">×</span></div>
+        <div class="ctab-add" title="新建对话">+</div>
       </div>
       <div class="conv">
         <div class="msg user"><span class="cp" title="checkpoint · 10:04"></span><div class="who">FAE 2026-11-16 10:04:08</div><div><span class="zh">以太网 ping 网关 100% 丢包，查一下。</span><span class="en" style="display:none">Ethernet ping to gateway 100% loss.</span></div></div>
@@ -1126,7 +1143,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           </div>
           <div class="cite"><div class="src">COM5 · 14.02-17.05</div>ping -c3 10.0.12.1 → 100% loss</div>
           </div>
-          <div class="feedback"><span class="fbtn on" title="有帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2 10h3v12H2V10zm21 2a2 2 0 0 0-2-2h-6.3l.9-4.3v-.4A1.5 1.5 0 0 0 14.1 4L8 10.1V22h11a2 2 0 0 0 2-1.7l2-7.9V12z"/></svg></span><span class="fbtn no" title="没帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M22 14h-3V2h3v12zM1 12a2 2 0 0 0 2 2h6.3l-.9 4.3v.4A1.5 1.5 0 0 0 9.9 20l6.1-6.1V2H5a2 2 0 0 0-2 1.7L1 11.6V12z"/></svg></span><span class="ftag">根因准</span><span class="ftag">Skill 可复用</span></div>
+          <div class="feedback"><span class="fbtn on" title="有帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2 10h3v12H2V10zm21 2a2 2 0 0 0-2-2h-6.3l.9-4.3v-.4A1.5 1.5 0 0 0 14.1 4L8 10.1V22h11a2 2 0 0 0 2-1.7l2-7.9V12z"/></svg></span><span class="fbtn no" title="没帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M22 14h-3V2h3v12zM1 12a2 2 0 0 0 2 2h6.3l-.9 4.3v.4A1.5 1.5 0 0 0 9.9 20l6.1-6.1V2H5a2 2 0 0 0-2 1.7L1 11.6V12z"/></svg></span><span class="fbtn key" title="关键一步"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg></span><span class="fb-br"></span><span class="ftag on"><span class="zh">根因准</span><span class="en" style="display:none">Root cause right</span></span><span class="ftag"><span class="zh">步骤对</span><span class="en" style="display:none">Steps right</span></span><span class="ftag on"><span class="zh">Skill 可复用</span><span class="en" style="display:none">Skill reusable</span></span><span class="ftag"><span class="zh">模型错</span><span class="en" style="display:none">Model wrong</span></span><span class="ftag"><span class="zh">Skill 不适用</span><span class="en" style="display:none">Skill not applicable</span></span><span class="fb-br"></span><span class="fnote"><span class="zh">网口驱动版本不对</span><span class="en" style="display:none">Wrong NIC driver version</span><span class="cnt">8/200</span></span></div>
         </div>
 
         <div class="ask-card">
@@ -1189,6 +1206,9 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="timeline-title"><span class="zh">任务时间线</span><span class="en" style="display:none">Timeline</span> · eth-no-connectivity</div>
       <div class="events">
         <div class="ev">
+          <div class="ev-head"><div class="time">10:04:12</div><div class="body"><b>eth-no-connectivity</b><div class="sub">v1.2 · personal</div></div><div><span class="pill skill">skill</span></div></div>
+        </div>
+        <div class="ev">
           <div class="ev-head"><div class="time">2026-11-16 10:04:14</div><div class="body"><b>host_probe · routes</b><div class="sub"><span class="zh">本机 · 12ms</span><span class="en" style="display:none">host · 12ms</span></div></div><div><span class="pill host">host</span><span class="pill ok">ok</span></div></div>
           <div class="cmd-line">default via <span class="n">10.0.12.1</span> dev <span class="p">eno1</span></div>
           <div class="ev-actions">
@@ -1201,20 +1221,32 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <div class="cmd-line"><span class="k">ping</span> -c3 <span class="n">10.0.12.1</span></div>
           <div class="ev-actions">
             <span class="iconbtn" title="复制命令"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
-            <span class="iconbtn" title="粘贴到终端（不执行）"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span>
-            <span class="iconbtn" title="重新执行"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span>
-            <span class="iconbtn" title="下载事件 JSON"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+            <span class="iconbtn" title="跳到终端"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/></svg></span>
+            <span class="iconbtn" title="跳到对话"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
           </div>
         </div>
       </div>
       <div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div><div class="refchip" tabindex="0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><b>dmesg.txt</b><span class="rmeta">1,204 <span class="zh">行</span><span class="en" style="display:none">lines</span> · 96 KB</span></div></div>
+      <div class="curtask">
+        <div class="l1">
+          <span class="chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span>
+          <span class="nm"><b><span class="zh">当前任务</span><span class="en" style="display:none">Current task</span></b> · eth-no-connectivity</span>
+          <span class="el">0:07</span>
+          <span class="stopb" title="停止"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span>
+        </div>
+        <div class="l2">
+          <span class="cmd"><span class="k">ping</span> -c3 <span class="n">10.0.12.1</span></span>
+          <span class="tg"><span class="zh">SSH · 板子</span><span class="en" style="display:none">SSH · device</span></span>
+          <span class="rk">R1</span>
+        </div>
+      </div>
       <div class="composer">
         <div class="attl"><div class="attc"><div class="hd"><span class="src">thor-boot.log · 412,908 <span class="zh">行</span><span class="en" style="display:none">lines</span></span><span class="bt"><span class="zh">收起预览</span><span class="en" style="display:none">Hide preview</span></span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="meta"><span><span class="zh">字节</span><span class="en" style="display:none">Bytes</span> 39,845,888</span></div><pre class="pre">[    0.000000] Booting Linux on physical CPU 0x0
 [    0.000000] Linux version 6.8.12-rt (build@ci)
 [    0.412903] nvme nvme0: pci function 0000:01:00.0</pre></div><div class="attc"><div class="hd"><span class="src">uart-capture.txt · 3,087 <span class="zh">行</span><span class="en" style="display:none">lines</span></span><span class="bt"><span class="zh">预览原文</span><span class="en" style="display:none">Preview</span></span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="meta"><span><span class="zh">字节</span><span class="en" style="display:none">Bytes</span> 181,204</span></div></div></div>
         <div class="row1">
           <span class="chip on">qwen2.5-32b · 24 Skills ▾</span>
-          <span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span><span class="vnote"><span class="zh">24 Skills 为 v0.3 之后</span><span class="en" style="display:none">24 Skills: after v0.3</span></span>
+          <span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span>
         </div>
         <div class="ibox">
           <div class="text"><span class="zh">继续查链路，本机和板子对比看看</span><span class="en" style="display:none">Keep checking the link; compare host vs device</span></div>
@@ -1566,7 +1598,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="it"><b>/model</b><span><span class="zh">选择模型</span><span class="en" style="display:none">Choose a model</span></span></div>
       <div class="it"><b>/stop</b><span><span class="zh">停止当前回合</span><span class="en" style="display:none">Stop the current turn</span></span></div>
       <div class="it"><b>/help</b><span><span class="zh">显示命令说明</span><span class="en" style="display:none">Show command help</span></span></div>
-      <div class="gp">Skill · <span class="zh">适用于 thor-dev</span><span class="en" style="display:none">for thor-dev</span><span class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></span></div>
+      <div class="gp">Skill · <span class="zh">适用于 thor-dev</span><span class="en" style="display:none">for thor-dev</span></div>
       <div class="it"><b>/ethernet-link</b><span><span class="zh">以太网链路排查</span><span class="en" style="display:none">Ethernet link troubleshooting</span></span></div>
       <div class="it"><b>/thermal-check</b><span><span class="zh">温度与风扇排查</span><span class="en" style="display:none">Temperature and fan check</span></span></div>
       <div class="gp"><span class="zh">工作流与代理运行</span><span class="en" style="display:none">Workflows and agent runs</span><span class="vnote"><span class="zh">v0.3 之后</span><span class="en" style="display:none">after v0.3</span></span></div>
@@ -3198,7 +3230,7 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 </style>
 
 <h1><span class="zh">图 25  SSH 终端底部的只读镜像条</span><span class="en" style="display:none">Figure 25  The read-only mirror strip under an SSH terminal</span></h1>
-<p class="caption"><span class="zh">SSH 默认用独立的 exec 通道执行 AI 的命令，不写进你的终端。镜像条把它们的命令和输出实时显示在终端底部，只读，不进你的会话。v0.3 之后。</span><span class="en" style="display:none">The AI's commands run on their own exec channel and are not written to your terminal. The strip shows them with their output as they run. Read-only, outside your session. After v0.3.</span></p>
+<p class="caption"><span class="zh">SSH 默认用独立的 exec 通道执行 AI 的命令，不写进你的终端。镜像条把它们的命令和输出实时显示在终端底部，只读，不进你的会话。</span><span class="en" style="display:none">The AI's commands run on their own exec channel and are not written to your terminal. The strip shows them with their output as they run. Read-only, outside your session.</span></p>
 <div class="mrx">
   <div>
     <p class="cap"><span class="zh">执行中</span><span class="en" style="display:none">Running</span></p>
