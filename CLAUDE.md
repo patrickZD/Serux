@@ -121,7 +121,7 @@ pub fn decide(action: &AiAction, ctx: &PolicyContext) -> Verdict {
 - RL-05 停止和接管不等待 Agent 循环或模型。
 - RL-06 AI 侧出错不影响手动终端。`serux-transport`、`serux-term` 不依赖 `serux-agent`、`serux-llm`。
 - RL-07 SSH 主机密钥变化时阻止连接，等 FAE 确认。
-- RL-08 发往模型的内容先脱敏，脱敏出错不发。（原“`cloud` 端点首次外发要设备级确认”已由 ADR-0048 取消。）
+- RL-08 发往模型的文字内容先脱敏，脱敏出错不发；图片不能脱敏，只在 FAE 对这条消息里的这一张图片确认后发送，且只发给用户配置的端点（ADR-0063 I6）。（原“`cloud` 端点首次外发要设备级确认”已由 ADR-0048 取消。）
 - RL-09 结果按观测记录：没看到结束信号就是 `unknown` / `timed_out`，没有退出码不当作 0。
 - RL-10 先写审计再发字节。审计写不进去就拒绝 AI 动作。
 - RL-11 不向目标上传或安装任何东西。
