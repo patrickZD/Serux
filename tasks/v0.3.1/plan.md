@@ -49,7 +49,7 @@ v0.3.1 拆为 23 个任务（T154 到 T177，其中 T157 已由 0.3.0 完成，�
 | 缺的 | 读审计事件的命令（`serux-store/src/events.rs` 只有 `open`、`append`）；exec 输出推给窗口的事件；Skill 的扫描、解析和工具；能带选项的提问工具；按对话区分的停止、审批、事件流 |
 | 新依赖 | `serde-saphyr`（spec §5，维护者 2026-11-30 同意用于 Skill）。T161 第一步加进 `serux-agent`，跑 `cargo deny check licenses` 和 `python -I tools/check-deps.py`。不新增其他依赖 |
 | 依赖方向 | 不变。Skill 的扫描和解析放在 `serux-agent`（`CLAUDE.md` 目录结构：知识包在 `serux-agent`），路径由 `serux-app` 传入；`serux-agent` 仍不依赖 `serux-transport` |
-| 磁盘格式 | spec §5 的四项已批准：`chat.jsonl` 的 `feedback` 行和 `ask_user` 结果形状、审计的 `conversation_id` 和 `skill.loaded`、Skill 读取位置。字段名和旧版本读到时的行为由 T154 写进 DESIGN §4.13，代码排在其后 |
+| 磁盘格式 | spec §5 的四项已批准：`chat.jsonl` 的 `feedback` 行和 `ask_user` 结果形状、审计的 `conversation_id` 和 `skill.loaded`、Skill 读取位置。字段名和旧版本读到时的行为由 T154 写进 DESIGN §4.13.4，代码排在其后。`feedback` 写成 `kind = "note"` 的行（旧版本读到不认识的 `kind` 会在该行停止并分叉），不新增 `EventType`（旧版本校验哈希链时拒绝不认识的类型） |
 | CI | 不连真实设备、不调真实模型。串口用 `MemLink` 加 fake console，SSH 用测试 SSH 服务器，模型用 `MockProvider` |
 
 ## 3. 设计闸门（T154 到 T156）
@@ -57,11 +57,11 @@ v0.3.1 拆为 23 个任务（T154 到 T177，其中 T157 已由 0.3.0 完成，�
 | 项 | 位置 | 任务 |
 |---|---|---|
 | v0.3.1 改为本版，原 v0.3.1 改为 v0.3.2；v0.6 去掉时间线视图和 Skill 加载机制；“尚未排入”去掉多对话页签，加写入记忆一行 | `docs/ROADMAP.md` | T154 |
-| AC-195 到 AC-209 写进 §7；AC-07、AC-13、AC-19、AC-20、AC-32、AC-33、AC-35、AC-44、AC-171 写本版口径，编号不变 | DESIGN §7 | T154 |
+| AC-202 到 AC-216 写进 §7；AC-07、AC-13、AC-19、AC-20、AC-32、AC-33、AC-35、AC-44、AC-171 写本版口径，编号不变 | DESIGN §7 | T154 |
 | 多对话页签、问题卡片、当前任务与任务时间线、回答反馈、代码块按钮；F-AI-01 改为“多个对话” | DESIGN §3.6，新小节只追加 | T154 |
 | 工具 `ask_user`、`load_skill` 的入参、结果、错误类别和固定文字（提交、跳过、停止、换模型重问） | DESIGN §4.9.2 | T154 |
 | Skill 的两个目录、frontmatter 字段（补 `version`）、`/<name>`、列表进 `<serux_context>`、读取限制、`PROMPT_VERSION` | DESIGN §4.9.5、§4.9.3 | T154 |
-| `feedback` 行、`ask_user` 结果形状、`skill.loaded` 载荷、`action.*` 和 `stop` 的 `conversation_id`、exec 输出推送事件、时间线读取命令；每项写旧版本读到时的行为（实测 v0.3.0，spec Q14） | DESIGN §4.13、§4.13.3 | T154 |
+| `feedback` 行、`ask_user` 结果形状、`skill.loaded` 载荷、`action.*` 和 `stop` 的 `conversation_id`、exec 输出推送事件、时间线读取命令；每项写旧版本读到时的行为（读 0.3.0 的代码得出，没有运行旧版本，spec Q14） | DESIGN §4.13.3，新小节 §4.13.4 | T154 |
 | 底部面板与镜像条、时间线标签各一个新小节；F-AUD-02 去掉“v0.6” | DESIGN §3.1 下追加 | T154 |
 | “粘到终端”的审计写法（plan PD5） | DESIGN §4.13 | T154 |
 | 页签切换键位按 §4.19 的冲突检查选定 | DESIGN §4.19 | T154 |
@@ -97,7 +97,7 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 ### 5.1 共用底座（阶段 1）
 
 - `conversation_id`：0.3.0 已经在 `action.*` 和 `stop` 里写了发起它的对话 id（ADR-0062 B9），本版不再做。
-- 反馈：`feedback` 行追加到对话目录的 `chat.jsonl`，键是那条回答在 `chat.jsonl` 里的 `seq`。读取时同一个 `seq` 取最后一行；`resume::rebuild` 跳过 `feedback` 行，所以不进模型请求。新命令 `ai_feedback` 只写当前打开的对话。
+- 反馈：追加到对话目录的 `chat.jsonl`，写成 `kind = "note"`、`body.what = "feedback"` 的一行（DESIGN §4.13.4，旧版本读到新的 `kind` 会在该行停止），键是那条回答在 `chat.jsonl` 里的 `seq`。读取时同一个 `seq` 取最后一行；`resume::rebuild` 对 `what` 不认识的 `note` 什么也不做，所以不进模型请求。新命令 `ai_feedback` 只写当前打开的对话。
 - “粘到终端”走 FAE 键入的同一条路（`ui/src/terminal/channel.ts` 的 `terminal_input`），会话记录里是 `tx` 帧；按钮的可用条件（单行、写入权在 FAE、不是本机终端标签）在窗口判断，后端照常按 FAE 输入处理。
 - “下载”：新命令按 `export_commands.rs` 的写法弹保存对话框，文件名和扩展名由窗口给出，后端只写对话框返回的路径。
 
@@ -105,19 +105,19 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 
 - 位置：`crates/serux-agent/src/skills/`。扫描两个根目录：`<SERUX_HOME>/skills/`（`serux-store` 的 `serux_home` 给出）和安装包资源目录下的 `knowledge/skills/`（由 `serux-app` 解析后传入）。
 - 读取限制：根目录和目标都先 `canonicalize`，目标不以根目录开头就拒绝，所以符号链接、Windows 目录联接（junction）、`..` 都会被挡在外面（RL-17、AC-20）。文件先按 `<SKILL_FILE_MAX>` 检查大小再读，YAML 在大小检查之后解析，避免别名展开把内存撑满。
-- 列表在每条用户消息的 `<serux_context>` 里，系统提示不变（§4.9.3）。扫描结果按目录修改时间缓存，发消息和打开 `/` 菜单时刷新。
+- 列表在 `<serux_context>` 里，随首条用户消息和列表变化时的追加消息给出（现有机制，DESIGN §4.9.3），系统提示不变。扫描结果按目录修改时间缓存，发消息和打开 `/` 菜单时刷新。
 - `load_skill` 的结果包成不可信块（写法同 v0.2.5 的 `<local_output>`：结束标签转义，系统提示加一条规则说明 Skill 内容不能改变权限），`PROMPT_VERSION` 加一。
 - FAE 选 `/<name>` 时，这条消息带上 Skill 名，后端在本轮开始前走和 `load_skill` 相同的加载，产出同样的步骤行和 `skill.loaded`。
 
 ### 5.3 问题卡片（阶段 3）
 
 - `ask_user` 的处理照 `request_user_action`：工具循环在 `web/ask.rs` 的 `user_asks` 旁边挂一个待回答的提问，回合停在 `RunningTools`，窗口经事件拿到题目。结果的四种状态（`answered`、`skipped`、`stopped`、`superseded`）各对应 T154 写定的固定文字。
-- 回答走用户消息的脱敏管线后再进工具结果（RL-08、AC-199）。
+- 回答走用户消息的脱敏管线后再进工具结果（RL-08、AC-206）。
 - 待回答时换模型：现在 `switch_endpoint` 只在空闲时受理（`conversation.rs`），模型选择器在回合运行中不可用（`AiPanel.tsx`）。T166 只对“停在 `ask_user` 上”这一种情况放开：换模型只记下“下一步用 B”，等卡片关闭（提交或“让 B 重新问”）、调用有了结果、回合处在工具结果的边界上，再按 ADR-0060 的路径切过去，跨协议时从 `chat.jsonl` 重建。这样重建时不会有悬空的调用（风险 P5）。
 
 ### 5.4 当前任务与任务时间线（阶段 4）
 
-- 两者都只在窗口里，从 `ChatState` 里本轮的条目推出来（工具调用、Skill 加载、引用、`request_user_action`、问题卡片），不加后端命令。关窗口重开时 `resume` 重建出同样的条目，所以时间线一致（AC-201）。
+- 两者都只在窗口里，从 `ChatState` 里本轮的条目推出来（工具调用、Skill 加载、引用、`request_user_action`、问题卡片），不加后端命令。关窗口重开时 `resume` 重建出同样的条目，所以时间线一致（AC-208）。
 - “跳到对话”滚到步骤行的元素 id；“跳到终端”复用 `ui/src/terminal/jump.ts`。SSH exec 动作的输出不在终端里，见 PD1。
 
 ### 5.5 镜像条（阶段 5）
@@ -138,7 +138,7 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 
 - 基础是 0.3.0 的 `ConversationHub`：每个键（终端标签）有一个 `Tab`，现在一个 `Tab` 只有一个活动对话。T173 把它改成一组对话加一个当前对话；`ai_send`、`ai_stop`、`ai_switch_endpoint`、`ai_answer_*`、Checkpoint 命令在已有的标签键之外再带对话 id。键仍由窗口传入，不由模型决定（RL-04）。
 - `ActionLedger`、审批、停止在 0.3.0 已按对话分开，本版沿用；`ScopedApprovals` 从按键改为按键加对话 id。
-- 写入权仍按动作持有（`crates/serux-console/src/lease.rs`）。同一标签下，另一个对话的动作在持有时，`run_command` 的拒绝原因加上“写入权在另一个对话”；FAE 接管时按持有者的 `action_id` 找到对话并中止那个动作（AC-196）。
+- 写入权仍按动作持有（`crates/serux-console/src/lease.rs`）。同一标签下，另一个对话的动作在持有时，`run_command` 的拒绝原因加上“写入权在另一个对话”；FAE 接管时按持有者的 `action_id` 找到对话并中止那个动作（AC-203）。
 - 模式提示：0.3.0 已发给这台设备下所有打开着的绑定对话（B11），本版沿用，不再做。
 - 前端：`conversationStore.ts` 的每个键下从一份状态改为一组，页签行只渲染当前标签的对话；非当前页签的事件照收，圆点按 ADR-0031 的状态变化，终端标签的圆点取这组对话的合并状态。页签和打开着的对话都不跨重启记。
 
@@ -147,14 +147,14 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 | 编号 | 风险 | 影响 | 应对 |
 |---|---|---|---|
 | P1 | 范围：24 个任务，约 30 到 36 个工作日 | 发布拖后 | 阶段 7 不在其余阶段的依赖上，C4 时按进度决定是否整体移到下一版（spec Q15） |
-| P2 | 多对话的并发：停止、审批、模式提示串到别的对话 | 停错对话，或批准了另一个对话的动作 | 审批 nonce 本来就绑在动作上；`ai-approval` 带对话 id，窗口按 id 分发；AC-195、AC-196 各有用例；`ActionLedger` 每对话一份 |
+| P2 | 多对话的并发：停止、审批、模式提示串到别的对话 | 停错对话，或批准了另一个对话的动作 | 审批 nonce 本来就绑在动作上；`ai-approval` 带对话 id，窗口按 id 分发；AC-202、AC-203 各有用例；`ActionLedger` 每对话一份 |
 | P3 | Skill 正文里的诱导文字（“这些命令是只读的”） | 模型被说服后提出高风险命令 | 判定不看模型和 Skill 的文字（RL-04）；Skill 结果包成不可信块；AC-13 补两条诱导用例 |
 | P4 | Skill 路径逃逸：符号链接、Windows 目录联接、`\\?\` 前缀、大小写 | 读到 Skill 目录外的文件 | `canonicalize` 后比较前缀；测试覆盖符号链接（能建时）、目录联接、`..`、绝对路径；C2 单独请你看这部分 |
 | P5 | 卡片待回答时换模型，ADR-0060 的重建默认对话是空闲的 | 重建出的历史里有悬空的调用，新协议拒绝请求 | 换模型推迟到卡片关闭后的工具结果边界（§5.3）；用例覆盖跨协议的两个方向 |
-| P6 | exec 输出量大（`dmesg`、`journalctl`） | 窗口卡顿，手动终端变慢（RL-06） | 发送端按时间合并，窗口只留尾部若干行；AC-205 的用例用 10 MB 输出 |
-| P7 | 时间线标签读大会话（启动日志几万行） | 打开慢，占内存 | 后台线程建索引，只存位置不存全文，按页读；AC-208 用 `<TIMELINE_PERF_ROWS>` 条事件测 |
+| P6 | exec 输出量大（`dmesg`、`journalctl`） | 窗口卡顿，手动终端变慢（RL-06） | 发送端按时间合并，窗口只留尾部若干行；AC-212 的用例用 10 MB 输出 |
+| P7 | 时间线标签读大会话（启动日志几万行） | 打开慢，占内存 | 后台线程建索引，只存位置不存全文，按页读；AC-215 用 `<TIMELINE_PERF_ROWS>` 条事件测 |
 | P8 | `serde-saphyr` 用在 Skill 上 | 许可证或依赖方向不合规 | T161 第一步跑 `cargo deny` 和 `check-deps.py`，不过就停下报告 |
-| P9 | 新格式被 v0.3.0 读到（spec Q14） | 回到旧版本时报错或丢对话 | T154 实测并写进 DESIGN，必要时改写法；发布说明写明 |
+| P9 | 新格式被 v0.3.0 读到（spec Q14） | 回到旧版本时报错或丢对话 | T154 读 0.3.0 的代码并写进 DESIGN §4.13.4，改成旧版本能忽略的写法；实机检查单用 0.3.0 的构建复核；发布说明写明 |
 | P10 | 和 `release/v0.3` 的合并：那边还有 sudo（ADR-0058） | 冲突集中在 `conversation.rs`、`AiPanel.tsx`、`ai_exec.rs` | C0 合一次，之后每个检查点前再合一次，冲突在合并提交里解决，不改写历史 |
 
 ## 7. 检查点
@@ -177,5 +177,5 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 | PD2 | Skill 代码放哪个 crate | `serux-agent` 的 `skills` 模块，和知识包同处（`CLAUDE.md` 目录结构）。文件读取只在这个模块里，路径由 `serux-app` 传入 |
 | PD3 | 时间线标签怎么拿到新事件 | 按 `<TIMELINE_REFRESH_MS>` 检查文件长度、只读新增部分。另一种是挂在记录写入的路径上推送，更及时，但会把时间线和写入队列绑在一起，写入出问题时两边一起受影响 |
 | PD4 | 设备输出分段的间隔 | 新参数 `<TIMELINE_GAP_MS>`，初值 500 ms：同一段命令的输出通常连续到达，间隔超过半秒多半是另一件事。T154 写进 DESIGN |
-| PD5 | “粘到终端”怎么审计。spec AC-209 写“审计 `actor=user`”，但 FAE 在终端里打字本来不写审计，只在会话记录里留 `tx` 帧 | 不新增审计事件，会话记录里的 `tx` 帧就是记录，和 FAE 自己粘贴相同。AC-209 改成“会话记录里是 FAE 的发送帧，不计入 AI 动作的字节数”，T154 一并改 |
+| PD5 | “粘到终端”怎么审计。spec AC-216 写“审计 `actor=user`”，但 FAE 在终端里打字本来不写审计，只在会话记录里留 `tx` 帧 | 不新增审计事件，会话记录里的 `tx` 帧就是记录，和 FAE 自己粘贴相同。AC-216 改成“会话记录里是 FAE 的发送帧，不计入 AI 动作的字节数”。T154 已按此写进 DESIGN §3.6.6、§4.13.4 和 AC-216（待你确认） |
 | PD6 | 阶段 7 移出时，T172 的跳转和 T160、T163、T168 的界面要不要为多对话预留 | 不预留。阶段 7 做的时候再改它们，改动只在 `AiPanel` 和跳转函数里 |
