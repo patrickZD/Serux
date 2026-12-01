@@ -58,8 +58,8 @@ describe("live AI commands (T72 signatures, ADR-0062 keys)", () => {
     await liveAiApi.send("com:n60", "thor", "hi", []);
     await liveAiApi.send(null, null, "hello", []);
 
-    expect(invoke.mock.calls[0]?.[1]).toEqual({ key: "com:n60", device: "thor", text: "hi", refs: [], confirmLarge: false });
-    expect(invoke.mock.calls[1]?.[1]).toEqual({ key: null, text: "hello", refs: [], confirmLarge: false });
+    expect(invoke.mock.calls[0]?.[1]).toEqual({ key: "com:n60", device: "thor", text: "hi", refs: [], confirmLarge: false, confirmedImages: [] });
+    expect(invoke.mock.calls[1]?.[1]).toEqual({ key: null, text: "hello", refs: [], confirmLarge: false, confirmedImages: [] });
   });
 
   it("sends the reference numbers it is given, and nothing else about them", async () => {
@@ -67,7 +67,7 @@ describe("live AI commands (T72 signatures, ADR-0062 keys)", () => {
 
     await liveAiApi.send(null, "thor", "why", refs);
 
-    expect(invoke.mock.calls[0]?.[1]).toEqual({ key: null, device: "thor", text: "why", refs, confirmLarge: false });
+    expect(invoke.mock.calls[0]?.[1]).toEqual({ key: null, device: "thor", text: "why", refs, confirmLarge: false, confirmedImages: [] });
   });
 
   it("previews with the key", async () => {
