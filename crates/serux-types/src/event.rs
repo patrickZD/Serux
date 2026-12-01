@@ -96,6 +96,11 @@ pub enum EventType {
     /// this conversation (DESIGN.md 4.17.5, ADR-0064). Never holds a path.
     #[serde(rename = "attachment.added")]
     AttachmentAdded,
+    /// An image the person confirmed went out in a request to a model (DESIGN.md
+    /// 4.17.5, ADR-0063 I5). Written before the request is built; never holds
+    /// a path or pixels.
+    #[serde(rename = "attachment.sent")]
+    AttachmentSent,
 }
 
 /// One line of `events.jsonl`.
@@ -233,6 +238,7 @@ mod tests {
             "web.search",
             "web.fetch",
             "attachment.added",
+            "attachment.sent",
             "checkpoint.rollback",
         ];
         for name in names {

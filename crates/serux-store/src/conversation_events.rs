@@ -40,6 +40,7 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::CheckpointRollback
             // The files a message carries are the conversation's, with or without a device.
             | EventType::AttachmentAdded
+            | EventType::AttachmentSent
     )
 }
 
@@ -259,11 +260,17 @@ mod tests {
     #[test]
     fn an_attachment_event_belongs_to_the_conversation_and_chains() {
         assert!(is_conversation_event(EventType::AttachmentAdded));
+        assert!(is_conversation_event(EventType::AttachmentSent));
         let home = TempDir::new();
         let (dir, mut w) = fresh(&home);
         w.append(draft(
             EventType::AttachmentAdded,
             serde_json::json!({"attachment_id": "tok", "name": "boot.log", "bytes": 10, "lines": 2}),
+        ))
+        .unwrap();
+        w.append(draft(
+            EventType::AttachmentSent,
+            serde_json::json!({"attachment_id": "tok", "endpoint_id": "e", "model": "m"}),
         ))
         .unwrap();
         w.append(draft(EventType::LlmRequest, serde_json::json!({"turn": 1})))
@@ -272,6 +279,7 @@ mod tests {
 
         assert_eq!(verify(&log), Ok(()));
         assert!(log.contains("\"type\":\"attachment.added\""));
+        assert!(log.contains("\"type\":\"attachment.sent\""));
         // A reader that opens the log again continues the chain past the new type.
         drop(w);
         assert!(ConversationEvents::open(&dir.path, &dir.id).is_ok());

@@ -2,6 +2,7 @@
 
 pub mod action_output;
 pub mod attach;
+pub mod attach_image;
 mod attach_io;
 pub mod chat;
 pub mod checkpoint;
