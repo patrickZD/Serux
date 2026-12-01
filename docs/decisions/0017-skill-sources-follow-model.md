@@ -20,6 +20,8 @@ superseded_by: null
 
 `proposed`，2026-11-15。维护者评审意见：AI 对话框里本来就要选模型，Skill 和 Agent 的检索目录应该跟模型绑定，而不是单独一个抽屉。本 ADR 落实这一点。
 
+2026-12-02 注：v0.3.1 实现 Skill 加载的第一版，ADR-0065 在该版本范围内取代本 ADR 的三处：来源范围（不读 Claude Code、Codex、Cursor 目录）、模型选择器的来源徽章和来源开关（改为“模型名 · N Skills”加 Skill 列表，没有开关和 Skill Set 侧面板）、`list_skills` 限定在 Skill Set 范围内（本版没有 Skill Set，也不提供 `list_skills`）。Skill Set 数据模型、`ToolAdapter`、`profiles/tool-adapters.yaml`、内置三套 Skill Set、设备档案覆盖仍为 `proposed`，随 v0.6。
+
 ## 上下文与驱动因素
 
 - 本机已安装多种 Agent 工具，各有默认目录：Claude Code `~/.claude/skills/`、Codex `~/.agents/skills/`、Cursor `~/.cursor/agents/skills/`。社区在收敛到跨工具的 `.agents/skills/` 便携格式（见 [跨 Agent SKILL.md 实践](https://dev.to/tjsingh007/one-skillmd-every-agent-how-to-build-a-single-agent-skill-that-works-in-claude-code-codex-990)）。

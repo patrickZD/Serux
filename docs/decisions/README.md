@@ -49,7 +49,7 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0028](0028-title-bar-and-window-chrome.md) | 自绘标题栏与窗口外壳 | proposed | 2026-11-15 |
 | [ADR-0029](0029-network-capability.md) | 联网能力分层与未来扩展口子 | proposed | 2026-11-15 |
 | [ADR-0030](0030-checkpoint-rollback.md) | 对话 Checkpoint 与回退（三级作用域；`conv` 作用域 accepted，`local`、`full` 仍 proposed） | accepted | 2026-11-26 |
-| [ADR-0031](0031-concurrent-sidebar-chats.md) | 侧栏多并发 AI 会话（chat-tabs） | proposed | 2026-11-16 |
+| [ADR-0031](0031-concurrent-sidebar-chats.md) | 同一终端标签下的多个 AI 对话（侧栏页签）：存储沿用 `conversations/`，写入权按动作持有，键位和开关按 v0.3.1 修订（取代原稿的接管方案） | accepted | 2026-11-16 |
 | [ADR-0032](0032-keyboard-shortcuts.md) | 快捷键机制（命令注册表 + 作用域分派） | proposed | 2026-11-16 |
 | [ADR-0033](0033-pwsh-native-embed.md) | PowerShell 本机终端走原生 PTY，不自制输入 | proposed | 2026-11-16 |
 | [ADR-0034](0034-selection-ask-ai-scope.md) | 选中即问 AI 的作用范围（终端输出类区域，非输入框；v0.3 内联对话口径） | accepted | 2026-11-26 |
@@ -83,3 +83,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0062](0062-conversation-bound-to-a-terminal-tab.md) | AI 对话绑定一个终端标签：AI 只读写这一个连接，切换标签侧栏跟着换，没有标签或本机终端用通用对话（修订 DESIGN §3.6 方案 A） | proposed | 2026-11-30 |
 | [ADR-0063](0063-images-in-ai-chat.md) | AI 对话里的图片：0.3.0 收 PNG、JPEG、WebP、GIF，发送前按消息弹确认框列出每张图，端点声明 `vision`，像素不落盘（RL-08 措辞已限定） | accepted | 2026-12-01 |
 | [ADR-0064](0064-attachment-file-access.md) | 附件文件的访问规则：Rust 持有文件、窗口只拿令牌，大文件按需读（128 MiB 上限，消息里只放开头 40 行） | proposed | 2026-11-30 |
+| [ADR-0065](0065-skill-loading-first-version.md) | Skill 加载第一版：个人和内置两个目录、`/<name>`、`load_skill`、列表进 `<serux_context>`、不读 `risk_hint`（部分取代 ADR-0015、ADR-0017） | proposed | 2026-12-02 |

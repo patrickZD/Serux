@@ -25,7 +25,7 @@ product_version: v0.3.1
   - Verify：`DOCS`；`grep -o "AC-20[2-9]\|AC-21[0-6]"` 对照 spec §4.2 逐条；§4.13.4 的“旧版本读到时”每一格都能对到一个 0.3.0 的源文件和函数。用 0.3.0 构建的复核排在实机检查单（T177）。
   - 依赖：无。文件：`docs/DESIGN.md`、`docs/ROADMAP.md`。规模：L（文档为主，含读一遍 0.3.0 的读取代码）。
 
-- [ ] **T155 ADR：修订 ADR-0031；新增 Skill 加载第一版**
+- [x] **T155 ADR：修订 ADR-0031；新增 Skill 加载第一版**
   - 验收：ADR-0031 按 spec §3.1.1 改写存储路径、`conversation_id`、写入权按动作持有、键位，去掉开关和改名，改正旧章节号，状态改为 `accepted`；新 ADR 写明 scope、两个目录、`/<name>`、列表进 `<serux_context>`、`load_skill`、读取限制、不读 `risk_hint`、失败情况和验证方式；ADR-0015、ADR-0017 注明被它取代的段落，其余仍为 `proposed`；索引 `docs/decisions/README.md` 更新。
   - Verify：`DOCS`；`grep` 确认 ADR-0031 不再出现 `sessions/<session-id>/chats/` 和 `multi_chat`。
   - 依赖：T154。文件：`docs/decisions/`。规模：M。
