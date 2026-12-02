@@ -104,7 +104,8 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 ### 5.2 Skill（阶段 2）
 
 - 位置：`crates/serux-agent/src/skills/`。扫描两个根目录：`<SERUX_HOME>/skills/`（`serux-store` 的 `serux_home` 给出）和安装包资源目录下的 `knowledge/skills/`（由 `serux-app` 解析后传入）。
-- 读取限制：根目录和目标都先 `canonicalize`，目标不以根目录开头就拒绝，所以符号链接、Windows 目录联接（junction）、`..` 都会被挡在外面（RL-17、AC-20）。文件先按 `<SKILL_FILE_MAX>` 检查大小再读，YAML 在大小检查之后解析，避免别名展开把内存撑满。
+- 格式遵循 Agent Skills 规范（DESIGN §4.9.5）：`name` 只含 `a-z0-9-`、最多 64 字符、等于目录名，`description` 最多 1024 字符，版本读 `metadata.version`，其余字段忽略；重名时个人目录覆盖内置目录，按目录判定。
+- 读取限制：根目录、Skill 目录和目标都先 `canonicalize`，目标不以根目录开头就拒绝，所以符号链接、Windows 目录联接（junction）、`..` 都会被挡在外面（RL-17、AC-20）。文件先按 `<SKILL_FILE_MAX>` 检查大小再读，YAML 在大小检查之后解析，避免别名展开把内存撑满。
 - 列表在 `<serux_context>` 里，随首条用户消息和列表变化时的追加消息给出（现有机制，DESIGN §4.9.3），系统提示不变。扫描结果按目录修改时间缓存，发消息和打开 `/` 菜单时刷新。
 - `load_skill` 的结果包成不可信块（写法同 v0.2.5 的 `<local_output>`：结束标签转义，系统提示加一条规则说明 Skill 内容不能改变权限），`PROMPT_VERSION` 加一。
 - FAE 选 `/<name>` 时，这条消息带上 Skill 名，后端在本轮开始前走和 `load_skill` 相同的加载，产出同样的步骤行和 `skill.loaded`。

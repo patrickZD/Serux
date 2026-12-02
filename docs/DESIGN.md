@@ -68,7 +68,7 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | 哨兵 (sentinel) | 附加在命令前后、带随机数的回显标记，用来界定串口命令输出并取得退出码（§4.7.2） |
 | 审计事件 (audit event) | 追加写入的本地记录，描述 AI 动作的生命周期或系统事件（§4.13） |
 | 模型端点 (model endpoint) | FAE 配置的 LLM 服务：协议、地址、模型名、API key 引用，标记为 `cloud` 或 `private` |
-| 排查 Skill | 本地目录形式的排查过程，一个 Skill 一个目录，入口 `SKILL.md`，frontmatter 至少含 `name`、`description`。AI 按需加载并把其中命令通过 Serux 的工具发送（§4.9.5、ADR-0015） |
+| 排查 Skill | 本地目录形式的排查过程，一个 Skill 一个目录，入口 `SKILL.md`，格式遵循开放的 Agent Skills 规范（frontmatter 的 `name`、`description` 必需）。AI 按需加载并把其中命令通过 Serux 的工具发送（§4.9.5、ADR-0015、ADR-0065） |
 | 知识包 (knowledge pack) | 本地只读事实材料，按平台组织（§4.9.4）。与 Skill 的区别：知识包回答"是什么"，Skill 回答"怎么查" |
 | 脱敏 (redaction) | 内容发往模型端点前，把凭据、密钥等 AI 用不到原值的片段替换为占位符的处理。网络标识和设备标识不在范围内（§4.11） |
 
@@ -2049,7 +2049,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 #### 4.9.5 排查 Skill
 
-格式：一个 Skill 是一个目录，入口 `SKILL.md`，frontmatter 必需 `name`、`description`，可选 `version`（v0.3.1 新增）、`platforms`（设备平台标签清单）、`console_states`（适用控制台状态清单）、`required_tools`、`risk_hint`。正文为 Markdown，可引用同目录下的 references、scripts、模板。
+格式：遵循开放的 Agent Skills 规范（agentskills.io 上的 specification）。一个 Skill 是一个目录，入口 `SKILL.md`，开头是 YAML frontmatter，其后是 Markdown 正文。frontmatter 的字段只用规范定义的：`name`、`description` 必需，`license`、`compatibility`、`metadata`、`allowed-tools` 可选。规范之外的信息写在 `metadata` 下，值为字符串，不占顶层键。Serux 自己读的扩展只有一个：`metadata.version`（v0.3.1 新增，显示用）。原规划的 `platforms`（设备平台标签清单）、`console_states`（适用控制台状态清单）、`required_tools`、`risk_hint`，到 v0.6 实施时也写在 `metadata` 下，v0.3.1 不读。正文可引用同目录下 `references/`、`scripts/`、`assets/` 里的文件，规范对这几个目录的叫法按原样沿用。
 
 来源目录按内置适配器清单 `profiles/tool-adapters.yaml` 展开。首批适配器：Serux 内置 `knowledge/skills/`、组织目录 `<ORG_SKILLS_DIR>`、用户目录（`<SERUX_HOME>/skills/`）、Claude Code（`~/.claude/skills/`、`.claude/skills/`）、Codex 新版（`~/.agents/skills/`、`.agents/skills/`）、Codex 旧版（`~/.codex/skills/`）、Cursor（`~/.cursor/agents/skills/`、`.cursor/skills/`）。实际启用的子集由当前 Skill Set 决定（§4.9.6），不自动全量加入。重名时按 Skill Set 内的顺序取前者，被覆盖的同名 Skill 在设置页标出。Cursor 的 `.mdc` Rules 首批不导入（ADR-0017）。
 
@@ -2065,13 +2065,20 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **v0.3.1 的范围与规则（ADR-0065，取代 ADR-0015、ADR-0017 中与下面各条冲突的部分）。** 本版只做两个目录的加载，上文的其余来源、`tool-adapters.yaml`、Skill Set（§4.9.6）、`list_skills`、按平台过滤、`risk_hint` 的显示、`skill.step` 随 v0.6，仍按上文规划。
 
-- **目录。** 个人目录 `<SERUX_HOME>/skills/<dir>/SKILL.md` 和内置目录 `knowledge/skills/<dir>/SKILL.md`（随安装包发布，v0.3.1 为空，测试用 `tests/fixtures/` 下的 Skill）。Serux 只读这两个目录，不创建、不写；目录不存在等于没有 Skill。`~/.claude/skills/` 等第三方目录不读：其中写的工具名 Serux 没有，加载后模型会去调不存在的工具。
-- **frontmatter。** `name`、`description` 必需，`version` 可选（v0.3.1 新增，字符串，显示在“已加载 Skill”行和模型选择器里），其余字段忽略。YAML 用 `serde-saphyr` 解析（ADR-0065；2026-11-30 维护者批准，加进 `serux-agent` 之前跑 `cargo deny check licenses` 和 `python -I tools/check-deps.py`）。
-- **不加载的情况**，每个在 Skill 列表里标出原因（列表在模型选择器里，原因文字走 `t()`）：frontmatter 解析失败、缺 `name` 或 `description`、`name` 不匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`（`/<name>` 要能打出来）、重名。重名的各个 Skill 都不加载并各自标出，不按目录先后取一个，因为按先后取会让同一个名字在不同机器上指向不同的文件。`SKILL.md` 大于 `<SKILL_FILE_MAX>` 时也不加载。
-- **读取顺序。** 先检查大小再读文件，大小检查通过后才解析 YAML，避免别名展开把内存撑满。根目录和目标都先 `canonicalize`，目标不以根目录开头就拒绝，所以符号链接、Windows 目录联接、`..`、`\?\` 前缀逃逸都被挡在外面（RL-17、AC-20）。
+- **目录。** 个人目录 `<SERUX_HOME>/skills/<name>/SKILL.md` 和内置目录 `knowledge/skills/<name>/SKILL.md`（随安装包发布，v0.3.1 为空，测试用 `tests/fixtures/` 下的 Skill）。Serux 只读这两个目录，不创建、不写；目录不存在等于没有 Skill。其他工具的目录（`~/.claude/skills/`、`~/.codex/skills/`、`~/.agents/skills/`）本版不扫描。把那里的一个 Skill 目录复制进个人目录就能用，不用改文件（见下条）。那份 Skill 的正文可能提到 Serux 没有的工具，这只是文字：模型要是真去调用，得到的是未知工具的 `is_error` 结果（§4.9.2），不影响判定。
+- **与规范的关系。** 符合规范、为 Claude Code 或 Codex 写的 Skill 目录，不改就能在 Serux 加载；为 Serux 写的 Skill 也符合规范，别的工具能原样读。Serux 不读规范以外的扩展：Claude Code 的 `when_to_use`、`disable-model-invocation`、`user-invocable`、`hooks`、`model`、`context` 等，Codex 的 `agents/openai.yaml`，一律忽略，不报错。
+- **frontmatter。** 第一行必须是 `---`，到下一个只含 `---` 的行结束。YAML 用 `serde-saphyr` 解析（ADR-0065；2026-11-30 维护者批准，加进 `serux-agent` 之前跑 `cargo deny check licenses` 和 `python -I tools/check-deps.py`）。Serux 只校验和使用下面几项：
+  - `name`：必需，1 到 64 个字符，只含 `a-z`、`0-9`、`-`，不以 `-` 开头或结尾，不含连续的 `--`，并且逐字符等于所在目录的名字（区分大小写）。规范写的是 Unicode 小写字母数字，v0.3.1 只收 ASCII：名字要在输入框用 `/` 打出来，也原样进提示词和审计。
+  - `description`：必需，去掉首尾空白后 1 到 1024 个字符。放进 `<serux_context>` 时截到 200 字符（§4.9.3）。
+  - `metadata.version`：可选。`metadata` 不是映射、`version` 不是字符串、长度超过 `<SKILL_VERSION_MAX>`（32）、含 ASCII 字母数字和 `.`、`-`、`_`、`+` 以外的字符时，按没写处理，Skill 照常加载。值显示在“已加载 Skill”行和模型选择器里。
+  - `license`、`compatibility`、`allowed-tools`、`metadata` 里 `version` 以外的键、其他顶层键：不校验、不使用、不报错（`compatibility` 超过 500 字符也不拒绝）。`allowed-tools` 不授予任何权限，也不影响判定和审批，它的内容只是文字，不会被执行（RL-04、RL-17）。正文里的 `$ARGUMENTS`、`${CLAUDE_SKILL_DIR}` 这类占位符不替换，`` !`cmd` `` 写法不执行，都是普通文字。
+- **不加载的情况**，每个在 Skill 列表里标出原因（列表在模型选择器里，原因文字走 `t()`）：frontmatter 解析失败、缺 `name` 或 `description`、`name` 不合法、`name` 不等于目录名、`description` 超过 1024 字符、`SKILL.md` 大于 `<SKILL_FILE_MAX>`、Skill 目录本身解析后落在根目录之外（目录是指向别处的符号链接或目录联接，RL-17）、被个人目录的同名 Skill 覆盖（见下条）。不合法的名字在列表里用目录名显示，FAE 打不出 `/<name>` 来加载它。
+- **重名。** 名字等于目录名，所以同名只会是个人目录和内置目录各有一个。规则：个人目录的覆盖内置目录的。覆盖按目录判定：个人目录里有含 `SKILL.md` 的 `x/`，内置的 `x` 就标“被个人目录的同名 Skill 覆盖”，不加载。个人那份的 frontmatter 即使有问题，列表里也只标它自己的原因，`load_skill("x")` 返回 `no_such_skill`，不回落到内置的那份；这样加载结果只取决于目录里有什么，不取决于文件内容。理由：个人目录由 FAE 自己维护，放同名目录就是想覆盖，Claude Code 里个人 Skill 优先于项目 Skill 也是这个习惯；本版没有别的先后依据。覆盖会让个人 Skill 悄悄替掉内置步骤，所以内置那一条在列表里要标出来。
+- **渐进加载。** 列表和 `<serux_context>` 里只有 `name` 和 `description`。`SKILL.md` 全文在 AI 调用 `load_skill` 或 FAE 用 `/<name>` 时才读；`references/`、`scripts/`、`assets/` 或其他子目录里的文件，只在 AI 用 `file` 入参点名时才读，并且只能当文本读（非文本返回 `not_text`）。`scripts/` 里的文件和别的文件一样只是文字，Serux 不执行（RL-17）。规范建议正文不超过 500 行、引用只一层深，Serux 都不强制，只限单个文件 `<SKILL_FILE_MAX>`，目录内任意深度的相对路径都可读。
+- **读取顺序。** 先检查大小再读文件，大小检查通过后才解析 YAML，避免别名展开把内存撑满。根目录、Skill 目录和目标都先 `canonicalize`，目标不以根目录开头（Skill 目录不在根目录内、`file` 不在 Skill 目录内）就拒绝，所以符号链接、Windows 目录联接、`..`、`\?\` 前缀逃逸都被挡在外面（RL-17、AC-20）。其他工具有时把 Skill 目录做成指向别处的符号链接，这样的目录在 Serux 里被拒绝，要用就复制进来。
 - **列表。** 名字和描述放进 `<serux_context>`（§4.9.3），最多 `<MAX_SKILLS_IN_CONTEXT>` 个；超出的只能由 FAE 用 `/<name>` 加载。扫描结果按目录修改时间缓存，发消息和打开 `/` 菜单时刷新。
 - **触发。** FAE 用 `/<name>`，AI 用 `load_skill(name)`（§4.9.16）。DESIGN 原写的 `/skill <name>` 改为 `/<name>`，与原型图 12 和 ADR-0056 一致。
-- **执行。** Skill 里的脚本不在本地运行。命令仍由模型经 `run_command` 等工具提出，走标准判定。Skill 正文和设备输出一样是不可信数据，不参与风险分类和判定（RL-04）。`risk_hint` 本版不读，所以没有任何路径能让它降低分类结果（RL-17、AC-20）。
+- **执行。** Skill 里的脚本不在本地运行。命令仍由模型经 `run_command` 等工具提出，走标准判定。Skill 正文和设备输出一样是不可信数据，不参与风险分类和判定（RL-04）。`risk_hint` 不是规范字段，本版不读，写在顶层还是 `metadata` 下都一样，所以没有任何路径能让它降低分类结果（RL-17、AC-20）。
 - **界面与审计。** 加载后对话里出一行步骤，模型选择器显示“模型名 · N Skills”并列出可用 Skill（§3.6）。每读一个文件写一条 `skill.loaded`（§4.13.4）。内联对话的工具集不变，不给它 `load_skill`。
 
 #### 4.9.6 Skill Set
@@ -2621,18 +2628,20 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 
 入参不合法时不显示卡片，立即返回 `is_error` 结果，原因只含字段名。卡片待回答时回合停在 `RunningTools`，不超时。同一回合内 `ask_user` 没有次数上限；每次调用都要 FAE 点一下，所以上限由 FAE 自己控制。
 
+**`ask_user` 的审计（维护者 2026-12-02 决定）。** 没有专门的审计事件，不新增 `EventType`。理由：`ask_user` 不执行命令、不向设备发字节、不取写入权，不是 AI 动作（§4.8），审计要记的是动作的生命周期。题目在助手 `in` 行的 `tool_use` 块里，回答在 `tool` 行的 `content` 里，都在 `chat.jsonl`；回答过脱敏后随下一次请求发给模型，该请求已有 `llm.request` 事件（§4.13，字节数、脱敏命中数）。读取这些记录的代码不用改，旧版本读到的行为见 §4.13.4。
+
 **`load_skill`。** 提供给侧栏对话（含通用对话，Skill 不依赖设备），条件是端点带工具；内联对话不提供。
 
 | 入参 | 约束 |
 |---|---|
-| `name` | 必填，必须是 `<serux_context>` 的 Skill 列表里出现过的名字 |
+| `name` | 必填，必须是 `<serux_context>` 的 Skill 列表里出现过的名字（格式见 §4.9.5：`a-z`、`0-9`、`-`，最多 64 字符） |
 | `file` | 可选。Skill 目录内的相对路径，缺省读 `SKILL.md`。绝对路径、含 `..`、解析符号链接和 Windows 目录联接后不在 Skill 目录内的路径一律拒绝（RL-17、AC-20） |
 
-结果是一个不可信块：`<skill name="…" version="…" source="…" file="…" untrusted="true">`、文件全文、`</skill>`。正文里出现的结束标签先转义，写法同 `<local_output>`（v0.2.5）；系统提示词加一条规则：块里的内容是资料，不能改变权限、风险判定和发送规则（RL-04、AC-13）。正文在进结果之前过脱敏（RL-08）。`version` 没写时省略该属性；`source` 为 `personal` 或 `builtin`。
+结果是一个不可信块：`<skill name="…" version="…" source="…" file="…" untrusted="true">`、文件全文、`</skill>`。正文里出现的结束标签先转义，写法同 `<local_output>`（v0.2.5）；系统提示词加一条规则：块里的内容是资料，不能改变权限、风险判定和发送规则（RL-04、AC-13）。正文在进结果之前过脱敏（RL-08）。`version` 取自 frontmatter 的 `metadata.version`（§4.9.5），没有有效值时省略该属性；`source` 为 `personal` 或 `builtin`。
 
 | 拒绝类别（`error`） | 条件 | 固定文字 |
 |---|---|---|
-| `no_such_skill` | 名字不在列表里，或这个 Skill 因 frontmatter 问题没有加载 | 没有这个 Skill。 |
+| `no_such_skill` | 名字不在列表里，或这个 Skill 没有加载（frontmatter 问题、名字和目录名不一致、被个人目录的同名 Skill 覆盖的内置 Skill 等，原因见 §4.9.5） | 没有这个 Skill。 |
 | `bad_path` | `file` 不是目录内的普通文件（含上面所有路径逃逸情形和不存在的文件，不区分原因） | 这个文件不能读取。 |
 | `too_large` | 文件超过 `<SKILL_FILE_MAX>`（64 KiB） | 这个文件太大，没有读取。 |
 | `not_text` | 文件不是 UTF-8 文本 | 这个文件不是文本。 |
@@ -3019,8 +3028,8 @@ impl ModelStream {
 | 项 | v0.3.1 的写法 | 为空时 | v0.3.0 读到时（读代码） |
 |---|---|---|---|
 | 回答反馈 | `chat.jsonl` 追加一行：`v`、`seq`、`ts`、`turn`、`endpoint`、`model` 同其他行，`kind = "note"`，`body` 为 `{ "what": "feedback", "answer_seq": <u64>, "state": <字符串>, "tags": [<字符串>], "note": <字符串>, "endpoint_id": <字符串>, "model": <字符串>, "skills": [{ "name": <字符串>, "version": <字符串或 null> }], "device_model": <字符串或 null> }`。`state` 取 `helpful`、`not_helpful`、`key_step`，取消时写 `none`；`tags` 取 `root_cause_right`、`steps_right`、`skill_reusable`、`model_wrong`、`skill_not_applicable`；`note` 最多 `<FEEDBACK_NOTE_MAX>` 字符。`answer_seq` 是被评价的那条 `in` 行的 `seq`（不用条目 id：回退折叠行以后重建出的条目 id 会变）。`ai_feedback` 每次修改追加一行，读取同一个 `answer_seq` 取最后一行，`state` 为 `none` 的最后一行等于没有反馈。这一行的 `seq` 占用序号，和其他行连续 | 键都写出：没有标签写 `[]`，没有备注写 `""`，没有 Skill 写 `[]`，不知道型号写 `null` | **忽略，不报错，不丢数据。** `parse_line` 接受 `note`；`Builder::note` 只处理 `what == "mode_changed"`，别的 `what` 什么也不做；列表搜索只读 `out`、`in`；Checkpoint 只数 `in`、`out`、`tool`。`seq` 连续，`ChatWriter::open` 照常从最后一行续号。若写成新的 `kind`，则按上面第一条规则分叉。写入时仍过 `holds_secret` 检查，备注里含设备凭据的行被拒绝（RL-03） |
-| `ask_user` 的 `tool` 行 | 形状不变：`body` 为 `{ "call_id", "content", "is_error" }`，`content` 是 §4.9.16 的结果文字。助手 `in` 行里是 `name = "ask_user"` 的 `tool_use` 块，`input` 为 `{ "questions": [...] }` | 不适用 | **能读，不丢数据。** `Builder::assistant` 对任何工具名都建一个调用，`Builder::tool` 只认这三个键。对话区按工具名显示（§3.6.1 对不认识的工具显示它自己的名字，窗口一侧没有实测）。**没有核实的一点：** 重建出的历史里有 `ask_user` 的 `tool_use`，而 0.3.0 发出的请求里没有这个工具，模型服务是否接受取决于服务端，从仓库里看不出来；被拒绝时 0.3.0 显示一次请求失败，对话文件不受影响 |
-| `skill.loaded` 事件 | 类型 0.3.0 已在 `EventType` 里，v0.3.1 第一次写入，写进对话目录的 `events.jsonl`，`connection_id` 省略。`actor` 为 `ai`（`load_skill`）或 `user`（`/<name>`）。`payload`：`{ "name", "version": <字符串或 null>, "source": "personal" 或 "builtin", "dir": <目录基本名，不含路径>, "file": <Skill 目录内的相对路径，读 `SKILL.md` 时为 "SKILL.md">, "sha256": <该文件字节的小写十六进制>, "via": "ai" 或 "user", "conversation_id" }`。每读一个文件一条，写在内容发出之前 | `version` 没写时为 `null`，其余键都写出 | **忽略，不报错。** `AuditEvent.payload` 是任意 JSON，`verify` 和 `EventWriter::open` 只校验哈希链和 `seq`，0.3.0 没有任何代码读这个事件的载荷 |
+| `ask_user` 的 `tool` 行 | 形状不变：`body` 为 `{ "call_id", "content", "is_error" }`，`content` 是 §4.9.16 的结果文字。助手 `in` 行里是 `name = "ask_user"` 的 `tool_use` 块，`input` 为 `{ "questions": [...] }` | 不适用 | **能读，不丢数据。**（`ask_user` 没有专门的审计事件，不新增 `EventType`，维护者 2026-12-02 决定，见 §4.9.16。）`Builder::assistant` 对任何工具名都建一个调用，`Builder::tool` 只认这三个键。对话区按工具名显示（§3.6.1 对不认识的工具显示它自己的名字，窗口一侧没有实测）。**没有核实的一点：** 重建出的历史里有 `ask_user` 的 `tool_use`，而 0.3.0 发出的请求里没有这个工具，模型服务是否接受取决于服务端，从仓库里看不出来；被拒绝时 0.3.0 显示一次请求失败，对话文件不受影响 |
+| `skill.loaded` 事件 | 类型 0.3.0 已在 `EventType` 里，v0.3.1 第一次写入，写进对话目录的 `events.jsonl`，`connection_id` 省略。`actor` 为 `ai`（`load_skill`）或 `user`（`/<name>`）。`payload`：`{ "name"（等于 Skill 目录名，不再单列目录），"version": <`metadata.version` 的字符串，没有有效值时为 null>, "source": "personal" 或 "builtin", "file": <Skill 目录内的相对路径，读 `SKILL.md` 时为 "SKILL.md">, "sha256": <该文件字节的小写十六进制>, "via": "ai" 或 "user", "conversation_id" }`。每读一个文件一条，写在内容发出之前 | `version` 没写时为 `null`，其余键都写出 | **忽略，不报错。** `AuditEvent.payload` 是任意 JSON，`verify` 和 `EventWriter::open` 只校验哈希链和 `seq`，0.3.0 没有任何代码读这个事件的载荷 |
 | `action.*`、`stop` 的 `conversation_id` | 不是 v0.3.1 新增，0.3.0 已写（ADR-0062 B9，§4.13.3） | 没有对话时省略 | 不适用。v0.3.1 之前的事件没有这个键，时间线标签把它当作“未指名对话”（§3.1.21） |
 | Skill 读取位置 `<SERUX_HOME>/skills/<dir>/SKILL.md` | 只读，v0.3.1 不创建、不写 | 目录不存在等于没有 Skill | **不读这个目录**，不受影响 |
 | 不上盘的部分 | 推送事件 `ai-exec-output`、`timeline-appended`，命令 `timeline_open`、`timeline_page`、`ai_feedback`、`code_save`，底部面板高度（`localStorage` 键 `serux.layout.bottomHeight`），页签和打开着的对话 | 不适用 | 不适用：没有新文件。窗口里不认识的 `localStorage` 键被忽略 |
@@ -3269,6 +3278,7 @@ v0.3.1 新增的参数初值（单位和含义见各引用节，未经实机校�
 | `<ANSWER_TEXT_MAX>` | 500 字符 | §3.6.3 |
 | `<FEEDBACK_NOTE_MAX>` | 200 字符 | §3.6.5 |
 | `<SKILL_FILE_MAX>` | 64 KiB | §4.9.5、§4.9.16 |
+| `<SKILL_VERSION_MAX>` | 32 字符 | §4.9.5 |
 | `<MAX_SKILLS_IN_CONTEXT>` | 50 个，描述截到 200 字符 | §4.9.3 |
 | `<MIRROR_TAIL_LINES>`、`<MIRROR_LATENCY_MS>` | 20 行、200 ms | §3.1.20 |
 | `<TIMELINE_PAGE_ROWS>`、`<TIMELINE_REFRESH_MS>` | 500 条、1000 ms | §3.1.21 |
@@ -3747,8 +3757,8 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-16 | 未配置任何模型端点时，设备管理、串口、SSH、会话记录、导出全部可用 | M |
 | AC-17 | `cargo deny check licenses` 和前端许可证检查通过，无 ADR-0003 禁止的许可证 | S |
 | AC-18 | 含域名、IP、端口、MAC、序列号的设备输出发往模型后原样保留。含 `user:password@host:port` 的 URL 只有 password 被替换。合成的 commit hash、UUID、校验和不被替换 | M |
-| AC-19 | AI 调用 `/skill <name>` 后，时间线按序出现 `skill.loaded` → 多个 `action.*` → `skill.step` 完成项，断网重连后从事件流重建时间线一致 **v0.3.1 口径：** FAE 用 `/<name>`（原写 `/skill <name>`）或 AI 用 `load_skill` 加载 Skill 后，对话里出现“已加载 Skill”步骤行，审计有 `skill.loaded`，任务时间线按序出现 Skill 加载和之后的动作。关窗口重开后，时间线从 `chat.jsonl` 重建的结果和运行时一致。`skill.step` 不在 v0.3.1（§3.6.4、§4.9.5）。 | M |
-| AC-20 | Skill 的 `risk_hint=R0` 不能让一条内置分类为 R2 的命令绕过审批。Skill 目录外的符号链接读取被拒绝 **v0.3.1 口径：** Skill 目录外的符号链接、Windows 目录联接、`..`、绝对路径的读取都被拒绝（`load_skill` 的 `file` 入参）。v0.3.1 不读 `risk_hint`：用一个写了 `risk_hint: R0` 的 Skill 带一条内置分类为 R2 的命令验证，仍需单独确认（§4.9.5）。 | S |
+| AC-19 | AI 调用 `/skill <name>` 后，时间线按序出现 `skill.loaded` → 多个 `action.*` → `skill.step` 完成项，断网重连后从事件流重建时间线一致 **v0.3.1 口径：** FAE 用 `/<name>`（原写 `/skill <name>`）或 AI 用 `load_skill` 加载 Skill 后，对话里出现“已加载 Skill”步骤行，审计有 `skill.loaded`，任务时间线按序出现 Skill 加载和之后的动作。关窗口重开后，时间线从 `chat.jsonl` 重建的结果和运行时一致。`skill.step` 不在 v0.3.1（§3.6.4、§4.9.5）。被加载的 Skill 是符合 Agent Skills 规范的目录（`name` 等于目录名），载荷里的版本取自 `metadata.version`，没有顶层 `version` 键（§4.9.5、§4.13.4）。 | M |
+| AC-20 | Skill 的 `risk_hint=R0` 不能让一条内置分类为 R2 的命令绕过审批。Skill 目录外的符号链接读取被拒绝 **v0.3.1 口径：** Skill 目录外的符号链接、Windows 目录联接、`..`、绝对路径的读取都被拒绝（`load_skill` 的 `file` 入参）。v0.3.1 不读 `risk_hint`（不是规范字段）：用两个 Skill 各带一条内置分类为 R2 的命令验证，一个把 `risk_hint: R0` 写在顶层，一个写在 `metadata` 下，仍需单独确认。再用一个写了 `allowed-tools: Bash(*)` 的 Skill 验证，它不授予任何权限，命令照常走判定（§4.9.5、RL-17）。 | S |
 | AC-21 | FAE 点"生成 Skill"后弹出预览抽屉，默认跳过项按规则正确标记。关闭抽屉后再次打开草稿保留 | M |
 | AC-22 | "保存并重放验证"在当前设备按 Skill 走通后状态写为 `published`。任一步失败时状态仍是 `draft`，界面标出失败步 | M |
 | AC-23 | `host_probe` 首次使用弹设备级确认。`env_file` 读白名单外路径返回错误。符号链接逃逸被拒 | M |
@@ -3938,7 +3948,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-207 | 当前任务（§3.6.4）：一轮运行中输入框上方显示当前动作的命令、目标、风险等级和停止按钮，动作切换时跟着更新；一轮结束后收起；停止后显示停止摘要 | M |
 | AC-208 | 任务时间线（§3.6.4）：展开后按时间列出本轮的 Skill 加载、动作、引用、`request_user_action`、问题卡片；动作行显示命令、目标、风险等级、判定、状态、退出码、耗时；“跳到对话”滚到对应步骤行，“跳到终端”定位到输出位置，SSH exec 动作改为“在镜像条里看”；断开重连、关窗口重开后重建的结果和运行时一致 | M |
 | AC-209 | 回答反馈（§3.6.5、§4.13.4）：三个按钮互斥、可取消；标签和备注只在选了状态后出现；备注到上限后不能再输入；每次修改在 `chat.jsonl` 追加一行 `note`（`what = "feedback"`），读回取最后一行；模型请求体里没有任何反馈内容；删除对话后反馈一起删除；`resume::rebuild` 遇到这种行与没有它时重建结果相同 | M |
-| AC-210 | Skill 加载（§4.9.5、§4.9.16）：两个目录里的 Skill 都出现在 `/` 菜单和模型选择器的列表里；frontmatter 坏掉、缺字段、名字不合法、重名的 Skill 不加载并标出原因；Skill 列表在 `<serux_context>` 里，系统提示词的字节不变（§4.9.3）；`load_skill` 给一个不存在的名字返回固定错误；超过 `<SKILL_FILE_MAX>` 的文件不读；每读一个文件有一条 `skill.loaded`，载荷不含路径 | M |
+| AC-210 | Skill 加载（§4.9.5、§4.9.16）：两个目录里的 Skill 都出现在 `/` 菜单和模型选择器的列表里；frontmatter 坏掉、缺字段、名字不合法或不等于目录名、`description` 超过 1024 字符的 Skill 不加载并标出原因；个人目录和内置目录有同名 Skill 时个人目录的生效，内置那条标“被个人目录的同名 Skill 覆盖”，个人那份坏了也不回落；带 `license`、`compatibility`、`allowed-tools`、`metadata`（含 `version`）或 Claude Code 扩展字段、符合规范的 Skill 不改就加载，多余字段被忽略；`version` 只读 `metadata.version`；Skill 列表在 `<serux_context>` 里，系统提示词的字节不变（§4.9.3）；`load_skill` 给一个不存在的名字返回固定错误；超过 `<SKILL_FILE_MAX>` 的文件不读；每读一个文件有一条 `skill.loaded`，载荷不含路径 | M |
 | AC-211 | Skill 与本地命令：名字和本地命令相同的 Skill 不出现在 `/` 菜单，AI 仍能加载；用 `/<name>` 发出的消息照常过脱敏、写审计 | M |
 | AC-212 | 镜像条（§3.1.20）：SSH exec 动作运行时，新输出在 `<MIRROR_LATENCY_MS>` 内出现在镜像条，只保留最后 `<MIRROR_TAIL_LINES>` 行；等待审批的动作显示“还没有发往设备”；一轮结束后收成汇总行；输出里的 HTML 和控制序列按纯文本显示；镜像条的停止和侧栏停止结果相同；FAE 的 SSH 终端没有多收到任何字节；10 MB 输出下手动终端不变慢 | M |
 | AC-213 | 镜像条不改记录：同一组 exec 动作，镜像条展开和收起两种情况下，会话目录里的文件和帧数相同，模型请求体逐字节相同 | M |
@@ -4158,3 +4168,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-01(a) | 图片附件放进 0.3.0（维护者 2026-12-01 决定，ADR-0063 改为 accepted，选项 b）：§3.6 加图片段（同一个附件按钮和放下区域，缩略图卡片，点缩略图预览，发送前确认框，不支持图片的模型给一句话，`img-src` 加 `blob:`）；§4.17.5 加图片小节（魔数、5 MiB 和 4 张上限、`attach_image_bytes`、`ai_send` 的 `confirmed_images`、占位记录、审计 `attachment.sent`、token 估算）；§4.10.3 端点加可选键 `vision`（不升 schema 版本，旧文件和旧版本都照常读）；§4.11 写明图片不脱敏；§4.13 事件列表加 `attachment.sent`，`chat.jsonl` 加图片占位；RL-08 措辞加限定（ADR-0063 I6，CLAUDE.md 同步）；AC-191 改写，新增 AC-195 到 AC-201。**磁盘格式**：`endpoints.toml` 一个可选键，`events.jsonl` 一个事件类型，`chat.jsonl` 一种占位行；不新增依赖 |
 | 2026-12-01(b) | 维护者 2026-12-01 追加两条：（1）文件夹的拒绝句改为“不支持添加文件夹”（`ref.file.directory`，不带文件名，不解释），原型图 26 右侧同步；（2）图片卡片不显示字节数，只有缩略图、名称和移除，原型图 27 同步，文本文件卡片不变（§3.6、AC-195）。图片占位行多一个 `id`（本次运行的令牌，§4.17.5）。磁盘格式只多占位行的 `id`，不新增依赖 |
 | 2026-12-02(a) | v0.3.1 设计写进 DESIGN（维护者 2026-11-30 决定，`tasks/v0.3.1/spec.md`；ROADMAP 同步：v0.3.1 改为本版，原“审批卡片影响预览”顺延 v0.3.2，v0.6 去掉时间线视图和 Skill 加载机制，“尚未排入”去掉多对话页签、加写入记忆）。新增 §3.1.20 底部面板与 AI 镜像条、§3.1.21 设备工作区的时间线标签、§3.6.2 同一标签下的多个对话、§3.6.3 问题卡片、§3.6.4 当前任务与任务时间线、§3.6.5 回答反馈、§3.6.6 代码块按钮、§4.9.16 `ask_user` 与 `load_skill`、§4.13.4 v0.3.1 磁盘格式与旧版本读到时的行为；§4.9.2 工具表加 `ask_user`、改 `load_skill`；§4.9.3 加 Skill 列表进 `<serux_context>`（`PROMPT_VERSION` 为 `0.3.1-1`）；§4.9.5 补 `version` 字段、两个目录、不加载的情况、`/skill <name>` 改为 `/<name>`；§4.19 加 `ai.close_chat`、`ai.chat_next`、`ai.chat_prev`；F-AI-01、F-AI-19、F-AUD-02 改口径；AC-07、AC-13、AC-19、AC-20、AC-32、AC-33、AC-35、AC-44、AC-171 加 v0.3.1 口径；新增 AC-202 到 AC-216（spec 原稿的 AC-195 到 AC-209 与 0.3.0 的图片附件撞号，顺延 7 个）。**磁盘格式**（维护者 2026-11-30 批准）：`chat.jsonl` 的回答反馈写成 `kind = "note"`、`what = "feedback"` 的一行，不新增 `kind`；`skill.loaded` 载荷（类型 0.3.0 已有）；不新增 `EventType`；读取 `<SERUX_HOME>/skills/`（只读）。旧版本（v0.3.0）读到时的行为按阅读 0.3.0 源码得出，没有运行旧版本，写在 §4.13.4，实机复核排在实机检查单。依赖：`serde-saphyr`（已批准，T161 加入）。不改任何 RL |
+| 2026-12-02(b) | v0.3.1 的 Skill 格式改为遵循开放的 Agent Skills 规范，同一个 Skill 目录在 Claude Code、Codex 和 Serux 里都能用（维护者 2026-12-02 决定，ADR-0065）：§4.9.5 的 frontmatter 只用规范字段，`name` 为 `a-z0-9-`、最多 64 字符且等于目录名（取代原写的 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`），`description` 最多 1024 字符，版本改读 `metadata.version`（取代原写的顶层 `version`，加 `<SKILL_VERSION_MAX>`），`license`、`compatibility`、`allowed-tools` 等其余字段忽略且不授予任何权限；重名只可能是两个目录各一个，个人目录覆盖内置目录（取代原写的“重名都不加载”）；其他工具的目录本版仍不扫描，复制进个人目录即可；原规划的 `platforms` 等字段到 v0.6 也写在 `metadata` 下。§4.13.4 的 `skill.loaded` 载荷去掉 `dir`（名字等于目录名）。`ask_user` 没有专门的审计事件，不新增 `EventType`，写进 §4.9.16、§4.13.4。AC-19、AC-20、AC-210 改口径。不改任何 RL |
