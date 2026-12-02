@@ -23,6 +23,9 @@ mod exec_args;
 mod exec_result;
 mod run;
 mod schema;
+mod skill_args;
+#[cfg(test)]
+mod skill_tests;
 #[cfg(test)]
 mod tests;
 mod wrap;
@@ -40,6 +43,7 @@ pub use exec_result::{
     StreamEnds, WaitOutcome,
 };
 pub use schema::{anthropic_tools, openai_tools, tool_defs};
+pub use skill_args::{parse_load_skill, LoadSkill};
 
 /// Longest `connection` value accepted, in characters.
 pub const MAX_CONNECTION_CHARS: usize = 128;

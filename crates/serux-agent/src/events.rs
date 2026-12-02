@@ -71,6 +71,9 @@ pub enum NoticeKind {
     ResumeTruncated,
     /// The record could not be read from a line on; `text` is the line number.
     ResumePartial,
+    /// A Skill file was loaded for the person's message (`/<name>`): `text` is
+    /// `name`, `version` (empty when there is none) and `source`, joined by tabs.
+    SkillLoaded,
 }
 
 /// What the window shows and `chat.jsonl` records. Each has a stable `item_id`.

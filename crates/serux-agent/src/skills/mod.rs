@@ -19,7 +19,7 @@ mod scan;
 #[cfg(test)]
 mod scan_tests;
 #[cfg(test)]
-mod testdir;
+pub(crate) mod testdir;
 
 use std::path::PathBuf;
 

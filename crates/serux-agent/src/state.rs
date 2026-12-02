@@ -41,6 +41,9 @@ pub struct UserInput {
     pub refs: Vec<Card>,
     /// The image tokens the person confirmed for this one message (ADR-0063 I2, I7).
     pub confirmed_images: Vec<String>,
+    /// A Skill the person asked for with `/<name>`; its file is loaded before
+    /// the request (DESIGN.md 4.9.16).
+    pub skill: Option<String>,
 }
 
 /// The endpoint a turn goes to.
@@ -118,6 +121,11 @@ pub enum TurnStep {
     WebAsking {
         call_id: String,
         ask: WebAsk,
+    },
+    /// The Skill of a `/<name>` message was loaded: the window shows a row. `text`
+    /// is as for `NoticeKind::SkillLoaded`.
+    SkillLoaded {
+        text: String,
     },
     /// The person answered; the call goes on (or is refused).
     WebAnswered {

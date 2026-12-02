@@ -280,6 +280,51 @@ pub fn image_sent(
     AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// What `skill.loaded` records about one file (DESIGN.md 4.13.4). The path is
+/// never part of it: the Skill directory name is the name, the file is relative.
+pub struct SkillFacts<'a> {
+    pub conversation: &'a str,
+    pub name: &'a str,
+    pub version: Option<&'a str>,
+    /// `personal` or `builtin`.
+    pub source: &'a str,
+    pub file: &'a str,
+    /// The file as read; only its SHA-256 is written.
+    pub content: &'a [u8],
+    /// `ai` or `user`.
+    pub via: &'a str,
+}
+
+/// `skill.loaded`: one Skill file is about to go to the model. Written before
+/// the content is handed on, so a failure refuses the load (RL-10). The
+/// actor is the person for `/<name>` and the AI for `load_skill`.
+pub fn skill_loaded(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    facts: &SkillFacts<'_>,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::SkillLoaded,
+        actor: if facts.via == "user" {
+            Actor::User
+        } else {
+            Actor::Ai
+        },
+        payload: json!({
+            "name": facts.name,
+            "version": facts.version,
+            "source": facts.source,
+            "file": facts.file,
+            "sha256": serux_store::attach_image::sha256_hex(facts.content),
+            "via": facts.via,
+            "conversation_id": facts.conversation,
+        }),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -465,7 +510,7 @@ mod tests {
             }
             let attach = matches!(
                 entry.event_type,
-                EventType::AttachmentAdded | EventType::AttachmentSent
+                EventType::AttachmentAdded | EventType::AttachmentSent | EventType::SkillLoaded
             );
             if self.attach_audit_fails && attach {
                 return Err(AuditError::Failed);
@@ -600,6 +645,65 @@ mod tests {
         assert_eq!(
             payload,
             json!({"attachment_id": "tok-1", "name": "boot.log", "bytes": 2048, "lines": 31})
+        );
+    }
+
+    fn skill_facts<'a>(via: &'a str, content: &'a [u8]) -> SkillFacts<'a> {
+        SkillFacts {
+            conversation: "c-1",
+            name: "flash-check",
+            version: Some("1.0.0"),
+            source: "personal",
+            file: "references/notes.md",
+            content,
+            via,
+        }
+    }
+
+    #[test]
+    fn chat_log_a_loaded_skill_is_audited_with_the_hash_of_the_file_and_no_path() {
+        let fake = Fake::default();
+
+        skill_loaded(&fake, &ctx(), now(), &skill_facts("ai", b"abc")).unwrap();
+
+        let (kind, actor, payload) = fake.payloads.lock().unwrap()[0].clone();
+        assert_eq!(kind, EventType::SkillLoaded);
+        assert_eq!(actor, Actor::Ai);
+        assert_eq!(
+            payload,
+            json!({
+                "name": "flash-check", "version": "1.0.0", "source": "personal",
+                "file": "references/notes.md",
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                "via": "ai", "conversation_id": "c-1",
+            })
+        );
+    }
+
+    #[test]
+    fn chat_log_a_skill_the_person_chose_is_audited_as_the_person() {
+        let fake = Fake::default();
+
+        skill_loaded(&fake, &ctx(), now(), &skill_facts("user", b"x")).unwrap();
+
+        assert_eq!(fake.payloads.lock().unwrap()[0].1, Actor::User);
+    }
+
+    #[test]
+    fn chat_log_a_skill_without_a_version_writes_null_and_a_failed_write_refuses() {
+        let fake = Fake::default();
+        let mut facts = skill_facts("ai", b"x");
+        facts.version = None;
+        skill_loaded(&fake, &ctx(), now(), &facts).unwrap();
+        assert_eq!(fake.payloads.lock().unwrap()[0].2["version"], Value::Null);
+
+        let failing = Fake {
+            attach_audit_fails: true,
+            ..Fake::default()
+        };
+        assert_eq!(
+            skill_loaded(&failing, &ctx(), now(), &facts),
+            Err(Refusal::Audit)
         );
     }
 

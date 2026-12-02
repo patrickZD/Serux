@@ -26,6 +26,7 @@ pub fn begin(s: &mut State, text: &str) -> Vec<AiEvent> {
         text: text.into(),
         refs: vec![],
         confirmed_images: vec![],
+        skill: None,
     };
     control(
         s,

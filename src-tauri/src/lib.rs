@@ -58,6 +58,8 @@ pub mod serial_monitor;
 pub mod serial_session;
 pub mod session_list;
 pub mod settings;
+pub mod skill_commands;
+pub mod skill_roots;
 pub mod ssh_commands;
 pub mod ssh_monitor;
 pub mod ssh_password;
@@ -102,6 +104,7 @@ macro_rules! app_handler {
             code_save::code_save,
             feedback_commands::ai_feedback,
             feedback_commands::ai_feedback_list,
+            skill_commands::ai_skills,
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,

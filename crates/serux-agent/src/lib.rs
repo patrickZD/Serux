@@ -23,6 +23,10 @@ pub mod resume;
 #[cfg(test)]
 mod resume_tests;
 pub mod sink;
+pub mod skill_context;
+#[cfg(test)]
+mod skill_context_tests;
+mod skill_load;
 pub mod skills;
 pub mod state;
 pub mod suggest;

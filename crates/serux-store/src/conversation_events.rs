@@ -43,6 +43,9 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::AttachmentSent
             // A rating belongs to the conversation it is written in (DESIGN.md 4.13.4).
             | EventType::FeedbackSet
+            // A Skill file loaded for the model, by `load_skill` or `/<name>`: it belongs
+            // to the conversation, with or without a device (DESIGN.md 4.13.4).
+            | EventType::SkillLoaded
     )
 }
 
@@ -314,6 +317,23 @@ mod tests {
 
         assert_eq!(verify(&log), Ok(()));
         assert!(log.contains("\"type\":\"feedback.set\""));
+    }
+
+    #[test]
+    fn a_skill_loaded_event_chains_in_a_conversation_log() {
+        assert!(is_conversation_event(EventType::SkillLoaded));
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::SkillLoaded,
+            serde_json::json!({"name": "flash-check", "version": null, "source": "builtin",
+                "file": "SKILL.md", "sha256": "00", "via": "ai", "conversation_id": dir.id}),
+        ))
+        .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"skill.loaded\""));
     }
 
     #[test]

@@ -101,6 +101,9 @@ impl Env for TabEnv {
     fn dirty_wait(&self) -> std::time::Duration {
         self.base.dirty_wait()
     }
+    fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
+        self.base.skills()
+    }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
         self.base.redactor_fault()

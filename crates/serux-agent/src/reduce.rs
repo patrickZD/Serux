@@ -97,6 +97,9 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
                 assistant::note_context(s, out);
             }
         }
+        (Phase::Preparing, TurnStep::SkillLoaded { text }) => {
+            notice(s, NoticeKind::SkillLoaded, &text, out);
+        }
         (Phase::Streaming, TurnStep::Model(event)) => assistant::on_model(s, at_ms, event, out),
         (
             Phase::RunningTools,

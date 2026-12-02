@@ -16,6 +16,7 @@ use crate::prompt::{
     self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_INLINE_NO_WEB,
     SYSTEM_PROMPT_INLINE_WEB, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
 };
+use crate::skill_load::{self, LoadFail, Via};
 use crate::state::{Phase, TurnStep, UserInput};
 use crate::tool_loop;
 use crate::tools::tool_defs;
@@ -32,7 +33,10 @@ enum Next {
 /// The new user message of a request, redacted, and the context block it carries.
 struct Prepared {
     message: WireMessage,
+    /// The device part of the context block this message carries, if it is new.
     context: Option<String>,
+    /// What the model has been told about Skills once this message is sent.
+    skills_told: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// If the task dies without ending the turn (a panic), the turn still ends,
@@ -111,10 +115,17 @@ async fn request(
         Ok(port) => port,
         Err(refusal) => return fail(shared, gen, refusal_error(refusal)),
     };
-    let refs = match read_refs(shared, input.as_ref()).await {
+    let mut refs = match read_refs(shared, input.as_ref()).await {
         Ok(refs) => refs,
         Err(error) => return fail(shared, gen, error),
     };
+    // `/<name>`: the Skill file is read and audited before the request is built.
+    if let Some(skill) = input.as_ref().and_then(|i| i.skill.as_deref()) {
+        match load_chosen_skill(shared, gen, &*port, skill) {
+            Ok(block) => refs.push(ResolvedRef::Skill(block)),
+            Err(error) => return fail(shared, gen, error),
+        }
+    }
     let files: Vec<crate::file_ref::AttachHead> = refs
         .iter()
         .filter_map(|r| match r {
@@ -122,7 +133,8 @@ async fn request(
             _ => None,
         })
         .collect();
-    let prepared = match prepare(shared, &*port, input.as_ref(), refs) {
+    let offer_skills = res.tools && shared.scope == ToolScope::Full;
+    let prepared = match prepare(shared, &*port, input.as_ref(), refs, offer_skills) {
         Ok(p) => p,
         Err(error) => return fail(shared, gen, error),
     };
@@ -149,6 +161,9 @@ async fn request(
     }
     if let Some(block) = prepared.as_ref().and_then(|p| p.context.clone()) {
         shared.lock().last_context = Some(block);
+    }
+    if let Some(told) = prepared.as_ref().and_then(|p| p.skills_told.clone()) {
+        shared.lock().skills_told = told;
     }
     let sent_user = wire_user.is_some();
     shared.turn_step(gen, TurnStep::Sent { user: wire_user });
@@ -286,6 +301,7 @@ fn prepare(
     port: &dyn TurnPort,
     input: Option<&UserInput>,
     refs: Vec<ResolvedRef>,
+    offer_skills: bool,
 ) -> Result<Option<Prepared>, TurnError> {
     let Some(input) = input else { return Ok(None) };
     let device = shared.lock().device.clone();
@@ -296,8 +312,21 @@ fn prepare(
         .map(|info| prompt::context_block(&info));
     let last = shared.lock().last_context.clone();
     let context = prompt::context_to_send(block, last.as_deref());
+    // The Skill list goes where the device block goes: whole the first time,
+    // then only what is new or changed (DESIGN.md 4.9.3).
+    let delta = offer_skills
+        .then(|| {
+            let told = shared.lock().skills_told.clone();
+            let briefs = crate::skill_context::briefs_of(&shared.outbound.skill_catalog());
+            crate::skill_context::skills_delta(&briefs, &told)
+        })
+        .flatten();
+    let carried = crate::skill_context::merge_skills(
+        context.clone(),
+        delta.as_ref().map(|d| d.text.as_str()),
+    );
     let redacted =
-        prompt::redacted_user_text(port.redactor(), context.as_deref(), &input.text, &refs)
+        prompt::redacted_user_text(port.redactor(), carried.as_deref(), &input.text, &refs)
             .map_err(|_| refusal_error(Refusal::Redaction))?;
     // The text first, then the confirmed images: pixels are not redacted
     // (ADR-0063 I6), they are sent because the person confirmed them.
@@ -310,7 +339,35 @@ fn prepare(
         role: Role::User,
         blocks,
     };
-    Ok(Some(Prepared { message, context }))
+    Ok(Some(Prepared {
+        message,
+        context,
+        skills_told: delta.map(|d| d.told),
+    }))
+}
+
+/// Reads the file of the Skill the person chose, writes `skill.loaded` and tells
+/// the window. The block goes into the message; a failure sends nothing.
+fn load_chosen_skill(
+    shared: &Shared,
+    gen: u64,
+    port: &dyn TurnPort,
+    name: &str,
+) -> Result<String, TurnError> {
+    let max = crate::skills::SKILL_FILE_MAX + 1024;
+    let text = skill_load::load(port, name, None, Via::User, max).map_err(|fail| match fail {
+        LoadFail::Audit => refusal_error(Refusal::Audit),
+        _ => TurnError::new(ErrorKind::Internal, false, "the Skill could not be read"),
+    })?;
+    shared.note_skill_loaded(&text.name, text.version.clone());
+    let row = format!(
+        "{}	{}	{}",
+        text.name,
+        text.version.as_deref().unwrap_or_default(),
+        text.source.as_str()
+    );
+    shared.turn_step(gen, TurnStep::SkillLoaded { text: row });
+    Ok(skill_load::block_of(&text))
 }
 
 fn build_request(

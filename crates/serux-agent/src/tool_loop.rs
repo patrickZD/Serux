@@ -20,10 +20,11 @@ use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
 use crate::console_actions::{console_output, ConsoleCall, ConsoleRequest};
 use crate::conversation::{Shared, ToolScope};
 use crate::ports::{Refusal, TurnPort, WebDecision};
+use crate::skill_load::{self, Via};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{
-    action_output_window, parse_exec, ExecTool, ReadActionOutput, ReadTool, RequestUserAction,
-    RunCommand, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED,
+    action_output_window, parse_exec, parse_load_skill, ExecTool, LoadSkill, ReadActionOutput,
+    ReadTool, RequestUserAction, RunCommand, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED,
 };
 use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
@@ -50,6 +51,7 @@ enum Work {
     Read(ReadTool),
     Exec(ExecTool),
     Web(WebCall),
+    Skill(LoadSkill),
 }
 
 /// The tools `parse_exec` checks: the ones that run through the app's runner.
@@ -97,6 +99,10 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     if is_web_tool(name) {
         return web_args::parse(name, input).map(Work::Web).map_err(|e| e.0);
     }
+    // A Skill does not depend on a device.
+    if name == "load_skill" {
+        return parse_load_skill(input).map(Work::Skill).map_err(|e| e.0);
+    }
     let work = if is_exec_tool(name) {
         Work::Exec(parse_exec(name, input).map_err(|e| e.0)?)
     } else {
@@ -121,7 +127,7 @@ fn admit_work(work: &Work, web: Option<&WebEnv>) -> Admission {
     match (work, web) {
         (Work::Web(call), Some(env)) => admit(call, env),
         (Work::Web(_), None) => Admission::Refuse(web_text::DISABLED),
-        (Work::Read(_) | Work::Exec(_), _) => Admission::Run,
+        (Work::Read(_) | Work::Exec(_) | Work::Skill(_), _) => Admission::Run,
     }
 }
 
@@ -223,6 +229,14 @@ pub(crate) async fn run_pending(
                 max_bytes,
             }) => {
                 let outcome = run_command(&env, &call_id, call, max_bytes).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
+            Plan::Run(Run {
+                call_id,
+                work: Work::Skill(call),
+                max_bytes,
+            }) => {
+                let outcome = load_skill(shared, port, call, max_bytes);
                 finish(shared, gen, port, call_id, outcome);
             }
             Plan::Run(Run {
@@ -590,6 +604,28 @@ struct Outcome {
     content: Redacted,
     is_error: bool,
     summary: String,
+}
+
+/// `load_skill`: read the file, write `skill.loaded`, then redact and return it.
+/// Runs here, one call at a time, so the audit event of each file comes before
+/// its content (RL-10).
+fn load_skill(shared: &Shared, port: &dyn TurnPort, call: LoadSkill, max_bytes: u64) -> Outcome {
+    let loaded = skill_load::load(port, &call.name, call.file.as_deref(), Via::Ai, max_bytes);
+    let text = match loaded {
+        Ok(text) => text,
+        Err(fail) => return refused(port, fail.text()),
+    };
+    match Redacted::through(port.redactor(), &skill_load::block_of(&text)) {
+        Ok(content) => {
+            shared.note_skill_loaded(&text.name, text.version.clone());
+            Outcome {
+                content,
+                is_error: false,
+                summary: text.name,
+            }
+        }
+        Err(_) => failed(),
+    }
 }
 
 /// A fixed or short reason, passed through the turn's redactor anyway.

@@ -42,7 +42,9 @@ pub struct RatingView {
 
 /// What a rating records besides the person's choice.
 pub struct RatingFacts {
-    pub skills: Vec<SkillUse>,
+    /// Every Skill the conversation loaded, with the turn that loaded it. A
+    /// rating records those of its answer's turn (DESIGN.md 4.13.4).
+    pub skills: Vec<(u64, SkillUse)>,
     pub device_model: Option<String>,
 }
 
@@ -72,7 +74,7 @@ pub fn rate(
         note: input.note.clone(),
         endpoint_id: origin.endpoint.clone(),
         model: origin.model.clone(),
-        skills: facts.skills,
+        skills: skills_of_turn(&facts.skills, origin.turn),
         device_model: facts.device_model,
     };
     rating.check().map_err(|why| CommandError::InvalidInput {
@@ -111,6 +113,17 @@ pub fn rate(
         Some(Err(_)) => Err(CommandError::Failed),
         Some(Ok(_)) => Ok(()),
     }
+}
+
+/// The Skills of one turn, each once, in the order they were loaded.
+fn skills_of_turn(all: &[(u64, SkillUse)], turn: u64) -> Vec<SkillUse> {
+    let mut out: Vec<SkillUse> = Vec::new();
+    for (_, skill) in all.iter().filter(|(t, _)| *t == turn) {
+        if !out.iter().any(|s| s.name == skill.name) {
+            out.push(skill.clone());
+        }
+    }
+    out
 }
 
 /// The ratings of the final answers the conversation shows, last line of each.
@@ -164,8 +177,17 @@ mod commands {
             .device()
             .and_then(|d| env.catalog().device(d).ok())
             .and_then(|d| d.model_no);
+        let skills = tab
+            .conversation
+            .loaded_skills()
+            .into_iter()
+            .map(|s| {
+                let (turn, name, version) = (s.turn, s.name, s.version);
+                (turn, serux_store::feedback::SkillUse { name, version })
+            })
+            .collect();
         let facts = RatingFacts {
-            skills: Vec::new(),
+            skills,
             device_model,
         };
         let files = tab.files();
@@ -273,6 +295,47 @@ mod tests {
             skills: Vec::new(),
             device_model: Some("N60".to_owned()),
         }
+    }
+
+    fn skill(name: &str, version: Option<&str>) -> SkillUse {
+        SkillUse {
+            name: name.to_owned(),
+            version: version.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn feedback_rate_records_the_skills_the_answers_turn_loaded_once_each() {
+        let r = rig();
+        let facts = RatingFacts {
+            skills: vec![
+                (1, skill("flash-check", Some("1.0.0"))),
+                (1, skill("flash-check", Some("1.0.0"))),
+                (1, skill("uart-debug", None)),
+                (2, skill("other-turn", None)),
+            ],
+            device_model: None,
+        };
+
+        rate(
+            &r.files,
+            &r.files,
+            1,
+            &input("helpful", ""),
+            facts,
+            &[],
+            NOW,
+        )
+        .unwrap();
+
+        let row = &feedback_rows(&r)[0];
+        assert_eq!(
+            row["body"]["skills"],
+            json!([
+                {"name": "flash-check", "version": "1.0.0"},
+                {"name": "uart-debug", "version": null},
+            ])
+        );
     }
 
     fn input(state: &str, note: &str) -> RatingIn {

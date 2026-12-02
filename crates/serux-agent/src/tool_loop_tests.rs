@@ -228,6 +228,10 @@ struct Rig {
     /// The turn's environment carries the execution tools.
     actions_on: AtomicBool,
     runner: Arc<FakeRunner>,
+    /// The Skills the turn can load, and what `skill.loaded` was asked to record.
+    skills: Mutex<Arc<crate::skills::SkillCatalog>>,
+    skill_log: Mutex<Vec<crate::ports::SkillLoaded>>,
+    skill_audit_ok: AtomicBool,
 }
 
 /// Answers `run_command` from a script and notes what it was asked.
@@ -346,6 +350,18 @@ impl TurnPort for Port {
         self.0.note("tool", body);
     }
     fn record_error(&self, _error: &LlmError) {}
+    fn skill_catalog(&self) -> Arc<crate::skills::SkillCatalog> {
+        self.0.skills.lock().unwrap().clone()
+    }
+    fn audit_skill_loaded(&self, loaded: &crate::ports::SkillLoaded) -> Result<(), Refusal> {
+        if !self.0.skill_audit_ok.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        self.0.skill_log.lock().unwrap().push(loaded.clone());
+        self.0
+            .note("audit", serde_json::json!({"event": "skill.loaded"}));
+        Ok(())
+    }
     fn web_decision(&self, decision: WebDecision) -> Result<(), Refusal> {
         self.0.decisions.lock().unwrap().push(decision);
         Ok(())
@@ -406,6 +422,9 @@ impl Rig {
 }
 
 impl Outbound for Arc<Rig> {
+    fn skill_catalog(&self) -> Arc<crate::skills::SkillCatalog> {
+        self.skills.lock().unwrap().clone()
+    }
     fn begin_turn(&self, _ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
         Ok(Box::new(Port(self.clone(), Arc::new(WebTurn::default()))))
     }
@@ -489,6 +508,9 @@ fn env_scoped(
         context_tokens: AtomicU64::new(context_tokens),
         actions_on: AtomicBool::new(true),
         runner: Arc::new(FakeRunner::default()),
+        skills: Mutex::new(Arc::new(crate::skills::SkillCatalog::default())),
+        skill_log: Mutex::new(Vec::new()),
+        skill_audit_ok: AtomicBool::new(true),
     });
     let conv = Conversation::with_scope(
         rt.handle().clone(),
@@ -1443,6 +1465,9 @@ mod mode;
 
 #[path = "tool_loop_scope_tests.rs"]
 mod scope;
+
+#[path = "tool_loop_skill_tests.rs"]
+mod skill;
 
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {

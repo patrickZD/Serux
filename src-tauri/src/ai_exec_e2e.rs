@@ -511,6 +511,9 @@ mod console_e2e;
 #[path = "ai_induced_e2e.rs"]
 mod induced_e2e;
 
+#[path = "ai_skill_e2e.rs"]
+mod skill_e2e;
+
 #[path = "ai_login_e2e.rs"]
 mod login_e2e;
 

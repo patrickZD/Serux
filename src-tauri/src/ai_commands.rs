@@ -97,6 +97,12 @@ pub trait Env: Send + Sync + 'static {
         std::time::Duration::from_secs(serux_agent::tools::DIRTY_WAIT_S)
     }
     /// Makes the redactor fail on purpose (AC-71). Tests only.
+    /// The Skill directories: `<SERUX_HOME>/skills/` and the bundled
+    /// `knowledge/skills/` (DESIGN.md 4.9.5). An environment without them has no
+    /// Skills.
+    fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
+        None
+    }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
         None
@@ -107,17 +113,22 @@ pub trait Env: Send + Sync + 'static {
 pub struct TauriEnv {
     app: tauri::AppHandle,
     home: std::path::PathBuf,
+    skills: serux_agent::skills::SkillScanner,
 }
 
 impl TauriEnv {
     pub fn new(app: tauri::AppHandle, home: std::path::PathBuf) -> Self {
-        Self { app, home }
+        let skills = serux_agent::skills::SkillScanner::new(crate::skill_roots::roots(&app, &home));
+        Self { app, home, skills }
     }
 }
 
 impl Env for TauriEnv {
     fn home(&self) -> &Path {
         &self.home
+    }
+    fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
+        Some(&self.skills)
     }
     fn catalog(&self) -> &CatalogState {
         use tauri::Manager;
@@ -467,6 +478,25 @@ impl TurnPort for AppPort {
             .and_then(|()| self.env.conversation().take_in_seq())
     }
 
+    fn skill_catalog(&self) -> Arc<serux_agent::skills::SkillCatalog> {
+        skills_of(&*self.env)
+    }
+
+    fn audit_skill_loaded(&self, loaded: &serux_agent::ports::SkillLoaded) -> Result<(), Refusal> {
+        let facts = chat_log::SkillFacts {
+            conversation: &self.conversation,
+            name: &loaded.name,
+            version: loaded.version.as_deref(),
+            source: loaded.source,
+            file: &loaded.file,
+            content: loaded.content.as_bytes(),
+            via: loaded.via,
+        };
+        let now = OffsetDateTime::now_utc();
+        chat_log::skill_loaded(self.env.conversation(), &self.ids.ctx(), now, &facts)
+            .map_err(refusal_of)
+    }
+
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
@@ -639,7 +669,16 @@ fn refuse(env: &dyn Env, ids: &Ids) -> Refusal {
     ))
 }
 
+/// The Skills on disk now; none where the environment has no Skill directories.
+fn skills_of(env: &dyn Env) -> Arc<serux_agent::skills::SkillCatalog> {
+    env.skills().map(|s| s.catalog()).unwrap_or_default()
+}
+
 impl Outbound for AppOutbound {
+    fn skill_catalog(&self) -> Arc<serux_agent::skills::SkillCatalog> {
+        skills_of(&*self.env)
+    }
+
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
         let ids = Ids {
             device: ctx.device.clone().unwrap_or_default(),
@@ -805,6 +844,15 @@ pub enum PreviewError {
     Quote,
 }
 
+/// What a preview needs: the outbound, the last context block, what the model
+/// was told about Skills, and the device.
+type PreviewParts = (
+    Arc<AppOutbound>,
+    Option<String>,
+    std::collections::BTreeMap<String, String>,
+    Option<String>,
+);
+
 impl AppOutbound {
     /// The redacted message of a send, built by the code the turn uses
     /// (`prompt::redacted_user_text`), without the audit or
@@ -812,6 +860,20 @@ impl AppOutbound {
     pub fn preview(
         &self,
         last_context: Option<&str>,
+        device: Option<&str>,
+        text: &str,
+        refs: &[Card],
+    ) -> Result<PreviewText, PreviewError> {
+        let told = std::collections::BTreeMap::new();
+        self.preview_with_skills(last_context, &told, device, text, refs)
+    }
+
+    /// `preview` for a conversation that has been told `told` about Skills
+    /// already: the message carries the Skill lines the send will carry.
+    pub fn preview_with_skills(
+        &self,
+        last_context: Option<&str>,
+        told: &std::collections::BTreeMap<String, String>,
         device: Option<&str>,
         text: &str,
         refs: &[Card],
@@ -843,7 +905,13 @@ impl AppOutbound {
         }
         let block = self.context(device).map(|i| prompt::context_block(&i));
         let context = prompt::context_to_send(block, last_context);
-        let redacted = prompt::redacted_user_text(&redactor, context.as_deref(), text, &resolved)
+        let briefs = serux_agent::skill_context::briefs_of(&skills_of(&*self.env));
+        let delta = serux_agent::skill_context::skills_delta(&briefs, told);
+        let carried = serux_agent::skill_context::merge_skills(
+            context,
+            delta.as_ref().map(|d| d.text.as_str()),
+        );
+        let redacted = prompt::redacted_user_text(&redactor, carried.as_deref(), text, &resolved)
             .map_err(|_| PreviewError::Redaction)?;
         Ok(PreviewText {
             text: redacted.as_str().to_owned(),
@@ -1208,11 +1276,32 @@ impl AiState {
         confirm_large: bool,
         confirmed_images: Vec<String>,
     ) -> Result<(), OpError> {
+        self.send_tab_with_skill(key, text, refs, confirm_large, confirmed_images, None)
+    }
+
+    /// `send_tab_with_images` with the Skill the person chose with `/<name>`.
+    /// An unknown name sends nothing (`OpError::NoSuchSkill`).
+    pub fn send_tab_with_skill(
+        &self,
+        key: &Key,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+        skill: Option<String>,
+    ) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
         let device = self.device_for(key).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
-        tab.conversation
-            .send_with_images(text, refs, device, confirm_large, confirmed_images)
+        let sent = tab.conversation.send_with_skill(
+            text,
+            refs,
+            device,
+            confirm_large,
+            confirmed_images,
+            skill,
+        );
+        sent
     }
 
     /// The device a message of `key` is about (ADR-0062 B1, B2): for a tab,
@@ -1235,23 +1324,22 @@ impl AiState {
         text: &str,
         refs: &[Card],
     ) -> Result<PreviewText, PreviewError> {
-        let (outbound, last, device) = self.preview_parts(key).ok_or(PreviewError::Unavailable)?;
-        outbound.preview(last.as_deref(), device.as_deref(), text, refs)
+        let (outbound, last, told, device) =
+            self.preview_parts(key).ok_or(PreviewError::Unavailable)?;
+        outbound.preview_with_skills(last.as_deref(), &told, device.as_deref(), text, refs)
     }
 
     /// What `preview` needs, so a command can run it on a blocking thread:
     /// the outbound, the last context block and the device `send_tab` would
     /// use, so the preview stays the message. `None` for a refused key or a
     /// tab whose connection is gone.
-    fn preview_parts(
-        &self,
-        key: &Key,
-    ) -> Option<(Arc<AppOutbound>, Option<String>, Option<String>)> {
+    fn preview_parts(&self, key: &Key) -> Option<PreviewParts> {
         let tab = self.hub.ensure(key).ok()?;
         let device = self.device_for(key)?;
         Some((
             tab.outbound.clone(),
             tab.conversation.last_context(),
+            tab.conversation.skills_told(),
             device,
         ))
     }
@@ -1362,10 +1450,11 @@ mod commands {
         refs: Vec<Card>,
         confirm_large: bool,
         confirmed_images: Option<Vec<String>>,
+        skill: Option<String>,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let confirmed = confirmed_images.unwrap_or_default();
-        ai.send_tab_with_images(&key, text, refs, confirm_large, confirmed)
+        ai.send_tab_with_skill(&key, text, refs, confirm_large, confirmed, skill)
     }
 
     /// What the next `ai_send` with the same arguments would carry, redacted.
@@ -1378,9 +1467,9 @@ mod commands {
         ai: State<'_, AiState>,
     ) -> Result<PreviewText, PreviewError> {
         let parts = ai.preview_parts(&key);
-        let (outbound, last, device) = parts.ok_or(PreviewError::Unavailable)?;
+        let (outbound, last, told, device) = parts.ok_or(PreviewError::Unavailable)?;
         tauri::async_runtime::spawn_blocking(move || {
-            outbound.preview(last.as_deref(), device.as_deref(), &text, &refs)
+            outbound.preview_with_skills(last.as_deref(), &told, device.as_deref(), &text, &refs)
         })
         .await
         .map_err(|_| PreviewError::Unavailable)?

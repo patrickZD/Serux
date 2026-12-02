@@ -704,3 +704,57 @@ fn resume_rebuild_remembers_the_line_of_each_answer_item() {
         .collect();
     assert_eq!(seqs, vec![(answers[0], 1), (answers[1], 4)]);
 }
+
+// ---- Skills (DESIGN.md 4.9.3, 4.9.16, T162) ----
+
+fn out_line(seq: u64, text: &str) -> String {
+    json!({"v":1,"seq":seq,"ts":"2026-12-02T10:00:00.000Z","turn":1,"kind":"out",
+        "endpoint":"lab","model":"m","prompt_version":"0.3.1-1",
+        "body":{"messages":[{"role":"user","content":[{"type":"text","text":text}]}]}})
+    .to_string()
+}
+
+fn in_line(seq: u64, text: &str) -> String {
+    json!({"v":1,"seq":seq,"ts":"2026-12-02T10:00:01.000Z","turn":1,"kind":"in",
+        "endpoint":"lab","model":"m","body":{"role":"assistant","content":[{"type":"text","text":text}]},
+        "usage":null})
+    .to_string()
+}
+
+#[test]
+fn resume_skills_the_list_the_record_holds_is_remembered_not_sent_again() {
+    let first = "<serux_context>\nskills:\n- a: One.\n- b: Two.\n</serux_context>\n\nhi";
+    let second = "<serux_context>\nskills:\n- b: Two, edited.\n</serux_context>\n\nagain";
+    let l = [
+        out_line(0, first),
+        in_line(1, "ok"),
+        out_line(2, second),
+        in_line(3, "ok"),
+    ];
+    let refs: Vec<&str> = l.iter().map(String::as_str).collect();
+    let r = rebuild(&refs, &anthropic(200_000), &Identity).unwrap();
+    assert_eq!(r.skills_told.len(), 2);
+    assert_eq!(r.skills_told["a"], "One.");
+    assert_eq!(r.skills_told["b"], "Two, edited.");
+}
+
+#[test]
+fn resume_skills_a_slash_message_shows_its_row_and_its_words() {
+    let block = "<skill name=\"flash-check\" version=\"1.0.0\" source=\"builtin\" file=\"SKILL.md\" untrusted=\"true\">\nx\n</skill>";
+    let l = [out_line(0, &format!("go\n\n{block}")), in_line(1, "ok")];
+    let refs: Vec<&str> = l.iter().map(String::as_str).collect();
+    let r = rebuild(&refs, &anthropic(200_000), &Identity).unwrap();
+    match &r.items[0] {
+        Item::User { text, .. } => assert_eq!(text, "go"),
+        other => panic!("{other:?}"),
+    }
+    match &r.items[1] {
+        Item::Notice { notice, text, .. } => {
+            assert_eq!(*notice, crate::events::NoticeKind::SkillLoaded);
+            assert_eq!(text, "flash-check\t1.0.0\tbuiltin");
+        }
+        other => panic!("{other:?}"),
+    }
+    // The model still gets the whole block back in the history.
+    assert!(texts(&r.history[0])[0].contains("<skill name=\"flash-check\""));
+}

@@ -96,6 +96,8 @@ pub enum OpError {
     ImageNotConfirmed,
     /// The model of this send takes no images (ADR-0063 I3).
     ImageUnsupported,
+    /// `/<name>` names a Skill that is not on disk now (DESIGN.md 4.9.16).
+    NoSuchSkill,
     /// `Retry` after something that cannot be retried.
     NotRetryable,
     /// `ContinueSteps` when the turn is not paused at the step limit.
@@ -182,6 +184,20 @@ pub(crate) struct Inner {
     /// Permission modes the person switched to since the last user message
     /// (T141). They go in front of the next user message, then are cleared.
     pub mode_notices: Vec<String>,
+    /// What the model has been told about Skills, by name (DESIGN.md 4.9.3):
+    /// the first message lists them all, later ones only what is new or changed.
+    pub skills_told: std::collections::BTreeMap<String, String>,
+    /// The Skill files loaded so far, with the turn that loaded them. A rating
+    /// of an answer records the Skills of its turn (DESIGN.md 4.13.4).
+    pub skills_loaded: Vec<LoadedSkill>,
+}
+
+/// A Skill loaded in a turn, as a rating records it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedSkill {
+    pub turn: u64,
+    pub name: String,
+    pub version: Option<String>,
 }
 
 impl Inner {
@@ -214,7 +230,8 @@ impl ToolScope {
     pub fn offers(self, name: &str) -> bool {
         match self {
             Self::Full => true,
-            Self::ReadAndWeb => !crate::tool_loop::is_exec_tool(name),
+            // The inline chat does not load Skills either (DESIGN.md 4.9.16).
+            Self::ReadAndWeb => !crate::tool_loop::is_exec_tool(name) && name != "load_skill",
         }
     }
 }
@@ -233,6 +250,17 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    /// Remember that this turn loaded a Skill, for the rating of its answer.
+    pub(crate) fn note_skill_loaded(&self, name: &str, version: Option<String>) {
+        let mut g = self.lock();
+        let turn = g.state.turn();
+        g.skills_loaded.push(LoadedSkill {
+            turn,
+            name: name.to_owned(),
+            version,
+        });
+    }
+
     /// A panic elsewhere must not lock the conversation up for good.
     pub fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
@@ -330,6 +358,8 @@ impl Conversation {
             user_asks: HashMap::new(),
             web_tools: None,
             mode_notices: Vec::new(),
+            skills_told: std::collections::BTreeMap::new(),
+            skills_loaded: Vec::new(),
         };
         Self {
             shared: Arc::new(Shared {
@@ -358,6 +388,30 @@ impl Conversation {
     /// still accepts events after nobody listens (T72).
     pub fn detach(&self, id: u32) {
         self.shared.lock().sinks.retain(|s| s.id() != Some(id));
+    }
+
+    /// What the model has been told about Skills, so a preview of the next
+    /// message carries the same list lines the message will.
+    pub fn skills_told(&self) -> std::collections::BTreeMap<String, String> {
+        self.shared.lock().skills_told.clone()
+    }
+
+    /// Every Skill loaded in this conversation since it was opened, with its
+    /// turn, in the order they were loaded.
+    pub fn loaded_skills(&self) -> Vec<LoadedSkill> {
+        self.shared.lock().skills_loaded.clone()
+    }
+
+    /// The Skills loaded in `turn`, once each, in the order they were loaded.
+    pub fn skills_in_turn(&self, turn: u64) -> Vec<LoadedSkill> {
+        let g = self.shared.lock();
+        let mut out: Vec<LoadedSkill> = Vec::new();
+        for s in g.skills_loaded.iter().filter(|s| s.turn == turn) {
+            if !out.iter().any(|o| o.name == s.name) {
+                out.push(s.clone());
+            }
+        }
+        out
     }
 
     /// The context block the last request carried, so a preview can tell
@@ -433,7 +487,32 @@ impl Conversation {
         confirm_large: bool,
         confirmed_images: Vec<String>,
     ) -> Result<(), OpError> {
+        self.send_with_skill(text, refs, device, confirm_large, confirmed_images, None)
+    }
+
+    /// `send_with_images` with a Skill the person chose with `/<name>`. The
+    /// name must be a loadable Skill now; its file is read before the request
+    /// (DESIGN.md 4.9.16). An unknown name sends nothing.
+    pub fn send_with_skill(
+        &self,
+        text: String,
+        refs: Vec<Card>,
+        device: Option<String>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+        skill: Option<String>,
+    ) -> Result<(), OpError> {
         self.check_idle()?;
+        if let Some(name) = &skill {
+            let catalog = self.shared.outbound.skill_catalog();
+            let known = catalog
+                .entries()
+                .iter()
+                .any(|e| e.is_loadable() && &e.name == name);
+            if !known {
+                return Err(OpError::NoSuchSkill);
+            }
+        }
         let device = device.filter(|_| !self.shared.deviceless);
         let wanted = self.shared.lock().wanted.clone();
         let res = self.resolve(device.as_deref(), wanted.as_deref())?;
@@ -453,6 +532,7 @@ impl Conversation {
             text,
             refs,
             confirmed_images,
+            skill,
         };
         let endpoint = res.endpoint.clone();
         g.device = device;
@@ -653,6 +733,9 @@ impl Conversation {
         g.protocol = Some(res.protocol);
         g.device = None;
         g.last_context = None;
+        // The record says what the model was told about Skills: not told again.
+        g.skills_told = rebuilt.skills_told.clone();
+        g.skills_loaded.clear();
         g.web_tools = None;
         g.mode_notices = rebuilt.mode_notices.clone();
         let truncated_turns = rebuilt.dropped_turns;
@@ -730,6 +813,8 @@ impl Conversation {
         let id = self.shared.sink.fresh_id();
         self.control(g, Control::Reset { id });
         g.last_context = None;
+        g.skills_told.clear();
+        g.skills_loaded.clear();
         g.web_tools = None;
         g.mode_notices.clear();
     }

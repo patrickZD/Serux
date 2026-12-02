@@ -125,3 +125,17 @@ fn scope_the_refusal_names_its_code_and_where_the_command_can_run() {
     assert!(text.starts_with("错误：not_offered。"), "{text}");
     assert!(text.contains("转到 AI 对话"), "{text}");
 }
+
+#[test]
+fn scope_load_skill_named_in_the_inline_chat_is_refused() {
+    let e = inline_env(vec![
+        calls(&[("a", "load_skill", r#"{"name":"flash-check"}"#)]),
+        answer("ok"),
+    ]);
+    e.rig.tools.store(true, Ordering::SeqCst);
+    e.send("use the skill");
+    assert!(e.until_event(completed));
+    let results = last_results(&e.requests()[1]);
+    assert_eq!(results[0].1, crate::tool_loop::NOT_OFFERED_TEXT);
+    assert!(results[0].2);
+}

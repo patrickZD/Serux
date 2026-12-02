@@ -819,7 +819,8 @@ fn the_tool_set_is_the_read_tools_then_the_execution_tools_in_a_fixed_order() {
             "send_keys",
             "wait_for",
             "login",
-            "request_user_action"
+            "request_user_action",
+            "load_skill"
         ]
     );
     for def in &defs {
@@ -838,6 +839,10 @@ fn every_defined_tool_has_a_parser() {
             "search_terminal" => drop(ok(name, json!({"connection": OWN, "pattern": "x"}))),
             "read_attachment" => drop(ok(name, json!({"id": "tok"}))),
             "search_attachment" => drop(ok(name, json!({"id": "tok", "pattern": "x"}))),
+            "load_skill" => drop(
+                crate::tools::parse_load_skill(&json!({"name": "flash-check"}))
+                    .expect("load_skill parses"),
+            ),
             other => {
                 let input = match other {
                     "read_action_output" => json!({"action_id": "act-1"}),

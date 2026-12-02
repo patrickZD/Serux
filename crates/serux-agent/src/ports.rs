@@ -15,6 +15,7 @@ use serux_llm::{Adapter, Egress, KeyProvider, LlmError, Redactor};
 
 use crate::events::{AiEvent, Reference};
 use crate::prompt::ContextInfo;
+use crate::skills::SkillCatalog;
 use crate::state::EndpointRef;
 use crate::tools::ToolEnv;
 use crate::web::WebEnv;
@@ -98,8 +99,33 @@ pub trait TurnPort: Send + Sync {
     fn web_decision(&self, _decision: WebDecision) -> Result<(), Refusal> {
         Ok(())
     }
+    /// The Skills on disk now (DESIGN.md 4.9.5). The default has none.
+    fn skill_catalog(&self) -> Arc<SkillCatalog> {
+        Arc::new(SkillCatalog::default())
+    }
+    /// Writes `skill.loaded` before the file's content goes anywhere: `Err`
+    /// means the content is not returned (RL-10, DESIGN.md 4.13.4).
+    fn audit_skill_loaded(&self, _loaded: &SkillLoaded) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// `llm.error`: a category, never the response body.
     fn record_error(&self, error: &LlmError);
+}
+
+/// One Skill file about to be given to the model: what `skill.loaded` records.
+/// `content` is the file as read, so the app can hash its bytes; it is not
+/// written to the audit log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillLoaded {
+    pub name: String,
+    pub version: Option<String>,
+    /// `personal` or `builtin`.
+    pub source: &'static str,
+    /// Relative path inside the Skill directory.
+    pub file: String,
+    pub content: String,
+    /// `ai` (`load_skill`) or `user` (`/<name>`).
+    pub via: &'static str,
 }
 
 /// What an answer asks the app to remember (DESIGN.md 4.9.14).
@@ -124,6 +150,11 @@ pub trait Outbound: Send + Sync {
     /// A redactor for text that is not part of a turn (a resumed history).
     /// Default categories, no custom words. Blocking (the credential store).
     fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal>;
+    /// The Skills on disk now, for the list in `<serux_context>` and for
+    /// checking a `/<name>` send. The default has none.
+    fn skill_catalog(&self) -> Arc<SkillCatalog> {
+        Arc::new(SkillCatalog::default())
+    }
     /// What `<serux_context>` says about the device. `None` without a device:
     /// then the message carries no context block.
     fn context(&self, device: Option<&str>) -> Option<ContextInfo>;

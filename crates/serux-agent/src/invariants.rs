@@ -91,6 +91,7 @@ fn apply(s: &mut State, op: &Op) -> Vec<AiEvent> {
                 text: "q".into(),
                 refs: vec![],
                 confirmed_images: vec![],
+                skill: None,
             };
             control(
                 s,

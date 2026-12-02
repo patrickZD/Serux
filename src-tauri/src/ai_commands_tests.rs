@@ -54,12 +54,17 @@ struct TestEnv {
     login: Mutex<Option<LoginMaker>>,
     /// How long a command waits for a half-typed line, in milliseconds.
     dirty_wait_ms: std::sync::atomic::AtomicU64,
+    /// The personal Skill directory of this home (`<home>/skills/`).
+    skills: serux_agent::skills::SkillScanner,
 }
 
 /// Makes the source of one login. Called once per `login` call.
 type LoginMaker = Box<dyn Fn() -> Box<dyn crate::serial_login::LoginSource> + Send + Sync>;
 
 impl Env for TestEnv {
+    fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
+        Some(&self.skills)
+    }
     fn dirty_wait(&self) -> std::time::Duration {
         std::time::Duration::from_millis(
             self.dirty_wait_ms.load(std::sync::atomic::Ordering::SeqCst),
@@ -222,6 +227,8 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         .unwrap();
     let modes = Arc::new(crate::mode_state::ModeBook::default());
     let files = ConversationFiles::with_modes(dir.path().to_path_buf(), Arc::clone(&modes));
+    let skills =
+        serux_agent::skills::SkillScanner::new(crate::skill_roots::roots_in(dir.path(), None));
     let env = Arc::new(TestEnv {
         dir,
         catalog,
@@ -236,6 +243,7 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         ssh: Default::default(),
         login: Mutex::new(None),
         dirty_wait_ms: std::sync::atomic::AtomicU64::new(400),
+        skills,
     });
     let rt = tokio::runtime::Builder::new_current_thread()
         // The web tools open real sockets (to a listener on this machine), so the
@@ -318,6 +326,17 @@ impl Rig {
     /// Send as the window does, into the tab of `key()`.
     fn send(&self, text: &str) -> Result<(), OpError> {
         self.ai.send_tab(&self.key(), text.into(), vec![], false)
+    }
+    /// Send with the Skill the person chose with `/<name>`.
+    fn send_with_skill(&self, text: &str, skill: &str) -> Result<(), OpError> {
+        self.ai.send_tab_with_skill(
+            &self.key(),
+            text.into(),
+            vec![],
+            false,
+            Vec::new(),
+            Some(skill.to_owned()),
+        )
     }
     /// The directory of the open conversation of `key()`.
     fn conversation_dir(&self) -> Option<PathBuf> {

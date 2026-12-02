@@ -65,6 +65,9 @@ pub struct Rebuilt {
     /// The `seq` of the `in` line each assistant text item came from, by item id
     /// (the key of an answer's feedback, DESIGN.md 4.13.4).
     pub answer_seqs: HashMap<u64, u64>,
+    /// What the stored messages told the model about Skills, so the first
+    /// message after a resume does not list them again (DESIGN.md 4.9.3).
+    pub skills_told: std::collections::BTreeMap<String, String>,
 }
 
 /// Read the `ts` the chat log writes, `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC), as
@@ -172,6 +175,7 @@ struct Builder<'a> {
     /// The `seq` of the line being fed, and the lines the answer items came from.
     line_seq: u64,
     answer_seqs: HashMap<u64, u64>,
+    skills_told: std::collections::BTreeMap<String, String>,
 }
 
 impl<'a> Builder<'a> {
@@ -189,6 +193,7 @@ impl<'a> Builder<'a> {
             notices: Vec::new(),
             line_seq: 0,
             answer_seqs: HashMap::new(),
+            skills_told: std::collections::BTreeMap::new(),
         }
     }
 
@@ -276,6 +281,7 @@ impl Builder<'_> {
             }
             let notices = blocks.len();
             let mut refs = Vec::new();
+            let mut skill_row = None;
             for block in message["content"].as_array().into_iter().flatten() {
                 // A stored image is a placeholder: the model gets one fixed
                 // sentence for that spot, never pixels (ADR-0063 I4).
@@ -288,6 +294,8 @@ impl Builder<'_> {
                 let Some(raw) = block["text"].as_str().filter(|_| block["type"] == "text") else {
                     continue;
                 };
+                self.skills_told.extend(crate::skill_context::told_in(raw));
+                skill_row = skill_row.or_else(|| crate::skill_context::loaded_row_in(raw));
                 let text = self.text(raw)?;
                 shown.get_or_insert_with(|| person_text(text.as_str()).to_owned());
                 blocks.push(ContentBlock::Text(text));
@@ -300,12 +308,21 @@ impl Builder<'_> {
                 text: shown.unwrap_or_default(),
                 refs,
             };
+            let mut items = vec![item];
+            // The row of a `/<name>` message, as the live conversation showed it.
+            if let Some(text) = skill_row {
+                items.push(Item::Notice {
+                    item_id: self.item_id(),
+                    notice: crate::events::NoticeKind::SkillLoaded,
+                    text,
+                });
+            }
             self.turns.push(Turn {
                 messages: vec![WireMessage {
                     role: Role::User,
                     blocks,
                 }],
-                items: vec![item],
+                items,
             });
         }
         Ok(())
@@ -502,6 +519,7 @@ fn finish(
     let times = b.times;
     let mode_notices = b.notices;
     let answer_seqs = b.answer_seqs;
+    let skills_told = b.skills_told;
     let mut history = Vec::new();
     let mut items = Vec::new();
     for (i, turn) in b.turns.into_iter().enumerate() {
@@ -523,5 +541,6 @@ fn finish(
         times,
         mode_notices,
         answer_seqs,
+        skills_told,
     }
 }
