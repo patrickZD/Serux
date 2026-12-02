@@ -3,16 +3,18 @@
   position: relative;
 }
 
-/* The pane is the terminal's size; the block floats over its lower part and lets the mouse through around it. */
+/* The pane is the terminal's size; the block floats in the middle of it and lets the mouse through around it. */
 .srx-ended {
   position: absolute;
-  left: 0;
+  top: 0;
   right: 0;
-  bottom: 24px;
+  bottom: 0;
+  left: 0;
   z-index: 20;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 0 16px;
+  padding: 16px;
   pointer-events: none;
 }
 
