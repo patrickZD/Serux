@@ -56,7 +56,9 @@ pub async fn code_save(
     suggested_name: String,
 ) -> Result<bool, CodeSaveError> {
     if text.len() > CODE_MAX_BYTES {
-        return Err(CodeSaveError { message: "this code block is too large to save" });
+        return Err(CodeSaveError {
+            message: "this code block is too large to save",
+        });
     }
     let picked = app
         .dialog()
@@ -77,7 +79,8 @@ mod tests {
     struct Dir(std::path::PathBuf);
     impl Dir {
         fn new(tag: &str) -> Self {
-            let p = std::env::temp_dir().join(format!("serux-code-save-{tag}-{}", std::process::id()));
+            let p =
+                std::env::temp_dir().join(format!("serux-code-save-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&p);
             std::fs::create_dir_all(&p).expect("create temp dir");
             Self(p)
