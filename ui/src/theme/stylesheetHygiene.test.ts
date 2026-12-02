@@ -24,14 +24,11 @@ describe("source hygiene", () => {
     expect(marked.map((f) => f.slice(SRC.length + 1))).toEqual([]);
   });
 
-  it("draws the checked menu item with a check mark, not stray characters", () => {
+  it("draws the checked menu item with the shared tick mask, not stray characters", () => {
     const css = readFileSync(join(SRC, "shell", "shell.css"), "utf8");
-    const rule = /\.srx-menu__item\[aria-checked="true"\]::before\s*\{[^}]*content:\s*"([^"]*)"/.exec(css);
+    const rule = /\.srx-menu__item\[aria-checked="true"\]::before\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
 
-    // Built from char codes: a backslash followed by digits is easy to garble on the way in.
-    const escape = String.fromCharCode(92) + "2713";
-    const mark = String.fromCharCode(0x2713);
-
-    expect([escape, mark]).toContain(rule?.[1]);
+    expect(rule).toContain('content: ""');
+    expect(rule).toContain("var(--srx-tick-mask)");
   });
 });

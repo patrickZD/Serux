@@ -435,3 +435,31 @@ describe("useKeymap save", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 });
+
+// Maintainer 2026-12-02: the WebView's own find bar must never open next to Serux's search.
+describe("useKeymap and the WebView's own find keys", () => {
+  it.each([
+    ["Ctrl+F", { key: "f", ctrlKey: true }],
+    ["F3", { key: "F3" }],
+    ["Ctrl+G", { key: "g", ctrlKey: true }],
+  ])("cancels %s anywhere, so no browser find bar opens", async (_name, init) => {
+    await setup({});
+
+    const notCancelled = fireEvent.keyDown(document.body, init);
+
+    expect(notCancelled).toBe(false);
+  });
+
+  it("still lets the key reach the terminal handler (it is cancelled, not stopped)", async () => {
+    await setup({});
+    const seen = vi.fn();
+    document.addEventListener("keydown", seen);
+    try {
+      fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    } finally {
+      document.removeEventListener("keydown", seen);
+    }
+
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+});

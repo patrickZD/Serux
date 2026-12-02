@@ -616,6 +616,20 @@ describe("TerminalPanel", () => {
     expect(screen.getByRole("search")).toBeTruthy();
   });
 
+  // Maintainer 2026-12-02: Ctrl+F showed Serux's search bar and the WebView's own find
+  // bar at the same time, because the key was not cancelled.
+  it("cancels Ctrl+F so the WebView's own find bar does not open too", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    const event = new KeyboardEvent("keydown", { key: "f", ctrlKey: true, cancelable: true });
+    act(() => {
+      h.terms[0]?.keyHandler?.(event);
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it("lets every other key reach the device", async () => {
     render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));

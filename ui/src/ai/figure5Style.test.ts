@@ -73,4 +73,14 @@ describe("the AI sidebar follows figure 5", () => {
     expect(bar).toMatch(/bottom:\s*4px/);
     expect(bar).toMatch(/opacity:\s*0\.8/);
   });
+
+  // The conversation tab stands on the line under the row like a terminal tab (maintainer
+  // 2026-12-02: a closed chip floating in the row looked odd).
+  it("sets the conversation tab on the row's bottom line", () => {
+    const tab = rule(".srx-ai__chat");
+    expect(tab).toMatch(/border-bottom:\s*0/);
+    expect(tab).toMatch(/border-radius:\s*5px 5px 0 0/);
+    expect(tab).toMatch(/margin-bottom:\s*-1px/);
+    expect(rule(".srx-ai__tabs")).toMatch(/padding:\s*4px 6px 0/);
+  });
 });

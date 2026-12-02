@@ -142,6 +142,7 @@ export function Composer({
   const [askSkill, setAskSkill] = useState<string | undefined>(undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const noPanel = useRef<HTMLElement | null>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const boxHeight = useComposerHeight(panelRef ?? noPanel);
   const prefillId = prefill?.id ?? 0;
   useEffect(() => {
@@ -213,12 +214,12 @@ export function Composer({
     panelRef: panelRef ?? noPanel,
     convKey,
   });
-  // The outline of the drop state is drawn on the whole panel (ai.css), which is not this component's element.
+  // A drop counts anywhere over the panel, but only the input box is outlined (maintainer 2026-12-02).
   useEffect(() => {
-    const panel = (panelRef ?? noPanel).current;
-    panel?.toggleAttribute("data-dropping", attach.dropping);
-    return () => panel?.removeAttribute("data-dropping");
-  }, [attach.dropping, panelRef]);
+    const box = composerRef.current;
+    box?.toggleAttribute("data-dropping", attach.dropping);
+    return () => box?.removeAttribute("data-dropping");
+  }, [attach.dropping]);
   const mention = useMention({
     api: mentionApi,
     device,
@@ -331,7 +332,7 @@ export function Composer({
     }
   };
   return (
-    <div className="srx-ai__composer" data-focus-scope="composer">
+    <div ref={composerRef} className="srx-ai__composer" data-focus-scope="composer">
       <Splitter {...boxHeight.splitter} label={t("ai.resizeInput")} />
       {items !== null && (
         <SlashMenu

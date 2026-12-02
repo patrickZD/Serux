@@ -1,5 +1,7 @@
 import type { IDecoration, Terminal } from "@xterm/xterm";
 
+import { SHAPES } from "../theme/lucide";
+
 import {
   CARD_ROWS,
   cardLayout,
@@ -58,11 +60,45 @@ export function paintCard(el: HTMLElement, parts: BannerParts, fontSize: number)
   card.append(head, node("div", "srx-banner-card__rule"), connectionLine(parts));
   for (const tick of parts.ticks) {
     const row = node("div", "srx-banner-card__tick");
-    row.append(node("span", "srx-banner-card__check", "✓"), node("span", "srx-banner-card__text", tick));
+    row.append(tickIcon(), node("span", "srx-banner-card__text", tick));
     card.append(row);
   }
   el.classList.add("srx-banner-host");
   el.append(card);
+}
+
+/**
+ * The tick of a fact: the app's check icon (the permission-menu tick), drawn as SVG built
+ * with DOM calls from the shape table, never markup text (RL-15). The terminal text
+ * fallback of the banner keeps a character; the card does not.
+ */
+function tickIcon(): HTMLElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({
+    width: "13",
+    height: "13",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2.5",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    "data-icon": "check",
+  })) {
+    svg.setAttribute(k, v);
+  }
+  for (const [tag, attrs] of SHAPES.check) {
+    const part = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      part.setAttribute(k, v);
+    }
+    svg.append(part);
+  }
+  const box = node("span", "srx-banner-card__check");
+  box.append(svg);
+  return box;
 }
 
 function registerCard(term: BannerHost, parts: BannerParts): boolean {

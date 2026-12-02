@@ -958,9 +958,15 @@
 }
 
 .srx-menu__item[aria-checked="true"]::before {
-  content: "\2713";
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
   margin-right: 6px;
-  color: var(--srx-accent-primary);
+  vertical-align: -2px;
+  background: var(--srx-accent-primary);
+  -webkit-mask: var(--srx-tick-mask) center / 13px 13px no-repeat;
+  mask: var(--srx-tick-mask) center / 13px 13px no-repeat;
 }
 
 .srx-menu__sep {

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../theme/Icon";
 import type { ArtId } from "./whatsNewContent";
 
 // The pictures of the what's-new pages (mockup figure 4). They are drawn here
@@ -165,7 +166,9 @@ function RunArt() {
   return (
     <div className="srx-wn-art srx-wn-art--column">
       <div className="srx-wn-art__row">
-        <span className="srx-wn-art__ok">{"✓"}</span>
+        <span className="srx-wn-art__ok">
+          <Icon name="check" size={13} />
+        </span>
         <span className="srx-wn-art__mono">{t("whatsNew.art.runRead")}</span>
       </div>
       <div className="srx-wn-art__card">
@@ -189,7 +192,9 @@ function StopArt() {
         <span className="srx-wn-art__plain">{t("whatsNew.art.stopTake")}</span>
       </div>
       <div className="srx-wn-art__row">
-        <span className="srx-wn-art__ok">{"✓"}</span>
+        <span className="srx-wn-art__ok">
+          <Icon name="check" size={13} />
+        </span>
         <span>{t("whatsNew.art.stopRan")}</span>
       </div>
       <div className="srx-wn-art__row">

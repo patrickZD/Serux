@@ -387,9 +387,9 @@
 }
 
 /*
- * The chip over the blanks at the start of a line the AI ran (AC-181). It covers the
- * cells the backend left for it, so it is as high as a row; the colors are the
- * accent of the app, never a fixed value (RL-19).
+ * The chip over the blanks in front of the command of a line the AI ran (AC-181). It covers the
+ * cells the backend left for it, so it is as high as a row. A solid badge, no border:
+ * accent as its surface, the on-accent color for the text (RL-19).
  */
 .srx-aimark {
   display: flex;
@@ -399,9 +399,8 @@
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
-  color: var(--srx-accent-primary);
-  background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-accent-primary);
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
   border-radius: 3px;
 }
 
@@ -552,9 +551,14 @@
 }
 
 .srx-banner-card__check {
+  display: inline-flex;
+  align-items: center;
   margin-right: 0.5em;
-  color: var(--srx-risk-r0);
-  font-weight: 700;
+  color: var(--srx-accent-primary);
+}
+
+.srx-banner-card__check svg {
+  stroke-width: 2.5;
 }
 
 /*

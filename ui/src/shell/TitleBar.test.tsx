@@ -425,8 +425,8 @@ describe("TitleBar (AC-42)", () => {
 
     expect(rule('.srx-menu__item[aria-checked="true"] {')).not.toMatch(/color:/);
     const tick = rule('.srx-menu__item[aria-checked="true"]::before');
-    expect(tick).toMatch(/color:\s*var\(--srx-accent-primary\)/);
-    expect(tick).toContain('content: "\\2713"');
+    expect(tick).toMatch(/background:\s*var\(--srx-accent-primary\)/);
+    expect(tick).toContain("var(--srx-tick-mask)");
   });
 
   it("puts the close button last in the bar", () => {

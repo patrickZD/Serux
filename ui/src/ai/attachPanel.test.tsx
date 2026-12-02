@@ -185,6 +185,18 @@ describe("dropping files on the panel", () => {
     expect(screen.queryByText("Drop files to attach")).toBeNull();
   });
 
+  it("outlines only the input box while files are over the panel", async () => {
+    const { attach } = await mount();
+    const outlined = () => document.querySelectorAll("[data-dropping]");
+
+    act(() => attach.drag({ phase: "over", x: 200, y: 50 }));
+    expect(outlined()).toHaveLength(1);
+    expect(outlined()[0]?.classList.contains("srx-ai__composer")).toBe(true);
+
+    act(() => attach.drag({ phase: "leave", x: 0, y: 0 }));
+    expect(outlined()).toHaveLength(0);
+  });
+
   it("adds a card for a drop over the panel and ignores a drop elsewhere", async () => {
     const { attach } = await mount();
 
