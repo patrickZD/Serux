@@ -13,13 +13,15 @@ export const AI_MARK_CELLS = 3;
 
 /** The part of xterm the mark needs; a test can stand in for it. */
 export type AiMarkHost = Pick<Terminal, "registerMarker" | "registerDecoration"> & {
+  /** Where the cursor is: the fold writes the blanks under the chip there. */
+  buffer: { active: Pick<Terminal["buffer"]["active"], "cursorX"> };
   /** Where escape sequences are seen. A stand-in without one never draws a chip. */
   parser?: Pick<Terminal["parser"], "registerOscHandler">;
 };
 
 /**
- * Draws an "AI" chip over the blanks the backend left at the start of a line the
- * AI ran (AC-181). The line itself is ordinary terminal text; only the chip is a
+ * Draws an "AI" chip over the blanks the backend left in front of the command of a line
+ * the AI ran (AC-181), after the prompt and never over it. The line itself is ordinary terminal text; only the chip is a
  * decoration, so scrollback, search and copy see the command as it was.
  *
  * Only the exact payload `ai` makes a chip. Whatever else a device puts in this
@@ -49,7 +51,8 @@ function draw(term: AiMarkHost): void {
     }
     const decoration = term.registerDecoration({
       marker,
-      x: 0,
+      // The blanks are written at the cursor, after the prompt the shell already printed.
+      x: term.buffer.active.cursorX,
       width: AI_MARK_CELLS,
       height: 1,
     });

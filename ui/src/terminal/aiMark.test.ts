@@ -14,12 +14,13 @@ afterEach(() => {
 });
 
 /** What xterm gives the mark: an OSC handler registry, markers, and decorations. */
-function host() {
+function host(cursorX = 0) {
   const oscHandlers = new Map<number, (data: string) => boolean | Promise<boolean>>();
   const decorations: Array<{ options: { x?: number; width?: number; height?: number }; el: HTMLElement }> = [];
   const markers: Array<{ disposed: boolean }> = [];
   const disposed: number[] = [];
   const term: AiMarkHost = {
+    buffer: { active: { cursorX } },
     parser: {
       registerOscHandler: (id, handler) => {
         oscHandlers.set(id, handler);
@@ -69,6 +70,18 @@ describe("aiMark (AC-181)", () => {
     expect(h.decorations[0]?.options).toMatchObject({ x: 0, width: AI_MARK_CELLS, height: 1 });
   });
 
+  // Maintainer 2026-12-02: the chip sat at column 0 and covered the first cells of the
+  // prompt ("user@host:~$ iw list" showed "r@host:~$"). The fold writes the blanks where
+  // the cursor is, after the prompt, so the chip goes to the cursor's column.
+  it("puts the chip on the cells at the cursor, after the prompt, not on the prompt", () => {
+    const h = host(21);
+    registerAiMark(h.term);
+
+    h.oscHandlers.get(AI_MARK_OSC)?.("ai");
+
+    expect(h.decorations[0]?.options).toMatchObject({ x: 21, width: AI_MARK_CELLS, height: 1 });
+  });
+
   it("writes the chip text through the translation, not a fixed word", () => {
     const h = host();
     registerAiMark(h.term);
@@ -107,7 +120,11 @@ describe("aiMark (AC-181)", () => {
 
   it("does nothing, and does not throw, for a terminal that has no parser", () => {
     const h = host();
-    const bare: AiMarkHost = { registerMarker: h.term.registerMarker, registerDecoration: h.term.registerDecoration };
+    const bare: AiMarkHost = {
+      buffer: h.term.buffer,
+      registerMarker: h.term.registerMarker,
+      registerDecoration: h.term.registerDecoration,
+    };
 
     const mark = registerAiMark(bare);
 
