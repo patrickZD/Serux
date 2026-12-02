@@ -49,7 +49,7 @@ v0.3.1 拆为 23 个任务（T154 到 T177，其中 T157 已由 0.3.0 完成，�
 | 缺的 | 读审计事件的命令（`serux-store/src/events.rs` 只有 `open`、`append`）；exec 输出推给窗口的事件；Skill 的扫描、解析和工具；能带选项的提问工具；按对话区分的停止、审批、事件流 |
 | 新依赖 | `serde-saphyr`（spec §5，维护者 2026-11-30 同意用于 Skill）。T161 第一步加进 `serux-agent`，跑 `cargo deny check licenses` 和 `python -I tools/check-deps.py`。不新增其他依赖 |
 | 依赖方向 | 不变。Skill 的扫描和解析放在 `serux-agent`（`CLAUDE.md` 目录结构：知识包在 `serux-agent`），路径由 `serux-app` 传入；`serux-agent` 仍不依赖 `serux-transport` |
-| 磁盘格式 | spec §5 的四项已批准：`chat.jsonl` 的 `feedback` 行和 `ask_user` 结果形状、审计的 `conversation_id` 和 `skill.loaded`、Skill 读取位置。字段名和旧版本读到时的行为由 T154 写进 DESIGN §4.13.4，代码排在其后。`feedback` 写成 `kind = "note"` 的行（旧版本读到不认识的 `kind` 会在该行停止并分叉），不新增 `EventType`（旧版本校验哈希链时拒绝不认识的类型） |
+| 磁盘格式 | spec §5 的四项已批准：`chat.jsonl` 的 `feedback` 行和 `ask_user` 结果形状、审计的 `conversation_id` 和 `skill.loaded`、Skill 读取位置。字段名由 T154 写进 DESIGN §4.13.4，代码排在其后。不要求兼容旧版本（维护者 2026-12-02）：`feedback` 是独立的 `kind = "feedback"`，`resume`、列表搜索、Checkpoint 计数、`ChatWriter` 都要认得它；新增 `EventType` `question.answered`、`feedback.set`（每条信息流都有审计） |
 | CI | 不连真实设备、不调真实模型。串口用 `MemLink` 加 fake console，SSH 用测试 SSH 服务器，模型用 `MockProvider` |
 
 ## 3. 设计闸门（T154 到 T156）
@@ -61,7 +61,7 @@ v0.3.1 拆为 23 个任务（T154 到 T177，其中 T157 已由 0.3.0 完成，�
 | 多对话页签、问题卡片、当前任务与任务时间线、回答反馈、代码块按钮；F-AI-01 改为“多个对话” | DESIGN §3.6，新小节只追加 | T154 |
 | 工具 `ask_user`、`load_skill` 的入参、结果、错误类别和固定文字（提交、跳过、停止、换模型重问） | DESIGN §4.9.2 | T154 |
 | Skill 的两个目录、frontmatter 字段（补 `version`）、`/<name>`、列表进 `<serux_context>`、读取限制、`PROMPT_VERSION` | DESIGN §4.9.5、§4.9.3 | T154 |
-| `feedback` 行、`ask_user` 结果形状、`skill.loaded` 载荷、`action.*` 和 `stop` 的 `conversation_id`、exec 输出推送事件、时间线读取命令；每项写旧版本读到时的行为（读 0.3.0 的代码得出，没有运行旧版本，spec Q14） | DESIGN §4.13.3，新小节 §4.13.4 | T154 |
+| `feedback` 行、`ask_user` 结果形状、`skill.loaded` 载荷、`action.*` 和 `stop` 的 `conversation_id`、exec 输出推送事件、时间线读取命令；每项写字段名、取值、为空时是否写出 | DESIGN §4.13.3，新小节 §4.13.4 | T154 |
 | 底部面板与镜像条、时间线标签各一个新小节；F-AUD-02 去掉“v0.6” | DESIGN §3.1 下追加 | T154 |
 | “粘到终端”的审计写法（plan PD5） | DESIGN §4.13 | T154 |
 | 页签切换键位按 §4.19 的冲突检查选定 | DESIGN §4.19 | T154 |
@@ -97,7 +97,7 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 ### 5.1 共用底座（阶段 1）
 
 - `conversation_id`：0.3.0 已经在 `action.*` 和 `stop` 里写了发起它的对话 id（ADR-0062 B9），本版不再做。
-- 反馈：追加到对话目录的 `chat.jsonl`，写成 `kind = "note"`、`body.what = "feedback"` 的一行（DESIGN §4.13.4，旧版本读到新的 `kind` 会在该行停止），键是那条回答在 `chat.jsonl` 里的 `seq`。读取时同一个 `seq` 取最后一行；`resume::rebuild` 对 `what` 不认识的 `note` 什么也不做，所以不进模型请求。新命令 `ai_feedback` 只写当前打开的对话。
+- 反馈：追加到对话目录的 `chat.jsonl`，写成独立的 `kind = "feedback"` 的一行（DESIGN §4.13.4），键是那条回答在 `chat.jsonl` 里的 `seq`。读取时同一个 `seq` 取最后一行；`resume::rebuild` 跳过这种行，所以不进模型请求，列表搜索和 Checkpoint 计数同样不读它。新命令 `ai_feedback` 只写这个标签自己的对话，写之前先写审计事件 `feedback.set`，写不进去就不存。
 - “粘到终端”走 FAE 键入的同一条路（`ui/src/terminal/channel.ts` 的 `terminal_input`），会话记录里是 `tx` 帧；按钮的可用条件（单行、写入权在 FAE、不是本机终端标签）在窗口判断，后端照常按 FAE 输入处理。
 - “下载”：新命令按 `export_commands.rs` 的写法弹保存对话框，文件名和扩展名由窗口给出，后端只写对话框返回的路径。
 
@@ -155,7 +155,7 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 | P6 | exec 输出量大（`dmesg`、`journalctl`） | 窗口卡顿，手动终端变慢（RL-06） | 发送端按时间合并，窗口只留尾部若干行；AC-212 的用例用 10 MB 输出 |
 | P7 | 时间线标签读大会话（启动日志几万行） | 打开慢，占内存 | 后台线程建索引，只存位置不存全文，按页读；AC-215 用 `<TIMELINE_PERF_ROWS>` 条事件测 |
 | P8 | `serde-saphyr` 用在 Skill 上 | 许可证或依赖方向不合规 | T161 第一步跑 `cargo deny` 和 `check-deps.py`，不过就停下报告 |
-| P9 | 新格式被 v0.3.0 读到（spec Q14） | 回到旧版本时报错或丢对话 | T154 读 0.3.0 的代码并写进 DESIGN §4.13.4，改成旧版本能忽略的写法；实机检查单用 0.3.0 的构建复核；发布说明写明 |
+| P9 | 新的 `kind = "feedback"` 行被某处读取代码当成坏行（spec Q14） | 打开对话时分叉或历史截断 | `resume.rs`、`conversation_list.rs`、`checkpoint.rs`、`chat.rs` 各有一条带 `feedback` 行的测试（T159）；不要求兼容旧版本 |
 | P10 | 和 `release/v0.3` 的合并：那边还有 sudo（ADR-0058） | 冲突集中在 `conversation.rs`、`AiPanel.tsx`、`ai_exec.rs` | C0 合一次，之后每个检查点前再合一次，冲突在合并提交里解决，不改写历史 |
 
 ## 7. 检查点
