@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -137,5 +140,18 @@ describe("aiMark (AC-181)", () => {
     const mark = registerAiMark(h.term);
     mark.dispose();
     expect(h.disposed).toEqual([AI_MARK_OSC]);
+  });
+});
+
+describe("AI chip style (terminal.css)", () => {
+  it("is a solid accent badge without a border, text on the accent surface", () => {
+    const css = readFileSync(join(__dirname, "terminal.css"), "utf8");
+    const rule = /\.srx-aimark\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+
+    expect(rule).toMatch(/background:\s*var\(--srx-accent-primary\)/);
+    expect(rule).toMatch(/color:\s*var\(--srx-accent-on\)/);
+    expect(rule).toMatch(/border-radius:\s*3px/);
+    expect(rule).toMatch(/font-weight:\s*600/);
+    expect(rule).not.toMatch(/border:/);
   });
 });
