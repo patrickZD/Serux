@@ -66,7 +66,7 @@ product_version: v0.3.1
 
 ## 阶段 2 Skill
 
-- [ ] **T161 Skill 目录的扫描与解析（AC-210 前一半、AC-20）**
+- [x] **T161 Skill 目录的扫描与解析（AC-210 前一半、AC-20）**
   - 验收：第一步把 `serde-saphyr` 加进 `serux-agent`，`cargo deny check licenses` 和 `check-deps.py` 通过，不过就停下报告；扫描 `<SERUX_HOME>/skills/` 和安装包的 `knowledge/skills/`，每个 Skill 一个目录加 `SKILL.md`；遵循 Agent Skills 规范（DESIGN §4.9.5）：frontmatter 解析失败、缺 `name` 或 `description`、`name` 不合法或不等于目录名、`description` 超过 1024 字符的不加载，带原因列出；个人目录的同名 Skill 覆盖内置的（按目录判定，个人那份坏了也不回落）；版本读 `metadata.version`，没有有效值时按没写处理；`license`、`compatibility`、`allowed-tools` 和别的工具的扩展字段忽略，不报错、不授予权限；根目录、Skill 目录和目标都 `canonicalize` 后比较前缀，符号链接（含 Skill 目录本身）、目录联接、`..`、绝对路径都被拒绝；文件先查大小再读，超过 `<SKILL_FILE_MAX>` 不读；扫描结果按目录修改时间缓存。不运行 Skill 里的任何脚本（RL-17）。
   - Verify：`cargo test -p serux-agent skills`（用例：正常、坏 frontmatter、缺字段、名字的各种不合法形状、名字不等于目录名、个人覆盖内置、带多余字段的规范 Skill 照常加载、`metadata.version` 的各种形状、符号链接逃逸、目录联接逃逸、`..`、超大文件、YAML 别名展开）；`cargo deny check licenses`；`python -I tools/check-deps.py`；`GATE`。
   - 依赖：C0。文件：`crates/serux-agent/Cargo.toml`、`crates/serux-agent/src/skills/`、`tests/fixtures/skills/`、测试。规模：L。
