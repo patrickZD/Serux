@@ -7,6 +7,7 @@ use serux_llm::{ContentBlock, Redacted, RefusalDetails, Role, WireMessage};
 use crate::assistant;
 use crate::budget::MAX_AGENT_STEPS;
 use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
+use crate::question::STOPPED_QUESTION_TEXT;
 use crate::state::{
     Control, EndpointRef, Failure, Phase, Resend, ResumeData, State, Step, ToolSlot, TurnStep,
 };
@@ -394,17 +395,23 @@ pub(crate) fn complete_tools(s: &mut State, out: &mut Vec<AiEvent>) {
 /// Invariant 4: calls that did not finish get an error result, so every
 /// `ToolUse` in the history has its `ToolResult`.
 fn stop_pending_tools(s: &mut State, out: &mut Vec<AiEvent>) {
-    let open: Vec<u64> = s
+    let open: Vec<(u64, &'static str)> = s
         .slots
         .iter_mut()
         .filter(|t| t.result.is_none())
         .map(|t| {
-            t.result = Some((Redacted::fixed(STOPPED_TOOL_TEXT), true));
-            t.item_id
+            // A question card that was open has its own fixed text (DESIGN.md 4.9.16).
+            let text = if t.name == "ask_user" {
+                STOPPED_QUESTION_TEXT
+            } else {
+                STOPPED_TOOL_TEXT
+            };
+            t.result = Some((Redacted::fixed(text), true));
+            (t.item_id, text)
         })
         .collect();
-    for item_id in open {
-        let stopped = (true, String::new(), STOPPED_TOOL_TEXT.to_owned());
+    for (item_id, text) in open {
+        let stopped = (true, String::new(), text.to_owned());
         finish_tool_item(s, item_id, stopped, out);
     }
     push_results(s);

@@ -128,6 +128,26 @@ fn resume_rebuild_a_stopped_turn_gets_the_fixed_result_for_every_open_call() {
 }
 
 #[test]
+fn resume_rebuild_a_stopped_question_gets_the_text_of_a_stopped_question() {
+    // An `ask_user` call with no recorded result: the card was open when the
+    // turn was stopped (DESIGN.md 4.9.16).
+    let out = r#"{"v":1,"seq":0,"ts":"2026-12-02T10:00:00.000Z","turn":1,"kind":"out","endpoint":"lab","model":"model-x","prompt_version":"0.3.1-2","body":{"messages":[{"role":"user","content":[{"type":"text","text":"which port?"}]}]}}"#;
+    let call = r#"{"v":1,"seq":1,"ts":"2026-12-02T10:00:01.000Z","turn":1,"kind":"in","endpoint":"lab","model":"model-x","body":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"ask_user","input":{"questions":[{"question":"Which port?","kind":"text"}]}}]},"usage":null}"#;
+
+    let r = rebuild(&[out, call], &anthropic(200_000), &Identity).unwrap();
+
+    match &r.history[2].blocks[0] {
+        ContentBlock::ToolResult {
+            content, is_error, ..
+        } => {
+            assert_eq!(content.as_str(), crate::question::STOPPED_QUESTION_TEXT);
+            assert!(is_error);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn resume_rebuild_a_tool_card_carries_the_text_the_model_got_back() {
     let r = rebuild(&lines(STOPPED), &anthropic(200_000), &Identity).unwrap();
     let card = r.items.iter().find_map(|i| match i {

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde_json::{json, Value};
 use serux_agent::ports::Refusal;
 use serux_agent::prompt::person_text;
+use serux_agent::question::QuestionRecord;
 use serux_agent::sink::{ConversationSink, LoadError, Loaded, ResumeNote};
 use serux_store::chat::{ChatTurn, ChatWriter};
 use serux_store::conversation::{self, title_from, write_meta, ConversationMeta, CHAT_FILE};
@@ -448,6 +449,18 @@ impl ConversationSink for AppSink {
 
     fn resume(&self, id: &str, note: &ResumeNote) -> Result<String, Refusal> {
         crate::conversation_resume::resume(&*self.env, id, note)
+    }
+
+    fn question_answered(&self, record: &QuestionRecord) -> Result<(), Refusal> {
+        let device = record.device.as_deref().unwrap_or(NO_DEVICE);
+        crate::chat_log::question_answered(
+            self.env.conversation(),
+            device,
+            OffsetDateTime::now_utc(),
+            record,
+        )
+        // The only way it fails is that the event could not be written.
+        .map_err(|_| Refusal::Audit)
     }
 }
 

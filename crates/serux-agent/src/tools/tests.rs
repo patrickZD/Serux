@@ -820,6 +820,7 @@ fn the_tool_set_is_the_read_tools_then_the_execution_tools_in_a_fixed_order() {
             "wait_for",
             "login",
             "request_user_action",
+            "ask_user",
             "load_skill"
         ]
     );
@@ -842,6 +843,12 @@ fn every_defined_tool_has_a_parser() {
             "load_skill" => drop(
                 crate::tools::parse_load_skill(&json!({"name": "flash-check"}))
                     .expect("load_skill parses"),
+            ),
+            "ask_user" => drop(
+                crate::tools::parse_ask_user(
+                    &json!({"questions": [{"question": "Which port?", "kind": "text"}]}),
+                )
+                .expect("ask_user parses"),
             ),
             other => {
                 let input = match other {

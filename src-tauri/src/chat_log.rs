@@ -12,6 +12,7 @@
 //!    (`llm.error`, a category only, never the response body).
 
 use serde_json::{json, Value};
+use serux_agent::question::QuestionRecord;
 use serux_llm::{LlmError, RedactError, Redactor};
 use serux_store::chat::ChatTurn;
 use time::OffsetDateTime;
@@ -325,6 +326,31 @@ pub fn skill_loaded(
     AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// `question.answered`: an `ask_user` card ended (DESIGN.md 4.9.16, 4.13.4). The
+/// payload holds ids and counts only; the questions and the answers are in
+/// `chat.jsonl`. Written before the result goes back to the model, so a failure
+/// refuses the answer and the card stays open (RL-10). The actor is the person,
+/// also for a card their stop closed.
+pub fn question_answered(
+    sink: &dyn AuditSink,
+    device: &str,
+    now: OffsetDateTime,
+    record: &QuestionRecord,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::QuestionAnswered,
+        actor: Actor::User,
+        payload: json!({
+            "conversation_id": record.conversation,
+            "question_count": record.question_count,
+            "state": record.state.as_str(),
+            "answered_count": record.answered_count,
+        }),
+    };
+    AuditSink::append(sink, device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -510,7 +536,10 @@ mod tests {
             }
             let attach = matches!(
                 entry.event_type,
-                EventType::AttachmentAdded | EventType::AttachmentSent | EventType::SkillLoaded
+                EventType::AttachmentAdded
+                    | EventType::AttachmentSent
+                    | EventType::SkillLoaded
+                    | EventType::QuestionAnswered
             );
             if self.attach_audit_fails && attach {
                 return Err(AuditError::Failed);
@@ -705,6 +734,80 @@ mod tests {
             skill_loaded(&failing, &ctx(), now(), &facts),
             Err(Refusal::Audit)
         );
+    }
+
+    fn question_record(state: serux_agent::question::QuestionState) -> QuestionRecord {
+        QuestionRecord {
+            conversation: "c-1".to_owned(),
+            device: Some("thor-a".to_owned()),
+            question_count: 3,
+            state,
+            answered_count: 2,
+        }
+    }
+
+    #[test]
+    fn chat_log_an_answered_question_is_audited_with_counts_and_no_text() {
+        use serux_agent::question::QuestionState;
+        let fake = Fake::default();
+
+        question_answered(
+            &fake,
+            "thor-a",
+            now(),
+            &question_record(QuestionState::Answered),
+        )
+        .unwrap();
+
+        let (kind, actor, payload) = fake.payloads.lock().unwrap()[0].clone();
+        assert_eq!(kind, EventType::QuestionAnswered);
+        assert_eq!(actor, Actor::User);
+        assert_eq!(
+            payload,
+            json!({"conversation_id": "c-1", "question_count": 3,
+                "state": "answered", "answered_count": 2})
+        );
+    }
+
+    #[test]
+    fn chat_log_each_ending_of_a_question_has_its_state_name() {
+        use serux_agent::question::QuestionState;
+        let fake = Fake::default();
+
+        for state in [
+            QuestionState::Skipped,
+            QuestionState::Stopped,
+            QuestionState::Superseded,
+        ] {
+            question_answered(&fake, "thor-a", now(), &question_record(state)).unwrap();
+        }
+
+        let states: Vec<Value> = fake
+            .payloads
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|p| p.2["state"].clone())
+            .collect();
+        assert_eq!(states, ["skipped", "stopped", "superseded"]);
+    }
+
+    #[test]
+    fn chat_log_a_question_event_that_cannot_be_written_is_refused() {
+        use serux_agent::question::QuestionState;
+        let failing = Fake {
+            attach_audit_fails: true,
+            ..Fake::default()
+        };
+
+        let r = question_answered(
+            &failing,
+            "thor-a",
+            now(),
+            &question_record(QuestionState::Answered),
+        );
+
+        assert_eq!(r, Err(Refusal::Audit));
     }
 
     #[test]

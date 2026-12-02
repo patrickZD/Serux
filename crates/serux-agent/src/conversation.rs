@@ -17,10 +17,12 @@ use tokio::task::AbortHandle;
 
 use crate::events::{AiEvent, Card, Item, ItemTime};
 use crate::ports::{EventSink, Outbound, Protocol, Providers, Refusal, ResolveError, Resolved};
+use crate::question::{settle, QuestionRecord, QuestionReply, QuestionState, Settled};
 use crate::reduce::reduce;
 use crate::resume::{rebuild_skipping, ResumeError as RebuildError, Target};
 use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
 use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
+use crate::tools::Question;
 use crate::turn;
 use crate::web::ask::{UserReply, WebAnswer, WebAskKind};
 
@@ -107,6 +109,9 @@ pub enum OpError {
     NoSuchAsk,
     /// An answer the question's card does not have, such as `allow` for a domain.
     WrongAnswer,
+    /// The answer to a question card could not be written to the log, so it was
+    /// not passed on and the card is still open (DESIGN.md 4.9.16, RL-10).
+    QuestionAudit,
 }
 
 /// Why `resume` did not switch the conversation (DESIGN.md 4.9.13).
@@ -177,6 +182,9 @@ pub(crate) struct Inner {
     /// `request_user_action` cards waiting for the person, by call id. Dropped
     /// by stop like the web questions.
     user_asks: HashMap<String, oneshot::Sender<UserReply>>,
+    /// `ask_user` cards waiting for the person, by call id (DESIGN.md 4.9.16).
+    /// Dropped by stop, which writes their `stopped` event.
+    question_asks: HashMap<String, PendingQuestion>,
     /// Whether this conversation offers the web tools, fixed by its first
     /// request so the tool list (and the cached prefix) does not change mid-chat
     /// (DESIGN.md 4.9.14). Cleared by a new chat and by a resume.
@@ -190,6 +198,13 @@ pub(crate) struct Inner {
     /// The Skill files loaded so far, with the turn that loaded them. A rating
     /// of an answer records the Skills of its turn (DESIGN.md 4.13.4).
     pub skills_loaded: Vec<LoadedSkill>,
+}
+
+/// An `ask_user` card the person has not answered: what it asks, so a reply can
+/// be checked against it, and where the answer goes.
+struct PendingQuestion {
+    questions: Vec<Question>,
+    tx: oneshot::Sender<Settled>,
 }
 
 /// A Skill loaded in a turn, as a rating records it.
@@ -230,8 +245,11 @@ impl ToolScope {
     pub fn offers(self, name: &str) -> bool {
         match self {
             Self::Full => true,
-            // The inline chat does not load Skills either (DESIGN.md 4.9.16).
-            Self::ReadAndWeb => !crate::tool_loop::is_exec_tool(name) && name != "load_skill",
+            // The inline chat does not load Skills or ask questions either
+            // (DESIGN.md 4.9.16).
+            Self::ReadAndWeb => {
+                !crate::tool_loop::is_exec_tool(name) && !matches!(name, "load_skill" | "ask_user")
+            }
         }
     }
 }
@@ -283,6 +301,21 @@ impl Shared {
     pub fn open_user_ask(&self, call_id: &str) -> oneshot::Receiver<UserReply> {
         let (tx, rx) = oneshot::channel();
         self.lock().user_asks.insert(call_id.to_owned(), tx);
+        rx
+    }
+
+    /// Open an `ask_user` card: the reply arrives on the returned receiver. Done
+    /// before the card shows, so a reply cannot come too early.
+    pub fn open_question(
+        &self,
+        call_id: &str,
+        questions: Vec<Question>,
+    ) -> oneshot::Receiver<Settled> {
+        let (tx, rx) = oneshot::channel();
+        let pending = PendingQuestion { questions, tx };
+        self.lock()
+            .question_asks
+            .insert(call_id.to_owned(), pending);
         rx
     }
 
@@ -356,6 +389,7 @@ impl Conversation {
             last_context: None,
             web_asks: HashMap::new(),
             user_asks: HashMap::new(),
+            question_asks: HashMap::new(),
             web_tools: None,
             mode_notices: Vec::new(),
             skills_told: std::collections::BTreeMap::new(),
@@ -570,6 +604,32 @@ impl Conversation {
         let tx = g.user_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
         // A closed receiver means the turn ended first; the reply is moot.
         let _ = tx.send(reply);
+        Ok(())
+    }
+
+    /// The person's reply to the `ask_user` card of `call_id` (DESIGN.md 4.9.16).
+    /// The reply is checked against the card and `question.answered` is written;
+    /// only then does the turn get it. A reply that does not fit, or an event
+    /// that cannot be written, leaves the card open (RL-10).
+    pub fn answer_question(&self, call_id: &str, reply: QuestionReply) -> Result<(), OpError> {
+        let mut g = self.shared.lock();
+        let pending = g.question_asks.get(call_id).ok_or(OpError::NoSuchAsk)?;
+        let settled = settle(&pending.questions, &reply).ok_or(OpError::WrongAnswer)?;
+        let record = QuestionRecord {
+            conversation: g.state.conversation().to_owned(),
+            device: g.device.clone(),
+            question_count: pending.questions.len(),
+            state: settled.state,
+            answered_count: settled.answered,
+        };
+        self.shared
+            .sink
+            .question_answered(&record)
+            .map_err(|_| OpError::QuestionAudit)?;
+        if let Some(pending) = g.question_asks.remove(call_id) {
+            // A closed receiver means the turn ended first; the reply is moot.
+            let _ = pending.tx.send(settled);
+        }
         Ok(())
     }
 
@@ -851,8 +911,25 @@ impl Conversation {
         g.cancel.store(true, Ordering::SeqCst);
         g.web_asks.clear();
         g.user_asks.clear();
+        self.close_questions(g);
         if let Some(handle) = g.abort.take() {
             handle.abort();
+        }
+    }
+
+    /// Close the `ask_user` cards a stop cuts off, each with its `stopped` event.
+    /// A failure to write only skips the event: a stop does not wait for the log
+    /// (RL-05). `reduce` gives the calls their result text.
+    fn close_questions(&self, g: &mut Inner) {
+        for (_, pending) in std::mem::take(&mut g.question_asks) {
+            let record = QuestionRecord {
+                conversation: g.state.conversation().to_owned(),
+                device: g.device.clone(),
+                question_count: pending.questions.len(),
+                state: QuestionState::Stopped,
+                answered_count: 0,
+            };
+            let _ = self.shared.sink.question_answered(&record);
         }
     }
 

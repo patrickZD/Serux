@@ -105,6 +105,11 @@ pub enum EventType {
     /// Written before the `feedback` line; never holds the note or the tags.
     #[serde(rename = "feedback.set")]
     FeedbackSet,
+    /// A question card of `ask_user` has its result: answered, skipped, stopped or
+    /// superseded by a model switch (DESIGN.md 4.9.16). Written before the result
+    /// goes back to the model; never holds the questions or the answers.
+    #[serde(rename = "question.answered")]
+    QuestionAnswered,
 }
 
 /// One line of `events.jsonl`.
@@ -256,6 +261,8 @@ mod tests {
             "attachment.added",
             "attachment.sent",
             "checkpoint.rollback",
+            "feedback.set",
+            "question.answered",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

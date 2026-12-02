@@ -87,7 +87,7 @@ product_version: v0.3.1
 
 ## 阶段 3 问题卡片
 
-- [ ] **T164 `ask_user` 工具（AC-204、AC-206、AC-13 的提问部分）**
+- [x] **T164 `ask_user` 工具（AC-204、AC-206、AC-13 的提问部分）**
   - 验收：入参按 T154：1 到 `<MAX_QUESTIONS>` 题，每题单选、多选或一行文字，选项最多 `<MAX_OPTIONS>` 个，超出时返回固定错误；调用后回合停住、不超时；`answered`、`skipped`、`stopped` 三种结果各是 T154 写定的固定文字加回答内容，没答的题写“未回答”；回答先过用户消息的脱敏再进工具结果，金丝雀口令在模型请求体里命中 0；`chat.jsonl` 的 `tool` 结果按 T154 的形状；停止时卡片取消；题目文字不参与任何判定（RL-04）；每次提交、跳过、停止、换模型重问各写一条 `question.answered`（`EventType` 新增；`conversation_id`、`question_count`、`state`、`answered_count`，不含题目和回答文字），写在结果回给模型之前，写不进去则结果不回给模型、卡片提示一句话，用金丝雀题目和回答检查事件里命中 0（维护者 2026-12-02 决定，DESIGN §4.9.16、§4.13.4，AC-204）；两种协议的工具快照更新。
   - Verify：`cargo test -p serux-agent ask_user tool_snapshot redact`；`cargo test -p serux-app ask_user`；`cargo test -p serux-types event`；`GATE`。
   - 依赖：C0。文件：`crates/serux-types/src/event.rs`、`crates/serux-agent/src/tools/schema.rs`、`crates/serux-agent/src/tool_loop.rs`、`crates/serux-agent/src/web/ask.rs`（或新文件）、`crates/serux-agent/src/events.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。

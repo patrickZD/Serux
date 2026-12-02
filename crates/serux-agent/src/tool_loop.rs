@@ -23,8 +23,9 @@ use crate::ports::{Refusal, TurnPort, WebDecision};
 use crate::skill_load::{self, Via};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{
-    action_output_window, parse_exec, parse_load_skill, ExecTool, LoadSkill, ReadActionOutput,
-    ReadTool, RequestUserAction, RunCommand, ToolEnv, ToolOutput, READ_FAILED, REDACTION_FAILED,
+    action_output_window, parse_ask_user, parse_exec, parse_load_skill, AskUser, ExecTool,
+    LoadSkill, ReadActionOutput, ReadTool, RequestUserAction, RunCommand, ToolEnv, ToolOutput,
+    READ_FAILED, REDACTION_FAILED,
 };
 use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
@@ -33,6 +34,8 @@ use crate::web::gate::{AskKind, Consent};
 use crate::web::run::run as web_run;
 use crate::web::text as web_text;
 use crate::web::{AuditFailed, WebEnv, WebEventKind};
+
+mod ask;
 
 /// Result for a call made in a conversation that has no device.
 pub(crate) const NO_DEVICE_TEXT: &str =
@@ -52,6 +55,7 @@ enum Work {
     Exec(ExecTool),
     Web(WebCall),
     Skill(LoadSkill),
+    Ask(AskUser),
 }
 
 /// The tools `parse_exec` checks: the ones that run through the app's runner.
@@ -99,9 +103,12 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     if is_web_tool(name) {
         return web_args::parse(name, input).map(Work::Web).map_err(|e| e.0);
     }
-    // A Skill does not depend on a device.
+    // A Skill does not depend on a device, and neither does a question to the person.
     if name == "load_skill" {
         return parse_load_skill(input).map(Work::Skill).map_err(|e| e.0);
+    }
+    if name == "ask_user" {
+        return parse_ask_user(input).map(Work::Ask).map_err(|e| e.0);
     }
     let work = if is_exec_tool(name) {
         Work::Exec(parse_exec(name, input).map_err(|e| e.0)?)
@@ -127,7 +134,7 @@ fn admit_work(work: &Work, web: Option<&WebEnv>) -> Admission {
     match (work, web) {
         (Work::Web(call), Some(env)) => admit(call, env),
         (Work::Web(_), None) => Admission::Refuse(web_text::DISABLED),
-        (Work::Read(_) | Work::Exec(_) | Work::Skill(_), _) => Admission::Run,
+        (Work::Read(_) | Work::Exec(_) | Work::Skill(_) | Work::Ask(_), _) => Admission::Run,
     }
 }
 
@@ -241,6 +248,15 @@ pub(crate) async fn run_pending(
             }
             Plan::Run(Run {
                 call_id,
+                work: Work::Ask(call),
+                ..
+            }) => {
+                let ctx = Ctx { shared, gen, port };
+                let outcome = ask::ask_user(&ctx, &call_id, call).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
+            Plan::Run(Run {
+                call_id,
                 work: Work::Exec(ExecTool::RequestUserAction(call)),
                 ..
             }) => {
@@ -350,11 +366,13 @@ async fn ask(ctx: &Ctx<'_>, web: &WebEnv, call_id: &str, kind: &AskKind) -> WebA
             kind: WebAskKind::FirstUse,
             subject: web.settings().provider_name.clone(),
             detail: None,
+            questions: Vec::new(),
         },
         AskKind::Domain { domain } => WebAsk {
             kind: WebAskKind::Domain,
             subject: domain.clone(),
             detail: None,
+            questions: Vec::new(),
         },
     };
     let waiting = ctx.shared.open_ask(call_id, view.kind);
@@ -501,6 +519,7 @@ async fn user_action(ctx: &Ctx<'_>, call_id: &str, call: RequestUserAction) -> O
         kind: WebAskKind::UserAction,
         subject: call.instruction,
         detail: Some(call.expected_observation),
+        questions: Vec::new(),
     };
     ctx.shared.turn_step(
         ctx.gen,

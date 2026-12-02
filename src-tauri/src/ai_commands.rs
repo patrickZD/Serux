@@ -1534,6 +1534,19 @@ mod commands {
             .answer_user_action(&call_id, reply)
     }
 
+    /// The person's reply to the `ask_user` card of `call_id`: their answers, a skip, or
+    /// "ask again" after a model switch (DESIGN.md 4.9.16). `question_audit` as the
+    /// error means the event could not be written and the card is still open.
+    #[tauri::command]
+    pub fn ai_answer_question(
+        key: Option<String>,
+        call_id: String,
+        reply: serux_agent::question::QuestionReply,
+        ai: State<'_, AiState>,
+    ) -> Result<(), OpError> {
+        ai.tab(&key)?.conversation.answer_question(&call_id, reply)
+    }
+
     /// The person's answer to the approval card of `action_id` (T139). The card
     /// stays until this arrives or the turn is stopped. An answer from another
     /// tab than the card's gets the refusal of an unknown id (ADR-0062 B7).

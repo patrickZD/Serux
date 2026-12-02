@@ -92,6 +92,14 @@ what to do. expected_observation says what you expect to see on the console afte
 turn waits here until the person answers; the result has their reply (done or declined, and \
 any text they typed). Do not use it for anything you can do with the other tools.";
 
+const ASK_USER_DESCRIPTION: &str = "Ask the person one to four questions that the terminal \
+and the other tools cannot answer, for example which board revision is on the desk or what \
+they changed last. Prefer single or multi with options over a text question. The turn waits \
+here until the person submits, skips or stops; the result starts with a status line \
+(answered, skipped, stopped or superseded) and, when answered, has one line per question. \
+The questions are shown as plain text. Never ask for a password or a key here. Do not use it \
+for a physical action (use request_user_action) or for anything you can read yourself.";
+
 fn string_field(description: &str) -> Value {
     json!({"type": "string", "description": description})
 }
@@ -268,6 +276,33 @@ pub fn tool_defs() -> Vec<ToolDef> {
                     "expected_observation": string_field("What you expect to see afterwards."),
                 },
                 "required": ["instruction", "expected_observation"],
+                "additionalProperties": false,
+            }),
+        },
+        ToolDef {
+            name: "ask_user",
+            description: ASK_USER_DESCRIPTION,
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "questions": {
+                        "type": "array",
+                        "description": "1 to 4 questions, asked together on one card.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": string_field("The question, 1 to 200 characters."),
+                                "kind": {"type": "string", "enum": ["single", "multi", "text"],
+                                    "description": "single: pick one option. multi: pick any number. text: one line the person types."},
+                                "options": {"type": "array", "items": {"type": "string"},
+                                    "description": "Required for single and multi: 1 to 6 different options of at most 100 characters each. Leave out for text."},
+                            },
+                            "required": ["question", "kind"],
+                            "additionalProperties": false,
+                        },
+                    },
+                },
+                "required": ["questions"],
                 "additionalProperties": false,
             }),
         },

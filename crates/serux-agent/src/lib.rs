@@ -15,6 +15,7 @@ pub mod file_ref;
 mod invariants;
 pub mod ports;
 pub mod prompt;
+pub mod question;
 pub mod redact;
 pub mod reduce;
 #[cfg(test)]

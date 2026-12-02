@@ -2,6 +2,7 @@
 //! 4.9.13). The agent knows no directory layout: the app implements this.
 
 use crate::ports::Refusal;
+use crate::question::QuestionRecord;
 
 /// The stored lines of a conversation and the endpoint it last used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,5 +67,13 @@ pub trait ConversationSink: Send + Sync {
     /// refusal and the open conversation does not change (RL-10).
     fn resume(&self, _id: &str, _note: &ResumeNote) -> Result<String, Refusal> {
         Err(Refusal::Unavailable)
+    }
+
+    /// Write `question.answered` for a question card that ended (DESIGN.md
+    /// 4.9.16). Called before the result goes back to the model, so `Err` keeps
+    /// the card open and nothing reaches the model (RL-10). A card ended by a
+    /// stop writes it too; there a failure only warns (RL-05).
+    fn question_answered(&self, _record: &QuestionRecord) -> Result<(), Refusal> {
+        Ok(())
     }
 }

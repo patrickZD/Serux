@@ -15,6 +15,7 @@ use crate::budget::BYTES_PER_TOKEN;
 use crate::events::{Item, ToolState};
 use crate::ports::Protocol;
 use crate::prompt::{mode_notice, person_text};
+use crate::question::STOPPED_QUESTION_TEXT;
 use crate::reduce::STOPPED_TOOL_TEXT;
 
 /// The line format version this code reads (`CHAT_LINE_VERSION` in the store).
@@ -387,6 +388,15 @@ impl Builder<'_> {
         Ok(())
     }
 
+    /// What a call with no recorded result is told: the same text `reduce` writes
+    /// when the person stops the turn, so a resumed record reads like a live one.
+    fn stopped_text(&mut self, at: usize) -> &'static str {
+        match self.turn().items.get(at) {
+            Some(Item::ToolCall { name, .. }) if name == "ask_user" => STOPPED_QUESTION_TEXT,
+            _ => STOPPED_TOOL_TEXT,
+        }
+    }
+
     /// The user message that answers the last assistant message's tool calls.
     /// A call with no recorded result was stopped or cut off: it gets the fixed
     /// "stopped" result, so every call has one (invariant 1).
@@ -401,7 +411,7 @@ impl Builder<'_> {
         for (id, at) in calls {
             let (content, is_error) = match self.results.remove(&id) {
                 Some((text, is_error)) => (self.text(&text)?, is_error),
-                None => (Redacted::fixed(STOPPED_TOOL_TEXT), true),
+                None => (Redacted::fixed(self.stopped_text(at)), true),
             };
             if is_error {
                 failed.push(at);

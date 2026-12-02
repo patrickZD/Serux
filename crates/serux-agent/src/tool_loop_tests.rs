@@ -232,6 +232,9 @@ struct Rig {
     skills: Mutex<Arc<crate::skills::SkillCatalog>>,
     skill_log: Mutex<Vec<crate::ports::SkillLoaded>>,
     skill_audit_ok: AtomicBool,
+    /// What `question.answered` was asked to record, and whether it can be written.
+    question_log: Mutex<Vec<crate::question::QuestionRecord>>,
+    question_audit_ok: AtomicBool,
 }
 
 /// Answers `run_command` from a script and notes what it was asked.
@@ -324,6 +327,17 @@ impl ConversationSink for Arc<Rig> {
         Ok(id.to_owned())
     }
     fn release(&self) {}
+    fn question_answered(&self, record: &crate::question::QuestionRecord) -> Result<(), Refusal> {
+        if !self.question_audit_ok.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        self.question_log.lock().unwrap().push(record.clone());
+        self.note(
+            "audit",
+            serde_json::json!({"event": "question.answered", "state": record.state.as_str()}),
+        );
+        Ok(())
+    }
 }
 
 /// One turn: the rig, and what the turn has used of the web tools.
@@ -511,6 +525,8 @@ fn env_scoped(
         skills: Mutex::new(Arc::new(crate::skills::SkillCatalog::default())),
         skill_log: Mutex::new(Vec::new()),
         skill_audit_ok: AtomicBool::new(true),
+        question_log: Mutex::new(Vec::new()),
+        question_audit_ok: AtomicBool::new(true),
     });
     let conv = Conversation::with_scope(
         rt.handle().clone(),
@@ -1468,6 +1484,9 @@ mod scope;
 
 #[path = "tool_loop_skill_tests.rs"]
 mod skill;
+
+#[path = "tool_loop_ask_tests.rs"]
+mod ask;
 
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {

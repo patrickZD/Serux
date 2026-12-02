@@ -15,6 +15,9 @@ use serde_json::Value;
 use serux_llm::Redactor;
 
 mod args;
+mod ask_args;
+#[cfg(test)]
+mod ask_tests;
 mod attach_run;
 #[cfg(test)]
 mod attach_tests;
@@ -32,6 +35,10 @@ mod wrap;
 
 pub(crate) use args::without_blank;
 pub use args::ArgError;
+pub use ask_args::{
+    parse_ask_user, AskUser, Question, QuestionKind, MAX_OPTIONS, MAX_QUESTIONS, OPTION_MAX,
+    QUESTION_MAX,
+};
 pub use exec_args::{
     parse as parse_exec, ExecTool, KeysArg, Login, ReadActionOutput, RequestUserAction, RunChannel,
     RunCommand, SendKeys, WaitArg, WaitFor, DIRTY_WAIT_S, EXEC_TIMEOUT_MAX_S, EXEC_TIMEOUT_S,

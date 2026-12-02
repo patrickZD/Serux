@@ -46,6 +46,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             // A Skill file loaded for the model, by `load_skill` or `/<name>`: it belongs
             // to the conversation, with or without a device (DESIGN.md 4.13.4).
             | EventType::SkillLoaded
+            // A question card belongs to the conversation that asked it (DESIGN.md 4.9.16).
+            | EventType::QuestionAnswered
     )
 }
 
@@ -334,6 +336,23 @@ mod tests {
 
         assert_eq!(verify(&log), Ok(()));
         assert!(log.contains("\"type\":\"skill.loaded\""));
+    }
+
+    #[test]
+    fn a_question_answered_event_chains_in_a_conversation_log() {
+        assert!(is_conversation_event(EventType::QuestionAnswered));
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::QuestionAnswered,
+            serde_json::json!({"conversation_id": dir.id, "question_count": 2,
+                "state": "answered", "answered_count": 1}),
+        ))
+        .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"question.answered\""));
     }
 
     #[test]
