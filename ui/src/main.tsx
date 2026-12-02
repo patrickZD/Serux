@@ -1,6 +1,7 @@
 import "./theme/page.css";
 import "./theme/tokens.css";
 import "./theme/scrollbar.css";
+import "./theme/tick.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

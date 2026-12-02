@@ -30,8 +30,10 @@ describe("paintCard (DESIGN.md 3.1.10)", () => {
     expect(el.querySelector(".srx-banner-card__rule")).not.toBeNull();
     expect(el.querySelector(".srx-banner-card__hl")?.textContent).toBe("COM9");
     expect(el.querySelector(".srx-banner-card__line")?.textContent).toBe("Serial COM9 · 115200 8N1");
-    expect(el.querySelector(".srx-banner-card__check")?.textContent).toBe("✓");
-    expect(el.querySelector(".srx-banner-card__tick")?.textContent).toBe("✓Session record is on");
+    // The card draws the tick as the app's check icon, not as a character.
+    expect(el.querySelector(".srx-banner-card__check svg[data-icon='check']")).not.toBeNull();
+    expect(el.querySelector(".srx-banner-card__check")?.textContent).toBe("");
+    expect(el.querySelector(".srx-banner-card__tick")?.textContent).toBe("Session record is on");
   });
 
   it("renders a hostile name as text, never as markup (RL-15)", () => {

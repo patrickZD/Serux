@@ -21,10 +21,12 @@ export type BannerFacts =
 
 // ANSI palette indexes, not RGB: xterm maps them through the theme, so the
 // plain fallback follows dark and light (RL-19). The card reads the same marks
-// back (`parseBanner`): bold is the title, cyan the port or target, green a tick.
+// back (`parseBanner`): bold is the title, cyan the port or target, blue a tick.
 const BOLD = "\u001b[1m";
 const HIGHLIGHT = "\u001b[36m";
-const TICK = "\u001b[32m";
+// Palette 4 (blue) is the closest to the accent: the ANSI palette has no accent slot, and
+// the light theme maps it to the same value as --srx-accent-primary.
+const TICK = "\u001b[34m";
 const RESET = "\u001b[0m";
 
 const PRODUCT = "Mscape";
@@ -88,7 +90,7 @@ function facts(): string[] {
 /**
  * The text printed at the top of a terminal when a connection opens
  * (DESIGN.md 3.1.3, 3.1.10): a bold title, the connection with its port or
- * target in color, and a green tick per fact. There is no frame in the text.
+ * target in color, and an accent-blue tick per fact. There is no frame in the text.
  * The panel turns it into a card (`parseBanner`) and falls back to showing the
  * text as it is (`placeBanner`). It goes to the screen only and never to the
  * session record: it is not bytes the device sent or received (RL-16).

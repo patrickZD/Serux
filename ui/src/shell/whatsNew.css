@@ -233,7 +233,12 @@
 }
 
 .srx-wn-art__ok {
-  color: var(--srx-risk-r0);
+  display: inline-flex;
+  color: var(--srx-accent-primary);
+}
+
+.srx-wn-art__ok svg {
+  stroke-width: 2.5;
 }
 
 .srx-wn-art__pick {

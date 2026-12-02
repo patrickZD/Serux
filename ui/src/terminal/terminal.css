@@ -552,9 +552,14 @@
 }
 
 .srx-banner-card__check {
+  display: inline-flex;
+  align-items: center;
   margin-right: 0.5em;
-  color: var(--srx-risk-r0);
-  font-weight: 700;
+  color: var(--srx-accent-primary);
+}
+
+.srx-banner-card__check svg {
+  stroke-width: 2.5;
 }
 
 /*
