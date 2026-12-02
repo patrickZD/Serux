@@ -295,6 +295,8 @@ export function TerminalPanel({
         return false;
       }
       if (event.type === "keydown" && event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        // Cancel the key, or the WebView opens its own find bar next to ours.
+        event.preventDefault();
         setSearchLines(bufferLines(term));
         setSearching(true);
         return false;

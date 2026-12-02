@@ -121,7 +121,20 @@ export function useKeymap(api: KeymapApi, handlers: Readonly<Record<string, KeyH
       e.preventDefault();
       e.stopPropagation();
     };
-    const early = (e: KeyboardEvent) => run(e, false);
+    // The WebView's own find bar must not open next to Serux's search (maintainer 2026-12-02).
+    // The key is cancelled, not stopped: the terminal's own handler still sees it and opens
+    // Serux's bar. Nothing else of a page's find (F3, Ctrl+G) has a use in the app.
+    const cancelFind = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const chord = (e.ctrlKey || e.metaKey) && !e.altKey;
+      if ((chord && !e.shiftKey && (key === "f" || key === "g")) || key === "f3") {
+        e.preventDefault();
+      }
+    };
+    const early = (e: KeyboardEvent) => {
+      cancelFind(e);
+      run(e, false);
+    };
     const late = (e: KeyboardEvent) => run(e, true);
     document.addEventListener("keydown", early, true);
     document.addEventListener("keydown", late);
