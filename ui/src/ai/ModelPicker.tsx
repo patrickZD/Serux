@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { EndpointBrief, EndpointOption } from "./api";
-import { loadable, type SkillView } from "./skills";
+import type { SkillView } from "./skills";
 
 /** The Skills below the models: name, version and source, greyed with the reason when not loaded. */
 function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: (name: string) => void }) {
@@ -93,7 +93,7 @@ export function ModelPicker(props: {
         disabled={props.disabled}
         onClick={() => onOpenChange(!open)}
       >
-        {`${props.current.model} · ${t("ai.skill.count", { count: loadable(skills).length })}`}
+        {props.current.model}
         <Icon name="chevronDown" size={12} />
       </button>
       {open && (

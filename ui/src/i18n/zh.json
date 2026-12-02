@@ -1011,7 +1011,6 @@
     },
     "skill": {
       "group": "Skill",
-      "count": "{{count}} Skills",
       "loaded": "已加载 Skill",
       "loading": "正在加载 Skill",
       "failed": "Skill 没有加载",

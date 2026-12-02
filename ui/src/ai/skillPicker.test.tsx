@@ -39,14 +39,15 @@ async function mount(skills: SkillView[] = SKILLS): Promise<FakeAi> {
 const picker = () => screen.getByRole("button", { name: /qwen2\.5-32b/ });
 
 describe("the model picker's Skills", () => {
-  it("says how many Skills can be loaded next to the model", async () => {
+  // Maintainer 2026-12-02: the button is the model and nothing else, with Skills or without.
+  it("names only the model on the button", async () => {
     await mount();
-    expect(screen.getByRole("button", { name: "qwen2.5-32b · 2 Skills" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "qwen2.5-32b" })).toBeTruthy();
   });
 
-  it("says 0 Skills when there are none", async () => {
+  it("names only the model when there are no Skills either", async () => {
     await mount([]);
-    expect(screen.getByRole("button", { name: "qwen2.5-32b · 0 Skills" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "qwen2.5-32b" })).toBeTruthy();
   });
 
   it("lists every Skill below the models: name, source, version", async () => {

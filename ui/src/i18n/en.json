@@ -1011,7 +1011,6 @@
     },
     "skill": {
       "group": "Skill",
-      "count": "{{count}} Skills",
       "loaded": "Loaded skill",
       "loading": "Loading skill",
       "failed": "Skill not loaded",

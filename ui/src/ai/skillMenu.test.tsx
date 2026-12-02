@@ -64,6 +64,17 @@ describe("the Skills in the slash menu", () => {
     expect(screen.getAllByRole("option")[0]?.textContent).toContain("built-in");
   });
 
+  // Maintainer 2026-12-02: Tab chooses a Skill like Enter does; neither sends it.
+  it("chooses a Skill with Tab as well: its name goes into the box and nothing is sent", async () => {
+    const api = await mount();
+    type("/eth");
+
+    key("Tab");
+
+    expect(box().value).toBe("/ethernet-link ");
+    expect(api.sentDevices).toHaveLength(0);
+  });
+
   it("leaves out a Skill with the name of a local command and one that did not load", async () => {
     await mount();
     type("/");
