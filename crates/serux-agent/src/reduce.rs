@@ -219,6 +219,8 @@ fn reset(s: &mut State, id: String, out: &mut Vec<AiEvent>) {
 /// Everything a conversation holds, emptied.
 fn clear(s: &mut State) {
     s.items.clear();
+    s.answer_seqs.clear();
+    s.pending_answers.clear();
     s.history = serux_llm::History::new();
     s.draft.clear();
     s.slots.clear();
@@ -240,6 +242,7 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     s.opened = true;
     s.emit(out, EventBody::ConversationChanged { id: d.id });
     s.next_item = d.items.iter().map(Item::id).max().unwrap_or(0) + 1;
+    s.answer_seqs = d.answer_seqs;
     // The times go first, so the window has them when each item arrives.
     if !d.times.is_empty() {
         s.emit(out, EventBody::ItemTimes { times: d.times });

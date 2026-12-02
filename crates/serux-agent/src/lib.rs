@@ -1,6 +1,8 @@
 //! Agent loop, tools, context, redaction, knowledge packs. See DESIGN.md section 4.2.
 
 pub mod actions;
+#[cfg(test)]
+mod answers_tests;
 mod assistant;
 pub mod budget;
 pub mod console_actions;

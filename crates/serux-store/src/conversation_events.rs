@@ -41,6 +41,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             // The files a message carries are the conversation's, with or without a device.
             | EventType::AttachmentAdded
             | EventType::AttachmentSent
+            // A rating belongs to the conversation it is written in (DESIGN.md 4.13.4).
+            | EventType::FeedbackSet
     )
 }
 
@@ -297,6 +299,21 @@ mod tests {
         assert!(!log.contains("attachment"));
         assert_eq!(verify(&log), Ok(()));
         assert!(ConversationEvents::open(&dir.path, &dir.id).is_ok());
+    }
+
+    #[test]
+    fn a_feedback_event_chains_in_a_conversation_log() {
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::FeedbackSet,
+            serde_json::json!({"conversation_id": dir.id, "answer_seq": 1, "state": "helpful"}),
+        ))
+        .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"feedback.set\""));
     }
 
     #[test]

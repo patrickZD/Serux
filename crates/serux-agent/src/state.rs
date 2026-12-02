@@ -91,6 +91,8 @@ pub struct ResumeData {
     /// Estimated size of `history`, in tokens.
     pub used_tokens: u64,
     pub dropped_turns: usize,
+    /// The `chat.jsonl` line of each assistant text item, by item id.
+    pub answer_seqs: std::collections::HashMap<ItemId, u64>,
     /// First line that could not be read, when the record is damaged.
     pub partial_at: Option<u64>,
     /// Tell the window the conversation was resumed. Off when a switch to
@@ -211,6 +213,10 @@ pub struct State {
     pub(crate) meter: ContextMeter,
     /// Body of the `in` line for the answer that just completed.
     pub(crate) last_response: Option<serde_json::Value>,
+    /// The text items of the answer that just completed, until its line is known.
+    pub(crate) pending_answers: Vec<ItemId>,
+    /// The `chat.jsonl` line each assistant text item was written as.
+    pub(crate) answer_seqs: std::collections::HashMap<ItemId, u64>,
 }
 
 impl State {
@@ -235,6 +241,8 @@ impl State {
             failure: None,
             meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
             last_response: None,
+            pending_answers: Vec::new(),
+            answer_seqs: std::collections::HashMap::new(),
         }
     }
 
@@ -266,6 +274,42 @@ impl State {
 
     pub fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    /// The answer that just completed was written as line `seq`: its text items
+    /// take that line, which is how a rating finds the answer again.
+    pub fn bind_answers(&mut self, seq: u64) {
+        for id in std::mem::take(&mut self.pending_answers) {
+            self.answer_seqs.insert(id, seq);
+        }
+    }
+
+    /// The `chat.jsonl` line of `item_id`, when it is a final answer: a text the
+    /// model finished that no tool call follows before the next user message.
+    pub fn answer_seq(&self, item_id: ItemId) -> Option<u64> {
+        let at = self.items.iter().position(|i| i.id() == item_id)?;
+        let Item::Assistant {
+            interrupted: false, ..
+        } = self.items[at]
+        else {
+            return None;
+        };
+        let calls_follow = self.items[at + 1..]
+            .iter()
+            .take_while(|i| !matches!(i, Item::User { .. }))
+            .any(|i| matches!(i, Item::ToolCall { .. }));
+        if calls_follow {
+            return None;
+        }
+        self.answer_seqs.get(&item_id).copied()
+    }
+
+    /// Every final answer with its line, as (item id, `seq`), in item order.
+    pub fn answers(&self) -> Vec<(ItemId, u64)> {
+        self.items
+            .iter()
+            .filter_map(|i| self.answer_seq(i.id()).map(|seq| (i.id(), seq)))
+            .collect()
     }
 
     pub fn endpoint(&self) -> Option<&EndpointRef> {

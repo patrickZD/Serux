@@ -546,6 +546,15 @@ mod tests {
     }
 
     #[test]
+    fn conversation_search_does_not_look_into_feedback_lines() {
+        let line = json!({
+            "v": 1, "kind": "feedback",
+            "body": {"answer_seq": 1, "state": "helpful", "note": "find me", "tags": []},
+        });
+        assert!(words(&line).is_empty());
+    }
+
+    #[test]
     fn conversation_search_skips_the_note_of_a_mode_switch() {
         // An older reader knows `note` lines only as lines to skip (T141).
         let note = json!({

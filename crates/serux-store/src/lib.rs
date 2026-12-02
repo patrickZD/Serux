@@ -17,6 +17,7 @@ pub mod error;
 pub mod events;
 pub mod export_files;
 pub mod export_log;
+pub mod feedback;
 pub mod frame_codec;
 pub mod frame_writer;
 pub mod hash_chain;

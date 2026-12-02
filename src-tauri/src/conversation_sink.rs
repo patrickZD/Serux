@@ -37,6 +37,8 @@ pub(crate) struct Active {
     staged_devices: Vec<DeviceId>,
     /// What checkpoints count (T146): tool results, device bytes, open approvals.
     pub(crate) checkpoint: CheckpointState,
+    /// The `seq` of the `in` line written last, until the turn takes it (T159).
+    last_in_seq: Option<u64>,
 }
 
 impl Active {
@@ -55,6 +57,7 @@ impl Active {
             started,
             staged_devices: Vec::new(),
             checkpoint,
+            last_in_seq: None,
         })
     }
 }
@@ -143,6 +146,36 @@ impl ConversationFiles {
     /// The id of the open conversation, if any.
     pub fn active_id(&self) -> Option<String> {
         self.lock().as_ref().map(|a| a.id.clone())
+    }
+
+    /// The line number of the answer written last, once: the turn binds it to the
+    /// answer's items so a rating can find the line again (T159).
+    pub(crate) fn take_in_seq(&self) -> Option<u64> {
+        self.lock().as_mut().and_then(|a| a.last_in_seq.take())
+    }
+
+    /// The id and directory of the open conversation, if any.
+    pub(crate) fn open_dir(&self) -> Option<(String, PathBuf)> {
+        self.lock().as_ref().map(|a| (a.id.clone(), a.dir.clone()))
+    }
+
+    /// Run `write` on the `chat.jsonl` writer of the open conversation `id`, the
+    /// same writer the turns use, so line numbers stay in one run. `None` when
+    /// `id` is not the open conversation any more.
+    pub(crate) fn with_chat<T>(
+        &self,
+        id: &str,
+        write: impl FnOnce(&mut ChatWriter) -> Result<T, serux_store::StoreError>,
+    ) -> Option<Result<T, serux_store::StoreError>> {
+        let mut guard = self.lock();
+        let a = guard.as_mut().filter(|a| a.id == id)?;
+        if a.chat.is_none() {
+            match ChatWriter::open(&a.dir.join(CHAT_FILE)) {
+                Ok(w) => a.chat = Some(w),
+                Err(e) => return Some(Err(e)),
+            }
+        }
+        a.chat.as_mut().map(write)
     }
 
     /// Create the directory for `id` (or another name on a clash) and open its
@@ -292,6 +325,9 @@ impl ChatSink for ConversationFiles {
         };
         if done.is_ok() && matches!(record, ChatRecord::Tool { .. }) {
             a.checkpoint.tool_calls += 1;
+        }
+        if let (Ok(seq), ChatRecord::In { .. }) = (&done, record) {
+            a.last_in_seq = Some(*seq);
         }
         done.map(|_| ()).map_err(|e| match e {
             serux_store::StoreError::ChatLineHoldsCredential => ChatWriteError::Credential,

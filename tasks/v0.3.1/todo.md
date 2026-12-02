@@ -50,7 +50,7 @@ product_version: v0.3.1
   - Verify：`npm test -- Markdown codeBlock`；`cargo test -p serux-app save_code`；`GATE`。
   - 依赖：C0。文件：`ui/src/ai/Markdown.tsx`、`ui/src/ai/`、`src-tauri/src/export_commands.rs`（或新文件）、`ui/src/i18n/*.json`、测试。规模：M。
 
-- [ ] **T159 回答反馈的存储（AC-209 后端部分）**
+- [x] **T159 回答反馈的存储（AC-209 后端部分）**
   - 验收：新命令 `ai_feedback` 只写这个标签自己的对话（标签键同 ADR-0062），把 `kind = "feedback"` 的行追加到它的 `chat.jsonl`，字段按 DESIGN §4.13.4（回答的 `seq`、状态、标签、备注、时间、模型、端点 id、本轮的 Skill 名和版本、设备型号）；状态和标签不在固定集合里、备注超过 `<FEEDBACK_NOTE_MAX>` 时拒绝；读取时同一个 `seq` 取最后一行；`resume::rebuild`、列表搜索、Checkpoint 计数遇到这种行与没有它时结果相同（各加一条测试钉住，`parse_line` 白名单加 `feedback`），模型请求体里没有任何反馈内容；删除对话时一起删除；`EventType` 新增 `feedback.set`，每次修改先写它（`conversation_id`、`answer_seq`、`state`，不含备注和标签文字），写成功后才追加行，写不进去则不存、命令返回固定错误、窗口提示一句话（RL-10 的同一做法）；用金丝雀备注检查事件里命中 0。
   - Verify：`cargo test -p serux-store conversation feedback checkpoint`；`cargo test -p serux-agent resume`；`cargo test -p serux-types event`；`GATE`。
   - 依赖：C0。文件：`crates/serux-types/src/event.rs`、`crates/serux-store/src/conversation.rs`、`crates/serux-store/src/chat.rs`、`crates/serux-store/src/conversation_list.rs`、`crates/serux-store/src/checkpoint.rs`、`crates/serux-agent/src/resume.rs`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。

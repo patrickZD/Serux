@@ -62,6 +62,9 @@ pub struct Rebuilt {
     /// Modes the person switched to after the last user message: they go in
     /// front of the next one (T141).
     pub mode_notices: Vec<String>,
+    /// The `seq` of the `in` line each assistant text item came from, by item id
+    /// (the key of an answer's feedback, DESIGN.md 4.13.4).
+    pub answer_seqs: HashMap<u64, u64>,
 }
 
 /// Read the `ts` the chat log writes, `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC), as
@@ -117,6 +120,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 
 /// One line that passed the checks.
 struct Line {
+    seq: u64,
     kind: String,
     endpoint: String,
     model: String,
@@ -131,10 +135,11 @@ fn parse_line(raw: &str, expect_seq: u64) -> Option<Line> {
         return None;
     }
     let kind = v["kind"].as_str()?.to_owned();
-    if !matches!(kind.as_str(), "out" | "in" | "tool" | "note") {
+    if !matches!(kind.as_str(), "out" | "in" | "tool" | "note" | "feedback") {
         return None;
     }
     Some(Line {
+        seq: expect_seq,
         kind,
         endpoint: v["endpoint"].as_str().unwrap_or_default().to_owned(),
         model: v["model"].as_str().unwrap_or_default().to_owned(),
@@ -164,6 +169,9 @@ struct Builder<'a> {
     times: HashMap<u64, i64>,
     /// `note` lines of a mode switch not yet placed in front of a user message.
     notices: Vec<String>,
+    /// The `seq` of the line being fed, and the lines the answer items came from.
+    line_seq: u64,
+    answer_seqs: HashMap<u64, u64>,
 }
 
 impl<'a> Builder<'a> {
@@ -179,6 +187,8 @@ impl<'a> Builder<'a> {
             line_at_ms: None,
             times: HashMap::new(),
             notices: Vec::new(),
+            line_seq: 0,
+            answer_seqs: HashMap::new(),
         }
     }
 
@@ -207,6 +217,7 @@ impl<'a> Builder<'a> {
 
     fn feed(&mut self, line: &Line) -> Result<(), ResumeError> {
         self.line_at_ms = line.at_ms;
+        self.line_seq = line.seq;
         match line.kind.as_str() {
             "out" => self.out(&line.body),
             "in" => self.assistant(&line.body),
@@ -218,6 +229,7 @@ impl<'a> Builder<'a> {
                 self.note(&line.body);
                 Ok(())
             }
+            // A rating of an answer is for the window and never part of the history.
             _ => Ok(()),
         }
     }
@@ -312,6 +324,7 @@ impl Builder<'_> {
                 Some("text") => {
                     let text = self.text(block["text"].as_str().unwrap_or_default())?;
                     let item_id = self.item_id();
+                    self.answer_seqs.insert(item_id, self.line_seq);
                     items.push(Item::Assistant {
                         item_id,
                         text: text.as_str().to_owned(),
@@ -488,6 +501,7 @@ fn finish(
     let dropped_blocks = b.dropped_blocks;
     let times = b.times;
     let mode_notices = b.notices;
+    let answer_seqs = b.answer_seqs;
     let mut history = Vec::new();
     let mut items = Vec::new();
     for (i, turn) in b.turns.into_iter().enumerate() {
@@ -508,5 +522,6 @@ fn finish(
         used_tokens: tokens(total),
         times,
         mode_notices,
+        answer_seqs,
     }
 }

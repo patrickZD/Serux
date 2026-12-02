@@ -74,13 +74,14 @@ impl Rig {
     fn log(&self) -> Vec<String> {
         self.log.lock().unwrap().clone()
     }
-    fn chat_line(&self, kind: &str, body: &Value) {
+    fn chat_line(&self, kind: &str, body: &Value) -> u64 {
         let mut chat = self.chat.lock().unwrap();
         let line = serde_json::json!({
             "v": 1, "seq": chat.len(), "ts": "t", "turn": 1, "kind": kind,
             "endpoint": "main", "model": "m1", "body": body,
         });
         chat.push(line.to_string());
+        chat.len() as u64 - 1
     }
 }
 
@@ -178,9 +179,9 @@ impl TurnPort for Port {
         }
         Ok(())
     }
-    fn record_response(&self, body: &Value, _usage: Option<&Value>) {
+    fn record_response(&self, body: &Value, _usage: Option<&Value>) -> Option<u64> {
         self.rig.note("response");
-        self.rig.chat_line("in", body);
+        Some(self.rig.chat_line("in", body))
     }
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
         self.rig.note(&format!("tool({call_id})"));
@@ -419,6 +420,30 @@ fn conversation_the_first_request_carries_the_system_prompt_context_and_the_word
     assert!(text.contains("why does boot hang?"));
     assert!(!text.contains("sk-secret"), "redacted before it left");
     assert!(text.contains("<REDACTED:credential>"));
+}
+
+#[test]
+fn conversation_a_final_answer_knows_the_chat_line_it_was_written_as() {
+    let e = env(vec![answer("ok")]);
+    e.send("hi").unwrap();
+    assert!(e.until_event(completed));
+
+    let snap = e.conv.snapshot();
+    let id = snap
+        .items
+        .iter()
+        .find_map(|i| match i {
+            crate::events::Item::Assistant { item_id, .. } => Some(*item_id),
+            _ => None,
+        })
+        .expect("an answer item");
+    let chat = e.rig.chat.lock().unwrap().clone();
+    let line = chat
+        .iter()
+        .position(|l| l.contains("\"kind\":\"in\""))
+        .expect("an in line") as u64;
+    assert_eq!(e.conv.answer_seq(id), Some(line));
+    assert_eq!(e.conv.answers(), vec![(id, line)]);
 }
 
 #[test]

@@ -155,6 +155,14 @@ fn finish(
         s.meter
             .measured(u.input_tokens.saturating_add(u.cache_read_tokens));
     }
+    s.pending_answers = s
+        .draft
+        .iter()
+        .filter_map(|b| match b {
+            DraftBlock::Text(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
     let (message, slots) = complete_draft(s, out);
     s.last_response = Some(message_body(&message));
     push_message(s, message);

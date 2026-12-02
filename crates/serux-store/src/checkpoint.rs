@@ -332,11 +332,13 @@ mod tests {
                 r#"{"messages":[{"role":"user","content":[{"type":"tool_result","content":"ok"}]}]}"#
             }
             "tool" => r#"{"call_id":"c1","content":"ok","is_error":false}"#,
+            "feedback" => r#"{"answer_seq":1,"state":"helpful","tags":[],"note":""}"#,
             _ => r#"[{"type":"text","text":"a"}]"#,
         };
         let kind = match kind {
             "user" | "result" => "out",
             "tool" => "tool",
+            "feedback" => "feedback",
             _ => "in",
         };
         format!(r#"{{"v":1,"seq":{seq},"kind":"{kind}","body":{body}}}"#)
@@ -420,6 +422,20 @@ mod tests {
         assert_eq!(list(dir.path()).len(), 1);
         assert!(read(dir.path(), "cp-000009").is_err());
         assert!(read(dir.path(), "../chat").is_err());
+    }
+
+    #[test]
+    fn checkpoint_impact_does_not_count_feedback_lines() {
+        let dir = TempDir::new();
+        chat(
+            &dir,
+            &["user", "in", "feedback", "feedback", "user", "in", "tool"],
+        );
+        let cp = create(dir.path(), &new(0, Reason::UserMessage)).unwrap();
+
+        let got = impact(dir.path(), &cp.id, 0, 0).unwrap();
+
+        assert_eq!((got.messages, got.tool_calls), (4, 1));
     }
 
     #[test]

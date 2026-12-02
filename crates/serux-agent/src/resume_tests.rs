@@ -626,3 +626,81 @@ fn resume_rebuild_an_image_placeholder_is_one_fixed_sentence_and_no_pixels() {
         assert_eq!(refs.len(), 1);
     }
 }
+
+// Answer feedback rows (T159, DESIGN.md 4.13.4): their own `kind`, never part of the model's history.
+
+fn user_out(seq: u64, text: &str) -> String {
+    let body = json!({"messages": [{"role": "user", "content": [{"type": "text", "text": text}]}]});
+    chat_line(seq, "out", body)
+}
+
+fn answer_in(seq: u64, text: &str) -> String {
+    chat_line(
+        seq,
+        "in",
+        json!({"role": "assistant", "content": [{"type": "text", "text": text}]}),
+    )
+}
+
+fn feedback_row(seq: u64, answer_seq: u64) -> String {
+    let body = json!({
+        "answer_seq": answer_seq, "state": "helpful", "tags": ["steps_right"],
+        "note": "canary note", "endpoint_id": "lab", "model": "model-x",
+        "skills": [], "device_model": null,
+    });
+    chat_line(seq, "feedback", body)
+}
+
+#[test]
+fn resume_rebuild_a_feedback_row_changes_neither_history_nor_items() {
+    let with = [
+        user_out(0, "hi"),
+        answer_in(1, "answer one"),
+        feedback_row(2, 1),
+        user_out(3, "more"),
+        answer_in(4, "answer two"),
+    ];
+    let without = [
+        user_out(0, "hi"),
+        answer_in(1, "answer one"),
+        user_out(2, "more"),
+        answer_in(3, "answer two"),
+    ];
+    let a: Vec<&str> = with.iter().map(String::as_str).collect();
+    let b: Vec<&str> = without.iter().map(String::as_str).collect();
+
+    let ra = rebuild(&a, &anthropic(200_000), &Identity).unwrap();
+    let rb = rebuild(&b, &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(ra.stopped_at, None, "a feedback row is not a bad line");
+    assert_eq!(ra.valid_lines, 5);
+    assert_eq!(ra.history, rb.history);
+    assert_eq!(ra.items, rb.items);
+    assert!(!format!("{:?}", ra.history).contains("canary note"));
+}
+
+#[test]
+fn resume_rebuild_remembers_the_line_of_each_answer_item() {
+    let rows = [
+        user_out(0, "hi"),
+        answer_in(1, "answer one"),
+        feedback_row(2, 1),
+        user_out(3, "more"),
+        answer_in(4, "answer two"),
+    ];
+    let refs: Vec<&str> = rows.iter().map(String::as_str).collect();
+
+    let r = rebuild(&refs, &anthropic(200_000), &Identity).unwrap();
+
+    let mut seqs: Vec<(u64, u64)> = r.answer_seqs.iter().map(|(i, s)| (*i, *s)).collect();
+    seqs.sort_unstable();
+    let answers: Vec<u64> = r
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Assistant { item_id, .. } => Some(*item_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seqs, vec![(answers[0], 1), (answers[1], 4)]);
+}

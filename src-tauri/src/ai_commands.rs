@@ -236,7 +236,7 @@ fn secret_refs(
 /// local terminal also gets every saved SSH password of every device
 /// (ADR-0049 Q1, ADR-0050 S8): a quote may hold one, and it has no device to
 /// narrow them down. Without a quote they are not read.
-fn load_secrets(
+pub(crate) fn load_secrets(
     env: &dyn Env,
     device: Option<&str>,
     all: &Endpoints,
@@ -445,11 +445,15 @@ impl TurnPort for AppPort {
         Ok(())
     }
 
-    fn record_response(&self, body: &serde_json::Value, usage: Option<&serde_json::Value>) {
+    fn record_response(
+        &self,
+        body: &serde_json::Value,
+        usage: Option<&serde_json::Value>,
+    ) -> Option<u64> {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
         // A chat log that cannot be written only warns (DESIGN.md 4.13).
-        let _ = chat_log::record_response(
+        let written = chat_log::record_response(
             self.env.conversation(),
             &self.ids.ctx(),
             now,
@@ -457,6 +461,10 @@ impl TurnPort for AppPort {
             usage,
             &secrets,
         );
+        // The line number keys the rating of this answer (T159).
+        written
+            .ok()
+            .and_then(|()| self.env.conversation().take_in_seq())
     }
 
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {

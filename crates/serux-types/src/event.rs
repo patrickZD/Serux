@@ -101,6 +101,10 @@ pub enum EventType {
     /// a path or pixels.
     #[serde(rename = "attachment.sent")]
     AttachmentSent,
+    /// The person rated an answer, or took the rating back (DESIGN.md 4.13.4).
+    /// Written before the `feedback` line; never holds the note or the tags.
+    #[serde(rename = "feedback.set")]
+    FeedbackSet,
 }
 
 /// One line of `events.jsonl`.
@@ -182,6 +186,18 @@ mod tests {
         assert_eq!(json["connection_id"], "com:thor-a");
         assert_eq!(json["seq"], 7);
         assert_eq!(json["session_id"], "a1b2c3");
+    }
+
+    #[test]
+    fn a_feedback_event_is_written_as_feedback_set() {
+        let mut e = event();
+        e.event_type = EventType::FeedbackSet;
+
+        let json = serde_json::to_value(&e).unwrap();
+
+        assert_eq!(json["type"], "feedback.set");
+        let back: AuditEvent = serde_json::from_value(json).unwrap();
+        assert_eq!(back.event_type, EventType::FeedbackSet);
     }
 
     #[test]

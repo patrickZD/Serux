@@ -73,7 +73,8 @@ pub trait TurnPort: Send + Sync {
         Ok(())
     }
     /// The `in` line. A failure only warns.
-    fn record_response(&self, body: &Value, usage: Option<&Value>);
+    /// Returns the `seq` the line got, when it was written.
+    fn record_response(&self, body: &Value, usage: Option<&Value>) -> Option<u64>;
     /// A tool result that went into the history: the `tool` line. A failure
     /// only warns. Results of calls the person stopped are not recorded; a
     /// resume fills them in (DESIGN.md 4.9.13).

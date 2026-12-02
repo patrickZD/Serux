@@ -119,6 +119,19 @@ impl ChatWriter {
         self.write(line, body, secrets)
     }
 
+    /// The `feedback` line: how the person rated one answer (DESIGN.md 4.13.4).
+    /// It takes the next `seq` like any line, and never goes to the model.
+    pub fn append_feedback(
+        &mut self,
+        turn: &ChatTurn<'_>,
+        feedback: &crate::feedback::Feedback,
+        secrets: &[&str],
+    ) -> Result<u64, StoreError> {
+        let body = feedback.body();
+        let line = self.base("feedback", turn, &body);
+        self.write(line, &body, secrets)
+    }
+
     fn base(&self, kind: &str, turn: &ChatTurn<'_>, body: &Value) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("v".into(), json!(CHAT_LINE_VERSION));

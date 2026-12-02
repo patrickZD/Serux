@@ -336,8 +336,9 @@ impl TurnPort for Port {
         self.0.note("out", body.clone());
         Ok(())
     }
-    fn record_response(&self, body: &Value, _usage: Option<&Value>) {
+    fn record_response(&self, body: &Value, _usage: Option<&Value>) -> Option<u64> {
         self.0.note("in", body.clone());
+        None
     }
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
         let body =

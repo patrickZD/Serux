@@ -393,6 +393,16 @@ impl Conversation {
         snapshot_of(&self.shared.lock().state)
     }
 
+    /// The `chat.jsonl` line of `item_id` when it is a final answer (T159).
+    pub fn answer_seq(&self, item_id: u64) -> Option<u64> {
+        self.shared.lock().state.answer_seq(item_id)
+    }
+
+    /// Every final answer as (item id, `chat.jsonl` line), for the ratings (T159).
+    pub fn answers(&self) -> Vec<(u64, u64)> {
+        self.shared.lock().state.answers()
+    }
+
     /// The model a message of `device` would go to now, and whether it takes
     /// images (ADR-0063 I3). `None` when no endpoint is usable.
     pub fn current_model(&self, device: Option<&str>) -> Option<(String, bool)> {
@@ -662,6 +672,7 @@ impl Conversation {
             used_tokens: rebuilt.used_tokens,
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,
+            answer_seqs: rebuilt.answer_seqs,
             announce,
         };
         self.control(g, Control::Resume(Box::new(data)));

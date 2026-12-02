@@ -418,7 +418,12 @@ async fn stream(
         let phase = shared.turn_step(gen, TurnStep::Model(event));
         let body = shared.lock().state.take_response();
         if let Some(body) = body {
-            port.record_response(&body, usage_json(usage).as_ref());
+            let line = port.record_response(&body, usage_json(usage).as_ref());
+            let mut g = shared.lock();
+            match line {
+                Some(seq) => g.state.bind_answers(seq),
+                None => g.state.pending_answers.clear(),
+            }
         }
         if phase != Phase::Streaming {
             return after_answer(shared, gen, port, cancel).await;

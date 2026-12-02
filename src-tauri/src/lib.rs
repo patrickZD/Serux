@@ -34,6 +34,7 @@ pub mod endpoint_test;
 mod exec_e2e;
 pub mod export_commands;
 pub mod external_link;
+pub mod feedback_commands;
 pub mod host_stats;
 pub mod inline_chat;
 pub mod keymap_commands;
@@ -99,6 +100,8 @@ macro_rules! app_handler {
             storage_commands::storage_usage,
             storage_commands::storage_clean,
             code_save::code_save,
+            feedback_commands::ai_feedback,
+            feedback_commands::ai_feedback_list,
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,

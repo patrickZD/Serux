@@ -889,7 +889,7 @@ AI 需要 FAE 补充信息时，调用工具 `ask_user`（入参、结果和固�
 
 - **按钮。** 每条最终回答下有“有帮助”“没帮助”“关键一步”。最终回答指一个回合里不再跟着工具调用的最后一段助手文字，工具调用之间的中间文字不带按钮。三个按钮互斥，再点一次取消。
 - **标签和备注。** 选了状态以后出现标签和备注。标签可多选，固定五个：根因准（`root_cause_right`）、步骤对（`steps_right`）、Skill 可复用（`skill_reusable`）、模型错（`model_wrong`）、Skill 不适用（`skill_not_applicable`）。备注一行，最长 `<FEEDBACK_NOTE_MAX>`（200）字符，到上限后不能再输入。取消状态时标签和备注一起清除。
-- **存储。** 每次修改追加一行到该对话的 `chat.jsonl`（写法和字段见 §4.13.4），读取时同一条回答取最后一行。命令 `ai_feedback({ key?, itemId, state, tags, note })` 只写这个标签自己的对话（标签键同 ADR-0062，不接受别的对话 id）；`itemId` 是窗口里那条回答的条目 id，后端按它找到回答所在的 `chat.jsonl` 行号 `answer_seq`，窗口不传行号。状态或标签不在固定集合里、备注超长、`itemId` 不是最终回答时返回 `{ kind: "invalid_input", field }`，不写文件。写入失败时按钮回到原状态并提示一句话，不影响对话。
+- **存储。** 每次修改追加一行到该对话的 `chat.jsonl`（写法和字段见 §4.13.4），读取时同一条回答取最后一行。命令 `ai_feedback({ key?, itemId, state, tags, note })` 只写这个标签自己的对话（标签键同 ADR-0062，不接受别的对话 id）；`itemId` 是窗口里那条回答的条目 id，后端按它找到回答所在的 `chat.jsonl` 行号 `answer_seq`，窗口不传行号：回合里每写一条 `in` 行，后端把这条消息的文字条目和行号记在一起；重开对话时，`resume::rebuild` 读 `in` 行时同样记下（`Rebuilt.answer_seqs`）。命令 `ai_feedback_list({ key? })` 返回这个标签的对话里每条已评价回答的 `{ itemId, state, tags, note }`（取最后一行，`none` 不返回），窗口在连上对话和对话被替换后读一次。状态或标签不在固定集合里、备注超长、`itemId` 不是最终回答时返回 `{ kind: "invalid_input", field }`，不写文件。写入失败时按钮回到原状态并提示一句话，不影响对话。
 - **不外发。** 反馈不进模型请求（重建历史时跳过），不进导出，不外发（ADR-0039）。删除对话时一起删除。统计看板（§3.8、原型图 9）不在 v0.3.1。
 - **审计。** 每次修改先写事件 `feedback.set`（`conversation_id`、`answer_seq`、`state`，不含备注和标签文字，§4.13.4），写成功后才追加 `chat.jsonl` 的 `feedback` 行。事件写不进去时反馈不存，窗口提示一句话，按钮回到原状态（RL-10 的同一做法）。
 
@@ -3022,6 +3022,7 @@ impl ModelStream {
 - `crates/serux-agent/src/resume.rs`：`parse_line` 的 `kind` 白名单加 `feedback`；`rebuild_skipping` 和 `Builder::feed` 对这种行什么也不做，所以模型历史里没有反馈。
 - `crates/serux-store/src/conversation_list.rs`：列表和搜索只读 `out`、`in`，不读 `feedback`。
 - `crates/serux-store/src/checkpoint.rs`：`chat_lines`、`measure` 不把 `feedback` 数进消息数和工具调用数。回退折叠按 `seq` 范围处理，范围内的 `feedback` 行随之折叠，读取时指向已折叠回答的反馈不显示。
+- `crates/serux-store/src/conversation_events.rs`：`is_conversation_event` 加 `FeedbackSet`（`question.answered` 随 T164 加入），否则对话日志拒绝写入这个事件。
 - `crates/serux-store/src/chat.rs`：`ChatWriter` 新增追加 `feedback` 行的方法，`seq` 与其他行连续。写入前过 `holds_secret` 检查，备注里含设备凭据的行被拒绝（RL-03）。
 
 **新增的审计事件类型。** `EventType`（`crates/serux-types/src/event.rs`）加 `question.answered`、`feedback.set`，只写在对话目录的 `events.jsonl`，`connection_id` 省略。两者都是 FAE 在界面上的操作，`actor` 为 `user`，写在对应结果产生之前；写不进去时不产生结果（RL-10 的同一做法）：`question.answered` 写不进去，工具结果不回给模型，卡片上提示一句话，FAE 可重试；`feedback.set` 写不进去，反馈不存，窗口提示。
@@ -3029,7 +3030,7 @@ impl ModelStream {
 | 项 | 写法 | 为空时 |
 |---|---|---|
 | 回答反馈 | `chat.jsonl` 追加一行：`v`、`seq`、`ts`、`turn`、`endpoint`、`model` 同其他行，`kind = "feedback"`，`body` 为 `{ "answer_seq": <u64>, "state": <字符串>, "tags": [<字符串>], "note": <字符串>, "endpoint_id": <字符串>, "model": <字符串>, "skills": [{ "name": <字符串>, "version": <字符串或 null> }], "device_model": <字符串或 null> }`。`state` 取 `helpful`、`not_helpful`、`key_step`，取消时写 `none`；`tags` 取 `root_cause_right`、`steps_right`、`skill_reusable`、`model_wrong`、`skill_not_applicable`；`note` 最多 `<FEEDBACK_NOTE_MAX>` 字符。`answer_seq` 是被评价的那条 `in` 行的 `seq`（不用条目 id：回退折叠行以后重建出的条目 id 会变）。`ai_feedback` 每次修改追加一行，读取同一个 `answer_seq` 取最后一行，`state` 为 `none` 的最后一行等于没有反馈 | 键都写出：没有标签写 `[]`，没有备注写 `""`，没有 Skill 写 `[]`，不知道型号写 `null` |
-| `feedback.set` 事件 | `payload`：`{ "conversation_id", "answer_seq", "state" }`，`state` 取值同上（含 `none`）。不含备注、标签和任何文字 | 三个键都写出 |
+| `feedback.set` 事件 | `payload`：`{ "conversation_id", "answer_seq", "state" }`，`state` 取值同上（含 `none`）。不含备注、标签和任何文字。写入层按对话事件的统一做法另加 `device` 键，这个事件没有设备，值为 `null`。`actor` 为 `user` | 三个键都写出 |
 | `question.answered` 事件 | `payload`：`{ "conversation_id", "question_count": <题数>, "state": "answered" 或 "skipped" 或 "stopped" 或 "superseded", "answered_count": <答了几题> }`，状态含义同 §4.9.16。不含题目文字和回答文字（文字在 `chat.jsonl` 的 `tool` 行里）。写在结果回给模型之前 | `skipped`、`stopped`、`superseded` 的 `answered_count` 为 0 |
 | `ask_user` 的 `tool` 行 | 形状不变：`body` 为 `{ "call_id", "content", "is_error" }`，`content` 是 §4.9.16 的结果文字。助手 `in` 行里是 `name = "ask_user"` 的 `tool_use` 块，`input` 为 `{ "questions": [...] }` | 不适用 |
 | `skill.loaded` 事件 | 类型 0.3.0 已在 `EventType` 里，v0.3.1 第一次写入，写进对话目录的 `events.jsonl`，`connection_id` 省略。`actor` 为 `ai`（`load_skill`）或 `user`（`/<name>`）。`payload`：`{ "name"（等于 Skill 目录名，不再单列目录），"version": <`metadata.version` 的字符串，没有有效值时为 null>, "source": "personal" 或 "builtin", "file": <Skill 目录内的相对路径，读 `SKILL.md` 时为 "SKILL.md">, "sha256": <该文件字节的小写十六进制>, "via": "ai" 或 "user", "conversation_id" }`。每读一个文件一条，写在内容发出之前 | `version` 没写时为 `null`，其余键都写出 |
