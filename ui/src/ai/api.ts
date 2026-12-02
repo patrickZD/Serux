@@ -9,6 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { endpointList } from "../settings/endpointsApi";
 import type { ApprovalAnswer, ApprovalEvent, OpenCard } from "./approval";
+import type { Choice, Rating } from "./feedback";
 
 export type ItemId = number;
 
@@ -286,6 +287,13 @@ export type ConvKey = string | null;
  * key of the conversation first (DESIGN.md 4.9.13, "按终端标签管理").
  */
 export interface AiApi {
+  /**
+   * Rate a final answer of the tab's conversation (T159). Rejects with an `AiOpError` when the
+   * backend refused or could not write the audit event; nothing is stored then.
+   */
+  feedback: (key: ConvKey, itemId: number, choice: Choice) => Promise<void>;
+  /** The ratings the tab's conversation holds, one per rated answer. */
+  feedbackList: (key: ConvKey) => Promise<Rating[]>;
   attach: (key: ConvKey, onEvent: (event: AiEvent) => void) => Promise<Attachment>;
   /**
    * `device` is the device of the selected tab, or `null` when there is no tab; the backend reads
@@ -428,6 +436,8 @@ export const liveAiApi: AiApi = {
   newChat: (key) => op("ai_new", { key }),
   answerWeb: (key, callId, answer) => op("ai_answer_web", { key, callId, answer }),
   answerUserAction: (key, callId, done, text) => op("ai_answer_user_action", { key, callId, done, text }),
+  feedback: (key, itemId, { state, tags, note }) => op("ai_feedback", { key, itemId, state, tags, note }),
+  feedbackList: (key) => invoke<Rating[]>("ai_feedback_list", { key }),
   close: (key) => op("ai_close", { key }),
   onApproval: (handler) => listen<ApprovalEvent>("ai-approval", (e) => handler(e.payload)),
   answerApproval: (key, actionId, answer) => op("ai_answer_approval", { key, actionId, answer }),
@@ -461,6 +471,8 @@ export const liveInlineApi: AiApi = {
   newChat: () => op("inline_new", {}),
   answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
   answerUserAction: notInline,
+  feedback: notInline,
+  feedbackList: async () => [],
   close: async () => undefined,
   onApproval: async () => () => undefined,
   answerApproval: notInline,

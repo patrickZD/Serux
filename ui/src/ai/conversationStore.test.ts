@@ -259,6 +259,7 @@ const view = (over: Partial<ConversationView>): ConversationView => ({
   draft: "",
   references: [],
   approvals: [],
+  ratings: {},
   ...over,
 });
 

@@ -7,6 +7,7 @@ import type { AiApi, AiEvent, ConvKey, OpErrorCode, StopItem } from "./api";
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { createApprovalFeed } from "./approvalFeed";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
+import type { Choice } from "./feedback";
 import type { ReferenceCard } from "./references";
 
 /** What the window keeps for one key. */
@@ -23,10 +24,12 @@ export interface ConversationView {
   references: readonly ReferenceCard[];
   /** The approval cards of this key that wait for the person (ADR-0062 B7). */
   approvals: readonly ApprovalCardData[];
+  /** How the person rated the answers of this key's conversation, by item id (T160). */
+  ratings: Readonly<Record<number, Choice>>;
 }
 
 /** What the window may change of a key; the chat and the approval cards come from the backend only. */
-export type ViewChange = Partial<Omit<ConversationView, "chat" | "approvals">>;
+export type ViewChange = Partial<Omit<ConversationView, "chat" | "approvals" | "ratings">>;
 
 export interface ConversationStore {
   /** The commands the store attaches and closes with; the panel sends through the same ones. */
@@ -39,6 +42,14 @@ export interface ConversationStore {
   patch: (key: ConvKey, change: ViewChange) => void;
   /** The person answered the approval card `actionId` of `key`: it goes, and the answer carries `key`. */
   answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => void;
+  /**
+   * Rate the answer `itemId` of `key`. The window shows the choice at once; it resolves `false`
+   * and shows the old one again when the backend did not store it (T160). Changes of one key are
+   * sent in the order they were made.
+   */
+  rate: (key: ConvKey, itemId: number, choice: Choice) => Promise<boolean>;
+  /** Read the ratings of `key` again, after the conversation behind it changed. */
+  reloadRatings: (key: ConvKey) => void;
   /** The tab of `key` closed: `ai_close`, then the stream goes, then what the window kept. */
   close: (key: string) => Promise<void>;
   /** The window goes away: every stream is released and no conversation is closed. */
@@ -52,6 +63,7 @@ const EMPTY: ConversationView = {
   draft: "",
   references: [],
   approvals: [],
+  ratings: {},
 };
 
 /** What the dot after a tab's name says of its conversation; `null` draws no dot. */
@@ -128,8 +140,12 @@ function viewBook() {
       const now = get(key);
       const was = now.chat?.conversation ?? null;
       const replaced = was !== null && chat.conversation !== null && chat.conversation !== was;
-      put(key, { ...now, chat, references: replaced ? EMPTY.references : now.references });
+      // The ratings belong to the conversation: another one starts with none (T160).
+      const ratings = replaced ? EMPTY.ratings : now.ratings;
+      put(key, { ...now, chat, ratings, references: replaced ? EMPTY.references : now.references });
+      return replaced;
     },
+    setRatings: (key: ConvKey, ratings: Readonly<Record<number, Choice>>) => put(key, { ...get(key), ratings }),
     setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => put(key, { ...get(key), approvals }),
     drop: (key: ConvKey) => {
       if (views.delete(key)) {
@@ -159,7 +175,7 @@ function openStream(
   api: AiApi,
   book: ViewBook,
   key: ConvKey,
-  on: { resync: () => void; failed: () => void; attached: () => void },
+  on: { resync: () => void; failed: () => void; attached: () => void; replaced: () => void },
 ): Stream {
   const stream: Stream = { live: true, detach: null };
   let ready = false;
@@ -177,7 +193,9 @@ function openStream(
     if (next === "resync") {
       on.resync();
     } else if (next !== cur) {
-      book.setChat(key, next);
+      if (book.setChat(key, next)) {
+        on.replaced();
+      }
     }
   };
   api
@@ -212,6 +230,33 @@ export function createConversationStore(api: AiApi): ConversationStore {
       stream.detach?.();
     }
   };
+  // The ratings come from the backend, which owns them; the window keeps what it shows.
+  const reloadRatings = (key: ConvKey) => {
+    api.feedbackList(key).then(
+      (list) => book.setRatings(key, Object.fromEntries(list.map((r) => [r.itemId, { state: r.state, tags: r.tags, note: r.note }]))),
+      () => undefined,
+    );
+  };
+  const writes = new Map<ConvKey, Promise<unknown>>();
+  const rate = (key: ConvKey, itemId: number, choice: Choice): Promise<boolean> => {
+    const now = book.get(key).ratings;
+    const others = Object.fromEntries(Object.entries(now).filter(([id]) => Number(id) !== itemId));
+    book.setRatings(key, choice.state === "none" ? others : { ...others, [itemId]: choice });
+    const sent = (writes.get(key) ?? Promise.resolve()).then(() =>
+      api.feedback(key, itemId, choice).then(
+        () => true,
+        () => false,
+      ),
+    );
+    writes.set(key, sent);
+    return sent.then((ok) => {
+      if (!ok) {
+        // Not stored: show what the backend holds.
+        reloadRatings(key);
+      }
+      return ok;
+    });
+  };
   const attach = (key: ConvKey) => {
     const stream = openStream(api, book, key, {
       // A missing event: attach again for a new snapshot, releasing the old stream first.
@@ -226,7 +271,12 @@ export function createConversationStore(api: AiApi): ConversationStore {
         }
       },
       // The cards still open for the key, so they survive a reload of the window.
-      attached: () => cards.reload(key, () => streams.get(key) === stream),
+      attached: () => {
+        cards.reload(key, () => streams.get(key) === stream);
+        reloadRatings(key);
+      },
+      // Another conversation behind the key: its ratings are read, the old ones are gone.
+      replaced: () => reloadRatings(key),
     });
     streams.set(key, stream);
   };
@@ -242,6 +292,8 @@ export function createConversationStore(api: AiApi): ConversationStore {
     subscribe: book.subscribe,
     patch: book.patch,
     answerApproval: cards.answer,
+    rate,
+    reloadRatings,
     close: async (key) => {
       // The tab is going either way; a failed close leaves nothing for the window to do.
       await api.close(key).catch(() => undefined);

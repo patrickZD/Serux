@@ -31,6 +31,12 @@ export function AiPanelPreview() {
       ],
     }),
   );
+  // The first answer is rated, so the tags and the note of the feedback row (figure 5) are drawn.
+  void api.feedback(null, 2, {
+    state: "helpful",
+    tags: ["root_cause_right", "skill_reusable"],
+    note: "网口驱动版本不对",
+  });
   return (
     <div style={{ display: "flex", height: "100vh", justifyContent: "flex-end" }}>
       <AiPanel

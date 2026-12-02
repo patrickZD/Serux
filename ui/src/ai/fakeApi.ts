@@ -1,3 +1,4 @@
+import type { Choice } from "./feedback";
 import { applyApproval, type ApprovalAnswer, type ApprovalEvent, type OpenCard } from "./approval";
 import {
   AiOpError,
@@ -96,10 +97,12 @@ interface FakeConversation {
   conversation: string;
   failure: OpErrorCode | null;
   stopList: StopItem[];
+  /** The ratings the backend would hold, by item id. */
+  ratings: Map<number, Choice>;
 }
 
 function freshConversation(snapshot: Snapshot): FakeConversation {
-  return { snapshot, sink: null, seq: snapshot.seq, conversation: snapshot.conversation, failure: null, stopList: [] };
+  return { snapshot, sink: null, seq: snapshot.seq, conversation: snapshot.conversation, failure: null, stopList: [], ratings: new Map() };
 }
 
 type Records = Pick<
@@ -206,6 +209,8 @@ type ConversationOps =
   | "newChat"
   | "answerWeb"
   | "answerUserAction"
+  | "feedback"
+  | "feedbackList"
   | "close"
   | "failNext"
   | "setStopList";
@@ -232,6 +237,11 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     newChat: (key) => call(key, "new"),
     answerWeb: (key, callId, answer) => call(key, `answer:${callId}:${answer}`),
     answerUserAction: (key, callId, done, text) => call(key, `reply:${callId}:${done ? "done" : "declined"}:${text}`),
+    feedback: async (key, itemId, choice) => {
+      await call(key, `feedback:${itemId}:${choice.state}:${choice.tags.join(",")}:${choice.note}`);
+      of(key).ratings.set(itemId, choice);
+    },
+    feedbackList: async (key) => [...of(key).ratings].map(([itemId, c]) => ({ itemId, ...c })),
     close: async (key) => {
       rec.closed.push(key);
       drop(key);

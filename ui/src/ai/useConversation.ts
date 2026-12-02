@@ -14,6 +14,7 @@ import {
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { isRunning, type ChatState } from "./chatState";
 import { createConversationStore, type ConversationStore } from "./conversationStore";
+import type { Choice } from "./feedback";
 import type { ReferenceCard } from "./references";
 
 /** What `useConversation` gives the panel. */
@@ -60,6 +61,10 @@ export interface Conversation {
   approvals: readonly ApprovalCardData[];
   /** The answer to one of them; it goes with this conversation's key. */
   answerApproval: (actionId: string, answer: ApprovalAnswer) => void;
+  /** How the person rated the answers of this conversation, by item id (T160). */
+  ratings: Readonly<Record<number, Choice>>;
+  /** Rate one answer; `false` when the backend did not store it. */
+  rate: (itemId: number, choice: Choice) => Promise<boolean>;
 }
 
 /** Which of the window's conversations to draw: its store and the key of the selected tab. */
@@ -118,7 +123,8 @@ type Operations =
   | "switchEndpoint"
   | "setDraft"
   | "setReferences"
-  | "answerApproval";
+  | "answerApproval"
+  | "rate";
 
 /** What the panel can do with the conversation of `key`, through the store's commands. */
 function operations(store: ConversationStore, key: ConvKey, device: string | null, run: Run): Pick<Conversation, Operations> {
@@ -156,6 +162,7 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
     setDraft: (draft) => store.patch(key, { draft }),
     setReferences: (references) => store.patch(key, { references }),
     answerApproval: (actionId, answer) => store.answerApproval(key, actionId, answer),
+    rate: (itemId, choice) => store.rate(key, itemId, choice),
   };
 }
 
@@ -210,6 +217,7 @@ export function useConversation(
     draft: view.draft,
     references: view.references,
     approvals: view.approvals,
+    ratings: view.ratings,
     ...operations(store, key, device, run),
   };
 }

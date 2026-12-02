@@ -1,8 +1,10 @@
-import { Fragment, memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Item, WebAnswer } from "./api";
 import type { ChatState } from "./chatState";
+import { FeedbackBar } from "./FeedbackBar";
+import { finalAnswerIds, type Choice } from "./feedback";
 import { SentImages } from "./ImageThumb";
 import { RollbackPopover } from "./RollbackPopover";
 import type { SkippedGroup } from "./skipped";
@@ -195,6 +197,9 @@ export interface MessageListProps {
   awaitingCalls?: ReadonlySet<string>;
   /** The rollback of the open conversation (T147); without it a message has no dot. */
   rollback?: Rollback;
+  /** How each answer was rated, by item id; with `onRate` it puts the feedback row under final answers (T160). */
+  ratings?: Readonly<Record<number, Choice>>;
+  onRate?: (itemId: number, choice: Choice) => Promise<boolean>;
 }
 
 /** Entries a rollback folded away: one line, unfolded on request. They are read-only. */
@@ -239,9 +244,15 @@ export function MessageList({
   connectionName,
   awaitingCalls,
   rollback,
+  ratings,
+  onRate,
 }: MessageListProps) {
   const { t } = useTranslation();
   const live = chat.phase !== "idle";
+  const finals = useMemo(
+    () => (onRate === undefined ? new Set<number>() : finalAnswerIds(chat.items, !live, chat.growing)),
+    [onRate, chat.items, live, chat.growing],
+  );
   const groups = rollback?.groups ?? [];
   const open = rollback?.open ?? null;
   return (
@@ -272,6 +283,9 @@ export function MessageList({
               ) : undefined
             }
           />
+          {onRate !== undefined && finals.has(item.itemId) && (
+            <FeedbackBar choice={ratings?.[item.itemId]} onChange={(choice) => onRate(item.itemId, choice)} />
+          )}
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.
             <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={onNewChat}>

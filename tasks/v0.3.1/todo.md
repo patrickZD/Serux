@@ -55,7 +55,7 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-store conversation feedback checkpoint`；`cargo test -p serux-agent resume`；`cargo test -p serux-types event`；`GATE`。
   - 依赖：C0。文件：`crates/serux-types/src/event.rs`、`crates/serux-store/src/conversation.rs`、`crates/serux-store/src/chat.rs`、`crates/serux-store/src/conversation_list.rs`、`crates/serux-store/src/checkpoint.rs`、`crates/serux-agent/src/resume.rs`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。
 
-- [ ] **T160 回答反馈的界面（AC-209 界面部分）**
+- [x] **T160 回答反馈的界面（AC-209 界面部分）**
   - 验收：每条最终回答下有“有帮助”“没帮助”“关键一步”，互斥，再点一次取消；选了以后出现五个标签（可多选）和一行备注，备注到上限后不能再输入；工具调用之间的中间文字下没有按钮；重开对话后反馈按最后一次显示；颜色读 `--srx-*`，文案走 `t()`。
   - Verify：`npm test -- MessageList feedback`；截图对照 T156 的图 5；`GATE`（前端）。
   - 依赖：T159、T156。文件：`ui/src/ai/MessageList.tsx`、`ui/src/ai/`、`ui/src/i18n/*.json`、测试。规模：M。

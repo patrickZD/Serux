@@ -897,6 +897,21 @@
       "copyFailed": "Copy failed",
       "table": "Table"
     },
+    "feedback": {
+      "title": "Answer feedback",
+      "helpful": "Helpful",
+      "notHelpful": "Not helpful",
+      "keyStep": "Key step",
+      "note": "Note",
+      "failed": "Could not save",
+      "tag": {
+        "root_cause_right": "Root cause right",
+        "steps_right": "Steps right",
+        "skill_reusable": "Skill reusable",
+        "model_wrong": "Model wrong",
+        "skill_not_applicable": "Skill not applicable"
+      }
+    },
     "code": {
       "paste": "Paste into terminal (does not run)",
       "download": "Download",

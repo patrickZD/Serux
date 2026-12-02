@@ -54,6 +54,8 @@ function fakeApi() {
     newChat: vi.fn(async () => {}),
     answerWeb: vi.fn(async () => {}),
     answerUserAction: vi.fn(async () => {}),
+    feedback: vi.fn(async () => {}),
+    feedbackList: vi.fn(async () => []),
     close: vi.fn(async () => {}),
     onApproval: vi.fn(async () => () => {}),
     answerApproval: vi.fn(async () => {}),

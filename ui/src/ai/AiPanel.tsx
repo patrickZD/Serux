@@ -28,6 +28,7 @@ import type { ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
+import type { Choice } from "./feedback";
 import { ModePill } from "./ModePill";
 import type { ModeApi, ModeName } from "./modeApi";
 import { SuggestHostProvider } from "./suggest";
@@ -271,6 +272,7 @@ function List({
     (callId: string, done: boolean, text: string) => void convRef.current.answerUserAction(callId, done, text),
     [],
   );
+  const rate = useCallback((itemId: number, choice: Choice) => convRef.current.rate(itemId, choice), []);
   // The Stop of a running step is the same action as the button under the box and Esc (RL-05).
   const stop = useCallback(() => void convRef.current.stop(), []);
   const nameOf = useCallback((id: string) => namesRef.current?.(id) ?? null, []);
@@ -292,6 +294,8 @@ function List({
               onRetry={() => void conv.retry()}
               onAnswerWeb={answerWeb}
               onAnswerUserAction={answerUserAction}
+              ratings={conv.ratings}
+              onRate={rate}
               onNewChat={() => void conv.newChat()}
               onStop={stop}
               connectionName={nameOf}

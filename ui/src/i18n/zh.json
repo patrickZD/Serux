@@ -897,6 +897,21 @@
       "copyFailed": "复制失败",
       "table": "表格"
     },
+    "feedback": {
+      "title": "回答反馈",
+      "helpful": "有帮助",
+      "notHelpful": "没帮助",
+      "keyStep": "关键一步",
+      "note": "备注",
+      "failed": "没有保存",
+      "tag": {
+        "root_cause_right": "根因准",
+        "steps_right": "步骤对",
+        "skill_reusable": "Skill 可复用",
+        "model_wrong": "模型错",
+        "skill_not_applicable": "Skill 不适用"
+      }
+    },
     "code": {
       "paste": "粘到终端（不执行）",
       "download": "下载",
