@@ -1,5 +1,6 @@
 // The `/` commands of the chat box (T79, DESIGN.md 4.9.13). All are local: none is
-// sent to the model, written to `chat.jsonl` or audited.
+// sent to the model, written to `chat.jsonl` or audited. A Skill (`/<name>`, T163) is not one
+// of them: it is its own group in the menu (`skills.ts`) and its message is sent like any other.
 
 export type CommandName = "resume" | "new" | "model" | "stop" | "help";
 
@@ -43,6 +44,7 @@ export function menuItems(draft: string, cursor: number): readonly SlashCommand[
 export type Submit =
   | { kind: "empty" }
   | { kind: "command"; name: CommandName; arg: string }
+  | { kind: "skill"; name: string; text: string }
   | { kind: "unknown"; word: string }
   | { kind: "text"; text: string };
 
@@ -50,9 +52,10 @@ export type Submit =
  * What Enter does with the box. Text with whitespace in front is a plain message
  * (the way to ask about `/etc/hosts`); the whitespace is dropped. A single
  * unknown `/word` is not sent. More than one word whose first is unknown is a
- * message.
+ * message. With the names of the Skills that can be loaded, `/<name> words` is a message sent with
+ * that Skill (the words may be none); a local command of the same name still wins.
  */
-export function parseSubmit(draft: string): Submit {
+export function parseSubmit(draft: string, skills: readonly string[] = []): Submit {
   if (draft.trim() === "") {
     return { kind: "empty" };
   }
@@ -65,6 +68,10 @@ export function parseSubmit(draft: string): Submit {
   const command = known(word.slice(1));
   if (command !== undefined) {
     return { kind: "command", name: command.name, arg: rest };
+  }
+  const skill = word.slice(1);
+  if (skills.includes(skill)) {
+    return { kind: "skill", name: skill, text: rest };
   }
   return /\s/.test(draft.trim()) ? { kind: "text", text: draft } : { kind: "unknown", word };
 }

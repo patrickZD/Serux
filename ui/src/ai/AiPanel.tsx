@@ -15,6 +15,7 @@ import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
 import { HistoryView } from "./HistoryView";
 import { ModelPicker } from "./ModelPicker";
+import { useSkills } from "./useSkills";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { PlatformHint } from "./PlatformHint";
 import { MessageList } from "./MessageList";
@@ -378,6 +379,10 @@ export function AiPanel(props: AiPanelProps) {
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
+  const { skills, refresh: refreshSkills } = useSkills(props.api);
+  // A Skill picked in the model picker puts `/<name>` in the box, like a pick from the `/` menu.
+  const [picked, setPicked] = useState<{ text: string; id: number } | null>(null);
+  const [pickedLast, setPickedLast] = useState(false);
   const approvals = useApprovals(conv);
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
@@ -397,6 +402,18 @@ export function AiPanel(props: AiPanelProps) {
   const [help, setHelp] = useState(false);
   const historyApi = props.history ?? liveHistoryApi;
   const rollback = useRollback(props.checkpoints ?? liveCheckpointApi, conv);
+  // The newer of the two texts for the box: a rollback's, or a Skill's.
+  const rollbackId = rollback.prefill?.id ?? 0;
+  useEffect(() => {
+    if (rollbackId !== 0) {
+      setPickedLast(false);
+    }
+  }, [rollbackId]);
+  const pickSkill = (name: string) => {
+    setPickerOpen(false);
+    setPicked((was) => ({ text: `/${name} `, id: (was?.id ?? 1_000_000) + 1 }));
+    setPickedLast(true);
+  };
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
@@ -475,7 +492,9 @@ export function AiPanel(props: AiPanelProps) {
             onJump={props.onJumpReference}
             focusInput={props.focusInput}
             onFocusDone={props.onFocusDone}
-            prefill={rollback.prefill}
+            prefill={pickedLast ? picked : rollback.prefill}
+            skills={skills}
+            onSkillsNeeded={refreshSkills}
             device={props.device}
             mentionApi={props.mentionApi}
             attachApi={props.attachApi}
@@ -491,8 +510,15 @@ export function AiPanel(props: AiPanelProps) {
                   current={current}
                   open={pickerOpen}
                   disabled={conv.running}
-                  onOpenChange={setPickerOpen}
+                  onOpenChange={(open) => {
+                    setPickerOpen(open);
+                    if (open) {
+                      refreshSkills();
+                    }
+                  }}
                   onPick={pick}
+                  skills={skills}
+                  onPickSkill={pickSkill}
                 />
                 {!conv.hasConnection && <NoDevice />}
               </>

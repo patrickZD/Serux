@@ -50,10 +50,10 @@ async function mount(
 const picker = () => screen.getByRole("button", { name: /qwen2\.5-32b|llama3|claude-opus/ });
 
 describe("model picker (T59, DESIGN.md 3.6)", () => {
-  it("shows the model and the endpoint label of the endpoint in use", async () => {
+  it("shows the model of the endpoint in use and how many Skills there are", async () => {
     await mount();
 
-    expect(await screen.findByRole("button", { name: "qwen2.5-32b · Lab vLLM" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "qwen2.5-32b · 0 Skills" })).toBeTruthy();
   });
 
   it("lists the configured endpoints and marks the one that only analyses", async () => {
@@ -133,7 +133,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
   it("starts from the endpoint saved for the device when the conversation has none yet", async () => {
     await mount({ deviceEndpoint: "claude" });
 
-    expect(await screen.findByRole("button", { name: "claude-opus-5-5 · Claude" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "claude-opus-5-5 · 0 Skills" })).toBeTruthy();
   });
 
   it("opens from the /model command", async () => {

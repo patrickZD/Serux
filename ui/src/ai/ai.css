@@ -2002,3 +2002,107 @@ button.srx-ai__stp:hover {
 .srx-ai__fberr {
   color: var(--srx-warn);
 }
+
+/* Skills (T163, mockup figures 5 and 12). Colours come from the --srx-* variables only. */
+.srx-ai__slashgroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 10px 2px;
+  color: var(--srx-fg-muted);
+  font-size: 10.5px;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__slashitem .srx-ai__slashdesc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__slashitem .srx-ai__slashmeta {
+  flex: none;
+  font-size: 11px;
+}
+
+.srx-ai__picklist {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+button.srx-ai__pickitem {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+button.srx-ai__pickitem:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
+.srx-ai__pickitem--off {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.srx-ai__pickwhy {
+  flex-basis: 100%;
+  font-size: 11px;
+}
+
+/* The row of a loaded Skill, as figure 5 draws it: icon, name, then version and source on the right. */
+.srx-ai__skill {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 5%, var(--srx-bg-raised));
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-ai__skill-ic {
+  display: flex;
+  align-items: center;
+  color: var(--srx-accent-primary);
+}
+
+.srx-ai__skill-lb {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__skill-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__skill-scope {
+  padding: 0 5px;
+  font-size: 10.5px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 3px;
+}
+
+.srx-ai__skill--off {
+  color: var(--srx-fg-muted);
+}

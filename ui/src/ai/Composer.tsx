@@ -13,8 +13,9 @@ import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } 
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
 import { sameCard, type ReferenceCard as Card } from "./references";
-import { SlashMenu, slashOptionId } from "./SlashMenu";
-import { menuItems, parseSubmit, type CommandName, type SlashCommand } from "./slashCommands";
+import { SlashMenu, entryName, slashOptionId, type MenuEntry } from "./SlashMenu";
+import { menuItems, parseSubmit, type CommandName } from "./slashCommands";
+import { loadable, menuSkills, type SkillView } from "./skills";
 import type { Conversation } from "./useConversation";
 import { useAttach } from "./useAttach";
 import { useGuardedSend } from "./useGuardedSend";
@@ -96,7 +97,13 @@ export function Composer({
   mentionApi = liveMentionApi,
   attachApi = liveAttachApi,
   panelRef,
+  skills = [],
+  onSkillsNeeded,
 }: {
+  /** The Skills on disk, read by the panel (T163). Below the commands in the `/` menu. */
+  skills?: readonly SkillView[];
+  /** The `/` menu opened: the panel reads the Skills again. */
+  onSkillsNeeded?: () => void;
   /** The AI panel: the input box is never taller than 60 % of it (DESIGN.md 3.6). */
   panelRef?: RefObject<HTMLElement | null>;
   /** The device of the selected tab: `@` quotes this device's connections (T61). */
@@ -131,6 +138,8 @@ export function Composer({
   const [jumpFailed, setJumpFailed] = useState(false);
   // The message waits for the person's yes to its images (ADR-0063 I2).
   const [askImages, setAskImages] = useState<string | null>(null);
+  // The Skill of the message that waits for that yes.
+  const [askSkill, setAskSkill] = useState<string | undefined>(undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const noPanel = useRef<HTMLElement | null>(null);
   const boxHeight = useComposerHeight(panelRef ?? noPanel);
@@ -163,9 +172,20 @@ export function Composer({
     // Only a change of key resets; the draft read here is the new key's.
   }, [convKey]);
   const locked = conv.chat === null;
-  const found = menuItems(draft, cursor);
-  const items = found !== null && closedOn !== draft ? found : null;
+  // The commands first, then the Skills; a Skill is never mixed into the commands (slashCommands.ts).
+  const entries: MenuEntry[] = [
+    ...(menuItems(draft, cursor) ?? []).map((command): MenuEntry => ({ kind: "command", command })),
+    ...menuSkills(draft, cursor, skills).map((skill): MenuEntry => ({ kind: "skill", skill })),
+  ];
+  const items = entries.length > 0 && closedOn !== draft ? entries : null;
   const current = items?.[Math.min(active, items.length - 1)];
+  const menuOpen = items !== null;
+  useEffect(() => {
+    if (menuOpen) {
+      onSkillsNeeded?.();
+    }
+    // Reading again is for the moment the menu opens, not for each key typed in it.
+  }, [menuOpen]);
 
   const edit = (value: string, at: number) => {
     setDraft(value);
@@ -231,15 +251,17 @@ export function Composer({
     }
   };
   const submit = async () => {
-    const what = parseSubmit(draft);
+    const what = parseSubmit(draft, loadable(skills).map((s) => s.name));
     if (what.kind === "command") {
       run(what.name, what.arg);
     } else if (what.kind === "unknown") {
       setUnknown(what.word);
-    } else if (what.kind === "text" && !locked) {
+    } else if ((what.kind === "text" || what.kind === "skill") && !locked) {
+      const skill = what.kind === "skill" ? what.name : undefined;
       if (references.some((c) => c.image !== undefined)) {
+        setAskSkill(skill);
         setAskImages(what.text);
-      } else if (await guard.request(what.text, references)) {
+      } else if (await guard.request(what.text, references, [], skill)) {
         sent();
       }
     }
@@ -249,7 +271,7 @@ export function Composer({
     const text = askImages;
     setAskImages(null);
     const ids = references.flatMap((c) => (c.image === undefined ? [] : [c.image.id]));
-    if (text !== null && (await guard.request(text, references, ids))) {
+    if (text !== null && (await guard.request(text, references, ids, askSkill))) {
       sent();
     }
   };
@@ -265,14 +287,23 @@ export function Composer({
       sent();
     }
   };
-  const onMenuKey = (e: KeyboardEvent<HTMLTextAreaElement>, list: readonly SlashCommand[]): boolean => {
+  // Enter and a click run a command; on a Skill they put its name in the box, where the person
+  // adds the words and sends (Enter again).
+  const pick = (entry: MenuEntry) => {
+    if (entry.kind === "command") {
+      run(entry.command.name, "");
+    } else {
+      edit(`/${entry.skill.name} `, entry.skill.name.length + 2);
+    }
+  };
+  const onMenuKey = (e: KeyboardEvent<HTMLTextAreaElement>, list: readonly MenuEntry[]): boolean => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       setActive((a) => (Math.min(a, list.length - 1) + step + list.length) % list.length);
     } else if (e.key === "Tab" && current !== undefined) {
       e.preventDefault();
-      edit(`/${current.name} `, current.name.length + 2);
+      edit(`/${entryName(current)} `, entryName(current).length + 2);
     } else if (e.key === "Escape") {
       // The menu is closed first; the panel's own Esc (stop the turn) must not also fire.
       e.preventDefault();
@@ -280,7 +311,7 @@ export function Composer({
       setClosedOn(draft);
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing && current !== undefined) {
       e.preventDefault();
-      run(current.name, "");
+      pick(current);
     } else {
       return false;
     }
@@ -307,7 +338,7 @@ export function Composer({
           idPrefix={ids}
           items={items}
           active={Math.min(active, items.length - 1)}
-          onPick={(c) => run(c.name, "")}
+          onPick={pick}
         />
       )}
       <MentionMenu
@@ -407,7 +438,7 @@ export function Composer({
         aria-controls={items === null && mention.view.kind !== "list" ? undefined : `${ids}-list`}
         aria-activedescendant={
           current !== undefined
-            ? slashOptionId(ids, current.name)
+            ? slashOptionId(ids, entryName(current))
             : mention.view.kind === "list" && mention.current !== undefined
               ? mentionOptionId(ids, mention.current)
               : undefined

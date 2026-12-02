@@ -1,4 +1,5 @@
 import type { Choice } from "./feedback";
+import type { SkillView } from "./skills";
 import { applyApproval, type ApprovalAnswer, type ApprovalEvent, type OpenCard } from "./approval";
 import {
   AiOpError,
@@ -44,6 +45,10 @@ export interface FakeAi extends AiApi {
   sentConfirm: boolean[];
   /** The confirmed image tokens of every send, in order. */
   sentImages: string[][];
+  /** The Skill of every send, in order; `null` when the message had none. */
+  sentSkills: (string | null)[];
+  /** What `skills` answers. */
+  setSkills: (skills: SkillView[]) => void;
   /** The `[text, refs]` of every preview call, in order. */
   previewCalls: Array<{ text: string; refs: Reference[] }>;
   /** What `preview` answers: a result, or a failure kind to reject with. */
@@ -118,6 +123,7 @@ type Records = Pick<
   | "sentRefs"
   | "sentConfirm"
   | "sentImages"
+  | "sentSkills"
   | "previewCalls"
   | "approvalAnswers"
   | "openApprovalKeys"
@@ -140,6 +146,7 @@ function emptyRecords(): Records {
     sentRefs: [],
     sentConfirm: [],
     sentImages: [],
+    sentSkills: [],
     previewCalls: [],
     approvalAnswers: [],
     openApprovalKeys: [],
@@ -219,8 +226,9 @@ type ConversationOps =
 function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void): Pick<FakeAi, ConversationOps> {
   const call = caller(rec, of);
   return {
-    send: (key, device, text, refs, confirmLarge = false, confirmedImages = []) => {
+    send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) => {
       rec.sentImages.push(confirmedImages);
+      rec.sentSkills.push(skill ?? null);
       rec.sentKeys.push(key);
       rec.sentDevices.push(device);
       rec.sentRefs.push(refs);
@@ -262,6 +270,8 @@ type WindowParts =
   | "setOptions"
   | "defaultEndpoint"
   | "endpointOptions"
+  | "skills"
+  | "setSkills"
   | "emitApproval"
   | "onApproval"
   | "answerApproval"
@@ -272,6 +282,7 @@ function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts>
   const call = caller(rec, of);
   let previewAnswer: SendPreview | PreviewFailure | null = null;
   let options: EndpointOption[] = [];
+  let skills: SkillView[] = [];
   let endpoint: EndpointBrief | null = { id: "lab", name: "Lab vLLM", model: "qwen2.5-32b" };
   return {
     preview: async (_key, _device, text, refs) => {
@@ -292,6 +303,10 @@ function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts>
     },
     defaultEndpoint: async () => endpoint,
     endpointOptions: async () => options,
+    skills: async () => skills,
+    setSkills: (list) => {
+      skills = list;
+    },
     ...approvalPart(rec, call),
   };
 }

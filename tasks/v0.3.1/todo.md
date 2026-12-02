@@ -76,7 +76,7 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-agent load_skill prompt tool_snapshot`；`cargo test -p serux-app skill`；`GATE`。
   - 依赖：T161。文件：`crates/serux-agent/src/tools/`、`crates/serux-agent/src/prompt.rs`、`crates/serux-agent/src/conversation.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。
 
-- [ ] **T163 Skill 的界面：`/` 菜单、模型选择器、步骤行（AC-211）**
+- [x] **T163 Skill 的界面：`/` 菜单、模型选择器、步骤行（AC-211）**
   - 验收：输入框打 `/`，本地命令下方列出 Skill（名称、来源、版本），和本地命令同名的 Skill 不出现；选中后这条消息带上 Skill 名发出，照常过脱敏、写审计；模型选择器显示“模型名 · N Skills”，点开列出可用 Skill，点一项把 `/<name>` 填进输入框；没加载上的 Skill 在列表里灰显并写原因；对话里出现“已加载 Skill · 名称 · 版本 · 来源”步骤行，按图 5。`slashCommands.ts` 顶部“本地命令不发给模型”的说明保持成立：Skill 项单独成组，不混进本地命令。
   - Verify：`npm test -- SlashMenu slashCommands ModelPicker steps`；截图对照图 5、图 12；`GATE`（前端）。
   - 依赖：T162、T156。文件：`ui/src/ai/SlashMenu.tsx`、`ui/src/ai/slashCommands.ts`、`ui/src/ai/ModelPicker.tsx`、`ui/src/ai/steps.ts`、`ui/src/i18n/*.json`、测试。规模：M。

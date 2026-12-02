@@ -35,7 +35,14 @@ export interface Conversation {
   /** Why the last operation was refused; cleared by the next one. */
   opError: OpErrorCode | null;
   /** `confirmLarge` is the person's second yes to a big message (T61). */
-  send: (text: string, refs?: Reference[], confirmLarge?: boolean, confirmedImages?: string[]) => Promise<boolean>;
+  /** `skill` is the Skill chosen with `/<name>`; a message with one may have no words. */
+  send: (
+    text: string,
+    refs?: Reference[],
+    confirmLarge?: boolean,
+    confirmedImages?: string[],
+    skill?: string,
+  ) => Promise<boolean>;
   /** What `send` would carry, redacted; rejects with `PreviewFailure`. Sends nothing. */
   preview: (text: string, refs?: Reference[]) => Promise<SendPreview>;
   /** With `interrupt` the running command also gets Ctrl-C. */
@@ -133,12 +140,17 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
   return {
     preview: (text, refs = []) => api.preview(key, device, text, refs),
     // Each message goes with the device of the selected tab at send time (DESIGN.md 3.6).
-    send: async (text, refs = [], confirmLarge = false, confirmedImages = []) => {
-      if (text.trim() === "") {
+    send: async (text, refs = [], confirmLarge = false, confirmedImages = [], skill) => {
+      if (text.trim() === "" && skill === undefined) {
         return false;
       }
       clearStop();
-      return run(key, () => api.send(key, device, text, refs, confirmLarge, confirmedImages));
+      return run(key, () =>
+        // The Skill is the last argument and only given when there is one.
+        skill === undefined
+          ? api.send(key, device, text, refs, confirmLarge, confirmedImages)
+          : api.send(key, device, text, refs, confirmLarge, confirmedImages, skill),
+      );
     },
     stop: async (interrupt = false) => {
       await run(key, async () => {

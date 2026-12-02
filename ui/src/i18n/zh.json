@@ -986,6 +986,7 @@
       "image_too_many": "一条消息最多附 4 张图片，请去掉一张再发送。",
       "image_not_confirmed": "图片还没有确认，没有发出。",
       "image_unsupported": "{{model}} 不支持图片",
+      "no_such_skill": "没有这个 Skill。",
       "quote_empty": "引用的选区里没有可以发送的文字，请移除后再发送。",
       "not_retryable": "这一轮不能重试。",
       "not_paused": "现在没有需要继续的回合。",
@@ -1007,6 +1008,38 @@
     "model": {
       "label": "模型",
       "analysisOnly": "仅分析"
+    },
+    "skill": {
+      "group": "Skill",
+      "count": "{{count}} Skills",
+      "loaded": "已加载 Skill",
+      "loading": "正在加载 Skill",
+      "failed": "Skill 没有加载",
+      "version": "版本",
+      "source": {
+        "personal": "个人",
+        "builtin": "内置"
+      },
+      "error": {
+        "no_such_skill": "没有这个 Skill",
+        "bad_path": "这个文件不能读取",
+        "too_large": "这个文件太大",
+        "not_text": "这个文件不是文本",
+        "audit_failed": "审计记录写不进去"
+      },
+      "problem": {
+        "frontmatter_invalid": "文件头（frontmatter）读不出来",
+        "missing_name": "文件头里没有名字",
+        "missing_description": "文件头里没有描述",
+        "bad_name": "名字里有不允许的字符",
+        "name_mismatch": "名字和目录名不一致",
+        "description_too_long": "描述超过 1024 字符",
+        "too_large": "SKILL.md 超过 64 KB",
+        "not_text": "SKILL.md 不是文本",
+        "outside_root": "目录指向 Skill 目录之外",
+        "overridden": "被个人目录的同名 Skill 覆盖",
+        "unreadable": "SKILL.md 读不了"
+      }
     },
     "contextNew": "开始新对话",
     "rollback": {

@@ -987,6 +987,7 @@
       "image_too_many": "At most 4 images in one message. Remove one and send again.",
       "image_not_confirmed": "The images were not confirmed. Nothing was sent.",
       "image_unsupported": "{{model}} doesn't take images",
+      "no_such_skill": "No such skill.",
       "not_retryable": "This turn cannot be retried.",
       "not_paused": "No turn is waiting to continue.",
       "unknown": "The action did not work.",
@@ -1007,6 +1008,38 @@
     "model": {
       "label": "Model",
       "analysisOnly": "Analysis only"
+    },
+    "skill": {
+      "group": "Skill",
+      "count": "{{count}} Skills",
+      "loaded": "Loaded skill",
+      "loading": "Loading skill",
+      "failed": "Skill not loaded",
+      "version": "version",
+      "source": {
+        "personal": "personal",
+        "builtin": "built-in"
+      },
+      "error": {
+        "no_such_skill": "No such skill",
+        "bad_path": "This file cannot be read",
+        "too_large": "This file is too large",
+        "not_text": "This file is not text",
+        "audit_failed": "The audit record could not be written"
+      },
+      "problem": {
+        "frontmatter_invalid": "The frontmatter cannot be read",
+        "missing_name": "No name in the frontmatter",
+        "missing_description": "No description in the frontmatter",
+        "bad_name": "The name has characters that are not allowed",
+        "name_mismatch": "The name differs from the folder name",
+        "description_too_long": "The description is over 1024 characters",
+        "too_large": "SKILL.md is over 64 KB",
+        "not_text": "SKILL.md is not text",
+        "outside_root": "The folder leads outside the Skill directory",
+        "overridden": "Hidden by a personal Skill of the same name",
+        "unreadable": "SKILL.md cannot be read"
+      }
     },
     "contextNew": "Start a new conversation",
     "rollback": {

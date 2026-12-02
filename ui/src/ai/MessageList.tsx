@@ -11,6 +11,7 @@ import type { SkippedGroup } from "./skipped";
 import { AssistantText } from "./suggest";
 import type { Rollback } from "./useRollback";
 import { ThinkingBlock } from "./ThinkingBlock";
+import { SkillCallRow, SkillNoticeRow } from "./SkillRow";
 import { ToolCard } from "./ToolCard";
 
 function Caret() {
@@ -94,6 +95,10 @@ const MessageView = memo(function MessageView({
   const { t } = useTranslation();
   switch (item.kind) {
     case "user":
+      // A message that is only a `/<name>` has no words: its row is the Skill's, not an empty bubble.
+      if (item.text === "" && item.refs.length === 0) {
+        return null;
+      }
       return (
         <div className="srx-ai__msg srx-ai__msg--user" data-item={item.itemId}>
           {onRollback !== undefined && (
@@ -132,6 +137,9 @@ const MessageView = memo(function MessageView({
         </div>
       );
     case "tool_call":
+      if (item.name === "load_skill") {
+        return <SkillCallRow item={item} />;
+      }
       return (
         <ToolCard
           item={item}
@@ -147,6 +155,9 @@ const MessageView = memo(function MessageView({
       // A switch of endpoint needs no line: the picker above the box shows the one in use.
       if (item.notice === "switched") {
         return null;
+      }
+      if (item.notice === "skill_loaded") {
+        return <SkillNoticeRow text={item.text} />;
       }
       return <div className="srx-ai__notice">{t(`ai.notice.${item.notice}`, { text: item.text })}</div>;
   }

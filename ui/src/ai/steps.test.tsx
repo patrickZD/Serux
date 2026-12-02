@@ -5,6 +5,7 @@ import { initI18n } from "../i18n";
 import type { Item, WebAnswer } from "./api";
 import { applyEvent, emptyChat, fromSnapshot, type ChatState } from "./chatState";
 import { MessageList } from "./MessageList";
+import { STEP_ICON, stepKind } from "./steps";
 import { parseToolSummary, toolConnection } from "./toolSummary";
 
 // DESIGN.md 3.6.1, mockup figure 15, AC-127: each tool call is one step row.
@@ -83,6 +84,13 @@ beforeEach(async () => {
   await initI18n({ navigatorLanguages: ["en-US"] });
 });
 afterEach(cleanup);
+
+describe("the step of a Skill (T163)", () => {
+  it("is its own kind, drawn with the layers icon of figure 5", () => {
+    expect(stepKind("load_skill")).toBe("skill");
+    expect(STEP_ICON.skill).toBe("layers");
+  });
+});
 
 describe("a terminal read as a step row", () => {
   it("is one row with the terminal icon, the connection's name and the lines, and a tick", () => {

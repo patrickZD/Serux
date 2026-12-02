@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import { endpointList } from "../settings/endpointsApi";
 import type { ApprovalAnswer, ApprovalEvent, OpenCard } from "./approval";
 import type { Choice, Rating } from "./feedback";
+import type { SkillView } from "./skills";
 
 export type ItemId = number;
 
@@ -82,7 +83,9 @@ export type NoticeKind =
   | "context_near"
   | "resumed"
   | "resume_truncated"
-  | "resume_partial";
+  | "resume_partial"
+  /** A Skill was loaded for the person's message; `text` is name, version and source, tab-joined. */
+  | "skill_loaded";
 
 /** What the window shows and `chat.jsonl` records. Each has a stable `itemId`. */
 export type Item =
@@ -203,6 +206,7 @@ export type OpErrorCode =
   | "image_too_many"
   | "image_not_confirmed"
   | "image_unsupported"
+  | "no_such_skill"
   | "not_retryable"
   | "not_paused"
   | "unknown";
@@ -220,6 +224,7 @@ const OP_CODES: readonly OpErrorCode[] = [
   "image_too_many",
   "image_not_confirmed",
   "image_unsupported",
+  "no_such_skill",
   "not_retryable",
   "not_paused",
 ];
@@ -308,7 +313,11 @@ export interface AiApi {
     confirmLarge?: boolean,
     /** The image tokens the person confirmed for this one message (ADR-0063 I2). */
     confirmedImages?: string[],
+    /** The Skill the person chose with `/<name>`; its file goes with this one message (DESIGN.md 4.9.16). */
+    skill?: string,
   ) => Promise<void>;
+  /** The Skills on disk now: both directories, loadable or not (`ai_skills`). Read only. */
+  skills: () => Promise<SkillView[]>;
   /**
    * The message `send` would carry, after redaction, and its size (T61). Sends nothing and records
    * nothing. Rejects with a `PreviewFailure`.
@@ -414,8 +423,17 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 // The key goes with every command, `null` included: the backend reads it as the general conversation.
 export const liveAiApi: AiApi = {
   attach: (key, onEvent) => attachWith("ai_attach", "ai_detach", { key }, onEvent),
-  send: (key, device, text, refs, confirmLarge = false, confirmedImages = []) =>
-    op("ai_send", { key, ...(device === null ? {} : { device }), text, refs, confirmLarge, confirmedImages }),
+  send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) =>
+    op("ai_send", {
+      key,
+      ...(device === null ? {} : { device }),
+      text,
+      refs,
+      confirmLarge,
+      confirmedImages,
+      ...(skill === undefined ? {} : { skill }),
+    }),
+  skills: () => invoke<SkillView[]>("ai_skills"),
   preview: async (key, device, text, refs) => {
     try {
       return await invoke<SendPreview>("ai_preview", { key, ...(device === null ? {} : { device }), text, refs });
@@ -460,6 +478,8 @@ export const liveInlineApi: AiApi = {
   attach: (_key, onEvent) => attachWith("inline_attach", "inline_detach", {}, onEvent),
   send: (_key, device, text, refs, confirmLarge = false) =>
     op("inline_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  // The inline chat has no Skills (DESIGN.md 4.9.16).
+  skills: async () => [],
   preview: notInline,
   stop: async () => {
     await op("inline_stop", {});

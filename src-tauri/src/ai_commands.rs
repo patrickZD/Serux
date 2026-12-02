@@ -1293,15 +1293,8 @@ impl AiState {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
         let device = self.device_for(key).ok_or(OpError::Closed)?;
         self.begin_turn_of(&tab);
-        let sent = tab.conversation.send_with_skill(
-            text,
-            refs,
-            device,
-            confirm_large,
-            confirmed_images,
-            skill,
-        );
-        sent
+        tab.conversation
+            .send_with_skill(text, refs, device, confirm_large, confirmed_images, skill)
     }
 
     /// The device a message of `key` is about (ADR-0062 B1, B2): for a tab,

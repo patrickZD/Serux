@@ -3,11 +3,44 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import type { EndpointBrief, EndpointOption } from "./api";
+import { loadable, type SkillView } from "./skills";
+
+/** The Skills below the models: name, version and source, greyed with the reason when not loaded. */
+function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: (name: string) => void }) {
+  const { t } = useTranslation();
+  const ids = useId();
+  if (skills.length === 0) {
+    return null;
+  }
+  return (
+    <div role="group" aria-labelledby={`${ids}-label`} className="srx-ai__pickskills">
+      <div id={`${ids}-label`} className="srx-ai__slashgroup">
+        {t("ai.skill.group")}
+      </div>
+      {skills.map((s) => (
+        <button
+          key={`${s.source}-${s.name}`}
+          type="button"
+          className={s.problem === null ? "srx-ai__pickitem" : "srx-ai__pickitem srx-ai__pickitem--off"}
+          disabled={s.problem !== null}
+          onClick={() => onPick(s.name)}
+        >
+          <b>{s.name}</b>
+          <span>
+            {s.version === null ? "" : `v${s.version} · `}
+            {t(`ai.skill.source.${s.source}`)}
+          </span>
+          {s.problem !== null && <span className="srx-ai__pickwhy">{t(`ai.skill.problem.${s.problem}`)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
- * The model picker above the chat box (DESIGN.md 3.6, spec Q5): the model and
- * the endpoint in use; it opens a list of the configured endpoints. It is off
- * while a turn runs: the backend switches only when idle.
+ * The model picker above the chat box (DESIGN.md 3.6, spec Q5): the model in use and how many
+ * Skills can be loaded; it opens a list of the configured endpoints and, below it, the Skills.
+ * It is off while a turn runs: the backend switches only when idle.
  */
 export function ModelPicker(props: {
   options: readonly EndpointOption[];
@@ -16,11 +49,16 @@ export function ModelPicker(props: {
   disabled: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (id: string) => void;
+  /** The Skills on disk, loadable or not (T163). */
+  skills?: readonly SkillView[];
+  /** A Skill was picked: its `/<name>` goes into the box. */
+  onPickSkill?: (name: string) => void;
 }) {
   const { t } = useTranslation();
   const ids = useId();
   const root = useRef<HTMLDivElement>(null);
   const { open, onOpenChange } = props;
+  const skills = props.skills ?? [];
 
   useEffect(() => {
     if (!open) {
@@ -55,31 +93,34 @@ export function ModelPicker(props: {
         disabled={props.disabled}
         onClick={() => onOpenChange(!open)}
       >
-        {`${props.current.model} · ${props.current.name}`}
+        {`${props.current.model} · ${t("ai.skill.count", { count: loadable(skills).length })}`}
         <Icon name="chevronDown" size={12} />
       </button>
       {open && (
-        <div id={`${ids}-list`} role="listbox" aria-label={t("ai.model.label")} className="srx-ai__picklist">
-          {props.options.map((o) => (
-            <div
-              key={o.id}
-              role="option"
-              tabIndex={0}
-              aria-selected={o.id === props.current?.id}
-              className={o.id === props.current?.id ? "srx-ai__pickitem srx-ai__pickitem--on" : "srx-ai__pickitem"}
-              onClick={() => props.onPick(o.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  props.onPick(o.id);
-                }
-              }}
-            >
-              <b>{o.model}</b>
-              <span>{o.name}</span>
-              {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
-            </div>
-          ))}
+        <div id={`${ids}-list`} className="srx-ai__picklist">
+          <div role="listbox" aria-label={t("ai.model.label")}>
+            {props.options.map((o) => (
+              <div
+                key={o.id}
+                role="option"
+                tabIndex={0}
+                aria-selected={o.id === props.current?.id}
+                className={o.id === props.current?.id ? "srx-ai__pickitem srx-ai__pickitem--on" : "srx-ai__pickitem"}
+                onClick={() => props.onPick(o.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    props.onPick(o.id);
+                  }
+                }}
+              >
+                <b>{o.model}</b>
+                <span>{o.name}</span>
+                {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
+              </div>
+            ))}
+          </div>
+          <SkillGroup skills={skills} onPick={(name) => props.onPickSkill?.(name)} />
         </div>
       )}
     </div>

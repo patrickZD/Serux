@@ -77,5 +77,36 @@ describe("slash commands (DESIGN.md 4.9.13, AC-97)", () => {
     it("treats an empty box as nothing", () => {
       expect(parseSubmit("   ")).toEqual({ kind: "empty" });
     });
+
+    describe("with Skills (DESIGN.md 4.9.16, AC-211)", () => {
+      const names = ["ethernet-link", "help"];
+
+      it("sends the words after a Skill name with that Skill", () => {
+        expect(parseSubmit("/ethernet-link ping loses 100%", names)).toEqual({
+          kind: "skill",
+          name: "ethernet-link",
+          text: "ping loses 100%",
+        });
+        expect(parseSubmit("/ethernet-link\nwhy", names)).toEqual({
+          kind: "skill",
+          name: "ethernet-link",
+          text: "why",
+        });
+      });
+
+      it("loads a Skill typed alone, with no words", () => {
+        expect(parseSubmit("/ethernet-link", names)).toEqual({ kind: "skill", name: "ethernet-link", text: "" });
+      });
+
+      it("keeps a local command first when a Skill has the same name", () => {
+        expect(parseSubmit("/help", names)).toEqual({ kind: "command", name: "help", arg: "" });
+      });
+
+      it("does not take a name that is not in the list, or any name without a list", () => {
+        expect(parseSubmit("/nope", names)).toEqual({ kind: "unknown", word: "/nope" });
+        expect(parseSubmit("/ethernet-link", [])).toEqual({ kind: "unknown", word: "/ethernet-link" });
+        expect(parseSubmit("/ethernet-link")).toEqual({ kind: "unknown", word: "/ethernet-link" });
+      });
+    });
   });
 });

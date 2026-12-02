@@ -11,6 +11,8 @@ interface Pending {
   cards: readonly ReferenceCard[];
   /** The image tokens the person confirmed for this message. */
   images: string[];
+  /** The Skill the person chose with `/<name>`, if any. */
+  skill?: string;
 }
 
 /**
@@ -29,18 +31,19 @@ export function useGuardedSend(conv: Conversation) {
     text: string,
     cards: readonly ReferenceCard[],
     images: string[] = [],
+    skill?: string,
   ): Promise<boolean> => {
     setProblem(null);
     const refs = toRefs(cards);
     if (estimateBytes(text, cards) <= CONTEXT_CONFIRM_BYTES) {
-      return conv.send(text, refs, false, images);
+      return conv.send(text, refs, false, images, skill);
     }
     try {
       const { bytes } = await conv.preview(text, refs);
       if (bytes <= CONTEXT_CONFIRM_BYTES) {
-        return await conv.send(text, refs, false, images);
+        return await conv.send(text, refs, false, images, skill);
       }
-      setPending({ bytes, text, cards, images });
+      setPending({ bytes, text, cards, images, skill });
     } catch (reason) {
       setProblem(asPreviewFailure(reason).kind);
     }
@@ -51,7 +54,7 @@ export function useGuardedSend(conv: Conversation) {
   const confirm = async (): Promise<boolean> => {
     const ask = pending;
     setPending(null);
-    return ask === null ? false : conv.send(ask.text, toRefs(ask.cards), true, ask.images);
+    return ask === null ? false : conv.send(ask.text, toRefs(ask.cards), true, ask.images, ask.skill);
   };
 
   const cancel = () => setPending(null);

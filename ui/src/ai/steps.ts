@@ -16,7 +16,7 @@ export type ToolItem = Extract<Item, { kind: "tool_call" }>;
  * Which kind of step: terminal, web search, page read, or a request for the
  * person to act (mockup figure 15). Each has its icon and color.
  */
-export type StepKind = "term" | "srch" | "page" | "user" | "act";
+export type StepKind = "term" | "srch" | "page" | "user" | "act" | "skill";
 
 /** How the row stands. A call that never ended because the turn was stopped is `interrupted`. */
 export type RowPhase = "running" | "asking" | "done" | "failed" | "interrupted";
@@ -33,6 +33,7 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   page: "stepPage",
   user: "userAction",
   act: "terminal",
+  skill: "layers",
 };
 
 /** The default of `read_terminal`'s `last_n` (the tool schema). */
@@ -47,6 +48,9 @@ export function stepKind(name: string): StepKind {
   }
   if (name === "request_user_action") {
     return "user";
+  }
+  if (name === "load_skill") {
+    return "skill";
   }
   return name === "web_fetch" ? "page" : "term";
 }
