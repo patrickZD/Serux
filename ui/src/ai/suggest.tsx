@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { CodeActionsProvider, liveCodeApi, type CodeActions } from "./codeActions";
 import { Markdown } from "./Markdown";
 import type { ClickReply, ModeApi, ModeName, Offer } from "./modeApi";
 import { OffersContext, type Offered } from "./suggestRun";
@@ -64,9 +65,13 @@ export function AssistantText({ itemId, text, growing }: { itemId: number; text:
     [api, key, refresh],
   );
   const value = useMemo<Offered | null>(() => (active ? { offers, run } : null), [active, offers, run]);
+  // The paste button of a code block writes to this tab's own connection, as the person's typing.
+  const code = useMemo<CodeActions>(() => ({ connectionId: key, api: liveCodeApi }), [key]);
   return (
-    <OffersContext.Provider value={value}>
-      <Markdown text={text} growing={growing} />
-    </OffersContext.Provider>
+    <CodeActionsProvider value={code}>
+      <OffersContext.Provider value={value}>
+        <Markdown text={text} growing={growing} />
+      </OffersContext.Provider>
+    </CodeActionsProvider>
   );
 }

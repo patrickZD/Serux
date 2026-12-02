@@ -7,6 +7,7 @@ import { checkExternalUrl } from "./externalLink";
 import { useExternalLinks } from "./ExternalLinks";
 import { parseMarkdown, type Align, type Block, type Inline } from "./markdownParse";
 import { SuggestRun } from "./suggestRun";
+import { CodeButtons } from "./CodeButtons";
 
 // Safe Markdown view (DESIGN.md 3.6.1, 4.9.15, RL-15). Every string reaches the DOM as a
 // React text node; there is no HTML string and no image element. A link that
@@ -171,6 +172,7 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
             <Icon name="copy" size={12} />
             <span aria-hidden="true">{label}</span>
           </button>
+          <CodeButtons lang={lang} text={text} />
         </span>
       </div>
       <pre className="srx-md__pre">

@@ -20,6 +20,7 @@ pub mod catalog;
 pub mod chat_log;
 pub mod checkpoint_commands;
 pub mod checkpoint_state;
+pub mod code_save;
 pub mod conversation_commands;
 pub mod conversation_hub;
 pub mod conversation_resume;
@@ -97,6 +98,7 @@ macro_rules! app_handler {
             recent_commands::session_last_serial,
             storage_commands::storage_usage,
             storage_commands::storage_clean,
+            code_save::code_save,
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,

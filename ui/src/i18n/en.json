@@ -897,6 +897,23 @@
       "copyFailed": "Copy failed",
       "table": "Table"
     },
+    "code": {
+      "paste": "Paste into terminal (does not run)",
+      "download": "Download",
+      "note": {
+        "pasted": "Pasted",
+        "pasteFailed": "Could not paste",
+        "saved": "Saved",
+        "saveFailed": "Could not save"
+      },
+      "blocked": {
+        "no_terminal": "This conversation has no serial or SSH terminal",
+        "multiline": "Only a single line can be pasted",
+        "control": "The text has a control character or a tab",
+        "empty": "Nothing to paste",
+        "ai_holds": "The AI holds the connection"
+      }
+    },
     "suggest": {
       "run": "Run",
       "done": "Done",

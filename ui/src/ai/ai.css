@@ -542,6 +542,17 @@
   gap: 6px;
 }
 
+/* The word after paste or download: it says what happened and then goes. */
+.srx-md__codenote {
+  color: var(--srx-fg-muted);
+}
+
+.srx-md__copy:disabled {
+  color: var(--srx-fg-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* The "run" button of a suggested command (T141): the same look as copy, in the accent colour. */
 .srx-md__run {
   padding: 2px 8px;

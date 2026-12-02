@@ -45,7 +45,7 @@ product_version: v0.3.1
 - [x] **T157 审计的 `action.*`、`stop` 带 `conversation_id`（AC-32 的前一半）**
   - 已由 0.3.0 完成：ADR-0062 B9，`conversation_id` 写进 `action.*` 和 `stop`，读旧事件按缺省处理。本版不再做，编号保留。
 
-- [ ] **T158 代码块的“粘到终端（不执行）”和“下载”（AC-216、AC-07）**
+- [x] **T158 代码块的“粘到终端（不执行）”和“下载”（AC-216、AC-07）**
   - 验收：代码块按钮栏按图 5 排出“复制”“粘到终端（不执行）”“下载”，`observe` 下另有已有的“执行”；“粘到终端”把单行命令经 `terminal_input` 放进当前终端标签的输入行，不发回车；多行命令、写入权不在 FAE、当前标签是本机终端时按钮不可用，悬停说明原因；“下载”弹系统保存对话框，扩展名按代码块语言取，存出的文件和原文逐字节相同；取消对话框不报错。审计写法按 PD5 的结论；粘贴的字节不计入 AI 动作的字节数（AC-07）。
   - Verify：`npm test -- Markdown codeBlock`；`cargo test -p serux-app save_code`；`GATE`。
   - 依赖：C0。文件：`ui/src/ai/Markdown.tsx`、`ui/src/ai/`、`src-tauri/src/export_commands.rs`（或新文件）、`ui/src/i18n/*.json`、测试。规模：M。

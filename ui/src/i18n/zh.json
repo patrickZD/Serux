@@ -897,6 +897,23 @@
       "copyFailed": "复制失败",
       "table": "表格"
     },
+    "code": {
+      "paste": "粘到终端（不执行）",
+      "download": "下载",
+      "note": {
+        "pasted": "已粘贴",
+        "pasteFailed": "粘贴失败",
+        "saved": "已保存",
+        "saveFailed": "保存失败"
+      },
+      "blocked": {
+        "no_terminal": "这个对话没有串口或 SSH 终端",
+        "multiline": "只能粘贴单行命令",
+        "control": "内容含控制字符或制表符",
+        "empty": "没有可粘贴的内容",
+        "ai_holds": "AI 正在使用这个连接"
+      }
+    },
     "suggest": {
       "run": "执行",
       "done": "已执行",

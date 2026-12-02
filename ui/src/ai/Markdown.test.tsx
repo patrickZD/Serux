@@ -322,10 +322,15 @@ describe("Markdown code blocks", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy());
   });
 
-  it("has no send-to-terminal button", () => {
+  it("has copy, paste into terminal and download, and no button that runs anything", () => {
     md("```\nreboot\n```");
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /terminal/i })).toBeNull();
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names).toHaveLength(3);
+    expect(names[0]).toBe("Copy");
+    expect(names[1]).toMatch(/^Paste into terminal/);
+    expect(names[2]).toBe("Download");
+    // Without a serial or SSH tab behind the answer there is nowhere to paste.
+    expect((screen.getByRole("button", { name: /Paste into terminal/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("keeps an unclosed fence as plain text until it closes", () => {
