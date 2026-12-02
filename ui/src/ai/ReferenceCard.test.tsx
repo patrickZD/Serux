@@ -126,3 +126,29 @@ describe("ReferenceCard for a local terminal quote", () => {
     expect(screen.getByText("Local pwsh · 2 行")).toBeTruthy();
   });
 });
+
+// DESIGN.md 3.6 (2026-12-02): an attached file card shows the name, the lines, the preview and Remove, no size.
+describe("ReferenceCard for an attached file", () => {
+  const file = (): Card => ({
+    id: "f1",
+    deviceName: "thor-boot.log",
+    connection: "",
+    fromLine: 0,
+    count: 412908,
+    fromTime: "",
+    toTime: "",
+    bytes: 39845888,
+    lines: ["[    0.000000] Booting Linux"],
+    firstRow: "[    0.000000] Booting Linux",
+    file: { id: "tok1" },
+  });
+
+  it("writes the name and the lines, and no byte size", () => {
+    setup(file());
+
+    const text = screen.getByRole("listitem").textContent ?? "";
+    expect(text).toContain("thor-boot.log");
+    expect(text).toContain("412908 lines");
+    expect(text).not.toMatch(/Bytes|39845888|39,845,888/);
+  });
+});

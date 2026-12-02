@@ -73,21 +73,24 @@ export function ReferenceCard({
           <Icon name="close" size={12} />
         </button>
       </div>
-      <div className="srx-ref__meta">
-        {fromRecord && (
-          <>
-            <span>
-              {full(card.fromTime)} {t("ref.to")} {endOf(card.fromTime, card.toTime)}
-            </span>
-            <span>
-              {t("ref.lines")} {card.count}
-            </span>
-          </>
-        )}
-        <span>
-          {t("ref.bytes")} {card.bytes}
-        </span>
-      </div>
+      {/* An attached file card has no meta row: name, lines, preview and Remove only. */}
+      {card.file === undefined && (
+        <div className="srx-ref__meta">
+          {fromRecord && (
+            <>
+              <span>
+                {full(card.fromTime)} {t("ref.to")} {endOf(card.fromTime, card.toTime)}
+              </span>
+              <span>
+                {t("ref.lines")} {card.count}
+              </span>
+            </>
+          )}
+          <span>
+            {t("ref.bytes")} {card.bytes}
+          </span>
+        </div>
+      )}
       {open && (
         <pre id={bodyId} className="srx-ref__text" aria-label={t("ref.previewOf")}>
           {card.lines.join("\n")}
