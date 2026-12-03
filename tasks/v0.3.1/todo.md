@@ -187,10 +187,11 @@ product_version: v0.3.1
   - 需要你批准：磁盘格式（任务清单、排队消息、`/aside` 审计）、内置分类的新增条目。
   - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，未勾选。维护者同日已答复五个问题并批准内置分类条目、两个新审计事件、上下文读取补充；整份设计 2026-12-03 评审通过，含缓存文件格式 `cache/model-capabilities.json`。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。答复记在 ADR-0066 文末。
 
-- [ ] **T179 内置分类补 R0（AC-217）**
+- [x] **T179 内置分类补 R0（AC-217）**
   - 验收：先写失败的表驱动用例，再改 `crates/serux-policy/src/entries/`。覆盖：`nmcli` 前置 `-t`、`-f` 的 `general`、`device`、`connection show` 等只读写法；`wpa_cli status`、`wpa_cli -i <if> status`；`nl`（输入来自管道或文件，不带写入重定向）；`command -v <name>`。反例：`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`nl` 带重定向到文件，仍是原等级。实测那条串联命令整体判 R0。`classify_tests.rs` 的覆盖性测试（每个条目至少一个用例、每个 R2 条目有近邻反例）通过。
   - Verify：`cargo test -p serux-policy`；`GATE`。
   - 依赖：T178。文件：`crates/serux-policy/src/entries/r0.rs`、`entries/r2.rs`、`entries/more_checks.rs`、`classify_cases.rs`。规模：S。
+  - 完成记录（2026-12-03）：`nmcli` 的四条子命令条目换成一条带条件的 R0 条目（`nmcli_reads`）：先跳过 `-t`、`-p`、`-e`、`-f <x>`、`-m <x>`、`-c <x>`、`-w <x>`，再认 `general`、`general status`、`device`、`device status`、`device show [if]`、`connection`、`connection show [name]`、`radio`；`-s`（显示密码）等其他选项不认，仍是 R2。新增 `wpa_cli` R0 条目（`status [verbose]`、`list_networks`、`scan_results`、`signal_poll`，可带 `-i <if>`）和 R2 兜底条目（其余用法）。新增 `nl`（R0）和 `command -v/-V <name>`（R0；`command <cmd>` 仍是 `U`）。`nl` 带重定向到文件由重定向规则判 R1。表从 326 条变为 327 条，`DESIGN.md §4.8.6` 同步。实测那条串联命令整体判 R0。`cargo test --workspace`、`cargo clippy -p serux-policy` 通过。
 
 - [ ] **T180 切换模式时处理已开的卡片（AC-218）**
   - 验收：`mode_state::switch` 写完 `mode.changed` 后，同设备下等待确认的卡片按新模式重新判定：切到 `auto`，判定为 `Allow` 的（R0、R1）放行，每张先写 `action.approved` 再发字节；R2、`U` 不动；切到 `observe`，等待的卡片按拒绝处理，控制台 0 字节。放行经原来的 `answer` 路径，nonce 只能用一次；写入权被占时按原规则拒绝；审计写不进去时不放行（RL-10）。窗口里卡片随事件消失。先写复现测试：`ask` 下开一张 R1 卡，切到 `auto`，断言放行。

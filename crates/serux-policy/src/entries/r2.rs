@@ -108,6 +108,7 @@ pub(super) const R2: &[Entry] = &[
     sub("ip", &["address"], Cond::Has(&["flush"])),
     sub("ip", &["link"], Cond::Has(&["down"])),
     high("nmcli"),
+    high("wpa_cli"),
     high("netplan"),
     high("ifdown"),
     high("ifup"),

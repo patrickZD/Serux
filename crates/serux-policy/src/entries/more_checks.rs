@@ -454,3 +454,65 @@ pub(super) fn tee_writes_files(args: &[&str]) -> bool {
 pub(super) fn tee_writes_nothing(args: &[&str]) -> bool {
     tee_risk(args) == serux_types::risk::Risk::R0
 }
+
+/// Drops the leading options of `nmcli`, giving the words that name what it does. `None`
+/// when an option is not one of the display options: `-s` shows secrets, so it is not here.
+fn nmcli_words<'a>(args: &[&'a str]) -> Option<Vec<&'a str>> {
+    let mut words = Vec::new();
+    let mut iter = args.iter().copied();
+    while let Some(arg) = iter.next() {
+        if !arg.starts_with('-') {
+            words.push(arg);
+            words.extend(iter);
+            break;
+        }
+        match arg {
+            "-t" | "--terse" | "-p" | "--pretty" | "-e" | "--escape" => {}
+            "-f" | "--fields" | "-m" | "--mode" | "-c" | "--colors" | "-w" | "--wait" => {
+                iter.next()?;
+            }
+            _ if arg.starts_with("--fields=")
+                || arg.starts_with("--mode=")
+                || arg.starts_with("--colors=")
+                || arg.starts_with("--wait=") => {}
+            _ => return None,
+        }
+    }
+    Some(words)
+}
+
+/// `nmcli` showing state: general, device, device show, connection show, radio.
+pub(super) fn nmcli_reads(args: &[&str]) -> bool {
+    let Some(words) = nmcli_words(args) else {
+        return false;
+    };
+    match words.as_slice() {
+        [] | ["general"] | ["general", "status"] | ["device"] | ["device", "status"] => true,
+        ["radio"] | ["connection"] => true,
+        ["device", "show"] | ["device", "show", _] => true,
+        ["connection", "show"] => true,
+        ["connection", "show", name] => !name.starts_with('-'),
+        _ => false,
+    }
+}
+
+/// `wpa_cli` asking: status, list_networks, scan_results, signal_poll, with or without `-i <if>`.
+pub(super) fn wpa_cli_reads(args: &[&str]) -> bool {
+    let mut rest = args;
+    if let ["-i", _, tail @ ..] = rest {
+        rest = tail;
+    } else if let [first, tail @ ..] = rest {
+        if first.starts_with("-i") && first.len() > 2 {
+            rest = tail;
+        }
+    }
+    matches!(
+        rest,
+        ["status"] | ["status", "verbose"] | ["list_networks"] | ["scan_results"] | ["signal_poll"]
+    )
+}
+
+/// `command -v name` and `command -V name` look a name up; `command name` would run it.
+pub(super) fn command_looks_up(args: &[&str]) -> bool {
+    matches!(args, ["-v" | "-V", first, ..] if !first.starts_with('-'))
+}
