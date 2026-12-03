@@ -141,8 +141,9 @@ fn verdict_for(
         return (Verdict::Allow, hit);
     }
     let verdict = match (risk, ctx.mode) {
-        (Risk::R0, _) | (Risk::R1, Mode::Auto) => Verdict::Allow,
-        // R1 in ask mode, and U in any mode.
+        (Risk::R0, _) | (Risk::R1 | Risk::U, Mode::Auto) => Verdict::Allow,
+        // R1 and U in ask mode. `auto` runs U as well (maintainer 2026-12-03,
+        // DESIGN.md 4.8.1); R2 and R3 were settled above and no mode lowers them.
         _ => Verdict::Ask,
     };
     (verdict, hit)

@@ -130,3 +130,19 @@ fn mode_switch_cards_an_r2_card_stays_when_the_mode_becomes_auto() {
     assert_eq!(desk.open_cards(&Some(CONSOLE.to_owned())).len(), 1);
     assert!(!String::from_utf8_lossy(&console.written()).contains("rm -rf"));
 }
+
+#[test]
+fn mode_switch_cards_a_u_card_goes_when_the_mode_becomes_auto() {
+    // T180 (maintainer 2026-12-03): auto runs what the table cannot class as well.
+    let console = FakeConsole::new().with_command("frobnicate now", "");
+    let (r, desk, _seen) = start("frobnicate now", &console);
+
+    switch_and_settle(&r.ai, &desk, "thor-a", Mode::Auto).expect("switch");
+
+    wait_for(&r, "the command to reach the console", || {
+        String::from_utf8_lossy(&console.written()).contains("frobnicate now")
+    });
+    let events = audit(&r);
+    let approved = of_type(&events, "action.approved");
+    assert_eq!(approved[0]["payload"]["by"], "mode_switch");
+}

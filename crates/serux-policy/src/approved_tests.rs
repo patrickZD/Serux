@@ -476,7 +476,7 @@ fn a_fixed_level_goes_through_the_same_matrix_as_a_command() {
     ));
     assert!(matches!(
         fixed(&mut book, U, Mode::Auto, &[], 43),
-        Outcome::Pending(_)
+        Outcome::Approved(_)
     ));
     assert!(matches!(
         fixed(&mut book, R3, Mode::Auto, &[], 44),

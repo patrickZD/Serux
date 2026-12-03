@@ -33,7 +33,7 @@ superseded_by: null
 | 编号 | 决定 |
 |---|---|
 | F1 | **内置分类补 R0。** 只补只读写法，写法之外仍是原等级，清单见 DESIGN §4.9.17 (a)。`nmcli` 不再整个程序判 R2，改为只读子命令 R0、其余仍 R2；`wpa_cli` 补 `status`、`list_networks`、`scan_results`、`signal_poll`。每个新增条目至少一个正例一个反例 |
-| F2 | **切模式时重新判定同设备下等待的卡片。** `auto`：判定为 `Allow` 的（R0、R1）放行；R2、`U` 不动。`observe`：等待的卡片按拒绝处理。放行走原来的 `answer` 路径，先写 `action.approved` 再发字节。不新增审计事件，`action.approved` 的 `by` 写 `mode_switch` |
+| F2 | **切模式时重新判定同设备下等待的卡片。** `auto`：判定为 `Allow` 的（R0、R1、`U`）放行；R2 不动。同时 `auto` 的默认矩阵改为 `U` 自动执行（维护者 2026-12-03：`auto` 下除 R2、R3 外都能执行，对照 Claude Code），`ask` 不变。`observe`：等待的卡片按拒绝处理。放行走原来的 `answer` 路径，先写 `action.approved` 再发字节。不新增审计事件，`action.approved` 的 `by` 写 `mode_switch` |
 | F3 | **内联对话有 `run_command`，只认 R0。** `observe` 拒绝；`ask`、`auto` 下 R0 直接执行；R1 及以上、`U` 以 `inline_r0_only` 在计划阶段拒绝，不出卡片。不给 `send_keys`、`login`。连接是选区所在的那一条，同侧栏的 `own_connection`。写入权被占时拒绝。审计的 `conversation_id` 是内联对话的 |
 | F4 | **运行中发的消息排队，在下一个工具结果边界交给模型。** 队列只在后端内存里，不落盘；消息交给模型时才写 `chat.jsonl`，和普通消息一致。撤回只在交付前可用。停止清空队列。回合结束时队列里还有的，作为下一回合的第一条消息发出 |
 | F5 | **任务清单用工具 `update_todos` 维护，整表替换。** 不新增磁盘字段：清单从 `chat.jsonl` 里最近一次 `update_todos` 调用的入参重建。写审计 `todo.updated`（需批准，新事件类型），载荷只有计数，不含文字 |

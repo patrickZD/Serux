@@ -104,11 +104,12 @@ fn ask_mode_runs_reads_alone_and_asks_for_the_rest() {
 }
 
 #[test]
-fn auto_mode_also_runs_r1_alone_and_nothing_above() {
+fn auto_mode_also_runs_r1_and_u_alone_and_never_r2_or_r3() {
+    // T180 (maintainer 2026-12-03): auto runs what the table cannot class as well.
     let want = [
         (R0, Verdict::Allow),
         (R1, Verdict::Allow),
-        (U, Verdict::Ask),
+        (U, Verdict::Allow),
         (R2, Verdict::AskStrong),
         (R3, deny(DenyReason::Forbidden)),
     ];
@@ -127,7 +128,13 @@ fn a_click_in_ask_or_auto_mode_is_the_confirmation_for_r0_and_r1_only() {
         let click = |c| run(c, Source::UserClickedSuggestion, mode, &[]);
         assert_eq!(click("ls /tmp"), Verdict::Allow, "{mode:?}");
         assert_eq!(click("touch /tmp/a"), Verdict::Allow, "{mode:?}");
-        assert_eq!(click("frobnicate now"), Verdict::Ask, "{mode:?}");
+        // U is asked in `ask`; `auto` runs it with or without the click.
+        let unknown = if mode == Mode::Auto {
+            Verdict::Allow
+        } else {
+            Verdict::Ask
+        };
+        assert_eq!(click("frobnicate now"), unknown, "{mode:?}");
         assert_eq!(click("reboot"), Verdict::AskStrong, "{mode:?}");
         assert_eq!(click("rm -rf /"), deny(DenyReason::Forbidden), "{mode:?}");
     }
