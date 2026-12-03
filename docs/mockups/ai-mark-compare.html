@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<title>AI 执行标记：位置对比</title>
+<style>
+:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--line:#262b38;--text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--term-bg:#05070a;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--ok:#56c87a}
+:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--line:#d8dde7;--text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--term-bg:#f8f9fb;--host:#6940d6;--path:#2555b8;--num:#a36810;--ok:#167d3c}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:18px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 18px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.top button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 2px}
+.card h2 b{display:inline-block;min-width:22px;color:var(--accent)}
+.card .sub{color:var(--muted);margin:0 0 10px}
+.card ul{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.card li{margin:2px 0}
+.card li strong{color:var(--text);font-weight:600}
+/* The terminal: 62 columns of text, the same rows in every variant. */
+.term{position:relative;width:max-content;max-width:100%;overflow:hidden;background:var(--term-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:12px/1.55 "Cascadia Mono",Consolas,monospace;color:var(--text)}
+.rows{width:54ch}
+.r{min-height:1.55em;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
+.host{color:var(--host)} .path{color:var(--path)} .num{color:var(--num)} .dim{color:var(--muted)} .cmd{color:var(--accent)}
+.chip{display:inline-block;background:var(--accent);color:var(--term-bg);font:600 10px/1 "Segoe UI",sans-serif;border-radius:3px;padding:3px 5px;vertical-align:middle}
+.ruler{margin:6px 0 0;color:var(--muted);font:11px/1.4 "Cascadia Mono",Consolas,monospace}
+/* A: today. The chip covers 3 cells in front of the command. */
+.A .chip{width:3ch;padding:3px 0;text-align:center;margin-right:0}
+/* B: a right margin outside the text area; the terminal has 6 columns fewer. */
+.B{padding-right:52px}
+.B .ai .chip{position:absolute;right:-42px;top:2px}
+/* C: a left margin outside the text area. */
+.C{padding-left:46px}
+.C .ai .chip{position:absolute;left:-34px;top:2px}
+/* D: its own row above the command, a real line of the buffer. */
+.D .hdr{color:var(--muted);font-size:12px}
+.D .hdr .chip{margin-right:8px}
+/* E: a thin bar beside the command and its output; the word shows on hover. */
+.E .blk{border-left:3px solid var(--accent);margin-left:-9px;padding-left:6px}
+.E .blk:hover::after{content:"AI";position:absolute;right:0;top:0;background:var(--accent);color:var(--term-bg);font:600 10px/1 "Segoe UI",sans-serif;border-radius:3px;padding:3px 5px}
+.E .blk{position:relative}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <div>
+    <h1>AI 执行标记：位置对比</h1>
+    <p class="lead">五个方案用同一段终端内容。第三段命令很长，第四段是你自己敲的（没有标记），用来看长命令、换行和普通命令的差别。</p>
+  </div>
+  <button type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">深色 / 浅色</button>
+</div>
+<div class="grid">
+<section class="card">
+  <h2><b>A</b>现状：命令前 3 格的蓝块</h2>
+  <p class="sub">后端在命令前写 3 个空格，前端盖一块蓝色。</p>
+  <div class="term A"><div class="rows">
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="chip">AI</span><span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="chip">AI</span><span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>已经实现，命令和标记在同一行。</li>
+    <li><strong>问题：</strong>蓝块挤在提示符和命令之间，看着紧；命令文本前多了 3 个空格，复制和搜索会带上。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>B</b>右侧栏：行的右边留一条窄边</h2>
+  <p class="sub">终端右边预留约 6 列，标记贴在命令第一行的右侧窄边里，不压任何字符。</p>
+  <div class="term B"><div class="rows">
+<div class="r ai"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span><span class="chip">AI</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r ai"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span><span class="chip">AI</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>命令文本原样，没有多余空格；提示符和命令之间干净；长命令不会被盖住。</li>
+    <li><strong>代价：</strong>终端少 6 列（80 列的窗口变成 74 列，换行位置会变）；要改终端容器的宽度计算。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>C</b>左侧栏：行的左边留一条窄边</h2>
+  <p class="sub">像编辑器的行号栏。标记在最左边，所有行的文字都右移同样的宽度。</p>
+  <div class="term C"><div class="rows">
+<div class="r ai"><span class="chip">AI</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r ai"><span class="chip">AI</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>扫一眼就能看出哪些是 AI 跑的，位置固定在最左，和提示符不挤。</li>
+    <li><strong>代价：</strong>同样少 6 列；左边多一条空白，没有 AI 命令时也占着地方。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>D</b>单独占一行：命令上方多一行说明</h2>
+  <p class="sub">标记和一句“AI 执行”写在命令上一行，是终端里真实的一行。</p>
+  <div class="term D"><div class="rows">
+<div class="r hdr"><span class="chip">AI</span>AI 执行 · 10:42:07</div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r hdr"><span class="chip">AI</span>AI 执行 · 10:42:15</div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>最醒目，还能写时间、说明；不占列。</li>
+    <li><strong>问题：</strong>多出的一行会写进终端缓冲区，复制、搜索、回看都会带上；全屏程序和按行定位的输出会被挤乱，和内联框的推下去逻辑冲突。不建议。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>E</b>左侧细条：一条竖线，悬停才出现文字</h2>
+  <p class="sub">命令和它的输出左边画一条 3px 的强调色竖线，鼠标移上去才在右上角显示 “AI”。</p>
+  <div class="term E"><div class="rows">
+<div class="blk"><div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div></div>
+<div class="blk"><div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>不占列，不压字符，一眼能分出 AI 的命令和输出的范围。</li>
+    <li><strong>问题：</strong>平时看不到 “AI” 这个词，要悬停才知道；颜色以外没有别的提示。</li>
+  </ul>
+</section>
+<!-- END CARDS -->
+</div>
+</main>
+</body>
+</html>

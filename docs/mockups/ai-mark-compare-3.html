@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<title>AI 执行标记：位置与样式对比（第三组）</title>
+<style>
+:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--line:#262b38;--text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--term-bg:#05070a;--host:#b088ff;--path:#9ad1ff;--amber:#e8b94b;--teal:#3ec9c2;--r0:#56c87a;--r1:#b088ff;--r2:#ff8a4c}
+:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--line:#d8dde7;--text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--term-bg:#f8f9fb;--host:#6940d6;--path:#2555b8;--amber:#a66a00;--teal:#085c58;--r0:#14733a;--r1:#6940d6;--r2:#a84a10}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:18px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 18px;max-width:780px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.top button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 2px}
+.card h2 b{display:inline-block;min-width:22px;color:var(--muted)}
+.card .sub{color:var(--muted);margin:0 0 10px}
+.card ul{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.card li{margin:2px 0}
+.card li strong{color:var(--text);font-weight:600}
+.term{position:relative;width:max-content;max-width:100%;background:var(--term-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:12px/1.55 "Cascadia Mono",Consolas,monospace;color:var(--text)}
+.rows{width:54ch}
+.r{min-height:1.55em;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
+.host{color:var(--host)} .path{color:var(--path)} .dim{color:var(--muted)} .cmd{color:var(--accent)}
+/* L: a hairline over the first row of the command, the word sits on the line at the right end */
+.L .ai::before{content:"";position:absolute;left:-12px;right:-12px;top:-1px;border-top:1px solid color-mix(in srgb,var(--muted) 50%,transparent)}
+.L .ai::after{content:"AI";position:absolute;right:-4px;top:-6px;padding:0 5px;background:var(--term-bg);font:600 8px/1 "Segoe UI",sans-serif;letter-spacing:.14em;color:var(--muted)}
+/* M: marks on the scrollbar track; the rows carry nothing */
+.M{padding-right:26px}
+.M .track{position:absolute;right:6px;top:8px;bottom:8px;width:7px;border-radius:4px;background:color-mix(in srgb,var(--muted) 14%,transparent)}
+.M .thumb{position:absolute;left:0;right:0;bottom:0;height:34%;border-radius:4px;background:color-mix(in srgb,var(--muted) 38%,transparent)}
+.M .tick{position:absolute;left:-2px;right:-2px;height:3px;border-radius:1px;background:var(--teal)}
+/* N: a dot in the right padding that is already there, colored by the risk of the command */
+.N{padding-right:30px}
+.N .ai::after{content:"";position:absolute;right:-20px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.N .r0{--c:var(--r0)} .N .r1{--c:var(--r1)} .N .r2{--c:var(--r2)}
+/* O: only the color of the command text differs */
+.O .cmd.ai{color:var(--amber)}
+/* P: the timestamp gutter that already exists; AI rows say so there */
+.P{padding-left:104px}
+.P .gt{position:absolute;left:-92px;top:0;width:84px;text-align:right;color:var(--muted);font-size:11px}
+.P .gt.ai{color:var(--teal);font-weight:600}
+/* Q: nothing at rest; a note on hover */
+.Q .ai:hover,.Q .ai.show{background:color-mix(in srgb,var(--muted) 12%,transparent);margin:0 -12px;padding:0 12px}
+.Q .pop{display:none;position:absolute;right:8px;top:-24px;z-index:2;white-space:nowrap;padding:3px 8px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font:11px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.Q .ai:hover .pop,.Q .ai.show .pop{display:block}
+.Q .pop i{font-style:normal;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <div>
+    <h1>AI 执行标记：第三组</h1>
+    <p class="lead">换思路：不在命令前面放东西，也不用框。有的只画一条线，有的只是一个彩色圆点，有的只改命令文字的颜色，有的借用已有的时间戳栏，有的画在滚动条上，有的平时什么都不画。内容和前两组一样，N 多加了两条不同风险的命令。颜色只是示例，定稿后换成 <code>--srx-*</code> 变量。</p>
+  </div>
+  <button type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">深色 / 浅色</button>
+</div>
+<div class="grid">
+<section class="card">
+  <h2><b>L</b>一条细线：命令上方画一条横线，右端压一个小 AI</h2>
+  <p class="sub">像分节线。线画在 AI 命令第一行的上沿，字压在线的右端。</p>
+  <div class="term L"><div class="rows">
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">pwd</span></div>
+<div class="r ai"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r ai"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>不占列，不改命令文本，有 “AI” 这个词；线只画在行间，长命令换行不受影响。</li>
+    <li><strong>问题：</strong>线要画在上一行的字底下，行高紧时会和上一行挤在一起；字只有 8px，很小；上一行不是空行时看起来像连在一起。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>M</b>画在滚动条上：行里什么都没有</h2>
+  <p class="sub">终端右边的滚动条轨道上，在 AI 命令所在的位置画一小段青色刻度，像编辑器里搜索命中的标记。</p>
+  <div class="term M"><div class="rows">
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">pwd</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div>
+  <div class="track"><span class="tick" style="top:18%"></span><span class="tick" style="top:46%"></span><span class="tick" style="top:60%"></span><div class="thumb"></div></div></div>
+  <ul>
+    <li><strong>优点：</strong>行里一个字符都不动，不占列，长命令、窄窗口都不受影响；滚动回看时一眼找到 AI 跑过的位置，还能点刻度跳过去。</li>
+    <li><strong>问题：</strong>看当前屏幕时没有任何提示，只能看到滚动条，所以它回答的是“AI 在哪里跑过”，不是“这一行是不是 AI 跑的”。适合和别的方案合用。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>N</b>一个彩色圆点：颜色就是风险等级</h2>
+  <p class="sub">行尾已有的右边距里放一个 8px 圆点，绿、紫、橙对应 R0、R1、R2。</p>
+  <div class="term N"><div class="rows">
+<div class="r ai r0"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r ai r1"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r ai r2"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">systemctl restart sshd</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>一个点同时说明“AI 跑的”和“风险多高”，信息量比一个蓝块大；不占列，不压字符。</li>
+    <li><strong>问题：</strong>没有 “AI” 这个词，要悬停；颜色承载含义，色弱用户要靠悬停提示补；右边要留约 3 列的边距。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>O</b>只改颜色：AI 的命令用另一种颜色</h2>
+  <p class="sub">你自己敲的命令是蓝色，AI 执行的命令文字换成琥珀色。没有任何新增的东西。</p>
+  <div class="term O"><div class="rows">
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">pwd</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd ai">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd ai">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>改动最小，不占列，不加字符，长命令换行每一段都带颜色；配合悬停提示就够用。</li>
+    <li><strong>问题：</strong>没有 “AI” 这个词；设备自己输出的彩色文字也可能是琥珀色，会混淆；对色弱不友好。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>P</b>借用时间戳栏：AI 的那几行时间换成 “AI”</h2>
+  <p class="sub">终端左边本来就可以开时间戳栏（原型图里就有）。开着时，AI 命令那一行的时间旁边写 AI。</p>
+  <div class="term P"><div class="rows">
+<div class="r"><span class="gt">10:42:01.120</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">pwd</span></div>
+<div class="r"><span class="gt ai">AI 10:42:07</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r"><span class="gt">10:42:07.402</span>0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r"><span class="gt ai">AI 10:42:15</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="gt">10:42:20.870</span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>不新增任何元素，沿用已有的版面；有 “AI” 这个词，还带时间。</li>
+    <li><strong>问题：</strong>只有开了时间戳栏才有，关掉就什么都看不到，所以它不能单独作为标记；时间戳栏本身占约 14 列。</li>
+  </ul>
+</section>
+<section class="card">
+  <h2><b>Q</b>平时什么都没有：悬停才出现一个小说明</h2>
+  <p class="sub">行里不画任何东西。鼠标移到 AI 命令那一行，行变淡灰底，上方弹出“AI 执行 · 时间 · 第几轮”。</p>
+  <div class="term Q"><div class="rows">
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">pwd</span></div>
+<div class="r ai show"><span class="pop">AI 执行 · 10:42:07 · 第 2 轮 · <i>点击查看审计</i></span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">lspci -nnk</span></div>
+<div class="r">0000:00:00.0 PCI bridge [0604]: NVIDIA Corporation <span class="dim">[10de:22e6]</span></div>
+<div class="r ai"><span class="pop">AI 执行 · 10:42:15 · 第 2 轮 · <i>点击查看审计</i></span><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">for p in /sys/class/net/*; do echo $p; cat $p/address; ethtool -i $p; done</span></div>
+<div class="r"><span class="host">mscape@tegra-ubuntu</span>:<span class="path">~</span>$ <span class="cmd">ls /tmp</span></div>
+  </div></div>
+  <ul>
+    <li><strong>优点：</strong>终端最干净，和普通终端一模一样；提示里能放最多的信息，还能点进审计。</li>
+    <li><strong>问题：</strong>平时完全看不出哪一行是 AI 跑的，截图、录屏、别人看你屏幕时都没有标记，这是它最大的缺点。上图第一条是悬停状态，第二条是平时的样子。</li>
+  </ul>
+</section>
+<!-- END CARDS -->
+</div>
+</main>
+</body>
+</html>

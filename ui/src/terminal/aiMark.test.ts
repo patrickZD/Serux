@@ -1,45 +1,36 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { initI18n } from "../i18n";
-import { AI_MARK_OSC, AI_MARK_CELLS, registerAiMark, type AiMarkHost } from "./aiMark";
-
-beforeEach(async () => {
-  localStorage.clear();
-  localStorage.setItem("serux.language", "en");
-  await initI18n({ navigatorLanguages: ["en-US"] });
-});
+import { AI_MARK_OSC, registerAiMark, type AiMarkHost } from "./aiMark";
 
 afterEach(() => {
   document.body.innerHTML = "";
 });
 
-/** What xterm gives the mark: an OSC handler registry, markers, and decorations. */
-function host(cursorX = 0) {
+/**
+ * What xterm gives the mark: an OSC handler registry, markers that know their line, and decorations.
+ * `lineNow` is the line the cursor is on; every marker made takes it.
+ */
+function host(cols = 80) {
   const oscHandlers = new Map<number, (data: string) => boolean | Promise<boolean>>();
-  const decorations: Array<{ options: { x?: number; width?: number; height?: number }; el: HTMLElement }> = [];
-  const markers: Array<{ disposed: boolean }> = [];
+  const decorations: Array<{ options: { x?: number; width?: number; height?: number; marker: { line: number } }; el: HTMLElement }> = [];
   const disposed: number[] = [];
+  const state = { lineNow: 10 };
   const term: AiMarkHost = {
-    buffer: { active: { cursorX } },
+    cols,
     parser: {
       registerOscHandler: (id, handler) => {
         oscHandlers.set(id, handler);
         return { dispose: () => disposed.push(id) };
       },
     },
-    registerMarker: vi.fn(() => {
-      const marker = { disposed: false, dispose: () => undefined };
-      markers.push(marker);
-      return marker as never;
-    }),
+    registerMarker: vi.fn(() => ({ line: state.lineNow, dispose: () => undefined }) as never),
     registerDecoration: vi.fn((options) => {
       const el = document.createElement("div");
       document.body.append(el);
-      const entry = { options, el };
-      decorations.push(entry);
+      decorations.push({ options, el });
       return {
         onRender: (cb: (el: HTMLElement) => void) => {
           cb(el);
@@ -49,66 +40,82 @@ function host(cursorX = 0) {
       } as never;
     }),
   };
-  return { term, oscHandlers, decorations, markers, disposed };
+  const send = (data: string) => oscHandlers.get(AI_MARK_OSC)?.(data);
+  return { term, oscHandlers, decorations, disposed, state, send };
 }
 
-describe("aiMark (AC-181)", () => {
+describe("aiMark wash (AC-181)", () => {
   it("handles the private OSC number of the fold and says it handled it", () => {
     const h = host();
     registerAiMark(h.term);
 
-    const handler = h.oscHandlers.get(AI_MARK_OSC);
-    expect(handler).toBeDefined();
-    expect(handler?.("ai")).toBe(true);
+    expect(h.oscHandlers.get(AI_MARK_OSC)).toBeDefined();
+    expect(h.send("ai-begin")).toBe(true);
   });
 
-  it("puts a chip over the cells the fold left, on the line of the cursor", () => {
-    const h = host();
+  it("washes one row when the command did not wrap", () => {
+    const h = host(100);
     registerAiMark(h.term);
 
-    h.oscHandlers.get(AI_MARK_OSC)?.("ai");
+    h.state.lineNow = 10;
+    h.send("ai-begin");
+    h.send("ai-end");
 
-    expect(h.term.registerMarker).toHaveBeenCalledWith(0);
     expect(h.decorations).toHaveLength(1);
-    expect(h.decorations[0]?.options).toMatchObject({ x: 0, width: AI_MARK_CELLS, height: 1 });
+    expect(h.decorations[0]?.options).toMatchObject({ x: 0, width: 100, height: 1 });
+    expect(h.decorations[0]?.options.marker.line).toBe(10);
   });
 
-  // Maintainer 2026-12-02: the chip sat at column 0 and covered the first cells of the
-  // prompt ("user@host:~$ iw list" showed "r@host:~$"). The fold writes the blanks where
-  // the cursor is, after the prompt, so the chip goes to the cursor's column.
-  it("puts the chip on the cells at the cursor, after the prompt, not on the prompt", () => {
-    const h = host(21);
-    registerAiMark(h.term);
-
-    h.oscHandlers.get(AI_MARK_OSC)?.("ai");
-
-    expect(h.decorations[0]?.options).toMatchObject({ x: 21, width: AI_MARK_CELLS, height: 1 });
-  });
-
-  it("writes the chip text through the translation, not a fixed word", () => {
+  it("washes every row a long command wrapped onto", () => {
     const h = host();
     registerAiMark(h.term);
-    h.oscHandlers.get(AI_MARK_OSC)?.("ai");
 
-    expect(h.decorations[0]?.el.textContent).toBe("AI");
-    expect(h.decorations[0]?.el.className).toContain("srx-aimark");
-    expect(h.decorations[0]?.el.getAttribute("aria-label")).toBe("Run by the AI");
+    h.state.lineNow = 10;
+    h.send("ai-begin");
+    h.state.lineNow = 12;
+    h.send("ai-end");
+
+    expect(h.decorations).toHaveLength(1);
+    expect(h.decorations[0]?.options).toMatchObject({ x: 0, height: 3 });
+    expect(h.decorations[0]?.options.marker.line).toBe(10);
   });
 
-  it("builds the chip with text content only, so nothing from the device becomes markup", () => {
+  it("draws nothing for an end mark with no begin mark, or for a text it does not know", () => {
     const h = host();
     registerAiMark(h.term);
-    h.oscHandlers.get(AI_MARK_OSC)?.("<img src=x onerror=alert(1)>");
+
+    h.send("ai-end");
+    h.send("<img src=x onerror=alert(1)>");
+    h.send("ai");
 
     expect(h.decorations).toHaveLength(0);
     expect(document.body.querySelector("img")).toBeNull();
   });
 
-  it("ignores any other text in the sequence and handles the sequence anyway", () => {
+  it("answers a begin mark that is never closed with nothing, and starts over on the next one", () => {
     const h = host();
     registerAiMark(h.term);
-    expect(h.oscHandlers.get(AI_MARK_OSC)?.("something else")).toBe(true);
-    expect(h.decorations).toHaveLength(0);
+
+    h.state.lineNow = 3;
+    h.send("ai-begin");
+    h.state.lineNow = 20;
+    h.send("ai-begin");
+    h.state.lineNow = 21;
+    h.send("ai-end");
+
+    expect(h.decorations).toHaveLength(1);
+    expect(h.decorations[0]?.options.marker.line).toBe(20);
+    expect(h.decorations[0]?.options).toMatchObject({ height: 2 });
+  });
+
+  it("puts no text in the wash: the words are in the line itself", () => {
+    const h = host();
+    registerAiMark(h.term);
+    h.send("ai-begin");
+    h.send("ai-end");
+
+    expect(h.decorations[0]?.el.textContent).toBe("");
+    expect(h.decorations[0]?.el.className).toContain("srx-aiwash");
   });
 
   it("does nothing, and does not throw, where decorations are not available", () => {
@@ -118,16 +125,13 @@ describe("aiMark (AC-181)", () => {
     });
     registerAiMark(h.term);
 
-    expect(() => h.oscHandlers.get(AI_MARK_OSC)?.("ai")).not.toThrow();
+    h.send("ai-begin");
+    expect(() => h.send("ai-end")).not.toThrow();
   });
 
   it("does nothing, and does not throw, for a terminal that has no parser", () => {
     const h = host();
-    const bare: AiMarkHost = {
-      buffer: h.term.buffer,
-      registerMarker: h.term.registerMarker,
-      registerDecoration: h.term.registerDecoration,
-    };
+    const bare: AiMarkHost = { cols: 80, registerMarker: h.term.registerMarker, registerDecoration: h.term.registerDecoration };
 
     const mark = registerAiMark(bare);
 
@@ -143,15 +147,18 @@ describe("aiMark (AC-181)", () => {
   });
 });
 
-describe("AI chip style (terminal.css)", () => {
-  it("is a solid accent badge without a border, text on the accent surface", () => {
+describe("AI wash style (terminal.css)", () => {
+  const rule = () => {
     const css = readFileSync(join(__dirname, "terminal.css"), "utf8");
-    const rule = /\.srx-aimark\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+    return /\.srx-aiwash\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+  };
 
-    expect(rule).toMatch(/background:\s*var\(--srx-accent-primary\)/);
-    expect(rule).toMatch(/color:\s*var\(--srx-accent-on\)/);
-    expect(rule).toMatch(/border-radius:\s*3px/);
-    expect(rule).toMatch(/font-weight:\s*600/);
-    expect(rule).not.toMatch(/border:/);
+  it("is a faint tint of the accent from the theme, not a fixed color", () => {
+    expect(rule()).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--srx-accent-primary\)\s*\d+%,\s*transparent\)/);
+    expect(rule()).not.toMatch(/#[0-9a-f]{3,8}/i);
+  });
+
+  it("lets the mouse through, so selecting text on those rows still works", () => {
+    expect(rule()).toMatch(/pointer-events:\s*none/);
   });
 });

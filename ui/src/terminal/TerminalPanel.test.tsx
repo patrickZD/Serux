@@ -390,12 +390,13 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.resizeListeners).toHaveLength(0);
   });
 
-  it("draws the AI chip for the sequence the backend writes before an AI command, and stops with the terminal (AC-181)", async () => {
+  it("washes the rows of an AI command between the two marks the backend writes, and stops with the terminal (AC-181)", async () => {
     const { unmount } = render(<TerminalPanel connectionId="a" />);
     await waitFor(() => expect(h.terms).toHaveLength(1));
     const term = h.terms[0];
 
-    expect(term?.oscHandlers.get(7701)?.("ai")).toBe(true);
+    expect(term?.oscHandlers.get(7701)?.("ai-begin")).toBe(true);
+    expect(term?.oscHandlers.get(7701)?.("ai-end")).toBe(true);
     expect(term?.decorations.length).toBeGreaterThan(0);
 
     unmount();

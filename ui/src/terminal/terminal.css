@@ -398,21 +398,13 @@
 }
 
 /*
- * The chip over the blanks in front of the command of a line the AI ran (AC-181). It covers the
- * cells the backend left for it, so it is as high as a row. A solid badge, no border:
- * accent as its surface, the on-accent color for the text (RL-19).
+ * The wash under the rows of a command the AI ran (AC-181, maintainer 2026-12-03, options G and F):
+ * a faint tint of the accent over the command and the rows it wrapped onto. It sits over the text,
+ * so it is translucent and lets the mouse through; the `[AI]` is text in the line, not part of this (RL-19).
  */
-.srx-aimark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--srx-accent-on);
-  background: var(--srx-accent-primary);
-  border-radius: 3px;
+.srx-aiwash {
+  pointer-events: none;
+  background: color-mix(in srgb, var(--srx-accent-primary) 12%, transparent);
 }
 
 /*

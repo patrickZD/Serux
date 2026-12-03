@@ -40,7 +40,7 @@ mod state_tests;
 pub use execute::{
     execute, ActionEvent, ActionLog, AuditFailure, Channel, ExecError, Finish, SendPlan, Started,
 };
-pub use fold::{ai_line, SentinelFold, CHIP_CELLS, OSC_AI};
+pub use fold::{ai_line, SentinelFold, OSC_AI};
 pub use lease::{Denied, Holder, TakeoverFlag, WriteLease, TAKEOVER_LATENCY_MS, USER_IDLE_MS};
 pub use line_check::{check as check_serial_line, Reject, MAX_SERIAL_CMD_BYTES};
 pub use login::{run_login, LoginAnswer, LoginError, LoginReport, LoginRun, LoginSecrets};

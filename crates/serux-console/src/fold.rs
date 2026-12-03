@@ -11,8 +11,12 @@
 //! another nonce is not ours and is shown like any other text, so a program cannot
 //! hide its output by printing something marker-shaped.
 //!
-//! The mark: `ESC ] 7701 ; ai BEL`, then three spaces the window covers with its
-//! chip (the window owns the words and the colors, RL-19), then the command.
+//! The mark (maintainer 2026-12-03, mockup compare options G and F): the command, two
+//! spaces and the plain text `[AI]` in green (SGR 32), so the line is ordinary terminal text
+//! that is copied and searched as it is. Around it go two private marks with no text,
+//! `ESC ] 7701 ; ai-begin BEL` before the command and `ESC ] 7701 ; ai-end BEL` after the
+//! tag. The window washes the rows between them with a faint color, rows a long command
+//! wraps onto included (the window owns the colors, RL-19).
 
 use regex::bytes::Regex;
 
@@ -22,23 +26,25 @@ use crate::sentinel::{wrap, WrapError};
 /// The private OSC number of the AI mark. The window registers a handler for it.
 pub const OSC_AI: u16 = 7701;
 
-/// Cells the window covers with the chip: the width of "AI" and a gap.
-pub const CHIP_CELLS: usize = 3;
-
 /// Most bytes a marker line can have between its start and its end.
 const MARKER_LINE_SLACK: usize = 24;
 
-/// The line the window shows for an AI command: the mark, room for the chip, the
-/// command, and a line break. Control characters of the command are replaced.
+/// The tag after the command. Plain text, so it is what a person copies and searches.
+const TAG: &str = "[AI]";
+const ESC: char = '\u{1b}';
+const BEL: char = '\u{7}';
+const CRLF: &str = "\r\n";
+
+/// The line the window shows for an AI command: the begin mark, the command, the tag
+/// in green, the end mark, and a line break. Control characters of the command are replaced.
 pub fn ai_line(command: &str) -> Vec<u8> {
-    let mut line = format!("\x1b]{OSC_AI};ai\x07{}", " ".repeat(CHIP_CELLS)).into_bytes();
     let shown: String = command
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    line.extend_from_slice(shown.as_bytes());
-    line.extend_from_slice(b"\r\n");
-    line
+    let begin = format!("{ESC}]{OSC_AI};ai-begin{BEL}");
+    let end = format!("{ESC}]{OSC_AI};ai-end{BEL}");
+    format!("{begin}{shown}  {ESC}[32m{TAG}{ESC}[0m{end}{CRLF}").into_bytes()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

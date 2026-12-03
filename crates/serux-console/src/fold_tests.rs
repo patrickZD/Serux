@@ -203,8 +203,31 @@ fn fold_the_command_shown_is_the_original_with_no_control_characters() {
     let line = String::from_utf8(ai_line("echo\x1b[31m hi\x07")).unwrap();
     assert!(!line.contains("\x1b[31m"), "{line:?}");
     assert!(line.contains("echo"));
-    // The one escape that remains is the mark for the window.
-    assert_eq!(line.matches('\x1b').count(), 1, "{line:?}");
+    // The escapes left are ours: the two wash marks and the tag's color on and off.
+    assert_eq!(line.matches('\x1b').count(), 4, "{line:?}");
+}
+
+// Maintainer 2026-12-03 (mockup compare, option G): the mark is the plain text `[AI]` after the
+// command, in the terminal's own green. Nothing is written before the command, so the line
+// the person copies or searches starts with the command as the model wrote it.
+#[test]
+fn fold_the_ai_line_is_the_command_then_a_green_tag_and_nothing_before() {
+    assert_eq!(
+        ai_line("uname -a"),
+        b"\x1b]7701;ai-begin\x07uname -a  \x1b[32m[AI]\x1b[0m\x1b]7701;ai-end\x07\r\n".to_vec()
+    );
+}
+
+// Option F: the window washes the rows from `ai-begin` to `ai-end`, wrapped rows included. The
+// two marks carry no text and sit around the command, so what is copied is the command and the tag.
+#[test]
+fn fold_the_wash_marks_are_two_private_osc_around_the_command_and_its_tag() {
+    let line = String::from_utf8(ai_line("ls")).unwrap();
+    assert_eq!(line.matches("\x1b]7701;").count(), 2, "{line:?}");
+    let begin = line.find("ai-begin").unwrap();
+    let end = line.find("ai-end").unwrap();
+    assert!(begin < line.find("ls").unwrap(), "{line:?}");
+    assert!(line.find("[AI]").unwrap() < end, "{line:?}");
 }
 
 #[test]

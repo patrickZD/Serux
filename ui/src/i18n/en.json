@@ -374,10 +374,6 @@
     "newPlaceholder": "Type the name of the new tag"
   },
   "terminal": {
-    "aiMark": {
-      "label": "Run by the AI",
-      "text": "AI"
-    },
     "lease": {
       "elapsed": " ({{seconds}} s so far)",
       "keyNotSent": "The AI is using this connection. Your key was not sent.",
