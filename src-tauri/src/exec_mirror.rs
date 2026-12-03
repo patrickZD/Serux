@@ -28,6 +28,9 @@ const MARKER_LONGEST: usize = 64;
 pub struct MirrorEvent {
     pub connection_id: String,
     pub action_id: String,
+    /// The model's id of the call that asked for this action; the chat row of that call is
+    /// the row of the strip. Empty when the action was not registered with `guard`.
+    pub call_id: String,
     pub conversation_id: String,
     /// `stdout` or `stderr`.
     pub stream: String,
@@ -86,6 +89,7 @@ fn cap_front(bytes: &mut Vec<u8>, cap: usize) {
 
 /// What is held for one action between two events.
 struct Held {
+    call: String,
     connection: String,
     conversation: String,
     stream: Stream,
@@ -124,6 +128,7 @@ impl Held {
         MirrorEvent {
             connection_id: self.connection.clone(),
             action_id: action.to_owned(),
+            call_id: self.call.clone(),
             conversation_id: self.conversation.clone(),
             stream: stream.to_owned(),
             text,
@@ -143,6 +148,8 @@ type Sink = Arc<dyn Fn(MirrorEvent) + Send + Sync>;
 pub struct MirrorFeed {
     sink: Option<Sink>,
     held: Mutex<HashMap<String, Held>>,
+    /// The call of each action that is registered, until it finishes.
+    calls: Mutex<HashMap<String, String>>,
 }
 
 impl MirrorFeed {
@@ -150,6 +157,7 @@ impl MirrorFeed {
         Self {
             sink: Some(sink),
             held: Mutex::default(),
+            calls: Mutex::default(),
         }
     }
 
@@ -158,6 +166,7 @@ impl MirrorFeed {
         Self {
             sink: None,
             held: Mutex::default(),
+            calls: Mutex::default(),
         }
     }
 
@@ -186,8 +195,16 @@ impl MirrorFeed {
         }
         let mut out = Vec::new();
         {
+            let call = self
+                .calls
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(action)
+                .cloned()
+                .unwrap_or_default();
             let mut map = self.held.lock().unwrap_or_else(PoisonError::into_inner);
             let held = map.entry(action.to_owned()).or_insert_with(|| Held {
+                call,
                 connection: connection.to_owned(),
                 conversation: conversation.to_owned(),
                 stream,
@@ -216,6 +233,10 @@ impl MirrorFeed {
 
     /// The action is over: what is still held goes out, and the action is forgotten.
     pub fn finish(&self, action: &str) {
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(action);
         let last = {
             let mut map = self.held.lock().unwrap_or_else(PoisonError::into_inner);
             map.remove(action)
@@ -225,7 +246,11 @@ impl MirrorFeed {
     }
 
     /// Calls `finish` when dropped, so a cancelled or failed action does not leave text behind.
-    pub fn guard<'a>(&'a self, action: &str) -> MirrorGuard<'a> {
+    pub fn guard<'a>(&'a self, action: &str, call: &str) -> MirrorGuard<'a> {
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(action.to_owned(), call.to_owned());
         MirrorGuard {
             feed: self,
             action: action.to_owned(),

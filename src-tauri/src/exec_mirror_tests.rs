@@ -291,3 +291,48 @@ fn ten_megabytes_make_few_events_and_lose_only_the_oldest() {
         .iter()
         .all(|e| e.text.len() <= MIRROR_PENDING_BYTES));
 }
+
+#[test]
+fn an_event_names_the_call_that_the_guard_was_given() {
+    let (feed, seen) = feed();
+    let t0 = Instant::now();
+    {
+        let _guard = feed.guard("a1", "call_7");
+        feed.push("c1", "a1", "conv", Stream::Stdout, b"one", t0);
+        feed.push(
+            "c1",
+            "a1",
+            "conv",
+            Stream::Stdout,
+            b"two",
+            t0 + Duration::from_millis(1),
+        );
+    }
+    feed.push("c1", "a2", "conv", Stream::Stdout, b"other", t0);
+    feed.finish("a2");
+    let calls: Vec<(String, String)> = seen
+        .lock()
+        .expect("lock")
+        .iter()
+        .map(|e| (e.action_id.clone(), e.call_id.clone()))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            ("a1".into(), "call_7".into()),
+            ("a1".into(), "call_7".into()),
+            ("a2".into(), String::new())
+        ],
+        "every event of a guarded action has its call; an action nobody registered has none"
+    );
+}
+
+#[test]
+fn a_finished_action_does_not_keep_its_call() {
+    let (feed, seen) = feed();
+    let t0 = Instant::now();
+    drop(feed.guard("a1", "call_7"));
+    feed.push("c1", "a1", "conv", Stream::Stdout, b"late", t0);
+    feed.finish("a1");
+    assert_eq!(seen.lock().expect("lock")[0].call_id, "");
+}

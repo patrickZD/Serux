@@ -607,7 +607,7 @@ SSH 标签的终端下方有一个可折叠的底部面板，v0.3.1 只有“AI�
 - **停止。** 镜像条的停止按钮和侧栏停止是同一个命令 `ai.stop`，不等 Agent 循环（RL-05）。
 - **范围。** 串口和 SSH 终端通道不显示镜像条：这两种通道上的命令本来就在终端里，哨兵包装已经折叠（v0.3）。本机终端标签没有镜像条。
 
-**推送事件 `ai-exec-output`。** `serux-transport` 的 `exec_with`、`exec_driven` 已有分块回调，窗口原来只能在动作结束后从工具结果里看到输出。`src-tauri/src/ai_exec.rs` 调用时传入回调，把输出块交给一个按连接合并的发送器；每 `<MIRROR_LATENCY_MS>` 内最多发一次，载荷 `{ connectionId, actionId, conversationId, stream, text }`，`stream` 为 `stdout` 或 `stderr`，`text` 是这段时间内到达的文字。sudo 的提示标记 `<SRX_SUDO_nonce>` 出现在 stderr 里，发给窗口前去掉。窗口按动作在 ref 里只留最后 `<MIRROR_TAIL_LINES>` 行，去掉控制序列后按帧合并直接改 DOM（`useFrameCoalesced`），不进 React state，按纯文本显示，不当 HTML 渲染（RL-15）。等待审批的行来自 `ai-approval` 事件，汇总行来自回合结束事件。
+**推送事件 `ai-exec-output`。** `serux-transport` 的 `exec_with`、`exec_driven` 已有分块回调，窗口原来只能在动作结束后从工具结果里看到输出。`src-tauri/src/ai_exec.rs` 调用时传入回调，把输出块交给一个按连接合并的发送器；每 `<MIRROR_LATENCY_MS>` 内最多发一次，载荷 `{ connectionId, actionId, callId, conversationId, stream, text }`，`callId` 是模型发起这次调用的 id，窗口靠它把输出对到对话里的那一行动作，`stream` 为 `stdout` 或 `stderr`，`text` 是这段时间内到达的文字。sudo 的提示标记 `<SRX_SUDO_nonce>` 出现在 stderr 里，发给窗口前去掉。窗口按动作在 ref 里只留最后 `<MIRROR_TAIL_LINES>` 行，去掉控制序列后按帧合并直接改 DOM（`useFrameCoalesced`），不进 React state，按纯文本显示，不当 HTML 渲染（RL-15）。等待审批的行来自 `ai-approval` 事件，汇总行来自回合结束事件。
 
 **不变量。**
 - 镜像条只显示，不写任何文件，不改记录：exec 输出已经记进 `conn-<id>.jsonl`（子通道字段，§4.13.3，RL-16），推送不改 `record_exec`。展开和收起两种情况下，会话目录里的文件和帧数相同（AC-213）。

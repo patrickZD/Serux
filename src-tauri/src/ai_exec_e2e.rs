@@ -561,6 +561,10 @@ fn ai_exec_e2e_the_mirror_gets_the_exec_output_with_the_ids_of_the_action() {
     assert!(action.starts_with("act-"), "{action}");
     assert!(events.iter().all(|e| e.connection_id == SSH_ID));
     assert!(events.iter().all(|e| e.action_id == action));
+    assert!(
+        events.iter().all(|e| e.call_id == "c1"),
+        "the row of the call is the row of the strip"
+    );
     assert!(events.iter().all(|e| !e.conversation_id.is_empty()));
     assert!(events.iter().all(|e| e.stream == "stdout"));
     let shown: String = events.iter().map(|e| e.text.as_str()).collect();

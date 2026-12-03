@@ -484,7 +484,7 @@ impl AiExec {
         // changes what is recorded or returned, and it flushes when the action ends or is dropped.
         let conversation = self.conversation_id().unwrap_or_default();
         let mirror = self.env.mirror();
-        let _flush = mirror.map(|m| m.guard(&action_id));
+        let _flush = mirror.map(|m| m.guard(&action_id, &req.call_id));
         let connection = id.to_string();
         let mut on_output = |stream, bytes: &[u8]| {
             let now = OffsetDateTime::now_utc();
