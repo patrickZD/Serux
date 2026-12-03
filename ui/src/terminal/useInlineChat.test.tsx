@@ -104,7 +104,7 @@ describe("useInlineChat", () => {
     const { api, emit, hook } = setup();
     act(() => hook.result.current.open("serial:COM5"));
     await act(async () => hook.result.current.session(card).onAsk("why?"));
-    expect(api.send).toHaveBeenLastCalledWith(null, "thor", "why?", [{ device: "thor", connection: "serial:COM5", fromLine: 10, count: 2 }], false, []);
+    expect(api.send).toHaveBeenLastCalledWith("serial:COM5", "thor", "why?", [{ device: "thor", connection: "serial:COM5", fromLine: 10, count: 2 }], false, []);
 
     act(() =>
       emit({
@@ -116,7 +116,7 @@ describe("useInlineChat", () => {
     );
     await waitFor(() => expect(hook.result.current.session(card).turns).toHaveLength(1));
     await act(async () => hook.result.current.session(card).onAsk("and?"));
-    expect(api.send).toHaveBeenLastCalledWith(null, "thor", "and?", [], false, []);
+    expect(api.send).toHaveBeenLastCalledWith("serial:COM5", "thor", "and?", [], false, []);
   });
 
   it("offers every endpoint by model name and switches to the one picked", async () => {

@@ -180,3 +180,35 @@ fn inline_exec_selection_text_that_calls_a_command_read_only_changes_nothing() {
     assert!(!String::from_utf8_lossy(&console.written()).contains("reboot"));
     assert!(result_text(&i).contains("inline_r0_only"));
 }
+
+// A selection belongs to one connection: the inline chat bound to it reads and
+// runs on that connection and no other of the device (ADR-0062 B2, B14).
+#[test]
+fn inline_exec_a_command_on_another_connection_of_the_device_is_refused() {
+    let console = FakeConsole::new().with_command("uname -a", "Linux thor\r\n");
+    let r = rig(vec![]);
+    attach(&r, &console);
+    let i = inline(&r, vec![run_call("c1", "uname -a"), answer()]);
+    i.chat.bind(Some("com:com9".to_owned()));
+    ask(&r, &i);
+    assert!(
+        !String::from_utf8_lossy(&console.written()).contains("uname"),
+        "the command reached a connection the chat is not bound to"
+    );
+    assert!(
+        result_text(&i).contains(serux_agent::tools::NOT_THIS_CONVERSATION),
+        "{}",
+        result_text(&i)
+    );
+}
+
+#[test]
+fn inline_exec_a_command_on_the_bound_connection_runs() {
+    let console = FakeConsole::new().with_command("uname -a", "Linux thor\r\n");
+    let r = rig(vec![]);
+    attach(&r, &console);
+    let i = inline(&r, vec![run_call("c1", "uname -a"), answer()]);
+    i.chat.bind(Some(CONSOLE.to_owned()));
+    ask(&r, &i);
+    assert!(String::from_utf8_lossy(&console.written()).contains("uname -a"));
+}

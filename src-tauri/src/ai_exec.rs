@@ -556,7 +556,7 @@ impl ActionRunner for AiExec {
         let mut found = Err(OutputFail::NoSuchAction);
         for info in sessions.models().list(device) {
             // A bound conversation reads its own connection's record only.
-            if bound.is_some_and(|b| b != info.id) {
+            if bound.as_deref().is_some_and(|b| b != info.id) {
                 continue;
             }
             match window_in(&dir, &info.id, call) {

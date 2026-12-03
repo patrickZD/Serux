@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -69,7 +69,13 @@ export function useInlineChat({
   ownerRef.current = owner;
   const [moveError, setMoveError] = useState<MoveFailure | null>(null);
   const [options, setOptions] = useState<EndpointOption[]>([]);
-  const conv = useConversation(api, owner === null ? null : deviceOf(owner), true, endpointsVersion);
+  // The chat is bound to the connection of the box's tab: each question carries it as the key,
+  // read when the question is sent. The wrapper keeps its identity, so the store is not rebuilt.
+  const bound = useMemo<AiApi>(
+    () => ({ ...api, send: (_key, ...rest) => api.send(ownerRef.current, ...rest) }),
+    [api],
+  );
+  const conv = useConversation(bound, owner === null ? null : deviceOf(owner), true, endpointsVersion);
 
   useEffect(() => {
     let live = true;

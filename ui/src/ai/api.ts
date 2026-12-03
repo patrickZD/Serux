@@ -486,8 +486,15 @@ const notInline = async (): Promise<never> => {
 
 export const liveInlineApi: AiApi = {
   attach: (_key, onEvent) => attachWith("inline_attach", "inline_detach", {}, onEvent),
-  send: (_key, device, text, refs, confirmLarge = false) =>
-    op("inline_send", { ...(device === null ? {} : { device }), text, refs, confirmLarge }),
+  // The key is the connection of the tab the selection came from: the chat is bound to it.
+  send: (key, device, text, refs, confirmLarge = false) =>
+    op("inline_send", {
+      ...(device === null ? {} : { device }),
+      ...(key === null ? {} : { connection: key }),
+      text,
+      refs,
+      confirmLarge,
+    }),
   // The inline chat has no Skills (DESIGN.md 4.9.16).
   skills: async () => [],
   preview: notInline,

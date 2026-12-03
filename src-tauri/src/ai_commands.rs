@@ -67,7 +67,7 @@ pub trait Env: Send + Sync + 'static {
     fn modes(&self) -> &crate::mode_state::ModeBook;
     /// The connection id this environment's conversation is bound to; `None`
     /// for the general conversation (ADR-0062).
-    fn bound_connection(&self) -> Option<&str> {
+    fn bound_connection(&self) -> Option<String> {
         None
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError>;
@@ -775,7 +775,7 @@ impl Outbound for AppOutbound {
             .dir_of(device)
             .and_then(|d| serux_store::meta::read_meta(&d).ok());
         let bound = self.env.bound_connection();
-        let in_scope = |id: &str| bound.is_none_or(|b| b == id);
+        let in_scope = |id: &str| bound.as_deref().is_none_or(|b| b == id);
         Some(ContextInfo {
             device_name: snapshot
                 .as_ref()

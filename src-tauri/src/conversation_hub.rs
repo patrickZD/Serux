@@ -78,8 +78,8 @@ impl Env for TabEnv {
     fn modes(&self) -> &crate::mode_state::ModeBook {
         self.base.modes()
     }
-    fn bound_connection(&self) -> Option<&str> {
-        Some(&self.key)
+    fn bound_connection(&self) -> Option<String> {
+        Some(self.key.clone())
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         self.base.vault()

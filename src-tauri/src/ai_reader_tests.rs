@@ -34,8 +34,8 @@ struct Source {
 }
 
 impl ReaderSource for Source {
-    fn bound_connection(&self) -> Option<&str> {
-        self.bound.as_deref()
+    fn bound_connection(&self) -> Option<String> {
+        self.bound.clone()
     }
 
     fn models(&self) -> &TermModels {

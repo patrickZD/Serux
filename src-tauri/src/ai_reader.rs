@@ -53,7 +53,7 @@ pub trait ReaderSource: Send + Sync + 'static {
     }
     /// The connection the conversation is bound to (ADR-0062 B2); `None` for
     /// the general conversation, which reads every connection of its device.
-    fn bound_connection(&self) -> Option<&str> {
+    fn bound_connection(&self) -> Option<String> {
         None
     }
 }
@@ -92,7 +92,7 @@ impl ReaderSource for EnvSource {
             .collect()
     }
 
-    fn bound_connection(&self) -> Option<&str> {
+    fn bound_connection(&self) -> Option<String> {
         self.0.bound_connection()
     }
 }

@@ -440,7 +440,9 @@ impl ConversationSink for AppSink {
         self.env.conversation().release();
         // A new conversation starts from the device defaults again, except
         // where another open tab of the device still uses its mode (B15).
-        self.env.modes().reset_for(self.env.bound_connection());
+        self.env
+            .modes()
+            .reset_for(self.env.bound_connection().as_deref());
     }
 
     fn load(&self, id: &str) -> Result<Loaded, LoadError> {

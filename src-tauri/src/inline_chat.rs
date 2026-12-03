@@ -9,7 +9,7 @@
 //! nothing to list, approve or take over.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serux_agent::ports::Providers;
 use serux_agent::{Conversation, Phase, ResumeError, ResumeOutcome, ToolScope};
@@ -35,19 +35,24 @@ struct InlineEnv {
     /// Its own book, as its own files had before: the inline chat does not see
     /// the modes of the side panel.
     modes: Arc<crate::mode_state::ModeBook>,
+    /// The connection of the selection this chat was opened under; it reads and
+    /// runs on that one only (ADR-0062 B2, B14). Set before each question.
+    bound: Arc<Mutex<Option<String>>>,
 }
 
 impl InlineEnv {
-    fn over(base: Arc<dyn Env>) -> (Arc<ConversationFiles>, Arc<dyn Env>) {
+    fn over(base: Arc<dyn Env>) -> (Arc<ConversationFiles>, Arc<dyn Env>, Binding) {
         let modes = Arc::new(crate::mode_state::ModeBook::default());
         let home = base.home().to_path_buf();
         let files = Arc::new(ConversationFiles::with_modes(home, Arc::clone(&modes)));
+        let bound = Arc::new(Mutex::new(None));
         let env: Arc<dyn Env> = Arc::new(InlineEnv {
             base,
             files: files.clone(),
             modes,
+            bound: bound.clone(),
         });
-        (files, env)
+        (files, env, Binding(bound))
     }
 }
 
@@ -82,11 +87,21 @@ impl Env for InlineEnv {
     fn r0_only(&self) -> bool {
         true
     }
+    fn bound_connection(&self) -> Option<String> {
+        self.bound
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
         self.base.redactor_fault()
     }
 }
+
+/// The slot `InlineEnv` reads its bound connection from.
+#[derive(Clone)]
+struct Binding(Arc<Mutex<Option<String>>>);
 
 /// Why "move to the side panel" did not happen.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -119,25 +134,26 @@ fn move_error(refusal: ResumeRefusal) -> MoveError {
 pub struct InlineChat {
     files: Arc<ConversationFiles>,
     conversation: Conversation,
+    binding: Binding,
 }
 
 impl InlineChat {
     pub fn new(base: Arc<dyn Env>, handle: Handle) -> Self {
-        let (files, env) = InlineEnv::over(base);
+        let (files, env, binding) = InlineEnv::over(base);
         let providers = Arc::new(AppProviders::new(env.clone()));
-        Self::with_parts(env, files, handle, providers)
+        Self::with_parts(env, (files, binding), handle, providers)
     }
 
     /// The same with the model scripted. Tests only.
     #[cfg(test)]
     pub fn scripted(base: Arc<dyn Env>, handle: Handle, providers: Arc<dyn Providers>) -> Self {
-        let (files, env) = InlineEnv::over(base);
-        Self::with_parts(env, files, handle, providers)
+        let (files, env, binding) = InlineEnv::over(base);
+        Self::with_parts(env, (files, binding), handle, providers)
     }
 
     fn with_parts(
         env: Arc<dyn Env>,
-        files: Arc<ConversationFiles>,
+        (files, binding): (Arc<ConversationFiles>, Binding),
         handle: Handle,
         providers: Arc<dyn Providers>,
     ) -> Self {
@@ -150,7 +166,19 @@ impl InlineChat {
         Self {
             files,
             conversation,
+            binding,
         }
+    }
+
+    /// Binds the chat to the connection of the selection (`None` for a local
+    /// terminal or none). Called before each question, so a chat opened under
+    /// another tab never reads or runs on this one.
+    pub fn bind(&self, connection: Option<String>) {
+        *self
+            .binding
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = connection;
     }
 
     pub fn conversation(&self) -> Conversation {
@@ -205,16 +233,19 @@ mod commands {
         inline.conversation().detach(channel_id);
     }
 
-    /// `device` is the device of the tab the selection came from, if any.
+    /// `device` is the device of the tab the selection came from, if any, and
+    /// `connection` the connection of that tab: the chat reads and runs on it only.
     #[tauri::command]
     pub fn inline_send(
         device: Option<String>,
+        connection: Option<String>,
         text: String,
         refs: Vec<Card>,
         confirm_large: bool,
         inline: State<'_, InlineChat>,
     ) -> Result<(), OpError> {
         let device = device.filter(|d| !d.is_empty());
+        inline.bind(connection.filter(|c| !c.is_empty() && device.is_some()));
         inline
             .conversation()
             .send(text, refs, device, confirm_large)
