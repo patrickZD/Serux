@@ -87,6 +87,7 @@ describe("live AI commands (T72 signatures, ADR-0062 keys)", () => {
     await liveAiApi.switchEndpoint("ssh:lab", "lab");
     await liveAiApi.answerWeb("ssh:lab", "c1", "deny");
     await liveAiApi.answerUserAction("ssh:lab", "c2", true, "done");
+    await liveAiApi.answerQuestion("ssh:lab", "c3", { action: "skip" });
     await liveAiApi.close("ssh:lab");
 
     expect(invoke.mock.calls).toEqual([
@@ -97,6 +98,7 @@ describe("live AI commands (T72 signatures, ADR-0062 keys)", () => {
       ["ai_switch_endpoint", { key: "ssh:lab", endpointId: "lab" }],
       ["ai_answer_web", { key: "ssh:lab", callId: "c1", answer: "deny" }],
       ["ai_answer_user_action", { key: "ssh:lab", callId: "c2", done: true, text: "done" }],
+      ["ai_answer_question", { key: "ssh:lab", callId: "c3", reply: { action: "skip" } }],
       ["ai_close", { key: "ssh:lab" }],
     ]);
   });
@@ -154,6 +156,7 @@ describe("inline chat commands", () => {
     await expect(liveInlineApi.answerApproval(null, "a", { kind: "reject", reason: "" })).rejects.toBeTruthy();
     await expect(liveInlineApi.openApprovals(null)).resolves.toEqual([]);
     await expect(liveInlineApi.answerUserAction(null, "c", true, "")).rejects.toBeTruthy();
+    await expect(liveInlineApi.answerQuestion(null, "c", { action: "skip" })).rejects.toBeTruthy();
     await expect(liveInlineApi.preview(null, null, "x", [])).rejects.toBeTruthy();
     expect(invoke).not.toHaveBeenCalled();
   });

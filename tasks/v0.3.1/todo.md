@@ -92,15 +92,17 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-agent ask_user tool_snapshot redact`；`cargo test -p serux-app ask_user`；`cargo test -p serux-types event`；`GATE`。
   - 依赖：C0。文件：`crates/serux-types/src/event.rs`、`crates/serux-agent/src/tools/schema.rs`、`crates/serux-agent/src/tool_loop.rs`、`crates/serux-agent/src/web/ask.rs`（或新文件）、`crates/serux-agent/src/events.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M。
 
-- [ ] **T165 问题卡片的界面（AC-204 界面部分）**
+- [x] **T165 问题卡片的界面（AC-204 界面部分）**
   - 验收：卡片按图 5：标题“问题确认 · 模型名”、右上“跳过”、按序号排题、单选和多选用按钮组、一行文字用输入框、底部“提交回答”；题目和选项按纯文本显示，含 HTML 标签时原样显示（RL-15）；没有口令输入框；提交后卡片收成一行步骤，写明回答了几题；颜色读 `--srx-*`，文案走 `t()`，键盘能完成全部操作。
   - Verify：`npm test -- AskCard ToolCard`；截图对照图 5；`GATE`（前端）。
   - 依赖：T164。文件：`ui/src/ai/`（新组件）、`ui/src/ai/chatState.ts`、`ui/src/i18n/*.json`、测试。规模：M。
+  - 完成记录（2026-12-02）：卡片在回合停在 `ask_user` 上时单独画（`AskCard.tsx`），题目和选项是文本节点。单选、多选是按钮，方向键移动，单选同时选中；文字题按 Enter 提交。提交和跳过走 `ai_answer_question`，同一张卡只发一次；后端拒绝（`question_audit`、`wrong_answer`）时卡片保持打开并提示记录没写进去。回答后收成一行步骤，文字是“回答了 N 题”“已跳过”“已停止”或“已换模型”，从结果文字数出来。模型名用窗口已经记在条目上的名字，`chatState` 没有新增字段。换模型的那一行和“让 B 重新问”归 T166，这张卡还没有。未做：真实窗口对照图 5 的截图。
 
-- [ ] **T166 卡片待回答时换模型（AC-205）**
+- [x] **T166 卡片待回答时换模型（AC-205）**
   - 验收：回合停在 `ask_user` 上时模型选择器可用，其他运行中的情况仍不可用；换了以后卡片多一行“由 A 提出 · 你刚切到 B”和“让 B 重新问”“换个模型”；“让 B 重新问”时那次调用的结果是 `superseded` 的固定文字，下一个模型请求发往 B；改点“提交回答”时回答也发往 B；实际切换推迟到卡片关闭、调用有了结果之后（plan §5.3），跨协议时按 ADR-0060 从 `chat.jsonl` 重建，重建出的历史里没有悬空的调用；Anthropic 换 OpenAI 兼容、反方向各一个用例。
   - Verify：`cargo test -p serux-agent conversation switch ask_user`；`npm test -- AskCard ModelPicker`；`GATE`。
   - 依赖：T165，C0 合入的 ADR-0060 实现。文件：`crates/serux-agent/src/conversation.rs`、`crates/serux-agent/src/reduce.rs`、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/ModelPicker.tsx`、测试。规模：M。
+  - 完成记录（2026-12-02）：停在 `ask_user` 上时 `switch_endpoint` 只记下下一步的端点，历史和当前端点都不变；`request_user_action` 等待中仍然返回 `busy`。卡片关闭、工具结果进了历史、回合回到 `Preparing` 之后才切。同协议不读记录。跨协议从当时已经写下的 `out`/`in`/`tool` 行重建，下一个请求的历史里每个 `tool_use` 都有对应结果。Anthropic 到 OpenAI、OpenAI 到 Anthropic 各有一个用例。窗口在选择器可用时把刚选的模型名记在卡片上，出现“由 A 提出 · 你刚切到 B”、“让 B 重新问”（`superseded`）和“换个模型”。停止会丢掉这个待切换，这一轮之后仍用原来的模型。未做：真实窗口截图。
 
 ## 阶段 4 当前任务与任务时间线
 

@@ -216,6 +216,7 @@ type ConversationOps =
   | "newChat"
   | "answerWeb"
   | "answerUserAction"
+  | "answerQuestion"
   | "feedback"
   | "feedbackList"
   | "close"
@@ -245,6 +246,7 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     newChat: (key) => call(key, "new"),
     answerWeb: (key, callId, answer) => call(key, `answer:${callId}:${answer}`),
     answerUserAction: (key, callId, done, text) => call(key, `reply:${callId}:${done ? "done" : "declined"}:${text}`),
+    answerQuestion: (key, callId, reply) => call(key, `question:${callId}:${reply.action}`),
     feedback: async (key, itemId, choice) => {
       await call(key, `feedback:${itemId}:${choice.state}:${choice.tags.join(",")}:${choice.note}`);
       of(key).ratings.set(itemId, choice);

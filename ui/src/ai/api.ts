@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import { endpointList } from "../settings/endpointsApi";
 import type { ApprovalAnswer, ApprovalEvent, OpenCard } from "./approval";
 import type { Choice, Rating } from "./feedback";
+import type { CardQuestion, QuestionReply } from "./question";
 import type { SkillView } from "./skills";
 
 export type ItemId = number;
@@ -66,11 +67,13 @@ export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
  * 4.9.14), or a `request_user_action` card (4.9.2).
  */
 export interface WebAsk {
-  kind: "first_use" | "domain" | "user_action";
+  kind: "first_use" | "domain" | "user_action" | "questions";
   /** The service name or the domain, with no query and no address; for `user_action`, what to do. */
   subject: string;
   /** For `user_action`: what the person should see afterwards. */
   detail?: string;
+  /** The questions of an `ask_user` card (`kind` `questions`), shown as text (RL-15). */
+  questions?: CardQuestion[];
 }
 
 /** `allow` and `deny` answer the first-use question; the other three the domain one. */
@@ -209,6 +212,8 @@ export type OpErrorCode =
   | "no_such_skill"
   | "not_retryable"
   | "not_paused"
+  | "wrong_answer"
+  | "question_audit"
   | "unknown";
 
 const OP_CODES: readonly OpErrorCode[] = [
@@ -227,6 +232,8 @@ const OP_CODES: readonly OpErrorCode[] = [
   "no_such_skill",
   "not_retryable",
   "not_paused",
+  "wrong_answer",
+  "question_audit",
 ];
 
 export class AiOpError extends Error {
@@ -336,6 +343,8 @@ export interface AiApi {
   answerWeb: (key: ConvKey, callId: string, answer: WebAnswer) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
   answerUserAction: (key: ConvKey, callId: string, done: boolean, text: string) => Promise<void>;
+  /** The person's reply to the `ask_user` card of `callId` (DESIGN.md 4.9.16). */
+  answerQuestion: (key: ConvKey, callId: string, reply: QuestionReply) => Promise<void>;
   /**
    * The tab of `key` closed (`ai_close`): its conversation stops and is dropped; the record stays
    * in the history. Safe to call again.
@@ -454,6 +463,7 @@ export const liveAiApi: AiApi = {
   newChat: (key) => op("ai_new", { key }),
   answerWeb: (key, callId, answer) => op("ai_answer_web", { key, callId, answer }),
   answerUserAction: (key, callId, done, text) => op("ai_answer_user_action", { key, callId, done, text }),
+  answerQuestion: (key, callId, reply) => op("ai_answer_question", { key, callId, reply }),
   feedback: (key, itemId, { state, tags, note }) => op("ai_feedback", { key, itemId, state, tags, note }),
   feedbackList: (key) => invoke<Rating[]>("ai_feedback_list", { key }),
   close: (key) => op("ai_close", { key }),
@@ -491,6 +501,7 @@ export const liveInlineApi: AiApi = {
   newChat: () => op("inline_new", {}),
   answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
   answerUserAction: notInline,
+  answerQuestion: notInline,
   feedback: notInline,
   feedbackList: async () => [],
   close: async () => undefined,

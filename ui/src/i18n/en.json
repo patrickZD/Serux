@@ -1144,6 +1144,19 @@
       "rowDone": "Done",
       "rowNotDone": "Not done"
     },
+    "ask": {
+      "title": "Question",
+      "skip": "Skip",
+      "submit": "Submit",
+      "answered": "Answered {{count}}",
+      "skipped": "Skipped",
+      "stopped": "Stopped",
+      "superseded": "Asked again",
+      "notSaved": "The record could not be written, so the answer was not sent.",
+      "switched": "Asked by {{from}} · you just switched to {{to}}",
+      "reask": "Let {{model}} ask again",
+      "changeModel": "Switch model"
+    },
     "web": {
       "ask": {
         "firstUse": "Use {{name}} to search the web?",

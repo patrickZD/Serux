@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
 import { ActionBody } from "./ActionBody";
+import { AskCard } from "./AskCard";
 import { actionAnnouncement, actionMeta, isFinal } from "./actionRow";
 import { actionState, isAction, type ActionState } from "./actionStatus";
 import type { WebAnswer } from "./api";
+import type { QuestionReply } from "./question";
 import { headAndTail } from "./headAndTail";
 import { STEP_ICON, canOpen, isMuted, rowPhase, stepKind, stepLabel, stepMeta, type RowPhase, type ToolItem } from "./steps";
 import { userReplyOf } from "./userAction";
@@ -197,6 +199,14 @@ export interface ToolCardProps {
   onStop?: () => void;
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
+  /** The reply to an `ask_user` card. `false` means it was not accepted and the card stays. */
+  onAnswerQuestion?: (callId: string, reply: QuestionReply) => Promise<boolean>;
+  /** The model that asked, shown on the question card. */
+  model?: string | null;
+  /** The model just chosen while this card waits, when it differs from `model`. */
+  nextModel?: string | null;
+  /** Opens the model picker from the card (DESIGN.md 3.6.3). */
+  onChangeModel?: () => void;
   /** The name of a connection's tab, or null when it is not open. */
   connectionName?: (id: string) => string | null;
   /** A card of this call waits for the person (an action row then says so). */
@@ -216,6 +226,10 @@ export const ToolCard = memo(function ToolCard({
   onStop,
   onAnswerWeb,
   onAnswerUserAction,
+  onAnswerQuestion,
+  model = null,
+  nextModel = null,
+  onChangeModel,
   connectionName,
   awaiting = false,
 }: ToolCardProps) {
@@ -243,6 +257,19 @@ export const ToolCard = memo(function ToolCard({
     return (
       <div className="srx-ai__step" data-item={item.itemId}>
         <UserActionCard item={item} onAnswer={onAnswerUserAction ?? (() => {})} />
+      </div>
+    );
+  }
+  if (phase === "asking" && item.ask?.kind === "questions") {
+    return (
+      <div className="srx-ai__step" data-item={item.itemId}>
+        <AskCard
+          item={item}
+          model={model}
+          nextModel={nextModel}
+          onChangeModel={onChangeModel}
+          onAnswer={onAnswerQuestion ?? (async () => false)}
+        />
       </div>
     );
   }

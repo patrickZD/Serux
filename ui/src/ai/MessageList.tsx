@@ -6,6 +6,7 @@ import type { ChatState } from "./chatState";
 import { FeedbackBar } from "./FeedbackBar";
 import { finalAnswerIds, type Choice } from "./feedback";
 import { SentImages } from "./ImageThumb";
+import type { QuestionReply } from "./question";
 import { RollbackPopover } from "./RollbackPopover";
 import type { SkippedGroup } from "./skipped";
 import { AssistantText } from "./suggest";
@@ -63,6 +64,10 @@ interface ViewProps {
   /** Stable functions, so the memo holds. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
+  onAnswerQuestion?: (callId: string, reply: QuestionReply) => Promise<boolean>;
+  /** The model just chosen while a question card waits. */
+  nextModel?: string | null;
+  onChangeModel?: () => void;
   onStop?: () => void;
   connectionName?: (id: string) => string | null;
   /** A card of this call waits for the person. */
@@ -86,6 +91,9 @@ const MessageView = memo(function MessageView({
   live,
   onAnswerWeb,
   onAnswerUserAction,
+  onAnswerQuestion,
+  nextModel = null,
+  onChangeModel,
   onStop,
   connectionName,
   awaiting,
@@ -147,6 +155,10 @@ const MessageView = memo(function MessageView({
           onStop={onStop}
           onAnswerWeb={onAnswerWeb}
           onAnswerUserAction={onAnswerUserAction}
+          onAnswerQuestion={onAnswerQuestion}
+          model={model}
+          nextModel={nextModel}
+          onChangeModel={onChangeModel}
           connectionName={connectionName}
           awaiting={awaiting}
         />
@@ -198,6 +210,11 @@ export interface MessageListProps {
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
   /** Answers a `request_user_action` card: Done or Can't do it, and what the person typed. */
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
+  /** Answers an `ask_user` card. `false` leaves the card open (DESIGN.md 3.6.3). */
+  onAnswerQuestion?: (callId: string, reply: QuestionReply) => Promise<boolean>;
+  /** The model just chosen while a question card waits (DESIGN.md 3.6.3). */
+  nextModel?: string | null;
+  onChangeModel?: () => void;
   /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
   onNewChat?: () => void;
   /** Ends the turn: the Stop of a running step row. */
@@ -250,6 +267,9 @@ export function MessageList({
   onRetry,
   onAnswerWeb,
   onAnswerUserAction,
+  onAnswerQuestion,
+  nextModel = null,
+  onChangeModel,
   onNewChat,
   onStop,
   connectionName,
@@ -284,6 +304,9 @@ export function MessageList({
             live={item.kind === "tool_call" && live}
             onAnswerWeb={onAnswerWeb}
             onAnswerUserAction={onAnswerUserAction}
+            onAnswerQuestion={onAnswerQuestion}
+            nextModel={nextModel}
+            onChangeModel={onChangeModel}
             onStop={onStop}
             connectionName={connectionName}
             awaiting={item.kind === "tool_call" && (awaitingCalls?.has(item.callId) ?? false)}

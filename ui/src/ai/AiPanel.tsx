@@ -30,6 +30,7 @@ import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
 import type { Choice } from "./feedback";
+import type { QuestionReply } from "./question";
 import { ModePill } from "./ModePill";
 import type { ModeApi, ModeName } from "./modeApi";
 import { SuggestHostProvider } from "./suggest";
@@ -248,12 +249,16 @@ function List({
   connectionName,
   awaitingCalls,
   rollback,
+  nextModel,
+  onChangeModel,
 }: {
   conv: Conversation;
   rollback: Rollback;
   help: boolean;
   connectionName?: (id: string) => string | null;
   awaitingCalls: Approvals["awaitingCalls"];
+  nextModel: string | null;
+  onChangeModel: () => void;
 }) {
   const { t } = useTranslation();
   const chat = useFrameCoalesced(conv.chat);
@@ -271,6 +276,10 @@ function List({
   );
   const answerUserAction = useCallback(
     (callId: string, done: boolean, text: string) => void convRef.current.answerUserAction(callId, done, text),
+    [],
+  );
+  const answerQuestion = useCallback(
+    (callId: string, reply: QuestionReply) => convRef.current.answerQuestion(callId, reply),
     [],
   );
   const rate = useCallback((itemId: number, choice: Choice) => convRef.current.rate(itemId, choice), []);
@@ -295,6 +304,9 @@ function List({
               onRetry={() => void conv.retry()}
               onAnswerWeb={answerWeb}
               onAnswerUserAction={answerUserAction}
+              onAnswerQuestion={answerQuestion}
+              nextModel={nextModel}
+              onChangeModel={onChangeModel}
               ratings={conv.ratings}
               onRate={rate}
               onNewChat={() => void conv.newChat()}
@@ -364,6 +376,17 @@ function useEndpointOptions(api: AiApi, version: number): EndpointOption[] {
   return options;
 }
 
+/** A turn is waiting on an `ask_user` card, so the model picker stays usable. */
+function questionWaiting(chat: ChatState | null): boolean {
+  return (chat?.items ?? []).some(
+    (item) =>
+      item.kind === "tool_call" &&
+      item.name === "ask_user" &&
+      item.state === "asking" &&
+      item.ask?.kind === "questions",
+  );
+}
+
 /**
  * The AI sidebar (DESIGN.md 3.6, F-AI-01): header, chat list, box. Holds chat
  * items only; terminal bytes never come here. Folded it is a thin rail with one
@@ -378,6 +401,9 @@ export function AiPanel(props: AiPanelProps) {
   // `null` is closed; the text goes into the search box (`/resume words`).
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The model chosen while an ask_user card is open. The backend switches
+  // after the card has a result, so the window remembers the choice itself.
+  const [noted, setNoted] = useState<EndpointOption | null>(null);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
   const { skills, refresh: refreshSkills } = useSkills(props.api);
   // A Skill picked in the model picker puts `/<name>` in the box, like a pick from the `/` menu.
@@ -433,6 +459,13 @@ export function AiPanel(props: AiPanelProps) {
   // The endpoint in use: the conversation's, else the one saved for the device, else the default.
   const saved = options.find((o) => o.id === props.deviceEndpoint);
   const current = conv.chat?.endpoint ?? saved ?? conv.endpoint;
+  const asking = questionWaiting(conv.chat);
+  const shown = asking && noted !== null ? noted : current;
+  useEffect(() => {
+    if (!asking) {
+      setNoted(null);
+    }
+  }, [asking]);
   // Where the thumbnails and previews of this tab's images come from (ADR-0063 I7).
   const imageApi = props.attachApi ?? liveAttachApi;
   const imageKey = conv.convKey;
@@ -440,7 +473,16 @@ export function AiPanel(props: AiPanelProps) {
   const pick = (id: string) => {
     setPickerOpen(false);
     void conv.switchEndpoint(id).then((done) => {
-      if (done && props.device !== null) {
+      if (!done) {
+        return;
+      }
+      if (questionWaiting(conv.chat)) {
+        const option = options.find((o) => o.id === id);
+        if (option !== undefined) {
+          setNoted(option);
+        }
+      }
+      if (props.device !== null) {
         // The switch itself worked; a device that could not be saved only forgets the choice.
         void Promise.resolve(props.onRememberEndpoint?.(props.device, id)).catch(() => undefined);
       }
@@ -481,7 +523,15 @@ export function AiPanel(props: AiPanelProps) {
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (
         <>
-          <List conv={conv} rollback={rollback} help={help} connectionName={props.connectionName} awaitingCalls={approvals.awaitingCalls} />
+          <List
+            conv={conv}
+            rollback={rollback}
+            help={help}
+            connectionName={props.connectionName}
+            awaitingCalls={approvals.awaitingCalls}
+            nextModel={asking && noted !== null ? noted.model : null}
+            onChangeModel={() => setPickerOpen(true)}
+          />
           <Notes conv={conv} model={current?.model ?? ""} />
           <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
           <Composer
@@ -507,9 +557,9 @@ export function AiPanel(props: AiPanelProps) {
               <>
                 <ModelPicker
                   options={options}
-                  current={current}
+                  current={shown}
                   open={pickerOpen}
-                  disabled={conv.running}
+                  disabled={conv.running && !asking}
                   onOpenChange={(open) => {
                     setPickerOpen(open);
                     if (open) {

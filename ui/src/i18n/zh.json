@@ -1144,6 +1144,19 @@
       "rowDone": "已完成",
       "rowNotDone": "没有完成"
     },
+    "ask": {
+      "title": "问题确认",
+      "skip": "跳过",
+      "submit": "提交回答",
+      "answered": "回答了 {{count}} 题",
+      "skipped": "已跳过",
+      "stopped": "已停止",
+      "superseded": "已换模型",
+      "notSaved": "记录写不进去，回答没有发出。",
+      "switched": "由 {{from}} 提出 · 你刚切到 {{to}}",
+      "reask": "让 {{model}} 重新问",
+      "changeModel": "换个模型"
+    },
     "web": {
       "ask": {
         "firstUse": "使用 {{name}} 联网搜索？",

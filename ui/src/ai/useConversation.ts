@@ -15,6 +15,7 @@ import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { isRunning, type ChatState } from "./chatState";
 import { createConversationStore, type ConversationStore } from "./conversationStore";
 import type { Choice } from "./feedback";
+import type { QuestionReply } from "./question";
 import type { ReferenceCard } from "./references";
 
 /** What `useConversation` gives the panel. */
@@ -56,6 +57,8 @@ export interface Conversation {
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
   /** The reply to a `request_user_action` card. */
   answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
+  /** The reply to an `ask_user` card. `false` when the backend did not take it. */
+  answerQuestion: (callId: string, reply: QuestionReply) => Promise<boolean>;
   /** `true` when the backend took the switch. */
   switchEndpoint: (endpointId: string) => Promise<boolean>;
   /** The text in the box. Each key has its own, so a switch of tabs and back keeps it. */
@@ -127,6 +130,7 @@ type Operations =
   | "newChat"
   | "answerWeb"
   | "answerUserAction"
+  | "answerQuestion"
   | "switchEndpoint"
   | "setDraft"
   | "setReferences"
@@ -170,6 +174,7 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
     answerWeb: async (callId, answer) => void (await run(key, () => api.answerWeb(key, callId, answer))),
     answerUserAction: async (callId, done, text) =>
       void (await run(key, () => api.answerUserAction(key, callId, done, text))),
+    answerQuestion: (callId, reply) => run(key, () => api.answerQuestion(key, callId, reply)),
     switchEndpoint: (id) => run(key, () => api.switchEndpoint(key, id)),
     setDraft: (draft) => store.patch(key, { draft }),
     setReferences: (references) => store.patch(key, { references }),

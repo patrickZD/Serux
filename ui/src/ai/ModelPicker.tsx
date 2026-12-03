@@ -40,7 +40,8 @@ function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: 
 /**
  * The model picker above the chat box (DESIGN.md 3.6, spec Q5): the model in use and how many
  * Skills can be loaded; it opens a list of the configured endpoints and, below it, the Skills.
- * It is off while a turn runs: the backend switches only when idle.
+ * It is off while a turn runs, except while an ask_user card is waiting: that
+ * switch is remembered and applied after the card has a result (DESIGN.md 3.6.3).
  */
 export function ModelPicker(props: {
   options: readonly EndpointOption[];

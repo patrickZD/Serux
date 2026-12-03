@@ -7,6 +7,7 @@ import type { Item } from "./api";
 import { actionLabel } from "./actionRow";
 import { isAction } from "./actionStatus";
 import { parseToolSummary, toolConnection } from "./toolSummary";
+import { questionOutcome } from "./question";
 import { userReplyOf } from "./userAction";
 import { fetchHost, parseFetchSummary, parseSearchSummary, searchHits, searchQuery, webErrorKey } from "./webTool";
 
@@ -16,7 +17,7 @@ export type ToolItem = Extract<Item, { kind: "tool_call" }>;
  * Which kind of step: terminal, web search, page read, or a request for the
  * person to act (mockup figure 15). Each has its icon and color.
  */
-export type StepKind = "term" | "srch" | "page" | "user" | "act" | "skill";
+export type StepKind = "term" | "srch" | "page" | "user" | "act" | "skill" | "ask";
 
 /** How the row stands. A call that never ended because the turn was stopped is `interrupted`. */
 export type RowPhase = "running" | "asking" | "done" | "failed" | "interrupted";
@@ -34,6 +35,7 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   user: "userAction",
   act: "terminal",
   skill: "layers",
+  ask: "askUser",
 };
 
 /** The default of `read_terminal`'s `last_n` (the tool schema). */
@@ -51,6 +53,9 @@ export function stepKind(name: string): StepKind {
   }
   if (name === "load_skill") {
     return "skill";
+  }
+  if (name === "ask_user") {
+    return "ask";
   }
   return name === "web_fetch" ? "page" : "term";
 }
@@ -139,6 +144,9 @@ export function stepLabel(t: TFunction, item: ToolItem, phase: RowPhase, lookup?
   if (kind === "user") {
     return userActionLabel(t, item);
   }
+  if (kind === "ask") {
+    return t("ai.ask.title");
+  }
   if (kind === "act") {
     return actionLabel(t, item);
   }
@@ -179,6 +187,14 @@ function failedMeta(t: TFunction, item: ToolItem): StepMeta {
   }
 }
 
+function askText(t: TFunction, item: ToolItem): string | null {
+  const end = questionOutcome(item.result);
+  if (end === null) {
+    return null;
+  }
+  return end.state === "answered" ? t("ai.ask.answered", { count: end.answered }) : t(`ai.ask.${end.state}`);
+}
+
 function doneText(t: TFunction, item: ToolItem, language: string): string | null {
   if (item.name === "request_user_action") {
     const reply = userReplyOf(item.result);
@@ -213,6 +229,10 @@ function doneText(t: TFunction, item: ToolItem, language: string): string | null
 
 /** The words on the right: the figures of a finished step, or why it did not finish. */
 export function stepMeta(t: TFunction, item: ToolItem, phase: RowPhase, language: string): StepMeta | null {
+  if (item.name === "ask_user" && (phase === "done" || phase === "failed")) {
+    const text = askText(t, item);
+    return text === null ? null : { text, tone: "plain" };
+  }
   switch (phase) {
     case "running":
       return null;
@@ -235,7 +255,7 @@ export function canOpen(item: ToolItem, phase: RowPhase): boolean {
     return false;
   }
   // The reply is drawn under the row; there is nothing else to open.
-  if (item.name === "request_user_action") {
+  if (item.name === "request_user_action" || item.name === "ask_user") {
     return false;
   }
   if (item.name === "web_search" && phase === "done") {

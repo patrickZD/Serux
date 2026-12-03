@@ -50,10 +50,11 @@ async function mount(
 const picker = () => screen.getByRole("button", { name: /qwen2\.5-32b|llama3|claude-opus/ });
 
 describe("model picker (T59, DESIGN.md 3.6)", () => {
-  it("shows the model of the endpoint in use and how many Skills there are", async () => {
+  // DESIGN.md §3.6 (2026-12-02): the button names the model only. Skills are in the opened list.
+  it("shows the model of the endpoint in use", async () => {
     await mount();
 
-    expect(await screen.findByRole("button", { name: "qwen2.5-32b · 0 Skills" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "qwen2.5-32b" })).toBeTruthy();
   });
 
   it("lists the configured endpoints and marks the one that only analyses", async () => {
@@ -121,6 +122,38 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("stays on while a question card waits, and the card names the model just chosen", async () => {
+    const api = await mount();
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "lab", model: "qwen2.5-32b" });
+      api.emit({
+        type: "item_completed",
+        item: {
+          kind: "tool_call",
+          itemId: 2,
+          callId: "q",
+          name: "ask_user",
+          input: "{}",
+          state: "asking",
+          summary: "",
+          ask: {
+            kind: "questions",
+            subject: "",
+            questions: [{ question: "Which port?", kind: "single", options: ["eth0"] }],
+          },
+        },
+      });
+    });
+
+    expect((picker() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(picker());
+    fireEvent.click(await screen.findByRole("option", { name: /claude-opus/ }));
+
+    expect(await screen.findByRole("button", { name: "claude-opus-5-5" })).toBeTruthy();
+    expect(screen.getByText("Asked by qwen2.5-32b · you just switched to claude-opus-5-5")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Let claude-opus-5-5 ask again" })).toBeTruthy();
+  });
+
   it("is off while a turn runs, because the backend only switches when idle", async () => {
     const api = await mount();
     await act(async () => {
@@ -133,7 +166,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
   it("starts from the endpoint saved for the device when the conversation has none yet", async () => {
     await mount({ deviceEndpoint: "claude" });
 
-    expect(await screen.findByRole("button", { name: "claude-opus-5-5 · 0 Skills" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "claude-opus-5-5" })).toBeTruthy();
   });
 
   it("opens from the /model command", async () => {
