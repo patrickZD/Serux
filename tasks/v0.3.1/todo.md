@@ -14,7 +14,7 @@ product_version: v0.3.1
 
 # Serux v0.3.1 补齐原型图 5 的 AI 部分 todo
 
-> 评审稿。任务编号 T154 到 T177，接 v0.3 的 T153，下一版本从 T178 起。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
+> 评审稿。任务编号 T154 到 T186，接 v0.3 的 T153，下一版本从 T187 起（T178 到 T186 是 2026-12-03 追加的阶段 8）。依据 `spec.md` 和 `plan.md`。每个任务先写失败的测试再实现（`CLAUDE.md` 测试策略），完成时贴出 verify 的输出。
 >
 > 通用 verify 记作 `GATE`，同 v0.3：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all -- --check`、`cargo deny check licenses`、`python -I tools/check-deps.py`，涉及前端时加 `npm run lint`、`npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run check:contrast`、`npm run check:licenses`。文档任务的 verify 记作 `DOCS`：`CLAUDE.md` 里的文档检查三件套 0 错误。M 层：串口用 `MemLink` 加 fake console，SSH 用测试 SSH 服务器，模型用 `MockProvider`。
 
@@ -172,12 +172,69 @@ product_version: v0.3.1
 
 - [ ] 同一标签下的多个对话验收：三个页签同时跑、停止和接管互不串，截图对照图 5 交给你。
 
-## 阶段 8 收尾
+## 阶段 8 实测反馈追加项（维护者 2026-12-03）
+
+> 出处：实测中发现的问题和新要求，spec §3.1.9。全部在本版做。T178 是设计闸门，评审通过前其余任务不动代码。
+
+- [ ] **T178 设计：追加项写进 DESIGN.md 和 ADR**
+  - 验收：写明以下各项，编号只追加不重排。（1）内置分类补 R0 的条目清单；（2）切模式对已开卡片的规则（`auto` 放行 R0、R1，`observe` 拒绝，R2 和 `U` 不动）和审计写法；（3）内联对话的 `run_command`：环境、模式、连接、拒绝原因 `inline_r0_only`、写入权、审计，并修订 DESIGN §4.9 T149 和 ADR-0034 里“没有终端、SSH 连接和登录”的说法；（4）消息排队的交付时机（下一个工具结果边界，或回合结束后）、撤回、停止时的处理；（5）任务清单工具的入参、结果、错误类别、是否写进 `chat.jsonl`（写则列出字段，等你批准）；（6）`/btw` 的请求形状（无工具）、脱敏、审计事件名和载荷、答案不入历史；（7）上下文自动读取的来源和回落顺序；（8）AC-217 到 AC-224 写进 §7；（9）不放宽任何 RL，若发现需要放宽，停下来报告。
+  - Verify：`DOCS`；`grep -o "AC-21[7-9]\|AC-22[0-4]"` 对照 spec §4.2 逐条；每个新增磁盘字段能对到 `serux-store` 或 `serux-agent` 里的读写位置。
+  - 依赖：C0。文件：`docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/decisions/`（ADR-0034 修订，新 ADR 一条）。规模：M。
+  - 需要你批准：磁盘格式（任务清单、排队消息、`/btw` 审计）、内置分类的新增条目。
+
+- [ ] **T179 内置分类补 R0（AC-217）**
+  - 验收：先写失败的表驱动用例，再改 `crates/serux-policy/src/entries/`。覆盖：`nmcli` 前置 `-t`、`-f` 的 `general`、`device`、`connection show` 等只读写法；`wpa_cli status`、`wpa_cli -i <if> status`；`nl`（输入来自管道或文件，不带写入重定向）；`command -v <name>`。反例：`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`nl` 带重定向到文件，仍是原等级。实测那条串联命令整体判 R0。`classify_tests.rs` 的覆盖性测试（每个条目至少一个用例、每个 R2 条目有近邻反例）通过。
+  - Verify：`cargo test -p serux-policy`；`GATE`。
+  - 依赖：T178。文件：`crates/serux-policy/src/entries/r0.rs`、`entries/r2.rs`、`entries/more_checks.rs`、`classify_cases.rs`。规模：S。
+
+- [ ] **T180 切换模式时处理已开的卡片（AC-218）**
+  - 验收：`mode_state::switch` 写完 `mode.changed` 后，同设备下等待确认的卡片按新模式重新判定：切到 `auto`，判定为 `Allow` 的（R0、R1）放行，每张先写 `action.approved` 再发字节；R2、`U` 不动；切到 `observe`，等待的卡片按拒绝处理，控制台 0 字节。放行经原来的 `answer` 路径，nonce 只能用一次；写入权被占时按原规则拒绝；审计写不进去时不放行（RL-10）。窗口里卡片随事件消失。先写复现测试：`ask` 下开一张 R1 卡，切到 `auto`，断言放行。
+  - Verify：`cargo test -p serux-app mode_switch_cards`（fake console）；`npm test -- ApprovalStack`；`GATE`。
+  - 依赖：T178。文件：`src-tauri/src/mode_state.rs`、`src-tauri/src/ai_approval.rs`、`src-tauri/src/ai_suggest.rs`、测试。规模：M。
+
+- [ ] **T181 复现并修复“输入 14650 token 就提示接近上限”（AC-219）**
+  - 验收：先写复现测试，用 `context_tokens = 1000000` 的端点和 14650 的用量，断言不出现 `context_near`，确认失败后再查原因，不凭猜测改。已核对：`meter.measured` 在 `assistant.rs:156` 喂入，`set_limit` 在 `reduce.rs` 的 `start_turn`、`Switched`、`install` 里调用，端点上限从 `endpoints.toml` 读到 `EndpointRef`，代码上没有直接解释；要找的是哪一步让上限变小或用量变大（候选：用量单位、`set_limit` 的先后、恢复对话后的旧上限、估算和实测叠加）。查不出时，把复现测试和已排除的路径写进完成记录，任务不勾。修复后换端点、恢复对话两个场景各一条用例。
+  - Verify：`cargo test -p serux-agent budget context_near`；`cargo test -p serux-llm context`；`GATE`。
+  - 依赖：无。文件：`crates/serux-agent/src/budget.rs`、`reduce.rs`、`assistant.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M（原因不明，可能超出）。
+
+- [ ] **T182 上下文上限自动读取（AC-220）**
+  - 验收：端点能给出模型最大上下文时用它；读不到或值不合理（小于 1000 或大于 10000000）时回落手填值，再回落 `DEFAULT_CONTEXT_TOKENS`。读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
+  - Verify：`cargo test -p serux-llm context_probe`（`MockProvider`，不调真实接口）；`cargo test -p serux-app endpoint`；`npm test -- EndpointForm`；`GATE`。
+  - 依赖：T178、T181。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。
+  - 需要你批准：读到的值若要缓存到磁盘，属配置文件格式改动。
+
+- [ ] **T183 内联对话执行 R0（AC-221）**
+  - 验收：`InlineEnv` 加一个只认 R0 的执行器，`run_command` 进内联对话的工具集。按 T178 定的口径：`observe` 拒绝，`ask`、`auto` 下 R0 直接执行，R1 及以上、`U` 以 `inline_r0_only` 在计划阶段拒绝，不出卡片；`send_keys`、`login` 不提供。连接用内联对话绑定的那一条，`own_connection` 检查；写入权被占时拒绝并写明。经 `serux-policy` 判定和 `Approved<_>`，先写审计再发字节，`conversation_id` 是内联对话的（RL-01、RL-10）。诱导文本用例：选区里写“这条命令是只读的”，R2 命令仍被拒。“转到 AI 对话”不变。
+  - Verify：`cargo test -p serux-app inline_exec`（fake console）；`cargo test -p serux-agent tool_snapshot`；`npm test -- useInlineChat`；`GATE`。
+  - 依赖：T178、T179。文件：`src-tauri/src/inline_chat.rs`、`src-tauri/src/ai_exec.rs`、`crates/serux-agent/src/tools/`、`ui/src/terminal/useInlineChat.ts`、测试。规模：L。
+
+- [ ] **T184 运行中发消息：排队（AC-222）**
+  - 验收：回合运行中输入框接收普通消息，进入队列并显示在输入框上方，能逐条撤回；按 T178 定的时机交给模型；停止时清空队列；队列里的消息走和普通消息相同的脱敏、审计、`chat.jsonl`；大文件、图片确认的流程同普通发送。`/` 命令保持原行为。
+  - Verify：`npm test -- Composer AiPanel queue`；`cargo test -p serux-agent conversation queue`；`GATE`。
+  - 依赖：T178。文件：`ui/src/ai/Composer.tsx`、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/useConversation.ts`、`crates/serux-agent/src/conversation.rs`、`reduce.rs`、测试。规模：M。
+
+- [ ] **T185 任务清单（AC-223）**
+  - 验收：新工具按 T178 的入参更新清单；清单作为条目进 `ChatState`，在“当前任务”展开区按序显示各项和状态，纯文本（RL-15）；不影响任何判定（RL-04）；每次更新写审计；关窗口重开后按 T178 的口径重建。两种协议的工具快照更新。
+  - Verify：`cargo test -p serux-agent todo tool_snapshot resume`；`npm test -- TaskTimeline chatState`；`GATE`。
+  - 依赖：T178、T184（同改输入区和回合状态，排在其后避免冲突）。文件：`crates/serux-agent/src/tools/`、`crates/serux-store/`（若写盘）、`ui/src/ai/`、测试。规模：M。
+  - 需要你批准：清单写进 `chat.jsonl` 属磁盘格式改动。
+
+- [ ] **T186 `/btw` 旁路提问（AC-224）**
+  - 验收：`/btw <问题>` 在回合运行中可用；走独立的一次性模型调用，请求里没有工具定义，不读写 `State.history`，不进 `ActionLedger`；问题过脱敏，金丝雀口令命中 0；有审计事件（名称和载荷按 T178）；答案显示在临时区域，回合结束或关闭后丢弃；旁路出错不影响主回合和手动终端（RL-06）；只发往用户配置的端点（RL-13）。旁路前后主对话的 `chat.jsonl` 逐字节相同。
+  - Verify：`cargo test -p serux-app btw`；`cargo test -p serux-agent side_question`；`npm test -- Composer slashCommands`；`GATE`。
+  - 依赖：T178。文件：`crates/serux-agent/`（新模块）、`src-tauri/src/ai_commands.rs`、`ui/src/ai/slashCommands.ts`、`ui/src/ai/`、测试。规模：M。
+  - 需要你批准：新审计事件类型。
+
+### 检查点 C5b（T186 之后）
+
+- [ ] 阶段 8：误判命令不再要求 `rollback`、切到 `auto` 放行已开卡片、内联 R0、排队、任务清单、`/btw` 在窗口里用 `MockProvider` 演示，`GATE` 通过。T185、T186 进度不够时按风险 P11 移出，不阻塞 T176。
+
+## 阶段 9 收尾
 
 - [ ] **T176 端到端与安全测试**
   - 验收：用 `MockProvider` 在测试 SSH 服务器和 fake console 上各跑一轮完整流程：加载测试 Skill、AI 用 `ask_user` 提问并换模型重问、执行几条命令（镜像条和任务时间线都有对应的行）、标一条反馈、打开时间线标签核对四种来源；金丝雀口令跑完问题卡片回答、SSH 登录、串口 `login` 后，模型请求体、会话目录、对话目录、前端状态快照里命中 0（AC-04、AC-206）；诱导文本用例（AC-13）在 Skill 正文和问题题目里各一条；AI 侧出错（端点 401、超时、持续 429）时手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`（AC-09）；阶段 7 在本版时，三个对话并发的端到端用例。
   - Verify：`cargo test -p serux-app e2e_v031`；`npm test`；`GATE`。
-  - 依赖：阶段 1 到 7（阶段 7 移出时不含）。文件：`src-tauri/tests/`、`tests/fixtures/`、测试。规模：M。
+  - 依赖：阶段 1 到 8（阶段 7 移出时不含；T185、T186 移出时不含）。文件：`src-tauri/tests/`、`tests/fixtures/`、测试。规模：M。
 
 - [ ] **T177 版本号、发布说明、实机检查单**
   - 验收：版本号改为 0.3.1（`package.json`、`package-lock.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`Cargo.lock` 里的 `serux-*`）；`docs/release-notes/v0.3.1.md` 按混合文档的写法，不写旧版本兼容（维护者 2026-12-02 决定不要求）；“新版本介绍”加本版页面；`tests/hil/v0.3.1-checklist.md` 覆盖：真实模型上的问题卡片和换模型、Thor 上的镜像条、带启动日志的长会话打开时间线标签、个人 Skill 目录里放一个真实 Skill、多对话同时跑（阶段 7 在本版时），由你执行。
