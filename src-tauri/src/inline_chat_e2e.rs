@@ -1,7 +1,7 @@
 //! T149, spec Q14, Q15, DESIGN.md 4.9.2, AC-177: the inline chat over the real app
 //! pieces next to the side panel's conversation. Only the model is scripted.
-//! The two write to directories of their own; the inline one offers no tool that
-//! acts on a device; "move to the side panel" opens it there and the panel's
+//! The two write to directories of their own; the inline one offers `run_command`
+//! (read-only commands only, T183) and no other tool that acts on a device; "move to the side panel" opens it there and the panel's
 //! previous conversation stays in the history.
 
 use std::sync::Arc;
@@ -89,7 +89,7 @@ fn inline_a_turn_has_a_directory_of_its_own_and_leaves_the_panel_alone() {
 }
 
 #[test]
-fn inline_the_model_is_offered_no_tool_that_acts_on_a_device() {
+fn inline_the_model_is_offered_run_command_and_no_other_tool_that_acts_on_a_device() {
     let r = rig(vec![]);
     let i = inline(&r, vec![answer()]);
     ask(&r, &i, "what does this mean?");
@@ -105,7 +105,9 @@ fn inline_the_model_is_offered_no_tool_that_acts_on_a_device() {
             "read_terminal",
             "search_terminal",
             "read_attachment",
-            "search_attachment"
+            "search_attachment",
+            // T183: read-only (R0) commands only; the rest stay out.
+            "run_command"
         ]
     );
 }

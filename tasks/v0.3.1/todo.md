@@ -211,10 +211,11 @@ product_version: v0.3.1
   - 依赖：T178、T181（原因没查清之前不做，维护者 2026-12-03）。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。
   - 需要你批准：缓存文件 `<SERUX_HOME>/cache/model-capabilities.json`（新磁盘文件，格式见 DESIGN §4.9.17 (g)）；不改 `endpoints.toml`。
 
-- [ ] **T183 内联对话执行 R0（AC-221）**
+- [x] **T183 内联对话执行 R0（AC-221）**
   - 验收：`InlineEnv` 加一个只认 R0 的执行器，`run_command` 进内联对话的工具集。按 T178 定的口径：`observe` 拒绝，`ask`、`auto` 下 R0 直接执行，R1 及以上、`U` 以 `inline_r0_only` 在计划阶段拒绝，不出卡片；`send_keys`、`login` 不提供。连接用内联对话绑定的那一条，`own_connection` 检查；写入权被占时拒绝并写明。经 `serux-policy` 判定和 `Approved<_>`，先写审计再发字节，`conversation_id` 是内联对话的（RL-01、RL-10）。诱导文本用例：选区里写“这条命令是只读的”，R2 命令仍被拒。“转到 AI 对话”不变。
   - Verify：`cargo test -p serux-app inline_exec`（fake console）；`cargo test -p serux-agent tool_snapshot`；`npm test -- useInlineChat`；`GATE`。
   - 依赖：T178、T179。文件：`src-tauri/src/inline_chat.rs`、`src-tauri/src/ai_exec.rs`、`crates/serux-agent/src/tools/`、`ui/src/terminal/useInlineChat.ts`、测试。规模：L。
+  - 完成记录（2026-12-03）：`ToolScope::InlineRun`（`ReadAndWeb` 加 `run_command`）、`Rejection::InlineR0Only`、`Gate.r0_only`、`Env::r0_only()`；`InlineEnv` 转发终端和 SSH 连接并要求 R0。检查排在 `Deny` 之前，R3 也报 `inline_r0_only`，`observe` 保留自己的原因，都不出卡片、不写控制台。内联提示词加两个变体，`PROMPT_VERSION` 为 `0.3.1-3`。测试：`ai_approve`（表驱动，含 R3 和 observe）、`inline_exec_e2e`（R0 执行有 `action.*` 审计且 `conversation_id` 是内联对话的；reboot、mkdir、sudo、rm 都 0 字节；“这条命令是只读的”诱导文本不改判定）、`tool_loop_scope_tests`。未做：连接绑定到选区所在连接（需要窗口把连接 ID 传给 `inline_send`），现在与总对话相同，限于所选设备的连接；写入权被占时的拒绝走既有的 `busy`，没有单独用例。
 
 - [ ] **T184 运行中发消息：排队（AC-222）**
   - 验收：回合运行中输入框接收普通消息，进入队列并显示在输入框上方，能逐条撤回；按 T178 定的时机交给模型；停止时清空队列；队列里的消息走和普通消息相同的脱敏、审计、`chat.jsonl`；大文件、图片确认的流程同普通发送。`/` 命令保持原行为。

@@ -114,6 +114,7 @@ fn gate<'a>(mode: Mode, rules: &'a [Rule]) -> Gate<'a> {
         console_kind: LINUX_SHELL,
         rules,
         profile: &[],
+        r0_only: false,
     }
 }
 
@@ -501,4 +502,39 @@ fn keys_never_offer_or_keep_a_rule() {
         .expect("approved");
     assert_eq!(got.remember, None);
     assert!(!rig.script.cards.lock().unwrap()[0].can_remember);
+}
+
+// T183, AC-221: a gate that lets read-only commands through refuses everything
+// above R0 after the decision, with no card, whatever the mode or the rules.
+#[test]
+fn inline_r0_only_runs_r0_and_refuses_everything_above_it() {
+    let rig = Rig::new(vec![]);
+    for mode in [Mode::Ask, Mode::Auto] {
+        let mut g = gate(mode, &[]);
+        g.r0_only = true;
+        assert!(rig.run(&g, &call("uname -a", None)).is_ok(), "{mode:?}");
+        for command in ["systemctl restart sshd", "reboot", "rm -rf /", "sudo ls"] {
+            let why = rig
+                .run(&g, &call(command, Some("none")))
+                .expect_err(command);
+            assert_eq!(why, Rejection::InlineR0Only, "{mode:?} {command}");
+        }
+    }
+    let mut g = gate(Mode::Observe, &[]);
+    g.r0_only = true;
+    let why = rig.run(&g, &call("uname -a", None)).expect_err("observe");
+    assert_eq!(why, Rejection::ObserveMode);
+    assert_eq!(rig.script.asked.load(Ordering::SeqCst), 0, "no card");
+}
+
+#[test]
+fn inline_r0_only_refusal_is_audited_and_names_no_byte_sent() {
+    let rig = Rig::new(vec![]);
+    let mut g = gate(Mode::Auto, &[]);
+    g.r0_only = true;
+    let _ = rig.run(&g, &call("reboot", Some("none")));
+    let types = rig.log.types();
+    assert!(types.contains(&EventType::ActionProposed));
+    assert_eq!(types.last(), Some(&EventType::ActionRejected));
+    assert!(!types.contains(&EventType::ActionApproved));
 }

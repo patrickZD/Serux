@@ -38,6 +38,10 @@ pub struct Gate<'a> {
     pub console_kind: &'a str,
     pub rules: &'a [Rule],
     pub profile: &'a [ProfileRule],
+    /// The inline chat runs read-only commands only (DESIGN.md 4.9.17 (c)): after the
+    /// decision, anything above R0 is refused with no card. The mode and the rules
+    /// still decide first, so `observe` and a deny rule keep their own reasons.
+    pub r0_only: bool,
 }
 
 impl Gate<'_> {
@@ -387,6 +391,11 @@ pub async fn approve(
     };
     trail.proposed(proposal)?;
     trail.decided(gate, &decision)?;
+    let observed = matches!(decision.verdict, Verdict::Deny(DenyReason::ObserveMode));
+    if gate.r0_only && decision.risk != Risk::R0 && !observed {
+        trail.rejected(Actor::System, "system", Some("inline_r0_only"));
+        return Err(Rejection::InlineR0Only);
+    }
     if let Verdict::Deny(why) = &decision.verdict {
         trail.rejected(Actor::System, "system", Some(deny_label(why)));
         return Err(rejection_for(why, gate));

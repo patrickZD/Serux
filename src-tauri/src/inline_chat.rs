@@ -24,9 +24,11 @@ use crate::conversation_hub::Key;
 use crate::conversation_sink::{AppSink, ConversationFiles};
 use crate::device_session::DeviceSessions;
 
-/// The app's environment with a conversation directory of its own. It has no
-/// terminals, SSH connections or login source: even a call the loop let through
-/// would find nothing to run on (defence in depth behind `ToolScope`).
+/// The app's environment with a conversation directory of its own. It has the
+/// terminals and SSH connections, for `run_command` of read-only (R0) commands
+/// only (DESIGN.md 4.9.17 (c)), and no login source: `login` and `send_keys`
+/// are not offered and would find nothing to use (defence in depth behind
+/// `ToolScope`).
 struct InlineEnv {
     base: Arc<dyn Env>,
     files: Arc<ConversationFiles>,
@@ -70,6 +72,15 @@ impl Env for InlineEnv {
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         self.base.vault()
+    }
+    fn terminals(&self) -> Option<&crate::terminal::Sessions> {
+        self.base.terminals()
+    }
+    fn ssh(&self) -> Option<&crate::ssh_commands::SshConnections> {
+        self.base.ssh()
+    }
+    fn r0_only(&self) -> bool {
+        true
     }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
@@ -135,7 +146,7 @@ impl InlineChat {
         let outbound = Arc::new(AppOutbound::new(env.clone()));
         let sink = Arc::new(AppSink::new(env));
         let conversation =
-            Conversation::with_scope(handle, outbound, providers, sink, ToolScope::ReadAndWeb);
+            Conversation::with_scope(handle, outbound, providers, sink, ToolScope::InlineRun);
         Self {
             files,
             conversation,

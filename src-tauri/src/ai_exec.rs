@@ -299,6 +299,7 @@ impl AiExec {
             console_kind: LINUX_SHELL,
             rules: &rules,
             profile,
+            r0_only: self.env.r0_only(),
         };
         let action_id = fresh_action_id();
         let conversation = self.conversation_id();

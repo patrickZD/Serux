@@ -240,6 +240,9 @@ pub enum ToolScope {
     #[default]
     Full,
     ReadAndWeb,
+    /// `ReadAndWeb` plus `run_command`, which the app lets through only when it is
+    /// R0 (DESIGN.md 4.9.17 (c)). The inline chat under a terminal selection.
+    InlineRun,
 }
 
 impl ToolScope {
@@ -250,6 +253,7 @@ impl ToolScope {
             Self::Full => true,
             // The inline chat does not load Skills or ask questions either
             // (DESIGN.md 4.9.16).
+            Self::InlineRun => name == "run_command" || Self::ReadAndWeb.offers(name),
             Self::ReadAndWeb => {
                 !crate::tool_loop::is_exec_tool(name) && !matches!(name, "load_skill" | "ask_user")
             }

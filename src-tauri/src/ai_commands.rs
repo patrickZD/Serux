@@ -103,6 +103,10 @@ pub trait Env: Send + Sync + 'static {
     fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
         None
     }
+    /// The inline chat runs read-only (R0) commands only (DESIGN.md 4.9.17 (c)).
+    fn r0_only(&self) -> bool {
+        false
+    }
     /// Where the output of an exec action is copied for the mirror strip (DESIGN.md 3.1.20).
     /// `None` means nothing is shown; the action and its record are the same either way.
     fn mirror(&self) -> Option<&crate::exec_mirror::MirrorFeed> {

@@ -1322,6 +1322,9 @@ mod ai_exec_e2e;
 #[path = "inline_chat_e2e.rs"]
 mod inline_chat_e2e;
 
+#[path = "inline_exec_e2e.rs"]
+mod inline_exec_e2e;
+
 #[path = "conversation_hub_tests.rs"]
 mod conversation_hub_tests;
 

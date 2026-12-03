@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.1-2";
+pub const PROMPT_VERSION: &str = "0.3.1-3";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -111,6 +111,20 @@ headings, tables or bold, and write an address as the bare URL.
     };
 }
 
+macro_rules! inline_run_rules {
+    () => {
+        "\
+- This conversation is a small box under the FAE's terminal. You can read the \
+device's terminal and run read-only commands with run_command. Serux sends a \
+command only when it is read-only; any other command is refused and nothing is \
+sent, so write it as advice. The FAE can move this conversation to the side \
+panel and run it there. There is no approval card in this box.
+- The box shows plain text and about ten lines. Answer briefly, with no \
+headings, tables or bold, and write an address as the bare URL.
+"
+    };
+}
+
 /// Added when the conversation offers `web_search` and `web_fetch` (DESIGN.md
 /// 4.9.14). Fixed text: the same bytes for the whole conversation.
 macro_rules! web_rules {
@@ -158,6 +172,14 @@ pub const SYSTEM_PROMPT_INLINE_WEB: &str = concat!(base_prompt!(), inline_rules!
 /// The inline chat without them: web search is not set up.
 pub const SYSTEM_PROMPT_INLINE_NO_WEB: &str =
     concat!(base_prompt!(), inline_rules!(), no_web_rule!());
+
+/// The inline chat that may run read-only commands, with the web tools.
+pub const SYSTEM_PROMPT_INLINE_RUN_WEB: &str =
+    concat!(base_prompt!(), inline_run_rules!(), web_rules!());
+
+/// The same without them: web search is not set up.
+pub const SYSTEM_PROMPT_INLINE_RUN_NO_WEB: &str =
+    concat!(base_prompt!(), inline_run_rules!(), no_web_rule!());
 
 /// One connection of the device, as the model is told about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -421,9 +443,9 @@ mod tests {
     fn the_prompt_version_names_the_release_of_the_execution_rules() {
         // 0.3.0-4 added the "FAE's own computer" rule, 0.3.0-5 the Beijing time rule,
         // 0.3.0-6 the console wake-up rule, 0.3.0-7 the attached file rule,
-        // 0.3.1-1 the Skill rule and `load_skill`, 0.3.1-2 the `ask_user` rule
-        // (DESIGN.md 4.9.3).
-        assert_eq!(PROMPT_VERSION, "0.3.1-2");
+        // 0.3.1-1 the Skill rule and `load_skill`, 0.3.1-2 the `ask_user` rule,
+        // 0.3.1-3 the inline chat that runs read-only commands (DESIGN.md 4.9.3).
+        assert_eq!(PROMPT_VERSION, "0.3.1-3");
     }
 
     #[test]

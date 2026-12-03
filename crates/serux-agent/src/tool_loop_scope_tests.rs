@@ -139,3 +139,37 @@ fn scope_load_skill_named_in_the_inline_chat_is_refused() {
     assert_eq!(results[0].1, crate::tool_loop::NOT_OFFERED_TEXT);
     assert!(results[0].2);
 }
+
+// T183, AC-221: the inline chat that may run read-only commands offers
+// `run_command` and nothing else that acts on a device.
+#[test]
+fn scope_inline_run_offers_run_command_but_no_other_execution_tool() {
+    use crate::conversation::ToolScope;
+    assert!(ToolScope::InlineRun.offers("run_command"));
+    assert!(ToolScope::InlineRun.offers("read_terminal"));
+    for name in [
+        "read_action_output",
+        "send_keys",
+        "login",
+        "wait_for",
+        "request_user_action",
+        "load_skill",
+        "ask_user",
+    ] {
+        assert!(!ToolScope::InlineRun.offers(name), "{name}");
+    }
+    // The read-only aside scope still has no execution tool.
+    assert!(!ToolScope::ReadAndWeb.offers("run_command"));
+}
+
+#[test]
+fn scope_inline_run_prompt_says_only_read_only_commands_run() {
+    for prompt in [
+        crate::prompt::SYSTEM_PROMPT_INLINE_RUN_WEB,
+        crate::prompt::SYSTEM_PROMPT_INLINE_RUN_NO_WEB,
+    ] {
+        assert!(prompt.contains("run_command"), "{prompt}");
+        assert!(prompt.contains("read-only"), "{prompt}");
+        assert!(prompt.contains("side panel"), "{prompt}");
+    }
+}

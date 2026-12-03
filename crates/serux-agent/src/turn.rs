@@ -14,7 +14,8 @@ use crate::events::{Card, ErrorKind, TurnError};
 use crate::ports::{Refusal, Resolved, TurnCtx, TurnPort};
 use crate::prompt::{
     self, ResolvedRef, PROMPT_VERSION, SYSTEM_PROMPT, SYSTEM_PROMPT_INLINE_NO_WEB,
-    SYSTEM_PROMPT_INLINE_WEB, SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
+    SYSTEM_PROMPT_INLINE_RUN_NO_WEB, SYSTEM_PROMPT_INLINE_RUN_WEB, SYSTEM_PROMPT_INLINE_WEB,
+    SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB,
 };
 use crate::skill_load::{self, LoadFail, Via};
 use crate::state::{Phase, TurnStep, UserInput};
@@ -387,12 +388,14 @@ fn build_request(
     // cached prefix, and one with them keeps its own for the whole chat.
     // An analysis-only endpoint takes no tools, so web search is not something
     // that could be set up for it and the prompt says nothing about it.
-    let inline = shared.scope == ToolScope::ReadAndWeb;
-    req.system = Some(Redacted::fixed(match (res.tools, res.web_tools, inline) {
-        (true, true, false) => SYSTEM_PROMPT_WEB,
-        (true, false, false) => SYSTEM_PROMPT_NO_WEB,
-        (true, true, true) => SYSTEM_PROMPT_INLINE_WEB,
-        (true, false, true) => SYSTEM_PROMPT_INLINE_NO_WEB,
+    let scope = shared.scope;
+    req.system = Some(Redacted::fixed(match (res.tools, res.web_tools, scope) {
+        (true, true, ToolScope::Full) => SYSTEM_PROMPT_WEB,
+        (true, false, ToolScope::Full) => SYSTEM_PROMPT_NO_WEB,
+        (true, true, ToolScope::ReadAndWeb) => SYSTEM_PROMPT_INLINE_WEB,
+        (true, false, ToolScope::ReadAndWeb) => SYSTEM_PROMPT_INLINE_NO_WEB,
+        (true, true, ToolScope::InlineRun) => SYSTEM_PROMPT_INLINE_RUN_WEB,
+        (true, false, ToolScope::InlineRun) => SYSTEM_PROMPT_INLINE_RUN_NO_WEB,
         (false, _, _) => SYSTEM_PROMPT,
     }));
     req.max_tokens = MAX_OUTPUT_TOKENS;

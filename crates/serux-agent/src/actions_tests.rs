@@ -88,6 +88,7 @@ fn every_rejection_is_an_error_named_by_its_kind() {
         (Rejection::NoSuchConnection, "no_such_connection"),
         (Rejection::Busy, "busy"),
         (Rejection::RollbackRequired, "rollback_required"),
+        (Rejection::InlineR0Only, "inline_r0_only"),
     ];
     for (rejection, kind) in cases {
         let out = rejection_output(&rejection);

@@ -169,6 +169,7 @@ impl AiExec {
             console_kind: LINUX_SHELL,
             rules: &rules,
             profile: &[],
+            r0_only: false,
         };
         let action_id = crate::ai_exec::fresh_action_id();
         let conversation = self.conversation_id();
@@ -272,6 +273,7 @@ impl AiExec {
             console_kind: LINUX_SHELL,
             rules: &rules,
             profile: &[],
+            r0_only: false,
         };
         let action_id = crate::ai_exec::fresh_action_id();
         let conversation = self.conversation_id();

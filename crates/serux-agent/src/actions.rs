@@ -59,6 +59,8 @@ pub enum Rejection {
     UserCancelled,
     /// This tool cannot run here now; the word names what is missing.
     Unavailable(String),
+    /// The inline chat runs read-only (R0) commands only (DESIGN.md 4.9.17 (c)).
+    InlineR0Only,
 }
 
 /// Result when the app offers no execution for this turn.
@@ -167,6 +169,7 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         Rejection::RejectedByUser(reason) => {
             format!("错误：rejected_by_user。用户拒绝了这条命令，理由：{reason}。命令未发送。")
         }
+        Rejection::InlineR0Only => "错误：inline_r0_only。这个对话框只能执行只读（R0）命令，这条命令未发送。需要改动设备的命令请写成建议，转到 AI 对话后再运行。".to_owned(),
         Rejection::ObserveMode => {
             "错误：observe_mode。当前是观察模式，不能执行命令，命令未发送。".to_owned()
         }
