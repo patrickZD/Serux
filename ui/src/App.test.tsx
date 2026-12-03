@@ -193,6 +193,11 @@ vi.mock("./ai/api", async (orig) => {
   // The real commands need Tauri. The fake has an endpoint, so the box shows.
   return { ...real, liveAiApi: createFakeAi() };
 });
+vi.mock("./terminal/mirrorApi", async (orig) => {
+  const real = await orig<typeof import("./terminal/mirrorApi")>();
+  // The real listener needs Tauri; here nothing is ever pushed.
+  return { ...real, liveMirrorApi: real.idleMirrorApi };
+});
 vi.mock("./settings/storageApi", () => ({
   storageUsage: async () => {
     h.usageCalls += 1;
@@ -669,6 +674,19 @@ describe("App after a reload", () => {
       const withAttach = h.panelProps.filter((p) => p.hasAttach).map((p) => p.connectionId);
       expect(new Set(withAttach)).toEqual(new Set(["com:n60-com", "ssh:n60-ssh"]));
     });
+  });
+
+  it("gives the bottom panel to an SSH tab only (DESIGN.md 3.1.20)", async () => {
+    await ready();
+    h.sessions = [view(), view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })];
+
+    render(<App />);
+
+    const ssh = await screen.findByRole("tab", { name: /n60-ssh/ });
+    fireEvent.click(ssh);
+    await waitFor(() => expect(screen.getAllByRole("region", { name: "AI" })).toHaveLength(1));
+    fireEvent.click(screen.getByRole("tab", { name: /n60-com/ }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "AI" })).toBeNull());
   });
 
   it("follows a status change that arrives as an event", async () => {

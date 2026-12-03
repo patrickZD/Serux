@@ -252,6 +252,14 @@
   flex-direction: column;
 }
 
+/* The terminal takes what the bottom panel of an SSH tab leaves (DESIGN.md 3.1.20). */
+.srx-shell__term {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .srx-shell__pane[hidden] {
   display: none;
 }

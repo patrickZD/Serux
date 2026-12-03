@@ -35,7 +35,7 @@ export function readWidth(key: string, range: Range): number {
   return range.def;
 }
 
-function writeWidth(key: string, value: number): void {
+export function writeWidth(key: string, value: number): void {
   try {
     localStorage.setItem(key, String(Math.round(value)));
   } catch {

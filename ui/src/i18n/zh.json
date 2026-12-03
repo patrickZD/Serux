@@ -1225,6 +1225,17 @@
     },
     "modeTip": "权限模式 · 决定 AI 是否可以直接向设备发字节"
   },
+  "mirror": {
+    "title": "AI",
+    "expand": "展开底部面板",
+    "collapse": "收起底部面板",
+    "resize": "调整底部面板高度",
+    "waiting": "等待你在侧栏批准，还没有发往设备",
+    "summary": "本轮 {{total}} 条命令",
+    "openTurn": "展开本轮",
+    "closeTurn": "收起本轮",
+    "seconds": "{{value}} 秒"
+  },
   "closeConfirm": {
     "titleTab": "关闭会话",
     "titleExit": "退出 Serux",

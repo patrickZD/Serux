@@ -73,6 +73,8 @@ import {
   type ByteSink,
   type TerminalConnection,
 } from "./terminal/channel";
+import { BottomPanel } from "./terminal/BottomPanel";
+import { liveMirrorApi } from "./terminal/mirrorApi";
 import { TerminalPanel, type AttachConnection, type TerminalCommands } from "./terminal/TerminalPanel";
 import { StatsStore } from "./terminal/connectionStats";
 import { instrumentAttach } from "./terminal/instrument";
@@ -901,6 +903,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             hidden={tab.connectionId !== shell.selected}
             onKeyDownCapture={ended ? endedKeys(tab.connectionId, tab.kind === "local") : undefined}
           >
+            <div className="srx-shell__term">
             <TerminalPanel
               key={`${tab.connectionId}#${reopened[tab.connectionId] ?? 0}`}
               connectionId={tab.connectionId}
@@ -923,6 +926,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
               inlineChat={inlineChat}
             />
+            </div>
+            {tab.kind === "ssh" && (
+              <BottomPanel
+                connectionId={tab.connectionId}
+                store={aiStore}
+                api={liveMirrorApi}
+                onStop={() => void stopAiTurn.current?.()}
+              />
+            )}
             {ended && tab.kind === "local" && (
               <LocalEnded
                 exitCode={tab.exitCode ?? null}

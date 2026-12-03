@@ -131,7 +131,9 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-app exec_output`（测试 SSH 服务器，含 10 MB 输出和 sudo 用例）；`GATE`。
   - 依赖：C0。文件：`src-tauri/src/ai_exec.rs`、`src-tauri/src/`（新的发送器）、测试。规模：M。
 
-- [ ] **T170 底部面板与镜像条（AC-212 界面部分）**
+- [x] **T170 底部面板与镜像条（AC-212 界面部分）**
+  - 完成记录：`ui/src/terminal/` 新增 `tailLines.ts`（`TailBuffer`，去控制序列，CR 和 CRLF，只留最后 20 行）、`mirrorRows.ts`（按连接和 exec 通道筛动作行，按轮分组，汇总）、`mirrorApi.ts`（`ai-exec-output` 监听）、`MirrorStrip.tsx`、`BottomPanel.tsx`（折叠、拖动高度、`serux.layout.bottomHeight`）、`bottomPanel.css`；`App.tsx` 只给 SSH 标签挂面板；i18n `mirror.*`。运行中的输出按 `callId` 对到对话里的那一行，文字只写进 DOM（回调 ref 加 `requestAnimationFrame`），不进 React state。通道从调用输入判断：SSH 连接上 `channel` 缺省或为 `exec` 是 exec 通道。`GATE`（typecheck、lint、`npm test` 3457 条、contrast、i18n、licenses）通过。
+  - 未做：截图对照图 25（需要在应用里看）；T168 的"在镜像条里看"接线；运行中输出的 10 MB 手动终端不变慢只由 T169 的有界缓冲保证，没有前端压测。面板只在 SSH 标签有，本机和串口标签没有，由 `App.test.tsx` 覆盖。
   - 验收：SSH 标签的终端下方有可折叠的底部面板，只有“AI”一页，高度可拖动并记在 `localStorage`；每个 exec 动作一行（状态、命令、开始时间、耗时），运行中的动作实时显示最后 `<MIRROR_TAIL_LINES>` 行输出；等待审批的动作写“等待你在侧栏批准，还没有发往设备”；一轮结束后收成汇总行，能展开；输出去控制序列、按纯文本显示，不进 React state；停止按钮和 `ai.stop` 相同；串口和 SSH 终端通道的标签没有这个面板；FAE 的 SSH 终端没有多收到任何字节。
   - Verify：`npm test -- MirrorStrip BottomPanel TerminalPanel`；截图对照图 25；`GATE`（前端）。
   - 依赖：T169。文件：`ui/src/terminal/`（新组件）、`ui/src/terminal/TerminalPanel.tsx`、`ui/src/i18n/*.json`、测试。规模：M。

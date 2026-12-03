@@ -1225,6 +1225,17 @@
     },
     "modeTip": "Permission mode · decides whether the AI may send bytes to the device directly"
   },
+  "mirror": {
+    "title": "AI",
+    "expand": "Expand the bottom panel",
+    "collapse": "Collapse the bottom panel",
+    "resize": "Resize the bottom panel",
+    "waiting": "Waiting for you to approve in the sidebar. Not sent to the device yet",
+    "summary": "{{total}} commands this turn",
+    "openTurn": "Show this turn",
+    "closeTurn": "Hide this turn",
+    "seconds": "{{value}} s"
+  },
   "closeConfirm": {
     "titleTab": "Close session",
     "titleExit": "Quit Serux",
