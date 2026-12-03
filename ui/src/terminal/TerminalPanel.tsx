@@ -324,8 +324,21 @@ export function TerminalPanel({
       }
     };
     container.addEventListener("paste", onPaste, true);
+    // The menu is for the right mouse button only (maintainer 2026-12-03: it came up while typing,
+    // with the mouse untouched). A `contextmenu` the keyboard makes (the Menu key, Shift+F10) has no
+    // right button press before it, so a press is what allows one menu. Capture phase: xterm's own
+    // mouse handling does not get to hide the press.
+    let rightPressed = false;
+    const onMouseDown = (event: MouseEvent) => {
+      rightPressed = event.button === 2;
+    };
+    container.addEventListener("mousedown", onMouseDown, true);
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
+      if (!rightPressed) {
+        return;
+      }
+      rightPressed = false;
       const panel = panelRef.current?.getBoundingClientRect();
       setMenu({
         x: event.clientX - (panel?.left ?? 0),
@@ -437,6 +450,7 @@ export function TerminalPanel({
       disposed = true;
       container.removeEventListener("paste", onPaste, true);
       container.removeEventListener("contextmenu", onContextMenu);
+      container.removeEventListener("mousedown", onMouseDown, true);
       unbindBar();
       window.removeEventListener("resize", onWindowResize);
       boxObserver?.disconnect();

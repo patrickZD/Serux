@@ -1234,11 +1234,12 @@ describe("TerminalPanel copy, paste and menu (DESIGN.md 3.1.10)", () => {
 
   const key = (k: string, mods: KeyboardEventInit = {}) =>
     h.terms[0]?.keyHandler?.(new KeyboardEvent("keydown", { key: k, ...mods }));
-  const openMenu = () =>
-    fireEvent.contextMenu(document.querySelector('[data-testid="terminal"]') as HTMLElement, {
-      clientX: 20,
-      clientY: 30,
-    });
+  const screenEl = () => document.querySelector('[data-testid="terminal"]') as HTMLElement;
+  // A real right click: the button goes down, then the browser sends `contextmenu`.
+  const openMenu = () => {
+    fireEvent.mouseDown(screenEl(), { button: 2, clientX: 20, clientY: 30 });
+    fireEvent.contextMenu(screenEl(), { button: 2, clientX: 20, clientY: 30 });
+  };
 
   it("copies the selection on Ctrl+C instead of sending it, and clears the selection", async () => {
     render(<TerminalPanel connectionId="a" />);
@@ -1259,6 +1260,41 @@ describe("TerminalPanel copy, paste and menu (DESIGN.md 3.1.10)", () => {
     expect(key("v", { ctrlKey: true })).toBe(false);
     expect(key("Insert", { shiftKey: true })).toBe(false);
     expect(clip.readText).not.toHaveBeenCalled();
+  });
+
+  // Maintainer 2026-12-03: the menu came up while typing, with the mouse untouched. A keyboard
+  // `contextmenu` (the Menu key, Shift+F10) has no right button press before it.
+  it("does not open the menu for a contextmenu event that no right button press led to", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    fireEvent.contextMenu(screenEl(), { clientX: 0, clientY: 0 });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("does not open the menu for a left button press followed by contextmenu", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    fireEvent.mouseDown(screenEl(), { button: 0, clientX: 20, clientY: 30 });
+    fireEvent.contextMenu(screenEl(), { clientX: 20, clientY: 30 });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("lets one right button press open one menu: a later contextmenu with no new press does not", async () => {
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    openMenu();
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.contextMenu(screenEl(), { clientX: 5, clientY: 5 });
+
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("opens the menu on a right click, with copy off when nothing is selected", async () => {
