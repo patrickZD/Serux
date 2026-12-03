@@ -1034,6 +1034,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           collapsed={aiCollapsed}
           onToggle={() => setAiCollapsed((c) => !c)}
           onJumpReference={refs.goTo}
+          onJumpTerminal={refs.goToText}
           focusInput={refs.focusInput}
           onFocusDone={refs.focusDone}
           registerStop={registerStop}

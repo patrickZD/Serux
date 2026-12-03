@@ -8,6 +8,7 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
+import { LiveTimeline } from "./LiveTimeline";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
 import { liveAttachApi, type AttachApi } from "./attachApi";
@@ -74,6 +75,11 @@ export interface AiPanelProps {
   onReferencesChange?: (next: ReferenceCard[]) => void;
   /** Takes the person to the quoted text in its terminal; `false` when there is no such terminal. */
   onJumpReference?: (card: ReferenceCard) => boolean;
+  /**
+   * The task timeline's "Go to terminal": shows the tab of `connection` and finds `text` in it;
+   * `false` when that tab is not open. Given only for a tab whose actions are typed in its terminal.
+   */
+  onJumpTerminal?: (connection: string, text: string) => boolean;
   /** The person asked to put the cursor in the box (Ask AI). */
   focusInput?: boolean;
   onFocusDone?: () => void;
@@ -416,6 +422,13 @@ export function AiPanel(props: AiPanelProps) {
   const [risks, setRisks] = useState<RiskByCall>({});
   useEffect(() => setRisks((known) => rememberRisks(known, approvals.cards)), [approvals.cards]);
   const task = useMemo(() => currentTaskOf(conv.chat?.items ?? [], risks), [conv.chat?.items, risks]);
+  const jumpTerminal = props.onJumpTerminal;
+  const key = conv.convKey;
+  const terminalJump =
+    jumpTerminal === undefined || key === null ? undefined : (command: string) => void jumpTerminal(key, command);
+  // The step row of an item carries `data-item` (ToolCard, MessageList); optional call: jsdom has none.
+  const jumpToStep = (itemId: number) =>
+    panelRef.current?.querySelector(`[data-item="${itemId}"]`)?.scrollIntoView?.({ block: "center" });
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -545,7 +558,16 @@ export function AiPanel(props: AiPanelProps) {
               task={task}
               target={conv.convKey === null ? null : (props.connectionName?.(conv.convKey) ?? null)}
               onStop={() => void conv.stop()}
-            />
+            >
+              <LiveTimeline
+                items={conv.chat?.items ?? []}
+                awaiting={approvals.awaitingCalls}
+                risks={risks}
+                onJumpChat={jumpToStep}
+                onCopy={(command) => void navigator.clipboard?.writeText(command)}
+                onJumpTerminal={terminalJump}
+              />
+            </CurrentTaskRow>
           )}
           <Composer
             conv={conv}

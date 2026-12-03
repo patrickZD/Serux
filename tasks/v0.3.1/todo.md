@@ -112,10 +112,11 @@ product_version: v0.3.1
   - 依赖：C0、T156。文件：`ui/src/ai/`（新组件）、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/chatState.ts`、`ui/src/i18n/*.json`、测试。规模：M。
   - 完成记录（2026-12-03）：`currentTask.ts` 从最后一条用户消息之后的条目推出本轮 Skill 名和在途动作（`run_command`、`send_keys`、`login`），`CurrentTaskRow.tsx` 画这一行，只在 `conv.running` 时挂在 `AiPanel` 的输入框上方。风险等级没有加字段：窗口按 `callId` 记住审批卡片带来的等级（卡片关闭后保留），没开过卡片的动作在运行中不显示风险，结束后从 `判定：` 行补上。已用时间由窗口按秒计。行内停止按钮的可访问名是“停止当前任务”，调用 `conv.stop()`，和输入区按钮是同一个命令。`chatState` 没有新增字段。未做：真实窗口对照图 5 的截图。停止后换成 `StopSummary` 沿用 v0.3 的逻辑，未改。
 
-- [ ] **T168 任务时间线（AC-208、AC-44、AC-19 的时间线部分）**
+- [ ] **T168 任务时间线（AC-208、AC-44、AC-19 的时间线部分）**（AC-44 未完成，见完成记录，所以不勾）
   - 验收：“当前任务”一行能展开，按时间列出本轮的 Skill 加载、动作、引用、`request_user_action`、问题卡片；动作行显示命令、目标、风险等级、判定、状态、退出码、耗时，不重复显示输出；悬停有“复制命令”“跳到对话”，串口和 SSH 终端通道的动作另有“跳到终端”，SSH exec 动作按 PD1 处理；标题带本轮的 Skill 名；断开重连、关窗口重开后重建的结果和运行时一致；`observe` 下点“执行”的命令也出现在时间线（AC-44）。
   - Verify：`npm test -- TaskTimeline chatState resume`；`cargo test -p serux-app resume_timeline`（重建一致）；`GATE`。
   - 依赖：T167、T162、T164。文件：`ui/src/ai/`、`ui/src/terminal/jump.ts`、`ui/src/i18n/*.json`、测试。规模：M。
+  - 完成记录（2026-12-03，部分）：`taskTimeline.ts` 从最后一条用户消息起的条目推出 Skill 加载、动作、引用、`request_user_action`、问题卡片五类行，每行只有摘要，不含输出和引用内容；动作行带命令、风险等级、判定、状态、退出码（没有就不显示，RL-09）、耗时。`TaskTimelineList.tsx` 画列表，挂在“当前任务”行的展开开关下，标题带 Skill 名。悬停有“复制命令”“跳到对话”（滚到 `data-item` 的步骤行）“跳到终端”（`useReferences.goToText`，按命令文字找终端里最新一行；本地终端的标签没有 key，不提供）。“跳到终端”按维护者 2026-12-03 的决定按标签类型判断：串口、SSH 标签都提供，找不到行时终端那边不动。**未做：** (1) AC-44：observe 下点“执行”只返回 `ClickReply`，不写 `Item`，时间线推不出这条命令；要做得先改 `chat.jsonl` 的格式（Ask first）。(2) “在镜像条里看”依赖 T170 的底部面板。(3) `resume_timeline` 的 Rust 测试：时间线只读 `Item`，重建一致靠 `resume` 现有的条目重建，窗口侧没有单独的重建逻辑，所以没有新增 Rust 测试。(4) 回合结束后时间线随“当前任务”一起收起。(5) 真实窗口对照图 5 的截图。
 
 ### 检查点 C3（T168 之后）
 

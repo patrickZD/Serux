@@ -822,6 +822,35 @@
     "send": "Send",
     "stop": "Stop",
     "stopInterrupt": "Stop and interrupt",
+    "timeline": {
+      "title": "Task timeline",
+      "titleWith": "Task timeline · {{skills}}",
+      "skill": "Skill {{name}}",
+      "exit": "exit {{code}}",
+      "seconds": "{{value}} s",
+      "copy": "Copy command",
+      "jumpChat": "Go to conversation",
+      "jumpTerminal": "Go to terminal",
+      "source": {
+        "record": "Terminal record",
+        "text": "Selected text",
+        "file": "File",
+        "image": "Image"
+      },
+      "userAction": {
+        "waiting": "Waiting for you",
+        "done": "Done",
+        "failed": "Not done"
+      },
+      "question": {
+        "waiting": "Waiting for your answer",
+        "answered": "Answered",
+        "skipped": "Skipped",
+        "stopped": "Stopped",
+        "superseded": "Model changed",
+        "unknown": "Result unknown"
+      }
+    },
     "currentTask": {
       "title": "Current task",
       "stop": "Stop current task"

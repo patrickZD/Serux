@@ -36,7 +36,8 @@ function thisTurn(items: readonly Item[]): readonly Item[] {
   return items;
 }
 
-function skillOf(item: Item): string | null {
+/** The Skill a notice or a `load_skill` result names; `null` for any other item. */
+export function skillOf(item: Item): string | null {
   if (item.kind === "notice" && item.notice === "skill_loaded") {
     return loadedRowOfNotice(item.text)?.name ?? null;
   }

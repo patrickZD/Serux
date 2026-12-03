@@ -56,26 +56,37 @@ export function useReferences(opts: {
     [reveal, list],
   );
 
-  /** `false` when the card's connection is not open any more. */
-  const goTo = useCallback(
-    (card: ReferenceCard): boolean => {
-      if (!hasConnection(card.connection)) {
+  /** Show the tab and ask it to find a row; `false` when the connection is not open any more. */
+  const request = useCallback(
+    (connection: string, text: string, atMs: number | null, rows: number): boolean => {
+      if (!hasConnection(connection)) {
         return false;
       }
-      select(card.connection);
-      const at = Date.parse(card.fromTime);
-      setJump((prev) => ({
-        connection: card.connection,
-        text: card.firstRow,
-        atMs: Number.isNaN(at) ? null : at,
-        rows: card.lines.length,
-        nonce: (prev?.nonce ?? 0) + 1,
-      }));
+      select(connection);
+      setJump((prev) => ({ connection, text, atMs, rows, nonce: (prev?.nonce ?? 0) + 1 }));
       return true;
     },
     [hasConnection, select],
   );
 
+  /** `false` when the card's connection is not open any more. */
+  const goTo = useCallback(
+    (card: ReferenceCard): boolean => {
+      const at = Date.parse(card.fromTime);
+      return request(card.connection, card.firstRow, Number.isNaN(at) ? null : at, card.lines.length);
+    },
+    [request],
+  );
+
+  /**
+   * The task timeline's "Go to terminal": only the command text is known, no time and no record
+   * line, so the newest row that holds it is taken (`findJumpLine` without a time).
+   */
+  const goToText = useCallback(
+    (connection: string, text: string): boolean => request(connection, text, null, 1),
+    [request],
+  );
+
   const focusDone = useCallback(() => setFocusInput(false), []);
-  return { cards, setCards, add, goTo, jump, focusInput, focusDone };
+  return { cards, setCards, add, goTo, goToText, jump, focusInput, focusDone };
 }

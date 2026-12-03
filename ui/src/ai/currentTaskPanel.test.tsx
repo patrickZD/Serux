@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { AiPanel } from "./AiPanel";
 import type { ApprovalEvent } from "./approval";
 import type { Item } from "./api";
+import { createConversationStore } from "./conversationStore";
 import { createFakeAi, type FakeAi } from "./fakeApi";
 
 // DESIGN.md 3.6.4, AC-207: the row above the box follows the action in flight, keeps the level a
@@ -129,11 +130,82 @@ describe("AiPanel: current task row", () => {
       api.emit({ type: "item_started", item: call(2, "running", "uptime") });
     });
     const before = api.calls.filter((c) => c.startsWith("stop")).length;
-    const stop = row()?.querySelector("button");
+    const stop = screen.getByRole("button", { name: "Stop current task" });
     expect(stop).toBeTruthy();
     await act(async () => {
       fireEvent.click(stop as HTMLElement);
     });
     expect(api.calls.filter((c) => c.startsWith("stop")).length).toBe(before + 1);
+  });
+});
+
+describe("AiPanel: task timeline", () => {
+  const toggle = () => screen.getByRole("button", { name: /Task timeline/ });
+
+  it("is folded until the row is opened, and lists the turn's actions", async () => {
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({ type: "item_started", item: call(2, "running", "uptime") });
+    });
+    expect(screen.queryByRole("list", { name: /Task timeline/ })).toBeNull();
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("list", { name: /Task timeline/ }).textContent).toContain("uptime");
+  });
+
+  it("scrolls the step row of the item into view on Go to conversation", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { api } = await mount();
+    await begin(api);
+    await act(async () => {
+      api.emit({ type: "item_started", item: call(2, "running", "uptime") });
+    });
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Go to conversation" }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect((scroll.mock.contexts[0] as HTMLElement).getAttribute("data-item")).toBe("2");
+  });
+});
+
+describe("AiPanel: task timeline, Go to terminal", () => {
+  async function mountKeyed(jump?: (connection: string, text: string) => boolean) {
+    const api = createFakeAi();
+    render(
+      <AiPanel
+        api={api}
+        store={createConversationStore(api)}
+        convKey="c1"
+        device="thor"
+        deviceName={() => "Thor A"}
+        connectionName={() => "Thor A"}
+        connectionOpen
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => {}}
+        onOpenSettings={() => {}}
+        onJumpTerminal={jump}
+      />,
+    );
+    await screen.findByRole("textbox");
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, "c1");
+      api.emit({ type: "item_started", item: { kind: "user", itemId: 1, text: "go", refs: [] } }, "c1");
+      api.emit({ type: "item_started", item: call(2, "running", "uptime") }, "c1");
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Task timeline/ }));
+  }
+
+  it("sends the tab's connection and the command to the window", async () => {
+    const jump = vi.fn(() => true);
+    await mountKeyed(jump);
+    fireEvent.click(screen.getByRole("button", { name: "Go to terminal" }));
+    expect(jump).toHaveBeenCalledWith("c1", "uptime");
+  });
+
+  it("offers nothing when the window gave no way to jump", async () => {
+    await mountKeyed(undefined);
+    expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
   });
 });

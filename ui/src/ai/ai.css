@@ -2224,8 +2224,8 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   box-sizing: border-box;
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
   margin: 0 10px 6px;
   padding: 4px 8px;
@@ -2282,6 +2282,102 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   align-items: center;
   height: 20px;
   padding: 0 9px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-ai__task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.srx-ai__task-toggle {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-ai__task-toggle::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 3px 0 0 3px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+.srx-ai__task-toggle[aria-expanded="true"]::before {
+  margin-top: 1px;
+  transform: rotate(45deg);
+}
+
+.srx-ai__tl-hd {
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__tl-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 160px;
+  margin: 2px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.srx-ai__tl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.srx-ai__tl-cmd {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--srx-font-mono);
+  color: var(--srx-fg-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__tl-risk {
+  flex: none;
+  padding: 0 5px;
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ai__tl-acts {
+  display: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.srx-ai__tl-row:hover .srx-ai__tl-acts,
+.srx-ai__tl-row:focus-within .srx-ai__tl-acts {
+  display: inline-flex;
+}
+
+.srx-ai__tl-acts button {
+  padding: 0 6px;
   font: inherit;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);

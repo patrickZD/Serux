@@ -822,6 +822,35 @@
     "send": "发送",
     "stop": "停止",
     "stopInterrupt": "停止并中断",
+    "timeline": {
+      "title": "任务时间线",
+      "titleWith": "任务时间线 · {{skills}}",
+      "skill": "Skill {{name}}",
+      "exit": "退出码 {{code}}",
+      "seconds": "{{value}} 秒",
+      "copy": "复制命令",
+      "jumpChat": "跳到对话",
+      "jumpTerminal": "跳到终端",
+      "source": {
+        "record": "终端记录",
+        "text": "选中的文字",
+        "file": "文件",
+        "image": "图片"
+      },
+      "userAction": {
+        "waiting": "等你处理",
+        "done": "已处理",
+        "failed": "未完成"
+      },
+      "question": {
+        "waiting": "等你回答",
+        "answered": "已回答",
+        "skipped": "已跳过",
+        "stopped": "已停止",
+        "superseded": "已换模型",
+        "unknown": "结果未知"
+      }
+    },
     "currentTask": {
       "title": "当前任务",
       "stop": "停止当前任务"

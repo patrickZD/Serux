@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -33,18 +33,32 @@ export function CurrentTaskRow({
   task,
   target,
   onStop,
+  children,
 }: {
   task: CurrentTask;
   /** The tab the action runs on; shown only while an action is in flight. */
   target: string | null;
   onStop: () => void;
+  /** The task timeline; the row then has a toggle that opens it. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const elapsed = useElapsed();
+  const [open, setOpen] = useState(false);
   const action = task.action;
   const level = action?.risk == null ? null : (LEVELS as readonly string[]).includes(action.risk) ? action.risk : "U";
   return (
     <section className="srx-ai__task" role="region" aria-label={t("ai.currentTask.title")}>
+      <div className="srx-ai__task-row">
+      {children !== undefined && (
+        <button
+          type="button"
+          className="srx-ai__task-toggle"
+          aria-expanded={open}
+          aria-label={t("ai.timeline.title")}
+          onClick={() => setOpen((was) => !was)}
+        />
+      )}
       {task.skill !== null && <span className="srx-ai__task-skill">{task.skill}</span>}
       {action !== null && (
         <>
@@ -66,6 +80,8 @@ export function CurrentTaskRow({
         <Icon name="stop" size={11} />
         {t("ai.stop")}
       </button>
+      </div>
+      {open && children}
     </section>
   );
 }
