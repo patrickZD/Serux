@@ -12,6 +12,7 @@ const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
   endpoint: null,
   contextUsed: 0,
   contextLimit: 0,
+  queued: [],
   ...over,
 });
 
@@ -423,5 +424,46 @@ describe("window-side item metadata (time and model)", () => {
     let s = run(fromSnapshot(snapshot()), stream(4, [{ type: "item_started", item: user(1, "q") }]));
     s = run(s, stream(5, [{ type: "reset" }]));
     expect(s.meta).toEqual({});
+  });
+});
+
+describe("the queue of messages typed while a turn runs (DESIGN.md 4.9.17 (d))", () => {
+  const q = (id: number, text: string) => ({ id, text, refs: [] });
+
+  it("takes the queue from a snapshot", () => {
+    const s = fromSnapshot(snapshot({ phase: "streaming", queued: [q(1, "later")] }));
+    expect(s.queued).toEqual([q(1, "later")]);
+  });
+
+  it("shows what the queue holds after each change", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [
+        { type: "queue_changed", queued: [q(1, "a")], returned: [] },
+        { type: "queue_changed", queued: [q(1, "a"), q(2, "b")], returned: [] },
+        { type: "queue_changed", queued: [q(2, "b")], returned: [q(1, "a")] },
+      ]),
+    );
+    expect(s.queued).toEqual([q(2, "b")]);
+  });
+
+  it("is empty after a stop hands the messages back", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming", queued: [q(1, "a")] })),
+      stream(4, [
+        { type: "queue_changed", queued: [], returned: [q(1, "a")] },
+        { type: "turn_stopped", turn: 1 },
+      ]),
+    );
+    expect(s.queued).toEqual([]);
+    expect(s.outcome).toBe("stopped");
+  });
+
+  it("clears with a reset", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming", queued: [q(1, "a")] })),
+      stream(4, [{ type: "reset" }]),
+    );
+    expect(s.queued).toEqual([]);
   });
 });

@@ -147,6 +147,9 @@ pub trait Outbound: Send + Sync {
     /// needs; a failure means nothing is sent.
     /// Blocking (the credential store): the turn calls it on a blocking thread.
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal>;
+    /// A turn started without the window's send: a queued message began it
+    /// (DESIGN.md 4.9.17 (d)). The app starts its list of the turn's actions over.
+    fn turn_started(&self) {}
     /// A redactor for text that is not part of a turn (a resumed history).
     /// Default categories, no custom words. Blocking (the credential store).
     fn resume_redactor(&self) -> Result<Box<dyn Redactor>, Refusal>;

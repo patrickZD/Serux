@@ -155,12 +155,12 @@ describe("AiPanel: conversation", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("again");
   });
 
-  it("keeps the box open while a turn runs (it takes `/` commands) and shows Stop", async () => {
+  it("keeps the box open while a turn runs and shows Stop and Send, which queues (DESIGN.md 4.9.17 (d))", async () => {
     const { api } = await mount();
     await begin(api);
 
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false);
-    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(api.calls).toEqual(["stop"]));
   });

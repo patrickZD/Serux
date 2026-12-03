@@ -696,6 +696,11 @@ impl Outbound for AppOutbound {
         skills_of(&*self.env)
     }
 
+    fn turn_started(&self) {
+        let conv = self.env.conversation().active_id();
+        self.env.sessions().actions().begin_turn(conv.as_deref());
+    }
+
     fn begin_turn(&self, ctx: &TurnCtx) -> Result<Box<dyn TurnPort>, Refusal> {
         let ids = Ids {
             device: ctx.device.clone().unwrap_or_default(),
@@ -1228,6 +1233,28 @@ impl AiState {
         self.attach_owner(&key)
     }
 
+    /// A message typed while a turn runs (DESIGN.md 4.9.17 (d)). It waits in memory;
+    /// `NotRunning` means the turn already ended, so the window sends it as usual.
+    pub fn enqueue_tab(
+        &self,
+        key: &Key,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+    ) -> Result<u64, OpError> {
+        let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
+        let device = self.device_for(key).ok_or(OpError::Closed)?;
+        tab.conversation
+            .enqueue(text, refs, device, confirm_large, confirmed_images)
+    }
+
+    /// The person takes a queued message back.
+    pub fn unqueue_tab(&self, key: &Key, id: u64) -> Result<(), OpError> {
+        let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;
+        tab.conversation.unqueue(id)
+    }
+
     /// A new turn of the tab starts: the list of this turn's actions starts
     /// empty (T142).
     pub(crate) fn begin_turn_of(&self, tab: &Tab) {
@@ -1470,6 +1497,26 @@ mod commands {
     ) -> Result<(), OpError> {
         let confirmed = confirmed_images.unwrap_or_default();
         ai.send_tab_with_skill(&key, text, refs, confirm_large, confirmed, skill)
+    }
+
+    /// A message typed while the turn runs waits in the queue; returns its id.
+    #[tauri::command]
+    pub fn ai_enqueue(
+        key: Option<String>,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        confirmed_images: Option<Vec<String>>,
+        ai: State<'_, AiState>,
+    ) -> Result<u64, OpError> {
+        let confirmed = confirmed_images.unwrap_or_default();
+        ai.enqueue_tab(&key, text, refs, confirm_large, confirmed)
+    }
+
+    /// The person takes a queued message back; the window puts its text in the input box.
+    #[tauri::command]
+    pub fn ai_unqueue(key: Option<String>, id: u64, ai: State<'_, AiState>) -> Result<(), OpError> {
+        ai.unqueue_tab(&key, id)
     }
 
     /// What the next `ai_send` with the same arguments would carry, redacted.

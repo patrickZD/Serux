@@ -380,6 +380,7 @@ describe("a restored conversation", () => {
       endpoint: null,
       contextUsed: 0,
       contextLimit: 1000,
+      queued: [],
     });
     show(state, { names: false });
 
@@ -398,6 +399,7 @@ describe("a restored conversation", () => {
       endpoint: null,
       contextUsed: 0,
       contextLimit: 1000,
+      queued: [],
     });
     const events = [
       { seq: 2, conversation: "c1", type: "item_started", item: read({ state: "generating", summary: "", result: undefined }) },

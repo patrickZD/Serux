@@ -160,6 +160,8 @@ macro_rules! app_handler {
             ai_commands::ai_attach,
             ai_commands::ai_detach,
             ai_commands::ai_send,
+            ai_commands::ai_enqueue,
+            ai_commands::ai_unqueue,
             ai_commands::ai_preview,
             ai_commands::ai_stop,
             ai_commands::ai_retry,

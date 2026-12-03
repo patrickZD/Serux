@@ -46,6 +46,8 @@ function fakeApi() {
       return { snapshot, detach: () => {} };
     }),
     send: vi.fn(async () => {}),
+    enqueue: vi.fn(async () => 1),
+    unqueue: vi.fn(async () => {}),
     preview: vi.fn(async () => Promise.reject(new Error("no"))),
     stop: vi.fn(async () => []),
     retry: vi.fn(async () => {}),

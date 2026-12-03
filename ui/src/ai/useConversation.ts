@@ -12,7 +12,7 @@ import {
   type WebAnswer,
 } from "./api";
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
-import { isRunning, type ChatState } from "./chatState";
+import { emptyChat, isRunning, type ChatState } from "./chatState";
 import { createConversationStore, type ConversationStore } from "./conversationStore";
 import type { Choice } from "./feedback";
 import type { QuestionReply } from "./question";
@@ -44,6 +44,8 @@ export interface Conversation {
     confirmedImages?: string[],
     skill?: string,
   ) => Promise<boolean>;
+  /** The person takes a queued message back; its text returns to the box. */
+  unqueue: (id: number) => Promise<void>;
   /** What `send` would carry, redacted; rejects with `PreviewFailure`. Sends nothing. */
   preview: (text: string, refs?: Reference[]) => Promise<SendPreview>;
   /** With `interrupt` the running command also gets Ctrl-C. */
@@ -124,6 +126,7 @@ type Run = (key: ConvKey, act: () => Promise<void>) => Promise<boolean>;
 type Operations =
   | "preview"
   | "send"
+  | "unqueue"
   | "stop"
   | "retry"
   | "continueSteps"
@@ -137,6 +140,32 @@ type Operations =
   | "answerApproval"
   | "rate";
 
+/**
+ * Queues a message typed while a turn runs. `"ended"` means the turn ended before the backend
+ * took it: the caller sends the message as usual. Any other refusal is the person's to see.
+ */
+async function queue(
+  store: ConversationStore,
+  key: ConvKey,
+  run: Run,
+  enqueue: () => Promise<number>,
+): Promise<boolean | "ended"> {
+  let ended = false;
+  const taken = await run(key, async () => {
+    try {
+      await enqueue();
+    } catch (reason) {
+      if (asOpError(reason).code === "not_running") {
+        ended = true;
+        return;
+      }
+      throw reason;
+    }
+  });
+  store.patch(key, {});
+  return ended ? "ended" : taken;
+}
+
 /** What the panel can do with the conversation of `key`, through the store's commands. */
 function operations(store: ConversationStore, key: ConvKey, device: string | null, run: Run): Pick<Conversation, Operations> {
   const api = store.api;
@@ -148,6 +177,15 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
       if (text.trim() === "" && skill === undefined) {
         return false;
       }
+      const running = isRunning(store.get(key).chat ?? emptyChat());
+      // Plain text typed while a turn runs waits in the queue (DESIGN.md 4.9.17 (d)). A Skill
+      // message and a turn that ended meanwhile go the ordinary way.
+      if (running && skill === undefined) {
+        const queued = await queue(store, key, run, () => api.enqueue(key, text, refs, confirmLarge, confirmedImages));
+        if (queued !== "ended") {
+          return queued;
+        }
+      }
       clearStop();
       return run(key, () =>
         // The Skill is the last argument and only given when there is one.
@@ -156,6 +194,7 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
           : api.send(key, device, text, refs, confirmLarge, confirmedImages, skill),
       );
     },
+    unqueue: async (id) => void (await run(key, () => api.unqueue(key, id))),
     stop: async (interrupt = false) => {
       await run(key, async () => {
         const list = await api.stop(key, interrupt);

@@ -2385,3 +2385,43 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   border-radius: 4px;
   cursor: pointer;
 }
+
+/* Messages typed while a turn runs, above the box (DESIGN.md 4.9.17 (d)). */
+.srx-ai__queue {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.srx-ai__queued {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--srx-bg-raised);
+  color: var(--srx-fg-muted);
+  font-size: 12px;
+}
+
+.srx-ai__queued-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__queued-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

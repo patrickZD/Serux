@@ -1520,6 +1520,9 @@ mod mode;
 #[path = "tool_loop_scope_tests.rs"]
 mod scope;
 
+#[path = "queue_tests.rs"]
+mod queue;
+
 #[path = "tool_loop_skill_tests.rs"]
 mod skill;
 

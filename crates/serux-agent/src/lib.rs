@@ -51,5 +51,7 @@ pub use redact::{
     RedactorSource, TextRedactor,
 };
 pub use reduce::reduce;
-pub use state::{Control, EndpointRef, Phase, State, Step, TurnStep, UserInput};
+pub use state::{
+    Control, EndpointRef, Phase, Queued, QueuedView, State, Step, TurnStep, UserInput,
+};
 pub use zeroize::Zeroizing;

@@ -817,6 +817,10 @@
     "hint": "Enter to send · Shift+Enter for a new line",
     "send": "Send",
     "stop": "Stop",
+    "queue": {
+      "title": "Waiting to be sent",
+      "takeBack": "Take back"
+    },
     "stopInterrupt": "Stop and interrupt",
     "timeline": {
       "title": "Task timeline",

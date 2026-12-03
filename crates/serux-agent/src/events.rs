@@ -318,6 +318,14 @@ pub enum EventBody {
     ConversationChanged {
         id: String,
     },
+    /// The queue of messages typed while a turn runs changed (DESIGN.md 4.9.17 (d)).
+    /// `queued` is what waits now, oldest first. `returned` is what left without
+    /// being sent (retracted, or cut off by a stop or a failed turn): the window puts
+    /// its text back in the input box.
+    QueueChanged {
+        queued: Vec<crate::state::QueuedView>,
+        returned: Vec<crate::state::QueuedView>,
+    },
     /// The next turn goes to this endpoint and model. A switch that keeps the conversation
     /// (ADR-0060) sends no snapshot, so without this the window's model picker kept the old one.
     EndpointChanged {

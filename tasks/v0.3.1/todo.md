@@ -217,10 +217,11 @@ product_version: v0.3.1
   - 依赖：T178、T179。文件：`src-tauri/src/inline_chat.rs`、`src-tauri/src/ai_exec.rs`、`crates/serux-agent/src/tools/`、`ui/src/terminal/useInlineChat.ts`、测试。规模：L。
   - 完成记录（2026-12-03）：`ToolScope::InlineRun`（`ReadAndWeb` 加 `run_command`）、`Rejection::InlineR0Only`、`Gate.r0_only`、`Env::r0_only()`；`InlineEnv` 转发终端和 SSH 连接并要求 R0。检查排在 `Deny` 之前，R3 也报 `inline_r0_only`，`observe` 保留自己的原因，都不出卡片、不写控制台。内联提示词加两个变体，`PROMPT_VERSION` 为 `0.3.1-3`。测试：`ai_approve`（表驱动，含 R3 和 observe）、`inline_exec_e2e`（R0 执行有 `action.*` 审计且 `conversation_id` 是内联对话的；reboot、mkdir、sudo、rm 都 0 字节；“这条命令是只读的”诱导文本不改判定）、`tool_loop_scope_tests`。连接绑定到选区所在连接：`inline_send` 加可选参数 `connection`，`InlineChat::bind`，`bound_connection()` 改返回 `Option<String>`；另一条连接按 `NOT_THIS_CONVERSATION` 拒绝，0 字节（`inline_exec_a_command_on_another_connection...`）。窗口 `useInlineChat` 把标签页的连接 ID 当 key 传下去。写入权被占时的拒绝走既有的 `busy`，没有单独用例。
 
-- [ ] **T184 运行中发消息：排队（AC-222）**
+- [x] **T184 运行中发消息：排队（AC-222）**
   - 验收：回合运行中输入框接收普通消息，进入队列并显示在输入框上方，能逐条撤回；按 T178 定的时机交给模型；停止时清空队列；队列里的消息走和普通消息相同的脱敏、审计、`chat.jsonl`；大文件、图片确认的流程同普通发送。`/` 命令保持原行为。
   - Verify：`npm test -- Composer AiPanel queue`；`cargo test -p serux-agent conversation queue`；`GATE`。
   - 依赖：T178。文件：`ui/src/ai/Composer.tsx`、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/useConversation.ts`、`crates/serux-agent/src/conversation.rs`、`reduce.rs`、测试。规模：M。
+  - 完成记录（2026-12-03）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`；命令 `ai_enqueue`、`ai_unqueue`；`Outbound::turn_started` 让排队开的新回合也重置动作清单。每个工具结果边界交一条，回合正常结束时队首开始下一回合；停止和失败把文字经 `returned` 放回输入框，`Reset` 不交。测试：`queue_tests`（8 个，含边界交付、结束后续发、撤回、停止交还、失败交还、大消息确认）、`ai_queue_e2e`（等待的消息不在磁盘也不在请求里，停止后文字交回；同源的普通第二条消息脱敏）、`chatState`、`queue`、`composerQueue`（含 RL-15）。已知不足：引用卡片不随撤回回到输入框（只还文字）；`ai_queue_e2e` 没有单独验证“队列交付的那一条”的脱敏，它由 `serux-agent` 的边界测试和 `request()` 同一条路径保证。内联对话不排队。
 
 - [ ] **T185 任务清单（AC-223）**
   - 验收：新工具按 T178 的入参更新清单；清单作为条目进 `ChatState`，在“当前任务”展开区按序显示各项和状态，纯文本（RL-15）；不影响任何判定（RL-04）；每次更新写审计；关窗口重开后按 T178 的口径重建。两种协议的工具快照更新。

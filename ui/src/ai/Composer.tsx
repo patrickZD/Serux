@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Splitter } from "../shell/Splitter";
 import { Icon } from "../theme/Icon";
+import { QueueList } from "./QueueList";
 import { isAction } from "./actionStatus";
 import { liveAttachApi, type AttachApi } from "./attachApi";
 import type { ChatState } from "./chatState";
@@ -56,23 +57,23 @@ function Actions({
           {t("ai.stopInterrupt")}
         </button>
       )}
-      {conv.running ? (
+      {conv.running && (
         <button type="button" className="srx-ai__act srx-ai__act--stop" onClick={() => void conv.stop()}>
           <Icon name="stop" size={12} />
           {t("ai.stop")}
         </button>
-      ) : (
-        <button
-          type="button"
-          className="srx-ai__send"
-          aria-label={t("ai.send")}
-          title={t("ai.send")}
-          disabled={locked || !canSend}
-          onClick={onSend}
-        >
-          <Icon name="send" size={14} />
-        </button>
       )}
+      {/* While a turn runs, Send queues the message (DESIGN.md 4.9.17 (d)). */}
+      <button
+        type="button"
+        className="srx-ai__send"
+        aria-label={t("ai.send")}
+        title={t("ai.send")}
+        disabled={locked || !canSend}
+        onClick={onSend}
+      >
+        <Icon name="send" size={14} />
+      </button>
     </>
   );
 }
@@ -427,6 +428,7 @@ export function Composer({
           onCancel={guard.cancel}
         />
       )}
+      <QueueList queued={conv.chat?.queued ?? []} onTakeBack={(id) => void conv.unqueue(id)} />
       <textarea
         ref={inputRef}
         className="srx-ai__input"

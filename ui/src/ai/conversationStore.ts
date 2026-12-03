@@ -3,7 +3,7 @@
 // conversation. Each key has its own event stream, attached the first time the
 // key is shown and kept while the tab exists, so a tab that is not shown still
 // follows its turn. Chat items only: terminal bytes never come here.
-import type { AiApi, AiEvent, ConvKey, OpErrorCode, StopItem } from "./api";
+import type { AiApi, AiEvent, ConvKey, OpErrorCode, QueuedMessage, StopItem } from "./api";
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { createApprovalFeed } from "./approvalFeed";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
@@ -168,6 +168,21 @@ interface Stream {
 }
 
 /**
+ * What left the queue unsent (retracted, or cut off by a stop or a failed turn) goes back
+ * into the box in front of what has been typed since, so no word is lost (AC-222). Only the
+ * words come back: a quoted card is not rebuilt from the backend's reference, which has no
+ * lines or times (DESIGN.md 4.9.17 (d)).
+ */
+function giveBack(book: ViewBook, key: ConvKey, returned: readonly QueuedMessage[]): void {
+  if (returned.length === 0) {
+    return;
+  }
+  const back = returned.map((q) => q.text).join("\n");
+  const now = book.get(key);
+  book.patch(key, { draft: now.draft === "" ? back : `${back}\n${now.draft}` });
+}
+
+/**
  * Attach `key`: buffer what comes before the snapshot, then apply events in order. A gap in
  * `seq` calls `resync`; an attach that fails calls `failed`.
  */
@@ -195,6 +210,9 @@ function openStream(
     } else if (next !== cur) {
       if (book.setChat(key, next)) {
         on.replaced();
+      }
+      if (e.type === "queue_changed") {
+        giveBack(book, key, e.returned);
       }
     }
   };

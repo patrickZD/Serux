@@ -46,6 +46,34 @@ pub struct UserInput {
     pub skill: Option<String>,
 }
 
+/// A message typed while a turn runs, waiting in memory for its turn (DESIGN.md
+/// 4.9.17 (d)). Nothing is redacted or written until it is delivered.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Queued {
+    pub id: u64,
+    pub input: UserInput,
+}
+
+/// What the window shows of a queued message, and gets back when it is retracted or
+/// the turn is stopped.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuedView {
+    pub id: u64,
+    pub text: String,
+    pub refs: Vec<Card>,
+}
+
+impl Queued {
+    pub(crate) fn view(&self) -> QueuedView {
+        QueuedView {
+            id: self.id,
+            text: self.input.text.clone(),
+            refs: self.input.refs.clone(),
+        }
+    }
+}
+
 /// The endpoint a turn goes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndpointRef {
@@ -68,6 +96,20 @@ pub enum Control {
     ContinueSteps {
         endpoint: EndpointRef,
     },
+    /// A message typed while the turn runs waits in the queue.
+    Enqueue {
+        input: UserInput,
+    },
+    /// The person took a queued message back.
+    Unqueue {
+        id: u64,
+    },
+    /// The turn is at a tool-result boundary (`Preparing`): the first queued
+    /// message goes with the next request.
+    Deliver,
+    /// The turn ended and the conversation is idle: the first queued message
+    /// starts the next turn.
+    BeginQueued,
     /// The person stopped.
     Abort,
     /// `New`: forget everything and move to the conversation `id`.
@@ -225,6 +267,9 @@ pub struct State {
     pub(crate) draft: Vec<DraftBlock>,
     pub(crate) slots: Vec<ToolSlot>,
     pub(crate) unsent: Option<UserInput>,
+    /// Messages typed while a turn runs, oldest first. Memory only (AC-222).
+    pub(crate) queue: Vec<Queued>,
+    pub(crate) next_queue_id: u64,
     pub(crate) failure: Option<Failure>,
     pub(crate) meter: ContextMeter,
     /// Body of the `in` line for the answer that just completed.
@@ -254,6 +299,8 @@ impl State {
             draft: Vec::new(),
             slots: Vec::new(),
             unsent: None,
+            queue: Vec::new(),
+            next_queue_id: 1,
             failure: None,
             meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
             last_response: None,
@@ -334,6 +381,11 @@ impl State {
 
     pub fn unsent(&self) -> Option<&UserInput> {
         self.unsent.as_ref()
+    }
+
+    /// What waits in the queue, oldest first.
+    pub fn queued(&self) -> Vec<QueuedView> {
+        self.queue.iter().map(Queued::view).collect()
     }
 
     pub fn meter(&self) -> &ContextMeter {

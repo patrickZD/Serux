@@ -2,7 +2,7 @@
 //! the world between two awaits and hands every result to `reduce` as a step.
 //! The order of every request is fixed: redact, flush queued audit, audit, send, record.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -44,40 +44,54 @@ struct Prepared {
 /// with an error the window can show (RL-06).
 struct Guard {
     shared: Arc<Shared>,
-    gen: u64,
+    /// The generation of the turn this task runs; a queued message starts a new one.
+    gen: AtomicU64,
 }
 
 impl Drop for Guard {
     fn drop(&mut self) {
         let active = {
             let g = self.shared.lock();
-            g.state.gen() == self.gen && g.state.phase().is_active()
+            g.state.gen() == self.gen.load(Ordering::SeqCst) && g.state.phase().is_active()
         };
         if active {
             let error =
                 TurnError::new(ErrorKind::Internal, false, "the AI turn ended unexpectedly");
-            self.shared.turn_step(self.gen, TurnStep::Fail(error));
+            self.shared
+                .turn_step(self.gen.load(Ordering::SeqCst), TurnStep::Fail(error));
         }
     }
 }
 
 pub(crate) async fn run(shared: Arc<Shared>, gen: u64, res: Resolved, cancel: Arc<AtomicBool>) {
-    let _guard = Guard {
+    let guard = Guard {
         shared: shared.clone(),
-        gen,
+        gen: AtomicU64::new(gen),
     };
     let mut input = shared.lock().state.unsent().cloned();
     let mut res = res;
+    let mut gen = gen;
     loop {
         match request(&shared, gen, &res, &cancel, input.take()).await {
             // A switch noted while `ask_user` waited applies now, on the
-            // boundary after the tool result (DESIGN.md 3.6.3).
+            // boundary after the tool result (DESIGN.md 3.6.3). A message typed
+            // meanwhile goes with the same request (DESIGN.md 4.9.17 (d)).
             Next::Again => {
                 if let Some(next) = shared.retarget_after_ask() {
                     res = next;
                 }
+                shared.deliver_queued();
+                input = shared.lock().state.unsent().cloned();
             }
-            Next::Done => return,
+            // A turn that ended well hands over to the first queued message.
+            Next::Done => match shared.begin_queued() {
+                Some(next) => {
+                    gen = next;
+                    guard.gen.store(next, Ordering::SeqCst);
+                    input = shared.lock().state.unsent().cloned();
+                }
+                None => return,
+            },
         }
     }
 }

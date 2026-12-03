@@ -112,6 +112,10 @@ pub enum OpError {
     /// The answer to a question card could not be written to the log, so it was
     /// not passed on and the card is still open (DESIGN.md 4.9.16, RL-10).
     QuestionAudit,
+    /// `enqueue` while no turn runs: the message is sent as usual instead.
+    NotRunning,
+    /// `unqueue` of a message that is not in the queue (sent, retracted or cut off).
+    NoSuchQueued,
 }
 
 /// Why `resume` did not switch the conversation (DESIGN.md 4.9.13).
@@ -163,6 +167,8 @@ pub struct Snapshot {
     pub endpoint: Option<EndpointView>,
     pub context_used: u64,
     pub context_limit: u64,
+    /// Messages typed while a turn runs, oldest first (DESIGN.md 4.9.17 (d)).
+    pub queued: Vec<crate::state::QueuedView>,
 }
 
 pub(crate) struct Inner {
@@ -332,6 +338,38 @@ impl Shared {
         let mut g = self.lock();
         g.apply(Step::Turn { gen, at_ms, step });
         g.state.phase()
+    }
+
+    /// At a tool-result boundary: the first queued message goes with the next request
+    /// (DESIGN.md 4.9.17 (d)). `ask_user` waiting is not a boundary: this is only
+    /// called once the results are in the history and the turn is `Preparing`.
+    pub(crate) fn deliver_queued(&self) {
+        let at_ms = self.now_ms();
+        let mut g = self.lock();
+        g.apply(Step::Control {
+            at_ms,
+            op: Control::Deliver,
+        });
+    }
+
+    /// The turn ended without a failure or a stop and messages wait: the first one
+    /// starts the next turn. Returns that turn's generation, or `None` when the
+    /// conversation is not idle (a newer turn took over and delivers them itself).
+    pub(crate) fn begin_queued(&self) -> Option<u64> {
+        let at_ms = self.now_ms();
+        let mut g = self.lock();
+        let before = g.state.gen();
+        g.apply(Step::Control {
+            at_ms,
+            op: Control::BeginQueued,
+        });
+        let after = g.state.gen();
+        let started = after != before && g.state.phase() == Phase::Preparing;
+        drop(g);
+        if started {
+            self.outbound.turn_started();
+        }
+        started.then_some(after)
     }
 
     /// Apply a switch noted while `ask_user` was open. Called once the tool
@@ -639,18 +677,13 @@ impl Conversation {
             }
         }
         let device = device.filter(|_| !self.shared.deviceless);
-        let wanted = self.shared.lock().wanted.clone();
-        let res = self.resolve(device.as_deref(), wanted.as_deref())?;
-        // A quote counts like typed text: it is what the model will get.
-        let quoted = quoted_bytes(&refs)?;
-        let files = refs.iter().filter(|c| matches!(c, Card::File(_))).count();
-        if files > crate::file_ref::MAX_FILES {
-            return Err(OpError::FileTooMany);
-        }
-        check_images(&refs, &confirmed_images, res.vision)?;
-        if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
-            return Err(OpError::TooLarge);
-        }
+        let res = self.check_message(
+            &text,
+            &refs,
+            device.as_deref(),
+            confirm_large,
+            &confirmed_images,
+        )?;
         let mut g = self.shared.lock();
         check_phase(&g.state)?;
         let input = UserInput {
@@ -665,6 +698,89 @@ impl Conversation {
         self.control(&mut g, Control::Begin { input, endpoint });
         self.launch(&mut g, res);
         Ok(())
+    }
+
+    /// The checks a message passes before it is sent or queued: the endpoint, the
+    /// quote, the files, the images and the size (DESIGN.md 4.9.12, 4.17).
+    fn check_message(
+        &self,
+        text: &str,
+        refs: &[Card],
+        device: Option<&str>,
+        confirm_large: bool,
+        confirmed_images: &[String],
+    ) -> Result<Resolved, OpError> {
+        let wanted = self.shared.lock().wanted.clone();
+        let res = self.resolve(device, wanted.as_deref())?;
+        // A quote counts like typed text: it is what the model will get.
+        let quoted = quoted_bytes(refs)?;
+        let files = refs.iter().filter(|c| matches!(c, Card::File(_))).count();
+        if files > crate::file_ref::MAX_FILES {
+            return Err(OpError::FileTooMany);
+        }
+        check_images(refs, confirmed_images, res.vision)?;
+        if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
+            return Err(OpError::TooLarge);
+        }
+        Ok(res)
+    }
+
+    /// A message typed while a turn runs. It waits in memory and goes to the model at
+    /// the next tool-result boundary, or starts the next turn when this one ends
+    /// without a tool call (DESIGN.md 4.9.17 (d)). Redaction, the audit and
+    /// `chat.jsonl` happen at delivery, on the path of any message. `/` commands are
+    /// not queued. Returns the id the window retracts it by.
+    pub fn enqueue(
+        &self,
+        text: String,
+        refs: Vec<Card>,
+        device: Option<String>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+    ) -> Result<u64, OpError> {
+        if !self.shared.lock().state.phase().is_active() {
+            return Err(OpError::NotRunning);
+        }
+        let device = device.filter(|_| !self.shared.deviceless);
+        self.check_message(
+            &text,
+            &refs,
+            device.as_deref(),
+            confirm_large,
+            &confirmed_images,
+        )?;
+        let mut g = self.shared.lock();
+        // The turn may have ended while the message was checked.
+        if !g.state.phase().is_active() {
+            return Err(OpError::NotRunning);
+        }
+        let input = UserInput {
+            text,
+            refs,
+            confirmed_images,
+            skill: None,
+        };
+        self.control(&mut g, Control::Enqueue { input });
+        g.state
+            .queued()
+            .last()
+            .map(|q| q.id)
+            .ok_or(OpError::NotRunning)
+    }
+
+    /// The person takes a queued message back; the window puts its text in the input box.
+    pub fn unqueue(&self, id: u64) -> Result<(), OpError> {
+        let mut g = self.shared.lock();
+        if !g.state.queued().iter().any(|q| q.id == id) {
+            return Err(OpError::NoSuchQueued);
+        }
+        self.control(&mut g, Control::Unqueue { id });
+        Ok(())
+    }
+
+    /// What waits in the queue, oldest first.
+    pub fn queued(&self) -> Vec<crate::state::QueuedView> {
+        self.shared.lock().state.queued()
     }
 
     /// Stop. Nothing here waits: the event is out before the call returns.
@@ -1068,6 +1184,7 @@ fn snapshot_of(state: &State) -> Snapshot {
         endpoint: state.endpoint().map(view_of),
         context_used: state.meter().used(),
         context_limit: state.meter().limit(),
+        queued: state.queued(),
     }
 }
 

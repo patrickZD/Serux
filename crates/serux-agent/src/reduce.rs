@@ -9,7 +9,8 @@ use crate::budget::MAX_AGENT_STEPS;
 use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
 use crate::question::STOPPED_QUESTION_TEXT;
 use crate::state::{
-    Control, EndpointRef, Failure, Phase, Resend, ResumeData, State, Step, ToolSlot, TurnStep,
+    Control, EndpointRef, Failure, Phase, Queued, QueuedView, Resend, ResumeData, State, Step,
+    ToolSlot, TurnStep, UserInput,
 };
 use crate::web::ask::WebAsk;
 
@@ -36,14 +37,37 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
             s.steps = 0;
             s.tool_bytes = 0;
             start_turn(s, at_ms, endpoint, out);
-            let item = Item::User {
-                item_id: s.new_item_id(),
-                text: input.text.clone(),
-                refs: input.refs.clone(),
-            };
-            s.items.push(item.clone());
-            s.emit(out, EventBody::ItemCompleted { item });
-            s.unsent = Some(input);
+            show_user(s, input, out);
+        }
+        Control::Enqueue { input } if s.phase.is_active() => {
+            let id = s.next_queue_id;
+            s.next_queue_id += 1;
+            s.queue.push(Queued { id, input });
+            queue_changed(s, Vec::new(), out);
+        }
+        Control::Unqueue { id } => {
+            if let Some(at) = s.queue.iter().position(|q| q.id == id) {
+                let taken = s.queue.remove(at);
+                queue_changed(s, vec![taken.view()], out);
+            }
+        }
+        // The turn goes on: no new step count, the tool results are in the history.
+        Control::Deliver if s.phase == Phase::Preparing && s.unsent.is_none() => {
+            if !s.queue.is_empty() {
+                let next = s.queue.remove(0);
+                show_user(s, next.input, out);
+                queue_changed(s, Vec::new(), out);
+            }
+        }
+        Control::BeginQueued if s.phase == Phase::Idle && s.failure.is_none() => {
+            if let (false, Some(endpoint)) = (s.queue.is_empty(), s.endpoint.clone()) {
+                let next = s.queue.remove(0);
+                s.steps = 0;
+                s.tool_bytes = 0;
+                start_turn(s, at_ms, endpoint, out);
+                show_user(s, next.input, out);
+                queue_changed(s, Vec::new(), out);
+            }
         }
         Control::Retry { endpoint } if s.can_retry() => {
             let resend = s.failure.map(|f| f.resend);
@@ -96,6 +120,34 @@ fn retarget(
     s.endpoint = Some(endpoint);
     notice(s, NoticeKind::Switched, &text, out);
     s.emit(out, EventBody::EndpointChanged { endpoint: view });
+}
+
+/// Shows `input` as the person's message and keeps it as the next request's new message.
+fn show_user(s: &mut State, input: UserInput, out: &mut Vec<AiEvent>) {
+    let item = Item::User {
+        item_id: s.new_item_id(),
+        text: input.text.clone(),
+        refs: input.refs.clone(),
+    };
+    s.items.push(item.clone());
+    s.emit(out, EventBody::ItemCompleted { item });
+    s.unsent = Some(input);
+}
+
+/// Tells the window what waits now and what left unsent.
+fn queue_changed(s: &mut State, returned: Vec<QueuedView>, out: &mut Vec<AiEvent>) {
+    let queued = s.queued();
+    s.emit(out, EventBody::QueueChanged { queued, returned });
+}
+
+/// A stop, a failed turn or a reset empties the queue. What was typed goes back to
+/// the window, so no word is lost (AC-222).
+fn return_queue(s: &mut State, out: &mut Vec<AiEvent>) {
+    if s.queue.is_empty() {
+        return;
+    }
+    let returned: Vec<QueuedView> = s.queue.drain(..).map(|q| q.view()).collect();
+    queue_changed(s, returned, out);
 }
 
 fn start_turn(s: &mut State, at_ms: u64, endpoint: EndpointRef, out: &mut Vec<AiEvent>) {
@@ -185,6 +237,7 @@ pub(crate) fn push_message(s: &mut State, message: WireMessage) {
 /// not complete never reaches the history (invariants 2 and 3).
 pub(crate) fn fail(s: &mut State, error: TurnError, out: &mut Vec<AiEvent>) {
     wind_down(s, out);
+    return_queue(s, out);
     let resend = if s.unsent.is_some() {
         Resend::FromInput
     } else {
@@ -225,6 +278,7 @@ fn stop(s: &mut State, out: &mut Vec<AiEvent>) {
     wind_down(s, out);
     s.unsent = None;
     s.failure = None;
+    return_queue(s, out);
     notice(s, NoticeKind::Stopped, "", out);
     let turn = s.turn;
     end_turn(s, out, EventBody::TurnStopped { turn });
@@ -256,6 +310,7 @@ fn clear(s: &mut State) {
     s.draft.clear();
     s.slots.clear();
     s.unsent = None;
+    s.queue.clear();
     s.failure = None;
     s.steps = 0;
     s.tool_bytes = 0;

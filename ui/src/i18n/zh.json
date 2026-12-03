@@ -817,6 +817,10 @@
     "hint": "Enter 发送 · Shift+Enter 换行",
     "send": "发送",
     "stop": "停止",
+    "queue": {
+      "title": "等待发送",
+      "takeBack": "撤回"
+    },
     "stopInterrupt": "停止并中断",
     "timeline": {
       "title": "任务时间线",

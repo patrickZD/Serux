@@ -39,6 +39,8 @@ export interface FakeAi extends AiApi {
   sentDevices: (string | null)[];
   /** The key of every send, in order. */
   sentKeys: ConvKey[];
+  /** Every message queued while a turn ran, in order. */
+  enqueued: Array<{ key: ConvKey; text: string }>;
   /** The `refs` of every send, in order. */
   sentRefs: Reference[][];
   /** The `confirmLarge` of every send, in order. */
@@ -90,6 +92,7 @@ export function blankSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     endpoint: null,
     contextUsed: 0,
     contextLimit: 0,
+    queued: [],
     ...over,
   };
 }
@@ -120,6 +123,7 @@ type Records = Pick<
   | "closed"
   | "sentDevices"
   | "sentKeys"
+  | "enqueued"
   | "sentRefs"
   | "sentConfirm"
   | "sentImages"
@@ -143,6 +147,7 @@ function emptyRecords(): Records {
     closed: [],
     sentDevices: [],
     sentKeys: [],
+    enqueued: [],
     sentRefs: [],
     sentConfirm: [],
     sentImages: [],
@@ -209,6 +214,8 @@ function streamPart(rec: Records, of: ConversationOf): Pick<FakeAi, "attach" | "
 
 type ConversationOps =
   | "send"
+  | "enqueue"
+  | "unqueue"
   | "stop"
   | "retry"
   | "continueSteps"
@@ -236,6 +243,13 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
       rec.sentConfirm.push(confirmLarge);
       return call(key, `send:${text}`);
     },
+    // The backend numbers what it queues; the fake counts the calls of the key.
+    enqueue: async (key, text) => {
+      rec.enqueued.push({ key, text });
+      await call(key, `enqueue:${text}`);
+      return rec.enqueued.length;
+    },
+    unqueue: (key, id) => call(key, `unqueue:${id}`),
     stop: async (key, interrupt = false) => {
       await call(key, interrupt ? "stop:interrupt" : "stop");
       return of(key).stopList;

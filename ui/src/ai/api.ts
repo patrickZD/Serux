@@ -164,7 +164,16 @@ export type AiEventBody =
   | { type: "closed" }
   | { type: "reset" }
   | { type: "conversation_changed"; id: string }
+  /** What waits in the queue now, and what left it unsent (retracted, or cut off by a stop). */
+  | { type: "queue_changed"; queued: QueuedMessage[]; returned: QueuedMessage[] }
   | { type: "endpoint_changed"; endpoint: EndpointBrief };
+
+/** A message typed while a turn runs, waiting in the backend's memory (DESIGN.md 4.9.17 (d)). */
+export interface QueuedMessage {
+  id: number;
+  text: string;
+  refs: Reference[];
+}
 
 /** One event of the stream. `seq` rises by one with every event of a conversation. */
 export type AiEvent = { seq: number; conversation: string } & AiEventBody;
@@ -193,6 +202,7 @@ export interface Snapshot {
   endpoint: EndpointBrief | null;
   contextUsed: number;
   contextLimit: number;
+  queued: QueuedMessage[];
 }
 
 /** What an operation returns instead of an event (`OpError` in the backend). */
@@ -214,6 +224,8 @@ export type OpErrorCode =
   | "not_paused"
   | "wrong_answer"
   | "question_audit"
+  | "not_running"
+  | "no_such_queued"
   | "unknown";
 
 const OP_CODES: readonly OpErrorCode[] = [
@@ -234,6 +246,8 @@ const OP_CODES: readonly OpErrorCode[] = [
   "not_paused",
   "wrong_answer",
   "question_audit",
+  "not_running",
+  "no_such_queued",
 ];
 
 export class AiOpError extends Error {
@@ -323,6 +337,20 @@ export interface AiApi {
     /** The Skill the person chose with `/<name>`; its file goes with this one message (DESIGN.md 4.9.16). */
     skill?: string,
   ) => Promise<void>;
+  /**
+   * A message typed while a turn runs: it waits in the backend and goes to the model at the
+   * next tool-result boundary. Rejects with `not_running` when the turn ended meanwhile; the
+   * window then sends it as usual. Resolves to the id `unqueue` takes.
+   */
+  enqueue: (
+    key: ConvKey,
+    text: string,
+    refs: Reference[],
+    confirmLarge?: boolean,
+    confirmedImages?: string[],
+  ) => Promise<number>;
+  /** The person takes a queued message back; the text returns in the next `queue_changed`. */
+  unqueue: (key: ConvKey, id: number) => Promise<void>;
   /** The Skills on disk now: both directories, loadable or not (`ai_skills`). Read only. */
   skills: () => Promise<SkillView[]>;
   /**
@@ -376,9 +404,9 @@ function isAiEvent(frame: unknown): frame is AiEvent {
   return typeof f.seq === "number" && typeof f.conversation === "string" && typeof f.type === "string";
 }
 
-async function op(cmd: string, args: Record<string, unknown>): Promise<void> {
+async function op<T = void>(cmd: string, args: Record<string, unknown>): Promise<T> {
   try {
-    await invoke<void>(cmd, args);
+    return await invoke<T>(cmd, args);
   } catch (reason) {
     throw asOpError(reason);
   }
@@ -432,6 +460,9 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 // The key goes with every command, `null` included: the backend reads it as the general conversation.
 export const liveAiApi: AiApi = {
   attach: (key, onEvent) => attachWith("ai_attach", "ai_detach", { key }, onEvent),
+  enqueue: (key, text, refs, confirmLarge = false, confirmedImages = []) =>
+    op<number>("ai_enqueue", { key, text, refs, confirmLarge, confirmedImages }),
+  unqueue: (key, id) => op("ai_unqueue", { key, id }),
   send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) =>
     op("ai_send", {
       key,
@@ -495,6 +526,9 @@ export const liveInlineApi: AiApi = {
       refs,
       confirmLarge,
     }),
+  // The inline chat has no queue: its box stays closed while it answers.
+  enqueue: notInline,
+  unqueue: notInline,
   // The inline chat has no Skills (DESIGN.md 4.9.16).
   skills: async () => [],
   preview: notInline,
