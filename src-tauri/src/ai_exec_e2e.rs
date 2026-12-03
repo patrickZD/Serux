@@ -526,6 +526,9 @@ mod remember_e2e;
 #[path = "ai_stop_e2e.rs"]
 mod stop_e2e;
 
+#[path = "ai_mode_switch_e2e.rs"]
+mod mode_switch_e2e;
+
 #[path = "ai_unknown_e2e.rs"]
 mod unknown_e2e;
 

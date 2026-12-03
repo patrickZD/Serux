@@ -151,8 +151,13 @@ pub(crate) fn authorize(
 fn approved_event(approved: &Approved<AiAction>) -> ActionEvent {
     let action = approved.action();
     let by_person = approved.approver() == Approver::Person;
+    let by = match approved.approver() {
+        Approver::Person => "user",
+        Approver::Policy => "policy",
+        Approver::ModeSwitch => "mode_switch",
+    };
     let mut payload = json!({
-        "by": if by_person { "user" } else { "policy" },
+        "by": by,
         "edited": approved.was_edited(),
         "final_risk": approved.risk().label(),
         // A person must tick the box for R2; nothing else has one.
@@ -169,7 +174,8 @@ fn approved_event(approved: &Approved<AiAction>) -> ActionEvent {
         action_id: action.id.clone(),
         connection: action.connection.clone(),
         event_type: EventType::ActionApproved,
-        actor: if by_person {
+        // A release by a mode switch is the person's own act: they switched.
+        actor: if by_person || approved.approver() == Approver::ModeSwitch {
             Actor::User
         } else {
             Actor::System

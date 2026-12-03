@@ -31,6 +31,9 @@ pub enum Approver {
     Policy,
     /// A person approved it.
     Person,
+    /// The person switched the mode to one that allows it, while its card was
+    /// open (DESIGN.md 4.9.17 (b)). Never R2: that needs its own tick (RL-02).
+    ModeSwitch,
 }
 
 /// Permission to send an action. It cannot be built, cloned or taken apart by
@@ -175,6 +178,9 @@ pub enum ApprovalError {
     NonceInUse,
     /// The action is keys, not a command line: there is no text to edit.
     NotEditable,
+    /// A mode switch lets go only what the mode now allows by itself: this one
+    /// still needs the person (R2, or no allowing rule or mode).
+    NotReleasable,
 }
 
 struct Pending {
@@ -326,6 +332,48 @@ impl ApprovalBook {
             pending.action,
             now.risk,
             Approver::Person,
+            false,
+            source,
+        ))
+    }
+
+    /// The mode was switched while the card of `action_id` was open (T180). The
+    /// decision is made again in `ctx`, the mode now in force: only an `Allow`
+    /// goes, as `Approver::ModeSwitch`. A refusal ends the pending action; a
+    /// verdict that still asks leaves it pending (`NotReleasable`), so no switch
+    /// can stand in for the tick of an R2 (RL-02).
+    pub fn redeem_released(
+        &mut self,
+        action_id: &str,
+        nonce: &str,
+        ctx: &Context<'_>,
+    ) -> Result<Approved<AiAction>, ApprovalError> {
+        self.check(action_id, nonce, false).or_else(|e| match e {
+            // A strong card has no tick here; it is judged below, not by the check.
+            ApprovalError::NeedsAcknowledgement => Ok(()),
+            other => Err(other),
+        })?;
+        let (command, source, fixed) = match self.pending.get(action_id) {
+            Some(p) => (p.action.command.clone(), p.source, p.fixed),
+            None => return Err(ApprovalError::UnknownAction),
+        };
+        let now = match fixed {
+            Some(risk) => decide_fixed(risk, source, ctx),
+            None => decide(&command, source, ctx),
+        };
+        match now.verdict {
+            Verdict::Deny(why) => {
+                self.pending.remove(action_id);
+                return Err(ApprovalError::Denied(why));
+            }
+            Verdict::Allow => {}
+            Verdict::Ask | Verdict::AskStrong => return Err(ApprovalError::NotReleasable),
+        }
+        let pending = self.take(action_id)?;
+        Ok(Approved::new(
+            pending.action,
+            now.risk,
+            Approver::ModeSwitch,
             false,
             source,
         ))

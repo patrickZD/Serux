@@ -19,6 +19,7 @@ pub fn decision_line(decision: &Decision, by: Approver, edited: bool) -> String 
         (Verdict::Allow, _) => "自动允许",
         (_, Approver::Person) if edited => "用户修改后批准",
         (_, Approver::Person) => "用户批准",
+        (_, Approver::ModeSwitch) => "切换模式后放行",
         (Verdict::Ask | Verdict::AskStrong, Approver::Policy) => "自动允许",
         (Verdict::Deny(_), _) => "拒绝",
     };

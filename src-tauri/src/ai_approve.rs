@@ -95,6 +95,12 @@ pub enum Answer {
         /// was not R2 (RL-02): a strong card has no such choice.
         remember: Option<Remember>,
     },
+    /// The person switched the mode while the card was open (T180): the card is
+    /// let go if `mode`, the mode now in force, allows the command by itself.
+    Released {
+        nonce: String,
+        mode: Mode,
+    },
     Reject {
         reason: String,
     },
@@ -428,6 +434,22 @@ pub async fn approve(
     }
 }
 
+/// Redeem a card the switch to `mode` lets go: decided again in that mode.
+fn release(
+    book: &Mutex<ApprovalBook>,
+    gate: &Gate<'_>,
+    card: &PendingCard,
+    nonce: &str,
+    mode: Mode,
+) -> Result<Approved<AiAction>, ApprovalError> {
+    let ctx = Context {
+        mode,
+        ..gate.context()
+    };
+    let mut guard = book.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.redeem_released(&card.action.id, nonce, &ctx)
+}
+
 /// Show the card and wait. A card shown again (an edit that raised the risk)
 /// is a new card with a new token.
 #[allow(clippy::too_many_arguments)]
@@ -450,6 +472,22 @@ async fn ask_person(
             Answer::Reject { reason } => {
                 trail.rejected(Actor::User, "user", Some(&reason));
                 return Err(Rejection::RejectedByUser(reason));
+            }
+            Answer::Released { nonce, mode } => {
+                match release(book, gate, &card, &nonce, mode) {
+                    Ok(approved) => return Ok((approved, None)),
+                    // Still needs the person (R2, or no mode that allows it): the
+                    // card is shown again, nothing was approved.
+                    Err(ApprovalError::NotReleasable) => continue,
+                    Err(ApprovalError::Denied(why)) => {
+                        trail.rejected(Actor::System, "system", Some(deny_label(&why)));
+                        return Err(rejection_for(&why, gate));
+                    }
+                    Err(_) => {
+                        trail.rejected(Actor::User, "user", None);
+                        return Err(Rejection::RejectedByUser("未确认".to_owned()));
+                    }
+                }
             }
             Answer::Approve {
                 nonce,

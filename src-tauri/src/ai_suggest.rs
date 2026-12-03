@@ -73,6 +73,20 @@ pub(crate) fn set_mode(
     Ok(to)
 }
 
+/// The switch of `ai_mode_set`: the mode first, then the cards open under the old
+/// one are settled in the new one (T180, DESIGN.md 4.9.17 (b)).
+pub(crate) fn switch_and_settle(
+    ai: &AiState,
+    desk: &crate::ai_approval::ApprovalDesk,
+    device: &str,
+    mode: Mode,
+) -> Result<Mode, QueueError> {
+    let done = set_mode(&**ai.env(), &ai.mode_tabs(device), device, mode)?;
+    let keys = ai.mode_keys(device);
+    desk.settle_for_mode(done, |c| c.key.as_ref().is_some_and(|k| keys.contains(k)));
+    Ok(done)
+}
+
 /// What a suggestion command works on (ADR-0062): the tab's files, through
 /// which its offers are kept, and the device and connection a click runs on.
 pub(crate) struct Target {
@@ -259,8 +273,9 @@ mod commands {
         device: String,
         mode: Mode,
         ai: State<'_, AiState>,
+        desk: State<'_, Arc<crate::ai_approval::ApprovalDesk>>,
     ) -> Result<&'static str, String> {
-        set_mode(&**ai.env(), &ai.mode_tabs(&device), &device, mode)
+        switch_and_settle(&ai, &desk, &device, mode)
             .map(label)
             .map_err(|_| "audit".to_owned())
     }

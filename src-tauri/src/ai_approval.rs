@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serux_agent::web::BoxFuture;
+use serux_types::permission::Mode;
 use tokio::sync::oneshot;
 
 use crate::ai_approve::{Answer, Approvals, Card, Remember};
@@ -95,6 +96,16 @@ pub struct ApprovalDesk {
     waiting: Arc<Mutex<Waiting>>,
 }
 
+/// Whether a switch to `mode` settles this card: `auto` lets go the cards that
+/// need no tick, `observe` ends all of them.
+fn settles(mode: Mode, card: &OpenCard) -> bool {
+    match mode {
+        Mode::Observe => true,
+        Mode::Auto => !card.strong,
+        Mode::Ask => false,
+    }
+}
+
 fn lock(m: &Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -117,6 +128,45 @@ impl ApprovalDesk {
             .collect();
         cards.sort_by(|a, b| a.action_id.cmp(&b.action_id));
         cards
+    }
+
+    /// A mode switch settles the cards still open for the device `of` picks out
+    /// (T180, DESIGN.md 4.9.17 (b), AC-218). `Auto` answers the cards that need no
+    /// tick (R0, R1) with their own nonce, through the same wait an answer from the
+    /// window ends; R2 stays. `Observe` rejects every one of them. `Ask` changes
+    /// nothing. The decision is made again when the answer is redeemed, so this
+    /// cannot lower a level. Returns how many cards were settled; the window is
+    /// told each one is gone.
+    pub fn settle_for_mode(&self, mode: Mode, of: impl Fn(&OpenCard) -> bool) -> usize {
+        let settled: Vec<(String, Entry)> = {
+            let mut waiting = lock(&self.waiting);
+            let ids: Vec<String> = waiting
+                .iter()
+                .filter(|(_, e)| of(&e.card) && settles(mode, &e.card))
+                .map(|(id, _)| id.clone())
+                .collect();
+            ids.into_iter()
+                .filter_map(|id| waiting.remove(&id).map(|e| (id, e)))
+                .collect()
+        };
+        let count = settled.len();
+        for (id, entry) in settled {
+            let answer = match mode {
+                Mode::Observe => Answer::Reject {
+                    reason: "mode_switch".to_owned(),
+                },
+                mode => Answer::Released {
+                    nonce: entry.card.nonce.clone(),
+                    mode,
+                },
+            };
+            (self.emit)(ApprovalEvent::Closed {
+                action_id: id,
+                key: entry.key.clone(),
+            });
+            let _ = entry.tx.send(answer);
+        }
+        count
     }
 
     /// An answer in the general conversation (no key).

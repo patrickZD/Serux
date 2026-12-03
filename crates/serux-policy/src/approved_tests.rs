@@ -611,3 +611,52 @@ fn a_redeemed_click_keeps_its_source_and_r2_still_needs_the_tick() {
         .expect("redeem");
     assert_eq!(approved.source(), Source::UserClickedSuggestion);
 }
+
+// T180, AC-218: a card held under `ask` is released by the switch to `auto`. The
+// decision is made again at the mode now in force, and only an `Allow` goes.
+#[test]
+fn a_switch_to_auto_releases_an_r1_card_as_the_mode_switch() {
+    let mut book = ApprovalBook::new();
+    let card = held(&mut book, "a1", "touch /tmp/a", Mode::Ask, 1);
+    let approved = book
+        .redeem_released("a1", card.nonce.as_str(), &ctx(Mode::Auto, &[]))
+        .expect("released");
+    assert_eq!(approved.approver(), Approver::ModeSwitch);
+    assert_eq!(approved.risk(), R1);
+    // The token is used up.
+    assert_eq!(
+        book.redeem_released("a1", card.nonce.as_str(), &ctx(Mode::Auto, &[]))
+            .unwrap_err(),
+        ApprovalError::UnknownAction
+    );
+}
+
+#[test]
+fn a_release_never_lets_an_r2_card_go() {
+    let mut book = ApprovalBook::new();
+    let card = held(&mut book, "a1", "systemctl enable foo", Mode::Ask, 1);
+    let err = book
+        .redeem_released("a1", card.nonce.as_str(), &ctx(Mode::Auto, &[]))
+        .unwrap_err();
+    assert_eq!(err, ApprovalError::NotReleasable);
+    assert!(book.is_pending("a1"));
+}
+
+#[test]
+fn a_release_is_refused_where_the_mode_now_refuses_and_with_a_wrong_token() {
+    let mut book = ApprovalBook::new();
+    let card = held(&mut book, "a1", "touch /tmp/a", Mode::Ask, 1);
+    assert_eq!(
+        book.redeem_released("a1", "wrong", &ctx(Mode::Auto, &[]))
+            .unwrap_err(),
+        ApprovalError::BadNonce
+    );
+    let err = book
+        .redeem_released("a1", card.nonce.as_str(), &ctx(Mode::Observe, &[]))
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        ApprovalError::Denied(DenyReason::ObserveMode)
+    ));
+    assert!(!book.is_pending("a1"));
+}

@@ -319,6 +319,17 @@ impl ConversationHub {
         tabs
     }
 
+    /// The keys (connection ids) of the open tabs bound to `device`: whose open
+    /// approval cards a mode switch of the device settles (T180).
+    pub(crate) fn mode_keys(&self, device: &str) -> Vec<String> {
+        self.lock()
+            .map
+            .iter()
+            .filter(|(_, t)| t.device() == Some(device))
+            .map(|(k, _)| k.clone())
+            .collect()
+    }
+
     /// Resume `id` into the tab of `key` (ADR-0062 B10), making the tab when
     /// the key is a new open connection. Refused when another tab or one of
     /// `elsewhere` (the inline chat) has `id` open: two writers would break the

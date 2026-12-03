@@ -193,10 +193,11 @@ product_version: v0.3.1
   - 依赖：T178。文件：`crates/serux-policy/src/entries/r0.rs`、`entries/r2.rs`、`entries/more_checks.rs`、`classify_cases.rs`。规模：S。
   - 完成记录（2026-12-03）：`nmcli` 的四条子命令条目换成一条带条件的 R0 条目（`nmcli_reads`）：先跳过 `-t`、`-p`、`-e`、`-f <x>`、`-m <x>`、`-c <x>`、`-w <x>`，再认 `general`、`general status`、`device`、`device status`、`device show [if]`、`connection`、`connection show [name]`、`radio`；`-s`（显示密码）等其他选项不认，仍是 R2。新增 `wpa_cli` R0 条目（`status [verbose]`、`list_networks`、`scan_results`、`signal_poll`，可带 `-i <if>`）和 R2 兜底条目（其余用法）。新增 `nl`（R0）和 `command -v/-V <name>`（R0；`command <cmd>` 仍是 `U`）。`nl` 带重定向到文件由重定向规则判 R1。表从 326 条变为 327 条，`DESIGN.md §4.8.6` 同步。实测那条串联命令整体判 R0。`cargo test --workspace`、`cargo clippy -p serux-policy` 通过。
 
-- [ ] **T180 切换模式时处理已开的卡片（AC-218）**
+- [x] **T180 切换模式时处理已开的卡片（AC-218）**
   - 验收：`mode_state::switch` 写完 `mode.changed` 后，同设备下等待确认的卡片按新模式重新判定：切到 `auto`，判定为 `Allow` 的（R0、R1）放行，每张先写 `action.approved` 再发字节；R2、`U` 不动；切到 `observe`，等待的卡片按拒绝处理，控制台 0 字节。放行经原来的 `answer` 路径，nonce 只能用一次；写入权被占时按原规则拒绝；审计写不进去时不放行（RL-10）。窗口里卡片随事件消失。先写复现测试：`ask` 下开一张 R1 卡，切到 `auto`，断言放行。
   - Verify：`cargo test -p serux-app mode_switch_cards`（fake console）；`npm test -- ApprovalStack`；`GATE`。
   - 依赖：T178。文件：`src-tauri/src/mode_state.rs`、`src-tauri/src/ai_approval.rs`、`src-tauri/src/ai_suggest.rs`、测试。规模：M。
+  - 完成记录（2026-12-03）：`ApprovalDesk::settle_for_mode` 在模式写入（`mode.changed`）之后按设备下已开的卡片处理：`auto` 发 `Answer::Released { nonce, mode }`，`observe` 发 `Reject("mode_switch")`，`ask` 不动；窗口先收到 `closed`。`ask_person` 收到 `Released` 后走新增的 `ApprovalBook::redeem_released`，按当前模式重新判定，只有 `Allow`（R0、R1）放行，R2 和 `U` 返回 `NotReleasable`、卡片重新等待，`Deny` 结束该动作。新增 `Approver::ModeSwitch`，`action.approved` 的 `by` 写 `mode_switch`，`actor` 为 `user`。`ai_mode_set` 经 `switch_and_settle` 接线，按设备下打开的标签页（连接 id）筛卡片。测试：`serux-policy` 三条（放行、R2 不放行、observe 与错 nonce）、`ai_approval_tests` 三条、`ai_mode_switch_e2e` 三条（`mode_switch_cards_*`，含审计顺序 `mode.changed` < `action.approved` < `action.started`）。前端 `closed` 事件原已处理，无改动，`approvalPanel`、`ApprovalCard` 测试通过。`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings` 通过。未覆盖：写入权被占的拒绝沿用原路径，没有单独用例。
 
 - [ ] **T181 复现并修复“输入 14650 token 就提示接近上限”（AC-219）**
   - 验收：先写复现测试，用 `context_tokens = 1000000` 的端点和 14650 的用量，断言不出现 `context_near`，确认失败后再查原因，不凭猜测改。已核对：`meter.measured` 在 `assistant.rs:156` 喂入，`set_limit` 在 `reduce.rs` 的 `start_turn`、`Switched`、`install` 里调用，端点上限从 `endpoints.toml` 读到 `EndpointRef`，代码上没有直接解释；要找的是哪一步让上限变小或用量变大（候选：用量单位、`set_limit` 的先后、恢复对话后的旧上限、估算和实测叠加）。查不出时，把复现测试和已排除的路径写进完成记录，任务不勾。修复后换端点、恢复对话两个场景各一条用例。

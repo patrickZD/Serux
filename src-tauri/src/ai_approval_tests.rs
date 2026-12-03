@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use serux_policy::AiAction;
+use serux_types::permission::Mode;
 use serux_types::risk::Risk;
 
 use super::{AnswerError, AnswerIn, ApprovalDesk, ApprovalEvent, Emit};
@@ -235,4 +236,69 @@ async fn open_cards_lists_only_the_cards_of_that_key() {
     for w in waiters {
         w.abort();
     }
+}
+
+fn strong_card(id: &str, nonce: &str) -> Card {
+    Card {
+        risk: Risk::R2,
+        strong: true,
+        nonce: nonce.to_owned(),
+        ..card(id)
+    }
+}
+
+async fn open_two(
+    desk: &Arc<ApprovalDesk>,
+) -> (
+    tokio::task::JoinHandle<Answer>,
+    tokio::task::JoinHandle<Answer>,
+) {
+    let a = {
+        let desk = Arc::clone(desk);
+        tokio::spawn(async move { desk.ask(card("r1"), never()).await })
+    };
+    let b = {
+        let desk = Arc::clone(desk);
+        tokio::spawn(async move { desk.ask(strong_card("r2", "n-2"), never()).await })
+    };
+    tokio::task::yield_now().await;
+    (a, b)
+}
+
+// T180, AC-218: a card opened under `ask` is let go when the person switches to `auto`.
+#[tokio::test]
+async fn switching_to_auto_releases_r1_cards_and_leaves_r2() {
+    let (desk, _seen) = desk();
+    let (r1, r2) = open_two(&desk).await;
+    let n = desk.settle_for_mode(Mode::Auto, |c| c.connection == "c1");
+    assert_eq!(n, 1);
+    let got = r1.await.unwrap();
+    assert!(matches!(got, Answer::Released { ref nonce, mode: Mode::Auto } if nonce == "n-1"));
+    assert_eq!(desk.open_cards(&None).len(), 1);
+    assert_eq!(desk.open_cards(&None)[0].action_id, "r2");
+    r2.abort();
+}
+
+#[tokio::test]
+async fn switching_to_observe_rejects_every_waiting_card() {
+    let (desk, _seen) = desk();
+    let (r1, r2) = open_two(&desk).await;
+    assert_eq!(desk.settle_for_mode(Mode::Observe, |_| true), 2);
+    assert!(matches!(r1.await.unwrap(), Answer::Reject { .. }));
+    assert!(matches!(r2.await.unwrap(), Answer::Reject { .. }));
+    assert!(desk.open_cards(&None).is_empty());
+}
+
+#[tokio::test]
+async fn switching_to_ask_and_other_devices_touch_nothing() {
+    let (desk, _seen) = desk();
+    let (r1, r2) = open_two(&desk).await;
+    assert_eq!(desk.settle_for_mode(Mode::Ask, |_| true), 0);
+    assert_eq!(
+        desk.settle_for_mode(Mode::Auto, |c| c.connection == "other"),
+        0
+    );
+    assert_eq!(desk.open_cards(&None).len(), 2);
+    r1.abort();
+    r2.abort();
 }

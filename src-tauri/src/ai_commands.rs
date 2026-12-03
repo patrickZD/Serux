@@ -1395,6 +1395,11 @@ impl AiState {
         self.hub.mode_tabs(device)
     }
 
+    /// The keys of the open tabs of `device` (T180).
+    pub(crate) fn mode_keys(&self, device: &str) -> Vec<String> {
+        self.hub.mode_keys(device)
+    }
+
     /// Resume `id` into the tab of `key`; see `ConversationHub::resume`.
     /// Blocking (disk, redactor).
     pub fn resume(
