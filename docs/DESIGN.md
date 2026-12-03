@@ -2715,13 +2715,15 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 - **审计（维护者 2026-12-03 批准，新事件类型 `side_question.asked`）。** 在请求发出之前写，载荷 `{ conversation_id, endpoint_id, model, question_chars }`，不含问题和答案文字。
 - **不变量。** 旁路前后主对话的 `chat.jsonl` 和 `meta.json` 逐字节相同；主对话下一次请求的请求体，和没有发过旁路时逐字节相同。旁路自己的审计事件（`side_question.asked`，以及联网时的 `web.search`、`web.fetch`）追加写进主对话的 `events.jsonl`，只追加，载荷带 `origin = "aside"`，不改已有的行（RL-10，审计只追加）。
 
-**(g) 上下文上限的来源和回落顺序（F7，AC-219、AC-220；维护者 2026-12-03：手填优先，留空自动读取）。**
+**(g) 上下文上限的来源和回落顺序（F7，AC-219、AC-220；维护者 2026-12-03：手填优先，留空自动读取，缓存放文件）。** 参考 Claude Code 的做法：读到的值存进单独的缓存文件，不进配置文件（它存 `~/.claude/cache/model-capabilities.json`，启动时后台刷新，内容没变不重写）。
 
 1. 设置里“上下文 token”填了数，用它。
-2. 留空时自动读取：每次会话（新对话、恢复对话、换端点、换模型）第一次发送前，对用户配置的端点发一次 `GET <模型列表接口>/<模型 id>`（OpenAI 兼容）或 `GET <base_url>/v1/models/<id>`（Anthropic），读响应里的上限字段：`max_input_tokens`、`context_length`、`context_window`、`max_model_len`，取第一个合理的数。经 `serux-network::check`（`Purpose::Model`，RL-13、RL-24），超时 `<CONTEXT_PROBE_TIMEOUT_S>`（5）秒，失败不弹错、不影响对话。
-3. 读不到或值不合理（小于 1000 或大于 10000000）：Anthropic 端点用 200000，其余用 `DEFAULT_CONTEXT_TOKENS`（32768）。
+2. 留空时，先取缓存文件里这个端点和模型的值，没有再自动读取。每次会话（新对话、恢复对话、换端点、换模型）第一次发送前读一次：对用户配置的端点发一次 `GET <模型列表接口>/<模型 id>`（OpenAI 兼容）或 `GET <base_url>/v1/models/<id>`（Anthropic），读响应里的上限字段：`max_input_tokens`、`context_length`、`context_window`、`max_model_len`，取第一个合理的数。经 `serux-network::check`（`Purpose::Model`，RL-13、RL-24），超时 `<CONTEXT_PROBE_TIMEOUT_S>`（5）秒，失败不弹错、不影响对话，继续用缓存值。读到的新值立即生效，并写回缓存。
+3. 缓存里没有、读不到或值不合理（小于 1000 或大于 10000000）：Anthropic 端点用 200000，其余用 `DEFAULT_CONTEXT_TOKENS`（32768）。
 
-读到的值只放内存，不落盘，所以不改 `endpoints.toml`。**前提：** 先修 T181（输入 14650 token 就提示接近上限）。原因没查清之前不做自动读取，否则读到的大上限也可能被同一个问题压低。**与 ADR-0061 M3 的关系：** M3 规定模型列表只在点按钮时发；这里每次会话前读一次单个模型的元数据，是对 M3 的补充，已批准。
+**缓存文件（新磁盘格式，需批准）。** `<SERUX_HOME>/cache/model-capabilities.json`：`{ "schema": 1, "entries": [{ "endpoint": "<端点 id>", "model": "<模型 id>", "max_input_tokens": 1000000, "fetched_at": 1764720000 }] }`。键是端点 id 加模型 id，不只是模型名：同一个模型名在不同网关后的上限可以不同。文件里没有地址、密钥、请求或响应正文。读取失败、`schema` 不认识或内容不合法时当作没有缓存，不报错；删掉它不丢任何数据，下次会话会重新读。每次读到新值时，值不变就不重写；写入时顺手去掉已不在 `endpoints.toml` 里的端点的条目。原子写入（先写临时文件再改名）。它是缓存，不是配置：不进导出，不进会话目录，不随设备档案走。
+
+**前提：** 先修 T181（输入 14650 token 就提示接近上限）。原因没查清之前不做自动读取，否则读到的大上限也可能被同一个问题压低。**与 ADR-0061 M3 的关系：** M3 规定模型列表只在点按钮时发；这里每次会话前读一次单个模型的元数据，是对 M3 的补充，已批准。
 
 ### 4.10 模型适配器
 
@@ -4261,5 +4263,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-02(h) | Ctrl+F、F3、Ctrl+G 在窗口里一律取消默认行为，WebView 自带的查找条不再和 Serux 的搜索条同时出现；终端仍收到按键并打开自己的搜索条（§4.19，维护者 2026-12-02 反馈）。只改窗口，不改磁盘格式 |
 | 2026-12-02(i) | 会话断开后的提示块改为画在终端正中（原来靠下，§3.1.18、图 11，维护者 2026-12-02）。仍不抢焦点、不挡鼠标、不改行列数，按键处理不变。只改窗口，不改磁盘格式 |
 | 2026-12-02(j) | 模型选择器按钮只显示模型名，不再带“N Skills”（§3.6，维护者 2026-12-02）；点开的列表和 `/` 菜单不变。`/` 菜单里 Tab 与 Enter 一样选中 Skill，只把 `/<name>` 填进输入框，不发送。原型图图 5、图 27 同步。只改界面，不改磁盘格式 |
-| 2026-12-03(a) | 实测反馈追加项写进设计（维护者 2026-12-03，ADR-0066，状态 `proposed`）：新增 §4.9.17（内置分类补 R0、切模式放行已开卡片、内联对话执行 R0、运行中排队、任务清单 `update_todos`、`/aside` 旁路提问（原稿名 `/btw`）、上下文上限自动读取）；新增 AC-217 到 AC-224。**维护者同日批准：** 内置分类新增条目（含 `wpa_cli` 的 `list_networks`、`scan_results`、`signal_poll`）；新审计事件 `todo.updated`、`side_question.asked`；上下文读取对 ADR-0061 M3 的补充（手填优先，留空每次会话前读一次）；旁路命令改名 `/aside` 并带主对话往返。不新增磁盘格式、不改任何 RL。ADR-0034 里“内联对话没有终端、SSH 连接”只改执行一项 |
+| 2026-12-03(a) | 实测反馈追加项写进设计（维护者 2026-12-03，ADR-0066，状态 `proposed`）：新增 §4.9.17（内置分类补 R0、切模式放行已开卡片、内联对话执行 R0、运行中排队、任务清单 `update_todos`、`/aside` 旁路提问（原稿名 `/btw`）、上下文上限自动读取）；新增 AC-217 到 AC-224。**维护者同日批准：** 内置分类新增条目（含 `wpa_cli` 的 `list_networks`、`scan_results`、`signal_poll`）；新审计事件 `todo.updated`、`side_question.asked`；上下文读取对 ADR-0061 M3 的补充（手填优先，留空每次会话前读一次；读到的值缓存在 `cache/model-capabilities.json`，新磁盘文件，待批准）；旁路命令改名 `/aside` 并带主对话往返。不新增磁盘格式、不改任何 RL。ADR-0034 里“内联对话没有终端、SSH 连接”只改执行一项 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

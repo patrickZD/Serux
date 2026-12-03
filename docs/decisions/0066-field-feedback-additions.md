@@ -38,7 +38,7 @@ superseded_by: null
 | F4 | **运行中发的消息排队，在下一个工具结果边界交给模型。** 队列只在后端内存里，不落盘；消息交给模型时才写 `chat.jsonl`，和普通消息一致。撤回只在交付前可用。停止清空队列。回合结束时队列里还有的，作为下一回合的第一条消息发出 |
 | F5 | **任务清单用工具 `update_todos` 维护，整表替换。** 不新增磁盘字段：清单从 `chat.jsonl` 里最近一次 `update_todos` 调用的入参重建。写审计 `todo.updated`（需批准，新事件类型），载荷只有计数，不含文字 |
 | F6 | **`/aside` 是一次性模型调用，只读和联网，带主对话的往返。** 命令名取代原稿的 `/btw`。请求由主对话已经完成的往返加这条问题组成，图片换成占位文字，工具集同内联对话的 `ReadAndWeb`，没有任何执行类工具。不写 `State.history`、不进 `ActionLedger`、不写主对话的 `chat.jsonl` 和 `meta.json`，答案只在临时区域，没有送进主对话或设备的入口；大小限制同主对话。审计事件只追加进 `events.jsonl` 并带 `origin = "aside"`。权限范围写在 DESIGN §4.9.17 (f)。审计 `side_question.asked`，载荷是对话、端点、模型和问题字数，不含文字 |
-| F7 | **上下文上限：填了数用填的，留空每次会话前自动读取，读不到用默认值。** 取 `max_input_tokens`、`context_length`、`context_window`、`max_model_len` 里第一个合理的数，只放内存，不落盘。对 ADR-0061 M3 的补充。前提：先修 T181 |
+| F7 | **上下文上限：填了数用填的，留空先取缓存、每次会话前自动读取，读不到用默认值。** 取 `max_input_tokens`、`context_length`、`context_window`、`max_model_len` 里第一个合理的数。读到的值缓存在 `<SERUX_HOME>/cache/model-capabilities.json`，键是端点 id 加模型 id，不改 `endpoints.toml`（参考 Claude Code 的 `~/.claude/cache/model-capabilities.json`）。新磁盘文件，需批准。对 ADR-0061 M3 的补充。前提：先修 T181 |
 
 ## 与 RL 的关系
 
@@ -51,7 +51,7 @@ superseded_by: null
 ## 维护者已决定（2026-12-03）
 
 1. 上下文上限手填优先，没有填就自动读取；前提是先把“14650 token 就提示接近上限”的问题解决（T181 排在 T182 之前）。
-2. 自动读取每次会话前读一次。
+2. 自动读取每次会话前读一次，读到的值缓存到单独的文件里（Claude Code 也是这样做的），不改 `endpoints.toml`。
 3. `wpa_cli` 补 `list_networks`、`scan_results`、`signal_poll`。
 4. 旁路命令要带主对话的往返，但回答不能进入主对话，避免污染上下文；执行权限范围要界定清楚。命令名由我另取，定为 `/aside`，范围写在 DESIGN §4.9.17 (f)。
 5. 新审计事件 `todo.updated`、`side_question.asked` 同意。

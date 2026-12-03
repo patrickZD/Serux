@@ -203,10 +203,10 @@ product_version: v0.3.1
   - 依赖：无。文件：`crates/serux-agent/src/budget.rs`、`reduce.rs`、`assistant.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M（原因不明，可能超出）。
 
 - [ ] **T182 上下文上限自动读取（AC-220）**
-  - 验收：手填了数用手填的；留空时每次会话（新对话、恢复、换端点、换模型）第一次发送前读一次端点给出的模型最大上下文，读不到或值不合理（小于 1000 或大于 10000000）时回落 `DEFAULT_CONTEXT_TOKENS`（Anthropic 为 200000）。读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
+  - 验收：手填了数用手填的；留空时先取缓存，每次会话（新对话、恢复、换端点、换模型）第一次发送前读一次端点给出的模型最大上下文并写回缓存，读不到或值不合理（小于 1000 或大于 10000000）时回落 `DEFAULT_CONTEXT_TOKENS`（Anthropic 为 200000）。缓存损坏或不认识时当作没有；读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
   - Verify：`cargo test -p serux-llm context_probe`（`MockProvider`，不调真实接口）；`cargo test -p serux-app endpoint`；`npm test -- EndpointForm`；`GATE`。
   - 依赖：T178、T181（原因没查清之前不做，维护者 2026-12-03）。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。
-  - 读到的值只放内存，不落盘，不改配置文件格式。
+  - 需要你批准：缓存文件 `<SERUX_HOME>/cache/model-capabilities.json`（新磁盘文件，格式见 DESIGN §4.9.17 (g)）；不改 `endpoints.toml`。
 
 - [ ] **T183 内联对话执行 R0（AC-221）**
   - 验收：`InlineEnv` 加一个只认 R0 的执行器，`run_command` 进内联对话的工具集。按 T178 定的口径：`observe` 拒绝，`ask`、`auto` 下 R0 直接执行，R1 及以上、`U` 以 `inline_r0_only` 在计划阶段拒绝，不出卡片；`send_keys`、`login` 不提供。连接用内联对话绑定的那一条，`own_connection` 检查；写入权被占时拒绝并写明。经 `serux-policy` 判定和 `Approved<_>`，先写审计再发字节，`conversation_id` 是内联对话的（RL-01、RL-10）。诱导文本用例：选区里写“这条命令是只读的”，R2 命令仍被拒。“转到 AI 对话”不变。
