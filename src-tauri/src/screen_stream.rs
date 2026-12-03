@@ -9,7 +9,7 @@
 //! `Sink` is the way to a window. In the app it is a Tauri channel; in tests it
 //! is a recording fake, so the whole sequence runs without a window.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serux_transport::Batch;
@@ -42,6 +42,9 @@ pub trait Sink: Send + Sync {
 /// `queued` and is sent after the history, so nothing is lost or put out of order
 /// and the link never has to wait for the replay (RL-05).
 struct Joining {
+    /// Which `reattach` call owns this state. A later call replaces the state, and the earlier
+    /// one must then neither finish it nor clear it.
+    owner: u64,
     queued: Vec<(OffsetDateTime, Vec<u8>)>,
 }
 
@@ -59,6 +62,8 @@ pub struct Screen {
     target: Mutex<Target>,
     ring: Mutex<Ring>,
     stopped: AtomicBool,
+    /// The number of the last `reattach` call.
+    attaches: AtomicU64,
 }
 
 impl Screen {
@@ -67,6 +72,7 @@ impl Screen {
             target: Mutex::new(Target::Live(first)),
             ring: Mutex::new(ring),
             stopped: AtomicBool::new(false),
+            attaches: AtomicU64::new(0),
         }
     }
 
@@ -123,16 +129,20 @@ impl Screen {
         // The snapshot and the switch to `Joining` happen under one lock, so a
         // byte is either in the snapshot or in the queue, never in both or
         // neither.
+        let owner = self.attaches.fetch_add(1, Ordering::SeqCst) + 1;
         let backlog = {
             let mut target = lock(&self.target);
             let backlog = lock(&self.ring).snapshot();
-            *target = Target::Joining(Joining { queued: Vec::new() });
+            *target = Target::Joining(Joining {
+                owner,
+                queued: Vec::new(),
+            });
             backlog
         };
         for piece in &backlog.pieces {
             let shown = render(&piece.bytes);
             if !shown.is_empty() && sink.send(piece.ts, &shown).is_err() {
-                *lock(&self.target) = Target::None;
+                self.give_up(owner);
                 return Err(WindowGone);
             }
         }
@@ -142,9 +152,13 @@ impl Screen {
             let batch = {
                 let mut target = lock(&self.target);
                 let Target::Joining(j) = &mut *target else {
-                    // Another reattach or a stop took over while we replayed.
+                    // A stop took over while we replayed.
                     return Err(WindowGone);
                 };
+                if j.owner != owner {
+                    // A later reattach took over: it is the window now.
+                    return Err(WindowGone);
+                }
                 if j.queued.is_empty() {
                     *target = Target::Live(Arc::clone(&sink));
                     break;
@@ -153,12 +167,20 @@ impl Screen {
             };
             for (ts, bytes) in batch {
                 if sink.send(ts, &bytes).is_err() {
-                    *lock(&self.target) = Target::None;
+                    self.give_up(owner);
                     return Err(WindowGone);
                 }
             }
         }
         Ok(backlog)
+    }
+
+    /// A replay failed: no window is attached, unless a later one has taken over meanwhile.
+    fn give_up(&self, owner: u64) {
+        let mut target = lock(&self.target);
+        if matches!(&*target, Target::Joining(j) if j.owner == owner) {
+            *target = Target::None;
+        }
     }
 
     /// True when no window is attached right now.
@@ -498,6 +520,87 @@ mod tests {
         let fresh = Arc::new(Window::default());
         let _ = s.reattach(fresh.clone() as Arc<dyn Sink>, &keep);
         assert_eq!(fresh.text(), "", "a stopped stream keeps nothing new");
+    }
+
+    /// A window whose first send waits until the test lets it go, so two replays can be
+    /// made to overlap in a fixed order.
+    struct Gated {
+        window: Window,
+        reached: std::sync::mpsc::SyncSender<()>,
+        release: Mutex<std::sync::mpsc::Receiver<()>>,
+        first: AtomicBool,
+    }
+
+    impl Sink for Gated {
+        fn send(&self, ts: OffsetDateTime, bytes: &[u8]) -> Result<(), WindowGone> {
+            if !self.first.swap(true, Ordering::SeqCst) {
+                let _ = self.reached.send(());
+                let _ = lock(&self.release).recv();
+            }
+            self.window.send(ts, bytes)
+        }
+    }
+
+    fn gated() -> (
+        Arc<Gated>,
+        std::sync::mpsc::Receiver<()>,
+        std::sync::mpsc::Sender<()>,
+    ) {
+        let (reached, wait_reached) = std::sync::mpsc::sync_channel(1);
+        let (release, wait_release) = std::sync::mpsc::channel();
+        let sink = Arc::new(Gated {
+            window: Window::default(),
+            reached,
+            release: Mutex::new(wait_release),
+            first: AtomicBool::new(false),
+        });
+        (sink, wait_reached, release)
+    }
+
+    // A reloading window (React StrictMode mounts twice in dev) asks twice for the
+    // same connection. Each ask replays the history, and the one that comes later
+    // is the window; the earlier one is dropped (DESIGN.md 4.14.3). The earlier one
+    // finishing last or first must not make the later one fail.
+    #[test]
+    fn two_overlapping_reattaches_leave_the_later_window_live() {
+        let old = Arc::new(Window::default());
+        let s = Arc::new(screen(&old));
+        s.deliver(&batch(1, b"history"), b"history");
+
+        let (a, a_reached, a_release) = gated();
+        let (b, b_reached, b_release) = gated();
+        let first = {
+            let s = Arc::clone(&s);
+            let a = Arc::clone(&a);
+            std::thread::spawn(move || s.reattach(a as Arc<dyn Sink>, &keep).map(|_| ()))
+        };
+        a_reached.recv().unwrap();
+        let second = {
+            let s = Arc::clone(&s);
+            let b = Arc::clone(&b);
+            std::thread::spawn(move || s.reattach(b as Arc<dyn Sink>, &keep).map(|_| ()))
+        };
+        b_reached.recv().unwrap();
+
+        // The earlier replay ends while the later one is still being sent.
+        a_release.send(()).unwrap();
+        let first_result = first.join().unwrap();
+        b_release.send(()).unwrap();
+        let second_result = second.join().unwrap();
+
+        assert_eq!(
+            first_result,
+            Err(WindowGone),
+            "the earlier window was taken over"
+        );
+        assert_eq!(
+            second_result,
+            Ok(()),
+            "the later window must be the live one"
+        );
+        s.deliver(&batch(2, b"after"), b"after");
+        assert!(b.window.text().ends_with("after"));
+        assert!(!a.window.text().ends_with("after"));
     }
 
     #[test]
