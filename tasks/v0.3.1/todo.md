@@ -180,12 +180,12 @@ product_version: v0.3.1
 
 > 出处：实测中发现的问题和新要求，spec §3.1.9。全部在本版做。T178 是设计闸门，评审通过前其余任务不动代码。
 
-- [ ] **T178 设计：追加项写进 DESIGN.md 和 ADR**
+- [x] **T178 设计：追加项写进 DESIGN.md 和 ADR**
   - 验收：写明以下各项，编号只追加不重排。（1）内置分类补 R0 的条目清单；（2）切模式对已开卡片的规则（`auto` 放行 R0、R1，`observe` 拒绝，R2 和 `U` 不动）和审计写法；（3）内联对话的 `run_command`：环境、模式、连接、拒绝原因 `inline_r0_only`、写入权、审计，并修订 DESIGN §4.9 T149 和 ADR-0034 里“没有终端、SSH 连接和登录”的说法；（4）消息排队的交付时机（下一个工具结果边界，或回合结束后）、撤回、停止时的处理；（5）任务清单工具的入参、结果、错误类别、是否写进 `chat.jsonl`（写则列出字段，等你批准）；（6）`/aside` 的请求形状（只读和联网工具、带主对话往返）、权限范围、脱敏、审计事件名和载荷、答案不入历史；（7）上下文自动读取的来源和回落顺序；（8）AC-217 到 AC-224 写进 §7；（9）不放宽任何 RL，若发现需要放宽，停下来报告。
   - Verify：`DOCS`；`grep -o "AC-21[7-9]\|AC-22[0-4]"` 对照 spec §4.2 逐条；每个新增磁盘字段能对到 `serux-store` 或 `serux-agent` 里的读写位置。
   - 依赖：C0。文件：`docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/decisions/`（ADR-0034 修订，新 ADR 一条）。规模：M。
   - 需要你批准：磁盘格式（任务清单、排队消息、`/aside` 审计）、内置分类的新增条目。
-  - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，未勾选。维护者同日已答复五个问题并批准内置分类条目、两个新审计事件、上下文读取补充；整份设计仍等评审通过。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。答复记在 ADR-0066 文末。
+  - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，未勾选。维护者同日已答复五个问题并批准内置分类条目、两个新审计事件、上下文读取补充；整份设计 2026-12-03 评审通过，含缓存文件格式 `cache/model-capabilities.json`。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。答复记在 ADR-0066 文末。
 
 - [ ] **T179 内置分类补 R0（AC-217）**
   - 验收：先写失败的表驱动用例，再改 `crates/serux-policy/src/entries/`。覆盖：`nmcli` 前置 `-t`、`-f` 的 `general`、`device`、`connection show` 等只读写法；`wpa_cli status`、`wpa_cli -i <if> status`；`nl`（输入来自管道或文件，不带写入重定向）；`command -v <name>`。反例：`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`nl` 带重定向到文件，仍是原等级。实测那条串联命令整体判 R0。`classify_tests.rs` 的覆盖性测试（每个条目至少一个用例、每个 R2 条目有近邻反例）通过。

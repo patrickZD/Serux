@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-12-03。依据维护者 2026-12-03 实测后的要求，范围见 `tasks/v0.3.1/spec.md` §3.1.9。涉及内置分类、审计事件和上下文读取的几项，维护者同日已批准（见文末）；整份 ADR 仍等评审通过。 修订 ADR-0034 里“内联对话没有终端、SSH 连接和登录”的说法（只改执行这一项，其余不动）。不放宽任何 RL。
+`accepted`，2026-12-03（同日提出，同日评审通过，含缓存文件格式）。依据维护者 2026-12-03 实测后的要求，范围见 `tasks/v0.3.1/spec.md` §3.1.9。涉及内置分类、审计事件和上下文读取的几项，维护者同日已批准（见文末）；整份 ADR 经维护者评审通过。 修订 ADR-0034 里“内联对话没有终端、SSH 连接和登录”的说法（只改执行这一项，其余不动）。不放宽任何 RL。
 
 ## 上下文
 
