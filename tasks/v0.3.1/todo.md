@@ -181,11 +181,11 @@ product_version: v0.3.1
 > 出处：实测中发现的问题和新要求，spec §3.1.9。全部在本版做。T178 是设计闸门，评审通过前其余任务不动代码。
 
 - [ ] **T178 设计：追加项写进 DESIGN.md 和 ADR**
-  - 验收：写明以下各项，编号只追加不重排。（1）内置分类补 R0 的条目清单；（2）切模式对已开卡片的规则（`auto` 放行 R0、R1，`observe` 拒绝，R2 和 `U` 不动）和审计写法；（3）内联对话的 `run_command`：环境、模式、连接、拒绝原因 `inline_r0_only`、写入权、审计，并修订 DESIGN §4.9 T149 和 ADR-0034 里“没有终端、SSH 连接和登录”的说法；（4）消息排队的交付时机（下一个工具结果边界，或回合结束后）、撤回、停止时的处理；（5）任务清单工具的入参、结果、错误类别、是否写进 `chat.jsonl`（写则列出字段，等你批准）；（6）`/btw` 的请求形状（无工具）、脱敏、审计事件名和载荷、答案不入历史；（7）上下文自动读取的来源和回落顺序；（8）AC-217 到 AC-224 写进 §7；（9）不放宽任何 RL，若发现需要放宽，停下来报告。
+  - 验收：写明以下各项，编号只追加不重排。（1）内置分类补 R0 的条目清单；（2）切模式对已开卡片的规则（`auto` 放行 R0、R1，`observe` 拒绝，R2 和 `U` 不动）和审计写法；（3）内联对话的 `run_command`：环境、模式、连接、拒绝原因 `inline_r0_only`、写入权、审计，并修订 DESIGN §4.9 T149 和 ADR-0034 里“没有终端、SSH 连接和登录”的说法；（4）消息排队的交付时机（下一个工具结果边界，或回合结束后）、撤回、停止时的处理；（5）任务清单工具的入参、结果、错误类别、是否写进 `chat.jsonl`（写则列出字段，等你批准）；（6）`/aside` 的请求形状（无工具、带主对话往返）、权限范围、脱敏、审计事件名和载荷、答案不入历史；（7）上下文自动读取的来源和回落顺序；（8）AC-217 到 AC-224 写进 §7；（9）不放宽任何 RL，若发现需要放宽，停下来报告。
   - Verify：`DOCS`；`grep -o "AC-21[7-9]\|AC-22[0-4]"` 对照 spec §4.2 逐条；每个新增磁盘字段能对到 `serux-store` 或 `serux-agent` 里的读写位置。
   - 依赖：C0。文件：`docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/decisions/`（ADR-0034 修订，新 ADR 一条）。规模：M。
-  - 需要你批准：磁盘格式（任务清单、排队消息、`/btw` 审计）、内置分类的新增条目。
-  - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，等你评审，未勾选。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。待你拍板的五个问题写在 ADR-0066 文末。
+  - 需要你批准：磁盘格式（任务清单、排队消息、`/aside` 审计）、内置分类的新增条目。
+  - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，未勾选。维护者同日已答复五个问题并批准内置分类条目、两个新审计事件、上下文读取补充；整份设计仍等评审通过。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。答复记在 ADR-0066 文末。
 
 - [ ] **T179 内置分类补 R0（AC-217）**
   - 验收：先写失败的表驱动用例，再改 `crates/serux-policy/src/entries/`。覆盖：`nmcli` 前置 `-t`、`-f` 的 `general`、`device`、`connection show` 等只读写法；`wpa_cli status`、`wpa_cli -i <if> status`；`nl`（输入来自管道或文件，不带写入重定向）；`command -v <name>`。反例：`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`nl` 带重定向到文件，仍是原等级。实测那条串联命令整体判 R0。`classify_tests.rs` 的覆盖性测试（每个条目至少一个用例、每个 R2 条目有近邻反例）通过。
@@ -203,10 +203,10 @@ product_version: v0.3.1
   - 依赖：无。文件：`crates/serux-agent/src/budget.rs`、`reduce.rs`、`assistant.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M（原因不明，可能超出）。
 
 - [ ] **T182 上下文上限自动读取（AC-220）**
-  - 验收：端点能给出模型最大上下文时用它；读不到或值不合理（小于 1000 或大于 10000000）时回落手填值，再回落 `DEFAULT_CONTEXT_TOKENS`。读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
+  - 验收：手填了数用手填的；留空时每次会话（新对话、恢复、换端点、换模型）第一次发送前读一次端点给出的模型最大上下文，读不到或值不合理（小于 1000 或大于 10000000）时回落 `DEFAULT_CONTEXT_TOKENS`（Anthropic 为 200000）。读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
   - Verify：`cargo test -p serux-llm context_probe`（`MockProvider`，不调真实接口）；`cargo test -p serux-app endpoint`；`npm test -- EndpointForm`；`GATE`。
-  - 依赖：T178、T181。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。
-  - 需要你批准：读到的值若要缓存到磁盘，属配置文件格式改动。
+  - 依赖：T178、T181（原因没查清之前不做，维护者 2026-12-03）。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。
+  - 读到的值只放内存，不落盘，不改配置文件格式。
 
 - [ ] **T183 内联对话执行 R0（AC-221）**
   - 验收：`InlineEnv` 加一个只认 R0 的执行器，`run_command` 进内联对话的工具集。按 T178 定的口径：`observe` 拒绝，`ask`、`auto` 下 R0 直接执行，R1 及以上、`U` 以 `inline_r0_only` 在计划阶段拒绝，不出卡片；`send_keys`、`login` 不提供。连接用内联对话绑定的那一条，`own_connection` 检查；写入权被占时拒绝并写明。经 `serux-policy` 判定和 `Approved<_>`，先写审计再发字节，`conversation_id` 是内联对话的（RL-01、RL-10）。诱导文本用例：选区里写“这条命令是只读的”，R2 命令仍被拒。“转到 AI 对话”不变。
@@ -224,15 +224,14 @@ product_version: v0.3.1
   - 依赖：T178、T184（同改输入区和回合状态，排在其后避免冲突）。文件：`crates/serux-agent/src/tools/`、`crates/serux-store/`（若写盘）、`ui/src/ai/`、测试。规模：M。
   - 需要你批准：清单写进 `chat.jsonl` 属磁盘格式改动。
 
-- [ ] **T186 `/btw` 旁路提问（AC-224）**
-  - 验收：`/btw <问题>` 在回合运行中可用；走独立的一次性模型调用，请求里没有工具定义，不读写 `State.history`，不进 `ActionLedger`；问题过脱敏，金丝雀口令命中 0；有审计事件（名称和载荷按 T178）；答案显示在临时区域，回合结束或关闭后丢弃；旁路出错不影响主回合和手动终端（RL-06）；只发往用户配置的端点（RL-13）。旁路前后主对话的 `chat.jsonl` 逐字节相同。
-  - Verify：`cargo test -p serux-app btw`；`cargo test -p serux-agent side_question`；`npm test -- Composer slashCommands`；`GATE`。
+- [ ] **T186 `/aside` 旁路提问（AC-224）**
+  - 验收：`/aside <问题>` 在回合运行中和空闲时都可用（命令名取代原稿的 `/aside`）；走独立的一次性模型调用，请求由主对话已完成的往返加这条问题组成，图片换成占位文字，没有工具定义，不读写 `State.history`，不进 `ActionLedger`，不改上下文计量和用量统计；问题和带上的往返过同一个脱敏路径，金丝雀口令命中 0；审计 `side_question.asked`，在请求发出前写，载荷不含文字；答案显示在临时区域，只有“复制”，没有送进主对话或设备的入口（无“发送到对话”“运行”“粘到终端”），回合结束、关闭、切换对话或关窗口后丢弃；同一时刻一个旁路请求，问题最长 `<ASIDE_MAX_CHARS>`，停止主回合时一并取消；旁路出错不影响主回合和手动终端（RL-06）；只发往当前对话的端点（RL-13）。旁路前后主对话的 `chat.jsonl`、`events.jsonl`、`meta.json` 逐字节相同，下一次主请求的请求体与没发过旁路时相同。
+  - Verify：`cargo test -p serux-app aside`；`cargo test -p serux-agent side_question`；`npm test -- Composer slashCommands`；`GATE`。
   - 依赖：T178。文件：`crates/serux-agent/`（新模块）、`src-tauri/src/ai_commands.rs`、`ui/src/ai/slashCommands.ts`、`ui/src/ai/`、测试。规模：M。
-  - 需要你批准：新审计事件类型。
 
 ### 检查点 C5b（T186 之后）
 
-- [ ] 阶段 8：误判命令不再要求 `rollback`、切到 `auto` 放行已开卡片、内联 R0、排队、任务清单、`/btw` 在窗口里用 `MockProvider` 演示，`GATE` 通过。T185、T186 进度不够时按风险 P11 移出，不阻塞 T176。
+- [ ] 阶段 8：误判命令不再要求 `rollback`、切到 `auto` 放行已开卡片、内联 R0、排队、任务清单、`/aside` 在窗口里用 `MockProvider` 演示，`GATE` 通过。T185、T186 进度不够时按风险 P11 移出，不阻塞 T176。
 
 ## 阶段 9 收尾
 

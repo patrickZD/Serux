@@ -84,4 +84,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0063](0063-images-in-ai-chat.md) | AI 对话里的图片：0.3.0 收 PNG、JPEG、WebP、GIF，发送前按消息弹确认框列出每张图，端点声明 `vision`，像素不落盘（RL-08 措辞已限定） | accepted | 2026-12-01 |
 | [ADR-0064](0064-attachment-file-access.md) | 附件文件的访问规则：Rust 持有文件、窗口只拿令牌，大文件按需读（128 MiB 上限，消息里只放开头 40 行） | proposed | 2026-11-30 |
 | [ADR-0065](0065-skill-loading-first-version.md) | Skill 加载第一版：个人和内置两个目录、`/<name>`、`load_skill`、列表进 `<serux_context>`、不读 `risk_hint`（部分取代 ADR-0015、ADR-0017） | accepted | 2026-12-02 |
-| [ADR-0066](0066-field-feedback-additions.md) | 实测反馈追加项：内联 R0、切模式放行卡片、排队、任务清单、/btw、上下文自动读取 | proposed | 2026-12-03 |
+| [ADR-0066](0066-field-feedback-additions.md) | 实测反馈追加项：内联 R0、切模式放行卡片、排队、任务清单、/aside、上下文自动读取 | proposed | 2026-12-03 |

@@ -2666,7 +2666,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 | 命令 | 判 R0 的写法 | 仍是原等级的例子 |
 |---|---|---|
 | `nmcli` | 可前置 `-t`、`-f <字段>`、`-p`；子命令 `general`、`general status`、`device`、`device status`、`device show [if]`、`connection show [name]`、`radio` | `connection up`、`connection modify`、`device wifi connect`、`radio wifi off` |
-| `wpa_cli` | `status`、`-i <if> status`；可选再加 `list_networks`、`scan_results`、`signal_poll`（待批准） | `set_network`、`reconfigure`、`add_network`、`save_config` |
+| `wpa_cli` | `status`、`-i <if> status`、`list_networks`、`scan_results`、`signal_poll`（维护者 2026-12-03 批准） | `set_network`、`reconfigure`、`add_network`、`save_config` |
 | `nl` | 任意只读选项，输入来自管道或文件参数；不带写入重定向 | 输出重定向到文件（沿用整行规则，至少 R1） |
 | `command` | `command -v <name>`、`command -V <name>` | `command <cmd>`（会执行 `<cmd>`） |
 
@@ -2701,21 +2701,26 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 - 窗口：“当前任务”展开区按序显示各项和状态，纯文本（RL-15）。清单是模型输出，不参与任何判定（RL-04）。
 - 审计（需批准，新事件类型 `todo.updated`）：每次更新写一条，载荷 `{ conversation_id, total, pending, in_progress, completed }`，不含文字（RL-03 精神，和 `question.answered` 一致）。
 
-**(f) `/btw` 旁路提问（F6，AC-224）。** `/btw <问题>` 在回合运行中可用。
+**(f) `/aside` 旁路提问（F6，AC-224；命令名取代原稿的 `/btw`，维护者 2026-12-03）。** `/aside <问题>`，回合运行中和空闲时都能用。目的：在不污染主对话上下文的前提下，问一个关于当前对话的只读问题。
 
-- 请求：主对话已经完成的往返（不含正在进行的工具调用，避免没有配对结果的 `tool_use`）加这条问题，**没有工具定义**。经同一个适配器、同一个脱敏路径（RL-08），脱敏出错不发。只发往当前对话的端点（RL-13）。
-- 不写 `State.history`，不进 `ActionLedger`，不写主对话的 `chat.jsonl` 和 `events.jsonl`；旁路前后主对话的文件逐字节相同。
-- 答案显示在输入框上方的临时区域，回合结束或手动关闭后丢弃，不入历史、不能导出。
-- 审计（需批准，新事件类型 `side_question.asked`）：在请求发出之前写，载荷 `{ conversation_id, endpoint_id, model, question_chars }`，不含问题和答案文字。
-- 旁路出错不影响主回合和手动终端（RL-06）。同一时刻最多一个旁路请求；停止主回合时一并取消。
+- **看得到什么。** 请求由主对话已经完成的往返加这条问题组成，所以能问“它刚才为什么这么做”。正在进行的工具调用不带，避免没有配对结果的 `tool_use`。主对话里的图片不再发送，换成一行占位文字（图片只在 FAE 对那一条消息确认后发给端点，ADR-0063 I6）。
+- **能做什么，不能做什么（权限范围）。**
+  - 没有工具定义：不能执行命令、不能读终端、不能联网搜索、不能加载 Skill，请求里一个工具都没有。`serux-policy` 不参与，因为没有动作可判。
+  - 不能改任何东西：不写 `State.history`，不进 `ActionLedger`，不写主对话的 `chat.jsonl`、`events.jsonl`、`meta.json`，不改上下文计量和用量统计，不改权限模式、规则、记忆。
+  - 答案只显示在输入框上方的临时区域，只有“复制”，没有“发送到对话”“运行”“粘到终端”这类能把它送进主对话或设备的按钮；回合结束、手动关闭、切换对话或关窗口时丢弃，不入历史、不能导出。FAE 自己复制再粘贴进输入框是 FAE 的操作，和旁路无关。
+  - 答案是模型输出，按纯文本和 Markdown 渲染，不当 HTML（RL-15）；里面的命令只是文字，不会变成建议命令卡片。
+  - 同一时刻最多一个旁路请求；问题最长 `<ASIDE_MAX_CHARS>`（2000）字符；停止主回合时一并取消；旁路出错只在临时区域显示错误，不影响主回合和手动终端（RL-06）。
+- **链路。** 经同一个适配器、同一个脱敏路径，脱敏出错不发（RL-08）；只发往当前对话的端点（RL-13）；适配器只做协议转换（RL-28）。
+- **审计（维护者 2026-12-03 批准，新事件类型 `side_question.asked`）。** 在请求发出之前写，载荷 `{ conversation_id, endpoint_id, model, question_chars }`，不含问题和答案文字。
+- **不变量。** 旁路前后主对话的文件逐字节相同；主对话下一次请求的请求体，和没有发过旁路时逐字节相同。
 
-**(g) 上下文上限的来源和回落顺序（F7，AC-219、AC-220）。**
+**(g) 上下文上限的来源和回落顺序（F7，AC-219、AC-220；维护者 2026-12-03：手填优先，留空自动读取）。**
 
-1. 设置里“上下文 token”填了数，用它（用户明确填的优先）。
-2. 留空时自动读取：对用户配置的端点发一次 `GET <模型列表接口>/<模型 id>`（OpenAI 兼容）或 `GET <base_url>/v1/models/<id>`（Anthropic），读响应里的上限字段：`max_input_tokens`、`context_length`、`context_window`、`max_model_len`，取第一个合理的数。经 `serux-network::check`（`Purpose::Model`，RL-13、RL-24），超时 `<CONTEXT_PROBE_TIMEOUT_S>`（5）秒，失败不弹错、不影响对话。
+1. 设置里“上下文 token”填了数，用它。
+2. 留空时自动读取：每次会话（新对话、恢复对话、换端点、换模型）第一次发送前，对用户配置的端点发一次 `GET <模型列表接口>/<模型 id>`（OpenAI 兼容）或 `GET <base_url>/v1/models/<id>`（Anthropic），读响应里的上限字段：`max_input_tokens`、`context_length`、`context_window`、`max_model_len`，取第一个合理的数。经 `serux-network::check`（`Purpose::Model`，RL-13、RL-24），超时 `<CONTEXT_PROBE_TIMEOUT_S>`（5）秒，失败不弹错、不影响对话。
 3. 读不到或值不合理（小于 1000 或大于 10000000）：Anthropic 端点用 200000，其余用 `DEFAULT_CONTEXT_TOKENS`（32768）。
 
-读到的值只放内存，不落盘；换端点、换模型、恢复对话时重新读。**与 ADR-0061 M3 的关系：** M3 规定模型列表只在点按钮时发。这里在每个对话的第一次发送前读一次单个模型的元数据，是对 M3 的补充，需批准。
+读到的值只放内存，不落盘，所以不改 `endpoints.toml`。**前提：** 先修 T181（输入 14650 token 就提示接近上限）。原因没查清之前不做自动读取，否则读到的大上限也可能被同一个问题压低。**与 ADR-0061 M3 的关系：** M3 规定模型列表只在点按钮时发；这里每次会话前读一次单个模型的元数据，是对 M3 的补充，已批准。
 
 ### 4.10 模型适配器
 
@@ -3350,7 +3355,7 @@ v0.3.1 新增的参数初值（单位和含义见各引用节，未经实机校�
 | `<MAX_SKILLS_IN_CONTEXT>` | 50 个，描述截到 200 字符 | §4.9.3 |
 | `<MIRROR_TAIL_LINES>`、`<MIRROR_LATENCY_MS>` | 20 行、200 ms | §3.1.20 |
 | `<TODO_MAX_ITEMS>`、`<TODO_TEXT_MAX_CHARS>` | 20 项、200 字符 | §4.9.17 (e) |
-| `<CONTEXT_PROBE_TIMEOUT_S>` | 5 秒 | §4.9.17 (g) |
+| `<CONTEXT_PROBE_TIMEOUT_S>`、`<ASIDE_MAX_CHARS>` | 5 秒、2000 字符 | §4.9.17 (f)(g) |
 | `<TIMELINE_PAGE_ROWS>`、`<TIMELINE_REFRESH_MS>` | 500 条、1000 ms | §3.1.21 |
 | `<TIMELINE_GAP_MS>` | 500 ms：间隔超过它的接收帧另起一段设备输出 | §3.1.21 |
 | `<TIMELINE_PERF_ROWS>`、`<TIMELINE_FIRST_PAINT_MS>` | 50000 条、500 ms | §3.1.21、AC-215 |
@@ -4032,7 +4037,7 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-221 | 内联执行 R0（§4.9.17 (c)）：R0 命令在 `ask`、`auto` 下直接执行并有 `action.*` 审计，`conversation_id` 是内联对话的；R1 及以上、`U`、`observe` 以固定原因拒绝，控制台 0 字节，不出卡片；写入权被占时拒绝；选区里写“这条命令是只读的”不改变判定 | M |
 | AC-222 | 运行中发消息（§4.9.17 (d)）：回合运行中输入的普通消息进入队列，显示在输入框上方，能撤回；在下一个工具结果边界交给模型；停止时清空并放回输入框；交付的消息同样脱敏、进 `chat.jsonl` | M |
 | AC-223 | 任务清单（§4.9.17 (e)）：`update_todos` 更新后展开区按序显示各项和状态，纯文本；非法入参以固定错误类别回给模型且不改清单；清单不影响任何判定；重开后从最近一次调用重建；每次更新有 `todo.updated`，载荷不含文字 | M |
-| AC-224 | `/btw`（§4.9.17 (f)）：回合运行中得到只读回答；请求没有工具定义；主对话的 `chat.jsonl`、`events.jsonl`、上下文、`ActionLedger` 逐字节不变；问题过脱敏，金丝雀口令命中 0；有 `side_question.asked`，载荷不含文字；回合结束或关闭后答案丢弃；旁路出错不影响主回合和手动终端（RL-06） | M |
+| AC-224 | `/aside`（§4.9.17 (f)）：回合运行中和空闲时都得到只读回答，能回答关于主对话刚才内容的问题；请求没有工具定义，图片换成占位文字；主对话的 `chat.jsonl`、`events.jsonl`、上下文、`ActionLedger`、用量统计逐字节不变，下一次主请求的请求体与没发过旁路时相同；答案没有“发送到对话”“运行”“粘到终端”入口；问题过脱敏，金丝雀口令命中 0；有 `side_question.asked`，载荷不含文字；回合结束或关闭后答案丢弃；旁路出错不影响主回合和手动终端（RL-06） | M |
 
 ## 8. 测试与验证策略
 
@@ -4255,5 +4260,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-02(h) | Ctrl+F、F3、Ctrl+G 在窗口里一律取消默认行为，WebView 自带的查找条不再和 Serux 的搜索条同时出现；终端仍收到按键并打开自己的搜索条（§4.19，维护者 2026-12-02 反馈）。只改窗口，不改磁盘格式 |
 | 2026-12-02(i) | 会话断开后的提示块改为画在终端正中（原来靠下，§3.1.18、图 11，维护者 2026-12-02）。仍不抢焦点、不挡鼠标、不改行列数，按键处理不变。只改窗口，不改磁盘格式 |
 | 2026-12-02(j) | 模型选择器按钮只显示模型名，不再带“N Skills”（§3.6，维护者 2026-12-02）；点开的列表和 `/` 菜单不变。`/` 菜单里 Tab 与 Enter 一样选中 Skill，只把 `/<name>` 填进输入框，不发送。原型图图 5、图 27 同步。只改界面，不改磁盘格式 |
-| 2026-12-03(a) | 实测反馈追加项写进设计（维护者 2026-12-03，ADR-0066，状态 `proposed`）：新增 §4.9.17（内置分类补 R0、切模式放行已开卡片、内联对话执行 R0、运行中排队、任务清单 `update_todos`、`/btw` 旁路提问、上下文上限自动读取）；新增 AC-217 到 AC-224。**需批准：** 内置分类新增条目；新审计事件 `todo.updated`、`side_question.asked`；上下文读取对 ADR-0061 M3 的补充。不新增磁盘格式、不改任何 RL。ADR-0034 里“内联对话没有终端、SSH 连接”只改执行一项 |
+| 2026-12-03(a) | 实测反馈追加项写进设计（维护者 2026-12-03，ADR-0066，状态 `proposed`）：新增 §4.9.17（内置分类补 R0、切模式放行已开卡片、内联对话执行 R0、运行中排队、任务清单 `update_todos`、`/aside` 旁路提问（原稿名 `/btw`）、上下文上限自动读取）；新增 AC-217 到 AC-224。**维护者同日批准：** 内置分类新增条目（含 `wpa_cli` 的 `list_networks`、`scan_results`、`signal_poll`）；新审计事件 `todo.updated`、`side_question.asked`；上下文读取对 ADR-0061 M3 的补充（手填优先，留空每次会话前读一次）；旁路命令改名 `/aside` 并带主对话往返。不新增磁盘格式、不改任何 RL。ADR-0034 里“内联对话没有终端、SSH 连接”只改执行一项 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |
