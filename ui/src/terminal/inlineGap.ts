@@ -127,6 +127,15 @@ export function pushFor(a: { boxRows: number; rowH: number; index: number; free:
 }
 
 /**
+ * How far the person has brought the slid rows back into view after a wheel step: `peek` pixels now,
+ * `slide` pixels slid off the top, `deltaY` the wheel's step (negative is up). Between nothing and the
+ * whole slide; the rows are never moved past where they were before the box opened.
+ */
+export function peekAfter(peek: number, slide: number, deltaY: number): number {
+  return Math.min(Math.max(0, peek - deltaY), Math.max(0, slide));
+}
+
+/**
  * Whether to slide the rows up to keep the newest rows in view: only while the view
  * is at the newest rows. Scrolled up, the bottom rows are old ones and the top rows
  * must stay reachable.
@@ -189,6 +198,8 @@ export function openGap(
   spacer.setAttribute("aria-hidden", "true");
   const state = {
     slide: undefined as number | undefined,
+    /** Pixels of the slide the person has scrolled back (DESIGN.md 3.1.10). */
+    peek: 0,
     gapTop: 0,
     rows: size.start,
     wanted: size.start,
@@ -249,13 +260,15 @@ export function openGap(
     // Worked out on every draw from what is on the screen now, so opening, a tab switch, scrolling
     // back and new output all end the same way (maintainer 2026-11-30).
     state.slide = push.slide;
+    state.peek = Math.min(state.peek, push.slide);
     const record = open.get(term);
     if (record !== undefined) {
       record.rows = push.pushRows;
     }
     state.gapTop = index * m.rowH;
-    setSlide(root, state.slide);
-    report(state.slide, push.pushRows);
+    setSlide(root, state.slide - state.peek);
+    report(state.slide - state.peek, push.pushRows);
+    thumb?.update();
     overlays?.refresh();
   };
   // A resize is followed by a render, which places the gap again for the new size.
@@ -274,6 +287,8 @@ export function openGap(
     shown.observe(root);
   }
   const unmap = root === undefined ? () => {} : correctPointer(root, spacer);
+  const unwheel = root === undefined ? () => {} : peekOnWheel(root, term, own, state, place);
+  const thumb = root === undefined ? null : peekThumb(root, state, place);
   open.set(term, { marker, rows: state.rows });
   place();
   return {
@@ -292,6 +307,8 @@ export function openGap(
     dispose: () => {
       open.delete(term);
       unmap();
+      unwheel();
+      thumb?.dispose();
       overlays?.dispose();
       shown?.disconnect();
       subs.forEach((s) => s?.dispose());
@@ -299,6 +316,105 @@ export function openGap(
       if (root !== undefined) {
         setSlide(root, 0);
       }
+    },
+  };
+}
+
+/**
+ * With nothing to scroll back to (`baseY` 0) the wheel brings the slid rows back instead of going to
+ * the program on the device. A wheel step that changes nothing, because no row slid or the rows are
+ * all back already, is left alone. Wheel over the box itself is the box's own.
+ */
+function peekOnWheel(
+  root: HTMLElement,
+  term: GapHost,
+  own: IDecoration,
+  state: { slide: number | undefined; peek: number },
+  place: () => void,
+): () => void {
+  const onWheel = (event: WheelEvent) => {
+    const slide = state.slide ?? 0;
+    if (slide <= 0 || term.buffer.active.baseY > 0 || (own.element?.contains(event.target as Node) ?? false)) {
+      return;
+    }
+    const next = peekAfter(state.peek, slide, event.deltaY);
+    if (next === state.peek) {
+      return;
+    }
+    state.peek = next;
+    event.preventDefault();
+    event.stopPropagation();
+    place();
+  };
+  // Capture and not passive: xterm turns a wheel step into arrow keys in the alternate screen.
+  root.addEventListener("wheel", onWheel, { capture: true, passive: false });
+  return () => root.removeEventListener("wheel", onWheel, { capture: true });
+}
+
+/** Where the thumb sits and how tall it is, in px, for a view `viewH` tall with `slide` px slid off. */
+export function thumbFor(viewH: number, slide: number, peek: number): { top: number; height: number } | null {
+  if (slide <= 0 || viewH <= 0) {
+    return null;
+  }
+  const height = Math.max(24, (viewH * viewH) / (viewH + slide));
+  return { height, top: (1 - Math.min(peek, slide) / slide) * Math.max(0, viewH - height) };
+}
+
+/**
+ * A slim thumb on the right edge while rows are slid off the top and there is no scrollback for
+ * xterm's own scrollbar to show. Dragging it is the same as the wheel. It is drawn over the rows and
+ * takes no room from them.
+ */
+function peekThumb(
+  root: HTMLElement,
+  state: { slide: number | undefined; peek: number },
+  place: () => void,
+): { update: () => void; dispose: () => void } {
+  const thumb = document.createElement("div");
+  thumb.className = "srx-inline-thumb";
+  thumb.setAttribute("aria-hidden", "true");
+  thumb.style.display = "none";
+  root.appendChild(thumb);
+  let drag: { y: number; peek: number } | null = null;
+  const update = () => {
+    const viewH = root.getBoundingClientRect().height;
+    const at = thumbFor(viewH, state.slide ?? 0, state.peek);
+    thumb.style.display = at === null ? "none" : "block";
+    if (at !== null) {
+      thumb.style.top = `${at.top}px`;
+      thumb.style.height = `${at.height}px`;
+    }
+  };
+  const onMove = (event: PointerEvent) => {
+    const slide = state.slide ?? 0;
+    const viewH = root.getBoundingClientRect().height;
+    const at = thumbFor(viewH, slide, drag?.peek ?? 0);
+    if (drag === null || at === null) {
+      return;
+    }
+    const track = Math.max(1, viewH - at.height);
+    // Moving the thumb down shows newer rows, which is less peek.
+    state.peek = Math.min(Math.max(0, drag.peek - ((event.clientY - drag.y) / track) * slide), slide);
+    place();
+  };
+  const onUp = () => {
+    drag = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+  };
+  const onDown = (event: PointerEvent) => {
+    drag = { y: event.clientY, peek: state.peek };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  thumb.addEventListener("pointerdown", onDown);
+  return {
+    update,
+    dispose: () => {
+      onUp();
+      thumb.remove();
     },
   };
 }

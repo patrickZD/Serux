@@ -2,7 +2,7 @@ import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { anchorBelow } from "./inlineAnchor";
-import { activeGap, fitRows, shouldSlide, XTERM_DOM } from "./inlineGap";
+import { activeGap, fitRows, peekAfter, shouldSlide, thumbFor, XTERM_DOM } from "./inlineGap";
 
 // The inline chat's push-down reaches into xterm's DOM renderer (inlineGap.ts). These
 // tests open a REAL terminal and check every internal that file relies on, so an xterm
@@ -195,5 +195,100 @@ describe("how many rows the gap takes", () => {
 
   it("works without layout, where the row height is zero", () => {
     expect(fitRows({ ...base, wanted: 14, rowH: 0 })).toBe(14);
+  });
+});
+
+describe("peekAfter", () => {
+  // DESIGN.md 3.1.10: the wheel brings back the rows the box slid off the top.
+  it("scrolling up shows more of the slid rows, down shows fewer", () => {
+    expect(peekAfter(0, 100, -30)).toBe(30);
+    expect(peekAfter(30, 100, -30)).toBe(60);
+    expect(peekAfter(60, 100, 40)).toBe(20);
+  });
+
+  it("stays between nothing and the whole slide", () => {
+    expect(peekAfter(90, 100, -50)).toBe(100);
+    expect(peekAfter(10, 100, 50)).toBe(0);
+  });
+
+  it("is nothing when nothing slid", () => {
+    expect(peekAfter(0, 0, -30)).toBe(0);
+    expect(peekAfter(20, 0, 0)).toBe(0);
+  });
+});
+
+describe("the wheel while the box slid rows off the top", () => {
+  // DESIGN.md 3.1.10 (maintainer 2026-12-03): with no scrollback the slid rows come back by wheel.
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const rect = original.call(this);
+      const isRow = this.parentElement?.classList.contains("xterm-rows") === true && !this.classList.contains("srx-inline-gap");
+      if (isRow) {
+        return { ...rect, height: 20 } as DOMRect;
+      }
+      // The terminal's box is exactly its rows tall: nothing spare at the bottom.
+      return this.classList.contains("terminal") ? ({ ...rect, height: 200 } as DOMRect) : rect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function slid() {
+    const { term, root } = open();
+    made.push(term);
+    // A full screen with the prompt on the last row and no scrollback.
+    await new Promise<void>((done) => term.write(Array.from({ length: 10 }, (_, i) => `row ${i}`).join("\r\n"), done));
+    const anchor = anchorBelow(term, 6, () => undefined);
+    const screen = root.querySelector<HTMLElement>(XTERM_DOM.screen) as HTMLElement;
+    return { term, root, screen, anchor };
+  }
+
+  const wheel = (root: HTMLElement, deltaY: number) => {
+    const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+    root.querySelector(XTERM_DOM.screen)?.dispatchEvent(event);
+    return event;
+  };
+
+  it("brings the rows back one wheel step at a time and keeps the step from the program", async () => {
+    const { root, screen, anchor } = await slid();
+    const moved = Number(/translateY\((-?\d+)px\)/.exec(screen.style.transform)?.[1] ?? 0);
+    expect(moved, "the box should have slid the rows up").toBeLessThan(0);
+
+    const up = wheel(root, -20);
+    expect(up.defaultPrevented).toBe(true);
+    const after = Number(/translateY\((-?\d+)px\)/.exec(screen.style.transform)?.[1] ?? 0);
+    expect(after).toBe(moved + 20);
+    anchor?.dispose();
+  });
+
+  it("lets the wheel through once every row is back, and when nothing slid", async () => {
+    const { root, anchor } = await slid();
+    wheel(root, -10_000);
+    expect(wheel(root, -20).defaultPrevented, "all rows are back: the wheel goes on").toBe(false);
+    anchor?.dispose();
+    expect(wheel(root, -20).defaultPrevented, "no box, nothing slid").toBe(false);
+  });
+});
+
+describe("thumbFor", () => {
+  it("has no thumb when nothing slid", () => {
+    expect(thumbFor(200, 0, 0)).toBeNull();
+    expect(thumbFor(0, 40, 0)).toBeNull();
+  });
+
+  it("sits at the bottom with the newest rows and at the top with all rows back", () => {
+    const bottom = thumbFor(200, 100, 0);
+    const top = thumbFor(200, 100, 100);
+    expect(bottom && bottom.top + bottom.height).toBeCloseTo(200);
+    expect(top?.top).toBe(0);
+  });
+
+  it("is shorter the more is hidden, and never thinner than a grip", () => {
+    expect(thumbFor(200, 100, 0)?.height ?? 0).toBeGreaterThan(thumbFor(200, 400, 0)?.height ?? 0);
+    expect(thumbFor(200, 100_000, 0)?.height).toBe(24);
   });
 });

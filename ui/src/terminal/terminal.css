@@ -325,6 +325,17 @@
   background: color-mix(in srgb, var(--srx-fg-muted) 65%, transparent);
 }
 
+/* The thumb for rows the inline box slid off the top when there is no scrollback (DESIGN.md 3.1.10). */
+.srx-inline-thumb {
+  position: absolute;
+  right: 2px;
+  z-index: 5;
+  width: 6px;
+  cursor: default;
+  background: color-mix(in srgb, var(--srx-fg-muted) 55%, transparent);
+  border-radius: 3px;
+}
+
 /* The mouse selection: slightly more than the theme's color, so it reads on every background. */
 .xterm .xterm-selection div {
   opacity: 0.9;
