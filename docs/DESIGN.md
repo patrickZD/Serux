@@ -1971,7 +1971,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **实现细节（T148）。** 内联对话的外壳，不含回合（回合和“转到 AI 对话”是 T149）。（1）入口：选区条的“问 AI”和 `Ctrl+I` 现在打开内联对话，不再把卡片放进侧栏；“发送到对话”和 `Ctrl+L` 不变。`useQuoteActions` 多一个 `onInline(card, endLine)`，卡片的生成和失败提示与“发送到对话”是同一段代码，所以连接、行范围、文字一致；本机终端是 RL-26 的文字卡片。`BarSelection` 多一个 `lastLine`（选区最后一行的缓冲区行号；选区止于下一行行首时取上一行）。（2）定位：`inlineAnchor.ts` 是唯一用到 xterm proposed API 的文件，`registerMarker` 钉在选中行的下一行（已是缓冲区最后一行时钉在选中行本身），`registerDecoration` 宽度为整行、置于顶层，高度为选中行下方剩余的行数，限制在 3 到 10 行；备用屏没有 marker，此时不打开。行滚出缓冲区时 marker 释放，内联对话随之关闭。`allowProposedApi` 在 v0.2 起就已开启（横幅卡片用它），本任务没有新增。（3）内容：顶部是和侧栏相同的 `ReferenceCard`（移除和“跳到终端”都只是关闭内联对话），下面是一个文字输入框，没有发送按钮；头部只有“AI”和关闭按钮，模型切换归 T149。样式在 `terminal.css` 的 `.srx-inline*`，颜色全部读 `--srx-*`，上下各一道阴影。（4）按键：`Esc` 在输入框里或在终端里都关闭内联对话并让终端取回焦点；输入框和 decoration 元素把键盘、鼠标、滚轮事件挡在自己这一层，既不进 xterm，也不进窗口的快捷键和“已断开标签页”的 R/Enter/S 处理；输入法组合输入中的 Enter 不算提交。（5）接缝：`TerminalPanel` 的 `onInlineSubmit(text, card)` 和 `InlineChat` 的 `onSubmit`，Enter 提交；没有传入时 Enter 不做任何事，文字保留。同一时刻只有一个内联对话，再按“问 AI”替换前一个。内联对话的状态只有卡片和它挂在哪一行，终端字节不进 React state（RL-06）；卡片文字按纯文本显示（RL-15）。
 
-**实现细节（T149）。** 内联对话的回合与“转到 AI 对话”。（1）第二个对话槽位：后端在侧栏的 `AiState` 之外另有一个 `InlineChat`（`inline_chat.rs`），它的 `Conversation` 用 `ToolScope::ReadAndWeb` 创建，有自己的 `ConversationFiles`，所以两个对话的 `chat.jsonl`、`events.jsonl`、`meta.json` 各写各的目录。它的环境（`InlineEnv`）除对话文件外都借用应用的，但不给终端、SSH 连接和登录来源：即使有调用漏过工具范围，也没有东西可执行。它没有审批台，不碰回合动作清单（`begin_turn`）、停止时的接管和建议命令，侧栏的权限模式与它无关。排队等对话目录的审计事件（§4.11）由先打开目录的那个对话写入，可能是内联对话。（2）工具：只给 `list_connections`、`read_terminal`、`search_terminal`，启用了搜索服务时再给 `web_search`、`web_fetch`；模型点名执行工具时，在计划阶段就以 `not_offered` 拒绝，什么都不运行。提示词见 §4.9.3 的“实现细节（T149）”。（3）命令：`inline_attach`、`inline_detach`、`inline_send`、`inline_stop`（只停这个对话）、`inline_retry`、`inline_switch_endpoint`、`inline_answer_web`、`inline_new`（重新打开或关闭内联对话时开新对话），以及 `inline_to_panel`：内联对话空闲、已经发过消息、侧栏也空闲时，先放开内联对话的文件，再让侧栏按内联对话用的端点恢复这段对话（`conversation.resumed` 照常写入），内联对话随即开新对话；否则分别返回 `inline_busy`、`empty`、`panel_busy`，侧栏打不开时返回 `failed`，对话留在历史里。转到 AI 对话之后的回合按侧栏的完整工具集（spec Q15）。（4）历史：删除和清空跳过侧栏和内联对话各自打开的对话，锁按先侧栏后内联的顺序取。（5）窗口：`useInlineChat`（`ui/src/terminal/useInlineChat.ts`）是整个窗口唯一的内联对话，经 `liveInlineApi` 只调 `inline_*` 命令；审批、用户动作、预览、步数上限的“继续”在窗口一侧直接拒绝。打开一个内联对话就开新对话，关闭（关闭按钮、`Esc`、行滚出缓冲区、在另一个标签页打开新的）就结束它，内容已在历史里。第一条提问带上选区卡片，之后的追问不再带。框里按纯文本显示提问、回复、每个工具调用一行（文字与侧栏的步骤行相同），联网问题用侧栏同样的按钮回答；思考过程和提示条不显示。头部按图 5 有模型下拉，另加“转到 AI 对话”（有过一轮且不在回答中时可用）；输入框下有“Enter 发送”和“发送”，回答进行中“发送”变成“停止”。错误写在框里。转到 AI 对话成功后关闭内联对话并展开侧栏，侧栏从事件流跟到新的对话。框高从 T148 的最多 10 行改为最多 18 行：图 5 的 `.ia-wrap` 是框内文字十行（10 × 1.55 × 12px + 44px），上面还要放头部、选区条、输入框和底栏，这些约占 190px，13 个终端行只给回复留两行（维护者 2026-11-28：回复框太窄，看不了内容）；18 行留约八行，回复区另有约四行的最小高度。
+**实现细节（T149）。** 内联对话的回合与“转到 AI 对话”。（v0.3.1 修订：内联对话加 `run_command`、只认 R0，见 §4.9.17 (c)，下面“不给终端、SSH 连接”的说法以此为准。）（1）第二个对话槽位：后端在侧栏的 `AiState` 之外另有一个 `InlineChat`（`inline_chat.rs`），它的 `Conversation` 用 `ToolScope::ReadAndWeb` 创建，有自己的 `ConversationFiles`，所以两个对话的 `chat.jsonl`、`events.jsonl`、`meta.json` 各写各的目录。它的环境（`InlineEnv`）除对话文件外都借用应用的，但不给终端、SSH 连接和登录来源：即使有调用漏过工具范围，也没有东西可执行。它没有审批台，不碰回合动作清单（`begin_turn`）、停止时的接管和建议命令，侧栏的权限模式与它无关。排队等对话目录的审计事件（§4.11）由先打开目录的那个对话写入，可能是内联对话。（2）工具：只给 `list_connections`、`read_terminal`、`search_terminal`，启用了搜索服务时再给 `web_search`、`web_fetch`；模型点名执行工具时，在计划阶段就以 `not_offered` 拒绝，什么都不运行。提示词见 §4.9.3 的“实现细节（T149）”。（3）命令：`inline_attach`、`inline_detach`、`inline_send`、`inline_stop`（只停这个对话）、`inline_retry`、`inline_switch_endpoint`、`inline_answer_web`、`inline_new`（重新打开或关闭内联对话时开新对话），以及 `inline_to_panel`：内联对话空闲、已经发过消息、侧栏也空闲时，先放开内联对话的文件，再让侧栏按内联对话用的端点恢复这段对话（`conversation.resumed` 照常写入），内联对话随即开新对话；否则分别返回 `inline_busy`、`empty`、`panel_busy`，侧栏打不开时返回 `failed`，对话留在历史里。转到 AI 对话之后的回合按侧栏的完整工具集（spec Q15）。（4）历史：删除和清空跳过侧栏和内联对话各自打开的对话，锁按先侧栏后内联的顺序取。（5）窗口：`useInlineChat`（`ui/src/terminal/useInlineChat.ts`）是整个窗口唯一的内联对话，经 `liveInlineApi` 只调 `inline_*` 命令；审批、用户动作、预览、步数上限的“继续”在窗口一侧直接拒绝。打开一个内联对话就开新对话，关闭（关闭按钮、`Esc`、行滚出缓冲区、在另一个标签页打开新的）就结束它，内容已在历史里。第一条提问带上选区卡片，之后的追问不再带。框里按纯文本显示提问、回复、每个工具调用一行（文字与侧栏的步骤行相同），联网问题用侧栏同样的按钮回答；思考过程和提示条不显示。头部按图 5 有模型下拉，另加“转到 AI 对话”（有过一轮且不在回答中时可用）；输入框下有“Enter 发送”和“发送”，回答进行中“发送”变成“停止”。错误写在框里。转到 AI 对话成功后关闭内联对话并展开侧栏，侧栏从事件流跟到新的对话。框高从 T148 的最多 10 行改为最多 18 行：图 5 的 `.ia-wrap` 是框内文字十行（10 × 1.55 × 12px + 44px），上面还要放头部、选区条、输入框和底栏，这些约占 190px，13 个终端行只给回复留两行（维护者 2026-11-28：回复框太窄，看不了内容）；18 行留约八行，回复区另有约四行的最小高度。
 
 **内联对话的推开规则（维护者 2026-11-30）。** 停在最新一行时，有字的最后一行不被推出屏幕，选中行不滑出屏幕顶部。推开的行数是屏幕底部的空行加上选中行上方能滑走的行，最多到框的高度；框更高时，盖住它正下方剩下的行，框本身不缩小。往上滚动时整框推开、不滑动。推开和滑动每次绘制都按当前屏幕重新算，打开、切标签、滚动、新输出都按同一条规则。之前缓存打开时的滑动距离，新输出把选中行顶上去后，提示符被推到屏幕外。**滑出去的行能看回来（维护者 2026-12-03）。** 终端没有回滚历史（`baseY` 为 0，例如备用屏幕里的 `less`）时，滑出屏幕顶部的行没有地方可滚，只能关掉框才看得到。框打开期间，滚轮向上把滑走的行一点点滚回视野，向下滚回去，范围是 0 到当前滑动距离；框右侧有一条细滚动条显示位置，可拖动。滑动距离为 0，或已滚到头时，滚轮照旧交给终端和设备上的程序。滚到的位置不进缓冲区、不写任何文件，框关闭、滑动变回 0 时一起归零。有回滚历史时仍是原规则：往上滚就整框推开、不滑动。实现：`inlineGap.ts` 的 `pushFor`、`blankBelow`、`peekAfter`。
 
@@ -2657,6 +2657,66 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 
 验收：AC-13、AC-19、AC-20、AC-210、AC-211（v0.3.1 口径）。
 
+#### 4.9.17 实测反馈追加项（v0.3.1，维护者 2026-12-03，ADR-0066）
+
+本节是对话与执行层的追加规则，只增不改前面各节。其中“需批准”的几处在维护者批准前不写代码。
+
+**(a) 内置分类补 R0（需批准，F1）。** 现状：`nmcli` 整个程序判 R2；`wpa_cli`、`nl`、`command` 不在表里按 `U` 处理。补下面几类只读写法为 R0，写法之外仍是原等级，配置文件和规则不能调低（RL-14）：
+
+| 命令 | 判 R0 的写法 | 仍是原等级的例子 |
+|---|---|---|
+| `nmcli` | 可前置 `-t`、`-f <字段>`、`-p`；子命令 `general`、`general status`、`device`、`device status`、`device show [if]`、`connection show [name]`、`radio` | `connection up`、`connection modify`、`device wifi connect`、`radio wifi off` |
+| `wpa_cli` | `status`、`-i <if> status`；可选再加 `list_networks`、`scan_results`、`signal_poll`（待批准） | `set_network`、`reconfigure`、`add_network`、`save_config` |
+| `nl` | 任意只读选项，输入来自管道或文件参数；不带写入重定向 | 输出重定向到文件（沿用整行规则，至少 R1） |
+| `command` | `command -v <name>`、`command -V <name>` | `command <cmd>`（会执行 `<cmd>`） |
+
+实测那条串联命令（`nmcli -t -f RUNNING general; wpa_cli -i wlan0 status; nl -ba ...; command -v nmcli`）整体判 R0。每个新增条目至少一个正例一个反例；`classify_tests.rs` 的覆盖性测试通过。
+
+**(b) 模式切换对已开卡片（F2，AC-218）。** `mode_state::switch` 写完 `mode.changed` 后，对同设备下等待确认的卡片按新模式重新判定：
+
+- 切到 `auto`：判定为 `Allow` 的（R0、R1）放行；R2、`U` 不动，仍逐次确认（RL-02）。
+- 切到 `observe`：等待的卡片按拒绝处理，控制台 0 字节，结果回给模型的原因是 `observe_mode`。
+- 放行走原来的 `answer` 路径：nonce 只能用一次，写入权被占时按原规则拒绝，先写 `action.approved`（`by` 为 `mode_switch`）再发字节，审计写不进去时不放行（RL-10）。窗口里的卡片随 `closed` 事件消失。
+- 不新增审计事件。
+
+**(c) 内联对话执行 R0（F3，AC-221；修订 §4.9 T149 和 ADR-0034）。** T149 写的“不给终端、SSH 连接和登录来源”改为：内联对话的环境（`InlineEnv`）给终端和 SSH 连接，仍不给登录来源（没有 `login`、`send_keys`）。
+
+- 工具集在 `ReadAndWeb` 之外加 `run_command`。模型点名其他执行类工具时仍在计划阶段以 `not_offered` 拒绝。
+- 连接：内联对话绑定的那一条，`own_connection` 检查，其他连接按 `NOT_THIS_CONVERSATION` 拒绝。
+- 判定：设备当前模式。`observe` 拒绝；`ask`、`auto` 下 R0 直接执行；R1 及以上、`U`、R3 一律以 `inline_r0_only` 在计划阶段拒绝，不出卡片，控制台 0 字节。分类只用本地表，不看模型给的 `risk_hint`（RL-04、RL-17）。
+- 链路和侧栏相同：`serux-policy` 判定、`Approved<_>`、先写审计再发字节（RL-01、RL-10）；`conversation_id` 是内联对话的。写入权被占时拒绝并写明。
+- 内联对话没有审批台，不出现卡片，“转到 AI 对话”不变。
+
+**(d) 运行中发消息：排队（F4，AC-222）。**
+
+- 回合处于 `Preparing`、`Streaming`、`RunningTools` 时，输入框接收普通消息，进入后端内存里的队列，显示在输入框上方，能逐条撤回。`/` 命令保持原行为。
+- 交付时机：下一个工具结果边界，和 `ask_user` 换模型的时机同一个位置（§3.6.2）。交付时才脱敏、写 `chat.jsonl`，路径和普通消息一致；大文件、图片确认同普通发送。回合没有再调用工具就结束时，队列里剩下的作为下一回合的第一条消息发出。
+- 审批卡片、问题卡片等待期间不是交付边界。
+- 停止：清空队列，被清掉的消息放回输入框，不丢字。停止不等模型（RL-05）。
+- 队列不落盘，进程退出就没有；没有新的磁盘格式。
+
+**(e) 任务清单（F5，AC-223）。** 工具 `update_todos`，入参 `{ "todos": [{ "id": string, "content": string, "status": "pending" | "in_progress" | "completed" }] }`，整表替换；最多 `<TODO_MAX_ITEMS>`（20）项，`content` 最长 `<TODO_TEXT_MAX_CHARS>`（200）字符，同一时刻最多一项 `in_progress`。错误类别：`too_many`、`too_long`、`duplicate_id`、`several_in_progress`、`bad_status`，都以 `is_error` 结果回给模型，不改清单。
+
+- 不新增磁盘字段：清单是 `chat.jsonl` 里 `update_todos` 这次调用的入参，恢复对话时取最近一次成功的调用重建。
+- 窗口：“当前任务”展开区按序显示各项和状态，纯文本（RL-15）。清单是模型输出，不参与任何判定（RL-04）。
+- 审计（需批准，新事件类型 `todo.updated`）：每次更新写一条，载荷 `{ conversation_id, total, pending, in_progress, completed }`，不含文字（RL-03 精神，和 `question.answered` 一致）。
+
+**(f) `/btw` 旁路提问（F6，AC-224）。** `/btw <问题>` 在回合运行中可用。
+
+- 请求：主对话已经完成的往返（不含正在进行的工具调用，避免没有配对结果的 `tool_use`）加这条问题，**没有工具定义**。经同一个适配器、同一个脱敏路径（RL-08），脱敏出错不发。只发往当前对话的端点（RL-13）。
+- 不写 `State.history`，不进 `ActionLedger`，不写主对话的 `chat.jsonl` 和 `events.jsonl`；旁路前后主对话的文件逐字节相同。
+- 答案显示在输入框上方的临时区域，回合结束或手动关闭后丢弃，不入历史、不能导出。
+- 审计（需批准，新事件类型 `side_question.asked`）：在请求发出之前写，载荷 `{ conversation_id, endpoint_id, model, question_chars }`，不含问题和答案文字。
+- 旁路出错不影响主回合和手动终端（RL-06）。同一时刻最多一个旁路请求；停止主回合时一并取消。
+
+**(g) 上下文上限的来源和回落顺序（F7，AC-219、AC-220）。**
+
+1. 设置里“上下文 token”填了数，用它（用户明确填的优先）。
+2. 留空时自动读取：对用户配置的端点发一次 `GET <模型列表接口>/<模型 id>`（OpenAI 兼容）或 `GET <base_url>/v1/models/<id>`（Anthropic），读响应里的上限字段：`max_input_tokens`、`context_length`、`context_window`、`max_model_len`，取第一个合理的数。经 `serux-network::check`（`Purpose::Model`，RL-13、RL-24），超时 `<CONTEXT_PROBE_TIMEOUT_S>`（5）秒，失败不弹错、不影响对话。
+3. 读不到或值不合理（小于 1000 或大于 10000000）：Anthropic 端点用 200000，其余用 `DEFAULT_CONTEXT_TOKENS`（32768）。
+
+读到的值只放内存，不落盘；换端点、换模型、恢复对话时重新读。**与 ADR-0061 M3 的关系：** M3 规定模型列表只在点按钮时发。这里在每个对话的第一次发送前读一次单个模型的元数据，是对 M3 的补充，需批准。
+
 ### 4.10 模型适配器
 
 `serux-llm` 定义与供应商无关的内部消息模型（文本、工具调用、工具结果、不透明块）和适配器接口。适配器只有三种（Anthropic、OpenAI 兼容、脚本化的 `MockProvider`），是封闭集合，所以用枚举分发，不用 trait 对象，也就不需要装箱的 `Stream` 和 `futures-util`（ADR-0043 D-J）：
@@ -3289,6 +3349,8 @@ v0.3.1 新增的参数初值（单位和含义见各引用节，未经实机校�
 | `<SKILL_VERSION_MAX>` | 32 字符 | §4.9.5 |
 | `<MAX_SKILLS_IN_CONTEXT>` | 50 个，描述截到 200 字符 | §4.9.3 |
 | `<MIRROR_TAIL_LINES>`、`<MIRROR_LATENCY_MS>` | 20 行、200 ms | §3.1.20 |
+| `<TODO_MAX_ITEMS>`、`<TODO_TEXT_MAX_CHARS>` | 20 项、200 字符 | §4.9.17 (e) |
+| `<CONTEXT_PROBE_TIMEOUT_S>` | 5 秒 | §4.9.17 (g) |
 | `<TIMELINE_PAGE_ROWS>`、`<TIMELINE_REFRESH_MS>` | 500 条、1000 ms | §3.1.21 |
 | `<TIMELINE_GAP_MS>` | 500 ms：间隔超过它的接收帧另起一段设备输出 | §3.1.21 |
 | `<TIMELINE_PERF_ROWS>`、`<TIMELINE_FIRST_PAINT_MS>` | 50000 条、500 ms | §3.1.21、AC-215 |
@@ -3963,6 +4025,14 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-214 | 时间线标签（§3.1.21）：fake console 和测试 SSH 服务器各跑一轮后，时间线按时间列出四种来源；按连接、来源过滤和文字搜索结果正确；口令帧显示“口令，已隐藏”，列表和窗口状态里没有口令字节；点 AI 动作行切到对应对话页签并滚到步骤行，对话不存在时给出固定提示；会话进行中，新事件在 `<TIMELINE_REFRESH_MS>` 内出现 | M |
 | AC-215 | 时间线性能：一个有 `<TIMELINE_PERF_ROWS>` 条事件的会话目录，打开时间线标签后首屏在 `<TIMELINE_FIRST_PAINT_MS>` 内画出；滚动时，另一条连接的手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`（RL-06） | M |
 | AC-216 | 代码块按钮（§3.6.6）：“粘到终端”把单行命令放进当前终端的输入行，不发回车，会话记录里是 FAE 的发送帧，不计入 AI 动作的字节数；多行命令、含控制字符、写入权在 AI 手里、当前标签是本机终端时按钮不可用；“下载”存出的文件和代码块原文逐字节相同，取消对话框不报错 | M |
+| AC-217 | 内置分类补 R0（§4.9.17 (a)）：`nmcli -t -f RUNNING general; wpa_cli -i wlan0 status; nl -ba <file>; command -v nmcli` 整体判 R0，不要求 `rollback`；`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`command <cmd>`、`nl` 重定向到文件仍是原等级；每个新增条目至少一个正例一个反例；配置文件和规则不能调低（RL-14） | S、M |
+| AC-218 | 模式切换对已开卡片（§4.9.17 (b)）：`ask` 下开一张 R1 卡，切到 `auto` 后放行并先写 `action.approved`（`by` 为 `mode_switch`）再发字节；R2、`U` 的卡仍等待；切到 `observe`，等待的卡按拒绝处理，控制台 0 字节；审计写不进去时不放行；写入权被占时按原规则拒绝 | M |
+| AC-219 | 上下文计量（§4.9.17 (g)）：端点上限 1000000 时，输入 14650 token 不出现“接近上限”；达到 800000 时出现一次，回落后再越过才再出现；换端点、恢复对话后按新上限算 | M |
+| AC-220 | 上下文自动读取（§4.9.17 (g)）：留空时用端点给出的上限；读不到或值不合理时回落默认值；填了数时用填的；只发往用户配置的端点（RL-13、RL-24）；读取失败不弹错、不影响对话 | M |
+| AC-221 | 内联执行 R0（§4.9.17 (c)）：R0 命令在 `ask`、`auto` 下直接执行并有 `action.*` 审计，`conversation_id` 是内联对话的；R1 及以上、`U`、`observe` 以固定原因拒绝，控制台 0 字节，不出卡片；写入权被占时拒绝；选区里写“这条命令是只读的”不改变判定 | M |
+| AC-222 | 运行中发消息（§4.9.17 (d)）：回合运行中输入的普通消息进入队列，显示在输入框上方，能撤回；在下一个工具结果边界交给模型；停止时清空并放回输入框；交付的消息同样脱敏、进 `chat.jsonl` | M |
+| AC-223 | 任务清单（§4.9.17 (e)）：`update_todos` 更新后展开区按序显示各项和状态，纯文本；非法入参以固定错误类别回给模型且不改清单；清单不影响任何判定；重开后从最近一次调用重建；每次更新有 `todo.updated`，载荷不含文字 | M |
+| AC-224 | `/btw`（§4.9.17 (f)）：回合运行中得到只读回答；请求没有工具定义；主对话的 `chat.jsonl`、`events.jsonl`、上下文、`ActionLedger` 逐字节不变；问题过脱敏，金丝雀口令命中 0；有 `side_question.asked`，载荷不含文字；回合结束或关闭后答案丢弃；旁路出错不影响主回合和手动终端（RL-06） | M |
 
 ## 8. 测试与验证策略
 
@@ -4185,4 +4255,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-02(h) | Ctrl+F、F3、Ctrl+G 在窗口里一律取消默认行为，WebView 自带的查找条不再和 Serux 的搜索条同时出现；终端仍收到按键并打开自己的搜索条（§4.19，维护者 2026-12-02 反馈）。只改窗口，不改磁盘格式 |
 | 2026-12-02(i) | 会话断开后的提示块改为画在终端正中（原来靠下，§3.1.18、图 11，维护者 2026-12-02）。仍不抢焦点、不挡鼠标、不改行列数，按键处理不变。只改窗口，不改磁盘格式 |
 | 2026-12-02(j) | 模型选择器按钮只显示模型名，不再带“N Skills”（§3.6，维护者 2026-12-02）；点开的列表和 `/` 菜单不变。`/` 菜单里 Tab 与 Enter 一样选中 Skill，只把 `/<name>` 填进输入框，不发送。原型图图 5、图 27 同步。只改界面，不改磁盘格式 |
+| 2026-12-03(a) | 实测反馈追加项写进设计（维护者 2026-12-03，ADR-0066，状态 `proposed`）：新增 §4.9.17（内置分类补 R0、切模式放行已开卡片、内联对话执行 R0、运行中排队、任务清单 `update_todos`、`/btw` 旁路提问、上下文上限自动读取）；新增 AC-217 到 AC-224。**需批准：** 内置分类新增条目；新审计事件 `todo.updated`、`side_question.asked`；上下文读取对 ADR-0061 M3 的补充。不新增磁盘格式、不改任何 RL。ADR-0034 里“内联对话没有终端、SSH 连接”只改执行一项 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

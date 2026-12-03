@@ -185,6 +185,7 @@ product_version: v0.3.1
   - Verify：`DOCS`；`grep -o "AC-21[7-9]\|AC-22[0-4]"` 对照 spec §4.2 逐条；每个新增磁盘字段能对到 `serux-store` 或 `serux-agent` 里的读写位置。
   - 依赖：C0。文件：`docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/decisions/`（ADR-0034 修订，新 ADR 一条）。规模：M。
   - 需要你批准：磁盘格式（任务清单、排队消息、`/btw` 审计）、内置分类的新增条目。
+  - 草案状态（2026-12-03）：已写 `DESIGN.md §4.9.17`、ADR-0066（`proposed`）、AC-217 到 AC-224，`DOCS` 通过，等你评审，未勾选。设计上没有新增磁盘格式：排队消息只在内存，任务清单从 `chat.jsonl` 里最近一次 `update_todos` 调用重建。需批准的是内置分类条目、两个新审计事件 `todo.updated`、`side_question.asked`、上下文读取对 ADR-0061 M3 的补充。待你拍板的五个问题写在 ADR-0066 文末。
 
 - [ ] **T179 内置分类补 R0（AC-217）**
   - 验收：先写失败的表驱动用例，再改 `crates/serux-policy/src/entries/`。覆盖：`nmcli` 前置 `-t`、`-f` 的 `general`、`device`、`connection show` 等只读写法；`wpa_cli status`、`wpa_cli -i <if> status`；`nl`（输入来自管道或文件，不带写入重定向）；`command -v <name>`。反例：`nmcli connection up`、`nmcli device wifi connect`、`wpa_cli set_network`、`wpa_cli reconfigure`、`nl` 带重定向到文件，仍是原等级。实测那条串联命令整体判 R0。`classify_tests.rs` 的覆盖性测试（每个条目至少一个用例、每个 R2 条目有近邻反例）通过。
