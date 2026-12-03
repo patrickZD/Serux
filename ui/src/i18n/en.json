@@ -822,6 +822,10 @@
     "send": "Send",
     "stop": "Stop",
     "stopInterrupt": "Stop and interrupt",
+    "currentTask": {
+      "title": "Current task",
+      "stop": "Stop current task"
+    },
     "stopList": {
       "title": "This turn's actions",
       "executed": "Executed",

@@ -7,6 +7,8 @@ import { Icon } from "../theme/Icon";
 import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
+import { CurrentTaskRow } from "./CurrentTaskRow";
+import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
 import { liveAttachApi, type AttachApi } from "./attachApi";
 import { ImageSourceContext } from "./ImageThumb";
@@ -410,6 +412,10 @@ export function AiPanel(props: AiPanelProps) {
   const [picked, setPicked] = useState<{ text: string; id: number } | null>(null);
   const [pickedLast, setPickedLast] = useState(false);
   const approvals = useApprovals(conv);
+  // A card closes when it is answered but its action goes on, so the level is kept by call.
+  const [risks, setRisks] = useState<RiskByCall>({});
+  useEffect(() => setRisks((known) => rememberRisks(known, approvals.cards)), [approvals.cards]);
+  const task = useMemo(() => currentTaskOf(conv.chat?.items ?? [], risks), [conv.chat?.items, risks]);
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -534,6 +540,13 @@ export function AiPanel(props: AiPanelProps) {
           />
           <Notes conv={conv} model={current?.model ?? ""} />
           <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
+          {conv.running && (
+            <CurrentTaskRow
+              task={task}
+              target={conv.convKey === null ? null : (props.connectionName?.(conv.convKey) ?? null)}
+              onStop={() => void conv.stop()}
+            />
+          )}
           <Composer
             conv={conv}
             panelRef={panelRef}

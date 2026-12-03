@@ -2218,3 +2218,74 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 .srx-ai__skill--off {
   color: var(--srx-fg-muted);
 }
+
+/* The current task row above the box (DESIGN.md 3.6.4): one line, the command takes the slack. */
+.srx-ai__task {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 10px 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+}
+
+.srx-ai__task-skill,
+.srx-ai__task-target,
+.srx-ai__task-risk,
+.srx-ai__task-time {
+  flex: none;
+}
+
+.srx-ai__task-cmd {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--srx-font-mono);
+  color: var(--srx-fg-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-ai__task-skill {
+  color: var(--srx-accent-primary);
+}
+
+.srx-ai__task-risk {
+  padding: 0 5px;
+  color: var(--srx-fg-primary);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ai__task-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.srx-ai__task-cmd + .srx-ai__task-target,
+.srx-ai__task-cmd ~ .srx-ai__task-time {
+  margin-left: 0;
+}
+
+.srx-ai__task-stop {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  height: 20px;
+  padding: 0 9px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+  cursor: pointer;
+}
