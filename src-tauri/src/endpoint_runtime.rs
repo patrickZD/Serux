@@ -233,6 +233,27 @@ proxy = "http://127.0.0.1:3128"
         assert_eq!(cfg.key_ref, None);
     }
 
+    // T181, AC-219: a limit of 1,000,000 in `endpoints.toml` reaches the adapter
+    // settings as it was written, with nothing scaled or capped on the way.
+    #[test]
+    fn a_context_of_one_million_tokens_is_kept_from_the_file_to_the_adapter() {
+        let dir = serux_store::testutil::TempDir::new();
+        let file = FILE.replace("context_tokens = 32768", "context_tokens = 1000000");
+        std::fs::write(dir.path().join("endpoints.toml"), file).expect("write");
+        let loaded = endpoints::load(dir.path()).expect("load");
+        let lab = loaded
+            .endpoints
+            .endpoints
+            .into_iter()
+            .find(|e| e.id.as_str() == "lab")
+            .expect("lab");
+        assert_eq!(lab.context_tokens, Some(1_000_000));
+        assert_eq!(
+            openai_config(&lab, Mode::Limited).context_tokens,
+            Some(1_000_000)
+        );
+    }
+
     #[test]
     fn the_idle_timeout_is_ninety_seconds() {
         assert_eq!(IDLE_TIMEOUT, std::time::Duration::from_secs(90));

@@ -604,3 +604,80 @@ fn reduce_opening_the_files_sets_the_id_once_and_new_clears_it() {
     control(&mut s, Control::Reset { id: "c2".into() });
     assert!(!s.opened());
 }
+
+// T181, AC-219: 14650 tokens against a limit of 1,000,000 is 1.5%, never a
+// warning. Each case is a way the limit could have been the wrong one.
+fn big() -> crate::state::EndpointRef {
+    crate::state::EndpointRef {
+        context_tokens: 1_000_000,
+        ..endpoint()
+    }
+}
+
+fn near_notices(s: &State) -> usize {
+    s.items()
+        .iter()
+        .filter(|i| {
+            matches!(
+                i,
+                Item::Notice {
+                    notice: NoticeKind::ContextNear,
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+fn begin_on(s: &mut State, endpoint: crate::state::EndpointRef) {
+    use crate::state::UserInput;
+    control(
+        s,
+        Control::Begin {
+            input: UserInput {
+                text: "hi".into(),
+                refs: vec![],
+                confirmed_images: vec![],
+                skill: None,
+            },
+            endpoint,
+        },
+    );
+    sent(s);
+}
+
+#[test]
+fn context_near_a_new_conversation_on_a_1m_endpoint_does_not_warn_at_14650() {
+    let mut s = State::new("thor-a");
+    begin_on(&mut s, big());
+    text(&mut s, "a");
+    stop(&mut s, StopReason::EndTurn, 14_650);
+    assert_eq!(s.meter().limit(), 1_000_000);
+    assert_eq!(near_notices(&s), 0);
+}
+
+#[test]
+fn context_near_a_switch_to_a_1m_endpoint_takes_the_new_limit() {
+    let mut s = State::new("thor-a");
+    control(&mut s, Control::Switched { endpoint: big() });
+    assert_eq!(s.meter().limit(), 1_000_000);
+    begin_on(&mut s, big());
+    text(&mut s, "a");
+    stop(&mut s, StopReason::EndTurn, 14_650);
+    assert_eq!(near_notices(&s), 0);
+}
+
+#[test]
+fn context_near_a_second_turn_keeps_the_limit_and_the_count_does_not_pile_up() {
+    let mut s = State::new("thor-a");
+    begin_on(&mut s, big());
+    text(&mut s, "a");
+    stop(&mut s, StopReason::EndTurn, 7_000);
+    begin_on(&mut s, big());
+    text(&mut s, "b");
+    stop(&mut s, StopReason::EndTurn, 14_650);
+    // The meter is the report of the last response plus what came after it, not
+    // a running sum of every report.
+    assert!(s.meter().used() < 20_000, "used {}", s.meter().used());
+    assert_eq!(near_notices(&s), 0);
+}
