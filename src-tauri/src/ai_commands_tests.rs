@@ -56,6 +56,9 @@ struct TestEnv {
     dirty_wait_ms: std::sync::atomic::AtomicU64,
     /// The personal Skill directory of this home (`<home>/skills/`).
     skills: serux_agent::skills::SkillScanner,
+    /// The mirror strip's feed, and what it sent to the window (T169).
+    mirror: crate::exec_mirror::MirrorFeed,
+    mirrored: Arc<Mutex<Vec<crate::exec_mirror::MirrorEvent>>>,
 }
 
 /// Makes the source of one login. Called once per `login` call.
@@ -64,6 +67,9 @@ type LoginMaker = Box<dyn Fn() -> Box<dyn crate::serial_login::LoginSource> + Se
 impl Env for TestEnv {
     fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
         Some(&self.skills)
+    }
+    fn mirror(&self) -> Option<&crate::exec_mirror::MirrorFeed> {
+        Some(&self.mirror)
     }
     fn dirty_wait(&self) -> std::time::Duration {
         std::time::Duration::from_millis(
@@ -229,6 +235,11 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
     let files = ConversationFiles::with_modes(dir.path().to_path_buf(), Arc::clone(&modes));
     let skills =
         serux_agent::skills::SkillScanner::new(crate::skill_roots::roots_in(dir.path(), None));
+    let mirrored: Arc<Mutex<Vec<crate::exec_mirror::MirrorEvent>>> = Arc::default();
+    let mirror_sink = Arc::clone(&mirrored);
+    let mirror = crate::exec_mirror::MirrorFeed::new(Arc::new(move |event| {
+        mirror_sink.lock().unwrap().push(event);
+    }));
     let env = Arc::new(TestEnv {
         dir,
         catalog,
@@ -244,6 +255,8 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         login: Mutex::new(None),
         dirty_wait_ms: std::sync::atomic::AtomicU64::new(400),
         skills,
+        mirror,
+        mirrored,
     });
     let rt = tokio::runtime::Builder::new_current_thread()
         // The web tools open real sockets (to a listener on this machine), so the

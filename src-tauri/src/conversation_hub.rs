@@ -104,6 +104,9 @@ impl Env for TabEnv {
     fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
         self.base.skills()
     }
+    fn mirror(&self) -> Option<&crate::exec_mirror::MirrorFeed> {
+        self.base.mirror()
+    }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
         self.base.redactor_fault()

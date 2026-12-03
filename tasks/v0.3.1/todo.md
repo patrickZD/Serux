@@ -124,7 +124,9 @@ product_version: v0.3.1
 
 ## 阶段 5 镜像条
 
-- [ ] **T169 exec 输出推给窗口（AC-212 后端部分、AC-213）**
+- [x] **T169 exec 输出推给窗口（AC-212 后端部分、AC-213）**
+  - 完成记录：新增 `src-tauri/src/exec_mirror.rs`（`MirrorFeed`，每动作每 200 ms 最多一个 `ai-exec-output`，暂存上限 64 KiB、先丢最旧、半个字符和半个标记留到下一块、sudo 标记去掉、sink panic 被截住）；`run_exec` 在 `record_exec` 之后复制一份；`TabEnv` 转发 `mirror()`。测试：`exec_mirror_tests.rs` 13 条（含 10 MB 合成时钟用例），`ai_exec_e2e.rs` 两条（事件带连接、动作、对话 id 且与模型所得文字一致；4000 行输出的记录完整、窗口拿到末尾）。`GATE`（fmt、clippy、`cargo test --workspace`）通过。
+  - 未做：用测试 SSH 服务器跑 sudo 的端到端用例。应用调用 `run_ssh_exec` 时 sudo 参数仍是 `None`（ADR-0058 待定），所以端到端的 sudo 路径还不存在；标记去除只由单元用例覆盖。"有没有窗口订阅，文件和帧数相同"只由 `silent()` 与 sink 两种 feed 的行为间接保证，没有逐字节比较的用例。
   - 验收：`ai_exec.rs` 调 `exec_with` 时把输出块交给按连接合并的发送器，每 `<MIRROR_LATENCY_MS>` 最多发一次 `ai-exec-output`（连接 id、动作 id、流、文字）；sudo 提示标记在发出前去掉；`record_exec` 和会话记录不变；10 MB 输出下发送频率和窗口线程占用有上限；同一组动作，有没有窗口订阅，会话目录里的文件和帧数相同，模型请求体逐字节相同。
   - Verify：`cargo test -p serux-app exec_output`（测试 SSH 服务器，含 10 MB 输出和 sudo 用例）；`GATE`。
   - 依赖：C0。文件：`src-tauri/src/ai_exec.rs`、`src-tauri/src/`（新的发送器）、测试。规模：M。

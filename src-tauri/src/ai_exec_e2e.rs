@@ -534,3 +534,99 @@ mod dirty_e2e;
 
 #[path = "rollback_e2e.rs"]
 mod rollback_e2e;
+
+fn mirrored(r: &Rig) -> Vec<crate::exec_mirror::MirrorEvent> {
+    r.env.mirrored.lock().unwrap().clone()
+}
+
+/// T169, DESIGN.md 3.1.20, AC-212: an exec action's output reaches the mirror strip with the ids
+/// of its connection, action and conversation, and it is the same text the model is given.
+#[test]
+fn ai_exec_e2e_the_mirror_gets_the_exec_output_with_the_ids_of_the_action() {
+    let r = rig_with(
+        vec![ssh_call("c1", "uname -a"), answer()],
+        Arc::new(RefuseAll),
+    );
+    private_endpoint(&r);
+    attach_ssh(&r);
+    r.bind(SSH_ID);
+    r.send("what kernel?").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let result = &tool_results(&r, 1)[0].1;
+    let events = mirrored(&r);
+    assert!(!events.is_empty(), "nothing reached the mirror");
+    // A short output carries no `action_id=` hint, so the id comes from the events.
+    let action = events[0].action_id.clone();
+    assert!(action.starts_with("act-"), "{action}");
+    assert!(events.iter().all(|e| e.connection_id == SSH_ID));
+    assert!(events.iter().all(|e| e.action_id == action));
+    assert!(events.iter().all(|e| !e.conversation_id.is_empty()));
+    assert!(events.iter().all(|e| e.stream == "stdout"));
+    let shown: String = events.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(shown, "Linux thor 6.1.0 aarch64\n");
+    assert!(
+        result.contains(&shown),
+        "the model got the same text: {result}"
+    );
+}
+
+/// AC-213, RL-16: a long output is recorded whole whatever the strip shows. The strip may drop the
+/// oldest text when it is far behind; what it shows is the end of the record, in order.
+#[test]
+fn ai_exec_e2e_the_record_keeps_every_byte_and_the_strip_shows_its_end() {
+    let r = rig_with(
+        vec![ssh_call("c1", "cat /var/log/big"), answer()],
+        Arc::new(RefuseAll),
+    );
+    private_endpoint(&r);
+    attach_ssh(&r);
+    r.bind(SSH_ID);
+    r.send("show the big log").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let id = action_id_of(&tool_results(&r, 1)[0].1);
+    let env: Arc<dyn Env> = r.tab().env.clone();
+    let runner = AiExec::new(env, Arc::new(Plain), Arc::new(RefuseAll));
+    let call = ReadActionOutput {
+        action_id: id,
+        offset: 0,
+        max_bytes: 10 * 1024 * 1024,
+    };
+    let window = runner
+        .read_output("thor-a", &call)
+        .expect("recorded output");
+    let recorded = String::from_utf8(window.bytes.clone()).expect("utf8");
+    assert!(!window.has_more, "the whole output is in the record");
+    assert_eq!(window.total_bytes, window.bytes.len() as u64);
+    assert!(recorded.starts_with("line 00000 of big\n"));
+    assert!(recorded.ends_with("line 03999 of big\n"));
+    assert!(recorded.contains(BIG_ORDER));
+
+    let events = mirrored(&r);
+    let shown: String = events.iter().map(|e| e.text.as_str()).collect();
+    assert!(
+        shown.ends_with("line 03999 of big\n"),
+        "the strip has the newest text"
+    );
+    // Text between two events may have been dropped, so the events together need not be
+    // one piece; each is a piece of the record and the last one is its end.
+    let last = events.last().expect("an event");
+    assert!(
+        recorded.ends_with(&last.text),
+        "the last event is the end of the record"
+    );
+    let mut from = 0;
+    for event in &events {
+        let at = recorded[from..]
+            .find(&event.text)
+            .expect("an event is text of the record, in order");
+        from += at + event.text.len();
+    }
+    assert!(
+        events
+            .iter()
+            .all(|e| e.text.len() <= crate::exec_mirror::MIRROR_PENDING_BYTES),
+        "an event is never larger than the held cap"
+    );
+}

@@ -480,9 +480,25 @@ impl AiExec {
         let action_id = approved.action().id.clone();
         let sessions = self.env.sessions();
         let device = req.device.as_str();
+        // The mirror strip gets a display copy after the record has its bytes (RL-16); it never
+        // changes what is recorded or returned, and it flushes when the action ends or is dropped.
+        let conversation = self.conversation_id().unwrap_or_default();
+        let mirror = self.env.mirror();
+        let _flush = mirror.map(|m| m.guard(&action_id));
+        let connection = id.to_string();
         let mut on_output = |stream, bytes: &[u8]| {
             let now = OffsetDateTime::now_utc();
             sessions.record_exec(device, &id, &action_id, stream, now, bytes);
+            if let Some(m) = mirror {
+                m.push(
+                    &connection,
+                    &action_id,
+                    &conversation,
+                    stream,
+                    bytes,
+                    std::time::Instant::now(),
+                );
+            }
         };
         let limits = ExecLimits {
             timeout,

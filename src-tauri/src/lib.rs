@@ -32,6 +32,7 @@ pub mod endpoint_runtime;
 pub mod endpoint_test;
 #[cfg(test)]
 mod exec_e2e;
+pub mod exec_mirror;
 pub mod export_commands;
 pub mod external_link;
 pub mod feedback_commands;
@@ -270,6 +271,14 @@ pub fn run() {
             // the conversation hub is the observer, set below with `AiState`.
             let observed = std::sync::Arc::clone(&sessions);
             app.manage(sessions);
+            // The mirror strip under an SSH terminal: a display copy of exec output (T169).
+            let mirror_emitter = app.handle().clone();
+            app.manage(std::sync::Arc::new(exec_mirror::MirrorFeed::new(
+                std::sync::Arc::new(move |event| {
+                    use tauri::Emitter;
+                    let _ = mirror_emitter.emit(exec_mirror::MIRROR_EVENT, event);
+                }),
+            )));
             app.manage(modes);
             app.manage(files);
             app.manage(std::sync::Arc::new(

@@ -103,6 +103,11 @@ pub trait Env: Send + Sync + 'static {
     fn skills(&self) -> Option<&serux_agent::skills::SkillScanner> {
         None
     }
+    /// Where the output of an exec action is copied for the mirror strip (DESIGN.md 3.1.20).
+    /// `None` means nothing is shown; the action and its record are the same either way.
+    fn mirror(&self) -> Option<&crate::exec_mirror::MirrorFeed> {
+        None
+    }
     #[cfg(test)]
     fn redactor_fault(&self) -> Option<serux_agent::redact::FaultSwitch> {
         None
@@ -149,6 +154,14 @@ impl Env for TauriEnv {
     fn modes(&self) -> &crate::mode_state::ModeBook {
         use tauri::Manager;
         self.app.state::<Arc<crate::mode_state::ModeBook>>().inner()
+    }
+    fn mirror(&self) -> Option<&crate::exec_mirror::MirrorFeed> {
+        use tauri::Manager;
+        Some(
+            self.app
+                .state::<Arc<crate::exec_mirror::MirrorFeed>>()
+                .inner(),
+        )
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         CredentialVault::os()
