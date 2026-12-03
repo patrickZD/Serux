@@ -148,7 +148,7 @@ async function queue(
   store: ConversationStore,
   key: ConvKey,
   run: Run,
-  enqueue: () => Promise<number>,
+  enqueue: () => Promise<void>,
 ): Promise<boolean | "ended"> {
   let ended = false;
   const taken = await run(key, async () => {
@@ -181,7 +181,12 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
       // Plain text typed while a turn runs waits in the queue (DESIGN.md 4.9.17 (d)). A Skill
       // message and a turn that ended meanwhile go the ordinary way.
       if (running && skill === undefined) {
-        const queued = await queue(store, key, run, () => api.enqueue(key, text, refs, confirmLarge, confirmedImages));
+        const queued = await queue(store, key, run, async () => {
+          const id = await api.enqueue(key, text, refs, confirmLarge, confirmedImages);
+          // The window clears the cards once the send is taken; they wait here in case the
+          // message comes back unsent.
+          store.keepCards(key, id, store.get(key).references);
+        });
         if (queued !== "ended") {
           return queued;
         }

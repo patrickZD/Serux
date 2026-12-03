@@ -58,21 +58,41 @@ fn queue_a_waiting_message_is_not_on_disk_nor_sent_and_a_stop_hands_it_back() {
     assert_eq!(r.adapter.requests().len(), 1, "no request was made for it");
 }
 
-/// Delivery over the real app pieces. The first request is held until the message is
-/// queued, so the order is fixed: the turn ends, the queued message starts the next one.
+/// Delivery over the real app pieces. The message is queued right after the send, while the
+/// turn is still active, so the order is fixed: the first turn ends without a tool call and
+/// the queued message starts the next one.
 #[test]
-fn queue_an_ordinary_second_message_is_redacted_and_recorded_once_per_request() {
+fn queue_a_delivered_message_is_redacted_and_recorded_like_any_message() {
     let r = rig(vec![answer(), answer()]);
     private_endpoint(&r);
     r.send("first").unwrap();
-    // A turn of one scripted answer is over within a few milliseconds, so a message
-    // typed after it is sent as usual; the queue is covered by the held turn above
-    // and by `serux-agent`'s boundary tests. Here the second message goes by the
-    // ordinary path, and the record shows one `out` line per request.
-    assert!(r.until(|e| super::completed_turns(e) == 1));
-    r.send(&format!("my key is {SECRET}")).unwrap();
+    r.ai.enqueue_tab(
+        &r.key(),
+        format!("my key is {SECRET}"),
+        vec![],
+        false,
+        vec![],
+    )
+    .expect("queued while the turn is active");
     assert!(r.until(|e| super::completed_turns(e) == 2));
-    let sent = format!("{:?}", r.adapter.requests()[1].history);
-    assert!(!sent.contains(SECRET), "redacted before it left");
+
+    let second = format!("{:?}", r.adapter.requests()[1].history);
+    assert!(second.contains("my key is"), "delivered");
+    assert!(!second.contains(SECRET), "redacted before it left");
     assert!(!on_disk(&r).contains(SECRET), "not on disk in the clear");
+    let chat = r.lines("chat.jsonl");
+    assert_eq!(
+        chat.iter().filter(|l| l["kind"] == "out").count(),
+        2,
+        "one out line per request"
+    );
+    assert!(
+        r.audit_types()
+            .iter()
+            .filter(|t| *t == "llm.request")
+            .count()
+            == 2,
+        "each request is audited before it goes"
+    );
+    assert!(r.ai.queued_len(&r.key()) == 0, "the queue is empty");
 }

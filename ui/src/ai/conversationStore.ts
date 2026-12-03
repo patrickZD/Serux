@@ -40,6 +40,11 @@ export interface ConversationStore {
   get: (key: ConvKey) => ConversationView;
   subscribe: (listener: () => void) => () => void;
   patch: (key: ConvKey, change: ViewChange) => void;
+  /**
+   * Keep the cards a queued message carried, by the id the backend gave it. When the message
+   * comes back unsent they return to the box with its words; once it is sent they are dropped.
+   */
+  keepCards: (key: ConvKey, id: number, cards: readonly ReferenceCard[]) => void;
   /** The person answered the approval card `actionId` of `key`: it goes, and the answer carries `key`. */
   answerApproval: (key: ConvKey, actionId: string, answer: ApprovalAnswer) => void;
   /**
@@ -169,17 +174,34 @@ interface Stream {
 
 /**
  * What left the queue unsent (retracted, or cut off by a stop or a failed turn) goes back
- * into the box in front of what has been typed since, so no word is lost (AC-222). Only the
- * words come back: a quoted card is not rebuilt from the backend's reference, which has no
- * lines or times (DESIGN.md 4.9.17 (d)).
+ * into the box in front of what has been typed since, so no word is lost (AC-222). The cards
+ * it carried come back from what the window kept when it queued the message: the backend's
+ * reference has no lines or times to rebuild a card from.
  */
-function giveBack(book: ViewBook, key: ConvKey, returned: readonly QueuedMessage[]): void {
-  if (returned.length === 0) {
+function giveBack(
+  book: ViewBook,
+  key: ConvKey,
+  event: { queued: readonly QueuedMessage[]; returned: readonly QueuedMessage[] },
+  kept: Map<number, readonly ReferenceCard[]>,
+): void {
+  const cards = event.returned.flatMap((q) => kept.get(q.id) ?? []);
+  // What is neither waiting nor handed back was sent: its cards are not needed any more.
+  const waiting = new Set(event.queued.map((q) => q.id));
+  for (const id of [...kept.keys()]) {
+    if (!waiting.has(id)) {
+      kept.delete(id);
+    }
+  }
+  if (event.returned.length === 0) {
     return;
   }
-  const back = returned.map((q) => q.text).join("\n");
+  const back = event.returned.map((q) => q.text).join("\n");
   const now = book.get(key);
-  book.patch(key, { draft: now.draft === "" ? back : `${back}\n${now.draft}` });
+  const have = new Set(now.references.map((c) => c.id));
+  book.patch(key, {
+    draft: now.draft === "" ? back : `${back}\n${now.draft}`,
+    references: [...cards.filter((c) => !have.has(c.id)), ...now.references],
+  });
 }
 
 /**
@@ -191,6 +213,7 @@ function openStream(
   book: ViewBook,
   key: ConvKey,
   on: { resync: () => void; failed: () => void; attached: () => void; replaced: () => void },
+  kept: Map<number, readonly ReferenceCard[]>,
 ): Stream {
   const stream: Stream = { live: true, detach: null };
   let ready = false;
@@ -212,7 +235,7 @@ function openStream(
         on.replaced();
       }
       if (e.type === "queue_changed") {
-        giveBack(book, key, e.returned);
+        giveBack(book, key, e, kept);
       }
     }
   };
@@ -240,6 +263,13 @@ export function createConversationStore(api: AiApi): ConversationStore {
   const book = viewBook();
   const cards = createApprovalFeed(api, { get: (key) => book.get(key).approvals, set: book.setCards });
   const streams = new Map<ConvKey, Stream>();
+  // Cards of the messages waiting in each key's queue, by queue id (window memory only).
+  const kept = new Map<ConvKey, Map<number, readonly ReferenceCard[]>>();
+  const keptOf = (key: ConvKey) => {
+    const found = kept.get(key) ?? new Map<number, readonly ReferenceCard[]>();
+    kept.set(key, found);
+    return found;
+  };
   const release = (key: ConvKey) => {
     const stream = streams.get(key);
     streams.delete(key);
@@ -276,7 +306,11 @@ export function createConversationStore(api: AiApi): ConversationStore {
     });
   };
   const attach = (key: ConvKey) => {
-    const stream = openStream(api, book, key, {
+    const stream = openStream(
+      api,
+      book,
+      key,
+      {
       // A missing event: attach again for a new snapshot, releasing the old stream first.
       resync: () => {
         release(key);
@@ -295,7 +329,9 @@ export function createConversationStore(api: AiApi): ConversationStore {
       },
       // Another conversation behind the key: its ratings are read, the old ones are gone.
       replaced: () => reloadRatings(key),
-    });
+      },
+      keptOf(key),
+    );
     streams.set(key, stream);
   };
   return {
@@ -309,12 +345,18 @@ export function createConversationStore(api: AiApi): ConversationStore {
     get: book.get,
     subscribe: book.subscribe,
     patch: book.patch,
+    keepCards: (key, id, list) => {
+      if (list.length > 0) {
+        keptOf(key).set(id, list);
+      }
+    },
     answerApproval: cards.answer,
     rate,
     reloadRatings,
     close: async (key) => {
       // The tab is going either way; a failed close leaves nothing for the window to do.
       await api.close(key).catch(() => undefined);
+      kept.delete(key);
       release(key);
       book.drop(key);
     },

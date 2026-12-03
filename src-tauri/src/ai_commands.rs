@@ -1249,6 +1249,15 @@ impl AiState {
             .enqueue(text, refs, device, confirm_large, confirmed_images)
     }
 
+    /// How many messages wait in the queue of the tab of `key`.
+    #[cfg(test)]
+    pub(crate) fn queued_len(&self, key: &Key) -> usize {
+        self.hub
+            .ensure(key)
+            .map(|tab| tab.conversation.queued().len())
+            .unwrap_or(0)
+    }
+
     /// The person takes a queued message back.
     pub fn unqueue_tab(&self, key: &Key, id: u64) -> Result<(), OpError> {
         let tab = self.hub.ensure(key).map_err(|_| OpError::Closed)?;

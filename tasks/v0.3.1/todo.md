@@ -221,7 +221,7 @@ product_version: v0.3.1
   - 验收：回合运行中输入框接收普通消息，进入队列并显示在输入框上方，能逐条撤回；按 T178 定的时机交给模型；停止时清空队列；队列里的消息走和普通消息相同的脱敏、审计、`chat.jsonl`；大文件、图片确认的流程同普通发送。`/` 命令保持原行为。
   - Verify：`npm test -- Composer AiPanel queue`；`cargo test -p serux-agent conversation queue`；`GATE`。
   - 依赖：T178。文件：`ui/src/ai/Composer.tsx`、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/useConversation.ts`、`crates/serux-agent/src/conversation.rs`、`reduce.rs`、测试。规模：M。
-  - 完成记录（2026-12-03）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`；命令 `ai_enqueue`、`ai_unqueue`；`Outbound::turn_started` 让排队开的新回合也重置动作清单。每个工具结果边界交一条，回合正常结束时队首开始下一回合；停止和失败把文字经 `returned` 放回输入框，`Reset` 不交。测试：`queue_tests`（8 个，含边界交付、结束后续发、撤回、停止交还、失败交还、大消息确认）、`ai_queue_e2e`（等待的消息不在磁盘也不在请求里，停止后文字交回；同源的普通第二条消息脱敏）、`chatState`、`queue`、`composerQueue`（含 RL-15）。已知不足：引用卡片不随撤回回到输入框（只还文字）；`ai_queue_e2e` 没有单独验证“队列交付的那一条”的脱敏，它由 `serux-agent` 的边界测试和 `request()` 同一条路径保证。内联对话不排队。
+  - 完成记录（2026-12-03）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`；命令 `ai_enqueue`、`ai_unqueue`；`Outbound::turn_started` 让排队开的新回合也重置动作清单。每个工具结果边界交一条，回合正常结束时队首开始下一回合；停止和失败把文字经 `returned` 放回输入框，`Reset` 不交。测试：`queue_tests`（8 个，含边界交付、结束后续发、撤回、停止交还、失败交还、大消息确认）、`ai_queue_e2e`（等待的消息不在磁盘也不在请求里，停止后文字交回；同源的普通第二条消息脱敏）、`chatState`、`queue`、`composerQueue`（含 RL-15）。补充（同日）：撤回、停止、失败后引用卡片随文字回到输入框（窗口入队时记下，`keepCards`）；`ai_queue_e2e` 加了队列交付一条的脱敏用例（一条 `out`、两条 `llm.request`，密钥不在请求和磁盘里）。失败后队列不自动发出：用户还没看到失败原因，文字回到输入框等重发。内联对话不排队。
 
 - [ ] **T185 任务清单（AC-223）**
   - 验收：新工具按 T178 的入参更新清单；清单作为条目进 `ChatState`，在“当前任务”展开区按序显示各项和状态，纯文本（RL-15）；不影响任何判定（RL-04）；每次更新写审计；关窗口重开后按 T178 的口径重建。两种协议的工具快照更新。
