@@ -67,8 +67,35 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
             notice(s, NoticeKind::Switched, &text, out);
             s.emit(out, EventBody::EndpointChanged { endpoint: view });
         }
+        // The tool result is already in the history. Another protocol brings a
+        // history rebuilt from the record, so the next request has no open call.
+        Control::Retarget { endpoint, history } if s.phase == Phase::Preparing => {
+            retarget(s, endpoint, history, out);
+        }
         _ => {}
     }
+}
+
+/// Point the open turn at `endpoint`. `history` replaces the wire history when
+/// the protocol changed; the items stay (DESIGN.md 3.6.3).
+fn retarget(
+    s: &mut State,
+    endpoint: EndpointRef,
+    history: Option<Vec<serux_llm::WireMessage>>,
+    out: &mut Vec<AiEvent>,
+) {
+    if let Some(history) = history {
+        s.history = serux_llm::History::new();
+        for message in history {
+            s.history.push(message);
+        }
+    }
+    s.meter.set_limit(endpoint.context_tokens);
+    let text = endpoint.name.clone();
+    let view = crate::conversation::view_of(&endpoint);
+    s.endpoint = Some(endpoint);
+    notice(s, NoticeKind::Switched, &text, out);
+    s.emit(out, EventBody::EndpointChanged { endpoint: view });
 }
 
 fn start_turn(s: &mut State, at_ms: u64, endpoint: EndpointRef, out: &mut Vec<AiEvent>) {

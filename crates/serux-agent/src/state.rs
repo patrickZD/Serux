@@ -80,6 +80,14 @@ pub enum Control {
     Switched {
         endpoint: EndpointRef,
     },
+    /// The next request of this turn goes to `endpoint`. Set while the phase is
+    /// `Preparing`, after an `ask_user` call has its result (DESIGN.md 3.6.3).
+    /// `history` replaces the wire history when the protocol changed; the items
+    /// stay, because the window already shows this turn.
+    Retarget {
+        endpoint: EndpointRef,
+        history: Option<Vec<WireMessage>>,
+    },
 }
 
 /// A stored conversation to install (`Resume`, DESIGN.md 4.9.13).

@@ -381,3 +381,113 @@ fn ask_user_text_in_a_question_decides_nothing() {
     assert_eq!(ask.questions[0].question, text);
     assert!(e.rig.runner.requests.lock().unwrap().is_empty());
 }
+
+fn endpoint_id(e: &Env) -> String {
+    e.conv.snapshot().endpoint.expect("an endpoint").id
+}
+
+/// Every tool call in the request has its result, and every result answers a call.
+fn calls_are_closed(req: &serux_llm::TurnRequest) -> bool {
+    let mut open = std::collections::HashSet::new();
+    for message in &req.history {
+        for block in &message.blocks {
+            match block {
+                serux_llm::ContentBlock::ToolCall { id, .. } => {
+                    open.insert(id.clone());
+                }
+                serux_llm::ContentBlock::ToolResult { id, .. } if !open.remove(id) => {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+    }
+    open.is_empty()
+}
+
+#[test]
+fn ask_user_switch_while_the_card_waits_and_another_kind_of_card_stays_busy() {
+    let e = started(asks_then_ok());
+    assert_eq!(endpoint_id(&e), "main");
+
+    e.conv.switch_endpoint("sibling").unwrap();
+
+    assert_eq!(e.conv.snapshot().phase, Phase::RunningTools);
+    assert_eq!(endpoint_id(&e), "main", "the switch waits for the result");
+    assert_eq!(e.requests().len(), 1);
+    assert_eq!(e.rig.loads.load(Ordering::SeqCst), 0);
+    e.conv
+        .answer_question("a", QuestionReply::Supersede)
+        .unwrap();
+    assert!(e.until_event(completed));
+    assert_eq!(endpoint_id(&e), "sibling");
+    assert_eq!(
+        e.rig.loads.load(Ordering::SeqCst),
+        0,
+        "the same protocol keeps the history"
+    );
+    let result = &last_results(&e.requests()[1])[0];
+    assert!(result.1.contains("superseded"), "{}", result.1);
+    assert!(calls_are_closed(&e.requests()[1]));
+
+    let busy = env(vec![
+        calls(&[(
+            "a",
+            "request_user_action",
+            r#"{"instruction":"Power-cycle the board.","expected_observation":"The boot log starts again."}"#,
+        )]),
+        answer("ok"),
+    ]);
+    busy.send("go");
+    assert!(busy.until(|| busy.conv.snapshot().phase == Phase::RunningTools));
+    assert_eq!(busy.conv.switch_endpoint("other"), Err(OpError::Busy));
+    busy.conv.stop();
+}
+
+#[test]
+fn ask_user_switch_to_openai_waits_until_the_answer_and_the_next_request_has_no_open_call() {
+    let e = started(asks_then_ok());
+    e.rig.live_record.store(true, Ordering::SeqCst);
+    e.conv.switch_endpoint("other").unwrap();
+
+    assert_eq!(
+        e.rig.loads.load(Ordering::SeqCst),
+        0,
+        "the record is not read while the card is open"
+    );
+    assert_eq!(endpoint_id(&e), "main");
+    e.conv
+        .answer_question("a", submit(&[0], "a label"))
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    assert_eq!(endpoint_id(&e), "other");
+    assert_eq!(e.rig.loads.load(Ordering::SeqCst), 1);
+    let result = &last_results(&e.requests()[1])[0];
+    assert!(result.1.contains("状态：answered"), "{}", result.1);
+    assert!(result.1.contains("eth0"), "{}", result.1);
+    assert!(calls_are_closed(&e.requests()[1]));
+}
+
+#[test]
+fn ask_user_switch_from_openai_to_anthropic_also_waits_and_keeps_the_result() {
+    let e = env(asks_then_ok());
+    e.conv.switch_endpoint("other").unwrap();
+    e.rig.live_record.store(true, Ordering::SeqCst);
+    e.send("which port is it?");
+    wait_card(&e);
+    e.conv.switch_endpoint("sibling").unwrap();
+
+    assert_eq!(endpoint_id(&e), "other", "still the endpoint that asked");
+    assert_eq!(e.rig.loads.load(Ordering::SeqCst), 0);
+    e.conv
+        .answer_question("a", QuestionReply::Supersede)
+        .unwrap();
+    assert!(e.until_event(completed));
+
+    assert_eq!(endpoint_id(&e), "sibling");
+    assert_eq!(e.rig.loads.load(Ordering::SeqCst), 1);
+    let result = &last_results(&e.requests()[1])[0];
+    assert!(result.1.contains("superseded"), "{}", result.1);
+    assert!(calls_are_closed(&e.requests()[1]));
+}

@@ -235,6 +235,11 @@ struct Rig {
     /// What `question.answered` was asked to record, and whether it can be written.
     question_log: Mutex<Vec<crate::question::QuestionRecord>>,
     question_audit_ok: AtomicBool,
+    /// `load` returns the lines this turn already wrote, as `chat.jsonl` would.
+    live_record: AtomicBool,
+    /// How many times `load` was asked. A deferred switch reads nothing until
+    /// the card has a result.
+    loads: AtomicUsize,
 }
 
 /// Answers `run_command` from a script and notes what it was asked.
@@ -327,6 +332,32 @@ impl ConversationSink for Arc<Rig> {
         Ok(id.to_owned())
     }
     fn release(&self) {}
+    fn load(&self, _id: &str) -> Result<crate::sink::Loaded, crate::sink::LoadError> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        if !self.live_record.load(Ordering::SeqCst) {
+            return Err(crate::sink::LoadError::NotFound);
+        }
+        // Audit notes live in the event log, not in `chat.jsonl`.
+        let chat = self.chat.lock().unwrap();
+        let kept = chat
+            .iter()
+            .filter(|(kind, _)| matches!(kind.as_str(), "out" | "in" | "tool" | "note"));
+        let lines = kept
+            .enumerate()
+            .map(|(seq, (kind, body))| {
+                serde_json::json!({
+                    "v": 1, "seq": seq, "ts": "2026-11-22T10:00:00.000Z", "turn": 1,
+                    "kind": kind, "endpoint": "main", "model": "m1", "body": body,
+                })
+                .to_string()
+            })
+            .collect();
+        Ok(crate::sink::Loaded {
+            lines,
+            last_endpoint: None,
+            skipped: Vec::new(),
+        })
+    }
     fn question_answered(&self, record: &crate::question::QuestionRecord) -> Result<(), Refusal> {
         if !self.question_audit_ok.load(Ordering::SeqCst) {
             return Err(Refusal::Audit);
@@ -454,15 +485,20 @@ impl Outbound for Arc<Rig> {
 }
 
 impl Providers for Arc<Rig> {
-    fn resolve(&self, _d: Option<&str>, _w: Option<&str>) -> Result<Resolved, ResolveError> {
+    fn resolve(&self, _d: Option<&str>, wanted: Option<&str>) -> Result<Resolved, ResolveError> {
+        let (id, model, protocol) = match wanted {
+            Some("other") => ("other", "m2", Protocol::OpenAi),
+            Some("sibling") => ("sibling", "m3", Protocol::Anthropic),
+            _ => ("main", "m1", Protocol::Anthropic),
+        };
         Ok(Resolved {
             endpoint: EndpointRef {
-                id: "main".into(),
-                name: "main".into(),
-                model: "m1".into(),
+                id: id.into(),
+                name: id.into(),
+                model: model.into(),
                 context_tokens: self.context_tokens.load(Ordering::SeqCst),
             },
-            protocol: Protocol::Anthropic,
+            protocol,
             adapter: Adapter::Scripted(self.adapter.clone()),
             egress: Arc::new(AllowAll),
             keys: Arc::new(NoKeys),
@@ -527,6 +563,8 @@ fn env_scoped(
         skill_audit_ok: AtomicBool::new(true),
         question_log: Mutex::new(Vec::new()),
         question_audit_ok: AtomicBool::new(true),
+        live_record: AtomicBool::new(false),
+        loads: AtomicUsize::new(0),
     });
     let conv = Conversation::with_scope(
         rt.handle().clone(),

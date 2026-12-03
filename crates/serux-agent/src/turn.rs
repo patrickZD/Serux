@@ -66,9 +66,16 @@ pub(crate) async fn run(shared: Arc<Shared>, gen: u64, res: Resolved, cancel: Ar
         gen,
     };
     let mut input = shared.lock().state.unsent().cloned();
+    let mut res = res;
     loop {
         match request(&shared, gen, &res, &cancel, input.take()).await {
-            Next::Again => {}
+            // A switch noted while `ask_user` waited applies now, on the
+            // boundary after the tool result (DESIGN.md 3.6.3).
+            Next::Again => {
+                if let Some(next) = shared.retarget_after_ask() {
+                    res = next;
+                }
+            }
             Next::Done => return,
         }
     }

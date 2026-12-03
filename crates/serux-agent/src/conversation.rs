@@ -198,6 +198,9 @@ pub(crate) struct Inner {
     /// The Skill files loaded so far, with the turn that loaded them. A rating
     /// of an answer records the Skills of its turn (DESIGN.md 4.13.4).
     pub skills_loaded: Vec<LoadedSkill>,
+    /// Endpoint to use once the open `ask_user` call has a result (DESIGN.md
+    /// 3.6.3). Empty unless the turn is waiting on that card.
+    pending_switch: Option<String>,
 }
 
 /// An `ask_user` card the person has not answered: what it asks, so a reply can
@@ -326,6 +329,89 @@ impl Shared {
         g.apply(Step::Turn { gen, at_ms, step });
         g.state.phase()
     }
+
+    /// Apply a switch noted while `ask_user` was open. Called once the tool
+    /// result is in the history and the phase is `Preparing` (DESIGN.md 3.6.3).
+    /// `None`: nothing was noted, or the record could not be carried to the
+    /// other protocol, so this turn stays on the endpoint it started with.
+    pub(crate) fn retarget_after_ask(&self) -> Option<Resolved> {
+        let (endpoint_id, device, protocol) = {
+            let g = self.lock();
+            if g.state.phase() != Phase::Preparing {
+                return None;
+            }
+            let id = g.pending_switch.clone()?;
+            (id, g.device.clone(), g.protocol)
+        };
+        let Some(res) = self
+            .providers
+            .resolve(device.as_deref(), Some(&endpoint_id))
+            .ok()
+        else {
+            self.lock().pending_switch = None;
+            return None;
+        };
+        let crosses = protocol.is_some_and(|p| p != res.protocol);
+        let history = if crosses {
+            Some(self.rebuilt_history(&res)?)
+        } else {
+            None
+        };
+        self.apply_retarget(res, history)
+    }
+
+    /// The open record read for `res`, or `None` when it cannot be carried.
+    /// `None` also clears the note, so the turn does not wait on it again.
+    fn rebuilt_history(&self, res: &Resolved) -> Option<Vec<serux_llm::WireMessage>> {
+        let id = self.lock().state.conversation().to_owned();
+        let loaded = self.sink.load(&id).ok();
+        let Some(loaded) = loaded else {
+            self.lock().pending_switch = None;
+            return None;
+        };
+        let Ok(redactor) = self.outbound.resume_redactor() else {
+            self.lock().pending_switch = None;
+            return None;
+        };
+        let lines: Vec<&str> = loaded.lines.iter().map(String::as_str).collect();
+        let target = Target {
+            protocol: res.protocol,
+            context_tokens: res.endpoint.context_tokens,
+        };
+        let Ok(rebuilt) = rebuild_skipping(&lines, &target, &*redactor, &loaded.skipped) else {
+            self.lock().pending_switch = None;
+            return None;
+        };
+        let mut g = self.lock();
+        g.skills_told = rebuilt.skills_told;
+        g.mode_notices = rebuilt.mode_notices;
+        Some(rebuilt.history)
+    }
+
+    /// Point the turn at `res`. The history changes only when one was rebuilt.
+    fn apply_retarget(
+        &self,
+        mut res: Resolved,
+        history: Option<Vec<serux_llm::WireMessage>>,
+    ) -> Option<Resolved> {
+        let mut g = self.lock();
+        if g.state.phase() != Phase::Preparing {
+            return None;
+        }
+        g.pending_switch = None;
+        if let Some(on) = g.web_tools {
+            res.web_tools = on;
+        }
+        g.wanted = Some(res.endpoint.id.clone());
+        g.protocol = Some(res.protocol);
+        let endpoint = res.endpoint.clone();
+        let at_ms = self.now_ms();
+        g.apply(Step::Control {
+            at_ms,
+            op: Control::Retarget { endpoint, history },
+        });
+        Some(res)
+    }
 }
 
 #[derive(Clone)]
@@ -394,6 +480,7 @@ impl Conversation {
             mode_notices: Vec::new(),
             skills_told: std::collections::BTreeMap::new(),
             skills_loaded: Vec::new(),
+            pending_switch: None,
         };
         Self {
             shared: Arc::new(Shared {
@@ -674,9 +761,14 @@ impl Conversation {
     /// record for the new protocol, as `rewind` does, and starts over only when
     /// that fails (invariant 6, ADR-0060).
     pub fn switch_endpoint(&self, endpoint_id: &str) -> Result<(), OpError> {
-        self.check_phase_now()?;
         let device = self.choice().1;
         let res = self.resolve(device.as_deref(), Some(endpoint_id))?;
+        // Waiting on `ask_user`: remember B and switch after this call has a
+        // result. Any other running turn still refuses (DESIGN.md 3.6.3).
+        if self.note_pending(endpoint_id) {
+            return Ok(());
+        }
+        self.check_phase_now()?;
         let (crosses, id) = {
             let g = self.shared.lock();
             check_phase(&g.state)?;
@@ -710,6 +802,17 @@ impl Conversation {
             },
         );
         Ok(())
+    }
+
+    /// Remember `endpoint_id` when the turn is waiting on `ask_user`. The
+    /// history stays until that call has a result (DESIGN.md 3.6.3).
+    fn note_pending(&self, endpoint_id: &str) -> bool {
+        let mut g = self.shared.lock();
+        let asking = g.state.phase() == Phase::RunningTools && !g.question_asks.is_empty();
+        if asking {
+            g.pending_switch = Some(endpoint_id.to_owned());
+        }
+        asking
     }
 
     /// Open a stored conversation and go on in it (DESIGN.md 4.9.13). Reads
@@ -911,6 +1014,7 @@ impl Conversation {
         g.cancel.store(true, Ordering::SeqCst);
         g.web_asks.clear();
         g.user_asks.clear();
+        g.pending_switch = None;
         self.close_questions(g);
         if let Some(handle) = g.abort.take() {
             handle.abort();
