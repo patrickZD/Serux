@@ -429,6 +429,17 @@ describe("TitleBar (AC-42)", () => {
     expect(tick).toContain("var(--srx-tick-mask)");
   });
 
+  it("keeps menu labels on one left edge and the shortcut at the end", () => {
+    const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
+    const rule = (sel: string) => css.split("}").find((r) => r.includes(sel)) ?? "";
+    const row = css.split("}").find((r) => r.includes(".srx-menu__item {") && r.includes("display: flex")) ?? "";
+
+    // space-between puts a checked label in the shortcut column when the row has no key.
+    expect(row).not.toMatch(/justify-content:\s*space-between/);
+    expect(rule(".srx-menu__item::before")).toMatch(/width:\s*13px/);
+    expect(rule(".srx-menu__key {")).toMatch(/margin-left:\s*auto/);
+  });
+
   it("puts the close button last in the bar", () => {
     bar();
 

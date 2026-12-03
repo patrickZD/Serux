@@ -957,13 +957,17 @@
   cursor: default;
 }
 
-.srx-menu__item[aria-checked="true"]::before {
+/* A tick column on every row, empty until the row is the current state.
+   The mark is painted only when checked; the column stays, so labels share
+   one left edge (prototype `.dd .it::before`). */
+.srx-menu__item::before {
   content: "";
-  display: inline-block;
+  flex: none;
   width: 13px;
   height: 13px;
-  margin-right: 6px;
-  vertical-align: -2px;
+}
+
+.srx-menu__item[aria-checked="true"]::before {
   background: var(--srx-accent-primary);
   -webkit-mask: var(--srx-tick-mask) center / 13px 13px no-repeat;
   mask: var(--srx-tick-mask) center / 13px 13px no-repeat;
@@ -1024,11 +1028,11 @@
 .srx-menu__item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
 }
 
 .srx-menu__key {
+  margin-left: auto;
   font: inherit;
   font-size: 11px;
   color: var(--srx-fg-muted);
@@ -1642,8 +1646,11 @@
 
 /* The tick slot of the mockup's `.dd .it .mk`: 14 px wide, accent colour, a heavier stroke. The
    text tick of the other menus is not used here: the icon is drawn, so it does not depend on a font. */
+/* The permission menu draws its own tick in `.srx-menu__mk`. The shared column would sit beside it. */
+.srx-mode .srx-menu__item::before,
 .srx-mode .srx-menu__item[aria-checked="true"]::before {
   content: none;
+  width: 0;
 }
 
 .srx-menu__mk {

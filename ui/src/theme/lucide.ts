@@ -119,6 +119,8 @@ export const LUCIDE_NAMES = {
   stepPage: "prototype:step-page",
   // The power mark of a request for the person to act, as figure 15 draws it.
   userAction: "prototype:user-action",
+  // The question mark of an ask_user card, as figure 5 draws it.
+  askUser: "prototype:ask-user",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -364,6 +366,11 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   userAction: [
     ["path", {"d":"M12 2v10"}],
     ["path", {"d":"M18.4 6.6a9 9 0 1 1-12.77.04"}],
+  ],
+  askUser: [
+    ["path", {"d":"M7.9 20A9 9 0 1 0 4 16.1L2 22Z"}],
+    ["path", {"d":"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"}],
+    ["path", {"d":"M12 17h.01"}],
   ],
   eye: [
     ["path", {"d":"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"}],

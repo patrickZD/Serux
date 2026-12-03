@@ -26,9 +26,11 @@ describe("source hygiene", () => {
 
   it("draws the checked menu item with the shared tick mask, not stray characters", () => {
     const css = readFileSync(join(SRC, "shell", "shell.css"), "utf8");
+    // The tick column exists on every row (empty); the mask is painted only when checked.
+    const column = /\.srx-menu__item::before\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
     const rule = /\.srx-menu__item\[aria-checked="true"\]::before\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
 
-    expect(rule).toContain('content: ""');
+    expect(column).toContain('content: ""');
     expect(rule).toContain("var(--srx-tick-mask)");
   });
 });
