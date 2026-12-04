@@ -38,6 +38,7 @@ pub mod search_log;
 pub mod session_dir;
 pub mod ssh_password;
 pub mod tags;
+pub mod timeline;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testutil;

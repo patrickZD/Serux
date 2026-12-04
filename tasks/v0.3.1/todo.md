@@ -140,7 +140,7 @@ product_version: v0.3.1
 
 ## 阶段 6 时间线标签
 
-- [ ] **T171 时间线的读取（AC-214 后端部分、AC-215）**
+- [x] **T171 时间线的读取（AC-214 后端部分、AC-215）**
   - 验收：新模块 `crates/serux-store/src/timeline.rs` 在后台线程扫 `events.jsonl` 和各 `conn-*.jsonl` 建索引，按页（`<TIMELINE_PAGE_ROWS>`）返回四种来源的行：FAE 输入按回车合成一行，口令帧显示固定文字、不出现口令字节；AI 动作带命令、目标、风险、判定、审批人和时间、记住的选择、退出码、结束状态、耗时、`conversation_id`；设备输出按 `<TIMELINE_GAP_MS>` 分段，带首行和行数；系统事件 `mode.changed`、`connection.state`、`takeover`、`stop`。支持按连接、来源、文字过滤。会话进行中按 PD3 只读新增部分。v0.3 之前的会话只返回有记录的部分。出错只返回错误，不影响记录写入。命令只读，不写任何文件。
   - Verify：`cargo test -p serux-store timeline`（含 `<TIMELINE_PERF_ROWS>` 条事件的性能用例、没有 `action.*` 的旧会话、口令帧）；`cargo test -p serux-app timeline`；`GATE`。
   - 依赖：C0 合入的选区修复（屏幕行读取）。文件：`crates/serux-store/src/timeline.rs`、`crates/serux-store/src/lib.rs`、`src-tauri/src/`（新命令）、测试。规模：L。
@@ -153,7 +153,7 @@ product_version: v0.3.1
 ### 检查点 C4（T172 之后）
 
 - [ ] 镜像条（测试 SSH 服务器）和时间线标签在窗口里演示，截图对照图 5、图 25 交给你。
-- [ ] 按进度决定阶段 7 留在本版还是整体移到下一版（spec Q15、plan P1），结论写在这里。
+- [x] 按进度决定阶段 7 留在本版还是整体移到下一版（spec Q15、plan P1），结论写在这里。结论（2026-12-04，维护者）：阶段 7 留在本版，T173 到 T175 现在做；T182 不等 T181 的根因，T181 保持未复现；检查点里“在窗口里演示、截图对照图 5”的项由维护者自己验收，开发侧只做自动化测试。
 
 ## 阶段 7 同一标签下的多个对话
 

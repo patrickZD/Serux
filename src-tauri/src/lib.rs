@@ -72,6 +72,7 @@ pub mod storage_commands;
 pub mod suggestions;
 pub mod term_model;
 pub mod terminal;
+pub mod timeline_commands;
 pub mod tx_record;
 pub mod web_runtime;
 
@@ -115,6 +116,9 @@ macro_rules! app_handler {
             export_commands::record_window,
             export_commands::record_tail,
             export_commands::record_range,
+            timeline_commands::timeline_open,
+            timeline_commands::timeline_page,
+            timeline_commands::timeline_close,
             serial_commands::session_send_break,
             serial_commands::session_paste,
             ssh_commands::session_open_ssh,
@@ -251,6 +255,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(ssh_prompt::Prompts::default()))
         .manage(pending)
         .manage(host_stats::HostSamplerState::default())
+        .manage(timeline_commands::Timelines::default())
         .setup(|app| {
             use tauri::Manager;
             // A device list that cannot be read stops the app instead of

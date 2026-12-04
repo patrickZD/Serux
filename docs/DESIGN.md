@@ -638,6 +638,7 @@ SSH 标签的终端下方有一个可折叠的底部面板，v0.3.1 只有“AI�
   - `timeline_open({ sessionName })`：在后台线程扫一遍 `events.jsonl` 和各 `conn-*.jsonl`，建一份只含时间、来源、连接和文件位置的索引（不存全文），返回 `{ total, connections, indexing }`。
   - `timeline_page({ sessionName, offset, limit, connections?, sources?, query? })`：按页返回渲染好的行和 `{ matched, total, indexing }`，`limit` 不超过 `<TIMELINE_PAGE_ROWS>`（500）。索引未建完时按已有部分返回，`indexing` 为真。
   - 事件 `timeline-appended({ sessionName, total })`：会话进行中，后端每 `<TIMELINE_REFRESH_MS>`（1000 ms）检查文件长度，只读新增部分并更新索引，有新行时发出，窗口随后用 `timeline_page` 取。`serux-store` 里的新模块是 `timeline.rs`；现在 `events.rs` 只有 `open`、`append`，没有读取。
+- **实现（T171，2026-12-04）。** `serux-store::timeline::Timeline`：`open` 只看目录，`step(budget)` 每次最多索引 `budget` 行并返回读到的行数，`page(filter, offset, limit)` 按时间取一页。索引条目只有时间、来源、连接和文件位置；一行的文字在出页时回到文件里读，所以索引的内存和行文长度无关。FAE 输入把 `tx` 帧合并到含回车或换行的那一帧为止；设备输出把间隔不超过 `<TIMELINE_GAP_MS>` 的 `rx` 帧合成一段，输入的回显帧夹在中间不打断它；带 `ch` 的 exec 帧两边都不算。一个动作的 `action.*` 事件按 `action_id` 合成一行，命令取自 `action.proposed`，“已记住的选择”取 `action.decided` 的第一条 `rule_ids`。没有换行的末行不读，等写完再读。应用侧 `timeline_commands.rs`：`timeline_open` 起一个后台线程，追上文件后每 `<TIMELINE_REFRESH_MS>` 看一次，总数变了就发 `timeline-appended`；`timeline_page` 的 `limit` 超过 500 按 500；`timeline_close` 停线程。50000 行在 release 构建下建索引约 60 ms。
 - **界面。** 列表用虚拟滚动，自己写，不新增依赖。窗口状态里不放口令字节；口令行只有固定文字。
 - **失败。** 一行无法解析时跳过，底栏显示“N 行无法读取”；末行没有换行且解析不了是崩溃遗留，忽略（同 §4.14.5）。文件读取失败时只有这个标签显示一句固定的话，手动终端和记录写入照常（RL-06）。
 - **性能。** 有 `<TIMELINE_PERF_ROWS>`（50000）条事件的会话目录，打开标签后首屏在 `<TIMELINE_FIRST_PAINT_MS>`（500 ms）内画出；滚动时另一条连接的手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`（AC-215）。
@@ -4276,4 +4277,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-04(b) | `/aside` 的实现（T186，AC-224）：事件 `side_question.asked`（维护者 2026-12-03 已批准；载荷比设计多一个 `origin`）、命令 `aside_ask`、`aside_stop`、`aside_answer_web`、`aside_close`、`ASIDE_MAX_STEPS`。不改主对话任何磁盘文件的格式，旁路只在 `events.jsonl` 追加审计行。 |
 | 2026-12-04(c) | `<MAX_AGENT_STEPS>` 由 30 改为 50，不加配置项；`read_terminal` 在 `view` 为 `screen` 时忽略多余的 `last_n`、`since`（§4.9 可选字段留空段）。不改磁盘格式。 |
 | 2026-12-04(d) | 串口命令写入超时单独记为 `write_failed`（原归 `link_closed`），并补发中断；动作行显示原因的文字，按键没有退出码行，“退出码不可得”改为“未获取到退出码”。`events.jsonl` 的 `action.finished` 载荷 `reason` 多一个取值，不改格式。 |
+| 2026-12-04(e) | 时间线后端落地（T171，AC-214 后端部分、AC-215）：`serux-store::timeline`、命令 `timeline_open`、`timeline_page`、`timeline_close`、事件 `timeline-appended`。只读，不新增文件或磁盘格式；`timeline_close` 是实现时加的，用来停后台线程。 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |
