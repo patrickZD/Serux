@@ -349,6 +349,8 @@
       "password": "Password",
       "show": "Show",
       "submit": "Connect",
+      "submitSudo": "OK",
+      "sudo": "sudo password",
       "title": "{{what}}"
     },
     "title": "New SSH session",

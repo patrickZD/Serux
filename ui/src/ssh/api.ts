@@ -65,7 +65,7 @@ export type Prompt =
       promptId: string;
       connectionId: string;
       /** A name for what is asked, never a value. */
-      label: "password" | "passphrase" | "keyboard-interactive";
+      label: "password" | "passphrase" | "keyboard-interactive" | "sudo";
     }
   | {
       /** Whether to save the password just used (ADR-0050). The target only, never the password. */

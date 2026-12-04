@@ -22,6 +22,29 @@ function field(): HTMLInputElement {
   return input;
 }
 
+describe("SecureInput for a sudo password", () => {
+  // ADR-0058 D3: the device asked for the password of the account the command runs as.
+  // The dialog says so, and its button does not say "Connect": nothing is being connected.
+  it("names the sudo password and does not offer to connect", () => {
+    render(<SecureInput label="sudo" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getAllByText(/sudo/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+    expect(screen.getByRole("button", { name: "OK" })).toBeTruthy();
+  });
+
+  it("still hands the text over once, masked", async () => {
+    const onSubmit = vi.fn(() => Promise.resolve());
+    render(<SecureInput label="sudo" onSubmit={onSubmit} onCancel={vi.fn()} />);
+
+    expect(field().type).toBe("password");
+    fireEvent.change(field(), { target: { value: "hunter2" } });
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("hunter2"));
+  });
+});
+
 describe("SecureInput", () => {
   it("masks what is typed", () => {
     render(<SecureInput label="password" onSubmit={vi.fn()} onCancel={vi.fn()} />);

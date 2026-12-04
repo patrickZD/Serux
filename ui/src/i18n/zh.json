@@ -349,6 +349,8 @@
       "password": "密码",
       "show": "显示",
       "submit": "连接",
+      "submitSudo": "确定",
+      "sudo": "sudo 口令",
       "title": "{{what}}"
     },
     "title": "新建 SSH 会话",

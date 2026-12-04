@@ -115,7 +115,7 @@ export function SecureInput({
             {t("ssh.secret.cancel")}
           </button>
           <button type="submit" disabled={busy}>
-            {t("ssh.secret.submit")}
+            {t(label === "sudo" ? "ssh.secret.submitSudo" : "ssh.secret.submit")}
           </button>
         </div>
       </form>
