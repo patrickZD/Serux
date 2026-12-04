@@ -3,13 +3,22 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS, menuItems, parseSubmit } from "./slashCommands";
 
 describe("slash commands (DESIGN.md 4.9.13, AC-97)", () => {
-  it("has the five local commands in menu order", () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "help"]);
+  it("has the six local commands in menu order", () => {
+    expect(COMMANDS.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "help"]);
+  });
+
+  it("hands the question of /aside to the command as its argument (DESIGN.md 4.9.17 (f), AC-224)", () => {
+    expect(parseSubmit("/aside why did it reboot?")).toEqual({
+      kind: "command",
+      name: "aside",
+      arg: "why did it reboot?",
+    });
+    expect(parseSubmit("/aside")).toEqual({ kind: "command", name: "aside", arg: "" });
   });
 
   describe("menuItems", () => {
     it("opens on a leading slash with no whitespace before the cursor, listing everything", () => {
-      expect(menuItems("/", 1)?.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "help"]);
+      expect(menuItems("/", 1)?.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "help"]);
     });
 
     it("filters by prefix without regard to case", () => {

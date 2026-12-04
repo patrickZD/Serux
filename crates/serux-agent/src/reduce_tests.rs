@@ -681,3 +681,19 @@ fn context_near_a_second_turn_keeps_the_limit_and_the_count_does_not_pile_up() {
     assert!(s.meter().used() < 20_000, "used {}", s.meter().used());
     assert_eq!(near_notices(&s), 0);
 }
+
+#[test]
+fn reduce_a_lower_step_limit_pauses_earlier() {
+    let mut s = streaming();
+    s.max_steps = crate::budget::ASIDE_MAX_STEPS;
+    for round in 0..crate::budget::ASIDE_MAX_STEPS {
+        tool_call(&mut s, &format!("c{round}"), "{}");
+        stop(&mut s, StopReason::ToolUse, 20);
+        tool_done(&mut s, &format!("c{round}"));
+        if round + 1 < crate::budget::ASIDE_MAX_STEPS {
+            assert_eq!(s.phase(), Phase::Preparing);
+            turn(&mut s, TurnStep::Sent { user: None });
+        }
+    }
+    assert_eq!(s.phase(), Phase::PausedAtStepLimit);
+}

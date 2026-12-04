@@ -2478,3 +2478,38 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* The temporary area of /aside (DESIGN.md 4.9.17 (f)). */
+.srx-ai__aside {
+  margin: 4px 8px;
+  padding: 4px 8px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ai__aside-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-ai__aside-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.srx-ai__aside-actions button {
+  padding: 0 4px;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.srx-ai__aside-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+}

@@ -276,16 +276,30 @@ impl WebBackend for AppWebBackend {
 pub struct ConversationAudit {
     env: Arc<dyn Env>,
     device: String,
+    origin: Option<&'static str>,
 }
 
 impl ConversationAudit {
     pub fn new(env: Arc<dyn Env>, device: String) -> Self {
-        Self { env, device }
+        Self {
+            env,
+            device,
+            origin: None,
+        }
+    }
+
+    /// Mark every event as coming from `origin` (a `/aside` question).
+    pub fn with_origin(mut self, origin: Option<&'static str>) -> Self {
+        self.origin = origin;
+        self
     }
 }
 
 impl WebAudit for ConversationAudit {
-    fn record(&self, kind: WebEventKind, payload: Value) -> Result<(), AuditFailed> {
+    fn record(&self, kind: WebEventKind, mut payload: Value) -> Result<(), AuditFailed> {
+        if let (Some(origin), Some(map)) = (self.origin, payload.as_object_mut()) {
+            map.insert("origin".to_owned(), Value::from(origin));
+        }
         let event_type = match kind {
             WebEventKind::Consent => EventType::WebConsent,
             WebEventKind::Search => EventType::WebSearch,
@@ -316,6 +330,8 @@ pub fn web_tools_on(home: &Path) -> bool {
 pub struct WebInputs {
     pub env: Arc<dyn Env>,
     pub device: Option<String>,
+    /// `Some("aside")` for a side question: its web events carry it (DESIGN.md 4.9.17 (f)).
+    pub origin: Option<&'static str>,
     pub secrets: Vec<Zeroizing<String>>,
     pub config: RedactorConfig,
     pub map: Arc<CustomMap>,
@@ -388,7 +404,7 @@ pub fn build_web_env(i: WebInputs) -> Result<WebEnv, Refusal> {
     let web = WebRedactor::new(build().map_err(|_| Refusal::Redaction)?, None);
     let seal = build().map_err(|_| Refusal::Redaction)?;
     let device = i.device.unwrap_or_else(|| NO_DEVICE.to_owned());
-    let audit = ConversationAudit::new(i.env.clone(), device);
+    let audit = ConversationAudit::new(i.env.clone(), device).with_origin(i.origin);
     let env = WebEnv::new(
         settings,
         Arc::new(backend),

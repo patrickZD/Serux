@@ -3,6 +3,7 @@
 pub mod actions;
 #[cfg(test)]
 mod answers_tests;
+pub mod aside;
 mod assistant;
 pub mod budget;
 pub mod console_actions;

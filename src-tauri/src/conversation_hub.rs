@@ -198,6 +198,20 @@ impl ConversationHub {
         self.base.sessions()
     }
 
+    /// What a side question of `tab` is made of: the tab's own env (its
+    /// conversation record and bound connection), an outbound that writes no
+    /// chat line, the hub's providers and runtime handle (DESIGN.md 4.9.17 (f)).
+    pub(crate) fn aside_parts(&self, tab: &Tab) -> crate::aside_chat::AsideParts {
+        let outbound = tab.outbound.aside_copy();
+        crate::aside_chat::AsideParts {
+            env: tab.env.clone(),
+            handle: self.handle.clone(),
+            outbound: Arc::new(outbound),
+            providers: self.providers.clone(),
+            device: tab.device().map(str::to_owned),
+        }
+    }
+
     pub(crate) fn general(&self) -> &Arc<Tab> {
         &self.general
     }

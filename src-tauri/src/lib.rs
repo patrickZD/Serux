@@ -11,6 +11,7 @@ pub mod ai_reader;
 pub mod ai_remember;
 pub mod ai_stop;
 pub mod ai_suggest;
+pub mod aside_chat;
 pub mod attach_commands;
 pub mod audit_queue;
 pub mod backlog;
@@ -186,6 +187,10 @@ macro_rules! app_handler {
             inline_chat::inline_answer_web,
             inline_chat::inline_new,
             inline_chat::inline_to_panel,
+            aside_chat::aside_ask,
+            aside_chat::aside_stop,
+            aside_chat::aside_answer_web,
+            aside_chat::aside_close,
             rules_commands::rules_list,
             rules_commands::rules_remove,
             conversation_commands::conversation_list,
@@ -286,6 +291,8 @@ pub fn run() {
             app.manage(std::sync::Arc::new(
                 conversation_commands::SearchRegistry::default(),
             ));
+            // The one side question (`/aside`) that may run (T186).
+            app.manage(aside_chat::AsideChat::default());
             // The inline chat under a terminal selection: a conversation of its own (T149).
             app.manage(inline_chat::InlineChat::new(
                 std::sync::Arc::new(ai_commands::TauriEnv::new(

@@ -1539,3 +1539,54 @@ fn image_a_token_the_app_does_not_hold_fails_the_turn() {
     assert!(e.until_event(|b| matches!(b, EventBody::TurnFailed { .. })));
     assert!(e.rig.adapter.requests().is_empty());
 }
+
+// --- `/aside` (T186, DESIGN.md 4.9.17 (f)) ---------------------------------------
+
+fn aside_env(replies: Vec<Reply>) -> Env {
+    env_of(replies, Conversation::aside)
+}
+
+#[test]
+fn aside_takes_the_stored_history_without_opening_or_announcing_anything() {
+    let e = aside_env(vec![answer("because")]);
+    store(&e, "old", STORED);
+
+    e.conv.load_aside("old").unwrap();
+    e.send("why?").unwrap();
+    assert!(e.until_event(completed));
+
+    let req = &e.rig.adapter.requests()[0];
+    assert_eq!(req.history.len(), 7, "six stored messages and the question");
+    let log = e.rig.log();
+    assert!(
+        !log.iter()
+            .any(|l| l.starts_with("open(") || l.starts_with("resume(")),
+        "{log:?}"
+    );
+    assert!(!e
+        .events
+        .has(|b| is_notice(b, crate::events::NoticeKind::Resumed)));
+}
+
+#[test]
+fn aside_offers_no_tool_that_acts() {
+    let e = aside_env(vec![answer("x")]);
+    store(&e, "old", STORED);
+    e.conv.load_aside("old").unwrap();
+    e.send("why?").unwrap();
+    assert!(e.until_event(completed));
+    let names: Vec<String> = e.rig.adapter.requests()[0]
+        .tools
+        .iter()
+        .map(|t| t.name.to_owned())
+        .collect();
+    for banned in [
+        "run_command",
+        "send_keys",
+        "login",
+        "ask_user",
+        "update_todos",
+    ] {
+        assert!(!names.iter().any(|n| n == banned), "{names:?}");
+    }
+}

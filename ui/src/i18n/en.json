@@ -1036,7 +1036,8 @@
       "stop": "Stop the current turn",
       "help": "Show command help",
       "unknown": "No such command: {{word}}. Type / to see the commands.",
-      "helpTitle": "Commands in this box:"
+      "helpTitle": "Commands in this box:",
+      "aside": "Ask a read-only question that stays out of the chat"
     },
     "model": {
       "label": "Model",
@@ -1229,6 +1230,16 @@
       "pending": "To do",
       "in_progress": "In progress",
       "completed": "Done"
+    },
+    "aside": {
+      "title": "Side question",
+      "copy": "Copy",
+      "close": "Close",
+      "failure": {
+        "busy": "The last side question has not finished.",
+        "no_conversation": "This conversation has nothing to ask about yet.",
+        "refused": "The question was not sent."
+      }
     }
   },
   "mirror": {

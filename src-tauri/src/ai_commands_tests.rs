@@ -1328,6 +1328,9 @@ mod inline_exec_e2e;
 #[path = "ai_queue_e2e.rs"]
 mod ai_queue_e2e;
 
+#[path = "ai_aside_e2e.rs"]
+mod ai_aside_e2e;
+
 #[path = "conversation_hub_tests.rs"]
 mod conversation_hub_tests;
 

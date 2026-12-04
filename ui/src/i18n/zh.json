@@ -1036,7 +1036,8 @@
       "stop": "停止当前回合",
       "help": "显示命令说明",
       "unknown": "没有这个命令：{{word}}。输入 / 查看可用命令。",
-      "helpTitle": "输入框里的命令："
+      "helpTitle": "输入框里的命令：",
+      "aside": "问一个不进对话的只读问题"
     },
     "model": {
       "label": "模型",
@@ -1229,6 +1230,16 @@
       "pending": "待办",
       "in_progress": "进行中",
       "completed": "已完成"
+    },
+    "aside": {
+      "title": "旁路提问",
+      "copy": "复制",
+      "close": "关闭",
+      "failure": {
+        "busy": "上一个旁路提问还没结束。",
+        "no_conversation": "当前对话还没有内容，没有可问的。",
+        "refused": "这次提问没有发出。"
+      }
     }
   },
   "mirror": {

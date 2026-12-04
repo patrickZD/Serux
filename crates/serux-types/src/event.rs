@@ -115,6 +115,11 @@ pub enum EventType {
     /// the text of an item.
     #[serde(rename = "todo.updated")]
     TodoUpdated,
+    /// A `/aside` question is about to go to the model (DESIGN.md 4.9.17 (f)).
+    /// Written before the request leaves; holds the size of the question, never
+    /// its text or the answer.
+    #[serde(rename = "side_question.asked")]
+    SideQuestionAsked,
 }
 
 /// One line of `events.jsonl`.
@@ -269,6 +274,7 @@ mod tests {
             "feedback.set",
             "question.answered",
             "todo.updated",
+            "side_question.asked",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

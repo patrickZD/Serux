@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { initI18n } from "../i18n";
 import { AiPanel } from "./AiPanel";
+import type { AsideApi } from "./asideApi";
 import { blankSnapshot, createFakeAi, type FakeAi } from "./fakeApi";
 import { createFakeHistory, type FakeHistory } from "./fakeHistory";
 
@@ -34,11 +35,11 @@ const key = (k: string, extra: Record<string, unknown> = {}) => fireEvent.keyDow
 const options = () => screen.getAllByRole("option").map((o) => o.textContent ?? "");
 
 describe("slash menu: opening and moving", () => {
-  it("opens on a slash with a listbox of the five commands, and the box points at the highlighted one", async () => {
+  it("opens on a slash with a listbox of the six commands, and the box points at the highlighted one", async () => {
     await mount();
     type("/");
     const list = screen.getByRole("listbox");
-    expect(within(list).getAllByRole("option")).toHaveLength(5);
+    expect(within(list).getAllByRole("option")).toHaveLength(6);
     expect(options()[0]).toContain("/resume");
     expect(box().getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0]?.id);
     expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
@@ -55,7 +56,7 @@ describe("slash menu: opening and moving", () => {
     await mount();
     type("/");
     key("ArrowUp");
-    expect(screen.getAllByRole("option")[4]?.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getAllByRole("option")[5]?.getAttribute("aria-selected")).toBe("true");
     key("ArrowDown");
     expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
   });
@@ -196,5 +197,76 @@ describe("slash menu: what is not a command", () => {
     key("Enter");
     expect(await screen.findByText("The previous turn is still running.")).toBeTruthy();
     expect(box().value).toBe("and another thing");
+  });
+});
+
+describe("slash menu: /aside (DESIGN.md 4.9.17 (f), AC-224)", () => {
+  function fakeAside() {
+    const calls: string[] = [];
+    const api: AsideApi = {
+      ask: async (_key, question) => {
+        calls.push(`ask:${question}`);
+        return {
+          conversation: "c1",
+          seq: 1,
+          phase: "idle",
+          items: [
+            { kind: "user", itemId: 1, text: question, refs: [] },
+            { kind: "assistant", itemId: 2, text: "because", interrupted: false },
+          ],
+          canRetry: false,
+          endpoint: null,
+          contextUsed: 0,
+          contextLimit: 0,
+          queued: [],
+          todos: [],
+        };
+      },
+      stop: async () => undefined,
+      answerWeb: async () => undefined,
+      close: async () => {
+        calls.push("close");
+      },
+    };
+    return { api, calls };
+  }
+
+  async function mountAside() {
+    const chat = createFakeAi(blankSnapshot());
+    const aside = fakeAside();
+    render(
+      <AiPanel api={chat} asideApi={aside.api} device={null} connectionOpen={false} endpointsVersion={0}
+        collapsed={false} onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    await screen.findByRole("textbox");
+    return { chat, aside };
+  }
+
+  it("asks the question outside the chat: the model of the chat is not asked, the box is cleared", async () => {
+    const { chat, aside } = await mountAside();
+    type("/aside why did it stop?");
+    key("Enter");
+    expect(await screen.findByRole("region", { name: "Side question" })).toBeTruthy();
+    expect(await screen.findByText("because")).toBeTruthy();
+    expect(aside.calls).toEqual(["ask:why did it stop?"]);
+    expect(chat.calls).toEqual([]);
+    expect(box().value).toBe("");
+  });
+
+  it("closing the area drops the answer and tells the backend", async () => {
+    const { aside } = await mountAside();
+    type("/aside q");
+    key("Enter");
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Side question" })).toBeNull());
+    expect(aside.calls).toContain("close");
+  });
+
+  it("does nothing without a question", async () => {
+    const { aside } = await mountAside();
+    type("/aside");
+    key("Enter");
+    expect(aside.calls).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Side question" })).toBeNull();
   });
 });

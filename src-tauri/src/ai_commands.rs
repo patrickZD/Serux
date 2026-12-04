@@ -362,9 +362,34 @@ struct AppPort {
     owner: String,
     /// The conversation this turn belongs to: a file is audited once in each.
     conversation: String,
+    /// The turn of a `/aside` question: nothing goes to `chat.jsonl` or `meta.json`
+    /// and `side_question.asked` stands in for `llm.request` (DESIGN.md 4.9.17 (f)).
+    aside: bool,
 }
 
 impl AppPort {
+    /// The request of a side question: `side_question.asked` first, no `out`
+    /// line, no change of `meta.json`. A credential value the redactor missed
+    /// still stops it (RL-03, RL-08).
+    fn start_side_request(
+        &self,
+        body: &serde_json::Value,
+        secrets: &[&str],
+        now: OffsetDateTime,
+    ) -> Result<(), Refusal> {
+        if serux_store::chat::holds_secret(body, secrets) {
+            return Err(Refusal::Credential);
+        }
+        chat_log::side_question_asked(
+            self.env.conversation(),
+            &self.ids.ctx(),
+            now,
+            &self.conversation,
+            question_chars(body),
+        )
+        .map_err(refusal_of)
+    }
+
     fn secret_strs(&self) -> Vec<&str> {
         self.secrets.iter().map(|s| s.as_str()).collect()
     }
@@ -382,6 +407,22 @@ fn refusal_of(r: chat_log::Refusal) -> Refusal {
 fn redaction_hits(body: &serde_json::Value) -> usize {
     let text = body.to_string();
     text.matches("<REDACTED:").count() + text.matches("<CUSTOM_").count()
+}
+
+/// The characters of the user text in a request body: the size of the
+/// question, which is all `side_question.asked` says about it. A request that
+/// only carries tool results has none.
+fn question_chars(body: &serde_json::Value) -> usize {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["role"] == "user")
+        .flat_map(|m| m["content"].as_array().into_iter().flatten())
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .map(|t| t.chars().count())
+        .sum()
 }
 
 impl TurnPort for AppPort {
@@ -402,6 +443,9 @@ impl TurnPort for AppPort {
     fn start_request(&self, body: &serde_json::Value, bytes: usize) -> Result<(), Refusal> {
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
+        if self.aside {
+            return self.start_side_request(body, &secrets, now);
+        }
         chat_log::start_request(
             self.env.conversation(),
             &self.ids.ctx(),
@@ -478,6 +522,9 @@ impl TurnPort for AppPort {
         body: &serde_json::Value,
         usage: Option<&serde_json::Value>,
     ) -> Option<u64> {
+        if self.aside {
+            return None;
+        }
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
         // A chat log that cannot be written only warns (DESIGN.md 4.13).
@@ -527,6 +574,9 @@ impl TurnPort for AppPort {
     }
 
     fn record_tool(&self, call_id: &str, content: &str, is_error: bool) {
+        if self.aside {
+            return;
+        }
         let secrets = self.secret_strs();
         let now = OffsetDateTime::now_utc();
         let body = serde_json::json!({
@@ -569,6 +619,7 @@ impl TurnPort for AppPort {
         let inputs = crate::web_runtime::WebInputs {
             env: self.env.clone(),
             device: self.ids.device().map(str::to_owned),
+            origin: self.aside.then_some("aside"),
             secrets: self.secrets.clone(),
             config: self.config.clone(),
             map: self.map.clone(),
@@ -604,6 +655,8 @@ pub struct AppOutbound {
     /// The owner key of this tab's files (DESIGN.md 3.6): the tab key, or
     /// `GENERAL_OWNER` for the general conversation.
     owner: String,
+    /// Its turns are `/aside` questions (DESIGN.md 4.9.17 (f)).
+    aside: bool,
 }
 
 impl AppOutbound {
@@ -614,7 +667,29 @@ impl AppOutbound {
             approvals: Arc::new(RefuseAll),
             registry: Arc::new(serux_store::attach::AttachRegistry::new()),
             owner: GENERAL_OWNER.to_owned(),
+            aside: false,
         }
+    }
+
+    /// A copy for a side question: the same env, desk and registry, with the
+    /// side-question behaviour. The cards it could show are refused, as it
+    /// offers no tool that needs one.
+    pub(crate) fn aside_copy(&self) -> Self {
+        Self {
+            env: self.env.clone(),
+            words: Mutex::new(HashMap::new()),
+            approvals: Arc::new(RefuseAll),
+            registry: self.registry.clone(),
+            owner: self.owner.clone(),
+            aside: true,
+        }
+    }
+
+    /// Its turns are side questions: they write no `chat.jsonl` line and no
+    /// `meta.json`, and audit `side_question.asked` before each request.
+    pub fn for_aside(mut self) -> Self {
+        self.aside = true;
+        self
     }
 
     /// The files this outbound's turns may read belong to `owner`, a tab key.
@@ -764,6 +839,7 @@ impl Outbound for AppOutbound {
             registry: self.registry.clone(),
             owner: self.owner.clone(),
             conversation: ctx.conversation.clone(),
+            aside: self.aside,
         }))
     }
 
@@ -1430,6 +1506,12 @@ impl AiState {
 
     /// An open tab for a command that only makes sense on one: a key with no
     /// conversation (never opened, or closed) is `OpError::Closed`.
+    /// What a side question about the conversation of `key` is made of.
+    pub(crate) fn aside_parts(&self, key: &Key) -> Result<crate::aside_chat::AsideParts, OpError> {
+        let tab = self.tab(key)?;
+        Ok(self.hub.aside_parts(&tab))
+    }
+
     pub(crate) fn tab(&self, key: &Key) -> Result<Arc<Tab>, OpError> {
         let tab = self.hub.get(key).ok_or(OpError::Closed)?;
         self.hub.touch(key);
@@ -1566,7 +1648,10 @@ mod commands {
         key: Option<String>,
         interrupt: Option<bool>,
         ai: State<'_, AiState>,
+        aside: State<'_, crate::aside_chat::AsideChat>,
     ) -> Vec<StopItem> {
+        // A side question of this conversation goes down with the turn (DESIGN.md 4.9.17 (f)).
+        aside.stop();
         ai.stop_for(&key, interrupt.unwrap_or(false))
     }
 

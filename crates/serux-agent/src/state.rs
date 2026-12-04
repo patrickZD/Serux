@@ -267,6 +267,8 @@ pub struct State {
     pub(crate) next_item: u64,
     pub(crate) started_ms: u64,
     pub(crate) steps: u32,
+    /// Tool calls one user turn may make before it pauses.
+    pub(crate) max_steps: u32,
     /// Bytes of tool results this user turn has taken in (DESIGN.md 4.9.12).
     pub(crate) tool_bytes: u64,
     pub(crate) endpoint: Option<EndpointRef>,
@@ -302,6 +304,7 @@ impl State {
             next_item: 1,
             started_ms: 0,
             steps: 0,
+            max_steps: crate::budget::MAX_AGENT_STEPS,
             tool_bytes: 0,
             endpoint: None,
             draft: Vec::new(),

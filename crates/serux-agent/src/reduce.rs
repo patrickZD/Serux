@@ -5,7 +5,6 @@
 use serux_llm::{ContentBlock, Redacted, RefusalDetails, Role, WireMessage};
 
 use crate::assistant;
-use crate::budget::MAX_AGENT_STEPS;
 use crate::events::{AiEvent, ErrorKind, EventBody, Item, NoticeKind, ToolState, TurnError};
 use crate::question::STOPPED_QUESTION_TEXT;
 use crate::state::{
@@ -469,7 +468,7 @@ fn push_results(s: &mut State) -> usize {
 pub(crate) fn complete_tools(s: &mut State, out: &mut Vec<AiEvent>) {
     let answered = push_results(s);
     s.steps += u32::try_from(answered).unwrap_or(u32::MAX);
-    if s.steps >= MAX_AGENT_STEPS {
+    if s.steps >= s.max_steps {
         s.gen += 1;
         s.phase = Phase::PausedAtStepLimit;
         notice(s, NoticeKind::StepLimit, "", out);

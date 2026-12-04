@@ -507,6 +507,19 @@ impl Conversation {
         Self::make((handle, outbound, providers, sink), scope, false)
     }
 
+    /// A one-question conversation for `/aside` (DESIGN.md 4.9.17 (f)): the
+    /// read and web tools only, and `ASIDE_MAX_STEPS` tool calls at most.
+    pub fn aside(
+        handle: Handle,
+        outbound: Arc<dyn Outbound>,
+        providers: Arc<dyn Providers>,
+        sink: Arc<dyn ConversationSink>,
+    ) -> Self {
+        let conv = Self::with_scope(handle, outbound, providers, sink, ToolScope::ReadAndWeb);
+        conv.shared.lock().state.max_steps = crate::budget::ASIDE_MAX_STEPS;
+        conv
+    }
+
     fn make(parts: Parts, scope: ToolScope, deviceless: bool) -> Self {
         let (handle, outbound, providers, sink) = parts;
         let inner = Inner {
@@ -976,6 +989,18 @@ impl Conversation {
             .resume(id, &note)
             .map_err(|_| ResumeError::Audit)?;
         Ok(self.install(&mut g, new_id, res, rebuilt, true))
+    }
+
+    /// Take the stored conversation `id` as the history, without telling the
+    /// sink or the window it was resumed: the sink's `load` gives the lines
+    /// the question may see, and the files are not opened or changed. For
+    /// `/aside` only (DESIGN.md 4.9.17 (f)).
+    pub fn load_aside(&self, id: &str) -> Result<(), ResumeError> {
+        let (res, rebuilt) = self.prepare_resume(id, None)?;
+        let mut g = self.shared.lock();
+        check_phase(&g.state).map_err(|_| ResumeError::Busy)?;
+        self.install(&mut g, id.to_owned(), res, rebuilt, false);
+        Ok(())
     }
 
     /// Read the open conversation again after a rollback (T146, RL-25): `fold`

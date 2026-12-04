@@ -28,6 +28,8 @@ export interface ComposerActions {
   openHistory: (query: string) => void;
   /** `/model`. */
   openModels: () => void;
+  /** `/aside <question>`: a read-only question that stays out of the chat. */
+  askAside: (question: string) => void;
   /** `/help`. */
   showHelp: () => void;
 }
@@ -248,6 +250,10 @@ export function Composer({
       actions.openHistory(arg);
     } else if (name === "model") {
       actions.openModels();
+    } else if (name === "aside") {
+      if (arg !== "") {
+        actions.askAside(arg);
+      }
     } else {
       actions.showHelp();
     }

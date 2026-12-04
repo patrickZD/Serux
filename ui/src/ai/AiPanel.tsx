@@ -15,6 +15,9 @@ import { useApprovals, type Approvals } from "./useApprovals";
 import { liveAttachApi, type AttachApi } from "./attachApi";
 import { ImageSourceContext } from "./ImageThumb";
 import { Composer } from "./Composer";
+import { AsideBox } from "./AsideBox";
+import { liveAsideApi, type AsideApi } from "./asideApi";
+import { useAside } from "./useAside";
 import { COMMANDS } from "./slashCommands";
 import { liveHistoryApi, type HistoryApi } from "./history";
 import { HistoryView } from "./HistoryView";
@@ -86,6 +89,8 @@ export interface AiPanelProps {
   onFocusDone?: () => void;
   /** Reads session records for the `@` menu (T61); the app's own commands when not given. */
   mentionApi?: MentionApi;
+  /** The commands of `/aside`; the real ones when not given (DESIGN.md 4.9.17 (f)). */
+  asideApi?: AsideApi;
   /** Picks files and reports files dropped on the panel (DESIGN.md 4.17.5); the app's own when not given. */
   attachApi?: AttachApi;
   /**
@@ -446,6 +451,8 @@ export function AiPanel(props: AiPanelProps) {
     return () => registerStop?.(null);
   }, [registerStop]);
   const [help, setHelp] = useState(false);
+  // One side question at a time; it goes with its conversation (DESIGN.md 4.9.17 (f)).
+  const aside = useAside(conv.convKey, props.asideApi ?? liveAsideApi);
   const historyApi = props.history ?? liveHistoryApi;
   const rollback = useRollback(props.checkpoints ?? liveCheckpointApi, conv);
   // The newer of the two texts for the box: a rollback's, or a Skill's.
@@ -553,6 +560,15 @@ export function AiPanel(props: AiPanelProps) {
             onChangeModel={() => setPickerOpen(true)}
           />
           <Notes conv={conv} model={current?.model ?? ""} />
+          {aside.view !== null && (
+            <AsideBox
+              view={aside.view}
+              onClose={aside.close}
+              onStop={aside.stop}
+              onAnswerWeb={aside.answerWeb}
+              onCopy={(text) => void navigator.clipboard?.writeText(text)}
+            />
+          )}
           <ApprovalStack approvals={approvals} connectionName={props.connectionName} />
           {conv.running && (
             <CurrentTaskRow
@@ -589,6 +605,7 @@ export function AiPanel(props: AiPanelProps) {
               openHistory: setHistoryQuery,
               openModels: () => setPickerOpen(true),
               showHelp: () => setHelp(true),
+              askAside: (question) => void aside.ask(question),
             }}
             picker={
               <>

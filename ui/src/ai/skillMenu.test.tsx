@@ -42,13 +42,13 @@ const key = (k: string) => fireEvent.keyDown(box(), { key: k });
 const options = () => screen.getAllByRole("option").map((o) => o.textContent ?? "");
 
 describe("the Skills in the slash menu", () => {
-  it("lists the loadable Skills below the five commands, under a Skill label", async () => {
+  it("lists the loadable Skills below the six commands, under a Skill label", async () => {
     await mount();
     type("/");
     const list = within(screen.getByRole("listbox"));
     const names = screen.getAllByRole("option").map((o) => o.querySelector("b")?.textContent);
     expect(names).toEqual([
-      "/resume", "/new", "/model", "/stop", "/help", "/ethernet-link", "/thermal-check",
+      "/resume", "/new", "/model", "/stop", "/aside", "/help", "/ethernet-link", "/thermal-check",
     ]);
     expect(list.getByText("Skill")).toBeTruthy();
   });

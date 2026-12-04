@@ -377,6 +377,28 @@ pub fn todo_updated(
     AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// `side_question.asked`: a `/aside` request is about to go to the model
+/// (DESIGN.md 4.9.17 (f), 4.13.4). It takes the place of `llm.request` for the
+/// side question, and writes no `chat.jsonl` line, so the main conversation's
+/// record stays as it was. The payload has the size of the question and no
+/// text. Written before the request leaves, so a failure refuses it (RL-10).
+pub fn side_question_asked(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    conversation: &str,
+    question_chars: usize,
+) -> Result<(), Refusal> {
+    let payload = json!({
+        "conversation_id": conversation,
+        "endpoint_id": ctx.endpoint_id,
+        "model": ctx.model,
+        "question_chars": question_chars,
+        "origin": "aside",
+    });
+    audit(sink, ctx, now, EventType::SideQuestionAsked, payload).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -566,6 +588,7 @@ mod tests {
                     | EventType::AttachmentSent
                     | EventType::SkillLoaded
                     | EventType::QuestionAnswered
+                    | EventType::SideQuestionAsked
             );
             if self.attach_audit_fails && attach {
                 return Err(AuditError::Failed);
@@ -758,6 +781,37 @@ mod tests {
         };
         assert_eq!(
             skill_loaded(&failing, &ctx(), now(), &facts),
+            Err(Refusal::Audit)
+        );
+    }
+
+    #[test]
+    fn chat_log_a_side_question_audit_has_counts_and_no_text() {
+        let fake = Fake::default();
+
+        side_question_asked(&fake, &ctx(), now(), "c-1", 42).unwrap();
+
+        let rows = fake.payloads.lock().unwrap();
+        let (_, _, payload) = &rows[0];
+        assert_eq!(payload["question_chars"], 42);
+        assert_eq!(payload["origin"], "aside");
+        assert_eq!(payload["conversation_id"], "c-1");
+        assert_eq!(payload.as_object().unwrap().len(), 5);
+        assert_eq!(
+            *fake.log.lock().unwrap(),
+            ["SideQuestionAsked"],
+            "no chat line"
+        );
+    }
+
+    #[test]
+    fn chat_log_a_side_question_that_cannot_be_audited_is_refused() {
+        let failing = Fake {
+            attach_audit_fails: true,
+            ..Fake::default()
+        };
+        assert_eq!(
+            side_question_asked(&failing, &ctx(), now(), "c-1", 1),
             Err(Refusal::Audit)
         );
     }
