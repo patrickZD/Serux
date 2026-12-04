@@ -1122,7 +1122,18 @@
       "decision": "Decision",
       "exit": "Exit code",
       "time": "Time",
-      "noExit": "No exit code",
+      "noExit": "Exit code not obtained",
+      "exitCode": "exit code {{code}}",
+      "sent": "Sent",
+      "reason": "Reason",
+      "reasons": {
+        "write_failed": "The command was not fully written: the port took no data for 2 seconds. An interrupt was sent to clear the partial line.",
+        "link_closed": "The serial connection closed.",
+        "no_prompt_after_interrupt": "An interrupt was sent but the console did not return to a prompt.",
+        "output_limit": "The output went over the limit and an interrupt was sent.",
+        "timeout": "The command timed out.",
+        "taken_over": "You took over the terminal."
+      },
       "said": "{{what}}: {{state}}",
       "state": {
         "proposed": "Proposed",

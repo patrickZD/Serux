@@ -123,6 +123,20 @@ describe("actionDetail", () => {
     expect(d.exitCode).toBeNull();
   });
 
+  it("reads the reason the backend gave when the result is unknown", () => {
+    const withReason = (reason: string) =>
+      ran("unknown", "退出码：不可得").replace("耗时", `原因：${reason}\n耗时`);
+    expect(actionDetail(call({ result: withReason("write_failed") })).reason).toBe("write_failed");
+    expect(actionDetail(call({ result: ran("succeeded", "退出码：0") })).reason).toBeNull();
+  });
+
+  it("has no exit code to show for a key press, which never has one", () => {
+    const result = "动作：act-1\n状态：unknown\n控制台现在的状态：shell_idle\n判定：R1，自动允许\n";
+    const keys = actionDetail(call({ name: "send_keys", input: JSON.stringify({ connection: "c", keys: ["ctrl_c"] }), result }));
+    expect(keys.expectsExit).toBe(false);
+    expect(actionDetail(call({ result: ran("completed", "退出码：不可得") })).expectsExit).toBe(true);
+  });
+
   it("shows keys as typed and never the credential reference of a login", () => {
     const keys = actionDetail(call({ name: "send_keys", input: JSON.stringify({ connection: "c", keys: ["ctrl_c", "enter"] }) }));
     expect(keys.command).toBe("ctrl_c enter");

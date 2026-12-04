@@ -230,8 +230,8 @@ pub struct SerialReport {
     pub status: ActionStatus,
     /// Set only when the end marker was seen with a number in it.
     pub exit_code: Option<i32>,
-    /// `timeout`, `no_prompt_after_interrupt`, `link_closed`, `output_limit`,
-    /// `taken_over`.
+    /// `timeout`, `no_prompt_after_interrupt`, `link_closed`, `write_failed`,
+    /// `output_limit`, `taken_over`.
     pub reason: Option<String>,
     /// The output between the markers, as text, kernel lines marked.
     pub output: String,
@@ -252,6 +252,8 @@ enum Ended {
     TimedOut,
     NoPrompt,
     LinkClosed,
+    /// The port refused a write while the link stayed open.
+    WriteFailed,
     Overflow,
     TakenOver,
 }
@@ -294,7 +296,21 @@ pub async fn run_serial(
     let begun = Instant::now();
     let ended = match type_line(link, &plan.wire, run.profile).await {
         Ok(()) => wait_for_end(&mut rx, link, &mut window, &run, begun).await,
-        Err(()) => Ended::LinkClosed,
+        Err(()) => {
+            // Part of the line may be on the console already: clear it so the next command
+            // does not run glued to it. Best effort; the person is told either way.
+            let closed = link.state() == LinkState::Closed;
+            if !closed {
+                let _ = link.write(WriteBytes::Plain(
+                    run.profile.interrupt.clone().into_bytes(),
+                ));
+            }
+            if closed {
+                Ended::LinkClosed
+            } else {
+                Ended::WriteFailed
+            }
+        }
     };
     let duration = begun.elapsed();
     let report = report_of(started.action_id(), run.channel, ended, duration);
@@ -427,6 +443,11 @@ fn report_of(action_id: &str, channel: Channel, ended: Ended, duration: Duration
         },
         Ended::LinkClosed => SerialReport {
             reason: Some("link_closed".to_owned()),
+            release_write_lease: true,
+            ..base
+        },
+        Ended::WriteFailed => SerialReport {
+            reason: Some("write_failed".to_owned()),
             release_write_lease: true,
             ..base
         },

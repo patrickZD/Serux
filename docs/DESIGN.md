@@ -1615,7 +1615,7 @@ commands = ["fw_setenv"]
 - 回显里的模板行写的是 `%s`，不是展开后的哨兵，所以回显不会被当成标记，回显折行也不影响界定。起始标记之前和之后的内容都按去掉控制序列的文字匹配，标记可以被拆在两个数据块里。
 - 输出是两个标记之间的字节，去掉起始标记后的一个换行和结束标记 `printf` 开头的那个换行。结束标记里的数字无法解析时退出码为空，状态为 `completed`，不当作 0（RL-09）。
 - 窗口上限 4 MiB（串口在最长超时内到不了这个量），超过则发一次中断，状态 `unknown`，原因 `output_limit`。完整输出以会话记录为准。
-- `unknown` 的原因：`no_prompt_after_interrupt`（中断后 `<INTERRUPT_GRACE_MS>` 内没回到提示符）、`link_closed`（链路断开，发送失败也归此）、`output_limit`。三者都让调用方把写入权交还 FAE（`release_write_lease`）。超时后回到了提示符是 `timed_out`，原因 `timeout`，不交还。
+- `unknown` 的原因：`no_prompt_after_interrupt`（中断后 `<INTERRUPT_GRACE_MS>` 内没回到提示符）、`link_closed`（链路已断开）、`write_failed`（链路还开着，但端口 2 秒内没收下命令的字节，2026-12-04 新增，原先误归 `link_closed`；命令可能只写了一部分，所以补发一次中断清掉残留的半行，尽力而为）、`output_limit`。这几种都让调用方把写入权交还 FAE（`release_write_lease`）。超时后回到了提示符是 `timed_out`，原因 `timeout`，不交还。
 
 #### 4.7.3 提示符与静默判定
 
@@ -4275,4 +4275,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-04 | 任务清单的实现（T185，AC-223）：工具 `update_todos`、`Snapshot.todos`、事件 `todos_changed`、审计事件 `todo.updated`（载荷只有个数，维护者 2026-12-03 已批准）；不改 `chat.jsonl` 格式，恢复时从最近一次成功调用重建。 |
 | 2026-12-04(b) | `/aside` 的实现（T186，AC-224）：事件 `side_question.asked`（维护者 2026-12-03 已批准；载荷比设计多一个 `origin`）、命令 `aside_ask`、`aside_stop`、`aside_answer_web`、`aside_close`、`ASIDE_MAX_STEPS`。不改主对话任何磁盘文件的格式，旁路只在 `events.jsonl` 追加审计行。 |
 | 2026-12-04(c) | `<MAX_AGENT_STEPS>` 由 30 改为 50，不加配置项；`read_terminal` 在 `view` 为 `screen` 时忽略多余的 `last_n`、`since`（§4.9 可选字段留空段）。不改磁盘格式。 |
+| 2026-12-04(d) | 串口命令写入超时单独记为 `write_failed`（原归 `link_closed`），并补发中断；动作行显示原因的文字，按键没有退出码行，“退出码不可得”改为“未获取到退出码”。`events.jsonl` 的 `action.finished` 载荷 `reason` 多一个取值，不改格式。 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

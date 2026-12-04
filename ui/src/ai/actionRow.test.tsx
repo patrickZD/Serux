@@ -58,7 +58,7 @@ describe("action rows", () => {
 
   it("says the state on the right for every other ending", () => {
     view([command({ result: ran("failed", "退出码：2") })]);
-    expect(screen.getByText("失败")).toBeTruthy();
+    expect(screen.getByText("失败 · 退出码 2")).toBeTruthy();
     expect(document.querySelector(".srx-ai__stp-ok")).toBeNull();
   });
 
@@ -109,10 +109,36 @@ describe("action rows", () => {
     expect(document.querySelector(".srx-ai__stp-body pre")?.textContent).toContain("line one");
   });
 
-  it("says the exit code is not available when the console cannot give one", () => {
+  it("says the exit code was not obtained when the console cannot give one", () => {
     view([command({ result: ran("completed", "退出码：不可得") })]);
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.getByText("退出码不可得")).toBeTruthy();
+    expect(screen.getByText("未获取到退出码")).toBeTruthy();
+  });
+
+  it("names the exit code on a failed row, so a non-zero code reads as a code and not a fault", () => {
+    view([command({ result: ran("failed", "退出码：1") })]);
+    expect(screen.getByText("失败 · 退出码 1")).toBeTruthy();
+  });
+
+  it("says a key press was sent, because it has no result to wait for", () => {
+    const keys = command({
+      name: "send_keys",
+      input: JSON.stringify({ connection: "ssh:lab", keys: ["ctrl_c"] }),
+      result: "动作：a1\n状态：unknown\n控制台现在的状态：shell_idle\n判定：R1，自动允许\n",
+    });
+    view([keys]);
+    expect(screen.getByText("已发送")).toBeTruthy();
+    expect(screen.queryByText("结果未知")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.queryByText("退出码")).toBeNull();
+    expect(screen.queryByText("未获取到退出码")).toBeNull();
+  });
+
+  it("gives the reason on an unknown result, in words", () => {
+    const result = ran("unknown", "退出码：不可得").replace("耗时", "原因：write_failed\n耗时");
+    view([command({ result })]);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByText(/串口在 2 秒内没有收下数据/)).toBeTruthy();
   });
 
   it("shows a login without its credential reference", () => {

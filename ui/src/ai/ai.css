@@ -2344,12 +2344,24 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 2px 0;
+  padding: 3px 0;
+}
+
+/* Everything after the command is one short word or number: never broken across lines. */
+.srx-ai__tl-row > span {
+  flex: none;
+  white-space: nowrap;
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-ai__tl-row > .srx-ai__tl-state {
+  color: var(--srx-fg-primary);
 }
 
 .srx-ai__tl-cmd {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 3ch;
   overflow: hidden;
   font-family: var(--srx-font-mono);
   color: var(--srx-fg-primary);
@@ -2428,7 +2440,7 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 
 /* The task list the model keeps (DESIGN.md 4.9.17 (e)). */
 .srx-ai__todos {
-  padding: 4px 8px;
+  padding: 6px 8px 4px;
   border-top: 1px solid var(--srx-line);
 }
 
@@ -2440,30 +2452,57 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 }
 
 .srx-ai__todos-list {
-  margin: 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
 
+/* One row per task: a 14px mark column, then the text on a 1.4 line. The mark is centred on
+   the first line, so a task that wraps keeps its mark at the top. */
 .srx-ai__todo {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-  padding: 1px 0;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
   font-size: 12px;
+  line-height: 1.4;
 }
 
 .srx-ai__todo-mark {
-  flex: none;
-  width: 8px;
-  height: 8px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((1.4em - 14px) / 2);
   border: 1.5px solid var(--srx-fg-muted);
   border-radius: 50%;
 }
 
 .srx-ai__todo[data-status="in_progress"] .srx-ai__todo-mark {
   border-color: var(--srx-accent-primary);
-  background: var(--srx-accent-primary);
+  background: radial-gradient(circle, var(--srx-accent-primary) 0 3px, transparent 3.5px);
+}
+
+.srx-ai__todo[data-status="in_progress"] .srx-ai__todo-text {
+  color: var(--srx-fg-primary);
+}
+
+/* Done: a filled disc with the shared tick cut out of it (theme/tick.css). */
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark {
+  position: relative;
+  border-color: var(--srx-fg-muted);
+  background: var(--srx-fg-muted);
+}
+
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--srx-bg-panel);
+  -webkit-mask: var(--srx-tick-mask) center / 10px 10px no-repeat;
+  mask: var(--srx-tick-mask) center / 10px 10px no-repeat;
 }
 
 .srx-ai__todo[data-status="completed"] {
@@ -2472,6 +2511,7 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 
 .srx-ai__todo[data-status="completed"] .srx-ai__todo-text {
   text-decoration: line-through;
+  text-decoration-color: var(--srx-line);
 }
 
 .srx-ai__todo-text {

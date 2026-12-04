@@ -1122,7 +1122,18 @@
       "decision": "判定",
       "exit": "退出码",
       "time": "耗时",
-      "noExit": "退出码不可得",
+      "noExit": "未获取到退出码",
+      "exitCode": "退出码 {{code}}",
+      "sent": "已发送",
+      "reason": "原因",
+      "reasons": {
+        "write_failed": "命令没有写完整：串口在 2 秒内没有收下数据，已发送中断清掉残留的半行。",
+        "link_closed": "串口连接已断开。",
+        "no_prompt_after_interrupt": "已发送中断，但终端没有回到提示符。",
+        "output_limit": "输出超过了上限，已发送中断。",
+        "timeout": "命令超时。",
+        "taken_over": "你接管了终端。"
+      },
       "said": "{{what}}：{{state}}",
       "state": {
         "proposed": "待判定",

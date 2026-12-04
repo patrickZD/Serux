@@ -48,13 +48,25 @@ export interface ActionMeta {
  * The state on the right of the row. A console without exit codes says so (DESIGN.md 3.5).
  * `succeeded` has no words: figure 15 draws a finished step with only its green tick.
  */
-export function actionMeta(t: TFunction, state: ActionState): ActionMeta | null {
+export function actionMeta(t: TFunction, state: ActionState, item?: ToolItem): ActionMeta | null {
   if (state === "succeeded") {
     return null;
   }
+  const detail = item === undefined ? null : actionDetail(item);
+  // A key press has no end signal to wait for: "unknown" there only says nothing came back,
+  // which is the normal case, so the row says the keys went out (2026-12-04).
+  if (state === "unknown" && detail !== null && !detail.expectsExit && detail.reason === null) {
+    return { text: t("ai.action.sent"), tone: "muted" };
+  }
   const word = t(`ai.action.state.${state}`);
-  const text = state === "completed" ? `${word} · ${t("ai.action.noExit")}` : word;
-  return { text, tone: stateTone(state) };
+  if (state === "completed") {
+    return { text: `${word} · ${t("ai.action.noExit")}`, tone: stateTone(state) };
+  }
+  // A non-zero code is a result, not a fault of the tool: say which code it was.
+  if (state === "failed" && detail?.exitCode != null) {
+    return { text: `${word} · ${t("ai.action.exitCode", { code: detail.exitCode })}`, tone: stateTone(state) };
+  }
+  return { text: word, tone: stateTone(state) };
 }
 
 /** The one sentence a screen reader hears when the action ends. */

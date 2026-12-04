@@ -166,7 +166,7 @@ function RowEnd({
   state: ActionState | null;
 }) {
   const { t, i18n } = useTranslation();
-  const meta = state === null ? stepMeta(t, item, phase, i18n.language) : actionMeta(t, state);
+  const meta = state === null ? stepMeta(t, item, phase, i18n.language) : actionMeta(t, state, item);
   return (
     <>
       <span className="srx-ai__stp-gap" />

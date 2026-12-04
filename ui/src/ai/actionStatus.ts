@@ -130,6 +130,10 @@ export interface ActionDetail {
   risk: string | null;
   /** Who let it through, with the rule if one matched: the decision line after the level. */
   decision: string | null;
+  /** Why the backend could not say how it ended (`write_failed`, `link_closed`, ...), if it said. */
+  reason: string | null;
+  /** The call is one that ends with an exit code. A key press never does, so it has no such row. */
+  expectsExit: boolean;
 }
 
 function argument(input: string, key: string): unknown {
@@ -173,5 +177,7 @@ export function actionDetail(item: ToolItem): ActionDetail {
     durationMs: duration === undefined ? null : Number(duration),
     risk: split?.[1] ?? null,
     decision: split === null ? line : (split[2] ?? null),
+    reason: /(?:^|\n)原因：([a-z_:]+)/.exec(result)?.[1] ?? null,
+    expectsExit: item.name === "run_command",
   };
 }

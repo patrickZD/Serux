@@ -193,9 +193,15 @@ fn read_terminal_screen_needs_no_range() {
 // line count, so the field is ignored instead of refused (a real board hit this).
 #[test]
 fn read_terminal_screen_ignores_a_range_it_does_not_use() {
-    for extra in [json!({"last_n": 50}), json!({"since": "2026-11-23T12:00:00+08:00"})] {
+    for extra in [
+        json!({"last_n": 50}),
+        json!({"since": "2026-11-23T12:00:00+08:00"}),
+    ] {
         let mut input = json!({"connection": OWN, "view": "screen"});
-        input.as_object_mut().expect("object").extend(extra.as_object().expect("object").clone());
+        input
+            .as_object_mut()
+            .expect("object")
+            .extend(extra.as_object().expect("object").clone());
         let ReadTool::ReadTerminal(read) = ok("read_terminal", input) else {
             panic!("wrong tool");
         };

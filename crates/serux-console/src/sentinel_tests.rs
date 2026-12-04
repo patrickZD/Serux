@@ -473,6 +473,65 @@ async fn sentinel_a_cable_pulled_during_the_run_is_unknown() {
     assert!(report.release_write_lease);
 }
 
+/// A link whose first write is refused by the port while the link stays open, as a write
+/// time-out on a busy serial line does. Later writes go through and are kept.
+struct StalledOnce {
+    inner: Arc<FakeConsole>,
+    refused: std::sync::atomic::AtomicBool,
+    sent: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+
+impl ByteLink for StalledOnce {
+    fn write(
+        &self,
+        bytes: serux_types::secret::WriteBytes,
+    ) -> Result<(), serux_transport::LinkError> {
+        use std::sync::atomic::Ordering;
+        if !self.refused.swap(true, Ordering::SeqCst) {
+            return Err(serux_transport::LinkError::Io(
+                "the port took no data".into(),
+            ));
+        }
+        self.sent.lock().unwrap().push(bytes.as_slice().to_vec());
+        self.inner.write(bytes)
+    }
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<serux_transport::RxChunk> {
+        self.inner.subscribe()
+    }
+    fn state(&self) -> serux_transport::LinkState {
+        self.inner.state()
+    }
+}
+
+// A write the port refused is not a closed link: the link is open and the next command
+// works. It is told apart so the person is not sent looking for a cable, and the line is
+// cleared because part of the command may already be on it (2026-12-04, board with a
+// camera node printing all the time).
+#[tokio::test]
+async fn sentinel_a_refused_write_is_write_failed_not_link_closed_and_the_line_is_cleared() {
+    let link = StalledOnce {
+        inner: FakeConsole::new().with_command("ls", ""),
+        refused: false.into(),
+        sent: Default::default(),
+    };
+    let log = FakeLog::new(None);
+    let report = run_serial(
+        approved("act-1", "ls"),
+        "ls",
+        ConsoleState::ShellIdle,
+        &link,
+        &log,
+        run_options(),
+    )
+    .await
+    .expect("run");
+    assert_eq!(report.status, ActionStatus::Unknown);
+    assert_eq!(report.reason.as_deref(), Some("write_failed"));
+    assert!(report.release_write_lease);
+    let sent = link.sent.lock().unwrap().clone();
+    assert_eq!(sent, vec![b"".to_vec()], "one interrupt, nothing else");
+}
+
 #[test]
 fn sentinel_the_link_trait_is_all_the_executor_needs() {
     fn takes(_: &dyn ByteLink) {}
