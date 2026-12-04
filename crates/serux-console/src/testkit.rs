@@ -107,6 +107,17 @@ impl FakeConsole {
     /// A command that prints nothing and does not end. With `ignores_interrupt`
     /// even Ctrl+C does not stop it.
     pub fn with_hang(self: Arc<Self>, line: &str, ignores_interrupt: bool) -> Arc<Self> {
+        self.with_hang_output(line, ignores_interrupt, "")
+    }
+
+    /// As `with_hang`, with `output` printed before it hangs: a command that says
+    /// something and then runs on (a pager, `tail -f`).
+    pub fn with_hang_output(
+        self: Arc<Self>,
+        line: &str,
+        ignores_interrupt: bool,
+        output: &str,
+    ) -> Arc<Self> {
         let hang = if ignores_interrupt {
             Hang::Stuck
         } else {
@@ -114,7 +125,7 @@ impl FakeConsole {
         };
         self.inner().commands.push(Command {
             line: line.to_owned(),
-            output: String::new(),
+            output: output.to_owned(),
             status: 130,
             hang: Some(hang),
         });
@@ -277,14 +288,14 @@ fn run_wrapped(inner: &mut Inner, line: &str) -> String {
     };
     let begin = format!("\r\n\r\n__SRX_B_{nonce}__\r\n");
     let found = inner.commands.iter().find(|c| c.line == command);
-    if let Some(hang) = found.and_then(|c| c.hang) {
-        inner.running = Some(hang);
-        return begin;
-    }
     let (output, status) = match found {
         Some(c) => (c.output.clone(), c.status),
         None => (format!("sh: {command}: not found\r\n"), 127),
     };
+    if let Some(hang) = found.and_then(|c| c.hang) {
+        inner.running = Some(hang);
+        return format!("{begin}{output}");
+    }
     format!(
         "{begin}{output}\r\n__SRX_E_{nonce}_{status}__\r\n{}",
         inner.prompt

@@ -135,6 +135,18 @@ impl Window {
         self.interrupted_at = Some(self.raw.len());
     }
 
+    /// What the command printed before it ended, when the begin marker was seen but the
+    /// end marker never was: a pager waiting at its prompt, a `tail` still running, a
+    /// cable pulled mid-line. `None` when the begin marker itself never came, because then
+    /// nothing here belongs to the command. The end marker, should it have arrived, is
+    /// cut off: this is called only when it did not.
+    pub fn seen(&self) -> Option<Vec<u8>> {
+        let from = self.from?;
+        let out = &self.raw[from..];
+        let stop = self.end.find(out).map_or(out.len(), |m| m.start());
+        Some(trim_one_break(&out[..stop]).to_vec())
+    }
+
     /// The text after the interrupt ends in a shell prompt.
     pub fn back_at_prompt(&self, profile: &Profile) -> bool {
         let Some(at) = self.interrupted_at else {
@@ -298,7 +310,9 @@ pub async fn run_serial(
         Ok(()) => wait_for_end(&mut rx, link, &mut window, &run, begun).await,
         Err(()) => {
             // Part of the line may be on the console already: clear it so the next command
-            // does not run glued to it. Best effort; the person is told either way.
+            // does not run glued to it. Best effort; the person is told either way. The
+            // echo of the half line carries no expanded marker, so what was seen is empty and
+            // the result is right to say so: the command did not run (2026-12-04).
             let closed = link.state() == LinkState::Closed;
             if !closed {
                 let _ = link.write(WriteBytes::Plain(
@@ -313,7 +327,7 @@ pub async fn run_serial(
         }
     };
     let duration = begun.elapsed();
-    let report = report_of(started.action_id(), run.channel, ended, duration);
+    let report = report_of(started.action_id(), run.channel, ended, duration, &window);
     let finish = Finish {
         status: report.status,
         exit_code: report.exit_code,
@@ -401,7 +415,13 @@ async fn wait_for_end(
     }
 }
 
-fn report_of(action_id: &str, channel: Channel, ended: Ended, duration: Duration) -> SerialReport {
+fn report_of(
+    action_id: &str,
+    channel: Channel,
+    ended: Ended,
+    duration: Duration,
+    window: &Window,
+) -> SerialReport {
     let base = SerialReport {
         action_id: action_id.to_owned(),
         channel,
@@ -431,35 +451,40 @@ fn report_of(action_id: &str, channel: Channel, ended: Ended, duration: Duration
                 ..base
             }
         }
-        Ended::TimedOut => SerialReport {
-            status: ActionStatus::TimedOut,
-            reason: Some("timeout".to_owned()),
-            ..base
-        },
-        Ended::NoPrompt => SerialReport {
-            reason: Some("no_prompt_after_interrupt".to_owned()),
-            release_write_lease: true,
-            ..base
-        },
-        Ended::LinkClosed => SerialReport {
-            reason: Some("link_closed".to_owned()),
-            release_write_lease: true,
-            ..base
-        },
-        Ended::WriteFailed => SerialReport {
-            reason: Some("write_failed".to_owned()),
-            release_write_lease: true,
-            ..base
-        },
-        Ended::Overflow => SerialReport {
-            reason: Some("output_limit".to_owned()),
-            release_write_lease: true,
-            ..base
-        },
+        // No end marker: the status stays `unknown` or `timed_out` and there is no exit code
+        // (RL-09), but what the command printed before it was cut off is returned as it was
+        // seen (2026-12-04). The model decides on it; it never counts as a finished result.
+        Ended::TimedOut => unfinished(base, ActionStatus::TimedOut, "timeout", false, window),
+        Ended::NoPrompt => unfinished(
+            base,
+            ActionStatus::Unknown,
+            "no_prompt_after_interrupt",
+            true,
+            window,
+        ),
+        Ended::LinkClosed => unfinished(base, ActionStatus::Unknown, "link_closed", true, window),
+        Ended::WriteFailed => unfinished(base, ActionStatus::Unknown, "write_failed", true, window),
+        Ended::Overflow => unfinished(base, ActionStatus::Unknown, "output_limit", true, window),
         // The person has the lease already; what the command did is not known.
-        Ended::TakenOver => SerialReport {
-            reason: Some("taken_over".to_owned()),
-            ..base
-        },
+        Ended::TakenOver => unfinished(base, ActionStatus::Unknown, "taken_over", false, window),
+    }
+}
+
+/// A run that ended without its end marker: what was seen of the output, and why it ended.
+fn unfinished(
+    base: SerialReport,
+    status: ActionStatus,
+    reason: &str,
+    release: bool,
+    window: &Window,
+) -> SerialReport {
+    let (output, async_kernel_lines) = window.seen().map_or((String::new(), 0), |b| present(&b));
+    SerialReport {
+        status,
+        reason: Some(reason.to_owned()),
+        release_write_lease: release,
+        output,
+        async_kernel_lines,
+        ..base
     }
 }

@@ -428,6 +428,74 @@ async fn sentinel_a_command_that_runs_too_long_is_interrupted_once_and_is_timed_
     );
 }
 
+// The person and the model must see what a command printed before it was cut off:
+// a pager waiting at its prompt, the lines of a `tail` before the timeout. Without it
+// the model sees an empty result and decides blind (maintainer 2026-12-04, board
+// `systemctl cat` stuck in `less`).
+#[tokio::test]
+async fn sentinel_what_a_command_printed_before_its_timeout_is_kept() {
+    let console = FakeConsole::new().with_hang_output(
+        "systemctl cat gdm.service",
+        false,
+        "# /lib/systemd/system/gdm.service\r\n[Unit]\r\nDescription=GNOME\r\n(END)",
+    );
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_millis(200),
+        ..run_options()
+    };
+    let report = run(&console, &log, "systemctl cat gdm.service", options)
+        .await
+        .expect("run");
+    assert_eq!(report.status, ActionStatus::TimedOut);
+    assert_eq!(report.exit_code, None, "still no exit code (RL-09)");
+    assert!(report.output.contains("[Unit]"), "{:?}", report.output);
+    assert!(report.output.contains("(END)"), "{:?}", report.output);
+    let finished = log
+        .events
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("finished");
+    assert_eq!(finished.payload["output_bytes"], report.output.len() as u64);
+}
+
+#[tokio::test]
+async fn sentinel_what_a_stuck_command_printed_is_kept_when_the_prompt_never_comes_back() {
+    let console = FakeConsole::new().with_hang_output("stuck", true, "half a line");
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_millis(150),
+        grace: Duration::from_millis(150),
+        ..run_options()
+    };
+    let report = run(&console, &log, "stuck", options).await.expect("run");
+    assert_eq!(report.reason.as_deref(), Some("no_prompt_after_interrupt"));
+    assert!(report.output.contains("half a line"), "{:?}", report.output);
+}
+
+#[tokio::test]
+async fn sentinel_what_came_before_the_cable_was_pulled_is_kept() {
+    let console = FakeConsole::new().with_hang_output("slow", false, "first part");
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_secs(5),
+        ..run_options()
+    };
+    let pull = {
+        let console = console.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            console.disconnect();
+        })
+    };
+    let report = run(&console, &log, "slow", options).await.expect("run");
+    pull.await.expect("task");
+    assert_eq!(report.reason.as_deref(), Some("link_closed"));
+    assert!(report.output.contains("first part"), "{:?}", report.output);
+}
+
 #[tokio::test]
 async fn sentinel_a_console_that_does_not_come_back_is_unknown_and_gives_the_lease_back() {
     let console = FakeConsole::new().with_hang("stuck", true);

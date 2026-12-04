@@ -130,6 +130,15 @@ describe("actionDetail", () => {
     expect(actionDetail(call({ result: ran("succeeded", "退出码：0") })).reason).toBeNull();
   });
 
+  // 2026-12-04: a command cut off by its timeout still shows what it printed (DESIGN.md 4.7.2).
+  it("shows what a timed-out command printed before it was cut off", () => {
+    const result = ran("timed_out", "退出码：不可得").replace("耗时", "原因：timeout\n耗时");
+    const d = actionDetail(call({ result }));
+    expect(d.exitCode).toBeNull();
+    expect(d.reason).toBe("timeout");
+    expect(d.output).toContain("line one");
+  });
+
   it("has no exit code to show for a key press, which never has one", () => {
     const result = "动作：act-1\n状态：unknown\n控制台现在的状态：shell_idle\n判定：R1，自动允许\n";
     const keys = actionDetail(call({ name: "send_keys", input: JSON.stringify({ connection: "c", keys: ["ctrl_c"] }), result }));
