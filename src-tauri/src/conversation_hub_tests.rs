@@ -179,6 +179,61 @@ fn a_local_shell_key_is_refused() {
     assert_eq!(r.ai.open_keys(), vec![None]);
 }
 
+// A tab that was used and then closed leaves its conversation in the history, free. Opening the
+// connection again and picking that conversation must work: nothing holds it any more
+// (2026-12-04: the history said "open in another tab" with a single tab on screen).
+#[test]
+fn a_conversation_of_a_closed_tab_can_be_resumed_into_the_reopened_tab() {
+    let r = two_tabs(vec![answer()]);
+    let a = key(SSH);
+    let events = watch(&r, &a);
+    say_and_finish(&r, &a, &events, "first");
+    let id = r.ai.active_id_for(&a).expect("open");
+
+    r.ai.close(&a);
+    assert!(r.ai.conversation_for(&a).is_none());
+
+    let got = r.ai.resume(&a, &id, None, &[]);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(r.ai.active_id_for(&a).as_deref(), Some(id.as_str()));
+}
+
+// The same conversation resumed into the tab that already has it open is not "elsewhere".
+#[test]
+fn resuming_the_conversation_the_tab_already_has_is_not_in_use() {
+    let r = two_tabs(vec![answer()]);
+    let a = key(SSH);
+    let events = watch(&r, &a);
+    say_and_finish(&r, &a, &events, "first");
+    let id = r.ai.active_id_for(&a).expect("open");
+
+    let got = r.ai.resume(&a, &id, None, &[]);
+    assert!(got.is_ok(), "{got:?}");
+}
+
+// The general conversation holding it does count: two writers would break the event chain.
+#[test]
+fn a_conversation_open_in_the_general_one_is_in_use_for_a_tab() {
+    let r = two_tabs(vec![answer()]);
+    let events = watch(&r, &None);
+    r.ai.conversation()
+        .send("hi".into(), vec![], None, false)
+        .unwrap();
+    wait(&r, "the turn", || {
+        completed_turns(&events.0.lock().unwrap()) == 1
+    });
+    let id = r.ai.active_id_for(&None).expect("open");
+
+    let got = r.ai.resume(&key(SSH), &id, None, &[]);
+    assert!(
+        matches!(
+            got,
+            Err(crate::conversation_commands::ResumeRefusal::Files(_))
+        ),
+        "{got:?}"
+    );
+}
+
 #[test]
 fn ai_close_stops_drops_and_keeps_the_record() {
     let r = two_tabs(vec![hang()]);
