@@ -509,11 +509,29 @@
   flex-direction: column;
   gap: 22px;
   padding: 24px 28px;
+  /* Centred in the window, not pinned to the top-left, however large it gets
+     (maintainer 2026-12-04). `margin: auto` on the content centres it on both axes and,
+     unlike `justify-content: center`, falls back to the top when it is taller than the
+     window, so nothing is cut off above. */
+  align-items: center;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--srx-accent-primary) 5%, var(--srx-bg-base)) 0%,
     var(--srx-bg-base) 60%
   );
+}
+
+.srx-welcome > * {
+  width: 100%;
+  max-width: 760px;
+}
+
+.srx-welcome > :first-child {
+  margin-top: auto;
+}
+
+.srx-welcome > :last-child {
+  margin-bottom: auto;
 }
 
 .srx-welcome__hero {

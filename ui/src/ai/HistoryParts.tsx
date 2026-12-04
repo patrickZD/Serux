@@ -131,7 +131,7 @@ export function ConfirmDialog(props: {
   const { t } = useTranslation();
   const drag = useDraggable<HTMLDivElement>();
   return onPage(
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <div
         role="alertdialog"
         aria-modal="true"
@@ -183,7 +183,7 @@ export function EndpointChoice(props: {
   const { t } = useTranslation();
   const drag = useDraggable<HTMLDivElement>();
   return onPage(
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <div
         role="dialog"
         aria-modal="true"
