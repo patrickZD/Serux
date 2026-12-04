@@ -51,6 +51,6 @@ pub use profile::{Completion, CredentialKind, Profile, ProfileError, ProfileKind
 pub use sentinel::{run_serial, SerialError, SerialReport, SerialRun, ASYNC_KERNEL_NOTE};
 pub use ssh_exec::{run_ssh_exec, ExecChannel, ExecReport, SudoSupport};
 pub use state::{ConsoleState, NotIdle, StateMachine, STATE_TIMEOUT_MS};
-pub use sudo::password_line;
+pub use sudo::{password_line, rewrite_for_echo};
 pub use sudo_serial::SerialSudo;
 pub use wait::{wait_for, WaitEnd, WaitError, WaitFor, WaitRequest, Waited, MAX_PATTERN_CHARS};

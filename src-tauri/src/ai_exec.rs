@@ -37,7 +37,7 @@ use crate::ai_exec_report::{
     decision_line, ran_from_exec, ran_from_serial, reject_exec, reject_term,
 };
 use crate::audit_queue::ActionAudit;
-use crate::terminal::TermRun;
+use crate::terminal::{SudoSource, TermRun};
 
 /// How often the wait for a half-typed line looks at the console state.
 const DIRTY_POLL: Duration = Duration::from_millis(50);
@@ -385,6 +385,8 @@ impl AiExec {
                 self.wait_for_prompt(connection, &approved.action().id, &req.cancel, audit)
                     .await?;
                 let nonce = fresh_sentinel();
+                let sudo_nonce = fresh_sentinel();
+                let secret = self.env.sudo_secret(&req.device, connection);
                 let terminals = self.env.terminals().ok_or(Rejection::NoSuchConnection)?;
                 let report = terminals
                     .run_ai(TermRun {
@@ -395,6 +397,10 @@ impl AiExec {
                         nonce: &nonce,
                         channel,
                         log: audit,
+                        sudo: secret.map(|secret| SudoSource {
+                            nonce: &sudo_nonce,
+                            secret,
+                        }),
                     })
                     .await
                     .map_err(|e| reject_term(&e))?;

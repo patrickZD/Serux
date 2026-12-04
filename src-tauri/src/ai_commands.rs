@@ -91,6 +91,17 @@ pub trait Env: Send + Sync + 'static {
     ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
         None
     }
+    /// Where the password for a `sudo` prompt on `connection` of `device` comes from: the
+    /// one saved login password, or the person at the secure input box (ADR-0058 D3).
+    /// `None` where there is no credential store to ask; a `sudo` command then runs
+    /// without a password source and waits for its timeout.
+    fn sudo_secret(
+        &self,
+        _device: &str,
+        _connection: &str,
+    ) -> Option<crate::sudo_secret::SudoSecret> {
+        None
+    }
     /// How long a command waits for a half-typed line to be finished or cleared
     /// (DESIGN.md 4.6.3). Tests shorten it.
     fn dirty_wait(&self) -> std::time::Duration {
@@ -212,6 +223,28 @@ impl Env for TauriEnv {
             Some(credential_ref.to_owned()),
             save,
         )))
+    }
+    fn sudo_secret(
+        &self,
+        device: &str,
+        connection: &str,
+    ) -> Option<crate::sudo_secret::SudoSecret> {
+        use tauri::{Emitter, Manager};
+        let device = serux_types::ids::DeviceId::new(device).ok()?;
+        let store = crate::ssh_password::system_store()?;
+        let prompts = Arc::clone(self.app.state::<Arc<crate::ssh_prompt::Prompts>>().inner());
+        let app = self.app.clone();
+        let emit: crate::serial_login::Emit = Arc::new(move |event| {
+            let _ = app.emit(crate::ssh_prompt::PROMPT_EVENT, event);
+        });
+        Some(crate::sudo_secret::SudoSecret::new(
+            Arc::new(crate::serial_login::AppCatalog(self.app.clone())),
+            store,
+            prompts,
+            emit,
+            device,
+            connection,
+        ))
     }
 }
 

@@ -107,7 +107,19 @@ impl SentinelFold {
     /// A fold for `command` wrapped with `nonce`. The nonce must be the one that
     /// went into the wrapped line.
     pub fn new(profile: &Profile, command: &str, nonce: &str) -> Result<Self, WrapError> {
-        let wire = wrap(profile, command, nonce)?.into_bytes();
+        Self::with_echo(profile, command, command, nonce)
+    }
+
+    /// A fold for a command that is typed as `typed` and shown as `command`: a `sudo`
+    /// command is rewritten before it is typed, so the console echoes the rewritten line,
+    /// while the window shows what the model wrote.
+    pub fn with_echo(
+        profile: &Profile,
+        command: &str,
+        typed: &str,
+        nonce: &str,
+    ) -> Result<Self, WrapError> {
+        let wire = wrap(profile, typed, nonce)?.into_bytes();
         let end_text = profile.completion.end_pattern.replace("{nonce}", nonce);
         let end_head = end_text.split('(').next().unwrap_or_default().to_owned();
         let end = Regex::new(&format!(r"(?:\r?\n){end_text}(?:\r?\n)")).map_err(|_| WrapError)?;

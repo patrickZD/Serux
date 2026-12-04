@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use serux_console::{
     execute, run_login, run_serial, ActionLog, Channel as WireChannel, ConsoleState, Denied,
     ExecError, Finish, LoginError, LoginReport, LoginRun, LoginSecrets, SendPlan, SerialError,
-    SerialReport, SerialRun, TakeoverFlag,
+    SerialReport, SerialRun, SerialSudo, TakeoverFlag,
 };
 use serux_policy::{AiAction, Approved};
 use serux_types::status::ActionStatus;
@@ -86,6 +86,16 @@ pub struct TermRun<'a> {
     pub nonce: &'a str,
     pub channel: WireChannel,
     pub log: &'a dyn ActionLog,
+    /// Where the password for a `sudo` prompt comes from; `None` where there is none to
+    /// give, and a `sudo` command then waits for its timeout (ADR-0058).
+    pub sudo: Option<SudoSource<'a>>,
+}
+
+/// What `run_ai` needs to answer a `sudo` prompt: a fresh nonce and the password source.
+pub struct SudoSource<'a> {
+    /// Letters and digits only, fresh for this action, and not the sentinel's.
+    pub nonce: &'a str,
+    pub secret: crate::sudo_secret::SudoSecret,
 }
 
 /// Why nothing ran.
@@ -256,7 +266,13 @@ impl Sessions {
                 LeaseError::NoSession => TermError::NoSession,
                 LeaseError::Denied(d) => TermError::Denied(d),
             })?;
-        let folding = session.begin_fold(run.command, run.nonce);
+        // A sudo command is typed rewritten, so that is what the console echoes.
+        let typed = run
+            .sudo
+            .as_ref()
+            .and_then(|s| serux_console::rewrite_for_echo(run.command, s.nonce))
+            .unwrap_or_else(|| run.command.to_owned());
+        let folding = session.begin_fold(run.command, &typed, run.nonce);
         let _cleanup = Cleanup {
             sessions: self,
             session: Arc::clone(&session),
@@ -265,6 +281,22 @@ impl Sessions {
             folding,
         };
         let profile = session.profile.clone();
+        let credential_ref = run.sudo.as_ref().map(|s| s.secret.credential_ref());
+        let mut ask = run.sudo.as_ref().map(|s| {
+            let secret = s.secret.clone();
+            move || -> serux_transport::ssh::SecretFuture {
+                let mut secret = secret.clone();
+                Box::pin(async move { secret.fetch().await })
+            }
+        });
+        let sudo = match (run.sudo.as_ref(), ask.as_mut(), credential_ref.as_deref()) {
+            (Some(s), Some(password), Some(credential_ref)) => Some(SerialSudo {
+                nonce: s.nonce,
+                credential_ref,
+                password,
+            }),
+            _ => None,
+        };
         run_serial(
             run.approved,
             run.command,
@@ -278,7 +310,7 @@ impl Sessions {
                 grace: INTERRUPT_GRACE,
                 takeover: Some(flag),
                 channel: run.channel,
-                sudo: None,
+                sudo,
             },
         )
         .await

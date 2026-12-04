@@ -69,6 +69,7 @@ pub mod ssh_prompt;
 pub mod ssh_session;
 pub mod startup;
 pub mod storage_commands;
+pub mod sudo_secret;
 pub mod suggestions;
 pub mod term_model;
 pub mod terminal;

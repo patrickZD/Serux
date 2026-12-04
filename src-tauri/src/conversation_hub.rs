@@ -98,6 +98,13 @@ impl Env for TabEnv {
     ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
         self.base.login_source(device, connection, credential_ref)
     }
+    fn sudo_secret(
+        &self,
+        device: &str,
+        connection: &str,
+    ) -> Option<crate::sudo_secret::SudoSecret> {
+        self.base.sudo_secret(device, connection)
+    }
     fn dirty_wait(&self) -> std::time::Duration {
         self.base.dirty_wait()
     }

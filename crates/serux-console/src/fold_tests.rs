@@ -58,6 +58,29 @@ fn fold_nothing_of_the_wrapping_is_left_to_see() {
     }
 }
 
+// 2026-12-05: a `sudo` command is typed rewritten (the prompt is built by the shell), so
+// the console echoes the rewritten line. The window still shows the command as the model
+// wrote it, on one line, and the prompt sudo prints stays visible.
+#[test]
+fn fold_the_echo_of_a_rewritten_sudo_line_is_one_line_with_the_command_as_written() {
+    let typed = crate::sudo::rewrite_for_echo("sudo dmesg", "sd9f3a").expect("rewritten");
+    let echo = wrap(&profile(), &typed, NONCE).expect("wrap");
+    let text = format!(
+        "{echo}\r\n\r\n__SRX_B_{NONCE}__\r\n<SRX_SUDO_sd9f3a>\r\nboot\r\n__SRX_E_{NONCE}_0__\r\nroot@thor:~# "
+    );
+
+    let f = SentinelFold::with_echo(&profile(), "sudo dmesg", &typed, NONCE).expect("fold");
+    let got = shown(f, &[text.as_bytes()]);
+
+    assert_eq!(
+        got,
+        format!(
+            "{}<SRX_SUDO_sd9f3a>\r\nboot\r\nroot@thor:~# ",
+            String::from_utf8_lossy(&ai_line("sudo dmesg"))
+        )
+    );
+}
+
 #[test]
 fn fold_the_result_is_the_same_however_the_bytes_are_cut() {
     let text = stream("uname -a", "Linux thor\r\nsecond line\r\n", 0);

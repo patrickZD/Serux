@@ -52,6 +52,8 @@ struct TestEnv {
     ssh: crate::ssh_commands::SshConnections,
     /// What a serial login asks for its user and password, when a test sets one.
     login: Mutex<Option<LoginMaker>>,
+    /// Where the password of a `sudo` prompt comes from, when a test sets one.
+    sudo: Mutex<Option<crate::sudo_secret::SudoSecret>>,
     /// How long a command waits for a half-typed line, in milliseconds.
     dirty_wait_ms: std::sync::atomic::AtomicU64,
     /// The personal Skill directory of this home (`<home>/skills/`).
@@ -83,6 +85,13 @@ impl Env for TestEnv {
         _credential_ref: &str,
     ) -> Option<Box<dyn crate::serial_login::LoginSource>> {
         self.login.lock().unwrap().as_ref().map(|make| make())
+    }
+    fn sudo_secret(
+        &self,
+        _device: &str,
+        _connection: &str,
+    ) -> Option<crate::sudo_secret::SudoSecret> {
+        self.sudo.lock().unwrap().clone()
     }
     fn terminals(&self) -> Option<&crate::terminal::Sessions> {
         Some(&self.terminals)
@@ -253,6 +262,7 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         terminals: Default::default(),
         ssh: Default::default(),
         login: Mutex::new(None),
+        sudo: Mutex::new(None),
         dirty_wait_ms: std::sync::atomic::AtomicU64::new(400),
         skills,
         mirror,

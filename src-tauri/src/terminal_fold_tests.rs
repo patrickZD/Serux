@@ -139,7 +139,7 @@ fn sentinel_fold_the_window_shows_one_ai_line_and_the_output_and_nothing_of_the_
         let (_sessions, session, seen) = watching(&console);
         settle().await;
         let before = seen.shown.lock().unwrap().len();
-        assert!(session.begin_fold("uname -a", NONCE));
+        assert!(session.begin_fold("uname -a", "uname -a", NONCE));
 
         let report = run(&session, "uname -a").await;
         settle().await;
@@ -163,7 +163,7 @@ fn sentinel_fold_the_record_and_the_ai_keep_the_wrapped_bytes() {
         let console = FakeConsole::new().with_command("uname -a", "Linux thor 6.1.0\r\n");
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("uname -a", NONCE));
+        assert!(session.begin_fold("uname -a", "uname -a", NONCE));
 
         run(&session, "uname -a").await;
         settle().await;
@@ -182,7 +182,7 @@ fn sentinel_fold_a_forged_marker_with_another_nonce_is_shown_as_it_is() {
         let console = FakeConsole::new().with_command("cat evil", forged);
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("cat evil", NONCE));
+        assert!(session.begin_fold("cat evil", "cat evil", NONCE));
 
         run(&session, "cat evil").await;
         settle().await;
@@ -198,7 +198,7 @@ fn sentinel_fold_after_it_ends_everything_is_shown_again() {
         let console = FakeConsole::new();
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("ls", NONCE));
+        assert!(session.begin_fold("ls", "ls", NONCE));
         run(&session, "ls").await;
         settle().await;
         session.end_fold();
@@ -238,7 +238,7 @@ fn sentinel_fold_a_nonce_that_cannot_be_used_makes_no_fold_and_shows_everything(
         .attach("com:thor", link, Box::new(|| {}))
         .expect("attach");
     let session = sessions.get("com:thor").expect("session");
-    assert!(!session.begin_fold("ls", "bad nonce"));
+    assert!(!session.begin_fold("ls", "ls", "bad nonce"));
     assert_eq!(session.show(b"abc"), b"abc");
 }
 
@@ -250,7 +250,7 @@ fn sentinel_fold_hex_view_is_not_folded() {
         .attach("com:thor", link, Box::new(|| {}))
         .expect("attach");
     let session = sessions.get("com:thor").expect("session");
-    assert!(session.begin_fold("ls", NONCE));
+    assert!(session.begin_fold("ls", "ls", NONCE));
     session.filter.lock().unwrap().set_view(View::Hex);
 
     let shown = session.show(b"printf");

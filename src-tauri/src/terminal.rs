@@ -30,7 +30,7 @@ use time::OffsetDateTime;
 
 #[path = "terminal_exec.rs"]
 mod exec;
-pub(crate) use exec::{KeysError, KeysRun, LoginFail, LoginTry, TermError, TermRun};
+pub(crate) use exec::{KeysError, KeysRun, LoginFail, LoginTry, SudoSource, TermError, TermRun};
 
 #[cfg(test)]
 #[path = "terminal_keys_tests.rs"]
@@ -228,8 +228,8 @@ impl Session {
     /// Start folding the wrapped line and markers of `command`, which the AI is
     /// about to run with `nonce`. `false` when the nonce cannot be used: nothing is
     /// folded and the window shows everything.
-    pub fn begin_fold(&self, command: &str, nonce: &str) -> bool {
-        let Ok(fold) = SentinelFold::new(&self.profile, command, nonce) else {
+    pub fn begin_fold(&self, command: &str, typed: &str, nonce: &str) -> bool {
+        let Ok(fold) = SentinelFold::with_echo(&self.profile, command, typed, nonce) else {
             return false;
         };
         *self.fold.lock().unwrap_or_else(PoisonError::into_inner) = Some(fold);
