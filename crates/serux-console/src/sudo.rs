@@ -42,6 +42,27 @@ pub fn rewrite(command: &str, marker: &str) -> Option<String> {
     Some(format!("sudo -S -p '{marker}' {dashes}{rest}"))
 }
 
+/// `rewrite` for a console that echoes the line it is typed on (serial, SSH terminal).
+///
+/// The prompt is built by the shell, `"$(printf '<SRX_SUDO_%s>' n)"`, so the echo of the
+/// line shows `%s` and never the whole marker. Without that the echo itself would
+/// look like the prompt, and the password would go out before sudo asked for it.
+pub fn rewrite_for_echo(command: &str, nonce: &str) -> Option<String> {
+    marker(nonce)?;
+    let rest = command.trim_start().strip_prefix("sudo")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    if rest.is_empty() {
+        return None;
+    }
+    let dashes = if rest.starts_with('-') { "" } else { "-- " };
+    Some(format!(
+        "sudo -S -p \"$(printf '<SRX_SUDO_%s>' {nonce})\" {dashes}{rest}"
+    ))
+}
+
 /// The line to write to the command's stdin for `password`. The bytes are a
 /// secret: the link never logs or echoes them (RL-03).
 pub fn password_line(password: &[u8]) -> WriteBytes {
@@ -104,6 +125,31 @@ mod tests {
         for bad in ["", "a b", "a'b", "a;b", "a\nb", &"x".repeat(65)] {
             assert_eq!(marker(bad), None, "{bad:?}");
         }
+    }
+
+    // 2026-12-05: a console echoes the line, so a prompt written out in the line would be
+    // seen in the echo and taken for sudo's own.
+    #[test]
+    fn sudo_rewrite_for_echo_never_shows_the_whole_marker_in_the_line() {
+        let line = rewrite_for_echo("sudo dmesg", "ab12").expect("rewritten");
+        assert!(!line.contains(M), "{line}");
+        assert!(line.contains("<SRX_SUDO_%s>"), "{line}");
+        assert_eq!(
+            line,
+            "sudo -S -p \"$(printf '<SRX_SUDO_%s>' ab12)\" -- dmesg"
+        );
+    }
+
+    #[test]
+    fn sudo_rewrite_for_echo_keeps_options_and_leaves_other_commands_alone() {
+        assert_eq!(
+            rewrite_for_echo("sudo -u deploy id", "ab12").as_deref(),
+            Some("sudo -S -p \"$(printf '<SRX_SUDO_%s>' ab12)\" -u deploy id")
+        );
+        for other in ["ls", "sudoedit /etc/hosts", "sudo", "echo sudo ls"] {
+            assert_eq!(rewrite_for_echo(other, "ab12"), None, "{other:?}");
+        }
+        assert_eq!(rewrite_for_echo("sudo ls", "a b"), None);
     }
 
     #[test]

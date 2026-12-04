@@ -25,6 +25,7 @@ use crate::lease::TakeoverFlag;
 use crate::line_check::{self, Reject, MAX_SERIAL_CMD_BYTES};
 use crate::profile::Profile;
 use crate::state::{ConsoleState, NotIdle};
+use crate::sudo_serial::{SerialSudo, SudoDrive};
 
 /// Added to the end of a line that looks like a kernel message in the output, so
 /// the model knows it may not belong to the command.
@@ -208,7 +209,7 @@ pub enum SerialError {
 }
 
 /// What a serial run needs besides the command.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SerialRun<'a> {
     pub profile: &'a Profile,
     /// A fresh random value for this action; letters and digits only.
@@ -223,9 +224,38 @@ pub struct SerialRun<'a> {
     /// What carries the bytes: `Serial`, or `Terminal` for the PTY shell of an SSH
     /// connection the person is also using (T135). The steps are the same.
     pub channel: Channel,
+    /// Set when a command that starts with `sudo` may be answered at its password prompt
+    /// (ADR-0058). `None`: such a command is sent as it is and waits for the timeout.
+    pub sudo: Option<SerialSudo<'a>>,
 }
 
 impl SerialRun<'_> {
+    fn taken_over(&self) -> bool {
+        self.takeover
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+    }
+
+    /// What `wait_for_end` needs. The password source is left out: it is not `Sync`, and a
+    /// wait that borrowed the whole run could not be held across an `.await` on a thread.
+    fn wait(&self) -> Wait<'_> {
+        Wait {
+            profile: self.profile,
+            timeout: self.timeout,
+            grace: self.grace,
+            takeover: self.takeover.clone(),
+        }
+    }
+}
+
+struct Wait<'a> {
+    profile: &'a Profile,
+    timeout: Duration,
+    grace: Duration,
+    takeover: Option<TakeoverFlag>,
+}
+
+impl Wait<'_> {
     fn taken_over(&self) -> bool {
         self.takeover
             .as_ref()
@@ -268,6 +298,9 @@ enum Ended {
     WriteFailed,
     Overflow,
     TakenOver,
+    /// The sudo step ended the run: `auth_failed`, `user_cancelled`, `echo_on`,
+    /// `audit_failed` or `write_failed`.
+    Sudo(&'static str),
 }
 
 /// Wraps `approved`'s command into one line, records `action.approved` and
@@ -283,7 +316,7 @@ pub async fn run_serial(
     state: ConsoleState,
     link: &dyn ByteLink,
     log: &dyn ActionLog,
-    run: SerialRun<'_>,
+    mut run: SerialRun<'_>,
 ) -> Result<SerialReport, SerialError> {
     state.check_run_command().map_err(SerialError::NotIdle)?;
     if run.taken_over() {
@@ -292,8 +325,21 @@ pub async fn run_serial(
     let original = approved.action().command.clone();
     line_check::check(&original, MAX_SERIAL_CMD_BYTES).map_err(SerialError::Rejected)?;
     let mut window = Window::new(run.profile, run.nonce).map_err(|_| SerialError::BadNonce)?;
-    let wire = wrap(run.profile, &original, run.nonce).map_err(|_| SerialError::BadNonce)?;
-    let shown = wrap(run.profile, sent_text, run.nonce).map_err(|_| SerialError::BadNonce)?;
+    let mut command = original.clone();
+    let mut shown_command = sent_text.to_owned();
+    let mut drive = None;
+    if let Some(sudo) = run.sudo.take() {
+        let connection = &approved.action().connection;
+        let plan = SudoDrive::plan(sudo, &original, sent_text, connection)
+            .map_err(|_| SerialError::BadNonce)?;
+        if let Some(rewrite) = plan {
+            command = rewrite.wire;
+            shown_command = rewrite.shown;
+            drive = Some(rewrite.drive);
+        }
+    }
+    let wire = wrap(run.profile, &command, run.nonce).map_err(|_| SerialError::BadNonce)?;
+    let shown = wrap(run.profile, &shown_command, run.nonce).map_err(|_| SerialError::BadNonce)?;
     let plan = SendPlan {
         channel: run.channel,
         wire: format!("{wire}{}", run.profile.line_ending).into_bytes(),
@@ -305,9 +351,12 @@ pub async fn run_serial(
         ExecError::Audit => SerialError::Audit,
         _ => SerialError::BadNonce,
     })?;
+    if let Some(d) = drive.as_mut() {
+        d.bind(started.action_id());
+    }
     let begun = Instant::now();
     let ended = match type_line(link, &plan.wire, run.profile).await {
-        Ok(()) => wait_for_end(&mut rx, link, &mut window, &run, begun).await,
+        Ok(()) => wait_for_end(&mut rx, link, &mut window, &run.wait(), begun, (log, drive)).await,
         Err(()) => {
             // Part of the line may be on the console already: clear it so the next command
             // does not run glued to it. Best effort; the person is told either way. The
@@ -360,10 +409,11 @@ async fn wait_for_end(
     rx: &mut tokio::sync::broadcast::Receiver<serux_transport::RxChunk>,
     link: &dyn ByteLink,
     window: &mut Window,
-    run: &SerialRun<'_>,
+    run: &Wait<'_>,
     begun: Instant,
+    (log, mut sudo): (&dyn ActionLog, Option<SudoDrive<'_>>),
 ) -> Ended {
-    let deadline = begun + run.timeout;
+    let mut deadline = begun + run.timeout;
     let mut grace_ends: Option<Instant> = None;
     loop {
         if run.taken_over() {
@@ -371,22 +421,39 @@ async fn wait_for_end(
         }
         let wake = (Instant::now() + POLL).min(grace_ends.unwrap_or(deadline));
         match tokio::time::timeout_at(wake.into(), rx.recv()).await {
-            Ok(Ok(chunk)) => match window.push(&chunk.bytes) {
-                Progress::Finished { output, exit_code } => {
-                    return Ended::Marker { output, exit_code };
+            Ok(Ok(chunk)) => {
+                if let Some(drive) = sudo.as_mut() {
+                    let asked = Instant::now();
+                    if let Some(why) = drive.on_chunk(&chunk.bytes, link, log).await {
+                        // Ends sudo, and with it the whole line; the person is told.
+                        let _ = link.write(WriteBytes::Plain(
+                            run.profile.interrupt.clone().into_bytes(),
+                        ));
+                        return Ended::Sudo(why);
+                    }
+                    // The person may have taken a while over the password box: that time
+                    // is not the command's.
+                    deadline += asked.elapsed();
                 }
-                Progress::Overflow => {
-                    // Best effort: stop whatever is flooding the line.
-                    let _ = link.write(WriteBytes::Plain(
-                        run.profile.interrupt.clone().into_bytes(),
-                    ));
-                    return Ended::Overflow;
+                match window.push(&chunk.bytes) {
+                    Progress::Finished { output, exit_code } => {
+                        return Ended::Marker { output, exit_code };
+                    }
+                    Progress::Overflow => {
+                        // Best effort: stop whatever is flooding the line.
+                        let _ = link.write(WriteBytes::Plain(
+                            run.profile.interrupt.clone().into_bytes(),
+                        ));
+                        return Ended::Overflow;
+                    }
+                    Progress::Waiting
+                        if grace_ends.is_some() && window.back_at_prompt(run.profile) =>
+                    {
+                        return Ended::TimedOut;
+                    }
+                    Progress::Waiting => {}
                 }
-                Progress::Waiting if grace_ends.is_some() && window.back_at_prompt(run.profile) => {
-                    return Ended::TimedOut;
-                }
-                Progress::Waiting => {}
-            },
+            }
             // Chunks were dropped because this reader fell behind: keep reading, the
             // end marker is still ahead. The recording has the whole output.
             Ok(Err(RecvError::Lagged(_))) => {}
@@ -467,6 +534,9 @@ fn report_of(
         Ended::Overflow => unfinished(base, ActionStatus::Unknown, "output_limit", true, window),
         // The person has the lease already; what the command did is not known.
         Ended::TakenOver => unfinished(base, ActionStatus::Unknown, "taken_over", false, window),
+        // sudo was asked for and did not come to a command: nothing ran, or what ran is not
+        // known. The console may sit anywhere, so the person gets the lease back (ADR-0058 D7).
+        Ended::Sudo(why) => unfinished(base, ActionStatus::Failed, why, true, window),
     }
 }
 

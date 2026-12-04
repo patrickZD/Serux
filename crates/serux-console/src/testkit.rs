@@ -23,6 +23,8 @@ enum Phase {
     Shell,
     LoginUser,
     LoginPassword,
+    /// A `sudo -S -p` prompt was printed and the shell waits for the password.
+    SudoPassword,
 }
 
 /// A command that never ends on its own.
@@ -42,12 +44,32 @@ struct Command {
     hang: Option<Hang>,
 }
 
+/// How the console answers `sudo`.
+struct SudoCfg {
+    password: String,
+    /// The terminal echoes what is typed at the password prompt, as one that did not
+    /// switch echo off would.
+    echoes: bool,
+    /// No password is asked for (`NOPASSWD`, or root).
+    free: bool,
+}
+
+/// A `sudo` that has printed its prompt and waits for the password.
+struct PendingSudo {
+    prompt: String,
+    command: String,
+    nonce: String,
+    tries: u8,
+}
+
 struct Inner {
     phase: Phase,
     prompt: String,
     password: String,
     line: Vec<u8>,
     commands: Vec<Command>,
+    sudo: Option<SudoCfg>,
+    pending_sudo: Option<PendingSudo>,
     /// A hung command is running.
     running: Option<Hang>,
     /// Break the echo with a new line every this many characters, as a console
@@ -77,6 +99,8 @@ impl FakeConsole {
                 password: "pw".to_owned(),
                 line: Vec::new(),
                 commands: Vec::new(),
+                sudo: None,
+                pending_sudo: None,
                 running: None,
                 echo_wrap: None,
                 col: 0,
@@ -147,6 +171,37 @@ impl FakeConsole {
         self
     }
 
+    /// A `sudo -S -p <prompt>` that asks for `password`, not echoing it. It runs the
+    /// commands taught with `with_command`, as the shell would after the password.
+    pub fn with_sudo(self: Arc<Self>, password: &str) -> Arc<Self> {
+        self.inner().sudo = Some(SudoCfg {
+            password: password.to_owned(),
+            echoes: false,
+            free: false,
+        });
+        self
+    }
+
+    /// As `with_sudo`, on a terminal that still echoes what is typed at the prompt.
+    pub fn with_echoing_sudo(self: Arc<Self>, password: &str) -> Arc<Self> {
+        self.inner().sudo = Some(SudoCfg {
+            password: password.to_owned(),
+            echoes: true,
+            free: false,
+        });
+        self
+    }
+
+    /// A `sudo` that never asks (`NOPASSWD`).
+    pub fn with_free_sudo(self: Arc<Self>) -> Arc<Self> {
+        self.inner().sudo = Some(SudoCfg {
+            password: String::new(),
+            echoes: false,
+            free: true,
+        });
+        self
+    }
+
     /// Print the boot log, then the login prompt or the shell prompt.
     pub fn boot(&self) {
         self.link.push_rx(BOOT_LOG.as_bytes());
@@ -163,6 +218,11 @@ impl FakeConsole {
                 Phase::Shell => inner.prompt.clone(),
                 Phase::LoginUser => "\r\nthor login: ".to_owned(),
                 Phase::LoginPassword => "Password: ".to_owned(),
+                Phase::SudoPassword => inner
+                    .pending_sudo
+                    .as_ref()
+                    .map(|p| p.prompt.clone())
+                    .unwrap_or_default(),
             }
         };
         self.link.push_rx(text.as_bytes());
@@ -204,6 +264,18 @@ impl FakeConsole {
                 let line = String::from_utf8_lossy(&std::mem::take(&mut inner.line)).into_owned();
                 finish_line(&mut inner, &line).into_bytes()
             }
+            0x03 if inner.phase == Phase::SudoPassword => {
+                // Ctrl+C at the prompt ends sudo, and with it the whole line.
+                inner.line.clear();
+                inner.pending_sudo = None;
+                inner.phase = Phase::Shell;
+                format!("^C\r\n{}", inner.prompt).into_bytes()
+            }
+            0x15 => {
+                // Ctrl+U: the line is cleared. What was echoed is not taken back here.
+                inner.line.clear();
+                Vec::new()
+            }
             0x03 => {
                 inner.line.clear();
                 match inner.running {
@@ -222,6 +294,11 @@ impl FakeConsole {
                 inner.line.push(b);
                 // A password is not echoed.
                 if inner.phase == Phase::LoginPassword {
+                    return Vec::new();
+                }
+                if inner.phase == Phase::SudoPassword
+                    && !inner.sudo.as_ref().is_some_and(|s| s.echoes)
+                {
                     return Vec::new();
                 }
                 let mut echo = vec![b];
@@ -256,6 +333,7 @@ fn finish_line(inner: &mut Inner, line: &str) -> String {
             inner.phase = Phase::LoginUser;
             "\r\nLogin incorrect\r\n\r\nthor login: ".to_owned()
         }
+        Phase::SudoPassword => finish_sudo_line(inner, line),
         Phase::Shell if sentinel_parts(line).is_some() => run_wrapped(inner, line),
         Phase::Shell => {
             let output = match inner.commands.iter().find(|c| c.line == line) {
@@ -287,6 +365,63 @@ fn run_wrapped(inner: &mut Inner, line: &str) -> String {
         return String::new();
     };
     let begin = format!("\r\n\r\n__SRX_B_{nonce}__\r\n");
+    if let Some((marker_nonce, rest)) = sudo_parts(&command) {
+        if let Some(cfg) = inner.sudo.as_ref().filter(|c| !c.free) {
+            let _ = cfg;
+            // The prompt is printed by sudo after the begin marker, with no line break.
+            let prompt = format!("<SRX_SUDO_{marker_nonce}>");
+            inner.pending_sudo = Some(PendingSudo {
+                prompt: prompt.clone(),
+                command: rest,
+                nonce,
+                tries: 0,
+            });
+            inner.phase = Phase::SudoPassword;
+            return format!("{begin}{prompt}");
+        }
+        return finish_wrapped(inner, &nonce, &rest, &begin);
+    }
+    finish_wrapped(inner, &nonce, &command, &begin)
+}
+
+/// Enter at the sudo prompt: the right password runs the command, a wrong one asks
+/// again, and the third wrong one ends sudo with a failure status.
+fn finish_sudo_line(inner: &mut Inner, line: &str) -> String {
+    let Some(mut pending) = inner.pending_sudo.take() else {
+        inner.phase = Phase::Shell;
+        return inner.prompt.clone();
+    };
+    let right = inner.sudo.as_ref().is_some_and(|s| s.password == line);
+    if right {
+        inner.phase = Phase::Shell;
+        let begin = "\r\n";
+        return finish_wrapped(inner, &pending.nonce, &pending.command, begin);
+    }
+    pending.tries += 1;
+    if pending.tries >= 3 {
+        inner.phase = Phase::Shell;
+        let nonce = pending.nonce;
+        return format!(
+            "\r\nsudo: 3 incorrect password attempts\r\n\r\n__SRX_E_{nonce}_1__\r\n{}",
+            inner.prompt
+        );
+    }
+    let again = format!("\r\nSorry, try again.\r\n{}", pending.prompt);
+    inner.pending_sudo = Some(pending);
+    again
+}
+
+/// The nonce of the prompt and the command inside `sudo -S -p "$(printf
+/// '<SRX_SUDO_%s>' N)" [--] CMD`, as `sudo::rewrite_for_echo` writes it.
+fn sudo_parts(command: &str) -> Option<(String, String)> {
+    let re = regex::Regex::new(r#"^sudo -S -p "\$\(printf '<SRX_SUDO_%s>' (\w+)\)" (?:-- )?(.*)$"#)
+        .ok()?;
+    let caps = re.captures(command)?;
+    Some((caps[1].to_owned(), caps[2].to_owned()))
+}
+
+/// What the shell prints once `command` runs: its output, the end marker, the prompt.
+fn finish_wrapped(inner: &mut Inner, nonce: &str, command: &str, begin: &str) -> String {
     let found = inner.commands.iter().find(|c| c.line == command);
     let (output, status) = match found {
         Some(c) => (c.output.clone(), c.status),

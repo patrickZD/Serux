@@ -10,6 +10,7 @@ mod sentinel;
 mod ssh_exec;
 mod state;
 mod sudo;
+mod sudo_serial;
 #[cfg(test)]
 mod test_support;
 #[cfg(any(test, feature = "testkit"))]
@@ -36,6 +37,8 @@ mod sentinel_tests;
 mod ssh_exec_tests;
 #[cfg(test)]
 mod state_tests;
+#[cfg(test)]
+mod sudo_serial_tests;
 
 pub use execute::{
     execute, ActionEvent, ActionLog, AuditFailure, Channel, ExecError, Finish, SendPlan, Started,
@@ -49,4 +52,5 @@ pub use sentinel::{run_serial, SerialError, SerialReport, SerialRun, ASYNC_KERNE
 pub use ssh_exec::{run_ssh_exec, ExecChannel, ExecReport, SudoSupport};
 pub use state::{ConsoleState, NotIdle, StateMachine, STATE_TIMEOUT_MS};
 pub use sudo::password_line;
+pub use sudo_serial::SerialSudo;
 pub use wait::{wait_for, WaitEnd, WaitError, WaitFor, WaitRequest, Waited, MAX_PATTERN_CHARS};

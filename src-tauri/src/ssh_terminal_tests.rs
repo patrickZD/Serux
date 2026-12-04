@@ -225,6 +225,7 @@ async fn run_in_terminal(sessions: &Sessions, session: &Session, command: &str) 
             grace: Duration::from_secs(1),
             takeover: Some(flag),
             channel: Channel::Terminal,
+            sudo: None,
         },
     )
     .await

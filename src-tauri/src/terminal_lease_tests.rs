@@ -193,6 +193,7 @@ fn takeover_latency_a_running_command_ends_within_the_limit_with_no_model_involv
             grace: Duration::from_secs(2),
             takeover: Some(flag),
             channel: serux_console::Channel::Serial,
+            sudo: None,
         };
         let log = NullLog;
         let ended_at = Arc::new(Mutex::new(None::<Instant>));

@@ -178,7 +178,7 @@ fn sentinel_window_output_without_bound_is_cut_off() {
 
 // ---- a run against the fake console -----------------------------------------
 
-fn run_options() -> SerialRun<'static> {
+pub(crate) fn run_options() -> SerialRun<'static> {
     // A second profile is not needed: leak one for the test's static lifetime.
     let profile: &'static Profile = Box::leak(Box::new(profile()));
     SerialRun {
@@ -188,6 +188,7 @@ fn run_options() -> SerialRun<'static> {
         grace: Duration::from_millis(400),
         takeover: None,
         channel: Channel::Serial,
+        sudo: None,
     }
 }
 

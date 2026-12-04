@@ -110,6 +110,7 @@ async fn run(session: &Session, command: &str) -> SerialReport {
             grace: Duration::from_millis(300),
             takeover: None,
             channel: Channel::Serial,
+            sudo: None,
         },
     )
     .await

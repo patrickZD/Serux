@@ -278,6 +278,7 @@ impl Sessions {
                 grace: INTERRUPT_GRACE,
                 takeover: Some(flag),
                 channel: run.channel,
+                sudo: None,
             },
         )
         .await
