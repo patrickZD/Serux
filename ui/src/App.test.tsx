@@ -1217,7 +1217,7 @@ describe("App menu wiring (S4)", () => {
 
     openMenu("View");
     expect(["Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"].map(checked)).toEqual([
-      "true", "false", "true", "false", "true",
+      "true", "false", "true", "false", "false",
     ]);
 
     fireEvent.click(item("HEX view"));
@@ -1234,9 +1234,9 @@ describe("App menu wiring (S4)", () => {
     expect(["Text view", "Encoding: UTF-8", "Encoding: GBK"].map(checked)).toEqual(["true", "false", "true"]);
 
     fireEvent.click(item("Show timestamps"));
-    expect(terminal().getAttribute("data-times")).toBe("false");
+    expect(terminal().getAttribute("data-times")).toBe("true");
     openMenu("View");
-    expect(checked("Show timestamps")).toBe("false");
+    expect(checked("Show timestamps")).toBe("true");
 
     fireEvent.click(item("Encoding: UTF-8"));
     expect(terminal().getAttribute("data-charset")).toBe("utf8");

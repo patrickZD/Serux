@@ -1144,7 +1144,7 @@ describe("TerminalPanel", () => {
   });
 
   it("shows the host time of a batch in a column beside the terminal", async () => {
-    render(<TerminalPanel connectionId="a" />);
+    render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
@@ -1165,8 +1165,17 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.markers).toHaveLength(0);
   });
 
-  it("hides the column in the alternate screen of vim or htop, where rows are redrawn", async () => {
+  it("has no time column by default until the switch turns it on", async () => {
     render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.conns).toHaveLength(1));
+
+    act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
+
+    expect(screen.queryAllByTestId("time-gutter")).toHaveLength(0);
+  });
+
+  it("hides the column in the alternate screen of vim or htop, where rows are redrawn", async () => {
+    render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     h.terms[0]!.screen.alternate = true;
 
@@ -1177,7 +1186,7 @@ describe("TerminalPanel", () => {
   });
 
   it("brings the column back when the program leaves the alternate screen", async () => {
-    render(<TerminalPanel connectionId="a" />);
+    render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     h.terms[0]!.screen.alternate = true;
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
@@ -1189,17 +1198,17 @@ describe("TerminalPanel", () => {
   });
 
   it("starts the column empty again when the view is switched and the screen is cleared", async () => {
-    const view = render(<TerminalPanel connectionId="a" />);
+    const view = render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
 
-    view.rerender(<TerminalPanel connectionId="a" view={{ mode: "hex", charset: "utf8" }} />);
+    view.rerender(<TerminalPanel connectionId="a" showTimes view={{ mode: "hex", charset: "utf8" }} />);
 
     expect(h.terms[0]?.markers.every((m) => m.line === -1)).toBe(true);
   });
 
   it("does not put the time into the terminal's own text", async () => {
-    const { container } = render(<TerminalPanel connectionId="a" />);
+    const { container } = render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
 
     act(() => h.conns[0]?.sink(new Uint8Array([65]), at));
@@ -1346,7 +1355,7 @@ describe("TerminalPanel copy, paste and menu (DESIGN.md 3.1.10)", () => {
 
 describe("TerminalPanel time column switch (DESIGN.md 3.1.10)", () => {
   it("hides and shows the time column as the switch it is given says", async () => {
-    const view = render(<TerminalPanel connectionId="a" />);
+    const view = render(<TerminalPanel connectionId="a" showTimes />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     act(() => h.conns[0]?.sink(new Uint8Array([65]), Date.UTC(2026, 10, 21, 7)));
     expect(screen.queryAllByTestId("time-gutter")).toHaveLength(1);

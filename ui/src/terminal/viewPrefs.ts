@@ -8,10 +8,10 @@ export interface ViewPrefs {
   showTimes: boolean;
 }
 
-/** The same defaults the terminal panel had when it owned this state. */
+/** Text, UTF-8, and no time column: the column is something the person turns on (maintainer 2026-12-04). */
 export const DEFAULT_VIEW_PREFS: ViewPrefs = {
   view: { mode: "text", charset: "utf8" },
-  showTimes: true,
+  showTimes: false,
 };
 
 /**

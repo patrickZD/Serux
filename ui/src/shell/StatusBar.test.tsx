@@ -209,7 +209,7 @@ describe("StatusBar for a local terminal", () => {
     expect(bar.querySelector("svg[data-icon='eye']")).toBeNull();
     expect(bar.querySelector("svg[data-icon='type']")).toBeNull();
     expect(within(bar).getAllByRole("button")).toHaveLength(1);
-    expect(within(bar).getByRole("button", { name: "Times" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(bar).getByRole("button", { name: "Times" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("tells the app when the time switch is clicked", () => {
@@ -217,7 +217,7 @@ describe("StatusBar for a local terminal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Times" }));
 
-    expect(onShowTimesChange).toHaveBeenCalledWith(false);
+    expect(onShowTimesChange).toHaveBeenCalledWith(true);
   });
 
   it("still has them for a device connection next to it", () => {
