@@ -8,6 +8,7 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
+import { TodoList } from "./TodoList";
 import { LiveTimeline } from "./LiveTimeline";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -559,6 +560,7 @@ export function AiPanel(props: AiPanelProps) {
               target={conv.convKey === null ? null : (props.connectionName?.(conv.convKey) ?? null)}
               onStop={() => void conv.stop()}
             >
+              <TodoList todos={conv.chat?.todos ?? []} />
               <LiveTimeline
                 items={conv.chat?.items ?? []}
                 awaiting={approvals.awaitingCalls}

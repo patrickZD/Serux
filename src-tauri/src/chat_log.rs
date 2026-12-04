@@ -351,6 +351,32 @@ pub fn question_answered(
     AuditSink::append(sink, device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// `todo.updated`: the task list changed (DESIGN.md 4.9.17 (e), 4.13.4). The
+/// payload holds the conversation id and counts only; the task text stays in
+/// `chat.jsonl`. Written before the result goes back to the model, so a failure
+/// refuses the update (RL-10).
+pub fn todo_updated(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    conversation: &str,
+    counts: &serux_agent::ports::TodoCounts,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::TodoUpdated,
+        actor: Actor::Ai,
+        payload: json!({
+            "conversation_id": conversation,
+            "total": counts.total,
+            "pending": counts.pending,
+            "in_progress": counts.in_progress,
+            "completed": counts.completed,
+        }),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,

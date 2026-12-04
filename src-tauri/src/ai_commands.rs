@@ -499,6 +499,18 @@ impl TurnPort for AppPort {
         skills_of(&*self.env)
     }
 
+    fn audit_todo_updated(&self, counts: &serux_agent::ports::TodoCounts) -> Result<(), Refusal> {
+        let now = OffsetDateTime::now_utc();
+        chat_log::todo_updated(
+            self.env.conversation(),
+            &self.ids.ctx(),
+            now,
+            &self.conversation,
+            counts,
+        )
+        .map_err(refusal_of)
+    }
+
     fn audit_skill_loaded(&self, loaded: &serux_agent::ports::SkillLoaded) -> Result<(), Refusal> {
         let facts = chat_log::SkillFacts {
             conversation: &self.conversation,

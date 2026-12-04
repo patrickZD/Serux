@@ -48,6 +48,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::SkillLoaded
             // A question card belongs to the conversation that asked it (DESIGN.md 4.9.16).
             | EventType::QuestionAnswered
+            // The task list is the conversation's, with or without a device (DESIGN.md 4.9.17 (e)).
+            | EventType::TodoUpdated
     )
 }
 

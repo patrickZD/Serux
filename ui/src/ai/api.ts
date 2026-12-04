@@ -166,6 +166,7 @@ export type AiEventBody =
   | { type: "conversation_changed"; id: string }
   /** What waits in the queue now, and what left it unsent (retracted, or cut off by a stop). */
   | { type: "queue_changed"; queued: QueuedMessage[]; returned: QueuedMessage[] }
+  | { type: "todos_changed"; todos: TodoItem[] }
   | { type: "endpoint_changed"; endpoint: EndpointBrief };
 
 /** A message typed while a turn runs, waiting in the backend's memory (DESIGN.md 4.9.17 (d)). */
@@ -193,6 +194,13 @@ export interface EndpointOption extends EndpointBrief {
 }
 
 /** Everything the window needs to draw the conversation again after a reload. */
+/** One task of the list the model keeps with `update_todos` (DESIGN.md 4.9.17 (e)). Plain text (RL-15). */
+export interface TodoItem {
+  id: string;
+  content: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
 export interface Snapshot {
   conversation: string;
   seq: number;
@@ -203,6 +211,7 @@ export interface Snapshot {
   contextUsed: number;
   contextLimit: number;
   queued: QueuedMessage[];
+  todos?: TodoItem[];
 }
 
 /** What an operation returns instead of an event (`OpError` in the backend). */

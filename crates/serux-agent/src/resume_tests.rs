@@ -778,3 +778,60 @@ fn resume_skills_a_slash_message_shows_its_row_and_its_words() {
     // The model still gets the whole block back in the history.
     assert!(texts(&r.history[0])[0].contains("<skill name=\"flash-check\""));
 }
+
+// --- the task list (T185, DESIGN.md 4.9.17 (e)) -----------------------------------
+
+fn todo_call(seq: u64, id: &str, todos: serde_json::Value) -> String {
+    chat_line(
+        seq,
+        "in",
+        json!({"role": "assistant", "content": [
+            {"type": "tool_use", "id": id, "name": "update_todos", "input": {"todos": todos}}]}),
+    )
+}
+
+fn tool_line(seq: u64, id: &str, is_error: bool) -> String {
+    chat_line(
+        seq,
+        "tool",
+        json!({"call_id": id, "content": "Task list updated.", "is_error": is_error}),
+    )
+}
+
+#[test]
+fn resume_todos_come_from_the_latest_successful_update() {
+    let first = json!([{"id": "a", "content": "One", "status": "in_progress"}]);
+    let second = json!([
+        {"id": "a", "content": "One", "status": "completed"},
+        {"id": "b", "content": "Two", "status": "pending"}
+    ]);
+    let l = [
+        user_line(0, "go"),
+        todo_call(1, "t1", first),
+        tool_line(2, "t1", false),
+        todo_call(3, "t2", second),
+        tool_line(4, "t2", false),
+        answer_line(5),
+    ];
+    let r = rebuilt(&l);
+    assert_eq!(r.todos.len(), 2);
+    assert_eq!(r.todos[1].content, "Two");
+}
+
+#[test]
+fn resume_a_refused_or_stopped_update_does_not_change_the_list() {
+    let ok = json!([{"id": "a", "content": "One", "status": "pending"}]);
+    let bad = json!([{"id": "z", "content": "Other", "status": "pending"}]);
+    let l = [
+        user_line(0, "go"),
+        todo_call(1, "t1", ok),
+        tool_line(2, "t1", false),
+        todo_call(3, "t2", bad.clone()),
+        tool_line(4, "t2", true),
+        todo_call(5, "t3", bad),
+        answer_line(6),
+    ];
+    let r = rebuilt(&l);
+    assert_eq!(r.todos.len(), 1);
+    assert_eq!(r.todos[0].id, "a");
+}

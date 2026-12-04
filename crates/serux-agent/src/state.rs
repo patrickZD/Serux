@@ -146,6 +146,8 @@ pub struct ResumeData {
     pub dropped_turns: usize,
     /// The `chat.jsonl` line of each assistant text item, by item id.
     pub answer_seqs: std::collections::HashMap<ItemId, u64>,
+    /// The task list of the record (DESIGN.md 4.9.17 (e)).
+    pub todos: Vec<crate::tools::TodoItem>,
     /// First line that could not be read, when the record is damaged.
     pub partial_at: Option<u64>,
     /// Tell the window the conversation was resumed. Off when a switch to
@@ -176,6 +178,10 @@ pub enum TurnStep {
     /// is as for `NoticeKind::SkillLoaded`.
     SkillLoaded {
         text: String,
+    },
+    /// `update_todos` took effect: the list is replaced.
+    TodosUpdated {
+        todos: Vec<crate::tools::TodoItem>,
     },
     /// The person answered; the call goes on (or is refused).
     WebAnswered {
@@ -270,6 +276,8 @@ pub struct State {
     /// Messages typed while a turn runs, oldest first. Memory only (AC-222).
     pub(crate) queue: Vec<Queued>,
     pub(crate) next_queue_id: u64,
+    /// The task list of the latest successful `update_todos` call (DESIGN.md 4.9.17 (e)).
+    pub(crate) todos: Vec<crate::tools::TodoItem>,
     pub(crate) failure: Option<Failure>,
     pub(crate) meter: ContextMeter,
     /// Body of the `in` line for the answer that just completed.
@@ -301,6 +309,7 @@ impl State {
             unsent: None,
             queue: Vec::new(),
             next_queue_id: 1,
+            todos: Vec::new(),
             failure: None,
             meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
             last_response: None,
@@ -381,6 +390,11 @@ impl State {
 
     pub fn unsent(&self) -> Option<&UserInput> {
         self.unsent.as_ref()
+    }
+
+    /// The task list now.
+    pub fn todos(&self) -> &[crate::tools::TodoItem] {
+        &self.todos
     }
 
     /// What waits in the queue, oldest first.

@@ -100,6 +100,8 @@ here until the person submits, skips or stops; the result starts with a status l
 The questions are shown as plain text. Never ask for a password or a key here. Do not use it \
 for a physical action (use request_user_action) or for anything you can read yourself.";
 
+const UPDATE_TODOS_DESCRIPTION: &str = "Keep a short task list for a job with several steps, so the person can see where you are. Every call sends the whole list and replaces the old one; an empty list clears it. Each task has a stable id, a short content line and a status (pending, in_progress or completed); at most one task is in_progress. Mark a task completed as soon as it is done. Do not use it for a one-step job. The list is shown as plain text and changes nothing about what may be sent to a device.";
+
 fn string_field(description: &str) -> Value {
     json!({"type": "string", "description": description})
 }
@@ -303,6 +305,32 @@ pub fn tool_defs() -> Vec<ToolDef> {
                     },
                 },
                 "required": ["questions"],
+                "additionalProperties": false,
+            }),
+        },
+        ToolDef {
+            name: "update_todos",
+            description: UPDATE_TODOS_DESCRIPTION,
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "todos": {
+                        "type": "array",
+                        "description": "The whole list, at most 20 tasks. Empty clears it.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": string_field("Stable id of the task, 1 to 40 characters, different in every task."),
+                                "content": string_field("What the task is, 1 to 200 characters."),
+                                "status": {"type": "string", "enum": ["pending", "in_progress", "completed"],
+                                    "description": "At most one task is in_progress."},
+                            },
+                            "required": ["id", "content", "status"],
+                            "additionalProperties": false,
+                        },
+                    },
+                },
+                "required": ["todos"],
                 "additionalProperties": false,
             }),
         },

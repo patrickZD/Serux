@@ -326,6 +326,10 @@ pub enum EventBody {
         queued: Vec<crate::state::QueuedView>,
         returned: Vec<crate::state::QueuedView>,
     },
+    /// The task list changed (DESIGN.md 4.9.17 (e)): the whole list, plain text.
+    TodosChanged {
+        todos: Vec<crate::tools::TodoItem>,
+    },
     /// The next turn goes to this endpoint and model. A switch that keeps the conversation
     /// (ADR-0060) sends no snapshot, so without this the window's model picker kept the old one.
     EndpointChanged {

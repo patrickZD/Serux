@@ -110,6 +110,11 @@ pub enum EventType {
     /// goes back to the model; never holds the questions or the answers.
     #[serde(rename = "question.answered")]
     QuestionAnswered,
+    /// The model updated its task list with `update_todos` (DESIGN.md 4.9.17 (e)).
+    /// Written before the result goes back to the model; holds counts only, never
+    /// the text of an item.
+    #[serde(rename = "todo.updated")]
+    TodoUpdated,
 }
 
 /// One line of `events.jsonl`.
@@ -263,6 +268,7 @@ mod tests {
             "checkpoint.rollback",
             "feedback.set",
             "question.answered",
+            "todo.updated",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

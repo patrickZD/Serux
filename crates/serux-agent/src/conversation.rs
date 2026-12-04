@@ -169,6 +169,8 @@ pub struct Snapshot {
     pub context_limit: u64,
     /// Messages typed while a turn runs, oldest first (DESIGN.md 4.9.17 (d)).
     pub queued: Vec<crate::state::QueuedView>,
+    /// The task list of the conversation (DESIGN.md 4.9.17 (e)).
+    pub todos: Vec<crate::tools::TodoItem>,
 }
 
 pub(crate) struct Inner {
@@ -261,7 +263,8 @@ impl ToolScope {
             // (DESIGN.md 4.9.16).
             Self::InlineRun => name == "run_command" || Self::ReadAndWeb.offers(name),
             Self::ReadAndWeb => {
-                !crate::tool_loop::is_exec_tool(name) && !matches!(name, "load_skill" | "ask_user")
+                !crate::tool_loop::is_exec_tool(name)
+                    && !matches!(name, "load_skill" | "ask_user" | "update_todos")
             }
         }
     }
@@ -1039,6 +1042,7 @@ impl Conversation {
             dropped_turns: rebuilt.dropped_turns,
             partial_at: rebuilt.stopped_at,
             answer_seqs: rebuilt.answer_seqs,
+            todos: rebuilt.todos,
             announce,
         };
         self.control(g, Control::Resume(Box::new(data)));
@@ -1185,6 +1189,7 @@ fn snapshot_of(state: &State) -> Snapshot {
         context_used: state.meter().used(),
         context_limit: state.meter().limit(),
         queued: state.queued(),
+        todos: state.todos().to_vec(),
     }
 }
 

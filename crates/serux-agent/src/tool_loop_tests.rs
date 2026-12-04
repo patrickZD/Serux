@@ -232,6 +232,8 @@ struct Rig {
     skills: Mutex<Arc<crate::skills::SkillCatalog>>,
     skill_log: Mutex<Vec<crate::ports::SkillLoaded>>,
     skill_audit_ok: AtomicBool,
+    todo_audit_ok: AtomicBool,
+    todo_log: Mutex<Vec<crate::ports::TodoCounts>>,
     /// What `question.answered` was asked to record, and whether it can be written.
     question_log: Mutex<Vec<crate::question::QuestionRecord>>,
     question_audit_ok: AtomicBool,
@@ -407,6 +409,15 @@ impl TurnPort for Port {
             .note("audit", serde_json::json!({"event": "skill.loaded"}));
         Ok(())
     }
+    fn audit_todo_updated(&self, counts: &crate::ports::TodoCounts) -> Result<(), Refusal> {
+        if !self.0.todo_audit_ok.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        self.0.todo_log.lock().unwrap().push(*counts);
+        self.0
+            .note("audit", serde_json::json!({"event": "todo.updated"}));
+        Ok(())
+    }
     fn web_decision(&self, decision: WebDecision) -> Result<(), Refusal> {
         self.0.decisions.lock().unwrap().push(decision);
         Ok(())
@@ -561,6 +572,8 @@ fn env_scoped(
         skills: Mutex::new(Arc::new(crate::skills::SkillCatalog::default())),
         skill_log: Mutex::new(Vec::new()),
         skill_audit_ok: AtomicBool::new(true),
+        todo_audit_ok: AtomicBool::new(true),
+        todo_log: Mutex::new(Vec::new()),
         question_log: Mutex::new(Vec::new()),
         question_audit_ok: AtomicBool::new(true),
         live_record: AtomicBool::new(false),
@@ -1528,6 +1541,9 @@ mod skill;
 
 #[path = "tool_loop_ask_tests.rs"]
 mod ask;
+
+#[path = "tool_loop_todo_tests.rs"]
+mod todo;
 
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {

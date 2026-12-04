@@ -31,6 +31,9 @@ mod skill_args;
 mod skill_tests;
 #[cfg(test)]
 mod tests;
+mod todo_args;
+#[cfg(test)]
+mod todo_tests;
 mod wrap;
 
 pub(crate) use args::without_blank;
@@ -51,6 +54,10 @@ pub use exec_result::{
 };
 pub use schema::{anthropic_tools, openai_tools, tool_defs};
 pub use skill_args::{parse_load_skill, LoadSkill};
+pub use todo_args::{
+    parse_update_todos, TodoItem, TodoStatus, UpdateTodos, TODO_ID_MAX_CHARS, TODO_MAX_ITEMS,
+    TODO_TEXT_MAX_CHARS,
+};
 
 /// Longest `connection` value accepted, in characters.
 pub const MAX_CONNECTION_CHARS: usize = 128;

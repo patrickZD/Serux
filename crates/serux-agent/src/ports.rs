@@ -108,6 +108,12 @@ pub trait TurnPort: Send + Sync {
     fn audit_skill_loaded(&self, _loaded: &SkillLoaded) -> Result<(), Refusal> {
         Ok(())
     }
+    /// Writes `todo.updated` (counts only, no task text) before the result of
+    /// `update_todos` goes back: `Err` leaves the list unchanged (RL-10, DESIGN.md
+    /// 4.9.17 (e)).
+    fn audit_todo_updated(&self, _counts: &TodoCounts) -> Result<(), Refusal> {
+        Ok(())
+    }
     /// `llm.error`: a category, never the response body.
     fn record_error(&self, error: &LlmError);
 }
@@ -126,6 +132,15 @@ pub struct SkillLoaded {
     pub content: String,
     /// `ai` (`load_skill`) or `user` (`/<name>`).
     pub via: &'static str,
+}
+
+/// What `todo.updated` records: counts only, never the text of a task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TodoCounts {
+    pub total: usize,
+    pub pending: usize,
+    pub in_progress: usize,
+    pub completed: usize,
 }
 
 /// What an answer asks the app to remember (DESIGN.md 4.9.14).

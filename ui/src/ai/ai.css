@@ -2425,3 +2425,56 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   color: inherit;
   cursor: pointer;
 }
+
+/* The task list the model keeps (DESIGN.md 4.9.17 (e)). */
+.srx-ai__todos {
+  padding: 4px 8px;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__todos-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+.srx-ai__todos-list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.srx-ai__todo {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 1px 0;
+  font-size: 12px;
+}
+
+.srx-ai__todo-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--srx-fg-muted);
+  border-radius: 50%;
+}
+
+.srx-ai__todo[data-status="in_progress"] .srx-ai__todo-mark {
+  border-color: var(--srx-accent-primary);
+  background: var(--srx-accent-primary);
+}
+
+.srx-ai__todo[data-status="completed"] {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-text {
+  text-decoration: line-through;
+}
+
+.srx-ai__todo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

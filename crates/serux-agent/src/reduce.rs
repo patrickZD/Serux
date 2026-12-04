@@ -194,6 +194,10 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
             set_ask(s, &call_id, Some(ask), out);
         }
         (Phase::RunningTools, TurnStep::WebAnswered { call_id }) => set_ask(s, &call_id, None, out),
+        (Phase::RunningTools, TurnStep::TodosUpdated { todos }) => {
+            s.todos = todos.clone();
+            s.emit(out, EventBody::TodosChanged { todos });
+        }
         (_, TurnStep::Fail(error)) => fail(s, error, out),
         _ => {}
     }
@@ -311,6 +315,7 @@ fn clear(s: &mut State) {
     s.slots.clear();
     s.unsent = None;
     s.queue.clear();
+    s.todos.clear();
     s.failure = None;
     s.steps = 0;
     s.tool_bytes = 0;
@@ -329,6 +334,10 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     s.emit(out, EventBody::ConversationChanged { id: d.id });
     s.next_item = d.items.iter().map(Item::id).max().unwrap_or(0) + 1;
     s.answer_seqs = d.answer_seqs;
+    if !d.todos.is_empty() {
+        s.todos = d.todos.clone();
+        s.emit(out, EventBody::TodosChanged { todos: d.todos });
+    }
     // The times go first, so the window has them when each item arrives.
     if !d.times.is_empty() {
         s.emit(out, EventBody::ItemTimes { times: d.times });

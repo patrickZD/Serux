@@ -223,11 +223,12 @@ product_version: v0.3.1
   - 依赖：T178。文件：`ui/src/ai/Composer.tsx`、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/useConversation.ts`、`crates/serux-agent/src/conversation.rs`、`reduce.rs`、测试。规模：M。
   - 完成记录（2026-12-03）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`；命令 `ai_enqueue`、`ai_unqueue`；`Outbound::turn_started` 让排队开的新回合也重置动作清单。每个工具结果边界交一条，回合正常结束时队首开始下一回合；停止和失败把文字经 `returned` 放回输入框，`Reset` 不交。测试：`queue_tests`（8 个，含边界交付、结束后续发、撤回、停止交还、失败交还、大消息确认）、`ai_queue_e2e`（等待的消息不在磁盘也不在请求里，停止后文字交回；同源的普通第二条消息脱敏）、`chatState`、`queue`、`composerQueue`（含 RL-15）。补充（同日）：撤回、停止、失败后引用卡片随文字回到输入框（窗口入队时记下，`keepCards`）；`ai_queue_e2e` 加了队列交付一条的脱敏用例（一条 `out`、两条 `llm.request`，密钥不在请求和磁盘里）。失败后队列不自动发出：用户还没看到失败原因，文字回到输入框等重发。内联对话不排队。
 
-- [ ] **T185 任务清单（AC-223）**
+- [x] **T185 任务清单（AC-223）**
   - 验收：新工具按 T178 的入参更新清单；清单作为条目进 `ChatState`，在“当前任务”展开区按序显示各项和状态，纯文本（RL-15）；不影响任何判定（RL-04）；每次更新写审计；关窗口重开后按 T178 的口径重建。两种协议的工具快照更新。
   - Verify：`cargo test -p serux-agent todo tool_snapshot resume`；`npm test -- TaskTimeline chatState`；`GATE`。
   - 依赖：T178、T184（同改输入区和回合状态，排在其后避免冲突）。文件：`crates/serux-agent/src/tools/`、`crates/serux-store/`（若写盘）、`ui/src/ai/`、测试。规模：M。
   - 需要你批准：清单写进 `chat.jsonl` 属磁盘格式改动。
+  - 完成记录（2026-12-04）：不新增 `chat.jsonl` 字段，清单取最近一次成功的 `update_todos` 入参（DESIGN §4.9.17 (e)）。工具 `update_todos`（`ToolScope::Full` 才提供）、`State.todos`、事件 `todos_changed`、`Snapshot.todos`；审计事件 `todo.updated` 在结果返回前写，载荷只有 `conversation_id` 和各状态个数（审计失败时清单不变）；恢复在 `resume` 里重建。窗口：`TodoList` 在“当前任务”展开区。测试：`todo_tests`（9）、`tool_loop_todo_tests`（5，含审计先于结果、失败不改清单、清空）、`resume_tests`（2）、`todos.test.tsx`（含 RL-15），两种协议的工具快照已更新。入参字段 `content` 与设计一致。
 
 - [ ] **T186 `/aside` 旁路提问（AC-224）**
   - 验收：`/aside <问题>` 在回合运行中和空闲时都可用（命令名取代原稿的 `/aside`）；走独立的一次性模型调用，请求由主对话已完成的往返加这条问题组成，图片换成占位文字，没有工具定义，不读写 `State.history`，不进 `ActionLedger`，不改上下文计量和用量统计；工具集同内联对话的 `ReadAndWeb`（读同设备终端、联网），没有任何执行类工具，点名执行类工具以 `not_offered` 拒绝；问题和带上的往返过同一个脱敏路径，金丝雀口令命中 0；审计 `side_question.asked`，在请求发出前写，载荷不含文字；答案显示在临时区域，只有“复制”，没有送进主对话或设备的入口（无“发送到对话”“运行”“粘到终端”），回合结束、关闭、切换对话或关窗口后丢弃；同一时刻一个旁路请求，大小限制同主对话（`LARGE_SEND_BYTES` 以上要确认），工具循环最多 `<ASIDE_MAX_STEPS>` 步，停止主回合时一并取消；旁路出错不影响主回合和手动终端（RL-06）；只发往当前对话的端点（RL-13）。旁路前后主对话的 `chat.jsonl`、`meta.json` 逐字节相同，`events.jsonl` 只多出带 `origin = "aside"` 的审计行，下一次主请求的请求体与没发过旁路时相同。

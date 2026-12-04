@@ -1,4 +1,4 @@
-import type { AiEvent, EndpointBrief, ItemId, Item, Phase, QueuedMessage, Snapshot, TurnError } from "./api";
+import type { AiEvent, EndpointBrief, ItemId, Item, Phase, QueuedMessage, Snapshot, TodoItem, TurnError } from "./api";
 
 /** How the last turn ended, for the basic states of the panel. */
 export type Outcome = "completed" | "stopped" | "failed";
@@ -49,6 +49,8 @@ export interface ChatState {
   turnModel: string | null;
   /** Messages typed while a turn runs, oldest first. The backend owns them (AC-222). */
   queued: readonly QueuedMessage[];
+  /** The task list of the conversation; empty when the model keeps none. */
+  todos: readonly TodoItem[];
 }
 
 export function emptyChat(): ChatState {
@@ -68,6 +70,7 @@ export function emptyChat(): ChatState {
     pendingTimes: {},
     turnModel: null,
     queued: [],
+    todos: [],
   };
 }
 
@@ -82,6 +85,7 @@ export function fromSnapshot(s: Snapshot): ChatState {
     endpoint: s.endpoint,
     growing: growingOf(s),
     queued: s.queued ?? [],
+    todos: s.todos ?? [],
   };
 }
 
@@ -176,6 +180,8 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return { ...s, conversation: e.id };
     case "queue_changed":
       return { ...s, queued: e.queued };
+    case "todos_changed":
+      return { ...s, todos: e.todos };
     case "endpoint_changed":
       return { ...s, endpoint: e.endpoint };
   }

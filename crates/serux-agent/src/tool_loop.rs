@@ -19,13 +19,13 @@ use crate::actions::{
 use crate::budget::{allowance, Allowance, BUDGET_EXHAUSTED};
 use crate::console_actions::{console_output, ConsoleCall, ConsoleRequest};
 use crate::conversation::{Shared, ToolScope};
-use crate::ports::{Refusal, TurnPort, WebDecision};
+use crate::ports::{Refusal, TodoCounts, TurnPort, WebDecision};
 use crate::skill_load::{self, Via};
 use crate::state::{Phase, TurnStep};
 use crate::tools::{
-    action_output_window, parse_ask_user, parse_exec, parse_load_skill, AskUser, ExecTool,
-    LoadSkill, ReadActionOutput, ReadTool, RequestUserAction, RunCommand, ToolEnv, ToolOutput,
-    READ_FAILED, REDACTION_FAILED,
+    action_output_window, parse_ask_user, parse_exec, parse_load_skill, parse_update_todos,
+    AskUser, ExecTool, LoadSkill, ReadActionOutput, ReadTool, RequestUserAction, RunCommand,
+    TodoStatus, ToolEnv, ToolOutput, UpdateTodos, READ_FAILED, REDACTION_FAILED,
 };
 use crate::web::admit::{admit, Admission};
 use crate::web::args::{self as web_args, is_web_tool, WebCall};
@@ -56,6 +56,7 @@ enum Work {
     Web(WebCall),
     Skill(LoadSkill),
     Ask(AskUser),
+    Todo(UpdateTodos),
 }
 
 /// The tools `parse_exec` checks: the ones that run through the app's runner.
@@ -110,6 +111,9 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     if name == "ask_user" {
         return parse_ask_user(input).map(Work::Ask).map_err(|e| e.0);
     }
+    if name == "update_todos" {
+        return parse_update_todos(input).map(Work::Todo).map_err(|e| e.0);
+    }
     let work = if is_exec_tool(name) {
         Work::Exec(parse_exec(name, input).map_err(|e| e.0)?)
     } else {
@@ -134,7 +138,9 @@ fn admit_work(work: &Work, web: Option<&WebEnv>) -> Admission {
     match (work, web) {
         (Work::Web(call), Some(env)) => admit(call, env),
         (Work::Web(_), None) => Admission::Refuse(web_text::DISABLED),
-        (Work::Read(_) | Work::Exec(_) | Work::Skill(_) | Work::Ask(_), _) => Admission::Run,
+        (Work::Read(_) | Work::Exec(_) | Work::Skill(_) | Work::Ask(_) | Work::Todo(_), _) => {
+            Admission::Run
+        }
     }
 }
 
@@ -244,6 +250,14 @@ pub(crate) async fn run_pending(
                 max_bytes,
             }) => {
                 let outcome = load_skill(shared, port, call, max_bytes);
+                finish(shared, gen, port, call_id, outcome);
+            }
+            Plan::Run(Run {
+                call_id,
+                work: Work::Todo(call),
+                ..
+            }) => {
+                let outcome = update_todos(shared, gen, port, call);
                 finish(shared, gen, port, call_id, outcome);
             }
             Plan::Run(Run {
@@ -643,6 +657,31 @@ fn load_skill(shared: &Shared, port: &dyn TurnPort, call: LoadSkill, max_bytes: 
                 summary: text.name,
             }
         }
+        Err(_) => failed(),
+    }
+}
+
+/// `update_todos`: write `todo.updated`, then replace the list and answer. A failed
+/// audit leaves the list as it was and the model is told (RL-10).
+fn update_todos(shared: &Shared, gen: u64, port: &dyn TurnPort, call: UpdateTodos) -> Outcome {
+    let count = |s: TodoStatus| call.todos.iter().filter(|t| t.status == s).count();
+    let counts = TodoCounts {
+        total: call.todos.len(),
+        pending: count(TodoStatus::Pending),
+        in_progress: count(TodoStatus::InProgress),
+        completed: count(TodoStatus::Completed),
+    };
+    if port.audit_todo_updated(&counts).is_err() {
+        return refused(port, "任务清单没有更新：审计写入失败。");
+    }
+    shared.turn_step(gen, TurnStep::TodosUpdated { todos: call.todos });
+    let summary = format!("{} 项，已完成 {}", counts.total, counts.completed);
+    match Redacted::through(port.redactor(), "Task list updated.") {
+        Ok(content) => Outcome {
+            content,
+            is_error: false,
+            summary,
+        },
         Err(_) => failed(),
     }
 }

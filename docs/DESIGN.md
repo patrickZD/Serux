@@ -2702,6 +2702,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 - 不新增磁盘字段：清单是 `chat.jsonl` 里 `update_todos` 这次调用的入参，恢复对话时取最近一次成功的调用重建。
 - 窗口：“当前任务”展开区按序显示各项和状态，纯文本（RL-15）。清单是模型输出，不参与任何判定（RL-04）。
 - 审计（需批准，新事件类型 `todo.updated`）：每次更新写一条，载荷 `{ conversation_id, total, pending, in_progress, completed }`，不含文字（RL-03 精神，和 `question.answered` 一致）。
+- 实现细节（T185）：（1）解析在 `tools/todo_args.rs`，逐字段手写检查，原因只写字段名不回显值；`TODO_ID_MAX_CHARS` 取 40。（2）`update_todos` 只在 `ToolScope::Full` 提供，`ReadAndWeb` 和 `InlineRun` 以 `not_offered` 拒绝。（3）执行：`tool_loop::update_todos` 先调 `TurnPort::audit_todo_updated`（只带各状态个数），成功后发 `TurnStep::TodosUpdated`，再把固定文字 `Task list updated.` 作为结果交回；审计失败时清单不变，结果为错误。（4）状态：`State.todos`，事件 `todos_changed { todos }`（整表），`Snapshot.todos`；`New` 清空。（5）恢复：`resume` 在 `close_calls` 里取最近一次成功的 `update_todos` 入参，重新过 `parse_update_todos` 后作为清单，失败或被停止的调用不改它。（6）窗口：`TodoList` 放在“当前任务”展开区的时间线上方，纯文本，状态用 `data-status` 区分；清单为空时不画。清单只在回合运行时的展开区里显示。
 
 **(f) `/aside` 旁路提问（F6，AC-224；命令名取代原稿的 `/btw`，维护者 2026-12-03）。** `/aside <问题>`，回合运行中和空闲时都能用。目的：在不污染主对话上下文的前提下，问一个关于当前对话的只读问题。
 
@@ -4270,4 +4271,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-03(c) | 终端的右键菜单只在真正按下鼠标右键后才弹出（维护者 2026-12-03：打字时没动鼠标，菜单也会弹出）。键盘产生的 `contextmenu`（菜单键、Shift+F10）前面没有右键按下，不再弹出；一次按下只允许一次菜单。只改显示，不影响复制、粘贴和选中，不改任何 RL 和磁盘格式。 |
 | 2026-12-03(d) | 内联对话执行 R0 的实现（T183，AC-221）：新增 `ToolScope::InlineRun`、`Rejection::InlineR0Only`（审计原因 `inline_r0_only`）、`Gate.r0_only`、`Env::r0_only()`；内联对话的提示词加两个变体，`PROMPT_VERSION` 由 `0.3.1-2` 改为 `0.3.1-3`（`chat.jsonl` 里区分新的提示词）。不改磁盘格式、不改任何 RL，不降低任何分类。同条：内联对话按选区所在连接绑定（`inline_send` 加可选参数 `connection`），只读写这一条连接。 |
 | 2026-12-03(e) | 运行中发消息排队的实现（T184，AC-222）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`、命令 `ai_enqueue`、`ai_unqueue`、`OpError::{NotRunning, NoSuchQueued}`、`Outbound::turn_started`。队列只在内存，不改磁盘格式、不改任何 RL。每个工具结果边界交一条。窗口：运行中“发送”入队，队列显示在输入框上方，可撤回，停止或失败时文字放回输入框。 |
+| 2026-12-04 | 任务清单的实现（T185，AC-223）：工具 `update_todos`、`Snapshot.todos`、事件 `todos_changed`、审计事件 `todo.updated`（载荷只有个数，维护者 2026-12-03 已批准）；不改 `chat.jsonl` 格式，恢复时从最近一次成功调用重建。 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

@@ -69,6 +69,8 @@ pub struct Rebuilt {
     /// What the stored messages told the model about Skills, so the first
     /// message after a resume does not list them again (DESIGN.md 4.9.3).
     pub skills_told: std::collections::BTreeMap<String, String>,
+    /// The list of the latest successful `update_todos` call (DESIGN.md 4.9.17 (e)).
+    pub todos: Vec<crate::tools::TodoItem>,
 }
 
 /// Read the `ts` the chat log writes, `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC), as
@@ -177,6 +179,7 @@ struct Builder<'a> {
     line_seq: u64,
     answer_seqs: HashMap<u64, u64>,
     skills_told: std::collections::BTreeMap<String, String>,
+    todos: Vec<crate::tools::TodoItem>,
 }
 
 impl<'a> Builder<'a> {
@@ -195,6 +198,7 @@ impl<'a> Builder<'a> {
             line_seq: 0,
             answer_seqs: HashMap::new(),
             skills_told: std::collections::BTreeMap::new(),
+            todos: Vec::new(),
         }
     }
 
@@ -408,6 +412,7 @@ impl Builder<'_> {
         let mut blocks = Vec::new();
         let mut failed = Vec::new();
         let mut texts = Vec::new();
+        let mut done = Vec::new();
         for (id, at) in calls {
             let (content, is_error) = match self.results.remove(&id) {
                 Some((text, is_error)) => (self.text(&text)?, is_error),
@@ -415,6 +420,8 @@ impl Builder<'_> {
             };
             if is_error {
                 failed.push(at);
+            } else {
+                done.push(at);
             }
             texts.push((at, content.as_str().to_owned()));
             blocks.push(ContentBlock::ToolResult {
@@ -431,6 +438,25 @@ impl Builder<'_> {
                 *result = text;
             }
         }
+        // The latest successful `update_todos` is the list; the input was checked
+        // when it was made, and is checked again here (an old record is data).
+        let mut latest = None;
+        for at in done {
+            if let Some(Item::ToolCall { name, input, .. }) = turn.items.get(at) {
+                if name == "update_todos" {
+                    let parsed = serde_json::from_str::<Value>(input)
+                        .ok()
+                        .and_then(|v| crate::tools::parse_update_todos(&v).ok());
+                    if let Some(call) = parsed {
+                        latest = Some(call.todos);
+                    }
+                }
+            }
+        }
+        if let Some(todos) = latest {
+            self.todos = todos;
+        }
+        let turn = self.turn();
         for at in failed {
             if let Some(Item::ToolCall { state, .. }) = turn.items.get_mut(at) {
                 *state = ToolState::Failed;
@@ -530,6 +556,7 @@ fn finish(
     let mode_notices = b.notices;
     let answer_seqs = b.answer_seqs;
     let skills_told = b.skills_told;
+    let todos = b.todos;
     let mut history = Vec::new();
     let mut items = Vec::new();
     for (i, turn) in b.turns.into_iter().enumerate() {
@@ -552,5 +579,6 @@ fn finish(
         mode_notices,
         answer_seqs,
         skills_told,
+        todos,
     }
 }

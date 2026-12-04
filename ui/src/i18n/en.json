@@ -1223,7 +1223,13 @@
         "other": "Failed."
       }
     },
-    "modeTip": "Permission mode · decides whether the AI may send bytes to the device directly"
+    "modeTip": "Permission mode · decides whether the AI may send bytes to the device directly",
+    "todos": {
+      "title": "Tasks",
+      "pending": "To do",
+      "in_progress": "In progress",
+      "completed": "Done"
+    }
   },
   "mirror": {
     "title": "AI",

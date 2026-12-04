@@ -1223,7 +1223,13 @@
         "other": "失败。"
       }
     },
-    "modeTip": "权限模式 · 决定 AI 是否可以直接向设备发字节"
+    "modeTip": "权限模式 · 决定 AI 是否可以直接向设备发字节",
+    "todos": {
+      "title": "任务清单",
+      "pending": "待办",
+      "in_progress": "进行中",
+      "completed": "已完成"
+    }
   },
   "mirror": {
     "title": "AI",
