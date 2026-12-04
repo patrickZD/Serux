@@ -940,3 +940,22 @@ fn execution_tools_are_defined_with_their_required_fields() {
     assert!(!run.input_schema.to_string().contains("\"maximum\""));
     assert_eq!(run.input_schema["additionalProperties"], false);
 }
+
+// DESIGN.md 4.9.17 (e): the list is for planned or follow-up work, not every request.
+#[test]
+fn the_task_list_is_offered_only_for_planned_or_follow_up_work() {
+    let tools = anthropic_tools();
+    let todos = tools
+        .as_array()
+        .expect("array")
+        .iter()
+        .find(|t| t["name"] == "update_todos")
+        .expect("update_todos");
+    let text = todos["description"].as_str().expect("description");
+    assert!(text.contains("Only use it when"), "{text}");
+    assert!(text.contains("follow-up requests"), "{text}");
+    assert!(
+        text.contains("Do not use it for an ordinary request"),
+        "{text}"
+    );
+}

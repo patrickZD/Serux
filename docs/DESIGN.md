@@ -2700,6 +2700,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 
 **(e) 任务清单（F5，AC-223）。** 工具 `update_todos`，入参 `{ "todos": [{ "id": string, "content": string, "status": "pending" | "in_progress" | "completed" }] }`，整表替换；最多 `<TODO_MAX_ITEMS>`（20）项，`content` 最长 `<TODO_TEXT_MAX_CHARS>`（200）字符，同一时刻最多一项 `in_progress`。错误类别：`too_many`、`too_long`、`duplicate_id`、`several_in_progress`、`bad_status`，都以 `is_error` 结果回给模型，不改清单。
 
+- 何时用（维护者 2026-12-04）：只在需要分步规划的任务、或 FAE 在同一对话里前后多次追加请求、合起来是一件事时用；普通请求（一个问题、一次检查、几条命令能解决的修复）不建清单。这条只写在工具描述里，代码不据此拦截。
 - 不新增磁盘字段：清单是 `chat.jsonl` 里 `update_todos` 这次调用的入参，恢复对话时取最近一次成功的调用重建。
 - 窗口：“当前任务”展开区按序显示各项和状态，纯文本（RL-15）。清单是模型输出，不参与任何判定（RL-04）。
 - 审计（需批准，新事件类型 `todo.updated`）：每次更新写一条，载荷 `{ conversation_id, total, pending, in_progress, completed }`，不含文字（RL-03 精神，和 `question.answered` 一致）。
@@ -4279,4 +4280,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-04(d) | 串口命令写入超时单独记为 `write_failed`（原归 `link_closed`），并补发中断；动作行显示原因的文字，按键没有退出码行，“退出码不可得”改为“未获取到退出码”。`events.jsonl` 的 `action.finished` 载荷 `reason` 多一个取值，不改格式。 |
 | 2026-12-04(e) | 时间线后端落地（T171，AC-214 后端部分、AC-215）：`serux-store::timeline`、命令 `timeline_open`、`timeline_page`、`timeline_close`、事件 `timeline-appended`。只读，不新增文件或磁盘格式；`timeline_close` 是实现时加的，用来停后台线程。 |
 | 2026-12-04(f) | 终端时间列默认关闭（原默认打开），状态栏的“时间”开关照旧按连接记忆。不改磁盘格式。 |
+| 2026-12-04(g) | `update_todos` 的使用时机收窄（§4.9.17 (e)）：只用于分步规划的任务或同一对话里多次追加的请求，普通请求不用。只改工具描述和快照，不改入参、校验、审计、磁盘格式。 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

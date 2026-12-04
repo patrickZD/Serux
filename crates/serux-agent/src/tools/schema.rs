@@ -100,7 +100,7 @@ here until the person submits, skips or stops; the result starts with a status l
 The questions are shown as plain text. Never ask for a password or a key here. Do not use it \
 for a physical action (use request_user_action) or for anything you can read yourself.";
 
-const UPDATE_TODOS_DESCRIPTION: &str = "Keep a short task list for a job with several steps, so the person can see where you are. Every call sends the whole list and replaces the old one; an empty list clears it. Each task has a stable id, a short content line and a status (pending, in_progress or completed); at most one task is in_progress. Mark a task completed as soon as it is done. Do not use it for a one-step job. The list is shown as plain text and changes nothing about what may be sent to a device.";
+const UPDATE_TODOS_DESCRIPTION: &str = "Keep a short task list so the person can see where you are. Only use it when the job needs a plan of several steps you work through in turn, or when the person has made follow-up requests in this conversation that add up to one piece of work. Do not use it for an ordinary request: a question, a check or a fix that a few commands answer. Every call sends the whole list and replaces the old one; an empty list clears it. Each task has a stable id, a short content line and a status (pending, in_progress or completed); at most one task is in_progress. Mark a task completed as soon as it is done. The list is shown as plain text and changes nothing about what may be sent to a device.";
 
 fn string_field(description: &str) -> Value {
     json!({"type": "string", "description": description})
