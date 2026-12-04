@@ -26,17 +26,19 @@ describe("Toolstrip (AC-179, DESIGN.md 3.7)", () => {
     expect(screen.queryByText(/^Current:/)).toBeNull();
   });
 
-  // Maintainer 2026-11-29: with a local terminal or the home page selected the button vanished and
-  // the person could not tell where the permission setting had gone. It stays in place, greyed:
-  // there is no device for the AI to act on, so there is nothing to set.
-  it("keeps the permission button in place but greyed without a device, and it opens nothing", () => {
+  // Maintainer 2026-12-04: the permission button is shown only for a tab with a device. On the
+  // welcome page and the home page it was greyed ("no device for the AI to act on"), which read as
+  // a disabled control in the corner of a screen where nothing can be set; it is simply not drawn.
+  it("has no permission button without a device", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode={null} onMode={() => {}} />);
 
-    const button = screen.getByRole("button", { name: /Permission mode/ }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toBe("No device for the AI to act on in this tab");
-    fireEvent.click(button);
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
+  });
+
+  it("has no permission button when the app gives it no way to change one", () => {
+    render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
   });
 
   it("shows the permission mode all the time and opens a list of the three modes with the current one ticked", () => {

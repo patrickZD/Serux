@@ -169,7 +169,6 @@
     "mode": {
       "label": "Mode",
       "button": "Permission mode: {{mode}}",
-      "none": "none",
       "noDevice": "No device for the AI to act on in this tab",
       "observe": "observe",
       "ask": "ask",

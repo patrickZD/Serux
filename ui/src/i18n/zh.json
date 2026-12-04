@@ -169,7 +169,6 @@
     "mode": {
       "label": "权限",
       "button": "权限模式：{{mode}}",
-      "none": "无",
       "noDevice": "这个标签没有 AI 可操作的设备",
       "observe": "只读",
       "ask": "单次确认",
