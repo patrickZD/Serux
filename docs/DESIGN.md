@@ -2201,7 +2201,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 5. 重试从最后一个一致点（最后一条完整的消息）重新请求，不重放已完成的工具调用。
 6. 跨协议换端点不复用内存里的历史，因为思考块只对产生它的模型有效；改为从本对话的 `chat.jsonl` 按新协议重建（记录里本来没有不透明块），对话 id 不变，重建失败时开新对话（ADR-0060，2026-11-29，取代 v0.2 的“跨协议开新对话”）。同协议换端点复用历史，新模型不接受的思考块由适配器丢弃，并在 `chat.jsonl` 记一条 `note`。
 
-**步数。** 一个用户回合内工具调用累计达到 `<MAX_AGENT_STEPS>` 时，发 `StepLimit`，不再请求模型，等 `ContinueSteps`（计数清零）或 `Stop`。
+**步数。** 一个用户回合内工具调用累计达到 `<MAX_AGENT_STEPS>`（50，2026-12-04 由 30 调高，维护者决定；不做成配置项，点“继续”的成本低）时，发 `StepLimit`，不再请求模型，等 `ContinueSteps`（计数清零）或 `Stop`。
 
 **并行工具。** 同一条助手消息里的多个 `ToolUse` 各自启动后依次 await，实际是并发执行。全部完成后，结果按调用顺序放在同一条用户消息里回传。
 
@@ -2211,7 +2211,7 @@ v1.0 只做个人记忆（AI 自写 + FAE 确认，参考 Claude Code memdir）�
 
 #### 4.9.11 读取工具与类型层面的只读保证（ADR-0043）
 
-**可选字段留空（2026-11-30）。** 读取、执行、联网三类工具的入参，可选字段是 `null`、空字符串、只有空白的字符串或空数组时，一律按没给处理：模型把 schema 里的字段全部填上时，会给不需要的字段填这样的值，实测 `read_terminal` 每次带 `"since": ""`，被当成和 `last_n` 同时给出，连续 8 次被拒绝。必填字段留空照旧被拒绝，schema 里没有的字段照旧被拒绝，`0` 这样的数字是有效值。`send_keys` 的 `keys`、`text` 和 `wait_for` 的 `pattern`、`quiet_ms` 是“只能给一个”，留空的那个视为没给，另一个照常使用。互相矛盾的真实取值照旧被拒绝，例如 `view` 为 `screen` 时给 `last_n`。实现：`serux-agent` 的 `tools::without_blank`，在三处入参解析的入口各调一次，各列出自己的可选字段。
+**可选字段留空（2026-11-30）。** 读取、执行、联网三类工具的入参，可选字段是 `null`、空字符串、只有空白的字符串或空数组时，一律按没给处理：模型把 schema 里的字段全部填上时，会给不需要的字段填这样的值，实测 `read_terminal` 每次带 `"since": ""`，被当成和 `last_n` 同时给出，连续 8 次被拒绝。必填字段留空照旧被拒绝，schema 里没有的字段照旧被拒绝，`0` 这样的数字是有效值。`send_keys` 的 `keys`、`text` 和 `wait_for` 的 `pattern`、`quiet_ms` 是“只能给一个”，留空的那个视为没给，另一个照常使用。互相矛盾的真实取值照旧被拒绝，例如 `last_n` 和 `since` 同时给出。`view` 为 `screen` 时给的 `last_n`、`since` 被忽略（2026-12-04 修订，原为拒绝）：屏幕没有行数和起点，实测模型每次都带 `last_n`，拒绝只会让它多一轮重试。实现：`serux-agent` 的 `tools::without_blank`，在三处入参解析的入口各调一次，各列出自己的可选字段。
 
 RL-01、RL-02 在 v0.2 靠类型和依赖成立，不靠约定：
 
@@ -4274,4 +4274,5 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-03(e) | 运行中发消息排队的实现（T184，AC-222）：`State.queue`、`Control::{Enqueue, Unqueue, Deliver, BeginQueued}`、事件 `queue_changed`、`Snapshot.queued`、命令 `ai_enqueue`、`ai_unqueue`、`OpError::{NotRunning, NoSuchQueued}`、`Outbound::turn_started`。队列只在内存，不改磁盘格式、不改任何 RL。每个工具结果边界交一条。窗口：运行中“发送”入队，队列显示在输入框上方，可撤回，停止或失败时文字放回输入框。 |
 | 2026-12-04 | 任务清单的实现（T185，AC-223）：工具 `update_todos`、`Snapshot.todos`、事件 `todos_changed`、审计事件 `todo.updated`（载荷只有个数，维护者 2026-12-03 已批准）；不改 `chat.jsonl` 格式，恢复时从最近一次成功调用重建。 |
 | 2026-12-04(b) | `/aside` 的实现（T186，AC-224）：事件 `side_question.asked`（维护者 2026-12-03 已批准；载荷比设计多一个 `origin`）、命令 `aside_ask`、`aside_stop`、`aside_answer_web`、`aside_close`、`ASIDE_MAX_STEPS`。不改主对话任何磁盘文件的格式，旁路只在 `events.jsonl` 追加审计行。 |
+| 2026-12-04(c) | `<MAX_AGENT_STEPS>` 由 30 改为 50，不加配置项；`read_terminal` 在 `view` 为 `screen` 时忽略多余的 `last_n`、`since`（§4.9 可选字段留空段）。不改磁盘格式。 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |

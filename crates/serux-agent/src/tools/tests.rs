@@ -189,6 +189,20 @@ fn read_terminal_screen_needs_no_range() {
     assert_eq!(read.view, View::Screen);
 }
 
+// A model that fills every field sends `last_n` next to `view = screen`; a screen has no
+// line count, so the field is ignored instead of refused (a real board hit this).
+#[test]
+fn read_terminal_screen_ignores_a_range_it_does_not_use() {
+    for extra in [json!({"last_n": 50}), json!({"since": "2026-11-23T12:00:00+08:00"})] {
+        let mut input = json!({"connection": OWN, "view": "screen"});
+        input.as_object_mut().expect("object").extend(extra.as_object().expect("object").clone());
+        let ReadTool::ReadTerminal(read) = ok("read_terminal", input) else {
+            panic!("wrong tool");
+        };
+        assert_eq!(read.view, View::Screen);
+    }
+}
+
 #[test]
 fn last_n_is_checked_at_both_ends() {
     let with = |n: Value| json!({"connection": OWN, "view": "lines", "last_n": n});
@@ -231,14 +245,12 @@ fn a_blank_last_n_is_not_given_so_since_is_used() {
 }
 
 #[test]
-fn the_screen_view_takes_blank_range_fields_but_not_a_real_one() {
+fn the_screen_view_takes_blank_range_fields() {
     let blank = json!({"connection": OWN, "view": "screen", "last_n": null, "since": ""});
     let ReadTool::ReadTerminal(r) = ok("read_terminal", blank) else {
         panic!("wrong tool");
     };
     assert_eq!(r.view, View::Screen);
-    let real = json!({"connection": OWN, "view": "screen", "last_n": 25, "since": ""});
-    assert!(bad("read_terminal", real).contains("last_n"));
 }
 
 #[test]
@@ -278,14 +290,6 @@ fn since_is_rfc3339_and_excludes_last_n() {
     assert!(bad("read_terminal", both).contains("since"));
     let junk = json!({"connection": OWN, "view": "lines", "since": "yesterday"});
     assert!(bad("read_terminal", junk).contains("since"));
-}
-
-#[test]
-fn screen_view_refuses_line_ranges() {
-    let a = json!({"connection": OWN, "view": "screen", "last_n": 5});
-    assert!(bad("read_terminal", a).contains("last_n"));
-    let b = json!({"connection": OWN, "view": "screen", "since": "2026-11-23T12:00:00Z"});
-    assert!(bad("read_terminal", b).contains("since"));
 }
 
 #[test]

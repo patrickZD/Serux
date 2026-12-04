@@ -11,7 +11,7 @@ pub const MIN_REMAINING_BYTES: u64 = 1024;
 /// Bytes per token, the estimate used for text appended since the last report.
 pub const BYTES_PER_TOKEN: u64 = 3;
 /// `<MAX_AGENT_STEPS>`: tool calls in one user turn before the turn pauses.
-pub const MAX_AGENT_STEPS: u32 = 30;
+pub const MAX_AGENT_STEPS: u32 = 50;
 /// `<ASIDE_MAX_STEPS>`: tool calls in one `/aside` question (DESIGN.md 4.9.17 (f)).
 pub const ASIDE_MAX_STEPS: u32 = 6;
 /// `<STOP_LATENCY_MS>`: how fast a stop must show in the event stream.

@@ -175,14 +175,9 @@ fn parse_read(fields: &Map<String, Value>) -> Result<ReadTerminal, ArgError> {
     only(fields, &["connection", "view", "last_n", "since"])?;
     let connection = connection(fields)?;
     let view = match fields.get("view").and_then(Value::as_str) {
-        Some("screen") => {
-            for field in ["last_n", "since"] {
-                if fields.contains_key(field) {
-                    return Err(refuse(field, "只在 view 为 lines 时可用"));
-                }
-            }
-            View::Screen
-        }
+        // A screen has no line count or start time. A model that fills every field of the
+        // schema sends them anyway; they are ignored, as blank ones are (`without_blank`).
+        Some("screen") => View::Screen,
         Some("lines") => View::Lines(lines_wanted(fields)?),
         _ => return Err(refuse("view", "必填，screen 或 lines")),
     };
