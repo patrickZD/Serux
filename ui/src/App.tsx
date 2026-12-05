@@ -8,6 +8,7 @@ import { getCatalog, setDeviceAi, updateDevice, type Catalog } from "./device/ap
 import { AiPanel } from "./ai/AiPanel";
 import { liveModeApi } from "./ai/modeApi";
 import { useMode } from "./ai/useMode";
+import { findChat } from "./ai/findChat";
 import { useReferences } from "./ai/useReferences";
 import { liveAiApi, type ConvKey } from "./ai/api";
 import { createConversationStore, tabMarks } from "./ai/conversationStore";
@@ -633,6 +634,22 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     setShowTimeline(false);
     shell.select(id);
   }, [shell]);
+  // The timeline's "go to conversation": switch to the open chat that holds the id. `false`
+  // tells the timeline to say the conversation was not found (T172).
+  const jumpToConversation = useCallback(
+    (conversationId: string): boolean => {
+      const keys = shell.tabs.flatMap((tab) => aiConversationKey(tab) ?? []);
+      const found = findChat(aiStore, keys, conversationId);
+      if (found === null) {
+        return false;
+      }
+      setShowTimeline(false);
+      shell.select(found.key);
+      aiStore.switchChat(found.key, found.handle);
+      return true;
+    },
+    [shell, aiStore],
+  );
   const shownKey = aiConversationKey(selectedTab);
   aiKey.current = shownKey;
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
@@ -983,7 +1000,16 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         })}
         {showTimeline && (
           <div className="srx-shell__pane">
-            <TimelineView sessionName={timelineSession} />
+            <TimelineView
+              sessionName={timelineSession}
+              onJumpConversation={jumpToConversation}
+              onJumpTerminal={(connection, text) => {
+                // goToText selects the tab; leave the timeline pane so the terminal shows.
+                if (refs.goToText(connection, text)) {
+                  setShowTimeline(false);
+                }
+              }}
+            />
           </div>
         )}
         {shell.loaded && shell.tabs.length === 0 && (everOpened || config.settings.skipWelcome) && (

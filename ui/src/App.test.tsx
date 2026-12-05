@@ -485,6 +485,10 @@ const view = (over: Partial<SessionView> = {}): SessionView => ({
   ...over,
 });
 
+// The fixed timeline tab (T172) is not a connection tab, so counts and Ctrl+Tab skip it.
+const connectionTabs = () =>
+  screen.queryAllByRole("tab").filter((x) => x.closest(".srx-tab--fixed") === null);
+
 async function ready() {
   localStorage.setItem("serux.language", "en");
   localStorage.setItem("serux.theme", "dark");
@@ -1495,8 +1499,8 @@ describe("App key bindings (DESIGN.md 4.19.1)", () => {
       expect(kept).toBe(true);
     });
   };
-  const tabs = () => screen.queryAllByRole("tab");
-  const ctrl = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
+  const tabs = connectionTabs;
+  const ctrl =(key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
     fireEvent.keyDown(target, { key, ctrlKey: true, ...init });
 
   it("opens the settings with Ctrl+comma, and the key does not reach the page", async () => {
@@ -1759,9 +1763,9 @@ describe("App command palette (DESIGN.md 3.1.5)", () => {
 
   it("jumps to the tab of a connection that is open", async () => {
     await boot([view(), view({ connectionId: "com:b", name: "bravo" })]);
-    await waitFor(() => expect(screen.queryAllByRole("tab")).toHaveLength(2));
-    const selected = () => screen.getAllByRole("tab").find((x) => x.getAttribute("aria-selected") === "true");
-    const other = screen.getAllByRole("tab").find((x) => x !== selected());
+    await waitFor(() => expect(connectionTabs()).toHaveLength(2));
+    const selected = () => connectionTabs().find((x) => x.getAttribute("aria-selected") === "true");
+    const other = connectionTabs().find((x) => x !== selected());
     const otherName = other?.textContent ?? "";
     await openWithKey();
 
@@ -1855,7 +1859,7 @@ describe("App device bar (DESIGN.md 3.1.6)", () => {
   it("goes to the tab of a connection when it is clicked in the bar", async () => {
     await boot([view(), view({ connectionId: "ssh:b", deviceId: "n60", kind: "ssh", name: "bravo" })]);
     await waitFor(() => expect(within(item("N60")).getAllByRole("button").length).toBeGreaterThan(2));
-    const selected = () => screen.getAllByRole("tab").find((x) => x.getAttribute("aria-selected") === "true");
+    const selected = () => connectionTabs().find((x) => x.getAttribute("aria-selected") === "true");
 
     fireEvent.click(within(item("N60")).getByRole("button", { name: /bravo/ }));
 
@@ -2671,7 +2675,7 @@ describe("App session ended block (DESIGN.md 3.1.18, AC-86 to AC-88)", () => {
     await ready();
     h.sessions = sessions;
     render(<App />);
-    await waitFor(() => expect(screen.getAllByRole("tab").length).toBe(sessions.length));
+    await waitFor(() => expect(connectionTabs().length).toBe(sessions.length));
   };
   const blocks = () => screen.queryAllByRole("alert", { name: "Session disconnected", hidden: true });
   const terminal = (id: string) => screen.getByTestId(`terminal-${id}`);

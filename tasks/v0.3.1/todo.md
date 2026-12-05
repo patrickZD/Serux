@@ -149,6 +149,7 @@ product_version: v0.3.1
   - 验收：设备工作区标签栏有固定的“时间线”标签，按图 5：顶部连接和来源的筛选、搜索框，行按日期分组，底栏“显示 N 条，共 M 条”；列表虚拟滚动，不新增依赖；点 FAE 输入或设备输出的行跳到终端对应位置；点 AI 动作的行打开 `conversation_id` 对应的对话（阶段 7 之前经历史打开，之后由 T175 改成切页签），找不到时写“找不到这条动作所在的对话”；会话进行中新事件在 `<TIMELINE_REFRESH_MS>` 内出现；滚动时另一条连接的手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`；没有“导出这段”。
   - Verify：`npm test -- Timeline TabBar`；截图对照图 5；`GATE`（前端）。
   - 依赖：T171。文件：`ui/src/timeline/`（新目录）、`ui/src/shell/TabBar.tsx`、`ui/src/terminal/jump.ts`、`ui/src/i18n/*.json`、测试。规模：L。
+  - 进展记录（2026-12-05，部分，任务不勾）：骨架（筛选、搜索、虚拟滚动、底栏计数）早已提交，这次补了：(1) 行里的 `exit`、`seconds`、复制、跳转按钮原来引用不存在的顶层键 `timeline.*`，界面显示原始键名，改为 `ai.timeline.*`；(2) 每天第一行带日期标记（行高固定，所以用行内标记，不是独立的标题行）；(3) 点 AI 动作行的“跳到对话”：`findChat` 在已打开的页签里按 `conversation` id 找，找到就切换，找不到返回 `false`，底栏写“找不到这条动作所在的对话”；(4) 点 FAE 输入、设备输出行的“跳到终端”接到 `refs.goToText`，连接名和窗口里的 `connectionId` 是同一个值（`conn-<kind>-<slug>.jsonl` 还原得到）；(5) `App.test.tsx` 的页签查询排除固定的“时间线”页签。测试：`TimelineView` 新增 5 条，`findChat` 3 条，`npm test` 3538 全过，lint、typecheck、`check:i18n`、`check:contrast`、`check:licenses` 通过。**未做：** (a) 历史里已关闭的对话不会重新打开，只能切换已打开的页签，找不到就提示（原验收写的“经历史打开”未实现）；(b) 日期标记只在当前已加载的一页内判断，翻页后页首行总会带日期；(c) 新事件在 `<TIMELINE_REFRESH_MS>` 内出现、滚动时另一条连接按键延迟不超过 `<INPUT_LATENCY_MS>` 都没有测，占位量也还没定；(d) 真实窗口对照图 5 的截图。
 
 ### 检查点 C4（T172 之后）
 

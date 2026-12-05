@@ -18,8 +18,8 @@ const ROW_HEIGHT = 32;
 
 export interface TimelineViewProps {
   sessionName: string | null;
-  /** Jump to a conversation by its id. */
-  onJumpConversation?: (conversationId: string) => void;
+  /** Jump to a conversation by its id. Returning `false` means it could not be found. */
+  onJumpConversation?: (conversationId: string) => boolean | void;
   /** Jump to a terminal position by connection and text. */
   onJumpTerminal?: (connection: string, text: string) => void;
 }
@@ -89,8 +89,7 @@ function timeOf(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-// Date grouping headers use this; kept for the next step.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/** Local calendar day, used for the day marker on the first row of each day. */
 function dateOf(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -103,6 +102,7 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
   const [selSources, setSelSources] = useState<Set<Source>>(new Set(SOURCE_KEYS));
   const [query, setQuery] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
+  const [missingChat, setMissingChat] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
 
@@ -189,6 +189,14 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
     });
   }, []);
 
+  const jumpChat = useCallback(
+    (id: string) => {
+      // `false` is the only "not found" signal; a callback that returns nothing is trusted.
+      setMissingChat(onJumpConversation?.(id) === false);
+    },
+    [onJumpConversation],
+  );
+
   const onScroll = useCallback(() => {
     if (viewport.current !== null) {
       setScrollTop(viewport.current.scrollTop);
@@ -235,12 +243,16 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
               right: 0,
               height: ROW_HEIGHT,
             };
+            // The day marker sits on the first row of each day within the loaded page.
+            const day = dateOf(row.ms);
+            const showDay = i === 0 || dateOf(state.rows[i - 1]!.ms) !== day;
             return (
               <TimelineRowView
                 key={`${row.ms}-${i}`}
                 row={row}
                 style={style}
-                onJumpConversation={onJumpConversation}
+                day={showDay ? day : null}
+                onJumpConversation={onJumpConversation === undefined ? undefined : jumpChat}
                 onJumpTerminal={onJumpTerminal}
               />
             );
@@ -251,6 +263,11 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
         <span>{t("tl.showing", { shown: state.rows.length, total: state.matched })}</span>
         {state.unreadable > 0 && <span className="srx-tl__warn">{t("tl.unreadable", { count: state.unreadable })}</span>}
         {state.indexing && <span className="srx-tl__indexing">{t("tl.indexing")}</span>}
+        {missingChat && (
+          <span className="srx-tl__warn" role="status">
+            {t("tl.noConversation")}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -259,11 +276,14 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
 function TimelineRowView({
   row,
   style,
+  day,
   onJumpConversation,
   onJumpTerminal,
 }: {
   row: TimelineRow;
   style: CSSProperties;
+  /** Set on the first row of a day. */
+  day: string | null;
   onJumpConversation?: (id: string) => void;
   onJumpTerminal?: (connection: string, text: string) => void;
 }) {
@@ -275,6 +295,7 @@ function TimelineRowView({
 
   return (
     <div className={cls} style={style} role="row">
+      {day !== null && <span className="srx-tl__day">{day}</span>}
       <span className="srx-tl__time">{time}</span>
       <span className="srx-tl__src">{t(`tl.source.${row.source}`)}</span>
       <span className="srx-tl__conn">{row.connection}</span>
@@ -286,21 +307,21 @@ function TimelineRowView({
           <span className={`srx-tl__risk srx-tl__risk--${row.action.risk.toLowerCase()}`}>{row.action.risk}</span>
           <span className="srx-tl__verdict">{row.action.verdict}</span>
           {row.action.status !== "" && <span className="srx-tl__status">{row.action.status}</span>}
-          {row.action.exitCode !== null && <span className="srx-tl__exit">{t("timeline.exit", { code: row.action.exitCode })}</span>}
+          {row.action.exitCode !== null && <span className="srx-tl__exit">{t("ai.timeline.exit", { code: row.action.exitCode })}</span>}
           {row.action.durationMs !== null && (
-            <span className="srx-tl__dur">{t("timeline.seconds", { value: (row.action.durationMs / 1000).toFixed(1) })}</span>
+            <span className="srx-tl__dur">{t("ai.timeline.seconds", { value: (row.action.durationMs / 1000).toFixed(1) })}</span>
           )}
         </span>
       )}
       {row.lines > 1 && <span className="srx-tl__lines">{t("tl.lines", { count: row.lines })}</span>}
       <span className="srx-tl__acts">
         {canJumpTerminal && (
-          <button type="button" className="srx-tl__act" onClick={() => onJumpTerminal!(row.connection, row.text)} title={t("timeline.jumpTerminal")}>
+          <button type="button" className="srx-tl__act" onClick={() => onJumpTerminal!(row.connection, row.text)} title={t("ai.timeline.jumpTerminal")}>
             <Icon name="terminal" size={12} />
           </button>
         )}
         {canJumpChat && (
-          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!)} title={t("timeline.jumpChat")}>
+          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!)} title={t("ai.timeline.jumpChat")}>
             <Icon name="toChat" size={12} />
           </button>
         )}
@@ -309,7 +330,7 @@ function TimelineRowView({
             type="button"
             className="srx-tl__act"
             onClick={() => navigator.clipboard.writeText(row.text).catch(() => undefined)}
-            title={t("timeline.copy")}
+            title={t("ai.timeline.copy")}
           >
             <Icon name="copy" size={12} />
           </button>

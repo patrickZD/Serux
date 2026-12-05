@@ -92,6 +92,16 @@
 
 .srx-tl__row:hover .srx-tl__acts { opacity: 1; }
 
+/* Marks the first row of each day; the date text takes the place of a header row. */
+.srx-tl__day {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--srx-bg-subtle, var(--srx-border));
+  color: var(--srx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .srx-tl__time {
   flex-shrink: 0;
   width: 56px;
