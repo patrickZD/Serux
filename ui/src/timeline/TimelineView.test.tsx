@@ -105,7 +105,7 @@ describe("TimelineView rows (T172, AC-214)", () => {
     const onJumpConversation = vi.fn();
     render(<TimelineView sessionName="s" onJumpConversation={onJumpConversation} />);
     fireEvent.click(await screen.findByTitle("Go to conversation"));
-    expect(onJumpConversation).toHaveBeenCalledWith("c1");
+    expect(onJumpConversation).toHaveBeenCalledWith("c1", "ssh:thor");
   });
 
   it("jumps to the terminal from an input row", async () => {
@@ -165,6 +165,27 @@ describe("TimelineView rows (T172, AC-214)", () => {
     rows = [inputRow(DAY1), inputRow(DAY1 + 1000)];
     act(() => handlers["timeline-appended"]!({ payload: { sessionName: "s", total: 2 } }));
     expect(await screen.findByText("Showing 2 of 2")).toBeTruthy();
+  });
+
+  it("passes the connection of the row along, and shows the reason an async jump gives", async () => {
+    mockRows([actionRow(DAY1, "c1")]);
+    // A string is the i18n key of the reason the conversation could not be opened.
+    const onJumpConversation = vi.fn().mockResolvedValue("tl.noConversation");
+    render(<TimelineView sessionName="s" onJumpConversation={onJumpConversation} />);
+    fireEvent.click(await screen.findByTitle("Go to conversation"));
+    expect(onJumpConversation).toHaveBeenCalledWith("c1", "ssh:thor");
+    expect(await screen.findByText("The conversation of this action was not found")).toBeTruthy();
+  });
+
+  it("clears an old reason when the next jump works", async () => {
+    mockRows([actionRow(DAY1, "c1")]);
+    const onJumpConversation = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<TimelineView sessionName="s" onJumpConversation={onJumpConversation} />);
+    const button = await screen.findByTitle("Go to conversation");
+    fireEvent.click(button);
+    expect(await screen.findByText("The conversation of this action was not found")).toBeTruthy();
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(screen.queryByText("The conversation of this action was not found")).toBeNull());
   });
 
   it("says so when the conversation of an action cannot be found", async () => {

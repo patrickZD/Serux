@@ -16,10 +16,16 @@ import "./timeline.css";
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 32;
 
+/** What a jump to a conversation says: `false`, an i18n key of the reason, or nothing to say. */
+export type JumpResult = boolean | string | void;
+
 export interface TimelineViewProps {
   sessionName: string | null;
-  /** Jump to a conversation by its id. Returning `false` means it could not be found. */
-  onJumpConversation?: (conversationId: string) => boolean | void;
+  /**
+   * Go to the conversation of an action. `false` means it was not found; a string is the i18n key
+   * of the reason it could not be opened; anything else means it was shown.
+   */
+  onJumpConversation?: (conversationId: string, connection: string) => JumpResult | Promise<JumpResult>;
   /** Jump to a terminal position by connection and text. */
   onJumpTerminal?: (connection: string, text: string) => void;
 }
@@ -105,7 +111,8 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
   const [selSources, setSelSources] = useState<Set<Source>>(new Set(SOURCE_KEYS));
   const [query, setQuery] = useState("");
   const [scrollTop, setScrollTop] = useState(0);
-  const [missingChat, setMissingChat] = useState(false);
+  // The i18n key of why the last jump to a conversation did not work, if it did not.
+  const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
 
@@ -199,9 +206,15 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
   }, []);
 
   const jumpChat = useCallback(
-    (id: string) => {
-      // `false` is the only "not found" signal; a callback that returns nothing is trusted.
-      setMissingChat(onJumpConversation?.(id) === false);
+    async (id: string, connection: string) => {
+      setJumpNotice(null);
+      const result = await onJumpConversation?.(id, connection);
+      if (!mounted.current) return;
+      if (typeof result === "string") {
+        setJumpNotice(result);
+      } else if (result === false) {
+        setJumpNotice("tl.noConversation");
+      }
     },
     [onJumpConversation],
   );
@@ -273,9 +286,9 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
         <span>{t("tl.showing", { shown: state.rows.length, total: state.matched })}</span>
         {state.unreadable > 0 && <span className="srx-tl__warn">{t("tl.unreadable", { count: state.unreadable })}</span>}
         {state.indexing && <span className="srx-tl__indexing">{t("tl.indexing")}</span>}
-        {missingChat && (
+        {jumpNotice !== null && (
           <span className="srx-tl__warn" role="status">
-            {t("tl.noConversation")}
+            {t(jumpNotice)}
           </span>
         )}
       </div>
@@ -294,7 +307,7 @@ function TimelineRowView({
   style: CSSProperties;
   /** Set on the first row of a day. */
   day: string | null;
-  onJumpConversation?: (id: string) => void;
+  onJumpConversation?: (id: string, connection: string) => void;
   onJumpTerminal?: (connection: string, text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -331,7 +344,7 @@ function TimelineRowView({
           </button>
         )}
         {canJumpChat && (
-          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!)} title={t("ai.timeline.jumpChat")}>
+          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!, row.connection)} title={t("ai.timeline.jumpChat")}>
             <Icon name="toChat" size={12} />
           </button>
         )}

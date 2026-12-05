@@ -15,6 +15,7 @@ import type {
 import {
   DEFAULT_PAGE_SIZE,
   SEARCH_DEBOUNCE_MS,
+  resumeMessage,
   useHistoryList,
   type HistoryApi,
   type Scope,
@@ -42,26 +43,6 @@ export interface HistoryViewProps {
 }
 
 type Confirm = { kind: "delete"; item: ConversationListItem } | { kind: "clear" } | null;
-
-/** The i18n key that explains why a resume failed. */
-function resumeMessage(failure: ResumeFailure): string {
-  switch (failure.kind) {
-    case "busy":
-      return "history.busy";
-    case "not_found":
-      return "history.notFound";
-    case "unreadable":
-      return "history.unreadableError";
-    case "not_portable":
-      return "history.notPortable";
-    case "in_use":
-      return "history.openElsewhere";
-    case "unknown_connection":
-      return "history.connectionClosed";
-    default:
-      return "history.resumeFailed";
-  }
-}
 
 function asKind(reason: unknown): string {
   const kind = (reason as { kind?: unknown } | null)?.kind;

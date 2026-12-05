@@ -9,8 +9,10 @@ import { AiPanel } from "./ai/AiPanel";
 import { liveModeApi } from "./ai/modeApi";
 import { useMode } from "./ai/useMode";
 import { findChat } from "./ai/findChat";
+import { resumeMessage } from "./ai/history";
+import { reopenChat } from "./ai/reopenChat";
 import { useReferences } from "./ai/useReferences";
-import { liveAiApi, type ConvKey } from "./ai/api";
+import { conversationResume, liveAiApi, type ConvKey } from "./ai/api";
 import { createConversationStore, tabMarks } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
 import { needsLanguageChoice } from "./i18n";
@@ -634,18 +636,30 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     setShowTimeline(false);
     shell.select(id);
   }, [shell]);
-  // The timeline's "go to conversation": switch to the open chat that holds the id. `false`
-  // tells the timeline to say the conversation was not found (T172).
+  // The timeline's "go to conversation" (T172). An open chat that holds the id is switched to.
+  // Otherwise the conversation goes into a NEW chat of the action's tab, so the chat being read
+  // keeps its conversation; a refused resume closes that chat again. The result is `true` when
+  // shown, or the i18n key of why not.
   const jumpToConversation = useCallback(
-    (conversationId: string): boolean => {
+    async (conversationId: string, connection: string): Promise<boolean | string> => {
       const keys = shell.tabs.flatMap((tab) => aiConversationKey(tab) ?? []);
-      const found = findChat(aiStore, keys, conversationId);
-      if (found === null) {
-        return false;
+      const open = findChat(aiStore, keys, conversationId);
+      if (open !== null) {
+        setShowTimeline(false);
+        shell.select(open.key);
+        aiStore.switchChat(open.key, open.handle);
+        return true;
+      }
+      // The record names the connection; a tab that is not open any more cannot take a chat.
+      if (!keys.includes(connection)) {
+        return resumeMessage({ kind: "unknown_connection" });
+      }
+      const reopened = await reopenChat(aiStore, (key, id) => conversationResume(key, id), connection, conversationId);
+      if (!reopened.ok) {
+        return resumeMessage(reopened.failure);
       }
       setShowTimeline(false);
-      shell.select(found.key);
-      aiStore.switchChat(found.key, found.handle);
+      shell.select(connection);
       return true;
     },
     [shell, aiStore],

@@ -15,8 +15,29 @@ import {
   type ConversationQuery,
   type ConvKey,
   type EndpointBrief,
+  type ResumeFailure,
   type ResumeOutcome,
 } from "./api";
+
+/** The i18n key that explains why a resume failed (the history view and the timeline's jump). */
+export function resumeMessage(failure: ResumeFailure): string {
+  switch (failure.kind) {
+    case "busy":
+      return "history.busy";
+    case "not_found":
+      return "history.notFound";
+    case "unreadable":
+      return "history.unreadableError";
+    case "not_portable":
+      return "history.notPortable";
+    case "in_use":
+      return "history.openElsewhere";
+    case "unknown_connection":
+      return "history.connectionClosed";
+    default:
+      return "history.resumeFailed";
+  }
+}
 
 /** What the view calls. Injected, so tests need no Tauri. Rejections are the backend's `{ kind }` objects. */
 export interface HistoryApi {
