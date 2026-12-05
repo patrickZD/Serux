@@ -298,12 +298,13 @@ svg:not([width]):not([height]){width:14px;height:14px}
 /* Step rows: compact tool call display matching implementation (T188, Monica-style) */
 .stp-group{display:flex;flex-direction:column;gap:0;margin:6px 0}
 .stp{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;font-size:11.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
-.stp + .stp{margin-top:-4px}
+/* Same as figure 15: rows 4px apart, regular weight */
+.stp + .stp{margin-top:4px}
 .stp .stp-ic{display:inline-flex;flex:none;width:14px;height:14px}
 .stp .stp-ic.trm{color:var(--tag-teal)}
 .stp .stp-ic.srch{color:var(--tag-violet)}
 .stp .stp-ic.page{color:var(--tag-sand)}
-.stp .stp-lb{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.stp .stp-lb{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .stp .stp-gap{margin-left:auto}
 .stp .stp-mt{flex:none;font-size:10.5px;color:var(--muted)}
 .stp .stp-mt.ok{color:var(--r0)}
