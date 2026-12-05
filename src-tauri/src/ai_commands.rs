@@ -19,7 +19,7 @@ use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::ToolEnv;
 use serux_agent::{
-    AiEvent, Card, Conversation, EndpointRef, OpError, Reference, Snapshot, TextRedactor, Zeroizing,
+    AiEvent, Card, Conversation, EndpointRef, OpError, Phase, Reference, Snapshot, TextRedactor, Zeroizing,
 };
 use serux_llm::{Adapter, AnthropicAdapter, LlmError, OpenAiAdapter, RedactError, Redactor};
 use serux_store::credential::{CredentialError, CredentialVault};
@@ -38,7 +38,7 @@ use crate::audit_queue::{AuditQueue, AuditSink, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
 use crate::checkpoint_state::ActionObserver;
-use crate::conversation_hub::{ConversationHub, Key, KeyError, Tab, GENERAL_OWNER};
+use crate::conversation_hub::{ChatHandle, ConversationHub, Key, KeyError, Tab, GENERAL_OWNER};
 use crate::conversation_sink::{ConversationFiles, RequestNote};
 use crate::device_session::DeviceSessions;
 use crate::egress::mode_in;
@@ -1533,6 +1533,78 @@ impl AiState {
         self.hub.get(key)?.files().active_id()
     }
 
+    // -- Multi-chat (T173, DESIGN.md §3.6.2) --------------------------------
+
+    /// Open a new chat in the tab of `key`. Returns its handle.
+    pub fn open_chat(&self, key: &Key) -> Result<ChatHandle, KeyError> {
+        self.hub.open_chat(key)
+    }
+
+    /// The handle of the default (first) chat in a tab group.
+    pub fn default_chat_handle(&self, key: &Key) -> Option<ChatHandle> {
+        self.hub.default_chat_handle(key)
+    }
+
+    /// Send into a specific chat of the tab of `key`, identified by handle.
+    /// Same arguments as `send_tab_with_skill`, but the target is chosen by
+    /// the chat handle rather than the tab's current chat (T173).
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_tab_chat(
+        &self,
+        key: &Key,
+        chat: ChatHandle,
+        text: String,
+        refs: Vec<Card>,
+        confirm_large: bool,
+        confirmed_images: Vec<String>,
+        skill: Option<String>,
+    ) -> Result<(), OpError> {
+        let tab = self.hub.get_chat(key, chat).ok_or(OpError::Closed)?;
+        let device = self.device_for(key).ok_or(OpError::Closed)?;
+        self.begin_turn_of(&tab);
+        tab.conversation
+            .send_with_skill(text, refs, device, confirm_large, confirmed_images, skill)
+    }
+
+    /// The active conversation id of a specific chat by handle.
+    pub fn active_id_for_chat(
+        &self,
+        key: &Key,
+        chat: ChatHandle,
+    ) -> Option<String> {
+        self.hub.active_id_for_chat(key, chat)
+    }
+
+    /// The phase of a specific chat by handle.
+    pub fn phase_of_chat(
+        &self,
+        key: &Key,
+        chat: ChatHandle,
+    ) -> Option<Phase> {
+        self.hub.phase_of_chat(key, chat)
+    }
+
+    /// Stop a specific chat by handle.
+    pub fn stop_chat(
+        &self,
+        key: &Key,
+        chat: ChatHandle,
+        interrupt: bool,
+    ) -> Vec<StopItem> {
+        self.hub.stop_chat(key, chat, interrupt)
+    }
+
+    /// A specific chat in the tab of `key`, by handle. Test-only: the window
+    /// does not address individual tabs.
+    #[cfg(test)]
+    pub(crate) fn hub_get_chat(
+        &self,
+        key: &Key,
+        chat: ChatHandle,
+    ) -> Option<Arc<Tab>> {
+        self.hub.get_chat(key, chat)
+    }
+
     pub fn open_keys(&self) -> Vec<Key> {
         self.hub.open_keys()
     }
@@ -1549,6 +1621,19 @@ impl AiState {
         let tab = self.hub.get(key).ok_or(OpError::Closed)?;
         self.hub.touch(key);
         Ok(tab)
+    }
+
+    /// Resolve a (key, optional chat handle) pair to a tab. When `chat` is
+    /// `Some`, find that specific chat; otherwise use the tab's current chat.
+    pub(crate) fn tab_or_chat(
+        &self,
+        key: &Key,
+        chat: Option<ChatHandle>,
+    ) -> Result<Arc<Tab>, OpError> {
+        match chat {
+            Some(h) => self.hub.get_chat(key, h).ok_or(OpError::Closed),
+            None => self.tab(key),
+        }
     }
 
     /// Every open tab, the general one first.
@@ -1621,9 +1706,12 @@ mod commands {
 
     /// The device is the tab's connection's; the general conversation has none
     /// (ADR-0062 B1). A `device` the window still sends is ignored.
+    /// `chat` selects a specific chat in the tab (T173); absent means current.
     #[tauri::command]
+    #[allow(clippy::too_many_arguments)]
     pub fn ai_send(
         key: Option<String>,
+        chat: Option<u32>,
         text: String,
         refs: Vec<Card>,
         confirm_large: bool,
@@ -1632,7 +1720,10 @@ mod commands {
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let confirmed = confirmed_images.unwrap_or_default();
-        ai.send_tab_with_skill(&key, text, refs, confirm_large, confirmed, skill)
+        match chat {
+            Some(h) => ai.send_tab_chat(&key, h, text, refs, confirm_large, confirmed, skill),
+            None => ai.send_tab_with_skill(&key, text, refs, confirm_large, confirmed, skill),
+        }
     }
 
     /// A message typed while the turn runs waits in the queue; returns its id.
@@ -1674,18 +1765,22 @@ mod commands {
     }
 
     /// Stop the turn. With `interrupt` the running command also gets Ctrl-C.
+    /// `chat` selects a specific chat in the tab (T173); absent means current.
     /// Returns the list of this turn's actions: what ran, what did not, what is
     /// unknown (T142).
     #[tauri::command]
     pub fn ai_stop(
         key: Option<String>,
+        chat: Option<u32>,
         interrupt: Option<bool>,
         ai: State<'_, AiState>,
         aside: State<'_, crate::aside_chat::AsideChat>,
     ) -> Vec<StopItem> {
-        // A side question of this conversation goes down with the turn (DESIGN.md 4.9.17 (f)).
         aside.stop();
-        ai.stop_for(&key, interrupt.unwrap_or(false))
+        match chat {
+            Some(h) => ai.stop_chat(&key, h, interrupt.unwrap_or(false)),
+            None => ai.stop_for(&key, interrupt.unwrap_or(false)),
+        }
     }
 
     /// End the conversation of a tab: stop it, release its files, drop it. The
@@ -1710,34 +1805,37 @@ mod commands {
     #[tauri::command]
     pub fn ai_switch_endpoint(
         key: Option<String>,
+        chat: Option<u32>,
         endpoint_id: String,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab(&key)?.conversation.switch_endpoint(&endpoint_id)
+        ai.tab_or_chat(&key, chat)?.conversation.switch_endpoint(&endpoint_id)
     }
 
     /// The person's answer to the web question on the card of `call_id`.
     #[tauri::command]
     pub fn ai_answer_web(
         key: Option<String>,
+        chat: Option<u32>,
         call_id: String,
         answer: serux_agent::web::ask::WebAnswer,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab(&key)?.conversation.answer_web(&call_id, answer)
+        ai.tab_or_chat(&key, chat)?.conversation.answer_web(&call_id, answer)
     }
 
     /// The person's reply to the `request_user_action` card of `call_id`.
     #[tauri::command]
     pub fn ai_answer_user_action(
         key: Option<String>,
+        chat: Option<u32>,
         call_id: String,
         done: bool,
         text: String,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
         let reply = serux_agent::web::ask::UserReply { done, text };
-        ai.tab(&key)?
+        ai.tab_or_chat(&key, chat)?
             .conversation
             .answer_user_action(&call_id, reply)
     }
@@ -1748,11 +1846,12 @@ mod commands {
     #[tauri::command]
     pub fn ai_answer_question(
         key: Option<String>,
+        chat: Option<u32>,
         call_id: String,
         reply: serux_agent::question::QuestionReply,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab(&key)?.conversation.answer_question(&call_id, reply)
+        ai.tab_or_chat(&key, chat)?.conversation.answer_question(&call_id, reply)
     }
 
     /// The person's answer to the approval card of `action_id` (T139). The card
@@ -1780,10 +1879,20 @@ mod commands {
     }
 
     #[tauri::command]
-    pub fn ai_new(key: Option<String>, ai: State<'_, AiState>) {
-        if let Some(conversation) = ai.conversation_for(&key) {
-            conversation.new_chat();
+    pub fn ai_new(key: Option<String>, chat: Option<u32>, ai: State<'_, AiState>) {
+        if let Ok(tab) = ai.tab_or_chat(&key, chat) {
+            tab.conversation.new_chat();
         }
+    }
+
+    /// Open a new chat in the tab of `key` (T173, DESIGN.md §3.6.2).
+    /// Returns the handle of the new chat.
+    #[tauri::command]
+    pub fn ai_open_chat(
+        key: Option<String>,
+        ai: State<'_, AiState>,
+    ) -> Result<ChatHandle, KeyError> {
+        ai.open_chat(&key)
     }
 }
 

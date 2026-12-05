@@ -125,6 +125,18 @@ pub trait Approvals: Send + Sync {
     ) -> BoxFuture<'a, Answer> {
         self.ask(card, cancel)
     }
+
+    /// As `ask_for`, with an optional chat handle within the tab (T173,
+    /// DESIGN.md §3.6.2). The default ignores the chat.
+    fn ask_for_chat<'a>(
+        &'a self,
+        key: Option<String>,
+        _chat: Option<u32>,
+        card: Card,
+        cancel: Arc<AtomicBool>,
+    ) -> BoxFuture<'a, Answer> {
+        self.ask_for(key, card, cancel)
+    }
 }
 
 /// The approver until the card exists (T139): every command that needs the

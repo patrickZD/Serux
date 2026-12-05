@@ -26,6 +26,9 @@ pub struct OpenCard {
     /// The tab the card belongs to (a connection id); `None` for the general
     /// conversation. The window shows the card in that tab only (ADR-0062 B7).
     pub key: Option<String>,
+    /// The chat handle within the tab (T173, DESIGN.md §3.6.2). The window
+    /// shows the card in that chat's page tab only.
+    pub chat: Option<u32>,
     pub action_id: String,
     pub nonce: String,
     pub call_id: String,
@@ -209,22 +212,24 @@ impl ApprovalDesk {
     }
 }
 
-/// The approver of one tab: stamps the tab's key on every card it opens, so
-/// the window shows the card in that tab and only that tab can answer it.
+/// The approver of one tab: stamps the tab's key and chat handle on every
+/// card it opens, so the window shows the card in that tab's chat only.
 pub struct ScopedApprovals {
     inner: Arc<dyn Approvals>,
     key: String,
+    chat: u32,
 }
 
 impl ScopedApprovals {
-    pub fn new(inner: Arc<dyn Approvals>, key: String) -> Self {
-        Self { inner, key }
+    pub fn new(inner: Arc<dyn Approvals>, key: String, chat: u32) -> Self {
+        Self { inner, key, chat }
     }
 }
 
 impl Approvals for ScopedApprovals {
     fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
-        self.inner.ask_for(Some(self.key.clone()), card, cancel)
+        self.inner
+            .ask_for_chat(Some(self.key.clone()), Some(self.chat), card, cancel)
     }
 }
 
@@ -249,9 +254,10 @@ impl Drop for Shown {
     }
 }
 
-fn open_card(card: &Card, key: &Option<String>) -> OpenCard {
+fn open_card(card: &Card, key: &Option<String>, chat: Option<u32>) -> OpenCard {
     OpenCard {
         key: key.clone(),
+        chat,
         action_id: card.action.id.clone(),
         nonce: card.nonce.clone(),
         call_id: card.call_id.clone(),
@@ -270,20 +276,28 @@ fn open_card(card: &Card, key: &Option<String>) -> OpenCard {
 
 impl Approvals for ApprovalDesk {
     fn ask<'a>(&'a self, card: Card, cancel: Arc<AtomicBool>) -> BoxFuture<'a, Answer> {
-        self.ask_for(None, card, cancel)
+        self.ask_for_chat(None, None, card, cancel)
     }
 
     fn ask_for<'a>(
         &'a self,
         key: Option<String>,
         card: Card,
+        cancel: Arc<AtomicBool>,
+    ) -> BoxFuture<'a, Answer> {
+        self.ask_for_chat(key, None, card, cancel)
+    }
+
+    fn ask_for_chat<'a>(
+        &'a self,
+        key: Option<String>,
+        chat: Option<u32>,
+        card: Card,
         _cancel: Arc<AtomicBool>,
     ) -> BoxFuture<'a, Answer> {
         let id = card.action.id.clone();
         let (tx, rx) = oneshot::channel();
-        let open = open_card(&card, &key);
-        // Registered before the window hears of the card, so an answer cannot
-        // come too early.
+        let open = open_card(&card, &key, chat);
         lock(&self.waiting).insert(
             id.clone(),
             Entry {
@@ -301,12 +315,9 @@ impl Approvals for ApprovalDesk {
             answered: false,
         };
         Box::pin(async move {
-            // Moved in whole: the guard must live as long as the wait, not as
-            // long as this call.
             let mut shown = shown;
             let answer = rx.await;
             shown.answered = answer.is_ok();
-            // A wait that ends without an answer is a refusal, never an approval.
             answer.unwrap_or(Answer::Reject {
                 reason: "审批卡片已关闭".to_owned(),
             })

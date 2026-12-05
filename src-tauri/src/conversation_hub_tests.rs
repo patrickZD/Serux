@@ -21,7 +21,7 @@ use crate::term_model::TermModel;
 const SSH: &str = "ssh:10-0-0-1";
 const COM: &str = "com:com5";
 
-fn key(id: &str) -> Key {
+pub(super) fn key(id: &str) -> Key {
     Some(id.to_owned())
 }
 
@@ -37,7 +37,7 @@ impl EventSink for IdSink {
     }
 }
 
-fn com_connection() -> NewConnection {
+pub(super) fn com_connection() -> NewConnection {
     NewConnection {
         id: COM.parse().unwrap(),
         display_name: "COM5".into(),
@@ -54,12 +54,12 @@ fn com_connection() -> NewConnection {
 
 /// The rig with two open connections of `thor-a`, both with a terminal model,
 /// and the hub heard by the device sessions (as `lib.rs` wires it).
-fn two_tabs(replies: Vec<Reply>) -> Rig {
+pub(super) fn two_tabs(replies: Vec<Reply>) -> Rig {
     two_tabs_with(replies, std::sync::Arc::new(crate::ai_approve::RefuseAll))
 }
 
 /// As `two_tabs`, with `approvals` answering the cards.
-fn two_tabs_with(
+pub(super) fn two_tabs_with(
     replies: Vec<Reply>,
     approvals: std::sync::Arc<dyn crate::ai_approve::Approvals>,
 ) -> Rig {
@@ -80,7 +80,7 @@ fn two_tabs_with(
     r
 }
 
-fn wait(r: &Rig, what: &str, f: impl Fn() -> bool) {
+pub(super) fn wait(r: &Rig, what: &str, f: impl Fn() -> bool) {
     let ok = r.rt.block_on(async {
         for _ in 0..3000 {
             if f() {
@@ -94,17 +94,17 @@ fn wait(r: &Rig, what: &str, f: impl Fn() -> bool) {
 }
 
 /// Attach a collecting sink to `k` and return it.
-fn watch(r: &Rig, k: &Key) -> Collect {
+pub(super) fn watch(r: &Rig, k: &Key) -> Collect {
     let events = Collect::default();
     r.ai.attach_tab(k, Box::new(events.clone())).unwrap();
     events
 }
 
-fn say(r: &Rig, k: &Key, text: &str) {
+pub(super) fn say(r: &Rig, k: &Key, text: &str) {
     r.ai.send_tab(k, text.into(), vec![], false).unwrap();
 }
 
-fn say_and_finish(r: &Rig, k: &Key, events: &Collect, text: &str) {
+pub(super) fn say_and_finish(r: &Rig, k: &Key, events: &Collect, text: &str) {
     let before = completed_turns(&events.0.lock().unwrap());
     say(r, k, text);
     wait(r, "the turn", || {
@@ -112,12 +112,12 @@ fn say_and_finish(r: &Rig, k: &Key, events: &Collect, text: &str) {
     });
 }
 
-fn phase_of(r: &Rig, k: &Key) -> Phase {
+pub(super) fn phase_of(r: &Rig, k: &Key) -> Phase {
     let conversation = r.ai.conversation_for(k).expect("tab");
     conversation.attach(Box::new(Collect::default())).phase
 }
 
-fn hang() -> Reply {
+pub(super) fn hang() -> Reply {
     Reply::Hang(vec![StreamEvent::TextDelta("thinking".into())])
 }
 
@@ -429,3 +429,6 @@ fn setting_events(r: &Rig, k: &Key) -> usize {
 
 #[path = "tab_scope_tests.rs"]
 mod tab_scope_tests;
+
+#[path = "multi_chat_tests.rs"]
+mod multi_chat_tests;

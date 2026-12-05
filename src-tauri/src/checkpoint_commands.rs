@@ -69,10 +69,15 @@ pub fn run_rollback(
 }
 
 /// The tab whose files a checkpoint command reads (ADR-0062): `key` is the
-/// connection id, none for the general conversation. A key with no open
+/// connection id, none for the general conversation. `chat` selects a specific
+/// chat in the tab (T173); absent means current. A key with no open
 /// conversation is `NotOpen`, as another conversation's id is.
-pub(crate) fn tab_of(ai: &AiState, key: &Key) -> Result<Arc<Tab>, CommandError> {
-    ai.tab(key).map_err(|_| CommandError::NotOpen)
+pub(crate) fn tab_of(
+    ai: &AiState,
+    key: &Key,
+    chat: Option<u32>,
+) -> Result<Arc<Tab>, CommandError> {
+    ai.tab_or_chat(key, chat).map_err(|_| CommandError::NotOpen)
 }
 
 mod commands {
@@ -84,10 +89,11 @@ mod commands {
     #[tauri::command]
     pub async fn checkpoint_list(
         key: Option<String>,
+        chat: Option<u32>,
         conversation_id: String,
         ai: State<'_, AiState>,
     ) -> Result<Vec<CheckpointView>, CommandError> {
-        let tab = tab_of(&ai, &key)?;
+        let tab = tab_of(&ai, &key, chat)?;
         spawn_blocking(move || tab.files().checkpoint_list(&conversation_id))
             .await
             .unwrap_or(Err(CommandError::Failed))
@@ -98,11 +104,12 @@ mod commands {
     #[tauri::command]
     pub async fn checkpoint_impact(
         key: Option<String>,
+        chat: Option<u32>,
         conversation_id: String,
         checkpoint_id: String,
         ai: State<'_, AiState>,
     ) -> Result<Impact, CommandError> {
-        let tab = tab_of(&ai, &key)?;
+        let tab = tab_of(&ai, &key, chat)?;
         spawn_blocking(move || {
             tab.files()
                 .checkpoint_impact(&conversation_id, &checkpoint_id)
@@ -116,11 +123,12 @@ mod commands {
     #[tauri::command]
     pub async fn checkpoint_rollback(
         key: Option<String>,
+        chat: Option<u32>,
         conversation_id: String,
         checkpoint_id: String,
         ai: State<'_, AiState>,
     ) -> Result<RollbackReply, RollbackError> {
-        let tab = tab_of(&ai, &key).map_err(RollbackError::Files)?;
+        let tab = tab_of(&ai, &key, chat).map_err(RollbackError::Files)?;
         spawn_blocking(move || {
             run_rollback(
                 tab.files(),

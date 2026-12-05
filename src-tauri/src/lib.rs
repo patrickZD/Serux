@@ -174,6 +174,7 @@ macro_rules! app_handler {
             ai_commands::ai_continue,
             ai_commands::ai_switch_endpoint,
             ai_commands::ai_new,
+            ai_commands::ai_open_chat,
             ai_suggest::ai_mode_get,
             ai_suggest::ai_mode_set,
             ai_suggest::ai_suggestions,

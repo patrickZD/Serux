@@ -37,6 +37,14 @@ use crate::device_session::DeviceSessions;
 /// general conversation (no tab, welcome page, local shell).
 pub type Key = Option<String>;
 
+/// Stable in-memory handle for one chat within a tab group (DESIGN.md §3.6.2,
+/// ADR-0031). Assigned by the hub when a chat opens; not persisted across
+/// restarts.
+pub type ChatHandle = u32;
+
+/// Maximum number of open chats per terminal tab (DESIGN.md §3.6.2).
+pub const MAX_OPEN_CHATS: usize = 8;
+
 /// The owner key of the general conversation's attached files. A tab key is a
 /// connection id and never empty, so the two cannot meet.
 pub const GENERAL_OWNER: &str = "";
@@ -48,6 +56,10 @@ pub enum KeyError {
     /// Not the id of an open serial or SSH connection (a local shell has no
     /// model, so its id is refused as well).
     UnknownConnection,
+    /// The general conversation does not support multiple chats.
+    GeneralChatOnly,
+    /// The tab already has MAX_OPEN_CHATS chats open.
+    TabFull,
 }
 
 /// The app's environment seen by one tab's conversation: its own files, the
@@ -122,6 +134,8 @@ impl Env for TabEnv {
 
 /// One conversation with what it writes to and sends through.
 pub(crate) struct Tab {
+    /// Stable in-memory handle, unique within the tab group of one key.
+    pub(crate) handle: ChatHandle,
     pub(crate) env: Arc<dyn Env>,
     pub(crate) conversation: Conversation,
     pub(crate) outbound: Arc<AppOutbound>,
@@ -143,9 +157,51 @@ impl Tab {
     }
 }
 
+/// A group of chats under one connection key (DESIGN.md §3.6.2).
+struct TabGroup {
+    /// Open chats, each with a stable handle.
+    chats: Vec<Arc<Tab>>,
+    /// The handle the window last interacted with; commands without an explicit
+    /// chat parameter target this one.
+    current: ChatHandle,
+    /// Counter for the next handle to assign.
+    next_handle: ChatHandle,
+    /// The device of the bound connection (cached from the first chat).
+    device: String,
+}
+
+impl TabGroup {
+    fn new(first: Arc<Tab>, device: String) -> Self {
+        let handle = first.handle;
+        Self {
+            chats: vec![first],
+            current: handle,
+            next_handle: handle + 1,
+            device,
+        }
+    }
+
+    /// The chat the window is showing (commands without a handle target this).
+    fn current_tab(&self) -> &Arc<Tab> {
+        self.chats
+            .iter()
+            .find(|t| t.handle == self.current)
+            .unwrap_or_else(|| self.chats.first().expect("group never empty"))
+    }
+
+    /// Find a chat by handle.
+    fn by_handle(&self, handle: ChatHandle) -> Option<&Arc<Tab>> {
+        self.chats.iter().find(|t| t.handle == handle)
+    }
+
+    fn is_full(&self) -> bool {
+        self.chats.len() >= MAX_OPEN_CHATS
+    }
+}
+
 #[derive(Default)]
 struct Tabs {
-    map: HashMap<String, Arc<Tab>>,
+    groups: HashMap<String, TabGroup>,
     /// Keys, most recently used first. The general conversation is always in it.
     recent: Vec<Key>,
 }
@@ -177,6 +233,7 @@ impl ConversationHub {
         let conversation =
             Conversation::without_device(handle.clone(), outbound.clone(), providers.clone(), sink);
         let general = Arc::new(Tab {
+            handle: 0,
             env: base.clone(),
             conversation,
             outbound,
@@ -184,7 +241,7 @@ impl ConversationHub {
             device: None,
         });
         let tabs = Tabs {
-            map: HashMap::new(),
+            groups: HashMap::new(),
             recent: vec![None],
         };
         Self {
@@ -223,29 +280,50 @@ impl ConversationHub {
         &self.general
     }
 
-    /// The tab of `key` if it is open. Does not check the key again: a tab
-    /// whose connection died can still be stopped and closed.
+    /// The current chat of `key` if it is open. Does not check the key again:
+    /// a tab whose connection died can still be stopped and closed.
     pub(crate) fn get(&self, key: &Key) -> Option<Arc<Tab>> {
         match key {
             None => Some(self.general.clone()),
-            Some(k) => self.lock().map.get(k).cloned(),
+            Some(k) => {
+                let tabs = self.lock();
+                tabs.groups.get(k).map(|g| g.current_tab().clone())
+            }
         }
     }
 
-    /// The tab of `key`, made if it is new. A new `Some` key must be the id of
-    /// an open serial or SSH connection (the window's word is not trusted).
+    /// A specific chat in the tab of `key`, by handle.
+    pub(crate) fn get_chat(&self, key: &Key, handle: ChatHandle) -> Option<Arc<Tab>> {
+        match key {
+            None => {
+                if handle == 0 {
+                    Some(self.general.clone())
+                } else {
+                    None
+                }
+            }
+            Some(k) => {
+                let tabs = self.lock();
+                tabs.groups.get(k).and_then(|g| g.by_handle(handle).cloned())
+            }
+        }
+    }
+
+    /// The current chat of `key`, making the group if it is new. A new `Some`
+    /// key must be the id of an open serial or SSH connection.
     pub(crate) fn ensure(&self, key: &Key) -> Result<Arc<Tab>, KeyError> {
         let Some(k) = key else {
             self.touch(key);
             return Ok(self.general.clone());
         };
         let mut tabs = self.lock();
-        let tab = match tabs.map.get(k) {
-            Some(tab) => tab.clone(),
+        let tab = match tabs.groups.get(k) {
+            Some(group) => group.current_tab().clone(),
             None => {
                 let device = self.check_key(k)?;
-                let tab = self.make_tab(k, device);
-                tabs.map.insert(k.clone(), tab.clone());
+                let tab = self.make_tab(k, device.clone(), 0);
+                self.base.modes().bind(k, &device);
+                tabs.groups.insert(k.clone(), TabGroup::new(tab.clone(), device));
                 tab
             }
         };
@@ -264,9 +342,11 @@ impl ConversationHub {
             .ok_or(KeyError::UnknownConnection)
     }
 
-    /// A new tab bound to `key`. Its cards carry the key (B7) and the shared
-    /// mode book counts it as an open tab of `device` (B15).
-    fn make_tab(&self, key: &str, device: String) -> Arc<Tab> {
+    /// A new tab bound to `key` with the given `handle`. Its cards carry the
+    /// key (B7) and the shared mode book counts it as an open tab of `device`
+    /// (B15). Only the first tab per key calls `bind`; additional chats share
+    /// the binding.
+    fn make_tab(&self, key: &str, device: String, handle: ChatHandle) -> Arc<Tab> {
         let home = self.base.home().to_path_buf();
         let modes = self.base.conversation().modes_arc();
         let files = Arc::new(ConversationFiles::with_modes(home, modes));
@@ -276,7 +356,7 @@ impl ConversationHub {
             key: key.to_owned(),
         });
         let desk = self.general.outbound.approvals();
-        let approvals = Arc::new(ScopedApprovals::new(desk, key.to_owned()));
+        let approvals = Arc::new(ScopedApprovals::new(desk, key.to_owned(), handle));
         let outbound = Arc::new(
             AppOutbound::new(env.clone())
                 .with_approvals(approvals)
@@ -290,8 +370,8 @@ impl ConversationHub {
             self.providers.clone(),
             sink,
         );
-        self.base.modes().bind(key, &device);
         Arc::new(Tab {
+            handle,
             env,
             conversation,
             outbound,
@@ -303,6 +383,93 @@ impl ConversationHub {
     /// Mark `key` the most recently used tab.
     pub(crate) fn touch(&self, key: &Key) {
         mark_recent(&mut self.lock().recent, key);
+    }
+
+    // -- Multi-chat (T173, DESIGN.md §3.6.2) --------------------------------
+
+    /// Open a new chat in the tab of `key`. The tab group must already exist
+    /// (the connection must have been attached before). Returns the new chat's
+    /// handle, or an error when the group is full or the key is None (the
+    /// general conversation has only one chat).
+    pub(crate) fn open_chat(&self, key: &Key) -> Result<ChatHandle, KeyError> {
+        let Some(k) = key else {
+            return Err(KeyError::GeneralChatOnly);
+        };
+        let mut tabs = self.lock();
+        let group = tabs.groups.get_mut(k).ok_or(KeyError::UnknownConnection)?;
+        if group.is_full() {
+            return Err(KeyError::TabFull);
+        }
+        let handle = group.next_handle;
+        group.next_handle += 1;
+        let device = group.device.clone();
+        // Release the lock before make_tab (which does no locking itself, but
+        // the doc says not to hold the map while touching a tab).
+        drop(tabs);
+        let tab = self.make_tab(k, device, handle);
+        let mut tabs = self.lock();
+        if let Some(group) = tabs.groups.get_mut(k) {
+            group.chats.push(tab);
+            group.current = handle;
+        }
+        Ok(handle)
+    }
+
+    /// The handle of the default (first) chat of `key`.
+    pub(crate) fn default_chat_handle(&self, key: &Key) -> Option<ChatHandle> {
+        match key {
+            None => Some(0),
+            Some(k) => {
+                let tabs = self.lock();
+                tabs.groups.get(k).and_then(|g| g.chats.first().map(|t| t.handle))
+            }
+        }
+    }
+
+    /// Set the current chat of a tab group. Used by the window when the
+    /// person switches pages (T175).
+    #[allow(dead_code)] // T175 will wire this to a Tauri command.
+    pub(crate) fn set_current_chat(&self, key: &Key, handle: ChatHandle) {
+        if let Some(k) = key {
+            let mut tabs = self.lock();
+            if let Some(group) = tabs.groups.get_mut(k) {
+                if group.by_handle(handle).is_some() {
+                    group.current = handle;
+                }
+            }
+        }
+    }
+
+    /// Stop one specific chat by handle.
+    pub(crate) fn stop_chat(
+        &self,
+        key: &Key,
+        handle: ChatHandle,
+        interrupt: bool,
+    ) -> Vec<StopItem> {
+        match self.get_chat(key, handle) {
+            Some(tab) => self.stop_tab(&tab, interrupt),
+            None => Vec::new(),
+        }
+    }
+
+    /// The phase of a specific chat by handle.
+    pub(crate) fn phase_of_chat(
+        &self,
+        key: &Key,
+        handle: ChatHandle,
+    ) -> Option<Phase> {
+        self.get_chat(key, handle)
+            .map(|tab| tab.conversation.snapshot().phase)
+    }
+
+    /// The active conversation id of a specific chat.
+    pub(crate) fn active_id_for_chat(
+        &self,
+        key: &Key,
+        handle: ChatHandle,
+    ) -> Option<String> {
+        self.get_chat(key, handle)?.files().active_id()
     }
 
     /// Register the window's channel on this tab only; the snapshot is the
@@ -318,21 +485,23 @@ impl ConversationHub {
         }
     }
 
-    /// Every open tab, the general one first. The map is not held afterwards.
+    /// Every open chat, the general one first. The map is not held afterwards.
     pub(crate) fn all(&self) -> Vec<Arc<Tab>> {
         let mut out = vec![self.general.clone()];
-        out.extend(self.lock().map.values().cloned());
+        for group in self.lock().groups.values() {
+            out.extend(group.chats.iter().cloned());
+        }
         out
     }
 
     pub fn open_keys(&self) -> Vec<Key> {
-        let mut keys: Vec<Key> = self.lock().map.keys().map(|k| Some(k.clone())).collect();
+        let mut keys: Vec<Key> = self.lock().groups.keys().map(|k| Some(k.clone())).collect();
         keys.sort();
         keys.insert(0, None);
         keys
     }
 
-    /// Every open tab bound to `device`: who hears of a mode change of the
+    /// Every open chat bound to `device`: who hears of a mode change of the
     /// device (ADR-0062 B11). Not the general conversation: it has no device.
     pub(crate) fn mode_tabs(&self, device: &str) -> Vec<Arc<Tab>> {
         let mut tabs = self.all();
@@ -344,9 +513,9 @@ impl ConversationHub {
     /// approval cards a mode switch of the device settles (T180).
     pub(crate) fn mode_keys(&self, device: &str) -> Vec<String> {
         self.lock()
-            .map
+            .groups
             .iter()
-            .filter(|(_, t)| t.device() == Some(device))
+            .filter(|(_, g)| g.device == device)
             .map(|(k, _)| k.clone())
             .collect()
     }
@@ -450,26 +619,25 @@ impl ConversationHub {
         }
     }
 
-    /// End the conversation of a tab: stop it, release its files, drop it. The
-    /// record stays in the history. Idempotent; the general conversation is
-    /// never closed.
+    /// End all conversations of a tab: stop them, release files, drop the
+    /// group. The records stay in history. Idempotent; the general conversation
+    /// is never closed.
     pub fn close(&self, key: &Key) {
         let Some(k) = key else { return };
-        let tab = {
+        let group = {
             let mut tabs = self.lock();
             tabs.recent.retain(|r| r != key);
-            let tab = tabs.map.remove(k);
-            if tab.is_some() {
-                // The last tab of its device takes the device's mode with it
-                // (B15). Under the map, so a new tab of the same key made in
-                // the meantime keeps its own binding.
+            let group = tabs.groups.remove(k);
+            if group.is_some() {
                 self.base.modes().unbind(k);
             }
-            tab
+            group
         };
-        if let Some(tab) = tab {
-            self.stop_tab(&tab, false);
-            tab.files().release();
+        if let Some(group) = group {
+            for tab in &group.chats {
+                self.stop_tab(tab, false);
+                tab.files().release();
+            }
         }
     }
 
@@ -484,8 +652,8 @@ impl ConversationHub {
             }
         }
         if let Some(connection) = payload["connection"].as_str() {
-            if let Some(tab) = self.lock().map.get(connection) {
-                return tab.clone();
+            if let Some(group) = self.lock().groups.get(connection) {
+                return group.current_tab().clone();
             }
         }
         self.general.clone()

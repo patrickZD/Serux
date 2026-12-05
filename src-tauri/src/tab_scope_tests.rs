@@ -390,16 +390,16 @@ fn rollback_resolves_the_tab_files() {
     say_in(&r, &a, "second");
     let id = r.ai.active_id_for(&a).expect("open");
 
-    let tab = tab_of(&r.ai, &a).expect("the tab");
+    let tab = tab_of(&r.ai, &a, None).expect("the tab");
     let list = tab.files().checkpoint_list(&id).expect("listed");
     assert!(list.len() >= 2, "{list:?}");
-    let general = tab_of(&r.ai, &None).expect("the general one");
+    let general = tab_of(&r.ai, &None, None).expect("the general one");
     assert_eq!(
         general.files().checkpoint_list(&id),
         Err(CommandError::NotOpen),
         "the general files do not hold it"
     );
-    assert!(tab_of(&r.ai, &key(COM)).is_err(), "no conversation in COM");
+    assert!(tab_of(&r.ai, &key(COM), None).is_err(), "no conversation in COM");
 
     let impact = tab.files().checkpoint_impact(&id, &list[1].id).unwrap();
     let reply = run_rollback(tab.files(), &tab.conversation, &id, &list[1].id).unwrap();

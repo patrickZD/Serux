@@ -153,6 +153,7 @@ fn the_event_has_the_names_the_window_reads() {
             "callId",
             "canRemember",
             "channel",
+            "chat",
             "command",
             "connection",
             "dirty",

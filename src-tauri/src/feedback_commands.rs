@@ -213,7 +213,7 @@ mod commands {
         note: String,
         ai: State<'_, AiState>,
     ) -> Result<(), CommandError> {
-        let tab: Arc<Tab> = tab_of(&ai, &key)?;
+        let tab: Arc<Tab> = tab_of(&ai, &key, None)?;
         let input = RatingIn {
             item_id,
             state,
@@ -232,7 +232,7 @@ mod commands {
         key: Option<String>,
         ai: State<'_, AiState>,
     ) -> Result<Vec<RatingView>, CommandError> {
-        let tab: Arc<Tab> = tab_of(&ai, &key)?;
+        let tab: Arc<Tab> = tab_of(&ai, &key, None)?;
         spawn_blocking(move || {
             let (_, dir) = tab.files().open_dir().ok_or(CommandError::NotOpen)?;
             Ok(ratings_of(&dir, &tab.conversation.answers()))
