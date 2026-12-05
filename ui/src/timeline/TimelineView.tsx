@@ -26,6 +26,8 @@ export interface TimelineViewProps {
 
 interface State {
   rows: TimelineRow[];
+  /** Time of the row just before `rows`, kept only to place the day marker; `null` at the top. */
+  leadMs: number | null;
   matched: number;
   total: number;
   indexing: boolean;
@@ -36,6 +38,7 @@ interface State {
 
 const EMPTY: State = {
   rows: [],
+  leadMs: null,
   matched: 0,
   total: 0,
   indexing: false,
@@ -152,14 +155,20 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
   useEffect(() => {
     if (sessionName === null) return;
     const offset = Math.floor(scrollTop / ROW_HEIGHT);
-    const limit = PAGE_SIZE;
+    // One row before the page is read too, only to tell whether the first shown row starts a new
+    // day; it is not drawn.
+    const hasLead = offset > 0;
+    const from = hasLead ? offset - 1 : offset;
+    const limit = hasLead ? PAGE_SIZE + 1 : PAGE_SIZE;
     let live = true;
-    timelinePage(sessionName, offset, limit, filter)
+    timelinePage(sessionName, from, limit, filter)
       .then((page) => {
         if (!live) return;
+        const lead = hasLead ? page.rows[0] : undefined;
         setState((s) => ({
           ...s,
-          rows: page.rows,
+          rows: hasLead ? page.rows.slice(1) : page.rows,
+          leadMs: lead === undefined ? null : lead.ms,
           matched: page.matched,
           total: page.total,
           indexing: page.indexing,
@@ -245,7 +254,8 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
             };
             // The day marker sits on the first row of each day within the loaded page.
             const day = dateOf(row.ms);
-            const showDay = i === 0 || dateOf(state.rows[i - 1]!.ms) !== day;
+            const beforeMs = i === 0 ? state.leadMs : state.rows[i - 1]!.ms;
+            const showDay = beforeMs === null || dateOf(beforeMs) !== day;
             return (
               <TimelineRowView
                 key={`${row.ms}-${i}`}

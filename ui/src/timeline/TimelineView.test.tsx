@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { listen } from "@tauri-apps/api/event";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
@@ -113,6 +114,57 @@ describe("TimelineView rows (T172, AC-214)", () => {
     render(<TimelineView sessionName="s" onJumpTerminal={onJumpTerminal} />);
     fireEvent.click(await screen.findByTitle("Go to terminal"));
     expect(onJumpTerminal).toHaveBeenCalledWith("ssh:thor", "ls");
+  });
+
+  it("asks for the row before the page when scrolled, and puts no day marker on a row of the same day", async () => {
+    const calls: { offset: number; limit: number }[] = [];
+    invokeMock.mockImplementation((cmd: string, args: { request?: { offset: number; limit: number } }) => {
+      if (cmd === "timeline_open") {
+        return Promise.resolve({ total: 50, connections: ["ssh:thor"], indexing: false });
+      }
+      if (cmd === "timeline_page") {
+        const req = args.request!;
+        calls.push({ offset: req.offset, limit: req.limit });
+        // Row 9 (the lead) and row 10 are on the same day.
+        const rows = req.offset === 0 ? [inputRow(DAY1)] : [inputRow(DAY1), inputRow(DAY1 + 1000)];
+        return Promise.resolve({ rows, matched: 50, total: 50, indexing: false, unreadable: 0 });
+      }
+      return Promise.resolve();
+    });
+    const { container } = render(<TimelineView sessionName="s" />);
+    await screen.findByText("2026-12-03");
+    const list = container.querySelector(".srx-tl__list") as HTMLElement;
+    list.scrollTop = 32 * 10;
+    fireEvent.scroll(list);
+    await screen.findAllByRole("row");
+    await vi.waitFor(() => expect(calls.some((c) => c.offset === 9)).toBe(true));
+    expect(screen.queryByText("2026-12-03")).toBeNull();
+  });
+
+  it("fetches again and shows the new row when the backend says rows were appended", async () => {
+    // The backend checks the files every <TIMELINE_REFRESH_MS> and emits this event; the window
+    // only has to refresh on it (DESIGN.md 3.1.21).
+    const handlers: Record<string, (e: { payload: unknown }) => void> = {};
+    vi.mocked(listen).mockImplementation(((name: string, cb: (e: { payload: unknown }) => void) => {
+      handlers[name] = cb;
+      return Promise.resolve(() => undefined);
+    }) as unknown as typeof listen);
+    let rows = [inputRow(DAY1)];
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "timeline_open") {
+        return Promise.resolve({ total: rows.length, connections: ["ssh:thor"], indexing: false });
+      }
+      if (cmd === "timeline_page") {
+        return Promise.resolve({ rows, matched: rows.length, total: rows.length, indexing: false, unreadable: 0 });
+      }
+      return Promise.resolve();
+    });
+    render(<TimelineView sessionName="s" />);
+    expect(await screen.findByText("Showing 1 of 1")).toBeTruthy();
+
+    rows = [inputRow(DAY1), inputRow(DAY1 + 1000)];
+    act(() => handlers["timeline-appended"]!({ payload: { sessionName: "s", total: 2 } }));
+    expect(await screen.findByText("Showing 2 of 2")).toBeTruthy();
   });
 
   it("says so when the conversation of an action cannot be found", async () => {
