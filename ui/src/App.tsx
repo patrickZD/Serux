@@ -43,6 +43,7 @@ import { endedKeyAction } from "./shell/ended";
 import { reopenSerial } from "./shell/reopenSerial";
 import { useReconnect } from "./shell/useReconnect";
 import { TabBar } from "./shell/TabBar";
+import { TimelineView } from "./timeline";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
@@ -130,6 +131,9 @@ type Takers = Map<string, AttachConnection>;
 export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: string } = {}) {
   const { t } = useTranslation();
   const [devicesOpen, setDevicesOpen] = useState(false);
+  // The timeline tab (T172, DESIGN.md 3.1.21): shown instead of a terminal pane.
+  const [showTimeline, setShowTimeline] = useState(false);
+  const [timelineSession, setTimelineSession] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   // The session type dialog: open or not, and the control to give the focus back to (DESIGN.md 3.1.17).
   const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
@@ -615,6 +619,20 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // The commands that have something to run today (DESIGN.md 4.19.1). A command
   // missing here does not take its key, so the terminal still gets it.
   const selectedTab = shell.tabs.find((x) => x.connectionId === shell.selected);
+  // The active session of the selected tab's device, for the timeline tab.
+  const deviceForTimeline = selectedTab?.deviceId ?? null;
+  const activeSession = deviceForTimeline !== null
+    ? recent.find((r) => r.deviceId === deviceForTimeline)?.sessionName ?? null
+    : null;
+  // When switching to the timeline, pick up the session; when switching away, clear it.
+  const selectTimeline = useCallback(() => {
+    setShowTimeline(true);
+    setTimelineSession(activeSession);
+  }, [activeSession]);
+  const selectConnection = useCallback((id: string) => {
+    setShowTimeline(false);
+    shell.select(id);
+  }, [shell]);
   const shownKey = aiConversationKey(selectedTab);
   aiKey.current = shownKey;
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
@@ -882,25 +900,29 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       <div className="srx-shell__main">
         <TabBar
           tabs={shell.tabs}
-          selected={shell.selected}
-          onSelect={shell.select}
+          selected={showTimeline ? null : shell.selected}
+          onSelect={selectConnection}
           onMove={shell.move}
           onClose={(id) => void closing.request(id)}
           onNew={openChooser}
           aiMarks={aiMarks}
+          timelineLabel={deviceForTimeline !== null ? t("tl.tab") : undefined}
+          timelineSelected={showTimeline}
+          onSelectTimeline={deviceForTimeline !== null ? selectTimeline : undefined}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
-            session. */}
+            session. The timeline hides all terminals when selected. */}
         {shell.tabs.map((tab) => {
+          const tabHidden = showTimeline || tab.connectionId !== shell.selected;
           const ended = tab.status === "disconnected" || tab.status === "error";
           return (
           <div
             key={tab.connectionId}
             className="srx-shell__pane"
-            hidden={tab.connectionId !== shell.selected}
+            hidden={tabHidden}
             onKeyDownCapture={ended ? endedKeys(tab.connectionId, tab.kind === "local") : undefined}
           >
             <div className="srx-shell__term">
@@ -959,6 +981,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           </div>
           );
         })}
+        {showTimeline && (
+          <div className="srx-shell__pane">
+            <TimelineView sessionName={timelineSession} />
+          </div>
+        )}
         {shell.loaded && shell.tabs.length === 0 && (everOpened || config.settings.skipWelcome) && (
           <Home
             version={pkg.version}
