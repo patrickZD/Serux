@@ -223,6 +223,40 @@ fn resume_rebuild_a_compaction_block_blocks_a_cross_protocol_resume_only() {
     ));
 }
 
+const THINKING: &str = concat!(
+    r#"{"v":1,"seq":0,"ts":"2026-12-05T10:00:00.000Z","turn":1,"kind":"out","endpoint":"lab","model":"model-x","prompt_version":"0.3.1-4","body":{"messages":[{"role":"user","content":[{"type":"text","text":"why"}]}]}}"#,
+    "
+",
+    r#"{"v":1,"seq":1,"ts":"2026-12-05T10:00:01.000Z","turn":1,"kind":"in","endpoint":"lab","model":"model-x","body":{"role":"assistant","content":[{"type":"thinking","text":"look at the log first"},{"type":"text","text":"done"}]},"usage":null}"#,
+);
+
+// Maintainer 2026-12-05: the thinking was gone after a resume. It is shown again, and it is
+// never part of what is sent to the model (no signature was kept).
+#[test]
+fn resume_rebuild_a_thinking_block_comes_back_as_an_item_and_not_as_history() {
+    let r = rebuild(&lines(THINKING), &anthropic(200_000), &Identity).unwrap();
+
+    assert_eq!(r.dropped_blocks, 0, "it is known, not dropped");
+    assert_eq!(r.history.len(), 2, "the user message and the answer");
+    assert_eq!(texts(&r.history[1]), ["done"]);
+    assert_eq!(r.history[1].blocks.len(), 1, "no thinking on the wire");
+    let kinds: Vec<&str> = r
+        .items
+        .iter()
+        .map(|i| match i {
+            Item::User { .. } => "user",
+            Item::Reasoning { .. } => "reasoning",
+            Item::Assistant { .. } => "assistant",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["user", "reasoning", "assistant"]);
+    assert!(
+        r.items.iter().any(|i| matches!(i,
+        Item::Reasoning { summary, interrupted: false, .. } if summary == "look at the log first"))
+    );
+}
+
 #[test]
 fn resume_rebuild_cross_protocol_keeps_text_and_tool_round_trips() {
     let other = Target {

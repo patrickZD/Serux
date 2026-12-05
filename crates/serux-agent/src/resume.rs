@@ -372,6 +372,15 @@ impl Builder<'_> {
                     calls.push((id.clone(), items.len() - 1));
                     blocks.push(ContentBlock::ToolCall { id, name, input });
                 }
+                // Kept for display only: no signature was recorded, so it never goes back
+                // to the model (DESIGN.md 4.9.10).
+                Some("thinking") => {
+                    items.push(Item::Reasoning {
+                        item_id: self.item_id(),
+                        summary: block["text"].as_str().unwrap_or_default().to_owned(),
+                        interrupted: false,
+                    });
+                }
                 other => {
                     self.dropped_blocks += 1;
                     self.compaction |= other == Some("compaction");

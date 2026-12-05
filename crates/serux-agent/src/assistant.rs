@@ -10,6 +10,13 @@ use crate::events::{stop_reason_code, AiEvent, EventBody, Item, NoticeKind, Tool
 use crate::reduce::{end_turn, fail, notice, push_message, refused};
 use crate::state::{DraftBlock, ModelEcho, Phase, State, ToolSlot};
 
+/// `<THINKING_RECORD_MAX_BYTES>`: the most thinking text one `in` line keeps (DESIGN.md 4.9.10).
+pub(crate) const THINKING_RECORD_MAX_BYTES: usize = 64 * 1024;
+
+/// Appended where the recorded thinking was cut.
+const THINKING_CUT_NOTE: &str = "
+…（已截断）";
+
 /// Result for a call whose arguments were not valid JSON.
 const BAD_INPUT: &str = "The tool arguments were not valid JSON.";
 
@@ -163,8 +170,11 @@ fn finish(
             _ => None,
         })
         .collect();
+    let thoughts = recorded_thinking(s);
     let (message, slots) = complete_draft(s, out);
-    s.last_response = Some(message_body(&message));
+    let mut body = message_body(&message);
+    insert_thinking(&mut body, thoughts);
+    s.last_response = Some(body);
     push_message(s, message);
     let has_tools = !slots.is_empty();
     s.slots = slots;
@@ -216,6 +226,50 @@ fn complete_draft(s: &mut State, out: &mut Vec<AiEvent>) -> (WireMessage, Vec<To
         blocks,
     };
     (message, slots)
+}
+
+/// The thinking of the draft with the place each one has among the blocks `message_body`
+/// writes (signed blocks are not written, so they take no place).
+fn recorded_thinking(s: &State) -> Vec<(usize, String)> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for block in &s.draft {
+        match block {
+            DraftBlock::Thinking(id) => {
+                if let Some(Item::Reasoning { summary, .. }) =
+                    s.items.iter().rev().find(|i| i.id() == *id)
+                {
+                    out.push((at, cut_thinking(summary)));
+                }
+            }
+            DraftBlock::Opaque(_) => {}
+            _ => at += 1,
+        }
+    }
+    out
+}
+
+/// At most `THINKING_RECORD_MAX_BYTES`, cut at a character boundary and marked.
+fn cut_thinking(text: &str) -> String {
+    if text.len() <= THINKING_RECORD_MAX_BYTES {
+        return text.to_owned();
+    }
+    let mut end = THINKING_RECORD_MAX_BYTES;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{THINKING_CUT_NOTE}", &text[..end])
+}
+
+/// Put the thinking back into the `in` body at the places it had. Empty ones are not kept.
+fn insert_thinking(body: &mut Value, thoughts: Vec<(usize, String)>) {
+    let Some(blocks) = body["content"].as_array_mut() else {
+        return;
+    };
+    let kept = thoughts.into_iter().filter(|(_, t)| !t.is_empty());
+    for (added, (at, text)) in kept.enumerate() {
+        blocks.insert(at + added, json!({"type": "thinking", "text": text}));
+    }
 }
 
 fn echo(text: &str) -> Redacted {

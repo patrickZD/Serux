@@ -130,6 +130,48 @@ fn reduce_thinking_and_text_are_separate_items_and_the_signed_block_is_kept() {
     assert!(matches!(blocks[1], ContentBlock::Text(_)));
 }
 
+// Maintainer 2026-12-05: the thinking is recorded for display, in the order it was shown. It is
+// text only; the signed block stays out of the record (DESIGN.md 4.9.10).
+#[test]
+fn reduce_the_in_line_records_the_thinking_text_before_the_answer_and_no_signed_block() {
+    let mut s = streaming();
+    model(&mut s, StreamEvent::ThinkingDelta("look at ".into()));
+    model(&mut s, StreamEvent::ThinkingDelta("the log".into()));
+    model(
+        &mut s,
+        StreamEvent::OpaqueBlock(Opaque::for_tests(serde_json::json!({"type": "thinking"}))),
+    );
+    text(&mut s, "answer");
+    stop(&mut s, StopReason::EndTurn, 10);
+
+    let body = s.take_response().expect("an in line");
+
+    let blocks = body["content"].as_array().expect("blocks");
+    assert_eq!(blocks.len(), 2, "{body}");
+    assert_eq!(blocks[0]["type"], "thinking");
+    assert_eq!(blocks[0]["text"], "look at the log");
+    assert_eq!(blocks[1]["type"], "text");
+}
+
+#[test]
+fn reduce_a_very_long_thinking_is_cut_at_a_character_boundary_and_says_so() {
+    let mut s = streaming();
+    let long = "思".repeat(crate::assistant::THINKING_RECORD_MAX_BYTES);
+    model(&mut s, StreamEvent::ThinkingDelta(long));
+    text(&mut s, "answer");
+    stop(&mut s, StopReason::EndTurn, 10);
+
+    let body = s.take_response().expect("an in line");
+
+    let kept = body["content"][0]["text"].as_str().expect("text");
+    assert!(
+        kept.ends_with("…（已截断）"),
+        "{}",
+        &kept[kept.len() - 20..]
+    );
+    assert!(kept.len() <= crate::assistant::THINKING_RECORD_MAX_BYTES + 32);
+}
+
 #[test]
 fn reduce_a_failure_mid_stream_keeps_the_text_shown_and_drops_the_message() {
     let mut s = streaming();
