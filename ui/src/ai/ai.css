@@ -2493,10 +2493,17 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   cursor: pointer;
 }
 
-/* The task list the model keeps (DESIGN.md 4.9.17 (e)). */
+/*
+ * The task list the model keeps (DESIGN.md 4.9.17 (e)). Style D plus A (maintainer 2026-12-05):
+ * a raised card, square boxes, a finished task struck through, the running one in bold. A change
+ * of `data-status` moves through transitions, so the list changes as the model updates it.
+ */
 .srx-ai__todos {
-  padding: 6px 8px 4px;
-  border-top: 1px solid var(--srx-line);
+  margin: 6px 8px 4px;
+  padding: 6px 10px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
 }
 
 .srx-ai__todos-head {
@@ -2515,8 +2522,8 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   list-style: none;
 }
 
-/* One row per task: a 14px mark column, then the text on a 1.4 line. The mark is centred on
-   the first line, so a task that wraps keeps its mark at the top. */
+/* One row per task: a 14px box column, then the text on a 1.4 line. The box is centred on
+   the first line, so a task that wraps keeps its box at the top. */
 .srx-ai__todo {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
@@ -2524,54 +2531,92 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   align-items: start;
   font-size: 12px;
   line-height: 1.4;
+  color: var(--srx-fg-muted);
+  transition: color 0.25s;
 }
 
 .srx-ai__todo-mark {
+  position: relative;
   box-sizing: border-box;
   width: 14px;
   height: 14px;
   margin-top: calc((1.4em - 14px) / 2);
   border: 1.5px solid var(--srx-fg-muted);
-  border-radius: 50%;
+  border-radius: 3px;
+  transition:
+    background-color 0.25s,
+    border-color 0.25s;
 }
 
-.srx-ai__todo[data-status="in_progress"] .srx-ai__todo-mark {
-  border-color: var(--srx-accent-primary);
-  background: radial-gradient(circle, var(--srx-accent-primary) 0 3px, transparent 3.5px);
-}
-
-.srx-ai__todo[data-status="in_progress"] .srx-ai__todo-text {
-  color: var(--srx-fg-primary);
-}
-
-/* Done: a filled disc with the shared tick cut out of it (theme/tick.css). */
-.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark {
-  position: relative;
-  border-color: var(--srx-fg-muted);
-  background: var(--srx-fg-muted);
-}
-
-.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark::after {
+/* The tick sits in every box and grows from nothing when the task is finished. */
+.srx-ai__todo-mark::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: var(--srx-bg-panel);
-  -webkit-mask: var(--srx-tick-mask) center / 10px 10px no-repeat;
-  mask: var(--srx-tick-mask) center / 10px 10px no-repeat;
-}
-
-.srx-ai__todo[data-status="completed"] {
-  color: var(--srx-fg-muted);
-}
-
-.srx-ai__todo[data-status="completed"] .srx-ai__todo-text {
-  text-decoration: line-through;
-  text-decoration-color: var(--srx-line);
+  inset: -1.5px;
+  background: var(--srx-bg-raised);
+  -webkit-mask: var(--srx-tick-mask) center / 11px 11px no-repeat;
+  mask: var(--srx-tick-mask) center / 11px 11px no-repeat;
+  transform: scale(0);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .srx-ai__todo-text {
   min-width: 0;
   overflow-wrap: anywhere;
+  /* The strike is always there and only its colour changes, so it fades in on any number
+     of wrapped lines. */
+  text-decoration: line-through;
+  text-decoration-color: transparent;
+  transition: text-decoration-color 0.3s;
+}
+
+/* Running: bold, with a soft ring that breathes on the box. */
+.srx-ai__todo[data-status="in_progress"] {
+  color: var(--srx-fg-primary);
+  font-weight: 600;
+}
+
+.srx-ai__todo[data-status="in_progress"] .srx-ai__todo-mark {
+  border-color: var(--srx-accent-primary);
+  animation: srx-todo-pulse 1.8s ease-in-out infinite;
+}
+
+/* Done: a filled box with the shared tick, the text struck through. */
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark {
+  border-color: var(--srx-risk-r0);
+  background: var(--srx-risk-r0);
+}
+
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-mark::after {
+  transform: scale(1);
+}
+
+.srx-ai__todo[data-status="completed"] .srx-ai__todo-text {
+  text-decoration-color: var(--srx-fg-muted);
+}
+
+@keyframes srx-todo-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--srx-accent-primary) 45%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--srx-accent-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-ai__todo,
+  .srx-ai__todo-mark,
+  .srx-ai__todo-mark::after,
+  .srx-ai__todo-text {
+    transition: none;
+  }
+
+  .srx-ai__todo[data-status="in_progress"] .srx-ai__todo-mark {
+    animation: none;
+  }
 }
 
 /* The temporary area of /aside (DESIGN.md 4.9.17 (f)). */
@@ -2611,26 +2656,68 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 
 /* -- Suggested follow-ups (§4.9.18, T187) -------------------------------- */
 
+/* Style B: one full-width row per question, a hairline between rows, an arrow at the end. */
 .srx-ai__suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 12px;
+  margin: 0;
+  padding: 2px 12px;
+  list-style: none;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__suggestions li + li {
   border-top: 1px solid var(--srx-line);
 }
 
 .srx-ai__suggestion {
-  padding: 4px 10px;
-  border: 1px solid var(--srx-line);
-  /* T188: match the chip pill style (14px radius). */
-  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
   background: transparent;
-  color: var(--srx-fg-secondary);
+  color: var(--srx-fg-muted);
+  font: inherit;
   font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: color 0.15s;
 }
 
-.srx-ai__suggestion:hover {
-  background: var(--srx-hover);
+.srx-ai__suggestion svg {
+  flex: none;
+  opacity: 0.6;
+  transition:
+    transform 0.15s,
+    opacity 0.15s;
+}
+
+.srx-ai__suggestion:hover,
+.srx-ai__suggestion:focus-visible {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__suggestion:hover svg,
+.srx-ai__suggestion:focus-visible svg {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.srx-ai__suggestion:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-ai__suggestion,
+  .srx-ai__suggestion svg {
+    transition: none;
+  }
+
+  .srx-ai__suggestion:hover svg,
+  .srx-ai__suggestion:focus-visible svg {
+    transform: none;
+  }
 }

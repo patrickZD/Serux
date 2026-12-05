@@ -84,6 +84,7 @@ export const LUCIDE_NAMES = {
   history: "history",
   arrowDown: "arrow-down",
   arrowUp: "arrow-up",
+  arrowRight: "arrow-right",
   eye: "eye",
   eyeOff: "eye-off",
   type: "type",
@@ -250,6 +251,10 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   arrowUp: [
     ["path", {"d":"m5 12 7-7 7 7"}],
     ["path", {"d":"M12 19V5"}],
+  ],
+  arrowRight: [
+    ["path", {"d":"M5 12h14"}],
+    ["path", {"d":"m12 5 7 7-7 7"}],
   ],
   chevronUp: [
     ["path", {"d":"m18 15-6-6-6 6"}],

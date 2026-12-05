@@ -72,6 +72,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { AiPanelPreview } = await import("./preview/AiPanelPreview");
     createRoot(rootElement).render(<AiPanelPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#todo-preview")) {
+  // The task list and the suggested follow-ups, to watch the transitions. Development builds only.
+  void initI18n().then(async () => {
+    const { TodoPreview } = await import("./preview/TodoPreview");
+    createRoot(rootElement).render(<TodoPreview />);
+  });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#tabs")) {
   // The tab bar with three tabs, to try moving them. Development builds only.
   void initI18n().then(async () => {

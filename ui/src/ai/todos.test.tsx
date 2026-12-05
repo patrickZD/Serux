@@ -53,4 +53,27 @@ describe("TodoList", () => {
     const { container } = render(<TodoList todos={[]} />);
     expect(container.firstChild).toBeNull();
   });
+
+  // Style D plus A (maintainer 2026-12-05): a card, square boxes, finished tasks struck through,
+  // the running one in bold. The moving parts are CSS transitions on `data-status`, so the
+  // markup only has to carry the status and mark the running row for screen readers.
+  it("marks the running task as the current step and no other", () => {
+    render(<TodoList todos={LIST} />);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("aria-current"))).toEqual([null, "step", null]);
+  });
+
+  it("keeps the same row element when a task changes state, so the transition can run", () => {
+    const { rerender } = render(<TodoList todos={LIST} />);
+    const before = screen.getAllByRole("listitem")[2];
+    rerender(<TodoList todos={LIST.map((x) => (x.id === "c" ? { ...x, status: "completed" as const } : x))} />);
+    const after = screen.getAllByRole("listitem")[2];
+    expect(after).toBe(before);
+    expect(after?.getAttribute("data-status")).toBe("completed");
+  });
+
+  it("counts the finished tasks in the head and exposes it as progress text", () => {
+    render(<TodoList todos={LIST} />);
+    expect(screen.getByText("1/3")).toBeTruthy();
+  });
 });

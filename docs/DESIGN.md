@@ -2709,6 +2709,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 - 窗口：“当前任务”展开区按序显示各项和状态，纯文本（RL-15）。清单是模型输出，不参与任何判定（RL-04）。
 - 审计（需批准，新事件类型 `todo.updated`）：每次更新写一条，载荷 `{ conversation_id, total, pending, in_progress, completed }`，不含文字（RL-03 精神，和 `question.answered` 一致）。
 - 实现细节（T185）：（1）解析在 `tools/todo_args.rs`，逐字段手写检查，原因只写字段名不回显值；`TODO_ID_MAX_CHARS` 取 40。（2）`update_todos` 只在 `ToolScope::Full` 提供，`ReadAndWeb` 和 `InlineRun` 以 `not_offered` 拒绝。（3）执行：`tool_loop::update_todos` 先调 `TurnPort::audit_todo_updated`（只带各状态个数），成功后发 `TurnStep::TodosUpdated`，再把固定文字 `Task list updated.` 作为结果交回；审计失败时清单不变，结果为错误。（4）状态：`State.todos`，事件 `todos_changed { todos }`（整表），`Snapshot.todos`；`New` 清空。（5）恢复：`resume` 在 `close_calls` 里取最近一次成功的 `update_todos` 入参，重新过 `parse_update_todos` 后作为清单，失败或被停止的调用不改它。（6）窗口：`TodoList` 放在“当前任务”展开区的时间线上方，纯文本，状态用 `data-status` 区分；清单为空时不画。清单只在回合运行时的展开区里显示。
+- 任务清单样式（维护者 2026-12-05 选定，对照稿 `docs/mockups/todo-compare.html` 的 D 加 A）：一张淡底卡片，每项一个方框；完成的方框填绿并画勾、文字划线；进行中的文字加粗，方框描蓝并有一圈缓慢呼吸的外环，同时带 `aria-current="step"`；待办的方框为空。状态变化走过渡：方框颜色 0.25 秒，勾从无到有 0.25 秒，划线颜色淡入 0.3 秒；划线始终存在、只改颜色，所以折行的任务也能淡入。`prefers-reduced-motion` 下去掉过渡和呼吸。只改界面，不改 `update_todos`、事件和磁盘格式。
 
 **(f) `/aside` 旁路提问（F6，AC-224；命令名取代原稿的 `/btw`，维护者 2026-12-03）。** `/aside <问题>`，回合运行中和空闲时都能用。目的：在不污染主对话上下文的前提下，问一个关于当前对话的只读问题。
 
@@ -2773,6 +2774,7 @@ IDN 主机以 punycode 形式显示和打开，避免同形字假冒。
 **前端交互。**
 
 - `SuggestionBar` 组件在消息列表末尾、输入框上方渲染。每条建议是一个按钮，点击行为：直接作为用户消息发送（调 `conv.send(text)`），和在输入框里打字再按回车等效。
+- 样式（维护者 2026-12-05 选定，对照稿 `docs/mockups/followup-compare.html` 的 B）：竖排列表，每条一整行，行与行之间一条细线，右端一个向右箭头；没有标题、没有前置图标、没有胶囊边框。长问题折行，不裁切。悬停时文字变亮，箭头右移 2 px；`prefers-reduced-motion` 下不动。文字按文本画，不当 HTML（RL-15）。
 - 建议按钮在回合运行中不显示（下一轮的建议在下一轮结束后出现）。
 - 文字按纯文本显示，不渲染 Markdown 和 HTML（RL-15）。建议文字是模型输出，属不可信数据（RL-04），不据此做任何判定，只供 FAE 点击发送。
 - 颜色用 `--srx-*` 变量（RL-19），文案走 `t()`。
@@ -4353,3 +4355,4 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-05(g) | 停止通知行旁加"编辑"按钮，直接回退到最后一条消息的回退点并放回输入框（§4.9.17 (d) 停止后编辑）。纯前端，不改磁盘格式 |
 | 2026-12-02(k) | T164 实现 `ask_user`，把实现时定下的细节写回 §4.9.3、§4.9.16、§4.13.4：`PROMPT_VERSION` 为 `0.3.1-2`（`ask_user` 规则）；回答按卡片检查，不合的返回 `wrong_answer` 且卡片保持打开；`question.answered` 在 `Conversation::answer_question` 里先写后交给回合，写不进去返回 `question_audit`；`stopped` 由 `stop` 和换新对话逐张写入；`is_conversation_event` 加 `QuestionAnswered`。入参约束的数字取 §4.9.16 的初值。不改任何 RL，不新增依赖，磁盘格式沿用 2026-12-02(d) 已批准的 |
 | 2026-12-05(h) | 建议追问设计（T187，AC-225）：新增 §4.9.18。系统提示词指令让模型在回答末尾输出 `<suggested_followups>` 块，`reduce` 解析并清理显示文字，前端 `SuggestionBar` 渲染按钮。不新增模型请求、不新增审计事件、不落盘、不改任何 RL。需批准：来源方式（结构化输出标签）、触发条件、点击行为（直接发送） |
+| 2026-12-05(i) | 建议追问改为竖排列表（样式 B），任务清单改为卡片加方框、划线和状态过渡动画（样式 D 加 A），维护者 2026-12-05 从对照稿 `followup-compare.html`、`todo-compare.html` 选定；原型图 5 的追问同步，图 5 的步骤行改为和图 15 一致（行间隔 4 px、常规字重），并修了步骤图标类名和 `.term` 撞名画出黑块的原型错误。新增图标名 `arrowRight`。只改界面，不改磁盘格式、协议和任何 RL，不新增依赖。 |

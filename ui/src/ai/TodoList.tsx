@@ -20,7 +20,13 @@ export function TodoList({ todos }: { todos: readonly TodoItem[] }) {
       </header>
       <ul className="srx-ai__todos-list">
         {todos.map((todo) => (
-          <li key={todo.id} className="srx-ai__todo" data-status={todo.status} title={t(`ai.todos.${todo.status}`)}>
+          <li
+            key={todo.id}
+            className="srx-ai__todo"
+            data-status={todo.status}
+            aria-current={todo.status === "in_progress" ? "step" : undefined}
+            title={t(`ai.todos.${todo.status}`)}
+          >
             <span className="srx-ai__todo-mark" aria-hidden="true" />
             <span className="srx-ai__todo-text">{todo.content}</span>
           </li>
