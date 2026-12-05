@@ -40,7 +40,7 @@ pub struct CommandDef {
 }
 
 /// The commands with a default key (DESIGN.md 4.19).
-pub const COMMANDS: [CommandDef; 11] = [
+pub const COMMANDS: [CommandDef; 14] = [
     CommandDef {
         id: "terminal.next_tab",
         default_keys: "Ctrl+Tab",
@@ -87,6 +87,23 @@ pub const COMMANDS: [CommandDef; 11] = [
     CommandDef {
         id: "ai.stop",
         default_keys: "Escape",
+        scope: Scope::Ai,
+    },
+    // T175, DESIGN.md §3.6.2: close the current chat tab in the sidebar.
+    CommandDef {
+        id: "ai.close_chat",
+        default_keys: "Ctrl+W",
+        scope: Scope::Ai,
+    },
+    // T175, DESIGN.md §3.6.2: switch to the next/previous chat tab.
+    CommandDef {
+        id: "ai.chat_next",
+        default_keys: "Ctrl+PageDown",
+        scope: Scope::Ai,
+    },
+    CommandDef {
+        id: "ai.chat_prev",
+        default_keys: "Ctrl+PageUp",
         scope: Scope::Ai,
     },
     CommandDef {
@@ -414,6 +431,9 @@ mod tests {
                 ("ai.send_to_chat", "Ctrl+L", Scope::Terminal),
                 ("console.takeover", "Ctrl+Shift+H", Scope::Terminal),
                 ("ai.stop", "Escape", Scope::Ai),
+                ("ai.close_chat", "Ctrl+W", Scope::Ai),
+                ("ai.chat_next", "Ctrl+PageDown", Scope::Ai),
+                ("ai.chat_prev", "Ctrl+PageUp", Scope::Ai),
                 ("settings.open", "Ctrl+,", Scope::App),
                 ("palette.open", "Ctrl+K", Scope::App),
             ]
@@ -433,10 +453,16 @@ mod tests {
         assert_eq!(find("ai.send_to_chat").when, Scope::Terminal);
         assert_eq!(find("ai.stop").keys, "Escape");
         assert_eq!(find("ai.stop").when, Scope::Ai);
+        assert_eq!(find("ai.close_chat").keys, "Ctrl+W");
+        assert_eq!(find("ai.close_chat").when, Scope::Ai);
+        assert_eq!(find("ai.chat_next").keys, "Ctrl+PageDown");
+        assert_eq!(find("ai.chat_next").when, Scope::Ai);
+        assert_eq!(find("ai.chat_prev").keys, "Ctrl+PageUp");
+        assert_eq!(find("ai.chat_prev").when, Scope::Ai);
         assert_eq!(
             d.iter().filter(|x| x.command.starts_with("ai.")).count(),
-            4,
-            "ai.toggle_sidebar is registered once"
+            7,
+            "ai.* commands: toggle_sidebar, ask, send_to_chat, stop, close_chat, chat_next, chat_prev"
         );
     }
 

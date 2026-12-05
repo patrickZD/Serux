@@ -31,6 +31,7 @@ import { useRollback, type Rollback } from "./useRollback";
 import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
+import { ChatTabs } from "./ChatTabs";
 import type { ChatState } from "./chatState";
 import type { ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
@@ -551,10 +552,18 @@ export function AiPanel(props: AiPanelProps) {
         mode={props.mode ?? null}
         onMode={props.onMode}
       />
-      <ChatTag
-        conv={conv}
-        place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
-      />
+      {props.store !== undefined ? (
+        <ChatTabs
+          store={props.store}
+          conv={conv}
+          place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
+        />
+      ) : (
+        <ChatTag
+          conv={conv}
+          place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
+        />
+      )}
       {conv.noEndpoint ? (
         <NoEndpoint onOpenSettings={props.onOpenSettings} />
       ) : (

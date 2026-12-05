@@ -30,9 +30,10 @@ export interface ApprovalCardData {
 
 /**
  * A card as the backend sends it (`OpenCard`): with the key of the tab it belongs to, a
- * connection id, or `null` for the general conversation (ADR-0062 B7).
+ * connection id, or `null` for the general conversation (ADR-0062 B7), and the chat handle
+ * within the tab (T173).
  */
-export type OpenCard = { key: string | null } & ApprovalCardData;
+export type OpenCard = { key: string | null; chat: number | null } & ApprovalCardData;
 
 export type ApprovalEvent =
   | ({ kind: "open" } & OpenCard)

@@ -37,6 +37,7 @@ const approval = (key: string | null, actionId: string): OpenCard => ({
   rollback: null,
   dirty: false,
   canRemember: true,
+  chat: null,
 });
 
 const card: ReferenceCard = {

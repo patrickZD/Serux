@@ -1077,6 +1077,19 @@
       }
     },
     "contextNew": "Start a new conversation",
+    "chatTabs": {
+      "newChat": "New chat",
+      "closeChat": "Close chat",
+      "tabFull": "Maximum number of chats reached",
+      "untitled": "New chat"
+    },
+    "chatMark": {
+      "idle": "Idle",
+      "running": "Running",
+      "done": "Done",
+      "waiting": "Waiting for you",
+      "error": "Failed"
+    },
     "rollback": {
       "title": "Roll back to here",
       "messages": "{{count}} message(s) after",

@@ -34,6 +34,7 @@ const open = (over: Partial<Extract<ApprovalEvent, { kind: "open" }>> = {}): App
   rollback: null,
   dirty: false,
   canRemember: true,
+  chat: null,
   ...over,
 });
 

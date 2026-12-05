@@ -3887,6 +3887,7 @@ describe("App AI conversation per tab (ADR-0062)", () => {
       rollback: null,
       dirty: false,
       canRemember: true,
+      chat: null,
     };
 
     act(() => fake.emitApproval({ kind: "open", key: com, ...card }));

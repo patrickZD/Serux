@@ -3,12 +3,23 @@
 // conversation. Each key has its own event stream, attached the first time the
 // key is shown and kept while the tab exists, so a tab that is not shown still
 // follows its turn. Chat items only: terminal bytes never come here.
+//
+// T173/T175: a serial or SSH key may hold up to MAX_OPEN_CHATS conversations,
+// each identified by a ChatHandle (u32 from the backend). The general conversation
+// (key `null`) has only one. `get(key)` returns the *current* chat; callers that
+// need a specific chat use `getChat(key, handle)`.
 import type { AiApi, AiEvent, ConvKey, OpErrorCode, QueuedMessage, StopItem } from "./api";
 import type { ApprovalAnswer, ApprovalCardData } from "./approval";
 import { createApprovalFeed } from "./approvalFeed";
 import { applyEvent, fromSnapshot, isRunning, type ChatState } from "./chatState";
 import type { Choice } from "./feedback";
 import type { ReferenceCard } from "./references";
+
+/** Backend-assigned handle for one chat within a tab group (T173). */
+export type ChatHandle = number;
+
+/** Maximum open chats per terminal tab (DESIGN.md §3.6.2). */
+export const MAX_OPEN_CHATS = 8;
 
 /** What the window keeps for one key. */
 export interface ConversationView {
@@ -59,6 +70,21 @@ export interface ConversationStore {
   close: (key: string) => Promise<void>;
   /** The window goes away: every stream is released and no conversation is closed. */
   dispose: () => void;
+
+  // -- Multi-chat per tab (T173/T175, DESIGN.md §3.6.2) ----------------------
+
+  /** The handles of the chats open in `key`, in order. Empty for the general conversation (one chat, no tabs). */
+  chatHandles: (key: ConvKey) => readonly ChatHandle[];
+  /** The handle of the chat the person sees in `key`. */
+  currentChat: (key: ConvKey) => ChatHandle | null;
+  /** Open a new chat in `key` via the backend; resolves to its handle, or rejects when full. */
+  openChat: (key: ConvKey) => Promise<ChatHandle>;
+  /** Switch the person's view to `handle` within `key`. */
+  switchChat: (key: ConvKey, handle: ChatHandle) => void;
+  /** Close one chat within `key`: stop it, release its stream, keep the conversation in the history. */
+  closeChat: (key: ConvKey, handle: ChatHandle) => Promise<void>;
+  /** The view of a specific chat by handle. */
+  getChat: (key: ConvKey, handle: ChatHandle) => ConversationView;
 }
 
 const EMPTY: ConversationView = {
@@ -73,6 +99,39 @@ const EMPTY: ConversationView = {
 
 /** What the dot after a tab's name says of its conversation; `null` draws no dot. */
 export type ConversationMark = "running" | "waiting" | null;
+
+/**
+ * Five-state mark for a chat tab (DESIGN.md §3.6.2).
+ * - idle: nothing happening
+ * - running: model is streaming or tools are executing (blue pulsing)
+ * - done: turn just completed, not yet viewed (green)
+ * - waiting: approval/question/user-action card pending (orange)
+ * - error: last action failed or was rejected (red)
+ */
+export type ChatMark = "idle" | "running" | "done" | "waiting" | "error";
+
+/** Compute the five-state mark for one chat view. */
+export function chatMark(view: ConversationView): ChatMark {
+  const running = view.chat !== null && isRunning(view.chat);
+  const asking =
+    running &&
+    (view.chat?.items ?? []).some(
+      (x) => x.kind === "tool_call" && x.state === "asking",
+    );
+  if (view.approvals.length > 0 || asking) {
+    return "waiting";
+  }
+  if (running) {
+    return "running";
+  }
+  if (view.chat?.outcome === "failed") {
+    return "error";
+  }
+  if (view.chat?.outcome === "completed") {
+    return "done";
+  }
+  return "idle";
+}
 
 /**
  * The state of a tab's conversation for its dot (ADR-0062 B7): `waiting` while an approval card,
@@ -311,29 +370,59 @@ export function createConversationStore(api: AiApi): ConversationStore {
       book,
       key,
       {
-      // A missing event: attach again for a new snapshot, releasing the old stream first.
       resync: () => {
         release(key);
         attach(key);
       },
-      // Without a snapshot the panel stays empty; showing the key again tries again.
       failed: () => {
         if (streams.get(key) === stream) {
           streams.delete(key);
         }
       },
-      // The cards still open for the key, so they survive a reload of the window.
       attached: () => {
         cards.reload(key, () => streams.get(key) === stream);
         reloadRatings(key);
       },
-      // Another conversation behind the key: its ratings are read, the old ones are gone.
       replaced: () => reloadRatings(key),
       },
       keptOf(key),
     );
     streams.set(key, stream);
   };
+
+  // -- Multi-chat group tracker (T173/T175, DESIGN.md §3.6.2) ----------------
+  // For each connection key, the handles of the open chats and which is current.
+  // The general conversation (key `null`) has no group: it is always one chat.
+  // Handle 0 is the first chat of a key (the one `ensure` creates); additional
+  // handles come from `openChat` via the backend.
+  interface ChatGroup {
+    handles: ChatHandle[];
+    current: ChatHandle;
+  }
+  const groups = new Map<string, ChatGroup>();
+
+  // Composite key for a specific chat handle within a tab.
+  const chatKey = (key: ConvKey, handle: ChatHandle): ConvKey => {
+    if (key === null || handle === 0) return key;
+    return `${key}\0${handle}`;
+  };
+
+  // The group of `key`, or a default single-chat group.
+  const groupOf = (key: ConvKey): ChatGroup | null => {
+    if (key === null) return null;
+    return groups.get(key) ?? null;
+  };
+
+  // Ensure the group exists for a keyed tab with its first chat (handle 0).
+  const ensureGroup = (key: string): ChatGroup => {
+    let g = groups.get(key);
+    if (g === undefined) {
+      g = { handles: [0], current: 0 };
+      groups.set(key, g);
+    }
+    return g;
+  };
+
   return {
     api,
     ensure: (key) => {
@@ -341,10 +430,26 @@ export function createConversationStore(api: AiApi): ConversationStore {
       if (!streams.has(key)) {
         attach(key);
       }
+      // Track the group for keyed tabs.
+      if (key !== null) {
+        ensureGroup(key);
+      }
     },
-    get: book.get,
+    get: (key) => {
+      // Return the current chat's view.
+      const g = groupOf(key);
+      if (g === null || g.current === 0) return book.get(key);
+      return book.get(chatKey(key, g.current));
+    },
     subscribe: book.subscribe,
-    patch: book.patch,
+    patch: (key, change) => {
+      const g = groupOf(key);
+      if (g === null || g.current === 0) {
+        book.patch(key, change);
+      } else {
+        book.patch(chatKey(key, g.current), change);
+      }
+    },
     keepCards: (key, id, list) => {
       if (list.length > 0) {
         keptOf(key).set(id, list);
@@ -354,15 +459,116 @@ export function createConversationStore(api: AiApi): ConversationStore {
     rate,
     reloadRatings,
     close: async (key) => {
-      // The tab is going either way; a failed close leaves nothing for the window to do.
       await api.close(key).catch(() => undefined);
       kept.delete(key);
+      // Release all chats of this key's group.
+      const g = groups.get(key);
+      if (g !== undefined) {
+        for (const h of g.handles) {
+          const ck = chatKey(key, h);
+          release(ck);
+          book.drop(ck);
+        }
+        groups.delete(key);
+      }
       release(key);
       book.drop(key);
     },
     dispose: () => {
       cards.stop();
       [...streams.keys()].forEach(release);
+    },
+
+    // -- Multi-chat methods ---------------------------------------------------
+
+    chatHandles: (key) => {
+      if (key === null) return [];
+      const g = groupOf(key);
+      return g?.handles ?? [];
+    },
+
+    currentChat: (key) => {
+      if (key === null) return null;
+      const g = groupOf(key);
+      return g?.current ?? null;
+    },
+
+    openChat: async (key) => {
+      if (key === null) {
+        throw new Error("general conversation has no multi-chat");
+      }
+      const handle = await api.openChat(key);
+      const g = ensureGroup(key);
+      g.handles.push(handle);
+      g.current = handle;
+      // Attach the new chat's event stream. The backend uses the same key
+      // but the events go to the chat-specific slot through the handle.
+      const ck = chatKey(key, handle);
+      if (!streams.has(ck)) {
+        const stream = openStream(
+          api,
+          book,
+          key, // The backend key (connection id); events are routed here.
+          {
+            resync: () => {
+              release(ck);
+              // Re-attach to the same chat-key slot.
+              streams.delete(ck);
+            },
+            failed: () => streams.delete(ck),
+            attached: () => {
+              cards.reload(key, () => streams.has(ck));
+            },
+            replaced: () => undefined,
+          },
+          keptOf(ck),
+        );
+        streams.set(ck, stream);
+      }
+      book.subscribe(() => {})(); // trigger a re-render
+      return handle;
+    },
+
+    switchChat: (key, handle) => {
+      if (key === null) return;
+      const g = groupOf(key);
+      if (g !== null && g.handles.includes(handle)) {
+        g.current = handle;
+        // Notify listeners so the panel re-renders with the new current chat.
+        book.patch(chatKey(key, handle), {});
+      }
+    },
+
+    closeChat: async (key, handle) => {
+      if (key === null) return;
+      const g = groups.get(key);
+      if (g === undefined) return;
+      const idx = g.handles.indexOf(handle);
+      if (idx === -1) return;
+
+      // Stop and release this chat.
+      const ck = chatKey(key, handle);
+      await api.stop(key, false, handle).catch(() => undefined);
+      release(ck);
+      book.drop(ck);
+      kept.delete(ck);
+
+      g.handles.splice(idx, 1);
+      if (g.handles.length === 0) {
+        // Last chat closed: re-create with a fresh handle 0.
+        g.handles.push(0);
+        g.current = 0;
+      } else if (g.current === handle) {
+        // Switch to the nearest remaining chat.
+        g.current = g.handles[Math.min(idx, g.handles.length - 1)] ?? 0;
+      }
+      // Trigger re-render.
+      book.patch(chatKey(key, g.current), {});
+    },
+
+    getChat: (key, handle) => {
+      const ck = chatKey(key, handle);
+      return book.get(ck);
     },
   };
 }

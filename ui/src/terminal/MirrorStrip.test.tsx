@@ -40,6 +40,7 @@ const card = (callId: string, channel = "exec"): ApprovalEvent => ({
   rollback: null,
   dirty: false,
   canRemember: false,
+  chat: null,
 });
 
 function output(callId: string, text: string, connectionId = CONN): ExecOutput {

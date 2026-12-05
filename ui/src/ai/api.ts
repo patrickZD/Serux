@@ -345,6 +345,8 @@ export interface AiApi {
     confirmedImages?: string[],
     /** The Skill the person chose with `/<name>`; its file goes with this one message (DESIGN.md 4.9.16). */
     skill?: string,
+    /** The chat handle within the tab (T173); absent targets the current chat. */
+    chat?: number,
   ) => Promise<void>;
   /**
    * A message typed while a turn runs: it waits in the backend and goes to the model at the
@@ -371,17 +373,19 @@ export interface AiApi {
    * Stop the turn. With `interrupt` the running command also gets Ctrl-C. Resolves to the list
    * of the turn's actions, empty when it had none (T142).
    */
-  stop: (key: ConvKey, interrupt?: boolean) => Promise<StopItem[]>;
+  stop: (key: ConvKey, interrupt?: boolean, chat?: number) => Promise<StopItem[]>;
   retry: (key: ConvKey) => Promise<void>;
   continueSteps: (key: ConvKey) => Promise<void>;
-  switchEndpoint: (key: ConvKey, endpointId: string) => Promise<void>;
-  newChat: (key: ConvKey) => Promise<void>;
+  switchEndpoint: (key: ConvKey, endpointId: string, chat?: number) => Promise<void>;
+  newChat: (key: ConvKey, chat?: number) => Promise<void>;
+  /** Open a new chat in the tab of `key` (T173). Returns the chat handle. */
+  openChat: (key: ConvKey) => Promise<number>;
   /** The person's answer to the question on the card of `callId`. */
-  answerWeb: (key: ConvKey, callId: string, answer: WebAnswer) => Promise<void>;
+  answerWeb: (key: ConvKey, callId: string, answer: WebAnswer, chat?: number) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
-  answerUserAction: (key: ConvKey, callId: string, done: boolean, text: string) => Promise<void>;
+  answerUserAction: (key: ConvKey, callId: string, done: boolean, text: string, chat?: number) => Promise<void>;
   /** The person's reply to the `ask_user` card of `callId` (DESIGN.md 4.9.16). */
-  answerQuestion: (key: ConvKey, callId: string, reply: QuestionReply) => Promise<void>;
+  answerQuestion: (key: ConvKey, callId: string, reply: QuestionReply, chat?: number) => Promise<void>;
   /**
    * The tab of `key` closed (`ai_close`): its conversation stops and is dropped; the record stays
    * in the history. Safe to call again.
@@ -472,7 +476,7 @@ export const liveAiApi: AiApi = {
   enqueue: (key, text, refs, confirmLarge = false, confirmedImages = []) =>
     op<number>("ai_enqueue", { key, text, refs, confirmLarge, confirmedImages }),
   unqueue: (key, id) => op("ai_unqueue", { key, id }),
-  send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) =>
+  send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill, chat) =>
     op("ai_send", {
       key,
       ...(device === null ? {} : { device }),
@@ -481,6 +485,7 @@ export const liveAiApi: AiApi = {
       confirmLarge,
       confirmedImages,
       ...(skill === undefined ? {} : { skill }),
+      ...(chat === undefined ? {} : { chat }),
     }),
   skills: () => invoke<SkillView[]>("ai_skills"),
   preview: async (key, device, text, refs) => {
@@ -490,20 +495,25 @@ export const liveAiApi: AiApi = {
       throw asPreviewFailure(reason);
     }
   },
-  stop: async (key, interrupt = false) => {
+  stop: async (key, interrupt = false, chat?) => {
     try {
-      return await invoke<StopItem[]>("ai_stop", { key, interrupt });
+      return await invoke<StopItem[]>("ai_stop", { key, interrupt, ...(chat === undefined ? {} : { chat }) });
     } catch (reason) {
       throw asOpError(reason);
     }
   },
   retry: (key) => op("ai_retry", { key }),
   continueSteps: (key) => op("ai_continue", { key }),
-  switchEndpoint: (key, endpointId) => op("ai_switch_endpoint", { key, endpointId }),
-  newChat: (key) => op("ai_new", { key }),
-  answerWeb: (key, callId, answer) => op("ai_answer_web", { key, callId, answer }),
-  answerUserAction: (key, callId, done, text) => op("ai_answer_user_action", { key, callId, done, text }),
-  answerQuestion: (key, callId, reply) => op("ai_answer_question", { key, callId, reply }),
+  switchEndpoint: (key, endpointId, chat?) =>
+    op("ai_switch_endpoint", { key, endpointId, ...(chat === undefined ? {} : { chat }) }),
+  newChat: (key, chat?) => op("ai_new", { key, ...(chat === undefined ? {} : { chat }) }),
+  openChat: (key) => op<number>("ai_open_chat", { key }),
+  answerWeb: (key, callId, answer, chat?) =>
+    op("ai_answer_web", { key, callId, answer, ...(chat === undefined ? {} : { chat }) }),
+  answerUserAction: (key, callId, done, text, chat?) =>
+    op("ai_answer_user_action", { key, callId, done, text, ...(chat === undefined ? {} : { chat }) }),
+  answerQuestion: (key, callId, reply, chat?) =>
+    op("ai_answer_question", { key, callId, reply, ...(chat === undefined ? {} : { chat }) }),
   feedback: (key, itemId, { state, tags, note }) => op("ai_feedback", { key, itemId, state, tags, note }),
   feedbackList: (key) => invoke<Rating[]>("ai_feedback_list", { key }),
   close: (key) => op("ai_close", { key }),
@@ -549,6 +559,7 @@ export const liveInlineApi: AiApi = {
   continueSteps: notInline,
   switchEndpoint: (_key, endpointId) => op("inline_switch_endpoint", { endpointId }),
   newChat: () => op("inline_new", {}),
+  openChat: notInline,
   answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
   answerUserAction: notInline,
   answerQuestion: notInline,

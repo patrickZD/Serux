@@ -227,12 +227,14 @@ type ConversationOps =
   | "feedback"
   | "feedbackList"
   | "close"
+  | "openChat"
   | "failNext"
   | "setStopList";
 
 /** The operations on one key's conversation. `close` drops it: the key opened again is a new one. */
 function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void): Pick<FakeAi, ConversationOps> {
   const call = caller(rec, of);
+  let nextChatHandle = 0;
   return {
     send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) => {
       rec.sentImages.push(confirmedImages);
@@ -269,6 +271,11 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     close: async (key) => {
       rec.closed.push(key);
       drop(key);
+    },
+    openChat: async (_key) => {
+      rec.calls.push("openChat");
+      rec.keyedCalls.push({ key: _key, call: "openChat" });
+      return ++nextChatHandle;
     },
     failNext: (code, key = null) => {
       of(key).failure = code;
@@ -339,7 +346,7 @@ function approvalPart(
       open = open.filter((c) => c.actionId !== event.actionId);
       const [card] = applyApproval([], event);
       if (card !== undefined) {
-        open.push({ key: event.key, ...card });
+        open.push({ key: event.key, chat: event.kind === "open" ? event.chat : null, ...card });
       }
       handlers.forEach((h) => h(event));
     },

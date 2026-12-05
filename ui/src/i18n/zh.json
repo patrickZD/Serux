@@ -1077,6 +1077,19 @@
       }
     },
     "contextNew": "开始新对话",
+    "chatTabs": {
+      "newChat": "新对话",
+      "closeChat": "关闭对话",
+      "tabFull": "对话数量已达上限",
+      "untitled": "新对话"
+    },
+    "chatMark": {
+      "idle": "空闲",
+      "running": "运行中",
+      "done": "已完成",
+      "waiting": "等你处理",
+      "error": "失败"
+    },
     "rollback": {
       "title": "回退到此",
       "messages": "之后的消息 {{count}} 条",

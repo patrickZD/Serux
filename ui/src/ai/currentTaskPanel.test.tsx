@@ -38,6 +38,7 @@ const card = (callId: string, risk: string): ApprovalEvent => ({
   rollback: null,
   dirty: false,
   canRemember: false,
+  chat: null,
 });
 
 beforeEach(async () => {

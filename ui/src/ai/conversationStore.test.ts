@@ -183,6 +183,7 @@ const openCard = (key: string | null, actionId: string): OpenCard => ({
   rollback: null,
   dirty: false,
   canRemember: true,
+  chat: null,
 });
 
 const ids = (cards: readonly { actionId: string }[]) => cards.map((c) => c.actionId);
