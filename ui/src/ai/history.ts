@@ -121,13 +121,14 @@ export function agoLabel(iso: string, now: Date): AgoLabel | null {
 export const HUE_COUNT = 6;
 
 /**
- * The hue of a device in the list, 0 to 5. The same device gets the same hue in every
- * row and every session, so a person finds "their" device's conversations by colour.
- * FNV-1a over the lower-cased id: no state, no table to keep in step with the devices.
+ * The hue of a conversation in the list, 0 to 5, from its id. A conversation keeps its hue in
+ * every session, and two conversations of one device are told apart by it. Six hues cannot
+ * separate every pair: the title and the time still decide. FNV-1a over the lower-cased id:
+ * no state, no table to keep.
  */
-export function hueOf(deviceId: string): number {
+export function hueOf(id: string): number {
   let hash = 0x811c9dc5;
-  for (const ch of deviceId.toLowerCase()) {
+  for (const ch of id.toLowerCase()) {
     hash = Math.imul(hash ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
   }
   return hash % HUE_COUNT;

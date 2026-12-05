@@ -119,7 +119,7 @@
   color: var(--srx-fg-primary);
 }
 
-/* One hue per device (hueOf in history.ts), from the six tag colours, which are
+/* One hue per conversation (hueOf in history.ts), from the six tag colours, which are
    checked at 4.5:1 on the panel and on a selected row in both themes. */
 .srx-hist__hue-0 {
   --hue: var(--srx-tag-violet);

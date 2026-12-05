@@ -167,10 +167,10 @@ describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
     expect(tip).not.toContain("Model:");
   });
 
-  it("writes a title in the hue of its device: the same device always the same hue, and a conversation with none still has one", async () => {
+  it("writes a title in the hue of its own conversation, whatever its device (maintainer 2026-12-05)", async () => {
     const api = createFakeHistory([
       listItem({ id: "a", title: "first on d1", deviceIds: ["d1"] }),
-      listItem({ id: "b", title: "second on d1", deviceIds: ["d1", "d2"] }),
+      listItem({ id: "b", title: "second on d1", deviceIds: ["d1"] }),
       listItem({ id: "c", title: "no device", deviceIds: [] }),
     ]);
     await mount(api);
@@ -178,18 +178,21 @@ describe("history list (DESIGN.md 4.9.13, AC-96)", () => {
     const hue = (row: HTMLElement | undefined) =>
       [...(row?.querySelector(".srx-hist__title")?.classList ?? [])].find((n) => n.startsWith("srx-hist__hue-"));
 
-    expect(hue(a)).toMatch(/^srx-hist__hue-[0-5]$/);
-    expect(hue(b)).toBe(hue(a));
-    // Every row is marked; one without a device takes its hue from its own id (maintainer 2026-11-27).
-    expect(hue(c)).toMatch(/^srx-hist__hue-[0-5]$/);
+    expect(hue(a)).toBe(`srx-hist__hue-${hueOf("a")}`);
+    expect(hue(b)).toBe(`srx-hist__hue-${hueOf("b")}`);
+    // A conversation with no device is marked the same way.
+    expect(hue(c)).toBe(`srx-hist__hue-${hueOf("c")}`);
   });
 
-  it("gives a conversation with no device the same hue every time", async () => {
-    const api = createFakeHistory([listItem({ id: "same-id", title: "no device", deviceIds: [] })]);
+  it("gives two conversations of one device different hues when their ids hash apart", async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `conv-${i}`);
+    const api = createFakeHistory(ids.map((id) => listItem({ id, title: id, deviceIds: ["n210"] })));
     await mount(api);
-    const row = (await screen.findAllByRole("option"))[0] as HTMLElement;
-    const hue = [...(row.querySelector(".srx-hist__title")?.classList ?? [])].find((n) => n.startsWith("srx-hist__hue-"));
-    expect(hue).toBe(`srx-hist__hue-${hueOf("same-id")}`);
+    const rowsNow = (await screen.findAllByRole("option")) as HTMLElement[];
+    const used = new Set(
+      rowsNow.map((r) => [...(r.querySelector(".srx-hist__title")?.classList ?? [])].find((n) => n.startsWith("srx-hist__hue-"))),
+    );
+    expect(used.size).toBeGreaterThanOrEqual(3);
   });
 
   it("starts on the current device when there is one, and on all conversations otherwise", async () => {

@@ -55,10 +55,9 @@ export function HistoryRow(props: {
   const ago = agoLabel(item.updatedAt, props.now);
   const title = item.unreadable ? item.id : item.title === "" ? t("history.untitled") : item.title;
   const details = rowDetails(item, title, props.deviceName, t);
-  // Every readable row is marked: with its first device's hue, or, with no device, one taken from its own id.
-  // A row that cannot be read keeps the plain text colour.
-  const key = item.unreadable ? undefined : (item.deviceIds[0] ?? item.id);
-  const titleClass = key === undefined ? "srx-hist__title" : `srx-hist__title srx-hist__hue-${hueOf(key)}`;
+  // Every readable row has the hue of its own conversation id, so neighbours of one device differ
+  // (maintainer 2026-12-05). The device is in the tooltip. A row that cannot be read keeps the plain colour.
+  const titleClass = item.unreadable ? "srx-hist__title" : `srx-hist__title srx-hist__hue-${hueOf(item.id)}`;
   return (
     <div
       id={props.id}
