@@ -168,7 +168,6 @@
   "shell": {
     "mode": {
       "label": "Mode",
-      "button": "Permission mode: {{mode}}",
       "noDevice": "No device for the AI to act on in this tab",
       "observe": "observe",
       "ask": "ask",
@@ -890,8 +889,7 @@
       "longCut": "Long; showing the start and the end"
     },
     "step": {
-      "readLines": "Read terminal · {{name}} · last {{count}} lines",
-      "readScreen": "Read terminal · {{name}} · screen",
+      "read": "Read terminal · {{name}}",
       "readBare": "Read terminal",
       "readRunning": "Reading terminal · {{name}}",
       "search": "Search terminal · {{name}} · {{pattern}}",

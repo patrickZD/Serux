@@ -168,7 +168,6 @@
   "shell": {
     "mode": {
       "label": "权限",
-      "button": "权限模式：{{mode}}",
       "noDevice": "这个标签没有 AI 可操作的设备",
       "observe": "只读",
       "ask": "单次确认",
@@ -890,8 +889,7 @@
       "longCut": "内容较长，只显示开头和结尾"
     },
     "step": {
-      "readLines": "读取终端 · {{name}} · 最近 {{count}} 行",
-      "readScreen": "读取终端 · {{name}} · 当前屏幕",
+      "read": "读取终端 · {{name}}",
       "readBare": "读取终端",
       "readRunning": "正在读取终端 · {{name}}",
       "search": "搜索终端 · {{name}} · {{pattern}}",

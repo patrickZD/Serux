@@ -24,6 +24,8 @@ const LOCAL_LINES = [
   { id: "first", text: "Reply from 192.0.2.1: time<1ms" },
   { id: "second", text: "Reply from 192.0.2.1: time<1ms" },
 ];
+// A made-up Skill command, shell input and not interface text.
+const SKILL_COMMAND = "/net-debug";
 const KEPT_LINE = "ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123";
 
 function Log({ tail }: { tail?: boolean }) {
@@ -265,7 +267,7 @@ function SkillArt() {
   const { t } = useTranslation();
   return (
     <div className="srx-wn-art srx-wn-art--column">
-      <div className="srx-wn-art__search srx-wn-art__mono">/net-debug</div>
+      <div className="srx-wn-art__search srx-wn-art__mono">{SKILL_COMMAND}</div>
       <div className="srx-wn-art__row">
         <span className="srx-wn-art__ok">
           <Icon name="check" size={13} />

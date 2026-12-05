@@ -26,65 +26,12 @@ describe("Toolstrip (AC-179, DESIGN.md 3.7)", () => {
     expect(screen.queryByText(/^Current:/)).toBeNull();
   });
 
-  // Maintainer 2026-12-04: the permission button is shown only for a tab with a device. On the
-  // welcome page and the home page it was greyed ("no device for the AI to act on"), which read as
-  // a disabled control in the corner of a screen where nothing can be set; it is simply not drawn.
-  it("has no permission button without a device", () => {
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode={null} onMode={() => {}} />);
-
-    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
-  });
-
-  it("has no permission button when the app gives it no way to change one", () => {
+  // The permission mode is set in the AI panel only (maintainer 2026-12-05): the strip had a
+  // second control for the same setting right above it.
+  it("has no permission button, with or without a device", () => {
     render(<Toolstrip onNew={() => {}} onDevices={() => {}} />);
 
-    expect(screen.queryByRole("button", { name: /Permission mode/ })).toBeNull();
-  });
-
-  it("shows the permission mode all the time and opens a list of the three modes with the current one ticked", () => {
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={() => {}} />);
-
-    const button = screen.getByRole("button", { name: "Permission mode: ask" });
-    expect(button.textContent).toContain("ask");
-    fireEvent.click(button);
-
-    const items = screen.getAllByRole("menuitemradio");
-    expect(items.map((i) => i.textContent)).toEqual(["observe", "ask", "auto"]);
-    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
-  });
-
-  it("draws the tick of the current mode as an icon in its own slot, as the mockup's `.mk` does", () => {
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
-
-    const items = screen.getAllByRole("menuitemradio");
-    // Every row has the slot, so the names line up; only the current one has the icon in it.
-    expect(items.map((i) => i.querySelector(".srx-menu__mk") !== null)).toEqual([true, true, true]);
-    expect(items.map((i) => i.querySelector(".srx-menu__mk [data-icon='check']") !== null)).toEqual([false, true, false]);
-  });
-
-  it("sets the mode that was picked, closes the list, and ignores a pick of the current one", () => {
-    const onMode = vi.fn();
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="ask" onMode={onMode} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "ask" }));
-    expect(onMode).not.toHaveBeenCalled();
-    expect(screen.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Permission mode: ask" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "observe" }));
-    expect(onMode).toHaveBeenCalledWith("observe");
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("closes the list on Escape", () => {
-    render(<Toolstrip onNew={() => {}} onDevices={() => {}} mode="auto" onMode={() => {}} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Permission mode: auto" }));
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Permission/ })).toBeNull();
   });
 
   it("calls back for both buttons", () => {

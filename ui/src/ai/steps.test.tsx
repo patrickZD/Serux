@@ -98,7 +98,7 @@ describe("a terminal read as a step row", () => {
 
     expect(row().classList.contains("srx-ai__stp--term")).toBe(true);
     expect(row().querySelector("svg[data-icon='terminal']")).not.toBeNull();
-    expect(label()).toBe("Read terminal · COM5 · last 128 lines");
+    expect(label()).toBe("Read terminal · COM5");
     expect(row().querySelector("svg[data-icon='stepCheck']")).not.toBeNull();
   });
 
@@ -113,13 +113,13 @@ describe("a terminal read as a step row", () => {
   it("names the connection by its id without the kind when its tab is gone", () => {
     show(chat([read({ input: '{"connection":"com:orin-b-com","view":"lines"}' })]));
 
-    expect(label()).toBe("Read terminal · orin-b-com · last 128 lines");
+    expect(label()).toBe("Read terminal · orin-b-com");
   });
 
   it("says the screen was read for the screen view", () => {
     show(chat([read({ input: '{"connection":"com:com5","view":"screen"}', summary: "30 行" })]));
 
-    expect(label()).toBe("Read terminal · COM5 · screen");
+    expect(label()).toBe("Read terminal · COM5");
   });
 
   it("is folded when done and opens to what went back to the model, as text", () => {
@@ -207,7 +207,7 @@ describe("a step that is running", () => {
 
     again(chat([read()], true));
 
-    expect(label()).toBe("Read terminal · COM5 · last 128 lines");
+    expect(label()).toBe("Read terminal · COM5");
     expect(row().getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
@@ -384,7 +384,7 @@ describe("a restored conversation", () => {
     });
     show(state, { names: false });
 
-    expect(label()).toBe("Read terminal · com5 · last 200 lines");
+    expect(label()).toBe("Read terminal · com5");
     fireEvent.click(row());
     expect(screen.getByText("stored text")).toBeTruthy();
   });

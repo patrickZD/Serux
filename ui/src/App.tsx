@@ -905,8 +905,6 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       />
       <RecoveryNotice />
       <Toolstrip
-        mode={permission.mode}
-        onMode={permission.choose}
         onNew={openChooser}
         newRef={toolNewRef}
         devicesRef={toolDevicesRef}

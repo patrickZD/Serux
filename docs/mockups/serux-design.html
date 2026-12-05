@@ -29,7 +29,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Segoe U
 /* Everything the user can click shows a hand, except the menu bar and its menus, which
    keep the default arrow like native menus. Plain text, labels, tag pills and table
    headers keep the default too. Disabled buttons show a not-allowed cursor. */
-.wbtn,.iconbtn,.pmode,.ts-pmode,.send,.dev,.tab,.chip,.pm,.rclose,.qcard,
+.wbtn,.iconbtn,.pmode,.send,.dev,.tab,.chip,.pm,.rclose,.qcard,
 button,select,.model-switch,.act>*,.seg span,.nf .ports .r:not(.h){cursor:pointer}
 button:disabled{cursor:not-allowed}
 .demobar{display:flex;gap:8px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line);align-items:center}
@@ -355,13 +355,9 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .kbd2{display:inline-block;background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:1px 6px;margin:0 1px;font:11px/1 "Cascadia Mono","Consolas",monospace;color:var(--text);min-width:16px;text-align:center}
 /* Session toolbar strip under the menu */
 .toolstrip{display:flex;align-items:stretch;gap:0;background:var(--panel);border-bottom:1px solid var(--line);padding:0 8px;overflow-x:auto;overflow-y:hidden}
-.ts-pmode{display:inline-flex;align-items:center;gap:6px;padding:0 10px;margin-left:8px;border-left:1px solid var(--line);font-size:11.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
-.ts-pmode .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 22%,transparent)}
-.ts-pmode:hover,.ts-pmode.open{color:var(--text)}
 .dd .it .mk{display:inline-flex;justify-content:center;width:14px;margin-right:-8px;color:var(--accent)}.dd .it .mk svg{width:13px;height:13px;stroke-width:2.5}.dd .it.on{color:var(--text)}
 /* Items that carry their own check mark (.mk) do not also get the menu-bar check. */
 .dd .it:has(> .mk)::before,.dd .it.on:has(> .mk)::before{content:none;width:0;margin:0}
-.ts-pmode b{color:var(--warn);font-weight:600}
 .toolstrip .tbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 12px;min-width:68px;color:var(--text);cursor:pointer;border-right:1px solid var(--line);font-size:11px}
 .toolstrip .tbtn:hover{background:var(--panel2);color:var(--accent)}
 .toolstrip .tbtn svg{width:22px;height:22px}
@@ -1035,7 +1031,6 @@ build();
     <div class="tbtn" title="新建会话 (Ctrl+T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m8 8 3 3-3 3"/><path d="M13 14h4"/></svg><span class="lbl"><span class="zh">新建会话</span></span></div>
     <div class="tbtn" title="设备"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="lbl"><span class="zh">设备</span></span></div>
     <div class="grow"></div>
-    <div class="ts-pmode" title="权限模式 · 当前为 单次确认（ask），点击选择" aria-haspopup="menu"><span class="dot"></span><span class="zh">权限</span><span class="en" style="display:none">Mode</span><b><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></b><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></div>
   </div>
 
   <div class="grid">
@@ -3517,7 +3512,7 @@ button:disabled{opacity:.6}
   }
 
   /* Roles and keyboard: non-button controls get role + tabindex; Enter/Space click them */
-  var BTN = '.wbtn,.tbtn,.iconbtn,.add-tab,.ctab-add,.tab .x,.ctab .x,.fbtn,.ftag,.chip,.pmode .pm,.cat,.ts-pmode,.skip,' +
+  var BTN = '.wbtn,.tbtn,.iconbtn,.add-tab,.ctab-add,.tab .x,.ctab .x,.fbtn,.ftag,.chip,.pmode .pm,.cat,.skip,' +
     '.tg,.seg span,.srch .sw i,.plg .pm .btn,.plg .sc .ap>span,.plg .rh .b,.wsx .btn,.wsx .tc .ap>span,.wsx .dom>span,.nsd .opt,.nsd .hd .x,.hdr .x,' +
     '.welcome .qcard,.welcome .pb .pi,.welcome .ritem,.welcome .play,.dev,.cvh .row,.cvh .menu .it,.plg .prow';
   function bootstrap(root) {
@@ -3595,10 +3590,6 @@ button:disabled{opacity:.6}
   });
   addEventListener('scroll', closeMenu, true);
   function menuItem(it) {
-    if (it.hasAttribute('data-pm')) {
-      var win = it.__win, pm = $$('.pmode .pm', win)[Number(it.getAttribute('data-pm'))];
-      closeMenu(); if (pm) setMode(pm); return;
-    }
     var key = ($('.k', it) || {}).textContent || '', label = ($('.zh', it) || it).textContent;
     closeMenu();
     if (key === 'Ctrl+,') openSettings();
@@ -3662,31 +3653,6 @@ button:disabled{opacity:.6}
   }
   function setMode(pm) {
     pick(pm, 'on');
-    var b = $('.ts-pmode b', pm.closest('.window'));
-    if (b) b.innerHTML = $$('.zh,.en', pm).map(function (s) { return s.outerHTML; }).join('');
-  }
-  /* The permission button of the toolstrip: a list of the three modes, the current one ticked */
-  function openModeMenu(ts) {
-    closeMenu();
-    var win = ts.closest('.window'), pms = $$('.pmode .pm', win); if (!pms.length) return;
-    menu = doc.createElement('div'); menu.className = 'popmenu'; menu.setAttribute('role', 'menu');
-    var dd = doc.createElement('div'); dd.className = 'dd';
-    pms.forEach(function (pm, i) {
-      var on = pm.classList.contains('on'), it = doc.createElement('div');
-      it.className = 'it' + (on ? ' on' : ''); it.setAttribute('role', 'menuitemradio'); it.setAttribute('aria-checked', String(on));
-      it.setAttribute('data-pm', String(i)); it.tabIndex = 0; it.__win = win;
-      it.innerHTML = '<span class="mk">' + (on ? CHECK : '') + '</span>' + $$('.zh,.en', pm).map(function (s) { return s.outerHTML; }).join('');
-      dd.appendChild(it);
-    });
-    menu.appendChild(dd); doc.body.appendChild(menu);
-    var r = ts.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4)) + 'px';
-    menu.style.top = r.bottom + 'px';
-    ts.classList.add('open'); menuBtn = ts;
-  }
-  function cycleMode(ts) {
-    var pms = $$('.pmode .pm', ts.closest('.window')), i = pms.findIndex(function (p) { return p.classList.contains('on'); });
-    if (pms.length) setMode(pms[(i + 1) % pms.length]);
   }
   function feedback(b) {
     var was = b.classList.contains('on');
@@ -3784,7 +3750,6 @@ button:disabled{opacity:.6}
     if ((c = t.closest('.tabs .tab,.chat-tabs .ctab'))) { activate(c); return; }
     if ((c = t.closest('.pane-title .iconbtn[title^="折叠"]'))) { foldPane(c); return; }
     if ((c = t.closest('.pmode .pm'))) { setMode(c); return; }
-    if ((c = t.closest('.ts-pmode'))) { openModeMenu(c); return; }
     if ((c = t.closest('.devlist .dev,.dev'))) { pick(c, 'active'); return; }
     if ((c = t.closest('.fbar .tg'))) { c.setAttribute('aria-pressed', c.classList.toggle('on')); return; }
     if ((c = t.closest('.iconbtn[title^="复制"]'))) { toast(T('已复制', 'Copied')); return; }

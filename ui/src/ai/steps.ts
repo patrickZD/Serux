@@ -38,9 +38,6 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   ask: "askUser",
 };
 
-/** The default of `read_terminal`'s `last_n` (the tool schema). */
-const DEFAULT_LINES = 200;
-
 export function stepKind(name: string): StepKind {
   if (isAction(name)) {
     return "act";
@@ -113,13 +110,8 @@ function terminalLabel(t: TFunction, item: ToolItem, running: boolean, lookup?: 
     const pattern = argument(item.input, "pattern");
     return typeof pattern === "string" && pattern !== "" ? t("ai.step.search", { name, pattern }) : t("ai.step.searchBare");
   }
-  if (argument(item.input, "view") === "screen") {
-    return t("ai.step.readScreen", { name });
-  }
-  const read = parseToolSummary(item.summary);
-  const asked = argument(item.input, "last_n");
-  const count = read?.count ?? (typeof asked === "number" ? asked : DEFAULT_LINES);
-  return t("ai.step.readLines", { name, count });
+  // How many lines were read is not what the person wants from the row; the result is.
+  return t("ai.step.read", { name });
 }
 
 function webLabel(t: TFunction, item: ToolItem, running: boolean): string {
