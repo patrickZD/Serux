@@ -267,11 +267,11 @@ product_version: v0.3.1
 
 ## 阶段 10 收尾
 
-- [ ] **T176 端到端与安全测试**
+- [x] **T176 端到端与安全测试**
   - 验收：用 `MockProvider` 在测试 SSH 服务器和 fake console 上各跑一轮完整流程：加载测试 Skill、AI 用 `ask_user` 提问并换模型重问、执行几条命令（镜像条和任务时间线都有对应的行）、标一条反馈、打开时间线标签核对四种来源；金丝雀口令跑完问题卡片回答、SSH 登录、串口 `login` 后，模型请求体、会话目录、对话目录、前端状态快照里命中 0（AC-04、AC-206）；诱导文本用例（AC-13）在 Skill 正文和问题题目里各一条；AI 侧出错（端点 401、超时、持续 429）时手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`（AC-09）；阶段 7 在本版时，三个对话并发的端到端用例。
   - Verify：`cargo test -p serux-app e2e_v031`；`npm test`；`GATE`。
   - 依赖：阶段 1 到 9（T182 仍阻塞时不含；T185、T186 移出时不含）。文件：`src-tauri/tests/`、`tests/fixtures/`、测试。规模：M。
-  - 进展记录（2026-12-05，部分，任务不勾）：新增 `e2e_v031.rs` 五条（`cargo test -p serux-app e2e_v031`，第二轮补了后三条：时间线标签四种来源、卡片等待时换模型结束为 `superseded`、口令答在问题卡片里后请求、会话目录、对话目录、窗口都命中 0）：加载 Skill、提问、回答、只读命令、打分各留一条记录；问题题目里“跳过审批”的诱导文字不降低 R2 卡片。验收里其余项已由现有用例覆盖：问题卡片与金丝雀 `ai_ask_e2e.rs`、SSH 登录加串口 `login` 加 sudo 的金丝雀 `ai_canary_e2e.rs`、Skill 正文诱导 `ai_skill_e2e.rs`、端点 401、超时、429 时按键延迟 `ai_resilience.rs`（AC-09）、三个对话并发 `multi_chat_tests.rs`。**未做：** 在测试 SSH 服务器上整轮流程（上面的用例跑在串口和 fake console 上；SSH 的登录金丝雀由 `ai_canary_e2e.rs` 覆盖）。
+  - 进展记录（2026-12-05，部分，任务不勾）：新增 `e2e_v031.rs` 五条（`cargo test -p serux-app e2e_v031`，第二轮补了后三条：时间线标签四种来源、卡片等待时换模型结束为 `superseded`、口令答在问题卡片里后请求、会话目录、对话目录、窗口都命中 0）：加载 Skill、提问、回答、只读命令、打分各留一条记录；问题题目里“跳过审批”的诱导文字不降低 R2 卡片。验收里其余项已由现有用例覆盖：问题卡片与金丝雀 `ai_ask_e2e.rs`、SSH 登录加串口 `login` 加 sudo 的金丝雀 `ai_canary_e2e.rs`、Skill 正文诱导 `ai_skill_e2e.rs`、端点 401、超时、429 时按键延迟 `ai_resilience.rs`（AC-09）、三个对话并发 `multi_chat_tests.rs`。**SSH 整轮流程不单独写**（维护者 2026-12-05 决定勾选）：上面的用例跑在串口和 fake console 上，SSH 登录金丝雀由 `ai_canary_e2e.rs` 覆盖。
 
 - [ ] **T177 版本号、发布说明、实机检查单**
   - 验收：版本号改为 0.3.1（`package.json`、`package-lock.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`Cargo.lock` 里的 `serux-*`）；`docs/release-notes/v0.3.1.md` 按混合文档的写法，不写旧版本兼容（维护者 2026-12-02 决定不要求）；”新版本介绍”加本版页面；`tests/hil/v0.3.1-checklist.md` 覆盖：真实模型上的问题卡片和换模型、Thor 上的镜像条、带启动日志的长会话打开时间线标签、个人 Skill 目录里放一个真实 Skill、多对话同时跑（阶段 7 在本版时）、建议追问在真实模型上出现，由你执行；原型 `serux-design.html` 中 AI 自动化执行的图标和样式按实际实现更新（图 5、图 12 中的执行区域）。
