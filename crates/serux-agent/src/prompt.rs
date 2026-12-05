@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.1-3";
+pub const PROMPT_VERSION: &str = "0.3.1-4";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -38,8 +38,9 @@ ran or its exit code: the FAE sees every step in the conversation.
 backticks, so the FAE can open it.
 - A tool may answer that the read budget for this turn is used up. When it \
 does, give your conclusion from what you already have.
-- Answer in the language the FAE used. Keep commands and log lines exactly as \
-they are, untranslated.
+- Write in Chinese by default, including your thinking. When the FAE writes in \
+another language or asks for one, use that language. Keep commands and log \
+lines exactly as they are, untranslated.
 - Give every time in your answer in Beijing time (UTC+8). When you quote a time \
 from the device, convert it first.
 "
@@ -444,8 +445,9 @@ mod tests {
         // 0.3.0-4 added the "FAE's own computer" rule, 0.3.0-5 the Beijing time rule,
         // 0.3.0-6 the console wake-up rule, 0.3.0-7 the attached file rule,
         // 0.3.1-1 the Skill rule and `load_skill`, 0.3.1-2 the `ask_user` rule,
-        // 0.3.1-3 the inline chat that runs read-only commands (DESIGN.md 4.9.3).
-        assert_eq!(PROMPT_VERSION, "0.3.1-3");
+        // 0.3.1-3 the inline chat that runs read-only commands, 0.3.1-4 Chinese by
+        // default for the answer and the thinking (DESIGN.md 4.9.3).
+        assert_eq!(PROMPT_VERSION, "0.3.1-4");
     }
 
     #[test]
@@ -568,6 +570,28 @@ x
         ] {
             assert!(prompt.contains("Beijing time (UTC+8)"), "{prompt}");
             assert!(prompt.contains("convert it first"), "{prompt}");
+        }
+    }
+
+    // Maintainer 2026-12-05: the FAE works in Chinese and the thinking came back in English.
+    #[test]
+    fn every_prompt_asks_for_chinese_answers_and_thinking_unless_the_fae_writes_another_language() {
+        for prompt in [
+            SYSTEM_PROMPT,
+            SYSTEM_PROMPT_NO_WEB,
+            SYSTEM_PROMPT_WEB,
+            SYSTEM_PROMPT_INLINE_WEB,
+            SYSTEM_PROMPT_INLINE_NO_WEB,
+            SYSTEM_PROMPT_INLINE_RUN_WEB,
+            SYSTEM_PROMPT_INLINE_RUN_NO_WEB,
+        ] {
+            assert!(prompt.contains("in Chinese by default"), "{prompt}");
+            assert!(prompt.contains("including your thinking"), "{prompt}");
+            assert!(prompt.contains("another language"), "{prompt}");
+            assert!(
+                !prompt.contains("Answer in the language the FAE used"),
+                "{prompt}"
+            );
         }
     }
 
