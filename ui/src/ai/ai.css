@@ -73,7 +73,11 @@
   border-bottom: 1px solid var(--srx-line);
   /* T188: allow horizontal scroll when many tabs open (prototype: overflow-x:auto). */
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.srx-ai__tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .srx-ai__chat {

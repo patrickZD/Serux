@@ -64,6 +64,12 @@
   scrollbar-width: none;
 }
 
+/* The window-wide ::-webkit-scrollbar rule (theme/scrollbar.css) wins over
+   scrollbar-width in WebView2, so the row hides its bar the same way. */
+.srx-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 .srx-tab {
   display: inline-flex;
   flex: none;
