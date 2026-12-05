@@ -162,7 +162,7 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-app multi_chat`；`cargo test -p serux-agent conversation`；`GATE`。
   - 依赖：T166。文件：`src-tauri/src/conversation_hub.rs`、`src-tauri/src/ai_commands.rs`、`src-tauri/src/ai_approval.rs`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。
 
-- [ ] **T174 同标签两个对话的写入权与接管（AC-33、AC-203）**
+- [x] **T174 同标签两个对话的写入权与接管（AC-33、AC-203）**
   - 验收：对话 A 的动作持有写入权时，同一标签下对话 B 的 `run_command` 被拒绝，回给模型的原因写明写入权在另一个对话；A 的动作结束后 B 再发能执行；FAE 接管时，持有写入权的动作中止，不论属于哪个对话，在 `<TAKEOVER_LATENCY_MS>` 内生效，不等 Agent 循环或模型（RL-05）。
   - Verify：`cargo test -p serux-app multi_chat_lease takeover`（fake console）；`GATE`。
   - 依赖：T173。文件：`src-tauri/src/ai_exec_report.rs`、`crates/serux-console/src/lease.rs`（只读查询，不改租约模型）、测试。规模：S。
