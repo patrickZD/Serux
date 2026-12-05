@@ -295,6 +295,27 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .codeblock .bar .iconbtn{width:22px;height:22px}
 .codeblock pre{margin:0;padding:8px 10px;font:12px/1.5 "Cascadia Mono","Consolas",monospace;color:var(--text);white-space:pre-wrap}
 .codeblock pre .k{color:var(--accent)} .codeblock pre .n{color:var(--num)} .codeblock pre .p{color:var(--path)} .codeblock pre .c{color:var(--muted)}
+/* Step rows: compact tool call display matching implementation (T188, Monica-style) */
+.stp-group{display:flex;flex-direction:column;gap:0;margin:6px 0}
+.stp{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;font-size:11.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.stp + .stp{margin-top:-4px}
+.stp .stp-ic{display:inline-flex;flex:none;width:14px;height:14px}
+.stp .stp-ic.term{color:var(--tag-teal)}
+.stp .stp-ic.srch{color:var(--tag-violet)}
+.stp .stp-ic.page{color:var(--tag-sand)}
+.stp .stp-lb{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.stp .stp-gap{margin-left:auto}
+.stp .stp-mt{flex:none;font-size:10.5px;color:var(--muted)}
+.stp .stp-mt.ok{color:var(--r0)}
+.stp .stp-mt.fail{color:var(--r3)}
+.stp .stp-ok{display:inline-flex;flex:none;color:var(--r0)}
+.stp .stp-chev{display:inline-flex;flex:none;color:var(--muted);transform:rotate(0deg)}
+.stp .stp-spin{display:inline-flex;flex:none;width:12px;height:12px;border:1.5px solid var(--accent);border-top-color:transparent;border-radius:50%;animation:stp-spin .7s linear infinite}
+@keyframes stp-spin{to{transform:rotate(360deg)}}
+/* Suggested follow-up chips (T187, DESIGN.md §4.9.18) */
+.followups{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+.followups button{padding:4px 10px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}
+.followups button:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
 /* question bubble (AI asking the user) */
 .ask-card{margin:6px 12px;border-left:3px solid var(--warn);background:var(--panel2);border-radius:0 6px 6px 0;padding:10px 12px}
 .ask-card .h{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--warn);font-size:12.5px;margin-bottom:4px}
@@ -1134,21 +1155,15 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="conv">
         <div class="msg user"><span class="cp" title="checkpoint · 10:04"></span><div class="who">FAE 2026-11-16 10:04:08</div><div><span class="zh">以太网 ping 网关 100% 丢包，查一下。</span><span class="en" style="display:none">Ethernet ping to gateway 100% loss.</span></div></div>
         <div class="skill-load"><span class="icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span><span class="zh">已加载 Skill <b>eth-no-connectivity</b></span><span class="en" style="display:none">Loaded skill eth-no-connectivity</span><span class="meta"><span class="zh">版本</span><span class="en" style="display:none">version</span> v1.2 · <span class="scope">team</span></span></div>
-        <div class="msg"><div class="who">AI 2026-11-16 10:04:12 · claude-opus-5-5</div><div class="body"><span class="zh">这是我准备在板子上跑的命令：</span><span class="en" style="display:none">Here is the command I would run on the device:</span>
-          <div class="codeblock">
-            <div class="bar"><span class="lang">bash · SSH 板子</span>
-              <span class="actions">
-                <span class="iconbtn" title="复制"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
-                <span class="iconbtn" title="粘到终端（不执行）"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/></svg></span>
-                <span class="iconbtn" title="直接执行"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></span>
-                <span class="iconbtn" title="下载"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
-              </span>
-            </div>
-<pre><span class="k">ethtool</span> eth0 <span class="c"># 看物理链路</span>
-<span class="k">ip</span> neigh show dev eth0 <span class="c"># ARP 缓存</span>
-<span class="k">ss</span> -tnp</pre>
+        <div class="msg"><div class="who">AI 2026-11-16 10:04:12 · claude-opus-5-5</div><div class="body"><span class="zh">根据 Skill 的建议，先查物理链路和 ARP 缓存。</span><span class="en" style="display:none">Following the skill, checking the physical link and ARP cache first.</span>
+          <div class="stp-group">
+            <div class="stp"><span class="stp-ic term"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">ethtool eth0</span><span class="stp-gap"></span><span class="stp-mt ok"><span class="zh">0 · 0.4s</span><span class="en" style="display:none">0 · 0.4s</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp"><span class="stp-ic term"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">ip neigh show dev eth0</span><span class="stp-gap"></span><span class="stp-mt ok"><span class="zh">0 · 0.2s</span><span class="en" style="display:none">0 · 0.2s</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp"><span class="stp-ic term"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">ss -tnp</span><span class="stp-gap"></span><span class="stp-mt ok"><span class="zh">0 · 0.1s</span><span class="en" style="display:none">0 · 0.1s</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp"><span class="stp-ic term"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">ping -c3 10.0.12.1</span><span class="stp-gap"></span><span class="stp-mt fail"><span class="zh">1 · 3.0s</span><span class="en" style="display:none">1 · 3.0s</span></span><span class="stp-chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span></div>
           </div>
-          <div class="cite"><div class="src">COM5 · 14.02-17.05</div>ping -c3 10.0.12.1 → 100% loss</div>
+          <span class="zh">物理链路正常（ethtool 报 Link detected: yes），但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</span><span class="en" style="display:none">Physical link is up (ethtool: Link detected: yes), but the ARP cache is empty and ping loses all packets. Check the switch port and VLAN config.</span>
+          <div class="followups"><button><span class="zh">查交换机端口配置</span><span class="en" style="display:none">Check switch port</span></button><button><span class="zh">抓包看 ARP 请求</span><span class="en" style="display:none">Capture ARP packets</span></button><button><span class="zh">看 VLAN 标签</span><span class="en" style="display:none">Check VLAN tags</span></button></div>
           </div>
           <div class="feedback"><span class="fbtn on" title="有帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2 10h3v12H2V10zm21 2a2 2 0 0 0-2-2h-6.3l.9-4.3v-.4A1.5 1.5 0 0 0 14.1 4L8 10.1V22h11a2 2 0 0 0 2-1.7l2-7.9V12z"/></svg></span><span class="fbtn no" title="没帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M22 14h-3V2h3v12zM1 12a2 2 0 0 0 2 2h6.3l-.9 4.3v.4A1.5 1.5 0 0 0 9.9 20l6.1-6.1V2H5a2 2 0 0 0-2 1.7L1 11.6V12z"/></svg></span><span class="fbtn key" title="关键一步"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg></span><span class="fb-br"></span><span class="ftag on"><span class="zh">根因准</span><span class="en" style="display:none">Root cause right</span></span><span class="ftag"><span class="zh">步骤对</span><span class="en" style="display:none">Steps right</span></span><span class="ftag on"><span class="zh">Skill 可复用</span><span class="en" style="display:none">Skill reusable</span></span><span class="ftag"><span class="zh">模型错</span><span class="en" style="display:none">Model wrong</span></span><span class="ftag"><span class="zh">Skill 不适用</span><span class="en" style="display:none">Skill not applicable</span></span><span class="fb-br"></span><span class="fnote"><span class="zh">网口驱动版本不对</span><span class="en" style="display:none">Wrong NIC driver version</span><span class="cnt">8/200</span></span></div>
         </div>
