@@ -380,10 +380,15 @@ impl ConversationHub {
         let _gate = self.resuming.lock().unwrap_or_else(PoisonError::into_inner);
         let tab = self.ensure(key).map_err(ResumeRefusal::Key)?;
         let holds = |f: &ConversationFiles| f.active_id().as_deref() == Some(id);
-        let others = self.all();
-        let in_a_tab = others
-            .iter()
-            .any(|t| !Arc::ptr_eq(t, &tab) && holds(t.files()));
+        // The general conversation is the panel after a restart, not a place the person put
+        // the conversation: a device tab may take it from an idle one, which starts over.
+        let general_gives_way = key.is_some()
+            && holds(self.general.files())
+            && self.general.conversation.snapshot().phase == Phase::Idle;
+        let in_a_tab = self.all().iter().any(|t| {
+            let general = Arc::ptr_eq(t, &self.general) && general_gives_way;
+            !Arc::ptr_eq(t, &tab) && !general && holds(t.files())
+        });
         if in_a_tab || elsewhere.iter().any(|f| holds(f)) {
             return Err(ResumeRefusal::Files(CommandError::InUse));
         }
@@ -391,9 +396,15 @@ impl ConversationHub {
             return Err(ResumeRefusal::Resume(ResumeError::Busy));
         }
         release();
-        tab.conversation
+        let outcome = tab
+            .conversation
             .resume(id, endpoint_id)
-            .map_err(ResumeRefusal::Resume)
+            .map_err(ResumeRefusal::Resume)?;
+        // After the switch, so a resume that fails leaves the general conversation as it was.
+        if general_gives_way {
+            self.general.conversation.new_chat();
+        }
+        Ok(outcome)
     }
 
     /// The files of every keyed tab, for the history's delete guard.

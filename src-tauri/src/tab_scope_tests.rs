@@ -274,11 +274,6 @@ fn resume_into_a_tab_refuses_a_conversation_open_in_another_tab() {
     let (id_a, id_b, id_g) = (id(&a), id(&b), id(&None));
 
     assert_eq!(r.ai.resume(&b, &id_a, None, &[]), in_use());
-    assert_eq!(
-        r.ai.resume(&a, &id_g, None, &[]),
-        in_use(),
-        "the general one"
-    );
     assert_eq!(r.ai.resume(&None, &id_a, None, &[]), in_use());
     assert_eq!(r.ai.active_id_for(&b), Some(id_b.clone()), "b kept its own");
 
@@ -293,6 +288,23 @@ fn resume_into_a_tab_refuses_a_conversation_open_in_another_tab() {
     assert_eq!(r.ai.active_id_for(&None), Some(id_g));
     // Resuming what the tab already has open changes nothing.
     assert!(r.ai.resume(&b, &id(&b), None, &[]).is_ok());
+}
+
+#[test]
+fn resume_into_a_tab_takes_the_conversation_from_an_idle_general_one() {
+    // After a restart the panel is on the general conversation; opening a history entry there
+    // and then resuming it in a device tab must not be refused as "another tab".
+    let r = two_tabs(vec![answer(), answer()]);
+    let a = key(SSH);
+    r.send("in the general one").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+    let id_g = r.ai.active_id_for(&None).expect("open");
+    say_in(&r, &a, "in ssh");
+
+    r.ai.resume(&a, &id_g, None, &[]).expect("handed over");
+
+    assert_eq!(r.ai.active_id_for(&a), Some(id_g.clone()));
+    assert_ne!(r.ai.active_id_for(&None), Some(id_g), "general starts over");
 }
 
 /// A conversation recorded in the SSH tab of `thor-a`, let go of again.

@@ -211,17 +211,15 @@ fn resuming_the_conversation_the_tab_already_has_is_not_in_use() {
     assert!(got.is_ok(), "{got:?}");
 }
 
-// The general conversation holding it does count: two writers would break the event chain.
+// A general conversation that is answering still counts: two writers would break the event chain.
 #[test]
-fn a_conversation_open_in_the_general_one_is_in_use_for_a_tab() {
-    let r = two_tabs(vec![answer()]);
-    let events = watch(&r, &None);
+fn a_conversation_the_general_one_is_answering_in_is_in_use_for_a_tab() {
+    let r = two_tabs(vec![hang()]);
+    let _events = watch(&r, &None);
     r.ai.conversation()
         .send("hi".into(), vec![], None, false)
         .unwrap();
-    wait(&r, "the turn", || {
-        completed_turns(&events.0.lock().unwrap()) == 1
-    });
+    wait(&r, "the turn runs", || r.ai.active_id_for(&None).is_some());
     let id = r.ai.active_id_for(&None).expect("open");
 
     let got = r.ai.resume(&key(SSH), &id, None, &[]);
@@ -232,6 +230,7 @@ fn a_conversation_open_in_the_general_one_is_in_use_for_a_tab() {
         ),
         "{got:?}"
     );
+    assert_eq!(r.ai.active_id_for(&None), Some(id), "general kept it");
 }
 
 #[test]
