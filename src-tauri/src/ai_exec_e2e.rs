@@ -523,6 +523,9 @@ mod login_e2e;
 #[path = "ai_sudo_e2e.rs"]
 mod sudo_e2e;
 
+#[path = "e2e_v031.rs"]
+mod e2e_v031;
+
 #[path = "ai_remember_e2e.rs"]
 mod remember_e2e;
 

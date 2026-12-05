@@ -162,7 +162,7 @@ mod commands {
         }
     }
 
-    fn rate_in_tab(tab: &Tab, input: &RatingIn) -> Result<(), CommandError> {
+    pub(crate) fn rate_in_tab(tab: &Tab, input: &RatingIn) -> Result<(), CommandError> {
         // The window sends an item id; the line of the answer is the backend's own record.
         let answer_seq = tab
             .conversation
