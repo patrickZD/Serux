@@ -252,7 +252,7 @@ product_version: v0.3.1
   - 依赖：C5b。文件：`docs/DESIGN.md`、`crates/serux-agent/src/conversation.rs`（或 `reduce.rs`）、`crates/serux-types/`、`src-tauri/src/ai_commands.rs`、`ui/src/ai/SuggestionBar.tsx`（新）、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/chatState.ts`、`ui/src/i18n/*.json`、测试。规模：L。
   - 需要你批准：设计方案（来源、触发条件、交互）。
 
-- [ ] **T188 UI 对齐原型打磨**
+- [x] **T188 UI 对齐原型打磨**
   - 背景：当前实现与图 5 原型在多处样式和交互上有差异，逐项对齐。
   - 验收：逐条对照图 5，修正以下差异（不限于此列表，以图 5 和实际截图的 diff 为准）：（1）AI 侧边栏对话的整体布局与间距；（2）流式执行的显示样式（命令行、输出区、进度指示）；（3）AI 回复带具体时间和模型名称（已有 `meta` 存储，确认显示位置和格式）；（4）标题栏 + 工具条的样式细节；（5）消息气泡、头像、间距的一致性。每项改动只改 CSS 和组件布局，不改数据流。颜色只用 `--srx-*` 变量（RL-19）。
   - Verify：截图对照图 5 交给你验收；`npm run lint`；`npm run typecheck`；`npm test`；`npm run check:contrast`；`GATE`（前端）。
