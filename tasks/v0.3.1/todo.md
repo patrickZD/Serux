@@ -167,7 +167,7 @@ product_version: v0.3.1
   - Verify：`cargo test -p serux-app multi_chat_lease takeover`（fake console）；`GATE`。
   - 依赖：T173。文件：`src-tauri/src/ai_exec_report.rs`、`crates/serux-console/src/lease.rs`（只读查询，不改租约模型）、测试。规模：S。
 
-- [ ] **T175 页签界面（AC-202 界面部分、AC-35、AC-171 补充）**
+- [x] **T175 页签界面（AC-202 界面部分、AC-35、AC-171 补充）**
   - 验收：侧栏顶部按图 5 一排页签，列出当前终端标签下的对话；“+”新开，开满时不可用；通用对话不显示页签；圆点按 ADR-0031 的五种状态，非当前页签出现审批卡片、问题卡片或 `request_user_action` 时变为“等你处理”，终端标签的圆点取合并状态；卡片只出现在发起它的页签；侧栏聚焦时 `Ctrl+W` 关当前页签，对话留在历史里；页签切换键位按 T154；从历史打开已开着的对话时切到那个页签；内联对话“转到 AI 对话”时在这个标签下新开页签；T172 的跳转改为切页签；停止只停当前页签。
   - Verify：`npm test -- ChatTabs AiPanel HistoryView conversationStore keymap`；截图对照图 5；`GATE`（前端）。
   - 依赖：T173、T174、T160、T163、T168、T172。文件：`ui/src/ai/`（新组件 `ChatTabs`）、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/conversationStore.ts`、`ui/src/ai/useApprovals.ts`、`ui/src/ai/HistoryView.tsx`、`ui/src/shell/TabBar.tsx`、`ui/src/timeline/`、`ui/src/i18n/*.json`、测试。规模：L。
@@ -240,17 +240,39 @@ product_version: v0.3.1
 
 - [ ] 阶段 8：误判命令不再要求 `rollback`、切到 `auto` 放行已开卡片、内联 R0、排队、任务清单、`/aside` 在窗口里用 `MockProvider` 演示，`GATE` 通过。T185、T186 进度不够时按风险 P11 移出，不阻塞 T176。
 
-## 阶段 9 收尾
+## 阶段 9 追加需求（维护者 2026-12-05）
+
+> 出处：实现与原型对照后的三项要求。T187 需要先写设计再实现；T188 是纯前端打磨；原型图标更新并入 T177。
+
+- [ ] **T187 建议追问（Suggested Follow-ups）**
+  - 背景：模型回答结束后，给出 2 到 3 条与当前上下文相关的建议追问，帮助 FAE 快速展开下一步排查。参照 ChatGPT、Gemini 的参考问题交互。
+  - 验收：设计先行——先把下列内容写进 `DESIGN.md`（新小节或附在 §4.9 合适位置），评审通过再动代码：（1）建议追问的来源（模型在回答末尾的结构化输出，或独立的轻量请求）；（2）触发条件（哪些回合结束后出、哪些不出：停止/失败/空回答/旁路不出）；（3）前端交互：追问按钮的位置（回答下方，输入框上方）、点击行为（填入输入框并发送，或只填入）、运行中不显示上一轮的按钮；（4）脱敏：建议文字是模型输出，不渲染为 HTML（RL-15），显示前过 `t()` 还是原文；（5）Skill 上下文是否影响建议内容；（6）审计：是否需要新事件（建议不要——追问走正常发送路径已有审计）；（7）磁盘：不写 `chat.jsonl`（瞬态 UI）。
+  - 实现要点：后端在 `Outbound::turn_ended` 或 `completed` 时附带 `suggestions: Vec<String>`，前端经 `StreamEvent` 收到后存入 `ChatState`；`SuggestionBar` 组件在消息列表末尾、输入框上方渲染；点击触发 `conv.send(text)`。
+  - Verify：`cargo test -p serux-agent suggestion`；`npm test -- SuggestionBar MessageList`；`GATE`。
+  - 依赖：C5b。文件：`docs/DESIGN.md`、`crates/serux-agent/src/conversation.rs`（或 `reduce.rs`）、`crates/serux-types/`、`src-tauri/src/ai_commands.rs`、`ui/src/ai/SuggestionBar.tsx`（新）、`ui/src/ai/AiPanel.tsx`、`ui/src/ai/chatState.ts`、`ui/src/i18n/*.json`、测试。规模：L。
+  - 需要你批准：设计方案（来源、触发条件、交互）。
+
+- [ ] **T188 UI 对齐原型打磨**
+  - 背景：当前实现与图 5 原型在多处样式和交互上有差异，逐项对齐。
+  - 验收：逐条对照图 5，修正以下差异（不限于此列表，以图 5 和实际截图的 diff 为准）：（1）AI 侧边栏对话的整体布局与间距；（2）流式执行的显示样式（命令行、输出区、进度指示）；（3）AI 回复带具体时间和模型名称（已有 `meta` 存储，确认显示位置和格式）；（4）标题栏 + 工具条的样式细节；（5）消息气泡、头像、间距的一致性。每项改动只改 CSS 和组件布局，不改数据流。颜色只用 `--srx-*` 变量（RL-19）。
+  - Verify：截图对照图 5 交给你验收；`npm run lint`；`npm run typecheck`；`npm test`；`npm run check:contrast`；`GATE`（前端）。
+  - 依赖：T187（建议追问的 UI 一起打磨）。文件：`ui/src/ai/*.tsx`、`ui/src/ai/ai.css`、`ui/src/i18n/*.json`。规模：M。
+
+### 检查点 C5c（T188 之后）
+
+- [ ] 建议追问在窗口里用 `MockProvider` 演示；UI 截图对照图 5 交给你验收。
+
+## 阶段 10 收尾
 
 - [ ] **T176 端到端与安全测试**
   - 验收：用 `MockProvider` 在测试 SSH 服务器和 fake console 上各跑一轮完整流程：加载测试 Skill、AI 用 `ask_user` 提问并换模型重问、执行几条命令（镜像条和任务时间线都有对应的行）、标一条反馈、打开时间线标签核对四种来源；金丝雀口令跑完问题卡片回答、SSH 登录、串口 `login` 后，模型请求体、会话目录、对话目录、前端状态快照里命中 0（AC-04、AC-206）；诱导文本用例（AC-13）在 Skill 正文和问题题目里各一条；AI 侧出错（端点 401、超时、持续 429）时手动终端按键延迟不超过 `<INPUT_LATENCY_MS>`（AC-09）；阶段 7 在本版时，三个对话并发的端到端用例。
   - Verify：`cargo test -p serux-app e2e_v031`；`npm test`；`GATE`。
-  - 依赖：阶段 1 到 8（阶段 7 移出时不含；T185、T186 移出时不含）。文件：`src-tauri/tests/`、`tests/fixtures/`、测试。规模：M。
+  - 依赖：阶段 1 到 9（T182 仍阻塞时不含；T185、T186 移出时不含）。文件：`src-tauri/tests/`、`tests/fixtures/`、测试。规模：M。
 
 - [ ] **T177 版本号、发布说明、实机检查单**
-  - 验收：版本号改为 0.3.1（`package.json`、`package-lock.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`Cargo.lock` 里的 `serux-*`）；`docs/release-notes/v0.3.1.md` 按混合文档的写法，不写旧版本兼容（维护者 2026-12-02 决定不要求）；“新版本介绍”加本版页面；`tests/hil/v0.3.1-checklist.md` 覆盖：真实模型上的问题卡片和换模型、Thor 上的镜像条、带启动日志的长会话打开时间线标签、个人 Skill 目录里放一个真实 Skill、多对话同时跑（阶段 7 在本版时），由你执行。
-  - Verify：`DOCS`；`npm test -- WhatsNew`；`GATE`。
-  - 依赖：T176。文件：`package.json`、`package-lock.json`、`Cargo.toml`、`Cargo.lock`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.3.1.md`、`tests/hil/v0.3.1-checklist.md`、`ui/src/shell/whatsNewContent.ts`、`ui/src/shell/WhatsNewArt.tsx`。规模：M。
+  - 验收：版本号改为 0.3.1（`package.json`、`package-lock.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`、`Cargo.lock` 里的 `serux-*`）；`docs/release-notes/v0.3.1.md` 按混合文档的写法，不写旧版本兼容（维护者 2026-12-02 决定不要求）；”新版本介绍”加本版页面；`tests/hil/v0.3.1-checklist.md` 覆盖：真实模型上的问题卡片和换模型、Thor 上的镜像条、带启动日志的长会话打开时间线标签、个人 Skill 目录里放一个真实 Skill、多对话同时跑（阶段 7 在本版时）、建议追问在真实模型上出现，由你执行；原型 `serux-design.html` 中 AI 自动化执行的图标和样式按实际实现更新（图 5、图 12 中的执行区域）。
+  - Verify：`DOCS`；`npm test -- WhatsNew`；浏览器打开 `serux-design.html` 确认更新后的原型与实现一致；`GATE`。
+  - 依赖：T176。文件：`package.json`、`package-lock.json`、`Cargo.toml`、`Cargo.lock`、`src-tauri/tauri.conf.json`、`docs/release-notes/v0.3.1.md`、`tests/hil/v0.3.1-checklist.md`、`ui/src/shell/whatsNewContent.ts`、`ui/src/shell/WhatsNewArt.tsx`、`docs/mockups/serux-design.html`。规模：M。
 
 ### 检查点 C6（T177 之后）
 
