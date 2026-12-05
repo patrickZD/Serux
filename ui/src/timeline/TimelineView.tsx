@@ -1,0 +1,320 @@
+/**
+ * The timeline tab (DESIGN.md 3.1.21, T172, AC-214, AC-215).
+ * A virtual-scroll list of session events: FAE input, AI actions, device output and system
+ * events. No new dependencies: the list is a fixed-height window over positioned rows.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
+
+import type { Filter, Source, TimelineRow } from "./api";
+import { onAppended, timelineClose, timelineOpen, timelinePage } from "./api";
+import { Icon } from "../theme/Icon";
+
+import "./timeline.css";
+
+const PAGE_SIZE = 100;
+const ROW_HEIGHT = 32;
+
+export interface TimelineViewProps {
+  sessionName: string | null;
+  /** Jump to a conversation by its id. */
+  onJumpConversation?: (conversationId: string) => void;
+  /** Jump to a terminal position by connection and text. */
+  onJumpTerminal?: (connection: string, text: string) => void;
+}
+
+interface State {
+  rows: TimelineRow[];
+  matched: number;
+  total: number;
+  indexing: boolean;
+  unreadable: number;
+  connections: string[];
+  error: string | null;
+}
+
+const EMPTY: State = {
+  rows: [],
+  matched: 0,
+  total: 0,
+  indexing: false,
+  unreadable: 0,
+  connections: [],
+  error: null,
+};
+
+/** Filter chip: toggles one value in a multi-select set. */
+function Chip({
+  label,
+  active,
+  color,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  color?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`srx-tl__chip${active ? " srx-tl__chip--on" : ""}`}
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      {color !== undefined && <span className="srx-tl__dot" style={{ backgroundColor: color }} />}
+      {label}
+    </button>
+  );
+}
+
+const SOURCE_COLORS: Record<Source, string> = {
+  input: "var(--srx-fae)",
+  action: "var(--srx-ai)",
+  output: "var(--srx-device)",
+  system: "var(--srx-system)",
+};
+
+const SOURCE_KEYS: Source[] = ["input", "action", "output", "system"];
+
+function sourceLabel(t: (k: string) => string, s: Source): string {
+  return t(`tl.source.${s}`);
+}
+
+/** Format milliseconds as HH:MM:SS. */
+function timeOf(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+// Date grouping headers use this; kept for the next step.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function dateOf(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }: TimelineViewProps) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<State>(EMPTY);
+  const [selConnections, setSelConnections] = useState<Set<string>>(new Set());
+  const [selSources, setSelSources] = useState<Set<Source>>(new Set(SOURCE_KEYS));
+  const [query, setQuery] = useState("");
+  const [scrollTop, setScrollTop] = useState(0);
+  const viewport = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
+
+  const filter = useMemo<Filter>(() => {
+    const f: Filter = {};
+    if (selConnections.size > 0 && selConnections.size < state.connections.length) {
+      f.connections = [...selConnections];
+    }
+    if (selSources.size > 0 && selSources.size < SOURCE_KEYS.length) {
+      f.sources = [...selSources];
+    }
+    if (query.trim() !== "") {
+      f.query = query.trim();
+    }
+    return f;
+  }, [selConnections, selSources, query, state.connections.length]);
+
+  // Open the timeline when the session changes.
+  useEffect(() => {
+    mounted.current = true;
+    if (sessionName === null) {
+      setState(EMPTY);
+      return;
+    }
+    const name = sessionName;
+    timelineOpen(name)
+      .then((opened) => {
+        if (!mounted.current) return;
+        setState((s) => ({ ...s, connections: opened.connections, total: opened.total, indexing: opened.indexing, error: null }));
+      })
+      .catch(() => mounted.current && setState((s) => ({ ...s, error: "unreadable" })));
+
+    const unsub = onAppended((p) => {
+      if (p.sessionName === name && mounted.current) {
+        setState((s) => ({ ...s, total: p.total, indexing: false }));
+      }
+    });
+
+    return () => {
+      mounted.current = false;
+      void timelineClose(name);
+      void unsub.then((u) => u());
+    };
+  }, [sessionName]);
+
+  // Fetch a page when scroll, filter or total changes.
+  useEffect(() => {
+    if (sessionName === null) return;
+    const offset = Math.floor(scrollTop / ROW_HEIGHT);
+    const limit = PAGE_SIZE;
+    let live = true;
+    timelinePage(sessionName, offset, limit, filter)
+      .then((page) => {
+        if (!live) return;
+        setState((s) => ({
+          ...s,
+          rows: page.rows,
+          matched: page.matched,
+          total: page.total,
+          indexing: page.indexing,
+          unreadable: page.unreadable,
+          error: null,
+        }));
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [sessionName, scrollTop, filter, state.total]);
+
+  const toggleConnection = useCallback((id: string) => {
+    setSelConnections((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSource = useCallback((src: Source) => {
+    setSelSources((s) => {
+      const next = new Set(s);
+      if (next.has(src)) next.delete(src);
+      else next.add(src);
+      return next;
+    });
+  }, []);
+
+  const onScroll = useCallback(() => {
+    if (viewport.current !== null) {
+      setScrollTop(viewport.current.scrollTop);
+    }
+  }, []);
+
+  if (sessionName === null) {
+    return <div className="srx-tl__empty">{t("tl.noSession")}</div>;
+  }
+  if (state.error !== null) {
+    return <div className="srx-tl__empty">{t("tl.error")}</div>;
+  }
+
+  const totalHeight = state.matched * ROW_HEIGHT;
+  const startIndex = Math.floor(scrollTop / ROW_HEIGHT);
+
+  return (
+    <div className="srx-tl">
+      <div className="srx-tl__filters">
+        {state.connections.map((c) => (
+          <Chip key={c} label={c} active={selConnections.size === 0 || selConnections.has(c)} onClick={() => toggleConnection(c)} />
+        ))}
+        <span className="srx-tl__sep" />
+        {SOURCE_KEYS.map((s) => (
+          <Chip key={s} label={sourceLabel(t, s)} active={selSources.has(s)} color={SOURCE_COLORS[s]} onClick={() => toggleSource(s)} />
+        ))}
+        <input
+          type="search"
+          className="srx-tl__search"
+          placeholder={t("tl.search")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={t("tl.search")}
+        />
+      </div>
+      <div className="srx-tl__list" ref={viewport} onScroll={onScroll}>
+        <div style={{ height: totalHeight, position: "relative" }}>
+          {state.rows.map((row, i) => {
+            const idx = startIndex + i;
+            const style: CSSProperties = {
+              position: "absolute",
+              top: idx * ROW_HEIGHT,
+              left: 0,
+              right: 0,
+              height: ROW_HEIGHT,
+            };
+            return (
+              <TimelineRowView
+                key={`${row.ms}-${i}`}
+                row={row}
+                style={style}
+                onJumpConversation={onJumpConversation}
+                onJumpTerminal={onJumpTerminal}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div className="srx-tl__footer">
+        <span>{t("tl.showing", { shown: state.rows.length, total: state.matched })}</span>
+        {state.unreadable > 0 && <span className="srx-tl__warn">{t("tl.unreadable", { count: state.unreadable })}</span>}
+        {state.indexing && <span className="srx-tl__indexing">{t("tl.indexing")}</span>}
+      </div>
+    </div>
+  );
+}
+
+function TimelineRowView({
+  row,
+  style,
+  onJumpConversation,
+  onJumpTerminal,
+}: {
+  row: TimelineRow;
+  style: CSSProperties;
+  onJumpConversation?: (id: string) => void;
+  onJumpTerminal?: (connection: string, text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const cls = `srx-tl__row srx-tl__row--${row.source}`;
+  const time = timeOf(row.ms);
+  const canJumpTerminal = (row.source === "input" || row.source === "output") && row.connection !== "" && onJumpTerminal !== undefined;
+  const canJumpChat = row.source === "action" && row.action?.conversationId != null && onJumpConversation !== undefined;
+
+  return (
+    <div className={cls} style={style} role="row">
+      <span className="srx-tl__time">{time}</span>
+      <span className="srx-tl__src">{t(`tl.source.${row.source}`)}</span>
+      <span className="srx-tl__conn">{row.connection}</span>
+      <span className="srx-tl__text" title={row.detail}>
+        {row.secret ? t("tl.secret") : row.text}
+      </span>
+      {row.action !== null && (
+        <span className="srx-tl__badge">
+          <span className={`srx-tl__risk srx-tl__risk--${row.action.risk.toLowerCase()}`}>{row.action.risk}</span>
+          <span className="srx-tl__verdict">{row.action.verdict}</span>
+          {row.action.status !== "" && <span className="srx-tl__status">{row.action.status}</span>}
+          {row.action.exitCode !== null && <span className="srx-tl__exit">{t("timeline.exit", { code: row.action.exitCode })}</span>}
+          {row.action.durationMs !== null && (
+            <span className="srx-tl__dur">{t("timeline.seconds", { value: (row.action.durationMs / 1000).toFixed(1) })}</span>
+          )}
+        </span>
+      )}
+      {row.lines > 1 && <span className="srx-tl__lines">{t("tl.lines", { count: row.lines })}</span>}
+      <span className="srx-tl__acts">
+        {canJumpTerminal && (
+          <button type="button" className="srx-tl__act" onClick={() => onJumpTerminal!(row.connection, row.text)} title={t("timeline.jumpTerminal")}>
+            <Icon name="terminal" size={12} />
+          </button>
+        )}
+        {canJumpChat && (
+          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!)} title={t("timeline.jumpChat")}>
+            <Icon name="toChat" size={12} />
+          </button>
+        )}
+        {row.source === "action" && row.text !== "" && (
+          <button
+            type="button"
+            className="srx-tl__act"
+            onClick={() => navigator.clipboard.writeText(row.text).catch(() => undefined)}
+            title={t("timeline.copy")}
+          >
+            <Icon name="copy" size={12} />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}

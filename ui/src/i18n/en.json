@@ -1255,6 +1255,24 @@
       }
     }
   },
+  "tl": {
+    "tab": "Timeline",
+    "noSession": "No open session.",
+    "error": "The timeline could not be read.",
+    "search": "Search",
+    "showing": "Showing {{shown}} of {{total}}",
+    "unreadable": "{{count}} rows could not be read",
+    "indexing": "Indexing…",
+    "lines": "{{count}} lines",
+    "secret": "Password, hidden",
+    "noConversation": "The conversation of this action was not found",
+    "source": {
+      "input": "FAE input",
+      "action": "AI action",
+      "output": "Device output",
+      "system": "System"
+    }
+  },
   "mirror": {
     "title": "AI",
     "expand": "Expand the bottom panel",

@@ -41,6 +41,9 @@ export function TabBar({
   onNew,
   onMove,
   aiMarks = NO_MARKS,
+  timelineLabel,
+  timelineSelected = false,
+  onSelectTimeline,
 }: {
   tabs: readonly SessionView[];
   selected: string | null;
@@ -52,6 +55,12 @@ export function TabBar({
   onMove?: (connectionId: string, toIndex: number) => void;
   /** The state of each tab's AI conversation, for the dot after its name. Absent, no tab has a dot. */
   aiMarks?: AiMarks;
+  /** Label for the fixed timeline tab (DESIGN.md 3.1.21). Absent when there is no device. */
+  timelineLabel?: string;
+  /** Whether the timeline tab is selected. */
+  timelineSelected?: boolean;
+  /** Called when the timeline tab is clicked. */
+  onSelectTimeline?: () => void;
 }) {
   const { t } = useTranslation();
   const bar = useRef<HTMLDivElement>(null);
@@ -105,6 +114,23 @@ export function TabBar({
           onKey={keys}
         />
       ))}
+      {timelineLabel !== undefined && onSelectTimeline !== undefined && (
+        <span
+          className="srx-tab srx-tab--fixed"
+          data-selected={timelineSelected ? "true" : undefined}
+        >
+          <span
+            role="tab"
+            className="srx-tab__main"
+            aria-selected={timelineSelected}
+            tabIndex={timelineSelected ? 0 : -1}
+            onClick={onSelectTimeline}
+          >
+            <Icon name="clock" size={14} />
+            <span className="srx-tab__name">{timelineLabel}</span>
+          </span>
+        </span>
+      )}
       <button
         type="button"
         className="srx-tabs__add"

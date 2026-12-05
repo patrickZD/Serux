@@ -1255,6 +1255,24 @@
       }
     }
   },
+  "tl": {
+    "tab": "时间线",
+    "noSession": "没有打开的会话。",
+    "error": "时间线无法读取。",
+    "search": "搜索",
+    "showing": "显示 {{shown}} 条，共 {{total}} 条",
+    "unreadable": "{{count}} 行无法读取",
+    "indexing": "正在索引…",
+    "lines": "{{count}} 行",
+    "secret": "口令，已隐藏",
+    "noConversation": "找不到这条动作所在的对话",
+    "source": {
+      "input": "FAE 输入",
+      "action": "AI 动作",
+      "output": "设备输出",
+      "system": "系统"
+    }
+  },
   "mirror": {
     "title": "AI",
     "expand": "展开底部面板",
