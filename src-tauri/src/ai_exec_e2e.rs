@@ -334,7 +334,7 @@ fn ai_exec_e2e_the_tool_list_is_the_same_on_every_request_of_a_conversation() {
 // ---- SSH exec channel, against the in-process test server -------------------
 
 /// The id the rig's session already has open, so the recording finds it.
-const SSH_ID: &str = "ssh:10-0-0-1";
+pub(super) const SSH_ID: &str = "ssh:10-0-0-1";
 
 struct LinkWatch(Arc<SshLink>);
 
@@ -364,7 +364,7 @@ impl Redial for NoRedial {
 
 /// Dials the test server and registers the connection the way the app does, so
 /// `exec_link` finds it.
-fn attach_ssh(r: &Rig) -> Server {
+pub(super) fn attach_ssh(r: &Rig) -> Server {
     let server = r.rt.block_on(start_server());
     let hosts = r.env.home().join("known_hosts");
     let link =
@@ -394,7 +394,7 @@ fn register_ssh(r: &Rig, link: Arc<SshLink>) {
     }));
 }
 
-fn ssh_call(id: &'static str, command: &str) -> Reply {
+pub(super) fn ssh_call(id: &'static str, command: &str) -> Reply {
     let input = serde_json::json!({
         "connection": SSH_ID,
         "command": command,

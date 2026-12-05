@@ -18,7 +18,7 @@ use serux_types::ids::DeviceId;
 use serux_types::secret::WriteBytes;
 
 use super::super::{answer, completed_turns, private_endpoint, rig_with, Rig};
-use super::{action_events, attach, run_call, tool_results};
+use super::{action_events, attach, attach_ssh, run_call, ssh_call, tool_results, SSH_ID};
 use crate::ai_approve::{Answer, Approvals, Card};
 use crate::catalog::CatalogError;
 use crate::serial_login::LoginCatalog;
@@ -195,4 +195,53 @@ fn sudo_e2e_without_a_password_source_the_command_is_not_rewritten_and_nothing_s
     let typed = String::from_utf8_lossy(&console.written()).into_owned();
     assert!(!typed.contains(CANARY));
     assert!(!typed.contains("SRX_SUDO"), "{typed}");
+}
+
+/// A password source for the SSH connection, whose one saved login password is `password`.
+fn saved_for_ssh(password: &str) -> SudoSecret {
+    let device = DeviceId::new("thor-a").unwrap();
+    let target = LoginTarget::new("tester");
+    let store = Store::default();
+    store
+        .save(
+            &target.credential_ref(&device),
+            &WriteBytes::secret(password.as_bytes().to_vec()),
+        )
+        .unwrap();
+    SudoSecret::new(
+        Arc::new(Catalog(vec![target])),
+        Arc::new(store),
+        Arc::new(Prompts::default()),
+        Arc::new(|_| {}),
+        device,
+        SSH_ID,
+    )
+}
+
+#[test]
+fn sudo_e2e_ssh_exec_answers_the_prompt_with_the_saved_password_and_it_goes_nowhere_else() {
+    let replies = vec![ssh_call("c1", "sudo dmesg"), answer()];
+    let r = rig_with(replies, Arc::new(Yes));
+    private_endpoint(&r);
+    let server = attach_ssh(&r);
+    *r.env.sudo.lock().unwrap() = Some(saved_for_ssh(crate::exec_e2e::SUDO_PASSWORD));
+    r.bind(SSH_ID);
+
+    r.send("read the kernel log").unwrap();
+    assert!(r.until(|e| completed_turns(e) == 1));
+
+    let result = &tool_results(&r, 1)[0];
+    assert!(!result.2, "{result:?}");
+    assert!(result.1.contains("状态：succeeded"), "{}", result.1);
+    let stdin = server.seen.lock().unwrap().stdin.clone();
+    assert!(
+        String::from_utf8_lossy(&stdin).contains(crate::exec_e2e::SUDO_PASSWORD),
+        "the server got the password on its stdin"
+    );
+    let requests = format!("{:?}", r.adapter.requests());
+    assert!(!requests.contains(crate::exec_e2e::SUDO_PASSWORD));
+    assert!(!everything_written(&r).contains(crate::exec_e2e::SUDO_PASSWORD));
+    let events = std::fs::read_to_string(r.session.join("events.jsonl")).expect("events");
+    assert!(events.contains("credential.filled"), "{events}");
+    assert!(events.contains("ssh_sudo"), "{events}");
 }

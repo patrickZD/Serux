@@ -20,6 +20,7 @@ use serux_agent::tools::{OutputWindow, ReadActionOutput, RunChannel};
 use serux_agent::web::BoxFuture;
 use serux_console::{
     run_ssh_exec, ActionEvent, ActionLog, Channel as WireChannel, ConsoleState, SendPlan,
+    SudoSupport,
 };
 use serux_llm::Redactor;
 use serux_policy::{AiAction, ApprovalBook, ConsoleAccepts, Nonce, ProfileRule, Rule, LINUX_SHELL};
@@ -511,7 +512,17 @@ impl AiExec {
             timeout,
             max_output: EXEC_KEEP_BYTES,
         };
-        run_ssh_exec(approved, plan, link, audit, limits, &mut on_output, None)
+        // ADR-0058: a `sudo` command's prompt is answered from the saved login password or the
+        // secure input box. `credential.filled` is written before the password is fetched, and
+        // a failed write gives no password (RL-03, RL-10).
+        let sudo_nonce = fresh_sentinel();
+        let secret = self.env.sudo_secret(req.device.as_str(), &connection);
+        let mut ask = secret.map(|secret| sudo_asker(secret, audit, &action_id, &connection));
+        let sudo = ask.as_mut().map(|password| SudoSupport {
+            nonce: &sudo_nonce,
+            password,
+        });
+        run_ssh_exec(approved, plan, link, audit, limits, &mut on_output, sudo)
             .await
             .map_err(|e| reject_exec(&e))
     }
@@ -667,6 +678,29 @@ pub(crate) fn fresh_nonce() -> Nonce {
 }
 
 /// The sentinel nonce of a terminal command: letters and digits only.
+/// The password callback of an SSH `sudo`: record `credential.filled`, then fetch.
+fn sudo_asker<'a>(
+    secret: crate::sudo_secret::SudoSecret,
+    audit: &'a ActionAudit<'_>,
+    action_id: &'a str,
+    connection: &'a str,
+) -> impl FnMut() -> serux_transport::ssh::SecretFuture + Send + 'a {
+    move || {
+        let filled = ActionEvent {
+            action_id: action_id.to_owned(),
+            connection: connection.to_owned(),
+            event_type: EventType::CredentialFilled,
+            actor: Actor::System,
+            payload: json!({"purpose": "ssh_sudo", "credential_ref": secret.credential_ref()}),
+        };
+        if audit.append(filled).is_err() {
+            return Box::pin(async { None });
+        }
+        let mut secret = secret.clone();
+        Box::pin(async move { secret.fetch().await })
+    }
+}
+
 fn fresh_sentinel() -> String {
     random_bytes()[..8]
         .iter()

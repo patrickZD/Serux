@@ -56,7 +56,7 @@ pub(crate) struct Seen {
     pub(crate) exec_requests: Vec<String>,
     exec_channels: Vec<ChannelId>,
     /// What the client wrote to a command's channel (its stdin).
-    stdin: Vec<u8>,
+    pub(crate) stdin: Vec<u8>,
     /// The passwords clients logged in with, so a canary test can prove the
     /// login really used its password (T150).
     pub(crate) login_passwords: Vec<String>,
