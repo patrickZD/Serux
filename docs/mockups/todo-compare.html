@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<title>任务清单：样式对比</title>
+<style>
+:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--line:#262b38;--text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a}
+:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f7;--line:#d8dde7;--text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:18px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 18px;max-width:780px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.top button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 2px}
+.card h2 b{display:inline-block;min-width:22px;color:var(--muted)}
+.card .sub{color:var(--muted);margin:0 0 10px}
+.card ul.note{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.card ul.note li{margin:2px 0}
+.card ul.note strong{color:var(--text);font-weight:600}
+.ai{width:340px;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px}
+.hd{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:4px}
+.row{display:flex;gap:8px;align-items:flex-start;line-height:1.4;padding:2px 0}
+.row .t{min-width:0}
+.done .t{color:var(--muted)}
+.cur .t{color:var(--text)}
+.pend .t{color:var(--muted)}
+/* E: the current circles */
+.E .m{flex:none;width:14px;height:14px;margin-top:2px;border:1.5px solid var(--muted);border-radius:50%}
+.E .cur .m{border-color:var(--accent);background:radial-gradient(circle,var(--accent) 0 3px,transparent 3.5px)}
+.E .done .m{background:var(--muted)}
+/* A: square boxes, done rows struck through */
+.A .m{flex:none;width:13px;height:13px;margin-top:3px;border:1.5px solid var(--muted);border-radius:3px}
+.A .done .m{background:var(--r0);border-color:var(--r0)}
+.A .done .t{text-decoration:line-through}
+.A .cur .m{border-color:var(--accent)}
+/* B: a vertical line joins numbered steps */
+.B .row{position:relative;padding:3px 0 3px 0}
+.B .m{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--muted);font-size:10px;display:grid;place-items:center;background:var(--bg);z-index:1}
+.B .row:not(:last-child)::before{content:"";position:absolute;left:8.5px;top:22px;bottom:-4px;border-left:1px solid var(--line)}
+.B .done .m{background:var(--r0);border-color:var(--r0);color:var(--bg)}
+.B .cur .m{border-color:var(--accent);color:var(--accent)}
+/* C: collapsed, a bar and the one running task */
+.C .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin:4px 0 6px}
+.C .bar i{display:block;height:100%;width:40%;background:var(--accent)}
+.C .now{display:flex;gap:6px;align-items:center}
+.C .now .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.C .now .n{margin-left:auto;color:var(--muted)}
+/* D: a card with a progress header, text weight carries state */
+.D .box{border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:6px 10px}
+.D .hd{margin:0 0 4px}
+.D .m{flex:none;width:6px;height:6px;border-radius:50%;margin-top:7px;background:var(--line)}
+.D .done .m{background:var(--r0)}
+.D .cur .m{background:var(--accent)}
+.D .cur .t{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <div>
+    <h1>任务清单：样式对比</h1>
+    <p class="lead">模型用 update_todos 维护的清单，显示在“当前任务”展开区里。每张图是同一份清单（2 项完成、1 项进行中、2 项待办）。E 是现在的样子，留着对比。宽度按 340 px 的 AI 面板画。选一个字母告诉我。</p>
+  </div>
+  <button type="button" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">明 / 暗</button>
+</div>
+<div class="grid">
+
+<section class="card A"><h2><b>A</b>方框清单</h2><p class="sub">方框，完成的打勾并划线。最像待办清单。</p>
+<div class="ai"><div class="hd"><span>任务清单</span><span>2/5</span></div>
+<div class="row done"><span class="m"></span><span class="t">查物理链路和 ARP 缓存</span></div>
+<div class="row done"><span class="m"></span><span class="t">确认网关能 ping 通</span></div>
+<div class="row cur"><span class="m"></span><span class="t">抓包看 ARP 请求有没有发出</span></div>
+<div class="row pend"><span class="m"></span><span class="t">核对交换机端口的 VLAN 配置</span></div>
+<div class="row pend"><span class="m"></span><span class="t">给出结论和建议</span></div></div>
+<ul class="note"><li><strong>状态区分：</strong>方框加划线，不靠颜色</li><li><strong>占高：</strong>和现在一样，每项一行</li></ul></section>
+
+<section class="card B"><h2><b>B</b>编号步骤加连线</h2><p class="sub">编号圆点用细线串起来，像流程。</p>
+<div class="ai"><div class="hd"><span>任务清单</span><span>2/5</span></div>
+<div class="row done"><span class="m">1</span><span class="t">查物理链路和 ARP 缓存</span></div>
+<div class="row done"><span class="m">2</span><span class="t">确认网关能 ping 通</span></div>
+<div class="row cur"><span class="m">3</span><span class="t">抓包看 ARP 请求有没有发出</span></div>
+<div class="row pend"><span class="m">4</span><span class="t">核对交换机端口的 VLAN 配置</span></div>
+<div class="row pend"><span class="m">5</span><span class="t">给出结论和建议</span></div></div>
+<ul class="note"><li><strong>状态区分：</strong>完成填绿，进行中描蓝</li><li><strong>占高：</strong>每项略高 2 px</li></ul></section>
+
+<section class="card C"><h2><b>C</b>折叠成进度条加当前一项</h2><p class="sub">平时只占两行，点开才看全部。</p>
+<div class="ai"><div class="hd"><span>任务清单</span><span>2/5</span></div>
+<div class="bar"><i></i></div>
+<div class="now"><span class="dot"></span><span>抓包看 ARP 请求有没有发出</span><span class="n">3/5</span></div></div>
+<ul class="note"><li><strong>占高：</strong>最低，固定两行</li><li><strong>代价：</strong>要多点一次才看到后面几项</li></ul></section>
+
+<section class="card D"><h2><b>D</b>卡片加粗体当前项</h2><p class="sub">小圆点加粗体表示进行中，整体放进一张淡底卡片。</p>
+<div class="ai"><div class="box"><div class="hd"><span>任务清单</span><span>2/5</span></div>
+<div class="row done"><span class="m"></span><span class="t">查物理链路和 ARP 缓存</span></div>
+<div class="row done"><span class="m"></span><span class="t">确认网关能 ping 通</span></div>
+<div class="row cur"><span class="m"></span><span class="t">抓包看 ARP 请求有没有发出</span></div>
+<div class="row pend"><span class="m"></span><span class="t">核对交换机端口的 VLAN 配置</span></div>
+<div class="row pend"><span class="m"></span><span class="t">给出结论和建议</span></div></div></div>
+<ul class="note"><li><strong>注意：</strong>和步骤行同是淡底卡片，要靠上方标题区分</li></ul></section>
+
+<section class="card E"><h2><b>E</b>现在的圆圈标记</h2><p class="sub">只用来对比：完成是灰色实心圆，和待办的空心圆在小尺寸下不好分。</p>
+<div class="ai"><div class="hd"><span>任务清单</span><span>2/5</span></div>
+<div class="row done"><span class="m"></span><span class="t">查物理链路和 ARP 缓存</span></div>
+<div class="row done"><span class="m"></span><span class="t">确认网关能 ping 通</span></div>
+<div class="row cur"><span class="m"></span><span class="t">抓包看 ARP 请求有没有发出</span></div>
+<div class="row pend"><span class="m"></span><span class="t">核对交换机端口的 VLAN 配置</span></div>
+<div class="row pend"><span class="m"></span><span class="t">给出结论和建议</span></div></div></section>
+
+</div>
+</main>
+</body>
+</html>

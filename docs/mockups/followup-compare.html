@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<title>建议追问：样式对比</title>
+<style>
+:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--line:#262b38;--text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a}
+:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f7;--line:#d8dde7;--text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:18px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 18px;max-width:780px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.top button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 2px}
+.card h2 b{display:inline-block;min-width:22px;color:var(--muted)}
+.card .sub{color:var(--muted);margin:0 0 10px}
+.card ul.note{margin:10px 0 0;padding-left:18px;color:var(--muted)}
+.card ul.note li{margin:2px 0}
+.card ul.note strong{color:var(--text);font-weight:600}
+/* A sidebar column as wide as the real AI panel (about 360px) */
+.ai{width:340px;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.ai .ans{margin:0 0 8px}
+.ai svg{flex:none;display:block}
+.ic{width:14px;height:14px;color:var(--muted)}
+/* A: the reference. A heading, then one row per question with a leading icon and a hairline */
+.A .hd{font-weight:600;font-size:12px;margin:6px 0 2px}
+.A .it{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);color:var(--muted);cursor:pointer}
+.A .it:last-child{border-bottom:0}
+.A .it:hover{color:var(--text)}
+/* B: the same list without the heading or icons, an arrow at the right end shows the click sends */
+.B .it{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);color:var(--muted);cursor:pointer}
+.B .it:last-child{border-bottom:0}
+.B .it:hover{color:var(--text)}
+/* C: one full-width quiet row each, light fill, no border, left aligned */
+.C .it{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0 0 4px;border-radius:6px;background:var(--panel2);color:var(--muted);cursor:pointer}
+.C .it:hover{color:var(--text)}
+/* D: a plain text link list, a small leading mark, accent text on hover */
+.D .it{padding:3px 0;color:var(--muted);cursor:pointer}
+.D .it::before{content:"\203A";display:inline-block;width:12px;color:var(--accent)}
+.D .it:hover{color:var(--accent);text-decoration:underline}
+/* E: the current pills, kept to compare against */
+.E{display:flex;flex-wrap:wrap;gap:6px}
+.E .it{padding:4px 10px;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <div>
+    <h1>建议追问：样式对比</h1>
+    <p class="lead">回合结束后在回答下面出现 2 到 3 条建议，点一下就发送。A 按你给的参考图画（标题加竖排列表、前面有图标、条间细线）。B 到 D 是同一思路的不同密度，E 是现在的胶囊，留着对比。宽度按右侧 AI 面板的 340 px 画。选一个字母告诉我。</p>
+  </div>
+  <button type="button" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">明 / 暗</button>
+</div>
+<div class="grid">
+
+<section class="card A"><h2><b>A</b>标题加竖排列表</h2><p class="sub">参考图的样式：每条前面一个图标，条间一条细线。</p>
+<div class="ai"><p class="ans">物理链路正常，但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</p>
+<div class="hd">建议追问</div>
+<div class="it"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>查交换机端口配置</div>
+<div class="it"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>抓包看 ARP 请求</div>
+<div class="it"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>看 VLAN 标签</div></div>
+<ul class="note"><li><strong>占高：</strong>最高，每条一行加标题</li><li><strong>长问题：</strong>可折行，不裁切</li><li><strong>图标：</strong>统一一个，不按内容变</li></ul></section>
+
+<section class="card B"><h2><b>B</b>竖排列表，无标题无图标</h2><p class="sub">去掉标题和图标，右端一个箭头表示点了就发。</p>
+<div class="ai"><p class="ans">物理链路正常，但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</p>
+<div class="it"><span>查交换机端口配置</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></div>
+<div class="it"><span>抓包看 ARP 请求</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></div>
+<div class="it"><span>看 VLAN 标签</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></div></div>
+<ul class="note"><li><strong>占高：</strong>比 A 少一个标题行</li><li><strong>长问题：</strong>可折行，箭头对齐顶部不是必须</li></ul></section>
+
+<section class="card C"><h2><b>C</b>整行淡底色</h2><p class="sub">每条一整行，淡底色，无边框，左对齐。</p>
+<div class="ai"><p class="ans">物理链路正常，但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</p>
+<div class="it">查交换机端口配置</div><div class="it">抓包看 ARP 请求</div><div class="it">看 VLAN 标签</div></div>
+<ul class="note"><li><strong>占高：</strong>和 B 相当，行间多 4 px</li><li><strong>注意：</strong>和步骤行（也是淡底整行）容易混，步骤行有边框</li></ul></section>
+
+<section class="card D"><h2><b>D</b>纯文字链接</h2><p class="sub">前面一个小箭头，悬停变强调色加下划线，最省空间。</p>
+<div class="ai"><p class="ans">物理链路正常，但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</p>
+<div class="it">查交换机端口配置</div><div class="it">抓包看 ARP 请求</div><div class="it">看 VLAN 标签</div></div>
+<ul class="note"><li><strong>占高：</strong>最低</li><li><strong>注意：</strong>不像按钮，可点性靠悬停才看出来</li></ul></section>
+
+<section class="card"><h2><b>E</b>现在的横排胶囊</h2><p class="sub">只用来对比，不建议保留：问题一长就换行成多排，参差不齐。</p>
+<div class="ai"><p class="ans">物理链路正常，但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</p>
+<div class="E"><span class="it">查交换机端口配置</span><span class="it">抓包看 ARP 请求</span><span class="it">看 VLAN 标签</span><span class="it">对比另一台设备的网口配置</span></div></div></section>
+
+</div>
+</main>
+</body>
+</html>
