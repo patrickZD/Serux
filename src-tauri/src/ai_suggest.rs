@@ -213,6 +213,13 @@ fn code_of(why: &Rejection) -> &'static str {
     }
 }
 
+/// What a finished click leaves for the record (AC-44).
+pub(crate) struct ClickRun {
+    command: String,
+    exit_code: Option<i32>,
+    duration_ms: u64,
+}
+
 /// Run the suggestion `id` on `connection`. Only the id comes from the window.
 pub async fn run_click(
     exec: Arc<AiExec>,
@@ -220,36 +227,87 @@ pub async fn run_click(
     connection: String,
     id: String,
 ) -> ClickReply {
+    click_inner(exec, device, connection, id).await.0
+}
+
+/// `run_click`, then the click is written to the tab's record and shown in its
+/// window (AC-44). Nothing is noted when the command did not run.
+pub(crate) async fn run_click_noted(
+    tab: Arc<Tab>,
+    exec: Arc<AiExec>,
+    device: String,
+    connection: String,
+    id: String,
+) -> ClickReply {
+    let (reply, ran) = click_inner(exec, device, connection, id).await;
+    if let Some(ran) = ran {
+        note_click(&tab, &ran);
+    }
+    reply
+}
+
+/// The record first, then the window: a click that is not on disk is not shown.
+fn note_click(tab: &Tab, ran: &ClickRun) {
+    let now = OffsetDateTime::now_utc();
+    if !tab
+        .files()
+        .note_user_run(now, &ran.command, ran.exit_code, ran.duration_ms)
+    {
+        return;
+    }
+    // Tabs and newlines would break the fields of the notice text.
+    let command = ran.command.replace(['\t', '\n', '\r'], " ");
+    let exit = ran.exit_code.map(|c| c.to_string()).unwrap_or_default();
+    tab.conversation
+        .note_user_run(&format!("{command}\t{exit}\t{}", ran.duration_ms));
+}
+
+async fn click_inner(
+    exec: Arc<AiExec>,
+    device: String,
+    connection: String,
+    id: String,
+) -> (ClickReply, Option<ClickRun>) {
     let book = exec.suggestions();
     let command = match book.claim(&id) {
         Ok(command) => command,
-        Err(ClaimError::Unknown) => return refused("unknown"),
-        Err(ClaimError::Used) => return refused("used"),
+        Err(ClaimError::Unknown) => return (refused("unknown"), None),
+        Err(ClaimError::Used) => return (refused("used"), None),
     };
     let task = {
         let (exec, id) = (exec.clone(), id.clone());
         tokio::spawn(async move {
             let cancel = Arc::new(AtomicBool::new(false));
-            exec.run_suggestion(&device, &connection, (&id, &command), cancel)
-                .await
+            let ran = exec
+                .run_suggestion(&device, &connection, (&id, &command), cancel)
+                .await;
+            (ran, command)
         })
     };
     book.register(&id, task.abort_handle());
     match task.await {
-        Ok(Ok(_)) => {
+        Ok((Ok(ran), command)) => {
             book.settle(&id, true);
-            ClickReply {
-                ok: true,
-                code: "ran",
-            }
+            let run = ClickRun {
+                command,
+                exit_code: ran.outcome.exit_code,
+                duration_ms: ran.duration_ms,
+            };
+            (
+                ClickReply {
+                    ok: true,
+                    code: "ran",
+                },
+                Some(run),
+            )
         }
-        Ok(Err(why)) => {
+        Ok((Err(why), _)) => {
             book.settle(&id, false);
-            refused(code_of(&why))
+            (refused(code_of(&why)), None)
         }
         Err(_) => {
             book.settle(&id, false);
-            refused("stopped")
+            (refused("stopped"), None)
         }
     }
 }
@@ -303,9 +361,10 @@ mod commands {
         id: String,
         ai: State<'_, AiState>,
     ) -> Result<ClickReply, String> {
-        let parts = target(&ai, &key).and_then(Target::click_parts);
-        let (exec, device, connection) = parts.ok_or_else(|| "unavailable".to_owned())?;
-        Ok(run_click(exec, device, connection, id).await)
+        let t = target(&ai, &key).ok_or_else(|| "unavailable".to_owned())?;
+        let tab = t.tab.clone();
+        let (exec, device, connection) = t.click_parts().ok_or_else(|| "unavailable".to_owned())?;
+        Ok(run_click_noted(tab, exec, device, connection, id).await)
     }
 }
 

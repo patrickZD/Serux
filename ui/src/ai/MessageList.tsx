@@ -10,6 +10,7 @@ import type { QuestionReply } from "./question";
 import { RollbackPopover } from "./RollbackPopover";
 import type { SkippedGroup } from "./skipped";
 import { AssistantText } from "./suggest";
+import { personRunRow } from "./taskTimeline";
 import type { Rollback } from "./useRollback";
 import { ThinkingBlock } from "./ThinkingBlock";
 import { SkillCallRow, SkillNoticeRow } from "./SkillRow";
@@ -170,6 +171,11 @@ const MessageView = memo(function MessageView({
       }
       if (item.notice === "skill_loaded") {
         return <SkillNoticeRow text={item.text} />;
+      }
+      if (item.notice === "user_run") {
+        // The text carries tab-joined fields; only the command is shown here.
+        const ran = personRunRow(item);
+        return ran === null ? null : <div className="srx-ai__notice">{t("ai.notice.user_run", { text: ran.command })}</div>;
       }
       return <div className="srx-ai__notice">{t(`ai.notice.${item.notice}`, { text: item.text })}</div>;
   }

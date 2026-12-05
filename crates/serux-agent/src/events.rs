@@ -74,6 +74,9 @@ pub enum NoticeKind {
     /// A Skill file was loaded for the person's message (`/<name>`): `text` is
     /// `name`, `version` (empty when there is none) and `source`, joined by tabs.
     SkillLoaded,
+    /// The person ran a suggested command with its "run" button (AC-44): `text` is the command,
+    /// the exit code (empty when none was seen) and the time in milliseconds, joined by tabs.
+    UserRun,
 }
 
 /// What the window shows and `chat.jsonl` records. Each has a stable `item_id`.

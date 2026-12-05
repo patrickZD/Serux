@@ -613,6 +613,19 @@ impl Conversation {
         true
     }
 
+    /// Show a command the person ran with a suggestion's "run" button (AC-44):
+    /// `text` is the command, the exit code (empty when none was seen) and the
+    /// time in milliseconds, joined by tabs. It adds a notice and nothing else.
+    pub fn note_user_run(&self, text: &str) {
+        let mut g = self.shared.lock();
+        self.control(
+            &mut g,
+            Control::UserRan {
+                text: text.to_owned(),
+            },
+        );
+    }
+
     /// The text of an assistant item, for the commands it suggests (T141).
     pub fn assistant_text(&self, item_id: u64) -> Option<String> {
         let g = self.shared.lock();

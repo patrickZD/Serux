@@ -869,3 +869,89 @@ fn resume_a_refused_or_stopped_update_does_not_change_the_list() {
     assert_eq!(r.todos.len(), 1);
     assert_eq!(r.todos[0].id, "a");
 }
+
+// --- the note of a command the person ran (T168, AC-44) --------------------------------
+
+fn run_note(seq: u64, command: &str, exit: Option<i64>, ms: u64) -> String {
+    chat_line(
+        seq,
+        "note",
+        json!({"what": "user_run", "command": command, "exit_code": exit, "duration_ms": ms}),
+    )
+}
+
+fn user_run_rows(r: &crate::resume::Rebuilt) -> Vec<&str> {
+    r.items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Notice {
+                notice: crate::events::NoticeKind::UserRun,
+                text,
+                ..
+            } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn resume_a_user_run_note_is_a_window_row_after_the_answer_and_never_reaches_the_model() {
+    let l = [
+        user_line(0, "first"),
+        answer_line(1),
+        run_note(2, "uname -a", Some(0), 412),
+    ];
+    let r = rebuilt(&l);
+    assert_eq!(user_run_rows(&r), ["uname -a\t0\t412"]);
+    // The model history is the same as without the note.
+    assert_eq!(r.history.len(), 2);
+    assert!(r.mode_notices.is_empty());
+    // The row stands after the answer it came from.
+    let last = r.items.last().expect("an item");
+    assert!(matches!(
+        last,
+        Item::Notice {
+            notice: crate::events::NoticeKind::UserRun,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn resume_a_user_run_without_an_exit_code_keeps_the_field_empty_and_does_not_invent_zero() {
+    // RL-09: no exit code seen is not a zero.
+    let l = [
+        user_line(0, "first"),
+        answer_line(1),
+        run_note(2, "reboot", None, 3000),
+    ];
+    let r = rebuilt(&l);
+    assert_eq!(user_run_rows(&r), ["reboot\t\t3000"]);
+}
+
+#[test]
+fn resume_a_user_run_note_with_a_missing_command_is_skipped() {
+    let l = [
+        user_line(0, "first"),
+        answer_line(1),
+        chat_line(
+            2,
+            "note",
+            json!({"what": "user_run", "exit_code": 0, "duration_ms": 1}),
+        ),
+    ];
+    let r = rebuilt(&l);
+    assert!(user_run_rows(&r).is_empty());
+    assert!(r.stopped_at.is_none());
+}
+
+#[test]
+fn resume_a_user_run_note_before_any_message_is_skipped() {
+    let l = [
+        run_note(0, "uname -a", Some(0), 1),
+        user_line(1, "first"),
+        answer_line(2),
+    ];
+    let r = rebuilt(&l);
+    assert!(user_run_rows(&r).is_empty());
+}

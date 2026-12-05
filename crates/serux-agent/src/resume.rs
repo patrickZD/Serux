@@ -235,10 +235,7 @@ impl<'a> Builder<'a> {
                 self.tool(&line.body);
                 Ok(())
             }
-            "note" => {
-                self.note(&line.body);
-                Ok(())
-            }
+            "note" => self.note(&line.body),
             // A rating of an answer is for the window and never part of the history.
             _ => Ok(()),
         }
@@ -247,12 +244,45 @@ impl<'a> Builder<'a> {
     /// A `note` is read for what it says it is: a mode switch waits for the next
     /// user message. A note of a kind this code does not know is skipped, as an
     /// older reader skips this one (T141, DESIGN.md 4.13.3).
-    fn note(&mut self, body: &Value) {
+    fn note(&mut self, body: &Value) -> Result<(), ResumeError> {
         if body["what"] == "mode_changed" {
             if let Some(to) = body["to"].as_str().filter(|t| mode_notice(t).is_some()) {
                 self.notices.push(to.to_owned());
             }
+        } else if body["what"] == "user_run" {
+            self.user_run(body)?;
         }
+        Ok(())
+    }
+
+    /// A command the person ran with a suggestion's "run" button (T168, AC-44). It is a row for
+    /// the window only and never part of the wire history, so it goes on the items of the last
+    /// turn, after the answer it came from. Before any message there is nothing to put it after.
+    fn user_run(&mut self, body: &Value) -> Result<(), ResumeError> {
+        let Some(command) = body["command"].as_str().filter(|c| !c.is_empty()) else {
+            return Ok(());
+        };
+        if self.turns.is_empty() {
+            return Ok(());
+        }
+        // The note was redacted when it was written; the reader redacts again like any text.
+        let command = self
+            .text(command)?
+            .as_str()
+            .replace(['\t', '\n', '\r'], " ");
+        // No exit code seen stays empty; it is never read as a zero (RL-09).
+        let exit = body["exit_code"]
+            .as_i64()
+            .map(|c| c.to_string())
+            .unwrap_or_default();
+        let ms = body["duration_ms"].as_u64().unwrap_or(0);
+        let item = Item::Notice {
+            item_id: self.item_id(),
+            notice: crate::events::NoticeKind::UserRun,
+            text: format!("{command}\t{exit}\t{ms}"),
+        };
+        self.turn().items.push(item);
+        Ok(())
     }
 
     fn tool(&mut self, body: &Value) {

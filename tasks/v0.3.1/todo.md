@@ -116,7 +116,7 @@ product_version: v0.3.1
   - 验收：“当前任务”一行能展开，按时间列出本轮的 Skill 加载、动作、引用、`request_user_action`、问题卡片；动作行显示命令、目标、风险等级、判定、状态、退出码、耗时，不重复显示输出；悬停有“复制命令”“跳到对话”，串口和 SSH 终端通道的动作另有“跳到终端”，SSH exec 动作按 PD1 处理；标题带本轮的 Skill 名；断开重连、关窗口重开后重建的结果和运行时一致；`observe` 下点“执行”的命令也出现在时间线（AC-44）。
   - Verify：`npm test -- TaskTimeline chatState resume`；`cargo test -p serux-app resume_timeline`（重建一致）；`GATE`。
   - 依赖：T167、T162、T164。文件：`ui/src/ai/`、`ui/src/terminal/jump.ts`、`ui/src/i18n/*.json`、测试。规模：M。
-  - 完成记录（2026-12-03，部分）：`taskTimeline.ts` 从最后一条用户消息起的条目推出 Skill 加载、动作、引用、`request_user_action`、问题卡片五类行，每行只有摘要，不含输出和引用内容；动作行带命令、风险等级、判定、状态、退出码（没有就不显示，RL-09）、耗时。`TaskTimelineList.tsx` 画列表，挂在“当前任务”行的展开开关下，标题带 Skill 名。悬停有“复制命令”“跳到对话”（滚到 `data-item` 的步骤行）“跳到终端”（`useReferences.goToText`，按命令文字找终端里最新一行；本地终端的标签没有 key，不提供）。“跳到终端”按维护者 2026-12-03 的决定按标签类型判断：串口、SSH 标签都提供，找不到行时终端那边不动。**未做：** (1) AC-44：observe 下点“执行”只返回 `ClickReply`，不写 `Item`，时间线推不出这条命令；要做得先改 `chat.jsonl` 的格式（Ask first）。(2) “在镜像条里看”依赖 T170 的底部面板。(3) `resume_timeline` 的 Rust 测试：时间线只读 `Item`，重建一致靠 `resume` 现有的条目重建，窗口侧没有单独的重建逻辑，所以没有新增 Rust 测试。(4) 回合结束后时间线随“当前任务”一起收起。(5) 真实窗口对照图 5 的截图。
+  - 完成记录（2026-12-03，部分）：`taskTimeline.ts` 从最后一条用户消息起的条目推出 Skill 加载、动作、引用、`request_user_action`、问题卡片五类行，每行只有摘要，不含输出和引用内容；动作行带命令、风险等级、判定、状态、退出码（没有就不显示，RL-09）、耗时。`TaskTimelineList.tsx` 画列表，挂在“当前任务”行的展开开关下，标题带 Skill 名。悬停有“复制命令”“跳到对话”（滚到 `data-item` 的步骤行）“跳到终端”（`useReferences.goToText`，按命令文字找终端里最新一行；本地终端的标签没有 key，不提供）。“跳到终端”按维护者 2026-12-03 的决定按标签类型判断：串口、SSH 标签都提供，找不到行时终端那边不动。**未做：** (1) 已做（2026-12-05）：AC-44 observe 下点“执行”，后端写 `note`（`what = "user_run"`，维护者批准）并推 `user_run` 通知，时间线多“你执行了”行，恢复时重建；`serux-agent` 682 条、`serux-app` 1024 条、前端 3558 条测试通过。(2) “在镜像条里看”依赖 T170 的底部面板。(3) `resume_timeline` 的 Rust 测试：时间线只读 `Item`，重建一致靠 `resume` 现有的条目重建，窗口侧没有单独的重建逻辑，所以没有新增 Rust 测试。(4) 回合结束后时间线随“当前任务”一起收起。(5) 真实窗口对照图 5 的截图。
 
 ### 检查点 C3（T168 之后）
 
@@ -201,12 +201,14 @@ product_version: v0.3.1
   - 完成记录（2026-12-03）：`ApprovalDesk::settle_for_mode` 在模式写入（`mode.changed`）之后按设备下已开的卡片处理：`auto` 发 `Answer::Released { nonce, mode }`，`observe` 发 `Reject("mode_switch")`，`ask` 不动；窗口先收到 `closed`。`ask_person` 收到 `Released` 后走新增的 `ApprovalBook::redeem_released`，按当前模式重新判定，只有 `Allow`（R0、R1）放行，R2 和 `U` 返回 `NotReleasable`、卡片重新等待，`Deny` 结束该动作。新增 `Approver::ModeSwitch`，`action.approved` 的 `by` 写 `mode_switch`，`actor` 为 `user`。`ai_mode_set` 经 `switch_and_settle` 接线，按设备下打开的标签页（连接 id）筛卡片。测试：`serux-policy` 三条（放行、R2 不放行、observe 与错 nonce）、`ai_approval_tests` 三条、`ai_mode_switch_e2e` 三条（`mode_switch_cards_*`，含审计顺序 `mode.changed` < `action.approved` < `action.started`）。前端 `closed` 事件原已处理，无改动，`approvalPanel`、`ApprovalCard` 测试通过。`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings` 通过。未覆盖：写入权被占的拒绝沿用原路径，没有单独用例。
 
 - [ ] **T181 复现并修复“输入 14650 token 就提示接近上限”（AC-219）**
+  - 搁置（2026-12-05，维护者）：复现不到，先不查。
   - 验收：先写复现测试，用 `context_tokens = 1000000` 的端点和 14650 的用量，断言不出现 `context_near`，确认失败后再查原因，不凭猜测改。已核对：`meter.measured` 在 `assistant.rs:156` 喂入，`set_limit` 在 `reduce.rs` 的 `start_turn`、`Switched`、`install` 里调用，端点上限从 `endpoints.toml` 读到 `EndpointRef`，代码上没有直接解释；要找的是哪一步让上限变小或用量变大（候选：用量单位、`set_limit` 的先后、恢复对话后的旧上限、估算和实测叠加）。查不出时，把复现测试和已排除的路径写进完成记录，任务不勾。修复后换端点、恢复对话两个场景各一条用例。
   - Verify：`cargo test -p serux-agent budget context_near`；`cargo test -p serux-llm context`；`GATE`。
   - 依赖：无。文件：`crates/serux-agent/src/budget.rs`、`reduce.rs`、`assistant.rs`、`src-tauri/src/ai_commands.rs`、测试。规模：M（原因不明，可能超出）。
   - 进展记录（2026-12-03，未复现，任务不勾）：新增 4 条复现测试，全部通过，说明下列路径没有问题。`reduce_tests.rs`：新对话在 1,000,000 上限的端点上报 14650 不出 `context_near`；`Switched` 换到该端点后上限变为 1,000,000；第二个回合的用量是最近一次响应的报告加之后的估算，不累加。`endpoint_runtime.rs`：`endpoints.toml` 里的 `context_tokens = 1000000` 原样到达 `OpenAiConfig`。已读代码排除：`ContextNearLimit` 流事件在 `assistant.rs` 里被忽略，界面只认 `context_near` 通知，该通知只来自 `ContextMeter::should_warn`；恢复对话的 token 与字节换算前后一致；Anthropic 协议不读 `context_tokens`，上限固定 200000，80% 是 160000。默认上限 32768 的 80% 是 26214，也到不了 14650。要继续查需要维护者给出：该端点的协议、`endpoints.toml` 里实际的 `context_tokens`、提示条的原文，以及是否在恢复的对话里。T182 以 T181 为前提，等这些信息。
 
 - [ ] **T182 上下文上限自动读取（AC-220）**
+  - 搁置（2026-12-05，维护者）：以 T181 为前提，一起搁置。
   - 验收：手填了数用手填的；留空时先取缓存，每次会话（新对话、恢复、换端点、换模型）第一次发送前读一次端点给出的模型最大上下文并写回缓存，读不到或值不合理（小于 1000 或大于 10000000）时回落 `DEFAULT_CONTEXT_TOKENS`（Anthropic 为 200000）。缓存损坏或不认识时当作没有；读取只发往用户配置的端点，走 `serux-network::check`（RL-13、RL-24）；失败不影响对话，不弹错。来源和字段由 T178 定（OpenAI 兼容的 `/v1/models` 条目、Anthropic 的 models 接口字段不同，不是所有服务都给）。设置里“上下文 token”留空表示自动。
   - Verify：`cargo test -p serux-llm context_probe`（`MockProvider`，不调真实接口）；`cargo test -p serux-app endpoint`；`npm test -- EndpointForm`；`GATE`。
   - 依赖：T178、T181（原因没查清之前不做，维护者 2026-12-03）。文件：`crates/serux-llm/`、`src-tauri/src/endpoint_runtime.rs`、`ui/src/settings/EndpointForm.tsx`、`ui/src/i18n/*.json`、测试。规模：M。

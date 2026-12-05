@@ -303,3 +303,41 @@ fn suggest_e2e_a_mode_switch_is_audited_and_the_model_is_told_with_the_next_mess
     assert!(format!("{user:?}").contains("permission mode to observe"));
     assert_eq!(requests[1].tools.len(), requests[0].tools.len());
 }
+
+#[test]
+fn suggest_e2e_a_click_is_noted_in_the_record_and_shown_as_a_notice() {
+    // AC-44: the click is the person's own act, so it is written as a `note`
+    // line and shown in the window; no exit code seen is never read as 0 (RL-09).
+    let console = console_with(&["touch /tmp/a"]);
+    let r = with_answer(fenced("touch /tmp/a"), &console, Mode::Observe);
+    let offered = offers_of_last_answer(&r);
+    let tab = r.tab();
+    let exec = tab.outbound.click_exec("thor-a").expect("executor");
+    let reply = r.rt.block_on(crate::ai_suggest::run_click_noted(
+        tab.clone(),
+        exec,
+        "thor-a".into(),
+        CONSOLE.into(),
+        offered[0].id.clone(),
+    ));
+    assert!(reply.ok);
+
+    let dir = r.conversation_dir().expect("a conversation is open");
+    let chat = std::fs::read_to_string(dir.join("chat.jsonl")).expect("chat");
+    let note = chat
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|l| l["kind"] == "note" && l["body"]["what"] == "user_run")
+        .expect("a user_run note");
+    assert_eq!(note["body"]["command"], "touch /tmp/a");
+    assert!(note["body"]["duration_ms"].is_u64());
+    // The fake console reports the code, so it is the observed one.
+    assert_eq!(note["body"]["exit_code"], 0);
+
+    let shown = r.conv().snapshot().items.iter().any(|i| {
+        matches!(i, serux_agent::events::Item::Notice { notice, text, .. }
+            if *notice == serux_agent::events::NoticeKind::UserRun
+                && text.starts_with("touch /tmp/a\t"))
+    });
+    assert!(shown, "the window shows the click");
+}

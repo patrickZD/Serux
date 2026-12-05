@@ -828,6 +828,7 @@
       "title": "Task timeline",
       "titleWith": "Task timeline · {{skills}}",
       "skill": "Skill {{name}}",
+      "personRun": "You ran",
       "exit": "exit {{code}}",
       "seconds": "{{value}} s",
       "copy": "Copy command",
@@ -994,6 +995,7 @@
       "context_near": "The chat is close to the model's length limit",
       "resumed": "Conversation resumed",
       "resume_truncated": "Earlier {{text}} turns are not in the context",
+      "user_run": "You ran: {{text}}",
       "resume_partial": "From line {{text}} the record could not be read; only what came before was restored"
     },
     "usage": "In {{input}} · out {{output}} tokens · {{seconds}} s",

@@ -744,3 +744,42 @@ fn reduce_a_lower_step_limit_pauses_earlier() {
     }
     assert_eq!(s.phase(), Phase::PausedAtStepLimit);
 }
+
+// T168, AC-44: a command the person ran with the "run" button of a suggestion (observe mode)
+// is a row of the task timeline. It happens outside any turn, so it is a control step.
+#[test]
+fn reduce_a_command_the_person_ran_becomes_a_notice_item_even_when_idle() {
+    let mut s = State::new("thor-a");
+    let events = control(
+        &mut s,
+        Control::UserRan {
+            text: "uname -a\t0\t412".into(),
+        },
+    );
+    assert_eq!(last_notice(&s), Some(NoticeKind::UserRun));
+    assert!(matches!(
+        bodies(&events)[0],
+        EventBody::ItemCompleted {
+            item: Item::Notice {
+                notice: NoticeKind::UserRun,
+                ..
+            }
+        }
+    ));
+    assert_eq!(s.phase(), Phase::Idle);
+}
+
+#[test]
+fn reduce_a_command_the_person_ran_while_a_turn_streams_is_shown_too() {
+    let mut s = streaming();
+    let before = s.phase();
+    let events = control(
+        &mut s,
+        Control::UserRan {
+            text: "ip a\t0\t90".into(),
+        },
+    );
+    assert_eq!(last_notice(&s), Some(NoticeKind::UserRun));
+    assert_eq!(events.len(), 1);
+    assert_eq!(s.phase(), before);
+}

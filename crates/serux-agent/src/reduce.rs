@@ -79,6 +79,7 @@ fn control(s: &mut State, at_ms: u64, op: Control, out: &mut Vec<AiEvent>) {
             s.steps = 0;
             start_turn(s, at_ms, endpoint, out);
         }
+        Control::UserRan { text } => notice(s, NoticeKind::UserRun, &text, out),
         Control::Abort => stop(s, out),
         Control::Reset { id } if !s.phase.is_active() => reset(s, id, out),
         Control::Resume(data) if !s.phase.is_active() => install(s, *data, out),

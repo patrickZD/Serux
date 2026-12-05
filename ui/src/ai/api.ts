@@ -88,7 +88,9 @@ export type NoticeKind =
   | "resume_truncated"
   | "resume_partial"
   /** A Skill was loaded for the person's message; `text` is name, version and source, tab-joined. */
-  | "skill_loaded";
+  | "skill_loaded"
+  /** The person ran a suggested command with its run button (AC-44); `text` is command, exit code (empty when none was seen) and milliseconds, tab-joined. */
+  | "user_run";
 
 /** What the window shows and `chat.jsonl` records. Each has a stable `itemId`. */
 export type Item =

@@ -26,6 +26,7 @@ export type TimelineRow =
       exitCode: number | null;
       durationMs: number | null;
     }
+  | { kind: "person_run"; itemId: number; command: string; exitCode: number | null; durationMs: number }
   | { kind: "reference"; itemId: number; source: ReferenceSource }
   | { kind: "user_action"; itemId: number; state: CardState }
   | { kind: "question"; itemId: number; state: QuestionState };
@@ -99,6 +100,17 @@ function toolRow(item: ToolItem, ctx: TimelineContext, known: RiskByCall): Timel
   return item.name === "ask_user" ? questionRow(item) : null;
 }
 
+/** The `user_run` notice: command, exit code (empty is none, never 0, RL-09), milliseconds. */
+export function personRunRow(item: Extract<Item, { kind: "notice" }>): Extract<TimelineRow, { kind: "person_run" }> | null {
+  const [command, code, ms] = item.text.split("	");
+  const durationMs = Number(ms);
+  if (command === undefined || command === "" || code === undefined || ms === undefined || !Number.isFinite(durationMs)) {
+    return null;
+  }
+  const exitCode = code === "" || !Number.isInteger(Number(code)) ? null : Number(code);
+  return { kind: "person_run", itemId: item.itemId, command, exitCode, durationMs };
+}
+
 export function timelineOf(items: readonly Item[], ctx: TimelineContext, known: RiskByCall): Timeline {
   const skills: string[] = [];
   const rows: TimelineRow[] = [];
@@ -115,7 +127,12 @@ export function timelineOf(items: readonly Item[], ctx: TimelineContext, known: 
       }
       continue;
     }
-    const row = item.kind === "tool_call" ? toolRow(item, ctx, known) : null;
+    let row: TimelineRow | null = null;
+    if (item.kind === "tool_call") {
+      row = toolRow(item, ctx, known);
+    } else if (item.kind === "notice" && item.notice === "user_run") {
+      row = personRunRow(item);
+    }
     if (row !== null) {
       rows.push(row);
     }

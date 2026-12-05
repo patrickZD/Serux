@@ -134,4 +134,17 @@ describe("task timeline", () => {
     expect(timeline.skills).toEqual(["boot"]);
     expect(timeline.rows[0]).toMatchObject({ kind: "skill", name: "boot" });
   });
+
+  it("shows a command the person ran with the run button as its own row (AC-44)", () => {
+    const ran: Item = { kind: "notice", itemId: 3, notice: "user_run", text: "uname -a	0	1500" };
+    const row = timelineOf([user(1), ran], CTX, {}).rows[0];
+    expect(row).toEqual({ kind: "person_run", itemId: 3, command: "uname -a", exitCode: 0, durationMs: 1500 });
+  });
+
+  it("reads no exit code as none, never as 0 (RL-09), and skips a malformed notice", () => {
+    const none: Item = { kind: "notice", itemId: 3, notice: "user_run", text: "ls		20" };
+    expect(timelineOf([user(1), none], CTX, {}).rows[0]).toMatchObject({ exitCode: null, durationMs: 20 });
+    const bad: Item = { kind: "notice", itemId: 4, notice: "user_run", text: "garbage" };
+    expect(timelineOf([user(1), bad], CTX, {}).rows).toEqual([]);
+  });
 });

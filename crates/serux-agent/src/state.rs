@@ -130,6 +130,12 @@ pub enum Control {
         endpoint: EndpointRef,
         history: Option<Vec<WireMessage>>,
     },
+    /// The person ran a suggested command (observe mode, AC-44). It happens outside any turn, so
+    /// the window learns of it as a notice row; the model is not told. `text` is as for
+    /// `NoticeKind::UserRun`.
+    UserRan {
+        text: String,
+    },
 }
 
 /// A stored conversation to install (`Resume`, DESIGN.md 4.9.13).

@@ -22,11 +22,27 @@ function ActionLine({ row }: { row: Extract<TimelineRow, { kind: "action" }> }) 
   );
 }
 
+function PersonRunLine({ row }: { row: Extract<TimelineRow, { kind: "person_run" }> }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span>{t("ai.timeline.personRun")}</span>
+      <code className="srx-ai__tl-cmd" title={row.command}>
+        {row.command}
+      </code>
+      {row.exitCode !== null && <span>{t("ai.timeline.exit", { code: row.exitCode })}</span>}
+      <span>{t("ai.timeline.seconds", { value: seconds(row.durationMs) })}</span>
+    </>
+  );
+}
+
 function RowText({ row }: { row: TimelineRow }) {
   const { t } = useTranslation();
   switch (row.kind) {
     case "action":
       return <ActionLine row={row} />;
+    case "person_run":
+      return <PersonRunLine row={row} />;
     case "skill":
       return <span>{t("ai.timeline.skill", { name: row.name })}</span>;
     case "reference":

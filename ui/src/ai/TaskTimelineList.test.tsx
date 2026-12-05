@@ -111,4 +111,20 @@ describe("TaskTimelineList", () => {
     render(<TaskTimelineList timeline={timeline([{ kind: "skill", itemId: 2, name: "triage" }])} onJumpChat={noop} onCopy={noop} />);
     expect(screen.queryByRole("button", { name: "Copy command" })).toBeNull();
   });
+
+  it("labels a command the person ran themselves and shows its code and time", () => {
+    const row: TimelineRow = { kind: "person_run", itemId: 7, command: "uname -a", exitCode: 0, durationMs: 1500 };
+    render(<TaskTimelineList timeline={timeline([row])} onJumpChat={noop} />);
+    const text = list().textContent ?? "";
+    expect(text).toContain("You ran");
+    expect(text).toContain("uname -a");
+    expect(text).toContain("exit 0");
+    expect(text).toContain("1.50 s");
+  });
+
+  it("shows no exit code for a run that had none", () => {
+    const row: TimelineRow = { kind: "person_run", itemId: 7, command: "ls", exitCode: null, durationMs: 20 };
+    render(<TaskTimelineList timeline={timeline([row])} onJumpChat={noop} />);
+    expect(list().textContent ?? "").not.toContain("exit");
+  });
 });

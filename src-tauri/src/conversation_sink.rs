@@ -129,6 +129,44 @@ impl ConversationFiles {
             .is_ok()
     }
 
+    /// The `note` line for a command the person ran with a suggestion's "run"
+    /// button (AC-44). `exit_code` is `None` when none was seen: it is never
+    /// written as 0 (RL-09). The command goes through the secret check of the
+    /// writer like every other line. `false` when nothing was written.
+    pub fn note_user_run(
+        &self,
+        now: OffsetDateTime,
+        command: &str,
+        exit_code: Option<i32>,
+        duration_ms: u64,
+    ) -> bool {
+        let (turn, endpoint, model) = {
+            let guard = self.lock();
+            let Some(a) = guard.as_ref() else {
+                return false;
+            };
+            (
+                a.meta.turns,
+                a.meta.last_endpoint_id.clone().unwrap_or_default(),
+                a.meta.last_model.clone().unwrap_or_default(),
+            )
+        };
+        let body = json!({
+            "what": "user_run",
+            "command": command,
+            "exit_code": exit_code,
+            "duration_ms": duration_ms,
+        });
+        let turn = serux_store::chat::ChatTurn {
+            ts: now,
+            turn,
+            endpoint: &endpoint,
+            model: &model,
+        };
+        self.put_chat(NO_DEVICE, &turn, &ChatRecord::Note { body: &body }, &[])
+            .is_ok()
+    }
+
     /// The book these files were given, for the connection-state observer.
     /// Everything else reads the modes through `Env::modes`.
     pub(crate) fn mode_book(&self) -> &crate::mode_state::ModeBook {

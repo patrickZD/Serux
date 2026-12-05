@@ -828,6 +828,7 @@
       "title": "任务时间线",
       "titleWith": "任务时间线 · {{skills}}",
       "skill": "Skill {{name}}",
+      "personRun": "你执行了",
       "exit": "退出码 {{code}}",
       "seconds": "{{value}} 秒",
       "copy": "复制命令",
@@ -994,6 +995,7 @@
       "context_near": "对话接近模型的长度上限",
       "resumed": "已恢复对话",
       "resume_truncated": "较早的 {{text}} 轮不在上下文里",
+      "user_run": "你执行了：{{text}}",
       "resume_partial": "第 {{text}} 行起无法读取，只恢复了之前的内容"
     },
     "usage": "输入 {{input}} · 输出 {{output}} token · {{seconds}} 秒",
