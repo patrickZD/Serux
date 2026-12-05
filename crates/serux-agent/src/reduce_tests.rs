@@ -96,8 +96,13 @@ fn reduce_a_text_answer_streams_then_completes_into_the_history() {
             }
         }
     ));
+    // §4.9.18: SuggestionsChanged is emitted before TurnCompleted.
     assert!(matches!(
         bodies(&end)[1],
+        EventBody::SuggestionsChanged { .. }
+    ));
+    assert!(matches!(
+        bodies(&end)[2],
         EventBody::TurnCompleted {
             elapsed_ms: 250,
             ..

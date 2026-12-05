@@ -467,3 +467,64 @@ describe("the queue of messages typed while a turn runs (DESIGN.md 4.9.17 (d))",
     expect(s.queued).toEqual([]);
   });
 });
+
+describe("suggested follow-ups (§4.9.18)", () => {
+  it("fromSnapshot picks up suggestions", () => {
+    const s = fromSnapshot(snapshot({ suggestions: ["A", "B"] }));
+    expect(s.suggestions).toEqual(["A", "B"]);
+  });
+
+  it("defaults to empty when snapshot has no suggestions", () => {
+    const s = fromSnapshot(snapshot());
+    expect(s.suggestions).toEqual([]);
+  });
+
+  it("suggestions_changed sets the list", () => {
+    const s = run(
+      fromSnapshot(snapshot()),
+      stream(4, [{ type: "suggestions_changed", suggestions: ["X", "Y"] }]),
+    );
+    expect(s.suggestions).toEqual(["X", "Y"]);
+  });
+
+  it("turn_started clears suggestions", () => {
+    let s = fromSnapshot(snapshot());
+    s = run(s, stream(4, [{ type: "suggestions_changed", suggestions: ["X"] }]));
+    expect(s.suggestions).toEqual(["X"]);
+    s = run(s, stream(5, [{ type: "turn_started", turn: 2, endpoint: "e", model: "m" }]));
+    expect(s.suggestions).toEqual([]);
+  });
+
+  it("turn_stopped clears suggestions", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [
+        { type: "suggestions_changed", suggestions: ["Q"] },
+        { type: "turn_stopped", turn: 1 },
+      ]),
+    );
+    expect(s.suggestions).toEqual([]);
+  });
+
+  it("turn_failed clears suggestions", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [
+        { type: "suggestions_changed", suggestions: ["Q"] },
+        { type: "turn_failed", turn: 1, error: { retryable: false, kind: "network", message: "fail", category: null } },
+      ]),
+    );
+    expect(s.suggestions).toEqual([]);
+  });
+
+  it("turn_completed keeps suggestions set by backend", () => {
+    const s = run(
+      fromSnapshot(snapshot({ phase: "streaming" })),
+      stream(4, [
+        { type: "suggestions_changed", suggestions: ["Follow up"] },
+        { type: "turn_completed", turn: 1, stopReason: "end_turn", usage: null, elapsedMs: 100 },
+      ]),
+    );
+    expect(s.suggestions).toEqual(["Follow up"]);
+  });
+});

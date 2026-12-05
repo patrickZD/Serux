@@ -1090,6 +1090,9 @@
       "waiting": "Waiting for you",
       "error": "Failed"
     },
+    "suggestions": {
+      "label": "Suggested follow-ups"
+    },
     "rollback": {
       "title": "Roll back to here",
       "messages": "{{count}} message(s) after",

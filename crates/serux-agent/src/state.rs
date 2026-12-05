@@ -280,6 +280,8 @@ pub struct State {
     pub(crate) next_queue_id: u64,
     /// The task list of the latest successful `update_todos` call (DESIGN.md 4.9.17 (e)).
     pub(crate) todos: Vec<crate::tools::TodoItem>,
+    /// Suggested follow-up questions from the last completed turn (DESIGN.md §4.9.18).
+    pub(crate) suggestions: Vec<String>,
     pub(crate) failure: Option<Failure>,
     pub(crate) meter: ContextMeter,
     /// Body of the `in` line for the answer that just completed.
@@ -313,6 +315,7 @@ impl State {
             queue: Vec::new(),
             next_queue_id: 1,
             todos: Vec::new(),
+            suggestions: Vec::new(),
             failure: None,
             meter: ContextMeter::new(crate::budget::DEFAULT_CONTEXT_TOKENS),
             last_response: None,
@@ -398,6 +401,11 @@ impl State {
     /// The task list now.
     pub fn todos(&self) -> &[crate::tools::TodoItem] {
         &self.todos
+    }
+
+    /// Suggested follow-up questions from the last completed turn (§4.9.18).
+    pub fn suggestions(&self) -> &[String] {
+        &self.suggestions
     }
 
     /// What waits in the queue, oldest first.

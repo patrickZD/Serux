@@ -2604,3 +2604,28 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   margin: 4px 0 0;
   font-size: 12px;
 }
+
+/* -- Suggested follow-ups (§4.9.18, T187) -------------------------------- */
+
+.srx-ai__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__suggestion {
+  padding: 4px 10px;
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius, 4px);
+  background: transparent;
+  color: var(--srx-fg-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.srx-ai__suggestion:hover {
+  background: var(--srx-hover);
+}

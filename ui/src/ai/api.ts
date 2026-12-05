@@ -167,7 +167,8 @@ export type AiEventBody =
   /** What waits in the queue now, and what left it unsent (retracted, or cut off by a stop). */
   | { type: "queue_changed"; queued: QueuedMessage[]; returned: QueuedMessage[] }
   | { type: "todos_changed"; todos: TodoItem[] }
-  | { type: "endpoint_changed"; endpoint: EndpointBrief };
+  | { type: "endpoint_changed"; endpoint: EndpointBrief }
+  | { type: "suggestions_changed"; suggestions: string[] };
 
 /** A message typed while a turn runs, waiting in the backend's memory (DESIGN.md 4.9.17 (d)). */
 export interface QueuedMessage {
@@ -212,6 +213,7 @@ export interface Snapshot {
   contextLimit: number;
   queued: QueuedMessage[];
   todos?: TodoItem[];
+  suggestions?: string[];
 }
 
 /** What an operation returns instead of an event (`OpError` in the backend). */

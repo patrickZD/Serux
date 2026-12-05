@@ -12,6 +12,7 @@ pub mod conversation;
 mod conversation_tests;
 pub mod events;
 pub mod file_ref;
+pub mod followups;
 #[cfg(test)]
 mod invariants;
 pub mod ports;

@@ -335,6 +335,10 @@ pub enum EventBody {
     EndpointChanged {
         endpoint: crate::conversation::EndpointView,
     },
+    /// Suggested follow-up questions extracted from the last answer (DESIGN.md §4.9.18).
+    SuggestionsChanged {
+        suggestions: Vec<String>,
+    },
 }
 
 /// One event of the stream. `seq` rises by one with every event of a conversation.

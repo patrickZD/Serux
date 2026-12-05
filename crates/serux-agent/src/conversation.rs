@@ -171,6 +171,8 @@ pub struct Snapshot {
     pub queued: Vec<crate::state::QueuedView>,
     /// The task list of the conversation (DESIGN.md 4.9.17 (e)).
     pub todos: Vec<crate::tools::TodoItem>,
+    /// Suggested follow-up questions from the last completed turn (DESIGN.md §4.9.18).
+    pub suggestions: Vec<String>,
 }
 
 pub(crate) struct Inner {
@@ -1215,6 +1217,7 @@ fn snapshot_of(state: &State) -> Snapshot {
         context_limit: state.meter().limit(),
         queued: state.queued(),
         todos: state.todos().to_vec(),
+        suggestions: state.suggestions().to_vec(),
     }
 }
 

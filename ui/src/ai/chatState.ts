@@ -51,6 +51,8 @@ export interface ChatState {
   queued: readonly QueuedMessage[];
   /** The task list of the conversation; empty when the model keeps none. */
   todos: readonly TodoItem[];
+  /** Suggested follow-up questions from the last completed turn (§4.9.18). */
+  suggestions: readonly string[];
 }
 
 export function emptyChat(): ChatState {
@@ -71,6 +73,7 @@ export function emptyChat(): ChatState {
     turnModel: null,
     queued: [],
     todos: [],
+    suggestions: [],
   };
 }
 
@@ -86,6 +89,7 @@ export function fromSnapshot(s: Snapshot): ChatState {
     growing: growingOf(s),
     queued: s.queued ?? [],
     todos: s.todos ?? [],
+    suggestions: s.suggestions ?? [],
   };
 }
 
@@ -154,6 +158,7 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
         stepLimit: null,
         growing: null,
         turnModel: e.model,
+        suggestions: [],
       };
     case "item_started":
     case "item_completed":
@@ -184,6 +189,8 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
       return { ...s, todos: e.todos };
     case "endpoint_changed":
       return { ...s, endpoint: e.endpoint };
+    case "suggestions_changed":
+      return { ...s, suggestions: e.suggestions };
   }
 }
 
@@ -220,7 +227,9 @@ function interrupt(items: readonly Item[], id: ItemId | null): readonly Item[] {
 }
 
 function finish(s: ChatState, outcome: Outcome, error: TurnError | null, usage: TurnUsage | null): ChatState {
-  return { ...s, phase: "idle", outcome, error, usage, stepLimit: null, growing: null };
+  // Suggestions are set by the backend before TurnCompleted; clear them on stop/fail (§4.9.18).
+  const suggestions = outcome === "completed" ? s.suggestions : [];
+  return { ...s, phase: "idle", outcome, error, usage, stepLimit: null, growing: null, suggestions };
 }
 
 /**

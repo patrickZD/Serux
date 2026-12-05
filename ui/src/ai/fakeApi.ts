@@ -93,6 +93,7 @@ export function blankSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     contextUsed: 0,
     contextLimit: 0,
     queued: [],
+    suggestions: [],
     ...over,
   };
 }

@@ -187,6 +187,10 @@ fn finish(
         }
         return;
     }
+    // DESIGN.md §4.9.18: extract suggested follow-ups from the last assistant text
+    // before the turn ends, so the window gets them with the completed event.
+    extract_suggestions(s, out);
+
     let body = EventBody::TurnCompleted {
         turn: s.turn,
         stop_reason: stop_reason_code(reason).to_owned(),
@@ -379,4 +383,61 @@ pub(crate) fn note_context(s: &mut State, out: &mut Vec<AiEvent>) {
     if s.meter.should_warn() {
         notice(s, NoticeKind::ContextNear, "", out);
     }
+}
+
+/// DESIGN.md §4.9.18: parse `<suggested_followups>` from the last assistant item,
+/// strip the tag from the display text, store suggestions, and emit the event.
+/// Called only for turns that complete normally (no tools to run).
+fn extract_suggestions(s: &mut State, out: &mut Vec<AiEvent>) {
+    // Find the last assistant text item (the final answer of this turn).
+    let last_id = s
+        .items
+        .iter()
+        .rev()
+        .find_map(|i| match i {
+            Item::Assistant { item_id, .. } => Some(*item_id),
+            _ => None,
+        });
+    let Some(id) = last_id else {
+        // No assistant text in this turn — clear and move on.
+        s.suggestions.clear();
+        s.emit(out, EventBody::SuggestionsChanged {
+            suggestions: Vec::new(),
+        });
+        return;
+    };
+
+    let text = item_text(s, id);
+    if text.is_empty() {
+        s.suggestions.clear();
+        s.emit(out, EventBody::SuggestionsChanged {
+            suggestions: Vec::new(),
+        });
+        return;
+    }
+
+    let extracted = crate::followups::extract(&text);
+    s.suggestions = extracted.suggestions.clone();
+
+    // If the text changed (tag was stripped), update the item and re-emit
+    // ItemCompleted so the window sees the cleaned text.
+    let corrected = if extracted.text != text {
+        let mut patched = None;
+        if let Some(item) = s.items.iter_mut().rev().find(|i| i.id() == id) {
+            if let Item::Assistant { text: ref mut t, .. } = item {
+                *t = extracted.text;
+                patched = Some(item.clone());
+            }
+        }
+        patched
+    } else {
+        None
+    };
+    if let Some(item) = corrected {
+        s.emit(out, EventBody::ItemCompleted { item });
+    }
+
+    s.emit(out, EventBody::SuggestionsChanged {
+        suggestions: extracted.suggestions,
+    });
 }

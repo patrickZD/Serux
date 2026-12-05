@@ -155,6 +155,10 @@ fn start_turn(s: &mut State, at_ms: u64, endpoint: EndpointRef, out: &mut Vec<Ai
     s.started_ms = at_ms;
     s.phase = Phase::Preparing;
     s.failure = None;
+    // Clear previous turn's suggestions (§4.9.18).
+    if !s.suggestions.is_empty() {
+        s.suggestions.clear();
+    }
     s.meter.set_limit(endpoint.context_tokens);
     let body = EventBody::TurnStarted {
         turn: s.turn,

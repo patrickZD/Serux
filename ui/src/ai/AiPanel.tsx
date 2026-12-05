@@ -32,6 +32,7 @@ import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
 import { ChatTabs } from "./ChatTabs";
+import { SuggestionBar } from "./SuggestionBar";
 import type { ChatState } from "./chatState";
 import type { ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
@@ -605,6 +606,7 @@ export function AiPanel(props: AiPanelProps) {
               />
             </CurrentTaskRow>
           )}
+          <SuggestionBar conv={conv} />
           <Composer
             conv={conv}
             panelRef={panelRef}

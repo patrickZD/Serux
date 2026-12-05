@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.1-4";
+pub const PROMPT_VERSION: &str = "0.3.1-5";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -43,6 +43,13 @@ another language or asks for one, use that language. Keep commands and log \
 lines exactly as they are, untranslated.
 - Give every time in your answer in Beijing time (UTC+8). When you quote a time \
 from the device, convert it first.
+- At the end of each final answer, append 2 to 3 suggested follow-up questions \
+in this format: \
+<suggested_followups>[\"问题1\", \"问题2\", \"问题3\"]</suggested_followups>. \
+Requirements: (1) directly relevant to the current troubleshooting progress; \
+(2) each question no longer than 30 characters; (3) only in a final answer, \
+not in intermediate text before tool calls. If the answer is a plain \
+acknowledgement or status report, omit this block.
 "
     };
 }
@@ -446,8 +453,9 @@ mod tests {
         // 0.3.0-6 the console wake-up rule, 0.3.0-7 the attached file rule,
         // 0.3.1-1 the Skill rule and `load_skill`, 0.3.1-2 the `ask_user` rule,
         // 0.3.1-3 the inline chat that runs read-only commands, 0.3.1-4 Chinese by
-        // default for the answer and the thinking (DESIGN.md 4.9.3).
-        assert_eq!(PROMPT_VERSION, "0.3.1-4");
+        // default for the answer and the thinking (DESIGN.md 4.9.3), 0.3.1-5
+        // suggested follow-up questions (DESIGN.md §4.9.18).
+        assert_eq!(PROMPT_VERSION, "0.3.1-5");
     }
 
     #[test]

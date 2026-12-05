@@ -1090,6 +1090,9 @@
       "waiting": "等你处理",
       "error": "失败"
     },
+    "suggestions": {
+      "label": "建议追问"
+    },
     "rollback": {
       "title": "回退到此",
       "messages": "之后的消息 {{count}} 条",
