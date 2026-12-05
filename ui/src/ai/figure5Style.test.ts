@@ -28,9 +28,8 @@ describe("the AI sidebar follows figure 5", () => {
     const panel = rule(".srx-ai");
     expect(panel).toMatch(/font-size:\s*13px/);
     expect(panel).toMatch(/font-family:[^;]*"Segoe UI"[^;]*"Microsoft YaHei"/);
-    // The maintainer found 1.5 too tight (2026-11-30). 1.65 is the line height of
-    // an answer in figure 15 (`.ans`), so it still comes from the mockups.
-    expect(panel).toMatch(/line-height:\s*1\.65/);
+    // T188: aligned with prototype figure 5 line-height 1.5.
+    expect(panel).toMatch(/line-height:\s*1\.5/);
   });
 
   it("does not set its own, larger line height on a message", () => {

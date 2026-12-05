@@ -25,10 +25,10 @@ function block(css: string, selector: string): string {
 }
 
 describe("S1: AI sidebar width", () => {
-  it("defaults to 380px, taken from a variable the window can set (DESIGN.md 3.6, 2026-11-24)", () => {
+  it("defaults to 440px, taken from a variable the window can set (DESIGN.md 3.6, T188)", () => {
     const body = block(aiCss, ".srx-ai");
-    expect(body).toMatch(/flex:\s*0 0 var\(--srx-ai-w,\s*380px\)/);
-    expect(body).toMatch(/width:\s*var\(--srx-ai-w,\s*380px\)/);
+    expect(body).toMatch(/flex:\s*0 0 var\(--srx-ai-w,\s*440px\)/);
+    expect(body).toMatch(/width:\s*var\(--srx-ai-w,\s*440px\)/);
   });
 
   it("gives the device bar the same treatment, default 220px", () => {
