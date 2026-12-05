@@ -35,7 +35,7 @@ use time::OffsetDateTime;
 use crate::ai_approve::{approve, Approval, Approvals, Gate, Proposal};
 use crate::ai_commands::Env;
 use crate::ai_exec_report::{
-    decision_line, ran_from_exec, ran_from_serial, reject_exec, reject_term,
+    busy_to_other_chat, decision_line, ran_from_exec, ran_from_serial, reject_exec, reject_term,
 };
 use crate::audit_queue::ActionAudit;
 use crate::terminal::{SudoSource, TermRun};
@@ -404,7 +404,15 @@ impl AiExec {
                         }),
                     })
                     .await
-                    .map_err(|e| reject_term(&e))?;
+                    .map_err(|e| {
+                        let r = reject_term(&e);
+                        busy_to_other_chat(
+                            r,
+                            &e,
+                            self.conversation_id().as_deref(),
+                            self.env.sessions().actions(),
+                        )
+                    })?;
                 Ok(ran_from_serial(&report, connection, line))
             }
         }

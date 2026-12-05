@@ -306,3 +306,10 @@ fn report_group(e: &Entry, report: &mut StopReport) {
         command: e.command.clone(),
     });
 }
+
+impl crate::ai_exec_report::ActionLookup for ActionLedger {
+    fn conversation_of(&self, action_id: &str) -> Option<String> {
+        let owners = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        owners.get(action_id).map(|o| o.conversation.clone())
+    }
+}

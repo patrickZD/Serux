@@ -147,17 +147,47 @@ pub fn reject_keys(e: &KeysError) -> Rejection {
     }
 }
 
-/// Why a terminal run did not start.
+/// Why a terminal run did not start. When the lease is held by an AI action,
+/// the caller may upgrade the returned `Busy` to `BusyOtherChat` if the holder
+/// is from another conversation (T174, done in `ai_exec.rs`).
 pub fn reject_term(e: &TermError) -> Rejection {
     match e {
         TermError::NoSession => Rejection::NoSuchConnection,
         TermError::Denied(Denied::NotIdle(n)) => Rejection::ConsoleState(n.state.as_str().into()),
         TermError::Denied(Denied::Held(Holder::User)) => Rejection::Busy,
+        TermError::Denied(Denied::Held(Holder::AiAction(_))) => Rejection::Busy,
         TermError::Denied(Denied::Held(_)) | TermError::Denied(Denied::UserTyping { .. }) => {
             Rejection::Busy
         }
         TermError::Run(run) => reject_serial(run),
     }
+}
+
+/// Upgrade `Busy` to `BusyOtherChat` when the write-lease holder's action
+/// belongs to a conversation other than `own_id` (T174, DESIGN.md §3.6.2).
+pub fn busy_to_other_chat(
+    rejection: Rejection,
+    err: &TermError,
+    own_id: Option<&str>,
+    actions: &dyn ActionLookup,
+) -> Rejection {
+    if rejection != Rejection::Busy {
+        return rejection;
+    }
+    if let TermError::Denied(Denied::Held(Holder::AiAction(held_action))) = err {
+        if let Some(own) = own_id {
+            if actions.conversation_of(held_action).as_deref() != Some(own) {
+                return Rejection::BusyOtherChat;
+            }
+        }
+    }
+    rejection
+}
+
+/// Look up the conversation that owns an action. Implemented by the action
+/// ledger in `device_session.rs`.
+pub trait ActionLookup {
+    fn conversation_of(&self, action_id: &str) -> Option<String>;
 }
 
 fn reject_serial(e: &SerialError) -> Rejection {

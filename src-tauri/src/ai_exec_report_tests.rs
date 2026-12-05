@@ -147,3 +147,49 @@ fn every_executor_refusal_has_a_named_kind() {
         Rejection::RejectedByUser(_)
     ));
 }
+
+// -- T174: busy_to_other_chat -----------------------------------------------
+
+/// A stub that always says the action belongs to conversation "conv-A".
+struct FixedLookup;
+impl ActionLookup for FixedLookup {
+    fn conversation_of(&self, _action_id: &str) -> Option<String> {
+        Some("conv-A".to_owned())
+    }
+}
+
+#[test]
+fn multi_chat_lease_busy_becomes_other_chat_when_different_conversation() {
+    let err = TermError::Denied(Denied::Held(Holder::AiAction("act-1".into())));
+    let r = reject_term(&err);
+    assert_eq!(r, Rejection::Busy);
+    // The caller is "conv-B", the holder (via FixedLookup) is "conv-A".
+    let upgraded = busy_to_other_chat(r, &err, Some("conv-B"), &FixedLookup);
+    assert_eq!(upgraded, Rejection::BusyOtherChat);
+}
+
+#[test]
+fn multi_chat_lease_busy_stays_when_same_conversation() {
+    let err = TermError::Denied(Denied::Held(Holder::AiAction("act-1".into())));
+    let r = reject_term(&err);
+    // The caller is "conv-A", the holder (via FixedLookup) is also "conv-A".
+    let kept = busy_to_other_chat(r, &err, Some("conv-A"), &FixedLookup);
+    assert_eq!(kept, Rejection::Busy);
+}
+
+#[test]
+fn multi_chat_lease_busy_stays_when_no_own_conversation() {
+    let err = TermError::Denied(Denied::Held(Holder::AiAction("act-1".into())));
+    let r = reject_term(&err);
+    // No own conversation (general conversation).
+    let kept = busy_to_other_chat(r, &err, None, &FixedLookup);
+    assert_eq!(kept, Rejection::Busy);
+}
+
+#[test]
+fn multi_chat_lease_busy_stays_when_holder_is_user() {
+    let err = TermError::Denied(Denied::Held(Holder::User));
+    let r = reject_term(&err);
+    let kept = busy_to_other_chat(r, &err, Some("conv-B"), &FixedLookup);
+    assert_eq!(kept, Rejection::Busy);
+}

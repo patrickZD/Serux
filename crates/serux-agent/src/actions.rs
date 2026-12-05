@@ -50,6 +50,9 @@ pub enum Rejection {
     /// all: the two look the same to the model (ADR-0062 B14).
     NotThisConversation,
     Busy,
+    /// The write lease is held by an action in another conversation of the same
+    /// tab (T174, DESIGN.md §3.6.2).
+    BusyOtherChat,
     RollbackRequired,
     /// `wait_for`: the pattern is not a regular expression.
     BadPattern,
@@ -183,6 +186,9 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
         // Word for word the read tools' answer (ADR-0062 B14).
         Rejection::NotThisConversation => crate::tools::NOT_THIS_CONVERSATION.to_owned(),
         Rejection::Busy => "错误：busy。这个连接上有动作在执行，命令未发送。".to_owned(),
+        Rejection::BusyOtherChat => {
+            "错误：busy。这个连接的写入权在本标签的另一个对话手里，命令未发送。".to_owned()
+        }
         Rejection::RollbackRequired => {
             "错误：rollback_required。这条命令会改动设备，必须填写 rollback，命令未发送。"
                 .to_owned()
