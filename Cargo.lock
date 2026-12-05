@@ -4798,7 +4798,7 @@ dependencies = [
 
 [[package]]
 name = "serux-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "proptest",
  "serde",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "serux-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rand",
  "russh",
@@ -4840,7 +4840,7 @@ dependencies = [
 
 [[package]]
 name = "serux-console"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "regex",
  "serde",
@@ -4855,7 +4855,7 @@ dependencies = [
 
 [[package]]
 name = "serux-llm"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "proptest",
  "reqwest",
@@ -4869,18 +4869,18 @@ dependencies = [
 
 [[package]]
 name = "serux-network"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "serux-policy"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serux-types",
 ]
 
 [[package]]
 name = "serux-pty"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "portable-pty",
  "serux-transport",
@@ -4892,7 +4892,7 @@ dependencies = [
 
 [[package]]
 name = "serux-store"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "keyring-core",
@@ -4911,7 +4911,7 @@ dependencies = [
 
 [[package]]
 name = "serux-term"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "alacritty_terminal",
  "encoding_rs",
@@ -4921,7 +4921,7 @@ dependencies = [
 
 [[package]]
 name = "serux-transport"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rand",
  "russh",
@@ -4935,7 +4935,7 @@ dependencies = [
 
 [[package]]
 name = "serux-types"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4945,7 +4945,7 @@ dependencies = [
 
 [[package]]
 name = "serux-web"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "proptest",
  "reqwest",

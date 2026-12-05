@@ -221,6 +221,62 @@ function ProxyArt() {
   );
 }
 
+function ChatsArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__row srx-wn-art__row--on">
+        <span>{t("whatsNew.art.chatsOne")}</span>
+      </div>
+      <div className="srx-wn-art__row">
+        <span>{t("whatsNew.art.chatsTwo")}</span>
+      </div>
+      <div className="srx-wn-art__row">
+        <Icon name="plus" size={13} />
+        <span>{t("whatsNew.art.chatsNew")}</span>
+      </div>
+    </div>
+  );
+}
+
+function QuestionArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__card">
+        <b>{t("whatsNew.art.questionTitle")}</b>
+        <div className="srx-wn-art__row srx-wn-art__row--on">
+          <span>{t("whatsNew.art.questionOne")}</span>
+        </div>
+        <div className="srx-wn-art__row">
+          <span>{t("whatsNew.art.questionTwo")}</span>
+        </div>
+        <div className="srx-wn-art__buttons">
+          <span className="srx-wn-art__ask">{t("whatsNew.art.questionSend")}</span>
+          <span className="srx-wn-art__plain">{t("whatsNew.art.questionSkip")}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The Skill name is a made-up sample, not a name of anyone's.
+function SkillArt() {
+  const { t } = useTranslation();
+  return (
+    <div className="srx-wn-art srx-wn-art--column">
+      <div className="srx-wn-art__search srx-wn-art__mono">/net-debug</div>
+      <div className="srx-wn-art__row">
+        <span className="srx-wn-art__ok">
+          <Icon name="check" size={13} />
+        </span>
+        <span>{t("whatsNew.art.skillLoaded")}</span>
+      </div>
+      <small className="srx-wn-art__note">{t("whatsNew.art.skillNote")}</small>
+    </div>
+  );
+}
+
 const ARTS: Record<ArtId, () => React.JSX.Element> = {
   ai: AiArt,
   ask: AskArt,
@@ -232,6 +288,9 @@ const ARTS: Record<ArtId, () => React.JSX.Element> = {
   run: RunArt,
   stop: StopArt,
   proxy: ProxyArt,
+  chats: ChatsArt,
+  question: QuestionArt,
+  skill: SkillArt,
 };
 
 /** The picture for one page. All of it is decoration; the page text says the same. */

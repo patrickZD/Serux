@@ -179,6 +179,22 @@ describe("WhatsNew closing", () => {
     expect(order).toEqual(["close", "search"]);
   });
 
+  it("shows the three pages of 0.3.1 in order and ends with Get started", () => {
+    const order: string[] = [];
+    setup({ version: "0.3.1", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });
+
+    expect(heading()).toBe("Several chats under one terminal tab");
+    click("Next");
+    expect(heading()).toBe("The AI can ask you before it goes on");
+    click("Next");
+    expect(heading()).toBe("Teach it your own procedures");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+
+    click("Get started");
+
+    expect(order).toEqual(["close"]);
+  });
+
   it("shows the one page of 0.2.5, ends it with Get started and offers no settings button", () => {
     const order: string[] = [];
     setup({ version: "0.2.5", onClose: () => order.push("close"), onOpenSettings: (s) => order.push(s) });

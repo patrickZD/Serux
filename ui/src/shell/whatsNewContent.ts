@@ -3,7 +3,7 @@
 // the carousel opens. Nothing here is fetched: it ships inside the app.
 
 /** The picture drawn for a page, one per page. */
-export type ArtId = "ai" | "ask" | "history" | "redact" | "web" | "choose" | "local" | "run" | "stop" | "proxy";
+export type ArtId = "ai" | "ask" | "history" | "redact" | "web" | "choose" | "local" | "run" | "stop" | "proxy" | "chats" | "question" | "skill";
 
 /** Which part of the settings the last page's button opens. */
 export type WhatsNewEntry = "endpoints" | "search";
@@ -65,6 +65,15 @@ const RELEASES: readonly WhatsNewRelease[] = [
       { id: "run", art: "run" },
       { id: "stop", art: "stop" },
       { id: "proxy", art: "proxy" },
+    ],
+  },
+  {
+    version: "0.3.1",
+    textKey: "v031",
+    pages: [
+      { id: "chats", art: "chats" },
+      { id: "question", art: "question" },
+      { id: "skill", art: "skill" },
     ],
   },
 ];

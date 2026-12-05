@@ -1422,6 +1422,16 @@
       "chooseBefore": "tftp from",
       "chooseNote": "Local addresses are replaced before the words leave this computer",
       "localNote": "The AI cannot see this terminal. Only the text you select and send goes to it",
+      "chatsOne": "Check eth0",
+      "chatsTwo": "BSP upgrade",
+      "chatsNew": "New chat",
+      "questionTitle": "Which port is down?",
+      "questionOne": "eth0",
+      "questionTwo": "eth1",
+      "questionSend": "Send",
+      "questionSkip": "Skip",
+      "skillLoaded": "Skill net-debug loaded",
+      "skillNote": "A Skill is reference text. It does not lower an approval.",
       "runCard": "Reboot the board?",
       "runCommand": "reboot",
       "runApprove": "Approve",
@@ -1468,6 +1478,20 @@
       "proxy": {
         "title": "Web access can go through your proxy",
         "body": "If you use a proxy, enter its address under web search, and the AI's web searches and page reads go through it. If a name resolves to an address on this computer or your network, the card asks whether the proxy is on. Tag colours now have a slider for any shade."
+      }
+    },
+    "v031": {
+      "chats": {
+        "title": "Several chats under one terminal tab",
+        "body": "Press + in the row of tabs at the top of the AI panel to open another chat under the same terminal tab, for example one for a network port and one for a firmware upgrade. Each chat has its own model and history, and the dot on its tab shows which one is running and which one waits for you. Closing a tab does not delete the chat; you can find it again in the history."
+      },
+      "question": {
+        "title": "The AI can ask you before it goes on",
+        "body": "When the AI is missing something, it opens a question card with a few questions, and you pick an option or write your own answer. If you change the model while a card is open, the new model asks again. Your answer is redacted before it goes to the model."
+      },
+      "skill": {
+        "title": "Teach it your own procedures",
+        "body": "Put a folder with a SKILL.md file into the Skill folder. Type / in the message box to use it, or let the AI load it from the list. A line in the chat says which Skill was loaded. A Skill is reference text: it never lowers the approval a command needs."
       }
     }
   },
