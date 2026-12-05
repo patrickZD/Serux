@@ -25,6 +25,8 @@ export interface Rollback {
   show: (itemId: number) => void;
   close: () => void;
   confirm: () => Promise<void>;
+  /** Roll back to the last user message in one click (stop-then-edit). */
+  editLast: (() => Promise<void>) | null;
 }
 
 function userCount(chat: ChatState | null): number {
@@ -129,5 +131,35 @@ export function useRollback(api: CheckpointApi, conv: Conversation): Rollback {
     }
   }, [api, open]);
 
-  return { points, open, groups, prefill, show, close, confirm };
+  // Roll back to the last user message without the two-step popover. Available
+  // only when the turn stopped and the last user message has a checkpoint.
+  const editLast = useCallback(async () => {
+    const now = latest.current.chat;
+    const id = now?.conversation;
+    if (now === null || id === null || id === undefined) {
+      return;
+    }
+    const lastUser = [...now.items].reverse().find((x) => x.kind === "user");
+    if (lastUser === undefined) {
+      return;
+    }
+    const cpId = points.get(lastUser.itemId);
+    if (cpId === undefined) {
+      return;
+    }
+    const from = now.items.findIndex((x) => x.itemId === lastUser.itemId);
+    if (from < 0) {
+      return;
+    }
+    await api.rollback(latest.current.conv.convKey, id, cpId);
+    setGroups((g) => foldFrom(g, now.items, from));
+    setPrefill((p) => ({ text: lastUser.text, id: (p?.id ?? 0) + 1 }));
+  }, [api, points]);
+
+  const canEditLast = idle && chat?.outcome === "stopped" && (() => {
+    const lastUser = chat?.items ? [...chat.items].reverse().find((x) => x.kind === "user") : undefined;
+    return lastUser !== undefined && points.has(lastUser.itemId);
+  })();
+
+  return { points, open, groups, prefill, show, close, confirm, editLast: canEditLast ? editLast : null };
 }

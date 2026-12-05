@@ -802,6 +802,7 @@
     "refNeedsConnection": "Open a connection first",
     "general": "General",
     "newChat": "New chat",
+    "editLast": "Edit",
     "closeChat": "Close conversation",
     "closeChatBusy": "Stop the answer first",
     "fold": "Fold AI sidebar",

@@ -802,6 +802,7 @@
     "refNeedsConnection": "需要先打开一个连接",
     "general": "通用",
     "newChat": "新对话",
+    "editLast": "编辑",
     "closeChat": "关闭对话",
     "closeChatBusy": "先停止回答",
     "fold": "折叠 AI 侧栏",

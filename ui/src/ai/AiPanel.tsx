@@ -226,13 +226,22 @@ function Header({
   );
 }
 
-function Notes({ conv, model }: { conv: Conversation; model: string }) {
+function Notes({ conv, model, editLast }: { conv: Conversation; model: string; editLast: (() => Promise<void>) | null }) {
   const { t } = useTranslation();
   const chat = conv.chat;
   const key = chat === null ? null : statusOf(chat);
   return (
     <div className="srx-ai__notes" aria-live="polite">
-      {key !== null && <p className="srx-ai__status">{t(key)}</p>}
+      {key !== null && (
+        <p className="srx-ai__status">
+          {t(key)}
+          {editLast !== null && (
+            <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={() => void editLast()}>
+              {t("ai.editLast")}
+            </button>
+          )}
+        </p>
+      )}
       {conv.opError !== null && (
         <p role="alert" className="srx-ai__error">
           {t(`ai.op.${conv.opError}`, { model: model === "" ? t("ref.file.no_model") : model })}
@@ -559,7 +568,7 @@ export function AiPanel(props: AiPanelProps) {
             nextModel={asking && noted !== null ? noted.model : null}
             onChangeModel={() => setPickerOpen(true)}
           />
-          <Notes conv={conv} model={current?.model ?? ""} />
+          <Notes conv={conv} model={current?.model ?? ""} editLast={rollback.editLast} />
           {aside.view !== null && (
             <AsideBox
               view={aside.view}
