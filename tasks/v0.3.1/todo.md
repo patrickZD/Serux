@@ -157,7 +157,7 @@ product_version: v0.3.1
 
 ## 阶段 7 同一标签下的多个对话
 
-- [ ] **T173 后端：一个标签下的多个对话（AC-32、AC-202 后端部分）**
+- [x] **T173 后端：一个标签下的多个对话（AC-32、AC-202 后端部分）**
   - 验收：`ConversationHub` 的每个标签键下从一个对话改成一组，最多 `<MAX_OPEN_CHATS>` 个，超出时打开新对话返回固定错误；`ai_send`、`ai_stop`、`ai_switch_endpoint`、`ai_answer_*`、Checkpoint 命令在标签键之外带对话 id；`ScopedApprovals` 按键加对话 id；停止只停自己的；同一标签下三个对话同时各跑一轮、各自调用工具，审计里每个 `action.*` 的 `conversation_id` 正确、互不串；同一个对话不能被打开两次；内联对话不变；历史删除对所有打开的对话都检查。
   - Verify：`cargo test -p serux-app multi_chat`；`cargo test -p serux-agent conversation`；`GATE`。
   - 依赖：T166。文件：`src-tauri/src/conversation_hub.rs`、`src-tauri/src/ai_commands.rs`、`src-tauri/src/ai_approval.rs`、`src-tauri/src/conversation_commands.rs`、测试。规模：M。
