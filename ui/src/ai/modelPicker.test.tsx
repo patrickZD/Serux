@@ -177,6 +177,53 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
 
     expect(await screen.findByRole("listbox", { name: "Model" })).toBeTruthy();
   });
+
+  it("groups models by provider with headers", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    // claude-opus-5-5 is Anthropic, the other two derive provider from endpoint name
+    const groups = within(list).getAllByRole("group");
+    expect(groups.length).toBeGreaterThanOrEqual(2);
+    expect(within(list).getByText("Anthropic")).toBeTruthy();
+  });
+
+  it("filters models with the search input", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const search = await screen.findByPlaceholderText("Search models");
+    fireEvent.change(search, { target: { value: "claude" } });
+
+    const list = screen.getByRole("listbox", { name: "Model" });
+    const options = within(list).getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(within(options[0]!).getByText("claude-opus-5-5")).toBeTruthy();
+  });
+
+  it("shows tooltip with model info on hover for known models", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    const claudeOption = within(list).getByRole("option", { name: /claude-opus-5-5/ });
+    // The tooltip is rendered inside the option as a child.
+    const tooltip = within(claudeOption).getByRole("tooltip");
+    expect(tooltip).toBeTruthy();
+    expect(within(tooltip).getByText("Context: 200K")).toBeTruthy();
+    expect(within(tooltip).getByText("Vision")).toBeTruthy();
+    expect(within(tooltip).getByText("Thinking")).toBeTruthy();
+  });
+
+  it("does not show tooltip for unknown models", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const list = await screen.findByRole("listbox", { name: "Model" });
+    const labOption = within(list).getByRole("option", { name: /qwen2\.5-32b/ });
+    expect(within(labOption).queryByRole("tooltip")).toBeNull();
+  });
 });
 
 describe("near the context limit (T59, DESIGN.md 4.9.12)", () => {

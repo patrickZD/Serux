@@ -1051,7 +1051,13 @@
     },
     "model": {
       "label": "Model",
-      "analysisOnly": "Analysis only"
+      "analysisOnly": "Analysis only",
+      "search": "Search models",
+      "context": "Context: {{tokens}}",
+      "vision": "Vision",
+      "noVision": "No vision",
+      "thinking": "Thinking",
+      "noThinking": "No thinking"
     },
     "skill": {
       "group": "Skill",

@@ -2239,6 +2239,66 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   font-size: 11px;
 }
 
+/* Search input inside the model picker dropdown. */
+.srx-ai__picksearch {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 8px;
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--srx-line);
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-primary);
+  font: inherit;
+  outline: none;
+}
+
+.srx-ai__picksearch::placeholder {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__picksearch:focus {
+  border-bottom-color: var(--srx-accent-primary);
+}
+
+/* Provider group header inside the model picker. */
+.srx-ai__pickgroup {
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--srx-fg-muted);
+  letter-spacing: 0.3px;
+  user-select: none;
+}
+
+/* Tooltip for model info on hover. */
+.srx-ai__pickitem {
+  position: relative;
+}
+
+.srx-ai__picktip {
+  display: none;
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  padding: 6px 10px;
+  border-radius: var(--srx-radius, 4px);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--srx-fg-primary) 12%, transparent);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--srx-fg-primary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.srx-ai__pickitem:hover > .srx-ai__picktip {
+  display: block;
+}
+
 /* The row of a loaded Skill, as figure 5 draws it: icon, name, then version and source on the right. */
 .srx-ai__skill {
   box-sizing: border-box;
