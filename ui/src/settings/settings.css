@@ -212,6 +212,32 @@
   cursor: default;
 }
 
+.srx-set__key-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.srx-set__key-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.srx-set__key-eye {
+  flex-shrink: 0;
+  padding: 4px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-set__key-eye:hover {
+  color: var(--srx-fg-primary);
+}
+
 /* A field and its buttons on one line, with the same gap between each. When the
    line is too narrow the buttons go under the field, left aligned with it. */
 .srx-set__row {

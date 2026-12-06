@@ -685,7 +685,6 @@
     "keySaved": "Key saved",
     "noKey": "No key",
     "keyWillGo": "The saved key will be deleted",
-    "toolsUnknownHint": "Test the connection so the AI can read the terminal.",
     "removeTitle": "Delete this endpoint?",
     "removeBody": "Delete {{name}}? Its key is deleted too.",
     "removeKeep": "Keep",
@@ -707,6 +706,8 @@
       "key": "API key",
       "replaceKey": "Replace key",
       "deleteKey": "Delete key",
+      "showKey": "Show key",
+      "hideKey": "Hide key",
       "effort": "Thinking effort",
       "effortDefault": "Default (high)",
       "efforts": {

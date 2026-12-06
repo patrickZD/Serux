@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../theme/Icon";
 import { Select } from "../theme/Select";
 import type { EndpointInput, EndpointView, KeyChange, Location, Protocol } from "./endpointsApi";
 
@@ -119,20 +120,32 @@ function KeyField({
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const [visible, setVisible] = useState(false);
   const showInput = !saved?.hasKey || draft.keyMode === "replace";
   return (
     <>
       <label htmlFor={`${id}-key`}>{t("endpoints.form.key")}</label>
       <div>
         {showInput ? (
-          <input
-            id={`${id}-key`}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft.key}
-            onChange={(e) => set({ key: e.target.value })}
-          />
+          <span className="srx-set__key-row">
+            <input
+              id={`${id}-key`}
+              type={visible ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.key}
+              onChange={(e) => set({ key: e.target.value })}
+            />
+            <button
+              type="button"
+              className="srx-set__icon srx-set__key-eye"
+              aria-label={t(visible ? "endpoints.form.hideKey" : "endpoints.form.showKey")}
+              title={t(visible ? "endpoints.form.hideKey" : "endpoints.form.showKey")}
+              onClick={() => setVisible((v) => !v)}
+            >
+              <Icon name={visible ? "eyeOff" : "eye"} size={14} />
+            </button>
+          </span>
         ) : (
           <>
             <span id={`${id}-key`}>{draft.keyMode === "remove" ? t("endpoints.keyWillGo") : t("endpoints.keySaved")}</span>{" "}

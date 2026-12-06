@@ -685,7 +685,6 @@
     "keySaved": "已保存密钥",
     "noKey": "没有密钥",
     "keyWillGo": "保存后会删除已存的密钥",
-    "toolsUnknownHint": "先测试连接，AI 才能读取终端。",
     "removeTitle": "删除这个端点？",
     "removeBody": "删除 {{name}}？它的密钥也会一并删除。",
     "removeKeep": "保留",
@@ -707,6 +706,8 @@
       "key": "API 密钥",
       "replaceKey": "更换密钥",
       "deleteKey": "删除密钥",
+      "showKey": "显示密钥",
+      "hideKey": "隐藏密钥",
       "effort": "思考力度",
       "effortDefault": "默认（高）",
       "efforts": {

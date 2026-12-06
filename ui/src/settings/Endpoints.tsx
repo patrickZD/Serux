@@ -183,9 +183,6 @@ function Row({
           <Icon name="trash" size={14} />
         </button>
       </div>
-      {endpoint.protocol === "openai" && endpoint.tools === "unknown" && (
-        <p className="srx-set__soon srx-ws__note">{t("endpoints.toolsUnknownHint")}</p>
-      )}
       {asking && (
         <div className="srx-set__ask" role="alertdialog" aria-label={t("endpoints.removeTitle")}>
           <p>{t("endpoints.removeBody", { name: endpoint.name })}</p>
