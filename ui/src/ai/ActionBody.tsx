@@ -8,7 +8,7 @@ type ToolItem = Extract<Item, { kind: "tool_call" }>;
 
 /** The reason as words; a reason this window does not know is shown as the backend wrote it. */
 function reasonText(t: (key: string) => string, reason: string): string {
-  const known = ["write_failed", "link_closed", "no_prompt_after_interrupt", "output_limit", "timeout", "taken_over"];
+  const known = ["write_failed", "link_closed", "no_prompt_after_interrupt", "output_limit", "timeout", "taken_over", "reboot_detected"];
   return known.includes(reason) ? t(`ai.action.reasons.${reason}`) : reason;
 }
 

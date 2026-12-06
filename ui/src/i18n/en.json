@@ -1157,6 +1157,7 @@
       "noExit": "Exit code not obtained",
       "exitCode": "exit code {{code}}",
       "sent": "Sent",
+      "rebootDetected": "Device rebooted",
       "reason": "Reason",
       "reasons": {
         "write_failed": "The command was not fully written: the port took no data for 2 seconds. An interrupt was sent to clear the partial line.",
@@ -1164,7 +1165,8 @@
         "no_prompt_after_interrupt": "An interrupt was sent but the console did not return to a prompt.",
         "output_limit": "The output went over the limit and an interrupt was sent.",
         "timeout": "The command timed out.",
-        "taken_over": "You took over the terminal."
+        "taken_over": "You took over the terminal.",
+        "reboot_detected": "The device appears to have rebooted."
       },
       "said": "{{what}}: {{state}}",
       "state": {

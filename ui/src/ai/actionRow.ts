@@ -58,6 +58,12 @@ export function actionMeta(t: TFunction, state: ActionState, item?: ToolItem): A
   if (state === "unknown" && detail !== null && !detail.expectsExit && detail.reason === null) {
     return { text: t("ai.action.sent"), tone: "muted" };
   }
+  // The device rebooted: the console entered BootLog or Unknown. Show a specific
+  // label instead of the generic "unknown" (RL-09: status stays unknown, but the
+  // row tells the user what was observed).
+  if (state === "unknown" && detail?.reason === "reboot_detected") {
+    return { text: t("ai.action.rebootDetected"), tone: "caution" };
+  }
   const word = t(`ai.action.state.${state}`);
   if (state === "completed") {
     return { text: `${word} · ${t("ai.action.noExit")}`, tone: stateTone(state) };

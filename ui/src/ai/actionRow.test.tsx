@@ -141,6 +141,13 @@ describe("action rows", () => {
     expect(screen.getByText(/串口在 2 秒内没有收下数据/)).toBeTruthy();
   });
 
+  it("shows reboot_detected as a device-rebooted label instead of unknown", () => {
+    const result = ran("unknown", "退出码：不可得").replace("耗时", "原因：reboot_detected\n耗时");
+    view([command({ result })]);
+    expect(screen.getByText("设备重启")).toBeTruthy();
+    expect(screen.queryByText("结果未知")).toBeNull();
+  });
+
   it("shows a login without its credential reference", () => {
     const login = command({
       name: "login",

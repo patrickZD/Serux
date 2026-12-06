@@ -303,7 +303,7 @@ impl Sessions {
             }),
             _ => None,
         };
-        run_serial(
+        let mut report = run_serial(
             run.approved,
             run.command,
             session.console_state(),
@@ -320,7 +320,24 @@ impl Sessions {
             },
         )
         .await
-        .map_err(TermError::Run)
+        .map_err(TermError::Run)?;
+
+        mark_reboot(&mut report, session.console_state());
+        Ok(report)
+    }
+}
+
+/// A command that ended without its end marker (`timeout`, `link_closed`) while the
+/// console now shows boot output or nothing recognisable most likely rebooted the
+/// device. That is an observed console state, not a result: the status becomes
+/// `unknown` and the exit code stays empty (RL-09). The audit `action.finished` was
+/// written inside `run_serial` and keeps the original reason.
+fn mark_reboot(report: &mut SerialReport, state_now: ConsoleState) {
+    let unfinished = matches!(report.reason.as_deref(), Some("timeout" | "link_closed"));
+    if unfinished && matches!(state_now, ConsoleState::BootLog | ConsoleState::Unknown) {
+        report.status = ActionStatus::Unknown;
+        report.exit_code = None;
+        report.reason = Some("reboot_detected".to_owned());
     }
 }
 
@@ -360,5 +377,58 @@ async fn wait_for_login_prompt(
             return Ok(state);
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[cfg(test)]
+mod reboot_tests {
+    use super::*;
+
+    fn report(status: ActionStatus, reason: Option<&str>) -> SerialReport {
+        SerialReport {
+            action_id: "a1".to_owned(),
+            channel: WireChannel::Serial,
+            status,
+            exit_code: None,
+            reason: reason.map(str::to_owned),
+            output: String::new(),
+            async_kernel_lines: 0,
+            duration: Duration::from_millis(1),
+            finish_audited: true,
+            release_write_lease: false,
+        }
+    }
+
+    #[test]
+    fn timeout_or_closed_link_with_boot_state_is_reboot_detected() {
+        for reason in ["timeout", "link_closed"] {
+            for state in [ConsoleState::BootLog, ConsoleState::Unknown] {
+                let mut r = report(ActionStatus::TimedOut, Some(reason));
+                mark_reboot(&mut r, state);
+                assert_eq!(r.reason.as_deref(), Some("reboot_detected"));
+                assert_eq!(r.status, ActionStatus::Unknown);
+                assert_eq!(r.exit_code, None);
+            }
+        }
+    }
+
+    #[test]
+    fn other_states_and_reasons_are_left_alone() {
+        let mut r = report(ActionStatus::TimedOut, Some("timeout"));
+        mark_reboot(&mut r, ConsoleState::ShellIdle);
+        assert_eq!(r.reason.as_deref(), Some("timeout"));
+        assert_eq!(r.status, ActionStatus::TimedOut);
+
+        for reason in ["taken_over", "write_failed", "output_limit"] {
+            let mut r = report(ActionStatus::Unknown, Some(reason));
+            mark_reboot(&mut r, ConsoleState::BootLog);
+            assert_eq!(r.reason.as_deref(), Some(reason));
+        }
+
+        let mut done = report(ActionStatus::Succeeded, None);
+        done.exit_code = Some(0);
+        mark_reboot(&mut done, ConsoleState::BootLog);
+        assert_eq!(done.status, ActionStatus::Succeeded);
+        assert_eq!(done.exit_code, Some(0));
     }
 }

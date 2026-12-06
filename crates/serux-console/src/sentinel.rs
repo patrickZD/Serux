@@ -273,7 +273,8 @@ pub struct SerialReport {
     /// Set only when the end marker was seen with a number in it.
     pub exit_code: Option<i32>,
     /// `timeout`, `no_prompt_after_interrupt`, `link_closed`, `write_failed`,
-    /// `output_limit`, `taken_over`.
+    /// `output_limit`, `taken_over`. The caller may override to `reboot_detected`
+    /// when the console state indicates a reboot.
     pub reason: Option<String>,
     /// The output between the markers, as text, kernel lines marked.
     pub output: String,

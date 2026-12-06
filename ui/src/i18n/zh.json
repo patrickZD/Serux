@@ -1157,6 +1157,7 @@
       "noExit": "未获取到退出码",
       "exitCode": "退出码 {{code}}",
       "sent": "已发送",
+      "rebootDetected": "设备重启",
       "reason": "原因",
       "reasons": {
         "write_failed": "命令未完整写入：串口 2 秒内未接收数据，已发送中断并清除残留内容",
@@ -1164,7 +1165,8 @@
         "no_prompt_after_interrupt": "已发送中断，但终端没有回到提示符",
         "output_limit": "输出超过了上限，已发送中断",
         "timeout": "命令超时",
-        "taken_over": "你接管了终端"
+        "taken_over": "你接管了终端",
+        "reboot_detected": "设备重启"
       },
       "said": "{{what}}：{{state}}",
       "state": {

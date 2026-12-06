@@ -127,6 +127,7 @@ describe("actionDetail", () => {
     const withReason = (reason: string) =>
       ran("unknown", "退出码：不可得").replace("耗时", `原因：${reason}\n耗时`);
     expect(actionDetail(call({ result: withReason("write_failed") })).reason).toBe("write_failed");
+    expect(actionDetail(call({ result: withReason("reboot_detected") })).reason).toBe("reboot_detected");
     expect(actionDetail(call({ result: ran("succeeded", "退出码：0") })).reason).toBeNull();
   });
 
