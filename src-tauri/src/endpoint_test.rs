@@ -99,9 +99,10 @@ fn explain(e: &LlmError, mode: Mode) -> EndpointError {
         LlmError::Timeout => err("timeout", "the endpoint did not answer in time"),
         LlmError::Network => err("network", "could not reach the endpoint"),
         LlmError::Refusal => err("refusal", "the model declined the test request"),
+        LlmError::Protocol(detail) => err("protocol", detail),
         _ => err(
             "protocol",
-            "the endpoint answered in a way Serux cannot read",
+            "the endpoint answered in a way Serux cannot parse",
         ),
     }
 }

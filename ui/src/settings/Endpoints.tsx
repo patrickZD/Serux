@@ -47,6 +47,11 @@ export function failureText(t: TFunction, failure: EndpointFailure): string {
     // The backend's reason is an English sentence; the window says it in its own words.
     return t(`endpoints.errors.${failure.code}`, { message: endpointReason(t, failure.message) });
   }
+  if (failure.code === "protocol") {
+    // The detail from the adapter tells the person what went wrong (e.g. "sse data is not json").
+    const base = t("endpoints.errors.protocol");
+    return failure.message ? `${base}（${failure.message}）` : base;
+  }
   return t(`endpoints.errors.${KNOWN_CODES.has(failure.code) ? failure.code : "unknown"}`);
 }
 
