@@ -1274,7 +1274,10 @@
       "title": "任务清单",
       "pending": "待办",
       "in_progress": "进行中",
-      "completed": "已完成"
+      "completed": "已完成",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "execute": "立即执行"
     },
     "aside": {
       "title": "旁路提问",

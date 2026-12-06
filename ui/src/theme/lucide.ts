@@ -128,6 +128,8 @@ export const LUCIDE_NAMES = {
   smile: "smile",
   meh: "meh",
   frown: "frown",
+  // Todo list actions (execute now).
+  play: "play",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -454,6 +456,9 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M16 16s-1.5-2-4-2-4 2-4 2"}],
     ["line", {"x1":"9","y1":"9","x2":"9.01","y2":"9"}],
     ["line", {"x1":"15","y1":"9","x2":"15.01","y2":"9"}],
+  ],
+  play: [
+    ["polygon", {"points":"6 3 20 12 6 21 6 3"}],
   ],
 };
 

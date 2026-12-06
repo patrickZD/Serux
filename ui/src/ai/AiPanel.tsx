@@ -8,7 +8,7 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
-import { TodoList } from "./TodoList";
+import { TodoList, useTodoOrder } from "./TodoList";
 import { LiveTimeline } from "./LiveTimeline";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -508,6 +508,19 @@ export function AiPanel(props: AiPanelProps) {
   const imageApi = props.attachApi ?? liveAttachApi;
   const imageKey = conv.convKey;
   const imageSource = useMemo(() => ({ load: (id: string) => imageApi.image(imageKey, id) }), [imageApi, imageKey]);
+  // Todo list reordering and execute-now (DESIGN.md 4.9.17 (e) interactive).
+  const modelTodos = conv.chat?.todos ?? [];
+  const { orderedTodos, reorder: reorderTodos } = useTodoOrder(modelTodos);
+  const handleExecuteTodo = useCallback(
+    async (todo: { id: string; content: string }) => {
+      if (convRef.current.running) {
+        await convRef.current.stop();
+      }
+      // Send a message asking the AI to execute the specific todo item.
+      await convRef.current.send(todo.content);
+    },
+    [],
+  );
   const pick = (id: string) => {
     setPickerOpen(false);
     void conv.switchEndpoint(id).then((done) => {
@@ -595,7 +608,11 @@ export function AiPanel(props: AiPanelProps) {
               target={conv.convKey === null ? null : (props.connectionName?.(conv.convKey) ?? null)}
               onStop={() => void conv.stop()}
             >
-              <TodoList todos={conv.chat?.todos ?? []} />
+              <TodoList
+                todos={orderedTodos}
+                onExecute={handleExecuteTodo}
+                onReorder={reorderTodos}
+              />
               <LiveTimeline
                 items={conv.chat?.items ?? []}
                 awaiting={approvals.awaitingCalls}
@@ -605,6 +622,13 @@ export function AiPanel(props: AiPanelProps) {
                 onJumpTerminal={terminalJump}
               />
             </CurrentTaskRow>
+          )}
+          {!conv.running && orderedTodos.length > 0 && (
+            <TodoList
+              todos={orderedTodos}
+              onExecute={handleExecuteTodo}
+              onReorder={reorderTodos}
+            />
           )}
           <SuggestionBar conv={conv} />
           <Composer

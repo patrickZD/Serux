@@ -2599,7 +2599,8 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 }
 
 /* One row per task: a 14px box column, then the text on a 1.4 line. The box is centred on
-   the first line, so a task that wraps keeps its box at the top. */
+   the first line, so a task that wraps keeps its box at the top. Interactive rows add an
+   actions column that shows on hover. */
 .srx-ai__todo {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
@@ -2609,6 +2610,10 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   line-height: 1.4;
   color: var(--srx-fg-muted);
   transition: color 0.25s;
+}
+
+.srx-ai__todo[data-interactive] {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
 }
 
 .srx-ai__todo-mark {
@@ -2669,6 +2674,38 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 
 .srx-ai__todo[data-status="completed"] .srx-ai__todo-text {
   text-decoration-color: var(--srx-fg-muted);
+}
+
+/* Action buttons: appear on hover for incomplete tasks. */
+.srx-ai__todo-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: calc((1.4em - 18px) / 2);
+}
+
+.srx-ai__todo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--srx-fg-muted);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.srx-ai__todo-btn:hover {
+  background: var(--srx-bg-hover);
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__todo-btn--exec:hover {
+  color: var(--srx-accent-primary);
 }
 
 @keyframes srx-todo-pulse {

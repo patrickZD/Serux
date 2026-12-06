@@ -1274,7 +1274,10 @@
       "title": "Tasks",
       "pending": "To do",
       "in_progress": "In progress",
-      "completed": "Done"
+      "completed": "Done",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "execute": "Execute now"
     },
     "aside": {
       "title": "Side question",
