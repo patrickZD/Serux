@@ -742,7 +742,7 @@
       "rateLimited": "端点在限制请求，稍后再试。",
       "invalidRequest": "端点拒绝了请求。",
       "addressNotFound": "端点上找不到这个地址或模型。",
-      "protocol": "端点的回答 Serux 读不懂。",
+      "protocol": "端点返回的格式无法解析。",
       "refusal": "模型拒绝了这次测试请求。",
       "notFound": "这个端点已经不存在了。",
       "credentialStore": "无法使用系统凭据库。",
