@@ -238,6 +238,12 @@
   color: var(--srx-fg-primary);
 }
 
+/* Hide the native password-reveal button that WebView2/Chromium draws. */
+.srx-set__key-row input::-ms-reveal,
+.srx-set__key-row input::-webkit-credentials-auto-fill-button {
+  display: none;
+}
+
 /* A field and its buttons on one line, with the same gap between each. When the
    line is too narrow the buttons go under the field, left aligned with it. */
 .srx-set__row {
