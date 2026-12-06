@@ -14,6 +14,18 @@ export type RecentSession = {
   usedAtMs: number;
 };
 
+/** A conversation shown on the welcome page (Plan B, DESIGN.md 3.7). */
+export type RecentConversation = {
+  id: string;
+  title: string;
+  /** Short model label shown as a tag, e.g. "Opus", "GPT", "DS". */
+  modelLabel: string | null;
+  /** Device name, if any. */
+  device: string | null;
+  /** Relative time text, already formatted by the caller. */
+  timeText: string;
+};
+
 const MAX_RECENT = 5;
 
 /** Moves a card's glow to the pointer, as figure 2 does (.qcard::before). */
@@ -34,6 +46,7 @@ function followPointer(e: PointerEvent<HTMLButtonElement>) {
  */
 export function Welcome({
   recent,
+  conversations,
   error,
   onSerial,
   onSsh,
@@ -41,11 +54,15 @@ export function Welcome({
   localAvailable,
   onOpenRecent,
   onAllSessions,
+  onOpenConversation,
+  onAllConversations,
   skipWelcome,
   onSkipWelcomeChange,
   version,
 }: {
   recent: readonly RecentSession[];
+  /** The most recent AI conversations, shown below the two columns (Plan B). */
+  conversations?: readonly RecentConversation[];
   error: string | null;
   onSerial: () => void;
   onSsh: () => void;
@@ -56,6 +73,10 @@ export function Welcome({
   onOpenRecent: (id: string) => void;
   /** "All sessions": the command palette, the same palette the title bar search opens. Absent, the link is not drawn. */
   onAllSessions?: () => void;
+  /** Open a conversation from the recent list. */
+  onOpenConversation?: (id: string) => void;
+  /** "查看全部 →": open the full conversation history panel. */
+  onAllConversations?: () => void;
   /** "Skip this page at start-up" (AC-180). The footer is drawn only when something can store the choice. */
   skipWelcome?: boolean;
   onSkipWelcomeChange?: (skip: boolean) => void;
@@ -139,6 +160,33 @@ export function Welcome({
           </div>
         </section>
       </div>
+      {/* Plan B (DESIGN.md 3.7): embed the 5 most recent conversations below the
+          two columns, with "查看全部 →" opening the full history panel. */}
+      {conversations !== undefined && conversations.length > 0 && onOpenConversation !== undefined && (
+        <section className="srx-welcome__convs" aria-label={t("shell.recentConvs")}>
+          <h2>
+            <Icon name="toChat" size={14} />
+            {t("shell.recentConvs")}
+            {onAllConversations !== undefined && (
+              <button type="button" className="srx-welcome__more" onClick={onAllConversations}>
+                {t("shell.allConvs")} →
+              </button>
+            )}
+          </h2>
+          <ul>
+            {conversations.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="srx-conv" onClick={() => onOpenConversation(c.id)}>
+                  {c.modelLabel !== null && <span className="srx-conv__model">{c.modelLabel}</span>}
+                  <span className="srx-conv__title">{c.title || t("history.untitled")}</span>
+                  {c.device !== null && <span className="srx-conv__device">{c.device}</span>}
+                  <span className="srx-conv__time">{c.timeText}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {onSkipWelcomeChange !== undefined && (
         <div className="srx-welcome__foot">
           <label className="srx-welcome__skip">

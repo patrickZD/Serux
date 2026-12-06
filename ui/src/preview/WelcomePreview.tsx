@@ -7,7 +7,7 @@ import type { ProviderView, SearchApi, SearchList } from "../settings/searchApi"
 import type { SessionView } from "../shell/api";
 import { moveTab, openTab, emptyShell, selectTab, tabsOf } from "../shell/sessions";
 import { TabBar } from "../shell/TabBar";
-import { Welcome, type RecentSession } from "../shell/Welcome";
+import { Welcome, type RecentSession, type RecentConversation } from "../shell/Welcome";
 import { Toolstrip } from "../shell/Toolstrip";
 import { applyTheme } from "../theme/useTheme";
 
@@ -86,6 +86,14 @@ const recent: RecentSession[] = [
   { id: "c", kind: "serial", name: "N210", usedAtMs: now - 2 * 24 * 60 * minute },
 ];
 
+const conversations: RecentConversation[] = [
+  { id: "c1", title: "查下这块板子当前的系统状态是否正常", modelLabel: "Opus", device: "N210", timeText: "1 天前" },
+  { id: "c2", title: "查下这块板子接显示器为什么黑屏", modelLabel: "Haiku", device: "N210", timeText: "1 天前" },
+  { id: "c3", title: "检查下这块板子的系统环境是否正常", modelLabel: "GPT", device: "N100", timeText: "2 天前" },
+  { id: "c4", title: "查下这台设备的网卡型号", modelLabel: "DS", device: "T40", timeText: "3 天前" },
+  { id: "c5", title: "帮我查下这台机器的网络是怎么配置的", modelLabel: "GPT", device: "N1100", timeText: "3 天前" },
+];
+
 export function WelcomePreview() {
   applyTheme(window.location.hash.includes("theme=light") ? "light" : "dark");
   const noop = () => {};
@@ -94,6 +102,7 @@ export function WelcomePreview() {
       <Toolstrip onNew={noop} onDevices={noop} />
       <Welcome
         recent={recent}
+        conversations={conversations}
         error={null}
         onSerial={noop}
         onSsh={noop}
@@ -101,7 +110,9 @@ export function WelcomePreview() {
         localAvailable
         onOpenRecent={noop}
         onAllSessions={noop}
-        version="0.3.0"
+        onOpenConversation={noop}
+        onAllConversations={noop}
+        version="0.3.1"
       />
     </div>
   );

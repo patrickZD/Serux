@@ -15,6 +15,7 @@ import { useReferences } from "./ai/useReferences";
 import { conversationResume, liveAiApi, type ConvKey } from "./ai/api";
 import { createConversationStore, tabMarks } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
+import { useRecentConversations } from "./shell/useRecentConversations";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
 import { ExportDialog } from "./export/ExportDialog";
@@ -206,6 +207,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   // Said when a recent session's device is gone; cleared by the next thing opened.
   const [recentNotice, setRecentNotice] = useState<string | null>(null);
+  // Recent AI conversations for the welcome page (Plan B, DESIGN.md 3.7).
+  const deviceNameOf = useCallback(
+    (id: string) => catalog?.devices.find((d) => d.id === id)?.name ?? null,
+    [catalog],
+  );
+  const recentConversations = useRecentConversations(deviceNameOf);
   // The shells this computer can start, for every entry that opens a local terminal (v0.2.5).
   const launch = useLaunchItems();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1059,6 +1066,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
               name: r.deviceName,
               usedAtMs: Date.parse(r.startedAt),
             }))}
+            conversations={recentConversations}
             error={shell.loadError === null ? null : t("shell.loadFailed")}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
@@ -1066,6 +1074,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
             onAllSessions={menuActions["tools.palette"]}
+            onOpenConversation={() => {}}
+            onAllConversations={menuActions["tools.palette"]}
             skipWelcome={config.settings.skipWelcome}
             onSkipWelcomeChange={(skip) => config.update({ skipWelcome: skip })}
           />
