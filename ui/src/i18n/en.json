@@ -933,17 +933,23 @@
     },
     "feedback": {
       "title": "Answer feedback",
-      "helpful": "Helpful",
-      "notHelpful": "Not helpful",
+      "resolvedFull": "Fully resolved",
+      "resolvedPartial": "Partially resolved",
+      "notResolved": "Not resolved",
+      "offTopic": "Off topic",
       "keyStep": "Key step",
       "note": "Note",
+      "notePlaceholder": "Additional notes (optional)",
       "failed": "Could not save",
       "tag": {
-        "root_cause_right": "Root cause right",
-        "steps_right": "Steps right",
-        "skill_reusable": "Skill reusable",
-        "model_wrong": "Model wrong",
-        "skill_not_applicable": "Skill not applicable"
+        "inaccurate": "Inaccurate",
+        "incomplete": "Incomplete",
+        "too_vague": "Too vague",
+        "not_actionable": "Not actionable",
+        "unclear_logic": "Unclear logic",
+        "hard_to_read": "Hard to read",
+        "tone_or_safety": "Tone / safety",
+        "other": "Other"
       }
     },
     "code": {

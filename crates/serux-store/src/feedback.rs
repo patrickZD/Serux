@@ -11,15 +11,26 @@ use serde_json::Value;
 
 /// The longest note, in characters (`<FEEDBACK_NOTE_MAX>`).
 pub const NOTE_MAX_CHARS: usize = 200;
-/// What the person can rate an answer as; `none` takes the rating back.
-pub const STATES: [&str; 4] = ["helpful", "not_helpful", "key_step", "none"];
-/// The tags of a rating.
-pub const TAGS: [&str; 5] = [
-    "root_cause_right",
-    "steps_right",
-    "skill_reusable",
-    "model_wrong",
-    "skill_not_applicable",
+/// Whether the answer solved the problem; `none` takes the result back.
+pub const STATES: [&str; 5] = [
+    "resolved_full",
+    "resolved_partial",
+    "not_resolved",
+    "off_topic",
+    "none",
+];
+/// The results that come with reasons: the answer did not fully work.
+const WITH_REASONS: [&str; 2] = ["resolved_partial", "not_resolved"];
+/// The reasons an answer did not fully work (DESIGN.md 3.6.5).
+pub const TAGS: [&str; 8] = [
+    "inaccurate",
+    "incomplete",
+    "too_vague",
+    "not_actionable",
+    "unclear_logic",
+    "hard_to_read",
+    "tone_or_safety",
+    "other",
 ];
 
 /// A Skill that was loaded in the turn of the answer.
@@ -36,6 +47,10 @@ pub struct Feedback {
     pub answer_seq: u64,
     pub state: String,
     pub tags: Vec<String>,
+    /// The person marked the answer as a step worth reusing. It stands apart
+    /// from the result: taking the result back leaves it alone.
+    #[serde(default)]
+    pub key_step: bool,
     pub note: String,
     pub endpoint_id: String,
     pub model: String,
@@ -73,8 +88,9 @@ impl Feedback {
             .iter()
             .enumerate()
             .any(|(i, t)| self.tags[..i].contains(t));
-        // Taking a rating back takes its tags and note with it.
-        if !known || twice || (self.state == "none" && !self.tags.is_empty()) {
+        // Reasons belong to a partial or failed answer only.
+        let allowed = WITH_REASONS.contains(&self.state.as_str());
+        if !known || twice || (!allowed && !self.tags.is_empty()) {
             return Err(Invalid::Tags);
         }
         let too_long = self.note.chars().count() > NOTE_MAX_CHARS;
@@ -93,8 +109,9 @@ impl Feedback {
 }
 
 /// The rating of each answer as the file stands: the last line of an answer
-/// wins, and a last line with `none` leaves the answer without one. Lines that
-/// are not readable `feedback` lines are skipped.
+/// wins, and a last line with no result and no key step leaves the answer
+/// without one. Lines that are not readable `feedback` lines, or that hold a
+/// value outside the fixed sets (an earlier design's), are skipped.
 pub fn latest(chat: &Path) -> BTreeMap<u64, Feedback> {
     let mut found = BTreeMap::new();
     let Ok(text) = std::fs::read_to_string(chat) else {
@@ -108,10 +125,12 @@ pub fn latest(chat: &Path) -> BTreeMap<u64, Feedback> {
             continue;
         }
         if let Ok(f) = serde_json::from_value::<Feedback>(line["body"].clone()) {
-            found.insert(f.answer_seq, f);
+            if f.check().is_ok() {
+                found.insert(f.answer_seq, f);
+            }
         }
     }
-    found.retain(|_, f| f.state != "none");
+    found.retain(|_, f| f.state != "none" || f.key_step);
     found
 }
 
@@ -151,6 +170,7 @@ mod tests {
             answer_seq,
             state: state.to_owned(),
             tags: Vec::new(),
+            key_step: false,
             note: String::new(),
             endpoint_id: "lab".to_owned(),
             model: "model-x".to_owned(),
@@ -169,10 +189,9 @@ mod tests {
     }
 
     #[test]
-    fn feedback_check_accepts_every_state_tag_and_a_note_of_the_limit() {
-        for state in ["helpful", "not_helpful", "key_step"] {
+    fn feedback_check_accepts_every_result_and_a_note_of_the_limit() {
+        for state in ["resolved_full", "resolved_partial", "not_resolved", "off_topic"] {
             let mut f = rating(1, state);
-            f.tags = TAGS.iter().map(|t| (*t).to_owned()).collect();
             f.note = "x".repeat(NOTE_MAX_CHARS);
             assert_eq!(f.check(), Ok(()), "{state}");
         }
@@ -180,8 +199,22 @@ mod tests {
     }
 
     #[test]
+    fn feedback_check_gives_reasons_only_to_a_partial_or_failed_answer() {
+        for state in ["resolved_partial", "not_resolved"] {
+            let mut f = rating(1, state);
+            f.tags = TAGS.iter().map(|t| (*t).to_owned()).collect();
+            assert_eq!(f.check(), Ok(()), "{state}");
+        }
+        for state in ["resolved_full", "off_topic", "none"] {
+            let mut f = rating(1, state);
+            f.tags = vec!["inaccurate".to_owned()];
+            assert_eq!(f.check(), Err(Invalid::Tags), "{state}");
+        }
+    }
+
+    #[test]
     fn feedback_check_counts_characters_not_bytes() {
-        let mut f = rating(1, "helpful");
+        let mut f = rating(1, "resolved_full");
         f.note = "好".repeat(NOTE_MAX_CHARS);
         assert_eq!(f.check(), Ok(()));
         f.note.push('好');
@@ -191,35 +224,42 @@ mod tests {
     #[test]
     fn feedback_check_refuses_what_is_outside_the_fixed_sets() {
         assert_eq!(rating(1, "maybe").check(), Err(Invalid::State));
-        let mut f = rating(1, "helpful");
-        f.tags = vec!["bogus".to_owned()];
-        assert_eq!(f.check(), Err(Invalid::Tags));
-        f.tags = vec!["steps_right".to_owned(), "steps_right".to_owned()];
+        // The values of the first design are not accepted any more.
+        for old in ["helpful", "not_helpful", "key_step"] {
+            assert_eq!(rating(1, old).check(), Err(Invalid::State), "{old}");
+        }
+        let mut f = rating(1, "not_resolved");
+        for old in ["bogus", "steps_right", "root_cause_right", "model_wrong"] {
+            f.tags = vec![old.to_owned()];
+            assert_eq!(f.check(), Err(Invalid::Tags), "{old}");
+        }
+        f.tags = vec!["too_vague".to_owned(), "too_vague".to_owned()];
         assert_eq!(f.check(), Err(Invalid::Tags), "a tag twice");
         f.tags.clear();
-        f.note = "two\nlines".to_owned();
+        f.note = "two
+lines".to_owned();
         assert_eq!(f.check(), Err(Invalid::Note), "a note is one line");
     }
 
     #[test]
-    fn feedback_check_takes_tags_and_note_away_with_the_state() {
+    fn feedback_check_takes_the_note_away_with_the_result_but_not_the_key_step() {
         let mut f = rating(1, "none");
-        f.tags = vec!["steps_right".to_owned()];
-        assert_eq!(f.check(), Err(Invalid::Tags));
-        f.tags.clear();
         f.note = "still here".to_owned();
         assert_eq!(f.check(), Err(Invalid::Note));
+        f.note.clear();
+        f.key_step = true;
+        assert_eq!(f.check(), Ok(()), "a key step stands without a result");
     }
 
     #[test]
     fn feedback_body_writes_every_key_even_when_empty() {
-        let body = rating(7, "helpful").body();
+        let body = rating(7, "resolved_full").body();
 
         assert_eq!(
             body,
             json!({
-                "answer_seq": 7, "state": "helpful", "tags": [], "note": "",
-                "endpoint_id": "lab", "model": "model-x", "skills": [],
+                "answer_seq": 7, "state": "resolved_full", "tags": [], "key_step": false,
+                "note": "", "endpoint_id": "lab", "model": "model-x", "skills": [],
                 "device_model": null,
             })
         );
@@ -232,12 +272,12 @@ mod tests {
         let mut w = ChatWriter::open(&path).unwrap();
         w.append_out(&turn(), "p", &json!({"messages": []}), &[])
             .unwrap();
-        w.append_feedback(&turn(), &rating(1, "helpful"), &[])
+        w.append_feedback(&turn(), &rating(1, "not_resolved"), &[])
             .unwrap();
-        let mut second = rating(1, "key_step");
+        let mut second = rating(1, "resolved_partial");
         second.note = "the fix".to_owned();
         w.append_feedback(&turn(), &second, &[]).unwrap();
-        w.append_feedback(&turn(), &rating(4, "not_helpful"), &[])
+        w.append_feedback(&turn(), &rating(4, "off_topic"), &[])
             .unwrap();
         w.append_feedback(&turn(), &rating(4, "none"), &[]).unwrap();
 
@@ -248,16 +288,39 @@ mod tests {
     }
 
     #[test]
+    fn feedback_latest_keeps_a_key_step_without_a_result_and_ignores_old_values() {
+        let dir = TempDir::new();
+        let path = dir.path().join("chat.jsonl");
+        let mut w = ChatWriter::open(&path).unwrap();
+        let mut only_key = rating(1, "none");
+        only_key.key_step = true;
+        w.append_feedback(&turn(), &only_key, &[]).unwrap();
+        let old = json!({"v": 1, "seq": 1, "kind": "feedback", "body": {
+            "answer_seq": 2, "state": "helpful", "tags": ["steps_right"], "note": "",
+            "endpoint_id": "lab", "model": "m", "skills": [], "device_model": null,
+        }});
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        text.push_str(&format!("{old}
+"));
+        std::fs::write(&path, text).unwrap();
+
+        let got = latest(&path);
+
+        assert_eq!(got.keys().copied().collect::<Vec<_>>(), vec![1]);
+        assert!(got[&1].key_step);
+    }
+
+    #[test]
     fn feedback_latest_skips_lines_that_are_not_readable_feedback() {
         let dir = TempDir::new();
         let path = dir.path().join("chat.jsonl");
         let good = serde_json::to_string(&json!({
-            "v": 1, "seq": 0, "kind": "feedback", "body": rating(2, "helpful").body(),
+            "v": 1, "seq": 0, "kind": "feedback", "body": rating(2, "resolved_full").body(),
         }))
         .unwrap();
         let text = format!(
             "{good}\nnot json\n{}\n{}\n",
-            json!({"v": 1, "seq": 1, "kind": "note", "body": rating(3, "helpful").body()}),
+            json!({"v": 1, "seq": 1, "kind": "note", "body": rating(3, "resolved_full").body()}),
             json!({"v": 1, "seq": 2, "kind": "feedback", "body": {"answer_seq": "x"}}),
         );
         std::fs::write(&path, text).unwrap();
@@ -297,7 +360,7 @@ mod tests {
         let path = dir.path().join("chat.jsonl");
         let mut w = ChatWriter::open(&path).unwrap();
         let seq = w
-            .append_feedback(&turn(), &rating(1, "helpful"), &[])
+            .append_feedback(&turn(), &rating(1, "resolved_full"), &[])
             .unwrap();
         let next = w
             .append_in(&turn(), &json!({"content": []}), None, &[])
@@ -314,7 +377,7 @@ mod tests {
         .unwrap();
         assert_eq!(first["kind"], "feedback");
         assert_eq!(first["endpoint"], "lab");
-        assert_eq!(first["body"]["state"], "helpful");
+        assert_eq!(first["body"]["state"], "resolved_full");
     }
 
     #[test]
@@ -322,7 +385,7 @@ mod tests {
         let dir = TempDir::new();
         let path = dir.path().join("chat.jsonl");
         let mut w = ChatWriter::open(&path).unwrap();
-        let mut f = rating(1, "helpful");
+        let mut f = rating(1, "resolved_full");
         f.note = "the password is hunter2-canary".to_owned();
 
         let refused = w.append_feedback(&turn(), &f, &["hunter2-canary"]);

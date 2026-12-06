@@ -2102,7 +2102,8 @@ button.srx-ai__stp:hover {
   background: color-mix(in srgb, var(--srx-risk-r0) 14%, transparent);
 }
 
-.srx-ai__fbtn--not_helpful[aria-pressed="true"] {
+.srx-ai__fbtn--not_resolved[aria-pressed="true"],
+.srx-ai__fbtn--off_topic[aria-pressed="true"] {
   color: var(--srx-risk-r3);
   background: color-mix(in srgb, var(--srx-risk-r3) 14%, transparent);
 }

@@ -79,10 +79,11 @@ export function AiPanelPreview() {
     }),
   );
   api.setSkills([...SKILLS].map((s) => ({ ...s })));
-  // The first answer is rated, so the tags and the note of the feedback row (figure 5) are drawn.
+  // The first answer is rated, so the reasons and the note of the feedback row (figure 5) are drawn.
   void api.feedback(null, 2, {
-    state: "helpful",
-    tags: ["root_cause_right", "skill_reusable"],
+    state: "resolved_full",
+    tags: [],
+    keyStep: true,
     note: "网口驱动版本不对",
   });
   return (

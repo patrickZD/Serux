@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Item } from "./api";
-import { NOTE_MAX, TAGS, clampNote, finalAnswerIds, toggleState, toggleTag } from "./feedback";
+import { NOTE_MAX, TAGS, clampNote, finalAnswerIds, showsReasons, toggleKeyStep, toggleResult, toggleTag } from "./feedback";
 
 const user = (id: number): Item => ({ kind: "user", itemId: id, text: "q", refs: [] });
 const said = (id: number, interrupted = false): Item => ({ kind: "assistant", itemId: id, text: "a", interrupted });
@@ -49,28 +49,56 @@ describe("finalAnswerIds", () => {
 });
 
 describe("the choices of a rating", () => {
-  it("selects one state, takes it back when it is clicked again, and clears tags and note with it", () => {
-    const none = { state: "none" as const, tags: [], note: "" };
+  it("selects one result, takes it back (but leaves keyStep), and clears tags and note with it", () => {
+    const none = { state: "none" as const, tags: [], keyStep: false, note: "" };
 
-    const first = toggleState(none, "helpful");
-    expect(first).toEqual({ state: "helpful", tags: [], note: "" });
-    const switched = toggleState({ state: "helpful", tags: ["steps_right"], note: "x" }, "key_step");
-    expect(switched).toEqual({ state: "key_step", tags: ["steps_right"], note: "x" });
-    expect(toggleState({ state: "key_step", tags: ["steps_right"], note: "x" }, "key_step")).toEqual(none);
+    const first = toggleResult(none, "resolved_full");
+    expect(first).toEqual({ state: "resolved_full", tags: [], keyStep: false, note: "" });
+    const withNote = { state: "not_resolved" as const, tags: ["inaccurate"], keyStep: true, note: "x" };
+    const switched = toggleResult(withNote, "resolved_partial");
+    expect(switched.state).toBe("resolved_partial");
+    expect(switched.tags).toEqual(["inaccurate"]);
+    expect(switched.keyStep).toBe(true);
+    expect(toggleResult(switched, "resolved_partial")).toEqual({ ...none, keyStep: true });
   });
 
-  it("toggles a tag and keeps the fixed order", () => {
-    const base = { state: "helpful" as const, tags: ["steps_right"], note: "" };
+  it("clears tags when moving from a reason-eligible state to a non-eligible one", () => {
+    const base = { state: "not_resolved" as const, tags: ["inaccurate"], keyStep: false, note: "" };
 
-    expect(toggleTag(base, "root_cause_right").tags).toEqual(["root_cause_right", "steps_right"]);
-    expect(toggleTag(base, "steps_right").tags).toEqual([]);
+    expect(toggleResult(base, "resolved_full").tags).toEqual([]);
+    expect(toggleResult(base, "off_topic").tags).toEqual([]);
+    expect(toggleResult(base, "resolved_partial").tags).toEqual(["inaccurate"]);
+  });
+
+  it("toggles the key-step flag independently", () => {
+    const none = { state: "none" as const, tags: [], keyStep: false, note: "" };
+    expect(toggleKeyStep(none).keyStep).toBe(true);
+    expect(toggleKeyStep(toggleKeyStep(none)).keyStep).toBe(false);
+  });
+
+  it("toggles a reason tag and keeps the fixed order", () => {
+    const base = { state: "not_resolved" as const, tags: ["incomplete"], keyStep: false, note: "" };
+
+    expect(toggleTag(base, "inaccurate").tags).toEqual(["inaccurate", "incomplete"]);
+    expect(toggleTag(base, "incomplete").tags).toEqual([]);
     expect(TAGS).toEqual([
-      "root_cause_right",
-      "steps_right",
-      "skill_reusable",
-      "model_wrong",
-      "skill_not_applicable",
+      "inaccurate",
+      "incomplete",
+      "too_vague",
+      "not_actionable",
+      "unclear_logic",
+      "hard_to_read",
+      "tone_or_safety",
+      "other",
     ]);
+  });
+
+  it("showsReasons only for partial and not_resolved", () => {
+    expect(showsReasons("resolved_partial")).toBe(true);
+    expect(showsReasons("not_resolved")).toBe(true);
+    expect(showsReasons("resolved_full")).toBe(false);
+    expect(showsReasons("off_topic")).toBe(false);
+    expect(showsReasons("none")).toBe(false);
   });
 
   it("cuts a note at the limit by characters, not bytes, and into one line", () => {

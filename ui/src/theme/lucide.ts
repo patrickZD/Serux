@@ -122,6 +122,9 @@ export const LUCIDE_NAMES = {
   userAction: "prototype:user-action",
   // The question mark of an ask_user card, as figure 5 draws it.
   askUser: "prototype:ask-user",
+  // Feedback result icons (DESIGN.md 3.6.5).
+  minus: "minus",
+  helpCircle: "help-circle",
 } as const;
 
 export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
@@ -422,6 +425,14 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["rect", {"width":"18","height":"18","x":"3","y":"3","rx":"2"}],
     ["path", {"d":"M15 3v18"}],
     ["path", {"d":"m10 15-3-3 3-3"}],
+  ],
+  minus: [
+    ["path", {"d":"M5 12h14"}],
+  ],
+  helpCircle: [
+    ["circle", {"cx":"12","cy":"12","r":"10"}],
+    ["path", {"d":"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"}],
+    ["path", {"d":"M12 17h.01"}],
   ],
 };
 

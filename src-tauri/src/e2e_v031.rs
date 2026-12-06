@@ -106,8 +106,9 @@ fn e2e_v031_skill_question_command_and_rating_leave_one_record_each() {
     let tab = b.r.tab();
     let input = RatingIn {
         item_id: last_answer_item(&b),
-        state: "helpful".to_owned(),
+        state: "resolved_full".to_owned(),
         tags: Vec::new(),
+        key_step: false,
         note: String::new(),
     };
     rate_in_tab(&tab, &input).expect("rate");

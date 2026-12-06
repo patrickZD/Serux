@@ -340,7 +340,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
   // The ratings come from the backend, which owns them; the window keeps what it shows.
   const reloadRatings = (key: ConvKey) => {
     api.feedbackList(key).then(
-      (list) => book.setRatings(key, Object.fromEntries(list.map((r) => [r.itemId, { state: r.state, tags: r.tags, note: r.note }]))),
+      (list) => book.setRatings(key, Object.fromEntries(list.map((r) => [r.itemId, { state: r.state, tags: r.tags, keyStep: r.keyStep, note: r.note }]))),
       () => undefined,
     );
   };
@@ -348,7 +348,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
   const rate = (key: ConvKey, itemId: number, choice: Choice): Promise<boolean> => {
     const now = book.get(key).ratings;
     const others = Object.fromEntries(Object.entries(now).filter(([id]) => Number(id) !== itemId));
-    book.setRatings(key, choice.state === "none" ? others : { ...others, [itemId]: choice });
+    book.setRatings(key, (choice.state === "none" && !choice.keyStep) ? others : { ...others, [itemId]: choice });
     const sent = (writes.get(key) ?? Promise.resolve()).then(() =>
       api.feedback(key, itemId, choice).then(
         () => true,

@@ -27,6 +27,8 @@ pub struct RatingIn {
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
+    pub key_step: bool,
+    #[serde(default)]
     pub note: String,
 }
 
@@ -37,6 +39,7 @@ pub struct RatingView {
     pub item_id: u64,
     pub state: String,
     pub tags: Vec<String>,
+    pub key_step: bool,
     pub note: String,
 }
 
@@ -71,6 +74,7 @@ pub fn rate(
         answer_seq,
         state: input.state.clone(),
         tags: input.tags.clone(),
+        key_step: input.key_step,
         note: input.note.clone(),
         endpoint_id: origin.endpoint.clone(),
         model: origin.model.clone(),
@@ -94,6 +98,7 @@ pub fn rate(
             "conversation_id": id,
             "answer_seq": answer_seq,
             "state": rating.state,
+            "key_step": rating.key_step,
         }),
     };
     audit
@@ -136,6 +141,7 @@ pub fn ratings_of(dir: &Path, answers: &[(u64, u64)]) -> Vec<RatingView> {
                 item_id: *item_id,
                 state: f.state.clone(),
                 tags: f.tags.clone(),
+                key_step: f.key_step,
                 note: f.note.clone(),
             })
         })
@@ -210,6 +216,7 @@ mod commands {
         item_id: u64,
         state: String,
         tags: Vec<String>,
+        key_step: Option<bool>,
         note: String,
         ai: State<'_, AiState>,
     ) -> Result<(), CommandError> {
@@ -218,6 +225,7 @@ mod commands {
             item_id,
             state,
             tags,
+            key_step: key_step.unwrap_or(false),
             note,
         };
         spawn_blocking(move || rate_in_tab(&tab, &input))
@@ -321,7 +329,7 @@ mod tests {
             &r.files,
             &r.files,
             1,
-            &input("helpful", ""),
+            &input("not_resolved", ""),
             facts,
             &[],
             NOW,
@@ -342,7 +350,8 @@ mod tests {
         RatingIn {
             item_id: 3,
             state: state.to_owned(),
-            tags: vec!["steps_right".to_owned()],
+            tags: vec!["too_vague".to_owned()],
+            key_step: false,
             note: note.to_owned(),
         }
     }
@@ -383,19 +392,19 @@ mod tests {
     fn feedback_rate_writes_the_audit_event_without_the_note_and_then_the_row_of_the_answer() {
         let r = rig();
 
-        rate_it(&r, 1, &input("helpful", "canary-note-text"), &[]).unwrap();
+        rate_it(&r, 1, &input("not_resolved", "canary-note-text"), &[]).unwrap();
 
         let events = feedback_events(&r);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["actor"], "user");
         assert_eq!(events[0]["payload"]["answer_seq"], 1);
-        assert_eq!(events[0]["payload"]["state"], "helpful");
+        assert_eq!(events[0]["payload"]["state"], "not_resolved");
         assert_eq!(
             events[0]["payload"]["conversation_id"],
             r.files.active_id().unwrap()
         );
         let log = std::fs::read_to_string(r.dir.join("events.jsonl")).unwrap();
-        assert!(!log.contains("canary-note-text") && !log.contains("steps_right"));
+        assert!(!log.contains("canary-note-text") && !log.contains("too_vague"));
         let rows = feedback_rows(&r);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["seq"], 2, "the row takes the next line number");
@@ -416,7 +425,7 @@ mod tests {
             &r.files,
             &DeadAudit,
             1,
-            &input("helpful", ""),
+            &input("not_resolved", ""),
             facts(),
             &[],
             NOW,
@@ -432,9 +441,9 @@ mod tests {
         let too_long = "x".repeat(201);
         let cases = [
             (1, input("maybe", ""), "state"),
-            (1, input("helpful", &too_long), "note"),
-            (0, input("helpful", ""), "itemId"),
-            (9, input("helpful", ""), "itemId"),
+            (1, input("not_resolved", &too_long), "note"),
+            (0, input("not_resolved", ""), "itemId"),
+            (9, input("not_resolved", ""), "itemId"),
         ];
         for (seq, i, field) in cases {
             let got = rate_it(&r, seq, &i, &[]);
@@ -458,7 +467,7 @@ mod tests {
         let got = rate_it(
             &r,
             1,
-            &input("helpful", "the password is hunter2-canary"),
+            &input("not_resolved", "the password is hunter2-canary"),
             &["hunter2-canary"],
         );
 
@@ -477,7 +486,7 @@ mod tests {
         let home = TempDir::new();
         let files = ConversationFiles::new(home.path().to_path_buf());
 
-        let got = rate(&files, &files, 1, &input("helpful", ""), facts(), &[], NOW);
+        let got = rate(&files, &files, 1, &input("not_resolved", ""), facts(), &[], NOW);
 
         assert_eq!(got, Err(CommandError::NotOpen));
         let _ = &r_unused(&home);
@@ -488,8 +497,8 @@ mod tests {
     #[test]
     fn feedback_ratings_show_the_last_row_of_each_answer_and_leave_out_a_taken_back_one() {
         let r = rig();
-        rate_it(&r, 1, &input("helpful", ""), &[]).unwrap();
-        rate_it(&r, 1, &input("key_step", "better"), &[]).unwrap();
+        rate_it(&r, 1, &input("not_resolved", ""), &[]).unwrap();
+        rate_it(&r, 1, &input("resolved_partial", "better"), &[]).unwrap();
 
         let shown = ratings_of(&r.dir, &[(3, 1), (5, 4)]);
 
@@ -500,12 +509,13 @@ mod tests {
                 shown[0].state.as_str(),
                 shown[0].note.as_str()
             ),
-            (3, "key_step", "better")
+            (3, "resolved_partial", "better")
         );
         let none = RatingIn {
             item_id: 3,
             state: "none".to_owned(),
             tags: Vec::new(),
+            key_step: false,
             note: String::new(),
         };
         rate_it(&r, 1, &none, &[]).unwrap();
@@ -515,7 +525,7 @@ mod tests {
     #[test]
     fn feedback_rows_do_not_break_the_line_numbers_the_turns_write() {
         let r = rig();
-        rate_it(&r, 1, &input("helpful", ""), &[]).unwrap();
+        rate_it(&r, 1, &input("not_resolved", ""), &[]).unwrap();
 
         let next = r
             .files
@@ -525,5 +535,22 @@ mod tests {
 
         assert_eq!(next, 3);
         let _ = &r.home;
+    }
+
+    #[test]
+    fn feedback_rate_audits_the_key_step_as_a_flag_without_any_text() {
+        let r = rig();
+        let mut i = input("none", "");
+        i.tags.clear();
+        i.key_step = true;
+
+        rate_it(&r, 1, &i, &[]).unwrap();
+
+        let events = lines_of(&r.dir.join("events.jsonl"));
+        let set: Vec<_> = events.iter().filter(|e| e["type"] == "feedback.set").collect();
+        assert_eq!(set.len(), 1);
+        assert_eq!(set[0]["payload"]["key_step"], true);
+        assert_eq!(set[0]["payload"]["state"], "none");
+        assert_eq!(ratings_of(&r.dir, &[(3, 1)]).len(), 1, "a key step alone is shown");
     }
 }

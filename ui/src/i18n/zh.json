@@ -933,17 +933,23 @@
     },
     "feedback": {
       "title": "回答反馈",
-      "helpful": "有帮助",
-      "notHelpful": "没帮助",
+      "resolvedFull": "完全解决",
+      "resolvedPartial": "部分解决",
+      "notResolved": "没解决",
+      "offTopic": "答非所问",
       "keyStep": "关键一步",
       "note": "备注",
+      "notePlaceholder": "补充说明（选填）",
       "failed": "没有保存",
       "tag": {
-        "root_cause_right": "根因准",
-        "steps_right": "步骤对",
-        "skill_reusable": "Skill 可复用",
-        "model_wrong": "模型错",
-        "skill_not_applicable": "Skill 不适用"
+        "inaccurate": "信息不准",
+        "incomplete": "信息不全",
+        "too_vague": "不够具体",
+        "not_actionable": "步骤不可执行",
+        "unclear_logic": "逻辑不清",
+        "hard_to_read": "冗长难读",
+        "tone_or_safety": "语气或安全",
+        "other": "其他"
       }
     },
     "code": {

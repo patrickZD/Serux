@@ -42,14 +42,14 @@ describe("feedback under the answers of a list (T160)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Key step" }));
 
-    expect(onRate).toHaveBeenCalledWith(4, { state: "key_step", tags: [], note: "" });
+    expect(onRate).toHaveBeenCalledWith(4, expect.objectContaining({ keyStep: true }));
   });
 
   it("shows the last rating the backend holds when the conversation is opened again", () => {
-    list({ 4: { state: "not_helpful", tags: ["model_wrong"], note: "wrong driver" } });
+    list({ 4: { state: "not_resolved", tags: ["inaccurate"], keyStep: false, note: "wrong driver" } });
 
-    expect(screen.getByRole("button", { name: "Not helpful" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Model wrong" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Not resolved" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Inaccurate" }).getAttribute("aria-pressed")).toBe("true");
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("wrong driver");
   });
 

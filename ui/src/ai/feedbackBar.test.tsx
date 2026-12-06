@@ -12,7 +12,7 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-const helpful: Choice = { state: "helpful", tags: [], note: "" };
+const full: Choice = { state: "resolved_full", tags: [], keyStep: false, note: "" };
 
 function bar(choice: Choice | undefined, onChange = vi.fn(async () => true)) {
   render(<FeedbackBar choice={choice} onChange={onChange} />);
@@ -22,10 +22,10 @@ function bar(choice: Choice | undefined, onChange = vi.fn(async () => true)) {
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
 
 describe("the feedback row under an answer", () => {
-  it("shows three buttons and nothing else until a state is chosen", () => {
+  it("shows five buttons (four results plus key step) and nothing else until a result is chosen", () => {
     bar(undefined);
 
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(screen.getAllByRole("button")).toHaveLength(5);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText(/\/200/)).toBeNull();
     for (const b of screen.getAllByRole("button")) {
@@ -33,45 +33,46 @@ describe("the feedback row under an answer", () => {
     }
   });
 
-  it("a click chooses one state, and the same state again takes it back", () => {
+  it("a click chooses one result, and the same result again takes it back", () => {
     const onChange = bar(undefined);
 
-    fireEvent.click(button("Helpful"));
-    expect(onChange).toHaveBeenLastCalledWith({ state: "helpful", tags: [], note: "" });
+    fireEvent.click(button("Fully resolved"));
+    expect(onChange).toHaveBeenLastCalledWith({ state: "resolved_full", tags: [], keyStep: false, note: "" });
     cleanup();
-    const again = bar(helpful);
-    fireEvent.click(button("Helpful"));
+    const again = bar(full);
+    fireEvent.click(button("Fully resolved"));
 
-    expect(again).toHaveBeenLastCalledWith({ state: "none", tags: [], note: "" });
+    expect(again).toHaveBeenLastCalledWith({ state: "none", tags: [], keyStep: false, note: "" });
   });
 
-  it("moving to another state keeps the tags and the note", () => {
-    const onChange = bar({ state: "helpful", tags: ["steps_right"], note: "ok" });
+  it("key step is an independent toggle that survives taking the result back", () => {
+    const onChange = bar({ state: "resolved_full", tags: [], keyStep: false, note: "" });
 
     fireEvent.click(button("Key step"));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ keyStep: true }));
+    cleanup();
+    const again = bar({ state: "resolved_full", tags: [], keyStep: true, note: "" });
+    fireEvent.click(button("Fully resolved"));
 
-    expect(onChange).toHaveBeenLastCalledWith({ state: "key_step", tags: ["steps_right"], note: "ok" });
+    expect(again).toHaveBeenLastCalledWith(expect.objectContaining({ state: "none", keyStep: true }));
   });
 
-  it("with a state chosen it shows the five tags and the note with its count of 200", () => {
-    bar({ state: "helpful", tags: ["steps_right"], note: "abc" });
+  it("reasons appear only for partial and not_resolved, not for resolved_full or off_topic", () => {
+    bar({ state: "not_resolved", tags: ["inaccurate"], keyStep: false, note: "abc" });
 
-    expect(screen.getAllByRole("button")).toHaveLength(8);
-    expect(button("Steps right").getAttribute("aria-pressed")).toBe("true");
-    expect(button("Root cause right").getAttribute("aria-pressed")).toBe("false");
+    // 5 result/key-step + 8 reasons = 13
+    expect(screen.getAllByRole("button")).toHaveLength(13);
+    expect(button("Inaccurate").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("3/200")).not.toBeNull();
-  });
 
-  it("a tag click sends the tags in the fixed order", () => {
-    const onChange = bar({ state: "helpful", tags: ["steps_right"], note: "" });
-
-    fireEvent.click(button("Root cause right"));
-
-    expect(onChange).toHaveBeenLastCalledWith({ state: "helpful", tags: ["root_cause_right", "steps_right"], note: "" });
+    cleanup();
+    bar({ state: "resolved_full", tags: [], keyStep: false, note: "" });
+    // 5 buttons + no reasons, but note still present
+    expect(screen.queryByText("Inaccurate")).toBeNull();
   });
 
   it("the note stops at 200 characters and is sent when the person leaves the box", () => {
-    const onChange = bar(helpful);
+    const onChange = bar(full);
     const box = screen.getByRole("textbox") as HTMLInputElement;
 
     fireEvent.change(box, { target: { value: "好".repeat(250) } });
@@ -80,11 +81,11 @@ describe("the feedback row under an answer", () => {
     fireEvent.blur(box);
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenLastCalledWith({ state: "helpful", tags: [], note: "好".repeat(200) });
+    expect(onChange).toHaveBeenLastCalledWith({ state: "resolved_full", tags: [], keyStep: false, note: "好".repeat(200) });
   });
 
   it("Enter sends the note once, and a note that did not change sends nothing", () => {
-    const onChange = bar(helpful);
+    const onChange = bar(full);
     const box = screen.getByRole("textbox");
 
     fireEvent.blur(box);
@@ -97,9 +98,9 @@ describe("the feedback row under an answer", () => {
   it("says so in one line when the choice was not stored", async () => {
     bar(undefined, vi.fn(async () => false));
 
-    fireEvent.click(button("Helpful"));
+    fireEvent.click(button("Fully resolved"));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Could not save");
-    await waitFor(() => expect(screen.getAllByRole("button")).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("button")).toHaveLength(5));
   });
 });

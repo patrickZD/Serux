@@ -518,7 +518,7 @@ export const liveAiApi: AiApi = {
     op("ai_answer_user_action", { key, callId, done, text, ...(chat === undefined ? {} : { chat }) }),
   answerQuestion: (key, callId, reply, chat?) =>
     op("ai_answer_question", { key, callId, reply, ...(chat === undefined ? {} : { chat }) }),
-  feedback: (key, itemId, { state, tags, note }) => op("ai_feedback", { key, itemId, state, tags, note }),
+  feedback: (key, itemId, { state, tags, keyStep, note }) => op("ai_feedback", { key, itemId, state, tags, key_step: keyStep, note }),
   feedbackList: (key) => invoke<Rating[]>("ai_feedback_list", { key }),
   close: (key) => op("ai_close", { key }),
   onApproval: (handler) => listen<ApprovalEvent>("ai-approval", (e) => handler(e.payload)),

@@ -7,22 +7,25 @@ import {
   NO_CHOICE,
   TAGS,
   clampNote,
-  toggleState,
+  showsReasons,
+  toggleKeyStep,
+  toggleResult,
   toggleTag,
   type Choice,
-  type RatingState,
-  type RatingTag,
+  type ResultState,
+  type ReasonTag,
 } from "./feedback";
 
-// The row under a final answer (figure 5 `.feedback`, DESIGN.md 3.6.5): three states that exclude
-// each other, then, once one is chosen, five tags and a one-line note with its count.
+// The row under a final answer (figure 5 `.feedback`, DESIGN.md 3.6.5): four results that exclude
+// each other, an independent key-step flag, then reasons (for partial / not resolved) and a note.
 
-type Chosen = Exclude<RatingState, "none">;
+type Chosen = Exclude<ResultState, "none">;
 
-const STATES: ReadonlyArray<{ state: Chosen; icon: IconName; key: string }> = [
-  { state: "helpful", icon: "thumbsUp", key: "helpful" },
-  { state: "not_helpful", icon: "thumbsDown", key: "notHelpful" },
-  { state: "key_step", icon: "flag", key: "keyStep" },
+const RESULTS: ReadonlyArray<{ state: Chosen; icon: IconName; key: string }> = [
+  { state: "resolved_full", icon: "check", key: "resolvedFull" },
+  { state: "resolved_partial", icon: "minus", key: "resolvedPartial" },
+  { state: "not_resolved", icon: "close", key: "notResolved" },
+  { state: "off_topic", icon: "helpCircle", key: "offTopic" },
 ];
 
 export interface FeedbackBarProps {
@@ -47,13 +50,15 @@ export function FeedbackBar({ choice, onChange }: FeedbackBarProps) {
   };
   // The note is stored when the person leaves the box or presses Enter, not on every key.
   const commitNote = () => {
-    if (note !== current.note && current.state !== "none") {
+    if (note !== current.note && (current.state !== "none" || current.keyStep)) {
       void send({ ...current, note });
     }
   };
+  const hasResult = current.state !== "none";
+  const reasons = showsReasons(current.state);
   return (
     <div className="srx-ai__fb" role="group" aria-label={t("ai.feedback.title")}>
-      {STATES.map(({ state, icon, key }) => (
+      {RESULTS.map(({ state, icon, key }) => (
         <button
           key={state}
           type="button"
@@ -61,31 +66,46 @@ export function FeedbackBar({ choice, onChange }: FeedbackBarProps) {
           aria-pressed={current.state === state}
           aria-label={t(`ai.feedback.${key}`)}
           title={t(`ai.feedback.${key}`)}
-          onClick={() => void send(toggleState({ ...current, note }, state))}
+          onClick={() => void send(toggleResult({ ...current, note }, state))}
         >
           <Icon name={icon} size={14} />
         </button>
       ))}
-      {current.state !== "none" && (
+      <button
+        type="button"
+        className="srx-ai__fbtn srx-ai__fbtn--key_step"
+        aria-pressed={current.keyStep}
+        aria-label={t("ai.feedback.keyStep")}
+        title={t("ai.feedback.keyStep")}
+        onClick={() => void send(toggleKeyStep({ ...current, note }))}
+      >
+        <Icon name="flag" size={14} />
+      </button>
+      {(hasResult || current.keyStep) && (
         <>
-          <span className="srx-ai__fb-br" />
-          {TAGS.map((tag: RatingTag) => (
-            <button
-              key={tag}
-              type="button"
-              className="srx-ai__ftag"
-              aria-pressed={current.tags.includes(tag)}
-              onClick={() => void send(toggleTag({ ...current, note }, tag))}
-            >
-              {t(`ai.feedback.tag.${tag}`)}
-            </button>
-          ))}
+          {reasons && (
+            <>
+              <span className="srx-ai__fb-br" />
+              {TAGS.map((tag: ReasonTag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="srx-ai__ftag"
+                  aria-pressed={current.tags.includes(tag)}
+                  onClick={() => void send(toggleTag({ ...current, note }, tag))}
+                >
+                  {t(`ai.feedback.tag.${tag}`)}
+                </button>
+              ))}
+            </>
+          )}
           <span className="srx-ai__fb-br" />
           <label className="srx-ai__fnote">
             <input
               type="text"
               value={note}
               maxLength={NOTE_MAX}
+              placeholder={t("ai.feedback.notePlaceholder")}
               aria-label={t("ai.feedback.note")}
               onChange={(e) => setNote(clampNote(e.target.value))}
               onBlur={commitNote}

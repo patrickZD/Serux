@@ -5,7 +5,7 @@ import { createConversationStore } from "./conversationStore";
 import { blankSnapshot, createFakeAi } from "./fakeApi";
 
 const user = (itemId: number): Item => ({ kind: "user", itemId, text: "q", refs: [] });
-const helpful = { state: "helpful" as const, tags: ["steps_right"], note: "ok" };
+const helpful = { state: "not_resolved" as const, tags: ["inaccurate"], keyStep: false, note: "ok" };
 
 async function rig() {
   const api = createFakeAi();
@@ -29,7 +29,7 @@ describe("the ratings of a tab (T160)", () => {
 
     expect(store.get("A").ratings[4]).toEqual(helpful);
     expect(await done).toBe(true);
-    expect(api.keyedCalls).toContainEqual({ key: "A", call: "feedback:4:helpful:steps_right:ok" });
+    expect(api.keyedCalls).toContainEqual({ key: "A", call: "feedback:4:not_resolved:false:inaccurate:ok" });
     expect(store.get("B").ratings).toEqual({});
   });
 
@@ -37,7 +37,7 @@ describe("the ratings of a tab (T160)", () => {
     const { store } = await rig();
     await store.rate("A", 4, helpful);
 
-    await store.rate("A", 4, { state: "none", tags: [], note: "" });
+    await store.rate("A", 4, { state: "none", tags: [], keyStep: false, note: "" });
 
     expect(store.get("A").ratings).toEqual({});
   });
@@ -47,7 +47,7 @@ describe("the ratings of a tab (T160)", () => {
     await store.rate("A", 4, helpful);
     api.failNext("unknown", "A");
 
-    const ok = await store.rate("A", 4, { state: "not_helpful", tags: [], note: "" });
+    const ok = await store.rate("A", 4, { state: "off_topic", tags: [], keyStep: false, note: "" });
 
     expect(ok).toBe(false);
     await vi.waitFor(() => expect(store.get("A").ratings[4]).toEqual(helpful));
@@ -56,12 +56,12 @@ describe("the ratings of a tab (T160)", () => {
   it("rating_changes_of_one_tab_are_sent_in_the_order_they_were_made", async () => {
     const { api, store } = await rig();
 
-    const first = store.rate("A", 4, { state: "helpful", tags: [], note: "" });
+    const first = store.rate("A", 4, { state: "resolved_full", tags: [], keyStep: false, note: "" });
     const second = store.rate("A", 4, helpful);
     await Promise.all([first, second]);
 
     const sent = api.keyedCalls.filter((c) => c.call.startsWith("feedback:")).map((c) => c.call);
-    expect(sent).toEqual(["feedback:4:helpful::", "feedback:4:helpful:steps_right:ok"]);
+    expect(sent).toEqual(["feedback:4:resolved_full:false::", "feedback:4:not_resolved:false:inaccurate:ok"]);
   });
 
   it("ratings_the_backend_holds_are_read_when_a_tab_attaches", async () => {
