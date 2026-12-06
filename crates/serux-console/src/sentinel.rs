@@ -24,7 +24,7 @@ use crate::execute::{authorize, ActionLog, Channel, ExecError, Finish, SendPlan}
 use crate::lease::TakeoverFlag;
 use crate::line_check::{self, Reject, MAX_SERIAL_CMD_BYTES};
 use crate::profile::Profile;
-use crate::state::{ConsoleState, NotIdle};
+use crate::state::{ConsoleState, NotIdle, StateMachine};
 use crate::sudo_serial::{SerialSudo, SudoDrive};
 
 /// Added to the end of a line that looks like a kernel message in the output, so
@@ -273,8 +273,8 @@ pub struct SerialReport {
     /// Set only when the end marker was seen with a number in it.
     pub exit_code: Option<i32>,
     /// `timeout`, `no_prompt_after_interrupt`, `link_closed`, `write_failed`,
-    /// `output_limit`, `taken_over`. The caller may override to `reboot_detected`
-    /// when the console state indicates a reboot.
+    /// `output_limit`, `taken_over`, `reboot_detected`. The caller may further
+    /// override when the external console state indicates a reboot after timeout.
     pub reason: Option<String>,
     /// The output between the markers, as text, kernel lines marked.
     pub output: String,
@@ -299,6 +299,9 @@ enum Ended {
     WriteFailed,
     Overflow,
     TakenOver,
+    /// The console state machine saw boot output while waiting for the end marker,
+    /// which means the device rebooted. No exit code is known (RL-09).
+    Reboot,
     /// The sudo step ended the run: `auth_failed`, `user_cancelled`, `echo_on`,
     /// `audit_failed` or `write_failed`.
     Sudo(&'static str),
@@ -416,6 +419,10 @@ async fn wait_for_end(
 ) -> Ended {
     let mut deadline = begun + run.timeout;
     let mut grace_ends: Option<Instant> = None;
+    // A local state machine detects boot output while waiting for the sentinel
+    // end marker. If the console enters BootLog the device has rebooted and the
+    // marker will never arrive, so there is no point waiting for the timeout.
+    let mut machine = StateMachine::new(run.profile.clone());
     loop {
         if run.taken_over() {
             return Ended::TakenOver;
@@ -426,22 +433,25 @@ async fn wait_for_end(
                 if let Some(drive) = sudo.as_mut() {
                     let asked = Instant::now();
                     if let Some(why) = drive.on_chunk(&chunk.bytes, link, log).await {
-                        // Ends sudo, and with it the whole line; the person is told.
                         let _ = link.write(WriteBytes::Plain(
                             run.profile.interrupt.clone().into_bytes(),
                         ));
                         return Ended::Sudo(why);
                     }
-                    // The person may have taken a while over the password box: that time
-                    // is not the command's.
                     deadline += asked.elapsed();
+                }
+                // Feed the state machine before checking the sentinel window:
+                // boot output never contains the end marker.
+                let now_ms = begun.elapsed().as_millis() as u64;
+                machine.feed(&chunk.bytes, now_ms);
+                if machine.state() == ConsoleState::BootLog {
+                    return Ended::Reboot;
                 }
                 match window.push(&chunk.bytes) {
                     Progress::Finished { output, exit_code } => {
                         return Ended::Marker { output, exit_code };
                     }
                     Progress::Overflow => {
-                        // Best effort: stop whatever is flooding the line.
                         let _ = link.write(WriteBytes::Plain(
                             run.profile.interrupt.clone().into_bytes(),
                         ));
@@ -455,8 +465,6 @@ async fn wait_for_end(
                     Progress::Waiting => {}
                 }
             }
-            // Chunks were dropped because this reader fell behind: keep reading, the
-            // end marker is still ahead. The recording has the whole output.
             Ok(Err(RecvError::Lagged(_))) => {}
             Ok(Err(RecvError::Closed)) => return Ended::LinkClosed,
             Err(_) => {
@@ -531,6 +539,11 @@ fn report_of(
             window,
         ),
         Ended::LinkClosed => unfinished(base, ActionStatus::Unknown, "link_closed", true, window),
+        // The state machine saw boot output: the device rebooted and the end marker
+        // will never arrive. Release the lease so the person (or login) can proceed.
+        Ended::Reboot => {
+            unfinished(base, ActionStatus::Unknown, "reboot_detected", true, window)
+        }
         Ended::WriteFailed => unfinished(base, ActionStatus::Unknown, "write_failed", true, window),
         Ended::Overflow => unfinished(base, ActionStatus::Unknown, "output_limit", true, window),
         // The person has the lease already; what the command did is not known.

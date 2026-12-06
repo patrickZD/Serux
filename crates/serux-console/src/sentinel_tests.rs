@@ -702,3 +702,51 @@ async fn sentinel_the_report_says_which_channel_the_command_ran_on() {
         "same markers, same output on either channel"
     );
 }
+
+/// When a device reboots during command execution, boot log output appears on the
+/// serial line. The sentinel wait detects the BootLog state via its internal state
+/// machine and returns early instead of waiting for the full timeout (RL-09).
+#[tokio::test]
+async fn sentinel_boot_log_during_wait_returns_reboot_detected() {
+    // A command that hangs forever (simulates `reboot` — the shell never comes back).
+    let console = FakeConsole::new().with_hang("reboot", true);
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_secs(30),
+        ..run_options()
+    };
+    // After a short delay, push boot log bytes as if the device restarted.
+    let boot = {
+        let console = console.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            console.boot();
+        })
+    };
+    let before = std::time::Instant::now();
+    let report = run(&console, &log, "reboot", options)
+        .await
+        .expect("run");
+    boot.await.expect("task");
+    let elapsed = before.elapsed();
+    assert_eq!(report.status, ActionStatus::Unknown);
+    assert_eq!(report.reason.as_deref(), Some("reboot_detected"));
+    assert_eq!(report.exit_code, None, "no end marker, no exit code (RL-09)");
+    assert!(report.release_write_lease, "lease released for login");
+    // The key point: it finished well before the 30 s timeout.
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "should return early, not wait for timeout; took {elapsed:?}"
+    );
+    // Audit: action.finished was written.
+    let finished = log
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|e| e.event_type == EventType::ActionFinished)
+        .cloned()
+        .expect("action.finished recorded");
+    assert_eq!(finished.payload["status"], "unknown");
+    assert_eq!(finished.payload["reason"], "reboot_detected");
+}
