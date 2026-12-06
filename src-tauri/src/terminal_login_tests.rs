@@ -384,3 +384,21 @@ fn login_waits_for_the_prompt_when_the_console_is_busy() {
         assert_eq!(report.state_after, ConsoleState::ShellIdle);
     });
 }
+
+#[test]
+fn login_prompt_that_dmesg_pushed_away_is_still_remembered() {
+    // Kernel lines printed right after `login:` move the state back to a
+    // non-prompt state; the session must still know the prompt was seen.
+    runtime().block_on(async {
+        let (_sessions, session, _console) = at_login();
+        let since = std::time::Instant::now();
+        until(&session, ConsoleState::LoginPrompt).await;
+        assert!(session.saw_login_prompt_since(since));
+        session.note_output(b"[   17.146] wlan: dp_rxdma_ring_config: mac_id 0\r\n");
+        assert!(
+            session.saw_login_prompt_since(since),
+            "the prompt was seen even though the state moved on: {:?}",
+            session.console_state()
+        );
+    });
+}

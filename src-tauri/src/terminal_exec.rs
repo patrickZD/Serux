@@ -334,21 +334,31 @@ async fn wait_for_login_prompt(
     attempt: &LoginTry<'_>,
 ) -> Result<ConsoleState, LoginFail> {
     let begun = Instant::now();
+    // On noisy serial consoles, kernel dmesg interleaves with the login
+    // prompt. The state machine may flash through LoginPrompt and back to
+    // Busy between two polls. `saw_login_prompt_since` checks the atomic
+    // timestamp that `note_output` sets each time the state machine enters
+    // LoginPrompt, so a prompt that appeared for only a few milliseconds is
+    // never missed.
     loop {
         let state = session.console_state();
         match state {
             ConsoleState::LoginPrompt => return Ok(state),
-            // States that may transition to LoginPrompt once boot output or a
-            // running command finishes.
-            ConsoleState::Busy | ConsoleState::BootLog | ConsoleState::Unknown => {}
-            // Anything else (ShellIdle, CredentialPrompt, Pager, …) is returned
-            // unchanged: `run_login` decides what to do with it.
+            ConsoleState::Busy | ConsoleState::BootLog | ConsoleState::Unknown => {
+                if session.saw_login_prompt_since(begun) {
+                    return Ok(ConsoleState::LoginPrompt);
+                }
+            }
+            // Anything else (ShellIdle, CredentialPrompt, Pager, …) is
+            // returned unchanged: `run_login` decides what to do with it.
             other => return Ok(other),
         }
         if begun.elapsed() >= attempt.timeout {
-            // The prompt never appeared; let run_login report the state.
+            if session.saw_login_prompt_since(begun) {
+                return Ok(ConsoleState::LoginPrompt);
+            }
             return Ok(state);
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }

@@ -102,6 +102,10 @@ pub struct Session {
     fold: Mutex<Option<SentinelFold>>,
     /// The console profile this session reads its output with.
     profile: Profile,
+    /// Millisecond offset (from `opened`) when the state machine last entered
+    /// `LoginPrompt`. Used by `wait_for_login_prompt` to detect a prompt that
+    /// was briefly visible but got obscured by kernel dmesg noise.
+    last_login_prompt_ms: AtomicU64,
 }
 
 /// The command an AI action runs and when it began.
@@ -146,10 +150,11 @@ impl Session {
     /// display filter.
     pub fn note_output(&self, bytes: &[u8]) {
         let now = self.now_ms();
-        self.console
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .feed(bytes, now);
+        let mut console = self.console.lock().unwrap_or_else(PoisonError::into_inner);
+        console.feed(bytes, now);
+        if console.state() == ConsoleState::LoginPrompt {
+            self.last_login_prompt_ms.store(now, Ordering::Release);
+        }
     }
 
     /// Show the state machine what the person typed. Called before the bytes are
@@ -188,6 +193,16 @@ impl Session {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .state()
+    }
+
+    /// Whether the state machine has entered `LoginPrompt` at any point since
+    /// `since`. Used by `wait_for_login_prompt` to handle noisy serial consoles
+    /// where kernel dmesg output pushes the state back to Busy right after the
+    /// login prompt appeared.
+    pub fn saw_login_prompt_since(&self, since: Instant) -> bool {
+        let since_ms = u64::try_from(since.duration_since(self.opened).as_millis())
+            .unwrap_or(u64::MAX);
+        self.last_login_prompt_ms.load(Ordering::Acquire) >= since_ms
     }
 
     fn model(&self) -> Option<Arc<TermModel>> {
@@ -302,6 +317,7 @@ impl Sessions {
                 ai_run: Mutex::new(None),
                 fold: Mutex::new(None),
                 profile,
+                last_login_prompt_ms: AtomicU64::new(0),
             }),
         );
         Ok(stop)
