@@ -257,3 +257,54 @@ fn fold_the_wash_marks_are_two_private_osc_around_the_command_and_its_tag() {
 fn fold_a_nonce_that_is_not_safe_makes_no_fold() {
     assert!(SentinelFold::new(&profile(), "ls", "bad nonce").is_err());
 }
+
+#[test]
+fn fold_a_garbled_echo_still_hides_the_sentinel_markers() {
+    // The terminal truncated or rewrote the echo of a long command. The fold
+    // cannot match the echo, but the sentinel markers must never leak.
+    let f = fold("ip addr show eth0");
+    let garbled_echo = b"?temd-networkd systemd-resolved; printf '\\n__GARBAGE__\\n'\r\n";
+    let begin = format!("\r\n__SRX_B_{NONCE}__\r\n");
+    let output = "inet 10.0.12.84/24\r\n";
+    let end = format!("__SRX_E_{NONCE}_0__\r\n");
+    let prompt = "root@thor:~# ";
+
+    let mut all = Vec::new();
+    all.extend_from_slice(garbled_echo);
+    all.extend_from_slice(begin.as_bytes());
+    all.extend_from_slice(output.as_bytes());
+    all.extend_from_slice(end.as_bytes());
+    all.extend_from_slice(prompt.as_bytes());
+
+    let got = shown(f, &[&all]);
+    // The sentinel markers must not appear.
+    assert!(!got.contains("__SRX_B_"), "begin marker leaked: {got:?}");
+    assert!(!got.contains("__SRX_E_"), "end marker leaked: {got:?}");
+    // The ai_line and the command output must appear.
+    assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
+    assert!(got.contains("inet 10.0.12.84/24"), "output missing: {got:?}");
+    assert!(got.contains("root@thor:~# "), "prompt missing: {got:?}");
+}
+
+#[test]
+fn fold_fallback_works_with_chunked_delivery() {
+    // Bytes arrive in small chunks, like a real serial port.
+    let f = fold("uname -a");
+    let garbled = b"GARBLED_ECHO\r\n";
+    let begin = format!("\r\n__SRX_B_{NONCE}__\r\n");
+    let output = "Linux thor 5.15\r\n";
+    let end = format!("__SRX_E_{NONCE}_0__\r\n");
+    let prompt = "root@thor:~# ";
+
+    let chunks: Vec<&[u8]> = vec![
+        garbled,
+        begin.as_bytes(),
+        output.as_bytes(),
+        end.as_bytes(),
+        prompt.as_bytes(),
+    ];
+    let got = shown(f, &chunks);
+    assert!(!got.contains("__SRX_"), "markers leaked: {got:?}");
+    assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
+    assert!(got.contains("Linux thor 5.15"), "output missing: {got:?}");
+}

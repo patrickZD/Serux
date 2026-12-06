@@ -55,6 +55,11 @@ enum Phase {
     Begin,
     /// Between the markers.
     Output,
+    /// Echo matching failed (long command truncated by the terminal). The
+    /// sentinel markers are still hiding: `Fallback` scans for the begin and
+    /// end marker lines by prefix, emits `ai_line` when the begin is seen, and
+    /// hides the end marker. Device output between them passes through.
+    Fallback,
     /// Folded, or given up: everything passes through.
     Off,
 }
@@ -155,6 +160,7 @@ impl SentinelFold {
                 Phase::Echo => self.in_echo(rest, &mut out),
                 Phase::Begin => self.in_begin(rest, &mut out),
                 Phase::Output => self.in_output(rest, &mut out),
+                Phase::Fallback => self.in_fallback(rest, &mut out),
                 Phase::Off => {
                     out.extend_from_slice(rest);
                     &rest[rest.len()..]
@@ -179,6 +185,12 @@ impl SentinelFold {
                 self.esc = self.esc.next(b);
             } else if self.pos == 0 && b != self.wire[0] {
                 // Not the echo yet: something the device printed on its own.
+                // If we see the begin marker while still at pos 0, the echo
+                // was completely garbled; fall back to marker scanning.
+                if b == self.begin[0] && rest[i..].starts_with(&self.begin) {
+                    self.phase = Phase::Fallback;
+                    return &rest[i..];
+                }
                 self.shown(&[b], out);
             } else if b == 0x1b {
                 self.held.push(b);
@@ -195,11 +207,13 @@ impl SentinelFold {
             } else if self.pos > 0 && (b == b'\r' || b == b'\n') {
                 self.held.push(b);
             } else {
-                // Not the echo after all: show everything, give up.
+                // Echo matching failed (e.g. the terminal truncated or rewrote
+                // the long command). Fall back to scanning for sentinel markers
+                // so they never leak to the display.
                 let held = std::mem::take(&mut self.held);
                 self.shown(&held, out);
                 self.shown(&[b], out);
-                self.phase = Phase::Off;
+                self.phase = Phase::Fallback;
                 return &rest[i + 1..];
             }
         }
@@ -221,9 +235,11 @@ impl SentinelFold {
             return &rest[rest.len()..];
         }
         let Some(after) = body.strip_prefix(self.begin.as_slice()) else {
+            // The begin marker was not what we expected; fall back to scanning
+            // so the end marker is still hidden.
             let held = std::mem::take(&mut self.held);
             self.shown(&held, out);
-            self.phase = Phase::Off;
+            self.phase = Phase::Fallback;
             return &rest[rest.len()..];
         };
         match after {
@@ -313,6 +329,63 @@ impl SentinelFold {
         }
         out.extend_from_slice(bytes);
     }
+
+    /// Echo matching failed; scan for sentinel markers by their text prefix so
+    /// they are never shown. Everything else (the garbled echo, the command
+    /// output) passes through.
+    fn in_fallback<'a>(&mut self, rest: &'a [u8], out: &mut Vec<u8>) -> &'a [u8] {
+        self.held.extend_from_slice(rest);
+        // Process held buffer line by line.
+        loop {
+            let nl_pos = self.held.iter().position(|&b| b == b'\n');
+            let Some(nl) = nl_pos else {
+                // No complete line yet. Check if what we have could still be a
+                // marker prefix; if so, keep holding it.
+                let line_start = strip_cr(&self.held);
+                if self.begin.starts_with(line_start)
+                    || self.end_head.starts_with(line_start)
+                {
+                    break;
+                }
+                // Not a marker prefix — flush everything.
+                let held = std::mem::take(&mut self.held);
+                self.shown(&held, out);
+                break;
+            };
+            // Complete line including the \n.
+            let line_end = nl + 1;
+            let line = self.held[..line_end].to_vec();
+            let trimmed = strip_cr(&line[..line.len() - 1]);
+            // Also strip a leading \r\n that may precede the marker.
+            let body = strip_breaks(trimmed);
+
+            if body == self.begin.as_slice() {
+                // Begin marker: suppress the line, emit the ai_line.
+                self.held.drain(..line_end);
+                self.shown(&ai_line(&self.command), out);
+            } else if body.starts_with(self.end_head.as_slice())
+                && self.could_be_marker(body)
+                && body.len() > self.end_head.len()
+            {
+                // End marker: suppress and transition to Off.
+                self.held.drain(..line_end);
+                self.phase = Phase::Off;
+                let remainder = std::mem::take(&mut self.held);
+                self.shown(&remainder, out);
+                break;
+            } else if body.starts_with(self.end_head.as_slice())
+                && self.could_be_marker(body)
+            {
+                // Partial end marker — keep holding.
+                break;
+            } else {
+                // Normal output line — show it.
+                let chunk: Vec<u8> = self.held.drain(..line_end).collect();
+                self.shown(&chunk, out);
+            }
+        }
+        &rest[rest.len()..]
+    }
 }
 
 /// The bytes of `raw` that are not part of an escape sequence, each with its place
@@ -330,4 +403,18 @@ fn visible(raw: &[u8]) -> Vec<(usize, u8)> {
         }
     }
     out
+}
+
+/// Strip trailing `\r` from a byte slice.
+fn strip_cr(s: &[u8]) -> &[u8] {
+    s.strip_suffix(b"\r").unwrap_or(s)
+}
+
+/// Strip leading `\r` and `\n` from a byte slice.
+fn strip_breaks(s: &[u8]) -> &[u8] {
+    let start = s.iter().position(|b| !matches!(b, b'\r' | b'\n'));
+    match start {
+        Some(i) => &s[i..],
+        None => &[],
+    }
 }
