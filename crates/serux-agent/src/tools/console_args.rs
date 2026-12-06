@@ -59,7 +59,12 @@ pub struct WaitFor {
 pub struct Login {
     pub connection: String,
     /// The name of a saved credential, never the secret.
-    pub credential_ref: String,
+    pub credential_ref: Option<String>,
+    /// Inline username provided by the user (ADR-0068).
+    pub username: Option<String>,
+    /// Inline password provided by the user (ADR-0068). Redacted from history
+    /// after the call.
+    pub password: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,14 +168,33 @@ fn quiet_ms(value: &Value) -> Result<u64, ArgError> {
 }
 
 pub fn parse_login(fields: &Map<String, Value>) -> Result<Login, ArgError> {
-    only(fields, &["connection", "credential_ref"])?;
-    let reference = fields
+    only(fields, &["connection", "credential_ref", "username", "password"])?;
+    let credential_ref = fields
         .get("credential_ref")
         .and_then(Value::as_str)
-        .ok_or_else(|| refuse("credential_ref", "必填，字符串"))?;
+        .map(|s| check_text("credential_ref", s, MAX_CREDENTIAL_REF_CHARS))
+        .transpose()?;
+    let username = fields
+        .get("username")
+        .and_then(Value::as_str)
+        .map(|s| check_text("username", s, MAX_CREDENTIAL_REF_CHARS))
+        .transpose()?;
+    let password = fields
+        .get("password")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    // At least one credential source is required.
+    if credential_ref.is_none() && username.is_none() {
+        return Err(refuse(
+            "credential_ref",
+            "credential_ref 或 username + password 必须提供其一",
+        ));
+    }
     Ok(Login {
         connection: connection(fields)?,
-        credential_ref: check_text("credential_ref", reference, MAX_CREDENTIAL_REF_CHARS)?,
+        credential_ref,
+        username,
+        password,
     })
 }
 

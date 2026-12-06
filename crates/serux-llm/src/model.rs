@@ -165,6 +165,37 @@ impl History {
     pub fn snapshot(&self) -> Vec<Arc<WireMessage>> {
         self.messages.clone()
     }
+
+    /// Replace a field in a tool call's input JSON inside the history. Used by
+    /// `reduce` to scrub the inline password after a login call (ADR-0068 L2).
+    /// Searches from the end so only the most recent assistant message (the one
+    /// still being built) is touched; the cache-pinned prefix is never altered.
+    pub fn redact_tool_input(&mut self, call_id: &str, field: &str, replacement: &str) {
+        for arc_msg in self.messages.iter_mut().rev() {
+            let dominated = arc_msg.blocks.iter().any(|b| {
+                matches!(b, ContentBlock::ToolCall { id, .. } if id == call_id)
+            });
+            if !dominated {
+                continue;
+            }
+            let msg = Arc::make_mut(arc_msg);
+            for block in &mut msg.blocks {
+                if let ContentBlock::ToolCall { id, input, .. } = block {
+                    if id == call_id {
+                        if let Some(obj) = input.as_object_mut() {
+                            if obj.contains_key(field) {
+                                obj.insert(
+                                    field.to_owned(),
+                                    Value::String(replacement.to_owned()),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            break;
+        }
+    }
 }
 
 /// A tool the model may call. Name, description and schema are compiled into

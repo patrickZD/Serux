@@ -14,12 +14,14 @@ use serux_agent::actions::Rejection;
 use serux_agent::console_actions::{ConsoleReply, KeysDone, LoggedIn};
 use serux_agent::tools::{KeysArg, Login, SendKeys, WaitArg, WaitFor as WaitCall, WaitOutcome};
 use serux_console::{
-    wait_for, Channel as WireChannel, ConsoleState, WaitEnd, WaitError, WaitFor, WaitRequest,
+    wait_for, Channel as WireChannel, ConsoleState, LoginAnswer, LoginSecrets, WaitEnd, WaitError,
+    WaitFor, WaitRequest,
 };
 use serux_policy::{
     classify_keys, parse_key, ConsoleAccepts, Key, KeyInput, KeyRefusal, KeyState, LINUX_SHELL,
 };
 use serux_types::risk::Risk;
+use serux_types::secret::WriteBytes;
 use serux_types::status::ActionStatus;
 
 use crate::ai_approve::{approve, Gate, Proposal};
@@ -123,6 +125,19 @@ fn wait_end_name(end: WaitEnd) -> &'static str {
         WaitEnd::TimedOut => "timed_out",
         WaitEnd::TakenOver => "taken_over",
         WaitEnd::LinkClosed => "link_closed",
+    }
+}
+
+/// ADR-0068: inline credentials supplied by the user message, not from the
+/// credential store. The answer is consumed on the first `ask` call; a second
+/// call returns `Cancelled` (there is no dialog to retry).
+struct InlineLoginSecrets {
+    answer: Option<LoginAnswer>,
+}
+
+impl LoginSecrets for InlineLoginSecrets {
+    async fn ask(&mut self) -> LoginAnswer {
+        self.answer.take().unwrap_or(LoginAnswer::Cancelled)
     }
 }
 
@@ -260,13 +275,40 @@ impl AiExec {
         self.own_connection(device, id)?;
         let terminals = self.terminals()?;
         let state = terminals.state_of(id).ok_or(Rejection::NoSuchConnection)?;
-        // Nothing is asked and no card is shown away from a login prompt.
-        if state != ConsoleState::LoginPrompt {
-            return Err(Rejection::ConsoleState(state.as_str().to_owned()));
+        // States that may transition to LoginPrompt (Busy, BootLog, Unknown)
+        // are let through: login_ai polls for the prompt (ADR-0068). Other
+        // states that cannot lead to a login prompt are rejected early.
+        match state {
+            ConsoleState::LoginPrompt
+            | ConsoleState::Busy
+            | ConsoleState::BootLog
+            | ConsoleState::Unknown => {}
+            other => return Err(Rejection::ConsoleState(other.as_str().to_owned())),
         }
-        let mut source = self
-            .env_login_source(device, id, &call.credential_ref)
-            .ok_or_else(|| Rejection::Unavailable("login".to_owned()))?;
+        // ADR-0068 L1: credential_ref takes priority; inline username/password
+        // is the fallback when no saved credential is referenced.
+        let credential_ref_str: String;
+        let mut inline_secrets: Option<InlineLoginSecrets> = None;
+        let mut source_box: Option<Box<dyn crate::serial_login::LoginSource>> = None;
+        if let Some(ref cref) = call.credential_ref {
+            credential_ref_str = cref.clone();
+            source_box = self.env_login_source(device, id, cref);
+            if source_box.is_none() {
+                return Err(Rejection::Unavailable("login".to_owned()));
+            }
+        } else if let Some(ref user) = call.username {
+            credential_ref_str = format!("inline:{user}");
+            let password = call.password.clone().unwrap_or_default();
+            inline_secrets = Some(InlineLoginSecrets {
+                answer: Some(LoginAnswer::Credentials {
+                    user: user.clone(),
+                    password: WriteBytes::secret(password.into_bytes()),
+                    saved: false,
+                }),
+            });
+        } else {
+            return Err(Rejection::Unavailable("login".to_owned()));
+        }
         let (mode, rules) = self.settings(device);
         let gate = Gate {
             mode,
@@ -294,7 +336,7 @@ impl AiExec {
             } else {
                 "serial"
             },
-            text: &call.credential_ref,
+            text: &credential_ref_str,
             purpose: "log in",
             expected_effect: "",
             rollback: None,
@@ -319,20 +361,40 @@ impl AiExec {
             approval.approved.approver(),
             approval.approved.was_edited(),
         );
-        let report = terminals
-            .login_ai(
-                LoginTry {
-                    id,
-                    approved: approval.approved,
-                    credential_ref: &call.credential_ref,
-                    timeout: LOGIN_TIMEOUT,
-                    log: &audit,
-                },
-                &mut source,
-            )
-            .await
-            .map_err(|e| reject_login(&e))?;
-        source.finished(report.status == ActionStatus::Succeeded);
+        // ADR-0068 L1: use inline secrets or the store-backed source.
+        let report = if let Some(ref mut secrets) = inline_secrets {
+            terminals
+                .login_ai(
+                    LoginTry {
+                        id,
+                        approved: approval.approved,
+                        credential_ref: &credential_ref_str,
+                        timeout: LOGIN_TIMEOUT,
+                        log: &audit,
+                    },
+                    secrets,
+                )
+                .await
+                .map_err(|e| reject_login(&e))?
+        } else if let Some(ref mut source) = source_box {
+            let report = terminals
+                .login_ai(
+                    LoginTry {
+                        id,
+                        approved: approval.approved,
+                        credential_ref: &credential_ref_str,
+                        timeout: LOGIN_TIMEOUT,
+                        log: &audit,
+                    },
+                    source,
+                )
+                .await
+                .map_err(|e| reject_login(&e))?;
+            source.finished(report.status == ActionStatus::Succeeded);
+            report
+        } else {
+            return Err(Rejection::Unavailable("login".to_owned()));
+        };
         Ok(LoggedIn {
             action_id: report.action_id,
             status: report.status,

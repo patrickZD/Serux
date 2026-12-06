@@ -400,6 +400,22 @@ fn tool_done(
     };
     let text = content.as_str().to_owned();
     slot.result = Some((content, is_error));
+    // ADR-0068 L2: scrub the inline password from the tool call input so it
+    // does not enter subsequent model requests, the conversation file or the
+    // frontend state.
+    if slot.name == "login" {
+        if let Some(obj) = slot.input.as_object_mut() {
+            if obj.contains_key("password") {
+                obj.insert(
+                    "password".to_owned(),
+                    serde_json::Value::String("[REDACTED]".to_owned()),
+                );
+                // Also patch the wire history so the password is gone from
+                // future model requests.
+                s.history.redact_tool_input(&slot.call_id, "password", "[REDACTED]");
+            }
+        }
+    }
     let item_id = slot.item_id;
     if !is_error {
         let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);

@@ -303,13 +303,20 @@
           "type": "string"
         },
         "credential_ref": {
-          "description": "Name of a saved login of this device.",
+          "description": "Name of a saved login of this device. Takes priority over username/password.",
+          "type": "string"
+        },
+        "password": {
+          "description": "Login password, when the user gave it in the message. Redacted after use.",
+          "type": "string"
+        },
+        "username": {
+          "description": "Login username, when the user gave it in the message.",
           "type": "string"
         }
       },
       "required": [
-        "connection",
-        "credential_ref"
+        "connection"
       ],
       "type": "object"
     },

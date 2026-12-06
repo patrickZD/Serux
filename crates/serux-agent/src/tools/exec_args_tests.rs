@@ -328,16 +328,39 @@ fn login_names_a_credential_reference_and_nothing_else() {
     let Ok(ExecTool::Login(l)) = parse("login", &ok) else {
         panic!("expected login");
     };
-    assert_eq!(l.credential_ref, "thor-root");
-    for bad in [
-        json!({"connection": "c"}),
-        json!({"connection": "c", "credential_ref": ""}),
-    ] {
-        assert!(refused("login", &bad).contains("credential_ref"));
-    }
-    let extra = json!({"connection": "c", "credential_ref": "r", "password": "hunter2"});
-    let why = refused("login", &extra);
-    assert!(why.contains("password") && !why.contains("hunter2"));
+    assert_eq!(l.credential_ref.as_deref(), Some("thor-root"));
+    // Neither credential_ref nor username → rejected.
+    let bare = json!({"connection": "c"});
+    assert!(refused("login", &bare).contains("credential_ref"));
+    // Empty credential_ref → rejected (too short).
+    let empty = json!({"connection": "c", "credential_ref": ""});
+    assert!(refused("login", &empty).contains("credential_ref"));
+}
+
+#[test]
+fn login_accepts_inline_username_and_password() {
+    let ok = json!({"connection": "com:thor", "username": "root", "password": "pw"});
+    let Ok(ExecTool::Login(l)) = parse("login", &ok) else {
+        panic!("expected login");
+    };
+    assert_eq!(l.username.as_deref(), Some("root"));
+    assert_eq!(l.password.as_deref(), Some("pw"));
+    assert!(l.credential_ref.is_none());
+}
+
+#[test]
+fn login_credential_ref_takes_priority_over_inline() {
+    let ok = json!({
+        "connection": "c",
+        "credential_ref": "saved",
+        "username": "root",
+        "password": "pw"
+    });
+    let Ok(ExecTool::Login(l)) = parse("login", &ok) else {
+        panic!("expected login");
+    };
+    assert_eq!(l.credential_ref.as_deref(), Some("saved"));
+    assert_eq!(l.username.as_deref(), Some("root"));
 }
 
 #[test]

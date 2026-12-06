@@ -783,3 +783,56 @@ fn reduce_a_command_the_person_ran_while_a_turn_streams_is_shown_too() {
     assert_eq!(events.len(), 1);
     assert_eq!(s.phase(), before);
 }
+
+/// ADR-0068 L2: after a login tool call completes, the inline password is
+/// replaced with `[REDACTED]` in both the slot and the wire history.
+#[test]
+fn reduce_login_password_is_redacted_after_tool_done() {
+    use serux_llm::Redacted;
+    let mut s = streaming();
+    // Simulate the model emitting a login tool call with an inline password.
+    // Cannot use `tool_call` helper: it hardcodes name = "list_connections".
+    model(
+        &mut s,
+        StreamEvent::ToolCallStart {
+            id: "toolu_L".into(),
+            name: "login".into(),
+        },
+    );
+    model(
+        &mut s,
+        StreamEvent::ToolCallInputDelta {
+            id: "toolu_L".into(),
+            json_fragment: r#"{"connection":"com:thor","username":"root","password":"hunter2"}"#
+                .into(),
+        },
+    );
+    stop(&mut s, StopReason::ToolUse, 20);
+    // The slot should still hold the raw password before tool_done.
+    assert_eq!(s.slots[0].input["password"], "hunter2");
+    // Complete the tool call.
+    turn(
+        &mut s,
+        TurnStep::ToolDone {
+            call_id: "toolu_L".into(),
+            content: Redacted::fixed("logged in"),
+            is_error: false,
+            summary: "ok".into(),
+        },
+    );
+    // The wire history's ToolCall input must be scrubbed.
+    let snap = s.history().snapshot();
+    let assistant_msg = snap
+        .iter()
+        .find(|m| m.role == Role::Assistant)
+        .expect("assistant message");
+    for block in &assistant_msg.blocks {
+        if let ContentBlock::ToolCall { input, .. } = block {
+            assert_eq!(
+                input["password"], "[REDACTED]",
+                "RL-03: password must not persist in wire history"
+            );
+            assert!(!input.to_string().contains("hunter2"));
+        }
+    }
+}

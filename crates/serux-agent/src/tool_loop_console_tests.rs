@@ -127,12 +127,12 @@ fn console_loop_bad_input_never_reaches_the_runner() {
     let both = r#"{"connection":"c","purpose":"p","keys":["q"],"text":"x"}"#;
     let unknown = r#"{"connection":"c","purpose":"p","keys":["ctrl_d"]}"#;
     let bad_wait = r#"{"connection":"c","pattern":"x","quiet_ms":5}"#;
-    let password = r#"{"connection":"c","credential_ref":"r","password":"hunter2"}"#;
+    let bad_login = r#"{"connection":"c"}"#;
     let list = [
         ("a", "send_keys", both),
         ("b", "send_keys", unknown),
         ("c", "wait_for", bad_wait),
-        ("d", "login", password),
+        ("d", "login", bad_login),
     ];
     let e = console_env(vec![calls(&list), answer("ok")]);
     e.send("go");
@@ -141,7 +141,6 @@ fn console_loop_bad_input_never_reaches_the_runner() {
     let results = last_results(&e.requests()[1]);
     assert_eq!(results.len(), 4);
     assert!(results.iter().all(|r| r.2));
-    assert!(!results[3].1.contains("hunter2"), "values are not echoed");
 }
 
 #[test]

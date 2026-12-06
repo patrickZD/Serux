@@ -262,9 +262,11 @@ pub fn tool_defs() -> Vec<ToolDef> {
                 "type": "object",
                 "properties": {
                     "connection": string_field("Connection id from list_connections."),
-                    "credential_ref": string_field("Name of a saved login of this device."),
+                    "credential_ref": string_field("Name of a saved login of this device. Takes priority over username/password."),
+                    "username": string_field("Login username, when the user gave it in the message."),
+                    "password": string_field("Login password, when the user gave it in the message. Redacted after use."),
                 },
-                "required": ["connection", "credential_ref"],
+                "required": ["connection"],
                 "additionalProperties": false,
             }),
         },

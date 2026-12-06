@@ -86,3 +86,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0065](0065-skill-loading-first-version.md) | Skill 加载第一版：个人和内置两个目录、`/<name>`、`load_skill`、列表进 `<serux_context>`、不读 `risk_hint`（部分取代 ADR-0015、ADR-0017） | accepted | 2026-12-02 |
 | [ADR-0066](0066-field-feedback-additions.md) | 实测反馈追加项：内联 R0、切模式放行卡片、排队、任务清单、/aside、上下文自动读取 | accepted | 2026-12-03 |
 | [ADR-0067](0067-openai-reasoning-effort.md) | OpenAI 兼容适配器支持思考力度（`reasoning_effort`）与推理内容（`reasoning_content`） | accepted | 2026-12-06 |
+| [ADR-0068](0068-inline-login-credentials.md) | login 工具接受内联凭据：可选 username + password 参数，密码执行后脱敏（放松 RL-03） | proposed | 2026-12-06 |
