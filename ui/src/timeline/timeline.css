@@ -111,9 +111,12 @@
 
 .srx-tl__src {
   flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  min-width: 48px;
+  padding: 0 6px;
+  font-size: 10px;
+  color: var(--srx-fg-muted);
+  white-space: nowrap;
+  text-align: center;
 }
 
 .srx-tl__conn {
