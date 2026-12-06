@@ -732,7 +732,7 @@
       "toolsNo": "这个端点不调用工具，只能分析你发给它的内容。"
     },
     "errors": {
-      "invalid": "没有保存：{{message}}",
+      "invalid": "保存失败：{{message}}",
       "fileProblem": "端点设置文件没有被使用：{{message}}",
       "auth": "端点不接受这个密钥，或者还没有保存密钥",
       "network": "连不上这个端点",
@@ -1657,7 +1657,7 @@
       "label": "允许访问的内网地址"
     },
     "errors": {
-      "invalid": "没有保存：{{message}}",
+      "invalid": "保存失败：{{message}}",
       "fileProblem": "搜索设置文件读不了，已保持原样，请手动修正或删除。",
       "notFound": "这个搜索服务已经不存在。",
       "credentialStore": "系统凭据库用不了。",
