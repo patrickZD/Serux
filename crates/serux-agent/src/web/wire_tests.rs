@@ -40,6 +40,7 @@ fn openai() -> OpenAiAdapter {
         model: "qwen3".into(),
         key_ref: None,
         context_tokens: None,
+        effort: None,
         proxy: None,
         loopback_only: false,
         max_retries: 0,

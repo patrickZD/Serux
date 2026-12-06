@@ -398,16 +398,26 @@ pub fn endpoint_set_default(id: String) -> Result<(), EndpointError> {
     set_default_in(&home()?, &id)
 }
 
-/// The thinking-effort levels the settings window may offer for an Anthropic
-/// endpoint's `model`, lowest first; empty when the model takes none (DESIGN.md
-/// 4.10.3 `effort`). The model parameter table in `serux-llm` decides. Pure
-/// lookup: no file, key or network is touched.
+/// The thinking-effort levels the settings window may offer for an endpoint's
+/// `model`, lowest first; empty when the model takes none (DESIGN.md 4.10.3
+/// `effort`). For `anthropic`, the model parameter table in `serux-llm` decides.
+/// For `openai`, any non-empty model gets `low`, `medium`, `high` (the OpenAI
+/// `reasoning_effort` values; DESIGN.md 4.10.2). Pure lookup: no file, key or
+/// network is touched.
 #[tauri::command]
-pub fn endpoint_efforts(model: String) -> Vec<String> {
-    serux_llm::supported_efforts(model.trim())
-        .into_iter()
-        .map(|e| e.as_str().to_owned())
-        .collect()
+pub fn endpoint_efforts(model: String, protocol: String) -> Vec<String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Vec::new();
+    }
+    match protocol.trim() {
+        "anthropic" => serux_llm::supported_efforts(model)
+            .into_iter()
+            .map(|e| e.as_str().to_owned())
+            .collect(),
+        "openai" => vec!["low".into(), "medium".into(), "high".into()],
+        _ => Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -675,23 +685,36 @@ mod tests {
     }
 
     #[test]
-    fn the_effort_levels_offered_follow_the_model() {
+    fn the_effort_levels_offered_follow_the_model_and_protocol() {
         assert_eq!(
-            endpoint_efforts("claude-opus-5-5".into()),
+            endpoint_efforts("claude-opus-5-5".into(), "anthropic".into()),
             ["low", "medium", "high", "xhigh", "max"]
         );
         assert_eq!(
-            endpoint_efforts(" claude-sonnet-4-6@20260101 ".into()),
+            endpoint_efforts(" claude-sonnet-4-6@20260101 ".into(), "anthropic".into()),
             ["low", "medium", "high", "max"]
         );
-        assert!(endpoint_efforts("claude-haiku-4-5".into()).is_empty());
-        assert!(endpoint_efforts("qwen3".into()).is_empty());
-        assert!(endpoint_efforts(String::new()).is_empty());
+        assert!(endpoint_efforts("claude-haiku-4-5".into(), "anthropic".into()).is_empty());
+        // OpenAI-compatible endpoints always offer low/medium/high.
+        assert_eq!(
+            endpoint_efforts("qwen3".into(), "openai".into()),
+            ["low", "medium", "high"]
+        );
+        assert_eq!(
+            endpoint_efforts("deepseek-r1".into(), "openai".into()),
+            ["low", "medium", "high"]
+        );
+        // Empty model returns nothing regardless of protocol.
+        assert!(endpoint_efforts(String::new(), "anthropic".into()).is_empty());
+        assert!(endpoint_efforts(String::new(), "openai".into()).is_empty());
     }
 
     #[test]
     fn every_effort_level_offered_can_be_saved() {
-        for level in endpoint_efforts("claude-opus-5-5".into()) {
+        for level in endpoint_efforts("claude-opus-5-5".into(), "anthropic".into()) {
+            assert!(Effort::parse(&level).is_some(), "{level}");
+        }
+        for level in endpoint_efforts("qwen3".into(), "openai".into()) {
             assert!(Effort::parse(&level).is_some(), "{level}");
         }
     }

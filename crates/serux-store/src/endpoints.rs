@@ -305,13 +305,10 @@ impl Endpoint {
         self.check_protocol_fields()
     }
 
-    /// `effort` means something to `anthropic` only, `context_tokens` to
-    /// `openai` only. A value on the wrong side would have no reader, so it is
-    /// refused instead of silently ignored.
+    /// `context_tokens` means something to `openai` only. A value on the wrong
+    /// side would have no reader, so it is refused instead of silently ignored.
+    /// `effort` is accepted on both protocols (DESIGN.md 4.10.2, 4.10.3).
     fn check_protocol_fields(&self) -> Result<(), String> {
-        if self.protocol == Protocol::Openai && self.effort.is_some() {
-            return Err("effort applies to anthropic endpoints only".to_owned());
-        }
         if self.protocol == Protocol::Anthropic && self.context_tokens.is_some() {
             return Err("context_tokens applies to openai endpoints only".to_owned());
         }
@@ -802,16 +799,18 @@ vision = true",
             "key_ref",
         );
         refused(|t| format!("{t}context_tokens = 4096\n"), "context_tokens");
-        let dir = TempDir::new();
-        let why = doc(
-            &dir,
+        // effort is now accepted on both protocols (DESIGN.md 4.10.2).
+        let result = doc(
+            &TempDir::new(),
             &OPENAI.replace("context_tokens = 32768", "effort = \"high\""),
-        )
-        .problem
-        .unwrap();
-        assert!(why.contains("effort"), "{why}");
+        );
+        assert!(
+            result.problem.is_none(),
+            "effort on openai should be accepted"
+        );
+        let dir2 = TempDir::new();
         for bad in ["0", "999", "10000001"] {
-            let why = doc(&dir, &OPENAI.replace("32768", bad)).problem.unwrap();
+            let why = doc(&dir2, &OPENAI.replace("32768", bad)).problem.unwrap();
             assert!(why.contains("context_tokens"), "{bad}: {why}");
         }
     }

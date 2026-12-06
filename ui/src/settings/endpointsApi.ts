@@ -88,9 +88,9 @@ export const endpointDelete = (id: string): Promise<void> => invoke<void>("endpo
 export const endpointSetDefault = (id: string): Promise<void> =>
   invoke<void>("endpoint_set_default", { id });
 
-/** Thinking-effort levels an Anthropic model accepts, lowest first; empty when it takes none. */
-export const endpointEfforts = (model: string): Promise<string[]> =>
-  invoke<string[]>("endpoint_efforts", { model });
+/** Thinking-effort levels an endpoint's model accepts, lowest first; empty when it takes none. */
+export const endpointEfforts = (model: string, protocol: string): Promise<string[]> =>
+  invoke<string[]>("endpoint_efforts", { model, protocol });
 
 function isTestEvent(frame: unknown): frame is TestEvent {
   if (typeof frame !== "object" || frame === null || !("kind" in frame)) {
@@ -126,7 +126,7 @@ export interface EndpointsApi {
   remove: (id: string) => Promise<void>;
   setDefault: (id: string) => Promise<void>;
   test: (id: string, onEvent: (event: TestEvent) => void) => Promise<void>;
-  efforts: (model: string) => Promise<string[]>;
+  efforts: (model: string, protocol: string) => Promise<string[]>;
 }
 
 export const liveEndpointsApi: EndpointsApi = {

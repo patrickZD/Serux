@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 
 use crate::adapter::Dialect;
 use crate::http::{open_endpoint, EndpointSettings, HttpTransport, KeyHeader, Post};
+use crate::profile::Effort;
 use crate::{
     AdapterCapabilities, ContentBlock, Io, LlmError, ModelStream, Redacted, Role, StreamEvent,
     ToolDef, TurnRequest, WireMessage,
@@ -29,6 +30,9 @@ pub struct OpenAiConfig {
     pub key_ref: Option<String>,
     /// From the endpoint settings; decides when `ContextNearLimit` fires.
     pub context_tokens: Option<u64>,
+    /// Thinking effort. Sent as `reasoning_effort` (low/medium/high) in the
+    /// request body (DESIGN.md 4.10.2). `None` means the parameter is omitted.
+    pub effort: Option<Effort>,
     pub proxy: Option<String>,
     pub loopback_only: bool,
     pub max_retries: u32,
@@ -67,7 +71,7 @@ impl OpenAiAdapter {
             backoff_base: config.backoff_base,
         })?;
         let url = Url::parse(base.as_str().trim_end_matches('/'))
-        .map_err(|_| LlmError::Protocol("bad base url"))?;
+            .map_err(|_| LlmError::Protocol("bad base url"))?;
         let state = State {
             config,
             url,
@@ -163,7 +167,23 @@ impl OpenAiAdapter {
             body.insert("tools".into(), Value::Array(tools));
             body.insert("tool_choice".into(), json!("auto"));
         }
+        // DESIGN.md §4.10.2: reasoning_effort for models that support it.
+        if let Some(effort) = self.state.config.effort {
+            body.insert("reasoning_effort".into(), json!(openai_effort(effort)));
+        }
         Value::Object(body)
+    }
+}
+
+/// Maps `Effort` to the OpenAI `reasoning_effort` string. OpenAI accepts
+/// `low`, `medium` and `high`; Anthropic-only levels above `high` are clamped
+/// to `high` (DESIGN.md 4.10.2).
+fn openai_effort(effort: Effort) -> &'static str {
+    match effort {
+        Effort::Low => "low",
+        Effort::Medium => "medium",
+        // xhigh and max have no OpenAI equivalent; high is the ceiling.
+        Effort::High | Effort::Xhigh | Effort::Max => "high",
     }
 }
 
@@ -275,6 +295,7 @@ mod tests {
             model: "qwen3".into(),
             key_ref: Some("cred://endpoint/local".into()),
             context_tokens: Some(32768),
+            effort: None,
             proxy: None,
             loopback_only: false,
             max_retries: 0,
@@ -443,6 +464,33 @@ mod tests {
         let b = body(&request());
         for key in ["temperature", "top_p", "top_k"] {
             assert!(b.get(key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn reasoning_effort_is_sent_when_configured() {
+        let mut cfg = config();
+        cfg.effort = Some(Effort::Medium);
+        let adapter = OpenAiAdapter::new(cfg).expect("new");
+        let req = request();
+        let b = adapter.request_body(&req);
+        assert_eq!(b["reasoning_effort"], "medium");
+    }
+
+    #[test]
+    fn reasoning_effort_is_absent_when_not_configured() {
+        let b = body(&request());
+        assert!(b.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn xhigh_and_max_clamp_to_high_for_openai() {
+        for level in [Effort::Xhigh, Effort::Max] {
+            let mut cfg = config();
+            cfg.effort = Some(level);
+            let adapter = OpenAiAdapter::new(cfg).expect("new");
+            let b = adapter.request_body(&request());
+            assert_eq!(b["reasoning_effort"], "high", "{level:?}");
         }
     }
 

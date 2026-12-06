@@ -15,7 +15,6 @@ const RULES: readonly Rule[] = [
   { pattern: /^name must be 1 to (\d+) characters$/, key: "name" },
   { pattern: /^base_url must be /, key: "baseUrl" },
   { pattern: /^proxy must look like /, key: "proxy" },
-  { pattern: /^effort applies to anthropic endpoints only$/, key: "effort" },
   { pattern: /^context_tokens applies to openai endpoints only$/, key: "contextOnly" },
   { pattern: /^context_tokens must be (\d+) to (\d+)$/, key: "contextRange" },
   { pattern: /^key_ref must be /, key: "keyRef" },

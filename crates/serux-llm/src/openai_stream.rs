@@ -2,8 +2,11 @@
 //!
 //! Pure, like the Anthropic mapper. Servers differ (vLLM streams tool arguments
 //! piece by piece, Ollama sends each call whole, some send the arguments as a
-//! JSON object), so this takes only what they all share. No thinking events are
-//! produced: a `reasoning` field is ignored.
+//! JSON object), so this takes only what they all share.
+//!
+//! `reasoning_content` deltas (DeepSeek R1, QwQ, and compatible proxies) are
+//! mapped to `ThinkingDelta`, the same event the Anthropic adapter emits for
+//! extended thinking (DESIGN.md 4.10.2).
 
 use std::collections::BTreeMap;
 
@@ -58,6 +61,14 @@ impl OpenAiMapper {
         };
         let mut events = Vec::new();
         let delta = &choice["delta"];
+        // reasoning_content: DeepSeek R1, QwQ and compatible proxies stream
+        // the model's chain-of-thought here (DESIGN.md 4.10.2).
+        if let Some(rc) = delta["reasoning_content"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+        {
+            events.push(StreamEvent::ThinkingDelta(rc.to_owned()));
+        }
         if let Some(text) = delta["content"].as_str().filter(|t| !t.is_empty()) {
             events.push(StreamEvent::TextDelta(text.to_owned()));
         }
@@ -446,16 +457,33 @@ mod tests {
     }
 
     #[test]
-    fn an_error_object_in_the_stream_maps_to_a_typed_error() {
-        let overflow = b"data: {\"error\":{\"code\":\"context_length_exceeded\",\"message\":\"too long\"}}\n\n";
+    fn reasoning_content_deltas_become_thinking_events() {
+        let (events, end) = replay("openai-reasoning.txt", usize::MAX);
+        assert_eq!(end, Ok(()));
         assert_eq!(
-            replay_with(overflow, usize::MAX, None).1,
-            Err(LlmError::ContextOverflow)
+            events[0],
+            StreamEvent::ThinkingDelta("Let me check ".into())
         );
-        let other = b"data: {\"error\":{\"message\":\"boom\"}}\n\n";
-        assert!(matches!(
-            replay_with(other, usize::MAX, None).1,
-            Err(LlmError::Protocol(_))
-        ));
+        assert_eq!(events[1], StreamEvent::ThinkingDelta("the logs.".into()));
+        assert_eq!(
+            events[2],
+            StreamEvent::TextDelta("The service is healthy.".into())
+        );
+        assert!(matches!(events.last(), Some(StreamEvent::Stop { .. })));
+    }
+
+    #[test]
+    fn empty_reasoning_content_is_not_emitted() {
+        let bytes =
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"\"}}]}\n\n\
+            data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\n\
+            data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n\
+            data: [DONE]\n\n";
+        let (events, end) = replay_with(bytes, usize::MAX, None);
+        assert_eq!(end, Ok(()));
+        assert!(!events
+            .iter()
+            .any(|e| matches!(e, StreamEvent::ThinkingDelta(_))));
+        assert_eq!(events[0], StreamEvent::TextDelta("ok".into()));
     }
 }

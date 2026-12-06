@@ -108,6 +108,7 @@ pub fn openai_config(e: &Endpoint, mode: Mode) -> OpenAiConfig {
         model: e.model.clone(),
         key_ref: e.key_ref.as_ref().map(ToString::to_string),
         context_tokens: e.context_tokens.map(u64::from),
+        effort: e.effort.map(effort),
         proxy: e.proxy.clone(),
         loopback_only: mode == Mode::Disabled,
         max_retries: MAX_RETRIES,

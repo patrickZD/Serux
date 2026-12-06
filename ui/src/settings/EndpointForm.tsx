@@ -11,7 +11,7 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const EFFORT_LOOKUP_DELAY_MS = 300;
 
 /** Asks the backend which effort levels a model name accepts (`endpoint_efforts`). */
-export type EffortLookup = (model: string) => Promise<string[]>;
+export type EffortLookup = (model: string, protocol: string) => Promise<string[]>;
 
 /** What the backend said about one model name. */
 interface EffortAnswer {
@@ -170,13 +170,10 @@ function KeyField({
  * changed. An answer for a name that is no longer in the field is dropped. A
  * failed lookup counts as "no levels". `null` until the first answer.
  */
-function useEffortAnswer(model: string, enabled: boolean, lookup: EffortLookup): EffortAnswer | null {
+function useEffortAnswer(model: string, protocol: Protocol, lookup: EffortLookup): EffortAnswer | null {
   const [answer, setAnswer] = useState<EffortAnswer | null>(null);
   const asked = useRef(false);
   useEffect(() => {
-    if (!enabled) {
-      return;
-    }
     const name = model.trim();
     let current = true;
     const ask = () => {
@@ -186,14 +183,14 @@ function useEffortAnswer(model: string, enabled: boolean, lookup: EffortLookup):
           setAnswer({ model: name, levels });
         }
       };
-      void lookup(name).then(settle, () => settle([]));
+      void lookup(name, protocol).then(settle, () => settle([]));
     };
     const timer = setTimeout(ask, asked.current ? EFFORT_LOOKUP_DELAY_MS : 0);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [model, enabled, lookup]);
+  }, [model, protocol, lookup]);
   return answer;
 }
 
@@ -229,7 +226,7 @@ function EffortField({
   );
 }
 
-/** Settings that only one protocol reads. */
+/** Settings that depend on the protocol. Effort is shown for both; context size for OpenAI only. */
 function ProtocolFields({
   draft,
   levels,
@@ -241,21 +238,23 @@ function ProtocolFields({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  if (draft.protocol === "openai") {
-    return (
-      <>
-        <label htmlFor={`${id}-ctx`}>{t("endpoints.form.contextTokens")}</label>
-        <input
-          id={`${id}-ctx`}
-          className="srx-set__num"
-          inputMode="numeric"
-          value={draft.contextTokens}
-          onChange={(e) => set({ contextTokens: e.target.value })}
-        />
-      </>
-    );
-  }
-  return <EffortField draft={draft} levels={levels} set={set} />;
+  return (
+    <>
+      {draft.protocol === "openai" && (
+        <>
+          <label htmlFor={`${id}-ctx`}>{t("endpoints.form.contextTokens")}</label>
+          <input
+            id={`${id}-ctx`}
+            className="srx-set__num"
+            inputMode="numeric"
+            value={draft.contextTokens}
+            onChange={(e) => set({ contextTokens: e.target.value })}
+          />
+        </>
+      )}
+      <EffortField draft={draft} levels={levels} set={set} />
+    </>
+  );
 }
 
 /**
@@ -283,7 +282,7 @@ export function EndpointForm({
   const { t } = useTranslation();
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => draftOf(saved));
-  const answer = useEffortAnswer(draft.model, draft.protocol === "anthropic", efforts);
+  const answer = useEffortAnswer(draft.model, draft.protocol, efforts);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const text = (key: "name" | "baseUrl" | "model" | "proxy", label: string) => (
     <>

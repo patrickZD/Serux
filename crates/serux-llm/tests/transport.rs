@@ -482,6 +482,7 @@ fn openai_config(base: String) -> OpenAiConfig {
         model: "qwen3".into(),
         key_ref: Some("cred://endpoint/local".into()),
         context_tokens: Some(32768),
+        effort: None,
         proxy: None,
         loopback_only: false,
         max_retries: 0,
@@ -526,7 +527,8 @@ fn text_only_sse() -> Vec<u8> {
 fn an_openai_turn_sends_a_bearer_key_to_chat_completions_and_streams_events() {
     run(async {
         let fake = serve(vec![sse_ok(VLLM_SSE)], false).await;
-        let adapter = Adapter::OpenAi(OpenAiAdapter::new(openai_config(openai_url(&fake))).expect("new"));
+        let adapter =
+            Adapter::OpenAi(OpenAiAdapter::new(openai_config(openai_url(&fake))).expect("new"));
         let (policy, keys) = (Policy::new(true), Keys(Some(SECRET)));
         let io = openai_io(&policy, &keys);
         let mut stream = adapter
