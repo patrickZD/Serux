@@ -22,9 +22,9 @@ import {
 type Chosen = Exclude<ResultState, "none">;
 
 const RESULTS: ReadonlyArray<{ state: Chosen; icon: IconName; key: string }> = [
-  { state: "resolved_full", icon: "check", key: "resolvedFull" },
-  { state: "resolved_partial", icon: "minus", key: "resolvedPartial" },
-  { state: "not_resolved", icon: "close", key: "notResolved" },
+  { state: "resolved_full", icon: "smile", key: "resolvedFull" },
+  { state: "resolved_partial", icon: "meh", key: "resolvedPartial" },
+  { state: "not_resolved", icon: "frown", key: "notResolved" },
   { state: "off_topic", icon: "helpCircle", key: "offTopic" },
 ];
 
