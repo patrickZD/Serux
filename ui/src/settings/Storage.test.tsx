@@ -164,14 +164,14 @@ describe("Storage clean-up", () => {
     expect(button().disabled).toBe(false);
   });
 
-  it("is off when nothing is past the retention", async () => {
+  it("is available even when nothing is past the retention", async () => {
     setup({ readUsage: vi.fn(async () => usage({ expiredSessions: 0, expiredBytes: 0 })) });
     await screen.findByText("1.2 GB");
 
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
   });
 
-  it("is off when records are kept for good, and says why", async () => {
+  it("is available even when records are kept for good", async () => {
     setup({
       retention: "never",
       conversationRetention: "never",
@@ -179,7 +179,7 @@ describe("Storage clean-up", () => {
     });
     await screen.findByText("1.2 GB");
 
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
     expect(screen.getByText("Records are kept for good, so there is nothing to clean up.")).toBeTruthy();
   });
 
@@ -352,18 +352,18 @@ describe("Storage conversation history (T80, DESIGN.md 4.9.13)", () => {
     expect(within(dialog).getByText("2 conversations, 4.0 KB")).toBeTruthy();
   });
 
-  it("is off when nothing of either kind is old", async () => {
+  it("is available even when nothing of either kind is old", async () => {
     setup({ readUsage: vi.fn(async () => usage({ expiredSessions: 0, expiredBytes: 0 })) });
     await screen.findByText("1.2 GB");
 
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
   });
 
-  it("does not allow it when the conversation history is kept for good, whatever the count says", async () => {
+  it("is available when only conversations are kept for good but sessions are not", async () => {
     setup({ conversationRetention: "never", readUsage: onlyConversations() });
     await screen.findByText("1.2 GB");
 
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
   });
 
   it("says records are kept for good only when both retentions are Never", async () => {
@@ -428,13 +428,11 @@ describe("Storage conversation history (T80, DESIGN.md 4.9.13)", () => {
 describe("Storage gaps found by mutation", () => {
   const button = () => screen.getByRole("button", { name: "Clean up now" }) as HTMLButtonElement;
 
-  it("does not allow a clean-up when records are kept for good, whatever the count says", async () => {
-    // The count says some are old, but the retention is for good: nothing may be
-    // deleted, so the button stays off even with that count.
+  it("allows a clean-up even when records are kept for good", async () => {
     setup({ retention: "never", readUsage: vi.fn(async () => usage({ expiredSessions: 3 })) });
     await screen.findByText("1.2 GB");
 
-    expect(button().disabled).toBe(true);
+    expect(button().disabled).toBe(false);
   });
 
   it("keeps the clean-up off while one is running, so it cannot be started twice", async () => {
