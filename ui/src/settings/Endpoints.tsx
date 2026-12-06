@@ -248,6 +248,14 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
     setFormFailure(null);
     try {
       await apiRef.current.save(input);
+      // Clear stale test results: the config changed, so the old result no longer applies.
+      if (input.id) {
+        setTests((all) => {
+          const next = { ...all };
+          delete next[input.id as string];
+          return next;
+        });
+      }
       setEditing(null);
       await reload();
     } catch (reason) {
