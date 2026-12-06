@@ -754,7 +754,7 @@
     "reasons": {
       "model": "The model name cannot be empty",
       "name": "The name must be 1 to {{a}} characters",
-      "baseUrl": "The address must be https://host; only a local address may use http://; it cannot carry ?, # or user info",
+      "baseUrl": "The address must include the full path (e.g. https://host/v1/chat/completions); only a local address may use http://; it cannot carry ?, # or user info",
       "proxy": "The proxy must be http://host:port, without a path or user info",
       "effort": "Effort only applies to Anthropic endpoints",
       "contextOnly": "Context length only applies to OpenAI-compatible endpoints",

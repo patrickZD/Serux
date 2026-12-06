@@ -754,7 +754,7 @@
     "reasons": {
       "model": "模型名不能为空",
       "name": "名称要 {{a}} 个字符以内，且不能为空",
-      "baseUrl": "地址要写成 https://主机；只有本机地址可以用 http://；不能带 ?、# 或用户信息",
+      "baseUrl": "地址要写完整路径，例如 https://主机/v1/chat/completions；只有本机地址可以用 http://；不能带 ?、# 或用户信息",
       "proxy": "代理要写成 http://主机:端口，不能带路径或用户信息",
       "effort": "“思考强度”只对 Anthropic 端点有效",
       "contextOnly": "“上下文长度”只对 OpenAI 兼容端点有效",
