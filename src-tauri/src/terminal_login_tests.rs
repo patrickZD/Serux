@@ -339,3 +339,48 @@ fn login_the_audit_that_cannot_be_written_stops_it_before_the_password() {
         assert_eq!(holder(&sessions), "user");
     });
 }
+
+#[test]
+fn login_waits_for_the_prompt_when_the_console_is_busy() {
+    // The login prompt appears a short while after the call, like a reboot
+    // that is still printing boot output. The wait inside login_ai polls
+    // until the state machine reaches LoginPrompt.
+    runtime().block_on(async {
+        let console = FakeConsole::new().with_login(PASSWORD);
+        let sessions = Sessions::default();
+        let link: Arc<dyn ByteLink> = console.clone();
+        sessions
+            .attach("com:thor", Arc::clone(&link), Box::new(|| {}))
+            .expect("attach");
+        let session = sessions.get("com:thor").expect("session");
+        let mut rx = link.subscribe();
+        let feed = Arc::clone(&session);
+        tokio::spawn(async move {
+            while let Ok(chunk) = rx.recv().await {
+                feed.note_output(&chunk.bytes);
+            }
+        });
+        // Drive the state to Busy: show a prompt, then output after it.
+        console.say("root@thor:~# ");
+        until(&session, ConsoleState::ShellIdle).await;
+        console.say("reboot\r\n");
+        until(&session, ConsoleState::Busy).await;
+        // After a short delay, the login prompt appears (like a reboot
+        // finishing).
+        let c = console.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            c.show_entry_prompt();
+        });
+        let log = Log::default();
+        let mut secrets = credentials(PASSWORD);
+
+        let report = sessions
+            .login_ai(attempt(&log), &mut secrets)
+            .await
+            .expect("login should wait for the prompt");
+
+        assert_eq!(report.status, ActionStatus::Succeeded);
+        assert_eq!(report.state_after, ConsoleState::ShellIdle);
+    });
+}

@@ -178,9 +178,15 @@ impl Sessions {
             folding: false,
         };
         let profile = session.profile.clone();
+        // Wait for the login prompt if the console is still busy, booting or
+        // unknown (e.g. right after a reboot). The state machine transitions to
+        // LoginPrompt once it sees the `login:` line, but the AI may call
+        // `login` before the boot output has finished. Poll until the prompt
+        // appears, up to the action's own timeout.
+        let state = wait_for_login_prompt(&session, &attempt).await?;
         run_login(
             attempt.approved,
-            session.console_state(),
+            state,
             &*session.link,
             attempt.log,
             secrets,
@@ -315,5 +321,34 @@ impl Sessions {
         )
         .await
         .map_err(TermError::Run)
+    }
+}
+
+/// Poll the console state until it reaches `LoginPrompt`, or return the
+/// current state immediately when it is already there. States that might
+/// precede a login prompt (`Busy`, `BootLog`, `Unknown`) are waited out up
+/// to the action's timeout. Any other state is returned as-is so that
+/// `run_login` can reject it with its own error.
+async fn wait_for_login_prompt(
+    session: &Session,
+    attempt: &LoginTry<'_>,
+) -> Result<ConsoleState, LoginFail> {
+    let begun = Instant::now();
+    loop {
+        let state = session.console_state();
+        match state {
+            ConsoleState::LoginPrompt => return Ok(state),
+            // States that may transition to LoginPrompt once boot output or a
+            // running command finishes.
+            ConsoleState::Busy | ConsoleState::BootLog | ConsoleState::Unknown => {}
+            // Anything else (ShellIdle, CredentialPrompt, Pager, …) is returned
+            // unchanged: `run_login` decides what to do with it.
+            other => return Ok(other),
+        }
+        if begun.elapsed() >= attempt.timeout {
+            // The prompt never appeared; let run_login report the state.
+            return Ok(state);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
