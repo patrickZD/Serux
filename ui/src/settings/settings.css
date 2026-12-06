@@ -102,13 +102,19 @@
 }
 
 .srx-set__main h3 {
-  margin: 24px 0 14px;
+  margin: 32px 0 14px;
   font-size: 15px;
   font-weight: 600;
 }
 
 .srx-set__main section:first-of-type h3 {
   margin-top: 0;
+}
+
+/* A faint line between sections inside the main pane, except the first. */
+.srx-set__main section + section {
+  border-top: 1px solid var(--srx-line);
+  padding-top: 8px;
 }
 
 .srx-set__grid {

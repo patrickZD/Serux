@@ -193,7 +193,7 @@
 }
 
 .srx-ws__sec {
-  margin: 4px 0 0;
+  margin: 12px 0 0;
   font-size: 13px;
   font-weight: 600;
 }
@@ -280,7 +280,7 @@
 .srx-ws__proxy {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
 .srx-ws__proxy-in {
