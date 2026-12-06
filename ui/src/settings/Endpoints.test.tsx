@@ -184,14 +184,14 @@ describe("adding an endpoint", () => {
     expect(screen.getByLabelText("API key").getAttribute("type")).toBe("password");
   });
 
-  it("offers thinking effort for Anthropic and the context size for an OpenAI-compatible endpoint", async () => {
+  it("offers thinking effort for both protocols and the context size for OpenAI-compatible endpoints", async () => {
     await open();
     fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
     expect(await screen.findByLabelText("Thinking effort")).toBeTruthy();
     expect(screen.queryByLabelText("Context size (tokens)")).toBeNull();
     fireEvent.change(screen.getByLabelText("Protocol"), { target: { value: "openai" } });
     expect(screen.getByLabelText("Context size (tokens)")).toBeTruthy();
-    expect(screen.queryByLabelText("Thinking effort")).toBeNull();
+    expect(await screen.findByLabelText("Thinking effort")).toBeTruthy();
   });
 
   it("has no compatibility or refusal-fallback setting", async () => {
@@ -332,7 +332,7 @@ describe("thinking effort follows the model (DESIGN.md 4.10.3)", () => {
     await editClaude({ model: "claude-opus-4-6" }, efforts);
     const select = await screen.findByLabelText("Thinking effort");
     expect(optionsOf(select)).toEqual(["Default (high)", "Low", "Medium", "High", "Maximum"]);
-    expect(efforts).toHaveBeenCalledWith("claude-opus-4-6");
+    expect(efforts).toHaveBeenCalledWith("claude-opus-4-6", "anthropic");
   });
 
   it("hides thinking effort when the model accepts none", async () => {
@@ -353,7 +353,7 @@ describe("thinking effort follows the model (DESIGN.md 4.10.3)", () => {
   it("saves the default when the model accepts no level at all", async () => {
     const efforts = vi.fn(async () => []);
     const api = await editClaude({ model: "claude-haiku-4-5", effort: "high" }, efforts);
-    await waitFor(() => expect(efforts).toHaveBeenCalledWith("claude-haiku-4-5"));
+    await waitFor(() => expect(efforts).toHaveBeenCalledWith("claude-haiku-4-5", "anthropic"));
     await act(async () => {});
     expect(await save(api)).toMatchObject({ effort: null });
   });
@@ -397,14 +397,13 @@ describe("thinking effort follows the model (DESIGN.md 4.10.3)", () => {
     expect(screen.queryByLabelText("Thinking effort")).toBeNull();
   });
 
-  it("does not ask about an OpenAI-compatible endpoint's model", async () => {
+  it("asks about an OpenAI-compatible endpoint's model and shows the effort selector", async () => {
     const api = setup();
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
     fireEvent.click(labRow.getByRole("button", { name: "Edit" }));
     await screen.findByLabelText("Context size (tokens)");
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(api.efforts).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Thinking effort")).toBeNull();
+    expect(await screen.findByLabelText("Thinking effort")).toBeTruthy();
+    expect(api.efforts).toHaveBeenCalledWith("qwen3", "openai");
   });
 });
 

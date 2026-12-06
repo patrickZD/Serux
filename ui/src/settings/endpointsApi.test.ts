@@ -93,8 +93,8 @@ describe("endpoints api", () => {
 
   it("asks the backend which effort levels a model accepts", async () => {
     state.reply = ["low", "medium", "high", "max"];
-    expect(await endpointEfforts("claude-opus-4-6")).toEqual(["low", "medium", "high", "max"]);
-    expect(callAt(0)).toEqual({ cmd: "endpoint_efforts", args: { model: "claude-opus-4-6" } });
+    expect(await endpointEfforts("claude-opus-4-6", "anthropic")).toEqual(["low", "medium", "high", "max"]);
+    expect(callAt(0)).toEqual({ cmd: "endpoint_efforts", args: { model: "claude-opus-4-6", protocol: "anthropic" } });
   });
 
   it("sends the key only in the save call, as a set change", async () => {

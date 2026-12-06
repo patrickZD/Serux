@@ -219,7 +219,7 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
   const apiRef = useRef(api);
   apiRef.current = api;
   // Stable, so the form does not ask about the same model on every render.
-  const efforts = useCallback((model: string) => apiRef.current.efforts(model), []);
+  const efforts = useCallback((model: string, protocol: string) => apiRef.current.efforts(model, protocol), []);
 
   const reload = async () => {
     try {

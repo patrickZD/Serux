@@ -116,7 +116,6 @@ export function Storage({
   const oldSessions = retention === "never" ? 0 : (usage?.expiredSessions ?? 0);
   const oldConversations = conversationRetention === "never" ? 0 : (usage?.expiredConversations ?? 0);
   const canCleanIgnoringBusy = usage !== null && oldSessions + oldConversations > 0;
-  const keptForGood = retention === "never" && conversationRetention === "never";
   const canClean = usage !== null && !busy;
 
   const run = async () => {
