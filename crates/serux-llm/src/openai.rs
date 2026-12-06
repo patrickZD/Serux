@@ -1,8 +1,8 @@
-//! OpenAI-compatible adapter (DESIGN.md section 4.10.2): `POST {base_url}/chat/completions`.
+//! OpenAI-compatible adapter (DESIGN.md section 4.10.2): `POST {base_url}`.
 //!
-//! For domestic cloud models and private deployments (vLLM, Ollama). Claude
-//! models always use the Anthropic adapter. No thinking blocks, no server-side
-//! fallbacks or compaction: only what these servers share.
+//! The person writes the full endpoint URL including the path (e.g.
+//! `https://api.openai.com/v1/chat/completions`). The adapter does not append
+//! any path component.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -66,10 +66,7 @@ impl OpenAiAdapter {
             max_retries: config.max_retries,
             backoff_base: config.backoff_base,
         })?;
-        let url = Url::parse(&format!(
-            "{}/chat/completions",
-            base.as_str().trim_end_matches('/')
-        ))
+        let url = Url::parse(base.as_str().trim_end_matches('/'))
         .map_err(|_| LlmError::Protocol("bad base url"))?;
         let state = State {
             config,
@@ -274,7 +271,7 @@ mod tests {
 
     fn config() -> OpenAiConfig {
         OpenAiConfig {
-            base_url: "https://llm.example.com/v1".into(),
+            base_url: "https://llm.example.com/v1/chat/completions".into(),
             model: "qwen3".into(),
             key_ref: Some("cred://endpoint/local".into()),
             context_tokens: Some(32768),

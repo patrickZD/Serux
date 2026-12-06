@@ -177,7 +177,12 @@ async fn turn(
 }
 
 fn url(fake: &Fake) -> String {
-    format!("http://{}", fake.addr)
+    // The adapter no longer appends a path; test URLs include the full path.
+    format!("http://{}/v1/messages", fake.addr)
+}
+
+fn openai_url(fake: &Fake) -> String {
+    format!("http://{}/v1/chat/completions", fake.addr)
 }
 
 fn secs(n: u64) -> Duration {
@@ -473,7 +478,7 @@ const VLLM_SSE: &[u8] = include_bytes!("../../../tests/fixtures/sse/openai-vllm.
 
 fn openai_config(base: String) -> OpenAiConfig {
     OpenAiConfig {
-        base_url: format!("{base}/v1"),
+        base_url: base,
         model: "qwen3".into(),
         key_ref: Some("cred://endpoint/local".into()),
         context_tokens: Some(32768),
@@ -521,7 +526,7 @@ fn text_only_sse() -> Vec<u8> {
 fn an_openai_turn_sends_a_bearer_key_to_chat_completions_and_streams_events() {
     run(async {
         let fake = serve(vec![sse_ok(VLLM_SSE)], false).await;
-        let adapter = Adapter::OpenAi(OpenAiAdapter::new(openai_config(url(&fake))).expect("new"));
+        let adapter = Adapter::OpenAi(OpenAiAdapter::new(openai_config(openai_url(&fake))).expect("new"));
         let (policy, keys) = (Policy::new(true), Keys(Some(SECRET)));
         let io = openai_io(&policy, &keys);
         let mut stream = adapter
@@ -557,7 +562,7 @@ fn an_openai_turn_sends_a_bearer_key_to_chat_completions_and_streams_events() {
 fn an_openai_endpoint_without_a_key_ref_sends_no_authorization_header() {
     run(async {
         let fake = serve(vec![sse_ok(VLLM_SSE)], false).await;
-        let mut cfg = openai_config(url(&fake));
+        let mut cfg = openai_config(openai_url(&fake));
         cfg.key_ref = None;
         let adapter = Adapter::OpenAi(OpenAiAdapter::new(cfg).expect("new"));
         let (policy, keys) = (Policy::new(true), Keys(None));
@@ -576,7 +581,7 @@ fn an_openai_endpoint_without_a_key_ref_sends_no_authorization_header() {
 
 async fn probe(responses: Vec<Vec<u8>>) -> (Result<ToolSupport, LlmError>, Fake) {
     let fake = serve(responses, false).await;
-    let adapter = OpenAiAdapter::new(openai_config(url(&fake))).expect("new");
+    let adapter = OpenAiAdapter::new(openai_config(openai_url(&fake))).expect("new");
     let (policy, keys) = (Policy::new(true), Keys(Some(SECRET)));
     let result = adapter.probe_tools(&openai_io(&policy, &keys)).await;
     (result, fake)

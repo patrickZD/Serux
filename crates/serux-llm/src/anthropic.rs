@@ -65,10 +65,7 @@ impl AnthropicAdapter {
             max_retries: config.max_retries,
             backoff_base: config.backoff_base,
         })?;
-        let url = Url::parse(&format!(
-            "{}/v1/messages",
-            base.as_str().trim_end_matches('/')
-        ))
+        let url = Url::parse(base.as_str().trim_end_matches('/'))
         .map_err(|_| LlmError::Protocol("bad base url"))?;
         let state = State {
             config,
@@ -267,7 +264,7 @@ mod tests {
 
     fn config(model: &str) -> AnthropicConfig {
         AnthropicConfig {
-            base_url: "https://api.anthropic.com".into(),
+            base_url: "https://api.anthropic.com/v1/messages".into(),
             model: model.into(),
             key_ref: Some("cred://endpoint/main".into()),
             effort: Effort::High,
