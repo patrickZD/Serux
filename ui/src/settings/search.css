@@ -127,9 +127,9 @@
 
 .srx-ws__btn--pri {
   font-weight: 500;
-  color: var(--srx-accent-on);
-  background: var(--srx-accent-primary);
-  border-color: transparent;
+  color: var(--srx-accent-primary);
+  background: var(--srx-bg-panel);
+  border-color: var(--srx-accent-primary);
 }
 
 /* .sw, .sw.on */
