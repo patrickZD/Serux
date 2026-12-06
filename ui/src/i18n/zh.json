@@ -1051,7 +1051,13 @@
     },
     "model": {
       "label": "模型",
-      "analysisOnly": "仅分析"
+      "analysisOnly": "仅分析",
+      "search": "搜索模型",
+      "context": "上下文：{{tokens}}",
+      "vision": "支持图片",
+      "noVision": "不支持图片",
+      "thinking": "支持思考",
+      "noThinking": "不支持思考"
     },
     "skill": {
       "group": "Skill",
