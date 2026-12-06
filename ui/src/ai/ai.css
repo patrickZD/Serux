@@ -2134,6 +2134,12 @@ button.srx-ai__stp:hover {
   cursor: pointer;
 }
 
+.srx-ai__ftag:hover,
+.srx-ai__ftag:focus-visible {
+  color: var(--srx-accent-primary);
+  border-color: var(--srx-accent-primary);
+}
+
 .srx-ai__ftag[aria-pressed="true"] {
   color: var(--srx-accent-primary);
   background: color-mix(in srgb, var(--srx-accent-primary) 12%, transparent);
