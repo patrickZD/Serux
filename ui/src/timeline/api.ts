@@ -13,6 +13,8 @@ export type Source = "input" | "action" | "output" | "system";
 
 export interface ActionRow {
   conversationId: string | null;
+  /** The model id of the endpoint that proposed it; empty when not recorded. */
+  model: string;
   risk: string;
   verdict: string;
   approver: string;

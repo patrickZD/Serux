@@ -159,6 +159,7 @@ impl Rig {
             rollback: None,
             fixed: Some(risk),
             suggestion: None,
+            model: "",
         };
         self.propose(gate, &proposal)
     }

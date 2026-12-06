@@ -149,6 +149,11 @@ impl AiExec {
         self.env.conversation().active_id()
     }
 
+    /// The model id of the last turn, for the timeline source label.
+    pub(crate) fn active_model(&self) -> String {
+        self.env.conversation().active_model().unwrap_or_default()
+    }
+
     pub(crate) fn sessions_sink(&self) -> &crate::device_session::DeviceSessions {
         self.env.sessions()
     }
@@ -314,6 +319,8 @@ impl AiExec {
             None => Proposal::command(&req.call, &req.call_id),
         };
         proposal.channel = route.label();
+        let model_id = self.active_model();
+        proposal.model = &model_id;
         let approval = approve(
             &self.book,
             &gate,

@@ -51,6 +51,7 @@ const actionRow = (ms: number, conversationId: string | null) => ({
   secret: false,
   action: {
     conversationId,
+    model: "claude-sonnet-4-20250514",
     risk: "R1",
     verdict: "allow",
     approver: "user",
@@ -91,6 +92,12 @@ describe("TimelineView rows (T172, AC-214)", () => {
     expect(await screen.findByText("exit 0")).toBeTruthy();
     expect(screen.getByText("1.5 s")).toBeTruthy();
     expect(screen.queryByText(/^timeline\./)).toBeNull();
+  });
+
+  it("shows model label next to AI source", async () => {
+    mockRows([actionRow(DAY1, "c1")]);
+    render(<TimelineView sessionName="s" />);
+    expect(await screen.findByText("AI action Sonnet")).toBeTruthy();
   });
 
   it("groups rows under one header per day", async () => {

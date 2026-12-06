@@ -228,6 +228,57 @@ fn an_action_without_a_conversation_id_has_none() {
 }
 
 #[test]
+fn action_carries_model_from_proposed_payload() {
+    let tmp = TempDir::new();
+    append(
+        tmp.path(),
+        "events.jsonl",
+        &[
+            event(
+                1,
+                0,
+                "action.proposed",
+                "ssh:lab",
+                Some("a1"),
+                json!({"command":"ls","model":"claude-sonnet-4-20250514"}),
+            ),
+            event(
+                2,
+                10,
+                "action.decided",
+                "ssh:lab",
+                Some("a1"),
+                json!({"risk":"R0","verdict":"allow"}),
+            ),
+        ],
+    );
+    let page = all(&built(tmp.path()));
+    assert_eq!(
+        page.rows[0].action.as_ref().expect("a").model,
+        "claude-sonnet-4-20250514"
+    );
+}
+
+#[test]
+fn action_model_is_empty_when_not_in_payload() {
+    let tmp = TempDir::new();
+    append(
+        tmp.path(),
+        "events.jsonl",
+        &[event(
+            1,
+            0,
+            "action.proposed",
+            "ssh:lab",
+            Some("a1"),
+            json!({"command":"ls"}),
+        )],
+    );
+    let page = all(&built(tmp.path()));
+    assert_eq!(page.rows[0].action.as_ref().expect("a").model, "");
+}
+
+#[test]
 fn system_events_become_rows_and_other_events_do_not() {
     let tmp = TempDir::new();
     append(

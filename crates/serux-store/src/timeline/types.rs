@@ -27,6 +27,8 @@ pub enum Source {
 pub struct ActionRow {
     /// The conversation that proposed it; `None` before v0.3.1, which did not write it.
     pub conversation_id: Option<String>,
+    /// The model id of the endpoint that proposed it; empty when not recorded.
+    pub model: String,
     pub risk: String,
     pub verdict: String,
     /// `user`, `policy` or `mode_switch`; empty while nobody decided.
@@ -121,6 +123,8 @@ pub(super) struct Agg {
     /// Where `action.proposed` is, to read the command from.
     pub(super) proposed: Option<(usize, u64)>,
     pub(super) conversation_id: Option<String>,
+    /// The model id from `action.proposed`; empty when not recorded.
+    pub(super) model: String,
     pub(super) risk: String,
     pub(super) verdict: String,
     pub(super) approver: String,

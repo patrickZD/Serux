@@ -187,6 +187,11 @@ impl ConversationFiles {
         self.lock().as_ref().map(|a| a.id.clone())
     }
 
+    /// The model id of the last turn, if any.
+    pub fn active_model(&self) -> Option<String> {
+        self.lock().as_ref().and_then(|a| a.meta.last_model.clone())
+    }
+
     /// The line number of the answer written last, once: the turn binds it to the
     /// answer's items so a rating can find the line again (T159).
     pub(crate) fn take_in_seq(&self) -> Option<u64> {

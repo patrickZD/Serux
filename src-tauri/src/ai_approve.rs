@@ -174,6 +174,8 @@ pub struct Proposal<'a> {
     /// The id of the suggestion the person clicked (ADR-0042). `None` for what
     /// the model asked for itself.
     pub suggestion: Option<&'a str>,
+    /// The model id of the endpoint; shown in the timeline source label.
+    pub model: &'a str,
 }
 
 impl<'a> Proposal<'a> {
@@ -210,6 +212,7 @@ impl<'a> Proposal<'a> {
             rollback: call.rollback.as_deref(),
             fixed: None,
             suggestion: None,
+            model: "",
         }
     }
 }
@@ -253,6 +256,11 @@ impl Trail<'_> {
 
     fn proposed(&self, p: &Proposal<'_>) -> Result<(), Rejection> {
         let rollback = p.rollback.map(|r| self.text(r)).transpose()?;
+        let model = if p.model.is_empty() {
+            None
+        } else {
+            Some(p.model)
+        };
         self.write(
             EventType::ActionProposed,
             if p.suggestion.is_some() {
@@ -269,6 +277,7 @@ impl Trail<'_> {
                 "rollback": rollback,
                 "source": if p.suggestion.is_some() { "suggestion" } else { "ai" },
                 "suggestion_id": p.suggestion,
+                "model": model,
             }),
         )
     }

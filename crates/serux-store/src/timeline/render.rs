@@ -133,6 +133,7 @@ fn action(row: &mut Row, agg: &Agg, reader: &mut Reader<'_>) {
     fill(row, &command);
     row.action = Some(ActionRow {
         conversation_id: agg.conversation_id.clone(),
+        model: agg.model.clone(),
         risk: agg.risk.clone(),
         verdict: agg.verdict.clone(),
         approver: agg.approver.clone(),

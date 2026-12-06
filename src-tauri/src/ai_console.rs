@@ -173,6 +173,7 @@ impl AiExec {
         };
         let action_id = crate::ai_exec::fresh_action_id();
         let conversation = self.conversation_id();
+        let model_id = self.active_model();
         let audit = ActionAudit {
             sink: self.sessions_sink(),
             device,
@@ -192,6 +193,7 @@ impl AiExec {
             rollback: None,
             fixed: Some(risk),
             suggestion: None,
+            model: &model_id,
         };
         let approval = approve(
             self.book(),
@@ -277,6 +279,7 @@ impl AiExec {
         };
         let action_id = crate::ai_exec::fresh_action_id();
         let conversation = self.conversation_id();
+        let model_id = self.active_model();
         let audit = ActionAudit {
             sink: self.sessions_sink(),
             device,
@@ -297,6 +300,7 @@ impl AiExec {
             rollback: None,
             fixed: Some(Risk::R1),
             suggestion: None,
+            model: &model_id,
         };
         let approval = approve(
             self.book(),

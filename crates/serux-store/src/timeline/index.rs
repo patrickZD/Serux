@@ -198,6 +198,9 @@ impl Timeline {
             let id = payload.get("conversation_id").and_then(Value::as_str);
             agg.conversation_id = id.filter(|s| !s.is_empty()).map(str::to_owned);
         }
+        if agg.model.is_empty() {
+            agg.model = text(payload, "model").unwrap_or_default();
+        }
         add_to(agg, kind, payload, (file, pos));
     }
 

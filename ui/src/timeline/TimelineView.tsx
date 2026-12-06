@@ -16,6 +16,21 @@ import "./timeline.css";
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 32;
 
+/** Short model label from the full model id: "claude-3-opus" -> "Opus". */
+function shortModelLabel(id: string): string {
+  const lower = id.toLowerCase();
+  if (lower.includes("opus")) return "Opus";
+  if (lower.includes("sonnet")) return "Sonnet";
+  if (lower.includes("haiku")) return "Haiku";
+  if (lower.includes("fable")) return "Fable";
+  if (lower.includes("gpt")) return "GPT";
+  if (lower.includes("o1") || lower.includes("o3") || lower.includes("o4")) return "OpenAI";
+  if (lower.includes("deepseek")) return "DS";
+  // Fallback: capitalize the last segment after a dash or slash.
+  const last = id.split(/[-/]/).pop() ?? id;
+  return last.charAt(0).toUpperCase() + last.slice(1);
+}
+
 /** What a jump to a conversation says: `false`, an i18n key of the reason, or nothing to say. */
 export type JumpResult = boolean | string | void;
 
@@ -320,7 +335,11 @@ function TimelineRowView({
     <div className={cls} style={style} role="row">
       {day !== null && <span className="srx-tl__day">{day}</span>}
       <span className="srx-tl__time">{time}</span>
-      <span className="srx-tl__src">{t(`tl.source.${row.source}`)}</span>
+      <span className="srx-tl__src">
+        {row.source === "action" && row.action?.model
+          ? `${t("tl.source.action")} ${shortModelLabel(row.action.model)}`
+          : t(`tl.source.${row.source}`)}
+      </span>
       <span className="srx-tl__conn">{row.connection}</span>
       <span className="srx-tl__text" title={row.detail}>
         {row.secret ? t("tl.secret") : row.text}
