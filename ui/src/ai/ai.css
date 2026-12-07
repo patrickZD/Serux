@@ -9,10 +9,11 @@
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border-left: 1px solid var(--srx-line);
-  /* T188: align with prototype figure 5 — 13px Segoe UI, line-height 1.5. */
+  /* Figure 5: 13px Segoe UI and Microsoft YaHei. The line height is figure 15's answer text
+     (`.ans`, 1.65, DESIGN.md 3.6): figure 5's 1.5 read too tight. */
   font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.65;
 }
 
 .srx-ai--rail {
@@ -1325,6 +1326,11 @@ button.srx-ai__stp:hover {
   background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
 }
 
+/* The pointer lights a row like the keyboard does (the menus of `/` and `@`). */
+.srx-ai__slashitem:hover {
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+}
+
 /* The model picker above the box (DESIGN.md 3.6). */
 .srx-ai__picker {
   position: relative;
@@ -1576,9 +1582,22 @@ button.srx-ai__stp:hover {
   color: var(--srx-fg-muted);
 }
 
+/* The hint and the button of the time form sit inside the card's 10px, like the fields. */
+.srx-ai__mention .srx-ai__hint {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__mention > .srx-ai__act {
+  margin: 4px 10px 8px;
+}
+
 .srx-ai__mentionfield input {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
   padding: 3px 6px;
   font: inherit;
   color: var(--srx-fg-primary);

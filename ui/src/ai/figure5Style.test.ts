@@ -28,8 +28,8 @@ describe("the AI sidebar follows figure 5", () => {
     const panel = rule(".srx-ai");
     expect(panel).toMatch(/font-size:\s*13px/);
     expect(panel).toMatch(/font-family:[^;]*"Segoe UI"[^;]*"Microsoft YaHei"/);
-    // T188: aligned with prototype figure 5 line-height 1.5.
-    expect(panel).toMatch(/line-height:\s*1\.5/);
+    // DESIGN.md 3.6 (maintainer 2026-11-30): 1.65, the answer text of figure 15; figure 5's 1.5 read too tight.
+    expect(panel).toMatch(/line-height:\s*1\.65/);
   });
 
   it("does not set its own, larger line height on a message", () => {
@@ -81,5 +81,20 @@ describe("the AI sidebar follows figure 5", () => {
     expect(tab).toMatch(/border-radius:\s*5px 5px 0 0/);
     expect(tab).toMatch(/margin-bottom:\s*-1px/);
     expect(rule(".srx-ai__tabs")).toMatch(/padding:\s*4px 6px 0/);
+  });
+
+  // The `/` and `@` menus: a row answers the pointer like the highlighted one (maintainer
+  // 2026-12-07: nothing happened when the pointer rested on an `@` option).
+  it("lights a menu row under the pointer like the highlighted one", () => {
+    expect(rule(".srx-ai__slashitem:hover")).toMatch(/background:\s*color-mix\(in srgb, var\(--srx-accent-primary\) 14%/);
+  });
+
+  // The time form of the `@` menu: the hint and the button sit inside the card's padding, and
+  // the two fields line up (maintainer 2026-12-07: the layout was untidy).
+  it("sets the time form's hint and button inside the card's padding", () => {
+    expect(rule(".srx-ai__mention .srx-ai__hint")).toMatch(/padding:\s*2px 10px/);
+    expect(rule(".srx-ai__mention .srx-ai__hint")).toMatch(/color:\s*var\(--srx-fg-muted\)/);
+    expect(rule(".srx-ai__mention > .srx-ai__act")).toMatch(/margin:\s*4px 10px 8px/);
+    expect(rule(".srx-ai__mentionfield input")).toMatch(/box-sizing:\s*border-box/);
   });
 });
