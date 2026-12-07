@@ -541,9 +541,7 @@ fn report_of(
         Ended::LinkClosed => unfinished(base, ActionStatus::Unknown, "link_closed", true, window),
         // The state machine saw boot output: the device rebooted and the end marker
         // will never arrive. Release the lease so the person (or login) can proceed.
-        Ended::Reboot => {
-            unfinished(base, ActionStatus::Unknown, "reboot_detected", true, window)
-        }
+        Ended::Reboot => unfinished(base, ActionStatus::Unknown, "reboot_detected", true, window),
         Ended::WriteFailed => unfinished(base, ActionStatus::Unknown, "write_failed", true, window),
         Ended::Overflow => unfinished(base, ActionStatus::Unknown, "output_limit", true, window),
         // The person has the lease already; what the command did is not known.

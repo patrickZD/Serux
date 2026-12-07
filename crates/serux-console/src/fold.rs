@@ -106,6 +106,9 @@ pub struct SentinelFold {
     held: Vec<u8>,
     /// The last byte shown ended a line (or nothing has been shown yet).
     at_line_start: bool,
+    /// The current line while the echo has not started matching, so a marker
+    /// split across reads is still seen whole.
+    line: Vec<u8>,
 }
 
 impl SentinelFold {
@@ -143,6 +146,7 @@ impl SentinelFold {
             esc: Esc::None,
             held: Vec::new(),
             at_line_start: true,
+            line: Vec::new(),
         })
     }
 
@@ -187,9 +191,24 @@ impl SentinelFold {
                 // Not the echo yet: something the device printed on its own.
                 // If we see the begin marker while still at pos 0, the echo
                 // was completely garbled; fall back to marker scanning.
-                if b == self.begin[0] && rest[i..].starts_with(&self.begin) {
-                    self.phase = Phase::Fallback;
-                    return &rest[i..];
+                // The marker may be split across reads, so the current line is
+                // judged from the bytes since its start, not from this chunk.
+                self.line.push(b);
+                if b == b'\n' {
+                    self.line.clear();
+                } else if self.begin.starts_with(strip_breaks(&self.line)) {
+                    // Could still become the begin marker line: keep holding it.
+                    if strip_breaks(&self.line) == self.begin.as_slice() {
+                        self.phase = Phase::Fallback;
+                        self.held = std::mem::take(&mut self.line);
+                        return &rest[i + 1..];
+                    }
+                    self.held.push(b);
+                    continue;
+                }
+                if !self.held.is_empty() {
+                    let held = std::mem::take(&mut self.held);
+                    self.shown(&held, out);
                 }
                 self.shown(&[b], out);
             } else if b == 0x1b {
@@ -342,9 +361,7 @@ impl SentinelFold {
                 // No complete line yet. Check if what we have could still be a
                 // marker prefix; if so, keep holding it.
                 let line_start = strip_cr(&self.held);
-                if self.begin.starts_with(line_start)
-                    || self.end_head.starts_with(line_start)
-                {
+                if self.begin.starts_with(line_start) || self.end_head.starts_with(line_start) {
                     break;
                 }
                 // Not a marker prefix — flush everything.
@@ -373,9 +390,7 @@ impl SentinelFold {
                 let remainder = std::mem::take(&mut self.held);
                 self.shown(&remainder, out);
                 break;
-            } else if body.starts_with(self.end_head.as_slice())
-                && self.could_be_marker(body)
-            {
+            } else if body.starts_with(self.end_head.as_slice()) && self.could_be_marker(body) {
                 // Partial end marker — keep holding.
                 break;
             } else {

@@ -385,20 +385,46 @@ fn login_waits_for_the_prompt_when_the_console_is_busy() {
     });
 }
 
+/// A session whose screen model has been fed `text`, as the stream of a window does.
+fn session_showing(text: &str) -> Arc<Session> {
+    use crate::term_model::TermModel;
+    let sessions = Sessions::default();
+    let link: Arc<dyn ByteLink> = FakeConsole::new();
+    sessions
+        .attach("com:thor", link, Box::new(|| {}))
+        .expect("attach");
+    let session = sessions.get("com:thor").expect("session");
+    let model = TermModel::new("thor-a", "com:thor");
+    sessions.bind_model("com:thor", Arc::clone(&model));
+    model.feed(time::OffsetDateTime::now_utc(), text.as_bytes());
+    session
+}
+
 #[test]
-fn login_prompt_that_dmesg_pushed_away_is_still_remembered() {
-    // Kernel lines printed right after `login:` move the state back to a
-    // non-prompt state; the session must still know the prompt was seen.
-    runtime().block_on(async {
-        let (_sessions, session, _console) = at_login();
-        let since = std::time::Instant::now();
-        until(&session, ConsoleState::LoginPrompt).await;
-        assert!(session.saw_login_prompt_since(since));
-        session.note_output(b"[   17.146] wlan: dp_rxdma_ring_config: mac_id 0\r\n");
-        assert!(
-            session.saw_login_prompt_since(since),
-            "the prompt was seen even though the state moved on: {:?}",
-            session.console_state()
-        );
-    });
+fn login_screen_a_prompt_that_boot_noise_scrolled_past_still_counts() {
+    let session = session_showing(
+        "ms-1826 login: [   17.146] wlan: dp_rxdma_ring_config
+[   17.356] ax88179: failed
+",
+    );
+    assert!(session.screen_shows_login_prompt());
+}
+
+#[test]
+fn login_screen_a_login_that_a_shell_prompt_followed_does_not_count() {
+    let session = session_showing(
+        "ms-1826 login: user
+Password: 
+user@ms-1826:~$ ",
+    );
+    assert!(!session.screen_shows_login_prompt());
+}
+
+#[test]
+fn login_screen_without_any_login_line_does_not_count() {
+    let session = session_showing(
+        "[    9.4] cnss: PCI device not probed yet
+",
+    );
+    assert!(!session.screen_shows_login_prompt());
 }

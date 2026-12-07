@@ -412,7 +412,8 @@ fn tool_done(
                 );
                 // Also patch the wire history so the password is gone from
                 // future model requests.
-                s.history.redact_tool_input(&slot.call_id, "password", "[REDACTED]");
+                s.history
+                    .redact_tool_input(&slot.call_id, "password", "[REDACTED]");
             }
         }
     }

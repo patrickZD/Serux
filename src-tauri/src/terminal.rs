@@ -45,6 +45,9 @@ const STOP_CHECK: Duration = Duration::from_millis(50);
 
 /// Largest single IPC message. At the 2 MB/s target a 16 ms interval holds
 /// about 32 KB, so this only bites after a stall.
+/// How many rows from the bottom of the screen are searched for a login prompt.
+const LOGIN_SCAN_LINES: usize = 20;
+
 const MAX_BATCH_BYTES: usize = 256 * 1024;
 
 /// Bytes of the time header in front of every batch sent to the UI.
@@ -102,10 +105,6 @@ pub struct Session {
     fold: Mutex<Option<SentinelFold>>,
     /// The console profile this session reads its output with.
     profile: Profile,
-    /// Millisecond offset (from `opened`) when the state machine last entered
-    /// `LoginPrompt`. Used by `wait_for_login_prompt` to detect a prompt that
-    /// was briefly visible but got obscured by kernel dmesg noise.
-    last_login_prompt_ms: AtomicU64,
 }
 
 /// The command an AI action runs and when it began.
@@ -150,11 +149,10 @@ impl Session {
     /// display filter.
     pub fn note_output(&self, bytes: &[u8]) {
         let now = self.now_ms();
-        let mut console = self.console.lock().unwrap_or_else(PoisonError::into_inner);
-        console.feed(bytes, now);
-        if console.state() == ConsoleState::LoginPrompt {
-            self.last_login_prompt_ms.store(now, Ordering::Release);
-        }
+        self.console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .feed(bytes, now);
     }
 
     /// Show the state machine what the person typed. Called before the bytes are
@@ -195,14 +193,29 @@ impl Session {
             .state()
     }
 
-    /// Whether the state machine has entered `LoginPrompt` at any point since
-    /// `since`. Used by `wait_for_login_prompt` to handle noisy serial consoles
-    /// where kernel dmesg output pushes the state back to Busy right after the
-    /// login prompt appeared.
-    pub fn saw_login_prompt_since(&self, since: Instant) -> bool {
-        let since_ms = u64::try_from(since.duration_since(self.opened).as_millis())
-            .unwrap_or(u64::MAX);
-        self.last_login_prompt_ms.load(Ordering::Acquire) >= since_ms
+    /// Whether the last `LOGIN_SCAN_LINES` rows of the screen end in a login
+    /// prompt that nothing has answered: a `login:` line with no shell prompt after
+    /// it. Boot noise printed after the prompt hides it from the state machine,
+    /// which only reads the last line, but not from the screen.
+    pub(crate) fn screen_shows_login_prompt(&self) -> bool {
+        let Some(model) = self.model() else {
+            return false;
+        };
+        let text = model.screen_text();
+        let lines: Vec<&str> = text.lines().collect();
+        let from = lines.len().saturating_sub(LOGIN_SCAN_LINES);
+        let mut open = false;
+        for line in &lines[from..] {
+            let line = line.trim_end();
+            if line.contains("login:") {
+                open = true;
+            } else if self.profile.is_prompt(&format!("{line} ")) {
+                // The screen text has its trailing blanks cut, and the profile's
+                // prompt pattern ends in one.
+                open = false;
+            }
+        }
+        open
     }
 
     fn model(&self) -> Option<Arc<TermModel>> {
@@ -317,7 +330,6 @@ impl Sessions {
                 ai_run: Mutex::new(None),
                 fold: Mutex::new(None),
                 profile,
-                last_login_prompt_ms: AtomicU64::new(0),
             }),
         );
         Ok(stop)

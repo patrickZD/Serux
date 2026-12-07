@@ -724,14 +724,15 @@ async fn sentinel_boot_log_during_wait_returns_reboot_detected() {
         })
     };
     let before = std::time::Instant::now();
-    let report = run(&console, &log, "reboot", options)
-        .await
-        .expect("run");
+    let report = run(&console, &log, "reboot", options).await.expect("run");
     boot.await.expect("task");
     let elapsed = before.elapsed();
     assert_eq!(report.status, ActionStatus::Unknown);
     assert_eq!(report.reason.as_deref(), Some("reboot_detected"));
-    assert_eq!(report.exit_code, None, "no end marker, no exit code (RL-09)");
+    assert_eq!(
+        report.exit_code, None,
+        "no end marker, no exit code (RL-09)"
+    );
     assert!(report.release_write_lease, "lease released for login");
     // The key point: it finished well before the 30 s timeout.
     assert!(

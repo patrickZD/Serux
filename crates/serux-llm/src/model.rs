@@ -172,9 +172,10 @@ impl History {
     /// still being built) is touched; the cache-pinned prefix is never altered.
     pub fn redact_tool_input(&mut self, call_id: &str, field: &str, replacement: &str) {
         for arc_msg in self.messages.iter_mut().rev() {
-            let dominated = arc_msg.blocks.iter().any(|b| {
-                matches!(b, ContentBlock::ToolCall { id, .. } if id == call_id)
-            });
+            let dominated = arc_msg
+                .blocks
+                .iter()
+                .any(|b| matches!(b, ContentBlock::ToolCall { id, .. } if id == call_id));
             if !dominated {
                 continue;
             }
@@ -184,10 +185,7 @@ impl History {
                     if id == call_id {
                         if let Some(obj) = input.as_object_mut() {
                             if obj.contains_key(field) {
-                                obj.insert(
-                                    field.to_owned(),
-                                    Value::String(replacement.to_owned()),
-                                );
+                                obj.insert(field.to_owned(), Value::String(replacement.to_owned()));
                             }
                         }
                     }

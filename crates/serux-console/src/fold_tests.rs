@@ -282,7 +282,10 @@ fn fold_a_garbled_echo_still_hides_the_sentinel_markers() {
     assert!(!got.contains("__SRX_E_"), "end marker leaked: {got:?}");
     // The ai_line and the command output must appear.
     assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
-    assert!(got.contains("inet 10.0.12.84/24"), "output missing: {got:?}");
+    assert!(
+        got.contains("inet 10.0.12.84/24"),
+        "output missing: {got:?}"
+    );
     assert!(got.contains("root@thor:~# "), "prompt missing: {got:?}");
 }
 
@@ -307,4 +310,28 @@ fn fold_fallback_works_with_chunked_delivery() {
     assert!(!got.contains("__SRX_"), "markers leaked: {got:?}");
     assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
     assert!(got.contains("Linux thor 5.15"), "output missing: {got:?}");
+}
+
+#[test]
+fn probe_user_paste_garbled_echo_then_sudo_prompt() {
+    // The echo is redrawn by the line editor, so it never matches the wrapped line.
+    let f = fold("printf 'admin\n' | sudo -S reboot");
+    let text = format!(
+        "ntf 'admin\n' |\r\n\r\n__SRX_B_{NONCE}__\r\n[sudo] password for user: \r\n__SRX_E_{NONCE}_0__\r\nuser@ms-1826:~$ "
+    );
+    let got = shown(f, &[text.as_bytes()]);
+    println!("PROBE: {got:?}");
+    assert!(!got.contains("__SRX_"), "leak: {got:?}");
+}
+
+#[test]
+fn probe_user_paste_garbled_echo_split_in_small_chunks() {
+    let f = fold("id; sudo -n true");
+    let text = format!(
+        "garbled\r\n\r\n__SRX_B_{NONCE}__\r\nuid=1000(user)\r\n---\r\nsudo_exit:1\r\n\r\n__SRX_E_{NONCE}_0__\r\nuser@ms-1826:~$ "
+    );
+    let chunks: Vec<&[u8]> = text.as_bytes().chunks(7).collect();
+    let got = shown(f, &chunks);
+    println!("PROBE2: {got:?}");
+    assert!(!got.contains("__SRX_"), "leak: {got:?}");
 }

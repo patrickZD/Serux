@@ -168,7 +168,10 @@ fn quiet_ms(value: &Value) -> Result<u64, ArgError> {
 }
 
 pub fn parse_login(fields: &Map<String, Value>) -> Result<Login, ArgError> {
-    only(fields, &["connection", "credential_ref", "username", "password"])?;
+    only(
+        fields,
+        &["connection", "credential_ref", "username", "password"],
+    )?;
     let credential_ref = fields
         .get("credential_ref")
         .and_then(Value::as_str)

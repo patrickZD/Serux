@@ -203,6 +203,11 @@ impl TermModel {
         (inner.rows, inner.cols)
     }
 
+    /// The text of the screen, for a check that only reads it.
+    pub(crate) fn screen_text(&self) -> String {
+        self.read_screen().snapshot.text()
+    }
+
     fn read_screen(&self) -> ScreenRead {
         let inner = lock(&self.inner);
         ScreenRead {
