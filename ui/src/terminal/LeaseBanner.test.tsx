@@ -100,11 +100,11 @@ describe("LeaseBanner", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     f.reject();
-    expect(screen.queryByText("AI 正在使用此连接，按键没有发送。")).not.toBeNull();
+    expect(screen.queryByText("AI 正在使用此连接，按键没有发送")).not.toBeNull();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3500);
     });
-    expect(screen.queryByText("AI 正在使用此连接，按键没有发送。")).toBeNull();
+    expect(screen.queryByText("AI 正在使用此连接，按键没有发送")).toBeNull();
   });
 
   it("says the system is stopping the command when the system holds it", async () => {

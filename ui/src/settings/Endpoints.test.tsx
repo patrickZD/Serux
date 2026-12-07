@@ -108,10 +108,10 @@ describe("Endpoints section", () => {
     expect(await screen.findByRole("list", { name: "Model endpoints" })).toBeTruthy();
   });
 
-  it("asks an untested OpenAI-compatible endpoint to be tested before the AI can read the terminal", async () => {
+  it("shows no tools hint and no analysis-only badge on an untested OpenAI-compatible endpoint", async () => {
     setup();
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
-    expect(labRow.getByText(/Test the connection so the AI can read the terminal/)).toBeTruthy();
+    expect(labRow.queryByText(/Test the connection so the AI can read the terminal/)).toBeNull();
     expect(labRow.queryByText("Analysis only")).toBeNull();
   });
 
@@ -249,7 +249,7 @@ describe("adding an endpoint", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Not saved");
     // The reason is said in the window's words, not in the backend's English sentence.
-    expect(alert.textContent).toContain("The address must be https://host");
+    expect(alert.textContent).toContain("The address must include the full path");
     expect(alert.textContent).not.toContain("base_url must be");
     expect(screen.getByLabelText("Name")).toBeTruthy();
   });
@@ -515,6 +515,6 @@ describe("delete, default and test", () => {
     const claude = within(await screen.findByRole("listitem", { name: "Claude" }));
     fireEvent.click(claude.getByRole("button", { name: "Test connection" }));
     const alert = await within(row("Claude")).findByRole("alert");
-    expect(alert.textContent).toBe("The endpoint rejected the request.");
+    expect(alert.textContent).toBe("The endpoint rejected the request");
   });
 });

@@ -30,7 +30,7 @@ describe("webTool", () => {
     expect(webErrorKey("域名解析到了本机或内网地址，不能读取。请 FAE 检查是否开着代理。")).toBe("privateResolved");
     expect(zh.ai.web.error.privateResolved).toBe("域名解析到了内网地址，不能读取。是否开着代理？");
     expect(en.ai.web.error.privateResolved).toMatch(/proxy/i);
-    expect(zh.ai.web.error.private).toBe("不能读取本机和内网地址。");
+    expect(zh.ai.web.error.private).toBe("不能读取本机和内网地址");
   });
 
   it("reads the query and the host from the arguments, and nothing from a half-written one", () => {

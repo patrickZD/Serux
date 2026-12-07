@@ -100,6 +100,7 @@ describe("the model picker's Skills", () => {
     fireEvent.click(picker());
     const group = await screen.findByRole("group", { name: "Skill" });
     fireEvent.click(within(group).getByRole("button", { name: /broken-one/ }));
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    // The open picker has its own search box, so read the composer by its tag.
+    expect(document.querySelector<HTMLTextAreaElement>("textarea.srx-ai__input")?.value).toBe("");
   });
 });

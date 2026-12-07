@@ -138,7 +138,7 @@ describe("action rows", () => {
     const result = ran("unknown", "退出码：不可得").replace("耗时", "原因：write_failed\n耗时");
     view([command({ result })]);
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.getByText(/串口在 2 秒内没有收下数据/)).toBeTruthy();
+    expect(screen.getByText(/串口 2 秒内未接收数据/)).toBeTruthy();
   });
 
   it("shows reboot_detected as a device-rebooted label instead of unknown", () => {

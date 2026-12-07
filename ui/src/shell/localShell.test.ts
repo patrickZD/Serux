@@ -120,9 +120,9 @@ describe("localFailureWords", () => {
     ["en", "spawnFailed", "Could not start the shell. It may have been moved or removed."],
     ["en", "unknownItem", "This shell is no longer available."],
     ["en", "something-new", "The local terminal could not be opened."],
-    ["zh", "spawnFailed", "无法启动这个 shell，程序可能已被移动或删除。"],
-    ["zh", "unknownItem", "这个 shell 已不可用。"],
-    ["zh", "something-new", "无法打开本机终端。"],
+    ["zh", "spawnFailed", "无法启动这个 shell，程序可能已被移动或删除"],
+    ["zh", "unknownItem", "这个 shell 已不可用"],
+    ["zh", "something-new", "无法打开本机终端"],
   ])("says %s %s in the person's language, never the backend's English", async (language, kind, words) => {
     localStorage.setItem("serux.language", language);
     await initI18n({ navigatorLanguages: [language === "zh" ? "zh-CN" : "en-US"] });
