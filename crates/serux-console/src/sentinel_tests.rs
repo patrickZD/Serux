@@ -751,3 +751,56 @@ async fn sentinel_boot_log_during_wait_returns_reboot_detected() {
     assert_eq!(finished.payload["status"], "unknown");
     assert_eq!(finished.payload["reason"], "reboot_detected");
 }
+
+/// A board that keeps printing driver lines with kernel timestamps while a command
+/// runs is not rebooting: the command still ends with its marker and its exit code.
+#[tokio::test]
+async fn sentinel_async_kernel_lines_during_a_command_are_not_a_reboot() {
+    let console = FakeConsole::new().with_command("brctl show", "bridge name\r\nbr0\r\n");
+    let log = FakeLog::new(None);
+    // Driver noise that arrives on its own, between the command and its output.
+    let noise = {
+        let console = console.clone();
+        tokio::spawn(async move {
+            for n in 0..3 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                console.say(&format!(
+                    "[ 2090.76{n}] [schedu][0x7c9e7bd4] wlan: [2039:E:QDF] qdf_mc_timer_start\r\n"
+                ));
+            }
+        })
+    };
+    let report = run(&console, &log, "brctl show", run_options())
+        .await
+        .expect("run");
+    noise.await.expect("task");
+    assert_eq!(report.status, ActionStatus::Succeeded, "{report:?}");
+    assert_eq!(report.exit_code, Some(0));
+    assert_ne!(report.reason.as_deref(), Some("reboot_detected"));
+}
+
+/// Session 20261207-024258: a command that has printed nothing yet and meets one
+/// asynchronous kernel line (uptime 2090 s) is still running, not rebooting.
+#[tokio::test]
+async fn sentinel_lone_late_kernel_line_is_not_a_reboot() {
+    let console = FakeConsole::new().with_hang("reboot", true);
+    let log = FakeLog::new(None);
+    let options = SerialRun {
+        timeout: Duration::from_millis(800),
+        ..run_options()
+    };
+    let noise = {
+        let console = console.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            console.say("[ 2090.764768] [schedu][0x7c9e7bd4] wlan: [2039:E:QDF]\r\n");
+        })
+    };
+    let report = run(&console, &log, "reboot", options).await.expect("run");
+    noise.await.expect("task");
+    assert_ne!(
+        report.reason.as_deref(),
+        Some("reboot_detected"),
+        "{report:?}"
+    );
+}

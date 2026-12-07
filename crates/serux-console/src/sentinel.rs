@@ -24,7 +24,7 @@ use crate::execute::{authorize, ActionLog, Channel, ExecError, Finish, SendPlan}
 use crate::lease::TakeoverFlag;
 use crate::line_check::{self, Reject, MAX_SERIAL_CMD_BYTES};
 use crate::profile::Profile;
-use crate::state::{ConsoleState, NotIdle, StateMachine};
+use crate::state::{ConsoleState, NotIdle};
 use crate::sudo_serial::{SerialSudo, SudoDrive};
 
 /// Added to the end of a line that looks like a kernel message in the output, so
@@ -422,7 +422,7 @@ async fn wait_for_end(
     // A local state machine detects boot output while waiting for the sentinel
     // end marker. If the console enters BootLog the device has rebooted and the
     // marker will never arrive, so there is no point waiting for the timeout.
-    let mut machine = StateMachine::new(run.profile.clone());
+    let mut reboot = RebootSignal::default();
     loop {
         if run.taken_over() {
             return Ended::TakenOver;
@@ -442,9 +442,7 @@ async fn wait_for_end(
                 }
                 // Feed the state machine before checking the sentinel window:
                 // boot output never contains the end marker.
-                let now_ms = begun.elapsed().as_millis() as u64;
-                machine.feed(&chunk.bytes, now_ms);
-                if machine.state() == ConsoleState::BootLog {
+                if reboot.feed(&chunk.bytes) {
                     return Ended::Reboot;
                 }
                 match window.push(&chunk.bytes) {
@@ -568,5 +566,43 @@ fn unfinished(
         output,
         async_kernel_lines,
         ..base
+    }
+}
+
+/// Longest line kept while looking for a boot-start line.
+const SIGNAL_LINE_MAX: usize = 256;
+
+/// Tells a real restart from asynchronous kernel output while a command runs.
+/// A late `[ 2090.76]` driver line, or `dmesg` output, is not a restart; an
+/// un-timestamped boot banner is.
+#[derive(Default)]
+struct RebootSignal {
+    line: Vec<u8>,
+}
+
+impl RebootSignal {
+    fn feed(&mut self, bytes: &[u8]) -> bool {
+        for &b in bytes {
+            if b == b'\n' {
+                let hit = Self::is_boot_start(&self.line);
+                self.line.clear();
+                if hit {
+                    return true;
+                }
+            } else if self.line.len() < SIGNAL_LINE_MAX {
+                self.line.push(b);
+            }
+        }
+        false
+    }
+
+    /// Bootloader and early-kernel banners carry no kernel timestamp, so `dmesg`
+    /// output (every line stamped) and async driver lines never match.
+    fn is_boot_start(line: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(line);
+        let text = text.trim();
+        text.starts_with("Starting kernel")
+            || text.starts_with("U-Boot ")
+            || text.starts_with("Booting Linux")
     }
 }
