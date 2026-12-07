@@ -52,7 +52,18 @@ function spyApi(total = 400): Spy {
   };
 }
 
-function Host({ api, mentions, device }: { api: ReturnType<typeof createFakeAi>; mentions: MentionApi; device: string | null }) {
+function Host({
+  api,
+  mentions,
+  device,
+  isOpen,
+}: {
+  api: ReturnType<typeof createFakeAi>;
+  mentions: MentionApi;
+  device: string | null;
+  /** Which connections still have a tab; absent means all of them. */
+  isOpen?: (id: string) => boolean;
+}) {
   const [refs, setRefs] = useState<ReferenceCard[]>([]);
   return (
     <AiPanel
@@ -66,13 +77,18 @@ function Host({ api, mentions, device }: { api: ReturnType<typeof createFakeAi>;
       references={refs}
       onReferencesChange={setRefs}
       mentionApi={mentions}
+      connectionName={isOpen === undefined ? undefined : (id) => (isOpen(id) ? id : null)}
     />
   );
 }
 
-async function mount(mentions: MentionApi = spyApi(), device: string | null = "thor") {
+async function mount(
+  mentions: MentionApi = spyApi(),
+  device: string | null = "thor",
+  isOpen?: (id: string) => boolean,
+) {
   const api = createFakeAi(blankSnapshot());
-  render(<Host api={api} mentions={mentions} device={device} />);
+  render(<Host api={api} mentions={mentions} device={device} isOpen={isOpen} />);
   await screen.findByRole("textbox");
   return { api, mentions };
 }
@@ -321,5 +337,46 @@ describe("the @ menu: no network", () => {
 
     expect(api.calls).toEqual([]);
     expect(api.previewCalls).toEqual([]);
+  });
+});
+
+// DESIGN.md 3.6 (maintainer 2026-12-07): a session keeps a row for every connection it opened, so
+// a reconnected tab shows twice under one name. The open one comes first; a closed one stays
+// quotable (its record is still there) and says it is closed.
+describe("the @ menu: open and closed connections", () => {
+  const reconnected: ExportSession = {
+    ...session,
+    connections: [
+      { id: "serial:old", kind: "serial", displayName: "COM5", defaultFileName: "a.log" },
+      { id: "ssh:lab", kind: "ssh", displayName: "lab", defaultFileName: "b.log" },
+      { id: "serial:new", kind: "serial", displayName: "COM5", defaultFileName: "c.log" },
+    ],
+  };
+  const api = (): MentionApi => ({ ...spyApi(), list: async () => [reconnected] });
+
+  it("lists the open connections first and marks the closed one", async () => {
+    await mount(api(), "thor", (id) => id !== "serial:old");
+    type("@");
+    await screen.findAllByRole("option");
+
+    expect(optionTexts()).toEqual(["lab", "COM5", "COM5 (closed)"]);
+  });
+
+  it("marks nothing when the window does not say which tabs are open", async () => {
+    await mount(api());
+    type("@");
+    await screen.findAllByRole("option");
+
+    expect(optionTexts()).toEqual(["COM5", "lab", "COM5"]);
+  });
+
+  it("still quotes the closed connection", async () => {
+    const mentions = api();
+    await mount(mentions, "thor", (id) => id !== "serial:old");
+    await pickConnection(2);
+
+    key("Enter");
+    await waitFor(() => expect((mentions as Spy).tail).toHaveBeenCalled());
+    expect((mentions as Spy).tail.mock.calls[0]?.[1]).toBe("serial:old");
   });
 });

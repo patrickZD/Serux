@@ -98,6 +98,7 @@ export function Composer({
   prefill = null,
   device = null,
   mentionApi = liveMentionApi,
+  connectionOpen,
   attachApi = liveAttachApi,
   panelRef,
   skills = [],
@@ -112,6 +113,8 @@ export function Composer({
   /** The device of the selected tab: `@` quotes this device's connections (T61). */
   device?: string | null;
   mentionApi?: MentionApi;
+  /** Whether a connection still has its tab, for the `@` menu; absent means every one does. */
+  connectionOpen?: (id: string) => boolean;
   /** Picks files and reports files dropped on the panel (DESIGN.md 4.17.5). */
   attachApi?: AttachApi;
   conv: Conversation;
@@ -225,6 +228,7 @@ export function Composer({
   }, [attach.dropping]);
   const mention = useMention({
     api: mentionApi,
+    isOpen: connectionOpen,
     device,
     draft,
     cursor,

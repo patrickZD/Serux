@@ -644,6 +644,7 @@ export function AiPanel(props: AiPanelProps) {
             onSkillsNeeded={refreshSkills}
             device={props.device}
             mentionApi={props.mentionApi}
+            connectionOpen={props.connectionName === undefined ? undefined : (id) => props.connectionName?.(id) != null}
             attachApi={props.attachApi}
             actions={{
               openHistory: setHistoryQuery,

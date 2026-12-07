@@ -69,7 +69,8 @@ function TimeForm({
 function OptionLabel({ option }: { option: MentionOption }) {
   const { t } = useTranslation();
   if (option.kind === "connection") {
-    return <span>{option.name ?? option.id}</span>;
+    const name = option.name ?? option.id;
+    return <span>{option.closed === true ? t("ai.mention.closed", { name }) : name}</span>;
   }
   return <span>{option.kind === "recent" ? t("ai.mention.last", { n: option.lines }) : t("ai.mention.range")}</span>;
 }

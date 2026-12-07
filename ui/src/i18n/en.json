@@ -1128,6 +1128,7 @@
       "noRecord": "This device has no session record to quote yet.",
       "last": "Last {{n}} lines",
       "range": "A time range…",
+      "closed": "{{name}} (closed)",
       "from": "From",
       "to": "To",
       "quote": "Quote",

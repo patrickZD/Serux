@@ -21,6 +21,8 @@ export interface MentionOption {
   lines?: number;
   /** The text of a `connection` row. */
   name?: string;
+  /** A `connection` row whose tab is gone: its record can still be quoted. */
+  closed?: boolean;
 }
 
 type Stage = { step: "connection" } | { step: "how"; connection: string } | { step: "time"; connection: string };
@@ -54,12 +56,20 @@ function useSession(api: MentionApi, device: string | null, open: boolean): Sess
   return found;
 }
 
-function optionsOf(stage: Stage, session: ExportSession | null, query: string): MentionOption[] {
+function optionsOf(
+  stage: Stage,
+  session: ExportSession | null,
+  query: string,
+  isOpen: (id: string) => boolean,
+): MentionOption[] {
   if (stage.step === "connection") {
     const word = query.toLowerCase();
-    return (session?.connections ?? [])
+    // A session keeps a row for every connection it opened, so a reconnected tab appears twice.
+    // The open ones go first; the closed ones stay, since their record is still worth quoting.
+    const rows = (session?.connections ?? [])
       .filter((c) => c.displayName.toLowerCase().includes(word) || c.id.toLowerCase().includes(word))
-      .map((c) => ({ id: c.id, kind: "connection" as const, name: c.displayName }));
+      .map((c) => ({ id: c.id, kind: "connection" as const, name: c.displayName, closed: !isOpen(c.id) }));
+    return [...rows.filter((r) => !r.closed), ...rows.filter((r) => r.closed)];
   }
   const recent = RECENT_PRESETS.map((n) => ({ id: `recent-${n}`, kind: "recent" as const, lines: n }));
   return [...recent, { id: "range", kind: "range" as const }];
@@ -78,8 +88,10 @@ export function useMention(o: {
   /** Off while another menu owns the box. */
   enabled: boolean;
   onCard: (card: ReferenceCard, trigger: MentionTrigger) => void;
+  /** Whether a connection still has its tab; absent means every one does. */
+  isOpen?: (connection: string) => boolean;
 }) {
-  const { api, device, draft, cursor, enabled, onCard } = o;
+  const { api, device, draft, cursor, enabled, onCard, isOpen = () => true } = o;
   const [stage, setStage] = useState<Stage>({ step: "connection" });
   const [active, setActive] = useState(0);
   const [closedOn, setClosedOn] = useState<string | null>(null);
@@ -99,7 +111,7 @@ export function useMention(o: {
   }, [none]);
 
   const session = sessions.state === "ready" ? sessions.session : null;
-  const options = optionsOf(stage, session, stage.step === "connection" ? (trigger?.query ?? "") : "");
+  const options = optionsOf(stage, session, stage.step === "connection" ? (trigger?.query ?? "") : "", isOpen);
   const at = Math.min(active, Math.max(options.length - 1, 0));
   const current: MentionOption | undefined = options[at];
 
