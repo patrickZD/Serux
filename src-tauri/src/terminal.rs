@@ -248,7 +248,16 @@ impl Session {
         };
         let mut fold = self.fold.lock().unwrap_or_else(PoisonError::into_inner);
         match fold.as_mut() {
-            Some(fold) if text => fold.apply(&shown),
+            Some(f) if text => {
+                let result = f.apply(&shown);
+                // The fold saw the end marker or was finished by end_fold: the
+                // display task has caught up with the execution task and the
+                // fold can be dropped.
+                if f.is_done() {
+                    *fold = None;
+                }
+                result
+            }
             _ => shown,
         }
     }
@@ -264,15 +273,15 @@ impl Session {
         true
     }
 
-    /// The action is over. Returns what the fold still held back (an echo that
-    /// never completed), for the caller to show; empty when it ended normally.
+    /// The action is over. The fold stays alive so the display task can still
+    /// process queued bytes through it — `show` removes the fold once
+    /// `is_done()` returns true (the end marker was seen) or the next
+    /// `begin_fold` replaces it. Returns empty: the held bytes stay in the fold
+    /// and are processed when the display task catches up.
     pub fn end_fold(&self) -> Vec<u8> {
-        self.fold
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-            .map(|mut f| f.finish())
-            .unwrap_or_default()
+        // Do not call finish() here: it would set phase=Off and let pending
+        // end-marker bytes in the batcher pass through unfolded (race).
+        Vec::new()
     }
 }
 

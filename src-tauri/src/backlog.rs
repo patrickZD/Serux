@@ -20,7 +20,11 @@ pub const BACKLOG_BYTES: usize = 256 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Piece {
     pub ts: OffsetDateTime,
+    /// Raw bytes from the device (RL-16).
     pub bytes: Vec<u8>,
+    /// What the window showed for these bytes (fold applied, view filtered).
+    /// Empty when nothing was shown (e.g. a closed batch).
+    pub display: Vec<u8>,
 }
 
 /// What the new window is given: the pieces still held, in arrival order, and
@@ -53,20 +57,24 @@ impl Ring {
     /// Add bytes at the end. Empty input is ignored. If the total would pass the
     /// limit, the oldest bytes are dropped, cutting a piece in two if need be,
     /// and the ring remembers that it lost some.
-    pub fn push(&mut self, ts: OffsetDateTime, bytes: &[u8]) {
+    pub fn push(&mut self, ts: OffsetDateTime, bytes: &[u8], display: &[u8]) {
         if bytes.is_empty() {
             return;
         }
         // A single piece bigger than the whole ring keeps only its tail.
-        let bytes = if bytes.len() > self.limit {
+        let (bytes, display) = if bytes.len() > self.limit {
             self.truncated = true;
-            &bytes[bytes.len() - self.limit..]
+            let skip = bytes.len() - self.limit;
+            // The display bytes no longer correspond to the truncated raw
+            // bytes, so clear them; reattach will fall back to render(raw).
+            (&bytes[skip..], &[] as &[u8])
         } else {
-            bytes
+            (bytes, display)
         };
         self.pieces.push_back(Piece {
             ts,
             bytes: bytes.to_vec(),
+            display: display.to_vec(),
         });
         self.held += bytes.len();
         self.evict();
@@ -84,6 +92,9 @@ impl Ring {
                 self.pieces.pop_front();
             } else {
                 front.bytes.drain(..over);
+                // The display bytes no longer correspond to the truncated raw
+                // bytes; clear them so the window re-renders from raw instead.
+                front.display.clear();
                 self.held -= over;
             }
         }
@@ -133,8 +144,8 @@ mod tests {
     fn it_keeps_what_was_pushed_in_arrival_order_with_each_time() {
         let mut ring = Ring::new(100);
 
-        ring.push(at(1), b"one ");
-        ring.push(at(2), b"two");
+        ring.push(at(1), b"one ", b"one ");
+        ring.push(at(2), b"two", b"two");
 
         let got = ring.snapshot();
         assert_eq!(joined(&got), b"one two");
@@ -155,7 +166,7 @@ mod tests {
     fn empty_input_is_not_stored() {
         let mut ring = Ring::new(10);
 
-        ring.push(at(1), b"");
+        ring.push(at(1), b"", b"");
 
         assert!(ring.snapshot().pieces.is_empty());
     }
@@ -165,7 +176,7 @@ mod tests {
         let mut ring = Ring::new(10);
 
         for i in 0..50u8 {
-            ring.push(at(i % 59), &[i; 3]);
+            ring.push(at(i % 59), &[i; 3], &[i; 3]);
         }
 
         assert!(ring.len() <= 10);
@@ -176,8 +187,8 @@ mod tests {
     fn when_full_the_oldest_bytes_go_and_the_newest_stay() {
         let mut ring = Ring::new(6);
 
-        ring.push(at(1), b"AAAA");
-        ring.push(at(2), b"BBBB");
+        ring.push(at(1), b"AAAA", b"AAAA");
+        ring.push(at(2), b"BBBB", b"BBBB");
 
         let got = ring.snapshot();
         assert_eq!(joined(&got), b"AABBBB");
@@ -191,7 +202,7 @@ mod tests {
     fn a_piece_is_cut_where_the_limit_falls_and_keeps_its_time() {
         let mut ring = Ring::new(5);
 
-        ring.push(at(1), b"abcdef"); // bigger than the ring: only the tail stays
+        ring.push(at(1), b"abcdef", b"abcdef"); // bigger than the ring: only the tail stays
 
         let got = ring.snapshot();
         assert_eq!(joined(&got), b"bcdef");
@@ -202,9 +213,9 @@ mod tests {
     #[test]
     fn cutting_the_front_piece_keeps_the_time_of_what_remains() {
         let mut ring = Ring::new(6);
-        ring.push(at(1), b"1234");
-        ring.push(at(2), b"56");
-        ring.push(at(3), b"78");
+        ring.push(at(1), b"1234", b"1234");
+        ring.push(at(2), b"56", b"56");
+        ring.push(at(3), b"78", b"78");
 
         let got = ring.snapshot();
 
@@ -221,17 +232,17 @@ mod tests {
     fn it_is_not_truncated_until_something_is_actually_dropped() {
         let mut ring = Ring::new(4);
 
-        ring.push(at(1), b"abcd");
+        ring.push(at(1), b"abcd", b"abcd");
 
         assert!(!ring.snapshot().truncated, "exactly full is not a loss");
-        ring.push(at(2), b"e");
+        ring.push(at(2), b"e", b"e");
         assert!(ring.snapshot().truncated);
     }
 
     #[test]
     fn asking_does_not_empty_it_so_a_second_reload_sees_the_same_history() {
         let mut ring = Ring::new(100);
-        ring.push(at(1), b"history");
+        ring.push(at(1), b"history", b"history");
 
         let first = ring.snapshot();
         let second = ring.snapshot();
@@ -245,7 +256,7 @@ mod tests {
         let mut ring = Ring::new(100);
         let raw = [0x00, 0xff, 0xfe, 0x80, b'a', 0x1b, b'[', b'2', b'J'];
 
-        ring.push(at(1), &raw);
+        ring.push(at(1), &raw, &raw);
 
         assert_eq!(joined(&ring.snapshot()), raw);
     }
@@ -254,7 +265,11 @@ mod tests {
     fn the_default_limit_is_the_documented_one() {
         assert_eq!(BACKLOG_BYTES, 256 * 1024);
         let mut ring = Ring::default();
-        ring.push(at(1), &vec![7u8; BACKLOG_BYTES + 10]);
+        ring.push(
+            at(1),
+            &vec![7u8; BACKLOG_BYTES + 10],
+            &vec![7u8; BACKLOG_BYTES + 10],
+        );
 
         assert_eq!(ring.len(), BACKLOG_BYTES);
     }

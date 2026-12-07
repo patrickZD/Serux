@@ -229,11 +229,15 @@ impl SentinelFold {
                 self.held.push(b);
             } else {
                 // Echo matching failed (e.g. the terminal truncated or rewrote
-                // the long command). Stay at pos 0 and keep buffering so the
-                // full line is judged at the next newline; a garbled echo that
-                // contains the nonce must be suppressed as one piece.
-                self.held.push(b);
-                self.pos = 0;
+                // the long command). Fall back to scanning for sentinel markers
+                // so they never leak to the display.
+                let held = std::mem::take(&mut self.held);
+                if !is_garbled_echo(&held, &self.nonce) {
+                    self.shown(&held, out);
+                    self.shown(&[b], out);
+                }
+                self.phase = Phase::Fallback;
+                return &rest[i + 1..];
             }
         }
         &rest[rest.len()..]

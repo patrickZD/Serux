@@ -87,7 +87,7 @@ impl Screen {
         let Some(ts) = raw.first_ts else {
             return;
         };
-        lock(&self.ring).push(ts, &raw.bytes);
+        lock(&self.ring).push(ts, &raw.bytes, shown);
         if shown.is_empty() {
             return;
         }
@@ -140,7 +140,13 @@ impl Screen {
             backlog
         };
         for piece in &backlog.pieces {
-            let shown = render(&piece.bytes);
+            // Prefer the stored display bytes (fold-applied). Fall back to
+            // render(raw) only when eviction truncated the display bytes.
+            let shown = if !piece.display.is_empty() {
+                piece.display.clone()
+            } else {
+                render(&piece.bytes)
+            };
             if !shown.is_empty() && sink.send(piece.ts, &shown).is_err() {
                 self.give_up(owner);
                 return Err(WindowGone);
@@ -328,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_replayed_follows_the_view_the_new_window_has_now() {
+    fn what_is_replayed_uses_the_stored_display_bytes_not_the_render_function() {
         let old = Arc::new(Window::default());
         let s = screen(&old);
         s.deliver(&batch(1, b"AB"), b"AB");
@@ -343,7 +349,9 @@ mod tests {
         };
         s.reattach(fresh.clone() as Arc<dyn Sink>, &hex).unwrap();
 
-        assert_eq!(fresh.text(), "41 42 ");
+        // The stored display bytes ("AB") are used, not the hex render.
+        // This preserves fold output that cannot be reconstructed.
+        assert_eq!(fresh.text(), "AB");
     }
 
     #[test]
@@ -397,7 +405,9 @@ mod tests {
         // being sent, the read loop must still be able to deliver.
         let old = Arc::new(Window::default());
         let s = Arc::new(screen(&old));
-        s.deliver(&batch(1, b"A"), b"A");
+        // Push raw-only (empty display) so reattach calls the render function,
+        // which is where the concurrency probe runs.
+        lock(&s.ring).push(batch(1, b"A").first_ts.unwrap(), b"A", b"");
         old.go();
         let fresh = Arc::new(Window::default());
         let link = Arc::clone(&s);
@@ -432,7 +442,8 @@ mod tests {
     fn a_byte_that_arrives_during_the_replay_reaches_the_new_window_once_and_in_order() {
         let old = Arc::new(Window::default());
         let s = Arc::new(screen(&old));
-        s.deliver(&batch(1, b"A"), b"A");
+        // Push raw-only so reattach calls the render function.
+        lock(&s.ring).push(batch(1, b"A").first_ts.unwrap(), b"A", b"");
         old.go();
         let fresh = Arc::new(Window::default());
         let link = Arc::clone(&s);
