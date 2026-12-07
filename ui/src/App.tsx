@@ -12,6 +12,7 @@ import { findChat } from "./ai/findChat";
 import { resumeMessage } from "./ai/history";
 import { reopenChat } from "./ai/reopenChat";
 import { useReferences } from "./ai/useReferences";
+import { useRevealOnWaiting } from "./ai/useRevealOnWaiting";
 import { conversationResume, liveAiApi, type ConvKey } from "./ai/api";
 import { createConversationStore, tabMarks } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
@@ -673,6 +674,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   );
   const shownKey = aiConversationKey(selectedTab);
   aiKey.current = shownKey;
+  // A card that waits for the person opens a folded sidebar: the approve button is only there
+  // (DESIGN.md 3.6, AC-226).
+  useRevealOnWaiting(aiStore, shownKey, () => setAiCollapsed(false));
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
   const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
   // The inline chat under a terminal selection: one for the window, a conversation of its
