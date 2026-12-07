@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Reference } from "./api";
 
+import { Icon } from "../theme/Icon";
 import { useDraggable } from "../theme/useDraggable";
 
 /**
@@ -121,6 +122,9 @@ export function ImagePreview({
       >
         <div className="srx-nf__hd" {...drag.handleProps}>
           <h2>{name}</h2>
+          <button type="button" className="srx-nf__x" autoFocus onClick={onClose} aria-label={t("ref.image.close")}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
         <div className="srx-nf__bd srx-imgprev__bd">
           {image.state === "ready" ? (
@@ -128,11 +132,6 @@ export function ImagePreview({
           ) : (
             <span className="srx-ref__gone">{t("ref.image.gone")}</span>
           )}
-        </div>
-        <div className="srx-nf__ft">
-          <button type="button" autoFocus onClick={onClose}>
-            {t("ref.image.close")}
-          </button>
         </div>
       </div>
     </div>
