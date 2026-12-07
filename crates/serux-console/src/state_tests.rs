@@ -182,3 +182,44 @@ fn state_the_nine_states_use_the_names_of_the_design() {
         assert_eq!(state.as_str(), name);
     }
 }
+
+/// Session 20261207-032330: after login the board prints async kernel driver lines
+/// (wlan, cnss). The state must stay shell_idle, not flip to busy.
+#[test]
+fn state_async_kernel_lines_after_a_prompt_stay_idle() {
+    let mut m = machine();
+    // Arrive at the prompt.
+    m.feed(b"user@ms-1826:~$ ", 0);
+    assert_eq!(m.state(), ConsoleState::ShellIdle);
+    // Async wlan driver line arrives on the same screen line as the prompt.
+    m.feed(
+        b"[ 2090.764768] [schedu][0x7c9e7bd4][01:35:24.902571] wlan: [2039:E:QDF]\r\n",
+        100,
+    );
+    assert_eq!(
+        m.state(),
+        ConsoleState::ShellIdle,
+        "one kernel line must not flip idle to busy"
+    );
+    // Multiple lines in one chunk.
+    m.feed(
+        b"[   17.450299] cnss: mhi_reg_write_remap ioaddr 00000000da58851b\r\n\
+          [   17.450301] cnss: mhi_reg_write_remap ioaddr 00000000da58851b\r\n",
+        200,
+    );
+    assert_eq!(
+        m.state(),
+        ConsoleState::ShellIdle,
+        "multiple kernel lines must not flip idle to busy"
+    );
+}
+
+/// A real command output after the prompt is still detected as busy.
+#[test]
+fn state_non_kernel_output_after_prompt_is_busy() {
+    let mut m = machine();
+    m.feed(b"user@ms-1826:~$ ", 0);
+    assert_eq!(m.state(), ConsoleState::ShellIdle);
+    m.feed(b"some command output\r\n", 100);
+    assert_eq!(m.state(), ConsoleState::Busy);
+}

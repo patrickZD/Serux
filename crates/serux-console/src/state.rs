@@ -117,6 +117,12 @@ struct Seen {
     arrived: bool,
     boot_line: bool,
     left_alt: bool,
+    /// Every completed line in this chunk matched the kernel timestamp pattern.
+    /// When true and ShellIdle, the output is async driver noise rather than a
+    /// running command, so the state stays idle instead of flipping to Busy.
+    only_kernel_noise: bool,
+    /// At least one line was completed in this chunk (the flag is meaningful).
+    any_line_done: bool,
 }
 
 impl StateMachine {
@@ -236,8 +242,23 @@ impl StateMachine {
         match b {
             b'\n' => {
                 let line = String::from_utf8_lossy(&self.line).into_owned();
-                if self.profile.is_boot_line(&line) {
+                let is_kernel = self.profile.is_boot_line(&line);
+                if is_kernel {
                     seen.boot_line = true;
+                }
+                // A kernel timestamp line may be appended to a prompt on the
+                // same screen line (the device prints it without a leading \n),
+                // so `is_boot_line` (anchored at ^) does not match. Use a
+                // broader contains-check for the idle-retention logic only.
+                let has_kernel_ts = is_kernel || contains_kernel_timestamp(&line);
+                // Track whether all completed lines are kernel timestamp noise.
+                if seen.any_line_done {
+                    if !has_kernel_ts {
+                        seen.only_kernel_noise = false;
+                    }
+                } else {
+                    seen.only_kernel_noise = has_kernel_ts;
+                    seen.any_line_done = true;
                 }
                 self.line.clear();
                 self.cr_pending = false;
@@ -290,6 +311,17 @@ impl StateMachine {
         if seen.left_alt {
             return Busy;
         }
+        // Async kernel driver lines (e.g. wlan, cnss) can arrive at any time on
+        // embedded boards. When every completed line in this chunk matched the
+        // kernel timestamp pattern and the line buffer is empty or still building
+        // another kernel line, the shell is still idle — no command is running.
+        if self.state == ConsoleState::ShellIdle
+            && seen.only_kernel_noise
+            && seen.any_line_done
+            && (self.line.is_empty() || self.line_looks_kernel())
+        {
+            return ConsoleState::ShellIdle;
+        }
         match self.state {
             // Output after a prompt, a login or a pager: something is running.
             ConsoleState::ShellIdle
@@ -304,6 +336,49 @@ impl StateMachine {
             state => state,
         }
     }
+
+    /// The incomplete line buffer starts with `[` followed by optional spaces
+    /// and a digit — the prefix of a kernel timestamp like `[ 2090.76`.
+    fn line_looks_kernel(&self) -> bool {
+        let trimmed = self.line.iter().skip_while(|&&b| b == b'[' || b == b' ');
+        matches!(self.line.first(), Some(b'['))
+            && trimmed.clone().next().is_some_and(|b| b.is_ascii_digit())
+    }
+}
+
+/// A line contains a kernel timestamp like `[ 2090.764768]` somewhere in it.
+/// Used only by the idle-retention logic so a prompt line followed by async
+/// kernel output is not mistaken for a running command.
+fn contains_kernel_timestamp(line: &str) -> bool {
+    // Look for `[` whitespace* digits `.` digits `]` anywhere in the line.
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'[' {
+            let mut j = i + 1;
+            // Skip spaces.
+            while j < bytes.len() && bytes[j] == b' ' {
+                j += 1;
+            }
+            // Need at least one digit, then `.`, then at least one digit, then `]`.
+            let d_start = j;
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > d_start && j < bytes.len() && bytes[j] == b'.' {
+                j += 1;
+                let f_start = j;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    j += 1;
+                }
+                if j > f_start && j < bytes.len() && bytes[j] == b']' {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// `pending` characters on the line, after a person sent `bytes`.
