@@ -189,7 +189,15 @@ export function useHistoryList({ api, device, query, pageSize }: Params): Histor
           if (requestId !== latest.current || page.cancelled) {
             return;
           }
-          setItems((old) => (append ? [...old, ...page.items] : page.items));
+          setItems((old) => {
+            if (!append) return page.items;
+            // A conversation created between pages can shift the cursor, producing
+            // an item the previous page already carried. Deduplicate by id so the
+            // list never hands React two children with the same key.
+            const seen = new Set(old.map((x) => x.id));
+            const fresh = page.items.filter((x) => !seen.has(x.id));
+            return [...old, ...fresh];
+          });
           setNext(page.nextCursor);
           setPartial(page.partial);
           setFailed(false);
