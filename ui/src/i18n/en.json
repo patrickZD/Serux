@@ -675,6 +675,7 @@
   },
   "endpoints": {
     "listLabel": "Model endpoints",
+    "search": "Search endpoints…",
     "intro": "Where the AI gets its answers. A key is kept in the system credential store and is never shown again.",
     "empty": "No endpoints yet. Add one to use the AI.",
     "loading": "Reading the endpoint settings…",

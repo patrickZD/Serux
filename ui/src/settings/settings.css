@@ -395,6 +395,28 @@
 }
 
 /* Model endpoints (T52). Theme variables only. */
+.srx-ep__search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  margin: 0 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: 4px;
+}
+
+.srx-ep__search::placeholder {
+  color: var(--srx-fg-muted);
+}
+
+.srx-ep__search:focus-visible {
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
+}
+
 .srx-ep__list {
   display: flex;
   flex-direction: column;
@@ -402,6 +424,8 @@
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
 .srx-ep__row {

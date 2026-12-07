@@ -1,7 +1,7 @@
 import "./search.css";
 
 import { endpointReason } from "./endpointReason";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -201,6 +201,65 @@ function Row({
   );
 }
 
+interface EndpointSearchActions {
+  test: (id: string) => void;
+  edit: (ep: EndpointView) => void;
+  makeDefault: (id: string) => void;
+  ask: (id: string) => void;
+  keep: () => void;
+  remove: (id: string) => void;
+}
+
+/** The endpoint list with a search input and a scrollable container. */
+function EndpointSearch({ endpoints, tests, asking, actions }: {
+  endpoints: readonly EndpointView[];
+  tests: Record<string, TestState>;
+  asking: string | null;
+  actions: EndpointSearchActions;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    if (query === "") return endpoints;
+    const q = query.toLowerCase();
+    return endpoints.filter(
+      (e) => e.name.toLowerCase().includes(q) || e.model.toLowerCase().includes(q)
+        || (e.baseUrl ?? "").toLowerCase().includes(q),
+    );
+  }, [endpoints, query]);
+  return (
+    <>
+      {endpoints.length > 4 && (
+        <input
+          type="text"
+          className="srx-ep__search"
+          placeholder={t("endpoints.search")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      <ul className="srx-ep__list" aria-label={t("endpoints.listLabel")}>
+        {filtered.map((endpoint) => (
+          <Row
+            key={endpoint.id}
+            endpoint={endpoint}
+            state={tests[endpoint.id] ?? IDLE}
+            asking={asking === endpoint.id}
+            actions={{
+              test: () => void actions.test(endpoint.id),
+              edit: () => actions.edit(endpoint),
+              makeDefault: () => void actions.makeDefault(endpoint.id),
+              ask: () => actions.ask(endpoint.id),
+              keep: actions.keep,
+              remove: () => actions.remove(endpoint.id),
+            }}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /**
  * The "model endpoints" part of the settings (DESIGN.md 4.10.3, T52): a list, an
  * add and edit form, delete with a question, default, and test connection. All
@@ -294,6 +353,9 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
       />
     );
   }
+
+  const all = list?.endpoints ?? [];
+
   return (
     <div className="srx-ep">
       {(failure !== null || list?.problem) && (
@@ -303,36 +365,22 @@ export function Endpoints({ api }: { api: EndpointsApi }) {
             : t("endpoints.errors.fileProblem", { message: list?.problem ?? "" })}
         </p>
       )}
-      {list !== null && list.endpoints.length === 0 && (
+      {list !== null && all.length === 0 && (
         <>
           <p className="srx-set__soon">{t("endpoints.empty")}</p>
           <PlatformHint />
         </>
       )}
-      <ul className="srx-ep__list" aria-label={t("endpoints.listLabel")}>
-        {(list?.endpoints ?? []).map((endpoint) => (
-          <Row
-            key={endpoint.id}
-            endpoint={endpoint}
-            state={tests[endpoint.id] ?? IDLE}
-            asking={asking === endpoint.id}
-            actions={{
-              test: () => void runTest(endpoint.id),
-              edit: () => {
-                setFormFailure(null);
-                setEditing(endpoint);
-              },
-              makeDefault: () => void attempt(() => apiRef.current.setDefault(endpoint.id)),
-              ask: () => setAsking(endpoint.id),
-              keep: () => setAsking(null),
-              remove: () => {
-                setAsking(null);
-                void attempt(() => apiRef.current.remove(endpoint.id));
-              },
-            }}
-          />
-        ))}
-      </ul>
+      {all.length > 0 && (
+        <EndpointSearch endpoints={all} tests={tests} asking={asking} actions={{
+          test: runTest,
+          edit: (ep) => { setFormFailure(null); setEditing(ep); },
+          makeDefault: (id) => void attempt(() => apiRef.current.setDefault(id)),
+          ask: setAsking,
+          keep: () => setAsking(null),
+          remove: (id) => { setAsking(null); void attempt(() => apiRef.current.remove(id)); },
+        }} />
+      )}
       <button
         type="button"
         className="srx-ws__btn srx-ws__btn--pri"
