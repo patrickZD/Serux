@@ -335,3 +335,65 @@ fn probe_user_paste_garbled_echo_split_in_small_chunks() {
     println!("PROBE2: {got:?}");
     assert!(!got.contains("__SRX_"), "leak: {got:?}");
 }
+
+/// Session 20261207-032330: the terminal truncated a long wrapped command's echo.
+/// The fold must hide both sentinel markers even when the echo is fully garbled.
+/// The user reported seeing `__SRX_B_` and partial `__SRX_E_` in the terminal.
+#[test]
+fn fold_long_garbled_echo_hides_markers_and_shows_output() {
+    let cmd = "for i in /sys/class/net/*; do echo $(basename $i) $(cat $i/operstate) $(cat $i/carrier 2>&1); done";
+    let f = fold(cmd);
+
+    // The terminal only shows the tail of the wrapped line (garbled echo).
+    // The `\n` in the printf argument is a literal backslash-n on screen.
+    let garbled = format!("$i/carrier 2>&1); done; printf '\\n__SRX_E_%s_%d__\\n' {NONCE} $?\r\n");
+    let begin = format!("\r\n__SRX_B_{NONCE}__\r\n");
+    let output = "eth0 down carrier=0\r\neth1 down carrier=0\r\n";
+    let end = format!("__SRX_E_{NONCE}_0__\r\n");
+    let prompt = "user@ms-1826:~$ ";
+
+    let mut all = Vec::new();
+    all.extend_from_slice(garbled.as_bytes());
+    all.extend_from_slice(begin.as_bytes());
+    all.extend_from_slice(output.as_bytes());
+    all.extend_from_slice(end.as_bytes());
+    all.extend_from_slice(prompt.as_bytes());
+
+    let got = shown(f, &[&all]);
+
+    assert!(!got.contains("__SRX_B_"), "begin marker leaked: {got:?}");
+    assert!(!got.contains("__SRX_E_"), "end marker leaked: {got:?}");
+    assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
+    assert!(
+        got.contains("eth0 down carrier=0"),
+        "output missing: {got:?}"
+    );
+    assert!(got.contains("user@ms-1826:~$ "), "prompt missing: {got:?}");
+}
+
+/// Same scenario but bytes arrive in small serial-port-sized chunks.
+#[test]
+fn fold_long_garbled_echo_chunked_hides_markers() {
+    let cmd = "for i in /sys/class/net/*; do echo $(basename $i) $(cat $i/operstate) $(cat $i/carrier 2>&1); done";
+    let f = fold(cmd);
+
+    let garbled = format!("$i/carrier 2>&1); done; printf '\\n__SRX_E_%s_%d__\\n' {NONCE} $?\r\n");
+    let begin = format!("\r\n__SRX_B_{NONCE}__\r\n");
+    let output = "eth0 down carrier=0\r\n";
+    let end = format!("__SRX_E_{NONCE}_0__\r\n");
+    let prompt = "user@ms-1826:~$ ";
+
+    let mut all = Vec::new();
+    all.extend_from_slice(garbled.as_bytes());
+    all.extend_from_slice(begin.as_bytes());
+    all.extend_from_slice(output.as_bytes());
+    all.extend_from_slice(end.as_bytes());
+    all.extend_from_slice(prompt.as_bytes());
+
+    let chunks: Vec<&[u8]> = all.chunks(11).collect();
+    let got = shown(f, &chunks);
+
+    assert!(!got.contains("__SRX_B_"), "begin marker leaked: {got:?}");
+    assert!(!got.contains("__SRX_E_"), "end marker leaked: {got:?}");
+    assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
+}

@@ -106,9 +106,8 @@ pub struct SentinelFold {
     held: Vec<u8>,
     /// The last byte shown ended a line (or nothing has been shown yet).
     at_line_start: bool,
-    /// The current line while the echo has not started matching, so a marker
-    /// split across reads is still seen whole.
-    line: Vec<u8>,
+    /// The nonce used in sentinel markers, extracted from `begin`.
+    nonce: Vec<u8>,
 }
 
 impl SentinelFold {
@@ -146,7 +145,7 @@ impl SentinelFold {
             esc: Esc::None,
             held: Vec::new(),
             at_line_start: true,
-            line: Vec::new(),
+            nonce: nonce.as_bytes().to_vec(),
         })
     }
 
@@ -189,28 +188,31 @@ impl SentinelFold {
                 self.esc = self.esc.next(b);
             } else if self.pos == 0 && b != self.wire[0] {
                 // Not the echo yet: something the device printed on its own.
-                // If we see the begin marker while still at pos 0, the echo
-                // was completely garbled; fall back to marker scanning.
-                // The marker may be split across reads, so the current line is
-                // judged from the bytes since its start, not from this chunk.
-                self.line.push(b);
+                // Buffer the whole line so garbled echo text (which contains
+                // literal marker patterns from the printf arguments) is never
+                // shown to the person. At the newline the line is judged:
+                // - contains the nonce → garbled echo, suppress;
+                // - matches the begin marker → enter Fallback;
+                // - otherwise → show it as device output.
+                self.held.push(b);
                 if b == b'\n' {
-                    self.line.clear();
-                } else if self.begin.starts_with(strip_breaks(&self.line)) {
-                    // Could still become the begin marker line: keep holding it.
-                    if strip_breaks(&self.line) == self.begin.as_slice() {
+                    let body = strip_breaks(&self.held);
+                    if body == self.begin.as_slice() {
+                        // The begin marker arrived before any echo: Fallback.
                         self.phase = Phase::Fallback;
-                        self.held = std::mem::take(&mut self.line);
+                        return &rest[i + 1..];
+                    } else if is_garbled_echo(&self.held, &self.nonce) {
+                        // Garbled echo line — suppress entirely.
+                        self.held.clear();
+                    } else {
+                        // Not an echo, not a marker: show and enter Fallback
+                        // so sentinel markers in subsequent lines are hidden.
+                        let held = std::mem::take(&mut self.held);
+                        self.shown(&held, out);
+                        self.phase = Phase::Fallback;
                         return &rest[i + 1..];
                     }
-                    self.held.push(b);
-                    continue;
                 }
-                if !self.held.is_empty() {
-                    let held = std::mem::take(&mut self.held);
-                    self.shown(&held, out);
-                }
-                self.shown(&[b], out);
             } else if b == 0x1b {
                 self.held.push(b);
                 self.esc = Esc::Start;
@@ -227,13 +229,11 @@ impl SentinelFold {
                 self.held.push(b);
             } else {
                 // Echo matching failed (e.g. the terminal truncated or rewrote
-                // the long command). Fall back to scanning for sentinel markers
-                // so they never leak to the display.
-                let held = std::mem::take(&mut self.held);
-                self.shown(&held, out);
-                self.shown(&[b], out);
-                self.phase = Phase::Fallback;
-                return &rest[i + 1..];
+                // the long command). Stay at pos 0 and keep buffering so the
+                // full line is judged at the next newline; a garbled echo that
+                // contains the nonce must be suppressed as one piece.
+                self.held.push(b);
+                self.pos = 0;
             }
         }
         &rest[rest.len()..]
@@ -364,9 +364,14 @@ impl SentinelFold {
                 if self.begin.starts_with(line_start) || self.end_head.starts_with(line_start) {
                     break;
                 }
-                // Not a marker prefix — flush everything.
-                let held = std::mem::take(&mut self.held);
-                self.shown(&held, out);
+                // Not a marker prefix — flush everything unless it is a
+                // garbled echo fragment containing our nonce.
+                if !is_garbled_echo(&self.held, &self.nonce) {
+                    let held = std::mem::take(&mut self.held);
+                    self.shown(&held, out);
+                } else {
+                    self.held.clear();
+                }
                 break;
             };
             // Complete line including the \n.
@@ -393,6 +398,10 @@ impl SentinelFold {
             } else if body.starts_with(self.end_head.as_slice()) && self.could_be_marker(body) {
                 // Partial end marker — keep holding.
                 break;
+            } else if is_garbled_echo(&line, &self.nonce) {
+                // Garbled echo fragment — suppress it so marker-like text
+                // from the printf arguments does not leak to the window.
+                self.held.drain(..line_end);
             } else {
                 // Normal output line — show it.
                 let chunk: Vec<u8> = self.held.drain(..line_end).collect();
@@ -432,4 +441,20 @@ fn strip_breaks(s: &[u8]) -> &[u8] {
         Some(i) => &s[i..],
         None => &[],
     }
+}
+
+/// Whether `haystack` contains `needle` as a contiguous subsequence.
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// A line is a garbled echo fragment when it contains the nonce alongside
+/// printf-related text (`printf` or `%s` or `%d`), because the terminal echoed
+/// the wrapped command line back. A bare marker line `__SRX_E_<nonce>_0__` is
+/// NOT a garbled echo — it is either a real marker or device output.
+fn is_garbled_echo(line: &[u8], nonce: &[u8]) -> bool {
+    contains_bytes(line, nonce) && (contains_bytes(line, b"printf") || contains_bytes(line, b"%s"))
 }
