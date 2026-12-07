@@ -9,7 +9,6 @@ import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
 import { TodoList, useTodoOrder } from "./TodoList";
-import { LiveTimeline } from "./LiveTimeline";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
 import { liveAttachApi, type AttachApi } from "./attachApi";
@@ -612,14 +611,6 @@ export function AiPanel(props: AiPanelProps) {
                 todos={orderedTodos}
                 onExecute={handleExecuteTodo}
                 onReorder={reorderTodos}
-              />
-              <LiveTimeline
-                items={conv.chat?.items ?? []}
-                awaiting={approvals.awaitingCalls}
-                risks={risks}
-                onJumpChat={jumpToStep}
-                onCopy={(command) => void navigator.clipboard?.writeText(command)}
-                onJumpTerminal={terminalJump}
               />
             </CurrentTaskRow>
           )}
