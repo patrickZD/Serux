@@ -77,6 +77,68 @@ describe("conversation store", () => {
     expect(store.get("B").chat?.items).toEqual([user(1, "from B")]);
   });
 
+  // The sender line shows time and model of every item the window saw arrive. A resync (a lost
+  // event) rebuilds the chat from a snapshot, which has neither; items the window never saw live
+  // must still get a time and the model of the turn, not role-only text.
+  it("a_resync_keeps_time_and_model_and_stamps_items_it_never_saw_live", async () => {
+    const { api, store } = await twoKeys();
+    api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "model-x" }, "A");
+    api.emit({ type: "item_completed", item: user(2, "seen live") }, "A");
+    const seen = store.get("A").chat?.meta[2];
+    expect(seen?.at).toEqual(expect.any(Number));
+    api.setSnapshot(
+      blankSnapshot({
+        conversation: "ca",
+        seq: 20,
+        phase: "streaming",
+        items: [user(1, "from A"), user(2, "seen live"), user(3, "missed in the gap")],
+      }),
+      "A",
+    );
+
+    api.emitRaw({ seq: 9, conversation: "ca", type: "reset" }, "A");
+
+    await vi.waitFor(() => expect(store.get("A").chat?.items).toHaveLength(3));
+    const meta = store.get("A").chat?.meta;
+    expect(meta?.[2]).toEqual(seen);
+    expect(meta?.[3]?.at).toEqual(expect.any(Number));
+  });
+
+  // The model switched to another protocol and the person sends: the backend replays the open
+  // conversation (`reset`, `conversation_changed`, its items, a notice), then the new message,
+  // the answer and the call that waits for approval. All of it must show, with time and model.
+  it("a_send_after_a_cross_protocol_switch_shows_the_message_and_the_answer", async () => {
+    const { api, store } = await twoKeys();
+    api.emit({ type: "reset" }, "A");
+    api.emit({ type: "conversation_changed", id: "ca2" }, "A");
+    api.emit({ type: "item_completed", item: user(1, "from A") }, "A");
+    api.emit({ type: "item_completed", item: { kind: "notice", itemId: 2, notice: "switched", text: "haiku" } }, "A");
+    api.emit({ type: "turn_started", turn: 1, endpoint: "e2", model: "claude-haiku-5-5" }, "A");
+    api.emit({ type: "item_completed", item: user(3, "capture the arp") }, "A");
+    api.emit({ type: "item_started", item: { kind: "assistant", itemId: 4, text: "", interrupted: false } }, "A");
+    api.emit({ type: "item_delta", itemId: 4, delta: "I will download tcpdump" }, "A");
+    api.emit({ type: "item_completed", item: { kind: "assistant", itemId: 4, text: "I will download tcpdump", interrupted: false } }, "A");
+
+    const chat = store.get("A").chat;
+    expect(chat?.items.map((x) => x.itemId)).toEqual([1, 2, 3, 4]);
+    expect(chat?.meta[3]?.at).toEqual(expect.any(Number));
+    expect(chat?.meta[4]?.model).toBe("claude-haiku-5-5");
+  });
+
+  // The panel reads `get(key)`, which follows the tab's current chat. A chat the person opens
+  // with "+" must therefore receive its own events where `get` looks, or the list stays empty
+  // while the approval cards (a separate feed) still show.
+  it("a_second_chat_shows_the_items_its_stream_delivers", async () => {
+    const { api, store } = await twoKeys();
+    const handle = await store.openChat("A");
+    expect(store.currentChat("A")).toBe(handle);
+
+    await vi.waitFor(() => expect(store.get("A").chat).not.toBeNull());
+    api.emit({ type: "item_completed", item: user(2, "in the second chat") }, "A");
+
+    expect(store.get("A").chat?.items.map((x) => x.itemId)).toContain(2);
+  });
+
   it("close_detaches_and_calls_ai_close", async () => {
     const { api, store } = await twoKeys();
     store.patch("A", { draft: "half typed" });

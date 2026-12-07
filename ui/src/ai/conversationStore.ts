@@ -169,13 +169,23 @@ export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatSt
     return fresh;
   }
   const meta = { ...fresh.meta };
+  const now = Date.now();
   for (const item of fresh.items) {
+    if (meta[item.itemId] !== undefined) {
+      continue;
+    }
     const old = known.meta[item.itemId];
-    if (old !== undefined && meta[item.itemId] === undefined) {
+    if (old !== undefined) {
       meta[item.itemId] = old;
+    } else {
+      // The window never saw this item arrive: it came in the gap that made it attach again.
+      // The moment of the snapshot is the nearest time it has, and the turn's model is known.
+      const model = item.kind === "user" || item.kind === "notice" ? null : known.turnModel;
+      meta[item.itemId] = { at: now, model };
     }
   }
-  return { ...fresh, meta };
+  // The snapshot has no model of the turn in flight; items that start after it still need one.
+  return { ...fresh, meta, turnModel: known.turnModel };
 }
 
 /** The views by key, and who listens to them. */
@@ -273,12 +283,15 @@ function openStream(
   key: ConvKey,
   on: { resync: () => void; failed: () => void; attached: () => void; replaced: () => void },
   kept: Map<number, readonly ReferenceCard[]>,
+  // Where the chat is kept in the book. A second chat of a tab attaches with the tab's key but
+  // lives in a slot of its own, which is the one the panel reads once the chat is current.
+  slot: ConvKey = key,
 ): Stream {
   const stream: Stream = { live: true, detach: null };
   let ready = false;
   const buffered: AiEvent[] = [];
   const take = (e: AiEvent) => {
-    const cur = book.get(key).chat;
+    const cur = book.get(slot).chat;
     if (!stream.live) {
       return;
     }
@@ -290,11 +303,11 @@ function openStream(
     if (next === "resync") {
       on.resync();
     } else if (next !== cur) {
-      if (book.setChat(key, next)) {
+      if (book.setChat(slot, next)) {
         on.replaced();
       }
       if (e.type === "queue_changed") {
-        giveBack(book, key, e, kept);
+        giveBack(book, slot, e, kept);
       }
     }
   };
@@ -309,9 +322,9 @@ function openStream(
       const first = buffered.reduce<ChatState>((s, e) => {
         const next = applyEvent(s, e);
         return next === "resync" ? s : next;
-      }, withKnownMeta(fromSnapshot(a.snapshot), book.get(key).chat));
+      }, withKnownMeta(fromSnapshot(a.snapshot), book.get(slot).chat));
       ready = true;
-      book.setChat(key, first);
+      book.setChat(slot, first);
       on.attached();
     })
     .catch(on.failed);
@@ -522,6 +535,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
             replaced: () => undefined,
           },
           keptOf(ck),
+          ck,
         );
         streams.set(ck, stream);
       }
