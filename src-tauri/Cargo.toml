@@ -42,6 +42,10 @@ rand = "=0.10.4"
 # side opens it; no capability is granted, so the window cannot call it itself.
 tauri-plugin-dialog = { version = "=2.8.4", default-features = false }
 
+# System information for the status bar host stats (T153, DESIGN.md 3.1.15).
+# MIT licensed. Only serux-app reads it; no AI tool or context carries the data.
+sysinfo = { version = "=0.40.5", default-features = false, features = ["system"] }
+
 # Opens a validated http(s) link in the system browser (ADR-0047). Only the Rust
 # command `open_external_url` calls it; no `opener:*` permission is granted, so
 # the window cannot call the plugin itself.

@@ -6,9 +6,10 @@
 //! this is not that path). The reading sits behind `HostSampler` so tests use a
 //! fake and CI needs no hardware.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+use sysinfo::System;
 
 /// One reading. A field is `None` when that load cannot be read; the window hides
 /// the item then and never shows a made-up 0.
@@ -38,8 +39,8 @@ pub trait HostSampler: Send + Sync {
     fn sample(&self) -> HostSample;
 }
 
-/// Placeholder until the maintainer decides which crate reads the hardware: it
-/// reports nothing, so the window shows no "本机" group.
+/// Placeholder that reports nothing — used only in tests or when sysinfo cannot
+/// be initialised.
 #[derive(Debug, Default)]
 pub struct UnavailableSampler;
 
@@ -49,13 +50,58 @@ impl HostSampler for UnavailableSampler {
     }
 }
 
+/// Reads CPU and memory from `sysinfo::System`. GPU is not covered by sysinfo
+/// so it stays `None` for now (the window hides the item). The `System` is kept
+/// across polls so the second and later readings return a useful CPU average.
+pub struct SysInfoSampler {
+    sys: Mutex<System>,
+}
+
+impl SysInfoSampler {
+    pub fn new() -> Option<Self> {
+        let mut sys = System::new().ok()?;
+        // First refresh seeds the counters; the value is meaningless.
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        Some(Self {
+            sys: Mutex::new(sys),
+        })
+    }
+}
+
+impl HostSampler for SysInfoSampler {
+    fn sample(&self) -> HostSample {
+        let Ok(mut sys) = self.sys.lock() else {
+            return HostSample::default();
+        };
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        let cpu = sys.global_cpu_usage();
+        let total_mem = sys.total_memory();
+        let used_mem = sys.used_memory();
+        let mem_pct = if total_mem > 0 {
+            Some(((used_mem as f64 / total_mem as f64) * 100.0).round() as u8)
+        } else {
+            None
+        };
+        HostSample {
+            cpu_percent: Some(cpu.round() as u8),
+            memory_percent: mem_pct,
+            gpu_percent: None,
+        }
+    }
+}
+
 /// The sampler the window polls, held as Tauri state.
 #[derive(Clone)]
 pub struct HostSamplerState(pub Arc<dyn HostSampler>);
 
 impl Default for HostSamplerState {
     fn default() -> Self {
-        Self(Arc::new(UnavailableSampler))
+        match SysInfoSampler::new() {
+            Some(s) => Self(Arc::new(s)),
+            None => Self(Arc::new(UnavailableSampler)),
+        }
     }
 }
 
