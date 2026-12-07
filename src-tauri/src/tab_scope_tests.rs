@@ -399,7 +399,10 @@ fn rollback_resolves_the_tab_files() {
         Err(CommandError::NotOpen),
         "the general files do not hold it"
     );
-    assert!(tab_of(&r.ai, &key(COM), None).is_err(), "no conversation in COM");
+    assert!(
+        tab_of(&r.ai, &key(COM), None).is_err(),
+        "no conversation in COM"
+    );
 
     let impact = tab.files().checkpoint_impact(&id, &list[1].id).unwrap();
     let reply = run_rollback(tab.files(), &tab.conversation, &id, &list[1].id).unwrap();

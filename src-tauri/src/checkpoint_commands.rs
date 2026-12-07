@@ -72,11 +72,7 @@ pub fn run_rollback(
 /// connection id, none for the general conversation. `chat` selects a specific
 /// chat in the tab (T173); absent means current. A key with no open
 /// conversation is `NotOpen`, as another conversation's id is.
-pub(crate) fn tab_of(
-    ai: &AiState,
-    key: &Key,
-    chat: Option<u32>,
-) -> Result<Arc<Tab>, CommandError> {
+pub(crate) fn tab_of(ai: &AiState, key: &Key, chat: Option<u32>) -> Result<Arc<Tab>, CommandError> {
     ai.tab_or_chat(key, chat).map_err(|_| CommandError::NotOpen)
 }
 

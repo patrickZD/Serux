@@ -8,7 +8,7 @@
 use serux_agent::Phase;
 use serux_llm::Reply;
 
-use super::{key, wait, watch, say, say_and_finish, two_tabs, hang};
+use super::{hang, key, say, say_and_finish, two_tabs, wait, watch};
 // Parent's parent (ai_commands::tests) has the rig helpers.
 use super::super::{answer, completed_turns};
 use crate::conversation_hub::{ChatHandle, Key, MAX_OPEN_CHATS};
@@ -46,9 +46,7 @@ fn chat_id(r: &super::super::Rig, k: &Key, chat: ChatHandle) -> Option<String> {
 #[test]
 fn multi_chat_open_up_to_max() {
     // Need enough replies for all chats if they send.
-    let replies: Vec<Reply> = (0..MAX_OPEN_CHATS + 2)
-        .map(|_| answer())
-        .collect();
+    let replies: Vec<Reply> = (0..MAX_OPEN_CHATS + 2).map(|_| answer()).collect();
     let r = two_tabs(replies);
     let k = key(SSH);
     let _ = watch(&r, &k);

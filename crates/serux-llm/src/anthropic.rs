@@ -66,7 +66,7 @@ impl AnthropicAdapter {
             backoff_base: config.backoff_base,
         })?;
         let url = Url::parse(base.as_str().trim_end_matches('/'))
-        .map_err(|_| LlmError::Protocol("bad base url"))?;
+            .map_err(|_| LlmError::Protocol("bad base url"))?;
         let state = State {
             config,
             url,

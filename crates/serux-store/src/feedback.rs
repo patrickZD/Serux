@@ -190,7 +190,12 @@ mod tests {
 
     #[test]
     fn feedback_check_accepts_every_result_and_a_note_of_the_limit() {
-        for state in ["resolved_full", "resolved_partial", "not_resolved", "off_topic"] {
+        for state in [
+            "resolved_full",
+            "resolved_partial",
+            "not_resolved",
+            "off_topic",
+        ] {
             let mut f = rating(1, state);
             f.note = "x".repeat(NOTE_MAX_CHARS);
             assert_eq!(f.check(), Ok(()), "{state}");
@@ -237,7 +242,8 @@ mod tests {
         assert_eq!(f.check(), Err(Invalid::Tags), "a tag twice");
         f.tags.clear();
         f.note = "two
-lines".to_owned();
+lines"
+            .to_owned();
         assert_eq!(f.check(), Err(Invalid::Note), "a note is one line");
     }
 
@@ -300,8 +306,10 @@ lines".to_owned();
             "endpoint_id": "lab", "model": "m", "skills": [], "device_model": null,
         }});
         let mut text = std::fs::read_to_string(&path).unwrap();
-        text.push_str(&format!("{old}
-"));
+        text.push_str(&format!(
+            "{old}
+"
+        ));
         std::fs::write(&path, text).unwrap();
 
         let got = latest(&path);

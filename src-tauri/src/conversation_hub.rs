@@ -304,7 +304,9 @@ impl ConversationHub {
             }
             Some(k) => {
                 let tabs = self.lock();
-                tabs.groups.get(k).and_then(|g| g.by_handle(handle).cloned())
+                tabs.groups
+                    .get(k)
+                    .and_then(|g| g.by_handle(handle).cloned())
             }
         }
     }
@@ -323,7 +325,8 @@ impl ConversationHub {
                 let device = self.check_key(k)?;
                 let tab = self.make_tab(k, device.clone(), 0);
                 self.base.modes().bind(k, &device);
-                tabs.groups.insert(k.clone(), TabGroup::new(tab.clone(), device));
+                tabs.groups
+                    .insert(k.clone(), TabGroup::new(tab.clone(), device));
                 tab
             }
         };
@@ -421,7 +424,9 @@ impl ConversationHub {
             None => Some(0),
             Some(k) => {
                 let tabs = self.lock();
-                tabs.groups.get(k).and_then(|g| g.chats.first().map(|t| t.handle))
+                tabs.groups
+                    .get(k)
+                    .and_then(|g| g.chats.first().map(|t| t.handle))
             }
         }
     }
@@ -454,21 +459,13 @@ impl ConversationHub {
     }
 
     /// The phase of a specific chat by handle.
-    pub(crate) fn phase_of_chat(
-        &self,
-        key: &Key,
-        handle: ChatHandle,
-    ) -> Option<Phase> {
+    pub(crate) fn phase_of_chat(&self, key: &Key, handle: ChatHandle) -> Option<Phase> {
         self.get_chat(key, handle)
             .map(|tab| tab.conversation.snapshot().phase)
     }
 
     /// The active conversation id of a specific chat.
-    pub(crate) fn active_id_for_chat(
-        &self,
-        key: &Key,
-        handle: ChatHandle,
-    ) -> Option<String> {
+    pub(crate) fn active_id_for_chat(&self, key: &Key, handle: ChatHandle) -> Option<String> {
         self.get_chat(key, handle)?.files().active_id()
     }
 

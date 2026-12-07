@@ -19,7 +19,8 @@ use serux_agent::prompt::{self, ConnectionInfo, ContextInfo, ResolvedRef};
 use serux_agent::redact::{build_redactor, CustomMap, RedactorConfig, RedactorSource};
 use serux_agent::tools::ToolEnv;
 use serux_agent::{
-    AiEvent, Card, Conversation, EndpointRef, OpError, Phase, Reference, Snapshot, TextRedactor, Zeroizing,
+    AiEvent, Card, Conversation, EndpointRef, OpError, Phase, Reference, Snapshot, TextRedactor,
+    Zeroizing,
 };
 use serux_llm::{Adapter, AnthropicAdapter, LlmError, OpenAiAdapter, RedactError, Redactor};
 use serux_store::credential::{CredentialError, CredentialVault};
@@ -1567,41 +1568,24 @@ impl AiState {
     }
 
     /// The active conversation id of a specific chat by handle.
-    pub fn active_id_for_chat(
-        &self,
-        key: &Key,
-        chat: ChatHandle,
-    ) -> Option<String> {
+    pub fn active_id_for_chat(&self, key: &Key, chat: ChatHandle) -> Option<String> {
         self.hub.active_id_for_chat(key, chat)
     }
 
     /// The phase of a specific chat by handle.
-    pub fn phase_of_chat(
-        &self,
-        key: &Key,
-        chat: ChatHandle,
-    ) -> Option<Phase> {
+    pub fn phase_of_chat(&self, key: &Key, chat: ChatHandle) -> Option<Phase> {
         self.hub.phase_of_chat(key, chat)
     }
 
     /// Stop a specific chat by handle.
-    pub fn stop_chat(
-        &self,
-        key: &Key,
-        chat: ChatHandle,
-        interrupt: bool,
-    ) -> Vec<StopItem> {
+    pub fn stop_chat(&self, key: &Key, chat: ChatHandle, interrupt: bool) -> Vec<StopItem> {
         self.hub.stop_chat(key, chat, interrupt)
     }
 
     /// A specific chat in the tab of `key`, by handle. Test-only: the window
     /// does not address individual tabs.
     #[cfg(test)]
-    pub(crate) fn hub_get_chat(
-        &self,
-        key: &Key,
-        chat: ChatHandle,
-    ) -> Option<Arc<Tab>> {
+    pub(crate) fn hub_get_chat(&self, key: &Key, chat: ChatHandle) -> Option<Arc<Tab>> {
         self.hub.get_chat(key, chat)
     }
 
@@ -1809,7 +1793,9 @@ mod commands {
         endpoint_id: String,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab_or_chat(&key, chat)?.conversation.switch_endpoint(&endpoint_id)
+        ai.tab_or_chat(&key, chat)?
+            .conversation
+            .switch_endpoint(&endpoint_id)
     }
 
     /// The person's answer to the web question on the card of `call_id`.
@@ -1821,7 +1807,9 @@ mod commands {
         answer: serux_agent::web::ask::WebAnswer,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab_or_chat(&key, chat)?.conversation.answer_web(&call_id, answer)
+        ai.tab_or_chat(&key, chat)?
+            .conversation
+            .answer_web(&call_id, answer)
     }
 
     /// The person's reply to the `request_user_action` card of `call_id`.
@@ -1851,7 +1839,9 @@ mod commands {
         reply: serux_agent::question::QuestionReply,
         ai: State<'_, AiState>,
     ) -> Result<(), OpError> {
-        ai.tab_or_chat(&key, chat)?.conversation.answer_question(&call_id, reply)
+        ai.tab_or_chat(&key, chat)?
+            .conversation
+            .answer_question(&call_id, reply)
     }
 
     /// The person's answer to the approval card of `action_id` (T139). The card

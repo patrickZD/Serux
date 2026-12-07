@@ -13,7 +13,10 @@ fn valid_tag_extracts_suggestions_and_cleans_text() {
         <suggested_followups>[\"Check signal\", \"View dmesg\", \"Compare config\"]</suggested_followups>";
     let e = extract(text);
     assert_eq!(e.text, "Here is my answer.");
-    assert_eq!(e.suggestions, vec!["Check signal", "View dmesg", "Compare config"]);
+    assert_eq!(
+        e.suggestions,
+        vec!["Check signal", "View dmesg", "Compare config"]
+    );
 }
 
 #[test]
@@ -28,7 +31,10 @@ fn tag_with_whitespace_inside() {
 fn malformed_json_returns_unchanged() {
     let text = "Answer.\n<suggested_followups>not json</suggested_followups>";
     let e = extract(text);
-    assert_eq!(e.text, "Answer.\n<suggested_followups>not json</suggested_followups>");
+    assert_eq!(
+        e.text,
+        "Answer.\n<suggested_followups>not json</suggested_followups>"
+    );
     assert!(e.suggestions.is_empty());
 }
 

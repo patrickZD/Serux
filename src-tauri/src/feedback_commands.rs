@@ -486,7 +486,15 @@ mod tests {
         let home = TempDir::new();
         let files = ConversationFiles::new(home.path().to_path_buf());
 
-        let got = rate(&files, &files, 1, &input("not_resolved", ""), facts(), &[], NOW);
+        let got = rate(
+            &files,
+            &files,
+            1,
+            &input("not_resolved", ""),
+            facts(),
+            &[],
+            NOW,
+        );
 
         assert_eq!(got, Err(CommandError::NotOpen));
         let _ = &r_unused(&home);
@@ -547,10 +555,17 @@ mod tests {
         rate_it(&r, 1, &i, &[]).unwrap();
 
         let events = lines_of(&r.dir.join("events.jsonl"));
-        let set: Vec<_> = events.iter().filter(|e| e["type"] == "feedback.set").collect();
+        let set: Vec<_> = events
+            .iter()
+            .filter(|e| e["type"] == "feedback.set")
+            .collect();
         assert_eq!(set.len(), 1);
         assert_eq!(set[0]["payload"]["key_step"], true);
         assert_eq!(set[0]["payload"]["state"], "none");
-        assert_eq!(ratings_of(&r.dir, &[(3, 1)]).len(), 1, "a key step alone is shown");
+        assert_eq!(
+            ratings_of(&r.dir, &[(3, 1)]).len(),
+            1,
+            "a key step alone is shown"
+        );
     }
 }

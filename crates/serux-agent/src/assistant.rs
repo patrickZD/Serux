@@ -390,29 +390,31 @@ pub(crate) fn note_context(s: &mut State, out: &mut Vec<AiEvent>) {
 /// Called only for turns that complete normally (no tools to run).
 fn extract_suggestions(s: &mut State, out: &mut Vec<AiEvent>) {
     // Find the last assistant text item (the final answer of this turn).
-    let last_id = s
-        .items
-        .iter()
-        .rev()
-        .find_map(|i| match i {
-            Item::Assistant { item_id, .. } => Some(*item_id),
-            _ => None,
-        });
+    let last_id = s.items.iter().rev().find_map(|i| match i {
+        Item::Assistant { item_id, .. } => Some(*item_id),
+        _ => None,
+    });
     let Some(id) = last_id else {
         // No assistant text in this turn — clear and move on.
         s.suggestions.clear();
-        s.emit(out, EventBody::SuggestionsChanged {
-            suggestions: Vec::new(),
-        });
+        s.emit(
+            out,
+            EventBody::SuggestionsChanged {
+                suggestions: Vec::new(),
+            },
+        );
         return;
     };
 
     let text = item_text(s, id);
     if text.is_empty() {
         s.suggestions.clear();
-        s.emit(out, EventBody::SuggestionsChanged {
-            suggestions: Vec::new(),
-        });
+        s.emit(
+            out,
+            EventBody::SuggestionsChanged {
+                suggestions: Vec::new(),
+            },
+        );
         return;
     }
 
@@ -424,7 +426,10 @@ fn extract_suggestions(s: &mut State, out: &mut Vec<AiEvent>) {
     let corrected = if extracted.text != text {
         let mut patched = None;
         if let Some(item) = s.items.iter_mut().rev().find(|i| i.id() == id) {
-            if let Item::Assistant { text: ref mut t, .. } = item {
+            if let Item::Assistant {
+                text: ref mut t, ..
+            } = item
+            {
                 *t = extracted.text;
                 patched = Some(item.clone());
             }
@@ -437,7 +442,10 @@ fn extract_suggestions(s: &mut State, out: &mut Vec<AiEvent>) {
         s.emit(out, EventBody::ItemCompleted { item });
     }
 
-    s.emit(out, EventBody::SuggestionsChanged {
-        suggestions: extracted.suggestions,
-    });
+    s.emit(
+        out,
+        EventBody::SuggestionsChanged {
+            suggestions: extracted.suggestions,
+        },
+    );
 }
