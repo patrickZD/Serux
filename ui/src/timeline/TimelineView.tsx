@@ -4,7 +4,7 @@
  * events. No new dependencies: the list is a fixed-height window over positioned rows.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Filter, Source, TimelineRow } from "./api";
@@ -13,8 +13,7 @@ import { Icon } from "../theme/Icon";
 
 import "./timeline.css";
 
-const PAGE_SIZE = 100;
-const ROW_HEIGHT = 32;
+const PAGE_SIZE = 200;
 
 /** Short model label from the full model id: "claude-3-opus" -> "Opus". */
 function shortModelLabel(id: string): string {
@@ -106,11 +105,11 @@ function sourceLabel(t: (k: string) => string, s: Source): string {
   return t(`tl.source.${s}`);
 }
 
-/** Format milliseconds as HH:MM:SS. */
+/** Format milliseconds as HH:MM:SS.mmm (prototype figure 18 uses ms precision). */
 function timeOf(ms: number): string {
   const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 }
 
 /** Local calendar day, used for the day marker on the first row of each day. */
@@ -130,6 +129,8 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
+  // Track which output rows are expanded.
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const filter = useMemo<Filter>(() => {
     const f: Filter = {};
@@ -173,24 +174,17 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
     };
   }, [sessionName]);
 
-  // Fetch a page when scroll, filter or total changes.
+  // Fetch a page when filter or total changes.
   useEffect(() => {
     if (sessionName === null) return;
-    const offset = Math.floor(scrollTop / ROW_HEIGHT);
-    // One row before the page is read too, only to tell whether the first shown row starts a new
-    // day; it is not drawn.
-    const hasLead = offset > 0;
-    const from = hasLead ? offset - 1 : offset;
-    const limit = hasLead ? PAGE_SIZE + 1 : PAGE_SIZE;
     let live = true;
-    timelinePage(sessionName, from, limit, filter)
+    timelinePage(sessionName, 0, PAGE_SIZE, filter)
       .then((page) => {
         if (!live) return;
-        const lead = hasLead ? page.rows[0] : undefined;
         setState((s) => ({
           ...s,
-          rows: hasLead ? page.rows.slice(1) : page.rows,
-          leadMs: lead === undefined ? null : lead.ms,
+          rows: page.rows,
+          leadMs: null,
           matched: page.matched,
           total: page.total,
           indexing: page.indexing,
@@ -200,7 +194,7 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
       })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [sessionName, scrollTop, filter, state.total]);
+  }, [sessionName, filter, state.total]);
 
   const toggleConnection = useCallback((id: string) => {
     setSelConnections((s) => {
@@ -240,6 +234,15 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
     }
   }, []);
 
+  const toggleExpand = useCallback((idx: number) => {
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }, []);
+
   if (sessionName === null) {
     return <div className="srx-tl__empty">{t("tl.noSession")}</div>;
   }
@@ -247,8 +250,18 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
     return <div className="srx-tl__empty">{t("tl.error")}</div>;
   }
 
-  const totalHeight = state.matched * ROW_HEIGHT;
-  const startIndex = Math.floor(scrollTop / ROW_HEIGHT);
+  // Group rows by day for sticky day headers.
+  const groups: { day: string; rows: { row: TimelineRow; idx: number }[] }[] = [];
+  let lastDay = "";
+  for (let i = 0; i < state.rows.length; i++) {
+    const row = state.rows[i]!;
+    const day = dateOf(row.ms);
+    if (day !== lastDay) {
+      groups.push({ day, rows: [] });
+      lastDay = day;
+    }
+    groups[groups.length - 1]!.rows.push({ row, idx: i });
+  }
 
   return (
     <div className="srx-tl">
@@ -270,32 +283,21 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
         />
       </div>
       <div className="srx-tl__list" ref={viewport} onScroll={onScroll}>
-        <div style={{ height: totalHeight, position: "relative" }}>
-          {state.rows.map((row, i) => {
-            const idx = startIndex + i;
-            const style: CSSProperties = {
-              position: "absolute",
-              top: idx * ROW_HEIGHT,
-              left: 0,
-              right: 0,
-              height: ROW_HEIGHT,
-            };
-            // The day marker sits on the first row of each day within the loaded page.
-            const day = dateOf(row.ms);
-            const beforeMs = i === 0 ? state.leadMs : state.rows[i - 1]!.ms;
-            const showDay = beforeMs === null || dateOf(beforeMs) !== day;
-            return (
+        {groups.map((group) => (
+          <div key={group.day}>
+            <div className="srx-tl__day">{group.day}</div>
+            {group.rows.map(({ row, idx }) => (
               <TimelineRowView
-                key={`${row.ms}-${i}`}
+                key={`${row.ms}-${idx}`}
                 row={row}
-                style={style}
-                day={showDay ? day : null}
+                expanded={expanded.has(idx)}
+                onToggleExpand={() => toggleExpand(idx)}
                 onJumpConversation={onJumpConversation === undefined ? undefined : jumpChat}
                 onJumpTerminal={onJumpTerminal}
               />
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ))}
       </div>
       <div className="srx-tl__footer">
         <span>{t("tl.showing", { shown: state.rows.length, total: state.matched })}</span>
@@ -313,15 +315,14 @@ export function TimelineView({ sessionName, onJumpConversation, onJumpTerminal }
 
 function TimelineRowView({
   row,
-  style,
-  day,
+  expanded,
+  onToggleExpand,
   onJumpConversation,
   onJumpTerminal,
 }: {
   row: TimelineRow;
-  style: CSSProperties;
-  /** Set on the first row of a day. */
-  day: string | null;
+  expanded: boolean;
+  onToggleExpand: () => void;
   onJumpConversation?: (id: string, connection: string) => void;
   onJumpTerminal?: (connection: string, text: string) => void;
 }) {
@@ -330,54 +331,73 @@ function TimelineRowView({
   const time = timeOf(row.ms);
   const canJumpTerminal = (row.source === "input" || row.source === "output") && row.connection !== "" && onJumpTerminal !== undefined;
   const canJumpChat = row.source === "action" && row.action?.conversationId != null && onJumpConversation !== undefined;
+  const hasDetail = row.source === "output" && row.lines > 1 && row.detail !== "";
 
   return (
-    <div className={cls} style={style} role="row">
-      {day !== null && <span className="srx-tl__day">{day}</span>}
+    <div className={cls} role="row">
+      {/* Column 1: timestamp */}
       <span className="srx-tl__time">{time}</span>
-      <span className="srx-tl__src">
-        {row.source === "action" && row.action?.model
-          ? `${t("tl.source.action")} ${shortModelLabel(row.action.model)}`
-          : t(`tl.source.${row.source}`)}
-      </span>
-      <span className="srx-tl__conn">{row.connection}</span>
-      <span className="srx-tl__text" title={row.detail}>
-        {row.secret ? t("tl.secret") : row.text}
-      </span>
-      {row.action !== null && (
-        <span className="srx-tl__badge">
-          <span className={`srx-tl__risk srx-tl__risk--${row.action.risk.toLowerCase()}`}>{row.action.risk}</span>
-          <span className="srx-tl__verdict">{row.action.verdict}</span>
-          {row.action.status !== "" && <span className="srx-tl__status">{row.action.status}</span>}
-          {row.action.exitCode !== null && <span className="srx-tl__exit">{t("ai.timeline.exit", { code: row.action.exitCode })}</span>}
-          {row.action.durationMs !== null && (
-            <span className="srx-tl__dur">{t("ai.timeline.seconds", { value: (row.action.durationMs / 1000).toFixed(1) })}</span>
+      {/* Column 2: rail with colored dot */}
+      <span className="srx-tl__rail"><b /></span>
+      {/* Column 3: main content */}
+      <div className="srx-tl__main">
+        <div className="srx-tl__hd">
+          <span className="srx-tl__src">
+            {row.source === "action" && row.action?.model
+              ? `${t("tl.source.action")} · ${shortModelLabel(row.action.model)}`
+              : `${t(`tl.source.${row.source}`)}${row.connection ? ` · ${row.connection}` : ""}`}
+          </span>
+          <span className="srx-tl__text" title={row.detail}>
+            {row.secret ? t("tl.secret") : row.text}
+          </span>
+          {row.action !== null && (
+            <>
+              <span className={`srx-tl__risk srx-tl__risk--${row.action.risk.toLowerCase()}`}>{row.action.risk}</span>
+              <span className="srx-tl__verdict">{row.action.verdict}</span>
+              {row.action.status !== "" && <span className="srx-tl__status">{row.action.status}</span>}
+              {row.action.exitCode !== null && <span className="srx-tl__exit">{t("ai.timeline.exit", { code: row.action.exitCode })}</span>}
+              {row.action.durationMs !== null && (
+                <span className="srx-tl__dur">{t("ai.timeline.seconds", { value: (row.action.durationMs / 1000).toFixed(1) })}</span>
+              )}
+            </>
           )}
-        </span>
-      )}
-      {row.lines > 1 && <span className="srx-tl__lines">{t("tl.lines", { count: row.lines })}</span>}
-      <span className="srx-tl__acts">
-        {canJumpTerminal && (
-          <button type="button" className="srx-tl__act" onClick={() => onJumpTerminal!(row.connection, row.text)} title={t("ai.timeline.jumpTerminal")}>
-            <Icon name="terminal" size={12} />
-          </button>
+          {row.lines > 1 && !expanded && <span className="srx-tl__lines">{t("tl.lines", { count: row.lines })}</span>}
+          <span className="srx-tl__acts">
+            {canJumpTerminal && (
+              <button type="button" className="srx-tl__act" onClick={() => onJumpTerminal!(row.connection, row.text)} title={t("ai.timeline.jumpTerminal")}>
+                <Icon name="terminal" size={12} />
+              </button>
+            )}
+            {canJumpChat && (
+              <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!, row.connection)} title={t("ai.timeline.jumpChat")}>
+                <Icon name="toChat" size={12} />
+              </button>
+            )}
+            {row.source === "action" && row.text !== "" && (
+              <button
+                type="button"
+                className="srx-tl__act"
+                onClick={() => navigator.clipboard.writeText(row.text).catch(() => undefined)}
+                title={t("ai.timeline.copy")}
+              >
+                <Icon name="copy" size={12} />
+              </button>
+            )}
+          </span>
+        </div>
+        {hasDetail && (
+          expanded ? (
+            <>
+              <pre className="srx-tl__out">{row.detail}</pre>
+              <button type="button" className="srx-tl__fold" onClick={onToggleExpand}>{t("tl.fold")}</button>
+            </>
+          ) : (
+            <button type="button" className="srx-tl__fold" onClick={onToggleExpand}>
+              {t("tl.lines", { count: row.lines })} ▸
+            </button>
+          )
         )}
-        {canJumpChat && (
-          <button type="button" className="srx-tl__act" onClick={() => onJumpConversation!(row.action!.conversationId!, row.connection)} title={t("ai.timeline.jumpChat")}>
-            <Icon name="toChat" size={12} />
-          </button>
-        )}
-        {row.source === "action" && row.text !== "" && (
-          <button
-            type="button"
-            className="srx-tl__act"
-            onClick={() => navigator.clipboard.writeText(row.text).catch(() => undefined)}
-            title={t("ai.timeline.copy")}
-          >
-            <Icon name="copy" size={12} />
-          </button>
-        )}
-      </span>
+      </div>
     </div>
   );
 }

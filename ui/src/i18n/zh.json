@@ -1301,6 +1301,7 @@
     "unreadable": "{{count}} 行无法读取",
     "indexing": "正在索引…",
     "lines": "{{count}} 行",
+    "fold": "收起",
     "secret": "口令，已隐藏",
     "noConversation": "找不到这条动作所在的对话",
     "source": {

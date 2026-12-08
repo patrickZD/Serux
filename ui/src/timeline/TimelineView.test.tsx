@@ -97,7 +97,7 @@ describe("TimelineView rows (T172, AC-214)", () => {
   it("shows model label next to AI source", async () => {
     mockRows([actionRow(DAY1, "c1")]);
     render(<TimelineView sessionName="s" />);
-    expect(await screen.findByText("AI action Sonnet")).toBeTruthy();
+    expect(await screen.findByText("AI action · Sonnet")).toBeTruthy();
   });
 
   it("groups rows under one header per day", async () => {
@@ -123,29 +123,26 @@ describe("TimelineView rows (T172, AC-214)", () => {
     expect(onJumpTerminal).toHaveBeenCalledWith("ssh:thor", "ls");
   });
 
-  it("asks for the row before the page when scrolled, and puts no day marker on a row of the same day", async () => {
-    const calls: { offset: number; limit: number }[] = [];
-    invokeMock.mockImplementation((cmd: string, args: { request?: { offset: number; limit: number } }) => {
+  it("groups rows by day with sticky day headers", async () => {
+    const DAY2 = DAY1 + 86_400_000;
+    invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "timeline_open") {
-        return Promise.resolve({ total: 50, connections: ["ssh:thor"], indexing: false });
+        return Promise.resolve({ total: 3, connections: ["ssh:thor"], indexing: false });
       }
       if (cmd === "timeline_page") {
-        const req = args.request!;
-        calls.push({ offset: req.offset, limit: req.limit });
-        // Row 9 (the lead) and row 10 are on the same day.
-        const rows = req.offset === 0 ? [inputRow(DAY1)] : [inputRow(DAY1), inputRow(DAY1 + 1000)];
-        return Promise.resolve({ rows, matched: 50, total: 50, indexing: false, unreadable: 0 });
+        return Promise.resolve({
+          rows: [inputRow(DAY1), inputRow(DAY1 + 1000), inputRow(DAY2)],
+          matched: 3, total: 3, indexing: false, unreadable: 0,
+        });
       }
       return Promise.resolve();
     });
-    const { container } = render(<TimelineView sessionName="s" />);
-    await screen.findByText("2026-12-03");
-    const list = container.querySelector(".srx-tl__list") as HTMLElement;
-    list.scrollTop = 32 * 10;
-    fireEvent.scroll(list);
-    await screen.findAllByRole("row");
-    await vi.waitFor(() => expect(calls.some((c) => c.offset === 9)).toBe(true));
-    expect(screen.queryByText("2026-12-03")).toBeNull();
+    render(<TimelineView sessionName="s" />);
+    // Both day headers are shown.
+    expect(await screen.findByText("2026-12-03")).toBeTruthy();
+    expect(screen.getByText("2026-12-04")).toBeTruthy();
+    // All three rows render.
+    expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
   it("fetches again and shows the new row when the backend says rows were appended", async () => {

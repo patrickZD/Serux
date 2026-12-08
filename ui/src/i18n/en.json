@@ -1301,6 +1301,7 @@
     "unreadable": "{{count}} rows could not be read",
     "indexing": "Indexing…",
     "lines": "{{count}} lines",
+    "fold": "Collapse",
     "secret": "Password, hidden",
     "noConversation": "The conversation of this action was not found",
     "source": {
