@@ -166,16 +166,16 @@ export function DeviceBar({
         <p className="srx-devbar__none">{t("shell.noDevices")}</p>
       ) : (
         <ul className="srx-devbar__list" aria-label={t("shell.deviceList")}>
-          {devices.map((d) => {
+          {devices.flatMap((d) => {
             const mine = open(d.id);
             const pills: PillTag[] = d.tags
               .map((id) => tags.find((x) => x.id === id))
               .filter((x): x is TagView => x !== undefined);
-            return (
-              // Figure 5: the whole row is the target. The name and each connection
-              // stay buttons for the keyboard; a click on them stops here.
+            // One row per customer tag; tagless devices still get one row (DESIGN.md 3.1.6).
+            const rows = pills.length === 0 ? [null] : pills;
+            return rows.map((pill, idx) => (
               <li
-                key={d.id}
+                key={pill === null ? d.id : `${d.id}:${pill.id}`}
                 className="srx-devbar__dev"
                 aria-label={d.name}
                 aria-current={selectedDevice === d.id ? "true" : undefined}
@@ -197,34 +197,36 @@ export function DeviceBar({
                   >
                     {d.name}
                   </button>
-                  <TagPillRow tags={pills} />
+                  {pill !== null && <TagPillRow tags={[pill]} />}
                 </div>
-                <div className="srx-devbar__conns">
-                  {mine.length === 0 ? (
-                    <span className="srx-devbar__off">{t("shell.offline")}</span>
-                  ) : (
-                    mine.map((c) => (
-                      <button
-                        key={c.connectionId}
-                        type="button"
-                        className="srx-devbar__conn"
-                        aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectConnection(c.connectionId);
-                        }}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                      >
-                        <StatusDot status={c.status} />
-                        <Icon name={kindIcon(c.kind)} size={13} />
-                        <span className="srx-devbar__cname">{c.name}</span>
-                        <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
-                      </button>
-                    ))
-                  )}
-                </div>
+                {idx === 0 && (
+                  <div className="srx-devbar__conns">
+                    {mine.length === 0 ? (
+                      <span className="srx-devbar__off">{t("shell.offline")}</span>
+                    ) : (
+                      mine.map((c) => (
+                        <button
+                          key={c.connectionId}
+                          type="button"
+                          className="srx-devbar__conn"
+                          aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectConnection(c.connectionId);
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
+                          <StatusDot status={c.status} />
+                          <Icon name={kindIcon(c.kind)} size={13} />
+                          <span className="srx-devbar__cname">{c.name}</span>
+                          <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </li>
-            );
+            ));
           })}
         </ul>
       )}
