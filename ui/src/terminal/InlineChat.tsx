@@ -224,25 +224,6 @@ export function InlineChat({
     inputRef.current?.focus();
   }, []);
 
-  // A click outside the box closes it and returns focus to the terminal, so the
-  // person can type after clicking below the inline chat (the gap's pointer
-  // remapping uses synthetic events that don't move browser focus).
-  useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (boxRef.current !== null && !boxRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    // Use a timeout so the same mousedown that opened the box doesn't close it.
-    const timer = window.setTimeout(() => {
-      window.addEventListener("mousedown", down, true);
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("mousedown", down, true);
-    };
-  }, [onClose]);
-
   // After every change of what the box shows: its height as it stands, with the reply taken
   // at the height of its content. The reply scrolls inside the box while the room is made.
   const shown = session?.turns;

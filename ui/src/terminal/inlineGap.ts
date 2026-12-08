@@ -574,9 +574,13 @@ function correctPointer(root: HTMLElement, spacer: HTMLElement): () => void {
     redispatched.add(copy);
     // A synthetic mousedown does not move focus the way a real one does, so a click
     // below the gap would leave the focus inside the inline chat box. Focus the
-    // terminal's container on mousedown so the person can type after clicking.
+    // terminal after the current event cycle so the browser's own focus handling
+    // does not fight with us.
     if (event.type === "mousedown" && inScreen) {
-      (root.querySelector<HTMLElement>(".xterm-helper-textarea") ?? root).focus();
+      const textarea = root.querySelector<HTMLElement>("textarea.xterm-helper-textarea");
+      if (textarea !== null) {
+        window.setTimeout(() => textarea.focus(), 0);
+      }
     }
     target.dispatchEvent(copy);
   };
