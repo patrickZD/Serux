@@ -165,7 +165,8 @@ export function tabMarks(store: ConversationStore): {
  * so nothing is carried into it.
  */
 export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatState {
-  if (known === null || known.conversation === null || known.conversation !== fresh.conversation) {
+  if (known !== null && (known.conversation === null || known.conversation !== fresh.conversation)) {
+    // A different conversation: nothing carries over.
     return fresh;
   }
   const meta = { ...fresh.meta };
@@ -174,18 +175,20 @@ export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatSt
     if (meta[item.itemId] !== undefined) {
       continue;
     }
-    const old = known.meta[item.itemId];
+    const old = known?.meta[item.itemId];
     if (old !== undefined) {
       meta[item.itemId] = old;
     } else {
-      // The window never saw this item arrive: it came in the gap that made it attach again.
-      // The moment of the snapshot is the nearest time it has, and the turn's model is known.
-      const model = item.kind === "user" || item.kind === "notice" ? null : known.turnModel;
+      // The window never saw this item arrive (resync gap, or first attach with items
+      // already in the snapshot). Stamp it with now and the best model guess available.
+      const model = item.kind === "user" || item.kind === "notice"
+        ? null
+        : (known?.turnModel ?? fresh.turnModel);
       meta[item.itemId] = { at: now, model };
     }
   }
   // The snapshot has no model of the turn in flight; items that start after it still need one.
-  return { ...fresh, meta, turnModel: known.turnModel };
+  return { ...fresh, meta, turnModel: known?.turnModel ?? fresh.turnModel };
 }
 
 /** The views by key, and who listens to them. */
