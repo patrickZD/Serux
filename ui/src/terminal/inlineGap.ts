@@ -572,6 +572,12 @@ function correctPointer(root: HTMLElement, spacer: HTMLElement): () => void {
     event.stopImmediatePropagation();
     const copy = withClientY(event, event.clientY >= gap.bottom ? event.clientY - gap.height : gap.top);
     redispatched.add(copy);
+    // A synthetic mousedown does not move focus the way a real one does, so a click
+    // below the gap would leave the focus inside the inline chat box. Focus the
+    // terminal's container on mousedown so the person can type after clicking.
+    if (event.type === "mousedown" && inScreen) {
+      (root.querySelector<HTMLElement>(".xterm-helper-textarea") ?? root).focus();
+    }
     target.dispatchEvent(copy);
   };
   for (const type of POINTER_TYPES) {

@@ -680,6 +680,7 @@
 
 .srx-inline {
   pointer-events: auto;
+  user-select: text;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
