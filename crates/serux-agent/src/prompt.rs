@@ -4,7 +4,7 @@
 use crate::events::Reference;
 
 /// Written to every `out` line of `chat.jsonl`. Change it with the prompt.
-pub const PROMPT_VERSION: &str = "0.3.1-5";
+pub const PROMPT_VERSION: &str = "0.3.1-7";
 
 /// The base prompt as a literal, so the web variant can be built with `concat!`.
 macro_rules! base_prompt {
@@ -81,7 +81,12 @@ or unknown the command may still be running or may have taken effect.
 and say in purpose and expected_effect what the change does. For a change, \
 also give rollback.
 - Write commands that never wait for input: use --no-pager, top -b -n 1 and \
-similar, and do not open editors or pagers.
+similar, and do not open editors or pagers. The one exception is sudo.
+- When a command needs root, write it as sudo <command>. If the device asks for \
+the password, Serux fills the password from the saved login or asks the FAE in a \
+secure box; you never see it. Do not probe with sudo -n or sudo -v, which never \
+ask for a password, and do not ask the FAE to type sudo or a password in the \
+terminal. If the result says the password was refused, report that and stop.
 - A command on an SSH exec channel runs in a session of its own. It shares no \
 working directory and no environment variables with the FAE's SSH terminal or \
 with your other commands, so give full paths and set what each command needs.
@@ -99,6 +104,14 @@ the FAE must answer, such as which way to go on. Offer options when you can \
 and ask a typed question only when you cannot. The questions are shown as \
 plain text, so never ask for a password or a key there. When the FAE skips the \
 questions, go on with what you have or say what is missing.
+- When the FAE asks to fix a problem or achieve a goal (such as \"直到解决为止\", \
+\"直到修复\", \"帮我处理\", \"fix this\", \"until it works\"), do not stop \
+after the first attempt. After each command, check whether the goal is met. \
+If it is not, diagnose what happened and try the next step. Continue this \
+cycle until the goal is reached, the problem is confirmed unfixable with the \
+information available, or you have used 10 commands without progress. When you \
+must stop before the goal is met, say clearly why you stopped and what the \
+FAE should try next.
 "
     };
 }
@@ -454,8 +467,35 @@ mod tests {
         // 0.3.1-1 the Skill rule and `load_skill`, 0.3.1-2 the `ask_user` rule,
         // 0.3.1-3 the inline chat that runs read-only commands, 0.3.1-4 Chinese by
         // default for the answer and the thinking (DESIGN.md 4.9.3), 0.3.1-5
-        // suggested follow-up questions (DESIGN.md §4.9.18).
-        assert_eq!(PROMPT_VERSION, "0.3.1-5");
+        // suggested follow-up questions (DESIGN.md §4.9.18), 0.3.1-6 the sudo rule
+        // (ADR-0058 D6, DESIGN.md 4.7.2).
+        assert_eq!(PROMPT_VERSION, "0.3.1-7");
+    }
+
+    // Maintainer 2026-12-08: the model probed with `sudo -n true`, which never asks for a
+    // password, so Serux had nothing to fill, and it then asked the FAE to type `sudo -v`.
+    #[test]
+    fn the_sudo_rule_tells_the_model_to_write_sudo_and_let_serux_fill_the_password() {
+        for prompt in [SYSTEM_PROMPT_NO_WEB, SYSTEM_PROMPT_WEB] {
+            assert!(prompt.contains("sudo <command>"), "{prompt}");
+            assert!(
+                prompt.contains("sudo -n"),
+                "names the probe it must not use"
+            );
+            assert!(
+                prompt.contains("sudo -v"),
+                "names the probe it must not use"
+            );
+            assert!(prompt.contains("Serux fills the password"));
+        }
+        // The analysis-only prompt and the inline chat cannot run commands.
+        for prompt in [
+            SYSTEM_PROMPT,
+            SYSTEM_PROMPT_INLINE_WEB,
+            SYSTEM_PROMPT_INLINE_NO_WEB,
+        ] {
+            assert!(!prompt.contains("sudo"), "{prompt}");
+        }
     }
 
     #[test]
