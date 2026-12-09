@@ -80,19 +80,6 @@
   padding: 4px 0 10px;
 }
 
-/* ---- day marker ---- */
-
-.srx-tl__day {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 5px 12px;
-  font-size: 11px;
-  color: var(--srx-fg-muted);
-  background: var(--srx-bg-panel);
-  border-bottom: 1px solid var(--srx-line);
-}
-
 /* ---- rows: grid with rail (prototype figure 18) ---- */
 
 .srx-tl__row {
@@ -102,17 +89,20 @@
   padding: 3px 12px;
   align-items: start;
   font-size: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .srx-tl__row:hover {
   background: var(--srx-bg-raised);
 }
 
-.srx-tl__row:hover .srx-tl__acts { opacity: 1; }
+.srx-tl__row:hover .srx-tl__acts,
+.srx-tl__row:focus-within .srx-tl__acts { opacity: 1; }
 
 /* Time column */
 .srx-tl__time {
-  font-family: var(--srx-mono, "Cascadia Mono", "Consolas", monospace);
+  font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 11px;
   color: var(--srx-fg-muted);
   padding-top: 3px;
@@ -147,9 +137,9 @@
   flex-shrink: 0;
 }
 
-.srx-tl__row--input .srx-tl__rail b { background: var(--srx-fae, #68d391); }
+.srx-tl__row--input .srx-tl__rail b { background: var(--srx-risk-r0); }
 .srx-tl__row--action .srx-tl__rail b { background: var(--srx-accent-primary); }
-.srx-tl__row--output .srx-tl__rail b { background: var(--srx-device, #4fd1c5); }
+.srx-tl__row--output .srx-tl__rail b { background: var(--srx-tag-teal); }
 .srx-tl__row--system .srx-tl__rail b { background: var(--srx-fg-muted); }
 
 /* Main column */
@@ -180,7 +170,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--srx-mono, "Cascadia Mono", "Consolas", monospace);
+  font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 11.5px;
 }
 
@@ -201,9 +191,9 @@
   border: 1px solid currentColor;
 }
 
-.srx-tl__risk--r0 { color: var(--srx-fae, #68d391); }
-.srx-tl__risk--r1 { color: var(--srx-risk-r1, #d9a500); }
-.srx-tl__risk--r2 { color: var(--srx-risk-r2, #e53e3e); }
+.srx-tl__risk--r0 { color: var(--srx-risk-r0); }
+.srx-tl__risk--r1 { color: var(--srx-risk-r1); }
+.srx-tl__risk--r2 { color: var(--srx-risk-r2); }
 
 .srx-tl__verdict,
 .srx-tl__status,
@@ -217,15 +207,16 @@
 .srx-tl__out {
   margin: 3px 0 1px;
   padding: 4px 8px;
-  border-left: 2px solid var(--srx-device, #4fd1c5);
+  border-left: 2px solid var(--srx-tag-teal);
   background: var(--srx-bg-sunken);
   border-radius: 0 4px 4px 0;
-  font-family: var(--srx-mono, "Cascadia Mono", "Consolas", monospace);
+  font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 11px;
   color: var(--srx-fg-primary);
   white-space: pre;
   overflow: hidden;
-  max-height: 120px;
+  height: 96px;
+  box-sizing: border-box;
   overflow-y: auto;
 }
 
@@ -250,7 +241,15 @@
   color: var(--srx-fg-muted);
 }
 
-/* Hover action buttons */
+/* Day label on the first row of each day (the list is windowed, so no divider row) */
+.srx-tl__daytag {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--srx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hover action buttons: icon and text label */
 .srx-tl__acts {
   display: inline-flex;
   gap: 2px;
@@ -263,8 +262,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
+  gap: 4px;
   height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  white-space: nowrap;
   border: none;
   border-radius: 3px;
   background: transparent;
@@ -273,7 +275,7 @@
 }
 
 .srx-tl__act:hover {
-  background: var(--srx-bg-active, var(--srx-bg-raised));
+  background: var(--srx-bg-sunken);
   color: var(--srx-fg-primary);
 }
 
@@ -291,9 +293,53 @@
 }
 
 .srx-tl__warn {
-  color: var(--srx-warning, #d9a500);
+  color: var(--srx-warn);
 }
 
 .srx-tl__indexing {
   font-style: italic;
+}
+
+/* ---- panel header (DESIGN.md 3.1.21: opened on demand, shows one conversation) ---- */
+
+.srx-tl__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  height: 32px;
+  flex: none;
+  border-bottom: 1px solid var(--srx-line);
+  background: var(--srx-bg-panel);
+  color: var(--srx-fg-muted);
+}
+
+.srx-tl__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--srx-fg-primary);
+}
+
+.srx-tl__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--srx-fg-muted);
+  cursor: pointer;
+}
+
+.srx-tl__close:hover {
+  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+  color: var(--srx-fg-primary);
 }

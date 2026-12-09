@@ -1,7 +1,7 @@
 /**
- * The timeline tab's read commands (DESIGN.md 3.1.21, T172).
- * The window calls `open` when the tab is selected, `page` for data, and `close` when the
- * tab is deselected or the session ends. The backend indexes files in a background thread
+ * The timeline panel's read commands (DESIGN.md 3.1.21, T172).
+ * The window calls `open` when the panel is shown, `page` for data, and `close` when the
+ * panel is closed or the session ends. The backend indexes files in a background thread
  * and pushes `timeline-appended` when new rows arrive.
  */
 
@@ -47,6 +47,8 @@ export interface Filter {
   connections?: string[];
   sources?: Source[];
   query?: string;
+  /** Keeps only the AI actions of this conversation (DESIGN.md 3.1.21). */
+  conversation?: string;
 }
 
 export interface Opened {
