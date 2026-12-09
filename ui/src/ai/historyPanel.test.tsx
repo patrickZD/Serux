@@ -43,6 +43,38 @@ describe("AiPanel: conversation history (T78)", () => {
     expect(screen.getByRole("textbox")).toBeTruthy();
   });
 
+  // Maintainer 2026-12-08: a hovered row and the keyboard-selected row were both lit and both
+  // showed the delete icon. The pointer takes the selection, so one row is lit at a time.
+  it("lights one row at a time: the pointer takes the selection from the first row", async () => {
+    const api = createFakeAi(blankSnapshot({ conversation: "open-one" }));
+    const history = createFakeHistory([
+      listItem({ id: "old-one", title: "older chat" }),
+      listItem({ id: "old-two", title: "other chat" }),
+    ]);
+    render(
+      <AiPanel
+        api={api}
+        history={history}
+        device={null}
+        connectionOpen={false}
+        endpointsVersion={0}
+        collapsed={false}
+        onToggle={() => {}}
+        onOpenSettings={() => {}}
+      />,
+    );
+    await screen.findByRole("textbox");
+    fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));
+    const rows = await screen.findAllByRole("option");
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+    const second = rows[1];
+    if (second === undefined) {
+      throw new Error("the second history row is missing");
+    }
+    fireEvent.mouseEnter(second);
+    expect(rows.map((r) => r.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  });
+
   it("resumes a conversation and returns to the conversation area", async () => {
     const { history } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Conversation history" }));

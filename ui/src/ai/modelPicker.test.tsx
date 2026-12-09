@@ -49,6 +49,13 @@ async function mount(
 
 const picker = () => screen.getByRole("button", { name: /qwen2\.5-32b|llama3|claude-opus/ });
 
+/** DESIGN.md 3.6 (2026-12-08): the list shows providers; a model is chosen in the provider's submenu. */
+async function openProvider(name: string): Promise<HTMLElement> {
+  const row = await screen.findByRole("menuitem", { name: new RegExp(name) });
+  fireEvent.mouseEnter(row);
+  return screen.findByRole("listbox", { name: "Model" });
+}
+
 describe("model picker (T59, DESIGN.md 3.6)", () => {
   // DESIGN.md §3.6 (2026-12-02): the button names the model only. Skills are in the opened list.
   it("shows the model of the endpoint in use", async () => {
@@ -61,28 +68,33 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
-    const list = await screen.findByRole("listbox", { name: "Model" });
-    expect(within(list).getAllByRole("option")).toHaveLength(3);
-    const ollama = within(list).getByRole("option", { name: /llama3/ });
+    // The first level names the providers only; no model shows before one is opened.
+    expect(await screen.findAllByRole("menuitem")).toHaveLength(3);
+    expect(screen.queryByRole("option")).toBeNull();
+    const ollama = within(await openProvider("Local Ollama")).getByRole("option", { name: /llama3/ });
     expect(within(ollama).getByText("Analysis only")).toBeTruthy();
-    expect(within(list).getByRole("option", { name: /qwen2\.5-32b/ }).getAttribute("aria-selected")).toBe("true");
+    const lab = within(await openProvider("Lab vLLM")).getByRole("option", { name: /qwen2\.5-32b/ });
+    expect(lab.getAttribute("aria-selected")).toBe("true");
   });
 
   it("switches inside the same protocol and remembers the choice for the device", async () => {
     const api = await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
+    await openProvider("Local Ollama");
     fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
 
     await waitFor(() => expect(api.remembered).toEqual([["thor", "ollama"]]));
     expect(api.calls).toEqual(["switch:ollama"]);
     expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("switches without remembering anything when there is no device", async () => {
     const api = await mount({ device: null });
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
+    await openProvider("Local Ollama");
     fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
 
     await waitFor(() => expect(api.calls).toEqual(["switch:ollama"]));
@@ -94,7 +106,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
-    const list = await screen.findByRole("listbox");
+    const list = await openProvider("Anthropic");
     expect(within(list).getByRole("option", { name: /claude-opus/ })).toBeTruthy();
     expect(within(list).queryByText("Opens a new conversation")).toBeNull();
   });
@@ -104,6 +116,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     api.failNext("busy");
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
+    await openProvider("Local Ollama");
     fireEvent.click(await screen.findByRole("option", { name: /llama3/ }));
 
     expect(await screen.findByText("The previous turn is still running.")).toBeTruthy();
@@ -114,12 +127,12 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
   it("closes on Esc and on a click outside, and keeps the choice as it was", async () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
-    fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Escape" });
-    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
 
     fireEvent.click(picker());
     fireEvent.mouseDown(document.body);
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("stays on while a question card waits, and the card names the model just chosen", async () => {
@@ -147,6 +160,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
 
     expect((picker() as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(picker());
+    await openProvider("Anthropic");
     fireEvent.click(await screen.findByRole("option", { name: /claude-opus/ }));
 
     expect(await screen.findByRole("button", { name: "claude-opus-5-5" })).toBeTruthy();
@@ -175,18 +189,74 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     fireEvent.change(box, { target: { value: "/model" } });
     fireEvent.keyDown(box, { key: "Enter" });
 
-    expect(await screen.findByRole("listbox", { name: "Model" })).toBeTruthy();
+    expect(await screen.findByRole("menu", { name: "Model" })).toBeTruthy();
   });
 
-  it("groups models by provider with headers", async () => {
+  it("lists providers on the first level: claude under Anthropic, the rest by endpoint name", async () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
+    const rows = (await screen.findAllByRole("menuitem")).map((r) => r.textContent ?? "");
+    expect(rows).toHaveLength(3);
+    expect(rows.some((r) => r.includes("Anthropic"))).toBe(true);
+  });
+
+  it("opens a provider on hover and on a click, and shows only that provider's models", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const anthropic = await openProvider("Anthropic");
+    expect(within(anthropic).getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("menuitem", { name: /Local Ollama/ }));
+    const ollama = await screen.findByRole("listbox", { name: "Model" });
+    expect(within(ollama).getAllByRole("option")).toHaveLength(1);
+    expect(within(ollama).getByRole("option", { name: /llama3/ })).toBeTruthy();
+  });
+
+  it("keeps the submenu open when the pointer leaves the row, until another provider is entered", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const row = await screen.findByRole("menuitem", { name: /Anthropic/ });
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseLeave(row);
+    expect(screen.getByRole("listbox", { name: "Model" })).toBeTruthy();
+    fireEvent.mouseEnter(screen.getByRole("menuitem", { name: /Local Ollama/ }));
+    expect(within(screen.getByRole("listbox", { name: "Model" })).getByRole("option", { name: /llama3/ })).toBeTruthy();
+  });
+
+  it("opens and closes a provider from the keyboard", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    const row = await screen.findByRole("menuitem", { name: /Anthropic/ });
+    fireEvent.keyDown(row, { key: "ArrowRight" });
     const list = await screen.findByRole("listbox", { name: "Model" });
-    // claude-opus-5-5 is Anthropic, the other two derive provider from endpoint name
-    const groups = within(list).getAllByRole("group");
-    expect(groups.length).toBeGreaterThanOrEqual(2);
-    expect(within(list).getByText("Anthropic")).toBeTruthy();
+    fireEvent.keyDown(within(list).getByRole("option", { name: /claude-opus/ }), { key: "ArrowLeft" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(await screen.findByRole("listbox", { name: "Model" })).toBeTruthy();
+  });
+
+  it("marks the provider row that holds the model in use", async () => {
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    expect((await screen.findByRole("menuitem", { name: /Lab vLLM/ })).getAttribute("data-current")).toBe("true");
+    expect(screen.getByRole("menuitem", { name: /Anthropic/ }).getAttribute("data-current")).toBeNull();
+  });
+
+  it("goes straight to the models when only one provider is configured", async () => {
+    const api = createFakeAi(blankSnapshot());
+    api.setOptions([OPTIONS[0]!]);
+    render(
+      <AiPanel api={api} history={createFakeHistory()} device={null} connectionOpen={false} endpointsVersion={0}
+        collapsed={false} onToggle={() => {}} onOpenSettings={() => {}} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
+
+    expect(await screen.findByRole("option", { name: /qwen2\.5-32b/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
   it("filters models with the search input", async () => {
@@ -196,17 +266,22 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     const search = await screen.findByPlaceholderText("Search models");
     fireEvent.change(search, { target: { value: "claude" } });
 
+    // A query lays the hits out flat: no provider rows to open first.
     const list = screen.getByRole("listbox", { name: "Model" });
     const options = within(list).getAllByRole("option");
     expect(options).toHaveLength(1);
     expect(within(options[0]!).getByText("claude-opus-5-5")).toBeTruthy();
+    expect(screen.queryByRole("menuitem")).toBeNull();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
   });
 
   it("shows tooltip with model info on hover for known models", async () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
-    const list = await screen.findByRole("listbox", { name: "Model" });
+    const list = await openProvider("Anthropic");
     const claudeOption = within(list).getByRole("option", { name: /claude-opus-5-5/ });
     // The tooltip is rendered inside the option as a child.
     const tooltip = within(claudeOption).getByRole("tooltip");
@@ -220,7 +295,7 @@ describe("model picker (T59, DESIGN.md 3.6)", () => {
     await mount();
     fireEvent.click(await screen.findByRole("button", { name: /qwen2\.5-32b/ }));
 
-    const list = await screen.findByRole("listbox", { name: "Model" });
+    const list = await openProvider("Lab vLLM");
     const labOption = within(list).getByRole("option", { name: /qwen2\.5-32b/ });
     expect(within(labOption).queryByRole("tooltip")).toBeNull();
   });

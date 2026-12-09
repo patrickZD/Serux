@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Item } from "./api";
 import type { RiskByCall } from "./currentTask";
 import { timelineOf } from "./taskTimeline";
-import { TaskTimelineList } from "./TaskTimelineList";
+import { TaskTimelineList, type TimelineActs } from "./TaskTimelineList";
 
 /**
  * The timeline of the turn in flight. It reads the items itself, so the work is done only while
@@ -13,17 +13,12 @@ export function LiveTimeline({
   items,
   awaiting,
   risks,
-  onJumpChat,
-  onJumpTerminal,
-  onCopy,
+  ...acts
 }: {
   items: readonly Item[];
   awaiting: ReadonlySet<string>;
   risks: RiskByCall;
-  onJumpChat: (itemId: number) => void;
-  onJumpTerminal?: (command: string) => void;
-  onCopy?: (command: string) => void;
-}) {
+} & TimelineActs) {
   const timeline = useMemo(() => timelineOf(items, { live: true, awaiting }, risks), [items, awaiting, risks]);
-  return <TaskTimelineList timeline={timeline} onJumpChat={onJumpChat} onJumpTerminal={onJumpTerminal} onCopy={onCopy} />;
+  return <TaskTimelineList timeline={timeline} {...acts} />;
 }

@@ -247,6 +247,7 @@ export function HistoryView(props: HistoryViewProps) {
               act.open(item);
             }}
             onDelete={() => act.askDelete(item)}
+            onHover={() => setSelectedId(item.id)}
           />
         ))}
         {list.hasMore && (

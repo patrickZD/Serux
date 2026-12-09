@@ -148,3 +148,29 @@ describe("task timeline", () => {
     expect(timelineOf([user(1), bad], CTX, {}).rows).toEqual([]);
   });
 });
+
+// DESIGN.md 3.6.4 (2026-12-09(c)): an action row names its target and whether it ran over the SSH
+// exec channel, which decides between "Go to terminal" and "View in mirror bar".
+describe("task timeline: target and channel of an action", () => {
+  const rowOf = (input: string) => {
+    const [row] = timelineOf([user(1), tool(2, "run_command", "done", input, "状态：succeeded，退出码：0")], CTX, {}).rows;
+    return row as Extract<ReturnType<typeof timelineOf>["rows"][number], { kind: "action" }>;
+  };
+
+  it("takes the target from the connection argument", () => {
+    expect(rowOf('{"command":"uptime","connection":"ssh:thor"}').connection).toBe("ssh:thor");
+    expect(rowOf('{"command":"uptime"}').connection).toBeNull();
+  });
+
+  it("marks run_command with no channel or channel exec as exec, terminal as not", () => {
+    expect(rowOf('{"command":"a"}').viaExec).toBe(true);
+    expect(rowOf('{"command":"a","channel":"exec"}').viaExec).toBe(true);
+    expect(rowOf('{"command":"a","channel":"terminal"}').viaExec).toBe(false);
+  });
+
+  it("never marks send_keys or login as exec", () => {
+    const items = [user(1), tool(2, "send_keys", "done", '{"keys":"q"}'), tool(3, "login", "done", "{}")];
+    const rows = timelineOf(items, CTX, {}).rows as Array<{ viaExec: boolean }>;
+    expect(rows.map((r) => r.viaExec)).toEqual([false, false]);
+  });
+});

@@ -185,16 +185,21 @@ describe("dropping files on the panel", () => {
     expect(screen.queryByText("Drop files to attach")).toBeNull();
   });
 
-  it("outlines only the input box while files are over the panel", async () => {
+  // DESIGN.md 4.17.5 (2026-12-08, after AgentMix): the whole panel is covered, not only the input box.
+  it("covers the whole panel with the drop mask while files are over it", async () => {
     const { attach } = await mount();
-    const outlined = () => document.querySelectorAll("[data-dropping]");
+    const mask = () => document.querySelector(".srx-ai__dropmask");
 
     act(() => attach.drag({ phase: "over", x: 200, y: 50 }));
-    expect(outlined()).toHaveLength(1);
-    expect(outlined()[0]?.classList.contains("srx-ai__composer")).toBe(true);
+    expect(mask()).not.toBeNull();
+    // A child of the panel itself, so it spans the header, the messages and the input.
+    expect(mask()?.parentElement?.classList.contains("srx-ai")).toBe(true);
+    expect(mask()?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(within(mask() as HTMLElement).getByRole("status").textContent).toBe("Drop files to attach");
+    expect(document.querySelector("[data-dropping]")).toBeNull();
 
     act(() => attach.drag({ phase: "leave", x: 0, y: 0 }));
-    expect(outlined()).toHaveLength(0);
+    expect(mask()).toBeNull();
   });
 
   it("adds a card for a drop over the panel and ignores a drop elsewhere", async () => {

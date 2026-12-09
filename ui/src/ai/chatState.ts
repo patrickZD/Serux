@@ -45,6 +45,8 @@ export interface ChatState {
    * entry when it shows up, so a restored conversation shows when it was written.
    */
   pendingTimes: Readonly<Record<ItemId, number>>;
+  /** Models a resume recorded for items that have not arrived yet; used like `pendingTimes`. */
+  pendingModels: Readonly<Record<ItemId, string>>;
   /** Model of the turn in flight; stamped onto model items that start in it. */
   turnModel: string | null;
   /** Messages typed while a turn runs, oldest first. The backend owns them (AC-222). */
@@ -70,6 +72,7 @@ export function emptyChat(): ChatState {
     growing: null,
     meta: {},
     pendingTimes: {},
+    pendingModels: {},
     turnModel: null,
     queued: [],
     todos: [],
@@ -164,7 +167,13 @@ function reduce(s: ChatState, e: AiEvent): ChatState {
     case "item_completed":
       return reduceItem(s, e);
     case "item_times":
-      return { ...s, pendingTimes: Object.fromEntries(e.times.map((t) => [t.itemId, t.atMs])) };
+      return {
+        ...s,
+        pendingTimes: Object.fromEntries(e.times.map((t) => [t.itemId, t.atMs])),
+        pendingModels: Object.fromEntries(
+          e.times.flatMap((t) => (t.model === undefined ? [] : [[t.itemId, t.model]])),
+        ),
+      };
     case "item_delta":
       return sealed(s) ? s : { ...s, items: grow(s.items, e.itemId, e.delta) };
     case "step_limit":
@@ -207,17 +216,25 @@ function reduceItem(s: ChatState, e: Extract<AiEvent, { type: "item_started" | "
  * record. A time the record announced (`item_times`) is used and used up; any other
  * item gets the moment it arrived.
  */
-function stamp(s: ChatState, item: Item): Pick<ChatState, "meta" | "pendingTimes"> {
+function stamp(
+  s: ChatState,
+  item: Item,
+): Pick<ChatState, "meta" | "pendingTimes" | "pendingModels"> {
   if (s.meta[item.itemId] !== undefined) {
-    return { meta: s.meta, pendingTimes: s.pendingTimes };
+    return { meta: s.meta, pendingTimes: s.pendingTimes, pendingModels: s.pendingModels };
   }
-  const model = item.kind === "user" || item.kind === "notice" ? null : s.turnModel;
+  const recorded = s.pendingModels[item.itemId];
+  // A model the record named wins over the turn in flight: a restored item has no turn here.
+  const model = item.kind === "user" || item.kind === "notice" ? null : (recorded ?? s.turnModel);
   const written = s.pendingTimes[item.itemId];
   const rest = { ...s.pendingTimes };
   delete rest[item.itemId];
+  const restModels = { ...s.pendingModels };
+  delete restModels[item.itemId];
   return {
     meta: { ...s.meta, [item.itemId]: { at: written ?? Date.now(), model } },
     pendingTimes: written === undefined ? s.pendingTimes : rest,
+    pendingModels: recorded === undefined ? s.pendingModels : restModels,
   };
 }
 

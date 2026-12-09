@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Splitter } from "../shell/Splitter";
@@ -14,6 +15,7 @@ import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } 
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
 import { sameCard, type ReferenceCard as Card } from "./references";
+import { SkillsMenu, skillsRowId } from "./SkillsMenu";
 import { SlashMenu, entryName, slashOptionId, type MenuEntry } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName } from "./slashCommands";
 import { loadable, menuSkills, type SkillView } from "./skills";
@@ -141,6 +143,8 @@ export function Composer({
   // The draft the person closed the menu on; any other text opens it again.
   const [closedOn, setClosedOn] = useState<string | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
+  // The `/skills` list: the highlighted row, or null when it is closed.
+  const [skillsAt, setSkillsAt] = useState<number | null>(null);
   const [jumpFailed, setJumpFailed] = useState(false);
   // The message waits for the person's yes to its images (ADR-0063 I2).
   const [askImages, setAskImages] = useState<string | null>(null);
@@ -199,6 +203,7 @@ export function Composer({
     setCursor(at);
     setActive(0);
     setUnknown(null);
+    setSkillsAt(null);
   };
   // The chips of figure 5: `@` goes where the cursor is, `/` only opens a message, because a
   // command is the first word of it.
@@ -220,12 +225,6 @@ export function Composer({
     panelRef: panelRef ?? noPanel,
     convKey,
   });
-  // A drop counts anywhere over the panel, but only the input box is outlined (maintainer 2026-12-02).
-  useEffect(() => {
-    const box = composerRef.current;
-    box?.toggleAttribute("data-dropping", attach.dropping);
-    return () => box?.removeAttribute("data-dropping");
-  }, [attach.dropping]);
   const mention = useMention({
     api: mentionApi,
     isOpen: connectionOpen,
@@ -254,6 +253,9 @@ export function Composer({
       actions.openHistory(arg);
     } else if (name === "model") {
       actions.openModels();
+    } else if (name === "skills") {
+      onSkillsNeeded?.();
+      setSkillsAt(0);
     } else if (name === "aside") {
       if (arg !== "") {
         actions.askAside(arg);
@@ -329,7 +331,35 @@ export function Composer({
     }
     return true;
   };
+  const pickSkill = (skill: SkillView) => {
+    if (skill.problem === null) {
+      edit(`/${skill.name} `, skill.name.length + 2);
+    }
+  };
+  const onSkillsKey = (e: KeyboardEvent<HTMLTextAreaElement>, at: number): boolean => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setSkillsAt((at + step + skills.length) % Math.max(skills.length, 1));
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setSkillsAt(null);
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      const chosen = skills[at];
+      if (chosen !== undefined) {
+        pickSkill(chosen);
+      }
+    } else {
+      return false;
+    }
+    return true;
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (skillsAt !== null && onSkillsKey(e, skillsAt)) {
+      return;
+    }
     if (items !== null && onMenuKey(e, items)) {
       return;
     }
@@ -352,6 +382,9 @@ export function Composer({
           active={Math.min(active, items.length - 1)}
           onPick={pick}
         />
+      )}
+      {skillsAt !== null && (
+        <SkillsMenu idPrefix={ids} skills={skills} active={skillsAt} onHover={setSkillsAt} onPick={pickSkill} />
       )}
       <MentionMenu
         idPrefix={ids}
@@ -406,11 +439,14 @@ export function Composer({
             : t(attach.note.kind === "too_many" ? "ref.file.too_many" : "ref.file.too_many_images")}
         </p>
       )}
-      {attach.dropping && (
-        <div className="srx-ai__drop" role="status">
-          {t("ai.drop")}
-        </div>
-      )}
+      {attach.dropping && panelRef?.current != null &&
+        createPortal(
+          <div className="srx-ai__dropmask">
+            <Icon name="upload" size={32} aria-hidden />
+            <p role="status">{t("ai.drop")}</p>
+          </div>,
+          panelRef.current,
+        )}
       {unknown !== null && (
         <p role="alert" className="srx-ai__error">
           {t("ai.slash.unknown", { word: unknown })}
@@ -450,7 +486,9 @@ export function Composer({
         aria-label={t("ai.placeholder")}
         aria-controls={items === null && mention.view.kind !== "list" ? undefined : `${ids}-list`}
         aria-activedescendant={
-          current !== undefined
+          skillsAt !== null && skills.length > 0
+            ? skillsRowId(ids, skillsAt)
+            : current !== undefined
             ? slashOptionId(ids, entryName(current))
             : mention.view.kind === "list" && mention.current !== undefined
               ? mentionOptionId(ids, mention.current)

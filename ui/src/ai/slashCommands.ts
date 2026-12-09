@@ -2,7 +2,7 @@
 // sent to the model, written to `chat.jsonl` or audited. A Skill (`/<name>`, T163) is not one
 // of them: it is its own group in the menu (`skills.ts`) and its message is sent like any other.
 
-export type CommandName = "resume" | "new" | "model" | "stop" | "aside" | "help";
+export type CommandName = "resume" | "new" | "model" | "stop" | "aside" | "skills" | "help";
 
 export interface SlashCommand {
   name: CommandName;
@@ -17,6 +17,7 @@ export const COMMANDS: readonly SlashCommand[] = [
   { name: "model", descKey: "ai.slash.model" },
   { name: "stop", descKey: "ai.slash.stop" },
   { name: "aside", descKey: "ai.slash.aside" },
+  { name: "skills", descKey: "ai.slash.skills" },
   { name: "help", descKey: "ai.slash.help" },
 ];
 

@@ -111,11 +111,11 @@ function OpenLinkDialog({ href, onCancel, onOpen }: { href: string; onCancel: ()
           <p className="srx-md__dialogurl">{href}</p>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" autoFocus onClick={onCancel}>
-            {t("ai.link.cancel")}
-          </button>
           <button type="button" onClick={onOpen}>
             {t("ai.link.open")}
+          </button>
+          <button type="button" autoFocus onClick={onCancel}>
+            {t("ai.link.cancel")}
           </button>
         </div>
       </div>

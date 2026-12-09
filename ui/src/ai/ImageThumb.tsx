@@ -110,7 +110,7 @@ export function ImagePreview({
     }
   };
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <div
         role="dialog"
         aria-modal="true"

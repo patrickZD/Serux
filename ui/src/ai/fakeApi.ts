@@ -229,6 +229,8 @@ type ConversationOps =
   | "feedbackList"
   | "close"
   | "openChat"
+  | "setChat"
+  | "closeChat"
   | "failNext"
   | "setStopList";
 
@@ -277,6 +279,14 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
       rec.calls.push("openChat");
       rec.keyedCalls.push({ key: _key, call: "openChat" });
       return ++nextChatHandle;
+    },
+    setChat: async (key, chat) => {
+      rec.calls.push(`setChat:${chat}`);
+      rec.keyedCalls.push({ key, call: `setChat:${chat}` });
+    },
+    closeChat: async (key, chat) => {
+      rec.calls.push(`closeChat:${chat}`);
+      rec.keyedCalls.push({ key, call: `closeChat:${chat}` });
     },
     failNext: (code, key = null) => {
       of(key).failure = code;

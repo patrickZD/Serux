@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ChangeEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
@@ -36,6 +36,7 @@ function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: 
           className={s.problem === null ? "srx-ai__pickitem" : "srx-ai__pickitem srx-ai__pickitem--off"}
           disabled={s.problem !== null} onClick={() => onPick(s.name)}>
           <b>{s.name}</b>
+          {s.description !== null && <span className="srx-ai__pickdesc" title={s.description}>{s.description}</span>}
           <span>{s.version === null ? "" : `v${s.version} · `}{t(`ai.skill.source.${s.source}`)}</span>
           {s.problem !== null && <span className="srx-ai__pickwhy">{t(`ai.skill.problem.${s.problem}`)}</span>}
         </button>
@@ -59,9 +60,33 @@ function groupByProvider(options: readonly EndpointOption[]): Map<string, Endpoi
   return groups;
 }
 
+/** One model row; the same in the submenu and in the flat search result. */
+function ModelOption(props: { o: EndpointOption; currentId: string | undefined; onPick: (id: string) => void }) {
+  const { t } = useTranslation();
+  const { o } = props;
+  const on = o.id === props.currentId;
+  return (
+    <div role="option" tabIndex={0} aria-selected={on}
+      className={on ? "srx-ai__pickitem srx-ai__pickitem--on" : "srx-ai__pickitem"}
+      onClick={() => props.onPick(o.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          props.onPick(o.id);
+        }
+      }}>
+      <b>{o.model}</b>
+      <span>{o.name}</span>
+      {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
+      <ModelTooltip modelId={o.model} />
+    </div>
+  );
+}
+
 /**
  * The model picker above the chat box (DESIGN.md 3.6, spec Q5): the model in use and how many
  * Skills can be loaded; it opens a list of the configured endpoints and, below it, the Skills.
+ * The list has two levels (2026-12-08): providers first, the models of one provider beside it.
  * It is off while a turn runs, except while an ask_user card is waiting: that
  * switch is remembered and applied after the card has a result (DESIGN.md 3.6.3).
  */
@@ -82,10 +107,20 @@ export function ModelPicker(props: {
   const { open, onOpenChange } = props;
   const skills = props.skills ?? [];
   const [query, setQuery] = useState("");
+  // The provider whose models show beside the list; it stays until another is entered.
+  const [active, setActive] = useState<string | null>(null);
+  // Set by the keyboard: the submenu takes focus once it has rendered.
+  const [focusSub, setFocusSub] = useState(false);
+  const rowRefs = useRef(new Map<string, HTMLElement>());
+  const subRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [flip, setFlip] = useState(false);
+  const [subTop, setSubTop] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) {
       setQuery("");
+      setActive(null);
       return;
     }
     const away = (e: MouseEvent) => {
@@ -113,6 +148,51 @@ export function ModelPicker(props: {
   }, [props.options, query]);
 
   const groups = useMemo(() => groupByProvider(filtered), [filtered]);
+  const currentProvider = useMemo(() => {
+    const cur = props.options.find((o) => o.id === props.current?.id);
+    return cur === undefined ? null : deriveProvider(cur.model, cur.name);
+  }, [props.options, props.current?.id]);
+  // A query, or a single provider, lays the models out flat: no row to open first.
+  const flat = query !== "" || groups.size <= 1;
+  const shown = active !== null && groups.has(active) ? active : null;
+
+  // The submenu opens on the right of the list; when the window has no room, on the left.
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const sub = subRef.current;
+    if (wrap === null || sub === null) {
+      setFlip(false);
+      return;
+    }
+    // Judged from the widths and the list's left edge, not from where the submenu sits now,
+    // so flipping does not change the answer.
+    // Line the submenu up with the row it belongs to, kept inside the list's height.
+    const row = shown === null ? undefined : rowRefs.current.get(shown);
+    const list = wrap.firstElementChild as HTMLElement | null;
+    if (row !== undefined && list !== null) {
+      const top = row.offsetTop - list.scrollTop;
+      setSubTop(Math.max(0, Math.min(top, wrap.offsetHeight - sub.offsetHeight)));
+    }
+    const need = wrap.offsetWidth + sub.offsetWidth + 4;
+    setFlip(sub.offsetWidth > 0 && wrap.getBoundingClientRect().left + need > window.innerWidth);
+  }, [shown, open]);
+
+  useEffect(() => {
+    if (!focusSub || shown === null) return;
+    subRef.current?.querySelector<HTMLElement>('[role="option"]')?.focus();
+    setFocusSub(false);
+  }, [focusSub, shown]);
+
+  const openByKey = (provider: string) => {
+    setActive(provider);
+    setFocusSub(true);
+  };
+
+  const closeSub = () => {
+    const back = shown === null ? undefined : rowRefs.current.get(shown);
+    setActive(null);
+    back?.focus();
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape" && open) {
@@ -132,36 +212,64 @@ export function ModelPicker(props: {
         <Icon name="chevronDown" size={12} />
       </button>
       {open && (
+        <div ref={wrapRef} className="srx-ai__pickwrap">
         <div id={`${ids}-list`} className="srx-ai__picklist">
           <input ref={searchRef} type="text" className="srx-ai__picksearch"
             placeholder={t("ai.model.search")} value={query}
             onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)} />
-          <div role="listbox" aria-label={t("ai.model.label")}>
-            {[...groups.entries()].map(([provider, items]) => (
-              <div key={provider} role="group" aria-label={provider}>
-                <div className="srx-ai__pickgroup">{provider}</div>
-                {items.map((o) => (
-                  <div key={o.id} role="option" tabIndex={0}
-                    aria-selected={o.id === props.current?.id}
-                    className={o.id === props.current?.id
-                      ? "srx-ai__pickitem srx-ai__pickitem--on" : "srx-ai__pickitem"}
-                    onClick={() => props.onPick(o.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        props.onPick(o.id);
-                      }
-                    }}>
-                    <b>{o.model}</b>
-                    <span>{o.name}</span>
-                    {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
-                    <ModelTooltip modelId={o.model} />
-                  </div>
-                ))}
-              </div>
+          {flat ? (
+            <div role="listbox" aria-label={t("ai.model.label")}>
+              {[...groups.entries()].map(([provider, items]) => (
+                <div key={provider} role="group" aria-label={provider}>
+                  <div className="srx-ai__pickgroup">{provider}</div>
+                  {items.map((o) => (
+                    <ModelOption key={o.id} o={o} currentId={props.current?.id} onPick={props.onPick} />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div role="menu" aria-label={t("ai.model.label")}>
+              {[...groups.keys()].map((provider) => (
+                <div key={provider} role="menuitem" tabIndex={0}
+                  ref={(el) => {
+                    if (el === null) rowRefs.current.delete(provider);
+                    else rowRefs.current.set(provider, el);
+                  }}
+                  aria-haspopup="listbox" aria-expanded={shown === provider}
+                  data-current={provider === currentProvider ? "true" : undefined}
+                  className={shown === provider ? "srx-ai__pickrow srx-ai__pickrow--open" : "srx-ai__pickrow"}
+                  onMouseEnter={() => setActive(provider)}
+                  onClick={() => setActive(provider)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
+                      e.preventDefault();
+                      openByKey(provider);
+                    }
+                  }}>
+                  <b>{provider}</b>
+                  <Icon name="chevronRight" size={12} />
+                </div>
+              ))}
+            </div>
+          )}
+          <SkillGroup skills={skills} onPick={(name) => props.onPickSkill?.(name)} />
+        </div>
+        {!flat && shown !== null && (
+          <div ref={subRef} role="listbox" aria-label={t("ai.model.label")}
+            className={flip ? "srx-ai__picksub srx-ai__picksub--left" : "srx-ai__picksub"}
+            style={subTop === null ? undefined : { top: subTop, bottom: "auto" }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                closeSub();
+              }
+            }}>
+            {(groups.get(shown) ?? []).map((o) => (
+              <ModelOption key={o.id} o={o} currentId={props.current?.id} onPick={props.onPick} />
             ))}
           </div>
-          <SkillGroup skills={skills} onPick={(name) => props.onPickSkill?.(name)} />
+        )}
         </div>
       )}
     </div>

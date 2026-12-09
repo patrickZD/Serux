@@ -66,6 +66,21 @@ describe("the model picker's Skills", () => {
     expect(rows[1]?.textContent).toContain("built-in");
   });
 
+  it("shows each description on one line as plain text, with the full text in a title", async () => {
+    await mount([
+      { name: "html-one", source: "personal", version: null, description: "<i>Link</i> check", problem: null },
+      { name: "no-desc", source: "builtin", version: null, description: null, problem: null },
+    ]);
+    fireEvent.click(picker());
+    const group = await screen.findByRole("group", { name: "Skill" });
+    const [first, second] = within(group).getAllByRole("button");
+    const desc = first?.querySelector(".srx-ai__pickdesc");
+    expect(desc?.textContent).toBe("<i>Link</i> check");
+    expect(desc?.getAttribute("title")).toBe("<i>Link</i> check");
+    expect(first?.querySelector("i")).toBeNull();
+    expect(second?.querySelector(".srx-ai__pickdesc")).toBeNull();
+  });
+
   it("keeps the models in their own listbox, apart from the Skills", async () => {
     await mount();
     fireEvent.click(picker());

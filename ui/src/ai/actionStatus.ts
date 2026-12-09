@@ -136,7 +136,8 @@ export interface ActionDetail {
   expectsExit: boolean;
 }
 
-function argument(input: string, key: string): unknown {
+/** One argument of a tool call's JSON input; `undefined` when absent or the input is not JSON. */
+export function argument(input: string, key: string): unknown {
   try {
     const parsed: unknown = JSON.parse(input);
     return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>)[key] : undefined;

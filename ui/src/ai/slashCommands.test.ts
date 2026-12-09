@@ -4,7 +4,7 @@ import { COMMANDS, menuItems, parseSubmit } from "./slashCommands";
 
 describe("slash commands (DESIGN.md 4.9.13, AC-97)", () => {
   it("has the six local commands in menu order", () => {
-    expect(COMMANDS.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "help"]);
+    expect(COMMANDS.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "skills", "help"]);
   });
 
   it("hands the question of /aside to the command as its argument (DESIGN.md 4.9.17 (f), AC-224)", () => {
@@ -18,12 +18,12 @@ describe("slash commands (DESIGN.md 4.9.13, AC-97)", () => {
 
   describe("menuItems", () => {
     it("opens on a leading slash with no whitespace before the cursor, listing everything", () => {
-      expect(menuItems("/", 1)?.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "help"]);
+      expect(menuItems("/", 1)?.map((c) => c.name)).toEqual(["resume", "new", "model", "stop", "aside", "skills", "help"]);
     });
 
     it("filters by prefix without regard to case", () => {
       expect(menuItems("/RE", 3)?.map((c) => c.name)).toEqual(["resume"]);
-      expect(menuItems("/s", 2)?.map((c) => c.name)).toEqual(["stop"]);
+      expect(menuItems("/s", 2)?.map((c) => c.name)).toEqual(["stop", "skills"]);
     });
 
     it("falls back to a contains match when no name starts with the text", () => {

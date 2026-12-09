@@ -49,6 +49,8 @@ export function HistoryRow(props: {
   deviceName: (id: string) => string | null;
   onOpen: () => void;
   onDelete: () => void;
+  /** The pointer moved onto the row: it takes the selection, so only one row is lit. */
+  onHover: () => void;
 }) {
   const { t } = useTranslation();
   const { item } = props;
@@ -67,6 +69,7 @@ export function HistoryRow(props: {
       title={details}
       className={props.selected ? "srx-hist__row srx-hist__row--sel" : "srx-hist__row"}
       onClick={props.onOpen}
+      onMouseEnter={props.onHover}
     >
       <span className="srx-hist__time">{ago === null ? "" : t(ago.key, ago.options)}</span>
       <span className={titleClass}>{title}</span>
@@ -159,11 +162,11 @@ export function ConfirmDialog(props: {
           <p className="srx-hist__keep">{props.note}</p>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" autoFocus onClick={props.onCancel}>
-            {t("history.cancel")}
-          </button>
           <button type="button" className="srx-hist__danger" disabled={props.busy} onClick={props.onConfirm}>
             {props.confirm}
+          </button>
+          <button type="button" autoFocus onClick={props.onCancel}>
+            {t("history.cancel")}
           </button>
         </div>
       </div>

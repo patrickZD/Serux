@@ -23,7 +23,7 @@ describe("model picker list", () => {
   });
   it("lights the row under the pointer", () => {
     const hover = rule(".srx-ai__pickitem:hover");
-    expect(hover).toMatch(/background:\s*var\(--srx-bg-raised\)/);
+    expect(hover).toMatch(/background:\s*var\(--srx-hover-bg\)/);
     expect(hover).toMatch(/color:\s*var\(--srx-accent-primary\)/);
   });
 });

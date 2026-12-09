@@ -86,7 +86,7 @@ describe("the AI sidebar follows figure 5", () => {
   // The `/` and `@` menus: a row answers the pointer like the highlighted one (maintainer
   // 2026-12-07: nothing happened when the pointer rested on an `@` option).
   it("lights a menu row under the pointer like the highlighted one", () => {
-    expect(rule(".srx-ai__slashitem:hover")).toMatch(/background:\s*color-mix\(in srgb, var\(--srx-accent-primary\) 14%/);
+    expect(rule(".srx-ai__slashitem:hover")).toMatch(/background:\s*var\(--srx-hover-bg\)/);
   });
 
   // The time form of the `@` menu: the hint and the button sit inside the card's padding, and

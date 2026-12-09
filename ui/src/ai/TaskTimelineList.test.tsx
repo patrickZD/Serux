@@ -20,6 +20,8 @@ const action = (over: Partial<Extract<TimelineRow, { kind: "action" }>> = {}): T
   state: "succeeded",
   exitCode: 0,
   durationMs: 12,
+  connection: "Thor A",
+  viaExec: false,
   ...over,
 });
 
@@ -126,5 +128,68 @@ describe("TaskTimelineList", () => {
     const row: TimelineRow = { kind: "person_run", itemId: 7, command: "ls", exitCode: null, durationMs: 20 };
     render(<TaskTimelineList timeline={timeline([row])} onJumpChat={noop} />);
     expect(list().textContent ?? "").not.toContain("exit");
+  });
+});
+
+// DESIGN.md 3.6.4 (2026-12-09(c)): target and decision are drawn; the jump depends on the channel.
+describe("TaskTimelineList: target, decision and channel", () => {
+  it("draws the target and the decision of an action", () => {
+    render(<TaskTimelineList timeline={timeline([action()])} onJumpChat={noop} />);
+    const text = list().textContent ?? "";
+    expect(text).toContain("Thor A");
+    expect(text).toContain("规则 r1");
+  });
+
+  it("draws neither when the row has none", () => {
+    render(<TaskTimelineList timeline={timeline([action({ connection: null, decision: null })])} onJumpChat={noop} />);
+    expect(list().querySelector(".srx-ai__tl-target")).toBeNull();
+    expect(list().querySelector(".srx-ai__tl-decision")).toBeNull();
+  });
+
+  it("offers View in mirror bar, not Go to terminal, for an exec action", () => {
+    const onViewMirror = vi.fn();
+    render(
+      <TaskTimelineList
+        timeline={timeline([action({ viaExec: true })])}
+        onJumpChat={noop}
+        onJumpTerminal={noop}
+        onViewMirror={onViewMirror}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View in mirror bar" }));
+    expect(onViewMirror).toHaveBeenCalledWith("c5");
+  });
+
+  it("offers Go to terminal, not the mirror bar, for a terminal action", () => {
+    render(
+      <TaskTimelineList
+        timeline={timeline([action({ viaExec: false })])}
+        onJumpChat={noop}
+        onJumpTerminal={noop}
+        onViewMirror={noop}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Go to terminal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View in mirror bar" })).toBeNull();
+  });
+
+  it("falls back to Go to terminal for a no-channel action when the tab has no mirror bar (serial)", () => {
+    render(
+      <TaskTimelineList timeline={timeline([action({ viaExec: true })])} onJumpChat={noop} onJumpTerminal={noop} />,
+    );
+    expect(screen.getByRole("button", { name: "Go to terminal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View in mirror bar" })).toBeNull();
+  });
+
+  it("shows the name of the target, not its id, when the panel can name it", () => {
+    render(
+      <TaskTimelineList
+        timeline={timeline([action({ connection: "ssh:10-0-0-1" })])}
+        onJumpChat={noop}
+        connectionName={(id) => (id === "ssh:10-0-0-1" ? "Thor A" : null)}
+      />,
+    );
+    expect(list().querySelector(".srx-ai__tl-target")?.textContent).toBe("Thor A");
   });
 });

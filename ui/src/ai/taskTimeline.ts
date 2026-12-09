@@ -2,7 +2,7 @@
 // items, so a resumed conversation gives the same rows as the live one. A row is a summary: the
 // output of an action stays in its step row, and a reference shows where it came from, not what
 // it holds.
-import { actionDetail, actionState, isAction, type ActionState } from "./actionStatus";
+import { actionDetail, actionState, argument, isAction, type ActionState } from "./actionStatus";
 import type { Item, Reference } from "./api";
 import { skillOf, type RiskByCall } from "./currentTask";
 import { questionOutcome, type QuestionEnd } from "./question";
@@ -25,6 +25,13 @@ export type TimelineRow =
       state: ActionState;
       exitCode: number | null;
       durationMs: number | null;
+      /** The `connection` argument of the call: the target the row names; `null` when absent. */
+      connection: string | null;
+      /**
+       * A `run_command` on the exec channel (no `channel`, or `exec`). Its output is not in the
+       * terminal, so the jump goes to the mirror bar instead (DESIGN.md 3.6.4).
+       */
+      viaExec: boolean;
     }
   | { kind: "person_run"; itemId: number; command: string; exitCode: number | null; durationMs: number }
   | { kind: "reference"; itemId: number; source: ReferenceSource }
@@ -57,6 +64,17 @@ function sourceOf(ref: Reference): ReferenceSource {
   return "kind" in ref ? ref.kind : "record";
 }
 
+function stringArg(item: ToolItem, key: string): string | null {
+  const value = argument(item.input, key);
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+/** Same rule as `mirrorRows.ts`: `run_command` runs on the exec channel unless it asks for `terminal`. */
+function onExecChannel(item: ToolItem): boolean {
+  const channel = argument(item.input, "channel");
+  return item.name === "run_command" && (channel === undefined || channel === "exec");
+}
+
 function actionRow(item: ToolItem, ctx: TimelineContext, known: RiskByCall): TimelineRow {
   const detail = actionDetail(item);
   const state = actionState(item, { live: ctx.live, awaiting: ctx.awaiting.has(item.callId) });
@@ -70,6 +88,8 @@ function actionRow(item: ToolItem, ctx: TimelineContext, known: RiskByCall): Tim
     state,
     exitCode: detail.exitCode,
     durationMs: detail.durationMs,
+    connection: stringArg(item, "connection"),
+    viaExec: onExecChannel(item),
   };
 }
 

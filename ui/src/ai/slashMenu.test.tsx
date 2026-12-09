@@ -35,11 +35,11 @@ const key = (k: string, extra: Record<string, unknown> = {}) => fireEvent.keyDow
 const options = () => screen.getAllByRole("option").map((o) => o.textContent ?? "");
 
 describe("slash menu: opening and moving", () => {
-  it("opens on a slash with a listbox of the six commands, and the box points at the highlighted one", async () => {
+  it("opens on a slash with a listbox of the seven commands, and the box points at the highlighted one", async () => {
     await mount();
     type("/");
     const list = screen.getByRole("listbox");
-    expect(within(list).getAllByRole("option")).toHaveLength(6);
+    expect(within(list).getAllByRole("option")).toHaveLength(7);
     expect(options()[0]).toContain("/resume");
     expect(box().getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0]?.id);
     expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
@@ -56,7 +56,7 @@ describe("slash menu: opening and moving", () => {
     await mount();
     type("/");
     key("ArrowUp");
-    expect(screen.getAllByRole("option")[5]?.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getAllByRole("option")[6]?.getAttribute("aria-selected")).toBe("true");
     key("ArrowDown");
     expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
   });
@@ -146,10 +146,12 @@ describe("slash menu: running the commands locally", () => {
     const { api } = await mount();
     type("/model");
     key("Enter");
+    // Two levels (DESIGN.md 3.6): the provider row first, then its models.
+    fireEvent.mouseEnter(await screen.findByRole("menuitem", { name: /OpenAI/ }));
     const list = await screen.findByRole("listbox", { name: "Model" });
-    fireEvent.click(within(list).getByRole("option", { name: /Cloud/ }));
+    fireEvent.click(within(list).getByRole("option", { name: /gpt-x/ }));
     await waitFor(() => expect(api.calls).toEqual(["switch:cloud"]));
-    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Model" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Model" })).toBeNull());
   });
 
   it("/help adds a note that lists the commands and sends nothing", async () => {

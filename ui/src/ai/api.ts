@@ -152,7 +152,7 @@ export type AiEventBody =
   | { type: "item_delta"; itemId: ItemId; delta: string }
   | { type: "item_completed"; item: Item }
   /** A resume sends this once before the restored items: when each was written. */
-  | { type: "item_times"; times: { itemId: ItemId; atMs: number }[] }
+  | { type: "item_times"; times: { itemId: ItemId; atMs: number; model?: string }[] }
   | { type: "step_limit"; turn: number; steps: number }
   | {
       type: "turn_completed";
@@ -384,6 +384,10 @@ export interface AiApi {
   newChat: (key: ConvKey, chat?: number) => Promise<void>;
   /** Open a new chat in the tab of `key` (T173). Returns the chat handle. */
   openChat: (key: ConvKey) => Promise<number>;
+  /** Tell the backend which chat of the tab is shown, so commands without a handle act on it. */
+  setChat: (key: ConvKey, chat: number) => Promise<void>;
+  /** Close one chat of the tab; its record stays in the history. */
+  closeChat: (key: ConvKey, chat: number) => Promise<void>;
   /** The person's answer to the question on the card of `callId`. */
   answerWeb: (key: ConvKey, callId: string, answer: WebAnswer, chat?: number) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
@@ -512,6 +516,8 @@ export const liveAiApi: AiApi = {
     op("ai_switch_endpoint", { key, endpointId, ...(chat === undefined ? {} : { chat }) }),
   newChat: (key, chat?) => op("ai_new", { key, ...(chat === undefined ? {} : { chat }) }),
   openChat: (key) => op<number>("ai_open_chat", { key }),
+  setChat: (key, chat) => op("ai_set_chat", { key, chat }),
+  closeChat: (key, chat) => op("ai_close_chat", { key, chat }),
   answerWeb: (key, callId, answer, chat?) =>
     op("ai_answer_web", { key, callId, answer, ...(chat === undefined ? {} : { chat }) }),
   answerUserAction: (key, callId, done, text, chat?) =>
@@ -564,6 +570,8 @@ export const liveInlineApi: AiApi = {
   switchEndpoint: (_key, endpointId) => op("inline_switch_endpoint", { endpointId }),
   newChat: () => op("inline_new", {}),
   openChat: notInline,
+  setChat: async () => undefined,
+  closeChat: async () => undefined,
   answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
   answerUserAction: notInline,
   answerQuestion: notInline,

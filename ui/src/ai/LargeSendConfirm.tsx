@@ -55,11 +55,11 @@ export function LargeSendConfirm({
           </p>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" autoFocus onClick={onCancel}>
-            {t("ai.large.cancel")}
-          </button>
           <button type="button" onClick={onSend}>
             {t("ai.large.send")}
+          </button>
+          <button type="button" autoFocus onClick={onCancel}>
+            {t("ai.large.cancel")}
           </button>
         </div>
       </div>

@@ -23,7 +23,7 @@ function SkillLine({ skill }: { skill: SkillView }) {
   return (
     <>
       <b>{`/${skill.name}`}</b>
-      <span className="srx-ai__slashdesc">{skill.description ?? ""}</span>
+      <span className="srx-ai__slashdesc" title={skill.description ?? undefined}>{skill.description ?? ""}</span>
       <span className="srx-ai__slashmeta">
         {skill.version === null ? where : `v${skill.version} · ${where}`}
       </span>

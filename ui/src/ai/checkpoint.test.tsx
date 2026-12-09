@@ -59,14 +59,14 @@ describe("checkpoint: the rollback dot and question (T147, AC-182)", () => {
     expect(await dots()).toHaveLength(2);
   });
 
-  // Figure 5 `.cp`: the dot carries "checkpoint · 10:04" and a ring on hover. A
-  // restored message has no time in this window, so the tip leaves the time out.
+  // Figure 5 `.cp`: the dot carries "checkpoint · 10:04" and a ring on hover. Since e4f97ab every
+  // item of a snapshot is stamped on first attach, so the tip always has a time.
   it("tells what the dot is in a tip of the app's own, not the engine's title", async () => {
     await mount();
     const [dot] = await dots();
     expect(dot?.hasAttribute("title")).toBe(false);
     const tip = dot?.querySelector(".srx-ai__cp-tip");
-    expect(tip?.textContent).toBe("checkpoint");
+    expect(tip?.textContent).toMatch(/^checkpoint( · \d{2}:\d{2})?$/);
     expect(tip?.getAttribute("aria-hidden")).toBe("true");
   });
 

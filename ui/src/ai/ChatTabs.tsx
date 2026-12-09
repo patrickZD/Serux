@@ -1,7 +1,6 @@
 // Multi-chat tab row for a terminal connection (DESIGN.md §3.6.2, T175).
-// When only one chat exists (handle 0), falls back to the same single-tab look as the
-// old ChatTag. With more than one, each chat gets its own tab with a state dot and
-// close button, plus a "+" to open another up to MAX_OPEN_CHATS.
+// Each chat gets its own tab with a state dot and close button, plus a "+" to open another
+// up to MAX_OPEN_CHATS; the row also shows with one chat. The general conversation has no tabs.
 
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,8 +34,9 @@ export interface ChatTabsProps {
 }
 
 /**
- * When only one chat with no messages exists: show the old single-tab layout (place name + dot).
- * When messages exist or multiple chats: show the full tab row.
+ * The tab row of a terminal tab: one tab per open chat, each with its own "x", and a "+" at the
+ * end, also when there is only one chat (DESIGN.md 3.6.2, prototype figure 5). The general
+ * conversation has no tabs and keeps the single tag.
  */
 export function ChatTabs({ store, conv, place }: ChatTabsProps) {
   const { t } = useTranslation();
@@ -44,18 +44,12 @@ export function ChatTabs({ store, conv, place }: ChatTabsProps) {
   const handles = store.chatHandles(key);
   const current = store.currentChat(key);
 
-  // General conversation (key null) or no group: delegate to single-tab.
   if (key === null || handles.length === 0) {
     return <SingleChatTag conv={conv} place={place} />;
   }
 
-  // Single chat with no message yet: show the compact tag.
-  if (handles.length === 1) {
-    return <SingleChatTag conv={conv} place={place} />;
-  }
-
-  // Multiple chats: render a tab per handle.
-  const canOpen = handles.length < MAX_OPEN_CHATS;
+  const full = handles.length >= MAX_OPEN_CHATS;
+  const alone = handles.length === 1;
 
   return (
     <div className="srx-ai__tabs">
@@ -67,16 +61,18 @@ export function ChatTabs({ store, conv, place }: ChatTabsProps) {
           handle={h}
           active={h === current}
           place={place}
+          alone={alone}
+          // The last tab of an empty chat has nothing to close.
+          closable={!(alone && store.getChat(key, h).chat?.items.length === 0)}
           onSwitch={() => store.switchChat(key, h)}
           onClose={() => void store.closeChat(key, h)}
         />
       ))}
-      {canOpen && (
-        <NewChatButton
-          onClick={() => void store.openChat(key)}
-          label={t("ai.chatTabs.newChat")}
-        />
-      )}
+      <NewChatButton
+        disabled={full}
+        onClick={() => void store.openChat(key).catch(() => undefined)}
+        label={t("ai.chatTabs.newChat")}
+      />
     </div>
   );
 }
@@ -88,6 +84,8 @@ function ChatTab({
   handle,
   active,
   place,
+  alone,
+  closable,
   onSwitch,
   onClose,
 }: {
@@ -96,6 +94,9 @@ function ChatTab({
   handle: ChatHandle;
   active: boolean;
   place: string | null;
+  /** The only tab: it carries the connection name, as the single tag did. */
+  alone: boolean;
+  closable: boolean;
   onSwitch: () => void;
   onClose: () => void;
 }) {
@@ -104,6 +105,9 @@ function ChatTab({
   const mark = chatMark(view);
   const title = chatTitle(view, t);
   const full = place !== null ? `${place} · ${title}` : title;
+  // A lone tab names its connection; among several, the title tells them apart.
+  const shown = alone ? full : title;
+  const empty = view.chat === null || view.chat.items.length === 0;
   const running = mark === "running";
   const closeLabel = running ? t("ai.closeChatBusy") : t("ai.chatTabs.closeChat");
 
@@ -118,8 +122,9 @@ function ChatTab({
   return (
     <span
       className={`srx-ai__chat${active ? " srx-ai__chat--active" : ""}`}
-      title={full}
+      title={alone && empty && place !== null ? place : full}
       role="tab"
+      aria-label={title}
       aria-selected={active}
       tabIndex={active ? 0 : -1}
       onClick={active ? undefined : onSwitch}
@@ -132,30 +137,33 @@ function ChatTab({
     >
       <span className="srx-ai__chatdot" data-state={DOT_STATE[mark]} aria-hidden="true" />
       <span className="srx-ai__chattitle" aria-hidden="true">
-        {title}
+        {alone && empty && place !== null ? place : shown}
       </span>
-      <button
-        type="button"
-        className="srx-ai__chatx"
-        title={closeLabel}
-        aria-label={t("ai.chatTabs.closeChat")}
-        disabled={running}
-        onClick={handleClose}
-      >
-        <Icon name="close" size={12} />
-      </button>
+      {closable && (
+        <button
+          type="button"
+          className="srx-ai__chatx"
+          title={closeLabel}
+          aria-label={t("ai.chatTabs.closeChat")}
+          disabled={running}
+          onClick={handleClose}
+        >
+          <Icon name="close" size={12} />
+        </button>
+      )}
     </span>
   );
 }
 
 /** The "+" button at the end of the tab row. */
-function NewChatButton({ onClick, label }: { onClick: () => void; label: string }) {
+function NewChatButton({ onClick, label, disabled }: { onClick: () => void; label: string; disabled: boolean }) {
   return (
     <button
       type="button"
       className="srx-ai__chatnew"
       title={label}
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
     >
       <Icon name="plus" size={14} />

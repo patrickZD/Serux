@@ -351,6 +351,27 @@ describe("window-side item metadata (time and model)", () => {
     expect(s.meta[2]?.at).toBe(777);
   });
 
+  it("stamps a restored reply with the model its record named, with no turn_started seen", () => {
+    let s = run(emptyChat(), [{ seq: 1, conversation: "c1", type: "conversation_changed", id: "c1" }]);
+    s = run(
+      s,
+      stream(2, [
+        {
+          type: "item_times",
+          times: [
+            { itemId: 1, atMs: 5000 },
+            { itemId: 2, atMs: 6000, model: "model-x" },
+          ],
+        },
+        { type: "item_completed", item: user(1, "hi") },
+        { type: "item_completed", item: assistant(2, "yo") },
+      ]),
+    );
+
+    expect(s.meta[1]?.model).toBeNull();
+    expect(s.meta[2]?.model).toBe("model-x");
+  });
+
   it("uses a time only once: a later item with the same number is a new item", () => {
     vi.useFakeTimers();
     vi.setSystemTime(300);

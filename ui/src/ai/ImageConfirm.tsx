@@ -40,7 +40,7 @@ export function ImageConfirm({
     }
   };
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <div
         role="alertdialog"
         aria-modal="true"
@@ -62,11 +62,11 @@ export function ImageConfirm({
           ))}
         </ul>
         <div className="srx-nf__ft">
-          <button type="button" autoFocus onClick={onCancel}>
-            {t("ref.image.cancel")}
-          </button>
           <button type="button" onClick={onSend}>
             {t("ref.image.send")}
+          </button>
+          <button type="button" autoFocus onClick={onCancel}>
+            {t("ref.image.cancel")}
           </button>
         </div>
       </div>
