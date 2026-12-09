@@ -108,13 +108,29 @@ pub struct SentinelFold {
     at_line_start: bool,
     /// The nonce used in sentinel markers, extracted from `begin`.
     nonce: Vec<u8>,
+    /// Nonces from previous commands whose markers may still be in the display
+    /// pipeline. When the display task falls behind the execution task, the new
+    /// fold sees stale markers; they are suppressed instead of shown.
+    stale_nonces: Vec<Vec<u8>>,
 }
 
 impl SentinelFold {
     /// A fold for `command` wrapped with `nonce`. The nonce must be the one that
     /// went into the wrapped line.
     pub fn new(profile: &Profile, command: &str, nonce: &str) -> Result<Self, WrapError> {
-        Self::with_echo(profile, command, command, nonce)
+        Self::build(profile, command, command, nonce, &[])
+    }
+
+    /// A fold that also knows nonces from previous commands. Stale markers with
+    /// those nonces are suppressed so they never reach the window when the
+    /// display task falls behind the execution task.
+    pub fn new_with_stale(
+        profile: &Profile,
+        command: &str,
+        nonce: &str,
+        stale: &[String],
+    ) -> Result<Self, WrapError> {
+        Self::build(profile, command, command, nonce, stale)
     }
 
     /// A fold for a command that is typed as `typed` and shown as `command`: a `sudo`
@@ -125,6 +141,27 @@ impl SentinelFold {
         command: &str,
         typed: &str,
         nonce: &str,
+    ) -> Result<Self, WrapError> {
+        Self::build(profile, command, typed, nonce, &[])
+    }
+
+    /// Full constructor with an optional `typed` override and stale nonces.
+    pub fn with_echo_and_stale(
+        profile: &Profile,
+        command: &str,
+        typed: &str,
+        nonce: &str,
+        stale: &[String],
+    ) -> Result<Self, WrapError> {
+        Self::build(profile, command, typed, nonce, stale)
+    }
+
+    fn build(
+        profile: &Profile,
+        command: &str,
+        typed: &str,
+        nonce: &str,
+        stale: &[String],
     ) -> Result<Self, WrapError> {
         let wire = wrap(profile, typed, nonce)?.into_bytes();
         let end_text = profile.completion.end_pattern.replace("{nonce}", nonce);
@@ -146,7 +183,14 @@ impl SentinelFold {
             held: Vec::new(),
             at_line_start: true,
             nonce: nonce.as_bytes().to_vec(),
+            stale_nonces: stale.iter().map(|s| s.as_bytes().to_vec()).collect(),
         })
+    }
+
+    /// The nonce this fold uses, so the caller can pass it as a stale nonce to
+    /// the next fold.
+    pub fn nonce(&self) -> &[u8] {
+        &self.nonce
     }
 
     /// The fold is over: the end marker was seen, or it gave up.
@@ -201,6 +245,9 @@ impl SentinelFold {
                         // The begin marker arrived before any echo: Fallback.
                         self.phase = Phase::Fallback;
                         return &rest[i + 1..];
+                    } else if is_stale_marker(strip_breaks_both(body), &self.stale_nonces) {
+                        // Stale marker from a previous command — suppress.
+                        self.held.clear();
                     } else if is_garbled_echo(&self.held, &self.nonce) {
                         // Garbled echo line — suppress entirely.
                         self.held.clear();
@@ -353,6 +400,22 @@ impl SentinelFold {
         out.extend_from_slice(bytes);
     }
 
+    /// Whether `line` could be the prefix of a stale marker line. Used to hold
+    /// back bytes in the incomplete-line branch of `in_fallback` and `in_echo`.
+    fn could_start_stale(&self, line: &[u8]) -> bool {
+        for nonce in &self.stale_nonces {
+            let begin = [b"__SRX_B_" as &[u8], nonce, b"__"].concat();
+            if begin.starts_with(line) || line.starts_with(&begin) {
+                return true;
+            }
+            let end_head = [b"__SRX_E_" as &[u8], nonce, b"_"].concat();
+            if end_head.starts_with(line) || line.starts_with(&end_head) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Echo matching failed; scan for sentinel markers by their text prefix so
     /// they are never shown. Everything else (the garbled echo, the command
     /// output) passes through.
@@ -365,7 +428,10 @@ impl SentinelFold {
                 // No complete line yet. Check if what we have could still be a
                 // marker prefix; if so, keep holding it.
                 let line_start = strip_cr(&self.held);
-                if self.begin.starts_with(line_start) || self.end_head.starts_with(line_start) {
+                if self.begin.starts_with(line_start)
+                    || self.end_head.starts_with(line_start)
+                    || self.could_start_stale(line_start)
+                {
                     break;
                 }
                 // Not a marker prefix — flush everything unless it is a
@@ -402,6 +468,9 @@ impl SentinelFold {
             } else if body.starts_with(self.end_head.as_slice()) && self.could_be_marker(body) {
                 // Partial end marker — keep holding.
                 break;
+            } else if is_stale_marker(strip_breaks_both(body), &self.stale_nonces) {
+                // Stale marker from a previous command — suppress.
+                self.held.drain(..line_end);
             } else if is_garbled_echo(&line, &self.nonce) {
                 // Garbled echo fragment — suppress it so marker-like text
                 // from the printf arguments does not leak to the window.
@@ -447,6 +516,16 @@ fn strip_breaks(s: &[u8]) -> &[u8] {
     }
 }
 
+/// Strip leading and trailing `\r` and `\n` from a byte slice.
+fn strip_breaks_both(s: &[u8]) -> &[u8] {
+    let s = strip_breaks(s);
+    let end = s.iter().rposition(|b| !matches!(b, b'\r' | b'\n'));
+    match end {
+        Some(i) => &s[..=i],
+        None => &[],
+    }
+}
+
 /// Whether `haystack` contains `needle` as a contiguous subsequence.
 fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() {
@@ -461,4 +540,31 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 /// NOT a garbled echo — it is either a real marker or device output.
 fn is_garbled_echo(line: &[u8], nonce: &[u8]) -> bool {
     contains_bytes(line, nonce) && (contains_bytes(line, b"printf") || contains_bytes(line, b"%s"))
+}
+
+/// A line whose body (after stripping breaks and CR) is a sentinel marker from
+/// one of the stale nonces. These are leftovers from a previous command that
+/// the display task has not caught up with yet.
+fn is_stale_marker(body: &[u8], stale: &[Vec<u8>]) -> bool {
+    if stale.is_empty() || body.len() < 10 {
+        return false;
+    }
+    for nonce in stale {
+        // __SRX_B_<nonce>__
+        let begin = [b"__SRX_B_" as &[u8], nonce, b"__"].concat();
+        if body == begin.as_slice() {
+            return true;
+        }
+        // __SRX_E_<nonce>_<digits>__
+        let end_head = [b"__SRX_E_" as &[u8], nonce, b"_"].concat();
+        if body.starts_with(&end_head)
+            && body.ends_with(b"__")
+            && body[end_head.len()..body.len() - 2]
+                .iter()
+                .all(|b| b.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    false
 }

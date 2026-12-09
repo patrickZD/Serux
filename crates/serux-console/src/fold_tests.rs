@@ -268,6 +268,80 @@ fn fold_a_nonce_that_is_not_safe_makes_no_fold() {
     assert!(SentinelFold::new(&profile(), "ls", "bad nonce").is_err());
 }
 
+/// When back-to-back commands run, the display task may still be behind when the
+/// execution task replaces the fold. The end marker of the previous command
+/// arrives as the first bytes the new fold sees; it must not leak to the window.
+#[test]
+fn fold_stale_end_marker_from_a_previous_command_is_hidden() {
+    let prev_nonce = "deadbeef";
+    let cur_nonce = NONCE;
+    // The new fold knows the previous nonce so it can suppress stale markers.
+    let mut f =
+        SentinelFold::new_with_stale(&profile(), "uname -a", cur_nonce, &[prev_nonce.to_owned()])
+            .expect("fold");
+
+    // What the display task sees: the stale end marker, then a prompt, then the
+    // echo of the new command with its own markers.
+    let stale_end = format!("__SRX_E_{prev_nonce}_0__\r\nroot@thor:~# ");
+    let new_stream = stream("uname -a", "Linux\r\n", 0);
+    let mut all = stale_end.clone();
+    all.push_str(&new_stream);
+
+    let mut out = Vec::new();
+    out.extend(f.apply(all.as_bytes()));
+    out.extend(f.finish());
+    let got = String::from_utf8_lossy(&out).into_owned();
+
+    // The stale marker must not appear; the prompt and the new output must.
+    assert!(
+        !got.contains(&format!("__SRX_E_{prev_nonce}")),
+        "stale end marker leaked: {got:?}"
+    );
+    assert!(
+        !got.contains(&format!("__SRX_B_{prev_nonce}")),
+        "stale begin marker leaked: {got:?}"
+    );
+    assert!(got.contains("root@thor:~#"), "prompt missing: {got:?}");
+    assert!(got.contains("Linux"), "output missing: {got:?}");
+}
+
+/// Same as above but the stale begin marker is also pending.
+#[test]
+fn fold_stale_begin_and_end_markers_from_a_previous_command_are_hidden() {
+    let prev_nonce = "deadbeef";
+    let cur_nonce = NONCE;
+    let mut f = SentinelFold::new_with_stale(&profile(), "ls", cur_nonce, &[prev_nonce.to_owned()])
+        .expect("fold");
+
+    // The display is behind: it still has the begin marker, output, and end marker
+    // of the previous command, then the new command's stream.
+    let stale = format!(
+        "\r\n__SRX_B_{prev_nonce}__\r\nold output\r\n__SRX_E_{prev_nonce}_0__\r\nroot@thor:~# "
+    );
+    let new_stream = stream("ls", "bin\r\n", 0);
+    let mut all = stale;
+    all.push_str(&new_stream);
+
+    let mut out = Vec::new();
+    out.extend(f.apply(all.as_bytes()));
+    out.extend(f.finish());
+    let got = String::from_utf8_lossy(&out).into_owned();
+
+    assert!(
+        !got.contains("__SRX_B_deadbeef"),
+        "stale begin marker leaked: {got:?}"
+    );
+    assert!(
+        !got.contains("__SRX_E_deadbeef"),
+        "stale end marker leaked: {got:?}"
+    );
+    // The stale output is device output that the person should see (it was the
+    // previous command's real output). The prompt and new output must be there.
+    assert!(got.contains("old output"), "stale output missing: {got:?}");
+    assert!(got.contains("root@thor:~#"), "prompt missing: {got:?}");
+    assert!(got.contains("bin"), "new output missing: {got:?}");
+}
+
 #[test]
 fn fold_a_garbled_echo_still_hides_the_sentinel_markers() {
     // The terminal truncated or rewrote the echo of a long command. The fold

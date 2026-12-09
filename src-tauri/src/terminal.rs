@@ -266,10 +266,25 @@ impl Session {
     /// about to run with `nonce`. `false` when the nonce cannot be used: nothing is
     /// folded and the window shows everything.
     pub fn begin_fold(&self, command: &str, typed: &str, nonce: &str) -> bool {
-        let Ok(fold) = SentinelFold::with_echo(&self.profile, command, typed, nonce) else {
+        let mut guard = self.fold.lock().unwrap_or_else(PoisonError::into_inner);
+        // When the display task has not caught up, the previous fold's markers
+        // may still be in the byte stream. Pass its nonce so the new fold can
+        // suppress stale markers instead of showing them.
+        let stale: Vec<String> = guard
+            .as_ref()
+            .map(|f| {
+                String::from_utf8(f.nonce().to_vec())
+                    .ok()
+                    .into_iter()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let Ok(fold) =
+            SentinelFold::with_echo_and_stale(&self.profile, command, typed, nonce, &stale)
+        else {
             return false;
         };
-        *self.fold.lock().unwrap_or_else(PoisonError::into_inner) = Some(fold);
+        *guard = Some(fold);
         true
     }
 
