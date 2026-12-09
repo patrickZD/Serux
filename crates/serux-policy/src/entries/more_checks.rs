@@ -481,19 +481,46 @@ fn nmcli_words<'a>(args: &[&'a str]) -> Option<Vec<&'a str>> {
     Some(words)
 }
 
-/// `nmcli` showing state: general, device, device show, connection show, radio.
+/// `nmcli` showing state: general, device, device show/wifi list, connection show, radio.
+/// nmcli accepts unique abbreviations (`dev` for `device`, `con` for `connection`),
+/// so each branch accepts the shortest unambiguous prefix.
 pub(super) fn nmcli_reads(args: &[&str]) -> bool {
     let Some(words) = nmcli_words(args) else {
         return false;
     };
-    match words.as_slice() {
-        [] | ["general"] | ["general", "status"] | ["device"] | ["device", "status"] => true,
-        ["radio"] | ["connection"] => true,
-        ["device", "show"] | ["device", "show", _] => true,
-        ["connection", "show"] => true,
-        ["connection", "show", name] => !name.starts_with('-'),
+    let w: Vec<&str> = words.to_vec();
+    match w.as_slice() {
+        [] => true,
+        [cmd, rest @ ..] if is_nmcli("general", cmd) => matches!(rest, [] | ["status"]),
+        [cmd] if is_nmcli("radio", cmd) => true,
+        [cmd, sub] if is_nmcli("radio", cmd) => is_nmcli("wifi", sub),
+        [cmd] if is_nmcli("device", cmd) => true,
+        [cmd, sub] if is_nmcli("device", cmd) && is_nmcli("status", sub) => true,
+        [cmd, sub] if is_nmcli("device", cmd) && is_nmcli("show", sub) => true,
+        [cmd, sub, _] if is_nmcli("device", cmd) && is_nmcli("show", sub) => true,
+        [cmd, sub] if is_nmcli("device", cmd) && is_nmcli("wifi", sub) => true,
+        [cmd, sub, act, ..]
+            if is_nmcli("device", cmd) && is_nmcli("wifi", sub) && is_nmcli("list", act) =>
+        {
+            true
+        }
+        [cmd] if is_nmcli("connection", cmd) => true,
+        [cmd, sub] if is_nmcli("connection", cmd) && is_nmcli("show", sub) => true,
+        [cmd, sub, name]
+            if is_nmcli("connection", cmd) && is_nmcli("show", sub) && !name.starts_with('-') =>
+        {
+            true
+        }
         _ => false,
     }
+}
+
+/// True when `input` is a prefix of `full` with at least 3 characters,
+/// or equals `full` exactly. nmcli needs unique prefixes; for the words
+/// we care about, 3 characters is always unambiguous.
+fn is_nmcli(full: &str, input: &str) -> bool {
+    let input_lower = input.to_ascii_lowercase();
+    input_lower.len() >= 3 && full.starts_with(&input_lower) || input_lower == full
 }
 
 /// `wpa_cli` asking: status, list_networks, scan_results, signal_poll, with or without `-i <if>`.

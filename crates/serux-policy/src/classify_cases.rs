@@ -523,6 +523,12 @@ pub const TOOLS: &[Case] = &[
     ("nmcli -p device show wlan0", R0),
     ("nmcli connection show MyWifi", R0),
     ("nmcli radio", R0),
+    ("nmcli radio wifi", R0),
+    ("nmcli device wifi list", R0),
+    ("nmcli device wifi", R0),
+    ("nmcli -f IN-USE,BSSID,SSID,CHAN,SIGNAL,SECURITY dev wifi list", R0),
+    ("nmcli -f DEVICE,TYPE,STATE,CONNECTION dev status", R0),
+    ("nmcli -f GENERAL.STATE,GENERAL.REASON dev show wlan0", R0),
     ("wpa_cli status", R0),
     ("wpa_cli -i wlan0 status", R0),
     ("wpa_cli list_networks", R0),
@@ -530,6 +536,9 @@ pub const TOOLS: &[Case] = &[
     ("wpa_cli signal_poll", R0),
     ("nl -ba /etc/hosts", R0),
     ("cat /etc/hosts | nl", R0),
+    // Compound: every part is read-only, so the line is R0.
+    ("nmcli -f DEVICE,TYPE,STATE,CONNECTION dev status; nmcli -f GENERAL.MANAGED,GENERAL.STATE,GENERAL.CONNECTION dev show wlan0; nmcli -f IN-USE,BSSID,SSID,CHAN,SIGNAL,SECURITY dev wifi list", R0),
+    ("nmcli radio wifi; nmcli -f GENERAL.STATE,GENERAL.REASON,GENERAL.NM-MANAGED,GENERAL.HWADDR,GENERAL.DRIVER dev show wlan0; rfkill list", R0),
     ("command -v nmcli", R0),
     ("command -V ls", R0),
     (
