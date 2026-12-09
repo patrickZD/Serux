@@ -485,9 +485,12 @@ const view = (over: Partial<SessionView> = {}): SessionView => ({
   ...over,
 });
 
-// The fixed timeline tab (T172) is not a connection tab, so counts and Ctrl+Tab skip it.
-const connectionTabs = () =>
-  screen.queryAllByRole("tab").filter((x) => x.closest(".srx-tab--fixed") === null);
+// The timeline is a panel opened on demand (DESIGN.md 3.1.21), so every tab of the bar is a
+// connection tab. The chat tabs of the AI panel are tabs too and are not counted here.
+const connectionTabs = () => {
+  const bar = screen.queryByRole("tablist", { name: "Sessions" });
+  return bar === null ? [] : within(bar).queryAllByRole("tab");
+};
 
 async function ready() {
   localStorage.setItem("serux.language", "en");
@@ -3899,7 +3902,9 @@ describe("App AI conversation per tab (ADR-0062)", () => {
 
     expect(screen.getByRole("tab", { name: /n60-com.*Waiting for you/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /n60-ssh.*Running/ })).toBeTruthy();
-    expect(screen.queryByText("ip link")).toBeNull();
+    // The sidebar auto-switches to the conversation with the approval card
+    // (maintainer 2026-12-09: a background tab's approval must reveal the sidebar).
+    expect(screen.queryByText("ip link")).toBeTruthy();
     act(() => fake.emitApproval({ kind: "closed", actionId: "a-dot", key: com }));
     expect(screen.getByRole("tab", { name: /n60-com/ }).textContent).not.toContain("Waiting");
   });
@@ -3930,6 +3935,42 @@ describe("App AI conversation per tab (ADR-0062)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
 
     await waitFor(() => expect(fake.keyedCalls).toEqual([{ key: ssh, call: "stop" }]));
+  });
+
+  // DESIGN.md 3.6.4 (2026-12-09(c)): an SSH exec action's output is in the mirror bar, a serial
+  // tab's is in the terminal.
+  const runItem = (key: string, state: "running" | "done" = "running") => ({
+    kind: "tool_call" as const,
+    itemId: 2,
+    callId: "call-2",
+    name: "run_command",
+    input: JSON.stringify({ command: "uptime", connection: key }),
+    state,
+    summary: "",
+  });
+  const openTimelineRow = async (key: string) => {
+    act(() => fake.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, key));
+    act(() => fake.emit({ type: "item_started", item: { kind: "user", itemId: 1, text: "go", refs: [] } }, key));
+    act(() => fake.emit({ type: "item_started", item: runItem(key) }, key));
+    fireEvent.click(await screen.findByRole("button", { name: /Task timeline/ }));
+  };
+
+  it("opens the bottom panel of an SSH tab from View in mirror bar", async () => {
+    await boot([view(), sshTab]);
+    fireEvent.click(screen.getByRole("tab", { name: /n60-ssh/ }));
+    await screen.findAllByText("asked on ssh");
+    await openTimelineRow(ssh);
+    expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View in mirror bar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse the bottom panel" })).toBeTruthy());
+  });
+
+  it("offers Go to terminal, not the mirror bar, on a serial tab", async () => {
+    await boot([view(), sshTab]);
+    await screen.findAllByText("asked on com");
+    await openTimelineRow(com);
+    expect(screen.queryByRole("button", { name: "View in mirror bar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Go to terminal" })).toBeTruthy();
   });
 
   it("closes the conversation of a serial or SSH tab with its tab, and of a local tab none", async () => {
@@ -3968,5 +4009,40 @@ describe("App AI conversation per tab (ADR-0062)", () => {
     say("general");
 
     await waitFor(() => expect(fake.sentKeys).toEqual([null]));
+  });
+});
+
+// DESIGN.md 3.1.21: the timeline is a panel on demand, not a tab; it opens from the AI header.
+describe("the timeline panel", () => {
+  const panel = () => screen.queryByRole("region", { name: /n60/i });
+
+  async function openIt() {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    fireEvent.click(await screen.findByRole("button", { name: "Timeline" }));
+    await waitFor(() => expect(panel()).toBeTruthy());
+  }
+
+  it("is not a tab of the bar", async () => {
+    await ready();
+    h.sessions = [view()];
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId("terminal-com:n60-com")).toBeTruthy());
+    expect(within(screen.getByRole("tablist", { name: "Sessions" })).queryByRole("tab", { name: /timeline/i })).toBeNull();
+    expect(panel()).toBeNull();
+  });
+
+  it("opens from the AI header button and Esc closes it", async () => {
+    await openIt();
+    fireEvent.keyDown(panel()!, { key: "Escape" });
+    await waitFor(() => expect(panel()).toBeNull());
+  });
+
+  it("closes with its close button", async () => {
+    await openIt();
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(panel()).toBeNull());
   });
 });

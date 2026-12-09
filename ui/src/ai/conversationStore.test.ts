@@ -104,6 +104,63 @@ describe("conversation store", () => {
     expect(meta?.[3]?.at).toEqual(expect.any(Number));
   });
 
+  // Maintainer 2026-12-08: an answer in a snapshot the window never saw arrive showed no model.
+  // The snapshot names the endpoint now in use; that is the best name there is for those answers.
+  it("a_first_attach_names_the_snapshots_endpoint_on_its_answers_and_not_on_the_person", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(
+      blankSnapshot({
+        conversation: "cm",
+        seq: 3,
+        endpoint: { id: "e1", name: "Lab", model: "claude-opus-5-5" },
+        items: [user(1, "hi"), { kind: "assistant", itemId: 2, text: "hello", interrupted: false }],
+      }),
+      "M",
+    );
+    const store = createConversationStore(api);
+    store.ensure("M");
+    await vi.waitFor(() => expect(store.get("M").chat).not.toBeNull());
+
+    const meta = store.get("M").chat?.meta;
+    expect(meta?.[1]?.model).toBeNull();
+    expect(meta?.[2]?.model).toBe("claude-opus-5-5");
+  });
+
+  // Maintainer 2026-12-10: a GLM endpoint (OpenAI-compatible, model "glm-5.3") showed no model
+  // next to the AI label when the stream attached mid-turn. The snapshot carries the endpoint
+  // and phase "streaming", but `turn_started` is already covered by its seq, so the window never
+  // saw the event that set `turnModel`. Items that arrive after the snapshot must still get the
+  // endpoint's model, not null.
+  it("a_mid_turn_attach_stamps_later_items_with_the_endpoints_model", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(
+      blankSnapshot({
+        conversation: "cg",
+        seq: 5,
+        phase: "streaming",
+        endpoint: { id: "glm", name: "GLM", model: "glm-5.3" },
+        items: [user(1, "diagnose the port")],
+      }),
+      "G",
+    );
+    const store = createConversationStore(api);
+    store.ensure("G");
+    await vi.waitFor(() => expect(store.get("G").chat).not.toBeNull());
+
+    // An assistant item arrives after the snapshot: the turn is already in flight.
+    api.emit(
+      { type: "item_started", item: { kind: "assistant", itemId: 2, text: "", interrupted: false } },
+      "G",
+    );
+    api.emit(
+      { type: "item_delta", itemId: 2, delta: "Let me check" },
+      "G",
+    );
+
+    const meta = store.get("G").chat?.meta;
+    expect(meta?.[2]?.model).toBe("glm-5.3");
+  });
+
   // The model switched to another protocol and the person sends: the backend replays the open
   // conversation (`reset`, `conversation_changed`, its items, a notice), then the new message,
   // the answer and the call that waits for approval. All of it must show, with time and model.

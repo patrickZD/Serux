@@ -19,7 +19,7 @@ import type { ReferenceCard } from "./references";
 export type ChatHandle = number;
 
 /** Maximum open chats per terminal tab (DESIGN.md §3.6.2). */
-export const MAX_OPEN_CHATS = 8;
+export const MAX_OPEN_CHATS = 5;
 
 /** What the window keeps for one key. */
 export interface ConversationView {
@@ -180,15 +180,20 @@ export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatSt
       meta[item.itemId] = old;
     } else {
       // The window never saw this item arrive (resync gap, or first attach with items
-      // already in the snapshot). Stamp it with now and the best model guess available.
+      // already in the snapshot). Stamp it with now and the best model guess available: the
+      // turn in flight, else the endpoint the snapshot names (DESIGN.md 4.9.13).
       const model = item.kind === "user" || item.kind === "notice"
         ? null
-        : (known?.turnModel ?? fresh.turnModel);
+        : (known?.turnModel ?? fresh.turnModel ?? fresh.endpoint?.model ?? null);
       meta[item.itemId] = { at: now, model };
     }
   }
   // The snapshot has no model of the turn in flight; items that start after it still need one.
-  return { ...fresh, meta, turnModel: known?.turnModel ?? fresh.turnModel };
+  // A first attach mid-turn has no prior `turnModel` from `turn_started` (the snapshot covered
+  // it). The endpoint's model is the best name there is — the same fallback the items above used.
+  const turnModel = known?.turnModel ?? fresh.turnModel
+    ?? (fresh.phase !== "idle" ? (fresh.endpoint?.model ?? null) : null);
+  return { ...fresh, meta, turnModel };
 }
 
 /** The views by key, and who listens to them. */
@@ -224,6 +229,8 @@ function viewBook() {
     },
     setRatings: (key: ConvKey, ratings: Readonly<Record<number, Choice>>) => put(key, { ...get(key), ratings }),
     setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => put(key, { ...get(key), approvals }),
+    /** Tells the listeners without changing a view: the current chat moved, a patch of nothing is skipped. */
+    touch: () => notify(),
     drop: (key: ConvKey) => {
       if (views.delete(key)) {
         notify();
@@ -513,6 +520,15 @@ export function createConversationStore(api: AiApi): ConversationStore {
       if (key === null) {
         throw new Error("general conversation has no multi-chat");
       }
+      const open = ensureGroup(key);
+      // An empty chat that is not running is the new chat already: stay on it.
+      const shown = book.get(chatKey(key, open.current)).chat;
+      if (shown !== null && shown.items.length === 0 && !isRunning(shown)) {
+        return open.current;
+      }
+      if (open.handles.length >= MAX_OPEN_CHATS) {
+        throw new Error("the tab already has the most chats open");
+      }
       const handle = await api.openChat(key);
       const g = ensureGroup(key);
       g.handles.push(handle);
@@ -542,7 +558,8 @@ export function createConversationStore(api: AiApi): ConversationStore {
         );
         streams.set(ck, stream);
       }
-      book.subscribe(() => {})(); // trigger a re-render
+      // Tell the listeners: the panel draws the new tab and the new chat's view.
+      book.touch();
       return handle;
     },
 
@@ -551,8 +568,11 @@ export function createConversationStore(api: AiApi): ConversationStore {
       const g = groupOf(key);
       if (g !== null && g.handles.includes(handle)) {
         g.current = handle;
-        // Notify listeners so the panel re-renders with the new current chat.
-        book.patch(chatKey(key, handle), {});
+        // The backend acts on its current chat when a command names none.
+        void api.setChat(key, handle).catch(() => undefined);
+        // Notify listeners so the panel re-renders with the new current chat. A patch of
+        // nothing is skipped by the book, so this one must not be a patch.
+        book.touch();
       }
     },
 
@@ -563,24 +583,28 @@ export function createConversationStore(api: AiApi): ConversationStore {
       const idx = g.handles.indexOf(handle);
       if (idx === -1) return;
 
-      // Stop and release this chat.
+      if (g.handles.length === 1) {
+        // The tab keeps one chat: closing it clears it, so "x" always does something.
+        await api.newChat(key, handle).catch(() => undefined);
+        return;
+      }
+
+      // Stop and release this chat; the backend drops it from its group.
       const ck = chatKey(key, handle);
       await api.stop(key, false, handle).catch(() => undefined);
+      await api.closeChat(key, handle).catch(() => undefined);
       release(ck);
       book.drop(ck);
       kept.delete(ck);
 
       g.handles.splice(idx, 1);
-      if (g.handles.length === 0) {
-        // Last chat closed: re-create with a fresh handle 0.
-        g.handles.push(0);
-        g.current = 0;
-      } else if (g.current === handle) {
-        // Switch to the nearest remaining chat.
+      if (g.current === handle) {
+        // Switch to the nearest remaining chat and tell the backend.
         g.current = g.handles[Math.min(idx, g.handles.length - 1)] ?? 0;
+        void api.setChat(key, g.current).catch(() => undefined);
       }
-      // Trigger re-render.
-      book.patch(chatKey(key, g.current), {});
+      // Trigger re-render (see switchChat: an empty patch draws nothing).
+      book.touch();
     },
 
     getChat: (key, handle) => {

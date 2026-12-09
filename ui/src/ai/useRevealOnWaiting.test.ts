@@ -7,29 +7,26 @@ import type { ConversationStore, ConversationView } from "./conversationStore";
 import { useRevealOnWaiting } from "./useRevealOnWaiting";
 
 // DESIGN.md 3.6 (AC-226): a card or a todo list that needs the person opens a folded sidebar.
+// Maintainer 2026-12-09: also fires for conversations on background tabs.
 
 const IDLE = { chat: null, approvals: [] } as unknown as ConversationView;
 const WAITING = {
   chat: null,
   approvals: [{ callId: "c1" } as unknown as ApprovalCardData],
 } as unknown as ConversationView;
-// A running turn that just got todos (update_todos tool call).
 const RUNNING_WITH_TODOS = {
   chat: { phase: "running", todos: [{ id: "t1", content: "check logs", done: false }] },
   approvals: [],
 } as unknown as ConversationView;
-// A running turn without todos.
 const RUNNING_NO_TODOS = {
   chat: { phase: "running", todos: [] },
   approvals: [],
 } as unknown as ConversationView;
-// A finished turn with old todos — should NOT trigger a reveal.
 const DONE_WITH_TODOS = {
   chat: { phase: "idle", todos: [{ id: "t1", content: "check logs", done: false }] },
   approvals: [],
 } as unknown as ConversationView;
 
-/** Only what the hook reads of the store: a view per key and a way to hear about changes. */
 function fakeStore(initial: Record<string, ConversationView>) {
   const views = new Map(Object.entries(initial));
   const listeners = new Set<() => void>();
@@ -50,10 +47,13 @@ function fakeStore(initial: Record<string, ConversationView>) {
 function setup(initial: Record<string, ConversationView>, key: string) {
   const { store, set } = fakeStore(initial);
   const reveal = vi.fn();
-  const hook = renderHook(({ shown }) => useRevealOnWaiting(store, shown, reveal), {
-    initialProps: { shown: key as ConvKey },
-  });
-  return { hook, set, reveal };
+  const switchTo = vi.fn();
+  const allKeys = Object.keys(initial) as ConvKey[];
+  const hook = renderHook(
+    ({ shown }) => useRevealOnWaiting(store, shown, allKeys, reveal, switchTo),
+    { initialProps: { shown: key as ConvKey } },
+  );
+  return { hook, set, reveal, switchTo };
 }
 
 describe("useRevealOnWaiting", () => {
@@ -71,7 +71,6 @@ describe("useRevealOnWaiting", () => {
 
   it("does not open it again in the same wait, so a fold by the person stays", () => {
     const { set, reveal } = setup({ a: WAITING }, "a");
-    // A second card in the same wait, or any other change of the view, is not a new wait.
     set("a", { chat: null, approvals: [{ callId: "c1" }, { callId: "c2" }] } as unknown as ConversationView);
     expect(reveal).toHaveBeenCalledTimes(1);
   });
@@ -84,16 +83,29 @@ describe("useRevealOnWaiting", () => {
   });
 
   it("opens it when the person switches to a conversation that is waiting", () => {
-    const { hook, reveal } = setup({ a: IDLE, b: WAITING }, "a");
-    expect(reveal).not.toHaveBeenCalled();
-    hook.rerender({ shown: "b" });
+    const { hook, reveal, switchTo } = setup({ a: IDLE, b: WAITING }, "a");
+    // b is not shown, but it is waiting, so reveal fires and switchTo is called.
     expect(reveal).toHaveBeenCalledTimes(1);
+    expect(switchTo).toHaveBeenCalledWith("b");
+    // Now the person switches to b (or the switchTo did it): reveal fires again
+    // because shownKey changed and the effect re-evaluates.
+    hook.rerender({ shown: "b" });
+    expect(reveal).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves the sidebar alone when a conversation that is not shown starts to wait", () => {
-    const { set, reveal } = setup({ a: IDLE, b: IDLE }, "a");
+  // Maintainer 2026-12-09: a background tab's approval card must also open the sidebar.
+  it("reveals and switches when a background conversation starts to wait", () => {
+    const { set, reveal, switchTo } = setup({ a: IDLE, b: IDLE }, "a");
     set("b", WAITING);
-    expect(reveal).not.toHaveBeenCalled();
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(switchTo).toHaveBeenCalledWith("b");
+  });
+
+  it("does not switch when the shown conversation itself is waiting", () => {
+    const { set, reveal, switchTo } = setup({ a: IDLE }, "a");
+    set("a", WAITING);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(switchTo).not.toHaveBeenCalled();
   });
 
   // Todos: the TodoList lives in the sidebar, so a running turn that gets todos reveals it.
@@ -116,9 +128,12 @@ describe("useRevealOnWaiting", () => {
   });
 
   it("opens the sidebar when switching to a tab with a running turn that has todos", () => {
-    const { hook, reveal } = setup({ a: IDLE, b: RUNNING_WITH_TODOS }, "a");
-    expect(reveal).not.toHaveBeenCalled();
-    hook.rerender({ shown: "b" });
+    const { hook, reveal, switchTo } = setup({ a: IDLE, b: RUNNING_WITH_TODOS }, "a");
+    // b has todos and is running, reveal fires immediately (background check).
     expect(reveal).toHaveBeenCalledTimes(1);
+    expect(switchTo).toHaveBeenCalledWith("b");
+    hook.rerender({ shown: "b" });
+    // Re-fires because shownKey changed.
+    expect(reveal).toHaveBeenCalledTimes(2);
   });
 });

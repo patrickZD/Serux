@@ -47,6 +47,26 @@ describe("ConversationStore multi-chat groups", () => {
     store.dispose();
   });
 
+  // Maintainer 2026-12-10: clicking the old chat tab did nothing, the panel was not told.
+  it("switchChat and closeChat tell the listeners, so the panel draws the other chat", async () => {
+    const api = createFakeAi();
+    const store = createConversationStore(api);
+    store.ensure("A");
+    const h = await store.openChat("A");
+    let heard = 0;
+    store.subscribe(() => {
+      heard += 1;
+    });
+
+    store.switchChat("A", 0);
+    expect(heard).toBeGreaterThan(0);
+    const afterSwitch = heard;
+    await store.closeChat("A", 0);
+    expect(heard).toBeGreaterThan(afterSwitch);
+    expect(store.currentChat("A")).toBe(h);
+    store.dispose();
+  });
+
   it("switchChat changes the current handle", async () => {
     const api = createFakeAi();
     const store = createConversationStore(api);
@@ -62,10 +82,15 @@ describe("ConversationStore multi-chat groups", () => {
 
   it("closeChat removes the handle and falls back to nearest", async () => {
     const api = createFakeAi();
+    // Chats with a message are not reused as "empty" by openChat.
+    api.setSnapshot(blankSnapshot({ conversation: "c0", seq: 1, items: [user(1, "m0")] }), "A");
+    api.setSnapshot(blankSnapshot({ conversation: "c1", seq: 1, items: [user(1, "m1")] }), "A\u00001");
     const store = createConversationStore(api);
     store.ensure("A");
+    await waitFor(() => expect(store.get("A").chat).not.toBeNull());
 
     const h1 = await store.openChat("A");
+    await waitFor(() => expect(store.get("A").chat).not.toBeNull());
     const h2 = await store.openChat("A");
     // Current is h2. Close h2, should fall back.
     await store.closeChat("A", h2);
@@ -131,6 +156,97 @@ describe("ConversationStore multi-chat groups", () => {
     const store = createConversationStore(api);
     store.ensure(null);
     await expect(store.openChat(null)).rejects.toThrow("general conversation has no multi-chat");
+    store.dispose();
+  });
+});
+
+describe("ConversationStore multi-chat: the window and the backend agree (DESIGN.md 3.6.2)", () => {
+  async function withMessage(key: string) {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", seq: 1, items: [user(1, "hello")] }), key);
+    const store = createConversationStore(api);
+    store.ensure(key);
+    await waitFor(() => expect(store.get(key).chat).not.toBeNull());
+    return { api, store };
+  }
+
+  it("the limit is 5 and a sixth chat is refused without asking the backend", async () => {
+    const { api, store } = await withMessage("A");
+    // Each new chat is empty, so give it a message by hand to stop the empty-chat reuse.
+    for (let n = 1; n < 5; n += 1) {
+      const h = await store.openChat("A");
+      api.setSnapshot(blankSnapshot({ conversation: `c${n}`, seq: 1, items: [user(1, `m${n}`)] }), `A\0${h}`);
+      store.patch("A", { opError: null });
+    }
+    expect(store.chatHandles("A")).toHaveLength(5);
+    const before = api.calls.filter((c) => c === "openChat").length;
+    await expect(store.openChat("A")).rejects.toThrow();
+    expect(api.calls.filter((c) => c === "openChat").length).toBe(before);
+    store.dispose();
+  });
+
+  it("opening a chat while the current one is still empty stays on it", async () => {
+    const api = createFakeAi();
+    api.setSnapshot(blankSnapshot({ conversation: "ca", seq: 1, items: [] }), "A");
+    const store = createConversationStore(api);
+    store.ensure("A");
+    await waitFor(() => expect(store.get("A").chat).not.toBeNull());
+
+    const h = await store.openChat("A");
+
+    expect(h).toBe(0);
+    expect(store.chatHandles("A")).toEqual([0]);
+    expect(api.calls).not.toContain("openChat");
+    store.dispose();
+  });
+
+  it("opening a chat tells the listeners so the panel draws the new tab", async () => {
+    const { store } = await withMessage("A");
+    let heard = 0;
+    const off = store.subscribe(() => {
+      heard += 1;
+    });
+
+    await store.openChat("A");
+
+    expect(heard).toBeGreaterThan(0);
+    off();
+    store.dispose();
+  });
+
+  it("switching tells the backend which chat is now current", async () => {
+    const { api, store } = await withMessage("A");
+    const h = await store.openChat("A");
+
+    store.switchChat("A", 0);
+
+    expect(api.calls).toContain("setChat:0");
+    expect(store.currentChat("A")).toBe(0);
+    store.switchChat("A", h);
+    expect(api.calls).toContain(`setChat:${h}`);
+    store.dispose();
+  });
+
+  it("closing one of several chats closes it in the backend and names the new current one", async () => {
+    const { api, store } = await withMessage("A");
+    const h = await store.openChat("A");
+
+    await store.closeChat("A", h);
+
+    expect(api.calls).toContain(`closeChat:${h}`);
+    expect(api.calls).toContain("setChat:0");
+    expect(store.chatHandles("A")).toEqual([0]);
+    store.dispose();
+  });
+
+  it("closing the only chat clears it in place and keeps the tab", async () => {
+    const { api, store } = await withMessage("A");
+
+    await store.closeChat("A", 0);
+
+    expect(api.calls).toContain("new");
+    expect(api.calls).not.toContain("closeChat:0");
+    expect(store.chatHandles("A")).toEqual([0]);
     store.dispose();
   });
 });

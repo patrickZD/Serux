@@ -10,6 +10,7 @@ import { liveModeApi } from "./ai/modeApi";
 import { useMode } from "./ai/useMode";
 import { findChat } from "./ai/findChat";
 import { resumeMessage } from "./ai/history";
+import { chatNav } from "./ai/chatNav";
 import { reopenChat } from "./ai/reopenChat";
 import { useReferences } from "./ai/useReferences";
 import { useRevealOnWaiting } from "./ai/useRevealOnWaiting";
@@ -48,7 +49,7 @@ import { endedKeyAction } from "./shell/ended";
 import { reopenSerial } from "./shell/reopenSerial";
 import { useReconnect } from "./shell/useReconnect";
 import { TabBar } from "./shell/TabBar";
-import { TimelineView } from "./timeline";
+import { TimelinePanel } from "./timeline";
 import { TitleBar } from "./shell/TitleBar";
 import { useCloseConfirm } from "./shell/useCloseConfirm";
 import { tauriWindow } from "./shell/windowApi";
@@ -138,7 +139,8 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [devicesOpen, setDevicesOpen] = useState(false);
   // The timeline tab (T172, DESIGN.md 3.1.21): shown instead of a terminal pane.
   const [showTimeline, setShowTimeline] = useState(false);
-  const [timelineSession, setTimelineSession] = useState<string | null>(null);
+  // "View in mirror bar" of the task timeline: which call of which SSH tab to show (DESIGN.md 3.6.4).
+  const [mirrorReveal, setMirrorReveal] = useState<{ connection: string; callId: string; nonce: number } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   // The session type dialog: open or not, and the control to give the focus back to (DESIGN.md 3.1.17).
   const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
@@ -635,13 +637,10 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const activeSession = deviceForTimeline !== null
     ? recent.find((r) => r.deviceId === deviceForTimeline)?.sessionName ?? null
     : null;
-  // When switching to the timeline, pick up the session; when switching away, clear it.
-  const selectTimeline = useCallback(() => {
-    setShowTimeline(true);
-    setTimelineSession(activeSession);
-  }, [activeSession]);
+  // The timeline panel is opened on demand. It follows the tab and chat in front, so its title
+  // always names the conversation it shows (DESIGN.md 3.1.21).
+  const openTimeline = useCallback(() => setShowTimeline(true), []);
   const selectConnection = useCallback((id: string) => {
-    setShowTimeline(false);
     shell.select(id);
   }, [shell]);
   // The timeline's "go to conversation" (T172). An open chat that holds the id is switched to.
@@ -673,10 +672,22 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     [shell, aiStore],
   );
   const shownKey = aiConversationKey(selectedTab);
+  const timelineOpen = showTimeline && shownKey !== null;
   aiKey.current = shownKey;
   // A card that waits for the person opens a folded sidebar: the approve button is only there
-  // (DESIGN.md 3.6, AC-226).
-  useRevealOnWaiting(aiStore, shownKey, () => setAiCollapsed(false));
+  // (DESIGN.md 3.6, AC-226). Check ALL conversations, not just the shown one, so an approval
+  // card on a background tab also reveals the sidebar and switches to that tab.
+  const allConvKeys = useMemo(
+    () => shell.tabs.flatMap((tab) => aiConversationKey(tab) ?? []),
+    [shell.tabs],
+  );
+  useRevealOnWaiting(aiStore, shownKey, allConvKeys, () => setAiCollapsed(false), (key) => {
+    // Switch to the tab whose conversation needs attention.
+    const tab = shell.tabs.find((t) => aiConversationKey(t) === key);
+    if (tab !== undefined) {
+      shell.select(tab.connectionId);
+    }
+  });
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
   const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
   // The inline chat under a terminal selection: one for the window, a conversation of its
@@ -771,6 +782,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     // Only while an AI action holds the connection; otherwise the key goes to the device.
     "console.takeover": () => shownTerminal()?.takeover() ?? false,
     "ai.stop": () => stopAiTurn.current?.() ?? false,
+    "ai.close_chat": () => chatNav(aiStore, aiKey.current).close(),
+    "ai.chat_next": () => chatNav(aiStore, aiKey.current).next(),
+    "ai.chat_prev": () => chatNav(aiStore, aiKey.current).prev(),
     "settings.open": () => setSettingsOpen(true),
     "palette.open": openPalette,
     "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
@@ -819,6 +833,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   for (const tab of shell.tabs) {
     if (tab.deviceId !== undefined) {
       (takenNames[tab.deviceId] ??= []).push(tab.name);
+    }
+  }
+  const openPorts: Record<string, string> = {};
+  for (const tab of shell.tabs) {
+    if (tab.kind === "serial" && tab.target !== "" && tab.status !== "disconnected" && tab.status !== "error") {
+      openPorts[tab.target] = tab.name;
     }
   }
   const serialConnections: Record<string, { name: string; state: SessionView["status"] }[]> = {};
@@ -874,6 +894,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     ...(whatsNewFor(whatsNewVersion) === undefined ? {} : { "help.whats-new": whatsNew.show }),
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "view.ai-sidebar": () => setAiCollapsed((c) => !c),
+    "view.timeline": () => (selectedTab === undefined ? undefined : openTimeline()),
     // Palette entries (T65). Without a selection or a running turn they do nothing, like the keys.
     "ai.ask-selection": () => void shownTerminal()?.ask(),
     "ai.send-to-chat": () => void shownTerminal()?.send(),
@@ -940,15 +961,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       <div className="srx-shell__main">
         <TabBar
           tabs={shell.tabs}
-          selected={showTimeline ? null : shell.selected}
+          selected={shell.selected}
           onSelect={selectConnection}
           onMove={shell.move}
           onClose={(id) => void closing.request(id)}
           onNew={openChooser}
           aiMarks={aiMarks}
-          timelineLabel={deviceForTimeline !== null ? t("tl.tab") : undefined}
-          timelineSelected={showTimeline}
-          onSelectTimeline={deviceForTimeline !== null ? selectTimeline : undefined}
         />
         {shell.closeError !== null && <p role="alert">{t("shell.closeFailed")}</p>}
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
@@ -956,7 +974,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             switching tabs or opening the device list never closes and reopens a
             session. The timeline hides all terminals when selected. */}
         {shell.tabs.map((tab) => {
-          const tabHidden = showTimeline || tab.connectionId !== shell.selected;
+          const tabHidden = timelineOpen || tab.connectionId !== shell.selected;
           const ended = tab.status === "disconnected" || tab.status === "error";
           return (
           <div
@@ -995,6 +1013,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
                 store={aiStore}
                 api={liveMirrorApi}
                 onStop={() => void stopAiTurn.current?.()}
+                reveal={mirrorReveal?.connection === tab.connectionId ? mirrorReveal : null}
               />
             )}
             {ended && tab.kind === "local" && (
@@ -1021,19 +1040,21 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           </div>
           );
         })}
-        {showTimeline && (
-          <div className="srx-shell__pane">
-            <TimelineView
-              sessionName={timelineSession}
-              onJumpConversation={jumpToConversation}
-              onJumpTerminal={(connection, text) => {
-                // goToText selects the tab; leave the timeline pane so the terminal shows.
-                if (refs.goToText(connection, text)) {
-                  setShowTimeline(false);
-                }
-              }}
-            />
-          </div>
+        {timelineOpen && shownKey !== null && selectedTab !== undefined && (
+          <TimelinePanel
+            store={aiStore}
+            connection={shownKey}
+            deviceName={deviceNameOf(selectedTab.deviceId ?? "") ?? selectedTab.name}
+            sessionName={activeSession}
+            onClose={() => setShowTimeline(false)}
+            onJumpConversation={jumpToConversation}
+            onJumpTerminal={(connection, text) => {
+              // goToText selects the tab; close the panel so the terminal shows.
+              if (refs.goToText(connection, text)) {
+                setShowTimeline(false);
+              }
+            }}
+          />
         )}
         {shell.loaded && shell.tabs.length === 0 && (everOpened || config.settings.skipWelcome) && (
           <Home
@@ -1126,6 +1147,12 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           onToggle={() => setAiCollapsed((c) => !c)}
           onJumpReference={refs.goTo}
           onJumpTerminal={refs.goToText}
+          onViewMirror={
+            selectedTab?.kind === "ssh"
+              ? (connection, callId) => setMirrorReveal((was) => ({ connection, callId, nonce: (was?.nonce ?? 0) + 1 }))
+              : undefined
+          }
+          onTimeline={selectedTab === undefined ? undefined : openTimeline}
           focusInput={refs.focusInput}
           onFocusDone={refs.focusDone}
           registerStop={registerStop}
@@ -1213,6 +1240,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           initialDeviceId={dialogDevice}
           notice={dialogNotice}
           connections={serialConnections}
+          openPorts={openPorts}
           onSubmit={openSerialFrom}
           onCancel={() => setDialog(null)}
           onTagsChange={async (deviceId, tags) => {
