@@ -61,11 +61,11 @@ export function SaveLoginPrompt({
           <p>{t("sshSave.where")}</p>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" ref={skip} onClick={() => decide(false)}>
-            {t("sshSave.skip")}
-          </button>
           <button type="button" className="srx-nf__primary" onClick={() => decide(true)}>
             {t("sshSave.save")}
+          </button>
+          <button type="button" ref={skip} onClick={() => decide(false)}>
+            {t("sshSave.skip")}
           </button>
         </div>
       </div>

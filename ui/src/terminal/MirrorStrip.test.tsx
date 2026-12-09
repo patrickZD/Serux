@@ -205,3 +205,29 @@ describe("MirrorStrip", () => {
     expect(stops).toHaveLength(1);
   });
 });
+
+describe("MirrorStrip reveal (T168, DESIGN.md 3.6.4)", () => {
+  it("opens the folded turn that holds the call and scrolls its row into view", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const api = createFakeAi();
+    const store = createConversationStore(api);
+    store.ensure(CONN);
+    const mirror: MirrorApi = { onOutput: async () => () => undefined };
+    const view = (reveal: { callId: string; nonce: number } | null) => (
+      <MirrorStrip connectionId={CONN} store={store} api={mirror} onStop={() => undefined} reveal={reveal} />
+    );
+    const { rerender } = render(view(null));
+    await begin(api);
+    await act(async () => {
+      api.emit({ type: "item_started", item: call(2, "running", "uptime") }, CONN);
+      api.emit({ type: "item_completed", item: call(2, "done", "uptime", OK) }, CONN);
+      api.emit({ type: "turn_completed", turn: 1, stopReason: "end_turn", usage: null, elapsedMs: 1 }, CONN);
+    });
+    expect(screen.queryByText("uptime")).toBeNull();
+    rerender(view({ callId: "c2", nonce: 1 }));
+    expect(screen.getByText("uptime")).toBeTruthy();
+    expect(scroll).toHaveBeenCalled();
+    expect((scroll.mock.contexts[0] as HTMLElement).getAttribute("data-call")).toBe("c2");
+  });
+});

@@ -341,3 +341,68 @@ describe("DeviceForm placement", () => {
     expect(container.querySelector(".srx-dialog-backdrop--center")).not.toBeNull();
   });
 });
+
+// DESIGN.md 3.7 (2026-12-09): a light, non-blocking hint for a repeated name.
+describe("DeviceForm duplicate-name hint", () => {
+  const withDevices: Catalog = {
+    ...catalog,
+    devices: [
+      { id: "a", name: "N100", modelNo: "N100 A1.2", softwareVersion: null, tags: [] },
+      { id: "b", name: "N100-2", modelNo: null, softwareVersion: null, tags: [] },
+      { id: "c", name: "Other", modelNo: null, softwareVersion: null, tags: [] },
+    ],
+  };
+  const hint = () => screen.queryByTestId("name-dup-hint");
+
+  it("gives the model field an example of model plus revision", () => {
+    render(<DeviceForm catalog={withDevices} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(model().placeholder).toBe("N100 A1.2");
+  });
+
+  it("appears for a repeated name (case and spaces ignored) and offers the next free number", () => {
+    render(<DeviceForm catalog={withDevices} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(hint()).toBeNull();
+    fireEvent.change(name(), { target: { value: "  n100 " } });
+
+    expect(hint()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "N100-3" })).toBeTruthy();
+  });
+
+  it("fills the name with the suggestion, and the hint goes away", () => {
+    render(<DeviceForm catalog={withDevices} onSubmit={vi.fn()} onCancel={() => {}} />);
+    fireEvent.change(name(), { target: { value: "N100" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "N100-3" }));
+
+    expect(name().value).toBe("N100-3");
+    expect(hint()).toBeNull();
+  });
+
+  it("disappears when the name is no longer taken", () => {
+    render(<DeviceForm catalog={withDevices} onSubmit={vi.fn()} onCancel={() => {}} />);
+    fireEvent.change(name(), { target: { value: "N100" } });
+    fireEvent.change(name(), { target: { value: "N100 bench" } });
+
+    expect(hint()).toBeNull();
+  });
+
+  it("does not compare an edited device with itself", () => {
+    const initial = withDevices.devices[0] as DeviceView;
+    render(<DeviceForm catalog={withDevices} initial={initial} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(hint()).toBeNull();
+  });
+
+  it("does not block saving", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<DeviceForm catalog={withDevices} onSubmit={onSubmit} onCancel={() => {}} />);
+    fireEvent.change(name(), { target: { value: "N100" } });
+
+    fireEvent.click(save());
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0].name).toBe("N100");
+  });
+});

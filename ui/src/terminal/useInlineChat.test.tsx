@@ -64,6 +64,8 @@ function fakeApi() {
     answerApproval: vi.fn(async () => {}),
     openApprovals: vi.fn(async () => []),
     openChat: vi.fn(async () => 0),
+    setChat: vi.fn(async () => undefined),
+    closeChat: vi.fn(async () => undefined),
     skills: vi.fn(async () => []),
     defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
     endpointOptions: vi.fn(async () => [

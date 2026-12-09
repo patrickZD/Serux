@@ -34,6 +34,32 @@ function aiToSave(device: DeviceView, endpoint: string | null): AiSettingsForm {
   };
 }
 
+/**
+ * A free name for a device whose name is already used: `base-2`, `base-3`, ...
+ * Comparison ignores case and surrounding spaces (DESIGN.md 3.7). Null when the
+ * name is not taken. The device being edited is not compared with itself.
+ */
+export function uniqueNameSuggestion(
+  name: string,
+  devices: readonly DeviceView[],
+  selfId?: string,
+): string | null {
+  const key = (s: string) => s.trim().toLowerCase();
+  const others = devices.filter((d) => d.id !== selfId);
+  const taken = new Set(others.map((d) => key(d.name)));
+  const same = others.find((d) => key(d.name) === key(name));
+  if (name.trim() === "" || same === undefined) {
+    return null;
+  }
+  // Build on the existing device's own spelling, so the suggestion reads like its siblings.
+  const base = same.name.trim();
+  let n = 2;
+  while (taken.has(key(`${base}-${n}`))) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+}
+
 /** The tags row: the pills, "+ Add", and the picker under them (DESIGN.md 3.7). */
 function TagField({
   catalog,
@@ -121,6 +147,8 @@ export function DeviceForm({
   const [endpoint, setEndpoint] = useState<string | null>(initial?.endpoint ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A light hint only: the backend has no uniqueness rule, so saving is never blocked.
+  const suggestion = uniqueNameSuggestion(name, catalog.devices, initial?.id);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -182,6 +210,14 @@ export function DeviceForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            {suggestion !== null && (
+              <p className="srx-nf__dup" data-testid="name-dup-hint">
+                {t("device.nameTaken")}{" "}
+                <button type="button" className="srx-nf__dupuse" onClick={() => setName(suggestion)}>
+                  {t("device.useName", { name: suggestion })}
+                </button>
+              </p>
+            )}
 
             <label className="srx-nf__lb" htmlFor={`${ids}-model`}>
               {t("device.model")}
@@ -192,6 +228,7 @@ export function DeviceForm({
               value={modelNo}
               onChange={setModelNo}
               suggestions={catalog.modelSuggestions}
+              placeholder={t("device.modelExample")}
               toggleLabel={t("device.suggestions")}
               create={{
                 label: (name) => (name === "" ? t("device.newModel") : t("device.newModelNamed", { name })),
@@ -234,11 +271,11 @@ export function DeviceForm({
         </div>
 
         <div className="srx-nf__ft">
-          <button type="button" onClick={onCancel}>
-            {t("device.cancel")}
-          </button>
           <button type="submit" disabled={busy}>
             {t("device.save")}
+          </button>
+          <button type="button" onClick={onCancel}>
+            {t("device.cancel")}
           </button>
         </div>
       </form>

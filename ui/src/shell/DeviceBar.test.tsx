@@ -62,6 +62,14 @@ const setup = (over: Partial<Parameters<typeof DeviceBar>[0]> = {}) => {
 
 const row = (name: string) => screen.getByRole("listitem", { name });
 
+describe("DeviceBar port names", () => {
+  it("shows the port after a serial connection name and not after an SSH one", () => {
+    setup();
+    expect(screen.getByText("n60-com · COM5")).toBeTruthy();
+    expect(screen.getByText("n60-ssh")).toBeTruthy();
+  });
+});
+
 describe("worstStatus", () => {
   it("takes the worst state present, in the order error, reconnecting, connecting, disconnected, connected", () => {
     const order = ["connected", "disconnected", "connecting", "reconnecting", "error"] as const;
@@ -261,7 +269,7 @@ describe("DeviceBar clicks", () => {
   it("lights a row under the pointer and the current one, as figure 5 does", () => {
     const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
     const hover = css.match(/\.srx-devbar__dev:not\(\[aria-current="true"\]\):hover\s*\{[^}]*\}/)?.[0] ?? "";
-    expect(hover).toMatch(/background:\s*color-mix\(in srgb, var\(--srx-fg-primary\) 6%, transparent\)/);
+    expect(hover).toMatch(/background:\s*var\(--srx-hover-bg\)/);
     const rowRule = css.match(/\.srx-devbar__dev\s*\{[^}]*\}/)?.[0] ?? "";
     expect(rowRule).toMatch(/cursor:\s*pointer/);
   });
@@ -399,6 +407,71 @@ describe("DeviceBar tag placement (ui-gaps S5)", () => {
     expect(row).not.toBe(item);
     expect(row?.className).toContain("srx-devbar__title");
     expect(row?.contains(capsule)).toBe(true);
+  });
+});
+
+// DESIGN.md 3.1.6 (2026-12-09): one row per device; modelNo tells same-name devices apart.
+describe("DeviceBar one row per device", () => {
+  it("draws a device with two customer tags as one row holding both pills", () => {
+    setup({
+      devices: [dev("a", "N100", ["t1", "t2"])],
+      tags: [tag("t1", "Acme"), tag("t2", "Globex")],
+      connections: [],
+    });
+
+    const items = within(screen.getByRole("list", { name: "Device list" })).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(within(items[0] as HTMLElement).getByText("Acme")).toBeTruthy();
+    expect(within(items[0] as HTMLElement).getByText("Globex")).toBeTruthy();
+    expect(screen.getAllByText("N100")).toHaveLength(1);
+  });
+
+  it("folds tags past the third into +N", () => {
+    const four = ["t1", "t2", "t3", "t4"].map((id) => tag(id, `C-${id}`));
+    setup({ devices: [dev("a", "N100", ["t1", "t2", "t3", "t4"])], tags: four, connections: [] });
+
+    expect(screen.getByText("+1")).toBeTruthy();
+    expect(screen.queryByText("C-t4")).toBeNull();
+  });
+
+  it("shows modelNo in muted text when it differs from the name", () => {
+    setup({
+      devices: [{ ...dev("a", "Bench 1", ["t1"]), modelNo: "N100 A1.2" }],
+      connections: [],
+    });
+
+    const el = within(row("Bench 1")).getByText("N100 A1.2");
+    expect(el.className).toContain("srx-devbar__model");
+    expect(el.getAttribute("title")).toBe("N100 A1.2");
+  });
+
+  it("hides modelNo when it equals the name or is empty", () => {
+    setup({
+      devices: [{ ...dev("a", "N100"), modelNo: "n100" }, dev("b", "Other")],
+      connections: [],
+    });
+
+    expect(document.querySelector(".srx-devbar__model")).toBeNull();
+  });
+
+  it("keeps three devices all named N100 apart by customer and modelNo", () => {
+    setup({
+      devices: [
+        { ...dev("a", "N100", ["t1"]), modelNo: "N100 A1.2" },
+        { ...dev("b", "N100", ["t1"]), modelNo: "N100 A2.1" },
+        { ...dev("c", "N100", ["t2"]), modelNo: "N100 A1.2" },
+      ],
+      tags: [tag("t1", "Acme"), tag("t2", "Globex")],
+      connections: [],
+    });
+
+    const items = within(screen.getByRole("list", { name: "Device list" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items.map((i) => i.querySelector(".srx-devbar__model")?.textContent)).toEqual([
+      "N100 A1.2",
+      "N100 A2.1",
+      "N100 A1.2",
+    ]);
   });
 });
 

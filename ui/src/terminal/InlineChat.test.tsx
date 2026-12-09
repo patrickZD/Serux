@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReferenceCard } from "../ai/references";
 import type { ToolItem } from "../ai/steps";
 import { initI18n } from "../i18n";
+import { ExternalLinksProvider } from "../ai/ExternalLinks";
 import { InlineChat, type InlineSession } from "./InlineChat";
 
 beforeEach(async () => {
@@ -216,8 +217,31 @@ describe("InlineChat turns", () => {
     });
     const log = screen.getByRole("log");
     expect(log.textContent).toContain("why <i>this</i>?");
-    expect(log.textContent).toContain("<b>line</b>\nsecond");
+    expect(log.textContent).toContain("<b>line</b>");
     expect(log.querySelector("b, i")).toBeNull();
+  });
+
+  it("makes a link in a reply clickable without an href, and keeps a URL in a question as text", () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ExternalLinksProvider trustedHosts={new Set(["example.com"])} open={open}>
+        <InlineChat
+          card={recordCard}
+          onClose={vi.fn()}
+          session={session({
+            turns: [
+              { kind: "question", id: 1, text: "see https://example.com/q" },
+              { kind: "reply", id: 2, text: "Read [the docs](https://example.com/docs) now", growing: false },
+            ],
+          })}
+        />
+      </ExternalLinksProvider>,
+    );
+    const link = screen.getByRole("link", { name: /the docs/ });
+    expect(link.getAttribute("href")).toBeNull();
+    fireEvent.click(link);
+    expect(open).toHaveBeenCalledWith("https://example.com/docs");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
   it("shows a tool call as one line, worded as the side panel words its steps", () => {

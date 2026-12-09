@@ -65,7 +65,8 @@ describe("useKeymap loading", () => {
     press(document.body, { key: "t", ctrlKey: true });
 
     expect(run).toHaveBeenCalledTimes(1);
-    expect(result.current.bindings).toHaveLength(11);
+    // The built-in table, with ai.close_chat, ai.chat_next and ai.chat_prev (DESIGN.md 3.6.2).
+    expect(result.current.bindings).toHaveLength(14);
   });
 
   it("exposes the reason the file was not used", async () => {

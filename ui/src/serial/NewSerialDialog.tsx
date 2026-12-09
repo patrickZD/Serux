@@ -67,6 +67,7 @@ export function NewSerialDialog({
   onCancel,
   onDisconnect,
   onTagsChange,
+  openPorts,
   initialDeviceId,
   loadPorts = listPorts,
   loadLast = lastSerial,
@@ -87,6 +88,8 @@ export function NewSerialDialog({
    * them here changes them everywhere. Without it the tags are shown, not edited.
    */
   onTagsChange?: (deviceId: string, tags: string[]) => Promise<void>;
+  /** Port name to the name of the open connection that holds it, shown beside the port. Display only. */
+  openPorts?: Readonly<Record<string, string>>;
   /** The device the dialog starts on, when it was opened from a device. Falls back to the first. */
   initialDeviceId?: string;
   /** Where the port list comes from. The default asks the system; the dev preview passes fixed data. */
@@ -436,7 +439,15 @@ export function NewSerialDialog({
                   }}
                 >
                   <span className="srx-nf__mono">{p.name}</span>
-                  <span>{portWords(p, t)}</span>
+                  <span>
+                    {portWords(p, t)}
+                    {openPorts?.[p.name] !== undefined && (
+                      <>
+                        {" · "}
+                        <span>{t("serial.portHeldBy", { name: openPorts[p.name] })}</span>
+                      </>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
@@ -656,9 +667,6 @@ export function NewSerialDialog({
         </div>
 
         <div className="srx-nf__ft">
-          <button type="button" onClick={onCancel}>
-            {t("serial.cancel")}
-          </button>
           <button
             type="submit"
             disabled={busy || openBlocked !== null}
@@ -666,6 +674,9 @@ export function NewSerialDialog({
             aria-describedby={openBlocked === null ? undefined : `${ids}-open-why`}
           >
             {t("serial.open")}
+          </button>
+          <button type="button" onClick={onCancel}>
+            {t("serial.cancel")}
           </button>
           {openBlocked !== null && (
             <span id={`${ids}-open-why`} hidden>

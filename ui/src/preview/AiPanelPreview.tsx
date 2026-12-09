@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { AiPanel } from "../ai/AiPanel";
+import type { EndpointOption } from "../ai/api";
 import { blankSnapshot, createFakeAi } from "../ai/fakeApi";
 import { createFakeCheckpoints, point } from "../ai/fakeCheckpoint";
 import { applyTheme } from "../theme/useTheme";
@@ -78,6 +79,26 @@ export function AiPanelPreview() {
       ],
     }),
   );
+  // Several providers, so the two-level model list (DESIGN.md 3.6) can be looked at.
+  const model = (id: string, name: string, m: string): EndpointOption => ({
+    id,
+    name,
+    model: m,
+    protocol: m.startsWith("claude") ? "anthropic" : "openai",
+    analysisOnly: false,
+  });
+  api.setOptions([
+    model("lab", "Anthropic", "claude-opus-5-5"),
+    model("c2", "Anthropic", "claude-sonnet-5-5"),
+    model("c3", "Anthropic", "claude-haiku-5-5"),
+    model("o1", "OpenAI", "gpt-6.2-astra"),
+    model("o2", "OpenAI", "gpt-6.2-sol"),
+    model("g1", "Gemini", "gemini-4-argon"),
+    model("g2", "Gemini", "gemini-4-neon"),
+    model("d1", "DeepSeek", "deepseek-v4-flash"),
+    model("d2", "DeepSeek", "deepseek-v4-pro"),
+    model("z1", "GLM", "glm-5.3"),
+  ]);
   api.setSkills([...SKILLS].map((s) => ({ ...s })));
   // The first answer is rated, so the reasons and the note of the feedback row (figure 5) are drawn.
   void api.feedback(null, 2, {

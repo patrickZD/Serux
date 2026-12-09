@@ -33,6 +33,9 @@
     "newModel": "+ 新建型号",
     "newModelNamed": "+ 新建型号 \"{{name}}\"",
     "newModelHint": "输入新的型号",
+    "modelExample": "N100 A1.2",
+    "nameTaken": "已有设备用了这个名称。",
+    "useName": "{{name}}",
     "newSoftware": "+ 新建软件版本",
     "newSoftwareNamed": "+ 新建软件版本 \"{{name}}\"",
     "newSoftwareHint": "输入新的软件版本",
@@ -144,6 +147,7 @@
       "usb": "USB 串口"
     },
     "portTakenTitle": "{{port}} 正在被使用",
+    "portHeldBy": "已连接：{{name}}",
     "portTakenOurs": "{{port}} 已被连接 {{name}} 打开",
     "portTakenOther": "{{port}} 被其他程序占用，请先关闭它",
     "takeOver": "断开 {{name}} 并在这里打开",
@@ -593,6 +597,7 @@
       "file.settings": "打开设置",
       "device.manager": "设备管理",
       "view.ai-sidebar": "显示或隐藏 AI 侧栏",
+      "view.timeline": "打开当前对话的时间线",
       "ai.ask-selection": "就选中的内容问 AI",
       "ai.send-to-chat": "把选中的内容发到对话",
       "ai.stop": "停止 AI 回复",
@@ -675,7 +680,7 @@
   },
   "endpoints": {
     "listLabel": "模型端点",
-    "search": "搜索端点…",
+    "search": "搜索模型",
     "intro": "AI 回答问题用的模型服务。密钥存在系统凭据库里，保存后不会再显示。",
     "empty": "未配置模型端点，请先添加",
     "loading": "正在读取模型端点设置…",
@@ -836,6 +841,7 @@
       "copy": "复制命令",
       "jumpChat": "跳到对话",
       "jumpTerminal": "跳到终端",
+      "viewMirror": "在镜像条里看",
       "source": {
         "record": "终端记录",
         "text": "选中的文字",
@@ -1019,6 +1025,7 @@
       "egress_denied": "网络设置不允许连接这个模型端点",
       "internal": "发送失败"
     },
+    "relayHint": "以上是模型端点返回的原始消息。可能触发了内容安全限制，或端点暂时不可用。建议检查上下文内容，或新建对话重试。",
     "op": {
       "busy": "上一轮还在进行",
       "no_session": "这台设备现在没有打开的连接，这个操作暂时做不了",
@@ -1045,6 +1052,7 @@
       "new": "开始新对话",
       "model": "选择模型",
       "stop": "停止当前回合",
+      "skills": "列出可用的 Skill",
       "help": "显示命令说明",
       "unknown": "没有这个命令：{{word}}。输入 / 查看可用命令。",
       "helpTitle": "输入框里的命令：",
@@ -1062,6 +1070,8 @@
     },
     "skill": {
       "group": "Skill",
+      "list": "Skill 列表",
+      "none": "没有 Skill",
       "loaded": "已加载 Skill",
       "loading": "正在加载 Skill",
       "failed": "Skill 没有加载",
@@ -1293,7 +1303,7 @@
     }
   },
   "tl": {
-    "tab": "时间线",
+    "open": "时间线",
     "noSession": "没有打开的会话",
     "error": "时间线无法读取",
     "search": "搜索",

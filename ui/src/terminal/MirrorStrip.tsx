@@ -16,6 +16,13 @@ export interface MirrorStripProps {
   onStop: () => void;
   /** Tells the panel whether a command runs or waits, so it can open itself. */
   onActive?: (active: boolean) => void;
+  /** Show this call: open its turn and scroll to its row. A new `nonce` asks again (DESIGN.md 3.6.4). */
+  reveal?: Reveal | null;
+}
+
+export interface Reveal {
+  callId: string;
+  nonce: number;
 }
 
 /** The text of a running row lives in the DOM only: frames write it, React never sees it. */
@@ -105,22 +112,36 @@ function RowView({ row, tail, waiting }: { row: MirrorRow; tail: ((n: HTMLElemen
   );
 }
 
-function TurnView({ turn, attach, awaiting }: { turn: MirrorTurn; attach: (id: string) => (n: HTMLElement | null) => void; awaiting: ReadonlySet<string> }) {
+function TurnView({ turn, attach, awaiting, reveal }: { turn: MirrorTurn; attach: (id: string) => (n: HTMLElement | null) => void; awaiting: ReadonlySet<string>; reveal: Reveal | null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const holds = reveal !== null && turn.rows.some((row) => row.callId === reveal.callId);
+  // A finished turn is a summary line; showing one of its calls opens it first.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (holds) setOpen(true);
+  }, [holds, reveal?.nonce]);
+  // Once the row is drawn, bring it into view (optional call: jsdom has none).
+  useEffect(() => {
+    if (holds && reveal !== null && (open || !turn.done)) {
+      box.current?.querySelector(`[data-call="${CSS.escape(reveal.callId)}"]`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [holds, open, reveal, turn.done]);
   const summary = useMemo(() => summaryOf(turn.rows), [turn.rows]);
   if (!turn.done) {
     return (
-      <ul className="srx-mirror__rows">
-        {turn.rows.map((row) => (
-          <RowView key={row.callId} row={row} tail={row.state === "running" ? attach(row.callId) : null} waiting={awaiting.has(row.callId)} />
-        ))}
-      </ul>
+      <div ref={box}>
+        <ul className="srx-mirror__rows">
+          {turn.rows.map((row) => (
+            <RowView key={row.callId} row={row} tail={row.state === "running" ? attach(row.callId) : null} waiting={awaiting.has(row.callId)} />
+          ))}
+        </ul>
+      </div>
     );
   }
   const parts = (Object.entries(summary.counts) as Array<[ActionState, number]>).map(([state, n]) => `${n} ${t(`ai.action.state.${state}`)}`);
   return (
-    <div className="srx-mirror__turn">
+    <div className="srx-mirror__turn" ref={box}>
       <button type="button" className="srx-mirror__sum" aria-expanded={open} aria-label={open ? t("mirror.closeTurn") : t("mirror.openTurn")} onClick={() => setOpen(!open)}>
         <span>{t("mirror.summary", { total: summary.total })}</span>
         <span className="srx-mirror__parts">{parts.join(" · ")}</span>
@@ -137,7 +158,7 @@ function TurnView({ turn, attach, awaiting }: { turn: MirrorTurn; attach: (id: s
 }
 
 /** The AI page of the bottom panel: the exec actions of one SSH tab (DESIGN.md 3.1.20, AC-212). */
-export function MirrorStrip({ connectionId, store, api, onStop, onActive }: MirrorStripProps) {
+export function MirrorStrip({ connectionId, store, api, onStop, onActive, reveal }: MirrorStripProps) {
   const { t } = useTranslation();
   const view = useSyncExternalStore(store.subscribe, () => store.get(connectionId));
   const { attach } = useTails(connectionId, api);
@@ -164,7 +185,7 @@ export function MirrorStrip({ connectionId, store, api, onStop, onActive }: Mirr
         </button>
       )}
       {turns.map((turn) => (
-        <TurnView key={turn.id} turn={turn} attach={attach} awaiting={awaiting} />
+        <TurnView key={turn.id} turn={turn} attach={attach} awaiting={awaiting} reveal={reveal ?? null} />
       ))}
     </div>
   );

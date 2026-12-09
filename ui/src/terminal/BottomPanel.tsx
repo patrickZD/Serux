@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ConversationStore } from "../ai/conversationStore";
 import { readWidth, writeWidth } from "../shell/paneLayout";
 import { Splitter } from "../shell/Splitter";
-import { MirrorStrip } from "./MirrorStrip";
+import { MirrorStrip, type Reveal } from "./MirrorStrip";
 import type { MirrorApi } from "./mirrorApi";
 import "./bottomPanel.css";
 
@@ -19,6 +19,8 @@ export interface BottomPanelProps {
   api: MirrorApi;
   /** The same command as the sidebar's stop (`ai.stop`, RL-05). */
   onStop: () => void;
+  /** "View in mirror bar" of the task timeline: open the panel and show this call (DESIGN.md 3.6.4). */
+  reveal?: Reveal | null;
 }
 
 /**
@@ -26,11 +28,14 @@ export interface BottomPanelProps {
  * folded, opens when a command starts to run or wait, and stays where the person put it after
  * that. Folded, the strip stays mounted so it keeps what arrives.
  */
-export function BottomPanel({ connectionId, store, api, onStop }: BottomPanelProps) {
+export function BottomPanel({ connectionId, store, api, onStop, reveal = null }: BottomPanelProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(() => readWidth(BOTTOM_HEIGHT_KEY, BOTTOM_RANGE));
   const wasBusy = useRef(false);
+  useEffect(() => {
+    if (reveal !== null) setOpen(true);
+  }, [reveal]);
 
   const onActive = useCallback((busy: boolean) => {
     if (busy && !wasBusy.current) {
@@ -67,7 +72,7 @@ export function BottomPanel({ connectionId, store, api, onStop }: BottomPanelPro
         {t("mirror.title")}
       </button>
       <div className="srx-bottom__body" hidden={!open} style={{ height }}>
-        <MirrorStrip connectionId={connectionId} store={store} api={api} onStop={onStop} onActive={onActive} />
+        <MirrorStrip connectionId={connectionId} store={store} api={api} onStop={onStop} onActive={onActive} reveal={reveal} />
       </div>
     </section>
   );

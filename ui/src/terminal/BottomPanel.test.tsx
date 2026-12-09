@@ -22,11 +22,11 @@ const run = (state: "running" | "done", itemId = 2): Item => ({
   result: state === "done" ? "状态：succeeded，退出码：0\n耗时：5 ms\n[stdout]\nup" : undefined,
 });
 
-function mount(): FakeAi {
+function mount(reveal: { callId: string; nonce: number } | null = null): FakeAi {
   const api = createFakeAi();
   const store = createConversationStore(api);
   store.ensure(CONN);
-  render(<BottomPanel connectionId={CONN} store={store} api={idleMirrorApi} onStop={() => undefined} />);
+  render(<BottomPanel connectionId={CONN} store={store} api={idleMirrorApi} onStop={() => undefined} reveal={reveal} />);
   return api;
 }
 
@@ -91,5 +91,15 @@ describe("BottomPanel", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Expand the bottom panel" }));
     expect(Number(screen.getByRole("separator").getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+  });
+
+  it("opens when asked to show a call, with nothing running (T168)", () => {
+    mount({ callId: "c2", nonce: 1 });
+    expect(screen.getByRole("button", { name: "Collapse the bottom panel" })).toBeTruthy();
+  });
+
+  it("stays folded without a reveal request", () => {
+    mount(null);
+    expect(screen.getByRole("button", { name: "Expand the bottom panel" })).toBeTruthy();
   });
 });

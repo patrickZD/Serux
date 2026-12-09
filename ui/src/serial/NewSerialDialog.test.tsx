@@ -67,6 +67,27 @@ async function open(
   return { onSubmit, onCancel };
 }
 
+describe("NewSerialDialog open ports", () => {
+  it("marks a port an open connection holds with that connection's name, and leaves it selectable", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NewSerialDialog
+        catalog={catalog}
+        connections={{}}
+        openPorts={{ COM5: "n1100-com" }}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    const mark = await screen.findByText("Connected: n1100-com");
+    const holder = mark.closest("button");
+    expect(holder?.textContent).toContain("COM5");
+    expect(holder?.hasAttribute("disabled")).toBe(false);
+    expect(screen.getAllByText(/Connected:/)).toHaveLength(1);
+  });
+});
+
 describe("NewSerialDialog port descriptions", () => {
   it("says what kind of port it is when the system gives no description", async () => {
     render(

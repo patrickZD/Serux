@@ -33,6 +33,9 @@
     "newModel": "+ New model",
     "newModelNamed": "+ New model \"{{name}}\"",
     "newModelHint": "Type a new model",
+    "modelExample": "N100 A1.2",
+    "nameTaken": "Another device already has this name.",
+    "useName": "{{name}}",
     "newSoftware": "+ New software version",
     "newSoftwareNamed": "+ New software version \"{{name}}\"",
     "newSoftwareHint": "Type a new software version",
@@ -144,6 +147,7 @@
       "usb": "USB serial"
     },
     "portTakenTitle": "{{port}} is in use",
+    "portHeldBy": "Connected: {{name}}",
     "portTakenOurs": "{{port}} is open in {{name}}.",
     "portTakenOther": "Another program has {{port}} open. Close it there first.",
     "takeOver": "Disconnect {{name}} and open here",
@@ -593,6 +597,7 @@
       "file.settings": "Settings",
       "device.manager": "Device manager",
       "view.ai-sidebar": "Show or hide AI sidebar",
+      "view.timeline": "Open the timeline of this conversation",
       "ai.ask-selection": "Ask AI about the selected text",
       "ai.send-to-chat": "Send the selected text to chat",
       "ai.stop": "Stop the AI reply",
@@ -675,7 +680,7 @@
   },
   "endpoints": {
     "listLabel": "Model endpoints",
-    "search": "Search endpoints…",
+    "search": "Search models",
     "intro": "Where the AI gets its answers. A key is kept in the system credential store and is never shown again.",
     "empty": "No endpoints yet. Add one to use the AI.",
     "loading": "Reading the endpoint settings…",
@@ -836,6 +841,7 @@
       "copy": "Copy command",
       "jumpChat": "Go to conversation",
       "jumpTerminal": "Go to terminal",
+      "viewMirror": "View in mirror bar",
       "source": {
         "record": "Terminal record",
         "text": "Selected text",
@@ -1019,6 +1025,7 @@
       "egress_denied": "The network settings do not allow connecting to this model endpoint.",
       "internal": "Something went wrong, and nothing was sent."
     },
+    "relayHint": "The message above came from the model endpoint, not from the model. Content safety restrictions may have been triggered, or the endpoint is temporarily unavailable. Try reviewing the context or starting a new conversation.",
     "op": {
       "busy": "The previous turn is still running.",
       "no_session": "This device has no open connection, so this action is not available for now.",
@@ -1045,6 +1052,7 @@
       "new": "Start a new conversation",
       "model": "Choose a model",
       "stop": "Stop the current turn",
+      "skills": "List the available Skills",
       "help": "Show command help",
       "unknown": "No such command: {{word}}. Type / to see the commands.",
       "helpTitle": "Commands in this box:",
@@ -1062,6 +1070,8 @@
     },
     "skill": {
       "group": "Skill",
+      "list": "Skills",
+      "none": "No Skills",
       "loaded": "Loaded skill",
       "loading": "Loading skill",
       "failed": "Skill not loaded",
@@ -1293,7 +1303,7 @@
     }
   },
   "tl": {
-    "tab": "Timeline",
+    "open": "Timeline",
     "noSession": "No open session.",
     "error": "The timeline could not be read.",
     "search": "Search",

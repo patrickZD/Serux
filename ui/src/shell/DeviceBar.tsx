@@ -9,6 +9,7 @@ import { TagPillRow, type PillTag } from "../tags/TagPill";
 import { Icon } from "../theme/Icon";
 import type { SessionView } from "./api";
 import { kindIcon } from "./kindIcon";
+import { connectionLabel } from "./sessions";
 import { StatusDot } from "./StatusDot";
 
 // Worst first (DESIGN.md 3.1.6).
@@ -166,16 +167,18 @@ export function DeviceBar({
         <p className="srx-devbar__none">{t("shell.noDevices")}</p>
       ) : (
         <ul className="srx-devbar__list" aria-label={t("shell.deviceList")}>
-          {devices.flatMap((d) => {
+          {devices.map((d) => {
             const mine = open(d.id);
             const pills: PillTag[] = d.tags
               .map((id) => tags.find((x) => x.id === id))
               .filter((x): x is TagView => x !== undefined);
-            // One row per customer tag; tagless devices still get one row (DESIGN.md 3.1.6).
-            const rows = pills.length === 0 ? [null] : pills;
-            return rows.map((pill, idx) => (
+            // modelNo tells same-name devices apart; it is not repeated when it is the name.
+            const model = d.modelNo?.trim() ?? "";
+            const showModel = model !== "" && model.toLowerCase() !== d.name.trim().toLowerCase();
+            // One row per device, however many tags it has (DESIGN.md 3.1.6).
+            return (
               <li
-                key={pill === null ? d.id : `${d.id}:${pill.id}`}
+                key={d.id}
                 className="srx-devbar__dev"
                 aria-label={d.name}
                 aria-current={selectedDevice === d.id ? "true" : undefined}
@@ -197,36 +200,39 @@ export function DeviceBar({
                   >
                     {d.name}
                   </button>
-                  {pill !== null && <TagPillRow tags={[pill]} />}
+                  <TagPillRow tags={pills} />
                 </div>
-                {idx === 0 && (
-                  <div className="srx-devbar__conns">
-                    {mine.length === 0 ? (
-                      <span className="srx-devbar__off">{t("shell.offline")}</span>
-                    ) : (
-                      mine.map((c) => (
-                        <button
-                          key={c.connectionId}
-                          type="button"
-                          className="srx-devbar__conn"
-                          aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectConnection(c.connectionId);
-                          }}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                        >
-                          <StatusDot status={c.status} />
-                          <Icon name={kindIcon(c.kind)} size={13} />
-                          <span className="srx-devbar__cname">{c.name}</span>
-                          <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
-                        </button>
-                      ))
-                    )}
+                {showModel && (
+                  <div className="srx-devbar__model" title={model}>
+                    {model}
                   </div>
                 )}
+                <div className="srx-devbar__conns">
+                  {mine.length === 0 ? (
+                    <span className="srx-devbar__off">{t("shell.offline")}</span>
+                  ) : (
+                    mine.map((c) => (
+                      <button
+                        key={c.connectionId}
+                        type="button"
+                        className="srx-devbar__conn"
+                        aria-label={`${c.name} ${t(`shell.kind.${c.kind}`)}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectConnection(c.connectionId);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        <StatusDot status={c.status} />
+                        <Icon name={kindIcon(c.kind)} size={13} />
+                        <span className="srx-devbar__cname">{connectionLabel(c)}</span>
+                        <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
               </li>
-            ));
+            );
           })}
         </ul>
       )}
@@ -251,7 +257,7 @@ export function DeviceBar({
               >
                 <StatusDot status={c.status} />
                 <Icon name={kindIcon(c.kind)} size={13} />
-                <span className="srx-devbar__cname">{c.name}</span>
+                <span className="srx-devbar__cname">{connectionLabel(c)}</span>
                 <span className="srx-vh">{t(`shell.kind.${c.kind}`)}</span>
               </button>
             </li>

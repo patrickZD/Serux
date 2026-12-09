@@ -110,6 +110,13 @@ describe("TabBar", () => {
     return props;
   };
 
+  it("puts the port in the tooltip of a serial tab only", () => {
+    setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh", target: "u@h:22" })], "com:n60-com");
+
+    expect(screen.getByRole("tab", { name: /n60-com/ }).getAttribute("title")).toBe("n60-com · COM5");
+    expect(screen.getByRole("tab", { name: /n60-ssh/ }).getAttribute("title")).toBeNull();
+  });
+
   it("shows each connection by the name the person gave it", () => {
     setup([tab(), tab({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" })], "com:n60-com");
 

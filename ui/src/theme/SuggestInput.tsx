@@ -185,6 +185,7 @@ export function SuggestInput({
   suggestions,
   toggleLabel,
   create,
+  placeholder,
 }: {
   id: string;
   value: string;
@@ -193,6 +194,8 @@ export function SuggestInput({
   /** Name of the chevron that opens the list, already translated. */
   toggleLabel: string;
   create?: CreateRow;
+  /** Example shown while the field is empty; the create row's own hint wins while it is asking. */
+  placeholder?: string;
 }) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -210,7 +213,7 @@ export function SuggestInput({
         aria-expanded={s.expanded}
         aria-controls={listId}
         aria-activedescendant={s.expanded && s.active >= 0 ? `${listId}-${s.active}` : undefined}
-        placeholder={s.asking ? create?.placeholder : undefined}
+        placeholder={s.asking ? create?.placeholder : placeholder}
         value={value}
         onChange={(e) => {
           onChange(e.target.value);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { useTranslation } from "react-i18next";
 
 import type { WebAnswer } from "../ai/api";
+import { Markdown } from "../ai/Markdown";
 import type { ReferenceCard as Card } from "../ai/references";
 import { rowPhase, stepLabel } from "../ai/steps";
 import { ThinkingBlock } from "../ai/ThinkingBlock";
@@ -95,7 +96,7 @@ function Head({ session, onClose }: { session?: InlineSession; onClose: () => vo
   );
 }
 
-/** The questions, replies and steps, as text (RL-15). Follows the end while it grows. */
+/** The questions and steps as text, replies as safe Markdown with checked links (DESIGN.md 4.9.15, RL-15). Follows the end while it grows. */
 function Turns({ session }: { session?: InlineSession }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
@@ -116,10 +117,10 @@ function Turns({ session }: { session?: InlineSession }) {
             return <ThinkingBlock key={turn.id} summary={turn.summary} growing={turn.growing} />;
           case "reply":
             return (
-              <p key={turn.id} className="srx-inline__a">
-                {turn.text}
+              <div key={turn.id} className="srx-inline__a">
+                <Markdown text={turn.text} growing={turn.growing} />
                 {turn.growing && <span className="srx-ai__caret" aria-hidden="true" />}
-              </p>
+              </div>
             );
           case "step":
             return (

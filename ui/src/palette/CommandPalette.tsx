@@ -37,6 +37,7 @@ const COMMANDS = [
   "file.settings",
   "device.manager",
   "view.ai-sidebar",
+  "view.timeline",
   "ai.ask-selection",
   "ai.send-to-chat",
   "ai.stop",

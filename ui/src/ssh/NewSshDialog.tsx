@@ -324,11 +324,11 @@ export function NewSshDialog({
         </div>
 
         <div className="srx-nf__ft">
-          <button type="button" onClick={onCancel}>
-            {t("ssh.cancel")}
-          </button>
           <button type="submit" disabled={busy}>
             {busy ? t("ssh.connecting") : t("ssh.open")}
+          </button>
+          <button type="button" onClick={onCancel}>
+            {t("ssh.cancel")}
           </button>
         </div>
       </form>

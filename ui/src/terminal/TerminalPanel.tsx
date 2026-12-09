@@ -14,6 +14,7 @@ import { RecordViewer } from "../export/RecordViewer";
 import { clipboardKey, copyText, readText } from "./clipboard";
 import { LINE_HEIGHT, terminalFontFamily } from "./font";
 import { registerAiMark } from "./aiMark";
+import { ExternalLinksProvider } from "../ai/ExternalLinks";
 import { InlineChat } from "./InlineChat";
 import { anchorBelow } from "./inlineAnchor";
 import { activeGap } from "./inlineGap";
@@ -810,7 +811,9 @@ export function TerminalPanel({
       )}
       {inline !== null && inlineHost !== null &&
         createPortal(
-          <InlineChat card={inline.card} onClose={closeInline} session={inlineChat?.session(inline.card)} onFit={fitInline} />,
+          <ExternalLinksProvider>
+            <InlineChat card={inline.card} onClose={closeInline} session={inlineChat?.session(inline.card)} onFit={fitInline} />
+          </ExternalLinksProvider>,
           inlineHost,
         )}
       {menu !== null && (

@@ -19,6 +19,11 @@ export function emptyShell(): ShellState {
   return { order: [], byId: {}, selected: null };
 }
 
+/** A serial connection's name followed by its port (`n1100-com · COM5`); other kinds show the name only. */
+export function connectionLabel(tab: SessionView): string {
+  return tab.kind === "serial" && tab.target !== "" ? `${tab.name} · ${tab.target}` : tab.name;
+}
+
 export function tabsOf(state: ShellState): SessionView[] {
   return state.order.flatMap((id) => {
     const tab = state.byId[id];
