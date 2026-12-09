@@ -391,3 +391,25 @@ fn rating_the_skills_of_a_turn_are_the_ones_it_loaded() {
     );
     assert!(e.conv.skills_in_turn(2).is_empty());
 }
+
+#[test]
+fn load_skill_tells_which_other_files_exist_but_not_their_content() {
+    let (e, _keep) = run(LOAD, "Step one.");
+    let (text, is_error) = result_of(&e);
+    assert!(!is_error, "{text}");
+    assert!(text.contains("references/notes.md"), "{text}");
+    assert!(!text.contains("reference text"), "{text}");
+    assert!(text.ends_with("\n</skill>"));
+}
+
+#[test]
+fn load_skill_with_a_file_returns_only_that_file() {
+    let (e, _keep) = run(
+        r#"{"name":"flash-check","file":"references/notes.md"}"#,
+        "Step one.",
+    );
+    let (text, _) = result_of(&e);
+    assert!(text.contains("reference text"), "{text}");
+    assert!(!text.contains("Step one."), "{text}");
+    assert!(!text.contains("other files"), "{text}");
+}

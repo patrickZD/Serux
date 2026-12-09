@@ -9,7 +9,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::{SkillCatalog, SkillSource, SKILL_ENTRY, SKILL_FILE_MAX};
+use super::{SkillCatalog, SkillSource, SKILL_ENTRY, SKILL_FILE_MAX, SKILL_LISTED_FILES_MAX};
 
 /// Why a read was refused. Each maps to one fixed sentence (DESIGN.md 4.9.16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +29,9 @@ pub struct SkillText {
     /// Path inside the Skill directory, `/`-separated.
     pub file: String,
     pub content: String,
+    /// With `SKILL.md`: the other files of the directory, by relative name only
+    /// (never their content), so the model can ask for one at a time.
+    pub others: Vec<String>,
 }
 
 impl SkillCatalog {
@@ -44,14 +47,65 @@ impl SkillCatalog {
         let dir = confine_dir(&canon_root, &entry.dir_name).ok_or(ReadError::BadPath)?;
         let target = resolve_inside(&dir, &parts).ok_or(ReadError::BadPath)?;
         let content = read_limited(&target)?;
+        let others = if file.is_none() {
+            list_others(&dir)
+        } else {
+            Vec::new()
+        };
         Ok(SkillText {
             name: entry.name.clone(),
             version: entry.version.clone(),
             source: entry.source,
             file: parts.join("/"),
             content,
+            others,
         })
     }
+}
+
+/// Deepest directory level listed below the Skill directory.
+const LIST_DEPTH_MAX: usize = 3;
+
+/// Relative names of the regular files below `dir` other than `SKILL.md`, sorted
+/// and capped. Names only: nothing is opened. Symlinks and junctions are not
+/// followed or listed, and a name `load_skill` could not take back is left out.
+fn list_others(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    collect(dir, "", 0, &mut found);
+    found.retain(|n| n != SKILL_ENTRY);
+    found.sort();
+    found.truncate(SKILL_LISTED_FILES_MAX);
+    found
+}
+
+fn collect(dir: &Path, prefix: &str, depth: usize, found: &mut Vec<String>) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for item in read.flatten() {
+        let Some(name) = item.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Ok(kind) = item.file_type() else { continue };
+        if !listable(&name) || kind.is_symlink() {
+            continue;
+        }
+        let rel = format!("{prefix}{name}");
+        if kind.is_file() {
+            found.push(rel);
+        } else if kind.is_dir() && depth < LIST_DEPTH_MAX {
+            collect(&item.path(), &format!("{rel}/"), depth + 1, found);
+        }
+    }
+}
+
+/// Plain names only: letters, digits and `. _ -`, which `relative_parts` accepts too.
+fn listable(name: &str) -> bool {
+    !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && relative_parts(name).is_some()
 }
 
 /// The Skill directory `<root>/<dir_name>` after resolving links, which must be

@@ -89,11 +89,23 @@ pub(crate) fn load(
 
 /// The untrusted block of a loaded file, before redaction.
 pub(crate) fn block_of(text: &SkillText) -> String {
+    // The names are appended after the audited bytes; the audit hash covers the file only.
+    let body = if text.others.is_empty() {
+        text.content.clone()
+    } else {
+        format!(
+            "{}
+
+[other files, read one at a time with load_skill and file: {}]",
+            text.content,
+            text.others.join(", ")
+        )
+    };
     skill_block(
         &text.name,
         text.version.as_deref(),
         text.source.as_str(),
         &text.file,
-        &text.content,
+        &body,
     )
 }

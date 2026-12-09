@@ -28,6 +28,8 @@ pub use scan::{SkillCatalog, SkillScanner};
 
 /// Largest single file read into the context, in bytes (`<SKILL_FILE_MAX>`).
 pub const SKILL_FILE_MAX: u64 = 64 * 1024;
+/// Most other file names a `SKILL.md` read tells the model about.
+pub const SKILL_LISTED_FILES_MAX: usize = 50;
 /// Longest `metadata.version` accepted, in characters (`<SKILL_VERSION_MAX>`).
 pub const SKILL_VERSION_MAX: usize = 32;
 /// Longest `name`, in characters (Agent Skills specification).
