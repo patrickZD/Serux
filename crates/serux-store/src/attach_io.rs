@@ -45,7 +45,12 @@ pub(crate) fn scan(file: File) -> io::Result<Scan> {
     })
 }
 
-/// Text or not, from the first bytes: an image header or a NUL byte refuses.
+/// More NUL bytes than this share of the sniffed head make a file binary.
+/// Terminal logs now and then carry a stray 0x00 and must still import
+/// (DESIGN.md 4.17.5); UTF-16 text and executables sit far above it.
+const NUL_PERCENT_MAX: usize = 1;
+
+/// Text or not, from the first bytes: an image header or too many NUL bytes refuses.
 pub(crate) fn sniff(file: &mut File) -> Result<(), AttachError> {
     let mut head = Vec::with_capacity(SNIFF_BYTES);
     file.by_ref()
@@ -55,7 +60,8 @@ pub(crate) fn sniff(file: &mut File) -> Result<(), AttachError> {
     if is_image(&head) {
         return Err(AttachError::Image);
     }
-    if head.contains(&0) {
+    let nuls = head.iter().filter(|b| **b == 0).count();
+    if nuls * 100 > head.len() * NUL_PERCENT_MAX {
         return Err(AttachError::Binary);
     }
     Ok(())
@@ -79,7 +85,8 @@ pub(crate) struct RawLine {
 impl RawLine {
     /// Lossy text; a cut line says how much was left out.
     pub fn text(&self) -> String {
-        let mut text = String::from_utf8_lossy(&self.kept).into_owned();
+        // A stray NUL shows as a visible mark, so it never reaches the model or the search.
+        let mut text = String::from_utf8_lossy(&self.kept).replace('\0', "\u{2400}");
         if self.omitted > 0 {
             text.push_str(&format!("…（该行已截断，省略 {} 字节）", self.omitted));
         }

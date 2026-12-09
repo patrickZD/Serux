@@ -60,6 +60,8 @@ pub struct Rebuilt {
     /// `ts` of the line it came from. An item whose line had no readable time is
     /// left out, and the window shows no time for it.
     pub times: HashMap<u64, i64>,
+    /// The model each item's line recorded; items whose line named none are left out.
+    pub models: HashMap<u64, String>,
     /// Modes the person switched to after the last user message: they go in
     /// front of the next one (T141).
     pub mode_notices: Vec<String>,
@@ -173,6 +175,8 @@ struct Builder<'a> {
     /// The time of the line being fed; every item it makes gets it.
     line_at_ms: Option<i64>,
     times: HashMap<u64, i64>,
+    line_model: Option<String>,
+    models: HashMap<u64, String>,
     /// `note` lines of a mode switch not yet placed in front of a user message.
     notices: Vec<String>,
     /// The `seq` of the line being fed, and the lines the answer items came from.
@@ -194,6 +198,8 @@ impl<'a> Builder<'a> {
             compaction: false,
             line_at_ms: None,
             times: HashMap::new(),
+            line_model: None,
+            models: HashMap::new(),
             notices: Vec::new(),
             line_seq: 0,
             answer_seqs: HashMap::new(),
@@ -209,6 +215,9 @@ impl<'a> Builder<'a> {
         self.next_item += 1;
         if let Some(at) = self.line_at_ms {
             self.times.insert(id, at);
+        }
+        if let Some(m) = &self.line_model {
+            self.models.insert(id, m.clone());
         }
         id
     }
@@ -227,6 +236,7 @@ impl<'a> Builder<'a> {
 
     fn feed(&mut self, line: &Line) -> Result<(), ResumeError> {
         self.line_at_ms = line.at_ms;
+        self.line_model = Some(line.model.clone()).filter(|m| !m.is_empty());
         self.line_seq = line.seq;
         match line.kind.as_str() {
             "out" => self.out(&line.body),
@@ -592,6 +602,7 @@ fn finish(
     }
     let dropped_blocks = b.dropped_blocks;
     let times = b.times;
+    let models = b.models;
     let mode_notices = b.notices;
     let answer_seqs = b.answer_seqs;
     let skills_told = b.skills_told;
@@ -615,6 +626,7 @@ fn finish(
         last_model,
         used_tokens: tokens(total),
         times,
+        models,
         mode_notices,
         answer_seqs,
         skills_told,

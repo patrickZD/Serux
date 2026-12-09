@@ -1069,7 +1069,11 @@ impl Conversation {
         let mut times: Vec<ItemTime> = rebuilt
             .times
             .iter()
-            .map(|(&item_id, &at_ms)| ItemTime { item_id, at_ms })
+            .map(|(&item_id, &at_ms)| ItemTime {
+                item_id,
+                at_ms,
+                model: rebuilt.models.get(&item_id).cloned(),
+            })
             .collect();
         times.sort_unstable_by_key(|t| t.item_id);
         let data = ResumeData {

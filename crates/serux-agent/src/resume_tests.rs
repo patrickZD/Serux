@@ -955,3 +955,36 @@ fn resume_a_user_run_note_before_any_message_is_skipped() {
     let r = rebuilt(&l);
     assert!(user_run_rows(&r).is_empty());
 }
+
+#[test]
+fn resume_rebuild_items_carry_the_model_their_line_recorded() {
+    let out = line(
+        0,
+        "2026-11-22T10:00:00.000Z",
+        "out",
+        json!({"messages": [{"role": "user", "content": [{"type": "text", "text": "hello"}]}]}),
+    );
+    let reply = line(
+        1,
+        "2026-11-22T10:00:05.250Z",
+        "in",
+        json!({"role": "assistant", "content": [{"type": "text", "text": "hi"}]}),
+    );
+
+    let r = rebuild(
+        &[out.as_str(), reply.as_str()],
+        &anthropic(200_000),
+        &Identity,
+    )
+    .unwrap();
+
+    let assistant = r
+        .items
+        .iter()
+        .find(|i| matches!(i, Item::Assistant { .. }))
+        .unwrap();
+    assert_eq!(
+        r.models.get(&assistant.id()).map(String::as_str),
+        Some("model-x")
+    );
+}

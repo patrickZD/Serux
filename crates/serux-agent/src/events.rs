@@ -230,12 +230,15 @@ impl TurnError {
 }
 
 /// When one restored item was written (`ItemTimes`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemTime {
     pub item_id: ItemId,
     /// Milliseconds since the epoch, from the `ts` of the line in `chat.jsonl`.
     pub at_ms: i64,
+    /// The model that line recorded; absent when it named none (DESIGN.md 4.9.13).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// Token counts for the window.

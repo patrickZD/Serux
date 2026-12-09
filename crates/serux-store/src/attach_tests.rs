@@ -313,3 +313,34 @@ fn attach_a_file_is_noted_as_audited_once_per_conversation() {
         "an unknown token is never audited"
     );
 }
+
+#[test]
+fn attach_a_serial_log_with_a_few_stray_nul_bytes_is_text_and_shows_them_as_a_mark() {
+    // Terminal logs now and then carry a 0x00 (maintainer 2026-12-08, PuTTY logs).
+    let dir = TempDir::new();
+    let mut bytes = numbered(3000);
+    bytes.extend_from_slice(b"before\0after\n");
+    let at = bytes.len() / 2;
+    bytes.insert(at, 0);
+    bytes.push(b'\n');
+    let (reg, info) = attach(&dir, "putty.txt", &bytes);
+    let got = reg.read(&info.token, OWNER, info.lines - 1, 1).unwrap();
+    assert!(
+        got.lines[0].contains("before\u{2400}after"),
+        "{:?}",
+        got.lines
+    );
+    assert!(!got.lines.iter().any(|l| l.contains('\0')));
+}
+
+#[test]
+fn attach_a_file_that_is_mostly_nul_bytes_is_still_binary() {
+    let dir = TempDir::new();
+    let mut bytes = b"MZ header".to_vec();
+    bytes.extend(std::iter::repeat_n(0_u8, 4096));
+    let reg = AttachRegistry::new();
+    assert_eq!(
+        reg.register(&file(&dir, "blob.dll", &bytes), OWNER),
+        Err(AttachError::Binary)
+    );
+}
