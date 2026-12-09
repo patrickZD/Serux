@@ -98,11 +98,11 @@ export function HostKeyPrompt({
           </dl>
         </div>
         <div className="srx-nf__ft">
+          <button type="button" className="srx-nf__primary" onClick={() => decide("trust")}>
+            {changed ? t("ssh.hostKey.trustChanged") : t("ssh.hostKey.trust")}
+          </button>
           <button type="button" ref={cancel} onClick={() => decide("reject")}>
             {t("ssh.hostKey.reject")}
-          </button>
-          <button type="button" onClick={() => decide("trust")}>
-            {changed ? t("ssh.hostKey.trustChanged") : t("ssh.hostKey.trust")}
           </button>
         </div>
       </div>

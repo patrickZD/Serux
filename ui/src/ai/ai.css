@@ -131,7 +131,12 @@
   opacity: 0.6;
 }
 
-.srx-ai__chatnew:hover {
+.srx-ai__chatnew:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.srx-ai__chatnew:hover:not(:disabled) {
   opacity: 1;
   color: var(--srx-fg-primary);
   background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
@@ -198,8 +203,8 @@
 }
 
 .srx-ai__chatx:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-ai__icon {
@@ -229,8 +234,8 @@
 .srx-ai__icon:focus-visible,
 .srx-ai__act:focus-visible,
 .srx-ai__send:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-ai__list {
@@ -312,6 +317,15 @@
 .srx-ai__notice {
   font-size: 11px;
   color: var(--srx-warn);
+}
+
+.srx-ai__relayhint {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+  background: color-mix(in srgb, var(--srx-warn) 6%, transparent);
+  border-radius: 4px;
 }
 
 .srx-ai__notes {
@@ -1173,7 +1187,7 @@ button.srx-ai__stp:hover {
 
 .srx-ai__stp-btn:disabled,
 .srx-ai__act:disabled {
-  opacity: 0.55;
+  color: var(--srx-disabled-fg);
   cursor: default;
 }
 
@@ -1301,7 +1315,7 @@ button.srx-ai__stp:hover {
   margin-bottom: 4px;
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
-  border-radius: 6px;
+  border-radius: var(--srx-radius-md);
   box-shadow: var(--srx-shadow-lg);
   overflow: hidden;
 }
@@ -1323,12 +1337,12 @@ button.srx-ai__stp:hover {
 }
 
 .srx-ai__slashitem--on {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-selected-bg);
 }
 
 /* The pointer lights a row like the keyboard does (the menus of `/` and `@`). */
 .srx-ai__slashitem:hover {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-hover-bg);
 }
 
 /* The model picker above the box (DESIGN.md 3.6). */
@@ -1379,8 +1393,8 @@ button.srx-ai__stp:hover {
 }
 
 .srx-ai__chip:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-ai__pickbtn:hover:not(:disabled) {
@@ -1394,8 +1408,8 @@ button.srx-ai__stp:hover {
 
 .srx-ai__pickbtn:focus-visible,
 .srx-ai__pickitem:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-ai__picklist {
@@ -1407,7 +1421,7 @@ button.srx-ai__stp:hover {
   margin-bottom: 4px;
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
-  border-radius: 6px;
+  border-radius: var(--srx-radius-md);
   box-shadow: var(--srx-shadow-lg);
   overflow: hidden;
 }
@@ -1425,7 +1439,7 @@ button.srx-ai__stp:hover {
 }
 
 .srx-ai__pickitem--on {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-selected-bg);
 }
 
 .srx-ai__badge {
@@ -1913,7 +1927,7 @@ button.srx-ai__stp:hover {
 /* Mockup `.dd .it:hover`: the model under the pointer is lit. */
 .srx-ai__pickitem:hover {
   color: var(--srx-accent-primary);
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 /* No device in the tab: the pill stays, greyed, with nothing lit (maintainer 2026-11-29). */
@@ -1982,15 +1996,27 @@ button.srx-ai__stp:hover {
   padding: 3px 8px;
 }
 
-.srx-ai__composer[data-dropping] {
-  outline: 2px dashed var(--srx-accent-primary);
-  outline-offset: -2px;
+/* Files over the panel (DESIGN.md 4.17.5, after AgentMix): a tint over the whole panel, an inset
+   ring, the icon and the line in the middle. Display only: the mask takes no pointer events. */
+.srx-ai__dropmask {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--srx-accent-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 14%, var(--srx-bg-panel));
+  box-shadow: inset 0 0 0 2px var(--srx-accent-primary);
+  pointer-events: none;
 }
 
-.srx-ai__drop {
+.srx-ai__dropmask p {
   margin: 0;
-  font-size: 12px;
-  color: var(--srx-accent-primary);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* Attached images (ADR-0063, figure 27): thumbnail, name, Remove; the confirm dialog lists the same thumbnails. */
@@ -2216,6 +2242,16 @@ button.srx-ai__stp:hover {
   border-top: 1px solid var(--srx-line);
 }
 
+.srx-ai__skillrow--off {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.srx-ai__skillsempty {
+  padding: 6px 10px;
+  color: var(--srx-fg-muted);
+}
+
 .srx-ai__slashitem .srx-ai__slashdesc {
   flex: 1;
   min-width: 0;
@@ -2245,12 +2281,20 @@ button.srx-ai__pickitem {
 }
 
 button.srx-ai__pickitem:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-hover-bg);
 }
 
 .srx-ai__pickitem--off {
   cursor: default;
-  opacity: 0.55;
+  color: var(--srx-disabled-fg);
+}
+
+.srx-ai__pickdesc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .srx-ai__pickwhy {
@@ -2316,6 +2360,68 @@ button.srx-ai__pickitem:hover:not(:disabled) {
 
 .srx-ai__pickitem:hover > .srx-ai__picktip {
   display: block;
+}
+
+/* Two-level model list (DESIGN.md 3.6): a provider row, and the models of one provider beside the list. */
+.srx-ai__pickrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__pickrow:hover,
+.srx-ai__pickrow--open {
+  background: var(--srx-bg-raised);
+  color: var(--srx-accent-primary);
+}
+
+.srx-ai__pickrow[data-current="true"] > b {
+  color: var(--srx-accent-primary);
+}
+
+.srx-ai__pickrow:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
+}
+
+/* The list and the submenu sit side by side in one row; the submenu is a sibling of the list,
+   not inside it, so the list's scroll box cannot cut it off. */
+.srx-ai__pickwrap {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  z-index: 4;
+  margin-bottom: 4px;
+}
+
+.srx-ai__pickwrap > .srx-ai__picklist {
+  position: static;
+  margin: 0;
+}
+
+/* Beside the list, bottom-aligned with it; on the other side when the window has no room. */
+.srx-ai__picksub {
+  position: absolute;
+  bottom: 0;
+  left: 100%;
+  margin-left: 4px;
+  min-width: 220px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: var(--srx-shadow-lg);
+}
+
+.srx-ai__picksub--left {
+  left: auto;
+  right: 100%;
+  margin: 0 4px 0 0;
 }
 
 /* The row of a loaded Skill, as figure 5 draws it: icon, name, then version and source on the right. */

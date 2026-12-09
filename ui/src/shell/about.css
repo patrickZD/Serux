@@ -61,19 +61,19 @@
   align-items: center;
   gap: 8px;
   margin-top: 30px;
-  padding: 9px 22px;
+  padding: 7px 18px;
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--srx-accent-on);
-  background: var(--srx-accent-primary);
-  border: 1px solid transparent;
-  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .srx-about__main:hover {
-  filter: brightness(1.08);
+  background: var(--srx-bg-sunken);
 }
 
 .srx-about__main:focus-visible,
@@ -94,7 +94,8 @@
   align-self: stretch;
   margin-top: 18px;
   padding-top: 18px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--srx-fg-muted);
+  opacity: 0.7;
   border-top: 1px solid var(--srx-line);
 }

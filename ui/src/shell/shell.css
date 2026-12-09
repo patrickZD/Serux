@@ -91,7 +91,7 @@
 
 .srx-tab:hover {
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 6%, transparent);
+  background: var(--srx-hover-bg);
 }
 
 .srx-tab[data-selected="true"] {
@@ -120,9 +120,9 @@
 .srx-tab__main:focus-visible,
 .srx-tab__x:focus-visible,
 .srx-tabs__add:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
-  border-radius: 4px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--srx-radius-sm);
 }
 
 /* The kind of a tab is an icon (DESIGN.md 3.1.14); the word is for screen readers. */
@@ -170,7 +170,7 @@
 .srx-tab__x:hover {
   opacity: 1;
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 14%, transparent);
+  background: var(--srx-pressed-bg);
 }
 
 /* Moving a tab (DESIGN.md 3.1.19): the held tab fades, a line marks where it lands. */
@@ -213,7 +213,7 @@
 
 .srx-tabs__add:hover {
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+  background: var(--srx-hover-bg);
 }
 
 .srx-shell {
@@ -239,8 +239,8 @@
 }
 
 .srx-empty__go:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: 2px;
 }
 
 .srx-shell__main {
@@ -400,7 +400,7 @@
   color: var(--srx-fg-muted);
   background: none;
   border: 1px solid var(--srx-line);
-  border-radius: 3px;
+  border-radius: var(--srx-radius-sm);
   line-height: 16px;
   cursor: pointer;
 }
@@ -422,12 +422,12 @@
   color: var(--srx-fg-primary);
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
-  border-radius: 3px;
+  border-radius: var(--srx-radius-sm);
 }
 
 .srx-statusbar .srx-select select:disabled {
-  color: var(--srx-fg-muted);
-  opacity: 0.6;
+  color: var(--srx-disabled-fg);
+  opacity: 1;
 }
 
 .srx-statusbar .srx-select::after {
@@ -439,8 +439,8 @@
 
 .srx-statusbar__btn:focus-visible,
 .srx-statusbar .srx-select select:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 /* A narrow window gives up the byte counters first; the controls stay. */
@@ -483,7 +483,7 @@
 
 .srx-tool:hover {
   color: var(--srx-accent-primary);
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-tool:hover .srx-tool__label {
@@ -493,8 +493,8 @@
 .srx-tool:focus-visible,
 .srx-card:focus-visible,
 .srx-recent:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 @media (max-width: 1199px) {
@@ -871,7 +871,7 @@
 }
 
 .srx-conv:hover {
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-conv__model {
@@ -954,7 +954,7 @@
   color: var(--srx-fg-muted);
   background: var(--srx-bg-raised);
   border: 1px solid var(--srx-line);
-  border-radius: 6px;
+  border-radius: var(--srx-radius-sm);
   justify-content: flex-start;
 }
 
@@ -976,19 +976,19 @@
 }
 
 .srx-titlebar__btn:disabled {
-  color: var(--srx-fg-muted);
+  color: var(--srx-disabled-fg);
   cursor: default;
 }
 
 .srx-titlebar__btn:hover:not(:disabled) {
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
-/* Prototype `.menubar .m:hover`: a raised ground and the accent color. */
+/* Prototype `.menubar .m:hover`: a hover tint and the accent color. */
 .srx-menu__title:hover,
 .srx-menu__title[aria-expanded="true"] {
   color: var(--srx-accent-primary);
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-menu__title[aria-expanded="true"] {
@@ -1000,8 +1000,8 @@
 .srx-menu__title:focus-visible,
 .srx-menu__item:focus-visible,
 .srx-winbtn:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: -1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-titlebar__divider {
@@ -1028,7 +1028,7 @@
   padding: 4px;
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
-  border-radius: 0 6px 6px 6px;
+  border-radius: 0 var(--srx-radius-md) var(--srx-radius-md) var(--srx-radius-md);
   box-shadow: var(--srx-shadow-md);
 }
 
@@ -1041,19 +1041,18 @@
   color: var(--srx-fg-primary);
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--srx-radius-sm);
   cursor: pointer;
 }
 
 .srx-menu__item:hover:not([aria-disabled="true"]),
 .srx-menu__item:focus:not([aria-disabled="true"]) {
   color: var(--srx-accent-primary);
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-menu__item[aria-disabled="true"] {
-  color: var(--srx-fg-muted);
-  opacity: 0.55;
+  color: var(--srx-disabled-fg);
   cursor: default;
 }
 
@@ -1096,7 +1095,7 @@
 }
 
 .srx-winbtn:hover {
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-winbtn--close:hover {
@@ -1195,15 +1194,15 @@
 }
 
 .srx-devbar__toggle:hover {
-  background: var(--srx-bg-raised);
+  background: var(--srx-hover-bg);
 }
 
 .srx-devbar__toggle:focus-visible,
 .srx-devbar__name:focus-visible,
 .srx-devbar__conn:focus-visible,
 .srx-rail__dot:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-devbar__list {
@@ -1221,7 +1220,7 @@
 }
 
 .srx-devbar__dev:not([aria-current="true"]):hover {
-  background: color-mix(in srgb, var(--srx-fg-primary) 6%, transparent);
+  background: var(--srx-hover-bg);
 }
 
 /* The terminals on this computer, after the devices (ADR-0049 D4). */
@@ -1240,8 +1239,9 @@
 
 .srx-devbar__title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
 }
 
@@ -1264,6 +1264,16 @@
   background: none;
   border: 0;
   cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The exact model with its hardware revision; tells same-name devices apart (DESIGN.md 3.1.6). */
+.srx-devbar__model {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1404,18 +1414,20 @@
   min-height: 0;
   overflow: auto;
   display: flex;
-  align-items: flex-start;
   justify-content: center;
-  padding: 9vh 24px 32px;
+  padding: 24px;
   background: var(--srx-term-bg);
 }
 
+/* `margin: auto` centres the content vertically and, unlike `align-items: center`, falls back to
+   the top when it is taller than the window, so nothing is cut off (DESIGN.md 3.1.11). */
 .srx-home__inner {
   display: flex;
   flex-direction: column;
   gap: 22px;
   width: 100%;
   max-width: 720px;
+  margin: auto;
 }
 
 .srx-home__brand {

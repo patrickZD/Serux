@@ -178,7 +178,7 @@ export function SettingsModal({
   };
 
   return (
-    <div className="srx-dialog-backdrop">
+    <div className="srx-dialog-backdrop srx-dialog-backdrop--center">
       <div
         className="srx-set"
         ref={drag.cardRef}

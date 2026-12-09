@@ -10,7 +10,7 @@
   background: var(--srx-bg-panel);
   color: var(--srx-fg-primary);
   border: 1px solid var(--srx-line);
-  border-radius: 10px;
+  border-radius: var(--srx-radius-md);
   box-shadow: var(--srx-shadow-lg);
   /* clip, not hidden: a hidden box can still be scrolled by scrollIntoView. */
   overflow: clip;
@@ -87,13 +87,19 @@
 
 .srx-set__nav button[aria-current="true"] {
   color: var(--srx-accent-primary);
-  background: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  background: var(--srx-selected-bg);
+  box-shadow: inset 2px 0 0 var(--srx-accent-primary);
+}
+
+/* UI Kit scheme A: hover-bg tint; text stays fg-primary (no accent). */
+.srx-set__nav button:not([aria-current="true"]):hover {
+  background: var(--srx-hover-bg);
 }
 
 .srx-set__nav button:focus-visible,
 .srx-set__x:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: -1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-set__main {
@@ -102,9 +108,12 @@
 }
 
 .srx-set__main h3 {
-  margin: 32px 0 14px;
-  font-size: 15px;
+  margin: 24px 0 10px;
+  font-size: 11px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--srx-fg-muted);
 }
 
 .srx-set__main section:first-of-type h3 {
@@ -114,7 +123,7 @@
 .srx-set__grid {
   display: grid;
   grid-template-columns: 140px 1fr;
-  gap: 12px 20px;
+  gap: 10px 16px;
   max-width: 600px;
   align-items: center;
 }
@@ -693,15 +702,15 @@
   font: inherit;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
-  border-radius: 5px;
+  border: 1px solid var(--srx-ctrl-border);
+  border-radius: var(--srx-radius-sm);
 }
 
 .srx-set .srx-select select:focus-visible,
 .srx-set__path:focus-visible,
 .srx-set__num:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 1px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -1px;
 }
 
 .srx-set__range input[type="range"] {

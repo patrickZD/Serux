@@ -162,7 +162,8 @@
 }
 
 /* Opens in the middle of the window instead of near the top (DESIGN.md 3.1.12). */
-.srx-dialog-backdrop.srx-dialog-backdrop--center {
+.srx-dialog-backdrop.srx-dialog-backdrop--center,
+.srx-dialog-backdrop:has(> .srx-nf--narrow) {
   align-items: center;
 }
 
@@ -369,10 +370,9 @@
   gap: 10px;
   align-items: flex-start;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--srx-warn) 45%, var(--srx-line));
-  border-left: 3px solid var(--srx-warn);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 20%, var(--srx-line));
   border-radius: 6px;
-  background: color-mix(in srgb, var(--srx-warn) 9%, var(--srx-bg-panel));
+  background: color-mix(in srgb, var(--srx-warn) 5%, var(--srx-bg-panel));
   line-height: 1.5;
 }
 
@@ -526,6 +526,24 @@
    card sideways. With 0 the field takes the column's width and its text wraps. */
 .srx-nf__g--one > * {
   min-width: 0;
+}
+
+/* Duplicate-name hint: under the name field, in the field column; never blocks saving. */
+.srx-nf__g--one > .srx-nf__dup {
+  grid-column: 2;
+  margin: -8px 0 0;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-nf__dupuse {
+  padding: 0;
+  font: inherit;
+  color: var(--srx-accent-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .srx-nf__tags {

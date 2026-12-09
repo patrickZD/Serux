@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 
 import type { Prompt } from "./api";
 import { Icon } from "../theme/Icon";
-import { useDraggable } from "../theme/useDraggable";
 
 /**
  * Asks for one secret and hands it over once (DESIGN.md 4.14.2, RL-03, RL-15).
@@ -30,7 +29,6 @@ export function SecureInput({
 }) {
   const { t } = useTranslation();
   const ids = useId();
-  const drag = useDraggable<HTMLFormElement>();
   const field = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
@@ -69,13 +67,11 @@ export function SecureInput({
     <div className="srx-dialog-backdrop srx-dialog-backdrop--top srx-dialog-backdrop--center">
       <form
         className="srx-nf srx-ssh__small"
-        ref={drag.cardRef}
-        style={drag.cardStyle}
         onSubmit={submit}
         noValidate
         aria-labelledby={`${ids}-title`}
       >
-        <div className="srx-nf__hd" {...drag.handleProps}>
+        <div className="srx-nf__hd">
           <h2 id={`${ids}-title`}>{t("ssh.secret.title", { what })}</h2>
         </div>
         <div className="srx-nf__bd">
@@ -111,11 +107,11 @@ export function SecureInput({
           </div>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" onClick={cancel}>
-            {t("ssh.secret.cancel")}
-          </button>
           <button type="submit" disabled={busy}>
             {t(label === "sudo" ? "ssh.secret.submitSudo" : "ssh.secret.submit")}
+          </button>
+          <button type="button" onClick={cancel}>
+            {t("ssh.secret.cancel")}
           </button>
         </div>
       </form>

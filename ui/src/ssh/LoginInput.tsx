@@ -5,7 +5,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../theme/Icon";
-import { useDraggable } from "../theme/useDraggable";
 
 /**
  * Asks for the user name and the password of a serial login (DESIGN.md 4.14.2,
@@ -25,7 +24,6 @@ export function LoginInput({
 }) {
   const { t } = useTranslation();
   const ids = useId();
-  const drag = useDraggable<HTMLFormElement>();
   const userField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -78,13 +76,11 @@ export function LoginInput({
     <div className="srx-dialog-backdrop srx-dialog-backdrop--top srx-dialog-backdrop--center">
       <form
         className="srx-nf srx-ssh__small"
-        ref={drag.cardRef}
-        style={drag.cardStyle}
         onSubmit={submit}
         noValidate
         aria-labelledby={`${ids}-title`}
       >
-        <div className="srx-nf__hd" {...drag.handleProps}>
+        <div className="srx-nf__hd">
           <h2 id={`${ids}-title`}>{t("ssh.login.title")}</h2>
         </div>
         <div className="srx-nf__bd">
@@ -135,11 +131,11 @@ export function LoginInput({
           </div>
         </div>
         <div className="srx-nf__ft">
-          <button type="button" onClick={cancel}>
-            {t("ssh.secret.cancel")}
-          </button>
           <button type="submit" disabled={busy}>
             {t("ssh.login.submit")}
+          </button>
+          <button type="button" onClick={cancel}>
+            {t("ssh.secret.cancel")}
           </button>
         </div>
       </form>
