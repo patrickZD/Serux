@@ -1541,6 +1541,16 @@ impl AiState {
         self.hub.open_chat(key)
     }
 
+    /// Make `handle` the chat commands without a handle act on (T175).
+    pub fn set_current_chat(&self, key: &Key, handle: ChatHandle) {
+        self.hub.set_current_chat(key, handle);
+    }
+
+    /// Close one chat of a tab; the record stays in the history (T175).
+    pub fn close_chat(&self, key: &Key, handle: ChatHandle) {
+        self.hub.close_chat(key, handle);
+    }
+
     /// The handle of the default (first) chat in a tab group.
     pub fn default_chat_handle(&self, key: &Key) -> Option<ChatHandle> {
         self.hub.default_chat_handle(key)
@@ -1873,6 +1883,19 @@ mod commands {
         if let Ok(tab) = ai.tab_or_chat(&key, chat) {
             tab.conversation.new_chat();
         }
+    }
+
+    /// The window switched to chat `chat` of the tab of `key`: commands without
+    /// a handle act on it from now on (DESIGN.md §3.6.2).
+    #[tauri::command]
+    pub fn ai_set_chat(key: Option<String>, chat: u32, ai: State<'_, AiState>) {
+        ai.set_current_chat(&key, chat);
+    }
+
+    /// The window closed chat `chat` of the tab of `key` (DESIGN.md §3.6.2).
+    #[tauri::command]
+    pub fn ai_close_chat(key: Option<String>, chat: u32, ai: State<'_, AiState>) {
+        ai.close_chat(&key, chat);
     }
 
     /// Open a new chat in the tab of `key` (T173, DESIGN.md §3.6.2).

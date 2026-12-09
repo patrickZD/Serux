@@ -67,6 +67,8 @@ pub struct Filter {
     pub connections: Vec<String>,
     pub sources: Vec<Source>,
     pub query: Option<String>,
+    /// Keeps only the AI actions of this conversation; rows of the other sources stay.
+    pub conversation: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

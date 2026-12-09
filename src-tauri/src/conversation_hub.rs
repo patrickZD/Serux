@@ -43,7 +43,7 @@ pub type Key = Option<String>;
 pub type ChatHandle = u32;
 
 /// Maximum number of open chats per terminal tab (DESIGN.md §3.6.2).
-pub const MAX_OPEN_CHATS: usize = 8;
+pub const MAX_OPEN_CHATS: usize = 5;
 
 /// The owner key of the general conversation's attached files. A tab key is a
 /// connection id and never empty, so the two cannot meet.
@@ -433,7 +433,6 @@ impl ConversationHub {
 
     /// Set the current chat of a tab group. Used by the window when the
     /// person switches pages (T175).
-    #[allow(dead_code)] // T175 will wire this to a Tauri command.
     pub(crate) fn set_current_chat(&self, key: &Key, handle: ChatHandle) {
         if let Some(k) = key {
             let mut tabs = self.lock();
@@ -443,6 +442,34 @@ impl ConversationHub {
                 }
             }
         }
+    }
+
+    /// Close one chat of a tab: stop it, release its files, drop it from the
+    /// group. The record stays in the history. The last chat of a tab is never
+    /// removed (the window clears it instead), and an unknown handle is ignored.
+    /// When the closed chat was the current one, a neighbour becomes current.
+    pub(crate) fn close_chat(&self, key: &Key, handle: ChatHandle) {
+        let Some(k) = key else { return };
+        let removed = {
+            let mut tabs = self.lock();
+            let Some(group) = tabs.groups.get_mut(k) else {
+                return;
+            };
+            let Some(at) = group.chats.iter().position(|t| t.handle == handle) else {
+                return;
+            };
+            if group.chats.len() == 1 {
+                return;
+            }
+            let tab = group.chats.remove(at);
+            if group.current == handle {
+                let near = at.min(group.chats.len() - 1);
+                group.current = group.chats[near].handle;
+            }
+            tab
+        };
+        self.stop_tab(&removed, false);
+        removed.files().release();
     }
 
     /// Stop one specific chat by handle.

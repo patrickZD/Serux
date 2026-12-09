@@ -185,3 +185,83 @@ fn multi_chat_general_conversation_stays_single() {
         "general conversation must not get extra chats"
     );
 }
+
+// ---------------------------------------------------------------------------
+// New chat on a tab: the window attached to the tab is told (maintainer 2026-12-08:
+// "+" and the tag's "x" did nothing). `ai_new` without a chat handle goes to the
+// tab's current chat; its attached window must see `Reset`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn multi_chat_new_chat_without_a_handle_resets_the_attached_window() {
+    let r = two_tabs(vec![answer()]);
+    let k = key(SSH);
+    let ev = watch(&r, &k);
+    say_and_finish(&r, &k, &ev, "first question");
+
+    let tab = r.ai.tab_or_chat(&k, None).expect("the tab exists");
+    tab.conversation.new_chat();
+
+    let resets =
+        ev.0.lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e.body, serux_agent::EventBody::Reset))
+            .count();
+    assert_eq!(
+        resets, 1,
+        "the window shows the new chat only if it hears Reset"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The window tells the backend which chat is current, and closes one by handle
+// ---------------------------------------------------------------------------
+
+#[test]
+fn multi_chat_set_current_chat_makes_commands_without_a_handle_target_it() {
+    let r = two_tabs(vec![answer(), answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+    let first = r.ai.default_chat_handle(&k).unwrap();
+    let second = open_chat(&r, &k);
+    assert_eq!(r.ai.tab_or_chat(&k, None).unwrap().handle, second);
+
+    r.ai.set_current_chat(&k, first);
+
+    assert_eq!(r.ai.tab_or_chat(&k, None).unwrap().handle, first);
+}
+
+#[test]
+fn multi_chat_close_chat_frees_the_slot_and_moves_current_to_a_neighbour() {
+    let r = two_tabs(vec![answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+    let first = r.ai.default_chat_handle(&k).unwrap();
+    let second = open_chat(&r, &k);
+
+    r.ai.close_chat(&k, second);
+
+    assert!(r.ai.hub_get_chat(&k, second).is_none());
+    assert_eq!(r.ai.tab_or_chat(&k, None).unwrap().handle, first);
+    // The freed slot can be used again, one chat at a time up to the limit.
+    for _ in 1..MAX_OPEN_CHATS {
+        assert!(r.ai.open_chat(&k).is_ok());
+    }
+    assert!(r.ai.open_chat(&k).is_err());
+}
+
+#[test]
+fn multi_chat_close_chat_never_removes_the_last_chat_of_a_tab() {
+    let r = two_tabs(vec![answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+    let only = r.ai.default_chat_handle(&k).unwrap();
+
+    r.ai.close_chat(&k, only);
+
+    assert!(
+        r.ai.hub_get_chat(&k, only).is_some(),
+        "the tab keeps one chat"
+    );
+}

@@ -483,3 +483,68 @@ fn fifty_thousand_rows_open_to_a_first_page_quickly() {
         start.elapsed()
     );
 }
+
+#[test]
+fn a_conversation_filter_keeps_only_that_conversations_actions_and_every_other_source() {
+    // DESIGN.md 3.1.21: the panel shows one conversation; input, output and system rows
+    // belong to the connection, so the filter only narrows AI actions.
+    let tmp = TempDir::new();
+    let c = "ssh:lab";
+    append(
+        tmp.path(),
+        "events.jsonl",
+        &[
+            event(
+                1,
+                1000,
+                "action.proposed",
+                c,
+                Some("a1"),
+                json!({"command":"one","conversation_id":"conv-1"}),
+            ),
+            event(
+                2,
+                2000,
+                "action.proposed",
+                c,
+                Some("a2"),
+                json!({"command":"two","conversation_id":"conv-2"}),
+            ),
+            event(
+                3,
+                3000,
+                "action.proposed",
+                c,
+                Some("a3"),
+                json!({"command":"old"}),
+            ),
+            event(
+                4,
+                4000,
+                "mode.changed",
+                c,
+                None,
+                json!({"from":"ask","to":"observe"}),
+            ),
+        ],
+    );
+    append(tmp.path(), SSH, &[frame(1500, "rx", "device says hi\n")]);
+    let t = built(tmp.path());
+
+    let page = t.page(
+        &Filter {
+            conversation: Some("conv-1".to_owned()),
+            ..Filter::default()
+        },
+        0,
+        500,
+    );
+
+    let texts: Vec<&str> = page.rows.iter().map(|r| r.text.as_str()).collect();
+    assert!(texts.contains(&"one"), "{texts:?}");
+    assert!(!texts.contains(&"two"), "{texts:?}");
+    assert!(!texts.contains(&"old"), "{texts:?}");
+    assert!(page.rows.iter().any(|r| r.source == Source::Output));
+    assert!(page.rows.iter().any(|r| r.source == Source::System));
+    assert_eq!(page.matched, page.rows.len());
+}

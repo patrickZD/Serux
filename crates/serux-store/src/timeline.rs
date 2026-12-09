@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::StoreError;
 use render::Reader;
 pub use types::{ActionRow, Filter, Page, Row, Source};
-use types::{Entry, FileKind, FileState};
+use types::{Entry, FileKind, FileState, What};
 
 /// Frames of one direction closer than this are one row of device output.
 pub const GAP_MS: i64 = 500;
@@ -166,6 +166,19 @@ impl Timeline {
                 || filter
                     .connections
                     .contains(&self.conns[usize::from(entry.conn)]))
+            && Self::in_conversation(entry, filter)
+    }
+
+    /// An action of another conversation, or one that names none, is out when a
+    /// conversation is asked for (DESIGN.md 3.1.21). Other sources have no conversation.
+    fn in_conversation(entry: &Entry, filter: &Filter) -> bool {
+        let Some(want) = filter.conversation.as_deref() else {
+            return true;
+        };
+        match &entry.what {
+            What::Action(agg) => agg.conversation_id.as_deref() == Some(want),
+            _ => true,
+        }
     }
 
     fn intern(&mut self, name: &str) -> u16 {
