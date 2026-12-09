@@ -187,7 +187,12 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .feedback .fbtn{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;cursor:pointer;color:var(--muted)}
 .feedback .fbtn:hover{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
 .feedback .fbtn.on{color:var(--r0);background:color-mix(in srgb,var(--r0) 14%,transparent)}
-.feedback .fbtn.no.on{color:var(--r3);background:color-mix(in srgb,var(--r3) 14%,transparent)}
+/* Four results that exclude each other and a separate key-step flag (DESIGN.md §3.6.5, ui/src/ai/FeedbackBar.tsx) */
+.feedback .fbtn.r-partial.on{color:var(--tag-sand);background:color-mix(in srgb,var(--tag-sand) 14%,transparent)}
+.feedback .fbtn.r-none.on,.feedback .fbtn.r-off.on{color:var(--r3);background:color-mix(in srgb,var(--r3) 14%,transparent)}
+.feedback .fb-rs[hidden],.feedback .fb-nt[hidden]{display:none}
+.feedback .fnote input{all:unset;flex:1;min-width:0;color:var(--text)}
+.feedback .fnote input::placeholder{color:var(--muted)}
 .feedback .ftag{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:1px 8px;font-size:10.5px;cursor:pointer}
 .feedback .fbtn.key.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .feedback .ftag.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
@@ -998,7 +1003,7 @@ build();
 </script>
 
 <h1><span class="zh">图 5  主界面 — 标题栏 + 工具条 + 三栏工作区 + 选中即问 AI</span><span class="en" style="display:none">Figure 5  Main view</span></h1>
-<p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip，设备栏、终端、AI 侧栏三栏，设备栏和侧栏可折叠。终端顶部是启动横幅，左侧是时间列，底部是状态栏。</span><span class="en" style="display:none">Menu bar and toolstrip on top; device bar, terminal and AI sidebar below; the device bar and the sidebar fold. The terminal opens with the startup banner, has a time column on the left, and the status bar is at the bottom.</span></p>
+<p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip，设备栏、终端、AI 侧栏三栏，设备栏和侧栏可折叠。终端顶部是启动横幅，左侧是时间列，底部是状态栏。左栏标题可以在“设备”和“话题”之间切换。</span><span class="en" style="display:none">Menu bar and toolstrip on top; device bar, terminal and AI sidebar below; the device bar and the sidebar fold. The terminal opens with the startup banner, has a time column on the left, and the status bar is at the bottom. The left column title switches between Devices and Topics.</span></p>
 
 <div class="window">
   <div class="titlebar">
@@ -1035,13 +1040,29 @@ build();
 
   <div class="grid">
     <div class="col">
-      <div class="pane-title"><span class="zh">设备</span><span class="en" style="display:none">Devices</span>
+      <div class="pane-title tpx-pt">
+        <div class="tpx-mode" role="tablist"><span class="on" data-tpx="devs"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></span><span data-tpx="topics"><span class="zh">话题</span><span class="en" style="display:none">Topics</span></span></div>
         <div class="act"><div class="iconbtn" title="折叠"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></div></div>
       </div>
-      <div class="devlist">
+      <div class="devlist" data-tpx-pane="devs">
         <div class="dev active"><div class="name">N60-A1D1 <span class="tagpill t-violet">帕西尼</span></div><div class="meta"><span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" /></svg>COM5 · <span class="dot warn"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2" /><path d="M11 13h4" /><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg>n60-ssh</div></div>
         <div class="dev"><div class="name">N1100-A2D1 <span class="tagpill t-teal">天机</span></div><div class="meta"><span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" /></svg>COM7 · <span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2" /><path d="M11 13h4" /><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg>n1100-ssh</div></div>
         <div class="dev"><div class="name">T80-A3D1 <span class="tagpill t-sand">星海图</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
+      </div>
+      <div class="tpx-list" data-tpx-pane="topics" hidden>
+        <div class="tpx-flt"><select aria-label="客户" data-act="cust"><option value="" data-zh="全部客户" data-en="All customers">全部客户</option><option value="帕西尼">帕西尼</option><option value="天机">天机</option><option value="星海图">星海图</option><option value="-" data-zh="未挂客户" data-en="No customer">未挂客户</option></select><div class="iconbtn" title="新建话题" data-act="newtopic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div></div>
+        <label class="tpx-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input type="search" data-act="q" data-ph-zh="搜索话题" data-ph-en="Search topics" placeholder="搜索话题"></label>
+        <div class="tpx-grp"><span><span class="zh">排查中</span><span class="en" style="display:none">Investigating</span></span><span>2</span></div>
+        <div class="tpx-tp" data-tpx-open="parent" data-cust="帕西尼,天机,星海图"><span class="tpx-tw" data-act="fold" title="折叠"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="nm"><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></span><span class="tm">10:42</span><span class="mt"><span class="zh">3 个客户 · 3 台 · 团队案例 2</span><span class="en" style="display:none">3 customers · 3 devices · 2 cases</span></span></div>
+        <div class="tpx-tp kid" data-tpx-open="leaf"><span class="tpx-sd inv"></span><span class="nm"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span><span class="tm">10:42</span><span class="mt"><span class="tagpill t-violet">帕西尼</span>N60-A1D1</span></div>
+        <div class="tpx-tp kid"><span class="tpx-sd ok"></span><span class="nm"><span class="zh">重启后 DHCP 超时</span><span class="en" style="display:none">DHCP times out after reboot</span></span><span class="tm">12-04</span><span class="mt"><span class="tagpill t-teal">天机</span>N1100-A2D1</span></div>
+        <div class="tpx-tp kid"><span class="tpx-sd ver"></span><span class="nm"><span class="zh">T80 偶发拿不到地址</span><span class="en" style="display:none">T80 sometimes gets no address</span></span><span class="tm">12-05</span><span class="mt"><span class="tagpill t-sand">星海图</span>T80-A3D1</span></div>
+        <div class="tpx-tp"><span class="tpx-sd inv"></span><span class="nm"><span class="zh">N60 风扇转速随温度跳变</span><span class="en" style="display:none">N60 fan speed jumps with temperature</span></span><span class="tm">09:15</span><span class="mt"><span class="tagpill t-violet">帕西尼</span>N60-A1D1</span></div>
+        <div class="tpx-grp"><span><span class="zh">等待中</span><span class="en" style="display:none">Waiting</span></span><span>1</span></div>
+        <div class="tpx-tp"><span class="tpx-sd wait"></span><span class="nm"><span class="zh">Camera 驱动加载失败</span><span class="en" style="display:none">Camera driver fails to load</span></span><span class="tm">12-03</span><span class="mt"><span class="tpx-k wait"><span class="zh">等客户</span><span class="en" style="display:none">Customer</span></span><span class="tagpill t-teal">天机</span></span></div>
+        <div class="tpx-grp"><span><span class="zh">已解决</span><span class="en" style="display:none">Resolved</span></span><span>2</span></div>
+        <div class="tpx-tp"><span class="tpx-sd ok"></span><span class="nm"><span class="zh">U-Boot tftp 超时</span><span class="en" style="display:none">U-Boot tftp timeout</span></span><span class="tm">11-28</span><span class="mt"><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 30)">跨维</span>T80-C1D4</span></div>
+        <div class="tpx-tp"><span class="tpx-sd ok"></span><span class="nm"><span class="zh">参考板 BSP 升级回归</span><span class="en" style="display:none">Reference board BSP upgrade regression</span></span><span class="tm">11-20</span><span class="mt"><span class="zh">未挂客户 · 2 台</span><span class="en" style="display:none">No customer · 2 devices</span></span></div>
       </div>
     </div>
 
@@ -1050,7 +1071,150 @@ build();
         <div class="tab active"><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" /></svg>COM5<span class="aidot wait" aria-hidden="true"></span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></span></div>
         <div class="tab"><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2" /><path d="M11 13h4" /><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg>SSH 10.0.12.84<span class="aidot run" aria-hidden="true"></span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></span></div>
         <div class="tab" data-view="timeline"><span class="zh">时间线</span><span class="en" style="display:none">Timeline</span></div>
+        <div class="tab tpx-tab" data-tpx-tab="leaf" title="话题 · eth0 拿不到地址" hidden><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">话题 · eth0 拿不到地址</span><span class="en" style="display:none">Topic · eth0 gets no address</span><span class="aidot run" aria-hidden="true"></span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></span></div>
+        <div class="tab tpx-tab" data-tpx-tab="parent" title="话题 · DHCP 偶发失败" hidden><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">话题 · DHCP 偶发失败</span><span class="en" style="display:none">Topic · DHCP fails at times</span><span class="x"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></span></div>
         <div class="add-tab"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></div>
+      </div>
+      <div class="tpx-wb" data-tpx-wb="leaf" hidden>
+        <div class="tpx-hd">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></h3>
+          <span class="tpx-st"><span class="zh">排查中</span><span class="en" style="display:none">Investigating</span></span>
+          <span class="sp"></span>
+          <span class="tpx-bt" data-act="newchat"><span class="zh">新对话</span><span class="en" style="display:none">New chat</span></span><span class="tpx-bt" data-act="state"><span class="zh">状态 ▾</span><span class="en" style="display:none">State ▾</span></span><span class="tpx-bt" data-act="close"><span class="zh">关闭话题</span><span class="en" style="display:none">Close topic</span></span>
+          <div class="row2"><span class="tagpill t-violet">帕西尼</span><span><span class="zh">设备</span><span class="en" style="display:none">Device</span> <b>N60-A1D1</b> · Rev.C · BSP 38.4.0</span><span><span class="zh">上层</span><span class="en" style="display:none">Parent</span> <b><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></b></span><span><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span> <b>BUG-0431</b></span><span><span class="zh">创建于 12-04</span><span class="en" style="display:none">Created 12-04</span></span></div>
+        </div>
+        <div class="tpx-vt"><span class="on" data-sub="ov"><span class="zh">概览</span><span class="en" style="display:none">Overview</span></span><span data-sub="td"><span class="zh">待办</span><span class="en" style="display:none">To-dos</span><i>3</i></span><span data-sub="ev"><span class="zh">证据</span><span class="en" style="display:none">Evidence</span><i>6</i></span><span data-sub="fd"><span class="zh">发现</span><span class="en" style="display:none">Findings</span><i>5</i></span><span data-sub="cv"><span class="zh">对话与连接</span><span class="en" style="display:none">Chats &amp; connections</span><i>5</i></span><span data-sub="tl"><span class="zh">时间线</span><span class="en" style="display:none">Timeline</span></span></div>
+        <div class="tpx-bd" data-sub-pane="ov">
+          <div class="tpx-cols">
+            <div class="tpx-card"><div class="ct"><span class="zh">目标</span><span class="en" style="display:none">Goal</span></div><div class="tx"><span class="zh">每次上电后 eth0 都能拿到地址，给客户一个结论</span><span class="en" style="display:none">eth0 gets an address after every power-on; give the customer a conclusion</span></div></div>
+            <div class="tpx-card"><div class="ct"><span class="zh">当前判断</span><span class="en" style="display:none">Current view</span></div><div class="tx"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span> <span class="zh">PHY reset 释放太早，链路起来前 DHCP 已经放弃</span><span class="en" style="display:none">PHY reset releases too early; DHCP gives up before the link is up</span> <span class="tpx-eid">E3</span> <span class="tpx-eid">E5</span></div></div>
+            <div class="tpx-card"><div class="ct"><span class="zh">约束</span><span class="en" style="display:none">Constraints</span></div><div class="tx"><span class="zh">客户只允许 16:00 到 17:00 重启设备</span><span class="en" style="display:none">The customer allows reboots only 16:00 to 17:00</span></div></div>
+            <div class="tpx-card"><div class="ct"><span class="zh">下一步</span><span class="en" style="display:none">Next</span><span class="more" data-go="td"><span class="zh">全部待办</span><span class="en" style="display:none">All to-dos</span></span></div>
+              <div class="tpx-li"><span class="tpx-k run"><span class="zh">进行中</span><span class="en" style="display:none">Running</span></span><span class="t"><span class="zh">抓 PHY 寄存器</span><span class="en" style="display:none">Dump the PHY registers</span></span><span class="r">AI</span></div>
+              <div class="tpx-li"><span class="tpx-k wait"><span class="zh">等客户</span><span class="en" style="display:none">Customer</span></span><span class="t"><span class="zh">要一台正常板的启动日志</span><span class="en" style="display:none">Get the boot log of a good board</span></span><span class="r"><span class="zh">我</span><span class="en" style="display:none">Me</span></span></div>
+            </div>
+          </div>
+          <div class="tpx-card"><div class="ct"><span class="zh">最近</span><span class="en" style="display:none">Recent</span></div>
+            <div class="tpx-act">
+              <span class="tm">10:42</span><span><span class="zh">确认发现：10:21 eth0 link down</span><span class="en" style="display:none">Finding confirmed: eth0 link down at 10:21</span> <span class="tpx-eid">E1</span> <span class="tpx-eid">E2</span></span>
+              <span class="tm">10:30</span><span><span class="zh">固定证据 E5：团队案例 2026-11-20-n1100-dhcp</span><span class="en" style="display:none">Evidence E5 pinned: team case 2026-11-20-n1100-dhcp</span></span>
+              <span class="tm">10:05</span><span><span class="zh">对话“COM5 · DHCP 排查”归入话题</span><span class="en" style="display:none">Chat "COM5 · DHCP" filed into the topic</span></span>
+              <span class="tm">12-04</span><span><span class="zh">上层话题“DHCP 偶发失败”收入本话题</span><span class="en" style="display:none">Added to the parent topic "DHCP fails at times"</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="td" hidden>
+          <div class="tpx-sec"><span><span class="zh">进行中</span><span class="en" style="display:none">Running</span></span><span class="tpx-bt" data-act="newtodo">+ <span class="zh">新建待办</span><span class="en" style="display:none">New to-do</span></span></div>
+          <div class="tpx-td run"><div class="t1"><span class="tpx-k run"><span class="zh">进行中</span><span class="en" style="display:none">Running</span></span><b><span class="zh">抓 PHY 寄存器</span><span class="en" style="display:none">Dump the PHY registers</span></b><span class="who">AI</span></div>
+            <div class="dn"><span class="zh">完成标准：拿到上电后 0 到 5 秒内 BMSR 的每次读数</span><span class="en" style="display:none">Done when: every BMSR read in the first 5 s after power-on</span></div>
+            <div class="at"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><b><span class="zh">对话 COM5 · DHCP 排查</span><span class="en" style="display:none">Chat COM5 · DHCP</span></b><span class="r"><span class="zh">运行中 · 10:40</span><span class="en" style="display:none">running · 10:40</span></span></div>
+            <div class="at"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg><b><span class="zh">代理运行</span><span class="en" style="display:none">Agent run</span></b><span class="r" style="color:var(--r3)"><span class="zh">失败 · 连接断开 · 10:12</span><span class="en" style="display:none">failed · disconnected · 10:12</span></span></div>
+          </div>
+          <div class="tpx-sec"><span><span class="zh">等待中</span><span class="en" style="display:none">Waiting</span></span></div>
+          <div class="tpx-td"><div class="t1"><span class="tpx-k wait"><span class="zh">等客户</span><span class="en" style="display:none">Customer</span></span><b><span class="zh">要一台正常板的启动日志</span><span class="en" style="display:none">Get the boot log of a good board</span></b><span class="who"><span class="zh">我</span><span class="en" style="display:none">Me</span></span></div>
+            <div class="dn"><span class="zh">已在飞书群里问过 · 12-05</span><span class="en" style="display:none">Asked in the Feishu group · 12-05</span></div></div>
+          <div class="tpx-sec"><span><span class="zh">待做</span><span class="en" style="display:none">To do</span></span></div>
+          <div class="tpx-td"><div class="t1"><span class="tpx-k"><span class="zh">待做</span><span class="en" style="display:none">To do</span></span><b><span class="zh">把 reset 延时加到 50 ms 后复验</span><span class="en" style="display:none">Retest with a 50 ms reset delay</span></b><span class="who"><span class="zh">依赖：抓 PHY 寄存器</span><span class="en" style="display:none">After: dump PHY registers</span></span></div>
+            <div class="ap"><span class="tpx-bt pri" data-act="start"><span class="zh">开始 ▾</span><span class="en" style="display:none">Start ▾</span></span></div></div>
+          <div class="tpx-sec"><span><span class="zh">已完成</span><span class="en" style="display:none">Done</span></span></div>
+          <div class="tpx-td done"><div class="t1"><span class="tpx-k ok"><span class="zh">完成</span><span class="en" style="display:none">Done</span></span><b><span class="zh">对比天机的重启时序</span><span class="en" style="display:none">Compare with Tianji's reboot timing</span></b><span class="who">12-05</span></div>
+            <div class="at"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><b><span class="zh">对话 · 对比两份启动日志</span><span class="en" style="display:none">Chat · compare two boot logs</span></b><span class="r"><span class="zh">完成</span><span class="en" style="display:none">done</span></span></div></div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="ev" hidden>
+          <div class="tpx-ev"><div class="e1"><span class="tpx-eid">E1</span><b>COM5</b><span><span class="zh">12-06 10:21 · 第 1832–1838 行</span><span class="en" style="display:none">12-06 10:21 · lines 1832–1838</span></span><span class="go" data-act="open"><span class="zh">打开原文</span><span class="en" style="display:none">Open source</span></span></div><div class="ex">[    4.118] nvethernet 2310000.ethernet eth0: Link is Down</div></div>
+          <div class="tpx-ev"><div class="e1"><span class="tpx-eid">E2</span><b>SSH 10.0.12.84</b><span>ethtool eth0 · <span class="zh">退出码 0</span><span class="en" style="display:none">exit 0</span></span><span class="go" data-act="open"><span class="zh">打开原文</span><span class="en" style="display:none">Open source</span></span></div><div class="ex">Speed: Unknown!   Link detected: no</div></div>
+          <div class="tpx-ev"><div class="e1"><span class="tpx-eid">E3</span><b><span class="zh">知识包</span><span class="en" style="display:none">Pack</span></b><span>n60 · <span class="zh">网口</span><span class="en" style="display:none">Ethernet</span> · v1.4</span><span class="go" data-act="open"><span class="zh">打开原文</span><span class="en" style="display:none">Open source</span></span></div><div class="ex kb"><span class="zh">PHY 上电稳定后至少保持 reset 10 ms 再释放</span><span class="en" style="display:none">Hold the PHY in reset for at least 10 ms after power is stable</span></div></div>
+          <div class="tpx-ev"><div class="e1"><span class="tpx-eid">E4</span><b><span class="zh">FAE 观察</span><span class="en" style="display:none">FAE note</span></b><span>12-06 10:30</span></div><div class="ex obs"><span class="zh">换了网线和交换机端口，现象不变</span><span class="en" style="display:none">Swapped the cable and the switch port; no change</span></div></div>
+          <div class="tpx-ev"><div class="e1"><span class="tpx-eid">E5</span><b><span class="zh">团队案例</span><span class="en" style="display:none">Team case</span></b><span>2026-11-20-n1100-dhcp</span><span class="go" data-act="open"><span class="zh">打开原文</span><span class="en" style="display:none">Open source</span></span></div><div class="ex tm"><span class="zh">同款 PHY、BSP 38.4.0，reset 延时加长后恢复</span><span class="en" style="display:none">Same PHY, BSP 38.4.0; fixed by a longer reset delay</span></div></div>
+          <div class="tpx-ev gone"><div class="e1"><span class="tpx-eid">E6</span><b>COM5</b><span><span class="zh">11-28 · 第 410–415 行</span><span class="en" style="display:none">11-28 · lines 410–415</span></span><span class="go off"><span class="zh">原文已清理</span><span class="en" style="display:none">Source removed</span></span></div><div class="ex">[    4.906] eth0: Link is Up - 1Gbps/Full</div></div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="fd" hidden>
+          <div class="tpx-flt" style="padding:0"><span class="chip on" data-act="fk"><span class="zh">全部</span><span class="en" style="display:none">All</span></span><span class="chip" data-act="fk"><span class="zh">事实</span><span class="en" style="display:none">Facts</span></span><span class="chip" data-act="fk"><span class="zh">假设</span><span class="en" style="display:none">Hypotheses</span></span><span class="chip" data-act="fk"><span class="zh">结论</span><span class="en" style="display:none">Conclusions</span></span><span class="chip" data-act="fk"><span class="zh">决定</span><span class="en" style="display:none">Decisions</span></span></div>
+          <div class="tpx-fd prop"><div class="f1"><span class="tpx-k"><span class="zh">事实</span><span class="en" style="display:none">Fact</span></span><span class="tpx-k hyp"><span class="zh">待确认</span><span class="en" style="display:none">To confirm</span></span><span class="by"><span class="zh">AI 提议 · 10:44</span><span class="en" style="display:none">Proposed by AI · 10:44</span></span></div><div class="ft"><span class="zh">换网线和交换机端口后 eth0 仍为 link down</span><span class="en" style="display:none">eth0 stays link down after swapping the cable and switch port</span></div><div class="fr"><span class="zh">依据</span><span class="en" style="display:none">From</span> <span class="tpx-eid">E2</span> <span class="tpx-eid">E4</span></div><div class="ap"><span class="tpx-bt pri" data-act="fdok"><span class="zh">确认</span><span class="en" style="display:none">Confirm</span></span><span class="tpx-bt" data-act="fdno"><span class="zh">驳回</span><span class="en" style="display:none">Reject</span></span></div></div>
+          <div class="tpx-fd"><div class="f1"><span class="tpx-k"><span class="zh">事实</span><span class="en" style="display:none">Fact</span></span><span class="tpx-k ok"><span class="zh">已确认</span><span class="en" style="display:none">Confirmed</span></span><span class="by"><span class="zh">我 · 10:42</span><span class="en" style="display:none">Me · 10:42</span></span></div><div class="ft"><span class="zh">10:21 上电后 eth0 link down，4 秒内没有起来</span><span class="en" style="display:none">After the 10:21 power-on eth0 is link down and not up within 4 s</span></div><div class="fr"><span class="zh">依据</span><span class="en" style="display:none">From</span> <span class="tpx-eid">E1</span> <span class="tpx-eid">E2</span></div></div>
+          <div class="tpx-fd"><div class="f1"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span><span class="tpx-k hyp"><span class="zh">待验证</span><span class="en" style="display:none">To verify</span></span><span class="by"><span class="zh">我 · 10:50</span><span class="en" style="display:none">Me · 10:50</span></span></div><div class="ft"><span class="zh">PHY reset 释放太早，链路起来前 DHCP 已经放弃</span><span class="en" style="display:none">PHY reset releases too early; DHCP gives up before the link is up</span></div><div class="fr"><span class="zh">依据</span><span class="en" style="display:none">From</span> <span class="tpx-eid">E3</span> <span class="tpx-eid">E5</span> · <span class="zh">验证：把 reset 延时加到 50 ms 后复验</span><span class="en" style="display:none">Verify: retest with a 50 ms reset delay</span></div></div>
+          <div class="tpx-fd"><div class="f1"><span class="tpx-k dec"><span class="zh">决定</span><span class="en" style="display:none">Decision</span></span><span class="tpx-k ok"><span class="zh">已确认</span><span class="en" style="display:none">Confirmed</span></span><span class="by"><span class="zh">我 · 10:52</span><span class="en" style="display:none">Me · 10:52</span></span></div><div class="ft"><span class="zh">先抓 PHY 寄存器，不刷 BSP</span><span class="en" style="display:none">Dump the PHY registers first; do not flash the BSP</span></div></div>
+          <div class="tpx-fd rej"><div class="f1"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span><span class="tpx-k bad"><span class="zh">已否定</span><span class="en" style="display:none">Rejected</span></span><span class="by"><span class="zh">我 · 10:31</span><span class="en" style="display:none">Me · 10:31</span></span></div><div class="ft"><span class="zh">交换机端口配置错误</span><span class="en" style="display:none">Switch port misconfigured</span></div><div class="fr"><span class="zh">否定依据</span><span class="en" style="display:none">Rejected by</span> <span class="tpx-eid">E4</span></div></div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="cv" hidden>
+          <div class="tpx-sec"><span><span class="zh">对话</span><span class="en" style="display:none">Conversations</span> · 3</span></div>
+          <div class="tpx-cv" data-ctab="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="t"><span class="zh">COM5 · DHCP 排查</span><span class="en" style="display:none">COM5 · DHCP triage</span></span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tpx-k run"><span class="zh">进行中</span><span class="en" style="display:none">Active</span></span><span>12-06 10:04 · claude-opus-5-5 · <span class="zh">18 轮</span><span class="en" style="display:none">18 turns</span></span></span></div>
+          <div class="tpx-cv" data-ctab="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="t"><span class="zh">对比两份启动日志</span><span class="en" style="display:none">Compare two boot logs</span></span><span class="ac"><span data-act="cvopen"><span class="zh">恢复</span><span class="en" style="display:none">Resume</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tpx-k"><span class="zh">已归档</span><span class="en" style="display:none">Archived</span></span><span>12-05 15:20 · qwen2.5-32b · <span class="zh">6 轮</span><span class="en" style="display:none">6 turns</span></span></span></div>
+          <div class="tpx-cv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg><span class="t"><span class="zh">代理运行 · 抓 PHY 寄存器</span><span class="en" style="display:none">Agent run · Dump PHY registers</span></span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tpx-k bad"><span class="zh">失败 · 连接断开</span><span class="en" style="display:none">Failed · link lost</span></span><span>12-06 10:12 · <span class="zh">4 步</span><span class="en" style="display:none">4 steps</span></span></span></div>
+          <div class="tpx-sec"><span><span class="zh">连接记录</span><span class="en" style="display:none">Connection records</span> · 2</span></div>
+          <div class="tpx-cv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"/><path d="M17 21v-2"/><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"/><path d="M21 21v-2"/><path d="M3 5V3"/><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"/><path d="M7 5V3"/></svg><span class="t">COM5 · 115200 8N1</span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span>12-05 09:30–12:10 · <span class="zh">3,412 行</span><span class="en" style="display:none">3,412 lines</span></span><span class="chipd">12-06 10:02–</span></span></div>
+          <div class="tpx-cv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></svg><span class="t">SSH 10.0.12.84</span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span>12-05 09:31–11:58 · <span class="zh">41 条命令</span><span class="en" style="display:none">41 commands</span></span><span class="chipd">12-06 10:20–</span></span></div>
+        </div>
+        <div class="tlv tpx-tl" data-sub-pane="tl" hidden>
+          <div class="flt">
+            <span class="lb"><span class="zh">对话和连接</span><span class="en" style="display:none">Chats and connections</span></span>
+            <span class="chip on" data-act="tlc" data-k="COM5">COM5</span><span class="chip on" data-act="tlc" data-k="SSH">SSH 10.0.12.84</span><span class="chip on" data-act="tlc" data-k="chat"><span class="zh">对话 3</span><span class="en" style="display:none">Chats 3</span></span>
+            <span class="lb" style="margin-left:8px"><span class="zh">来源</span><span class="en" style="display:none">Source</span></span>
+            <span class="chip on" data-act="tlc" data-k="tpc"><i style="background:var(--tag-violet)"></i><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span>
+            <span class="chip on" data-act="tlc" data-k="fae"><i style="background:var(--r0)"></i>FAE</span>
+            <span class="chip on" data-act="tlc" data-k="ai"><i style="background:var(--accent)"></i>AI</span>
+            <span class="chip on" data-act="tlc" data-k="dev"><i style="background:var(--tag-teal)"></i><span class="zh">设备输出</span><span class="en" style="display:none">Device output</span></span>
+            <span class="chip" data-act="tlc" data-k="sys"><i style="background:var(--muted)"></i><span class="zh">系统</span><span class="en" style="display:none">System</span></span>
+          </div>
+          <div class="body">
+            <div class="day">2026-12-04</div>
+            <div class="row who-tpc" data-who="tpc"><span class="tm">16:12:40.000</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="t"><span class="zh">新建话题“eth0 拿不到地址” · 帕西尼 · N60-A1D1</span><span class="en" style="display:none">Topic “eth0 gets no address” created · 帕西尼 · N60-A1D1</span></span></div></div></div>
+            <div class="row who-tpc" data-who="tpc"><span class="tm">16:20:05.311</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="t"><span class="zh">收入上层话题“DHCP 偶发失败”</span><span class="en" style="display:none">Added to parent topic “DHCP fails at times”</span></span></div></div></div>
+            <div class="day">2026-12-05</div>
+            <div class="row who-tpc" data-who="tpc"><span class="tm">12:14:22.904</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="t"><span class="zh">连接记录 COM5、SSH 10.0.12.84 归入话题</span><span class="en" style="display:none">Connection records COM5 and SSH 10.0.12.84 filed into the topic</span></span></div></div></div>
+            <div class="row who-ai" data-who="ai" data-conn="chat"><span class="tm">15:21:47.118</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">AI · 对比两份启动日志</span><span class="en" style="display:none">AI · Compare two boot logs</span></span><span class="rk r0">R0</span><span class="t mono">dmesg | grep -i eth0</span><span class="mt"><span class="zh">自动执行 · 退出码 0 · 0.1 秒</span><span class="en" style="display:none">auto · exit 0 · 0.1 s</span></span></div></div></div>
+            <div class="row who-tpc" data-who="tpc"><span class="tm">15:40:02.550</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="t"><span class="zh">待办“对比天机的重启时序”完成</span><span class="en" style="display:none">To-do “Compare 天机 reboot timing” done</span></span></div></div></div>
+            <div class="day">2026-12-06</div>
+            <div class="row who-sys" data-who="sys"><span class="tm">10:12:51.630</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">系统</span><span class="en" style="display:none">System</span></span><span class="t"><span class="zh">代理运行“抓 PHY 寄存器”停止 · 连接断开</span><span class="en" style="display:none">Agent run “Dump PHY registers” stopped · link lost</span></span></div></div></div>
+            <div class="row who-dev" data-who="dev" data-conn="COM5"><span class="tm">10:21:04.118</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src">COM5</span><span class="t"><span class="zh">设备输出 7 行</span><span class="en" style="display:none">7 lines of device output</span></span></div><div class="out">nvethernet 2310000.ethernet eth0: <span class="bad">Link is Down</span></div></div></div>
+            <div class="row who-tpc" data-who="tpc"><span class="tm">10:30:12.006</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="t"><span class="zh">固定证据 E5 · 团队案例 2026-11-20-n1100-dhcp</span><span class="en" style="display:none">Pinned E5 · team case 2026-11-20-n1100-dhcp</span></span></div></div></div>
+            <div class="row who-ai" data-who="ai" data-conn="COM5"><span class="tm">10:40:33.402</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src">AI · COM5</span><span class="rk r0">R0</span><span class="t mono">ethtool -d eth0</span><span class="mt"><span class="zh">自动执行 · 退出码 0 · 0.3 秒</span><span class="en" style="display:none">auto · exit 0 · 0.3 s</span></span></div></div></div>
+            <div class="row who-fae sel" data-who="fae"><span class="tm">10:42:18.770</span><span class="rail"><b></b></span><div class="main"><div class="hd"><span class="src">FAE</span><span class="t"><span class="zh">确认发现：10:21 上电后 eth0 link down</span><span class="en" style="display:none">Confirmed finding: eth0 link down after the 10:21 power-on</span></span><span class="mt">E1 E2</span></div></div></div>
+          </div>
+          <div class="foot"><span><span class="zh">显示 10 条，共 132 条</span><span class="en" style="display:none">10 shown of 132</span></span><span class="sp"></span><span class="btn" data-act="tlexp"><span class="zh">导出这段</span><span class="en" style="display:none">Export this range</span></span></div>
+        </div>
+      </div>
+      <div class="tpx-wb" data-tpx-wb="parent" hidden>
+        <div class="tpx-hd">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></h3>
+          <span class="tpx-st"><span class="zh">排查中</span><span class="en" style="display:none">Investigating</span></span>
+          <span class="sp"></span>
+          <span class="tpx-bt" data-act="newchat"><span class="zh">新对话</span><span class="en" style="display:none">New chat</span></span><span class="tpx-bt" data-act="state"><span class="zh">状态 ▾</span><span class="en" style="display:none">State ▾</span></span><span class="tpx-bt" data-act="close"><span class="zh">关闭话题</span><span class="en" style="display:none">Close topic</span></span>
+          <div class="row2"><span class="tagpill t-violet">帕西尼</span><span class="tagpill t-teal">天机</span><span class="tagpill t-sand">星海图</span><span><span class="zh">设备</span><span class="en" style="display:none">Devices</span> <b>N60 · N1100 · T80</b></span><span><span class="zh">团队案例</span><span class="en" style="display:none">Team cases</span> <b>2</b></span><span><span class="zh">创建于 12-04</span><span class="en" style="display:none">Created 12-04</span></span></div>
+        </div>
+        <div class="tpx-vt"><span class="on" data-sub="cmp"><span class="zh">对比</span><span class="en" style="display:none">Compare</span></span><span data-sub="kids"><span class="zh">子话题</span><span class="en" style="display:none">Sub-topics</span><i>3</i></span><span data-sub="pcv"><span class="zh">对话</span><span class="en" style="display:none">Chats</span><i>1</i></span></div>
+        <div class="tpx-bd" data-sub-pane="cmp">
+          <div class="tpx-flt" style="padding:0"><span class="tpx-bt" data-act="addtopic"><span class="zh">加入话题</span><span class="en" style="display:none">Add topic</span></span><span class="tpx-bt" data-act="addcase"><span class="zh">引用团队案例</span><span class="en" style="display:none">Cite team case</span></span><span class="sp" style="flex:1"></span><span class="tpx-bt pri" data-act="common"><span class="zh">让 AI 找共同点</span><span class="en" style="display:none">Ask AI for common ground</span></span></div>
+          <table class="tpx-cmp">
+            <thead><tr><th><span class="zh">来源</span><span class="en" style="display:none">Source</span></th><th><span class="zh">客户</span><span class="en" style="display:none">Customer</span></th><th><span class="zh">型号</span><span class="en" style="display:none">Model</span></th><th><span class="zh">硬件版本</span><span class="en" style="display:none">HW rev</span></th><th>PHY</th><th>BSP</th><th><span class="zh">现象</span><span class="en" style="display:none">Symptom</span></th><th><span class="zh">结论</span><span class="en" style="display:none">Conclusion</span></th><th><span class="zh">状态</span><span class="en" style="display:none">State</span></th></tr></thead>
+            <tbody>
+              <tr><td><span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg><span class="zh">我的</span><span class="en" style="display:none">Mine</span></span></td><td><span class="tagpill t-violet">帕西尼</span></td><td class="mono">N60-A1D1</td><td>Rev.C</td><td class="mono same">RTL8211F</td><td class="mono same">38.4.0</td><td class="same"><span class="zh">上电后 link down</span><span class="en" style="display:none">Link down after power-on</span></td><td class="dim"><span class="zh">未定</span><span class="en" style="display:none">Open</span></td><td><span class="tpx-k run"><span class="zh">排查中</span><span class="en" style="display:none">Investigating</span></span></td></tr>
+              <tr><td><span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg><span class="zh">我的</span><span class="en" style="display:none">Mine</span></span></td><td><span class="tagpill t-teal">天机</span></td><td class="mono">N1100-A2D1</td><td>Rev.B</td><td class="mono same">RTL8211F</td><td class="mono same">38.4.0</td><td class="same"><span class="zh">重启后 link down</span><span class="en" style="display:none">Link down after reboot</span></td><td><span class="zh">PHY reset 时序</span><span class="en" style="display:none">PHY reset timing</span></td><td><span class="tpx-k ok"><span class="zh">已解决</span><span class="en" style="display:none">Resolved</span></span></td></tr>
+              <tr><td><span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg><span class="zh">我的</span><span class="en" style="display:none">Mine</span></span></td><td><span class="tagpill t-sand">星海图</span></td><td class="mono">T80-A3D1</td><td>Rev.A</td><td class="mono same">RTL8211F</td><td class="mono same">38.4.0</td><td class="same"><span class="zh">偶发 link down</span><span class="en" style="display:none">Link down at times</span></td><td class="dim"><span class="zh">待验证</span><span class="en" style="display:none">To verify</span></td><td><span class="tpx-k hyp"><span class="zh">待验证</span><span class="en" style="display:none">To verify</span></span></td></tr>
+              <tr class="team"><td><span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="zh">团队</span><span class="en" style="display:none">Team</span></span></td><td class="dim">—</td><td class="mono"><a href="#" data-host="2026-11-20-n1100-dhcp">N1100</a></td><td>Rev.A</td><td class="mono same">RTL8211F</td><td class="mono same">38.4.0</td><td class="same"><span class="zh">上电后 link down</span><span class="en" style="display:none">Link down after power-on</span></td><td><span class="zh">reset 延时加长</span><span class="en" style="display:none">Longer reset delay</span></td><td><span class="tpx-k"><span class="zh">已发布</span><span class="en" style="display:none">Published</span></span></td></tr>
+              <tr class="team"><td><span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="zh">团队</span><span class="en" style="display:none">Team</span></span></td><td class="dim">—</td><td class="mono"><a href="#" data-host="2026-10-08-t80-dhcp">T80</a></td><td>Rev.B</td><td class="mono same">RTL8211F</td><td class="mono">38.2.1</td><td><span class="zh">DHCP 无响应</span><span class="en" style="display:none">No DHCP reply</span></td><td><span class="zh">驱动配置</span><span class="en" style="display:none">Driver config</span></td><td><span class="tpx-k"><span class="zh">已发布</span><span class="en" style="display:none">Published</span></span></td></tr>
+            </tbody>
+          </table>
+          <div class="tpx-cm" data-cm="hyp">
+            <div class="h"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span><b><span class="zh">共同点</span><span class="en" style="display:none">Common ground</span></b><span><span class="zh">AI 提议 · 11:05</span><span class="en" style="display:none">Proposed by AI · 11:05</span></span></div>
+            <div class="tx"><span class="zh">同款 PHY RTL8211F 加 BSP 38.4.0 的设备，冷启动后都先 link down，DHCP 在链路起来前放弃。38.2.1 的 T80 不在这一类。</span><span class="en" style="display:none">Devices with the RTL8211F PHY on BSP 38.4.0 all go link down after a cold start, and DHCP gives up before the link is up. The T80 on 38.2.1 is not in this group.</span></div>
+            <div class="by"><span><b>N60-A1D1</b> <span class="tpx-eid">E1</span> <span class="tpx-eid">E2</span></span><span><b>N1100-A2D1</b> <span class="zh">已确认的根因：PHY reset 时序</span><span class="en" style="display:none">confirmed root cause: PHY reset timing</span></span><span><b>2026-11-20-n1100-dhcp</b> <span class="zh">团队案例</span><span class="en" style="display:none">team case</span></span></div>
+            <div class="ap"><span class="tpx-bt pri" data-act="cmok"><span class="zh">确认</span><span class="en" style="display:none">Confirm</span></span><span class="tpx-bt" data-act="cmno"><span class="zh">驳回</span><span class="en" style="display:none">Reject</span></span><span class="r"><span class="zh">星海图的 1 台未带入</span><span class="en" style="display:none">1 device of 星海图 not included</span></span></div>
+          </div>
+          <div class="tpx-cm ok" data-cm="ok">
+            <div class="h"><span class="tpx-k ok"><span class="zh">结论</span><span class="en" style="display:none">Conclusion</span></span><b><span class="zh">已确认</span><span class="en" style="display:none">Confirmed</span></b><span><span class="zh">我 · 12-05</span><span class="en" style="display:none">Me · 12-05</span></span></div>
+            <div class="tx"><span class="zh">T80 在 BSP 38.2.1 上的 DHCP 问题是驱动配置引起的，和本话题无关。</span><span class="en" style="display:none">The T80 DHCP problem on BSP 38.2.1 came from driver config and is unrelated to this topic.</span></div>
+            <div class="ap"><span class="tpx-bt" data-act="backfill"><span class="zh">回填到子话题</span><span class="en" style="display:none">Copy to sub-topics</span></span><span class="r"><span class="zh">已回填 0 / 3</span><span class="en" style="display:none">Copied 0 / 3</span></span></div>
+          </div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="kids" hidden>
+          <div class="tpx-cv"><span class="tpx-sd inv"></span><span class="t"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span><span class="ac"><span data-act="openleaf"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tagpill t-violet">帕西尼</span><span>N60-A1D1 · <span class="zh">发现 5 · 待办 3</span><span class="en" style="display:none">5 findings · 3 to-dos</span></span></span></div>
+          <div class="tpx-cv"><span class="tpx-sd ok"></span><span class="t"><span class="zh">重启后 DHCP 超时</span><span class="en" style="display:none">DHCP times out after reboot</span></span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tagpill t-teal">天机</span><span>N1100-A2D1 · <span class="zh">已解决 12-04</span><span class="en" style="display:none">Resolved 12-04</span></span></span></div>
+          <div class="tpx-cv"><span class="tpx-sd ver"></span><span class="t"><span class="zh">T80 偶发拿不到地址</span><span class="en" style="display:none">T80 gets no address at times</span></span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tagpill t-sand">星海图</span><span>T80-A3D1 · <span class="zh">只用私有端点</span><span class="en" style="display:none">Private endpoints only</span></span></span></div>
+        </div>
+        <div class="tpx-bd" data-sub-pane="pcv" hidden>
+          <div class="tpx-cv" data-ctab="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="t"><span class="zh">找共同点</span><span class="en" style="display:none">Find common ground</span></span><span class="ac"><span data-act="cvopen"><span class="zh">打开</span><span class="en" style="display:none">Open</span></span><span data-act="cvout"><span class="zh">移出</span><span class="en" style="display:none">Remove</span></span></span><span class="m"><span class="tpx-k run"><span class="zh">进行中</span><span class="en" style="display:none">Active</span></span><span>12-06 11:02 · claude-opus-5-5 · <span class="zh">3 轮</span><span class="en" style="display:none">3 turns</span></span></span></div>
+        </div>
       </div>
       <div class="tlv tlpane" hidden>
 <div class="flt">
@@ -1143,6 +1307,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="pane-title">AI<span class="pmode" title="权限模式 · 决定 AI 是否可以直接向设备发字节">
           <span class="pm pm-observe"><span class="dot"></span><span class="zh">只读</span><span class="en" style="display:none">observe</span></span><span class="pm pm-ask on"><span class="dot"></span><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span><span class="pm pm-auto"><span class="dot"></span><span class="zh">自动</span><span class="en" style="display:none">auto</span></span></span>
         <div class="act">
+          <div class="iconbtn" title="归入话题" data-act="file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></div>
           <div class="iconbtn" title="历史会话 (Ctrl+Shift+H)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
           <div class="iconbtn" title="新建会话 (Ctrl+N)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
           <div class="iconbtn" title="折叠 (Ctrl+])"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/></svg></div>
@@ -1154,6 +1319,17 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="ctab" title="COM5 · 内核 panic 分析"><span class="dot wait"></span><span class="t">COM5 · panic</span><span class="x">×</span></div>
         <div class="ctab-add" title="新建对话">+</div>
       </div>
+      <div class="chat-tabs" data-tpx-side="leaf" hidden>
+        <div class="ctab active" title="COM5 · DHCP 排查"><span class="dot run"></span><span class="t"><span class="zh">COM5 · DHCP 排查</span><span class="en" style="display:none">COM5 · DHCP triage</span></span><span class="x">×</span></div>
+        <div class="ctab" title="对比两份启动日志"><span class="dot ok"></span><span class="t"><span class="zh">对比启动日志</span><span class="en" style="display:none">Compare boot logs</span></span><span class="x">×</span></div>
+        <div class="ctab-add" title="新建对话">+</div>
+      </div>
+      <div class="tpx-bar" data-tpx-side="leaf" hidden><svg class="tpx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="t"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span><span class="m">N60-A1D1 · COM5</span><span class="sp"></span></div>
+      <div class="chat-tabs" data-tpx-side="parent" hidden>
+        <div class="ctab active" title="找共同点"><span class="dot run"></span><span class="t"><span class="zh">找共同点</span><span class="en" style="display:none">Find common ground</span></span><span class="x">×</span></div>
+        <div class="ctab-add" title="新建对话">+</div>
+      </div>
+      <div class="tpx-bar" data-tpx-side="parent" hidden><svg class="tpx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="t"><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></span><span class="m"><span class="zh">不连设备</span><span class="en" style="display:none">No device</span></span><span class="sp"></span></div>
       <div class="conv">
         <div class="msg user"><span class="cp" title="checkpoint · 10:04"></span><div class="who">FAE 2026-11-16 10:04:08</div><div><span class="zh">以太网 ping 网关 100% 丢包，查一下。</span><span class="en" style="display:none">Ethernet ping to gateway 100% loss.</span></div></div>
         <div class="skill-load"><span class="icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span><span class="zh">已加载 Skill <b>eth-no-connectivity</b></span><span class="en" style="display:none">Loaded skill eth-no-connectivity</span><span class="meta"><span class="zh">版本</span><span class="en" style="display:none">version</span> v1.2 · <span class="scope">team</span></span></div>
@@ -1167,7 +1343,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <span class="zh">物理链路正常（ethtool 报 Link detected: yes），但 ARP 缓存空、ping 全丢。建议查交换机端口和 VLAN 配置。</span><span class="en" style="display:none">Physical link is up (ethtool: Link detected: yes), but the ARP cache is empty and ping loses all packets. Check the switch port and VLAN config.</span>
           <div class="followups"><button><span class="zh">查交换机端口配置</span><span class="en" style="display:none">Check switch port</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button><button><span class="zh">抓包看 ARP 请求</span><span class="en" style="display:none">Capture ARP packets</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button><button><span class="zh">看 VLAN 标签</span><span class="en" style="display:none">Check VLAN tags</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button></div>
           </div>
-          <div class="feedback"><span class="fbtn on" title="有帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2 10h3v12H2V10zm21 2a2 2 0 0 0-2-2h-6.3l.9-4.3v-.4A1.5 1.5 0 0 0 14.1 4L8 10.1V22h11a2 2 0 0 0 2-1.7l2-7.9V12z"/></svg></span><span class="fbtn no" title="没帮助"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M22 14h-3V2h3v12zM1 12a2 2 0 0 0 2 2h6.3l-.9 4.3v.4A1.5 1.5 0 0 0 9.9 20l6.1-6.1V2H5a2 2 0 0 0-2 1.7L1 11.6V12z"/></svg></span><span class="fbtn key" title="关键一步"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg></span><span class="fb-br"></span><span class="ftag on"><span class="zh">根因准</span><span class="en" style="display:none">Root cause right</span></span><span class="ftag"><span class="zh">步骤对</span><span class="en" style="display:none">Steps right</span></span><span class="ftag on"><span class="zh">Skill 可复用</span><span class="en" style="display:none">Skill reusable</span></span><span class="ftag"><span class="zh">模型错</span><span class="en" style="display:none">Model wrong</span></span><span class="ftag"><span class="zh">Skill 不适用</span><span class="en" style="display:none">Skill not applicable</span></span><span class="fb-br"></span><span class="fnote"><span class="zh">网口驱动版本不对</span><span class="en" style="display:none">Wrong NIC driver version</span><span class="cnt">8/200</span></span></div>
+          <div class="feedback" role="group" aria-label="回答反馈"><span class="fbtn r-full" title="完全解决" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="12" cy="12" r="10"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></span><span class="fbtn r-partial on" title="部分解决" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="15" x2="16" y2="15"/><circle cx="12" cy="12" r="10"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></span><span class="fbtn r-none" title="没解决" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><circle cx="12" cy="12" r="10"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></span><span class="fbtn r-off" title="答非所问" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span><span class="fbtn key" title="关键一步" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg></span><span class="fb-br fb-rs"></span><span class="ftag fb-rs on"><span class="zh">信息不准</span><span class="en" style="display:none">Inaccurate</span></span><span class="ftag fb-rs"><span class="zh">信息不全</span><span class="en" style="display:none">Incomplete</span></span><span class="ftag fb-rs"><span class="zh">不够具体</span><span class="en" style="display:none">Too vague</span></span><span class="ftag fb-rs"><span class="zh">步骤不可执行</span><span class="en" style="display:none">Not actionable</span></span><span class="ftag fb-rs"><span class="zh">逻辑不清</span><span class="en" style="display:none">Unclear logic</span></span><span class="ftag fb-rs"><span class="zh">冗长难读</span><span class="en" style="display:none">Hard to read</span></span><span class="ftag fb-rs"><span class="zh">语气或安全</span><span class="en" style="display:none">Tone / safety</span></span><span class="ftag fb-rs"><span class="zh">其他</span><span class="en" style="display:none">Other</span></span><span class="fb-br fb-nt"></span><label class="fnote fb-nt"><input type="text" maxlength="200" value="网口驱动版本不对" data-ph-zh="补充说明（选填）" data-ph-en="Additional notes (optional)" placeholder="补充说明（选填）"><span class="cnt">8/200</span></label></div>
         </div>
 
         <div class="ask-card">
@@ -1251,6 +1427,61 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </div>
       </div>
       <div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div><div class="refchip" tabindex="0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><b>dmesg.txt</b><span class="rmeta">1,204 <span class="zh">行</span><span class="en" style="display:none">lines</span> · 96 KB</span></div></div>
+      <div class="tpx-side" data-tpx-side="leaf" hidden>
+        <div class="msg user"><div class="who">FAE 2026-12-06 10:40:02</div><div><span class="zh">抓一下 PHY 寄存器，看 reset 之后链路多久起来。</span><span class="en" style="display:none">Dump the PHY registers and see how long the link takes to come up after reset.</span></div></div>
+        <button class="stp tpc" type="button" aria-expanded="false"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg></span><span class="stp-lb"><span class="zh">带入话题内容</span><span class="en" style="display:none">Topic context</span></span><span class="stp-gap"></span><span class="stp-mt"><span class="zh">话题卡 · 发现 2 · 证据 6</span><span class="en" style="display:none">card · 2 findings · 6 evidence</span></span><span class="stp-chev chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+        <div class="src3 tpc" hidden><span><b><span class="zh">话题卡</span><span class="en" style="display:none">Card</span></b> · <span class="zh">eth0 拿不到地址 · N60-A1D1 · BSP 38.4.0</span><span class="en" style="display:none">eth0 gets no address · N60-A1D1 · BSP 38.4.0</span></span><span><b><span class="zh">目标</span><span class="en" style="display:none">Goal</span></b> · <span class="zh">每次上电后 eth0 都能拿到地址</span><span class="en" style="display:none">eth0 gets an address after every power-on</span></span><span><b><span class="zh">已确认的发现</span><span class="en" style="display:none">Confirmed findings</span></b> · <span class="zh">10:21 上电后 link down；先抓寄存器，不刷 BSP</span><span class="en" style="display:none">link down after the 10:21 power-on; dump registers first, no BSP flash</span></span><span><b><span class="zh">证据</span><span class="en" style="display:none">Evidence</span></b> · <span class="tpx-eid">E1</span> <span class="tpx-eid">E2</span> <span class="tpx-eid">E3</span> <span class="tpx-eid">E4</span> <span class="tpx-eid">E5</span> <span class="tpx-eid">E6</span> <span class="zh">（E6 只带摘要）</span><span class="en" style="display:none">(E6 summary only)</span></span><span><b><span class="zh">未带入</span><span class="en" style="display:none">Left out</span></b> · <span class="zh">待确认和待验证的发现 2 条</span><span class="en" style="display:none">2 findings not yet confirmed</span></span></div>
+        <div class="msg"><div class="who">AI 2026-12-06 10:40:06 · claude-opus-5-5</div><div class="body"><span class="zh">在 reset 释放后读两次 BMSR，对比链路起来的时间。</span><span class="en" style="display:none">Reading BMSR twice after the reset release to time the link.</span>
+          <div class="stp-group">
+            <div class="stp"><span class="stp-ic trm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">ethtool -d eth0</span><span class="stp-gap"></span><span class="stp-mt ok">0 · 0.3s</span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp"><span class="stp-ic trm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/><path d="M14 15h3"/></svg></span><span class="stp-lb">sleep 4; ethtool -d eth0</span><span class="stp-gap"></span><span class="stp-mt ok">0 · 4.3s</span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+          </div>
+          <span class="zh">reset 释放 4 秒后 BMSR 的 Link Status 仍是 0。<span class="tpx-eid">E5</span> 的团队案例里 N1100 在 1.2 秒内就起来了，PHY reset 释放太早这一条更像了。</span><span class="en" style="display:none">4 s after the reset release, BMSR Link Status is still 0. In the team case <span class="tpx-eid">E5</span> the N1100 was up within 1.2 s, which makes the early PHY reset release more likely.</span>
+          <div class="tpx-ma">
+            <span class="iconbtn" title="复制"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span>
+            <span class="iconbtn" title="固定为证据" data-act="pin"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+            <span class="iconbtn" title="记为发现" data-act="finding"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></span>
+            <span class="iconbtn" title="分出" data-act="split"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span>
+          </div>
+          <div class="tpx-menu" hidden>
+            <div class="it" data-act="splitchat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="zh">另开对话</span><span class="en" style="display:none">New chat from here</span></div>
+            <div class="it" data-act="splittodo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg><span class="zh">新建待办</span><span class="en" style="display:none">New to-do</span></div>
+            <div class="it" data-act="splittopic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">分出子话题</span><span class="en" style="display:none">Split into a sub-topic</span></div>
+          </div>
+          <div class="tpx-tdc" hidden>
+            <div class="h"><span class="zh">新建待办</span><span class="en" style="display:none">New to-do</span></div>
+            <div class="fl"><span class="lb"><span class="zh">标题</span><span class="en" style="display:none">Title</span></span><span class="tpx-in"><span class="zh">reset 后 100 ms 再读一次 BMSR</span><span class="en" style="display:none">Read BMSR again 100 ms after reset</span></span></div>
+            <div class="fl"><span class="lb"><span class="zh">依赖</span><span class="en" style="display:none">After</span></span><span class="tpx-in"><span class="chipd"><span class="zh">抓 PHY 寄存器</span><span class="en" style="display:none">Dump the PHY registers</span><span class="x">×</span></span></span></div>
+            <div class="fl"><span class="lb"><span class="zh">完成标准</span><span class="en" style="display:none">Done when</span></span><span class="tpx-in"><span class="zh">Link Status 位为 1</span><span class="en" style="display:none">Link Status bit is 1</span></span></div>
+            <div class="ap"><span class="tpx-bt pri" data-act="tdcok"><span class="zh">加入待办</span><span class="en" style="display:none">Add to-do</span></span><span class="tpx-bt" data-act="tdcno"><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span></div>
+          </div>
+          <div class="tpx-pf">
+            <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg><span class="zh">记为发现</span><span class="en" style="display:none">Record as finding</span></div>
+            <div class="tx"><span class="tpx-k"><span class="zh">事实</span><span class="en" style="display:none">Fact</span></span> <span class="zh">reset 释放 4 秒后 BMSR Link Status 仍为 0</span><span class="en" style="display:none">BMSR Link Status is still 0 four seconds after the reset release</span></div>
+            <div class="fr"><span class="zh">依据</span><span class="en" style="display:none">From</span> <span class="zh">本条回复的 2 次命令输出，确认后固定为 E7</span><span class="en" style="display:none">the 2 command outputs in this reply, pinned as E7 on confirm</span></div>
+            <div class="ap"><span class="tpx-bt pri" data-act="pfok"><span class="zh">确认</span><span class="en" style="display:none">Confirm</span></span><span class="tpx-bt" data-act="finding"><span class="zh">修改</span><span class="en" style="display:none">Edit</span></span><span class="tpx-bt" data-act="pfno"><span class="zh">忽略</span><span class="en" style="display:none">Ignore</span></span></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="tpx-side" data-tpx-side="parent" hidden>
+        <div class="msg user"><div class="who">FAE 2026-12-06 11:02:10</div><div><span class="zh">这三个子话题和两条团队案例有什么共同点？</span><span class="en" style="display:none">What do these three sub-topics and two team cases have in common?</span></div></div>
+        <div class="msg"><div class="who">AI 2026-12-06 11:02:15 · claude-opus-5-5</div><div class="body">
+          <div class="stp-group">
+            <div class="stp tpc"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg></span><span class="stp-lb"><span class="zh">读取子话题 · eth0 拿不到地址</span><span class="en" style="display:none">Read sub-topic · eth0 gets no address</span></span><span class="stp-gap"></span><span class="stp-mt"><span class="zh">发现 2 · 证据 6</span><span class="en" style="display:none">2 findings · 6 evidence</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp tpc"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg></span><span class="stp-lb"><span class="zh">读取子话题 · 重启后 DHCP 超时</span><span class="en" style="display:none">Read sub-topic · DHCP times out after reboot</span></span><span class="stp-gap"></span><span class="stp-mt"><span class="zh">结论 1 · 证据 4</span><span class="en" style="display:none">1 conclusion · 4 evidence</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp tpc"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="stp-lb"><span class="zh">读取团队案例 · 2 条</span><span class="en" style="display:none">Read team cases · 2</span></span><span class="stp-gap"></span><span class="stp-mt">n1100 · t80</span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            <div class="stp tpc"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span class="stp-lb"><span class="zh">读取知识包 · n60 · 网口</span><span class="en" style="display:none">Read pack · n60 · Ethernet</span></span><span class="stp-gap"></span><span class="stp-mt">v1.4</span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+          </div>
+          <button class="stp skp" type="button" aria-expanded="false"><span class="stp-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span><span class="stp-lb"><span class="zh">未带入 1 个子话题</span><span class="en" style="display:none">1 sub-topic left out</span></span><span class="stp-gap"></span><span class="stp-mt"><span class="zh">星海图：只用私有端点</span><span class="en" style="display:none">星海图: private endpoints only</span></span><span class="stp-chev chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button>
+          <div class="src3 skp" hidden><span><b><span class="zh">T80 偶发拿不到地址</span><span class="en" style="display:none">T80 gets no address at times</span></b> · <span class="zh">发现 3 · 证据 5</span><span class="en" style="display:none">3 findings · 5 evidence</span></span><span><span class="zh">当前模型 claude-opus-5-5 不是私有端点</span><span class="en" style="display:none">The current model claude-opus-5-5 is not a private endpoint</span></span></div>
+          <span class="zh">两台 38.4.0 的设备和 2026-11-20 的团队案例是同一种现象：冷启动后先 link down，DHCP 在链路起来前放弃。T80 那条团队案例在 38.2.1 上，原因是驱动配置，不算一类。</span><span class="en" style="display:none">The two devices on 38.4.0 match the 2026-11-20 team case: link down after a cold start, and DHCP gives up before the link is up. The T80 team case is on 38.2.1 and came from driver config, so it is a different problem.</span>
+          <div class="tpx-cm" data-cm="hyp">
+            <div class="h"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span><b><span class="zh">共同点</span><span class="en" style="display:none">Common ground</span></b></div>
+            <div class="tx"><span class="zh">RTL8211F 加 BSP 38.4.0，冷启动后 link down</span><span class="en" style="display:none">RTL8211F on BSP 38.4.0, link down after a cold start</span></div>
+            <div class="ap"><span class="tpx-bt pri" data-act="cmok"><span class="zh">确认</span><span class="en" style="display:none">Confirm</span></span><span class="tpx-bt" data-act="cmno"><span class="zh">驳回</span><span class="en" style="display:none">Reject</span></span><span class="tpx-bt" data-act="tocmp"><span class="zh">看对比表</span><span class="en" style="display:none">Open the table</span></span></div>
+          </div>
+        </div></div>
+      </div>
       <div class="curtask">
         <div class="l1">
           <span class="chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span>
@@ -3411,6 +3642,1178 @@ root@n1100:~# </pre>
 .agl .reply b{color:var(--text);font-weight:500}
 </style>
 
+<style id="topic-css">
+/* Topic mode in figure 5 and figures 28 to 31 (2026-12-06 proposal, not built). Theme variables as above. */
+.tpx-ic{width:13px;height:13px;flex-shrink:0;color:var(--accent)}
+/* Left column: device / topic switch, customer filter, topic list grouped by state */
+.tpx-mode{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.tpx-mode>span{flex:1;text-align:center;padding:3px 0;color:var(--muted);font-size:12px;cursor:pointer}
+.tpx-mode>span+span{border-left:1px solid var(--line)}
+.tpx-mode>span.on{background:var(--panel3);color:var(--text)}
+.tpx-flt{display:flex;gap:6px;align-items:center;padding:12px 6px 0}
+.tpx-flt select{flex:1;min-width:0;height:26px;box-sizing:border-box;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:0 6px;font:inherit;font-size:12px}
+.tpx-flt .iconbtn{width:26px;height:26px;box-sizing:border-box;border:1px solid var(--line);flex-shrink:0}
+.tpx-q{margin:8px 6px 4px;height:26px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--muted);font-size:12px}
+.tpx-q svg{width:12px;height:12px}
+.tpx-list{padding:0 6px 12px;flex:1;overflow:auto}
+.tpx-list[hidden],.tpx-devs[hidden]{display:none}
+.tpx-grp{display:flex;justify-content:space-between;padding:18px 6px 6px;color:var(--muted);font-size:11px}
+.tpx-tp{position:relative;display:grid;grid-template-columns:14px 1fr auto;gap:4px 8px;align-items:center;padding:9px 6px;margin-bottom:2px;border-radius:6px;cursor:pointer}
+.tpx-tp:hover{background:var(--panel2)}
+.tpx-tp.on{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.tpx-tp .tw{color:var(--muted);font-size:10px;text-align:center}
+.tpx-tp .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.tpx-tp .tm{color:var(--muted);font-size:10.5px}
+.tpx-tp .mt{grid-column:2/4;display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px;min-width:0}
+.tpx-tp.kid{margin-left:12px;padding-left:12px}
+.tpx-tp.kid::before{content:"";position:absolute;left:0;top:-1px;bottom:-1px;border-left:1px solid var(--line)}
+.tpx-tp .tagpill{height:16px;padding:0 6px;font-size:10px}
+.tpx-sd{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0;justify-self:center}
+.tpx-sd.inv{background:var(--accent)}.tpx-sd.wait{background:var(--warn)}.tpx-sd.ver{background:var(--r1)}.tpx-sd.ok{background:var(--r0)}.tpx-sd.cls{background:var(--muted)}
+/* Topic tab in the main tab strip */
+.tab.tpx-tab .ki{color:var(--accent)}
+/* Figure 5 tab strip keeps one row once topic tabs are open; long topic names are cut */
+.window .tabs .tab{white-space:nowrap;flex-shrink:0}
+.tab.tpx-tab>.zh,.tab.tpx-tab>.en{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+/* Workbench: header, sub-tabs, body */
+.tpx-wb{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--bg);font-size:12px}
+.tpx-hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.tpx-hd h3{margin:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px}
+.tpx-hd h3 svg{width:15px;height:15px;color:var(--accent)}
+.tpx-st{display:inline-flex;align-items:center;gap:5px;padding:0 8px;height:19px;border-radius:10px;font-size:11px;border:1px solid color-mix(in srgb,var(--c,var(--accent)) 55%,var(--line));color:var(--c,var(--accent));background:color-mix(in srgb,var(--c,var(--accent)) 12%,transparent)}
+.tpx-st.wait{--c:var(--warn)}.tpx-st.ver{--c:var(--r1)}.tpx-st.ok{--c:var(--r0)}.tpx-st.cls{--c:var(--muted)}
+.tpx-hd .row2{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;color:var(--muted);font-size:11px}
+.tpx-hd .row2 b{color:var(--text);font-weight:500}
+.tpx-hd .sp{flex:1}
+.tpx-bt{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tpx-bt svg{width:12px;height:12px}
+.tpx-bt.pri{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:500}
+.tpx-bt.dng{color:var(--r3);border-color:color-mix(in srgb,var(--r3) 45%,var(--line))}
+.tpx-bt[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.tpx-vt{display:flex;gap:16px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--muted)}
+.tpx-vt span{padding:7px 0;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.tpx-vt span.on{color:var(--text);border-bottom-color:var(--accent)}
+.tpx-vt i{font-style:normal;margin-left:4px;font-size:10.5px;color:var(--muted)}
+.tpx-bd{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.tpx-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tpx-card{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.tpx-card .ct{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;font-weight:600}
+.tpx-card .ct .more{margin-left:auto;font-weight:400;color:var(--accent);cursor:pointer}
+.tpx-card .tx{font-size:12px;line-height:1.55}
+.tpx-eid{display:inline-block;padding:0 4px;border-radius:3px;background:var(--panel3);color:var(--accent);font:10px/16px "Cascadia Mono","Consolas",monospace;vertical-align:1px;cursor:pointer}
+.tpx-li{display:flex;align-items:center;gap:7px;font-size:11.5px;min-width:0}
+.tpx-li .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpx-li .r{margin-left:auto;color:var(--muted);font-size:10.5px;white-space:nowrap}
+.tpx-li svg{width:12px;height:12px}
+.tpx-act{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:11.5px}
+.tpx-act .tm{color:var(--muted);font:10.5px "Cascadia Mono","Consolas",monospace;white-space:nowrap}
+/* Small state chip used on to-dos, findings and attempts */
+.tpx-k{display:inline-flex;align-items:center;gap:4px;padding:0 6px;height:17px;border-radius:9px;font-size:10.5px;white-space:nowrap;border:1px solid color-mix(in srgb,var(--c,var(--muted)) 45%,var(--line));color:var(--c,var(--muted));background:color-mix(in srgb,var(--c,var(--muted)) 10%,transparent)}
+.tpx-k.run{--c:var(--accent)}.tpx-k.wait{--c:var(--warn)}.tpx-k.ok{--c:var(--r0)}.tpx-k.bad{--c:var(--r3)}.tpx-k.hyp{--c:var(--r1)}.tpx-k.dec{--c:var(--tag-teal)}
+/* To-dos with their attempts */
+.tpx-td{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:7px 9px;display:flex;flex-direction:column;gap:4px}
+.tpx-td.run{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.tpx-td .t1{display:flex;align-items:center;gap:7px}
+.tpx-td .t1 b{font-weight:600;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpx-td .t1 .who{margin-left:auto;color:var(--muted);font-size:10.5px;white-space:nowrap}
+.tpx-td .dn{color:var(--muted);font-size:11px}
+.tpx-td .at{display:flex;align-items:center;gap:6px;margin-left:6px;padding-left:8px;border-left:2px solid var(--line);font-size:11px;color:var(--muted)}
+.tpx-td .at b{color:var(--text);font-weight:500}
+.tpx-td .at svg{width:12px;height:12px}
+.tpx-td .at .r{margin-left:auto}
+.tpx-td .ap{display:flex;gap:6px;margin-top:2px}
+.tpx-td.done .t1 b{color:var(--muted);text-decoration:line-through;font-weight:500}
+/* Evidence rows */
+.tpx-ev{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:6px 9px;display:flex;flex-direction:column;gap:3px}
+.tpx-ev .e1{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+.tpx-ev .e1 b{color:var(--text);font-weight:500}
+.tpx-ev .e1 .go{margin-left:auto;color:var(--accent);cursor:pointer;white-space:nowrap}
+.tpx-ev .e1 .go.off{color:var(--muted);cursor:not-allowed;text-decoration:line-through}
+.tpx-ev .ex{font:11px/1.5 "Cascadia Mono","Consolas",monospace;color:var(--text);background:var(--term-bg);border-left:2px solid var(--tag-teal);border-radius:0 4px 4px 0;padding:2px 7px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.tpx-ev .ex.kb{border-left-color:var(--tag-violet);font-family:inherit;white-space:normal}
+.tpx-ev .ex.obs{border-left-color:var(--r0);font-family:inherit;white-space:normal}
+.tpx-ev .ex.tm{border-left-color:var(--tag-sand);font-family:inherit;white-space:normal}
+.tpx-ev.gone .ex{color:var(--muted)}
+/* Findings */
+.tpx-fd{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:6px 9px;display:flex;flex-direction:column;gap:4px}
+.tpx-fd.prop{border-style:dashed;border-color:color-mix(in srgb,var(--r1) 55%,var(--line))}
+.tpx-fd .f1{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+.tpx-fd .f1 .by{margin-left:auto}
+.tpx-fd .ft{font-size:12px;line-height:1.5}
+.tpx-fd .fr{font-size:10.5px;color:var(--muted)}
+.tpx-fd.rej .ft{color:var(--muted);text-decoration:line-through}
+.tpx-fd .ap{display:flex;gap:6px}
+/* Conversations and connections of a topic */
+.tpx-sec{font-size:11px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;margin-top:2px}
+.tpx-cv{display:grid;grid-template-columns:16px 1fr auto;gap:1px 8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+.tpx-cv>svg{width:13px;height:13px;color:var(--muted)}
+.tpx-cv .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpx-cv .ac{grid-row:1/3;grid-column:3;display:flex;gap:4px}
+.tpx-cv .ac span{padding:1px 7px;border:1px solid var(--line);border-radius:4px;color:var(--text);font-size:10.5px;cursor:pointer;background:var(--panel2)}
+.tpx-cv .m{grid-column:2;display:flex;gap:8px;color:var(--muted);font-size:10.5px;min-width:0}
+.tpx-cv .m .chipd{border:1px solid var(--line);border-radius:9px;padding:0 6px}
+/* Comparison table of the parent topic */
+.tpx-cmp{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;font-size:11.5px;background:var(--panel)}
+.tpx-cmp th{text-align:left;font-weight:500;color:var(--muted);font-size:11px;padding:6px 9px;background:var(--panel2);border-bottom:1px solid var(--line);white-space:nowrap}
+.tpx-cmp td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.tpx-cmp tr:last-child td{border-bottom:0}
+.tpx-cmp td.same{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--text)}
+.tpx-cmp td.mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:11px}
+.tpx-cmp td.dim{color:var(--muted)}
+.tpx-cmp tr.team td:first-child{box-shadow:inset 2px 0 0 var(--tag-sand)}
+.tpx-cmp .src{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+.tpx-cmp .src svg{width:11px;height:11px}
+.tpx-cmp a{color:var(--accent);text-decoration:none}
+.tpx-cm{border:1px dashed color-mix(in srgb,var(--r1) 60%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--r1) 6%,var(--panel));padding:8px 10px;display:flex;flex-direction:column;gap:5px}
+.tpx-cm.ok{border-style:solid;border-color:color-mix(in srgb,var(--r0) 50%,var(--line));background:color-mix(in srgb,var(--r0) 5%,var(--panel))}
+.tpx-cm .h{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+.tpx-cm .h b{color:var(--text);font-size:12px}
+.tpx-cm .tx{font-size:12px;line-height:1.55}
+.tpx-cm .by{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.tpx-cm .by b{color:var(--text);font-weight:500}
+.tpx-cm .ap{display:flex;gap:6px;align-items:center}
+.tpx-cm .ap .r{margin-left:auto;color:var(--muted);font-size:10.5px}
+/* Dialogs (same family as .nf, narrower) */
+.tpx-dlg{background:var(--panel);font-size:12px;display:flex;flex-direction:column}
+.tpx-dlg .hd{display:flex;align-items:center;gap:8px;padding:6px 14px;min-height:36px;border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:13px}
+.tpx-dlg .hd .x{margin-left:auto;color:var(--muted);display:inline-flex}
+.tpx-dlg .hd .x svg{width:14px;height:14px}
+.tpx-dlg .bd{padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+.tpx-dlg .fl{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:start}
+.tpx-dlg .fl>.lb{color:var(--muted);padding-top:4px}
+.tpx-dlg .opt{color:color-mix(in srgb,var(--muted) 70%,transparent);font-size:10.5px;margin-left:3px}
+.tpx-in{min-height:26px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 8px;font-size:12px}
+.tpx-in.ph{color:var(--muted)}
+.tpx-in.ta{min-height:44px;align-items:flex-start}
+.tpx-in.mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
+.tpx-in select{all:unset;flex:1}
+.tpx-in .chipd{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:11px;background:var(--panel2)}
+.tpx-in .chipd .x{color:var(--muted);font-size:11px;cursor:pointer}
+.tpx-in .add{color:var(--muted);font-size:11px;border:1px dashed var(--line);border-radius:10px;padding:0 7px;cursor:pointer}
+.tpx-seg{display:inline-flex;justify-self:start;max-width:100%;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.tpx-seg>span{padding:3px 12px;background:var(--panel2);color:var(--text);cursor:pointer;border-right:1px solid var(--line);font-size:12px;white-space:nowrap}
+.tpx-seg>span:last-child{border-right:0}
+.tpx-seg>span.on{background:var(--accent);color:var(--bg)}
+/* Many choices: radio-style grid, same click behaviour as the segmented group */
+.tpx-seg.rad{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 20px;padding-top:4px;border:0;border-radius:0;overflow:visible}
+.tpx-seg.rad>span{display:inline-flex;align-items:center;gap:6px;padding:0;background:none;border:0;color:var(--text)}
+.tpx-seg.rad>span::before{content:"";width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1px solid var(--muted)}
+.tpx-seg.rad>span.on{background:none;color:var(--text)}
+.tpx-seg.rad>span.on::before{border:4px solid var(--accent)}
+.tpx-chk{display:flex;flex-direction:column;gap:6px}
+.tpx-chk label{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer}
+.tpx-chk label .r{margin-left:auto;color:var(--muted);font-size:10.5px}
+.tpx-dlg .ft{display:flex;gap:8px;justify-content:flex-end;padding:9px 14px;border-top:1px solid var(--line);background:var(--panel2);margin-top:auto}
+/* Topic picker rows in the file-into dialog */
+.tpx-pk{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tpx-pk .r{display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px solid var(--line);cursor:pointer}
+.tpx-pk .r:last-child{border-bottom:0}
+.tpx-pk .r.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.tpx-pk .r .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpx-pk .r .tm{margin-left:auto;color:var(--muted);font-size:10.5px;white-space:nowrap}
+.tpx-pk .r.new{color:var(--accent)}
+/* AI sidebar: which topic this conversation belongs to */
+.tpx-bar{display:flex;align-items:center;gap:6px;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--panel);font-size:11.5px;min-width:0}
+.tpx-bar .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpx-bar .m{color:var(--muted);font-size:10.5px;white-space:nowrap}
+.tpx-bar .sp{flex:1}
+.tpx-bar .iconbtn{width:20px;height:20px}
+.tpx-bar.none{color:var(--muted)}
+.tpx-bar.none .lk{color:var(--accent);cursor:pointer}
+.agl .stp.tpc .ic{color:var(--accent)}
+.agl .stp.skp .ic{color:var(--warn)}
+.agl .stp.skp{border-style:dashed}
+.agl .src3.tpc{border-left-color:var(--accent)}
+.agl .src3.skp{border-left-color:var(--warn)}
+/* Proposed finding card in the chat (violet; memory cards are green) */
+.tpx-pf{margin:8px 0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--r1) 50%,var(--line));border-radius:8px;background:var(--panel2);display:flex;flex-direction:column;gap:5px}
+.tpx-pf .h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--r1)}
+.tpx-pf .h svg{width:14px;height:14px}
+.tpx-pf .tx{font-size:12px;line-height:1.55}
+.tpx-pf .fr{font-size:10.5px;color:var(--muted)}
+.tpx-pf .ap{display:flex;gap:6px}
+/* Terminal selection mock inside the AI column figures */
+.tpx-term{position:relative;margin:0 0 10px;border:1px solid var(--line);border-radius:6px;overflow:visible}
+.tpx-term pre{margin:0;padding:6px 8px;background:var(--term-bg);font:11px/1.55 "Cascadia Mono","Consolas",monospace;white-space:pre;overflow:hidden;border-radius:6px}
+.tpx-term pre .sel{background:var(--term-sel)}
+.tpx-term .sel-popover{top:auto;bottom:-14px;left:auto;right:8px;transform:none}
+.tpx-term .sel-popover::before{display:none}
+/* Message action row and the split menu */
+.tpx-ma{display:flex;gap:2px;margin-top:6px}
+.tpx-ma .iconbtn{width:22px;height:22px;border:1px solid transparent}
+.tpx-ma .iconbtn.on{border-color:var(--line);background:var(--panel3);color:var(--text)}
+.tpx-menu{margin:4px 0 8px;width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:4px}
+.tpx-menu .it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;font-size:12px;cursor:pointer}
+.tpx-menu .it svg{width:13px;height:13px;color:var(--muted)}
+.tpx-menu .it.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+/* Inline to-do card */
+.tpx-tdc{margin:6px 0 8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:8px;background:var(--panel2);display:flex;flex-direction:column;gap:7px}
+.tpx-tdc .h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.tpx-tdc .fl{display:grid;grid-template-columns:60px 1fr;gap:6px;align-items:start;font-size:11.5px}
+.tpx-tdc .fl .lb{color:var(--muted);padding-top:4px}
+.tpx-tdc .ap{display:flex;gap:6px}
+/* Tag table with egress rules and projects */
+.tpx-tg{display:grid;grid-template-columns:1fr 1fr;min-height:430px}
+.tpx-tt{width:100%;border-collapse:collapse;font-size:12px}
+.tpx-tt th{text-align:left;font-weight:500;color:var(--muted);font-size:11px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.tpx-tt td{padding:6px 10px;border-bottom:1px solid var(--line)}
+.tpx-tt tr.on td{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.tpx-tt tr.sub td:first-child{padding-left:26px}
+.tpx-tt td.n{color:var(--muted);font-variant-numeric:tabular-nums}
+.tpx-eg{font-size:11px;color:var(--muted)}.tpx-eg.prv{color:var(--warn)}.tpx-eg.no{color:var(--r3)}
+/* Model menu with endpoints blocked by the customer rule */
+.tpx-mm{width:250px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:4px;font-size:12px}
+.tpx-mm .it{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:5px}
+.tpx-mm .it.on{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tpx-mm .it.off{color:var(--muted);cursor:not-allowed}
+.tpx-mm .it .r{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.tpx-mm .it.off .r{color:var(--warn)}
+.tpx-mm .gp{padding:4px 8px 2px;color:var(--muted);font-size:10.5px}
+/* Report preview */
+.tpx-pv{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:8px 10px;font-size:11.5px;line-height:1.6}
+.tpx-pv h5{margin:0 0 3px;font-size:12px}
+.tpx-pv .an{background:color-mix(in srgb,var(--warn) 14%,transparent);border-radius:3px;padding:0 3px}
+.tpx-okl{display:flex;flex-direction:column;gap:3px;font-size:11.5px}
+.tpx-okl div{display:flex;align-items:center;gap:6px}
+.tpx-okl svg{width:12px;height:12px;color:var(--r0)}
+/* The device / topic switch sits in the left column title row */
+.pane-title.tpx-pt{gap:8px;min-height:42px;box-sizing:border-box;padding:0 8px 0 12px;text-transform:none;letter-spacing:0}
+.pane-title .tpx-mode{margin:0;flex:1}
+.tpx-wb[hidden],.tpx-list[hidden],.devlist[hidden],.tab.tpx-tab[hidden],[data-sub-pane][hidden],[data-tpx-side][hidden],.tpx-tp[hidden],.tpx-tdc[hidden],.pwsh-pane[hidden],.curtask[hidden]{display:none !important}
+.tpx-vn .vnote,.tpx-hd .vnote,.tpx-bar .vnote{font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
+.tpx-tw{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;color:var(--muted);cursor:pointer;border-radius:3px}
+.tpx-tw:hover{color:var(--text);background:var(--panel3)}
+.tpx-tw svg{transition:transform .15s}.tpx-tw.shut svg{transform:rotate(-90deg)}
+.tpx-tp.flash,.tpx-fd.flash,.tpx-cm.flash{outline:2px solid var(--accent);outline-offset:-2px}
+.tpx-pop{position:fixed;z-index:80;min-width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:4px;font-size:12px}
+.tpx-pop .it{display:flex;align-items:center;gap:8px;padding:5px 9px;border-radius:5px;cursor:pointer;white-space:nowrap}
+.tpx-pop .it:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tpx-pop .it .tpx-sd{margin:0}
+.tpx-done{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:11px}
+.tpx-done svg{width:12px;height:12px;color:var(--r0)}
+/* Topic timeline reuses the figure 5 timeline; topic events get their own rail colour */
+.tlv.tpx-tl{flex:1;min-height:0;height:auto}
+.tlv.tpx-tl[hidden]{display:none !important}
+.tlv .who-tpc .rail b{background:var(--tag-violet)}
+.tpx-cv.gone{opacity:.45}
+.tpx-cv.gone .ac{visibility:hidden}
+/* Figure 5 sidebar: topic step rows and their detail block (figure 15 only styles these inside .agl) */
+.tpx-side button.stp{font:inherit;font-size:11.5px;cursor:pointer;text-align:left;margin:0 0 4px}
+.tpx-side .stp.tpc .stp-ic{color:var(--accent)}
+.tpx-side .stp.skp{border-style:dashed}
+.tpx-side .stp.skp .stp-ic,.tpx-side .stp.skp .stp-mt{color:var(--warn)}
+.tpx-side .src3{margin:-1px 0 6px 21px;padding:4px 8px;border-left:2px solid var(--accent);display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:11.5px}
+.tpx-side .src3.skp{border-left-color:var(--warn)}
+.tpx-side .src3 b{color:var(--text);font-weight:500}
+.tpx-side .tpx-cm{margin:8px 0}
+.tpx-menu[hidden],.tpx-pf[hidden]{display:none !important}
+.tpx-tp.gkid{margin-left:32px}
+.tpx-q input{all:unset;flex:1;min-width:0;color:var(--text);font-size:11.5px}
+.tpx-q input::placeholder{color:var(--muted)}
+.tpx-in input,.tpx-in textarea{all:unset;flex:1;min-width:0;color:var(--text);font:inherit;font-size:12px}
+.tpx-in textarea{min-height:36px;white-space:pre-wrap}
+.tpx-in input::placeholder,.tpx-in textarea::placeholder{color:var(--muted)}
+.tpx-chk input{accent-color:var(--accent);margin:0}
+/* Dialog figures 28 to 31 and their overlay copies */
+.winrow>.window.tpx-dw{flex-basis:460px}
+.mo>.mo-box.tpx-ow{width:min(480px,100%)}
+.mo>.mo-box.tpx-ow>.tpx-dlg{border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-lg);overflow:hidden}
+.tpx-dlg .bt-row{display:flex;gap:6px;flex-wrap:wrap}
+.tpx-pre{font:11px/1.5 "Cascadia Mono","Consolas",monospace;background:var(--term-bg);border-left:2px solid var(--tag-teal);border-radius:0 4px 4px 0;padding:4px 8px;white-space:pre;overflow:hidden}
+.tpx-ed{border-left:1px solid var(--line);padding:18px 20px;display:grid;grid-template-columns:56px 1fr;gap:16px 14px;align-content:start;font-size:12px}
+.tpx-ed>.lb{color:var(--muted);padding-top:4px}
+.tpx-ed>.tg{padding-top:2px}
+.tpx-ed .pj{display:flex;flex-direction:column}
+.tpx-ed .pj .add{padding:7px 0;color:var(--accent);cursor:pointer}
+.tpx-ed .ph{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.tpx-ed .ph .r{margin-left:auto;color:var(--muted);font-size:10.5px}
+.tpx-tt tr{cursor:pointer}
+.tpx-mmw{padding:18px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:var(--bg)}
+.tpx-mm .it{cursor:pointer}
+.tpx-okl div.w svg{color:var(--warn)}
+.tpx-dw .tpx-dlg{min-height:100%}
+.tpx-dlg .hd>svg{color:var(--accent)}
+.tpx-dlg .hd .x{cursor:pointer}
+.tpx-pk .r .tagpill{height:16px;padding:0 6px;font-size:10px}
+.tpx-dlg .fl>*{min-width:0}
+.tpx-pre{white-space:pre-wrap;word-break:break-all}
+.tpx-tg{min-height:0}.tpx-tg>.tpx-tt{align-self:start}
+.tpx-tt td{padding:7px 10px}
+.winrow>.window.tpx-mmw{flex:0 0 auto}
+/* Script states: filtered out, hidden, empty, popup icons */
+.tpx-off,.tpx-fd[hidden],.tpx-ev[hidden],.tpx-tdc[hidden],.tpx-empty[hidden],.tlv.tpx-tl .row[hidden],.tlv.tpx-tl .day[hidden],.tpx-ed [hidden]{display:none !important}
+.tpx-empty{color:var(--muted);font-size:11.5px;padding:10px 2px}
+.tpx-pop .it svg{width:13px;height:13px;color:var(--muted);flex-shrink:0}
+.tpx-cmp tr.flash td{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tpx-cmp tr.flash{outline:0}
+.tpx-ev.flash,.tpx-td.flash,.tpx-tdc.flash,.tpx-st.flash{outline:2px solid var(--accent);outline-offset:-1px}
+.tpx-bt[aria-disabled="true"]{pointer-events:none}
+.tpx-ma .iconbtn.on{border-color:var(--line);background:var(--panel3);color:var(--text)}
+.tpx-mode>span:focus-visible,.tpx-vt>span:focus-visible,.tpx-tp:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+</style>
+
+<h1><span class="zh">图 28  新建话题、归入话题、分出子话题</span><span class="en" style="display:none">Figure 28  New topic, file into topic, split into a sub-topic</span></h1>
+<p class="caption"><span class="zh">左：话题列表的“+”或工作台里新建。中：设备模式下 AI 栏的“归入话题”。右：消息“分出”菜单里的“分出子话题”。</span><span class="en" style="display:none">Left: from + in the topic list. Middle: File into topic in the AI column in device mode. Right: Split into a sub-topic from a message's split menu.</span></p>
+<div class="winrow">
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="new">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></svg><span class="zh">新建话题</span><span class="en" style="display:none">New topic</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">标题</span><span class="en" style="display:none">Title</span></span><span class="tpx-in"><input data-f="title" data-ph-zh="一句话写清问题" data-ph-en="The problem in one line" value="N60 CAN 偶发 bus-off"></span></div>
+    <div class="fl"><span class="lb"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></span><span class="tpx-in"><span class="chipd">N60-A1D1<span class="x">×</span></span><span class="add" data-act="adddev">+ <span class="zh">设备</span><span class="en" style="display:none">device</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">客户</span><span class="en" style="display:none">Customer</span></span><span class="tpx-in"><span class="tagpill t-violet">帕西尼</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">上层话题</span><span class="en" style="display:none">Parent</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">optional</span></span></span><span class="tpx-in"><select><option data-zh="无" data-en="None">无</option><option>DHCP 偶发失败</option></select></span></div>
+    <div class="fl"><span class="lb"><span class="zh">目标</span><span class="en" style="display:none">Goal</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">optional</span></span></span><span class="tpx-in ta"><textarea data-ph-zh="做到什么算完成" data-ph-en="What counts as done"></textarea></span></div>
+    <div class="fl"><span class="lb"><span class="zh">飞书缺陷</span><span class="en" style="display:none">Feishu bug</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">optional</span></span></span><span class="tpx-in mono"><input data-ph-zh="BUG-" data-ph-en="BUG-"></span></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">新建</span><span class="en" style="display:none">Create</span></span></div>
+</div></div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="file">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span class="zh">归入话题</span><span class="en" style="display:none">File into topic</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <label class="tpx-q" style="margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input type="search" data-act="pkq" data-ph-zh="搜索话题" data-ph-en="Search topics"></label>
+    <div class="tpx-pk">
+      <div class="r on"><span class="tpx-sd inv"></span><span class="t"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span><span class="tagpill t-violet">帕西尼</span><span class="tm">10:42</span></div>
+      <div class="r"><span class="tpx-sd inv"></span><span class="t"><span class="zh">N60 风扇转速随温度跳变</span><span class="en" style="display:none">N60 fan speed jumps with temperature</span></span><span class="tagpill t-violet">帕西尼</span><span class="tm">12-05</span></div>
+      <div class="r"><span class="tpx-sd inv"></span><span class="t"><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></span><span class="tm"><span class="zh">上层</span><span class="en" style="display:none">parent</span></span></div>
+      <div class="r new" data-act="newtopic">+ <span class="zh">新建话题</span><span class="en" style="display:none">New topic</span></div>
+    </div>
+    <div class="fl"><span class="lb"><span class="zh">带入</span><span class="en" style="display:none">Bring</span></span><div class="tpx-chk">
+      <label><input type="checkbox" checked><span class="zh">这个对话</span><span class="en" style="display:none">This chat</span><span class="r">COM5 · eth 排查</span></label>
+      <label><input type="checkbox" checked><span class="zh">连接记录 COM5</span><span class="en" style="display:none">Connection record COM5</span><span class="r">10:02–10:45</span></label>
+      <label><input type="checkbox"><span class="zh">连接记录 SSH 10.0.12.84</span><span class="en" style="display:none">Connection record SSH 10.0.12.84</span><span class="r">10:03–10:41</span></label>
+      <label><input type="checkbox"><span class="zh">选中的 2 条消息，作为证据</span><span class="en" style="display:none">2 selected messages, as evidence</span></label>
+    </div></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">归入</span><span class="en" style="display:none">File</span></span></div>
+</div></div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="split">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><span class="zh">分出子话题</span><span class="en" style="display:none">Split into a sub-topic</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">标题</span><span class="en" style="display:none">Title</span></span><span class="tpx-in"><input data-f="title" data-ph-zh="一句话写清问题" data-ph-en="The problem in one line" value="PHY reset 延时验证"></span></div>
+    <div class="fl"><span class="lb"><span class="zh">上层话题</span><span class="en" style="display:none">Parent</span></span><span class="tpx-in"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">带入</span><span class="en" style="display:none">Bring</span></span><div class="tpx-chk">
+      <label><input type="checkbox" checked><span class="zh">设备与版本</span><span class="en" style="display:none">Device and versions</span><span class="r">N60-A1D1 · 38.4.0</span></label>
+      <label><input type="checkbox" checked><span class="zh">证据</span><span class="en" style="display:none">Evidence</span><span class="r"><span class="tpx-eid">E1</span> <span class="tpx-eid">E2</span> <span class="tpx-eid">E5</span></span></label>
+      <label><input type="checkbox" checked><span class="zh">已确认的发现</span><span class="en" style="display:none">Confirmed findings</span><span class="r">2</span></label>
+      <label><input type="checkbox"><span class="zh">上层话题的摘要</span><span class="en" style="display:none">Parent topic summary</span></label>
+      <label><input type="checkbox"><span class="zh">这条消息</span><span class="en" style="display:none">This message</span></label>
+    </div></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">新建子话题</span><span class="en" style="display:none">Create sub-topic</span></span></div>
+</div></div>
+</div>
+
+<h1><span class="zh">图 29  固定为证据、记为发现</span><span class="en" style="display:none">Figure 29  Pin as evidence, record as finding</span></h1>
+<p class="caption"><span class="zh">在话题标签里选中终端内容或 AI 回复时出现。左：选区浮层多一个“固定为证据”。中：固定证据。右：记为发现，AI 提议的发现点“修改”也打开它。</span><span class="en" style="display:none">Shown when terminal text or an AI reply is selected inside a topic. Left: the selection bar gains Pin as evidence. Middle: pinning. Right: recording a finding, also opened by Edit on a finding the AI proposed.</span></p>
+<div class="winrow">
+<div class="window tpx-dw tpx-mmw">
+  <div class="tpx-term" style="width:100%;margin-bottom:22px"><pre><span class="dim">[    3.902]</span> nvethernet 2310000.ethernet: PHY reset released
+<span class="sel"><span class="dim">[    4.118]</span> nvethernet 2310000.ethernet eth0: Link is Down</span>
+<span class="sel"><span class="dim">[    9.120]</span> dhcpcd[612]: eth0: no IPv4 lease, giving up</span></pre><span class="sel-popover"><button class="ghost" title="问 AI"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="发送到对话"><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button data-act="pin" title="固定为证据"><span class="zh">固定为证据</span><span class="en" style="display:none">Pin as evidence</span></button></span></div>
+</div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="pin">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg><span class="zh">固定为证据</span><span class="en" style="display:none">Pin as evidence</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">来源</span><span class="en" style="display:none">Source</span></span><span class="tpx-in"><b>COM5</b>&nbsp;<span class="zh">12-06 10:21 · 第 1838–1839 行</span><span class="en" style="display:none">12-06 10:21 · lines 1838–1839</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">内容</span><span class="en" style="display:none">Content</span></span><div class="tpx-pre">[    4.118] ... eth0: Link is Down
+[    9.120] dhcpcd[612]: eth0: no IPv4 lease, giving up</div></div>
+    <div class="fl"><span class="lb"><span class="zh">说明</span><span class="en" style="display:none">Note</span><span class="opt"><span class="zh">选填</span><span class="en" style="display:none">optional</span></span></span><span class="tpx-in"><input data-ph-zh="这段说明了什么" data-ph-en="What this shows" value="link 没起来 5 秒后 DHCP 放弃"></span></div>
+    <div class="fl"><span class="lb"><span class="zh">话题</span><span class="en" style="display:none">Topic</span></span><span class="tpx-in"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span>&nbsp;·&nbsp;<b>E7</b></span></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">固定</span><span class="en" style="display:none">Pin</span></span></div>
+</div></div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="finding">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg><span class="zh">记为发现</span><span class="en" style="display:none">Record as finding</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">类型</span><span class="en" style="display:none">Type</span></span><span class="tpx-seg" data-f="kind"><span class="on"><span class="zh">事实</span><span class="en" style="display:none">Fact</span></span><span><span class="zh">假设</span><span class="en" style="display:none">Hypothesis</span></span><span><span class="zh">结论</span><span class="en" style="display:none">Conclusion</span></span><span><span class="zh">决定</span><span class="en" style="display:none">Decision</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">内容</span><span class="en" style="display:none">Text</span></span><span class="tpx-in ta"><textarea data-f="text" data-ph-zh="一句话，能被证据支撑" data-ph-en="One line the evidence supports">reset 释放 4 秒后 BMSR Link Status 仍为 0</textarea></span></div>
+    <div class="fl"><span class="lb"><span class="zh">依据</span><span class="en" style="display:none">From</span></span><span class="tpx-in"><span class="chipd">E7<span class="x">×</span></span><span class="chipd">E5<span class="x">×</span></span><span class="add" data-act="addev">+ <span class="zh">证据</span><span class="en" style="display:none">evidence</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">状态</span><span class="en" style="display:none">State</span></span><span class="tpx-seg"><span class="on"><span class="zh">已确认</span><span class="en" style="display:none">Confirmed</span></span><span><span class="zh">待确认</span><span class="en" style="display:none">To confirm</span></span></span></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">保存</span><span class="en" style="display:none">Save</span></span></div>
+</div></div>
+</div>
+
+<h1><span class="zh">图 30  客户标签：外发规则与项目</span><span class="en" style="display:none">Figure 30  Customer tags: egress rule and projects</span></h1>
+<p class="caption"><span class="zh">左：设备管理里的“标签”页，客户和项目各有外发规则。右：星海图设备的对话里打开模型菜单。</span><span class="en" style="display:none">Left: the Tags page in device management; customers and projects each carry an egress rule. Right: the model menu in a chat on a 星海图 device.</span></p>
+<div class="winrow">
+<div class="window" style="flex-basis:720px"><div class="tpx-tg">
+  <table class="tpx-tt">
+    <thead><tr><th><span class="zh">标签</span><span class="en" style="display:none">Tag</span></th><th><span class="zh">外发</span><span class="en" style="display:none">Egress</span></th><th><span class="zh">设备</span><span class="en" style="display:none">Devices</span></th><th><span class="zh">话题</span><span class="en" style="display:none">Topics</span></th></tr></thead>
+    <tbody>
+      <tr data-tag="帕西尼" data-eg="0"><td><span class="tagpill t-violet">帕西尼</span></td><td><span class="tpx-eg"><span class="zh">任何端点</span><span class="en" style="display:none">Any endpoint</span></span></td><td class="n">2</td><td class="n">2</td></tr>
+      <tr data-tag="天机" data-eg="0"><td><span class="tagpill t-teal">天机</span></td><td><span class="tpx-eg"><span class="zh">任何端点</span><span class="en" style="display:none">Any endpoint</span></span></td><td class="n">3</td><td class="n">2</td></tr>
+      <tr class="on" data-tag="星海图" data-eg="1"><td><span class="tagpill t-sand">星海图</span></td><td><span class="tpx-eg prv"><span class="zh">只用私有端点</span><span class="en" style="display:none">Private endpoints only</span></span></td><td class="n">1</td><td class="n">1</td></tr>
+      <tr class="sub" data-tag="星海图 / 苏州" data-eg="1" data-up="1"><td><span class="tagpill t-sand">星海图 / 苏州</span></td><td><span class="tpx-eg prv"><span class="zh">只用私有端点</span><span class="en" style="display:none">Private endpoints only</span></span></td><td class="n">1</td><td class="n">1</td></tr>
+      <tr class="sub" data-tag="星海图 / 深圳" data-eg="2" data-up="1"><td><span class="tagpill t-sand">星海图 / 深圳</span></td><td><span class="tpx-eg no"><span class="zh">不用 AI</span><span class="en" style="display:none">No AI</span></span></td><td class="n">0</td><td class="n">0</td></tr>
+      <tr data-tag="跨维" data-eg="0"><td><span class="tagpill" style="--tc:oklch(var(--tag-l) var(--tag-c) 30)">跨维</span></td><td><span class="tpx-eg"><span class="zh">任何端点</span><span class="en" style="display:none">Any endpoint</span></span></td><td class="n">1</td><td class="n">1</td></tr>
+    </tbody>
+  </table>
+  <div class="tpx-ed">
+    <span class="lb"><span class="zh">标签</span><span class="en" style="display:none">Tag</span></span><div class="tg"><span class="tagpill t-sand" data-f="tag">星海图</span></div>
+    <span class="lb"><span class="zh">外发</span><span class="en" style="display:none">Egress</span></span><span class="tpx-seg" data-f="eg"><span data-eg="0"><span class="zh">任何端点</span><span class="en" style="display:none">Any endpoint</span></span><span class="on" data-eg="1"><span class="zh">只用私有端点</span><span class="en" style="display:none">Private only</span></span><span data-eg="2"><span class="zh">不用 AI</span><span class="en" style="display:none">No AI</span></span></span>
+    <span class="lb"><span class="zh">项目</span><span class="en" style="display:none">Projects</span></span><div class="pj">
+    <div class="ph"><span class="tagpill t-sand">星海图 / 苏州</span><span class="r"><span class="tpx-eg prv"><span class="zh">只用私有端点</span><span class="en" style="display:none">Private endpoints only</span></span></span></div>
+    <div class="ph"><span class="tagpill t-sand">星海图 / 深圳</span><span class="r"><span class="tpx-eg no"><span class="zh">不用 AI</span><span class="en" style="display:none">No AI</span></span></span></div>
+    <div><span class="add" data-act="addproj">+ <span class="zh">添加项目</span><span class="en" style="display:none">Add project</span></span></div></div>
+  </div>
+</div></div>
+<div class="window tpx-mmw" style="flex:0 0 300px">
+  <div class="tpx-mm">
+    <div class="gp"><span class="zh">私有端点</span><span class="en" style="display:none">Private endpoints</span></div>
+    <div class="it on" data-act="mdl">qwen2.5-32b<span class="r">lab-gpu</span></div>
+    <div class="it" data-act="mdl">deepseek-r1-70b<span class="r">lab-gpu</span></div>
+    <div class="gp"><span class="zh">云端</span><span class="en" style="display:none">Cloud</span></div>
+    <div class="it off" data-act="mdl">claude-opus-5-5<span class="r"><span class="zh">星海图：只用私有端点</span><span class="en" style="display:none">星海图: private only</span></span></div>
+    <div class="it off" data-act="mdl">gpt-4o<span class="r"><span class="zh">星海图：只用私有端点</span><span class="en" style="display:none">星海图: private only</span></span></div>
+  </div>
+</div>
+</div>
+
+<h1><span class="zh">图 31  关闭话题、导出、案例草稿</span><span class="en" style="display:none">Figure 31  Close topic, export, case draft</span></h1>
+<p class="caption"><span class="zh">工作台头部点“关闭话题”后依次出现，勾了哪项才出现哪一步。案例草稿提交到团队仓库。</span><span class="en" style="display:none">Opened in turn after Close topic in the workbench header; a step appears only when it was ticked. The case draft goes to the team repository.</span></p>
+<div class="winrow">
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="close">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg><span class="zh">关闭话题</span><span class="en" style="display:none">Close topic</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">原因</span><span class="en" style="display:none">Reason</span></span><span class="tpx-seg rad" data-f="reason"><span class="on" data-st="ok"><span class="zh">已解决</span><span class="en" style="display:none">Resolved</span></span><span data-st="ok"><span class="zh">已交付</span><span class="en" style="display:none">Delivered</span></span><span data-st="cls"><span class="zh">无法复现</span><span class="en" style="display:none">Cannot reproduce</span></span><span data-st="cls"><span class="zh">外部原因</span><span class="en" style="display:none">External</span></span><span data-st="cls"><span class="zh">重复</span><span class="en" style="display:none">Duplicate</span></span><span data-st="cls"><span class="zh">放弃</span><span class="en" style="display:none">Dropped</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">结论</span><span class="en" style="display:none">Conclusion</span></span><div class="tpx-pk">
+      <div class="r on"><span class="tpx-k hyp"><span class="zh">假设</span><span class="en" style="display:none">Hyp.</span></span><span class="t"><span class="zh">PHY reset 释放太早</span><span class="en" style="display:none">PHY reset releases too early</span></span></div>
+      <div class="r"><span class="tpx-k"><span class="zh">事实</span><span class="en" style="display:none">Fact</span></span><span class="t"><span class="zh">10:21 上电后 eth0 link down</span><span class="en" style="display:none">eth0 link down after the 10:21 power-on</span></span></div>
+      <div class="r new">+ <span class="zh">自己写</span><span class="en" style="display:none">Write my own</span></div>
+    </div></div>
+    <div class="fl"><span class="lb"><span class="zh">证据</span><span class="en" style="display:none">Evidence</span></span><span class="tpx-in"><span class="chipd">E1<span class="x">×</span></span><span class="chipd">E2<span class="x">×</span></span><span class="chipd">E5<span class="x">×</span></span><span class="add" data-act="addev">+ <span class="zh">证据</span><span class="en" style="display:none">evidence</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">接着</span><span class="en" style="display:none">Then</span></span><div class="tpx-chk">
+      <label><input type="checkbox" data-f="export" checked><span class="zh">导出客户报告</span><span class="en" style="display:none">Export a customer report</span></label>
+      <label><input type="checkbox" data-f="case" checked><span class="zh">生成团队案例草稿</span><span class="en" style="display:none">Draft a team case</span></label>
+      <label><input type="checkbox" data-f="feishu"><span class="zh">发到飞书群</span><span class="en" style="display:none">Post to the Feishu group</span><span class="r">BUG-0431</span></label>
+    </div></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">关闭话题</span><span class="en" style="display:none">Close topic</span></span></div>
+</div></div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="export">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg><span class="zh">导出</span><span class="en" style="display:none">Export</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">类型</span><span class="en" style="display:none">Kind</span></span><span class="tpx-seg" data-f="kind"><span class="on"><span class="zh">客户报告</span><span class="en" style="display:none">Customer report</span></span><span><span class="zh">研发升级包</span><span class="en" style="display:none">R&amp;D escalation</span></span><span><span class="zh">交接包</span><span class="en" style="display:none">Handoff</span></span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">包含</span><span class="en" style="display:none">Include</span></span><div class="tpx-chk">
+      <label><input type="checkbox" checked><span class="zh">结论与已确认的发现</span><span class="en" style="display:none">Conclusion and confirmed findings</span></label>
+      <label><input type="checkbox" checked><span class="zh">关键证据</span><span class="en" style="display:none">Key evidence</span><span class="r">3</span></label>
+      <label><input type="checkbox"><span class="zh">时间线</span><span class="en" style="display:none">Timeline</span></label>
+      <label><input type="checkbox"><span class="zh">对话原文</span><span class="en" style="display:none">Chat transcripts</span></label>
+    </div></div>
+    <div class="tpx-pv"><h5><span class="zh">eth0 拿不到地址 · 帕西尼 N60-A1D1</span><span class="en" style="display:none">eth0 gets no address · 帕西尼 N60-A1D1</span></h5><span class="zh">冷启动后 PHY reset 释放太早，链路起来前 DHCP 已放弃。<span class="an">其他客户的 2 台同款 PHY 设备出现相同现象</span>，其中 1 台已按 reset 延时修复。</span><span class="en" style="display:none">After a cold start the PHY reset releases too early and DHCP gives up before the link is up. <span class="an">2 devices with the same PHY at other customers show the same symptom</span>; 1 was fixed with a longer reset delay.</span></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">跳过</span><span class="en" style="display:none">Skip</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">导出</span><span class="en" style="display:none">Export</span></span></div>
+</div></div>
+<div class="window tpx-dw"><div class="tpx-dlg" data-dlg="case">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M13.378 15.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg><span class="zh">团队案例草稿</span><span class="en" style="display:none">Team case draft</span><span class="x" data-close="" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+  <div class="bd">
+    <div class="fl"><span class="lb"><span class="zh">名称</span><span class="en" style="display:none">Name</span></span><span class="tpx-in mono"><input value="2026-12-06-n60-dhcp-reset"></span></div>
+    <div class="fl"><span class="lb"><span class="zh">设备</span><span class="en" style="display:none">Device</span></span><span class="tpx-in">N60 · Rev.C · RTL8211F · BSP 38.4.0</span></div>
+    <div class="fl"><span class="lb"><span class="zh">现象</span><span class="en" style="display:none">Symptom</span></span><span class="tpx-in"><span class="zh">冷启动后 link down，DHCP 放弃</span><span class="en" style="display:none">Link down after a cold start; DHCP gives up</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">结论</span><span class="en" style="display:none">Conclusion</span></span><span class="tpx-in"><span class="zh">PHY reset 释放太早，延时加到 50 ms 待复验</span><span class="en" style="display:none">PHY reset released too early; 50 ms delay to be retested</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">限制</span><span class="en" style="display:none">Limits</span></span><span class="tpx-in"><span class="zh">只在 Rev.C 上验证过</span><span class="en" style="display:none">Verified on Rev.C only</span></span></div>
+    <div class="fl"><span class="lb"><span class="zh">检查</span><span class="en" style="display:none">Checks</span></span><div class="tpx-okl">
+      <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">客户名 0 处</span><span class="en" style="display:none">Customer names: 0</span></div>
+      <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">IP、主机名、序列号 0 处</span><span class="en" style="display:none">Addresses, host names, serials: 0</span></div>
+      <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="zh">型号在目录里</span><span class="en" style="display:none">Model is in the catalog</span></div>
+      <div class="w"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg><span class="zh">结论还是假设，没有复验</span><span class="en" style="display:none">The conclusion is still a hypothesis, not retested</span></div>
+    </div></div>
+  </div>
+  <div class="ft"><span class="tpx-bt" data-close=""><span class="zh">存为草稿</span><span class="en" style="display:none">Keep as draft</span></span><span class="tpx-bt pri" data-act="dlgok"><span class="zh">提交合并请求</span><span class="en" style="display:none">Open merge request</span></span></div>
+</div></div>
+</div>
+
+<script id="topic-js">
+/* Topic mode in figure 5 and the dialogs of figures 28 to 31 (proposal 2026-12-06, after v0.3).
+   Registers before proto-interactions-js: the first click listener sees a click before the figure 5
+   tab code runs, the one added on DOMContentLoaded sees it after. Shared helpers come from window.SRX. */
+(function () {
+  'use strict';
+  var doc = document, F5 = null, LEAF_TAB = null, PARENT_TAB = null, pendingSync = false, pop = null, queue = [];
+  var clock = 46;
+  function $(s, r) { return (r || doc).querySelector(s); }
+  function all(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
+  function S() { return window.SRX; }
+  function T(zh, en) { return S().T(zh, en); }
+  function toast(html) { S().toast(html); }
+  function flash(el) { if (el) S().flash(el, 900); }
+  function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function lang() { return doc.documentElement.lang === 'en' ? 'en' : 'zh'; }
+  // Text of one language from a zh/en pair, for toasts that quote what is on screen
+  function txt(el, l) {
+    if (!el) return '';
+    var c = el.cloneNode(true);
+    all(l === 'en' ? '.zh' : '.en', c).forEach(function (x) { x.parentNode.removeChild(x); });
+    return c.textContent.replace(/\s+/g, ' ').trim();
+  }
+  function now() { clock += 1; return '10:' + (clock < 60 ? clock : 59); }
+  function inF5(el) { return !!(F5 && F5.contains(el)); }
+
+  /* Left column: device list or topic list */
+  function setMode(key) {
+    var col = $('.tpx-mode', F5).closest('.col');
+    all('.tpx-mode>span', col).forEach(function (s) {
+      var on = s.getAttribute('data-tpx') === key;
+      s.classList.toggle('on', on); s.setAttribute('aria-selected', on);
+    });
+    all('[data-tpx-pane]', col).forEach(function (p) { p.hidden = p.getAttribute('data-tpx-pane') !== key; });
+  }
+
+  /* Center: which tab is active decides the pane and the AI side */
+  function activeKey() {
+    var t = $('.tabs .tab.active', F5);
+    return t ? (t.getAttribute('data-tpx-tab') || (t.getAttribute('data-view') === 'timeline' ? 'tl' : 'dev')) : 'dev';
+  }
+  function sync() {
+    var tabs = $('.tabs', F5), act = $('.tab.active', tabs);
+    if (!act || act.hidden) {
+      var first = all('.tab', tabs).filter(function (t) { return !t.hidden; })[0];
+      if (first && first !== act) { first.click(); return; }
+    }
+    var key = activeKey(), topic = key === 'leaf' || key === 'parent';
+    all('.tpx-wb', F5).forEach(function (w) { w.hidden = w.getAttribute('data-tpx-wb') !== key; });
+    var tw = $('.termwrap', F5), tl = $('.tlpane', F5), pw = $('.pwsh-pane', F5);
+    if (topic) { if (tw) tw.style.display = 'none'; if (tl) tl.hidden = true; }
+    if (pw) pw.hidden = topic;
+    setSide(topic ? key : 'dev');
+    all('.tpx-tp', F5).forEach(function (r) { r.classList.toggle('on', r.getAttribute('data-tpx-open') === key); });
+  }
+  function setSide(key) {
+    all('[data-tpx-side]', F5).forEach(function (el) { el.hidden = el.getAttribute('data-tpx-side') !== key; });
+  }
+  function openTopic(key) {
+    var tab = key === 'leaf' ? LEAF_TAB : PARENT_TAB;
+    if (!tab) return;
+    if (!tab.isConnected) { var tabs = $('.tabs', F5); tabs.insertBefore(tab, $('.add-tab', tabs)); }
+    tab.hidden = false;
+    tab.click();
+  }
+  /* Topic list rows: open, fold, filter */
+  function clickRow(row) {
+    var key = row.getAttribute('data-tpx-open');
+    if (key) { openTopic(key); return; }
+    all('.tpx-tp', row.parentNode).forEach(function (r) { r.classList.toggle('on', r === row); });
+    toast(T('原型里只画了“eth0 拿不到地址”和“DHCP 偶发失败”两个工作台', 'The mockup draws two workbenches: “eth0 gets no address” and “DHCP fails at times”'));
+  }
+  function fold(tw) {
+    var row = tw.closest('.tpx-tp'), open = !tw.classList.contains('shut');
+    tw.classList.toggle('shut', open);
+    for (var n = row.nextElementSibling; n && n.classList.contains('kid'); n = n.nextElementSibling) n.hidden = open;
+  }
+  function custOf(row) {
+    if (row.hasAttribute('data-cust')) return row.getAttribute('data-cust').split(',');
+    var pills = all('.tagpill', row).map(function (p) { return p.textContent.split(' / ')[0].trim(); });
+    return pills.length ? pills : ['-'];
+  }
+  function filterList() {
+    var list = $('.tpx-list', F5), c = $('select[data-act="cust"]', list).value;
+    var q = $('input[data-act="q"]', list).value.trim().toLowerCase();
+    all('.tpx-tp', list).forEach(function (r) {
+      var ok = (!c || custOf(r).indexOf(c) >= 0) && (!q || r.textContent.toLowerCase().indexOf(q) >= 0);
+      r.classList.toggle('tpx-off', !ok);
+    });
+    all('.tpx-grp', list).forEach(function (g) {
+      var any = false;
+      for (var n = g.nextElementSibling; n && !n.classList.contains('tpx-grp'); n = n.nextElementSibling) {
+        if (n.classList.contains('tpx-tp') && !n.classList.contains('tpx-off')) any = true;
+      }
+      g.classList.toggle('tpx-off', !any);
+    });
+  }
+  function filterPicker(input) {
+    var q = input.value.trim().toLowerCase(), pk = $('.tpx-pk', input.closest('.bd'));
+    all('.r:not(.new)', pk).forEach(function (r) { r.classList.toggle('tpx-off', !!q && r.textContent.toLowerCase().indexOf(q) < 0); });
+  }
+  function findRow(zh) {
+    return all('.tpx-tp', F5).filter(function (r) { return txt($('.nm', r), 'zh').replace(/^[▾▸]\s*/, '') === zh; })[0];
+  }
+  function showTopics() { if ($('.tpx-list', F5).hidden) setMode('topics'); }
+
+  /* Workbench: sub-tabs, state, new chat */
+  function subTab(span) {
+    var wb = span.closest('.tpx-wb'), key = span.getAttribute('data-sub');
+    all('.tpx-vt>span', wb).forEach(function (s) { s.classList.toggle('on', s === span); s.setAttribute('aria-selected', s === span); });
+    all('[data-sub-pane]', wb).forEach(function (p) { p.hidden = p.getAttribute('data-sub-pane') !== key; });
+  }
+  function goSub(wb, key) { var s = $('.tpx-vt>span[data-sub="' + key + '"]', wb); if (s) subTab(s); }
+  function bump(wb, key, d) {
+    var i = $('.tpx-vt>span[data-sub="' + key + '"] i', wb);
+    if (i) i.textContent = Math.max(0, (parseInt(i.textContent, 10) || 0) + d);
+  }
+  var STATES = [
+    { k: 'inv', zh: '排查中', en: 'Investigating' }, { k: 'wait', zh: '等客户', en: 'Waiting on customer' },
+    { k: 'wait', zh: '等设备', en: 'Waiting on device' }, { k: 'wait', zh: '等其他待办', en: 'Waiting on a to-do' },
+    { k: 'ver', zh: '待验证', en: 'To verify' }, { k: 'ok', zh: '已解决', en: 'Resolved' }, { k: 'cls', zh: '已关闭…', en: 'Closed…' }
+  ];
+  function setState(wb, st) {
+    var pill = $('.tpx-hd .tpx-st', wb), label = st.zh.replace('…', ''), en = st.en.replace('…', '');
+    if (st.k === 'wait') { label = '等待中 · ' + st.zh; en = 'Waiting · ' + st.en.replace('Waiting on ', ''); }
+    pill.className = 'tpx-st' + (st.k === 'inv' ? '' : ' ' + st.k);
+    pill.innerHTML = T(label, en);
+    var row = $('.tpx-tp[data-tpx-open="' + wb.getAttribute('data-tpx-wb') + '"] .tpx-sd', F5);
+    if (row) row.className = 'tpx-sd ' + st.k;
+    flash(pill);
+  }
+  function stateMenu(btn) {
+    var wb = btn.closest('.tpx-wb');
+    openPop(btn, STATES.map(function (st) {
+      return { html: '<span class="tpx-sd ' + st.k + '"></span>' + T(st.zh, st.en), run: function () {
+        if (st.k === 'cls') openDlg('close', { wb: wb }); else setState(wb, st);
+      } };
+    }));
+  }
+  function newChat(wb) {
+    var key = wb ? wb.getAttribute('data-tpx-wb') : activeKey();
+    var bar = $('.chat-tabs[data-tpx-side="' + key + '"]', F5); if (!bar) return;
+    var tab = doc.createElement('div');
+    tab.className = 'ctab';
+    tab.innerHTML = '<span class="dot ok"></span><span class="t">' + T('新对话', 'New chat') + '</span><span class="x">×</span>';
+    bar.insertBefore(tab, $('.ctab-add', bar));
+    S().bootstrap(bar); tab.click();
+    toast(T('新对话已归入话题', 'New chat filed into the topic') + ' “' + esc(txt($('.tpx-bar[data-tpx-side="' + key + '"] .t', F5), lang())) + '”');
+  }
+  /* Small popup menu next to a button */
+  function closePop() { if (pop) { pop.parentNode.removeChild(pop); pop = null; } }
+  function openPop(btn, items) {
+    closePop();
+    var r = btn.getBoundingClientRect();
+    pop = doc.createElement('div'); pop.className = 'tpx-pop'; pop.setAttribute('role', 'menu');
+    items.forEach(function (it) {
+      var el = doc.createElement('div'); el.className = 'it'; el.setAttribute('role', 'menuitem'); el.tabIndex = 0;
+      el.innerHTML = it.html;
+      el.addEventListener('click', function (e) { e.stopPropagation(); closePop(); it.run(); });
+      pop.appendChild(el);
+    });
+    doc.body.appendChild(pop);
+    var left = Math.min(r.left, innerWidth - pop.offsetWidth - 8);
+    pop.style.left = Math.max(8, left) + 'px';
+    pop.style.top = (r.bottom + pop.offsetHeight + 8 > innerHeight ? r.top - pop.offsetHeight - 4 : r.bottom + 4) + 'px';
+  }
+
+  /* Dialogs: the figure 28 to 31 windows are the source; buttons in figure 5 open a copy as an overlay */
+  var ctx = {};
+  function dlgSource(name) {
+    return all('.tpx-dlg[data-dlg="' + name + '"]').filter(function (d) { return !d.closest('.mo'); })[0];
+  }
+  function openDlg(name, c) {
+    var src = dlgSource(name); if (!src) return;
+    ctx[name] = c || {};
+    var box = src.cloneNode(true);
+    S().openOverlay(box, true);
+    box.parentNode.classList.add('tpx-ow');
+    localize(box); roles(box);
+    var f = $('input:not([type=checkbox]),textarea', box); if (f) f.focus();
+  }
+  function inOverlay(el) { return !!el.closest('.mo'); }
+  function dlgOk(btn) {
+    var box = btn.closest('.tpx-dlg'), name = box.getAttribute('data-dlg');
+    if (inOverlay(box)) S().closeOverlay();
+    if (DONE[name]) DONE[name](box, ctx[name] || {});
+  }
+  function dlgSkip(btn) {
+    var box = btn.closest('.tpx-dlg'), name = box.getAttribute('data-dlg');
+    if (inOverlay(box)) S().closeOverlay();
+    if (name === 'case') toast(T('案例草稿已保存，可在团队设置里继续编辑', 'Case draft saved; continue it in the Team settings'));
+    nextStep();
+  }
+  function nextStep() {
+    var n = queue.shift();
+    if (n) setTimeout(function () { openDlg(n, {}); }, 250);
+  }
+  function seg(span) {
+    var g = span.parentNode;
+    if (g.getAttribute('data-f') === 'eg' && g.closest('.tpx-ed')) { egPick(span); return; }
+    all('span', g).filter(function (s) { return s.parentNode === g; }).forEach(function (s) { s.classList.toggle('on', s === span); });
+  }
+  function segVal(box, f) { var s = $('.tpx-seg[data-f="' + f + '"]>span.on', box); return s; }
+  function pickRow(r) {
+    all('.r', r.parentNode).forEach(function (x) { if (!x.classList.contains('new')) x.classList.toggle('on', x === r); });
+  }
+  var DEVS = [['N1100-A2D1', '天机', 't-teal'], ['T80-A3D1', '星海图', 't-sand'], ['T80-C1D4', '跨维', '']];
+  var EVS = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6'];
+  function addChip(add) {
+    var box = add.parentNode, have = all('.chipd', box).map(function (c) { return c.firstChild.textContent.trim(); });
+    var dev = add.getAttribute('data-act') === 'adddev';
+    var opts = (dev ? DEVS.map(function (d) { return d[0]; }) : EVS).filter(function (v) { return have.indexOf(v) < 0; });
+    if (!opts.length) { toast(T('没有可加的了', 'Nothing left to add')); return; }
+    openPop(add, opts.map(function (v) { return { html: esc(v), run: function () {
+      var c = doc.createElement('span'); c.className = 'chipd'; c.innerHTML = esc(v) + '<span class="x">×</span>';
+      box.insertBefore(c, add);
+      if (dev) addCustomer(add.closest('.bd'), v);
+    } }; }));
+  }
+  // A device brings its customer tag into the new-topic dialog
+  function addCustomer(bd, dev) {
+    var d = DEVS.filter(function (x) { return x[0] === dev; })[0], field = $('.tagpill', bd);
+    if (!d || !field) return;
+    var host = field.parentNode;
+    if (all('.tagpill', host).some(function (p) { return p.textContent === d[1]; })) return;
+    var p = doc.createElement('span'); p.className = 'tagpill ' + d[2]; p.textContent = d[1];
+    if (!d[2]) p.style.setProperty('--tc', 'oklch(var(--tag-l) var(--tag-c) 30)');
+    host.appendChild(p); flash(p);
+  }
+  /* Adding evidence, findings and to-dos to the leaf workbench */
+  function leafWb() { return $('.tpx-wb[data-tpx-wb="leaf"]', F5); }
+  function nextEid() { return 'E' + (all('[data-sub-pane="ev"] .tpx-ev', leafWb()).length + 1); }
+  function addEvidence(srcHtml, bodyHtml) {
+    var wb = leafWb(), id = nextEid(), el = doc.createElement('div');
+    el.className = 'tpx-ev';
+    el.innerHTML = '<div class="e1"><span class="tpx-eid">' + id + '</span>' + srcHtml +
+      '<span class="go" data-act="open">' + T('打开原文', 'Open source') + '</span></div><div class="ex">' + bodyHtml + '</div>';
+    $('[data-sub-pane="ev"]', wb).appendChild(el);
+    bump(wb, 'ev', 1); roles(el);
+    return id;
+  }
+  var KINDS = { fact: ['事实', 'Fact', ''], hyp: ['假设', 'Hypothesis', 'hyp'], con: ['结论', 'Conclusion', 'ok'], dec: ['决定', 'Decision', 'dec'] };
+  function addFinding(kind, textHtml, refs, prop, by) {
+    var wb = leafWb(), k = KINDS[kind] || KINDS.fact, el = doc.createElement('div');
+    el.className = 'tpx-fd' + (prop ? ' prop' : '');
+    el.setAttribute('data-kind', k[0]);
+    el.innerHTML = '<div class="f1"><span class="tpx-k ' + k[2] + '">' + T(k[0], k[1]) + '</span>' +
+      (prop ? '<span class="tpx-k hyp">' + T('待确认', 'To confirm') + '</span>' : '<span class="tpx-k ok">' + T('已确认', 'Confirmed') + '</span>') +
+      '<span class="by">' + by + '</span></div><div class="ft">' + textHtml + '</div>' +
+      (refs.length ? '<div class="fr">' + T('依据', 'From') + ' ' + refs.map(function (r) { return '<span class="tpx-eid">' + esc(r) + '</span>'; }).join(' ') + '</div>' : '') +
+      (prop ? '<div class="ap"><span class="tpx-bt pri" data-act="fdok">' + T('确认', 'Confirm') + '</span><span class="tpx-bt" data-act="fdno">' + T('驳回', 'Reject') + '</span></div>' : '');
+    var pane = $('[data-sub-pane="fd"]', wb), flt = $('.tpx-flt', pane);
+    pane.insertBefore(el, flt.nextSibling);
+    bump(wb, 'fd', 1); roles(el);
+    return el;
+  }
+  function todoEl(titleHtml, whoHtml) {
+    var el = doc.createElement('div');
+    el.className = 'tpx-td';
+    el.innerHTML = '<div class="t1"><span class="tpx-k">' + T('待做', 'To do') + '</span><b>' + titleHtml + '</b><span class="who">' + whoHtml + '</span></div>' +
+      '<div class="ap"><span class="tpx-bt pri" data-act="start">' + T('开始 ▾', 'Start ▾') + '</span></div>';
+    return el;
+  }
+  function secByZh(pane, zh) { return all('.tpx-sec', pane).filter(function (s) { return txt(s, 'zh').indexOf(zh) === 0; })[0]; }
+  function addTodo(titleHtml, whoHtml) {
+    var wb = leafWb(), pane = $('[data-sub-pane="td"]', wb), el = todoEl(titleHtml, whoHtml);
+    pane.insertBefore(el, secByZh(pane, '已完成'));
+    bump(wb, 'td', 1); roles(el);
+    return el;
+  }
+  function startTodo(btn, agent) {
+    var td = btn.closest('.tpx-td'), pane = td.parentNode, t = now();
+    var chip = $('.tpx-k', td); chip.className = 'tpx-k run'; chip.innerHTML = T('进行中', 'Running');
+    td.classList.add('run'); btn.closest('.ap').remove();
+    var at = doc.createElement('div'); at.className = 'at';
+    at.innerHTML = (agent ? ICON_BOT + '<b>' + T('代理运行', 'Agent run') + '</b>' : ICON_CHAT + '<b>' + T('对话 COM5 · 新对话', 'Chat COM5 · new chat') + '</b>') +
+      '<span class="r">' + T('运行中 · ' + t, 'running · ' + t) + '</span>';
+    td.appendChild(at);
+    pane.insertBefore(td, secByZh(pane, '等待中'));
+    flash(td);
+    toast(agent ? T('代理已开始，看板里可以看进度', 'Agent started; follow it on the board') : T('已在 COM5 开新对话，带入这个待办', 'New chat on COM5 with this to-do'));
+    if (!agent) newChat(leafWb());
+  }
+  var ICON_ATTR = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  var ICON_CHAT = '<svg ' + ICON_ATTR + '><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
+  var ICON_BOT = '<svg ' + ICON_ATTR + '><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>';
+  var ICON_DONE = '<svg ' + ICON_ATTR + '><path d="M20 6 9 17l-5-5"/></svg>';
+  function startMenu(btn) {
+    openPop(btn, [
+      { html: ICON_CHAT + T('在对话里做', 'Do it in a chat'), run: function () { startTodo(btn, false); } },
+      { html: ICON_BOT + T('代理运行', 'Agent run'), run: function () { startTodo(btn, true); } }
+    ]);
+  }
+  /* What each dialog does on its primary button */
+  function fieldVal(box, f) { var i = $('[data-f="' + f + '"]', box); return i ? (i.value || '').trim() : ''; }
+  function checked(box, f) { var i = $('input[data-f="' + f + '"]', box); return !!(i && i.checked); }
+  function rowHtml(title, tm, pillsHtml) {
+    return '<span class="tpx-sd inv"></span><span class="nm">' + esc(title) + '</span><span class="tm">' + tm + '</span><span class="mt">' + pillsHtml + '</span>';
+  }
+  var DONE = {
+    'new': function (box) {
+      var title = fieldVal(box, 'title') || (lang() === 'en' ? 'Untitled topic' : '未命名话题');
+      var pills = all('.tagpill', box).map(function (p) { return p.outerHTML; }).join('');
+      var devs = all('.chipd', box).map(function (c) { return esc(c.firstChild.textContent.trim()); }).join(' · ');
+      var parent = $('select', box), under = parent && parent.selectedIndex > 0;
+      var row = doc.createElement('div'); row.className = 'tpx-tp' + (under ? ' kid' : '');
+      row.innerHTML = rowHtml(title, now(), pills + devs);
+      var list = $('.tpx-list', F5), anchor = under ? findRow('DHCP 偶发失败') : all('.tpx-grp', list)[0];
+      list.insertBefore(row, anchor.nextSibling);
+      if (under) bump(PARENT_WB(), 'kids', 1);
+      showTopics(); roles(row); flash(row);
+      toast(T('已新建话题', 'Topic created') + ' “' + esc(title) + '”');
+    },
+    file: function (box) {
+      var on = $('.tpx-pk .r.on', box), n = all('.tpx-chk input:checked', box).length;
+      var name = on ? txt($('.t', on), lang()) : '';
+      toast(T('已归入', 'Filed into') + ' “' + esc(name) + '” · ' + T(n + ' 项', n + ' items'));
+      var row = on && findRow(txt($('.t', on), 'zh'));
+      if (row) { showTopics(); flash(row); }
+    },
+    split: function (box) {
+      var title = fieldVal(box, 'title') || (lang() === 'en' ? 'Untitled sub-topic' : '未命名子话题');
+      var leaf = $('.tpx-tp[data-tpx-open="leaf"]', F5), row = doc.createElement('div');
+      row.className = 'tpx-tp kid gkid';
+      row.innerHTML = rowHtml(title, now(), '<span class="tagpill t-violet">帕西尼</span>N60-A1D1');
+      leaf.parentNode.insertBefore(row, leaf.nextSibling);
+      showTopics(); roles(row); flash(row);
+      toast(T('已分出子话题', 'Sub-topic created') + ' “' + esc(title) + '”');
+    },
+    pin: function () {
+      var id = addEvidence('<b>COM5</b><span>' + T('12-06 10:21 · 第 1838–1839 行', '12-06 10:21 · lines 1838–1839') + '</span>',
+        '[    9.120] dhcpcd[612]: eth0: no IPv4 lease, giving up');
+      toast(T('已固定为证据', 'Pinned as evidence') + ' ' + id);
+    },
+    finding: function (box, c) {
+      var map = { '事实': 'fact', '假设': 'hyp', '结论': 'con', '决定': 'dec' };
+      var kind = map[txt(segVal(box, 'kind'), 'zh')] || 'fact';
+      var text = esc(fieldVal(box, 'text') || '—');
+      var refs = all('.chipd', box).map(function (x) { return x.firstChild.textContent.trim(); });
+      var states = all('.tpx-seg', box), prop = states.length > 1 && txt($('span.on', states[1]), 'zh') === '待确认';
+      var tm = now(), el = addFinding(kind, text, refs, prop, T('我 · ' + tm, 'Me · ' + tm));
+      if (c.card) markProposal(c.card, el);
+      toast(T('已记为发现', 'Recorded as a finding'));
+    },
+    close: function (box, c) {
+      var wb = c.wb || leafWb(), r = segVal(box, 'reason'), st = r ? r.getAttribute('data-st') : 'ok';
+      setState(wb, { k: st, zh: txt(r, 'zh'), en: txt(r, 'en') });
+      all('.tpx-hd .tpx-bt', wb).forEach(function (b) { if (b.getAttribute('data-act') === 'close') b.setAttribute('aria-disabled', 'true'); });
+      queue = [];
+      if (checked(box, 'export')) queue.push('export');
+      if (checked(box, 'case')) queue.push('case');
+      var extra = checked(box, 'feishu') ? T('，已发到飞书群', '; posted to the Feishu group') : '';
+      toast(T('话题已关闭', 'Topic closed') + ' · ' + esc(txt(r, lang())) + extra);
+      nextStep();
+    },
+    'export': function (box) {
+      var k = txt(segVal(box, 'kind'), lang());
+      toast(T('已导出', 'Exported') + ' ' + esc(k) + ' · eth0-no-address-2026-12-06.pdf');
+      nextStep();
+    },
+    'case': function () {
+      toast(T('已提交合并请求 !42 到团队仓库', 'Merge request !42 opened in the team repository'));
+      nextStep();
+    }
+  };
+  function PARENT_WB() { return $('.tpx-wb[data-tpx-wb="parent"]', F5); }
+  /* Findings: confirm, reject, filter */
+  function decideFinding(btn, ok) {
+    var fd = btn.closest('.tpx-fd'), chips = all('.f1 .tpx-k', fd), st = chips[chips.length - 1];
+    fd.classList.remove('prop');
+    if (ok) { st.className = 'tpx-k ok'; st.innerHTML = T('已确认', 'Confirmed'); }
+    else { fd.classList.add('rej'); st.className = 'tpx-k bad'; st.innerHTML = T('已否定', 'Rejected'); }
+    btn.closest('.ap').remove();
+    flash(fd);
+  }
+  function filterFindings(chip) {
+    var row = chip.parentNode, pane = row.closest('[data-sub-pane]'), i = all('.chip', row).indexOf(chip);
+    all('.chip', row).forEach(function (c) { c.classList.toggle('on', c === chip); });
+    var kind = ['', '事实', '假设', '结论', '决定'][i], shown = 0;
+    all('.tpx-fd', pane).forEach(function (fd) {
+      var k = fd.getAttribute('data-kind') || txt($('.f1 .tpx-k', fd), 'zh');
+      fd.hidden = !!kind && k !== kind;
+      if (!fd.hidden) shown++;
+    });
+    var empty = $('.tpx-empty', pane);
+    if (!empty) { empty = doc.createElement('div'); empty.className = 'tpx-empty'; pane.appendChild(empty); }
+    empty.innerHTML = T('没有' + kind, 'No ' + (['', 'facts', 'hypotheses', 'conclusions', 'decisions'][i]));
+    empty.hidden = shown > 0;
+  }
+
+  /* Evidence: open the source, jump from an E-number */
+  function openSource(go) {
+    if (go.classList.contains('off')) { toast(T('原文已按保留期清理，只剩这段摘录', 'The source was removed by retention; only this excerpt remains')); return; }
+    var e1 = go.parentNode, where = txt($('b', e1), lang()), range = txt($('b + span', e1), lang());
+    toast(T('打开', 'Open') + ' ' + esc(where) + (range ? ' · ' + esc(range) : ''));
+  }
+  function jumpEid(chip) {
+    if (!inF5(chip)) return false;
+    var id = chip.textContent.trim(), wb = leafWb();
+    if (wb.hidden) openTopic('leaf');
+    goSub(wb, 'ev');
+    var ev = all('[data-sub-pane="ev"] .tpx-ev', wb).filter(function (e) { return $('.tpx-eid', e).textContent.trim() === id; })[0];
+    if (ev) { ev.scrollIntoView({ block: 'nearest' }); flash(ev); }
+    return true;
+  }
+
+  /* Conversations and connections of a topic */
+  function openConv(btn) {
+    var row = btn.closest('.tpx-cv'), wb = row.closest('.tpx-wb'), n = row.getAttribute('data-ctab');
+    if (n !== null) {
+      var bar = $('.chat-tabs[data-tpx-side="' + wb.getAttribute('data-tpx-wb') + '"]', F5), tab = all('.ctab', bar)[+n];
+      if (tab) { tab.click(); flash(tab); return; }
+    }
+    toast(T('打开', 'Open') + ' ' + esc(txt($('.t', row), lang())));
+  }
+  function removeConv(btn) {
+    var row = btn.closest('.tpx-cv'), pane = row.closest('[data-sub-pane]'), wb = row.closest('.tpx-wb');
+    row.classList.add('gone');
+    bump(wb, pane.getAttribute('data-sub-pane'), -1);
+    toast(T('已移出话题，对话和记录本身还在', 'Removed from the topic; the chat and record are kept'));
+  }
+
+  /* Topic timeline filter */
+  function timelineChip(chip) {
+    chip.classList.toggle('on');
+    var tl = chip.closest('.tlv'), off = all('.flt .chip:not(.on)', tl).map(function (c) { return c.getAttribute('data-k'); });
+    var shown = 0;
+    all('.body .row', tl).forEach(function (r) {
+      var hide = off.indexOf(r.getAttribute('data-who')) >= 0 || off.indexOf(r.getAttribute('data-conn')) >= 0;
+      r.hidden = hide; if (!hide) shown++;
+    });
+    all('.body .day', tl).forEach(function (d) {
+      var any = false;
+      for (var n = d.nextElementSibling; n && !n.classList.contains('day'); n = n.nextElementSibling) if (!n.hidden) any = true;
+      d.hidden = !any;
+    });
+    var foot = $('.foot>span', tl); if (foot) foot.innerHTML = T('显示 ' + shown + ' 条，共 132 条', shown + ' shown of 132');
+  }
+  /* Parent topic: comparison table and common ground */
+  function cmpRow(cells, team) {
+    var tbody = $('.tpx-cmp tbody', PARENT_WB()), tr = doc.createElement('tr');
+    if (team) tr.className = 'team';
+    var src = $('tr' + (team ? '.team' : ':not(.team)') + ' td:first-child', tbody);
+    tr.innerHTML = '<td>' + src.innerHTML + '</td>' + cells.map(function (c) { return '<td' + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</td>'; }).join('');
+    tbody.appendChild(tr);
+    flash(tr); return tr;
+  }
+  function addTopicMenu(btn) {
+    openPop(btn, [{ html: '<span class="tpx-sd inv"></span>' + T('N60 风扇转速随温度跳变', 'N60 fan speed jumps with temperature'), run: function () {
+      cmpRow([['<span class="tagpill t-violet">帕西尼</span>'], ['N60-A1D1', 'mono'], ['Rev.C'], ['RTL8211F', 'mono same'], ['38.4.0', 'mono same'],
+        [T('风扇转速跳变', 'Fan speed jumps')], [T('未定', 'Open'), 'dim'], ['<span class="tpx-k run">' + T('排查中', 'Investigating') + '</span>']]);
+      bump(PARENT_WB(), 'kids', 1);
+      toast(T('已加入话题，对比表多了一行', 'Topic added to the table'));
+    } }]);
+  }
+  function addCaseMenu(btn) {
+    openPop(btn, [{ html: '2026-09-14-n1100-phy-eee', run: function () {
+      cmpRow([['—', 'dim'], ['<a href="#" data-host="2026-09-14-n1100-phy-eee">N1100</a>', 'mono'], ['Rev.B'], ['RTL8211F', 'mono same'], ['38.3.0', 'mono'],
+        [T('偶发掉线', 'Drops at times')], [T('关闭 EEE', 'EEE off')], ['<span class="tpx-k">' + T('已发布', 'Published') + '</span>']], true);
+      toast(T('已引用团队案例', 'Team case cited') + ' 2026-09-14-n1100-phy-eee');
+    } }]);
+  }
+  function hypCards() { return all('.tpx-cm[data-cm="hyp"]', F5); }
+  function decideCommon(ok) {
+    hypCards().forEach(function (c) {
+      var k = $('.h .tpx-k', c), ap = $('.ap', c);
+      if (ok) {
+        c.classList.add('ok'); k.className = 'tpx-k ok'; k.innerHTML = T('结论', 'Conclusion');
+        ap.innerHTML = '<span class="tpx-bt" data-act="backfill">' + T('回填到子话题', 'Copy to sub-topics') + '</span><span class="r">' + T('已回填 0 / 3', 'Copied 0 / 3') + '</span>';
+      } else {
+        c.style.opacity = '.55'; k.className = 'tpx-k bad'; k.innerHTML = T('已驳回', 'Rejected');
+        $('.tx', c).style.textDecoration = 'line-through'; ap.remove();
+      }
+      c.setAttribute('data-cm', ok ? 'ok' : 'no'); c.setAttribute('data-pair', 'common');
+      roles(c); flash(c);
+    });
+  }
+  function backfill(btn) {
+    var card = btn.closest('.tpx-cm');
+    var pair = card.getAttribute('data-pair');
+    (pair ? all('.tpx-cm[data-pair="' + pair + '"]', F5) : [card]).forEach(function (c) {
+      var b = $('[data-act="backfill"]', c), r = $('.ap .r', c);
+      if (b) b.setAttribute('aria-disabled', 'true');
+      if (r) r.innerHTML = T('已回填 3 / 3', 'Copied 3 / 3');
+    });
+    addFinding('con', $('.tx', card).innerHTML, [], true, T('上层话题 · 回填', 'Parent topic · copied'));
+    toast(T('已回填到 3 个子话题，在各自的发现里待确认', 'Copied to 3 sub-topics as findings to confirm'));
+  }
+  function toCmp() {
+    openTopic('parent'); goSub(PARENT_WB(), 'cmp');
+    var c = $('.tpx-wb[data-tpx-wb="parent"] .tpx-cm', F5); if (c) { c.scrollIntoView({ block: 'nearest' }); flash(c); }
+  }
+  function askCommon() {
+    var c = $('.tpx-side[data-tpx-side="parent"] .tpx-cm', F5);
+    if (c) { c.scrollIntoView({ block: 'nearest' }); flash(c); }
+    toast(T('已在对话“找共同点”里提问', 'Asked in the chat “Find common ground”'));
+  }
+  function openCase(a) { toast(T('打开团队案例', 'Open team case') + ' ' + esc(a.getAttribute('data-host'))); }
+  /* AI side: message actions, split menu, inline to-do card, proposed finding */
+  function splitMenu(btn, show) {
+    var m = $('.tpx-menu', btn.closest('.body')); if (!m) return;
+    m.hidden = show === undefined ? !m.hidden : !show;
+    btn.classList.toggle('on', !m.hidden);
+  }
+  function hideMenu(el) {
+    var body = el.closest('.body'), m = $('.tpx-menu', body), b = $('[data-act="split"]', body);
+    if (m) m.hidden = true; if (b) b.classList.remove('on');
+  }
+  function splitChat(it) {
+    hideMenu(it); newChat(leafWb());
+    toast(T('已另开对话，带入这条消息', 'New chat opened with this message'));
+  }
+  function splitTodo(it) {
+    hideMenu(it);
+    var c = $('.tpx-tdc', it.closest('.body')); c.hidden = false; flash(c);
+  }
+  function tdcOk(btn) {
+    var c = btn.closest('.tpx-tdc'), f = all('.fl .tpx-in', c);
+    var el = addTodo(f[0].innerHTML, T('依赖：', 'After: ') + txt($('.chipd', f[1]) || f[1], lang()).replace(/×$/, ''));
+    if (c.closest('[data-sub-pane]')) c.remove(); else c.hidden = true;
+    flash(el);
+    toast(T('已加入待办', 'Added to the to-dos'));
+  }
+  function tdcNo(btn) { var c = btn.closest('.tpx-tdc'); if (c.closest('[data-sub-pane]')) c.remove(); else c.hidden = true; }
+  function newTodoCard(btn) {
+    var pane = btn.closest('[data-sub-pane]'), src = $('.tpx-side[data-tpx-side="leaf"] .tpx-tdc', F5);
+    if (!src || $('.tpx-tdc', pane)) return;
+    var c = src.cloneNode(true); c.hidden = false;
+    pane.insertBefore(c, btn.closest('.tpx-sec').nextSibling);
+    roles(c); flash(c);
+  }
+  function markProposal(card, fd) {
+    var id = $('.fr .tpx-eid', fd);
+    $('.ap', card).outerHTML = '<span class="tpx-done">' + ICON_DONE + T('已记为发现', 'Recorded as a finding') + (id ? ' · ' + id.outerHTML : '') + '</span>';
+  }
+  function pfOk(btn) {
+    var card = btn.closest('.tpx-pf');
+    var id = addEvidence('<b>COM5</b><span>ethtool -d eth0 · ' + T('2 次', '2 reads') + '</span>', 'BMSR 0x7949 → 0x7949 · Link Status 0');
+    var tx = $('.tx', card).cloneNode(true), k = $('.tpx-k', tx); if (k) k.remove();
+    var fd = addFinding('fact', tx.innerHTML.trim(), [id], false, T('AI 提议 · 我确认', 'Proposed by AI · confirmed by me'));
+    markProposal(card, fd);
+    toast(T('已记为发现，证据固定为', 'Recorded as a finding; evidence pinned as') + ' ' + id);
+  }
+  function pfNo(btn) { btn.closest('.tpx-pf').hidden = true; toast(T('已忽略', 'Ignored')); }
+
+  /* Figure 30: customer tags, egress rule, projects; model menu */
+  var EG = [['任何端点', 'Any endpoint', ''], ['只用私有端点', 'Private endpoints only', 'prv'], ['不用 AI', 'No AI', 'no']];
+  function egHtml(i) { return '<span class="tpx-eg ' + EG[i][2] + '">' + T(EG[i][0], EG[i][1]) + '</span>'; }
+  function tagRow(tr) {
+    var tt = tr.closest('table'), ed = tt.parentNode.querySelector('.tpx-ed');
+    all('tbody tr', tt).forEach(function (r) { r.classList.toggle('on', r === tr); });
+    var pill = $('[data-f="tag"]', ed); pill.outerHTML = $('.tagpill', tr).outerHTML.replace('class="tagpill', 'data-f="tag" class="tagpill');
+    var v = +tr.getAttribute('data-eg');
+    all('[data-f="eg"]>span', ed).forEach(function (s) { s.classList.toggle('on', +s.getAttribute('data-eg') === v); });
+    renderProjects(ed, tr);
+  }
+  function parentOf(tr) { var p = tr; while (p && p.classList.contains('sub')) p = p.previousElementSibling; return p; }
+  function renderProjects(ed, tr) {
+    var top = parentOf(tr), list = [];
+    for (var n = top.nextElementSibling; n && n.classList.contains('sub'); n = n.nextElementSibling) list.push(n);
+    all('.ph', ed).forEach(function (p) { p.remove(); });
+    var add = $('[data-act="addproj"]', ed).parentNode;
+    list.forEach(function (r) {
+      var d = doc.createElement('div'); d.className = 'ph';
+      d.innerHTML = $('.tagpill', r).outerHTML + '<span class="r">' + egHtml(+r.getAttribute('data-eg')) + '</span>';
+      add.parentNode.insertBefore(d, add);
+    });
+    add.hidden = tr.classList.contains('sub');
+  }
+  function egPick(span) {
+    var ed = span.closest('.tpx-ed'), tr = $('tbody tr.on', ed.parentNode), v = +span.getAttribute('data-eg');
+    if (tr.classList.contains('sub') && v < +parentOf(tr).getAttribute('data-eg')) {
+      toast(T('项目只能比客户更严', 'A project can only be stricter than its customer')); flash(span); return;
+    }
+    all(':scope>span', span.parentNode).forEach(function (s) { s.classList.toggle('on', s === span); });
+    tr.setAttribute('data-eg', v); tr.cells[1].innerHTML = egHtml(v);
+    if (!tr.classList.contains('sub')) {
+      for (var n = tr.nextElementSibling; n && n.classList.contains('sub'); n = n.nextElementSibling) {
+        if (+n.getAttribute('data-eg') < v) { n.setAttribute('data-eg', v); n.cells[1].innerHTML = egHtml(v); flash(n.cells[1]); }
+      }
+    }
+    renderProjects(ed, tr); flash(tr.cells[1]);
+  }
+  function addProject(btn) {
+    var ed = btn.closest('.tpx-ed'), tr = $('tbody tr.on', ed.parentNode), top = parentOf(tr), last = top;
+    while (last.nextElementSibling && last.nextElementSibling.classList.contains('sub')) last = last.nextElementSibling;
+    var n = doc.createElement('tr'), name = top.getAttribute('data-tag') + ' / ' + (lang() === 'en' ? 'New project' : '新项目');
+    n.className = 'sub'; n.setAttribute('data-tag', name); n.setAttribute('data-eg', top.getAttribute('data-eg'));
+    var pill = $('.tagpill', top).cloneNode(true); pill.textContent = name;
+    n.innerHTML = '<td>' + pill.outerHTML + '</td><td>' + egHtml(+top.getAttribute('data-eg')) + '</td><td class="n">0</td><td class="n">0</td>';
+    last.parentNode.insertBefore(n, last.nextSibling);
+    renderProjects(ed, tr); flash(n);
+  }
+  function pickModel(it) {
+    if (it.classList.contains('off')) { toast(T('星海图只用私有端点', '星海图 uses private endpoints only')); flash(it); return; }
+    all('.it', it.parentNode).forEach(function (x) { x.classList.toggle('on', x === it); });
+  }
+  /* Roles, keyboard and language for what this script adds */
+  var BTNS = '.tpx-mode>span,.tpx-tp,.tpx-tw,.tpx-bt,.tpx-vt>span,.tpx-ev .go,.tpx-cv .ac>span,.tpx-eid,.tpx-pk .r,.tpx-seg>span,' +
+    '.tpx-in .x,.tpx-in .add,.tpx-ed .add,.tpx-menu .it,.tpx-mm .it,.tpx-tt tbody tr,.tpx-card .more,.tpx-flt .chip,.tlv.tpx-tl .flt .chip';
+  function roles(root) {
+    all(BTNS, root).forEach(function (el) {
+      if (el.hasAttribute('role') || /^(BUTTON|A|INPUT|SELECT)$/.test(el.tagName)) return;
+      var tab = el.matches('.tpx-mode>span,.tpx-vt>span');
+      el.setAttribute('role', tab ? 'tab' : 'button'); el.tabIndex = 0;
+      if (tab) el.setAttribute('aria-selected', el.classList.contains('on'));
+    });
+  }
+  function localize(root) {
+    var en = lang() === 'en';
+    all('[data-ph-zh]', root).forEach(function (i) { i.placeholder = en ? i.getAttribute('data-ph-en') : i.getAttribute('data-ph-zh'); });
+    all('option[data-zh]', root).forEach(function (o) { o.textContent = en ? o.getAttribute('data-en') : o.getAttribute('data-zh'); });
+  }
+
+  /* One table from data-act to its handler */
+  var ACTS = {
+    fold: fold, newtopic: function () { openDlg('new'); }, newchat: function (b) { newChat(b.closest('.tpx-wb')); },
+    state: stateMenu, close: function (b) { openDlg('close', { wb: b.closest('.tpx-wb') }); },
+    start: startMenu, newtodo: newTodoCard, fdok: function (b) { decideFinding(b, true); }, fdno: function (b) { decideFinding(b, false); },
+    fk: filterFindings, open: openSource, cvopen: openConv, cvout: removeConv, openleaf: function () { openTopic('leaf'); },
+    tlc: timelineChip, tlexp: function () { openDlg('export'); },
+    addtopic: addTopicMenu, addcase: addCaseMenu, common: askCommon,
+    cmok: function () { decideCommon(true); }, cmno: function () { decideCommon(false); }, backfill: backfill, tocmp: toCmp,
+    file: function () { openDlg('file'); }, pin: function () { openDlg('pin'); },
+    finding: function (b) { openDlg('finding', { card: b.closest('.tpx-pf') }); },
+    split: function (b) { splitMenu(b); }, splitchat: splitChat, splittodo: splitTodo,
+    splittopic: function (b) { hideMenu(b); openDlg('split'); },
+    tdcok: tdcOk, tdcno: tdcNo, pfok: pfOk, pfno: pfNo,
+    dlgok: dlgOk, dlgskip: dlgSkip, adddev: addChip, addev: addChip, addproj: addProject, mdl: pickModel
+  };
+  function route(t, e) {
+    var c;
+    if ((c = t.closest('.tpx-pop'))) return true;
+    if ((c = t.closest('.tpx-mode>span'))) { setMode(c.getAttribute('data-tpx')); return true; }
+    if ((c = t.closest('.tpx-tw'))) { fold(c); return true; }
+    if ((c = t.closest('[data-act]')) && !/^(SELECT|INPUT|TEXTAREA)$/.test(c.tagName)) {
+      var f = ACTS[c.getAttribute('data-act')];
+      if (f && c.getAttribute('aria-disabled') !== 'true') { f(c, e); return true; }
+      if (f) return true;
+    }
+    if ((c = t.closest('.tpx-cmp a[href="#"]'))) { e.preventDefault(); openCase(c); return true; }
+    if ((c = t.closest('.tpx-eid')) && !t.closest('label')) { return jumpEid(c); }
+    if ((c = t.closest('.tpx-tp'))) { clickRow(c); return true; }
+    if ((c = t.closest('.tpx-vt>span'))) { subTab(c); return true; }
+    if ((c = t.closest('[data-go]'))) { goSub(c.closest('.tpx-wb'), c.getAttribute('data-go')); return true; }
+    if ((c = t.closest('.tpx-seg>span'))) { seg(c); return true; }
+    if ((c = t.closest('.tpx-pk .r')) && !c.classList.contains('new')) { pickRow(c); return true; }
+    if ((c = t.closest('.tpx-in .chipd .x'))) { c.parentNode.remove(); return true; }
+    if ((c = t.closest('.tpx-tt tbody tr'))) { tagRow(c); return true; }
+    if ((c = t.closest('.chat-tabs[data-tpx-side] .ctab-add'))) { newChat(null); return true; }
+    return false;
+  }
+  /* Wiring */
+  doc.addEventListener('click', function (e) {
+    var t = e.target; if (!t.closest) return;
+    if (pop && !t.closest('.tpx-pop')) closePop();
+    pendingSync = inF5(t) && !!t.closest('.tabs');
+    if (route(t, e)) e.stopImmediatePropagation();
+  });
+  doc.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('select[data-act="cust"]')) filterList(); });
+  doc.addEventListener('input', function (e) {
+    var t = e.target; if (!t.matches) return;
+    if (t.matches('input[data-act="q"]')) filterList();
+    else if (t.matches('input[data-act="pkq"]')) filterPicker(t);
+  });
+  doc.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
+  // Close on a wheel the person turns; focus restore after a dialog scrolls the page by itself
+  addEventListener('wheel', function (e) { if (pop && !pop.contains(e.target)) closePop(); }, { passive: true });
+  function init() {
+    var h = all('h1').filter(function (x) { return /^图 5\s/.test(x.textContent); })[0];
+    F5 = h && h.nextElementSibling;
+    while (F5 && !/\bwindow\b/.test(F5.className)) F5 = F5.nextElementSibling;
+    if (!F5 || !$('.tpx-mode', F5)) return;
+    LEAF_TAB = $('.tab[data-tpx-tab="leaf"]', F5); PARENT_TAB = $('.tab[data-tpx-tab="parent"]', F5);
+    // Everything in the AI column that belongs to device mode
+    var side = $('.col.sidebar', F5), conv = $('.conv', side);
+    $('.chat-tabs:not([data-tpx-side])', side).setAttribute('data-tpx-side', 'dev');
+    Array.prototype.forEach.call(conv.children, function (c) {
+      if (!c.hasAttribute('data-tpx-side') && !c.classList.contains('composer')) c.setAttribute('data-tpx-side', 'dev');
+    });
+    roles(doc); localize(doc);
+    all('.tlv.tpx-tl .flt .chip:not(.on)', F5).forEach(function (c) { c.classList.add('on'); timelineChip(c); });
+    new MutationObserver(function () { localize(doc); }).observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    // Runs after the figure 5 tab code: put panes and the AI side in line with the active tab
+    doc.addEventListener('click', function () { if (pendingSync) { pendingSync = false; sync(); } });
+  }
+  addEventListener('DOMContentLoaded', init);
+})();
+</script>
+
 <style id="proto-interactions-css">
 /* Prototype interactions: hover/active/focus states, overlays, toasts. Static figures render the same without scripts. */
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -3654,11 +5057,24 @@ button:disabled{opacity:.6}
   function setMode(pm) {
     pick(pm, 'on');
   }
+  // Figure 5 feedback: one of four results plus a separate key-step flag; reasons only for partial or
+  // not resolved, the note once a result or the flag is set (ui/src/ai/FeedbackBar.tsx)
   function feedback(b) {
-    var was = b.classList.contains('on');
-    $$('.fbtn', b.parentElement).forEach(function (x) { x.classList.remove('on'); });
+    var row = b.parentElement, was = b.classList.contains('on');
+    if (!b.classList.contains('key')) $$('.fbtn:not(.key)', row).forEach(function (x) { x.classList.remove('on'); });
     b.classList.toggle('on', !was);
+    $$('.fbtn', row).forEach(function (x) { x.setAttribute('aria-pressed', x.classList.contains('on')); });
+    feedbackParts(row);
   }
+  function feedbackParts(row) {
+    var any = !!$('.fbtn.on', row), why = !!$('.fbtn.r-partial.on,.fbtn.r-none.on', row);
+    $$('.fb-rs', row).forEach(function (x) { x.hidden = !why; });
+    $$('.fb-nt', row).forEach(function (x) { x.hidden = !any; });
+  }
+  doc.addEventListener('input', function (e) {
+    var i = e.target; if (!i.closest || !i.closest('.feedback .fnote')) return;
+    $('.cnt', i.parentNode).textContent = Array.from(i.value).length + '/200';
+  });
 
   /* Cards with an answer: approval, permission, memory and question cards */
   var CARD = '.ask-card,.approval,.memory-toast,.wsx .tc.ask,.agl .dp,.plg .st.wait .sc';
@@ -3777,7 +5193,8 @@ button:disabled{opacity:.6}
     }
   });
   addEventListener('DOMContentLoaded', function () { bootstrap(doc); });
-
+  // Shared with topic-js (figure 5 topic mode, figures 28 to 31)
+  window.SRX = { figWindow: figWindow, openOverlay: openOverlay, closeOverlay: closeOverlay, toast: toast, T: T, flash: flash, bootstrap: bootstrap };
 
 })();
 </script>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>欢迎页对话历史入口 — 原型对比</title>
+<style>
+:root {
+  --bg: #1a1b26; --panel: #24253a; --raised: #2a2b40;
+  --line: #3a3b55; --fg: #c0c4d8; --muted: #787c94;
+  --accent: #5b8eff; --accent-dim: rgba(91,142,255,0.12);
+  --purple: #b48eff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 13px/1.5 system-ui, sans-serif; background: #111; color: var(--fg); padding: 24px; }
+h1 { font-size: 14px; color: var(--accent); margin: 24px 0 12px; }
+h1:first-child { margin-top: 0; }
+.wrap { display: flex; gap: 32px; flex-wrap: wrap; }
+.frame { width: 720px; background: var(--bg); border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
+.sidebar { width: 140px; background: var(--panel); border-right: 1px solid var(--line); padding: 8px 0; font-size: 11px; flex-shrink: 0; }
+.sb-item { padding: 5px 12px; color: var(--fg); }
+.sb-item--dim { color: var(--muted); font-size: 10px; }
+.main { flex: 1; padding: 28px 32px; display: flex; flex-direction: column; align-items: center; }
+.hero { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.logo { width: 44px; height: 44px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 22px; }
+.hero h2 { font-size: 18px; }
+.hero p { font-size: 11px; color: var(--muted); }
+.cards { display: flex; gap: 10px; margin-bottom: 20px; }
+.card { padding: 10px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; font-size: 11px; text-align: center; min-width: 100px; }
+.card--pri { border-color: var(--accent); color: var(--accent); }
+.search { width: 320px; padding: 6px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; margin-bottom: 16px; text-align: center; }
+.recent-title { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.recent-row { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; margin: 0 4px 4px 0; }
+.kind { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: rgba(91,142,255,.12); color: var(--accent); }
+.shortcuts { margin-top: 12px; font-size: 11px; color: var(--muted); display: flex; gap: 16px; }
+.shortcuts kbd { padding: 1px 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 3px; font-size: 10px; }
+
+/* New: history button */
+.hist-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: var(--raised); border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 11px; cursor: pointer; margin-top: 8px; }
+.hist-btn .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--purple); }
+
+/* New: embedded conversation list */
+.conv-section { width: 100%; max-width: 440px; margin-top: 16px; }
+.conv-title { font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.conv-title .more { margin-left: auto; color: var(--accent); font-weight: 400; font-size: 11px; }
+.conv-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--raised); border-radius: 5px; margin-bottom: 3px; font-size: 11px; }
+.conv-row .model { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: rgba(180,142,255,.12); color: var(--purple); }
+.conv-row .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+.conv-row .device { color: var(--muted); font-size: 10px; }
+.conv-row .time { color: var(--muted); font-size: 10px; flex-shrink: 0; }
+
+.note { margin-top: 12px; padding: 10px; background: var(--raised); border-radius: 6px; font-size: 11px; color: var(--muted); line-height: 1.6; max-width: 720px; }
+.note strong { color: var(--fg); }
+
+/* Right panel mockup */
+.with-panel { display: flex; }
+.with-panel .main { flex: 1; }
+.rpanel { width: 280px; border-left: 1px solid var(--line); background: var(--panel); padding: 12px; font-size: 11px; flex-shrink: 0; }
+.rpanel h3 { font-size: 12px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+.rpanel .close { color: var(--muted); cursor: pointer; font-size: 14px; }
+.rpanel .search-box { width: 100%; padding: 4px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; color: var(--fg); font-size: 11px; margin-bottom: 8px; }
+.rpanel .tabs { display: flex; gap: 12px; margin-bottom: 8px; font-size: 11px; }
+.rpanel .tabs span { color: var(--muted); }
+.rpanel .tabs span.active { color: var(--accent); }
+.rpanel .conv { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.rpanel .conv .t { color: var(--accent); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rpanel .conv .meta { color: var(--muted); font-size: 10px; }
+</style>
+</head>
+<body>
+
+<h1>方案 A：欢迎页加"对话历史"按钮，点击打开右侧面板</h1>
+<div class="wrap">
+<div class="frame with-panel">
+  <div class="sidebar">
+    <div class="sb-item">新建会话</div><div class="sb-item">设备</div>
+    <div class="sb-item--dim" style="padding:8px 12px 2px;">设备</div>
+    <div class="sb-item">N100</div><div class="sb-item">N210</div>
+  </div>
+  <div class="main">
+    <div class="hero"><div class="logo">&gt;</div><div><h2>Serux</h2><p>灵境 FAE AI 应用工作台 · v0.3.1</p></div></div>
+    <div class="cards">
+      <div class="card card--pri">新建串口</div><div class="card">新建 SSH</div><div class="card">本机终端</div>
+    </div>
+    <div class="search">搜索设备或最近会话</div>
+    <div class="recent-title">最近会话</div>
+    <div><span class="recent-row"><span class="kind">COM</span>N210 · 12/6</span><span class="recent-row"><span class="kind">COM</span>AGX · 12/4</span><span class="recent-row"><span class="kind">SSH</span>N1100 · 12/4</span></div>
+    <button class="hist-btn"><span class="dot"></span>对话历史</button>
+    <div class="shortcuts"><span><kbd>Ctrl+K</kbd> 命令面板</span><span><kbd>Ctrl+T</kbd> 新建会话</span></div>
+  </div>
+  <div class="rpanel">
+    <h3>对话历史 <span class="close">×</span></h3>
+    <input class="search-box" placeholder="搜索对话" />
+    <div class="tabs"><span>当前设备</span> <span class="active">全部</span></div>
+    <div class="conv"><div class="t">查下这块板子当前的系统状态是否正常...</div><div class="meta">1 天前 · N210</div></div>
+    <div class="conv"><div class="t">查下这块板子接显示器为什么黑屏</div><div class="meta">1 天前 · N210</div></div>
+    <div class="conv"><div class="t">检查下这块板子的系统环境是否正常</div><div class="meta">2 天前 · N100</div></div>
+    <div class="conv"><div class="t">查下这台设备的网卡型号</div><div class="meta">3 天前 · T40</div></div>
+    <div class="conv"><div class="t">ps aux | grep wpa_supplicant...</div><div class="meta">3 天前 · N60</div></div>
+    <div class="conv"><div class="t">帮我查下这台机器的网络是怎么配置的</div><div class="meta">3 天前 · N1100</div></div>
+    <div class="conv"><div class="t">当前的文件权限是多少</div><div class="meta">3 天前 · N210</div></div>
+    <div class="conv"><div class="t">br0 是怎么配置的？ap0 又是怎么配置的？</div><div class="meta">3 天前 · AGX</div></div>
+  </div>
+</div>
+<div class="note">
+<strong>方案 A</strong>：在最近会话下面加一个"对话历史"按钮。点击后打开右侧已有的对话历史面板（和你截图里一样的那个）。面板支持搜索、设备筛选、完整列表。按钮旁边可以显示对话总数。
+</div>
+</div>
+
+<h1>方案 B：欢迎页嵌入最近对话 + "查看全部"打开面板</h1>
+<div class="wrap">
+<div class="frame with-panel" style="min-height:400px;">
+  <div class="sidebar">
+    <div class="sb-item">新建会话</div><div class="sb-item">设备</div>
+    <div class="sb-item--dim" style="padding:8px 12px 2px;">设备</div>
+    <div class="sb-item">N100</div><div class="sb-item">N210</div>
+  </div>
+  <div class="main">
+    <div class="hero"><div class="logo">&gt;</div><div><h2>Serux</h2><p>灵境 FAE AI 应用工作台 · v0.3.1</p></div></div>
+    <div class="cards">
+      <div class="card card--pri">新建串口</div><div class="card">新建 SSH</div><div class="card">本机终端</div>
+    </div>
+    <div class="search">搜索设备或最近会话</div>
+    <div class="recent-title">最近会话</div>
+    <div style="margin-bottom:8px;"><span class="recent-row"><span class="kind">COM</span>N210 · 12/6</span><span class="recent-row"><span class="kind">COM</span>AGX · 12/4</span><span class="recent-row"><span class="kind">SSH</span>N1100 · 12/4</span></div>
+    <div class="conv-section">
+      <div class="conv-title"><span class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--purple);display:inline-block;"></span>最近对话<span class="more">查看全部 →</span></div>
+      <div class="conv-row"><span class="model">Opus</span><span class="title">查下这块板子当前的系统状态是否正常</span><span class="device">N210</span><span class="time">1天前</span></div>
+      <div class="conv-row"><span class="model">Haiku</span><span class="title">查下这块板子接显示器为什么黑屏</span><span class="device">N210</span><span class="time">1天前</span></div>
+      <div class="conv-row"><span class="model">GPT</span><span class="title">检查下这块板子的系统环境是否正常</span><span class="device">N100</span><span class="time">2天前</span></div>
+      <div class="conv-row"><span class="model">DS</span><span class="title">查下这台设备的网卡型号</span><span class="device">T40</span><span class="time">3天前</span></div>
+      <div class="conv-row"><span class="model">GPT</span><span class="title">帮我查下这台机器的网络是怎么配置的</span><span class="device">N1100</span><span class="time">3天前</span></div>
+    </div>
+    <div class="shortcuts"><span><kbd>Ctrl+K</kbd> 命令面板</span><span><kbd>Ctrl+T</kbd> 新建会话</span></div>
+  </div>
+</div>
+<div class="note">
+<strong>方案 B</strong>：在最近会话下面直接嵌入最近 5 条对话，每行显示模型、标题、设备、时间。"查看全部 →"点击后打开右侧面板查看完整列表。信息密度更高，不用额外点一下就能看到最近在查什么。
+</div>
+</div>
+
+</body>
+</html>

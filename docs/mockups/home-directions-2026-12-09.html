@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="zh" data-theme="dark" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="google" content="notranslate" />
+<title>主页：九个方向</title>
+<style>
+/* Theme variables copied from ui/src/theme/tokens.css; frames scope them by data-theme. */
+.frame[data-theme="dark"],:root{color-scheme:dark;--srx-bg-base:#0a0c10;--srx-bg-panel:#161922;--srx-bg-raised:#1b1f2a;--srx-bg-sunken:#20252f;--srx-line:#262b38;--srx-fg-primary:#d6d9e0;--srx-fg-muted:#8a91a3;--srx-accent-primary:#5aa1ff;--srx-accent-on:#04101f;--srx-kind-local:#b088ff;--srx-sb-cpu:#d95926;--srx-sb-gpu:#b088ff;--srx-sb-ram:#199e70;--srx-win-close-bg:#c83030;--srx-win-close-fg:#fff;--srx-term-bg:#05070a;--srx-term-fg:#dcdfe4;--srx-term-cursor:#7cc4ff;--srx-shadow-lg:0 20px 60px rgb(0 0 0/55%)}
+.frame[data-theme="light"]{color-scheme:light;--srx-bg-base:#f6f7fb;--srx-bg-panel:#fff;--srx-bg-raised:#f0f2f8;--srx-bg-sunken:#e6eaf3;--srx-line:#d8dde7;--srx-fg-primary:#1a1d24;--srx-fg-muted:#5c6573;--srx-accent-primary:#1a62cf;--srx-accent-on:#fff;--srx-kind-local:#6940d6;--srx-sb-cpu:#d95926;--srx-sb-gpu:#6940d6;--srx-sb-ram:#14946a;--srx-win-close-bg:#c83030;--srx-win-close-fg:#fff;--srx-term-bg:#f8f9fb;--srx-term-fg:#1a1d24;--srx-term-cursor:#1a62cf;--srx-shadow-lg:0 24px 56px -16px rgb(30 41 59/28%)}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0a0c10;color:#d6d9e0;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+/* ---- page chrome (not part of the proposal) ---- */
+main{max-width:1560px;margin:0 auto;padding:22px 24px 40px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:18px;margin:0}
+.top button{font:inherit;color:#d6d9e0;background:#161922;border:1px solid #262b38;border-radius:4px;padding:3px 12px;cursor:pointer}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.round{grid-column:1/-1;margin:10px 0 0;font-size:13px;font-weight:600;color:#8a91a3;border-top:1px solid #262b38;padding-top:12px}
+.round:first-child{border:0;padding:0;margin:0}
+.col h2{font-size:15px;margin:0 0 2px;display:flex;gap:8px;align-items:center}
+.col h2 b{color:#5aa1ff}
+.col .one{margin:0 0 6px;color:#d6d9e0}
+.col .why{margin:0 0 12px;padding:0;list-style:none;color:#8a91a3;font-size:12.5px}
+.col .why li{margin:1px 0}
+.badge{font-size:11px;color:#04101f;background:#5aa1ff;border-radius:3px;padding:1px 6px}
+.slot{margin-bottom:12px}
+.slot small{display:block;color:#8a91a3;margin-bottom:3px;font-size:11.5px}
+.fw{width:calc(var(--fw)*var(--s));height:calc(var(--fh)*var(--s));overflow:hidden;border:1px solid #262b38;border-radius:4px}
+.fw .frame{transform:scale(var(--s));transform-origin:0 0}
+body.solo main{padding:0;max-width:none}
+body.solo .top,body.solo .round,body.solo .col>*:not(.slots),body.solo .cols>.col:not(.pick){display:none}
+body.solo .col.pick{display:block}
+body.solo .slot{display:none;margin:0}
+body.solo .slot.pick{display:block}
+body.solo .slot small{display:none}
+body.solo .fw{border:0;border-radius:0}
+body.solo .cols{display:block}
+/* ---- window frame, 1280x800 by default ---- */
+.frame{--fw:1280px;--fh:800px;width:var(--fw);height:var(--fh);display:flex;flex-direction:column;overflow:hidden;background:var(--srx-bg-base);color:var(--srx-fg-primary);font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.frame .mono,.frame kbd,.frame code{font-family:"Cascadia Mono",Consolas,monospace}
+.tb{flex:none;height:32px;display:flex;align-items:center;justify-content:space-between;padding-left:12px;background:var(--srx-bg-panel);border-bottom:1px solid var(--srx-line);font-size:12px}
+.tb span:first-child{display:flex;gap:8px;align-items:center}
+.tb .wb{display:flex;height:100%}
+.tb .wb i{width:46px;display:grid;place-items:center;color:var(--srx-fg-muted);font-style:normal}
+.tb .wb i:last-child:hover{background:var(--srx-win-close-bg)}
+.sbar{flex:none;height:24px;display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 12px;background:var(--srx-bg-panel);border-top:1px solid var(--srx-line);font-size:11.5px;color:var(--srx-fg-muted)}
+.sbar b{font-weight:400}
+.sbar .cpu{color:var(--srx-sb-cpu)}.sbar .gpu{color:var(--srx-sb-gpu)}.sbar .ram{color:var(--srx-sb-ram)}
+.sbar .l{margin-right:auto}
+/* The home page, as in shell.css: term-bg ground, content block centred with margin:auto. */
+.home{flex:1;min-height:0;overflow:auto;display:flex;padding:24px;background:var(--srx-term-bg)}
+.home .inner{margin:auto;width:100%}
+.ic{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.home button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+kbd{font-size:11px;color:var(--srx-fg-muted);background:var(--srx-bg-raised);border:1px solid var(--srx-line);border-radius:4px;padding:1px 6px}
+.cur{display:inline-block;width:8px;height:15px;background:var(--srx-term-cursor);vertical-align:-3px;animation:b 1.2s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cur{animation:none}}
+/* ---- A: terminal line. The page is an unstarted terminal; the cursor already waits on the search line. ---- */
+.A .inner{max-width:600px}
+.A .brand{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.A .brand .t{font-size:24px;font-weight:600;letter-spacing:.5px;line-height:1.2}
+.A .brand .s{font-size:12px;color:var(--srx-fg-muted)}
+.A .ps{display:flex;align-items:center;gap:10px;height:42px;padding:0 4px;border-bottom:1px solid var(--srx-line);font:14px "Cascadia Mono",Consolas,monospace;margin-bottom:18px}
+.A .ps .p{color:var(--srx-accent-primary);font-weight:700}
+.A .ps .ph{color:var(--srx-fg-muted);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+.A .ps .cur{margin-right:-4px}
+.A .acts{display:grid;gap:2px;margin-bottom:26px}
+.A .act{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border:0;border-left:2px solid transparent;border-radius:0 6px 6px 0;background:none}
+.A .act:hover,.A .act.on{background:color-mix(in srgb,var(--srx-accent-primary) 12%,transparent);border-left-color:var(--srx-accent-primary)}
+.A .act .ic{font-size:17px;color:var(--srx-accent-primary)}
+.A .act.local .ic{color:var(--srx-kind-local)}
+.A .act kbd{margin-left:auto}
+.A .lab{font-size:12px;color:var(--srx-fg-muted);margin:0 0 6px 12px}
+.A .rec{display:grid;margin-bottom:26px}
+.A .row{display:grid;grid-template-columns:20px 1fr 52px 96px;align-items:center;gap:10px;height:32px;padding:0 12px;border:0;border-radius:6px;background:none;width:100%}
+.A .row:hover{background:var(--srx-bg-raised)}
+.A .row .ic{font-size:15px;color:var(--srx-fg-muted)}
+.A .row .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary)}
+.A .row .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);text-align:right}
+.A .hints{display:flex;gap:20px;padding-left:12px;color:var(--srx-fg-muted);font-size:12px}
+.A .hints kbd{margin-right:5px}
+/* ---- B: three doors. Start actions become the page's three large targets. ---- */
+.B .inner{max-width:880px;display:grid;gap:28px}
+.B .brand{display:flex;align-items:center;justify-content:center;gap:12px}
+.B .brand .t{font-size:20px;font-weight:600;letter-spacing:.5px}
+.B .brand .s{font-size:12px;color:var(--srx-fg-muted)}
+.B .srch{display:flex;align-items:center;gap:8px;height:38px;width:100%;max-width:520px;margin:0 auto;padding:0 12px;background:var(--srx-bg-base);border:1px solid var(--edge);border-radius:8px;color:var(--srx-fg-muted)}
+.B .srch .ic{font-size:15px}
+.B .doors{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.B .door{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:150px;border:1px solid var(--edge);border-radius:12px;background:var(--srx-bg-panel);font-size:14px}
+.B .door:hover{border-color:var(--srx-accent-primary)}
+.B .door .tile{display:grid;place-items:center;width:52px;height:52px;border-radius:12px;color:var(--srx-accent-primary);background:color-mix(in srgb,var(--srx-accent-primary) 14%,transparent)}
+.B .door.local .tile{color:var(--srx-kind-local);background:color-mix(in srgb,var(--srx-kind-local) 14%,transparent)}
+.B .door .tile .ic{font-size:26px}
+.B .door.main{border-color:var(--srx-accent-primary)}
+.B .lab{font-size:12px;color:var(--srx-fg-muted);margin:0 0 8px 2px}
+.B .rec{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.B .row{display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border:1px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--srx-fg-primary) 4%,transparent);width:100%}
+.B .row:hover{border-color:var(--srx-line);background:color-mix(in srgb,var(--srx-fg-primary) 8%,transparent)}
+.B .row .ic{font-size:15px;color:var(--srx-accent-primary)}
+.B .row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.B .row .tm{font-size:12px;color:var(--srx-fg-muted);white-space:nowrap}
+.B .hints{display:flex;justify-content:center;gap:22px;color:var(--srx-fg-muted);font-size:12px}
+.B .hints kbd{margin-right:5px}
+/* ---- C: one panel. Search, starts and recents live in a single keyboard-driven list. ---- */
+.C .inner{max-width:620px;display:grid;gap:18px}
+.C .brand{display:flex;align-items:center;justify-content:center;gap:10px}
+.C .brand .t{font-size:18px;font-weight:600;letter-spacing:.5px}
+.C .brand .s{font-size:12px;color:var(--srx-fg-muted);margin-left:4px}
+.C .panel{background:var(--srx-bg-panel);border:1px solid var(--edge);border-radius:12px;box-shadow:var(--srx-shadow-lg);overflow:hidden}
+.C .srch{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-bottom:1px solid var(--edge);color:var(--srx-fg-muted)}
+.C .srch .ic{font-size:16px}
+.C .srch kbd{margin-left:auto}
+.C .grp{padding:8px 8px 6px}
+.C .grp+.grp{border-top:1px solid var(--edge)}
+.C .lab{font-size:11.5px;color:var(--srx-fg-muted);padding:4px 10px 4px}
+.C .it{display:flex;align-items:center;gap:12px;height:36px;padding:0 10px;border:0;border-radius:6px;background:none;width:100%}
+.C .it:hover,.C .it.on{background:var(--srx-bg-raised)}
+.C .it.on{box-shadow:inset 2px 0 0 var(--srx-accent-primary)}
+.C .it .ic{font-size:16px;color:var(--srx-accent-primary)}
+.C .it.local .ic{color:var(--srx-kind-local)}
+.C .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.C .it .ty{font-size:11px;color:var(--srx-fg-muted);border:1px solid var(--srx-line);border-radius:4px;padding:0 6px;line-height:17px}
+.C .it .tm{font-size:12px;color:var(--srx-fg-muted);width:92px;text-align:right}
+.C .it kbd{margin-left:auto}
+.C .hints{display:flex;justify-content:center;gap:22px;color:var(--srx-fg-muted);font-size:12px}
+.C .hints kbd{margin-right:5px}
+/* Edge colour for cards and panels: the plain line in dark, line pulled toward muted text in light (derived from tokens only). */
+.frame{--edge:var(--srx-line)}
+.frame[data-theme="light"]{--edge:color-mix(in srgb,var(--srx-fg-muted) 55%,var(--srx-line))}
+/* ---- D: A's search line on top, B's three cards, A's one-row table. Brand 64px centred. ---- */
+.D .inner{max-width:760px;display:grid;gap:18px}
+.D .brand{display:grid;justify-items:center;gap:6px;text-align:center}
+.D .brand .t{font-size:26px;font-weight:600;letter-spacing:.5px;line-height:1.2}
+.D .brand .s{font-size:12px;color:var(--srx-fg-muted)}
+.D .ps{display:flex;align-items:center;gap:10px;height:40px;padding:0 4px;border-bottom:1px solid var(--edge);font:14px "Cascadia Mono",Consolas,monospace}
+.D .ps .p{color:var(--srx-accent-primary);font-weight:700}
+.D .ps .cur{margin-right:-4px}
+.D .ps .ph{color:var(--srx-fg-muted);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+.D .doors{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.D .door{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:112px;border:1px solid var(--edge);border-radius:10px;background:var(--srx-bg-panel);font-size:14px}
+.D .door:hover,.D .door.main{border-color:var(--srx-accent-primary)}
+.D .door .tile{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;color:var(--srx-accent-primary);background:color-mix(in srgb,var(--srx-accent-primary) 14%,transparent)}
+.D .door.local .tile{color:var(--srx-kind-local);background:color-mix(in srgb,var(--srx-kind-local) 14%,transparent)}
+.D .door .tile .ic{font-size:22px}
+.D .lab{font-size:12px;color:var(--srx-fg-muted);margin:0 0 4px 12px}
+.D .row{display:grid;grid-template-columns:20px 1fr 52px 96px;align-items:center;gap:10px;height:30px;padding:0 12px;border:0;border-radius:6px;background:none;width:100%}
+.D .row:hover{background:var(--srx-bg-raised)}
+.D .row .ic{font-size:15px;color:var(--srx-fg-muted)}
+.D .row .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary)}
+.D .row .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);text-align:right}
+.D .hints,.E .hints,.F .hints{display:flex;justify-content:center;gap:22px;color:var(--srx-fg-muted);font-size:12px}
+.D .hints kbd,.E .hints kbd,.F .hints kbd{margin-right:5px}
+/* ---- E: each card is a start action and the recents of its own type. ---- */
+.E .inner{max-width:960px;display:grid;gap:22px}
+.E .brand{display:flex;align-items:center;justify-content:center;gap:12px}
+.E .brand .t{font-size:20px;font-weight:600;letter-spacing:.5px}
+.E .brand .s{font-size:12px;color:var(--srx-fg-muted)}
+.E .ps{display:flex;align-items:center;gap:10px;height:38px;width:100%;max-width:520px;margin:0 auto;padding:0 4px;border-bottom:1px solid var(--edge);font:14px "Cascadia Mono",Consolas,monospace}
+.E .ps .p{color:var(--srx-accent-primary);font-weight:700}
+.E .ps .cur{margin-right:-4px}
+.E .ps .ph{color:var(--srx-fg-muted);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+.E .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.E .card{display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:12px;background:var(--srx-bg-panel);overflow:hidden}
+.E .card.main{border-color:var(--srx-accent-primary)}
+.E .head{display:flex;align-items:center;gap:12px;height:64px;padding:0 16px;border:0;border-bottom:1px solid var(--edge);background:none;width:100%;font-size:14px}
+.E .head:hover{background:var(--srx-bg-raised)}
+.E .head .tile{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;color:var(--srx-accent-primary);background:color-mix(in srgb,var(--srx-accent-primary) 14%,transparent)}
+.E .card.local .head .tile{color:var(--srx-kind-local);background:color-mix(in srgb,var(--srx-kind-local) 14%,transparent)}
+.E .head .tile .ic{font-size:19px}
+.E .list{display:grid;padding:6px}
+.E .it{display:flex;align-items:center;justify-content:space-between;gap:10px;height:34px;padding:0 10px;border:0;border-radius:6px;background:none;width:100%}
+.E .it:hover{background:var(--srx-bg-raised)}
+.E .it .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.E .it .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);white-space:nowrap}
+/* ---- F: boot screen. Left rail starts a session, right pane finds one. ---- */
+.F .inner{max-width:920px;display:grid;grid-template-columns:300px 1fr;border:1px solid var(--edge);border-radius:14px;background:var(--srx-bg-panel);overflow:hidden}
+.F .rail{display:flex;flex-direction:column;gap:10px;padding:28px 24px;border-right:1px solid var(--edge);background:var(--srx-bg-base)}
+.F .brand{display:grid;gap:8px;margin-bottom:12px}
+.F .brand .t{font-size:24px;font-weight:600;letter-spacing:.5px;line-height:1.2}
+.F .brand .s{font-size:12px;color:var(--srx-fg-muted)}
+.F .go{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;border:1px solid var(--edge);border-radius:10px;background:var(--srx-bg-panel);font-size:14px}
+.F .go:hover{border-color:var(--srx-accent-primary)}
+.F .go .ic{font-size:19px;color:var(--srx-accent-primary)}
+.F .go.local .ic{color:var(--srx-kind-local)}
+.F .go.main{background:var(--srx-accent-primary);border-color:var(--srx-accent-primary);color:var(--srx-accent-on)}
+.F .go.main .ic{color:var(--srx-accent-on)}
+.F .pane{display:flex;flex-direction:column;gap:12px;padding:28px 24px 20px}
+.F .ps{display:flex;align-items:center;gap:10px;height:40px;padding:0 4px;border-bottom:1px solid var(--edge);font:14px "Cascadia Mono",Consolas,monospace}
+.F .ps .p{color:var(--srx-accent-primary);font-weight:700}
+.F .ps .cur{margin-right:-4px}
+.F .ps .ph{color:var(--srx-fg-muted);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+.F .lab{font-size:12px;color:var(--srx-fg-muted);margin:2px 0 0 10px}
+.F .row{display:grid;grid-template-columns:20px 1fr 52px 96px;align-items:center;gap:10px;height:34px;padding:0 10px;border:0;border-radius:6px;background:none;width:100%}
+.F .row:hover{background:var(--srx-bg-raised)}
+.F .row .ic{font-size:15px;color:var(--srx-fg-muted)}
+.F .row .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary)}
+.F .row .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);text-align:right}
+.F .hints{margin-top:auto;justify-content:flex-start;padding-left:10px}
+/* Light theme: strengthen round-1 cards and panels too. */
+.frame[data-theme="light"] .B .door,.frame[data-theme="light"] .B .srch{border-color:var(--edge)}
+.frame[data-theme="light"] .C .panel,.frame[data-theme="light"] .C .grp+.grp,.frame[data-theme="light"] .C .srch{border-color:var(--edge)}
+.frame[data-theme="light"] .A .ps{border-color:var(--edge)}
+/* Short windows for round 2. */
+.frame.short .D .inner{gap:10px}.frame.short .D .brand svg{width:40px;height:40px}.frame.short .D .brand .t{font-size:20px}.frame.short .D .ps{height:34px}.frame.short .D .door{height:78px;gap:6px}.frame.short .D .door .tile{width:34px;height:34px}.frame.short .D .row{height:25px}
+.frame.short .E .inner{gap:12px}.frame.short .E .head{height:52px}.frame.short .E .it{height:28px}.frame.short .E .ps{height:34px}
+.frame.short .F .rail{padding:18px 20px}.frame.short .F .pane{padding:18px 20px 14px}.frame.short .F .go{height:42px}.frame.short .F .row{height:28px}.frame.short .F .brand{margin-bottom:6px}
+
+/* ---- G: device shelf. Header bar on top, a grid of device cards under it; sessions hang off their device. ---- */
+.G .inner{max-width:1120px;display:grid;gap:22px}
+.G .bar{display:grid;grid-template-columns:auto minmax(180px,1fr) auto;align-items:center;gap:20px}
+.G .brand{display:flex;align-items:center;gap:10px}
+.G .brand .t{font-size:20px;font-weight:600;letter-spacing:.5px;line-height:1.1}
+.G .brand .s{font-size:11.5px;color:var(--srx-fg-muted)}
+.G .srch{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;background:var(--srx-bg-base);border:1px solid var(--edge);border-radius:8px;color:var(--srx-fg-muted)}
+.G .srch .ic{font-size:15px}
+.G .acts{display:flex;gap:8px}
+.G .go{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;background:var(--srx-bg-panel);white-space:nowrap}
+.G .go:hover{border-color:var(--srx-accent-primary)}
+.G .go .ic{font-size:16px;color:var(--srx-accent-primary)}
+.G .go.local .ic{color:var(--srx-kind-local)}
+.G .go.main{background:var(--srx-accent-primary);border-color:var(--srx-accent-primary);color:var(--srx-accent-on)}
+.G .go.main .ic{color:var(--srx-accent-on)}
+.G .lab{font-size:12px;color:var(--srx-fg-muted);margin:0 0 8px 2px}
+.G .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.G .dev{display:flex;flex-direction:column;gap:8px;padding:14px 14px 8px;border:1px solid var(--edge);border-radius:12px;background:var(--srx-bg-panel)}
+.G .dh{display:flex;align-items:baseline;gap:8px;min-width:0}
+.G .dn{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.G .dm{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);white-space:nowrap}
+.G .pill{margin-left:auto;font-size:11px;line-height:17px;padding:0 7px;border:1px solid var(--edge);border-radius:9px;color:var(--srx-fg-muted);white-space:nowrap}
+.G .ss{display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border:0;border-radius:6px;background:none;width:100%}
+.G .ss:hover{background:var(--srx-bg-raised)}
+.G .ss .ic{font-size:15px;color:var(--srx-fg-muted)}
+.G .ss .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary);width:34px}
+.G .ss .tm{margin-left:auto;font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted)}
+.G .hints{display:flex;justify-content:center;gap:22px;color:var(--srx-fg-muted);font-size:12px}
+.G .hints kbd{margin-right:5px}
+/* ---- H: boot screen. Huge prompt, two text columns, left-aligned like a console. ---- */
+.H .inner{max-width:1040px;display:grid;gap:26px}
+.H .brand{display:flex;align-items:flex-end;gap:18px}
+.H .brand .t{font:600 52px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:-1px}
+.H .brand .s{font-size:12.5px;color:var(--srx-fg-muted);padding-bottom:6px}
+.H .ps{display:flex;align-items:center;gap:14px;height:64px;padding:0 6px;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);font:26px "Cascadia Mono",Consolas,monospace}
+.H .ps .p{color:var(--srx-accent-primary);font-weight:700}
+.H .ps .cur{width:14px;height:28px;margin-right:-8px}
+.H .ps .ph{color:var(--srx-fg-muted);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:20px}
+.H .cols2{display:grid;grid-template-columns:340px 1fr;gap:48px}
+.H .lab{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);margin:0 0 8px 10px;letter-spacing:.5px}
+.H .act{display:flex;align-items:center;gap:14px;height:52px;padding:0 12px;border:0;border-left:2px solid transparent;border-radius:0 8px 8px 0;background:none;width:100%;font-size:15px}
+.H .act:hover,.H .act.on{background:color-mix(in srgb,var(--srx-accent-primary) 12%,transparent);border-left-color:var(--srx-accent-primary)}
+.H .act .ic{font-size:22px;color:var(--srx-accent-primary)}
+.H .act.local .ic{color:var(--srx-kind-local)}
+.H .row{display:grid;grid-template-columns:20px 1fr 52px 100px;align-items:center;gap:10px;height:34px;padding:0 10px;border:0;border-radius:6px;background:none;width:100%}
+.H .row:hover{background:var(--srx-bg-raised)}
+.H .row .ic{font-size:15px;color:var(--srx-fg-muted)}
+.H .row .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary)}
+.H .row .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);text-align:right}
+.H .hints{display:flex;gap:22px;padding-left:10px;color:var(--srx-fg-muted);font-size:12px;margin-top:22px}
+.H .hints kbd{margin-right:5px}
+/* ---- I: bento. Unequal tiles; the serial tile is the biggest and the only filled one. ---- */
+.I .inner{max-width:1000px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:96px 124px 124px 96px;gap:12px}
+.I .tile{border:1px solid var(--edge);border-radius:14px;background:var(--srx-bg-panel);overflow:hidden}
+.I .tb1{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 20px}
+.I .tb1 .t{font-size:24px;font-weight:600;letter-spacing:.5px;line-height:1.2}
+.I .tb1 .s{font-size:12px;color:var(--srx-fg-muted)}
+.I .tb2{grid-column:3/5;display:flex;align-items:center;gap:10px;padding:0 18px;color:var(--srx-fg-muted)}
+.I .tb2 .ic{font-size:17px}
+.I .tb2 .ph{font-size:14px}
+.I .tb2 .cur{margin-left:2px}
+.I .big{grid-column:1/3;grid-row:2/4;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:22px;background:var(--srx-accent-primary);border-color:var(--srx-accent-primary);color:var(--srx-accent-on);font-size:20px;font-weight:600;text-align:left}
+.I .big .ic{font-size:56px;stroke-width:1.6}
+.I .sm{display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:16px;font-size:14px;text-align:left}
+.I .sm:hover{border-color:var(--srx-accent-primary)}
+.I .sm .ic{font-size:30px;color:var(--srx-accent-primary)}
+.I .sm.local .ic{color:var(--srx-kind-local)}
+.I .t4{grid-column:1;grid-row:4}.I .t5{grid-column:2;grid-row:4}
+.I .rec{grid-column:3/5;grid-row:2/5;display:flex;flex-direction:column;padding:12px 10px}
+.I .lab{font-size:12px;color:var(--srx-fg-muted);margin:2px 0 6px 10px}
+.I .row{display:grid;grid-template-columns:18px 1fr 40px 88px;align-items:center;gap:8px;height:34px;padding:0 10px;border:0;border-radius:6px;background:none;width:100%}
+.I .row:hover{background:var(--srx-bg-raised)}
+.I .row .ic{font-size:15px;color:var(--srx-fg-muted)}
+.I .row .ty{font:11.5px "Cascadia Mono",Consolas,monospace;color:var(--srx-accent-primary)}
+.I .row .tm{font:12px "Cascadia Mono",Consolas,monospace;color:var(--srx-fg-muted);text-align:right}
+.I .hints{grid-column:1/5;grid-row:5;display:flex;justify-content:center;gap:22px;color:var(--srx-fg-muted);font-size:12px;padding-top:4px}
+.I .hints kbd{margin-right:5px}
+.I .inner{grid-template-rows:96px 124px 124px 96px 24px}
+/* Short windows for round 3. */
+.frame.short .G .inner{gap:12px}.frame.short .G .dev{padding:10px 12px 4px;gap:4px}.frame.short .G .ss{height:26px}
+.frame.short .H .inner{gap:14px}.frame.short .H .brand .t{font-size:38px}.frame.short .H .ps{height:48px;font-size:22px}.frame.short .H .act{height:40px}.frame.short .H .row{height:28px}.frame.short .H .hints{margin-top:8px}
+.frame.short .I .inner{grid-template-rows:62px 92px 92px 76px 22px;gap:8px}.frame.short .I .big .ic{font-size:40px}.frame.short .I .sm .ic{font-size:20px}.frame.short .I .sm{padding:10px 14px;gap:6px}.frame.short .I .tb1,.frame.short .I .tb2{padding:0 14px}.frame.short .I .row{height:28px}.frame.short .I .big{padding:16px}
+
+/* Short windows (under 700px high): tighter rows and gaps so the block still fits. */
+.frame.short .home{padding:12px}
+.frame.short .A .brand,.frame.short .A .acts,.frame.short .A .rec{margin-bottom:14px}
+.frame.short .A .ps{margin-bottom:10px;height:36px}
+.frame.short .A .act{height:32px}.frame.short .A .row{height:27px}
+.frame.short .B .inner{gap:16px}.frame.short .B .door{height:104px;gap:8px}.frame.short .B .door .tile{width:40px;height:40px}.frame.short .B .row{height:34px}
+.frame.short .C .inner{gap:10px}.frame.short .C .srch{height:42px}.frame.short .C .it{height:30px}.frame.short .C .grp{padding:4px 8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-serial" viewBox="0 0 24 24"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"/><path d="M17 21v-2"/><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"/><path d="M21 21v-2"/><path d="M3 5V3"/><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"/><path d="M7 5V3"/></symbol>
+  <symbol id="i-ssh" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 64 64"><rect x="1.5" y="1.5" width="61" height="61" rx="17" fill="none" stroke="var(--srx-accent-primary)" stroke-width="1.5"/><rect x="9" y="9" width="46" height="46" rx="11" fill="none" stroke="var(--srx-accent-primary)" stroke-opacity=".3"/><path d="M20 23l11 9-11 9" fill="none" stroke="var(--srx-accent-primary)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="35" y="38" width="11" height="4.5" rx="1.5" fill="var(--srx-term-cursor)"/></symbol>
+</svg>
+<main>
+  <div class="top"><h1>主页：九个方向</h1><button id="tg" type="button">实际尺寸</button></div>
+  <div class="cols" id="cols"></div>
+</main>
+<script>
+const ic = (n, s) => `<svg class="ic"${s ? ` style="font-size:${s}px"` : ""} aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mark = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-mark"/></svg>`;
+/* Same sample data in every direction: devices share a name, told apart by type and time. */
+const RECENT = [
+  ["Thor 开发板", "serial", "COM", "今天 14:32"],
+  ["Thor 开发板", "ssh", "SSH", "今天 11:05"],
+  ["RK3588 评估板", "serial", "COM", "昨天 18:20"],
+  ["边缘网关 EG-02", "ssh", "SSH", "12-07 09:41"],
+  ["Thor 开发板", "serial", "COM", "12-05 16:08"],
+  ["RK3588 评估板", "ssh", "SSH", "12-03 10:15"],
+];
+const kindIc = (k) => (k === "ssh" ? "ssh" : "serial");
+const HINTS = [["Ctrl+K", "命令面板"], ["Ctrl+T", "新建会话"], ["Ctrl+,", "设置"]];
+const hints = () => HINTS.map(([k, w]) => `<span><kbd>${k}</kbd>${w}</span>`).join("");
+const SUB = "灵境 FAE AI 应用工作台 · v0.3.1";
+const PH = "查找设备或最近会话";
+const btn = (cls, inner) => `<button class="${cls}" type="button">${inner}</button>`;
+
+function dirA() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  return `<div class="A home"><div class="inner">
+    <div class="brand">${mark(48)}<div><div class="t">Serux</div><div class="s">${SUB}</div></div></div>
+    <div class="ps"><span class="p">&gt;</span><span class="cur"></span><span class="ph">${PH}</span></div>
+    <div class="acts">
+      ${btn("act on", `${ic("serial")}新建串口会话`)}
+      ${btn("act", `${ic("ssh")}新建 SSH 会话`)}
+      ${btn("act local", `${ic("term")}打开本机终端`)}
+    </div>
+    <div class="lab">最近会话</div><div class="rec">${rows}</div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirB() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="tm">${ty} · ${tm}</span>`)).join("");
+  const door = (cls, i, name) => btn(`door ${cls}`, `<span class="tile">${ic(i)}</span>${name}`);
+  return `<div class="B home"><div class="inner">
+    <div class="brand">${mark(36)}<span class="t">Serux</span><span class="s">${SUB}</span></div>
+    <div class="srch">${ic("search")}<span>${PH}</span></div>
+    <div class="doors">${door("main", "serial", "新建串口会话")}${door("", "ssh", "新建 SSH 会话")}${door("local", "term", "打开本机终端")}</div>
+    <div><div class="lab">最近会话</div><div class="rec">${rows}</div></div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirC() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("it", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  return `<div class="C home"><div class="inner">
+    <div class="brand">${mark(28)}<span class="t">Serux</span><span class="s">${SUB}</span></div>
+    <div class="panel">
+      <div class="srch">${ic("search")}<span>${PH}</span><span class="cur"></span><kbd>Ctrl+K</kbd></div>
+      <div class="grp"><div class="lab">开始</div>
+        ${btn("it on", `${ic("serial")}新建串口会话`)}
+        ${btn("it", `${ic("ssh")}新建 SSH 会话`)}
+        ${btn("it local", `${ic("term")}打开本机终端`)}</div>
+      <div class="grp"><div class="lab">最近会话</div>${rows}</div>
+    </div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirD() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  const door = (cls, i, name) => btn(`door ${cls}`, `<span class="tile">${ic(i)}</span>${name}`);
+  return `<div class="D home"><div class="inner">
+    <div class="brand">${mark(64)}<div><div class="t">Serux</div><div class="s">${SUB}</div></div></div>
+    <div class="ps"><span class="p">&gt;</span><span class="cur"></span><span class="ph">${PH}</span></div>
+    <div class="doors">${door("main", "serial", "新建串口会话")}${door("", "ssh", "新建 SSH 会话")}${door("local", "term", "打开本机终端")}</div>
+    <div><div class="lab">最近会话</div>${rows}</div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+/* E lists each type's own recents under its card; local terminals have no history, so that card shows none. */
+function dirE() {
+  const list = (kind) => RECENT.filter((r) => r[1] === kind).slice(0, 3).map(([n, , , tm]) => btn("it", `<span class="nm">${n}</span><span class="tm">${tm}</span>`)).join("");
+  const card = (cls, i, name, body) => `<div class="card ${cls}">${btn("head", `<span class="tile">${ic(i)}</span>${name}`)}<div class="list">${body}</div></div>`;
+  return `<div class="E home"><div class="inner">
+    <div class="brand">${mark(36)}<span class="t">Serux</span><span class="s">${SUB}</span></div>
+    <div class="ps"><span class="p">&gt;</span><span class="cur"></span><span class="ph">${PH}</span></div>
+    <div class="cards">${card("main", "serial", "新建串口会话", list("serial"))}${card("", "ssh", "新建 SSH 会话", list("ssh"))}${card("local", "term", "打开本机终端", "")}</div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirF() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  return `<div class="F home"><div class="inner">
+    <div class="rail"><div class="brand">${mark(64)}<div><div class="t">Serux</div><div class="s">${SUB}</div></div></div>
+      ${btn("go main", `${ic("serial")}新建串口会话`)}${btn("go", `${ic("ssh")}新建 SSH 会话`)}${btn("go local", `${ic("term")}打开本机终端`)}</div>
+    <div class="pane"><div class="ps"><span class="p">&gt;</span><span class="cur"></span><span class="ph">${PH}</span></div>
+      <div class="lab">最近会话</div>${rows}<div class="hints">${hints()}</div></div></div></div>`;
+}
+/* Device-first sample data for G: same-named devices are told apart by modelNo and customer, as in the device bar. */
+const DEVICES = [
+  ["Thor 开发板", "T-A1", "客户甲", [["serial", "COM", "今天 14:32"], ["ssh", "SSH", "今天 11:05"]]],
+  ["Thor 开发板", "T-B2", "客户乙", [["serial", "COM", "12-05 16:08"]]],
+  ["RK3588 评估板", "R-88", "客户甲", [["serial", "COM", "昨天 18:20"], ["ssh", "SSH", "12-03 10:15"]]],
+  ["边缘网关 EG-02", "EG-02", "客户丙", [["ssh", "SSH", "12-07 09:41"]]],
+  ["Orin 套件", "JO-64", "客户乙", [["ssh", "SSH", "12-02 15:30"], ["serial", "COM", "11-30 09:12"]]],
+  ["工控机 IPC-7", "IPC-7", "客户丁", [["ssh", "SSH", "11-28 17:45"]]],
+];
+function dirG() {
+  const card = ([n, m, c, ss]) => `<div class="dev"><div class="dh"><span class="dn">${n}</span><span class="dm">${m}</span><span class="pill">${c}</span></div>${ss.map(([k, ty, tm]) => btn("ss", `${ic(kindIc(k))}<span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("")}</div>`;
+  return `<div class="G home"><div class="inner">
+    <div class="bar"><div class="brand">${mark(36)}<div><div class="t">Serux</div><div class="s">${SUB}</div></div></div>
+      <div class="srch">${ic("search")}<span>${PH}</span></div>
+      <div class="acts">${btn("go main", `${ic("serial")}新建串口会话`)}${btn("go", `${ic("ssh")}新建 SSH 会话`)}${btn("go local", `${ic("term")}打开本机终端`)}</div></div>
+    <div><div class="lab">最近会话</div><div class="grid">${DEVICES.map(card).join("")}</div></div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirH() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  return `<div class="H home"><div class="inner">
+    <div class="brand"><span class="t">Serux</span><span class="s">${SUB}</span></div>
+    <div class="ps"><span class="p">&gt;</span><span class="cur"></span><span class="ph">${PH}</span></div>
+    <div class="cols2">
+      <div><div class="lab">开始</div>${btn("act on", `${ic("serial")}新建串口会话`)}${btn("act", `${ic("ssh")}新建 SSH 会话`)}${btn("act local", `${ic("term")}打开本机终端`)}</div>
+      <div><div class="lab">最近会话</div>${rows}</div></div>
+    <div class="hints">${hints()}</div></div></div>`;
+}
+function dirI() {
+  const rows = RECENT.map(([n, k, ty, tm]) => btn("row", `${ic(kindIc(k))}<span class="nm">${n}</span><span class="ty">${ty}</span><span class="tm">${tm}</span>`)).join("");
+  return `<div class="I home"><div class="inner">
+    <div class="tile tb1">${mark(48)}<div><div class="t">Serux</div><div class="s">${SUB}</div></div></div>
+    <div class="tile tb2">${ic("search")}<span class="ph">${PH}</span><span class="cur"></span></div>
+    ${btn("tile big", `${ic("serial")}新建串口会话`)}
+    <div class="tile rec"><div class="lab">最近会话</div>${rows}</div>
+    ${btn("tile sm t4", `${ic("ssh")}新建 SSH 会话`)}${btn("tile sm local t5", `${ic("term")}打开本机终端`)}
+    <div class="hints">${hints()}</div></div></div>`;
+}
+const DIRS = { A: dirA, B: dirB, C: dirC, D: dirD, E: dirE, F: dirF, G: dirG, H: dirH, I: dirI };
+const INFO = {
+  A: ["终端行", "主页就是一个还没开始的终端，光标已经停在查找行上。", ["取舍：最贴近产品气质，最近会话一行一条，条数多了也不乱。", "代价：开始动作只是三行文字，第一次用的人不如大按钮显眼。"]],
+  B: ["三扇门", "先选连接方式：三个等大的入口占住视线，其余退到下面。", ["取舍：最直观，点击目标最大，不用找。", "代价：最像通用启动器，占纵向空间最多，终端味最淡。"]],
+  C: ["单面板", "一块面板装下查找、开始和最近会话，全走同一个列表。", ["取舍：键盘路径最短，和 Ctrl+K 命令面板同一套手感。", "代价：长得像命令面板，易被当成弹层；面板底色比终端底更亮。"]],
+  D: ["终端行加三张卡", "A 的查找行在上，B 的三张卡居中，下面是 A 的最近会话表。", ["取舍：入口显眼，最近会话表仍紧凑，标志 64px 居中。", "代价：纵向最满，矮窗口要收紧间距。"]],
+  E: ["卡片自带最近会话", "每张卡片是一种连接方式，名下挂着它最近的会话。", ["取舍：开始和重开合在一处，同名设备按卡片分开。", "代价：本机卡下半是空的，跨类型的先后看不出来。"]],
+  F: ["启动屏", "左栏管开始，右栏管查找，串口是实心主按钮。", ["取舍：主动作最醒目，像一块仪器面板。", "代价：偏离现有居中单栏，窄窗口更紧。"]],
+  G: ["设备架", "先看见设备，再决定连哪条线：会话挂在各自设备名下。", ["取舍：同名设备靠型号和客户区分，一眼知道在连谁；开始动作进了顶栏。", "代价：设备多了要翻页，只靠最近会话反推设备，看不到没连过的设备。"]],
+  H: ["启动屏", "整页是一个大号提示符，像刚开机的控制台，菜单左、历史右。", ["取舍：最有终端味，字号大，键盘用户的目光直接落在输入行。", "代价：左对齐、留白多，对第一次用的人不如卡片直观。"]],
+  I: ["拼贴格", "大小不一的格子：串口占最大一格，SSH 和本机各占小格，最近会话一列。", ["取舍：主次靠面积表达，一屏装下所有功能，没有居中的单列。", "代价：格子多，视觉最满；最近会话列窄，名称长了会被截断。"]],
+};
+const SBAR = `<div class="sbar"><span class="l"></span><b class="cpu">CPU 12%</b><b class="gpu">GPU 4%</b><b class="ram">内存 41%</b></div>`;
+const frame = (d, th) => `<div class="frame" data-theme="${th}"><div class="tb"><span>${mark(14)}Serux</span><span class="wb"><i>&#8211;</i><i>&#9633;</i><i>&#10005;</i></span></div>${DIRS[d]()}${SBAR}</div>`;
+const slot = (d, th, label) => `<div class="slot" id="s-${d}-${th}"><small>${label}</small><div class="fw">${frame(d, th)}</div></div>`;
+
+const REC = "F";
+const col = (d) => {
+  const [name, one, why] = INFO[d];
+  return `<section class="col" id="c-${d}"><h2><b>${d}</b>${name}${d === REC ? '<span class="badge">推荐</span>' : ""}</h2>
+    <p class="one">${one}</p><ul class="why">${why.map((w) => `<li>${w}</li>`).join("")}</ul>
+    <div class="slots">${slot(d, "dark", "深色")}${slot(d, "light", "浅色")}</div></section>`;
+};
+document.getElementById("cols").innerHTML =
+  `<h3 class="round">第一轮</h3>${["A", "B", "C"].map(col).join("")}<h3 class="round">第二轮：组合</h3>${["D", "E", "F"].map(col).join("")}<h3 class="round">第三轮：打破居中</h3>${["G", "H", "I"].map(col).join("")}`;
+
+/* Scale frames to the column width; "实际尺寸" shows them at 1:1. */
+let full = false;
+function fit() {
+  document.querySelectorAll(".fw").forEach((w) => {
+    const fr = w.firstElementChild;
+    const fwid = parseFloat(getComputedStyle(fr).getPropertyValue("--fw")) || 1280;
+    const fh = parseFloat(getComputedStyle(fr).getPropertyValue("--fh")) || 800;
+    const avail = w.parentElement.clientWidth;
+    const s = full || document.body.classList.contains("solo") ? 1 : Math.min(1, avail / fwid);
+    w.style.setProperty("--s", s);
+    w.style.setProperty("--fw", fwid + "px");
+    w.style.setProperty("--fh", fh + "px");
+  });
+}
+document.getElementById("tg").onclick = () => {
+  full = !full;
+  document.getElementById("cols").style.gridTemplateColumns = full ? "1fr" : "";
+  document.getElementById("tg").textContent = full ? "缩略" : "实际尺寸";
+  fit();
+};
+/* #A-dark, #B-light-900: one frame alone, optionally 900x600, for screenshots. */
+const m = location.hash.match(/^#([A-I])-(dark|light)(?:-(\d+))?$/);
+if (m) {
+  document.body.classList.add("solo");
+  document.getElementById("c-" + m[1]).classList.add("pick");
+  document.getElementById(`s-${m[1]}-${m[2]}`).classList.add("pick");
+  if (m[3]) {
+    const fr = document.querySelector(`#s-${m[1]}-${m[2]} .frame`);
+    fr.style.setProperty("--fw", m[3] + "px");
+    fr.style.setProperty("--fh", Math.round(m[3] * 2 / 3) + "px");
+    fr.classList.add("short");
+  }
+}
+addEventListener("resize", fit);
+fit();
+</script>
+</body>
+</html>

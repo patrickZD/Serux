@@ -31,7 +31,7 @@ superseded_by: null
 | 键位 | `Ctrl+N`、`Ctrl+Tab`、`Ctrl+Shift+Tab`、`Ctrl+W`、`Ctrl+Shift+H` | 只用 `Ctrl+W`（`ai.close_chat`，侧栏聚焦时关页签，终端聚焦时仍关终端标签）、`Ctrl+PageDown`、`Ctrl+PageUp`（`ai.chat_next`、`ai.chat_prev`）。`Ctrl+Tab` 在 `app` 作用域已是 `terminal.next_tab`，`Ctrl+Shift+H` 已是 `console.takeover`，新建走页签行的“+” |
 | 开关 | 配置里有一个开关可以退回单对话 | 去掉，`config.toml` 不加键 |
 | 标题 | 模型第一次回复后自取，用户可改 | 沿用现有规则：第一条用户消息的前 60 个字符。不能改名，不做归档 |
-| 并发上限 | 默认 8 条活跃会话，第 9 条提示归档 | 打开到 `<MAX_OPEN_CHATS>`（8）个后“+”不可用，不提示归档。关页签不删对话，历史里能找回 |
+| 并发上限 | 默认 8 条活跃会话，第 9 条提示归档 | 打开到 `<MAX_OPEN_CHATS>`（5，维护者 2026-12-08 由 8 改为 5）个后“+”变灰，不提示归档。关页签不删对话，历史里能找回 |
 | 引用的章节号 | §4.6.5（writer lease）、§4.10（会话存储）、§4.17（侧栏）、§4.6（设备会话模型） | §4.7.4、§4.9.13、§3.6、§4.13 |
 
 ## 上下文

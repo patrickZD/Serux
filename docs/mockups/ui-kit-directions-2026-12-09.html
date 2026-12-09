@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="google" content="notranslate" />
+<title>UI Kit 方向对比 — 2026-12-09</title>
+<style>
+/* ======================================================================
+   TOKENS from ui/src/theme/tokens.css — scoped per .frame[data-theme].
+   No hard-coded colour in component styles; everything reads var(--srx-*).
+   ====================================================================== */
+.frame[data-theme="dark"]{color-scheme:dark;--srx-bg-base:#0a0c10;--srx-bg-panel:#161922;--srx-bg-raised:#1b1f2a;--srx-bg-sunken:#20252f;--srx-line:#262b38;--srx-scrim:rgb(0 0 0/50%);--srx-fg-primary:#d6d9e0;--srx-fg-muted:#8a91a3;--srx-accent-primary:#5aa1ff;--srx-accent-on:#04101f;--srx-risk-r0:#56c87a;--srx-risk-r1:#b088ff;--srx-risk-r2:#ff8a4c;--srx-risk-r3:#f06565;--srx-warn:#e8b94b;--srx-shadow-md:0 8px 24px rgb(0 0 0/35%);--srx-shadow-lg:0 20px 60px rgb(0 0 0/55%)}
+.frame[data-theme="light"]{color-scheme:light;--srx-bg-base:#f6f7fb;--srx-bg-panel:#fff;--srx-bg-raised:#f0f2f8;--srx-bg-sunken:#e6eaf3;--srx-line:#d8dde7;--srx-scrim:rgb(20 28 44/32%);--srx-fg-primary:#1a1d24;--srx-fg-muted:#5c6573;--srx-accent-primary:#1a62cf;--srx-accent-on:#fff;--srx-risk-r0:#14733a;--srx-risk-r1:#6940d6;--srx-risk-r2:#a84a10;--srx-risk-r3:#c02a2a;--srx-warn:#925b00;--srx-shadow-md:0 8px 24px -6px rgb(30 41 59/22%);--srx-shadow-lg:0 24px 56px -16px rgb(30 41 59/28%)}
+
+/* ---------- NEW TOKENS per scheme (dark) ---------- */
+.frame[data-theme="dark"] .s1{--srx-hover-bg:color-mix(in srgb,var(--srx-fg-primary) 7%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 16%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-fg-primary) 12%,transparent);--srx-disabled-fg:#6e7888;--srx-ctrl-border:#606a7c;--srx-focus-ring:var(--srx-accent-primary);--srx-focus-ring-w:1.5px;--srx-radius-sm:5px;--srx-radius-md:7px}
+.frame[data-theme="dark"] .s2{--srx-hover-bg:color-mix(in srgb,var(--srx-accent-primary) 10%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 20%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-accent-primary) 28%,transparent);--srx-disabled-fg:#6a7482;--srx-ctrl-border:#687898;--srx-focus-ring:#88bbff;--srx-focus-ring-w:2px;--srx-radius-sm:3px;--srx-radius-md:4px}
+.frame[data-theme="dark"] .s3{--srx-hover-bg:color-mix(in srgb,var(--srx-accent-primary) 8%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 14%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-accent-primary) 22%,transparent);--srx-disabled-fg:#6e7888;--srx-ctrl-border:#607080;--srx-focus-ring:var(--srx-accent-primary);--srx-focus-ring-w:2px;--srx-radius-sm:8px;--srx-radius-md:10px}
+
+/* ---------- NEW TOKENS per scheme (light) ---------- */
+.frame[data-theme="light"] .s1{--srx-hover-bg:color-mix(in srgb,var(--srx-fg-primary) 5%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 12%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-fg-primary) 10%,transparent);--srx-disabled-fg:#8890a0;--srx-ctrl-border:#7888a0;--srx-focus-ring:var(--srx-accent-primary);--srx-focus-ring-w:1.5px;--srx-radius-sm:5px;--srx-radius-md:7px}
+.frame[data-theme="light"] .s2{--srx-hover-bg:color-mix(in srgb,var(--srx-accent-primary) 8%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 14%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-accent-primary) 22%,transparent);--srx-disabled-fg:#8890a0;--srx-ctrl-border:#6878a0;--srx-focus-ring:#1a62cf;--srx-focus-ring-w:2px;--srx-radius-sm:3px;--srx-radius-md:4px}
+.frame[data-theme="light"] .s3{--srx-hover-bg:color-mix(in srgb,var(--srx-accent-primary) 6%,transparent);--srx-selected-bg:color-mix(in srgb,var(--srx-accent-primary) 10%,transparent);--srx-pressed-bg:color-mix(in srgb,var(--srx-accent-primary) 18%,transparent);--srx-disabled-fg:#8890a0;--srx-ctrl-border:#7888a0;--srx-focus-ring:var(--srx-accent-primary);--srx-focus-ring-w:2px;--srx-radius-sm:8px;--srx-radius-md:10px}
+
+/* ====================== PAGE CHROME ====================== */
+*{box-sizing:border-box;margin:0}
+html,body{background:#0a0c10;color:#d6d9e0;font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.page{max-width:1200px;margin:0 auto;padding:32px 28px 48px}
+.page>h1{font-size:18px;font-weight:600;margin-bottom:4px}
+.page>.sub{color:#8a91a3;font-size:12px;margin-bottom:16px}
+.rec{background:#161922;border:1px solid #262b38;border-radius:6px;padding:12px 16px;margin-bottom:16px;font-size:12.5px;line-height:1.6}
+.rec b{color:#5aa1ff}
+/* ====================== SCHEME GRID ====================== */
+.schemes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:20px}
+.scheme{background:#161922;border:1px solid #262b38;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgb(0 0 0/25%)}
+.scheme__head{padding:10px 14px;background:#161922;border-bottom:1px solid #262b38}
+.scheme__head h2{font-size:14px;font-weight:600;margin-bottom:2px}
+.scheme__head p{font-size:11.5px;color:#8a91a3}
+.scheme__pair{display:grid;grid-template-columns:1fr 1fr}
+.frame{padding:12px;min-width:0;overflow:hidden}
+.frame[data-theme="dark"]{background:var(--srx-bg-base)}
+.frame[data-theme="light"]{background:var(--srx-bg-base)}
+.frame .label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--srx-fg-muted);margin-bottom:8px}
+.section{margin-bottom:10px}
+.section h3{font-size:11px;font-weight:600;color:var(--srx-fg-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;display:flex;justify-content:space-between}
+.section h3 .now{font-weight:400;font-size:10px;text-transform:none;letter-spacing:0;color:var(--srx-fg-muted);opacity:.7}
+/* ====================== (1) ICONS ====================== */
+.icon-grid{display:flex;flex-wrap:wrap;gap:6px}
+.icon-cell{display:flex;flex-direction:column;align-items:center;gap:3px;width:40px}
+.icon-cell svg{color:var(--srx-fg-primary)}
+.icon-cell span{font-size:8px;color:var(--srx-fg-muted);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40px}
+.s1 .icon-cell svg{stroke-width:1.75}
+.s2 .icon-cell svg{stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter}
+.s3 .icon-cell svg{stroke-width:1.5}
+.s3 .icon-wrap{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--srx-hover-bg)}
+.icon-in-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;font-size:12px;color:var(--srx-fg-primary);background:var(--srx-bg-raised);border:1px solid var(--srx-line);border-radius:var(--srx-radius-sm,5px);cursor:pointer}
+.icon-in-btn:hover{background:var(--srx-hover-bg)}
+.icon-in-row{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;color:var(--srx-fg-primary)}
+
+/* ====================== (2) DROPDOWN ====================== */
+.dd-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:6px}
+.demo-sel{position:relative;display:inline-block;min-width:130px}
+.demo-sel__btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:5px 10px;font:inherit;font-size:12px;color:var(--srx-fg-primary);background:var(--srx-bg-raised);border:1px solid var(--srx-ctrl-border,var(--srx-line));border-radius:var(--srx-radius-sm,5px);cursor:pointer}
+.demo-sel__btn:disabled{color:var(--srx-disabled-fg,#666);cursor:not-allowed;opacity:.6}
+.demo-sel__btn svg{color:var(--srx-fg-muted);flex-shrink:0}
+.demo-sel__list{position:relative;margin-top:4px;background:var(--srx-bg-panel);border:1px solid var(--srx-ctrl-border,var(--srx-line));border-radius:var(--srx-radius-md,6px);padding:4px 0;box-shadow:var(--srx-shadow-md)}
+.demo-sel__item{padding:5px 10px;font-size:12px;color:var(--srx-fg-primary);cursor:pointer;transition:background .1s}
+.demo-sel__item:hover{background:var(--srx-hover-bg)}
+.demo-sel__item.sel{background:var(--srx-selected-bg);font-weight:600}
+.s1 .demo-sel__item.sel{border-left:2px solid var(--srx-accent-primary);padding-left:8px}
+.s2 .demo-sel__item.sel{border-left:3px solid var(--srx-accent-primary);padding-left:7px}
+.s3 .demo-sel__item.sel{border-radius:var(--srx-radius-sm);margin:0 4px;padding:5px 6px}
+/* Model picker chip */
+.mp{display:inline-block;position:relative}
+.mp__chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;font-size:11px;color:var(--srx-accent-primary);background:color-mix(in srgb,var(--srx-accent-primary) 16%,transparent);border:1px solid color-mix(in srgb,var(--srx-accent-primary) 40%,transparent);border-radius:14px;cursor:pointer;white-space:nowrap}
+.mp__chip svg{flex-shrink:0}
+.mp__drop{position:relative;margin-top:4px;min-width:170px;background:var(--srx-bg-panel);border:1px solid var(--srx-ctrl-border,var(--srx-line));border-radius:var(--srx-radius-md,6px);padding:4px 0;box-shadow:var(--srx-shadow-md)}
+.mp__grp{padding:4px 10px 2px;font-size:10px;color:var(--srx-fg-muted);text-transform:uppercase;letter-spacing:.4px}
+.mp__row{padding:5px 10px;font-size:12px;color:var(--srx-fg-primary);cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+.mp__row:hover{background:var(--srx-hover-bg)}
+.mp__row.on{background:var(--srx-selected-bg)}
+.mp__badge{font-size:9px;padding:1px 5px;border-radius:3px;background:color-mix(in srgb,var(--srx-accent-primary) 18%,transparent);color:var(--srx-accent-primary)}
+.mp__sub{margin-left:12px;background:var(--srx-bg-raised);border:1px solid var(--srx-ctrl-border,var(--srx-line));border-radius:var(--srx-radius-md,6px);padding:4px 0;margin-top:2px}
+.mp__sub .mp__row{font-size:11.5px;padding:4px 10px}
+/* ====================== (3) STATES ====================== */
+.st-table{display:grid;grid-template-columns:62px repeat(6,1fr);gap:4px;align-items:center;font-size:11px}
+.st-table .h{font-size:9px;color:var(--srx-fg-muted);text-align:center}
+.st-table .rl{font-size:10px;color:var(--srx-fg-muted)}
+.st-now{font-size:10px;color:var(--srx-fg-muted);margin:2px 0 8px}
+.it{display:flex;align-items:center;gap:5px;padding:5px 8px;font:inherit;font-size:11.5px;color:var(--srx-fg-primary);background:none;border:0;border-radius:var(--srx-radius-sm);cursor:pointer;white-space:nowrap;overflow:hidden;text-align:left;transition:background var(--dur,.12s) var(--ease,ease)}
+.it:hover,.it.f-hover{background:var(--srx-hover-bg)}
+.it.f-sel,.it[aria-current="true"]{background:var(--srx-selected-bg);color:var(--srx-accent-primary)}
+.it:active,.it.f-press{background:var(--srx-pressed-bg)}
+.it:disabled,.it.f-dis{color:var(--srx-disabled-fg);cursor:not-allowed;background:none}
+.it:focus-visible,.it.f-focus{outline:var(--srx-focus-ring-w) solid var(--srx-focus-ring);outline-offset:-2px}
+.s1 .it.f-sel{box-shadow:inset 2px 0 0 var(--srx-accent-primary)}
+.s2 .it.f-sel{box-shadow:inset 3px 0 0 var(--srx-accent-primary)}
+.s2 .it:focus-visible,.s2 .it.f-focus{outline-offset:1px}
+.s3 .it.f-sel{font-weight:600}
+.tab{border-radius:var(--srx-radius-sm) var(--srx-radius-sm) 0 0}
+.tree{padding-left:14px}
+.live{margin-top:6px;border:1px dashed var(--srx-ctrl-border);border-radius:var(--srx-radius-md);padding:6px;display:flex;gap:6px;flex-wrap:wrap}
+
+/* ====================== (4) CHECK / RADIO / SWITCH ====================== */
+.ctl-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.ctl{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--srx-fg-primary);cursor:pointer;line-height:16px}
+.ctl input{position:absolute;opacity:0;width:16px;height:16px;margin:0}
+.ctl .box{flex:none;width:16px;height:16px;display:inline-grid;place-items:center;background:var(--srx-bg-raised);border:1.5px solid var(--srx-ctrl-border);border-radius:var(--srx-radius-sm);color:var(--srx-accent-on);transition:background var(--dur,.12s) var(--ease,ease),border-color var(--dur,.12s)}
+.ctl .box svg{width:12px;height:12px;opacity:0;stroke-width:3}
+.ctl.radio .box{border-radius:50%}
+.ctl.radio .box::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--srx-accent-on);opacity:0}
+.ctl:hover .box{border-color:var(--srx-accent-primary)}
+.ctl input:checked+.box,.ctl.is-on .box,.ctl input:indeterminate+.box{background:var(--srx-accent-primary);border-color:var(--srx-accent-primary)}
+.ctl input:checked+.box svg,.ctl.is-on .box svg,.ctl input:indeterminate+.box svg{opacity:1}
+.ctl.radio input:checked+.box::after,.ctl.radio.is-on .box::after{opacity:1}
+.ctl input:focus-visible+.box,.ctl.f-focus .box{outline:var(--srx-focus-ring-w) solid var(--srx-focus-ring);outline-offset:2px}
+.ctl.is-dis,.ctl input:disabled~*{color:var(--srx-disabled-fg);cursor:not-allowed}
+.ctl.is-dis .box{border-color:var(--srx-ctrl-border);background:var(--srx-bg-sunken);color:var(--srx-disabled-fg)}
+.ctl.is-dis.is-on .box{background:var(--srx-bg-sunken);border-color:var(--srx-ctrl-border)}
+.ctl.switch .box{width:30px;height:18px;border-radius:9px;position:relative;display:block}
+.ctl.switch .box::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--srx-fg-muted);transition:transform var(--dur,.12s) var(--ease,ease),background var(--dur,.12s)}
+.ctl.switch input:checked+.box::after,.ctl.switch.is-on .box::after{transform:translateX(12px);background:var(--srx-accent-on)}
+.ctl.switch.is-dis .box::after{background:var(--srx-disabled-fg)}
+.s2 .ctl.switch .box{border-radius:3px}.s2 .ctl.switch .box::after{border-radius:2px}
+.s3 .ctl.switch .box{height:20px;width:34px;border-radius:10px}.s3 .ctl.switch .box::after{width:13px;height:13px}
+.s3 .ctl.switch input:checked+.box::after,.s3 .ctl.switch.is-on .box::after{transform:translateX(14px)}
+
+/* ====================== (5) INPUTS AND BUTTONS ====================== */
+.in{font:inherit;font-size:12px;padding:5px 9px;color:var(--srx-fg-primary);background:var(--srx-bg-raised);border:1px solid var(--srx-ctrl-border);border-radius:var(--srx-radius-sm);width:100%;transition:border-color var(--dur,.12s)}
+.in::placeholder{color:var(--srx-fg-muted)}
+.in:hover{border-color:var(--srx-fg-muted)}
+.in:focus-visible,.in.f-focus{outline:var(--srx-focus-ring-w) solid var(--srx-focus-ring);outline-offset:0;border-color:var(--srx-focus-ring)}
+.in:disabled{color:var(--srx-disabled-fg);background:var(--srx-bg-sunken);border-color:var(--srx-line);cursor:not-allowed}
+.in-search{position:relative;display:block}
+.in-search svg{position:absolute;left:8px;top:50%;margin-top:-7px;color:var(--srx-fg-muted)}
+.in-search .in{padding-left:28px}
+.s2 .in-search .in{border-radius:var(--srx-radius-sm)}
+.s3 .in-search .in{border-radius:999px}
+.btn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;padding:4px 12px;border:1px solid transparent;border-radius:var(--srx-radius-sm);cursor:pointer;transition:background var(--dur,.12s) var(--ease,ease)}
+.btn.pri{background:var(--srx-accent-primary);color:var(--srx-accent-on)}
+.btn.pri:hover,.btn.pri.f-hover{background:color-mix(in srgb,var(--srx-accent-primary) 86%,var(--srx-fg-primary))}
+.btn.pri:active,.btn.pri.f-press{background:color-mix(in srgb,var(--srx-accent-primary) 72%,var(--srx-fg-primary))}
+.btn.sec{background:var(--srx-bg-panel);color:var(--srx-fg-primary);border-color:var(--srx-ctrl-border)}
+.btn.sec:hover,.btn.sec.f-hover{background:var(--srx-hover-bg)}
+.btn.sec:active,.btn.sec.f-press{background:var(--srx-pressed-bg)}
+.btn.gho{background:none;color:var(--srx-fg-primary)}
+.btn.gho:hover,.btn.gho.f-hover{background:var(--srx-hover-bg)}
+.btn.gho:active,.btn.gho.f-press{background:var(--srx-pressed-bg)}
+.btn.dan{background:none;color:var(--srx-risk-r3);border-color:var(--srx-risk-r3)}
+.btn.dan:hover,.btn.dan.f-hover{background:color-mix(in srgb,var(--srx-risk-r3) 14%,transparent)}
+.btn.dan:active,.btn.dan.f-press{background:color-mix(in srgb,var(--srx-risk-r3) 24%,transparent)}
+.btn:focus-visible,.btn.f-focus{outline:var(--srx-focus-ring-w) solid var(--srx-focus-ring);outline-offset:2px}
+.btn:disabled,.btn.f-dis{color:var(--srx-disabled-fg);background:var(--srx-bg-sunken);border-color:var(--srx-line);cursor:not-allowed}
+.s2 .btn{border-radius:var(--srx-radius-sm);text-transform:none;font-weight:600}
+.s3 .btn{border-radius:999px;padding:4px 14px}
+.btn.sm{padding:2px 8px;font-size:11px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+
+/* ====================== (6) MOTION per scheme ====================== */
+.s1{--dur:.12s;--ease:ease-out}
+.s2{--dur:.08s;--ease:linear}
+.s3{--dur:.18s;--ease:cubic-bezier(.2,.8,.2,1)}
+.motion{font-size:10.5px;color:var(--srx-fg-muted);font-family:Consolas,monospace;white-space:pre-line}
+.tbl{width:100%;border-collapse:collapse;font-size:11.5px}
+.tbl td,.tbl th{border:1px solid #262b38;padding:4px 8px;text-align:left;vertical-align:top}
+.tbl th{background:#161922}
+.audit{font-family:Consolas,monospace;font-size:11px;white-space:pre-wrap;background:#0f1117;border:1px solid #262b38;border-radius:6px;padding:10px;margin-top:12px}
+.audit .bad{color:#f06565}.audit .ok{color:#56c87a}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>UI Kit 方向对比</h1>
+<p class="sub">2026-12-09 — 三套方案并排，深色 / 浅色各一列。鼠标 hover 和 Tab 聚焦可实操。</p>
+<div class="rec"><b>建议采用方案 A</b>（见下方详述）。三套方案依次为：<br>
+<b>A — 轻盈精简</b>：收细描边、圆角柔化，hover 用纯透明度叠加，选中带左侧 2 px 色条。整体最接近当前风格，改动成本最小。<br>
+<b>B — 锐利工程</b>：方头描边、直角拼接、小圆角，双像素聚焦环偏移 1 px，选中带 3 px 色条。工具感更强。<br>
+<b>C — 柔润圆融</b>：细描边 + 图标底衬圆圈、大圆角 / 胶囊搜索框，switch 更大。视觉柔和、偏消费端。</div>
+<div class="schemes" id="root"></div>
+<div class="rec" id="tokens-needed"></div>
+<!-- PLACEHOLDER_BODY_END -->
+</div>
+<script>
+/* ---- Icon SVG data (from lucide.ts, 16 icons) ---- */
+const IC = {"settings":[["path",{"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.319-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831 2.34 2.34 0 0 1 2.33-4.033A2.34 2.34 0 0 0 9.67 4.136"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"search":[["circle",{"cx":"11","cy":"11","r":"8"}],["path",{"d":"m21 21-4.3-4.3"}]],"plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"close":[["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]],"check":[["path",{"d":"M20 6 9 17l-5-5"}]],"chevronDown":[["path",{"d":"m6 9 6 6 6-6"}]],"terminal":[["polyline",{"points":"4 17 10 11 4 5"}],["line",{"x1":"12","x2":"20","y1":"19","y2":"19"}]],"serial":[["path",{"d":"M17 21v-2a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1"}],["path",{"d":"M19 10V6.5a3.5 3.5 0 0 0-7 0v5a3.5 3.5 0 0 1-7 0V6"}],["path",{"d":"M21 18h-2a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-2"}],["path",{"d":"M5 2v4"}],["path",{"d":"M3 4h4"}],["path",{"d":"M7 18v2"}],["path",{"d":"M5 18h4"}]],"ssh":[["path",{"d":"m5 7 5 5-5 5"}],["path",{"d":"M12 17h7"}],["rect",{"width":"18","height":"18","x":"3","y":"3","rx":"2"}]],"copy":[["rect",{"width":"14","height":"14","x":"8","y":"8","rx":"2","ry":"2"}],["path",{"d":"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"}]],"trash":[["path",{"d":"M10 11v6"}],["path",{"d":"M14 11v6"}],["path",{"d":"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"}],["path",{"d":"M3 6h18"}],["path",{"d":"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"}]],"warning":[["path",{"d":"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}],["path",{"d":"M12 9v4"}],["path",{"d":"M12 17h.01"}]],"send":[["path",{"d":"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"}],["path",{"d":"m21.854 2.147-10.94 10.939"}]],"stop":[["rect",{"width":"14","height":"14","x":"5","y":"5","rx":"1"}]],"history":[["path",{"d":"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"}],["path",{"d":"M3 3v5h5"}],["path",{"d":"M12 7v5l4 2"}]],"devices":[["rect",{"x":"4","y":"4","width":"16","height":"16","rx":"2"}],["rect",{"x":"9","y":"9","width":"6","height":"6","rx":"1"}],["path",{"d":"M15 2v2"}],["path",{"d":"M15 20v2"}],["path",{"d":"M2 15h2"}],["path",{"d":"M2 9h2"}],["path",{"d":"M20 15h2"}],["path",{"d":"M20 9h2"}],["path",{"d":"M9 2v2"}],["path",{"d":"M9 20v2"}],["path",{"d":"M22 9h-2"}],["path",{"d":"M22 15h-2"}],["path",{"d":"M4 9H2"}],["path",{"d":"M4 15H2"}]]};
+const ICON_NAMES = Object.keys(IC);
+/* Chinese display names for icons */
+const CN = {settings:"设置",search:"搜索",plus:"新增",close:"关闭",check:"完成",chevronDown:"展开",terminal:"终端",serial:"串口",ssh:"SSH",copy:"复制",trash:"删除",warning:"警告",send:"发送",stop:"停止",history:"历史",devices:"设备"};
+
+function svg(name,size){
+  const els = IC[name].map(([t,a])=>{
+    const ps = Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(" ");
+    return t==="circle"||t==="rect"?`<${t} ${ps}/>`:t==="line"?`<${t} ${ps}/>`:t==="polyline"?`<${t} ${ps}/>`:`<${t} ${ps}/>`;
+  }).join("");
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${els}</svg>`;
+}
+
+const SCHEMES = [
+  {id:"s1",name:"方案 A — 轻盈精简",star:"收细描边 + 透明度叠加 hover + 左色条选中：在当前风格上做减法，让界面更安静。",motion:"transition 120 ms ease; 下拉 transform scaleY 100 ms ease-out; focus-ring 80 ms。"},
+  {id:"s2",name:"方案 B — 锐利工程",star:"方头描边 + 小圆角 + 双像素聚焦环：突出精确感和工具质感。",motion:"transition 100 ms cubic-bezier(.4,0,.2,1); 下拉 opacity 80 ms linear; focus-ring 100 ms ease-out。"},
+  {id:"s3",name:"方案 C — 柔润圆融",star:"细描边 + 底衬圆圈 + 大圆角 / 胶囊搜索框：视觉柔和、亲和。",motion:"transition 160 ms cubic-bezier(.22,1,.36,1); 下拉 translateY(-4px) + opacity 120 ms; switch 弹性 ease-out 200 ms。"}
+];
+function frameHTML(cls){
+  /* (1) Icons */
+  let h = `<div class="section"><h3>(1) 图标 <span class="now">当前：Lucide stroke 2, round cap/join, 16 px</span></h3>`;
+  h += `<div class="icon-grid">`;
+  for(const n of ICON_NAMES){
+    const wrap = cls==="s3" ? `<div class="icon-wrap">${svg(n,16)}</div>` : svg(n,16);
+    h += `<div class="icon-cell">${wrap}<span>${CN[n]}</span></div>`;
+  }
+  h += `</div>`;
+  h += `<div style="margin-top:6px;display:flex;gap:8px;align-items:center">`;
+  h += `<button class="icon-in-btn">${svg("plus",14)}<span>新建</span></button>`;
+  h += `<div class="icon-in-row">${svg("terminal",14)}<span>本地终端 #1</span></div>`;
+  h += `</div></div>`;
+
+  /* (2) Dropdown & model picker */
+  h += `<div class="section"><h3>(2) 下拉 / 选择器 <span class="now">当前：PickSelect border-radius 5, 无 hover 色</span></h3>`;
+  h += `<div class="dd-row">`;
+  /* closed */
+  h += `<div class="demo-sel"><button class="demo-sel__btn"><span>波特率</span>${svg("chevronDown",14)}</button></div>`;
+  /* disabled */
+  h += `<div class="demo-sel"><button class="demo-sel__btn" disabled><span>禁用</span>${svg("chevronDown",14)}</button></div>`;
+  h += `</div>`;
+  /* open with hover + selected */
+  h += `<div class="demo-sel"><button class="demo-sel__btn"><span>波特率</span>${svg("chevronDown",14)}</button>`;
+  h += `<div class="demo-sel__list">`;
+  h += `<div class="demo-sel__item">9600</div>`;
+  h += `<div class="demo-sel__item sel">115200</div>`;
+  h += `<div class="demo-sel__item hovered">230400</div>`;
+  h += `<div class="demo-sel__item">460800</div>`;
+  h += `</div></div>`;
+  /* Model picker */
+  h += `<div style="margin-top:8px"><div class="mp"><span class="mp__chip">${svg("chevronDown",12)} Claude Sonnet 4</span>`;
+  h += `<div class="mp__drop">`;
+  h += `<div class="mp__grp">Anthropic</div>`;
+  h += `<div class="mp__row on">Claude Sonnet 4 <span class="mp__badge">分析</span></div>`;
+  h += `<div class="mp__row">Claude Haiku 3.5</div>`;
+  h += `<div class="mp__grp">OpenAI</div>`;
+  h += `<div class="mp__row">GPT-4o <span style="font-size:10px;color:var(--srx-fg-muted)">▸</span></div>`;
+  h += `<div class="mp__sub"><div class="mp__row">gpt-4o-2024-11-20</div><div class="mp__row on">gpt-4o-mini</div></div>`;
+  h += `</div></div></div>`;
+  h += `</div>`;
+
+  /* (3) States */
+  h += `<div class="section"><h3>(3) 交互状态 <span class="now">当前：hover 用 color-mix 6-14%, 选中用 accent 16%, focus 1 px outline</span></h3>`;
+  h += `<p class="st-now">下方每行依次：默认、hover、选中、focus、pressed、disabled</p>`;
+  const rows = [
+    ["nav","设置导航"],["list","列表行"],["menu","菜单项"],["tab","标签页"],["tree","设备树"],["btn-g","按钮"]
+  ];
+  h += `<div class="st-table"><div class="h"></div><div class="h">默认</div><div class="h">hover</div><div class="h">选中</div><div class="h">focus</div><div class="h">pressed</div><div class="h">disabled</div>`;
+  for(const [kind,label] of rows){
+    const extra = kind==="tab"?" tab":kind==="tree"?" tree":"";
+    h += `<div class="rl">${label}</div>`;
+    h += `<button class="it${extra}">${svg("settings",13)} ${label}</button>`;
+    h += `<button class="it${extra} f-hover">${svg("settings",13)} ${label}</button>`;
+    h += `<button class="it${extra} f-sel" aria-current="true">${svg("settings",13)} ${label}</button>`;
+    h += `<button class="it${extra} f-focus">${svg("settings",13)} ${label}</button>`;
+    h += `<button class="it${extra} f-press">${svg("settings",13)} ${label}</button>`;
+    h += `<button class="it${extra} f-dis" disabled>${svg("settings",13)} ${label}</button>`;
+  }
+  h += `</div>`;
+  h += `<div class="live"><span style="font-size:10px;color:var(--srx-fg-muted)">实操区 ▸</span>`;
+  h += `<button class="it">${svg("devices",13)} 设备 A</button>`;
+  h += `<button class="it" aria-current="true">${svg("terminal",13)} 终端 1</button>`;
+  h += `<button class="it">${svg("history",13)} 历史</button>`;
+  h += `</div></div>`;
+
+  return h;
+}
+function frameHTML2(cls){
+  let h = "";
+  /* (4) Checkbox / radio / switch */
+  h += `<div class="section"><h3>(4) 复选框 / 单选 / 开关 <span class="now">当前：浏览器原生 + accent-color</span></h3>`;
+  /* checkbox: off, on, indeterminate, disabled */
+  h += `<div class="ctl-row">`;
+  h += `<label class="ctl"><input type="checkbox"><span class="box">${svg("check",12)}</span> 未选</label>`;
+  h += `<label class="ctl is-on"><input type="checkbox" checked><span class="box">${svg("check",12)}</span> 选中</label>`;
+  const indSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`;
+  h += `<label class="ctl is-on"><input type="checkbox"><span class="box">${indSvg}</span> 部分</label>`;
+  h += `<label class="ctl is-dis"><input type="checkbox" disabled><span class="box">${svg("check",12)}</span> 禁用</label>`;
+  h += `<label class="ctl is-dis is-on"><input type="checkbox" disabled checked><span class="box">${svg("check",12)}</span> 禁用选中</label>`;
+  h += `</div>`;
+  /* radio */
+  h += `<div class="ctl-row">`;
+  h += `<label class="ctl radio"><input type="radio" name="r-${cls}"><span class="box"></span> 选项 A</label>`;
+  h += `<label class="ctl radio is-on"><input type="radio" name="r-${cls}" checked><span class="box"></span> 选项 B</label>`;
+  h += `<label class="ctl radio is-dis"><input type="radio" disabled><span class="box"></span> 禁用</label>`;
+  h += `</div>`;
+  /* switch */
+  h += `<div class="ctl-row">`;
+  h += `<label class="ctl switch"><input type="checkbox"><span class="box"></span> 关</label>`;
+  h += `<label class="ctl switch is-on"><input type="checkbox" checked><span class="box"></span> 开</label>`;
+  h += `<label class="ctl switch is-dis"><input type="checkbox" disabled><span class="box"></span> 禁用</label>`;
+  h += `<label class="ctl switch is-dis is-on"><input type="checkbox" disabled checked><span class="box"></span> 禁用开</label>`;
+  h += `</div></div>`;
+
+  /* (5) Input / search / buttons */
+  h += `<div class="section"><h3>(5) 输入框 / 搜索 / 按钮 <span class="now">当前：input radius 5, btn padding 5/16, border var(--srx-line)</span></h3>`;
+  h += `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">`;
+  h += `<input class="in" style="max-width:120px" placeholder="文本输入">`;
+  h += `<input class="in f-focus" style="max-width:120px" value="聚焦态">`;
+  h += `<input class="in" style="max-width:120px" disabled value="禁用">`;
+  h += `</div>`;
+  h += `<div class="in-search" style="max-width:200px;margin-bottom:6px">${svg("search",14)}<input class="in" placeholder="搜索设备..."></div>`;
+  h += `<div style="display:flex;gap:6px;flex-wrap:wrap">`;
+  h += `<button class="btn pri">确定</button>`;
+  h += `<button class="btn sec">取消</button>`;
+  h += `<button class="btn gho">更多</button>`;
+  h += `<button class="btn dan">删除</button>`;
+  h += `<button class="btn pri" disabled>禁用</button>`;
+  h += `</div></div>`;
+
+  /* (6) Motion */
+  h += `<div class="section"><h3>(6) 动效 <span class="now">当前：无统一动效变量</span></h3>`;
+  const motions = {s1:"transition 120 ms ease; 下拉 scaleY 100 ms ease-out; focus-ring 80 ms。",s2:"transition 100 ms cubic-bezier(.4,0,.2,1); 下拉 opacity 80 ms linear; focus-ring 100 ms ease-out。",s3:"transition 160 ms cubic-bezier(.22,1,.36,1); 下拉 translateY(-4 px)+opacity 120 ms; switch 弹性 200 ms。"};
+  h += `<p style="font-size:11px;color:var(--srx-fg-muted);line-height:1.5">${motions[cls]}</p></div>`;
+  return h;
+}
+
+/* ---- Build all three schemes ---- */
+const root = document.getElementById("root");
+for(const s of SCHEMES){
+  const el = document.createElement("div");
+  el.className = "scheme";
+  el.innerHTML = `<div class="scheme__head"><h2>${s.name}</h2><p>${s.star}</p></div>
+  <div class="scheme__pair">
+    <div class="frame" data-theme="dark"><div class="${s.id}"><p class="label">Dark</p>${frameHTML(s.id)}${frameHTML2(s.id)}</div></div>
+    <div class="frame" data-theme="light"><div class="${s.id}"><p class="label">Light</p>${frameHTML(s.id)}${frameHTML2(s.id)}</div></div>
+  </div>`;
+  root.appendChild(el);
+}
+
+/* ---- New tokens table ---- */
+document.getElementById("tokens-needed").innerHTML = `<b>新增 token（三方案共用名称，值按方案和主题分别设置）</b><br>
+<code>--srx-hover-bg</code>：hover 背景<br>
+&nbsp;&nbsp;dark A: color-mix(fg-primary 7%), B: color-mix(accent 10%), C: color-mix(accent 8%)<br>
+&nbsp;&nbsp;light A: color-mix(fg-primary 5%), B: color-mix(accent 8%), C: color-mix(accent 6%)<br>
+<code>--srx-selected-bg</code>：选中背景<br>
+&nbsp;&nbsp;dark A: color-mix(accent 16%), B: 20%, C: 14% | light A: 12%, B: 14%, C: 10%<br>
+<code>--srx-pressed-bg</code>：按下背景<br>
+&nbsp;&nbsp;dark A: color-mix(fg-primary 12%), B: color-mix(accent 28%), C: color-mix(accent 22%)<br>
+&nbsp;&nbsp;light A: color-mix(fg-primary 10%), B: color-mix(accent 22%), C: color-mix(accent 18%)<br>
+<code>--srx-disabled-fg</code>：禁用前景（WCAG 豁免禁用元素，但仍保持 >= 4:1）<br>
+&nbsp;&nbsp;dark A/B/C: #6e7888 / #6a7482 / #6e7888 | light A/B/C: #8890a0<br>
+<code>--srx-ctrl-border</code>：控件边框（比 --srx-line 更深，确保 >= 3:1 对比度）<br>
+&nbsp;&nbsp;dark A: #606a7c, B: #687898, C: #607080 | light A: #7888a0, B: #6878a0, C: #7888a0<br>
+<code>--srx-focus-ring</code> / <code>--srx-focus-ring-w</code>：聚焦环颜色和宽度<br>
+<code>--srx-radius-sm</code> / <code>--srx-radius-md</code>：控件 / 弹层圆角`;
+</script>
+</script>
+</body>
+</html>

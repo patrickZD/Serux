@@ -313,7 +313,7 @@ T154 写进 DESIGN.md §7，之后以 DESIGN 为准。
 
 | 参数 | 初值 | 依据 |
 |---|---|---|
-| `<MAX_OPEN_CHATS>` | 8 | ADR-0031 |
+| `<MAX_OPEN_CHATS>` | 5 | ADR-0031 |
 | `<MAX_QUESTIONS>` | 4 | 图 5 画了 2 题，一次问太多 FAE 读不完 |
 | `<MAX_OPTIONS>` | 6 | 图 5 一题 3 个选项 |
 | `<ANSWER_TEXT_MAX>` | 500 字符 | 一行文字的回答 |

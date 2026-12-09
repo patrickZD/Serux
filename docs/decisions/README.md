@@ -88,3 +88,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0067](0067-openai-reasoning-effort.md) | OpenAI 兼容适配器支持思考力度（`reasoning_effort`）与推理内容（`reasoning_content`） | accepted | 2026-12-06 |
 | [ADR-0068](0068-inline-login-credentials.md) | login 工具接受内联凭据：可选 username + password 参数，密码执行后脱敏（放松 RL-03） | proposed | 2026-12-06 |
 | [ADR-0069](0069-link-another-device-conversation-with-at.md) | 用 `@` 把另一个终端标签（含其他设备）关联进当前对话，AI 可同时操作两边，权限和审批按目标设备判定（扩展 ADR-0062 B2、B6） | proposed | 2026-12-07 |
+| [ADR-0070](0070-read-pdf-tool.md) | `read_pdf` 工具：用 pdfium-render 读 PDF 文字与版面、渲染页面图片供视觉模型，不做 §4.11 类别替换但剥离凭据，页面图片逐张确认（对 RL-08 的例外） | accepted | 2026-12-10 |
