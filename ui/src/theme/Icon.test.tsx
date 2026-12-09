@@ -10,12 +10,12 @@ import { LUCIDE_NAMES, SHAPES } from "./lucide";
 afterEach(cleanup);
 
 describe("Icon (DESIGN.md 3.1.14)", () => {
-  it.each(ICON_NAMES)("draws %s as a Lucide line icon: 24 px grid, 2 px round stroke", (name) => {
+  it.each(ICON_NAMES)("draws %s as a Lucide line icon: 24 px grid, 1.75 px round stroke", (name) => {
     const { container } = render(<Icon name={name} />);
     const svg = container.querySelector("svg");
 
     expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
-    expect(svg?.getAttribute("stroke-width")).toBe("2");
+    expect(svg?.getAttribute("stroke-width")).toBe("1.75");
     expect(svg?.getAttribute("stroke-linecap")).toBe("round");
     expect(svg?.getAttribute("fill")).toBe("none");
     expect(svg?.childElementCount).toBeGreaterThan(0);

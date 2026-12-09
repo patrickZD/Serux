@@ -73,6 +73,7 @@ export const LUCIDE_NAMES = {
   search: "search",
   copy: "copy",
   download: "download",
+  upload: "upload",
   thumbsUp: "thumbs-up",
   thumbsDown: "thumbs-down",
   flag: "flag",
@@ -92,6 +93,7 @@ export const LUCIDE_NAMES = {
   scan: "scan",
   chevronUp: "chevron-up",
   chevronDown: "chevron-down",
+  chevronRight: "chevron-right",
   check: "check",
   settings: "settings",
   devices: "cpu",
@@ -206,6 +208,11 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
     ["path", {"d":"M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"}],
     ["path", {"d":"M4 22v-7"}],
   ],
+  upload: [
+    ["path", {"d":"M12 3v12"}],
+    ["path", {"d":"m17 8-5-5-5 5"}],
+    ["path", {"d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],
+  ],
   download: [
     ["path", {"d":"M12 15V3"}],
     ["path", {"d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],
@@ -269,6 +276,9 @@ export const SHAPES: Record<keyof typeof LUCIDE_NAMES, readonly Shape[]> = {
   ],
   chevronDown: [
     ["path", {"d":"m6 9 6 6 6-6"}],
+  ],
+  chevronRight: [
+    ["path", {"d":"m9 18 6-6-6-6"}],
   ],
   check: [
     ["path", {"d":"M20 6 9 17l-5-5"}],

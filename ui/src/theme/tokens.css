@@ -75,6 +75,17 @@
   --srx-win-close-bg: #c83030;
   --srx-win-close-fg: #ffffff;
 
+  /* UI Kit scheme A (mockup 2026-12-09): interaction tokens. */
+  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 7%, transparent);
+  --srx-selected-bg: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
+  --srx-pressed-bg: color-mix(in srgb, var(--srx-fg-primary) 12%, transparent);
+  --srx-disabled-fg: #828da0;
+  --srx-ctrl-border: #728098;
+  --srx-focus-ring: var(--srx-accent-primary);
+  --srx-focus-ring-w: 1.5px;
+  --srx-radius-sm: 5px;
+  --srx-radius-md: 7px;
+
   --srx-term-bg: #05070a;
   --srx-term-fg: #dcdfe4;
   --srx-term-cursor: #7cc4ff;
@@ -131,6 +142,17 @@
      chroma per theme; contrast.test.ts checks every whole degree from 0 to 359 at 4.5:1. */
   --srx-tag-l: 0.42;
   --srx-tag-c: 0.12;
+
+  /* UI Kit scheme A (mockup 2026-12-09): interaction tokens. */
+  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 5%, transparent);
+  --srx-selected-bg: color-mix(in srgb, var(--srx-accent-primary) 12%, transparent);
+  --srx-pressed-bg: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+  --srx-disabled-fg: #5e6878;
+  --srx-ctrl-border: #5e7088;
+  --srx-focus-ring: var(--srx-accent-primary);
+  --srx-focus-ring-w: 1.5px;
+  --srx-radius-sm: 5px;
+  --srx-radius-md: 7px;
 
   --srx-kind-local: #6940d6;
   --srx-sb-view: #6940d6;

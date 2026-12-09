@@ -164,6 +164,24 @@ describe.each(["dark", "light"] as const)("%s theme tokens", (theme) => {
       expect(ratio, `${name} on ${surface}`).toBeGreaterThanOrEqual(MIN_RATIO);
     }
   });
+
+  // UI Kit scheme A: disabled text must stay readable at 4.5:1 on main surfaces.
+  it("disabled-fg reaches 4.5:1 on every surface", () => {
+    const dfg = tokens.get("disabled-fg") ?? "";
+    for (const surface of SURFACES) {
+      const ratio = contrastRatio(dfg, tokens.get(surface) ?? "");
+      expect(ratio, `disabled-fg on ${surface}`).toBeGreaterThanOrEqual(MIN_RATIO);
+    }
+  });
+
+  // UI Kit scheme A: control borders must reach 3:1 against surfaces (WCAG non-text contrast).
+  it("ctrl-border reaches 3:1 on every surface", () => {
+    const border = tokens.get("ctrl-border") ?? "";
+    for (const surface of SURFACES) {
+      const ratio = contrastRatio(border, tokens.get(surface) ?? "");
+      expect(ratio, `ctrl-border on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
   it("keeps terminal foreground readable at 4.5:1 on the terminal background", () => {
     const bg = tokens.get("term-bg") ?? "";
     expect(contrastRatio(tokens.get("term-fg") ?? "", bg)).toBeGreaterThanOrEqual(MIN_RATIO);

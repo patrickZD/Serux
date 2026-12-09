@@ -4,7 +4,7 @@ import { LUCIDE_NAMES, SHAPES } from "./lucide";
 
 /**
  * The app's icons (DESIGN.md 3.1.14): Lucide line icons on a 24 px grid with a
- * 2 px round stroke, drawn as SVG so they scale and take the text colour
+ * 1.75 px round stroke, drawn as SVG so they scale and take the text colour
  * (`currentColor`) instead of depending on a font glyph, which some systems
  * draw as a colour emoji. The shapes are in `lucide.ts`, copied from the
  * official package; the names here are the app's own, so a caller says what the
@@ -24,7 +24,7 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
