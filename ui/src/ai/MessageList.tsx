@@ -13,6 +13,22 @@ import { AssistantText } from "./suggest";
 import { personRunRow } from "./taskTimeline";
 import type { Rollback } from "./useRollback";
 import { ThinkingBlock } from "./ThinkingBlock";
+
+// Patterns that indicate the assistant text is a relay/proxy error, not a real model answer.
+// These come from upstream endpoints wrapping Claude, OpenAI-compatible relays, etc.
+const RELAY_ERROR_PATTERNS = [
+  /upstream.*(?:service|server).*(?:returned|no content)/i,
+  /content safety restrictions/i,
+  /the model.*(?:did not|didn't).*(?:return|generate|produce)/i,
+  /empty response.*(?:from|by).*(?:model|api|endpoint|server)/i,
+  /no.*(?:response|output|content).*(?:generated|returned|received)/i,
+];
+
+/** True when the text looks like a proxy error message rather than a real model answer. */
+function looksLikeRelayError(text: string): boolean {
+  if (text.length > 500) return false;
+  return RELAY_ERROR_PATTERNS.some((re) => re.test(text));
+}
 import { SkillCallRow, SkillNoticeRow } from "./SkillRow";
 import { ToolCard } from "./ToolCard";
 
@@ -135,6 +151,9 @@ const MessageView = memo(function MessageView({
           <AssistantText itemId={item.itemId} text={item.text} growing={growing} />
           {growing && <Caret />}
           {item.interrupted && <div className="srx-ai__flag">{t("ai.interrupted")}</div>}
+          {!growing && looksLikeRelayError(item.text) && (
+            <p className="srx-ai__relayhint">{t("ai.relayHint")}</p>
+          )}
         </div>
       );
     case "reasoning":

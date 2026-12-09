@@ -8,6 +8,7 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
+import { TaskTimelineSlot } from "./TaskTimelineSlot";
 import { TodoList, useTodoOrder } from "./TodoList";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -33,7 +34,7 @@ import { useStickToBottom } from "./useStickToBottom";
 import { ChatTabs } from "./ChatTabs";
 import { SuggestionBar } from "./SuggestionBar";
 import type { ChatState } from "./chatState";
-import type { ConversationStore } from "./conversationStore";
+import { MAX_OPEN_CHATS, type ConversationStore } from "./conversationStore";
 import type { MentionApi } from "./mention";
 import type { ReferenceCard } from "./references";
 import { useConversation, type Conversation } from "./useConversation";
@@ -85,6 +86,13 @@ export interface AiPanelProps {
    * `false` when that tab is not open. Given only for a tab whose actions are typed in its terminal.
    */
   onJumpTerminal?: (connection: string, text: string) => boolean;
+  /**
+   * The task timeline's "View in mirror bar" for an SSH exec action: opens the bottom panel of the
+   * tab of `connection` and shows `callId` (DESIGN.md 3.6.4). Given only for an SSH tab.
+   */
+  onViewMirror?: (connection: string, callId: string) => void;
+  /** Opens the timeline panel of the shown conversation (DESIGN.md 3.1.21); no button without it. */
+  onTimeline?: () => void;
   /** The person asked to put the cursor in the box (Ask AI). */
   focusInput?: boolean;
   onFocusDone?: () => void;
@@ -175,14 +183,22 @@ function Header({
   conv,
   onToggle,
   onHistory,
+  onTimeline,
+  onNewChat,
+  newChatFull,
   showReadOnly,
   mode,
   onMode,
 }: {
   conv: Conversation;
+  /** The header "+": a new chat tab on a terminal tab, a fresh chat otherwise. */
+  onNewChat: () => void;
+  /** The tab already has the most chats open: the "+" is greyed. */
+  newChatFull: boolean;
   showReadOnly: boolean;
   onToggle: () => void;
   onHistory: () => void;
+  onTimeline?: () => void;
   /** The permission mode of the selected device and how to change it; none without a device. */
   mode: ModeName | null;
   onMode?: (mode: ModeName) => void;
@@ -200,6 +216,17 @@ function Header({
       )}
       {onMode !== undefined && <ModePill mode={mode ?? null} onPick={onMode} />}
       <div className="srx-ai__acts">
+        {onTimeline !== undefined && (
+          <button
+            type="button"
+            className="srx-ai__icon"
+            title={t("tl.open")}
+            aria-label={t("tl.open")}
+            onClick={onTimeline}
+          >
+            <Icon name="clock" size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="srx-ai__icon"
@@ -214,8 +241,8 @@ function Header({
           className="srx-ai__icon"
           title={t("ai.newChat")}
           aria-label={t("ai.newChat")}
-          disabled={conv.chat === null}
-          onClick={() => void conv.newChat()}
+          disabled={conv.chat === null || newChatFull}
+          onClick={onNewChat}
         >
           <Icon name="plus" size={14} />
         </button>
@@ -269,6 +296,7 @@ function NoDevice() {
 
 function List({
   conv,
+  scrollKey,
   help,
   connectionName,
   awaitingCalls,
@@ -277,6 +305,8 @@ function List({
   onChangeModel,
 }: {
   conv: Conversation;
+  /** Identifies the current chat tab for scroll-position save/restore. */
+  scrollKey?: string;
   rollback: Rollback;
   help: boolean;
   connectionName?: (id: string) => string | null;
@@ -288,7 +318,7 @@ function List({
   const chat = useFrameCoalesced(conv.chat);
   const said = useAnnouncement(chat);
   const lastUser = [...(chat?.items ?? [])].reverse().find((x) => x.kind === "user")?.itemId ?? null;
-  const stick = useStickToBottom(chat, lastUser);
+  const stick = useStickToBottom(chat, lastUser, scrollKey);
   // One function each for the life of the list, so the cards are not drawn again with each render.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -420,8 +450,27 @@ export function AiPanel(props: AiPanelProps) {
   const { t } = useTranslation();
   const binding = props.store === undefined ? undefined : { store: props.store, key: props.convKey ?? null };
   const conv = useConversation(props.api, props.device, props.connectionOpen, props.endpointsVersion, binding);
+  // On a terminal tab the header "+" opens another chat tab (DESIGN.md 3.6.2); the general
+  // conversation has no tabs, so there it starts over.
+  const tabKey = props.store !== undefined && conv.convKey !== null ? conv.convKey : null;
+  const chatTabsFull = tabKey !== null && props.store !== undefined
+    && props.store.chatHandles(tabKey).length >= MAX_OPEN_CHATS;
+  const newChat = () => {
+    if (tabKey !== null && props.store !== undefined) {
+      void props.store.openChat(tabKey).catch(() => undefined);
+    } else {
+      void conv.newChat();
+    }
+  };
   const references = props.references ?? conv.references;
   const onReferencesChange = props.references === undefined ? conv.setReferences : props.onReferencesChange;
+  // Scroll key: identifies the current chat tab so the scroll position is saved/restored.
+  const chatHandle = tabKey !== null && props.store !== undefined
+    ? props.store.currentChat(tabKey)
+    : null;
+  const scrollKey = tabKey !== null && chatHandle !== null
+    ? `${tabKey}\0${chatHandle}`
+    : undefined;
   // `null` is closed; the text goes into the search box (`/resume words`).
   const [historyQuery, setHistoryQuery] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -438,13 +487,6 @@ export function AiPanel(props: AiPanelProps) {
   const [risks, setRisks] = useState<RiskByCall>({});
   useEffect(() => setRisks((known) => rememberRisks(known, approvals.cards)), [approvals.cards]);
   const task = useMemo(() => currentTaskOf(conv.chat?.items ?? [], risks), [conv.chat?.items, risks]);
-  const jumpTerminal = props.onJumpTerminal;
-  const key = conv.convKey;
-  const terminalJump =
-    jumpTerminal === undefined || key === null ? undefined : (command: string) => void jumpTerminal(key, command);
-  // The step row of an item carries `data-item` (ToolCard, MessageList); optional call: jsdom has none.
-  const jumpToStep = (itemId: number) =>
-    panelRef.current?.querySelector(`[data-item="${itemId}"]`)?.scrollIntoView?.({ block: "center" });
   // The window calls the newest `conv`, so the function handed over is made once.
   const convRef = useRef(conv);
   convRef.current = conv;
@@ -561,6 +603,9 @@ export function AiPanel(props: AiPanelProps) {
         conv={conv}
         onToggle={props.onToggle}
         onHistory={() => setHistoryQuery("")}
+        onTimeline={props.onTimeline}
+        onNewChat={newChat}
+        newChatFull={chatTabsFull}
         showReadOnly={props.modeApi === undefined}
         mode={props.mode ?? null}
         onMode={props.onMode}
@@ -583,6 +628,7 @@ export function AiPanel(props: AiPanelProps) {
         <>
           <List
             conv={conv}
+            scrollKey={scrollKey}
             rollback={rollback}
             help={help}
             connectionName={props.connectionName}
@@ -611,6 +657,16 @@ export function AiPanel(props: AiPanelProps) {
                 todos={orderedTodos}
                 onExecute={handleExecuteTodo}
                 onReorder={reorderTodos}
+              />
+              <TaskTimelineSlot
+                items={conv.chat?.items ?? []}
+                awaiting={approvals.awaitingCalls}
+                risks={risks}
+                panelRef={panelRef}
+                convKey={conv.convKey}
+                onJumpTerminal={props.onJumpTerminal}
+                onViewMirror={props.onViewMirror}
+                connectionName={props.connectionName}
               />
             </CurrentTaskRow>
           )}
