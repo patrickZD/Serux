@@ -71,6 +71,14 @@ export interface TerminalCommands {
 }
 const DEFAULT_FONT_SIZE = 13;
 
+/**
+ * The tick color on the scrollbar track for an AI command: the theme's cyan (RL-19). The ruler is
+ * a canvas, so it gets the resolved value, read each time so a theme switch applies to the next command.
+ */
+function aiRulerColor(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue("--srx-term-ansi-6").trim();
+}
+
 /** The text of every line in the terminal's buffer, for searching. */
 function bufferLines(term: Terminal): string[] {
   const buffer = term.buffer.active;
@@ -109,7 +117,6 @@ export function TerminalPanel({
   fontSize = DEFAULT_FONT_SIZE,
   records = recordApi,
   lease = leaseApi,
-  localLabel,
   fontFamily = "",
   view = DEFAULT_VIEW_PREFS.view,
   showTimes = DEFAULT_VIEW_PREFS.showTimes,
@@ -173,11 +180,6 @@ export function TerminalPanel({
   records?: RecordApi;
   /** Who holds the connection, and the way to take it back. Tests give a fake. */
   lease?: LeaseApi;
-  /**
-   * The tab name when this is a local terminal (DESIGN.md 4.17). It has no session record:
-   * a selection is quoted as its text, and there is no search in a record.
-   */
-  localLabel?: string;
   /** The person's font list for the terminal (settings). Empty means the built-in list. */
   fontFamily?: string;
 }) {
@@ -191,8 +193,6 @@ export function TerminalPanel({
   // Only the failure text is state. It is a message about the connection, not
   // terminal output.
   const [failure, setFailure] = useState<string | null>(null);
-  // True when what the window missed was cut short; a note, not an error.
-  const [cutShort, setCutShort] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchLines, setSearchLines] = useState<string[]>([]);
@@ -202,7 +202,7 @@ export function TerminalPanel({
   const termRef = useRef<Terminal | null>(null);
   const connectionRef = useRef<TerminalConnection | null>(null);
   // Only a connection the app opened is being recorded; the demo one is not.
-  const recording = attach !== undefined && localLabel === undefined;
+  const recording = attach !== undefined;
   const time = useTimeColumn(timestamps);
   const bar = useSelectionBar();
   // The inline chat under a selection (AC-177): the card and the buffer line it hangs under,
@@ -250,6 +250,9 @@ export function TerminalPanel({
       lineHeight: LINE_HEIGHT,
       // The banner card is an xterm decoration, which is proposed API.
       allowProposedApi: true,
+      // The scrollbar track doubles as a ruler: a tick where each AI command is (maintainer
+      // 2026-12-13). Same width as the slim scrollbar in terminal.css, so the two line up.
+      overviewRuler: { width: 10 },
     });
     termRef.current = term;
     const fit = new FitAddon();
@@ -259,7 +262,7 @@ export function TerminalPanel({
     fit.fit();
     term.focus();
     // The chip over the line of a command the AI ran (AC-181).
-    const aiMark = registerAiMark(term);
+    const aiMark = registerAiMark(term, { rulerColor: aiRulerColor });
 
     let disposed = false;
     let connection: TerminalConnection | null = null;
@@ -406,7 +409,9 @@ export function TerminalPanel({
       ? openTerminal(connectionId, sink).then((c) => ({ connection: c, truncated: false }))
       : taking(connectionId, sink)
     )
-      .then(({ connection: opened, truncated }) => {
+      // `truncated` from the reattach is not shown: a line under the screen that cannot be
+      // acted on is noise (maintainer 2026-12-10); the full record is in the session file.
+      .then(({ connection: opened }) => {
         if (disposed) {
           // The panel went away while the session was opening. A session this
           // panel opened is closed, or the backend would keep one nobody can
@@ -416,7 +421,6 @@ export function TerminalPanel({
           }
           return;
         }
-        setCutShort(truncated);
         connection = opened;
         connectionRef.current = opened;
         if (bannerText !== undefined) {
@@ -571,7 +575,6 @@ export function TerminalPanel({
     connectionId,
     records,
     recording,
-    localLabel,
     stamps: time.column.stamps,
     selection: bar.selection,
     onReference,
@@ -796,7 +799,6 @@ export function TerminalPanel({
           {t("terminal.unavailable")}: {failure}
         </div>
       )}
-      {cutShort && <div role="status">{t("shell.lostScreen")}</div>}
       {bar.selection !== null && (
         <SelectionBar
           left={bar.selection.left}

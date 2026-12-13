@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serux_console::testkit::FakeConsole;
-use serux_console::{ai_line, run_serial, Channel, ConsoleState, Profile, SerialReport, SerialRun};
+use serux_console::{
+    ai_line, ai_line_at, run_serial, Channel, ConsoleState, Profile, SerialReport, SerialRun,
+};
 use serux_policy::{
     AiAction, ApprovalBook, Approved, ConsoleAccepts, Context, Nonce, Outcome, Source, LINUX_SHELL,
 };
@@ -139,7 +141,7 @@ fn sentinel_fold_the_window_shows_one_ai_line_and_the_output_and_nothing_of_the_
         let (_sessions, session, seen) = watching(&console);
         settle().await;
         let before = seen.shown.lock().unwrap().len();
-        assert!(session.begin_fold("uname -a", "uname -a", NONCE));
+        assert!(session.begin_fold_at("uname -a", "uname -a", NONCE, None));
 
         let report = run(&session, "uname -a").await;
         settle().await;
@@ -157,13 +159,34 @@ fn sentinel_fold_the_window_shows_one_ai_line_and_the_output_and_nothing_of_the_
     });
 }
 
+// Maintainer 2026-12-13: the window's tag carries the time the command began.
+#[test]
+fn sentinel_fold_the_window_tag_carries_the_start_time() {
+    runtime().block_on(async {
+        let console = FakeConsole::new().with_command("uname -a", "Linux thor 6.1.0\r\n");
+        let (_sessions, session, seen) = watching(&console);
+        settle().await;
+        let before = seen.shown.lock().unwrap().len();
+        assert!(session.begin_fold_at("uname -a", "uname -a", NONCE, Some("10:42:07")));
+
+        let report = run(&session, "uname -a").await;
+        settle().await;
+
+        assert_eq!(report.status, ActionStatus::Succeeded);
+        let shown = String::from_utf8_lossy(&seen.shown.lock().unwrap()[before..]).into_owned();
+        let line = String::from_utf8(ai_line_at("uname -a", Some("10:42:07"))).unwrap();
+        assert!(shown.starts_with(&line), "{shown:?}");
+        assert!(shown.contains("[AI \u{b7} 10:42:07]"), "{shown:?}");
+    });
+}
+
 #[test]
 fn sentinel_fold_the_record_and_the_ai_keep_the_wrapped_bytes() {
     runtime().block_on(async {
         let console = FakeConsole::new().with_command("uname -a", "Linux thor 6.1.0\r\n");
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("uname -a", "uname -a", NONCE));
+        assert!(session.begin_fold_at("uname -a", "uname -a", NONCE, None));
 
         run(&session, "uname -a").await;
         settle().await;
@@ -182,7 +205,7 @@ fn sentinel_fold_a_forged_marker_with_another_nonce_is_shown_as_it_is() {
         let console = FakeConsole::new().with_command("cat evil", forged);
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("cat evil", "cat evil", NONCE));
+        assert!(session.begin_fold_at("cat evil", "cat evil", NONCE, None));
 
         run(&session, "cat evil").await;
         settle().await;
@@ -198,7 +221,7 @@ fn sentinel_fold_after_it_ends_everything_is_shown_again() {
         let console = FakeConsole::new();
         let (_sessions, session, seen) = watching(&console);
         settle().await;
-        assert!(session.begin_fold("ls", "ls", NONCE));
+        assert!(session.begin_fold_at("ls", "ls", NONCE, None));
         run(&session, "ls").await;
         settle().await;
         session.end_fold();
@@ -238,7 +261,7 @@ fn sentinel_fold_a_nonce_that_cannot_be_used_makes_no_fold_and_shows_everything(
         .attach("com:thor", link, Box::new(|| {}))
         .expect("attach");
     let session = sessions.get("com:thor").expect("session");
-    assert!(!session.begin_fold("ls", "ls", "bad nonce"));
+    assert!(!session.begin_fold_at("ls", "ls", "bad nonce", None));
     assert_eq!(session.show(b"abc"), b"abc");
 }
 
@@ -250,7 +273,7 @@ fn sentinel_fold_hex_view_is_not_folded() {
         .attach("com:thor", link, Box::new(|| {}))
         .expect("attach");
     let session = sessions.get("com:thor").expect("session");
-    assert!(session.begin_fold("ls", "ls", NONCE));
+    assert!(session.begin_fold_at("ls", "ls", NONCE, None));
     session.filter.lock().unwrap().set_view(View::Hex);
 
     let shown = session.show(b"printf");
@@ -265,4 +288,55 @@ fn sentinel_fold_hex_view_is_not_folded() {
         .lock()
         .unwrap()
         .set_view(View::Text(Charset::Utf8));
+}
+
+#[test]
+fn marker_strip_keeps_our_markers_off_the_screen() {
+    let mut strip = MarkerStripper::default();
+    strip.set_nonce("ab12cd34");
+    let input = b"boot\r\n__SRX_B_ab12cd34__\r\nout\r\n<SRX_SUDO_ab12cd34>\r\n__SRX_E_ab12cd34_0__\r\nroot@thor:~# ";
+    let text = String::from_utf8_lossy(&strip.strip(input)).into_owned();
+    assert!(!text.contains("__SRX_B_"), "{text:?}");
+    assert!(!text.contains("__SRX_E_"), "{text:?}");
+    assert!(!text.contains("SRX_SUDO"), "{text:?}");
+    assert!(text.contains("boot"), "{text:?}");
+    assert!(text.contains("out"), "{text:?}");
+    assert!(text.contains("root@thor:~#"), "{text:?}");
+}
+
+#[test]
+fn marker_strip_shows_a_marker_of_another_nonce() {
+    let mut strip = MarkerStripper::default();
+    strip.set_nonce("ab12cd34");
+    // A program printing a marker-shaped line must still show it (AC-181).
+    assert_eq!(
+        strip.strip(b"__SRX_E_deadbeef_0__\r\n"),
+        b"__SRX_E_deadbeef_0__\r\n"
+    );
+    assert_eq!(
+        strip.strip(b"__SRX_B_deadbeef__\r\n"),
+        b"__SRX_B_deadbeef__\r\n"
+    );
+}
+
+#[test]
+fn marker_strip_holds_a_marker_split_across_chunks() {
+    let mut strip = MarkerStripper::default();
+    strip.set_nonce("ab12cd34");
+    assert_eq!(strip.strip(b"a__SRX_B_ab"), b"a");
+    assert_eq!(strip.strip(b"12cd34__b"), b"b");
+    assert_eq!(strip.strip(b"__SRX_E_ab12"), b"");
+    assert_eq!(strip.strip(b"cd34_12__c"), b"c");
+    assert_eq!(strip.strip(b"<SRX_SU"), b"");
+    assert_eq!(strip.strip(b"DO_ab12cd34>d"), b"d");
+}
+
+#[test]
+fn marker_strip_leaves_ordinary_text_alone() {
+    let mut strip = MarkerStripper::default();
+    assert_eq!(strip.strip(b"plain output\r\n"), b"plain output\r\n");
+    assert_eq!(
+        strip.strip(b"__not_a_marker__\r\n"),
+        b"__not_a_marker__\r\n"
+    );
 }

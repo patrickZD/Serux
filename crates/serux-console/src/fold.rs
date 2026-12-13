@@ -12,7 +12,8 @@
 //! hide its output by printing something marker-shaped.
 //!
 //! The mark (maintainer 2026-12-03, mockup compare options G and F): the command, two
-//! spaces and the plain text `[AI]` in green (SGR 32), so the line is ordinary terminal text
+//! spaces and the plain text `[AI · 10:42:07]` in green (SGR 32; the start time added
+//! 2026-12-13, `[AI]` when the caller gives none), so the line is ordinary terminal text
 //! that is copied and searched as it is. Around it go two private marks with no text,
 //! `ESC ] 7701 ; ai-begin BEL` before the command and `ESC ] 7701 ; ai-end BEL` after the
 //! tag. The window washes the rows between them with a faint color, rows a long command
@@ -38,13 +39,27 @@ const CRLF: &str = "\r\n";
 /// The line the window shows for an AI command: the begin mark, the command, the tag
 /// in green, the end mark, and a line break. Control characters of the command are replaced.
 pub fn ai_line(command: &str) -> Vec<u8> {
-    let shown: String = command
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
+    ai_line_at(command, None)
+}
+
+/// Like `ai_line`, with the time the command began inside the tag: `[AI · 10:42:07]`
+/// (maintainer 2026-12-13). The clock is the caller's, this crate has none; the label is
+/// shown text and is cleaned of control characters like the command.
+pub fn ai_line_at(command: &str, started: Option<&str>) -> Vec<u8> {
+    let shown = printable(command);
+    let tag = match started {
+        Some(label) => format!("[AI \u{b7} {}]", printable(label)),
+        None => TAG.to_owned(),
+    };
     let begin = format!("{ESC}]{OSC_AI};ai-begin{BEL}");
     let end = format!("{ESC}]{OSC_AI};ai-end{BEL}");
-    format!("{begin}{shown}  {ESC}[32m{TAG}{ESC}[0m{end}{CRLF}").into_bytes()
+    format!("{begin}{shown}  {ESC}[32m{tag}{ESC}[0m{end}{CRLF}").into_bytes()
+}
+
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +127,11 @@ pub struct SentinelFold {
     /// pipeline. When the display task falls behind the execution task, the new
     /// fold sees stale markers; they are suppressed instead of shown.
     stale_nonces: Vec<Vec<u8>>,
+    /// The AI line has been shown. A command has one line in the window however
+    /// the echo arrived (whole, redrawn, or only the begin marker).
+    ai_shown: bool,
+    /// The time the command began, as shown in the tag. None: the plain `[AI]` tag.
+    started: Option<String>,
 }
 
 impl SentinelFold {
@@ -166,7 +186,12 @@ impl SentinelFold {
         let wire = wrap(profile, typed, nonce)?.into_bytes();
         let end_text = profile.completion.end_pattern.replace("{nonce}", nonce);
         let end_head = end_text.split('(').next().unwrap_or_default().to_owned();
-        let end = Regex::new(&format!(r"(?:\r?\n){end_text}(?:\r?\n)")).map_err(|_| WrapError)?;
+        // A console may draw color or cursor sequences between the break and the
+        // marker (`ESC [ 0 m`), so they are allowed in front of it.
+        let end = Regex::new(&format!(
+            r"(?:\r?\n)(?:\x1b\[[0-9;?]*[ -/]*[@-~])*{end_text}(?:\r?\n)"
+        ))
+        .map_err(|_| WrapError)?;
         Ok(Self {
             phase: Phase::Echo,
             command: command.to_owned(),
@@ -184,7 +209,15 @@ impl SentinelFold {
             at_line_start: true,
             nonce: nonce.as_bytes().to_vec(),
             stale_nonces: stale.iter().map(|s| s.as_bytes().to_vec()).collect(),
+            ai_shown: false,
+            started: None,
         })
+    }
+
+    /// Show the time the command began in its tag (`[AI · 10:42:07]`). The caller owns the clock.
+    pub fn with_start_time(mut self, label: impl Into<String>) -> Self {
+        self.started = Some(label.into());
+        self
     }
 
     /// The nonce this fold uses, so the caller can pass it as a stale nonce to
@@ -241,8 +274,10 @@ impl SentinelFold {
                 self.held.push(b);
                 if b == b'\n' {
                     let body = strip_breaks(&self.held);
-                    if body == self.begin.as_slice() {
+                    if let Some(prefix) = self.begin_prefix(strip_cr(body)) {
                         // The begin marker arrived before any echo: Fallback.
+                        self.held.clear();
+                        self.show_begin(&prefix, out);
                         self.phase = Phase::Fallback;
                         return &rest[i + 1..];
                     } else if is_stale_marker(strip_breaks_both(body), &self.stale_nonces) {
@@ -268,7 +303,7 @@ impl SentinelFold {
                 self.pos += 1;
                 if self.pos == self.wire.len() {
                     self.held.clear();
-                    self.shown(&ai_line(&self.command), out);
+                    self.show_ai_line(out);
                     self.phase = Phase::Begin;
                     return &rest[i + 1..];
                 }
@@ -305,11 +340,13 @@ impl SentinelFold {
             return &rest[rest.len()..];
         }
         let Some(after) = body.strip_prefix(self.begin.as_slice()) else {
-            // The begin marker was not what we expected; fall back to scanning
-            // so the end marker is still hidden.
-            let held = std::mem::take(&mut self.held);
-            self.shown(&held, out);
+            // Something stands before the begin marker (a kernel line, a
+            // prompt). Hand what is held to the line scanner, which keeps that
+            // text, hides the marker and the end marker, and shows the AI line
+            // once. Showing the held bytes as they are leaked the marker.
             self.phase = Phase::Fallback;
+            let held = std::mem::take(&mut self.held);
+            let _ = self.in_fallback(&held, out);
             return &rest[rest.len()..];
         };
         match after {
@@ -380,6 +417,7 @@ impl SentinelFold {
     /// `line` is the start of an end marker line, or a whole one still without its
     /// break.
     fn could_be_marker(&self, line: &[u8]) -> bool {
+        let line = skip_leading_escapes(line);
         if self.end_head.starts_with(line) {
             return true;
         }
@@ -390,6 +428,43 @@ impl SentinelFold {
             && rest
                 .iter()
                 .all(|b| b.is_ascii_digit() || matches!(b, b'_' | b'\r'))
+    }
+
+    /// What stands in front of the begin marker when `body` ends with it, or
+    /// `None` when it does not. A console may draw something before the marker
+    /// on the same line, so equality is not enough.
+    fn begin_prefix(&self, body: &[u8]) -> Option<Vec<u8>> {
+        let body = strip_cr(body);
+        body.strip_suffix(self.begin.as_slice()).map(<[u8]>::to_vec)
+    }
+
+    /// Whether `line` ends with the whole begin marker or with the start of it,
+    /// so what follows may complete the marker.
+    fn tail_may_be_begin(&self, line: &[u8]) -> bool {
+        let most = line.len().min(self.begin.len());
+        (1..=most).any(|k| line[line.len() - k..] == self.begin[..k])
+    }
+
+    /// The begin marker was seen: keep what stood before it, then show the AI line.
+    fn show_begin(&mut self, prefix: &[u8], out: &mut Vec<u8>) {
+        if !prefix.is_empty() {
+            self.shown(prefix, out);
+            // Text the device drew gets its own line, so the AI line starts at
+            // the left edge. A color reset alone does not.
+            if !visible(prefix).is_empty() {
+                self.shown(b"\r\n", out);
+            }
+        }
+        self.show_ai_line(out);
+    }
+
+    /// The one AI line of this command, once.
+    fn show_ai_line(&mut self, out: &mut Vec<u8>) {
+        if !self.ai_shown {
+            self.ai_shown = true;
+            let line = ai_line_at(&self.command, self.started.as_deref());
+            self.shown(&line, out);
+        }
     }
 
     /// Bytes handed to the window; remember whether the line is at its start.
@@ -427,9 +502,17 @@ impl SentinelFold {
             let Some(nl) = nl_pos else {
                 // No complete line yet. Check if what we have could still be a
                 // marker prefix; if so, keep holding it.
-                let line_start = strip_cr(&self.held);
-                if self.begin.starts_with(line_start)
-                    || self.end_head.starts_with(line_start)
+                let line_start = strip_breaks(strip_cr(&self.held));
+                // A line that already starts with the whole end head is still a
+                // marker in the making until it shows a character a marker
+                // cannot have; checking only "is a prefix of the head" released
+                // it one byte after the head when bytes came one at a time.
+                let marker_start = skip_leading_escapes(line_start);
+                let growing_end = marker_start.starts_with(self.end_head.as_slice())
+                    && self.could_be_marker(marker_start);
+                if self.tail_may_be_begin(line_start)
+                    || self.end_head.starts_with(marker_start)
+                    || growing_end
                     || self.could_start_stale(line_start)
                 {
                     break;
@@ -451,13 +534,15 @@ impl SentinelFold {
             // Also strip a leading \r\n that may precede the marker.
             let body = strip_breaks(trimmed);
 
-            if body == self.begin.as_slice() {
-                // Begin marker: suppress the line, emit the ai_line.
+            if let Some(prefix) = self.begin_prefix(body) {
+                // Begin marker, with whatever the console drew in front of it
+                // (a prompt, a kernel line, a color reset): suppress the marker
+                // and emit the ai_line.
                 self.held.drain(..line_end);
-                self.shown(&ai_line(&self.command), out);
-            } else if body.starts_with(self.end_head.as_slice())
+                self.show_begin(&prefix, out);
+            } else if skip_leading_escapes(body).starts_with(self.end_head.as_slice())
                 && self.could_be_marker(body)
-                && body.len() > self.end_head.len()
+                && skip_leading_escapes(body).len() > self.end_head.len()
             {
                 // End marker: suppress and transition to Off.
                 self.held.drain(..line_end);
@@ -465,7 +550,9 @@ impl SentinelFold {
                 let remainder = std::mem::take(&mut self.held);
                 self.shown(&remainder, out);
                 break;
-            } else if body.starts_with(self.end_head.as_slice()) && self.could_be_marker(body) {
+            } else if skip_leading_escapes(body).starts_with(self.end_head.as_slice())
+                && self.could_be_marker(body)
+            {
                 // Partial end marker — keep holding.
                 break;
             } else if is_stale_marker(strip_breaks_both(body), &self.stale_nonces) {
@@ -500,6 +587,30 @@ fn visible(raw: &[u8]) -> Vec<(usize, u8)> {
         }
     }
     out
+}
+
+/// `line` without the color or cursor sequences (`ESC [ ... final`) at its start.
+/// A sequence that is not finished yet leaves nothing, so a caller that asks
+/// whether the rest could be a marker holds the line until it is.
+fn skip_leading_escapes(line: &[u8]) -> &[u8] {
+    let mut i = 0;
+    while i < line.len() && line[i] == 0x1b {
+        if i + 1 >= line.len() {
+            return &[];
+        }
+        if line[i + 1] != b'[' {
+            break;
+        }
+        let mut j = i + 2;
+        while j < line.len() && !(0x40..=0x7e).contains(&line[j]) {
+            j += 1;
+        }
+        if j >= line.len() {
+            return &[];
+        }
+        i = j + 1;
+    }
+    &line[i..]
 }
 
 /// Strip trailing `\r` from a byte slice.

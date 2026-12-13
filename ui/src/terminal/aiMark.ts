@@ -12,6 +12,15 @@ export type AiMarkHost = Pick<Terminal, "cols" | "registerMarker" | "registerDec
   parser?: Pick<Terminal["parser"], "registerOscHandler">;
 };
 
+export interface AiMarkOptions {
+  /**
+   * The color of the tick on the scrollbar track where the command is (maintainer 2026-12-13).
+   * Read when the wash is drawn, so a theme change applies to the next command. The ruler is a
+   * canvas and needs a plain color, so the caller resolves the `--srx-*` variable. Empty: no tick.
+   */
+  rulerColor?: () => string;
+}
+
 /**
  * Washes the rows of a command the AI ran with a faint color (AC-181), rows a long command
  * wrapped onto included. The words are in the line itself: the backend writes the command, two
@@ -22,7 +31,7 @@ export type AiMarkHost = Pick<Terminal, "cols" | "registerMarker" | "registerDec
  * the sequence is dropped, and the wash has no text of its own, so nothing the device prints becomes
  * markup (RL-15). The color is `--srx-*` in terminal.css (RL-19).
  */
-export function registerAiMark(term: AiMarkHost): IDisposable {
+export function registerAiMark(term: AiMarkHost, options: AiMarkOptions = {}): IDisposable {
   if (term.parser === undefined) {
     return { dispose: () => undefined };
   }
@@ -32,7 +41,7 @@ export function registerAiMark(term: AiMarkHost): IDisposable {
       // Marks the row the cursor is on; the command is written there.
       begin = safeMarker(term);
     } else if (data === "ai-end" && begin !== undefined) {
-      wash(term, begin, safeMarker(term));
+      wash(term, begin, safeMarker(term), options.rulerColor?.() ?? "");
       begin = undefined;
     }
     // Handled either way: an unknown payload is not shown as stray text.
@@ -49,7 +58,7 @@ function safeMarker(term: AiMarkHost): IMarker | undefined {
   }
 }
 
-function wash(term: AiMarkHost, begin: IMarker, end: IMarker | undefined): void {
+function wash(term: AiMarkHost, begin: IMarker, end: IMarker | undefined, rulerColor: string): void {
   if (end === undefined) {
     return;
   }
@@ -59,6 +68,7 @@ function wash(term: AiMarkHost, begin: IMarker, end: IMarker | undefined): void 
       x: 0,
       width: term.cols,
       height: Math.max(1, end.line - begin.line + 1),
+      ...(rulerColor === "" ? {} : { overviewRulerOptions: { color: rulerColor, position: "full" as const } }),
     });
     decoration?.onRender((el) => el.classList.add("srx-aiwash"));
   } catch {

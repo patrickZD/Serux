@@ -68,6 +68,142 @@ pub fn encode_frame(first_ts: OffsetDateTime, payload: &[u8]) -> Vec<u8> {
     frame
 }
 
+/// Head of the sudo prompt marker, which is stripped by shape: the marker only
+/// exists while the AI's own rewritten command runs (AC-181).
+const SUDO_MARKER_HEAD: &[u8] = b"<SRX_SUDO_";
+/// The two sentinel heads. These are stripped only with a nonce this window
+/// wrote, so a program printing a marker-shaped line still shows it.
+const BEGIN_HEAD: &[u8] = b"__SRX_B_";
+const END_HEAD: &[u8] = b"__SRX_E_";
+/// Longest whole marker: a head, a nonce of up to 64 bytes and a short tail.
+const MARKER_LONGEST: usize = 96;
+/// How many nonces to remember. A new command adds one; the display task may
+/// still be a few frames behind when the next one starts.
+const MARKER_NONCES_KEPT: usize = 16;
+
+/// What a byte slice holds at its start.
+enum MarkerTail {
+    /// A whole marker, this many bytes long.
+    Whole(usize),
+    /// The start of a marker, but too short to tell what it is yet.
+    Incomplete,
+    /// No marker of ours starts here.
+    NotOne,
+}
+
+/// The end of a marker of ours that starts `tail`, or that it is not one.
+fn marker_end(tail: &[u8], nonces: &[Vec<u8>]) -> MarkerTail {
+    // The sudo prompt is ours whatever its nonce: only our rewritten command
+    // prints it. It ends in `>`.
+    if SUDO_MARKER_HEAD.starts_with(tail) {
+        return MarkerTail::Incomplete;
+    }
+    if let Some(body) = tail.strip_prefix(SUDO_MARKER_HEAD) {
+        let limit = body.len().min(MARKER_LONGEST);
+        if let Some(pos) = body[..limit].iter().position(|&b| b == b'>') {
+            return MarkerTail::Whole(SUDO_MARKER_HEAD.len() + pos + 1);
+        }
+        return if body.len() < MARKER_LONGEST {
+            MarkerTail::Incomplete
+        } else {
+            MarkerTail::NotOne
+        };
+    }
+    // A sentinel marker, only with a nonce this window wrote.
+    if BEGIN_HEAD.starts_with(tail) || END_HEAD.starts_with(tail) {
+        return MarkerTail::Incomplete;
+    }
+    for head in [BEGIN_HEAD, END_HEAD] {
+        let Some(body) = tail.strip_prefix(head) else {
+            continue;
+        };
+        let limit = body.len().min(MARKER_LONGEST);
+        let Some(pos) = body[..limit].windows(2).position(|w| w == b"__") else {
+            // No end yet: hold it only while it can still be one of ours.
+            return if body.len() < MARKER_LONGEST && could_be_nonce(body, nonces) {
+                MarkerTail::Incomplete
+            } else {
+                MarkerTail::NotOne
+            };
+        };
+        let inner = &body[..pos];
+        let ours = if head == BEGIN_HEAD {
+            nonces.iter().any(|n| n == inner)
+        } else {
+            // `__SRX_E_<nonce>_<digits>__`: the nonce has no underscore.
+            match inner.iter().position(|&b| b == b'_') {
+                Some(u) => {
+                    nonces.iter().any(|n| n == &inner[..u])
+                        && inner.len() > u + 1
+                        && inner[u + 1..].iter().all(u8::is_ascii_digit)
+                }
+                None => false,
+            }
+        };
+        return if ours {
+            MarkerTail::Whole(head.len() + pos + 2)
+        } else {
+            MarkerTail::NotOne
+        };
+    }
+    MarkerTail::NotOne
+}
+
+/// Whether `part` can still become one of `nonces` with more bytes.
+fn could_be_nonce(part: &[u8], nonces: &[Vec<u8>]) -> bool {
+    nonces
+        .iter()
+        .any(|n| n.starts_with(part) || part.starts_with(n.as_slice()))
+}
+
+/// Keeps Serux's own markers off the screen across chunk boundaries. The fold
+/// removes them while an action runs; this is the backstop that makes a leak
+/// impossible when the fold misses the echo. Display only: the link and the
+/// record keep the raw bytes (RL-16), and a marker of another nonce is device
+/// output and is shown as it is (AC-181).
+#[derive(Default)]
+struct MarkerStripper {
+    /// A tail that may still become a marker once more bytes arrive.
+    pending: Vec<u8>,
+    /// The nonces of the sentinels this window wrote, oldest first.
+    nonces: Vec<Vec<u8>>,
+}
+
+impl MarkerStripper {
+    /// Remember the nonce of the command now running, so its markers are hidden
+    /// even after the fold is done.
+    fn set_nonce(&mut self, nonce: &str) {
+        let nonce = nonce.as_bytes().to_vec();
+        if !self.nonces.contains(&nonce) {
+            self.nonces.push(nonce);
+            if self.nonces.len() > MARKER_NONCES_KEPT {
+                self.nonces.remove(0);
+            }
+        }
+    }
+
+    fn strip(&mut self, bytes: &[u8]) -> Vec<u8> {
+        let mut data = std::mem::take(&mut self.pending);
+        data.extend_from_slice(bytes);
+        let mut out = Vec::with_capacity(data.len());
+        let mut i = 0;
+        while i < data.len() {
+            match marker_end(&data[i..], &self.nonces) {
+                MarkerTail::Whole(len) => i += len,
+                MarkerTail::Incomplete => {
+                    self.pending.extend_from_slice(&data[i..]);
+                    return out;
+                }
+                MarkerTail::NotOne => {
+                    out.push(data[i]);
+                    i += 1;
+                }
+            }
+        }
+        out
+    }
+}
+
 /// What ends a link. Each kind has its own way (a serial port is closed, an SSH
 /// channel is closed asynchronously, a `MemLink` is disconnected), so the one
 /// that opened the link hands the way in.
@@ -103,6 +239,8 @@ pub struct Session {
     /// Folds the wrapped line and the markers of an AI command out of what the window
     /// shows (AC-181). Only while an action runs; the record is never touched.
     fold: Mutex<Option<SentinelFold>>,
+    /// Keeps Serux's own markers off the screen even when the fold misses them.
+    strip: Mutex<MarkerStripper>,
     /// The console profile this session reads its output with.
     profile: Profile,
 }
@@ -240,14 +378,15 @@ impl Session {
 
     /// What the window shows for received `bytes`: the display filter, then the
     /// fold of an AI command if one is on. A hex dump is not folded: it does not
-    /// read as text.
+    /// read as text. Serux's own markers are always stripped, so none of them
+    /// reaches xterm.js (AC-181).
     fn show(&self, bytes: &[u8]) -> Vec<u8> {
         let (shown, text) = {
             let mut filter = self.filter.lock().unwrap_or_else(PoisonError::into_inner);
             (filter.apply(bytes), matches!(filter.view(), View::Text(_)))
         };
         let mut fold = self.fold.lock().unwrap_or_else(PoisonError::into_inner);
-        match fold.as_mut() {
+        let folded = match fold.as_mut() {
             Some(f) if text => {
                 let result = f.apply(&shown);
                 // The fold saw the end marker or was finished by end_fold: the
@@ -259,13 +398,35 @@ impl Session {
                 result
             }
             _ => shown,
+        };
+        if !text {
+            // A hex dump is shown as it is: nothing of Serux's is in it, and a
+            // marker-shaped run of bytes is data there, not a marker.
+            return folded;
         }
+        self.strip
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .strip(&folded)
     }
 
     /// Start folding the wrapped line and markers of `command`, which the AI is
     /// about to run with `nonce`. `false` when the nonce cannot be used: nothing is
     /// folded and the window shows everything.
     pub fn begin_fold(&self, command: &str, typed: &str, nonce: &str) -> bool {
+        let started = clock_label(OffsetDateTime::now_utc());
+        self.begin_fold_at(command, typed, nonce, Some(&started))
+    }
+
+    /// Like `begin_fold`, with the time shown in the tag given by the caller, so a test
+    /// can fix it. `None` draws the plain `[AI]` tag.
+    pub fn begin_fold_at(
+        &self,
+        command: &str,
+        typed: &str,
+        nonce: &str,
+        started: Option<&str>,
+    ) -> bool {
         let mut guard = self.fold.lock().unwrap_or_else(PoisonError::into_inner);
         // When the display task has not caught up, the previous fold's markers
         // may still be in the byte stream. Pass its nonce so the new fold can
@@ -284,6 +445,16 @@ impl Session {
         else {
             return false;
         };
+        let fold = match started {
+            Some(label) => fold.with_start_time(label),
+            None => fold,
+        };
+        // The display backstop hides this nonce's sentinels even after the fold
+        // is done and dropped, so nothing of ours reaches the screen.
+        self.strip
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set_nonce(nonce);
         *guard = Some(fold);
         true
     }
@@ -298,6 +469,18 @@ impl Session {
         // end-marker bytes in the batcher pass through unfolded (race).
         Vec::new()
     }
+}
+
+/// Beijing time (UTC+8), the zone the audit and the agent's clock use, so the tag and the
+/// record agree. `hh:mm:ss`, no date: the tag is read next to the command it marks.
+fn clock_label(at: OffsetDateTime) -> String {
+    let local = at.to_offset(time::UtcOffset::from_hms(8, 0, 0).unwrap_or(time::UtcOffset::UTC));
+    format!(
+        "{:02}:{:02}:{:02}",
+        local.hour(),
+        local.minute(),
+        local.second()
+    )
 }
 
 /// Registry of open sessions, kept in Tauri `State`.
@@ -353,6 +536,7 @@ impl Sessions {
                 lease: Mutex::new(WriteLease::new()),
                 ai_run: Mutex::new(None),
                 fold: Mutex::new(None),
+                strip: Mutex::new(MarkerStripper::default()),
                 profile,
             }),
         );

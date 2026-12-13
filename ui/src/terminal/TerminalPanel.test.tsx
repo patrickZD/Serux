@@ -24,7 +24,7 @@ const h = vi.hoisted(() => {
     dataListeners: Array<(s: string) => void>;
     resizeListeners: Array<(size: { rows: number; cols: number }) => void>;
     disposers: number;
-    options: { theme?: unknown; scrollback?: number; fontSize?: number };
+    options: { theme?: unknown; scrollback?: number; fontSize?: number; overviewRuler?: { width?: number } };
     pasted: string[];
     oscHandlers: Map<number, (data: string) => boolean>;
     oscDisposed: number[];
@@ -34,7 +34,7 @@ const h = vi.hoisted(() => {
     lines: string[];
     events: string[];
     markers: Array<{ line: number; dispose: () => void }>;
-    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }>;
+    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string; overviewRulerOptions?: { color: string } }>;
     /** What xterm would call when it draws each decoration: gives it an element to fill. */
     renderers: Array<(el: HTMLElement) => void>;
     decorationsDisposed: number;
@@ -69,7 +69,7 @@ const h = vi.hoisted(() => {
     dataListeners: Array<(s: string) => void> = [];
     resizeListeners: Array<(size: { rows: number; cols: number }) => void> = [];
     disposers = 0;
-    options: { theme?: unknown; scrollback?: number };
+    options: { theme?: unknown; scrollback?: number; overviewRuler?: { width?: number } };
     pasted: string[] = [];
     keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
     selections: Array<[number, number, number]> = [];
@@ -111,7 +111,7 @@ const h = vi.hoisted(() => {
       },
     };
 
-    constructor(options: { theme?: unknown; scrollback?: number; fontSize?: number } = {}) {
+    constructor(options: { theme?: unknown; scrollback?: number; fontSize?: number; overviewRuler?: { width?: number } } = {}) {
       this.options = { ...options };
       terms.push(this);
     }
@@ -207,10 +207,10 @@ const h = vi.hoisted(() => {
       this.markers.push(marker);
       return marker;
     }
-    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string }> = [];
+    decorations: Array<{ x?: number; width?: number; height?: number; layer?: string; overviewRulerOptions?: { color: string } }> = [];
     renderers: Array<(el: HTMLElement) => void> = [];
     decorationsDisposed = 0;
-    registerDecoration(options: { x?: number; width?: number; height?: number }): {
+    registerDecoration(options: { x?: number; width?: number; height?: number; overviewRulerOptions?: { color: string } }): {
       onRender: (fn: (el: HTMLElement) => void) => { dispose: () => void };
       dispose: () => void;
     } {
@@ -388,6 +388,20 @@ describe("TerminalPanel", () => {
     expect(h.terms[0]?.disposed).toBe(true);
     expect(h.terms[0]?.dataListeners).toHaveLength(0);
     expect(h.terms[0]?.resizeListeners).toHaveLength(0);
+  });
+
+  // Maintainer 2026-12-13: a cyan tick on the scrollbar track where each AI command is.
+  it("turns the scrollbar track into a ruler and ticks an AI command in the theme's cyan", async () => {
+    document.documentElement.style.setProperty("--srx-term-ansi-6", "#5ccfd6");
+    render(<TerminalPanel connectionId="a" />);
+    await waitFor(() => expect(h.terms).toHaveLength(1));
+    const term = h.terms[0];
+
+    expect(term?.options.overviewRuler?.width).toBe(10);
+    term?.oscHandlers.get(7701)?.("ai-begin");
+    term?.oscHandlers.get(7701)?.("ai-end");
+    expect(term?.decorations.at(-1)?.overviewRulerOptions?.color).toBe("#5ccfd6");
+    document.documentElement.style.removeProperty("--srx-term-ansi-6");
   });
 
   it("washes the rows of an AI command between the two marks the backend writes, and stops with the terminal (AC-181)", async () => {
@@ -928,14 +942,16 @@ describe("TerminalPanel", () => {
       await waitFor(() => expect(calls.resizes[0]).toEqual([24, 80]));
     });
 
-    it("tells the person when the earlier output was cut short", async () => {
+    it("shows no note under the terminal when the earlier output was cut short", async () => {
+      // The backlog ring dropping old bytes is not worth a permanent line under the screen
+      // (maintainer 2026-12-10); the full record is in the session file.
       const { connection } = owned();
       const attach = vi.fn(async () => ({ connection, truncated: true }));
 
       render(<TerminalPanel connectionId="com:a" attach={attach} />);
+      await waitFor(() => expect(attach).toHaveBeenCalled());
 
-      await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
-      expect(screen.getByRole("status").textContent).toContain("Earlier output is only in the session record");
+      expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("says nothing when the history is whole", async () => {
@@ -2009,7 +2025,8 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
   });
 });
 
-// DESIGN.md 4.17.4, AC-38, AC-39, AC-149: a local terminal has no record, so its card is made from the text.
+// ADR-0071 D5, RL-20, RL-26: a local terminal never enters AI context.
+// Selection bar shows Copy only — no "Ask AI", no "Send to chat".
 describe("selection on a local terminal (v0.2.5)", () => {
   const connection = {
     input: async () => {},
@@ -2026,91 +2043,83 @@ describe("selection on a local terminal (v0.2.5)", () => {
       search: vi.fn(async () => ({ hits: [], truncated: false })),
       window: vi.fn(async () => []),
     };
-    const onReference = vi.fn();
+    // ADR-0071 D5: local terminals do not receive onReference — no AI quoting.
     render(
       <TerminalPanel
         connectionId="pty:pwsh-1"
-        localLabel="Local pwsh"
         attach={async () => ({ connection, truncated: false })}
         records={api}
-        onReference={onReference}
         onCommands={(c) => {
           keys = c;
         }}
       />,
     );
     await waitFor(() => expect(h.terms).toHaveLength(1));
-    return { api, onReference, term: () => h.terms[0] as (typeof h.terms)[number] };
+    return { api, term: () => h.terms[0] as (typeof h.terms)[number] };
   }
 
   const select = (term: (typeof h.terms)[number], text: string) =>
     act(() => term.selectText(text, { x: 0, y: 1 }, { x: text.length, y: 1 }));
 
-  it("Ask AI opens the inline chat with a quote card of the selected text, without reading any record", async () => {
-    const { term, onReference, api } = await mount();
+  // ADR-0071 D5: "Ask AI" is not available on local terminals.
+  it("does not show Ask AI on a local terminal selection", async () => {
+    const { term } = await mount();
 
     select(term(), "TcpTestSucceeded : False");
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
 
-    await waitFor(() => expect(term().decorations).toHaveLength(1));
-    const el = document.createElement("div");
-    document.body.append(el);
-    act(() => term().renderers[0]?.(el));
-    const dialog = screen.getByRole("dialog", { name: "AI" });
-    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("Local pwsh");
-    expect(dialog.querySelector(".srx-inline__chip")?.textContent).toContain("1 line");
-    expect(onReference).not.toHaveBeenCalled();
-    expect(api.list).not.toHaveBeenCalled();
-    expect(api.search).not.toHaveBeenCalled();
-    await waitFor(() => expect(term().hasSelection()).toBe(false));
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+    // Copy is still offered.
+    expect(screen.getByRole("button", { name: /copy/i })).toBeTruthy();
   });
 
-  it("Send to chat makes the same card without asking for the cursor", async () => {
-    const { term, onReference } = await mount();
+  // ADR-0071 D5: "Send to chat" is not available on local terminals.
+  it("does not show Send to chat on a local terminal selection", async () => {
+    const { term } = await mount();
 
     select(term(), "ping 10.0.0.1");
-    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
 
-    await waitFor(() => expect(onReference).toHaveBeenCalledTimes(1));
-    expect(onReference.mock.calls[0]?.[1]).toBe(false);
+    expect(screen.queryByRole("button", { name: "Send to chat" })).toBeNull();
   });
 
-  it("Ctrl+I and Ctrl+L quote the selection, and leave the key to the shell without one", async () => {
-    const { term, onReference } = await mount();
-    let took = true;
+  // ADR-0071 D5: Ctrl+I / Ctrl+L do not quote on local terminals; the key passes through to the shell.
+  it("Ctrl+I and Ctrl+L pass through to the shell, never quoting the selection", async () => {
+    const { term } = await mount();
+    let took: boolean;
 
+    // No selection: key goes to the shell.
     act(() => {
       took = keys?.send() ?? true;
     });
-    expect(took).toBe(false);
-    expect(onReference).not.toHaveBeenCalled();
+    expect(took!).toBe(false);
 
+    // With a selection: still goes to the shell (no AI quoting on local terminal).
     select(term(), "x");
     act(() => {
-      took = keys?.ask() ?? false;
+      took = keys?.ask() ?? true;
     });
-    expect(took).toBe(true);
-    await waitFor(() => expect(term().decorations).toHaveLength(1));
+    expect(took!).toBe(false);
   });
 
-  it("refuses a selection over 200 lines and says why, with no card", async () => {
-    const { term, onReference } = await mount();
+  // ADR-0071 D5: no AI quoting on local terminals, so the line-count limit UI never appears either.
+  it("200-line selection shows no AI-related hint because AI buttons are absent", async () => {
+    const { term } = await mount();
 
     select(term(), Array.from({ length: 201 }, (_, n) => `r${n}`).join("\n"));
-    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
 
-    expect((await screen.findByRole("status")).textContent).toContain("over 200 lines");
-    expect(onReference).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+    expect(screen.getByRole("button", { name: /copy/i })).toBeTruthy();
   });
 
-  it("refuses a selection over 64 KB and says why, with no card", async () => {
-    const { term, onReference } = await mount();
+  // ADR-0071 D5: no AI quoting on local terminals, so the size limit UI never appears.
+  it("large selection shows no AI-related hint because AI buttons are absent", async () => {
+    const { term } = await mount();
 
     select(term(), "x".repeat(64 * 1024 + 1));
-    fireEvent.click(screen.getByRole("button", { name: "Send to chat" }));
 
-    expect((await screen.findByRole("status")).textContent).toContain("over 64 KB");
-    expect(onReference).not.toHaveBeenCalled();
+    // No "Send to chat" or "Ask AI" to click — only Copy is offered.
+    expect(screen.queryByRole("button", { name: "Send to chat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask AI" })).toBeNull();
+    expect(screen.getByRole("button", { name: /copy/i })).toBeTruthy();
   });
 
   it("offers no search of a session record, because there is none", async () => {

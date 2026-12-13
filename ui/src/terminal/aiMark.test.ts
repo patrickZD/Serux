@@ -15,7 +15,16 @@ afterEach(() => {
  */
 function host(cols = 80) {
   const oscHandlers = new Map<number, (data: string) => boolean | Promise<boolean>>();
-  const decorations: Array<{ options: { x?: number; width?: number; height?: number; marker: { line: number } }; el: HTMLElement }> = [];
+  const decorations: Array<{
+    options: {
+      x?: number;
+      width?: number;
+      height?: number;
+      marker: { line: number };
+      overviewRulerOptions?: { color: string; position?: string };
+    };
+    el: HTMLElement;
+  }> = [];
   const disposed: number[] = [];
   const state = { lineNow: 10 };
   const term: AiMarkHost = {
@@ -137,6 +146,29 @@ describe("aiMark wash (AC-181)", () => {
 
     expect(() => mark.dispose()).not.toThrow();
     expect(h.oscHandlers.size).toBe(0);
+  });
+
+  // Maintainer 2026-12-13: a short cyan tick on the scrollbar track where an AI command is.
+  it("puts a tick on the scrollbar track in the color it is given", () => {
+    const h = host();
+    registerAiMark(h.term, { rulerColor: () => "#5ccfd6" });
+    h.send("ai-begin");
+    h.send("ai-end");
+
+    expect(h.decorations[0]?.options.overviewRulerOptions).toEqual({ color: "#5ccfd6", position: "full" });
+  });
+
+  it("puts no tick when no color is given or the theme has none", () => {
+    const h = host();
+    registerAiMark(h.term);
+    h.send("ai-begin");
+    h.send("ai-end");
+    registerAiMark(h.term, { rulerColor: () => "" });
+    h.send("ai-begin");
+    h.send("ai-end");
+
+    expect(h.decorations[0]?.options.overviewRulerOptions).toBeUndefined();
+    expect(h.decorations[1]?.options.overviewRulerOptions).toBeUndefined();
   });
 
   it("can be taken away", () => {

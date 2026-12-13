@@ -3,7 +3,7 @@
 //! are folded into one line with an AI mark; the output between them is untouched;
 //! a marker with the wrong nonce is only text.
 
-use crate::fold::{ai_line, SentinelFold};
+use crate::fold::{ai_line, ai_line_at, SentinelFold};
 use crate::sentinel::wrap;
 use crate::Profile;
 
@@ -251,6 +251,30 @@ fn fold_the_ai_line_is_the_command_then_a_green_tag_and_nothing_before() {
     );
 }
 
+// Maintainer 2026-12-13: the tag carries the time the command began, `[AI · 10:42:07]`, still plain
+// text inside the green so it is copied and searched with the line. The clock is the caller's:
+// this crate has no clock, so the same input gives the same bytes.
+#[test]
+fn fold_the_tag_carries_the_start_time_when_given() {
+    let want = "\x1b]7701;ai-begin\x07uname -a  \x1b[32m[AI \u{b7} 10:42:07]\x1b[0m\x1b]7701;ai-end\x07\r\n";
+    assert_eq!(
+        ai_line_at("uname -a", Some("10:42:07")),
+        want.as_bytes().to_vec()
+    );
+}
+
+#[test]
+fn fold_the_tag_has_no_time_when_none_is_given() {
+    assert_eq!(ai_line_at("uname -a", None), ai_line("uname -a"));
+}
+
+// The time is shown text, so it is cleaned like the command: nothing a caller passes becomes an escape.
+#[test]
+fn fold_a_time_with_control_characters_is_cleaned() {
+    let line = String::from_utf8(ai_line_at("ls", Some("10:4\x1b[31m2"))).unwrap();
+    assert_eq!(line.matches('\x1b').count(), 4, "{{line:?}}");
+}
+
 // Option F: the window washes the rows from `ai-begin` to `ai-end`, wrapped rows included. The
 // two marks carry no text and sit around the command, so what is copied is the command and the tag.
 #[test]
@@ -486,4 +510,249 @@ fn fold_long_garbled_echo_chunked_hides_markers() {
     assert!(!got.contains(&begin_marker), "begin marker leaked: {got:?}");
     assert!(!got.contains(&end_marker), "end marker leaked: {got:?}");
     assert!(got.contains("[AI]"), "ai_line missing: {got:?}");
+}
+
+// 2026-12-10 captures (Ubuntu on Thor, kernel log noise on the same console): the
+// begin marker line leaked after a truncated or redrawn echo. The generator below
+// builds the streams a real console delivers and cuts them into serial-sized chunks.
+mod noise {
+    use super::*;
+
+    const KERNEL: &str = "[   93.141975] [schedu]...wlan: link quality low\r\n";
+    const OUT: &str = "line one\r\nline two\r\n";
+    const PROMPT: &str = "root@thor:~# ";
+    const BEGIN_NONCE: &str = "cfdaf434069c39cd";
+
+    /// One way the console can show the echoed wrapped line.
+    #[derive(Clone, Copy, Debug)]
+    enum Echo {
+        Full,
+        /// Only the tail from this fraction (in tenths) of the line.
+        Tail(usize),
+        /// The first part, `\r`, then the tail (readline redraw of a long line).
+        Redraw(usize),
+        /// Redraw with backspaces and erase-to-end instead of `\r`.
+        RedrawBs(usize),
+        /// A kernel line printed in the middle of the echo, at this tenth.
+        Noise(usize),
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct Case {
+        echo: Echo,
+        /// Kernel line before the echo.
+        before: bool,
+        /// Kernel line between the echo and the begin marker line.
+        between: bool,
+        /// Text on the begin marker line before the marker.
+        prefix: &'static str,
+        /// Text on the end marker line before the marker.
+        end_prefix: &'static str,
+        sudo: bool,
+    }
+
+    fn cut(wire: &str, tenth: usize) -> usize {
+        wire.len() * tenth / 10
+    }
+
+    fn echo_bytes(wire: &str, echo: Echo) -> String {
+        match echo {
+            Echo::Full => wire.to_owned(),
+            Echo::Tail(t) => wire[cut(wire, t)..].to_owned(),
+            Echo::Redraw(t) => format!("{}\r{}", &wire[..cut(wire, t)], &wire[cut(wire, t)..]),
+            Echo::RedrawBs(t) => {
+                let k = cut(wire, t);
+                format!("{}\x08\x08\x08\x1b[K{}", &wire[..k], &wire[k - 3..])
+            }
+            Echo::Noise(t) => {
+                let k = cut(wire, t);
+                format!("{}{KERNEL}{}", &wire[..k], &wire[k..])
+            }
+        }
+    }
+
+    fn build(c: &Case, nonce: &str) -> (Vec<u8>, SentinelFold) {
+        let command =
+            "dpkg -S /etc/update-motd.d/90-updates-available; dpkg -l update-notifier-common";
+        let typed = if c.sudo {
+            crate::sudo::rewrite_for_echo(
+                "sudo chmod -x /etc/update-motd.d/90-updates-available",
+                "f2f58aad73500dfe",
+            )
+            .expect("rewritten")
+        } else {
+            command.to_owned()
+        };
+        let shown_cmd = if c.sudo {
+            "sudo chmod -x /etc/update-motd.d/90-updates-available"
+        } else {
+            command
+        };
+        let wire = wrap(&profile(), &typed, nonce).expect("wrap");
+        let mut s = String::new();
+        if c.before {
+            s += KERNEL;
+        }
+        s += &echo_bytes(&wire, c.echo);
+        s += "\r\n";
+        if c.between {
+            s += KERNEL;
+        }
+        s += &format!("\r\n{}__SRX_B_{nonce}__\r\n", c.prefix);
+        if c.sudo {
+            s += "<SRX_SUDO_f2f58aad73500dfe>\r\n";
+        }
+        s += OUT;
+        s += &format!("\r\n{}__SRX_E_{nonce}_0__\r\n{PROMPT}", c.end_prefix);
+        let f = SentinelFold::with_echo(&profile(), shown_cmd, &typed, nonce).expect("fold");
+        (s.into_bytes(), f)
+    }
+
+    fn cases() -> Vec<Case> {
+        let echoes = [
+            Echo::Full,
+            Echo::Tail(3),
+            Echo::Tail(5),
+            Echo::Tail(8),
+            Echo::Redraw(5),
+            Echo::Redraw(8),
+            Echo::RedrawBs(6),
+            Echo::Noise(2),
+            Echo::Noise(5),
+            Echo::Noise(9),
+        ];
+        let prefixes = ["", "\x1b[0m", "> ", "[   93.2] wlan: x "];
+        let mut v = Vec::new();
+        for &echo in &echoes {
+            for (before, between) in [(false, false), (true, false), (false, true), (true, true)] {
+                for prefix in prefixes {
+                    for end_prefix in ["", "\x1b[0m"] {
+                        for sudo in [false, true] {
+                            v.push(Case {
+                                echo,
+                                before,
+                                between,
+                                prefix,
+                                end_prefix,
+                                sudo,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    fn run(bytes: &[u8], f: SentinelFold, size: usize) -> String {
+        let chunks: Vec<&[u8]> = if size == 0 {
+            vec![bytes]
+        } else {
+            bytes.chunks(size).collect()
+        };
+        shown(f, &chunks)
+    }
+
+    /// What must hold for every delivery of one case; the first broken rule, if any.
+    /// Markers, one AI line, the output and the prompt are hard rules: a break
+    /// here is a leak or a lost line. The nonce and the kernel line are the known
+    /// gap, see `known_gap`.
+    fn broken(_c: &Case, got: &str, nonce: &str) -> Option<String> {
+        let ai = got.matches("]7701;ai-begin").count();
+        let rules: [(bool, &str); 5] = [
+            (
+                got.contains(&format!("__SRX_B_{nonce}")),
+                "begin marker shown",
+            ),
+            (
+                got.contains(&format!("__SRX_E_{nonce}")),
+                "end marker shown",
+            ),
+            (ai != 1, "AI line not exactly once"),
+            (!got.contains(OUT), "output changed or missing"),
+            (!got.ends_with(PROMPT), "prompt changed or missing"),
+        ];
+        rules
+            .iter()
+            .find(|(bad, _)| *bad)
+            .map(|(_, why)| (*why).to_owned())
+    }
+
+    /// The known gap (2026-12-11): when console noise splits the echo of the wrapper,
+    /// the fold cannot tell the echo from the noise, so a piece of the echo can show,
+    /// the nonce in it too. The window's display layer removes the markers of our
+    /// nonces after the fold (`MarkerStripper`, `terminal.rs`), and the echo is not a
+    /// marker, so this stays visible. It is counted and printed, never asserted, so
+    /// the number cannot grow unnoticed while the rule stays honest.
+    fn known_gap(got: &str, nonce: &str) -> bool {
+        got.contains(nonce)
+    }
+
+    #[test]
+    fn fold_noisy_console_never_shows_markers_and_keeps_the_rest() {
+        let mut fails: std::collections::BTreeMap<String, (usize, String)> = Default::default();
+        let mut gap = 0usize;
+        let mut total = 0usize;
+        for c in cases() {
+            for size in [0usize, 1, 2, 3, 5, 7, 11, 16] {
+                let (bytes, f) = build(&c, BEGIN_NONCE);
+                let got = run(&bytes, f, size);
+                total += 1;
+                if known_gap(&got, BEGIN_NONCE) {
+                    gap += 1;
+                }
+                if let Some(why) = broken(&c, &got, BEGIN_NONCE) {
+                    let key = format!("{why} | {:?} sudo={} prefix={:?}", c.echo, c.sudo, c.prefix);
+                    let e = fails
+                        .entry(key)
+                        .or_insert((0, format!("{c:?} size={size} {got:?}")));
+                    e.0 += 1;
+                }
+            }
+        }
+        for (k, (n, ex)) in &fails {
+            println!(
+                "FAIL x{n}: {k}
+    e.g. {ex}"
+            );
+        }
+        println!("known gap: the echo shows its nonce in {gap} of {total} deliveries");
+        assert!(fails.is_empty(), "{} failing variant groups", fails.len());
+    }
+}
+
+// 2026-12-10 capture 3 (nonce 5068456b87552420): the echo fragment is the tail of a
+// ~300 char wrapped line and holds the nonce split across a line wrap, so the whole
+// nonce is not in it. A clean begin marker line after it must still be hidden.
+#[test]
+fn fold_capture3_split_nonce_fragment_then_clean_begin_marker() {
+    let nonce = "5068456b87552420";
+    let cmd = "for f in /sys/class/net/*/operstate; do echo $f $(cat $f); done";
+    let f = SentinelFold::new(&profile(), cmd, nonce).expect("fold");
+    let text = format!(
+        "56b87552420 $?us; do echo $f $(cat $f); done; printf '\n__SRX_E_%s_%d__\n' 50684\r\n\r\n__SRX_B_{nonce}__\r\nLinux ms-1826 GNU/Linux\r\n\r\n__SRX_E_{nonce}_0__\r\nroot@thor:~# "
+    );
+    for size in [0usize, 1, 3, 7, 16] {
+        let f2 = SentinelFold::new(&profile(), cmd, nonce).expect("fold");
+        let chunks: Vec<&[u8]> = if size == 0 {
+            vec![text.as_bytes()]
+        } else {
+            text.as_bytes().chunks(size).collect()
+        };
+        let got = shown(f2, &chunks);
+        assert!(
+            !got.contains("__SRX_B_"),
+            "size {size}: begin leaked: {got:?}"
+        );
+        assert!(
+            !got.contains(&format!("__SRX_E_{nonce}")),
+            "size {size}: end leaked: {got:?}"
+        );
+        assert!(
+            got.contains("Linux ms-1826 GNU/Linux\r\n"),
+            "size {size}: {got:?}"
+        );
+        assert!(got.ends_with("root@thor:~# "), "size {size}: {got:?}");
+    }
+    drop(f);
 }
