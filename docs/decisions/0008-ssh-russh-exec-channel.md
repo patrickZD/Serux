@@ -31,7 +31,7 @@ superseded_by: null
 
 - SSH 客户端使用 `russh`（异步，许可证已按 ADR-0003 复核，版本和后端见下一节）。
 - FAE 交互终端用 PTY channel。
-- AI 命令默认每个动作开一个 exec channel，不分配 PTY。AI 需要交互式环境时显式选择 `channel: terminal`，此时与 FAE 共用 PTY 并受写入权约束（ADR-0011）。
+- exec channel 是可选通道（2026-12-13 修订，原为默认）：每个动作开一个 exec channel，不分配 PTY，用于委托的外部 Agent 和多 Agent 并行，不占 FAE 的终端和写入权。人与单个 AI 的对话默认走终端通道（`channel: terminal`），与 FAE 共用 PTY 并受写入权约束（ADR-0011），串口和 SSH 一致。默认值的代码实现随后改，改之前现状仍是 exec 默认。
 
 ### 库版本与加密后端（2026-11-18，v0.1 引入时评审）
 

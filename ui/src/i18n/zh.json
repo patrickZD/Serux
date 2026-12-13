@@ -57,7 +57,8 @@
     "cancel": "取消",
     "lines": "将发送 {{n}} 行，每行以回车结束。",
     "send": "发送",
-    "title": "粘贴多行内容？"
+    "title": "粘贴多行内容？",
+    "truncated": "已截断"
   },
   "recovery": {
     "heading": "上次运行异常退出，有 {{count}} 条待查看",
@@ -91,7 +92,7 @@
   },
   "serial": {
     "baud": "波特率",
-    "baudCustom": "自定义...",
+    "baudCustom": "自定义",
     "baudCustomInput": "自定义波特率",
     "baudRange": "请输入 {{min}} 到 {{max}} 之间的整数",
     "cancel": "取消",
@@ -196,7 +197,6 @@
       "serial": "COM",
       "ssh": "SSH"
     },
-    "lostScreen": "窗口刷新过。较早的输出只在会话记录里。",
     "needDevice": "请先在「设备」中新建设备",
     "newSerial": "新建串口会话",
     "newSession": "新建会话",
@@ -305,11 +305,12 @@
       "authFailed": "服务器拒绝了这个凭据",
       "cancelled": "已取消",
       "credentialStore": "无法读取已保存的凭据",
-      "savedRejected": "服务器拒绝已保存的口令，请在设备窗口删除后重试",
+      "savedRejected": "服务器拒绝已保存的密码，请在设备窗口删除后重试",
       "error": "连接失败",
       "hostKeyChanged": "这台主机的密钥变了，连接已被阻止",
       "hostKeyRejected": "没有信任这台主机，连接已取消",
       "notPermitted": "网络设置不允许连接到这个地址",
+      "timedOut": "服务器没有及时响应",
       "unreachable": "连不上服务器"
     },
     "groupAuth": "认证",
@@ -331,13 +332,13 @@
     "keyChoose": "选择文件",
     "login": {
       "needUser": "请填写用户名",
-      "password": "口令",
+      "password": "密码",
       "submit": "登录",
       "title": "串口登录",
       "user": "用户名"
     },
     "keyFile": "私钥文件",
-    "keyHasPassphrase": "私钥有口令",
+    "keyHasPassphrase": "私钥有密码",
     "keyNone": "尚未选择",
     "keyUnreadable": "无法读取这个文件",
     "needHost": "请填写主机",
@@ -350,12 +351,12 @@
       "cancel": "取消",
       "hide": "隐藏",
       "keyboard-interactive": "密码",
-      "passphrase": "私钥口令",
+      "passphrase": "私钥密码",
       "password": "密码",
       "show": "显示",
       "submit": "连接",
       "submitSudo": "确定",
-      "sudo": "sudo 口令",
+      "sudo": "sudo 密码",
       "title": "{{what}}"
     },
     "title": "新建 SSH 会话",
@@ -384,7 +385,7 @@
       "elapsed": "（已用 {{seconds}} 秒）",
       "keyNotSent": "AI 正在使用此连接，按键没有发送",
       "running": "AI 正在执行：",
-      "stopping": "正在停止 AI 的命令……",
+      "stopping": "正在停止 AI 的命令",
       "takeover": "接管",
       "takeoverInterrupt": "接管并中断"
     },
@@ -425,25 +426,21 @@
     "file": "文件",
     "help": "帮助",
     "item": {
-      "device.manager": "设备管理…",
-      "device.new": "新建设备…",
+      "device.manager": "设备管理",
+      "device.new": "新建设备",
       "edit.copy": "复制",
-      "edit.find": "查找…",
+      "edit.find": "查找",
       "edit.paste": "粘贴",
       "file.exit": "退出",
-      "file.export": "导出会话日志…",
-      "file.settings": "设置…",
+      "file.export": "导出会话日志",
+      "file.settings": "设置",
       "help.about": "关于 Serux",
       "help.keys": "键盘快捷键",
-      "session.break": "发送 Break",
       "session.close-tab": "关闭标签",
-      "session.new": "新建会话…",
-      "session.new-local": "新建本机终端…",
-      "session.new-serial": "新建串口会话…",
-      "session.new-ssh": "新建 SSH 会话…",
+      "session.new": "新建会话",
       "session.next-tab": "下一个标签",
       "tools.palette": "命令面板",
-      "tools.stats": "统计看板…",
+      "tools.stats": "统计看板",
       "view.gbk": "编码：GBK",
       "view.hex": "HEX 视图",
       "view.ai-sidebar": "AI 侧栏",
@@ -501,7 +498,7 @@
     "termFont": "字体",
     "termFontDefault": "默认",
     "termFontNotInstalled": "{{name}}（未安装）",
-    "termFontOther": "其他字体…",
+    "termFontOther": "其他字体",
     "termFontName": "字体名称",
     "termFontInvalid": "只填写字体名称，不要包含 ; { } < > 或 \\",
     "termFontMissing": "这台电脑没有安装 {{name}}，终端会改用默认列表里的下一种字体。",
@@ -512,7 +509,7 @@
     "pvOutput": "crw-rw---- 1 root dialout 188, 0 11-21 13:41 /dev/ttyUSB0",
     "pvWide": "中文宽字符测试：你好，世界 0Oo 1lI",
     "confirmClose": "关闭运行中的会话前确认",
-    "offerSavePassword": "SSH 口令登录成功后询问是否保存口令",
+    "offerSavePassword": "SSH 密码登录成功后询问是否保存密码",
     "skipWelcome": "启动时跳过欢迎页",
     "keepConversations": "对话历史保留"
   },
@@ -606,7 +603,7 @@
   },
   "storage": {
     "usage": "当前占用",
-    "counting": "统计中…",
+    "counting": "统计中",
     "sessionsOne": "1 个会话",
     "sessions": "{{count}} 个会话",
     "cleanNow": "立即清理",
@@ -629,13 +626,13 @@
   },
   "export": {
     "title": "导出会话日志",
-    "loading": "正在读取会话…",
+    "loading": "正在读取会话",
     "none": "暂无可导出的会话记录",
     "sessions": "会话",
     "inUse": "这个会话仍在记录。导出的是此刻已有的内容。",
     "noLog": "这个会话没有连接记录",
-    "textLog": "导出 {{name}} 的文本日志…",
-    "sessionFolder": "复制整个会话文件夹…",
+    "textLog": "导出 {{name}} 的文本日志",
+    "sessionFolder": "复制整个会话文件夹",
     "logDone": "已保存 {{file}}（{{count}} 行）。",
     "tailDropped": "最后一行在程序中断时被截断，已省略。",
     "dirDone": "已把会话复制到文件夹 {{folder}}（{{count}} 个文件，{{size}}）。"
@@ -663,7 +660,7 @@
     "paste": "粘贴",
     "selectAll": "全选",
     "clear": "清屏",
-    "find": "查找…",
+    "find": "查找",
     "copyFailed": "没有复制任何内容，请先选中文字",
     "pasteBlocked": "无法读取剪贴板，请用 Ctrl+V 粘贴"
   },
@@ -683,7 +680,7 @@
     "search": "搜索模型",
     "intro": "AI 回答问题用的模型服务。密钥存在系统凭据库里，保存后不会再显示。",
     "empty": "未配置模型端点，请先添加",
-    "loading": "正在读取模型端点设置…",
+    "loading": "正在读取模型端点设置",
     "add": "添加端点",
     "edit": "编辑",
     "remove": "删除",
@@ -734,7 +731,7 @@
     "test": {
       "button": "测试连接",
       "short": "测试",
-      "running": "正在测试…",
+      "running": "正在测试",
       "connected": "测试已连接",
       "connectedIn": "测试已连接，用时 {{ms}} 毫秒",
       "toolsNo": "这个端点不调用工具，只能分析你发给它的内容。"
@@ -773,27 +770,27 @@
   },
   "sshSave": {
     "dontAsk": "不再询问",
-    "failed": "口令保存失败：无法使用系统凭据库，下次登录时将再次询问",
-    "loginTitle": "要保存 {{user}} 的串口登录口令吗？",
+    "failed": "密码保存失败：无法使用系统凭据库，下次登录时将再次询问",
+    "loginTitle": "要保存 {{user}} 的串口登录密码吗？",
     "save": "保存",
     "skip": "不保存",
-    "title": "要保存 {{target}} 的口令吗？",
-    "where": "口令保存在系统凭据库里。"
+    "title": "要保存 {{target}} 的密码吗？",
+    "where": "密码保存在系统凭据库里。"
   },
   "savedLogins": {
-    "deleteLabel": "删除 {{user}} 的已保存登录口令",
-    "none": "没有保存的串口登录口令",
-    "title": "已保存的串口登录口令"
+    "deleteLabel": "删除 {{user}} 的已保存登录密码",
+    "none": "没有保存的串口登录密码",
+    "title": "已保存的串口登录密码"
   },
   "savedPasswords": {
     "delete": "删除",
-    "deleteFailed": "无法删除这个口令：无法使用系统凭据库",
-    "deleteLabel": "删除 {{target}} 的已保存口令",
-    "listFailed": "无法读取已保存的口令：无法使用系统凭据库",
-    "loading": "正在读取…",
-    "none": "没有保存的口令",
+    "deleteFailed": "无法删除这个密码：无法使用系统凭据库",
+    "deleteLabel": "删除 {{target}} 的已保存密码",
+    "listFailed": "无法读取已保存的密码：无法使用系统凭据库",
+    "loading": "正在读取",
+    "none": "没有保存的密码",
     "notStored": "未保存",
-    "title": "已保存的 SSH 口令"
+    "title": "已保存的 SSH 密码"
   },
   "aiEgress": {
     "title": "AI 外发",
@@ -841,7 +838,7 @@
       "copy": "复制命令",
       "jumpChat": "跳到对话",
       "jumpTerminal": "跳到终端",
-      "viewMirror": "在镜像条里看",
+      "viewMirror": "在 Agent 页里看",
       "source": {
         "record": "终端记录",
         "text": "选中的文字",
@@ -1138,7 +1135,7 @@
       "noDevice": "请先打开一个设备标签",
       "noRecord": "这个设备还没有可引用的会话记录",
       "last": "最近 {{n}} 行",
-      "range": "某个时间段…",
+      "range": "某个时间段",
       "closed": "{{name}}（已断开）",
       "from": "开始时间",
       "to": "结束时间",
@@ -1309,10 +1306,10 @@
     "search": "搜索",
     "showing": "显示 {{shown}} 条，共 {{total}} 条",
     "unreadable": "{{count}} 行无法读取",
-    "indexing": "正在索引…",
+    "indexing": "正在索引",
     "lines": "{{count}} 行",
     "fold": "收起",
-    "secret": "口令，已隐藏",
+    "secret": "密码，已隐藏",
     "noConversation": "找不到这条动作所在的对话",
     "source": {
       "input": "FAE 输入",
@@ -1322,7 +1319,7 @@
     }
   },
   "mirror": {
-    "title": "AI",
+    "title": "Agent",
     "expand": "展开底部面板",
     "collapse": "收起底部面板",
     "resize": "调整底部面板高度",
@@ -1331,6 +1328,20 @@
     "openTurn": "展开本轮",
     "closeTurn": "收起本轮",
     "seconds": "{{value}} 秒"
+  },
+  "bottom": {
+    "title": "底部面板",
+    "ai": "Agent",
+    "local": "本机终端",
+    "show": "展开面板",
+    "hide": "收起面板",
+    "localEmpty": "没有已打开的本机终端",
+    "newTerminal": "新建终端",
+    "split": "拆分终端",
+    "killTerminal": "关闭终端",
+    "more": "更多操作",
+    "maximize": "最大化面板",
+    "collapse": "折叠面板"
   },
   "closeConfirm": {
     "titleTab": "关闭会话",
@@ -1424,7 +1435,7 @@
       },
       "redact": {
         "title": "发给模型前先脱敏",
-        "body": "口令、令牌、私钥会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送，因为排查要用。配置为云端的端点会收到这些脱敏后的内容，用在客户的设备上之前请先取得客户同意；客户不允许数据离开内网时，请用私有端点。"
+        "body": "密码、令牌、私钥会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送，因为排查要用。配置为云端的端点会收到这些脱敏后的内容，用在客户的设备上之前请先取得客户同意；客户不允许数据离开内网时，请用私有端点。"
       }
     },
     "art": {
@@ -1442,7 +1453,7 @@
       "history2Time": "昨天 09:41",
       "history3": "启动卡在 U-Boot",
       "history3Time": "11-18 17:20",
-      "kept": "口令、令牌、私钥先替换；地址、主机名、序列号原样保留",
+      "kept": "密码、令牌、私钥先替换；地址、主机名、序列号原样保留",
       "webQuery": "uboot env mmc timeout",
       "webHit1": "MMC 与 SD 卡支持",
       "webSite1": "docs.u-boot.org",
@@ -1493,7 +1504,7 @@
     "v025": {
       "local": {
         "title": "设备旁边的本机终端",
-        "body": "在串口和 SSH 标签旁边打开 PowerShell、cmd、WSL 或 bash，直接跑 ping、ipconfig、arp -a，不用切到别的窗口。AI 看不到也用不了这个终端，Serux 不会保存你在里面输入和它显示的内容。选中一段输出点“问 AI”，只有这段文字会发给模型，发出前先脱敏口令和密钥。"
+        "body": "在串口和 SSH 标签旁边打开 PowerShell、cmd、WSL 或 bash，直接跑 ping、ipconfig、arp -a，不用切到别的窗口。AI 看不到也用不了这个终端，Serux 不会保存你在里面输入和它显示的内容。选中一段输出点“问 AI”，只有这段文字会发给模型，发出前先脱敏密码和密钥。"
       }
     },
     "v03": {
@@ -1547,7 +1558,7 @@
     "input": "输入框",
     "escKey": "Esc",
     "closeKey": "关闭",
-    "placeholder": "在这里追问…（Esc 关闭，Shift+Enter 换行）",
+    "placeholder": "在这里追问（Esc 关闭，Shift+Enter 换行）",
     "model": "切换模型",
     "toPanel": "转到 AI 对话",
     "enterHint": "Enter 发送",
@@ -1654,7 +1665,7 @@
     "test": {
       "button": "测试连接",
       "short": "测试",
-      "running": "测试中…",
+      "running": "测试中",
       "ok": "连接正常，用时 {{ms}} 毫秒",
       "notAllowed": "网络设置不允许访问这个服务",
       "auth": "服务拒绝了密钥",

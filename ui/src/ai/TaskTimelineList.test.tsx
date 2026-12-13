@@ -146,7 +146,7 @@ describe("TaskTimelineList: target, decision and channel", () => {
     expect(list().querySelector(".srx-ai__tl-decision")).toBeNull();
   });
 
-  it("offers View in mirror bar, not Go to terminal, for an exec action", () => {
+  it("offers View on the Agent page, not Go to terminal, for an exec action", () => {
     const onViewMirror = vi.fn();
     render(
       <TaskTimelineList
@@ -157,7 +157,7 @@ describe("TaskTimelineList: target, decision and channel", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "Go to terminal" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "View in mirror bar" }));
+    fireEvent.click(screen.getByRole("button", { name: "View on the Agent page" }));
     expect(onViewMirror).toHaveBeenCalledWith("c5");
   });
 
@@ -171,7 +171,7 @@ describe("TaskTimelineList: target, decision and channel", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Go to terminal" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "View in mirror bar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "View on the Agent page" })).toBeNull();
   });
 
   it("falls back to Go to terminal for a no-channel action when the tab has no mirror bar (serial)", () => {
@@ -179,7 +179,7 @@ describe("TaskTimelineList: target, decision and channel", () => {
       <TaskTimelineList timeline={timeline([action({ viaExec: true })])} onJumpChat={noop} onJumpTerminal={noop} />,
     );
     expect(screen.getByRole("button", { name: "Go to terminal" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "View in mirror bar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "View on the Agent page" })).toBeNull();
   });
 
   it("shows the name of the target, not its id, when the panel can name it", () => {
