@@ -5,12 +5,12 @@
 <meta name="google" content="notranslate" />
 <title>Serux 界面原型</title>
 <style>
-:root[data-theme="dark"]{--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
+:root[data-theme="dark"]{--hover-bg:color-mix(in srgb,var(--text) 9%,transparent);--bg:#0a0c10;--panel:#161922;--panel2:#1b1f2a;--panel3:#20252f;--line:#262b38;
   --text:#d6d9e0;--muted:#8a91a3;--accent:#5aa1ff;--r0:#56c87a;--r1:#b088ff;--r2:#ff8a4c;--r3:#f06565;--warn:#e8b94b;--mem:#56c87a;--on-mem:#04170b;--pwsh-bg:#282c34;--pwsh-head:#20242b;--tag-l:0.78;--tag-c:0.12;--tag-violet:#c4acff;--tag-pink:#ff8fc0;--tag-teal:#3ec9c2;--tag-indigo:#a3aeff;--tag-sand:#d9b080;--tag-steel:#a3b4c8;
-  --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-cursor:#7cc4ff;--term-sel:#1d3a66;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
-:root[data-theme="light"]{--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
+  --scrim:rgba(0,0,0,.5);--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--on-s4:#0b0b0b;--sh-md:0 8px 24px rgba(0,0,0,.35);--sh-lg:0 20px 60px rgba(0,0,0,.55);--on-warn:#000;--term-bg:#05070a;--term-cursor:#7cc4ff;--term-sel:#1d3a66;--term-cyan:#5ccfd6;--cite:#1b2230;--host:#b088ff;--path:#9ad1ff;--num:#f5c07a;--kw:#56c87a}
+:root[data-theme="light"]{--hover-bg:color-mix(in srgb,var(--text) 9%,transparent);--bg:#f6f7fb;--panel:#fff;--panel2:#f0f2f8;--panel3:#e6eaf3;--line:#d8dde7;
   --text:#1a1d24;--muted:#5c6573;--accent:#1a62cf;--r0:#14733a;--r1:#6940d6;--r2:#a84a10;--r3:#c02a2a;--warn:#a66a00;--mem:#167d3c;--on-mem:#fff;--pwsh-bg:#f8f9fb;--pwsh-head:#eceef3;--tag-l:0.42;--tag-c:0.12;--tag-violet:#5b36b8;--tag-pink:#9c2760;--tag-teal:#085c58;--tag-indigo:#3341b8;--tag-sand:#7a4f18;--tag-steel:#3f5269;
-  --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-cursor:#1a62cf;--term-sel:#c7d9f3;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
+  --scrim:rgba(20,28,44,.32);--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--on-s4:#0b0b0b;--sh-md:0 8px 24px -6px rgba(30,41,59,.22);--sh-lg:0 24px 56px -16px rgba(30,41,59,.28);--on-warn:#fff;--term-bg:#f8f9fb;--term-cursor:#1a62cf;--term-sel:#c7d9f3;--term-cyan:#0b7d78;--cite:#e9eef9;--host:#6940d6;--path:#2555b8;--num:#a36810;--kw:#167d3c}
 *{box-sizing:border-box}
 /* One tick everywhere: the Lucide check of the permission menu (.dd .it .mk), 2.5 stroke, accent. */
 :root{--tick-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")}
@@ -39,17 +39,24 @@ button:disabled{cursor:not-allowed}
 h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .caption{color:var(--muted);margin:0 20px 10px;font-size:12px}
 .window{margin:0 20px 28px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:auto;box-shadow:var(--sh-md)}
+/* Window transparency (settings slider, default 0 = off). --wt is the opaque share, 1 .. 0.4.
+   The prototype is a web page, so a wallpaper sits behind fig 5 to make the frosted effect visible. */
+html[data-wintr="on"] .wallpaper{background:linear-gradient(135deg,#2b5fa8 0%,#7a3fa0 45%,#d9733f 100%);padding:20px 0 1px;border-radius:12px;margin:0 8px}
+html[data-theme="light"][data-wintr="on"] .wallpaper{background:linear-gradient(135deg,#9cc7f0 0%,#e7b8d8 50%,#f5d19a 100%)}
+html[data-wintr="on"] .wallpaper .window{--wt:1;background:color-mix(in srgb,var(--bg) calc(var(--wt)*100%),transparent);backdrop-filter:blur(18px) saturate(1.3)}
+html[data-wintr="on"] .wallpaper .window .col,html[data-wintr="on"] .wallpaper .window .titlebar{background:color-mix(in srgb,var(--panel) calc(var(--wt)*100%),transparent)}
+html[data-wintr="on"] .wallpaper .window .term{background:color-mix(in srgb,var(--term-bg) calc(var(--wt)*100%),transparent)}
 .titlebar{display:flex;align-items:center;gap:0;background:var(--panel);border-bottom:1px solid var(--line);height:36px}
 .brand{display:flex;align-items:center;gap:8px;padding:0 12px 0 14px}
 .brand .name{font-weight:600;font-size:13px}
 .menubar{display:flex}
 .menubar .m{padding:0 10px;height:36px;line-height:36px;font-size:12.5px;color:var(--text)}
-.menubar .m:hover{background:var(--panel2);color:var(--accent)}
+.menubar .m:hover{background:var(--hover-bg);color:var(--text)}
 .titlebar .sp{flex:1}
 .search{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 10px;min-width:240px;color:var(--muted);font-size:12px;margin-right:8px}
 .search .hint{margin-left:auto;opacity:.6}
 .wbtn{width:40px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--text)}
-.wbtn:hover{background:var(--panel2)}
+.wbtn:hover{background:var(--hover-bg)}
 .wbtn.close:hover{background:#c83030;color:#fff}
 .wsep{width:1px;height:18px;background:var(--line);margin:0 6px;align-self:center}
 .grid{display:grid;grid-template-columns:220px minmax(420px, 1fr) 440px;min-height:620px}
@@ -69,11 +76,11 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .sb-pmode{display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:0 6px;border-radius:4px}
 .sb-pmode:hover{background:var(--panel3)}
 .iconbtn{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);border-radius:4px}
-.iconbtn:hover{background:var(--panel3);color:var(--text)}
+.iconbtn:hover{background:var(--hover-bg);color:var(--text)}
 .devlist{padding:6px;flex:1}
-.dev{padding:8px 10px;border-radius:6px;margin-bottom:4px}
+.dev{padding:8px 10px;border-radius:6px;margin-bottom:2px}
 .dev.active{background:color-mix(in srgb,var(--accent) 22%,transparent)}
-.dev .name{font-weight:500}
+.dev .name{font-weight:600}
 .dev .meta{color:var(--muted);font-size:11px;margin-top:2px}
 .dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
 .dot.ok{background:var(--r0)} .dot.no{background:var(--muted)} .dot.warn{background:var(--warn)}
@@ -89,15 +96,16 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .tab.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--term-bg)}
 .tab.local{color:var(--host)}
 .tab .x{opacity:.55;margin-left:6px;font-size:18px;line-height:1;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;cursor:pointer}
-.tab .x:hover{opacity:1;background:color-mix(in srgb,var(--text) 14%,transparent);color:var(--text)}
+.tab .x:hover{opacity:1;background:var(--hover-bg);color:var(--text)}
 .add-tab{color:var(--muted);padding:4px 12px;font-size:20px;line-height:1;cursor:pointer;border-radius:4px;display:inline-flex;align-items:center;min-width:28px;justify-content:center}
-.add-tab:hover{color:var(--text);background:color-mix(in srgb,var(--text) 10%,transparent)}
+.add-tab:hover{color:var(--text);background:var(--hover-bg)}
 .termwrap{position:relative;flex:1;display:flex;flex-direction:column}
 .term{background:var(--term-bg);margin:0;padding:10px 12px;font:12px/1.55 "Cascadia Mono","Consolas",monospace;white-space:pre-wrap;color:var(--text);user-select:text}
 .term.filler{flex:1;padding-top:0;padding-bottom:0}
 .term .ok{color:var(--r0)} .term .warn{color:var(--warn)} .term .bad{color:var(--r3)}
-/* AI command (AC-181, 2026-12-03 options G and F): a faint wash over the rows, the plain text [AI] in green after the command */
+/* AI command (AC-181, 2026-12-03 options G and F; time added 2026-12-13): a faint wash over the rows, the plain text [AI · hh:mm:ss] in green after the command, and a cyan tick on the scrollbar track at its row */
 .term .aiwash{background:color-mix(in srgb,var(--accent) 12%,transparent)}.term .aitag{color:var(--r0)}
+.termwrap .airuler{position:absolute;top:0;right:0;bottom:0;width:10px;pointer-events:none}.termwrap .airuler i{position:absolute;left:0;right:0;height:3px;background:var(--term-cyan)}
 .term .cmd{color:var(--accent)} .term .dim{color:var(--muted)} .term .host{color:var(--host)}
 .term .path{color:var(--path)} .term .num{color:var(--num)}
 /* Startup banner (DESIGN 3.1.3, 3.1.10): a rounded card over blank rows; title 1.25x and bold, body 1.1x */
@@ -142,7 +150,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .pwsh-pane .dk .sh{display:flex;align-items:center;gap:6px;color:var(--text);margin-right:4px}
 .pwsh-pane .dk .ib{min-width:24px;height:24px;display:grid;place-items:center;border-radius:4px}
 .pwsh-pane .dk .ib.dd{display:flex;align-items:center;gap:2px;padding:0 4px}
-.pwsh-pane .dk .ib:hover{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.pwsh-pane .dk .ib:hover{background:var(--hover-bg)}
 .pwsh-pane .dkb{display:flex;flex:1;min-height:0}
 .pwsh-pane .dkb .sl{width:140px;flex:none;border-left:1px solid var(--line);padding:4px;font:12px system-ui,"Microsoft YaHei",sans-serif;color:var(--muted)}
 .pwsh-pane .dkb .sl span{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:4px}
@@ -170,22 +178,22 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .chat-tabs{display:flex;align-items:flex-end;gap:2px;padding:4px 6px 0;background:var(--panel2);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .chat-tabs::-webkit-scrollbar{display:none}
 .chat-tabs .ctab{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;margin-bottom:-1px;font-size:11.5px;color:var(--muted);background:transparent;border:1px solid transparent;border-bottom:0;border-radius:5px 5px 0 0;max-width:140px;cursor:pointer;white-space:nowrap}
-.chat-tabs .ctab:hover{background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
+.chat-tabs .ctab:hover{background:var(--hover-bg);color:var(--text)}
 .chat-tabs .ctab.active{background:var(--panel);color:var(--text);border-color:var(--line);box-shadow:inset 0 2px 0 var(--accent)}
 .chat-tabs .ctab .t{overflow:hidden;text-overflow:ellipsis;max-width:92px}
 .chat-tabs .ctab .dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex-shrink:0}
 .chat-tabs .ctab .dot.ok{background:var(--ok,#5cd87a)}
 .chat-tabs .ctab .dot.run{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
 .chat-tabs .ctab .x{font-size:14px;line-height:1;color:var(--muted);width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;opacity:.5}
-.chat-tabs .ctab .x:hover{opacity:1;background:color-mix(in srgb,var(--text) 14%,transparent)}
+.chat-tabs .ctab .x:hover{opacity:1;color:var(--text)}
 .chat-tabs .ctab-add{color:var(--muted);font-size:16px;line-height:1;padding:3px 8px;border-radius:4px;cursor:pointer;flex-shrink:0}
 .chat-tabs .vnote,.composer .vnote{margin-left:auto;font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap}
-.chat-tabs .ctab-add:hover{color:var(--text);background:color-mix(in srgb,var(--text) 10%,transparent)}
+.chat-tabs .ctab-add:hover{color:var(--text)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .conv{padding:10px 12px;overflow:auto;flex:1;min-height:0}
 .feedback{display:flex;align-items:center;gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--line) 60%,transparent);font-size:11px;color:var(--muted);flex-wrap:wrap}
 .feedback .fbtn{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;cursor:pointer;color:var(--muted)}
-.feedback .fbtn:hover{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
+.feedback .fbtn:hover{color:var(--text)}
 .feedback .fbtn.on{color:var(--r0);background:color-mix(in srgb,var(--r0) 14%,transparent)}
 /* Four results that exclude each other and a separate key-step flag (DESIGN.md §3.6.5, ui/src/ai/FeedbackBar.tsx) */
 .feedback .fbtn.r-partial.on{color:var(--tag-sand);background:color-mix(in srgb,var(--tag-sand) 14%,transparent)}
@@ -195,6 +203,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .feedback .fnote input::placeholder{color:var(--muted)}
 .feedback .ftag{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:1px 8px;font-size:10.5px;cursor:pointer}
 .feedback .fbtn.key.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.feedback .ftag:hover{color:var(--accent);border-color:var(--accent)}
 .feedback .ftag.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .feedback .fb-br{flex-basis:100%;height:0}
 .feedback .fnote{flex:1 1 100%;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:11.5px;color:var(--text);min-width:0}
@@ -213,6 +222,61 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .curtask .rk{font:700 10.5px/1 "Cascadia Mono","Consolas",monospace;padding:2px 6px;border-radius:3px;border:1px solid currentColor;color:var(--r1);flex-shrink:0}
 .msg{margin-bottom:10px}
 .msg .who{color:var(--muted);font-size:11px;margin-bottom:2px}
+/* Consecutive read-only steps fold into one header; a failed row stays visible. */
+.stp-fold{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;font-size:12.5px;color:var(--muted);background:transparent;border:0;border-radius:5px;cursor:pointer;text-align:left}
+.stp-fold:hover{color:var(--text)}
+.stp-fold .ck{color:var(--r0);flex:none}
+.stp-fold .chev{margin-left:auto;transition:transform .12s}
+.stp-fold[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.stp-fold-body[hidden]{display:none}
+/* Device tree: grouping modes under the Devices/Topics switch. Rows reuse .dev and .tagpill. */
+.gmode{display:flex;gap:2px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.gmode[hidden]{display:none}
+.gmode button{flex:1;min-width:0;text-align:center;border-radius:5px;padding:2px 4px;font-size:11.5px;color:var(--muted);white-space:nowrap;background:none;border:0;cursor:pointer;font-family:inherit}
+.gmode button:hover{background:var(--hover-bg);color:var(--text)}
+.gmode button.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--text)}
+.dgh{display:flex;align-items:center;gap:6px;height:24px;padding:0 6px;border-radius:5px;font-size:12px;cursor:pointer;font-weight:500}
+.dgh:hover{background:var(--hover-bg)}
+.dgh .chev{width:12px;height:12px;color:var(--muted);transition:transform .12s;flex:none}
+.dgh.open .chev{transform:rotate(90deg)}
+.dgh .nm{flex:1;min-width:0}
+.dgh .sw2{width:8px;height:8px;border-radius:2px;flex:none;background:var(--tc)}
+.dgh .badge{font-size:11px;font-weight:400;color:var(--muted);background:var(--panel3);border-radius:8px;padding:0 6px;line-height:16px;font-variant-numeric:tabular-nums}
+.dgb{margin-left:11px;padding-left:4px;border-left:1px solid var(--line)}
+/* Status row under the composer: attachments, model, run state. State is shown by icon only. */
+.srow{white-space:nowrap;display:flex;align-items:center;gap:10px;padding:6px 2px 0;font-size:11.5px;color:var(--muted);min-height:26px}
+.srow .sp{flex:1}
+.srow .cnt,.srow .mdl{display:flex;align-items:center;gap:4px;border-radius:5px;padding:2px 6px;cursor:pointer}
+.srow .cnt:hover,.srow .mdl:hover{color:var(--text)}
+.srow .mdl span{overflow:hidden;text-overflow:ellipsis}
+.srow .st{display:flex;align-items:center;gap:6px;flex:none}
+.ibox .bar .mdl{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:11.5px;color:var(--muted);cursor:pointer;min-width:0}
+.ibox .bar .mdl:hover{color:var(--text)}
+.ibox .bar .mdl .chv{font-size:9px}
+/* Context usage ring beside the send button; the popover opens upward. */
+.ibox .bar{position:relative}
+.ring{display:grid;place-items:center;width:24px;height:24px;border-radius:5px;color:var(--accent);background:none;border:0;padding:0;cursor:pointer}
+.ring:hover{filter:brightness(1.25)}
+.ring.warn{color:var(--warn)}
+.ring svg{width:18px;height:18px;transform:rotate(-90deg)}
+.ring .tk{fill:none;stroke:color-mix(in srgb,var(--muted) 35%,transparent);stroke-width:2.5}
+.ring .fl{fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
+.upop{position:absolute;right:0;bottom:calc(100% + 8px);width:270px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:10px 12px;z-index:5;color:var(--text);font-size:12px}
+.upop[hidden]{display:none}
+.upop .hd{display:flex;justify-content:space-between;margin-bottom:6px}
+.upop .hd b{font-variant-numeric:tabular-nums}
+.upop .ubar{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;display:flex}
+.upop .ubar i{display:block;height:100%}
+.upop ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:3px}
+.upop li{display:flex;align-items:center;gap:7px}
+.upop li i{width:8px;height:8px;border-radius:2px;flex:none}
+.upop li span{flex:1}
+.upop li em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Streaming typography: 13px body, 1.65 line height, 11px between paragraphs, 12px code, yellow caret. */
+.msg .body,.msg .ans{font-size:13px;line-height:1.65}
+.msg .body>*+*,.msg .ans>*+*{margin-top:11px}
+.msg .body code,.msg .ans code{font-size:12px}
+.msg .scaret{display:inline-block;width:7px;height:14px;margin-left:2px;background:var(--warn);vertical-align:text-bottom;animation:blink 1s step-end infinite}
 .cite{background:var(--cite);border-left:3px solid var(--accent);padding:6px 8px;margin:4px 0;font-size:12px;position:relative}
 .cite .src{color:var(--muted);font-size:10px;margin-bottom:2px}
 .cite .cite-close{position:absolute;right:6px;top:4px;color:var(--muted);font-size:10px}
@@ -221,15 +285,15 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .h svg{width:14px;height:14px;flex-shrink:0}
 .approval .cmd-line{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px;margin-top:6px;padding:4px 6px;background:var(--term-bg);border-radius:4px}
 .approval .r{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.approval .r button{padding:4px 12px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.approval .r button{height:24px;box-sizing:border-box;padding:0 12px;border-radius:5px;font-size:11.5px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .approval .r button.primary{background:var(--ap,var(--warn));color:var(--bg);border-color:transparent;font-weight:500}
 /* v0.3 approval card (DESIGN 3.2): field list, risk chip, R2 acknowledgement */
 .approval[data-risk="r1"]{--ap:var(--r1);border-left-color:var(--r1)}.approval[data-risk="r1"] .h{color:var(--r1)}
 .approval[data-risk="r2"]{--ap:var(--r2);border-left-color:var(--r2)}.approval[data-risk="r2"] .h{color:var(--r2)}
 .approval .h .rk{margin-left:auto}
-.approval .rk{font:700 10.5px/1 "Cascadia Mono","Consolas",monospace;padding:2px 6px;border-radius:3px;border:1px solid currentColor}
+.approval .rk{font:700 10.5px/1.4 "Cascadia Mono","Consolas",monospace;padding:1px 6px;border-radius:3px;border:1px solid currentColor}
 .approval .rk.r1{color:var(--r1)}.approval .rk.r2{color:var(--r2)}.approval .rk.u{color:var(--warn)}
-.approval .kv{display:grid;grid-template-columns:62px 1fr;gap:3px 8px;margin:6px 0 0;font-size:11.5px}
+.approval .kv{display:grid;grid-template-columns:48px 1fr;gap:3px 8px;margin:6px 0 0;font-size:11.5px}
 .approval .kv dt{color:var(--muted)}.approval .kv dd{margin:0;min-width:0}
 .approval .kv .cmd-line{margin-top:0;white-space:pre-wrap;word-break:break-all}
 .approval .kv code{font:11px "Cascadia Mono","Consolas",monospace;color:var(--muted)}
@@ -239,7 +303,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .approval .why{display:flex;gap:6px;margin-top:6px}
 .approval .why .in{flex:1;height:24px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--muted);display:flex;align-items:center;padding:0 7px;font-size:11.5px}
 .approval .rem{display:flex;gap:6px;margin-top:6px;font-size:12px}
-.approval .rem>span{padding:4px 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);cursor:pointer}
+.approval .rem>span{display:inline-flex;align-items:center;height:24px;box-sizing:border-box;padding:0 12px;font-size:11.5px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--text);cursor:pointer}
 .mem{margin:6px 12px;background:var(--panel2);border:1px solid color-mix(in srgb,var(--mem) 30%,var(--line));border-radius:6px;padding:8px 10px}
 .mem .h{font-weight:600;font-size:12.5px;color:var(--mem);margin-bottom:4px}
 .mem .r{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
@@ -248,7 +312,7 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .timeline-title{padding:8px 12px;color:var(--muted);font-size:11px;letter-spacing:.5px;text-transform:uppercase;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel2)}
 .events{padding:6px 10px;max-height:200px;overflow:auto}
 .ev{padding:6px 8px;border-radius:6px;position:relative}
-.ev:hover{background:var(--panel2)}
+.ev:hover{background:var(--hover-bg)}
 .ev-head{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;font-size:12px}
 .ev .time{color:var(--muted);font-size:10px}
 .ev .sub{color:var(--muted);font-size:11px;margin-top:2px}
@@ -264,7 +328,6 @@ h1{font-size:14px;margin:18px 20px 4px;color:var(--muted);font-weight:500}
 .pill.host{color:var(--host);border-color:color-mix(in srgb,var(--host) 50%,transparent)}
 .pill.skill{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
 .composer{border-top:1px solid var(--line);background:var(--panel);padding:8px 12px}
-.composer .row1{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
 .chip{padding:3px 10px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:11px}
 .chip.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 .chip.ghost{color:var(--muted);background:transparent}
@@ -304,7 +367,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .codeblock pre .k{color:var(--accent)} .codeblock pre .n{color:var(--num)} .codeblock pre .p{color:var(--path)} .codeblock pre .c{color:var(--muted)}
 /* Step rows: compact tool call display matching implementation (T188, Monica-style) */
 .stp-group{display:flex;flex-direction:column;gap:0;margin:6px 0}
-.stp{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;font-size:11.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.stp{box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;font-size:12.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
 /* Same as figure 15: rows 4px apart, regular weight */
 .stp + .stp{margin-top:4px}
 .stp .stp-ic{display:inline-flex;flex:none;width:14px;height:14px}
@@ -364,7 +427,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 /* Items that carry their own check mark (.mk) do not also get the menu-bar check. */
 .dd .it:has(> .mk)::before,.dd .it.on:has(> .mk)::before{content:none;width:0;margin:0}
 .toolstrip .tbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 12px;min-width:68px;color:var(--text);cursor:pointer;border-right:1px solid var(--line);font-size:11px}
-.toolstrip .tbtn:hover{background:var(--panel2);color:var(--accent)}
+.toolstrip .tbtn:hover{background:var(--hover-bg);color:var(--text)}
 .toolstrip .tbtn svg{width:22px;height:22px}
 .toolstrip .tbtn .lbl{color:var(--muted);font-size:11px;line-height:1}
 .toolstrip .tbtn:hover .lbl{color:var(--text)}
@@ -432,7 +495,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .welcome .panel h3 svg{width:14px;height:14px;color:var(--accent)}
 .welcome .recent{display:flex;flex-direction:column;gap:2px;flex:1}
 .welcome .ritem{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--text)}
-.welcome .ritem:hover{background:var(--panel2)}
+.welcome .ritem:hover{background:var(--hover-bg)}
 .welcome .ritem .tag{display:inline-flex;align-items:center;justify-content:center;width:28px;height:20px;border-radius:3px;font-size:10px;font-weight:600;color:#fff;flex-shrink:0}
 .welcome .ritem .tag.com{background:#5aa1ff}
 .welcome .ritem .tag.ssh{background:#56c87a}
@@ -482,8 +545,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .refblock .rfoot button{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:10.5px;padding:1px 8px;border-radius:3px;cursor:pointer}
 .refblock .rfoot button:hover{color:var(--text);border-color:var(--accent)}
 .ibox .hint{color:color-mix(in srgb,var(--muted) 60%,transparent);font-size:11px}
-.tagpill{--tc:var(--tag-steel);display:inline-flex;align-items:center;gap:4px;padding:0 8px;height:18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--tc) 40%,transparent);background:color-mix(in srgb,var(--tc) 12%,var(--panel2));color:var(--tc);font-size:10.5px;font-weight:400;white-space:nowrap;vertical-align:middle}
-.tagpill.t-violet{--tc:var(--tag-violet)}.tagpill.t-pink{--tc:var(--tag-pink)}.tagpill.t-teal{--tc:var(--tag-teal)}.tagpill.t-indigo{--tc:var(--tag-indigo)}.tagpill.t-sand{--tc:var(--tag-sand)}.tagpill.t-steel{--tc:var(--tag-steel)}
+.tagpill{--tc:var(--muted);display:inline-flex;align-items:center;gap:4px;padding:0 8px;height:18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--tc) 40%,transparent);background:color-mix(in srgb,var(--tc) 12%,var(--panel2));color:var(--tc);font-size:10.5px;font-weight:400;white-space:nowrap;vertical-align:middle}
+.tagpill.t-violet,.dgh.t-violet{--tc:var(--tag-violet)}.tagpill.t-pink,.dgh.t-pink{--tc:var(--tag-pink)}.tagpill.t-teal,.dgh.t-teal{--tc:var(--tag-teal)}.tagpill.t-indigo,.dgh.t-indigo{--tc:var(--tag-indigo)}.tagpill.t-sand,.dgh.t-sand{--tc:var(--tag-sand)}.tagpill.t-steel,.dgh.t-steel{--tc:var(--tag-steel)}
 .tagpill.more{--tc:var(--muted);background:transparent}
 .tagpill.add{--tc:var(--muted);background:transparent;border-style:dashed;cursor:pointer}
 .tagpill .x{opacity:.7;font-size:11px;cursor:pointer}
@@ -536,7 +599,8 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf .hd .x svg,.stat .hd .x svg{width:14px;height:14px;max-width:none;max-height:none}
 .nf .bd{padding:22px 26px;display:flex;flex-direction:column;gap:30px}
 .nf .st{font-size:13px;font-weight:600;color:var(--text);margin-bottom:12px;display:flex;align-items:center}
-.nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--accent);cursor:pointer;font-size:11.5px}
+.nf .st .act{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;font-size:11.5px;font-weight:400;padding:3px 10px;border:1px solid var(--line);border-radius:4px}
+.nf .st .act:hover{background:var(--hover-bg)}
 .nf .g{display:grid;grid-template-columns:96px 1fr 96px 1fr;gap:14px 16px;align-items:center}
 .nf .lb{color:var(--muted)}
 .nf .opt{color:color-mix(in srgb,var(--muted) 70%,transparent);font-size:10.5px;margin-left:4px}
@@ -547,21 +611,22 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .nf .seg>span.on{background:var(--accent);color:#fff}
 .nf .chk{display:inline-flex;align-items:center;gap:6px}
 .nf .ports{border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.nf .ports .r{display:grid;grid-template-columns:90px 1fr;padding:6px 10px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+.nf .ports .r{display:grid;grid-template-columns:90px 1fr;padding:6px 10px 6px 8px;border-left:2px solid transparent;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+.nf .ports .r:not(.h):hover{background:var(--hover-bg)}
 .nf .ports .r:last-child{border-bottom:0}
 .nf .ports .r.h{background:var(--panel2);color:var(--muted);font-size:11px;cursor:default}
 .nf .hint{margin-top:6px;color:var(--muted);font-size:12px}
-.nf .ports .r.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.nf .ports .r.on{background:color-mix(in srgb,var(--accent) 14%,transparent);border-left-color:var(--accent)}
 .nf .mono{font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
 .nf .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
 .nf .ft button{padding:5px 16px;border-radius:4px;font-size:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
 .nf .ft button.primary{background:var(--accent);color:#fff;border-color:transparent}
 /* Notice inside a dialog: says what blocks the action and offers the way out */
-.nf .notice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-left:3px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 9%,var(--panel));line-height:1.5}
+.nf .notice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 20%,var(--line));border-radius:6px;background:color-mix(in srgb,var(--warn) 5%,var(--panel));line-height:1.5}
 .nf .notice svg{width:16px;height:16px;flex-shrink:0;margin-top:2px;color:var(--warn)}
 .nf .notice .t{font-weight:600;color:var(--text)}
-.nf .notice .d{color:var(--muted);font-size:11.5px;margin-top:2px}
-.nf .notice .a{margin-left:auto;flex-shrink:0;align-self:center;padding:3px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font-size:11.5px;cursor:pointer}
+.nf .notice .d{color:var(--muted);font-size:12px;margin-top:2px}
+.nf .notice .a{margin-left:auto;flex-shrink:0;align-self:center;padding:3px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font-size:12px;cursor:pointer}
 .nf .ft button.primary:disabled{background:var(--panel3);color:var(--muted);border-color:var(--line);cursor:not-allowed}
 /* Menu dropdowns (figure 7) */
 .menus{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;padding:16px 20px 24px}
@@ -569,7 +634,7 @@ svg:not([width]):not([height]){width:14px;height:14px}
 .menus .head{padding:0 10px;height:30px;line-height:30px;font-size:12.5px;background:var(--panel2);color:var(--accent);border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;font-weight:600}
 .dd{background:var(--panel);border:1px solid var(--line);border-radius:0 6px 6px 6px;padding:4px;box-shadow:var(--sh-md)}
 .dd .it{display:flex;align-items:center;gap:16px;padding:5px 10px;border-radius:4px;font-size:12px;color:var(--text);white-space:nowrap}
-.dd .it:hover{background:var(--panel2);color:var(--accent)}
+.dd .it:hover{background:var(--hover-bg);color:var(--text)}
 .dd .it .k{margin-left:auto;color:var(--muted);font-size:11px;font-family:"Cascadia Mono","Consolas",monospace}
 .dd .it.off{color:var(--muted);opacity:.55}
 .dd .it.off:hover{background:transparent;color:var(--muted)}
@@ -815,7 +880,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     <div class="sp"></div>
     <div class="search">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
-      <span><span class="zh">搜索命令、设备、标签…</span><span class="en" style="display:none">Search commands, devices, tags…</span></span><span class="hint">Ctrl+K</span>
+      <span><span class="zh">搜索命令、设备、标签</span><span class="en" style="display:none">Search commands, devices, tags</span></span><span class="hint">Ctrl+K</span>
     </div>
     <div class="wbtn" title="设置 (Ctrl+,)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
     <div class="wsep"></div>
@@ -878,8 +943,8 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
 </div>
 
 <h1><span class="zh">图 3  菜单栏展开 — v0.1 的七个菜单</span><span class="en" style="display:none">Figure 3  Menu bar expanded — the seven v0.1 menus</span></h1>
-<p class="caption"><span class="zh">只列有对应需求的项，灰色为当前不可用（此处为没有串口会话时的"发送 Break"），勾选表示当前状态。键位只写已注册的。AI、Skills 等随功能上线再加。清单见 DESIGN.md §3.1.1。</span><span class="en" style="display:none">Only items with a requirement. Greyed items are unavailable right now. Shortcuts shown are the registered ones. See DESIGN.md 3.1.1.</span></p>
-<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志…</span><span class="en" style="display:none">Export session log…</span></div><div class="sep"></div><div class="it"><span class="zh">设置…</span><span class="en" style="display:none">Settings…</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找…</span><span class="en" style="display:none">Find…</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="it on"><span class="zh">AI 侧栏</span><span class="en" style="display:none">AI sidebar</span><span class="k">Ctrl+]</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建会话…</span><span class="en" style="display:none">New session…</span><span class="k">Ctrl+T</span></div><div class="it"><span class="zh">新建串口会话…</span><span class="en" style="display:none">New serial session…</span></div><div class="it"><span class="zh">新建 SSH 会话…</span><span class="en" style="display:none">New SSH session…</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div><div class="sep"></div><div class="it off"><span class="zh">发送 Break</span><span class="en" style="display:none">Send Break</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备…</span><span class="en" style="display:none">New device…</span></div><div class="it"><span class="zh">设备管理…</span><span class="en" style="display:none">Manage devices…</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div><div class="sep"></div><div class="it off"><span class="zh">统计看板…</span><span class="en" style="display:none">Statistics…</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="it"><span class="zh">新版本介绍</span><span class="en" style="display:none">What's new</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
+<p class="caption"><span class="zh">只列有对应需求的项，灰色为当前不可用（此处为“统计看板”），勾选表示当前状态。键位只写已注册的。AI、Skills 等随功能上线再加。清单见 DESIGN.md §3.1.1。</span><span class="en" style="display:none">Only items with a requirement. Greyed items are unavailable right now. Shortcuts shown are the registered ones. See DESIGN.md 3.1.1.</span></p>
+<div class="window"><div class="menus"><div class="col"><div class="head"><span class="zh">文件</span><span class="en" style="display:none">File</span></div><div class="dd"><div class="it"><span class="zh">导出会话日志</span><span class="en" style="display:none">Export session log</span></div><div class="sep"></div><div class="it"><span class="zh">设置</span><span class="en" style="display:none">Settings</span><span class="k">Ctrl+,</span></div><div class="sep"></div><div class="it"><span class="zh">退出</span><span class="en" style="display:none">Exit</span></div></div></div><div class="col"><div class="head"><span class="zh">编辑</span><span class="en" style="display:none">Edit</span></div><div class="dd"><div class="it"><span class="zh">复制</span><span class="en" style="display:none">Copy</span></div><div class="it"><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span></div><div class="sep"></div><div class="it"><span class="zh">查找</span><span class="en" style="display:none">Find</span></div></div></div><div class="col"><div class="head"><span class="zh">视图</span><span class="en" style="display:none">View</span></div><div class="dd"><div class="it on"><span class="zh">设备栏</span><span class="en" style="display:none">Device bar</span><span class="k">Ctrl+[</span></div><div class="it on"><span class="zh">AI 侧栏</span><span class="en" style="display:none">AI sidebar</span><span class="k">Ctrl+]</span></div><div class="sep"></div><div class="it on"><span class="zh">文本视图</span><span class="en" style="display:none">Text view</span></div><div class="it"><span class="zh">HEX 视图</span><span class="en" style="display:none">HEX view</span></div><div class="sep"></div><div class="it on"><span class="zh">编码：UTF-8</span><span class="en" style="display:none">Encoding: UTF-8</span></div><div class="it"><span class="zh">编码：GBK</span><span class="en" style="display:none">Encoding: GBK</span></div><div class="sep"></div><div class="it"><span class="zh">显示时间戳</span><span class="en" style="display:none">Show timestamps</span></div></div></div><div class="col"><div class="head"><span class="zh">会话</span><span class="en" style="display:none">Sessions</span></div><div class="dd"><div class="it"><span class="zh">新建会话</span><span class="en" style="display:none">New session</span><span class="k">Ctrl+T</span></div><div class="sep"></div><div class="it"><span class="zh">下一个标签</span><span class="en" style="display:none">Next tab</span><span class="k">Ctrl+Tab</span></div><div class="it"><span class="zh">关闭标签</span><span class="en" style="display:none">Close tab</span><span class="k">Ctrl+W</span></div></div></div><div class="col"><div class="head"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></div><div class="dd"><div class="it"><span class="zh">新建设备</span><span class="en" style="display:none">New device</span></div><div class="it"><span class="zh">设备管理</span><span class="en" style="display:none">Manage devices</span></div></div></div><div class="col"><div class="head"><span class="zh">工具</span><span class="en" style="display:none">Tools</span></div><div class="dd"><div class="it"><span class="zh">命令面板</span><span class="en" style="display:none">Command palette</span><span class="k">Ctrl+K</span></div><div class="sep"></div><div class="it off"><span class="zh">统计看板</span><span class="en" style="display:none">Statistics</span></div></div></div><div class="col"><div class="head"><span class="zh">帮助</span><span class="en" style="display:none">Help</span></div><div class="dd"><div class="it"><span class="zh">键盘快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="it"><span class="zh">新版本介绍</span><span class="en" style="display:none">What's new</span></div><div class="sep"></div><div class="it"><span class="zh">关于 Serux</span><span class="en" style="display:none">About Serux</span></div></div></div></div></div>
 
 <h1><span class="zh">图 4  版本更新轮播 — 升级后第一次打开（v0.2 起）</span><span class="en" style="display:none">Figure 4  What's new carousel — first start after an update (v0.2 and later)</span></h1>
 <p class="caption"><span class="zh">升级后第一次打开时显示一次，介绍这个版本的新内容；页面内容随每个版本定，图中文字只是示例（按 ROADMAP 的 v0.2 写）。固定居中、不能拖动，是弹窗里唯一的例外。可以直接点：圆点、上一页 / 下一页、键盘左右键、Esc。规则见 DESIGN.md §3.1.13。</span><span class="en" style="display:none">Shown once, on the first start after an update, to introduce what the version brings. The pages change with every release; the text here is only a sample (written for v0.2 from the ROADMAP). Centred and not movable: the one dialog that cannot be dragged. Try the dots, Previous / Next, the arrow keys and Esc. Rules in DESIGN.md §3.1.13.</span></p>
@@ -1005,7 +1070,7 @@ build();
 <h1><span class="zh">图 5  主界面 — 标题栏 + 工具条 + 三栏工作区 + 选中即问 AI</span><span class="en" style="display:none">Figure 5  Main view</span></h1>
 <p class="caption"><span class="zh">顶栏菜单 + 常驻 toolstrip，设备栏、终端、AI 侧栏三栏，设备栏和侧栏可折叠。终端顶部是启动横幅，左侧是时间列，底部是状态栏。左栏标题可以在“设备”和“话题”之间切换。</span><span class="en" style="display:none">Menu bar and toolstrip on top; device bar, terminal and AI sidebar below; the device bar and the sidebar fold. The terminal opens with the startup banner, has a time column on the left, and the status bar is at the bottom. The left column title switches between Devices and Topics.</span></p>
 
-<div class="window">
+<div class="wallpaper"><div class="window">
   <div class="titlebar">
     <div class="brand">
       <img src="icons/serux-app-icon.svg" alt="" width="18" height="18" />
@@ -1023,7 +1088,7 @@ build();
     <div class="sp"></div>
     <div class="search">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
-      <span><span class="zh">搜索命令、设备、标签…</span><span class="en" style="display:none">Search commands, devices, tags…</span></span>
+      <span><span class="zh">搜索命令、设备、标签</span><span class="en" style="display:none">Search commands, devices, tags</span></span>
       <span class="hint">Ctrl+K</span>
     </div>
     <div class="wbtn" title="设置 (Ctrl+,)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
@@ -1044,14 +1109,15 @@ build();
         <div class="tpx-mode" role="tablist"><span class="on" data-tpx="devs"><span class="zh">设备</span><span class="en" style="display:none">Devices</span></span><span data-tpx="topics"><span class="zh">话题</span><span class="en" style="display:none">Topics</span></span></div>
         <div class="act"><div class="iconbtn" title="折叠"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></div></div>
       </div>
-      <div class="devlist" data-tpx-pane="devs">
+      <div class="gmode" data-tpx-pane="devs"><button type="button" class="on" data-gm="none"><span class="zh">默认</span><span class="en" style="display:none">Default</span></button><button type="button" data-gm="tag" title="按客户"><span class="zh">按客户</span><span class="en" style="display:none">Customer</span></button><button type="button" data-gm="model" title="按设备型号"><span class="zh">按型号</span><span class="en" style="display:none">Model</span></button><button type="button" data-gm="sw" title="按软件版本"><span class="zh">按版本</span><span class="en" style="display:none">Version</span></button></div>
+      <div class="devlist" data-tpx-pane="devs" id="devtree"><div id="devsrc" hidden>
         <div class="dev active"><div class="name">N60-A1D1 <span class="tagpill t-violet">帕西尼</span></div><div class="meta"><span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" /></svg>COM5 · <span class="dot warn"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2" /><path d="M11 13h4" /><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg>n60-ssh</div></div>
         <div class="dev"><div class="name">N1100-A2D1 <span class="tagpill t-teal">天机</span></div><div class="meta"><span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" /></svg>COM7 · <span class="dot ok"></span><svg class="ki" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 11 2-2-2-2" /><path d="M11 13h4" /><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></svg>n1100-ssh</div></div>
         <div class="dev"><div class="name">T80-A3D1 <span class="tagpill t-sand">星海图</span></div><div class="meta"><span class="dot no"></span><span class="zh">离线</span><span class="en" style="display:none">offline</span></div></div>
+      </div><div id="devout"></div>
       </div>
       <div class="tpx-list" data-tpx-pane="topics" hidden>
-        <div class="tpx-flt"><select aria-label="客户" data-act="cust"><option value="" data-zh="全部客户" data-en="All customers">全部客户</option><option value="帕西尼">帕西尼</option><option value="天机">天机</option><option value="星海图">星海图</option><option value="-" data-zh="未挂客户" data-en="No customer">未挂客户</option></select><div class="iconbtn" title="新建话题" data-act="newtopic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div></div>
-        <label class="tpx-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input type="search" data-act="q" data-ph-zh="搜索话题" data-ph-en="Search topics" placeholder="搜索话题"></label>
+                <div class="tpx-flt"><label class="tpx-q" style="flex:1;margin:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input type="search" data-act="q" data-ph-zh="搜索话题" data-ph-en="Search topics" placeholder="搜索话题"></label><div class="iconbtn" title="新建话题" data-act="newtopic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div></div>
         <div class="tpx-grp"><span><span class="zh">排查中</span><span class="en" style="display:none">Investigating</span></span><span>2</span></div>
         <div class="tpx-tp" data-tpx-open="parent" data-cust="帕西尼,天机,星海图"><span class="tpx-tw" data-act="fold" title="折叠"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="nm"><span class="zh">DHCP 偶发失败</span><span class="en" style="display:none">DHCP fails at times</span></span><span class="tm">10:42</span><span class="mt"><span class="zh">3 个客户 · 3 台 · 团队案例 2</span><span class="en" style="display:none">3 customers · 3 devices · 2 cases</span></span></div>
         <div class="tpx-tp kid" data-tpx-open="leaf"><span class="tpx-sd inv"></span><span class="nm"><span class="zh">eth0 拿不到地址</span><span class="en" style="display:none">eth0 gets no address</span></span><span class="tm">10:42</span><span class="mt"><span class="tagpill t-violet">帕西尼</span>N60-A1D1</span></div>
@@ -1247,12 +1313,12 @@ build();
       </div>
       <div class="termwrap">
         <div class="fbar" role="search"><div class="ff"><span class="q">ping</span><span class="tg on" title="Alt+C">Aa</span><span class="tg" title="Alt+W">ab</span><span class="tg" title="Alt+R">.*</span></div><span class="ct">3/12</span><span class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></span><span class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
-        <div class="ctxmenu" role="menu"><div class="ctx-i on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span><kbd>Ctrl+Shift+C</kbd></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 14h10" /><path d="M16 4h2a2 2 0 0 1 2 2v1.344" /><path d="m17 18 4-4-4-4" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" /><rect x="8" y="2" width="8" height="4" rx="1" /></svg><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span><kbd>Ctrl+V</kbd></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 21h1" /><path d="M14 3h1" /><path d="M19 3a2 2 0 0 1 2 2" /><path d="M21 14v1" /><path d="M21 19a2 2 0 0 1-2 2" /><path d="M21 9v1" /><path d="M3 14v1" /><path d="M3 9v1" /><path d="M5 21a2 2 0 0 1-2-2" /><path d="M5 3a2 2 0 0 0-2 2" /><path d="M7 12h10" /><path d="M7 16h6" /><path d="M7 8h8" /><path d="M9 21h1" /><path d="M9 3h1" /></svg><span class="zh">全选</span><span class="en" style="display:none">Select all</span></div><div class="ctx-sep"></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" /></svg><span class="zh">清屏</span><span class="en" style="display:none">Clear screen</span></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></svg><span class="zh">查找…</span><span class="en" style="display:none">Find…</span><kbd>Ctrl+F</kbd></div></div>
+        <div class="ctxmenu" role="menu"><div class="ctx-i on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span><kbd>Ctrl+Shift+C</kbd></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 14h10" /><path d="M16 4h2a2 2 0 0 1 2 2v1.344" /><path d="m17 18 4-4-4-4" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" /><rect x="8" y="2" width="8" height="4" rx="1" /></svg><span class="zh">粘贴</span><span class="en" style="display:none">Paste</span><kbd>Ctrl+V</kbd></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 21h1" /><path d="M14 3h1" /><path d="M19 3a2 2 0 0 1 2 2" /><path d="M21 14v1" /><path d="M21 19a2 2 0 0 1-2 2" /><path d="M21 9v1" /><path d="M3 14v1" /><path d="M3 9v1" /><path d="M5 21a2 2 0 0 1-2-2" /><path d="M5 3a2 2 0 0 0-2 2" /><path d="M7 12h10" /><path d="M7 16h6" /><path d="M7 8h8" /><path d="M9 21h1" /><path d="M9 3h1" /></svg><span class="zh">全选</span><span class="en" style="display:none">Select all</span></div><div class="ctx-sep"></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" /></svg><span class="zh">清屏</span><span class="en" style="display:none">Clear screen</span></div><div class="ctx-i"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></svg><span class="zh">查找</span><span class="en" style="display:none">Find</span><kbd>Ctrl+F</kbd></div></div>
 <pre class="term gut"><span class="bbanner"><span class="bt"><span class="bg">&gt;_</span>Mscape · Serux v0.2.0</span><span class="br"><span class="zh">串口 <span class="hl">COM9</span> · 115200 8N1</span><span class="en" style="display:none">Serial <span class="hl">COM9</span> · 115200 8N1</span></span><span class="br"><span class="ck"><svg class="tk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="zh">会话记录已开启</span><span class="en" style="display:none">Session record is on</span></span></span><span class="gt">11-18 10:42:07.118</span><span class="dim">[  12.345]</span> <span class="ok">systemd[1]: Reached target multi-user.target</span>
-<span class="gt">10:42:07.402</span><span class="dim">[  12.510]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="aiwash"><span class="cmd">ip addr show eth0</span>  <span class="aitag">[AI]</span></span>
+<span class="gt">10:42:07.402</span><span class="dim">[  12.510]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="aiwash"><span class="cmd">ip addr show eth0</span>  <span class="aitag">[AI · 10:42:07]</span></span>
 <span class="gt same">10:42:07.402</span><span class="dim">[  12.522]</span>     inet <span class="num">10.0.12.84</span>/<span class="num">24</span> brd <span class="num">10.0.12.255</span> scope global <span class="path">eth0</span>
 <span class="gt">10:42:09.870</span><span class="dim">[  14.020]</span> <span class="host">root@thor-dev</span>:<span class="path">~</span># <span class="cmd">ping -c3 </span><span class="sel-anchor"><span class="sel-highlight">10.0.12.1</span><span class="sel-popover"><button title="在这一行下插入对话"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22l5.9-2z"/></svg><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></button><button class="ghost" title="发送到右侧对话"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="zh">发送到对话</span><span class="en" style="display:none">Send to chat</span></button><button class="ghost" title="复制到剪贴板"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="zh">复制</span><span class="en" style="display:none">Copy</span></button></span></span>
-</pre>
+</pre><div class="airuler" aria-hidden="true"><i></i></div>
 <div class="ia-wrap">
 <div class="inline-ai" role="dialog" aria-label="AI">
 <div class="ia-body">
@@ -1262,7 +1328,7 @@ PING 10.0.12.1 (10.0.12.1): 56 data bytes
 --- 10.0.12.1 ping statistics ---
 3 packets transmitted, 0 received, 100% loss</pre></div></div>
   <div class="q"><span class="zh">10.0.12.1 是板子 eth0 的网关（10.0.12.84 的同网段）。接下来看本机到它的路由和 ARP。</span><span class="en" style="display:none">10.0.12.1 is the gateway for eth0 (10.0.12.84/24). Checking host route + ARP next.</span></div>
-  <div class="askbox"><textarea rows="2" placeholder="在这里追问…（Esc 关闭，Shift+Enter 换行）"></textarea><div class="askfoot"><span class="hint">Enter 发送</span><button class="send">发送</button></div></div>
+  <div class="askbox"><textarea rows="2" placeholder="在这里追问（Esc 关闭，Shift+Enter 换行）"></textarea><div class="askfoot"><span class="hint">Enter 发送</span><button class="send">发送</button></div></div>
 </div>
 <div class="ia-foot"><span></span><span><kbd>Esc</kbd> <span class="zh">关闭</span><span class="en" style="display:none">close</span></span></div>
 </div>
@@ -1272,7 +1338,7 @@ PING 10.0.12.1 (10.0.12.1): 56 data bytes
 <pre class="term filler gut"> </pre>
       </div>
       <div class="pwsh-pane">
-        <div class="dk"><span class="tb"><span class="zh">AI</span><span class="en" style="display:none">AI</span><i></i></span><span class="tb on"><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span><span class="sp"></span><span class="sh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>PowerShell 7</span><span class="ib dd" title="新建本机终端"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span><span class="ib" title="拆分"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></span><span class="ib" title="结束此终端"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><span class="ib" title="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></span><span class="ib" title="最大化"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span><span class="ib" title="隐藏面板"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+        <div class="dk"><span class="tb"><span class="zh">AI</span><span class="en" style="display:none">AI</span><i></i></span><span class="tb on"><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span><span class="sp"></span><span class="sh"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>PowerShell 7</span><span class="ib dd" title="新建本机终端"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span><span class="ib" title="拆分"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></span><span class="ib" title="关闭终端"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span><span class="ib" title="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></span><span class="ib" title="最大化"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span><span class="ib" title="隐藏面板"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
         <div class="dkb">
         <pre class="pbody"><span class="dim">Windows PowerShell</span>
 <span class="dim">Copyright (C) Microsoft Corporation. All rights reserved.</span>
@@ -1308,6 +1374,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <span class="pm pm-observe"><span class="dot"></span><span class="zh">只读</span><span class="en" style="display:none">observe</span></span><span class="pm pm-ask on"><span class="dot"></span><span class="zh">单次确认</span><span class="en" style="display:none">ask</span></span><span class="pm pm-auto"><span class="dot"></span><span class="zh">自动</span><span class="en" style="display:none">auto</span></span></span>
         <div class="act">
           <div class="iconbtn" title="归入话题" data-act="file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></div>
+          <div class="iconbtn" title="任务时间线"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16"/><path d="M8 6h10"/><path d="M6 12h9"/><path d="M11 18h7"/></svg></div>
           <div class="iconbtn" title="历史会话 (Ctrl+Shift+H)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
           <div class="iconbtn" title="新建会话 (Ctrl+N)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></div>
           <div class="iconbtn" title="折叠 (Ctrl+])"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/></svg></div>
@@ -1374,7 +1441,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
       <div class="approval" data-risk="r1">
         <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> <span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span> <span class="rk r1">R1</span> </div>
         <dl class="kv">
-          <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-dev · COM5 · 串口</dd>
+          <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-dev · <span class="zh">串口</span><span class="en" style="display:none">Serial</span></dd>
           <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">systemctl restart systemd-resolved</div></dd>
           <dt><span class="zh">风险</span><span class="en" style="display:none">Risk</span></dt><dd><span class="zh">会改变设备状态，可以恢复</span><span class="en" style="display:none">Changes the device, can be undone</span></dd>
           <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">DNS 解析失败，重启解析服务后再试</span><span class="en" style="display:none">DNS lookups fail; restart the resolver and retry</span></dd>
@@ -1397,34 +1464,12 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </dl>
         <label class="ack"><input type="checkbox"> <span class="zh">我已了解此操作的影响</span><span class="en" style="display:none">I understand what this does</span></label>
         <div class="r"><button class="primary" disabled><span class="zh">批准</span><span class="en" style="display:none">Approve</span></button><button><span class="zh">编辑后批准</span><span class="en" style="display:none">Edit and approve</span></button><button><span class="zh">拒绝并附理由</span><span class="en" style="display:none">Reject with reason</span></button></div>
+        <div class="why"><div class="in"><span class="zh">拒绝理由</span><span class="en" style="display:none">Reason</span></div></div>
       </div>
       <div class="memory-toast">
         <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/></svg> <span class="zh">写入记忆</span><span class="en" style="display:none">Write to memory</span></div>
         <div class="body"><span class="zh">Thor Rev B1 的 eth0 使用 Realtek RTL8111，重启后链路偶发 3-5 秒不通。</span><span class="en" style="display:none">Thor Rev B1 eth0 (RTL8111): link flaps 3-5s after reboot.</span></div>
         <div class="r"><button class="primary"><span class="zh">保存</span><span class="en" style="display:none">Save</span></button><button><span class="zh">忽略</span><span class="en" style="display:none">Ignore</span></button></div>
-      </div>
-      <div class="timeline-title"><span class="zh">任务时间线</span><span class="en" style="display:none">Timeline</span> · eth-no-connectivity</div>
-      <div class="events">
-        <div class="ev">
-          <div class="ev-head"><div class="time">10:04:12</div><div class="body"><b>eth-no-connectivity</b><div class="sub">v1.2 · personal</div></div><div><span class="pill skill">skill</span></div></div>
-        </div>
-        <div class="ev">
-          <div class="ev-head"><div class="time">2026-11-16 10:04:14</div><div class="body"><b>host_probe · routes</b><div class="sub"><span class="zh">本机 · 12ms</span><span class="en" style="display:none">host · 12ms</span></div></div><div><span class="pill host">host</span><span class="pill ok">ok</span></div></div>
-          <div class="cmd-line">default via <span class="n">10.0.12.1</span> dev <span class="p">eno1</span></div>
-          <div class="ev-actions">
-            <span class="iconbtn" title="复制结果"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
-            <span class="iconbtn" title="下载事件 JSON"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
-          </div>
-        </div>
-        <div class="ev hover">
-          <div class="ev-head"><div class="time">2026-11-16 10:04:14</div><div class="body"><b>ping -c3 10.0.12.1</b><div class="sub"><span class="zh">SSH · 板子 · 3.0s</span><span class="en" style="display:none">SSH · device · 3.0s</span></div></div><div><span class="pill bad">fail</span></div></div>
-          <div class="cmd-line"><span class="k">ping</span> -c3 <span class="n">10.0.12.1</span></div>
-          <div class="ev-actions">
-            <span class="iconbtn" title="复制命令"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
-            <span class="iconbtn" title="跳到终端"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 10 3 2-3 2"/></svg></span>
-            <span class="iconbtn" title="跳到对话"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-          </div>
-        </div>
       </div>
       <div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div><div class="refchip" tabindex="0"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><b>dmesg.txt</b><span class="rmeta">1,204 <span class="zh">行</span><span class="en" style="display:none">lines</span> · 96 KB</span></div></div>
       <div class="tpx-side" data-tpx-side="leaf" hidden>
@@ -1499,23 +1544,26 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="attl"><div class="attc"><div class="hd"><span class="src">thor-boot.log · 412,908 <span class="zh">行</span><span class="en" style="display:none">lines</span></span><span class="bt"><span class="zh">收起预览</span><span class="en" style="display:none">Hide preview</span></span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><pre class="pre">[    0.000000] Booting Linux on physical CPU 0x0
 [    0.000000] Linux version 6.8.12-rt (build@ci)
 [    0.412903] nvme nvme0: pci function 0000:01:00.0</pre></div><div class="attc"><div class="hd"><span class="src">uart-capture.txt · 3,087 <span class="zh">行</span><span class="en" style="display:none">lines</span></span><span class="bt"><span class="zh">预览原文</span><span class="en" style="display:none">Preview</span></span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div></div></div>
-        <div class="row1">
-          <span class="chip on">qwen2.5-32b ▾</span>
-          <span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span>
-        </div>
         <div class="ibox">
           <div class="text"><span class="zh">继续查链路，本机和板子对比看看</span><span class="en" style="display:none">Keep checking the link; compare host vs device</span></div>
           <div class="bar">
-            <span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span>
-            <span class="sp"></span>
+            <span class="cnt" title="附件 2 个"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>2</span><span class="mdl" title="模型"><span>qwen2.5-32b</span><span class="chv">▾</span></span><span class="sp"></span><span class="st" title="空闲"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg></span>
+            <button class="ring" type="button" data-act="usage" title="上下文 23%"><svg viewBox="0 0 20 20"><circle class="tk" cx="10" cy="10" r="8"/><circle class="fl" cx="10" cy="10" r="8" stroke-dasharray="11.56 50.27"/></svg></button>
+            <div class="upop" hidden><div class="hd"><span><span class="zh">上下文</span><span class="en" style="display:none">Context</span></span><b>46.2k / 200k tokens</b></div>
+              <div class="ubar"><i style="width:2.05%;background:var(--tag-violet)"></i><i style="width:4.9%;background:var(--tag-teal)"></i><i style="width:14.3%;background:var(--accent)"></i><i style="width:1.85%;background:var(--tag-sand)"></i></div>
+              <ul><li><i style="background:var(--tag-violet)"></i><span><span class="zh">系统提示词</span><span class="en" style="display:none">System prompt</span></span><em>4.1k</em></li>
+              <li><i style="background:var(--tag-teal)"></i><span><span class="zh">工具定义</span><span class="en" style="display:none">Tool definitions</span></span><em>9.8k</em></li>
+              <li><i style="background:var(--accent)"></i><span><span class="zh">对话</span><span class="en" style="display:none">Conversation</span></span><em>28.6k</em></li>
+              <li><i style="background:var(--tag-sand)"></i><span><span class="zh">附件</span><span class="en" style="display:none">Attachments</span></span><em>3.7k</em></li></ul></div>
             <span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span>
           </div>
+        
         </div>
       </div>
       </div>
     </div>
   </div>
-</div>
+</div></div>
 
 <h1><span class="zh">图 6  设置面板（齿轮入口，模态窗口）</span><span class="en" style="display:none">Figure 6  Settings panel (gear entry, modal)</span></h1>
 <p class="caption"><span class="zh">标题栏齿轮按钮打开。模态居中在主窗口上方、带遮罩，不是主界面的常驻区域。</span><span class="en" style="display:none">Modal centered over the main window with a backdrop; not a persistent pane.</span></p>
@@ -1555,12 +1603,14 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div><select style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:160px"><option data-zh="深色" data-en="Dark">深色</option><option data-zh="浅色" data-en="Light">浅色</option><option data-zh="跟随系统" data-en="System">跟随系统</option></select></div>
         <div style="color:var(--muted)"><span class="zh">界面字号</span><span class="en" style="display:none">UI font size</span></div>
         <div><input type="range" min="12" max="18" value="13" style="width:200px"/> <span style="color:var(--muted)">13px</span></div>
+        <div style="color:var(--muted)"><span class="zh">窗口透明度</span><span class="en" style="display:none">Window transparency</span></div>
+        <div><input type="range" min="0" max="60" value="0" style="width:200px" data-act="wintr"/> <span style="color:var(--muted)" data-wintr-v>0%</span></div>
       </div>
 
       <div style="font-size:15px;font-weight:600;margin:24px 0 14px"><span class="zh">日志与存储</span><span class="en" style="display:none">Logs & storage</span></div>
       <div style="display:grid;grid-template-columns:140px 1fr;gap:12px 20px;max-width:600px;font-size:12.5px;align-items:center">
         <div style="color:var(--muted)"><span class="zh">保存路径</span><span class="en" style="display:none">Save path</span></div>
-        <div><input readonly value="%USERPROFILE%\.serux\sessions" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:12px/1.5 monospace;width:360px"/> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer"><span class="zh">选择…</span><span class="en" style="display:none">Choose…</span></button></div>
+        <div><input readonly value="%USERPROFILE%\.serux\sessions" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:12px/1.5 monospace;width:360px"/> <button style="background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:4px;cursor:pointer"><span class="zh">选择</span><span class="en" style="display:none">Choose</span></button></div>
         <div style="color:var(--muted)"><span class="zh">保留时长</span><span class="en" style="display:none">Keep for</span></div>
         <div><select style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 8px;min-width:160px"><option data-zh="7 天" data-en="7 days">7 天</option><option data-zh="30 天" data-en="30 days" selected>30 天</option><option data-zh="90 天" data-en="90 days">90 天</option><option data-zh="永不清理" data-en="Never clean up">永不清理</option></select></div>
         <div style="color:var(--muted)"><span class="zh">对话历史保留</span><span class="en" style="display:none">Keep conversation history</span></div>
@@ -1612,18 +1662,17 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 </div>
 
 <h1><span class="zh">图 7  新建串口会话（模态窗口）</span><span class="en" style="display:none">Figure 7  New serial session (modal)</span></h1>
-<p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，串口参数、显示和发送都在这里配置，创建后可在连接设置里修改。同一台设备可以保存多个串口连接，连接名按数字递增（n60-a1d1-com、n60-a1d1-com-2），同一时刻只有一个串口连接处于已连接状态，已有连接未断开时再打开会被拒绝并提示先断开。会话记录始终保存，不在这里设置。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, serial settings, display and send options are configured here. A device can keep several serial connections, named with an increasing number; only one is connected at a time, and opening a second one is refused until the first is disconnected. The session record is always saved and is not set here.</span></p>
+<p class="caption"><span class="zh">欢迎屏"新建串口会话"和工具条"+"打开。端口从系统枚举，串口参数、显示和发送都在这里配置，创建后可在连接设置里修改。同一台设备可以保存多个串口连接，连接名按数字递增（n60-a1d1-com、n60-a1d1-com-2），所选端口已被 Serux 内的另一个连接打开时，提示条给出“断开 X 并在这里打开”；被其他程序占用时只提示先在那个程序里关闭它。会话记录始终保存，不在这里设置。</span><span class="en" style="display:none">Opened from the welcome card or the toolbar "+". Port, serial settings, display and send options are configured here. A device can keep several serial connections, named with an increasing number; only one is connected at a time, and opening a second one is refused until the first is disconnected. The session record is always saved and is not set here.</span></p>
 <div class="window" style="padding:0;position:relative;min-height:640px">
   <div style="position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(2px)"></div>
   <div class="nf">
     <div class="hd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="12" rx="2"/><path d="M6 11v4"/><path d="M10 11v4"/><circle cx="17" cy="13" r="1.5"/></svg><span class="zh">新建串口会话</span><span class="en" style="display:none">New serial session</span><span class="x" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
     <div class="bd">
-      <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><div class="t"><span class="zh">这台设备的串口已在使用</span><span class="en" style="display:none">This device already has a serial port in use</span></div><div class="d"><span class="zh">n60-a1d1-com（COM5）正在连接，请先断开连接。</span><span class="en" style="display:none">n60-a1d1-com (COM5) is connected. Disconnect it first.</span></div></div><span class="a"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 5 3-3" /><path d="m2 22 3-3" /><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /><path d="M7.5 13.5 10 11" /><path d="M10.5 16.5 13 14" /><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" /></svg><span class="zh">断开 COM5</span><span class="en" style="display:none">Disconnect COM5</span></span></div>
       <div>
         <div class="st"><span class="zh">连接</span><span class="en" style="display:none">Connection</span></div>
         <div class="g">
           <div class="lb"><span class="zh">所属设备</span><span class="en" style="display:none">Device</span></div>
-          <div><select><option>N60-A1D1</option><option>N1100-A2D1</option><option>T80-A3D1</option><option>+ 新建设备…</option></select></div>
+          <div><select><option>N60-A1D1</option><option>N1100-A2D1</option><option>T80-A3D1</option></select></div>
           <div class="lb"><span class="zh">连接名称</span><span class="en" style="display:none">Name</span></div>
           <div><input type="text" value="n60-a1d1-com"/></div>
           <div class="lb"><span class="zh">客户标签</span><span class="en" style="display:none">Tags</span></div>
@@ -1634,17 +1683,18 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         <div class="st"><span class="zh">串口</span><span class="en" style="display:none">Serial port</span><span class="act"><span class="zh">刷新</span><span class="en" style="display:none">Refresh</span></span></div>
         <div class="ports">
           <div class="r h"><div><span class="zh">端口</span><span class="en" style="display:none">Port</span></div><div><span class="zh">描述</span><span class="en" style="display:none">Description</span></div></div>
-          <div class="r on"><div class="mono">COM21</div><div>USB-SERIAL CH340</div></div>
+          <div class="r on"><div class="mono">COM21</div><div>USB-SERIAL CH340 · <span class="zh">已连接：n60-a1d1-com</span><span class="en" style="display:none">Connected: n60-a1d1-com</span></div></div>
           <div class="r"><div class="mono">COM7</div><div>Silicon Labs CP210x</div></div>
           <div class="r"><div class="mono">COM16</div><div><span class="zh">蓝牙串口 · HC-05</span><span class="en" style="display:none">Bluetooth serial · HC-05</span></div></div>
         </div>
-        <div class="hint"><span class="zh">所选转接板没有序列号，拔插后需重新选择端口。</span><span class="en" style="display:none">No serial number: choose the port again after unplugging.</span></div>
+        <div class="hint"><span class="zh">所选转接板没有序列号，拔插后不会自动重连，需要重新选择端口</span><span class="en" style="display:none">No serial number: it will not reconnect by itself after unplugging; choose the port again</span></div>
+        <div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><div><div class="t"><span class="zh">COM21 正在被使用</span><span class="en" style="display:none">COM21 is in use</span></div><div class="d"><span class="zh">COM21 已被连接 n60-a1d1-com 打开</span><span class="en" style="display:none">COM21 is open in connection n60-a1d1-com</span></div></div><span class="a"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 5 3-3" /><path d="m2 22 3-3" /><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /><path d="M7.5 13.5 10 11" /><path d="M10.5 16.5 13 14" /><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" /></svg><span class="zh">断开 n60-a1d1-com 并在这里打开</span><span class="en" style="display:none">Disconnect n60-a1d1-com and open here</span></span></div>
       </div>
       <div>
         <div class="st"><span class="zh">串口参数</span><span class="en" style="display:none">Serial settings</span></div>
         <div class="g">
           <div class="lb"><span class="zh">波特率</span><span class="en" style="display:none">Baud rate</span></div>
-          <div><select><option>115200</option><option>9600</option><option>921600</option><option>自定义…</option></select></div>
+          <div><select><option>115200</option><option>9600</option><option>921600</option><option>自定义</option></select></div>
           <div class="lb"><span class="zh">数据位</span><span class="en" style="display:none">Data bits</span></div>
           <div><select><option>8</option><option>7</option><option>6</option><option>5</option></select></div>
           <div class="lb"><span class="zh">校验位</span><span class="en" style="display:none">Parity</span></div>
@@ -1654,7 +1704,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
           <div class="lb"><span class="zh">流控</span><span class="en" style="display:none">Flow control</span></div>
           <div><select><option>None</option><option>RTS/CTS</option><option>XON/XOFF</option></select></div>
           <div class="lb">DTR / RTS</div>
-          <div style="display:flex;gap:14px"><label class="chk"><input type="checkbox"/> DTR <span style="color:var(--muted)"><span class="zh">打开时拉高</span><span class="en" style="display:none">high on open</span></span></label><label class="chk"><input type="checkbox"/> RTS</label></div>
+          <div style="display:flex;gap:14px"><label class="chk"><input type="checkbox"/> <span class="zh">打开时拉高 DTR</span><span class="en" style="display:none">DTR high on open</span></label><label class="chk"><input type="checkbox"/> <span class="zh">打开时拉高 RTS</span><span class="en" style="display:none">RTS high on open</span></label></div>
         </div>
       </div>
       <div>
@@ -1682,7 +1732,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
         </div>
       </div>
     </div>
-    <div class="ft"><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button class="primary" disabled><span class="zh">打开串口</span><span class="en" style="display:none">Open</span></button></div>
+    <div class="ft"><button class="primary"><span class="zh">打开串口</span><span class="en" style="display:none">Open</span></button><button><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button></div>
   </div>
 </div>
 
@@ -1932,7 +1982,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 </style>
 <h1><span class="zh">图 13  插件管理与工作流运行</span><span class="en" style="display:none">Figure 13  Plugin manager and a workflow run</span></h1>
 <p class="caption"><span class="zh">左：设置里的“插件”页，每行带来源标记、权限标签和启用开关。右：工作流运行视图，步骤卡片按状态排列，顶部有暂停和停止。</span><span class="en" style="display:none">Left: the Plugins page in settings, each row with a source mark, permission chips and an enable switch. Right: a workflow run, step cards by state, with Pause and Stop at the top.</span></p>
-<div class="plg"><div class="window"><div class="hdr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span><span class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="set"><nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div><span class="zh">终端设置</span><span class="en" style="display:none">Terminal</span></div><div><span class="zh">快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div><div><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div>Hook</div><div>MCP</div><div class="on"><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></div><div class="g"><span class="zh">集成</span><span class="en" style="display:none">Integrations</span></div><div><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div><span class="zh">团队</span><span class="en" style="display:none">Team</span></div><div class="g"><span class="zh">系统</span><span class="en" style="display:none">System</span></div><div><span class="zh">更新</span><span class="en" style="display:none">Updates</span></div><div><span class="zh">关于</span><span class="en" style="display:none">About</span></div></nav><div class="pm"><div class="bar"><div class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span class="zh">搜索插件</span><span class="en" style="display:none">Search plugins</span></div><span class="btn"><span class="zh">从文件夹安装…</span><span class="en" style="display:none">Install from folder…</span></span><span class="btn"><span class="zh">从 zip 安装…</span><span class="en" style="display:none">Install from zip…</span></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">Thor 网络排查工具箱<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">FAE 工具组 · v1.2.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc"><span class="zh">读本机</span><span class="en" style="display:none">Read host</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">NVMe 取证<span class="tr no"><span class="zh">未签名</span><span class="en" style="display:none">Unsigned</span></span></div><div class="pub">个人 · zhang · v0.3.1</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">CMDB 资产查询<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">平台组 · v2.0.0</div><div class="perms"><span class="pc hi"><span class="zh">联网</span><span class="en" style="display:none">Network</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">启动日志对比<span class="tr "><span class="zh">内置</span><span class="en" style="display:none">Built-in</span></span></div><div class="pub">Serux · v1.0.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span></div></div><span class="sw on"></span></div></div></div></div><div class="window run"><div class="rh"><div><div class="t"><span class="zh">Thor 网口不通排查</span><span class="en" style="display:none">Thor Ethernet down check</span></div><div class="s"><span class="zh">第 4 步 / 共 7 步 · 已用 0:15</span><span class="en" style="display:none">Step 4 of 7 · 0:15 elapsed</span></div></div><div class="sp"><span class="b"><span class="zh">暂停</span><span class="en" style="display:none">Pause</span></span><span class="b stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div></div><div class="tl"><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">问哪个网口</span><span class="en" style="display:none">Ask which interface</span></b><i>0:04</i></div><div class="l2"><span class="zh">eth0</span><span class="en" style="display:none">eth0</span></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">加载 Skill：net-connectivity</span><span class="en" style="display:none">Load skill: net-connectivity</span></b><i>0:01</i></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">读本机路由表</span><span class="en" style="display:none">Read host route table</span></b><i>0:02</i></div><div class="l2"><span class="zh">只读</span><span class="en" style="display:none">Read-only</span></div></div></div><div class="st now"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">检查链路状态</span><span class="en" style="display:none">Check link state</span></b><i>0:08</i></div><div class="l2"><span class="zh">R0 · 已发送，等待结果</span><span class="en" style="display:none">R0 · sent, waiting for the result</span></div></div></div><div class="st wait"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">启用网口</span><span class="en" style="display:none">Bring the interface up</span></b><i>—</i></div><div class="l2"><span class="zh">R2 · 等待批准</span><span class="en" style="display:none">R2 · waiting for approval</span></div><div class="cmd">sudo ip link set eth0 up</div><div class="ap"><span class="ok"><span class="zh">批准并发送</span><span class="en" style="display:none">Approve and send</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Reject</span></span></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">请 AI 分析原因</span><span class="en" style="display:none">Ask AI to analyze</span></b><i></i></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">写结论</span><span class="en" style="display:none">Write the summary</span></b><i></i></div></div></div></div></div></div>
+<div class="plg"><div class="window"><div class="hdr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span><span class="zh">设置</span><span class="en" style="display:none">Settings</span></span><span class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="set"><nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div><span class="zh">终端设置</span><span class="en" style="display:none">Terminal</span></div><div><span class="zh">快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div><div><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div>Hook</div><div>MCP</div><div class="on"><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></div><div class="g"><span class="zh">集成</span><span class="en" style="display:none">Integrations</span></div><div><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div><span class="zh">团队</span><span class="en" style="display:none">Team</span></div><div class="g"><span class="zh">系统</span><span class="en" style="display:none">System</span></div><div><span class="zh">更新</span><span class="en" style="display:none">Updates</span></div><div><span class="zh">关于</span><span class="en" style="display:none">About</span></div></nav><div class="pm"><div class="bar"><div class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span class="zh">搜索插件</span><span class="en" style="display:none">Search plugins</span></div><span class="btn"><span class="zh">从文件夹安装</span><span class="en" style="display:none">Install from folder</span></span><span class="btn"><span class="zh">从 zip 安装</span><span class="en" style="display:none">Install from zip</span></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">Thor 网络排查工具箱<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">FAE 工具组 · v1.2.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc"><span class="zh">读本机</span><span class="en" style="display:none">Read host</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">NVMe 取证<span class="tr no"><span class="zh">未签名</span><span class="en" style="display:none">Unsigned</span></span></div><div class="pub">个人 · zhang · v0.3.1</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span><span class="pc hi"><span class="zh">执行命令</span><span class="en" style="display:none">Run commands</span></span></div></div><span class="sw on"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">CMDB 资产查询<span class="tr ok"><span class="zh">已信任</span><span class="en" style="display:none">Trusted</span></span></div><div class="pub">平台组 · v2.0.0</div><div class="perms"><span class="pc hi"><span class="zh">联网</span><span class="en" style="display:none">Network</span></span><span class="pc"><span class="zh">问 AI</span><span class="en" style="display:none">Ask AI</span></span></div></div><span class="sw"></span></div><div class="prow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg></div><div><div class="nm">启动日志对比<span class="tr "><span class="zh">内置</span><span class="en" style="display:none">Built-in</span></span></div><div class="pub">Serux · v1.0.0</div><div class="perms"><span class="pc"><span class="zh">读终端</span><span class="en" style="display:none">Read terminal</span></span></div></div><span class="sw on"></span></div></div></div></div><div class="window run"><div class="rh"><div><div class="t"><span class="zh">Thor 网口不通排查</span><span class="en" style="display:none">Thor Ethernet down check</span></div><div class="s"><span class="zh">第 4 步 / 共 7 步 · 已用 0:15</span><span class="en" style="display:none">Step 4 of 7 · 0:15 elapsed</span></div></div><div class="sp"><span class="b"><span class="zh">暂停</span><span class="en" style="display:none">Pause</span></span><span class="b stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div></div><div class="tl"><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">问哪个网口</span><span class="en" style="display:none">Ask which interface</span></b><i>0:04</i></div><div class="l2"><span class="zh">eth0</span><span class="en" style="display:none">eth0</span></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">加载 Skill：net-connectivity</span><span class="en" style="display:none">Load skill: net-connectivity</span></b><i>0:01</i></div></div></div><div class="st done"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">读本机路由表</span><span class="en" style="display:none">Read host route table</span></b><i>0:02</i></div><div class="l2"><span class="zh">只读</span><span class="en" style="display:none">Read-only</span></div></div></div><div class="st now"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">检查链路状态</span><span class="en" style="display:none">Check link state</span></b><i>0:08</i></div><div class="l2"><span class="zh">R0 · 已发送，等待结果</span><span class="en" style="display:none">R0 · sent, waiting for the result</span></div></div></div><div class="st wait"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">启用网口</span><span class="en" style="display:none">Bring the interface up</span></b><i>—</i></div><div class="l2"><span class="zh">R2 · 等待批准</span><span class="en" style="display:none">R2 · waiting for approval</span></div><div class="cmd">sudo ip link set eth0 up</div><div class="ap"><span class="ok"><span class="zh">批准并发送</span><span class="en" style="display:none">Approve and send</span></span><span><span class="zh">拒绝</span><span class="en" style="display:none">Reject</span></span></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">请 AI 分析原因</span><span class="en" style="display:none">Ask AI to analyze</span></b><i></i></div></div></div><div class="st pend"><div class="dotc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/></svg></div><div class="sc"><div class="l1"><b><span class="zh">写结论</span><span class="en" style="display:none">Write the summary</span></b><i></i></div></div></div></div></div></div>
 
 <style>
 .wsx{display:grid;grid-template-columns:1.15fr 1fr;gap:0;min-height:470px;font-size:12px}
@@ -1985,7 +2035,7 @@ PS C:\Users\55460&gt; <span class="cursor"></span></pre>
 .agl .conv{overflow:visible}
 .agl .th{color:var(--muted);font-size:11.5px;margin:0 0 8px;display:flex;gap:6px;align-items:center}
 .agl .th svg{width:12px;height:12px;flex-shrink:0}
-.agl .stp{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;margin:0 0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:11.5px;color:var(--text);cursor:pointer;white-space:nowrap}
+.agl .stp{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 8px;margin:0 0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:12.5px;color:var(--text);cursor:pointer;white-space:nowrap}
 .agl .stp:hover{background:var(--panel3)}
 .agl .stp:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .agl .stp .ic{width:14px;height:14px;flex-shrink:0}
@@ -2650,7 +2700,7 @@ function renderProps(){var p=$('.pp'),h;
  if(!isCont(s.type)&&s.type!=='stop')h+='<div class="fl"><label>timeout</label><input type="text" data-k="__timeout" value="'+esc(s.timeout)+'" placeholder="'+T('未填，使用默认','Not set, uses the default')+'"></div>';
  var ds=diagnostics().filter(function(d){return d.id===s.id;});
  if(ds.length)h+='<div class="alert" role="alert">'+ds.map(function(d){return esc(T(d.zh,d.en));}).join('<br>')+'</div>';
- h+='<div class="ops"><button type="button" class="b" data-act="move">'+T('移动到…（M）','Move to… (M)')+'</button><button type="button" class="b" data-act="conn">'+T('连接到…（C）','Connect to… (C)')+'</button><button type="button" class="b" data-act="dup">'+T('复制一份','Duplicate')+'</button><button type="button" class="b" data-act="del">'+T('删除','Delete')+'</button></div>';p.innerHTML=h;}
+ h+='<div class="ops"><button type="button" class="b" data-act="move">'+T('移动到（M）','Move to (M)')+'</button><button type="button" class="b" data-act="conn">'+T('连接到（C）','Connect to (C)')+'</button><button type="button" class="b" data-act="dup">'+T('复制一份','Duplicate')+'</button><button type="button" class="b" data-act="del">'+T('删除','Delete')+'</button></div>';p.innerHTML=h;}
 /* ---------- outline (tree) ---------- */
 function outlineHtml(steps,lvl){var h='<ul role="'+(lvl===1?'tree':'group')+'"'+(lvl===1?' aria-label="'+T('工作流大纲','Workflow outline')+'"':'')+'>';
  steps.forEach(function(s,i){var g=groupOf(s.type),sel=S.sel.indexOf(s.id)>=0,cont=isCont(s.type),r=riskOf(s),n=diagnostics().filter(function(d){return d.id===s.id;}).length;
@@ -2695,7 +2745,7 @@ function movePicker(kind){var p=S.sel.length?find(S.sel[0]):null;if(!p)return;va
  if(kind==='conn'){all=all.filter(function(a){return a.sl.index>0;});}
  all.filter(function(a){return !a.ref;}).forEach(function(a){items.push({label:slotLabel(a.sl),sl:a.sl});});
  all.filter(function(a){return a.ref;}).slice(0,4).forEach(function(a){items.push({label:slotLabel(a.sl),no:T(a.ref.zh,a.ref.en),sl:a.sl});});
- popup(60,60,(kind==='conn'?T('连接到……（合法目标）','Connect to… (legal targets)'):T('移动到……','Move to…')),items);
+ popup(60,60,(kind==='conn'?T('连接到（合法目标）','Connect to (legal targets)'):T('移动到','Move to')),items);
  $('.pop')._pick=function(it){if(it.no)return;var r=moveTo(p.s.id,it.sl.owner,it.sl.key,it.sl.index);if(r){toast(r.zh,r.en,true);return;}S.sel=[p.s.id];refresh();say('已移动“'+p.s.name+'”','Moved "'+p.s.name+'"');};}
 /* ---------- pointer interaction ---------- */
 function toWorld(e){var r=$('.cv').getBoundingClientRect();return {x:(e.clientX-r.left-S.view.x)/S.view.z,y:(e.clientY-r.top-S.view.y)/S.view.z};}
@@ -2871,7 +2921,7 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 .fsx .cap.off{opacity:.62}
 .fsx .vnote{font-size:10.5px;color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:1px 6px;white-space:nowrap;margin-left:6px}
 .fsx .hint{color:var(--muted);font-size:11px}
-.fsx .stp2{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:11.5px}
+.fsx .stp2{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font-size:12.5px}
 .fsx .stp2 .ic{width:14px;height:14px;color:var(--tag-teal);flex-shrink:0}
 .fsx .stp2 .gap{margin-left:auto}
 .fsx .stp2 .mt{color:var(--muted);font-size:10.5px}
@@ -3484,8 +3534,8 @@ window.addEventListener('resize',function(){if(S.mode==='canvas')applyView();});
 
 </style>
 
-<h1><span class="zh">图 25  SSH 终端底部的只读镜像条</span><span class="en" style="display:none">Figure 25  The read-only mirror strip under an SSH terminal</span></h1>
-<p class="caption"><span class="zh">SSH 默认用独立的 exec 通道执行 AI 的命令，不写进你的终端。镜像条把它们的命令和输出实时显示在终端底部，只读，不进你的会话。</span><span class="en" style="display:none">The AI's commands run on their own exec channel and are not written to your terminal. The strip shows them with their output as they run. Read-only, outside your session.</span></p>
+<h1><span class="zh">图 25  底部的 Agent 页</span><span class="en" style="display:none">Figure 25  The Agent page under the terminal</span></h1>
+<p class="caption"><span class="zh">你和单个 AI 的对话里，AI 的命令直接出现在终端里，带 [AI · 时间] 标记。委托给 Claude Code 等外部 Agent，或几个 Agent 同时干活时，它们的命令走独立的 exec 通道，不占你的终端，命令和输出显示在这一页。只有出现这类动作时才有“Agent”页。</span><span class="en" style="display:none">In a chat with one AI its commands appear in your terminal with an [AI time] mark. A delegated external agent, or several agents at once, run on their own exec channel and stay out of your terminal; their commands and output show on this page. The page exists only once such an action exists.</span></p>
 <div class="mrx">
   <div>
     <p class="cap"><span class="zh">执行中</span><span class="en" style="display:none">Running</span></p>
@@ -3496,11 +3546,11 @@ Documents  logs  scripts
 root@n1100:~# <span class="dim">vi /etc/hostname</span>
 root@n1100:~# </pre>
       <div class="mir">
-        <div class="mh"><span class="chev">&#9662;</span><span class="dseg"><b class="on">AI</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag"><span class="zh">exec 通道 · 只读</span><span class="en" style="display:none">exec channel · read only</span></span><span class="sp"></span><span class="btn stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div>
+        <div class="mh"><span class="chev">&#9662;</span><span class="dseg"><b class="on">Agent</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag">Claude Code</span><span class="sp"></span><span class="btn stop"><span class="zh">停止</span><span class="en" style="display:none">Stop</span></span></div>
         <div class="mb">
-          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">0.2s</span></div>
+          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">10:42:07 · 0.2s</span></div>
           <div class="out">Linux n1100 5.15.136-tegra aarch64</div>
-          <div class="row"><span class="st run"></span><span class="cm">journalctl -k --no-pager -n 200</span><span class="tm">3.4s</span></div>
+          <div class="row"><span class="st run"></span><span class="cm">journalctl -k --no-pager -n 200</span><span class="tm">10:42:09 · 3.4s</span></div>
           <div class="out live">Nov 29 09:41:02 n1100 kernel: nvme nvme0: I/O 42 QID 3 timeout
 Nov 29 09:41:02 n1100 kernel: nvme nvme0: Abort status: 0x0
 Nov 29 09:41:03 n1100 kernel: nvme nvme0: resetting controller</div>
@@ -3516,9 +3566,9 @@ Nov 29 09:41:03 n1100 kernel: nvme nvme0: resetting controller</div>
 Documents  logs  scripts
 root@n1100:~# </pre>
       <div class="mir">
-        <div class="mh"><span class="chev">&#9662;</span><span class="dseg"><b class="on">AI</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag"><span class="zh">exec 通道 · 只读</span><span class="en" style="display:none">exec channel · read only</span></span><span class="sp"></span></div>
+        <div class="mh"><span class="chev">&#9662;</span><span class="dseg"><b class="on">Agent</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag">Claude Code</span><span class="sp"></span></div>
         <div class="mb">
-          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">0.2s</span></div>
+          <div class="row"><span class="st ok"></span><span class="cm">uname -a</span><span class="tm">10:42:07 · 0.2s</span></div>
           <div class="row"><span class="st ask"></span><span class="cm">ip link set eth0 down</span><span class="tm">R1</span></div>
           <div class="wait"><span class="zh">等待你在侧栏批准，还没有发往设备</span><span class="en" style="display:none">Waiting for your approval in the side panel. Nothing was sent to the device.</span></div>
         </div>
@@ -3533,7 +3583,7 @@ root@n1100:~# </pre>
 Documents  logs  scripts
 root@n1100:~# </pre>
       <div class="mir one">
-        <div class="mh"><span class="chev">&#9656;</span><span class="dseg"><b class="on">AI</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag"><span class="zh">本轮 4 条命令 · 3 成功 · 1 超时</span><span class="en" style="display:none">4 commands this turn · 3 ok · 1 timed out</span></span><span class="sp"></span><span class="btn"><span class="zh">展开</span><span class="en" style="display:none">Expand</span></span></div>
+        <div class="mh"><span class="chev">&#9656;</span><span class="dseg"><b class="on">Agent</b><span><span class="zh">本机终端</span><span class="en" style="display:none">Local terminal</span></span></span><span class="tag"><span class="zh">本轮 4 条命令 · 3 成功 · 1 超时</span><span class="en" style="display:none">4 commands this turn · 3 ok · 1 timed out</span></span><span class="sp"></span><span class="btn"><span class="zh">展开</span><span class="en" style="display:none">Expand</span></span></div>
       </div>
     </div>
   </div>
@@ -3559,8 +3609,9 @@ root@n1100:~# </pre>
 .attf .col.sidebar{min-height:460px}
 .attf .conv{flex:1 0 auto}
 .attf.tall .col.sidebar{min-height:640px}
-.attf .composer[data-dropping]{outline:2px dashed var(--accent);outline-offset:-2px}
-.attf .composer .drop{margin:6px 0 0;font-size:12px;color:var(--accent)}
+.attf .col.sidebar{position:relative}
+.attf .dropmask{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));box-shadow:inset 0 0 0 2px var(--accent);pointer-events:none}
+.attf .dropmask p{margin:0;font-size:13px;font-weight:600}
 .attf .composer .note{margin:6px 0 0;font-size:12px;color:var(--r3)}
 .attf .ibox{min-height:56px}
 .attf .ibox .text.ph{color:var(--muted)}
@@ -3574,15 +3625,15 @@ root@n1100:~# </pre>
 </style>
 
 <h1><span class="zh">图 26  AI 面板的文件附件：拖入与拒绝</span><span class="en" style="display:none">Figure 26  AI panel file attachments: drag over and refusal</span></h1>
-<p class="caption"><span class="zh">左：文件拖到面板上时，只有输入区出现一圈虚线，输入框上方多一行字。右：放下的是文件夹时不生成卡片，在同一处显示一句话。</span><span class="en" style="display:none">Left: while a file is dragged over the panel, only the input area gets a dashed outline and one line appears above the input. Right: a dropped folder makes no card; one line is shown in the same place.</span></p>
+<p class="caption"><span class="zh">左：文件拖到面板上时，整个面板盖一层强调色淡底，内缘一圈实线，中间一个上传图标和一行字。右：放下的是文件夹时不生成卡片，在同一处显示一句话。</span><span class="en" style="display:none">Left: while a file is dragged over the panel, only the input area gets a dashed outline and one line appears above the input. Right: a dropped folder makes no card; one line is shown in the same place.</span></p>
 <div class="winrow">
-<div class="window agl attf"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer" data-dropping><div class="row1"><span class="chip on">qwen2.5-32b ▾</span><span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span></div><p class="drop"><span class="zh">松开即可添加文件</span><span class="en" style="display:none">Release to add the file</span></p><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div><div class="window agl attf"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><div class="row1"><span class="chip on">qwen2.5-32b ▾</span><span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span></div><p class="note" role="status"><span class="zh">不支持添加文件夹</span><span class="en" style="display:none">Folders can't be added</span></p><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
+<div class="window agl attf"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div><div class="dropmask"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><p><span class="zh">松开即可添加文件</span><span class="en" style="display:none">Release to add the file</span></p></div></div></div><div class="window agl attf"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><p class="note" role="status"><span class="zh">不支持添加文件夹</span><span class="en" style="display:none">Folders can't be added</span></p><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
 </div>
 
 <h1><span class="zh">图 27  图片也是附件（ADR-0063）</span><span class="en" style="display:none">Figure 27  Images are attachments too (ADR-0063)</span></h1>
 <p class="caption"><span class="zh">左：图片和文件用同一个附件按钮和同一个放下区域，加成卡片，卡片上是缩略图，点缩略图预览；发送前逐张确认。右：模型不支持图片时，在拒绝文件的位置显示一句话。本版（0.3.0）不收图片。v0.3 之后。</span><span class="en" style="display:none">Left: an image uses the same attach button and drop target as a file and becomes a card with a thumbnail; click the thumbnail to preview. Each image is confirmed before sending. Right: when the model does not accept images, one line is shown where a file refusal is shown. This release (0.3.0) takes no images. After v0.3.</span></p>
 <div class="winrow">
-<div class="window agl attf tall"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><div class="attl"><div class="attc im"><div class="thumb" title="screenshot-0412.png"></div><div class="hd"><span class="src">screenshot-0412.png</span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div></div></div><div class="cfm"><div class="hd"><span class="zh">发送前确认这张图片</span><span class="en" style="display:none">Confirm this image before sending</span></div><div class="big"></div><div class="r"><button type="button"><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button type="button" class="primary"><span class="zh">发送</span><span class="en" style="display:none">Send</span></button></div></div><div class="row1"><span class="chip on">claude-opus-5-5 ▾</span><span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span></div><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div><div class="window agl attf tall"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><div class="row1"><span class="chip on">qwen2.5-32b ▾</span><span class="chip ghost">@</span><span class="chip ghost">/</span><span class="chip ghost icon" title="添加附件"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span></div><p class="note" role="status"><span class="zh">qwen2.5-32b 不支持图片</span><span class="en" style="display:none">qwen2.5-32b does not accept images</span></p><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
+<div class="window agl attf tall"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><div class="attl"><div class="attc im"><div class="thumb" title="screenshot-0412.png"></div><div class="hd"><span class="src">screenshot-0412.png</span><span class="ix" title="移除引用"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div></div></div><div class="cfm"><div class="hd"><span class="zh">发送前确认这张图片</span><span class="en" style="display:none">Confirm this image before sending</span></div><div class="big"></div><div class="r"><button type="button"><span class="zh">取消</span><span class="en" style="display:none">Cancel</span></button><button type="button" class="primary"><span class="zh">发送</span><span class="en" style="display:none">Send</span></button></div></div><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div><div class="window agl attf tall"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-11-16 10:09:31</div><div><span class="zh">这是死机前的 dmesg，看看掉电之前最后发生了什么。</span><span class="en" style="display:none">Here is the dmesg from before the hang; what happened right before the power loss?</span></div></div><div class="msg"><div class="who">AI 2026-11-16 10:09:35 · qwen2.5-32b</div><div class="body"><span class="zh">最后 3 秒内核报了 nvme0 掉线，随后看门狗复位。</span><span class="en" style="display:none">In the last 3 s the kernel logs nvme0 going down, then the watchdog resets.</span></div></div></div><div class="composer"><p class="note" role="status"><span class="zh">qwen2.5-32b 不支持图片</span><span class="en" style="display:none">qwen2.5-32b does not accept images</span></p><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
 </div>
 
 <style id="tlv-css">
@@ -3898,7 +3949,7 @@ root@n1100:~# </pre>
 .tpx-cv.gone{opacity:.45}
 .tpx-cv.gone .ac{visibility:hidden}
 /* Figure 5 sidebar: topic step rows and their detail block (figure 15 only styles these inside .agl) */
-.tpx-side button.stp{font:inherit;font-size:11.5px;cursor:pointer;text-align:left;margin:0 0 4px}
+.tpx-side button.stp{font:inherit;font-size:12.5px;cursor:pointer;text-align:left;margin:0 0 4px}
 .tpx-side .stp.tpc .stp-ic{color:var(--accent)}
 .tpx-side .stp.skp{border-style:dashed}
 .tpx-side .stp.skp .stp-ic,.tpx-side .stp.skp .stp-mt{color:var(--warn)}
@@ -4124,6 +4175,185 @@ root@n1100:~# </pre>
 </div></div>
 </div>
 
+<style id="update-css">
+/* Figure 32: automatic update (status bar chip, popover, progress, carousel, settings page). Mockup only. */
+.upx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px;margin:0 20px 28px;font-size:12px;color:var(--text)}
+.upx .full{grid-column:1/-1}
+.upx .cap{color:var(--muted);font-size:11.5px;margin:0 0 6px}
+.upx .fr{position:relative;display:flex;flex-direction:column;height:320px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.upx .fr .tty{flex:1;min-height:0;margin:0;padding:8px 10px;background:var(--term-bg);border-radius:10px 10px 0 0;font:11.5px/1.55 "Cascadia Mono","Consolas",monospace;white-space:pre-wrap;overflow:hidden;color:var(--text)}
+.upx .fr .tty .dim{color:var(--muted)}
+.upx .fr .statusbar{border-radius:0 0 10px 10px}
+.upx .uc{position:relative;display:inline-flex;align-items:center}
+.upx .chip{display:inline-flex;align-items:center;gap:5px;padding:0 7px;line-height:16px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text);cursor:pointer}
+.upx .chip .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.upx .chip.rdy{border-color:color-mix(in srgb,var(--r0) 55%,var(--line));background:color-mix(in srgb,var(--r0) 12%,transparent)}
+.upx .chip.rdy .dot{background:var(--r0)}
+.upx .chip.dl{gap:6px;cursor:default}
+.upx .bar{width:84px;height:4px;border-radius:2px;background:var(--panel3);overflow:hidden}
+.upx .bar i{display:block;height:100%;background:var(--accent)}
+.upx .pop{position:absolute;right:0;bottom:calc(100% + 8px);width:292px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--sh-md);white-space:normal;color:var(--text);font-size:12px}
+.upx .pop::after{content:"";position:absolute;right:22px;bottom:-5px;width:8px;height:8px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+.upx .pop h4{margin:0;font-size:13px;font-weight:600}
+.upx .pop .mt{color:var(--muted);font-size:11px;margin-top:2px}
+.upx .pop ul{margin:8px 0 10px;padding:0 0 0 16px;display:flex;flex-direction:column;gap:3px}
+.upx .pop .bt{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.upx .pop .lk{margin-left:auto;color:var(--accent);font-size:11.5px}
+.upx .cn{margin:8px 0 10px;padding:7px 9px;border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line));border-radius:6px;background:color-mix(in srgb,var(--warn) 10%,transparent);display:flex;flex-direction:column;gap:2px}
+.upx .cn b{font-family:"Cascadia Mono","Consolas",monospace;font-weight:500}
+.upx .wnm{display:flex;align-items:center;justify-content:center;background:var(--scrim);border-radius:10px}
+.upx .wnm .c{width:86%;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh-lg)}
+.upx .wnm .hero{height:96px;display:flex;align-items:center;justify-content:center;background:var(--panel2);border-bottom:1px solid var(--line)}
+.upx .wnm .hero .wn-bub{width:70%}
+.upx .wnm .wn-txt{min-height:0;padding:14px 20px 4px}
+.upx .wnm .wn-txt h2{font-size:16px;margin:8px 0 4px}
+.upx .wnm .wn-txt p{font-size:12px}
+.upx .wnm .wn-ft{padding:10px 16px 14px 20px}
+.upx .wnm .wn-btn{height:28px;padding:0 12px;font-size:12px}
+.upx .wsx{grid-template-columns:1fr;min-height:0;margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.upx .wsx .set{min-height:330px}
+.upx .urow{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.upx .urow>label{color:var(--muted)}
+.upx .urow .v{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.upx .urow .mono{font-family:"Cascadia Mono","Consolas",monospace}
+.upx .urow .mt{color:var(--muted);font-size:11px}
+.upx .urow .bad{color:var(--warn)}
+</style>
+
+<h1><span class="zh">图 32  自动更新</span><span class="en" style="display:none">Figure 32  Automatic update</span></h1>
+<p class="caption"><span class="zh">更新入口只在状态栏右侧，启动时不弹窗，串口和 SSH 会话不被打断。下载在后台进行，应用时机由你决定。设置里的“更新”页管理检查和已跳过的版本。</span><span class="en" style="display:none">The update entry lives at the right of the status bar. Nothing pops up at startup, so serial and SSH sessions are never interrupted. The download runs in the background and you choose when to apply it. The "Updates" page in settings manages checks and skipped versions.</span></p>
+<div class="upx">
+  <div>
+    <p class="cap"><span class="zh">1 有新版本：点状态栏标签，在它上方展开</span><span class="en" style="display:none">1 New version: click the chip, a popover opens above it</span></p>
+    <div class="fr"><pre class="tty"><span class="dim">[ 412.907] </span>eth0: link up, 1000Mbps
+<span class="dim">[ 413.002] </span>dhcp: lease acquired
+root@n60:~# <span class="dim">_</span></pre>
+      <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 12.4 KB</span><span class="sb-cnt">TX 86 B</span></span>
+        <span class="sb-grp sb-right"><span class="uc"><span class="chip"><span class="dot"></span><span class="zh">新版本 0.3.2</span><span class="en" style="display:none">New 0.3.2</span></span>
+          <div class="pop"><h4><span class="zh">Serux 0.3.2</span><span class="en" style="display:none">Serux 0.3.2</span></h4><div class="mt"><span class="zh">2026-12-09 发布，当前 0.3.1</span><span class="en" style="display:none">Released 2026-12-09, current 0.3.1</span></div>
+            <ul><li><span class="zh">串口断开后可自动重连</span><span class="en" style="display:none">Serial port reconnects automatically</span></li><li><span class="zh">SSH 主机密钥变化的提示更清楚</span><span class="en" style="display:none">Clearer SSH host key change warning</span></li><li><span class="zh">新增 U-Boot 环境变量排查 Skill</span><span class="en" style="display:none">New U-Boot environment Skill</span></li><li><span class="zh">修正深色主题下的对比度</span><span class="en" style="display:none">Dark theme contrast fixed</span></li></ul>
+            <div class="bt"><span class="tpx-bt pri"><span class="zh">更新</span><span class="en" style="display:none">Update</span></span><span class="tpx-bt"><span class="zh">稍后</span><span class="en" style="display:none">Later</span></span><span class="tpx-bt"><span class="zh">跳过此版本</span><span class="en" style="display:none">Skip this version</span></span><span class="lk"><span class="zh">查看完整说明</span><span class="en" style="display:none">Full notes</span></span></div></div></span>
+          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+  </div>
+  <div>
+    <p class="cap"><span class="zh">2 下载中：标签变成进度，终端照常使用</span><span class="en" style="display:none">2 Downloading: the chip becomes progress, the terminal stays usable</span></p>
+    <div class="fr"><pre class="tty"><span class="dim">[ 598.114] </span>eth0: link up, 1000Mbps
+<span class="dim">[ 598.230] </span>ping: 192.0.2.1 ok
+root@n60:~# ls /dev/mmcblk0<span class="dim">_</span></pre>
+      <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 31.8 KB</span><span class="sb-cnt">TX 142 B</span></span>
+        <span class="sb-grp sb-right"><span class="uc"><span class="chip dl"><span class="zh">下载 0.3.2</span><span class="en" style="display:none">Downloading 0.3.2</span><span class="bar"><i style="width:62%"></i></span>62%</span></span>
+          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+  </div>
+  <div>
+    <p class="cap"><span class="zh">3 下载完成：默认退出时更新，不切断连接</span><span class="en" style="display:none">3 Ready: update on exit by default, connections are not cut</span></p>
+    <div class="fr"><pre class="tty"><span class="dim">[ 702.551] </span>eth0: link up, 1000Mbps
+root@n60:~# <span class="dim">_</span></pre>
+      <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 33.0 KB</span><span class="sb-cnt">TX 190 B</span></span>
+        <span class="sb-grp sb-right"><span class="uc"><span class="chip rdy"><span class="dot"></span><span class="zh">重启后更新</span><span class="en" style="display:none">Updates after restart</span></span>
+          <div class="pop"><h4><span class="zh">Serux 0.3.2 已下载</span><span class="en" style="display:none">Serux 0.3.2 downloaded</span></h4>
+            <div class="cn"><span><span class="zh">立即重启会关闭</span><span class="en" style="display:none">Restarting now closes</span></span><span><b>COM5</b>, <b>n1100-ssh</b> <span class="zh">将被关闭</span><span class="en" style="display:none">will be closed</span></span></div>
+            <div class="bt"><span class="tpx-bt pri"><span class="zh">退出时更新</span><span class="en" style="display:none">Update on exit</span></span><span class="tpx-bt dng"><span class="zh">立即重启</span><span class="en" style="display:none">Restart now</span></span><span class="mt" style="color:var(--muted);font-size:11px"><span class="zh">默认</span><span class="en" style="display:none">Default</span></span></div></div></span>
+          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+  </div>
+  <div>
+    <p class="cap"><span class="zh">4 更新后首次启动：自动打开这一版的“新版本介绍”</span><span class="en" style="display:none">4 First launch after the update: the What's new carousel for this version opens</span></p>
+    <div class="fr wnm"><div class="c"><div class="hero"><div class="wn-bub"><span class="zh">串口断开后自动重连，终端里的历史不丢。</span><span class="en" style="display:none">The serial port reconnects on its own and the history is kept.</span></div></div>
+      <div class="wn-txt"><span class="wn-chip">0.3.2</span><h2><span class="zh">串口断开后自动重连</span><span class="en" style="display:none">Serial reconnects on its own</span></h2><p><span class="zh">拔插串口线后，会话回到原来的标签页继续记录。</span><span class="en" style="display:none">After you replug the cable, the session continues in the same tab.</span></p></div>
+      <div class="wn-ft"><div class="wn-dots"><span class="wn-dot" aria-current="true" style="--p:100%"></span><span class="wn-dot"></span><span class="wn-dot"></span></div><span class="wn-btn ghost"><span class="zh">跳过</span><span class="en" style="display:none">Skip</span></span><span class="wn-btn primary"><span class="zh">下一页</span><span class="en" style="display:none">Next</span></span></div></div></div>
+  </div>
+  <div class="full">
+    <p class="cap"><span class="zh">5 设置里的“更新”页。检查失败只在这里显示，状态栏没有任何提示</span><span class="en" style="display:none">5 The "Updates" page in settings. A failed check shows only here, never in the status bar</span></p>
+    <div class="window wsx"><div class="pane"><div class="hdr"><span class="zh">设置</span><span class="en" style="display:none">Settings</span><span class="x"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+      <div class="set"><nav><div class="g"><span class="zh">通用</span><span class="en" style="display:none">General</span></div><div><span class="zh">语言与外观</span><span class="en" style="display:none">Language &amp; theme</span></div><div><span class="zh">日志与存储</span><span class="en" style="display:none">Logs &amp; storage</span></div><div><span class="zh">终端设置</span><span class="en" style="display:none">Terminal</span></div><div><span class="zh">快捷键</span><span class="en" style="display:none">Keyboard shortcuts</span></div><div class="g">AI</div><div><span class="zh">模型</span><span class="en" style="display:none">Models</span></div><div><span class="zh">联网搜索</span><span class="en" style="display:none">Web search</span></div><div><span class="zh">规则</span><span class="en" style="display:none">Rules</span></div><div><span class="zh">代理</span><span class="en" style="display:none">Agents</span></div><div>Skill</div><div>Hook</div><div>MCP</div><div><span class="zh">插件</span><span class="en" style="display:none">Plugins</span></div><div class="g"><span class="zh">集成</span><span class="en" style="display:none">Integrations</span></div><div><span class="zh">飞书</span><span class="en" style="display:none">Feishu</span></div><div><span class="zh">团队</span><span class="en" style="display:none">Team</span></div><div class="g"><span class="zh">系统</span><span class="en" style="display:none">System</span></div><div class="on"><span class="zh">更新</span><span class="en" style="display:none">Updates</span></div><div><span class="zh">关于</span><span class="en" style="display:none">About</span></div></nav><div class="sp"><h3><span class="zh">更新</span><span class="en" style="display:none">Updates</span></h3>
+        <div class="urow"><label><span class="zh">当前版本</span><span class="en" style="display:none">Current version</span></label><div class="v"><span class="mono">0.3.1</span></div></div>
+        <div class="urow"><label><span class="zh">自动检查</span><span class="en" style="display:none">Check automatically</span></label><div class="v"><span class="sw on"><i></i></span></div></div>
+        <div class="urow"><label><span class="zh">检查更新</span><span class="en" style="display:none">Check for updates</span></label><div class="v"><span class="btn"><span class="zh">检查更新</span><span class="en" style="display:none">Check now</span></span><span class="mt bad"><span class="zh">上次检查未成功 · 2026-12-10 09:12</span><span class="en" style="display:none">Last check failed · 2026-12-10 09:12</span></span></div></div>
+        <div class="urow"><label><span class="zh">更新来源</span><span class="en" style="display:none">Update source</span></label><div class="v"><span class="mono">github.com/patrickZD/Serux</span><span class="mt"><span class="zh">发布页</span><span class="en" style="display:none">Releases</span></span></div></div>
+        <div class="urow"><label><span class="zh">已跳过的版本</span><span class="en" style="display:none">Skipped versions</span></label><div class="v"><span class="mono">0.3.0</span><span class="btn"><span class="zh">恢复提示</span><span class="en" style="display:none">Show again</span></span></div></div>
+      </div></div></div></div>
+  </div>
+</div>
+
+<style id="dlg-css">
+/* Figure 33: delegating to an external agent (Claude Code) through Serux's device tools. Mockup only; theme variables as above. */
+.dlg .col.sidebar{position:relative}
+.dlg .window.menuw .conv{min-height:230px}
+.dlg .menu{position:absolute;left:12px;right:12px;bottom:112px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh-md);padding:4px;z-index:2}
+.dlg .menu .it{display:flex;gap:10px;align-items:center;padding:5px 8px;border-radius:5px;font-size:12px}
+.dlg .menu .it.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.dlg .menu .it b{font-family:"Cascadia Mono","Consolas",monospace;font-weight:500;min-width:64px}
+.dlg .menu .it span{color:var(--muted);font-size:11.5px}
+.dlg .menu .it .ver{margin-left:auto;font-size:10.5px}
+.dlg .menu .gp{display:flex;align-items:center;gap:6px;margin-top:4px;padding:5px 8px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:10.5px}
+.dlg .menu .gp:first-child{margin-top:0;border-top:0}
+.dlg .agchip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:4px;font-size:11.5px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.dlg .agchip .x{color:var(--muted);cursor:pointer}
+.dlg .ibox .text .agchip{margin-right:6px}
+.dlg .who .ag{display:inline-flex;align-items:center;gap:4px;margin-left:4px;padding:0 5px;border-radius:3px;font-size:10.5px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.dlg .stp .scope{flex:none;padding:0 5px;border-radius:3px;font-size:10px;line-height:16px;color:var(--muted);background:var(--panel3)}
+.dlg .stp .scope.dev{color:var(--tag-teal);background:color-mix(in srgb,var(--tag-teal) 14%,transparent)}
+.dlg .grant{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:6px;background:var(--panel2);font-size:12px}
+.dlg .grant .h{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px}
+.dlg .grant .h svg{width:14px;height:14px;color:var(--accent)}
+.dlg .grant .dev{margin:6px 0 4px;font-family:"Cascadia Mono","Consolas",monospace}
+.dlg .grant .r{display:flex;gap:8px;margin-top:10px}
+.dlg .grant .r button{height:24px;padding:0 10px;font:inherit;font-size:11.5px;border-radius:5px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+.dlg .grant .r button.primary{border-color:var(--accent);background:var(--accent);color:var(--bg)}
+.dlg .granted{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11px;color:var(--muted)}
+.dlg .granted .dot{width:6px;height:6px;border-radius:50%;background:var(--r0)}
+.dlg .granted a{margin-left:auto;color:var(--accent);cursor:pointer}
+.dlg .approval .h .rk{margin-left:0}
+.dlg .approval .src{margin-left:auto;padding:0 6px;border-radius:3px;font-size:10.5px;font-weight:400;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+</style>
+
+<h1><span class="zh">图 33  委托给外部 Agent（Claude Code）</span><span class="en" style="display:none">Figure 33  Delegating to an external agent (Claude Code)</span></h1>
+<p class="caption"><span class="zh">在输入框里输入 @ 选 Claude Code，这条消息交给它处理。它用自己的工具读写这台电脑上的文件；要碰设备时只能调用 Serux 提供的设备工具，风险判定、确认和审计都和 Serux 自己的 AI 一样。它第一次读某台设备时问一次，本会话内这台设备不再问；换设备再问，新会话重新问。</span><span class="en" style="display:none">Type @ in the input and choose Claude Code to hand this message to it. It uses its own tools for files on this computer; to touch a device it can only call Serux's device tools, with the same risk levels, approvals and audit as Serux's own AI. It asks once the first time it reads a device; within this session that device is not asked again. Another device asks again, and a new session starts over.</span></p>
+<div class="winrow dlg">
+<div class="window agl menuw"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv"><div class="msg user"><div class="who">FAE 2026-12-13 10:40:02</div><div><span class="zh">eth0 起不来，帮我看看。</span><span class="en" style="display:none">eth0 won't come up, have a look.</span></div></div></div>
+<div class="menu" role="listbox">
+  <div class="gp">Agent</div>
+  <div class="it sel"><b>@cc</b><span><span class="zh">交给 Claude Code</span><span class="en" style="display:none">Hand to Claude Code</span></span><span class="ver">2.1.346</span></div>
+  <div class="it"><b>@codex</b><span><span class="zh">交给 Codex</span><span class="en" style="display:none">Hand to Codex</span></span><span class="ver">0.175.0</span></div>
+  <div class="gp"><span class="zh">终端记录</span><span class="en" style="display:none">Terminal record</span></div>
+  <div class="it"><b>COM5</b><span><span class="zh">引用选中的行</span><span class="en" style="display:none">Quote the selected lines</span></span></div>
+</div>
+<div class="composer"><div class="ibox"><div class="text">@c</div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 选择 · Esc 关闭</span><span class="en" style="display:none">Enter to choose · Esc to close</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
+<div class="window agl"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv">
+<div class="msg user"><div class="who">FAE 2026-12-13 10:40:02</div><div><span class="agchip">Claude Code</span><span class="zh">eth0 起不来，帮我看看。</span><span class="en" style="display:none">eth0 won't come up, have a look.</span></div></div>
+<div class="msg"><div class="who">Claude Code 2026-12-13 10:40:05<span class="ag"><span class="zh">委托</span><span class="en" style="display:none">Delegated</span></span></div>
+<div class="stp-group">
+  <div class="stp"><span class="stp-ic page"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/></svg></span><span class="stp-lb"><b><span class="zh">读取</span><span class="en" style="display:none">Read</span></b> notes/n60-eth.md</span><span class="stp-gap"></span><span class="scope"><span class="zh">本机</span><span class="en" style="display:none">Local</span></span><span class="stp-ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+  <div class="stp"><span class="stp-ic trm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span><span class="stp-lb"><b>run_command</b> ip link show eth0</span><span class="stp-gap"></span><span class="scope dev"><span class="zh">设备</span><span class="en" style="display:none">Device</span></span><span class="stp-mt"><span class="zh">等待授权</span><span class="en" style="display:none">Waiting</span></span></div>
+</div>
+<div class="grant" role="dialog">
+  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="zh">允许 Claude Code 读取这台设备</span><span class="en" style="display:none">Let Claude Code read this device</span></div>
+  <div class="dev">thor-dev · <span class="zh">串口</span><span class="en" style="display:none">Serial</span> COM5</div>
+  <div class="r"><button class="primary"><span class="zh">本会话内允许</span><span class="en" style="display:none">Allow this session</span></button><button><span class="zh">拒绝</span><span class="en" style="display:none">Deny</span></button></div>
+</div>
+</div></div>
+<div class="composer"><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
+<div class="window agl"><div class="col sidebar"><div class="pane-title">AI</div><div class="conv">
+<div class="msg"><div class="who">Claude Code 2026-12-13 10:40:05<span class="ag"><span class="zh">委托</span><span class="en" style="display:none">Delegated</span></span></div>
+<div class="stp-group">
+  <div class="stp"><span class="stp-ic trm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span><span class="stp-lb"><b>run_command</b> ip link show eth0</span><span class="stp-gap"></span><span class="scope dev"><span class="zh">设备</span><span class="en" style="display:none">Device</span></span><span class="stp-mt ok">0.2s</span></div>
+  <div class="stp"><span class="stp-ic trm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span><span class="stp-lb"><b>run_command</b> ethtool eth0</span><span class="stp-gap"></span><span class="scope dev"><span class="zh">设备</span><span class="en" style="display:none">Device</span></span><span class="stp-mt ok">0.3s</span></div>
+</div>
+<div class="body"><span class="zh">eth0 是 DOWN，驱动已加载，链路检测到了。先把接口拉起来再看。</span><span class="en" style="display:none">eth0 is DOWN; the driver is loaded and the link is detected. Bring the interface up first.</span></div>
+</div>
+<div class="approval" data-risk="r1">
+  <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span class="zh">待批准</span><span class="en" style="display:none">Pending approval</span><span class="src"><span class="zh">来自 Claude Code</span><span class="en" style="display:none">From Claude Code</span></span><span class="rk r1">R1</span></div>
+  <dl class="kv">
+    <dt><span class="zh">目标</span><span class="en" style="display:none">Target</span></dt><dd>thor-dev · <span class="zh">串口</span><span class="en" style="display:none">Serial</span></dd>
+    <dt><span class="zh">命令</span><span class="en" style="display:none">Command</span></dt><dd><div class="cmd-line">ip link set eth0 up</div></dd>
+    <dt><span class="zh">风险</span><span class="en" style="display:none">Risk</span></dt><dd><span class="zh">会改变设备状态，可以恢复</span><span class="en" style="display:none">Changes the device, can be undone</span></dd>
+    <dt><span class="zh">目的</span><span class="en" style="display:none">Purpose</span></dt><dd><span class="zh">接口是 DOWN，拉起后再测网关</span><span class="en" style="display:none">The interface is DOWN; bring it up, then test the gateway</span></dd>
+  </dl>
+  <div class="r"><button class="primary"><span class="zh">批准</span><span class="en" style="display:none">Approve</span></button><button><span class="zh">编辑后批准</span><span class="en" style="display:none">Edit and approve</span></button><button><span class="zh">拒绝</span><span class="en" style="display:none">Reject</span></button></div>
+</div>
+</div>
+<div class="composer"><div class="granted"><span class="dot"></span><span><span class="zh">Claude Code 已获准读取 thor-dev（本会话）</span><span class="en" style="display:none">Claude Code may read thor-dev (this session)</span></span><a><span class="zh">撤回</span><span class="en" style="display:none">Revoke</span></a></div><div class="ibox"><div class="text ph"><span class="zh">输入问题</span><span class="en" style="display:none">Ask something</span></div><div class="bar"><span class="mdl">qwen2.5-32b <span class="chv">▾</span></span><span class="sp"></span><span><span class="zh">Enter 发送 · Shift+Enter 换行</span><span class="en" style="display:none">Enter to send · Shift+Enter newline</span></span><span class="sp"></span><span class="send" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-6z"/></svg></span></div></div></div></div></div>
+</div>
+
 <script id="topic-js">
 /* Topic mode in figure 5 and the dialogs of figures 28 to 31 (proposal 2026-12-06, after v0.3).
    Registers before proto-interactions-js: the first click listener sees a click before the figure 5
@@ -4207,10 +4437,10 @@ root@n1100:~# </pre>
     return pills.length ? pills : ['-'];
   }
   function filterList() {
-    var list = $('.tpx-list', F5), c = $('select[data-act="cust"]', list).value;
+    var list = $('.tpx-list', F5);
     var q = $('input[data-act="q"]', list).value.trim().toLowerCase();
     all('.tpx-tp', list).forEach(function (r) {
-      var ok = (!c || custOf(r).indexOf(c) >= 0) && (!q || r.textContent.toLowerCase().indexOf(q) >= 0);
+      var ok = !q || r.textContent.toLowerCase().indexOf(q) >= 0;
       r.classList.toggle('tpx-off', !ok);
     });
     all('.tpx-grp', list).forEach(function (g) {
@@ -4244,10 +4474,10 @@ root@n1100:~# </pre>
   var STATES = [
     { k: 'inv', zh: '排查中', en: 'Investigating' }, { k: 'wait', zh: '等客户', en: 'Waiting on customer' },
     { k: 'wait', zh: '等设备', en: 'Waiting on device' }, { k: 'wait', zh: '等其他待办', en: 'Waiting on a to-do' },
-    { k: 'ver', zh: '待验证', en: 'To verify' }, { k: 'ok', zh: '已解决', en: 'Resolved' }, { k: 'cls', zh: '已关闭…', en: 'Closed…' }
+    { k: 'ver', zh: '待验证', en: 'To verify' }, { k: 'ok', zh: '已解决', en: 'Resolved' }, { k: 'cls', zh: '已关闭', en: 'Closed' }
   ];
   function setState(wb, st) {
-    var pill = $('.tpx-hd .tpx-st', wb), label = st.zh.replace('…', ''), en = st.en.replace('…', '');
+    var pill = $('.tpx-hd .tpx-st', wb), label = st.zh, en = st.en;
     if (st.k === 'wait') { label = '等待中 · ' + st.zh; en = 'Waiting · ' + st.en.replace('Waiting on ', ''); }
     pill.className = 'tpx-st' + (st.k === 'inv' ? '' : ' ' + st.k);
     pill.innerHTML = T(label, en);
@@ -4783,7 +5013,6 @@ root@n1100:~# </pre>
     pendingSync = inF5(t) && !!t.closest('.tabs');
     if (route(t, e)) e.stopImmediatePropagation();
   });
-  doc.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('select[data-act="cust"]')) filterList(); });
   doc.addEventListener('input', function (e) {
     var t = e.target; if (!t.matches) return;
     if (t.matches('input[data-act="q"]')) filterList();
@@ -4795,7 +5024,9 @@ root@n1100:~# </pre>
   function init() {
     var h = all('h1').filter(function (x) { return /^图 5\s/.test(x.textContent); })[0];
     F5 = h && h.nextElementSibling;
-    while (F5 && !/\bwindow\b/.test(F5.className)) F5 = F5.nextElementSibling;
+    while (F5 && !/\bwindow\b/.test(F5.className) && !/\bwallpaper\b/.test(F5.className)) F5 = F5.nextElementSibling;
+    // Figure 5 sits inside a .wallpaper wrapper (window transparency demo); use the window within.
+    if (F5 && /\bwallpaper\b/.test(F5.className)) F5 = $('.window', F5);
     if (!F5 || !$('.tpx-mode', F5)) return;
     LEAF_TAB = $('.tab[data-tpx-tab="leaf"]', F5); PARENT_TAB = $('.tab[data-tpx-tab="parent"]', F5);
     // Everything in the AI column that belongs to device mode
@@ -4821,7 +5052,7 @@ root@n1100:~# </pre>
 button:not(:disabled):active,[role="button"]:active,.wbtn:active,.tbtn:active,.iconbtn:active,.add-tab:active,.ctab-add:active{transform:translateY(1px)}
 button:not(:disabled):not(.primary):not(.wn-btn):hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
 button:disabled{opacity:.6}
-.tab:hover,.ctab:hover,.dev:hover,.ritem:hover,.cat:hover,.ftag:hover,.chip:hover,.ctx-i:hover,.menu .it:hover,.row:hover,.srch .sw i:hover{filter:brightness(1.12)}
+.tab:hover,.ctab:hover,.dev:hover,.ritem:hover,.cat:hover,.chip:hover,.ctx-i:hover,.menu .it:hover,.row:hover,.srch .sw i:hover{filter:brightness(1.12)}
 .tab:not(.active):hover{color:var(--text);background:color-mix(in srgb,var(--text) 6%,transparent)}
 .dev:not(.active):hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
 .ctx-i:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
@@ -4832,7 +5063,6 @@ button:disabled{opacity:.6}
 .plg .prow:hover,.wsx .prow:hover{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
 .plg .prow.sel{border-color:var(--accent)}
 .flash{outline:2px solid var(--accent);outline-offset:-2px;transition:outline-color .6s}
-.ftag.on{background:color-mix(in srgb,var(--accent) 16%,var(--panel2));border-color:var(--accent);color:var(--accent)}
 .plg .rh .b.on{background:var(--panel3);border-color:var(--accent)}
 .plg .rh .b{cursor:pointer}
 .plg .pm .btn,.plg .sc .ap>span,.wsx .tc .ap>span{cursor:pointer}
@@ -4941,7 +5171,9 @@ button:disabled{opacity:.6}
   function figWindow(n) {
     var h = $$('h1').filter(function (x) { return new RegExp('^图 ' + n + '\\s').test(x.textContent); })[0];
     var el = h && h.nextElementSibling;
-    while (el && !/\b(window|plg)\b/.test(el.className)) { el = el.nextElementSibling; }
+    while (el && !/\b(window|plg|wallpaper)\b/.test(el.className)) { el = el.nextElementSibling; }
+    // Figure 5 is wrapped in .wallpaper for the transparency demo; return the window inside.
+    if (el && /\bwallpaper\b/.test(el.className)) el = el.querySelector('.window');
     return el;
   }
   function openOverlay(box, center) {
@@ -5196,6 +5428,109 @@ button:disabled{opacity:.6}
   // Shared with topic-js (figure 5 topic mode, figures 28 to 31)
   window.SRX = { figWindow: figWindow, openOverlay: openOverlay, closeOverlay: closeOverlay, toast: toast, T: T, flash: flash, bootstrap: bootstrap };
 
+})();
+
+// Step folding (fig 5): fold runs of ok / topic-read rows, keep failed rows visible.
+(function(){
+  var CK='<svg class="ck" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  var CH='<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+  function foldable(r){var m=r.querySelector('.stp-mt');return r.classList.contains('tpc')||(m&&m.classList.contains('ok'));}
+  function fold(g){
+    var rows=[].slice.call(g.children).filter(function(c){return c.classList.contains('stp');});
+    var run=[];
+    function flush(){
+      if(run.length<2){run=[];return;}
+      var topic=run[0].classList.contains('tpc');
+      var h=document.createElement('button');h.type='button';h.className='stp-fold';h.setAttribute('aria-expanded','false');
+      var zh=topic?'读取 '+run.length+' 项记忆与知识':'已执行 '+run.length+' 条只读命令';
+      var en=topic?'Read '+run.length+' memory and knowledge items':'Ran '+run.length+' read-only commands';
+      h.innerHTML=CK+'<span><span class="zh">'+zh+'</span><span class="en" style="display:none">'+en+'</span></span>'+CH;
+      var b=document.createElement('div');b.className='stp-fold-body';b.hidden=true;
+      g.insertBefore(h,run[0]);g.insertBefore(b,run[0]);
+      run.forEach(function(r){b.appendChild(r);});
+      h.addEventListener('click',function(){var o=h.getAttribute('aria-expanded')==='true';h.setAttribute('aria-expanded',o?'false':'true');b.hidden=o;});
+      run=[];
+    }
+    rows.forEach(function(r){if(foldable(r)&&(!run.length||run[0].classList.contains('tpc')===r.classList.contains('tpc')))run.push(r);else{flush();if(foldable(r))run=[r];}});
+    flush();
+  }
+  document.querySelectorAll('.stp-group').forEach(fold);
+})();
+// Device tree (fig 5): grouping by customer / model / software version. A device with several
+// tags appears under each of them; a device without a value goes in the group 其他.
+(function(){
+  var src=document.getElementById('devsrc'),out=document.getElementById('devout');
+  if(!src||!out)return;
+  var rows={};src.querySelectorAll('.dev').forEach(function(d){rows[d.querySelector('.name').firstChild.textContent.trim()]=d;});
+  var PILL={'帕西尼':'t-violet','天机':'t-teal','星海图':'t-sand','智平方':'t-indigo','跨维':'t-pink'};
+  var DEVS=[
+    {n:'N60-A1D1',t:['帕西尼'],m:'N60'},
+    {n:'N1100-A2D1',t:['天机','星海图'],m:'N1100',sw:'Jetpack 6.2.1'},
+    {n:'T80-A3D1',t:['星海图'],m:'T80'},
+    {n:'N1100-B1C2',t:['智平方'],m:'N1100',sw:'Jetpack 6.2.1',on:'COM3'},
+    {n:'AGX Orin 套件',t:['帕西尼'],m:'AGX Orin',sw:'Jetpack 7.1',on:'COM9'},
+    {n:'N210-C4D4',t:['跨维'],on:'COM4'}
+  ];
+  var mode='none',open={};
+  function keyOf(d){return mode==='model'?(d.m||'其他'):(d.sw||'其他');}
+  function pill(t){return '<span class="tagpill '+(PILL[t]||'t-steel')+'">'+t+'</span>';}
+  function row(d,hide){
+    var t=d.t.filter(function(x){return x!==hide;}).map(pill).join('');
+    if(rows[d.n]){var c=rows[d.n].cloneNode(true);c.classList.toggle('active',d.n==='N60-A1D1');
+      // Pills come from the device data so a multi-tag device shows its other tags in every group.
+      c.querySelectorAll('.name .tagpill').forEach(function(x){x.remove();});
+      c.querySelector('.name').insertAdjacentHTML('beforeend',t);return c.outerHTML;}
+    return '<div class="dev"><div class="name">'+d.n+' '+t+'</div><div class="meta"><span class="dot '+(d.on?'ok':'no')+'"></span>'+
+      (d.on?d.on:'<span class="zh">离线</span><span class="en" style="display:none">offline</span>')+'</div></div>';
+  }
+  function head(label,n,isOpen,zhEn,tagCls){return '<div class="dgh'+(isOpen?' open':'')+(tagCls?' '+tagCls:'')+'" data-g="'+label+'"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'+(tagCls?'<i class="sw2"></i>':'')+'<span class="nm">'+(zhEn||label)+'</span><span class="badge">'+n+'</span></div>';}
+  function group(label,list,hide,tagCls){var o=open[mode+label]!==undefined?open[mode+label]:true;
+    var other=label==='其他'?'<span class="zh">其他</span><span class="en" style="display:none">Other</span>':label;
+    return head(label,list.length,o,other,tagCls)+(o?'<div class="dgb">'+list.map(function(d){return row(d,hide);}).join('')+'</div>':'');}
+  function draw(){
+    var h='';
+    if(mode==='none')h=DEVS.map(function(d){return row(d);}).join('');
+    else if(mode==='tag'){['智平方','帕西尼','天机','星海图','跨维'].forEach(function(t){
+      var l=DEVS.filter(function(d){return d.t.indexOf(t)>=0;});if(l.length)h+=group(t,l,t,PILL[t]);});}
+    else{var ks=[];DEVS.forEach(function(d){var k=keyOf(d);if(ks.indexOf(k)<0)ks.push(k);});
+      ks.sort(function(a,b){return (a==='其他')-(b==='其他');});
+      ks.forEach(function(k){h+=group(k,DEVS.filter(function(d){return keyOf(d)===k;}));});}
+    out.innerHTML=h;
+    var l=document.documentElement.lang||'zh';
+    out.querySelectorAll('.zh').forEach(function(e){e.style.display=l==='zh'?'':'none';});
+    out.querySelectorAll('.en').forEach(function(e){e.style.display=l==='en'?'':'none';});
+    out.querySelectorAll('.dgh').forEach(function(g){g.onclick=function(){var k=mode+g.getAttribute('data-g');open[k]=!(open[k]!==undefined?open[k]:true);draw();};});
+  }
+  document.querySelectorAll('.gmode button').forEach(function(b){b.onclick=function(){
+    mode=b.getAttribute('data-gm');document.querySelectorAll('.gmode button').forEach(function(x){x.classList.toggle('on',x===b);});draw();};});
+  draw();
+})();
+// Usage ring (fig 5): click opens or closes the breakdown, any outside click closes it.
+document.addEventListener('click',function(e){
+  var r=e.target.closest&&e.target.closest('[data-act="usage"]');
+  document.querySelectorAll('.upop').forEach(function(p){
+    if(r&&r.parentNode===p.parentNode)p.hidden=!p.hidden;else if(!p.contains(e.target))p.hidden=true;});
+});
+// Window transparency slider (fig 6): 0 = off; otherwise the fig 5 window turns translucent.
+document.addEventListener('input',function(e){var t=e.target;
+  if(!t||t.getAttribute('data-act')!=='wintr')return;
+  var v=+t.value,root=document.documentElement;
+  root.setAttribute('data-wintr',v>0?'on':'off');
+  var w=document.querySelector('.wallpaper .window');if(w)w.style.setProperty('--wt',1-v/100);
+  var l=t.parentNode.querySelector('[data-wintr-v]');if(l)l.textContent=v+'%';
+});
+</script>
+<script>
+/* The cyan tick on the scrollbar track sits at the row of each AI command (2026-12-13), like xterm's overview ruler. */
+(function(){
+  function place(){
+    document.querySelectorAll('.termwrap').forEach(function(w){
+      var r=w.querySelector('.airuler');if(!r)return;
+      var tags=w.querySelectorAll('.term .aiwash'),ticks=r.querySelectorAll('i'),h=w.getBoundingClientRect();
+      tags.forEach(function(t,i){var k=ticks[i];if(!k)return;var b=t.getBoundingClientRect();k.style.top=Math.round(b.top+b.height/2-h.top-1)+'px';});
+    });
+  }
+  window.addEventListener('load',place);window.addEventListener('resize',place);
 })();
 </script>
 </body>
