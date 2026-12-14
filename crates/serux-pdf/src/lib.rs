@@ -5,6 +5,8 @@
 //! library at run time, so a missing `pdfium.dll` is an ordinary error and the
 //! rest of the app is not affected.
 
+pub mod layout;
 pub mod pages;
 
+pub use layout::{rebuild, Glyph};
 pub use pages::{PageRange, PageRangeError, Resolved, MAX_PAGES_PER_CALL};
