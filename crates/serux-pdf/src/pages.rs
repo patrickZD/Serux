@@ -91,7 +91,11 @@ impl PageRange {
         let wanted_last = self.last.map_or(total, |last| last.min(total));
         let limit_last = self.first.saturating_add(MAX_PAGES_PER_CALL - 1);
         let last = wanted_last.min(limit_last);
-        let next = if last < wanted_last { last.checked_add(1) } else { None };
+        let next = if last < wanted_last {
+            last.checked_add(1)
+        } else {
+            None
+        };
         Ok(Resolved {
             first: self.first,
             last,
@@ -128,7 +132,15 @@ mod tests {
     #[test]
     fn a_single_page_a_range_and_an_open_range_are_valid() {
         // ADR-0070 P5, AC-228.
-        assert_eq!(PageRange::parse("5").unwrap().resolve(100).unwrap().iter().collect::<Vec<_>>(), [5]);
+        assert_eq!(
+            PageRange::parse("5")
+                .unwrap()
+                .resolve(100)
+                .unwrap()
+                .iter()
+                .collect::<Vec<_>>(),
+            [5]
+        );
         let ten = PageRange::parse("1-10").unwrap().resolve(100).unwrap();
         assert_eq!((ten.first, ten.last, ten.next), (1, 10, None));
         let open = PageRange::parse("3-").unwrap().resolve(8).unwrap();
@@ -137,7 +149,10 @@ mod tests {
 
     #[test]
     fn spaces_around_the_value_are_ignored() {
-        assert_eq!(PageRange::parse("  2-4 ").unwrap(), PageRange::parse("2-4").unwrap());
+        assert_eq!(
+            PageRange::parse("  2-4 ").unwrap(),
+            PageRange::parse("2-4").unwrap()
+        );
     }
 
     #[test]
@@ -189,8 +204,14 @@ mod tests {
     fn a_range_is_fitted_to_the_document_and_a_start_past_the_end_is_refused() {
         let fitted = PageRange::parse("2-50").unwrap().resolve(6).unwrap();
         assert_eq!((fitted.first, fitted.last, fitted.next), (2, 6, None));
-        assert_eq!(PageRange::parse("7").unwrap().resolve(6), Err(PageRangeError::PastEnd));
-        assert_eq!(PageRange::parse("7-").unwrap().resolve(6), Err(PageRangeError::PastEnd));
+        assert_eq!(
+            PageRange::parse("7").unwrap().resolve(6),
+            Err(PageRangeError::PastEnd)
+        );
+        assert_eq!(
+            PageRange::parse("7-").unwrap().resolve(6),
+            Err(PageRangeError::PastEnd)
+        );
     }
 
     #[test]
