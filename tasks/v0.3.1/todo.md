@@ -290,7 +290,7 @@ product_version: v0.3.1
 
 - [ ] **T192 `read_pdf` 工具（ADR-0070）**
   - 验收：按 ADR-0070 的 P1 到 P4、L1 到 L5、G1 到 G4、Q1、E1、D1 到 D4 实现：附件种类 `pdf`、`read_pdf` 工具、版面重建、页面渲染（逐张确认）、加密 PDF 口令、审计 `pdf.read`、`pdfium.dll` 随包分发和许可证声明。RL-08 增加例外句，先改 DESIGN。
-  - 进度（2026-12-14）：拆为 6 步：(1) 设计与 crate 骨架；(2) 版面重建与图页判定（纯逻辑）；(3) pdfium 绑定、动态加载与 SHA-256 校验；(4) 附件登记的 `pdf` 种类和 `read_pdf` 工具、凭据脱敏、`pdf.read` 审计、`chat.jsonl` 占位；(5) 页面渲染与逐张确认、加密口令；(6) 打包 `pdfium.dll` 和 18 份许可证声明。已完成 (1)：DESIGN §4.17.6、§4.2、RL-08 例外、AC-227 到 AC-232，`serux-pdf` crate 和页范围解析（7 个测试），`tools/check-deps.py` 同步，`cargo deny check licenses` 通过。`pdfium.dll`（7,867,392 字节，SHA-256 `C77F05E64E9F096BF2F1259CB0223510463C895232E4AA4ECA210A4F5C972341`）和许可证目录在 spike 临时目录 `pdf-spike\pdfium-dl`，第 3 步和第 6 步使用。
+  - 进度（2026-12-14）：拆为 6 步：(1) 设计与 crate 骨架；(2) 版面重建与图页判定（纯逻辑）；(3) pdfium 绑定、动态加载与 SHA-256 校验；(4) 附件登记的 `pdf` 种类和 `read_pdf` 工具、凭据脱敏、`pdf.read` 审计、`chat.jsonl` 占位；(5) 页面渲染与逐张确认、加密口令；(6) 打包 `pdfium.dll` 和 18 份许可证声明。已完成 (1)：DESIGN §4.17.6、§4.2、RL-08 例外、AC-227 到 AC-232，`serux-pdf` crate 和页范围解析（7 个测试），`tools/check-deps.py` 同步，`cargo deny check licenses` 通过。`pdfium.dll` 已核实并改用最新的 `chromium/8206`（8,073,216 字节，SHA-256 `6CF559F7CFC9B780802A2416494B3B3043F67BE8E09B08037A3B35E6A7002F8B`，与 8193 对比抽取和渲染结果相同），连同 18 份许可证声明提交在 `src-tauri/resources/pdfium/`。
   - Verify：`cargo test -p serux-agent read_pdf`；`cargo deny check licenses`；`npm test -- Attach`；`GATE`。
   - 依赖：无。文件：见 ADR-0070。规模：L（建议拆 3 到 4 个子任务）。
   - 需要你批准：新增依赖 `pdfium-render` 和随包 DLL（ADR-0070 已批准，开工前再确认一次版本）。

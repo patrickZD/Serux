@@ -129,7 +129,7 @@ superseded_by: null
 | 项 | 内容 |
 |---|---|
 | Rust crate | `pdfium-render = "0.9.7"`（MIT OR Apache-2.0）。默认特性带 `image` 0.25 和 `thread_safe`。依赖树 36 个 crate，许可证全部在 ADR-0003 清单内。维护者 2026-12-09 批准 |
-| 原生库 | `pdfium.dll`（Windows x64），来源 `bblanchon/pdfium-binaries` 发行标签 `chromium/8193`，7.87 MB，压缩 4.05 MB。随 Tauri 安装包作为资源文件分发。包内 `licenses/` 含 18 份许可证声明（pdfium、freetype、icu、lcms、libjpeg-turbo、openjpeg、harfbuzz、zlib、libpng、abseil、agg23 等），全部宽松许可证，安装包需带上这些声明文件 |
+| 原生库 | `pdfium.dll`（Windows x64），来源 `bblanchon/pdfium-binaries` 发行标签 `chromium/8206`（PDFium 161.0.8206，2026-12-09 发布，2026-12-14 核实是当时最新的发行版），8,073,216 字节，压缩 4.14 MB。spike 用的是 `chromium/8193`，2026-12-14 用同一批样本（含加密、截断、乱码、纯扫描件、五百多页的真实数据手册）对比两版：抽取字符数、错误类型、150 dpi 渲染出的 PNG 逐字节相同，18 份许可证声明的文件名也相同，所以改用 8206，它带的是对恶意文件的修补（整数溢出、JPX 输入限制、`/Crypt` 过滤器校验等）。DLL 的 SHA-256 是 `6CF559F7CFC9B780802A2416494B3B3043F67BE8E09B08037A3B35E6A7002F8B`，提交进仓库（`src-tauri/resources/pdfium/`），构建不联网，运行时先校验这个哈希再加载。随 Tauri 安装包作为资源文件分发。包内 `licenses/` 含 18 份许可证声明（pdfium、freetype、icu、lcms、libjpeg-turbo、openjpeg、harfbuzz、zlib、libpng、abseil、agg23 等），全部宽松许可证，安装包需带上这些声明文件 |
 | 许可证门禁 | PDFium 本身为 BSD-3-Clause + Apache-2.0。`cargo deny` 只检查 crate，原生库许可证由人工核对。加依赖后 `cargo deny check licenses` 必须通过 |
 | 加载方式 | 运行时动态加载（`Pdfium::bind_to_library`），用绝对路径指向资源目录，校验文件存在。找不到 DLL 时 `read_pdf` 返回 `unavailable`，不影响其他功能 |
 | 完整性 | 建议在构建时固定 DLL 的 SHA-256，运行时校验后再加载 |
