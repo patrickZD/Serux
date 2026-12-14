@@ -259,13 +259,7 @@ fn read_pdf_the_audit_is_written_before_any_text_goes_back() {
     assert!(!out.is_error, "{}", out.text);
     let reader = env.pdf_reader.as_ref().expect("reader");
     // One read answered; the audit ran exactly once.
-    assert_eq!(
-        reader
-            .file_hash(TOKEN)
-            .map(|h| h.len())
-            .expect("hash"),
-        64
-    );
+    assert_eq!(reader.file_hash(TOKEN).map(|h| h.len()).expect("hash"), 64);
     assert!(reader.audit(&PdfAuditFacts {
         sha256: "00".repeat(32),
         pages: "1".to_owned(),
