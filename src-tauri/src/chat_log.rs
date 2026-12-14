@@ -326,6 +326,38 @@ pub fn skill_loaded(
     AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
 }
 
+/// `pdf.read`: `read_pdf` is about to give text to the model (DESIGN.md 4.17.6,
+/// ADR-0070). Written before the text goes back, so a failure refuses the read
+/// (RL-10). Holds no path and no text.
+pub fn pdf_read(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    conversation: &str,
+    facts: &serux_agent::tools::PdfAuditFacts,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::PdfRead,
+        actor: Actor::Ai,
+        payload: json!({
+            "sha256": facts.sha256,
+            "pages": facts.pages,
+            "returned": facts.returned,
+            "bytes": facts.bytes,
+            "ok": facts.ok,
+            "no_text_layer": facts.no_text_layer,
+            "extract_failed": facts.extract_failed,
+            "rendered": false,
+            "endpoint_id": ctx.endpoint_id,
+            "model": ctx.model,
+            "conversation_id": conversation,
+            "redaction": "credentials_only",
+        }),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
 /// `question.answered`: an `ask_user` card ended (DESIGN.md 4.9.16, 4.13.4). The
 /// payload holds ids and counts only; the questions and the answers are in
 /// `chat.jsonl`. Written before the result goes back to the model, so a failure

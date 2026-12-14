@@ -6,7 +6,7 @@
 //! are NOT redacted for PDF text (RL-08 exception). If the credential redactor
 //! fails, the entire call fails and returns no text (RL-08).
 
-use super::{wrap, PdfFail, ReadPdf, ToolEnv, ToolOutput, ATTACH_GONE};
+use super::{wrap, PdfAuditFacts, PdfFail, ReadPdf, ToolEnv, ToolOutput, ATTACH_GONE};
 use crate::prompt;
 
 /// Fixed results.
@@ -15,6 +15,7 @@ const PDF_ENCRYPTED: &str = "该 PDF 已加密，需要口令。";
 const PDF_CORRUPTED: &str = "文件损坏或不是有效的 PDF。";
 const PDF_BAD_RANGE: &str = "页码范围无效。";
 const PDF_TIMED_OUT: &str = "读取超时。";
+const PDF_AUDIT_FAIL: &str = "审计写入失败，内容未返回。";
 const PDF_CREDENTIAL_FAIL: &str = "凭据脱敏失败，内容未返回。";
 
 /// Tags whose end must not appear in the output.
@@ -61,6 +62,21 @@ pub(super) fn read(call: &ReadPdf, env: &ToolEnv, budget: u64) -> ToolOutput {
         body.push('\n');
     }
 
+    // Write `pdf.read` before any text goes back (RL-10). A failure refuses the
+    // read, so the model gets nothing.
+    let facts = PdfAuditFacts {
+        sha256: reader.file_hash(&call.token).unwrap_or_default(),
+        pages: call.pages.clone().unwrap_or_else(|| "1-20".to_owned()),
+        returned: result.pages.len(),
+        bytes: result.text_bytes,
+        ok: ok_count,
+        no_text_layer: no_text_count,
+        extract_failed: fail_count,
+    };
+    if !reader.audit(&facts) {
+        return ToolOutput::error(PDF_AUDIT_FAIL);
+    }
+
     // Credential-only stripping (RL-03, RL-08 exception for PDF).
     let stripped = match env.redactor.redact_credentials_only(&body) {
         Ok(s) => s,
@@ -68,7 +84,9 @@ pub(super) fn read(call: &ReadPdf, env: &ToolEnv, budget: u64) -> ToolOutput {
     };
 
     // Notes for the model.
-    let pages_str = if first_page == last_page {
+    let pages_str = if result.pages.is_empty() {
+        String::new()
+    } else if first_page == last_page {
         format!("{first_page}")
     } else {
         format!("{first_page}-{last_page}")
@@ -120,5 +138,6 @@ fn fail(e: PdfFail) -> ToolOutput {
         PdfFail::Corrupted(_) => PDF_CORRUPTED,
         PdfFail::BadRange(_) => PDF_BAD_RANGE,
         PdfFail::TimedOut => PDF_TIMED_OUT,
+        PdfFail::Audit => PDF_AUDIT_FAIL,
     })
 }

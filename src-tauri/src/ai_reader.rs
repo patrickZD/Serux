@@ -408,16 +408,25 @@ impl serux_agent::tools::AttachmentReader for AttachTools {
 
 /// Bridges `serux-agent::tools::PdfReader` to the registry and `serux-pdf`.
 /// A token of another tab is treated the same as one that does not exist.
+/// The `pdf.read` writer the turn hands in (RL-10).
+pub type PdfAuditFn = dyn Fn(&serux_agent::tools::PdfAuditFacts) -> bool + Send + Sync;
+
 pub struct AppPdfReader {
     registry: Arc<serux_store::attach::AttachRegistry>,
     owner: String,
+    audit: Arc<PdfAuditFn>,
 }
 
 impl AppPdfReader {
-    pub fn new(registry: Arc<serux_store::attach::AttachRegistry>, owner: &str) -> Self {
+    pub fn new(
+        registry: Arc<serux_store::attach::AttachRegistry>,
+        owner: &str,
+        audit: Arc<PdfAuditFn>,
+    ) -> Self {
         Self {
             registry,
             owner: owner.to_owned(),
+            audit,
         }
     }
 }
@@ -490,6 +499,20 @@ impl serux_agent::tools::PdfReader for AppPdfReader {
         let path = self.registry.pdf_path(token, &self.owner).ok()?;
         serux_pdf::engine::file_sha256(&path).ok()
     }
+
+    fn audit(&self, facts: &serux_agent::tools::PdfAuditFacts) -> bool {
+        (self.audit)(facts)
+    }
+}
+
+/// Probe a PDF for its page count and whether it is encrypted, through the
+/// bundled pdfium (DESIGN.md 4.17.6). Used when the file is attached, so the
+/// `<attached_pdf>` block can name the page count.
+pub(crate) fn probe_pdf(
+    path: &std::path::Path,
+) -> Result<serux_pdf::PdfFacts, serux_pdf::PdfError> {
+    let pdfium = serux_pdf::engine::ensure_loaded(&dll_resource_path(), PDFIUM_HASH)?;
+    serux_pdf::probe(pdfium, path)
 }
 
 const PDFIUM_HASH: &str = "6CF559F7CFC9B780802A2416494B3B3043F67BE8E09B08037A3B35E6A7002F8B";

@@ -235,6 +235,23 @@ pub enum PdfFail {
     BadRange(String),
     /// The call timed out.
     TimedOut,
+    /// The `pdf.read` audit could not be written (RL-10).
+    Audit,
+}
+
+/// What `pdf.read` records before the text goes back (DESIGN.md 4.17.6).
+/// Holds no path and no text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdfAuditFacts {
+    pub sha256: String,
+    /// The range as asked, e.g. "1-10".
+    pub pages: String,
+    /// How many pages were returned.
+    pub returned: usize,
+    pub bytes: usize,
+    pub ok: u32,
+    pub no_text_layer: u32,
+    pub extract_failed: u32,
 }
 
 /// What `read_pdf` needs from the app: opening and reading the PDF bytes
@@ -244,6 +261,11 @@ pub trait PdfReader: Send + Sync + 'static {
     fn read_pdf(&self, token: &str, pages: Option<&str>) -> Result<PdfReadResult, PdfFail>;
     /// SHA-256 of the original file, for the audit event.
     fn file_hash(&self, token: &str) -> Option<String>;
+    /// Writes `pdf.read` before the text goes back (RL-10). `false` means the
+    /// read is refused and no text reaches the model.
+    fn audit(&self, _facts: &PdfAuditFacts) -> bool {
+        true
+    }
 }
 
 /// What a tool hands back. `text` is what the model sees.

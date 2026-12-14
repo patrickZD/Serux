@@ -646,9 +646,39 @@ impl TurnPort for AppPort {
             self.registry.clone(),
             &self.owner,
         )));
+        // `pdf.read` is written from the reader itself, before the text goes
+        // back (RL-10); the payload carries this turn's endpoint and model.
+        let audit_env = self.env.clone();
+        let audit_conversation = self.conversation.clone();
+        let audit_ids = (
+            self.ids.device.clone(),
+            self.ids.endpoint_id.clone(),
+            self.ids.model.clone(),
+            self.ids.turn,
+            self.ids.prompt_version,
+        );
+        let audit = Arc::new(move |facts: &serux_agent::tools::PdfAuditFacts| -> bool {
+            let (device, endpoint_id, model, turn, prompt_version) = &audit_ids;
+            let ctx = chat_log::TurnCtx {
+                device,
+                endpoint_id,
+                model,
+                turn: *turn,
+                prompt_version,
+            };
+            chat_log::pdf_read(
+                audit_env.conversation(),
+                &ctx,
+                OffsetDateTime::now_utc(),
+                &audit_conversation,
+                facts,
+            )
+            .is_ok()
+        });
         tools.pdf_reader = Some(Arc::new(AppPdfReader::new(
             self.registry.clone(),
             &self.owner,
+            audit,
         )));
         Ok(tools)
     }

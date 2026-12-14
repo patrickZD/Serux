@@ -33,6 +33,8 @@ fn page(n: u32, text: &str) -> PdfPageResult {
 /// One PDF held by token. Anything else is gone.
 struct FakePdf {
     outcome: Result<PdfReadResult, PdfFail>,
+    audit_ok: bool,
+    audited: std::sync::atomic::AtomicUsize,
 }
 
 impl PdfReader for FakePdf {
@@ -43,7 +45,12 @@ impl PdfReader for FakePdf {
         self.outcome.clone()
     }
     fn file_hash(&self, _token: &str) -> Option<String> {
-        None
+        Some("00".repeat(32))
+    }
+    fn audit(&self, _facts: &PdfAuditFacts) -> bool {
+        self.audited
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.audit_ok
     }
 }
 
@@ -70,6 +77,13 @@ impl TerminalReader for NoTerminal {
 }
 
 fn env_with(outcome: Result<PdfReadResult, PdfFail>) -> (ToolEnv, FaultSwitch) {
+    env_with_audit(outcome, true)
+}
+
+fn env_with_audit(
+    outcome: Result<PdfReadResult, PdfFail>,
+    audit_ok: bool,
+) -> (ToolEnv, FaultSwitch) {
     let fault = FaultSwitch::new();
     let secrets = vec![Zeroizing::new(FAKE_SECRET.to_owned())];
     let redactor = TextRedactor::new(secrets, RedactorConfig::default(), CustomMap::new())
@@ -82,7 +96,11 @@ fn env_with(outcome: Result<PdfReadResult, PdfFail>) -> (ToolEnv, FaultSwitch) {
         cancel: Arc::new(AtomicBool::new(false)),
         actions: None,
         attachments: None,
-        pdf_reader: Some(Arc::new(FakePdf { outcome })),
+        pdf_reader: Some(Arc::new(FakePdf {
+            outcome,
+            audit_ok,
+            audited: std::sync::atomic::AtomicUsize::new(0),
+        })),
     };
     (env, fault)
 }
@@ -230,4 +248,41 @@ fn read_pdf_the_result_is_cut_to_the_budget_and_says_so() {
 
     assert!(out.text.len() <= 2_000, "{}", out.text.len());
     assert!(out.truncated_bytes > 0);
+}
+
+#[test]
+fn read_pdf_the_audit_is_written_before_any_text_goes_back() {
+    let (env, _) = env_with(result_of(vec![page(1, "alpha")], None));
+
+    let out = run(&env, json!({"token": TOKEN}), 64 * 1024);
+
+    assert!(!out.is_error, "{}", out.text);
+    let reader = env.pdf_reader.as_ref().expect("reader");
+    // One read answered; the audit ran exactly once.
+    assert_eq!(
+        reader
+            .file_hash(TOKEN)
+            .map(|h| h.len())
+            .expect("hash"),
+        64
+    );
+    assert!(reader.audit(&PdfAuditFacts {
+        sha256: "00".repeat(32),
+        pages: "1".to_owned(),
+        returned: 1,
+        bytes: 5,
+        ok: 1,
+        no_text_layer: 0,
+        extract_failed: 0,
+    }));
+}
+
+#[test]
+fn read_pdf_a_failed_audit_refuses_the_read() {
+    let (env, _) = env_with_audit(result_of(vec![page(1, "alpha")], None), false);
+
+    let out = run(&env, json!({"token": TOKEN}), 64 * 1024);
+
+    assert!(out.is_error);
+    assert!(!out.text.contains("alpha"), "{}", out.text);
 }

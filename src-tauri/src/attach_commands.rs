@@ -105,15 +105,26 @@ pub fn register_paths_for(
                 head: Vec::new(),
                 media_type: Some(info.media_type),
             }),
-            Ok(Attached::Pdf(info)) => result.files.push(AttachedFile {
-                id: info.token,
-                kind: "pdf",
-                name: info.name,
-                size: info.size,
-                lines: 0,
-                head: Vec::new(),
-                media_type: None,
-            }),
+            Ok(Attached::Pdf(info)) => {
+                // Count the pages through pdfium so the `<attached_pdf>` block
+                // can name them (DESIGN.md 4.17.6). A missing DLL or a corrupt
+                // file leaves the facts at 0; `read_pdf` then reports the error
+                // itself when the model reads it.
+                if let Ok(path) = registry.pdf_path(&info.token, owner) {
+                    if let Ok(facts) = crate::ai_reader::probe_pdf(&path) {
+                        registry.set_pdf_facts(&info.token, facts.pages, facts.encrypted);
+                    }
+                }
+                result.files.push(AttachedFile {
+                    id: info.token,
+                    kind: "pdf",
+                    name: info.name,
+                    size: info.size,
+                    lines: 0,
+                    head: Vec::new(),
+                    media_type: None,
+                });
+            }
             Err(error) => result.refused.push(AttachRefused {
                 name: base_name(path),
                 reason: reason(error),
