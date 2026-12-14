@@ -23,6 +23,7 @@ LIBRARY_CRATES = [
     "serux-agent",
     "serux-store",
     "serux-pty",
+    "serux-pdf",
 ]
 
 # Every edge the DESIGN.md 4.2 table allows, written out by hand.
@@ -41,9 +42,11 @@ DESIGN_TABLE_EDGES = {
         "serux-store",
         "serux-web",
         "serux-console",
+        "serux-pdf",
     ],
     "serux-store": ["serux-types"],
     "serux-pty": ["serux-types", "serux-transport"],
+    "serux-pdf": ["serux-types"],
 }
 
 

@@ -1,0 +1,11 @@
+[package]
+name = "serux-pdf"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+# ADR-0070 (approved 2026-12-13): pdfium bound at run time from a bundled `pdfium.dll`.
+# Default features keep `image` 0.25 and `thread_safe`; the spike measured this setup.
+pdfium-render = "=0.9.7"
+sha2 = "=0.10.9"

@@ -28,7 +28,11 @@ ALLOWED = {
         "serux-store",
         "serux-web",
         "serux-console",
+        # DESIGN.md 4.2 (v0.3.1, ADR-0070): the `read_pdf` tool reads through serux-pdf.
+        "serux-pdf",
     },
+    # DESIGN.md 4.2 (v0.3.1, ADR-0070): PDF reading holds no network code and no agent logic.
+    "serux-pdf": {"serux-types"},
     "serux-store": {"serux-types"},
     # DESIGN.md 4.2, ADR-0049: no other crate lists serux-pty, so only serux-app
     # may depend on it.
