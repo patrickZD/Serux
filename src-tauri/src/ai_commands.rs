@@ -34,7 +34,7 @@ use tokio::runtime::Handle;
 use crate::ai_approve::{Approvals, RefuseAll};
 use crate::ai_exec::AiExec;
 
-use crate::ai_reader::{tool_env, AiReader, AttachTools, EnvSource};
+use crate::ai_reader::{tool_env, AiReader, AppPdfReader, AttachTools, EnvSource};
 use crate::audit_queue::{AuditQueue, AuditSink, QueueError, NO_DEVICE};
 use crate::catalog::CatalogState;
 use crate::chat_log;
@@ -646,6 +646,10 @@ impl TurnPort for AppPort {
             self.registry.clone(),
             &self.owner,
         )));
+        tools.pdf_reader = Some(Arc::new(AppPdfReader::new(
+            self.registry.clone(),
+            &self.owner,
+        )));
         Ok(tools)
     }
 
@@ -967,6 +971,20 @@ impl Outbound for AppOutbound {
             head: info.head,
         })
     }
+
+    fn attachment_pdf_head(&self, id: &str) -> Result<serux_agent::file_ref::PdfHead, RefError> {
+        let info = self
+            .registry
+            .pdf_info(id, &self.owner)
+            .map_err(|_| RefError::Unavailable)?;
+        Ok(serux_agent::file_ref::PdfHead {
+            id: info.token,
+            name: info.name,
+            bytes: info.size,
+            pages: info.pages,
+            encrypted: info.encrypted,
+        })
+    }
 }
 
 /// The user message a send would carry, after redaction, and its size in bytes.
@@ -1045,6 +1063,10 @@ impl AppOutbound {
                 ),
                 // An image adds no text: the preview is of the redacted words.
                 Card::Image(_) => continue,
+                Card::Pdf(pdf) => ResolvedRef::Pdf(
+                    self.attachment_pdf_head(&pdf.id)
+                        .map_err(|_| PreviewError::Quote)?,
+                ),
             });
         }
         let block = self.context(device).map(|i| prompt::context_block(&i));

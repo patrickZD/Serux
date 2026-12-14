@@ -327,6 +327,8 @@ pub fn tool_env(
         actions: None,
         // The app attaches the registry where the turn is set up.
         attachments: None,
+        // The app attaches the PDF reader where the turn is set up.
+        pdf_reader: None,
     })
 }
 
@@ -402,6 +404,110 @@ impl serux_agent::tools::AttachmentReader for AttachTools {
             more: found.more,
         })
     }
+}
+
+/// Bridges `serux-agent::tools::PdfReader` to the registry and `serux-pdf`.
+/// A token of another tab is treated the same as one that does not exist.
+pub struct AppPdfReader {
+    registry: Arc<serux_store::attach::AttachRegistry>,
+    owner: String,
+}
+
+impl AppPdfReader {
+    pub fn new(registry: Arc<serux_store::attach::AttachRegistry>, owner: &str) -> Self {
+        Self {
+            registry,
+            owner: owner.to_owned(),
+        }
+    }
+}
+
+impl serux_agent::tools::PdfReader for AppPdfReader {
+    fn read_pdf(
+        &self,
+        token: &str,
+        pages: Option<&str>,
+    ) -> Result<serux_agent::tools::PdfReadResult, serux_agent::tools::PdfFail> {
+        use serux_agent::tools::{PdfFail, PdfPageResult, PdfReadResult};
+        use serux_pdf::pages::PageRange;
+
+        let key = self.owner.as_str();
+        let path = self
+            .registry
+            .pdf_path(token, key)
+            .map_err(|_| PdfFail::Gone)?;
+
+        let range = match pages {
+            Some(s) => PageRange::parse(s).map_err(|e| PdfFail::BadRange(e.to_string()))?,
+            None => PageRange::first_pages(),
+        };
+
+        // Find the DLL next to the binary's resources.
+        let dll_path = dll_resource_path();
+        let pdfium = serux_pdf::engine::ensure_loaded(&dll_path, PDFIUM_HASH)
+            .map_err(|e| PdfFail::Unavailable(e.to_string()))?;
+
+        // Probe first: page count, and whether a password is needed.
+        let facts = serux_pdf::probe(pdfium, &path).map_err(|e| match e {
+            serux_pdf::PdfError::Encrypted => PdfFail::Encrypted,
+            serux_pdf::PdfError::Unavailable(msg) => PdfFail::Unavailable(msg),
+            other => PdfFail::Corrupted(other.to_string()),
+        })?;
+        if facts.encrypted {
+            return Err(PdfFail::Encrypted);
+        }
+
+        let resolved = range
+            .resolve(facts.pages)
+            .map_err(|e| PdfFail::BadRange(e.to_string()))?;
+
+        let result =
+            serux_pdf::engine::read_pages(pdfium, &path, None, &resolved).map_err(|e| match e {
+                serux_pdf::engine::PdfError::Encrypted => PdfFail::Encrypted,
+                serux_pdf::engine::PdfError::TimedOut => PdfFail::TimedOut,
+                serux_pdf::engine::PdfError::Unavailable(msg) => PdfFail::Unavailable(msg),
+                other => PdfFail::Corrupted(other.to_string()),
+            })?;
+
+        Ok(PdfReadResult {
+            pages: result
+                .pages
+                .into_iter()
+                .map(|p| PdfPageResult {
+                    page: p.page,
+                    text: p.text,
+                    has_figure: p.has_figure,
+                    no_text_layer: p.no_text_layer,
+                    status: p.status,
+                })
+                .collect(),
+            next: result.next,
+            text_bytes: result.text_bytes,
+        })
+    }
+
+    fn file_hash(&self, token: &str) -> Option<String> {
+        let path = self.registry.pdf_path(token, &self.owner).ok()?;
+        serux_pdf::engine::file_sha256(&path).ok()
+    }
+}
+
+const PDFIUM_HASH: &str = "6CF559F7CFC9B780802A2416494B3B3043F67BE8E09B08037A3B35E6A7002F8B";
+
+fn dll_resource_path() -> std::path::PathBuf {
+    // In dev: `src-tauri/resources/pdfium/pdfium.dll`.
+    // In release: next to the binary in `resources/pdfium/pdfium.dll`.
+    let exe = std::env::current_exe().unwrap_or_default();
+    let dev = exe
+        .parent()
+        .unwrap_or(&exe)
+        .join("../../src-tauri/resources/pdfium/pdfium.dll");
+    if dev.exists() {
+        return dev;
+    }
+    exe.parent()
+        .unwrap_or(&exe)
+        .join("resources/pdfium/pdfium.dll")
 }
 
 #[cfg(test)]

@@ -222,6 +222,29 @@ pub struct ContextInfo {
 }
 
 /// Make a value safe inside a tag or an attribute: no value can close a tag.
+/// `text` with the `<` of every end tag in `guarded` written as `&lt;`, in any
+/// letter case. The tags are ASCII, so a match always starts on a character
+/// boundary.
+pub(crate) fn escape_ends(text: &str, guarded: &[&str]) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for i in 0..bytes.len() {
+        let hit = guarded.iter().any(|tag| {
+            bytes
+                .get(i..i + tag.len())
+                .is_some_and(|b| b.eq_ignore_ascii_case(tag.as_bytes()))
+        });
+        if hit {
+            out.push_str(&text[copied..i]);
+            out.push_str("&lt;");
+            copied = i + 1;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 pub fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -343,6 +366,9 @@ pub enum ResolvedRef {
     /// A Skill file the FAE loaded with `/<name>`, already wrapped by
     /// `skill_context::skill_block` (DESIGN.md 4.9.16).
     Skill(String),
+    /// A PDF the person attached (DESIGN.md 4.17.6, ADR-0070). It adds a
+    /// summary block; content is read with `read_pdf`.
+    Pdf(crate::file_ref::PdfHead),
 }
 
 /// Everything of one user message, before redaction: the context block when
@@ -367,6 +393,7 @@ pub fn user_text(context: Option<&str>, text: &str, refs: &[ResolvedRef]) -> Str
             ResolvedRef::Skill(block) => block.clone(),
             ResolvedRef::Quote(quote) => crate::text_ref::wrap(quote),
             ResolvedRef::File(file) => crate::file_ref::wrap(file),
+            ResolvedRef::Pdf(pdf) => crate::file_ref::wrap_pdf(pdf),
         });
     }
     parts.join("\n\n")

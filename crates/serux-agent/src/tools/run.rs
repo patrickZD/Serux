@@ -25,6 +25,7 @@ fn run_blocking(tool: &ReadTool, env: &ToolEnv, max: u64) -> ToolOutput {
         ReadTool::SearchTerminal(search) => search_terminal(search, env, max),
         ReadTool::ReadAttachment(call) => super::attach_run::read(call, env, max),
         ReadTool::SearchAttachment(call) => super::attach_run::search(call, env, max),
+        ReadTool::ReadPdf(call) => super::pdf_run::read(call, env, max),
     }
 }
 

@@ -89,6 +89,7 @@ fn rig(lines: Vec<String>) -> Rig {
         cancel: Arc::new(AtomicBool::new(false)),
         actions: None,
         attachments: Some(Arc::new(FakeFiles { lines })),
+        pdf_reader: None,
     };
     Rig { env, fault }
 }

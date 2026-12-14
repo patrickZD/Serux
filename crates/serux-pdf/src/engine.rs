@@ -119,6 +119,12 @@ pub fn ensure_loaded(dll_path: &Path, expected_hash: &str) -> Result<&'static Pd
     }
 }
 
+/// SHA-256 of a file as lowercase hex, for the audit event.
+pub fn file_sha256(path: &Path) -> Result<String, PdfError> {
+    let bytes = std::fs::read(path).map_err(|e| PdfError::Unavailable(e.to_string()))?;
+    Ok(hex_lower(&Sha256::digest(&bytes)))
+}
+
 /// A path edge counts as diagonal when it moves more than this in both axes.
 const DIAGONAL_EPSILON: f32 = 0.5;
 

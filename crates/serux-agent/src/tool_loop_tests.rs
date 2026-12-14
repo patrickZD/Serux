@@ -458,6 +458,7 @@ impl TurnPort for Port {
                 runner
             }),
             attachments: None,
+            pdf_reader: None,
         })
     }
 }

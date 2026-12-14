@@ -124,6 +124,7 @@ fn rig() -> Rig {
         cancel: Arc::new(AtomicBool::new(false)),
         actions: None,
         attachments: None,
+        pdf_reader: None,
     };
     Rig { reader, env, fault }
 }
@@ -824,6 +825,7 @@ fn the_tool_set_is_the_read_tools_then_the_execution_tools_in_a_fixed_order() {
             "search_terminal",
             "read_attachment",
             "search_attachment",
+            "read_pdf",
             "read_action_output",
             "run_command",
             "send_keys",
@@ -851,6 +853,7 @@ fn every_defined_tool_has_a_parser() {
             "search_terminal" => drop(ok(name, json!({"connection": OWN, "pattern": "x"}))),
             "read_attachment" => drop(ok(name, json!({"id": "tok"}))),
             "search_attachment" => drop(ok(name, json!({"id": "tok", "pattern": "x"}))),
+            "read_pdf" => drop(ok(name, json!({"token": "tok"}))),
             "load_skill" => drop(
                 crate::tools::parse_load_skill(&json!({"name": "flash-check"}))
                     .expect("load_skill parses"),

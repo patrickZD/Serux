@@ -34,7 +34,8 @@ fn scope_the_inline_chat_offers_only_the_read_tools() {
             "read_terminal",
             "search_terminal",
             "read_attachment",
-            "search_attachment"
+            "search_attachment",
+            "read_pdf"
         ]
     );
 }
@@ -54,6 +55,7 @@ fn scope_the_inline_chat_adds_the_web_tools_with_a_search_service() {
             "search_terminal",
             "read_attachment",
             "search_attachment",
+            "read_pdf",
             "web_search",
             "web_fetch"
         ]

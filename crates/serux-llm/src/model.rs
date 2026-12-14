@@ -20,6 +20,15 @@ impl std::error::Error for RedactError {}
 /// Applies the redaction rules. Implemented by `serux-agent`.
 pub trait Redactor {
     fn redact(&self, raw: &str) -> Result<String, RedactError>;
+
+    /// Strip only credential-category values (passwords, tokens, private keys,
+    /// known credential values). The default falls back to `redact` which is
+    /// strictly more conservative. `serux-agent` overrides this to leave IP,
+    /// hostname, serial number and customer name intact for PDF text
+    /// (DESIGN.md 4.17.6, RL-08 exception).
+    fn redact_credentials_only(&self, raw: &str) -> Result<String, RedactError> {
+        self.redact(raw)
+    }
 }
 
 /// Text that is allowed to leave for a model endpoint.

@@ -51,6 +51,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
             // The task list is the conversation's, with or without a device (DESIGN.md 4.9.17 (e)).
             | EventType::TodoUpdated
             | EventType::SideQuestionAsked
+            // A PDF read belongs to the conversation that requested it (DESIGN.md 4.17.6).
+            | EventType::PdfRead
     )
 }
 

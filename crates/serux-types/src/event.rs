@@ -120,6 +120,10 @@ pub enum EventType {
     /// its text or the answer.
     #[serde(rename = "side_question.asked")]
     SideQuestionAsked,
+    /// A `read_pdf` call is about to return text to the model (DESIGN.md 4.17.6,
+    /// ADR-0070). Written before the result goes back; never holds a path or text.
+    #[serde(rename = "pdf.read")]
+    PdfRead,
 }
 
 /// One line of `events.jsonl`.
@@ -275,6 +279,7 @@ mod tests {
             "question.answered",
             "todo.updated",
             "side_question.asked",
+            "pdf.read",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

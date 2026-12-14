@@ -99,11 +99,33 @@ struct Entry {
     audited: std::collections::HashSet<String>,
 }
 
+/// A registered PDF.
+struct PdfEntry {
+    path: PathBuf,
+    name: String,
+    size: u64,
+    mtime: SystemTime,
+    pages: u32,
+    encrypted: bool,
+    key: String,
+}
+
+/// What the app gets when a PDF is registered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdfInfo {
+    pub token: String,
+    pub name: String,
+    pub size: u64,
+    pub pages: u32,
+    pub encrypted: bool,
+}
+
 /// The files attached while the app runs. In memory only.
 #[derive(Default)]
 pub struct AttachRegistry {
     entries: Mutex<HashMap<String, Entry>>,
     pub(crate) images: Mutex<HashMap<String, ImageEntry>>,
+    pdfs: Mutex<HashMap<String, PdfEntry>>,
     serial: AtomicU64,
 }
 
@@ -119,11 +141,12 @@ struct Located {
     skip: u64,
 }
 
-/// What registering a path made: a text file or an image.
+/// What registering a path made: a text file, an image, or a PDF.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Attached {
     File(Info),
     Image(ImageInfo),
+    Pdf(PdfInfo),
 }
 
 impl AttachRegistry {
@@ -135,10 +158,15 @@ impl AttachRegistry {
         self.images.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Attach the path as an image when its first bytes say so, else as a text
-    /// file. The type is decided by the bytes, never by the name.
+    /// Attach the path as a PDF when its first bytes say so, as an image when
+    /// its header says so, or else as a text file (DESIGN.md 4.17.6). The type
+    /// is decided by the bytes, never by the name.
     pub fn register_attachment(&self, path: &Path, key: &str) -> Result<Attached, AttachError> {
         let real = std::fs::canonicalize(path).map_err(|_| AttachError::Unreadable)?;
+        // PDF detection: first 5 bytes are `%PDF-`.
+        if is_pdf(&real) {
+            return self.register_pdf(&real, key).map(Attached::Pdf);
+        }
         let kind = std::fs::metadata(&real)
             .ok()
             .filter(|m| m.is_file())
@@ -148,6 +176,84 @@ impl AttachRegistry {
             Some(kind) => self.register_image(&real, key, kind).map(Attached::Image),
             None => self.register(path, key).map(Attached::File),
         }
+    }
+
+    fn pdfs(&self) -> std::sync::MutexGuard<'_, HashMap<String, PdfEntry>> {
+        self.pdfs.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Attach a PDF for the conversation `key`. Pages and encryption are not
+    /// known here (no pdfium in this crate): the app fills them in with
+    /// `set_pdf_facts` after probing the file (DESIGN.md 4.17.6).
+    fn register_pdf(&self, real: &Path, key: &str) -> Result<PdfInfo, AttachError> {
+        let meta = std::fs::metadata(real).map_err(|_| AttachError::Unreadable)?;
+        if !meta.is_file() {
+            return Err(AttachError::Unreadable);
+        }
+        if meta.len() > MAX_ATTACH_BYTES {
+            return Err(AttachError::TooLarge);
+        }
+        let mtime = meta.modified().map_err(|_| AttachError::Unreadable)?;
+        let info = PdfInfo {
+            token: self.new_token(),
+            name: base_name(real),
+            size: meta.len(),
+            pages: 0,
+            encrypted: false,
+        };
+        self.pdfs().insert(
+            info.token.clone(),
+            PdfEntry {
+                path: real.to_path_buf(),
+                name: info.name.clone(),
+                size: info.size,
+                mtime,
+                pages: 0,
+                encrypted: false,
+                key: key.to_owned(),
+            },
+        );
+        Ok(info)
+    }
+
+    /// Record the page count and whether the PDF is encrypted, as probed by the app.
+    pub fn set_pdf_facts(&self, token: &str, pages: u32, encrypted: bool) {
+        if let Some(entry) = self.pdfs().get_mut(token) {
+            entry.pages = pages;
+            entry.encrypted = encrypted;
+        }
+    }
+
+    /// The facts of a PDF of conversation `key`. A token that is unknown, of
+    /// another conversation, or whose file changed or is gone is `Gone`.
+    pub fn pdf_info(&self, token: &str, key: &str) -> Result<PdfInfo, ReadError> {
+        let guard = self.pdfs();
+        let entry = guard
+            .get(token)
+            .filter(|e| e.key == key)
+            .ok_or(ReadError::Gone)?;
+        let meta = std::fs::metadata(&entry.path).map_err(|_| ReadError::Gone)?;
+        if meta.len() != entry.size || meta.modified().ok() != Some(entry.mtime) {
+            return Err(ReadError::Gone);
+        }
+        Ok(PdfInfo {
+            token: token.to_owned(),
+            name: entry.name.clone(),
+            size: entry.size,
+            pages: entry.pages,
+            encrypted: entry.encrypted,
+        })
+    }
+
+    /// The path of a PDF for the app's own reader, under the same checks as
+    /// `pdf_info`. Never handed to the window or the model.
+    pub fn pdf_path(&self, token: &str, key: &str) -> Result<PathBuf, ReadError> {
+        self.pdf_info(token, key)?;
+        let guard = self.pdfs();
+        guard
+            .get(token)
+            .map(|e| e.path.clone())
+            .ok_or(ReadError::Gone)
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
@@ -372,3 +478,13 @@ pub fn base_name(path: &Path) -> String {
 #[cfg(test)]
 #[path = "attach_tests.rs"]
 mod tests;
+
+/// Whether the file starts with `%PDF-` (the bytes decide, never the name).
+fn is_pdf(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0_u8; 5];
+    File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head == b"%PDF-"
+}

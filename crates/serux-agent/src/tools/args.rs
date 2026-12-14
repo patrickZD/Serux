@@ -4,9 +4,9 @@
 use serde_json::{Map, Value};
 
 use super::{
-    LinesWanted, ReadAttachment, ReadTerminal, ReadTool, SearchAttachment, SearchTerminal, View,
-    DEFAULT_ATTACH_LINES, DEFAULT_LAST_N, DEFAULT_MAX_HITS, MAX_ATTACH_ID_CHARS, MAX_ATTACH_LINES,
-    MAX_CONNECTION_CHARS, MAX_LAST_N, MAX_MAX_HITS, MAX_PATTERN_CHARS,
+    LinesWanted, ReadAttachment, ReadPdf, ReadTerminal, ReadTool, SearchAttachment, SearchTerminal,
+    View, DEFAULT_ATTACH_LINES, DEFAULT_LAST_N, DEFAULT_MAX_HITS, MAX_ATTACH_ID_CHARS,
+    MAX_ATTACH_LINES, MAX_CONNECTION_CHARS, MAX_LAST_N, MAX_MAX_HITS, MAX_PATTERN_CHARS,
 };
 
 /// Why an input was refused. The text is fixed wording plus a field name;
@@ -38,6 +38,7 @@ pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
         }
         "search_attachment" => parse_search_attachment(&without_blank(fields, &["max_hits"]))
             .map(ReadTool::SearchAttachment),
+        "read_pdf" => parse_read_pdf(&without_blank(fields, &["pages"])).map(ReadTool::ReadPdf),
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
 }
@@ -83,6 +84,31 @@ fn parse_search_attachment(fields: &Map<String, Value>) -> Result<SearchAttachme
         id: attachment_id(fields)?,
         pattern: pattern.to_owned(),
         max_hits: ranged(fields, "max_hits", MAX_MAX_HITS, DEFAULT_MAX_HITS)?,
+    })
+}
+
+/// The longest `pages` value accepted (e.g. "1-99999"), in characters.
+const MAX_PAGES_CHARS: usize = 32;
+
+fn parse_read_pdf(fields: &Map<String, Value>) -> Result<ReadPdf, ArgError> {
+    only(fields, &["token", "pages"])?;
+    let token = fields
+        .get("token")
+        .and_then(Value::as_str)
+        .filter(|t| {
+            !t.is_empty()
+                && t.chars().count() <= MAX_ATTACH_ID_CHARS
+                && !t.chars().any(char::is_control)
+        })
+        .ok_or_else(|| refuse("token", "必填，附件的 token"))?;
+    let pages = fields
+        .get("pages")
+        .and_then(Value::as_str)
+        .filter(|p| !p.trim().is_empty() && p.chars().count() <= MAX_PAGES_CHARS)
+        .map(|p| p.to_owned());
+    Ok(ReadPdf {
+        token: token.to_owned(),
+        pages,
     })
 }
 

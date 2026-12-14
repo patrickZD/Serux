@@ -124,7 +124,9 @@ fn parse_work(name: &str, input: &Value, has_device: bool) -> Result<Work, Strin
     let needs_device = !matches!(
         work,
         Work::Exec(ExecTool::RequestUserAction(_))
-            | Work::Read(ReadTool::ReadAttachment(_) | ReadTool::SearchAttachment(_))
+            | Work::Read(
+                ReadTool::ReadAttachment(_) | ReadTool::SearchAttachment(_) | ReadTool::ReadPdf(_)
+            )
     );
     if needs_device && !has_device {
         return Err(NO_DEVICE_TEXT.to_owned());

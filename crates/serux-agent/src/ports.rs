@@ -191,6 +191,11 @@ pub trait Outbound: Send + Sync {
     fn attachment_image(&self, _id: &str) -> Result<serux_llm::ImageBlock, RefError> {
         Err(RefError::Unavailable)
     }
+    /// What a PDF card adds to the message: the metadata of a PDF the app
+    /// holds for this tab, by token (DESIGN.md 4.17.6, ADR-0070).
+    fn attachment_pdf_head(&self, _id: &str) -> Result<crate::file_ref::PdfHead, RefError> {
+        Err(RefError::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

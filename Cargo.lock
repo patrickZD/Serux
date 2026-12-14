@@ -4950,6 +4950,7 @@ dependencies = [
  "serux-console",
  "serux-llm",
  "serux-network",
+ "serux-pdf",
  "serux-policy",
  "serux-pty",
  "serux-store",

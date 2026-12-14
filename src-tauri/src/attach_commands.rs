@@ -105,6 +105,15 @@ pub fn register_paths_for(
                 head: Vec::new(),
                 media_type: Some(info.media_type),
             }),
+            Ok(Attached::Pdf(info)) => result.files.push(AttachedFile {
+                id: info.token,
+                kind: "pdf",
+                name: info.name,
+                size: info.size,
+                lines: 0,
+                head: Vec::new(),
+                media_type: None,
+            }),
             Err(error) => result.refused.push(AttachRefused {
                 name: base_name(path),
                 reason: reason(error),

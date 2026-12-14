@@ -106,6 +106,7 @@ fn inline_the_model_is_offered_run_command_and_no_other_tool_that_acts_on_a_devi
             "search_terminal",
             "read_attachment",
             "search_attachment",
+            "read_pdf",
             // T183: read-only (R0) commands only; the rest stay out.
             "run_command"
         ]

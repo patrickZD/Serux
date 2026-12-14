@@ -24,6 +24,9 @@ mod attach_tests;
 mod console_args;
 mod exec_args;
 mod exec_result;
+mod pdf_run;
+#[cfg(test)]
+mod pdf_tests;
 mod run;
 mod schema;
 mod skill_args;
@@ -134,6 +137,15 @@ pub struct SearchAttachment {
     pub max_hits: usize,
 }
 
+/// A validated `read_pdf` call (DESIGN.md 4.17.6, ADR-0070).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadPdf {
+    /// Attachment token from the `<attached_pdf>` block.
+    pub token: String,
+    /// Page range string (e.g. "1-10", "5", "3-"), or `None` for the default.
+    pub pages: Option<String>,
+}
+
 /// A validated call. Built only by [`ReadTool::parse`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadTool {
@@ -142,6 +154,7 @@ pub enum ReadTool {
     SearchTerminal(SearchTerminal),
     ReadAttachment(ReadAttachment),
     SearchAttachment(SearchAttachment),
+    ReadPdf(ReadPdf),
 }
 
 /// Why an attachment read gives nothing. Fixed: no path, no file text.
@@ -183,6 +196,54 @@ pub trait AttachmentReader: Send + Sync + 'static {
         max_hits: usize,
         stop: &mut dyn FnMut() -> bool,
     ) -> Result<AttachFound, AttachFail>;
+}
+
+/// The result of one `read_pdf` call that the app gives back.
+#[derive(Debug, Clone)]
+pub struct PdfReadResult {
+    /// Per-page text.
+    pub pages: Vec<PdfPageResult>,
+    /// Next page to read, or `None` when every page was returned.
+    pub next: Option<u32>,
+    /// Total bytes of text across all pages (before credential stripping).
+    pub text_bytes: usize,
+}
+
+/// One page of a `read_pdf` result.
+#[derive(Debug, Clone)]
+pub struct PdfPageResult {
+    pub page: u32,
+    pub text: String,
+    pub has_figure: bool,
+    pub no_text_layer: bool,
+    /// `ok`, `no_text_layer`, or `extract_failed`.
+    pub status: &'static str,
+}
+
+/// Why a `read_pdf` call gives nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PdfFail {
+    /// Unknown token, another conversation, or the file is gone.
+    Gone,
+    /// Not a PDF or is corrupted.
+    Corrupted(String),
+    /// Encrypted and no (correct) password was given.
+    Encrypted,
+    /// The pdfium library is not available.
+    Unavailable(String),
+    /// The page range could not be parsed.
+    BadRange(String),
+    /// The call timed out.
+    TimedOut,
+}
+
+/// What `read_pdf` needs from the app: opening and reading the PDF bytes
+/// through pdfium (DESIGN.md 4.17.6). The app holds the file; the reader
+/// never gives out a path.
+pub trait PdfReader: Send + Sync + 'static {
+    fn read_pdf(&self, token: &str, pages: Option<&str>) -> Result<PdfReadResult, PdfFail>;
+    /// SHA-256 of the original file, for the audit event.
+    fn file_hash(&self, token: &str) -> Option<String>;
 }
 
 /// What a tool hands back. `text` is what the model sees.
@@ -342,6 +403,8 @@ pub struct ToolEnv {
     /// The attached files of this conversation. `None` when the app holds none:
     /// the attachment tools then answer `ATTACH_GONE`.
     pub attachments: Option<Arc<dyn AttachmentReader>>,
+    /// The PDF reader. `None` when pdfium is not loaded or no PDF was attached.
+    pub pdf_reader: Option<Arc<dyn PdfReader>>,
 }
 
 impl ReadTool {

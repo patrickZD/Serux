@@ -28,6 +28,8 @@ serux-llm = { path = "../crates/serux-llm" }
 serux-agent = { path = "../crates/serux-agent" }
 serux-web = { path = "../crates/serux-web" }
 serux-pty = { path = "../crates/serux-pty" }
+# DESIGN.md 4.17.6, ADR-0070: only serux-app binds pdfium, at run time.
+serux-pdf = { path = "../crates/serux-pdf" }
 time = "=0.3.55"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "time", "sync"] }
 serde = { version = "=1.0.229", features = ["derive"] }

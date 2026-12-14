@@ -310,6 +310,15 @@ async fn read_refs(
                     text,
                 }
             }
+            Card::Pdf(pdf) => {
+                let (outbound, id) = (shared.outbound.clone(), pdf.id.clone());
+                let read =
+                    tokio::task::spawn_blocking(move || outbound.attachment_pdf_head(&id)).await;
+                let head = read.ok().and_then(Result::ok).ok_or_else(|| {
+                    TurnError::new(ErrorKind::Internal, false, "a PDF could not be read")
+                })?;
+                ResolvedRef::Pdf(head)
+            }
         };
         refs.push(resolved);
     }
