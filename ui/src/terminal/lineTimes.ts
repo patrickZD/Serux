@@ -267,6 +267,48 @@ export class FrameStamps {
     return this.markers.map(({ marker, ms }) => ({ line: marker.line, ms }));
   }
 
+  /**
+   * Stamps whose lines fall in `[from, to]`, plus the last stamp before `from`
+   * so that `timeForLine` can resolve lines above the first visible stamp. Uses
+   * binary search so the cost is O(viewport) instead of O(total markers).
+   */
+  liveRange(from: number, to: number): Stamp[] {
+    this.prune();
+    const n = this.markers.length;
+    if (n === 0) {
+      return [];
+    }
+    // Binary search for the first marker whose line >= from.
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.markers[mid]!.marker.line < from) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    // `lo` is the first marker at or past `from`. Include the predecessor so
+    // timeForLine has a stamp for lines between it and the first visible one.
+    const start = lo > 0 ? lo - 1 : lo;
+    const result: Stamp[] = [];
+    for (let i = start; i < n; i += 1) {
+      const { marker, ms } = this.markers[i]!;
+      if (marker.line > to) {
+        break;
+      }
+      result.push({ line: marker.line, ms });
+    }
+    return result;
+  }
+
+  /** How many stamps are alive: each one is an xterm marker, which is what the dev readout shows. */
+  liveCount(): number {
+    this.prune();
+    return this.markers.length;
+  }
+
   /** Releases the marker of the batch start, unless it is also a stamp. */
   private dropStart(): void {
     if (this.start !== undefined && !this.startIsStamp) {

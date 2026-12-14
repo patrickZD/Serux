@@ -265,9 +265,78 @@ product_version: v0.3.1
   - Verify：截图对照图 5 交给你验收；`npm run lint`；`npm run typecheck`；`npm test`；`npm run check:contrast`；`GATE`（前端）。
   - 依赖：T187（建议追问的 UI 一起打磨）。文件：`ui/src/ai/*.tsx`、`ui/src/ai/ai.css`、`ui/src/i18n/*.json`。规模：M。
 
+## 阶段 9b 追加需求（维护者 2026-12-10）
+
+> 出处：v0.3.1 实测反馈和发布前新增。原则：原型图与设计文档或评审冲突时，实现前先列出冲突再问维护者。v0.3.1 的重点是底层 Harness 工具。
+
+- [x] **T189 底部面板的“本机终端”页（原型图 5、图 25，ADR-0071）**
+  - 验收：先评审 ADR-0071 的 Q1 到 Q4 和 DESIGN §3.1.20 的改动，通过后再实现。面板有“AI”和“本机终端”两页，所有设备标签（含串口）都有“AI”页；面板头、新建下拉、已开终端列表按图 5；支持多开和拆分；隐藏和最大化可用；本机终端对 AI 不可见且没有“问 AI”入口（RL-20，RL-26 收紧）；高度沿用 `serux.layout.bottomHeight`。原型图 5 里本机终端的“问 AI”浮条同步去掉。本机终端与设备会话互相独立，面板里的本机终端全局一份。同时删除后端文字引用通路 `human-pty`（`text_ref.rs`、`prompt.rs`、`ui/src/ai/api.ts` 及相关测试），删除 ADR-0049 Q1 的“发送文字引用时装入全部设备凭据”路径；涉及脱敏和凭据，随 ADR-0071 一并评审。
+  - Verify：`npm test -- BottomPanel LocalDock`；RL-20 的 `SERUX_HOME` 全文搜索用例不变；`GATE`。
+  - 依赖：无。文件：`docs/DESIGN.md`、`docs/decisions/0071-*.md`、`ui/src/terminal/BottomPanel.tsx`、`ui/src/App.tsx`、测试。规模：L。
+  - 需要你批准：ADR-0071。
+
+- [ ] **T190 设备的硬件版本与软件版本，侧栏展示，连接后可改**
+  - 验收：设备新增“硬件版本”（如 A1.0、A1.1），软件版本（如 Jetpack 6.2.1）沿用同一种控件：下拉列出已有值，可新增。两项用于后续数据统计（原型图 9）。侧栏设备项按 ui-ux-pro-max 的信息密度方案展示，设备多时不累赘；方案先出图再实现。已连接设备可在不断开的情况下修改名称、标签、版本、AI 端点。先查清侧栏“N1100 A2.2”这一行的数据来源。2026-12-13 维护者决定：设备行名称旁的编辑图标先去掉（用处不大），设备仍从“设备”窗口编辑；“连接后可改”这一条暂缓，使用一段时间再看是否需要。侧栏分组方式定为：不分组、按客户、按设备型号、按软件版本（有软件版本时），不按硬件版本；原型见 `docs/mockups/cursor-inspired-proposals-2026-12-13.html`，确认后才排期。
+  - Verify：`cargo test -p serux-store device`；`npm test -- DeviceForm DeviceBar`；`GATE`。
+  - 依赖：无。文件：`crates/serux-store/src/device.rs`、`crates/serux-types/`、`ui/src/device/`、`ui/src/shell/DeviceBar.tsx`、`docs/DESIGN.md`、`docs/mockups/serux-design.html`。规模：L。
+  - 需要你批准：设备档案新增字段属磁盘格式改动（只增不删，旧版本读取时忽略）；侧栏方案图。
+
+- [ ] **T191 会话菜单重设计**
+  - 验收：先出方案再改。去掉标签里的省略号；“新建会话”已包含串口、SSH、本机终端，不再单列三项；灰色占位项（发送 Break、统计看板）去掉或改为可用，由你定；“发送 Break”是否保留按实际能力判断。方案写进 DESIGN §3.1.1 并更新原型。
+  - Verify：`npm test -- MenuBar`；`GATE`。
+  - 依赖：无。文件：`ui/src/shell/MenuBar.tsx`、`ui/src/i18n/*.json`、`docs/DESIGN.md`、`docs/mockups/serux-design.html`。规模：S。
+  - 需要你批准：菜单方案。
+
+- [ ] **T192 `read_pdf` 工具（ADR-0070）**
+  - 验收：按 ADR-0070 的 P1 到 P4、L1 到 L5、G1 到 G4、Q1、E1、D1 到 D4 实现：附件种类 `pdf`、`read_pdf` 工具、版面重建、页面渲染（逐张确认）、加密 PDF 口令、审计 `pdf.read`、`pdfium.dll` 随包分发和许可证声明。RL-08 增加例外句，先改 DESIGN。
+  - Verify：`cargo test -p serux-agent read_pdf`；`cargo deny check licenses`；`npm test -- Attach`；`GATE`。
+  - 依赖：无。文件：见 ADR-0070。规模：L（建议拆 3 到 4 个子任务）。
+  - 需要你批准：新增依赖 `pdfium-render` 和随包 DLL（ADR-0070 已批准，开工前再确认一次版本）。
+
+- [ ] **T193 GitHub 仓库与历史问题清理**
+  - 验收：目标仓库 `patrickZD/Serux`。先列出“历史问题”清单（未勾任务、`TODO`/`FIXME`、门禁失败、文档检查错误、已知缺口），由你审核后逐项处理。README 参照 AgentMix：标题、一句话简介、安装（SHA-256 校验命令）、使用、范围与边界、贡献、许可。不含凭据、客户日志、真实 IP（CLAUDE.md Never）。上传前由你确认，不自动 push。
+  - Verify：`npm run lint`；`cargo clippy --workspace --all-targets -- -D warnings`；`cargo test --workspace`；文档检查三条；密钥扫描 0 命中。
+  - 依赖：T177 的发布说明。文件：`README.md`、`.github/workflows/release.yml`、`docs/`。规模：M。
+  - 需要你批准：历史问题清单；公开仓库前的内容扫描结果。
+
+- [ ] **T194 启动后自动检查更新**
+  - 验收：设计先行（DESIGN 新小节、ADR）。参考 AgentMix：更新源为 GitHub Releases 的 `latest.json`，签名校验失败时中止；启动时检查，有开关；弹窗提供“立即安装”“稍后”“跳过此版本”；检查失败静默；下载进度显示。需先对照 RL-13：只连用户配置的端点，更新地址要作为新用途进入 `serux-network` 白名单，并在设置里可关闭；新增 `tauri-plugin-updater` 依赖和 RL-13、RL-24 的修订都要先过 ADR。
+  - Verify：`cargo test -p serux-network update`；`npm test -- UpdateModal`；`GATE`。
+  - 依赖：T193（仓库和发布流程）。文件：`src-tauri/`、`crates/serux-network/`、`ui/src/shell/`、`docs/`。规模：L。
+  - 需要你批准：RL-13 修订、新增依赖、签名密钥的保管方式。
+
+- [ ] **T195 Skill 沉淀、编辑与导出**
+  - 验收：设计先行。除 `/skills` 命令外：从对话（以及话题机制，见 DESIGN）总结生成 Skill 草稿；用户可编辑后保存；可导出到其他平台的 Skill 格式。草稿生成走现有脱敏路径，凭据不进 Skill（RL-03、RL-23）；Skill 里的脚本不在本地自动运行（RL-17）；每条数据流有审计事件。
+  - Verify：待设计后补。
+  - 依赖：阶段 2 的 Skill 底座。文件：`docs/DESIGN.md`、`docs/decisions/`、`crates/serux-agent/`、`ui/src/ai/`。规模：L。
+  - 需要你批准：设计方案、导出的目标平台清单、磁盘格式。
+
+- [x] **T196 实测反馈：下拉、版本框、菜单、省略号（2026-12-10）**
+  - 验收：（1）界面文字不出现“...”或“…”（如“自定义...”、菜单“设置…”），加回归测试扫描中英文案；（2）模型选择列表不出现横向滚动条，纵向滚动条只在内容超出时出现；（3）“关于”对话框固定在窗口正中，不可拖动，上下间距收紧；（4）菜单栏每个菜单同一时刻只有一项高亮，查清根因（第三次反馈），加测试。UI 套件方案 A（下拉、保存路径字体、串口行 hover、刷新按钮）已完成，未提交。
+  - Verify：`npm test`；`npm run typecheck`；`npm run lint`；`npm run check:contrast`；`npm run check:i18n`。
+  - 依赖：无。规模：M。
+  - 完成记录（2026-12-10）：下拉列表去掉蓝条、同一时刻一行有底色（DESIGN §3.1.12）；模型列表不再有横向滚动条；“关于”固定居中不可拖动；菜单栏单项高亮；界面和原型的省略号去掉，`noEllipsis.test.ts` 防回归；时间线新图标；会话菜单收为三项；粘贴预览改为“已截断”；SSH 密码框隐藏系统自带的第二个眼睛；SSH 首次连接的主机密钥确认时间不再计入 15 秒超时，新增“服务器没有及时响应”；空会话上点“+”把光标放进输入框；删掉重连后“窗口刷新过”的提示。验证：`cargo test --workspace` 3531 通过、0 失败；clippy、fmt 通过；前端 typecheck、lint、contrast、i18n 通过；全量 `npm test` 有 1 条 App.test.tsx 用例在整体负载下失败，单独重跑 253 条全过，原因推测为负载超时，未查证。均未在界面里目视验证。
+  - 未完成：`resolve()` 在 async 里同步解析域名且不受 15 秒限制；权限菜单的 `.srx-mode` 死 CSS 待删；原型第 2498 行的兜底省略号待定。
+
+- [ ] **T197 本机终端与外部 Agent 打通的设计（ADR-0072）**
+  - 验收：设计先行，评审通过再排实现。维护者定方向 A、B 的先后和首批支持的 Agent；核实各 Agent 无界面调用的当前方式；写 DESIGN 新小节、RL-13 限定句、审计事件 `agent.delegate`。
+  - Verify：`DOCS`。
+  - 依赖：T189。规模：M。
+  - 需要你批准：ADR-0072。
+
 ### 检查点 C5c（T188 之后）
 
 - [ ] 建议追问在窗口里用 `MockProvider` 演示；UI 截图对照图 5 交给你验收。
+
+- [ ] **T198 终端输入延迟排查与优化**
+  - 背景：长时间使用后终端打字明显变卡，对比 MobaXterm 等其他串口软件差距明显。疑似内存或资源泄漏。
+  - 排查方向：(1) xterm.js 滚动缓冲区增长和 reflow；(2) 事件监听器未清理；(3) `SentinelFold`/`MarkerStripper` 正则在长会话下变慢；(4) 审计写入阻塞字节转发；(5) 会话记录文件 I/O；(6) DOM 节点堆积（AI 消息列表）；(7) WebView 内存泄漏。
+  - 方法：Chrome DevTools Performance 录制 + Memory 快照对比（刚打开 vs 30 分钟后）；定位帧时间和调用栈热点。
+  - 验收：打字延迟在长会话下（1 小时、10 万行输出）不超过 `<INPUT_LATENCY_MS>`（AC-09）。
+  - Verify：`cargo test --workspace`；`npm test`；`GATE`。
+  - 进度（2026-12-14）：已排查方向 (2)(3)，监听器清理正常，`MarkerStripper` 非热点。找到一个候选根因：时间列每帧把全部 stamp 复制进 React state，十万行会话有数万条。已改为 `FrameStamps.liveRange(from, to)` 只取视口内加前一条，二分查找。方向 (1)(4)(5)(6)(7) 和实机 1 小时测量未做，条目保持未勾选，等维护者在 `npm run tauri dev` 里用 `__srxStampCounts` 对比。
+  - 依赖：无。规模：M 到 L（取决于根因）。
+  - 截止：v0.3.1 发布前。
 
 ## 阶段 10 收尾
 

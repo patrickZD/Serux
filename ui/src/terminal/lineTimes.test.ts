@@ -254,6 +254,59 @@ describe("FrameStamps", () => {
     expect(stamps.live()).toEqual([]);
   });
 
+  it("liveRange returns only the stamps inside [from, to] plus the one before 'from'", () => {
+    const { term, state } = fakeTerminal({ cursorY: 0 });
+    const stamps = new FrameStamps();
+
+    // 10 stamps on lines 0..9
+    for (let i = 0; i < 10; i += 1) {
+      state.cursorY = i;
+      stamps.record(term, 1000 + i);
+    }
+
+    // viewport is lines 4..7
+    const range = stamps.liveRange(4, 7);
+
+    // Should include the stamp on line 3 (last before viewport) plus 4,5,6,7
+    expect(range).toEqual([
+      { line: 3, ms: 1003 },
+      { line: 4, ms: 1004 },
+      { line: 5, ms: 1005 },
+      { line: 6, ms: 1006 },
+      { line: 7, ms: 1007 },
+    ]);
+  });
+
+  it("liveRange returns all stamps when the range covers everything", () => {
+    const { term, state } = fakeTerminal({ cursorY: 0 });
+    const stamps = new FrameStamps();
+
+    for (let i = 0; i < 5; i += 1) {
+      state.cursorY = i;
+      stamps.record(term, 1000 + i);
+    }
+
+    expect(stamps.liveRange(0, 100)).toEqual(stamps.live());
+  });
+
+  it("liveRange returns empty when no stamps exist", () => {
+    const stamps = new FrameStamps();
+    expect(stamps.liveRange(0, 10)).toEqual([]);
+  });
+
+  it("liveRange includes the predecessor stamp even when it is far above the viewport", () => {
+    const { term, state } = fakeTerminal({ cursorY: 0 });
+    const stamps = new FrameStamps();
+
+    // stamp at line 0, then a gap, then stamp at line 100
+    stamps.record(term, 1000);
+    state.cursorY = 100;
+    stamps.record(term, 2000);
+
+    // viewport 50..60: only the predecessor (line 0) matters
+    expect(stamps.liveRange(50, 60)).toEqual([{ line: 0, ms: 1000 }]);
+  });
+
   it("keeps only as many markers as there are live lines, however many batches arrive", () => {
     const { term, state, markers } = fakeTerminal({ cursorY: 0 });
     const stamps = new FrameStamps();
@@ -294,6 +347,20 @@ describe("per-line times with a real terminal (F-SER-05)", () => {
 
     const live = stamps.live();
     expect([0, 1, 2].map((line) => timeForLine(live, line))).toEqual([1000, 1000, 1000]);
+    term.dispose();
+  });
+
+  it("counts the stamps whose lines are still in the terminal, for the dev readout", async () => {
+    const term = new Terminal({ cols: 20, rows: 3, scrollback: 5, allowProposedApi: true });
+    const stamps = new FrameStamps();
+
+    await put(term, stamps, "a\r\nb\r\nc", 1000);
+    expect(stamps.liveCount()).toBe(3);
+
+    // Far more lines than the scrollback holds: the old ones are trimmed and stop counting.
+    await put(term, stamps, Array.from({ length: 40 }, (_, i) => `l${i}`).join("\r\n"), 2000);
+    expect(stamps.liveCount()).toBeLessThanOrEqual(3 + 5 + 1);
+    expect(stamps.liveCount()).toBe(stamps.live().length);
     term.dispose();
   });
 

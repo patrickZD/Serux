@@ -51,10 +51,12 @@ export function useTimeColumn(enabled: boolean) {
         lastHeight.current = measured;
       }
       const rowHeightPx = measured > 0 ? measured : lastHeight.current;
+      const firstLine = active.viewportY;
+      const lastLine = firstLine + term.rows - 1;
       setColumn({
         rows: term.rows,
-        firstLine: active.viewportY,
-        stamps: stamps.current.live(),
+        firstLine,
+        stamps: stamps.current.liveRange(firstLine, lastLine),
         alternate: active.type === "alternate",
         rowHeightPx,
       });
@@ -82,6 +84,21 @@ export function useTimeColumn(enabled: boolean) {
   const reset = useCallback(() => {
     stamps.current.clear();
     setColumn(EMPTY);
+  }, []);
+
+  // Dev builds only (`npm run tauri dev`): lets the maintainer read how many time markers each
+  // open terminal holds from the devtools console, for the T198 measurement. Not in a release.
+  useEffect(() => {
+    if (!import.meta.env.DEV) {
+      return undefined;
+    }
+    const pending = stamps.current;
+    const host = window as unknown as { __srxStampCounts?: Set<() => number> };
+    const read = () => pending.liveCount();
+    (host.__srxStampCounts ??= new Set()).add(read);
+    return () => {
+      host.__srxStampCounts?.delete(read);
+    };
   }, []);
 
   useEffect(() => {
