@@ -140,6 +140,7 @@ export function DeviceForm({
   const drag = useDraggable<HTMLFormElement>();
   const [name, setName] = useState(initial?.name ?? "");
   const [modelNo, setModelNo] = useState(initial?.modelNo ?? "");
+  const [hardwareVersion, setHardwareVersion] = useState(initial?.hardwareVersion ?? "");
   const [softwareVersion, setSoftwareVersion] = useState(
     initial?.softwareVersion ?? "",
   );
@@ -165,6 +166,7 @@ export function DeviceForm({
     onSubmit({
       name,
       modelNo: modelNo.trim() === "" ? null : modelNo,
+      hardwareVersion: hardwareVersion.trim() === "" ? null : hardwareVersion,
       softwareVersion: softwareVersion.trim() === "" ? null : softwareVersion,
       tags,
       // A new device has no id yet, so its AI settings start empty and are edited later.
@@ -233,6 +235,23 @@ export function DeviceForm({
               create={{
                 label: (name) => (name === "" ? t("device.newModel") : t("device.newModelNamed", { name })),
                 placeholder: t("device.newModelHint"),
+              }}
+            />
+
+            <label className="srx-nf__lb" htmlFor={`${ids}-hw`}>
+              {t("device.hardware")}
+              <span className="srx-nf__opt">{t("device.optional")}</span>
+            </label>
+            <SuggestInput
+              id={`${ids}-hw`}
+              value={hardwareVersion}
+              onChange={setHardwareVersion}
+              suggestions={catalog.hardwareVersionSuggestions ?? []}
+              placeholder={t("device.hardwareExample")}
+              toggleLabel={t("device.suggestions")}
+              create={{
+                label: (name) => (name === "" ? t("device.newHardware") : t("device.newHardwareNamed", { name })),
+                placeholder: t("device.newHardwareHint"),
               }}
             />
 

@@ -52,6 +52,8 @@ pub struct DeviceForm {
     #[serde(default)]
     pub model_no: Option<String>,
     #[serde(default)]
+    pub hardware_version: Option<String>,
+    #[serde(default)]
     pub software_version: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
@@ -64,6 +66,7 @@ pub struct DeviceView {
     pub id: String,
     pub name: String,
     pub model_no: Option<String>,
+    pub hardware_version: Option<String>,
     pub software_version: Option<String>,
     pub tags: Vec<String>,
     /// Chosen model endpoint; `None` means the global default (F-DEV-07).
@@ -89,6 +92,7 @@ pub struct Catalog {
     pub devices: Vec<DeviceView>,
     pub tags: Vec<TagView>,
     pub model_suggestions: Vec<String>,
+    pub hardware_version_suggestions: Vec<String>,
     pub software_version_suggestions: Vec<String>,
 }
 
@@ -472,6 +476,7 @@ fn input_from(tags: &TagBook, form: DeviceForm) -> Result<DeviceInput, CatalogEr
     Ok(DeviceInput {
         name: form.name,
         model_no: form.model_no,
+        hardware_version: form.hardware_version,
         software_version: form.software_version,
         tags: ids,
     })
@@ -482,6 +487,7 @@ fn device_view(d: &Device) -> DeviceView {
         id: d.id.to_string(),
         name: d.name.clone(),
         model_no: d.model_no.clone(),
+        hardware_version: d.hardware_version.clone(),
         software_version: d.software_version.clone(),
         tags: d.tags.iter().map(ToString::to_string).collect(),
         endpoint: d.endpoint.as_ref().map(ToString::to_string),
@@ -510,6 +516,7 @@ fn catalog_of(books: &Books) -> Catalog {
             .map(|t| tag_view(t, books.devices.tag_use_count(&t.id)))
             .collect(),
         model_suggestions: books.devices.model_suggestions(),
+        hardware_version_suggestions: books.devices.hardware_version_suggestions(),
         software_version_suggestions: books.devices.software_version_suggestions(),
     }
 }
@@ -664,6 +671,7 @@ mod tests {
             model_no: Some("N60".into()),
             software_version: Some("JetPack 7.1".into()),
             tags: vec![tag.clone()],
+            ..DeviceForm::default()
         })
         .unwrap();
         let id = c.catalog().devices[0].id.clone();
@@ -738,6 +746,7 @@ mod tests {
             model_no: Some("N60".into()),
             software_version: Some("JetPack 7.1".into()),
             tags: vec!["acme".into(), "globex".into()],
+            ..DeviceForm::default()
         })
         .unwrap();
 
@@ -872,6 +881,7 @@ mod tests {
         s.create_device(DeviceForm {
             name: "A".into(),
             model_no: Some("N60".into()),
+            hardware_version: Some("A1.0".into()),
             software_version: Some("JP 7.1".into()),
             ..DeviceForm::default()
         })
@@ -880,7 +890,9 @@ mod tests {
         let c = s.catalog();
 
         assert_eq!(c.model_suggestions, ["N60"]);
+        assert_eq!(c.hardware_version_suggestions, ["A1.0"]);
         assert_eq!(c.software_version_suggestions, ["JP 7.1"]);
+        assert_eq!(c.devices[0].hardware_version.as_deref(), Some("A1.0"));
     }
 
     #[test]

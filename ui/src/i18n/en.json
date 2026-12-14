@@ -40,6 +40,11 @@
     "newSoftwareNamed": "+ New software version \"{{name}}\"",
     "newSoftwareHint": "Type a new software version",
     "software": "Software",
+    "hardware": "Hardware",
+    "newHardware": "+ New hardware version",
+    "newHardwareNamed": "+ New hardware version \"{{name}}\"",
+    "newHardwareHint": "Type a new hardware version",
+    "hardwareExample": "e.g. A1.0",
     "tabDevices": "Devices",
     "tabTags": "Tags",
     "tagsLabel": "Customer tags"

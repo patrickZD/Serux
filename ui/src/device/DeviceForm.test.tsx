@@ -76,6 +76,7 @@ const thor: DeviceView = {
 const name = () => screen.getByLabelText(/^Name/) as HTMLInputElement;
 const model = () => screen.getByLabelText(/^Model/) as HTMLInputElement;
 const version = () => screen.getByLabelText(/^Software/) as HTMLInputElement;
+const hardware = () => screen.getByLabelText(/^Hardware/) as HTMLInputElement;
 const save = () => screen.getByRole("button", { name: "Save" });
 
 describe("DeviceForm", () => {
@@ -90,6 +91,7 @@ describe("DeviceForm", () => {
     expect(onSubmit).toHaveBeenCalledWith({
       name: "Thor A",
       modelNo: null,
+      hardwareVersion: null,
       softwareVersion: null,
       tags: [],
     });
@@ -113,7 +115,36 @@ describe("DeviceForm", () => {
     expect(name().required).toBe(true);
     expect(model().required).toBe(false);
     expect(version().required).toBe(false);
-    expect(screen.getAllByText("Optional")).toHaveLength(3);
+    expect(screen.getAllByText("Optional")).toHaveLength(4);
+  });
+
+  it("sends the hardware version, and null when it is left empty (T190)", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<DeviceForm catalog={{ ...catalog, hardwareVersionSuggestions: ["A1.0"] }} onSubmit={onSubmit} onCancel={() => {}} />);
+
+    fireEvent.change(name(), { target: { value: "Orin B" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ hardwareVersion: null });
+
+    fireEvent.change(hardware(), { target: { value: "A1.1" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ hardwareVersion: "A1.1" });
+  });
+
+  it("lists earlier hardware versions in the same drop-down as the other two fields (T190)", () => {
+    render(<DeviceForm catalog={{ ...catalog, hardwareVersionSuggestions: ["A1.0", "A1.1"] }} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    fireEvent.click(hardware());
+
+    expect(screen.queryAllByRole("option").map((o) => o.textContent)).toEqual(["A1.0", "A1.1", "+ New hardware version"]);
+  });
+
+  it("shows the stored hardware version when a device is edited (T190)", () => {
+    render(<DeviceForm catalog={catalog} initial={{ ...thor, hardwareVersion: "A1.0" }} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(hardware().value).toBe("A1.0");
   });
 
   it("sends the optional fields when they are filled in", async () => {

@@ -40,6 +40,11 @@
     "newSoftwareNamed": "+ 新建软件版本 \"{{name}}\"",
     "newSoftwareHint": "输入新的软件版本",
     "software": "软件版本",
+    "hardware": "硬件版本",
+    "newHardware": "+ 新建硬件版本",
+    "newHardwareNamed": "+ 新建硬件版本 \"{{name}}\"",
+    "newHardwareHint": "输入新的硬件版本",
+    "hardwareExample": "例如 A1.0",
     "tabDevices": "设备",
     "tabTags": "标签",
     "tagsLabel": "客户标签"

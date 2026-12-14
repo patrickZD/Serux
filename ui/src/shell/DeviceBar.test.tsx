@@ -62,6 +62,17 @@ const setup = (over: Partial<Parameters<typeof DeviceBar>[0]> = {}) => {
 
 const row = (name: string) => screen.getByRole("listitem", { name });
 
+describe("DeviceBar row actions", () => {
+  // Maintainer 2026-12-13: the pencil beside the name added little, so it is gone. A device is
+  // edited from the Devices window.
+  it("has no edit button on a device row", () => {
+    setup();
+    for (const name of ["N60-A1D1", "T80-A3D1", "Idle board"]) {
+      expect(within(row(name)).queryByRole("button", { name: /^Edit/ })).toBeNull();
+    }
+  });
+});
+
 describe("DeviceBar port names", () => {
   it("shows the port after a serial connection name and not after an SSH one", () => {
     setup();
@@ -443,6 +454,30 @@ describe("DeviceBar one row per device", () => {
     const el = within(row("Bench 1")).getByText("N100 A1.2");
     expect(el.className).toContain("srx-devbar__model");
     expect(el.getAttribute("title")).toBe("N100 A1.2");
+  });
+
+  it("appends the hardware version to the model line (T190)", () => {
+    setup({
+      devices: [{ ...dev("a", "Bench 1", ["t1"]), modelNo: "N1100", hardwareVersion: "A2.2" }],
+      connections: [],
+    });
+
+    const el = within(row("Bench 1")).getByText("N1100 A2.2");
+    expect(el.className).toContain("srx-devbar__model");
+    expect(el.getAttribute("title")).toBe("N1100 A2.2");
+  });
+
+  it("shows the hardware version alone when the model is the name or empty (T190)", () => {
+    setup({
+      devices: [
+        { ...dev("a", "N1100"), modelNo: "N1100", hardwareVersion: "A2.2" },
+        { ...dev("b", "Other"), hardwareVersion: "A1.0" },
+      ],
+      connections: [],
+    });
+
+    const lines = Array.from(document.querySelectorAll(".srx-devbar__model")).map((e) => e.textContent);
+    expect(lines).toEqual(["A2.2", "A1.0"]);
   });
 
   it("hides modelNo when it equals the name or is empty", () => {

@@ -9,6 +9,8 @@ export interface DeviceView {
   id: string;
   name: string;
   modelNo: string | null;
+  /** Board revision such as A1.0 (T190). Missing means not set. */
+  hardwareVersion?: string | null;
   softwareVersion: string | null;
   tags: string[];
   // The backend always sends the three AI fields (F-DEV-07). They are optional
@@ -33,6 +35,7 @@ export interface Catalog {
   devices: DeviceView[];
   tags: TagView[];
   modelSuggestions: string[];
+  hardwareVersionSuggestions?: string[];
   softwareVersionSuggestions: string[];
 }
 
@@ -44,6 +47,7 @@ export interface TagSearch {
 export interface DeviceForm {
   name: string;
   modelNo?: string | null;
+  hardwareVersion?: string | null;
   softwareVersion?: string | null;
   tags?: string[];
   /** AI settings, sent only when editing an existing device (F-DEV-07). */
@@ -80,6 +84,7 @@ function wire(form: DeviceForm): Record<string, unknown> {
   return {
     name: form.name,
     modelNo: form.modelNo ?? null,
+    hardwareVersion: form.hardwareVersion ?? null,
     softwareVersion: form.softwareVersion ?? null,
     tags: form.tags ?? [],
   };

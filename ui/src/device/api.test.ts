@@ -55,16 +55,16 @@ describe("catalog api", () => {
 
     expect(calls[0]?.cmd).toBe("device_create");
     expect(calls[0]?.args).toEqual({
-      form: { name: "Thor A", modelNo: null, softwareVersion: null, tags: [] },
+      form: { name: "Thor A", modelNo: null, hardwareVersion: null, softwareVersion: null, tags: [] },
     });
   });
 
   it("sends the optional fields and tags when they are given", async () => {
     control.reply = empty;
-    await createDevice({ name: "A", modelNo: "N60", softwareVersion: "JP 7.1", tags: ["acme"] });
+    await createDevice({ name: "A", modelNo: "N60", hardwareVersion: "A1.0", softwareVersion: "JP 7.1", tags: ["acme"] });
 
     expect(calls[0]?.args).toEqual({
-      form: { name: "A", modelNo: "N60", softwareVersion: "JP 7.1", tags: ["acme"] },
+      form: { name: "A", modelNo: "N60", hardwareVersion: "A1.0", softwareVersion: "JP 7.1", tags: ["acme"] },
     });
   });
 

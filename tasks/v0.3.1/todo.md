@@ -277,6 +277,7 @@ product_version: v0.3.1
 
 - [ ] **T190 设备的硬件版本与软件版本，侧栏展示，连接后可改**
   - 验收：设备新增“硬件版本”（如 A1.0、A1.1），软件版本（如 Jetpack 6.2.1）沿用同一种控件：下拉列出已有值，可新增。两项用于后续数据统计（原型图 9）。侧栏设备项按 ui-ux-pro-max 的信息密度方案展示，设备多时不累赘；方案先出图再实现。已连接设备可在不断开的情况下修改名称、标签、版本、AI 端点。先查清侧栏“N1100 A2.2”这一行的数据来源。2026-12-13 维护者决定：设备行名称旁的编辑图标先去掉（用处不大），设备仍从“设备”窗口编辑；“连接后可改”这一条暂缓，使用一段时间再看是否需要。侧栏分组方式定为：不分组、按客户、按设备型号、按软件版本（有软件版本时），不按硬件版本；原型见 `docs/mockups/cursor-inspired-proposals-2026-12-13.html`，确认后才排期。
+  - 进度（2026-12-14）：已完成 `hardwareVersion` 字段（store、catalog、表单、设备栏第二行、DESIGN F-DEV-01 与修订表）。测试：`cargo test --workspace`、`npm test`（3788）、clippy、typecheck、lint、check:i18n 通过。未做：设备栏分组方式（不分组、按客户、按型号、按软件版本）需先看原型 `cursor-inspired-proposals-2026-12-13.html` 并确认再排期；“连接后可改”按 2026-12-13 决定暂缓；`serux_context` 与 `meta.json` 不带硬件版本，统计看板用时再加；原型图 9 与 `serux-design.html` 的表单尚未补硬件版本一栏。故条目保持未勾选。
   - Verify：`cargo test -p serux-store device`；`npm test -- DeviceForm DeviceBar`；`GATE`。
   - 依赖：无。文件：`crates/serux-store/src/device.rs`、`crates/serux-types/`、`ui/src/device/`、`ui/src/shell/DeviceBar.tsx`、`docs/DESIGN.md`、`docs/mockups/serux-design.html`。规模：L。
   - 需要你批准：设备档案新增字段属磁盘格式改动（只增不删，旧版本读取时忽略）；侧栏方案图。

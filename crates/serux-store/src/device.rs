@@ -61,6 +61,7 @@ pub struct WebConsent {
 pub struct DeviceInput {
     pub name: String,
     pub model_no: Option<String>,
+    pub hardware_version: Option<String>,
     pub software_version: Option<String>,
     pub tags: Vec<TagId>,
 }
@@ -71,6 +72,10 @@ pub struct Device {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_no: Option<String>,
+    /// Board revision such as `A1.0`. Added in v0.3.1 (T190); a file written
+    /// before it reads as not set, and an older build ignores the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub software_version: Option<String>,
     #[serde(default)]
@@ -234,6 +239,7 @@ fn clean(input: DeviceInput) -> Result<DeviceInput, StoreError> {
     Ok(DeviceInput {
         name,
         model_no: optional(input.model_no),
+        hardware_version: optional(input.hardware_version),
         software_version: optional(input.software_version),
         tags,
     })
@@ -288,6 +294,7 @@ impl DeviceBook {
             id,
             name: input.name,
             model_no: input.model_no,
+            hardware_version: input.hardware_version,
             software_version: input.software_version,
             tags: input.tags,
             endpoint: None,
@@ -315,6 +322,7 @@ impl DeviceBook {
             .ok_or_else(|| StoreError::NotFound(format!("device {id}")))?;
         device.name = input.name;
         device.model_no = input.model_no;
+        device.hardware_version = input.hardware_version;
         device.software_version = input.software_version;
         device.tags = input.tags;
         Ok(device)
@@ -505,6 +513,14 @@ impl DeviceBook {
         recent_distinct(self.devices.iter().filter_map(|d| d.model_no.as_deref()))
     }
 
+    pub fn hardware_version_suggestions(&self) -> Vec<String> {
+        recent_distinct(
+            self.devices
+                .iter()
+                .filter_map(|d| d.hardware_version.as_deref()),
+        )
+    }
+
     pub fn software_version_suggestions(&self) -> Vec<String> {
         recent_distinct(
             self.devices
@@ -613,7 +629,76 @@ mod tests {
             model_no: Some(model.into()),
             software_version: Some(version.into()),
             tags: tags.iter().map(|t| TagId::new(t).unwrap()).collect(),
+            ..DeviceInput::default()
         }
+    }
+
+    #[test]
+    fn a_hardware_version_is_trimmed_stored_and_updated() {
+        // T190: "A1.0", "A1.1" and so on, next to the model and software version.
+        let mut book = DeviceBook::default();
+        let id = book
+            .create(DeviceInput {
+                name: "Thor A".into(),
+                hardware_version: Some("  A1.0 ".into()),
+                ..DeviceInput::default()
+            })
+            .unwrap()
+            .id
+            .clone();
+        assert_eq!(
+            book.get(&id).unwrap().hardware_version.as_deref(),
+            Some("A1.0")
+        );
+
+        book.update(
+            &id,
+            DeviceInput {
+                name: "Thor A".into(),
+                hardware_version: Some("A1.1".into()),
+                ..DeviceInput::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            book.get(&id).unwrap().hardware_version.as_deref(),
+            Some("A1.1")
+        );
+
+        book.update(&id, name_only("Thor A")).unwrap();
+        assert_eq!(book.get(&id).unwrap().hardware_version, None);
+    }
+
+    #[test]
+    fn hardware_version_suggestions_list_used_values_once() {
+        let mut book = DeviceBook::default();
+        for (name, hw) in [("a", "A1.0"), ("b", "A1.1"), ("c", "A1.0")] {
+            book.create(DeviceInput {
+                name: name.into(),
+                hardware_version: Some(hw.into()),
+                ..DeviceInput::default()
+            })
+            .unwrap();
+        }
+
+        let mut got = book.hardware_version_suggestions();
+        got.sort();
+        assert_eq!(got, ["A1.0", "A1.1"]);
+    }
+
+    #[test]
+    fn a_file_without_hardware_version_still_loads_and_none_is_not_written() {
+        // The field is only added: older files read as "not set", and a device
+        // without one writes no key, so an older build reads the file as before.
+        let dir = TempDir::new();
+        let mut book = DeviceBook::default();
+        book.create(name_only("Thor A")).unwrap();
+        book.save(dir.path()).unwrap();
+
+        let text = std::fs::read_to_string(dir.path().join(DEVICES_FILE)).unwrap();
+        assert!(!text.contains("hardware_version"), "{text}");
+        let again = DeviceBook::load(dir.path()).unwrap();
+        assert_eq!(again.list()[0].hardware_version, None);
     }
 
     #[test]
@@ -650,6 +735,7 @@ mod tests {
         assert_eq!(d.name, "Thor A");
         assert_eq!(d.id.as_str(), "thor-a");
         assert_eq!(d.model_no, None);
+        assert_eq!(d.hardware_version, None);
         assert_eq!(d.software_version, None);
         assert!(d.tags.is_empty());
     }
@@ -696,6 +782,7 @@ mod tests {
             .create(DeviceInput {
                 name: "  Thor A  ".into(),
                 model_no: Some("   ".into()),
+                hardware_version: Some("  ".into()),
                 software_version: Some(String::new()),
                 tags: vec![],
             })

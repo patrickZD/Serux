@@ -173,8 +173,12 @@ export function DeviceBar({
               .map((id) => tags.find((x) => x.id === id))
               .filter((x): x is TagView => x !== undefined);
             // modelNo tells same-name devices apart; it is not repeated when it is the name.
+            // The hardware version follows it on the same line (T190).
             const model = d.modelNo?.trim() ?? "";
-            const showModel = model !== "" && model.toLowerCase() !== d.name.trim().toLowerCase();
+            const hardware = d.hardwareVersion?.trim() ?? "";
+            const modelShown = model !== "" && model.toLowerCase() !== d.name.trim().toLowerCase();
+            const modelLine = [modelShown ? model : "", hardware].filter((s) => s !== "").join(" ");
+            const showModel = modelLine !== "";
             // One row per device, however many tags it has (DESIGN.md 3.1.6).
             return (
               <li
@@ -203,8 +207,8 @@ export function DeviceBar({
                   <TagPillRow tags={pills} />
                 </div>
                 {showModel && (
-                  <div className="srx-devbar__model" title={model}>
-                    {model}
+                  <div className="srx-devbar__model" title={modelLine}>
+                    {modelLine}
                   </div>
                 )}
                 <div className="srx-devbar__conns">
