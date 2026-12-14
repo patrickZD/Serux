@@ -32,7 +32,14 @@ const empty: Catalog = { devices: [], tags: [], modelSuggestions: [], softwareVe
 const withDevices: Catalog = {
   devices: [
     { id: "thor-a", name: "Thor A", modelNo: null, softwareVersion: null, tags: [] },
-    { id: "orin-b", name: "Orin B", modelNo: "N60", softwareVersion: "JP7", tags: ["acme", "globex", "x", "y"] },
+    {
+      id: "orin-b",
+      name: "Orin B",
+      modelNo: "N60",
+      hardwareVersion: "A1.1",
+      softwareVersion: "JP7",
+      tags: ["acme", "globex", "x", "y"],
+    },
   ],
   tags: [
     { id: "acme", name: "ACME", color: 17, devicesUsing: 1 },
@@ -113,7 +120,9 @@ describe("DevicePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
 
     expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe("Orin B");
-    expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("N60");
+    expect((screen.getByLabelText(/^Hardware/) as HTMLInputElement).value).toBe("A1.1");
+    expect((screen.getByLabelText(/^Software/) as HTMLInputElement).value).toBe("JP7");
+    expect(screen.queryByLabelText(/^Model/)).toBeNull();
   });
 
   // DESIGN.md F-DEV-07 (2026-11-24): only the endpoint is edited; the stored

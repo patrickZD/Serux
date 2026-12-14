@@ -74,7 +74,6 @@ const thor: DeviceView = {
 };
 
 const name = () => screen.getByLabelText(/^Name/) as HTMLInputElement;
-const model = () => screen.getByLabelText(/^Model/) as HTMLInputElement;
 const version = () => screen.getByLabelText(/^Software/) as HTMLInputElement;
 const hardware = () => screen.getByLabelText(/^Hardware/) as HTMLInputElement;
 const save = () => screen.getByRole("button", { name: "Save" });
@@ -113,9 +112,9 @@ describe("DeviceForm", () => {
     render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
 
     expect(name().required).toBe(true);
-    expect(model().required).toBe(false);
+    expect(hardware().required).toBe(false);
     expect(version().required).toBe(false);
-    expect(screen.getAllByText("Optional")).toHaveLength(4);
+    expect(screen.getAllByText("Optional")).toHaveLength(3);
   });
 
   it("sends the hardware version, and null when it is left empty (T190)", async () => {
@@ -151,23 +150,40 @@ describe("DeviceForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
 
-    fireEvent.change(name(), { target: { value: "Orin B" } });
-    fireEvent.change(model(), { target: { value: "N1100" } });
+    fireEvent.change(name(), { target: { value: "N1100" } });
     fireEvent.change(version(), { target: { value: "JetPack 7.1" } });
     fireEvent.click(save());
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ modelNo: "N1100", softwareVersion: "JetPack 7.1" });
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ name: "N1100", softwareVersion: "JetPack 7.1" });
   });
 
-  it("offers earlier model and software values in the app's own list, not the engine's", () => {
-    const { container } = render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
+  it("has no separate model field: the name is the model (T190)", () => {
+    render(<DeviceForm catalog={catalog} onSubmit={vi.fn()} onCancel={() => {}} />);
+
+    expect(screen.queryByLabelText(/^Model/)).toBeNull();
+  });
+
+  it("sends a stored model number back unchanged, so a save does not wipe it (T190)", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<DeviceForm catalog={catalog} initial={thor} onSubmit={onSubmit} onCancel={() => {}} />);
+
+    fireEvent.click(save());
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ modelNo: "N60" });
+  });
+
+  it("offers earlier hardware and software values in the app's own list, not the engine's", () => {
+    const { container } = render(
+      <DeviceForm catalog={{ ...catalog, hardwareVersionSuggestions: ["A1.0"] }} onSubmit={vi.fn()} onCancel={() => {}} />,
+    );
     const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
     expect(container.querySelector("datalist")).toBeNull();
 
-    fireEvent.click(model());
-    expect(options()).toEqual(["N60", "N1100", "+ New model"]);
-    fireEvent.blur(model());
+    fireEvent.click(hardware());
+    expect(options()).toEqual(["A1.0", "+ New hardware version"]);
+    fireEvent.blur(hardware());
     fireEvent.click(version());
     expect(options()).toEqual(["JetPack 7.1", "+ New software version"]);
   });
@@ -252,7 +268,6 @@ describe("DeviceForm", () => {
     );
 
     expect(name().value).toBe("Thor A");
-    expect(model().value).toBe("N60");
     expect(version().value).toBe("");
     expect(screen.getByText("Globex")).toBeTruthy();
   });
@@ -302,12 +317,12 @@ describe("DeviceForm", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<DeviceForm catalog={catalog} onSubmit={onSubmit} onCancel={() => {}} />);
     fireEvent.change(name(), { target: { value: "  Thor A  " } });
-    fireEvent.change(model(), { target: { value: "   " } });
+    fireEvent.change(hardware(), { target: { value: "   " } });
     fireEvent.click(save());
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    // Blank model is sent as null so "left empty" means the same everywhere.
-    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ name: "  Thor A  ", modelNo: null });
+    // A blank optional field is sent as null so "left empty" means the same everywhere.
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ name: "  Thor A  ", hardwareVersion: null });
   });
 });
 
@@ -385,10 +400,19 @@ describe("DeviceForm duplicate-name hint", () => {
   };
   const hint = () => screen.queryByTestId("name-dup-hint");
 
-  it("gives the model field an example of model plus revision", () => {
-    render(<DeviceForm catalog={withDevices} onSubmit={vi.fn()} onCancel={() => {}} />);
+  it("stays quiet for the same name when the hardware version differs (T190)", () => {
+    const sameName: Catalog = {
+      ...catalog,
+      devices: [{ id: "a", name: "N100", hardwareVersion: "A1.2", modelNo: null, softwareVersion: null, tags: [] }],
+    };
+    render(<DeviceForm catalog={sameName} onSubmit={vi.fn()} onCancel={() => {}} />);
 
-    expect(model().placeholder).toBe("N100 A1.2");
+    fireEvent.change(name(), { target: { value: "N100" } });
+    fireEvent.change(hardware(), { target: { value: "A2.0" } });
+    expect(hint()).toBeNull();
+
+    fireEvent.change(hardware(), { target: { value: " a1.2 " } });
+    expect(hint()).not.toBeNull();
   });
 
   it("appears for a repeated name (case and spaces ignored) and offers the next free number", () => {

@@ -37,17 +37,22 @@ function aiToSave(device: DeviceView, endpoint: string | null): AiSettingsForm {
 /**
  * A free name for a device whose name is already used: `base-2`, `base-3`, ...
  * Comparison ignores case and surrounding spaces (DESIGN.md 3.7). Null when the
- * name is not taken. The device being edited is not compared with itself.
+ * name is not taken. The device being edited is not compared with itself. The
+ * same name with another hardware version is two different boards, not a repeat
+ * (T190), so only a device with the same name and the same hardware version counts.
  */
 export function uniqueNameSuggestion(
   name: string,
   devices: readonly DeviceView[],
   selfId?: string,
+  hardwareVersion = "",
 ): string | null {
   const key = (s: string) => s.trim().toLowerCase();
   const others = devices.filter((d) => d.id !== selfId);
   const taken = new Set(others.map((d) => key(d.name)));
-  const same = others.find((d) => key(d.name) === key(name));
+  const same = others.find(
+    (d) => key(d.name) === key(name) && key(d.hardwareVersion ?? "") === key(hardwareVersion),
+  );
   if (name.trim() === "" || same === undefined) {
     return null;
   }
@@ -139,7 +144,6 @@ export function DeviceForm({
   const ids = useId();
   const drag = useDraggable<HTMLFormElement>();
   const [name, setName] = useState(initial?.name ?? "");
-  const [modelNo, setModelNo] = useState(initial?.modelNo ?? "");
   const [hardwareVersion, setHardwareVersion] = useState(initial?.hardwareVersion ?? "");
   const [softwareVersion, setSoftwareVersion] = useState(
     initial?.softwareVersion ?? "",
@@ -149,7 +153,7 @@ export function DeviceForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A light hint only: the backend has no uniqueness rule, so saving is never blocked.
-  const suggestion = uniqueNameSuggestion(name, catalog.devices, initial?.id);
+  const suggestion = uniqueNameSuggestion(name, catalog.devices, initial?.id, hardwareVersion);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -165,7 +169,9 @@ export function DeviceForm({
     // Blank optional fields go as null, so "left empty" means one thing everywhere.
     onSubmit({
       name,
-      modelNo: modelNo.trim() === "" ? null : modelNo,
+      // The name is the model now (T190). A model stored by an older build is sent back as it
+      // was, so saving does not wipe it; the form no longer edits it.
+      modelNo: initial?.modelNo ?? null,
       hardwareVersion: hardwareVersion.trim() === "" ? null : hardwareVersion,
       softwareVersion: softwareVersion.trim() === "" ? null : softwareVersion,
       tags,
@@ -220,23 +226,6 @@ export function DeviceForm({
                 </button>
               </p>
             )}
-
-            <label className="srx-nf__lb" htmlFor={`${ids}-model`}>
-              {t("device.model")}
-              <span className="srx-nf__opt">{t("device.optional")}</span>
-            </label>
-            <SuggestInput
-              id={`${ids}-model`}
-              value={modelNo}
-              onChange={setModelNo}
-              suggestions={catalog.modelSuggestions}
-              placeholder={t("device.modelExample")}
-              toggleLabel={t("device.suggestions")}
-              create={{
-                label: (name) => (name === "" ? t("device.newModel") : t("device.newModelNamed", { name })),
-                placeholder: t("device.newModelHint"),
-              }}
-            />
 
             <label className="srx-nf__lb" htmlFor={`${ids}-hw`}>
               {t("device.hardware")}
