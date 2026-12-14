@@ -168,7 +168,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     ["View", 3],
     ["Session", 2],
     ["Device", 0],
-    ["Tools", 1],
+    ["Tools", 0],
     ["Help", 1],
   ])("groups the %s menu with %i separator(s), as prototype figure 3 does", (name, count) => {
     render(<MenuBar actions={{}} />);
@@ -225,22 +225,39 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
 
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual([
-      "New session…",
-      "New serial session…",
-      "New SSH session…",
-      "New local terminal…",
+      "New session",
       "Next tab",
       "Close tab",
-      "Send Break",
     ]);
+  });
+
+  it("lists no grey placeholder in the Tools menu: an item with no feature is left out (T191)", () => {
+    render(<MenuBar actions={{ "tools.palette": vi.fn() }} />);
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tools" }));
+
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Command palette"]);
+    expect(items.every((i) => i.getAttribute("aria-disabled") !== "true")).toBe(true);
+  });
+
+  it("writes no menu label with an ellipsis (T191)", () => {
+    render(<MenuBar actions={{}} />);
+
+    for (const title of ["File", "Edit", "View", "Session", "Device", "Tools", "Help"]) {
+      fireEvent.click(screen.getByRole("menuitem", { name: title }));
+      const labels = within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent ?? "");
+      expect(labels.filter((l) => /\.\.\.|…/.test(l))).toEqual([]);
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    }
   });
 
   it("runs the action of an item and closes the menu", () => {
     const run = vi.fn();
-    render(<MenuBar actions={{ "session.new-serial": run }} />);
+    render(<MenuBar actions={{ "session.new": run }} />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "New serial session…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "New session" }));
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).toBeNull();
@@ -251,7 +268,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
     const before = within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent);
 
-    const item = screen.getByRole("menuitem", { name: "Send Break" });
+    const item = screen.getByRole("menuitem", { name: "Close tab" });
     fireEvent.click(item);
 
     expect(item.getAttribute("aria-disabled")).toBe("true");
@@ -348,8 +365,8 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
       File: ["Export session log…", "Settings…", "Exit"],
       Edit: ["Copy", "Paste", "Find…"],
       View: ["Device bar", "AI sidebar", "Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"],
-      Device: ["New device…", "Device manager…"],
-      Tools: ["Command palette", "Statistics…"],
+      Device: ["New device", "Device manager"],
+      Tools: ["Command palette"],
       Help: ["Keyboard shortcuts", "What's new", "About Serux"],
     };
     render(<MenuBar actions={{}} />);
@@ -479,7 +496,7 @@ describe("TitleBar (AC-42)", () => {
     render(<TitleBar api={w.api} actions={{ "session.new": () => {} }} hints={{ "session.new": "Ctrl+T" }} />);
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
-    const item = screen.getByRole("menuitem", { name: "New session…" });
+    const item = screen.getByRole("menuitem", { name: "New session" });
 
     expect(item.textContent).toContain("Ctrl+T");
     expect(item.getAttribute("aria-keyshortcuts")).toBe("Control+T");
@@ -491,10 +508,8 @@ describe("TitleBar (AC-42)", () => {
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Session" }));
 
-    expect(screen.getByRole("menuitem", { name: "New serial session…" }).querySelector("kbd")).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "New serial session…" }).hasAttribute("aria-keyshortcuts")).toBe(
-      false,
-    );
+    expect(screen.getByRole("menuitem", { name: "Close tab" }).querySelector("kbd")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Close tab" }).hasAttribute("aria-keyshortcuts")).toBe(false);
   });
 
   it("names the key in the settings button title", () => {

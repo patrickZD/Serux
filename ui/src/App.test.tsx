@@ -1147,12 +1147,12 @@ describe("App title bar menu", () => {
 
     menu("Session");
 
-    for (const name of ["Close tab", "Next tab", "Send Break"]) {
+    for (const name of ["Close tab", "Next tab"]) {
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
     }
     menu("Tools");
-    // The statistics board is not in v0.1; the palette is, and is not disabled.
-    expect(screen.getByRole("menuitem", { name: "Statistics…" }).getAttribute("aria-disabled")).toBe("true");
+    // The statistics board is not built, so it is not listed; the palette is, and is not disabled.
+    expect(screen.queryByRole("menuitem", { name: "Statistics" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Command palette" }).getAttribute("aria-disabled")).toBe("false");
   });
 });
@@ -1187,7 +1187,7 @@ describe("App menu wiring (S4)", () => {
     }
   });
 
-  it("enables the wired items once a tab is selected and leaves only Send Break and Statistics disabled", async () => {
+  it("enables the wired items once a tab is selected, with no grey placeholder left", async () => {
     await withTab();
 
     openMenu("Edit");
@@ -1195,9 +1195,12 @@ describe("App menu wiring (S4)", () => {
       expect(disabled(name), name).toBe(false);
     }
     openMenu("Session");
-    expect(disabled("Send Break")).toBe(true);
+    expect(disabled("New session")).toBe(false);
+    expect(screen.queryByRole("menuitem", { name: "Send Break" })).toBeNull();
     openMenu("Tools");
-    expect(disabled("Statistics…")).toBe(true);
+    expect(screen.queryByRole("menuitemcheckbox", { name: "Statistics" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Statistics" })).toBeNull();
+    expect(disabled("Command palette")).toBe(false);
     openMenu("Device");
     expect(disabled("New device…")).toBe(false);
     openMenu("Help");

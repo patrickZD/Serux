@@ -15,16 +15,12 @@ export const MENUS = [
     id: "session",
     items: [
       "session.new",
-      "session.new-serial",
-      "session.new-ssh",
-      "session.new-local",
       "session.next-tab",
       "session.close-tab",
-      "session.break",
     ],
   },
   { id: "device", items: ["device.new", "device.manager"] },
-  { id: "tools", items: ["tools.palette", "tools.stats"] },
+  { id: "tools", items: ["tools.palette"] },
   { id: "help", items: ["help.keys", "help.whats-new", "help.about"] },
 ] as const;
 
@@ -40,8 +36,6 @@ const GROUP_STARTS: ReadonlySet<string> = new Set([
   "view.utf8",
   "view.timestamps",
   "session.next-tab",
-  "session.break",
-  "tools.stats",
   "help.about",
 ]);
 
