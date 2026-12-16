@@ -45,9 +45,11 @@ describe("SavedLogins (ADR-0051, DESIGN.md 3.7)", () => {
     expect(section().querySelector("input[type='password']")).toBeNull();
   });
 
-  it("says so when nothing was saved", async () => {
+  it("shows no placeholder text when nothing was saved", async () => {
     setup([]);
-    expect(await within(section()).findByText("No saved serial login passwords")).toBeTruthy();
+    // Wait for the loading to finish — the section renders but has no rows and no placeholder.
+    await waitFor(() => expect(within(section()).queryByText("No saved serial login passwords")).toBeNull());
+    expect(section().querySelectorAll("li")).toHaveLength(0);
   });
 
   it("marks an entry the store no longer has, and still lets it be deleted", async () => {

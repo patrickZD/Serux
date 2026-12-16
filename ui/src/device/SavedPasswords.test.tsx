@@ -49,9 +49,11 @@ describe("SavedPasswords (DESIGN.md 3.7, AC-156)", () => {
     expect(section().querySelector("input[type='password']")).toBeNull();
   });
 
-  it("says so when nothing was saved", async () => {
+  it("shows no placeholder text when nothing was saved", async () => {
     setup([]);
-    expect(await within(section()).findByText("No saved passwords")).toBeTruthy();
+    // Wait for the loading to finish — the section renders but has no rows and no placeholder.
+    await waitFor(() => expect(within(section()).queryByText("No saved passwords")).toBeNull());
+    expect(section().querySelectorAll("li")).toHaveLength(0);
   });
 
   it("marks an entry the store no longer has, and still lets it be deleted", async () => {
@@ -104,7 +106,8 @@ describe("SavedPasswords (DESIGN.md 3.7, AC-156)", () => {
     localStorage.setItem("serux.language", "zh");
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     setup([]);
-    expect(screen.getByRole("group", { name: "已保存的 SSH 口令" })).toBeTruthy();
-    expect(await screen.findByText("没有保存的口令")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "已保存的 SSH 密码" })).toBeTruthy();
+    // Empty list shows no placeholder text.
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "已保存的 SSH 密码" })).queryByText("没有保存的密码")).toBeNull());
   });
 });

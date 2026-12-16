@@ -33,6 +33,8 @@ export type FailureKind =
   | "hostKeyRejected"
   | "hostKeyChanged"
   | "unreachable"
+  /** The network phase ran out of time; the host key question is not counted. */
+  | "timedOut"
   | "notPermitted"
   | "error";
 

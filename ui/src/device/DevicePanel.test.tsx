@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
-import { endpointList, type EndpointView } from "../settings/endpointsApi";
+import { endpointList } from "../settings/endpointsApi";
 import type { Catalog } from "./api";
 import { DevicePanel } from "./DevicePanel";
 
@@ -125,13 +125,12 @@ describe("DevicePanel", () => {
     expect(screen.queryByLabelText(/^Model/)).toBeNull();
   });
 
-  // DESIGN.md F-DEV-07 (2026-11-24): only the endpoint is edited; the stored
-  // redaction fields go back as they are, so nothing about them changes.
+  // DESIGN.md F-DEV-07: the endpoint picker was removed (2026-12-11); saving
+  // a device preserves the stored AI settings unchanged, so setDeviceAi is not
+  // called (aiChanged returns false).
   it("saves a changed endpoint after the device with the stored redaction fields untouched", async () => {
-    const orin = { ...withDevices.devices[1]!, endpoint: null, redactionOff: ["auth_header"], customTerms: ["falcon"] };
+    const orin = { ...withDevices.devices[1]!, endpoint: "lab", redactionOff: ["auth_header"], customTerms: ["falcon"] };
     const stored: Catalog = { ...withDevices, devices: [withDevices.devices[0]!, orin] };
-    const lab = { id: "lab", name: "Lab", location: "private", isDefault: false } as EndpointView;
-    vi.mocked(endpointList).mockResolvedValue({ endpoints: [lab], default: null, problem: null });
     api.getCatalog.mockResolvedValue(stored);
     api.updateDevice.mockResolvedValue(stored);
     api.setDeviceAi.mockResolvedValue(stored);
@@ -139,20 +138,11 @@ describe("DevicePanel", () => {
     await screen.findByText("Orin B");
     fireEvent.click(screen.getByRole("button", { name: "Edit device Orin B" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
     await waitFor(() => expect(api.updateDevice).toHaveBeenCalledTimes(1));
+    // With the endpoint picker removed the AI settings cannot change in the
+    // form, so the panel skips the setDeviceAi call entirely.
     expect(api.setDeviceAi).not.toHaveBeenCalled();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Edit device Orin B" }));
-    fireEvent.click(await screen.findByLabelText("Endpoint"));
-    fireEvent.mouseDown(screen.getByRole("option", { name: "Lab" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(api.setDeviceAi).toHaveBeenCalledTimes(1));
-    expect(api.setDeviceAi).toHaveBeenCalledWith("orin-b", {
-      endpoint: "lab",
-      redactionOff: ["auth_header"],
-      customTerms: ["falcon"],
-    });
   });
 
   it("updates by id, so a rename does not create a second device", async () => {

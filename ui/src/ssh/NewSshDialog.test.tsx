@@ -165,6 +165,7 @@ describe("NewSshDialog submit", () => {
   it.each([
     ["authFailed", "The server refused this credential."],
     ["unreachable", "Cannot reach the server."],
+    ["timedOut", "The server did not respond in time."],
     ["hostKeyChanged", "This host's key changed, so the connection was blocked."],
     ["notPermitted", "The network settings do not allow connecting to this address."],
   ])("says in words why a connection failed with %s", async (kind, message) => {

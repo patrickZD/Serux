@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type HTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { endpointList, type EndpointView } from "../settings/endpointsApi";
 import { TagManager } from "../tags/TagManager";
 import { Icon } from "../theme/Icon";
 import { DraggableCard } from "../theme/DraggableCard";
@@ -108,31 +107,6 @@ function useCatalog() {
     };
   }, []);
   return { catalog, setCatalog, loadError };
-}
-
-/**
- * The endpoints the edit window's AI egress section lists. A failure leaves
- * the list empty; the section still offers the default.
- */
-function useEndpoints(editing: boolean): EndpointView[] {
-  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
-  useEffect(() => {
-    if (!editing) {
-      return;
-    }
-    let alive = true;
-    endpointList()
-      .then((value) => {
-        if (alive) setEndpoints(value.endpoints);
-      })
-      .catch(() => {
-        if (alive) setEndpoints([]);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [editing]);
-  return endpoints;
 }
 
 /**
@@ -314,7 +288,6 @@ export function DevicePanel({
   const [mode, setMode] = useState<Mode>(startNew ? { kind: "new" } : { kind: "list" });
   const [tab, setTab] = useState<Tab>("devices");
   const act = useDeviceActions(mode, setMode, setCatalog);
-  const endpoints = useEndpoints(mode.kind === "edit");
   const page = useRef<HTMLElement>(null);
   useFocusWhenShown(page, mode.kind === "list" || catalog === null);
   const { deleting } = act;
@@ -325,7 +298,6 @@ export function DevicePanel({
           <DeviceForm
             catalog={catalog}
             initial={mode.kind === "edit" ? mode.device : undefined}
-            endpoints={endpoints}
             onSubmit={act.save}
             onCancel={() => setMode({ kind: "list" })}
           />,

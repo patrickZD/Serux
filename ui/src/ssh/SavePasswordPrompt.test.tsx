@@ -99,7 +99,7 @@ describe("SavePasswordPrompt (DESIGN.md 4.14.2, AC-154)", () => {
     localStorage.setItem("serux.language", "zh");
     await initI18n({ navigatorLanguages: ["zh-CN"] });
     setup();
-    expect(screen.getByRole("dialog", { name: "要保存 root@192.168.1.10 的口令吗？" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "要保存 root@192.168.1.10 的密码吗？" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "不保存" })).toBeTruthy();
   });
 });

@@ -11,7 +11,13 @@ import { DevicePanel } from "./DevicePanel";
  * backdrop like New session and Settings, moved by its header, closed by
  * Escape. The terminals and the AI panel stay as they are behind it.
  */
-export function DeviceModal({ startNew, onClose }: { startNew: boolean; onClose: () => void }) {
+export function DeviceModal({
+  startNew,
+  onClose,
+}: {
+  startNew: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const drag = useDraggable<HTMLDivElement>();
   return (

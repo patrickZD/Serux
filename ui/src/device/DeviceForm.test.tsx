@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Catalog, DeviceView, TagView } from "../device/api";
-import type { EndpointView } from "../settings/endpointsApi";
 import { initI18n } from "../i18n";
 import { DeviceForm } from "./DeviceForm";
 
@@ -348,32 +347,11 @@ describe("DeviceForm header (figure 8)", () => {
     expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("ai");
   });
 
-  // DESIGN.md F-DEV-07 (2026-11-24): the window sets only the endpoint. The
-  // stored redaction fields go back as they came, so a save neither wipes them
-  // nor reports a redaction change.
-  const lab = { id: "lab", name: "Lab", location: "private", isDefault: false } as EndpointView;
-  const stored = { ...thor, customTerms: ["falcon"], redactionOff: ["auth_header"] };
-
-  it("sends the stored redaction fields back untouched with the chosen endpoint", async () => {
-    const onSubmit = vi.fn().mockResolvedValue(undefined);
-    render(
-      <DeviceForm catalog={catalog} initial={stored} endpoints={[lab]} onSubmit={onSubmit} onCancel={() => {}} />,
-    );
-
-    expect(screen.getByRole("group", { name: "AI egress" })).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Endpoint"));
-    fireEvent.mouseDown(screen.getByRole("option", { name: "Lab" }));
-    fireEvent.click(save());
-
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
-    expect(onSubmit.mock.calls[0]?.[0].ai).toEqual({
-      endpoint: "lab",
-      redactionOff: ["auth_header"],
-      customTerms: ["falcon"],
-    });
-  });
+  // The "AI egress" section was removed (2026-12-11 review decision); the endpoint is kept as
+  // the device's existing value, unchanged by the form.
 
   it("offers no redaction switches and no custom words when editing", () => {
+    const stored = { ...thor, customTerms: ["falcon"], redactionOff: ["auth_header"] };
     render(<DeviceForm catalog={catalog} initial={stored} onSubmit={vi.fn()} onCancel={() => {}} />);
 
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);

@@ -18,10 +18,11 @@ const rules = (selector: string): string => {
 };
 
 describe("settings dialog centering", () => {
+  // Updated after style change: uppercase + letter-spacing removed, size 11→13.
   it("section headers are refined group labels", () => {
     const h3 = rules(".srx-set__main h3");
-    expect(h3).toMatch(/text-transform:\s*uppercase/);
-    expect(h3).toMatch(/letter-spacing/);
-    expect(h3).toMatch(/font-size:\s*11/);
+    expect(h3).toMatch(/font-size:\s*13/);
+    expect(h3).toMatch(/font-weight:\s*600/);
+    expect(h3).toMatch(/color:\s*var\(--srx-fg-muted\)/);
   });
 });

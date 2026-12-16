@@ -166,7 +166,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
     ["File", 2],
     ["Edit", 1],
     ["View", 3],
-    ["Session", 2],
+    ["Session", 1],
     ["Device", 0],
     ["Tools", 0],
     ["Help", 1],
@@ -185,7 +185,7 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
 
     fireEvent.keyDown(menu, { key: "ArrowDown" });
 
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Settings…");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Settings");
   });
 
   it("turns a menu title blue on hover, as the prototype does (.menubar .m:hover)", () => {
@@ -362,8 +362,8 @@ describe("MenuBar (DESIGN.md 3.1.1)", () => {
 
   it("lists the items of every menu in the order of DESIGN.md 3.1.1", () => {
     const want: Record<string, string[]> = {
-      File: ["Export session log…", "Settings…", "Exit"],
-      Edit: ["Copy", "Paste", "Find…"],
+      File: ["Export session log", "Settings", "Exit"],
+      Edit: ["Copy", "Paste", "Find"],
       View: ["Device bar", "AI sidebar", "Text view", "HEX view", "Encoding: UTF-8", "Encoding: GBK", "Show timestamps"],
       Device: ["New device", "Device manager"],
       Tools: ["Command palette"],

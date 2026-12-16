@@ -91,6 +91,13 @@
   border-radius: 5px;
 }
 
+/* The field has its own eye; hide the one WebView2 draws so only one shows. */
+.srx-ssh__secret input::-ms-reveal,
+.srx-ssh__secret input::-ms-clear,
+.srx-ssh__secret input::-webkit-credentials-auto-fill-button {
+  display: none;
+}
+
 .srx-ssh__key {
   display: flex;
   align-items: center;

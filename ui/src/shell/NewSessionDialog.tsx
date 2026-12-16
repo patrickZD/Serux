@@ -100,8 +100,11 @@ export function NewSessionDialog({
   onPick,
   onOpenLocal,
   onClose,
+  startWithLocal = false,
 }: {
   localItems: readonly LaunchItemView[];
+  /** Open with the list of shells already showing: the entry that is about a local terminal. */
+  startWithLocal?: boolean;
   onPick: (kind: NewSessionKind) => void;
   /** Open the shell `id`. A rejection is shown here; success is the caller's to close on. */
   onOpenLocal: (id: string) => Promise<void>;
@@ -114,9 +117,11 @@ export function NewSessionDialog({
   const firstShell = useRef<HTMLButtonElement | null>(null);
   const noShell = localItems.length === 0;
   const [initial] = useState(() =>
-    Math.max(0, CHOICES.findIndex((c) => c.kind === lastKind && !(c.kind === "local" && noShell))),
+    startWithLocal && !noShell
+      ? CHOICES.findIndex((c) => c.kind === "local")
+      : Math.max(0, CHOICES.findIndex((c) => c.kind === lastKind && !(c.kind === "local" && noShell))),
   );
-  const [listing, setListing] = useState(false);
+  const [listing, setListing] = useState(startWithLocal && !noShell);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 

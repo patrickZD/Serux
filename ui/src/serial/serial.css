@@ -15,7 +15,7 @@
   display: grid;
   grid-template-columns: 90px 1fr;
   width: 100%;
-  padding: 6px 10px;
+  padding: 6px 10px 6px 8px;
   align-items: center;
   cursor: pointer;
   border-bottom: 1px solid var(--srx-line);
@@ -32,12 +32,23 @@
   cursor: default;
 }
 
+/* Scheme A rows: hover tint, and a stronger tint with a 2px accent bar for the chosen port. */
+.srx-nf__port:not(.srx-nf__port--head) {
+  border-left: 2px solid transparent;
+  transition: background-color 120ms ease-out;
+}
+
+.srx-nf__port:not(.srx-nf__port--head):hover {
+  background: var(--srx-hover-bg);
+}
+
 .srx-nf__port[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-selected-bg);
+  border-left-color: var(--srx-accent-primary);
 }
 
 .srx-nf__port:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
   outline-offset: -1px;
 }
 

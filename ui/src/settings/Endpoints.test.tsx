@@ -478,7 +478,7 @@ describe("delete, default and test", () => {
     setup([view(), lab()], { test });
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
     fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
-    await within(row("Lab vLLM")).findByRole("button", { name: "Testing…" });
+    await within(row("Lab vLLM")).findByRole("button", { name: "Testing" });
 
     act(() => on({ kind: "text", text: "po" }));
 
@@ -493,7 +493,7 @@ describe("delete, default and test", () => {
     setup([view(), lab()], { test });
     const labRow = within(await screen.findByRole("listitem", { name: "Lab vLLM" }));
     fireEvent.click(labRow.getByRole("button", { name: "Test connection" }));
-    const busy = await within(row("Lab vLLM")).findByRole("button", { name: "Testing…" });
+    const busy = await within(row("Lab vLLM")).findByRole("button", { name: "Testing" });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
     finish();
     await waitFor(() => expect(within(row("Lab vLLM")).getByRole("button", { name: "Test connection" })).toBeTruthy());

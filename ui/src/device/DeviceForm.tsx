@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../theme/Icon";
 import { SuggestInput } from "../theme/SuggestInput";
 
-import type { EndpointView } from "../settings/endpointsApi";
 import { TagPicker } from "../tags/TagPicker";
 import { TagPill } from "../tags/TagPill";
 import type {
@@ -17,7 +16,6 @@ import type {
   TagView,
 } from "./api";
 import { useDraggable } from "../theme/useDraggable";
-import { AiEgress } from "./AiEgress";
 import { SavedLogins, type SavedLoginsApi } from "./SavedLogins";
 import { SavedPasswords, type SavedPasswordsApi } from "./SavedPasswords";
 
@@ -124,7 +122,6 @@ function TagField({
 export function DeviceForm({
   catalog,
   initial,
-  endpoints = [],
   savedPasswordsApi,
   savedLoginsApi,
   onSubmit,
@@ -132,8 +129,6 @@ export function DeviceForm({
 }: {
   catalog: Catalog;
   initial?: DeviceView;
-  /** Endpoints to choose from in the AI egress section (edit only). */
-  endpoints?: EndpointView[];
   /** Where the saved SSH passwords come from (edit only). Tests put in their own. */
   savedPasswordsApi?: SavedPasswordsApi;
   savedLoginsApi?: SavedLoginsApi;
@@ -149,7 +144,8 @@ export function DeviceForm({
     initial?.softwareVersion ?? "",
   );
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
-  const [endpoint, setEndpoint] = useState<string | null>(initial?.endpoint ?? null);
+  // The endpoint stays at its stored value; the "AI 外发" UI was removed (2026-12-11).
+  const [endpoint] = useState<string | null>(initial?.endpoint ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A light hint only: the backend has no uniqueness rule, so saving is never blocked.
@@ -263,9 +259,6 @@ export function DeviceForm({
             <TagField catalog={catalog} tags={tags} onChange={setTags} />
           </div>
 
-          {initial !== undefined && (
-            <AiEgress endpoint={endpoint} endpoints={endpoints} onChange={setEndpoint} />
-          )}
           {initial !== undefined && (
             <SavedPasswords deviceId={initial.id} api={savedPasswordsApi} />
           )}

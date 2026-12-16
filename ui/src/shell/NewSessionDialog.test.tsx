@@ -33,6 +33,31 @@ function setup(over: { items?: readonly LaunchItemView[]; open?: (id: string) =>
   return { onPick, onClose, onOpenLocal };
 }
 
+describe("NewSessionDialog opened on the local list", () => {
+  const mount = (items: readonly LaunchItemView[]) =>
+    render(
+      <NewSessionDialog
+        localItems={items}
+        startWithLocal
+        onPick={vi.fn()}
+        onOpenLocal={() => Promise.resolve()}
+        onClose={vi.fn()}
+      />,
+    );
+
+  it("shows the shells at once and puts the focus on the first one", () => {
+    mount([PWSH, CMD, WSL]);
+    const list = screen.getByRole("list", { name: "Shells on this computer" });
+    expect(within(list).getAllByRole("button")).toHaveLength(3);
+    expect(document.activeElement).toBe(within(list).getAllByRole("button")[0]);
+  });
+
+  it("stays on the three cards when this computer has no shell", () => {
+    mount([]);
+    expect(screen.queryByRole("list", { name: "Shells on this computer" })).toBeNull();
+  });
+});
+
 const card = (name: RegExp) => screen.getByRole("button", { name });
 const key = (k: string, mods: Partial<KeyboardEventInit> = {}) =>
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: k, ...mods });

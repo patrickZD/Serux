@@ -61,12 +61,14 @@
 }
 
 /* New device and the close button, pushed to the right end of the header row
-   (DESIGN.md 3.7, 2026-11-24). The close button stays there on the tag tab too. */
+   (DESIGN.md 3.7, 2026-11-24). The close button stays there on the tag tab too.
+   Negative margin pulls the close button closer to the card edge. */
 .srx-panel__end {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  margin-right: -12px;
 }
 
 .srx-panel__primary {
@@ -272,7 +274,8 @@
 .srx-saved__del:hover,
 .srx-saved__del:focus-visible {
   outline: none;
-  border-color: var(--srx-risk-r3);
+  color: var(--srx-risk-r3);
+  background: color-mix(in srgb, var(--srx-risk-r3) 8%, transparent);
 }
 
 /* The device manager window (AC-183): a card in the middle, scrolling inside itself. */

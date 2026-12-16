@@ -82,7 +82,7 @@ describe("Storage usage", () => {
   it("shows nothing but a wait mark while it is being counted", () => {
     setup({ readUsage: vi.fn(() => new Promise<UsageView>(() => {})) });
 
-    expect(screen.getByText("Counting…")).toBeTruthy();
+    expect(screen.getByText("Counting")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Clean up now" })).toBeNull();
   });
 

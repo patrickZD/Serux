@@ -109,10 +109,8 @@
 
 .srx-set__main h3 {
   margin: 24px 0 10px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--srx-fg-muted);
 }
 
@@ -157,7 +155,8 @@
 .srx-set__path,
 .srx-set__num {
   padding: 4px 8px;
-  font: 12px/1.5 monospace;
+  /* The UI font, as the text around it; the path is not a column of aligned code. */
+  font: inherit;
   color: var(--srx-fg-primary);
   background: var(--srx-bg-base);
   border: 1px solid var(--srx-line);

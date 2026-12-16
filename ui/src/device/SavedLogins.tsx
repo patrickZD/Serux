@@ -55,9 +55,7 @@ export function SavedLogins({ deviceId, api = LIVE_API }: { deviceId: string; ap
       </div>
       {loaded.kind === "loading" && <p className="srx-nf__hint">{t("savedPasswords.loading")}</p>}
       {loaded.kind === "failed" && <p role="alert">{t("savedPasswords.listFailed")}</p>}
-      {loaded.kind === "ready" && loaded.rows.length === 0 && (
-        <p className="srx-nf__hint">{t("savedLogins.none")}</p>
-      )}
+      {/* Empty list: show nothing (no "none saved" text). */}
       {loaded.kind === "ready" && loaded.rows.length > 0 && (
         <ul className="srx-saved">
           {loaded.rows.map((row) => (
