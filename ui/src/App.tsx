@@ -17,6 +17,7 @@ import { useRevealOnWaiting } from "./ai/useRevealOnWaiting";
 import { conversationResume, liveAiApi, type ConvKey } from "./ai/api";
 import { createConversationStore, tabMarks } from "./ai/conversationStore";
 import { DeviceModal } from "./device/DeviceModal";
+import { ErrorBoundary } from "./shell/ErrorBoundary";
 import { useRecentConversations } from "./shell/useRecentConversations";
 import { needsLanguageChoice } from "./i18n";
 import { exportApi } from "./export/api";
@@ -143,7 +144,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [mirrorReveal, setMirrorReveal] = useState<{ connection: string; callId: string; nonce: number } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   // The session type dialog: open or not, and the control to give the focus back to (DESIGN.md 3.1.17).
-  const [chooser, setChooser] = useState<{ opener: HTMLElement | null } | null>(null);
+  const [chooser, setChooser] = useState<{ opener: HTMLElement | null; local?: boolean } | null>(null);
   const toolNewRef = useRef<HTMLButtonElement>(null);
   const toolDevicesRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -204,6 +205,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   });
   // The device a new serial session starts on, when it was opened from the bar.
   const [dialogDevice, setDialogDevice] = useState<string | undefined>(undefined);
+  // Open the device manager in edit mode for a specific device (T190).
+  // ADR-0071: the bottom panel is fully hidden by default, toggled via Ctrl+`.
+  const [bottomOpen, setBottomOpen] = useState(false);
+  // ADR-0071 D1: the selected local terminal inside the bottom panel.
+  const [localSelected, setLocalSelected] = useState<string | null>(null);
   // Why the dialog opened instead of the last connection (F-SER-11); none when it needs no reason.
   const [dialogNotice, setDialogNotice] = useState<string | undefined>(undefined);
   // What the person last used, from the session records (DESIGN.md 4.14.4).
@@ -223,7 +229,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   const [settingsAt, setSettingsAt] = useState<"endpoints" | "keys" | "search" | undefined>(undefined);
   // Once a session has been open in this window, closing the last one leads to
   // the home page and not back to the first-start welcome (DESIGN.md 3.1.11).
-  const [everOpened, setEverOpened] = useState(false);
+  const [everOpenedState, setEverOpened] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   // 0 shows the device list; a bigger number opens the new-device form, and a new number
@@ -255,20 +261,58 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   useTheme();
 
   const tabsNow = useRef<readonly SessionView[]>([]);
-  const shell = useShell({
-    listSessions,
-    // A serial or SSH tab's conversation ends with its tab (ADR-0062 B5): once the connection
-    // closed, so a tab that stays open keeps it. The record stays in the history.
-    closeSession: async (connectionId) => {
+  // A serial or SSH tab's conversation ends with its tab (ADR-0062 B5): once the
+  // connection closed, so does the conversation. A tab that stays open keeps it.
+  // The record stays in the history. Every path that closes a connection uses this,
+  // not the bare `closeSession`: a hub tab left holding its conversation made a later
+  // resume of that conversation answer "open in another tab" with nothing open.
+  const closeSessionAndChat = useCallback(
+    async (connectionId: string) => {
       const key = aiConversationKey(tabsNow.current.find((x) => x.connectionId === connectionId));
       await closeSession(connectionId);
       if (key !== null) {
         void aiStore.close(key);
       }
     },
+    [aiStore],
+  );
+  const shell = useShell({
+    listSessions,
+    closeSession: closeSessionAndChat,
     onConnectionState,
   });
   tabsNow.current = shell.tabs;
+
+  // ADR-0071: local terminals always go in the bottom panel (like Cursor).
+  const localTabs = shell.tabs.filter((t) => t.kind === "local");
+  const deviceTabs = shell.tabs.filter((t) => t.kind !== "local");
+
+  // ADR-0071 D1: keep localSelected in sync — if the selected local tab is gone, pick another.
+  // The effect updates the backing state; the derived value below is what the JSX reads,
+  // so the render never sees a stale selection (avoids a one-frame flash on tab close).
+  useEffect(() => {
+    if (localSelected !== null && !localTabs.some((t) => t.connectionId === localSelected)) {
+      setLocalSelected(localTabs[0]?.connectionId ?? null);
+    }
+  }, [localTabs, localSelected]);
+
+  // Derived: the effective local tab ID, valid for this render even when the
+  // backing state hasn't caught up yet (the effect above fires one frame later).
+  const activeLocalId = useMemo(() => {
+    if (localSelected !== null && localTabs.some((t) => t.connectionId === localSelected)) {
+      return localSelected;
+    }
+    return localTabs[0]?.connectionId ?? null;
+  }, [localTabs, localSelected]);
+
+  // ADR-0071: close the bottom panel when the last local terminal is removed,
+  // so the next toggle starts from a clean hidden state.
+  useEffect(() => {
+    if (localTabs.length === 0 && bottomOpen) {
+      setBottomOpen(false);
+    }
+  }, [localTabs.length, bottomOpen]);
+
   // Text or HEX, the encoding and the time column, per connection (DESIGN.md 3.1.15).
   const viewPrefs = useViewPrefs();
   const prefsOfRef = useRef(viewPrefs.prefsOf);
@@ -280,6 +324,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       setEverOpened(true);
     }
   }, [shell.tabs.length]);
+  // Derived in the same render as the tab: setting it only from the effect left one commit
+  // where Welcome still showed next to the new bottom panel, then swapped to Home (a flash).
+  const everOpened = everOpenedState || shell.tabs.length > 0;
   const config = useSettings(settingsApi);
   // The what's-new pages wait for the settings file and for the language and theme questions.
   const firstRunPending = (!languageDone && needsLanguageChoice()) || (!themeDone && needsThemeChoice());
@@ -487,6 +534,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
   // record: the tab is the whole of it.
   const openLocalFrom = async (itemId: string, replacing?: string) => {
     const opened = await openLocalShell(itemId);
+    // ADR-0071: local terminals always open in the bottom panel.
+    setLocalSelected(opened.connectionId);
+    setBottomOpen(true);
     connected(
       opened,
       {
@@ -514,7 +564,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     } catch (reason) {
       return localFailureWords(asOpenFailure(reason).kind, t);
     }
-    await closeSession(tab.connectionId).catch(() => undefined);
+    await closeSessionAndChat(tab.connectionId).catch(() => undefined);
     return null;
   };
   // An entry that has no list of its own opens the first shell. A failure is told on
@@ -530,6 +580,16 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     } catch (reason) {
       setRecentNotice(localFailureWords(asOpenFailure(reason).kind, t));
     }
+  };
+  // The Welcome and Home cards: with more than one shell on this computer the person picks
+  // one in the new-session dialog (list already open); with one, it opens at once.
+  const openLocalEntry = async () => {
+    const items = launch.items.length > 0 ? launch.items : await launch.refresh();
+    if (items.length > 1) {
+      setChooser((c) => c ?? { opener: null, local: true });
+      return;
+    }
+    await openFirstLocal();
   };
 
   // Double-click on a device in the bar: reopen its last serial connection with
@@ -732,7 +792,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       {
         listPorts,
         lastSerial,
-        closeSession,
+        closeSession: closeSessionAndChat,
         open: async (form) => {
           await openSerialFrom(form);
           setReopened((r) => ({ ...r, [connectionId]: (r[connectionId] ?? 0) + 1 }));
@@ -789,6 +849,19 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     "palette.open": openPalette,
     "device.toggle_sidebar": () => setBarCollapsed((c) => !c),
     "ai.toggle_sidebar": () => setAiCollapsed((c) => !c),
+    "view.toggle_bottom": () => {
+      if (bottomOpen) {
+        setBottomOpen(false);
+        return;
+      }
+      // ADR-0071: when opening and no local terminal exists, start the default shell first.
+      if (localTabs.length === 0) {
+        void openFirstLocal();
+        // openFirstLocal calls openLocalFrom which sets bottomOpen=true after the shell starts.
+      } else {
+        setBottomOpen(true);
+      }
+    },
     "session.new": openChooserFromKey,
     "terminal.next_tab": nextTab,
     "terminal.close_tab": () => {
@@ -894,6 +967,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     ...(whatsNewFor(whatsNewVersion) === undefined ? {} : { "help.whats-new": whatsNew.show }),
     "view.sidebar": () => setBarCollapsed((c) => !c),
     "view.ai-sidebar": () => setAiCollapsed((c) => !c),
+    "view.bottom-panel": () => setBottomOpen((o) => !o),
     "view.timeline": () => (selectedTab === undefined ? undefined : openTimeline()),
     // Palette entries (T65). Without a selection or a running turn they do nothing, like the keys.
     "ai.ask-selection": () => void shownTerminal()?.ask(),
@@ -946,7 +1020,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       <DeviceBar
         devices={catalog?.devices ?? EMPTY_CATALOG.devices}
         tags={catalog?.tags ?? EMPTY_CATALOG.tags}
-        connections={shell.tabs}
+        connections={deviceTabs}
         selectedConnectionId={shell.selected}
         collapsed={barCollapsed}
         onToggle={() => setBarCollapsed((c) => !c)}
@@ -960,7 +1034,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       {paneLayout.devbar !== null && <Splitter {...paneLayout.devbar} label={t("shell.resizeDeviceBar")} />}
       <div className="srx-shell__main">
         <TabBar
-          tabs={shell.tabs}
+          tabs={deviceTabs}
           selected={shell.selected}
           onSelect={selectConnection}
           onMove={shell.move}
@@ -972,16 +1046,18 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         {recentNotice !== null && <p role="alert">{recentNotice}</p>}
         {/* Every open terminal stays mounted and only the shown one is visible, so
             switching tabs or opening the device list never closes and reopens a
-            session. The timeline hides all terminals when selected. */}
-        {shell.tabs.map((tab) => {
+            session. The timeline hides all terminals when selected.
+            ADR-0071: local terminals always live in the bottom panel. */}
+        {deviceTabs.map((tab) => {
           const tabHidden = timelineOpen || tab.connectionId !== shell.selected;
           const ended = tab.status === "disconnected" || tab.status === "error";
+          const isLocal = false;
           return (
           <div
             key={tab.connectionId}
             className="srx-shell__pane"
             hidden={tabHidden}
-            onKeyDownCapture={ended ? endedKeys(tab.connectionId, tab.kind === "local") : undefined}
+            onKeyDownCapture={ended ? endedKeys(tab.connectionId, isLocal) : undefined}
           >
             <div className="srx-shell__term">
             <TerminalPanel
@@ -1001,33 +1077,67 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
                   termCommands.current[tab.connectionId] = c;
                 }
               }}
-              onReference={refs.add}
-              localLabel={tab.kind === "local" ? tab.name : undefined}
+              onReference={isLocal ? undefined : refs.add}
               jumpTo={refs.jump?.connection === tab.connectionId ? refs.jump : null}
-              inlineChat={inlineChat}
+              inlineChat={isLocal ? undefined : inlineChat}
             />
             </div>
-            {tab.kind === "ssh" && (
+            {!isLocal && tab.connectionId === shell.selected && (
               <BottomPanel
                 connectionId={tab.connectionId}
+                tabKind={tab.kind}
                 store={aiStore}
                 api={liveMirrorApi}
                 onStop={() => void stopAiTurn.current?.()}
                 reveal={mirrorReveal?.connection === tab.connectionId ? mirrorReveal : null}
+                open={bottomOpen}
+                onOpenChange={setBottomOpen}
+                localShellLabel={localTabs.find((lt) => lt.connectionId === activeLocalId)?.name}
+                launchItems={launch.items}
+                onNewLocal={(itemId) => void openLocalFrom(itemId)}
+                onKillLocal={activeLocalId !== null ? () => void closing.request(activeLocalId) : undefined}
+                localTerminals={localTabs.map((lt) => ({ id: lt.connectionId, name: lt.name, active: lt.connectionId === activeLocalId }))}
+                onSelectLocal={setLocalSelected}
+                localContent={
+                  localTabs.length > 0 ? (
+                    <div className="srx-bottom__locals">
+                      {localTabs.map((lt) => {
+                        const ltEnded = lt.status === "disconnected" || lt.status === "error";
+                        const ltActive = lt.connectionId === activeLocalId;
+                        return (
+                          <div key={lt.connectionId} className="srx-bottom__local-pane" hidden={!ltActive}
+                            onKeyDownCapture={ltEnded ? endedKeys(lt.connectionId, true) : undefined}
+                          >
+                            <TerminalPanel
+                              key={`${lt.connectionId}#${reopened[lt.connectionId] ?? 0}`}
+                              connectionId={lt.connectionId}
+                              scrollbackLines={config.settings.scrollbackLines}
+                              fontSize={config.settings.fontSize}
+                              fontFamily={config.settings.fontFamily}
+                              attach={take(lt.connectionId)}
+                              view={viewPrefs.prefsOf(lt.connectionId).view}
+                              showTimes={viewPrefs.prefsOf(lt.connectionId).showTimes}
+                            />
+                            {ltEnded && (
+                              <LocalEnded
+                                exitCode={lt.exitCode ?? null}
+                                busy={reconnect.busy.has(lt.connectionId)}
+                                failure={reconnect.failures[lt.connectionId] ?? null}
+                                onRestart={() => reconnect.run(lt.connectionId)}
+                                onClose={() => void closing.request(lt.connectionId)}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : undefined
+                }
               />
             )}
-            {ended && tab.kind === "local" && (
-              <LocalEnded
-                exitCode={tab.exitCode ?? null}
-                busy={reconnect.busy.has(tab.connectionId)}
-                failure={reconnect.failures[tab.connectionId] ?? null}
-                onRestart={() => reconnect.run(tab.connectionId)}
-                onClose={() => void closing.request(tab.connectionId)}
-              />
-            )}
-            {ended && tab.kind !== "local" && (
+            {ended && (
               <SessionEnded
-                kind={tab.kind}
+                kind={tab.kind as "serial" | "ssh"}
                 reason={tab.reason}
                 busy={reconnect.busy.has(tab.connectionId)}
                 failure={reconnect.failures[tab.connectionId] ?? null}
@@ -1056,7 +1166,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
           />
         )}
-        {shell.loaded && shell.tabs.length === 0 && (everOpened || config.settings.skipWelcome) && (
+        {shell.loaded && deviceTabs.length === 0 && (everOpened || config.settings.skipWelcome) && (
           <Home
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -1073,7 +1183,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
-            onLocal={() => void openFirstLocal()}
+            onLocal={() => void openLocalEntry()}
             localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
             onOpenDevice={(deviceId) => {
@@ -1082,7 +1192,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             }}
           />
         )}
-        {shell.loaded && shell.tabs.length === 0 && !everOpened && !config.settings.skipWelcome && (
+        {shell.loaded && deviceTabs.length === 0 && !everOpened && !config.settings.skipWelcome && (
           <Welcome
             version={pkg.version}
             recent={recent.map((r) => ({
@@ -1095,7 +1205,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             error={shell.loadError === null ? null : t("shell.loadFailed")}
             onSerial={() => openDialog("serial")}
             onSsh={() => openDialog("ssh")}
-            onLocal={() => void openFirstLocal()}
+            onLocal={() => void openLocalEntry()}
             localAvailable={launch.items.length > 0}
             onOpenRecent={openRecent}
             onAllSessions={menuActions["tools.palette"]}
@@ -1103,6 +1213,62 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             onAllConversations={menuActions["tools.palette"]}
             skipWelcome={config.settings.skipWelcome}
             onSkipWelcomeChange={(skip) => config.update({ skipWelcome: skip })}
+          />
+        )}
+        {/* ADR-0071: standalone bottom panel when no device tab is selected.
+            When a device tab IS selected, the panel inside its pane handles it.
+            Only render when there are local terminals to show. */}
+        {(selectedTab === undefined || selectedTab.kind === "local") && localTabs.length > 0 && (
+          <BottomPanel
+            standalone
+            connectionId={null}
+            tabKind={null}
+            store={aiStore}
+            api={liveMirrorApi}
+            onStop={() => void stopAiTurn.current?.()}
+            open={bottomOpen}
+            onOpenChange={setBottomOpen}
+            localShellLabel={localTabs.find((lt) => lt.connectionId === activeLocalId)?.name}
+            launchItems={launch.items}
+            onNewLocal={(itemId) => void openLocalFrom(itemId)}
+            onKillLocal={activeLocalId !== null ? () => void closing.request(activeLocalId) : undefined}
+            localTerminals={localTabs.map((lt) => ({ id: lt.connectionId, name: lt.name, active: lt.connectionId === activeLocalId }))}
+            onSelectLocal={setLocalSelected}
+            localContent={
+              localTabs.length > 0 ? (
+                <div className="srx-bottom__locals">
+                  {localTabs.map((lt) => {
+                    const ltEnded = lt.status === "disconnected" || lt.status === "error";
+                    const ltActive = lt.connectionId === activeLocalId;
+                    return (
+                      <div key={lt.connectionId} className="srx-bottom__local-pane" hidden={!ltActive}
+                        onKeyDownCapture={ltEnded ? endedKeys(lt.connectionId, true) : undefined}
+                      >
+                        <TerminalPanel
+                          key={`${lt.connectionId}#${reopened[lt.connectionId] ?? 0}`}
+                          connectionId={lt.connectionId}
+                          scrollbackLines={config.settings.scrollbackLines}
+                          fontSize={config.settings.fontSize}
+                          fontFamily={config.settings.fontFamily}
+                          attach={take(lt.connectionId)}
+                          view={viewPrefs.prefsOf(lt.connectionId).view}
+                          showTimes={viewPrefs.prefsOf(lt.connectionId).showTimes}
+                        />
+                        {ltEnded && (
+                          <LocalEnded
+                            exitCode={lt.exitCode ?? null}
+                            busy={reconnect.busy.has(lt.connectionId)}
+                            failure={reconnect.failures[lt.connectionId] ?? null}
+                            onRestart={() => reconnect.run(lt.connectionId)}
+                            onClose={() => void closing.request(lt.connectionId)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : undefined
+            }
           />
         )}
         {devicesOpen && (
@@ -1128,44 +1294,47 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       </div>
       {paneLayout.ai !== null && <Splitter {...paneLayout.ai} label={t("shell.resizeAiSidebar")} />}
       {aiShown && (
-        <AiPanel
-          api={liveAiApi}
-          store={aiStore}
-          convKey={shownKey}
-          device={aiDeviceOf(selectedTab)}
-          modeApi={liveModeApi}
-          mode={permission.mode}
-          onMode={permission.choose}
-          connectionId={shell.selected}
-          deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
-          onRememberEndpoint={rememberEndpoint}
-          deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
-          connectionName={(id) => shell.tabs.find((tab) => tab.connectionId === id)?.name ?? null}
-          connectionOpen={aiConnectionOpen(shell.tabs, shell.selected)}
-          endpointsVersion={endpointsVersion}
-          collapsed={aiCollapsed}
-          onToggle={() => setAiCollapsed((c) => !c)}
-          onJumpReference={refs.goTo}
-          onJumpTerminal={refs.goToText}
-          onViewMirror={
-            selectedTab?.kind === "ssh"
-              ? (connection, callId) => setMirrorReveal((was) => ({ connection, callId, nonce: (was?.nonce ?? 0) + 1 }))
-              : undefined
-          }
-          onTimeline={selectedTab === undefined ? undefined : openTimeline}
-          focusInput={refs.focusInput}
-          onFocusDone={refs.focusDone}
-          registerStop={registerStop}
-          onOpenSettings={() => {
-            setSettingsAt("endpoints");
-            setSettingsOpen(true);
-          }}
-        />
+        <ErrorBoundary name="ai-panel" panelClass="srx-ai">
+          <AiPanel
+            api={liveAiApi}
+            store={aiStore}
+            convKey={shownKey}
+            device={aiDeviceOf(selectedTab)}
+            modeApi={liveModeApi}
+            mode={permission.mode}
+            onMode={permission.choose}
+            connectionId={shell.selected}
+            deviceEndpoint={catalog?.devices.find((d) => d.id === selectedTab?.deviceId)?.endpoint ?? null}
+            onRememberEndpoint={rememberEndpoint}
+            deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
+            connectionName={(id) => shell.tabs.find((tab) => tab.connectionId === id)?.name ?? null}
+            connectionOpen={aiConnectionOpen(shell.tabs, shell.selected)}
+            endpointsVersion={endpointsVersion}
+            collapsed={aiCollapsed}
+            onToggle={() => setAiCollapsed((c) => !c)}
+            onJumpReference={refs.goTo}
+            onJumpTerminal={refs.goToText}
+            onViewMirror={
+              selectedTab?.kind === "ssh"
+                ? (connection, callId) => setMirrorReveal((was) => ({ connection, callId, nonce: (was?.nonce ?? 0) + 1 }))
+                : undefined
+            }
+            onTimeline={selectedTab === undefined ? undefined : openTimeline}
+            focusInput={refs.focusInput}
+            onFocusDone={refs.focusDone}
+            registerStop={registerStop}
+            onOpenSettings={() => {
+              setSettingsAt("endpoints");
+              setSettingsOpen(true);
+            }}
+          />
+        </ErrorBoundary>
       )}
       </div>
       {chooser !== null && (
         <NewSessionDialog
           localItems={launch.items}
+          startWithLocal={chooser.local === true}
           onPick={pickSessionKind}
           onOpenLocal={openLocalFromChooser}
           onClose={closeChooser}

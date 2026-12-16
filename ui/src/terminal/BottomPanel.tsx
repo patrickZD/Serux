@@ -58,6 +58,11 @@ export interface BottomPanelProps {
   onOpenChange: (next: boolean) => void;
   /** Content rendered on the "本机终端" page (ADR-0071 D1). */
   localContent?: ReactNode;
+  /**
+   * When true no device terminal sits above the panel. It keeps the same height as
+   * under a device terminal and is pushed to the bottom of the column, above the status bar.
+   */
+  standalone?: boolean;
   // --- ADR-0071 D2: dock controls for the local terminal page ---
   /** Display name of the currently selected local shell (e.g. "PowerShell 7"). */
   localShellLabel?: string;
@@ -94,6 +99,7 @@ export function BottomPanel({
   open,
   onOpenChange,
   localContent,
+  standalone = false,
   localShellLabel,
   launchItems,
   onNewLocal,
@@ -185,7 +191,11 @@ export function BottomPanel({
         </div>
       )}
       {open && (
-        <section className="srx-bottom" aria-label={t("bottom.title")}>
+        <section
+          className="srx-bottom"
+          aria-label={t("bottom.title")}
+          style={standalone ? { marginTop: "auto" } : undefined}
+        >
           <Splitter
             value={height}
             min={BOTTOM_RANGE.min}
