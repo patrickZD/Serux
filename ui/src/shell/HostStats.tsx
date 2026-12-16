@@ -44,7 +44,7 @@ export function HostStats() {
     return null;
   }
   return (
-    <div className="srx-host" role="group" aria-label={t("shell.host.title")} title={t("shell.host.title")}>
+    <div className="srx-host" role="group" aria-label={t("shell.host.title")}>
       {cpuPercent !== null && <Item kind="cpu" icon="cpu" label={t("shell.host.cpu")} percent={cpuPercent} />}
       {gpuPercent !== null && <Item kind="gpu" icon="gpu" label={t("shell.host.gpu")} percent={gpuPercent} />}
       {memoryPercent !== null && (

@@ -113,7 +113,7 @@ describe("ExportDialog listing", () => {
   it("shows a wait mark while it reads", () => {
     setup({ list: vi.fn(() => new Promise<ExportSession[]>(() => {})) });
 
-    expect(screen.getByText("Loading sessions…")).toBeTruthy();
+    expect(screen.getByText("Loading sessions")).toBeTruthy();
   });
 
   it("reads the list once, not on every redraw", async () => {
@@ -176,13 +176,13 @@ describe("ExportDialog session choice", () => {
     setup();
     await screen.findByText("Thor board");
 
-    expect(screen.getByRole("button", { name: "Text log of 10.0.0.5…" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Text log of COM5…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Text log of 10.0.0.5" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Text log of COM5" })).toBeNull();
 
     fireEvent.click(screen.getAllByRole("radio")[1] as HTMLElement);
 
-    expect(screen.getByRole("button", { name: "Text log of COM5…" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Text log of 10.0.0.5…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Text log of COM5" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Text log of 10.0.0.5" })).toBeNull();
   });
 
   it("warns that a session still being recorded is exported as it is now", async () => {
@@ -202,12 +202,12 @@ describe("ExportDialog session choice", () => {
     setup({ list: vi.fn(async () => [session({ connections: [] })]) });
 
     expect(await screen.findByText("This session has no connection record.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copy the whole session folder…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy the whole session folder" })).toBeTruthy();
   });
 });
 
 describe("ExportDialog text log", () => {
-  const logButton = () => screen.getByRole("button", { name: "Text log of 10.0.0.5…" });
+  const logButton = () => screen.getByRole("button", { name: "Text log of 10.0.0.5" });
 
   it("asks for the session, the connection and the default file name, and nothing like a path", async () => {
     const p = setup();
@@ -281,7 +281,7 @@ describe("ExportDialog text log", () => {
     fireEvent.click(logButton());
 
     expect((logButton() as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Copy the whole session folder…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Copy the whole session folder" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => finish(logDone()));
     expect(p.api.textLog).toHaveBeenCalledTimes(1);
   });
@@ -315,7 +315,7 @@ describe("ExportDialog text log", () => {
 });
 
 describe("ExportDialog session folder", () => {
-  const folderButton = () => screen.getByRole("button", { name: "Copy the whole session folder…" });
+  const folderButton = () => screen.getByRole("button", { name: "Copy the whole session folder" });
 
   it("asks for the session only", async () => {
     const p = setup();

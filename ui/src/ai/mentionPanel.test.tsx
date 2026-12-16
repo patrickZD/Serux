@@ -199,7 +199,7 @@ describe("the @ menu: keys", () => {
     type("@");
     fireEvent.click((await screen.findAllByRole("option"))[1] as HTMLElement);
 
-    expect(optionTexts()).toEqual(["Last 50 lines", "Last 200 lines", "A time range…"]);
+    expect(optionTexts()).toEqual(["Last 50 lines", "Last 200 lines", "A time range"]);
   });
 });
 
@@ -208,7 +208,7 @@ describe("the @ menu: last N lines", () => {
     await mount();
     await pickConnection();
 
-    expect(optionTexts()).toEqual(["Last 50 lines", "Last 200 lines", "A time range…"]);
+    expect(optionTexts()).toEqual(["Last 50 lines", "Last 200 lines", "A time range"]);
   });
 
   it("makes a card from the end of the record, takes the @ out of the box and leaves the rest", async () => {

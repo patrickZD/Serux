@@ -68,14 +68,17 @@ export function actionMeta(t: TFunction, state: ActionState, item?: ToolItem): A
   if (state === "completed") {
     return { text: `${word} · ${t("ai.action.noExit")}`, tone: stateTone(state) };
   }
-  // A non-zero code is a result, not a fault of the tool: say which code it was.
+  // DESIGN.md 3.5: a non-zero code is a result, not a fault of Serux. The command ran to its
+  // end, so the row says so and names the code, in the caution color. Red stays for a `failed`
+  // without a code (authentication), which Serux could not carry out.
   if (state === "failed" && detail?.exitCode != null) {
-    return { text: `${word} · ${t("ai.action.exitCode", { code: detail.exitCode })}`, tone: stateTone(state) };
+    return { text: `${t("ai.action.ran")} · ${t("ai.action.exitCode", { code: detail.exitCode })}`, tone: "caution" };
   }
   return { text: word, tone: stateTone(state) };
 }
 
-/** The one sentence a screen reader hears when the action ends. */
+/** The one sentence a screen reader hears when the action ends: the same words the row shows. */
 export function actionAnnouncement(t: TFunction, item: ToolItem, state: ActionState): string {
-  return t("ai.action.said", { what: actionLabel(t, item), state: t(`ai.action.state.${state}`) });
+  const shown = actionMeta(t, state, item)?.text ?? t(`ai.action.state.${state}`);
+  return t("ai.action.said", { what: actionLabel(t, item), state: shown });
 }

@@ -19,6 +19,8 @@ const NOT_MOVED: Record<string, string> = {
   "palette/CommandPalette.tsx": "launcher",
   // The what's-new carousel is fixed in the middle (DESIGN.md 3.1.13).
   "shell/WhatsNew.tsx": "fixed carousel",
+  // Help, About is fixed in the middle like the carousel (DESIGN.md 3.1.13).
+  "shell/AboutDialog.tsx": "fixed in the middle",
   // Compact prompts fixed in the centre: they block everything else and close quickly.
   "terminal/PasteGuard.tsx": "compact fixed prompt",
   "ssh/SecureInput.tsx": "compact fixed prompt",

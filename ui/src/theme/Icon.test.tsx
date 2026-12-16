@@ -60,6 +60,23 @@ describe("Icon (DESIGN.md 3.1.14)", () => {
     expect(source).toContain("Copyright (c) 2013-present Cole Bemis");
   });
 
+  it("draws the timeline as staggered bars, unlike the clock and the history arrow", () => {
+    const shapes = SHAPES.timeline;
+
+    expect(shapes.length).toBeGreaterThan(1);
+    expect(shapes.some(([tag]) => tag === "circle")).toBe(false);
+    expect(JSON.stringify(shapes)).not.toBe(JSON.stringify(SHAPES.clock));
+    expect(JSON.stringify(shapes)).not.toBe(JSON.stringify(SHAPES.history));
+  });
+
+  it("uses the timeline icon for the timeline entry points, not the clock", () => {
+    for (const file of ["../ai/AiPanel.tsx", "../timeline/TimelineView.tsx"]) {
+      const source = readFileSync(resolve(__dirname, file), "utf8");
+      expect(source, file).toContain('name="timeline"');
+      expect(source, file).not.toContain('name="clock"');
+    }
+  });
+
   it("is the only place that draws a UI icon: no component keeps hand-drawn paths of its own", () => {
     for (const file of ["../shell/TitleBar.tsx", "../shell/Toolstrip.tsx", "../shell/TabBar.tsx", "../shell/DeviceBar.tsx"]) {
       const source = readFileSync(resolve(__dirname, file), "utf8");

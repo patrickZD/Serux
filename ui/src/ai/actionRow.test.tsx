@@ -58,7 +58,7 @@ describe("action rows", () => {
 
   it("says the state on the right for every other ending", () => {
     view([command({ result: ran("failed", "退出码：2") })]);
-    expect(screen.getByText("失败 · 退出码 2")).toBeTruthy();
+    expect(screen.getByText("已执行 · 退出码 2")).toBeTruthy();
     expect(document.querySelector(".srx-ai__stp-ok")).toBeNull();
   });
 
@@ -115,9 +115,19 @@ describe("action rows", () => {
     expect(screen.getByText("未获取到退出码")).toBeTruthy();
   });
 
-  it("names the exit code on a failed row, so a non-zero code reads as a code and not a fault", () => {
+  // DESIGN.md 3.5: the command ran to its end and the program reported a non-zero code. That is
+  // a result, drawn in the caution color; red is kept for what Serux could not carry out.
+  it("says a command with a non-zero code ran, in the caution color and not in red", () => {
     view([command({ result: ran("failed", "退出码：1") })]);
-    expect(screen.getByText("失败 · 退出码 1")).toBeTruthy();
+    const meta = screen.getByText("已执行 · 退出码 1");
+    expect(meta.className).toContain("srx-ai__stp-mt--caution");
+    expect(meta.className).not.toContain("srx-ai__stp-mt--fail");
+  });
+
+  it("keeps red for a login that failed, which has no exit code", () => {
+    view([command({ name: "login", state: "failed", result: "错误：auth_failed。认证失败。" })]);
+    const meta = screen.getByText("失败");
+    expect(meta.className).toContain("srx-ai__stp-mt--fail");
   });
 
   it("says a key press was sent, because it has no result to wait for", () => {

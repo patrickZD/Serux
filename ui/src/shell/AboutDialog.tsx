@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { copyText } from "../terminal/clipboard";
 import { AppMark } from "../theme/AppMark";
 import { Icon } from "../theme/Icon";
-import { useDraggable } from "../theme/useDraggable";
 
 /** The developer shown in Help, About. */
 const DEVELOPER = "dzhang";
@@ -15,14 +14,13 @@ const DEVELOPER = "dzhang";
 type Copied = "idle" | "done" | "failed";
 
 /**
- * Help, About (DESIGN.md 3.1.5), laid out like Cursor's: no title bar, the icon,
+ * Help, About (DESIGN.md 3.1.5), fixed in the middle and not moved (3.1.13), laid out like Cursor's: no title bar, the icon,
  * the name and the version centered, one main button that copies the name and
  * version for a bug report, the close button in the corner, the developer at the
  * foot. What is copied holds no machine, user or path (RL-03, RL-13).
  */
 export function AboutDialog({ version, onClose }: { version: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const drag = useDraggable<HTMLDivElement>();
   const [copied, setCopied] = useState<Copied>("idle");
 
   const copy = async () => {
@@ -36,10 +34,7 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
         aria-modal="true"
         aria-label={t("about.title")}
         className="srx-nf srx-about"
-        ref={drag.cardRef}
-        style={drag.cardStyle}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        {...drag.handleProps}
       >
         <button type="button" className="srx-nf__x srx-about__x" aria-label={t("about.close")} autoFocus onClick={onClose}>
           <Icon name="close" size={14} />

@@ -52,6 +52,15 @@ describe("readTerminalTheme", () => {
     });
   });
 
+  // The overview ruler (scrollbar track with the AI command ticks) draws a 1px line on its left
+  // edge in `overviewRulerBorder`, which xterm defaults to pure white: a white line down the
+  // right side of the terminal. It must follow the theme's divider color instead.
+  it("gives the overview ruler's edge line the divider color, never xterm's white default", () => {
+    document.documentElement.style.setProperty("--srx-line", "#262b38");
+
+    expect(readTerminalTheme().overviewRulerBorder).toBe("#262b38");
+  });
+
   it("trims whitespace around custom property values", () => {
     document.documentElement.style.setProperty("--srx-term-bg", "  #112233 ");
 
