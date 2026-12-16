@@ -40,20 +40,22 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
   it("builds items from the stream, completed twice replaces", async () => {
     const { api, hook } = await mount();
 
-    act(() => {
+    await act(async () => {
       api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" });
       api.emit({ type: "item_completed", item: user(1, "ping") });
       api.emit({ type: "item_started", item: assistant(2, "") });
       api.emit({ type: "item_delta", itemId: 2, delta: "po" });
       api.emit({ type: "item_delta", itemId: 2, delta: "ng" });
+      await Promise.resolve();
     });
     expect(hook.result.current.chat?.items).toEqual([user(1, "ping"), assistant(2, "pong")]);
     expect(hook.result.current.running).toBe(true);
 
-    act(() => {
+    await act(async () => {
       api.emit({ type: "item_completed", item: assistant(2, "pong!") });
       api.emit({ type: "item_completed", item: assistant(2, "pong!") });
       api.emit({ type: "turn_completed", turn: 1, stopReason: "end_turn", usage: null, elapsedMs: 900 });
+      await Promise.resolve();
     });
     expect(hook.result.current.chat?.items).toEqual([user(1, "ping"), assistant(2, "pong!")]);
     expect(hook.result.current.running).toBe(false);
@@ -207,8 +209,9 @@ describe("useConversation (DESIGN.md 4.9.9, 3.6)", () => {
     await act(async () => {
       await hook.result.current.send("show version");
     });
-    act(() => {
+    await act(async () => {
       api.emit({ type: "turn_started", turn: 1, endpoint: "cloud-1", model: "m" });
+      await Promise.resolve();
     });
 
     expect(api.calls).toEqual(["send:show version"]);
@@ -274,11 +277,12 @@ describe("a conversation does not depend on the connection (DESIGN.md 3.6, AC-89
   it("follows New: Reset then conversation_changed, and later events are not dropped as foreign", async () => {
     const { api, hook } = await mount(true, blankSnapshot({ items: [user(1, "old")] }));
 
-    act(() => {
+    await act(async () => {
       api.emit({ type: "reset" });
       api.emit({ type: "conversation_changed", id: "c2" });
       api.emit({ type: "item_completed", item: user(1, "fresh") });
       api.emit({ type: "turn_completed", turn: 1, stopReason: "end_turn", usage: null, elapsedMs: 1 });
+      await Promise.resolve();
     });
 
     expect(hook.result.current.chat?.conversation).toBe("c2");

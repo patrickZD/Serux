@@ -58,6 +58,8 @@ describe("conversation store", () => {
 
     api.emit({ type: "turn_started", turn: 1, endpoint: "e", model: "m" }, "B");
     api.emit({ type: "item_completed", item: user(2, "while hidden") }, "B");
+    // The batch around `take` defers notification to a microtask.
+    await Promise.resolve();
 
     expect(heard).toHaveBeenCalled();
     const chat = store.get("B").chat;

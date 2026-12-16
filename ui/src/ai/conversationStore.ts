@@ -200,11 +200,88 @@ export function withKnownMeta(fresh: ChatState, known: ChatState | null): ChatSt
 function viewBook() {
   const views = new Map<ConvKey, ConversationView>();
   const listeners = new Set<() => void>();
-  const notify = () => listeners.forEach((listener) => listener());
+  // A listener is a React render answering an event, and that render may write the store again
+  // (a card opening, a chat switching). Running the listeners a second time inside the first
+  // pass makes React count each of those writes as a nested update, and the fiftieth throws
+  // "Maximum update depth exceeded". A write made while the listeners run is therefore taken
+  // once more after the current task: the views are already updated, so the second pass draws
+  // the newest state and nothing is lost. A chain that keeps writing is moved off the microtask
+  // queue onto the next task, so the window redraws at most a few times per task instead of
+  // spinning inside one.
+  const PASSES_IN_TASK = 4;
+  let notifying = false;
+  let queued = false;
+  let chain = 0;
+  const runListeners = () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  const notify = () => {
+    if (notifying) {
+      queued = true;
+      return;
+    }
+    notifying = true;
+    try {
+      runListeners();
+    } finally {
+      notifying = false;
+    }
+    if (!queued) {
+      chain = 0;
+      return;
+    }
+    queued = false;
+    chain += 1;
+    const again = () => {
+      if (listeners.size > 0) {
+        notify();
+      }
+    };
+    if (chain <= PASSES_IN_TASK) {
+      queueMicrotask(again);
+    } else {
+      setTimeout(again, 0);
+    }
+  };
+  // The Tauri channel hands over queued frames in one synchronous burst: `_Channel_deliver`
+  // calls `channel.onmessage` N times in a loop, and each call is a `take`. Notifying per frame
+  // would re-enter React once per frame, and 50 of those in one task trip the nested-update
+  // limit. A batch therefore stays open for the rest of the task: the first `take` opens it and
+  // schedules one microtask that closes it and notifies once. The views are updated on every
+  // frame, so the single pass the listeners see is the newest state.
+  let batching = false;
+  let batchDirty = false;
+  const batch = (fn: () => void) => {
+    const opened = !batching;
+    batching = true;
+    try {
+      fn();
+    } finally {
+      if (opened) {
+        // Keep `batching` true so the next synchronous `channel.onmessage` → `take` → `put`
+        // still writes the view without calling `notify`. A microtask runs after the whole
+        // synchronous burst finishes: it closes the batch and notifies once.
+        queueMicrotask(() => {
+          const dirty = batchDirty;
+          batching = false;
+          batchDirty = false;
+          if (dirty) {
+            notify();
+          }
+        });
+      }
+    }
+  };
   const get = (key: ConvKey): ConversationView => views.get(key) ?? EMPTY;
   const put = (key: ConvKey, next: ConversationView) => {
     views.set(key, next);
-    notify();
+    if (batching) {
+      batchDirty = true;
+    } else {
+      notify();
+    }
   };
   return {
     get,
@@ -220,6 +297,9 @@ function viewBook() {
     /** A new or resumed conversation starts without the cards collected for the old one. */
     setChat: (key: ConvKey, chat: ChatState) => {
       const now = get(key);
+      if (now.chat === chat) {
+        return false;
+      }
       const was = now.chat?.conversation ?? null;
       const replaced = was !== null && chat.conversation !== null && chat.conversation !== was;
       // The ratings belong to the conversation: another one starts with none (T160).
@@ -228,7 +308,12 @@ function viewBook() {
       return replaced;
     },
     setRatings: (key: ConvKey, ratings: Readonly<Record<number, Choice>>) => put(key, { ...get(key), ratings }),
-    setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => put(key, { ...get(key), approvals }),
+    setCards: (key: ConvKey, approvals: readonly ApprovalCardData[]) => {
+      if (get(key).approvals === approvals) {
+        return;
+      }
+      put(key, { ...get(key), approvals });
+    },
     /** Tells the listeners without changing a view: the current chat moved, a patch of nothing is skipped. */
     touch: () => notify(),
     drop: (key: ConvKey) => {
@@ -240,6 +325,8 @@ function viewBook() {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    /** Run `fn` and notify only once at the end rather than on every `put`. */
+    batch,
   };
 }
 
@@ -301,25 +388,27 @@ function openStream(
   let ready = false;
   const buffered: AiEvent[] = [];
   const take = (e: AiEvent) => {
-    const cur = book.get(slot).chat;
-    if (!stream.live) {
-      return;
-    }
-    if (!ready || cur === null) {
-      buffered.push(e);
-      return;
-    }
-    const next = applyEvent(cur, e);
-    if (next === "resync") {
-      on.resync();
-    } else if (next !== cur) {
-      if (book.setChat(slot, next)) {
-        on.replaced();
+    book.batch(() => {
+      const cur = book.get(slot).chat;
+      if (!stream.live) {
+        return;
       }
-      if (e.type === "queue_changed") {
-        giveBack(book, slot, e, kept);
+      if (!ready || cur === null) {
+        buffered.push(e);
+        return;
       }
-    }
+      const next = applyEvent(cur, e);
+      if (next === "resync") {
+        on.resync();
+      } else if (next !== cur) {
+        if (book.setChat(slot, next)) {
+          on.replaced();
+        }
+        if (e.type === "queue_changed") {
+          giveBack(book, slot, e, kept);
+        }
+      }
+    });
   };
   api
     .attach(key, take)

@@ -58,7 +58,10 @@ describe("typing while a turn runs", () => {
   it("lists what waits and takes a message back", async () => {
     const { api, hook } = await running();
     await waitFor(() => expect(hook.result.current.running).toBe(true));
-    act(() => api.emit({ type: "queue_changed", queued: [queued(1, "a"), queued(2, "b")], returned: [] }, "A"));
+    await act(async () => {
+      api.emit({ type: "queue_changed", queued: [queued(1, "a"), queued(2, "b")], returned: [] }, "A");
+      await Promise.resolve();
+    });
     expect(hook.result.current.chat?.queued.map((q) => q.text)).toEqual(["a", "b"]);
     await act(async () => {
       await hook.result.current.unqueue(2);
@@ -70,9 +73,10 @@ describe("typing while a turn runs", () => {
     const { api, hook } = await running();
     await waitFor(() => expect(hook.result.current.running).toBe(true));
     act(() => hook.result.current.setDraft("typed since"));
-    act(() =>
-      api.emit({ type: "queue_changed", queued: [], returned: [queued(1, "one"), queued(2, "two")] }, "A"),
-    );
+    await act(async () => {
+      api.emit({ type: "queue_changed", queued: [], returned: [queued(1, "one"), queued(2, "two")] }, "A");
+      await Promise.resolve();
+    });
     expect(hook.result.current.draft).toBe("one\ntwo\ntyped since");
   });
 
@@ -100,7 +104,7 @@ describe("typing while a turn runs", () => {
     });
     // The window clears the cards when the send is taken; the backend then hands the message back.
     act(() => hook.result.current.setReferences([]));
-    act(() =>
+    await act(async () => {
       api.emit(
         {
           type: "queue_changed",
@@ -108,8 +112,9 @@ describe("typing while a turn runs", () => {
           returned: [{ id: 1, text: "look at this", refs: [{ device: "thor", connection: "com:n60", fromLine: 3, count: 2 }] }],
         },
         "A",
-      ),
-    );
+      );
+      await Promise.resolve();
+    });
     expect(hook.result.current.draft).toBe("look at this");
     expect(hook.result.current.references).toEqual([quoted]);
   });
@@ -120,7 +125,10 @@ describe("typing while a turn runs", () => {
     await act(async () => {
       await hook.result.current.send("plain");
     });
-    act(() => api.emit({ type: "queue_changed", queued: [], returned: [queued(1, "plain")] }, "A"));
+    await act(async () => {
+      api.emit({ type: "queue_changed", queued: [], returned: [queued(1, "plain")] }, "A");
+      await Promise.resolve();
+    });
     expect(hook.result.current.references).toEqual([]);
   });
 });

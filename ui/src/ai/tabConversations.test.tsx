@@ -184,7 +184,10 @@ describe("the AI panel draws the conversation of the selected tab", () => {
     await screen.findAllByText("question in B");
     expect(owned).toEqual([card]);
 
-    act(() => api.emit({ type: "conversation_changed", id: "cb2" }, "B"));
+    await act(async () => {
+      api.emit({ type: "conversation_changed", id: "cb2" }, "B");
+      await Promise.resolve();
+    });
     expect(owned).toEqual([]);
   });
 
@@ -272,7 +275,10 @@ describe("the dots on the terminal tabs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(dot(/n210-com/)).toBeNull();
 
-    act(() => api.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, "B"));
+    await act(async () => {
+      api.emit({ type: "turn_started", turn: 2, endpoint: "lab", model: "m" }, "B");
+      await Promise.resolve();
+    });
     expect(dot(/n210-ssh/)?.getAttribute("data-state")).toBe("running");
   });
 });
