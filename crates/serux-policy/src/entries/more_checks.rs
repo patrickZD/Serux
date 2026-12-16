@@ -543,3 +543,71 @@ pub(super) fn wpa_cli_reads(args: &[&str]) -> bool {
 pub(super) fn command_looks_up(args: &[&str]) -> bool {
     matches!(args, ["-v" | "-V", first, ..] if !first.starts_with('-'))
 }
+
+// --- firewall listing -----------------------------------------------------------
+
+/// `nft` only listing: `list`, `describe`, `monitor` and `export`.
+/// Everything else (add, delete, replace, insert, flush, rename, reset, destroy, create,
+/// import) is a write, left at R2. `-f` reads a script and runs it, `-i` runs commands
+/// typed in, so either of those keeps the command at R2 whatever the verb says.
+pub(super) fn nft_reads(args: &[&str]) -> bool {
+    if args
+        .iter()
+        .any(|a| matches!(*a, "-f" | "--file" | "-i" | "--interactive"))
+    {
+        return false;
+    }
+    let pos = positional(args);
+    matches!(
+        pos.first(),
+        Some(&"list" | &"describe" | &"monitor" | &"export")
+    )
+}
+
+/// `iptables` / `ip6tables` only listing: `-L`, `--list`, `-S`, `--list-rules`,
+/// `-C`, `--check`, `-n` alone (with no action it lists), and `-Z` with `-L`.
+/// Any flag not in this set may change rules (e.g. `-F`, `-A`, `-D`, `-I`, `-X`),
+/// so the whole command stays R2.
+const IPTABLES_READ_FLAGS: &[&str] = &[
+    "-L",
+    "--list",
+    "-S",
+    "--list-rules",
+    "-C",
+    "--check",
+    "-n",
+    "--numeric",
+    "-v",
+    "--verbose",
+    "--line-numbers",
+    "-t",
+    "--table",
+    "-Z",
+    "--zero",
+    "-w",
+    "--wait",
+    "-W",
+    "--wait-interval",
+];
+
+pub(super) fn iptables_reads(args: &[&str]) -> bool {
+    if args.is_empty() {
+        // Bare `iptables` prints usage, harmless.
+        return true;
+    }
+    // `-C` asks whether a rule is there; everything after it only describes that rule, so no
+    // other flag of the line can change anything.
+    if args.iter().any(|a| matches!(*a, "-C" | "--check")) {
+        return true;
+    }
+    // Otherwise every flag must be in the allow-list, and one must be a listing flag.
+    let has_listing = args
+        .iter()
+        .any(|a| matches!(*a, "-L" | "--list" | "-S" | "--list-rules"));
+    if !has_listing {
+        return false;
+    }
+    args.iter()
+        .filter(|a| a.starts_with('-'))
+        .all(|a| IPTABLES_READ_FLAGS.contains(a))
+}

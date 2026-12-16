@@ -209,6 +209,11 @@ pub(super) const R0: &[Entry] = &[
     sub("udevadm", &["settle"], Cond::Always),
     when("efibootmgr", Cond::Fn(more_checks::efibootmgr_lists)),
     when("ethtool", Cond::Fn(more_checks::ethtool_reads)),
+    // Only the listing forms: an R2 entry for each program stays the answer for the writes
+    // (DESIGN.md 4.8.6), so `nft list ruleset` is read from the device and `nft add rule` is not.
+    when("nft", Cond::Fn(more_checks::nft_reads)),
+    when("iptables", Cond::Fn(more_checks::iptables_reads)),
+    when("ip6tables", Cond::Fn(more_checks::iptables_reads)),
     sub("iw", &["dev"], Cond::Fn(more_checks::iw_dev_reads)),
     sub("iw", &["reg", "get"], Cond::Always),
     when("rfkill", Cond::Fn(more_checks::rfkill_lists)),
