@@ -72,6 +72,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { AiPanelPreview } = await import("./preview/AiPanelPreview");
     createRoot(rootElement).render(<AiPanelPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#ai-stress")) {
+  // The side panel on the real store under a burst of events, to hunt a render loop. Development builds only.
+  void initI18n().then(async () => {
+    const { AiStressPreview } = await import("./preview/AiStressPreview");
+    createRoot(rootElement).render(<AiStressPreview />);
+  });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#todo-preview")) {
   // The task list and the suggested follow-ups, to watch the transitions. Development builds only.
   void initI18n().then(async () => {

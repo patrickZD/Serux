@@ -89,7 +89,7 @@ export function useStickToBottom(
     if (el !== null) {
       const near = distanceFromEnd(el) <= NEAR;
       following.current = near;
-      setAway(!near);
+      setAway((prev) => (prev === !near ? prev : !near));
     }
   }, []);
 

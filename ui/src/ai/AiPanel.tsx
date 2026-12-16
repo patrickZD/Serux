@@ -8,7 +8,6 @@ import type { AiApi, ConvKey, EndpointOption, WebAnswer } from "./api";
 import { ApprovalStack } from "./ApprovalStack";
 import { StopSummary } from "./StopSummary";
 import { CurrentTaskRow } from "./CurrentTaskRow";
-import { TaskTimelineSlot } from "./TaskTimelineSlot";
 import { TodoList, useTodoOrder } from "./TodoList";
 import { currentTaskOf, rememberRisks, type RiskByCall } from "./currentTask";
 import { useApprovals, type Approvals } from "./useApprovals";
@@ -31,6 +30,7 @@ import { useRollback, type Rollback } from "./useRollback";
 import { useAnnouncement } from "./useAnnouncement";
 import { useFrameCoalesced } from "./useFrameCoalesced";
 import { useStickToBottom } from "./useStickToBottom";
+import { useWaitingForModel } from "./waiting";
 import { ChatTabs } from "./ChatTabs";
 import { SuggestionBar } from "./SuggestionBar";
 import type { ChatState } from "./chatState";
@@ -224,7 +224,7 @@ function Header({
             aria-label={t("tl.open")}
             onClick={onTimeline}
           >
-            <Icon name="clock" size={14} />
+            <Icon name="timeline" size={14} />
           </button>
         )}
         <button
@@ -257,7 +257,9 @@ function Header({
 function Notes({ conv, model, editLast }: { conv: Conversation; model: string; editLast: (() => Promise<void>) | null }) {
   const { t } = useTranslation();
   const chat = conv.chat;
-  const key = chat === null ? null : statusOf(chat);
+  const waiting = useWaitingForModel(chat);
+  // "Answering" is only true once text arrives; a quiet stretch says what is really going on.
+  const key = chat === null ? null : waiting ? "ai.status.waiting" : statusOf(chat);
   return (
     <div className="srx-ai__notes" aria-live="polite">
       {key !== null && (
@@ -455,9 +457,17 @@ export function AiPanel(props: AiPanelProps) {
   const tabKey = props.store !== undefined && conv.convKey !== null ? conv.convKey : null;
   const chatTabsFull = tabKey !== null && props.store !== undefined
     && props.store.chatHandles(tabKey).length >= MAX_OPEN_CHATS;
+  // A "+" on an empty chat opens nothing (the empty chat already is the new one), so it
+  // answers by putting the cursor in the input instead (maintainer 2026-12-10).
+  const [focusAsked, setFocusAsked] = useState(false);
+  const askFocus = useCallback(() => setFocusAsked(true), []);
+  const focusDone = useCallback(() => {
+    setFocusAsked(false);
+    props.onFocusDone?.();
+  }, [props.onFocusDone]);
   const newChat = () => {
     if (tabKey !== null && props.store !== undefined) {
-      void props.store.openChat(tabKey).catch(() => undefined);
+      void props.store.openChat(tabKey).then(askFocus, () => undefined);
     } else {
       void conv.newChat();
     }
@@ -615,6 +625,7 @@ export function AiPanel(props: AiPanelProps) {
           store={props.store}
           conv={conv}
           place={conv.convKey === null ? t("ai.general") : (props.connectionName?.(conv.convKey) ?? null)}
+          onOpened={askFocus}
         />
       ) : (
         <ChatTag
@@ -652,25 +663,9 @@ export function AiPanel(props: AiPanelProps) {
               task={task}
               target={conv.convKey === null ? null : (props.connectionName?.(conv.convKey) ?? null)}
               onStop={() => void conv.stop()}
-            >
-              <TodoList
-                todos={orderedTodos}
-                onExecute={handleExecuteTodo}
-                onReorder={reorderTodos}
-              />
-              <TaskTimelineSlot
-                items={conv.chat?.items ?? []}
-                awaiting={approvals.awaitingCalls}
-                risks={risks}
-                panelRef={panelRef}
-                convKey={conv.convKey}
-                onJumpTerminal={props.onJumpTerminal}
-                onViewMirror={props.onViewMirror}
-                connectionName={props.connectionName}
-              />
-            </CurrentTaskRow>
+            />
           )}
-          {!conv.running && orderedTodos.length > 0 && (
+          {(conv.running || orderedTodos.length > 0) && (
             <TodoList
               todos={orderedTodos}
               onExecute={handleExecuteTodo}
@@ -684,8 +679,8 @@ export function AiPanel(props: AiPanelProps) {
             references={references}
             onReferencesChange={onReferencesChange}
             onJump={props.onJumpReference}
-            focusInput={props.focusInput}
-            onFocusDone={props.onFocusDone}
+            focusInput={props.focusInput === true || focusAsked}
+            onFocusDone={focusDone}
             prefill={pickedLast ? picked : rollback.prefill}
             skills={skills}
             onSkillsNeeded={refreshSkills}
