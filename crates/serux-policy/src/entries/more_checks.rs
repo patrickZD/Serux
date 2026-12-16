@@ -551,6 +551,10 @@ pub(super) fn command_looks_up(args: &[&str]) -> bool {
 /// import) is a write, left at R2. `-f` reads a script and runs it, `-i` runs commands
 /// typed in, so either of those keeps the command at R2 whatever the verb says.
 pub(super) fn nft_reads(args: &[&str]) -> bool {
+    // Asking for the version prints it and does nothing else, as long as it stands alone.
+    if matches!(args, ["-v" | "--version"]) {
+        return true;
+    }
     if args
         .iter()
         .any(|a| matches!(*a, "-f" | "--file" | "-i" | "--interactive"))
@@ -591,6 +595,10 @@ const IPTABLES_READ_FLAGS: &[&str] = &[
 ];
 
 pub(super) fn iptables_reads(args: &[&str]) -> bool {
+    // `-V` / `--version` prints the version and exits before any other flag is looked at.
+    if matches!(args, ["-V" | "--version"]) {
+        return true;
+    }
     if args.is_empty() {
         // Bare `iptables` prints usage, harmless.
         return true;
