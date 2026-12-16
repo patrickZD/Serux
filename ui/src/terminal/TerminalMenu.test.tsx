@@ -26,7 +26,7 @@ describe("TerminalMenu (DESIGN.md 3.1.10)", () => {
     setup();
 
     const names = screen.getAllByRole("menuitem").map((b) => b.querySelector(".srx-tmenu__label")?.textContent);
-    expect(names).toEqual(["Copy", "Paste", "Select all", "Clear screen", "Find…"]);
+    expect(names).toEqual(["Copy", "Paste", "Select all", "Clear screen", "Find"]);
   });
 
   it("divides the text actions from the screen actions", () => {

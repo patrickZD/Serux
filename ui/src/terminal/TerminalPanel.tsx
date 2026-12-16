@@ -110,7 +110,7 @@ function lineCells(term: Terminal, y: number): CellLike[] {
  */
 export function TerminalPanel({
   connectionId,
-  timestamps = true,
+  timestamps,
   banner,
   attach,
   scrollbackLines = SCROLLBACK_LINES,
@@ -137,7 +137,11 @@ export function TerminalPanel({
   scrollbackLines?: number;
   /** Terminal font size in px (settings). Applied live. */
   fontSize?: number;
-  /** Show the host receive time of each line (F-SER-05). */
+  /**
+   * Record the host receive time of each line (F-SER-05). Defaults to `showTimes`: only records
+   * when the column is turned on, so the marker bookkeeping does not slow the terminal when the
+   * times are not drawn (T198). A caller that wants recording without the column passes this explicitly.
+   */
   timestamps?: boolean;
   /**
    * Text printed once at the top when the session opens (DESIGN.md 3.1.3). It
@@ -203,7 +207,11 @@ export function TerminalPanel({
   const connectionRef = useRef<TerminalConnection | null>(null);
   // Only a connection the app opened is being recorded; the demo one is not.
   const recording = attach !== undefined;
-  const time = useTimeColumn(timestamps);
+  // `timestamps` defaults to whether the time column is shown: recording a time marker on
+  // every line costs nothing a person asked for until they turn the column on (T198). A
+  // caller that wants it recorded without the column drawn still may pass `timestamps` itself.
+  const timestampsOn = timestamps ?? showTimes;
+  const time = useTimeColumn(timestampsOn);
   const bar = useSelectionBar();
   // The inline chat under a selection (AC-177): the card and the buffer line it hangs under,
   // and the element xterm gave it. Only the card is state; no terminal byte is.
@@ -532,13 +540,10 @@ export function TerminalPanel({
     bar.withoutBar(() => term.select(at.start, match.line, at.length));
   };
 
-  const confirmPaste = () => {
-    const text = pending;
+  // The text arrives from the dialog: the person may have corrected it there.
+  const confirmPaste = (text: string) => {
     setPending(null);
     termRef.current?.focus();
-    if (text === null) {
-      return;
-    }
     // A serial connection sends the lines with its own line ending and pauses.
     // Anything the backend does not manage is typed as before: xterm sends it
     // through `onData`, the same path as typing.
@@ -775,7 +780,7 @@ export function TerminalPanel({
         onTakeover={setTakeover}
       />
       <div className="srx-termrow">
-        {timestamps && showTimes && (
+        {timestampsOn && showTimes && (
           <TimeGutter
             rows={time.column.rows}
             firstLine={time.column.firstLine}

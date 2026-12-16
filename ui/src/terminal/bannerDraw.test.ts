@@ -123,6 +123,22 @@ describe("showBanner", () => {
     expect(written).toBe("\r\n".repeat(CARD_ROWS + BANNER_GAP_LINES));
   });
 
+  it("writes plain lines when the screen already carries output", () => {
+    // Prove-It: a board that prints as soon as the port opens filled the rows the card was
+    // drawn over, and the boot log showed through the card's transparent ground.
+    const t = fakeTerm();
+    const text = bannerFor(serial);
+    const busy = {
+      ...t.term,
+      buffer: { active: { baseY: 0, cursorY: 4, cursorX: 0 } },
+    } as BannerHost;
+
+    showBanner(busy, text);
+
+    expect(t.registerMarker).not.toHaveBeenCalled();
+    expect(decode(t.write.mock.calls[0]?.[0] as Uint8Array)).toBe(placeBanner(text, 100));
+  });
+
   it("moves the card to the middle again when the terminal is resized (AI panel opened or closed)", () => {
     const decoration = { onRender: vi.fn(), dispose: vi.fn() };
     const t = fakeTerm({ decoration });

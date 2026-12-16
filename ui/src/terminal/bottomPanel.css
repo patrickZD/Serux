@@ -1,4 +1,6 @@
-/* The bottom panel under an SSH terminal and its mirror strip (DESIGN.md 3.1.20). */
+/* The bottom panel (DESIGN.md 3.1.20, ADR-0071, figure 5). Cursor-style panel:
+   text tabs on the left, shell picker and actions on the right. Pages: AI
+   (mirror strip) and local terminal. */
 .srx-bottom {
   position: relative;
   flex: none;
@@ -8,29 +10,208 @@
   background: var(--srx-bg-panel);
 }
 
-.srx-bottom__head {
-  align-self: flex-start;
-  padding: 3px 12px;
-  font: inherit;
-  font-size: 12px;
+/* The dock bar: page tabs on the left, shell picker and actions on the right (figure 5 `.dk`). */
+.srx-bottom__dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  height: 34px;
+  flex: none;
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
   color: var(--srx-fg-muted);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
+  font-size: 12px;
 }
 
-.srx-bottom__head[aria-expanded="true"] {
+/* Page tab buttons ("AI", "本机终端") — flat text tabs, not pill buttons. */
+.srx-bottom__tab {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.srx-bottom__tab--on {
   color: var(--srx-fg-primary);
 }
 
+.srx-bottom__tab:hover:not(.srx-bottom__tab--on) {
+  color: var(--srx-fg-primary);
+}
+
+/* AI activity dot on the "AI" tab — figure 5 `.dk .tb i`. */
+.srx-bottom__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--srx-accent-primary);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* Flex spacer between tabs and dock controls — figure 5 `.dk .sp`. */
+.srx-bottom__sep {
+  flex: 1;
+}
+
+/* Shell icon + label group on the right — figure 5 `.dk .sh`. */
+/* Shell label wrapper — holds the dropdown for switching terminals. */
+.srx-bottom__shell-wrap {
+  position: relative;
+}
+
+.srx-bottom__shell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--srx-fg-primary);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  margin-right: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.srx-bottom__shell:hover {
+  background: color-mix(in srgb, var(--srx-fg-primary) 8%, transparent);
+}
+
+/* Active terminal in the shell picker dropdown. */
+.srx-bottom__menu-item--on {
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+}
+
+/* Icon button in the dock bar — figure 5 `.dk .ib`. */
+.srx-bottom__act {
+  min-width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.srx-bottom__act:hover {
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+}
+
+/* The "+" button with its dropdown chevron — figure 5 `.dk .ib.dd`. */
+.srx-bottom__act--dd {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+/* The "+" dropdown wrapper. */
+.srx-bottom__new {
+  position: relative;
+}
+
+/* The dropdown menu (new terminal shell list). */
+.srx-bottom__menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  min-width: 160px;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: 6px;
+  box-shadow: var(--srx-shadow-md);
+}
+
+.srx-bottom__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.srx-bottom__menu-item:hover {
+  background: color-mix(in srgb, var(--srx-fg-primary) 8%, transparent);
+}
+
+/* Body: terminal area — figure 5 `.dkb`. The height comes from the splitter as an inline
+   style, so the body must not flex: `flex: 1` has a 0% basis inside the panel's
+   content-sized column, which makes the browser ignore the inline height and size the body
+   to its content (checked in a browser: 300px instead of 160px). */
 .srx-bottom__body {
+  display: flex;
+  flex: none;
+  min-height: 0;
+}
+
+/* The main content area inside the body (AI mirror strip or terminal panes). */
+.srx-bottom__content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+}
+
+/* AI page content gets padding; local page terminals fill the space. */
+.srx-bottom__content--ai {
   padding: 0 12px 6px;
 }
 
-.srx-bottom__body[hidden] {
+.srx-bottom__local-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.srx-bottom__empty {
+  color: var(--srx-fg-muted);
+  font-size: 12px;
+}
+
+/* ADR-0071 D1: local terminal panes inside the bottom panel. */
+.srx-bottom__locals {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.srx-bottom__local-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.srx-bottom__local-pane[hidden] {
   display: none;
 }
+
+/* --- Mirror strip (unchanged) --- */
 
 .srx-mirror {
   display: flex;

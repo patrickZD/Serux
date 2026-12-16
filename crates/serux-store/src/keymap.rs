@@ -40,7 +40,7 @@ pub struct CommandDef {
 }
 
 /// The commands with a default key (DESIGN.md 4.19).
-pub const COMMANDS: [CommandDef; 14] = [
+pub const COMMANDS: [CommandDef; 15] = [
     CommandDef {
         id: "terminal.next_tab",
         default_keys: "Ctrl+Tab",
@@ -114,6 +114,12 @@ pub const COMMANDS: [CommandDef; 14] = [
     CommandDef {
         id: "palette.open",
         default_keys: "Ctrl+K",
+        scope: Scope::App,
+    },
+    // ADR-0071: show or hide the bottom panel that holds the local terminals.
+    CommandDef {
+        id: "view.toggle_bottom",
+        default_keys: "Ctrl+`",
         scope: Scope::App,
     },
 ];
@@ -436,6 +442,7 @@ mod tests {
                 ("ai.chat_prev", "Ctrl+PageUp", Scope::Ai),
                 ("settings.open", "Ctrl+,", Scope::App),
                 ("palette.open", "Ctrl+K", Scope::App),
+                ("view.toggle_bottom", "Ctrl+`", Scope::App),
             ]
         );
     }

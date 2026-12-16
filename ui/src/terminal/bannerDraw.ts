@@ -16,7 +16,9 @@ export type BannerHost = Pick<Terminal, "registerMarker" | "registerDecoration" 
   options: { fontSize?: number };
   /** Where erase sequences are seen. A stand-in without them never retires the card. */
   parser?: Pick<Terminal["parser"], "registerCsiHandler">;
-  buffer?: { readonly active: { readonly baseY: number; readonly cursorY: number } };
+  buffer?: {
+    readonly active: { readonly baseY: number; readonly cursorY: number; readonly cursorX?: number };
+  };
 };
 
 const DEFAULT_FONT_SIZE = 14;
@@ -182,12 +184,27 @@ function eraseReaches(term: BannerHost, top: number, mode: number | number[] | u
 }
 
 /**
+ * Whether nothing has been written to the screen yet. The card is drawn over blank rows
+ * written for it and its ground is transparent, so it may only go where there is nothing
+ * behind it: a board that prints as soon as the port opens fills those rows with its own
+ * boot log and the two texts end up on top of each other.
+ */
+function empty(term: BannerHost): boolean {
+  const active = term.buffer?.active;
+  if (active === undefined) {
+    return true;
+  }
+  return active.baseY === 0 && active.cursorY === 0 && (active.cursorX ?? 0) === 0;
+}
+
+/**
  * Put the banner on a terminal that is still empty. With a card, blank rows are
  * written and the card is drawn over them as a decoration on a marker at the
  * first of them, so it scrolls away with the buffer. If xterm cannot take the
- * decoration, or the text is not a card's, the plain lines are written instead
- * (`placeBanner`). Either way the real log text is untouched: the card holds no
- * buffer text, so a copy takes only what the device sent.
+ * decoration, if the text is not a card's, or if the screen already carries
+ * output, the plain lines are written instead (`placeBanner`). Either way the
+ * real log text is untouched: the card holds no buffer text, so a copy takes
+ * only what the device sent.
  */
 export function showBanner(term: BannerHost, text: string): void {
   // A local terminal has no banner and is handed an empty one: the plain-lines
@@ -196,7 +213,7 @@ export function showBanner(term: BannerHost, text: string): void {
     return;
   }
   const parts = parseBanner(text);
-  if (parts !== null && registerCard(term, parts)) {
+  if (parts !== null && empty(term) && registerCard(term, parts)) {
     term.write(new TextEncoder().encode(reserveRows()));
     return;
   }

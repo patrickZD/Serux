@@ -21,9 +21,14 @@ const defaults = (): Binding[] => [
   b("ai.toggle_sidebar", "Ctrl+]", "focus:app"),
   b("ai.ask_on_selection", "Ctrl+I", "focus:terminal"),
   b("ai.send_to_chat", "Ctrl+L", "focus:terminal"),
+  b("console.takeover", "Ctrl+Shift+H", "focus:terminal"),
   b("ai.stop", "Escape", "focus:ai"),
+  b("ai.close_chat", "Ctrl+W", "focus:ai"),
+  b("ai.chat_next", "Ctrl+PageDown", "focus:ai"),
+  b("ai.chat_prev", "Ctrl+PageUp", "focus:ai"),
   b("settings.open", "Ctrl+,", "focus:app"),
   b("palette.open", "Ctrl+K", "focus:app"),
+  b("view.toggle_bottom", "Ctrl+`", "focus:app"),
 ];
 
 function backend(over: Partial<KeymapState> = {}) {
@@ -65,8 +70,8 @@ describe("useKeymap loading", () => {
     press(document.body, { key: "t", ctrlKey: true });
 
     expect(run).toHaveBeenCalledTimes(1);
-    // The built-in table, with ai.close_chat, ai.chat_next and ai.chat_prev (DESIGN.md 3.6.2).
-    expect(result.current.bindings).toHaveLength(14);
+    // The built-in table, including view.toggle_bottom (DESIGN.md 4.19).
+    expect(result.current.bindings).toHaveLength(15);
   });
 
   it("exposes the reason the file was not used", async () => {
@@ -395,7 +400,7 @@ describe("useKeymap save", () => {
 
     const sent = api.set.mock.calls[0]?.[0] ?? [];
     expect(sent.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
-    expect(sent).toHaveLength(10);
+    expect(sent).toHaveLength(15);
     expect(hook.result.current.bindings.find((x) => x.command === "session.new")?.keys).toBe("ctrl+n");
   });
 
