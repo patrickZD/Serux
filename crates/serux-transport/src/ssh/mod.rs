@@ -9,6 +9,7 @@ mod forwarding;
 pub mod host_key;
 pub mod keepalive;
 pub mod link;
+mod pause;
 
 pub use auth::SshAuth;
 pub use egress::EgressGuard;

@@ -490,3 +490,63 @@ async fn host_key_another_hosts_record_does_not_count() {
     let text = std::fs::read_to_string(&known).expect("file");
     assert!(text.contains("[10.9.9.9]:2222"), "the other host is kept");
 }
+
+// ---------------------------------------------------------------------------
+// The time the person takes to answer the host key question is not network time.
+
+/// Trusts the key, but only after `delay`, as a person reading the dialog would.
+fn trusting_after(delay: Duration) -> HostKeyVerifier {
+    Arc::new(move |_challenge| {
+        Box::pin(async move {
+            tokio::time::sleep(delay).await;
+            HostKeyDecision::Trust
+        })
+    })
+}
+
+#[tokio::test]
+async fn host_key_a_slow_answer_does_not_use_up_the_connect_timeout() {
+    let server = HostServer::start().await;
+    let dir = Scratch::new("slow-answer");
+    let host_keys = HostKeys::new(
+        KnownHosts::at(dir.file("known_hosts")),
+        trusting_after(Duration::from_millis(800)),
+    );
+
+    let link = SshLink::connect(
+        &settings(&server, host_keys).with_connect_timeout(Duration::from_millis(300)),
+        80,
+        24,
+    )
+    .await;
+
+    assert!(link.is_ok(), "{:?}", link.err());
+}
+
+#[tokio::test]
+async fn host_key_a_silent_server_still_times_out() {
+    // Accepts the TCP connection and never speaks: the network phase limit applies.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+    let addr = listener.local_addr().expect("local address");
+    tokio::spawn(async move {
+        let _held = listener.accept().await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    });
+    let dir = Scratch::new("silent");
+    let host_keys = HostKeys::new(
+        KnownHosts::at(dir.file("known_hosts")),
+        trusting_after(Duration::ZERO),
+    );
+    let settings = SshSettings::new(
+        addr,
+        "tester",
+        SshAuth::password(WriteBytes::secret(b"pw".to_vec())),
+        host_keys,
+        serux_transport::ssh::EgressGuard::allow_all(),
+    )
+    .with_connect_timeout(Duration::from_millis(300));
+
+    let link = SshLink::connect(&settings, 80, 24).await;
+
+    assert!(matches!(link, Err(SshError::TimedOut)), "{:?}", link.err());
+}

@@ -29,6 +29,7 @@ use super::error::SshError;
 use super::forwarding::refuse;
 use super::host_key::HostKeys;
 use super::keepalive::SshKeepalive;
+use super::pause::Pause;
 use crate::link::{ByteLink, LinkError, LinkState, RxChunk, RX_CHANNEL_CAPACITY};
 
 /// How long to wait for the TCP connection and the key exchange together.
@@ -47,6 +48,7 @@ pub struct SshSettings {
     auth: SshAuth,
     host_keys: HostKeys,
     keepalive: SshKeepalive,
+    connect_timeout: Duration,
 }
 
 impl SshSettings {
@@ -67,6 +69,7 @@ impl SshSettings {
             auth,
             host_keys,
             keepalive: SshKeepalive::default(),
+            connect_timeout: CONNECT_TIMEOUT,
         }
     }
 
@@ -74,6 +77,14 @@ impl SshSettings {
     #[must_use]
     pub fn with_keepalive(mut self, keepalive: SshKeepalive) -> Self {
         self.keepalive = keepalive;
+        self
+    }
+
+    /// Replace the network phase limit (default 15 s). The time the person spends
+    /// answering the host key question does not count against it.
+    #[must_use]
+    pub fn with_connect_timeout(mut self, timeout: Duration) -> Self {
+        self.connect_timeout = timeout;
         self
     }
 
@@ -91,6 +102,8 @@ pub(super) struct Client {
     /// Why the key was refused, so `connect` reports it and not the library's
     /// generic "unknown server key".
     refusal: Arc<Mutex<Option<SshError>>>,
+    /// The host key question is the person's time, not the network's.
+    pause: Pause,
 }
 
 impl Handler for Client {
@@ -107,7 +120,8 @@ impl Handler for Client {
             ));
             return Ok(false);
         };
-        match self.host_keys.verify(&self.host, self.port, key).await {
+        let asked = self.host_keys.verify(&self.host, self.port, key);
+        match self.pause.during(asked).await {
             Ok(()) => Ok(true),
             Err(why) => {
                 *lock(&self.refusal) = Some(why);
@@ -260,9 +274,14 @@ impl SshLink {
         if let serux_network::Verdict::Deny(why) = settings.egress.verdict(&target) {
             return Err(SshError::NotPermitted(why));
         }
-        let session = tokio::time::timeout(CONNECT_TIMEOUT, open_session(settings))
+        let pause = Pause::default();
+        let session = pause
+            .run(
+                settings.connect_timeout,
+                open_session(settings, pause.clone()),
+            )
             .await
-            .map_err(|_| SshError::TimedOut)??;
+            .ok_or(SshError::TimedOut)??;
         let channel = session.channel_open_session().await.map_err(other)?;
         channel
             .request_pty(false, TERM, u32::from(cols), u32::from(rows), 0, 0, &[])
@@ -364,7 +383,10 @@ fn other(e: russh::Error) -> SshError {
     SshError::Other(e.to_string())
 }
 
-async fn open_session(settings: &SshSettings) -> Result<client::Handle<Client>, SshError> {
+async fn open_session(
+    settings: &SshSettings,
+    pause: Pause,
+) -> Result<client::Handle<Client>, SshError> {
     let config = Arc::new(client::Config {
         inactivity_timeout: None,
         // Probe a silent server and close after `max_missed` unanswered probes.
@@ -380,6 +402,7 @@ async fn open_session(settings: &SshSettings) -> Result<client::Handle<Client>, 
         host: settings.address.ip().to_string(),
         port: settings.address.port(),
         refusal: refusal.clone(),
+        pause,
     };
     let mut session = client::connect(config, settings.address, handler)
         .await
