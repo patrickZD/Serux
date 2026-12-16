@@ -1148,7 +1148,7 @@ describe("TerminalPanel", () => {
   const zoneOf = (ms: number) => -new Date(ms).getTimezoneOffset();
 
   it("marks the line before a batch is written, so the time belongs to the batch's first line", async () => {
-    render(<TerminalPanel connectionId="a" />);
+    render(<TerminalPanel connectionId="a" timestamps />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     const term = h.terms[0]!;
     term.screen.cursorY = 2;
@@ -1426,12 +1426,16 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
   // What the panel handed over for the keys (Ctrl+I, Ctrl+L), by `onCommands`.
   let keys: TerminalCommands | null = null;
 
-  async function mount(lines: Line[] = rec(["boot", "Error: timeout", "retry 2"]), over: { attach?: boolean } = {}) {
+  async function mount(
+    lines: Line[] = rec(["boot", "Error: timeout", "retry 2"]),
+    over: { attach?: boolean; timestamps?: boolean } = {},
+  ) {
     const api = records(lines);
     const onReference = vi.fn();
     const view = render(
       <TerminalPanel
         connectionId="com:a"
+        timestamps={over.timestamps}
         attach={
           over.attach === false
             ? undefined
@@ -1796,7 +1800,9 @@ describe("selection bar and reference cards (T60, ADR-0034, F-CTX-01)", () => {
   });
 
   it("uses the receive time of the first selected row to choose between repeated lines", async () => {
-    const { term, onReference } = await mount(rec(["ping ok", "x", "ping ok", "y", "ping ok"]));
+    const { term, onReference } = await mount(rec(["ping ok", "x", "ping ok", "y", "ping ok"]), {
+      timestamps: true,
+    });
     // The batch that starts on buffer line 3 arrived at 10:00:04.1, nearest to record line 4.
     h.terms[0]!.screen.cursorY = 3;
     act(() => sink(new Uint8Array([65]), Date.parse(at(4)) + 100));

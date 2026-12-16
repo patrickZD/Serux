@@ -1,8 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-/** Most characters of the pasted text shown in the confirmation. */
-const PREVIEW_CHARS = 500;
 
 const LINE_BREAK = /\r\n|\r|\n/;
 
@@ -24,21 +21,49 @@ function lineCount(text: string): number {
   return withoutTrailingBreak(text).split(LINE_BREAK).length;
 }
 
-/** Control characters other than line breaks and tab are shown as `\xNN`. */
+/** The "control picture" block: U+2400 + code for 0x00..0x1f, U+2421 for DEL. */
+const PICTURE_BASE = 0x2400;
+const PICTURE_DEL = 0x2421;
+
+function isHiddenControl(code: number): boolean {
+  return (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f;
+}
+
+/**
+ * Control characters other than line breaks and tab are shown as their control picture (such
+ * as `␃` for Ctrl-C), one cell each, so none is invisible in the box and the edited text can be
+ * turned back into the real bytes (`restored`).
+ */
 function visible(text: string): string {
   let out = "";
   for (const ch of text) {
     const code = ch.charCodeAt(0);
-    const control = (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f;
-    out += control ? `\\x${code.toString(16).toUpperCase().padStart(2, "0")}` : ch;
+    out += isHiddenControl(code) ? String.fromCharCode(code === 0x7f ? PICTURE_DEL : PICTURE_BASE + code) : ch;
+  }
+  return out;
+}
+
+/** The inverse of `visible`: the control pictures become the control characters again. */
+function restored(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code === PICTURE_DEL) {
+      out += "\u007f";
+    } else if (code >= PICTURE_BASE && code < PICTURE_BASE + 0x20 && isHiddenControl(code - PICTURE_BASE)) {
+      out += String.fromCharCode(code - PICTURE_BASE);
+    } else {
+      out += ch;
+    }
   }
   return out;
 }
 
 /**
- * Asks before a multi-line paste is sent to a serial device. The preview is
- * plain text in a text node, so pasted markup is never interpreted (RL-15).
- * Cancel has the focus when it opens, so a stray Enter does not send.
+ * Asks before a multi-line paste is sent to a serial device, and lets the person fix the text
+ * first. The text sits in a plain `<textarea>`, so pasted markup is never interpreted (RL-15).
+ * What is in the box when "Send" is pressed is what is sent. Cancel has the focus when it
+ * opens, so a stray Enter does not send.
  */
 export function PasteGuard({
   text,
@@ -46,18 +71,16 @@ export function PasteGuard({
   onCancel,
 }: {
   text: string;
-  onConfirm: () => void;
+  onConfirm: (text: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const [draft, setDraft] = useState(() => visible(text));
 
   useEffect(() => {
     cancelRef.current?.focus();
   }, []);
-
-  const preview = visible(text.slice(0, PREVIEW_CHARS));
-  const cut = text.length > PREVIEW_CHARS;
 
   return (
     <div
@@ -72,16 +95,21 @@ export function PasteGuard({
       }}
     >
       <h2>{t("paste.title")}</h2>
-      <p>{t("paste.lines", { n: lineCount(text) })}</p>
-      <pre data-testid="paste-preview" className="srx-paste__pre">
-        {preview}
-        {cut ? "…" : ""}
-      </pre>
+      <p>{t("paste.lines", { n: lineCount(draft) })}</p>
+      <textarea
+        data-testid="paste-edit"
+        className="srx-paste__edit"
+        aria-label={t("paste.edit")}
+        value={draft}
+        spellCheck={false}
+        wrap="off"
+        onChange={(e) => setDraft(e.target.value)}
+      />
       <div className="srx-paste__act">
         <button type="button" ref={cancelRef} onClick={onCancel}>
           {t("paste.cancel")}
         </button>
-        <button type="button" onClick={onConfirm}>
+        <button type="button" disabled={draft === ""} onClick={() => onConfirm(restored(draft))}>
           {t("paste.send")}
         </button>
       </div>

@@ -56,9 +56,9 @@
   "paste": {
     "cancel": "取消",
     "lines": "将发送 {{n}} 行，每行以回车结束。",
+    "edit": "待发送的内容，可修改",
     "send": "发送",
-    "title": "粘贴多行内容？",
-    "truncated": "已截断"
+    "title": "粘贴多行内容？"
   },
   "recovery": {
     "heading": "上次运行异常退出，有 {{count}} 条待查看",
@@ -289,7 +289,11 @@
     "loadFailed": "无法读取已打开的会话",
     "offline": "离线",
     "resizeDeviceBar": "调整设备栏宽度",
-    "resizeAiSidebar": "调整 AI 侧栏宽度"
+    "resizeAiSidebar": "调整 AI 侧栏宽度",
+    "panelError": {
+      "text": "这个面板出错了。窗口会照常工作，终端不受影响。",
+      "retry": "重新显示"
+    }
   },
   "ssh": {
     "authKey": "私钥",
@@ -876,6 +880,7 @@
     "status": {
       "preparing": "正在准备",
       "streaming": "正在回答",
+      "waiting": "等待模型响应",
       "running_tools": "正在读取终端",
       "paused_at_step_limit": "已达步数上限，可继续或停止",
       "stopped": "已停止",
@@ -1003,6 +1008,7 @@
       "step_limit": "已达步数上限",
       "context_near": "对话接近模型的长度上限",
       "resumed": "已恢复对话",
+      "stream_retry": "连接中断，正在重试（第 {{text}} 次）",
       "resume_truncated": "较早的 {{text}} 轮不在上下文里",
       "user_run": "你执行了：{{text}}",
       "resume_partial": "第 {{text}} 行起无法读取，只恢复了之前的内容"
@@ -1164,6 +1170,7 @@
       "time": "耗时",
       "noExit": "未获取到退出码",
       "exitCode": "退出码 {{code}}",
+      "ran": "已执行",
       "sent": "已发送",
       "rebootDetected": "设备重启",
       "reason": "原因",

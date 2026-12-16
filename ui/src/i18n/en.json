@@ -56,9 +56,9 @@
   "paste": {
     "cancel": "Cancel",
     "lines": "{{n}} lines will be sent, each ending with Enter.",
+    "edit": "Text to send, editable",
     "send": "Send",
-    "title": "Paste several lines?",
-    "truncated": "Truncated"
+    "title": "Paste several lines?"
   },
   "recovery": {
     "heading": "The previous session ended without closing. {{count}} item(s) to review.",
@@ -289,7 +289,11 @@
     "loadFailed": "The open sessions could not be read.",
     "offline": "Offline",
     "resizeDeviceBar": "Resize device bar",
-    "resizeAiSidebar": "Resize AI sidebar"
+    "resizeAiSidebar": "Resize AI sidebar",
+    "panelError": {
+      "text": "This panel failed. The window keeps working and the terminal is untouched.",
+      "retry": "Show again"
+    }
   },
   "ssh": {
     "authKey": "Private key",
@@ -876,6 +880,7 @@
     "status": {
       "preparing": "Preparing",
       "streaming": "Answering",
+      "waiting": "Waiting for the model",
       "running_tools": "Reading the terminal",
       "paused_at_step_limit": "Step limit reached. Continue or stop.",
       "stopped": "Stopped",
@@ -1003,6 +1008,7 @@
       "step_limit": "Step limit reached",
       "context_near": "The chat is close to the model's length limit",
       "resumed": "Conversation resumed",
+      "stream_retry": "Connection lost, retrying (attempt {{text}})",
       "resume_truncated": "Earlier {{text}} turns are not in the context",
       "user_run": "You ran: {{text}}",
       "resume_partial": "From line {{text}} the record could not be read; only what came before was restored"
@@ -1164,6 +1170,7 @@
       "time": "Time",
       "noExit": "Exit code not obtained",
       "exitCode": "exit code {{code}}",
+      "ran": "Ran",
       "sent": "Sent",
       "rebootDetected": "Device rebooted",
       "reason": "Reason",

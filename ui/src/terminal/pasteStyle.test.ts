@@ -23,9 +23,9 @@ describe("paste guard dialog", () => {
     expect(paste).toMatch(/position:\s*fixed/);
   });
 
-  it("preview box has a bounded max-height with scroll", () => {
-    const pre = rules(".srx-paste__pre");
-    expect(pre).toMatch(/max-height/);
-    expect(pre).toMatch(/overflow:\s*auto/);
+  it("edit box has a bounded height with scroll, so a long paste does not push the buttons away", () => {
+    const edit = rules(".srx-paste__edit");
+    expect(edit).toMatch(/(^|[;\s])height:\s*\d+px/);
+    expect(edit).toMatch(/overflow:\s*auto/);
   });
 });
