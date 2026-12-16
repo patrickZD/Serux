@@ -185,6 +185,9 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
             notice(s, NoticeKind::SkillLoaded, &text, out);
         }
         (Phase::Streaming, TurnStep::Model(event)) => assistant::on_model(s, at_ms, event, out),
+        (Phase::Streaming, TurnStep::StreamRetry { attempt }) => {
+            stream_retry(s, attempt, out);
+        }
         (
             Phase::RunningTools,
             TurnStep::ToolDone {
@@ -290,6 +293,15 @@ fn stop(s: &mut State, out: &mut Vec<AiEvent>) {
     notice(s, NoticeKind::Stopped, "", out);
     let turn = s.turn;
     end_turn(s, out, EventBody::TurnStopped { turn });
+}
+
+/// Discard the incomplete answer and stay in `Streaming` for the retry
+/// (DESIGN.md §4.9.10 "流中断自动重试").
+fn stream_retry(s: &mut State, attempt: u32, out: &mut Vec<AiEvent>) {
+    assistant::interrupt_draft(s, out);
+    notice(s, NoticeKind::StreamRetry, &attempt.to_string(), out);
+    // Phase stays Streaming: the turn task will rebuild the request and
+    // call the adapter again.
 }
 
 /// The directory exists. The event carries the (possibly new) id.

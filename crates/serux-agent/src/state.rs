@@ -200,6 +200,10 @@ pub enum TurnStep {
         /// One line for the card: what was read, or why it failed.
         summary: String,
     },
+    /// The model stream broke and will be retried (DESIGN.md §4.9.10).
+    StreamRetry {
+        attempt: u32,
+    },
     Fail(TurnError),
 }
 

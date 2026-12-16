@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use serux_llm::{ContentBlock, Io, LlmError, Redacted, Role, StreamEvent, Usage, WireMessage};
@@ -26,9 +27,18 @@ use crate::web::schema::web_tool_defs;
 /// Output limit of one model answer.
 const MAX_OUTPUT_TOKENS: u32 = 8192;
 
+/// How many times a mid-stream network/timeout error is retried before failing
+/// the turn (DESIGN.md §4.9.10).
+const STREAM_MAX_RETRIES: u32 = 3;
+
+/// Base backoff between stream retries (doubles each attempt).
+const STREAM_RETRY_BASE: Duration = Duration::from_secs(1);
+
 enum Next {
     Again,
     Done,
+    /// The stream broke with a retriable error; the caller may retry.
+    StreamBroke(LlmError),
 }
 
 /// The new user message of a request, redacted, and the context block it carries.
@@ -92,6 +102,8 @@ pub(crate) async fn run(shared: Arc<Shared>, gen: u64, res: Resolved, cancel: Ar
                 }
                 None => return,
             },
+            // `stream_with_retry` turns this into a failure or a retry; it never gets here.
+            Next::StreamBroke(_) => return,
         }
     }
 }
@@ -192,7 +204,7 @@ async fn request(
     if sent_user {
         shared.lock().mode_notices.clear();
     }
-    stream(shared, gen, res, &*port, cancel, req).await
+    stream_with_retry(shared, gen, res, &*port, cancel, req).await
 }
 
 /// `message` with the notices of the permission modes the person switched to
@@ -264,12 +276,6 @@ async fn read_refs(
     let mut refs = Vec::new();
     for card in input.map_or(&[][..], |i| &i.refs[..]) {
         let resolved = match card {
-            Card::Text(quote) => {
-                let clean = crate::text_ref::check(quote).map_err(|_| {
-                    TurnError::new(ErrorKind::Internal, false, "a quote could not be used")
-                })?;
-                ResolvedRef::Quote(clean)
-            }
             Card::File(file) => {
                 let (outbound, id) = (shared.outbound.clone(), file.id.clone());
                 let read = tokio::task::spawn_blocking(move || outbound.attachment_head(&id)).await;
@@ -490,8 +496,9 @@ async fn stream(
     loop {
         let event = match answer.next().await {
             Some(Ok(event)) => event,
+            Some(Err(e)) if is_retriable(&e) => return Next::StreamBroke(e),
             Some(Err(e)) => return failed(shared, gen, port, &e),
-            None => return failed(shared, gen, port, &LlmError::Network),
+            None => return Next::StreamBroke(LlmError::Network),
         };
         if cancel.load(Ordering::SeqCst) {
             return Next::Done;
@@ -519,6 +526,60 @@ async fn stream(
             return after_answer(shared, gen, port, cancel).await;
         }
     }
+}
+
+/// Whether the error is transient and worth retrying at the stream level.
+fn is_retriable(e: &LlmError) -> bool {
+    matches!(e, LlmError::Network | LlmError::Timeout)
+}
+
+/// Streams the model response, retrying on transient network errors up to
+/// `STREAM_MAX_RETRIES` times (DESIGN.md §4.9.10 "流中断自动重试").
+async fn stream_with_retry(
+    shared: &Shared,
+    gen: u64,
+    res: &Resolved,
+    port: &dyn TurnPort,
+    cancel: &Arc<AtomicBool>,
+    initial_req: serux_llm::TurnRequest,
+) -> Next {
+    let result = stream(shared, gen, res, port, cancel, initial_req).await;
+    let first_error = match result {
+        Next::StreamBroke(e) => e,
+        other => return other,
+    };
+    // Retry loop: discard the partial answer, wait, rebuild the request.
+    let mut last_error = first_error;
+    for attempt in 1..=STREAM_MAX_RETRIES {
+        shared.turn_step(gen, TurnStep::StreamRetry { attempt });
+        if !backoff_or_cancelled(cancel, attempt).await {
+            return Next::Done;
+        }
+        let req = build_request(shared, res, None);
+        match stream(shared, gen, res, port, cancel, req).await {
+            Next::StreamBroke(e) => last_error = e,
+            other => return other,
+        }
+    }
+    // All retries exhausted: fail the turn.
+    failed(shared, gen, port, &last_error)
+}
+
+/// Waits the backoff duration, checking the cancel flag each second. Returns
+/// `false` if cancelled during the wait.
+async fn backoff_or_cancelled(cancel: &Arc<AtomicBool>, attempt: u32) -> bool {
+    let total = STREAM_RETRY_BASE.saturating_mul(2u32.saturating_pow(attempt - 1));
+    let mut remaining = total;
+    let tick = Duration::from_secs(1);
+    while remaining > Duration::ZERO {
+        if cancel.load(Ordering::SeqCst) {
+            return false;
+        }
+        let wait = remaining.min(tick);
+        tokio::time::sleep(wait).await;
+        remaining = remaining.saturating_sub(wait);
+    }
+    !cancel.load(Ordering::SeqCst)
 }
 
 fn failed(shared: &Shared, gen: u64, port: &dyn TurnPort, e: &LlmError) -> Next {

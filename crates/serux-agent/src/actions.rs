@@ -167,10 +167,10 @@ pub fn rejection_output(rejection: &Rejection) -> ToolOutput {
             format!("错误：rule_denied。被规则 {rule} 拒绝，命令未发送。")
         }
         Rejection::RejectedByUser(reason) if reason.trim().is_empty() => {
-            "错误：rejected_by_user。用户拒绝了这条命令，未给理由，命令未发送。".to_owned()
+            "错误：rejected_by_user。用户拒绝了这条命令，未给理由，命令未发送。不要再尝试同一条命令或等效命令，改用其他方式解决，或询问用户。".to_owned()
         }
         Rejection::RejectedByUser(reason) => {
-            format!("错误：rejected_by_user。用户拒绝了这条命令，理由：{reason}。命令未发送。")
+            format!("错误：rejected_by_user。用户拒绝了这条命令，理由：{reason}。命令未发送。不要再尝试同一条命令或等效命令，根据用户理由调整方案。")
         }
         Rejection::InlineR0Only => "错误：inline_r0_only。这个对话框只能执行只读（R0）命令，这条命令未发送。需要改动设备的命令请写成建议，转到 AI 对话后再运行。".to_owned(),
         Rejection::ObserveMode => {

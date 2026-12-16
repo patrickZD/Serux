@@ -836,3 +836,39 @@ fn reduce_login_password_is_redacted_after_tool_done() {
         }
     }
 }
+
+#[test]
+fn reduce_stream_retry_discards_partial_items_and_stays_streaming() {
+    let mut s = State::new("c1");
+    begin(&mut s, "hi");
+    sent(&mut s);
+    assert_eq!(s.phase(), Phase::Streaming);
+    // Model sends some text, then the stream breaks.
+    text(&mut s, "partial answer");
+    let events = turn(&mut s, TurnStep::StreamRetry { attempt: 1 });
+    // Phase stays Streaming for the retry.
+    assert_eq!(s.phase(), Phase::Streaming);
+    // A stream_retry notice was emitted.
+    assert_eq!(last_notice(&s), Some(NoticeKind::StreamRetry));
+    // The partial text item was marked as interrupted.
+    let interrupted = s.items().iter().any(|i| {
+        matches!(
+            i,
+            Item::Assistant {
+                interrupted: true,
+                ..
+            }
+        )
+    });
+    assert!(interrupted);
+    // Events include the notice.
+    assert!(events.iter().any(|e| matches!(
+        &e.body,
+        EventBody::ItemCompleted {
+            item: Item::Notice {
+                notice: NoticeKind::StreamRetry,
+                ..
+            }
+        }
+    )));
+}
