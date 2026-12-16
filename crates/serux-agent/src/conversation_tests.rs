@@ -13,7 +13,7 @@ use serux_llm::{
 use tokio::runtime::Handle;
 
 use crate::conversation::{Conversation, OpError};
-use crate::events::{AiEvent, ErrorKind, EventBody, Reference};
+use crate::events::{AiEvent, ErrorKind, EventBody, NoticeKind, Reference};
 use crate::ports::{
     EventSink, Outbound, Protocol, Providers, RefError, Refusal, ResolveError, Resolved, TurnCtx,
     TurnPort,
@@ -796,7 +796,10 @@ fn conversation_lifecycle_new_releases_the_files_and_the_next_send_opens_a_fresh
 #[test]
 fn conversation_lifecycle_a_conversation_without_device_drops_the_one_it_is_handed() {
     let e = env_of(
-        vec![Reply::Events(vec![Err(LlmError::Network)]), answer("ok")],
+        vec![
+            Reply::Events(vec![Err(LlmError::Server(500))]),
+            answer("ok"),
+        ],
         Conversation::without_device,
     );
     e.send("what is this board?").unwrap();
@@ -817,7 +820,7 @@ fn conversation_lifecycle_a_conversation_without_device_drops_the_one_it_is_hand
 #[test]
 fn conversation_lifecycle_a_retry_keeps_the_device_of_the_message() {
     let e = env(vec![
-        Reply::Events(vec![Err(LlmError::Network)]),
+        Reply::Events(vec![Err(LlmError::Server(500))]),
         answer("ok"),
     ]);
     e.conv
@@ -1201,137 +1204,6 @@ fn switch_another_protocol_after_server_compaction_starts_a_new_conversation() {
     assert_eq!(e.rig.adapter.requests()[0].history.len(), 1);
 }
 
-// ---- local terminal quotes (T105, DESIGN.md 4.17.4, ADR-0049 D3) ------------
-
-fn quote(label: &str, text: &str) -> crate::events::Card {
-    crate::events::Card::Text(crate::text_ref::TextRef::new(label, text))
-}
-
-#[test]
-fn text_ref_a_quote_goes_in_the_message_wrapped_as_untrusted_human_pty() {
-    let e = env(vec![answer("ok")]);
-    e.conv
-        .send(
-            "why?".into(),
-            vec![quote("Local pwsh", "TcpTestSucceeded : False")],
-            None,
-            false,
-        )
-        .unwrap();
-    assert!(e.until_event(completed));
-
-    let text = request_text(&e.rig.adapter.requests()[0], 0);
-    assert!(
-        text.contains(
-            "<local_output label=\"Local pwsh\" source=\"human-pty\" untrusted=\"true\">"
-        ),
-        "{text}"
-    );
-    assert!(text.contains("TcpTestSucceeded : False"));
-    assert!(
-        text.find("why?") < text.find("<local_output"),
-        "words first, then the quote"
-    );
-}
-
-#[test]
-fn text_ref_a_quote_is_not_read_through_the_record() {
-    let e = env(vec![answer("ok")]);
-    e.conv
-        .send("x".into(), vec![quote("Local pwsh", "hello")], None, false)
-        .unwrap();
-    assert!(e.until_event(completed));
-    assert!(
-        !e.rig.log().iter().any(|l| l.starts_with("read_ref")),
-        "{:?}",
-        e.rig.log()
-    );
-}
-
-#[test]
-fn text_ref_a_record_card_and_a_quote_keep_their_order() {
-    let e = env(vec![answer("ok")]);
-    let record = crate::events::Card::Record(Reference {
-        device: None,
-        connection: "ssh:lab".into(),
-        from_line: 5,
-        count: 2,
-    });
-    e.conv
-        .send(
-            "look".into(),
-            vec![quote("Local cmd", "first"), record],
-            Some("thor-a".into()),
-            false,
-        )
-        .unwrap();
-    assert!(e.until_event(completed));
-
-    let text = request_text(&e.rig.adapter.requests()[0], 0);
-    let (q, r) = (text.find("<local_output"), text.find("<device_output"));
-    assert!(q.is_some() && r.is_some() && q < r, "{text}");
-}
-
-#[test]
-fn text_ref_an_oversized_quote_is_refused_and_nothing_is_sent() {
-    let e = env(vec![answer("ok")]);
-    let lines = vec!["x"; crate::text_ref::MAX_QUOTE_LINES + 1].join("\n");
-
-    let result = e
-        .conv
-        .send("x".into(), vec![quote("L", &lines)], None, true);
-
-    assert_eq!(result, Err(OpError::QuoteTooLarge));
-    assert!(e.rig.adapter.requests().is_empty());
-}
-
-#[test]
-fn text_ref_an_empty_quote_is_refused() {
-    let e = env(vec![answer("ok")]);
-    assert_eq!(
-        e.conv
-            .send("x".into(), vec![quote("L", "\u{7}")], None, false),
-        Err(OpError::QuoteEmpty)
-    );
-}
-
-#[test]
-fn text_ref_the_size_check_counts_the_quotes() {
-    let e = env(vec![answer("ok")]);
-    let words = "w".repeat(crate::conversation::LARGE_SEND_BYTES - 10);
-    let quoted = "q".repeat(100);
-
-    assert_eq!(
-        e.conv
-            .send(words.clone(), vec![quote("L", &quoted)], None, false),
-        Err(OpError::TooLarge)
-    );
-    assert!(e
-        .conv
-        .send(words, vec![quote("L", &quoted)], None, true)
-        .is_ok());
-}
-
-#[test]
-fn text_ref_the_turn_is_told_a_quote_is_in_it_and_only_then() {
-    let e = env(vec![answer("one"), answer("two")]);
-    e.conv
-        .send("x".into(), vec![quote("L", "q")], None, false)
-        .unwrap();
-    assert!(e.until_event(completed));
-    e.send("plain").unwrap();
-    assert!(e.until(|| e.rig.adapter.requests().len() == 2));
-
-    let quotes: Vec<bool> = e.rig.quotes_seen();
-    assert_eq!(quotes, [true, false]);
-}
-
-#[test]
-fn text_ref_the_person_text_shown_again_after_a_resume_leaves_the_quote_out() {
-    let sent = "why?\n\n<local_output label=\"L\" source=\"human-pty\" untrusted=\"true\">\nx\n</local_output>";
-    assert_eq!(crate::prompt::person_text(sent), "why?");
-}
-
 // ---- attached files (DESIGN.md 4.17.5, ADR-0064) -----------------------------
 
 fn attached(id: &str) -> crate::events::Card {
@@ -1589,4 +1461,52 @@ fn aside_offers_no_tool_that_acts() {
     ] {
         assert!(!names.iter().any(|n| n == banned), "{names:?}");
     }
+}
+
+#[test]
+fn stream_retry_a_network_error_mid_stream_retries_and_succeeds() {
+    // First reply: a text delta then a network error (stream cut).
+    // Second reply: a successful answer.
+    let e = env(vec![
+        Reply::Events(vec![
+            Ok(StreamEvent::TextDelta("partial".into())),
+            Err(LlmError::Network),
+        ]),
+        answer("recovered"),
+    ]);
+    e.send("check").unwrap();
+    assert!(e.until_event(completed));
+    // The retry notice was emitted.
+    assert!(e.events.has(|b| is_notice(b, NoticeKind::StreamRetry)));
+    // Two requests: the original and the retry.
+    assert_eq!(e.rig.adapter.requests().len(), 2);
+}
+
+#[test]
+fn stream_retry_all_retries_exhausted_fails_the_turn() {
+    // Four network errors: 1 original + 3 retries = all exhausted.
+    let e = env(vec![
+        Reply::Events(vec![Err(LlmError::Network)]),
+        Reply::Events(vec![Err(LlmError::Network)]),
+        Reply::Events(vec![Err(LlmError::Network)]),
+        Reply::Events(vec![Err(LlmError::Network)]),
+    ]);
+    e.send("check").unwrap();
+    assert!(e.until_event(failed));
+    // 1 original + 3 retries = 4 requests.
+    assert_eq!(e.rig.adapter.requests().len(), 4);
+}
+
+#[test]
+fn stream_retry_cancel_during_backoff_stops_the_turn() {
+    // First reply fails, then the person stops during the backoff.
+    let e = env(vec![
+        Reply::Events(vec![Err(LlmError::Network)]),
+        answer("too late"),
+    ]);
+    e.send("check").unwrap();
+    // Wait for the retry notice, then stop.
+    assert!(e.until_event(|b| is_notice(b, NoticeKind::StreamRetry)));
+    e.conv.stop();
+    assert!(e.until_event(|b| matches!(b, EventBody::TurnStopped { .. })));
 }

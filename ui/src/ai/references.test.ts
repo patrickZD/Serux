@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import typedSession from "../../../tests/fixtures/screen/typed-session.json";
 import type { ExportSession, RecordApi, RecordLine } from "../export/api";
-import { MAX_SELECTION_ROWS, locateSelection, matchRange, normalizeRecord, searchPattern, searchQuery, selectionRows, toRefs, type ReferenceCard, checkQuote, quoteCard, sameCard } from "./references";
+import { MAX_SELECTION_ROWS, locateSelection, matchRange, normalizeRecord, searchPattern, searchQuery, selectionRows, toRefs, type ReferenceCard } from "./references";
 
 const CONN = "serial:COM5";
 
@@ -314,66 +314,5 @@ describe("toRefs", () => {
   it("carries the device the card belongs to, so a send from another tab reads the right record", () => {
     const card = { id: "k", deviceId: "thor", connection: CONN, fromLine: 4, count: 2 } as unknown as ReferenceCard;
     expect(toRefs([card])).toEqual([{ device: "thor", connection: CONN, fromLine: 4, count: 2 }]);
-  });
-});
-
-// DESIGN.md 4.17.4 (v0.2.5): a local terminal has no record, so its card carries the text.
-describe("quote cards", () => {
-  it("are made from the selected text, with the tab name and the line count", () => {
-    const card = quoteCard("pty:pwsh-1", "Local pwsh", "TcpTestSucceeded : False\nPingSucceeded : True\n");
-
-    expect(card.quote).toEqual({ label: "Local pwsh", text: "TcpTestSucceeded : False\nPingSucceeded : True\n" });
-    expect(card.connection).toBe("pty:pwsh-1");
-    expect(card.count).toBe(2);
-    expect(card.lines).toEqual(["TcpTestSucceeded : False", "PingSucceeded : True"]);
-    expect(card.firstRow).toBe("TcpTestSucceeded : False");
-    expect(card.deviceId).toBeUndefined();
-    expect(card.bytes).toBe(new TextEncoder().encode(card.quote?.text ?? "").length);
-  });
-
-  it("go to the backend as the text and the tab name, and nothing else", () => {
-    const card = quoteCard("pty:pwsh-1", "Local pwsh", "x");
-
-    expect(toRefs([card])).toEqual([{ kind: "text", label: "Local pwsh", text: "x" }]);
-  });
-
-  it("keep their place among record cards", () => {
-    const record = { ...quoteCard("x", "y", "z"), quote: undefined, connection: "com:a", fromLine: 3, count: 1 };
-    const quoted = quoteCard("pty:pwsh-1", "Local pwsh", "q");
-
-    expect(toRefs([quoted, record])).toEqual([
-      { kind: "text", label: "Local pwsh", text: "q" },
-      { connection: "com:a", fromLine: 3, count: 1 },
-    ]);
-  });
-
-  it("are refused when empty, over 200 lines or over 64 KB", () => {
-    expect(checkQuote("hello")).toBeNull();
-    expect(checkQuote("  \n \n")).toBe("empty");
-    expect(checkQuote(Array(201).fill("x").join("\n"))).toBe("too_long");
-    expect(checkQuote(Array(200).fill("x").join("\n"))).toBeNull();
-    expect(checkQuote("x".repeat(64 * 1024 + 1))).toBe("too_big");
-    expect(checkQuote("x".repeat(64 * 1024))).toBeNull();
-  });
-
-  it("count a CR LF as one line break and leave out a last empty line", () => {
-    expect(quoteCard("p", "L", "a\r\nb\r\n").count).toBe(2);
-  });
-
-  it("are the same card when the tab name and the text are the same", () => {
-    const a = quoteCard("pty:pwsh-1", "Local pwsh", "x");
-    const b = quoteCard("pty:pwsh-1", "Local pwsh", "x");
-    const other = quoteCard("pty:pwsh-1", "Local pwsh", "y");
-
-    expect(sameCard(a, b)).toBe(true);
-    expect(sameCard(a, other)).toBe(false);
-    expect(sameCard(a, quoteCard("pty:cmd-2", "Local cmd", "x"))).toBe(false);
-  });
-
-  it("are never the same as a record card", () => {
-    const quoted = quoteCard("com:a", "L", "x");
-    const record = { ...quoted, quote: undefined };
-
-    expect(sameCard(quoted, record)).toBe(false);
   });
 });

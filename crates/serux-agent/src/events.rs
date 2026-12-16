@@ -24,13 +24,12 @@ pub struct Reference {
 }
 
 /// One card the person attached to a message: a line range of a record, or
-/// (v0.2.5) a quote of a local terminal's selection (DESIGN.md 4.17.4). A
-/// quote has `kind: "text"`; a record card has no `kind`, which is how windows
-/// before v0.2.5 still send theirs.
+/// (v0.2.5) a file reference or image (DESIGN.md 4.17.5, ADR-0063). A file
+/// has `kind: "file"`; an image has `kind: "image"`; a record card has no
+/// `kind`, which is how windows before v0.2.5 still send theirs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(untagged)]
 pub enum Card {
-    Text(crate::text_ref::TextRef),
     /// A file the app holds, by its token (DESIGN.md 4.17.5).
     File(crate::file_ref::FileRef),
     /// An image the app holds, by its token (ADR-0063).
@@ -41,10 +40,10 @@ pub enum Card {
 }
 
 impl Card {
-    /// A card whose text comes from the window or the person's own files, not
+    /// A card whose text comes from the person's own files, not
     /// from a session record: the turn then also checks the saved passwords.
     pub fn is_quote(&self) -> bool {
-        matches!(self, Card::Text(_) | Card::File(_) | Card::Pdf(_))
+        matches!(self, Card::File(_) | Card::Pdf(_))
     }
 }
 
@@ -72,6 +71,8 @@ pub enum NoticeKind {
     /// Older turns do not fit the context and were left out; `text` is the count.
     ResumeTruncated,
     /// The record could not be read from a line on; `text` is the line number.
+    /// The model stream broke and is being retried; `text` is the attempt number.
+    StreamRetry,
     ResumePartial,
     /// A Skill file was loaded for the person's message (`/<name>`): `text` is
     /// `name`, `version` (empty when there is none) and `source`, joined by tabs.

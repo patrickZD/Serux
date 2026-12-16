@@ -118,7 +118,7 @@ describe("useQuoteActions (AC-178)", () => {
 });
 
 describe("useQuoteActions with an inline chat (AC-177)", () => {
-  function inlineSetup(over: { localLabel?: string; text?: string } = {}) {
+  function inlineSetup(over: { text?: string } = {}) {
     const onReference = vi.fn<(card: ReferenceCard, focusInput: boolean) => void>();
     const onInline = vi.fn<(card: ReferenceCard, endLine: number) => void>();
     const hide = vi.fn();
@@ -130,7 +130,6 @@ describe("useQuoteActions with an inline chat (AC-177)", () => {
         connectionId: CONN,
         records: api({ rows }),
         recording: true,
-        localLabel: over.localLabel,
         stamps: [],
         selection: { text: over.text ?? "drwxr-xr-x 2 root root 4096 ok", firstLine: 1, lastLine: 4 } as never,
         onReference,
@@ -160,12 +159,5 @@ describe("useQuoteActions with an inline chat (AC-177)", () => {
     expect(onReference).toHaveBeenCalledTimes(1);
     expect(onReference.mock.calls[0]?.[1]).toBe(false);
     expect(onInline).not.toHaveBeenCalled();
-  });
-
-  it("a local terminal's Ask AI opens the inline chat with the text card", async () => {
-    const { result, onInline, onReference } = inlineSetup({ localLabel: "Local pwsh", text: "Get-Date" });
-    await act(async () => result.current.ask());
-    expect(onInline.mock.calls[0]?.[0].quote).toEqual({ label: "Local pwsh", text: "Get-Date" });
-    expect(onReference).not.toHaveBeenCalled();
   });
 });

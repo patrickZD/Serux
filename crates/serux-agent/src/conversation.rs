@@ -30,22 +30,6 @@ use crate::web::ask::{UserReply, WebAnswer, WebAskKind};
 /// DESIGN.md 4.11; the design gives no number, this is the conservative one).
 pub const LARGE_SEND_BYTES: usize = 64 * 1024;
 
-/// The bytes the quotes of a message add, once cleaned. A quote that is empty
-/// or over the limits refuses the send before anything starts.
-pub fn quoted_bytes(refs: &[Card]) -> Result<usize, OpError> {
-    let mut total = 0;
-    for card in refs {
-        if let Card::Text(quote) = card {
-            let clean = crate::text_ref::check(quote).map_err(|e| match e {
-                crate::text_ref::QuoteError::Empty => OpError::QuoteEmpty,
-                _ => OpError::QuoteTooLarge,
-            })?;
-            total += clean.text.len();
-        }
-    }
-    Ok(total)
-}
-
 /// The image cards of a send, checked before anything starts (ADR-0063): not
 /// too many, each one confirmed for this message, and a model that takes images.
 pub fn check_images(refs: &[Card], confirmed: &[String], vision: bool) -> Result<(), OpError> {
@@ -86,10 +70,6 @@ pub enum OpError {
     /// Not returned any more: a conversation does not end with a connection.
     Closed,
     TooLarge,
-    /// A local terminal quote over 200 lines or 64 KiB (DESIGN.md 4.17.4).
-    QuoteTooLarge,
-    /// A local terminal quote with nothing left once cleaned.
-    QuoteEmpty,
     /// More files than a message may carry (DESIGN.md 4.17.5).
     FileTooMany,
     /// More images than a message may carry (ADR-0063 I1).
@@ -743,14 +723,12 @@ impl Conversation {
     ) -> Result<Resolved, OpError> {
         let wanted = self.shared.lock().wanted.clone();
         let res = self.resolve(device, wanted.as_deref())?;
-        // A quote counts like typed text: it is what the model will get.
-        let quoted = quoted_bytes(refs)?;
         let files = refs.iter().filter(|c| matches!(c, Card::File(_))).count();
         if files > crate::file_ref::MAX_FILES {
             return Err(OpError::FileTooMany);
         }
         check_images(refs, confirmed_images, res.vision)?;
-        if text.len() + quoted > LARGE_SEND_BYTES && !confirm_large {
+        if text.len() > LARGE_SEND_BYTES && !confirm_large {
             return Err(OpError::TooLarge);
         }
         Ok(res)

@@ -138,7 +138,7 @@ export function TerminalPreview() {
       )}
       {hash.includes("two-tabs") && (
         <div style={{ flex: 1, minHeight: 0 }} hidden={shown !== 1} id="preview-second">
-          <TerminalPanel connectionId="com:preview-2" localLabel="Second" attach={makeAttach(false)} />
+          <TerminalPanel connectionId="com:preview-2" attach={makeAttach(false)} />
         </div>
       )}
       <div style={{ flex: 1, minHeight: 0 }} hidden={shown !== 0}>
@@ -146,7 +146,6 @@ export function TerminalPreview() {
           connectionId="com:preview"
           onReference={hash.includes("inline") ? () => {} : undefined}
           inlineChat={hash.includes("inline") ? inlineChat : undefined}
-          localLabel={hash.includes("inline") ? "Preview" : undefined}
           attach={makeAttach(hash.includes("vim"))}
           banner={bannerFor({
             kind: "serial",

@@ -36,7 +36,6 @@ pub mod suggest;
 #[cfg(test)]
 #[cfg(test)]
 mod testkit;
-pub mod text_ref;
 mod tool_loop;
 #[cfg(test)]
 mod tool_loop_tests;

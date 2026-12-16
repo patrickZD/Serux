@@ -1824,13 +1824,9 @@ fn local_shell_isolation_the_tool_list_bytes_do_not_change() {
     shells.close_all();
 }
 
-// ---- local terminal quotes (T105, ADR-0049 Q1, ADR-0050 S8, AC-149, AC-158) --
+// ---- redaction of saved passwords in attached files (ADR-0050 S8, AC-149) ----
 
 const SAVED_CANARY: &str = "CANARY-saved-ssh-5e09d1";
-
-fn quote(text: &str) -> serux_agent::Card {
-    serux_agent::Card::Text(serux_agent::text_ref::TextRef::new("Local pwsh", text))
-}
 
 /// A second device with an SSH password saved for it, as ADR-0050 saves one.
 fn save_on_another_device(r: &Rig) {
@@ -1850,127 +1846,6 @@ fn save_on_another_device(r: &Rig) {
     )
     .unwrap();
 }
-
-fn send_quote(r: &Rig, words: &str, quoted: &str) -> Result<(), OpError> {
-    r.ai.conversation()
-        .send(words.into(), vec![quote(quoted)], None, false)
-}
-
-#[test]
-fn text_ref_another_devices_saved_password_in_a_quote_is_replaced() {
-    let r = rig(vec![answer()]);
-    save_on_another_device(&r);
-
-    send_quote(
-        &r,
-        "why?",
-        &format!("$ sshpass -p {SAVED_CANARY} ssh root@board"),
-    )
-    .unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    let sent = user_text_of_request(&r, 0);
-    assert!(!sent.contains(SAVED_CANARY), "{sent}");
-    assert!(
-        sent.contains("sshpass -p "),
-        "the rest of the quote is there: {sent}"
-    );
-    assert!(sent.contains("source=\"human-pty\""), "{sent}");
-}
-
-#[test]
-fn text_ref_a_message_without_a_quote_does_not_read_the_saved_passwords() {
-    let r = rig(vec![answer()]);
-    save_on_another_device(&r);
-
-    // Typed, not quoted: the saved passwords are not loaded, so nothing matches it.
-    r.send(&format!("is {SAVED_CANARY} right?")).unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    assert!(user_text_of_request(&r, 0).contains(SAVED_CANARY));
-}
-
-#[test]
-fn text_ref_a_store_that_cannot_be_read_refuses_a_quoted_message() {
-    let r = rig(vec![answer(), answer()]);
-    save_on_another_device(&r);
-    // An endpoint without a key, so only the saved passwords need the store.
-    std::fs::write(r.env.home().join("endpoints.toml"), KEYLESS_ENDPOINTS).unwrap();
-    r.env
-        .locked
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-
-    send_quote(&r, "why?", "anything").unwrap();
-    assert!(r.until(|e| has(e, |b| matches!(b, EventBody::TurnFailed { .. }))));
-    assert!(r.adapter.requests().is_empty(), "RL-08: nothing was sent");
-
-    // Without a quote the store is not needed, and the message goes.
-    r.send("plain").unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-}
-
-#[test]
-fn text_ref_the_preview_is_what_is_sent_and_counts_the_quote() {
-    let r = rig(vec![answer()]);
-    save_on_another_device(&r);
-    let quoted = format!("pass {SAVED_CANARY}");
-
-    let shown = r.ai.preview(&None, "why?", &[quote(&quoted)]).unwrap();
-    send_quote(&r, "why?", &quoted).unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    assert_eq!(shown.text, user_text_of_request(&r, 0));
-    assert!(!shown.text.contains(SAVED_CANARY));
-    assert_eq!(shown.bytes, shown.text.len());
-}
-
-#[test]
-fn text_ref_an_oversized_quote_has_no_preview() {
-    let r = rig(vec![answer()]);
-    let lines = vec!["x"; serux_agent::text_ref::MAX_QUOTE_LINES + 1].join("\n");
-
-    assert_eq!(
-        r.ai.preview(&None, "why?", &[quote(&lines)]),
-        Err(PreviewError::Quote)
-    );
-}
-
-#[test]
-fn text_ref_the_conversation_record_holds_the_redacted_quote_only() {
-    let r = rig(vec![answer()]);
-    save_on_another_device(&r);
-
-    send_quote(&r, "why?", &format!("pass {SAVED_CANARY}")).unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    let dir = r.conversation_dir().expect("a conversation");
-    // Every file under the conversation, the checkpoint folder too.
-    for path in files_under(&dir) {
-        let bytes = std::fs::read(&path).unwrap();
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains(SAVED_CANARY), "in {}", path.display());
-    }
-    let chat = std::fs::read_to_string(dir.join("chat.jsonl")).unwrap();
-    assert!(
-        chat.contains("human-pty"),
-        "the quote is in the request body"
-    );
-}
-
-/// One endpoint that needs no key, so a send reads the credential store only for
-/// what a quote adds.
-const KEYLESS_ENDPOINTS: &str = r#"
-schema_version = 1
-default = "main"
-
-[[endpoint]]
-id = "main"
-name = "Lab"
-protocol = "anthropic"
-base_url = "https://example.invalid"
-model = "m1"
-location = "private"
-"#;
 
 /// Every file below `dir`, in folders of any depth.
 fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {

@@ -11,9 +11,7 @@
 // record lines a typed command was cut into and draws them as the terminal
 // did, and says how many record lines each row covers.
 //
-// A local terminal has no record (DESIGN.md 4.17.4). Its card carries the
-// selected text itself, as `quote`; this is the one case where the text comes
-// from the window, and the backend treats it like typed text.
+// A local terminal has no "ask AI" entry (ADR-0071 D5, RL-20).
 import type { ExportSession, RecordApi, RecordLine } from "../export/api";
 import type { Reference } from "./api";
 
@@ -47,8 +45,6 @@ export interface ReferenceCard {
   lines: string[];
   /** The first selected row, normalized, to find the place again in the terminal. */
   firstRow: string;
-  /** Only for a local terminal's selection: the tab name and the text, sent as they are. */
-  quote?: { label: string; text: string };
   /**
    * Only for an attached file: the token Rust gave it (DESIGN.md 4.17.5). The name is
    * `deviceName`, the size `bytes`, the number of lines `count`, the first lines `lines`.
@@ -61,50 +57,7 @@ export interface ReferenceCard {
   image?: { id: string; mediaType: string };
 }
 
-/** The most bytes a local terminal quote may have, as `MAX_QUOTE_BYTES` in the backend. */
-export const MAX_QUOTE_BYTES = 64 * 1024;
-
-export type QuoteFailure = "empty" | "too_long" | "too_big";
-
-/** The lines of a quote: a CR LF is one break, and a last empty line is not a line. */
-function quoteLines(text: string): string[] {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  while (lines.length > 0 && lines[lines.length - 1] === "") {
-    lines.pop();
-  }
-  return lines;
-}
-
-/** Why a selection cannot be quoted, or `null` when it can: the backend's limits. */
-export function checkQuote(text: string): QuoteFailure | null {
-  if (text.trim() === "") {
-    return "empty";
-  }
-  if (quoteLines(text).length > MAX_SELECTION_ROWS) {
-    return "too_long";
-  }
-  return new TextEncoder().encode(text).length > MAX_QUOTE_BYTES ? "too_big" : null;
-}
-
-/** A card for a local terminal's selection. Check it with `checkQuote` first. */
-export function quoteCard(connection: string, label: string, text: string): ReferenceCard {
-  const lines = quoteLines(text);
-  return {
-    id: `${connection}#quote#${Date.now()}`,
-    deviceName: label,
-    connection,
-    fromLine: 0,
-    count: lines.length,
-    fromTime: "",
-    toTime: "",
-    bytes: new TextEncoder().encode(text).length,
-    lines,
-    firstRow: normalizeRow(lines.find((l) => l.trim() !== "") ?? ""),
-    quote: { label, text },
-  };
-}
-
-/** One card per piece: a quote by its tab name and text, a record card by its lines. */
+/** One card per piece: a record card by its lines, a file by name+size, an image by name+size. */
 export function sameCard(a: ReferenceCard, b: ReferenceCard): boolean {
   if (a.image !== undefined || b.image !== undefined) {
     // The same picture attached twice gets two tokens: name and size decide.
@@ -113,12 +66,6 @@ export function sameCard(a: ReferenceCard, b: ReferenceCard): boolean {
   if (a.file !== undefined || b.file !== undefined) {
     // A file is the same when name and size are (the same file attached twice gets two tokens).
     return a.file !== undefined && b.file !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
-  }
-  if (a.quote !== undefined && b.quote !== undefined) {
-    return a.quote.label === b.quote.label && a.quote.text === b.quote.text;
-  }
-  if (a.quote !== undefined || b.quote !== undefined) {
-    return false;
   }
   return a.connection === b.connection && a.fromLine === b.fromLine && a.count === b.count;
 }
@@ -358,8 +305,6 @@ export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
       ? { kind: "image" as const, id: c.image.id }
       : c.file !== undefined
         ? { kind: "file" as const, id: c.file.id }
-      : c.quote !== undefined
-        ? { kind: "text" as const, label: c.quote.label, text: c.quote.text }
         : {
           ...(c.deviceId === undefined ? {} : { device: c.deviceId }),
           connection: c.connection,

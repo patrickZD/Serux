@@ -28,7 +28,7 @@ const recordCard: ReferenceCard = {
 };
 
 const localCard: ReferenceCard = {
-  id: "local#quote#1",
+  id: "local#1",
   deviceName: "Local pwsh",
   connection: "local:1",
   fromLine: 0,
@@ -38,7 +38,6 @@ const localCard: ReferenceCard = {
   bytes: 12,
   lines: ["a", "b", "c"],
   firstRow: "a",
-  quote: { label: "Local pwsh", text: "a\nb\nc" },
 };
 
 function mount(over: Partial<React.ComponentProps<typeof InlineChat>> = {}) {

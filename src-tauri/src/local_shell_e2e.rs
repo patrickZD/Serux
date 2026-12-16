@@ -13,10 +13,7 @@ use serux_transport::ByteLink;
 use serux_types::secret::WriteBytes;
 
 use super::ai_resilience::{assert_terminal_unharmed, connect, press};
-use super::{
-    answer, completed_turns, private_endpoint, quote, rig, save_on_another_device,
-    user_text_of_request, Rig, SAVED_CANARY,
-};
+use super::{answer, completed_turns, private_endpoint, rig, Rig};
 use crate::local_shell::{test_item, LocalShells};
 use crate::local_shell_isolation_tests::wait_for_output;
 use crate::terminal::Sessions;
@@ -172,46 +169,6 @@ fn the_general_conversation_cannot_read_a_local_shell() {
         assert!(*is_error, "{id}: {text}");
         assert!(text.starts_with("错误：no_device。"), "{id}: {text}");
         assert!(!text.contains(LOCAL_CANARY), "{id}: {text}");
-    }
-    shells.close_all();
-}
-
-/// AC-149, AC-37: a selection the user sends is the only way local text reaches
-/// the model. What leaves is the redacted text, and it is the only copy on disk.
-#[test]
-fn local_shell_e2e_a_sent_selection_reaches_the_request_redacted() {
-    let shells = LocalShells::default();
-    let terminals = Sessions::default();
-    let opened = shells
-        .open(&terminals, &[test_item()], "test", (80, 24), None)
-        .expect("open the local shell");
-    terminals
-        .write_input(
-            &opened.id,
-            format!("echo {SAVED_CANARY}{ENTER}").into_bytes(),
-        )
-        .expect("type into the local shell");
-    let selection = wait_for_output(opened.link.as_ref(), SAVED_CANARY);
-
-    let r = rig(vec![answer()]);
-    save_on_another_device(&r);
-    r.ai.conversation()
-        .send("what is this?".into(), vec![quote(&selection)], None, false)
-        .unwrap();
-    assert!(r.until(|e| completed_turns(e) == 1));
-
-    let sent = user_text_of_request(&r, 0);
-    assert!(sent.contains("source=\"human-pty\""), "{sent}");
-    assert!(sent.contains("echo"), "the selected text is there: {sent}");
-    assert!(!sent.contains(SAVED_CANARY), "{sent}");
-    for entry in std::fs::read_dir(r.conversation_dir().unwrap())
-        .unwrap()
-        .flatten()
-        // `checkpoints/` holds counters only (T146); the files are text.
-        .filter(|e| e.path().is_file())
-    {
-        let text = String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap()).into_owned();
-        assert!(!text.contains(SAVED_CANARY), "{}", entry.path().display());
     }
     shells.close_all();
 }

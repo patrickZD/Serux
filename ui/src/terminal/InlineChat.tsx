@@ -35,12 +35,12 @@ export interface InlineSession {
 
 /** The tab or device the selection came from. */
 function sourceOf(card: Card): string {
-  return card.quote?.label ?? card.deviceName;
+  return card.deviceName;
 }
 
 /** The selected lines as one text, as the card holds them. Shown as text only (RL-15). */
 function textOf(card: Card): string {
-  return card.quote?.text ?? card.lines.join("\n");
+  return card.lines.join("\n");
 }
 
 /**
@@ -52,7 +52,7 @@ function Chip({ card }: { card: Card }) {
   return (
     <div className="srx-inline__chip" tabIndex={0}>
       <b>{sourceOf(card)}</b>
-      <span className="srx-inline__meta">{t("ref.quoteLines", { count: card.quote === undefined ? card.count : textOf(card).split("\n").length })}</span>
+      <span className="srx-inline__meta">{t("ref.quoteLines", { count: card.count })}</span>
       <span className="srx-inline__preview">{card.firstRow}</span>
       <pre className="srx-inline__pop" aria-label={t("ref.previewOf")}>
         {textOf(card)}

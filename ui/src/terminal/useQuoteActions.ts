@@ -3,11 +3,8 @@ import { useCallback, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  checkQuote,
   locateSelection,
-  quoteCard,
   type LocateFailure,
-  type QuoteFailure,
   type ReferenceCard,
 } from "../ai/references";
 import type { RecordApi } from "../export/api";
@@ -22,8 +19,6 @@ export interface QuoteDeps {
   records: RecordApi;
   /** Only a connection the app opened has a session record. */
   recording: boolean;
-  /** The tab name of a local terminal, which has no record: its card is made from the text (DESIGN.md 4.17.4). */
-  localLabel?: string;
   stamps: readonly Stamp[];
   selection: BarSelection | null;
   onReference?: (card: ReferenceCard, focusInput: boolean) => void;
@@ -37,12 +32,6 @@ export interface QuoteDeps {
   hide: () => void;
   note: (text: string) => void;
 }
-
-const QUOTE_KEY: Record<QuoteFailure, string> = {
-  empty: "selbar.emptyQuote",
-  too_long: "selbar.tooLong",
-  too_big: "selbar.tooBig",
-};
 
 const REASON_KEY: Record<LocateFailure, string> = {
   too_long: "selbar.tooLong",
@@ -59,13 +48,10 @@ const REASON_KEY: Record<LocateFailure, string> = {
  * The three buttons of the bar. A reference is only made when the selected text
  * is found in the session record exactly; otherwise a sentence says so and no
  * line number is guessed (F-CTX-03, DESIGN.md 4.14.7).
- *
- * A local terminal has no record. Its card is the selected text itself, within
- * the backend's limits (200 lines, 64 KB); over them, a sentence says so.
  */
 export function useQuoteActions(d: QuoteDeps) {
   const { t } = useTranslation();
-  const { termRef, connectionId, records, recording, localLabel, stamps, selection, onReference, onInline, setHint, hide, note } =
+  const { termRef, connectionId, records, recording, stamps, selection, onReference, onInline, setHint, hide, note } =
     d;
 
   const quote = useCallback(
@@ -76,17 +62,6 @@ export function useQuoteActions(d: QuoteDeps) {
       }
       const deliver = (card: ReferenceCard) =>
         focusInput && onInline !== undefined ? onInline(card, selection.lastLine) : onReference(card, focusInput);
-      if (localLabel !== undefined) {
-        const failure = checkQuote(selection.text);
-        if (failure !== null) {
-          setHint(t(QUOTE_KEY[failure]));
-          return;
-        }
-        deliver(quoteCard(connectionId, localLabel, selection.text));
-        hide();
-        term.clearSelection();
-        return;
-      }
       if (!recording) {
         setHint(t("selbar.cannotLocate"));
         return;
@@ -101,7 +76,7 @@ export function useQuoteActions(d: QuoteDeps) {
       hide();
       term.clearSelection();
     },
-    [termRef, selection, onReference, onInline, recording, localLabel, stamps, records, connectionId, setHint, hide, t],
+    [termRef, selection, onReference, onInline, recording, stamps, records, connectionId, setHint, hide, t],
   );
 
   /** Same as the right-click menu: copy, then drop the selection. */

@@ -18,9 +18,6 @@ function endOf(from: string, to: string): string {
  * with the quoted lines on demand. The lines are the record's text and are shown
  * as text only (RL-15); the text that goes out is redacted and read by the
  * backend, not taken from here (RL-03, RL-08).
- *
- * A local terminal quote (DESIGN.md 4.17.4) has no record and no time: it is
- * named by its tab and its number of lines, `Local pwsh · 3 lines`.
  */
 export function ReferenceCard({
   card,
@@ -37,17 +34,15 @@ export function ReferenceCard({
   if (card.image !== undefined) {
     return <ImageCard card={card} image={card.image} onRemove={onRemove} />;
   }
-  // A quote and an attached file have no record and no time (DESIGN.md 4.17.4, 4.17.5).
-  const fromRecord = card.quote === undefined && card.file === undefined;
+  // An attached file has no record and no time (DESIGN.md 4.17.5).
+  const fromRecord = card.file === undefined;
   return (
     <li className="srx-ref">
       <div className="srx-ref__head">
         <span className="srx-ref__src">
-          {card.quote !== undefined
-            ? `${card.quote.label} · ${t("ref.quoteLines", { count: card.count })}`
-            : card.file !== undefined
-              ? `${card.deviceName} · ${t("ref.quoteLines", { count: card.count })}`
-              : `${card.deviceName} · ${card.connection}`}
+          {card.file !== undefined
+            ? `${card.deviceName} · ${t("ref.quoteLines", { count: card.count })}`
+            : `${card.deviceName} · ${card.connection}`}
         </span>
         <button
           type="button"

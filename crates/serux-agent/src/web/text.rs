@@ -13,7 +13,7 @@ pub const PRIVATE: &str = "目标是本机或内网地址，不能读取。";
 /// AC-175: only when no proxy is set and a name was looked up here and came back
 /// non-public. Written to be acted on: it names the one thing for the FAE to check.
 pub const PRIVATE_RESOLVED: &str = "域名解析到了本机或内网地址，不能读取。请检查是否开着代理。";
-pub const INVALID: &str = "地址无效：只能读取不含用户名和口令的 http 或 https 地址。";
+pub const INVALID: &str = "地址无效：只能读取不含用户名和密码的 http 或 https 地址。";
 pub const USER_DENIED: &str = "用户拒绝了这次联网，本回合不再询问。请基于已有信息回答。";
 pub const QUOTA: &str = "本回合的联网次数已用完。请基于已读到的内容给出结论。";
 pub const REDACTED: &str =

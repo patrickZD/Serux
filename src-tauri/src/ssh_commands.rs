@@ -121,7 +121,8 @@ pub fn failure_of(e: &ConnectError) -> SshFailure {
         ConnectError::Ssh(SshError::AuthFailed) => "authFailed",
         ConnectError::Ssh(SshError::HostKeyRejected) => "hostKeyRejected",
         ConnectError::Ssh(SshError::HostKeyChanged) => "hostKeyChanged",
-        ConnectError::Ssh(SshError::Unreachable(_) | SshError::TimedOut) => "unreachable",
+        ConnectError::Ssh(SshError::Unreachable(_)) => "unreachable",
+        ConnectError::Ssh(SshError::TimedOut) => "timedOut",
         ConnectError::Ssh(SshError::NotPermitted(_)) => "notPermitted",
         ConnectError::Ssh(_) => "error",
     };
@@ -715,7 +716,7 @@ mod tests {
                 ConnectError::Ssh(SshError::HostKeyChanged),
                 "hostKeyChanged",
             ),
-            (ConnectError::Ssh(SshError::TimedOut), "unreachable"),
+            (ConnectError::Ssh(SshError::TimedOut), "timedOut"),
             (
                 ConnectError::Ssh(SshError::Unreachable("refused".into())),
                 "unreachable",

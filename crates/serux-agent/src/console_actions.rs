@@ -96,7 +96,7 @@ fn login_output(l: &LoggedIn) -> ToolOutput {
     // A wrong password is an error of the call, and says nothing else about it.
     if l.reason.as_deref() == Some("auth_failed") {
         let text = format!(
-            "错误：auth_failed。登录没有成功，控制台现在的状态：{}。不要重试同一个凭据引用，请用户检查口令。",
+            "错误：auth_failed。登录没有成功，控制台现在的状态：{}。不要重试同一个凭据引用，请用户检查密码。",
             l.state_after
         );
         return ToolOutput::error(&text);

@@ -224,7 +224,7 @@ describe("local terminal output in the window (AC-148, RL-20)", () => {
   });
 
   async function mountAndPrint(chunks: number) {
-    const { container } = render(<TerminalPanel connectionId="pty:local-test-1" localLabel="Local pwsh" />);
+    const { container } = render(<TerminalPanel connectionId="pty:local-test-1" />);
     await waitFor(() => expect(h.conns).toHaveLength(1));
     const bytes = new TextEncoder().encode(`PS C:\\> echo ${CANARY}\r\n${CANARY}\r\n`);
     for (let i = 0; i < chunks; i += 1) {

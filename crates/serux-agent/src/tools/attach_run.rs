@@ -147,7 +147,7 @@ fn finish(
     let footer = "\n</attachment_output>";
     let inner = format!(
         "{notes}{}",
-        crate::text_ref::escape_ends(&redacted, &GUARDED_ENDS)
+        crate::prompt::escape_ends(&redacted, &GUARDED_ENDS)
     );
     let room = usize::try_from(max)
         .unwrap_or(usize::MAX)

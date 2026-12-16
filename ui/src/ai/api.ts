@@ -25,18 +25,6 @@ export interface RecordReference {
 }
 
 /**
- * A quote of a local terminal's selection (DESIGN.md 4.17.4). A local terminal has
- * no record, so the text goes with it; the backend cleans, limits and redacts it,
- * and fixes its source as `human-pty`.
- */
-export interface QuoteReference {
-  kind: "text";
-  /** The tab name, such as `Local pwsh`. */
-  label: string;
-  text: string;
-}
-
-/**
  * An attached file (DESIGN.md 4.17.5): only the token Rust gave it. The backend reads the first
  * lines itself; the window never sends file text or a path.
  */
@@ -52,7 +40,7 @@ export interface ImageReference {
 }
 
 /** One card of `Send.refs` (`Card` in the backend). */
-export type Reference = RecordReference | QuoteReference | FileReference | ImageReference;
+export type Reference = RecordReference | FileReference | ImageReference;
 
 /** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
 export interface StopItem {
@@ -87,6 +75,8 @@ export type NoticeKind =
   | "resumed"
   | "resume_truncated"
   | "resume_partial"
+  /** The model stream broke and is being retried; `text` is the attempt number. */
+  | "stream_retry"
   /** A Skill was loaded for the person's message; `text` is name, version and source, tab-joined. */
   | "skill_loaded"
   /** The person ran a suggested command with its run button (AC-44); `text` is command, exit code (empty when none was seen) and milliseconds, tab-joined. */

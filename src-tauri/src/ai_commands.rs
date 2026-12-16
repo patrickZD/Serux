@@ -1032,7 +1032,7 @@ pub enum PreviewError {
     Redaction,
     /// A card, the endpoint list or the device could not be read.
     Unavailable,
-    /// A local terminal quote that is empty or over 200 lines or 64 KiB.
+    /// An attached file that could not be read.
     Quote,
 }
 
@@ -1084,9 +1084,6 @@ impl AppOutbound {
                         text,
                     }
                 }
-                Card::Text(quote) => ResolvedRef::Quote(
-                    serux_agent::text_ref::check(quote).map_err(|_| PreviewError::Quote)?,
-                ),
                 Card::File(file) => ResolvedRef::File(
                     self.attachment_head(&file.id)
                         .map_err(|_| PreviewError::Quote)?,
