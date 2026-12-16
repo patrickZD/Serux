@@ -94,7 +94,7 @@ function PanelHead({ title, onClose }: { title: string; onClose?: () => void }) 
   const { t } = useTranslation();
   return (
     <header className="srx-tl__head">
-      <Icon name="clock" size={14} />
+      <Icon name="timeline" size={14} />
       <h2 className="srx-tl__title">{title}</h2>
       {onClose !== undefined && (
         <button type="button" className="srx-tl__close" title={t("app.close")} aria-label={t("app.close")} onClick={onClose}>

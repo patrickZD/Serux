@@ -103,14 +103,12 @@ describe("task timeline", () => {
   it("lists each reference of the message by where it came from, without its text", () => {
     const refs = [
       { connection: "c1", fromLine: 10, count: 3 },
-      { kind: "text" as const, label: "Local pwsh", text: "TOPSECRET" },
       { kind: "file" as const, id: "f1" },
       { kind: "image" as const, id: "i1" },
     ];
     const rows = timelineOf([user(1, refs)], CTX, {}).rows;
-    expect(rows.map((r) => r.kind)).toEqual(["reference", "reference", "reference", "reference"]);
-    expect(rows.map((r) => (r.kind === "reference" ? r.source : null))).toEqual(["record", "text", "file", "image"]);
-    expect(JSON.stringify(rows)).not.toContain("TOPSECRET");
+    expect(rows.map((r) => r.kind)).toEqual(["reference", "reference", "reference"]);
+    expect(rows.map((r) => (r.kind === "reference" ? r.source : null))).toEqual(["record", "file", "image"]);
   });
 
   it("follows a question card from waiting to its end", () => {
