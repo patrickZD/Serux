@@ -160,6 +160,12 @@ interface Params {
  * backend stops the older search and a reply that is not for the newest call
  * (or says `cancelled`) is dropped.
  */
+/** The same conversation twice in one reply would hand React two children with one key. */
+function unique(items: ConversationListItem[]): ConversationListItem[] {
+  const seen = new Set<string>();
+  return items.filter((x) => !seen.has(x.id) && seen.add(x.id) !== undefined);
+}
+
 export function useHistoryList({ api, device, query, pageSize }: Params): HistoryList {
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -190,7 +196,7 @@ export function useHistoryList({ api, device, query, pageSize }: Params): Histor
             return;
           }
           setItems((old) => {
-            if (!append) return page.items;
+            if (!append) return unique(page.items);
             // A conversation created between pages can shift the cursor, producing
             // an item the previous page already carried. Deduplicate by id so the
             // list never hands React two children with the same key.

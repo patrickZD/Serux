@@ -155,7 +155,7 @@ export function Home({
             ) : (
               <ul className="srx-home__list">
                 {results.map((r) => (
-                  <li key={`${r.kind}:${r.id}`}>
+                  <li key={`${r.kind}:${r.id}:${r.kind === "recent" ? r.session : ""}`}>
                     <button type="button" className="srx-home__item" onClick={() => open(r)}>
                       <Icon name={r.kind === "device" ? "serial" : r.session === "ssh" ? "ssh" : "serial"} size={16} />
                       <span className="srx-home__name">{r.name}</span>
@@ -178,7 +178,7 @@ export function Home({
             ) : (
               <ul className="srx-home__grid">
                 {newest.map((s) => (
-                  <li key={s.id}>
+                  <li key={`${s.id}:${s.kind}`}>
                     <button type="button" className="srx-home__item" onClick={() => onOpenRecent(s.id)}>
                       <Icon name={s.kind === "ssh" ? "ssh" : "serial"} size={16} />
                       <span className="srx-home__name">{s.name}</span>

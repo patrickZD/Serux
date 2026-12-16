@@ -201,7 +201,7 @@ export function CommandPalette({
         <ul id={`${ids}-list`} role="listbox" className="srx-pal__list" aria-label={t("palette.title")}>
           {results.map((entry, index) => (
             <li
-              key={entry.id}
+              key={`${entry.id}#${index}`}
               id={optionId(index)}
               ref={index === current ? activeRef : undefined}
               role="option"

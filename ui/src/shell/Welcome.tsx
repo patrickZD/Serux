@@ -137,7 +137,7 @@ export function Welcome({
           {newest.length > 0 && (
             <ul aria-label={t("shell.recentTitle")}>
               {newest.map((s) => (
-                <li key={s.id}>
+                <li key={`${s.id}:${s.kind}`}>
                   <button type="button" className="srx-recent" onClick={() => onOpenRecent(s.id)}>
                     <span className={`srx-recent__kind srx-recent__kind--${s.kind}`}>{t(`shell.kind.${s.kind}`)}</span>
                     <span className="srx-recent__name">{s.name}</span>

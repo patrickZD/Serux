@@ -106,6 +106,23 @@ describe("the panel bound to a terminal tab: the chat tabs", () => {
     expect(api.calls.filter((c) => c === "openChat")).toHaveLength(1);
   });
 
+  // Maintainer 2026-12-10: on an empty chat the "+" did nothing at all, because the empty chat
+  // already is the new chat. The click now answers by putting the cursor in the input.
+  it.each([
+    ["the + of the tab row", () => within(tabRow()).getByRole("button", { name: "New chat" })],
+    ["the header +", header],
+  ])("%s on an empty chat moves the cursor to the input", async (_name, button) => {
+    await mountOnTab([]);
+    const input = screen.getByRole("textbox");
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).not.toBe(input);
+
+    fireEvent.click(button());
+
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(within(tabRow()).getAllByRole("tab")).toHaveLength(1);
+  });
+
   it("the x of the only tab clears the chat and keeps the tab", async () => {
     const api = await mountOnTab();
 

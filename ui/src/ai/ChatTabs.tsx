@@ -31,6 +31,8 @@ export interface ChatTabsProps {
   conv: Conversation;
   /** The place name: connection label or general tag. */
   place: string | null;
+  /** The "+" got its answer: a new chat, or the empty one that already is the new chat. */
+  onOpened?: () => void;
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ChatTabsProps {
  * end, also when there is only one chat (DESIGN.md 3.6.2, prototype figure 5). The general
  * conversation has no tabs and keeps the single tag.
  */
-export function ChatTabs({ store, conv, place }: ChatTabsProps) {
+export function ChatTabs({ store, conv, place, onOpened }: ChatTabsProps) {
   const { t } = useTranslation();
   const key = conv.convKey;
   const handles = store.chatHandles(key);
@@ -70,7 +72,7 @@ export function ChatTabs({ store, conv, place }: ChatTabsProps) {
       ))}
       <NewChatButton
         disabled={full}
-        onClick={() => void store.openChat(key).catch(() => undefined)}
+        onClick={() => void store.openChat(key).then(() => onOpened?.(), () => undefined)}
         label={t("ai.chatTabs.newChat")}
       />
     </div>

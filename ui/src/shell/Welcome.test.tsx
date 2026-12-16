@@ -358,3 +358,22 @@ describe("Toolstrip (DESIGN.md 3.7, AC-41)", () => {
     expect(css).not.toMatch(/@media[^{]*\{[^}]*\.srx-tool\s*\{[^}]*display:\s*none/);
   });
 });
+
+describe("recent sessions with one session name", () => {
+  // Prove-It: a session that has both a serial and an SSH connection comes back once per
+  // kind with the same session name, and React warned about two children with one key.
+  it("draws both kinds without a duplicate-key warning", () => {
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...a) => void errors.push(a.map(String).join(" ")));
+
+    setup({
+      recent: [
+        recent(1, { id: "20261215-115858-n1100-rom3s6", kind: "serial", name: "n1100" }),
+        recent(2, { id: "20261215-115858-n1100-rom3s6", kind: "ssh", name: "n1100" }),
+      ],
+    });
+
+    expect(errors.filter((e) => e.includes("same key"))).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
