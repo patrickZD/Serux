@@ -30,16 +30,40 @@
   gap: 8px;
   height: var(--srx-pane-head-h);
   box-sizing: border-box;
-  padding: 0 8px 0 12px;
+  /* Figure 5 `.pane-title`: 12px at both ends, so the rightmost icon is not on the edge. */
+  padding: 0 12px;
   background: var(--srx-bg-raised);
   border-bottom: 1px solid var(--srx-line);
   font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.5px;
   color: var(--srx-fg-muted);
 }
 
 .srx-ai__title {
   text-transform: uppercase;
+}
+
+/* The head is the container its own pieces are measured against: the mode pill and four icons do
+   not fit a panel narrower than about 380px, and the icons were pushed out past the right edge
+   (2026-12-11, measured 43px over at 350px). The pill gives way first, never the icons. */
+.srx-ai__head {
+  container-type: inline-size;
+  container-name: srx-ai-head;
+}
+
+@container srx-ai-head (max-width: 380px) {
+  .srx-pmode {
+    margin-left: 0;
+  }
+
+  .srx-pmode__dot {
+    display: none;
+  }
+
+  .srx-pmode__pm {
+    padding: 2px 6px;
+  }
 }
 
 /* Never shrinks or wraps: a long conversation title squeezed it onto two lines. */
@@ -139,7 +163,6 @@
 .srx-ai__chatnew:hover:not(:disabled) {
   opacity: 1;
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
 }
 
 .srx-ai__chatdot {
@@ -194,7 +217,6 @@
 .srx-ai__chatx:hover:not(:disabled) {
   opacity: 1;
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 16%, transparent);
 }
 
 .srx-ai__chatx:disabled {
@@ -211,8 +233,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  /* Figure 5 `.iconbtn`: 22px, which leaves room above and below in the 36px head. */
+  width: 22px;
+  height: 22px;
   padding: 0;
   color: var(--srx-fg-muted);
   background: transparent;
@@ -223,7 +246,6 @@
 
 .srx-ai__icon:hover:not(:disabled) {
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
 }
 
 .srx-ai__icon:disabled {
@@ -470,7 +492,7 @@
 }
 
 .srx-md > * + * {
-  margin-top: 8px;
+  margin-top: 11px;
 }
 
 .srx-md__p,
@@ -1214,7 +1236,7 @@ button.srx-ai__stp:hover {
   height: 14px;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background: var(--srx-accent-primary);
+  background: var(--srx-warn);
   border-radius: 1px;
   animation: srx-ai-blink 1s steps(2, start) infinite;
 }
@@ -1438,7 +1460,12 @@ button.srx-ai__stp:hover {
   color: var(--srx-fg-muted);
 }
 
+/* The current model is bold only; the one lit row is the active one (data-lit). */
 .srx-ai__pickitem--on {
+  font-weight: 600;
+}
+
+.srx-ai__pickitem[data-lit] {
   background: var(--srx-selected-bg);
 }
 
@@ -1691,11 +1718,17 @@ button.srx-ai__stp:hover {
   padding: 4px 6px;
   font: 11.5px var(--srx-font-mono, monospace);
   color: var(--srx-fg-primary);
-  background: var(--srx-bg-base);
-  border: 1px solid var(--srx-line);
+  /* Maintainer 2026-12-13: the command sits on the terminal colour, as the prototype draws it. */
+  background: var(--srx-term-bg);
+  border: 0;
   border-radius: 4px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* The edit box is a field: it keeps a border so it reads as something to type in. */
+.srx-ai__ap-edit {
+  border: 1px solid var(--srx-line);
 }
 
 .srx-ai__ap-note {
@@ -1703,6 +1736,7 @@ button.srx-ai__stp:hover {
   padding: 3px 8px;
   font-size: 11.5px;
   color: var(--srx-warn);
+  background: color-mix(in srgb, var(--srx-warn) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--srx-warn) 40%, transparent);
   border-radius: 4px;
 }
@@ -1924,12 +1958,6 @@ button.srx-ai__stp:hover {
   opacity: 0.7;
 }
 
-/* Mockup `.dd .it:hover`: the model under the pointer is lit. */
-.srx-ai__pickitem:hover {
-  color: var(--srx-accent-primary);
-  background: var(--srx-hover-bg);
-}
-
 /* No device in the tab: the pill stays, greyed, with nothing lit (maintainer 2026-11-29). */
 .srx-pmode__pm:disabled {
   color: var(--srx-fg-muted);
@@ -2136,10 +2164,15 @@ button.srx-ai__stp:hover {
   cursor: pointer;
 }
 
-.srx-ai__fbtn:hover,
+.srx-ai__fbtn:hover {
+  color: var(--srx-fg-primary);
+}
+
+/* No box on hover, so the keyboard focus gets its own ring. */
 .srx-ai__fbtn:focus-visible {
   color: var(--srx-fg-primary);
-  background: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
+  outline: 1px solid var(--srx-accent-primary);
+  outline-offset: 1px;
 }
 
 .srx-ai__fbtn[aria-pressed="true"] {
@@ -2267,7 +2300,17 @@ button.srx-ai__stp:hover {
 
 .srx-ai__picklist {
   max-height: 60vh;
+  overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* A long model name shortens with an ellipsis; it never widens the row or the list. */
+.srx-ai__pickitem > b {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button.srx-ai__pickitem {
@@ -2278,10 +2321,6 @@ button.srx-ai__pickitem {
   text-align: left;
   background: transparent;
   border: 0;
-}
-
-button.srx-ai__pickitem:hover:not(:disabled) {
-  background: var(--srx-hover-bg);
 }
 
 .srx-ai__pickitem--off {
@@ -2339,11 +2378,11 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   position: relative;
 }
 
+/* Fixed, placed by ModelOption from the row's rectangle: an absolute tooltip would count
+   toward the scroll width and height of the list around it. */
 .srx-ai__picktip {
   display: none;
-  position: absolute;
-  left: calc(100% + 6px);
-  top: 50%;
+  position: fixed;
   transform: translateY(-50%);
   z-index: 10;
   padding: 6px 10px;
@@ -2411,6 +2450,7 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   margin-left: 4px;
   min-width: 220px;
   max-height: 60vh;
+  overflow-x: hidden;
   overflow-y: auto;
   background: var(--srx-bg-panel);
   border: 1px solid var(--srx-line);
@@ -2532,18 +2572,33 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   box-sizing: border-box;
   display: inline-flex;
   flex: none;
-  gap: 4px;
+  gap: 5px;
   align-items: center;
-  height: 20px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 10px 0 8px;
   font: inherit;
   font-size: 11px;
-  /* T188: match prototype .stopb — red-tinted stop button. */
-  color: var(--srx-risk-r2);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--srx-risk-r2) 50%, transparent);
-  border-radius: 4px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--srx-bg-base);
+  background: var(--srx-risk-r2);
+  border: none;
+  border-radius: 12px;
   cursor: pointer;
+  transition: opacity 0.15s, box-shadow 0.15s;
+}
+
+.srx-ai__task-stop:hover {
+  opacity: 0.88;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--srx-risk-r2) 30%, transparent);
+}
+
+.srx-ai__task-stop:active {
+  opacity: 0.75;
+}
+
+.srx-ai__task-stop svg {
+  flex: none;
 }
 
 .srx-ai__task-row {
@@ -2551,33 +2606,6 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-.srx-ai__task-toggle {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  color: var(--srx-fg-muted);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.srx-ai__task-toggle::before {
-  content: "";
-  display: block;
-  width: 5px;
-  height: 5px;
-  margin: 3px 0 0 3px;
-  border-right: 1.5px solid currentcolor;
-  border-bottom: 1.5px solid currentcolor;
-  transform: rotate(-45deg);
-}
-
-.srx-ai__task-toggle[aria-expanded="true"]::before {
-  margin-top: 1px;
-  transform: rotate(45deg);
 }
 
 .srx-ai__tl-hd {
@@ -2958,4 +2986,19 @@ button.srx-ai__pickitem:hover:not(:disabled) {
   .srx-ai__suggestion:focus-visible svg {
     transform: none;
   }
+}
+
+/* A panel that threw (ErrorBoundary). It keeps the pane's width and colours and
+   says only what the reader can do; the terminal is outside React and unaffected. */
+.srx-panel-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 12px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-panel-error p {
+  margin: 0;
 }

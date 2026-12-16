@@ -95,8 +95,8 @@
   cursor: pointer;
 }
 
-.srx-tagpick__item:hover,
-.srx-tagpick__item[aria-selected="true"],
+/* One lit row: the one under the pointer, or the first until the pointer moves. */
+.srx-tagpick__item[data-lit],
 .srx-tagpick__item:focus-visible {
   background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
 }

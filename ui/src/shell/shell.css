@@ -1051,6 +1051,33 @@
   background: var(--srx-hover-bg);
 }
 
+/* The menu bar: the highlight and the focus ring follow `data-lit`, set by MenuBar on one item
+   only. `:hover` and `:focus` alone lit two rows at once (the focused first item and the one
+   under the pointer), and left the old row lit after the pointer moved on. */
+.srx-menubar .srx-menu__item:hover:not([aria-disabled="true"]),
+.srx-menubar .srx-menu__item:focus:not([aria-disabled="true"]) {
+  color: var(--srx-fg-primary);
+  background: none;
+}
+
+.srx-menubar .srx-menu__item[data-lit]:not([aria-disabled="true"]) {
+  color: var(--srx-accent-primary);
+  background: var(--srx-hover-bg);
+}
+
+.srx-menubar .srx-menu__item:focus-visible {
+  outline: none;
+}
+
+.srx-menubar .srx-menu__item[data-lit]:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
+}
+
+.srx-menubar .srx-menu__list:focus {
+  outline: none;
+}
+
 .srx-menu__item[aria-disabled="true"] {
   color: var(--srx-disabled-fg);
   cursor: default;
@@ -1213,8 +1240,8 @@
 
 /* Figure 5 (.dev): the whole row is the target and lights up under the pointer. */
 .srx-devbar__dev {
-  margin-bottom: 4px;
-  padding: 8px 10px;
+  margin-bottom: 2px;
+  padding: 5px 10px;
   border-radius: 6px;
   cursor: pointer;
 }

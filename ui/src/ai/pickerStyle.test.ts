@@ -21,10 +21,9 @@ describe("model picker list", () => {
   it("sits on the panel colour", () => {
     expect(rule(".srx-ai__picklist")).toMatch(/background:\s*var\(--srx-bg-panel\)/);
   });
-  it("lights the row under the pointer", () => {
-    const hover = rule(".srx-ai__pickitem:hover");
-    expect(hover).toMatch(/background:\s*var\(--srx-hover-bg\)/);
-    expect(hover).toMatch(/color:\s*var\(--srx-accent-primary\)/);
+  it("lights the one active row in the selected blue, not on :hover", () => {
+    expect(rule(".srx-ai__pickitem[data-lit]")).toMatch(/background:\s*var\(--srx-selected-bg\)/);
+    expect(css).not.toMatch(/\.srx-ai__pickitem:hover\s*\{/);
   });
 });
 
@@ -42,5 +41,23 @@ describe("composer top row", () => {
   it("draws the model as the lit chip of the figure, in the accent", () => {
     expect(rule(".srx-ai__pickbtn")).toMatch(/color:\s*var\(--srx-accent-primary\)/);
     expect(rule(".srx-ai__pickbtn")).toMatch(/border-radius:\s*14px/);
+  });
+});
+
+// The model list showed both scrollbars with three rows: `overflow-y: auto` alone makes
+// overflow-x compute to auto, and the hover tooltip (absolute, beside the row) widened and
+// lengthened the scroll area. The list never scrolls sideways; the tooltip is fixed, so it
+// is not part of any ancestor's scrollable overflow.
+describe("model list scrollbars", () => {
+  it("never scrolls sideways, in the list or in the submenu", () => {
+    expect(rule(".srx-ai__picksub")).toMatch(/overflow-x:\s*hidden/);
+    expect(rule(".srx-ai__picksub")).toMatch(/overflow-y:\s*auto/);
+    expect(css).toMatch(/\.srx-ai__picklist\s*\{[^}]*overflow-x:\s*hidden/);
+  });
+  it("draws the tooltip fixed so it adds no scroll width or height", () => {
+    expect(rule(".srx-ai__picktip")).toMatch(/position:\s*fixed/);
+  });
+  it("lets long model names shrink with an ellipsis, not widen the row", () => {
+    expect(rule(".srx-ai__pickitem > b")).toMatch(/text-overflow:\s*ellipsis/);
   });
 });

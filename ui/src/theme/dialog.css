@@ -88,13 +88,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
-  border-radius: 5px;
+  border: 1px solid var(--srx-ctrl-border);
+  border-radius: var(--srx-radius-sm);
   cursor: pointer;
 }
 
 .srx-nf .srx-pick__btn:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
   outline-offset: 1px;
 }
 
@@ -117,10 +117,6 @@
   background: var(--srx-accent-primary);
 }
 
-.srx-suggest__item[aria-selected="true"] {
-  font-weight: 600;
-}
-
 .srx-suggest__list {
   position: fixed;
   z-index: 120;
@@ -131,10 +127,10 @@
   line-height: 1.5;
   padding: 4px 0;
   overflow-y: auto;
-  background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
-  border-radius: 6px;
-  box-shadow: var(--srx-shadow-lg);
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-ctrl-border);
+  border-radius: var(--srx-radius-md);
+  box-shadow: var(--srx-shadow-md);
 }
 
 .srx-suggest__item {
@@ -144,10 +140,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color 120ms ease-out;
 }
 
+/* Exactly one lit row: the active one, which follows the pointer (onMouseEnter) or the arrow
+   keys. :hover is not painted on its own; it would light a second row beside the active one. */
 .srx-suggest__item--on {
-  background: color-mix(in srgb, var(--srx-accent-primary) 14%, transparent);
+  background: var(--srx-selected-bg);
+}
+
+/* The current value is bold only. It shows the blue background just while it is also the active
+   row, which is where the list opens. */
+.srx-suggest__item[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.srx-suggest__item[aria-disabled="true"] {
+  color: var(--srx-disabled-fg);
+  cursor: default;
+  background: transparent;
 }
 
 /* The row that makes a new value, as the tag picker draws its "+ New tag" row. */
@@ -249,18 +260,33 @@
   gap: 14px;
 }
 
+/* Scheme A secondary (ghost) small button. */
 .srx-nf__act {
   all: unset;
+  box-sizing: border-box;
   margin-left: auto;
+  padding: 3px 10px;
   cursor: pointer;
-  color: var(--srx-accent-primary);
+  color: var(--srx-fg-primary);
   font-size: 11.5px;
   font-weight: 400;
+  line-height: 1.5;
+  border: 1px solid var(--srx-ctrl-border);
+  border-radius: var(--srx-radius-sm);
+  transition: background-color 120ms ease-out;
+}
+
+.srx-nf__act:hover {
+  background: var(--srx-hover-bg);
+}
+
+.srx-nf__act:active {
+  background: var(--srx-pressed-bg);
 }
 
 .srx-nf__act:focus-visible {
-  outline: 1px solid var(--srx-accent-primary);
-  outline-offset: 2px;
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: 1px;
 }
 
 .srx-nf__g {

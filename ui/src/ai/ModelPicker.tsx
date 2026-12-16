@@ -11,12 +11,12 @@ function formatTokens(n: number): string {
   return String(n);
 }
 
-function ModelTooltip({ modelId }: { modelId: string }) {
+function ModelTooltip({ modelId, at }: { modelId: string; at: { left: number; top: number } | null }) {
   const { t } = useTranslation();
   const info = lookupModelInfo(modelId);
   if (info === null) return null;
   return (
-    <div className="srx-ai__picktip" role="tooltip">
+    <div className="srx-ai__picktip" role="tooltip" style={at === null ? undefined : { left: at.left, top: at.top }}>
       <div>{t("ai.model.context", { tokens: formatTokens(info.contextWindow) })}</div>
       <div>{info.vision ? t("ai.model.vision") : t("ai.model.noVision")}</div>
       <div>{info.thinking ? t("ai.model.thinking") : t("ai.model.noThinking")}</div>
@@ -24,7 +24,13 @@ function ModelTooltip({ modelId }: { modelId: string }) {
   );
 }
 
-function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: (name: string) => void }) {
+function SkillGroup(props: {
+  skills: readonly SkillView[];
+  lit: string | null;
+  onLight: (key: string) => void;
+  onPick: (name: string) => void;
+}) {
+  const { skills, onPick } = props;
   const { t } = useTranslation();
   const ids = useId();
   if (skills.length === 0) return null;
@@ -34,6 +40,8 @@ function SkillGroup({ skills, onPick }: { skills: readonly SkillView[]; onPick: 
       {skills.map((s) => (
         <button key={`${s.source}-${s.name}`} type="button"
           className={s.problem === null ? "srx-ai__pickitem" : "srx-ai__pickitem srx-ai__pickitem--off"}
+          data-lit={props.lit === `skill:${s.name}` ? "" : undefined}
+          onMouseEnter={() => props.onLight(`skill:${s.name}`)} onFocus={() => props.onLight(`skill:${s.name}`)}
           disabled={s.problem !== null} onClick={() => onPick(s.name)}>
           <b>{s.name}</b>
           {s.description !== null && <span className="srx-ai__pickdesc" title={s.description}>{s.description}</span>}
@@ -61,12 +69,30 @@ function groupByProvider(options: readonly EndpointOption[]): Map<string, Endpoi
 }
 
 /** One model row; the same in the submenu and in the flat search result. */
-function ModelOption(props: { o: EndpointOption; currentId: string | undefined; onPick: (id: string) => void }) {
+function ModelOption(props: {
+  o: EndpointOption;
+  currentId: string | undefined;
+  lit: string | null;
+  onLight: (key: string) => void;
+  onPick: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const { o } = props;
   const on = o.id === props.currentId;
+  // Where the tooltip sits (fixed, so it is outside the list's scroll area): beside the row.
+  const [tip, setTip] = useState<{ left: number; top: number } | null>(null);
+  const place = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setTip({ left: r.right + 6, top: r.top + r.height / 2 });
+  };
   return (
     <div role="option" tabIndex={0} aria-selected={on}
+      data-lit={props.lit === `model:${o.id}` ? "" : undefined}
+      onMouseEnter={(e) => {
+        props.onLight(`model:${o.id}`);
+        place(e.currentTarget);
+      }}
+      onFocus={() => props.onLight(`model:${o.id}`)}
       className={on ? "srx-ai__pickitem srx-ai__pickitem--on" : "srx-ai__pickitem"}
       onClick={() => props.onPick(o.id)}
       onKeyDown={(e) => {
@@ -78,7 +104,7 @@ function ModelOption(props: { o: EndpointOption; currentId: string | undefined; 
       <b>{o.model}</b>
       <span>{o.name}</span>
       {o.analysisOnly && <span className="srx-ai__badge">{t("ai.model.analysisOnly")}</span>}
-      <ModelTooltip modelId={o.model} />
+      <ModelTooltip modelId={o.model} at={tip} />
     </div>
   );
 }
@@ -109,6 +135,9 @@ export function ModelPicker(props: {
   const [query, setQuery] = useState("");
   // The provider whose models show beside the list; it stays until another is entered.
   const [active, setActive] = useState<string | null>(null);
+  // The one row drawn lit: it opens on the current model, follows the pointer or focus, and
+  // stays on the last row when the pointer leaves, so two rows never look chosen.
+  const [lit, setLit] = useState<string | null>(null);
   // Set by the keyboard: the submenu takes focus once it has rendered.
   const [focusSub, setFocusSub] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLElement>());
@@ -123,6 +152,7 @@ export function ModelPicker(props: {
       setActive(null);
       return;
     }
+    setLit(props.current === null ? null : `model:${props.current.id}`);
     const away = (e: MouseEvent) => {
       if (root.current !== null && !root.current.contains(e.target as Node)) {
         onOpenChange(false);
@@ -223,7 +253,7 @@ export function ModelPicker(props: {
                 <div key={provider} role="group" aria-label={provider}>
                   <div className="srx-ai__pickgroup">{provider}</div>
                   {items.map((o) => (
-                    <ModelOption key={o.id} o={o} currentId={props.current?.id} onPick={props.onPick} />
+                    <ModelOption key={o.id} o={o} currentId={props.current?.id} lit={lit} onLight={setLit} onPick={props.onPick} />
                   ))}
                 </div>
               ))}
@@ -253,7 +283,7 @@ export function ModelPicker(props: {
               ))}
             </div>
           )}
-          <SkillGroup skills={skills} onPick={(name) => props.onPickSkill?.(name)} />
+          <SkillGroup skills={skills} lit={lit} onLight={setLit} onPick={(name) => props.onPickSkill?.(name)} />
         </div>
         {!flat && shown !== null && (
           <div ref={subRef} role="listbox" aria-label={t("ai.model.label")}
@@ -266,7 +296,7 @@ export function ModelPicker(props: {
               }
             }}>
             {(groups.get(shown) ?? []).map((o) => (
-              <ModelOption key={o.id} o={o} currentId={props.current?.id} onPick={props.onPick} />
+              <ModelOption key={o.id} o={o} currentId={props.current?.id} lit={lit} onLight={setLit} onPick={props.onPick} />
             ))}
           </div>
         )}

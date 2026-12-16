@@ -77,9 +77,11 @@ function useSuggest(suggestions: readonly string[], value: string, onChange: (ne
   const rows = shown.length + (offersNew(suggestions, value, create) ? 1 : 0);
   const expanded = open && rows > 0;
 
-  const show = (next: boolean) => {
+  // `onValue`: the list opens lit on the row equal to the field's value (a click or the toggle),
+  // not while typing, where the list is a filter and no row is chosen yet.
+  const show = (next: boolean, onValue = false) => {
     setOpen(next);
-    setActive(-1);
+    setActive(next && onValue ? shown.findIndex((s) => s === value) : -1);
   };
   const take = (at: number) => {
     const choice = shown[at];
@@ -124,6 +126,7 @@ function SuggestList({
   shown,
   rows,
   active,
+  value,
   newLabel,
   place,
   onHover,
@@ -134,6 +137,8 @@ function SuggestList({
   shown: readonly string[];
   rows: number;
   active: number;
+  /** The field's text: the row equal to it is the chosen one (bold). */
+  value: string;
   /** Text of the last row, when there is one. */
   newLabel: string | null;
   onHover: (at: number) => void;
@@ -149,7 +154,7 @@ function SuggestList({
           key={i < shown.length ? label : "\u0000new"}
           id={`${id}-${i}`}
           role="option"
-          aria-selected={i === active}
+          aria-selected={i < shown.length && label === value}
           className={[
             "srx-suggest__item",
             i === active ? "srx-suggest__item--on" : "",
@@ -219,7 +224,7 @@ export function SuggestInput({
           onChange(e.target.value);
           s.show(true);
         }}
-        onClick={() => s.show(true)}
+        onClick={() => s.show(true, true)}
         onBlur={s.blur}
         onKeyDown={s.onKeyDown}
       />
@@ -231,7 +236,7 @@ export function SuggestInput({
         onMouseDown={(e) => {
           e.preventDefault();
           inputRef.current?.focus();
-          s.show(!s.expanded);
+          s.show(!s.expanded, true);
         }}
       />
       {s.expanded && (
@@ -240,6 +245,7 @@ export function SuggestInput({
           shown={s.shown}
           rows={s.rows}
           active={s.active}
+          value={value}
           newLabel={create?.label(value.trim()) ?? null}
           place={place}
           onHover={s.setActive}

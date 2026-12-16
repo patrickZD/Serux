@@ -69,7 +69,12 @@ export function MenuBar({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
+  // `active` is the item that takes Tab (roving tabindex). `lit` is the one item drawn
+  // highlighted, or none: the pointer, the arrow keys and focus all move this one value, so
+  // two items can never look selected at once. A click that opens the menu lights nothing.
   const [active, setActive] = useState(0);
+  const [lit, setLit] = useState<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const titles = useRef<Array<HTMLButtonElement | null>>([]);
   const items = useRef<Array<HTMLButtonElement | null>>([]);
@@ -88,14 +93,22 @@ export function MenuBar({
   }, [open]);
 
   useEffect(() => {
-    if (open !== null) {
-      items.current[active]?.focus();
+    if (open === null) {
+      return;
     }
-  }, [open, active]);
+    // With nothing lit the list itself holds the focus, so the arrow keys still work.
+    (lit === null ? list.current : items.current[lit])?.focus();
+  }, [open, lit]);
 
-  const openMenu = (index: number) => {
+  const openMenu = (index: number, byKeyboard = true) => {
     setOpen(index);
     setActive(0);
+    setLit(byKeyboard ? 0 : null);
+  };
+
+  const light = (index: number) => {
+    setActive(index);
+    setLit(index);
   };
 
   const run = (id: string) => {
@@ -119,17 +132,17 @@ export function MenuBar({
       move(menuIndex - 1);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => (a + 1) % count);
+      light(lit === null ? active : (lit + 1) % count);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((a) => (a - 1 + count) % count);
+      light(lit === null ? active : (lit - 1 + count) % count);
     } else if (e.key === "Escape") {
       e.preventDefault();
       setOpen(null);
       titles.current[menuIndex]?.focus();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const id = MENUS[menuIndex]?.items[active];
+      const id = MENUS[menuIndex]?.items[lit ?? active];
       if (id !== undefined) {
         run(id);
       }
@@ -149,8 +162,8 @@ export function MenuBar({
             ref={(el) => {
               titles.current[mi] = el;
             }}
-            onClick={() => (open === mi ? setOpen(null) : openMenu(mi))}
-            onMouseEnter={() => open !== null && open !== mi && openMenu(mi)}
+            onClick={(e) => (open === mi ? setOpen(null) : openMenu(mi, e.detail === 0))}
+            onMouseEnter={() => open !== null && open !== mi && openMenu(mi, false)}
           >
             {t(`menu.${menu.id}`)}
           </button>
@@ -159,7 +172,10 @@ export function MenuBar({
               role="menu"
               aria-label={t(`menu.${menu.id}`)}
               className="srx-menu__list"
+              ref={list}
+              tabIndex={-1}
               onKeyDown={(e) => onKeyDown(e, mi)}
+              onMouseLeave={() => setLit(null)}
             >
               {menu.items.map((id, ii) => {
                 const enabled = actions[id] !== undefined;
@@ -173,7 +189,10 @@ export function MenuBar({
                       aria-checked={state}
                       className="srx-menu__item"
                       aria-disabled={!enabled}
+                      data-lit={lit === ii ? "" : undefined}
                       tabIndex={ii === active ? 0 : -1}
+                      onMouseMove={() => lit !== ii && light(ii)}
+                      onFocus={() => lit !== ii && light(ii)}
                       ref={(el) => {
                         items.current[ii] = el;
                       }}

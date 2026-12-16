@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { placeList, SuggestInput } from "./SuggestInput";
 
-function Field({ suggestions, onKey }: { suggestions: string[]; onKey?: (key: string) => void }) {
-  const [value, setValue] = useState("");
+function Field({ suggestions, onKey, start = "" }: { suggestions: string[]; onKey?: (key: string) => void; start?: string }) {
+  const [value, setValue] = useState(start);
   return (
     // A dialog's own key handler: Esc here would close the whole form.
     <div onKeyDown={(e) => onKey?.(e.key)}>
@@ -185,5 +185,17 @@ describe("where the list opens", () => {
     );
     fireEvent.click(input());
     expect(screen.getByTestId("body").contains(screen.getByRole("listbox"))).toBe(false);
+  });
+
+  // aria-selected marks the value in the field; the lit row is the active one (2026-12-10).
+  it("opens lit on the row equal to the value and lights one row as the pointer moves", () => {
+    render(<Field suggestions={["JetPack 7.1", "JetPack 7.1.1"]} start="JetPack 7.1" />);
+    fireEvent.click(input());
+    const lit = () => [...document.querySelectorAll(".srx-suggest__item--on")].map((o) => o.textContent);
+    expect(lit()).toEqual(["JetPack 7.1"]);
+    fireEvent.mouseEnter(screen.getByText("JetPack 7.1.1", { selector: "[role=option]" }));
+    expect(lit()).toEqual(["JetPack 7.1.1"]);
+    const chosen = screen.getAllByRole("option").filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(chosen.map((o) => o.textContent)).toEqual(["JetPack 7.1"]);
   });
 });

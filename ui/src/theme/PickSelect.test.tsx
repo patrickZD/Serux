@@ -87,4 +87,13 @@ describe("PickSelect", () => {
     fireEvent.blur(trigger());
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it("lights only the active row, starting on the chosen one", () => {
+    render(<Field start="main" />);
+    fireEvent.click(trigger());
+    const lit = () => document.querySelectorAll(".srx-suggest__item--on");
+    expect([...lit()].map((o) => o.textContent)).toEqual(["Claude"]);
+    fireEvent.mouseEnter(screen.getByText("Lab vLLM", { selector: "[role=option]" }));
+    expect([...lit()].map((o) => o.textContent)).toEqual(["Lab vLLM"]);
+  });
 });

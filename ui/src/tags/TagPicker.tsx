@@ -78,7 +78,13 @@ export function TagPicker({
   /** The control that opened the picker. */
   anchor?: RefObject<HTMLElement | null>;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQueryText] = useState("");
+  // The one row drawn lit and taken by Enter: the first row until the pointer moves it.
+  const [lit, setLit] = useState(0);
+  const setQuery = (next: string) => {
+    setQueryText(next);
+    setLit(0);
+  };
   const [error, setError] = useState<string | null>(null);
   // "New tag" taken with nothing typed: the field asks for the name.
   const [asking, setAsking] = useState(false);
@@ -123,13 +129,18 @@ export function TagPicker({
       <QueryBox
         query={query}
         onQuery={setQuery}
-        onEnter={() => rows[0] !== undefined && pick(rows[0])}
+        onEnter={() => {
+          const row = rows[lit] ?? rows[0];
+          if (row !== undefined) pick(row);
+        }}
         asking={asking && trimmed === ""}
         inputRef={field}
       />
       {error !== null && <div role="alert">{error}</div>}
       <TagRows
         rows={rows}
+        lit={lit}
+        onLight={setLit}
         create={trimmed === "" ? "" : found.offerCreate ? trimmed : null}
         onPick={pick}
         onCreate={
@@ -181,6 +192,8 @@ function QueryBox(props: {
  */
 function TagRows(props: {
   rows: TagView[];
+  lit: number;
+  onLight: (index: number) => void;
   create: string | null;
   onPick: (tag: TagView) => void;
   onCreate: () => void;
@@ -193,7 +206,8 @@ function TagRows(props: {
           key={tag.id}
           type="button"
           role="option"
-          aria-selected={index === 0}
+          data-lit={index === props.lit ? "" : undefined}
+          onMouseEnter={() => props.onLight(index)}
           className="srx-tagpick__item"
           onClick={() => props.onPick(tag)}
         >

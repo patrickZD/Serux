@@ -301,4 +301,17 @@ describe("TagPicker labels", () => {
 
     expect(screen.getByRole("searchbox").getAttribute("aria-label")).toBe("Search tags");
   });
+
+  // One lit row at a time (user feedback 2026-12-10); Enter picks the lit row.
+  it("lights only the row under the pointer, and Enter picks it", async () => {
+    const onPick = vi.fn();
+    render(<TagPicker onPick={onPick} />);
+    await screen.findByText("ACME");
+    const lit = () => screen.getAllByRole("option").filter((o) => o.hasAttribute("data-lit"));
+    expect(lit().map((o) => o.textContent)).toEqual(["ACME3 device(s)"]);
+    fireEvent.mouseEnter(screen.getByText("Globex").closest("button") as HTMLElement);
+    expect(lit().map((o) => o.textContent)).toEqual(["Globex0 device(s)"]);
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    expect(onPick).toHaveBeenCalledWith("globex", globex);
+  });
 });

@@ -76,7 +76,7 @@
   --srx-win-close-fg: #ffffff;
 
   /* UI Kit scheme A (mockup 2026-12-09): interaction tokens. */
-  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 7%, transparent);
+  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 9%, transparent);
   --srx-selected-bg: color-mix(in srgb, var(--srx-accent-primary) 16%, transparent);
   --srx-pressed-bg: color-mix(in srgb, var(--srx-fg-primary) 12%, transparent);
   --srx-disabled-fg: #828da0;
@@ -144,7 +144,7 @@
   --srx-tag-c: 0.12;
 
   /* UI Kit scheme A (mockup 2026-12-09): interaction tokens. */
-  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 5%, transparent);
+  --srx-hover-bg: color-mix(in srgb, var(--srx-fg-primary) 9%, transparent);
   --srx-selected-bg: color-mix(in srgb, var(--srx-accent-primary) 12%, transparent);
   --srx-pressed-bg: color-mix(in srgb, var(--srx-fg-primary) 10%, transparent);
   --srx-disabled-fg: #5e6878;
