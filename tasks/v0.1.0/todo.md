@@ -123,7 +123,7 @@ product_version: v0.1.0
 
 - [x] **T15 凭据字节：`WriteBytes::Secret`、`secret_redacted` 帧**
   - 验收：`WriteBytes::Secret(Zeroizing<Vec<u8>>)`。写入会话记录时只出一帧 `kind=secret_redacted`，无 `data` 和长度。`Debug` 输出不含内容。使用后内存清零。前端状态快照里没有凭据（AC-50 的存储部分，RL-03）。引入 `zeroize` 前先取得你的确认。
-  - Verify：`cargo test -p serux-store secret`，用金丝雀口令跑一遍写入，对 `conn-*.jsonl`、`events.jsonl`、`meta.json` 全文搜索命中数为 0。
+  - Verify：`cargo test -p serux-store secret`，用金丝雀密码跑一遍写入，对 `conn-*.jsonl`、`events.jsonl`、`meta.json` 全文搜索命中数为 0。
   - 依赖：T12。文件：`crates/serux-types/src/secret.rs`、`crates/serux-store/src/frame_writer.rs`（改）、测试。规模：S。
 
 - [x] **T16 `ByteLink` 契约、`MemLink`、有界通道与 `log.gap`**
@@ -218,8 +218,8 @@ product_version: v0.1.0
   - 依赖：T16。文件：`crates/serux-transport/src/ssh/{mod,link,error}.rs`、`crates/serux-transport/tests/ssh_server.rs`。规模：M。
 
 - [ ] **T30 认证方式（F-SSH-01）**
-  - 验收：密码、公钥（Ed25519、ECDSA、RSA，OpenSSH 格式）、keyboard-interactive。私钥口令走 `WriteBytes::Secret`。认证失败返回 `auth_failed`，不重试其他凭据（F-CRED-03）。
-  - Verify：`cargo test -p serux-transport ssh_auth`（三种认证各一个成功用例，错误口令一个失败用例，失败后服务器端只见到一次尝试）。
+  - 验收：密码、公钥（Ed25519、ECDSA、RSA，OpenSSH 格式）、keyboard-interactive。私钥密码走 `WriteBytes::Secret`。认证失败返回 `auth_failed`，不重试其他凭据（F-CRED-03）。
+  - Verify：`cargo test -p serux-transport ssh_auth`（三种认证各一个成功用例，错误密码一个失败用例，失败后服务器端只见到一次尝试）。
   - 依赖：T15、T29。文件：`crates/serux-transport/src/ssh/auth.rs`、`ui/src/ssh/NewSshDialog.tsx`、测试。规模：M。
   - 进度（2026-11-18）：后端完成并提交（`038871b`），`ssh_auth` 10 项通过。`NewSshDialog.tsx` 未做：对话框要保存凭据（T32）并弹主机密钥确认（T31）才能连通，改为排在 T32 之后，届时 T30 再勾选。
 - [ ] **T31 主机密钥校验（F-SSH-02、AC-11）**
@@ -229,8 +229,8 @@ product_version: v0.1.0
   - 进度（2026-11-18）：后端完成，`ssh_host_key` 10 项通过，含变化的密钥被阻止且服务器没收到认证请求、询问期间不发送任何东西、导入文件只读。`HostKeyPrompt.tsx` 未做，和 T30 的 `NewSshDialog.tsx` 一起排在 T32 之后，届时 T30、T31 再勾选。
 
 - [ ] **T32 凭据存储（F-CRED-01、F-CRED-03）**
-  - 验收：`keyring` 存 SSH 密码和私钥口令（Windows Credential Manager，Linux Secret Service）。引用格式 `cred://<device_id>/<name>`，`meta.json` 只存引用。Secret Service 不可用时不持久保存，改为每次弹安全输入框，不提供明文文件存储。引入 `keyring` 前先取得你的确认。
-  - Verify：`cargo test -p serux-store credential`（用 mock 后端，不碰真实凭据库）。金丝雀口令跑完认证后，会话目录和前端状态快照全文命中数为 0。
+  - 验收：`keyring` 存 SSH 密码和私钥密码（Windows Credential Manager，Linux Secret Service）。引用格式 `cred://<device_id>/<name>`，`meta.json` 只存引用。Secret Service 不可用时不持久保存，改为每次弹安全输入框，不提供明文文件存储。引入 `keyring` 前先取得你的确认。
+  - Verify：`cargo test -p serux-store credential`（用 mock 后端，不碰真实凭据库）。金丝雀密码跑完认证后，会话目录和前端状态快照全文命中数为 0。
   - 依赖：T15、T30。文件：`crates/serux-store/src/credential.rs`、`ui/src/ssh/SecureInput.tsx`、测试。规模：M。
   - 进度（2026-11-19）：维护者批准引入依赖，实际引入 `keyring-core`、`windows-native-keyring-store`、`zbus-secret-service-keyring-store`（不用 `keyring` 本体，原因见 DESIGN.md §4.12）。后端完成：`credential` 11 项通过（含金丝雀）。真实 Windows 凭据库用 `cargo test -p serux-store --test os_credential_store -- --ignored` 手动验证，已通过；Linux Secret Service 未验证，登记到 T46。`SecureInput.tsx` 未做，和 `NewSshDialog.tsx`、`HostKeyPrompt.tsx` 一起做。
 
@@ -257,11 +257,11 @@ product_version: v0.1.0
   - [x] **T35b** 串口接线：`Supervisor` 定时驱动并上报状态；发送 Break；多行粘贴走 `send_paced`。
     - 进度（2026-11-19）：完成。`SwitchLink` 让屏幕流和记录跨热插拔保持订阅；`session_send_break`、`session_paste` 两个命令和 `connection-state` 事件见 DESIGN.md §4.14.1。`serial_monitor` 10 项、`serial_commands` 9 项、`serial_session` 11 项、前端 `TerminalPanel` 31 项通过。变异检查：去掉旧链路收尾转发的循环，对应测试失败。**尚未在真实串口上验证**：热插拔和 Break 的实机项在 T46 检查单里做，界面入口（Break 菜单项、状态点）在 T35e 接上。
   - [x] **T35c** SSH 后端接线：`session_open_ssh`；主机密钥与凭据询问事件；断线事件与重连命令。
-    - 进度（2026-11-19）：完成，格式见 DESIGN.md §4.14.2。`ssh_prompt` 12 项、`ssh_session` 9 项、`ssh_monitor` 10 项、`ssh_commands` 13 项通过，全仓 `cargo test --workspace` 646 项、clippy、fmt 通过。变异检查：取消仍带口令、凭据库失败退回询问、忽略已保存凭据、断线时允许重连、旧链路不释放、拨号标志卡住、空主机放行、密钥变化被当成拒绝，改成这些错误写法后对应测试都失败。**没有对真实 SSH 服务器做端到端验证**：`session_open_ssh` 的 Tauri 接线（事件发出、`SshLink` 的真实连接）只靠编译和分层测试覆盖，端到端要等 T35d 的界面接上后在 `npm run tauri dev` 里手动做，并登记到 T46。v0.1 不保存 SSH 参数和凭据，每次连接都询问。
+    - 进度（2026-11-19）：完成，格式见 DESIGN.md §4.14.2。`ssh_prompt` 12 项、`ssh_session` 9 项、`ssh_monitor` 10 项、`ssh_commands` 13 项通过，全仓 `cargo test --workspace` 646 项、clippy、fmt 通过。变异检查：取消仍带密码、凭据库失败退回询问、忽略已保存凭据、断线时允许重连、旧链路不释放、拨号标志卡住、空主机放行、密钥变化被当成拒绝，改成这些错误写法后对应测试都失败。**没有对真实 SSH 服务器做端到端验证**：`session_open_ssh` 的 Tauri 接线（事件发出、`SshLink` 的真实连接）只靠编译和分层测试覆盖，端到端要等 T35d 的界面接上后在 `npm run tauri dev` 里手动做，并登记到 T46。v0.1 不保存 SSH 参数和凭据，每次连接都询问。
   - [x] **T35d** SSH 界面：`NewSshDialog`、`HostKeyPrompt`、`SecureInput`、`DisconnectBanner`。
-    - 进度（2026-11-19）：四个组件和 `ui/src/ssh/api.ts` 完成，`ui/src/ssh` 下 58 项通过，全量前端 543 项、`typecheck`、`lint`、`check:i18n`、`check:contrast` 通过。变异检查：不清空口令框、口令框不遮盖、浏览器自动补全开启、可重复提交、默认焦点落在“信任”、Escape 变成信任、变化的密钥用普通措辞、不显示旧指纹、取消被当成错误、重试不清旧错误、端口校验放行、同一拍内重复提交、丢掉私钥口令标记、显示后端原始文本、选私钥方式不选文件、切走后仍带旧私钥，改成这些错误写法后对应测试都失败。**四个组件还没有被任何页面使用**（接线在 T35e），所以这里只勾 T35d，T30 到 T33 等 T35e 之后再勾。`defaultConnectionName` 加了可选后缀参数，SSH 连接名为 `<设备>-ssh`，串口行为不变。**没有在真实窗口里看过**：布局和焦点只在 jsdom 里验证，真实渲染要等 T35e 接上后用 `npm run tauri dev` 看。
+    - 进度（2026-11-19）：四个组件和 `ui/src/ssh/api.ts` 完成，`ui/src/ssh` 下 58 项通过，全量前端 543 项、`typecheck`、`lint`、`check:i18n`、`check:contrast` 通过。变异检查：不清空密码框、密码框不遮盖、浏览器自动补全开启、可重复提交、默认焦点落在“信任”、Escape 变成信任、变化的密钥用普通措辞、不显示旧指纹、取消被当成错误、重试不清旧错误、端口校验放行、同一拍内重复提交、丢掉私钥密码标记、显示后端原始文本、选私钥方式不选文件、切走后仍带旧私钥，改成这些错误写法后对应测试都失败。**四个组件还没有被任何页面使用**（接线在 T35e），所以这里只勾 T35d，T30 到 T33 等 T35e 之后再勾。`defaultConnectionName` 加了可选后缀参数，SSH 连接名为 `<设备>-ssh`，串口行为不变。**没有在真实窗口里看过**：布局和焦点只在 jsdom 里验证，真实渲染要等 T35e 接上后用 `npm run tauri dev` 看。
   - [x] **T35e** 主界面外壳：设备列表加连接状态点、标签页、状态栏、左栏折叠；`App.tsx` 去掉 `com:demo`。
-    - 进度（2026-11-20）：代码完成，**未勾选**：拆分文档要求在真实窗口里验证后才勾，这一步还没做。已做：标签页（带状态点）、最小空状态、状态栏（只有会话数）、新建串口和 SSH 对话框接线、关闭按钮、启动时找回连接并接回屏幕、常驻询问处理器、终端启动横幅、`App.tsx` 不再使用 `com:demo`。**没做**：左栏设备列表和左栏折叠，设备列表仍在“设备”按钮打开的面板里，与原型图 5 的三栏布局不同；这一项没有挡住任何功能，单独排期。后端 `terminal_open` 和 `MemLink` 演示会话暂留，只被测试和基准页使用。前端 715 项、Rust 689 项通过，各层做过变异检查。**待你在 `npm run tauri dev` 里验证**：(1) 用真实串口新建会话，横幅和设备输出都出现，输入回车能换行；(2) 保存一个前端文件触发重载，标签页和状态点还在，最近输出被补回，之后的输出继续显示；(3) 重载后点关闭，串口被释放，能再次打开；(4) 拔掉再插回转接板，状态点经过橙色回到绿色；(5) 用 vim 或 top 时重载，记下画面是否错乱（已知限制，见 DESIGN.md 4.14.3）；(6) SSH 到一台设备：首次连接出现指纹确认，选信任后登录，口令框遮盖，断开后出现重连条。
+    - 进度（2026-11-20）：代码完成，**未勾选**：拆分文档要求在真实窗口里验证后才勾，这一步还没做。已做：标签页（带状态点）、最小空状态、状态栏（只有会话数）、新建串口和 SSH 对话框接线、关闭按钮、启动时找回连接并接回屏幕、常驻询问处理器、终端启动横幅、`App.tsx` 不再使用 `com:demo`。**没做**：左栏设备列表和左栏折叠，设备列表仍在“设备”按钮打开的面板里，与原型图 5 的三栏布局不同；这一项没有挡住任何功能，单独排期。后端 `terminal_open` 和 `MemLink` 演示会话暂留，只被测试和基准页使用。前端 715 项、Rust 689 项通过，各层做过变异检查。**待你在 `npm run tauri dev` 里验证**：(1) 用真实串口新建会话，横幅和设备输出都出现，输入回车能换行；(2) 保存一个前端文件触发重载，标签页和状态点还在，最近输出被补回，之后的输出继续显示；(3) 重载后点关闭，串口被释放，能再次打开；(4) 拔掉再插回转接板，状态点经过橙色回到绿色；(5) 用 vim 或 top 时重载，记下画面是否错乱（已知限制，见 DESIGN.md 4.14.3）；(6) SSH 到一台设备：首次连接出现指纹确认，选信任后登录，密码框遮盖，断开后出现重连条。
   - 原验收与并入项（C5、C6）如下，按上面五步分配：
     - `NewSshDialog.tsx`（T30）：新建 SSH 会话，认证方式三选一。
     - `HostKeyPrompt.tsx`（T31）：未知主机显示指纹，密钥变化时同时显示新旧指纹。
@@ -327,10 +327,10 @@ product_version: v0.1.0
 ## 阶段 8 收尾
 
 - [ ] **T43 金丝雀全流程（AC-50）**
-  - 验收：预置金丝雀口令，跑完 SSH 登录、导出全流程。会话目录、导出文件、前端状态快照（序列化导出）里金丝雀命中数为 0。
+  - 验收：预置金丝雀密码，跑完 SSH 登录、导出全流程。会话目录、导出文件、前端状态快照（序列化导出）里金丝雀命中数为 0。
   - Verify：`cargo test -p serux-store --test canary`、`npm test -- canary`。
   - 依赖：T15、T32、T41。文件：`crates/serux-store/tests/canary.rs`、`ui/src/test/canary.test.ts`、`tests/fixtures/canary/*`。规模：S。
-  - 进度（2026-11-21，未打勾）：后端 `crates/serux-store/tests/canary.rs` 4 项：会话目录、导出的文本日志、复制出的会话目录、记录查找和前后文返回值，都查口令的明文、小写、base64、URL-safe base64、小写和大写十六进制、`\xNN` 转义写法；每项另有一个非口令的标记行必须能找到，防止流程什么都没产生也算通过。前端 `ui/src/test/canary.test.tsx` 6 项：在密码框里时快照能找到它（证明快照有效），发送后、取消后、Esc 后、显示为明文再发送后，页面、所有输入框的值、localStorage、sessionStorage、写给设置和快捷键文件的内容、console 输出里都没有。文件名与原计划不同：前端用 `.tsx`（要渲染 App），不需要 `tests/fixtures/canary/*`（口令是测试内的常量，不是脱敏夹具）。**没有覆盖**：真实 SSH 登录的整条链路（T30–T33 你还没在真实服务器上验证）；`serux-agent` 和模型请求体（v0.1 没有）。变异检查：存储和导出的 2 项变异被抓；前端“存进 localStorage”“写进 console”2 项被抓，“发送后不清空输入框”“取消时不清空输入框”2 项存活：输入框在发送后会随弹窗一起卸载，页面里本来就没有，这两处清空是纵深防护，测试看不到差别。
+  - 进度（2026-11-21，未打勾）：后端 `crates/serux-store/tests/canary.rs` 4 项：会话目录、导出的文本日志、复制出的会话目录、记录查找和前后文返回值，都查密码的明文、小写、base64、URL-safe base64、小写和大写十六进制、`\xNN` 转义写法；每项另有一个非密码的标记行必须能找到，防止流程什么都没产生也算通过。前端 `ui/src/test/canary.test.tsx` 6 项：在密码框里时快照能找到它（证明快照有效），发送后、取消后、Esc 后、显示为明文再发送后，页面、所有输入框的值、localStorage、sessionStorage、写给设置和快捷键文件的内容、console 输出里都没有。文件名与原计划不同：前端用 `.tsx`（要渲染 App），不需要 `tests/fixtures/canary/*`（密码是测试内的常量，不是脱敏夹具）。**没有覆盖**：真实 SSH 登录的整条链路（T30–T33 你还没在真实服务器上验证）；`serux-agent` 和模型请求体（v0.1 没有）。变异检查：存储和导出的 2 项变异被抓；前端“存进 localStorage”“写进 console”2 项被抓，“发送后不清空输入框”“取消时不清空输入框”2 项存活：输入框在发送后会随弹窗一起卸载，页面里本来就没有，这两处清空是纵深防护，测试看不到差别。
 
 - [ ] **T44 `serux-network::check`（AC-46、RL-13、RL-24）**
   - 验收：`network.enabled = disabled | limited | full`，默认 `limited`。v0.1 白名单只有用户配置的 SSH 目标，白名单外拒绝并记录。SSH 连接前调用 `check`。禁止其他模块直接建立到外网的连接（`tools/check-deps.py` 加一条规则：除 `serux-network` 和 `serux-transport` 外不得依赖网络 crate）。空跑 1 小时拒绝日志为 0。

@@ -133,7 +133,7 @@ T154 设计 -> T155 ADR -> T156 原型 -> C0（含合入 release/v0.3）
 
 ### 5.6 时间线标签（阶段 6）
 
-- 新模块 `crates/serux-store/src/timeline.rs`：打开时在后台线程扫一遍 `events.jsonl` 和各 `conn-*.jsonl`，建一份只含时间、来源、连接和位置的索引，按页返回渲染好的行。FAE 输入按 `tx` 行合到回车为止；设备输出按 `<TIMELINE_GAP_MS>` 的间隔分段；口令帧显示固定文字（AC-50）。
+- 新模块 `crates/serux-store/src/timeline.rs`：打开时在后台线程扫一遍 `events.jsonl` 和各 `conn-*.jsonl`，建一份只含时间、来源、连接和位置的索引，按页返回渲染好的行。FAE 输入按 `tx` 行合到回车为止；设备输出按 `<TIMELINE_GAP_MS>` 的间隔分段；密码帧显示固定文字（AC-50）。
 - 会话进行中，每 `<TIMELINE_REFRESH_MS>` 检查文件长度，只读新增的部分（PD3）。
 - 读取或解析出错只影响这个标签（RL-06）：命令返回错误，标签显示一句话，不影响记录写入。
 - AI 动作行的跳转按 `conversation_id` 找对话。阶段 7 之前打开的是历史里的那个对话（`conversation_resume`），阶段 7 之后切到它的页签（T175 改）。

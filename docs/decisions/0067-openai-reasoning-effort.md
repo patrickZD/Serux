@@ -1,9 +1,20 @@
 ---
-id: ADR-0067
-title: OpenAI 兼容适配器支持思考力度与推理内容
-status: accepted
-date: 2026-12-06
+id: ARC-ADR-067
+title: ADR-0067 OpenAI 兼容适配器支持思考力度与推理内容
+diataxis: explanation
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/DESIGN.md
+adr_status: accepted
+supersedes: null
+superseded_by: null
 ---
+
+日期：2026-12-06
 
 # ADR-0067: OpenAI 兼容适配器支持思考力度与推理内容
 

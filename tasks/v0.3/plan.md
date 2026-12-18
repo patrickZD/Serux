@@ -44,7 +44,7 @@ v0.3 拆为 40 个任务（T112 到 T151），分 9 个阶段，每个阶段结�
 
 | 项 | 状态 |
 |---|---|
-| 已有能力 | `ByteLink`、`MemLink`、`SwitchLink`（`serux-transport`）；SSH 连接、主机密钥、认证、PTY shell 通道（`serux-transport/src/ssh/link.rs`），测试 SSH 服务器（`serux-transport/tests/ssh_server.rs`，用 `russh::server`）；会话记录 `conn-<id>.jsonl` 和 `tx` 帧（T109）；审计写入队列（`src-tauri/src/audit_queue.rs`）；`EventType` 里已有 `ActionProposed` 到 `Stop` 等事件类型；Agent 循环、工具结果预算、脱敏、`MockProvider`；步骤行（v0.2.5）；SSH 口令保存（ADR-0050） |
+| 已有能力 | `ByteLink`、`MemLink`、`SwitchLink`（`serux-transport`）；SSH 连接、主机密钥、认证、PTY shell 通道（`serux-transport/src/ssh/link.rs`），测试 SSH 服务器（`serux-transport/tests/ssh_server.rs`，用 `russh::server`）；会话记录 `conn-<id>.jsonl` 和 `tx` 帧（T109）；审计写入队列（`src-tauri/src/audit_queue.rs`）；`EventType` 里已有 `ActionProposed` 到 `Stop` 等事件类型；Agent 循环、工具结果预算、脱敏、`MockProvider`；步骤行（v0.2.5）；SSH 密码保存（ADR-0050） |
 | 空壳 crate | `serux-policy`、`serux-console` 现在只有冒烟测试，本版第一次写实现 |
 | 缺的测试设施 | 没有 fake console。T130 在 `serux-console` 里加 `testkit` 模块（只在测试和 `testkit` feature 下编译，写法同 `serux-agent/src/testkit.rs`）：一个按脚本应答的 Linux shell，接在 `MemLink` 上，能回显、换行、打印提示符、按哨兵模板回退出码、模拟启动日志和登录提示 |
 | 缺的传输能力 | SSH 只开 PTY shell 通道。exec channel（每个动作一个、不分配 PTY、stdout 和 stderr 分开）在 T127 新写，复用同一条 SSH 连接 |
@@ -64,7 +64,7 @@ v0.3 拆为 40 个任务（T112 到 T151），分 9 个阶段，每个阶段结�
 | 磁盘格式的字段名与读取规则（见 §2 磁盘格式一行） | DESIGN §4.13、§4.13.1、§4.10.4 | T112 |
 | `serux-agent` 依赖 `serux-console` 的方向和 `check-deps.py` 规则 | DESIGN §4.2、`tools/check-deps.py` | T112 |
 | 参数 `<TAKEOVER_HOTKEY>` 按 §4.19 的冲突检查选定 | DESIGN §4.19 | T112 |
-| 串口 `login` 口令的保存（spec Q3），新 ADR | `docs/decisions/` 新 ADR | T113 |
+| 串口 `login` 密码的保存（spec Q3），新 ADR | `docs/decisions/` 新 ADR | T113 |
 | 联网工具经代理、RL-24 的修订（spec D3），新 ADR；RL-24 在 DESIGN §5 和 `CLAUDE.md` 同步 | 新 ADR、DESIGN §5、§4.18.2、`CLAUDE.md` | T113 |
 | 标签色相编号（spec Q23），新 ADR 修订 ADR-0041 | 新 ADR | T113 |
 | ADR-0030 改为 `accepted`，限定 `conv` 作用域；ADR-0042、ADR-0034 按本版口径更新状态 | ADR-0030、ADR-0034、ADR-0042 | T113 |
@@ -130,7 +130,7 @@ T112 设计 ──┬── T113 ADR ──┬── T114 原型
 
 - **先审计再发字节（T126）。** 执行入口只有一个：`serux-console` 的 `execute(Approved<AiAction>, AuditSink)`。它先同步写 `action.approved` 和 `action.started`，两条都确认落盘后才调用传输层；写失败就返回拒绝，连接收到的字节为 0（RL-10、AC-162）。测试用注入失败的 `AuditSink`。
 - **SSH exec（T127、T128）。** 在已认证的 SSH 连接上开 exec channel，不请求 PTY。stdout、stderr 分开读，读到 `exit-status` 才算有退出码；channel 关闭但没有 `exit-status` 时结果为 `unknown`（RL-09）。超时关 channel，状态 `timed_out`，结果写明远端进程可能仍在运行。输出帧写进该连接的 `conn-<id>.jsonl`，带可选的动作 id 和流（stdout 或 stderr）字段（spec Q6），旧版本读到时忽略。
-- **sudo（T129）。** 改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 里看到这个带 nonce 的提示时，用 `WriteBytes::Secret` 写入口令。口令错误时 sudo 会再次提示，第二次出现提示就判为 `failed`、`auth_failed`，关闭 channel，不重试（F-CRED-03）。口令来源同 SSH 登录口令（ADR-0050）。
+- **sudo（T129）。** 改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 里看到这个带 nonce 的提示时，用 `WriteBytes::Secret` 写入密码。密码错误时 sudo 会再次提示，第二次出现提示就判为 `failed`、`auth_failed`，关闭 channel，不重试（F-CRED-03）。密码来源同 SSH 登录密码（ADR-0050）。
 
 ### 5.3 串口控制台（阶段 4）
 

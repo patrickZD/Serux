@@ -1,3 +1,19 @@
+---
+id: ARC-ADR-068
+title: ADR-0068 login 工具接受内联凭据
+diataxis: explanation
+audience: engineer
+owner: fae-tooling
+status: review
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/DESIGN.md
+adr_status: proposed
+supersedes: null
+superseded_by: null
+---
+
 # ADR-0068 login 工具接受内联凭据
 
 - **状态**: proposed

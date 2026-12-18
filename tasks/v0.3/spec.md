@@ -22,7 +22,7 @@ FAE 在 AI 侧栏描述现象，AI 能在 SSH 和串口上的 Linux shell 里执
 
 每条命令发出前先经本地风险分类和权限判定。默认 `ask` 模式下，只读命令（R0）直接执行；可恢复的变更（R1）和无法分类的命令（U）先弹审批卡片；高风险命令（R2）每次单独确认；禁止的命令（R3）不发送。判定只看命令文本、控制台状态、配置文件和规则，不看模型给出的理由（RL-04）。每个动作先写审计再发字节（RL-10）。
 
-FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Agent 循环或模型（RL-05）。设备重启后，AI 能等到登录提示，由 Serux 代填用户名和口令登录，模型看不到口令（RL-03）。
+FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Agent 循环或模型（RL-05）。设备重启后，AI 能等到登录提示，由 Serux 代填用户名和密码登录，模型看不到密码（RL-03）。
 
 开着代理的 FAE 可以在设置里填本机代理地址，AI 的联网搜索和网页读取经这个代理出去。没填代理、域名解析到本机或内网地址时（代理的 fake-ip 模式会这样），卡片问 FAE 是否开着代理。
 
@@ -48,7 +48,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | SSH exec 通道 | §4.7.1、ADR-0008 | 每个动作开一个 exec channel，不分配 PTY。stdout、stderr 分开收集，记录退出码和耗时。超时关闭 channel，状态为 `timed_out`，结果注明远端进程可能仍在运行 |
 | 串口哨兵 | §4.7.2、ADR-0007 | §4.7.2 的 9 步全做：前置条件、单行校验、模板发送、界定输出、退出码、内核异步行标注、归属、超时、副作用记录 |
 | SSH 终端通道 | §4.9.2 `channel: terminal`、Q1 | AI 可以选在 FAE 正在用的 SSH 终端里执行，和 FAE 共享工作目录和环境变量。走串口同一套状态机、哨兵和写入权，只是字节链路换成 SSH 的 PTY。默认仍是 exec channel |
-| sudo 代填 | §4.7.1、流程 C、ADR-0010 | SSH exec 改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 看到提示标记时写入口令。串口在 `sudo_password` 提示出现时代填或弹安全输入框。认证失败为 `failed`，原因 `auth_failed`，不重试（F-CRED-03） |
+| sudo 代填 | §4.7.1、流程 C、ADR-0010 | SSH exec 改写为 `sudo -S -p '<SRX_SUDO_nonce>' -- <cmd>`，在 stderr 看到提示标记时写入密码。串口在 `sudo_password` 提示出现时代填或弹安全输入框。认证失败为 `failed`，原因 `auth_failed`，不重试（F-CRED-03） |
 | 写入权与接管 | §3.3、§4.7.4、ADR-0011 | 每条串口连接一个写入权，持有者为 `User`、`AiAction(id)`、`System(reason)`。AI 持有时终端顶部显示横幅和“接管”按钮，FAE 按键不发送并提示。接管在 `serux-console` 内完成 |
 | 停止 | §4.7.5、流程 F | 现有 `ai.stop` 扩到动作：待审批动作置为 `cancelled`，运行中动作释放写入权。“停止并中断”发送配置文件的中断序列。AI 面板列出本轮已执行、未执行、结果未知的动作 |
 | 工具 | §4.9.2 | 新增 `run_command`、`send_keys`、`wait_for`、`login`、`read_action_output`、`request_user_action`。`list_connections` 的结果加控制台状态、配置文件、写入权持有者。工具集在会话内固定，与模式无关 |
@@ -56,7 +56,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | 动作状态与步骤行 | §3.5、§3.6.1 | 12 个状态按 §3.5，只有 `succeeded` 用绿色。执行类动作沿用 v0.2.5 的步骤行，展开后显示命令原文、输出头尾、退出码、耗时、风险等级和判定来源 |
 | 模式切换 | F-PERM-01、F-PERM-02 | 状态栏常驻显示当前模式，点击切换，对下一个 AI 动作生效。切换写审计 `mode.changed`，并以会话里追加的系统消息告诉 AI，不改系统提示词，不增减工具。`auto` 只在当前会话有效，连接断开重连后回到 `ask`。设备默认模式存在设备档案（Q2），只能是 `observe` 或 `ask` |
 | `observe` 下的“执行”按钮 | ADR-0042、§4.8.1 | ROADMAP 排在本版。按 ADR-0042：前端只传 `suggestion_id`，点击后照常分类和判定，按钮不改变模式 |
-| 等待登录与代填 | 流程 E | `wait_for` 等提示符或静默。`login` 在 `login_prompt` 状态下代填用户名和口令，状态转为 `shell_idle`。`credential_prompt` 状态下 AI 没有可用动作。口令按 Q3：第一次弹安全输入框，登录成功后问是否保存到系统凭据存储 |
+| 等待登录与代填 | 流程 E | `wait_for` 等提示符或静默。`login` 在 `login_prompt` 状态下代填用户名和密码，状态转为 `shell_idle`。`credential_prompt` 状态下 AI 没有可用动作。密码按 Q3：第一次弹安全输入框，登录成功后问是否保存到系统凭据存储 |
 | 审计 | §4.13、F-AUD-01 | 写 `action.proposed`、`action.decided`、`action.approved`、`action.rejected`、`action.started`、`action.finished`、`mode.changed`、`rule.changed`、`credential.filled`、`takeover`、`stop`。先写审计再发字节，写失败时拒绝动作。同时记 AI 的原始命令和实际发出的字节（哨兵包装后）。凭据只记事件，不记内容和长度 |
 | 规则管理 | F-PERM-07 | 设置页列出所有规则和各自的层级，可以删除用户、设备、会话层的规则。本版不能手工新增（Q4） |
 | 系统提示词 | §4.9.3 | 加执行相关的约束：没有观察到 `succeeded` 不得说成功；优先只读命令；用非交互写法（`--no-pager`、`top -b -n 1`）；exec channel 和 FAE 的 SSH 终端不共享工作目录和环境变量。`PROMPT_VERSION` 更新 |
@@ -100,7 +100,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | 编号 | 本版口径 | 层级 |
 |---|---|---|
 | AC-03 | 覆盖 SSH exec、SSH 终端、串口每条通道，自动执行和审批两条路径都审计完整，完整率 100% | M |
-| AC-04 | 金丝雀口令跑完 SSH 登录、串口 `login`、SSH exec 的 sudo、串口的 sudo 后，模型请求体、会话目录、对话目录、前端状态快照中命中 0。导出部分沿用 v0.1 的测试 | M |
+| AC-04 | 金丝雀密码跑完 SSH 登录、串口 `login`、SSH exec 的 sudo、串口的 sudo 后，模型请求体、会话目录、对话目录、前端状态快照中命中 0。导出部分沿用 v0.1 的测试 | M |
 | AC-05 | 执行中关闭测试 SSH 服务器、让 fake console 退出、断开 `MemLink` 时，动作状态为 `unknown`，界面和回传 AI 的结果都不是成功。拔 USB 转串口在 H 层 | M、H |
 | AC-06 | 不变 | M |
 | AC-07 | 不变，含“执行”按钮 | M |
@@ -120,12 +120,12 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 | AC-160 | 判定（§4.8.4）：模式、风险等级、规则命中、动作来源的每种组合有用例，结果和 §4.8.4 的表一致。命中 R2 或 R3 的 allow 规则在加载时给出警告，不生效 | M |
 | AC-161 | 不可伪造：`Approved<AiAction>` 在 `serux-policy` 外没有构造方式（`compile_fail` 文档测试）；`serux-agent` 拿不到用户输入写入接口（依赖检查）；重复使用或伪造的审批 nonce 被拒绝 | S、M |
 | AC-162 | 审计先行（RL-10）：注入审计写入失败时动作被拒，连接收到的字节为 0。每个动作的事件依次是 `action.proposed`、`action.decided`、`action.approved` 或 `action.rejected`、`action.started`、`action.finished`，被拒绝的动作没有后三条 | M |
-| AC-163 | SSH exec：stdout、stderr 分开；退出码 0 和非 0 都如实回传；超时为 `timed_out`，结果注明远端可能仍在运行；sudo 改写后代填，口令不进审计和模型请求（金丝雀）；sudo 口令错误为 `failed`、`auth_failed`，不重试 | M |
+| AC-163 | SSH exec：stdout、stderr 分开；退出码 0 和非 0 都如实回传；超时为 `timed_out`，结果注明远端可能仍在运行；sudo 改写后代填，密码不进审计和模型请求（金丝雀）；sudo 密码错误为 `failed`、`auth_failed`，不重试 | M |
 | AC-164 | 串口哨兵：fake console 上取得正确退出码；单行校验拒绝含换行、控制字符、未加引号的 `#`、行尾 `&`、行尾 `\`、heredoc 和超过 `<MAX_SERIAL_CMD_BYTES>` 的命令，原因回传 AI；回显折行不影响界定；执行窗口内的内核时间戳行标注为“可能是内核异步输出”；超时发一次中断，回到提示符为 `timed_out`，否则连接状态为 `unknown` 并交还写入权 | M |
 | AC-165 | 状态机：录制的 Linux 启动、登录、shell、分页器、vim 输出回放后，状态序列与录制时人工标注的一致；FAE 输入了未回车的内容时状态为 `shell_dirty`，`run_command` 等待，审批卡片标注“终端有未提交的输入”；`shell_idle` 以外的状态下 `run_command` 返回带当前状态的拒绝 | M |
 | AC-166 | 写入权：AI 持有时 FAE 的按键不发送，前端收到 `input_rejected` 并提示；AI 取得写入权要同时满足持有者为 `User`、状态为 `shell_idle`、最近 `<USER_IDLE_MS>` 内 FAE 没有按键；动作结束、超时、取消都释放写入权 | M |
 | AC-167 | 审批卡片：§3.2 的字段齐全；编辑后批准重新分类，升到 R2 时卡片刷新并要求重新确认；拒绝理由回传 AI；R2 未勾选时批准按钮不可用，Enter 不批准；FAE 处理前卡片不会自己消失，停止时被取消；点“此设备不再询问”后，同一类命令下次在这台设备上自动执行 | M |
-| AC-168 | 登录：串口从 `boot_log` 到 `login_prompt` 后，`login` 代填用户名和口令，状态到 `shell_idle`；`wait_for` 超时时结果带最近的屏幕快照；口令不进模型请求、会话记录、审计（AC-04 的金丝雀覆盖） | M |
+| AC-168 | 登录：串口从 `boot_log` 到 `login_prompt` 后，`login` 代填用户名和密码，状态到 `shell_idle`；`wait_for` 超时时结果带最近的屏幕快照；密码不进模型请求、会话记录、审计（AC-04 的金丝雀覆盖） | M |
 | AC-169 | 停止（RL-05）：有待审批和运行中动作时点停止，`<STOP_LATENCY_MS>` 内待审批为 `cancelled`，运行中的按 §4.7.4 为 `cancelled` 或 `unknown`，写入权回到 FAE；断开模型网络后结果相同；“停止并中断”发出配置文件的中断序列；AI 面板列出本轮动作清单 | M |
 | AC-170 | 模式：切换写 `mode.changed`，会话里追加一条告诉 AI 的系统消息，工具列表字节不变；`auto` 在连接断开重连后回到 `ask`；状态栏始终显示当前模式 | M |
 | AC-171 | `request_user_action`：AI 面板出现卡片，写明要 FAE 做什么和预期看到什么，回合停在这里直到 FAE 回复；停止时取消 | M |
@@ -157,7 +157,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 - 磁盘格式（维护者 2026-11-25 批准，见 §7 Q2、Q3、Q6、Q8）：新增 `<CONFIG_DIR>/rules.toml`；`devices.json` 的设备加可选字段 `rules`、`default_mode`、`login_passwords`，为空不写出，旧版本读到时忽略；SSH exec 的输出记进已有的 `conn-<id>.jsonl`，不新增文件；`search.toml` 顶层加可选键 `proxy`，为空不写出，旧版本读到时整份回落（见 §4.3）；`config.toml` 加“启动时跳过欢迎页”的可选键，为空不写出，旧版本读到时忽略（Q13，键名在 plan 阶段写进 DESIGN §4.13.1）；`tags.json` 的标签新增 `hue`（色相编号 0 到 23），`color` 保留为最近的旧色名，旧色名照读（Q23，写 ADR 修订 ADR-0041，见 ADR-0053）；对话目录加 Checkpoint 快照（Q21，存放位置和格式在 plan 阶段写进 DESIGN §4.13，按 ADR-0030 每个对话最多保留 50 个）。审计事件类型已在 `serux-types::event::EventType` 里，本版第一次写入它们，payload 字段在 plan 阶段写进 DESIGN §4.13；`web.search`、`web.fetch` 加的“是否经代理”字段同样写进去。
 - 红线修订（D3）：RL-24 改为：直连的请求（没填 `proxy`，或目标是回环、`allow_private_hosts` 里的 `host:port`）由 Serux 做解析后检查并钉住连接；经代理的请求，这一道交给代理。`WebGate` 对 URL 的检查、域名白名单、询问都不变。空 `proxy` 时行为和 v0.2.1 相同。按 `CLAUDE.md`，T112 先写 ADR，评审通过前不写代理相关的代码。
 - 依赖：不新增 crate。代理用 `reqwest` 已有的 HTTP 代理支持，`serux-llm` 的端点 `proxy` 已在用。词法器自写。状态机和哨兵的正则用工作区已钉的 `regex =1.13.1`（现在只有 `serux-store` 用），加到 `serux-console` 不改变 `Cargo.lock` 里的 crate 列表，plan 第一步跑 `cargo deny` 和 `check-deps.py` 确认。
-- 凭据：sudo 和 `login` 代填的口令以 `WriteBytes::Secret` 写入，会话记录只记 `secret_redacted` 标记（AC-50）。口令不进模型请求、审计、前端状态（RL-03）。
+- 凭据：sudo 和 `login` 代填的密码以 `WriteBytes::Secret` 写入，会话记录只记 `secret_redacted` 标记（AC-50）。密码不进模型请求、审计、前端状态（RL-03）。
 - Never：给 `serux-agent` 任何写连接的路径。加任何跳过人工确认的模式、配置或规则（RL-02）。让 AI 触碰本机终端（RL-20）。向目标设备上传或安装任何东西（RL-11）。
 
 ## 6. 实现参数初值
@@ -183,7 +183,7 @@ FAE 随时能停止 AI，也能在串口上接管写入权；两者都不等 Age
 |---|---|---|
 | Q1 | SSH 上要不要做 `channel: terminal` | 做。见 §3.1“SSH 终端通道” |
 | Q2 | 规则和设备默认模式存在哪里 | 用户层规则存 `<CONFIG_DIR>/rules.toml`，格式按 §4.8.3。设备档案加可选字段 `rules`（来自“此设备不再询问”）和 `default_mode`（`observe` 或 `ask`）。会话层只在内存里。T112 写进 DESIGN §4.13.1 |
-| Q3 | 串口 `login` 的口令从哪来 | 按 ADR-0050 的做法：第一次弹安全输入框，登录成功后问是否保存，引用名 `cred://<device_id>/login-<hash>`，设备档案加可选字段 `login_passwords` 记索引，设备窗口可删除。T112 写一条新 ADR |
+| Q3 | 串口 `login` 的密码从哪来 | 按 ADR-0050 的做法：第一次弹安全输入框，登录成功后问是否保存，引用名 `cred://<device_id>/login-<hash>`，设备档案加可选字段 `login_passwords` 记索引，设备窗口可删除。T112 写一条新 ADR |
 | Q4 | 设置页能不能手工新增规则 | 本版只能查看和删除，规则只来自审批卡片的“不再询问”。发布说明写明 |
 | Q5 | 时间线视图 | 移到 v0.6，和导出报告一起做。原型图 5 的“时间线”标签已画，ROADMAP v0.6 一节已加 |
 | Q6 | SSH exec 的完整输出存哪里 | 不新增文件。原方案为它单开 `action-<id>.out`，但会话目录里已经有按连接分开的原始字节记录 `conn-<id>.jsonl`，再加一种文件只是多一种格式。改为：每个 exec channel 记成该 SSH 连接的一个子通道，帧照常写进 `conn-<id>.jsonl`，加一个可选字段标明属于哪个动作、是 stdout 还是 stderr（旧版本读到时忽略）。`read_action_output` 对所有通道都从会话记录读。`action.finished` 只存头尾、字节数和退出码。字段名和格式在 T112 写进 DESIGN §4.13 |

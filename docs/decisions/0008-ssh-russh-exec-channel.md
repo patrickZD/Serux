@@ -72,7 +72,7 @@ superseded_by: null
 
 - exec channel 与 PTY 是不同的远端会话，工作目录和环境变量不共享，系统提示词需要说明。
 - 不分配 PTY 时，关闭 channel 不一定能结束远端进程。超时结果注明"远端进程可能仍在运行"。
-- `sudo` 通过 `-S` 从 stdin 读口令，由 Serux 代填（ADR-0010）。
+- `sudo` 通过 `-S` 从 stdin 读密码，由 Serux 代填（ADR-0010）。
 - 风险：russh 与某些 SSH 服务端或密钥类型不兼容。缓解：测试矩阵覆盖 OpenSSH 和 Dropbear，实机验证。
 
 ## 可逆性

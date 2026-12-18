@@ -984,7 +984,7 @@ addEventListener('DOMContentLoaded',()=>{setTheme('dark');setLang('zh');
     <div>DB_PASSWORD=<span class="wn-strike">hunter2</span> <span class="wn-red">&lt;REDACTED:secret_kv&gt;</span></div>
     <div>Authorization: Bearer <span class="wn-strike">eyJhbGciOi…</span> <span class="wn-red">&lt;REDACTED:auth_header&gt;</span></div>
     <div>ssh nvidia@192.0.2.17 · lab-board-03 · SN0000000123</div>
-    <div style="font-family:'Segoe UI','Microsoft YaHei',sans-serif;color:var(--muted)"><span class="zh">口令、令牌、私钥先替换；地址、主机名、序列号原样保留，排查要用</span><span class="en">Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay, the diagnosis needs them</span></div>
+    <div style="font-family:'Segoe UI','Microsoft YaHei',sans-serif;color:var(--muted)"><span class="zh">密码、令牌、私钥先替换；地址、主机名、序列号原样保留，排查要用</span><span class="en">Passwords, tokens and keys are replaced; addresses, host names and serial numbers stay, the diagnosis needs them</span></div>
   </div>
 </template>
 <template id="wnPic3">
@@ -1001,7 +1001,7 @@ const SLIDES=[
    en:["AI panel: let it read the terminal","Open the AI panel on the right and describe what you see; it reads the terminal and explains. In this version the AI only reads and sends nothing to the device."]},
   {zh:["每个结论都能找到原文","AI 的回答带引用卡片，写明来自哪个连接、哪一时刻。点一下，终端滚到那一行。"],
    en:["Every finding points to its source","Answers carry quote cards that name the connection and the moment. Click one and the terminal scrolls to that line."]},
-  {zh:["发给模型之前先脱敏","口令、令牌、私钥这类凭据会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送；客户不允许数据离开内网时，用私有端点。"],
+  {zh:["发给模型之前先脱敏","密码、令牌、私钥这类凭据会先换成占位符再发出，替换出错时整条消息不发。IP、主机名、序列号原样发送；客户不允许数据离开内网时，用私有端点。"],
    en:["Masked before it leaves","Passwords, tokens and keys are replaced with placeholders first; if that fails, nothing is sent. Addresses, host names and serial numbers go as they are; when a customer keeps data inside their network, use a private endpoint."]},
   {zh:["准备好了","先配置团队的模型端点，再从任意终端打开 AI 面板。以后可以在 帮助 > 新版本介绍 里再看这一页。"],
    en:["Ready","Set your team's model endpoint, then open the AI panel from any terminal. Help > What's new shows these pages again."]},
@@ -3701,6 +3701,7 @@ root@n1100:~# </pre>
 .tpx-mode>span{flex:1;text-align:center;padding:3px 0;color:var(--muted);font-size:12px;cursor:pointer}
 .tpx-mode>span+span{border-left:1px solid var(--line)}
 .tpx-mode>span.on{background:var(--panel3);color:var(--text)}
+.tpx-mode>span:not(.on):hover{background:var(--hover-bg);color:var(--text)}
 .tpx-flt{display:flex;gap:6px;align-items:center;padding:12px 6px 0}
 .tpx-flt select{flex:1;min-width:0;height:26px;box-sizing:border-box;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:0 6px;font:inherit;font-size:12px}
 .tpx-flt .iconbtn{width:26px;height:26px;box-sizing:border-box;border:1px solid var(--line);flex-shrink:0}
@@ -4192,8 +4193,11 @@ root@n1100:~# </pre>
 .upx .chip.dl{gap:6px;cursor:default}
 .upx .bar{width:84px;height:4px;border-radius:2px;background:var(--panel3);overflow:hidden}
 .upx .bar i{display:block;height:100%;background:var(--accent)}
-.upx .pop{position:absolute;right:0;bottom:calc(100% + 8px);width:292px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--sh-md);white-space:normal;color:var(--text);font-size:12px}
-.upx .pop::after{content:"";position:absolute;right:22px;bottom:-5px;width:8px;height:8px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+.upx .fr .titlebar{flex:none;border-radius:10px 10px 0 0}
+.upx .fr .tty{border-radius:0}
+.upx .uc{margin-right:2px}
+.upx .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:5;width:292px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--sh-md);white-space:normal;color:var(--text);font-size:12px}
+.upx .pop::after{content:"";position:absolute;right:22px;top:-5px;width:8px;height:8px;background:var(--panel);border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
 .upx .pop h4{margin:0;font-size:13px;font-weight:600}
 .upx .pop .mt{color:var(--muted);font-size:11px;margin-top:2px}
 .upx .pop ul{margin:8px 0 10px;padding:0 0 0 16px;display:flex;flex-direction:column;gap:3px}
@@ -4221,39 +4225,34 @@ root@n1100:~# </pre>
 </style>
 
 <h1><span class="zh">图 32  自动更新</span><span class="en" style="display:none">Figure 32  Automatic update</span></h1>
-<p class="caption"><span class="zh">更新入口只在状态栏右侧，启动时不弹窗，串口和 SSH 会话不被打断。下载在后台进行，应用时机由你决定。设置里的“更新”页管理检查和已跳过的版本。</span><span class="en" style="display:none">The update entry lives at the right of the status bar. Nothing pops up at startup, so serial and SSH sessions are never interrupted. The download runs in the background and you choose when to apply it. The "Updates" page in settings manages checks and skipped versions.</span></p>
+<p class="caption"><span class="zh">更新入口在标题栏右上角、设置图标左边，启动时不弹窗，串口和 SSH 会话不被打断。下载在后台进行，应用时机由你决定。设置里的“更新”页管理检查和已跳过的版本。</span><span class="en" style="display:none">The update entry sits at the top right of the title bar, left of the settings icon. Nothing pops up at startup, so serial and SSH sessions are never interrupted. The download runs in the background and you choose when to apply it. The "Updates" page in settings manages checks and skipped versions.</span></p>
 <div class="upx">
   <div>
-    <p class="cap"><span class="zh">1 有新版本：点状态栏标签，在它上方展开</span><span class="en" style="display:none">1 New version: click the chip, a popover opens above it</span></p>
-    <div class="fr"><pre class="tty"><span class="dim">[ 412.907] </span>eth0: link up, 1000Mbps
+    <p class="cap"><span class="zh">1 有新版本：点标题栏标签，在它下方展开</span><span class="en" style="display:none">1 New version: click the title-bar chip, a popover opens below it</span></p>
+    <div class="fr"><div class="titlebar"><div class="brand"><span class="name">Serux</span></div><div class="sp"></div><div class="search"><span><span class="zh">搜索命令、设备、标签</span><span class="en" style="display:none">Search commands, devices, tags</span></span><span class="hint">Ctrl+K</span></div><span class="uc"><span class="chip"><span class="dot"></span><span class="zh">新版本 0.3.2</span><span class="en" style="display:none">New 0.3.2</span></span>
+          <div class="pop"><h4><span class="zh">Serux 0.3.2</span><span class="en" style="display:none">Serux 0.3.2</span></h4><div class="mt"><span class="zh">2026-12-09 发布，当前 0.3.1</span><span class="en" style="display:none">Released 2026-12-09, current 0.3.1</span></div>
+            <ul><li><span class="zh">串口断开后可自动重连</span><span class="en" style="display:none">Serial port reconnects automatically</span></li><li><span class="zh">SSH 主机密钥变化的提示更清楚</span><span class="en" style="display:none">Clearer SSH host key change warning</span></li><li><span class="zh">新增 U-Boot 环境变量排查 Skill</span><span class="en" style="display:none">New U-Boot environment Skill</span></li><li><span class="zh">修正深色主题下的对比度</span><span class="en" style="display:none">Dark theme contrast fixed</span></li></ul>
+            <div class="bt"><span class="tpx-bt pri"><span class="zh">更新</span><span class="en" style="display:none">Update</span></span><span class="tpx-bt"><span class="zh">稍后</span><span class="en" style="display:none">Later</span></span><span class="tpx-bt"><span class="zh">跳过此版本</span><span class="en" style="display:none">Skip this version</span></span><span class="lk"><span class="zh">查看完整说明</span><span class="en" style="display:none">Full notes</span></span></div></div></span><div class="wbtn" title="设置 (Ctrl+,)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div><div class="wsep"></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></div><div class="wbtn close"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></div></div><pre class="tty"><span class="dim">[ 412.907] </span>eth0: link up, 1000Mbps
 <span class="dim">[ 413.002] </span>dhcp: lease acquired
 root@n60:~# <span class="dim">_</span></pre>
       <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 12.4 KB</span><span class="sb-cnt">TX 86 B</span></span>
-        <span class="sb-grp sb-right"><span class="uc"><span class="chip"><span class="dot"></span><span class="zh">新版本 0.3.2</span><span class="en" style="display:none">New 0.3.2</span></span>
-          <div class="pop"><h4><span class="zh">Serux 0.3.2</span><span class="en" style="display:none">Serux 0.3.2</span></h4><div class="mt"><span class="zh">2026-12-09 发布，当前 0.3.1</span><span class="en" style="display:none">Released 2026-12-09, current 0.3.1</span></div>
-            <ul><li><span class="zh">串口断开后可自动重连</span><span class="en" style="display:none">Serial port reconnects automatically</span></li><li><span class="zh">SSH 主机密钥变化的提示更清楚</span><span class="en" style="display:none">Clearer SSH host key change warning</span></li><li><span class="zh">新增 U-Boot 环境变量排查 Skill</span><span class="en" style="display:none">New U-Boot environment Skill</span></li><li><span class="zh">修正深色主题下的对比度</span><span class="en" style="display:none">Dark theme contrast fixed</span></li></ul>
-            <div class="bt"><span class="tpx-bt pri"><span class="zh">更新</span><span class="en" style="display:none">Update</span></span><span class="tpx-bt"><span class="zh">稍后</span><span class="en" style="display:none">Later</span></span><span class="tpx-bt"><span class="zh">跳过此版本</span><span class="en" style="display:none">Skip this version</span></span><span class="lk"><span class="zh">查看完整说明</span><span class="en" style="display:none">Full notes</span></span></div></div></span>
-          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+        <span class="sb-grp sb-right"><span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
   </div>
   <div>
-    <p class="cap"><span class="zh">2 下载中：标签变成进度，终端照常使用</span><span class="en" style="display:none">2 Downloading: the chip becomes progress, the terminal stays usable</span></p>
-    <div class="fr"><pre class="tty"><span class="dim">[ 598.114] </span>eth0: link up, 1000Mbps
+    <p class="cap"><span class="zh">2 下载中：标签变成进度，终端照常使用</span><span class="en" style="display:none">2 Downloading: the chip becomes progress, the terminal stays usable</span></p><div class="fr"><div class="titlebar"><div class="brand"><span class="name">Serux</span></div><div class="sp"></div><div class="search"><span><span class="zh">搜索命令、设备、标签</span><span class="en" style="display:none">Search commands, devices, tags</span></span><span class="hint">Ctrl+K</span></div><span class="uc"><span class="chip dl"><span class="zh">下载 0.3.2</span><span class="en" style="display:none">Downloading 0.3.2</span><span class="bar"><i style="width:62%"></i></span>62%</span></span><div class="wbtn" title="设置 (Ctrl+,)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div><div class="wsep"></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></div><div class="wbtn close"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></div></div><pre class="tty"><span class="dim">[ 598.114] </span>eth0: link up, 1000Mbps
 <span class="dim">[ 598.230] </span>ping: 192.0.2.1 ok
 root@n60:~# ls /dev/mmcblk0<span class="dim">_</span></pre>
       <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 31.8 KB</span><span class="sb-cnt">TX 142 B</span></span>
-        <span class="sb-grp sb-right"><span class="uc"><span class="chip dl"><span class="zh">下载 0.3.2</span><span class="en" style="display:none">Downloading 0.3.2</span><span class="bar"><i style="width:62%"></i></span>62%</span></span>
-          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+        <span class="sb-grp sb-right"><span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
   </div>
   <div>
-    <p class="cap"><span class="zh">3 下载完成：默认退出时更新，不切断连接</span><span class="en" style="display:none">3 Ready: update on exit by default, connections are not cut</span></p>
-    <div class="fr"><pre class="tty"><span class="dim">[ 702.551] </span>eth0: link up, 1000Mbps
-root@n60:~# <span class="dim">_</span></pre>
-      <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 33.0 KB</span><span class="sb-cnt">TX 190 B</span></span>
-        <span class="sb-grp sb-right"><span class="uc"><span class="chip rdy"><span class="dot"></span><span class="zh">重启后更新</span><span class="en" style="display:none">Updates after restart</span></span>
+    <p class="cap"><span class="zh">3 下载完成：默认退出时更新，不切断连接</span><span class="en" style="display:none">3 Ready: update on exit by default, connections are not cut</span></p><div class="fr"><div class="titlebar"><div class="brand"><span class="name">Serux</span></div><div class="sp"></div><div class="search"><span><span class="zh">搜索命令、设备、标签</span><span class="en" style="display:none">Search commands, devices, tags</span></span><span class="hint">Ctrl+K</span></div><span class="uc"><span class="chip rdy"><span class="dot"></span><span class="zh">重启后更新</span><span class="en" style="display:none">Updates after restart</span></span>
           <div class="pop"><h4><span class="zh">Serux 0.3.2 已下载</span><span class="en" style="display:none">Serux 0.3.2 downloaded</span></h4>
             <div class="cn"><span><span class="zh">立即重启会关闭</span><span class="en" style="display:none">Restarting now closes</span></span><span><b>COM5</b>, <b>n1100-ssh</b> <span class="zh">将被关闭</span><span class="en" style="display:none">will be closed</span></span></div>
-            <div class="bt"><span class="tpx-bt pri"><span class="zh">退出时更新</span><span class="en" style="display:none">Update on exit</span></span><span class="tpx-bt dng"><span class="zh">立即重启</span><span class="en" style="display:none">Restart now</span></span><span class="mt" style="color:var(--muted);font-size:11px"><span class="zh">默认</span><span class="en" style="display:none">Default</span></span></div></div></span>
-          <span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
+            <div class="bt"><span class="tpx-bt pri"><span class="zh">退出时更新</span><span class="en" style="display:none">Update on exit</span></span><span class="tpx-bt dng"><span class="zh">立即重启</span><span class="en" style="display:none">Restart now</span></span><span class="mt" style="color:var(--muted);font-size:11px"><span class="zh">默认</span><span class="en" style="display:none">Default</span></span></div></div></span><div class="wbtn" title="设置 (Ctrl+,)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div><div class="wsep"></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></div><div class="wbtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="1"/></svg></div><div class="wbtn close"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></div></div><pre class="tty"><span class="dim">[ 702.551] </span>eth0: link up, 1000Mbps
+root@n60:~# <span class="dim">_</span></pre>
+      <div class="statusbar"><span class="sb-grp"><span class="sb-cnt">RX 33.0 KB</span><span class="sb-cnt">TX 190 B</span></span>
+        <span class="sb-grp sb-right"><span class="sb-tog on"><span class="zh">时间</span><span class="en" style="display:none">Times</span></span><span class="sb-ses"><span class="zh">3 个会话</span><span class="en" style="display:none">3 sessions</span></span></span></div></div>
   </div>
   <div>
     <p class="cap"><span class="zh">4 更新后首次启动：自动打开这一版的“新版本介绍”</span><span class="en" style="display:none">4 First launch after the update: the What's new carousel for this version opens</span></p>
@@ -4272,9 +4271,7 @@ root@n60:~# <span class="dim">_</span></pre>
         <div class="urow"><label><span class="zh">已跳过的版本</span><span class="en" style="display:none">Skipped versions</span></label><div class="v"><span class="mono">0.3.0</span><span class="btn"><span class="zh">恢复提示</span><span class="en" style="display:none">Show again</span></span></div></div>
       </div></div></div></div>
   </div>
-</div>
-
-<style id="dlg-css">
+</div><style id="dlg-css">
 /* Figure 33: delegating to an external agent (Claude Code) through Serux's device tools. Mockup only; theme variables as above. */
 .dlg .col.sidebar{position:relative}
 .dlg .window.menuw .conv{min-height:230px}

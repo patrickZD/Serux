@@ -68,15 +68,15 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0047](0047-open-links-in-system-browser.md) | 在系统浏览器里打开链接：窄命令、双端校验、陌生域名先确认 | accepted | 2026-11-22 |
 | [ADR-0048](0048-drop-first-send-consent.md) | 去掉向 cloud 端点首次外发的确认框，脱敏、预览和审计保留（修订 RL-08） | accepted | 2026-11-23 |
 | [ADR-0049](0049-local-terminal-isolation.md) | 本机终端的隔离、审计口径与独立标识（修订 ADR-0021、ADR-0033、ADR-0034、ADR-0038） | accepted | 2026-11-24 |
-| [ADR-0050](0050-save-ssh-password.md) | SSH 登录成功后询问是否保存口令，并作为本机终端文字引用的脱敏比对来源 | accepted | 2026-11-25 |
-| [ADR-0051](0051-serial-login-password.md) | 串口 login 的口令来源与保存 | proposed | 2026-11-26 |
+| [ADR-0050](0050-save-ssh-password.md) | SSH 登录成功后询问是否保存密码，并作为本机终端文字引用的脱敏比对来源 | accepted | 2026-11-25 |
+| [ADR-0051](0051-serial-login-password.md) | 串口 login 的密码来源与保存 | proposed | 2026-11-26 |
 | [ADR-0052](0052-web-tools-via-proxy.md) | 联网工具经用户配置的 HTTP 代理，修订 RL-24 | proposed | 2026-11-26 |
 | [ADR-0053](0053-tag-hue-palette.md) | 客户标签改用 24 色相色盘，磁盘存色相编号（修订 ADR-0041） | proposed | 2026-11-26 |
 | [ADR-0054](0054-tag-custom-hue.md) | 客户标签色相改为 0 到 359 度，色盘保留为快捷选择，加滑块（修订 ADR-0053） | accepted | 2026-11-29 |
 | [ADR-0055](0055-feishu-integration.md) | 接入飞书：应用机器人身份，Rust 直接调用开放平台 HTTPS，AI 可自行发送（修订 RL-13、RL-24，新增 RL-31） | proposed | 2026-11-28 |
 | [ADR-0056](0056-multi-agent.md) | 代理运行：主代理按计划把任务派给专家代理并行执行，共享代理看板，按交付物验收；排查测试先行，代理按职能划分，案例库（新增 RL-32） | proposed | 2026-11-28 |
 | [ADR-0057](0057-team-knowledge-ssot.md) | 团队数据以 GitLab 上的一个仓库为唯一来源（知识、产品目录、客户清单），问题状态以飞书缺陷表为准，个人数据只在本机（修订 RL-13、RL-24、DESIGN §4.9.4） | proposed | 2026-11-28 |
-| [ADR-0058](0058-sudo-grant.md) | sudo 一次授权：本对话内对只读命令自动放行并代填口令，串口和 SSH 都做（补 RL-03、RL-02 的落实） | proposed | 2026-11-29 |
+| [ADR-0058](0058-sudo-grant.md) | sudo 一次授权：本对话内对只读命令自动放行并代填密码，串口和 SSH 都做（补 RL-03、RL-02 的落实） | proposed | 2026-11-29 |
 | [ADR-0059](0059-custom-instructions.md) | 自定义指令：内置系统提示词之外，团队、个人、设备三层补充文字，对话内字节固定 | proposed | 2026-11-29 |
 | [ADR-0060](0060-cross-protocol-switch-keeps-context.md) | 跨协议换端点保留对话上下文：从本对话记录按新协议重建，失败才开新对话（修订 DESIGN §4.9.10 不变量 6） | accepted | 2026-11-29 |
 | [ADR-0061](0061-endpoint-model-list.md) | 端点下挂多个模型：获取模型列表、勾选放行、`/model` 按模型切换（`endpoints.toml` 升到 schema 2） | accepted | 2026-11-29 |
@@ -91,3 +91,4 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0070](0070-read-pdf-tool.md) | `read_pdf` 工具：用 pdfium-render 读 PDF 文字与版面、渲染页面图片供视觉模型，不做 §4.11 类别替换但剥离凭据，页面图片逐张确认（对 RL-08 的例外） | accepted | 2026-12-10 |
 | [ADR-0071](0071-local-terminal-bottom-dock.md) | 本机终端放进底部面板，作为“AI”之外的第二页（修订 ADR-0021 的呈现方式） | proposed | 2026-12-10 |
 | [ADR-0072](0072-external-agent-interop.md) | Serux 与外部 Agent（Codex、Claude Code 等）的打通：委派与被调用；2026-12-13 修订为“外部 Agent 用自己的 Harness，设备工具经 Serux 的 MCP，设备权限仍由 Serux 控制” | proposed | 2026-12-13 |
+| [ADR-0073](0073-auto-update-check.md) | 启动后检查更新：GitHub Releases 的 `latest.json`，签名校验，修订 RL-13、RL-24（新增 `Purpose::Update`） | accepted | 2026-12-17 |

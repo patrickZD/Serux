@@ -33,7 +33,7 @@ product_version: v0.3.1
 | `run_command` | 在连接上执行一条 shell 命令（`exec` 或 `terminal` 通道） | 由 `serux-policy` 分类，R0 到 R2，R3 不发 | 51 | 206 | `connection`*、`command`*、`purpose`*、`expected_effect`*、`rollback`、`timeout_s`、`channel` |
 | `send_keys` | 向终端发命名键或字面文本 | 按键表分类，`ctrl_c`、`esc`、`enter` 等低等级（DESIGN.md 1814 行） | 64 | 226 | `connection`*、`purpose`*、`keys` 或 `text` |
 | `wait_for` | 等待输出匹配正则或静默，不发字节 | 不发字节 | 73 | 242 | `connection`*、`pattern` 或 `quiet_ms`、`timeout_s` |
-| `login` | 串口登录提示处代填用户名和口令 | 固定 R1（DESIGN.md 1963 行） | 81 | 259 | `connection`*、`credential_ref`、`username`、`password` |
+| `login` | 串口登录提示处代填用户名和密码 | 固定 R1（DESIGN.md 1963 行） | 81 | 259 | `connection`*、`credential_ref`、`username`、`password` |
 | `request_user_action` | 请 FAE 做物理动作并等回复 | 不发字节 | 89 | 274 | `instruction`*、`expected_observation`* |
 | `ask_user` | 问 1 到 4 个问题，阻塞到回答 | 不发字节 | 95 | 287 | `questions`*（每题 `question`、`kind`、`options`） |
 | `update_todos` | 维护任务清单 | 不发字节 | 103 | 314 | `todos`*（`id`、`content`、`status`） |
@@ -84,9 +84,9 @@ DESIGN.md §4.9.2（1894 到 1912 行）列出但当前未实现的工具：`loa
 
 **F1 `login` 描述与参数、ADR-0068、代码三处不一致。**
 
-- 描述（schema.rs:81-85）只讲 `credential_ref`，并写“you never see them”。参数已有 `username`、`password`（schema.rs:259 起）。模型从描述得不到何时该传内联口令。
+- 描述（schema.rs:81-85）只讲 `credential_ref`，并写“you never see them”。参数已有 `username`、`password`（schema.rs:259 起）。模型从描述得不到何时该传内联密码。
 - ADR-0068 决策 L1 第 3 种用法写“两者都没有：弹安全对话框（现有行为）”。`console_args.rs:190-196` 在 `credential_ref` 和 `username` 都缺时返回 `refuse`，文字“credential_ref 或 username + password 必须提供其一”。代码与 ADR 相反，需维护者定以哪个为准。
-- “you never see them”与 ADR-0068 允许模型在当前轮次传入口令的决定冲突。
+- “you never see them”与 ADR-0068 允许模型在当前轮次传入密码的决定冲突。
 
 建议（假设按 ADR 保留“都不给则弹框”）：
 
@@ -105,7 +105,7 @@ DESIGN.md §4.9.2（1894 到 1912 行）列出但当前未实现的工具：`loa
 
 **F6 `send_keys` 按键表缺常用键。** `KEY_NAMES`（`console_args.rs:23-26`）共 20 个：`enter`、`ctrl_c`、`esc`、`q`、四个方向键、`f1` 到 `f12`。没有 `tab`、`backspace`、`ctrl_d`、`ctrl_z`。`text` 禁止换行和控制字符（DESIGN.md 1924 行），所以 Tab 补全、退格、`ctrl_d` 在当前工具里发不出去。v0.5 的 U-Boot、UEFI 配置文件会先遇到。加键要改 `KEY_NAMES`、DESIGN.md §4.8 的按键分类和快照，属于“修改内置风险分类”，按 CLAUDE.md 需先问维护者。
 
-**F7 `send_keys` 描述对被拒状态的说法不完整。** 描述（schema.rs:64-71）写登录或口令提示时不输入。DESIGN.md 1959 行表中拒绝的状态是 `login_prompt`、`credential_prompt`、`shell_dirty`。`exec_rules!` 又教模型在 `unknown` 时用 `send_keys enter` 唤醒。三处合起来一致，单看描述容易误以为 `unknown` 也被拒。建议描述改成“被拒时结果带当前状态和下一步”。
+**F7 `send_keys` 描述对被拒状态的说法不完整。** 描述（schema.rs:64-71）写登录或密码提示时不输入。DESIGN.md 1959 行表中拒绝的状态是 `login_prompt`、`credential_prompt`、`shell_dirty`。`exec_rules!` 又教模型在 `unknown` 时用 `send_keys enter` 唤醒。三处合起来一致，单看描述容易误以为 `unknown` 也被拒。建议描述改成“被拒时结果带当前状态和下一步”。
 
 **F8 `wait_for` 与 `run_command` 都有 `timeout_s`，语义不同。** 范围相同（1 到 600，默认 30）。`wait_for` 超时返回 `matched: false` 加屏幕快照（AC-168），`run_command` 超时是 `timed_out`，命令可能还在跑。描述未提醒，`exec_rules!` 只讲后者。
 
@@ -119,7 +119,7 @@ DESIGN.md §4.9.2（1894 到 1912 行）列出但当前未实现的工具：`loa
 
 ## 4. login 与 wait_for 是否合并
 
-**现状。** 两个独立工具。`wait_for` 只读：不取写入权、不审批、不审计，停止结束它、接管不结束它（DESIGN.md 1962 行）。`login` 固定 R1：走审批，取写入权，口令以 `WriteBytes::Secret` 到链路（DESIGN.md 1963 行）。两者共用 `ActionRunner`（DESIGN.md 1950 行）。
+**现状。** 两个独立工具。`wait_for` 只读：不取写入权、不审批、不审计，停止结束它、接管不结束它（DESIGN.md 1962 行）。`login` 固定 R1：走审批，取写入权，密码以 `WriteBytes::Secret` 到链路（DESIGN.md 1963 行）。两者共用 `ActionRunner`（DESIGN.md 1950 行）。
 
 **DESIGN 和 ROADMAP 的计划。** 无合并计划。ROADMAP.md 116 行把 `send_keys`、`wait_for`、`login`、`request_user_action` 并列为 v0.3 工具。DESIGN.md 流程 E（717 到 724 行）把它们写成独立步骤。已搜索 `docs/DESIGN.md`、`docs/ROADMAP.md`、`docs/decisions/`，没有找到讨论合并的位置。
 

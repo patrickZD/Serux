@@ -1,3 +1,16 @@
+---
+id: GEN-RESEARCH-004
+title: read_pdf 抽取方案 spike（2026-12-09）
+diataxis: explanation
+audience: architect
+owner: fae-tooling
+status: draft
+visibility: internal
+last_verified: null
+review_due: null
+source_of_truth: docs/DESIGN.md
+---
+
 # read_pdf 抽取方案 spike（2026-12-09）
 
 状态：实测完成，供 ADR-0070 评审。读者：维护者、实现 `read_pdf` 的开发者。
@@ -23,7 +36,7 @@
 | e | 嵌入栅格照片加图注 | `pdf/e.pdf` |
 | f1 | a 的前 20000 字节（截断） | `pdf/f_trunc.pdf` |
 | f2 | 100 字节随机数据；空文件 | `pdf/f_garbage.pdf`、`pdf/f_empty.pdf` |
-| f3 | a 加口令 `pw123`（lopdf 生成，RC4 128 位） | `pdf/f_enc.pdf` |
+| f3 | a 加密码 `pw123`（lopdf 生成，RC4 128 位） | `pdf/f_enc.pdf` |
 
 真实 PDF：从本机 Downloads 选了 4 份公开资料（没有读取任何 `客户` 目录，也跳过了含内部或保密迹象的文件，如 Jetson Thor 的 TRM 和 Thermal 指南）：
 
@@ -47,7 +60,7 @@
 | e 照片加图注 | 成功。只有文字，图被忽略 | 同左 | 同左，`objs` 能看到 1 个 Image 对象 |
 | f1 截断 | 返回错误：`failed parsing cross reference table` | 返回成功但只有 22 字符，静默丢内容 | 返回错误 `FormatError` |
 | f2 随机数据 / 空文件 | 返回错误 `invalid file header` | 返回错误 | 返回错误 `FormatError` |
-| f3 加密 | 返回错误：`supplied password is incorrect` | `is_encrypted=true`，页数读成 0 | 无口令返回 `PasswordError`；给口令 `pw123` 后正常抽取；错口令返回 `PasswordError` |
+| f3 加密 | 返回错误：`supplied password is incorrect` | `is_encrypted=true`，页数读成 0 | 无密码返回 `PasswordError`；给密码 `pw123` 后正常抽取；错密码返回 `PasswordError` |
 
 三个库在全部样本上都没有 panic、没有挂起（我在外层加了 `catch_unwind`，未触发）。
 
@@ -183,7 +196,7 @@ poppler 是一套开源的 PDF 处理程序和库，主要在 Linux 和 Unix 系
 1. 抽取后端选 `pdfium-render` 加随包分发的 `pdfium.dll`，不选 `pdf-extract`、`lopdf`。依据（均为本文实测）：
    - 整份抽取最快或次快，峰值内存 18 到 23 MB，低于另两者的 31 到 68 MB。
    - 同一个库提供文字、字符坐标、对象类型（Text、Path、Image）和页面渲染，R1、R3 所需的输入都有。另两者不能渲染。
-   - 加密有明确错误 `PasswordError`，且支持传口令，ADR-0070 P5 的 `encrypted` 以后可以扩展到“输入口令”。
+   - 加密有明确错误 `PasswordError`，且支持传密码，ADR-0070 P5 的 `encrypted` 以后可以扩展到“输入密码”。
    - 损坏文件返回错误，不静默丢内容。lopdf 对截断文件返回成功但只有 22 字符，pdf-extract 的错误信息可用但不分类。
    - 依赖少：36 个 crate，对比 133 个，且不需要同时存在 lopdf 0.42 与 0.48 两个版本。
 2. 设计按 R3 走，分两期：

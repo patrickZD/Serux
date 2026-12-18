@@ -120,7 +120,7 @@ T95 ─┬─ T96 ─ T97 ─┐
 | Windows 上关闭标签后子进程没退出 | 高 | T97 用 `ping -t 127.0.0.1` 测试；关闭 ConPTY 不够时，替代做法是 Job Object，要写 `unsafe` 和 ADR，先问 |
 | 中文 Windows 上程序输出 GBK，显示乱码 | 中 | ConPTY 输出的是 UTF-8 的 VT 序列，按 UTF-8 送窗口即可；实机检查单里在中文系统上跑 `ping`、`ipconfig` 确认 |
 | PTY 读取阻塞拖慢别的终端 | 中 | 每个本机终端的读取在自己的线程里，经现有的 `Batcher` 送窗口；AC-153 用大量输出测按键延迟 |
-| Q1 要的“所有设备已存的凭据”没有现成的枚举入口：`secret_refs` 只读当前设备当前会话的 `meta.json` | 中 | **已核实（2026-11-25）**：v0.2.5 之前没有任何设备凭据被保存。维护者参照 MobaXterm 决定加 SSH 口令保存（ADR-0050），来源是设备档案的 `ssh_passwords`，见 T110、T111 |
+| Q1 要的“所有设备已存的凭据”没有现成的枚举入口：`secret_refs` 只读当前设备当前会话的 `meta.json` | 中 | **已核实（2026-11-25）**：v0.2.5 之前没有任何设备凭据被保存。维护者参照 MobaXterm 决定加 SSH 密码保存（ADR-0050），来源是设备档案的 `ssh_passwords`，见 T110、T111 |
 | `"serial" \| "ssh"` 联合类型改动面大，`App.tsx`、`TerminalPanel.tsx` 本来就超过 50 行 | 中 | PD7 靠编译器找改动点；新代码放进新文件和新 hook，不往大函数里加分支 |
 | ConPTY 初始会清屏、改尺寸时重排，和 xterm 的显示对不上 | 低 | xterm 能处理这些序列；实机检查单对照 Windows Terminal 看一遍 |
 
