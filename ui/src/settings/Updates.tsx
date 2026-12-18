@@ -5,7 +5,6 @@ import { openExternalUrl } from "../ai/externalLinkApi";
 import type { UpdateApi, UpdateInfo, UpdateStatus } from "../shell/updateApi";
 
 const RELEASES_PAGE = "https://github.com/patrickZD/Serux/releases";
-const SOURCE_LABEL = "github.com/patrickZD/Serux";
 
 /** Local date and time of an epoch-seconds value, as YYYY-MM-DD HH:mm. */
 export function formatCheckTime(seconds: number): string {
@@ -17,7 +16,7 @@ export function formatCheckTime(seconds: number): string {
 /**
  * The "Updates" section of settings (DESIGN.md 4.18.3, mockup figure 32 frame 5):
  * current version, the automatic check switch, a manual check with the outcome
- * of the last check, the update source, and the skipped version.
+ * of the last check, the releases link, and the skipped version.
  */
 export function Updates({
   api,
@@ -112,9 +111,8 @@ export function Updates({
         </span>
       </div>
 
-      <span>{t("settings.updates.source")}</span>
+      <span aria-hidden="true" />
       <div className="srx-set__updates-row">
-        <span className="srx-set__mono">{SOURCE_LABEL}</span>
         <button
           type="button"
           className="srx-set__link"

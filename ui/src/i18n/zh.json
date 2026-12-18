@@ -542,7 +542,6 @@
       "currentVersion": "当前版本",
       "checkNow": "检查更新",
       "lastFailed": "上次检查未成功 · {{time}}",
-      "source": "更新来源",
       "releases": "发布页",
       "skipped": "已跳过的版本",
       "showAgain": "恢复提示"
