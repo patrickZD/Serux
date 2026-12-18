@@ -113,6 +113,9 @@ fn read(sampler: &dyn HostSampler) -> HostSample {
 /// One reading for the status bar. It cannot fail: a sampler that cannot read
 /// returns `None` fields, and a panicking one yields an empty reading, so the
 /// terminal and the rest of the bar are untouched (RL-06).
+// Tauri requires async commands with borrowed State arguments to return a Result; this one
+// never fails (see the doc comment above).
+#[allow(clippy::result_unit_err)]
 #[tauri::command]
 pub async fn host_sample(state: tauri::State<'_, HostSamplerState>) -> Result<HostSample, ()> {
     let sampler = Arc::clone(&state.0);

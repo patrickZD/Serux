@@ -315,14 +315,14 @@ impl From<&Opened> for OpenedShell {
 
 /// The shells this machine can start. Looking starts no process.
 #[command]
-pub async fn local_shell_items() -> Result<Vec<ItemView>, ()> {
-    Ok(launch_items(&SystemEnv)
+pub async fn local_shell_items() -> Vec<ItemView> {
+    launch_items(&SystemEnv)
         .into_iter()
         .map(|i| ItemView {
             id: i.id,
             label: i.label,
         })
-        .collect())
+        .collect()
 }
 
 /// Open a local terminal and stream it into `on_data`.

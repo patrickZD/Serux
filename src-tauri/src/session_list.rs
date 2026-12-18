@@ -125,6 +125,9 @@ pub fn list_all(
     all
 }
 
+// Tauri requires async commands with borrowed State arguments to return a Result; these
+// never fail.
+#[allow(clippy::result_unit_err)]
 #[tauri::command]
 pub async fn session_list(
     serial: tauri::State<'_, LiveConnections>,
@@ -136,6 +139,7 @@ pub async fn session_list(
 
 /// The settings an open connection was opened with, for the settings window
 /// (F-SER-12). `None` for an id that is not open, and for a local terminal.
+#[allow(clippy::result_unit_err)]
 #[tauri::command]
 pub async fn session_settings(
     connection_id: String,
