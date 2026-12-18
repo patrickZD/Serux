@@ -9,7 +9,7 @@ import { questionOutcome, type QuestionEnd } from "./question";
 
 type ToolItem = Extract<Item, { kind: "tool_call" }>;
 
-export type ReferenceSource = "record" | "file" | "image";
+export type ReferenceSource = "record" | "file" | "image" | "pdf";
 export type CardState = "waiting" | "done" | "failed";
 export type QuestionState = QuestionEnd | "waiting" | "unknown";
 

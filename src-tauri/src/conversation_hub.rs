@@ -158,6 +158,13 @@ impl Tab {
 }
 
 /// A group of chats under one connection key (DESIGN.md §3.6.2).
+/// The open chats of one tab (see `ConversationHub::chats_of`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct OpenChats {
+    pub handles: Vec<ChatHandle>,
+    pub current: ChatHandle,
+}
+
 struct TabGroup {
     /// Open chats, each with a stable handle.
     chats: Vec<Arc<Tab>>,
@@ -418,6 +425,20 @@ impl ConversationHub {
         Ok(handle)
     }
 
+    /// The chats the backend holds for `key`, in order, and the current one. A
+    /// reloaded window has lost its own list; it asks for this one so a chat that
+    /// holds a conversation is never left without a tab. `None` for the general
+    /// conversation and for a key that was never opened.
+    pub(crate) fn chats_of(&self, key: &Key) -> Option<OpenChats> {
+        let k = key.as_ref()?;
+        let tabs = self.lock();
+        let group = tabs.groups.get(k)?;
+        Some(OpenChats {
+            handles: group.chats.iter().map(|t| t.handle).collect(),
+            current: group.current_tab().handle,
+        })
+    }
+
     /// The handle of the default (first) chat of `key`.
     pub(crate) fn default_chat_handle(&self, key: &Key) -> Option<ChatHandle> {
         match key {
@@ -500,6 +521,23 @@ impl ConversationHub {
     /// tab's conversation as it stands.
     pub fn attach(&self, key: &Key, sink: Box<dyn EventSink>) -> Result<Snapshot, KeyError> {
         Ok(self.ensure(key)?.conversation.attach(sink))
+    }
+
+    /// Register the window's channel on one chat of the tab, by handle: a window
+    /// that shows a chat other than the tab's current one must hear that chat's
+    /// events and start from its snapshot. `UnknownConnection` when the chat is
+    /// not open.
+    pub fn attach_chat(
+        &self,
+        key: &Key,
+        handle: ChatHandle,
+        sink: Box<dyn EventSink>,
+    ) -> Result<Snapshot, KeyError> {
+        self.ensure(key)?;
+        let tab = self
+            .get_chat(key, handle)
+            .ok_or(KeyError::UnknownConnection)?;
+        Ok(tab.conversation.attach(sink))
     }
 
     /// The window is gone: take the channel off whichever tab holds it.

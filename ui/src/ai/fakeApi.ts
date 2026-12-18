@@ -10,6 +10,7 @@ import {
   type ConvKey,
   type EndpointBrief,
   type EndpointOption,
+  type OpenChats,
   type OpErrorCode,
   type Reference,
   type SendPreview,
@@ -31,6 +32,8 @@ export interface FakeAi extends AiApi {
   attaches: number;
   /** The key of every attach, in order. */
   attachedKeys: ConvKey[];
+  /** The chat handle of every attach, in order; `undefined` when it named none. */
+  attachedChats: Array<number | undefined>;
   /** Detaches made so far (`ai_detach`). */
   detaches: number;
   /** The keys given to `close` (`ai_close`), in order. */
@@ -49,6 +52,8 @@ export interface FakeAi extends AiApi {
   sentImages: string[][];
   /** The Skill of every send, in order; `null` when the message had none. */
   sentSkills: (string | null)[];
+  /** What `chatsOf` answers for `key`: the chats, or `"fail"` to reject. */
+  openChatsOf: (key: ConvKey, answer: OpenChats | "fail") => void;
   /** What `skills` answers. */
   setSkills: (skills: SkillView[]) => void;
   /** The `[text, refs]` of every preview call, in order. */
@@ -120,6 +125,7 @@ type Records = Pick<
   | "keyedCalls"
   | "attaches"
   | "attachedKeys"
+  | "attachedChats"
   | "detaches"
   | "closed"
   | "sentDevices"
@@ -144,6 +150,7 @@ function emptyRecords(): Records {
     keyedCalls: [],
     attaches: 0,
     attachedKeys: [],
+    attachedChats: [],
     detaches: 0,
     closed: [],
     sentDevices: [],
@@ -190,9 +197,10 @@ function streamPart(rec: Records, of: ConversationOf): Pick<FakeAi, "attach" | "
     setSnapshot: (snapshot, key = null) => {
       of(key).snapshot = snapshot;
     },
-    attach: async (key, onEvent) => {
+    attach: async (key, onEvent, chat) => {
       rec.attaches += 1;
       rec.attachedKeys.push(key);
+      rec.attachedChats.push(chat);
       const conv = of(key);
       conv.sink = onEvent;
       conv.seq = conv.snapshot.seq;
@@ -223,6 +231,7 @@ type ConversationOps =
   | "switchEndpoint"
   | "newChat"
   | "answerWeb"
+  | "answerPdfPassword"
   | "answerUserAction"
   | "answerQuestion"
   | "feedback"
@@ -231,6 +240,8 @@ type ConversationOps =
   | "openChat"
   | "setChat"
   | "closeChat"
+  | "chatsOf"
+  | "openChatsOf"
   | "failNext"
   | "setStopList";
 
@@ -238,6 +249,7 @@ type ConversationOps =
 function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void): Pick<FakeAi, ConversationOps> {
   const call = caller(rec, of);
   let nextChatHandle = 0;
+  const chats = new Map<ConvKey, OpenChats | "fail">();
   return {
     send: (key, device, text, refs, confirmLarge = false, confirmedImages = [], skill) => {
       rec.sentImages.push(confirmedImages);
@@ -264,6 +276,7 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     switchEndpoint: (key, id) => call(key, `switch:${id}`),
     newChat: (key) => call(key, "new"),
     answerWeb: (key, callId, answer) => call(key, `answer:${callId}:${answer}`),
+    answerPdfPassword: (key, callId, password) => call(key, `password:${callId}:${password === null ? "cancel" : "given"}`),
     answerUserAction: (key, callId, done, text) => call(key, `reply:${callId}:${done ? "done" : "declined"}:${text}`),
     answerQuestion: (key, callId, reply) => call(key, `question:${callId}:${reply.action}`),
     feedback: async (key, itemId, choice) => {
@@ -287,6 +300,16 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     closeChat: async (key, chat) => {
       rec.calls.push(`closeChat:${chat}`);
       rec.keyedCalls.push({ key, call: `closeChat:${chat}` });
+    },
+    chatsOf: async (key) => {
+      const answer = chats.get(key);
+      if (answer === "fail") {
+        throw new Error("chatsOf failed");
+      }
+      return answer ?? null;
+    },
+    openChatsOf: (key, answer) => {
+      chats.set(key, answer);
     },
     failNext: (code, key = null) => {
       of(key).failure = code;

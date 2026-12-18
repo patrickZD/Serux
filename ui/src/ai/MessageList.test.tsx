@@ -234,3 +234,35 @@ describe("MessageList who line (mockup figure 5)", () => {
     expect(document.querySelector('[data-item="1"] .srx-ai__who')).toBe(node);
   });
 });
+
+describe("MessageList output limit notice", () => {
+  const cut = (): Item[] => [
+    user(1, "explain"),
+    assistant(2, "first half"),
+    { kind: "notice", itemId: 3, notice: "output_limit", text: "" },
+  ];
+
+  it("says the answer was cut off and offers Continue answer on the newest notice", () => {
+    const onContinueAnswer = vi.fn();
+    render(<MessageList chat={chat(cut())} onRetry={vi.fn()} onContinueAnswer={onContinueAnswer} />);
+
+    expect(screen.getByText(/reached the output limit/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue answer" }));
+    expect(onContinueAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers nothing once a later message follows it", () => {
+    const items = [...cut(), user(4, "go on"), assistant(5, "second half")];
+    render(<MessageList chat={chat(items)} onRetry={vi.fn()} onContinueAnswer={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "Continue answer" })).toBeNull();
+  });
+
+  it("offers nothing while a turn is running", () => {
+    render(
+      <MessageList chat={chat(cut(), { phase: "streaming" })} onRetry={vi.fn()} onContinueAnswer={vi.fn()} />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Continue answer" })).toBeNull();
+  });
+});

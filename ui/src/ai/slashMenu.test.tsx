@@ -248,7 +248,7 @@ describe("slash menu: /aside (DESIGN.md 4.9.17 (f), AC-224)", () => {
     const { chat, aside } = await mountAside();
     type("/aside why did it stop?");
     key("Enter");
-    expect(await screen.findByRole("region", { name: "Side question" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Aside" })).toBeTruthy();
     expect(await screen.findByText("because")).toBeTruthy();
     expect(aside.calls).toEqual(["ask:why did it stop?"]);
     expect(chat.calls).toEqual([]);
@@ -260,7 +260,7 @@ describe("slash menu: /aside (DESIGN.md 4.9.17 (f), AC-224)", () => {
     type("/aside q");
     key("Enter");
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Side question" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Aside" })).toBeNull());
     expect(aside.calls).toContain("close");
   });
 
@@ -269,6 +269,6 @@ describe("slash menu: /aside (DESIGN.md 4.9.17 (f), AC-224)", () => {
     type("/aside");
     key("Enter");
     expect(aside.calls).toEqual([]);
-    expect(screen.queryByRole("region", { name: "Side question" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Aside" })).toBeNull();
   });
 });

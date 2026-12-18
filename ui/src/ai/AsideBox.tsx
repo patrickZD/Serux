@@ -49,7 +49,6 @@ export function AsideBox({
   return (
     <section className="srx-ai__aside" role="region" aria-label={t("ai.aside.title")}>
       <header className="srx-ai__aside-head">
-        <span className="srx-ai__aside-title">{t("ai.aside.title")}</span>
         <span className="srx-ai__aside-actions">
           {running && (
             <button type="button" onClick={onStop}>

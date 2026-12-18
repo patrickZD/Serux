@@ -57,6 +57,8 @@ export interface Conversation {
   newChat: () => Promise<void>;
   /** The answer to the question on a web call's card. */
   answerWeb: (callId: string, answer: WebAnswer) => Promise<void>;
+  /** The password for a PDF card; `null` cancels. */
+  answerPdfPassword: (callId: string, password: string | null) => Promise<void>;
   /** The reply to a `request_user_action` card. */
   answerUserAction: (callId: string, done: boolean, text: string) => Promise<void>;
   /** The reply to an `ask_user` card. `false` when the backend did not take it. */
@@ -116,7 +118,14 @@ function useBoundView(api: AiApi, binding: ConversationBinding | undefined) {
   const store = binding?.store ?? own;
   const key = binding === undefined ? null : binding.key;
   useEffect(() => store.ensure(key), [store, key]);
+  // A reloaded window knows one chat per tab; the backend may hold more (see `syncChats`).
+  useEffect(() => {
+    void store.syncChats(key);
+  }, [store, key]);
   const view = useSyncExternalStore(store.subscribe, () => store.get(key));
+  // The tab row is drawn from the group, not from the shown view: closing a tab that is not
+  // current leaves the shown view as it was, so the group is part of what makes the panel redraw.
+  useSyncExternalStore(store.subscribe, () => `${store.chatHandles(key).join(",")}|${store.currentChat(key)}`);
   return { store, key, view };
 }
 
@@ -132,6 +141,7 @@ type Operations =
   | "continueSteps"
   | "newChat"
   | "answerWeb"
+  | "answerPdfPassword"
   | "answerUserAction"
   | "answerQuestion"
   | "switchEndpoint"
@@ -216,6 +226,8 @@ function operations(store: ConversationStore, key: ConvKey, device: string | nul
       await run(key, () => api.newChat(key));
     },
     answerWeb: async (callId, answer) => void (await run(key, () => api.answerWeb(key, callId, answer))),
+    answerPdfPassword: async (callId, password) =>
+      void (await run(key, () => api.answerPdfPassword(key, callId, password))),
     answerUserAction: async (callId, done, text) =>
       void (await run(key, () => api.answerUserAction(key, callId, done, text))),
     answerQuestion: (callId, reply) => run(key, () => api.answerQuestion(key, callId, reply)),

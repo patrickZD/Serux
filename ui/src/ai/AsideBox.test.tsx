@@ -60,6 +60,17 @@ describe("AsideBox", () => {
     expect(names.join("|")).not.toMatch(/send|run|paste/i);
   });
 
+  // Maintainer 2026-12-16: no title in the box, the look tells it from the chat. The region keeps
+  // its name for screen readers.
+  it("writes no title and is told from the chat by its look", () => {
+    render(<AsideBox view={{ question: "q", chat: chatOf([user(1, "q")]), failure: null }} {...handlers()} />);
+
+    const region = screen.getByRole("region", { name: "Aside" });
+    expect(region.textContent ?? "").not.toContain("Aside");
+    expect(document.querySelector(".srx-ai__aside-title")).toBeNull();
+    expect(region.classList.contains("srx-ai__aside")).toBe(true);
+  });
+
   it("copies the answer text", () => {
     const h = handlers();
     const chat = chatOf([user(1, "q"), assistant(2, "the answer")]);

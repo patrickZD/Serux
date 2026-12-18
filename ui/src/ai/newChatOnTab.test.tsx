@@ -149,6 +149,37 @@ describe("the panel bound to a terminal tab: the chat tabs", () => {
     expect(screen.getAllByText("pong").length).toBeGreaterThan(0);
   });
 
+  // Maintainer 2026-12-17: history chat open, "+" made a new chat, then the history tab neither
+  // switched nor closed.
+  it("after + the first (history) tab switches back and closes by its own x", async () => {
+    const api = await mountOnTab();
+    seedEmptyNextChat(api);
+    fireEvent.click(header());
+    await waitFor(() => expect(within(tabRow()).getAllByRole("tab")).toHaveLength(2));
+
+    const first = within(tabRow()).getAllByRole("tab")[0] as HTMLElement;
+    fireEvent.click(first);
+    await waitFor(() => expect(api.calls).toContain("setChat:0"));
+    await waitFor(() => expect(first.getAttribute("aria-selected")).toBe("true"));
+
+    fireEvent.click(within(first).getByRole("button", { name: "Close chat" }));
+    await waitFor(() => expect(within(tabRow()).getAllByRole("tab")).toHaveLength(1));
+    expect(api.calls).toContain("closeChat:0");
+  });
+
+  it("the x of a tab that is not current closes it at once", async () => {
+    const api = await mountOnTab();
+    seedEmptyNextChat(api);
+    fireEvent.click(header());
+    await waitFor(() => expect(within(tabRow()).getAllByRole("tab")).toHaveLength(2));
+
+    const first = within(tabRow()).getAllByRole("tab")[0] as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: "Close chat" }));
+
+    await waitFor(() => expect(api.calls).toContain("closeChat:0"));
+    await waitFor(() => expect(within(tabRow()).getAllByRole("tab")).toHaveLength(1));
+  });
+
   it("at the limit the + is greyed and does nothing", async () => {
     const api = await mountOnTab();
     for (let n = 1; n < MAX_OPEN_CHATS; n += 1) {

@@ -265,3 +265,74 @@ fn multi_chat_close_chat_never_removes_the_last_chat_of_a_tab() {
         "the tab keeps one chat"
     );
 }
+
+// ---------------------------------------------------------------------------
+// A reloaded window asks which chats the backend still holds
+// ---------------------------------------------------------------------------
+
+#[test]
+fn multi_chat_chats_of_lists_every_open_chat_in_order_and_the_current_one() {
+    let r = two_tabs(vec![answer(), answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+    let first = r.ai.default_chat_handle(&k).unwrap();
+    let second = open_chat(&r, &k);
+    let third = open_chat(&r, &k);
+    r.ai.set_current_chat(&k, second);
+
+    let open = r.ai.chats_of(&k).expect("the tab is open");
+
+    assert_eq!(open.handles, [first, second, third]);
+    assert_eq!(open.current, second);
+}
+
+#[test]
+fn multi_chat_chats_of_is_none_for_a_key_that_was_never_opened_and_for_the_general_chat() {
+    let r = two_tabs(vec![answer()]);
+
+    assert!(r.ai.chats_of(&key("ssh:10-9-9-9")).is_none());
+    assert!(r.ai.chats_of(&None).is_none());
+}
+
+// ---------------------------------------------------------------------------
+// A window attaches one chat by its handle, not whichever the tab shows
+// ---------------------------------------------------------------------------
+
+#[test]
+fn multi_chat_attach_chat_gives_the_snapshot_and_events_of_that_chat() {
+    let r = two_tabs(vec![answer(), answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+    let first = r.ai.default_chat_handle(&k).unwrap();
+    let second = open_chat(&r, &k);
+    // The tab's current chat is the second one; the window asks for the first.
+    assert_eq!(r.ai.tab_or_chat(&k, None).unwrap().handle, second);
+
+    let ev = super::super::Collect::default();
+    let snapshot =
+        r.ai.attach_chat(&k, first, Box::new(ev.clone()))
+            .expect("the first chat is open");
+
+    let own =
+        r.ai.hub_get_chat(&k, first)
+            .unwrap()
+            .conversation
+            .snapshot();
+    assert_eq!(snapshot.conversation, own.conversation);
+    let other =
+        r.ai.hub_get_chat(&k, second)
+            .unwrap()
+            .conversation
+            .snapshot();
+    assert_ne!(snapshot.conversation, other.conversation);
+}
+
+#[test]
+fn multi_chat_attach_chat_refuses_a_handle_that_is_not_open() {
+    let r = two_tabs(vec![answer()]);
+    let k = key(SSH);
+    let _ = watch(&r, &k);
+
+    let ev = super::super::Collect::default();
+    assert!(r.ai.attach_chat(&k, 99, Box::new(ev)).is_err());
+}

@@ -330,6 +330,10 @@ function List({
     (callId: string, answer: WebAnswer) => void convRef.current.answerWeb(callId, answer),
     [],
   );
+  const answerPdfPassword = useCallback(
+    (callId: string, password: string | null) => void convRef.current.answerPdfPassword(callId, password),
+    [],
+  );
   const answerUserAction = useCallback(
     (callId: string, done: boolean, text: string) => void convRef.current.answerUserAction(callId, done, text),
     [],
@@ -359,6 +363,7 @@ function List({
               chat={chat}
               onRetry={() => void conv.retry()}
               onAnswerWeb={answerWeb}
+              onAnswerPdfPassword={answerPdfPassword}
               onAnswerUserAction={answerUserAction}
               onAnswerQuestion={answerQuestion}
               nextModel={nextModel}
@@ -366,6 +371,7 @@ function List({
               ratings={conv.ratings}
               onRate={rate}
               onNewChat={() => void conv.newChat()}
+              onContinueAnswer={() => void conv.send(t("ai.continueAnswerMessage"))}
               onStop={stop}
               connectionName={nameOf}
               awaitingCalls={awaitingCalls}

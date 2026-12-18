@@ -112,10 +112,3 @@ export function clampNote(raw: string): string {
     .slice(0, NOTE_MAX)
     .join("");
 }
-
-// Keep old name as a type alias so scattered imports don't all break at once.
-// TODO: remove after all callers are updated.
-/** @deprecated Use ResultState. */
-export type RatingState = ResultState;
-/** @deprecated Use ReasonTag. */
-export type RatingTag = ReasonTag;

@@ -47,6 +47,79 @@ describe("ConversationStore multi-chat groups", () => {
     store.dispose();
   });
 
+  // Maintainer 2026-12-16: after a window reload the backend still held a chat that had a
+  // conversation open, the window drew one tab, and resuming that conversation was refused as
+  // "open in another tab". The window must take its list of chats from the backend.
+  it("syncChats brings back the chats the backend still holds, in order, and the current one", async () => {
+    const api = createFakeAi();
+    api.openChatsOf("A", { handles: [0, 3, 5], current: 3 });
+    const store = createConversationStore(api);
+    store.ensure("A");
+    expect(store.chatHandles("A")).toEqual([0]);
+
+    await store.syncChats("A");
+
+    expect(store.chatHandles("A")).toEqual([0, 3, 5]);
+    expect(store.currentChat("A")).toBe(3);
+    store.dispose();
+  });
+
+  // Maintainer 2026-12-16: a conversation resumed from the history did not show. A chat other
+  // than the tab's first was attached without its handle, so the backend answered with the tab's
+  // current chat and the window drew the wrong one.
+  it("attaches each chat of a tab by its own handle once the backend's list is known", async () => {
+    const api = createFakeAi();
+    api.openChatsOf("A", { handles: [0, 3], current: 3 });
+    const store = createConversationStore(api);
+    store.ensure("A");
+
+    await store.syncChats("A");
+
+    expect(api.attachedChats).toEqual([undefined, 0, 3]);
+    store.dispose();
+  });
+
+  it("syncChats leaves the list alone when the backend has none, or cannot be asked", async () => {
+    const api = createFakeAi();
+    const store = createConversationStore(api);
+    store.ensure("A");
+    await store.syncChats("A");
+    expect(store.chatHandles("A")).toEqual([0]);
+
+    api.openChatsOf("A", "fail");
+    await store.syncChats("A");
+    expect(store.chatHandles("A")).toEqual([0]);
+    store.dispose();
+  });
+
+  it("syncChats follows the backend when the first chat is gone there", async () => {
+    const api = createFakeAi();
+    api.openChatsOf("A", { handles: [2, 4], current: 4 });
+    const store = createConversationStore(api);
+    store.ensure("A");
+
+    await store.syncChats("A");
+
+    expect(store.chatHandles("A")).toEqual([2, 4]);
+    expect(store.currentChat("A")).toBe(4);
+    store.dispose();
+  });
+
+  it("a tab brought back by syncChats can be closed like any other", async () => {
+    const api = createFakeAi();
+    api.openChatsOf("A", { handles: [0, 3], current: 3 });
+    const store = createConversationStore(api);
+    store.ensure("A");
+    await store.syncChats("A");
+
+    await store.closeChat("A", 3);
+
+    expect(api.calls).toContain("closeChat:3");
+    expect(store.chatHandles("A")).toEqual([0]);
+    expect(store.currentChat("A")).toBe(0);
+    store.dispose();
+  });
+
   // Maintainer 2026-12-10: clicking the old chat tab did nothing, the panel was not told.
   it("switchChat and closeChat tell the listeners, so the panel draws the other chat", async () => {
     const api = createFakeAi();

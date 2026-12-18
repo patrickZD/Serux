@@ -85,6 +85,11 @@ export interface ConversationStore {
   closeChat: (key: ConvKey, handle: ChatHandle) => Promise<void>;
   /** The view of a specific chat by handle. */
   getChat: (key: ConvKey, handle: ChatHandle) => ConversationView;
+  /**
+   * Take the list of chats of `key` from the backend. A reloaded window knows one chat while the
+   * backend may hold more, and a chat without a tab cannot be seen, closed or resumed into.
+   */
+  syncChats: (key: ConvKey) => Promise<void>;
 }
 
 const EMPTY: ConversationView = {
@@ -383,6 +388,8 @@ function openStream(
   // Where the chat is kept in the book. A second chat of a tab attaches with the tab's key but
   // lives in a slot of its own, which is the one the panel reads once the chat is current.
   slot: ConvKey = key,
+  // The chat of the tab this stream is for. Left out, the backend answers for the tab's shown chat.
+  chat?: ChatHandle,
 ): Stream {
   const stream: Stream = { live: true, detach: null };
   let ready = false;
@@ -411,7 +418,7 @@ function openStream(
     });
   };
   api
-    .attach(key, take)
+    .attach(key, take, chat)
     .then((a) => {
       stream.detach = a.detach;
       if (!stream.live) {
@@ -476,7 +483,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
       return ok;
     });
   };
-  const attach = (key: ConvKey) => {
+  const attach = (key: ConvKey, chat?: ChatHandle) => {
     const stream = openStream(
       api,
       book,
@@ -484,7 +491,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
       {
       resync: () => {
         release(key);
-        attach(key);
+        attach(key, chat);
       },
       failed: () => {
         if (streams.get(key) === stream) {
@@ -498,6 +505,8 @@ export function createConversationStore(api: AiApi): ConversationStore {
       replaced: () => reloadRatings(key),
       },
       keptOf(key),
+      key,
+      chat,
     );
     streams.set(key, stream);
   };
@@ -533,6 +542,34 @@ export function createConversationStore(api: AiApi): ConversationStore {
       groups.set(key, g);
     }
     return g;
+  };
+
+  // Attach the event stream of one chat of `key`. The backend uses the same key but the events
+  // go to the chat-specific slot through the handle.
+  const attachChat = (key: string, handle: ChatHandle) => {
+    const ck = chatKey(key, handle);
+    if (streams.has(ck)) return;
+    const stream = openStream(
+      api,
+      book,
+      key, // The backend key (connection id); events are routed here.
+      {
+        resync: () => {
+          release(ck);
+          // Re-attach to the same chat-key slot.
+          streams.delete(ck);
+        },
+        failed: () => streams.delete(ck),
+        attached: () => {
+          cards.reload(key, () => streams.has(ck));
+        },
+        replaced: () => undefined,
+      },
+      keptOf(ck),
+      ck,
+      handle,
+    );
+    streams.set(ck, stream);
   };
 
   return {
@@ -622,31 +659,7 @@ export function createConversationStore(api: AiApi): ConversationStore {
       const g = ensureGroup(key);
       g.handles.push(handle);
       g.current = handle;
-      // Attach the new chat's event stream. The backend uses the same key
-      // but the events go to the chat-specific slot through the handle.
-      const ck = chatKey(key, handle);
-      if (!streams.has(ck)) {
-        const stream = openStream(
-          api,
-          book,
-          key, // The backend key (connection id); events are routed here.
-          {
-            resync: () => {
-              release(ck);
-              // Re-attach to the same chat-key slot.
-              streams.delete(ck);
-            },
-            failed: () => streams.delete(ck),
-            attached: () => {
-              cards.reload(key, () => streams.has(ck));
-            },
-            replaced: () => undefined,
-          },
-          keptOf(ck),
-          ck,
-        );
-        streams.set(ck, stream);
-      }
+      attachChat(key, handle);
       // Tell the listeners: the panel draws the new tab and the new chat's view.
       book.touch();
       return handle;
@@ -699,6 +712,35 @@ export function createConversationStore(api: AiApi): ConversationStore {
     getChat: (key, handle) => {
       const ck = chatKey(key, handle);
       return book.get(ck);
+    },
+
+    syncChats: async (key) => {
+      if (key === null) return;
+      const held = await api.chatsOf(key).catch(() => null);
+      if (held === null || held.handles.length === 0) return;
+      const g = ensureGroup(key);
+      // The backend's list is the whole truth: a handle it no longer holds has no tab here.
+      for (const gone of g.handles.filter((h) => !held.handles.includes(h) && h !== 0)) {
+        const ck = chatKey(key, gone);
+        release(ck);
+        book.drop(ck);
+      }
+      g.handles = [...held.handles];
+      // The key's own slot is chat 0: draw that one, not the chat the tab happens to show.
+      release(key);
+      if (held.handles.includes(0)) {
+        attach(key, 0);
+      } else {
+        book.drop(key);
+      }
+      for (const handle of g.handles) {
+        if (handle !== 0) {
+          attachChat(key, handle);
+        }
+      }
+      // Stay on what the backend shows: its commands without a handle act on that chat.
+      g.current = held.handles.includes(held.current) ? held.current : (g.handles[0] ?? 0);
+      book.touch();
     },
   };
 }

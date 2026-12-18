@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "../i18n";
 import type { Item, WebAnswer } from "./api";
 import { applyEvent, emptyChat, fromSnapshot, type ChatState } from "./chatState";
+import { ImageSourceContext } from "./ImageThumb";
 import { MessageList } from "./MessageList";
 import { STEP_ICON, stepKind } from "./steps";
 import { parseToolSummary, toolConnection } from "./toolSummary";
@@ -62,11 +63,17 @@ function chat(items: Item[], live = false): ChatState {
 
 function show(
   state: ChatState,
-  over: { onAnswerWeb?: (id: string, a: WebAnswer) => void; onStop?: () => void; names?: boolean } = {},
+  over: {
+    onAnswerWeb?: (id: string, a: WebAnswer) => void;
+    onAnswerPdfPassword?: (id: string, password: string | null) => void;
+    onStop?: () => void;
+    names?: boolean;
+  } = {},
 ) {
   const props = {
     onRetry: () => undefined,
     onAnswerWeb: over.onAnswerWeb ?? (() => undefined),
+    onAnswerPdfPassword: over.onAnswerPdfPassword ?? (() => undefined),
     onStop: over.onStop ?? (() => undefined),
     connectionName: over.names === false ? undefined : (id: string) => NAMES[id] ?? null,
   };
@@ -89,6 +96,47 @@ describe("the step of a Skill (T163)", () => {
   it("is its own kind, drawn with the layers icon of figure 5", () => {
     expect(stepKind("load_skill")).toBe("skill");
     expect(STEP_ICON.skill).toBe("layers");
+  });
+});
+
+describe("a PDF read that was not kept (ADR-0070)", () => {
+  // A resumed conversation hands the model one fixed sentence where the PDF text was; the
+  // person reads a local line instead of that sentence.
+  const kept = (): Tool => ({
+    kind: "tool_call",
+    itemId: 9,
+    callId: "call-9",
+    name: "read_pdf",
+    input: '{"token":"pdf-a1"}',
+    state: "done",
+    summary: "",
+    result: "[A PDF was read here. The text was not saved.]",
+  });
+
+  it("opens to a local line, not the English sentence the model got", () => {
+    show(chat([kept()]));
+    fireEvent.click(row());
+
+    expect(document.querySelector(".srx-ai__stp-body")?.textContent).toBe("PDF content, not saved");
+    expect(screen.queryByText(/was not saved/)).toBeNull();
+  });
+
+  it("opens to one local line when the pages were also sent as images and not kept", () => {
+    const result =
+      "[A PDF was read here. The text was not saved.] [Pages of it were sent as images. They were not saved.]";
+    show(chat([{ ...kept(), result }]));
+    fireEvent.click(row());
+
+    expect(document.querySelector(".srx-ai__stp-body")?.textContent).toBe("PDF content and page images, not saved");
+    expect(screen.queryByText(/were sent as images/)).toBeNull();
+  });
+
+  it("shows another read_pdf result as it is", () => {
+    const result = '<pdf_text token="pdf-a1" pages="1">\nhello\n</pdf_text>';
+    show(chat([{ ...kept(), result }]));
+    fireEvent.click(row());
+
+    expect(document.querySelector(".srx-ai__stp-body pre")?.textContent).toContain("hello");
   });
 });
 
@@ -307,14 +355,136 @@ describe("a step that asks", () => {
     expect(screen.getByRole("button", { name: "Deny" })).toBeTruthy();
   });
 
+  it("asks to send the pages of a PDF as images, names only the pages, and answers allow or deny", () => {
+    const answers: WebAnswer[] = [];
+    const pages = fetchPage({
+      name: "read_pdf",
+      state: "asking",
+      input: '{"token":"pdf-a1","pages":"1-2","render":true}',
+      summary: "",
+      result: undefined,
+      ask: { kind: "pdf_images", subject: "1-2" },
+    });
+    show(chat([pages], true), { onAnswerWeb: (_id, a) => answers.push(a) });
+
+    expect(screen.getByText("Send pages 1-2 to the model as images?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Allow this domain" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(answers).toEqual(["allow"]);
+  });
+
+  it("shows each page as a thumbnail read by its token, and never puts pixels in the card", async () => {
+    const loaded: string[] = [];
+    const source = {
+      load: async (id: string) => {
+        loaded.push(id);
+        return new Uint8Array([1, 2, 3]).buffer;
+      },
+    };
+    URL.createObjectURL = () => "blob:page";
+    URL.revokeObjectURL = () => undefined;
+    const pages = fetchPage({
+      name: "read_pdf",
+      state: "asking",
+      summary: "",
+      result: undefined,
+      ask: {
+        kind: "pdf_images",
+        subject: "1-2",
+        images: [
+          { page: 1, id: "pdf-a1-p1" },
+          { page: 2, id: "pdf-a1-p2" },
+        ],
+      },
+    });
+    render(
+      <ImageSourceContext.Provider value={source}>
+        <MessageList chat={chat([pages], true)} onRetry={() => undefined} onAnswerWeb={() => undefined} onStop={() => undefined} />
+      </ImageSourceContext.Provider>,
+    );
+
+    expect(await screen.findAllByRole("button", { name: /View larger: Page \d/ })).toHaveLength(2);
+    expect(loaded.sort()).toEqual(["pdf-a1-p1", "pdf-a1-p2"]);
+  });
+
+  it("lets the person decline to send the pages", () => {
+    const answers: WebAnswer[] = [];
+    const pages = fetchPage({
+      name: "read_pdf",
+      state: "asking",
+      summary: "",
+      result: undefined,
+      ask: { kind: "pdf_images", subject: "3" },
+    });
+    show(chat([pages], true), { onAnswerWeb: (_id, a) => answers.push(a) });
+
+    expect(screen.getByText("Send page 3 to the model as an image?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Do not send" }));
+
+    expect(answers).toEqual(["deny"]);
+  });
+
   it("turns the buttons off once one is pressed, so an answer is sent once", () => {
     const onAnswer = vi.fn();
     show(chat([asking({ kind: "domain", subject: "a.example.test" })], true), { onAnswerWeb: onAnswer });
 
-    fireEvent.click(screen.getByRole("button", { name: "Just this once" }));
+    fireEvent.click(screen.getByRole("button", { name: "This time only" }));
     fireEvent.click(screen.getByRole("button", { name: "Deny" }));
 
     expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the password card of an encrypted PDF", () => {
+  const locked = (detail?: string) =>
+    fetchPage({
+      name: "read_pdf",
+      state: "asking",
+      summary: "",
+      result: undefined,
+      ask: { kind: "pdf_password", subject: "", ...(detail === undefined ? {} : { detail }) },
+    });
+
+  it("says the PDF needs a password and offers a hidden box, nothing else", () => {
+    show(chat([locked()], true));
+
+    expect(screen.getByText("This PDF is encrypted. Enter the password.")).toBeTruthy();
+    const box = screen.getByLabelText("Password") as HTMLInputElement;
+    expect(box.type).toBe("password");
+    expect(document.body.textContent).not.toContain("口令");
+  });
+
+  it("hands the password over once, clears the box, and keeps it out of the page", () => {
+    const given: (string | null)[] = [];
+    show(chat([locked()], true), { onAnswerPdfPassword: (_id, p) => given.push(p) });
+    const box = screen.getByLabelText("Password") as HTMLInputElement;
+
+    fireEvent.change(box, { target: { value: "s3cret" } });
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+    expect(given).toEqual(["s3cret"]);
+    expect(box.value).toBe("");
+    expect(document.body.innerHTML).not.toContain("s3cret");
+  });
+
+  it("cancels with null and says so when the last password was wrong", () => {
+    const given: (string | null)[] = [];
+    show(chat([locked("wrong")], true), { onAnswerPdfPassword: (_id, p) => given.push(p) });
+
+    expect(screen.getByText("Incorrect password. Enter it again.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(given).toEqual([null]);
+  });
+
+  it("does not send an empty password", () => {
+    const given: (string | null)[] = [];
+    show(chat([locked()], true), { onAnswerPdfPassword: (_id, p) => given.push(p) });
+
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+    expect(given).toEqual([]);
   });
 });
 

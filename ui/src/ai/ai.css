@@ -992,6 +992,15 @@ button.srx-ai__stp:hover {
   font-weight: 600;
 }
 
+.srx-ai__stp-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .srx-ai__stp-acts {
   display: flex;
   flex-wrap: wrap;
@@ -2890,13 +2899,15 @@ button.srx-ai__pickitem {
   margin: 4px 8px;
   padding: 4px 8px;
   background: var(--srx-bg-raised);
-  border: 1px solid var(--srx-line);
+  /* No title: a dashed edge and an accent bar tell it from the chat above it. */
+  border: 1px dashed var(--srx-line);
+  border-left: 3px solid var(--srx-accent-primary);
   border-radius: 4px;
 }
 
 .srx-ai__aside-head {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   color: var(--srx-fg-muted);
   font-size: 11px;

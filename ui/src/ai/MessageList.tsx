@@ -80,6 +80,7 @@ interface ViewProps {
   live: boolean;
   /** Stable functions, so the memo holds. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  onAnswerPdfPassword?: (callId: string, password: string | null) => void;
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   onAnswerQuestion?: (callId: string, reply: QuestionReply) => Promise<boolean>;
   /** The model just chosen while a question card waits. */
@@ -107,6 +108,7 @@ const MessageView = memo(function MessageView({
   model,
   live,
   onAnswerWeb,
+  onAnswerPdfPassword,
   onAnswerUserAction,
   onAnswerQuestion,
   nextModel = null,
@@ -174,6 +176,7 @@ const MessageView = memo(function MessageView({
           live={live}
           onStop={onStop}
           onAnswerWeb={onAnswerWeb}
+          onAnswerPdfPassword={onAnswerPdfPassword}
           onAnswerUserAction={onAnswerUserAction}
           onAnswerQuestion={onAnswerQuestion}
           model={model}
@@ -233,6 +236,7 @@ export interface MessageListProps {
   onRetry: () => void;
   /** Answers the question on a web call's card. */
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  onAnswerPdfPassword?: (callId: string, password: string | null) => void;
   /** Answers a `request_user_action` card: Done or Can't do it, and what the person typed. */
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   /** Answers an `ask_user` card. `false` leaves the card open (DESIGN.md 3.6.3). */
@@ -242,6 +246,8 @@ export interface MessageListProps {
   onChangeModel?: () => void;
   /** Starts a new conversation; given, the "near the limit" notice offers it as a button. */
   onNewChat?: () => void;
+  /** Asks the model to go on; given, the newest "cut off" notice offers it as a button. */
+  onContinueAnswer?: () => void;
   /** Ends the turn: the Stop of a running step row. */
   onStop?: () => void;
   /** The tab name of a connection, for the step rows. */
@@ -291,11 +297,13 @@ export function MessageList({
   chat,
   onRetry,
   onAnswerWeb,
+  onAnswerPdfPassword,
   onAnswerUserAction,
   onAnswerQuestion,
   nextModel = null,
   onChangeModel,
   onNewChat,
+  onContinueAnswer,
   onStop,
   connectionName,
   awaitingCalls,
@@ -328,6 +336,7 @@ export function MessageList({
             // Only a tool step uses it, so the other items are not drawn again when a turn ends.
             live={item.kind === "tool_call" && live}
             onAnswerWeb={onAnswerWeb}
+          onAnswerPdfPassword={onAnswerPdfPassword}
             onAnswerUserAction={onAnswerUserAction}
             onAnswerQuestion={onAnswerQuestion}
             nextModel={nextModel}
@@ -345,6 +354,15 @@ export function MessageList({
           {onRate !== undefined && finals.has(item.itemId) && (
             <FeedbackBar choice={ratings?.[item.itemId]} onChange={(choice) => onRate(item.itemId, choice)} />
           )}
+          {item.kind === "notice" &&
+            item.notice === "output_limit" &&
+            onContinueAnswer !== undefined &&
+            index === chat.items.length - 1 &&
+            chat.phase === "idle" && (
+              <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={onContinueAnswer}>
+                {t("ai.continueAnswer")}
+              </button>
+            )}
           {item.kind === "notice" && item.notice === "context_near" && onNewChat !== undefined && (
             // Outside the memoized item, so a new callback does not redraw every message.
             <button type="button" className="srx-ai__act srx-ai__notice-act" onClick={onNewChat}>
