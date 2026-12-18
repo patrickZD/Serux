@@ -1,11 +1,14 @@
 # Release pipeline (T193, T194).
 #
 # Trigger: pushing a `v*` tag. Gate: the same checks that gate local commits
-# (CLAUDE.md). Build: NSIS installer for Windows x64, signed for the in-app
-# updater (ADR-0073); the build uses `tauri.release.conf.json` for that one
-# setting so a local `npm run tauri build` does not need the signing key.
-# Publish: a DRAFT release carrying the installer, a SHA-256 file and the
-# updater manifest `latest.json`; a human verifies the assets before publishing.
+# (CLAUDE.md). Build, sign and publish go through `tauri-action`, which runs
+# `tauri build`, signs the bundle for the in-app updater (ADR-0073) and
+# writes the updater manifest `latest.json` itself — the bare Tauri CLI does
+# not generate that file (maintainer confirmation, tauri-apps/tauri
+# discussion #14663: "only tauri-action supports that"), which is why this
+# pipeline failed at every past attempt before this step was added.
+# Publish: a DRAFT release carrying the installer, its `.sig`, a SHA-256
+# file and `latest.json`; a human verifies the assets before publishing.
 # The installer is not code-signed (README: SmartScreen warning).
 #
 # Secrets (repository settings): TAURI_SIGNING_PRIVATE_KEY holds the minisign
@@ -14,7 +17,7 @@
 # in latest.json; the public key is in `src-tauri/tauri.conf.json`
 # (`plugins.updater.pubkey`).
 #
-# Re-running for an existing tag fails at `gh release create` if the draft
+# Re-running for an existing tag fails at the publish step if the draft
 # already exists — delete the draft first.
 
 name: release
@@ -70,33 +73,32 @@ jobs:
       - name: License gate (ADR-0003)
         run: cargo deny check licenses
 
-      - name: Build installer
+      - name: Build, sign and publish a draft release
+        id: tauri
+        uses: tauri-apps/tauri-action@v0
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri build -- --config src-tauri/tauri.release.conf.json
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Serux ${{ github.ref_name }}"
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          args: --config src-tauri/tauri.release.conf.json
 
-      - name: Checksums
+      - name: Checksum
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
           $dir = "src-tauri/target/release/bundle/nsis"
           $exe = Get-ChildItem "$dir/*.exe" | Select-Object -First 1
           if ($null -eq $exe) { Write-Error "no installer in $dir"; exit 1 }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($exe.Name)" | Out-File "$dir/SHA256SUMS.txt" -Encoding ascii
+          $sums = "$dir/SHA256SUMS.txt"
+          "$hash  $($exe.Name)" | Out-File $sums -Encoding ascii
           Write-Output "$hash  $($exe.Name)"
-
-      - name: Create draft release with assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        shell: pwsh
-        run: |
-          $dir = "src-tauri/target/release/bundle/nsis"
-          $exe = Get-ChildItem "$dir/*.exe" | Select-Object -First 1
-          $sums = Get-Item "$dir/SHA256SUMS.txt"
-          $latest = Get-ChildItem -Path "src-tauri/target/release/bundle" -Recurse -Filter latest.json | Select-Object -First 1
-          if ($null -eq $latest) { Write-Error "no latest.json was generated (are the signing secrets set?)"; exit 1 }
-          gh release create $env:TAG --draft --verify-tag `
-            --title "Serux $env:TAG" --generate-notes `
-            $exe.FullName $sums.FullName $latest.FullName
+          gh release upload $env:TAG $sums --clobber
