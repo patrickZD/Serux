@@ -333,6 +333,13 @@ product_version: v0.3.1
   - Verify：待设计后补。
   - 依赖：阶段 2 的 Skill 底座。文件：`docs/DESIGN.md`、`docs/decisions/`、`crates/serux-agent/`、`ui/src/ai/`。规模：L。
   - 需要你批准：设计方案、导出的目标平台清单、磁盘格式。
+  - 进度（2026-12-18）：设计提案已写，见 `docs/decisions/0074-skill-draft-edit-export.md`（proposed）。待维护者批准三项后改 `DESIGN.md` 并实现。要点：只从当前对话生成；不带工具的用户触发模型请求，材料为已结束回合，走现有脱敏路径；纯文本编辑并按加载器规则校验；保存到 `<SERUX_HOME>/skills/<name>/SKILL.md`，同名先确认；导出到 Claude Code `~/.claude/skills/`、Codex `~/.agents/skills/`、Cursor `~/.cursor/agents/skills/` 或所选文件夹；审计 `llm.request`（加 `purpose`）、`skill_draft.generated`、`skill.saved`、新事件 `skill.exported`。话题汇总、重放验证、草稿落盘、变量抽取推到 v0.6。
+
+- [ ] **T199 `@` 关联其他终端标签（ADR-0069，维护者 2026-12-18 批准 Q1 到 Q6）**
+  - 验收：AC-238。对话绑定一个标签，FAE 用 `@` 把另一个打开着的串口或 SSH 标签（含其他设备）关联进来，AI 可读写；范围判定改为集合；权限、审批、模式按目标设备判定；卡片带“跨设备”标记；最多关联 4 个；关闭标签自动移出；恢复历史不记；审计 `conversation.linked`、`conversation.unlinked`、`action.*` 的 `linked`。
+  - Verify：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`npm test`、`npm run typecheck`、`npm run lint`。
+  - 依赖：无。规模：L。
+  - 进度（2026-12-18）：ADR-0069 改为 accepted；DESIGN §3.6、§4.13.4、AC-238、`<MAX_LINKED>` 已写。未实现：`serux-agent` 的按连接反查设备、`src-tauri` 的 `linked` 集合与范围判定、审批卡片跨设备标记、`@` 菜单“关联到对话”、审计事件。
 
 - [x] **T196 实测反馈：下拉、版本框、菜单、省略号（2026-12-10）**
   - 验收：（1）界面文字不出现“...”或“…”（如“自定义...”、菜单“设置…”），加回归测试扫描中英文案；（2）模型选择列表不出现横向滚动条，纵向滚动条只在内容超出时出现；（3）“关于”对话框固定在窗口正中，不可拖动，上下间距收紧；（4）菜单栏每个菜单同一时刻只有一项高亮，查清根因（第三次反馈），加测试。UI 套件方案 A（下拉、保存路径字体、串口行 hover、刷新按钮）已完成，未提交。

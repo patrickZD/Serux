@@ -87,8 +87,9 @@ source_of_truth: docs/DESIGN.md
 | [ADR-0066](0066-field-feedback-additions.md) | 实测反馈追加项：内联 R0、切模式放行卡片、排队、任务清单、/aside、上下文自动读取 | accepted | 2026-12-03 |
 | [ADR-0067](0067-openai-reasoning-effort.md) | OpenAI 兼容适配器支持思考力度（`reasoning_effort`）与推理内容（`reasoning_content`） | accepted | 2026-12-06 |
 | [ADR-0068](0068-inline-login-credentials.md) | login 工具接受内联凭据：可选 username + password 参数，密码执行后脱敏（放松 RL-03） | proposed | 2026-12-06 |
-| [ADR-0069](0069-link-another-device-conversation-with-at.md) | 用 `@` 把另一个终端标签（含其他设备）关联进当前对话，AI 可同时操作两边，权限和审批按目标设备判定（扩展 ADR-0062 B2、B6） | proposed | 2026-12-07 |
+| [ADR-0069](0069-link-another-device-conversation-with-at.md) | 用 `@` 把另一个终端标签（含其他设备）关联进当前对话，AI 可同时操作两边，权限和审批按目标设备判定（扩展 ADR-0062 B2、B6） | accepted | 2026-12-18 |
 | [ADR-0070](0070-read-pdf-tool.md) | `read_pdf` 工具：用 pdfium-render 读 PDF 文字与版面、渲染页面图片供视觉模型，不做 §4.11 类别替换但剥离凭据，页面图片逐张确认（对 RL-08 的例外） | accepted | 2026-12-10 |
 | [ADR-0071](0071-local-terminal-bottom-dock.md) | 本机终端放进底部面板，作为“AI”之外的第二页（修订 ADR-0021 的呈现方式） | proposed | 2026-12-10 |
 | [ADR-0072](0072-external-agent-interop.md) | Serux 与外部 Agent（Codex、Claude Code 等）的打通：委派与被调用；2026-12-13 修订为“外部 Agent 用自己的 Harness，设备工具经 Serux 的 MCP，设备权限仍由 Serux 控制” | proposed | 2026-12-13 |
 | [ADR-0073](0073-auto-update-check.md) | 启动后检查更新：GitHub Releases 的 `latest.json`，签名校验，修订 RL-13、RL-24（新增 `Purpose::Update`） | accepted | 2026-12-17 |
+| [ADR-0074](0074-skill-draft-edit-export.md) | Skill 沉淀、编辑与导出（v0.3.1）：从当前对话生成草稿、纯文本编辑并校验、保存到个人目录、导出到 Claude Code / Codex / Cursor 目录（v0.3.1 子集，取代 ADR-0016 大部分内容） | proposed | 2026-12-18 |
