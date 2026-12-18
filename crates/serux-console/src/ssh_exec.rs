@@ -166,7 +166,11 @@ pub async fn run_ssh_exec<C: ExecChannel>(
         .await;
     let duration = begun.elapsed();
     let (status, exit_code, reason, result) = match ran {
-        Ok(result) => {
+        Ok(mut result) => {
+            // The prompt marker is Serux's own, not device output: the model and the
+            // action card never see it (DESIGN.md 4.8.5).
+            result.stderr.head = sudo::strip_markers(&result.stderr.head);
+            result.stderr.tail = sudo::strip_markers(&result.stderr.tail);
             let (status, exit_code, reason) = classify(&result.outcome, wrong_password);
             (status, exit_code, reason, Some(result))
         }

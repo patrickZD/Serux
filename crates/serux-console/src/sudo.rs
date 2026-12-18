@@ -108,6 +108,38 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+/// Head of the prompt marker this action's rewritten command makes sudo print.
+const MARKER_HEAD: &[u8] = b"<SRX_SUDO_";
+/// Longest marker: the head, a nonce of up to 64 bytes and `>`. Same bound the
+/// terminal display uses.
+const MARKER_LONGEST: usize = 64;
+
+/// `bytes` without the sudo prompt markers (`<SRX_SUDO_nonce>`). Only this action's
+/// rewritten command prints one, so it is stripped by shape, as the terminal display
+/// and the mirror strip do. A trailing piece cut off before its `>` (the interrupt
+/// landed inside the prompt) goes too.
+pub fn strip_markers(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at..].starts_with(MARKER_HEAD) {
+            let rest = &bytes[at + MARKER_HEAD.len()..];
+            let limit = rest.len().min(MARKER_LONGEST);
+            if let Some(end) = rest[..limit].iter().position(|&b| b == b'>') {
+                at += MARKER_HEAD.len() + end + 1;
+                continue;
+            }
+            // A marker cut off before its `>`: no line break can be inside one.
+            if rest.len() < MARKER_LONGEST && !rest.contains(&b'\n') {
+                break;
+            }
+        }
+        out.push(bytes[at]);
+        at += 1;
+    }
+    out
+}
+
 /// A password source that has nothing: the run is stopped at the first prompt.
 pub fn no_password() -> SecretFuture {
     Box::pin(async { None })
@@ -118,6 +150,28 @@ mod tests {
     use super::*;
 
     const M: &str = "<SRX_SUDO_ab12>";
+
+    #[test]
+    fn strip_markers_removes_whole_markers_and_keeps_the_text_around_them() {
+        let got = strip_markers(b"before <SRX_SUDO_ab12> after");
+        assert_eq!(String::from_utf8_lossy(&got), "before  after");
+    }
+
+    #[test]
+    fn strip_markers_removes_a_trailing_marker_cut_off_before_its_end() {
+        // The interrupt landed inside the second prompt: nothing after it is output.
+        let got = strip_markers(b"<SRX_SUDO_ab12>\nSorry, try again.\n<SRX_SUDO_ab0");
+        assert_eq!(String::from_utf8_lossy(&got), "\nSorry, try again.\n");
+    }
+
+    #[test]
+    fn strip_markers_leaves_text_that_only_starts_like_a_marker() {
+        let got = strip_markers(b"<SRX_SUDO_not a marker\nnext line");
+        assert_eq!(
+            String::from_utf8_lossy(&got),
+            "<SRX_SUDO_not a marker\nnext line"
+        );
+    }
 
     #[test]
     fn sudo_marker_accepts_letters_and_digits_only() {

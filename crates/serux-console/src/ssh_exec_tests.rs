@@ -438,3 +438,25 @@ async fn sudo_an_unsafe_nonce_runs_nothing_and_records_nothing() {
     assert!(channel.started.lock().unwrap().is_empty());
     assert!(log.events.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn sudo_the_prompt_marker_is_not_in_the_reported_stderr() {
+    let channel = sudo_channel(1);
+    let log = FakeLog::new(None);
+    let report = run_sudo(&channel, &log, Some(CANARY)).await;
+    let result = report.result.as_ref().expect("the channel ran");
+    let err = String::from_utf8_lossy(&result.stderr.head).into_owned();
+    assert!(!err.contains("SRX_SUDO"), "marker leaked: {err:?}");
+    let tail = String::from_utf8_lossy(&result.stderr.tail).into_owned();
+    assert!(!tail.contains("SRX_SUDO"), "marker leaked: {tail:?}");
+}
+
+#[tokio::test]
+async fn sudo_a_second_prompt_is_not_in_the_reported_stderr() {
+    let channel = sudo_channel(2);
+    let log = FakeLog::new(None);
+    let report = run_sudo(&channel, &log, Some(CANARY)).await;
+    let result = report.result.as_ref().expect("the channel ran");
+    let err = String::from_utf8_lossy(&result.stderr.head).into_owned();
+    assert!(!err.contains("SRX_SUDO"), "marker leaked: {err:?}");
+}

@@ -249,3 +249,35 @@ async fn serial_sudo_waiting_for_the_person_does_not_use_up_the_command_timeout(
 
     assert_eq!(report.status, ActionStatus::Succeeded, "{report:?}");
 }
+
+#[tokio::test]
+async fn serial_sudo_the_prompt_marker_never_reaches_the_report_output() {
+    let console = FakeConsole::new().with_sudo(PASSWORD).with_command(
+        "id",
+        "uid=0(root)
+",
+    );
+    let log = FakeLog::new(None);
+
+    let (report, _) = run_sudo(&console, &log, "sudo id", Some(PASSWORD)).await;
+
+    assert_eq!(report.status, ActionStatus::Succeeded, "{report:?}");
+    assert!(report.output.contains("uid=0(root)"), "{:?}", report.output);
+    assert!(!report.output.contains("SRX_SUDO"), "{:?}", report.output);
+}
+
+#[tokio::test]
+async fn serial_sudo_a_wrong_password_keeps_the_marker_out_of_the_report_output() {
+    let console = FakeConsole::new().with_sudo(PASSWORD).with_command(
+        "id",
+        "uid=0(root)
+",
+    );
+    let log = FakeLog::new(None);
+
+    let (report, _) = run_sudo(&console, &log, "sudo id", Some("wrong-pw")).await;
+
+    assert_eq!(report.status, ActionStatus::Failed, "{report:?}");
+    assert_eq!(report.reason.as_deref(), Some("auth_failed"));
+    assert!(!report.output.contains("SRX_SUDO"), "{:?}", report.output);
+}

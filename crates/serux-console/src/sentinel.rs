@@ -175,7 +175,10 @@ fn trim_one_break(bytes: &[u8]) -> &[u8] {
 /// The output as text for the model: line breaks as `\n`, and lines that look like
 /// kernel messages marked. Returns the text and how many lines were marked.
 fn present(output: &[u8]) -> (String, usize) {
-    let text = String::from_utf8_lossy(output).replace("\r\n", "\n");
+    // The sudo prompt marker is Serux's own, not device output: the model and the
+    // action card never see it (DESIGN.md 4.8.5).
+    let clean = crate::sudo::strip_markers(output);
+    let text = String::from_utf8_lossy(&clean).replace("\r\n", "\n");
     let Ok(kernel) = Regex::new(r"^\[\s*\d+\.\d+\]") else {
         return (text, 0);
     };
