@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { openExternalUrl } from "../ai/externalLinkApi";
 import type { UpdateApi, UpdateInfo, UpdateStatus } from "../shell/updateApi";
 
-const RELEASES_PAGE = "https://github.com/patrickZD/Serux/releases";
 
 /** Local date and time of an epoch-seconds value, as YYYY-MM-DD HH:mm. */
 export function formatCheckTime(seconds: number): string {
@@ -16,7 +14,7 @@ export function formatCheckTime(seconds: number): string {
 /**
  * The "Updates" section of settings (DESIGN.md 4.18.3, mockup figure 32 frame 5):
  * current version, the automatic check switch, a manual check with the outcome
- * of the last check, the releases link, and the skipped version.
+ * of the last check, and the skipped version.
  */
 export function Updates({
   api,
@@ -109,17 +107,6 @@ export function Updates({
           {result === null && lastFailed !== null &&
             t("settings.updates.lastFailed", { time: formatCheckTime(lastFailed.at) })}
         </span>
-      </div>
-
-      <span aria-hidden="true" />
-      <div className="srx-set__updates-row">
-        <button
-          type="button"
-          className="srx-set__link"
-          onClick={() => void openExternalUrl(RELEASES_PAGE).catch(() => {})}
-        >
-          {t("settings.updates.releases")}
-        </button>
       </div>
 
       {status?.skippedVersion != null && (

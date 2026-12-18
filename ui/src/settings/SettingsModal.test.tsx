@@ -653,7 +653,7 @@ describe("SettingsModal update check (ADR-0073, DESIGN.md 4.18.3)", () => {
     expect(off.onChange).toHaveBeenCalledWith({ checkUpdatesOnStart: true });
   });
 
-  it("shows the current version, the releases link and the manual check, without an update source", async () => {
+  it("shows the current version and the manual check, without an update source or releases link", async () => {
     setup();
     const section = screen.getByRole("heading", { name: "Updates" }).closest("section") as HTMLElement;
 
@@ -661,7 +661,7 @@ describe("SettingsModal update check (ADR-0073, DESIGN.md 4.18.3)", () => {
     expect(section.textContent).toContain("0.3.1");
     expect(section.textContent).not.toContain("github.com/patrickZD/Serux");
     expect(section.textContent).not.toContain("Update source");
-    expect(section.textContent).toContain("Releases");
+    expect(section.textContent).not.toContain("Releases");
 
     fireEvent.click(within(section).getByRole("button", { name: "Check now" }));
     await waitFor(() => expect(section.textContent).toContain("Serux is up to date"));

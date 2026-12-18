@@ -542,7 +542,6 @@
       "currentVersion": "Current version",
       "checkNow": "Check now",
       "lastFailed": "Last check failed · {{time}}",
-      "releases": "Releases",
       "skipped": "Skipped versions",
       "showAgain": "Show again"
     }
