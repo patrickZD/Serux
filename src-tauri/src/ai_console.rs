@@ -164,7 +164,8 @@ impl AiExec {
         cancel: Arc<AtomicBool>,
     ) -> Result<KeysDone, Rejection> {
         let id = call.connection.as_str();
-        self.own_connection(device, id)?;
+        let device = self.resolve(device, id)?;
+        let device = device.as_str();
         let terminals = self.terminals()?;
         let state = terminals.state_of(id).ok_or(Rejection::NoSuchConnection)?;
         let risk = keys_risk(&call.input, state).map_err(refuse_keys)?;
@@ -193,7 +194,9 @@ impl AiExec {
             sink: self.sessions_sink(),
             device,
             conversation: conversation.as_deref(),
+            linked: self.is_linked(id),
         };
+        let linked_name = self.linked_name(device, id);
         let proposal = Proposal {
             kind: "send_keys",
             call_id,
@@ -209,6 +212,7 @@ impl AiExec {
             fixed: Some(risk),
             suggestion: None,
             model: &model_id,
+            linked_device: linked_name.as_deref(),
         };
         let approval = approve(
             self.book(),
@@ -272,7 +276,8 @@ impl AiExec {
         cancel: Arc<AtomicBool>,
     ) -> Result<LoggedIn, Rejection> {
         let id = call.connection.as_str();
-        self.own_connection(device, id)?;
+        let device = self.resolve(device, id)?;
+        let device = device.as_str();
         let terminals = self.terminals()?;
         let state = terminals.state_of(id).ok_or(Rejection::NoSuchConnection)?;
         // States that may transition to LoginPrompt (Busy, BootLog, Unknown)
@@ -326,7 +331,9 @@ impl AiExec {
             sink: self.sessions_sink(),
             device,
             conversation: conversation.as_deref(),
+            linked: self.is_linked(id),
         };
+        let linked_name = self.linked_name(device, id);
         let proposal = Proposal {
             kind: "login",
             call_id,
@@ -343,6 +350,7 @@ impl AiExec {
             fixed: Some(Risk::R1),
             suggestion: None,
             model: &model_id,
+            linked_device: linked_name.as_deref(),
         };
         let approval = approve(
             self.book(),
@@ -426,7 +434,8 @@ impl AiExec {
         cancel: Arc<AtomicBool>,
     ) -> Result<WaitOutcome, Rejection> {
         let id = call.connection.as_str();
-        self.own_connection(device, id)?;
+        let device = self.resolve(device, id)?;
+        let device = device.as_str();
         let terminals = self.terminals()?;
         let link = terminals.wait_link(id).ok_or(Rejection::NoSuchConnection)?;
         let what = match &call.what {

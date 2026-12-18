@@ -11,6 +11,8 @@ import type { ChatState } from "./chatState";
 import { useComposerHeight } from "./composerHeight";
 import { ImageConfirm } from "./ImageConfirm";
 import { LargeSendConfirm } from "./LargeSendConfirm";
+import { useLinks, MAX_LINKED, type LinkCandidate } from "./useLinks";
+import type { AiApi } from "./api";
 import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } from "./mention";
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
@@ -82,6 +84,13 @@ function Actions({
   );
 }
 
+const NO_CANDIDATES: readonly LinkCandidate[] = [];
+const NO_LINK_API: Pick<AiApi, "link" | "unlink" | "linked"> = {
+  link: async () => {},
+  unlink: async () => {},
+  linked: async () => [],
+};
+
 /**
  * The chat box (DESIGN.md 3.6, 4.9.13). A line that starts with `/` and has no
  * whitespace before the cursor opens the command menu. While a turn runs the
@@ -101,6 +110,9 @@ export function Composer({
   device = null,
   mentionApi = liveMentionApi,
   connectionOpen,
+  linkApi,
+  linkChat = null,
+  linkCandidates = NO_CANDIDATES,
   attachApi = liveAttachApi,
   panelRef,
   skills = [],
@@ -117,6 +129,12 @@ export function Composer({
   mentionApi?: MentionApi;
   /** Whether a connection still has its tab, for the `@` menu; absent means every one does. */
   connectionOpen?: (id: string) => boolean;
+  /** Links another tab to this chat from the `@` menu (ADR-0069); absent: the menu has no link rows. */
+  linkApi?: Pick<AiApi, "link" | "unlink" | "linked">;
+  /** The chat handle of the tab's conversation the links belong to. */
+  linkChat?: number | null;
+  /** The open serial and SSH tabs of the window other than this chat's own. */
+  linkCandidates?: readonly LinkCandidate[];
   /** Picks files and reports files dropped on the panel (DESIGN.md 4.17.5). */
   attachApi?: AttachApi;
   conv: Conversation;
@@ -225,8 +243,14 @@ export function Composer({
     panelRef: panelRef ?? noPanel,
     convKey,
   });
+  const links = useLinks(linkApi ?? NO_LINK_API, conv.convKey, linkApi === undefined ? null : linkChat, linkCandidates);
   const mention = useMention({
     api: mentionApi,
+    links,
+    onLinked: (at) => {
+      const next = stripMention(draft, cursor, at.start);
+      edit(next.draft, next.cursor);
+    },
     isOpen: connectionOpen,
     device,
     draft,
@@ -388,6 +412,7 @@ export function Composer({
       )}
       <MentionMenu
         idPrefix={ids}
+        maxLinked={MAX_LINKED}
         view={mention.view}
         onPick={mention.pick}
         onQuote={mention.quoteTimes}

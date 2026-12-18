@@ -69,6 +69,9 @@ struct TabEnv {
     base: Arc<dyn Env>,
     files: Arc<ConversationFiles>,
     key: String,
+    /// The tabs the person linked with `@` (ADR-0069). Only memory: a resumed
+    /// conversation starts with none, and a closed tab leaves the set.
+    linked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Env for TabEnv {
@@ -92,6 +95,12 @@ impl Env for TabEnv {
     }
     fn bound_connection(&self) -> Option<String> {
         Some(self.key.clone())
+    }
+    fn linked_connections(&self) -> Vec<String> {
+        self.linked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
     fn vault(&self) -> Result<CredentialVault, CredentialError> {
         self.base.vault()
@@ -145,6 +154,27 @@ pub(crate) struct Tab {
     /// The device of the bound connection, read when the tab was made.
     /// `None` for the general conversation.
     device: Option<String>,
+    /// The connections linked with `@` (ADR-0069); shared with the tab's env.
+    /// `None` for the general conversation.
+    linked: Option<Arc<Mutex<Vec<String>>>>,
+}
+
+/// The most connections the person may link to one conversation, besides the
+/// bound one (DESIGN.md 3.6, ADR-0069 Q2).
+pub const MAX_LINKED: usize = 4;
+
+/// Why a link or unlink was not done. The set is unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LinkError {
+    /// The conversation does not exist, or is the general one.
+    NoSuchChat,
+    /// Not an open serial or SSH connection, or the conversation's own.
+    NotLinkable,
+    /// Already `MAX_LINKED` linked.
+    Full,
+    /// The audit event could not be written.
+    Failed,
 }
 
 impl Tab {
@@ -154,6 +184,13 @@ impl Tab {
 
     pub(crate) fn device(&self) -> Option<&str> {
         self.device.as_deref()
+    }
+
+    /// Forget every link: a new or resumed conversation starts with none.
+    pub(crate) fn clear_links(&self) {
+        if let Some(set) = &self.linked {
+            set.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        }
     }
 }
 
@@ -246,6 +283,7 @@ impl ConversationHub {
             outbound,
             files: None,
             device: None,
+            linked: None,
         });
         let tabs = Tabs {
             groups: HashMap::new(),
@@ -360,10 +398,12 @@ impl ConversationHub {
         let home = self.base.home().to_path_buf();
         let modes = self.base.conversation().modes_arc();
         let files = Arc::new(ConversationFiles::with_modes(home, modes));
+        let linked = Arc::new(Mutex::new(Vec::new()));
         let env: Arc<dyn Env> = Arc::new(TabEnv {
             base: self.base.clone(),
             files: files.clone(),
             key: key.to_owned(),
+            linked: linked.clone(),
         });
         let desk = self.general.outbound.approvals();
         let approvals = Arc::new(ScopedApprovals::new(desk, key.to_owned(), handle));
@@ -387,7 +427,132 @@ impl ConversationHub {
             outbound,
             files: Some(files),
             device: Some(device),
+            linked: Some(linked),
         })
+    }
+
+    /// Link `connection` to the chat `handle` of `key` (ADR-0069). The audit
+    /// event is written first; if it cannot be, nothing changes (RL-10). With no
+    /// conversation open yet there is no log to write to, and the link is only
+    /// memory: every action on it still names the device and `linked`.
+    pub(crate) fn link(
+        &self,
+        key: &str,
+        handle: ChatHandle,
+        connection: &str,
+    ) -> Result<(), LinkError> {
+        let tab = self
+            .get_chat(&Some(key.to_owned()), handle)
+            .ok_or(LinkError::NoSuchChat)?;
+        let set = tab.linked.clone().ok_or(LinkError::NoSuchChat)?;
+        let device = self
+            .check_key(connection)
+            .map_err(|_| LinkError::NotLinkable)?;
+        let current = set.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if connection == key || current.iter().any(|c| c == connection) {
+            return Err(LinkError::NotLinkable);
+        }
+        if current.len() >= MAX_LINKED {
+            return Err(LinkError::Full);
+        }
+        self.audit_link(&tab, EventType::ConversationLinked, connection, &device)?;
+        set.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(connection.to_owned());
+        Ok(())
+    }
+
+    /// Unlink `connection`. History stays; no new action can use it (Q5).
+    pub(crate) fn unlink(
+        &self,
+        key: &str,
+        handle: ChatHandle,
+        connection: &str,
+    ) -> Result<(), LinkError> {
+        let tab = self
+            .get_chat(&Some(key.to_owned()), handle)
+            .ok_or(LinkError::NoSuchChat)?;
+        let set = tab.linked.clone().ok_or(LinkError::NoSuchChat)?;
+        let linked = set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|c| c == connection);
+        if !linked {
+            return Ok(());
+        }
+        let device = self
+            .base
+            .sessions()
+            .models()
+            .device_of(connection)
+            .unwrap_or_default();
+        self.audit_link(&tab, EventType::ConversationUnlinked, connection, &device)?;
+        set.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|c| c != connection);
+        Ok(())
+    }
+
+    /// Drop `connection` from every conversation's linked set: its tab closed.
+    pub(crate) fn drop_link_everywhere(&self, connection: &str) {
+        for tab in self.all() {
+            let Some(set) = &tab.linked else { continue };
+            let had = set
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .any(|c| c == connection);
+            if had {
+                // Its running actions end as a stop does, before the link goes.
+                let conv = tab.files().active_id();
+                let report = self
+                    .base
+                    .sessions()
+                    .actions()
+                    .stop_connection(conv.as_deref(), connection);
+                let sessions = self.base.sessions();
+                crate::ai_stop::finish(&report, false, conv.as_deref(), &|device, entry| {
+                    let _ = sessions.append_event(device, entry);
+                });
+                let _ = self.audit_link(&tab, EventType::ConversationUnlinked, connection, "");
+                set.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .retain(|c| c != connection);
+            }
+        }
+    }
+
+    /// The connections linked to a chat, for the window and `<serux_context>`.
+    pub(crate) fn linked_of(&self, key: &str, handle: ChatHandle) -> Vec<String> {
+        self.get_chat(&Some(key.to_owned()), handle)
+            .and_then(|t| t.linked.clone())
+            .map(|s| s.lock().unwrap_or_else(PoisonError::into_inner).clone())
+            .unwrap_or_default()
+    }
+
+    fn audit_link(
+        &self,
+        tab: &Tab,
+        event_type: EventType,
+        connection: &str,
+        device: &str,
+    ) -> Result<(), LinkError> {
+        let Some(id) = tab.files().active_id() else {
+            return Ok(());
+        };
+        let entry = AuditEntry {
+            ts: time::OffsetDateTime::now_utc(),
+            event_type,
+            actor: serux_types::event::Actor::User,
+            payload: serde_json::json!({
+                "conversation_id": id,
+                "linked_connection": connection,
+                "linked_device": device,
+            }),
+        };
+        AuditSink::append(tab.files(), crate::audit_queue::NO_DEVICE, entry)
+            .map_err(|_| LinkError::Failed)
     }
 
     /// Mark `key` the most recently used tab.
@@ -631,6 +796,9 @@ impl ConversationHub {
             .conversation
             .resume(id, endpoint_id)
             .map_err(ResumeRefusal::Resume)?;
+        // A resumed conversation starts with no links: connection ids change on
+        // reconnect, so the person links again with `@` (ADR-0069 Q6).
+        tab.clear_links();
         // After the switch, so a resume that fails leaves the general conversation as it was.
         if general_gives_way {
             self.general.conversation.new_chat();
@@ -742,6 +910,8 @@ impl ActionObserver for ConversationHub {
     }
 
     fn connection_closed(&self, connection: &str) {
+        // Other conversations lose their link to it first (ADR-0069 L8).
+        self.drop_link_everywhere(connection);
         self.close(&Some(connection.to_owned()));
     }
 }

@@ -63,6 +63,14 @@ export function ApprovalCard({ card, target, onAnswer }: ApprovalCardProps) {
         <dd>
           {target ?? card.connection} · {t(`ai.approval.channel.${channel}`)}
         </dd>
+        {card.linkedDevice != null && (
+          <>
+            <dt>{t("ai.approval.device")}</dt>
+            <dd>
+              {card.linkedDevice} <span className="srx-ai__ap-cross">{t("ai.approval.crossDevice")}</span>
+            </dd>
+          </>
+        )}
         <dt>{t("ai.approval.command")}</dt>
         <dd>
           {editing ? (

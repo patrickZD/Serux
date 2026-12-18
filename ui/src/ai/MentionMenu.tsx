@@ -16,7 +16,7 @@ function Failure({ reason }: { reason: string | null }) {
   }
   return (
     <p role="alert" className="srx-ai__error">
-      {t(`ai.mention.${reason === "too_long" ? "tooLong" : reason === "bad_time" ? "badTime" : reason}`, {
+      {t(`ai.mention.${reason === "too_long" ? "tooLong" : reason === "bad_time" ? "badTime" : reason === "link_failed" ? "linkFailed" : reason}`, {
         max: MAX_SELECTION_ROWS,
       })}
     </p>
@@ -66,11 +66,20 @@ function TimeForm({
   );
 }
 
-function OptionLabel({ option }: { option: MentionOption }) {
+function OptionLabel({ option, max }: { option: MentionOption; max: number }) {
   const { t } = useTranslation();
   if (option.kind === "connection") {
     const name = option.name ?? option.id;
-    return <span>{option.closed === true ? t("ai.mention.closed", { name }) : name}</span>;
+    if (option.closed === true) {
+      return <span>{t("ai.mention.closed", { name })}</span>;
+    }
+    return <span>{option.linked === true ? t("ai.mention.linkedMark", { name }) : name}</span>;
+  }
+  if (option.kind === "link") {
+    return <span>{option.disabled === true ? t("ai.mention.linkFull", { max }) : t("ai.mention.link")}</span>;
+  }
+  if (option.kind === "unlink") {
+    return <span>{t("ai.mention.unlink")}</span>;
   }
   return <span>{option.kind === "recent" ? t("ai.mention.last", { n: option.lines }) : t("ai.mention.range")}</span>;
 }
@@ -83,6 +92,8 @@ function OptionLabel({ option }: { option: MentionOption }) {
 export function MentionMenu(props: {
   idPrefix: string;
   view: MentionView;
+  /** The most links a chat may hold, for the label of a full "link" row. */
+  maxLinked?: number;
   onPick: (option: MentionOption) => void;
   onQuote: (from: string, to: string) => void;
   onClose: () => void;
@@ -111,12 +122,13 @@ export function MentionMenu(props: {
             id={mentionOptionId(props.idPrefix, o)}
             role="option"
             aria-selected={i === view.active}
+            aria-disabled={o.disabled === true ? true : undefined}
             className={i === view.active ? "srx-ai__slashitem srx-ai__slashitem--on" : "srx-ai__slashitem"}
             // The box keeps the focus: a press on an option must not take it.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => props.onPick(o)}
           >
-            <OptionLabel option={o} />
+            <OptionLabel option={o} max={props.maxLinked ?? 4} />
           </div>
         ))}
       </div>

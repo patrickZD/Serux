@@ -71,6 +71,11 @@ pub trait Env: Send + Sync + 'static {
     fn bound_connection(&self) -> Option<String> {
         None
     }
+    /// The connections the person linked to this conversation with `@`
+    /// (ADR-0069), on top of the bound one. Only the person changes them.
+    fn linked_connections(&self) -> Vec<String> {
+        Vec::new()
+    }
     fn vault(&self) -> Result<CredentialVault, CredentialError>;
     /// The open terminals (serial ports and the shell of an SSH connection). An
     /// environment without them cannot run a command (T137).
@@ -985,7 +990,9 @@ impl Outbound for AppOutbound {
                     .to_owned(),
                     // The live state is not kept anywhere this file may read.
                     state: None,
+                    linked_device: None,
                 })
+                .chain(self.linked_context_rows())
                 .collect(),
         })
     }
@@ -1070,6 +1077,36 @@ type PreviewParts = (
 );
 
 impl AppOutbound {
+    /// The connections linked with `@` from other tabs, each with the device it
+    /// belongs to, for `<serux_context>` (ADR-0069). Names only: no credential.
+    fn linked_context_rows(&self) -> Vec<ConnectionInfo> {
+        let models = self.env.sessions().models();
+        self.env
+            .linked_connections()
+            .into_iter()
+            .filter_map(|id| {
+                let device = models.device_of(&id)?;
+                let name = self
+                    .env
+                    .catalog()
+                    .snapshot_of(&device)
+                    .map(|s| s.name)
+                    .unwrap_or(device);
+                let kind = if self.env.ssh().is_some_and(|s| s.is_ssh(&id)) {
+                    "ssh"
+                } else {
+                    "serial"
+                };
+                Some(ConnectionInfo {
+                    id,
+                    kind: kind.to_owned(),
+                    state: None,
+                    linked_device: Some(name),
+                })
+            })
+            .collect()
+    }
+
     /// The redacted message of a send, built by the code the turn uses
     /// (`prompt::redacted_user_text`), without the audit or
     /// conversation side of a turn.
@@ -1490,6 +1527,37 @@ impl AiState {
     /// End the conversation of a tab (idempotent). The record stays.
     pub fn close(&self, key: &Key) {
         self.hub.close(key);
+    }
+
+    /// The hub, for tests that fire what the device sessions would.
+    #[cfg(test)]
+    pub(crate) fn hub_for_test(&self) -> &ConversationHub {
+        &self.hub
+    }
+
+    /// Link another tab's connection to chat `chat` of `key` (ADR-0069).
+    pub fn link(
+        &self,
+        key: &str,
+        chat: ChatHandle,
+        connection: &str,
+    ) -> Result<(), crate::conversation_hub::LinkError> {
+        self.hub.link(key, chat, connection)
+    }
+
+    /// Unlink it again; history stays.
+    pub fn unlink(
+        &self,
+        key: &str,
+        chat: ChatHandle,
+        connection: &str,
+    ) -> Result<(), crate::conversation_hub::LinkError> {
+        self.hub.unlink(key, chat, connection)
+    }
+
+    /// The connections linked to chat `chat` of `key`.
+    pub fn linked_of(&self, key: &str, chat: ChatHandle) -> Vec<String> {
+        self.hub.linked_of(key, chat)
     }
 
     pub fn detach(&self, channel_id: u32) {
@@ -1993,7 +2061,35 @@ mod commands {
     pub fn ai_new(key: Option<String>, chat: Option<u32>, ai: State<'_, AiState>) {
         if let Ok(tab) = ai.tab_or_chat(&key, chat) {
             tab.conversation.new_chat();
+            tab.clear_links();
         }
+    }
+
+    /// The person linked another tab's connection with `@` (ADR-0069). Only the
+    /// window calls this; the model has no tool for it.
+    #[tauri::command]
+    pub fn ai_link(
+        key: String,
+        chat: u32,
+        connection: String,
+        ai: State<'_, AiState>,
+    ) -> Result<(), crate::conversation_hub::LinkError> {
+        ai.link(&key, chat, &connection)
+    }
+
+    #[tauri::command]
+    pub fn ai_unlink(
+        key: String,
+        chat: u32,
+        connection: String,
+        ai: State<'_, AiState>,
+    ) -> Result<(), crate::conversation_hub::LinkError> {
+        ai.unlink(&key, chat, &connection)
+    }
+
+    #[tauri::command]
+    pub fn ai_linked(key: String, chat: u32, ai: State<'_, AiState>) -> Vec<String> {
+        ai.linked_of(&key, chat)
     }
 
     /// The window switched to chat `chat` of the tab of `key`: commands without

@@ -108,6 +108,8 @@ export interface AiPanelProps {
    * the window decides when the key counts, so a changed key in the settings works (T65, RL-27).
    */
   registerStop?: (stop: (() => boolean) | null) => void;
+  /** The open serial and SSH tabs the `@` menu may link to the chat (ADR-0069). */
+  linkCandidates?: readonly { id: string; name: string }[];
   /** The tab name of a connection, for the step rows; `null` when it has no open tab. */
   connectionName?: (id: string) => string | null;
   /**
@@ -692,6 +694,9 @@ export function AiPanel(props: AiPanelProps) {
             onSkillsNeeded={refreshSkills}
             device={props.device}
             mentionApi={props.mentionApi}
+            linkApi={props.store === undefined ? undefined : props.api}
+            linkChat={chatHandle}
+            linkCandidates={props.linkCandidates}
             connectionOpen={props.connectionName === undefined ? undefined : (id) => props.connectionName?.(id) != null}
             attachApi={props.attachApi}
             actions={{

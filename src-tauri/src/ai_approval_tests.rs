@@ -27,6 +27,7 @@ fn card(id: &str) -> Card {
         purpose: "p".to_owned(),
         expected_effect: "e".to_owned(),
         rollback: None,
+        linked_device: None,
     }
 }
 
@@ -160,6 +161,7 @@ fn the_event_has_the_names_the_window_reads() {
             "expectedEffect",
             "key",
             "kind",
+            "linkedDevice",
             "nonce",
             "purpose",
             "risk",

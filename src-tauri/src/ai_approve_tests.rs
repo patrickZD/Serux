@@ -160,6 +160,7 @@ impl Rig {
             fixed: Some(risk),
             suggestion: None,
             model: "",
+            linked_device: None,
         };
         self.propose(gate, &proposal)
     }

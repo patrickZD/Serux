@@ -18,7 +18,7 @@ export const RECENT_PRESETS: readonly number[] = [50, MAX_SELECTION_ROWS];
 
 export type MentionApi = Pick<RecordApi, "list" | "window"> & RecordSpanApi;
 
-export type MentionFailure = "too_long" | "empty" | "bad_time" | "failed";
+export type MentionFailure = "too_long" | "empty" | "bad_time" | "failed" | "link_failed";
 export type MentionResult = { ok: true; card: ReferenceCard } | { ok: false; reason: MentionFailure };
 
 export interface MentionTrigger {

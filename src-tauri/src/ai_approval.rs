@@ -42,6 +42,8 @@ pub struct OpenCard {
     pub purpose: String,
     pub expected_effect: String,
     pub rollback: Option<String>,
+    /// Set when the card acts on a device linked from another tab (ADR-0069).
+    pub linked_device: Option<String>,
 }
 
 /// What the window is told, camelCase as in `ui/src/ai/api.ts`.
@@ -271,6 +273,7 @@ fn open_card(card: &Card, key: &Option<String>, chat: Option<u32>) -> OpenCard {
         purpose: card.purpose.clone(),
         expected_effect: card.expected_effect.clone(),
         rollback: card.rollback.clone(),
+        linked_device: card.linked_device.clone(),
     }
 }
 

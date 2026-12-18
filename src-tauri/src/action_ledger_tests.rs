@@ -266,3 +266,21 @@ fn owners_of_a_closed_device_session_are_forgotten() {
     assert!(!l.proposed_by("a1", "A"), "the ended session's");
     assert!(l.proposed_by("b1", "B"), "another device's stay");
 }
+
+#[test]
+fn stop_connection_closes_only_that_connections_actions_of_the_conversation() {
+    let l = ActionLedger::default();
+    // `in_conv` puts every action on connection `c1`; one more goes to `c2`.
+    seen(&l, Some("A"), "a1", EventType::ActionProposed);
+    seen(&l, Some("A"), "a1", EventType::ActionStarted);
+    let mut other = in_conv(Some("A"), "a2", EventType::ActionProposed, json!({}));
+    other["connection"] = json!("c2");
+    l.observe_entry("thor", EventType::ActionProposed, &other);
+
+    let stop = l.stop_connection(Some("A"), "c1");
+
+    assert_eq!(stop.running_connections, ["c1"]);
+    assert_eq!(stop.unknown, ["a1"]);
+    // The action on the other connection is still open.
+    assert_eq!(l.stop(Some("A")).cancelled, ["a2"]);
+}

@@ -44,6 +44,7 @@ fn card(id: &str) -> Card {
         purpose: "p".to_owned(),
         expected_effect: "e".to_owned(),
         rollback: None,
+        linked_device: None,
     }
 }
 

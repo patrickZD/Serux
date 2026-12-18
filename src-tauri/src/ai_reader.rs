@@ -56,6 +56,11 @@ pub trait ReaderSource: Send + Sync + 'static {
     fn bound_connection(&self) -> Option<String> {
         None
     }
+    /// The connections the person linked to this conversation with `@`
+    /// (ADR-0069), on top of the bound one. Empty for the general conversation.
+    fn linked_connections(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The running app's sessions, reached through `Env`.
@@ -94,6 +99,10 @@ impl ReaderSource for EnvSource {
 
     fn bound_connection(&self) -> Option<String> {
         self.0.bound_connection()
+    }
+
+    fn linked_connections(&self) -> Vec<String> {
+        self.0.linked_connections()
     }
 }
 
@@ -146,9 +155,34 @@ impl<S: ReaderSource> AiReader<S> {
     /// one an unknown connection gets. The device check still follows.
     fn in_scope(&self, connection: &str) -> Result<(), ReadFail> {
         match self.source.bound_connection() {
-            Some(bound) if bound != connection => Err(ReadFail::NotThisConversation),
+            Some(bound) if bound != connection => {
+                if self.is_linked(connection) {
+                    Ok(())
+                } else {
+                    Err(ReadFail::NotThisConversation)
+                }
+            }
             _ => Ok(()),
         }
+    }
+
+    fn is_linked(&self, connection: &str) -> bool {
+        self.source
+            .linked_connections()
+            .iter()
+            .any(|l| l == connection)
+    }
+
+    /// The device a read of `connection` goes to. A linked connection may belong to
+    /// another device than the conversation's (ADR-0069 L5): its device comes from
+    /// the connection, never from the model. Anything else keeps `device`.
+    fn device_for(&self, device: &str, connection: &str) -> String {
+        if self.is_linked(connection) {
+            if let Some(own) = self.source.models().device_of(connection) {
+                return own;
+            }
+        }
+        device.to_owned()
     }
 }
 
@@ -181,11 +215,21 @@ fn lines_text(read: LineRead) -> LinesText {
 
 impl<S: ReaderSource> TerminalReader for AiReader<S> {
     fn list(&self, device: &str) -> Vec<ConnectionRow> {
-        let rows = self.source.models().list(device);
-        let info = self.source.console_info(device);
-        rows.into_iter()
-            .filter(|c| self.in_scope(&c.id).is_ok())
-            .map(|c| {
+        let mut devices = vec![device.to_owned()];
+        for id in self.source.linked_connections() {
+            if let Some(d) = self.source.models().device_of(&id) {
+                if !devices.contains(&d) {
+                    devices.push(d);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for d in &devices {
+            let info = self.source.console_info(d);
+            for c in self.source.models().list(d) {
+                if self.in_scope(&c.id).is_err() {
+                    continue;
+                }
                 let mut row = ConnectionRow::new(&c.id, c.rows, c.cols);
                 if let Some(i) = info.iter().find(|i| i.id == c.id) {
                     row.console_state.clone_from(&i.state);
@@ -193,9 +237,10 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
                     row.write_owner.clone_from(&i.write_owner);
                     row.channels.clone_from(&i.channels);
                 }
-                row
-            })
-            .collect()
+                out.push(row);
+            }
+        }
+        out
     }
 
     fn is_bound(&self) -> bool {
@@ -204,10 +249,11 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
 
     fn screen(&self, device: &str, connection: &str) -> Result<ScreenText, ReadFail> {
         self.in_scope(connection)?;
+        let device = self.device_for(device, connection);
         let read = self
             .source
             .models()
-            .screen(device, connection)
+            .screen(&device, connection)
             .map_err(denied)?;
         Ok(ScreenText {
             text: read.snapshot.text(),
@@ -223,6 +269,8 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         wanted: LinesWanted,
     ) -> Result<LinesText, ReadFail> {
         self.in_scope(connection)?;
+        let device = self.device_for(device, connection);
+        let device = device.as_str();
         let models = self.source.models();
         let read = match wanted {
             LinesWanted::Last(n) => models.recent_lines(device, connection, n),
@@ -247,6 +295,8 @@ impl<S: ReaderSource> TerminalReader for AiReader<S> {
         // conversation's scope and one of this device's open connections
         // before its record is touched.
         self.in_scope(connection)?;
+        let device = self.device_for(device, connection);
+        let device = device.as_str();
         self.source
             .models()
             .get(device, connection)

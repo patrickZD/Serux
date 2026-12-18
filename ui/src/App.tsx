@@ -787,6 +787,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     [shell, aiStore],
   );
   const shownKey = aiConversationKey(selectedTab);
+  // The open serial and SSH tabs the `@` menu may link to the shown chat (ADR-0069). Local
+  // terminals are never offered (RL-20), nor an ended connection.
+  const linkCandidates = useMemo(
+    () =>
+      shell.tabs
+        .filter((t) => t.kind !== "local" && t.connectionId !== shownKey && t.status !== "disconnected" && t.status !== "error")
+        .map((t) => ({ id: t.connectionId, name: t.name })),
+    [shell.tabs, shownKey],
+  );
   const timelineOpen = showTimeline && shownKey !== null;
   aiKey.current = shownKey;
   // A card that waits for the person opens a folded sidebar: the approve button is only there
@@ -1380,6 +1389,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
             onRememberEndpoint={rememberEndpoint}
             deviceName={(id) => catalog?.devices.find((d) => d.id === id)?.name ?? null}
             connectionName={(id) => shell.tabs.find((tab) => tab.connectionId === id)?.name ?? null}
+            linkCandidates={linkCandidates}
             connectionOpen={aiConnectionOpen(shell.tabs, shell.selected)}
             endpointsVersion={endpointsVersion}
             collapsed={aiCollapsed}

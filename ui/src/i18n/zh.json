@@ -1180,6 +1180,11 @@
       "noRecord": "这个设备还没有可引用的会话记录",
       "last": "最近 {{n}} 行",
       "range": "某个时间段",
+      "link": "关联到对话",
+      "unlink": "取消关联",
+      "linkFull": "已关联 {{max}} 个，不能再加",
+      "linkedMark": "{{name}}（已关联）",
+      "linkFailed": "没有关联成功",
       "closed": "{{name}}（已断开）",
       "from": "开始时间",
       "to": "结束时间",
@@ -1241,6 +1246,8 @@
     "approval": {
       "title": "待批准",
       "target": "目标",
+      "device": "设备",
+      "crossDevice": "跨设备",
       "risk": "风险",
       "channel": {
         "exec": "SSH exec",

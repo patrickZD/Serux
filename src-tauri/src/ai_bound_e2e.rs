@@ -535,3 +535,170 @@ fn a_bound_tab_can_quote_another_connection_by_reference() {
     );
     assert!(!text.contains("connection: id=ssh:"), "{text}");
 }
+
+// ---- `@` links (ADR-0069) ----------------------------------------------------
+
+/// A tab bound to `thor-a`'s SSH connection, `thor-b`'s connection open too.
+fn linkable(replies: Vec<Reply>) -> (Rig, Key, Collect) {
+    let r = rig(replies);
+    add_device_b(&r);
+    r.env
+        .sessions
+        .models()
+        .insert(TermModel::new("thor-b", OTHER_DEVICE));
+    r.env
+        .sessions
+        .models()
+        .insert(TermModel::new("thor-a", SSH_ID));
+    let ssh = key(SSH_ID);
+    let events = watch(&r, &ssh);
+    (r, ssh, events)
+}
+
+fn handle_of(r: &Rig, k: &Key) -> u32 {
+    r.ai.default_chat_handle(k).expect("a chat")
+}
+
+#[test]
+fn a_linked_connection_of_another_device_can_be_used_until_it_is_unlinked() {
+    let read = json!({"connection": OTHER_DEVICE, "view": "screen"}).to_string();
+    let reply = |id: &str| calls(&[(id, "read_terminal", read.clone())]);
+    let (r, ssh, events) = linkable(vec![
+        reply("a"),
+        answer(),
+        reply("b"),
+        answer(),
+        reply("c"),
+        answer(),
+    ]);
+    let chat = handle_of(&r, &ssh);
+
+    turn_in(&r, &ssh, &events, "before the link");
+    r.ai.link(SSH_ID, chat, OTHER_DEVICE).expect("link");
+    turn_in(&r, &ssh, &events, "after the link");
+    r.ai.unlink(SSH_ID, chat, OTHER_DEVICE).expect("unlink");
+    turn_in(&r, &ssh, &events, "after the unlink");
+
+    let refused = |n: usize| tool_results(&r, n)[0].1 == NOT_THIS_CONVERSATION;
+    assert!(refused(1), "refused before the link");
+    assert!(
+        !refused(3),
+        "allowed once linked: {:?}",
+        tool_results(&r, 3)
+    );
+    assert!(refused(5), "refused again after the unlink");
+}
+
+#[test]
+fn a_link_has_limits_and_a_resumed_or_new_conversation_has_none() {
+    let (r, ssh, _events) = linkable(vec![]);
+    let chat = handle_of(&r, &ssh);
+    use crate::conversation_hub::LinkError;
+
+    assert_eq!(r.ai.link(SSH_ID, chat, SSH_ID), Err(LinkError::NotLinkable));
+    assert_eq!(
+        r.ai.link(SSH_ID, chat, "ssh:nowhere"),
+        Err(LinkError::NotLinkable)
+    );
+    assert_eq!(
+        r.ai.link(SSH_ID, chat, "pty:local-1"),
+        Err(LinkError::NotLinkable)
+    );
+    assert_eq!(
+        r.ai.link(SSH_ID, 99, OTHER_DEVICE),
+        Err(LinkError::NoSuchChat)
+    );
+    r.ai.link(SSH_ID, chat, OTHER_DEVICE).expect("link");
+    assert_eq!(
+        r.ai.link(SSH_ID, chat, OTHER_DEVICE),
+        Err(LinkError::NotLinkable)
+    );
+    assert_eq!(r.ai.linked_of(SSH_ID, chat), [OTHER_DEVICE]);
+}
+
+#[test]
+fn closing_the_linked_tab_removes_the_link_from_other_conversations() {
+    let (r, ssh, _events) = linkable(vec![]);
+    let chat = handle_of(&r, &ssh);
+    r.ai.link(SSH_ID, chat, OTHER_DEVICE).expect("link");
+
+    crate::checkpoint_state::ActionObserver::connection_closed(r.ai.hub_for_test(), OTHER_DEVICE);
+
+    assert!(r.ai.linked_of(SSH_ID, chat).is_empty());
+}
+
+#[test]
+fn the_context_names_a_linked_connection_with_its_device() {
+    let (r, ssh, events) = linkable(vec![answer(), answer()]);
+    let chat = handle_of(&r, &ssh);
+    turn_in(&r, &ssh, &events, "first");
+    r.ai.link(SSH_ID, chat, OTHER_DEVICE).expect("link");
+
+    turn_in(&r, &ssh, &events, "second");
+
+    let text = user_text_of_request(&r, 1);
+    assert!(
+        text.contains(&format!("connection: id={OTHER_DEVICE}")),
+        "{text}"
+    );
+    assert!(text.contains("linked_device="), "{text}");
+}
+
+#[test]
+fn an_action_on_a_linked_connection_is_audited_on_its_device_with_the_linked_mark() {
+    let run = json!({"connection": OTHER_DEVICE, "command": "uname -a", "purpose": "p", "expected_effect": "e"})
+        .to_string();
+    let (r, ssh, events) = linkable(vec![calls(&[("run", "run_command", run)]), answer()]);
+    let other = console();
+    open_other(&r, &other);
+    let chat = handle_of(&r, &ssh);
+    r.ai.link(SSH_ID, chat, OTHER_DEVICE).expect("link");
+
+    turn_in(&r, &ssh, &events, "run it on the other device");
+
+    r.env
+        .sessions
+        .flush("thor-b", time::OffsetDateTime::now_utc())
+        .expect("flush");
+    let dir = r
+        .env
+        .sessions
+        .dir_of("thor-b")
+        .expect("thor-b has a session");
+    let text = std::fs::read_to_string(dir.join("events.jsonl")).expect("events");
+    let proposed: Vec<Value> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|e| e["type"] == "action.proposed")
+        .collect();
+    assert_eq!(proposed.len(), 1, "{text}");
+    assert_eq!(proposed[0]["payload"]["linked"], true, "{text}");
+    assert_eq!(proposed[0]["connection_id"], OTHER_DEVICE);
+}
+
+/// Opens `link` as the terminal `OTHER_DEVICE` of `thor-b`, with a shell prompt.
+fn open_other(r: &Rig, link: &Arc<serux_console::testkit::FakeConsole>) {
+    use serux_transport::ByteLink;
+    let dynlink: Arc<dyn ByteLink> = link.clone();
+    r.env
+        .terminals
+        .attach(OTHER_DEVICE, dynlink.clone(), Box::new(|| {}))
+        .expect("attach");
+    let session = r.env.terminals.get(OTHER_DEVICE).expect("session");
+    let mut rx = dynlink.subscribe();
+    let feed = session.clone();
+    r.rt.spawn(async move {
+        while let Ok(chunk) = rx.recv().await {
+            feed.note_output(&chunk.bytes);
+        }
+    });
+    let model = TermModel::new("thor-b", OTHER_DEVICE);
+    r.env.sessions.models().insert(Arc::clone(&model));
+    r.rt.spawn(crate::term_model::run(
+        dynlink,
+        model,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    ));
+    link.show_entry_prompt();
+    super::wait_idle(r, &session);
+}

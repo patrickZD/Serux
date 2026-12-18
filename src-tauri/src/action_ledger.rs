@@ -241,12 +241,21 @@ impl ActionLedger {
     /// Close every action of one conversation that has not ended and say what
     /// its turn did. Other conversations' actions are not touched.
     pub fn stop(&self, conv: Option<&str>) -> StopReport {
+        self.stop_where(conv, None)
+    }
+
+    /// As `stop`, for the actions on one connection only: a tab linked with `@`
+    /// closed while another conversation still ran something on it (ADR-0069).
+    pub fn stop_connection(&self, conv: Option<&str>, connection: &str) -> StopReport {
+        self.stop_where(conv, Some(connection))
+    }
+
+    fn stop_where(&self, conv: Option<&str>, connection: Option<&str>) -> StopReport {
         let mut entries = self.lock();
         let mut report = StopReport::default();
-        for e in entries
-            .iter_mut()
-            .filter(|e| e.conversation.as_deref() == conv)
-        {
+        for e in entries.iter_mut().filter(|e| {
+            e.conversation.as_deref() == conv && connection.is_none_or(|c| e.connection == c)
+        }) {
             match e.stage {
                 Stage::Proposed => close(e, "cancelled", &mut report),
                 Stage::Started => {

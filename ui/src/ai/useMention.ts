@@ -16,13 +16,27 @@ import type { ReferenceCard } from "./references";
 /** One row of the `@` menu. `label` is already translated by the caller. */
 export interface MentionOption {
   id: string;
-  kind: "connection" | "recent" | "range";
+  kind: "connection" | "recent" | "range" | "link" | "unlink";
   /** The number of lines of a `recent` row. */
   lines?: number;
   /** The text of a `connection` row. */
   name?: string;
   /** A `connection` row whose tab is gone: its record can still be quoted. */
   closed?: boolean;
+  /** A `connection` row already linked to the chat (ADR-0069). */
+  linked?: boolean;
+  /** A `link` row that cannot be picked: the chat has the most links already. */
+  disabled?: boolean;
+}
+
+/** What the `@` menu needs to link another tab to the chat (ADR-0069); absent: no linking. */
+export interface LinkInfo {
+  /** The open serial and SSH tabs other than the chat's own. */
+  candidates: readonly { id: string; name: string }[];
+  linked: readonly string[];
+  max: number;
+  link: (id: string) => Promise<boolean>;
+  unlink: (id: string) => Promise<boolean>;
 }
 
 type Stage = { step: "connection" } | { step: "how"; connection: string } | { step: "time"; connection: string };
@@ -61,18 +75,34 @@ function optionsOf(
   session: ExportSession | null,
   query: string,
   isOpen: (id: string) => boolean,
+  links?: LinkInfo,
 ): MentionOption[] {
+  const own = session?.connections ?? [];
   if (stage.step === "connection") {
     const word = query.toLowerCase();
     // A session keeps a row for every connection it opened, so a reconnected tab appears twice.
     // The open ones go first; the closed ones stay, since their record is still worth quoting.
-    const rows = (session?.connections ?? [])
+    const rows = own
       .filter((c) => c.displayName.toLowerCase().includes(word) || c.id.toLowerCase().includes(word))
       .map((c) => ({ id: c.id, kind: "connection" as const, name: c.displayName, closed: !isOpen(c.id) }));
-    return [...rows.filter((r) => !r.closed), ...rows.filter((r) => r.closed)];
+    // Tabs of other devices have no record to quote here; they can only be linked (ADR-0069).
+    const foreign = (links?.candidates ?? [])
+      .filter((c) => !own.some((o) => o.id === c.id) && c.name.toLowerCase().includes(word))
+      .map((c) => ({ id: c.id, kind: "connection" as const, name: c.name, closed: false }));
+    const all = [...rows.filter((r) => !r.closed), ...foreign, ...rows.filter((r) => r.closed)];
+    return all.map((r) => ({ ...r, linked: links?.linked.includes(r.id) === true }));
+  }
+  const canLink = links?.candidates.some((c) => c.id === stage.connection) === true;
+  const linkRows: MentionOption[] = !canLink
+    ? []
+    : links?.linked.includes(stage.connection) === true
+      ? [{ id: "unlink", kind: "unlink" }]
+      : [{ id: "link", kind: "link", disabled: (links?.linked.length ?? 0) >= (links?.max ?? 0) }];
+  if (!own.some((c) => c.id === stage.connection)) {
+    return linkRows;
   }
   const recent = RECENT_PRESETS.map((n) => ({ id: `recent-${n}`, kind: "recent" as const, lines: n }));
-  return [...recent, { id: "range", kind: "range" as const }];
+  return [...recent, { id: "range", kind: "range" as const }, ...linkRows];
 }
 
 /**
@@ -90,8 +120,12 @@ export function useMention(o: {
   onCard: (card: ReferenceCard, trigger: MentionTrigger) => void;
   /** Whether a connection still has its tab; absent means every one does. */
   isOpen?: (connection: string) => boolean;
+  /** The tabs that may be linked to the chat, and the links so far (ADR-0069). */
+  links?: LinkInfo;
+  /** A link changed: the `@` word is taken out of the draft. */
+  onLinked?: (trigger: MentionTrigger) => void;
 }) {
-  const { api, device, draft, cursor, enabled, onCard, isOpen = () => true } = o;
+  const { api, device, draft, cursor, enabled, onCard, isOpen = () => true, links, onLinked } = o;
   const [stage, setStage] = useState<Stage>({ step: "connection" });
   const [active, setActive] = useState(0);
   const [closedOn, setClosedOn] = useState<string | null>(null);
@@ -111,7 +145,7 @@ export function useMention(o: {
   }, [none]);
 
   const session = sessions.state === "ready" ? sessions.session : null;
-  const options = optionsOf(stage, session, stage.step === "connection" ? (trigger?.query ?? "") : "", isOpen);
+  const options = optionsOf(stage, session, stage.step === "connection" ? (trigger?.query ?? "") : "", isOpen, links);
   const at = Math.min(active, Math.max(options.length - 1, 0));
   const current: MentionOption | undefined = options[at];
 
@@ -134,12 +168,33 @@ export function useMention(o: {
     setActive(0);
     if (option.kind === "connection") {
       setStage({ step: "how", connection: option.id });
+    } else if (option.kind === "link" || option.kind === "unlink") {
+      linkPick(option);
     } else if (stage.step === "how" && session !== null && option.kind === "range") {
       setStage({ step: "time", connection: stage.connection });
     } else if (stage.step === "how" && session !== null && option.lines !== undefined) {
       setBusy(true);
       void quoteRecent(api, session, stage.connection, option.lines).then(finish);
     }
+  };
+
+  /** Link or unlink the connection of the second level; the `@` word goes out of the draft. */
+  const linkPick = (option: MentionOption) => {
+    if (stage.step !== "how" || links === undefined || trigger === null || option.disabled === true) {
+      return;
+    }
+    const act = option.kind === "link" ? links.link : links.unlink;
+    setBusy(true);
+    void act(stage.connection).then((done) => {
+      setBusy(false);
+      if (done) {
+        setError(null);
+        setStage({ step: "connection" });
+        onLinked?.(trigger);
+      } else {
+        setError("link_failed");
+      }
+    });
   };
 
   const quoteTimes = (from: string, to: string) => {
@@ -193,7 +248,7 @@ export function useMention(o: {
     if (sessions.state === "loading") {
       return { kind: "note", note: "loading" };
     }
-    if (session === null || session.connections.length === 0) {
+    if ((session === null || session.connections.length === 0) && (links?.candidates.length ?? 0) === 0) {
       return { kind: "note", note: "noRecord" };
     }
     if (stage.step === "time") {

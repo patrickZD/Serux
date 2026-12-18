@@ -26,6 +26,8 @@ pub fn is_conversation_event(t: EventType) -> bool {
         t,
         EventType::ConversationStarted
             | EventType::ConversationResumed
+            | EventType::ConversationLinked
+            | EventType::ConversationUnlinked
             | EventType::LlmRequest
             | EventType::LlmError
             // History only (ADR-0048): older logs hold it, nothing writes it now.

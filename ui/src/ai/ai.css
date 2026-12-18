@@ -1761,6 +1761,15 @@ button.srx-ai__stp:hover {
   border-radius: 4px;
 }
 
+.srx-ai__ap-cross {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--srx-warn);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 40%, transparent);
+  border-radius: 4px;
+}
+
 .srx-ai__ap-ack {
   display: flex;
   align-items: center;

@@ -102,12 +102,48 @@ impl AiExec {
     /// which other connections exist (ADR-0062 B14). Checked before anything is
     /// proposed: no audit event, no card, no byte.
     pub(crate) fn own_connection(&self, device: &str, id: &str) -> Result<(), Rejection> {
-        if self.env.bound_connection().is_some_and(|bound| bound != id) {
+        self.resolve(device, id).map(|_| ())
+    }
+
+    /// The device `id` belongs to for this conversation. A connection the person
+    /// linked with `@` (ADR-0069) may belong to another device: its mode, rules,
+    /// audit and credentials are that device's, taken from the connection and
+    /// never from the model. Anything else is the conversation's own `device`.
+    /// Out of scope and unknown get the same refusal.
+    /// The name the cards show for the device of a linked connection; `None`
+    /// for the conversation's own connection (ADR-0069).
+    pub(crate) fn linked_name(&self, device: &str, id: &str) -> Option<String> {
+        if !self.is_linked(id) {
+            return None;
+        }
+        let name = self.env.catalog().snapshot_of(device).map(|s| s.name);
+        Some(name.unwrap_or_else(|_| device.to_owned()))
+    }
+
+    pub(crate) fn is_linked(&self, id: &str) -> bool {
+        self.env.bound_connection().as_deref() != Some(id)
+            && self.env.linked_connections().iter().any(|l| l == id)
+    }
+
+    pub(crate) fn resolve(&self, device: &str, id: &str) -> Result<String, Rejection> {
+        let bound = self.env.bound_connection();
+        let linked =
+            bound.as_deref() != Some(id) && self.env.linked_connections().iter().any(|l| l == id);
+        if bound.is_some_and(|b| b != id) && !linked {
             return Err(Rejection::NotThisConversation);
         }
-        let own = self.env.sessions().models().list(device);
+        let target = if linked {
+            self.env
+                .sessions()
+                .models()
+                .device_of(id)
+                .ok_or(Rejection::NotThisConversation)?
+        } else {
+            device.to_owned()
+        };
+        let own = self.env.sessions().models().list(&target);
         if own.iter().any(|c| c.id == id) {
-            Ok(())
+            Ok(target)
         } else {
             Err(Rejection::NotThisConversation)
         }
@@ -273,7 +309,12 @@ impl AiExec {
         self.run_with(req, None).await
     }
 
-    async fn run_with(&self, req: RunRequest, suggestion: Option<&str>) -> Result<Ran, Rejection> {
+    async fn run_with(
+        &self,
+        mut req: RunRequest,
+        suggestion: Option<&str>,
+    ) -> Result<Ran, Rejection> {
+        req.device = self.resolve(&req.device, &req.call.connection)?;
         let route = self.route(&req)?;
         let (mode, rules) = self.settings(&req.device);
         let (accepts, state_name) = match &route {
@@ -313,12 +354,15 @@ impl AiExec {
             sink: self.env.sessions(),
             device: &req.device,
             conversation: conversation.as_deref(),
+            linked: self.is_linked(&req.call.connection),
         };
         let mut proposal = match suggestion {
             Some(id) => Proposal::suggestion(&req.call, id),
             None => Proposal::command(&req.call, &req.call_id),
         };
         proposal.channel = route.label();
+        let linked_name = self.linked_name(&req.device, &req.call.connection);
+        proposal.linked_device = linked_name.as_deref();
         let model_id = self.active_model();
         proposal.model = &model_id;
         let approval = approve(

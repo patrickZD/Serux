@@ -211,6 +211,9 @@ pub struct ConnectionInfo {
     pub kind: String,
     /// Not known in every build; left out of the block when `None`.
     pub state: Option<String>,
+    /// The device's name, set only for a connection linked with `@` from another
+    /// tab (ADR-0069): the model must tell which device it acts on.
+    pub linked_device: Option<String>,
 }
 
 /// What `<serux_context>` says. Built by the app from the device profile.
@@ -288,6 +291,9 @@ pub fn context_block(info: &ContextInfo) -> String {
         ));
         if let Some(state) = &c.state {
             out.push_str(&format!(" state={}", escape(state)));
+        }
+        if let Some(device) = &c.linked_device {
+            out.push_str(&format!(" linked_device={}", escape(device)));
         }
         out.push('\n');
     }
@@ -426,6 +432,7 @@ mod tests {
                 id: "ssh:lab".into(),
                 kind: "ssh".into(),
                 state: Some("open".into()),
+                linked_device: None,
             }],
         }
     }

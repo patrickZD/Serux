@@ -32,6 +32,17 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("ApprovalCard", () => {
+  it("names the device and marks a card on a device linked from another tab (ADR-0069)", () => {
+    render(<ApprovalCard card={card({ linkedDevice: "Thor B" })} target="b-com" onAnswer={vi.fn()} />);
+    expect(screen.getByText("Thor B", { exact: false })).toBeTruthy();
+    expect(screen.getByText("跨设备")).toBeTruthy();
+  });
+
+  it("shows no device row or mark for the conversation's own connection", () => {
+    render(<ApprovalCard card={card()} target="a-ssh" onAnswer={vi.fn()} />);
+    expect(screen.queryByText("跨设备")).toBeNull();
+  });
+
   it("shows the command, purpose and expected effect, and nothing about rules", () => {
     render(<ApprovalCard card={card()} target="thor-dev · COM5" onAnswer={vi.fn()} />);
     expect(screen.getByText("systemctl restart systemd-resolved")).toBeTruthy();

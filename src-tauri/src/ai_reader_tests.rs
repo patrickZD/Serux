@@ -31,11 +31,17 @@ struct Source {
     console: Vec<ConsoleInfo>,
     /// The tab the conversation is bound to; `None` for the general one.
     bound: Option<String>,
+    /// The tabs the person linked with `@` (ADR-0069).
+    linked: Vec<String>,
 }
 
 impl ReaderSource for Source {
     fn bound_connection(&self) -> Option<String> {
         self.bound.clone()
+    }
+
+    fn linked_connections(&self) -> Vec<String> {
+        self.linked.clone()
     }
 
     fn models(&self) -> &TermModels {
@@ -70,6 +76,7 @@ fn source() -> Source {
         session: None,
         console: Vec::new(),
         bound: None,
+        linked: Vec::new(),
     }
 }
 
@@ -529,4 +536,71 @@ async fn local_shell_isolation_control_a_registered_model_would_be_readable() {
     )
     .await;
     assert!(!out.is_error, "{}", out.text);
+}
+
+// ---- tabs linked with `@` (ADR-0069) -------------------------------------------
+
+/// The connection of `thor-b` that `source()` opens.
+const OTHER_DEVICE_CONN: &str = "ssh:10-0-0-2";
+
+#[tokio::test]
+async fn a_linked_connection_of_another_device_can_be_read_and_listed() {
+    let mut source = bound_to(SIBLING);
+    source.linked = vec![OTHER_DEVICE_CONN.to_owned()];
+    feed(
+        &source,
+        "thor-b",
+        OTHER_DEVICE_CONN,
+        b"board b says hi
+",
+    );
+    let (env, _) = env_for(source, &[]);
+
+    let read = call(
+        &env,
+        "read_terminal",
+        json!({"connection": OTHER_DEVICE_CONN, "view": "screen"}),
+    )
+    .await;
+    let list = call(&env, "list_connections", json!({})).await;
+
+    assert!(!read.is_error, "{}", read.text);
+    assert!(read.text.contains("board b says hi"), "{}", read.text);
+    assert!(list.text.contains(SIBLING), "{}", list.text);
+    assert!(list.text.contains(OTHER_DEVICE_CONN), "{}", list.text);
+    assert!(!list.text.contains(CONN), "{}", list.text);
+}
+
+#[tokio::test]
+async fn a_connection_that_is_not_linked_stays_out_of_reach() {
+    let mut source = bound_to(SIBLING);
+    source.linked = vec![OTHER_DEVICE_CONN.to_owned()];
+    let (env, _) = env_for(source, &[]);
+
+    let other = call(
+        &env,
+        "read_terminal",
+        json!({"connection": CONN, "view": "screen"}),
+    )
+    .await;
+
+    assert!(other.is_error);
+    assert_eq!(other.text, NOT_THIS_CONVERSATION);
+}
+
+#[tokio::test]
+async fn a_link_that_was_dropped_is_refused_again() {
+    let mut source = bound_to(SIBLING);
+    source.linked = Vec::new();
+    let (env, _) = env_for(source, &[]);
+
+    let out = call(
+        &env,
+        "read_terminal",
+        json!({"connection": OTHER_DEVICE_CONN, "view": "screen"}),
+    )
+    .await;
+
+    assert!(out.is_error);
+    assert_eq!(out.text, NOT_THIS_CONVERSATION);
 }

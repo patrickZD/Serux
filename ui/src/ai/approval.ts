@@ -26,6 +26,11 @@ export interface ApprovalCardData {
   dirty: boolean;
   /** Offer the "ask no more" choices: a command that is not R2. */
   canRemember: boolean;
+  /**
+   * The name of the device the card acts on, only when the connection was linked from another
+   * tab with `@` (ADR-0069): the card then says it is cross-device. Absent otherwise.
+   */
+  linkedDevice?: string | null;
 }
 
 /**
@@ -72,6 +77,7 @@ export function applyApproval(cards: readonly ApprovalCardData[], event: Approva
     rollback: event.rollback,
     dirty: event.dirty,
     canRemember: event.canRemember,
+    linkedDevice: event.linkedDevice ?? null,
   };
   const at = cards.findIndex((c) => c.actionId === card.actionId);
   if (at < 0) {

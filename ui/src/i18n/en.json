@@ -1180,6 +1180,11 @@
       "noRecord": "This device has no session record to quote yet.",
       "last": "Last {{n}} lines",
       "range": "A time range",
+      "link": "Link to this chat",
+      "unlink": "Unlink",
+      "linkFull": "{{max}} are linked already; no more",
+      "linkedMark": "{{name}} (linked)",
+      "linkFailed": "Could not link it",
       "closed": "{{name}} (closed)",
       "from": "From",
       "to": "To",
@@ -1241,6 +1246,8 @@
     "approval": {
       "title": "Pending approval",
       "target": "Target",
+      "device": "Device",
+      "crossDevice": "Cross-device",
       "risk": "Risk",
       "channel": {
         "exec": "SSH exec",

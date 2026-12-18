@@ -77,6 +77,9 @@ pub struct Card {
     pub purpose: String,
     pub expected_effect: String,
     pub rollback: Option<String>,
+    /// The name of the device the card acts on, set only when the connection was
+    /// linked from another tab (ADR-0069): the card then marks it as cross-device.
+    pub linked_device: Option<String>,
 }
 
 /// How far a "don't ask again" reaches (DESIGN.md 3.2, 4.8.3).
@@ -176,6 +179,8 @@ pub struct Proposal<'a> {
     pub suggestion: Option<&'a str>,
     /// The model id of the endpoint; shown in the timeline source label.
     pub model: &'a str,
+    /// See `Card::linked_device`.
+    pub linked_device: Option<&'a str>,
 }
 
 impl<'a> Proposal<'a> {
@@ -213,6 +218,7 @@ impl<'a> Proposal<'a> {
             fixed: None,
             suggestion: None,
             model: "",
+            linked_device: None,
         }
     }
 }
@@ -382,6 +388,7 @@ fn card_of(card: &PendingCard, p: &Proposal<'_>, gate: &Gate<'_>) -> Card {
         purpose: p.purpose.to_owned(),
         expected_effect: p.expected_effect.to_owned(),
         rollback: p.rollback.map(str::to_owned),
+        linked_device: p.linked_device.map(str::to_owned),
     }
 }
 

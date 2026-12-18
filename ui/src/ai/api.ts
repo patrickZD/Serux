@@ -392,6 +392,14 @@ export interface AiApi {
   continueSteps: (key: ConvKey) => Promise<void>;
   switchEndpoint: (key: ConvKey, endpointId: string, chat?: number) => Promise<void>;
   newChat: (key: ConvKey, chat?: number) => Promise<void>;
+  /**
+   * Link another tab's connection to a chat of the tab (ADR-0069, `@`). Only the person calls
+   * this. Rejects with an `AiOpError` when it is full or not linkable; nothing changes then.
+   */
+  link: (key: string, chat: number, connection: string) => Promise<void>;
+  unlink: (key: string, chat: number, connection: string) => Promise<void>;
+  /** The connections linked to a chat of the tab. */
+  linked: (key: string, chat: number) => Promise<string[]>;
   /** Open a new chat in the tab of `key` (T173). Returns the chat handle. */
   openChat: (key: ConvKey) => Promise<number>;
   /** Tell the backend which chat of the tab is shown, so commands without a handle act on it. */
@@ -533,6 +541,9 @@ export const liveAiApi: AiApi = {
   switchEndpoint: (key, endpointId, chat?) =>
     op("ai_switch_endpoint", { key, endpointId, ...(chat === undefined ? {} : { chat }) }),
   newChat: (key, chat?) => op("ai_new", { key, ...(chat === undefined ? {} : { chat }) }),
+  link: (key, chat, connection) => op("ai_link", { key, chat, connection }),
+  unlink: (key, chat, connection) => op("ai_unlink", { key, chat, connection }),
+  linked: (key, chat) => op<string[]>("ai_linked", { key, chat }),
   openChat: (key) => op<number>("ai_open_chat", { key }),
   setChat: (key, chat) => op("ai_set_chat", { key, chat }),
   closeChat: (key, chat) => op("ai_close_chat", { key, chat }),
@@ -587,6 +598,9 @@ export const liveInlineApi: AiApi = {
     return [];
   },
   retry: () => op("inline_retry", {}),
+  link: notInline,
+  unlink: notInline,
+  linked: async () => [],
   continueSteps: notInline,
   switchEndpoint: (_key, endpointId) => op("inline_switch_endpoint", { endpointId }),
   newChat: () => op("inline_new", {}),

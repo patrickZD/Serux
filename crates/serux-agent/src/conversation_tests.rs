@@ -214,6 +214,7 @@ impl Outbound for Arc<Rig> {
                 id: "ssh:lab".into(),
                 kind: "ssh".into(),
                 state: Some("open".into()),
+                linked_device: None,
             }],
             ..ContextInfo::default()
         })

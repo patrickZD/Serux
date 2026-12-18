@@ -311,6 +311,7 @@ async fn login(
         sink: &*rig.sessions,
         device: "thor-a",
         conversation: None,
+        linked: false,
     };
     run_login(
         approved(),

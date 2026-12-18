@@ -473,6 +473,7 @@ fn exec_e2e_an_approved_command_is_audited_run_recorded_and_readable() {
             sink: &*sessions,
             device: "thor-a",
             conversation: None,
+            linked: false,
         };
         let report = run_ssh_exec(
             approved("dump"),
@@ -586,6 +587,7 @@ fn exec_e2e_without_an_audit_record_the_server_gets_no_command() {
             sink: &BrokenSink,
             device: "thor-a",
             conversation: None,
+            linked: false,
         };
 
         let outcome = run_ssh_exec(
@@ -654,6 +656,7 @@ fn exec_e2e_sudo_with_the_right_password_succeeds_and_the_password_leaves_no_tra
             sink: &*sessions,
             device: "thor-a",
             conversation: None,
+            linked: false,
         };
 
         let report = run_sudo_against_server(SUDO_PASSWORD, &audit, &server, &home).await;
@@ -690,6 +693,7 @@ fn exec_e2e_sudo_with_a_wrong_password_fails_with_auth_failed_and_asks_only_once
             sink: &*sessions,
             device: "thor-a",
             conversation: None,
+            linked: false,
         };
 
         let report = run_sudo_against_server("CANARY-wrong-pw-0b7a", &audit, &server, &home).await;

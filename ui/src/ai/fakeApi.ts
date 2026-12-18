@@ -230,6 +230,9 @@ type ConversationOps =
   | "continueSteps"
   | "switchEndpoint"
   | "newChat"
+  | "link"
+  | "unlink"
+  | "linked"
   | "answerWeb"
   | "answerPdfPassword"
   | "answerUserAction"
@@ -247,6 +250,7 @@ type ConversationOps =
 
 /** The operations on one key's conversation. `close` drops it: the key opened again is a new one. */
 function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void): Pick<FakeAi, ConversationOps> {
+  const links = new Map<string, string[]>();
   const call = caller(rec, of);
   let nextChatHandle = 0;
   const chats = new Map<ConvKey, OpenChats | "fail">();
@@ -275,6 +279,19 @@ function opsPart(rec: Records, of: ConversationOf, drop: (key: string) => void):
     continueSteps: (key) => call(key, "continue"),
     switchEndpoint: (key, id) => call(key, `switch:${id}`),
     newChat: (key) => call(key, "new"),
+    link: async (key, chat, connection) => {
+      await call(key, `link:${connection}`);
+      const set = links.get(`${key}|${chat}`) ?? [];
+      if (set.length >= 4) {
+        throw new AiOpError("too_large");
+      }
+      links.set(`${key}|${chat}`, [...set, connection]);
+    },
+    unlink: async (key, chat, connection) => {
+      await call(key, `unlink:${connection}`);
+      links.set(`${key}|${chat}`, (links.get(`${key}|${chat}`) ?? []).filter((c) => c !== connection));
+    },
+    linked: async (key, chat) => links.get(`${key}|${chat}`) ?? [],
     answerWeb: (key, callId, answer) => call(key, `answer:${callId}:${answer}`),
     answerPdfPassword: (key, callId, password) => call(key, `password:${callId}:${password === null ? "cancel" : "given"}`),
     answerUserAction: (key, callId, done, text) => call(key, `reply:${callId}:${done ? "done" : "declined"}:${text}`),

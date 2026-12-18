@@ -79,6 +79,13 @@ pub enum EventType {
     /// A stored conversation was opened again (DESIGN.md 4.9.13).
     #[serde(rename = "conversation.resumed")]
     ConversationResumed,
+    /// The person linked another tab's connection to a conversation with `@`
+    /// (DESIGN.md 3.6, ADR-0069). Written before the link takes effect.
+    #[serde(rename = "conversation.linked")]
+    ConversationLinked,
+    /// The person unlinked it again, or its tab closed.
+    #[serde(rename = "conversation.unlinked")]
+    ConversationUnlinked,
     /// The person agreed to, or refused, a search service (DESIGN.md 4.9.14).
     #[serde(rename = "web.consent")]
     WebConsent,

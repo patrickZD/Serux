@@ -323,6 +323,9 @@ pub struct ActionAudit<'a> {
     /// The conversation that asked; written as the optional `conversation_id`
     /// payload key (DESIGN.md 4.13.3), omitted when `None`.
     pub conversation: Option<&'a str>,
+    /// The target connection was linked with `@` from another tab (ADR-0069):
+    /// the event says so with `linked: true`.
+    pub linked: bool,
 }
 
 impl serux_console::ActionLog for ActionAudit<'_> {
@@ -334,6 +337,9 @@ impl serux_console::ActionLog for ActionAudit<'_> {
             map.insert("connection".into(), serde_json::json!(event.connection));
             if let Some(id) = self.conversation {
                 map.insert("conversation_id".into(), serde_json::json!(id));
+            }
+            if self.linked {
+                map.insert("linked".into(), serde_json::json!(true));
             }
         }
         let entry = AuditEntry {
@@ -876,6 +882,7 @@ mod tests {
             sink: &sink,
             device: "thor",
             conversation: None,
+            linked: false,
         };
 
         serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
@@ -899,6 +906,7 @@ mod tests {
                 sink: &sink,
                 device: "thor",
                 conversation: None,
+                linked: false,
             };
 
             let r = serux_console::execute(approved_ls(), plan_ls(), &*link, &log);
@@ -917,6 +925,7 @@ mod tests {
             sink: &sink,
             device: "thor",
             conversation: Some("conv-1"),
+            linked: false,
         };
 
         serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
@@ -934,6 +943,7 @@ mod tests {
             sink: &sink,
             device: "thor",
             conversation: None,
+            linked: false,
         };
 
         serux_console::execute(approved_ls(), plan_ls(), &*link, &log).unwrap();
