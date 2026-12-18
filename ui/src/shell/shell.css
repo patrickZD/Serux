@@ -1294,9 +1294,43 @@
 .srx-devbar__modes {
   display: flex;
   flex: none;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--srx-line);
+}
+
+/* The mode keys share the row with the fold-all button on their right. */
+.srx-devbar__gkeys {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.srx-devbar__gfold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--srx-fg-muted);
+  cursor: pointer;
+}
+
+.srx-devbar__gfold:hover {
+  background: var(--srx-hover-bg);
+  color: var(--srx-fg-primary);
+}
+
+.srx-devbar__gfold:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-devbar__mode {

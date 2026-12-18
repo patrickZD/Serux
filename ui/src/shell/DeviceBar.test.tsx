@@ -793,6 +793,46 @@ describe("DeviceBar grouping (T190)", () => {
     expect(screen.getByRole("listitem", { name: "Board B" })).toBeTruthy();
   });
 
+  it("folds every group with one click and opens them all again", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+    expect(screen.queryByRole("button", { name: "Fold all groups" })).toBeNull();
+
+    pick("Model");
+    const headers = () => document.querySelectorAll(".srx-devbar__gh");
+    const expanded = () => [...headers()].map((h) => h.getAttribute("aria-expanded"));
+    expect(expanded()).toEqual(["true", "true"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fold all groups" }));
+
+    expect(expanded()).toEqual(["false", "false"]);
+    expect(screen.queryByRole("listitem", { name: "Board A" })).toBeNull();
+    const unfold = screen.getByRole("button", { name: "Unfold all groups" });
+    fireEvent.click(unfold);
+    expect(expanded()).toEqual(["true", "true"]);
+    expect(screen.getByRole("listitem", { name: "Board A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fold all groups" })).toBeTruthy();
+  });
+
+  it("folds all when only some groups are folded, and forgets the folds on a mode switch", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+    pick("Model");
+    const expanded = () =>
+      [...document.querySelectorAll(".srx-devbar__gh")].map((h) => h.getAttribute("aria-expanded"));
+    fireEvent.click(screen.getByRole("button", { name: /AGX Orin/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Fold all groups" }));
+
+    expect(expanded()).toEqual(["false", "false"]);
+    fireEvent.click(screen.getByRole("button", { name: "Unfold all groups" }));
+    expect(expanded()).toEqual(["true", "true"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /AGX Orin/ }));
+    pick("Customer");
+    // Acme, Globex and Other (Board C has no tag): all open again.
+    expect(expanded()).toEqual(["true", "true", "true"]);
+    expect(screen.getByRole("button", { name: "Fold all groups" })).toBeTruthy();
+  });
+
   it("offers the software-version grouping only when some device has a version", () => {
     const { unmount } = render(<span />);
     unmount();

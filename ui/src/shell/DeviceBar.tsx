@@ -116,6 +116,11 @@ export function DeviceBar({
       }
       return next;
     });
+  // One key folds or opens every group at once; the button shows the action it will take.
+  const groups = groupDevices(devices, tags, mode);
+  const groupKeys = groups.flatMap((g) => (g.key === null ? [] : [g.key]));
+  const allFolded = groupKeys.length > 0 && groupKeys.every((k) => folded.has(k));
+  const foldAll = () => setFolded(allFolded ? new Set() : new Set(groupKeys));
   const go = (deviceId: string) => {
     const first = open(deviceId)[0];
     if (first !== undefined) {
@@ -297,21 +302,34 @@ export function DeviceBar({
         <p className="srx-devbar__none">{t("shell.noDevices")}</p>
       ) : (
         <>
-          <div className="srx-devbar__modes" role="group" aria-label={t("shell.group.label")}>
-            {modes.map((m) => (
+          <div className="srx-devbar__modes">
+            <div className="srx-devbar__gkeys" role="group" aria-label={t("shell.group.label")}>
+              {modes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="srx-devbar__mode"
+                  title={t(`shell.group.tip.${m}`)}
+                  aria-pressed={mode === m}
+                  onClick={() => chooseMode(m)}
+                >
+                  {t(`shell.group.${m}`)}
+                </button>
+              ))}
+            </div>
+            {mode !== "none" && (
               <button
-                key={m}
                 type="button"
-                className="srx-devbar__mode"
-                title={t(`shell.group.tip.${m}`)}
-                aria-pressed={mode === m}
-                onClick={() => chooseMode(m)}
+                className="srx-devbar__gfold"
+                aria-label={allFolded ? t("shell.group.unfoldAll") : t("shell.group.foldAll")}
+                title={allFolded ? t("shell.group.unfoldAll") : t("shell.group.foldAll")}
+                onClick={foldAll}
               >
-                {t(`shell.group.${m}`)}
+                <Icon name={allFolded ? "chevronDown" : "chevronUp"} size={12} />
               </button>
-            ))}
+            )}
           </div>
-          {groupDevices(devices, tags, mode).map((g) =>
+          {groups.map((g) =>
             g.key === null ? (
               <ul key="flat" className="srx-devbar__list" aria-label={t("shell.deviceList")}>
                 {g.devices.map((d) => renderDevice(d))}

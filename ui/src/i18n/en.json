@@ -273,7 +273,9 @@
         "model": "By device model",
         "sw": "By software version"
       },
-      "other": "Other"
+      "other": "Other",
+      "foldAll": "Fold all groups",
+      "unfoldAll": "Unfold all groups"
     },
     "noDevices": "No devices yet",
     "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",

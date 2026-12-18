@@ -273,7 +273,9 @@
         "model": "按设备型号",
         "sw": "按软件版本"
       },
-      "other": "其他"
+      "other": "其他",
+      "foldAll": "折叠全部",
+      "unfoldAll": "展开全部"
     },
     "noDevices": "暂无设备",
     "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话",
