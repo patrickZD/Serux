@@ -20,6 +20,13 @@ pub enum WebAskKind {
     /// `ask_user` (DESIGN.md 4.9.16): the card of 1 to 4 questions. `subject` is
     /// empty; the questions are in `WebAsk::questions`.
     Questions,
+    /// `read_pdf` with `render` (ADR-0070 G3): "Send these pages as images?".
+    /// `subject` is the page range, nothing else. Answered with `Allow` or `Deny`.
+    PdfImages,
+    /// `read_pdf` on an encrypted file: "This PDF needs a password." `detail` is
+    /// set when an earlier password was wrong. Answered with a `PdfPassword`
+    /// through its own command, never with a button (RL-03).
+    PdfPassword,
 }
 
 /// What a tool card says while it waits. `subject` is the service name or the
@@ -35,6 +42,18 @@ pub struct WebAsk {
     /// for every other kind.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<Question>,
+    /// The pages of a `PdfImages` card, by token. The window asks the app for
+    /// the pixels with the token; none travel in the card (RL-15). Empty otherwise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<PageThumb>,
+}
+
+/// One page on a `PdfImages` card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PageThumb {
+    pub page: u32,
+    /// The token the window reads the pixels with.
+    pub id: String,
 }
 
 /// The person's answer to a `UserAction` card: which button, and what they
@@ -62,10 +81,32 @@ impl WebAnswer {
     /// Whether this button exists on the card of `kind`.
     pub fn fits(self, kind: WebAskKind) -> bool {
         match kind {
-            WebAskKind::FirstUse => matches!(self, WebAnswer::Allow | WebAnswer::Deny),
+            WebAskKind::FirstUse | WebAskKind::PdfImages => {
+                matches!(self, WebAnswer::Allow | WebAnswer::Deny)
+            }
             WebAskKind::Domain => !matches!(self, WebAnswer::Allow),
             // Answered with a `UserReply`, never with one of the four buttons.
-            WebAskKind::UserAction | WebAskKind::Questions => false,
+            WebAskKind::UserAction | WebAskKind::Questions | WebAskKind::PdfPassword => false,
         }
+    }
+}
+
+/// A PDF password. Zeroed on drop; `Debug` never shows it, and it is not
+/// `Serialize`, so it cannot reach an event, a record or a request (RL-03).
+pub struct PdfPassword(zeroize::Zeroizing<String>);
+
+impl PdfPassword {
+    pub fn new(text: String) -> Self {
+        Self(zeroize::Zeroizing::new(text))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for PdfPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PdfPassword(..)")
     }
 }

@@ -24,7 +24,7 @@ use crate::sink::{ConversationSink, Fork, LoadError, ResumeNote};
 use crate::state::{Control, EndpointRef, Phase, ResumeData, State, Step, TurnStep, UserInput};
 use crate::tools::Question;
 use crate::turn;
-use crate::web::ask::{UserReply, WebAnswer, WebAskKind};
+use crate::web::ask::{PdfPassword, UserReply, WebAnswer, WebAskKind};
 
 /// A message longer than this needs `confirm_large` (the "size check" of
 /// DESIGN.md 4.11; the design gives no number, this is the conservative one).
@@ -172,6 +172,9 @@ pub(crate) struct Inner {
     /// `request_user_action` cards waiting for the person, by call id. Dropped
     /// by stop like the web questions.
     user_asks: HashMap<String, oneshot::Sender<UserReply>>,
+    /// Password cards of `read_pdf` waiting for the person, by call id. `None`
+    /// means cancelled. Dropped by stop.
+    password_asks: HashMap<String, oneshot::Sender<Option<PdfPassword>>>,
     /// `ask_user` cards waiting for the person, by call id (DESIGN.md 4.9.16).
     /// Dropped by stop, which writes their `stopped` event.
     question_asks: HashMap<String, PendingQuestion>,
@@ -299,6 +302,14 @@ impl Shared {
     pub fn open_user_ask(&self, call_id: &str) -> oneshot::Receiver<UserReply> {
         let (tx, rx) = oneshot::channel();
         self.lock().user_asks.insert(call_id.to_owned(), tx);
+        rx
+    }
+
+    /// Open a PDF password card: the password (or `None` for cancel) arrives on
+    /// the returned receiver. Done before the card shows.
+    pub fn open_password_ask(&self, call_id: &str) -> oneshot::Receiver<Option<PdfPassword>> {
+        let (tx, rx) = oneshot::channel();
+        self.lock().password_asks.insert(call_id.to_owned(), tx);
         rx
     }
 
@@ -515,6 +526,7 @@ impl Conversation {
             last_context: None,
             web_asks: HashMap::new(),
             user_asks: HashMap::new(),
+            password_asks: HashMap::new(),
             question_asks: HashMap::new(),
             web_tools: None,
             mode_notices: Vec::new(),
@@ -810,6 +822,18 @@ impl Conversation {
         let (_, tx) = g.web_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
         // A closed receiver means the turn ended first; the answer is moot.
         let _ = tx.send(answer);
+        Ok(())
+    }
+
+    /// The password typed on the card of `call_id`, or `None` for cancel.
+    pub fn answer_pdf_password(
+        &self,
+        call_id: &str,
+        password: Option<PdfPassword>,
+    ) -> Result<(), OpError> {
+        let mut g = self.shared.lock();
+        let tx = g.password_asks.remove(call_id).ok_or(OpError::NoSuchAsk)?;
+        let _ = tx.send(password);
         Ok(())
     }
 
@@ -1160,6 +1184,7 @@ impl Conversation {
         g.cancel.store(true, Ordering::SeqCst);
         g.web_asks.clear();
         g.user_asks.clear();
+        g.password_asks.clear();
         g.pending_switch = None;
         self.close_questions(g);
         if let Some(handle) = g.abort.take() {

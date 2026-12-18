@@ -411,10 +411,42 @@ impl serux_agent::tools::AttachmentReader for AttachTools {
 /// The `pdf.read` writer the turn hands in (RL-10).
 pub type PdfAuditFn = dyn Fn(&serux_agent::tools::PdfAuditFacts) -> bool + Send + Sync;
 
+/// The passwords the person gave in this turn, by file token (ADR-0070). Held
+/// in memory only and zeroed when the turn's port is dropped; a password never
+/// reaches the disk, an event or a request (RL-03).
+#[derive(Default)]
+pub struct PdfPasswords(
+    std::sync::Mutex<std::collections::HashMap<String, serux_agent::Zeroizing<String>>>,
+);
+
+impl PdfPasswords {
+    fn lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, serux_agent::Zeroizing<String>>>
+    {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn keep(&self, token: &str, password: &str) {
+        self.lock().insert(
+            token.to_owned(),
+            serux_agent::Zeroizing::new(password.to_owned()),
+        );
+    }
+
+    /// The password kept for `token`, as a copy that zeroes itself.
+    pub fn get(&self, token: &str) -> Option<serux_agent::Zeroizing<String>> {
+        self.lock()
+            .get(token)
+            .map(|p| serux_agent::Zeroizing::new(p.to_string()))
+    }
+}
+
 pub struct AppPdfReader {
     registry: Arc<serux_store::attach::AttachRegistry>,
     owner: String,
     audit: Arc<PdfAuditFn>,
+    passwords: Arc<PdfPasswords>,
 }
 
 impl AppPdfReader {
@@ -422,11 +454,13 @@ impl AppPdfReader {
         registry: Arc<serux_store::attach::AttachRegistry>,
         owner: &str,
         audit: Arc<PdfAuditFn>,
+        passwords: Arc<PdfPasswords>,
     ) -> Self {
         Self {
             registry,
             owner: owner.to_owned(),
             audit,
+            passwords,
         }
     }
 }
@@ -457,7 +491,9 @@ impl serux_agent::tools::PdfReader for AppPdfReader {
             .map_err(|e| PdfFail::Unavailable(e.to_string()))?;
 
         // Probe first: page count, and whether a password is needed.
-        let facts = serux_pdf::probe(pdfium, &path).map_err(|e| match e {
+        let kept = self.passwords.get(token);
+        let password = kept.as_deref().map(String::as_str);
+        let facts = serux_pdf::probe_with(pdfium, &path, password).map_err(|e| match e {
             serux_pdf::PdfError::Encrypted => PdfFail::Encrypted,
             serux_pdf::PdfError::Unavailable(msg) => PdfFail::Unavailable(msg),
             other => PdfFail::Corrupted(other.to_string()),
@@ -470,13 +506,14 @@ impl serux_agent::tools::PdfReader for AppPdfReader {
             .resolve(facts.pages)
             .map_err(|e| PdfFail::BadRange(e.to_string()))?;
 
-        let result =
-            serux_pdf::engine::read_pages(pdfium, &path, None, &resolved).map_err(|e| match e {
+        let result = serux_pdf::engine::read_pages(pdfium, &path, password, &resolved).map_err(
+            |e| match e {
                 serux_pdf::engine::PdfError::Encrypted => PdfFail::Encrypted,
                 serux_pdf::engine::PdfError::TimedOut => PdfFail::TimedOut,
                 serux_pdf::engine::PdfError::Unavailable(msg) => PdfFail::Unavailable(msg),
                 other => PdfFail::Corrupted(other.to_string()),
-            })?;
+            },
+        )?;
 
         Ok(PdfReadResult {
             pages: result
@@ -493,6 +530,96 @@ impl serux_agent::tools::PdfReader for AppPdfReader {
             next: result.next,
             text_bytes: result.text_bytes,
         })
+    }
+
+    fn render_pages(
+        &self,
+        token: &str,
+        pages: Option<&str>,
+    ) -> Result<Vec<serux_agent::tools::PdfPageImage>, serux_agent::tools::PdfFail> {
+        use serux_agent::tools::{PdfFail, PdfPageImage};
+        use serux_pdf::pages::PageRange;
+
+        let path = self
+            .registry
+            .pdf_path(token, &self.owner)
+            .map_err(|_| PdfFail::Gone)?;
+        let range = match pages {
+            Some(s) => PageRange::parse(s).map_err(|e| PdfFail::BadRange(e.to_string()))?,
+            None => PageRange::first_pages(),
+        };
+        let pdfium = serux_pdf::engine::ensure_loaded(&dll_resource_path(), PDFIUM_HASH)
+            .map_err(|e| PdfFail::Unavailable(e.to_string()))?;
+        let kept = self.passwords.get(token);
+        let password = kept.as_deref().map(String::as_str);
+        let facts = serux_pdf::probe_with(pdfium, &path, password).map_err(|e| match e {
+            serux_pdf::PdfError::Encrypted => PdfFail::Encrypted,
+            serux_pdf::PdfError::Unavailable(msg) => PdfFail::Unavailable(msg),
+            other => PdfFail::Corrupted(other.to_string()),
+        })?;
+        if facts.encrypted {
+            return Err(PdfFail::Encrypted);
+        }
+        let resolved = range
+            .resolve(facts.pages)
+            .map_err(|e| PdfFail::BadRange(e.to_string()))?;
+        let numbers: Vec<u32> = resolved.iter().collect();
+        let drawn = serux_pdf::engine::render_pages(pdfium, &path, password, &numbers)
+            .map_err(|e| PdfFail::Corrupted(e.to_string()))?;
+        // The pixels stay in memory: they become wire blocks here and go nowhere else.
+        Ok(drawn
+            .into_iter()
+            .filter_map(|p| {
+                let png = p.png?;
+                let (info, data) = serux_store::attach_image::page_image(token, p.page, &png)?;
+                // Held for the card's thumbnail; let go when the card is answered.
+                self.registry
+                    .hold_page_image(&info, png.clone(), &self.owner);
+                Some(PdfPageImage {
+                    page: p.page,
+                    image: serux_llm::ImageBlock {
+                        id: info.token.clone(),
+                        name: info.name.clone(),
+                        media_type: info.media_type.to_owned(),
+                        bytes: info.bytes,
+                        sha256: info.sha256.clone(),
+                        tokens: info.tokens(),
+                        data: Arc::from(data),
+                    },
+                })
+            })
+            .collect())
+    }
+
+    fn needs_password(&self, token: &str) -> bool {
+        let Ok(path) = self.registry.pdf_path(token, &self.owner) else {
+            return false;
+        };
+        let Ok(pdfium) = serux_pdf::engine::ensure_loaded(&dll_resource_path(), PDFIUM_HASH) else {
+            return false;
+        };
+        let kept = self.passwords.get(token);
+        let password = kept.as_deref().map(String::as_str);
+        serux_pdf::probe_with(pdfium, &path, password).is_ok_and(|f| f.encrypted)
+    }
+
+    fn unlock(&self, token: &str, password: &serux_agent::web::ask::PdfPassword) -> bool {
+        let Ok(path) = self.registry.pdf_path(token, &self.owner) else {
+            return false;
+        };
+        let Ok(pdfium) = serux_pdf::engine::ensure_loaded(&dll_resource_path(), PDFIUM_HASH) else {
+            return false;
+        };
+        let opened = serux_pdf::probe_with(pdfium, &path, Some(password.expose()))
+            .is_ok_and(|f| !f.encrypted);
+        if opened {
+            self.passwords.keep(token, password.expose());
+        }
+        opened
+    }
+
+    fn release_pages(&self, token: &str) {
+        self.registry.forget_page_images(token, &self.owner);
     }
 
     fn file_hash(&self, token: &str) -> Option<String> {

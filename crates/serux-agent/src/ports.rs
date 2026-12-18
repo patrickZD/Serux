@@ -33,6 +33,8 @@ pub struct TurnCtx {
     /// The message of this turn quotes a local terminal (DESIGN.md 4.17.4). The
     /// app then also redacts every saved device password (ADR-0050 S8).
     pub quotes: bool,
+    /// The model of this turn takes images (ADR-0063 I3).
+    pub vision: bool,
 }
 
 /// Why a request must not go out.
@@ -72,6 +74,15 @@ pub trait TurnPort: Send + Sync {
     /// nothing is sent (RL-10, ADR-0063 I5).
     fn audit_images(&self, _images: &[serux_llm::ImageBlock]) -> Result<(), Refusal> {
         Ok(())
+    }
+    /// The page images the person confirmed for `call_id` went into the history
+    /// (ADR-0070 G3). The record keeps each page's name and hash, never the pixels,
+    /// so a resumed conversation can say an image was there. A failure only warns.
+    fn record_pdf_images(&self, _call_id: &str, _images: &[serux_llm::ImageBlock]) {}
+    /// The model of this turn takes images (ADR-0063 I3). `read_pdf` with
+    /// `render` draws nothing and asks nothing when it does not (ADR-0070 G3).
+    fn vision(&self) -> bool {
+        false
     }
     /// The `in` line. A failure only warns.
     /// Returns the `seq` the line got, when it was written.
@@ -204,6 +215,42 @@ pub enum Protocol {
     OpenAi,
 }
 
+impl Protocol {
+    /// The most tokens one answer may have (DESIGN.md 4.9.1). Anthropic models take far
+    /// more than this. OpenAI-compatible services differ and several refuse a request
+    /// above 8192 (DeepSeek chat, for one), so they keep the older value.
+    pub fn max_output_tokens(self) -> u32 {
+        match self {
+            Protocol::Anthropic => 16_384,
+            Protocol::OpenAi => 8_192,
+        }
+    }
+
+    /// The endpoint's own `max_output_tokens` when it sets one, else the default above.
+    pub fn output_limit(self, endpoint_limit: Option<u32>) -> u32 {
+        endpoint_limit.unwrap_or_else(|| self.max_output_tokens())
+    }
+}
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::Protocol;
+
+    #[test]
+    fn an_anthropic_answer_may_be_longer_than_an_openai_compatible_one() {
+        assert_eq!(Protocol::Anthropic.max_output_tokens(), 16_384);
+        assert_eq!(Protocol::OpenAi.max_output_tokens(), 8_192);
+    }
+
+    #[test]
+    fn an_endpoint_that_sets_its_own_limit_overrides_the_default_on_either_protocol() {
+        assert_eq!(Protocol::OpenAi.output_limit(Some(32_000)), 32_000);
+        assert_eq!(Protocol::Anthropic.output_limit(Some(4_096)), 4_096);
+        assert_eq!(Protocol::OpenAi.output_limit(None), 8_192);
+        assert_eq!(Protocol::Anthropic.output_limit(None), 16_384);
+    }
+}
+
 /// An endpoint ready to use: its adapter and what the adapter needs per request.
 #[derive(Clone)]
 pub struct Resolved {
@@ -221,6 +268,8 @@ pub struct Resolved {
     pub web_tools: bool,
     /// The model takes images (ADR-0063 I3).
     pub vision: bool,
+    /// The endpoint's own limit of tokens for one answer; `None` uses the protocol's default.
+    pub max_output_tokens: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

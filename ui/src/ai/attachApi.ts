@@ -12,7 +12,7 @@ export interface AttachedFile {
   /** The token Rust gave the file. */
   id: string;
   /** An image has no lines and no head; its pixels come from `AttachApi.image`. */
-  kind: "file" | "image";
+  kind: "file" | "image" | "pdf";
   /** Only for an image. */
   mediaType?: string;
   /** The base name. */

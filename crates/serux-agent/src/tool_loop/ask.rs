@@ -25,6 +25,7 @@ pub(super) async fn ask_user(ctx: &Ctx<'_>, call_id: &str, call: AskUser) -> Out
         subject: String::new(),
         detail: None,
         questions: call.questions,
+        images: Vec::new(),
     };
     ctx.shared.turn_step(
         ctx.gen,

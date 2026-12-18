@@ -36,6 +36,7 @@ use crate::web::text as web_text;
 use crate::web::{AuditFailed, WebEnv, WebEventKind};
 
 mod ask;
+mod pdf;
 
 /// Result for a call made in a conversation that has no device.
 pub(crate) const NO_DEVICE_TEXT: &str =
@@ -271,6 +272,17 @@ pub(crate) async fn run_pending(
                 let outcome = ask::ask_user(&ctx, &call_id, call).await;
                 finish(shared, gen, port, call_id, outcome);
             }
+            // A PDF read that may draw its pages waits for the person mid-turn,
+            // so it runs here and not in a spawned task (ADR-0070 G3).
+            Plan::Run(Run {
+                call_id,
+                work: Work::Read(ReadTool::ReadPdf(call)),
+                max_bytes,
+            }) => {
+                let ctx = Ctx { shared, gen, port };
+                let outcome = pdf::read_with_images(&ctx, &env, &call_id, call, max_bytes).await;
+                finish(shared, gen, port, call_id, outcome);
+            }
             Plan::Run(Run {
                 call_id,
                 work: Work::Exec(ExecTool::RequestUserAction(call)),
@@ -383,12 +395,14 @@ async fn ask(ctx: &Ctx<'_>, web: &WebEnv, call_id: &str, kind: &AskKind) -> WebA
             subject: web.settings().provider_name.clone(),
             detail: None,
             questions: Vec::new(),
+            images: Vec::new(),
         },
         AskKind::Domain { domain } => WebAsk {
             kind: WebAskKind::Domain,
             subject: domain.clone(),
             detail: None,
             questions: Vec::new(),
+            images: Vec::new(),
         },
     };
     let waiting = ctx.shared.open_ask(call_id, view.kind);
@@ -536,6 +550,7 @@ async fn user_action(ctx: &Ctx<'_>, call_id: &str, call: RequestUserAction) -> O
         subject: call.instruction,
         detail: Some(call.expected_observation),
         questions: Vec::new(),
+        images: Vec::new(),
     };
     ctx.shared.turn_step(
         ctx.gen,

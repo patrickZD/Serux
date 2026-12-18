@@ -34,6 +34,9 @@ export function ReferenceCard({
   if (card.image !== undefined) {
     return <ImageCard card={card} image={card.image} onRemove={onRemove} />;
   }
+  if (card.pdf !== undefined) {
+    return <PdfCard card={card} onRemove={onRemove} />;
+  }
   // An attached file has no record and no time (DESIGN.md 4.17.5).
   const fromRecord = card.file === undefined;
   return (
@@ -91,6 +94,27 @@ export function ReferenceCard({
           {card.lines.join("\n")}
         </pre>
       )}
+    </li>
+  );
+}
+
+/** The card of an attached PDF (ADR-0070): the name, a PDF label and Remove. Nothing else is written. */
+function PdfCard({ card, onRemove }: { card: Card; onRemove: (id: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <li className="srx-ref">
+      <div className="srx-ref__head">
+        <span className="srx-ref__src">{`${card.deviceName} · ${t("ref.pdfLabel")}`}</span>
+        <button
+          type="button"
+          className="srx-ref__icon"
+          title={t("ref.remove")}
+          aria-label={t("ref.remove")}
+          onClick={() => onRemove(card.id)}
+        >
+          <Icon name="close" size={12} />
+        </button>
+      </div>
     </li>
   );
 }

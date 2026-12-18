@@ -223,3 +223,91 @@ fn image_a_removed_image_is_gone() {
     reg.forget_image(&info.token, OWNER);
     assert_eq!(reg.image_data(&info.token, OWNER), Err(ReadError::Gone));
 }
+
+#[test]
+fn page_image_names_the_page_and_counts_what_the_bytes_say() {
+    let bytes = png(1275, 1650);
+
+    let (info, data) = page_image("pdf-a1", 3, &bytes).expect("a PNG");
+
+    assert_eq!(info.token, "pdf-a1-p3");
+    assert_eq!(info.name, "page-3.png");
+    assert_eq!(info.media_type, "image/png");
+    assert_eq!(info.bytes, bytes.len() as u64);
+    assert_eq!(info.sha256, sha256_hex(&bytes));
+    assert_eq!((info.width, info.height), (Some(1275), Some(1650)));
+    // The size sets the tokens, capped like any image.
+    assert_eq!(info.tokens(), IMAGE_TOKENS_MAX);
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+    assert_eq!(STANDARD.decode(data).expect("base64"), bytes);
+}
+
+#[test]
+fn page_image_refuses_bytes_that_are_not_a_png() {
+    assert!(page_image("pdf-a1", 1, b"%PDF-1.7").is_none());
+    assert!(page_image("pdf-a1", 1, &[]).is_none());
+}
+
+#[test]
+fn held_page_image_is_readable_by_its_own_tab_only_and_forgotten_on_release() {
+    let reg = AttachRegistry::default();
+    let bytes = png(1275, 1650);
+    let (info, _) = page_image("pdf-a1", 2, &bytes).expect("a PNG");
+
+    reg.hold_page_image(&info, bytes.clone(), OWNER);
+
+    assert_eq!(
+        reg.image_data(&info.token, OWNER)
+            .expect("held")
+            .bytes
+            .as_ref(),
+        &bytes
+    );
+    // Another tab gets the same answer as for a token that does not exist.
+    assert!(reg.image_data(&info.token, "ssh:other").is_err());
+    reg.forget_image(&info.token, OWNER);
+    assert!(reg.image_data(&info.token, OWNER).is_err());
+}
+
+#[test]
+fn held_page_image_is_not_counted_as_a_file_the_person_attached() {
+    // It is memory only: no path, and nothing the attach limits count.
+    let reg = AttachRegistry::default();
+    let bytes = png(10, 10);
+    let (info, _) = page_image("pdf-a1", 1, &bytes).expect("a PNG");
+
+    reg.hold_page_image(&info, bytes, OWNER);
+
+    assert!(reg.info(&info.token, OWNER).is_err());
+}
+
+#[test]
+fn forgetting_the_pages_of_a_pdf_leaves_its_other_pages_and_other_images_alone() {
+    let reg = AttachRegistry::default();
+    let bytes = png(10, 10);
+    let hold = |pdf: &str, page: u32| {
+        let (info, _) = page_image(pdf, page, &bytes).expect("a PNG");
+        reg.hold_page_image(&info, bytes.clone(), OWNER);
+        info.token
+    };
+    let (a1, a2, b1) = (hold("pdf-a", 1), hold("pdf-a", 2), hold("pdf-b", 1));
+
+    reg.forget_page_images("pdf-a", OWNER);
+
+    assert!(reg.image_data(&a1, OWNER).is_err());
+    assert!(reg.image_data(&a2, OWNER).is_err());
+    assert!(reg.image_data(&b1, OWNER).is_ok());
+}
+
+#[test]
+fn forgetting_the_pages_of_a_pdf_of_another_tab_does_nothing() {
+    let reg = AttachRegistry::default();
+    let bytes = png(10, 10);
+    let (info, _) = page_image("pdf-a", 1, &bytes).expect("a PNG");
+    reg.hold_page_image(&info, bytes, OWNER);
+
+    reg.forget_page_images("pdf-a", "ssh:other");
+
+    assert!(reg.image_data(&info.token, OWNER).is_ok());
+}

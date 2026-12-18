@@ -190,6 +190,10 @@ fn finish(
     // DESIGN.md §4.9.18: extract suggested follow-ups from the last assistant text
     // before the turn ends, so the window gets them with the completed event.
     extract_suggestions(s, out);
+    // DESIGN.md 4.9.1: an answer cut by the output limit says so, so it is not read as finished.
+    if reason == StopReason::MaxTokens {
+        crate::reduce::notice(s, NoticeKind::OutputLimit, "", out);
+    }
 
     let body = EventBody::TurnCompleted {
         turn: s.turn,
@@ -315,6 +319,7 @@ fn tool_slot(s: &mut State, id: ItemId, call_id: &str) -> ToolSlot {
         name,
         input: parsed.unwrap_or(Value::Null),
         result: bad.then(|| (Redacted::fixed(BAD_INPUT), true)),
+        images: Vec::new(),
     }
 }
 

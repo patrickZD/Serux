@@ -28,7 +28,17 @@ pub fn probe(
     pdfium: &pdfium_render::prelude::Pdfium,
     path: &std::path::Path,
 ) -> Result<PdfFacts, PdfError> {
-    match pdfium.load_pdf_from_file(path, None) {
+    probe_with(pdfium, path, None)
+}
+
+/// Like [`probe`], with the password to try. A wrong or missing password on an
+/// encrypted file answers `encrypted: true` and no page count.
+pub fn probe_with(
+    pdfium: &pdfium_render::prelude::Pdfium,
+    path: &std::path::Path,
+    password: Option<&str>,
+) -> Result<PdfFacts, PdfError> {
+    match pdfium.load_pdf_from_file(path, password) {
         Ok(doc) => {
             let pages = doc.pages().len() as u32;
             Ok(PdfFacts {

@@ -144,6 +144,9 @@ pub struct ReadPdf {
     pub token: String,
     /// Page range string (e.g. "1-10", "5", "3-"), or `None` for the default.
     pub pages: Option<String>,
+    /// Also draw these pages as images for a vision model (DESIGN.md 4.17.6). The
+    /// person confirms them before any is sent.
+    pub render: bool,
 }
 
 /// A validated call. Built only by [`ReadTool::parse`].
@@ -220,6 +223,16 @@ pub struct PdfPageResult {
     pub status: &'static str,
 }
 
+/// One page drawn as an image, held in memory only (DESIGN.md 4.17.6). It is
+/// not redacted because an image cannot be; it goes out only after the person
+/// confirms it, and it never reaches a record or a log. `ImageBlock`'s `Debug`
+/// leaves the bytes out, so this one does too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdfPageImage {
+    pub page: u32,
+    pub image: serux_llm::ImageBlock,
+}
+
 /// Why a `read_pdf` call gives nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PdfFail {
@@ -252,6 +265,9 @@ pub struct PdfAuditFacts {
     pub ok: u32,
     pub no_text_layer: u32,
     pub extract_failed: u32,
+    /// The read asked for the pages as images. Whether any was sent is in
+    /// `attachment.sent`; this event is written before that is decided.
+    pub rendered: bool,
 }
 
 /// What `read_pdf` needs from the app: opening and reading the PDF bytes
@@ -261,11 +277,33 @@ pub trait PdfReader: Send + Sync + 'static {
     fn read_pdf(&self, token: &str, pages: Option<&str>) -> Result<PdfReadResult, PdfFail>;
     /// SHA-256 of the original file, for the audit event.
     fn file_hash(&self, token: &str) -> Option<String>;
+    /// The file is encrypted and no password has been accepted for it yet.
+    fn needs_password(&self, _token: &str) -> bool {
+        false
+    }
+    /// Try a password. `true` means the file now opens; the reader keeps it for
+    /// the rest of the turn only, never on disk (RL-03).
+    fn unlock(&self, _token: &str, _password: &crate::web::ask::PdfPassword) -> bool {
+        false
+    }
     /// Writes `pdf.read` before the text goes back (RL-10). `false` means the
     /// read is refused and no text reaches the model.
     fn audit(&self, _facts: &PdfAuditFacts) -> bool {
         true
     }
+    /// Draws the pages as PNGs for `read_pdf` with `render` (at most five). The
+    /// images stay in memory; the caller asks the person before any is sent.
+    /// A reader that cannot draw says so.
+    fn render_pages(
+        &self,
+        _token: &str,
+        _pages: Option<&str>,
+    ) -> Result<Vec<PdfPageImage>, PdfFail> {
+        Err(PdfFail::Unavailable("render is not supported".to_owned()))
+    }
+    /// Let go of the drawn pages of `token` once the person has answered the
+    /// card, whether they agreed or not. They are held in memory for it only.
+    fn release_pages(&self, _token: &str) {}
 }
 
 /// What a tool hands back. `text` is what the model sees.

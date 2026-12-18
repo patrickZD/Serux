@@ -9,12 +9,18 @@ import { actionState, isAction, type ActionState } from "./actionStatus";
 import type { WebAnswer } from "./api";
 import type { QuestionReply } from "./question";
 import { headAndTail } from "./headAndTail";
+import { ImagePreview, ImageThumb } from "./ImageThumb";
 import { STEP_ICON, canOpen, isMuted, rowPhase, stepKind, stepLabel, stepMeta, type RowPhase, type ToolItem } from "./steps";
 import { userReplyOf } from "./userAction";
 import { searchHits } from "./webTool";
 
 /** The most the person can add to a reply; the backend passes on the same many characters. */
 const MAX_REPLY_CHARS = 2000;
+/** What a resumed conversation hands the model for a PDF read (`PDF_NOT_KEPT` in the backend). */
+const PDF_NOT_KEPT = "[A PDF was read here. The text was not saved.]";
+/** The same, when the pages were also sent as images (`PDF_IMAGES_NOT_KEPT` in the backend). */
+const PDF_IMAGES_NOT_KEPT =
+  "[A PDF was read here. The text was not saved.] [Pages of it were sent as images. They were not saved.]";
 
 /**
  * What a `request_user_action` asks the person to do (mockup figure 15): what to
@@ -100,6 +106,7 @@ function UserActionReply({ item }: { item: ToolItem }) {
 export function StepAsk({ item, onAnswer }: { item: ToolItem; onAnswer: (callId: string, answer: WebAnswer) => void }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(false);
+  const [large, setLarge] = useState<{ page: number; id: string } | null>(null);
   const ask = item.ask;
   if (ask === undefined) {
     return null;
@@ -109,7 +116,13 @@ export function StepAsk({ item, onAnswer }: { item: ToolItem; onAnswer: (callId:
     onAnswer(item.callId, value);
   };
   const first = ask.kind === "first_use";
-  const question = first ? t("ai.web.ask.firstUse", { name: ask.subject }) : t("ai.web.ask.domain", { domain: ask.subject });
+  const pages = ask.kind === "pdf_images";
+  const question = pages
+    ? t(ask.subject.includes("-") ? "ai.web.ask.pdfImagesMany" : "ai.web.ask.pdfImagesOne", { pages: ask.subject })
+    : first
+      ? t("ai.web.ask.firstUse", { name: ask.subject })
+      : t("ai.web.ask.domain", { domain: ask.subject });
+  const yes = first || pages;
   const button = (value: WebAnswer, key: string, main = false) => (
     <button type="button" className={main ? "srx-ai__stp-btn srx-ai__stp-btn--main" : "srx-ai__stp-btn"} disabled={sent} onClick={() => answer(value)}>
       {t(key)}
@@ -118,12 +131,106 @@ export function StepAsk({ item, onAnswer }: { item: ToolItem; onAnswer: (callId:
   return (
     <div className="srx-ai__stp-ask" role="group" aria-label={question}>
       <p className="srx-ai__stp-q">{question}</p>
+      {pages && ask.images !== undefined && ask.images.length > 0 && (
+        <ul className="srx-ai__stp-pages" aria-label={t("ai.web.ask.pdfImagesList")}>
+          {ask.images.map((image) => {
+            const name = t("ai.web.ask.pageName", { page: image.page });
+            return (
+              <li key={image.id}>
+                <ImageThumb id={image.id} name={name} mediaType="image/png" onOpen={() => setLarge(image)} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="srx-ai__stp-acts">
-        {first ? button("allow", "ai.web.ask.allow", true) : button("allow_once", "ai.web.ask.once", true)}
-        {!first && button("allow_domain", "ai.web.ask.always")}
-        {button("deny", "ai.web.ask.deny")}
+        {yes ? button("allow", pages ? "ai.web.ask.sendPages" : "ai.web.ask.allow", true) : button("allow_once", "ai.web.ask.once", true)}
+        {!yes && button("allow_domain", "ai.web.ask.always")}
+        {button("deny", pages ? "ai.web.ask.dontSend" : "ai.web.ask.deny")}
       </div>
+      {large !== null && (
+        <ImagePreview
+          id={large.id}
+          name={t("ai.web.ask.pageName", { page: large.page })}
+          mediaType="image/png"
+          onClose={() => setLarge(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * The password card of an encrypted PDF (DESIGN.md 4.17.6, AC-231): a line and a
+ * hidden box. The typed text lives only in the input element, never in React
+ * state: it is read on submit, the box is cleared, then it is handed over once
+ * (RL-03, RL-15). A wrong earlier password is said in a line; nothing else.
+ */
+function PdfPasswordCard({
+  item,
+  onAnswer,
+}: {
+  item: ToolItem;
+  onAnswer: (callId: string, password: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const field = useRef<HTMLInputElement>(null);
+  const [sent, setSent] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+  const wrong = item.ask?.detail !== undefined;
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const box = field.current;
+    if (sent || box === null || box.value === "") {
+      return;
+    }
+    const password = box.value;
+    box.value = "";
+    setSent(true);
+    onAnswer(item.callId, password);
+  };
+  const cancel = () => {
+    if (field.current !== null) {
+      field.current.value = "";
+    }
+    if (!sent) {
+      setSent(true);
+      onAnswer(item.callId, null);
+    }
+  };
+  return (
+    <form className="srx-ai__ua" role="group" aria-label={t("ai.web.ask.pdfPassword")} onSubmit={submit} noValidate>
+      <p className="srx-ai__ua-ins">{t("ai.web.ask.pdfPassword")}</p>
+      {wrong && <p className="srx-ai__ua-exp">{t("ai.web.ask.pdfPasswordWrong")}</p>}
+      <input
+        id={id}
+        ref={field}
+        type="password"
+        className="srx-ai__ua-in"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        disabled={sent}
+        aria-label={t("ai.web.ask.pdfPasswordLabel")}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            cancel();
+          }
+        }}
+      />
+      <div className="srx-ai__stp-acts">
+        <button type="submit" className="srx-ai__stp-btn srx-ai__stp-btn--main" disabled={sent}>
+          {t("ai.web.ask.pdfPasswordOk")}
+        </button>
+        <button type="button" className="srx-ai__stp-btn" disabled={sent} onClick={cancel}>
+          {t("ai.web.ask.pdfPasswordCancel")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -139,6 +246,13 @@ function StepBody({ item, id }: { item: ToolItem; id: string }) {
           </li>
         ))}
       </ul>
+    );
+  }
+  if (item.name === "read_pdf" && (item.result === PDF_NOT_KEPT || item.result === PDF_IMAGES_NOT_KEPT)) {
+    return (
+      <div id={id} className="srx-ai__stp-body">
+        <pre>{t(item.result === PDF_NOT_KEPT ? "ai.tool.pdfNotKept" : "ai.tool.pdfImagesNotKept")}</pre>
+      </div>
     );
   }
   const shown = headAndTail(item.result ?? "");
@@ -198,6 +312,8 @@ export interface ToolCardProps {
   /** Ends the whole turn, as the Stop button under the box and `Esc` do (RL-05). */
   onStop?: () => void;
   onAnswerWeb?: (callId: string, answer: WebAnswer) => void;
+  /** The password typed on a PDF's card; `null` cancels. */
+  onAnswerPdfPassword?: (callId: string, password: string | null) => void;
   onAnswerUserAction?: (callId: string, done: boolean, text: string) => void;
   /** The reply to an `ask_user` card. `false` means it was not accepted and the card stays. */
   onAnswerQuestion?: (callId: string, reply: QuestionReply) => Promise<boolean>;
@@ -225,6 +341,7 @@ export const ToolCard = memo(function ToolCard({
   live,
   onStop,
   onAnswerWeb,
+  onAnswerPdfPassword,
   onAnswerUserAction,
   onAnswerQuestion,
   model = null,
@@ -257,6 +374,13 @@ export const ToolCard = memo(function ToolCard({
     return (
       <div className="srx-ai__step" data-item={item.itemId}>
         <UserActionCard item={item} onAnswer={onAnswerUserAction ?? (() => {})} />
+      </div>
+    );
+  }
+  if (phase === "asking" && item.ask?.kind === "pdf_password") {
+    return (
+      <div className="srx-ai__step" data-item={item.itemId}>
+        <PdfPasswordCard item={item} onAnswer={onAnswerPdfPassword ?? (() => {})} />
       </div>
     );
   }

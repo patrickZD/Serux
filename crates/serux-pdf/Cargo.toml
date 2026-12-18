@@ -9,3 +9,6 @@ publish = false
 # Default features keep `image` 0.25 and `thread_safe`; the spike measured this setup.
 pdfium-render = "=0.9.7"
 sha2 = "=0.10.9"
+# Already built through `pdfium-render`; declared here only to turn on PNG encoding for the
+# rendered pages (ADR-0070 G3). Approved by the maintainer 2026-12-16.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }

@@ -35,6 +35,8 @@ struct FakePdf {
     outcome: Result<PdfReadResult, PdfFail>,
     audit_ok: bool,
     audited: std::sync::atomic::AtomicUsize,
+    /// What the last `audit` was given.
+    last: std::sync::Mutex<Option<PdfAuditFacts>>,
 }
 
 impl PdfReader for FakePdf {
@@ -47,9 +49,10 @@ impl PdfReader for FakePdf {
     fn file_hash(&self, _token: &str) -> Option<String> {
         Some("00".repeat(32))
     }
-    fn audit(&self, _facts: &PdfAuditFacts) -> bool {
+    fn audit(&self, facts: &PdfAuditFacts) -> bool {
         self.audited
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self.last.lock().expect("no panic while held") = Some(facts.clone());
         self.audit_ok
     }
 }
@@ -84,11 +87,26 @@ fn env_with_audit(
     outcome: Result<PdfReadResult, PdfFail>,
     audit_ok: bool,
 ) -> (ToolEnv, FaultSwitch) {
+    let (env, fault, _) = env_with_fake(outcome, audit_ok);
+    (env, fault)
+}
+
+/// Like `env_with_audit`, and hands back the fake so a test can read what it kept.
+fn env_with_fake(
+    outcome: Result<PdfReadResult, PdfFail>,
+    audit_ok: bool,
+) -> (ToolEnv, FaultSwitch, Arc<FakePdf>) {
     let fault = FaultSwitch::new();
     let secrets = vec![Zeroizing::new(FAKE_SECRET.to_owned())];
     let redactor = TextRedactor::new(secrets, RedactorConfig::default(), CustomMap::new())
         .expect("redactor")
         .with_fault(fault.clone());
+    let fake = Arc::new(FakePdf {
+        outcome,
+        audit_ok,
+        audited: std::sync::atomic::AtomicUsize::new(0),
+        last: std::sync::Mutex::new(None),
+    });
     let env = ToolEnv {
         device: String::new(),
         reader: Arc::new(NoTerminal),
@@ -96,13 +114,41 @@ fn env_with_audit(
         cancel: Arc::new(AtomicBool::new(false)),
         actions: None,
         attachments: None,
-        pdf_reader: Some(Arc::new(FakePdf {
-            outcome,
-            audit_ok,
-            audited: std::sync::atomic::AtomicUsize::new(0),
-        })),
+        pdf_reader: Some(fake.clone()),
     };
-    (env, fault)
+    (env, fault, fake)
+}
+
+#[test]
+fn render_a_reader_without_rendering_refuses_and_draws_nothing() {
+    let (env, _) = env_with(result_of(vec![page(1, "a")], None));
+    let reader = env.pdf_reader.as_ref().expect("reader");
+
+    let drawn = reader.render_pages(TOKEN, Some("1"));
+
+    assert!(matches!(drawn, Err(PdfFail::Unavailable(_))), "{drawn:?}");
+}
+
+#[test]
+fn render_a_page_image_never_prints_its_bytes() {
+    // Images never reach a log (DESIGN.md 4.17.5), and `Debug` ends up in logs.
+    let image = PdfPageImage {
+        page: 3,
+        image: serux_llm::ImageBlock {
+            id: "img-3".into(),
+            name: "p3.png".into(),
+            media_type: "image/png".into(),
+            bytes: 7,
+            sha256: "00".repeat(32),
+            tokens: 100,
+            data: "SECRETBASE64".into(),
+        },
+    };
+
+    let text = format!("{image:?}");
+
+    assert!(text.contains("page: 3"), "{text}");
+    assert!(!text.contains("SECRETBASE64"), "{text}");
 }
 
 fn result_of(pages: Vec<PdfPageResult>, next: Option<u32>) -> Result<PdfReadResult, PdfFail> {
@@ -135,6 +181,7 @@ fn read_pdf_a_blank_pages_value_means_the_default() {
         Ok(ReadTool::ReadPdf(ReadPdf {
             token: TOKEN.to_owned(),
             pages: None,
+            render: false,
         }))
     );
 }
@@ -268,6 +315,7 @@ fn read_pdf_the_audit_is_written_before_any_text_goes_back() {
         ok: 1,
         no_text_layer: 0,
         extract_failed: 0,
+        rendered: false,
     }));
 }
 
@@ -279,4 +327,55 @@ fn read_pdf_a_failed_audit_refuses_the_read() {
 
     assert!(out.is_error);
     assert!(!out.text.contains("alpha"), "{}", out.text);
+}
+
+// ---- render (T192 step 5, DESIGN.md 4.17.6) ----------------------------------------
+
+/// The facts the last audit got. The fake in `env_with` keeps them.
+fn audited_facts(outcome: Value) -> PdfAuditFacts {
+    let (env, _, fake) = env_with_fake(result_of(vec![page(1, "alpha")], None), true);
+    let out = run(&env, outcome, 64 * 1024);
+    assert!(!out.is_error, "{}", out.text);
+    let facts = fake.last.lock().expect("no panic while held").clone();
+    facts.expect("an audit was written")
+}
+
+#[test]
+fn read_pdf_the_audit_says_whether_the_read_asked_for_pages_as_images() {
+    assert!(!audited_facts(json!({"token": TOKEN})).rendered);
+    assert!(audited_facts(json!({"token": TOKEN, "render": true})).rendered);
+}
+
+fn parsed_pdf(input: Value) -> Result<ReadPdf, ArgError> {
+    match ReadTool::parse("read_pdf", &input)? {
+        ReadTool::ReadPdf(call) => Ok(call),
+        other => panic!("not a read_pdf call: {other:?}"),
+    }
+}
+
+#[test]
+fn read_pdf_render_is_off_unless_asked_for() {
+    assert!(!parsed_pdf(json!({"token": TOKEN})).unwrap().render);
+    assert!(
+        !parsed_pdf(json!({"token": TOKEN, "render": false}))
+            .unwrap()
+            .render
+    );
+    assert!(
+        parsed_pdf(json!({"token": TOKEN, "render": true}))
+            .unwrap()
+            .render
+    );
+}
+
+#[test]
+fn read_pdf_render_must_be_a_boolean_and_a_blank_one_means_no() {
+    assert!(parsed_pdf(json!({"token": TOKEN, "render": "yes"})).is_err());
+    assert!(parsed_pdf(json!({"token": TOKEN, "render": 1})).is_err());
+    // A model that fills every field sends null for the one it does not need.
+    assert!(
+        !parsed_pdf(json!({"token": TOKEN, "render": null}))
+            .unwrap()
+            .render
+    );
 }

@@ -283,6 +283,7 @@ impl Providers for Arc<Rig> {
             tools: false,
             web_tools: false,
             vision: self.flags.vision.load(Ordering::SeqCst),
+            max_output_tokens: None,
         })
     }
 }

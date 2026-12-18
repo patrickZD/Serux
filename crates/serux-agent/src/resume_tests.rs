@@ -681,6 +681,124 @@ fn resume_rebuild_an_image_placeholder_is_one_fixed_sentence_and_no_pixels() {
     }
 }
 
+#[test]
+fn resume_rebuild_a_stored_pdf_result_is_one_fixed_sentence_and_no_text() {
+    let call = chat_line(
+        1,
+        "in",
+        json!({"role": "assistant", "content": [
+            {"type": "tool_use", "id": "p1", "name": "read_pdf", "input": {"token": "pdf-a1"}}]}),
+    );
+    let stored = chat_line(
+        2,
+        "tool",
+        json!({
+            "call_id": "p1",
+            "content": crate::resume::PDF_NOT_KEPT,
+            "is_error": false,
+            "kind": "pdf_text",
+            "sha256": "ab",
+            "pages": "1-2",
+            "bytes": 4096,
+        }),
+    );
+    let l = [user_line(0, "read it"), call, stored, answer_line(3)];
+
+    let r = rebuilt(&l);
+
+    let results: Vec<&str> = r
+        .history
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .filter_map(|b| match b {
+            ContentBlock::ToolResult { content, .. } => Some(content.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results, [crate::resume::PDF_NOT_KEPT]);
+}
+
+fn pdf_images_note(seq: u64, call_id: &str) -> String {
+    chat_line(
+        seq,
+        "note",
+        json!({"what": "pdf_page_image", "call_id": call_id, "pages": [
+            {"name": "page-2.png", "sha256": "ab", "bytes": 42}]}),
+    )
+}
+
+fn pdf_result_line(seq: u64) -> String {
+    chat_line(
+        seq,
+        "tool",
+        json!({"call_id": "p1", "content": crate::resume::PDF_NOT_KEPT, "is_error": false,
+               "kind": "pdf_text", "sha256": "ab", "pages": "2", "bytes": 10}),
+    )
+}
+
+fn pdf_call_line(seq: u64) -> String {
+    chat_line(
+        seq,
+        "in",
+        json!({"role": "assistant", "content": [
+            {"type": "tool_use", "id": "p1", "name": "read_pdf",
+             "input": {"token": "pdf-a1", "render": true}}]}),
+    )
+}
+
+#[test]
+fn resume_rebuild_page_images_of_a_pdf_read_are_one_fixed_sentence_and_no_pixels() {
+    let l = [
+        user_line(0, "read it"),
+        pdf_call_line(1),
+        pdf_images_note(2, "p1"),
+        pdf_result_line(3),
+        answer_line(4),
+    ];
+
+    let r = rebuilt(&l);
+
+    let results: Vec<&str> = r
+        .history
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .filter_map(|b| match b {
+            ContentBlock::ToolResult { content, .. } => Some(content.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results, [crate::resume::PDF_IMAGES_NOT_KEPT]);
+    let images = r
+        .history
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .filter(|b| matches!(b, ContentBlock::Image(_)))
+        .count();
+    assert_eq!(images, 0);
+}
+
+#[test]
+fn resume_rebuild_a_pdf_read_without_images_keeps_the_one_sentence() {
+    let l = [
+        user_line(0, "read it"),
+        pdf_call_line(1),
+        pdf_result_line(2),
+        answer_line(3),
+    ];
+
+    let r = rebuilt(&l);
+
+    let first = r
+        .history
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .find_map(|b| match b {
+            ContentBlock::ToolResult { content, .. } => Some(content.as_str().to_owned()),
+            _ => None,
+        });
+    assert_eq!(first.as_deref(), Some(crate::resume::PDF_NOT_KEPT));
+}
+
 // Answer feedback rows (T159, DESIGN.md 4.13.4): their own `kind`, never part of the model's history.
 
 fn user_out(seq: u64, text: &str) -> String {

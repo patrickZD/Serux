@@ -193,6 +193,12 @@ pub enum TurnStep {
     WebAnswered {
         call_id: String,
     },
+    /// Page images the person confirmed for a call (ADR-0070 G3). They join the
+    /// message of the results; sent before the call's `ToolDone`.
+    ToolImages {
+        call_id: String,
+        images: Vec<serux_llm::ImageBlock>,
+    },
     ToolDone {
         call_id: String,
         content: Redacted,
@@ -237,6 +243,8 @@ pub struct ToolSlot {
     pub name: String,
     pub input: serde_json::Value,
     pub result: Option<(Redacted, bool)>,
+    /// Images confirmed for this call; they follow the results in the same message.
+    pub images: Vec<serux_llm::ImageBlock>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -350,6 +350,23 @@ fn reduce_max_tokens_completes_with_the_reason() {
 }
 
 #[test]
+fn reduce_max_tokens_leaves_a_notice_after_the_cut_off_answer() {
+    let mut s = streaming();
+    text(&mut s, "cut");
+    stop(&mut s, StopReason::MaxTokens, 5);
+    assert_eq!(last_notice(&s), Some(NoticeKind::OutputLimit));
+    assert_eq!(s.phase(), Phase::Idle);
+}
+
+#[test]
+fn reduce_an_answer_that_ended_normally_has_no_output_limit_notice() {
+    let mut s = streaming();
+    text(&mut s, "done");
+    stop(&mut s, StopReason::EndTurn, 5);
+    assert_eq!(last_notice(&s), None);
+}
+
+#[test]
 fn reduce_stop_ends_the_turn_in_every_active_phase() {
     for prep in [0, 1, 2] {
         let mut s = State::new("thor-a");

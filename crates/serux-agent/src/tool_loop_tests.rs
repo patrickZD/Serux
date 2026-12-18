@@ -211,6 +211,9 @@ impl WebAudit for Journal {
     }
 }
 
+/// One `record_pdf_images` call: the call id and each page's name and hash.
+type PdfImagesRecord = (String, Vec<(String, String)>);
+
 struct Rig {
     journal: Arc<Journal>,
     decisions: Mutex<Vec<WebDecision>>,
@@ -242,6 +245,14 @@ struct Rig {
     /// How many times `load` was asked. A deferred switch reads nothing until
     /// the card has a result.
     loads: AtomicUsize,
+    /// The model takes images, and the PDF the turn can read (T192).
+    vision: AtomicBool,
+    pdf: Mutex<Option<Arc<dyn crate::tools::PdfReader>>>,
+    /// What `audit_images` was asked to write, and whether it can be written.
+    image_audits: Mutex<Vec<usize>>,
+    image_audit_ok: AtomicBool,
+    /// What `record_pdf_images` was asked to write: call id and (page, sha256).
+    pdf_images: Mutex<Vec<PdfImagesRecord>>,
 }
 
 /// Answers `run_command` from a script and notes what it was asked.
@@ -458,8 +469,29 @@ impl TurnPort for Port {
                 runner
             }),
             attachments: None,
-            pdf_reader: None,
+            pdf_reader: self.0.pdf.lock().unwrap().clone(),
         })
+    }
+    fn vision(&self) -> bool {
+        self.0.vision.load(Ordering::SeqCst)
+    }
+    fn record_pdf_images(&self, call_id: &str, images: &[serux_llm::ImageBlock]) {
+        let pages = images
+            .iter()
+            .map(|i| (i.name.clone(), i.sha256.clone()))
+            .collect();
+        self.0
+            .pdf_images
+            .lock()
+            .unwrap()
+            .push((call_id.to_owned(), pages));
+    }
+    fn audit_images(&self, images: &[serux_llm::ImageBlock]) -> Result<(), Refusal> {
+        if !self.0.image_audit_ok.load(Ordering::SeqCst) {
+            return Err(Refusal::Audit);
+        }
+        self.0.image_audits.lock().unwrap().push(images.len());
+        Ok(())
     }
 }
 
@@ -517,7 +549,8 @@ impl Providers for Arc<Rig> {
             idle_timeout: Duration::from_secs(5),
             tools: self.tools.load(Ordering::SeqCst),
             web_tools: self.web_tools.load(Ordering::SeqCst),
-            vision: false,
+            vision: self.vision.load(Ordering::SeqCst),
+            max_output_tokens: None,
         })
     }
 }
@@ -579,6 +612,11 @@ fn env_scoped(
         question_audit_ok: AtomicBool::new(true),
         live_record: AtomicBool::new(false),
         loads: AtomicUsize::new(0),
+        vision: AtomicBool::new(false),
+        pdf: Mutex::new(None),
+        image_audits: Mutex::new(Vec::new()),
+        image_audit_ok: AtomicBool::new(true),
+        pdf_images: Mutex::new(Vec::new()),
     });
     let conv = Conversation::with_scope(
         rt.handle().clone(),
@@ -1545,6 +1583,9 @@ mod ask;
 
 #[path = "tool_loop_todo_tests.rs"]
 mod todo;
+
+#[path = "tool_loop_pdf_tests.rs"]
+mod pdf;
 
 #[test]
 fn a_call_without_a_device_is_refused_with_a_code_and_the_reason() {

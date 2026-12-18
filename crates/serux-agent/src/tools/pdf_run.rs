@@ -11,7 +11,7 @@ use crate::prompt;
 
 /// Fixed results.
 const PDF_UNAVAILABLE: &str = "pdfium 不可用，无法读取 PDF。";
-const PDF_ENCRYPTED: &str = "该 PDF 已加密，需要口令。";
+const PDF_ENCRYPTED: &str = "该 PDF 已加密，需要密码。";
 const PDF_CORRUPTED: &str = "文件损坏或不是有效的 PDF。";
 const PDF_BAD_RANGE: &str = "页码范围无效。";
 const PDF_TIMED_OUT: &str = "读取超时。";
@@ -72,6 +72,7 @@ pub(super) fn read(call: &ReadPdf, env: &ToolEnv, budget: u64) -> ToolOutput {
         ok: ok_count,
         no_text_layer: no_text_count,
         extract_failed: fail_count,
+        rendered: call.render,
     };
     if !reader.audit(&facts) {
         return ToolOutput::error(PDF_AUDIT_FAIL);

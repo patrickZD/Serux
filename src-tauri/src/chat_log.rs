@@ -348,7 +348,7 @@ pub fn pdf_read(
             "ok": facts.ok,
             "no_text_layer": facts.no_text_layer,
             "extract_failed": facts.extract_failed,
-            "rendered": false,
+            "rendered": facts.rendered,
             "endpoint_id": ctx.endpoint_id,
             "model": ctx.model,
             "conversation_id": conversation,
@@ -454,6 +454,62 @@ pub fn record_response(
     sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets)
 }
 
+/// The stored form of a successful `read_pdf` result: facts about the text, not
+/// the text (DESIGN.md 4.17.6, AC-232). `None` for any other tool result.
+///
+/// Only a result that starts with the `<pdf_text` wrapper counts. Device output
+/// is wrapped in `<device_output>`, so text that merely contains the marker is
+/// not mistaken for a PDF read. `content` keeps one fixed sentence so resume
+/// and the model history read the line like any other result.
+pub fn pdf_placeholder(body: &Value) -> Option<Value> {
+    if body["is_error"].as_bool().unwrap_or(false) {
+        return None;
+    }
+    let content = body["content"].as_str()?;
+    let head = content.split_once('\n').map(|(h, _)| h)?;
+    if !head.starts_with("<pdf_text token=\"") {
+        return None;
+    }
+    let pages = head
+        .split_once("pages=\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map_or("", |(p, _)| p);
+    Some(json!({
+        "call_id": body["call_id"],
+        "content": serux_agent::resume::PDF_NOT_KEPT,
+        "is_error": false,
+        "kind": "pdf_text",
+        "sha256": serux_store::attach_image::sha256_hex(content.as_bytes()),
+        "pages": pages,
+        "bytes": content.len(),
+    }))
+}
+
+/// The `note` that says page images of a PDF read went to the model (DESIGN.md
+/// 4.17.6, AC-232). Each page is kept by name, hash and size, never by pixels, so a
+/// resumed conversation can say the pages were there. An older reader skips a note
+/// it does not know.
+pub fn pdf_page_images_note(call_id: &str, images: &[serux_llm::ImageBlock]) -> Value {
+    let pages: Vec<Value> = images
+        .iter()
+        .map(|i| json!({"name": i.name, "sha256": i.sha256, "bytes": i.bytes}))
+        .collect();
+    json!({"what": "pdf_page_image", "call_id": call_id, "pages": pages})
+}
+
+/// Write that note. A failure only warns.
+pub fn record_pdf_images(
+    sink: &dyn TurnSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    call_id: &str,
+    images: &[serux_llm::ImageBlock],
+) {
+    let body = pdf_page_images_note(call_id, images);
+    let record = ChatRecord::Note { body: &body };
+    let _ = sink.put_chat(ctx.device, &turn_of(ctx, now), &record, &[]);
+}
+
 /// The `tool` line of one result. A failure only warns.
 pub fn record_tool(
     sink: &dyn TurnSink,
@@ -462,7 +518,10 @@ pub fn record_tool(
     body: &Value,
     secrets: &[&str],
 ) {
-    let record = ChatRecord::Tool { body };
+    let kept = pdf_placeholder(body);
+    let record = ChatRecord::Tool {
+        body: kept.as_ref().unwrap_or(body),
+    };
     let _ = sink.put_chat(ctx.device, &turn_of(ctx, now), &record, secrets);
 }
 
@@ -1084,5 +1143,67 @@ mod tests {
 
         assert_eq!(names.len(), all.len());
         assert!(names.iter().all(|n| !n.is_empty()));
+    }
+
+    const PDF_RESULT: &str = "<pdf_text token=\"pdf-a1\" pages=\"3-5\" untrusted=\"true\">\n\
+        3 pages: 3 ok\nthe quick brown fox\n</pdf_text>";
+
+    #[test]
+    fn chat_log_a_pdf_result_is_stored_as_a_placeholder_without_its_text() {
+        let body = json!({"call_id": "t1", "content": PDF_RESULT, "is_error": false});
+
+        let stored = pdf_placeholder(&body).expect("a pdf result");
+
+        assert_eq!(stored["call_id"], "t1");
+        assert_eq!(stored["is_error"], false);
+        assert_eq!(stored["kind"], "pdf_text");
+        assert_eq!(stored["pages"], "3-5");
+        assert_eq!(stored["bytes"], PDF_RESULT.len());
+        assert_eq!(
+            stored["sha256"],
+            serux_store::attach_image::sha256_hex(PDF_RESULT.as_bytes())
+        );
+        assert!(!stored.to_string().contains("quick brown fox"));
+        // The model's history gets one fixed sentence, never the text.
+        assert_eq!(stored["content"], serux_agent::resume::PDF_NOT_KEPT);
+    }
+
+    #[test]
+    fn chat_log_page_images_are_noted_by_name_hash_and_size_and_never_by_pixels() {
+        let image = |n: u32| serux_llm::ImageBlock {
+            id: format!("pdf-a1-p{n}"),
+            name: format!("page-{n}.png"),
+            media_type: "image/png".into(),
+            bytes: 42,
+            sha256: "ab".repeat(32),
+            tokens: 100,
+            data: "SECRETPIXELS".into(),
+        };
+
+        let note = pdf_page_images_note("t1", &[image(2), image(3)]);
+
+        assert_eq!(note["what"], "pdf_page_image");
+        assert_eq!(note["call_id"], "t1");
+        assert_eq!(note["pages"].as_array().map(Vec::len), Some(2));
+        assert_eq!(note["pages"][0]["name"], "page-2.png");
+        assert_eq!(note["pages"][0]["sha256"], "ab".repeat(32));
+        assert_eq!(note["pages"][0]["bytes"], 42);
+        assert!(!note.to_string().contains("SECRETPIXELS"));
+    }
+
+    #[test]
+    fn chat_log_other_tool_results_and_pdf_errors_are_stored_unchanged() {
+        let plain = json!({"call_id": "t2", "content": "ok", "is_error": false});
+        let failed = json!({
+            "call_id": "t3",
+            "content": "<pdf_text token=\"x\" pages=\"1\">",
+            "is_error": true,
+        });
+        // A device that printed the marker is not a PDF read: only the start counts.
+        let echoed = json!({"call_id": "t4", "content": "x <pdf_text token=\"a\" pages=\"1\">", "is_error": false});
+
+        assert!(pdf_placeholder(&plain).is_none());
+        assert!(pdf_placeholder(&failed).is_none());
+        assert!(pdf_placeholder(&echoed).is_none());
     }
 }

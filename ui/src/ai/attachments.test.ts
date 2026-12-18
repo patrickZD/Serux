@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AttachedFile, AttachResult } from "./attachApi";
-import { fileCard, MAX_FILES, mergeFiles, PREVIEW_CHARS, PREVIEW_LINES } from "./attachments";
+import { fileCard, MAX_FILES, mergeFiles, pdfCard, PREVIEW_CHARS, PREVIEW_LINES } from "./attachments";
 import { sameCard, toRefs } from "./references";
 
 function file(name: string, size = 100, extra: Partial<AttachedFile> = {}): AttachedFile {
@@ -38,6 +38,46 @@ describe("a file card", () => {
     const again = fileCard({ ...file("a.log", 5), id: "other-token" });
     expect(sameCard(a, again)).toBe(true);
     expect(sameCard(a, fileCard(file("a.log", 6)))).toBe(false);
+  });
+});
+
+describe("a PDF card", () => {
+  const pdf = (name: string, size = 4096): AttachedFile => ({
+    id: `pdf-${name}-${size}`,
+    kind: "pdf",
+    name,
+    size,
+    lines: 0,
+    head: [],
+  });
+
+  it("has the name and size, no lines and no preview", () => {
+    const card = pdfCard(pdf("manual.pdf"));
+    expect(card.deviceName).toBe("manual.pdf");
+    expect(card.bytes).toBe(4096);
+    expect(card.lines).toEqual([]);
+    expect(card.pdf).toEqual({ id: "pdf-manual.pdf-4096" });
+    expect(card.file).toBeUndefined();
+  });
+
+  it("is sent as kind pdf with its token only", () => {
+    expect(toRefs([pdfCard(pdf("manual.pdf"))])).toEqual([{ kind: "pdf", id: "pdf-manual.pdf-4096" }]);
+  });
+
+  it("is the same card as another with the same name and size, and not as a text file", () => {
+    const a = pdfCard(pdf("a.pdf", 5));
+    expect(sameCard(a, pdfCard({ ...pdf("a.pdf", 5), id: "other" }))).toBe(true);
+    expect(sameCard(a, pdfCard(pdf("a.pdf", 6)))).toBe(false);
+    expect(sameCard(a, fileCard(file("a.pdf", 5)))).toBe(false);
+  });
+
+  it("is added once and counts with the files toward the limit", () => {
+    const once = mergeFiles([], result([pdf("a.pdf"), pdf("a.pdf")]));
+    expect(once.cards).toHaveLength(1);
+    const names = Array.from({ length: MAX_FILES }, (_, i) => file(`f${i}.log`));
+    const full = mergeFiles([], result([...names, pdf("x.pdf")]));
+    expect(full.cards).toHaveLength(MAX_FILES);
+    expect(full.notes).toEqual([{ kind: "too_many" }]);
   });
 });
 

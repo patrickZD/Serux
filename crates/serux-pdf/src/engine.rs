@@ -161,6 +161,74 @@ pub fn read_pages(
     })
 }
 
+/// The most pages one call renders (ADR-0070 G5).
+pub const MAX_RENDER_PAGES: usize = 5;
+
+/// One rendered page: a PNG, or `None` when this page could not be drawn in time.
+#[derive(Debug, Clone)]
+pub struct RenderedPage {
+    /// 1-based page number.
+    pub page: u32,
+    pub png: Option<Vec<u8>>,
+    /// The page took longer than [`RENDER_PAGE_BUDGET`] (`render_timed_out`).
+    pub timed_out: bool,
+}
+
+/// One page may take this long to draw (ADR-0070 G5).
+pub const RENDER_PAGE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Dots per inch of a rendered page (ADR-0070 G3).
+const RENDER_DPI: f32 = 150.0;
+
+/// PDF user space is 72 units to the inch.
+const POINTS_PER_INCH: f32 = 72.0;
+
+/// Draw the pages in `numbers` as PNG at 150 dpi, at most [`MAX_RENDER_PAGES`] of
+/// them. A page that is missing or fails to draw marks only itself. The pixels are
+/// returned to the caller and never written anywhere here (ADR-0070 G4).
+pub fn render_pages(
+    pdfium: &Pdfium,
+    path: &Path,
+    password: Option<&str>,
+    numbers: &[u32],
+) -> Result<Vec<RenderedPage>, PdfError> {
+    let doc = pdfium
+        .load_pdf_from_file(path, password)
+        .map_err(map_load_error)?;
+    let pages = doc.pages();
+    let mut out = Vec::new();
+    for &number in numbers.iter().take(MAX_RENDER_PAGES) {
+        let page = number
+            .checked_sub(1)
+            .and_then(|i| i32::try_from(i).ok())
+            .and_then(|i| pages.get(i).ok());
+        let started = std::time::Instant::now();
+        let png = page.and_then(|p| render_one(&p));
+        let timed_out = started.elapsed() > RENDER_PAGE_BUDGET;
+        out.push(RenderedPage {
+            page: number,
+            // A page that took too long is dropped: the person never confirms a late one.
+            png: if timed_out { None } else { png },
+            timed_out,
+        });
+    }
+    Ok(out)
+}
+
+fn render_one(page: &PdfPage<'_>) -> Option<Vec<u8>> {
+    let scale = RENDER_DPI / POINTS_PER_INCH;
+    let config = PdfRenderConfig::new()
+        .set_target_width((page.width().value * scale).round() as i32)
+        .set_maximum_height((page.height().value * scale).round() as i32);
+    let bitmap = page.render_with_config(&config).ok()?;
+    let image = bitmap.as_image().ok()?;
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .ok()?;
+    Some(png)
+}
+
 fn map_load_error(e: PdfiumError) -> PdfError {
     match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
@@ -364,6 +432,54 @@ mod tests {
         assert!(!result.pages[0].has_figure);
         assert!(result.pages[1].has_figure, "caption marks a figure page");
         assert_eq!(result.next, None);
+    }
+
+    const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    #[test]
+    fn a_page_renders_to_a_png_at_150_dpi() {
+        let Some(pdfium) = engine() else { return };
+        let path = write_temp("render-one.pdf", &make_pdf(&["Hello world"]));
+
+        let out = render_pages(pdfium, &path, None, &[1]).expect("render");
+
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].page, 1);
+        let png = out[0].png.as_ref().expect("rendered");
+        assert_eq!(&png[..8], &PNG_MAGIC);
+        // US Letter at 150 dpi is 1275 x 1650 pixels.
+        let width = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+        let height = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+        assert_eq!((width, height), (1275, 1650));
+    }
+
+    #[test]
+    fn at_most_five_pages_are_rendered_per_call() {
+        let Some(pdfium) = engine() else { return };
+        let path = write_temp(
+            "render-many.pdf",
+            &make_pdf(&["a", "b", "c", "d", "e", "f", "g"]),
+        );
+
+        let out = render_pages(pdfium, &path, None, &[1, 2, 3, 4, 5, 6, 7]).expect("render");
+
+        assert_eq!(out.len(), MAX_RENDER_PAGES);
+        assert_eq!(
+            out.iter().map(|p| p.page).collect::<Vec<_>>(),
+            [1, 2, 3, 4, 5]
+        );
+    }
+
+    #[test]
+    fn a_page_that_is_not_there_marks_only_itself() {
+        let Some(pdfium) = engine() else { return };
+        let path = write_temp("render-gone.pdf", &make_pdf(&["only page"]));
+
+        let out = render_pages(pdfium, &path, None, &[1, 9]).expect("render");
+
+        assert!(out[0].png.is_some());
+        assert!(out[1].png.is_none());
+        assert_eq!(out[1].page, 9);
     }
 
     #[test]

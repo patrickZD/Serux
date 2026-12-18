@@ -24,9 +24,6 @@ use crate::tool_loop;
 use crate::tools::tool_defs;
 use crate::web::schema::web_tool_defs;
 
-/// Output limit of one model answer.
-const MAX_OUTPUT_TOKENS: u32 = 8192;
-
 /// How many times a mid-stream network/timeout error is retried before failing
 /// the turn (DESIGN.md §4.9.10).
 const STREAM_MAX_RETRIES: u32 = 3;
@@ -256,6 +253,7 @@ fn turn_ctx(shared: &Shared, res: &Resolved, input: Option<&UserInput>) -> TurnC
         turn: g.state.turn(),
         prompt_version: PROMPT_VERSION,
         quotes,
+        vision: res.vision,
     }
 }
 
@@ -427,7 +425,7 @@ fn build_request(
         (true, false, ToolScope::InlineRun) => SYSTEM_PROMPT_INLINE_RUN_NO_WEB,
         (false, _, _) => SYSTEM_PROMPT,
     }));
-    req.max_tokens = MAX_OUTPUT_TOKENS;
+    req.max_tokens = res.protocol.output_limit(res.max_output_tokens);
     // The tool set is fixed (DESIGN.md 4.9.2); an analysis-only endpoint gets none.
     // The web tools come after the read tools, so a chat without them keeps the
     // same cached prefix (DESIGN.md 4.9.14).

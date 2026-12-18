@@ -80,6 +80,8 @@ pub enum NoticeKind {
     /// The person ran a suggested command with its "run" button (AC-44): `text` is the command,
     /// the exit code (empty when none was seen) and the time in milliseconds, joined by tabs.
     UserRun,
+    /// The answer stopped because it reached the output limit of one answer; it may end mid-sentence.
+    OutputLimit,
 }
 
 /// What the window shows and `chat.jsonl` records. Each has a stable `item_id`.

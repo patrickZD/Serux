@@ -102,3 +102,34 @@ describe("ReferenceCard for an attached file", () => {
     expect(text).not.toMatch(/Bytes|39845888|39,845,888/);
   });
 });
+
+// ADR-0070: an attached PDF card shows the name and Remove only. The text is read by the model
+// through `read_pdf`, so there are no lines, no size and no preview to show.
+describe("ReferenceCard for an attached PDF", () => {
+  const pdf = (): Card => ({
+    id: "pdf#tok1",
+    deviceName: "manual.pdf",
+    connection: "",
+    fromLine: 0,
+    count: 0,
+    fromTime: "",
+    toTime: "",
+    bytes: 2097152,
+    lines: [],
+    firstRow: "",
+    pdf: { id: "tok1" },
+  });
+
+  it("writes the name and a PDF label, with no lines, size, preview or jump", () => {
+    const on = setup(pdf());
+
+    const text = screen.getByRole("listitem").textContent ?? "";
+    expect(text).toContain("manual.pdf");
+    expect(text).toContain("PDF");
+    expect(text).not.toMatch(/lines|Bytes|2097152/);
+    expect(screen.queryByText("Preview")).toBeNull();
+    expect(screen.queryByText("Jump to terminal")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove reference" }));
+    expect(on.onRemove).toHaveBeenCalledWith("pdf#tok1");
+  });
+});

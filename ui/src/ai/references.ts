@@ -55,6 +55,11 @@ export interface ReferenceCard {
    * `deviceName` and the size `bytes`; the card shows the name, a thumbnail and Remove only.
    */
   image?: { id: string; mediaType: string };
+  /**
+   * Only for an attached PDF (ADR-0070): the token Rust gave it. The name is `deviceName` and the
+   * size `bytes`; the card shows the name, a PDF label and Remove only.
+   */
+  pdf?: { id: string };
 }
 
 /** One card per piece: a record card by its lines, a file by name+size, an image by name+size. */
@@ -62,6 +67,9 @@ export function sameCard(a: ReferenceCard, b: ReferenceCard): boolean {
   if (a.image !== undefined || b.image !== undefined) {
     // The same picture attached twice gets two tokens: name and size decide.
     return a.image !== undefined && b.image !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
+  }
+  if (a.pdf !== undefined || b.pdf !== undefined) {
+    return a.pdf !== undefined && b.pdf !== undefined && a.deviceName === b.deviceName && a.bytes === b.bytes;
   }
   if (a.file !== undefined || b.file !== undefined) {
     // A file is the same when name and size are (the same file attached twice gets two tokens).
@@ -303,9 +311,11 @@ export function toRefs(cards: readonly ReferenceCard[]): Reference[] {
   return cards.map((c) =>
     c.image !== undefined
       ? { kind: "image" as const, id: c.image.id }
-      : c.file !== undefined
-        ? { kind: "file" as const, id: c.file.id }
-        : {
+      : c.pdf !== undefined
+        ? { kind: "pdf" as const, id: c.pdf.id }
+        : c.file !== undefined
+          ? { kind: "file" as const, id: c.file.id }
+          : {
           ...(c.deviceId === undefined ? {} : { device: c.deviceId }),
           connection: c.connection,
           fromLine: c.fromLine,

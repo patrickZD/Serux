@@ -38,7 +38,9 @@ pub fn parse(name: &str, input: &Value) -> Result<ReadTool, ArgError> {
         }
         "search_attachment" => parse_search_attachment(&without_blank(fields, &["max_hits"]))
             .map(ReadTool::SearchAttachment),
-        "read_pdf" => parse_read_pdf(&without_blank(fields, &["pages"])).map(ReadTool::ReadPdf),
+        "read_pdf" => {
+            parse_read_pdf(&without_blank(fields, &["pages", "render"])).map(ReadTool::ReadPdf)
+        }
         _ => Err(ArgError("参数无效：没有这个工具".to_owned())),
     }
 }
@@ -91,7 +93,7 @@ fn parse_search_attachment(fields: &Map<String, Value>) -> Result<SearchAttachme
 const MAX_PAGES_CHARS: usize = 32;
 
 fn parse_read_pdf(fields: &Map<String, Value>) -> Result<ReadPdf, ArgError> {
-    only(fields, &["token", "pages"])?;
+    only(fields, &["token", "pages", "render"])?;
     let token = fields
         .get("token")
         .and_then(Value::as_str)
@@ -106,9 +108,15 @@ fn parse_read_pdf(fields: &Map<String, Value>) -> Result<ReadPdf, ArgError> {
         .and_then(Value::as_str)
         .filter(|p| !p.trim().is_empty() && p.chars().count() <= MAX_PAGES_CHARS)
         .map(|p| p.to_owned());
+    let render = match fields.get("render") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err(refuse("render", "true 或 false")),
+    };
     Ok(ReadPdf {
         token: token.to_owned(),
         pages,
+        render,
     })
 }
 

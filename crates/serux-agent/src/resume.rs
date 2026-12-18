@@ -184,6 +184,8 @@ struct Builder<'a> {
     answer_seqs: HashMap<u64, u64>,
     skills_told: std::collections::BTreeMap<String, String>,
     todos: Vec<crate::tools::TodoItem>,
+    /// Calls of `read_pdf` whose page images were sent (a `pdf_page_image` note).
+    pdf_images: std::collections::HashSet<String>,
 }
 
 impl<'a> Builder<'a> {
@@ -205,6 +207,7 @@ impl<'a> Builder<'a> {
             answer_seqs: HashMap::new(),
             skills_told: std::collections::BTreeMap::new(),
             todos: Vec::new(),
+            pdf_images: std::collections::HashSet::new(),
         }
     }
 
@@ -261,6 +264,10 @@ impl<'a> Builder<'a> {
             }
         } else if body["what"] == "user_run" {
             self.user_run(body)?;
+        } else if body["what"] == "pdf_page_image" {
+            if let Some(id) = body["call_id"].as_str() {
+                self.pdf_images.insert(id.to_owned());
+            }
         }
         Ok(())
     }
@@ -307,6 +314,15 @@ impl<'a> Builder<'a> {
 
 /// What the model reads where a stored message had an image (ADR-0063 I4).
 pub const IMAGE_NOT_KEPT: &str = "[An image was attached here. It was not saved.]";
+
+/// What the model reads where a stored `read_pdf` result was (DESIGN.md 4.17.6).
+/// The record keeps facts about the text, never the text.
+pub const PDF_NOT_KEPT: &str = "[A PDF was read here. The text was not saved.]";
+
+/// The same, for a read whose page images were also sent (ADR-0070 G3): the
+/// record keeps their names and hashes, never the pixels.
+pub const PDF_IMAGES_NOT_KEPT: &str =
+    "[A PDF was read here. The text was not saved.] [Pages of it were sent as images. They were not saved.]";
 
 impl Builder<'_> {
     /// `out` line: the new user message(s) of a request. A request that only
@@ -464,6 +480,9 @@ impl Builder<'_> {
         let mut done = Vec::new();
         for (id, at) in calls {
             let (content, is_error) = match self.results.remove(&id) {
+                Some((text, false)) if text == PDF_NOT_KEPT && self.pdf_images.contains(&id) => {
+                    (Redacted::fixed(PDF_IMAGES_NOT_KEPT), false)
+                }
                 Some((text, is_error)) => (self.text(&text)?, is_error),
                 None => (Redacted::fixed(self.stopped_text(at)), true),
             };

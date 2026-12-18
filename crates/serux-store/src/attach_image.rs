@@ -164,6 +164,30 @@ pub struct ImageInfo {
     pub height: Option<u32>,
 }
 
+/// One page of a PDF drawn as a PNG (ADR-0070 G3): its facts and the pixels in
+/// base64, made in memory. Nothing is written to disk and nothing is registered;
+/// the token names the PDF and the page. `None` for bytes that are not a PNG.
+pub fn page_image(pdf_token: &str, page: u32, png: &[u8]) -> Option<(ImageInfo, String)> {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+
+    let kind = detect(png.get(..HEADER_BYTES.min(png.len()))?)?;
+    if kind != ImageKind::Png {
+        return None;
+    }
+    let size = dimensions(kind, png);
+    let info = ImageInfo {
+        token: format!("{pdf_token}-p{page}"),
+        name: format!("page-{page}.png"),
+        bytes: png.len() as u64,
+        media_type: kind.media_type(),
+        sha256: sha256_hex(png),
+        width: size.map(|s| s.0),
+        height: size.map(|s| s.1),
+    };
+    Some((info, STANDARD.encode(png)))
+}
+
 /// An image held for one tab.
 pub(crate) struct ImageEntry {
     pub(crate) key: String,
@@ -238,6 +262,31 @@ impl AttachRegistry {
             },
         );
         Ok(info)
+    }
+
+    /// Keep one drawn page of a PDF for the tab `key`, in memory only, so the
+    /// confirmation card can show it as a thumbnail through the same command as
+    /// any image (ADR-0070 G3). It is not a file the person attached: no path, and
+    /// the limits on attached images do not count it. The tab's closing or the
+    /// card's release lets go of it.
+    pub fn hold_page_image(&self, info: &ImageInfo, png: Vec<u8>, key: &str) {
+        self.images().insert(
+            info.token.clone(),
+            ImageEntry {
+                key: key.to_owned(),
+                info: info.clone(),
+                data: Arc::new(png),
+                audited: std::collections::HashSet::new(),
+            },
+        );
+    }
+
+    /// Let go of the drawn pages of the PDF `pdf_token` that tab `key` holds.
+    /// A page of another PDF or of another tab stays.
+    pub fn forget_page_images(&self, pdf_token: &str, key: &str) {
+        let prefix = format!("{pdf_token}-p");
+        self.images()
+            .retain(|token, e| !(e.key == key && token.starts_with(&prefix)));
     }
 
     /// The facts of an image of tab `key`; anything else is `Gone`.

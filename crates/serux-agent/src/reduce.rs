@@ -197,6 +197,15 @@ fn turn_step(s: &mut State, at_ms: u64, step: TurnStep, out: &mut Vec<AiEvent>) 
                 summary,
             },
         ) => tool_done(s, &call_id, (content, is_error, summary), out),
+        (Phase::RunningTools, TurnStep::ToolImages { call_id, images }) => {
+            if let Some(slot) = s
+                .slots
+                .iter_mut()
+                .find(|t| t.call_id == call_id && t.result.is_none())
+            {
+                slot.images = images;
+            }
+        }
         (Phase::RunningTools, TurnStep::WebAsking { call_id, ask }) => {
             set_ask(s, &call_id, Some(ask), out);
         }
@@ -475,7 +484,7 @@ fn finish_tool_item(
 /// Returns how many calls it answered.
 fn push_results(s: &mut State) -> usize {
     let slots: Vec<ToolSlot> = std::mem::take(&mut s.slots);
-    let blocks = slots
+    let blocks: Vec<ContentBlock> = slots
         .iter()
         .filter_map(|t| {
             t.result
@@ -487,6 +496,11 @@ fn push_results(s: &mut State) -> usize {
                 })
         })
         .collect();
+    // The page images the person confirmed follow all the results.
+    let images = slots
+        .iter()
+        .flat_map(|t| t.images.iter().cloned().map(ContentBlock::Image));
+    let blocks: Vec<ContentBlock> = blocks.into_iter().chain(images).collect();
     push_message(
         s,
         WireMessage {

@@ -46,6 +46,23 @@ export function fileCard(file: AttachedFile): ReferenceCard {
   };
 }
 
+/** A card for a PDF Rust registered: the name and Remove; no lines and no preview (ADR-0070). */
+export function pdfCard(file: AttachedFile): ReferenceCard {
+  return {
+    id: `pdf#${file.id}`,
+    deviceName: file.name,
+    connection: "",
+    fromLine: 0,
+    count: 0,
+    fromTime: "",
+    toTime: "",
+    bytes: file.size,
+    lines: [],
+    firstRow: "",
+    pdf: { id: file.id },
+  };
+}
+
 /** What the person is told after an attempt; the first one is shown. */
 export type AttachNote =
   | { kind: "refused"; name: string; reason: AttachRefusal; model: string }
@@ -78,9 +95,10 @@ export function mergeFiles(existing: readonly ReferenceCard[], result: AttachRes
       addImage(cards, notes, file);
       continue;
     }
-    const card = fileCard(file);
-    const files = cards.filter((c) => c.file !== undefined);
-    if (files.some((c) => sameFile(c, card))) {
+    const card = file.kind === "pdf" ? pdfCard(file) : fileCard(file);
+    // A PDF counts with the text files toward the limit; the same name and size is one card.
+    const files = cards.filter((c) => c.file !== undefined || c.pdf !== undefined);
+    if (files.some((c) => sameFile(c, card) && (c.pdf === undefined) === (card.pdf === undefined))) {
       continue;
     }
     if (files.length >= MAX_FILES) {
