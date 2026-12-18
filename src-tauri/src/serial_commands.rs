@@ -154,6 +154,8 @@ pub struct Live {
     pub link: Arc<dyn ByteLink>,
     pub monitor: Arc<dyn Supervised>,
     pub send: serux_transport::serial::SendOptions,
+    /// What the settings window shows (F-SER-12). In memory only, no secret in it.
+    pub settings: crate::session_settings::ConnectionSettings,
 }
 
 #[derive(Default)]
@@ -177,6 +179,15 @@ impl LiveConnections {
             .values()
             .find(|l| l.port.eq_ignore_ascii_case(port))
             .map(|l| l.name.clone())
+    }
+
+    /// The settings the connection `id` was opened with, if it is open.
+    pub fn settings_of(&self, id: &str) -> Option<crate::session_settings::ConnectionSettings> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map(|l| l.settings.clone())
     }
 
     /// The open serial connections as the window draws them.
@@ -283,6 +294,8 @@ pub async fn session_open_serial(
         flow: format!("{:?}", form.line.flow_control).to_lowercase(),
     };
 
+    let settings_view =
+        crate::session_settings::ConnectionSettings::of_serial(&form.port, &form.line, &form.send);
     let sessions = Arc::clone(&device_sessions);
     let monitor_slot: Arc<Mutex<Option<Arc<dyn Supervised>>>> = Arc::new(Mutex::new(None));
     // The open can block on the driver, so it runs off the async runtime.
@@ -391,6 +404,7 @@ pub async fn session_open_serial(
         link: Arc::clone(&link),
         monitor,
         send,
+        settings: settings_view,
     }));
     Ok(Opened_ {
         connection_id: id.to_string(),

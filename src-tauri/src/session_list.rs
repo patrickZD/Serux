@@ -134,6 +134,19 @@ pub async fn session_list(
     Ok(list_all(&serial, &ssh, &local))
 }
 
+/// The settings an open connection was opened with, for the settings window
+/// (F-SER-12). `None` for an id that is not open, and for a local terminal.
+#[tauri::command]
+pub async fn session_settings(
+    connection_id: String,
+    serial: tauri::State<'_, LiveConnections>,
+    ssh: tauri::State<'_, SshConnections>,
+) -> Result<Option<crate::session_settings::ConnectionSettings>, ()> {
+    Ok(serial
+        .settings_of(&connection_id)
+        .or_else(|| ssh.settings_of(&connection_id)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +258,13 @@ mod tests {
                 Box::new(NeverRedial),
             )),
             stop: Arc::new(AtomicBool::new(false)),
+            settings: crate::session_settings::ConnectionSettings::Ssh {
+                host: "10.0.0.5".to_owned(),
+                port: 22,
+                user: "root".to_owned(),
+                auth: "password",
+                has_passphrase: false,
+            },
         })
     }
 
@@ -280,7 +300,59 @@ mod tests {
             link: SwitchLink::new(),
             monitor: Arc::new(FixedMonitor(now)),
             send: serux_transport::serial::SendOptions::default(),
+            settings: crate::session_settings::ConnectionSettings::Serial {
+                port: "COM1".to_owned(),
+                baud_rate: 115_200,
+                data_bits: 8,
+                parity: "none",
+                stop_bits: 1,
+                flow_control: "none",
+                dtr_on_open: false,
+                rts_on_open: false,
+                newline: "crlf",
+                local_echo: false,
+                char_delay_ms: 0,
+                line_delay_ms: 0,
+            },
         })
+    }
+
+    #[test]
+    fn the_settings_of_an_open_connection_are_found_by_its_id_and_an_unknown_id_has_none() {
+        let serial = LiveConnections::default();
+        let ssh = SshConnections::default();
+        serial.insert_for_test(serial_live(
+            "com:n60-com",
+            "n60",
+            "n60-com",
+            change(ConnectionStatus::Connected, None),
+        ));
+
+        let found = serial.settings_of("com:n60-com");
+
+        assert!(matches!(
+            found,
+            Some(crate::session_settings::ConnectionSettings::Serial {
+                baud_rate: 115_200,
+                ..
+            })
+        ));
+        assert!(serial.settings_of("com:other").is_none());
+        assert!(ssh.settings_of("ssh:other").is_none());
+    }
+
+    #[test]
+    fn an_ssh_connection_reports_its_own_settings_and_not_a_serial_one() {
+        let ssh = SshConnections::default();
+        let wire = Arc::new(Wire(AtomicBool::new(false)));
+        ssh.insert_for_test(ssh_live("ssh:n60-ssh", "n60", "n60-ssh", wire));
+
+        let found = ssh.settings_of("ssh:n60-ssh");
+
+        assert!(matches!(
+            found,
+            Some(crate::session_settings::ConnectionSettings::Ssh { port: 22, .. })
+        ));
     }
 
     #[test]

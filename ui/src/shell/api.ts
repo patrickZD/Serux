@@ -29,6 +29,45 @@ export interface SessionView {
   target: string;
 }
 
+/**
+ * What an open connection was opened with, for the settings window (F-SER-12).
+ * Mirrors `src-tauri/src/session_settings.rs`. No password, key text or
+ * passphrase is in it (RL-03): SSH carries only the name of the method.
+ */
+export type ConnectionSettings =
+  | {
+      kind: "serial";
+      port: string;
+      baudRate: number;
+      dataBits: 5 | 6 | 7 | 8;
+      parity: "none" | "even" | "odd";
+      stopBits: 1 | 2;
+      flowControl: "none" | "rtsCts" | "xonXoff";
+      dtrOnOpen: boolean;
+      rtsOnOpen: boolean;
+      newline: "cr" | "lf" | "crlf";
+      localEcho: boolean;
+      charDelayMs: number;
+      lineDelayMs: number;
+    }
+  | {
+      kind: "ssh";
+      host: string;
+      port: number;
+      user: string;
+      auth: "password" | "keyboardInteractive" | "publicKey";
+      hasPassphrase: boolean;
+    };
+
+/** The settings of an open connection, or `null` when it is not open (or is a local terminal). */
+export async function getConnectionSettings(connectionId: string): Promise<ConnectionSettings | null> {
+  try {
+    return await invoke<ConnectionSettings | null>("session_settings", { connectionId });
+  } catch (reason) {
+    throw asError(reason);
+  }
+}
+
 /** The backend rejects with `{ message }`. Anything else becomes a plain Error. */
 function asError(reason: unknown): Error {
   if (reason instanceof Error) {

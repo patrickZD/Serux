@@ -363,6 +363,9 @@ pub struct SshLive {
     pub target: String,
     pub monitor: Arc<SshMonitor>,
     pub stop: Arc<AtomicBool>,
+    /// What the settings window shows (F-SER-12). In memory only; the key text,
+    /// passwords and passphrases are not in it (RL-03).
+    pub settings: crate::session_settings::ConnectionSettings,
 }
 
 #[derive(Default)]
@@ -371,6 +374,15 @@ pub struct SshConnections {
 }
 
 impl SshConnections {
+    /// The settings the connection `id` was opened with, if it is open.
+    pub fn settings_of(&self, id: &str) -> Option<crate::session_settings::ConnectionSettings> {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map(|l| l.settings.clone())
+    }
+
     /// The open SSH connections as the window draws them.
     pub fn views(&self) -> Vec<crate::session_list::SessionView> {
         self.inner
@@ -584,6 +596,7 @@ pub async fn session_open_ssh(
     stream_to_ui(batcher, terminals.get(&connection), stop_terminal, on_data);
 
     let target = format!("{}@{}:{}", form.user, form.host, form.port);
+    let settings_view = crate::session_settings::ConnectionSettings::of_ssh(&form);
     let monitor = Arc::new(SshMonitor::new(
         switch,
         dialed.watch,
@@ -616,6 +629,7 @@ pub async fn session_open_ssh(
         target,
         monitor,
         stop,
+        settings: settings_view,
     }));
     // Last, once the connection is fully up: the person may answer at once.
     ssh_password::offer_after_login(&app, &offer_prompts, &connection, login, typed_password);

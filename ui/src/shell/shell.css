@@ -1190,16 +1190,56 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   height: var(--srx-pane-head-h);
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 8px 0 12px;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
   color: var(--srx-fg-muted);
   background: var(--srx-bg-raised);
   border-bottom: 1px solid var(--srx-line);
+}
+
+/* Mockup figure 5 (.tpx-mode): two cells in one bordered box, the selected one filled. */
+.srx-devbar__panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+}
+
+.srx-devbar__pane {
+  flex: 1;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--srx-fg-muted);
+  text-align: center;
+}
+
+.srx-devbar__pane + .srx-devbar__pane {
+  border-left: 1px solid var(--srx-line);
+}
+
+.srx-devbar__pane[aria-checked="true"] {
+  background: var(--srx-bg-sunken);
+  color: var(--srx-fg-primary);
+}
+
+.srx-devbar__pane:hover:not([aria-checked="true"]) {
+  background: var(--srx-hover-bg);
+  color: var(--srx-fg-primary);
+}
+
+.srx-devbar__pane:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
 }
 
 .srx-devbar__toggle {
@@ -1241,13 +1281,129 @@
 /* Figure 5 (.dev): the whole row is the target and lights up under the pointer. */
 .srx-devbar__dev {
   margin-bottom: 2px;
-  padding: 5px 10px;
+  padding: 8px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
 
 .srx-devbar__dev:not([aria-current="true"]):hover {
   background: var(--srx-hover-bg);
+}
+
+/* T190: the grouping switch and the group headers (mockup cursor-inspired-proposals, figure 4). */
+.srx-devbar__modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--srx-line);
+}
+
+.srx-devbar__mode {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--srx-fg-muted);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-devbar__mode:hover {
+  background: var(--srx-hover-bg);
+}
+
+.srx-devbar__mode[aria-pressed="true"] {
+  background: var(--srx-selected-bg);
+  color: var(--srx-fg-primary);
+}
+
+.srx-devbar__mode:hover:not([aria-pressed="true"]) {
+  color: var(--srx-fg-primary);
+}
+
+.srx-devbar__group {
+  padding: 0 6px;
+}
+
+/* Mockup figure 5: the first header sits 12px under the line (the list's 6px and the group's 6px), so its hover never touches it. */
+.srx-devbar__group:first-of-type {
+  padding-top: 12px;
+}
+
+.srx-devbar__group:last-of-type {
+  padding-bottom: 12px;
+}
+
+.srx-devbar__gh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  color: inherit;
+  text-align: left;
+}
+
+.srx-devbar__gh:hover {
+  background: var(--srx-hover-bg);
+}
+
+.srx-devbar__gh svg {
+  flex: none;
+  color: var(--srx-fg-muted);
+  transition: transform 0.12s;
+}
+
+.srx-devbar__gh[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.srx-devbar__gsw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tc);
+}
+
+.srx-devbar__gname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srx-devbar__gcount {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--srx-bg-sunken);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--srx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.srx-devbar__group > .srx-devbar__list {
+  margin-left: 11px;
+  padding: 0 0 0 4px;
+  border-left: 1px solid var(--srx-line);
 }
 
 /* The terminals on this computer, after the devices (ADR-0049 D4). */
@@ -1285,7 +1441,9 @@
   max-width: 100%;
   padding: 0;
   font: inherit;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19.5px;
   color: var(--srx-fg-primary);
   text-align: left;
   background: none;
@@ -1306,13 +1464,26 @@
   white-space: nowrap;
 }
 
+/* Figure 5 (.dev .meta): dot, icon and port on one line, connections joined by a middle dot. */
 .srx-devbar__conns {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 4px;
+  align-items: center;
+  margin-top: 2px;
   font-size: 11px;
   color: var(--srx-fg-muted);
+}
+
+.srx-devbar__conns .srx-dot {
+  margin-right: 6px;
+}
+
+.srx-devbar__conns .srx-dot + svg {
+  margin-right: 4px;
+}
+
+.srx-devbar__sep {
+  margin: 0 4px;
 }
 
 .srx-devbar__cname {
@@ -1326,7 +1497,6 @@
   max-width: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   padding: 0;
   font: inherit;
   color: inherit;
@@ -1338,6 +1508,11 @@
 .srx-devbar__none,
 .srx-devbar__off {
   color: var(--srx-fg-muted);
+}
+
+.srx-devbar__off {
+  display: inline-flex;
+  align-items: center;
 }
 
 .srx-devbar__none {

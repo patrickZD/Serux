@@ -54,6 +54,7 @@ const setup = (over: Partial<Parameters<typeof DeviceBar>[0]> = {}) => {
     onSelectConnection: vi.fn(),
     onNewForDevice: vi.fn(),
     onOpenLast: vi.fn(),
+    onConnectionSettings: vi.fn(),
     ...over,
   };
   render(<DeviceBar {...props} />);
@@ -70,6 +71,51 @@ describe("DeviceBar row actions", () => {
     for (const name of ["N60-A1D1", "T80-A3D1", "Idle board"]) {
       expect(within(row(name)).queryByRole("button", { name: /^Edit/ })).toBeNull();
     }
+  });
+});
+
+describe("DeviceBar connection settings (F-SER-12, AC-233)", () => {
+  it("opens the settings of a connection on a right click, and does not switch to it", () => {
+    const props = setup();
+
+    fireEvent.contextMenu(within(row("N60-A1D1")).getByRole("button", { name: /n60-ssh/ }));
+
+    expect(props.onConnectionSettings).toHaveBeenCalledWith("ssh:n60");
+    expect(props.onSelectConnection).not.toHaveBeenCalled();
+  });
+
+  it("asks for the settings of the connection that was clicked, not the first one of the device", () => {
+    const props = setup();
+
+    fireEvent.contextMenu(within(row("N60-A1D1")).getByRole("button", { name: /n60-com/ }));
+
+    expect(props.onConnectionSettings).toHaveBeenCalledWith("com:n60");
+  });
+
+  it("keeps the browser menu off the connection button", () => {
+    setup();
+    const button = within(row("N60-A1D1")).getByRole("button", { name: /n60-ssh/ });
+
+    const allowed = fireEvent.contextMenu(button);
+
+    expect(allowed).toBe(false);
+  });
+
+  it("opens the settings from the keyboard with Shift+F10", () => {
+    const props = setup();
+    const button = within(row("N60-A1D1")).getByRole("button", { name: /n60-ssh/ });
+
+    fireEvent.keyDown(button, { key: "F10", shiftKey: true });
+
+    expect(props.onConnectionSettings).toHaveBeenCalledWith("ssh:n60");
+  });
+
+  it("has no settings entry on a device with no open connection", () => {
+    const props = setup();
+
+    fireEvent.contextMenu(row("Idle board"));
+
+    expect(props.onConnectionSettings).not.toHaveBeenCalled();
   });
 });
 
@@ -129,6 +175,22 @@ describe("DeviceBar list (DESIGN.md 3.1.6)", () => {
     expect(com.textContent).toContain("n60-com");
     expect(com.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("serial");
     expect(ssh.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("ssh");
+  });
+
+  it("joins the connections of one device on a single line with a middle dot (figure 5, .meta)", () => {
+    setup();
+
+    const line = row("N60-A1D1").querySelector(".srx-devbar__conns");
+    expect(line?.querySelectorAll(".srx-devbar__sep")).toHaveLength(1);
+    expect(line?.textContent).toContain("·");
+  });
+
+  it("gives a device with no open connection a grey dot before its offline text", () => {
+    setup();
+
+    const off = row("Idle board").querySelector(".srx-devbar__off");
+    expect(off?.querySelector(".srx-dot--disconnected")).not.toBeNull();
+    expect(off?.textContent).toContain("Offline");
   });
 
   it("says a device with no open connection is not connected", () => {
@@ -599,5 +661,214 @@ describe("DeviceBar local terminals", () => {
     fireEvent.click(screen.getByTestId("rail-local"));
 
     expect(props.onSelectConnection).toHaveBeenCalledWith("pty:local-pwsh-1");
+  });
+});
+
+describe("DeviceBar devices and topics switch", () => {
+  const switcher = () => screen.getByRole("radiogroup", { name: "Devices or topics" });
+
+  it("has a two-cell switch, Devices selected first", () => {
+    setup();
+
+    const tabs = within(switcher()).getAllByRole("radio");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Devices", "Topics"]);
+    expect(tabs.map((t) => t.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  });
+
+  it("shows the grouping keys and the devices only under Devices", () => {
+    setup();
+
+    expect(screen.getByRole("group", { name: "Group devices" })).toBeTruthy();
+    expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+  });
+
+  it("swaps the device list for a placeholder under Topics, and back", () => {
+    setup();
+
+    fireEvent.click(within(switcher()).getByRole("radio", { name: "Topics" }));
+
+    expect(screen.getByText("Topics are planned for v0.6")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Group devices" })).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "N60-A1D1" })).toBeNull();
+    fireEvent.click(within(switcher()).getByRole("radio", { name: "Devices" }));
+    expect(screen.getByRole("listitem", { name: "N60-A1D1" })).toBeTruthy();
+    expect(screen.queryByText("Topics are planned for v0.6")).toBeNull();
+  });
+
+  it("moves between the two cells with the arrow keys", () => {
+    setup();
+    const [devices, topics] = within(switcher()).getAllByRole("radio");
+
+    fireEvent.keyDown(devices as HTMLElement, { key: "ArrowRight" });
+
+    expect(topics?.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(topics as HTMLElement, { key: "ArrowLeft" });
+    expect(devices?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("hides the local terminals along with the devices under Topics", () => {
+    setup({ connections: [conn({ connectionId: "pty:1", deviceId: undefined, kind: "local", name: "Local powershell" })] });
+    expect(screen.getByRole("list", { name: "Local" })).toBeTruthy();
+
+    fireEvent.click(within(switcher()).getByRole("radio", { name: "Topics" }));
+
+    expect(screen.queryByRole("list", { name: "Local" })).toBeNull();
+  });
+
+  it("is not remembered: a new bar starts on Devices", () => {
+    setup();
+    fireEvent.click(within(switcher()).getByRole("radio", { name: "Topics" }));
+    cleanup();
+
+    setup();
+
+    expect(within(switcher()).getByRole("radio", { name: "Devices" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("is not on the collapsed rail, and keeps the fold button", () => {
+    setup({ collapsed: true });
+
+    expect(screen.queryByRole("radiogroup", { name: "Devices or topics" })).toBeNull();
+  });
+});
+
+describe("DeviceBar grouping (T190)", () => {
+  const modelled = (id: string, name: string, modelNo: string | null, tags: string[] = [], sw: string | null = null): DeviceView => ({
+    ...dev(id, name, tags),
+    modelNo,
+    softwareVersion: sw,
+  });
+  const MIXED = [
+    modelled("a", "Board A", "N1100", ["t1"], "Jetpack 6.2.1"),
+    modelled("b", "Board B", "AGX Orin", ["t1", "t2"]),
+    modelled("c", "Board C", "N1100"),
+  ];
+  const TWO_TAGS = [tag("t1", "Acme"), tag("t2", "Globex")];
+  const modes = () => screen.getByRole("group", { name: "Group devices" });
+  const pick = (name: string) => fireEvent.click(within(modes()).getByRole("button", { name }));
+
+  it("lists the devices flat until a grouping is chosen, with no group headers", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    expect(document.querySelectorAll(".srx-devbar__gh")).toHaveLength(0);
+    expect(within(modes()).getByRole("button", { name: "Default" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("groups by model, each group header naming its count", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    pick("Model");
+
+    expect(screen.getByRole("button", { name: /N1100\s*2/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /AGX Orin\s*1/ })).toBeTruthy();
+  });
+
+  it("puts a device with two customer tags under both groups and does not repeat that tag on the row", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    pick("Customer");
+
+    const acme = screen.getByRole("button", { name: /Acme/ }).closest("section") as HTMLElement;
+    const globex = screen.getByRole("button", { name: /Globex/ }).closest("section") as HTMLElement;
+    expect(within(acme).getByRole("listitem", { name: "Board B" })).toBeTruthy();
+    expect(within(globex).getByRole("listitem", { name: "Board B" })).toBeTruthy();
+    // In the Acme group the Acme capsule is the group itself; Globex still shows.
+    const inAcme = within(acme).getByRole("listitem", { name: "Board B" });
+    expect(within(inAcme).queryByText("Acme")).toBeNull();
+    expect(within(inAcme).getByText("Globex")).toBeTruthy();
+  });
+
+  it("folds a group when its header is clicked and opens it again on the next click", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+    pick("Model");
+    const header = screen.getByRole("button", { name: /AGX Orin/ });
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(header);
+
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("listitem", { name: "Board B" })).toBeNull();
+    fireEvent.click(header);
+    expect(screen.getByRole("listitem", { name: "Board B" })).toBeTruthy();
+  });
+
+  it("offers the software-version grouping only when some device has a version", () => {
+    const { unmount } = render(<span />);
+    unmount();
+    setup({ devices: MIXED, tags: TWO_TAGS });
+    expect(within(modes()).queryByRole("button", { name: "Version" })).toBeTruthy();
+    cleanup();
+
+    setup({ devices: [modelled("c", "Board C", "N1100")], tags: TWO_TAGS });
+    expect(within(modes()).queryByRole("button", { name: "Version" })).toBeNull();
+  });
+
+  it("remembers the chosen grouping for the next start", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    pick("Model");
+    cleanup();
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    expect(within(modes()).getByRole("button", { name: "Model" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("falls back to no grouping when the remembered one is no longer offered", () => {
+    localStorage.setItem("serux.layout.devbarGroup", "sw");
+
+    setup({ devices: [modelled("c", "Board C", "N1100")], tags: TWO_TAGS });
+
+    expect(within(modes()).getByRole("button", { name: "Default" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("drops the model line when grouping by model, as the group header already says it", () => {
+    setup({ devices: [{ ...modelled("a", "Board A", "N1100"), hardwareVersion: "A2.2" }], tags: TWO_TAGS });
+    expect(within(screen.getByRole("listitem", { name: "Board A" })).getByText("N1100 A2.2")).toBeTruthy();
+
+    pick("Model");
+
+    expect(within(screen.getByRole("listitem", { name: "Board A" })).queryByText(/N1100/)).toBeNull();
+  });
+
+  it("keeps the hardware version on the row when grouping by model, as it is not in the header", () => {
+    setup({ devices: [{ ...modelled("a", "Board A", "N1100"), hardwareVersion: "A2.2" }], tags: TWO_TAGS });
+
+    pick("Model");
+
+    expect(within(screen.getByRole("listitem", { name: "Board A" })).getByText("A2.2")).toBeTruthy();
+  });
+
+  it("keeps the model line under the other groupings", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS });
+
+    for (const name of ["Customer", "Version"]) {
+      pick(name);
+      expect(within(screen.getAllByRole("listitem", { name: "Board C" })[0] as HTMLElement).getByText("N1100")).toBeTruthy();
+    }
+  });
+
+  it("still opens a device's connection from a row inside a group", () => {
+    const props = setup({ devices: MIXED, tags: TWO_TAGS, connections: [conn({ deviceId: "a" })] });
+    pick("Model");
+
+    fireEvent.click(screen.getByRole("listitem", { name: "Board A" }));
+
+    expect(props.onSelectConnection).toHaveBeenCalledWith("com:n60");
+  });
+
+  it("shows group names as text, never as markup (RL-15)", () => {
+    setup({ devices: [modelled("a", "Board A", "<img src=x onerror=alert(1)>")], tags: TWO_TAGS });
+
+    pick("Model");
+
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getAllByText("<img src=x onerror=alert(1)>", { exact: false }).length).toBeGreaterThan(0);
+  });
+
+  it("is not shown on the collapsed rail", () => {
+    setup({ devices: MIXED, tags: TWO_TAGS, collapsed: true });
+
+    expect(screen.queryByRole("group", { name: "Group devices" })).toBeNull();
   });
 });
