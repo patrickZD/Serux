@@ -321,6 +321,85 @@ export interface Attachment {
   detach: () => void;
 }
 
+// ---- Skill draft, save and export (T195, DESIGN.md 4.9.7, ADR-0074) -------------
+// Types mirror `src-tauri/src/skill_draft.rs`. No type here carries file text
+// beyond the draft being edited, and no failure carries a path (RL-03, RL-19).
+
+/** Where an export copies a saved personal Skill (ADR-0074 D22). */
+export type SkillExportTarget = "claude-code" | "codex" | "cursor" | "folder";
+
+/** What a save or an export would replace. */
+export type SkillExisting = "none" | "personal" | "builtin" | "target";
+
+/** The draft the model returned and the head of its frontmatter, when it has one. */
+export interface SkillDraftReply {
+  text: string;
+  name: string | null;
+  version: string | null;
+  /** How many finished turns the material held. */
+  turns: number;
+}
+
+/** The live check of the editor text: every failed rule and the credential check. */
+export interface SkillDraftCheck {
+  problems: string[];
+  name: string | null;
+  version: string | null;
+  /** What a save would replace: `none`, `personal` or `builtin`. */
+  existing: "none" | "personal" | "builtin";
+}
+
+/** A saved personal Skill. */
+export interface SkillSavedReply {
+  name: string;
+  version: string | null;
+  replaced: "none" | "personal" | "builtin";
+}
+
+/** A copied export. */
+export interface SkillExportedReply {
+  name: string;
+  target: SkillExportTarget;
+  files: number;
+  bytes: number;
+  replaced: boolean;
+}
+
+/** Why a Skill command failed (`SkillError` in the backend). Never carries text or a path. */
+export class SkillOpError extends Error {
+  readonly kind: string;
+  readonly existing: SkillExisting | null;
+  /** Failed validation rules, when `kind` is `invalid`. */
+  readonly problems: string[];
+
+  constructor(kind: string, existing: SkillExisting | null = null, problems: string[] = []) {
+    super(kind);
+    this.name = "SkillOpError";
+    this.kind = kind;
+    this.existing = existing;
+    this.problems = problems;
+  }
+}
+
+const SKILL_EXISTING: readonly SkillExisting[] = ["none", "personal", "builtin", "target"];
+
+/** The backend's `{ kind, existing?, problems? }` object; anything else is `failed`. */
+export function asSkillError(reason: unknown): SkillOpError {
+  if (reason instanceof SkillOpError) {
+    return reason;
+  }
+  if (typeof reason !== "object" || reason === null) {
+    return new SkillOpError("failed");
+  }
+  const r = reason as { kind?: unknown; existing?: unknown; problems?: unknown };
+  const kind = typeof r.kind === "string" ? r.kind : "failed";
+  const existing = SKILL_EXISTING.find((e) => e === r.existing) ?? null;
+  const problems = Array.isArray(r.problems)
+    ? r.problems.filter((p): p is string => typeof p === "string")
+    : [];
+  return new SkillOpError(kind, existing, problems);
+}
+
 /**
  * Which conversation a command is for (ADR-0062): the connection id of a serial or SSH tab, or
  * `null` for the general conversation (no tab, the welcome page, a local terminal).
@@ -378,6 +457,26 @@ export interface AiApi {
   unqueue: (key: ConvKey, id: number) => Promise<void>;
   /** The Skills on disk now: both directories, loadable or not (`ai_skills`). Read only. */
   skills: () => Promise<SkillView[]>;
+  /** Whether the tab's open conversation has a finished answer to draft a Skill from (T195). */
+  skillDraftReady: (key: ConvKey) => Promise<boolean>;
+  /** Generate one Skill draft from the finished turns of the tab's conversation. Sends one model request. */
+  skillDraftGenerate: (key: ConvKey) => Promise<SkillDraftReply>;
+  /** Stop the draft generation of the conversation `conversationId`, keeping the previous draft. */
+  skillDraftStop: (conversationId: string) => Promise<void>;
+  /** Validate the editor text with the loader rules and the credential list (`skill_draft_check`). */
+  skillDraftCheck: (key: ConvKey, text: string) => Promise<SkillDraftCheck>;
+  /** Save the editor text to the personal Skill directory; `replace` overwrites a same-named Skill. */
+  skillDraftSave: (key: ConvKey, text: string, replace: boolean) => Promise<SkillSavedReply>;
+  /** Pick a folder for one export: a one-time token, or `null` when the person cancelled. */
+  skillExportPickFolder: () => Promise<string | null>;
+  /** Copy a saved personal Skill to `target`; `folderToken` comes from `skillExportPickFolder`. */
+  skillExport: (
+    key: ConvKey,
+    name: string,
+    target: SkillExportTarget,
+    folderToken: string | null,
+    replace: boolean,
+  ) => Promise<SkillExportedReply>;
   /**
    * The message `send` would carry, after redaction, and its size (T61). Sends nothing and records
    * nothing. Rejects with a `PreviewFailure`.
@@ -458,6 +557,14 @@ async function op<T = void>(cmd: string, args: Record<string, unknown>): Promise
   }
 }
 
+async function skillOp<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (reason) {
+    throw asSkillError(reason);
+  }
+}
+
 /** `attach` with the given arguments: the side panel's key, or none for the inline chat (T149). */
 async function attachWith(
   attachCmd: string,
@@ -522,6 +629,22 @@ export const liveAiApi: AiApi = {
       ...(chat === undefined ? {} : { chat }),
     }),
   skills: () => invoke<SkillView[]>("ai_skills"),
+  skillDraftReady: (key) => skillOp<boolean>("skill_draft_ready", { key }),
+  skillDraftGenerate: (key) => skillOp<SkillDraftReply>("skill_draft_generate", { key }),
+  skillDraftStop: async (conversationId) => {
+    await invoke<void>("skill_draft_stop", { conversationId });
+  },
+  skillDraftCheck: (key, text) => skillOp<SkillDraftCheck>("skill_draft_check", { key, text }),
+  skillDraftSave: (key, text, replace) => skillOp<SkillSavedReply>("skill_draft_save", { key, text, replace }),
+  skillExportPickFolder: () => skillOp<string | null>("skill_export_pick_folder", {}),
+  skillExport: (key, name, target, folderToken, replace) =>
+    skillOp<SkillExportedReply>("skill_export", {
+      key,
+      name,
+      target,
+      ...(folderToken === null ? {} : { folderToken }),
+      replace,
+    }),
   preview: async (key, device, text, refs) => {
     try {
       return await invoke<SendPreview>("ai_preview", { key, ...(device === null ? {} : { device }), text, refs });
@@ -592,6 +715,14 @@ export const liveInlineApi: AiApi = {
   unqueue: notInline,
   // The inline chat has no Skills (DESIGN.md 4.9.16).
   skills: async () => [],
+  // Neither does it draft, save or export them (DESIGN.md 4.9.7: the panel's conversation only).
+  skillDraftReady: async () => false,
+  skillDraftGenerate: notInline,
+  skillDraftStop: async () => undefined,
+  skillDraftCheck: notInline,
+  skillDraftSave: notInline,
+  skillExportPickFolder: notInline,
+  skillExport: notInline,
   preview: notInline,
   stop: async () => {
     await op("inline_stop", {});

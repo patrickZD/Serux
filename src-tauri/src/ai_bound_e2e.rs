@@ -765,7 +765,10 @@ fn the_mode_of_a_linked_device_applies_to_its_actions_only() {
         asked.len(),
         1,
         "{:?}",
-        asked.iter().map(|c| c.action.connection.clone()).collect::<Vec<_>>()
+        asked
+            .iter()
+            .map(|c| c.action.connection.clone())
+            .collect::<Vec<_>>()
     );
     assert_eq!(asked[0].action.connection, OTHER_DEVICE);
     assert_eq!(asked[0].linked_device.as_deref(), Some("Thor B"));
@@ -810,7 +813,12 @@ fn the_person_typing_in_the_linked_terminal_holds_only_its_action() {
     turn_in(&r, &com, &events, "run it on both");
 
     let results = tool_results(&r, 1);
-    let of = |id: &str| results.iter().find(|(call, _, _)| call == id).expect("a result");
+    let of = |id: &str| {
+        results
+            .iter()
+            .find(|(call, _, _)| call == id)
+            .expect("a result")
+    };
     let own = of("own");
     let linked = of("linked");
     assert!(!own.2, "{own:?}");

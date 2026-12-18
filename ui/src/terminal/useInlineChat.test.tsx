@@ -72,6 +72,13 @@ function fakeApi() {
     closeChat: vi.fn(async () => undefined),
     chatsOf: vi.fn(async () => null),
     skills: vi.fn(async () => []),
+    skillDraftReady: vi.fn(async () => false),
+    skillDraftGenerate: vi.fn(async () => ({ text: "", name: null, version: null, turns: 0 })),
+    skillDraftStop: vi.fn(async () => {}),
+    skillDraftCheck: vi.fn(async () => ({ problems: [], name: null, version: null, existing: "none" as const })),
+    skillDraftSave: vi.fn(async () => ({ name: "", version: null, replaced: "none" as const })),
+    skillExportPickFolder: vi.fn(async () => null),
+    skillExport: vi.fn(async () => ({ name: "", target: "folder" as const, files: 0, bytes: 0, replaced: false })),
     defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
     endpointOptions: vi.fn(async () => [
       { id: "main", name: "Cloud", model: "m1", protocol: "anthropic" as const, analysisOnly: false },

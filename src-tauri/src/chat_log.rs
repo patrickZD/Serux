@@ -92,6 +92,9 @@ pub struct TurnCtx<'a> {
     pub model: &'a str,
     pub turn: u64,
     pub prompt_version: &'a str,
+    /// What the request is for: `turn` for an ordinary turn, `skill_draft` for
+    /// the user-triggered draft generation (ADR-0074). Written as `purpose`.
+    pub purpose: &'a str,
 }
 
 /// A request that may go out. `chat_logged` is false when `chat.jsonl` could
@@ -118,12 +121,22 @@ fn audit(
     AuditSink::append(sink, ctx.device, entry)
 }
 
+fn turn_payload(ctx: &TurnCtx<'_>) -> Value {
+    // A request that is not a turn of the conversation has no turn number.
+    if ctx.purpose == "turn" {
+        json!(ctx.turn)
+    } else {
+        Value::Null
+    }
+}
+
 fn error_payload(ctx: &TurnCtx<'_>, category: &str) -> Value {
     json!({
         "endpoint_id": ctx.endpoint_id,
         "model": ctx.model,
         "category": category,
-        "turn": ctx.turn,
+        "turn": turn_payload(ctx),
+        "purpose": ctx.purpose,
     })
 }
 
@@ -182,7 +195,8 @@ pub fn start_request(
         "model": ctx.model,
         "bytes": bytes,
         "redaction_hits": redaction_hits,
-        "turn": ctx.turn,
+        "turn": turn_payload(ctx),
+        "purpose": ctx.purpose,
     });
     audit(sink, ctx, now, EventType::LlmRequest, payload).map_err(|_| Refusal::Audit)?;
     let record = ChatRecord::Out {
@@ -431,6 +445,155 @@ pub fn side_question_asked(
     audit(sink, ctx, now, EventType::SideQuestionAsked, payload).map_err(|_| Refusal::Audit)
 }
 
+/// `llm.request` of a Skill draft (DESIGN.md 4.9.7, ADR-0074 D12): `turn` is
+/// null and `purpose` is `skill_draft`; no `chat.jsonl` line is written. A
+/// credential value the redactor missed is a redaction failure and nothing is
+/// sent (RL-08). Written before the request leaves, so a failure refuses it
+/// (RL-10).
+pub fn skill_draft_request(
+    sink: &dyn AuditSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    body: &Value,
+    bytes: usize,
+    redaction_hits: usize,
+    secrets: &[&str],
+) -> Result<(), Refusal> {
+    if serux_store::chat::holds_secret(body, secrets) {
+        skill_draft_error(sink, ctx, now, "redaction");
+        return Err(Refusal::Credential);
+    }
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::LlmRequest,
+        actor: Actor::Ai,
+        payload: json!({
+            "endpoint_id": ctx.endpoint_id,
+            "model": ctx.model,
+            "bytes": bytes,
+            "redaction_hits": redaction_hits,
+            "turn": Value::Null,
+            "purpose": ctx.purpose,
+        }),
+    };
+    AuditSink::append(sink, ctx.device, entry).map_err(|_| Refusal::Audit)
+}
+
+/// `llm.error` of a Skill draft: a category only, `turn` null and `purpose`
+/// `skill_draft` (ADR-0074). A failure to write it changes nothing else.
+pub fn skill_draft_error(
+    sink: &dyn AuditSink,
+    ctx: &TurnCtx<'_>,
+    now: OffsetDateTime,
+    category: &str,
+) {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::LlmError,
+        actor: Actor::Ai,
+        payload: error_payload(ctx, category),
+    };
+    let _ = AuditSink::append(sink, ctx.device, entry);
+}
+
+/// `skill_draft.generated`: the model returned a draft clean of known
+/// credentials (ADR-0074). Written before the draft is shown, so a failure
+/// keeps it hidden (RL-10). No text of the draft.
+pub fn skill_draft_generated(
+    sink: &dyn AuditSink,
+    device: &str,
+    now: OffsetDateTime,
+    conversation: &str,
+    name: Option<&str>,
+    turns: usize,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::SkillDraftGenerated,
+        actor: Actor::User,
+        payload: json!({
+            "conversation_id": conversation,
+            "source": "conversation",
+            "name": name,
+            "turns": turns,
+        }),
+    };
+    AuditSink::append(sink, device, entry).map_err(|_| Refusal::Audit)
+}
+
+/// The facts of one `skill.saved` audit line (ADR-0074 D18).
+pub struct SkillSaved<'a> {
+    pub conversation: &'a str,
+    pub name: &'a str,
+    pub version: Option<&'a str>,
+    pub bytes: usize,
+    pub sha256: &'a str,
+    pub replaced: &'a str,
+}
+
+/// `skill.saved`: one square of a personal Skill is about to be written
+/// (ADR-0074 D18). Written before the file, so a failure leaves it unwritten
+/// (RL-10). No text and no path.
+pub fn skill_saved(
+    sink: &dyn AuditSink,
+    device: &str,
+    now: OffsetDateTime,
+    fact: SkillSaved<'_>,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::SkillSaved,
+        actor: Actor::User,
+        payload: json!({
+            "conversation_id": fact.conversation,
+            "name": fact.name,
+            "version": fact.version,
+            "bytes": fact.bytes,
+            "sha256": fact.sha256,
+            "replaced": fact.replaced,
+        }),
+    };
+    AuditSink::append(sink, device, entry).map_err(|_| Refusal::Audit)
+}
+
+/// The facts of one `skill.exported` audit line (ADR-0074 D23).
+pub struct SkillExported<'a> {
+    pub conversation: &'a str,
+    pub name: &'a str,
+    pub version: Option<&'a str>,
+    pub target: &'a str,
+    pub files: usize,
+    pub bytes: usize,
+    pub replaced: bool,
+}
+
+/// `skill.exported`: a saved personal Skill is about to be copied to another
+/// platform's folder (ADR-0074 D23). Written before the copy, so a failure
+/// leaves the target alone (RL-10). `target` is the platform name or
+/// `folder`, never a path.
+pub fn skill_exported(
+    sink: &dyn AuditSink,
+    device: &str,
+    now: OffsetDateTime,
+    fact: SkillExported<'_>,
+) -> Result<(), Refusal> {
+    let entry = AuditEntry {
+        ts: now,
+        event_type: EventType::SkillExported,
+        actor: Actor::User,
+        payload: json!({
+            "conversation_id": fact.conversation,
+            "name": fact.name,
+            "version": fact.version,
+            "target": fact.target,
+            "files": fact.files,
+            "bytes": fact.bytes,
+            "replaced": fact.replaced,
+        }),
+    };
+    AuditSink::append(sink, device, entry).map_err(|_| Refusal::Audit)
+}
+
 fn turn_of<'a>(ctx: &TurnCtx<'a>, now: OffsetDateTime) -> ChatTurn<'a> {
     ChatTurn {
         ts: now,
@@ -603,6 +766,7 @@ mod tests {
             model: "model-x",
             turn: 1,
             prompt_version: "p1",
+            purpose: "turn",
         }
     }
 
@@ -781,7 +945,7 @@ mod tests {
         assert_eq!(
             req.payload,
             json!({"endpoint_id": "lab", "model": "model-x", "bytes": 321,
-                   "redaction_hits": 1, "turn": 1})
+                   "redaction_hits": 1, "turn": 1, "purpose": "turn"})
         );
         let lines = chat(&dir);
         assert_eq!(lines[0]["kind"], "out");

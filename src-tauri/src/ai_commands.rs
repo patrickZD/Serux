@@ -358,6 +358,7 @@ impl Ids {
             model: &self.model,
             turn: self.turn,
             prompt_version: self.prompt_version,
+            purpose: "turn",
         }
     }
 }
@@ -687,6 +688,7 @@ impl TurnPort for AppPort {
                 model,
                 turn: *turn,
                 prompt_version,
+                purpose: "turn",
             };
             chat_log::pdf_read(
                 audit_env.conversation(),
@@ -1198,6 +1200,31 @@ impl AppOutbound {
             None => inner,
         };
         Ok(inner)
+    }
+
+    /// The redactor and the credential values of a Skill draft for `device`
+    /// (DESIGN.md 4.9.7, ADR-0074 D11): the same redactor as a turn, built
+    /// once for the draft request.
+    pub(crate) fn draft_redactor(
+        &self,
+        device: Option<&str>,
+    ) -> Result<(TextRedactor, Vec<Zeroizing<String>>), Refusal> {
+        let env: &dyn Env = &*self.env;
+        let loaded = endpoints::load(env.home()).map_err(|_| Refusal::Unavailable)?;
+        if loaded.problem.is_some() {
+            return Err(Refusal::Unavailable);
+        }
+        let config = self.config_for(device)?;
+        let secrets =
+            load_secrets(env, device, &loaded.endpoints, false).map_err(|_| Refusal::Redaction)?;
+        let inner = build_redactor(&Preloaded(secrets.clone()), config, self.map_for(device))
+            .map_err(|_| Refusal::Redaction)?;
+        #[cfg(test)]
+        let inner = match env.redactor_fault() {
+            Some(fault) => inner.with_fault(fault),
+            None => inner,
+        };
+        Ok((inner, secrets))
     }
 
     /// The numbered lines of a card and the device they were read for. Reads

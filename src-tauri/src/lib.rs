@@ -62,6 +62,7 @@ pub mod session_list;
 pub mod session_settings;
 pub mod settings;
 pub mod skill_commands;
+pub mod skill_draft;
 pub mod skill_roots;
 pub mod ssh_commands;
 pub mod ssh_monitor;
@@ -112,6 +113,13 @@ macro_rules! app_handler {
             feedback_commands::ai_feedback,
             feedback_commands::ai_feedback_list,
             skill_commands::ai_skills,
+            skill_draft::skill_draft_ready,
+            skill_draft::skill_draft_generate,
+            skill_draft::skill_draft_stop,
+            skill_draft::skill_draft_check,
+            skill_draft::skill_draft_save,
+            skill_draft::skill_export_pick_folder,
+            skill_draft::skill_export,
             export_commands::export_list,
             export_commands::export_text_log,
             export_commands::export_session_dir,
@@ -320,6 +328,9 @@ pub fn run() {
             ));
             // The one side question (`/aside`) that may run (T186).
             app.manage(aside_chat::AsideChat::default());
+            // Skill draft generations in flight and folders picked for one export (T195).
+            app.manage(skill_draft::DraftGeneration::default());
+            app.manage(skill_draft::ExportFolders::default());
             // The inline chat under a terminal selection: a conversation of its own (T149).
             app.manage(inline_chat::InlineChat::new(
                 std::sync::Arc::new(ai_commands::TauriEnv::new(

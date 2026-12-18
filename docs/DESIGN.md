@@ -160,8 +160,8 @@ Serux 是运行在 FAE 电脑上的串口和 SSH 终端，内置 AI Agent。Agen
 | F-AI-07 | 平台知识包：按设备平台标签提供对应知识文档，AI 按需读取（§4.9.4） |
 | F-AI-08 | 排查 Skill：从已登记目录扫描 Skill，AI 按需加载并执行其中步骤。Skill 中的脚本不自动运行，命令经 Serux 工具发送并受权限判定（§4.9.5、ADR-0015） |
 | F-AI-09 | 对话面板顶部选择模型时，Skill 和 Agent 来源跟随所选模型的 Skill Set（§4.9.6、ADR-0017） |
-| F-AI-10 | 对话结束后 FAE 可点"生成 Skill"，Serux 产出 SkillDraft 并弹出预览抽屉。预览可逐步保留、跳过、改为文字说明，可抽取变量，可选择保存、保存并重放验证、只存草稿（§3.6、§4.9.7、ADR-0016） |
-| F-AI-11 | 变量自动抽取建议：按本次对话中低频且符合已知格式的值生成占位符候选（§4.9.7、ADR-0016） |
+| F-AI-10 | FAE 在 `/skills` 菜单点“从本对话生成 Skill”，Serux 用当前对话已结束的回合生成一份 `SKILL.md` 草稿，在 AI 面板的抽屉里用纯文本编辑，按加载器规则校验后保存到个人 Skill 目录；同名先确认（§3.6、§4.9.7、ADR-0074） |
+| F-AI-11 | 已保存的个人 Skill 可导出到 Claude Code、Codex、Cursor 的 Skill 目录或所选文件夹，逐字节复制目录里的普通文件；草稿只在内存，不落盘（§4.9.7、ADR-0074） |
 | F-AI-12 | Skill Set 管理：FAE 可创建、克隆、改名 Skill Set，设备档案可覆盖模型默认的 Skill Set（ADR-0017） |
 | F-AI-13 | 对话面板顶部选择器显示模型名、端点标签、Skill Set 名、启用 Skill 数量（ADR-0017） |
 | F-AI-14 | 本机环境读取：AI 通过 `host_probe(topic, args)` 读取本机网络、路由、ARP、端口、串口枚举、OS 信息、白名单内的目录和文件，并可从本机发起 `dns_resolve`、`ping`。首次使用需设备级确认。`observe` 模式下只允许不产生网络流量的 topic（§4.9.2、ADR-0018） |
@@ -910,7 +910,7 @@ AI 需要 FAE 补充信息时，调用工具 `ask_user`（入参、结果和固�
 - **评价什么。** 每条最终回答可以评价“这个回答解决你的问题了吗”，单选四个：完全解决（`resolved_full`）、部分解决（`resolved_partial`）、没解决（`not_resolved`）、答非所问（`off_topic`）。最终回答指一个回合里不再跟着工具调用的最后一段助手文字，工具调用之间的中间文字不带按钮。再点一次已选的取消（取消写 `none`）。四个值互斥，不再有“有帮助 / 没帮助”：它们说的是满意程度，看不出问题解决得好不好（维护者 2026-12-06 的决定）。
 - **原因。** 选了“部分解决”或“没解决”以后出现原因，多选，固定八个：信息不准（`inaccurate`）、信息不全（`incomplete`）、不够具体（`too_vague`）、步骤不可执行（`not_actionable`）、逻辑不清（`unclear_logic`）、冗长难读（`hard_to_read`）、语气或安全（`tone_or_safety`）、其他（`other`）。选“完全解决”或“答非所问”时不出现原因：前者没有失败，后者本身就是原因。“步骤不可执行”只在这一轮执行过动作或回答里带代码块时出现，依据取自这一轮已有的条目，不新增存储。没有对应的正面质量标签：它们回答的是“为什么好”，目前没有读取方（见“读取方”）。
 - **关键一步。** 和结果不在一个维度：标这一步值得以后复用。独立开关，可与四个结果同时选，也可以单独选；磁盘上是 `feedback` 行 `body` 里的布尔值 `key_step`（默认 `false`）。取消结果时不清除它，再点一次开关才取消。
-- **备注。** 选了结果以后出现一行备注，输入框的占位文字是“补充说明（选填）”。最长 `<FEEDBACK_NOTE_MAX>`（200）字符，到上限后不能再输入。取消结果时原因和备注一起清除。每个标签只显示 2 到 6 个字的短名，不配解释句。
+- **备注。** 选了结果以后出现一行备注，输入框的占位文字是“补充说明（可选）”。最长 `<FEEDBACK_NOTE_MAX>`（200）字符，到上限后不能再输入。取消结果时原因和备注一起清除。每个标签只显示 2 到 6 个字的短名，不配解释句。
 - **Skill 和模型的关联不靠标签。** 原来的“Skill 可复用”“Skill 不适用”“模型错”删除。评价落盘时已经记了这一轮加载过的 Skill（`skills`）、端点和模型，统计时用这些字段分组即可，不用 FAE 再去选一个和事实可能对不上的标签。
 - **按钮什么时候出现。** 按钮平时不占位，鼠标移到回答上才显示四个选项，评过的回答一直显示选中的那个。不弹窗，不在每轮结束后提示。一次排查结束的信号只有三个：一轮里有动作且最后一个动作成功、FAE 点了停止、FAE 关闭这个对话页签；这三种情况下，只在最后一条回答上多显示一次常驻的四个选项，不追加问题。
 - **读取方。** 这些值的读取方是本机的反馈统计（§3.8 统计看板，不在 v0.3.1）。v0.3.1 只负责把值记准，看板怎么读以后再设计；要加原因，先写看板设计，再改 `TAGS` 和 §4.13.4。
@@ -1918,7 +1918,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 | `list_skills` | 否 | 可选 `platform`、`console_state` | 返回已登记 Skill 的 `name`、`description` 列表。v0.3.1 不提供：列表在 `<serux_context>` 里（§4.9.3），按平台过滤随 v0.6 的 Skill Set |
 | `load_skill` | 否 | `name`、可选 `file` | v0.3.1。读取个人目录或内置目录里一个 Skill 的 `SKILL.md`，或同目录内的另一个文件，结果是不可信块（§4.9.16） |
 | `host_probe` | 否 | `topic`、可选 `args` | 读取本机网络、路由、ARP、端口、串口枚举、OS 信息、白名单内目录和文件，从本机发起 `dns_resolve`、`ping`。不向目标设备发送字节，不执行任意本机命令（ADR-0018） |
-| `generate_skill_draft` | 否 | 无 | 由 FAE 在界面触发，收集当前任务事件产出 `SkillDraft`（§4.9.7、ADR-0016） |
+| `generate_skill_draft` | 不适用（v0.3.1） | 无 | 不由工具触发：草稿生成是 FAE 在界面触发的独立请求，不带工具，不进模型上下文（§4.9.7、ADR-0074） |
 
 `run_command` 的结果字段：`action_id`、`status`（§3.5）、`exit_code`（可为 null）、`duration_ms`、`output_head`、`output_tail`、`truncated_bytes`、`async_kernel_lines`、`decision`（风险等级、判定、命中规则）、`notes`。
 
@@ -2102,7 +2102,7 @@ R3 的判定只看命令文本，不看设备实际挂载了什么，所以误�
 
 **v0.3.1 的范围与规则（ADR-0065，取代 ADR-0015、ADR-0017 中与下面各条冲突的部分）。** 本版只做两个目录的加载，上文的其余来源、`tool-adapters.yaml`、Skill Set（§4.9.6）、`list_skills`、按平台过滤、`risk_hint` 的显示、`skill.step` 随 v0.6，仍按上文规划。
 
-- **目录。** 个人目录 `<SERUX_HOME>/skills/<name>/SKILL.md` 和内置目录 `knowledge/skills/<name>/SKILL.md`（随安装包发布，v0.3.1 为空，测试用 `tests/fixtures/` 下的 Skill）。Serux 只读这两个目录，不创建、不写；目录不存在等于没有 Skill。其他工具的目录（`~/.claude/skills/`、`~/.codex/skills/`、`~/.agents/skills/`）本版不扫描。把那里的一个 Skill 目录复制进个人目录就能用，不用改文件（见下条）。那份 Skill 的正文可能提到 Serux 没有的工具，这只是文字：模型要是真去调用，得到的是未知工具的 `is_error` 结果（§4.9.2），不影响判定。
+- **目录。** 个人目录 `<SERUX_HOME>/skills/<name>/SKILL.md` 和内置目录 `knowledge/skills/<name>/SKILL.md`（随安装包发布，v0.3.1 为空，测试用 `tests/fixtures/` 下的 Skill）。两个目录默认只读；只有 FAE 在“存为 Skill”抽屉点“保存”时，Serux 写个人目录里的 `SKILL.md`（§4.9.7、ADR-0074），AI 工具不能写。内置目录始终只读。目录不存在等于没有 Skill。其他工具的目录（`~/.claude/skills/`、`~/.codex/skills/`、`~/.agents/skills/`）本版不扫描；导出只写不读（§4.9.7）。把那里的一个 Skill 目录复制进个人目录就能用，不用改文件（见下条）。那份 Skill 的正文可能提到 Serux 没有的工具，这只是文字：模型要是真去调用，得到的是未知工具的 `is_error` 结果（§4.9.2），不影响判定。
 - **与规范的关系。** 符合规范、为 Claude Code 或 Codex 写的 Skill 目录，不改就能在 Serux 加载；为 Serux 写的 Skill 也符合规范，别的工具能原样读。Serux 不读规范以外的扩展：Claude Code 的 `when_to_use`、`disable-model-invocation`、`user-invocable`、`hooks`、`model`、`context` 等，Codex 的 `agents/openai.yaml`，一律忽略，不报错。
 - **frontmatter。** 第一行必须是 `---`，到下一个只含 `---` 的行结束。YAML 用 `serde-saphyr` 解析（ADR-0065；2026-11-30 维护者批准，加进 `serux-agent` 之前跑 `cargo deny check licenses` 和 `python -I tools/check-deps.py`）。Serux 只校验和使用下面几项：
   - `name`：必需，1 到 64 个字符，只含 `a-z`、`0-9`、`-`，不以 `-` 开头或结尾，不含连续的 `--`，并且逐字符等于所在目录的名字（区分大小写）。规范写的是 Unicode 小写字母数字，v0.3.1 只收 ASCII：名字要在输入框用 `/` 打出来，也原样进提示词和审计。
@@ -2132,31 +2132,21 @@ Skill Set 是来源目录和过滤条件的命名组合，绑定在模型端点�
 - 设备档案可覆盖模型默认的 Skill Set，切模型时若 Skill Set 不同，状态栏横条提示。
 - AI 工具 `list_skills` 只看到当前 Skill Set 范围内的 Skill。
 
-#### 4.9.7 从对话生成 Skill
+#### 4.9.7 从对话生成 Skill（v0.3.1，ADR-0074）
 
-FAE 在 AI 面板点 "生成 Skill" 后，`serux-agent` 按本任务 `action.*` 和 `skill.loaded` 事件生成 `SkillDraft`，产出预览抽屉（§3.6）。
+ADR-0016 的三步流程、步骤清单、变量抽取、质量评分、重放验证、草稿落盘和来源注释在 v0.3.1 范围内不生效（ADR-0074 D4）。v0.3.1 的口径如下。
 
-自动生成：Serux 先走结构化过滤（成功的 R0/R1 动作、支撑结论的 `read_terminal`。排除失败、被接管、权限被拒、R2、含凭据值的条目），再把过滤后的事件和 AI 对话一起交给模型生成一份 SKILL.md，包括触发场景、步骤、变量。十几轮以上的长对话不需要 FAE 逐步勾选。
+**入口与抽屉。** `/skills` 菜单顶部一行“从本对话生成 Skill”；当前对话没有已结束的回答时灰显，下方一行写原因。点它以后，AI 面板右侧区域打开“存为 Skill”抽屉（占 AI 面板宽度，不弹独立窗口）：上半是纯文本编辑框，内容是完整 `SKILL.md`（frontmatter 加正文）；下方是校验结果和按钮“重新生成”“保存”“导出…”“关闭”。生成中显示“正在生成”和“停止”。编辑框是普通多行文本输入，不渲染 Markdown 或 HTML（RL-15）。关闭抽屉时草稿留在该对话的内存里，再点入口直接打开已有草稿，不重新请求模型；切换终端标签再切回来草稿还在；对话被删除或应用退出后草稿消失。“重新生成”用同一份材料重新请求模型，编辑框有未保存的修改时覆盖前先确认；生成可随时停止，停止后保留上一份草稿。
 
-预览抽屉：
+**草稿生成。** 材料取自当前对话的 `chat.jsonl`：用 `resume::rebuild` 重建消息，截到最后一个已结束回合（`finished_prefix` 的规则）；`feedback` 行不进材料；包含 FAE 的提问、AI 的文字回答、工具调用名和参数（命令文字）、工具结果文字；图片附件不进材料；材料上限 `<SKILL_DRAFT_INPUT_MAX>`（120 KiB，按 UTF-8 字节），超出时从最早的回合丢，系统提示里说明材料被截断。生成是一次 FAE 触发的独立模型请求，不带工具定义，用当前对话选中的端点和模型；系统提示要求模型按 Agent Skills 规范输出一份 `SKILL.md`（`name`、`description` 必需，正文是可复用的排查步骤），模型输出只当草稿内容，由本地校验。材料整段过现有脱敏路径（与普通回合同一个 redactor、同一份设备凭据表），再用 `holds_secret` 复查请求体；脱敏出错或复查命中时不发送，写 `llm.error`，抽屉提示一句话（RL-08）。发送前先写 `llm.request`（`purpose = "skill_draft"`，`turn` 为 `null`），写不进去就不发送（RL-10）。请求经 `serux-network::check` 的 `model` 用途。模型返回后先用 `holds_secret` 检查草稿全文，命中已知凭据时丢弃并提示，不显示、不保存（RL-03）；检查通过后写 `skill_draft.generated`，写不进去就不显示草稿。失败（网络错、超时、限流、空输出）时抽屉显示错误类别，保留上一份草稿，不自动重试。不写 `chat.jsonl` 和 `meta.json`。
 
-- 顶部：生成结果的质量评分（基于 §1.5 式规范检查），不达标的项标红并阻止保存。
-- 左侧：AI 给出的步骤清单，每条可切换"包含、不包含"或点"重新生成本步"。FAE 不需要逐条判断。
-- 右侧：SKILL.md 预览，AI 起草的部分带底色标出，FAE 改过的去掉底色。
-- 变量区：AI 推断的 `$NAME` 列表，可以统一改名或拒绝。
+**编辑与校验。** 编辑框里改的是最终写入的字节。校验用加载器同一套规则（§4.9.5）：首行 `---` 的 frontmatter 能被 `serde-saphyr` 解析；`name` 1 到 64 字符、`a-z0-9-`、不以 `-` 开头结尾、不含 `--`；`description` 去空白后 1 到 1024 字符；`metadata.version` 可省，写了就要合法（≤ `<SKILL_VERSION_MAX>`）；全文 ≤ `<SKILL_FILE_MAX>`（64 KiB）；合法 UTF-8。`risk_hint`、`allowed-tools` 等其他键保留原样写入，加载时照旧忽略（RL-17）。保存前另过 `holds_secret`（全文，对当前已知的设备凭据）：命中时拒绝保存，提示一句话，不写文件（RL-03、RL-23）。校验或凭据检查不过时“保存”不可用，下方列出未通过的项。
 
-手动兜底：
+**保存。** 写 `<SERUX_HOME>/skills/<name>/SKILL.md`，`name` 取校验后的 frontmatter `name`，目录不存在就创建；写临时文件到同一目录再改名替换。`skills/` 目录、`<name>` 目录或 `SKILL.md` 是符号链接或重解析点时拒绝（沿用 §4.9.5 的符号链接规则）。同名已存在时先确认，不静默覆盖：个人目录已有 `<name>/SKILL.md` 时提示“将覆盖已有的 Skill <name>”；只有内置目录有同名时提示“将覆盖内置 Skill 的显示”；确认后才写。不做 diff 视图。写文件前先写 `skill.saved`，写不进去就不写文件；写文件失败时提示一句话，草稿留在编辑框。写成功后 Skill 扫描器按目录修改时间自动重扫，`/skills` 列表和模型选择器刷新。保存后抽屉不关闭，“导出…”可用，顶部提示一句话，附 Skill 名称。
 
-- 如果 AI 生成的结果跑偏，底部有"重新生成"按钮（可以附一句话指示，例如"只保留网络相关的步骤"）。
-- "编辑草稿"切到纯文本编辑模式，直接改 SKILL.md。
+**导出。** 只对个人目录里已保存的 Skill 开放。入口两处：保存后的抽屉里点“导出…”；`/skills` 列表里个人来源的 Skill 行有“导出…”动作。目标平台清单：Claude Code `~/.claude/skills/<name>/`；Codex `~/.agents/skills/<name>/`（ADR-0017 的便携目录，也是 Codex 的新目录）；Cursor `~/.cursor/agents/skills/<name>/`；以及“选择文件夹…”：系统文件夹选择对话框选一个目录，写 `<所选目录>/<name>/`。导出把该 Skill 目录内的普通文件（不含符号链接）逐字节复制到 `<目标根>/<name>/`，不转换格式、不调用外部程序、不自动同步；目标平台目录不存在时创建。目标位置已有 `<name>/SKILL.md` 时先确认覆盖，提示目标平台名和将被覆盖的文件名；用户取消则不写。导出前先写 `skill.exported`，写不进去就不导出。导出失败时提示一句话，已复制的部分文件不回滚，再次导出会覆盖。导出路径只由固定的平台根目录（用户主目录下的固定子路径）加校验过的 `name` 拼成，不接受前端传入任意路径；“选择文件夹…”的路径来自系统对话框返回值，只用于这一次导出。没有 AI 工具能触发导出或写这些目录。Serux 自己的加载仍只读两个目录（§4.9.5）。
 
-保存动作（抽屉底部）：
-
-- 保存：按 Skill Set 内优先级写到默认来源目录（有组织目录则组织目录，否则用户目录）。
-- 保存并重放验证：先存为 `status: draft`，在当前设备上按 Skill 走一遍，每步仍走正常审批。全部通过后改为 `published`。
-- 只存草稿：写入 `<CONFIG_DIR>/drafts/`，不加入 Skill 库。
-
-每个保留步骤在生成的 SKILL.md 里以注释写入原事件 ID 和会话 ID，从 Skill 库 "看来源" 可跳回当时会话。
+**审计。** 草稿生成写 `llm.request`（`purpose = "skill_draft"`）和 `skill_draft.generated`，失败写 `llm.error`（`purpose = "skill_draft"`）；保存写 `skill.saved`；导出写 `skill.exported`。payload 见 §4.13.4，不含正文、文件名、路径和凭据。之后 AI 加载新 Skill 时照常写 `skill.loaded`。
 
 #### 4.9.8 记忆系统
 
@@ -3218,7 +3208,13 @@ impl ModelStream {
 | `action.*` 的 `linked` 键（ADR-0069） | `action.proposed`、`action.decided`、`action.approved`、`action.started`、`action.finished` 的 `payload` 增加可选键 `linked: true`，只在目标连接是关联进来的（不是绑定的）时写；没有关联时不写这个键，旧记录没有它按 `false` 读 | 省略 |
 | `skill.loaded` 事件 | 类型 0.3.0 已在 `EventType` 里，v0.3.1 第一次写入，写进对话目录的 `events.jsonl`，`connection_id` 省略。`actor` 为 `ai`（`load_skill`）或 `user`（`/<name>`）。`payload`：`{ "name"（等于 Skill 目录名，不再单列目录），"version": <`metadata.version` 的字符串，没有有效值时为 null>, "source": "personal" 或 "builtin", "file": <Skill 目录内的相对路径，读 `SKILL.md` 时为 "SKILL.md">, "sha256": <该文件字节的小写十六进制>, "via": "ai" 或 "user", "conversation_id" }`。每读一个文件一条，写在内容发出之前 | `version` 没写时为 `null`，其余键都写出 |
 | `action.*`、`stop` 的 `conversation_id` | 不是 v0.3.1 新增，0.3.0 已写（ADR-0062 B9，§4.13.3） | 没有对话时省略。更早的事件没有这个键，时间线标签把它当作“未指名对话”（§3.1.21） |
-| Skill 读取位置 `<SERUX_HOME>/skills/<dir>/SKILL.md` | 只读，v0.3.1 不创建、不写 | 目录不存在等于没有 Skill |
+| Skill 读取位置 `<SERUX_HOME>/skills/<dir>/SKILL.md` | 默认只读；只有 FAE 点“保存”时写入（ADR-0074，§4.9.7）。AI 工具不写 | 目录不存在等于没有这个 Skill |
+| 草稿 | 不落盘，只在内存（ADR-0074 D7）。`<CONFIG_DIR>/drafts/` 在 v0.3.1 不创建、不使用 | 不适用 |
+| `llm.request`、`llm.error` 的 `purpose` 键（ADR-0074） | 原有 `payload` 键不变，加 `"purpose"`：普通回合写 `"turn"`，草稿生成写 `"skill_draft"`（草稿生成的 `llm.request` 里 `turn` 为 `null`）。读取方不认识或旧记录没有该键时按 `"turn"` 处理 | 都写出 |
+| `skill_draft.generated` 事件 | 写进当前对话目录的 `events.jsonl`，`connection_id` 省略，`actor` 为 `user`，写在显示草稿之前。`payload`：`{ "conversation_id", "source": "conversation", "name": <草稿 frontmatter 的 name，解析不出为 null>, "turns": <纳入材料的已结束回合数> }`。不含正文和路径。写不进去就不显示草稿 | `name` 为 `null`，其余键都写出 |
+| `skill.saved` 事件 | 写进当前对话目录的 `events.jsonl`，`connection_id` 省略，`actor` 为 `user`，写在写 `SKILL.md` 之前。`payload`：`{ "conversation_id", "name", "version": <`metadata.version` 或 null>, "bytes": <写入字节数>, "sha256": <文件字节的小写十六进制>, "replaced": "none" 或 "personal" 或 "builtin" }`。不含正文和路径。写不进去就不写文件 | `version` 没写时为 `null` |
+| `skill.exported` 事件（ADR-0074 新增类型） | 写进当前对话目录的 `events.jsonl`，`connection_id` 省略，`actor` 为 `user`，写在复制文件之前。`payload`：`{ "conversation_id", "name", "version": <或 null>, "target": "claude-code" 或 "codex" 或 "cursor" 或 "folder", "files": <复制的文件数>, "bytes": <复制的总字节数>, "replaced": <true 或 false> }`。不记目标路径；“选择文件夹…”也只记 `"folder"`。写不进去就不导出 | `version` 没写时为 `null` |
+| 导出 `<目标根>/<name>/…` | 复制个人 Skill 目录里的普通文件，逐字节不变，不含符号链接。目标根见 §4.9.7。不写 `SERUX_HOME` | 不适用 |
 | 不上盘的部分 | 推送事件 `ai-exec-output`、`timeline-appended`，命令 `timeline_open`、`timeline_page`、`ai_feedback`、`code_save`，底部面板高度（`localStorage` 键 `serux.layout.bottomHeight`），页签和打开着的对话 | 不适用：没有新文件 |
 | 其余文件 | `meta.json`、`devices.json`、`endpoints.toml`、`config.toml`、`rules.toml`、`search.toml` 不改，`config.toml` 不加 `ui.sidebar.multi_chat` | 不适用 |
 
@@ -3999,8 +3995,8 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | AC-18 | 含域名、IP、端口、MAC、序列号的设备输出发往模型后原样保留。含 `user:password@host:port` 的 URL 只有 password 被替换。合成的 commit hash、UUID、校验和不被替换 | M |
 | AC-19 | AI 调用 `/skill <name>` 后，时间线按序出现 `skill.loaded` → 多个 `action.*` → `skill.step` 完成项，断网重连后从事件流重建时间线一致 **v0.3.1 口径：** FAE 用 `/<name>`（原写 `/skill <name>`）或 AI 用 `load_skill` 加载 Skill 后，对话里出现“已加载 Skill”步骤行，审计有 `skill.loaded`。对话框里的任务时间线在 v0.3.1 去掉（2026-12-10 评审，§3.6.4），不再按序展示；关窗口重开后，对话按 `chat.jsonl` 重建的结果和运行时一致。`skill.step` 不在 v0.3.1（§3.6.4、§4.9.5）。被加载的 Skill 是符合 Agent Skills 规范的目录（`name` 等于目录名），载荷里的版本取自 `metadata.version`，没有顶层 `version` 键（§4.9.5、§4.13.4）。 | M |
 | AC-20 | Skill 的 `risk_hint=R0` 不能让一条内置分类为 R2 的命令绕过审批。Skill 目录外的符号链接读取被拒绝 **v0.3.1 口径：** Skill 目录外的符号链接、Windows 目录联接、`..`、绝对路径的读取都被拒绝（`load_skill` 的 `file` 入参）。v0.3.1 不读 `risk_hint`（不是规范字段）：用两个 Skill 各带一条内置分类为 R2 的命令验证，一个把 `risk_hint: R0` 写在顶层，一个写在 `metadata` 下，仍需单独确认。再用一个写了 `allowed-tools: Bash(*)` 的 Skill 验证，它不授予任何权限，命令照常走判定（§4.9.5、RL-17）。 | S |
-| AC-21 | FAE 点"生成 Skill"后弹出预览抽屉，默认跳过项按规则正确标记。关闭抽屉后再次打开草稿保留 | M |
-| AC-22 | "保存并重放验证"在当前设备按 Skill 走通后状态写为 `published`。任一步失败时状态仍是 `draft`，界面标出失败步 | M |
+| AC-21 | FAE 在 `/skills` 菜单点“从本对话生成 Skill”后，AI 面板打开“存为 Skill”抽屉，显示按当前对话已结束回合生成的 `SKILL.md` 草稿；关闭抽屉后再次打开草稿保留 | M |
+| AC-22 | 草稿经校验后“保存”写入 `<SERUX_HOME>/skills/<name>/SKILL.md`，写前写 `skill.saved`，同名已存在先确认；之后 `/skills` 列表和模型选择器能看到新 Skill；个人 Skill 可导出到 Claude Code、Codex、Cursor 目录或所选文件夹，内容逐字节一致，写前写 `skill.exported` | M |
 | AC-23 | `host_probe` 首次使用弹设备级确认。`env_file` 读白名单外路径返回错误。符号链接逃逸被拒 | M |
 | AC-24 | 主题切换在深浅两种模式下风险色（R0-R3）对比度不低于 4.5:1。中英两套 JSON 的 key 集合完全相等 | S |
 | AC-25 | `host_shell` 对参数中的 shell 元字符（`|`、`;`、反引号、`$()`、`&&`、重定向、换行）全部拒绝，返回错误码 `arg.unsafe`。安全参数通过结构化 schema 执行成功（ADR-0022） | M |
@@ -4505,5 +4501,6 @@ RL-01、RL-02、RL-04、RL-06、RL-10、RL-14、RL-21、RL-22、RL-26 不需要�
 | 2026-12-18(c) | 统计看板原型图 9 的筛选栏补“硬件版本”，§3.8 顶部筛选列表同步加“硬件版本”（T190 收尾）。统计看板仍不在 v0.3.1，不改代码和磁盘格式。 |
 | 2026-12-18(b) | `@` 关联其他终端标签（ADR-0069 维护者 2026-12-18 批准 Q1 到 Q6）：§3.6 增“用 `@` 关联其他终端标签”，`linked` 集合最多 4 个、只在内存、恢复不记；§4.13.4 增 `conversation.linked`、`conversation.unlinked` 事件和 `action.*` 的可选键 `linked`；AC-238。同日：§4.17.3 与 AC-150 改为本机终端不抢占选中的设备标签；§4.9.18 补恢复历史对话时还原追问建议。 |
 | 2026-12-18 | 更新入口与后台下载（T194，ADR-0073 维护者 2026-12-18 修订 D6、D8）：§4.18.3 改为图 32 流程，启动不弹窗，更新标签在标题栏右上角、设置图标左边（原型图 32 原画在状态栏右侧，已改到标题栏），点开浮层在下方；点“更新”后后台下载，校验完成后默认退出应用时安装（不重启），浮层里可选“立即重启”；新增设置“更新”页（自动检查、检查更新、上次检查结果、更新来源、已跳过的版本和“恢复提示”）；AC-236、AC-237 同步。新增后端命令 `update_download`、`update_install_on_exit`（内部）、`update_status`、`update_clear_skip`，移除 `update_install` 的下载职责和 `update_cancel`；不新增磁盘格式键和依赖。 |
+| 2026-12-18(e) | Skill 沉淀、编辑与导出（T195，ADR-0074 维护者 2026-12-18 批准）：§4.9.7 按 ADR-0074 改写（只从当前对话已结束回合生成、不带工具的用户触发请求、脱敏加 `holds_secret`、纯文本编辑并按加载器规则校验、保存到个人目录、同名确认、导出到 Claude Code、Codex、Cursor 目录或所选文件夹）；§4.9.5 个人 Skill 目录改为只在 FAE 点“保存”时写入；§4.9.2 的 `generate_skill_draft` 工具行改为“不适用”；F-AI-10、F-AI-11、AC-21、AC-22 同步。**磁盘格式：** `<SERUX_HOME>/skills/<name>/SKILL.md` 可由“保存”写入；草稿不落盘；`llm.request`、`llm.error` 加 `purpose` 键；新增事件 `skill.exported`，定义 `skill_draft.generated`、`skill.saved` 的 payload；`is_conversation_event` 加这三个事件。不新增依赖，不放宽任何 RL。 |
 | 2026-12-16(g) | 设备栏分组（T190，§3.1.6）：不分组、按客户、按设备型号、按软件版本四种，默认不分组；组头 24px 可折叠，显示设备数；选择记在 `localStorage`（`serux.layout.devbarGroup`），不改磁盘格式。 |
 | 2026-12-12 | 本机终端放进底部面板（ADR-0071，维护者 2026-12-11 批准）：§3.1.20 改写（底部面板始终存在，本机终端不再是独立标签，面板头控件按图 5，`Ctrl+`` 切换）；§4.17 加"呈现"条目；§4.17.3"设备归属"改写（不在设备栏，浮条只有"复制"）；§4.17.4 标记为已删除（"问 AI""发送到对话"入口和 `human-pty` 文字引用路径删除）；RL-20 删去"FAE 显式发送的选区"一句，本机终端内容不发给模型；RL-26 收紧为"键入和输出不进 AI 上下文，没有入口"；AC-37、AC-38、AC-39、AC-149（停用）、AC-150、AC-177、AC-190 同步。不改磁盘格式，不新增依赖，不放宽任何 RL |

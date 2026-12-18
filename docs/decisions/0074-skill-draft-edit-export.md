@@ -9,7 +9,7 @@ visibility: internal
 last_verified: null
 review_due: null
 source_of_truth: docs/DESIGN.md
-adr_status: proposed
+adr_status: accepted
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ superseded_by: null
 
 ## 状态
 
-`proposed`，2026-12-18。待维护者批准三项：设计方案、导出的目标平台清单、磁盘格式。批准前不改 `DESIGN.md` 和代码。本 ADR 在 v0.3.1 范围内取代 ADR-0016 的大部分内容（见“与 ADR-0016 的关系”）。
+`accepted`，2026-12-18。维护者 2026-12-18 批准三项（设计方案、导出的目标平台清单、磁盘格式），按本文实现。本 ADR 在 v0.3.1 范围内取代 ADR-0016 的大部分内容（见“与 ADR-0016 的关系”）。
 
 ## 上下文
 

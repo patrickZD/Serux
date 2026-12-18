@@ -55,6 +55,11 @@ pub fn is_conversation_event(t: EventType) -> bool {
             | EventType::SideQuestionAsked
             // A PDF read belongs to the conversation that requested it (DESIGN.md 4.17.6).
             | EventType::PdfRead
+            // Skill draft, save and export belong to the conversation they came from
+            // (DESIGN.md 4.9.7, ADR-0074).
+            | EventType::SkillDraftGenerated
+            | EventType::SkillSaved
+            | EventType::SkillExported
     )
 }
 
@@ -438,5 +443,38 @@ mod tests {
 
         assert_eq!(e.seq, 2);
         assert_eq!(verify(&text(&dir)), Ok(()));
+    }
+
+    #[test]
+    fn skill_draft_save_and_export_events_chain_in_a_conversation_log() {
+        assert!(is_conversation_event(EventType::SkillDraftGenerated));
+        assert!(is_conversation_event(EventType::SkillSaved));
+        assert!(is_conversation_event(EventType::SkillExported));
+        let home = TempDir::new();
+        let (dir, mut w) = fresh(&home);
+        w.append(draft(
+            EventType::SkillDraftGenerated,
+            serde_json::json!({"conversation_id": dir.id, "source": "conversation",
+                "name": "flash-check", "turns": 2}),
+        ))
+        .unwrap();
+        w.append(draft(
+            EventType::SkillSaved,
+            serde_json::json!({"conversation_id": dir.id, "name": "flash-check",
+                "version": null, "bytes": 120, "sha256": "00", "replaced": "none"}),
+        ))
+        .unwrap();
+        w.append(draft(
+            EventType::SkillExported,
+            serde_json::json!({"conversation_id": dir.id, "name": "flash-check",
+                "version": null, "target": "codex", "files": 1, "bytes": 120, "replaced": false}),
+        ))
+        .unwrap();
+        let log = text(&dir);
+
+        assert_eq!(verify(&log), Ok(()));
+        assert!(log.contains("\"type\":\"skill_draft.generated\""));
+        assert!(log.contains("\"type\":\"skill.saved\""));
+        assert!(log.contains("\"type\":\"skill.exported\""));
     }
 }

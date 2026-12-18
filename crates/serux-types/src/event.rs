@@ -131,6 +131,10 @@ pub enum EventType {
     /// ADR-0070). Written before the result goes back; never holds a path or text.
     #[serde(rename = "pdf.read")]
     PdfRead,
+    /// A personal Skill was saved from a draft (DESIGN.md 4.9.7, ADR-0074).
+    /// Written before the file is written; never holds the text or a path.
+    #[serde(rename = "skill.exported")]
+    SkillExported,
 }
 
 /// One line of `events.jsonl`.
@@ -287,6 +291,7 @@ mod tests {
             "todo.updated",
             "side_question.asked",
             "pdf.read",
+            "skill.exported",
         ];
         for name in names {
             let t: EventType = serde_json::from_str(&format!("\"{name}\"")).unwrap();

@@ -4,6 +4,7 @@ import { applyApproval, type ApprovalAnswer, type ApprovalEvent, type OpenCard }
 import {
   AiOpError,
   PreviewFailure,
+  SkillOpError,
   type AiApi,
   type AiEvent,
   type AiEventBody,
@@ -14,6 +15,11 @@ import {
   type OpErrorCode,
   type Reference,
   type SendPreview,
+  type SkillDraftCheck,
+  type SkillDraftReply,
+  type SkillExportedReply,
+  type SkillExportTarget,
+  type SkillSavedReply,
   type Snapshot,
   type StopItem,
 } from "./api";
@@ -56,6 +62,36 @@ export interface FakeAi extends AiApi {
   openChatsOf: (key: ConvKey, answer: OpenChats | "fail") => void;
   /** What `skills` answers. */
   setSkills: (skills: SkillView[]) => void;
+  /** What `skillDraftReady` answers. */
+  setDraftReady: (ready: boolean) => void;
+  /** What `skillDraftGenerate` answers; `"hang"` waits until `skillDraftStop`. */
+  setDraft: (answer: DraftAnswer) => void;
+  /** What `skillDraftCheck` answers. */
+  setDraftCheck: (answer: DraftCheckAnswer) => void;
+  /** What `skillDraftSave` answers. */
+  setSkillSave: (answer: SaveAnswer) => void;
+  /** What `skillExport` answers. */
+  setSkillExport: (answer: ExportAnswer) => void;
+  /** The token `skillExportPickFolder` answers; `null` is a cancelled dialog. */
+  setPickFolder: (token: string | null) => void;
+  /** The key of every draft generation, in order. */
+  draftGenerates: ConvKey[];
+  /** The conversation ids given to `skillDraftStop`, in order. */
+  draftStops: string[];
+  /** Every `skillDraftCheck` call, in order. */
+  draftChecks: Array<{ key: ConvKey; text: string }>;
+  /** Every `skillDraftSave` call, in order. */
+  draftSaves: Array<{ key: ConvKey; text: string; replace: boolean }>;
+  /** Every `skillExport` call, in order. */
+  skillExports: Array<{
+    key: ConvKey;
+    name: string;
+    target: SkillExportTarget;
+    folderToken: string | null;
+    replace: boolean;
+  }>;
+  /** How many times the folder dialog was opened. */
+  pickFolders: number;
   /** The `[text, refs]` of every preview call, in order. */
   previewCalls: Array<{ text: string; refs: Reference[] }>;
   /** What `preview` answers: a result, or a failure kind to reject with. */
@@ -119,6 +155,21 @@ function freshConversation(snapshot: Snapshot): FakeConversation {
   return { snapshot, sink: null, seq: snapshot.seq, conversation: snapshot.conversation, failure: null, stopList: [], ratings: new Map() };
 }
 
+/** What a draft generation call answers: a draft, a failure, or a request that waits for Stop. */
+export type DraftAnswer = SkillDraftReply | SkillOpError | "hang";
+export type DraftCheckAnswer =
+  | SkillDraftCheck
+  | SkillOpError
+  | ((text: string) => SkillDraftCheck | SkillOpError);
+export type SaveAnswer =
+  | SkillSavedReply
+  | SkillOpError
+  | ((text: string, replace: boolean) => SkillSavedReply | SkillOpError);
+export type ExportAnswer =
+  | SkillExportedReply
+  | SkillOpError
+  | ((name: string, target: SkillExportTarget, replace: boolean) => SkillExportedReply | SkillOpError);
+
 type Records = Pick<
   FakeAi,
   | "calls"
@@ -139,6 +190,12 @@ type Records = Pick<
   | "approvalAnswers"
   | "openApprovalKeys"
   | "early"
+  | "draftGenerates"
+  | "draftStops"
+  | "draftChecks"
+  | "draftSaves"
+  | "skillExports"
+  | "pickFolders"
 >;
 
 /** The conversation of a key, made blank the first time the key is used. */
@@ -164,6 +221,12 @@ function emptyRecords(): Records {
     approvalAnswers: [],
     openApprovalKeys: [],
     early: [],
+    draftGenerates: [],
+    draftStops: [],
+    draftChecks: [],
+    draftSaves: [],
+    skillExports: [],
+    pickFolders: 0,
   };
 }
 
@@ -349,7 +412,109 @@ type WindowParts =
   | "emitApproval"
   | "onApproval"
   | "answerApproval"
-  | "openApprovals";
+  | "openApprovals"
+  | SkillPart;
+
+type SkillPart =
+  | "skillDraftReady"
+  | "setDraftReady"
+  | "skillDraftGenerate"
+  | "setDraft"
+  | "skillDraftStop"
+  | "skillDraftCheck"
+  | "setDraftCheck"
+  | "skillDraftSave"
+  | "setSkillSave"
+  | "skillExportPickFolder"
+  | "setPickFolder"
+  | "skillExport"
+  | "setSkillExport";
+
+const STUB_DRAFT = "---\nname: uart-boot\ndescription: Draft from the conversation.\n---\n# Draft\n";
+
+/** The Skill draft, save and export commands; each answer is set by the test. */
+function skillPart(rec: Records): Pick<FakeAi, SkillPart> {
+  let ready = false;
+  let draft: DraftAnswer = { text: STUB_DRAFT, name: "uart-boot", version: null, turns: 1 };
+  let check: DraftCheckAnswer = { problems: [], name: "uart-boot", version: null, existing: "none" };
+  let save: SaveAnswer = { name: "uart-boot", version: null, replaced: "none" };
+  let exported: ExportAnswer = (name, target, replace) => ({
+    name,
+    target,
+    files: 1,
+    bytes: 64,
+    replaced: replace,
+  });
+  let folder: string | null = null;
+  let hanging: ((error: SkillOpError) => void) | null = null;
+  return {
+    skillDraftReady: async () => ready,
+    setDraftReady: (next) => {
+      ready = next;
+    },
+    skillDraftGenerate: async (key) => {
+      rec.draftGenerates.push(key);
+      if (draft === "hang") {
+        return new Promise<SkillDraftReply>((_, reject) => {
+          hanging = reject;
+        });
+      }
+      if (draft instanceof SkillOpError) {
+        throw draft;
+      }
+      return draft;
+    },
+    setDraft: (answer) => {
+      draft = answer;
+    },
+    skillDraftStop: async (conversationId) => {
+      rec.draftStops.push(conversationId);
+      const reject = hanging;
+      hanging = null;
+      reject?.(new SkillOpError("cancelled"));
+    },
+    skillDraftCheck: async (key, text) => {
+      rec.draftChecks.push({ key, text });
+      const answer = typeof check === "function" ? check(text) : check;
+      if (answer instanceof SkillOpError) {
+        throw answer;
+      }
+      return answer;
+    },
+    setDraftCheck: (answer) => {
+      check = answer;
+    },
+    skillDraftSave: async (key, text, replace) => {
+      rec.draftSaves.push({ key, text, replace });
+      const answer = typeof save === "function" ? save(text, replace) : save;
+      if (answer instanceof SkillOpError) {
+        throw answer;
+      }
+      return answer;
+    },
+    setSkillSave: (answer) => {
+      save = answer;
+    },
+    skillExportPickFolder: async () => {
+      rec.pickFolders += 1;
+      return folder;
+    },
+    setPickFolder: (token) => {
+      folder = token;
+    },
+    skillExport: async (key, name, target, folderToken, replace) => {
+      rec.skillExports.push({ key, name, target, folderToken, replace });
+      const answer = typeof exported === "function" ? exported(name, target, replace) : exported;
+      if (answer instanceof SkillOpError) {
+        throw answer;
+      }
+      return answer;
+    },
+    setSkillExport: (answer) => {
+      exported = answer;
+    },
+  };
+}
 
 /** What is one for the window: the preview answer, the endpoints, the approval cards. */
 function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts> {
@@ -382,6 +547,7 @@ function windowPart(rec: Records, of: ConversationOf): Pick<FakeAi, WindowParts>
       skills = list;
     },
     ...approvalPart(rec, call),
+    ...skillPart(rec),
   };
 }
 

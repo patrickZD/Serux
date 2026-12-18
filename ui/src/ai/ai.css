@@ -3033,3 +3033,646 @@ button.srx-ai__pickitem {
 .srx-panel-error p {
   margin: 0;
 }
+
+/* -- Skill draft, save and export (T195, DESIGN.md 4.9.7, ADR-0074) ---------- */
+
+.srx-ai__skillgen b {
+  min-width: 0;
+}
+
+.srx-ai__skillhint {
+  padding: 0 10px 6px;
+  margin-top: -2px;
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+}
+
+/* AgentMix SkillItem style: a small icon action on the row, quiet until hovered. */
+.srx-ai__skillexport {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--srx-radius-sm);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.srx-ai__skillexport:hover,
+.srx-ai__skillexport:focus-visible {
+  color: var(--srx-fg-primary);
+  background: var(--srx-hover-bg);
+  opacity: 1;
+}
+
+.srx-ai__skillexport:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: 1px;
+}
+
+/* The drawer covers the panel like the history view does. */
+.srx-ai__drawer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 0 10px 10px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+}
+
+.srx-ai__drawerhead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--srx-pane-head-h);
+  margin: 0 -10px;
+  padding: 0 12px;
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.srx-ai__drawertitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.srx-ai__drawernote {
+  flex: none;
+  margin: 0;
+}
+
+/* The edit/preview switch above the stage, like a compact segmented control. */
+.srx-ai__drawerbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.srx-ai__seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-sm);
+}
+
+.srx-ai__segbtn {
+  padding: 3px 12px;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--srx-radius-sm) - 2px);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.srx-ai__segbtn:hover {
+  color: var(--srx-fg-primary);
+}
+
+.srx-ai__segbtn[aria-pressed="true"] {
+  color: var(--srx-fg-primary);
+  background: var(--srx-selected-bg);
+  font-weight: 600;
+}
+
+.srx-ai__segbtn:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: 1px;
+}
+
+.srx-ai__drawerstage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.srx-ai__drawereditor {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.srx-ai__drawereditor:focus-visible {
+  outline: 2px solid var(--srx-focus-ring);
+  outline-offset: -1px;
+}
+
+/* The safe Markdown preview (RL-15), on the same sunken surface as the editor. */
+.srx-ai__drawerpreview {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  overflow-y: auto;
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.srx-ai__drawerpreview .srx-md__code {
+  background: var(--srx-bg-raised);
+}
+
+.srx-ai__drawerfm {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  color: var(--srx-fg-muted);
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-sm);
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Generating: a sticky-dot loader and a SKILL.md-shaped skeleton, on top of the stage. */
+.srx-ai__drawergen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  padding: 14px 12px;
+  overflow: hidden;
+  background: var(--srx-bg-sunken);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+}
+
+.srx-ai__drawergenhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.srx-ai__drawergentext {
+  color: var(--srx-fg-muted);
+  font-size: 12px;
+}
+
+/* Three dots pulled out of and back into the centre, like the blob loader. */
+.srx-ai__blob {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.srx-ai__blob i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  background: var(--srx-accent-primary);
+  border-radius: 50%;
+  animation: srx-blob 1.35s ease-in-out infinite;
+}
+
+.srx-ai__blob i:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.srx-ai__blob i:nth-child(2) {
+  animation-delay: 0.45s;
+}
+
+.srx-ai__blob i:nth-child(3) {
+  animation-delay: 0.9s;
+}
+
+.srx-ai__blob i:nth-child(4) {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: color-mix(in srgb, var(--srx-accent-primary) 55%, var(--srx-bg-sunken));
+  animation: none;
+}
+
+@keyframes srx-blob {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0.35;
+  }
+  45% {
+    transform: translate(var(--srx-blob-dx, 8px), var(--srx-blob-dy, -6px)) scale(1);
+    opacity: 1;
+  }
+}
+
+.srx-ai__blob i:nth-child(1) {
+  --srx-blob-dx: -8px;
+  --srx-blob-dy: -5px;
+}
+
+.srx-ai__blob i:nth-child(2) {
+  --srx-blob-dx: 8px;
+  --srx-blob-dy: -4px;
+}
+
+.srx-ai__blob i:nth-child(3) {
+  --srx-blob-dx: 0px;
+  --srx-blob-dy: 8px;
+}
+
+/* Skeleton lines the shape of a SKILL.md: frontmatter, heading, paragraphs, list. */
+.srx-ai__skel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.srx-ai__skel i {
+  height: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--srx-bg-raised) 0%,
+    color-mix(in srgb, var(--srx-fg-primary) 12%, var(--srx-bg-raised)) 50%,
+    var(--srx-bg-raised) 100%
+  );
+  background-size: 200% 100%;
+  border-radius: 4px;
+  animation: srx-shimmer 1.4s linear infinite;
+}
+
+.srx-ai__skel i:nth-child(1) {
+  width: 34%;
+}
+
+.srx-ai__skel i:nth-child(2) {
+  width: 56%;
+}
+
+.srx-ai__skel i:nth-child(3) {
+  width: 26%;
+}
+
+.srx-ai__skel i:nth-child(4) {
+  width: 46%;
+  height: 11px;
+  margin-top: 4px;
+}
+
+.srx-ai__skel i:nth-child(5) {
+  width: 92%;
+}
+
+.srx-ai__skel i:nth-child(6) {
+  width: 82%;
+}
+
+.srx-ai__skel i:nth-child(7) {
+  width: 58%;
+}
+
+@keyframes srx-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srx-ai__blob i,
+  .srx-ai__skel i {
+    animation: none;
+  }
+
+  .srx-ai__blob i:nth-child(1) {
+    transform: translate(-6px, -4px);
+  }
+
+  .srx-ai__blob i:nth-child(2) {
+    transform: translate(6px, -3px);
+  }
+
+  .srx-ai__blob i:nth-child(3) {
+    transform: translate(0, 6px);
+  }
+}
+
+/* AgentMix MergeWorkbench style: the validation panel sits under the editor. */
+.srx-ai__drawerstatus {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 110px;
+  padding-top: 6px;
+  overflow-y: auto;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__drawerstatus:empty {
+  display: none;
+}
+
+.srx-ai__drawerfoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--srx-line);
+}
+
+.srx-ai__drawergap {
+  flex: 1;
+}
+
+/* Button metrics follow the design proposals mockup (.stp-btn, .dr .acts b): 24 px tall, 11.5 px text, 5 px radius. */
+.srx-ai__btn--quiet,
+.srx-ai__btn--secondary,
+.srx-ai__btn--primary,
+.srx-ai__exportcancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--srx-radius-sm);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.srx-ai__btn--quiet,
+.srx-ai__exportcancel {
+  color: var(--srx-fg-muted);
+  background: transparent;
+}
+
+.srx-ai__btn--secondary {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+  border-color: var(--srx-ctrl-border);
+}
+
+.srx-ai__btn--primary {
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  font-weight: 500;
+}
+
+.srx-ai__btn--quiet:hover:not(:disabled),
+.srx-ai__exportcancel:hover {
+  color: var(--srx-fg-primary);
+  background: var(--srx-hover-bg);
+}
+
+.srx-ai__btn--secondary:hover:not(:disabled) {
+  background: var(--srx-hover-bg);
+}
+
+.srx-ai__btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--srx-accent-primary) 88%, var(--srx-fg-primary));
+}
+
+.srx-ai__btn--quiet:focus-visible,
+.srx-ai__btn--secondary:focus-visible,
+.srx-ai__btn--primary:focus-visible,
+.srx-ai__exportcancel:focus-visible,
+.srx-ai__exportitem:focus-visible,
+.srx-ai__iconbtn:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: 1px;
+}
+
+.srx-ai__btn--quiet:disabled,
+.srx-ai__btn--secondary:disabled,
+.srx-ai__btn--primary:disabled {
+  color: var(--srx-disabled-fg);
+  cursor: default;
+}
+
+.srx-ai__btn--secondary:disabled,
+.srx-ai__btn--primary:disabled {
+  background: var(--srx-bg-panel);
+  border-color: var(--srx-line);
+}
+
+.srx-ai__skillprobs {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--srx-warn);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.srx-ai__skillerr,
+.srx-ai__skillok {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.srx-ai__skillerr {
+  color: var(--srx-risk-r3);
+}
+
+.srx-ai__skillok {
+  color: var(--srx-risk-r0);
+}
+
+.srx-ai__skillerr svg,
+.srx-ai__skillok svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.srx-ai__skillconfirm {
+  padding: 8px 10px;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+  font-size: 12px;
+}
+
+.srx-ai__skillconfirm p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  line-height: 1.45;
+}
+
+.srx-ai__skillconfirm p svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--srx-warn);
+}
+
+.srx-ai__skillacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* AgentMix ExportPanel style: each target is a card with its destination. */
+.srx-ai__exportmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.srx-ai__exportitem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  color: var(--srx-fg-primary);
+  text-align: left;
+  background: var(--srx-bg-raised);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+  font: inherit;
+  cursor: pointer;
+}
+
+.srx-ai__exportitem:hover:not(:disabled) {
+  border-color: var(--srx-accent-primary);
+}
+
+.srx-ai__exportitem:disabled {
+  color: var(--srx-disabled-fg);
+  cursor: default;
+}
+
+.srx-ai__exportname {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.srx-ai__exportname svg {
+  flex: none;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__exportwhere {
+  color: var(--srx-fg-muted);
+  font-family: var(--srx-font-mono, monospace);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.srx-ai__exportcancel {
+  align-self: flex-start;
+  color: var(--srx-fg-muted);
+}
+
+.srx-ai__exportsheet {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-panel);
+}
+
+.srx-ai__exporthead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--srx-pane-head-h);
+  margin: 0 -12px;
+  padding: 0 12px;
+  background: var(--srx-bg-raised);
+  border-bottom: 1px solid var(--srx-line);
+  color: var(--srx-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.srx-ai__exportbody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.srx-ai__iconbtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--srx-fg-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--srx-radius-sm);
+  cursor: pointer;
+}
+
+.srx-ai__iconbtn:hover {
+  color: var(--srx-fg-primary);
+  background: var(--srx-hover-bg);
+}

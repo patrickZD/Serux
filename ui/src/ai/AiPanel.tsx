@@ -22,6 +22,9 @@ import { liveHistoryApi, type HistoryApi } from "./history";
 import { HistoryView } from "./HistoryView";
 import { ModelPicker } from "./ModelPicker";
 import { useSkills } from "./useSkills";
+import { SkillDraftDrawer } from "./SkillDraftDrawer";
+import { SkillExportSheet } from "./SkillExportSheet";
+import { draftMemo, putDraftMemo, type DraftMemo } from "./skillDraft";
 import { ExternalLinksProvider } from "./ExternalLinks";
 import { PlatformHint } from "./PlatformHint";
 import { MessageList } from "./MessageList";
@@ -497,6 +500,27 @@ export function AiPanel(props: AiPanelProps) {
   const [noted, setNoted] = useState<EndpointOption | null>(null);
   const options = useEndpointOptions(props.api, props.endpointsVersion);
   const { skills, refresh: refreshSkills } = useSkills(props.api);
+  // T195: whether the shown conversation has a finished answer to draft from, and the open
+  // "save as Skill" drawer. The draft itself lives in the conversation's memory (ADR-0074 D7).
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftFor, setDraftFor] = useState<{ conversationId: string; memo: DraftMemo; autoGenerate: boolean } | null>(null);
+  const [exportName, setExportName] = useState<string | null>(null);
+  const draftIdRef = useRef<string | null>(null);
+  draftIdRef.current = draftFor?.conversationId ?? null;
+  const keepMemo = useCallback((memo: DraftMemo) => {
+    const id = draftIdRef.current;
+    if (id !== null) {
+      putDraftMemo(id, memo);
+    }
+  }, []);
+  const skillKey = conv.convKey;
+  const refreshDraftReady = useCallback(() => {
+    props.api.skillDraftReady(skillKey).then(setDraftReady, () => setDraftReady(false));
+  }, [props.api, skillKey]);
+  const onSkillsNeeded = useCallback(() => {
+    refreshSkills();
+    refreshDraftReady();
+  }, [refreshSkills, refreshDraftReady]);
   // A Skill picked in the model picker puts `/<name>` in the box, like a pick from the `/` menu.
   const [picked, setPicked] = useState<{ text: string; id: number } | null>(null);
   const [pickedLast, setPickedLast] = useState(false);
@@ -540,6 +564,25 @@ export function AiPanel(props: AiPanelProps) {
   const conversationId = conv.chat?.conversation ?? null;
   // The help note belongs to the conversation it was asked in.
   useEffect(() => setHelp(false), [conversationId]);
+  // The drawer, the export sheet and the draft-ready answer belong to one conversation.
+  useEffect(() => {
+    setDraftReady(false);
+    setDraftFor(null);
+    setExportName(null);
+  }, [conversationId]);
+  const openDraft = () => {
+    if (conversationId === null) {
+      return;
+    }
+    const existing = draftMemo(conversationId);
+    if (existing !== null) {
+      setDraftFor({ conversationId, memo: existing, autoGenerate: false });
+    } else {
+      const fresh: DraftMemo = { text: "", clean: "", savedName: null };
+      putDraftMemo(conversationId, fresh);
+      setDraftFor({ conversationId, memo: fresh, autoGenerate: true });
+    }
+  };
   // The cards belong to the conversation they were collected for: a new or resumed one starts
   // without them. Another tab's conversation is not a replacement (ADR-0062); the store empties
   // the cards it keeps itself, so this is for cards owned above.
@@ -691,7 +734,10 @@ export function AiPanel(props: AiPanelProps) {
             onFocusDone={focusDone}
             prefill={pickedLast ? picked : rollback.prefill}
             skills={skills}
-            onSkillsNeeded={refreshSkills}
+            onSkillsNeeded={onSkillsNeeded}
+            skillDraftReady={draftReady}
+            onGenerateSkill={openDraft}
+            onExportSkill={(skill) => setExportName(skill.name)}
             device={props.device}
             mentionApi={props.mentionApi}
             linkApi={props.store === undefined ? undefined : props.api}
@@ -739,6 +785,27 @@ export function AiPanel(props: AiPanelProps) {
           activeId={conv.chat?.conversation ?? null}
           onResumed={() => setHistoryQuery(null)}
           onClose={() => setHistoryQuery(null)}
+        />
+      )}
+      {draftFor !== null && (
+        <SkillDraftDrawer
+          key={draftFor.conversationId}
+          api={props.api}
+          convKey={skillKey}
+          conversationId={draftFor.conversationId}
+          memo={draftFor.memo}
+          autoGenerate={draftFor.autoGenerate}
+          onMemo={keepMemo}
+          onClose={() => setDraftFor(null)}
+          onSaved={refreshSkills}
+        />
+      )}
+      {exportName !== null && (
+        <SkillExportSheet
+          api={props.api}
+          convKey={skillKey}
+          name={exportName}
+          onClose={() => setExportName(null)}
         />
       )}
     </aside>

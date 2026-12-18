@@ -39,6 +39,57 @@ pub const SKILL_DESCRIPTION_MAX: usize = 1024;
 /// The entry file of every Skill directory.
 pub const SKILL_ENTRY: &str = "SKILL.md";
 
+/// Whether `name` is a valid Skill name (DESIGN.md 4.9.5): 1 to 64 characters
+/// of `a-z`, `0-9` and `-`, no leading, trailing or doubled `-`.
+pub fn is_valid_name(name: &str) -> bool {
+    frontmatter::valid_name(name)
+}
+
+/// Why a Skill draft cannot be saved (ADR-0074 D14). Codes are stable strings
+/// the window translates; the loader's own problems are reused where they match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftProblem {
+    FrontmatterInvalid,
+    MissingName,
+    MissingDescription,
+    BadName,
+    DescriptionTooLong,
+    /// `metadata.version` is written but not a valid value.
+    BadVersion,
+    /// The text is larger than [`SKILL_FILE_MAX`].
+    TooLarge,
+}
+
+impl DraftProblem {
+    pub fn code(self) -> &'static str {
+        match self {
+            DraftProblem::FrontmatterInvalid => "frontmatter_invalid",
+            DraftProblem::MissingName => "missing_name",
+            DraftProblem::MissingDescription => "missing_description",
+            DraftProblem::BadName => "bad_name",
+            DraftProblem::DescriptionTooLong => "description_too_long",
+            DraftProblem::BadVersion => "bad_version",
+            DraftProblem::TooLarge => "too_large",
+        }
+    }
+}
+
+/// What a valid draft holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftHead {
+    pub name: String,
+    pub version: Option<String>,
+}
+
+/// Checks a `SKILL.md` draft with the loader's rules (DESIGN.md 4.9.5, 4.9.7).
+/// Every failing rule is listed, in a stable order; an empty list means valid.
+pub fn validate_draft(text: &str) -> Result<DraftHead, Vec<DraftProblem>> {
+    if text.len() as u64 > SKILL_FILE_MAX {
+        return Err(vec![DraftProblem::TooLarge]);
+    }
+    frontmatter::validate_draft(text).map(|(name, version)| DraftHead { name, version })
+}
+
 /// Which root a Skill came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SkillSource {

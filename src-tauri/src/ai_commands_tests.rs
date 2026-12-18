@@ -243,8 +243,10 @@ fn rig_with(replies: Vec<Reply>, approvals: Arc<dyn crate::ai_approve::Approvals
         .unwrap();
     let modes = Arc::new(crate::mode_state::ModeBook::default());
     let files = ConversationFiles::with_modes(dir.path().to_path_buf(), Arc::clone(&modes));
-    let skills =
-        serux_agent::skills::SkillScanner::new(crate::skill_roots::roots_in(dir.path(), None));
+    let skills = serux_agent::skills::SkillScanner::new(crate::skill_roots::roots_in(
+        dir.path(),
+        Some(&dir.path().join("resources")),
+    ));
     let mirrored: Arc<Mutex<Vec<crate::exec_mirror::MirrorEvent>>> = Arc::default();
     let mirror_sink = Arc::clone(&mirrored);
     let mirror = crate::exec_mirror::MirrorFeed::new(Arc::new(move |event| {
@@ -1342,6 +1344,9 @@ mod ai_queue_e2e;
 
 #[path = "ai_aside_e2e.rs"]
 mod ai_aside_e2e;
+
+#[path = "skill_draft_e2e.rs"]
+mod skill_draft_e2e;
 
 #[path = "conversation_hub_tests.rs"]
 mod conversation_hub_tests;

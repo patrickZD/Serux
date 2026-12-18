@@ -51,14 +51,16 @@ describe("/skills", () => {
     const api = await mount();
     await openList();
     expect(box().value).toBe("");
-    expect(rows()).toHaveLength(3);
+    // The draft entry first, then one row per Skill (DESIGN.md 4.9.7).
+    expect(rows()).toHaveLength(4);
+    expect(rows()[0]?.textContent).toContain("Draft a Skill from this conversation");
     expect(api.calls).toEqual([]);
   });
 
   it("shows name, one-line description, version and source; a broken one is greyed with its reason", async () => {
     await mount();
     await openList();
-    const [eth, therm, broken] = rows();
+    const [, eth, therm, broken] = rows();
     expect(eth?.textContent).toContain("ethernet-link");
     expect(eth?.textContent).toContain("Ethernet link check");
     expect(eth?.textContent).toContain("v1.2");
@@ -82,7 +84,8 @@ describe("/skills", () => {
     fireEvent.mouseEnter(rows()[0] as HTMLElement);
     expect(rows()[0]?.getAttribute("aria-selected")).toBe("true");
     key("ArrowUp");
-    expect(rows()[2]?.getAttribute("aria-selected")).toBe("true");
+    expect(rows()[3]?.getAttribute("aria-selected")).toBe("true");
+    key("ArrowDown");
     key("ArrowDown");
     key("ArrowDown");
     key("Enter");
@@ -98,7 +101,7 @@ describe("/skills", () => {
     key("Enter");
     expect(box().value).toBe("");
     expect(list()).toBeTruthy();
-    fireEvent.click(rows()[0] as HTMLElement);
+    fireEvent.click(rows()[1] as HTMLElement);
     expect(box().value).toBe("/ethernet-link ");
   });
 
@@ -109,10 +112,10 @@ describe("/skills", () => {
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
   });
 
-  it("shows only an empty-state label when there are no Skills", async () => {
+  it("shows only the draft entry and an empty-state label when there are no Skills", async () => {
     await mount([]);
     await openList();
-    expect(within(list()).queryAllByRole("option")).toHaveLength(0);
+    expect(within(list()).queryAllByRole("option")).toHaveLength(1);
     expect(within(list()).getByText("No Skills")).toBeTruthy();
   });
 });

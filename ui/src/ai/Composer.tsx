@@ -17,7 +17,7 @@ import { liveMentionApi, stripMention, CONTEXT_CONFIRM_BYTES, type MentionApi } 
 import { MentionMenu, mentionOptionId } from "./MentionMenu";
 import { ReferenceCard } from "./ReferenceCard";
 import { sameCard, type ReferenceCard as Card } from "./references";
-import { SkillsMenu, skillsRowId } from "./SkillsMenu";
+import { SkillsMenu, skillsRowCount, skillsRowId } from "./SkillsMenu";
 import { SlashMenu, entryName, slashOptionId, type MenuEntry } from "./SlashMenu";
 import { menuItems, parseSubmit, type CommandName } from "./slashCommands";
 import { loadable, menuSkills, type SkillView } from "./skills";
@@ -117,11 +117,20 @@ export function Composer({
   panelRef,
   skills = [],
   onSkillsNeeded,
+  skillDraftReady = false,
+  onGenerateSkill,
+  onExportSkill,
 }: {
   /** The Skills on disk, read by the panel (T163). Below the commands in the `/` menu. */
   skills?: readonly SkillView[];
   /** The `/` menu opened: the panel reads the Skills again. */
   onSkillsNeeded?: () => void;
+  /** The conversation has a finished answer: the `/skills` draft entry works (T195, ADR-0074 D5). */
+  skillDraftReady?: boolean;
+  /** The person picked "draft a Skill from this conversation" in `/skills`. */
+  onGenerateSkill?: () => void;
+  /** The person picked "export" on a personal Skill row in `/skills`. */
+  onExportSkill?: (skill: SkillView) => void;
   /** The AI panel: the input box is never taller than 60 % of it (DESIGN.md 3.6). */
   panelRef?: RefObject<HTMLElement | null>;
   /** The device of the selected tab: `@` quotes this device's connections (T61). */
@@ -360,20 +369,38 @@ export function Composer({
       edit(`/${skill.name} `, skill.name.length + 2);
     }
   };
+  // Row 0 is the draft entry; the Skills follow it (DESIGN.md 4.9.7).
+  const generateSkill = () => {
+    setSkillsAt(null);
+    edit("", 0);
+    onGenerateSkill?.();
+  };
+  const exportSkill = (skill: SkillView) => {
+    setSkillsAt(null);
+    edit("", 0);
+    onExportSkill?.(skill);
+  };
   const onSkillsKey = (e: KeyboardEvent<HTMLTextAreaElement>, at: number): boolean => {
+    const count = skillsRowCount(skills);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setSkillsAt((at + step + skills.length) % Math.max(skills.length, 1));
+      setSkillsAt((at + step + count) % count);
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       setSkillsAt(null);
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      const chosen = skills[at];
-      if (chosen !== undefined) {
-        pickSkill(chosen);
+      if (at === 0) {
+        if (skillDraftReady) {
+          generateSkill();
+        }
+      } else {
+        const chosen = skills[at - 1];
+        if (chosen !== undefined) {
+          pickSkill(chosen);
+        }
       }
     } else {
       return false;
@@ -408,7 +435,16 @@ export function Composer({
         />
       )}
       {skillsAt !== null && (
-        <SkillsMenu idPrefix={ids} skills={skills} active={skillsAt} onHover={setSkillsAt} onPick={pickSkill} />
+        <SkillsMenu
+          idPrefix={ids}
+          skills={skills}
+          active={skillsAt}
+          onHover={setSkillsAt}
+          onPick={pickSkill}
+          draftReady={skillDraftReady}
+          onGenerate={generateSkill}
+          onExport={exportSkill}
+        />
       )}
       <MentionMenu
         idPrefix={ids}
@@ -511,7 +547,7 @@ export function Composer({
         aria-label={t("ai.placeholder")}
         aria-controls={items === null && mention.view.kind !== "list" ? undefined : `${ids}-list`}
         aria-activedescendant={
-          skillsAt !== null && skills.length > 0
+          skillsAt !== null
             ? skillsRowId(ids, skillsAt)
             : current !== undefined
             ? slashOptionId(ids, entryName(current))

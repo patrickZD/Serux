@@ -51,6 +51,76 @@ pub(super) fn parse(text: &str, dir_name: &str) -> Result<Parsed, SkillProblem> 
     })
 }
 
+/// The head of a `SKILL.md` draft before it has a directory (ADR-0074 D14).
+/// Every problem found is listed, so the drawer can show all of them at once.
+pub(super) fn validate_draft(
+    text: &str,
+) -> Result<(String, Option<String>), Vec<super::DraftProblem>> {
+    use super::DraftProblem;
+    let Some(block) = frontmatter_block(text) else {
+        return Err(vec![DraftProblem::FrontmatterInvalid]);
+    };
+    let Ok(value) = serde_saphyr::from_str::<Value>(block) else {
+        return Err(vec![DraftProblem::FrontmatterInvalid]);
+    };
+    let Some(map) = value.as_object() else {
+        return Err(vec![DraftProblem::FrontmatterInvalid]);
+    };
+    let mut problems = Vec::new();
+    let name = match map.get("name") {
+        Some(Value::String(s)) if !s.trim().is_empty() => {
+            if valid_name(s) {
+                Some(s.clone())
+            } else {
+                problems.push(DraftProblem::BadName);
+                None
+            }
+        }
+        None | Some(Value::Null) => {
+            problems.push(DraftProblem::MissingName);
+            None
+        }
+        Some(Value::String(_)) => {
+            problems.push(DraftProblem::MissingName);
+            None
+        }
+        Some(_) => {
+            problems.push(DraftProblem::BadName);
+            None
+        }
+    };
+    match map.get("description") {
+        Some(Value::String(s)) if !s.trim().is_empty() => {
+            if s.trim().chars().count() > SKILL_DESCRIPTION_MAX {
+                problems.push(DraftProblem::DescriptionTooLong);
+            }
+        }
+        _ => problems.push(DraftProblem::MissingDescription),
+    }
+    let version = match map.get("metadata") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(meta)) => match meta.get("version") {
+            None | Some(Value::Null) => None,
+            Some(_) => match version_of(map.get("metadata")) {
+                Some(v) => Some(v),
+                None => {
+                    problems.push(DraftProblem::BadVersion);
+                    None
+                }
+            },
+        },
+        Some(_) => {
+            problems.push(DraftProblem::BadVersion);
+            None
+        }
+    };
+    if problems.is_empty() {
+        Ok((name.unwrap_or_default(), version))
+    } else {
+        Err(problems)
+    }
+}
+
 /// The text between the first `---` line and the next line that is only `---`.
 fn frontmatter_block(text: &str) -> Option<&str> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -70,7 +140,7 @@ fn frontmatter_block(text: &str) -> Option<&str> {
 }
 
 /// `a-z`, `0-9`, `-`; 1 to 64 characters; no leading, trailing or doubled `-`.
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     let n = name.chars().count();
     (1..=SKILL_NAME_MAX).contains(&n)
         && name

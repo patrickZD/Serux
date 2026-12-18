@@ -651,6 +651,13 @@ impl Conversation {
         Some((res.endpoint.model, res.vision))
     }
 
+    /// The endpoint a message of `device` would use now, resolved once
+    /// (ADR-0074 D9: a Skill draft uses the conversation's endpoint and model).
+    pub fn resolve_endpoint(&self, device: Option<&str>) -> Result<Resolved, OpError> {
+        let wanted = self.shared.lock().wanted.clone();
+        self.resolve(device, wanted.as_deref())
+    }
+
     /// Start a turn with the person's message. `device` is the device of the
     /// current tab, if any; there is no need for an open connection.
     pub fn send(
