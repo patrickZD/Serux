@@ -1,6 +1,6 @@
 import "./shell/shell.css";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import pkg from "../../package.json";
@@ -42,7 +42,7 @@ import {
 } from "./serial/api";
 import { defaultConnectionName } from "./serial/rules";
 import { NewSerialDialog } from "./serial/NewSerialDialog";
-import { listSessions, type SessionView } from "./shell/api";
+import { getConnectionSettings, listSessions, type ConnectionSettings, type SessionView } from "./shell/api";
 import { NewSessionDialog, type NewSessionKind } from "./shell/NewSessionDialog";
 import { RecoveryNotice } from "./shell/RecoveryNotice";
 import { SessionEnded } from "./shell/SessionEnded";
@@ -90,9 +90,13 @@ import { useInlineChat } from "./terminal/useInlineChat";
 import { useViewPrefs } from "./terminal/viewPrefs";
 import { viewMenuActions, viewMenuChecked } from "./shell/viewMenu";
 import { AboutDialog } from "./shell/AboutDialog";
+import { UpdateChip } from "./shell/UpdateChip";
+import { liveUpdateApi } from "./shell/updateApi";
+import { useUpdateCheck } from "./shell/useUpdateCheck";
 import { ThemePrompt } from "./theme/ThemePrompt";
 import { needsThemeChoice, useTheme } from "./theme/useTheme";
 import { CloseConfirm } from "./shell/CloseConfirm";
+import { ConnectionSettingsDialog } from "./shell/ConnectionSettingsDialog";
 import { DeviceBar } from "./shell/DeviceBar";
 import { usePaneLayout } from "./shell/paneLayout";
 import { Splitter } from "./shell/Splitter";
@@ -661,6 +665,57 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     await openLastSerial(deviceId);
   };
 
+  // The settings window of an open connection (F-SER-12). It is for one connection at a time.
+  const [settingsOf, setSettingsOf] = useState<string | null>(null);
+  const settingsTab = shell.tabs.find((x) => x.connectionId === settingsOf);
+  // Apply: close the old connection, then open it again with the new settings. The window has
+  // already asked the person to confirm the disconnect. A serial reopen uses the same form the
+  // new-session dialog submits; an SSH reopen asks for its secret like any open (RL-03).
+  const applySettings = async (tab: SessionView, next: ConnectionSettings) => {
+    if (tab.deviceId === undefined) {
+      return;
+    }
+    const deviceId = tab.deviceId;
+    const name = tab.name;
+    if (next.kind === "serial") {
+      const view = viewPrefs.prefsOf(tab.connectionId);
+      await shell.close(tab.connectionId);
+      const { kind: _kind, port, newline, localEcho, charDelayMs, lineDelayMs, ...line } = next;
+      void _kind;
+      await openSerialFrom({
+        deviceId,
+        connectionName: name,
+        port,
+        line,
+        display: {
+          ...DEFAULT_DISPLAY,
+          mode: view.view.mode === "hex" ? "hex" : "text",
+          perLineTimestamp: view.showTimes,
+        },
+        send: { newline, localEcho, charDelayMs, lineDelayMs },
+      });
+    } else {
+      // A key is not kept anywhere, so a key connection goes back to the dialog to choose it again.
+      await shell.close(tab.connectionId);
+      if (next.auth === "publicKey") {
+        openDialog("ssh");
+        setDialogDevice(deviceId);
+        return;
+      }
+      await openSshFrom({
+        deviceId,
+        connectionName: name,
+        host: next.host.trim(),
+        port: next.port,
+        user: next.user.trim(),
+        auth: next.auth === "keyboardInteractive" ? { kind: "keyboardInteractive" } : { kind: "password" },
+        cols: 80,
+        rows: 24,
+      });
+    }
+    setSettingsOf(null);
+  };
+
   const openSshFrom = async (form: SshSessionForm) => {
     let opened;
     try {
@@ -748,6 +803,17 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
       shell.select(tab.connectionId);
     }
   });
+  // The update chip does not interrupt a running session, so it does not wait for one
+  // to end (ADR-0073 D8, 2026-12-18). A restart, however, would lose any unsent draft.
+  const updateHasDraft = useSyncExternalStore(aiStore.subscribe, () =>
+    [null, ...allConvKeys].some((key) => aiStore.get(key).draft.trim() !== ""),
+  );
+  const update = useUpdateCheck({ api: liveUpdateApi, ready: config.loaded });
+  // Open serial and SSH connections: a restart closes them, and the ready popover lists them.
+  const updateConnections = useMemo(
+    () => shell.tabs.filter((t) => t.kind !== "local").map((t) => t.name),
+    [shell.tabs],
+  );
   // The permission mode of the selected tab's device, for the toolstrip and the "run" buttons (T141).
   const permission = useMode(liveModeApi, aiDeviceOf(selectedTab));
   // The inline chat under a terminal selection: one for the window, a conversation of its
@@ -1008,6 +1074,9 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         actions={menuActions}
         hints={hints}
         checked={{ ...viewChecked, "view.sidebar": !barCollapsed, "view.ai-sidebar": !aiCollapsed }}
+        updateChip={
+          <UpdateChip update={update} connections={updateConnections} hasDraft={updateHasDraft} />
+        }
       />
       <RecoveryNotice />
       <Toolstrip
@@ -1030,6 +1099,7 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
         }}
         onNewForDevice={(deviceId) => void openNewFor(deviceId)}
         onOpenLast={(deviceId) => void openLast(deviceId)}
+        onConnectionSettings={setSettingsOf}
       />
       {paneLayout.devbar !== null && <Splitter {...paneLayout.devbar} label={t("shell.resizeDeviceBar")} />}
       <div className="srx-shell__main">
@@ -1362,7 +1432,17 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           }}
         />
       )}
-      {aboutOpen && <AboutDialog version={pkg.version} onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && (
+        <AboutDialog
+          version={pkg.version}
+          onClose={() => setAboutOpen(false)}
+          onCheckUpdate={() => liveUpdateApi.checkManual()}
+          onAvailable={(info) => {
+            setAboutOpen(false);
+            update.show(info);
+          }}
+        />
+      )}
       {exportOpen && (
         <ExportDialog api={exportApi} initialDeviceId={selectedTab?.deviceId} onClose={() => setExportOpen(false)} />
       )}
@@ -1378,6 +1458,11 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           endpoints={liveEndpointsApi}
           search={liveSearchApi}
           rules={liveRulesApi}
+          updates={{
+            api: liveUpdateApi,
+            version: pkg.version,
+            onAvailable: (info) => update.show(info),
+          }}
           onChange={config.update}
           initialSection={settingsAt}
           onClose={() => {
@@ -1401,6 +1486,15 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
           items={closing.pending.items}
           onConfirm={(dontAsk) => void closing.confirm(dontAsk)}
           onCancel={closing.cancel}
+        />
+      )}
+      {settingsTab !== undefined && (
+        <ConnectionSettingsDialog
+          view={settingsTab}
+          deviceName={catalog?.devices.find((d) => d.id === settingsTab.deviceId)?.name ?? settingsTab.name}
+          load={getConnectionSettings}
+          onApply={(next) => applySettings(settingsTab, next)}
+          onClose={() => setSettingsOf(null)}
         />
       )}
       {dialog === "serial" && catalog !== null && (

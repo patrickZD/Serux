@@ -13,9 +13,11 @@ import { Search } from "./Search";
 import { Shortcuts } from "./Shortcuts";
 import { Storage } from "./Storage";
 import { TerminalFont } from "./TerminalFont";
+import { Updates } from "./Updates";
 import type { EndpointsApi } from "./endpointsApi";
 import type { RulesApi } from "./rulesApi";
 import type { SearchApi } from "./searchApi";
+import type { UpdateApi, UpdateInfo } from "../shell/updateApi";
 import type { CleanedView, UsageView } from "./storageApi";
 import {
   asSettingsError,
@@ -35,6 +37,7 @@ import { useDraggable } from "../theme/useDraggable";
 const GROUPS = [
   { id: "general", sections: ["appearance", "storage", "terminal", "keys"] },
   { id: "ai", sections: ["endpoints", "search", "rules"] },
+  { id: "system", sections: ["updates"] },
 ] as const;
 type Section = (typeof GROUPS)[number]["sections"][number];
 
@@ -68,6 +71,7 @@ export function SettingsModal({
   endpoints,
   search,
   rules,
+  updates,
   initialSection,
   onChange,
   onClose,
@@ -91,6 +95,12 @@ export function SettingsModal({
   search: SearchApi;
   /** The rules that can be deleted, by layer (DESIGN.md 4.8.3). */
   rules: RulesApi;
+  /** The update check and skipped version (DESIGN.md 4.18.3). */
+  updates: {
+    api: Pick<UpdateApi, "checkManual" | "clearSkip" | "status">;
+    version: string;
+    onAvailable: (info: UpdateInfo) => void;
+  };
   /** Opens scrolled to this section, when something sends the person there. */
   initialSection?: "endpoints" | "keys" | "search";
   /** Why the file was not used, when it was not. */
@@ -388,6 +398,17 @@ export function SettingsModal({
             <section ref={section("rules")} aria-labelledby={`${ids}-s-rules`}>
               <h3 id={`${ids}-s-rules`}>{t("settings.sections.rules")}</h3>
               <Rules api={rules} />
+            </section>
+
+            <section ref={section("updates")} aria-labelledby={`${ids}-s-updates`}>
+              <h3 id={`${ids}-s-updates`}>{t("settings.sections.updates")}</h3>
+              <Updates
+                api={updates.api}
+                version={updates.version}
+                checkOnStart={settings.checkUpdatesOnStart}
+                onCheckOnStart={(on) => void save({ checkUpdatesOnStart: on })}
+                onAvailable={updates.onAvailable}
+              />
             </section>
           </div>
         </div>

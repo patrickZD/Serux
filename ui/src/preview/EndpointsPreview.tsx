@@ -30,6 +30,7 @@ const seed: EndpointView[] = [
     effort: null,
     proxy: null,
     contextTokens: null,
+    maxOutputTokens: null,
     tools: "yes",
     vision: false,
     isDefault: true,
@@ -45,6 +46,7 @@ const seed: EndpointView[] = [
     effort: null,
     proxy: null,
     contextTokens: 32768,
+    maxOutputTokens: null,
     tools: "unknown",
     vision: false,
     isDefault: false,
@@ -125,6 +127,15 @@ export function EndpointsPreview() {
       sessionsPath="C:\Users\you\.serux\sessions"
       sessionsDir={{ custom: false, pick: async () => null, choose: async () => {} }}
       keymap={{ bindings: [], problem: null, save: async () => {}, reset: async () => {}, pause: () => {} }}
+      updates={{
+        api: {
+          checkManual: async () => ({ status: "upToDate" }),
+          clearSkip: async () => {},
+          status: async () => ({ skippedVersion: null, lastCheck: null }),
+        },
+        version: "0.3.1",
+        onAvailable: () => {},
+      }}
       availableCommands={new Set()}
       storage={{
         readUsage: async () => ({

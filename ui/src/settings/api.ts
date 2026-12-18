@@ -30,6 +30,8 @@ export interface Settings {
   offerSavePassword: boolean;
   /** Open on the home page at start-up instead of the welcome page (AC-180). */
   skipWelcome: boolean;
+  /** Check for a newer Serux once at start-up (ADR-0073). */
+  checkUpdatesOnStart: boolean;
 }
 
 export interface SettingsState {
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whatsNewSeen: null,
   offerSavePassword: true,
   skipWelcome: false,
+  checkUpdatesOnStart: true,
 };
 
 export const FONT_FAMILY_MAX = 200;

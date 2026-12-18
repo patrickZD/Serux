@@ -59,6 +59,7 @@ pub mod serial_login;
 pub mod serial_monitor;
 pub mod serial_session;
 pub mod session_list;
+pub mod session_settings;
 pub mod settings;
 pub mod skill_commands;
 pub mod skill_roots;
@@ -75,6 +76,7 @@ pub mod term_model;
 pub mod terminal;
 pub mod timeline_commands;
 pub mod tx_record;
+pub mod update;
 pub mod web_runtime;
 
 /// The commands the UI may call. One list, so a release build and a debug
@@ -95,6 +97,7 @@ macro_rules! app_handler {
             serial_commands::session_open_serial,
             serial_commands::session_close,
             session_list::session_list,
+            session_list::session_settings,
             ssh_password::device_ssh_passwords,
             serial_login::device_login_passwords,
             serial_login::device_login_password_delete,
@@ -176,12 +179,14 @@ macro_rules! app_handler {
             ai_commands::ai_new,
             ai_commands::ai_open_chat,
             ai_commands::ai_set_chat,
+            ai_commands::ai_chats,
             ai_commands::ai_close_chat,
             ai_suggest::ai_mode_get,
             ai_suggest::ai_mode_set,
             ai_suggest::ai_suggestions,
             ai_suggest::ai_run_suggestion,
             ai_commands::ai_answer_web,
+            ai_commands::ai_answer_pdf_password,
             ai_commands::ai_answer_user_action,
             ai_commands::ai_answer_question,
             ai_commands::ai_answer_approval,
@@ -209,6 +214,13 @@ macro_rules! app_handler {
             checkpoint_commands::checkpoint_list,
             checkpoint_commands::checkpoint_impact,
             checkpoint_commands::checkpoint_rollback,
+            update::update_check_startup,
+            update::update_check_manual,
+            update::update_download,
+            update::update_install,
+            update::update_skip,
+            update::update_clear_skip,
+            update::update_status,
             $($extra),*
         ]
     };
@@ -252,6 +264,8 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // ADR-0073: only Rust code calls the updater; the window gets no capability for it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(terminal::Sessions::default())
         .manage(local_shell::LocalShells::default())
         .manage(serial_commands::LiveConnections::default())
@@ -260,6 +274,7 @@ pub fn run() {
         .manage(pending)
         .manage(host_stats::HostSamplerState::default())
         .manage(timeline_commands::Timelines::default())
+        .manage(std::sync::Arc::new(update::UpdateState::default()))
         .setup(|app| {
             use tauri::Manager;
             // A device list that cannot be read stops the app instead of
@@ -355,6 +370,9 @@ pub fn run() {
                 {
                     let _ = sessions.close_all(time::OffsetDateTime::now_utc());
                 }
+                // A downloaded update is installed on exit by default (DESIGN.md
+                // 4.18.3, ADR-0073 D6). The sessions above are closed first.
+                update::install_on_exit(app);
             }
         });
 }

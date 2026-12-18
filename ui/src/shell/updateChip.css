@@ -1,0 +1,190 @@
+/* Update chip in the title bar (DESIGN.md 4.18.3, mockup figure 32). */
+.srx-update {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+}
+
+.srx-update__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  line-height: 16px;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  background: color-mix(in srgb, var(--srx-accent-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--srx-accent-primary) 55%, var(--srx-line));
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.srx-update__chip:hover {
+  background: color-mix(in srgb, var(--srx-accent-primary) 20%, transparent);
+}
+
+.srx-update__chip:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
+}
+
+.srx-update__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--srx-accent-primary);
+}
+
+.srx-update__chip--ready {
+  background: color-mix(in srgb, var(--srx-risk-r0) 12%, transparent);
+  border-color: color-mix(in srgb, var(--srx-risk-r0) 55%, var(--srx-line));
+}
+
+.srx-update__chip--ready .srx-update__dot {
+  background: var(--srx-risk-r0);
+}
+
+.srx-update__chip--dl {
+  gap: 6px;
+  color: var(--srx-fg-muted);
+  background: var(--srx-bg-raised);
+  border-color: var(--srx-line);
+  cursor: default;
+}
+
+.srx-update__bar {
+  width: 72px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--srx-bg-sunken);
+  border-radius: 2px;
+}
+
+.srx-update__bar i {
+  display: block;
+  height: 100%;
+  background: var(--srx-accent-primary);
+}
+
+.srx-update__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 292px;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--srx-fg-primary);
+  text-align: left;
+  white-space: normal;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-md);
+  box-shadow: var(--srx-shadow-md);
+}
+
+.srx-update__pop::after {
+  position: absolute;
+  top: -5px;
+  right: 22px;
+  width: 8px;
+  height: 8px;
+  content: "";
+  background: var(--srx-bg-panel);
+  border-top: 1px solid var(--srx-line);
+  border-left: 1px solid var(--srx-line);
+  transform: rotate(45deg);
+}
+
+.srx-update__pop h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.srx-update__meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}
+
+.srx-update__pop ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 0 0 16px;
+  margin: 8px 0 10px;
+}
+
+.srx-update__conns {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  margin: 8px 0 10px;
+  background: color-mix(in srgb, var(--srx-warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--srx-warn) 50%, var(--srx-line));
+  border-radius: var(--srx-radius-sm);
+}
+
+.srx-update__conns b {
+  font-family: var(--srx-mono, "Cascadia Mono", "Consolas", monospace);
+  font-weight: 500;
+}
+
+.srx-update__warn {
+  margin: 8px 0 10px;
+  color: var(--srx-fg-primary);
+}
+
+.srx-update__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.srx-update__btns button {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  color: var(--srx-fg-primary);
+  cursor: pointer;
+  background: var(--srx-bg-panel);
+  border: 1px solid var(--srx-line);
+  border-radius: var(--srx-radius-sm);
+}
+
+.srx-update__btns button:hover {
+  background: var(--srx-hover-bg);
+}
+
+.srx-update__btns button:focus-visible {
+  outline: var(--srx-focus-ring-w) solid var(--srx-focus-ring);
+  outline-offset: -2px;
+}
+
+.srx-update__btns button.srx-update__primary {
+  color: var(--srx-accent-on);
+  background: var(--srx-accent-primary);
+  border-color: transparent;
+}
+
+.srx-update__btns button.srx-update__danger {
+  color: var(--srx-risk-r3);
+  border-color: color-mix(in srgb, var(--srx-risk-r3) 55%, var(--srx-line));
+}
+
+.srx-update__btns button.srx-update__link {
+  padding: 0;
+  margin-left: auto;
+  color: var(--srx-accent-primary);
+  background: none;
+  border: 0;
+}
+
+.srx-update__default {
+  font-size: 11px;
+  color: var(--srx-fg-muted);
+}

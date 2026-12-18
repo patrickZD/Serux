@@ -8,3 +8,12 @@ __pycache__/
 node_modules/
 # Scratch output from development: e2e screenshots, dev logs, preview shots.
 /tmp
+# Research and planning drafts kept out of the repository (maintainer decision 2026-12-17).
+/docs/Ocra *.md
+/docs/Serux 改版完整方案*.md
+/docs/Serux 话题中心的 Memory*.md
+/docs/serux_multi_customer_management_addendum.md
+
+# Local agent scratch and test caches.
+/.claude/
+/ui/.vitest/

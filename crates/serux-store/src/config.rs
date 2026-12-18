@@ -108,6 +108,9 @@ pub struct Config {
     /// default, so an older version never sees an unknown table it has to skip.
     #[serde(skip_serializing_if = "Startup::is_default")]
     pub startup: Startup,
+    /// `[updates]` (DESIGN.md 4.18.3, ADR-0073).
+    #[serde(skip_serializing_if = "Updates::is_default")]
+    pub updates: Updates,
 }
 
 /// `[startup]` (DESIGN.md 4.13.1, AC-180). A file without the table shows the
@@ -120,6 +123,33 @@ pub struct Startup {
 }
 
 impl Startup {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// `[updates]` (DESIGN.md 4.18.3, ADR-0073). Left out of the file while it is the
+/// default, so an older version never sees an unknown table it has to skip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// Check for a newer Serux once at start-up. A file without the key reads as `true`.
+    pub check_on_start: bool,
+    /// The one version the person chose to skip; a higher version is offered again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_version: Option<String>,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            check_on_start: true,
+            skipped_version: None,
+        }
+    }
+}
+
+impl Updates {
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -213,6 +243,7 @@ impl Default for Config {
             network: Network::default(),
             ssh: SshSettings::default(),
             startup: Startup::default(),
+            updates: Updates::default(),
         }
     }
 }
@@ -262,6 +293,18 @@ impl Config {
             return Err(StoreError::InvalidInput(format!(
                 "terminal.font_family must be a font list of at most {FONT_FAMILY_MAX} characters"
             )));
+        }
+        if let Some(version) = self.updates.skipped_version.as_deref() {
+            if version.is_empty()
+                || version.chars().count() > 64
+                || !version
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+            {
+                return Err(StoreError::InvalidInput(
+                    "updates.skipped_version must be a version such as 0.3.2".to_owned(),
+                ));
+            }
         }
         Ok(())
     }
@@ -1041,6 +1084,104 @@ whats_new_seen = 2
         save(dir.path(), &Config::default()).expect("save");
 
         assert!(read(&dir).contains("schema_version = 1"));
+    }
+
+    // ADR-0073: `[updates]` (start-up update check and the skipped version).
+
+    #[test]
+    fn updates_checking_at_start_is_on_by_default_with_nothing_skipped() {
+        let u = Config::default().updates;
+
+        assert!(u.check_on_start);
+        assert_eq!(u.skipped_version, None);
+    }
+
+    #[test]
+    fn updates_a_file_without_the_table_reads_as_the_defaults() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\n[terminal]\nscrollback_lines = 5000\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.config.updates, Updates::default());
+    }
+
+    #[test]
+    fn updates_the_defaults_leave_no_table_in_the_file() {
+        let dir = TempDir::new();
+
+        save(dir.path(), &Config::default()).expect("save");
+
+        let text = read(&dir);
+        assert!(!text.contains("updates"), "{text}");
+        assert!(!text.contains("check_on_start"), "{text}");
+    }
+
+    #[test]
+    fn updates_turning_the_check_off_and_a_skipped_version_round_trip() {
+        let dir = TempDir::new();
+        let mut c = Config::default();
+        c.updates.check_on_start = false;
+        c.updates.skipped_version = Some("0.3.2".to_owned());
+
+        save(dir.path(), &c).expect("save");
+
+        let text = read(&dir);
+        assert!(text.contains("[updates]"), "{text}");
+        assert!(text.contains("check_on_start = false"), "{text}");
+        assert!(text.contains("skipped_version = \"0.3.2\""), "{text}");
+        assert_eq!(load(dir.path()).expect("load").config.updates, c.updates);
+    }
+
+    #[test]
+    fn updates_a_skipped_version_alone_keeps_the_check_on() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\n[updates]\nskipped_version = \"0.3.2\"\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_none());
+        assert!(loaded.config.updates.check_on_start);
+        assert_eq!(
+            loaded.config.updates.skipped_version.as_deref(),
+            Some("0.3.2")
+        );
+    }
+
+    #[test]
+    fn updates_a_check_setting_that_is_not_a_boolean_makes_the_file_fall_back() {
+        let dir = TempDir::new();
+        write(
+            &dir,
+            "schema_version = 1\n[updates]\ncheck_on_start = \"no\"\n",
+        );
+
+        let loaded = load(dir.path()).expect("load");
+
+        assert!(loaded.problem.is_some());
+        assert!(loaded.config.updates.check_on_start);
+    }
+
+    #[test]
+    fn updates_a_skipped_version_that_is_not_a_version_is_refused() {
+        for bad in ["", "0.3 2", "0.3.2\n", "a/b", &"1".repeat(65)] {
+            let mut c = Config::default();
+            c.updates.skipped_version = Some(bad.to_owned());
+            let err = c.validate().expect_err(bad).to_string();
+            assert!(err.contains("skipped_version"), "{err}");
+        }
+        for ok in ["0.3.2", "v0.3.2", "0.3.2-beta.1", "0.3.2+build5"] {
+            let mut c = Config::default();
+            c.updates.skipped_version = Some(ok.to_owned());
+            assert!(c.validate().is_ok(), "{ok}");
+        }
     }
 
     // ADR-0050: whether a successful password login asks to save the password.

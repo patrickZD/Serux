@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serux_store::config::{
     self, Appearance, Config, Language, Retention, SshSettings, Startup, Storage, TerminalSettings,
-    Theme,
+    Theme, Updates,
 };
 use serux_store::session_dir;
 
@@ -59,6 +59,10 @@ pub struct SettingsView {
     /// A window that does not send it leaves the stored value as it is.
     #[serde(default)]
     pub skip_welcome: Option<bool>,
+    /// Check for a newer Serux at start-up (ADR-0073). A window that does not send it
+    /// leaves the stored value as it is; the skipped version is never set from here.
+    #[serde(default)]
+    pub check_updates_on_start: Option<bool>,
 }
 
 /// What `settings_get` returns: the settings in force, and why the file was not
@@ -96,6 +100,7 @@ impl From<&Config> for SettingsView {
             whats_new_seen: c.appearance.whats_new_seen.clone(),
             offer_save_password: Some(c.ssh.offer_save_password),
             skip_welcome: Some(c.startup.skip_welcome),
+            check_updates_on_start: Some(c.updates.check_on_start),
         }
     }
 }
@@ -115,6 +120,12 @@ impl SettingsView {
             .offer_save_password
             .unwrap_or(base.ssh.offer_save_password);
         let skip_welcome = v.skip_welcome.unwrap_or(base.startup.skip_welcome);
+        let updates = Updates {
+            check_on_start: v
+                .check_updates_on_start
+                .unwrap_or(base.updates.check_on_start),
+            skipped_version: base.updates.skipped_version.clone(),
+        };
         Config {
             appearance: Appearance {
                 language: v.language,
@@ -137,6 +148,7 @@ impl SettingsView {
                 offer_save_password,
             },
             startup: Startup { skip_welcome },
+            updates,
             ..base
         }
     }
@@ -254,6 +266,7 @@ mod tests {
             whats_new_seen: None,
             offer_save_password: Some(false),
             skip_welcome: Some(true),
+            check_updates_on_start: Some(false),
         }
     }
 
@@ -293,6 +306,62 @@ mod tests {
             get_in(&d.0).expect("get").settings.skip_welcome,
             Some(false)
         );
+    }
+
+    #[test]
+    fn updates_the_check_setting_is_camel_case_and_survives_a_save() {
+        let d = Dir::new("updates-check");
+
+        set_in(&d.0, view()).expect("set");
+        let json = serde_json::to_value(get_in(&d.0).expect("get").settings).expect("json");
+
+        assert_eq!(json["checkUpdatesOnStart"], false);
+        let text = std::fs::read_to_string(d.0.join("config.toml")).expect("read");
+        assert!(text.contains("check_on_start = false"), "{text}");
+    }
+
+    #[test]
+    fn updates_a_window_that_does_not_send_the_setting_keeps_what_is_on_disk() {
+        let d = Dir::new("updates-keep");
+        set_in(&d.0, view()).expect("set");
+
+        set_in(
+            &d.0,
+            SettingsView {
+                check_updates_on_start: None,
+                ..view()
+            },
+        )
+        .expect("set again");
+
+        assert_eq!(
+            get_in(&d.0).expect("get").settings.check_updates_on_start,
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn updates_with_no_file_the_check_is_on() {
+        let d = Dir::new("updates-default");
+        assert_eq!(
+            get_in(&d.0).expect("get").settings.check_updates_on_start,
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn updates_saving_settings_keeps_the_skipped_version() {
+        let d = Dir::new("updates-skipped");
+        std::fs::write(
+            d.0.join("config.toml"),
+            "schema_version = 1\n[updates]\nskipped_version = \"0.3.2\"\n",
+        )
+        .expect("write");
+
+        set_in(&d.0, view()).expect("set");
+
+        let text = std::fs::read_to_string(d.0.join("config.toml")).expect("read");
+        assert!(text.contains("skipped_version = \"0.3.2\""), "{text}");
     }
 
     #[test]

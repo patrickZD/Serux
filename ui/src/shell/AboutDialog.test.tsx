@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initI18n } from "../i18n";
 import { AboutDialog } from "./AboutDialog";
+import type { ManualCheck } from "./updateApi";
 
 // Help, About (DESIGN.md 3.1.5): the product, its version and who made it.
 
@@ -19,8 +20,9 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-const setup = (onClose = vi.fn()) => {
-  render(<AboutDialog version="0.2.5" onClose={onClose} />);
+const setup = (onClose = vi.fn(), check: () => Promise<ManualCheck> = async () => ({ status: "upToDate" })) => {
+  const onAvailable = vi.fn();
+  render(<AboutDialog version="0.2.5" onClose={onClose} onCheckUpdate={check} onAvailable={onAvailable} />);
   return onClose;
 };
 
@@ -54,11 +56,15 @@ describe("AboutDialog", () => {
     expect(dialog.classList.contains("srx-about")).toBe(true);
   });
 
-  it("has one main button, Copy version info, and a close button with no text in the corner", () => {
+  it("has Copy version info as the main button, Check for updates, and a close button with no text in the corner", () => {
     setup();
 
     const buttons = screen.getAllByRole("button");
-    expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Close", "Copy version info"]);
+    expect(buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+      "Close",
+      "Copy version info",
+      "Check for updates",
+    ]);
     expect(screen.getByRole("button", { name: "Copy version info" }).classList.contains("srx-about__main")).toBe(true);
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
@@ -94,5 +100,40 @@ describe("AboutDialog", () => {
     setup();
 
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+});
+
+describe("AboutDialog update check (ADR-0073 D4)", () => {
+  it("says when Serux is up to date", async () => {
+    setup(vi.fn(), async () => ({ status: "upToDate" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+
+    expect(await screen.findByText("Serux is up to date")).toBeTruthy();
+  });
+
+  it("says when the check failed", async () => {
+    setup(vi.fn(), async () => ({ status: "failed" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+
+    expect(await screen.findByText("Could not check for updates")).toBeTruthy();
+  });
+
+  it("hands a found version to the window to open the update offer", async () => {
+    const update = { version: "0.3.2", currentVersion: "0.2.5", date: "2026-12-09", notes: null };
+    const onAvailable = vi.fn();
+    render(
+      <AboutDialog
+        version="0.2.5"
+        onClose={vi.fn()}
+        onCheckUpdate={async () => ({ status: "available", update })}
+        onAvailable={onAvailable}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+
+    await waitFor(() => expect(onAvailable).toHaveBeenCalledWith(update));
   });
 });

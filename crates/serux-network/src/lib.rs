@@ -21,6 +21,9 @@ pub enum Purpose {
     WebSearch,
     /// A page read for the AI, any site the user approved (DESIGN.md 4.18.2).
     WebFetch,
+    /// The check for a newer Serux and its download (ADR-0073). The targets are fixed in this
+    /// crate ([`update_whitelist`]); no setting, model output or page can add one.
+    Update,
 }
 
 impl Purpose {
@@ -31,8 +34,28 @@ impl Purpose {
             Purpose::Model => "model",
             Purpose::WebSearch => "web_search",
             Purpose::WebFetch => "web_fetch",
+            Purpose::Update => "update",
         }
     }
+}
+
+/// The host the update check starts at: the release page of this project.
+pub const UPDATE_HOST: &str = "github.com";
+/// Where GitHub sends a release download to. Both names are in use; a download follows a
+/// redirect to one of them.
+const UPDATE_DOWNLOAD_HOSTS: [&str; 2] = [
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
+/// The only targets `Purpose::Update` may reach in `Limited` mode (ADR-0073 D1, D2). They
+/// are written here and nowhere else, so the update check cannot become a way around the
+/// whitelist (RL-13, RL-24).
+pub fn update_whitelist() -> Vec<Target> {
+    std::iter::once(UPDATE_HOST)
+        .chain(UPDATE_DOWNLOAD_HOSTS)
+        .map(|host| Target::new(host, 443, Purpose::Update))
+        .collect()
 }
 
 /// `network.enabled` (DESIGN.md 4.18).
@@ -206,6 +229,83 @@ mod tests {
 
     fn allowed(mode: Mode, list: &[Target], t: &Target) -> bool {
         check(mode, list, t).is_allowed()
+    }
+
+    #[test]
+    fn the_update_purpose_is_written_as_update_in_the_audit() {
+        assert_eq!(Purpose::Update.as_str(), "update");
+    }
+
+    #[test]
+    fn the_update_targets_are_the_fixed_github_hosts_on_https_and_nothing_else() {
+        let list = update_whitelist();
+
+        assert!(!list.is_empty());
+        for t in &list {
+            assert_eq!(t.purpose, Purpose::Update);
+            assert_eq!(t.port, 443);
+        }
+        assert!(allowed(
+            Mode::Limited,
+            &list,
+            &Target::new(UPDATE_HOST, 443, Purpose::Update)
+        ));
+        assert!(!allowed(
+            Mode::Limited,
+            &list,
+            &Target::new("example.test", 443, Purpose::Update)
+        ));
+        assert!(!allowed(
+            Mode::Limited,
+            &list,
+            &Target::new(UPDATE_HOST, 80, Purpose::Update)
+        ));
+    }
+
+    #[test]
+    fn the_update_whitelist_cannot_be_used_by_another_purpose() {
+        let list = update_whitelist();
+
+        for purpose in [
+            Purpose::Ssh,
+            Purpose::Model,
+            Purpose::WebSearch,
+            Purpose::WebFetch,
+        ] {
+            assert!(
+                !allowed(
+                    Mode::Limited,
+                    &list,
+                    &Target::new(UPDATE_HOST, 443, purpose)
+                ),
+                "{purpose:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn another_purposes_whitelist_does_not_open_the_update_host() {
+        let model = [Target::new(UPDATE_HOST, 443, Purpose::Model)];
+
+        assert!(!allowed(
+            Mode::Limited,
+            &model,
+            &Target::new(UPDATE_HOST, 443, Purpose::Update)
+        ));
+    }
+
+    #[test]
+    fn a_disabled_network_refuses_the_update_host() {
+        let list = update_whitelist();
+
+        assert_eq!(
+            check(
+                Mode::Disabled,
+                &list,
+                &Target::new(UPDATE_HOST, 443, Purpose::Update)
+            ),
+            Verdict::Deny(DenyReason::Offline)
+        );
     }
 
     #[test]

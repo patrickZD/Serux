@@ -255,6 +255,26 @@
     "toolstrip": "Toolbar",
     "deviceBar": "Device bar",
     "localGroup": "Local",
+    "pane": {
+      "label": "Devices or topics",
+      "devices": "Devices",
+      "topics": "Topics"
+    },
+    "topicsLater": "Topics are planned for v0.6",
+    "group": {
+      "label": "Group devices",
+      "none": "Default",
+      "tag": "Customer",
+      "model": "Model",
+      "sw": "Version",
+      "tip": {
+        "none": "No grouping",
+        "tag": "By customer",
+        "model": "By device model",
+        "sw": "By software version"
+      },
+      "other": "Other"
+    },
     "noDevices": "No devices yet",
     "recentGone": "The device of {{name}} no longer exists, so that session cannot be started again.",
     "ended": {
@@ -472,11 +492,13 @@
       "keys": "Keyboard shortcuts",
       "endpoints": "Models",
       "search": "Web search",
-      "rules": "Rules"
+      "rules": "Rules",
+      "updates": "Updates"
     },
     "groups": {
       "general": "General",
-      "ai": "AI"
+      "ai": "AI",
+      "system": "System"
     },
     "title": "Settings",
     "language": "Interface language",
@@ -514,7 +536,17 @@
     "confirmClose": "Confirm before closing a running session",
     "offerSavePassword": "After an SSH password login, offer to save the password",
     "skipWelcome": "Skip the welcome page at start-up",
-    "keepConversations": "Keep conversation history for"
+    "checkUpdatesOnStart": "Check for updates at start-up",
+    "keepConversations": "Keep conversation history for",
+    "updates": {
+      "currentVersion": "Current version",
+      "checkNow": "Check now",
+      "lastFailed": "Last check failed · {{time}}",
+      "source": "Update source",
+      "releases": "Releases",
+      "skipped": "Skipped versions",
+      "showAgain": "Show again"
+    }
   },
   "shortcuts": {
     "commands": {
@@ -726,6 +758,7 @@
         "max": "Maximum"
       },
       "contextTokens": "Context size (tokens)",
+      "maxOutputTokens": "Output limit per answer (tokens)",
       "vision": "Takes images",
       "proxy": "Proxy (optional)",
       "save": "Save",
@@ -846,7 +879,8 @@
         "record": "Terminal record",
         "text": "Selected text",
         "file": "File",
-        "image": "Image"
+        "image": "Image",
+        "pdf": "PDF"
       },
       "userAction": {
         "waiting": "Waiting for you",
@@ -874,6 +908,8 @@
     },
     "retry": "Retry",
     "continue": "Continue",
+    "continueAnswer": "Continue answer",
+    "continueAnswerMessage": "Your last answer was cut off. Pick up exactly where it stopped and do not repeat what you already wrote.",
     "you": "FAE",
     "assistant": "AI",
     "loading": "Connecting to the chat",
@@ -896,7 +932,9 @@
       "doneFor": "Thought · {{seconds}} s"
     },
     "tool": {
-      "longCut": "Long; showing the start and the end"
+      "longCut": "Long; showing the start and the end",
+      "pdfNotKept": "PDF content, not saved",
+      "pdfImagesNotKept": "PDF content and page images, not saved"
     },
     "step": {
       "read": "Read terminal · {{name}}",
@@ -1011,6 +1049,7 @@
       "stream_retry": "Connection lost, retrying (attempt {{text}})",
       "resume_truncated": "Earlier {{text}} turns are not in the context",
       "user_run": "You ran: {{text}}",
+      "output_limit": "The answer reached the output limit of one answer, the rest was not generated",
       "resume_partial": "From line {{text}} the record could not be read; only what came before was restored"
     },
     "usage": "In {{input}} · out {{output}} tokens · {{seconds}} s",
@@ -1257,8 +1296,19 @@
         "domain": "Read {{domain}}?",
         "allow": "Allow",
         "deny": "Deny",
-        "once": "Just this once",
-        "always": "Allow this domain"
+        "once": "This time only",
+        "always": "Allow this domain",
+        "pdfImagesOne": "Send page {{pages}} to the model as an image?",
+        "pdfImagesMany": "Send pages {{pages}} to the model as images?",
+        "sendPages": "Send",
+        "dontSend": "Do not send",
+        "pdfImagesList": "Pages to send",
+        "pageName": "Page {{page}}",
+        "pdfPassword": "This PDF is encrypted. Enter the password.",
+        "pdfPasswordLabel": "Password",
+        "pdfPasswordWrong": "Incorrect password. Enter it again.",
+        "pdfPasswordOk": "OK",
+        "pdfPasswordCancel": "Cancel"
       },
       "tool": {
         "asking": "Waiting for you"
@@ -1295,11 +1345,11 @@
       "execute": "Execute now"
     },
     "aside": {
-      "title": "Side question",
+      "title": "Aside",
       "copy": "Copy",
       "close": "Close",
       "failure": {
-        "busy": "The last side question has not finished.",
+        "busy": "The last aside has not finished.",
         "no_conversation": "This conversation has nothing to ask about yet.",
         "refused": "The question was not sent."
       }
@@ -1348,6 +1398,18 @@
     "more": "More actions",
     "maximize": "Maximize panel",
     "collapse": "Collapse panel"
+  },
+  "connSettings": {
+    "title": "Connection settings",
+    "apply": "Apply",
+    "loading": "Reading the settings",
+    "unavailable": "The settings of this connection are not available.",
+    "askTitle": "Disconnect first",
+    "askMessage": "Changing the settings needs this connection to be disconnected first, then reconnected with the new settings. Disconnect and reconnect?",
+    "askConfirm": "Disconnect and reconnect",
+    "applyFailed": "The connection was disconnected, but reconnecting with the new settings failed.",
+    "keyAskedAgain": "The private key is asked for again when reconnecting. The key and its passphrase are not kept here.",
+    "menu": "Connection settings"
   },
   "closeConfirm": {
     "titleTab": "Close session",
@@ -1550,7 +1612,7 @@
     "cannotLocate": "Cannot place this selection in the session record",
     "notInRecord": "This text is not in the session record",
     "rowsDiffer": "Found in the session record, but the rows do not line up",
-    "tooManyMatches": "This text appears too many times in the session record to tell which one you selected. Select a few more lines to quote it.",
+    "tooManyMatches": "This selection occurs too many times in the session record to be located. Extend it to include adjacent lines, then quote again.",
     "readFailed": "Could not read the session record. Try again in a moment.",
     "tooLong": "The selection is over 200 lines. Select less to quote it.",
     "tooBig": "The selection is over 64 KB. Select less to quote it.",
@@ -1584,6 +1646,7 @@
     "preview": "Show text",
     "hidePreview": "Hide text",
     "remove": "Remove reference",
+    "pdfLabel": "PDF",
     "jump": "Go to terminal",
     "previewOf": "Quoted text",
     "quoteLines_one": "{{count}} line",
@@ -1616,6 +1679,29 @@
       "too_many": "At most 4 files in one message."
     }
   },
+  "update": {
+    "version": "Serux {{version}}",
+    "current": "Current version {{version}}",
+    "releasedCurrent": "Released {{date}}, current {{version}}",
+    "offerChip": "New {{version}}",
+    "downloadingChip": "Downloading {{version}}",
+    "readyChip": "Updates after restart",
+    "update": "Update",
+    "later": "Later",
+    "skip": "Skip this version",
+    "fullNotes": "Full notes",
+    "downloadingBytes": "Downloaded {{done}} MB",
+    "downloadedTitle": "Serux {{version}} downloaded",
+    "restartCloses": "Restarting now closes",
+    "willClose": "will be closed",
+    "restartWarning": "Installing restarts Serux and disconnects every serial and SSH session.",
+    "updateOnExit": "Update on exit",
+    "restartNow": "Restart now",
+    "default": "Default",
+    "draftWarning": "The message box has an unsent draft. It will be lost when Serux restarts. Restart anyway?",
+    "restartAnyway": "Restart anyway",
+    "back": "Cancel"
+  },
   "about": {
     "title": "About Serux",
     "close": "Close",
@@ -1624,7 +1710,11 @@
     "developer": "Developer",
     "copy": "Copy version info",
     "copied": "Copied",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Could not copy",
+    "checkUpdate": "Check for updates",
+    "checking": "Checking",
+    "upToDate": "Serux is up to date",
+    "checkFailed": "Could not check for updates"
   },
   "webSearch": {
     "listLabel": "Search services",

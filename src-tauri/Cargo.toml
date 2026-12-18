@@ -53,7 +53,13 @@ sysinfo = { version = "=0.40.5", default-features = false, features = ["system"]
 # the window cannot call the plugin itself.
 tauri-plugin-opener = { version = "=2.7.3", default-features = false }
 
+# Startup update check against the fixed GitHub Releases address (ADR-0073, approved 2026-12-17).
+# Only the Rust side calls it; the egress check (Purpose::Update) runs first. Apache-2.0 OR MIT.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "zip"] }
+
 [dev-dependencies]
+# Test only (ADR-0073): tauri's mock runtime builds the AppHandle the updater tests need.
+tauri = { version = "=2.12.5", features = ["test"] }
 # The fake console of the lease and serial tests (plan PD1).
 serux-console = { path = "../crates/serux-console", features = ["testkit"] }
 # Test only (approved 2026-11-26): the in-process SSH server of `exec_e2e`. Same

@@ -1,5 +1,6 @@
 import "./shell.css";
 
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppMark } from "../theme/AppMark";
@@ -25,6 +26,7 @@ export function TitleBar({
   actions,
   hints = {},
   checked = {},
+  updateChip,
 }: {
   api: WindowApi;
   actions: Readonly<Record<string, () => void>>;
@@ -32,6 +34,8 @@ export function TitleBar({
   hints?: Readonly<Record<string, string>>;
   /** The menu items that show a current state (a tick when on). */
   checked?: Readonly<Record<string, boolean>>;
+  /** The update entry, left of the settings button (DESIGN.md 4.18.3). */
+  updateChip?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -68,6 +72,7 @@ export function TitleBar({
           <span className="srx-titlebar__prompt">{t("titlebar.searchPrompt")}</span>
           {hints["tools.palette"] !== undefined && <kbd className="srx-titlebar__hint">{hints["tools.palette"]}</kbd>}
         </button>
+        {updateChip}
         <button type="button" className="srx-titlebar__btn" data-part="settings"
           aria-label={t("titlebar.settings")}
           title={hints["file.settings"] === undefined ? undefined : `${t("titlebar.settings")} (${hints["file.settings"]})`}

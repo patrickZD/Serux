@@ -255,6 +255,26 @@
     "toolstrip": "工具条",
     "deviceBar": "设备栏",
     "localGroup": "本机",
+    "pane": {
+      "label": "设备或话题",
+      "devices": "设备",
+      "topics": "话题"
+    },
+    "topicsLater": "话题功能计划在 v0.6 提供",
+    "group": {
+      "label": "设备分组",
+      "none": "默认",
+      "tag": "按客户",
+      "model": "按型号",
+      "sw": "按版本",
+      "tip": {
+        "none": "不分组",
+        "tag": "按客户",
+        "model": "按设备型号",
+        "sw": "按软件版本"
+      },
+      "other": "其他"
+    },
     "noDevices": "暂无设备",
     "recentGone": "「{{name}}」这台设备已不存在，无法再开始那个会话",
     "ended": {
@@ -472,11 +492,13 @@
       "keys": "快捷键",
       "endpoints": "模型",
       "search": "联网搜索",
-      "rules": "规则"
+      "rules": "规则",
+      "updates": "更新"
     },
     "groups": {
       "general": "通用",
-      "ai": "AI"
+      "ai": "AI",
+      "system": "系统"
     },
     "title": "设置",
     "language": "界面语言",
@@ -514,7 +536,17 @@
     "confirmClose": "关闭运行中的会话前确认",
     "offerSavePassword": "SSH 密码登录成功后询问是否保存密码",
     "skipWelcome": "启动时跳过欢迎页",
-    "keepConversations": "对话历史保留"
+    "checkUpdatesOnStart": "启动时检查更新",
+    "keepConversations": "对话历史保留",
+    "updates": {
+      "currentVersion": "当前版本",
+      "checkNow": "检查更新",
+      "lastFailed": "上次检查未成功 · {{time}}",
+      "source": "更新来源",
+      "releases": "发布页",
+      "skipped": "已跳过的版本",
+      "showAgain": "恢复提示"
+    }
   },
   "shortcuts": {
     "commands": {
@@ -726,6 +758,7 @@
         "max": "最高"
       },
       "contextTokens": "上下文长度（token）",
+      "maxOutputTokens": "单次输出上限（token）",
       "vision": "支持图片",
       "proxy": "代理（可选）",
       "save": "保存",
@@ -846,7 +879,8 @@
         "record": "终端记录",
         "text": "选中的文字",
         "file": "文件",
-        "image": "图片"
+        "image": "图片",
+        "pdf": "PDF"
       },
       "userAction": {
         "waiting": "等你处理",
@@ -874,6 +908,8 @@
     },
     "retry": "重试",
     "continue": "继续",
+    "continueAnswer": "继续生成",
+    "continueAnswerMessage": "上一条回答在中途被截断了，请从断开的地方接着写，不要重复已经写过的内容。",
     "you": "FAE",
     "assistant": "AI",
     "loading": "正在连接对话",
@@ -896,7 +932,9 @@
       "doneFor": "已思考 · {{seconds}} 秒"
     },
     "tool": {
-      "longCut": "内容较长，只显示开头和结尾"
+      "longCut": "内容较长，只显示开头和结尾",
+      "pdfNotKept": "PDF 内容，未保存",
+      "pdfImagesNotKept": "PDF 内容和页面图片，未保存"
     },
     "step": {
       "read": "读取终端 · {{name}}",
@@ -1011,6 +1049,7 @@
       "stream_retry": "连接中断，正在重试（第 {{text}} 次）",
       "resume_truncated": "较早的 {{text}} 轮不在上下文里",
       "user_run": "你执行了：{{text}}",
+      "output_limit": "回答达到单次输出上限，后面的内容没有生成",
       "resume_partial": "第 {{text}} 行起无法读取，只恢复了之前的内容"
     },
     "usage": "输入 {{input}} · 输出 {{output}} token · {{seconds}} 秒",
@@ -1257,8 +1296,19 @@
         "domain": "读取 {{domain}}？",
         "allow": "允许",
         "deny": "拒绝",
-        "once": "仅这次",
-        "always": "允许此域名"
+        "once": "仅本次",
+        "always": "允许此域名",
+        "pdfImagesOne": "是否将第 {{pages}} 页以图片形式发送给模型？",
+        "pdfImagesMany": "是否将第 {{pages}} 页以图片形式发送给模型？",
+        "sendPages": "发送",
+        "dontSend": "不发送",
+        "pdfImagesList": "将发送的页面",
+        "pageName": "第 {{page}} 页",
+        "pdfPassword": "该 PDF 已加密，请输入密码",
+        "pdfPasswordLabel": "密码",
+        "pdfPasswordWrong": "密码错误，请重新输入",
+        "pdfPasswordOk": "确定",
+        "pdfPasswordCancel": "取消"
       },
       "tool": {
         "asking": "等你确认"
@@ -1295,11 +1345,11 @@
       "execute": "立即执行"
     },
     "aside": {
-      "title": "旁路提问",
+      "title": "aside",
       "copy": "复制",
       "close": "关闭",
       "failure": {
-        "busy": "上一个旁路提问还没结束",
+        "busy": "上一个 aside 还没结束",
         "no_conversation": "当前对话还没有内容，没有可问的",
         "refused": "这次提问没有发出"
       }
@@ -1348,6 +1398,18 @@
     "more": "更多操作",
     "maximize": "最大化面板",
     "collapse": "折叠面板"
+  },
+  "connSettings": {
+    "title": "连接设置",
+    "apply": "应用",
+    "loading": "正在读取设置",
+    "unavailable": "无法读取该连接的设置。",
+    "askTitle": "需要先断开连接",
+    "askMessage": "修改参数需要先断开该连接，再按新参数重新连接。是否断开并重新连接？",
+    "askConfirm": "断开并重新连接",
+    "applyFailed": "原连接已断开，按新参数重新连接失败。",
+    "keyAskedAgain": "重新连接时会再次要求选择私钥，私钥和密码短语不会保存在这里。",
+    "menu": "连接设置"
   },
   "closeConfirm": {
     "titleTab": "关闭会话",
@@ -1550,7 +1612,7 @@
     "cannotLocate": "无法在会话记录里定位这段选区",
     "notInRecord": "会话记录里找不到这段文字",
     "rowsDiffer": "会话记录里有这段文字，但各行对不上",
-    "tooManyMatches": "这段文字在会话记录里出现太多次，无法确定是哪一处。请多选几行再引用",
+    "tooManyMatches": "选区在会话记录中重复出现，无法定位。请扩大选区，包含相邻行后再引用",
     "readFailed": "读取会话记录失败，请稍后重试",
     "tooLong": "选区超过 200 行，请缩小范围后再引用",
     "tooBig": "选区超过 64 KB，请缩小范围后再引用",
@@ -1584,6 +1646,7 @@
     "preview": "预览原文",
     "hidePreview": "收起预览",
     "remove": "移除引用",
+    "pdfLabel": "PDF",
     "jump": "跳到终端",
     "previewOf": "引用的原文",
     "quoteLines_one": "{{count}} 行",
@@ -1616,6 +1679,29 @@
       "too_many": "一条消息最多附 4 个文件"
     }
   },
+  "update": {
+    "version": "Serux {{version}}",
+    "current": "当前版本 {{version}}",
+    "releasedCurrent": "{{date}} 发布，当前 {{version}}",
+    "offerChip": "新版本 {{version}}",
+    "downloadingChip": "下载 {{version}}",
+    "readyChip": "重启后更新",
+    "update": "更新",
+    "later": "稍后",
+    "skip": "跳过此版本",
+    "fullNotes": "查看完整说明",
+    "downloadingBytes": "已下载 {{done}} MB",
+    "downloadedTitle": "Serux {{version}} 已下载",
+    "restartCloses": "立即重启会关闭",
+    "willClose": "将被关闭",
+    "restartWarning": "安装会重启 Serux，并断开所有串口和 SSH 连接。",
+    "updateOnExit": "退出时更新",
+    "restartNow": "立即重启",
+    "default": "默认",
+    "draftWarning": "输入框里有未发送的草稿，重启会丢失。仍然重启？",
+    "restartAnyway": "仍然重启",
+    "back": "取消"
+  },
   "about": {
     "title": "关于 Serux",
     "close": "关闭",
@@ -1624,7 +1710,11 @@
     "developer": "开发者",
     "copy": "复制版本信息",
     "copied": "已复制",
-    "copyFailed": "无法复制"
+    "copyFailed": "无法复制",
+    "checkUpdate": "检查更新",
+    "checking": "正在检查",
+    "upToDate": "已是最新版本",
+    "checkFailed": "无法检查更新"
   },
   "webSearch": {
     "listLabel": "搜索服务",

@@ -12,6 +12,23 @@ import unittest
 SRC_TAURI = pathlib.Path(__file__).resolve().parent.parent / "src-tauri"
 BANNED_PERMISSION_PREFIXES = ("shell:", "fs:", "http:", "opener:", "dialog:")
 
+UPDATER_MANIFEST = "https://github.com/patrickZD/Serux/releases/latest/download/latest.json"
+
+
+def updater_problems(conf):
+    """ADR-0073, DESIGN.md 4.18.3: one fixed manifest, a real public key, passive NSIS."""
+    problems = []
+    updater = conf.get("plugins", {}).get("updater", {})
+    if updater.get("endpoints") != [UPDATER_MANIFEST]:
+        problems.append("plugins.updater.endpoints must be the one fixed latest.json address")
+    pubkey = updater.get("pubkey", "")
+    if not isinstance(pubkey, str) or not pubkey or "REPLACE_WITH" in pubkey:
+        problems.append("plugins.updater.pubkey must hold the minisign public key")
+    install_mode = updater.get("windows", {}).get("installMode")
+    if install_mode != "passive":
+        problems.append("plugins.updater.windows.installMode must be passive")
+    return problems
+
 
 def csp_problems(conf):
     csp = conf.get("app", {}).get("security", {}).get("csp")
@@ -186,6 +203,29 @@ class RealConfigTest(unittest.TestCase):
         window = self.load("tauri.conf.json")["app"]["windows"][0]
         self.assertEqual(window["label"], "main")
         self.assertLessEqual(window["minWidth"], 760)  # ADR-0028 / AC-41
+
+    def test_the_updater_has_one_fixed_manifest_and_a_real_public_key(self):
+        self.assertEqual(updater_problems(self.load("tauri.conf.json")), [])
+
+    def test_updater_a_placeholder_key_or_another_address_is_reported(self):
+        good = {"plugins": {"updater": {
+            "endpoints": [UPDATER_MANIFEST],
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6",
+            "windows": {"installMode": "passive"},
+        }}}
+        self.assertEqual(updater_problems(good), [])
+        bad_key = {"plugins": {"updater": {**good["plugins"]["updater"], "pubkey": "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY"}}}
+        self.assertTrue(updater_problems(bad_key))
+        bad_url = {"plugins": {"updater": {**good["plugins"]["updater"], "endpoints": ["https://example.test/latest.json"]}}}
+        self.assertTrue(updater_problems(bad_url))
+        bad_mode = {"plugins": {"updater": {**good["plugins"]["updater"], "windows": {"installMode": "quiet"}}}}
+        self.assertTrue(updater_problems(bad_mode))
+
+    def test_the_window_gets_no_updater_permission(self):
+        # ADR-0073: only Rust calls the updater; the window has no capability for it.
+        permissions = self.load("capabilities/default.json")["permissions"]
+        names = [p if isinstance(p, str) else p.get("identifier", "") for p in permissions]
+        self.assertEqual([n for n in names if "updater" in n], [])
 
 
 if __name__ == "__main__":

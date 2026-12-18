@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { copyText } from "../terminal/clipboard";
 import { AppMark } from "../theme/AppMark";
 import { Icon } from "../theme/Icon";
+import type { ManualCheck, UpdateInfo } from "./updateApi";
 
 /** The developer shown in Help, About. */
 const DEVELOPER = "dzhang";
@@ -19,12 +20,40 @@ type Copied = "idle" | "done" | "failed";
  * version for a bug report, the close button in the corner, the developer at the
  * foot. What is copied holds no machine, user or path (RL-03, RL-13).
  */
-export function AboutDialog({ version, onClose }: { version: string; onClose: () => void }) {
+export function AboutDialog({
+  version,
+  onClose,
+  onCheckUpdate,
+  onAvailable,
+}: {
+  version: string;
+  onClose: () => void;
+  /** Check for a newer Serux now, ignoring the start-up switch (ADR-0073 D4). */
+  onCheckUpdate: () => Promise<ManualCheck>;
+  /** A newer version was found: the window opens the update offer. */
+  onAvailable: (info: UpdateInfo) => void;
+}) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState<Copied>("idle");
+  const [check, setCheck] = useState<"idle" | "checking" | "upToDate" | "failed">("idle");
 
   const copy = async () => {
     setCopied((await copyText(`Serux ${version}`)) ? "done" : "failed");
+  };
+
+  const checkNow = async () => {
+    setCheck("checking");
+    try {
+      const result = await onCheckUpdate();
+      if (result.status === "available") {
+        setCheck("idle");
+        onAvailable(result.update);
+      } else {
+        setCheck(result.status);
+      }
+    } catch {
+      setCheck("failed");
+    }
   };
 
   return (
@@ -51,6 +80,23 @@ export function AboutDialog({ version, onClose }: { version: string; onClose: ()
         </button>
         <p className="srx-about__note" role="status">
           {copied === "done" ? t("about.copied") : copied === "failed" ? t("about.copyFailed") : ""}
+        </p>
+        <button
+          type="button"
+          className="srx-about__check"
+          disabled={check === "checking"}
+          onClick={() => void checkNow()}
+        >
+          {t("about.checkUpdate")}
+        </button>
+        <p className="srx-about__note" role="status">
+          {check === "checking"
+            ? t("about.checking")
+            : check === "upToDate"
+              ? t("about.upToDate")
+              : check === "failed"
+                ? t("about.checkFailed")
+                : ""}
         </p>
         <p className="srx-about__credit">
           <span>{t("about.developer")}</span> <span>{DEVELOPER}</span>

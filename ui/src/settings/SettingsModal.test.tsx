@@ -81,6 +81,15 @@ const setup = (over: Partial<Settings> = {}, extra: Partial<Parameters<typeof Se
       test: vi.fn(),
     },
     rules: { list: vi.fn(async () => ({ rows: [], builtin: 0, problem: null })), remove: vi.fn() },
+    updates: {
+      api: {
+        checkManual: vi.fn(async () => ({ status: "upToDate" as const })),
+        clearSkip: vi.fn(async () => {}),
+        status: vi.fn(async () => ({ skippedVersion: null, lastCheck: null })),
+      },
+      version: "0.3.1",
+      onAvailable: vi.fn(),
+    },
     settings: { ...DEFAULT_SETTINGS, language: "en" as const, theme: "dark" as const, ...over },
     problem: null as string | null,
     sessionsPath: "C:\\Users\\x\\.serux\\sessions",
@@ -101,7 +110,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
   });
 
-  it("lists the seven sections and none of the later ones", () => {
+  it("lists the eight sections and none of the later ones", () => {
     setup();
 
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
@@ -117,16 +126,18 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Models",
       "Web search",
       "Rules",
+      "Updates",
     ]);
-    expect(document.body.textContent).not.toMatch(/skill|hook|mcp|update/i);
+    expect(document.body.textContent).not.toMatch(/skill|hook|mcp/i);
   });
 
-  it("groups the list as the prototype does: General, then AI, and no empty group", () => {
+  it("groups the list as the prototype does: General, AI, System, and no empty group", () => {
     setup();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
 
     const general = within(nav).getByRole("group", { name: "General" });
     const ai = within(nav).getByRole("group", { name: "AI" });
+    const system = within(nav).getByRole("group", { name: "System" });
 
     expect(within(general).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Language and appearance",
@@ -135,7 +146,8 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Keyboard shortcuts",
     ]);
     expect(within(ai).getAllByRole("button").map((b) => b.textContent)).toEqual(["Models", "Web search", "Rules"]);
-    expect(within(nav).getAllByRole("group")).toHaveLength(2);
+    expect(within(system).getAllByRole("button").map((b) => b.textContent)).toEqual(["Updates"]);
+    expect(within(nav).getAllByRole("group")).toHaveLength(3);
   });
 
   it("lists the sections in the content pane in the same order as the list", () => {
@@ -151,6 +163,7 @@ describe("SettingsModal shape (DESIGN.md 4.13.1, mockup figure 6)", () => {
       "Models",
       "Web search",
       "Rules",
+      "Updates",
     ]);
   });
 
@@ -619,6 +632,59 @@ describe("SettingsModal skip welcome (AC-180)", () => {
     expect(check().checked).toBe(true);
     fireEvent.click(check());
     expect(on.onChange).toHaveBeenCalledWith({ skipWelcome: false });
+  });
+});
+
+describe("SettingsModal update check (ADR-0073, DESIGN.md 4.18.3)", () => {
+  const check = () => screen.getByLabelText("Check for updates at start-up") as HTMLInputElement;
+
+  it("is on by default in the Updates section and saves a change either way", () => {
+    const on = setup();
+    const updates = screen.getByRole("heading", { name: "Updates" }).closest("section");
+    expect(updates?.contains(check())).toBe(true);
+    expect(check().checked).toBe(true);
+    fireEvent.click(check());
+    expect(on.onChange).toHaveBeenCalledWith({ checkUpdatesOnStart: false });
+    cleanup();
+
+    const off = setup({ checkUpdatesOnStart: false });
+    expect(check().checked).toBe(false);
+    fireEvent.click(check());
+    expect(off.onChange).toHaveBeenCalledWith({ checkUpdatesOnStart: true });
+  });
+
+  it("shows the current version, the source and the manual check", async () => {
+    setup();
+    const section = screen.getByRole("heading", { name: "Updates" }).closest("section") as HTMLElement;
+
+    expect(section.textContent).toContain("Current version");
+    expect(section.textContent).toContain("0.3.1");
+    expect(section.textContent).toContain("github.com/patrickZD/Serux");
+    expect(section.textContent).toContain("Releases");
+
+    fireEvent.click(within(section).getByRole("button", { name: "Check now" }));
+    await waitFor(() => expect(section.textContent).toContain("Serux is up to date"));
+  });
+
+  it("shows the last failed check time and the skipped version with Show again", async () => {
+    const at = Math.floor(new Date(2026, 11, 10, 9, 12).getTime() / 1000);
+    const updates = {
+      api: {
+        checkManual: vi.fn(async () => ({ status: "upToDate" as const })),
+        clearSkip: vi.fn(async () => {}),
+        status: vi.fn(async () => ({ skippedVersion: "0.3.0", lastCheck: { ok: false, at } })),
+      },
+      version: "0.3.1",
+      onAvailable: vi.fn(),
+    };
+    setup({}, { updates });
+    const section = screen.getByRole("heading", { name: "Updates" }).closest("section") as HTMLElement;
+    await waitFor(() => expect(section.textContent).toContain("Last check failed"));
+    expect(section.textContent).toContain("2026-12-10 09:12");
+    expect(section.textContent).toContain("0.3.0");
+
+    fireEvent.click(within(section).getByRole("button", { name: "Show again" }));
+    await waitFor(() => expect(updates.api.clearSkip).toHaveBeenCalled());
   });
 });
 
