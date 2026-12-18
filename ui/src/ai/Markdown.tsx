@@ -169,8 +169,8 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
         <span className="srx-md__acts">
           <SuggestRun blockText={text} />
           <button type="button" className="srx-md__copy" aria-label={label} onClick={() => void copy()}>
-            <Icon name="copy" size={12} />
-            <span aria-hidden="true">{label}</span>
+            <Icon name="copy" size={14} />
+            {state === "idle" ? null : <span aria-hidden="true">{label}</span>}
           </button>
           <CodeButtons lang={lang} text={text} />
         </span>

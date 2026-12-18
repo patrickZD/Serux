@@ -367,9 +367,15 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     if !d.times.is_empty() {
         s.emit(out, EventBody::ItemTimes { times: d.times });
     }
-    for item in d.items {
+    let mut items = d.items;
+    let suggestions = restore_followups(&mut items);
+    for item in items {
         s.items.push(item.clone());
         s.emit(out, EventBody::ItemCompleted { item });
+    }
+    if !suggestions.is_empty() {
+        s.suggestions.clone_from(&suggestions);
+        s.emit(out, EventBody::SuggestionsChanged { suggestions });
     }
     for message in d.history {
         s.history.push(message);
@@ -393,6 +399,22 @@ fn install(s: &mut State, d: ResumeData, out: &mut Vec<AiEvent>) {
     if let Some(line) = d.partial_at {
         notice(s, NoticeKind::ResumePartial, &line.to_string(), out);
     }
+}
+
+/// DESIGN.md 4.9.18: the follow-ups of the last answer of a stored conversation. Only a
+/// finished answer that ends the record counts; the tag is taken out of its text.
+fn restore_followups(items: &mut [Item]) -> Vec<String> {
+    let Some(Item::Assistant {
+        text,
+        interrupted: false,
+        ..
+    }) = items.last_mut()
+    else {
+        return Vec::new();
+    };
+    let extracted = crate::followups::extract(text);
+    *text = extracted.text;
+    extracted.suggestions
 }
 
 pub(crate) fn notice(s: &mut State, kind: NoticeKind, text: &str, out: &mut Vec<AiEvent>) {

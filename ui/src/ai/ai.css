@@ -605,27 +605,34 @@
 }
 
 .srx-md__codeblock {
-  background: var(--srx-bg-sunken);
+  margin: 6px 0;
+  overflow: hidden;
+  background: var(--srx-term-bg);
   border: 1px solid var(--srx-line);
   border-radius: 6px;
 }
 
+/* Figure 5 `.codeblock .bar`: a narrow bar on its own tone, the language left, icon buttons right. */
 .srx-md__codebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 24px;
-  padding: 0 6px 0 10px;
+  min-height: 28px;
+  padding: 2px 6px 2px 10px;
   font-size: 11px;
   color: var(--srx-fg-muted);
+  background: var(--srx-bg-raised);
   border-bottom: 1px solid var(--srx-line);
 }
 
 .srx-md__copy {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 2px 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
   font: inherit;
   color: inherit;
   background: transparent;
@@ -637,7 +644,7 @@
 .srx-md__acts {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 /* The word after paste or download: it says what happened and then goes. */
@@ -672,7 +679,11 @@
   color: var(--srx-warn);
 }
 
-.srx-md__copy:hover,
+.srx-md__copy:hover:not(:disabled) {
+  color: var(--srx-fg-primary);
+  background: var(--srx-hover-bg);
+}
+
 .srx-md__copy:focus-visible {
   color: var(--srx-fg-primary);
   outline: 1px solid var(--srx-accent-primary);
@@ -680,7 +691,7 @@
 
 .srx-md__pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   overflow-x: auto;
   font-family: var(--srx-font-mono, monospace);
   font-size: 12px;

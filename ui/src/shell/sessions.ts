@@ -73,13 +73,14 @@ export function aiConnectionOpen(tabs: readonly SessionView[], selected: string 
  * connection id opened again is a fresh connection (a reconnect, DESIGN.md 3.1.18).
  */
 export function openTab(state: ShellState, view: SessionView): ShellState {
+  const selected = view.kind === "local" ? state.selected : view.connectionId;
   if (state.byId[view.connectionId] !== undefined) {
-    return { ...state, byId: { ...state.byId, [view.connectionId]: view }, selected: view.connectionId };
+    return { ...state, byId: { ...state.byId, [view.connectionId]: view }, selected };
   }
   return {
     order: [...state.order, view.connectionId],
     byId: { ...state.byId, [view.connectionId]: view },
-    selected: view.connectionId,
+    selected,
   };
 }
 
@@ -103,9 +104,31 @@ export function closeTab(state: ShellState, connectionId: string): ShellState {
   void _gone;
   let selected = state.selected;
   if (selected === connectionId) {
-    selected = order[Math.max(0, at - 1)] ?? null;
+    selected = neighbourOf(order, byId, at);
   }
   return { order, byId, selected };
+}
+
+/** The tab to show after closing the one at `at`: left first, then right, skipping local terminals. */
+function neighbourOf(
+  order: readonly string[],
+  byId: Readonly<Record<string, SessionView>>,
+  at: number,
+): string | null {
+  const shown = (id: string | undefined): id is string => id !== undefined && byId[id]?.kind !== "local";
+  for (let i = Math.max(0, at - 1); i >= 0; i -= 1) {
+    const id = order[i];
+    if (shown(id)) {
+      return id;
+    }
+  }
+  for (let i = at; i < order.length; i += 1) {
+    const id = order[i];
+    if (shown(id)) {
+      return id;
+    }
+  }
+  return null;
 }
 
 /**
@@ -161,7 +184,9 @@ export function replaceTab(state: ShellState, oldId: string, view: SessionView):
   const order = state.order.map((id) => (id === oldId ? view.connectionId : id));
   const { [oldId]: _gone, ...rest } = state.byId;
   void _gone;
-  return { order, byId: { ...rest, [view.connectionId]: view }, selected: view.connectionId };
+  const selected =
+    view.kind === "local" ? (state.selected === oldId ? null : state.selected) : view.connectionId;
+  return { order, byId: { ...rest, [view.connectionId]: view }, selected };
 }
 
 /**
@@ -176,9 +201,11 @@ export function syncFrom(state: ShellState, views: readonly SessionView[]): Shel
     byId[v.connectionId] = v;
   }
   const order = views.map((v) => v.connectionId);
-  const selected =
-    state.selected !== null && byId[state.selected] !== undefined
+  const kept =
+    state.selected !== null && byId[state.selected] !== undefined && byId[state.selected]?.kind !== "local"
       ? state.selected
-      : (order[0] ?? null);
+      : undefined;
+  const selected =
+    kept ?? order.find((id) => byId[id]?.kind !== "local") ?? null;
   return { order, byId, selected };
 }

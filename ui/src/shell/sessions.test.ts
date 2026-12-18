@@ -325,10 +325,25 @@ describe("a local terminal tab", () => {
     expect(hasOpenConnection(tabsOf(s))).toBe(true);
   });
 
-  it("is opened, selected and closed like any other tab", () => {
+  it("does not take the selection from a device tab (ADR-0071, 2026-12-18)", () => {
+    const opened = openTab(openTab(emptyShell(), view()), local());
+
+    expect(opened.selected).toBe("com:n60-com");
+    expect(tabsOf(opened).map((t) => t.connectionId)).toEqual(["com:n60-com", "pty:local-pwsh-1"]);
+  });
+
+  it("leaves no selection when it is the only tab, and closing it changes nothing", () => {
     const opened = openTab(emptyShell(), local());
-    expect(opened.selected).toBe("pty:local-pwsh-1");
+
+    expect(opened.selected).toBeNull();
     expect(closeTab(opened, "pty:local-pwsh-1").selected).toBeNull();
+  });
+
+  it("is skipped when the selected device tab closes", () => {
+    const s = openTab(openTab(openTab(emptyShell(), view()), local()), view({ connectionId: "ssh:n60-ssh", kind: "ssh", name: "n60-ssh" }));
+
+    expect(closeTab(selectTab(s, "com:n60-com"), "com:n60-com").selected).toBe("ssh:n60-ssh");
+    expect(closeTab(selectTab(s, "ssh:n60-ssh"), "ssh:n60-ssh").selected).toBe("com:n60-com");
   });
 });
 
@@ -365,14 +380,15 @@ describe("aiConnectionOpen", () => {
     expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(true);
   });
 
-  it("is false when a local terminal is shown, even with a device connection open next to it", () => {
+  it("stays true when a local terminal opens next to a device tab", () => {
     const s = openTab(openTab(emptyShell(), view()), local());
-    expect(s.selected).toBe("pty:local-pwsh-1");
-    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(false);
+    expect(s.selected).toBe("com:n60-com");
+    expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(true);
   });
 
-  it("is false with only a local terminal", () => {
+  it("is false when no device tab is selected", () => {
     const s = openTab(emptyShell(), local());
+    expect(s.selected).toBeNull();
     expect(aiConnectionOpen(tabsOf(s), s.selected)).toBe(false);
   });
 
@@ -429,17 +445,18 @@ describe("replaceTab", () => {
     expect(s.byId["pty:local-pwsh-2"]).toBe(fresh);
   });
 
-  it("shows the new tab", () => {
+  it("keeps the selected device tab when a local terminal starts again", () => {
     const s = replaceTab(selectTab(three(), "com:n60-com"), "pty:local-pwsh-1", fresh);
 
-    expect(s.selected).toBe("pty:local-pwsh-2");
+    expect(s.selected).toBe("com:n60-com");
+    expect(s.byId["pty:local-pwsh-2"]).toBe(fresh);
   });
 
-  it("adds the tab at the end when the old one is already gone", () => {
-    const s = replaceTab(three(), "pty:local-gone", fresh);
+  it("adds the tab at the end when the old one is already gone, without taking the selection", () => {
+    const s = replaceTab(selectTab(three(), "com:n60-com"), "pty:local-gone", fresh);
 
     expect(s.order).toEqual(["com:n60-com", "pty:local-pwsh-1", "ssh:n60-ssh", "pty:local-pwsh-2"]);
-    expect(s.selected).toBe("pty:local-pwsh-2");
+    expect(s.selected).toBe("com:n60-com");
   });
 
   it("does not change the state it was given", () => {

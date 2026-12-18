@@ -937,12 +937,14 @@ export function App({ whatsNewVersion = pkg.version }: { whatsNewVersion?: strin
     },
   };
   const keymap = useKeymap(keymapApi, commandHandlers);
-  const hasSelectedTab = selectedTab !== undefined;
+  // Any open tab, a local terminal included, shows the AI sidebar (AC-89, AC-150). A local
+  // terminal no longer takes the selection, so the selected tab alone cannot decide this.
+  const hasAnyTab = shell.tabs.length > 0;
   useEffect(() => {
-    if (hasSelectedTab) {
+    if (hasAnyTab) {
       setAiShown(true);
     }
-  }, [hasSelectedTab]);
+  }, [hasAnyTab]);
 
   if (!config.loaded) {
     return null;

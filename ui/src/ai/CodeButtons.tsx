@@ -87,7 +87,7 @@ export function CodeButtons({ lang, text }: { lang: string; text: string }) {
         aria-label={reason === null ? pasteLabel : `${pasteLabel}, ${t(`ai.code.blocked.${reason}`)}`}
         onClick={() => void paste()}
       >
-        <Icon name="ssh" size={12} />
+        <Icon name="ssh" size={14} />
       </button>
       <button
         type="button"
@@ -96,7 +96,7 @@ export function CodeButtons({ lang, text }: { lang: string; text: string }) {
         aria-label={t("ai.code.download")}
         onClick={() => void save()}
       >
-        <Icon name="download" size={12} />
+        <Icon name="download" size={14} />
       </button>
     </>
   );

@@ -889,3 +889,68 @@ fn reduce_stream_retry_discards_partial_items_and_stays_streaming() {
         }
     )));
 }
+
+// DESIGN.md 4.9.18: a resumed conversation shows the follow-ups of its last answer, and the
+// tag is not left in the text.
+fn resume_data(items: Vec<Item>) -> crate::state::ResumeData {
+    crate::state::ResumeData {
+        id: "old".into(),
+        endpoint: endpoint(),
+        history: Vec::new(),
+        items,
+        times: Vec::new(),
+        used_tokens: 0,
+        dropped_turns: 0,
+        answer_seqs: std::collections::HashMap::new(),
+        todos: Vec::new(),
+        partial_at: None,
+        announce: true,
+    }
+}
+
+fn answer(item_id: u64, text: &str, interrupted: bool) -> Item {
+    Item::Assistant {
+        item_id,
+        text: text.into(),
+        interrupted,
+    }
+}
+
+#[test]
+fn reduce_resume_restores_the_follow_ups_of_the_last_answer_and_strips_the_tag() {
+    let mut s = State::new("old");
+    let text = "Done.\n<suggested_followups>[\"A?\", \"B?\"]</suggested_followups>";
+    let events = control(
+        &mut s,
+        Control::Resume(Box::new(resume_data(vec![answer(1, text, false)]))),
+    );
+    assert_eq!(s.suggestions(), ["A?", "B?"]);
+    assert!(s
+        .items()
+        .iter()
+        .any(|i| matches!(i, Item::Assistant { text, .. } if text == "Done.")));
+    let shown = events.iter().any(|e| {
+        matches!(&e.body, EventBody::ItemCompleted { item: Item::Assistant { text, .. } } if text == "Done.")
+    });
+    assert!(shown, "the window gets the cleaned text");
+    assert!(events.iter().any(|e| matches!(
+        &e.body,
+        EventBody::SuggestionsChanged { suggestions } if suggestions.len() == 2
+    )));
+}
+
+#[test]
+fn reduce_resume_ignores_the_tag_of_an_interrupted_or_earlier_answer() {
+    let tagged = "x<suggested_followups>[\"A?\"]</suggested_followups>";
+    let mut cut = State::new("old");
+    control(
+        &mut cut,
+        Control::Resume(Box::new(resume_data(vec![answer(1, tagged, true)]))),
+    );
+    assert!(cut.suggestions().is_empty());
+
+    let mut earlier = State::new("old");
+    let items = vec![answer(1, tagged, false), answer(2, "plain", false)];
+    control(&mut earlier, Control::Resume(Box::new(resume_data(items))));
+    assert!(earlier.suggestions().is_empty());
+}
