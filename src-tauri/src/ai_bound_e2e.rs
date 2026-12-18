@@ -702,3 +702,121 @@ fn open_other(r: &Rig, link: &Arc<serux_console::testkit::FakeConsole>) {
     link.show_entry_prompt();
     super::wait_idle(r, &session);
 }
+
+/// Answers every card at once and keeps it.
+#[derive(Default)]
+struct Cards {
+    asked: std::sync::Mutex<Vec<crate::ai_approve::Card>>,
+}
+
+impl crate::ai_approve::Approvals for Cards {
+    fn ask<'a>(
+        &'a self,
+        card: crate::ai_approve::Card,
+        _cancel: Arc<std::sync::atomic::AtomicBool>,
+    ) -> serux_agent::web::BoxFuture<'a, crate::ai_approve::Answer> {
+        let nonce = card.nonce.clone();
+        self.asked.lock().unwrap().push(card);
+        Box::pin(async move {
+            crate::ai_approve::Answer::Approve {
+                nonce,
+                acknowledged: true,
+                edited: None,
+                remember: None,
+            }
+        })
+    }
+}
+
+#[test]
+fn the_mode_of_a_linked_device_applies_to_its_actions_only() {
+    use serux_console::testkit::FakeConsole;
+    use serux_types::permission::Mode;
+    let run = |c: &str| {
+        json!({"connection": c, "command": "mkdir /tmp/a", "purpose": "p", "expected_effect": "e"})
+            .to_string()
+    };
+    let cards = Arc::new(Cards::default());
+    let replies = vec![
+        calls(&[
+            ("own", "run_command", run(CONSOLE)),
+            ("linked", "run_command", run(OTHER_DEVICE)),
+        ]),
+        answer(),
+    ];
+    let r = rig_with(replies, cards.clone());
+    private_endpoint(&r);
+    add_device_b(&r);
+    let serial = FakeConsole::new().with_command("mkdir /tmp/a", "");
+    attach(&r, &serial);
+    let other = FakeConsole::new().with_command("mkdir /tmp/a", "");
+    open_other(&r, &other);
+    r.env.modes.set("thor-a", Mode::Auto);
+    r.env.modes.set("thor-b", Mode::Ask);
+    let com = key(CONSOLE);
+    let events = watch(&r, &com);
+    let chat = handle_of(&r, &com);
+    r.ai.link(CONSOLE, chat, OTHER_DEVICE).expect("link");
+
+    turn_in(&r, &com, &events, "run it on both");
+
+    let asked = cards.asked.lock().unwrap();
+    assert_eq!(
+        asked.len(),
+        1,
+        "{:?}",
+        asked.iter().map(|c| c.action.connection.clone()).collect::<Vec<_>>()
+    );
+    assert_eq!(asked[0].action.connection, OTHER_DEVICE);
+    assert_eq!(asked[0].linked_device.as_deref(), Some("Thor B"));
+    drop(asked);
+    // The own device is in `auto`: its R1 command ran without a card.
+    assert!(sent(&serial).contains("mkdir"), "{:?}", sent(&serial));
+    assert!(sent(&other).contains("mkdir"), "{:?}", sent(&other));
+}
+
+#[test]
+fn the_person_typing_in_the_linked_terminal_holds_only_its_action() {
+    use serux_console::testkit::FakeConsole;
+    use std::sync::atomic::Ordering;
+    let run = |c: &str| {
+        json!({"connection": c, "command": "uname -a", "purpose": "p", "expected_effect": "e"})
+            .to_string()
+    };
+    let replies = vec![
+        calls(&[
+            ("own", "run_command", run(CONSOLE)),
+            ("linked", "run_command", run(OTHER_DEVICE)),
+        ]),
+        answer(),
+    ];
+    let r = rig(replies);
+    add_device_b(&r);
+    let serial = FakeConsole::new().with_command("uname -a", "Linux own");
+    attach(&r, &serial);
+    let other = FakeConsole::new().with_command("uname -a", "Linux other");
+    open_other(&r, &other);
+    let com = key(CONSOLE);
+    let events = watch(&r, &com);
+    let chat = handle_of(&r, &com);
+    r.ai.link(CONSOLE, chat, OTHER_DEVICE).expect("link");
+    r.env.dirty_wait_ms.store(200, Ordering::SeqCst);
+    // The person typed in the linked terminal, not in the conversation's own.
+    r.env
+        .terminals
+        .write_input(OTHER_DEVICE, b"ab".to_vec())
+        .expect("input");
+
+    turn_in(&r, &com, &events, "run it on both");
+
+    let results = tool_results(&r, 1);
+    let of = |id: &str| results.iter().find(|(call, _, _)| call == id).expect("a result");
+    let own = of("own");
+    let linked = of("linked");
+    assert!(!own.2, "{own:?}");
+    assert!(own.1.contains("succeeded"), "{}", own.1);
+    assert!(linked.2, "{linked:?}");
+    assert!(linked.1.contains("shell_dirty"), "{}", linked.1);
+    assert!(sent(&serial).contains("uname -a"), "{:?}", sent(&serial));
+    assert_eq!(sent(&other), "ab", "only what the person typed");
+}

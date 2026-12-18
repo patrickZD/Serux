@@ -341,9 +341,10 @@ product_version: v0.3.1
   - Verify：`cargo test --workspace`、`cargo clippy --workspace --all-targets -- -D warnings`、`npm test`、`npm run typecheck`、`npm run lint`。
   - 依赖：无。规模：L。
   - 进度（2026-12-18）：ADR-0069 改为 accepted；DESIGN §3.6、§4.13.4、AC-238、`<MAX_LINKED>` 已写。
-  - 已实现（2026-12-18，未提交）：（后端）`linked` 集合在 `ConversationHub`，只有窗口的 `ai_link`、`ai_unlink` 能改，最多 4 个，不收本机终端、已关闭和绑定连接自身，先写 `conversation.linked/unlinked` 再生效，写不进去则不变；读取（`in_scope`）和执行（`AiExec::resolve`）都按“绑定或关联”判定，关联连接的模式、规则、审计、凭据取自它自己的设备；`action.*` 带 `linked: true`；`<serux_context>` 列出关联连接和设备名；审批卡片带 `linkedDevice`；关闭标签时从所有对话移出；新对话和恢复后清空。（前端）`@` 第二级“关联到对话/取消关联”，满 4 个置灰，其他设备的标签只给关联行；审批卡片“设备”行和“跨设备”标记。
+  - 已实现（2026-12-18，已提交 `1b6b2b7`）：（后端）`linked` 集合在 `ConversationHub`，只有窗口的 `ai_link`、`ai_unlink` 能改，最多 4 个，不收本机终端、已关闭和绑定连接自身，先写 `conversation.linked/unlinked` 再生效，写不进去则不变；读取（`in_scope`）和执行（`AiExec::resolve`）都按“绑定或关联”判定，关联连接的模式、规则、审计、凭据取自它自己的设备；`action.*` 带 `linked: true`；`<serux_context>` 列出关联连接和设备名；审批卡片带 `linkedDevice`；关闭标签时从所有对话移出；新对话和恢复后清空。（前端）`@` 第二级“关联到对话/取消关联”，满 4 个置灰，其他设备的标签只给关联行；审批卡片“设备”行和“跨设备”标记。
   - 验证（2026-12-18）：`cargo test --lib`（src-tauri）1070 通过，`serux-agent` 718 通过，clippy 通过；前端 typecheck、lint、check:i18n、check:contrast 通过，新增 `useLinks.test.tsx` 8 条、`ApprovalCard.test.tsx` 2 条。全量 `npm test` 3933 条里 3932 通过，仅 `renderLoop.test.tsx` 在整体负载下超时，单独重跑通过。
-  - 未做：AC-238 里“B 的 R0 弹卡片而 A 的不弹”“FAE 在 B 终端打字或接管只影响 B”两条没有专门的端到端测试，只由单个函数覆盖或沿用既有逻辑；未目视验证界面。关闭关联标签时由 `ActionLedger::stop_connection` 结束该连接上该对话的动作（单测 `stop_connection_closes_only_that_connections_actions_of_the_conversation`），不清写租约。
+  - 补测（2026-12-18）：`ai_bound_e2e.rs` 增 `the_mode_of_a_linked_device_applies_to_its_actions_only`（A 为 auto、B 为 ask，B 上的 R1 弹卡片并带“跨设备”，A 的不弹；AC-238 原写“R0 弹卡片”与 §4.8.1 R0 在 ask 下自动执行冲突，已把 AC-238 和 ADR-0069 的预期覆盖里的 R0 改为 R1）和 `the_person_typing_in_the_linked_terminal_holds_only_its_action`（在 B 终端打字后 B 上的动作被拒、A 的照常）。
+  - 未做：未目视验证界面。关闭关联标签时由 `ActionLedger::stop_connection` 结束该连接上该对话的动作（单测 `stop_connection_closes_only_that_connections_actions_of_the_conversation`），不清写租约。
 
 - [x] **T196 实测反馈：下拉、版本框、菜单、省略号（2026-12-10）**
   - 验收：（1）界面文字不出现“...”或“…”（如“自定义...”、菜单“设置…”），加回归测试扫描中英文案；（2）模型选择列表不出现横向滚动条，纵向滚动条只在内容超出时出现；（3）“关于”对话框固定在窗口正中，不可拖动，上下间距收紧；（4）菜单栏每个菜单同一时刻只有一项高亮，查清根因（第三次反馈），加测试。UI 套件方案 A（下拉、保存路径字体、串口行 hover、刷新按钮）已完成，未提交。
