@@ -28,6 +28,7 @@ interface Draft {
   location: Location;
   effort: string;
   contextTokens: string;
+  maxOutputTokens: string;
   vision: boolean;
   proxy: string;
   /** For a saved endpoint with a key: what to do with it. */
@@ -44,6 +45,8 @@ function draftOf(e: EndpointView | null): Draft {
     location: e?.location ?? "cloud",
     effort: e?.effort ?? "",
     contextTokens: e?.contextTokens === null || e?.contextTokens === undefined ? "" : String(e.contextTokens),
+    maxOutputTokens:
+      e?.maxOutputTokens === null || e?.maxOutputTokens === undefined ? "" : String(e.maxOutputTokens),
     vision: e?.vision ?? false,
     proxy: e?.proxy ?? "",
     keyMode: "keep",
@@ -103,6 +106,7 @@ function toInput(draft: Draft, saved: EndpointView | null, answer: EffortAnswer 
     effort: anthropic ? effortToSend(draft, answer) : null,
     proxy: draft.proxy.trim() === "" ? null : draft.proxy.trim(),
     contextTokens: anthropic ? null : wholeNumber(draft.contextTokens),
+    maxOutputTokens: wholeNumber(draft.maxOutputTokens),
     vision: draft.vision,
     key: keyChange(draft, saved?.hasKey ?? false),
   };
@@ -252,6 +256,14 @@ function ProtocolFields({
           />
         </>
       )}
+      <label htmlFor={`${id}-out`}>{t("endpoints.form.maxOutputTokens")}</label>
+      <input
+        id={`${id}-out`}
+        className="srx-set__num"
+        inputMode="numeric"
+        value={draft.maxOutputTokens}
+        onChange={(e) => set({ maxOutputTokens: e.target.value })}
+      />
       <EffortField draft={draft} levels={levels} set={set} />
     </>
   );

@@ -260,7 +260,7 @@ describe("InlineChat turns", () => {
     });
     mount({ session: s });
     expect(screen.getByRole("group").textContent).toContain("docs.example.com");
-    fireEvent.click(screen.getByRole("button", { name: "Just this once" }));
+    fireEvent.click(screen.getByRole("button", { name: "This time only" }));
     expect(s.onAnswerWeb).toHaveBeenCalledWith("c9", "allow_once");
   });
 

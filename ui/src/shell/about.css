@@ -72,6 +72,34 @@
   cursor: pointer;
 }
 
+/* Check for updates (ADR-0073 D4): a smaller secondary button under the copy note. */
+.srx-about__check {
+  margin-top: 2px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--srx-fg-muted);
+  background: none;
+  border: 1px solid var(--srx-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.srx-about__check:hover {
+  color: var(--srx-fg-primary);
+  background: var(--srx-bg-sunken);
+}
+
+.srx-about__check:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.srx-about__check:focus-visible {
+  outline: 2px solid var(--srx-accent-primary);
+  outline-offset: 2px;
+}
+
 .srx-about__main:hover {
   background: var(--srx-bg-sunken);
 }

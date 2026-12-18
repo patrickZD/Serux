@@ -399,6 +399,10 @@ struct AppPort {
     /// The turn of a `/aside` question: nothing goes to `chat.jsonl` or `meta.json`
     /// and `side_question.asked` stands in for `llm.request` (DESIGN.md 4.9.17 (f)).
     aside: bool,
+    /// The model of this turn takes images; `read_pdf` draws pages only then.
+    vision: bool,
+    /// The PDF passwords given in this turn; dropped, and so zeroed, with it.
+    pdf_passwords: Arc<crate::ai_reader::PdfPasswords>,
 }
 
 impl AppPort {
@@ -627,6 +631,19 @@ impl TurnPort for AppPort {
         );
     }
 
+    fn record_pdf_images(&self, call_id: &str, images: &[serux_llm::ImageBlock]) {
+        if self.aside {
+            return;
+        }
+        chat_log::record_pdf_images(
+            self.env.conversation(),
+            &self.ids.ctx(),
+            OffsetDateTime::now_utc(),
+            call_id,
+            images,
+        );
+    }
+
     fn tool_env(&self, cancel: Arc<AtomicBool>) -> Result<ToolEnv, Refusal> {
         let device = self.ids.device().ok_or(Refusal::Unavailable)?;
         let reader = Arc::new(AiReader::new(EnvSource(self.env.clone())));
@@ -679,8 +696,13 @@ impl TurnPort for AppPort {
             self.registry.clone(),
             &self.owner,
             audit,
+            self.pdf_passwords.clone(),
         )));
         Ok(tools)
+    }
+
+    fn vision(&self) -> bool {
+        self.vision
     }
 
     fn web_env(&self, cancel: Arc<AtomicBool>) -> Result<serux_agent::web::WebEnv, Refusal> {
@@ -908,6 +930,8 @@ impl Outbound for AppOutbound {
             owner: self.owner.clone(),
             conversation: ctx.conversation.clone(),
             aside: self.aside,
+            vision: ctx.vision,
+            pdf_passwords: Arc::default(),
         }))
     }
 
@@ -1277,6 +1301,7 @@ impl Providers for AppProviders {
             // tools (DESIGN.md 4.9.14). The conversation fixes this at its start.
             web_tools: crate::web_runtime::web_tools_on(home),
             vision: e.vision,
+            max_output_tokens: e.max_output_tokens,
         })
     }
 }
@@ -1477,6 +1502,16 @@ impl AiState {
         self.hub.attach(key, sink)
     }
 
+    /// `attach_tab` for one chat of the tab, by handle (DESIGN.md 3.6.2).
+    pub fn attach_chat(
+        &self,
+        key: &Key,
+        handle: ChatHandle,
+        sink: Box<dyn EventSink>,
+    ) -> Result<Snapshot, KeyError> {
+        self.hub.attach_chat(key, handle, sink)
+    }
+
     /// Send into the tab of `key`, making it when the key is a new open one.
     /// A refused key is `OpError::Closed`: there is no conversation to send to.
     /// The device comes from the key alone (`device_for`).
@@ -1588,6 +1623,12 @@ impl AiState {
     /// Open a new chat in the tab of `key`. Returns its handle.
     pub fn open_chat(&self, key: &Key) -> Result<ChatHandle, KeyError> {
         self.hub.open_chat(key)
+    }
+
+    /// The chats open in the tab of `key` and the current one, for a window
+    /// that was reloaded and lost its own list.
+    pub fn chats_of(&self, key: &Key) -> Option<crate::conversation_hub::OpenChats> {
+        self.hub.chats_of(key)
     }
 
     /// Make `handle` the chat commands without a handle act on (T175).
@@ -1735,10 +1776,15 @@ mod commands {
     /// conversation. A key that is not an open connection is refused.
     pub fn ai_attach(
         key: Option<String>,
+        chat: Option<u32>,
         on_event: Channel<AiEvent>,
         ai: State<'_, AiState>,
     ) -> Result<Snapshot, KeyError> {
-        ai.attach_tab(&key, Box::new(ChannelSink(on_event)))
+        let sink = Box::new(ChannelSink(on_event));
+        match chat {
+            Some(handle) => ai.attach_chat(&key, handle, sink),
+            None => ai.attach_tab(&key, sink),
+        }
     }
 
     /// Stop sending events to a channel the window no longer reads (T72).
@@ -1871,6 +1917,22 @@ mod commands {
             .answer_web(&call_id, answer)
     }
 
+    /// The password typed on the PDF password card of `call_id`, or `None` for
+    /// cancel. It is wrapped at once and appears in no event, log or record (RL-03).
+    #[tauri::command]
+    pub fn ai_answer_pdf_password(
+        key: Option<String>,
+        chat: Option<u32>,
+        call_id: String,
+        password: Option<String>,
+        ai: State<'_, AiState>,
+    ) -> Result<(), OpError> {
+        let password = password.map(serux_agent::web::ask::PdfPassword::new);
+        ai.tab_or_chat(&key, chat)?
+            .conversation
+            .answer_pdf_password(&call_id, password)
+    }
+
     /// The person's reply to the `request_user_action` card of `call_id`.
     #[tauri::command]
     pub fn ai_answer_user_action(
@@ -1939,6 +2001,16 @@ mod commands {
     #[tauri::command]
     pub fn ai_set_chat(key: Option<String>, chat: u32, ai: State<'_, AiState>) {
         ai.set_current_chat(&key, chat);
+    }
+
+    /// The chats the backend holds for the tab of `key`; `None` when it has none.
+    /// A reloaded window calls it so no open chat stays without a tab.
+    #[tauri::command]
+    pub fn ai_chats(
+        key: Option<String>,
+        ai: State<'_, AiState>,
+    ) -> Option<crate::conversation_hub::OpenChats> {
+        ai.chats_of(&key)
     }
 
     /// The window closed chat `chat` of the tab of `key` (DESIGN.md §3.6.2).

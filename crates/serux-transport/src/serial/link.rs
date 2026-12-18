@@ -124,9 +124,19 @@ impl<W: Write + Send + 'static> ByteLink for PortLink<W> {
         }
         // A credential goes out like any bytes. The link never copies it into
         // the receive stream or keeps it (RL-03).
+        // TEMP-LATENCY: timing only, no bytes. Remove after the cause is found.
+        let asked = Instant::now();
         let result = {
             let mut writer = lock(&self.writer);
-            write_patiently(&mut *writer, bytes.as_slice(), WRITE_PATIENCE)
+            let locked = asked.elapsed();
+            let r = write_patiently(&mut *writer, bytes.as_slice(), WRITE_PATIENCE);
+            eprintln!(
+                "[srx-latency] serial write: {} bytes, lock wait {:?}, write {:?}",
+                bytes.as_slice().len(),
+                locked,
+                asked.elapsed() - locked
+            );
+            r
         };
         match result {
             Ok(()) => Ok(()),
@@ -164,6 +174,44 @@ impl<W: Write + Send + 'static> Drop for PortLink<W> {
     }
 }
 
+/// What a port can say without reading: how many bytes are ready.
+pub trait Pending {
+    fn pending(&self) -> std::io::Result<usize>;
+}
+
+impl Pending for Box<dyn serialport::SerialPort> {
+    fn pending(&self) -> std::io::Result<usize> {
+        self.bytes_to_read()
+            .map(|n| n as usize)
+            .map_err(std::io::Error::from)
+    }
+}
+
+/// A reader that looks before it reads. On Windows one blocking call on a port
+/// handle runs at a time, so a read that waits for data keeps a write waiting.
+/// Looking at the count is instant; with nothing ready this sleeps a moment and
+/// answers `TimedOut`, which the read loop treats as idle, and no call is left
+/// holding the handle when a keystroke is written.
+pub struct PollingReader<R> {
+    inner: R,
+}
+
+impl<R> PollingReader<R> {
+    pub fn new(inner: R) -> Self {
+        Self { inner }
+    }
+}
+
+impl<R: Read + Pending> Read for PollingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.inner.pending()? == 0 {
+            std::thread::sleep(Duration::from_millis(1));
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.inner.read(buf)
+    }
+}
+
 /// Write all of `bytes`, then flush. A write that takes nothing, or times out,
 /// is tried again until `patience` has passed with no progress. `write_all`
 /// would give up on the first such write and lose the rest of the input.
@@ -193,7 +241,11 @@ pub fn write_patiently<W: Write + ?Sized>(
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    writer.flush()
+    // TEMP-LATENCY: separates the flush from the write. Remove with the other marker.
+    let flushing = Instant::now();
+    let r = writer.flush();
+    eprintln!("[srx-latency] flush {:?}", flushing.elapsed());
+    r
 }
 
 /// Lock a mutex, recovering the data if another thread panicked while holding it.
@@ -285,6 +337,70 @@ mod tests {
             self.flushed = true;
             Ok(())
         }
+    }
+
+    /// A port stand-in: `waiting` bytes are ready; `reads` counts calls into `read`.
+    struct Fake {
+        waiting: io::Result<usize>,
+        reads: usize,
+    }
+
+    impl Read for Fake {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.reads += 1;
+            buf[0] = b'x';
+            Ok(1)
+        }
+    }
+
+    impl Pending for Fake {
+        fn pending(&self) -> io::Result<usize> {
+            match &self.waiting {
+                Ok(n) => Ok(*n),
+                Err(e) => Err(io::Error::new(e.kind(), "gone")),
+            }
+        }
+    }
+
+    #[test]
+    fn polling_reader_does_not_enter_a_blocking_read_when_nothing_waits() {
+        // A blocking read holds the port handle, and a write queues behind it.
+        let mut r = PollingReader::new(Fake {
+            waiting: Ok(0),
+            reads: 0,
+        });
+        let mut buf = [0u8; 4];
+
+        let result = r.read(&mut buf);
+
+        assert_eq!(result.map_err(|e| e.kind()), Err(io::ErrorKind::TimedOut));
+        assert_eq!(r.inner.reads, 0);
+    }
+
+    #[test]
+    fn polling_reader_reads_when_bytes_wait() {
+        let mut r = PollingReader::new(Fake {
+            waiting: Ok(3),
+            reads: 0,
+        });
+        let mut buf = [0u8; 4];
+
+        assert_eq!(r.read(&mut buf).expect("bytes were waiting"), 1);
+        assert_eq!(r.inner.reads, 1);
+    }
+
+    #[test]
+    fn polling_reader_passes_a_port_error_on() {
+        // A pulled cable must still end the link with its reason.
+        let gone = Err(io::Error::new(io::ErrorKind::BrokenPipe, "gone"));
+        let mut r = PollingReader::new(Fake {
+            waiting: gone,
+            reads: 0,
+        });
+
+        let result = r.read(&mut [0u8; 4]);
+
+        assert_eq!(result.map_err(|e| e.kind()), Err(io::ErrorKind::BrokenPipe));
     }
 
     fn stubborn(stalls: usize, chunk: usize, timeout: bool) -> Stubborn {

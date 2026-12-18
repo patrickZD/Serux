@@ -391,6 +391,13 @@ fn register_ssh(r: &Rig, link: Arc<SshLink>) {
             Box::new(NoRedial),
         )),
         stop: Arc::new(AtomicBool::new(false)),
+        settings: crate::session_settings::ConnectionSettings::Ssh {
+            host: "127.0.0.1".to_owned(),
+            port: 22,
+            user: "tester".to_owned(),
+            auth: "password",
+            has_passphrase: false,
+        },
     }));
 }
 

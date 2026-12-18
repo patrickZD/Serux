@@ -336,6 +336,7 @@ describe("the canary endpoint key in the settings form (AC-65)", () => {
     effort: null,
     proxy: null,
     contextTokens: null,
+    maxOutputTokens: null,
     tools: "yes",
     vision: false,
     isDefault: true,

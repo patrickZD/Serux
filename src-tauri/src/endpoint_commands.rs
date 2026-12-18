@@ -73,6 +73,9 @@ pub struct EndpointInput {
     pub effort: Option<String>,
     pub proxy: Option<String>,
     pub context_tokens: Option<u32>,
+    /// The most tokens one answer may have. Absent from an older window: the default.
+    #[serde(default)]
+    pub max_output_tokens: Option<u32>,
     /// The model takes images (ADR-0063). Absent from an older window: false.
     #[serde(default)]
     pub vision: bool,
@@ -114,6 +117,7 @@ pub struct EndpointView {
     pub effort: Option<String>,
     pub proxy: Option<String>,
     pub context_tokens: Option<u32>,
+    pub max_output_tokens: Option<u32>,
     /// `unknown`, `yes` or `no`. `unknown` counts as `no` until probed.
     pub tools: String,
     pub vision: bool,
@@ -133,6 +137,7 @@ impl EndpointView {
             effort: e.effort.map(|v| v.as_str().to_owned()),
             proxy: e.proxy.clone(),
             context_tokens: e.context_tokens,
+            max_output_tokens: e.max_output_tokens,
             tools: e.tools.as_str().to_owned(),
             vision: e.vision,
             is_default: default == Some(&e.id),
@@ -152,6 +157,7 @@ impl EndpointView {
             effort: None,
             proxy: None,
             context_tokens: None,
+            max_output_tokens: None,
             tools: "yes".into(),
             vision: false,
             is_default: true,
@@ -242,6 +248,7 @@ fn build(
         location: parse("location", &input.location, Location::parse)?,
         proxy: input.proxy.clone().filter(|p| !p.trim().is_empty()),
         context_tokens: input.context_tokens,
+        max_output_tokens: input.max_output_tokens,
         tools,
         vision: input.vision,
     };
@@ -438,6 +445,7 @@ mod tests {
             effort: Some("high".into()),
             proxy: None,
             context_tokens: None,
+            max_output_tokens: None,
             vision: false,
             key: KeyChange::Set(CANARY.into()),
         }
@@ -454,6 +462,7 @@ mod tests {
             effort: None,
             proxy: None,
             context_tokens: Some(32768),
+            max_output_tokens: None,
             vision: false,
             key: KeyChange::Keep,
         }

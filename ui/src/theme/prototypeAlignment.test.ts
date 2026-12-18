@@ -16,7 +16,7 @@ const aiCss = read("../ai/ai.css");
 
 /** The declaration block of the first rule whose selector line is exactly `selector`. */
 function block(css: string, selector: string): string {
-  const escaped = selector.replace(/[.[\]()>]/g, "\\$&");
+  const escaped = selector.replace(/[.[\]()>+]/g, "\\$&");
   const start = css.search(new RegExp("^" + escaped + "\\s*\\{", "m"));
   if (start < 0) {
     throw new Error(`rule not found: ${selector}`);
@@ -227,5 +227,33 @@ describe("the history list (DESIGN.md 4.9.13, 2026-11-24): one dense line per co
     expect(block(historyCss, ".srx-hist__del")).toMatch(/opacity:\s*0/);
     const shown = block(historyCss, ".srx-hist__row:hover .srx-hist__del,\n.srx-hist__row--sel .srx-hist__del,\n.srx-hist__del:focus-visible");
     expect(shown).toMatch(/opacity:\s*1/);
+  });
+});
+
+describe("the device bar rows and switches (prototype figure 5, .dev, .dgh, .devlist, .tpx-mode)", () => {
+  it("pads a device row 8px 10px and sets the name at 13px, weight 600", () => {
+    expect(block(shellCss, ".srx-devbar__dev")).toMatch(/padding:\s*8px 10px/);
+    const name = block(shellCss, ".srx-devbar__name");
+    expect(name).toMatch(/font-size:\s*13px/);
+    expect(name).toMatch(/font-weight:\s*600/);
+  });
+
+  it("lights the unselected cell of the devices and topics switch under the pointer", () => {
+    const body = block(shellCss, '.srx-devbar__pane:hover:not([aria-checked="true"])');
+    expect(body).toMatch(/background:\s*var\(--srx-hover-bg\)/);
+  });
+
+  it("lights the unselected grouping key under the pointer too", () => {
+    expect(block(shellCss, ".srx-devbar__mode:hover")).toMatch(/background:\s*var\(--srx-hover-bg\)/);
+  });
+
+  it("spaces the meta line like figure 5: dot 6px, icon 4px, middle dot 4px each side", () => {
+    expect(block(shellCss, ".srx-devbar__conns .srx-dot")).toMatch(/margin-right:\s*6px/);
+    expect(block(shellCss, ".srx-devbar__conns .srx-dot + svg")).toMatch(/margin-right:\s*4px/);
+    expect(block(shellCss, ".srx-devbar__sep")).toMatch(/margin:\s*0 4px/);
+  });
+
+  it("keeps 12px between the first group header and the line above it, so its hover does not touch it", () => {
+    expect(block(shellCss, ".srx-devbar__group:first-of-type")).toMatch(/padding-top:\s*12px/);
   });
 });

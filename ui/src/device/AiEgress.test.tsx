@@ -17,6 +17,7 @@ function endpoint(id: string, location: "cloud" | "private", isDefault = false):
     effort: null,
     proxy: null,
     contextTokens: null,
+    maxOutputTokens: null,
     tools: "yes",
     vision: false,
     isDefault,

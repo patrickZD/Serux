@@ -39,8 +39,20 @@ export interface ImageReference {
   id: string;
 }
 
+/** An attached PDF (ADR-0070): only the token Rust gave it; the model reads it with `read_pdf`. */
+export interface PdfReference {
+  kind: "pdf";
+  id: string;
+}
+
+/** `OpenChats` in the backend: the handles of a tab's chats, in order, and the shown one. */
+export interface OpenChats {
+  handles: number[];
+  current: number;
+}
+
 /** One card of `Send.refs` (`Card` in the backend). */
-export type Reference = RecordReference | FileReference | ImageReference;
+export type Reference = RecordReference | FileReference | ImageReference | PdfReference;
 
 /** One line of the list of a turn's actions after Stop (DESIGN.md 4.7.5). */
 export interface StopItem {
@@ -55,13 +67,15 @@ export type ToolState = "generating" | "running" | "asking" | "done" | "failed";
  * 4.9.14), or a `request_user_action` card (4.9.2).
  */
 export interface WebAsk {
-  kind: "first_use" | "domain" | "user_action" | "questions";
-  /** The service name or the domain, with no query and no address; for `user_action`, what to do. */
+  kind: "first_use" | "domain" | "user_action" | "questions" | "pdf_images" | "pdf_password";
+  /** The service name or the domain, with no query and no address; for `user_action`, what to do; for `pdf_images`, the page range. */
   subject: string;
   /** For `user_action`: what the person should see afterwards. */
   detail?: string;
   /** The questions of an `ask_user` card (`kind` `questions`), shown as text (RL-15). */
   questions?: CardQuestion[];
+  /** The pages of a `pdf_images` card; the window reads each one's pixels with its `id` (RL-15). */
+  images?: { page: number; id: string }[];
 }
 
 /** `allow` and `deny` answer the first-use question; the other three the domain one. */
@@ -80,7 +94,9 @@ export type NoticeKind =
   /** A Skill was loaded for the person's message; `text` is name, version and source, tab-joined. */
   | "skill_loaded"
   /** The person ran a suggested command with its run button (AC-44); `text` is command, exit code (empty when none was seen) and milliseconds, tab-joined. */
-  | "user_run";
+  | "user_run"
+  /** The answer was cut off by the output limit of one answer (DESIGN.md 4.9.1). */
+  | "output_limit";
 
 /** What the window shows and `chat.jsonl` records. Each has a stable `itemId`. */
 export type Item =
@@ -323,7 +339,11 @@ export interface AiApi {
   feedback: (key: ConvKey, itemId: number, choice: Choice) => Promise<void>;
   /** The ratings the tab's conversation holds, one per rated answer. */
   feedbackList: (key: ConvKey) => Promise<Rating[]>;
-  attach: (key: ConvKey, onEvent: (event: AiEvent) => void) => Promise<Attachment>;
+  /**
+   * `chat` names one chat of the tab; without it the backend answers for the chat the tab shows.
+   * A window that draws a chat other than that one must name it.
+   */
+  attach: (key: ConvKey, onEvent: (event: AiEvent) => void, chat?: number) => Promise<Attachment>;
   /**
    * `device` is the device of the selected tab, or `null` when there is no tab; the backend reads
    * it for the general conversation only. `refs` are the numbers of the reference cards; the
@@ -378,8 +398,15 @@ export interface AiApi {
   setChat: (key: ConvKey, chat: number) => Promise<void>;
   /** Close one chat of the tab; its record stays in the history. */
   closeChat: (key: ConvKey, chat: number) => Promise<void>;
+  /**
+   * The chats the backend holds for the tab, in order, and the current one; `null` when it has
+   * none. A reloaded window lost its own list and takes this one.
+   */
+  chatsOf: (key: ConvKey) => Promise<OpenChats | null>;
   /** The person's answer to the question on the card of `callId`. */
   answerWeb: (key: ConvKey, callId: string, answer: WebAnswer, chat?: number) => Promise<void>;
+  /** The password for the PDF card of `callId`; `null` cancels. It travels in this call only (RL-03). */
+  answerPdfPassword: (key: ConvKey, callId: string, password: string | null, chat?: number) => Promise<void>;
   /** The person's reply to the `request_user_action` card of `callId`. */
   answerUserAction: (key: ConvKey, callId: string, done: boolean, text: string, chat?: number) => Promise<void>;
   /** The person's reply to the `ask_user` card of `callId` (DESIGN.md 4.9.16). */
@@ -470,7 +497,8 @@ async function endpointOptions(): Promise<EndpointOption[]> {
 
 // The key goes with every command, `null` included: the backend reads it as the general conversation.
 export const liveAiApi: AiApi = {
-  attach: (key, onEvent) => attachWith("ai_attach", "ai_detach", { key }, onEvent),
+  attach: (key, onEvent, chat) =>
+    attachWith("ai_attach", "ai_detach", { key, ...(chat === undefined ? {} : { chat }) }, onEvent),
   enqueue: (key, text, refs, confirmLarge = false, confirmedImages = []) =>
     op<number>("ai_enqueue", { key, text, refs, confirmLarge, confirmedImages }),
   unqueue: (key, id) => op("ai_unqueue", { key, id }),
@@ -508,8 +536,11 @@ export const liveAiApi: AiApi = {
   openChat: (key) => op<number>("ai_open_chat", { key }),
   setChat: (key, chat) => op("ai_set_chat", { key, chat }),
   closeChat: (key, chat) => op("ai_close_chat", { key, chat }),
+  chatsOf: (key) => op<OpenChats | null>("ai_chats", { key }),
   answerWeb: (key, callId, answer, chat?) =>
     op("ai_answer_web", { key, callId, answer, ...(chat === undefined ? {} : { chat }) }),
+  answerPdfPassword: (key, callId, password, chat?) =>
+    op("ai_answer_pdf_password", { key, callId, password, ...(chat === undefined ? {} : { chat }) }),
   answerUserAction: (key, callId, done, text, chat?) =>
     op("ai_answer_user_action", { key, callId, done, text, ...(chat === undefined ? {} : { chat }) }),
   answerQuestion: (key, callId, reply, chat?) =>
@@ -562,7 +593,9 @@ export const liveInlineApi: AiApi = {
   openChat: notInline,
   setChat: async () => undefined,
   closeChat: async () => undefined,
+  chatsOf: async () => null,
   answerWeb: (_key, callId, answer) => op("inline_answer_web", { callId, answer }),
+  answerPdfPassword: notInline,
   answerUserAction: notInline,
   answerQuestion: notInline,
   feedback: notInline,

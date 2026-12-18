@@ -23,6 +23,8 @@ export interface EndpointView {
   effort: string | null;
   proxy: string | null;
   contextTokens: number | null;
+  /** The most tokens one answer may have; `null` uses the default of the protocol. */
+  maxOutputTokens: number | null;
   tools: ToolsState;
   /** The model takes images (ADR-0063). */
   vision: boolean;
@@ -50,6 +52,7 @@ export interface EndpointInput {
   effort: string | null;
   proxy: string | null;
   contextTokens: number | null;
+  maxOutputTokens: number | null;
   vision: boolean;
   key: KeyChange;
 }

@@ -21,6 +21,8 @@ const SCHEMA: u32 = 1;
 const NAME_MAX_CHARS: usize = 60;
 /// `context_tokens` of an OpenAI-compatible endpoint.
 const CONTEXT_TOKENS: RangeInclusive<u32> = 1_000..=10_000_000;
+/// `max_output_tokens` of either protocol: the most tokens one answer may have.
+const MAX_OUTPUT_TOKENS: RangeInclusive<u32> = 256..=1_000_000;
 
 macro_rules! text_enum {
     ($(#[$doc:meta])* $name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
@@ -74,6 +76,8 @@ pub struct Endpoint {
     pub effort: Option<Effort>,
     pub proxy: Option<String>,
     pub context_tokens: Option<u32>,
+    /// The most tokens one answer may have. Absent: the protocol's default (DESIGN.md 4.10.3).
+    pub max_output_tokens: Option<u32>,
     pub tools: ToolSupport,
     /// The model takes images (ADR-0063 I3). An optional key: absent is false.
     pub vision: bool,
@@ -174,6 +178,8 @@ struct RawEndpoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     context_tokens: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_output_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     tools: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     vision: bool,
@@ -192,6 +198,7 @@ impl From<&Endpoint> for RawEndpoint {
             effort: e.effort.map(|v| v.as_str().to_owned()),
             proxy: e.proxy.clone(),
             context_tokens: e.context_tokens.map(i64::from),
+            max_output_tokens: e.max_output_tokens.map(i64::from),
             tools: Some(e.tools.as_str().to_owned()),
             vision: e.vision,
         }
@@ -245,6 +252,7 @@ impl TryFrom<RawEndpoint> for Endpoint {
                 None => ToolSupport::Unknown,
             },
             context_tokens: raw.context_tokens.map(context_tokens).transpose()?,
+            max_output_tokens: raw.max_output_tokens.map(max_output_tokens).transpose()?,
             vision: raw.vision,
             id,
             name: raw.name,
@@ -275,6 +283,19 @@ fn context_tokens(value: i64) -> Result<u32, String> {
                 "context_tokens must be {} to {}",
                 CONTEXT_TOKENS.start(),
                 CONTEXT_TOKENS.end()
+            )
+        })
+}
+
+fn max_output_tokens(value: i64) -> Result<u32, String> {
+    u32::try_from(value)
+        .ok()
+        .filter(|v| MAX_OUTPUT_TOKENS.contains(v))
+        .ok_or_else(|| {
+            format!(
+                "max_output_tokens must be {} to {}",
+                MAX_OUTPUT_TOKENS.start(),
+                MAX_OUTPUT_TOKENS.end()
             )
         })
 }
@@ -579,6 +600,51 @@ vision = true",
         loaded.endpoints.endpoints[0].vision = false;
         save(dir.path(), &loaded.endpoints).expect("save");
         assert!(!file_text(&dir).contains("vision"), "false is not written");
+    }
+
+    #[test]
+    fn max_output_tokens_is_absent_by_default_and_round_trips_on_either_protocol() {
+        for base in [ANTHROPIC, OPENAI] {
+            let dir = TempDir::new();
+            let old = doc(&dir, base);
+            assert!(old.problem.is_none());
+            assert_eq!(old.endpoints.endpoints[0].max_output_tokens, None);
+            assert!(!file_text(&dir).contains("max_output_tokens"));
+
+            let set = format!(
+                "{base}max_output_tokens = 32000
+"
+            );
+            let mut loaded = doc(&dir, &set);
+            assert!(loaded.problem.is_none(), "{:?}", loaded.problem);
+            assert_eq!(loaded.endpoints.endpoints[0].max_output_tokens, Some(32000));
+            save(dir.path(), &loaded.endpoints).expect("save");
+            assert!(file_text(&dir).contains("max_output_tokens = 32000"));
+
+            loaded.endpoints.endpoints[0].max_output_tokens = None;
+            save(dir.path(), &loaded.endpoints).expect("save");
+            assert!(
+                !file_text(&dir).contains("max_output_tokens"),
+                "absent is not written"
+            );
+        }
+    }
+
+    #[test]
+    fn max_output_tokens_outside_its_range_refuses_the_file_and_names_the_key() {
+        for bad in ["0", "255", "1000001", "-5"] {
+            let dir = TempDir::new();
+            let why = doc(
+                &dir,
+                &format!(
+                    "{ANTHROPIC}max_output_tokens = {bad}
+"
+                ),
+            )
+            .problem
+            .unwrap_or_default();
+            assert!(why.contains("max_output_tokens"), "{bad}: {why}");
+        }
     }
 
     #[test]

@@ -88,6 +88,9 @@ impl SerialLink {
             }
         }
         let reader = port.try_clone().map_err(|e| open_error(&e))?;
+        // EXPERIMENT (typing latency): see `PollingReader`. Windows only.
+        #[cfg(windows)]
+        let reader = link::PollingReader::new(reader);
         let control = port.try_clone().map_err(|e| open_error(&e))?;
         Ok(Arc::new(Self {
             inner: PortLink::new(reader, port),

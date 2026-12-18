@@ -55,6 +55,7 @@ function fakeApi() {
     switchEndpoint: vi.fn(async () => {}),
     newChat: vi.fn(async () => {}),
     answerWeb: vi.fn(async () => {}),
+    answerPdfPassword: vi.fn(async () => {}),
     answerUserAction: vi.fn(async () => {}),
     answerQuestion: vi.fn(async () => {}),
     feedback: vi.fn(async () => {}),
@@ -66,6 +67,7 @@ function fakeApi() {
     openChat: vi.fn(async () => 0),
     setChat: vi.fn(async () => undefined),
     closeChat: vi.fn(async () => undefined),
+    chatsOf: vi.fn(async () => null),
     skills: vi.fn(async () => []),
     defaultEndpoint: vi.fn(async () => ({ id: "main", name: "Cloud", model: "m1" })),
     endpointOptions: vi.fn(async () => [

@@ -160,6 +160,7 @@ impl Providers for Scripted {
             tools: true,
             web_tools: false,
             vision: self.1.load(std::sync::atomic::Ordering::SeqCst),
+            max_output_tokens: None,
         })
     }
 }
@@ -683,6 +684,7 @@ fn ai_commands_a_request_body_that_still_holds_a_credential_is_refused_before_th
         turn: 1,
         prompt_version: "p",
         quotes: false,
+        vision: false,
     };
     let port = outbound.begin_turn(&ctx).unwrap();
     let leaked = serde_json::json!({"messages": [{"role": "user", "content": "sk-live-123456"}]});
@@ -1468,6 +1470,7 @@ fn web_port(r: &Rig, device: Option<&str>) -> Box<dyn TurnPort> {
         turn: 1,
         prompt_version: "p",
         quotes: false,
+        vision: false,
     };
     outbound(r).begin_turn(&ctx).unwrap()
 }

@@ -195,6 +195,7 @@ fn input_for_main() -> EndpointInput {
         effort: None,
         proxy: None,
         context_tokens: None,
+        max_output_tokens: None,
         vision: false,
         key: KeyChange::Set(KEY.into()),
     }

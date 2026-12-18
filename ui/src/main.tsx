@@ -72,6 +72,12 @@ if (import.meta.env.DEV && window.location.hash === "#bench") {
     const { AiPanelPreview } = await import("./preview/AiPanelPreview");
     createRoot(rootElement).render(<AiPanelPreview />);
   });
+} else if (import.meta.env.DEV && window.location.hash.startsWith("#device-bar")) {
+  // The device bar with fixed devices (mockup figure 5). Development builds only.
+  void initI18n().then(async () => {
+    const { DeviceBarPreview } = await import("./preview/DeviceBarPreview");
+    createRoot(rootElement).render(<DeviceBarPreview />);
+  });
 } else if (import.meta.env.DEV && window.location.hash.startsWith("#ai-stress")) {
   // The side panel on the real store under a burst of events, to hunt a render loop. Development builds only.
   void initI18n().then(async () => {

@@ -26,6 +26,7 @@ const view = (over: Partial<EndpointView> = {}): EndpointView => ({
   effort: null,
   proxy: null,
   contextTokens: null,
+  maxOutputTokens: null,
   tools: "yes",
   vision: false,
   isDefault: true,
@@ -214,6 +215,27 @@ describe("adding an endpoint", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.save).toHaveBeenCalled());
     expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ vision: true }));
+  });
+
+  it("sends no output limit when the field is left empty", async () => {
+    const api = await open();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Claude" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://api.anthropic.com" } });
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: null }));
+  });
+
+  it("saves the output limit of one answer typed into the field, on either protocol", async () => {
+    const api = await open();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Claude" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "https://api.anthropic.com" } });
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+    fireEvent.change(screen.getByLabelText("Output limit per answer (tokens)"), { target: { value: "32000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ maxOutputTokens: 32000 }));
   });
 
   it("sends no Anthropic-only setting for an OpenAI-compatible endpoint", async () => {
