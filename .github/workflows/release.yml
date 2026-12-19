@@ -94,7 +94,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          $dir = "src-tauri/target/release/bundle/nsis"
+          # The workspace puts build output at the repo root, not under src-tauri/
+          # (confirmed from the tauri-action log: D:\a\Serux\Serux\target\...).
+          $dir = "target/release/bundle/nsis"
           $exe = Get-ChildItem "$dir/*.exe" | Select-Object -First 1
           if ($null -eq $exe) { Write-Error "no installer in $dir"; exit 1 }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
